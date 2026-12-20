@@ -177,43 +177,29 @@ theorem selected_recipe_hidden_le {K D : Type} [Field K] [ScalarIndex K] [Fintyp
         (decodedBank v fixed i x)).recipe.hidden ≤ localPadded T depth W0 := by
   let c := compileCeiling T depth W0 W0
   let r₀ := ⌈(c : ℝ) ^ (1 / 10 : ℝ)⌉₊
+  have hc_rpow : ((c : ℝ) ^ (1 / 10 : ℝ)) ^ (10 : ℕ) = (c : ℝ) := by
+    rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg c)]; norm_num
   have hc_le : c ≤ r₀ ^ 10 := by
-    have hc0 : (0 : ℝ) ≤ c := Nat.cast_nonneg c
-    have h1 : (c : ℝ) ^ (1 / 10 : ℝ) ≤ (r₀ : ℝ) := Nat.le_ceil _
-    have h2 : ((c : ℝ) ^ (1 / 10 : ℝ)) ^ (10 : ℕ) ≤ (r₀ : ℝ) ^ (10 : ℕ) :=
-      pow_le_pow_left₀ (by positivity) h1 10
-    have h3 : ((c : ℝ) ^ (1 / 10 : ℝ)) ^ (10 : ℕ) = (c : ℝ) := by
-      rw [← Real.rpow_natCast, ← Real.rpow_mul hc0]
-      norm_num
-    rw [h3] at h2
-    exact_mod_cast h2
+    exact_mod_cast hc_rpow ▸ pow_le_pow_left₀ (by positivity) (Nat.le_ceil _) 10
   have hr₀_le : r₀ ^ 10 ≤ 1024 * (c + 1) := by
-    have hr1 : (r₀ : ℝ) ≤ (c : ℝ) ^ (1 / 10 : ℝ) + 1 := (Nat.ceil_lt_add_one (by positivity)).le
-    have hmax : (c : ℝ) ^ (1 / 10 : ℝ) + 1 ≤ 2 * max ((c : ℝ) ^ (1 / 10 : ℝ)) 1 := by
+    have hr1 : (r₀ : ℝ) ≤ 2 * max ((c : ℝ) ^ (1 / 10 : ℝ)) 1 := by
+      have := (Nat.ceil_lt_add_one (a := (c : ℝ) ^ (1 / 10 : ℝ)) (by positivity)).le
       have := le_max_left ((c : ℝ) ^ (1 / 10 : ℝ)) 1
       have := le_max_right ((c : ℝ) ^ (1 / 10 : ℝ)) 1
       linarith
-    have hpow : (r₀ : ℝ) ^ (10 : ℕ) ≤ (2 * max ((c : ℝ) ^ (1 / 10 : ℝ)) 1) ^ (10 : ℕ) :=
-      pow_le_pow_left₀ (Nat.cast_nonneg r₀) (hr1.trans hmax) 10
     have hmax10 : (max ((c : ℝ) ^ (1 / 10 : ℝ)) 1) ^ (10 : ℕ) ≤ (c : ℝ) + 1 := by
       rcases le_total ((c : ℝ) ^ (1 / 10 : ℝ)) 1 with hle | hle
-      · rw [max_eq_right hle, one_pow]
-        linarith [Nat.cast_nonneg (α := ℝ) c]
-      · rw [max_eq_left hle, ← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg c)]
-        norm_num
-    have hmul : (2 * max ((c : ℝ) ^ (1 / 10 : ℝ)) 1) ^ (10 : ℕ) ≤ 1024 * ((c : ℝ) + 1) := by
-      rw [mul_pow]
-      have h210 : (2 : ℝ) ^ (10 : ℕ) = 1024 := by norm_num
-      rw [h210]
-      exact mul_le_mul_of_nonneg_left hmax10 (by positivity)
-    exact_mod_cast hpow.trans hmul
-  have hread : (chargedDecoder v e dec bound).read ((chargedDecoder v e dec bound).write i) =
-      some i := (chargedDecoder v e dec bound).read_write i
-  have hdec := decodeCompactRecipe_orbitCompactHead v e fixed bound hd hN hW hc_le hread x
-    (decodedBank v fixed i x)
+      · rw [max_eq_right hle, one_pow]; linarith [Nat.cast_nonneg (α := ℝ) c]
+      · rw [max_eq_left hle, hc_rpow]; linarith
+    have hpow := (pow_le_pow_left₀ (Nat.cast_nonneg r₀) hr1 10).trans
+      (by rw [mul_pow, show (2 : ℝ) ^ (10 : ℕ) = 1024 by norm_num]
+          exact mul_le_mul_of_nonneg_left hmax10 (by positivity))
+    exact_mod_cast hpow
+  have hdec := decodeCompactRecipe_orbitCompactHead v e fixed bound hd hN hW hc_le
+    ((chargedDecoder v e dec bound).read_write i) x (decodedBank v fixed i x)
   rw [← hdec]
-  refine (hidden_decodeCompactRecipe_le ..).trans ?_
-  exact Nat.mul_le_mul (ops_length_orbitCompactHead_le v e fixed W0 (paths i).layouts x.1) hr₀_le
+  exact (hidden_decodeCompactRecipe_le ..).trans
+    (Nat.mul_le_mul (ops_length_orbitCompactHead_le v e fixed W0 (paths i).layouts x.1) hr₀_le)
 
 /-! ### Copy counts in a prepared contraction -/
 
@@ -234,86 +220,75 @@ theorem selected_recipe_hidden_le {K D : Type} [Field K] [ScalarIndex K] [Fintyp
     (T : BlockTables K D) (depth W0 : ℕ) : ℕ :=
   blocksMapCountBound T.degrees depth * (T.fieldGrowth ^ depth * (W0 + 1) + 1)
 
-private noncomputable def copyCount {V E W F K : Type} [Finite V] [CommSemiring K]
-    {src dst : E → V} {src' dst' : F → W}
-    {N : WidthNetwork src dst K} {M : WidthNetwork src' dst' K} {place : V → W} {A : W → Type}
-    (eval : PreparedContraction N M place A) (v : W) : ℕ :=
+section CopyCount
+
+variable {V E W F K : Type} [Finite V] [CommSemiring K]
+  {src dst : E → V} {src' dst' : F → W}
+  {N : WidthNetwork src dst K} {M : WidthNetwork src' dst' K} {place : V → W} {A : W → Type}
+
+private noncomputable def copyCount (eval : PreparedContraction N M place A) (v : W) : ℕ :=
   letI := eval.mapFinite v
   letI := Fintype.ofFinite (eval.Map v)
   ∑ m, (eval.mapParameters v m).copies
 
-private theorem copyCount_rekey {V E W F K : Type} [Finite V] [CommSemiring K]
-    {src dst : E → V} {src' dst' : F → W}
-    {N : WidthNetwork src dst K} {M : WidthNetwork src' dst' K} {place : V → W}
-    {A B : W → Type} (eval : PreparedContraction N M place A)
+private theorem copyCount_rekey {B : W → Type} (eval : PreparedContraction N M place A)
     (embed : ∀ v, A v → B v) (recover : ∀ v, B v → Option (A v)) (v : W) :
     copyCount (eval.rekey embed recover) v = copyCount eval v := by
-  classical
-  unfold copyCount
-  simp only [PreparedContraction.rekey]
-  congr 1
+  classical; unfold copyCount; simp only [PreparedContraction.rekey]; congr 1
 
-private theorem copyCount_of_isEmpty {V E W F K : Type} [Finite V] [CommSemiring K]
-    {src dst : E → V} {src' dst' : F → W}
-    {N : WidthNetwork src dst K} {M : WidthNetwork src' dst' K} {place : V → W} {A : W → Type}
-    (eval : PreparedContraction N M place A) (v : W) (h : IsEmpty (eval.Map v)) :
-    copyCount eval v = 0 := by
-  unfold copyCount
-  exact Finset.sum_eq_zero fun m _ => (h.false m).elim
+private theorem copyCount_of_isEmpty (eval : PreparedContraction N M place A) (v : W)
+    (h : IsEmpty (eval.Map v)) : copyCount eval v = 0 :=
+  Finset.sum_eq_zero fun m _ => (h.false m).elim
 
-private theorem copyCount_subst_network {V E W F K : Type} [Finite V] [CommSemiring K]
-    {src dst : E → V} {src' dst' : F → W}
-    {N : WidthNetwork src dst K} {M M' : WidthNetwork src' dst' K} {place : V → W} {A : W → Type}
-    (h : M = M') (eval : PreparedContraction N M place A) (v : W) :
+private theorem copyCount_subst_network {M' : WidthNetwork src' dst' K} (h : M = M')
+    (eval : PreparedContraction N M place A) (v : W) :
     copyCount (h ▸ eval : PreparedContraction N M' place A) v = copyCount eval v := by
-  subst h
-  rfl
+  subst h; rfl
 
-private theorem copyCount_eq_sum {V E W F K : Type} [Finite V] [CommSemiring K]
-    {src dst : E → V} {src' dst' : F → W}
-    {N : WidthNetwork src dst K} {M : WidthNetwork src' dst' K} {place : V → W} {A : W → Type}
-    (eval : PreparedContraction N M place A) (v : W) (inst : Fintype (eval.Map v)) :
+private theorem copyCount_eq_sum (eval : PreparedContraction N M place A) (v : W)
+    (inst : Fintype (eval.Map v)) :
     copyCount eval v = @Finset.sum (eval.Map v) ℕ _ (@Finset.univ (eval.Map v) inst)
-      (fun m => (eval.mapParameters v m).copies) := by
-  unfold copyCount
-  exact Finset.sum_congr (congrArg (@Finset.univ (eval.Map v)) (Subsingleton.elim _ _))
-    fun _ _ => rfl
+      (fun m => (eval.mapParameters v m).copies) :=
+  Finset.sum_congr (congrArg (@Finset.univ (eval.Map v)) (Subsingleton.elim _ _)) fun _ _ => rfl
 
-private theorem copyCount_of_unique {V E W F K : Type} [Finite V] [CommSemiring K]
-    {src dst : E → V} {src' dst' : F → W}
-    {N : WidthNetwork src dst K} {M : WidthNetwork src' dst' K} {place : V → W} {A : W → Type}
-    (eval : PreparedContraction N M place A) (v : W) (h : Unique (eval.Map v)) :
+private theorem copyCount_of_unique (eval : PreparedContraction N M place A) (v : W)
+    (h : Unique (eval.Map v)) :
     copyCount eval v = (eval.mapParameters v h.default).copies := by
-  let := h
-  rw [copyCount_eq_sum eval v inferInstance]
-  simp
+  let := h; rw [copyCount_eq_sum eval v inferInstance]; simp
 
-private theorem preparedContraction_append_copySum {V E W F U H K : Type} [Finite V] [Finite W]
-    [CommSemiring K] {src dst : E → V} {src' dst' : F → W} {src'' dst'' : H → U}
-    {N : WidthNetwork src dst K} {M : WidthNetwork src' dst' K}
-    {T : WidthNetwork src'' dst'' K} {first : V → W} {last : W → U}
-    {A : W → Type} {B : U → Type}
-    (a : PreparedContraction N M first A) (b : PreparedContraction M T last B)
+private theorem copyCount_append_le {U H : Type} [Finite W] {src'' dst'' : H → U}
+    {T : WidthNetwork src'' dst'' K} {last : W → U} {B : U → Type}
+    (a : PreparedContraction N M place A) (b : PreparedContraction M T last B)
     (earlierKey : ∀ v (mid : {z // last z = v}), A mid.val → B v)
-    (decode : ∀ v, B v → Option ((mid : {z // last z = v}) × A mid.val)) (v : U) :
-    copyCount (a.append b earlierKey decode) v =
-      copyCount b v +
-        letI : Fintype {z // last z = v} := Fintype.ofFinite _
-        ∑ z : {z // last z = v}, copyCount a z.val := by
+    (decode : ∀ v, B v → Option ((mid : {z // last z = v}) × A mid.val)) (v : U)
+    {ub lb fib : ℕ} (hb : copyCount b v ≤ ub)
+    (ha : ∀ z : {z // last z = v}, copyCount a z.val ≤ lb)
+    (hfib : Nat.card {z // last z = v} = fib) :
+    copyCount (a.append b earlierKey decode) v ≤ ub + fib * lb := by
   classical
   let : Fintype (b.Map v) := @Fintype.ofFinite _ (b.mapFinite v)
   let : Fintype {z // last z = v} := Fintype.ofFinite _
   let : ∀ z : {z // last z = v}, Fintype (a.Map z.val) :=
     fun z => @Fintype.ofFinite _ (a.mapFinite z.val)
-  rw [copyCount_eq_sum (a.append b earlierKey decode) v
-    (inferInstanceAs (Fintype (b.Map v ⊕ (z : {z // last z = v}) × a.Map z.val)))]
-  rw [copyCount_eq_sum b v inferInstance]
-  rw [show (∑ z : {z // last z = v}, copyCount a z.val) =
-      ∑ z : {z // last z = v}, ∑ m : a.Map z.val, (a.mapParameters z.val m).copies from
-    Finset.sum_congr rfl fun z _ => copyCount_eq_sum a z.val inferInstance]
-  change (∑ m : b.Map v ⊕ (z : {z // last z = v}) × a.Map z.val, _) = _
-  rw [Fintype.sum_sum_type, Fintype.sum_sigma]
-  rfl
+  have happ : copyCount (a.append b earlierKey decode) v =
+      copyCount b v + ∑ z : {z // last z = v}, copyCount a z.val := by
+    rw [copyCount_eq_sum (a.append b earlierKey decode) v
+      (inferInstanceAs (Fintype (b.Map v ⊕ (z : {z // last z = v}) × a.Map z.val))),
+      copyCount_eq_sum b v inferInstance]
+    have hsum : (∑ z : {z // last z = v}, copyCount a z.val) =
+        ∑ z : {z // last z = v}, ∑ m : a.Map z.val, (a.mapParameters z.val m).copies :=
+      Finset.sum_congr rfl fun z _ => copyCount_eq_sum a z.val inferInstance
+    rw [hsum]
+    change (∑ m : b.Map v ⊕ (z : {z // last z = v}) × a.Map z.val, _) = _
+    rw [Fintype.sum_sum_type, Fintype.sum_sigma]; rfl
+  calc copyCount (a.append b earlierKey decode) v
+      = copyCount b v + ∑ z : {z // last z = v}, copyCount a z.val := happ
+    _ ≤ ub + ∑ _z : {z // last z = v}, lb :=
+        Nat.add_le_add hb (Finset.sum_le_sum fun z _ => ha z)
+    _ = ub + fib * lb := by
+        rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, ← Nat.card_eq_fintype_card, hfib]
+
+end CopyCount
 
 private theorem shrinks_copySum_le {K : Type} [Field K] {S : ShrinkGrid K} {port suffix : ℕ} :
     ∀ {js : List ℕ} {n : ℕ} {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
@@ -330,64 +305,36 @@ private theorem shrinks_copySum_le {K : Type} [Field K] {S : ShrinkGrid K} {port
   | j :: js, _, _, _, .cons sStep rest, N, _, _, .cons term order layout grid stored later, old, v,
       W, hW => by
     classical
-    have hW_later : ∀ s a, later.widthAt s a ≤ W := fun s a => hW (s + 1) a
     have hW_N : ∀ a, N.width a ≤ W := fun a => by
       have := hW 0 (ShrinkVertexStep.arcNumber _ _ _ a)
       change widthNum N (ShrinkVertexStep.arcNumber _ _ _ a) ≤ W at this
       rwa [widthNum_arcNumber N a] at this
-    have ih := shrinks_copySum_le later (sStep.terminalRecords old) v hW_later
-    have happ := preparedContraction_append_copySum
-      ((sStep.preparedTerm N term S grid).rekey
-        (fun _ => (Sum.inl : sStep.Records _ → (sStep.terminalRecords old).Address _))
-        (fun _ => Sum.elim some (fun _ => none)))
-      (later.prepared (sStep.terminalRecords old))
-      (rest.recordTransfer (sStep.terminalRecords old)).embedAt
-      (rest.recordTransfer (sStep.terminalRecords old)).recover v
-    let : Fintype {z // rest.place z = v} := Fintype.ofFinite _
     have hstep_each : ∀ z : {z // rest.place z = v},
-        copyCount (sStep.preparedTerm N term S grid) z.val ≤ 6 * (3 * roleCount j) * (W + 1) := by
+        copyCount ((sStep.preparedTerm N term S grid).rekey
+          (fun _ => (Sum.inl : sStep.Records _ → (sStep.terminalRecords old).Address _))
+          (fun _ => Sum.elim some (fun _ => none))) z.val ≤ 6 * (3 * roleCount j) * (W + 1) := by
       intro z
+      rw [copyCount_rekey]
       let instM : Fintype (sStep.geometry.LocalMap sStep.layout
           (sStep.outputNumbering.nodes.symm z.val)) :=
         @Fintype.ofFinite _ ((sStep.preparedTerm N term S grid).mapFinite z.val)
-      have hcopy : ∀ m : sStep.geometry.LocalMap sStep.layout
-            (sStep.outputNumbering.nodes.symm z.val),
-          (sStep.preparedMapParameters N term z.val S grid m).copies ≤ W + 1 := fun m => by
-        unfold ShrinkVertexStep.preparedMapParameters
-        exact S.copies_le term.order (sStep.inputNetwork N).width (fun _ => hW_N _) m.motif
-      let O := (laneOrders canonicalOrders).shrink sStep z.val
-      have hO := sStep.shrinkOrders_bounds z.val O
       have hcard : Fintype.card (sStep.geometry.LocalMap sStep.layout
           (sStep.outputNumbering.nodes.symm z.val)) ≤ 6 * (3 * roleCount j) := by
+        let O := (laneOrders canonicalOrders).shrink sStep z.val
         rw [← Nat.card_eq_fintype_card, Nat.card_congr O.mapOrder, Nat.card_fin]
-        exact hO.2.2.1
+        exact (sStep.shrinkOrders_bounds z.val O).2.2.1
       rw [copyCount_eq_sum (sStep.preparedTerm N term S grid) z.val instM]
       calc ∑ m : sStep.geometry.LocalMap sStep.layout (sStep.outputNumbering.nodes.symm z.val),
               (sStep.preparedMapParameters N term z.val S grid m).copies
           ≤ ∑ _m : sStep.geometry.LocalMap sStep.layout (sStep.outputNumbering.nodes.symm z.val),
-              (W + 1) := Finset.sum_le_sum fun m _ => hcopy m
+              (W + 1) := Finset.sum_le_sum fun m _ =>
+            S.copies_le term.order (sStep.inputNetwork N).width (fun _ => hW_N _) m.motif
         _ = Fintype.card (sStep.geometry.LocalMap sStep.layout
-              (sStep.outputNumbering.nodes.symm z.val)) * (W + 1) := by
-            simp [Finset.sum_const]
+              (sStep.outputNumbering.nodes.symm z.val)) * (W + 1) := by simp [Finset.sum_const]
         _ ≤ 6 * (3 * roleCount j) * (W + 1) := Nat.mul_le_mul_right _ hcard
-    have hfib : Fintype.card {z // rest.place z = v} = divisor js := by
-      rw [← Nat.card_eq_fintype_card]
-      exact rest.card_fiber v
-    calc copyCount ((SelectedShrinks.cons term order layout grid stored later).prepared old) v
-        = copyCount (later.prepared (sStep.terminalRecords old)) v +
-            ∑ z : {z // rest.place z = v},
-              copyCount (sStep.preparedTerm N term S grid) z.val := by
-          refine happ.trans ?_
-          congr 1
-      _ ≤ shrinksMapCountBound js * (W + 1) +
-            ∑ _z : {z // rest.place z = v}, (6 * (3 * roleCount j) * (W + 1)) :=
-          Nat.add_le_add ih (Finset.sum_le_sum fun z _ => hstep_each z)
-      _ = shrinksMapCountBound js * (W + 1) +
-            divisor js * (6 * (3 * roleCount j) * (W + 1)) := by
-          rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, hfib]
-      _ = shrinksMapCountBound (j :: js) * (W + 1) := by
-          rw [shrinksMapCountBound]
-          ring
+    exact (copyCount_append_le _ _ _ _ v
+      (shrinks_copySum_le later (sStep.terminalRecords old) v fun s a => hW (s + 1) a)
+      hstep_each (rest.card_fiber v)).trans_eq (by rw [shrinksMapCountBound]; ring)
 
 private theorem blocks_copySum_le {K D : Type} [Field K] [Fintype D] [DecidableEq D]
     {T : BlockTables K D} {v : T.Valid} {r : ℕ} :
@@ -408,19 +355,14 @@ private theorem blocks_copySum_le {K D : Type} [Field K] [Fintype D] [DecidableE
     classical
     set W1 := T.fieldGrowth * (W0 + 1)
     set Wmax := T.fieldGrowth ^ (k + 1) * (W0 + 1)
-    have hW_all := (SelectedBlocks.cons choice words shrinking later).widthAt_le hW
-    have hW_sh : ∀ s a, shrinking.widthAt s a ≤ Wmax := fun s a => hW_all 0 s a
-    have hW_mid : ∀ a, mid.width a ≤ W1 - 1 := fun a => by
-      have h2 := choice.growth W0 hW a
-      omega
+    have hW_sh : ∀ s a, shrinking.widthAt s a ≤ Wmax := fun s a =>
+      (SelectedBlocks.cons choice words shrinking later).widthAt_le hW 0 s a
     have hW1_pos : 0 < W1 := Nat.mul_pos (by unfold BlockTables.fieldGrowth; positivity)
       (Nat.succ_pos W0)
-    have ih := blocks_copySum_le later (block.terminalRecords old) x (W0 := W1 - 1) hW_mid
-    have hW1_eq : T.fieldGrowth ^ k * (W1 - 1 + 1) = Wmax := by
-      rw [Nat.sub_add_cancel hW1_pos]
-      dsimp only [W1, Wmax]
-      ring
-    rw [hW1_eq] at ih
+    have ih := blocks_copySum_le later (block.terminalRecords old) x (W0 := W1 - 1)
+      (fun a => by have := choice.growth W0 hW a; omega)
+    rw [show T.fieldGrowth ^ k * (W1 - 1 + 1) = Wmax by
+      rw [Nat.sub_add_cancel hW1_pos]; dsimp only [W1, Wmax]; ring] at ih
     have hblock_each : ∀ z : {z // rest.place z = x},
         copyCount (choice.prepared shrinking old) z.val ≤
           (1 + shrinksMapCountBound T.degrees) * (Wmax + 1) := by
@@ -428,18 +370,10 @@ private theorem blocks_copySum_le {K D : Type} [Field K] [Fintype D] [DecidableE
       cases block with
       | mk middle shrink restored =>
         cases restored
-        have hsubst : copyCount (choice.prepared shrinking old) z.val =
+        rw [show copyCount (choice.prepared shrinking old) z.val =
             copyCount (BlockVertexHistory.preparedFromSelection ⟨middle, shrink, rfl⟩
-              old choice.term shrinking) z.val := by
-          dsimp only [BlockSelection.prepared]
-          exact copyCount_subst_network (eq_of_heq choice.output).symm _ z.val
-        have happ_b := preparedContraction_append_copySum
-          (shrinking.prepared old)
-          (BlockVertexHistory.refreshEvaluator ⟨middle, shrink, rfl⟩ old choice.middle choice.term)
-          (BlockVertexHistory.refreshTransfer ⟨middle, shrink, rfl⟩ old).embedAt
-          (BlockVertexHistory.refreshTransfer ⟨middle, shrink, rfl⟩ old).recover z.val
-        let : Fintype {y // RefreshNumbering.vertices middle T.graph v.portOrder
-            v.loopless T.slots y = z.val} := Fintype.ofFinite _
+              old choice.term shrinking) z.val from
+          copyCount_subst_network (eq_of_heq choice.output).symm _ z.val]
         have href_copy :
             copyCount (BlockVertexHistory.refreshEvaluator ⟨middle, shrink, rfl⟩
               old choice.middle choice.term) z.val ≤ Wmax + 1 := by
@@ -456,62 +390,19 @@ private theorem blocks_copySum_le {K D : Type} [Field K] [Fintype D] [DecidableE
               rw [RefreshNumbering.blockWidth_eq_planTieArc]
               have hwa := hW_sh T.degrees.length (ShrinkVertexStep.arcNumber _ _ _
                 (RefreshNumbering.planTieArc middle here.1 a))
-              have hlen : shrinking.widthAt T.degrees.length
-                  (ShrinkVertexStep.arcNumber _ _ _
-                    (RefreshNumbering.planTieArc middle here.1 a)) =
-                  choice.middle.width (RefreshNumbering.planTieArc middle here.1 a) :=
-                (SelectedShrinks.widthAt_length shrinking _).trans
-                  (widthNum_arcNumber choice.middle _)
-              exact hlen ▸ hwa
+              rwa [(SelectedShrinks.widthAt_length shrinking _).trans
+                (widthNum_arcNumber choice.middle _)] at hwa
           have hdiv := Nat.div_le_self (Finset.univ.sup
               ((RefreshNumbering.plan middle choice.middle).blockWidth here.1))
             (T.power * T.resolution)
           exact (copyCount_of_unique _ _ (inferInstanceAs (Unique Unit))).trans_le
             ((choice.indexed.copies_eq here.1).symm.trans_le (by
               dsimp only [WireEnergyGrid.copies]; omega))
-        have huniq : Fintype.card {y // RefreshNumbering.vertices middle T.graph v.portOrder
-            v.loopless T.slots y = z.val} = 1 := by
-          rw [← Nat.card_eq_fintype_card]
-          exact VertexPlacement.card_equiv _ z.val
-        have hsh_z : ∀ y : {y // RefreshNumbering.vertices middle T.graph v.portOrder
-            v.loopless T.slots y = z.val},
-            copyCount (shrinking.prepared old) y.val ≤
-              shrinksMapCountBound T.degrees * (Wmax + 1) :=
-          fun y => shrinks_copySum_le shrinking old y.val hW_sh
-        calc copyCount (choice.prepared shrinking old) z.val
-            = copyCount (BlockVertexHistory.refreshEvaluator ⟨middle, shrink, rfl⟩
-                old choice.middle choice.term) z.val +
-                ∑ y : {y // RefreshNumbering.vertices middle T.graph v.portOrder
-                  v.loopless T.slots y = z.val},
-                  copyCount (shrinking.prepared old) y.val := hsubst.trans happ_b
-          _ ≤ (Wmax + 1) + ∑ _y : {y // RefreshNumbering.vertices middle T.graph v.portOrder
-                v.loopless T.slots y = z.val}, (shrinksMapCountBound T.degrees * (Wmax + 1)) :=
-              Nat.add_le_add href_copy (Finset.sum_le_sum fun y _ => hsh_z y)
-          _ = (Wmax + 1) + 1 * (shrinksMapCountBound T.degrees * (Wmax + 1)) := by
-              rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, huniq]
-          _ = (1 + shrinksMapCountBound T.degrees) * (Wmax + 1) := by ring
-    have happ := preparedContraction_append_copySum
-      (choice.prepared shrinking old) (later.prepared (block.terminalRecords old))
-      (rest.recordTransfer (block.terminalRecords old)).embedAt
-      (rest.recordTransfer (block.terminalRecords old)).recover x
-    let : Fintype {z // rest.place z = x} := Fintype.ofFinite _
-    have hfib : Fintype.card {z // rest.place z = x} = divisor T.degrees ^ k := by
-      rw [← Nat.card_eq_fintype_card]
-      exact rest.card_fiber x
-    calc copyCount ((SelectedBlocks.cons choice words shrinking later).prepared old) x
-        = copyCount (later.prepared (block.terminalRecords old)) x +
-            ∑ z : {z // rest.place z = x},
-              copyCount (choice.prepared shrinking old) z.val := happ
-      _ ≤ blocksMapCountBound T.degrees k * (Wmax + 1) +
-            ∑ _z : {z // rest.place z = x},
-              ((1 + shrinksMapCountBound T.degrees) * (Wmax + 1)) :=
-          Nat.add_le_add ih (Finset.sum_le_sum fun z _ => hblock_each z)
-      _ = blocksMapCountBound T.degrees k * (Wmax + 1) +
-            divisor T.degrees ^ k * ((1 + shrinksMapCountBound T.degrees) * (Wmax + 1)) := by
-          rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, hfib]
-      _ = blocksMapCountBound T.degrees (k + 1) * (Wmax + 1) := by
-          rw [blocksMapCountBound]
-          ring
+        exact (copyCount_append_le _ _ _ _ z.val href_copy
+          (fun y => shrinks_copySum_le shrinking old y.val hW_sh)
+          (VertexPlacement.card_equiv _ z.val)).trans_eq (by ring)
+    exact (copyCount_append_le _ _ _ _ x ih hblock_each (rest.card_fiber x)).trans_eq
+      (by rw [blocksMapCountBound]; ring)
 
 /-- Every prepared claim coordinate of a decoded summand is bounded by `localCopyBound T depth
 W0`. -/

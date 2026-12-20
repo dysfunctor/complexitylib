@@ -76,12 +76,7 @@ def portTape (fields : Fin 4 → BitString D) : BitString (4 * D) :=
 theorem portTape_apply (fields : Fin 4 → BitString D) (i : Fin 4) (j : Fin D)
     (lt : i.val * D + j.val < 4 * D) : portTape fields ⟨i.val * D + j.val, lt⟩ = fields i j := by
   have pos : 0 < D := Nat.pos_of_ne_zero fun zero => by subst zero; exact j.elim0
-  have same (a : Fin 4) (b : Fin D) (ha : a.val = i.val) (hb : b.val = j.val) :
-      fields a b = fields i j := by
-    obtain rfl := Fin.ext ha
-    obtain rfl := Fin.ext hb
-    rfl
-  refine same _ _ ?_ ?_
+  congr 1 <;> ext
   · change (i.val * D + j.val) / D = i.val
     rw [Nat.add_comm, Nat.add_mul_div_right _ _ pos, Nat.div_eq_of_lt j.isLt, Nat.zero_add]
   · change (i.val * D + j.val) % D = j.val
@@ -91,9 +86,8 @@ theorem portTape_apply (fields : Fin 4 → BitString D) (i : Fin 4) (j : Fin D)
 theorem ofFn_portTape (fields : Fin 4 → BitString D) :
     List.ofFn (portTape fields) = (List.ofFn fun i => List.ofFn (fields i)).flatten := by
   rw [List.ofFn_mul]
-  congr 1
-  refine congrArg List.ofFn (funext fun i => congrArg List.ofFn (funext fun j => ?_))
-  exact portTape_apply fields i j _
+  exact congrArg List.flatten (congrArg List.ofFn (funext fun i =>
+    congrArg List.ofFn (funext fun j => portTape_apply fields i j _)))
 
 /-- The slice of port `i` in the port tape: it starts at `i * D`. -/
 def portCut (D : ℕ) (i : Fin 4) : Slice (4 * D) D :=
@@ -115,13 +109,10 @@ theorem flatten_ofFn_two {α : Type} {d : ℕ} (hd : 2 ≤ d) (f : Fin d → Lis
     (empty : ∀ i : Fin d, 2 ≤ i.val → f i = []) :
     (List.ofFn f).flatten = f ⟨0, by omega⟩ ++ f ⟨1, by omega⟩ := by
   obtain ⟨e, rfl⟩ := Nat.exists_eq_add_of_le' hd
-  rw [List.ofFn_succ, List.ofFn_succ, List.flatten_cons, List.flatten_cons]
-  have rest : (List.ofFn fun i : Fin e => f i.succ.succ).flatten = [] := by
-    rw [List.flatten_eq_nil_iff]
-    intro l mem
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp mem
-    exact empty _ (by simp only [Fin.val_succ]; omega)
-  rw [rest, List.append_nil]
+  rw [List.ofFn_succ, List.ofFn_succ, List.flatten_cons, List.flatten_cons,
+    List.flatten_eq_nil_iff.mpr (fun l hm => by
+      obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hm; exact empty _ (by simp only [Fin.val_succ]; omega)),
+    List.append_nil]
   rfl
 
 variable {h d : ℕ} (hh : 2 ≤ h) (hd : 2 ≤ d) {D : ℕ}
@@ -153,14 +144,10 @@ theorem paddedPorts_apply {low r k w : ℕ}
   rw [Equiv.apply_symm_apply]
 
 private theorem ofFn_cast {a b : ℕ} (eq : a = b) (x : BitString a) :
-    List.ofFn (eq ▸ x : BitString b) = List.ofFn x := by
-  cases eq
-  rfl
+    List.ofFn (eq ▸ x : BitString b) = List.ofFn x := by cases eq; rfl
 
 private theorem ofFn_words_congr {I : Type} {w : I → ℕ} (words : (a : I) → BitString (w a))
-    {a b : I} (eq : a = b) : List.ofFn (words a) = List.ofFn (words b) := by
-  subst eq
-  rfl
+    {a b : I} (eq : a = b) : List.ofFn (words a) = List.ofFn (words b) := by subst eq; rfl
 
 /-- Port `i` is the word of the `i`-th selected half-wire of the numbered position. -/
 theorem ofFn_paddedPorts (words : (a : BinaryLane.Arc h d h) →
@@ -169,10 +156,8 @@ theorem ofFn_paddedPorts (words : (a : BinaryLane.Arc h d h) →
     List.ofFn (paddedPorts hd words pos i) =
       List.ofFn (words ((paddedButterflyLevel hh d).halfArc (numberedButterflyPosition h pos)
         (bucketHalfSlot (butterflyPortSlot hd) (butterflyPortSlot hd) i))) := by
-  unfold paddedPorts readPaddedButterflyWord
-  rw [ofFn_cast]
-  refine ofFn_words_congr words ?_
-  refine (paddedButterfly_bucket_arcs hh hd pos i).symm.trans ?_
+  rw [paddedPorts, readPaddedButterflyWord, ofFn_cast]
+  refine ofFn_words_congr words ((paddedButterfly_bucket_arcs hh hd pos i).symm.trans ?_)
   unfold paddedButterflyHalfArc Level.halfArc
   cases bucketHalfSlot (butterflyPortSlot hd) (butterflyPortSlot hd) i <;> rfl
 
@@ -189,32 +174,24 @@ theorem levelRec_paddedButterfly
   let g (s : Fin d ⊕ Fin d) : List Bool := List.ofFn (words (L.halfArc u s))
   have empty (s : Fin d ⊕ Fin d) (slot : 2 ≤ (s.elim id id).val) : g s = [] := by
     apply List.eq_nil_of_length_eq_zero
-    rw [List.length_ofFn]
-    apply paddedButterflyWidth_eq_zero
+    rw [List.length_ofFn]; apply paddedButterflyWidth_eq_zero
     cases s with
     | inl i => exact slot
     | inr i =>
-      have h := paddedButterfly_route_symm_slot hh ((u.1, i), u.2)
-      exact slot.trans_eq (congrArg Fin.val h.symm)
+      exact slot.trans_eq (congrArg Fin.val (paddedButterfly_route_symm_slot hh ((u.1, i), u.2)).symm)
   have split : levelRec L u words = (List.ofFn fun i => g (.inl i)).flatten ++
       (List.ofFn fun i => g (.inr i)).flatten := by
-    have left (i : Fin d) : finSumFinEquiv.symm (Fin.castLE (Nat.le_add_right d d) i) =
-        Sum.inl i := finSumFinEquiv_symm_apply_castAdd i
-    have right (i : Fin d) : finSumFinEquiv.symm (Fin.natAdd d i) = Sum.inr i :=
-      finSumFinEquiv_symm_apply_natAdd i
     unfold levelRec
     rw [List.ofFn_add, List.flatten_append]
     congr 1
     · exact congrArg List.flatten (congrArg List.ofFn (funext fun i =>
-        ofFn_words_congr words (congrArg (L.halfArc u) (left i))))
+        ofFn_words_congr words (congrArg (L.halfArc u) (finSumFinEquiv_symm_apply_castAdd i))))
     · exact congrArg List.flatten (congrArg List.ofFn (funext fun i =>
-        ofFn_words_congr words (congrArg (L.halfArc u) (right i))))
+        ofFn_words_congr words (congrArg (L.halfArc u) (finSumFinEquiv_symm_apply_natAdd i))))
   rw [split, flatten_ofFn_two hd _ (fun i => empty (.inl i)),
     flatten_ofFn_two hd _ (fun i => empty (.inr i)), ofFn_portTape]
   simp only [List.ofFn_succ, List.ofFn_zero, List.flatten_cons, List.flatten_nil,
-    List.append_nil, List.append_assoc]
-  rw [ofFn_paddedPorts hh hd, ofFn_paddedPorts hh hd, ofFn_paddedPorts hh hd,
-    ofFn_paddedPorts hh hd]
+    List.append_nil, List.append_assoc, ofFn_paddedPorts hh hd]
   rfl
 
 end Padded
@@ -369,16 +346,11 @@ theorem VerifiesHistoryBucket.run_of_border_bounds {tapes : ℕ} {Q : Type} {thr
   let zero q : Data q := ⟨fun _ => 0, fun _ => 0⟩
   let head := (initialWith dispatch pos low t 115 k inputBase fixedAt clip advice
     (fun _ => 0) (zero 267) (zero 544) (zero 238) (zero 89)).regs
-  let cut := portCut D
-  let frame := (historyRawFrame h low head start slice P cut, List.ofFn (portTape fields))
+  let frame := (historyRawFrame h low head start slice P (portCut D), List.ofFn (portTape fields))
   let T := 3878 + serializedTicks pos low t 115 k w advice.length
-  have input : lead ++ List.ofFn (portTape fields) = requestEncoding (2 * w + 16, T, frame) :=
-    (bucketLead_append advice start pos (portStarts D) cut (portTape fields)
-      (fun _ => rfl)).symm
   have hCut (i : Fin 4) (j : Fin D) :
-      BitString.sliceBits (portTape fields) (cut i).start D j =
-        bits (packetArc pos i) (portIndex.symm j) :=
-    (read_portCut fields i j).trans (reads i j)
+      BitString.sliceBits (portTape fields) (portCut D i).start D j =
+        bits (packetArc pos i) (portIndex.symm j) := (read_portCut fields i j).trans (reads i j)
   let m := 2 * w + 16
   have hWide : Fits m (32 * 2 ^ w) := calc
     _ < 64 * 2 ^ w := Nat.mul_lt_mul_of_pos_right (by decide) (Nat.two_pow_pos _)
@@ -386,45 +358,30 @@ theorem VerifiesHistoryBucket.run_of_border_bounds {tapes : ℕ} {Q : Type} {thr
     _ ≤ 2 ^ m := Nat.pow_le_pow_right (by decide) (by dsimp only [m]; omega)
   have hCap (a : ℕ) (ha : a ≤ w + 5) : Fits m (2 ^ a) := hWide.of_le
     ((Nat.pow_le_pow_right (by decide : 0 < 2) ha).trans_eq (by rw [Nat.pow_add]; ring))
-  have geometry := profile.geometry.le
-  have base := profile.inputBase_le
-  have programLength := profile.programLength
-  have hRoom : Fits m (fixedAt + 2 * (h + low)) := hWide.of_le (by
-    change inputBase + 4 * inputPortSize h low 115 k w + 2 * (h + low) ≤ _
-    omega)
-  have hHead : ∀ i, Fits m (head i) :=
-    serialized_registers_fit pos (P).length advice (fun _ => 0) cover profile.geometry
-      profile.clockWidth profile.busWidth profile.inputBase_le profile.arity
-      profile.programLength
+  have := profile.geometry.le; have := profile.inputBase_le; have := profile.programLength
+  have := profile.cells; have := profile.busWidth; have := profile.clockWidth
   have hFrame : (frameWords frame).length + 1 ≤
       inputBase + 6 * inputPortSize h low 115 k w + 4 * (P).length := by
     let arcs := List.ofFn (packetArc pos)
     have covers (i : Fin 4) : packetArc pos i ∈ arcs := List.mem_ofFn.mpr ⟨i, rfl⟩
-    rw [historyRawFrame_length head pos start slice P cut (portTape fields) bits hCut,
+    rw [historyRawFrame_length head pos start slice P (portCut D) (portTape fields) bits hCut,
       ← programRawFrame_length head pos arcs covers start slice P bits]
     exact programRawFrame_length_le (t := t) head pos arcs covers start advice P bits
-  have hEnd : Fits m ((frameWords frame).length + 1) := hWide.of_le (hFrame.trans (by omega))
-  have hArity : Fits m (115 + 2) :=
-    hWide.of_le (profile.arity.trans (Nat.le_mul_of_pos_left _ (by decide)))
-  have hTime : T ≤ n ^ 2 :=
-    (Nat.add_le_add_left (serializedTicks_le_portSize pos low t 115 k w advice.length) _).trans
-      profile.ticks
-  have hHidden : 4 * inputPortSize h low 115 k w ≤ n ^ 2 := by
-    have cells := profile.cells
-    omega
-  have busWidth := profile.busWidth
-  have clockWidth := profile.clockWidth
-  unfold VerifiesHistoryBucket at verified
   have run := verified (m := m) n pos hv cmp control alu P advice cover dense start (zero 267)
-    (zero 544) (zero 238) (zero 89) bits cut (portTape fields) hCut hThreshold profile.ambient
-    hRoom hEnd hHead (hCap _ (by omega)) hArity (by omega) (by omega)
-    (arithmetic_budget_fits_privateWidth w) (hCap _ busWidth)
+    (zero 544) (zero 238) (zero 89) bits (portCut D) (portTape fields) hCut hThreshold
+    profile.ambient (hWide.of_le (by change inputBase + 4 * D + 2 * (h + low) ≤ _; omega))
+    (hWide.of_le (hFrame.trans (by omega)))
+    (serialized_registers_fit pos (P).length advice (fun _ => 0) cover profile.geometry
+      profile.clockWidth profile.busWidth profile.inputBase_le profile.arity profile.programLength)
+    (hCap _ (by omega)) (hWide.of_le (profile.arity.trans (Nat.le_mul_of_pos_left _ (by decide))))
+    (by omega) (by omega) (arithmetic_budget_fits_privateWidth w) (hCap _ profile.busWidth)
     ((show Fits 4 13 by decide).mono (by omega)) profile.opcodes (hFrame.trans profile.cells)
-    hTime profile.wordWidth hHidden
-  change (tm.runFrom (tm.initCfg (lead ++ List.ofFn (portTape fields))) (n ^ 20)).Halted ∧
-    (tm.runFrom (tm.initCfg (lead ++ List.ofFn (portTape fields))) (n ^ 20)).output = _
-  rw [input]
-  exact run
+    ((Nat.add_le_add_left (serializedTicks_le_portSize pos low t 115 k w advice.length) _).trans
+      profile.ticks)
+    profile.wordWidth (by omega)
+  change (tm.runFrom (tm.initCfg (lead ++ List.ofFn (portTape fields))) (n ^ 20)).Halted ∧ _
+  rwa [← bucketLead_append advice start pos (portStarts D) (portCut D) (portTape fields)
+    (fun _ => rfl)]
 
 end Machines
 
@@ -516,30 +473,19 @@ theorem portRelay_accepts {relayTapes : ℕ} {RQ : Type} [Fintype RQ] (eRelay : 
           if b then delimit (encNat 1) else delimit (encNat 0)) = true ↔
       (N).tensor (numberedButterflyPosition h pos) words = 1 := by
   let fields := paddedPorts hd words pos
-  let bits := readPaddedButterflyBits hd words
-  have reads : ∀ i j, fields i j = bits (packetArc pos i) (portIndex.symm j) :=
-    paddedPorts_apply hd words pos
   have fit := relayBudget_of_border profile pos fields
-  have ports : List.ofFn (portTape fields) =
-      (List.finRange 4).flatMap fun i => List.ofFn (fields i) := by
-    rw [ofFn_portTape, List.flatMap_def, List.ofFn_eq_map]
-  have relayInput : relayWords pos fields =
-      List.ofFn (RelayScan.initial (RelayScan.physical pos.1 low
-        (tickWidth 115 k w + memoryWidth h low w) relayBase) (fun _ => 0)).regs ++
-      ((List.finRange 4).flatMap fun i => List.ofFn (fields i)).map Bool.toNat := by
-    simp only [relayWords, List.map_flatMap, List.map_ofFn]
-    rfl
   have word : relayLead h low k w pos (2 * w + 16) ++
       ((List.ofFn (portTape fields)).flatMap fun b =>
         if b then delimit (encNat 1) else delimit (encNat 0)) =
       RelayScan.requestEncoding (2 * w + 16, 55 * inputPortSize h low 115 k w + 58,
         relayWords pos fields) := by
-    rw [ports, relayInput]
-    simp only [RelayScan.requestEncoding, encProd_apply, encList_append, encList_map_toNat,
-      relayLead, List.append_assoc]
-  unfold VerifiesOldRelay at relay
-  obtain ⟨halted, verdict⟩ := relay (K := K) n pre cap cmp control alu P start pos hv bits fields
-    reads ready fit.room fit.input fit.cells fit.ticks fit.width fit.encoded
+    rw [ofFn_portTape, ← List.ofFn_eq_map, ← List.flatMap_def]
+    simp only [RelayScan.requestEncoding, relayWords, List.map_flatMap, List.map_ofFn,
+      encProd_apply, encList_append, encList_map_toNat, relayLead, List.append_assoc]
+    rfl
+  obtain ⟨halted, verdict⟩ := relay (K := K) n pre cap cmp control alu P start pos hv
+    (readPaddedButterflyBits hd words) fields (paddedPorts_apply hd words pos)
+    ready fit.room fit.input fit.cells fit.ticks fit.width fit.encoded
   change requestAccepts bucketDesc (desc eRelay eBit relayMachine) (n ^ 20)
     (true, relayLead h low k w pos (2 * w + 16) ++
       ((List.ofFn (portTape fields)).flatMap fun b =>
@@ -606,34 +552,26 @@ theorem ownerVerdict_portPlan_iff {bucketTapes relayTapes : ℕ} {BQ RQ : Type}
     have tape := readAll_oldOut hh hd cmp control alu advice cover start rep z bits u
     let pos := (numberedButterflyPosition h).symm u.val
     have back : numberedButterflyPosition h pos = u.val := Equiv.apply_symm_apply _ _
-    rw [hleads u]
-    unfold portLead
+    rw [hleads u]; unfold portLead
     by_cases cursor : u.val.1.val = 0
     · rw [ite_eq_left cursor, portTemplate_false, request_portBucketTemplate, tape]
-      have accepts := portBucket_accepts (K := K) hh hd cmp control alu advice cover start eBucket
-        bucketMachine relayDesc bucket profile bucketReady dense pos cursor
+      simpa only [back] using portBucket_accepts (K := K) hh hd cmp control alu advice cover start
+        eBucket bucketMachine relayDesc bucket profile bucketReady dense pos cursor
         (eval.oldAssignment v z bits u)
-      rw [back] at accepts
-      exact accepts
     · rw [ite_eq_right cursor, portTemplate_true, request_portRelayTemplate, tape]
-      have accepts := portRelay_accepts (K := K) hh hd cmp control alu advice cover start eRelay
-        relayMachine bucketDesc relay profile relayReady pos cursor
+      simpa only [back] using portRelay_accepts (K := K) hh hd cmp control alu advice cover start
+        eRelay relayMachine bucketDesc relay profile relayReady pos cursor
         (eval.oldAssignment v z bits u)
-      rw [back] at accepts
-      exact accepts
   unfold ownerVerdict batchAccepts portPlan
   rw [List.map_ofFn]
   change (List.ofFn fun i : Fin R.oldOut.length =>
       (portTemplate (leads.getD i (false, [])) R.oldOut[i]).request env).all
     (requestAccepts bucketDesc relayDesc (n ^ 20)) = true ↔ _
   rw [List.all_eq_true]
-  constructor
-  · intro all u
-    exact (point u).mp (all _ (List.mem_ofFn.mpr ⟨owners u, rfl⟩))
-  · intro all request member
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp member
-    have accepts := (point (owners.symm i)).mpr (all _)
-    simpa only [Equiv.apply_symm_apply] using accepts
+  refine ⟨fun all u => (point u).mp (all _ (List.mem_ofFn.mpr ⟨owners u, rfl⟩)),
+    fun all _ hm => ?_⟩
+  obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hm
+  simpa only [Equiv.apply_symm_apply] using (point (owners.symm i)).mpr (all _)
 
 open Cslib.Circuits.Arithmetic.ParseTable CompressorClaims in
 /-- **The terminal tensor counts the guesses accepted with port owner checks.** For a recipe

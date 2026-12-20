@@ -69,6 +69,17 @@ private theorem bits_pos {n : ℕ} (hn : 0 < n) : n.bits = n.bodd :: n.div2.bits
   | zero => omega
   | bit b n h => rw [Nat.bits_append_bit _ _ h, Nat.bodd_bit, Nat.div2_bit]
 
+private theorem emit_rep_true {w : ℕ} {p : List (Instruction .exact 9)} (a : Data 9)
+    (h1 : a.regs 1 = true.toNat) :
+    ∀ (k pc : ℕ), (∀ i < k, p[pc + i]? = some (.appendBit 1)) →
+      Emission w p ⟨pc, a⟩ ⟨pc + k, a⟩ k ((List.replicate k true).map Command.bit)
+  | 0, pc, _ => by simpa using Emission.nil (w := w) (p := p) ⟨pc, a⟩
+  | k + 1, pc, h => by
+    have h0 := Emission.bit (w := w) a 1 true (by simpa using h 0 (Nat.succ_pos k)) h1
+    have hr := emit_rep_true (w := w) a h1 k (pc + 1) (fun i hi => by
+      simpa [Nat.add_assoc, Nat.add_comm 1] using h (i + 1) (Nat.succ_lt_succ hi))
+    simpa [List.replicate_succ, Nat.add_assoc, Nat.add_comm 1] using h0.seq hr
+
 private theorem digits_emit {w pc : ℕ} {s : Fin 9} {p : List (Instruction .exact 9)}
     (atCode : Installed p pc (numbersCode s pc)) (n : ℕ) (x : Data 9)
     (hv : x.regs 5 = n) (ho : x.regs 1 = 1) (hz : x.regs 4 = 0)
@@ -90,35 +101,32 @@ private theorem digits_emit {w pc : ℕ} {s : Fin 9} {p : List (Instruction .exa
       have high : n >>> 1 = n.div2 := by
         simp only [Nat.shiftRight_eq_div_pow, Nat.div2_val, pow_one]
       have ent : Emission w p ⟨pc + 3, x⟩ ⟨pc + 5, x⟩ 1 [] := by simpa [hz, hv, pos] using hb
-      have mask : Emission w p ⟨pc + 5, x⟩ ⟨pc + 6, a⟩ 1 [] := by
-        apply Emission.op (atCode ⟨5, by simp [numbersCode]⟩)
-        simp [a, hv, ho, low, Data.put_of_fits (one.of_le (Bool.toNat_le n.bodd))]
-      have a1 : a.regs 1 = true.toNat := by simp [a, ho]
-      have t0 := Emission.bit (w := w) a 1 true (atCode ⟨6, by simp [numbersCode]⟩) a1
-      have t1 := Emission.bit (w := w) a 1 true (atCode ⟨7, by simp [numbersCode]⟩) a1
-      have t2 := Emission.bit (w := w) a 1 true (atCode ⟨8, by simp [numbersCode]⟩) a1
-      have t3 := Emission.bit (w := w) a 1 true (atCode ⟨9, by simp [numbersCode]⟩) a1
-      have t4 := Emission.bit (w := w) a 1 true (atCode ⟨10, by simp [numbersCode]⟩) a1
-      have t5 := Emission.bit (w := w) a 1 true (atCode ⟨11, by simp [numbersCode]⟩) a1
-      have t6 := Emission.bit (w := w) a 1 true (atCode ⟨12, by simp [numbersCode]⟩) a1
+      have mask : Emission w p ⟨pc + 5, x⟩ ⟨pc + 6, a⟩ 1 [] :=
+        Emission.op (atCode ⟨5, by simp [numbersCode]⟩)
+          (by simp [a, hv, ho, low, Data.put_of_fits (one.of_le (Bool.toNat_le n.bodd))])
+      have rep7 : Emission w p ⟨pc + 6, a⟩ ⟨pc + 13, a⟩ 7
+          ((List.replicate 7 true).map Command.bit) := by
+        simpa [Nat.add_assoc] using emit_rep_true (w := w) a (by simp [a, ho]) 7 (pc + 6)
+          (fun i hi => by
+            have := atCode ⟨6 + i, by simp [numbersCode]; omega⟩
+            simpa [numbersCode, Nat.add_assoc] using by interval_cases i <;> exact this)
       have push := Emission.bit (w := w) a 3 n.bodd (atCode ⟨13, by simp [numbersCode]⟩)
         (by simp [a])
-      have half : Emission w p ⟨pc + 14, a⟩ ⟨pc + 15, c⟩ 1 [] := by
-        apply Emission.op (atCode ⟨14, by simp [numbersCode]⟩)
-        simp [c, a, hv, ho, high, Data.put_of_fits (fit.of_le (Nat.div2_val n ▸
-          Nat.div_le_self n 2))]
+      have half : Emission w p ⟨pc + 14, a⟩ ⟨pc + 15, c⟩ 1 [] :=
+        Emission.op (atCode ⟨14, by simp [numbersCode]⟩)
+          (by simp [c, a, hv, ho, high, Data.put_of_fits (fit.of_le (Nat.div2_val n ▸
+            Nat.div_le_self n 2))])
       have jump := Emission.jump (w := w) c (atCode ⟨15, by simp [numbersCode]⟩)
       obtain ⟨y, tail, hm, hr⟩ := ih n.div2 (Nat.binaryRec_decreasing (Nat.ne_of_gt pos)) c
         (by simp [c]) (by simp [c, a, ho]) (by simp [c, a, hz])
         (fit.of_le (Nat.div2_val n ▸ Nat.div_le_self n 2))
       have frame (i : Fin 9) (h3 : i ≠ 3) (h5 : i ≠ 5) : c.regs i = x.regs i := by
         simp [c, a, Data.set_regs, Function.update_of_ne h3, Function.update_of_ne h5]
-      have run := ent.seq (mask.seq (t0.seq (t1.seq (t2.seq (t3.seq (t4.seq (t5.seq (t6.seq
-        (push.seq (half.seq (jump.seq tail)))))))))))
+      have run := ent.seq (mask.seq (rep7.seq (push.seq (half.seq (jump.seq tail)))))
       refine ⟨y, ?_, hm, fun i h3 h5 => (hr i h3 h5).trans (frame i h3 h5)⟩
       rw [bits_pos pos, show 12 * (n.bodd :: n.div2.bits).length + 2 =
-        1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 +
-          (12 * n.div2.bits.length + 2)))))))))))) by simp only [List.length_cons]; omega]
+        1 + (1 + (7 + (1 + (1 + (1 + (12 * n.div2.bits.length + 2)))))) by
+        simp only [List.length_cons]; omega]
       simpa [digitBits, bits_pos pos] using run
 
 /-- Exact clock of the word loop. -/
@@ -146,39 +154,34 @@ theorem numbers_emit {w pc : ℕ} {s : Fin 9} {p : List (Instruction .exact 9)}
       fun _ _ _ _ => rfl⟩
   | cons n ns ih =>
     let a := x.set 5 n
-    have here : x.mem src = n := by simpa using hmem ⟨0, by simp⟩
-    have nfit : Fits w n := by simpa using hfit ⟨0, by simp⟩
-    have go : (Cond.lt 0 2).Holds x := by
-      change x.regs 0 < x.regs 2
-      rw [hs, he, List.length_cons, Nat.succ_mul]
-      omega
     have hb := Emission.branch (w := w) x (.lt 0 2) (atCode ⟨0, by simp [numbersCode]⟩)
-    rw [ite_eq_left go] at hb
-    have load : Emission w p ⟨pc + 2, x⟩ ⟨pc + 3, a⟩ 1 [] := by
-      apply Emission.op (atCode ⟨2, by simp [numbersCode]⟩)
-      simp [Op.eval, a, hs, here]
+    rw [ite_eq_left (by
+      change x.regs 0 < x.regs 2; rw [hs, he, List.length_cons, Nat.succ_mul]; omega)] at hb
+    have load : Emission w p ⟨pc + 2, x⟩ ⟨pc + 3, a⟩ 1 [] :=
+      Emission.op (atCode ⟨2, by simp [numbersCode]⟩)
+        (by simp [Op.eval, a, hs, show x.mem src = n by simpa using hmem ⟨0, by simp⟩])
     obtain ⟨b, digits, bm, br⟩ := digits_emit (w := w) atCode n a (by simp [a])
-      (by simp [a, ho]) (by simp [a, hz]) nfit one
+      (by simp [a, ho]) (by simp [a, hz]) (by simpa using hfit ⟨0, by simp⟩) one
     have keep (i : Fin 9) (h3 : i ≠ 3) (h5 : i ≠ 5) : b.regs i = x.regs i := by
-      rw [br i h3 h5]
-      simp [a, Data.set_regs, Function.update_of_ne h5]
+      rw [br i h3 h5]; simp [a, Data.set_regs, Function.update_of_ne h5]
     have b1 : b.regs 1 = true.toNat := by rw [keep 1 (by decide) (by decide)]; exact ho
-    have b4 : b.regs 4 = false.toNat := by rw [keep 4 (by decide) (by decide)]; exact hz
-    have c0 := Emission.bit (w := w) b 1 true (atCode ⟨16, by simp [numbersCode]⟩) b1
-    have c1 := Emission.bit (w := w) b 1 true (atCode ⟨17, by simp [numbersCode]⟩) b1
-    have c2 := Emission.bit (w := w) b 1 true (atCode ⟨18, by simp [numbersCode]⟩) b1
-    have c3 := Emission.bit (w := w) b 4 false (atCode ⟨19, by simp [numbersCode]⟩) b4
+    have rep3 : Emission w p ⟨pc + 16, b⟩ ⟨pc + 19, b⟩ 3
+        ((List.replicate 3 true).map Command.bit) := by
+      simpa [Nat.add_assoc] using emit_rep_true (w := w) b b1 3 (pc + 16)
+        (fun i hi => by
+          have := atCode ⟨16 + i, by simp [numbersCode]; omega⟩
+          simpa [numbersCode, Nat.add_assoc] using by interval_cases i <;> exact this)
+    have c3 := Emission.bit (w := w) b 4 false (atCode ⟨19, by simp [numbersCode]⟩)
+      (by rw [keep 4 (by decide) (by decide)]; exact hz)
     let c := b.set 0 (src + stride)
-    have next : Fits w (src + stride) := fit.of_le (by
-      rw [List.length_cons, Nat.succ_mul]
-      omega)
-    have add : Emission w p ⟨pc + 20, b⟩ ⟨pc + 21, c⟩ 1 [] := by
-      apply Emission.op (atCode ⟨20, by simp [numbersCode]⟩)
-      simp [c, keep 0 (by decide) (by decide), keep s hs3 hs5, hs, hst, Data.put_of_fits next]
+    have next : Fits w (src + stride) := fit.of_le (by rw [List.length_cons, Nat.succ_mul]; omega)
+    have add : Emission w p ⟨pc + 20, b⟩ ⟨pc + 21, c⟩ 1 [] :=
+      Emission.op (atCode ⟨20, by simp [numbersCode]⟩)
+        (by simp [c, keep 0 (by decide) (by decide), keep s hs3 hs5, hs, hst,
+          Data.put_of_fits next])
     have jump := Emission.jump (w := w) c (atCode ⟨21, by simp [numbersCode]⟩)
     have frame (i : Fin 9) (h0 : i ≠ 0) (h3 : i ≠ 3) (h5 : i ≠ 5) : c.regs i = x.regs i := by
-      rw [← keep i h3 h5]
-      simp [c, Data.set_regs, Function.update_of_ne h0]
+      rw [← keep i h3 h5]; simp [c, Data.set_regs, Function.update_of_ne h0]
     obtain ⟨y, tail, hm, hr⟩ := ih (src + stride) c (by simp [c])
       (by rw [frame 1 (by decide) (by decide) (by decide)]; exact ho)
       (by rw [frame 4 (by decide) (by decide) (by decide)]; exact hz)
@@ -194,12 +197,10 @@ theorem numbers_emit {w pc : ℕ} {s : Fin 9} {p : List (Instruction .exact 9)}
           rw [Nat.succ_mul]; omega]
         simpa using at_)
       (fun i => by simpa using hfit ⟨i.val + 1, by simp⟩)
-    have cm : c.mem = x.mem := bm
-    have run := hb.seq (load.seq (digits.seq (c0.seq (c1.seq (c2.seq (c3.seq (add.seq
-      (jump.seq tail))))))))
-    refine ⟨y, ?_, hm.trans cm, fun i h0 h3 h5 => (hr i h0 h3 h5).trans (frame i h0 h3 h5)⟩
-    rw [show numbersTicks (n :: ns) = 1 + (1 + (12 * n.bits.length + 2 + (1 + (1 + (1 +
-      (1 + (1 + (1 + numbersTicks ns)))))))) by
+    have run := hb.seq (load.seq (digits.seq (rep3.seq (c3.seq (add.seq (jump.seq tail))))))
+    refine ⟨y, ?_, hm.trans bm, fun i h0 h3 h5 => (hr i h0 h3 h5).trans (frame i h0 h3 h5)⟩
+    rw [show numbersTicks (n :: ns) = 1 + (1 + (12 * n.bits.length + 2 +
+      (3 + (1 + (1 + (1 + numbersTicks ns)))))) by
       simp only [numbersTicks, List.map_cons, List.sum_cons]; omega]
     simpa [numbersBits, numberBits] using run
 
@@ -247,18 +248,14 @@ private theorem fetch_emit {w pc : ℕ} {p : List (Instruction .exact 9)}
   let c := b.set 2 (mem (cell + 1))
   let d := c.set 7 (cell + 2)
   have one : Fits w (cell + 1) := fit.of_le (by omega)
-  have load₁ : Emission w p ⟨pc, x⟩ ⟨pc + 1, a⟩ 1 [] := by
-    apply Emission.op (atCode ⟨0, by simp [fetch]⟩)
-    simp [Op.eval, a, h7, hm]
-  have add₁ : Emission w p ⟨pc + 1, a⟩ ⟨pc + 2, b⟩ 1 [] := by
-    apply Emission.op (atCode ⟨1, by simp [fetch]⟩)
-    simp [b, a, h7, h1, Data.put_of_fits one]
-  have load₂ : Emission w p ⟨pc + 2, b⟩ ⟨pc + 3, c⟩ 1 [] := by
-    apply Emission.op (atCode ⟨2, by simp [fetch]⟩)
-    simp [Op.eval, c, b, a, hm]
-  have add₂ : Emission w p ⟨pc + 3, c⟩ ⟨pc + 4, d⟩ 1 [] := by
-    apply Emission.op (atCode ⟨3, by simp [fetch]⟩)
-    simp [d, c, b, a, h1, Data.put_of_fits fit]
+  have load₁ : Emission w p ⟨pc, x⟩ ⟨pc + 1, a⟩ 1 [] :=
+    Emission.op (atCode ⟨0, by simp [fetch]⟩) (by simp [Op.eval, a, h7, hm])
+  have add₁ : Emission w p ⟨pc + 1, a⟩ ⟨pc + 2, b⟩ 1 [] :=
+    Emission.op (atCode ⟨1, by simp [fetch]⟩) (by simp [b, a, h7, h1, Data.put_of_fits one])
+  have load₂ : Emission w p ⟨pc + 2, b⟩ ⟨pc + 3, c⟩ 1 [] :=
+    Emission.op (atCode ⟨2, by simp [fetch]⟩) (by simp [Op.eval, c, b, a, hm])
+  have add₂ : Emission w p ⟨pc + 3, c⟩ ⟨pc + 4, d⟩ 1 [] :=
+    Emission.op (atCode ⟨3, by simp [fetch]⟩) (by simp [d, c, b, a, h1, Data.put_of_fits fit])
   refine ⟨d, load₁.seq (add₁.seq (load₂.seq add₂)), ⟨?_, ?_, ?_, ?_, ?_, hm⟩, ?_, ?_⟩ <;>
     simp [d, c, b, a, h1, h4, h6, h8]
 
@@ -333,34 +330,21 @@ def Segments.ticks (s : Segments) : ℕ :=
     5 * s.post.length + 6 * s.recv.length + 36
 
 private theorem digitBits_length (n : ℕ) : (digitBits n).length = 8 * n.bits.length := by
-  unfold digitBits
-  induction n.bits with
-  | nil => rfl
-  | cons b l ih =>
-    simp only [List.flatMap_cons, List.length_append, List.length_cons, List.length_replicate,
-      List.length_nil, ih]
-    omega
+  simp [digitBits, List.length_flatMap, List.sum_replicate]; omega
 
 private theorem tagged_length (bits : List Bool) : (tagged bits).length = 2 * bits.length := by
-  unfold tagged
-  induction bits with
-  | nil => rfl
-  | cons b l ih =>
-    simp only [List.flatMap_cons, List.length_append, List.length_cons, List.length_nil, ih]
-    omega
+  simp [tagged, List.length_flatMap, List.sum_replicate]; omega
 
 /-- Sending an array of words takes at most three steps per sent bit. -/
 theorem numbersTicks_le (xs : List ℕ) : numbersTicks xs ≤ 3 * (numbersBits xs).length + 2 := by
-  have sum : (xs.map fun n => 12 * n.bits.length + 10).sum ≤
-      3 * (xs.flatMap numberBits).length := by
-    induction xs with
-    | nil => simp
-    | cons a t ih =>
-      simp only [List.map_cons, List.sum_cons, List.flatMap_cons, List.length_append,
-        numberBits, digitBits_length, List.length_cons, List.length_nil] at ih ⊢
-      omega
   unfold numbersTicks numbersBits
-  omega
+  suffices (xs.map fun n => 12 * n.bits.length + 10).sum ≤ 3 * (xs.flatMap numberBits).length by
+    omega
+  induction xs with
+  | nil => simp
+  | cons a t ih =>
+    simp only [List.map_cons, List.sum_cons, List.flatMap_cons, List.length_append,
+      numberBits, digitBits_length, List.length_cons, List.length_nil] at ih ⊢; omega
 
 /-- A job is sent in at most five steps per bit. -/
 theorem Segments.ticks_le (s : Segments) : s.ticks ≤ 5 * s.bits.length + 40 := by
@@ -408,43 +392,34 @@ private theorem job_emit {w pc : ℕ} {p : List (Instruction .exact 9)}
       Inv mem stride last y (cell + 12) := by
   have atCode := RawArray.installed_of_contains placed
   have rest := placed.append_right
-  have p₁ : Cslib.Program.Contains p (pc + 3) (fetch ++ rawCode (pc + 3 + 4)) :=
-    rest.append_left
-  have p₂ : Cslib.Program.Contains p (pc + 13) (fetch ++ numbersCode 6 (pc + 13 + 4)) :=
-    rest.append_right.append_left
-  have p₃ : Cslib.Program.Contains p (pc + 39) (fetch ++ rawCode (pc + 39 + 4)) :=
-    rest.append_right.append_right.append_left
-  have p₄ : Cslib.Program.Contains p (pc + 49) (fetch ++ numbersCode 1 (pc + 49 + 4)) :=
-    rest.append_right.append_right.append_right.append_left
-  have p₅ : Cslib.Program.Contains p (pc + 75) (fetch ++ rawCode (pc + 75 + 4)) :=
-    rest.append_right.append_right.append_right.append_right.append_left
-  have p₆ : Cslib.Program.Contains p (pc + 85) (fetch ++ taggedCode (pc + 85 + 4)) :=
-    rest.append_right.append_right.append_right.append_right.append_right.append_left
-  have open_ : p[pc + 2]? = some .beginJob := by
-    simpa [code] using atCode ⟨2, by simp [code]⟩
+  have open_ : p[pc + 2]? = some .beginJob := by simpa [code] using atCode ⟨2, by simp [code]⟩
   have close : p[pc + 97]? = some .endJob := by
     simpa [code, fetch, rawCode, numbersCode, taggedCode] using
       atCode ⟨97, by simp [code, fetch, rawCode, numbersCode, taggedCode]⟩
-  have first : Emission w p ⟨pc + 2, x⟩ ⟨pc + 3, x⟩ 1 [.beginJob] := by
-    apply Emission.tick
-    · simp only [emit, open_]
-    · apply stepRand_jump
-      simp only [getElem?_erase, open_, Option.map_some, Instruction.erase]
-  obtain ⟨a, r₁, ia⟩ := bitSeg_emit false p₁ x inv (fit.of_le (by omega)) s.pre stored.pre
-  obtain ⟨b, r₂, ib⟩ := numbersSeg_emit p₂ (by decide) (by decide) (by decide) a ia
-    (fit.of_le (by omega)) one s.claims stride pos (fun _ h => h.stride) stored.claims
-  obtain ⟨c, r₃, ic⟩ := bitSeg_emit false p₃ b ib (fit.of_le (by omega)) s.mid stored.mid
-  obtain ⟨d, r₄, id⟩ := numbersSeg_emit p₄ (by decide) (by decide) (by decide) c ic
-    (fit.of_le (by omega)) one s.adm 1 Nat.one_pos (fun _ h => h.one) stored.adm
-  obtain ⟨e, r₅, ie⟩ := bitSeg_emit false p₅ d id (fit.of_le (by omega)) s.post stored.post
-  obtain ⟨y, r₆, iy⟩ := bitSeg_emit true p₆ e ie (fit.of_le (by omega)) s.recv stored.recv
+  have first : Emission w p ⟨pc + 2, x⟩ ⟨pc + 3, x⟩ 1 [.beginJob] :=
+    Emission.tick (by simp only [emit, open_])
+      (stepRand_jump (by simp only [getElem?_erase, open_, Option.map_some, Instruction.erase]))
+  obtain ⟨a, r₁, ia⟩ := bitSeg_emit false rest.append_left x inv (fit.of_le (by omega))
+    s.pre stored.pre
+  obtain ⟨b, r₂, ib⟩ := numbersSeg_emit rest.append_right.append_left (by decide) (by decide)
+    (by decide) a ia (fit.of_le (by omega)) one s.claims stride pos (fun _ h => h.stride)
+    stored.claims
+  obtain ⟨c, r₃, ic⟩ := bitSeg_emit false rest.append_right.append_right.append_left b ib
+    (fit.of_le (by omega)) s.mid stored.mid
+  obtain ⟨d, r₄, id⟩ := numbersSeg_emit rest.append_right.append_right.append_right.append_left
+    (by decide) (by decide) (by decide) c ic (fit.of_le (by omega)) one s.adm 1 Nat.one_pos
+    (fun _ h => h.one) stored.adm
+  obtain ⟨e, r₅, ie⟩ := bitSeg_emit false
+    rest.append_right.append_right.append_right.append_right.append_left d id
+    (fit.of_le (by omega)) s.post stored.post
+  obtain ⟨y, r₆, iy⟩ := bitSeg_emit true
+    rest.append_right.append_right.append_right.append_right.append_right.append_left e ie
+    (fit.of_le (by omega)) s.recv stored.recv
   have stop := Emission.bit (w := w) y 4 false
     (atCode ⟨96, by simp [code, fetch, rawCode, numbersCode, taggedCode]⟩) iy.zero
-  have last : Emission w p ⟨pc + 97, y⟩ ⟨pc + 98, y⟩ 1 [.endJob] := by
-    apply Emission.tick
-    · simp only [emit, close]
-    · apply stepRand_jump
-      simp only [getElem?_erase, close, Option.map_some, Instruction.erase]
+  have last : Emission w p ⟨pc + 97, y⟩ ⟨pc + 98, y⟩ 1 [.endJob] :=
+    Emission.tick (by simp only [emit, close])
+      (stepRand_jump (by simp only [getElem?_erase, close, Option.map_some, Instruction.erase]))
   have back := Emission.jump (w := w) y
     (atCode ⟨98, by simp [code, fetch, rawCode, numbersCode, taggedCode]⟩)
   refine ⟨y, ?_, iy⟩
