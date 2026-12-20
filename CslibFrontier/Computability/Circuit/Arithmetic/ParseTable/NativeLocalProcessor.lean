@@ -13,6 +13,8 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateWeight
 public import CslibFrontier.Computability.WordRAM.Trace.JobSegmentIssuer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Fixed private polynomial-time processor for compact local jobs
@@ -67,17 +69,14 @@ def capWindowCount (root : ℕ) (x : FreeWindowParams) : FreeWindowParams :=
 
 theorem capWindowCount_eq {root : ℕ} {x : FreeWindowParams} (h : x.count ≤ root ^ 10) :
     capWindowCount root x = x := by
-  cases x
-  simp only [capWindowCount, cappedValue_eq h]
+  cases x; simp only [capWindowCount, cappedValue_eq h]
 
 theorem computableInPolyTime_capWindowCount :
     ComputableInPolyTime (fun p : ℕ × FreeWindowParams => capWindowCount p.1 p.2)
       (encProd encUnary eFreeWindowParamsBin) eFreeWindowParams := by
-  unfold capWindowCount
-  have : ComputableInPolyTime (fun p : ℕ × FreeWindowParams => cappedValue 10 p.1 p.2.count)
-      (encProd encUnary eFreeWindowParamsBin) encUnary :=
-    cappedValue_polyTime 10 (by fun_prop) (by fun_prop)
-  fun_prop
+  have := cappedValue_polyTime 10 (fst encUnary eFreeWindowParamsBin)
+    (eFreeWindowParamsBin_count_polyTime (snd encUnary eFreeWindowParamsBin))
+  unfold capWindowCount; fun_prop
 
 /-- Evaluate an optional cursor-zero literal window, returning `[]` for non-cursor-zero owners. -/
 def evalOptionWindowLits (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
@@ -166,36 +165,19 @@ def localJobSegments (st : LocalJobStatic) (claims haloWords : List ℕ) (recv :
   post := [true, false, false]
   recv := recv
 
-private theorem delimit_eq_tagged (u : List Bool) :
-    Cslib.Encoding.delimit u = SegmentIssuer.tagged u ++ [false] := by
-  simp [Cslib.Encoding.delimit, SegmentIssuer.tagged]
-
-private theorem tagged_append (u v : List Bool) :
-    SegmentIssuer.tagged (u ++ v) = SegmentIssuer.tagged u ++ SegmentIssuer.tagged v := by
-  simp [SegmentIssuer.tagged]
-
-private theorem tagged_three (u : List Bool) :
-    SegmentIssuer.tagged (SegmentIssuer.tagged (SegmentIssuer.tagged u)) =
-      u.flatMap fun b => List.replicate 7 true ++ [b] := by
-  induction u with
-  | nil => rfl
-  | cons b u ih =>
-    rw [show b :: u = [b] ++ u from rfl, tagged_append, tagged_append, tagged_append, ih]
-    rfl
-
 private theorem tagged_tagged_encList_encNat (l : List ℕ) :
     SegmentIssuer.tagged (SegmentIssuer.tagged (encList encNat l)) =
       SegmentIssuer.numbersBits l := by
   induction l with
   | nil => rfl
   | cons x l ih =>
-    rw [show x :: l = [x] ++ l from rfl, encList_append, tagged_append, tagged_append, ih]
+    rw [show x :: l = [x] ++ l from rfl, encList_append]
+    simp only [SegmentIssuer.tagged, List.flatMap_append, List.flatMap_assoc] at ih ⊢
+    rw [ih]
     change _ = SegmentIssuer.numberBits x ++ SegmentIssuer.numbersBits l
     congr 1
-    simp only [encList_cons, encList_nil, List.append_nil, delimit_eq_tagged,
-      tagged_append, tagged_three, SegmentIssuer.numberBits, SegmentIssuer.digitBits,
-      encNat_apply]
-    rfl
+    simp [encList_cons, encList_nil, Cslib.Encoding.delimit, SegmentIssuer.numberBits,
+      SegmentIssuer.digitBits, encNat_apply, List.flatMap_assoc]
 
 /-- **`SegmentIssuer` emits `eLocalJob` bit-for-bit.** -/
 theorem localJobSegments_bits (st : LocalJobStatic) (claims haloWords : List ℕ)
@@ -203,8 +185,8 @@ theorem localJobSegments_bits (st : LocalJobStatic) (claims haloWords : List ℕ
     (localJobSegments st claims haloWords recv).bits =
       eLocalJob (st, ((claims, (haloWords, ())), (recv, ()))) := by
   simp only [SegmentIssuer.Segments.bits, localJobSegments, eLocalJob, encProd_apply,
-    encBits_apply, encUnit_apply, List.append_nil, ← tagged_tagged_encList_encNat]
-  simp only [delimit_eq_tagged, tagged_append, List.append_assoc]
+    encBits_apply, encUnit_apply, List.append_nil, ← tagged_tagged_encList_encNat,
+    Cslib.Encoding.delimit, SegmentIssuer.tagged, List.flatMap_append, List.append_assoc]
   rfl
 
 /-! ### Polynomial-time directory block parsing -/
@@ -217,19 +199,15 @@ theorem parseBlocks_polyTime (k : ℕ) :
   induction k with
   | zero => exact const []
   | succ k ih =>
-    have hq := fst encUnary encBits
-    have hl := snd encUnary encBits
-    have hdir := bitsTakeWithInput hl hq
-    have hrest := bitsDropWithInput hl hq
+    have hdir := bitsTakeWithInput (snd encUnary encBits) (fst encUnary encBits)
+    have hrest := bitsDropWithInput (snd encUnary encBits) (fst encUnary encBits)
     have hlen := binary_min_unary' (length_bits_comp hrest) (lsbValue_polyTime hdir)
-    have hslice := bitsTakeWithInput hrest hlen
-    have hnext := bitsDropWithInput hrest hlen
-    have htail := ih.comp (hq.prod hnext)
-    have hcons := (cons (encProd encBits encBits)).comp ((hdir.prod hslice).prod htail)
-    refine hcons.of_enc_eq fun p => ?_
-    apply congrArg (encList (encProd encBits encBits))
-    simp only [Function.comp_apply, DirectoryTape.parseBlocks]
-    rw [min_comm, ← List.take_eq_take_min, ← List.drop_eq_drop_min]
+    refine ((cons (encProd encBits encBits)).comp
+      ((hdir.prod (bitsTakeWithInput hrest hlen)).prod
+        (ih.comp ((fst encUnary encBits).prod (bitsDropWithInput hrest hlen))))).of_enc_eq fun p =>
+      congrArg (encList (encProd encBits encBits)) (by
+        simp only [Function.comp_apply, DirectoryTape.parseBlocks]
+        rw [min_comm, ← List.take_eq_take_min, ← List.drop_eq_drop_min])
 
 /-! ### Local job length, verdict, and fixed private processor -/
 
@@ -296,8 +274,8 @@ theorem computableInPolyTime_localJobVerdict (cat : CompactCatalog) (d : ℕ) (b
   have hblocks : ComputableInPolyTime
       (fun x : LocalJob × List Bool => DirectoryTape.parseBlocks x.1.1.1.qDir (d + d) x.1.2.2.1)
       encIn (encList (encProd encBits encBits)) :=
-    (parseBlocks_polyTime (d + d)).comp ((by fun_prop : ComputableInPolyTime
-      (fun x : LocalJob × List Bool => x.1.1.1.qDir) encIn encUnary).prod (by fun_prop))
+    (parseBlocks_polyTime (d + d)).comp
+      (g := fun x : LocalJob × List Bool => (x.1.1.1.qDir, x.1.2.2.1)) (by polytime)
   have hdepOK : ComputableInPolyTime
       (fun x : LocalJob × List Bool =>
         departureWidthsOK d x.1.1.1.head.1.length
@@ -306,25 +284,17 @@ theorem computableInPolyTime_localJobVerdict (cat : CompactCatalog) (d : ℕ) (b
           (DirectoryTape.parseBlocks x.1.1.1.qDir (d + d) x.1.2.2.1))
       encIn encBool := by
     unfold departureWidthsOK
-    refine allConst (List.finRange d) fun k _ => ?_
-    have hidx : ComputableInPolyTime
-        (fun x : LocalJob × List Bool => x.1.1.1.head.1.length - d + k.val) encIn encUnary := by
-      fun_prop
-    have heq := decide_eq'
-      (lsbValue_polyTime (listGetDWithInput hblocks (const k.val) ([], [])).fst')
-      (listGetDWithInput hregs hidx 0)
-    exact heq.of_enc_eq fun x => congrArg encBool (Bool.eq_iff_iff.mpr (by simp [beq_iff_eq]))
+    refine allConst (List.finRange d) fun k _ =>
+      (decide_eq' (lsbValue_polyTime (listGetDWithInput hblocks (const k.val) ([], [])).fst')
+        (listGetDWithInput hregs
+          (by polytime : ComputableInPolyTime
+            (fun x : LocalJob × List Bool => x.1.1.1.head.1.length - d + k.val) encIn encUnary)
+          0)).of_enc_eq fun x =>
+          congrArg encBool (Bool.eq_iff_iff.mpr (by simp [beq_iff_eq]))
   have hrecSlices : ComputableInPolyTime
       (fun x : LocalJob × List Bool =>
         ((DirectoryTape.parseBlocks x.1.1.1.qDir (d + d) x.1.2.2.1).map Prod.snd).flatten)
-      encIn encBits :=
-    bitsFlatten ((map (snd encBits encBits)).comp hblocks)
-  have hlitsArgs : ComputableInPolyTime
-      (fun p : (LocalJob × List Bool) × Option FreeWindowParams =>
-        (((p.1.1.1.1.checkerHdr, p.1.1.1.1.procHdr), p.1.1.1.1.root), p.2))
-      (encProd encIn (encOption eFreeWindowParamsBin))
-      (encProd (encProd (encProd encBits encBits) encUnary) (encOption eFreeWindowParamsBin)) := by
-    fun_prop
+      encIn encBits := bitsFlatten ((map (snd encBits encBits)).comp hblocks)
   have hlits : ComputableInPolyTime
       (fun x : LocalJob × List Bool =>
         x.1.1.2.windowParams.map
@@ -333,24 +303,20 @@ theorem computableInPolyTime_localJobVerdict (cat : CompactCatalog) (d : ℕ) (b
       encIn (encList encBits) :=
     mapWithInput (by fun_prop)
       (((computableInPolyTime_evalOptionWindowLits emit addr sel cmp family alu p dst).comp
-        hlitsArgs).of_enc_eq fun _ => rfl)
-  have h1 : ComputableInPolyTime
-      (fun x : LocalJob × List Bool => (x.1.1.1.root, x.1.1.1.clockBin, x.1.1.1.capBin))
-      encIn (encProd encUnary (encProd encNat encNat)) := by fun_prop
-  have h2 := (by fun_prop : ComputableInPolyTime
-      (fun x : LocalJob × List Bool => x.1.1.1.head) encIn eCompactHead).prod hhalo
-  have h3 := (by fun_prop : ComputableInPolyTime
-      (fun x : LocalJob × List Bool => x.1.2.1.1) encIn (encList encNat)).prod hrecSlices
-  have h4 := (by fun_prop : ComputableInPolyTime
-      (fun x : LocalJob × List Bool => x.1.1.1.consts) encIn eOwnerConsts).prod
-    ((by fun_prop : ComputableInPolyTime
-        (fun x : LocalJob × List Bool => x.1.1.1.seeds) encIn
-          (encList (encProd encNat encBits))).prod
-      ((by fun_prop : ComputableInPolyTime
-          (fun x : LocalJob × List Bool => x.1.1.2.shift) encIn encBits).prod hlits))
+        (g := fun q : (LocalJob × List Bool) × Option FreeWindowParams =>
+          (((q.1.1.1.1.checkerHdr, q.1.1.1.1.procHdr), q.1.1.1.1.root), q.2))
+        (by polytime)).of_enc_eq fun _ => rfl)
   exact (bool_and' hdepOK
     ((computableInPolyTime_compactLocalVerdict cat bucket relay).comp
-      ((h1.prod (h2.prod (h3.prod h4))).prod (snd eLocalJob encBits)))).of_enc_eq
+      (g := fun x : LocalJob × List Bool =>
+        (((x.1.1.1.root, (x.1.1.1.clockBin, x.1.1.1.capBin)),
+          ((x.1.1.1.head, x.1.2.1.2.1.map fun w => decide (w ≠ 0)),
+            ((x.1.2.1.1,
+              ((DirectoryTape.parseBlocks x.1.1.1.qDir (d + d) x.1.2.2.1).map Prod.snd).flatten),
+              (x.1.1.1.consts, (x.1.1.1.seeds, (x.1.1.2.shift,
+                x.1.1.2.windowParams.map (evalOptionWindowLits emit addr sel cmp family alu p dst
+                  x.1.1.1.checkerHdr x.1.1.1.procHdr x.1.1.1.root))))))),
+          x.2)) (by polytime))).of_enc_eq
     fun x => by simp only [localJobVerdict, Function.comp_apply]
 
 /-- **One fixed-before-`n` private signed processor** for the full compact local job verdict. -/
@@ -393,15 +359,11 @@ theorem length_eFreeWindowParamsBin_le (x : FreeWindowParams) {B : ℕ}
         2 * ((x.origStartRow.length + x.addrsL.length + x.valsL.length +
           x.addrsG.length + x.valsG.length + x.querySlice.length) * (2 * B + 1)) := by
   rcases hSc with ⟨hn, ht, hpc, hadv, hR, hsz, hfirst, hcnt, hbL, hbG⟩
-  have h1 := length_encList_encNat_le hRow
-  have h2 := length_encList_encNat_le hAL
-  have h3 := length_encList_encNat_le hVL
-  have h4 := length_encList_encNat_le hAG
-  have h5 := length_encList_encNat_le hVG
-  have h6 := length_encList_encNat_le hQ
-  simp only [eFreeWindowParamsBin_apply, length_encProd, encUnary_apply, List.length_replicate,
-    encNat_apply, Nat.size_eq_bits_len, Nat.add_mul, ← Nat.add_assoc]
-  omega
+  have := length_encList_encNat_le hRow; have := length_encList_encNat_le hAL
+  have := length_encList_encNat_le hVL; have := length_encList_encNat_le hAG
+  have := length_encList_encNat_le hVG; have := length_encList_encNat_le hQ
+  enc_len [eFreeWindowParamsBin_apply, encNat_apply, Nat.size_eq_bits_len, Nat.add_mul,
+    ← Nat.add_assoc]
 
 /-- Upper bound on the encoded length of `LocalJobBase`. -/
 theorem length_eLocalJobBase_le (b : LocalJobBase) {B_cur B_lane : ℕ}
@@ -412,16 +374,12 @@ theorem length_eLocalJobBase_le (b : LocalJobBase) {B_cur B_lane : ℕ}
         2 * (eCompactHead b.head).length + 2 * (eOwnerConsts b.consts).length +
         2 * b.checkerHdr.length + 2 * b.procHdr.length +
         b.seeds.length * (2 * (2 * B_cur + 1 + B_lane) + 1) + 8 := by
-  have hseeds : (encList (encProd encNat encBits) b.seeds).length ≤
-      b.seeds.length * (2 * (2 * B_cur + 1 + B_lane) + 1) := by
-    refine length_encList_le_mul (encProd encNat encBits) b.seeds fun s hs => ?_
-    have hc := hCur s hs
-    have hl := hLane s hs
-    simp only [length_encProd, encNat_apply, encBits_apply, Nat.size_eq_bits_len]
-    omega
-  simp only [eLocalJobBase_apply, length_encProd, encUnary_apply, List.length_replicate,
-    encNat_apply, encBits_apply, Nat.size_eq_bits_len]
-  omega
+  have : (encList (encProd encNat encBits) b.seeds).length ≤
+      b.seeds.length * (2 * (2 * B_cur + 1 + B_lane) + 1) :=
+    length_encList_le_mul (encProd encNat encBits) b.seeds fun s hs => by
+      have := hCur s hs; have := hLane s hs
+      enc_len [encNat_apply, Nat.size_eq_bits_len]
+  enc_len [eLocalJobBase_apply, encNat_apply, Nat.size_eq_bits_len]
 
 /-- Upper bound on the encoded length of `LocalJobLane`. -/
 theorem length_eLocalJobLane_le (l : LocalJobLane) {W_win : ℕ}
@@ -430,16 +388,13 @@ theorem length_eLocalJobLane_le (l : LocalJobLane) {W_win : ℕ}
       | some x => (eFreeWindowParamsBin x).length ≤ W_win) :
     (eLocalJobLane l).length ≤
       2 * l.shift.length + 1 + l.windowParams.length * (2 * (W_win + 1) + 1) := by
-  have hws : (encList (encOption eFreeWindowParamsBin) l.windowParams).length ≤
-      l.windowParams.length * (2 * (W_win + 1) + 1) := by
-    refine length_encList_le_mul (encOption eFreeWindowParamsBin) l.windowParams fun ox hox => ?_
-    cases ox with
-    | none => simp [encOption_none]
-    | some x =>
-      rw [encOption_some, List.length_cons]
-      exact Nat.succ_le_succ (hWin (some x) hox)
-  simp only [eLocalJobLane_apply, length_encProd, encBits_apply]
-  omega
+  have : (encList (encOption eFreeWindowParamsBin) l.windowParams).length ≤
+      l.windowParams.length * (2 * (W_win + 1) + 1) :=
+    length_encList_le_mul (encOption eFreeWindowParamsBin) l.windowParams fun ox hox => by
+      cases ox with
+      | none => simp [encOption_none]
+      | some x => rw [encOption_some, List.length_cons]; exact Nat.succ_le_succ (hWin _ hox)
+  enc_len [eLocalJobLane_apply]
 
 /-- Upper bound on the encoded length of a full `LocalJob`. -/
 theorem length_eLocalJob_le (base : LocalJobBase) (lane : LocalJobLane)
@@ -451,11 +406,8 @@ theorem length_eLocalJob_le (base : LocalJobBase) (lane : LocalJobLane)
         4 * (claims.length * (2 * B_claim + 1)) +
         4 * (haloWords.length * (2 * B_halo + 1)) +
         2 * recv.length + 10 := by
-  have hc := length_encList_encNat_le hClaim
-  have hh := length_encList_encNat_le hHalo
-  simp only [mkLocalJob, eLocalJob, eLocalJobStatic, length_encProd, encBits_apply,
-    encUnit_apply, List.length_nil]
-  omega
+  have := length_encList_encNat_le hClaim; have := length_encList_encNat_le hHalo
+  enc_len [mkLocalJob, eLocalJob, eLocalJobStatic, encUnit_apply]
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 

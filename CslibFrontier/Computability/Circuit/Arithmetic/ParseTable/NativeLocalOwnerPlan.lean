@@ -18,6 +18,7 @@ import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBuc
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalButterflyNumbering
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyRelayScan
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyNetwork
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The owner plan of a local job from public seeds
@@ -219,22 +220,24 @@ section PolyTime
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
 /-- The relay lead is polynomial-time on computed constants and a computed binary cursor. -/
+@[fun_prop]
 theorem relayLeadC_polyTime {c : γ → BucketConsts} {cursor : γ → ℕ}
     (hc : ComputableInPolyTime c encIn eBucketConsts)
     (hcursor : ComputableInPolyTime cursor encIn encNat) :
     ComputableInPolyTime (fun a => relayLeadC (c a) (cursor a)) encIn encBits := by
   have hb := BucketConsts.base_polyTime hc hcursor
-  have hwidth : ComputableInPolyTime (fun a => 2 * (c a).w + 16) encIn encUnary :=
-    unary_add' (unary_mul' (const 2) (eBucketConsts_w_polyTime hc)) (const 16)
   have hhead : ComputableInPolyTime
       (fun a => List.ofFn fun j => (relayHeadE j).eval ((c a).base (cursor a))) encIn
       (encList encNat) :=
     ComputableInPolyTime.ofFn fun j => BucketExpr.eval_polyTime hb (relayHeadE j)
-  exact bitsAppend (bitsAppend ((bitsFrame encUnary).comp hwidth)
-    ((bitsFrame encNat).comp (BucketExpr.eval_polyTime hb relayTicksE)))
+  have hw := eBucketConsts_w_polyTime hc
+  have ht := BucketExpr.eval_polyTime hb relayTicksE
+  exact bitsAppend (bitsAppend ((bitsFrame encUnary).comp (by polytime))
+    ((bitsFrame encNat).comp ht))
     ((of_eq (f := encList encNat) (encOut := encBits) fun _ => rfl).comp hhead)
 
 /-- The lane `laneBase ⊕ shift` read in binary is polynomial-time on computed raw words. -/
+@[fun_prop]
 theorem lsbValue_laneXor_polyTime {a b : γ → List Bool}
     (ha : ComputableInPolyTime a encIn encBits) (hb : ComputableInPolyTime b encIn encBits) :
     ComputableInPolyTime (fun x => BitString.lsbValue (laneXor (a x) (b x))) encIn encNat := by
@@ -243,6 +246,7 @@ theorem lsbValue_laneXor_polyTime {a b : γ → List Bool}
 
 /-- The lead of an owner is polynomial-time on computed constants, shift, seed and literal
 bits. -/
+@[fun_prop]
 theorem ownerLead_polyTime {c : γ → OwnerConsts} {shift : γ → List Bool}
     {seed : γ → ℕ × List Bool} {lits : γ → List Bool}
     (hc : ComputableInPolyTime c encIn eOwnerConsts)
@@ -252,14 +256,12 @@ theorem ownerLead_polyTime {c : γ → OwnerConsts} {shift : γ → List Bool}
     ComputableInPolyTime (fun a => ownerLead (c a) (shift a) (seed a) (lits a)) encIn
       (encProd encBool encBits) := by
   have hb := eOwnerConsts_bucket_polyTime hc
-  have hcursor : ComputableInPolyTime (fun a => (seed a).1) encIn encNat := hseed.fst'
-  unfold ownerLead
-  exact ite_decide (decide_eq' hcursor (const 0))
-    ((const false).prod (bucketLeadC_polyTime hb
-      (lsbValue_laneXor_polyTime hseed.snd' hshift) hlits))
-    ((const true).prod (relayLeadC_polyTime hb hcursor))
+  have h0 := bucketLeadC_polyTime hb (lsbValue_laneXor_polyTime hseed.snd' hshift) hlits
+  have h1 := relayLeadC_polyTime hb hseed.fst'
+  polytime [ownerLead]
 
 /-- The owner leads are polynomial-time on computed constants, seeds, shift and literal bits. -/
+@[fun_prop]
 theorem ownerLeads_polyTime {c : γ → OwnerConsts} {seeds : γ → List (ℕ × List Bool)}
     {shift : γ → List Bool} {lits : γ → List (List Bool)}
     (hc : ComputableInPolyTime c encIn eOwnerConsts)
@@ -268,35 +270,27 @@ theorem ownerLeads_polyTime {c : γ → OwnerConsts} {seeds : γ → List (ℕ �
     (hlits : ComputableInPolyTime lits encIn (encList encBits)) :
     ComputableInPolyTime (fun a => ownerLeads (c a) (seeds a) (shift a) (lits a)) encIn
       (encList (encProd encBool encBits)) := by
-  unfold ownerLeads
-  let encP := encProd (encProd encNat encBits) encUnary
-  have hp := snd encIn encP
-  have ha := fst encIn encP
-  exact mapWithInput ((zipIdx _).comp hseeds)
-    (ownerLead_polyTime (hc.comp ha) (hshift.comp ha) hp.fst'
-      (listGetDWithInput (hlits.comp ha) hp.snd' []))
+  polytime [ownerLeads]
 
 /-- The template of a computed tagged lead on computed reads is polynomial-time. -/
+@[fun_prop]
 theorem portTemplate_polyTime {lead : γ → Bool × List Bool} {reads : γ → List Src}
     (hlead : ComputableInPolyTime lead encIn (encProd encBool encBits))
     (hreads : ComputableInPolyTime reads encIn (encList eSrc)) :
-    ComputableInPolyTime (fun a => portTemplate (lead a) (reads a)) encIn eOwnerTemplate := by
-  unfold portTemplate portRelayTemplate portBucketTemplate
-  exact ite' hlead.fst'
+    ComputableInPolyTime (fun a => portTemplate (lead a) (reads a)) encIn eOwnerTemplate :=
+  ite' hlead.fst'
     (eOwnerTemplate_mk_polyTime (const true) hlead.snd' hreads (const _) (const _))
     (eOwnerTemplate_mk_polyTime (const false) hlead.snd' hreads (const _) (const _))
 
 /-- The port plan of computed leads and a computed recipe is polynomial-time. -/
+@[fun_prop]
 theorem portPlan_polyTime {leads : γ → List (Bool × List Bool)} {R : γ → LocalRecipe}
     (hleads : ComputableInPolyTime leads encIn (encList (encProd encBool encBits)))
     (hR : ComputableInPolyTime R encIn eLocalRecipe) :
     ComputableInPolyTime (fun a => portPlan (leads a) (R a)) encIn (encList eOwnerTemplate) := by
+  have := LocalRecipe.oldOut_polyTime hR
   simp only [portPlan_eq_map]
-  let encP := encProd (encList eSrc) encUnary
-  have hp := snd encIn encP
-  have ha := fst encIn encP
-  exact mapWithInput ((zipIdx _).comp (LocalRecipe.oldOut_polyTime hR))
-    (portTemplate_polyTime (listGetDWithInput (hleads.comp ha) hp.snd' (false, [])) hp.fst')
+  polytime
 
 /-- The owner plan is polynomial-time on computed constants, recipe, seeds, shift and literal
 bits. -/
@@ -431,12 +425,9 @@ theorem owner_eq_orbitSeedBits (hd : T.IterationDecision v r depth L N I F M pat
         List.ofFn u.val.2 := by
   intro seeds i
   let o := (summandBundle base v fixed j x).owners u
-  have hrow := length_orbitSeeds base v fixed hd hN j x
   have hi : i < ((orbitOwnerTable base v fixed x.1).getD
-      (BitString.lsbValue (layoutBits (paths j).layouts)) []).length := hrow ▸ o.isLt
-  have hseeds : i < seeds.length := by
-    simp only [seeds, orbitSeedBits, ownerSeedBits, List.length_map]
-    exact hi
+      (BitString.lsbValue (layoutBits (paths j).layouts)) []).length :=
+    (length_orbitSeeds base v fixed hd hN j x) ▸ o.isLt
   obtain ⟨h1, h2⟩ := owner_eq_orbitSeed base v fixed hd hN j x o
   simp only [o, Equiv.symm_apply_apply] at h1 h2
   have hget : seeds.getD i (0, []) =
@@ -446,10 +437,8 @@ theorem owner_eq_orbitSeedBits (hd : T.IterationDecision v r depth L N I F M pat
     simp only [seeds, orbitSeedBits, ownerSeedBits, orbitSeed]
     rw [List.getD_eq_getElem _ _ (by rw [List.length_map]; exact hi),
       List.getD_eq_getElem _ _ hi, List.getElem_map]
-  refine ⟨hseeds, ?_, ?_⟩
-  · rw [hget]
-    exact h1.symm
-  · rw [hget, ← ofFn_add_eq_laneXor, ← h2]
+  exact ⟨by simpa [seeds, orbitSeedBits, ownerSeedBits] using hi,
+    by rw [hget]; exact h1.symm, by rw [hget, ← ofFn_add_eq_laneXor, ← h2]⟩
 
 end Family
 

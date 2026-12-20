@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The recipe interpreter runs in polynomial time
@@ -83,12 +84,14 @@ theorem computableInPolyTime_unarySum :
   simpa only [id_eq, ← List.sum_eq_foldl] using h
 
 /-- The sum of a computed list of unary naturals, in unary. -/
+@[fun_prop]
 theorem unarySum_polyTime {l : γ → List ℕ}
     (hl : ComputableInPolyTime l encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => (l x).sum) encIn encUnary :=
   computableInPolyTime_unarySum.comp hl
 
 /-- The value of a computed word, least significant bit first, in binary. -/
+@[fun_prop]
 theorem lsbValue_polyTime {w : γ → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => BitString.lsbValue (w x)) encIn encNat := by
   simpa only [Function.comp_def, ofBits_eq_lsbValue] using bitsToNat.comp hw
@@ -125,10 +128,7 @@ private theorem computableInPolyTime_read :
     (g0 := fun q : Env × ℕ => q.1.1.getD q.2 false)
     (g1 := fun q : Env × ℕ => q.1.2.getD q.2 false)
     (g2 := fun q : Env × Bool => q.2) (by fun_prop) (by fun_prop) (by fun_prop)
-  convert h using 1
-  funext p
-  obtain ⟨env, s⟩ := p
-  cases s <;> rfl
+  exact h.of_enc_eq fun ⟨_, s⟩ => by cases s <;> rfl
 
 /-- Reading a computed source in a computed environment. -/
 @[fun_prop]
@@ -142,9 +142,8 @@ theorem Src.read_polyTime {env : γ → Env} {s : γ → Src}
 theorem Src.readAll_polyTime {env : γ → Env} {s : γ → List Src}
     (henv : ComputableInPolyTime env encIn encEnv)
     (hs : ComputableInPolyTime s encIn (encList eSrc)) :
-    ComputableInPolyTime (fun x => Src.readAll (env x) (s x)) encIn encBits := by
-  unfold Src.readAll
-  exact bits_of_list (mapWithInput hs (read_polyTime (henv.comp (fst _ _)) (snd _ _)))
+    ComputableInPolyTime (fun x => Src.readAll (env x) (s x)) encIn encBits :=
+  bits_of_list (by unfold Src.readAll; polytime)
 
 end Sources
 
@@ -165,37 +164,27 @@ variable {γ : Type} {encIn : γ ↪ List Bool} {d : γ → SelectorMap} {env : 
 theorem supplyBits_polyTime (hd : ComputableInPolyTime d encIn eSelectorMap)
     (henv : ComputableInPolyTime env encIn encEnv) :
     ComputableInPolyTime (fun x => (d x).supplyBits (env x)) encIn (encList encBits) := by
-  unfold supplyBits
-  fun_prop
+  polytime [supplyBits]
 
 /-- The header length of a computed map, in unary. -/
 @[fun_prop]
 theorem headerLength_polyTime (hd : ComputableInPolyTime d encIn eSelectorMap) :
     ComputableInPolyTime (fun x => (d x).headerLength) encIn encUnary := by
-  unfold headerLength
-  fun_prop
+  polytime [headerLength]
 
 /-- The anchor header of a computed map. -/
 @[fun_prop]
 theorem anchorHeader_polyTime (hd : ComputableInPolyTime d encIn eSelectorMap)
     (henv : ComputableInPolyTime env encIn encEnv) :
     ComputableInPolyTime (fun x => (d x).anchorHeader (env x)) encIn encBits := by
-  unfold anchorHeader
-  have := supplyBits_polyTime hd henv
-  have := headerLength_polyTime hd
-  fun_prop
+  polytime [anchorHeader]
 
 /-- The selector numbers of a computed map, in binary. -/
 @[fun_prop]
 theorem selectorNumbers_polyTime (hd : ComputableInPolyTime d encIn eSelectorMap)
     (henv : ComputableInPolyTime env encIn encEnv) :
     ComputableInPolyTime (fun x => (d x).selectorNumbers (env x)) encIn (encList encNat) := by
-  unfold selectorNumbers
-  have h1 := (anchorHeader_polyTime hd henv).comp (fst encIn encUnary)
-  have h2 := hd.comp (fst encIn encUnary)
-  have h3 := snd encIn encUnary
-  refine mapWithInput (by fun_prop) (lsbValue_polyTime ?_)
-  fun_prop
+  polytime [selectorNumbers]
 
 /-- The admission check of a computed map. -/
 @[fun_prop]
@@ -206,25 +195,15 @@ theorem admit_polyTime (hd : ComputableInPolyTime d encIn eSelectorMap)
   have hsel := selectorNumbers_polyTime hd henv
   have hhead : ComputableInPolyTime (fun x => (d x).supplyBits (env x)
       |>.all fun bits => bits.take (d x).headerLength == (d x).anchorHeader (env x))
-      encIn encBool := by
-    have h1 := (anchorHeader_polyTime hd henv).comp (fst encIn encBits)
-    have h2 := (headerLength_polyTime hd).comp (fst encIn encBits)
-    have h3 := snd encIn encBits
-    exact allWithInput (supplyBits_polyTime hd henv) (by fun_prop)
+      encIn encBool := by polytime
   have hlt : ComputableInPolyTime (fun x => (d x).selectorNumbers (env x)
-      |>.all (· < (d x).selectors)) encIn encBool := by
-    have h0 := hd.comp (fst encIn encNat)
-    have h1 : ComputableInPolyTime (fun p : γ × ℕ => (d p.1).selectors)
-        (encProd encIn encNat) encNat := unary_to_binary.comp (by fun_prop)
-    exact allWithInput hsel (binary_lt' (snd encIn encNat) h1)
+      |>.all (· < (d x).selectors)) encIn encBool :=
+    allWithInput hsel (binary_lt' (snd encIn encNat) (unary_to_binary.comp (by polytime)))
   have hcheck : ComputableInPolyTime (fun x => (d x).checks.all fun check =>
       (((d x).selectorNumbers (env x)).map (check.1.getD · 0)).sum == check.2)
-      encIn encBool := by
-    let pe := encProd (encList encUnary) encUnary
-    have h1 := hsel.comp (fst encIn pe)
-    have h2 := snd encIn pe
-    refine allWithInput (by fun_prop) ?_
-    exact unary_beq (unarySum_polyTime (map_getD_binary (by fun_prop) h1)) (by fun_prop)
+      encIn encBool :=
+    allWithInput (by fun_prop) (unary_beq (unarySum_polyTime
+      (map_getD_binary (by fun_prop) (hsel.comp (fst encIn _)))) (by fun_prop))
   exact bool_and' (bool_and' hhead hlt) hcheck
 
 /-- The payload slice of a computed copy on a computed incident field. -/
@@ -240,8 +219,7 @@ theorem slice_polyTime {e i : γ → ℕ} (hd : ComputableInPolyTime d encIn eSe
   have hoffset := unarySum_polyTime (map_getD_binary hrow (listTakeWithInput hsel hi))
   have hwidth := listGetD_binary (encA := encUnary) (encL := encList encUnary) 0 hrow
     (listGetDWithInput hsel hi 0)
-  exact bitsTakeWithInput (bitsDropWithInput (listGetDWithInput (supplyBits_polyTime hd henv)
-    he []) (unary_add' (headerLength_polyTime hd) hoffset)) hwidth
+  polytime
 
 /-- The key of a computed copy. -/
 @[fun_prop]
@@ -250,11 +228,9 @@ theorem key_polyTime {i : γ → ℕ} (hd : ComputableInPolyTime d encIn eSelect
     ComputableInPolyTime (fun x => (d x).key (env x) (i x)) encIn encBits := by
   unfold key
   have hslices : ComputableInPolyTime (fun x => (List.range (d x).supply.length).flatMap
-      fun e => (d x).slice (env x) e (i x)) encIn encBits := by
-    refine bits_of_list (flatMapWithInput (by fun_prop) (list_of_bits ?_))
-    exact slice_polyTime (hd.comp (fst encIn encUnary)) (henv.comp (fst encIn encUnary))
-      (snd encIn encUnary) (hi.comp (fst encIn encUnary))
-  exact bitsAppend hslices (Src.readAll_polyTime henv (by fun_prop))
+      fun e => (d x).slice (env x) e (i x)) encIn encBits :=
+    bits_of_list (flatMapWithInput (by fun_prop) (list_of_bits (by polytime)))
+  polytime
 
 /-- The labels of a computed map, in unary. -/
 @[fun_prop]
@@ -263,18 +239,9 @@ theorem labels_polyTime (hd : ComputableInPolyTime d encIn eSelectorMap)
     ComputableInPolyTime (fun x => (d x).labels (env x)) encIn (encList encUnary) := by
   unfold labels
   refine mapWithInput (by fun_prop) ?_
-  have hd' : ComputableInPolyTime (fun p : γ × ℕ => d p.1) (encProd encIn encUnary)
-    eSelectorMap := hd.comp (fst encIn encUnary)
-  have henv' : ComputableInPolyTime (fun p : γ × ℕ => env p.1) (encProd encIn encUnary)
-    encEnv := henv.comp (fst encIn encUnary)
-  have hi := snd encIn encUnary
-  have hsel := selectorNumbers_polyTime hd' henv'
-  have hkey := lsbValue_polyTime (key_polyTime hd' henv' hi)
-  have htable : ComputableInPolyTime (fun p : γ × ℕ => (d p.1).table) (encProd encIn encUnary)
-    (encList (encList encUnary)) := by fun_prop
-  have hrow := listGetD_binary (encA := encList encUnary) (encL := encList (encList encUnary))
-    [] htable (listGetDWithInput hsel hi 0)
-  exact listGetD_binary (encA := encUnary) (encL := encList encUnary) 0 hrow hkey
+  exact listGetD_binary (encA := encUnary) (encL := encList encUnary) 0
+    (listGetD_binary (encA := encList encUnary) (encL := encList (encList encUnary))
+      [] (by fun_prop) (by polytime)) (by polytime)
 
 end SelectorMap
 
@@ -292,13 +259,8 @@ abbrev eLocalRecipeFields :
 /-- Encoding of a local recipe: the hidden width in unary, then its fields, its maps and its
 old outputs as framed lists. -/
 def eLocalRecipe : LocalRecipe ↪ List Bool :=
-  ⟨fun R => eLocalRecipeFields R.tuple, fun R S h => by
-    have := eLocalRecipeFields.injective h
-    cases R
-    cases S
-    simp only [LocalRecipe.tuple, Prod.mk.injEq] at this
-    obtain ⟨rfl, rfl, rfl, rfl⟩ := this
-    rfl⟩
+  ⟨fun R => eLocalRecipeFields R.tuple, fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ h => by
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (eLocalRecipeFields.injective h); rfl⟩
 
 /-- A recipe is encoded as the tuple of its fields. -/
 theorem eLocalRecipe_apply (R : LocalRecipe) : eLocalRecipe R = eLocalRecipeFields R.tuple :=
@@ -345,39 +307,31 @@ theorem mk_polyTime {hidden : γ → ℕ} {fields oldOut : γ → List (List Src
     (hmaps : ComputableInPolyTime maps encIn (encList eSelectorMap))
     (holdOut : ComputableInPolyTime oldOut encIn (encList (encList eSrc))) :
     ComputableInPolyTime (fun x => LocalRecipe.mk (hidden x) (fields x) (maps x) (oldOut x))
-      encIn eLocalRecipe := by
-  have hmk : ComputableInPolyTime
-      (fun t : ℕ × List (List Src) × List SelectorMap × List (List Src) =>
-        LocalRecipe.mk t.1 t.2.1 t.2.2.1 t.2.2.2) eLocalRecipeFields eLocalRecipe :=
-    of_eq fun _ => rfl
-  exact hmk.comp (hhidden.prod (hfields.prod (hmaps.prod holdOut)))
+      encIn eLocalRecipe :=
+  (of_eq (encIn := eLocalRecipeFields) (encOut := eLocalRecipe)
+    (f := fun t => LocalRecipe.mk t.1 t.2.1 t.2.2.1 t.2.2.2) fun _ => rfl).comp
+    (hhidden.prod (hfields.prod (hmaps.prod holdOut)))
 
 /-- The admission check of a computed recipe. -/
 @[fun_prop]
 theorem admit_polyTime (hR : ComputableInPolyTime R encIn eLocalRecipe)
     (henv : ComputableInPolyTime env encIn encEnv) :
     ComputableInPolyTime (fun x => (R x).admit (env x)) encIn encBool := by
-  unfold admit
-  exact allWithInput (by fun_prop)
-    (SelectorMap.admit_polyTime (snd encIn eSelectorMap) (henv.comp (fst encIn eSelectorMap)))
+  polytime [admit]
 
 /-- The labels of a computed recipe, in unary. -/
 @[fun_prop]
 theorem labels_polyTime (hR : ComputableInPolyTime R encIn eLocalRecipe)
     (henv : ComputableInPolyTime env encIn encEnv) :
     ComputableInPolyTime (fun x => (R x).labels (env x)) encIn (encList encUnary) := by
-  unfold labels
-  exact flatMapWithInput (by fun_prop)
-    (SelectorMap.labels_polyTime (snd encIn eSelectorMap) (henv.comp (fst encIn eSelectorMap)))
+  polytime [labels]
 
 /-- The packed tape of a computed recipe. -/
 @[fun_prop]
 theorem packed_polyTime (hR : ComputableInPolyTime R encIn eLocalRecipe)
     (henv : ComputableInPolyTime env encIn encEnv) :
-    ComputableInPolyTime (fun x => (R x).packed (env x)) encIn encBits := by
-  unfold packed
-  refine bits_of_list (flatMapWithInput (by fun_prop) (list_of_bits ?_))
-  exact Src.readAll_polyTime (henv.comp (fst _ _)) (snd _ _)
+    ComputableInPolyTime (fun x => (R x).packed (env x)) encIn encBits :=
+  bits_of_list (flatMapWithInput (by fun_prop) (list_of_bits (by polytime)))
 
 end LocalRecipe
 
@@ -394,36 +348,6 @@ theorem recipeVerdict_eq_and (R : LocalRecipe) (old : Env → Bool) (cap : ℕ) 
       (recipeVerdict R (fun _ => true) cap claim rec word && old (word.take R.hidden, rec)) := by
   simp only [recipeVerdict, Bool.and_true, Bool.and_assoc]
 
-private theorem recipeVerdict_true_polyTime (hR : ComputableInPolyTime R encIn eLocalRecipe)
-    (hcap : ComputableInPolyTime cap encIn encUnary)
-    (hclaim : ComputableInPolyTime claim encIn (encList encNat))
-    (hrec : ComputableInPolyTime rec encIn encBits)
-    (hword : ComputableInPolyTime word encIn encBits) :
-    ComputableInPolyTime
-      (fun x => recipeVerdict (R x) (fun _ => true) (cap x) (claim x) (rec x) (word x))
-      encIn encBool := by
-  unfold recipeVerdict
-  have hhidden : ComputableInPolyTime (fun x => (R x).hidden) encIn encUnary := by fun_prop
-  have henv : ComputableInPolyTime (fun x => ((word x).take (R x).hidden, rec x)) encIn
-      encEnv := (bitsTakeWithInput hword hhidden).prod hrec
-  have hfits : ComputableInPolyTime (fun x => decide ((R x).hidden ≤ cap x)) encIn encBool :=
-    unary_le' hhidden hcap
-  have htail : ComputableInPolyTime (fun x => ((word x).drop (R x).hidden).all (· == false))
-      encIn encBool := bitsAllWithInput (bitsDropWithInput hword hhidden) (by fun_prop)
-  have hcounts : ComputableInPolyTime (fun x => (List.range (claim x).length).all fun j =>
-      ((R x).labels ((word x).take (R x).hidden, rec x)).count j == (claim x).getD j 0)
-      encIn encBool := by
-    refine allWithInput (by fun_prop) ?_
-    have hlabels := LocalRecipe.labels_polyTime (hR.comp (fst encIn encUnary))
-      (henv.comp (fst encIn encUnary))
-    have hcount : ComputableInPolyTime (fun p : γ × ℕ =>
-        ((R p.1).labels ((word p.1).take (R p.1).hidden, rec p.1)).count p.2)
-        (encProd encIn encUnary) encNat :=
-      unary_to_binary.comp (countWithInput hlabels (snd encIn encUnary))
-    exact beq hcount (listGetDWithInput (hclaim.comp (fst encIn encUnary)) (snd _ _) 0)
-  exact bool_and' (bool_and' hfits htail)
-    (bool_and' (bool_and' (LocalRecipe.admit_polyTime hR henv) hcounts) (const true))
-
 /-- **The recipe verdict is polynomial-time.** Let the recipe (`eLocalRecipe`), the padded
 width (unary), the claim words (binary), the received word and the guess be computed in
 polynomial time, and let the old factors be polynomial-time on the hidden word of the guess.
@@ -439,8 +363,13 @@ theorem recipeVerdict_polyTime {old : γ → Env → Bool}
     ComputableInPolyTime
       (fun x => recipeVerdict (R x) (old x) (cap x) (claim x) (rec x) (word x))
       encIn encBool := by
-  simp only [recipeVerdict_eq_and (R _) (old _)]
-  exact bool_and' (recipeVerdict_true_polyTime hR hcap hclaim hrec hword) hold
+  unfold recipeVerdict
+  have hcounts : ComputableInPolyTime (fun x => (List.range (claim x).length).all fun j =>
+      ((R x).labels ((word x).take (R x).hidden, rec x)).count j == (claim x).getD j 0)
+      encIn encBool :=
+    allWithInput (by fun_prop)
+      (beq (unary_to_binary.comp (countWithInput (by polytime) (snd encIn encUnary))) (by polytime))
+  polytime
 
 end Verdict
 
