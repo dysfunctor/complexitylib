@@ -600,19 +600,14 @@ private theorem rectanglePin_eq_closed {a o R n : ℕ} (C : Cslib.Circuits.Circu
       dite_eq_left ⟨hl, hf, hlo, hhi⟩, hej, ← hj,
       spec.pin_output output.injective (rectangleInputCell_ne_outputCell hn hh hR)]
   rw [spec.pin_of_not_mem _ hIn hOut]
-  split
+  split_ifs with h h1 h2
   · rfl
-  next h =>
-    split
-    next h1 =>
-      obtain ⟨hl, hf, hv⟩ := h1
-      exact (hIn ⟨⟨v, hv⟩, (hin _).mpr ⟨le_of_not_gt h, hl, hf, rfl⟩⟩).elim
-    split
-    next h2 =>
-      obtain ⟨hl, hf, hlo, hhi⟩ := h2
-      exact (hOut ⟨⟨v - (a + C.size), (Nat.sub_lt_iff_lt_add' hlo).mpr hhi⟩,
-        (hout _).mpr ⟨le_of_not_gt h, hl, hf, (Nat.add_sub_of_le hlo).symm⟩⟩).elim
-    · rfl
+  · obtain ⟨hl, hf, hv⟩ := h1
+    exact (hIn ⟨⟨v, hv⟩, (hin _).mpr ⟨le_of_not_gt h, hl, hf, rfl⟩⟩).elim
+  · obtain ⟨hl, hf, hlo, hhi⟩ := h2
+    exact (hOut ⟨⟨v - (a + C.size), (Nat.sub_lt_iff_lt_add' hlo).mpr hhi⟩,
+      (hout _).mpr ⟨le_of_not_gt h, hl, hf, (Nat.add_sub_of_le hlo).symm⟩⟩).elim
+  · rfl
 
 private theorem packedIncidenceSlot_rawCoordinates_coord (program : Desc) (n count : ℕ)
     (hn : 24 ≤ n) (hh : 2 * ((Encoding.delimit (eDesc program)).length + 1) ≤ n)
@@ -679,14 +674,6 @@ private theorem rectangleTerminalSites_coord {a o R n : ℕ}
 private theorem pickPairWord_apply (v : Fin 4 → ℕ) (j : Fin 4) :
     pickPairWord (v 0, v 1, v 2, v 3) j.val = v j := by
   fin_cases j <;> rfl
-
-private theorem circuitConsumerMemory_finCongr_refl {a o : ℕ}
-    (C : Cslib.Circuits.Circuit signature a o) (consumers : ℕ) (rest : ℕ → ℕ) :
-    let G := consumerLayout C consumers
-    PairSweep.circuitConsumerMemory C G ((finCongr rfl).trans (PairSweep.consumerOrder C)) rest =
-      PairSweep.circuitConsumerMemory C G (PairSweep.consumerOrder C) rest := by
-  intro G
-  exact congrArg (fun e => PairSweep.circuitConsumerMemory C G e rest) (by ext i; rfl)
 
 private theorem circuit_code_op_getElem? {a o : ℕ} (C : Cslib.Circuits.Circuit signature a o)
     (i : ℕ) (hi : i < C.size) :
@@ -863,24 +850,27 @@ private theorem evalAugBand5_eq (emit : EventOutput.Family) (addr : PublicWiring
               exact circuit_code_op_getElem? C (v - augInputCount r (w + 1) n t s.pc) (by omega)
             · rfl
             · rfl
-        · have hf0 : f ≠ 0 := by omega
-          rw [ite_eq_right hf0, ite_eq_right hf0, ite_eq_right hf8, ite_eq_right hf8]
+        · rw [ite_eq_right (by omega : f ≠ 0), ite_eq_right (by omega : f ≠ 0),
+            ite_eq_right hf8, ite_eq_right hf8]
           by_cases hf9 : f = 9
           · rw [ite_eq_left hf9]
             by_cases hv1 : v < augInputCount r (w + 1) n t s.pc
-            · rw [ite_eq_left hv1, dite_eq_left (by omega),
-                evalAugInputPin_eq w n t s origStartRow hstart ⟨v, hv1⟩]
+            · rw [ite_eq_left hv1, dite_eq_left ⟨hOk.1, hf9, hv1⟩]
+              exact congrArg (fun o => (o.getD false).toNat)
+                (evalAugInputPin_eq w n t s origStartRow hstart ⟨v, hv1⟩)
             · rw [ite_eq_right hv1, dite_eq_right (by omega), dite_eq_right (by omega)]; rfl
           · rw [ite_eq_right hf9, dite_eq_right (by omega)]
             by_cases hf10 : f = 10
             · rw [ite_eq_left hf10]
               by_cases hvOut : augInputCount r (w + 1) n t s.pc + C.size ≤ v ∧ v < G.wireCount
-              · rw [ite_eq_left hvOut, dite_eq_left (by omega),
-                  evalAugOutputPin_eq w n t s ⟨v - (augInputCount r (w + 1) n t s.pc + C.size),
-                    by change _ < augOutputCount r (w + 1) n t; omega⟩]
+              · rw [ite_eq_left hvOut, dite_eq_left ⟨hOk.1, hf10, hvOut.1, by omega⟩]
+                exact congrArg (fun o => (o.getD false).toNat)
+                  (evalAugOutputPin_eq w n t s
+                    ⟨v - (augInputCount r (w + 1) n t s.pc + C.size),
+                      by change _ < augOutputCount r (w + 1) n t; omega⟩)
               · rw [ite_eq_right hvOut, dite_eq_right (by omega)]; rfl
             · rw [ite_eq_right hf10, dite_eq_right (by omega)]; rfl
-      · rw [ite_eq_right hOk, dite_eq_right hOk, dite_eq_right (by omega),
+      · rw [ite_eq_right hOk, dite_eq_right (by omega), dite_eq_right (by omega),
           dite_eq_right (by omega)]; rfl
 
 /-- Pointwise agreement of `evalAugFreeInput` with `freeDiagramInput wc (2 * n - 1) F ν a` on
@@ -983,8 +973,8 @@ theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.Add
         PairSweep.pairWords G (PairSweep.circuitConsumerMemory C G (PairSweep.consumerOrder C)
           after) eOrd.1.val eOrd.2 := by
       unfold words
-      rw [show (a / 2) % 4 = eOrd.2.val by omega, show a / 8 = eOrd.1.val by omega,
-        circuitConsumerMemory_finCongr_refl C N.consumers after]
+      simp only [show (a / 2) % 4 = eOrd.2.val by omega, show a / 8 = eOrd.1.val by omega,
+        finCongr_refl]
       exact pickPairWord_apply _ eOrd.2
     erw [hpick]
     have hslot := writtenCheckerDiagram_endpoint_coord C checker processor src (by omega) hh
@@ -1026,58 +1016,44 @@ theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.Add
     set idxFin : Fin free := ⟨idx, by omega⟩
     set inpC := augInputCount r (w + 1) n t s.pc + C.size
     set freeIn := augFreeInputCount r (w + 1) n t s.pc
+    have hsiteUnfold : F.site idxFin =
+        rectangleExteriorSites (augmentedExteriorSpec w n t s) (by omega) hh description hR
+          (augmentedSiteEquiv w n t s C.size (by omega) idxFin) :=
+      rfl
     have hcases := augmentedSiteEquiv_cases w n t s C.size (by omega) idxFin
     by_cases hTerm : idx < inpC
-    · rw [ite_eq_left hTerm]
-      have hsiteEq : F.site idxFin =
-          rectangleTerminalSites C checker processor src n R (by omega) hh description hR
-            ⟨idx, hTerm⟩ := by
-        simp only [F, augmentedFreeDiagramComputable, Function.Embedding.trans_apply,
-          Equiv.toEmbedding_apply]
-        erw [hcases.1 hTerm]
-        rw [rectangleExteriorSites, ExteriorSpec.sites_terminal]
-      rw [hsiteEq, augSliceTerminalPort_eq_empty_slice emit addr sel cmp family alu w n t p s
-        adviceV dst hr ht hfit (L := G) rfl (consumersAfterRows C N description) idx,
+    · rw [ite_eq_left hTerm, hsiteUnfold, hcases.1 hTerm, rectangleExteriorSites,
+        ExteriorSpec.sites_terminal,
+        augSliceTerminalPort_eq_empty_slice emit addr sel cmp family alu w n t p s
+          adviceV dst hr ht hfit (L := G) rfl (consumersAfterRows C N description) idx,
         Option.getD_some]
       have hcoord := rectangleTerminalSites_coord C checker processor src (by omega) hh
         description hR ⟨idx, hTerm⟩
       split_ifs <;> [exact hcoord.1.symm; exact hcoord.2.symm]
     · rw [ite_eq_right hTerm]
       by_cases hIn : idx < inpC + freeIn
-      · rw [ite_eq_left hIn]
-        set jIn : Fin freeIn := ⟨idx - inpC, by omega⟩
-        have hsiteEq : F.site idxFin =
-            rectangleInputCell C checker processor src n R (by omega) hh hR
-              (augmentedFreeInputEquiv w n t s (by omega) jIn).val := by
-          simp only [F, augmentedFreeDiagramComputable, Function.Embedding.trans_apply,
-            Equiv.toEmbedding_apply]
-          erw [hcases.2.1 hTerm hIn]
-          rw [rectangleExteriorSites, ExteriorSpec.sites_input]
+      · set jIn : Fin freeIn := ⟨idx - inpC, by omega⟩
         have hcoord : ∀ {a o} (C' : Cslib.Circuits.Circuit signature a o) hR' (i : Fin a),
             (rectangleInputCell C' checker processor src n R (by omega) hh hR' i).1.val =
               (PackedAddress.address n headLen i.val 9).1 ∧
             (rectangleInputCell C' checker processor src n R (by omega) hh hR' i).2.val =
               (PackedAddress.address n headLen i.val 9).2 := fun _ _ _ => ⟨rfl, rfl⟩
-        rw [hsiteEq]; dsimp only
+        rw [ite_eq_left hIn, hsiteUnfold, hcases.2.1 hTerm hIn, rectangleExteriorSites,
+          ExteriorSpec.sites_input]
+        dsimp only
         rw [(hcoord C hR _).1, (hcoord C hR _).2,
           augmentedFreeInputEquiv_val w n t s (by omega) jIn]
-      · rw [ite_eq_right hIn]
-        set jOut : Fin (augFreeOutputCount (w + 1) n t) := ⟨idx - (inpC + freeIn), by
+      · set jOut : Fin (augFreeOutputCount (w + 1) n t) := ⟨idx - (inpC + freeIn), by
           have : free = inpC + freeIn + augFreeOutputCount (w + 1) n t := rfl; omega⟩
-        have hsiteEq : F.site idxFin =
-            rectangleOutputCell C checker processor src n R (by omega) hh hR
-              (augmentedFreeOutputEquiv w n t s jOut).val := by
-          simp only [F, augmentedFreeDiagramComputable, Function.Embedding.trans_apply,
-            Equiv.toEmbedding_apply]
-          erw [hcases.2.2 hIn]
-          rw [rectangleExteriorSites, ExteriorSpec.sites_output]
         have hcoord : ∀ {a o} (C' : Cslib.Circuits.Circuit signature a o) hR' (j : Fin o),
             (rectangleOutputCell C' checker processor src n R (by omega) hh hR' j).1.val =
               (PackedAddress.address n headLen (a + C'.size + j.val) 10).1 ∧
             (rectangleOutputCell C' checker processor src n R (by omega) hh hR' j).2.val =
               (PackedAddress.address n headLen (a + C'.size + j.val) 10).2 :=
           fun _ _ _ => ⟨rfl, rfl⟩
-        rw [hsiteEq]; dsimp only
+        rw [ite_eq_right hIn, hsiteUnfold, hcases.2.2 hIn, rectangleExteriorSites,
+          ExteriorSpec.sites_output]
+        dsimp only
         rw [(hcoord C hR _).1, (hcoord C hR _).2,
           augmentedFreeOutputEquiv_val w n t s jOut]; rfl
   · -- Band 4: blank record cells
