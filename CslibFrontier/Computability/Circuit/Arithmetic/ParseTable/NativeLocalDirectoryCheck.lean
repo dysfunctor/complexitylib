@@ -98,25 +98,23 @@ private theorem loop_exec {w : ℕ} (s d n : ℕ) (x : Data 6)
     change ¬x.regs zero < x.regs rem
     omega
   | succ n ih =>
-    have go : (Cond.lt zero rem).Holds x := by
-      change x.regs zero < x.regs rem
-      omega
-    have step : ∃ z, ExecWithin w body x z 5 ∧ z.regs src = s + 1 ∧ z.regs dst = d + 1 ∧
-        z.regs rem = n ∧ z.mem = Function.update x.mem d (x.mem s) := by
-      wram_exec [body, hs, hd, hr, ho]
-      wram_simp
-    obtain ⟨z, run, zs, zd, zr, mem⟩ := step
-    obtain ⟨y, rest, dst', copy, keep⟩ :=
-      ih (s + 1) (d + 1) z zs zd zr (by regs_frame) (by regs_frame)
-        (hS.of_le (by omega)) (hD.of_le (by omega)) (by omega)
-    refine ⟨y, (ExecWithin.loop_iter go run rest).mono (by omega), by omega, ?_, ?_⟩
-    · rintro (_ | i) hi
-      · rw [keep _ (by omega), mem, Nat.add_zero, Nat.add_zero, Function.update_self]
-      · have eq := copy i (by omega)
-        rw [mem, Function.update_of_ne (by omega)] at eq
-        simpa only [Nat.add_assoc, Nat.add_comm 1] using eq
-    · intro j hj
-      rw [keep _ (by omega), mem, Function.update_of_ne (by omega)]
+    have go : (Cond.lt zero rem).Holds x := by change x.regs zero < x.regs rem; omega
+    apply WP.exists_execWithin
+    apply WP.loop_iter go
+    wram_exec [body, hs, hd, hr, ho]
+    wram_call (ih (s + 1) (d + 1))
+      [ho, hz, hS.of_le (by omega : s + 1 + n ≤ s + (n + 1)),
+        hD.of_le (by omega : d + 1 + n ≤ d + (n + 1))]
+      with y ⟨dst', copy, keep⟩
+    refine ⟨by omega, by omega, ?_, fun j hj => by
+      simpa only [Data.write, Data.set, Function.update_of_ne (by omega : j ≠ d)] using
+        keep j (by omega)⟩
+    rintro (_ | i) hi
+    · simpa only [Data.write, Data.set, Nat.add_zero, Function.update_self] using
+        keep d (by omega)
+    · have eq := copy i (by omega)
+      simp only [Data.write, Data.set, Function.update_of_ne (by omega : s + 1 + i ≠ d)] at eq
+      simpa only [Nat.add_assoc, Nat.add_comm 1] using eq
 
 theorem exec_dst {w : ℕ} (src0 dst0 len : ℕ) (x : Data 6)
     (hSrc : x.regs src = src0) (hDst : x.regs dst = dst0) (hRem : x.regs rem = len)
@@ -243,23 +241,16 @@ private theorem inner_exec {w qDir : ℕ} (f : BitString qDir) (dirBase : ℕ) (
   | succ d ih =>
     intro z hm hd hq ho hj hv hp
     have hklt : k < qDir := by omega
-    have hgo : (Cond.lt jIdx qReg).Holds z := by
-      change z.regs jIdx < z.regs qReg
-      rw [hj, hq]; omega
-    have hbit : z.mem (dirBase + k) = (f ⟨k, hklt⟩).toNat := by
-      rw [hm]; exact hBits ⟨k, hklt⟩
+    have hgo : (Cond.lt jIdx qReg).Holds z := by change z.regs jIdx < z.regs qReg; omega
+    have hbit : z.mem (dirBase + k) = (f ⟨k, hklt⟩).toNat := by rw [hm]; exact hBits ⟨k, hklt⟩
     obtain ⟨next, sumFit, powFit⟩ := read_bit f k hklt hFitPow
-    have hStep : ∃ z1, ExecWithin w innerBody z z1 6 ∧ z1.mem = x.mem ∧
-        z1.regs dirPtr = dirBase + (k + 1) ∧ z1.regs qReg = qDir ∧ z1.regs one = 1 ∧
-        z1.regs jIdx = k + 1 ∧
-        z1.regs val = BitString.lsbValue ((List.ofFn f).take (k + 1)) ∧
-        z1.regs pow2 = 2 ^ (k + 1) := by
-      wram_exec [innerBody, hd, ho, hj, hv, hp, hbit]
-      wram_simp [hm, hq, ho, next, Nat.add_assoc, pow_succ, Nat.mul_two]
-    obtain ⟨z1, hRun1, hm1, hd1, hq1, ho1, hj1, hv1, hp1⟩ := hStep
-    obtain ⟨y, hRun2, hmy, hdy, hvy⟩ :=
-      ih (k + 1) (by omega) (by omega) z1 hm1 hd1 hq1 ho1 hj1 hv1 hp1
-    exact ⟨y, (ExecWithin.loop_iter hgo hRun1 hRun2).mono (by omega), hmy, hdy, hvy⟩
+    apply WP.exists_execWithin
+    apply WP.loop_iter hgo
+    wram_exec [innerBody, hd, ho, hj, hv, hp, hbit]
+    wram_call (ih (k + 1) (by omega) (by omega))
+      [hm, hq, ho, next, Nat.add_assoc, pow_succ, Nat.mul_two]
+      with y ⟨hmy, hdy, hvy⟩
+    exact ⟨by omega, hmy, hdy, hvy⟩
 
 /-- Decode one width, store it and the current offset, then advance both output cursors. -/
 private theorem entry_exec {w q : ℕ} (f : BitString q) (p u s k a : ℕ) (x : Data 16)
@@ -570,33 +561,25 @@ theorem exec {w : ℕ} (tabBase : ℕ) (stages : List (ℕ × ℕ))
   | succ d ih =>
     intro z hm ht hi hc ho ha hp
     have hklt : k < stages.length := by omega
-    have hgo : (Cond.lt idx count).Holds z := by
-      change z.regs idx < z.regs count
-      rw [hi, hc]; omega
+    have hgo : (Cond.lt idx count).Holds z := by change z.regs idx < z.regs count; omega
     let kFin : Fin stages.length := ⟨k, hklt⟩
     obtain ⟨next, sumFit, powFit⟩ := read_bit (fun i => cheaperLayout (widths i)) k hklt hFitPow
-    have step : ∃ y, ExecWithin w stepBody z y (51 * stages[k].2 + 17) ∧
-        y.mem = x.mem ∧ y.regs tabPtr = tabBase + 2 * (k + 1) ∧ y.regs idx = k + 1 ∧
-        y.regs count = stages.length ∧ y.regs one = 1 ∧
-        y.regs lamAcc = BitString.lsbValue (layouts.take (k + 1)) ∧
-        y.regs lamPow = 2 ^ (k + 1) := by
-      obtain ⟨left, right⟩ : x.mem (tabBase + 2 * k) = stages[k].1 ∧
-          x.mem (tabBase + 2 * k + 1) = stages[k].2 := hTable kFin
-      wram_exec [stepBody, stepLoad, ht, ho, hm, left, right]
-      wram_call (NativeLayout.exec (W := W) (base := stages[k].1) (widths kFin)) renamed
-        (Fin.castAdd_injective 10 7)
-        [hRows kFin, hBounded kFin, (hFitStages kFin).1, (hFitStages kFin).2, hm]
-        with y ⟨⟨mem, result⟩, frame⟩
-      wram_exec * [stepUpd, result]
-      wram_simp * [next, layouts, kFin, pow_succ, Nat.mul_two]
-      exact ⟨by omega, mem.trans hm, by omega⟩
-    obtain ⟨zc, run, hmc, htc, hic, hcc, hoc, hac, hpc⟩ := step
-    obtain ⟨y, hRunRest, hmy, hay⟩ :=
-      ih (k + 1) (by omega) (by omega) zc hmc htc hic hcc hoc hac hpc
-    have hdrop : stages.drop k = stages[k] :: stages.drop (k + 1) := List.drop_eq_getElem_cons hklt
-    refine ⟨y, (ExecWithin.loop_iter hgo run hRunRest).mono ?_, hmy, hay⟩
-    rw [hdrop]
-    simp only [List.map_cons, List.sum_cons]
+    obtain ⟨left, right⟩ : x.mem (tabBase + 2 * k) = stages[k].1 ∧
+        x.mem (tabBase + 2 * k + 1) = stages[k].2 := hTable kFin
+    apply WP.exists_execWithin
+    apply WP.loop_iter hgo
+    wram_exec [stepBody, stepLoad, ht, ho, hm, left, right]
+    wram_call (NativeLayout.exec (W := W) (base := stages[k].1) (widths kFin)) renamed
+      (Fin.castAdd_injective 10 7)
+      [hRows kFin, hBounded kFin, (hFitStages kFin).1, (hFitStages kFin).2, hm]
+      with y ⟨⟨mem, result⟩, frame⟩
+    wram_exec * [stepUpd, result]
+    wram_call (ih (k + 1) (by omega) (by omega))
+      [mem.trans hm, next, layouts, kFin, pow_succ, Nat.mul_two]
+      with y' ⟨hmy, hay⟩
+    refine ⟨?_, hmy, hay⟩
+    rw [List.drop_eq_getElem_cons hklt]
+    simp only [List.map_cons, List.sum_cons, kFin]
     omega
 
 end LayoutScan

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorArguments
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorArguments
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -213,33 +213,23 @@ private theorem metadata_exec {h low r k w base m : ℕ} {v : Position h} (x : D
       y.regs ascending = (dirFn d true (s + 1) (BitonicSort.low e (Batcher.row v.2 o).val)).toNat ∧
       y.regs partner = (P.offset t o).val := by
   intro d s j e P
-  let z := x.comap metadata
-  have args : ComparatorArguments.Args d low (Batcher.row v.2 o).val t.val o.val z := by
-    have small (p : Fin 7) : z.regs (Fin.castAdd 9 p) =
-        (ComparatorArguments.initial d low (Batcher.row v.2 o).val t.val o.val z.mem).regs
-          (Fin.castAdd 9 p) := by
-      fin_cases p
-      · exact ht
-      · exact arg H depth
-      · exact arg H lowWidth
-      · exact hi
-      · exact ho
-      · exact arg H one
-      · exact arg H zero
-    intro q hq
-    let p : Fin 7 := ⟨q.val, by omega⟩
-    have hs : (Fin.castAdd 9 p : Fin 16) = q := Fin.ext rfl
-    rw [← hs]
-    exact small p
-  obtain ⟨y, run, hm, ha, hh, hu, hp⟩ :=
-    ComparatorArguments.exec_from t (Batcher.row v.2 o) o (by omega) z args B.time B.layer
-  have inj : metadata.Injective := by decide
-  let b := y.extend metadata x
-  have reg (q : Fin 16) : b.regs (metadata q) = y.regs q :=
-    congrArg (fun z : Data 16 => z.regs q) (Data.comap_extend inj y x)
-  exact ⟨b, run.rename inj, hm, (reg ComparatorArguments.active).trans ha,
-    (reg ComparatorArguments.upper).trans hh, (reg ComparatorArguments.ascending).trans hu,
-    (reg ComparatorArguments.partner).trans (hp.trans (ComparatorArguments.partner_eq t o).symm)⟩
+  have args : ComparatorArguments.Args d low (Batcher.row v.2 o).val t.val o.val
+      (x.comap metadata) := fun q hq => by
+    have : q = Fin.castAdd 9 ⟨q.val, by omega⟩ := Fin.ext rfl
+    rw [this]
+    fin_cases (⟨q.val, by omega⟩ : Fin 7)
+    · exact ht
+    · exact arg H depth
+    · exact arg H lowWidth
+    · exact hi
+    · exact ho
+    · exact arg H one
+    · exact arg H zero
+  apply WP.exists_execWithin
+  wram_call (ComparatorArguments.exec_from t (Batcher.row v.2 o) o (by omega)
+      (x.comap metadata) args B.time B.layer)
+    renamed (by decide) with b ⟨⟨hm, ha, hh, hu, hp⟩, _⟩
+  exact ⟨le_rfl, hm, ha, hh, hu, hp.trans (ComparatorArguments.partner_eq t o).symm⟩
 
 private def sideCursor {h : ℕ} (v : Position h) (kind : Port) : Fin h :=
   match kind with | .peer => (finRotate _).symm v.1 | _ => v.1
@@ -300,12 +290,11 @@ private theorem address_exec {h low r k w base m : ℕ} {v : Position h} (x : Da
       _ ≤ _ := Nat.le_add_right ..
   have hEnd (b : Bool) : Fits m (src b + ((l.val * 2 ^ low + i.val) * W + W)) :=
     B.memory.of_le ((Nat.add_le_add_left hStamp _).trans (portFit b))
-  let a := x.comap (address kind)
-  have aArgs : Address.Args (h + low) low c.val l.val i.val W src a := by
-    have small (p : Fin 8) : a.regs (Fin.castAdd 8 p) =
-        (Address.initial (h + low) low c.val l.val i.val W src a.mem).regs
-          (Fin.castAdd 8 p) := by
-      fin_cases p
+  have aArgs : Address.Args (h + low) low c.val l.val i.val W src (x.comap (address kind)) :=
+    fun q hq => by
+      have : q = Fin.castAdd 8 ⟨q.val, by omega⟩ := Fin.ext rfl
+      rw [this]
+      fin_cases (⟨q.val, by omega⟩ : Fin 8)
       · cases kind <;> exact arg H depth
       · cases kind <;> exact arg H size
       · cases kind <;> first | exact arg H outShift | exact arg H inShift
@@ -314,43 +303,18 @@ private theorem address_exec {h low r k w base m : ℕ} {v : Position h} (x : Da
       · cases kind <;> exact arg H wordWidth
       · cases kind <;> first | exact arg H outStay | exact arg H inStay
       · cases kind <;> first | exact arg H outFlip | exact arg H inFlip
-    intro q hq
-    let p : Fin 8 := ⟨q.val, by omega⟩
-    have hq' : (Fin.castAdd 8 p : Fin 16) = q := Fin.ext rfl
-    rw [← hq']
-    exact small p
-  obtain ⟨z, run, hm, hr⟩ := Address.exec_from src a aArgs hd hW hLayer hShift
-    (fun b => (hEnd b).of_le (by omega))
-  have hinj : (address kind).Injective := by cases kind <;> decide
-  let y := z.extend (address kind) x
-  have hresult : y.regs (sideResult kind) = z.regs Address.result :=
-    congrArg (fun q : Data 16 => q.regs Address.result) (Data.comap_extend hinj z x)
+  apply WP.exists_execWithin
+  wram_call (Address.exec_from src (x.comap (address kind)) aArgs hd hW hLayer hShift
+      (fun b => (hEnd b).of_le (by omega)))
+    renamed (by cases kind <;> decide) with y ⟨⟨hm, hr⟩, _⟩
   have hWord : Address.word (h + low) low c.val l.val i.val W src =
       BucketCompare.wordBase p c src l i :=
     Address.word_eq (Memory.sortKey (h + low) (w + 1) w) c src l i
-  refine ⟨y, run.rename hinj, hm, hresult.trans (hr.trans hWord), ?_⟩
-  rw [hresult, hr]
-  unfold Address.word
-  rw [Nat.add_assoc]
+  have hRes : y.regs (sideResult kind) = Address.word (h + low) low c.val l.val i.val W src := by
+    cases kind <;> exact hr
+  refine ⟨le_rfl, hm, hRes.trans hWord, ?_⟩
+  rw [hRes, Address.word, Nat.add_assoc]
   exact hEnd _
-
-private theorem finish_exec {h low r k w base m : ℕ} {v : Position h} (x : Data 48)
-    (H : Ready v low r k w base x) (a b c : ℕ) (high : Bool)
-    (ha : x.regs own = a) (hb : x.regs peer = b) (hc : x.regs destination = c)
-    (hh : x.regs upper = high.toNat)
-    (fa : Fits m (a + tickWidth r k w)) (fb : Fits m (b + tickWidth r k w))
-    (fc : Fits m (c + tickWidth r k w)) :
-    let W := tickWidth r k w
-    ∃ y, ExecWithin m finish x y 8 ∧ y.mem = x.mem ∧
-      y.regs ownSuffix = a + W ∧ y.regs peerSuffix = b + W ∧ y.regs destSuffix = c + W ∧
-      y.regs firstKey = (if high then a else b) + W ∧
-      y.regs secondKey = (if high then b else a) + W := by
-  intro W
-  have hW : x.regs chronWidth = W := arg H chronWidth
-  have hz : x.regs zero = 0 := arg H zero
-  apply WP.exists_execWithin
-  cases high <;> wram_exec [finish, hW, hz, ha, hb, hc, hh, fa, fb, fc] <;> wram_simp
-  simp only [Bool.false_eq_true, ↓reduceIte, and_self]
 
 /-- Per-row initialized geometry and comparator selection, extracted from the actual ports. -/
 structure Args {h : ℕ} (v : Position h) (low r k w base : ℕ)
@@ -401,69 +365,47 @@ theorem exec {h low r k w base m : ℕ} {v : Position h} (x : Data 48)
     ∃ y, ExecWithin m code x y 74 ∧ y.mem = x.mem ∧
       y.regs cursor = x.regs cursor ∧ y.regs verdict = x.regs verdict ∧
       Ready v low r k w base y ∧ Args v low r k w base t o y := by
-  obtain ⟨a, ha, ham, hal, hao, hai, han⟩ := locate_exec x H B t o ht ho
-  have bReady : Ready v low r k w base a :=
-    fun j lo hi => (ha.regs_eq ((by decide : ∀ j : Fin 48, j.val ≤ 17 → locate.Preserves j)
-      j hi)).trans (H j lo hi)
-  obtain ⟨b, hb, hbm, bRun, bHigh, bDir, bOff⟩ := metadata_exec a bReady B t o hal hao hai
-  have hA (z : Data 48) (run : ExecWithin m _ x z 24) : Ready v low r k w base z :=
-    fun j lo hi => (run.regs_eq
-      ((by decide : ∀ j : Fin 48, j.val ≤ 17 →
-        (Code.seq locate (ComparatorArguments.code.rename metadata)).Preserves j) j hi)).trans
-      (H j lo hi)
-  have bbReady := hA b (ha.seq hb)
-  have bl := (hb.regs_eq (by decide : _)).trans hal
-  have bo := (hb.regs_eq (by decide : _)).trans hao
-  have bn := (hb.regs_eq (by decide : _)).trans han
-  obtain ⟨u, hu, hum, hua, hue⟩ := address_exec b bbReady B t o .own bl bo bn bOff
-  have preserveAddr (kind : Port) :
-      ∀ j : Fin 48, j.val ≤ 31 → (Address.code.rename (address kind)).Preserves j :=
-    by cases kind <;> decide
-  have advance {n : ℕ} {kind : Port} {x y : Data 48} (R : Ready v low r k w base x)
-      (ex : ExecWithin m (Address.code.rename (address kind)) x y n) :
-      Ready v low r k w base y :=
-    fun j lo hi => (ex.regs_eq (preserveAddr kind j (by omega))).trans (R j lo hi)
-  have uReady := advance bbReady hu
-  obtain ⟨s, hs, hsm, hsb, hse⟩ := address_exec u uReady B t o .peer
-    ((hu.regs_eq (by decide)).trans bl) ((hu.regs_eq (by decide)).trans bo)
-    ((hu.regs_eq (by decide)).trans bn) ((hu.regs_eq (by decide)).trans bOff)
-  have sReady := advance uReady hs
-  have hus := hu.seq hs
-  obtain ⟨z, hz, hzm, hzc, hze⟩ := address_exec s sReady B t o .destination
-    ((hus.regs_eq (by decide)).trans bl) ((hus.regs_eq (by decide)).trans bo)
-    ((hus.regs_eq (by decide)).trans bn) ((hus.regs_eq (by decide)).trans bOff)
-  have zs := hs.seq hz
-  have hLegs := hu.seq zs
-  let flag := (Batcher.row v.2 o).val.testBit (t.val / (h + low) - t.val % (h + low))
-  have zReady := advance sReady hz
-  have za : z.regs own = u.regs own := zs.regs_eq (by decide)
-  have zb : z.regs peer = s.regs peer := hz.regs_eq (by decide)
-  have zHigh : z.regs upper = flag.toNat := (hLegs.regs_eq (by decide)).trans bHigh
-  have cap (n : ℕ) (h : Fits m (n + (tickWidth r k w + memoryWidth h low w))) :
+  have hReady : ∀ {z : Data 48} {c : Code .exact 48} {T : ℕ},
+      Ready v low r k w base z → (∀ j : Fin 48, j.val ≤ 17 → c.Preserves j) →
+      ∀ {y : Data 48}, ExecWithin m c z y T → Ready v low r k w base y :=
+    fun R hp _ run j hj hk => (run.regs_eq (hp j hk)).trans (R j hj hk)
+  have cap {n : ℕ} (h : Fits m (n + (tickWidth r k w + memoryWidth h low w))) :
       Fits m (n + tickWidth r k w) := h.of_le (Nat.add_le_add_left (Nat.le_add_right ..) _)
-  obtain ⟨y, hy, hym, hya, hyb, hyc, hyl, hyr⟩ := finish_exec z zReady
-    (u.regs own) (s.regs peer) (z.regs destination) flag za zb rfl zHigh
-    (cap _ hue) (cap _ hse) (cap _ hze)
-  have run : ExecWithin m code x y 74 := ha.seq (hb.seq (hu.seq (hs.seq (hz.seq hy))))
-  have frame := hym.trans (hzm.trans (hsm.trans (hum.trans (hbm.trans ham))))
-  refine ⟨y, run, frame, run.regs_eq (preserve cursor (by decide)),
-    run.regs_eq (preserve verdict (by decide)), ready_after H run, ?_⟩
-  have ya : y.regs own = u.regs own := (hy.regs_eq (by decide)).trans za
-  have yb : y.regs peer = s.regs peer := (hy.regs_eq (by decide)).trans zb
-  have yc : y.regs destination = z.regs destination := hy.regs_eq (by decide)
-  have hr := hLegs.seq hy
-  refine ⟨ya.trans hua, yb.trans hsb, yc.trans hzc, ?_, ?_, ?_, ?_, ?_,
-    (hr.regs_eq (by decide)).trans bRun, (hr.regs_eq (by decide)).trans bDir⟩
-  · rwa [ya]
-  · rwa [yb]
-  · rwa [yc]
-  · rw [hya, hyb, hyl]
-    change (if flag then u.regs own else s.regs peer) + tickWidth r k w =
-      if flag then u.regs own + tickWidth r k w else s.regs peer + tickWidth r k w
-    by_cases h : flag = true <;> simp only [h, Bool.false_eq_true, ↓reduceIte]
-  · rw [hya, hyb, hyr]
-    change (if flag then s.regs peer else u.regs own) + tickWidth r k w =
-      if flag then s.regs peer + tickWidth r k w else u.regs own + tickWidth r k w
-    by_cases h : flag = true <;> simp only [h, Bool.false_eq_true, ↓reduceIte]
+  apply WP.exists_execWithin
+  unfold code
+  wram_call (locate_exec x H B t o ht ho) with a ha ⟨ham, hal, hao, hai, han⟩
+  have aReady := hReady H (by decide) ha
+  wram_call (metadata_exec a aReady B t o hal hao hai) with b hb ⟨hbm, bRun, bHigh, bDir, bOff⟩
+  have bReady := hReady aReady (by decide) hb
+  wram_call (address_exec b bReady B t o .own (by regs_frame) (by regs_frame)
+      (by regs_frame) bOff) with u hu ⟨hum, hua, hue⟩
+  have uReady := hReady bReady (by decide) hu
+  wram_call (address_exec u uReady B t o .peer (by regs_frame) (by regs_frame)
+      (by regs_frame) (by regs_frame)) with s hs ⟨hsm, hsb, hse⟩
+  have sReady := hReady uReady (by decide) hs
+  wram_call (address_exec s sReady B t o .destination (by regs_frame) (by regs_frame)
+      (by regs_frame) (by regs_frame)) with z hz ⟨hzm, hzc, hze⟩
+  have zReady := hReady sReady (by decide) hz
+  have hChron : z.regs chronWidth = tickWidth r k w := arg zReady chronWidth
+  have hZero : z.regs zero = 0 := arg zReady zero
+  have za : z.regs own = _ := (by regs_frame : z.regs own = u.regs own).trans hua
+  have zb : z.regs peer = _ := (by regs_frame : z.regs peer = s.regs peer).trans hsb
+  have zHigh : z.regs upper = ((Batcher.row v.2 o).val.testBit
+      (t.val / (h + low) - t.val % (h + low))).toNat := by regs_frame
+  cases hFlag : (Batcher.row v.2 o).val.testBit (t.val / (h + low) - t.val % (h + low))
+  all_goals
+    rw [hFlag] at zHigh
+    wram_exec [finish, hChron, hZero, za, zb, hzc, zHigh,
+      cap (hua ▸ hue), cap (hsb ▸ hse), cap (hzc ▸ hze)]
+    refine ⟨by omega, hzm.trans (hsm.trans (hum.trans (hbm.trans ham))),
+      by wram_simp; regs_frame, by wram_simp; regs_frame,
+      fun j hj hk => by
+        rw [Data.set_regs_of_ne _ _ _ _ (by omega), Data.set_regs_of_ne _ _ _ _ (by omega),
+          Data.set_regs_of_ne _ _ _ _ (by omega), Data.set_regs_of_ne _ _ _ _ (by omega),
+          Data.set_regs_of_ne _ _ _ _ (by omega)]
+        exact zReady j hj hk,
+      ⟨by wram_simp [za], by wram_simp [zb], by wram_simp [hzc], by wram_simp [za],
+        by wram_simp [zb], by wram_simp [hzc], by wram_simp [za, zb, hFlag],
+        by wram_simp [za, zb, hFlag], by wram_simp; regs_frame, by wram_simp; regs_frame⟩⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.ComparatorPlan

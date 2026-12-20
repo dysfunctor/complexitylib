@@ -16,7 +16,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.FixedEnt
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.TorusEntryInput
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.TorusEntryCount
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Probability.PMF.Uniform
@@ -227,28 +227,19 @@ private theorem exec_sumLoop_aux {w : ℕ} (x : Data 16) (n ca acc : ℕ)
       simp only [Fin.val_zero, Nat.add_zero, Fin.val_succ, Nat.add_assoc, Nat.add_comm 1]
     have hSumFit' : Fits w (acc + x.mem ca + ∑ j : Fin n, x.mem (ca + 1 + j.val)) := by
       simpa only [hSplit, Nat.add_assoc] using hSumFit
-    have hExp1 : Fits w (acc + x.mem ca) := hSumFit'.of_le (Nat.le_add_right ..)
-    have hCA1 : Fits w (ca + 1) := hCAFit.of_le (by omega)
-    have hRem1 : Fits w n := hCAFit.of_le (by omega)
-    have hsub : n + 1 - 1 = n := Nat.add_sub_cancel n 1
-    let x1 := (((x.set tmp (x.mem ca)).set expReg (acc + x.mem ca)).set cAPtr (ca + 1)).set
-      remJ n
-    have hStep : ExecWithin w sumBody x x1 4 := by
-      wram_exec [sumBody, x1, hCA, hRem, hExp, hU, hExp1, hCA1, hRem1, hsub]
-    have hx1CA : x1.regs cAPtr = ca + 1 := by wram_simp [x1]
-    have hx1Rem : x1.regs remJ = n := by wram_simp [x1]
-    have hx1Exp : x1.regs expReg = acc + x.mem ca := by wram_simp [x1]
-    have hx1Z : x1.regs zeroReg = 0 := by wram_simp [x1, hZ]
-    have hx1U : x1.regs unitReg = 1 := by wram_simp [x1, hU]
-    have hx1Mem : x1.mem = x.mem := rfl
-    obtain ⟨y, hy, hyMem, hyCA, hyExp, hyPres⟩ :=
-      ih x1 (ca + 1) (acc + x.mem ca) hx1CA hx1Rem hx1Exp hx1Z hx1U
-        (by simpa only [Nat.add_assoc, Nat.add_comm 1] using hCAFit) (hx1Mem ▸ hSumFit')
-    refine ⟨y, (ExecWithin.loop_iter hgo hStep hy).mono (by omega), hyMem.trans hx1Mem,
-      by omega, ?_, fun r h1 h2 h3 h4 => ?_⟩
-    · rw [hyExp, hx1Mem, hSplit, Nat.add_assoc]
+    apply WP.exists_execWithin
+    apply WP.loop_iter hgo
+    wram_exec [sumBody, hCA, hRem, hExp, hU, hSumFit'.of_le (Nat.le_add_right ..),
+      hCAFit.of_le (by omega : ca + 1 ≤ ca + (n + 1)),
+      hCAFit.of_le (by omega : n ≤ ca + (n + 1)), Nat.add_sub_cancel n 1]
+    wram_call (ih _ (ca + 1) (acc + x.mem ca))
+      [hZ, hU, by simpa only [Nat.add_assoc, Nat.add_comm 1] using hCAFit, hSumFit']
+      with y ⟨hyMem, hyCA, hyExp, hyPres⟩
+    refine ⟨by omega, hyMem, by omega, ?_, fun r h1 h2 h3 h4 => ?_⟩
+    · simp only [Data.set_mem] at hyExp
+      rw [hyExp, hSplit, Nat.add_assoc]
     · rw [hyPres r h1 h2 h3 h4]
-      simp only [x1, Data.set_regs, Function.update_of_ne h3, Function.update_of_ne h1,
+      simp only [Data.set_regs, Function.update_of_ne h3, Function.update_of_ne h1,
         Function.update_of_ne h2, Function.update_of_ne h4]
 
 private theorem exec_outerBody {w : ℕ} (cfg : TallyCfg) (x : Data 16) (ca sc rem a : ℕ)
@@ -265,95 +256,54 @@ private theorem exec_outerBody {w : ℕ} (cfg : TallyCfg) (x : Data 16) (ca sc r
       OuterState y cfg (ca + cfg.J) (sc + 1) rem
         (stepCode x.mem cfg.q cfg.powPtr cfg.mulPtr a (x.mem sc)
           (∑ j : Fin cfg.J, x.mem (ca + j.val))) := by
-  let x0 := (x.set expReg 0).set remJ cfg.J
-  have hInitSum : ExecWithin (B := .exact) w ram_exact[expReg ← zeroReg; remJ ← jCount] x x0 2 := by
-    wram_exec [x0, st.hZ, st.hJ]
-  have hx0CA : x0.regs cAPtr = ca := by wram_simp [x0, st.hCA]
-  have hx0Rem : x0.regs remJ = cfg.J := by wram_simp [x0]
-  have hx0Exp : x0.regs expReg = 0 := by wram_simp [x0]
-  have hx0Z : x0.regs zeroReg = 0 := by wram_simp [x0, st.hZ]
-  have hx0U : x0.regs unitReg = 1 := by wram_simp [x0, st.hU]
-  have hx0Mem : x0.mem = x.mem := rfl
-  obtain ⟨y1, hy1, hy1Mem, hy1CA, hy1Exp, hy1Pres⟩ :=
-    exec_sumLoop_aux x0 cfg.J ca 0 hx0CA hx0Rem hx0Exp hx0Z hx0U hCAFit
-      (by simpa only [hx0Mem, Nat.zero_add] using hSumFit)
-  have hSumExec : ExecWithin w sumLoop x y1 (6 * cfg.J + 4) :=
-    (hInitSum.seq hy1).mono (by omega)
   set exp := ∑ j : Fin cfg.J, x.mem (ca + j.val)
-  have hy1Exp' : y1.regs expReg = exp := by simpa only [hx0Mem, Nat.zero_add] using hy1Exp
+  wram_exec [outerBody, sumLoop, st.hZ, st.hJ]
+  wram_call (fun z => exec_sumLoop_aux z cfg.J ca 0)
+    [st.hCA, st.hZ, st.hU, hCAFit, Data.set_mem, Nat.zero_add, hSumFit]
+    with y1 ⟨hy1Mem, hy1CA, hy1Exp, hy1Pres⟩
+  have hy1Exp' : y1.regs expReg = exp := by simpa only [Data.set_mem, Nat.zero_add] using hy1Exp
   have summed : OuterState y1 cfg (ca + cfg.J) sc (rem + 1) a := by
-    constructor <;> wram_simp [hy1CA, hy1Pres, x0, st.hJ, st.hRem, st.hSc, st.hPow,
+    constructor <;> wram_simp [hy1CA, hy1Pres, st.hJ, st.hRem, st.hSc, st.hPow,
       st.hMul, st.hPhi, st.hAcc, st.hQ, st.hQ1, st.hZ, st.hU]
-  -- Reduce expReg in place
   have hRedLt : redExp cfg.q exp < cfg.q := redExp_lt hq exp
-  have hRedFit : Fits w (redExp cfg.q exp) := hSumFit.of_le (redExp_le_self cfg.q exp)
   have hRedStep : ∃ y2, ExecWithin w reduceCode y1 y2 5 ∧ y2.mem = y1.mem ∧
       y2.regs expReg = redExp cfg.q exp ∧
       (∀ r : Fin 16, r ≠ expReg → r ≠ tmp → y2.regs r = y1.regs r) := by
-    by_cases he0 : exp = 0
-    · have hc : (Cond.eq expReg zeroReg).Holds y1 := by
-        exact hy1Exp'.trans (he0.trans summed.hZ.symm)
-      have hcopy : ExecWithin (B := .exact) w (.op (.copy tmp tmp)) y1 y1 1 :=
-        ExecWithin.copy_self
-      refine ⟨y1, (ExecWithin.branch_pos hc hcopy).mono (by omega), rfl, ?_, fun _ _ _ => rfl⟩
-      simp [hy1Exp', redExp, he0]
-    · have hc : ¬ (Cond.eq expReg zeroReg).Holds y1 := by
-        change ¬ y1.regs expReg = y1.regs zeroReg
-        rwa [hy1Exp', summed.hZ]
-      have hsubFit : Fits w (exp - 1) := hSumFit.of_le (Nat.sub_le _ _)
+    apply WP.exists_execWithin
+    unfold reduceCode
+    apply WP.branch_eq hy1Exp' summed.hZ
+    · intro he0
+      wram_exec [hy1Exp', he0]
+      exact ⟨rfl, by wram_simp [hy1Exp', redExp, he0], fun r _ htmp => by wram_simp [htmp]⟩
+    · intro he0
       have hq1Pos : cfg.q - 1 ≠ 0 := by omega
-      have hmodFit : Fits w ((exp - 1) % (cfg.q - 1)) :=
-        hSumFit.of_le ((Nat.mod_le _ _).trans (Nat.sub_le _ _))
-      have hRedEq : (exp - 1) % (cfg.q - 1) + 1 = redExp cfg.q exp := by
-        simp [redExp, he0]
-      let y2 := ((y1.set expReg (exp - 1)).set expReg ((exp - 1) % (cfg.q - 1))).set expReg
-        (redExp cfg.q exp)
-      have hbr : ExecWithin w
-          ram_exact[expReg ← expReg - unitReg; expReg ← expReg % qSub1; expReg ← expReg + unitReg]
-          y1 y2 3 := by
-        wram_exec [y2, hy1Exp', summed.hU, summed.hQ1, hsubFit, hq1Pos, hmodFit, hRedEq,
-          hRedFit]
-      refine ⟨y2, (ExecWithin.branch_neg hc hbr).mono (by omega), rfl, by wram_simp [y2], ?_⟩
-      intro r hr _
-      simp only [y2, Data.set_regs, Function.update_of_ne hr]
-  obtain ⟨y2, hy2, hy2Mem, hy2Exp, hy2Pres⟩ := hRedStep
+      have hRedEq : (exp - 1) % (cfg.q - 1) + 1 = redExp cfg.q exp := by simp [redExp, he0]
+      wram_exec [hy1Exp', summed.hU, summed.hQ1, hq1Pos, hRedEq,
+        hSumFit.of_le (Nat.sub_le _ _),
+        hSumFit.of_le ((Nat.mod_le _ _).trans (Nat.sub_le _ _)),
+        hSumFit.of_le (redExp_le_self cfg.q exp)]
+      exact ⟨rfl, by wram_simp, fun r hr _ => by wram_simp [hr]⟩
+  wram_call hRedStep with y2 ⟨hy2Mem, hy2Exp, hy2Pres⟩
   have hy2Mem' : y2.mem = x.mem := hy2Mem.trans hy1Mem
-  -- Step field lookup
   set sVal := x.mem sc
   set pw := x.mem (sVal * cfg.q + redExp cfg.q exp + cfg.powPtr)
-  have hpwLt : pw < cfg.q := hPowT sVal hs (redExp cfg.q exp) hRedLt
   have fits {base u v : ℕ} (room : Fits w (cfg.q * cfg.q + base))
       (hu : u < cfg.q) (hv : v < cfg.q) : Fits w (u * cfg.q + v + base) := by
     rw [Nat.mul_comm u]
     exact room.of_le (Nat.add_le_add_right (Nat.mul_add_lt_mul_of_lt_of_lt hu hv).le _)
-  have fPow := fits hPowFit (show sVal < cfg.q from hs) hRedLt
-  have fMul := fits hMulFit ha hpwLt
-  have fSQE := fPow.of_le (Nat.le_add_right ..)
-  have fSQ := fSQE.of_le (Nat.le_add_right ..)
-  have fAQP := fMul.of_le (Nat.le_add_right ..)
-  have fAQ := fAQP.of_le (Nat.le_add_right ..)
+  have fPow := fits hPowFit hs hRedLt
+  have fMul := fits hMulFit ha (hPowT sVal hs (redExp cfg.q exp) hRedLt)
   have hsubR : rem + 1 - 1 = rem := Nat.add_sub_cancel rem 1
-  have hPowExec : ∃ y2a, ExecWithin w stepPow y2 y2a 6 ∧ y2a.mem = x.mem ∧
-      y2a.regs valReg = pw ∧ y2a.regs scalPtr = sc + 1 ∧
-      (∀ r : Fin 16, r ≠ valReg → r ≠ scalPtr → r ≠ tmp → y2a.regs r = y2.regs r) := by
-    wram_exec [stepPow, hy2Pres, summed.hSc, summed.hQ, summed.hPow, summed.hU,
-      hy2Exp, hy2Mem', hScFit, fSQ, fSQE, fPow]
-    refine ⟨hy2Mem', ?_, ?_, fun r h1 h2 h3 => ?_⟩
-    · wram_simp [hy2Pres, summed.hSc, summed.hQ, summed.hPow, hy2Exp, hy2Mem', pw, sVal]
-    · wram_simp [hy2Pres, summed.hSc, summed.hU]
-    · wram_simp [h1, h2, h3]
-  obtain ⟨y2a, hy2a, hy2aMem, hy2aVal, hy2aSc, hy2aPres⟩ := hPowExec
-  have hMulExec : ∃ y3, ExecWithin w stepMul y2a y3 5 ∧ y3.mem = x.mem ∧
-      OuterState y3 cfg (ca + cfg.J) (sc + 1) rem
-        (stepCode x.mem cfg.q cfg.powPtr cfg.mulPtr a sVal exp) := by
-    wram_exec [stepMul, hy2aPres, hy2Pres, summed.hAcc, summed.hQ, summed.hMul, summed.hRem,
-      summed.hU, hy2aVal, hy2aMem, fAQ, fAQP, fMul, hsubR, hRemFit]
-    refine ⟨hy2aMem, ?_⟩
-    constructor <;> wram_simp [hy2aPres, hy2Pres, summed.hCA, summed.hJ, summed.hPow,
-      summed.hMul, summed.hPhi, summed.hQ, summed.hQ1, summed.hZ, summed.hU, summed.hAcc,
-      summed.hRem, hy2aSc, hy2aVal, hy2aMem, hsubR, stepCode, pw, sVal]
-  obtain ⟨y3, hy3, hy3Mem, hy3St⟩ := hMulExec
-  exact ⟨y3, (hSumExec.seq (hy2.seq (hy2a.seq hy3))).mono (by omega), hy3Mem, hy3St⟩
+  wram_exec [stepField, stepPow, stepMul, hy2Pres, summed.hSc, summed.hQ, summed.hPow, summed.hU,
+    summed.hAcc, summed.hMul, summed.hRem, hy2Exp, hy2Mem', hScFit, hRemFit, hsubR,
+    fPow, fPow.of_le (Nat.le_add_right ..),
+    (fPow.of_le (Nat.le_add_right ..)).of_le (Nat.le_add_right ..),
+    fMul, fMul.of_le (Nat.le_add_right ..),
+    (fMul.of_le (Nat.le_add_right ..)).of_le (Nat.le_add_right ..)]
+  refine ⟨hy2Mem', ?_⟩
+  constructor <;> wram_simp [hy2Pres, summed.hCA, summed.hJ, summed.hPow, summed.hMul, summed.hPhi,
+    summed.hQ, summed.hQ1, summed.hZ, summed.hU, summed.hAcc, summed.hRem, summed.hSc, hy2Exp,
+    hy2Mem', hsubR, stepCode, pw, sVal]
 
 -- Advancing the claim pointer by one row reindexes every remaining scalar.
 private theorem next_row (ca J i : ℕ) : ca + (i + 1) * J = ca + J + i * J := by
@@ -463,28 +413,11 @@ theorem exec_field {p : ℕ} {K : Type*} [Field K] [Fintype K] (enc : K ≃ Fin 
   have hq : 2 ≤ Fintype.card K := Fintype.one_lt_card
   have h1Fit : Fits w 1 := hPhiFit.of_le (by omega)
   have h0Fit : Fits w 0 := h1Fit.of_le (Nat.zero_le _)
-  have hqFit : Fits w (Fintype.card K) := hPhiFit.of_le (Nat.le_add_right ..)
-  have hq1Fit : Fits w (Fintype.card K - 1) := hqFit.of_le (Nat.sub_le _ _)
+  have hq1' : Fits w (cfg.q - 1) :=
+    hqEq ▸ (hPhiFit.of_le (Nat.le_add_right ..)).of_le (Nat.sub_le _ _)
   rcases hStored with ⟨hc0, hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8⟩
   have fits {k : ℕ} (hk : k ≤ 8) : Fits w (cfgPtr + k) :=
     hCfgFit.of_le (Nat.add_le_add_left hk _)
-  have hA : ∃ y1, ExecWithin w initA x y1 10 ∧ y1.mem = x.mem ∧
-      y1.regs cfgReg = cfgPtr ∧ y1.regs zeroReg = 0 ∧ y1.regs unitReg = 1 ∧
-      y1.regs tmp = cfgPtr + 4 ∧ y1.regs jCount = cfg.J ∧ y1.regs remK = cfg.K ∧
-      y1.regs scalPtr = cfg.scalarsPtr ∧ y1.regs powReg = cfg.powPtr := by
-    wram_exec (disch := first | apply fits; decide | omega)
-      [initA, hCfgReg, h0Fit, h1Fit, hc1, hc2, hc3, hc4]
-    refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> wram_simp [hCfgReg, hc1, hc2, hc3, hc4]
-  obtain ⟨y1, hy1, hy1Mem, hy1Cfg, hy1Z, hy1U, hy1Tmp, hy1J, hy1Rem, hy1Sc, hy1Pow⟩ := hA
-  have hB : ∃ y2, ExecWithin w initB y1 y2 11 ∧ y2.mem = x.mem ∧
-      OuterState y2 cfg cfg.cABase cfg.scalarsPtr cfg.K cfg.oneCode := by
-    have hq1' : Fits w (cfg.q - 1) := hqEq ▸ hq1Fit
-    wram_exec (disch := first | apply fits; decide | omega)
-      [initB, hy1Cfg, hy1U, hy1Tmp, hy1Mem, hCfgFit, hc0, hc5, hc6, hc7, hc8, hq1']
-    refine ⟨hy1Mem, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
-    all_goals wram_simp [hy1Cfg, hy1Z, hy1U, hy1J, hy1Rem, hy1Sc, hy1Pow, hy1Mem,
-      hc0, hc5, hc6, hc7, hc8]
-  obtain ⟨y2, hy2, hy2Mem, hy2St⟩ := hB
   have hPowT' : ∀ b < cfg.q, ∀ e < cfg.q, x.mem (b * cfg.q + e + cfg.powPtr) < cfg.q := by
     rw [hqEq]
     intro b hb e he
@@ -497,37 +430,31 @@ theorem exec_field {p : ℕ} {K : Type*} [Field K] [Fintype K] (enc : K ≃ Fin 
     have := tables.mulT (enc.symm ⟨b, hb⟩) (enc.symm ⟨c, hc⟩)
     simp only [Equiv.apply_symm_apply] at this
     rw [this]; exact (enc _).isLt
-  have hScLt : ∀ i < cfg.K, y2.mem (cfg.scalarsPtr + i) < cfg.q := by
-    intro i hi
-    rw [hy2Mem, hScRead ⟨i, hi⟩, hqEq]
-    exact (enc _).isLt
-  obtain ⟨y3, hy3, hy3Mem, hy3Res, hy3Phi, hy3Z, hy3U⟩ :=
-    exec_outerLoop cfg y2 cfg.K cfg.cABase cfg.scalarsPtr cfg.oneCode hy2St
-      (hqEq ▸ hq) (by rw [honeEq, hqEq]; exact (enc 1).isLt)
-      hScLt (hy2Mem ▸ hPowT') (hy2Mem ▸ hMulT') (hqEq ▸ hPowFit) (hqEq ▸ hMulFit)
-      hCAFit hScFit (fun i hi => hy2Mem ▸ hSumFit ⟨i, hi⟩)
-  have hy3Mem' : y3.mem = x.mem := hy3Mem.trans hy2Mem
-  have hAccEq : y3.regs result =
-      (enc (∏ i : Fin cfg.K,
-        s i ^ ∑ j : Fin cfg.J, x.mem (cfg.cABase + i.val * cfg.J + j.val))).val := by
-    rw [hy3Res, hy2Mem, hqEq, honeEq,
-      rowAccum_eq enc x.mem cfg.powPtr cfg.mulPtr cfg.J tables.powT tables.mulT cfg.K cfg.cABase
-        cfg.scalarsPtr s hScRead 1, one_mul]
-  have hPhiAddr : Fits w (cfg.phiPtr + y3.regs result) := by
-    rw [hAccEq]
-    have := Fin.isLt (enc (∏ i : Fin cfg.K,
-      s i ^ ∑ j : Fin cfg.J, x.mem (cfg.cABase + i.val * cfg.J + j.val)))
-    exact hPhiFit.of_le (by omega)
-  let y4 := (y3.set tmp (cfg.phiPtr + y3.regs result)).set result
-    (x.mem (cfg.phiPtr + y3.regs result))
-  have hFin : ExecWithin w finishCode y3 y4 2 := by
-    wram_exec [finishCode, y4, hy3Phi, hy3Mem', hPhiAddr]
-  refine ⟨y4, ((hy1.seq hy2).seq (hy3.seq hFin)).mono (by unfold ticks; omega), hy3Mem', ?_, ?_,
-    ?_⟩
-  · have hr : y4.regs result = x.mem (cfg.phiPtr + y3.regs result) := by wram_simp [y4]
-    rw [hr, hAccEq, tables.phiT]
-  · wram_simp [y4, hy3U]
-  · wram_simp [y4, hy3Z]
+  have hScLt : ∀ i < cfg.K, x.mem (cfg.scalarsPtr + i) < cfg.q := fun i hi => by
+    rw [hScRead ⟨i, hi⟩, hqEq]; exact (enc _).isLt
+  wram_exec (disch := first | apply fits; decide | omega)
+    [code, initA, initB, hCfgReg, h0Fit, h1Fit, hc0, hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8,
+      hCfgFit, hq1']
+  wram_call (fun z => exec_outerLoop cfg z cfg.K cfg.cABase cfg.scalarsPtr cfg.oneCode)
+    [Data.set_mem, hqEq ▸ hq, show cfg.oneCode < cfg.q by rw [honeEq, hqEq]; exact (enc 1).isLt,
+      hScLt, hPowT', hMulT', hqEq ▸ hPowFit, hqEq ▸ hMulFit, hCAFit, hScFit]
+    with y3 ⟨hy3Mem, hy3Res, hy3Phi, hy3Z, hy3U⟩
+  · simp only [Data.set_mem] at hy3Mem hy3Res
+    have hAccEq : y3.regs result =
+        (enc (∏ i : Fin cfg.K,
+          s i ^ ∑ j : Fin cfg.J, x.mem (cfg.cABase + i.val * cfg.J + j.val))).val := by
+      rw [hy3Res, hqEq, honeEq,
+        rowAccum_eq enc x.mem cfg.powPtr cfg.mulPtr cfg.J tables.powT tables.mulT cfg.K cfg.cABase
+          cfg.scalarsPtr s hScRead 1, one_mul]
+    have hPhiAddr : Fits w (cfg.phiPtr + y3.regs result) := by
+      rw [hAccEq]
+      have := Fin.isLt (enc (∏ i : Fin cfg.K,
+        s i ^ ∑ j : Fin cfg.J, x.mem (cfg.cABase + i.val * cfg.J + j.val)))
+      exact hPhiFit.of_le (by omega)
+    wram_exec [finishCode, hy3Phi, hy3Mem, hPhiAddr]
+    refine ⟨by unfold ticks; omega, hy3Mem, ?_, by wram_simp [hy3U], by wram_simp [hy3Z]⟩
+    wram_simp [hy3Mem, hAccEq, tables.phiT]
+  · exact fun i hi => by simpa only [Data.set_mem] using hSumFit ⟨i, hi⟩
 
 /-- Tally the scalar claims, then branch with the computed multiplicity. -/
 def branchCode {regs : ℕ} (bank : Fin 16 ↪ Fin regs) (draw : Fin regs) (pc entry : ℕ) :
@@ -675,19 +602,6 @@ private def loadOffset {r : ℕ} (cfgReg tmp dst : Fin r) (offset : ℕ) : Code 
   .seq (.op (.const tmp offset))
     (.seq (.op (.exactBin .add tmp cfgReg tmp)) (.op (.load dst tmp)))
 
-private theorem exec_loadOffset {r w : ℕ} (x : Data r) (cfgReg tmp dst : Fin r) (offset : ℕ)
-    (hne : cfgReg ≠ tmp) (hof : Fits w offset) (hsum : Fits w (x.regs cfgReg + offset)) :
-    let y := ((x.set tmp offset).set tmp (x.regs cfgReg + offset)).set dst
-      (x.mem (x.regs cfgReg + offset))
-    ExecWithin w (loadOffset cfgReg tmp dst offset) x y 3 ∧
-      y.regs dst = x.mem (x.regs cfgReg + offset) ∧
-      (∀ i, i ≠ tmp → i ≠ dst → y.regs i = x.regs i) ∧
-      y.mem = x.mem := by
-  refine ⟨?_, by simp, ?_, rfl⟩
-  · wram_exec [loadOffset, hne, hof, hsum]
-  · intro i hit hid
-    simp [Function.update_of_ne hid, Function.update_of_ne hit]
-
 private def load3 {r : ℕ} (cfgReg tmp r0 r1 r2 : Fin r) (off0 off1 off2 : ℕ) : Code .exact r :=
   ((loadOffset cfgReg tmp r0 off0).seq (loadOffset cfgReg tmp r1 off1)).seq
     (loadOffset cfgReg tmp r2 off2)
@@ -708,6 +622,14 @@ private theorem exec_load3 {r w : ℕ} (x : Data r) (cfgReg tmp r0 r1 r2 : Fin r
       y.mem = x.mem := by
   wram_exec [load3, loadOffset, hct, hc0, hc1, ho0, ho1, ho2, hs0, hs1, hs2]
   wram_simp [hct, hc0, hc1, hc2, ht0.symm, ht1.symm, h01, h02, h12]
+
+private theorem atDepth_seq_det {r w t₁ R : ℕ} {c₁ c₂ : Code .exact r} {x y : Data r}
+    (h₁ : ExecWithin w c₁ x y t₁) {P : Data r → Prop} {t₂ : ℕ}
+    (h₂ : ExecRandWithin w c₂ y P t₂ R) (hd : AtDepth R (codeComp w c₂ y)) :
+    AtDepth R (codeComp w (c₁.seq c₂) x) := by
+  have hL := (ExecRandLaw.of_execWithin (f := fun _ => ()) h₁ rfl).execRandWithin
+  simpa only [Nat.zero_add] using hL.atDepth_seq hL.atDepth_zero
+    (fun _ hu => hu ▸ h₂) (fun _ hu => hu ▸ hd)
 
 private abbrev cartierR (rPipe : ℕ) : ℕ := 2 + (10 + (11 + rPipe))
 private abbrev cartierCfgReg (rPipe : ℕ) : Fin (cartierR rPipe) :=
@@ -777,20 +699,6 @@ private theorem exec_cartierStage1 {ι : Type*} {h c rPipe w : ℕ}
   have hFitCfg (k : ℕ) (hk : k ≤ 6) : Fits w (x.regs (cartierCfgReg rPipe) + k) :=
     hFitBase.of_le (by rw [hCfgReg]; omega)
   rcases hStored with ⟨hc0, hc1, hc2, _, _, _, _⟩
-  obtain ⟨x1, hx1, hx1Cfg, hx1Base, hx1Tbl, hx1Len, hx1Mem⟩ :=
-    exec_load3 x (cartierCfgReg rPipe) (cartierTmpReg rPipe)
-      (cartierBankBit rPipe BitFrame.Loop.base)
-      (cartierBankBit rPipe BitFrame.Loop.ptr)
-      (cartierBankBit rPipe BitFrame.Loop.remaining) 0 1 2
-      cartierCfg_ne_tmp (hcfgNotBit _) (hcfgNotBit _) (hcfgNotBit _)
-      (htmpNotBit _) (htmpNotBit _)
-      (hbankBit.ne (by decide)) (hbankBit.ne (by decide)) (hbankBit.ne (by decide))
-      (hFit6.of_le (by decide)) (hFit6.of_le (by decide)) (hFit6.of_le (by decide))
-      (hFitCfg _ (by decide)) (hFitCfg _ (by decide)) (hFitCfg _ (by decide))
-  rw [hCfgReg, Nat.add_zero, hc0] at hx1Base
-  rw [hCfgReg, hc1] at hx1Tbl
-  rw [hCfgReg, hc2] at hx1Len
-  rw [hCfgReg] at hx1Cfg
   have hPosC : 1 ≤ c := Nat.zero_lt_of_lt (axes none).isLt
   have hWidthLe : max A (max I M) ≤ cfg.bitLen := by
     have hc := Nat.le_mul_of_pos_left (2 * I + M) hPosC
@@ -799,35 +707,37 @@ private theorem exec_cartierStage1 {ι : Type*} {h c rPipe w : ℕ}
       I ≤ 2 * A + c * (2 * I + M) ∧ M ≤ 2 * A + c * (2 * I + M)
     omega
   have hPinsLen : pinsBit.length = cfg.bitLen := (TorusEntryInput.pins_length _).trans hBitLen.symm
-  have hBitExec : ∃ y, ExecWithin w BitFrame.Loop.code (x1.comap (cartierBankBit rPipe)) y
-        (17 * cfg.bitLen + 5) ∧
-      y.mem = ScratchInput.installPrefix x.mem
-        ((pinsBit.map (Bool.toNat ∘ BitFrame.Source.value x.mem)).getD · 0)
-        cfg.bitBase cfg.bitLen := by
-    have hrem : (x1.comap (cartierBankBit rPipe)).regs BitFrame.Loop.remaining =
-        pinsBit.length := by
-      change x1.regs (cartierBankBit rPipe BitFrame.Loop.remaining) = pinsBit.length
-      rw [hx1Len, hPinsLen]
-    have hbase : (x1.comap (cartierBankBit rPipe)).regs BitFrame.Loop.base = cfg.bitBase := hx1Base
-    have hptr : (x1.comap (cartierBankBit rPipe)).regs BitFrame.Loop.ptr = cfg.bitTbl := hx1Tbl
-    have hmem : (x1.comap (cartierBankBit rPipe)).mem = x.mem := hx1Mem
-    have hBelow := TorusEntryInput.addresses_below param axes src cfg.bitBase hSrcS hSrcT hSrcE
-    obtain ⟨y, hy, hyMem, -, -⟩ := BitFrame.Loop.exec pinsBit (x1.comap (cartierBankBit rPipe))
-      hrem (hFit6.of_le (by decide))
-      (by rw [hbase, hPinsLen]; exact hFitBase)
-      (by rw [hptr, hbase, hPinsLen]; exact hBitTblSep)
-      (by rw [hptr, hmem]; exact hBitTbl)
-      (fun addrBit idx hmemPin => by
-        rw [hbase, hmem]
-        exact ⟨(TorusEntryInput.bit_mem_pins hBelow hmemPin).1, hMem addrBit⟩)
-      (fun addrBit idx hmemPin => by
-        have hi := (TorusEntryInput.bit_mem_pins hBelow hmemPin).2
-        exact hFitBase.of_le (by omega))
-    rw [hPinsLen] at hy hyMem
-    exact ⟨y, hy, by simpa only [hbase, hmem] using hyMem⟩
-  obtain ⟨y1, hy1, hy1Mem, hy1Pres⟩ := ExecWithin.rename_post hbankBit hBitExec
-  exact ⟨y1, (hx1.seq hy1).mono (by omega),
-    (hy1Pres (cartierCfgReg rPipe) (fun q => (hcfgNotBit q).symm)).trans hx1Cfg, hy1Mem⟩
+  have hBelow := TorusEntryInput.addresses_below param axes src cfg.bitBase hSrcS hSrcT hSrcE
+  apply WP.exists_execWithin
+  unfold cartierStage1
+  wram_call (exec_load3 x (cartierCfgReg rPipe) (cartierTmpReg rPipe)
+      (cartierBankBit rPipe BitFrame.Loop.base) (cartierBankBit rPipe BitFrame.Loop.ptr)
+      (cartierBankBit rPipe BitFrame.Loop.remaining) 0 1 2
+      cartierCfg_ne_tmp (hcfgNotBit _) (hcfgNotBit _) (hcfgNotBit _)
+      (htmpNotBit _) (htmpNotBit _)
+      (hbankBit.ne (by decide)) (hbankBit.ne (by decide)) (hbankBit.ne (by decide))
+      (hFit6.of_le (by decide)) (hFit6.of_le (by decide)) (hFit6.of_le (by decide))
+      (hFitCfg _ (by decide)) (hFitCfg _ (by decide)) (hFitCfg _ (by decide)))
+    with x1 ⟨hx1Cfg, hx1Base, hx1Tbl, hx1Len, hx1Mem⟩
+  rw [hCfgReg, Nat.add_zero, hc0] at hx1Base
+  rw [hCfgReg, hc1] at hx1Tbl
+  rw [hCfgReg, hc2] at hx1Len
+  rw [hCfgReg] at hx1Cfg
+  have hBitSpec := BitFrame.Loop.exec pinsBit (x1.comap (cartierBankBit rPipe))
+    (hx1Len.trans hPinsLen.symm) (hFit6.of_le (by decide))
+    (by change Fits w (x1.regs _ + _); rw [hx1Base, hPinsLen]; exact hFitBase)
+    (by change x1.regs _ + _ ≤ x1.regs _; rw [hx1Tbl, hx1Base, hPinsLen]; exact hBitTblSep)
+    (by change BitFrame.Loop.Table x1.mem (x1.regs _) _; rw [hx1Tbl, hx1Mem]; exact hBitTbl)
+    (fun addrBit idx hmemPin => by
+      change addrBit < x1.regs _ ∧ Fits w (x1.mem addrBit)
+      rw [hx1Base, hx1Mem]; exact ⟨(TorusEntryInput.bit_mem_pins hBelow hmemPin).1, hMem addrBit⟩)
+    (fun addrBit idx hmemPin => by
+      have hi := (TorusEntryInput.bit_mem_pins hBelow hmemPin).2; exact hFitBase.of_le (by omega))
+  wram_call hBitSpec renamed hbankBit with y1 ⟨⟨hy1Mem, -, -⟩, hy1Frame⟩
+  refine ⟨by rw [hPinsLen],
+    (hy1Frame _ (fun q => (hcfgNotBit q).symm)).trans hx1Cfg, ?_⟩
+  rw [hPinsLen] at hy1Mem
+  simpa only [Data.comap_mem, Data.comap_regs, hx1Base, hx1Mem] using hy1Mem
 
 private theorem exec_cartierStage2 {rPipe w R : ℕ} (pinsGuess : List GuessFrame.Pin)
     (cfgPtr : ℕ) (cfg : CartierCfg) (y1 : Data (cartierR rPipe))
@@ -906,18 +816,7 @@ private theorem exec_cartierStage2 {rPipe w R : ℕ} (pinsGuess : List GuessFram
       (fun y2 => y2.mem ∈ (ν.map frame).support ∧ y2.regs (cartierCfgReg rPipe) = cfgPtr)
       (14 * pinsGuess.length + 17) R (·.mem) (ν.map frame) :=
     (ExecRandLaw.seq_det hy1a hGuessRen).mono (fun _ h => h) (by omega) le_rfl
-  have hy1aLaw : ExecRandLaw w
-      (load3 (cartierCfgReg rPipe) (cartierTmpReg rPipe)
-        (cartierBankGuess rPipe GuessFrame.Loop.base)
-        (cartierBankGuess rPipe GuessFrame.Loop.ptr)
-        (cartierBankGuess rPipe GuessFrame.Loop.remaining) 3 4 5)
-      y1 (· = y1a) 9 0 (fun _ => ()) (PMF.pure ()) := ExecRandLaw.of_execWithin hy1a rfl
-  have hStage2Depth : AtDepth R (codeComp w (cartierStage2 rPipe) y1) := by
-    unfold cartierStage2
-    simpa only [Nat.zero_add] using hy1aLaw.execRandWithin.atDepth_seq
-      hy1aLaw.execRandWithin.atDepth_zero (fun u hu => by subst hu; exact hGuessRen.execRandWithin)
-      (fun u hu => by subst hu; exact hGuessRenDepth)
-  exact ⟨hStage2, hStage2Depth⟩
+  exact ⟨hStage2, atDepth_seq_det hy1a hGuessRen.execRandWithin hGuessRenDepth⟩
 
 private theorem exec_cartierStage23 {rPipe w R : ℕ}
     (pipeCode : Code .exact rPipe) (pipeCfgReg pipeOut : Fin rPipe)
@@ -1002,51 +901,38 @@ private theorem exec_cartierStage23 {rPipe w R : ℕ}
         (PMF.pure (acceptMem y2.mem)) := by
     obtain ⟨bits, _, hmemEq⟩ := (PMF.mem_support_map_iff _ _ _).mp hy2.1
     have hy2Below (z : ℕ) (hz : z < cfg.guessBase) : y2.mem z = y1.mem z := by
-      rw [← hmemEq]; dsimp only [frame]
-      exact ScratchInput.installPrefix_outside (by omega)
-    have hLoad := exec_loadOffset y2 (cartierCfgReg rPipe) (cartierTmpReg rPipe)
-      (cartierBankPipe rPipe pipeCfgReg) 6 cartierCfg_ne_tmp hFit6 (hy2.2 ▸ hFitCfg)
-    extract_lets y2a at hLoad
-    obtain ⟨eLoad, hLoadDst, _, hLoadMem⟩ := hLoad
-    have hy2aPipe : y2a.regs (cartierBankPipe rPipe pipeCfgReg) = cfg.pipeCfg := by
-      rw [hLoadDst, hy2.2, hy2Below _ (by omega), hc6]
-    have hPipeRun : ∃ v, ExecWithin w pipeCode (y2a.comap (cartierBankPipe rPipe)) v (TPipe n) ∧
-        v.regs pipeOut = (entry (eqvBits bits)).raw.accepts.toNat ∧
-        ∀ z, z < cfg.guessBase ∨ cfg.guessBase + res ≤ z → v.mem z = y2.mem z := by
-      have hn' : (encPublicTorusEntry (entry (eqvBits bits))).length = n := by
-        simpa only [GuessFrame.length_wordsOfPins, List.length_map] using
-          (congrArg List.length (hWords bits)).symm
-      have pipe : PipeCfgStored (y2a.comap (cartierBankPipe rPipe)).mem cfg.pipeCfg
-          cfg.guessBase n (sd n) (U n) (se (U n)) := by
-        simpa (disch := omega) only [PipeCfgStored, Data.comap_mem, hLoadMem, hy2Below]
-          using hPipeCfg
+      rw [← hmemEq]; exact ScratchInput.installPrefix_outside (by omega)
+    have hn' : (encPublicTorusEntry (entry (eqvBits bits))).length = n := by
+      simpa only [GuessFrame.length_wordsOfPins, List.length_map] using
+        (congrArg List.length (hWords bits)).symm
+    have hExec3 : ∃ y3, ExecWithin w (cartierStage3 pipeCode pipeCfgReg) y2 y3 (3 + TPipe n) ∧
+        y3.regs (cartierBankPipe rPipe pipeOut) = (entry (eqvBits bits)).raw.accepts.toNat ∧
+        ∀ z, z < cfg.guessBase ∨ cfg.guessBase + res ≤ z → y3.mem z = y2.mem z := by
+      have pipe : PipeCfgStored y2.mem cfg.pipeCfg cfg.guessBase n (sd n) (U n) (se (U n)) := by
+        simpa (disch := omega) only [PipeCfgStored, hy2Below] using hPipeCfg
       rw [← hn'] at pipe
-      obtain ⟨v, hv, hout, _, hframe⟩ := hPipe (entry (eqvBits bits)) w cfg.guessBase cfg.pipeCfg
-        (y2a.comap (cartierBankPipe rPipe))
-        (by rw [hn']; exact hFitEnd)
-        (hFitEnd.of_le (by omega))
-        (hFit6.of_le (by decide))
+      wram_exec [cartierStage3, loadOffset, cartierCfg_ne_tmp, hFit6, hy2.2 ▸ hFitCfg]
+      have hPipeSpec := hPipe (entry (eqvBits bits)) w cfg.guessBase cfg.pipeCfg
+        (Data.comap (cartierBankPipe rPipe)
+          (((y2.set (cartierTmpReg rPipe) 6).set (cartierTmpReg rPipe)
+            (y2.regs (cartierCfgReg rPipe) + 6)).set (cartierBankPipe rPipe pipeCfgReg)
+            (y2.mem (y2.regs (cartierCfgReg rPipe) + 6))))
+        (by rw [hn']; exact hFitEnd) (hFitEnd.of_le (by omega)) (hFit6.of_le (by decide))
         (Or.inl (by omega))
-        hy2aPipe pipe.1 pipe.2.1 pipe.2.2.1 pipe.2.2.2.1 pipe.2.2.2.2.1 pipe.2.2.2.2.2
+        (by rw [Data.comap_regs]; wram_simp [hy2.2, hy2Below (cfgPtr + 6) (by omega), hc6])
+        pipe.1 pipe.2.1 pipe.2.2.1 pipe.2.2.2.1 pipe.2.2.2.2.1 pipe.2.2.2.2.2
         (fun q hq => by
           rw [hn'] at hq
-          change y2a.mem (cfg.guessBase + q) = _
-          rw [hLoadMem, ← hmemEq]
-          unfold frame
-          rw [ScratchInput.installPrefix_read (Nat.lt_succ_of_le hq), hWords]
-          rfl)
-      exact ⟨v, by simpa only [hn'] using hv, hout,
-        by simpa only [hn', Data.comap_mem, hLoadMem] using hframe⟩
-    obtain ⟨y3, hy3, ⟨hy3Out, hy3Frame⟩, _⟩ := ExecWithin.rename_post hbankPipe hPipeRun
-    change y3.regs (cartierBankPipe rPipe pipeOut) =
-      (entry (eqvBits bits)).raw.accepts.toNat at hy3Out
-    change ∀ z, z < cfg.guessBase ∨ cfg.guessBase + res ≤ z → y3.mem z = y2.mem z at hy3Frame
-    have hExec3 : ExecWithin w (cartierStage3 pipeCode pipeCfgReg) y2 y3 (3 + TPipe n) :=
-      eLoad.seq hy3
-    refine (ExecRandLaw.of_execWithin hExec3 ?_).congr_law (congrArg PMF.pure ?_)
+          change y2.mem (cfg.guessBase + q) = _
+          rw [← hmemEq]
+          exact (ScratchInput.installPrefix_read (Nat.lt_succ_of_le hq)).trans
+            (by rw [hWords]; rfl))
+      wram_call hPipeSpec renamed hbankPipe with y3 ⟨⟨hy3Out, _, hy3Frame⟩, _⟩
+      exact ⟨by rw [hn']; omega, hy3Out, by simpa only [hn', Data.set_mem] using hy3Frame⟩
+    obtain ⟨y3, hRun3, hy3Out, hy3Frame⟩ := hExec3
+    refine (ExecRandLaw.of_execWithin hRun3 ?_).congr_law (congrArg PMF.pure ?_)
     · intro z hz
-      have h1 : y3.mem z = y2.mem z := hy3Frame z (by omega)
-      rw [h1, ← hmemEq]
+      rw [hy3Frame z (by omega), ← hmemEq]
       dsimp only [frame]
       rw [ScratchInput.installPrefix_outside (by omega)]
       exact hY1Out z (by omega)
@@ -1189,14 +1075,9 @@ theorem exists_fixed_cartier_entry :
       x y1 hy1Cfg hy1Stored hGuessLen hChoiceLen hy1GuessTbl hy1PipeCfg
       (fun s hs => ⟨(hy1Read s hs).1, (hy1Read s hs).2 ▸ Bool.toNat_le _⟩)
       hWordsOfPins hy1Out (by omega) hCfgSep hGuessTblSep hPipeSep hFit6 hFitEnd
-  have hStage1Law : ExecRandLaw w (cartierStage1 rPipe) x (· = y1) (17 * bitLen + 14) 0
-      (fun _ => ()) (PMF.pure ()) := ExecRandLaw.of_execWithin hStage1 rfl
-  have hDepthTotal : AtDepth R (codeComp w code x) := by
-    simpa only [Nat.zero_add] using hStage1Law.execRandWithin.atDepth_seq
-      hStage1Law.execRandWithin.atDepth_zero (fun u hu => by subst hu; exact hLaw23.execRandWithin)
-      (fun u hu => by subst hu; exact hDepth23)
-  have hMass := addr.accept_mass axes B u S H W V g i j μ circuit read hI hM hCode hReads
-  exact ⟨_, ExecRandLaw.seq_det hStage1 hLaw23, hDepthTotal, hMass⟩
+  exact ⟨_, ExecRandLaw.seq_det hStage1 hLaw23,
+    atDepth_seq_det hStage1 hLaw23.execRandWithin hDepth23,
+    addr.accept_mass axes B u S H W V g i j μ circuit read hI hM hCode hReads⟩
 
 end FixedCartierEntry
 

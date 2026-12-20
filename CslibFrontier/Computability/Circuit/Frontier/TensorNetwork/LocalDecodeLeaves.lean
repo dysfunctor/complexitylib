@@ -129,12 +129,8 @@ theorem leafBundle_match {N N' : A.Network K}
     {scalar : Fin k → K} (bank : (step.preparedTerm N term S grid).ScalarBank v scalar)
     (bank' : (step.preparedTerm N' term' S grid').ScalarBank v scalar) :
     Bundle.Match (step.leafBundle N term S grid v O bank)
-      (step.leafBundle N' term' S grid' v O bank') := by
-  refine ⟨LocalData.skel_shrink _ _, fun a => ?_, fun u => ?_⟩
-  · dsimp only [leafBundle]
-    exact (val_trans_finCongr O.order _ a).trans (val_trans_finCongr O.order _ a).symm
-  · dsimp only [leafBundle]
-    exact (val_trans_finCongr O.owners _ u).trans (val_trans_finCongr O.owners _ u).symm
+      (step.leafBundle N' term' S grid' v O bank') :=
+  ⟨LocalData.skel_shrink _ _, fun _ => rfl, fun _ => rfl⟩
 
 end ShrinkVertexStep
 
@@ -231,42 +227,38 @@ variable {n j : ℕ} {js : List ℕ}
   (orders : StageOrders) (old : RecordFamily (NumberedPosition n (laneBits port suffix (j :: js))))
   (ord : AddrOrder old) (v : NumberedPosition (beforeRefresh (j :: js) n) (port + suffix))
 
+local notation "earlierOrd" => step.addrOrder (orders.shrink step) ord
+local notation "selCons" => SelectedShrinks.cons term order layout grid stored later
+local notation "selCons'" => SelectedShrinks.cons term' order' layout' grid' stored' later'
+local notation "laterBun" b => later.bundle orders (step.terminalRecords old) earlierOrd v b
+local notation "laterBun'" b => later'.bundle orders (step.terminalRecords old) earlierOrd v b
+
 theorem keysAt_cons_zero (q : List ℕ) :
-    keysAt orders (.cons term order layout grid stored later) old ord v (0 :: q) =
-      (keysAt orders later (step.terminalRecords old) (step.addrOrder (orders.shrink step) ord) v
-        q).map StageQuantity.lift :=
+    keysAt orders selCons old ord v (0 :: q) =
+      (keysAt orders later (step.terminalRecords old) earlierOrd v q).map StageQuantity.lift :=
   rfl
 
 theorem keysAt_cons_succ (i : ℕ) (q : List ℕ) :
-    keysAt orders (.cons term order layout grid stored later) old ord v ((i + 1) :: q) =
-      if h : i < (later.bundle orders (step.terminalRecords old)
-          (step.addrOrder (orders.shrink step) ord) v
-          (later.indexBank _ v)).data.recipe.oldOut.length then
-        stepKeys step ((later.bundle orders (step.terminalRecords old)
-          (step.addrOrder (orders.shrink step) ord) v
-          (later.indexBank _ v)).owners.symm ⟨i, h⟩).val
+    keysAt orders selCons old ord v ((i + 1) :: q) =
+      if h : i < (laterBun (later.indexBank _ v)).data.recipe.oldOut.length then
+        stepKeys step ((laterBun (later.indexBank _ v)).owners.symm ⟨i, h⟩).val
       else [] :=
   rfl
 
 omit [ScalarIndex K] [IndexedGrid S] in
 theorem stageValue_lift (p : StageQuantity port suffix js (n * 2 ^ tagBits (2 ^ j))) :
-    (SelectedShrinks.cons term order layout grid stored later).stageValue
-      (StageQuantity.lift p) = later.stageValue p := by
+    selCons.stageValue (StageQuantity.lift p) = later.stageValue p := by
   rcases p with p | p <;> rfl
 
 /-- The keys of a lower stage are the step keys of its owner. -/
 theorem keysAt_cons_owner
     {b : (later.prepared (step.terminalRecords old)).ScalarBank v ScalarIndex.scalar}
-    (hb : Bundle.Match (later.bundle orders _ (step.addrOrder (orders.shrink step) ord) v b)
-      (later.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-        (later.indexBank _ v)))
+    (hb : Bundle.Match (laterBun b) (laterBun (later.indexBank _ v)))
     (mid : {z // rest.place z = v}) (p : List ℕ) :
-    keysAt orders (.cons term order layout grid stored later) old ord v
-      ((((later.bundle orders _ (step.addrOrder (orders.shrink step) ord) v b).owners mid : ℕ) +
-        1) :: p) = stepKeys step mid.val := by
+    keysAt orders selCons old ord v ((((laterBun b).owners mid : ℕ) + 1) :: p) =
+      stepKeys step mid.val := by
   rw [keysAt_cons_succ]
-  have hlt := ((later.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-    (later.indexBank _ v)).owners mid).isLt
+  have hlt := ((laterBun (later.indexBank _ v)).owners mid).isLt
   rw [← hb.owners mid] at hlt
   rw [dite_eq_left hlt]
   congr 2
@@ -274,70 +266,42 @@ theorem keysAt_cons_owner
 
 /-- Matching remaining steps with the same keys give the same keys. -/
 theorem keysAt_cons_eq
-    (h : Bundle.Match (later.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-        (later.indexBank _ v))
-      (later'.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-        (later'.indexBank _ v)))
-    (hk : later.keysAt orders _ (step.addrOrder (orders.shrink step) ord) v =
-      later'.keysAt orders _ (step.addrOrder (orders.shrink step) ord) v) :
-    keysAt orders (.cons term order layout grid stored later) old ord v =
-      keysAt orders (.cons term' order' layout' grid' stored' later') old ord v := by
+    (h : Bundle.Match (laterBun (later.indexBank _ v)) (laterBun' (later'.indexBank _ v)))
+    (hk : later.keysAt orders _ earlierOrd v = later'.keysAt orders _ earlierOrd v) :
+    keysAt orders selCons old ord v = keysAt orders selCons' old ord v := by
   funext p
   rcases p with _ | ⟨_ | i, q⟩
   · rfl
   · rw [keysAt_cons_zero, keysAt_cons_zero, hk]
   · rw [keysAt_cons_succ, keysAt_cons_succ]
-    have hlen := Bundle.Match.oldOut_length
-      (b := later.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-        (later.indexBank _ v))
-      (later'.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-        (later'.indexBank _ v))
-    by_cases hi : i < (later.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-      (later.indexBank _ v)).data.recipe.oldOut.length
-    · rw [dite_eq_left hi, dite_eq_left (hi.trans_eq hlen)]
-      have ho := h.owners_symm i hi (hi.trans_eq hlen)
-      rw [ho]
+    have hlen := Bundle.Match.oldOut_length (b := laterBun (later.indexBank _ v))
+      (laterBun' (later'.indexBank _ v))
+    by_cases hi : i < (laterBun (later.indexBank _ v)).data.recipe.oldOut.length
+    · rw [dite_eq_left hi, dite_eq_left (hi.trans_eq hlen), h.owners_symm i hi (hi.trans_eq hlen)]
     · rw [dite_eq_right hi, dite_eq_right fun h' => hi (h'.trans_eq hlen.symm)]
 
 /-- **The leaves of a step agree** when the remaining steps agree on theirs: the upper stage by
 the lifted keys, and each lower stage by the step keys of its owner. -/
 theorem leafAgree_cons
-    (bank : ((SelectedShrinks.cons term order layout grid stored later).prepared old).ScalarBank v
-      (ScalarIndex.scalar (K := K)))
-    (bank' : ((SelectedShrinks.cons term' order' layout' grid' stored' later').prepared
-      old).ScalarBank v (ScalarIndex.scalar (K := K)))
-    (hU : Bundle.Match (later.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-        bank.upper) (later'.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-        bank'.upper))
-    (hUleaf : LocalData.LeafAgree (later.bundle orders _ (step.addrOrder (orders.shrink step) ord)
-        v bank.upper).data (later'.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-        bank'.upper).data (later.keysAt orders _ (step.addrOrder (orders.shrink step) ord) v)
-        later.stageValue later'.stageValue)
-    (h₀ : Bundle.Match (later.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-        bank.upper) (later.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-        (later.indexBank _ v))) :
-    LocalData.LeafAgree
-      ((SelectedShrinks.cons term order layout grid stored later).bundle orders old ord v
-        bank).data
-      ((SelectedShrinks.cons term' order' layout' grid' stored' later').bundle orders old ord v
-        bank').data
-      ((SelectedShrinks.cons term order layout grid stored later).keysAt orders old ord v)
-      (SelectedShrinks.cons term order layout grid stored later).stageValue
-      (SelectedShrinks.cons term' order' layout' grid' stored' later').stageValue := by
+    (bank : (selCons.prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
+    (bank' : (selCons'.prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
+    (hU : Bundle.Match (laterBun bank.upper) (laterBun' bank'.upper))
+    (hUleaf : LocalData.LeafAgree (laterBun bank.upper).data (laterBun' bank'.upper).data
+        (later.keysAt orders _ earlierOrd v) later.stageValue later'.stageValue)
+    (h₀ : Bundle.Match (laterBun bank.upper) (laterBun (later.indexBank _ v))) :
+    LocalData.LeafAgree (selCons.bundle orders old ord v bank).data
+      (selCons'.bundle orders old ord v bank').data (selCons.keysAt orders old ord v)
+      selCons.stageValue selCons'.stageValue := by
   refine Bundle.leafAgree_append _ _ hU ?_ fun mid => ?_
-  · have e : (fun p => keysAt orders (.cons term order layout grid stored later) old ord v
-        (0 :: p)) = fun p => (later.keysAt orders _ (step.addrOrder (orders.shrink step) ord) v
-          p).map StageQuantity.lift :=
-      funext fun p => keysAt_cons_zero orders old ord v p
-    rw [e]
+  · rw [show (fun p => keysAt orders selCons old ord v (0 :: p)) =
+        fun p => (later.keysAt orders _ earlierOrd v p).map StageQuantity.lift from
+        funext (keysAt_cons_zero orders old ord v)]
     refine (LocalData.LeafAgree.map_iff _).mpr (hUleaf.congr_val fun p q _ h => ?_)
-    rw [Function.comp_apply, Function.comp_apply, stageValue_lift, stageValue_lift] at h
-    exact h
+    simpa only [Function.comp_apply, stageValue_lift] using h
   · refine LocalData.LeafAgree.mono (keys := fun _ => stepKeys step mid.val) ?_
       fun p q hq => (congrArg (q ∈ ·) (keysAt_cons_owner orders old ord v h₀ mid p)).mpr hq
     refine LocalData.LeafAgree.rekey (LocalData.LeafAgree.shrink fun hk => ?_)
-    simp only [stepKeys, forall_stepInputs] at hk
-    obtain ⟨widths, rows⟩ := hk
+    obtain ⟨widths, rows⟩ := (forall_stepInputs).mp hk
     refine step.shrinkData_congr_of_rows S order order' (fun e he => ?_)
       (fun mo s hs => ?_) _ _ _
     · let a := step.inputNumbering.edges.symm e
@@ -350,19 +314,13 @@ theorem leafAgree_cons
 omit [IndexedGrid S] in
 /-- Appended bundles of a step match when the bundles of the remaining steps match. -/
 theorem bundle_match_cons
-    (bank : ((SelectedShrinks.cons term order layout grid stored later).prepared old).ScalarBank v
-      (ScalarIndex.scalar (K := K)))
-    (bank' : ((SelectedShrinks.cons term' order' layout' grid' stored' later').prepared
-      old).ScalarBank v (ScalarIndex.scalar (K := K)))
-    (hU : Bundle.Match (later.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-        bank.upper) (later'.bundle orders _ (step.addrOrder (orders.shrink step) ord) v
-        bank'.upper)) :
-    Bundle.Match
-      ((SelectedShrinks.cons term order layout grid stored later).bundle orders old ord v bank)
-      ((SelectedShrinks.cons term' order' layout' grid' stored' later').bundle orders old ord v
-        bank') := by
-  refine Bundle.Match.append _ _ hU fun mid => Bundle.Match.rekey _ _ _ ?_
-  exact step.leafBundle_match S grid grid' _ _ _ _
+    (bank : (selCons.prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
+    (bank' : (selCons'.prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
+    (hU : Bundle.Match (laterBun bank.upper) (laterBun' bank'.upper)) :
+    Bundle.Match (selCons.bundle orders old ord v bank)
+      (selCons'.bundle orders old ord v bank') :=
+  Bundle.Match.append _ _ hU fun _ =>
+    Bundle.Match.rekey _ _ _ (step.leafBundle_match S grid grid' _ _ _ _)
 
 end ConsPair
 
@@ -423,13 +381,8 @@ theorem leafBundle_match {N N' : L.Network K} (term : (plan L N).PortTerm (G := 
     (bank : (preparedTerm (hn := hn) (nl := nl) (slots := slots) term).ScalarBank v scalar)
     (bank' : (preparedTerm (hn := hn) (nl := nl) (slots := slots) term').ScalarBank v scalar) :
     Bundle.Match (leafBundle L N ports hn nl slots v term O bank)
-      (leafBundle L N' ports hn nl slots v term' O bank') := by
-  refine ⟨LocalData.skel_refresh _ _, fun a => ?_, fun u => ?_⟩
-  · dsimp only [leafBundle]
-    exact (val_trans_finCongr O.order _ a).trans (val_trans_finCongr O.order _ a).symm
-  · dsimp only [leafBundle]
-    exact (val_trans_finCongr (ownerOrder L ports hn nl slots v) _ u).trans
-      (val_trans_finCongr (ownerOrder L ports hn nl slots v) _ u).symm
+      (leafBundle L N' ports hn nl slots v term' O bank') :=
+  ⟨LocalData.skel_refresh _ _, fun _ => rfl, fun _ => rfl⟩
 
 end RefreshNumbering
 
@@ -497,6 +450,14 @@ variable {block : BlockVertexHistory B.graph valid.portOrder valid.loopless B.sl
     (choice'.words B).2 y (p, d))
 include hwid hwid' hword hword'
 
+omit [ScalarIndex K] [IndexedGrid B.grid] in
+private theorem refreshDataAgree_of_keys (fc : choice.FollowsFixedGrid B)
+    (fc' : choice'.FollowsFixedGrid B) (v : NumberedPosition (B.nextBases n) (B.inputLanes r k))
+    (hk : ∀ q ∈ refreshKeys valid e block v, val q = val' q) :=
+  choice.refreshDataAgree choice' fc fc' v
+    (regionWidthsAgree_of_keys valid e choice choice' hwid hwid' v hk)
+    (refreshWords_eq_of_keys valid e choice choice' hword hword' v hk)
+
 omit [IndexedGrid B.grid] in
 /-- **The refresh stage data of a block is fixed by its keys.** -/
 theorem refreshData_eq_of_keys (fc : choice.FollowsFixedGrid B) (fc' : choice'.FollowsFixedGrid B)
@@ -511,10 +472,8 @@ theorem refreshData_eq_of_keys (fc : choice.FollowsFixedGrid B) (fc' : choice'.F
         choice.term O bank =
       refreshData block.middle choice'.middle B.graph valid.portOrder valid.loopless B.slots v
         choice'.term O bank' :=
-  (choice.refreshDataAgree choice' fc fc' v
-    (regionWidthsAgree_of_keys valid e choice choice' hwid hwid' v hk)
-    (refreshWords_eq_of_keys valid e choice choice' hword hword' v hk)).refreshData_eq O
-      (fun x => ScalarIndex.number x) ScalarIndex.label_scalar bank bank'
+  (refreshDataAgree_of_keys valid e choice choice' hwid hwid' hword hword' fc fc' v hk).refreshData_eq
+    O (fun x => ScalarIndex.number x) ScalarIndex.label_scalar bank bank'
 
 omit [ScalarIndex K] [IndexedGrid B.grid] in
 /-- **The output widths of a block at a restored position are fixed by its refresh keys.** -/
@@ -522,9 +481,7 @@ theorem levelRecWidth_eq_of_keys (fc : choice.FollowsFixedGrid B)
     (fc' : choice'.FollowsFixedGrid B) (v : NumberedPosition (B.nextBases n) (B.inputLanes r k))
     (hk : ∀ q ∈ refreshKeys valid e block v, val q = val' q) (i : Fin (B.degree + B.degree)) :
     levelRecWidth A v mid.width i = levelRecWidth A v mid'.width i := by
-  have h := choice.refreshDataAgree choice' fc fc' v
-    (regionWidthsAgree_of_keys valid e choice choice' hwid hwid' v hk)
-    (refreshWords_eq_of_keys valid e choice choice' hword hword' v hk)
+  have h := refreshDataAgree_of_keys valid e choice choice' hwid hwid' hword hword' fc fc' v hk
   cases block with
   | mk middle shrink restored =>
   cases restored

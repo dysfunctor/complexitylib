@@ -182,18 +182,19 @@ private theorem step {L : Layout} {w : ℕ} (ready : Ready L w) (x : Data 22) (h
   have hOne := ready.wordWidth.of_le (hpos.trans_le hWidth : 1 ≤ L.width)
   unfold Fixed at hx
   simp only [Layout.row, i, b] at hStart hChron hDst hRaw
+  apply WP.exists_execWithin
+  unfold body
+  wram_exec [loadCode, hx, initial, Matrix.cons_val, suffix, width, source, time, chron, raw,
+    address, key, blank, one, hpos, hFitsRow, hFitsBit, hStride, hStart, hChron, hDst, i, b]
   -- The four branches classify a key address, timestamp, probe body, or blank cell.
   by_cases ha : b < L.address
   · have ht := ready.wordWidth.of_le (by unfold Layout.width Layout.suffix Layout.key; omega :
       b + 1 ≤ L.width)
-    have fs : Fits w (L.row i + L.raw + (b + 1)) := by
+    have fs : Fits w (L.source + i * L.width + L.raw + (b + 1)) := by
       rw [Nat.add_assoc]
       exact fitsAddr _ (by have := ready.rawSpan; unfold Layout.width; omega)
-    simp only [Layout.row, i, b] at fs
-    wram_exec [body, loadCode, sourceBit, readCode, hx, initial, Matrix.cons_val,
-      suffix, width, source, time, chron, raw, address, key, blank, one,
-      hpos, hStep, hFitsRow, hFitsBit, hStride, hStart, hChron, hDst, hRaw, ha, ht, fs,
-      fits_zero w, i, b, Layout.row] <;>
+    wram_exec [sourceBit, readCode, hx, initial, Matrix.cons_val, address, one, raw, ha, ht, fs,
+      hRaw, hStep, fits_zero w, i, b] <;>
       wram_simp [expected, ha, hc, i, b, Layout.row]
   · by_cases hk : b < L.key
     · have ht := ready.timeEnd.of_le (Nat.add_le_add_left hil.le _)
@@ -204,36 +205,26 @@ private theorem step {L : Layout} {w : ℕ} (ready : Ready L w) (x : Data 22) (h
       have hshift := ht.of_le (Nat.shiftRight_le (L.time + i) (L.key - 1 - b))
       have eqBit : ((L.time + i) >>> (L.key - 1 - b)) &&& 1 =
           ((L.time + i).testBit (L.key - (b + 1))).toNat := by
-        have he : L.key - 1 - b = L.key - (b + 1) := by omega
-        rw [he, Nat.and_one_is_mod, Nat.toNat_testBit, Nat.shiftRight_eq_div_pow]
-      have hfBit : Fits w (((L.time + i) >>> (L.key - 1 - b)) &&& 1) := by
-        rw [eqBit]
-        exact hOne.of_le (Bool.toNat_le _)
-      wram_exec [body, loadCode, sourceBit, hx, initial, Matrix.cons_val,
-        suffix, width, source, time, chron, raw, address, key, blank, one,
-        hpos, hStep, hFitsRow, hFitsBit, hStride, hStart, hChron, hDst, hRaw, ha, hk, ht, ht1,
-        ht2, hshift, hfBit, fits_zero w, i, b, Layout.row] <;>
+        rw [show L.key - 1 - b = L.key - (b + 1) by omega, Nat.and_one_is_mod,
+          Nat.toNat_testBit, Nat.shiftRight_eq_div_pow]
+      have hfBit : Fits w (((L.time + i) >>> (L.key - 1 - b)) &&& 1) :=
+        eqBit ▸ hOne.of_le (Bool.toNat_le _)
+      wram_exec [sourceBit, hx, initial, Matrix.cons_val, address, key, time, one, ha, hk,
+        ht, ht1, ht2, hshift, hfBit, hStep, fits_zero w, i, b] <;>
         wram_simp [expected, ha, hk, hc, ← eqBit, i, b, Layout.row]
     · by_cases hp : b < L.blank
       · have ft := hFitsBit.of_le (Nat.sub_le b L.key)
         have hkle : L.key ≤ b := Nat.le_of_not_gt hk
-        have hProbe : b - L.key ≤ L.address + L.word + 1 := by
-          unfold Layout.blank at hp
-          omega
-        have fs : Fits w (L.row i + L.raw + (b - L.key)) := by
+        have hProbe : b - L.key ≤ L.address + L.word + 1 := by unfold Layout.blank at hp; omega
+        have fs : Fits w (L.source + i * L.width + L.raw + (b - L.key)) := by
           rw [Nat.add_assoc]
           exact fitsAddr _ ((Nat.add_le_add_left hProbe _).trans
             (ready.rawSpan.trans (Nat.le_add_right ..)))
-        simp only [Layout.row, i, b] at fs
-        wram_exec [body, loadCode, sourceBit, readCode, hx, initial, Matrix.cons_val,
-          suffix, width, source, time, chron, raw, address, key, blank, one,
-          hpos, hStep, hFitsRow, hFitsBit, hStride, hStart, hChron, hDst, hRaw, ha, hk, hp,
-          hkle, ft, fs, fits_zero w, i, b, Layout.row] <;>
+        wram_exec [sourceBit, readCode, hx, initial, Matrix.cons_val, address, key, blank, raw,
+          one, ha, hk, hp, hkle, ft, fs, hRaw, hStep, fits_zero w, i, b] <;>
           wram_simp [expected, ha, hk, hp, hc, i, b, Layout.row]
-      · wram_exec [body, loadCode, sourceBit, hx, initial, Matrix.cons_val,
-          suffix, width, source, time, chron, raw, address, key, blank, one,
-          hpos, hStep, hFitsRow, hFitsBit, hStride, hStart, hChron, hDst, hRaw, ha, hk, hp,
-          fits_zero w, i, b, Layout.row] <;>
+      · wram_exec [sourceBit, hx, initial, Matrix.cons_val, address, key, blank, one,
+          ha, hk, hp, hStep, fits_zero w, i, b] <;>
           wram_simp [expected, ha, hk, hp, hc, i, b, Layout.row]
 
 /-- Scan a rectangle in row order. Each read-only step either retains the verdict or
@@ -381,20 +372,16 @@ theorem physical_exec {h low r k w m base : ℕ} (v : Position h) (hv : v.1.val 
           src o ∘ Fin.natAdd (Clock.tickWidth r k w) =
             routedProbe (h + low) (w + 1) w (Batcher.row v.2 o) (sourceProbe src o)) := by
   intro W P L selected src ready image
-  have atBit (o : Offset low) (b : Fin W) :
-      mem (L.row o.val + b.val) = (src o b).toNat :=
-    source_read v hv mem out o b image
   have probeBit (o : Offset low) (j : Fin (EventOutput.probeWidth w)) :
-      mem (L.row o.val + L.raw + j.val) = (sourceProbe src o j).toNat := by
-    let b := Fin.castAdd (Clock.memoryWidth h low w)
-      (Fin.natAdd ((r + 2) * k + (w + 1)) (Fin.castAdd 3 j))
-    have hb := atBit o b
-    exact (congrArg mem (Nat.add_assoc _ _ _)).trans hb
+      mem (L.row o.val + L.raw + j.val) = (sourceProbe src o j).toNat :=
+    (congrArg mem (Nat.add_assoc _ _ _)).trans <|
+      source_read v hv mem out o (Fin.castAdd (Clock.memoryWidth h low w)
+        (Fin.natAdd ((r + 2) * k + (w + 1)) (Fin.castAdd 3 j))) image
   have suffixBit (o : Offset low) (j : Fin (Clock.memoryWidth h low w)) :
       mem (L.row o.val + L.chron + j.val) =
-        (src o (Fin.natAdd (Clock.tickWidth r k w) j)).toNat := by
-    exact (congrArg mem (Nat.add_assoc _ _ _)).trans
-      (atBit o (Fin.natAdd (Clock.tickWidth r k w) j))
+        (src o (Fin.natAdd (Clock.tickWidth r k w) j)).toNat :=
+    (congrArg mem (Nat.add_assoc _ _ _)).trans
+      (source_read v hv mem out o (Fin.natAdd (Clock.tickWidth r k w) j) image)
   have field (o : Offset low) (j : Fin (Clock.memoryWidth h low w)) :
       expected L mem o.val j.val =
         (routedProbe (h + low) (w + 1) w (Batcher.row v.2 o) (sourceProbe src o) j).toNat := by
@@ -402,15 +389,11 @@ theorem physical_exec {h low r k w m base : ℕ} (v : Position h) (hv : v.1.val 
     have ht : (Batcher.row v.2 o).val = L.time + o.val := by
       change o.val + 2 ^ low * v.2.val = v.2.val * 2 ^ low + o.val
       rw [Nat.mul_comm (2 ^ low), Nat.add_comm]
-    have hAddress : L.address = w + 1 := rfl
-    have hKey : L.key = w + 1 + (h + low) := rfl
-    have hBlank : L.blank = w + 1 + (h + low) + (w + 1 + w + 1) := rfl
-    simp only [expected, hAddress, hKey, hBlank, ht]
+    simp only [expected, show L.address = w + 1 from rfl, show L.key = w + 1 + (h + low) from rfl,
+      show L.blank = w + 1 + (h + low) + (w + 1 + w + 1) from rfl, ht]
     split
     · rename_i ha
-      have hj : j.val + 1 < EventOutput.probeWidth w := by
-        unfold EventOutput.probeWidth
-        omega
+      have hj : j.val + 1 < EventOutput.probeWidth w := by unfold EventOutput.probeWidth; omega
       simpa only [Nat.add_comm 1 j.val, Probe.rawBit, hj, ↓reduceDIte] using
         probeBit o ⟨j.val + 1, hj⟩
     · split
@@ -418,27 +401,19 @@ theorem physical_exec {h low r k w m base : ℕ} (v : Position h) (hv : v.1.val 
       · split
         · rename_i hk hp
           have hj : j.val - (w + 1 + (h + low)) < EventOutput.probeWidth w := by
-            unfold EventOutput.probeWidth
-            omega
+            unfold EventOutput.probeWidth; omega
           simpa only [Probe.rawBit, hj, ↓reduceDIte] using
             probeBit o ⟨j.val - (w + 1 + (h + low)), hj⟩
         · rfl
   obtain ⟨y, he, hm, hb, hTest⟩ := exec L ready mem
-  refine ⟨y, he, hm, hb, hTest.trans ?_⟩
-  constructor
-  · intro pass o
-    funext j
-    have equality := pass o.val o.isLt j.val j.isLt
+  refine ⟨y, he, hm, hb, hTest.trans ⟨fun pass o => funext fun j => ?_, fun pass i hi j hj => ?_⟩⟩
+  · have equality := pass o.val o.isLt j.val j.isLt
     rw [suffixBit o j, field o j] at equality
-    have inj : Function.Injective Bool.toNat := by
-      intro a b h
-      cases a <;> cases b <;> simp_all
-    exact inj equality
-  · intro pass i hi j hj
-    let o : Offset low := ⟨i, hi⟩
-    let b : Fin (Clock.memoryWidth h low w) := ⟨j, hj⟩
-    have equality := congrFun (pass o) b
-    exact (suffixBit o b).trans ((congrArg Bool.toNat equality).trans (field o b).symm)
+    cases h1 : src o (Fin.natAdd (Clock.tickWidth r k w) j) <;>
+      cases h2 : routedProbe (h + low) (w + 1) w (Batcher.row v.2 o) (sourceProbe src o) j <;>
+      simp_all
+  · exact (suffixBit ⟨i, hi⟩ ⟨j, hj⟩).trans
+      ((congrArg Bool.toNat (congrFun (pass ⟨i, hi⟩) ⟨j, hj⟩)).trans (field ⟨i, hi⟩ ⟨j, hj⟩).symm)
 
 private theorem localRows_tied {h low t r k w : ℕ} (pre : ℕ) (cap : pre + t = 2 ^ (h + low))
     (start : RowAdjacency.Row r k) (l : Lane h)
@@ -565,26 +540,20 @@ theorem chronological_iff {h low t r k w : ℕ} (pre : ℕ) (cap : pre + t = 2 ^
     · exact (inactive o ho).trans (lit o ho).symm
     · let time := Batcher.row l o
       have ha : pre ≤ time.val ∧ time.val < pre + t := by
-        rw [cap]
-        exact ⟨Nat.le_of_not_gt ho, time.isLt⟩
+        rw [cap]; exact ⟨Nat.le_of_not_gt ho, time.isLt⟩
       let j : Fin t := ⟨time.val - pre, by omega⟩
-      have hp : Clock.position pre cap.le j = time := by
-        apply Fin.ext
-        change pre + (time.val - pre) = time.val
-        omega
-      have hb : Batcher.coordinates h low (Clock.position pre cap.le j) = (l, o) := by
-        rw [hp, Batcher.coordinates_row]
+      have hb : (Batcher.coordinates h low (Clock.position pre cap.le j)).2 = o := by
+        rw [show Clock.position pre cap.le j = time from
+          Fin.ext (by change pre + (time.val - pre) = _; omega), Batcher.coordinates_row]
       rw [chronological]
       simp only [Clock.field, show pre ≤ (Batcher.row l o).val ∧
         (Batcher.row l o).val < pre + t from ha, z, Clock.recoverTicks]
-      have hOff : (Batcher.coordinates h low (Clock.position pre cap.le j)).2 = o :=
-        congrArg Prod.snd hb
       change Clock.pack (Clock.rowPart (src (Batcher.coordinates h low
         (Clock.position pre cap.le j)).2 ∘ Fin.castAdd (Clock.memoryWidth h low w)))
         (Clock.slotPart (src (Batcher.coordinates h low
           (Clock.position pre cap.le j)).2 ∘ Fin.castAdd (Clock.memoryWidth h low w)))
         (Clock.eventPart (src (Batcher.coordinates h low
           (Clock.position pre cap.le j)).2 ∘ Fin.castAdd (Clock.memoryWidth h low w))) = _
-      rw [hOff, pack_readback]
+      rw [hb, pack_readback]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketEvents

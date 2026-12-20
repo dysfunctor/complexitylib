@@ -171,18 +171,12 @@ theorem Compatible.eq_shift {O' : step.ShrinkOrders (shiftNum t v)} (h : O.Compa
     Fin.equiv_iff_eq.mp ⟨maps'.symm.trans ((step.localMapShift t v).symm.trans O.mapOrder)⟩
   obtain rfl : ic' = O.incCount :=
     funext fun p => Fin.equiv_iff_eq.mp ⟨(inc' p).trans (O.inc p).symm⟩
-  have ho (k) : ord' k = O.order ((step.recordsShift t v).symm k) := Fin.ext (by
-    simpa using h.order ((step.recordsShift t v).symm k))
-  have hw (u) : own' u = O.owners ((step.fiberShift t v).symm u) := Fin.ext (by
-    simpa using h.owners ((step.fiberShift t v).symm u))
-  have hp (x) : priv' x = O.privOrder ((step.privShift t v).symm x) := Fin.ext (by
-    simpa using h.priv ((step.privShift t v).symm x))
-  have hm (m) : maps' m = O.mapOrder ((step.localMapShift t v).symm m) := Fin.ext (by
-    simpa using h.maps ((step.localMapShift t v).symm m))
-  have hi (p) : inc' p = O.inc p :=
-    Equiv.symm_bijective.injective (Equiv.ext fun e => Fin.ext (h.inc p e))
   simp only [shift, mk.injEq, heq_eq_eq, true_and]
-  exact ⟨Equiv.ext ho, Equiv.ext hw, Equiv.ext hp, Equiv.ext hm, funext hi⟩
+  exact ⟨Equiv.ext fun k => Fin.ext (by simpa using h.order ((step.recordsShift t v).symm k)),
+    Equiv.ext fun u => Fin.ext (by simpa using h.owners ((step.fiberShift t v).symm u)),
+    Equiv.ext fun x => Fin.ext (by simpa using h.priv ((step.privShift t v).symm x)),
+    Equiv.ext fun m => Fin.ext (by simpa using h.maps ((step.localMapShift t v).symm m)),
+    funext fun p => Equiv.symm_bijective.injective (Equiv.ext fun e => Fin.ext (h.inc p e))⟩
 
 end ShrinkOrders
 
@@ -290,15 +284,11 @@ theorem halfWidth_shift :
 
 theorem fiberWidth_shift :
     step.fiberWidth N' (shiftNum t v) (O.shift step t).owners = step.fiberWidth N v O.owners := by
-  unfold fiberWidth ownerWidth
-  rw [h.halfWidth_shift O]
-  rfl
+  unfold fiberWidth ownerWidth; rw [h.halfWidth_shift O]; rfl
 
 theorem halfOffset_shift :
     step.halfOffset N' (shiftNum t v) (O.shift step t).owners = step.halfOffset N v O.owners := by
-  unfold halfOffset ownerWidth
-  rw [h.halfWidth_shift O]
-  rfl
+  unfold halfOffset ownerWidth; rw [h.halfWidth_shift O]; rfl
 
 theorem privWidth_shift :
     step.privWidth N' term' (shiftNum t v) (O.shift step t).privOrder =
@@ -308,51 +298,40 @@ theorem privWidth_shift :
 theorem privateWidth_shift :
     step.privateWidth N' term' (shiftNum t v) (O.shift step t).privOrder =
       step.privateWidth N term v O.privOrder := by
-  unfold privateWidth
-  rw [h.privWidth_shift O]
-  rfl
+  unfold privateWidth; rw [h.privWidth_shift O]; rfl
 
 theorem privOffset_shift :
     step.privOffset N' term' (shiftNum t v) (O.shift step t).owners (O.shift step t).privOrder =
       step.privOffset N term v O.owners O.privOrder := by
-  unfold privOffset
-  rw [h.fiberWidth_shift O, h.privWidth_shift O]
-  rfl
+  unfold privOffset; rw [h.fiberWidth_shift O, h.privWidth_shift O]; rfl
 
 /-! #### Pieces -/
 
-theorem recvPiece_shift : step.recvPiece N' term' (shiftNum t v) = step.recvPiece N term v := by
-  funext s
-  unfold recvPiece
-  rw [h.recv]
+theorem recvPiece_shift : step.recvPiece N' term' (shiftNum t v) = step.recvPiece N term v :=
+  funext fun _ => by simp only [recvPiece, h.recv]
 
 theorem halfPiece_shift (u : {u // step.place u = v}) (s : Fin (2 ^ j) ⊕ Fin (2 ^ j)) :
     step.halfPiece N' (shiftNum t v) (O.shift step t) (step.fiberShift t v u) s =
       step.halfPiece N v O u s := by
-  unfold halfPiece
-  rw [h.halfOffset_shift O, h.halfWidth_shift O, ShrinkOrders.shift_owners]
+  simp only [halfPiece, h.halfOffset_shift O, h.halfWidth_shift O, ShrinkOrders.shift_owners]
 
 theorem privPiece_shift
     (x : (a : step.geometry.LocalSite step.layout (step.outputNumbering.nodes.symm v)) ×
       Private step.layout a.val.2) :
     step.privPiece N' term' (shiftNum t v) (O.shift step t) (step.privShift t v x) =
       step.privPiece N term v O x := by
-  unfold privPiece
-  rw [h.privOffset_shift O, h.privWidth_shift O, ShrinkOrders.shift_privOrder]
+  simp only [privPiece, h.privOffset_shift O, h.privWidth_shift O, ShrinkOrders.shift_privOrder]
 
 variable (m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v))
 
 theorem demandPad_shift :
     step.demandPad N' term' S grid' (shiftNum t v) (step.localMapShift t v m) =
       step.demandPad N term S grid v m := by
-  unfold demandPad
-  rw [h.demand_map m, h.direction_map m]
-  rfl
+  unfold demandPad; rw [h.demand_map m, h.direction_map m]; rfl
 
 theorem abTape_shift :
     step.abTape (shiftNum t v) N' term' (step.localMapShift t v m) = step.abTape v N term m := by
-  unfold abTape
-  rw [h.abWidths_map m]
+  unfold abTape; rw [h.abWidths_map m]
 
 theorem abPieces_shift (outgoing : Bool) (partyEq : m.party = abParty outgoing)
     (partyEq' : (step.localMapShift t v m).party = abParty outgoing) :
@@ -538,22 +517,20 @@ theorem outWide_shiftNum_of_halo (horder : term.order = relativeBundleOrder step
     outWide' (shiftNum t (B.halfArc v s)) = outWide (B.halfArc v s) := by
   let num := step.outputNumbering (out := out)
   have hsym : num.edges.symm (shiftNum t (B.halfArc v s)) =
-      step.geometry.shiftSlot t (num.edges.symm (B.halfArc v s)) := by
-    apply num.edges.injective
-    rw [Equiv.apply_symm_apply, outputEdges_shiftSlot, Equiv.apply_symm_apply]
+      step.geometry.shiftSlot t (num.edges.symm (B.halfArc v s)) :=
+    num.edges.injective (by
+      rw [Equiv.apply_symm_apply, outputEdges_shiftSlot, Equiv.apply_symm_apply])
   change step.geometry.paddedWidth term'.width (num.edges.symm (shiftNum t (B.halfArc v s))) =
     step.geometry.paddedWidth term.width (num.edges.symm (B.halfArc v s))
   rw [hsym]
   apply step.paddedWidth_shiftSlot_of_halo t horder horder' hw hc
   rcases s with i | i
-  · refine Or.inl ((num.nodes.symm_apply_eq.mpr ?_).symm)
-    rw [← num.source_eq, Equiv.apply_symm_apply]
-    rfl
+  · exact Or.inl ((num.nodes.symm_apply_eq.mpr
+      (by rw [← num.source_eq, Equiv.apply_symm_apply]; rfl)).symm)
   · refine Or.inr ((num.nodes.symm_apply_eq.mpr ?_).symm)
     rw [← num.target_eq, Equiv.apply_symm_apply]
     change v = BinaryLane.site (B.route (B.route.symm ((v.1, i), v.2)))
-    rw [Equiv.apply_symm_apply]
-    rfl
+    rw [Equiv.apply_symm_apply]; rfl
 
 /-- **The numbers read by the stage data under translation, from the halo.** Two selected grid
 terms in the relative bundle order, one read at `v` and one at `shiftNum t v`, agree on the numbers

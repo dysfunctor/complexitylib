@@ -250,24 +250,19 @@ theorem exec {w : ℕ} (src0 dst0 : ℕ) (bs : List Bool) (x : Data 8)
     · apply memBits_pair <;> simp
     · intro j hj
       wram_simp
-  have hInit : ∃ z, ExecWithin w init x z 2 ∧ z.mem = x.mem ∧ z.regs src = src0 ∧
-      z.regs dst = dst0 ∧ z.regs rem = bs.length ∧ z.regs zero = 0 ∧ z.regs one = 1 := by
-    wram_exec [init]
-    exact ⟨rfl, hSrc, hDst, hRem, rfl, rfl⟩
-  obtain ⟨z, runInit, mem, hs, hd, hr, hz, ho⟩ := hInit
-  obtain ⟨z', run, next, hzero, hone, written, frame⟩ :=
-    write_list src dst rem zero (fun z => z.regs one = 1) body true Bool.toNat
+  wram_exec [code, init]
+  wram_call (write_list src dst rem zero (fun z => z.regs one = 1) body true Bool.toNat
       (fun b => [true, b]) (fun _ => 7)
       (fun b n a d z ha hd hr hz ho head _ => step b n a d z ha hd hr hz ho head)
-      bs src0 dst0 z hs hd hr hz ho (by rw [mem]; exact hBits)
+      bs src0 dst0 _ hSrc hDst hRem rfl rfl hBits
       (fun b _ => h1.of_le (by cases b <;> decide)) hFitSrc
-      (hFitDst.of_le (by rw [length_tag]; omega)) (by intro; rw [length_tag]; omega)
-  obtain ⟨y, done, result⟩ := finish_write dst zero one dst0 z.mem
-    (delimit_eq_flatMap_append bs) z' next hzero hone written frame
-    (by rwa [length_delimit])
-  rw [mem] at result
-  rw [List.map_const', List.sum_replicate_nat] at run
-  exact ⟨y, (runInit.seq (run.seq done)).mono (by unfold ticks; omega), result⟩
+      (hFitDst.of_le (by rw [length_tag]; omega)) (by intro; rw [length_tag]; omega))
+    with z' ⟨next, hzero, hone, written, frame⟩
+  wram_call (finish_write dst zero one dst0 x.mem (delimit_eq_flatMap_append bs) z' next hzero hone
+      written frame (by rwa [length_delimit]))
+    with y ⟨hDst', hBits', hFrame⟩
+  rw [List.map_const', List.sum_replicate_nat]
+  exact ⟨by unfold ticks; omega, hDst', hBits', hFrame⟩
 
 end CopyDelimitedBits
 
@@ -377,20 +372,14 @@ theorem exec {w : ℕ} (v dst0 : ℕ) (x : Data 8)
       y.regs dst = dst0 + (delimit (encNat v)).length ∧
       MemBits y.mem dst0 (delimit (encNat v)) ∧
       (∀ a, a < dst0 ∨ dst0 + (delimit (encNat v)).length ≤ a → y.mem a = x.mem a) := by
-  have hInit : ∃ z0, ExecWithin w init x z0 3 ∧
-      z0.mem = x.mem ∧ z0.regs val = v ∧ z0.regs dst = dst0 ∧
-      z0.regs zero = 0 ∧ z0.regs one = 1 ∧ z0.regs two = 2 := by
-    wram_exec [init]
-    exact ⟨rfl, hVal, hDst, rfl, rfl, rfl⟩
-  obtain ⟨z0, hRun0, hm0, hV0, hD0, hZ0, hO0, hT0⟩ := hInit
-  obtain ⟨z1, hRunL, hD1, hZ1, ⟨hO1, _⟩, hTag1, hFr1⟩ :=
-    inner_exec v dst0 z0 hV0 hD0 hZ0 hO0 hT0 hFitVal hFit2 (hFitDst.of_le (by omega))
+  wram_exec [code, init]
+  wram_call (inner_exec v dst0 _ hVal hDst rfl rfl rfl hFitVal hFit2 (hFitDst.of_le (by omega)))
+    with z1 ⟨hD1, hZ1, ⟨hO1, _⟩, hTag1, hFr1⟩
   rw [encNat_apply]
-  obtain ⟨y, done, result⟩ := finish_write dst zero one dst0 z0.mem
-    (delimit_eq_flatMap_append v.bits) z1 (by rwa [length_tag]) hZ1 hO1 hTag1
-    (by rwa [length_tag]) (by rwa [length_delimit])
-  rw [hm0] at result
-  exact ⟨y, (hRun0.seq (hRunL.seq done)).mono (by unfold ticks; omega), result⟩
+  wram_call (finish_write dst zero one dst0 x.mem (delimit_eq_flatMap_append v.bits) z1
+      (by rwa [length_tag]) hZ1 hO1 hTag1 (by rwa [length_tag]) (by rwa [length_delimit]))
+    with y ⟨hDst', hBits', hFrame⟩
+  exact ⟨by unfold ticks; omega, hDst', hBits', hFrame⟩
 
 end WriteDelimitNat
 
@@ -461,23 +450,16 @@ private theorem outer_exec {w : ℕ} (hFit2 : Fits w 2)
       y.regs arrPtr = src + 1 ∧ y.regs dst = pos + bs.length ∧ y.regs rem = n ∧
       y.regs zero = 0 ∧ (y.regs one = 1 ∧ y.regs two = 2) ∧
       MemBits y.mem pos bs ∧ ∀ a, a < pos ∨ pos + bs.length ≤ a → y.mem a = x.mem a := by
-  have hLen := length_tag v.bits
   dsimp only
-  rw [encNat_apply, delimit_eq_flatMap_append, List.length_append, hLen]
   wram_exec [outerBody, ha, hr, ho, hHead]
-  wram_call (inner_exec v pos) [hd, hz, ho, ht] with y ⟨hD, hZ, ⟨hO, hT, hA, hR⟩, bits, frame⟩
-  wram_exec [hD, hZ, hO]
-  wram_simp [hA, hR, hZ, hO, hT, Nat.add_assoc, List.length_cons, List.length_nil]
-  constructor
-  · refine memBits_append (memBits_congr bits ?_) ?_
-    · intro a _ h
-      rw [hLen] at h
-      repeat' rw [Function.update_of_ne (by omega)]
-    · rw [hLen]
-      exact memBits_singleton (by simp)
-  · intro a h
-    have hFrame := frame a (by omega)
-    wram_simp [hFrame]
+  wram_call (inner_exec v pos) [hd, hz, ho, ht] with z ⟨hD, hZ, ⟨hO, hT, hA, hR⟩, bits, frame⟩
+  rw [encNat_apply]
+  wram_call (finish_write dst zero one pos x.mem (delimit_eq_flatMap_append v.bits) z
+      (by rwa [length_tag]) hZ hO bits (by rwa [length_tag])
+      (by rw [length_delimit]; exact hDst.of_le (by omega)))
+    with y ⟨hDst', hBits', hFrame⟩
+  exact ⟨by omega, by regs_frame, hDst', by regs_frame, by regs_frame,
+    ⟨by regs_frame, by regs_frame⟩, hBits', hFrame⟩
 
 theorem exec {w : ℕ} (arrBase dst0 : ℕ) (xs : List ℕ) (x : Data 10)
     (hArr : x.regs arrPtr = arrBase) (hDst : x.regs dst = dst0) (hRem : x.regs rem = xs.length)
@@ -491,25 +473,18 @@ theorem exec {w : ℕ} (arrBase dst0 : ℕ) (xs : List ℕ) (x : Data 10)
       y.regs dst = dst0 + (encList encNat xs).length ∧
       MemBits y.mem dst0 (encList encNat xs) ∧
       (∀ a, a < dst0 ∨ dst0 + (encList encNat xs).length ≤ a → y.mem a = x.mem a) := by
-  have hInit : ∃ z0, ExecWithin w init x z0 3 ∧
-      z0.mem = x.mem ∧ z0.regs arrPtr = arrBase ∧ z0.regs dst = dst0 ∧ z0.regs rem = xs.length ∧
-      z0.regs zero = 0 ∧ z0.regs one = 1 ∧ z0.regs two = 2 := by
-    wram_exec [init]
-    exact ⟨rfl, hArr, hDst, hRem, rfl, rfl, rfl⟩
-  obtain ⟨z0, hRun0, hm0, hA0, hD0, hR0, hZ0, hO0, hT0⟩ := hInit
-  obtain ⟨y, run, dy, _, _, bits, keep⟩ :=
-    write_list arrPtr dst rem zero (fun z => z.regs one = 1 ∧ z.regs two = 2)
-      outerBody true id
-      (delimit ∘ encNat)
-      (fun v => 8 * v.bits.length + 7)
+  wram_exec [code, init]
+  wram_call (write_list arrPtr dst rem zero (fun z => z.regs one = 1 ∧ z.regs two = 2)
+      outerBody true id (delimit ∘ encNat) (fun v => 8 * v.bits.length + 7)
       (fun v n a p z ha hd hr hz consts head hv hn hSrc hDst =>
         outer_exec hFit2 v n a p z ha hd hr hz consts.1 consts.2 head hv hn hSrc
           (by simpa [length_delimit, encNat_apply, Nat.add_assoc] using hDst))
-      xs arrBase dst0 z0 hA0 hD0 hR0 hZ0 ⟨hO0, hT0⟩
-      (by rw [hm0]; exact hVals) hFitVals hFitArr hFitDst (fun _ => hDisj)
-  change ExecWithin w _ _ _ ((xs.map fun v => 8 * v.bits.length + 9).sum + 2) at run
-  exact ⟨y, (hRun0.seq run).mono (by unfold ticks; omega), dy, bits,
-    fun a ha => (keep a ha).trans (congrFun hm0 a)⟩
+      xs arrBase dst0 _ hArr hDst hRem rfl ⟨rfl, rfl⟩ hVals hFitVals hFitArr hFitDst
+      (fun _ => hDisj))
+    with y ⟨dy, _, _, bits, keep⟩
+  exact ⟨by
+    change ((xs.map fun v => 8 * v.bits.length + 9).sum + 2) + 3 ≤ ticks xs
+    unfold ticks; omega, dy, bits, keep⟩
 
 end WriteEncListNatMem
 
@@ -587,6 +562,10 @@ private theorem inner_exec {w : ℕ} (v cur : ℕ) (z : Data 11)
   · intro a hout
     wram_simp
 
+private theorem length_quad_tag (bs : List Bool) :
+    (bs.flatMap fun b => [true, true, true, b]).length = 4 * bs.length := by
+  rw [List.length_flatMap_of_forall_length_eq (k := 4) (by intros; rfl), Nat.mul_comm]
+
 private theorem len_quad_flatMap (xs : List ℕ) :
     (xs.flatMap fun v => v.bits.flatMap (fun b => [true, true, true, b]) ++ [true, false]).length =
       2 * (encList encNat xs).length := by
@@ -606,8 +585,7 @@ private theorem outer_exec (indirect : Bool) {w : ℕ} (hFit2 : Fits w 2)
       y.regs arrPtr = src + 1 ∧ y.regs dst = pos + bs.length ∧ y.regs rem = n ∧
       y.regs zero = 0 ∧ (y.regs one = 1 ∧ y.regs two = 2) ∧
       MemBits y.mem pos bs ∧ ∀ a, a < pos ∨ pos + bs.length ≤ a → y.mem a = x.mem a := by
-  have hLen : (v.bits.flatMap fun b => [true, true, true, b]).length = 4 * v.bits.length := by
-    rw [List.length_flatMap_of_forall_length_eq (k := 4) (by intros; rfl), Nat.mul_comm]
+  have hLen := length_quad_tag v.bits
   dsimp only
   rw [List.length_append, hLen]
   wram_exec [outerBody]
@@ -641,32 +619,25 @@ private theorem writer_exec (indirect : Bool) {w : ℕ} (arrBase dst0 : ℕ) (xs
       y.regs dst = dst0 + (delimit (encList encNat xs)).length ∧
       MemBits y.mem dst0 (delimit (encList encNat xs)) ∧
       (∀ a, a < dst0 ∨ dst0 + (delimit (encList encNat xs)).length ≤ a → y.mem a = x.mem a) := by
-  have hInit : ∃ z0, ExecWithin w init x z0 3 ∧
-      z0.mem = x.mem ∧ z0.regs arrPtr = arrBase ∧ z0.regs dst = dst0 ∧ z0.regs rem = xs.length ∧
-      z0.regs zero = 0 ∧ z0.regs one = 1 ∧ z0.regs two = 2 := by
-    wram_exec [init]
-    exact ⟨rfl, hArr, hDst, hRem, rfl, rfl, rfl⟩
-  obtain ⟨z0, hRun0, hm0, hA0, hD0, hR0, hZ0, hO0, hT0⟩ := hInit
   have hLenDel := length_delimit (encList encNat xs)
-  obtain ⟨z1, hRunL, hD1, hZ1, ⟨hO1, _⟩, hBody1, hFr1⟩ :=
-    write_list arrPtr dst rem zero (fun z => z.regs one = 1 ∧ z.regs two = 2)
+  wram_exec [writer, init]
+  wram_call (write_list arrPtr dst rem zero (fun z => z.regs one = 1 ∧ z.regs two = 2)
       (outerBody indirect) indirect id
       (fun v => v.bits.flatMap (fun b => [true, true, true, b]) ++ [true, false])
       (fun v => 12 * v.bits.length + 9)
       (fun v n a p z ha hd hr hz consts head hv hn hSrc hDst =>
-        outer_exec indirect hFit2 v n a p z ha hd hr hz consts.1 consts.2 head hv hn hSrc (by
-          rw [List.length_append, List.length_flatMap_of_forall_length_eq (k := 4)
-            (by intros; rfl), Nat.mul_comm, List.length_cons, List.length_cons,
-            List.length_nil] at hDst
-          exact hDst.of_le (by omega)))
-      xs arrBase dst0 z0 hA0 hD0 hR0 hZ0 ⟨hO0, hT0⟩
-      (by rw [hm0]; exact hVals) hFitVals hFitArr (hFitDst.of_le (by rw [len_quad_flatMap]; omega))
-      (by intro h; rw [len_quad_flatMap]; specialize hDisj h; omega)
-  change ExecWithin w _ _ _ ((xs.map fun v => 12 * v.bits.length + 11).sum + 2) at hRunL
-  obtain ⟨y, done, result⟩ := finish_write dst zero one dst0 z0.mem
-    (delimit_encList_encNat xs) z1 hD1 hZ1 hO1 hBody1 hFr1 hFitDst
-  rw [hm0] at result
-  exact ⟨y, (hRun0.seq (hRunL.seq done)).mono (by unfold ticks; omega), result⟩
+        outer_exec indirect hFit2 v n a p z ha hd hr hz consts.1 consts.2 head hv hn hSrc
+          (hDst.of_le (by rw [List.length_append, length_quad_tag]; simp; omega)))
+      xs arrBase dst0 _ hArr hDst hRem rfl ⟨rfl, rfl⟩ hVals hFitVals hFitArr
+      (hFitDst.of_le (by rw [len_quad_flatMap]; omega))
+      (by intro h; rw [len_quad_flatMap]; specialize hDisj h; omega))
+    with z1 ⟨hD1, hZ1, ⟨hO1, _⟩, hBody1, hFr1⟩
+  wram_call (finish_write dst zero one dst0 x.mem (delimit_encList_encNat xs) z1 hD1 hZ1 hO1 hBody1
+      hFr1 hFitDst)
+    with y ⟨hDst', hBits', hFrame⟩
+  exact ⟨by
+    change 2 + ((xs.map fun v => 12 * v.bits.length + 11).sum + 2) + 3 ≤ ticks xs
+    unfold ticks; omega, hDst', hBits', hFrame⟩
 
 theorem exec {w : ℕ} (arrBase dst0 : ℕ) (xs : List ℕ) (x : Data 11)
     (hArr : x.regs arrPtr = arrBase) (hDst : x.regs dst = dst0) (hRem : x.regs rem = xs.length)

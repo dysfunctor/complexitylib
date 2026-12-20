@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketEvents
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Read the compact literal prefix of a physical clock bucket
@@ -116,14 +116,10 @@ def Arguments (L : Layout) (i b : ℕ) (x : Data 14) : Prop :=
 private theorem initial_fixed (L : Layout) (i b i' b' : ℕ) (m m' : ℕ → ℕ)
     (j : Fin 14) (h : 2 ≤ j.val) :
     (initial L i b m).regs j = (initial L i' b' m').regs j := by
-  revert h
-  refine Fin.cases ?_ (fun k => Fin.cases ?_ (fun _ _ => rfl) k) j
-  · intro h
-    have : 2 ≤ 0 := h
-    omega
-  · intro h
-    have : 2 ≤ 1 := h
-    omega
+  rcases j with ⟨_ | _ | k, hk⟩
+  · omega
+  · omega
+  · rfl
 
 /-- The accessor can reuse any scratch image left by previous calls. -/
 theorem exec_from {w i b : ℕ} (L : Layout) (ready : Ready L i w) (x : Data 14)
@@ -177,38 +173,35 @@ theorem expected_emit {w fixed : ℕ} (start pad first tape i : ℕ) (mem : ℕ 
   all_goals simp only [expected, L, hCmd, Fin.append_left, Fin.append_right,
     Fin.val_castAdd, Fin.val_natAdd, probeBits, Fin.cons_zero, Fin.cons_succ, Fin.val_succ,
     Fin.val_zero]
-  · rw [ite_eq_left j.isLt]
-    exact hFixed j
+  · rw [ite_eq_left j.isLt]; exact hFixed j
   · have ht : EventOutput.probeWidth w = w + 1 + w + 1 := rfl
     rw [ht, ite_eq_right (by omega)]
     split
     · rfl
-    · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
-      rfl
+    · simp only [show ¬ fixed + (w + 1 + w + 1 + p.val) = fixed by omega,
+        show ¬ fixed + (w + 1 + w + 1 + p.val) < fixed + 1 + (w + 1) by omega,
+        show ¬ fixed + (w + 1 + w + 1 + p.val) < fixed + 1 + (w + 1) + w by omega, ↓reduceIte]
   · change (if fixed < fixed then _ else if i < pad then 0 else if fixed = fixed then 1 else _) =
       (decide (pad ≤ i)).toNat
     by_cases hh : i < pad <;> simp [hh, show (pad ≤ i) ↔ ¬ (i < pad) by omega]
   · have hj := a.isLt
     rw [ite_eq_right (by omega)]
     by_cases hh : i < pad
-    · rw [ite_eq_left hh, BitString.highBits_apply_testBit addr.isLt, ha,
-        Nat.sub_eq_zero_of_le hh.le]
-      simp only [Nat.zero_testBit, Bool.toNat_false]
-    · rw [ite_eq_right hh, ite_eq_right (by omega), ite_eq_left (by omega),
-        BitString.highBits_apply_testBit addr.isLt, ha]
-      have hbit : fixed + 1 + (w + 1) - (fixed + (a.val + 1) + 1) =
-          w + 1 - (a.val + 1) := by omega
-      rw [hbit]
-      rfl
+    · simp only [hh, ↓reduceIte, BitString.highBits_apply_testBit addr.isLt, ha,
+        Nat.sub_eq_zero_of_le hh.le, Nat.zero_testBit, Bool.toNat_false]
+    · simp only [hh, ↓reduceIte, show ¬ fixed + (a.val + 1) = fixed by omega,
+        show fixed + (a.val + 1) < fixed + 1 + (w + 1) by omega,
+        BitString.highBits_apply_testBit addr.isLt, ha,
+        show fixed + 1 + (w + 1) - (fixed + (a.val + 1) + 1) = w + 1 - (a.val + 1) by omega]
   · have hj := b.isLt
     rw [ite_eq_right (by omega)]
     by_cases hh : i < pad
-    · rw [ite_eq_left hh, BitString.highBits_apply_testBit val.isLt, hz hh]
-      simp only [Nat.zero_testBit, Bool.toNat_false]
-    · rw [ite_eq_right hh, ite_eq_right (by omega), ite_eq_right (by omega),
-        ite_eq_left (by omega)]
-      have hj : fixed + (w + 1 + b.val + 1) - (fixed + 1 + (w + 1)) = b.val := by omega
-      rw [hj]
+    · simp only [hh, ↓reduceIte, BitString.highBits_apply_testBit val.isLt, hz hh,
+        Nat.zero_testBit, Bool.toNat_false]
+    · simp only [hh, ↓reduceIte, show ¬ fixed + (w + 1 + b.val + 1) = fixed by omega,
+        show ¬ fixed + (w + 1 + b.val + 1) < fixed + 1 + (w + 1) by omega,
+        show fixed + (w + 1 + b.val + 1) < fixed + 1 + (w + 1) + w by omega,
+        show fixed + (w + 1 + b.val + 1) - (fixed + 1 + (w + 1)) = b.val by omega]
       exact hTape (Nat.le_of_not_gt hh) b
 
 /-- The fixed register and zero-slot columns transmitted once per bucket. -/
@@ -419,50 +412,30 @@ private theorem step {w : ℕ} (G : Geometry) (L : Layout) (ready : Ready G L w)
   intro i j
   have hpos : 0 < G.chron := by by_contra! h; simp [Nat.eq_zero_of_le_zero h] at hi
   have hrow : i < G.rows := (Nat.div_lt_iff_lt_mul hpos).mpr hi
-  obtain ⟨y, hy, hm, hyb, hyt, hyr⟩ := read_exec G L ready x F hi
-  let a := y.comap accessBank
-  have aArgs : Arguments L (G.time + i) j a := by
-    intro k hk
-    by_cases hb : k = bit
-    · subst k
-      exact hyb
-    by_cases ht : k = time
-    · subst k
-      exact hyt
-    have hn0 : k.val ≠ 0 := fun e => hb (Fin.ext e)
-    have hn1 : k.val ≠ 1 := fun e => ht (Fin.ext e)
-    have hlo : 2 ≤ k.val := by omega
-    have hfixed : fixed (accessBank k) := Or.inl ⟨hlo, hk⟩
-    have he := (hy.regs_eq (read_preserves_args k hlo)).trans (fixed_reg F _ hfixed)
-    have h0 : y.regs (accessBank k) = (BucketLiterals.initial L 0 0 x.mem).regs k := by
-      simpa only [initial, Fin.addCases_left] using he
-    exact h0.trans (initial_fixed L _ _ _ _ _ _ k hlo)
-  obtain ⟨z, hz, hzm, hzv⟩ := exec_from L (ready.rows i hrow) a aArgs
-  have hInj : accessBank.Injective := Fin.castAdd_injective _ _
-  let after := z.extend accessBank y
-  have hMain : ExecWithin w (BucketLiterals.code.rename accessBank) y after 17 := hz.rename hInj
-  have hRef : after.regs (accessBank result) = expected L x.mem (G.time + i) j := by
-    have hv := congrArg (fun t : Data 14 => t.regs result) (Data.comap_extend hInj z y)
-    exact hv.trans (by simpa only [a, Data.comap_mem, hm] using hzv)
-  have ham : after.mem = x.mem := hzm.trans hm
-  have hr : after.regs read = x.mem (G.source + i * G.stride + j) :=
-    (hMain.regs_eq (by decide)).trans hyr
-  have hIdx : after.regs index = x.regs index :=
-    (hMain.regs_eq (by decide)).trans (hy.regs_eq (by decide))
-  have hOne : after.regs one = 1 :=
-    (hMain.regs_eq (by decide)).trans ((hy.regs_eq (by decide)).trans (fixed_reg F one))
-  have hv : after.regs verdict = x.regs verdict :=
-    (hMain.regs_eq (by decide)).trans (hy.regs_eq (by decide))
   have hf := ready.sourceEnd.of_le
     (hi.trans_le ((Nat.mul_le_mul_left G.rows ready.chron).trans (Nat.le_add_left ..)))
-  have hCompare : ∃ u, ExecWithin w compareCode after u 5 ∧ u.mem = x.mem ∧
-      u.regs index = x.regs index + 1 ∧
-      u.regs verdict = if x.mem (G.source + i * G.stride + j) = expected L x.mem (G.time + i) j
-        then x.regs verdict else 0 := by
-    wram_exec [compareCode, hr, hRef, hIdx, hOne, hv, hf, fits_zero w] <;>
-      wram_simp [hc, ham]
-  obtain ⟨u, hu, hum, hui, huv⟩ := hCompare
-  exact ⟨u, hy.seq (hMain.seq hu), hum, hui, huv⟩
+  apply WP.exists_execWithin
+  unfold body
+  wram_call (read_exec G L ready x F hi) with y hy ⟨hm, hyb, hyt, hyr⟩
+  have aArgs : Arguments L (G.time + i) j (y.comap accessBank) := by
+    intro k hk
+    rcases k with ⟨_ | _ | k', hk'⟩
+    · exact hyb
+    · exact hyt
+    · have hlo : 2 ≤ k' + 2 := by omega
+      have he := (hy.regs_eq (read_preserves_args ⟨k' + 2, hk'⟩ hlo)).trans
+        (fixed_reg F _ (Or.inl ⟨hlo, hk⟩))
+      exact (show y.regs (accessBank ⟨k' + 2, hk'⟩) = (BucketLiterals.initial L 0 0 x.mem).regs _ by
+        simpa only [initial, Fin.addCases_left] using he).trans
+        (initial_fixed L _ _ _ _ _ _ ⟨k' + 2, hk'⟩ hlo)
+  wram_call (exec_from L (ready.rows i hrow) (y.comap accessBank) aArgs) renamed
+    (Fin.castAdd_injective _ _) with z ⟨⟨hzm, hzv⟩, _⟩
+  have hr : z.regs read = x.mem (G.source + i * G.stride + j) := by regs_frame
+  have hIdx : z.regs index = x.regs index := by regs_frame
+  have hOne : z.regs one = 1 := (by regs_frame : z.regs one = x.regs one).trans (fixed_reg F one)
+  have hv : z.regs verdict = x.regs verdict := by regs_frame
+  wram_exec [compareCode, hr, hzv, hIdx, hOne, hv, hf, fits_zero w] <;>
+    wram_simp [hc, hzm, hm]
 
 /-- All inactive chronological bits are compared in physical row order, from arbitrary scratch. -/
 theorem exec {w : ℕ} (G : Geometry) (L : Layout) (ready : Ready G L w) (mem : ℕ → ℕ) :
@@ -533,11 +506,8 @@ theorem physical_exec {h low t r k w m base : ℕ} (v : Position h) (hv : v.1.va
     change expected L mem (Batcher.row v.2 o).val b.val =
       (Clock.pack start (false, 0) (issued o) b).toNat at hl
     rw [ho, hl]
-    exact ⟨fun he => by
-      have inj : Function.Injective Bool.toNat := by
-        intro a b h
-        cases a <;> cases b <;> simp_all
-      exact inj he, congrArg Bool.toNat⟩
+    cases src o (Fin.castAdd (Clock.memoryWidth h low w) b) <;>
+      cases Clock.pack start (false, 0) (issued o) b <;> decide
   obtain ⟨y, he, hm, hb, hv⟩ := exec G L ready mem
   refine ⟨y, he, hm, hb, hv.trans ?_⟩
   constructor

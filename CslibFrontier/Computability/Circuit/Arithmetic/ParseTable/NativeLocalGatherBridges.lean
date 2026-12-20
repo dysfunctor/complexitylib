@@ -166,12 +166,15 @@ theorem buildTraceCheck_symm {D : AugDag} {s4 : DagState} {d W : ℕ}
   rw [ht3] at hSym
   exact ⟨stN, by simp [sortTraceOfAtc, compChild?, hAtc, hxTc, hxMid, hxSrt], hSym.1⟩
 
+section WindowTables
+
+variable (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
+  (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
+  (family : PublicControl.Family) (alu : ExactArithmetic.Family)
+  {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
+
 /-- Every empty-slice `augmentedDagSlice` has a symmetric sort-trace root at `atc`. -/
 theorem augmentedDagSlice_sortTraceSymm
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
     (_hfit : WriterFits r (w + 1) n t) (adviceLen : ℕ) :
     let D := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst adviceLen 0 [] []
     let d := Nat.clog 2 (adviceLen + t)
@@ -183,11 +186,7 @@ theorem augmentedDagSlice_sortTraceSymm
   exact buildTraceCheck_symm hr5 hAtc hIn5
 
 /-- Static `(d - 1)`-entry size table for `windowGateRange`. -/
-def windowGateTable (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
-    (adviceLen : ℕ) : List (ℕ × ℕ) :=
+def windowGateTable (adviceLen : ℕ) : List (ℕ × ℕ) :=
   let D0 := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst adviceLen 0 [] []
   let d := Nat.clog 2 (adviceLen + t)
   let atc := augmentedDagAdviceSubIdx t p + 12 + 39 * d
@@ -195,11 +194,7 @@ def windowGateTable (emit : EventOutput.Family) (addr : PublicWiring.AddressFami
   sortTraceTable D0 D0.cache.size d st
 
 /-- Static `(d - 1)`-entry arity table for `windowLinkRange`. -/
-def windowArgTable (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
-    (adviceLen : ℕ) : List (ℕ × ℕ) :=
+def windowArgTable (adviceLen : ℕ) : List (ℕ × ℕ) :=
   let D0 := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst adviceLen 0 [] []
   let d := Nat.clog 2 (adviceLen + t)
   let atc := augmentedDagAdviceSubIdx t p + 12 + 39 * d
@@ -207,10 +202,6 @@ def windowArgTable (emit : EventOutput.Family) (addr : PublicWiring.AddressFamil
   sortTraceTable D0 D0.cache.arity d st
 
 theorem windowGateRange_eq_findLeafRec
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
     (checker : Desc) (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
     (adviceLen R first count : ℕ) :
     let D0 := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst adviceLen 0 [] []
@@ -229,26 +220,17 @@ theorem windowGateRange_eq_findLeafRec
     tbl.length = d - 1 ∧
       windowGateRange emit addr sel cmp family alu w n t p pc dst checker adviceLen R first count =
         (base, hiRow - base) := by
-  dsimp only
-  have hd1 : 1 ≤ Nat.clog 2 (adviceLen + t) := by
-    have : 1 < adviceLen + t := by omega
-    exact Nat.clog_pos (by decide) this
+  have hd1 : 1 ≤ Nat.clog 2 (adviceLen + t) := Nat.clog_pos (by decide) (by omega)
   obtain ⟨st, hst, hsym⟩ :=
     augmentedDagSlice_sortTraceSymm emit addr sel cmp family alu w n t p pc dst hfit adviceLen
-  refine ⟨?_, ?_⟩
-  · dsimp only [windowGateTable]
-    rw [hst, Option.getD_some]
-    exact sortTraceTable_length _ hd1 hsym
-  · dsimp only [windowGateRange, adviceGateSliceRange, adviceSliceRange, windowGateTable]
-    rw [hst, Option.getD_some]
-    rw [findLeafForGate_eq_findLeafRec _ _ hd1 hsym,
-      findLeafForGate_eq_findLeafRec _ _ hd1 hsym]
+  refine ⟨by
+      simp only [windowGateTable, hst, Option.getD_some]
+      exact sortTraceTable_length _ hd1 hsym, ?_⟩
+  dsimp only [windowGateRange, adviceGateSliceRange, adviceSliceRange, windowGateTable]
+  rw [hst, Option.getD_some, findLeafForGate_eq_findLeafRec _ _ hd1 hsym,
+    findLeafForGate_eq_findLeafRec _ _ hd1 hsym]
 
 theorem windowLinkRange_eq_findLeafRec
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
     (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
     (adviceLen first count : ℕ) :
     let D0 := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst adviceLen 0 [] []
@@ -265,20 +247,17 @@ theorem windowLinkRange_eq_findLeafRec
     tbl.length = d - 1 ∧
       windowLinkRange emit addr sel cmp family alu w n t p pc dst adviceLen first count =
         (base, hiRow - base) := by
-  dsimp only
-  have hd1 : 1 ≤ Nat.clog 2 (adviceLen + t) := by
-    have : 1 < adviceLen + t := by omega
-    exact Nat.clog_pos (by decide) this
+  have hd1 : 1 ≤ Nat.clog 2 (adviceLen + t) := Nat.clog_pos (by decide) (by omega)
   obtain ⟨st, hst, hsym⟩ :=
     augmentedDagSlice_sortTraceSymm emit addr sel cmp family alu w n t p pc dst hfit adviceLen
-  refine ⟨?_, ?_⟩
-  · dsimp only [windowArgTable]
-    rw [hst, Option.getD_some]
-    exact sortTraceTable_length _ hd1 hsym
-  · dsimp only [windowLinkRange, adviceLinkSliceRange, adviceSliceRange, windowArgTable]
-    rw [hst, Option.getD_some]
-    rw [findLeafForArg_eq_findLeafRec _ _ hd1 hsym,
-      findLeafForArg_eq_findLeafRec _ _ hd1 hsym]
+  refine ⟨by
+      simp only [windowArgTable, hst, Option.getD_some]
+      exact sortTraceTable_length _ hd1 hsym, ?_⟩
+  dsimp only [windowLinkRange, adviceLinkSliceRange, adviceSliceRange, windowArgTable]
+  rw [hst, Option.getD_some, findLeafForArg_eq_findLeafRec _ _ hd1 hsym,
+    findLeafForArg_eq_findLeafRec _ _ hd1 hsym]
+
+end WindowTables
 
 /-! ### Part 2: Prefix-zero lane embeddings and native XOR arithmetic -/
 
@@ -426,20 +405,44 @@ def bundleShiftAffine {r m : ℕ} (n j : ℕ) (idx : Fin (bundleCount n j m)) :
   let outer := idx.val / 2 ^ m
   (outer * 2 ^ m + gVal % 2 ^ p, gVal / 2 ^ p, 2 ^ p)
 
+private theorem sumPerm_val_of_lt {a b : ℕ} (p : Equiv.Perm (Fin a)) (q : Equiv.Perm (Fin b))
+    (i : Fin (a + b)) (h : i.val < a) :
+    (sumPerm p q i).val = (p ⟨i.val, h⟩).val := by
+  have hi : i = Fin.castAdd b ⟨i.val, h⟩ := Fin.ext rfl
+  conv_lhs => rw [hi, sumPerm_castAdd]
+  rfl
+
+private theorem sumPerm_val_of_ge {a b : ℕ} (p : Equiv.Perm (Fin a)) (q : Equiv.Perm (Fin b))
+    (i : Fin (a + b)) (h : ¬ i.val < a) :
+    (sumPerm p q i).val = a + (q ⟨i.val - a, by have := i.isLt; omega⟩).val := by
+  have hi : i = Fin.natAdd a ⟨i.val - a, by have := i.isLt; omega⟩ :=
+    Fin.ext (by simp; omega)
+  conv_lhs => rw [hi, sumPerm_natAdd]
+  rfl
+
+private theorem prodCongr_refl_val {a b : ℕ} (p : Equiv.Perm (Fin a)) (i : Fin (a * b)) :
+    ((finProdFinEquiv.symm.trans ((p.prodCongr (Equiv.refl (Fin b))).trans finProdFinEquiv)) i).val =
+      (p ⟨i.val / b, Nat.div_lt_of_lt_mul (Nat.mul_comm a b ▸ i.isLt)⟩).val * b +
+        i.val % b := by
+  simp only [Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_apply, Equiv.refl_apply,
+    finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, Fin.divNat, Fin.modNat]
+  ring
+
 private theorem bundleShift_val_eq {r m : ℕ} {f : BitString r → BitString m}
     (hf : IsPrefixZeroEmbed f) (n j : ℕ) (idx : Fin (bundleCount n j m)) (s : BitString r) :
     let e := bundleShiftAffine (r := r) n j idx
     (bundleShift n j m (f s) idx).val = e.1 + (e.2.1 ^^^ (BitString.equivFin r s).val) * e.2.2 := by
   dsimp only [bundleShiftAffine]
   set b := (bundleNumber n j m).symm idx
-  have hidx : idx = bundleNumber n j m b := (Equiv.apply_symm_apply _ _).symm
-  have hval : idx.val =
-      (((finProdFinEquiv.prodCongr (BitString.zmodEquivFin (tagBits (2 ^ j)))).trans
-        finProdFinEquiv) (b.1, b.2.1)).val * 2 ^ m + (BitString.equivFin m b.2.2).val := by
-    rw [hidx]
+  have hnum (g : BitString m) :
+      (bundleNumber n j m (b.1, b.2.1, g)).val =
+        (((finProdFinEquiv.prodCongr (BitString.zmodEquivFin (tagBits (2 ^ j)))).trans
+          finProdFinEquiv) (b.1, b.2.1)).val * 2 ^ m + (BitString.equivFin m g).val := by
     simp only [bundleNumber, Equiv.trans_apply, Equiv.prodAssoc_symm_apply,
       Equiv.prodCongr_apply, Prod.map_apply, finProdFinEquiv_apply_val]
     ring
+  have hval := hnum b.2.2
+  rw [show bundleNumber n j m (b.1, b.2.1, b.2.2) = idx from Equiv.apply_symm_apply _ _] at hval
   have hgLt : (BitString.equivFin m b.2.2).val < 2 ^ m := (BitString.equivFin m b.2.2).isLt
   have hgEq : idx.val % 2 ^ m = (BitString.equivFin m b.2.2).val := by
     rw [hval, Nat.mul_comm _ (2 ^ m), Nat.mul_add_mod, Nat.mod_eq_of_lt hgLt]
@@ -448,13 +451,7 @@ private theorem bundleShift_val_eq {r m : ℕ} {f : BitString r → BitString m}
         finProdFinEquiv) (b.1, b.2.1)).val := by
     rw [hval, Nat.mul_comm _ (2 ^ m), Nat.mul_add_div (Nat.two_pow_pos m),
       Nat.div_eq_of_lt hgLt, Nat.add_zero]
-  have hsh : (bundleShift n j m (f s) idx).val =
-      (((finProdFinEquiv.prodCongr (BitString.zmodEquivFin (tagBits (2 ^ j)))).trans
-        finProdFinEquiv) (b.1, b.2.1)).val * 2 ^ m + (BitString.equivFin m (b.2.2 + f s)).val := by
-    change (bundleNumber n j m (shiftBundle (f s) b)).val = _
-    simp only [shiftBundle, bundleNumber, Equiv.trans_apply, Equiv.prodAssoc_symm_apply,
-      Equiv.prodCongr_apply, Prod.map_apply, finProdFinEquiv_apply_val]
-    ring
+  have hsh : (bundleShift n j m (f s) idx).val = _ := hnum (b.2.2 + f s)
   rw [hsh, equivFin_add_prefixZeroEmbed hf, ← hgEq, ← houtEq]
   omega
 
@@ -505,44 +502,29 @@ private theorem rowsPerm_val_eq {r port suffix : ℕ} {f : BitString r → BitSt
   | [], _, i, _ => by simp [rowsPerm, rowsPermAffine]
   | j :: js, n, i, s => by
     dsimp only [rowsPermAffine]
-    have hQ : 0 < 3 * quarter (2 ^ j) := quarter_two_pow_pos j
     split_ifs with h
-    · set iL : Fin (bundleCount n j (laneBits port suffix js) * (3 * quarter (2 ^ j))) :=
-        ⟨i.val, h⟩
-      have hiEq : i = Fin.castAdd _ iL := Fin.ext rfl
-      conv_lhs => rw [hiEq, rowsPerm_castAdd]
-      dsimp only [Fin.val_castAdd, scaleAffine]
-      have hrow : (rowShift n j (laneBits port suffix js) (3 * quarter (2 ^ j))
-          (historyLaneEmbed port suffix js (f s)) iL).val =
-          (bundleShift n j (laneBits port suffix js) (historyLaneEmbed port suffix js (f s))
-            ⟨i.val / (3 * quarter (2 ^ j)),
-              Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩).val * (3 * quarter (2 ^ j)) +
-            i.val % (3 * quarter (2 ^ j)) := by
-        simp only [rowShift, Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_apply,
-          Equiv.refl_apply, finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, Fin.divNat,
-          Fin.modNat, iL]
-        ring
-      rw [hrow]
-      have hEmb := isPrefixZeroEmbed_comp hf (isPrefixZeroEmbed_historyLaneEmbed port suffix js)
-      have hb := bundleShift_val_eq hEmb n j
-        ⟨i.val / (3 * quarter (2 ^ j)), Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩ s
-      dsimp only [Function.comp_apply] at hb
-      rw [hb]
-      ring
-    · set iR : Fin (guessRows port suffix js (n * 2 ^ tagBits (2 ^ j))) :=
-        ⟨i.val - bundleCount n j (laneBits port suffix js) * (3 * quarter (2 ^ j)),
-          by have := i.isLt; simp [guessRows] at this; omega⟩
-      have hiEq : i = Fin.natAdd _ iR := Fin.ext (by dsimp [iR]; omega)
-      conv_lhs => rw [hiEq, rowsPerm_natAdd]
-      dsimp only [Fin.val_natAdd, addAffine]
-      have ih := rowsPerm_val_eq hf js (n * 2 ^ tagBits (2 ^ j)) iR s
-      dsimp only at ih
-      rw [ih]
+    · change (sumPerm _ _ i).val = _
+      rw [sumPerm_val_of_lt _ _ i h]
+      dsimp only [rowShift]
+      rw [prodCongr_refl_val]
+      have hb := bundleShift_val_eq (isPrefixZeroEmbed_comp hf
+        (isPrefixZeroEmbed_historyLaneEmbed port suffix js)) n j ⟨i.val / (3 * quarter (2 ^ j)),
+        Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact h)⟩ s
+      dsimp only [Function.comp_apply, scaleAffine] at hb ⊢
+      rw [hb]; ring
+    · change (sumPerm _ _ i).val = _
+      rw [sumPerm_val_of_ge _ _ i h]
+      dsimp only [addAffine]
+      rw [rowsPerm_val_eq hf js (n * 2 ^ tagBits (2 ^ j)) _ s]
       omega
 
+section BitShift
+
+variable {K D : Type} [Field K] [Fintype D] [DecidableEq D]
+
 /-- Affine-XOR entry for `wordShift`. -/
-def wordShiftAffine {K D : Type} [Field K] [Fintype D] [DecidableEq D]
-    (T : BlockTables K D) (r rB n : ℕ) (i : Fin (headWords T rB n)) : ℕ × ℕ × ℕ :=
+def wordShiftAffine (T : BlockTables K D) (r rB n : ℕ) (i : Fin (headWords T rB n)) :
+    ℕ × ℕ × ℕ :=
   let lenL := guessRows T.port rB T.degrees n * 8
   if h : i.val < lenL then
     let rowIdx : Fin (guessRows T.port rB T.degrees n) := ⟨i.val / 8, by omega⟩
@@ -557,10 +539,9 @@ def wordShiftAffine {K D : Type} [Field K] [Fintype D] [DecidableEq D]
     let p := rB - r
     addAffine lenL (scaleAffine (base * 2 ^ rB + gVal % 2 ^ p, gVal / 2 ^ p, 2 ^ p) cols col)
 
-private theorem wordShift_val_eq {K D : Type} [Field K] [Fintype D] [DecidableEq D]
-    {T : BlockTables K D} (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
-    {r rB : ℕ} {f : BitString r → BitString rB} (hf : IsPrefixZeroEmbed f)
-    (n : ℕ) (i : Fin (headWords T rB n)) (s : BitString r) :
+private theorem wordShift_val_eq {T : BlockTables K D} (v : T.Valid)
+    (e : D ≃ Fin (Fintype.card D)) {r rB : ℕ} {f : BitString r → BitString rB}
+    (hf : IsPrefixZeroEmbed f) (n : ℕ) (i : Fin (headWords T rB n)) (s : BitString r) :
     let entry := wordShiftAffine T r rB n i
     (wordShift v e rB n (f s) i).val =
       entry.1 + (entry.2.1 ^^^ (BitString.equivFin r s).val) * entry.2.2 := by
@@ -572,70 +553,42 @@ private theorem wordShift_val_eq {K D : Type} [Field K] [Fintype D] [DecidableEq
   split_ifs with h
   · have hL' : i.val < guessRows T.port rB (T.degrees.headD T.port :: T.degrees.tail) n * 8 := by
       rw [← hCounted]; exact h
-    set iL : Fin (guessRows T.port rB (T.degrees.headD T.port :: T.degrees.tail) n * 8) :=
-      ⟨i.val, hL'⟩
-    have hiEq : i = Fin.castAdd _ iL := Fin.ext rfl
-    conv_lhs => rw [hiEq]
-    change (sumPerm _ _ (Fin.castAdd _ iL)).val = _
-    erw [sumPerm_castAdd, Fin.val_castAdd]
+    change (sumPerm _ _ i).val = _
+    erw [sumPerm_val_of_lt _ _ i hL']
     simp only [matrixPerm, Equiv.trans_apply, Equiv.symm_trans_apply, Equiv.prodCongr_apply,
       Equiv.prodCongr_symm, Equiv.refl_apply, Equiv.refl_symm, Prod.map_fst, Prod.map_snd,
       finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, finCongr_apply, finCongr_symm,
-      Fin.val_cast, Fin.divNat, Fin.modNat, iL]
-    have hEmb := isPrefixZeroEmbed_comp hf (isPrefixZeroEmbed_refreshLaneEmbed T.port rB)
-    have hr := rowsPerm_val_eq hEmb T.degrees n ⟨i.val / 8, by omega⟩ s
-    dsimp only at hr
-    dsimp only [scaleAffine]
-    change i.val % 8 + 8 * (rowsPerm T.port rB T.degrees n ((refreshLaneEmbed T.port rB ∘ f) s)
+      Fin.val_cast, Fin.divNat, Fin.modNat]
+    have hr := rowsPerm_val_eq (isPrefixZeroEmbed_comp hf (isPrefixZeroEmbed_refreshLaneEmbed T.port rB))
+      T.degrees n ⟨i.val / 8, by omega⟩ s
+    dsimp only [Function.comp_apply, scaleAffine] at hr ⊢
+    change i.val % 8 + 8 * (rowsPerm T.port rB T.degrees n (refreshLaneEmbed T.port rB (f s))
       ⟨i.val / 8, by omega⟩).val = _
-    rw [hr]
-    ring
+    rw [hr]; ring
   · set cols := 2 ^ T.port * Fintype.card D
     set rel := i.val - lenL
-    set iR : Fin ((beforeRefresh T.degrees n * 2 ^ rB) * cols) :=
-      ⟨rel, by
-        have hi := i.isLt
-        dsimp only [headWords, BitInput.gCount, BitInput.iCount, rel, lenL, cols] at hi ⊢
-        omega⟩
-    have hiEq : i = Fin.natAdd _ iR := Fin.ext (by
-      dsimp only [iR, rel, lenL, BitInput.gCount, Fin.val_natAdd]
-      rw [← hCounted]
-      omega)
-    conv_lhs => rw [hiEq]
-    change (sumPerm _ _ (Fin.natAdd _ iR)).val = _
-    erw [sumPerm_natAdd, Fin.val_natAdd]
+    have hGe' : ¬ i.val < BitInput.gCount T rB n := by
+      simpa only [BitInput.gCount, ← hCounted] using h
+    change (sumPerm _ _ i).val = _
+    erw [sumPerm_val_of_ge _ _ i hGe']
     dsimp only [addAffine, scaleAffine]
-    rw [BitInput.gCount, ← hCounted]
-    have hMat :
-        (matrixPerm
-          (regionIndex (beforeRefresh T.degrees n) rB)
-          (((Equiv.refl (Fin (2 ^ T.port))).prodCongr e).trans finProdFinEquiv)
-          (lanePerm _ (f s)) (Equiv.refl _) iR).val =
-        ((rel / cols) / 2 ^ rB * 2 ^ rB +
-          ((rel / cols) % 2 ^ rB) % 2 ^ (rB - r) +
-          (((rel / cols) % 2 ^ rB) / 2 ^ (rB - r) ^^^ (BitString.equivFin r s).val) *
-            2 ^ (rB - r)) * cols + rel % cols := by
-      simp only [matrixPerm, regionIndex, Equiv.trans_apply, Equiv.symm_trans_apply,
-        Equiv.prodCongr_apply,
-        Equiv.prodCongr_symm, Equiv.refl_apply, Equiv.refl_symm, Prod.map_fst, Prod.map_snd,
-        lanePerm, Equiv.coe_fn_mk, shiftNum, finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply,
-        Equiv.apply_symm_apply, Fin.divNat, Fin.modNat, iR]
-      set reg := rel / cols
-      set g : BitString rB :=
-        (BitString.equivFin rB).symm ⟨reg % 2 ^ rB, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
-      have hgVal : (BitString.equivFin rB g).val = reg % 2 ^ rB := by
-        simp [g]
-      have hadd := equivFin_add_prefixZeroEmbed hf g s
-      rw [hgVal] at hadd
-      rw [Nat.mod_add_div, hadd]
-      dsimp only [cols, reg]
-      ring
-    rw [hMat]
+    simp only [BitInput.gCount, ← hCounted, matrixPerm, regionIndex, Equiv.trans_apply,
+      Equiv.symm_trans_apply, Equiv.prodCongr_apply, Equiv.prodCongr_symm, Equiv.refl_apply,
+      Equiv.refl_symm, Prod.map_fst, Prod.map_snd, lanePerm, Equiv.coe_fn_mk, shiftNum,
+      finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, Equiv.apply_symm_apply, Fin.divNat,
+      Fin.modNat]
+    set reg := rel / cols
+    set g : BitString rB :=
+      (BitString.equivFin rB).symm ⟨reg % 2 ^ rB, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
+    have hadd := equivFin_add_prefixZeroEmbed hf g s
+    simp only [g, Equiv.apply_symm_apply] at hadd
+    change lenL + (rel % cols + cols * (reg / 2 ^ rB * 2 ^ rB + _)) = _
+    rw [hadd]
+    dsimp only [cols, reg, rel, lenL]
     ring
 
 /-- Explicit 3-word affine-XOR descriptor `(staticBase, xorRow, stride)` for `bitShift`. -/
-noncomputable def bitShiftEntry {K D : Type} [Field K] [Fintype D] [DecidableEq D]
-    (T : BlockTables K D) (r : ℕ) :
+noncomputable def bitShiftEntry (T : BlockTables K D) (r : ℕ) :
     (depth n W : ℕ) → Fin (guessBitCharge T r depth n W) → ℕ × ℕ × ℕ
   | 0, _, _, i => (i.val, 0, 0)
   | depth + 1, n, W, i =>
@@ -654,8 +607,8 @@ noncomputable def bitShiftEntry {K D : Type} [Field K] [Fintype D] [DecidableEq 
         ⟨i.val - lenL, by have := i.isLt; simp [guessBitCharge, lenL] at this ⊢; omega⟩)
 
 /-- **`bitShift` is affine-XOR in the terminal lane `s`.** -/
-theorem bitShift_val_eq_affine_xor {K D : Type} [Field K] [Fintype D] [DecidableEq D]
-    {T : BlockTables K D} (v : T.Valid) (e : D ≃ Fin (Fintype.card D)) (r : ℕ) :
+theorem bitShift_val_eq_affine_xor {T : BlockTables K D} (v : T.Valid)
+    (e : D ≃ Fin (Fintype.card D)) (r : ℕ) :
     ∀ (depth n W : ℕ) (i : Fin (guessBitCharge T r depth n W)) (s : BitString r),
       let (offset, mask, stride) := bitShiftEntry T r depth n W i
       (bitShift v e s depth n W i).val =
@@ -664,49 +617,30 @@ theorem bitShift_val_eq_affine_xor {K D : Type} [Field K] [Fintype D] [Decidable
   | depth + 1, n, W, i, s => by
     dsimp only [bitShiftEntry]
     split_ifs with h
-    · set iL : Fin (headWords T (T.inputLanes r depth) n * stageBits T W) := ⟨i.val, h⟩
-      have hiEq : i = Fin.castAdd _ iL := Fin.ext rfl
-      conv_lhs => rw [hiEq]
-      change (sumPerm _ _ (Fin.castAdd _ iL)).val = _
-      rw [sumPerm_castAdd, Fin.val_castAdd]
-      simp only [blockBitShift, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply,
-        Prod.map_apply, finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, Fin.divNat,
-        Fin.modNat, iL]
-      have hsb : 0 < stageBits T W := by
-        by_contra hc
-        have h0 : stageBits T W = 0 := by omega
-        rw [h0, Nat.mul_zero] at h; omega
+    · change (sumPerm _ _ i).val = _
+      rw [sumPerm_val_of_lt _ _ i h]
+      dsimp only [blockBitShift]
+      rw [prodCongr_refl_val]
       have hw := wordShift_val_eq v e (isPrefixZeroEmbed_iterationLaneEmbed T r depth) n
-        ⟨i.val / stageBits T W, Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩ s
-      dsimp only at hw
-      dsimp only [scaleAffine]
-      rw [hw]
-      ring
-    · set iR : Fin (guessBitCharge T r depth (T.nextBases n) (T.fieldGrowth * (W + 1))) :=
-        ⟨i.val - headWords T (T.inputLanes r depth) n * stageBits T W,
-          by have := i.isLt; simp [guessBitCharge] at this; omega⟩
-      have hiEq : i = Fin.natAdd _ iR := Fin.ext (by dsimp [iR]; omega)
-      conv_lhs => rw [hiEq]
-      change (sumPerm _ _ (Fin.natAdd _ iR)).val = _
-      rw [sumPerm_natAdd, Fin.val_natAdd]
+        ⟨i.val / stageBits T W, Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact h)⟩ s
+      dsimp only [scaleAffine] at hw ⊢
+      rw [hw]; ring
+    · change (sumPerm _ _ i).val = _
+      rw [sumPerm_val_of_ge _ _ i h]
       dsimp only [addAffine]
-      have ih :=
-        bitShift_val_eq_affine_xor v e r depth (T.nextBases n) (T.fieldGrowth * (W + 1)) iR s
-      dsimp only at ih
-      rw [ih, ← Nat.add_assoc]
+      rw [bitShift_val_eq_affine_xor v e r depth (T.nextBases n) (T.fieldGrowth * (W + 1)) _ s,
+        ← Nat.add_assoc]
 
 /-- Explicit 3-word halo table entry for `orbitEmbedding` at base `b` and halo index `i`. -/
-noncomputable def orbitHaloEntry {K D : Type} [Field K] [Fintype D] [DecidableEq D]
-    {T : BlockTables K D} (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
-    {r depth : ℕ} (hhigh : 2 ≤ T.inputLanes r depth) (Wd : ℕ)
+noncomputable def orbitHaloEntry {T : BlockTables K D} (v : T.Valid)
+    (e : D ≃ Fin (Fintype.card D)) {r depth : ℕ} (hhigh : 2 ≤ T.inputLanes r depth) (Wd : ℕ)
     (b : Fin (T.outputBases depth (T.inputLanes r depth)))
     (i : Fin (unionLength v e (paddedButterflyLevel hhigh T.degree) Wd (b, 0))) : ℕ × ℕ × ℕ :=
   bitShiftEntry T r depth (T.inputLanes r depth) Wd
     (unionEmbedding v e (paddedButterflyLevel hhigh T.degree) Wd (b, 0) i)
 
-theorem orbitHaloEntry_eq {K D : Type} [Field K] [Fintype D] [DecidableEq D]
-    {T : BlockTables K D} (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
-    {r depth : ℕ} (hhigh : 2 ≤ T.inputLanes r depth) (Wd : ℕ)
+theorem orbitHaloEntry_eq {T : BlockTables K D} (v : T.Valid)
+    (e : D ≃ Fin (Fintype.card D)) {r depth : ℕ} (hhigh : 2 ≤ T.inputLanes r depth) (Wd : ℕ)
     (b : Fin (T.outputBases depth (T.inputLanes r depth))) (s : BitString r)
     (i : Fin (unionLength v e (paddedButterflyLevel hhigh T.degree) Wd (b, 0))) :
     let entry := orbitHaloEntry v e hhigh Wd b i
@@ -717,9 +651,8 @@ theorem orbitHaloEntry_eq {K D : Type} [Field K] [Fintype D] [DecidableEq D]
 
 /-- All components of `orbitHaloEntry` are bounded by `G = guessBitCharge` and `2 ^ r`, so every
 intermediate product fits whenever `G` and `2 ^ r` fit. -/
-theorem orbitHaloEntry_bounds {K D : Type} [Field K] [Fintype D] [DecidableEq D]
-    {T : BlockTables K D} (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
-    {r depth : ℕ} (hhigh : 2 ≤ T.inputLanes r depth) (Wd : ℕ)
+theorem orbitHaloEntry_bounds {T : BlockTables K D} (v : T.Valid)
+    (e : D ≃ Fin (Fintype.card D)) {r depth : ℕ} (hhigh : 2 ≤ T.inputLanes r depth) (Wd : ℕ)
     (b : Fin (T.outputBases depth (T.inputLanes r depth)))
     (i : Fin (unionLength v e (paddedButterflyLevel hhigh T.degree) Wd (b, 0))) :
     let G := guessBitCharge T r depth (T.inputLanes r depth) Wd
@@ -734,19 +667,27 @@ theorem orbitHaloEntry_bounds {K D : Type} [Field K] [Fintype D] [DecidableEq D]
     intro sVal hs
     set s := (BitString.equivFin r).symm ⟨sVal, hs⟩
     have hEq := bitShift_val_eq_affine_xor v e r depth (T.inputLanes r depth) Wd idx s
-    have hsVal : (BitString.equivFin r s).val = sVal := by simp [s]
     dsimp only at hEq
-    rw [hsVal] at hEq
+    rw [show (BitString.equivFin r s).val = sVal by simp [s]] at hEq
     rw [← hEq]
     exact (bitShift v e s depth (T.inputLanes r depth) Wd idx).isLt
-  have hBase : entry.1 < G := by
-    have h0 := hAt 0 (Nat.two_pow_pos r)
-    omega
-  have mod_div_lt : ∀ {a m : ℕ}, r ≤ m → (a % 2 ^ m) / 2 ^ (m - r) < 2 ^ r := by
-    intro a m hle
+  have mod_div_lt : ∀ {a m : ℕ}, r ≤ m → (a % 2 ^ m) / 2 ^ (m - r) < 2 ^ r := fun hle => by
     rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add, Nat.add_sub_cancel' hle]
     exact Nat.mod_lt _ (Nat.two_pow_pos _)
-  -- `entry.2.1 < 2 ^ r` follows by structural induction on `bitShiftEntry`
+  have hRows : ∀ {d : ℕ} (js : List ℕ) (n' : ℕ)
+      (k : Fin (guessRows T.port (T.inputLanes r d) js n')),
+      (rowsPermAffine r T.port (T.inputLanes r d) js n' k).2.1 < 2 ^ r := by
+    intro d js
+    induction js with
+    | nil => intro _ _; simp [rowsPermAffine]
+    | cons j0 js ihj =>
+      intro n' k
+      dsimp only [rowsPermAffine]
+      split_ifs
+      · exact mod_div_lt (isPrefixZeroEmbed_comp (isPrefixZeroEmbed_iterationLaneEmbed T r d)
+          (isPrefixZeroEmbed_comp (isPrefixZeroEmbed_refreshLaneEmbed T.port _)
+            (isPrefixZeroEmbed_historyLaneEmbed T.port _ js))).1
+      · exact ihj _ _
   have hXorLt : ∀ (d n W : ℕ) (j : Fin (guessBitCharge T r d n W)),
       (bitShiftEntry T r d n W j).2.1 < 2 ^ r := by
     intro d
@@ -755,32 +696,15 @@ theorem orbitHaloEntry_bounds {K D : Type} [Field K] [Fintype D] [DecidableEq D]
     | succ d ih =>
       intro n W j
       dsimp only [bitShiftEntry]
-      split_ifs with h
+      split_ifs
       · dsimp only [scaleAffine, wordShiftAffine]
-        split_ifs with h2
-        · -- `rowsPermAffine`
-          have hRows : ∀ (js : List ℕ) (n' : ℕ)
-              (k : Fin (guessRows T.port (T.inputLanes r d) js n')),
-              (rowsPermAffine r T.port (T.inputLanes r d) js n' k).2.1 < 2 ^ r := by
-            intro js
-            induction js with
-            | nil => intro _ _; simp [rowsPermAffine]
-            | cons j0 js ihj =>
-              intro n' k
-              dsimp only [rowsPermAffine]
-              split_ifs with h3
-              · dsimp only [scaleAffine, bundleShiftAffine]
-                have hEmb := isPrefixZeroEmbed_comp
-                  (isPrefixZeroEmbed_iterationLaneEmbed T r d)
-                  (isPrefixZeroEmbed_comp (isPrefixZeroEmbed_refreshLaneEmbed T.port _)
-                    (isPrefixZeroEmbed_historyLaneEmbed T.port _ js))
-                exact mod_div_lt hEmb.1
-              · exact ihj _ _
-          exact hRows T.degrees n _
-        · dsimp only [addAffine, scaleAffine]
-          exact mod_div_lt (isPrefixZeroEmbed_iterationLaneEmbed T r d).1
+        split_ifs
+        · exact hRows T.degrees n _
+        · exact mod_div_lt (isPrefixZeroEmbed_iterationLaneEmbed T r d).1
       · exact ih _ _ _
-  exact ⟨hBase, hXorLt _ _ _ idx, hAt⟩
+  exact ⟨show entry.1 < G by have := hAt 0 (Nat.two_pow_pos r); omega, hXorLt _ _ _ idx, hAt⟩
+
+end BitShift
 
 /-! ### Part 4: Level half-arc XOR table (`levelArcEntry`) -/
 
