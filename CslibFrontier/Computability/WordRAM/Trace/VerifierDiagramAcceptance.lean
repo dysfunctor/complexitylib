@@ -63,8 +63,7 @@ private theorem pinned_append {m k : ℕ} (p : Fin m → Option Bool) (q : Fin k
 /-- Agreement with pins that fix every bit is equality. -/
 private theorem pinned_some {m : ℕ} (c x : BitString m) :
     (∀ i, (some (c i)).getD (x i) = x i) ↔ x = c := by
-  simp only [Option.getD_some]
-  exact ⟨fun h => funext fun i => (h i).symm, fun h i => h ▸ rfl⟩
+  simp only [Option.getD_some, funext_iff, eq_comm]
 
 /-- A row decodes to a halt with value one exactly when its status and value words are one. -/
 private theorem readRow_eq_halt_one {r k : ℕ} (y : Row r k) :
@@ -90,50 +89,31 @@ theorem haltRowPins_iff {r k t : ℕ} (hk : 0 < k) (ht : 0 < t) (start : Row r k
   have hrow (c : Fin (r + 2)) : BitString.block (BitString.block y (Fin.last t)) c =
       (BitString.equivFin k).symm (row (columnAt c)) := by
     rw [← block_packedRow, ← block_rowBits_symm, Equiv.symm_apply_apply]
-  have hone : ((1 : Fin (2 ^ k)) : ℕ) = 1 := by
-    have : 1 < 2 ^ k := Nat.one_lt_two_pow (by omega)
-    simp [Nat.mod_eq_of_lt this]
-  have h0 : columnAt (0 : Fin (r + 2)) = .status := rfl
-  have h1 : columnAt (1 : Fin (r + 2)) = .value := rfl
   have hval (a : Fin (2 ^ k)) : a.val = 1 ↔ (BitString.equivFin k).symm a =
       (BitString.equivFin k).symm 1 := by
-    rw [(BitString.equivFin k).symm.injective.eq_iff, Fin.ext_iff, hone]
-  change (∀ i, _) ↔ (row .status).val = 1 ∧ (row .value).val = 1
-  rw [hval, hval, ← h0, ← h1, ← hrow, ← hrow]
-  constructor
-  · intro h
-    have hc (c : Fin (r + 2)) (hc : c.val < 2) :
-        BitString.block (BitString.block y (Fin.last t)) c =
-          (BitString.equivFin k).symm 1 := funext fun b => by
-      have := h (finProdFinEquiv (Fin.last t, finProdFinEquiv (c, b)))
-      simp only [haltRowPins, BitString.blocksEquiv_symm_apply, Equiv.symm_apply_apply,
-        Fin.val_last, hc, and_true, ite_true, Option.getD_some] at this
-      exact this.symm
-    exact ⟨hc 0 (by simp), hc 1 (by simp)⟩
-  · rintro ⟨hs, hv⟩ i
-    obtain ⟨⟨j, m⟩, rfl⟩ := finProdFinEquiv.surjective i
-    obtain ⟨⟨c, b⟩, rfl⟩ := finProdFinEquiv.surjective m
-    simp only [haltRowPins, BitString.blocksEquiv_symm_apply, Equiv.symm_apply_apply]
-    split_ifs with hjc
-    · obtain rfl : j = Fin.last t := Fin.ext (by simp; omega)
-      have hc : c = 0 ∨ c = 1 := by
-        rcases c with ⟨_ | _ | c, hc'⟩
-        · exact .inl rfl
-        · exact .inr (Fin.ext (by simp))
-        · exact absurd hjc.2 (by simp)
-      rcases hc with rfl | rfl
-      · exact (congrFun hs b).symm
-      · exact (congrFun hv b).symm
-    · rfl
+    rw [(BitString.equivFin k).symm.injective.eq_iff, Fin.ext_iff,
+      show ((1 : Fin (2 ^ k)) : ℕ) = 1 from Nat.mod_eq_of_lt (Nat.one_lt_two_pow (by omega))]
+  change (∀ i, _) ↔ (row (columnAt 0)).val = 1 ∧ (row (columnAt 1)).val = 1
+  rw [hval, hval, ← hrow 0, ← hrow 1, ← finProdFinEquiv.forall_congr_right]
+  simp only [Prod.forall, ← finProdFinEquiv.forall_congr_right, haltRowPins,
+    BitString.blocksEquiv_symm_apply, Equiv.symm_apply_apply]
+  refine ⟨fun h => ⟨funext fun b => by simpa using (h (Fin.last t) 0 b).symm,
+      funext fun b => by simpa using (h (Fin.last t) 1 b).symm⟩,
+    fun ⟨hs, hv⟩ j c b => ?_⟩
+  split_ifs with hjc
+  · obtain rfl : j = Fin.last t := Fin.ext (by simp; omega)
+    rcases c with ⟨_ | _ | c, hc'⟩
+    · exact (congrFun hs b).symm
+    · exact (congrFun hv b).symm
+    · exact absurd hjc.2 (by simp)
+  · rfl
 
 /-- Check bits stored as one-bit words of blocks are all set exactly when every bit is set. -/
 private theorem blockChecks_iff {t q : ℕ} (v : BitString (t * (q * 1))) :
     (∀ j i, BitString.block (BitString.block v j) i 0 = true) ↔ ∀ m, v m = true := by
-  refine ⟨fun h m => ?_, fun h j i => h _⟩
-  obtain ⟨⟨j, m⟩, rfl⟩ := finProdFinEquiv.surjective m
-  obtain ⟨⟨i, b⟩, rfl⟩ := finProdFinEquiv.surjective m
-  obtain rfl : b = 0 := Subsingleton.elim _ _
-  exact h j i
+  rw [← finProdFinEquiv.forall_congr_right]
+  simp only [Prod.forall, ← finProdFinEquiv.forall_congr_right, Unique.forall_iff,
+    BitString.block_apply]; rfl
 
 /-- The main clock's exterior decodes to a halt with value one exactly when its check bits and
 final verdict are set and its last guessed row halts with value one. -/
@@ -145,21 +125,8 @@ private theorem exteriorPath_halt_iff {r : ℕ} (w t : ℕ) (s : Registers r)
         e (Fin.last _) = true ∧
         readRow (terminalRow (initialRow (busWidth r w s.pc t) s)
           (rowBits r (busWidth r w s.pc t) t y)) = some (.halt 1) := by
-  unfold exteriorPath
-  dsimp only
-  rw [← blockChecks_iff]
-  split_ifs with h1 h2
-  · simp only [Option.map_eq_some_iff]
-    constructor
-    · rintro ⟨_, ⟨v, hv, rfl⟩, rfl⟩
-      exact ⟨h1, h2, hv⟩
-    · rintro ⟨-, -, hv⟩
-      exact ⟨_, ⟨_, hv, rfl⟩, rfl⟩
-  · simp [h2]
-  · constructor
-    · rintro ⟨_, h, _⟩
-      exact absurd h (by simp)
-    · exact fun h => absurd h.1 h1
+  unfold exteriorPath; dsimp only; rw [← blockChecks_iff]
+  split_ifs <;> simp_all [Option.map_eq_some_iff]
 
 end Pins
 
@@ -194,34 +161,27 @@ private theorem augmented_outputPinned_iff
       (∀ m, aux (Fin.castAdd (u * outputWidth (w + 1)) m) = true) ∧ out (Fin.last _) = true := by
   intro u clocks main aux
   have hne (j : Fin _) (i) : ¬ augmentedReadOutputIndex r (w + 1) n t i =
-      Fin.castSucc (Fin.castAdd (StreamPipeline.bitCount (w + 1) n t) j) := by
-    intro h
-    have hj := j.isLt
-    rw [Fin.ext_iff] at h
-    simp only [augmentedReadOutputIndex, Fin.val_castSucc, Fin.val_castAdd, Fin.val_natAdd] at h
+      Fin.castSucc (Fin.castAdd (StreamPipeline.bitCount (w + 1) n t) j) := fun h => by
+    have := j.isLt; have := congrArg Fin.val h
+    simp only [augmentedReadOutputIndex, Fin.val_castSucc, Fin.val_castAdd, Fin.val_natAdd] at this
     omega
-  have hlast (i) : augmentedReadOutputIndex r (w + 1) n t i ≠ Fin.last _ := by
-    intro h
-    have := congrArg Fin.val h
-    simp [augmentedReadOutputIndex] at this
-    omega
+  have hlast (i) : augmentedReadOutputIndex r (w + 1) n t i ≠ Fin.last _ := fun h => by
+    have := congrArg Fin.val h; simp [augmentedReadOutputIndex] at this; omega
   change (∀ j, _) ↔ _
   rw [Fin.forall_iff_castSucc, Fin.forall_fin_add]
   have hstream (j) : ¬ ∀ i, ¬ augmentedReadOutputIndex r (w + 1) n t i =
       Fin.castSucc (Fin.natAdd _ j) := fun h => h j rfl
   simp only [hne, hlast, hstream, ne_eq, not_false_eq_true, implies_true, forall_const,
-    false_imp_iff, and_true]
-  dsimp only [augmentedExteriorSpec]
-  simp only [append_last, append_castSucc, Fin.append_left, Option.getD_some]
+    false_imp_iff, and_true, augmentedExteriorSpec, append_last, append_castSucc, Fin.append_left,
+    Option.getD_some]
   rw [Fin.forall_fin_add]
   simp only [Fin.append_left, Fin.append_right]
   rw [Fin.forall_iff_castSucc]
   simp only [append_last, append_castSucc]
   rw [Fin.forall_fin_add, Fin.forall_fin_add]
   simp only [Fin.append_left, Fin.append_right, Option.getD_some, Option.getD_none,
-    implies_true, and_true, main, aux, clocks, Function.comp_apply]
-  exact ⟨fun ⟨h1, ⟨h2, h3⟩, h4⟩ => ⟨⟨fun m => (h3 m).symm, h2.symm⟩, fun m => (h4 m).symm, h1.symm⟩,
-    fun ⟨⟨h3, h2⟩, h4, h1⟩ => ⟨h1.symm, ⟨h2.symm, fun m => (h3 m).symm⟩, fun m => (h4 m).symm⟩⟩
+    implies_true, and_true, main, aux, clocks, Function.comp_apply, eq_comm]
+  tauto
 
 /-- The augmented input pins hold on the inputs of both clocks exactly when the last guessed
 row of each clock carries the halt pins: the public start rows always agree with theirs. -/
@@ -235,9 +195,8 @@ private theorem augmented_inputPinned_iff (xs : Fin t → BinaryChoice.Slot (w +
         ∀ i, (haltRowPins 40 (busWidth 40 (w + 1) 0 (writerTicks (w + 1) n t))
           (writerTicks (w + 1) n t) i).getD (ys i) = ys i := by
   change (∀ i, _) ↔ _
-  dsimp only [augmentedExteriorSpec, graphInput, clockInputPins]
-  rw [pinned_append, pinned_append, pinned_append, pinned_append, pinned_append, pinned_append]
-  simp only [Option.getD_none, Option.getD_some, implies_true, and_true, true_and]
+  simp only [augmentedExteriorSpec, graphInput, clockInputPins, pinned_append, Option.getD_none,
+    Option.getD_some, implies_true, and_true, true_and]
 
 /-- Moving two conjuncts of a test to an outer test. -/
 private theorem ite_accept {α : Type*} [Zero α] (A B C D Y Z : Prop)
@@ -266,30 +225,15 @@ private theorem exteriorWeight_eq (ht : 0 < t)
       else 0 := by
   have hu : 0 < writerTicks (w + 1) n t := by unfold writerTicks; omega
   have hk (r' pc u : ℕ) : 0 < busWidth r' (w + 1) pc u := by unfold busWidth; omega
-  have e1 := haltRowPins_iff (hk _ _ _) ht (initialRow _ s) y
-  have e2 := haltRowPins_iff (hk _ _ _) hu (initialRow _ (writerInitial r (w + 1) n t)) ys
-  have e3 := augmented_outputPinned_iff w n t s out
-  have e4 := exteriorPath_halt_iff (w + 1) t s y
-  dsimp only at e3
-  unfold exteriorWeight
-  dsimp only
-  have e5 := blockChecks_iff ((((out ∘ Fin.castSucc ∘
-    Fin.castAdd (StreamPipeline.bitCount (w + 1) n t)) ∘
-      Fin.natAdd (t * ((r + 2) * 1) + t * outputWidth (w + 1) + 1)) ∘
-        Fin.castAdd (writerTicks (w + 1) n t * outputWidth (w + 1))))
-  simp only [e4, e5, ← e1, ← e2, e3]
+  have e3 := augmented_outputPinned_iff w n t s out; dsimp only at e3
+  simp only [exteriorWeight, exteriorPath_halt_iff, blockChecks_iff,
+    ← haltRowPins_iff (hk _ _ _) ht (initialRow _ s) y,
+    ← haltRowPins_iff (hk _ _ _) hu (initialRow _ (writerInitial r (w + 1) n t)) ys, e3]
   exact ite_accept _ _ _ _ _ _ _
 
 end Acceptance
 
 section Count
-
-/-- The packed graph contraction with the zero exterior weight vanishes. -/
-private theorem packedGraphContraction_zero {a o : ℕ} (c : Circuit signature a o)
-    (program : Desc) (width base : ℕ) (rest : ℕ → ℕ) (x : BitString a) :
-    packedGraphContraction c program width base rest x (fun _ => 0) = 0 := by
-  unfold packedGraphContraction
-  simp
 
 /-- **The augmented count with the verifier pins.** For `0 < t`, the summand of
 `packedAugmentedOutputCount` at the auxiliary witness `(slots, ys, bs)` is the packed graph
@@ -332,8 +276,7 @@ theorem packedAugmentedOutputCount_eq_sum_pinned (emit : EventOutput.Family)
     rw [exteriorWeight_eq w n t s ht, ite_eq_left (hiff.mp hpin)]
   · have hzero : exteriorWeight s y (writerInitial r (w + 1) n t) ys f = fun _ => 0 :=
       funext fun out => by rw [exteriorWeight_eq w n t s ht, ite_eq_right (mt hiff.mpr hpin)]
-    rw [hzero]
-    exact packedGraphContraction_zero _ _ _ _ _ _
+    simp [hzero, packedGraphContraction]
 
 /-- Every tuple of `m + k` entries is a concatenation. -/
 private theorem exists_append {α : Type*} {m k : ℕ} (x : Fin (m + k) → α) :
@@ -402,12 +345,8 @@ theorem sum_augmented_inputPinned {r : ℕ} (w n t : ℕ) (s : Registers r)
     obtain ⟨x2, sy, rfl⟩ := exists_append x2
     obtain ⟨a2, ys, rfl⟩ := exists_append x2
     change (∀ i, _) at hpin
-    dsimp only [spec, augmentedExteriorSpec, clockInputPins] at hpin
-    rw [pinned_append, pinned_append, pinned_append, pinned_append, pinned_append,
-      pinned_append] at hpin
-    obtain ⟨⟨⟨⟨h1, -⟩, -⟩, ⟨h2, -⟩, -⟩, -⟩ := hpin
-    rw [pinned_some] at h1 h2
-    subst h1 h2
+    simp only [spec, augmentedExteriorSpec, clockInputPins, pinned_append, pinned_some] at hpin
+    obtain ⟨⟨⟨⟨rfl, -⟩, -⟩, ⟨rfl, -⟩, -⟩, -⟩ := hpin
     obtain ⟨xs, rfl⟩ := (slotBits_bijective _ _).2 sx
     obtain ⟨slots, rfl⟩ := (slotBits_bijective _ _).2 sy
     exact ⟨(xs, y, slots, ys, bs), rfl⟩

@@ -117,10 +117,7 @@ private theorem encoded_prefix (w : ℕ) (tag : Bool) (a v cmd : ℕ) :
         (WordRAM.Probe.probeBits tag (Fin.ofNat (2 ^ (w + 1)) a) (Fin.ofNat (2 ^ w) v)) := by
   let raw := tag :: ((BitString.lowBits (w + 1) a).reverse ++ (BitString.lowBits w v).reverse)
   change (raw ++ BitString.lowBits 3 cmd).take _ = _
-  have hr : raw.length = EventOutput.probeWidth w := by
-    simp only [raw, List.length_cons, List.length_append, List.length_reverse,
-      BitString.length_lowBits, EventOutput.probeWidth]
-  rw [List.take_left' hr]
+  rw [List.take_left' (by simp [raw, EventOutput.probeWidth])]
   unfold raw WordRAM.Probe.probeBits
   rw [List.ofFn_succ]
   simp only [Fin.cons_zero, Fin.cons_succ, List.ofFn_fin_append]
@@ -134,13 +131,10 @@ theorem format_prefix (w status : ℕ) (packet : Packet) :
       List.ofFn (bits w (expected w status packet)) := by
   have hm (n v : ℕ) : Fin.ofNat (2 ^ n) (v % 2 ^ n) = Fin.ofNat (2 ^ n) v :=
     Fin.ext (by simp only [Fin.val_ofNat, Nat.mod_mod])
-  by_cases hs : status = 0
-  · simp only [EventOutput.format, expected, hs, ↓reduceIte]
-    split_ifs <;>
-      simp only [encoded_prefix, bits, WordRAM.Probe.isWrite, WordRAM.Probe.address,
-        WordRAM.Probe.value, EventOutput.idleProbe, hm]
-  · simp [EventOutput.format, expected, hs, encoded_prefix, bits, EventOutput.idleProbe,
-      WordRAM.Probe.isWrite, WordRAM.Probe.address, WordRAM.Probe.value]
+  dsimp only [EventOutput.format, expected]
+  split_ifs <;>
+    simp only [encoded_prefix, bits, WordRAM.Probe.isWrite, WordRAM.Probe.address,
+      WordRAM.Probe.value, EventOutput.idleProbe, hm]
 
 namespace Check
 
@@ -192,35 +186,15 @@ private def expectedBit (w : ℕ) (tag : Bool) (addr payload i : ℕ) : ℕ :=
 private theorem expectedBit_eq (w : ℕ) (tag : Bool) (addr : Fin (2 ^ (w + 1)))
     (payload : Fin (2 ^ w)) (i : Fin (EventOutput.probeWidth w)) :
     expectedBit w tag addr payload i.val = (WordRAM.Probe.probeBits tag addr payload i).toNat := by
-  by_cases h0 : i.val = 0
-  · have hi : i = 0 := Fin.ext h0
-    simp only [expectedBit, hi, Fin.val_zero, ↓reduceIte, WordRAM.Probe.probeBits, Fin.cons_zero]
-  · by_cases ha : i.val < w + 2
-    · let j : Fin (w + 1) := ⟨i.val - 1, by omega⟩
-      have hi : i = (Fin.castAdd w j).succ := Fin.ext (by
-        simp only [Fin.val_succ, Fin.val_castAdd, j]
-        omega)
-      have he : j.rev.val = w + 1 - i.val := by
-        simp only [Fin.val_rev, j]
-        omega
-      simp only [expectedBit, h0, ha, ↓reduceIte]
-      rw [show (WordRAM.Probe.probeBits tag addr payload i) = BitString.highBits (w + 1) addr j
-        from hi ▸ (by simp only [WordRAM.Probe.probeBits, Fin.cons_succ, Fin.append_left])]
-      rw [BitString.highBits_apply_testBit addr.isLt, he]
-    · let j : Fin w := ⟨i.val - (w + 2), by
-        have bound := i.isLt
-        simp only [EventOutput.probeWidth] at bound
-        omega⟩
-      have hi : i = (Fin.natAdd (w + 1) j).succ := Fin.ext (by
-        simp only [Fin.val_succ, Fin.val_natAdd, j]
-        omega)
-      have he : j.rev.val = w + 1 + w - i.val := by
-        simp only [Fin.val_rev, j]
-        omega
-      simp only [expectedBit, h0, ha, ↓reduceIte]
-      rw [show (WordRAM.Probe.probeBits tag addr payload i) = BitString.highBits w payload j
-        from hi ▸ (by simp only [WordRAM.Probe.probeBits, Fin.cons_succ, Fin.append_right])]
-      rw [BitString.highBits_apply_testBit payload.isLt, he]
+  refine Fin.cases ?_ (fun k => Fin.addCases (fun j => ?_) (fun j => ?_) k) i
+  · simp only [expectedBit, Fin.val_zero, ↓reduceIte, WordRAM.Probe.probeBits, Fin.cons_zero]
+  · simp only [expectedBit, Fin.val_succ, Fin.val_castAdd, Nat.add_eq_zero_iff, one_ne_zero,
+      and_false, ↓reduceIte, show j.val + 1 < w + 2 by omega, WordRAM.Probe.probeBits,
+      Fin.cons_succ, Fin.append_left, BitString.highBits_apply_testBit addr.isLt, Fin.val_rev]
+  · simp only [expectedBit, Fin.val_succ, Fin.val_natAdd, Nat.add_eq_zero_iff, one_ne_zero,
+      and_false, ↓reduceIte, show ¬ w + 1 + j.val + 1 < w + 2 by omega, WordRAM.Probe.probeBits,
+      Fin.cons_succ, Fin.append_right, BitString.highBits_apply_testBit payload.isLt, Fin.val_rev,
+      show w + 1 + w - (w + 1 + j.val + 1) = w - (j.val + 1) by omega]
 
 private def Fixed (w atProbe : ℕ) (tag : Bool) (addr payload : ℕ) (x : Data 14) :=
   ∀ j : Fin 14, 1 ≤ j.val → j.val ≤ 8 →
@@ -239,17 +213,8 @@ private theorem step {m w atProbe n addr payload : ℕ} {tag : Bool} (x : Data 1
         x.regs verdict else 0 := by
   have arg (j : Fin 14) (h₁ : 1 ≤ j.val := by decide) (h₂ : j.val ≤ 8 := by decide) :
       x.regs j = (initial w atProbe tag addr payload x.mem).regs j := fixed j h₁ h₂
-  have r1 : x.regs limit = EventOutput.probeWidth w := arg limit
-  have r2 : x.regs afterAddress = w + 2 := arg afterAddress
-  have r3 : x.regs base = atProbe := arg base
-  have r4 : x.regs isWrite = tag.toNat := arg isWrite
-  have r5 : x.regs a = addr := arg a
-  have r6 : x.regs data = payload := arg data
-  have r7 : x.regs zero = 0 := arg zero
-  have r8 : x.regs one = 1 := arg one
-  let width := EventOutput.probeWidth w
-  have width_eq : width = w + 1 + w + 1 := rfl
-  have hfit (i : ℕ) (hi : i ≤ width) : Fits m i := hr.of_le (by omega)
+  have width_eq : EventOutput.probeWidth w = w + 1 + w + 1 := rfl
+  have hfit (i : ℕ) (hi : i ≤ EventOutput.probeWidth w) : Fits m i := hr.of_le (by omega)
   have hAdr := hr.of_le (Nat.add_le_add_left hn.le atProbe)
   have hN := hfit (n + 1) (by omega)
   have hShift (word t : ℕ) (h : Fits m word) : Fits m (word >>> t) :=
@@ -259,26 +224,26 @@ private theorem step {m w atProbe n addr payload : ℕ} {tag : Bool} (x : Data 1
   have hTest (word t : ℕ) : Fits m (word.testBit t).toNat :=
     hfit _ (by have := Bool.toNat_le (word.testBit t); omega)
   by_cases h0 : n = 0
-  · have hIndex : x.regs index = 0 := hx.trans h0
-    have hbase : Fits m atProbe := hr.of_le (Nat.le_add_right ..)
-    have hInc := hfit 1 (by omega)
-    wram_exec [body, reference, hIndex, r3, r4, r7, r8, hbase, hInc, fits_zero m] <;>
+  · wram_exec [body, reference, show x.regs index = 0 from hx.trans h0,
+      show x.regs base = atProbe from arg base, show x.regs isWrite = tag.toNat from arg isWrite,
+      show x.regs zero = 0 from arg zero, show x.regs one = 1 from arg one,
+      hr.of_le (Nat.le_add_right ..), hfit 1 (by omega), fits_zero m] <;>
       wram_simp [expectedBit, h0, Nat.add_zero, hc]
   · by_cases hb : n < w + 2
-    · have hn' : n ≤ w + 1 := by omega
-      have hk := hfit (w + 1) (by omega)
-      have hs := hfit (w + 1 - n) (by omega)
-      have hsh := hShift addr (w + 1 - n) ha
-      have hNorm : w + 2 - 1 = w + 1 := by omega
-      wram_exec [body, reference, digit, hx, r2, r3, r5, r7, r8, hAdr, hN, h0, hb, hn', hk, hs,
-        hsh, hNorm, hTest, low, fits_zero m] <;>
+    · have hNorm : w + 2 - 1 = w + 1 := by omega
+      wram_exec [body, reference, digit, hx, show x.regs afterAddress = w + 2 from arg afterAddress,
+        show x.regs base = atProbe from arg base, show x.regs a = addr from arg a,
+        show x.regs zero = 0 from arg zero, show x.regs one = 1 from arg one, hAdr, hN, h0, hb,
+        show n ≤ w + 1 by omega, hfit (w + 1) (by omega), hfit (w + 1 - n) (by omega),
+        hShift addr (w + 1 - n) ha, hNorm, hTest, low, fits_zero m] <;>
         wram_simp [expectedBit, h0, hb, hc]
-    · have hn' : n ≤ w + 1 + w := by omega
-      have hk := hfit (w + 1 + w) (by omega)
-      have hs := hfit (w + 1 + w - n) (by omega)
-      have hsh := hShift payload (w + 1 + w - n) hv
-      wram_exec [body, reference, digit, hx, r1, r2, r3, r6, r7, r8, hAdr,
-        hN, h0, hb, hn', hk, hs, hsh, hTest, low, fits_zero m] <;>
+    · wram_exec [body, reference, digit, hx,
+        show x.regs limit = EventOutput.probeWidth w from arg limit,
+        show x.regs afterAddress = w + 2 from arg afterAddress,
+        show x.regs base = atProbe from arg base, show x.regs data = payload from arg data,
+        show x.regs zero = 0 from arg zero, show x.regs one = 1 from arg one, hAdr, hN, h0, hb,
+        show n ≤ w + 1 + w by omega, hfit (w + 1 + w) (by omega), hfit (w + 1 + w - n) (by omega),
+        hShift payload (w + 1 + w - n) hv, hTest, low, fits_zero m] <;>
         wram_simp [expectedBit, h0, hb, hc]
 
 /-- The scan checks an entire occupied probe field in linear time. It leaves the
@@ -338,16 +303,9 @@ abbrev verdict : Fin 26 := Fin.natAdd 12 Check.verdict
 private theorem expected_bounds (w status : ℕ) (packet : Packet) :
     (expected w status packet).address ≤ 2 ^ w ∧ (expected w status packet).value < 2 ^ w := by
   have hp := Nat.two_pow_pos w
-  unfold expected
-  by_cases hs : status = 0
-  · simp only [hs, ↓reduceIte]
-    split_ifs <;> simp only [WordRAM.Probe.address, WordRAM.Probe.value, EventOutput.idleProbe]
-    · exact ⟨(Nat.mod_lt _ hp).le, Nat.mod_lt _ hp⟩
-    · exact ⟨(Nat.mod_lt _ hp).le, Nat.mod_lt _ hp⟩
-    · exact ⟨le_rfl, hp⟩
-  · simpa only [hs, ↓reduceIte, Nat.zero_ne_add_one, EventOutput.idleProbe,
-      WordRAM.Probe.address, WordRAM.Probe.value] using (show 2 ^ w ≤ 2 ^ w ∧ 0 < 2 ^ w
-        from ⟨le_rfl, hp⟩)
+  dsimp only [expected]
+  split_ifs <;> simp [WordRAM.Probe.address, WordRAM.Probe.value, EventOutput.idleProbe,
+    hp, Nat.mod_lt _ hp, (Nat.mod_lt _ hp).le]
 
 /-- Formatting and all raw bit comparisons run on one shared dirty memory, in
 linear time at the simulated word width. -/
@@ -362,30 +320,18 @@ theorem exec {m w : ℕ} (atProbe status : ℕ) (packet : Packet) (mem : ℕ →
   let p := expected w status packet
   have hi : formatter.Injective := Fin.castAdd_injective _ _
   have hj : scanner.Injective := Fin.natAdd_injective _ _
-  have disj (i : Fin 12) (j : Fin 14) : formatter i ≠ scanner j := by
-    intro h
-    have he := congrArg Fin.val h
-    change i.val = 12 + j.val at he
-    have := i.isLt
-    omega
-  have view : x.comap formatter = Probe.initial w status packet mem := by
-    apply Data.ext
-    · funext j
-      simp only [x, initial, BucketLaunch.pair, Data.comap_regs, Fin.addCases_left]
-    · rfl
+  have disj (i : Fin 12) (j : Fin 14) : formatter i ≠ scanner j := fun h => by
+    have := congrArg Fin.val h; dsimp [formatter, scanner] at this; omega
+  have view : x.comap formatter = Probe.initial w status packet mem :=
+    Data.ext (funext fun j => by simp [x, initial, BucketLaunch.pair]) rfl
   obtain ⟨a, ha, ham, hbit, ho⟩ :=
     exec_from packet (Probe.initial w status packet mem) (fun _ _ => rfl) wide
-  have fields : a.regs address = p.address ∧ a.regs value = p.value ∧
+  have ⟨hA, hV, hT⟩ : a.regs address = p.address ∧ a.regs value = p.value ∧
       a.regs writeFlag = p.isWrite.toNat := by
-    change output a = p at ho
-    by_cases h : a.regs writeFlag = 1
-    · rw [output, ite_eq_left h] at ho
-      rw [← ho]
-      exact ⟨rfl, rfl, h⟩
-    · rw [output, ite_eq_right h] at ho
-      rw [← ho]
-      exact ⟨rfl, rfl, by change a.regs writeFlag = 0; omega⟩
-  obtain ⟨hA, hV, hT⟩ := fields
+    change output a = p at ho; unfold output at ho
+    split_ifs at ho with h <;> rw [← ho] <;>
+      exact ⟨rfl, rfl, by
+        simp only [WordRAM.Probe.isWrite, Bool.toNat_true, Bool.toNat_false]; omega⟩
   let b := a.extend formatter x
   have runB : ExecWithin m (Probe.code.rename formatter) x b 10 := (view.symm ▸ ha).rename hi
   have ba : b.regs (formatter address) = p.address :=
@@ -396,16 +342,11 @@ theorem exec {m w : ℕ} (atProbe status : ℕ) (packet : Packet) (mem : ℕ →
     (Data.extend_regs_of_eq hi a x _ _ rfl).trans hT
   let c := ((b.set (scanner Check.isWrite) p.isWrite.toNat).set
     (scanner Check.a) p.address).set (scanner Check.data) p.value
-  have runC : ExecWithin m pass b c 3 := by
-    apply WP.execWithin
-    wram_exec [pass, ba, bv, bt]
-    rfl
-  have keep : b.comap scanner = Check.geometry w atProbe mem := by
-    apply Data.ext
-    · funext j
+  have runC : ExecWithin m pass b c 3 := by apply WP.execWithin; wram_exec [pass, ba, bv, bt]; rfl
+  have keep : b.comap scanner = Check.geometry w atProbe mem :=
+    Data.ext (funext fun j => by
       rw [Data.comap_regs, Data.extend_regs_of_forall_ne a x _ (fun i => disj i j)]
-      simp only [x, initial, BucketLaunch.pair, Fin.addCases_right]
-    · exact ham
+      simp only [x, initial, BucketLaunch.pair, Fin.addCases_right]) ham
   have readback : c.comap scanner = Check.initial w atProbe p.isWrite p.address p.value mem := by
     dsimp only [c]
     rw [Data.comap_set hj, Data.comap_set hj, Data.comap_set hj, keep, Check.initial]
@@ -419,17 +360,14 @@ theorem exec {m w : ℕ} (atProbe status : ℕ) (packet : Packet) (mem : ℕ →
   let y := d.extend scanner c
   have runY : ExecWithin m (Check.code.rename scanner) c y
       (16 * EventOutput.probeWidth w + 2) := (readback.symm ▸ hd).rename hj
-  have hy : y.regs verdict = d.regs Check.verdict :=
-    Data.extend_regs_of_eq hj d c _ _ rfl
+  have hy : y.regs verdict = d.regs Check.verdict := Data.extend_regs_of_eq hj d c _ _ rfl
   have he : bits w p = WordRAM.Probe.probeBits p.isWrite ad vl := by
     unfold bits
-    have ea : Fin.ofNat (2 ^ (w + 1)) p.address = ad :=
-      Fin.ext (by simp only [ad, Fin.val_ofNat, Nat.mod_eq_of_lt ha'])
-    have ev : Fin.ofNat (2 ^ w) p.value = vl :=
-      Fin.ext (by simp only [vl, Fin.val_ofNat, Nat.mod_eq_of_lt hPayload])
-    rw [ea, ev]
-  refine ⟨y, (runB.seq (runC.seq runY)).mono (by omega), hdm, hy ▸ hdb, ?_⟩
-  rw [hy, hdv, he]
+    rw [show Fin.ofNat (2 ^ (w + 1)) p.address = ad from
+        Fin.ext (by simp [ad, Nat.mod_eq_of_lt ha']),
+      show Fin.ofNat (2 ^ w) p.value = vl from
+        Fin.ext (by simp [vl, Nat.mod_eq_of_lt hPayload])]
+  exact ⟨y, (runB.seq (runC.seq runY)).mono (by omega), hdm, hy ▸ hdb, by rw [hy, hdv, he]⟩
 
 /-- The native probe test reads the exact prefix of the occupied terminal event,
 with a single clock and full memory preservation. -/
@@ -460,19 +398,14 @@ theorem physical_exec {h low r k w base m : ℕ} (v : Position h) (o : Offset lo
       Fin.val_castAdd, Fin.val_natAdd, Nat.add_assoc] using hb
   obtain ⟨y, hy, hm, hb, hv⟩ := exec probeAt status packet mem wide room
   refine ⟨y, hy, hm, hb, hv.trans ?_⟩
-  let e := eventPart tick
-  have he : Fin.append raw (e ∘ Fin.natAdd (EventOutput.probeWidth w)) = e := by
-    funext b
-    refine Fin.addCases (fun j => ?_) (fun j => ?_) b
-    · simp only [Fin.append_left, raw, e, Function.comp_apply]
-    · simp only [Fin.append_right, Function.comp_apply]
-  have ht : (List.ofFn e).take (EventOutput.probeWidth w) = List.ofFn raw := by
-    conv_lhs => rw [← he]
-    rw [List.ofFn_fin_append, List.take_left' (List.length_ofFn (f := raw))]
+  have ht : (List.ofFn (eventPart tick)).take (EventOutput.probeWidth w) = List.ofFn raw :=
+    List.ext_getElem
+      (by simp only [List.length_take, List.length_ofFn, EventOutput.outputWidth,
+        Nat.min_eq_left (Nat.le_add_right _ 3)])
+      fun i hi _ => by
+        simp only [List.getElem_take, List.getElem_ofFn, raw, Function.comp_apply, Fin.castAdd_mk]
   rw [ht, format_prefix, List.ofFn_inj]
-  have inj : Function.Injective Bool.toNat := by
-    intro a b h
-    cases a <;> cases b <;> first | rfl | contradiction
+  have inj : Function.Injective Bool.toNat := fun a b => by cases a <;> cases b <;> decide
   simp only [read, inj.eq_iff, funext_iff]
 
 end Verify

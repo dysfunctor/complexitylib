@@ -109,11 +109,8 @@ def bucketLaunchScalars (h low t k w adviceLength lane : ℕ) : Fin 41 → ℕ :
 
 private theorem append_comp {m n : ℕ} {α β : Type} (f : α → β)
     (a : Fin m → α) (b : Fin n → α) :
-    f ∘ Fin.append a b = Fin.append (f ∘ a) (f ∘ b) := by
-  funext i
-  refine Fin.addCases (fun x => ?_) (fun x => ?_) i
-  · simp only [Function.comp_apply, Fin.append_left]
-  · simp only [Function.comp_apply, Fin.append_right]
+    f ∘ Fin.append a b = Fin.append (f ∘ a) (f ∘ b) :=
+  funext <| Fin.addCases (fun _ => by simp) (fun _ => by simp)
 
 section Readback
 
@@ -206,16 +203,12 @@ theorem bucketLaunchScalars_head (i : Fin 177) :
     change (Scalars ∘ bucketLaunchSources) (Fin.castAdd 14 j) = _
     rw [bucketLaunchSources, append_comp, Fin.append_left]
     refine (congrFun eq j).trans ?_
-    have index : Fin.castAdd 1759 (Fin.castAdd 14 j) =
-        Fin.castAdd 201 (Fin.castAdd 1572 j) := Fin.ext rfl
-    rw [index]
+    rw [show Fin.castAdd 1759 (Fin.castAdd 14 j) = Fin.castAdd 201 (Fin.castAdd 1572 j) from
+      Fin.ext rfl]
     simp only [retainedBucketHead, NativeWeightedBucket.initialWith, BucketReplay.initialWith,
       BucketLaunch.pair, Fin.addCases_left]
-  · have index : Fin.castAdd 1759 (Fin.natAdd 163 j) =
-        Fin.castAdd 201 (Fin.natAdd 163
-          (Fin.castAdd 480 (Fin.castAdd 544 (Fin.castAdd 534 j)))) := Fin.ext rfl
-    rw [index]
-    change Scalars (bucketLaunchSources (Fin.natAdd 163 j)) = _
+  · rw [show Fin.castAdd 1759 (Fin.natAdd 163 j) = Fin.castAdd 201 (Fin.natAdd 163
+      (Fin.castAdd 480 (Fin.castAdd 544 (Fin.castAdd 534 j)))) from Fin.ext rfl]
     rw [bucketLaunchSources, Fin.append_right]
     simp only [retainedBucketHead, NativeWeightedBucket.initialWith, BucketReplay.initialWith,
       Bucket.initialWith, BucketLaunch.pair, Fin.addCases_left, Fin.addCases_right]
@@ -335,29 +328,10 @@ theorem bucketGeometryScalars_exact :
       (Fin.append operandSources (Fin.append operandSources slotSources))))
       (Fin.append actionSources arithmeticSources)) = _
   simp only [append_comp, geometryRows_eq, geometryHeader_eq, geometryOperand_eq,
-    geometrySlot_eq, geometryAction_eq, geometryArithmetic_eq]
-  simp only [Geometry.selectInputWith, Geometry.initialWith, Prepare.initialWith,
-    Prepare.gatherInputWith, Prepare.gathered, Datapath.Install.template, Datapath.initial,
-    pair_regs]
+    geometrySlot_eq, geometryAction_eq, geometryArithmetic_eq, Geometry.selectInputWith,
+    Geometry.initialWith, Prepare.initialWith, Prepare.gatherInputWith, Prepare.gathered,
+    Datapath.Install.template, Datapath.initial, pair_regs]
   rfl
-
-/-- The geometry written once for the column traversal occupies offsets 177 through 371. -/
-theorem bucketGeometryScalars_head (i : Fin 195) :
-    Keys (bucketGeometrySources i) =
-      retainedBucketHead t k v advice low (Fin.natAdd 177 (Fin.castAdd 1564 i)) := by
-  refine (congrFun (bucketGeometryScalars_exact v low t k advice) i).trans ?_
-  have index : Fin.natAdd 177 (Fin.castAdd 1564 i) =
-      Fin.castAdd 201 (Fin.natAdd 163 (Fin.castAdd 480 (Fin.castAdd 544
-        (Fin.natAdd 4 (Fin.natAdd 6 (Fin.castAdd 267 (Fin.natAdd 4
-          (Fin.castAdd 40 (Fin.castAdd 30 (Fin.castAdd 2 i)))))))))) := by
-    apply Fin.ext
-    change 177 + i.val = 163 + (4 + (6 + (4 + i.val)))
-    omega
-  rw [index]
-  simp only [retainedBucketHead, NativeWeightedBucket.initialWith, BucketReplay.initialWith,
-    Bucket.initialWith, AllColumns.initialWith, AllColumns.seedWith, OffsetSweep.columnInitialWith,
-    OffsetSweep.initial, ColumnReplay.stepInitialWith, ColumnReplay.initial, ColumnReplay.geometry,
-    BucketLaunch.pair, Fin.addCases_left, Fin.addCases_right]
 
 open WordRAM.RegisterTrace.Compiler.RowAdjacency
 
@@ -377,80 +351,74 @@ private def columnTailSources : Fin 72 → Fin 41 :=
 def bucketColumnTemplateSources : Fin 267 → Fin 41 :=
   Fin.append bucketGeometrySources columnTailSources
 
-private theorem columnReader_eq :
+private theorem columnReader_eq (mem : ℕ → ℕ) :
     Keys ∘ columnReaderSources =
-      (ColumnInput.FromRow.initial 115 k w 0 0 0 0 0 115 (fun _ => 0)).regs := by
-  funext i
-  fin_cases i <;> rfl
+      (ColumnInput.FromRow.initial 115 k w 0 0 0 0 0 115 mem).regs := by
+  funext i; fin_cases i <;> rfl
 
 -- Each comparison word reduces through its nested successor and word-reader register banks.
-private theorem columnComparison_eq :
+private theorem columnComparison_eq (mem : ℕ → ℕ) :
     Keys ∘ columnComparisonSources =
-      (Normalize.initial 115 k 0 (fun _ => 0) (fun _ => 0)).regs := by
+      (Normalize.initial 115 k 0 (fun _ => 0) mem).regs := by
+  funext i; fin_cases i <;> first | rfl | exact (Nat.zero_add k).symm
+
+/-- Reassociate a four-block `Fin.append` for concrete sizes `195, 2, 30, 40`. -/
+private theorem append_reassoc4 {α : Type} (f : Fin 195 → α) (g : Fin 2 → α)
+    (h : Fin 30 → α) (l : Fin 40 → α) :
+    Fin.append f (Fin.append (Fin.append g h) l) =
+      Fin.append (Fin.append (Fin.append f g) h) l := by
   funext i
-  fin_cases i <;> first | rfl | exact (Nat.zero_add k).symm
+  refine Fin.addCases (m := 195) (n := 72) (fun j => ?_) (fun j => ?_) i
+  · rw [Fin.append_left, show Fin.castAdd 72 j = Fin.castAdd 40 (Fin.castAdd 30 (Fin.castAdd 2 j))
+      from Fin.ext rfl]
+    simp only [Fin.append_left]
+  · refine Fin.addCases (m := 32) (n := 40) (fun x => ?_) (fun x => ?_) j
+    · refine Fin.addCases (m := 2) (n := 30) (fun q => ?_) (fun q => ?_) x
+      · rw [Fin.append_right, Fin.append_left, Fin.append_left,
+          show Fin.natAdd 195 (Fin.castAdd 40 (Fin.castAdd 30 q)) =
+            Fin.castAdd 40 (Fin.castAdd 30 (Fin.natAdd 195 q)) from Fin.ext rfl]
+        simp only [Fin.append_left, Fin.append_right]
+      · rw [Fin.append_right, Fin.append_left, Fin.append_right,
+          show Fin.natAdd 195 (Fin.castAdd 40 (Fin.natAdd 2 q)) =
+            Fin.castAdd 40 (Fin.natAdd 197 q) from Fin.ext (by dsimp; omega)]
+        simp only [Fin.append_left, Fin.append_right]
+    · rw [Fin.append_right, Fin.append_right,
+        show Fin.natAdd 195 (Fin.natAdd 32 x) = Fin.natAdd 227 x from Fin.ext (by dsimp; omega),
+        Fin.append_right]
 
 /-- The 267-word template includes the exact 195-word shared geometry and the original
 column-specific comparison and reader banks. -/
 theorem bucketColumnTemplateScalars_exact :
     Keys ∘ bucketColumnTemplateSources =
       (ColumnReplay.stepInitialWith Fetch L 0 k w (.status : Column 115) (fun _ => 0)).regs := by
-  funext i
-  refine Fin.addCases (m := 195) (n := 72) (fun j => ?_) (fun j => ?_) i
-  · simp only [Function.comp_apply, bucketColumnTemplateSources, Fin.append_left]
-    refine (congrFun (bucketGeometryScalars_exact v low t k advice) j).trans ?_
-    have idx : Fin.castAdd 72 j = Fin.castAdd 40 (Fin.castAdd 30 (Fin.castAdd 2 j)) :=
-      Fin.ext rfl
-    rw [idx]
-    simp only [ColumnReplay.stepInitialWith, ColumnReplay.initial, ColumnReplay.geometry,
-      BucketLaunch.pair, Fin.addCases_left]
-  · refine Fin.addCases (m := 32) (n := 40) (fun x => ?_) (fun x => ?_) j
-    · refine Fin.addCases (m := 2) (n := 30) (fun q => ?_) (fun q => ?_) x
-      · have idx : Fin.natAdd 195 (Fin.castAdd 40 (Fin.castAdd 30 q)) =
-            Fin.castAdd 40 (Fin.castAdd 30 (Fin.natAdd 195 q)) := Fin.ext rfl
-        simp only [Function.comp_apply, bucketColumnTemplateSources, columnTailSources,
-          Fin.append_right, Fin.append_left]
-        rw [idx]
-        simp only [ColumnReplay.stepInitialWith, ColumnReplay.initial, ColumnReplay.geometry,
-          BucketLaunch.pair, Fin.addCases_left, Fin.addCases_right]
-        fin_cases q <;> simp [bucketGeometryScalars, Fin.append, Fin.addCases, Column.index]
-      · have idx : Fin.natAdd 195 (Fin.castAdd 40 (Fin.natAdd 2 q)) =
-            Fin.castAdd 40 (Fin.natAdd 197 q) := by
-          apply Fin.ext
-          change 195 + (2 + q.val) = 197 + q.val
-          omega
-        simp only [Function.comp_apply, bucketColumnTemplateSources, columnTailSources,
-          Fin.append_right, Fin.append_left]
-        rw [idx]
-        simp only [ColumnReplay.stepInitialWith, ColumnReplay.initial, BucketLaunch.pair,
-          Fin.addCases_left, Fin.addCases_right]
-        exact congrFun (columnReader_eq v low t k advice) q
-    · have idx : Fin.natAdd 195 (Fin.natAdd 32 x) = Fin.natAdd 227 x := by
-        apply Fin.ext
-        change 195 + (32 + x.val) = 227 + x.val
-        omega
-      simp only [Function.comp_apply, bucketColumnTemplateSources, columnTailSources,
-        Fin.append_right]
-      rw [idx]
-      simp only [ColumnReplay.stepInitialWith, ColumnReplay.initial, BucketLaunch.pair,
-        Fin.addCases_right]
-      exact congrFun (columnComparison_eq v low t k advice) x
+  have h2 : Keys ∘ (![0, 31] : Fin 2 → Fin 41) = (![0, k] : Fin 2 → ℕ) :=
+    funext fun q => by fin_cases q <;> simp [bucketGeometryScalars, Fin.append, Fin.addCases]
+  simp only [ColumnReplay.stepInitialWith, ColumnReplay.initial, ColumnReplay.geometry,
+    ColumnReplay.colTemplate, ColumnReplay.cmpTemplate, ColumnInput.FromRow.registerIndex,
+    Column.index, pair_regs, Nat.zero_add, Nat.one_mul]
+  rw [bucketColumnTemplateSources, columnTailSources, append_comp, append_comp, append_comp,
+    append_reassoc4, bucketGeometryScalars_exact, columnReader_eq, columnComparison_eq, h2]
 
 /-- Read the complete chronological column template at its actual startup offsets. -/
 theorem bucketColumnTemplateScalars_head (i : Fin 267) :
     Keys (bucketColumnTemplateSources i) =
       retainedBucketHead t k v advice low (Fin.natAdd 177 (Fin.castAdd 1492 i)) := by
   refine (congrFun (bucketColumnTemplateScalars_exact v low t k advice) i).trans ?_
-  have index : Fin.natAdd 177 (Fin.castAdd 1492 i) =
+  rw [show Fin.natAdd 177 (Fin.castAdd 1492 i) =
       Fin.castAdd 201 (Fin.natAdd 163 (Fin.castAdd 480 (Fin.castAdd 544
-        (Fin.natAdd 4 (Fin.natAdd 6 (Fin.castAdd 267 (Fin.natAdd 4 i))))))) := by
-    apply Fin.ext
-    change 177 + i.val = 163 + (4 + (6 + (4 + i.val)))
-    omega
-  rw [index]
+        (Fin.natAdd 4 (Fin.natAdd 6 (Fin.castAdd 267 (Fin.natAdd 4 i))))))) from
+      Fin.ext (by dsimp; omega)]
   simp only [retainedBucketHead, NativeWeightedBucket.initialWith, BucketReplay.initialWith,
     Bucket.initialWith, AllColumns.initialWith, AllColumns.seedWith, OffsetSweep.columnInitialWith,
     OffsetSweep.initial, BucketLaunch.pair, Fin.addCases_left, Fin.addCases_right]
+
+/-- The geometry written once for the column traversal occupies offsets 177 through 371. -/
+theorem bucketGeometryScalars_head (i : Fin 195) :
+    Keys (bucketGeometrySources i) =
+      retainedBucketHead t k v advice low (Fin.natAdd 177 (Fin.castAdd 1564 i)) := by
+  rw [show Fin.castAdd 1564 i = Fin.castAdd 1492 (Fin.castAdd 72 i) from Fin.ext rfl]
+  simpa only [bucketColumnTemplateSources, Fin.append_left] using
+    bucketColumnTemplateScalars_head v low t k advice (Fin.castAdd 72 i)
 
 end GeometryReadback
 

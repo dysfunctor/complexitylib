@@ -157,38 +157,30 @@ theorem code_toDag_congr (s : DagState) (r₁ r₂ i : ℕ) :
 theorem toDag_wf {s : DagState} (h : s.Valid) (r : ℕ) : (s.toDag r).ChildrenEarlier := h.1
 
 theorem toDag_wiresBounded {s : DagState} (h : s.Valid) (r : ℕ) : (s.toDag r).WiresBounded := by
-  have hcode : ∀ i, (s.toDag r).code i = (s.toDag 0).code i := code_toDag_congr s r 0
-  have hin : ∀ i, (s.toDag r).inputs i = (s.toDag 0).inputs i := fun _ => rfl
+  have hcode : (s.toDag r).code = (s.toDag 0).code := funext (code_toDag_congr s r 0)
   obtain ⟨⟨h2, h3, h4, h5, hE, hJ⟩, h1, h6, h6', h7, h8⟩ := h.2
-  refine ⟨⟨fun i n d c hx => by rw [hin, hin, hcode]; exact h2 i n d c hx,
-    fun i n c d hx => by rw [hin, hin]; exact h3 i n c d hx,
-    fun i n k c hx => by rw [hin]; exact h4 i n k c hx,
-    fun i n p a b hx => by rw [hin, hin]; exact h5 i n p a b hx,
-    fun i n op unit fam hx => by rw [hin]; exact hE i n op unit fam hx,
-    fun i n op unit k fam hx hk => by rw [hin, hcode]; exact hJ i n op unit k fam hx hk⟩,
-    fun i => by rw [hin, hcode]; exact h1 i, h6,
-    fun i n op unit fam hx => by rw [hin, hcode]; exact h6' i n op unit fam hx, h7, h8⟩
+  exact ⟨⟨fun i n d c hx => by rw [hcode]; exact h2 i n d c hx, h3, h4, h5, hE,
+    fun i n op unit k fam hx hk => by rw [hcode]; exact hJ i n op unit k fam hx hk⟩,
+    fun i => by rw [hcode]; exact h1 i, h6,
+    fun i n op unit fam hx => by rw [hcode]; exact h6' i n op unit fam hx, h7, h8⟩
 
 theorem toDag_realizes {s : DagState} {i n m : ℕ} {C : Circuit signature n m}
-    (h : s.Has i C) (r : ℕ) : (s.toDag r).Realizes i C := by
-  exact ⟨h.2.2.inputs, (code_toDag_congr s r 0 i).trans h.2.2.code⟩
+    (h : s.Has i C) (r : ℕ) : (s.toDag r).Realizes i C :=
+  ⟨h.2.2.inputs, (code_toDag_congr s r 0 i).trans h.2.2.code⟩
 
 /-! ### Generic `push` preservation of `WF` and `WiresBounded` -/
 
 theorem push_wf {s : DagState} (hWF : s.WF) {x : AugNode}
     (hch : ∀ j ∈ x.children, j < s.nodes.length) : (s.push x).1.WF := by
   intro i hi j hj
-  have hi' : i < (s.nodes ++ [x]).length := hi
-  have hj' : j ∈ (s.nodes ++ [x])[i].children := hj
+  dsimp only [toDag, push] at hi hj
   by_cases hilt : i < s.nodes.length
-  · rw [List.getElem_append_left hilt] at hj'
-    exact hWF i hilt j hj'
-  · have hlen : (s.nodes ++ [x]).length = s.nodes.length + 1 := by simp
-    have hieq : i = s.nodes.length := by omega
-    subst hieq
-    have hget : (s.nodes ++ [x])[s.nodes.length] = x := by simp
-    rw [hget] at hj'
-    exact hch j hj'
+  · rw [List.getElem_append_left hilt] at hj
+    exact hWF i hilt j hj
+  · have : i = s.nodes.length := by
+      simp only [List.length_append, List.length_singleton] at hi; omega
+    subst this
+    exact hch j (by simpa using hj)
 
 private theorem push_code_self {s : DagState} (hWF : s.WF) {x : AugNode}
     (hch : ∀ j ∈ x.children, j < s.nodes.length) :
@@ -201,162 +193,132 @@ private theorem push_inputs_self (s : DagState) (x : AugNode) :
     ((s.push x).1.toDag 0).inputs (s.push x).2 = x.inputs := by
   simp [Dag.inputs, toDag, push]
 
-private theorem push_wiresBounded_aux {s : DagState} (hV : s.Valid) {x : AugNode}
-    (hch : ∀ j ∈ x.children, j < s.nodes.length)
-    (hCB : CodeBounded x.inputs (x.eval (s.toDag 0).code))
-    (hComp : ∀ n d c, x = .comp n d c →
-      (s.toDag 0).inputs c = n ∧ (s.toDag 0).inputs d = ((s.toDag 0).code c).2.length)
-    (hApp : ∀ n c d, x = .append n c d → (s.toDag 0).inputs c = n ∧ (s.toDag 0).inputs d = n)
-    (hRep : ∀ n k c, x = .replicate n k c → (s.toDag 0).inputs c = n)
-    (hPar : ∀ n p a b, x = .parallel n p a b →
-      (s.toDag 0).inputs a = n ∧ (s.toDag 0).inputs b = p)
-    (hBal : ∀ n op unit k fam, x = .balanced n op unit k fam →
+/-- Constructor-specific wire compatibility condition for pushing `x` onto `s`. -/
+private def NodeCompat (s : DagState) : AugNode → Prop
+  | .comp n d c =>
+      (s.toDag 0).inputs c = n ∧ (s.toDag 0).inputs d = ((s.toDag 0).code c).2.length
+  | .append n c d => (s.toDag 0).inputs c = n ∧ (s.toDag 0).inputs d = n
+  | .replicate n _ c => (s.toDag 0).inputs c = n
+  | .parallel n p a b => (s.toDag 0).inputs a = n ∧ (s.toDag 0).inputs b = p
+  | .balanced n op unit k fam =>
       (s.toDag 0).inputs unit = n ∧
         (s.toDag 0).inputs op = ((s.toDag 0).code op).2.length + ((s.toDag 0).code op).2.length ∧
         (∀ t < k, CodeBounded n (DagCodeFamily.member fam t) ∧
-          (DagCodeFamily.member fam t).2.length = ((s.toDag 0).code op).2.length))
-    (hPi : ∀ n k fam, x = .pi n k fam → ∀ t < k, CodeBounded n (DagCodeFamily.member fam t))
-    (hSub : ∀ n m ρ, x = .subst n m ρ → ∀ o < m, ∀ p, DagSubstMap.subst ρ o = .inl p → p < n) :
-    (s.push x).1.WiresBounded := by
+          (DagCodeFamily.member fam t).2.length = ((s.toDag 0).code op).2.length)
+  | .pi n k fam => ∀ t < k, CodeBounded n (DagCodeFamily.member fam t)
+  | .subst n m ρ => ∀ o < m, ∀ p, DagSubstMap.subst ρ o = .inl p → p < n
+  | _ => True
+
+/-! ### Typed node-pushing lemmas (preserving `Valid` and producing `Has`) -/
+
+/-- A realization supplies the code bound; each constructor only needs child bounds
+and its `NodeCompat` check. -/
+private theorem push_of_realizes {s : DagState} (hV : s.Valid) {x : AugNode} {m : ℕ}
+    {C : Circuit signature x.inputs m}
+    (hch : ∀ j ∈ x.children, j < s.nodes.length)
+    (hR : ((s.push x).1.toDag 0).Realizes (s.push x).2 C)
+    (hcompat : NodeCompat s x) :
+    (s.push x).1.Valid ∧ (s.push x).1.Has (s.push x).2 C := by
   have hext := push_extends s x
   have hWF := hV.1
+  have hCB : CodeBounded x.inputs (x.eval (s.toDag 0).code) := by
+    rw [← push_code_self hWF hch, hR.code]; exact codeBounded_circuit _
   obtain ⟨⟨oldComp, oldApp, oldRep, oldPar, oldEmpty, oldJoin⟩, oldCode, oldBal, oldSingle, oldPi,
     oldSub⟩ := hV.2
-  have hget_lt : ∀ i, i < s.nodes.length →
-      ((s.push x).1.toDag 0).nodes[i]? = (s.toDag 0).nodes[i]? :=
-    fun i hi => hext.2 i hi
-  have hget_gt : ∀ i, s.nodes.length < i → ((s.push x).1.toDag 0).nodes[i]? = none := by
-    intro i hi
+  have hget_gt {i : ℕ} (hi : s.nodes.length < i) : ((s.push x).1.toDag 0).nodes[i]? = none := by
     rw [List.getElem?_eq_none]
-    simp only [toDag, push, List.length_append, List.length_singleton]
-    omega
-  -- A successful lookup is either old or the new node. In both cases all its
-  -- children lie in the old DAG, where their input widths and codes are known.
+    simp only [toDag, push, List.length_append, List.length_singleton]; omega
   have lookup {i : ℕ} {y : AugNode} (hy : ((s.push x).1.toDag 0).nodes[i]? = some y) :
-      (∀ j ∈ y.children, j < s.nodes.length) ∧
-        ((s.toDag 0).nodes[i]? = some y ∨ x = y) := by
+      (∀ j ∈ y.children, j < s.nodes.length) ∧ ((s.toDag 0).nodes[i]? = some y ∨ x = y) := by
     rcases lt_trichotomy i s.nodes.length with hlt | rfl | hgt
-    · rw [hget_lt i hlt] at hy
+    · rw [show ((s.push x).1.toDag 0).nodes[i]? = (s.toDag 0).nodes[i]? from hext.2 i hlt] at hy
       exact ⟨fun _ hj => lt_trans (hWF.lt hy hj) hlt, .inl hy⟩
     · have heq : x = y := Option.some.inj ((push_getElem?_self s x).symm.trans hy)
       exact ⟨heq ▸ hch, .inr heq⟩
-    · rw [hget_gt i hgt] at hy
-      cases hy
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [hget_gt hgt] at hy; cases hy
+  refine ⟨⟨push_wf hWF hch, ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩⟩,
+    push_lt s _, push_inputs_self s _, hR⟩
   · intro i n d c hx
     obtain ⟨hlt, h⟩ := lookup hx
     have hc := hlt c (by simp [DagNode.children])
     have hd := hlt d (by simp [DagNode.children])
     rw [hext.inputs_eq hc, hext.inputs_eq hd, hext.code_eq hWF c hc]
-    exact h.elim (oldComp i n d c) (hComp n d c)
+    exact h.elim (oldComp i n d c) fun e => by subst e; exact hcompat
   · intro i n c d hx
     obtain ⟨hlt, h⟩ := lookup hx
-    have hc := hlt c (by simp [DagNode.children])
-    have hd := hlt d (by simp [DagNode.children])
-    rw [hext.inputs_eq hc, hext.inputs_eq hd]
-    exact h.elim (oldApp i n c d) (hApp n c d)
+    rw [hext.inputs_eq (hlt c (by simp [DagNode.children])),
+      hext.inputs_eq (hlt d (by simp [DagNode.children]))]
+    exact h.elim (oldApp i n c d) fun e => by subst e; exact hcompat
   · intro i n k c hx
     obtain ⟨hlt, h⟩ := lookup hx
     rw [hext.inputs_eq (hlt c (by simp [DagNode.children]))]
-    exact h.elim (oldRep i n k c) (hRep n k c)
+    exact h.elim (oldRep i n k c) fun e => by subst e; exact hcompat
   · intro i n p a b hx
     obtain ⟨hlt, h⟩ := lookup hx
-    have ha := hlt a (by simp [DagNode.children])
-    have hb := hlt b (by simp [DagNode.children])
-    rw [hext.inputs_eq ha, hext.inputs_eq hb]
-    exact h.elim (oldPar i n p a b) (hPar n p a b)
+    rw [hext.inputs_eq (hlt a (by simp [DagNode.children])),
+      hext.inputs_eq (hlt b (by simp [DagNode.children]))]
+    exact h.elim (oldPar i n p a b) fun e => by subst e; exact hcompat
   · intro i n op unit fam hx
     obtain ⟨hlt, h⟩ := lookup hx
     rw [hext.inputs_eq (hlt unit (by simp [DagNode.children]))]
-    exact h.elim (oldEmpty i n op unit fam) fun e => (hBal n op unit 0 fam e).1
+    exact h.elim (oldEmpty i n op unit fam) fun e => by subst e; exact hcompat.1
   · intro i n op unit k fam hx hk
     obtain ⟨hlt, h⟩ := lookup hx
     have hop := hlt op (by simp [DagNode.children])
     rw [hext.inputs_eq hop, hext.code_eq hWF op hop]
-    exact h.elim (fun e => oldJoin i n op unit k fam e hk) fun e =>
-      ⟨(hBal n op unit k fam e).2.1, fun t ht => ((hBal n op unit k fam e).2.2 t ht).2⟩
+    exact h.elim (fun e => oldJoin i n op unit k fam e hk) fun e => by
+      subst e; exact ⟨hcompat.2.1, fun t ht => (hcompat.2.2 t ht).2⟩
   · intro i
     rcases lt_trichotomy i s.nodes.length with hlt | rfl | hgt
     · rw [hext.inputs_eq hlt, hext.code_eq hWF i hlt]; exact oldCode i
     · rw [← push_index s x, push_inputs_self, push_code_self hWF hch]; exact hCB
-    · rw [Dag.code_of_getElem?_eq_none _ (hget_gt i hgt)]
+    · rw [Dag.code_of_getElem?_eq_none _ (hget_gt hgt)]
       exact ⟨fun _ h => by simp [argWires] at h, fun _ h => by simp at h⟩
   · intro i n op unit k fam hx
-    exact (lookup hx).2.elim (oldBal i n op unit k fam) fun e t ht =>
-      ((hBal n op unit k fam e).2.2 t ht).1
+    exact (lookup hx).2.elim (oldBal i n op unit k fam) fun e => by
+      subst e; exact fun t ht => (hcompat.2.2 t ht).1
   · intro i n op unit fam hx
     obtain ⟨hlt, h⟩ := lookup hx
     have hop := hlt op (by simp [DagNode.children])
     rw [hext.inputs_eq hop, hext.code_eq hWF op hop]
-    exact h.elim (oldSingle i n op unit fam) fun e =>
-      ⟨(hBal n op unit 1 fam e).2.1, ((hBal n op unit 1 fam e).2.2 0 Nat.one_pos).2⟩
+    exact h.elim (oldSingle i n op unit fam) fun e => by
+      subst e; exact ⟨hcompat.2.1, (hcompat.2.2 0 Nat.one_pos).2⟩
   · intro i n k fam hx
-    exact (lookup hx).2.elim (oldPi i n k fam) (hPi n k fam)
+    exact (lookup hx).2.elim (oldPi i n k fam) fun e => by subst e; exact hcompat
   · intro i n m ρ hx
-    exact (lookup hx).2.elim (oldSub i n m ρ) (hSub n m ρ)
-
-/-! ### Typed node-pushing lemmas (preserving `Valid` and producing `Has`) -/
-
-/-- A realization supplies the code bound. Each constructor only needs its own
-child and wire compatibility checks. -/
-private theorem push_of_realizes {s : DagState} (hV : s.Valid) {x : AugNode} {m : ℕ}
-    {C : Circuit signature x.inputs m}
-    (hch : ∀ j ∈ x.children, j < s.nodes.length)
-    (hR : ((s.push x).1.toDag 0).Realizes (s.push x).2 C)
-    (wires : CodeBounded x.inputs (x.eval (s.toDag 0).code) → (s.push x).1.WiresBounded) :
-    (s.push x).1.Valid ∧ (s.push x).1.Has (s.push x).2 C := by
-  refine ⟨⟨push_wf hV.1 hch, wires ?_⟩, push_lt s _, push_inputs_self s _, hR⟩
-  rw [← push_code_self hV.1 hch, hR.code]
-  exact codeBounded_circuit _
+    exact (lookup hx).2.elim (oldSub i n m ρ) fun e => by subst e; exact hcompat
 
 theorem push_leaf {s : DagState} (hV : s.Valid) {n m : ℕ} (C : Circuit signature n m) :
     let res := s.push (.leaf n C.code)
-    res.1.Valid ∧ res.1.Has res.2 C := by
-  have hch : ∀ j ∈ (DagNode.leaf n C.code : AugNode).children, j < s.nodes.length := by
-    simp [DagNode.children]
-  refine push_of_realizes hV hch (Dag.realizes_leaf (push_getElem?_self s _)) ?_
-  intro hCB
-  apply push_wiresBounded_aux hV hch hCB <;> simp
+    res.1.Valid ∧ res.1.Has res.2 C :=
+  push_of_realizes hV (by simp [DagNode.children]) (Dag.realizes_leaf (push_getElem?_self s _))
+    trivial
 
 theorem push_wire_of_realizes {s : DagState} (hV : s.Valid) {n m : ℕ} (f : WireExpr)
     (C : Circuit signature n m)
     (hR : ((s.push (.wire n m f)).1.toDag 0).Realizes (s.push (.wire n m f)).2 C) :
     let res := s.push (.wire n m f)
-    res.1.Valid ∧ res.1.Has res.2 C := by
-  have hch : ∀ j ∈ (DagNode.wire n m f : AugNode).children, j < s.nodes.length := by
-    simp [DagNode.children]
-  refine push_of_realizes hV hch hR ?_
-  intro hCB
-  apply push_wiresBounded_aux hV hch hCB <;> simp
+    res.1.Valid ∧ res.1.Has res.2 C :=
+  push_of_realizes hV (by simp [DagNode.children]) hR trivial
 
 theorem push_wire {s : DagState} (hV : s.Valid) {n m : ℕ} (f : WireExpr) (g : Fin m → Fin n)
     (hg : ∀ i : Fin m, f.eval i.val = (g i).val) :
     let res := s.push (.wire n m f)
-    res.1.Valid ∧ res.1.Has res.2 (Circuit.wiring signature g) := by
-  exact push_wire_of_realizes hV f _ (Dag.realizes_wiring g (push_getElem?_self s _) hg)
+    res.1.Valid ∧ res.1.Has res.2 (Circuit.wiring signature g) :=
+  push_wire_of_realizes hV f _ (Dag.realizes_wiring g (push_getElem?_self s _) hg)
 
 theorem push_id {s : DagState} (hV : s.Valid) (n : ℕ) :
     let res := s.push (.wire n n WireExpr.idE)
     res.1.Valid ∧ res.1.Has res.2 (Circuit.id signature n) := by
-  have h := push_wire hV WireExpr.idE (id : Fin n → Fin n) (fun i => by simp)
-  simpa only [Circuit.id] using h
+  simpa only [Circuit.id] using push_wire hV WireExpr.idE (id : Fin n → Fin n) (fun _ => by simp)
 
 theorem push_subst_of_realizes {s : DagState} (hV : s.Valid) {n m : ℕ} (ρ : SubstExpr)
     (C : Circuit signature n m)
     (hR : ((s.push (.subst n m ρ)).1.toDag 0).Realizes (s.push (.subst n m ρ)).2 C)
     (hinl : ∀ o < m, ∀ p, ρ.eval o = .inl p → p < n) :
     let res := s.push (.subst n m ρ)
-    res.1.Valid ∧ res.1.Has res.2 C := by
-  have hch : ∀ j ∈ (DagNode.subst n m ρ : AugNode).children, j < s.nodes.length := by
-    simp [DagNode.children]
-  refine push_of_realizes hV hch hR ?_
-  intro hCB
-  apply push_wiresBounded_aux hV hch hCB
-  case hSub =>
-    intro _ _ _ heq
-    cases heq
-    exact hinl
-  all_goals simp
+    res.1.Valid ∧ res.1.Has res.2 C :=
+  push_of_realizes hV (by simp [DagNode.children]) hR hinl
 
 theorem push_subst {s : DagState} (hV : s.Valid) {n m : ℕ} (ρ : SubstExpr)
     (σ : Fin m → Fin n ⊕ Bool) (hσ : ∀ i : Fin m, ρ.eval i.val = (σ i).map Fin.val id) :
@@ -364,100 +326,65 @@ theorem push_subst {s : DagState} (hV : s.Valid) {n m : ℕ} (ρ : SubstExpr)
     res.1.Valid ∧ res.1.Has res.2 (substituteCircuit σ) := by
   refine push_subst_of_realizes hV ρ _ (Dag.realizes_subst σ (push_getElem?_self s _) hσ) ?_
   intro o ho p hp
-  have h := hσ ⟨o, ho⟩
-  rw [hp] at h
-  cases hs : σ ⟨o, ho⟩ with
-  | inl q =>
-    simp only [hs, Sum.map_inl, Sum.inl.injEq] at h
-    exact h ▸ q.isLt
-  | inr b => simp [hs] at h
+  have h := hp ▸ hσ ⟨o, ho⟩
+  cases hs : σ ⟨o, ho⟩ <;> simp_all
 
 theorem push_propagate {s : DagState} (hV : s.Valid) (count : ℕ) :
     let res := s.push (.propagate count)
-    res.1.Valid ∧ res.1.Has res.2 (propagateCircuit count) := by
-  have hch : ∀ j ∈ (DagNode.propagate count : AugNode).children, j < s.nodes.length := by
-    simp [DagNode.children]
-  refine push_of_realizes hV hch
-    (Dag.realizes_propagate (push_getElem?_self s _)) ?_
-  intro hCB
-  apply push_wiresBounded_aux hV hch hCB <;> simp
+    res.1.Valid ∧ res.1.Has res.2 (propagateCircuit count) :=
+  push_of_realizes hV (by simp [DagNode.children])
+    (Dag.realizes_propagate (push_getElem?_self s _)) trivial
 
 theorem push_comp {s : DagState} (hV : s.Valid) {n m p c d : ℕ}
     {C₁ : Circuit signature n m} {C₂ : Circuit signature m p}
     (hc : s.Has c C₁) (hd : s.Has d C₂) :
     let res := s.push (.comp n d c)
-    res.1.Valid ∧ res.1.Has res.2 (C₂.comp C₁) := by
-  have hch : ∀ j ∈ (DagNode.comp n d c : AugNode).children, j < s.nodes.length := by
-    simp [DagNode.children, hd.1, hc.1]
-  have hext := push_extends s (.comp n d c)
-  refine push_of_realizes hV hch
+    res.1.Valid ∧ res.1.Has res.2 (C₂.comp C₁) :=
+  let hext := push_extends s (.comp n d c)
+  push_of_realizes hV (by simp [DagNode.children, hd.1, hc.1])
     (Dag.realizes_comp (push_getElem?_self s _) hd.1 hc.1
-      (hext.has hV.1 hd).2.2 (hext.has hV.1 hc).2.2) ?_
-  intro hCB
-  apply push_wiresBounded_aux hV hch hCB <;>
-    simp [hc.2.1, hd.2.1, hc.2.2.code, Circuit.code]
+      (hext.has hV.1 hd).2.2 (hext.has hV.1 hc).2.2)
+    ⟨hc.2.1, by simp [hd.2.1, hc.2.2.code, Circuit.code]⟩
 
 theorem push_append {s : DagState} (hV : s.Valid) {n m p c d : ℕ}
     {C₁ : Circuit signature n m} {C₂ : Circuit signature n p}
     (hc : s.Has c C₁) (hd : s.Has d C₂) :
     let res := s.push (.append n c d)
-    res.1.Valid ∧ res.1.Has res.2 (C₁.append C₂) := by
-  have hch : ∀ j ∈ (DagNode.append n c d : AugNode).children, j < s.nodes.length := by
-    simp [DagNode.children, hc.1, hd.1]
-  have hext := push_extends s (.append n c d)
-  refine push_of_realizes hV hch
+    res.1.Valid ∧ res.1.Has res.2 (C₁.append C₂) :=
+  let hext := push_extends s (.append n c d)
+  push_of_realizes hV (by simp [DagNode.children, hc.1, hd.1])
     (Dag.realizes_append (push_getElem?_self s _) hc.1 hd.1
-      (hext.has hV.1 hc).2.2 (hext.has hV.1 hd).2.2) ?_
-  intro hCB
-  apply push_wiresBounded_aux hV hch hCB <;>
-    simp [hc.2.1, hd.2.1]
+      (hext.has hV.1 hc).2.2 (hext.has hV.1 hd).2.2)
+    ⟨hc.2.1, hd.2.1⟩
 
 theorem push_replicate {s : DagState} (hV : s.Valid) {n m c : ℕ} (k : ℕ)
     {C : Circuit signature n m} (hc : s.Has c C) :
     let res := s.push (.replicate n k c)
-    res.1.Valid ∧ res.1.Has res.2 (C.replicate k) := by
-  have hch : ∀ j ∈ (DagNode.replicate n k c : AugNode).children, j < s.nodes.length := by
-    simp [DagNode.children, hc.1]
-  have hext := push_extends s (.replicate n k c)
-  refine push_of_realizes hV hch
-    (Dag.realizes_replicate (push_getElem?_self s _) hc.1
-      (hext.has hV.1 hc).2.2) ?_
-  intro hCB
-  apply push_wiresBounded_aux hV hch hCB <;>
-    simp [hc.2.1]
+    res.1.Valid ∧ res.1.Has res.2 (C.replicate k) :=
+  let hext := push_extends s (.replicate n k c)
+  push_of_realizes hV (by simp [DagNode.children, hc.1])
+    (Dag.realizes_replicate (push_getElem?_self s _) hc.1 (hext.has hV.1 hc).2.2)
+    hc.2.1
 
 theorem push_parallel {s : DagState} (hV : s.Valid) {n m p q a b : ℕ}
     {A : Circuit signature n m} {B : Circuit signature p q}
     (ha : s.Has a A) (hb : s.Has b B) :
     let res := s.push (.parallel n p a b)
-    res.1.Valid ∧ res.1.Has res.2 (A.parallel B) := by
-  have hch : ∀ j ∈ (DagNode.parallel n p a b : AugNode).children, j < s.nodes.length := by
-    simp [DagNode.children, ha.1, hb.1]
-  have hext := push_extends s (.parallel n p a b)
-  refine push_of_realizes hV hch
+    res.1.Valid ∧ res.1.Has res.2 (A.parallel B) :=
+  let hext := push_extends s (.parallel n p a b)
+  push_of_realizes hV (by simp [DagNode.children, ha.1, hb.1])
     (Dag.realizes_parallel (push_getElem?_self s _) ha.1 hb.1
-      (hext.has hV.1 ha).2.2 (hext.has hV.1 hb).2.2) ?_
-  intro hCB
-  apply push_wiresBounded_aux hV hch hCB <;>
-    simp [ha.2.1, hb.2.1]
+      (hext.has hV.1 ha).2.2 (hext.has hV.1 hb).2.2)
+    ⟨ha.2.1, hb.2.1⟩
 
 theorem push_pi {s : DagState} (hV : s.Valid) {n k : ℕ} (fam : AugFamily)
     (cs : Fin k → Circuit signature n 1)
     (hc : ∀ t : Fin k, DagCodeFamily.member fam t.val = (cs t).code) :
     let res := s.push (.pi n k fam)
-    res.1.Valid ∧ res.1.Has res.2 (Circuit.pi cs) := by
-  have hch : ∀ j ∈ (DagNode.pi n k fam : AugNode).children, j < s.nodes.length := by
-    simp [DagNode.children]
-  refine push_of_realizes hV hch
-    (Dag.realizes_pi cs (push_getElem?_self s _) hc) ?_
-  intro hCB
-  apply push_wiresBounded_aux hV hch hCB
-  case hPi =>
-    intro _ _ _ heq t ht
-    cases heq
-    rw [hc ⟨t, ht⟩]
-    exact codeBounded_circuit _
-  all_goals simp
+    res.1.Valid ∧ res.1.Has res.2 (Circuit.pi cs) :=
+  push_of_realizes hV (by simp [DagNode.children])
+    (Dag.realizes_pi cs (push_getElem?_self s _) hc)
+    fun t ht => by rw [hc ⟨t, ht⟩]; exact codeBounded_circuit _
 
 theorem push_balanced {s : DagState} (hV : s.Valid) {n r k op unit : ℕ} (fam : AugFamily)
     {opC : Circuit signature (r + r) r} {unitC : Circuit signature n r}
@@ -465,24 +392,13 @@ theorem push_balanced {s : DagState} (hV : s.Valid) {n r k op unit : ℕ} (fam :
     (hop : s.Has op opC) (hunit : s.Has unit unitC)
     (hc : ∀ t : Fin k, DagCodeFamily.member fam t.val = (leaves t).code) :
     let res := s.push (.balanced n op unit k fam)
-    res.1.Valid ∧ res.1.Has res.2 (Circuit.balanced opC unitC (List.ofFn leaves)) := by
-  have hch : ∀ j ∈ (DagNode.balanced n op unit k fam : AugNode).children, j < s.nodes.length := by
-    simp [DagNode.children, hop.1, hunit.1]
-  have hext := push_extends s (.balanced n op unit k fam)
-  refine push_of_realizes hV hch
+    res.1.Valid ∧ res.1.Has res.2 (Circuit.balanced opC unitC (List.ofFn leaves)) :=
+  let hext := push_extends s (.balanced n op unit k fam)
+  push_of_realizes hV (by simp [DagNode.children, hop.1, hunit.1])
     (Dag.realizes_balanced leaves (push_getElem?_self s _) hop.1 hunit.1
-      (hext.has hV.1 hop).2.2 (hext.has hV.1 hunit).2.2 hc) ?_
-  intro hCB
-  apply push_wiresBounded_aux hV hch hCB
-  case hBal =>
-    intro _ _ _ _ _ heq
-    cases heq
-    refine ⟨hunit.2.1, ?_, fun t ht => ?_⟩
-    · rw [hop.2.1, hop.2.2.code]
-      simp [Circuit.code]
-    · rw [hc ⟨t, ht⟩, hop.2.2.code]
-      exact ⟨codeBounded_circuit _, by simp [Circuit.code]⟩
-  all_goals simp
+      (hext.has hV.1 hop).2.2 (hext.has hV.1 hunit).2.2 hc)
+    ⟨hunit.2.1, by simp [hop.2.1, hop.2.2.code, Circuit.code], fun t ht => by
+      rw [hc ⟨t, ht⟩, hop.2.2.code]; exact ⟨codeBounded_circuit _, by simp [Circuit.code]⟩⟩
 
 /-- Reindex a `Has` along an equality of input widths. -/
 theorem Has.congr_inputs {s : DagState} {i n n' m m' : ℕ}

@@ -67,19 +67,9 @@ theorem format_drop_probe (w status : ℕ) (packet : Packet) :
   have drop (b : Bool) (a v c : ℕ) :
       (encoded w b a v c).drop (probeWidth w) = BitString.lowBits 3 c := by
     let raw := b :: ((BitString.lowBits (w + 1) a).reverse ++ (BitString.lowBits w v).reverse)
-    change (raw ++ BitString.lowBits 3 c).drop (probeWidth w) = _
-    have h : raw.length = probeWidth w := by
-      simp only [raw, List.length_cons, List.length_append, List.length_reverse,
-        BitString.length_lowBits, probeWidth]
-    rw [← h, List.drop_append_length]
-  unfold format
-  by_cases hs : status = 0
-  · by_cases h6 : packet.mode = 6
-    · simp [hs, h6, drop]
-    · by_cases h8 : packet.mode = 8
-      · simp [hs, h8, drop]
-      · simp [hs, h6, h8, drop]
-  · simp [hs, drop]
+    exact List.drop_left' (by simp [raw, probeWidth] : raw.length = probeWidth w)
+  dsimp only [format]
+  split_ifs <;> rw [drop] <;> omega
 
 private theorem length_encoded (w : ℕ) (b : Bool) (a v c : ℕ) :
     (encoded w b a v c).length = outputWidth w := by simp [encoded, outputWidth, probeWidth]; omega
@@ -126,25 +116,16 @@ theorem runTape_uniform :
   have hw := (fst encUnary encUnary).comp hp
   have hk := (snd encUnary encUnary).comp hp
   have hbits := snd ep encBits
-  have hs := bitsToNat.comp (bitsTakeWithInput hbits hk)
   have hpacket := bitsDropWithInput hbits hk
   have hsiz := unary_add' hw (const 1)
   have hargs := bitsDropWithInput hpacket (const 4)
   have htail := bitsDropWithInput hargs hsiz
-  let decoded (x : (ℕ × ℕ) × List Bool) := unpack x.1.1 (x.2.drop x.1.2)
-  have hm : ComputableInPolyTime (fun x => (decoded x).mode) (encProd ep encBits) encNat := by
-    unfold decoded unpack
-    exact bitsToNat.comp (bitsTakeWithInput hpacket (const 4))
-  have ha : ComputableInPolyTime (fun x => (decoded x).a) (encProd ep encBits) encNat := by
-    unfold decoded unpack
-    exact bitsToNat.comp (bitsTakeWithInput hargs hsiz)
-  have hb : ComputableInPolyTime (fun x => (decoded x).b) (encProd ep encBits) encNat := by
-    unfold decoded unpack
-    exact bitsToNat.comp (bitsTakeWithInput htail hsiz)
-  have hc : ComputableInPolyTime (fun x => (decoded x).c) (encProd ep encBits) encNat := by
-    unfold decoded unpack
-    exact bitsToNat.comp (bitsDropWithInput htail hsiz)
-  exact format_uniform (packet := decoded) hw hs hm ha hb hc
+  exact format_uniform (packet := fun x : (ℕ × ℕ) × List Bool => unpack x.1.1 (x.2.drop x.1.2))
+    hw (bitsToNat.comp (bitsTakeWithInput hbits hk))
+    (bitsToNat.comp (bitsTakeWithInput hpacket (const 4)))
+    (bitsToNat.comp (bitsTakeWithInput hargs hsiz))
+    (bitsToNat.comp (bitsTakeWithInput htail hsiz))
+    (bitsToNat.comp (bitsDropWithInput htail hsiz))
 
 /-- Polynomial-time uniform circuits for the state-gated output of one tick. -/
 structure Family where
@@ -259,23 +240,15 @@ theorem eval_circuitry_event (emit : Family) (addr : AddressFamily) (sel : Selec
   have hs : result ∘ Fin.natAdd (t * ((r + 2) * 1)) =
       ((emitRow emit r w k).replicate t).eval interpretation
         ((join (actionClock addr family alu w k t h p) (rowAux (rowWidth r k) (w + 1) t)).eval
-          interpretation bits) := by
-    funext i
-    simp only [result, circuitry, bindEvents, Circuit.eval_comp, Circuit.eval_append,
-      Function.comp_apply, Fin.append_right]
-  have haux : BitString.block ((rowAux (rowWidth r k) (w + 1) t).eval interpretation bits) j =
-      Fin.append (packedRow y) (Fin.append (packedRow (ys j))
-        (Fin.append ((BitString.equivFin w).symm (xs j).2) (fun _ => (xs j).1))) :=
-    block_rowAux start ys xs j
-  simp only [hs, Circuit.eval_replicate, block_blockMap, block_join, haux]
-  rw [show Fin.append _ _ = comparisonRow
-    (BitString.block ((actionClock addr family alu w k t h p).eval interpretation bits) j)
-    y (ys j) (xs j) from rfl, eval_emitRow]
-  have hsig := actionClock_signals addr family alu h p xs start ys j
-  change tap (candidate y)
-    (BitString.block ((actionClock addr family alu w k t h p).eval interpretation bits) j) =
-      _ at hsig
-  rw [hsig]
+          interpretation bits) :=
+    funext fun _ => by
+      simp only [result, circuitry, bindEvents, Circuit.eval_comp, Circuit.eval_append,
+        Function.comp_apply, Fin.append_right]
+  simp only [hs, Circuit.eval_replicate, block_blockMap, block_join, bits,
+    block_rowAux start ys xs j]
+  exact (eval_emitRow emit _ y (ys j) (xs j)).trans
+    (congrArg (fun z => format w (y .status).val z.action)
+      (actionClock_signals addr family alu h p xs start ys j))
 
 /-- The event format depends only on the predecessor status and the active semantic packet.
 Inactive rows mask the packet, regardless of the value fetched at the reserved ROM address. -/
@@ -336,15 +309,8 @@ theorem eval_checkMemory_verdict {n checks t w : ℕ}
   rw [checkMemory, Circuit.eval_comp, Circuit.eval_append,
     show Fin.last (checks + t * outputWidth w) = Fin.natAdd (checks + t * outputWidth w) 0 from rfl,
     Fin.append_right, Circuit.eval_comp, Circuit.eval_wiring, Probe.eval_adviceTraceCheck]
-  have h : (Probe.readProbe (w + 1) w ∘
-      BitString.block (out.eval interpretation x ∘ probePins checks t w)) =
-      (fun j => Probe.readProbe (w + 1) w
-        (BitString.block (out.eval interpretation x ∘ Fin.natAdd checks) j ∘ Fin.castAdd 3)) := by
-    funext j
-    apply congrArg (Probe.readProbe (w + 1) w)
-    funext i
-    simp only [BitString.block_apply, Function.comp_apply, probePins, Equiv.symm_apply_apply]
-  rw [h]
+  apply Iff.of_eq; congr 4; funext j; apply congrArg (Probe.readProbe (w + 1) w); funext i
+  simp only [BitString.block_apply, Function.comp_apply, probePins, Equiv.symm_apply_apply]
 
 /-- The probe encoded in the leading wires of a physical event row. -/
 @[expose] def readProbe (w : ℕ) (bits : BitString (outputWidth w)) : Probe :=
@@ -385,12 +351,8 @@ private theorem decode_encoded {w : ℕ} (tag : Bool)
     simp only [Fin.cons_zero, Fin.cons_succ, List.ofFn_fin_append,
       ← highBits_list, ← BitString.lowBits_eq_ofFn_equivFin_symm]
   rw [hx]
-  have hl : Fin.append (Probe.probeBits tag addr value) ((BitString.equivFin 3).symm code) ∘
-      Fin.castAdd 3 = Probe.probeBits tag addr value := by funext i; simp
-  have hr : Fin.append (Probe.probeBits tag addr value) ((BitString.equivFin 3).symm code) ∘
-      Fin.natAdd (probeWidth w) = (BitString.equivFin 3).symm code := by funext i; simp
-  simp only [readProbe, readCommand, hl, hr, Equiv.apply_symm_apply, Probe.readProbe_probeBits,
-    and_self]
+  simp only [readProbe, readCommand, Function.comp_def, Fin.append_left, Fin.append_right,
+    Equiv.apply_symm_apply, Probe.readProbe_probeBits, and_self]
 
 private theorem decode_idle {w code : ℕ} (hc : code < 8) (bits : BitString (outputWidth w))
     (he : List.ofFn bits = encoded w false (2 ^ w) 0 code) :
@@ -407,20 +369,6 @@ theorem decode_inactive {w status : ℕ} (packet : Packet) (hs : status ≠ 0)
     simpa [format, hs] using hb
   exact decode_idle (by decide) bits he
 
-private theorem decode_read {w a v : ℕ} (ha : Fits w a) (hv : Fits w v)
-    (bits : BitString (outputWidth w)) (hb : List.ofFn bits = encoded w false a v 0) :
-    readProbe w bits = .read a v ∧ readCommand w bits = none := by
-  have ha' : a < 2 ^ (w + 1) := ha.trans (by rw [pow_succ]; have := Nat.two_pow_pos w; omega)
-  simpa only [Bool.false_eq_true, ite_false, Fin.val_zero, command] using
-    decode_encoded false ⟨a, ha'⟩ ⟨v, hv⟩ 0 bits hb
-
-private theorem decode_write {w a v : ℕ} (ha : Fits w a) (hv : Fits w v)
-    (bits : BitString (outputWidth w)) (hb : List.ofFn bits = encoded w true a v 0) :
-    readProbe w bits = .write a v ∧ readCommand w bits = none := by
-  have ha' : a < 2 ^ (w + 1) := ha.trans (by rw [pow_succ]; have := Nat.two_pow_pos w; omega)
-  simpa only [ite_true, Fin.val_zero, command] using
-    decode_encoded true ⟨a, ha'⟩ ⟨v, hv⟩ 0 bits hb
-
 /-- Remove the reserved no-operation probe to read the native access from this event row. -/
 @[expose] def readAccess (w : ℕ) (bits : BitString (outputWidth w)) : List Probe :=
   let p := readProbe w bits
@@ -431,29 +379,20 @@ theorem readAccess_idle {w : ℕ} {bits : BitString (outputWidth w)}
     (h : readProbe w bits = idleProbe w) : readAccess w bits = [] := by
   simp [readAccess, h, idleProbe, Probe.address]
 
-private theorem decode_active_read {w a v : ℕ} {bits : BitString (outputWidth w)}
-    (h : ∀ p ∈ [Probe.read a v], Fits w p.address ∧ Fits w p.value)
-    (hb : List.ofFn bits = encoded w false (a % 2 ^ w) v 0) :
-    readAccess w bits = [.read a v] ∧ (readCommand w bits).toList = [] ∧
-      (readProbe w bits).address ≠ 2 ^ w := by
+private theorem decode_active_access (tag : Bool) {w a v : ℕ} {bits : BitString (outputWidth w)}
+    (h : ∀ p ∈ [if tag then Probe.write a v else Probe.read a v],
+      Fits w p.address ∧ Fits w p.value)
+    (hb : List.ofFn bits = encoded w tag (a % 2 ^ w) v 0) :
+    readAccess w bits = [if tag then .write a v else .read a v] ∧
+      (readCommand w bits).toList = [] ∧
+      ((readProbe w bits).address = 2 ^ w → readProbe w bits = idleProbe w) := by
   obtain ⟨ha, hv⟩ := h _ (List.mem_singleton_self _)
-  change a < 2 ^ w at ha
-  change v < 2 ^ w at hv
-  rw [Nat.mod_eq_of_lt ha] at hb
-  obtain ⟨hr, hc⟩ := decode_read ha hv bits hb
-  simp [readAccess, hr, hc, Probe.address, Nat.ne_of_lt ha]
-
-private theorem decode_active_write {w a v : ℕ} {bits : BitString (outputWidth w)}
-    (h : ∀ p ∈ [Probe.write a v], Fits w p.address ∧ Fits w p.value)
-    (hb : List.ofFn bits = encoded w true (a % 2 ^ w) v 0) :
-    readAccess w bits = [.write a v] ∧ (readCommand w bits).toList = [] ∧
-      (readProbe w bits).address ≠ 2 ^ w := by
-  obtain ⟨ha, hv⟩ := h _ (List.mem_singleton_self _)
-  change a < 2 ^ w at ha
-  change v < 2 ^ w at hv
-  rw [Nat.mod_eq_of_lt ha] at hb
-  obtain ⟨hr, hc⟩ := decode_write ha hv bits hb
-  simp [readAccess, hr, hc, Probe.address, Nat.ne_of_lt ha]
+  have ha' : a < 2 ^ w := by cases tag <;> exact ha
+  have hv' : v < 2 ^ w := by cases tag <;> exact hv
+  have ha2 : a < 2 ^ (w + 1) := ha'.trans (by rw [pow_succ]; have := Nat.two_pow_pos w; omega)
+  rw [Nat.mod_eq_of_lt ha'] at hb
+  obtain ⟨hr, hc⟩ := decode_encoded tag ⟨a, ha2⟩ ⟨v, hv'⟩ 0 bits hb
+  cases tag <;> simp [readAccess, hr, hc, Probe.address, command, Nat.ne_of_lt ha']
 
 /-- A running packet with a valid bounded event decodes to its native access and command.
 A reserved-address read is possible only when the event has no access. -/
@@ -477,9 +416,7 @@ theorem decode_active {r w : ℕ} (packet : Packet) (s : Registers r) (arith : R
     conv at hb => rhs; norm_num [format]
     first
     | exact idle (by decide) hb
-    | obtain ⟨hp, hc, hne⟩ := decode_active_read (bits := bits) hf hb
-      exact ⟨hp, hc, fun h => False.elim (hne h)⟩
-    | obtain ⟨hp, hc, hne⟩ := decode_active_write (bits := bits) hf hb
-      exact ⟨hp, hc, fun h => False.elim (hne h)⟩
+    | exact decode_active_access false hf hb
+    | exact decode_active_access true hf hb
 
 end Cslib.WordRAM.RegisterTrace.Compiler.EventOutput
