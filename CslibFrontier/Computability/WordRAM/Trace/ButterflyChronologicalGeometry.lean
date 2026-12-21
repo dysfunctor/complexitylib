@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalPrepare
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyChronological
+import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.RegisterCopy
 import CslibFrontier.Computability.WordRAM.RegisterFrame
@@ -34,37 +35,45 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketLaunch
 
 /-- Updating a register in the left bank updates its paired register. -/
 theorem pair_set_left {r s : ℕ} (a : Data r) (b : Data s) (j : Fin r) (value : ℕ) :
-    (pair a b).set (Fin.castAdd s j) value = pair (a.set j value) b := by
-  apply Data.ext
-  · funext i
-    refine Fin.addCases (m := r) (n := s) (fun k => ?_) (fun k => ?_) i
-    · by_cases e : k = j
-      · subst k
-        simp only [Data.set_regs, pair, Function.update_self, Fin.addCases_left]
-      · have en := (Fin.castAdd_injective r s).ne e
-        simp only [Data.set_regs, Function.update_of_ne e, Function.update_of_ne en,
-          pair, Fin.addCases_left]
-    · have en : Fin.natAdd r k ≠ Fin.castAdd s j :=
-        (Fin.castAdd_ne_natAdd j k).symm
-      simp only [Data.set_regs, Function.update_of_ne en, pair, Fin.addCases_right]
-  · rfl
+    (pair a b).set (Fin.castAdd s j) value = pair (a.set j value) b :=
+  Data.ext (funext <| Fin.addCases
+    (fun _ => by simp [pair, Function.update_apply, (Fin.castAdd_injective r s).eq_iff])
+    (fun k => by simp [pair, Function.update_of_ne (Fin.castAdd_ne_natAdd j k).symm])) rfl
 
 /-- Updating a register in the right bank updates its paired register. -/
 theorem pair_set_right {r s : ℕ} (a : Data r) (b : Data s) (j : Fin s) (value : ℕ) :
-    (pair a b).set (Fin.natAdd r j) value = pair a (b.set j value) := by
-  apply Data.ext
-  · funext i
-    refine Fin.addCases (m := r) (n := s) (fun k => ?_) (fun k => ?_) i
-    · have en : Fin.castAdd s k ≠ Fin.natAdd r j :=
-        Fin.castAdd_ne_natAdd k j
-      simp only [Data.set_regs, Function.update_of_ne en, pair, Fin.addCases_left]
-    · by_cases e : k = j
-      · subst k
-        simp only [Data.set_regs, pair, Function.update_self, Fin.addCases_right]
-      · have en := (Fin.natAdd_injective s r).ne e
-        simp only [Data.set_regs, Function.update_of_ne e, Function.update_of_ne en,
-          pair, Fin.addCases_right]
-  · rfl
+    (pair a b).set (Fin.natAdd r j) value = pair a (b.set j value) :=
+  Data.ext (funext <| Fin.addCases
+    (fun k => by simp [pair, Function.update_of_ne (Fin.castAdd_ne_natAdd k j)])
+    (fun _ => by simp [pair, Function.update_apply, (Fin.natAdd_injective s r).eq_iff])) rfl
+
+/-- Projecting a pair onto its left bank recovers the left data. -/
+theorem pair_comap_left {r s : ℕ} (a : Data r) (b : Data s) :
+    (pair a b).comap (Fin.castAdd s) = a :=
+  Data.ext (funext fun _ => by simp [pair]) rfl
+
+/-- Projecting a pair with shared memory onto its right bank recovers the right data. -/
+theorem pair_comap_right {r s : ℕ} (a : Data r) (b : Data s) (hm : a.mem = b.mem) :
+    (pair a b).comap (Fin.natAdd r) = b :=
+  Data.ext (funext fun _ => by simp [pair]) hm
+
+/-- Extending a pair along an embedding into its left bank leaves the right bank unchanged. -/
+theorem extend_pair_left {r s t : ℕ} {f : Fin r → Fin s} (hf : f.Injective)
+    (a : Data r) (b : Data s) (c : Data t) :
+    a.extend (Fin.castAdd t ∘ f) (pair b c) = pair (a.extend f b) c := by
+  refine Data.ext (funext <| Fin.addCases (fun j => ?_) (fun j => ?_)) rfl
+  · by_cases h : ∃ k, f k = j
+    · obtain ⟨k, rfl⟩ := h
+      rw [Data.extend_regs_of_eq ((Fin.castAdd_injective s t).comp hf) a _ k
+        (Fin.castAdd t (f k)) rfl]
+      simp only [pair, Fin.addCases_left, Data.extend_regs_of_eq hf a _ k _ rfl]
+    · rw [Data.extend_regs_of_forall_ne (f := Fin.castAdd t ∘ f) a _ _
+        (fun k he => h ⟨k, Fin.castAdd_injective s t he⟩)]
+      simp only [pair, Fin.addCases_left,
+        Data.extend_regs_of_forall_ne a _ _ (fun k he => h ⟨k, he⟩)]
+  · rw [Data.extend_regs_of_forall_ne (f := Fin.castAdd t ∘ f) a _ _
+      (fun k => Fin.castAdd_ne_natAdd (f k) j)]
+    simp only [pair, Fin.addCases_right]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketLaunch
 
@@ -133,14 +142,12 @@ theorem exec_with {m r k w prev cur : ℕ} (dispatch : Fetch.Backend) (x : Data 
   let a := initialWith dispatch r k w x
   let stop := cur + ((r + 2) * k + (w + 1))
   let b := ((a.set firstPtr (prev + k)).set secondPtr (prev + k + k)).set slotPtr stop
-  have hp' : a.regs inPrev = prev := by
-    simpa only [a, initialWith, BucketLaunch.pair, Fin.addCases_left] using hp
-  have hc' : a.regs inCur = cur := by
-    simpa only [a, initialWith, BucketLaunch.pair, Fin.addCases_left] using hc
-  have hk' : a.regs inWidth = k := by
-    simpa only [a, initialWith, BucketLaunch.pair, Fin.addCases_left] using hk
-  have ht' : a.regs inTail = (r + 2) * k + (w + 1) := by
-    simpa only [a, initialWith, BucketLaunch.pair, Fin.addCases_left] using ht
+  have hL (j : Fin 18) : a.regs (control j) = x.regs j := by
+    simp only [a, initialWith, BucketLaunch.pair, Fin.addCases_left]
+  have hp' : a.regs inPrev = prev := (hL prevReg).trans hp
+  have hc' : a.regs inCur = cur := (hL curReg).trans hc
+  have hk' : a.regs inWidth = k := (hL kWord).trans hk
+  have ht' : a.regs inTail = (r + 2) * k + (w + 1) := (hL slotTail).trans ht
   have hFirst := hPrev.of_le (Nat.le_add_right (prev + k) k)
   have runA : ExecWithin m addresses a b 3 := by
     wram_exec [addresses, hp', hc', hk', ht', hFirst, hPrev, hSlot]
@@ -149,36 +156,23 @@ theorem exec_with {m r k w prev cur : ℕ} (dispatch : Fetch.Backend) (x : Data 
     fin_cases i <;>
       wram_simp [b, source, Prepare.pointerValue, stop, Nat.add_assoc] <;> first | exact hp' | rfl
   have inj : destination.Injective := by
-    change ∀ (i j : Fin 9), destination i = destination j → i = j
-    decide
-  have sh : (work : Fin 177 → Fin 195).Injective := Fin.natAdd_injective _ _
-  have hSrc (i : Fin 9) : (source i).val < 18 := by
-    fin_cases i <;> decide
-  have sep (i j : Fin 9) : source i ≠ destination j := by
-    intro e
-    have he := congrArg Fin.val e
-    change (source i).val = 18 + (Prepare.pointer j).val at he
-    have := hSrc i
-    omega
+    change ∀ (i j : Fin 9), destination i = destination j → i = j; decide
+  have sep (i j : Fin 9) : source i ≠ destination j := by fin_cases i <;> fin_cases j <;> decide
   obtain ⟨y, hy, hym, hInstall, hOther⟩ :=
     copyBank_exec (B := .exact) source destination slotPtr inj sep m b
-  refine ⟨y, runA.seq hy, hym, ?_⟩
-  apply Data.ext
-  · funext j
-    by_cases h : ∃ i, Prepare.pointer i = j
-    · obtain ⟨i, rfl⟩ := h
-      change y.regs (destination i) = _
-      rw [hInstall, hWritten, Prepare.pointer_regs_with]
-    · have hn (i : Fin 9) : Prepare.pointer i ≠ j := fun he => h ⟨i, he⟩
-      rw [Data.comap_regs, hOther _ (fun i e => hn i (sh e))]
-      have hleft (reg : Fin 18) : work j ≠ control reg :=
-        (Fin.castAdd_ne_natAdd reg j).symm
-      rw [show b.regs (work j) = a.regs (work j) from by
-        simp only [b, Data.set_regs, Function.update_of_ne (hleft firstEnd),
-          Function.update_of_ne (hleft secondEnd), Function.update_of_ne (hleft slotEnd)]]
-      simp only [a, initialWith, BucketLaunch.pair, Fin.addCases_right]
-      exact Prepare.initial_frame_with dispatch r k w 0 prev 0 (cur + (r + 2) * k) x.mem j hn
-  · exact hym.trans (Prepare.initial_mem_with dispatch r k w prev (cur + (r + 2) * k) x.mem).symm
+  have hbPair : b = BucketLaunch.pair (((x.set firstEnd (prev + k)).set secondEnd
+      (prev + k + k)).set slotEnd stop) (Prepare.initialWith dispatch r k w 0 0 x.mem) := by
+    simp only [b, a, initialWith, BucketLaunch.pair_set_left]
+  refine ⟨y, runA.seq hy, hym, Data.ext (funext fun j => ?_)
+    (hym.trans (Prepare.initial_mem_with dispatch r k w prev (cur + (r + 2) * k) x.mem).symm)⟩
+  by_cases h : ∃ i, Prepare.pointer i = j
+  · obtain ⟨i, rfl⟩ := h
+    change y.regs (destination i) = _
+    rw [hInstall, hWritten, Prepare.pointer_regs_with]
+  · have hn (i : Fin 9) : Prepare.pointer i ≠ j := fun he => h ⟨i, he⟩
+    rw [Data.comap_regs, hOther _ (fun i e => hn i (Fin.natAdd_injective _ _ e)), hbPair]
+    simp only [BucketLaunch.pair, Fin.addCases_right]
+    exact Prepare.initial_frame_with dispatch r k w 0 prev 0 (cur + (r + 2) * k) x.mem j hn
 
 private def arguments (r k w : ℕ) (mem : ℕ → ℕ) : Data 5 :=
   ⟨![k, (r + 2) * k + (w + 1), 0, 0, 0], mem⟩
@@ -233,15 +227,9 @@ theorem selectInput_set_offset_with (dispatch : Fetch.Backend) (L : Layout) (old
     (mem : ℕ → ℕ) :
     (selectInputWith dispatch L old r k w mem).set 0 o =
       selectInputWith dispatch L o r k w mem := by
-  have hc : (Chronological.initial L old mem).set 0 o = Chronological.initial L o mem := by
-    apply Data.ext
-    · funext j
-      refine Fin.cases ?_ (fun j => ?_) j
-      · rw [Data.set_regs_self]
-        rfl
-      · rw [Data.set_regs, Function.update_of_ne (Fin.succ_ne_zero j)]
-        rfl
-    · rfl
+  have hc : (Chronological.initial L old mem).set 0 o = Chronological.initial L o mem :=
+    Data.ext (funext <| Fin.cases (by rw [Data.set_regs_self]; rfl)
+      (fun j => by rw [Data.set_regs, Function.update_of_ne (Fin.succ_ne_zero j)]; rfl)) rfl
   change (selectInputWith dispatch L old r k w mem).set
     (Fin.castAdd 177 (Fin.castAdd 5 (0 : Fin 13))) o = _
   simp only [selectInputWith, initialWith, BucketLaunch.pair_set_left, hc]
@@ -263,48 +251,33 @@ theorem select_exec_with {m o r k w : ℕ} (dispatch : Fetch.Backend) (L : Layou
   obtain ⟨a, ha, ham, hab, hav, haa⟩ := Chronological.exec_from
     (Chronological.initial L o mem) (fun _ _ => rfl) hAbs hCur hOne
   let args := arguments r k w mem
-  let x := BucketLaunch.pair (Chronological.initial L o mem) args
   let b := BucketLaunch.pair a args
   let mid := initialWith dispatch r k w b
   have runA : ExecWithin m ((Chronological.code.rename cursor).rename control)
       (selectInputWith dispatch L o r k w mem) mid 14 := by
-    have h₀ := Prepare.run_left args ha
-    have h₁ := Prepare.run_left (Prepare.initialWith dispatch r k w 0 0 mem) h₀
-    have hxMem : x.mem = mem := rfl
-    have hbMem : b.mem = mem := ham
-    change ExecWithin m ((Chronological.code.rename cursor).rename control)
-      (initialWith dispatch r k w x) (initialWith dispatch r k w b) 14
-    simpa only [initialWith, hxMem, hbMem, x, b, args] using h₁
+    have h₁ := Prepare.run_left (Prepare.initialWith dispatch r k w 0 0 mem)
+      (Prepare.run_left args ha)
+    simpa only [selectInputWith, mid, initialWith, b, args,
+      show (BucketLaunch.pair (Chronological.initial L o mem) args).mem = mem from rfl,
+      show (BucketLaunch.pair a args).mem = mem from ham] using h₁
   have hbAct : mid.regs active = a.regs Chronological.active := by
     simp only [mid, initialWith, b, BucketLaunch.pair, Fin.addCases_left, active]
   have hbZero : mid.regs zero = 0 := rfl
   by_cases hActive : a.regs Chronological.active = 1
   · obtain ⟨hCur', hPrev'⟩ := haa hActive
-    have hInputs : Inputs r k w (L.previous o) (L.current o) b := by
-      exact ⟨by simpa only [b, prevReg, BucketLaunch.pair, Fin.addCases_left] using hPrev',
+    have hInputs : Inputs r k w (L.previous o) (L.current o) b :=
+      ⟨by simpa only [b, prevReg, BucketLaunch.pair, Fin.addCases_left] using hPrev',
         by simpa only [b, curReg, BucketLaunch.pair, Fin.addCases_left] using hCur', rfl, rfl⟩
     obtain ⟨y, hy, hmm, hReady⟩ := exec_with dispatch b hInputs hPrev hSlot
-    have hBranch : ¬ (Cond.eq active zero).Holds mid := by
-      simp [Cond.Holds, hbAct, hbZero, hActive]
     have hz := hy.regs_eq preserves_active
-    refine ⟨y, runA.seq (ExecWithin.branch_neg hBranch hy), hmm.trans ham, ?_, ?_, ?_⟩
-    · rw [hz, hbAct]
-      exact hab
-    · rw [hz, hbAct, hav]
-    · intro _
-      refine ⟨?_, (hy.regs_eq (by decide : code.Preserves previousAddress)).trans hPrev',
-        (hy.regs_eq (by decide : code.Preserves currentAddress)).trans hCur'⟩
-      simpa only [show b.mem = mem from ham] using hReady
+    refine ⟨y, runA.seq (ExecWithin.branch_neg (by simp [Cond.Holds, hbAct, hbZero, hActive]) hy),
+      hmm.trans ham, hz ▸ hbAct ▸ hab, hz ▸ hbAct ▸ hav, fun _ =>
+        ⟨by simpa only [show b.mem = mem from ham] using hReady,
+          (hy.regs_eq (by decide : code.Preserves previousAddress)).trans hPrev',
+          (hy.regs_eq (by decide : code.Preserves currentAddress)).trans hCur'⟩⟩
   · have hb : a.regs Chronological.active = 0 := by omega
-    have hBranch : (Cond.eq active zero).Holds mid := by
-      simp only [Cond.Holds, hbAct, hbZero, hb]
-    have hSkip : ExecWithin m skip mid mid 1 := ExecWithin.copy_self
-    refine ⟨mid, (runA.seq (ExecWithin.branch_pos hBranch hSkip)).mono (by decide), ham, ?_, ?_, ?_⟩
-    · rw [hbAct]
-      exact hab
-    · rw [hbAct, hav]
-    · rw [hbAct, hb]
-      omega
+    exact ⟨mid, (runA.seq (ExecWithin.branch_pos (by simp [Cond.Holds, hbAct, hbZero, hb])
+      ExecWithin.copy_self)).mono (by decide), ham, hbAct ▸ hab, hbAct ▸ hav, by omega⟩
 
 private abbrev guardZero : Fin 195 := control (cursor (8 : Fin 13))
 
@@ -370,37 +343,20 @@ theorem evaluate_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
   have hZero : a.regs guardZero = 0 :=
     (ha.regs_eq select_preserves_guard).trans (selectInput_guard_with dispatch L o.val r k w mem)
   by_cases hActive : a.regs active = 1
-  · obtain ⟨b, hb, hbm, hba, hbf, hbc, hbv, hbState, hbPc, hbDest⟩ :=
-      Prepare.evaluate_exec_with (base := base) dispatch family alu p v o fixedAt pre ticks
-        start mem out inc hR hPrev hSlot hk hw wide sound ho hi hf
-    have hinj : work.Injective := Fin.natAdd_injective _ _
-    let y := b.extend work a
-    obtain ⟨haView, haPrev, haCur⟩ := hReady hActive
-    have runB' : ExecWithin m (Prepare.evaluateWith dispatch.program) (a.comap work) b
-        (88 * k + 3 * dispatch.ticks + 11 * (w + 1) + 149) := by
-      rw [haView]
-      exact hb
-    have runB : ExecWithin m ((Prepare.evaluateWith dispatch.program).rename work) a y
-        (88 * k + 3 * dispatch.ticks + 11 * (w + 1) + 149) := runB'.rename hinj
-    have hGuard : ¬ (Cond.eq active guardZero).Holds a := by
-      simp [Cond.Holds, hActive, hZero]
+  · obtain ⟨haView, haPrev, haCur⟩ := hReady hActive
+    obtain ⟨y, runB, ⟨hym, hba, hbf, hbc, hbv, hbState, hbPc, hbDest⟩, hFrame⟩ :=
+      ExecWithin.rename_post (Fin.natAdd_injective 177 18) (haView.symm ▸
+        Prepare.evaluate_exec_with (base := base) dispatch family alu p v o fixedAt pre ticks
+          start mem out inc hR hPrev hSlot hk hw wide sound ho hi hf)
     have frame (i : Fin 18) : y.regs (control i) = a.regs (control i) :=
-      Data.extend_regs_of_forall_ne b a _ (fun j => (Fin.castAdd_ne_natAdd i j).symm)
+      hFrame _ fun j => (Fin.castAdd_ne_natAdd i j).symm
     have hry : y.regs active = a.regs active := frame 10
-    refine ⟨y, (ha.seq (ExecWithin.branch_neg hGuard runB)).mono (by omega),
-      hbm, hry ▸ hab, hry ▸ hav, fun _ => ?_⟩
-    have hView : y.comap datapath = b.comap (Fin.natAdd 126) := by
-      change (y.comap work).comap (Fin.natAdd 126 : Fin 51 → Fin 177) = _
-      rw [Data.comap_extend hinj b a]
-    dsimp only
-    rw [hView]
-    exact ⟨hba, hbf, hbc, hbv, hbState, hbPc, hbDest,
-      (frame 12).trans haPrev, (frame 11).trans haCur⟩
+    refine ⟨y, (ha.seq (ExecWithin.branch_neg (by simp [Cond.Holds, hActive, hZero]) runB)).mono
+      (by omega), hym, hry ▸ hab, hry ▸ hav, fun _ =>
+        ⟨hba, hbf, hbc, hbv, hbState, hbPc, hbDest,
+          (frame 12).trans haPrev, (frame 11).trans haCur⟩⟩
   · have hInactive : a.regs active = 0 := by omega
-    have hGuard : (Cond.eq active guardZero).Holds a := by
-      simp only [Cond.Holds, hInactive, hZero]
-    have runB : ExecWithin m skip a a 1 := ExecWithin.copy_self
-    refine ⟨a, (ha.seq (ExecWithin.branch_pos hGuard runB)).mono (by omega), ham, hab, hav, ?_⟩
-    exact fun h => False.elim (hActive h)
+    exact ⟨a, (ha.seq (ExecWithin.branch_pos (by simp [Cond.Holds, hInactive, hZero])
+      ExecWithin.copy_self)).mono (by omega), ham, hab, hav, fun h => (hActive h).elim⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Geometry

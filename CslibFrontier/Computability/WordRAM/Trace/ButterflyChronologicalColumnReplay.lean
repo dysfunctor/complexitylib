@@ -116,46 +116,30 @@ theorem physical_exec {h low r k w base m : ℕ} (cmp : RowAdjacency.Family) (z 
   have arg (i : Fin 5) : g.regs (arguments i) =
       ColumnInput.FromRow.Caller.values (L.previous o.val) state (row .value).val dest
         (result.regs Datapath.value) i := by
-    fin_cases i
-    · exact (initialRead _).trans hPrev
-    · exact (initialRead _).trans hState
-    · exact (initialRead _).trans hPC
-    · exact (initialRead _).trans hDest
-    · exact initialRead _
+    fin_cases i <;>
+      first | exact (initialRead _).trans hPrev | exact (initialRead _).trans hState
+            | exact (initialRead _).trans hPC | exact (initialRead _).trans hDest
+            | exact initialRead _
   obtain ⟨u, hu, hum, huGeo, huPC, huOld, huALU⟩ :=
     ColumnInput.FromRow.Caller.physical_exec (base := base)
       z c v o fixedAt pre ticks dest (result.regs Datapath.value) start g arguments out inc
         hr hPrevRoom width hk hw ho hi hf hCurrent hALU arg
   have front (i : Fin 197) : u.regs (retained i) = g.regs i :=
     congrArg (fun d : Data 197 => d.regs i) huGeo
-  have hPacket : Datapath.action result = ⟨x.regs (Geometry.datapath 7),
-      x.regs (Geometry.datapath 8), x.regs (Geometry.datapath 9),
-      x.regs (Geometry.datapath 10)⟩ := by
-    simp only [result, Datapath.action, Action.Clocked.output, Action.output, Data.comap_regs]
-    rfl
   have loaded (i : Fin 9) : u.regs (source i) = Normalize.buses z c i := by
-    have packet := hPacket.symm.trans hAction
-    fin_cases i
-    · exact (front _).trans ((initialRead _).trans (congrArg PublicControl.Packet.mode packet))
-    · exact (front _).trans ((initialRead _).trans (congrArg PublicControl.Packet.a packet))
-    · exact (front _).trans ((initialRead _).trans (congrArg PublicControl.Packet.b packet))
-    · exact (front _).trans ((initialRead _).trans (congrArg PublicControl.Packet.c packet))
-    · exact (front _).trans rfl
-    · exact huPC
-    · exact huOld
-    · exact huALU
-    · exact (front _).trans ((initialRead _).trans hFault)
+    unfold Normalize.buses
+    rw [← hAction]
+    fin_cases i <;>
+      first | exact (front _).trans (initialRead _) | exact (front _).trans rfl
+            | exact huPC | exact huOld | exact huALU
+            | exact (front _).trans ((initialRead _).trans hFault)
   have hEnd : u.regs current + u.regs (retained endOffset) = L.current o.val + c.index * k + k := by
-    rw [show u.regs current = L.current o.val from
-      (front _).trans ((initialRead _).trans hCur)]
-    rw [show u.regs (retained endOffset) = (c.index + 1) * k from (front _).trans rfl]
-    rw [Nat.add_mul, Nat.one_mul, Nat.add_assoc]
-  have outImage (b i) : u.mem (P.outBase b + SlotDirection.ordinal i) = (out b i).toNat := by
-    rw [hum]
-    exact ho b i
+    rw [show u.regs current = L.current o.val from (front _).trans ((initialRead _).trans hCur),
+      show u.regs (retained endOffset) = (c.index + 1) * k from (front _).trans rfl,
+      Nat.add_mul, Nat.one_mul, Nat.add_assoc]
   obtain ⟨y, hy, hym, hyFront, hyBit, hyVal⟩ := Normalize.Caller.physical_exec (base := base)
     cmp z c v o fixedAt pre ticks u source current (retained endOffset) out hk hr wide hEndRoom
-      width outImage loaded hEnd
+      width (hum.symm ▸ ho) loaded hEnd
   have runU := Prepare.run_left (cmpTemplate r k x.mem) hu
   rw [show u.mem = x.mem from hum] at hy
   have hm := hym.trans hum
@@ -172,40 +156,22 @@ private theorem geometryBank_injective : geometryBank.Injective :=
     ((Fin.castAdd_injective 197 30).comp (Fin.castAdd_injective 195 2))
 
 private theorem geometry_view {r : ℕ} (k w : ℕ) (c : Column r) (x : Data 195) :
-    (initial k w c x).comap geometryBank = x := by
-  apply Data.ext
-  · funext i
-    simp only [Data.comap_regs, initial, geometry, BucketLaunch.pair,
-      Function.comp_apply, Fin.addCases_left]
-  · rfl
+    (initial k w c x).comap geometryBank = x :=
+  Data.ext (funext fun i => by
+    simp only [Data.comap_regs, geometryBank, retained, geo, Function.comp_apply, initial,
+      geometry, BucketLaunch.pair, Fin.addCases_left]) rfl
 
 private theorem geometry_replace {r : ℕ} (k w : ℕ) (c : Column r) (a b : Data 195)
     (hm : b.mem = a.mem) : b.extend geometryBank (initial k w c a) = initial k w c b := by
-  apply Data.ext
-  · funext i
-    refine Fin.addCases (m := 195) (n := 72) (fun j => ?_) (fun j => ?_) i
-    · rw [show Fin.castAdd 72 j = geometryBank j from Fin.ext rfl]
-      rw [Data.extend_regs_of_eq geometryBank_injective b _ _ _ rfl]
-      rw [← Data.comap_regs, geometry_view]
-    · rw [Data.extend_regs_of_forall_ne (f := geometryBank) b _ _
-          (fun k => Fin.castAdd_ne_natAdd k j)]
-      refine Fin.addCases (m := 32) (n := 40) (fun j => ?_) (fun j => ?_) j
-      · refine Fin.addCases (m := 2) (n := 30) (fun j => ?_) (fun j => ?_) j
-        · have he : Fin.natAdd 195 (Fin.castAdd 40 (Fin.castAdd 30 j)) =
-              Fin.castAdd 40 (retained (Fin.natAdd 195 j)) := Fin.ext rfl
-          rw [he]
-          simp only [initial, geometry, BucketLaunch.pair, Fin.addCases_left,
-            Fin.addCases_right]
-        · have he : Fin.natAdd 195 (Fin.castAdd 40 (Fin.natAdd 2 j)) =
-              (Fin.castAdd 40 (Fin.natAdd 197 j) : Fin 267) :=
-            Fin.ext (Nat.add_assoc 195 2 j.val).symm
-          rw [he]
-          simp only [initial, BucketLaunch.pair, Fin.addCases_left, Fin.addCases_right, hm]
-      · have he : Fin.natAdd 195 (Fin.natAdd 32 j) = (Fin.natAdd 227 j : Fin 267) :=
-          Fin.ext (Nat.add_assoc 195 32 j.val).symm
-        rw [he]
-        simp only [initial, BucketLaunch.pair, Fin.addCases_right, hm]
-  · rfl
+  rw [initial, BucketLaunch.extend_pair_left ((Fin.castAdd_injective 197 30).comp
+      (Fin.castAdd_injective 195 2)),
+    BucketLaunch.extend_pair_left (Fin.castAdd_injective 195 2), geometry]
+  change BucketLaunch.pair (BucketLaunch.pair (b.extend (Fin.castAdd 2 ∘ id)
+      (BucketLaunch.pair a _)) _) _ = _
+  rw [BucketLaunch.extend_pair_left Function.injective_id]
+  have hid : b.extend id a = b :=
+    Data.ext (funext fun i => Data.extend_regs_of_eq Function.injective_id b a i i rfl) rfl
+  simp only [initial, geometry, hid, hm]
 
 private abbrev guard : Fin 267 := 227
 
@@ -251,11 +217,8 @@ theorem stepInitial_set_column_with {r : ℕ} (dispatch : Fetch.Backend) (L : La
       (ColumnInput.FromRow.registerIndex d) = stepInitialWith dispatch L o k w d mem := by
   let g := Geometry.selectInputWith dispatch L o r k w mem
   have hPair : (((⟨![c.index, (c.index + 1) * k], g.mem⟩ : Data 2).set 0 d.index).set 1
-      ((d.index + 1) * k)) = ⟨![d.index, (d.index + 1) * k], g.mem⟩ := by
-    apply Data.ext
-    · funext i
-      fin_cases i <;> rfl
-    · rfl
+      ((d.index + 1) * k)) = ⟨![d.index, (d.index + 1) * k], g.mem⟩ :=
+    Data.ext (funext fun i => by fin_cases i <;> rfl) rfl
   change ((((initial k w c g).set (Fin.castAdd 40 (Fin.castAdd 30 (Fin.natAdd 195 (0 : Fin 2))))
       d.index).set (Fin.castAdd 40 (Fin.castAdd 30 (Fin.natAdd 195 (1 : Fin 2))))
       ((d.index + 1) * k)).set (Fin.castAdd 40 (Fin.natAdd 197 (1 : Fin 30)))
@@ -267,14 +230,12 @@ theorem stepInitial_set_column_with {r : ℕ} (dispatch : Fetch.Backend) (L : La
 /-- Initializing the native column step preserves its physical memory. -/
 @[simp] theorem stepInitial_mem_with {r : ℕ} (dispatch : Fetch.Backend) (L : Layout)
     (o k w : ℕ) (c : Column r) (mem : ℕ → ℕ) :
-    (stepInitialWith dispatch L o k w c mem).mem = mem := by
-  change (Geometry.selectInputWith dispatch L o r k w mem).mem = mem
-  exact Geometry.selectInput_mem_with dispatch L o r k w mem
+    (stepInitialWith dispatch L o k w c mem).mem = mem :=
+  Geometry.selectInput_mem_with dispatch L o r k w mem
 
 @[simp] theorem stepInitial_mem {r : ℕ} (L : Layout) (o k w : ℕ) (c : Column r) (mem : ℕ → ℕ) :
-    (stepInitial L o k w c mem).mem = mem := by
-  simpa only [stepInitialWith_embedded] using stepInitial_mem_with
-    (Fetch.Backend.embedded ([] : List (Jobs.Instruction .exact 0))) L o k w c mem
+    (stepInitial L o k w c mem).mem = mem :=
+  Geometry.selectInput_mem L o r k w mem
 
 /-- The physical offset selects its own addresses and instruction. At active offsets the result
 is exactly the Boolean successor comparison for the selected column. -/
@@ -330,47 +291,27 @@ theorem step_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
   by_cases hc : b.regs Geometry.active = 1
   · obtain ⟨hPacket, hFault, hCurrent, hArithmetic, hState, hPC, hDest, hPrev', hCur'⟩ := hbReady hc
     have hGuard : ¬ (Cond.eq (geometryBank Geometry.active) guard).Holds mid := by
-      change ¬ mid.regs (geometryBank Geometry.active) = mid.regs guard
-      rw [hActive, hZero, hc]
+      rw [Cond.Holds, hActive, hZero, hc]
       exact Nat.one_ne_zero
-    have span : Fits m (2 ^ w) := hBudget.of_le (by unfold Arithmetic.budget; omega)
     have hj : c.index + 1 ≤ r + 2 := by
-      cases c with
-      | status | value => simp only [Column.index]; omega
-      | reg j =>
-        simp only [Column.index]
-        have := j.isLt
-        omega
-    have hbnd := Nat.mul_le_mul_right k hj
-    rw [Nat.add_mul, Nat.one_mul] at hbnd
-    have hClaim : Fits m (L.current o.val + c.index * k + k) := hRow.of_le (by
-      rw [tickWidth]
-      omega)
-    have outImage (b' i) : b.mem (P.outBase b' + SlotDirection.ordinal i) = (out b' i).toNat := by
-      rw [hbm]
-      exact ho b' i
-    have incImage (b' i) : b.mem (P.incBase b' + SlotDirection.ordinal i) = (inc b' i).toNat := by
-      rw [hbm]
-      exact hi b' i
-    have fixedImage (i : Fin ((r + 2) * k)) :
-        b.mem (fixedAt + i.val) = (packedRow start i).toNat := by
-      rw [hbm]
-      exact hf i
+      cases c <;> simp [Column.index]
+    have hbnd : c.index * k + k ≤ (r + 2) * k := by
+      simpa only [Nat.add_mul, Nat.one_mul] using Nat.mul_le_mul_right k hj
     obtain ⟨y, hy, hym, _, hyb, hyv⟩ := physical_exec (base := base) cmp z c v o
-      fixedAt pre ticks f.first start b out inc hR hPrev hk hK span h13 hClaim outImage incImage
-        fixedImage hPrev' hCur' hState hPC hDest hPacket hFault hCurrent hArithmetic
-    refine ⟨y, (runA.seq (ExecWithin.branch_neg hGuard hy)).mono (by omega), hym.trans hbm,
+      fixedAt pre ticks f.first start b out inc hR hPrev hk hK
+      (hBudget.of_le (by unfold Arithmetic.budget; omega)) h13
+      (hRow.of_le (by dsimp only [L, tickWidth]; omega)) (hbm.symm ▸ ho) (hbm.symm ▸ hi)
+      (hbm.symm ▸ hf) hPrev' hCur' hState hPC hDest hPacket hFault hCurrent hArithmetic
+    exact ⟨y, (runA.seq (ExecWithin.branch_neg hGuard hy)).mono (by omega), hym.trans hbm,
       hyb, hyv.trans ⟨fun he _ => he, fun he => he (hbOk.mp hc)⟩⟩
   · have hOff : b.regs Geometry.active = 0 := by omega
     have hGuard : (Cond.eq (geometryBank Geometry.active) guard).Holds mid := by
-      change mid.regs (geometryBank Geometry.active) = mid.regs guard
-      rw [hActive, hZero, hOff]
+      rw [Cond.Holds, hActive, hZero, hOff]
     let y := mid.set verdict 1
-    have runB : ExecWithin m (.op (B := .exact) (.const verdict 1)) mid y 1 :=
-      ExecWithin.const (h13.of_le (by decide : 1 ≤ 13))
     have hy : y.regs verdict = 1 := Data.set_regs_self _ _ _
-    refine ⟨y, (runA.seq (ExecWithin.branch_pos hGuard runB)).mono (by omega), hbm, hy.le, ?_⟩
-    exact ⟨fun _ h => (hc (hbOk.mpr h)).elim, fun _ => hy⟩
+    exact ⟨y, (runA.seq (ExecWithin.branch_pos hGuard
+      (ExecWithin.const (h13.of_le (by decide : 1 ≤ 13))))).mono (by omega), hbm, hy.le,
+      ⟨fun _ h => (hc (hbOk.mpr h)).elim, fun _ => hy⟩⟩
 
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.ColumnReplay

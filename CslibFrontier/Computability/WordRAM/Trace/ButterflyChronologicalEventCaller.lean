@@ -125,19 +125,11 @@ theorem load_exec {m s w atProbe status : ℕ} (p : PublicControl.Packet)
   obtain ⟨y, hy, hm, hRead, hWrite⟩ := copyBank_exec (B := .exact)
     (left ∘ source) (right ∘ argument) (right commandEnd) (inj.comp hArg)
     (fun i j => sep (source i) (argument j)) m b
+  have hbPair : b = BucketLaunch.pair x
+      (((template w x.mem).set probeAt atProbe).set commandEnd n) := by
+    simp only [b, a, BucketLaunch.pair_set_right]
   have hFront (i : Fin s) : b.regs (left i) = x.regs i := by
-    rw [show b = (a.set (right probeAt) atProbe).set (right commandEnd) n from rfl]
-    simp only [Data.set_regs, Function.update_of_ne (sep i commandEnd),
-      Function.update_of_ne (sep i probeAt), hRow]
-  have hViews : b.comap right = ((template w x.mem).set probeAt atProbe).set commandEnd n := by
-    unfold b
-    rw [Data.comap_set inj, Data.comap_set inj]
-    congr 1
-    congr 1
-    apply Data.ext
-    · funext j
-      simp only [a, BucketLaunch.pair, Data.comap_regs, Fin.addCases_right]
-    · rfl
+    simp only [hbPair, BucketLaunch.pair, Fin.addCases_left]
   obtain ⟨hProbe, hEnd⟩ := addresses_value w atProbe status p x.mem
   refine ⟨y, runA.seq hy, hm, Data.ext ?_ hm, Data.ext ?_ hm⟩
   · funext j
@@ -148,20 +140,14 @@ theorem load_exec {m s w atProbe status : ℕ} (p : PublicControl.Packet)
       change y.regs ((right ∘ argument) i) = _
       rw [hRead, Function.comp_apply, hFront, hSource, argument_value]
     · have hArg' (i : Fin 7) : argument i ≠ j := fun e => h ⟨i, e⟩
-      rw [Data.comap_regs, hWrite _ (fun i e => hArg' i (inj e))]
-      change (b.comap right).regs j = _
-      rw [hViews]
+      rw [Data.comap_regs, hWrite _ (fun i e => hArg' i (inj e)), hbPair]
+      simp only [BucketLaunch.pair, Fin.addCases_right]
       by_cases hEndReg : j = commandEnd
-      · subst j
-        rw [Data.set_regs_self]
-        exact hEnd.symm
-      · rw [Data.set_regs, Function.update_of_ne hEndReg]
-        by_cases hProbeReg : j = probeAt
-        · subst j
-          rw [Data.set_regs_self]
-          exact hProbe.symm
-        · rw [Data.set_regs, Function.update_of_ne hProbeReg]
-          exact (template_frame w atProbe status p x.mem j hArg' hProbeReg hEndReg).symm
+      · subst j; wram_simp [n, hEnd]
+      · by_cases hProbeReg : j = probeAt
+        · subst j; wram_simp [hProbe, hEndReg]
+        · wram_simp [hEndReg, hProbeReg,
+            (template_frame w atProbe status p x.mem j hArg' hProbeReg hEndReg).symm]
 
 /-- Set up and check the complete physical event from its live caller registers. -/
 def check {s : ℕ} (source : Fin 7 → Fin s) (row eventOffset : Fin s) : Code .exact (s + 42) :=
@@ -189,18 +175,11 @@ theorem physical_exec {h low r k w base m s : ℕ} (v : Position h) (o : Offset 
         List.ofFn (eventPart (terminalTick v out o)) = EventOutput.format w status p) := by
   intro L P atProbe wide constants room ho hs hAddress
   obtain ⟨a, ha, ham, haLeft, haRight⟩ := load_exec p source row eventOffset x hAddress hs room
-  obtain ⟨b, hb, hbm, hbb, hbv⟩ := EventReplay.physical_exec (base := base)
-    v o fixedAt pre ticks status p x.mem out wide constants room ho
-  have inj : (right : Fin 42 → Fin (s + 42)).Injective := Fin.natAdd_injective _ _
-  let y := b.extend right a
-  have runB : ExecWithin m (EventReplay.code.rename right) a y
-      (16 * EventOutput.probeWidth w + 66) := (haRight.symm ▸ hb).rename inj
-  have hRead : y.regs (verdict s) = b.regs EventReplay.verdict :=
-    Data.extend_regs_of_eq inj b a _ _ rfl
-  refine ⟨y, (ha.seq runB).mono (by omega), hbm, Data.ext ?_ hbm, hRead ▸ hbb, hRead ▸ hbv⟩
-  funext j
-  rw [Data.comap_regs, Data.extend_regs_of_forall_ne b a _ (fun i =>
-    (Fin.castAdd_ne_natAdd j i).symm)]
+  obtain ⟨y, runB, ⟨hbm, hbb, hbv⟩, hFrame⟩ := ExecWithin.rename_post (Fin.natAdd_injective 42 s)
+    (haRight.symm ▸ EventReplay.physical_exec (base := base)
+      v o fixedAt pre ticks status p x.mem out wide constants room ho)
+  refine ⟨y, (ha.seq runB).mono (by omega), hbm, Data.ext (funext fun j => ?_) hbm, hbb, hbv⟩
+  rw [Data.comap_regs, hFrame _ fun i => (Fin.castAdd_ne_natAdd j i).symm]
   exact congrArg (fun d : Data s => d.regs j) haLeft
 
 private abbrev geom : Fin 195 → Fin 196 := Fin.castAdd 1
@@ -236,24 +215,12 @@ theorem geometry_exec {h low r k w base m : ℕ} (v : Position h) (o : Offset lo
       y.comap (Fin.castAdd 43) = x ∧ y.regs (verdict 196) ≤ 1 ∧ (y.regs (verdict 196) = 1 ↔
         List.ofFn (eventPart (terminalTick v out o)) = EventOutput.format w status p) := by
   intro L P result wide constants room ho hCur hStatus hPacket
+  subst hPacket
   let a := layout r k w x
   have hRead (i : Fin 195) : a.regs (geom i) = x.regs i := by
     simp only [a, layout, BucketLaunch.pair, Fin.addCases_left]
-  have hMode : Datapath.action result = ⟨x.regs (Geometry.datapath 7),
-      x.regs (Geometry.datapath 8), x.regs (Geometry.datapath 9),
-      x.regs (Geometry.datapath 10)⟩ := by
-    simp only [result, Datapath.action, Action.Clocked.output, Action.output, Data.comap_regs]
-    rfl
-  have hSrc (i : Fin 7) : a.regs (eventInputs i) = values status p i := by
-    have hp := hMode.symm.trans hPacket
-    fin_cases i
-    · exact (hRead _).trans hStatus
-    · exact (hRead _).trans (congrArg PublicControl.Packet.mode hp)
-    · exact (hRead _).trans (congrArg PublicControl.Packet.a hp)
-    · exact (hRead _).trans (congrArg PublicControl.Packet.b hp)
-    · exact (hRead _).trans (congrArg PublicControl.Packet.c hp)
-    · exact (hRead _).trans hStatus
-    · exact (hRead _).trans (congrArg PublicControl.Packet.mode hp)
+  have hSrc (i : Fin 7) : a.regs (eventInputs i) = values status (Datapath.action result) i := by
+    fin_cases i <;> first | exact (hRead _).trans hStatus | exact hRead _
   have hAddr : a.regs (geom Geometry.currentAddress) + a.regs 195 =
       L.current o.val + ((r + 2) * k + (w + 1)) := by
     rw [hRead, hCur]
@@ -261,8 +228,8 @@ theorem geometry_exec {h low r k w base m : ℕ} (v : Position h) (o : Offset lo
   have hRoom : Fits m (L.current o.val + ((r + 2) * k + (w + 1)) +
       EventOutput.outputWidth w) := by simpa only [tickWidth, Nat.add_assoc] using room
   obtain ⟨y, hy, hm, frame, bit, correct⟩ := physical_exec (base := base)
-    v o fixedAt pre ticks status p a eventInputs (geom Geometry.currentAddress) 195 out
-      wide constants hRoom ho hSrc hAddr
+    v o fixedAt pre ticks status (Datapath.action result) a eventInputs
+      (geom Geometry.currentAddress) 195 out wide constants hRoom ho hSrc hAddr
   refine ⟨y, hy, hm, Data.ext ?_ hm, bit, correct⟩
   funext j
   change y.regs (Fin.castAdd 42 (geom j)) = x.regs j
@@ -274,33 +241,19 @@ private theorem geometryBank_injective : geometryBank.Injective :=
   (Fin.castAdd_injective 196 42).comp (Fin.castAdd_injective 195 1)
 
 private theorem geometry_view (r k w : ℕ) (x : Data 195) :
-    (geometryInitial r k w x).comap geometryBank = x := by
-  apply Data.ext
-  · funext i
-    rw [Data.comap_regs]
-    simp only [geometryInitial, layout, BucketLaunch.pair, Function.comp_apply, Fin.addCases_left]
-  · rfl
+    (geometryInitial r k w x).comap geometryBank = x :=
+  Data.ext (funext fun i => by
+    simp only [Data.comap_regs, geometryBank, geom, Function.comp_apply, geometryInitial, layout,
+      BucketLaunch.pair, Fin.addCases_left]) rfl
 
 private theorem geometry_replace (r k w : ℕ) (a b : Data 195) (hm : b.mem = a.mem) :
     b.extend geometryBank (geometryInitial r k w a) = geometryInitial r k w b := by
-  apply Data.ext
-  · funext i
-    refine Fin.addCases (m := 195) (n := 43) (fun j => ?_) (fun j => ?_) i
-    · rw [show Fin.castAdd 43 j = geometryBank j from Fin.ext rfl]
-      rw [Data.extend_regs_of_eq geometryBank_injective b _ _ _ rfl]
-      rw [← Data.comap_regs, geometry_view]
-    · rw [Data.extend_regs_of_forall_ne (f := geometryBank) b _ _
-          (fun k => Fin.castAdd_ne_natAdd k j)]
-      refine Fin.addCases (m := 1) (n := 42) (fun j => ?_) (fun j => ?_) j
-      · change (geometryInitial r k w a).regs (Fin.castAdd 42 (Fin.natAdd 195 j)) =
-          (geometryInitial r k w b).regs (Fin.castAdd 42 (Fin.natAdd 195 j))
-        simp only [geometryInitial, layout, BucketLaunch.pair,
-          Fin.addCases_left, Fin.addCases_right]
-      · have hj : Fin.natAdd 195 (Fin.natAdd 1 j) = (Fin.natAdd 196 j : Fin 238) :=
-          Fin.ext (Nat.add_assoc 195 1 j.val).symm
-        rw [hj]
-        simp only [geometryInitial, BucketLaunch.pair, Fin.addCases_right, hm]
-  · rfl
+  rw [geometryInitial, BucketLaunch.extend_pair_left (Fin.castAdd_injective 195 1), layout]
+  change BucketLaunch.pair (b.extend (Fin.castAdd 1 ∘ id) (BucketLaunch.pair a _)) _ = _
+  rw [BucketLaunch.extend_pair_left Function.injective_id]
+  have hid : b.extend id a = b :=
+    Data.ext (funext fun i => Data.extend_regs_of_eq Function.injective_id b a i i rfl) rfl
+  simp only [geometryInitial, layout, hid, hm]
 
 private abbrev guard : Fin 238 := 196
 
@@ -377,42 +330,32 @@ theorem step_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
   by_cases hc : a.regs Geometry.active = 1
   · obtain ⟨hPacket, _, _, _, hStatus, _, _, _, hCurrent⟩ := haReady hc
     have hGuard : ¬ (Cond.eq (geometryBank Geometry.active) guard).Holds mid := by
-      change ¬ mid.regs (geometryBank Geometry.active) = mid.regs guard
-      rw [hActive, hZero, hc]
+      rw [Cond.Holds, hActive, hZero, hc]
       exact Nat.one_ne_zero
-    have span : Fits m (2 ^ w) := hBudget.of_le (by unfold Arithmetic.budget; omega)
-    have outImage (b i) : a.mem (P.outBase b + SlotDirection.ordinal i) = (out b i).toNat := by
-      rw [ham]
-      exact ho b i
     obtain ⟨y, hy, hym, _, hyb, hyv⟩ := geometry_exec (base := base)
-      v o fixedAt pre ticks (row .status).val z.action a out span h13 hRow outImage
-        hCurrent hStatus hPacket
-    refine ⟨y, (runA.seq (ExecWithin.branch_neg hGuard hy)).mono (by omega), hym.trans ham, hyb, ?_⟩
-    refine hyv.trans ⟨fun he _ => he, fun h => h (haOk.mp hc)⟩
+      v o fixedAt pre ticks (row .status).val z.action a out
+      (hBudget.of_le (by unfold Arithmetic.budget; omega)) h13 hRow (ham.symm ▸ ho)
+      hCurrent hStatus hPacket
+    exact ⟨y, (runA.seq (ExecWithin.branch_neg hGuard hy)).mono (by omega), hym.trans ham, hyb,
+      hyv.trans ⟨fun he _ => he, fun h => h (haOk.mp hc)⟩⟩
   · have hOff : a.regs Geometry.active = 0 := by omega
     have hGuard : (Cond.eq (geometryBank Geometry.active) guard).Holds mid := by
-      change mid.regs (geometryBank Geometry.active) = mid.regs guard
-      rw [hActive, hZero, hOff]
+      rw [Cond.Holds, hActive, hZero, hOff]
     let y := mid.set (verdict 196) 1
-    have runB : ExecWithin m (.op (B := .exact) (.const (verdict 196) 1)) mid y 1 :=
-      ExecWithin.const (h13.of_le (by decide : 1 ≤ 13))
     have hy : y.regs (verdict 196) = 1 := Data.set_regs_self _ _ _
-    refine ⟨y, (runA.seq (ExecWithin.branch_pos hGuard runB)).mono (by omega), ham, hy.le, ?_⟩
-    constructor
-    · exact fun _ h => (hc (haOk.mpr h)).elim
-    · exact fun _ => hy
+    exact ⟨y, (runA.seq (ExecWithin.branch_pos hGuard
+      (ExecWithin.const (h13.of_le (by decide : 1 ≤ 13))))).mono (by omega), ham, hy.le,
+      ⟨fun _ h => (hc (haOk.mpr h)).elim, fun _ => hy⟩⟩
 
 /-- Event scratch initialization retains the source memory. -/
 @[simp] theorem stepInitial_mem_with (dispatch : Fetch.Backend) (L : Layout) (o r k w : ℕ)
     (mem : ℕ → ℕ) :
-    (stepInitialWith dispatch L o r k w mem).mem = mem := by
-  change (Geometry.selectInputWith dispatch L o r k w mem).mem = mem
-  exact Geometry.selectInput_mem_with dispatch L o r k w mem
+    (stepInitialWith dispatch L o r k w mem).mem = mem :=
+  Geometry.selectInput_mem_with dispatch L o r k w mem
 
 @[simp] theorem stepInitial_mem (L : Layout) (o r k w : ℕ) (mem : ℕ → ℕ) :
-    (stepInitial L o r k w mem).mem = mem := by
-  simpa only [stepInitialWith_embedded] using stepInitial_mem_with
-    (Fetch.Backend.embedded ([] : List (Jobs.Instruction .exact 0))) L o r k w mem
+    (stepInitial L o r k w mem).mem = mem :=
+  Geometry.selectInput_mem L o r k w mem
 
 /-- The reset template for a chronological event changes only its offset register. -/
 theorem stepInitial_set_offset_with (dispatch : Fetch.Backend) (L : Layout) (old o r k w : ℕ)

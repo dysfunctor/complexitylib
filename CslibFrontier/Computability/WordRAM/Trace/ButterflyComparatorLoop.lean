@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorPlan
+import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.RegisterCopy
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -125,53 +126,24 @@ private theorem argument_values {h low r k w base : ℕ} {v : Position h}
     x.regs (argumentSources j) =
       (BucketLaunch.pair (suffixInput (r := r) (k := k) (w := w) v base t o x.mem)
         (stationaryInput (r := r) (k := k) (w := w) v base t o x.mem)).regs j := by
-  have hz : x.regs ComparatorPlan.zero = 0 := R _ (by decide) (by decide)
-  have hu : x.regs ComparatorPlan.one = 1 := R _ (by decide) (by decide)
-  have hk : x.regs ComparatorPlan.keyWidth = w + 1 + (h + low) := R _ (by decide) (by decide)
-  have hs : x.regs ComparatorPlan.suffixWidth = memoryWidth h low w := R _ (by decide) (by decide)
-  have hc : x.regs ComparatorPlan.chronWidth = tickWidth r k w := R _ (by decide) (by decide)
-  have ha := A.own
-  have hb := A.peer
-  have hD := A.destination
-  have haS := A.ownSuffix.trans (congrArg (· + tickWidth r k w) ha)
-  have hbS := A.peerSuffix.trans (congrArg (· + tickWidth r k w) hb)
-  have hDS := A.destSuffix.trans (congrArg (· + tickWidth r k w) hD)
+  have haS := A.ownSuffix.trans (congrArg (· + tickWidth r k w) A.own)
+  have hbS := A.peerSuffix.trans (congrArg (· + tickWidth r k w) A.peer)
+  have hDS := A.destSuffix.trans (congrArg (· + tickWidth r k w) A.destination)
   fin_cases j
   all_goals first
-    | exact hz
-    | exact hu
-    | exact hk
-    | exact hs
-    | exact hc
-    | exact ha
-    | exact hD
-    | exact haS
-    | exact hbS
-    | exact hDS
-    | exact A.live
-    | exact A.direction
-    | exact A.firstKey.trans (by
-        rw [haS, hbS]
-        by_cases hh : (Batcher.row v.2 o).val.testBit
-            (t.val / (h + low) - t.val % (h + low)) = true <;>
-          simp only [hh, ↓reduceIte, BucketLaunch.pair, suffixInput, BucketCompare.Check.initial,
-            BucketCompare.Update.initial, BucketCompare.initial] <;> rfl)
-    | exact A.secondKey.trans (by
-        rw [haS, hbS]
-        by_cases hh : (Batcher.row v.2 o).val.testBit
-            (t.val / (h + low) - t.val % (h + low)) = true <;>
-          simp only [hh, ↓reduceIte, BucketLaunch.pair, suffixInput, BucketCompare.Check.initial,
-            BucketCompare.Update.initial, BucketCompare.initial] <;> rfl)
+    | exact R _ (by decide) (by decide)
+    | exact A.own | exact A.destination | exact haS | exact hbS | exact hDS
+    | exact A.live | exact A.direction
+    | (first | refine A.firstKey.trans ?_ | refine A.secondKey.trans ?_
+       rw [haS, hbS]
+       by_cases hh : (Batcher.row v.2 o).val.testBit
+           (t.val / (h + low) - t.val % (h + low)) = true <;>
+         simp only [hh, ↓reduceIte, BucketLaunch.pair, suffixInput, BucketCompare.Check.initial,
+           BucketCompare.Update.initial, BucketCompare.initial] <;> rfl)
 
 private theorem planInj : plan.Injective := Fin.castAdd_injective _ _
 private theorem checkInj : checks.Injective := Fin.natAdd_injective _ _
-
-private theorem separate (i : Fin 48) (j : Fin 33) : plan i ≠ checks j := by
-  intro e
-  have e' := congrArg Fin.val e
-  change i.val = 48 + j.val at e'
-  have := i.isLt
-  omega
+private theorem separate (i : Fin 48) (j : Fin 33) : plan i ≠ checks j := Fin.castAdd_ne_natAdd i j
 
 private theorem install_exec {h low r k w base m : ℕ} {v : Position h}
     (t : Fin ((h + low) * (h + low))) (o : Offset low) (x : Data 81)
@@ -183,15 +155,9 @@ private theorem install_exec {h low r k w base m : ℕ} {v : Position h}
           (stationaryInput (r := r) (k := k) (w := w) v base t o x.mem) := by
   obtain ⟨y, run, frame, vals, keep⟩ := copyBank_exec (B := .exact) (plan ∘ argumentSources)
     checks (plan ComparatorPlan.one) checkInj (fun i j => separate (argumentSources i) j) m x
-  refine ⟨y, run, frame, ?_, ?_⟩
-  · apply Data.ext
-    · funext i
-      exact keep (plan i) (fun j => (separate i j).symm)
-    · exact frame
-  · apply Data.ext
-    · funext j
-      exact (vals j).trans (argument_values R A j)
-    · exact frame
+  exact ⟨y, run, frame,
+    Data.ext (funext fun i => keep (plan i) (fun j => (separate i j).symm)) frame,
+    Data.ext (funext fun j => (vals j).trans (argument_values R A j)) frame⟩
 
 private theorem test_exec {h low r k w base m : ℕ} (v : Position h)
     (t : Fin ((h + low) * (h + low))) (o : Offset low) (mem : ℕ → ℕ)
@@ -208,22 +174,16 @@ private theorem test_exec {h low r k w base m : ℕ} (v : Position h)
       y.regs localVerdict ≤ 1 ∧ (y.regs localVerdict = 1 ↔ ChecksAt v out inc t o) := by
   intro W P ho hi
   have hRoom : Fits m (base + 4 * P.slots) := B.memory.of_le (Nat.le_add_right ..)
-  have hOne := B.time.of_le (Nat.two_pow_pos (h + low))
   obtain ⟨a, ha, ham, haBit, haVerdict⟩ :=
     BucketCompare.Check.physical_exec (base := base) v t o mem out inc hRoom ho hi
   obtain ⟨b, hb, hbm, hbBit, hbVerdict⟩ :=
     BucketCompare.stationary_exec (base := base) v t o mem out hRoom ho
   obtain ⟨y, run, hm, hbit, hv⟩ := BucketLaunch.both_exec
-    BucketCompare.Check.verdict BucketCopies.verdict hOne ha hb rfl ham hbm haBit hbBit
-  have ht : ExecWithin m test
-      (BucketLaunch.pair (suffixInput (r := r) (k := k) (w := w) v base t o mem)
-        (stationaryInput (r := r) (k := k) (w := w) v base t o mem)) y
-      ((14 * (w + 1 + (h + low)) + 11 * memoryWidth h low w + 11) +
-        (11 * tickWidth r k w + 2) + 1) := run
-  have hW : W = tickWidth r k w + memoryWidth h low w := rfl
-  refine ⟨y, ht.mono (by rw [hW]; omega), hm, hbit, ?_⟩
-  refine hv.trans ((and_congr haVerdict hbVerdict).trans (and_comm.trans ?_))
-  exact (BucketCompare.update_iff v.2 t o _ _ _).symm
+    BucketCompare.Check.verdict BucketCopies.verdict (B.time.of_le (Nat.two_pow_pos (h + low)))
+    ha hb rfl ham hbm haBit hbBit
+  exact ⟨y, run.mono (by dsimp only [W]; omega), hm, hbit,
+    hv.trans ((and_congr haVerdict hbVerdict).trans
+      (and_comm.trans (BucketCompare.update_iff v.2 t o _ _ _).symm))⟩
 
 private theorem advance_exec {m n r s : ℕ} (x : Data 81)
     (ht : x.regs (plan ComparatorPlan.cursor) = n)
@@ -266,56 +226,23 @@ private theorem step {h low r k w base m : ℕ} (v : Position h)
       (y.regs verdict = 1 ↔ x.regs verdict = 1 ∧ ChecksAt v out inc (layerAt i) (offsetAt i)) := by
   let t := layerAt i
   let o := offsetAt i
-  obtain ⟨a, ha, ham, haIndex, haVerdict, haReady, haArgs⟩ :=
-    ComparatorPlan.exec (x.comap plan) H B t o
-      (show x.regs (plan ComparatorPlan.cursor) / 2 ^ low = t.val from congrArg (· / 2 ^ low) hx)
-      (show x.regs (plan ComparatorPlan.cursor) % 2 ^ low = o.val from congrArg (· % 2 ^ low) hx)
-  let A := a.extend plan x
-  have aView : A.comap plan = a := Data.comap_extend planInj a x
-  have ramA : ExecWithin m (ComparatorPlan.code.rename plan) x A 74 := ha.rename planInj
+  obtain ⟨A, ramA, ⟨ham, haIndex, haVerdict, haReady, haArgs⟩, _⟩ :=
+    ExecWithin.rename_post planInj (ComparatorPlan.exec (x.comap plan) H B t o
+      (congrArg (· / 2 ^ low) hx) (congrArg (· % 2 ^ low) hx))
   have hmA : A.mem = mem := ham.trans hm
-  obtain ⟨b, hb, hbm, bPlan, bCheck⟩ := install_exec (m := m) t o A
-    (aView.symm ▸ haReady) (aView.symm ▸ haArgs)
-  have ba : b.comap plan = a := bPlan.trans aView
-  have bc := bCheck
-  rw [hmA] at bc
-  obtain ⟨c, hc, hcm, hcb, hcVerdict⟩ := test_exec v t o mem B out inc ho hi
-  let C := c.extend checks b
-  have ramC : ExecWithin m (test.rename checks) b C
-      (14 * (w + 1 + (h + low)) + 11 * (tickWidth r k w + memoryWidth h low w) + 14) :=
-    (bc.symm ▸ hc).rename checkInj
-  have cPlan : C.comap plan = a := by
-    apply Data.ext
-    · funext j
-      rw [Data.comap_regs, Data.extend_regs_of_forall_ne c b _ (fun q => (separate j q).symm)]
-      exact congrArg (fun d : Data 48 => d.regs j) ba
-    · exact hcm.trans (hmA.symm.trans (congrArg Data.mem aView))
-  have old : C.regs verdict = x.regs verdict :=
-    (congrArg (fun d : Data 48 => d.regs ComparatorPlan.verdict) cPlan).trans haVerdict
-  have ct : C.regs (checks localVerdict) = c.regs localVerdict :=
-    congrArg (fun d : Data 33 => d.regs localVerdict) (Data.comap_extend checkInj c b)
-  have cn : C.regs (plan ComparatorPlan.cursor) = i.val :=
-    (congrArg (fun d : Data 48 => d.regs ComparatorPlan.cursor) cPlan).trans
-      (haIndex.trans hx)
-  have cOne : C.regs (plan ComparatorPlan.one) = 1 :=
-    (congrArg (fun d : Data 48 => d.regs ComparatorPlan.one) cPlan).trans
-      (haReady _ (by decide) (by decide))
-  obtain ⟨y, hy, hym, hIndex, hyv⟩ := advance_exec C cn cOne old ct hv hcb
-    (B.time.of_le (Nat.two_pow_pos _)) (B.rows.of_le i.isLt)
-  have hReady : ComparatorPlan.Ready v low r k w base (y.comap plan) := by
-    intro j h₁ h₂
-    have preserve : advance.Preserves (plan j) :=
-      (by decide : ∀ j : Fin 48, 1 ≤ j.val → j.val ≤ 17 → advance.Preserves (plan j)) j h₁ h₂
-    exact (hy.regs_eq preserve).trans
-      ((congrArg (fun d : Data 48 => d.regs j) cPlan).trans (haReady j h₁ h₂))
-  have run := ramA.seq (hb.seq (ramC.seq hy))
-  refine ⟨y, run.mono (by omega), hym.trans hcm, hReady, hIndex, ?_, ?_⟩
-  · rw [hyv]
-    exact Nat.mul_le_mul hv hcb
-  · rw [hyv, ← hcVerdict]
-    have ha : x.regs verdict = 0 ∨ x.regs verdict = 1 := by omega
-    have hb : c.regs localVerdict = 0 ∨ c.regs localVerdict = 1 := by omega
-    rcases ha with ha | ha <;> rcases hb with hb | hb <;> simp [ha, hb]
+  obtain ⟨b, hb, _, bPlan, bCheck⟩ := install_exec (m := m) t o A haReady haArgs
+  obtain ⟨C, ramC, ⟨hcm, hcb, hcVerdict⟩, hFrameC⟩ :=
+    ExecWithin.rename_post checkInj ((hmA ▸ bCheck).symm ▸ test_exec v t o mem B out inc ho hi)
+  have cPlan (j : Fin 48) : C.regs (plan j) = A.regs (plan j) :=
+    (hFrameC _ fun q => (separate j q).symm).trans (congrArg (fun d : Data 48 => d.regs j) bPlan)
+  obtain ⟨y, hy, hym, hIndex, hyv⟩ := advance_exec C ((cPlan _).trans (haIndex.trans hx))
+    ((cPlan _).trans (haReady _ (by decide) (by decide))) ((cPlan _).trans haVerdict) rfl
+    hv hcb (B.time.of_le (Nat.two_pow_pos _)) (B.rows.of_le i.isLt)
+  have hReady : ComparatorPlan.Ready v low r k w base (y.comap plan) := fun j h₁ h₂ =>
+    (hy.regs_eq ((by decide : ∀ j : Fin 48, 1 ≤ j.val → j.val ≤ 17 →
+      advance.Preserves (plan j)) j h₁ h₂)).trans ((cPlan j).trans (haReady j h₁ h₂))
+  exact ⟨y, (ramA.seq (hb.seq (ramC.seq hy))).mono (by omega), hym.trans hcm, hReady, hIndex,
+    hyv ▸ Nat.mul_le_mul hv hcb, by rw [hyv, mul_eq_one]; exact and_congr Iff.rfl hcVerdict⟩
 
 private def Prefix {h low r k w : ℕ} (v : Position h)
     (out inc : Bool → Clock.Port h low r k w → Bool) (n : ℕ) : Prop :=
@@ -389,11 +316,7 @@ theorem checksAt_iff_layers {h low r k w : ℕ} (v : Position h)
     (∀ t o, ChecksAt v out inc t o) ↔
       Layers.Checks p (fun _ => FreeInput.input exit) v.2 (exit ∘ Sum.inl) (enter ∘ Sum.inl) := by
   intro p exit enter
-  constructor
-  · intro h
-    exact ⟨fun _ _ => rfl, fun t o b => congrFun (h t o) b⟩
-  · intro h t o
-    funext b
-    exact h.2 t o b
+  exact ⟨fun h => ⟨fun _ _ => rfl, fun t o b => congrFun (h t o) b⟩,
+    fun h t o => funext (h.2 t o)⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.ComparatorLoop

@@ -14,6 +14,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalHeade
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalOperand
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalFetch
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalDatapath
+import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import Mathlib.Tactic.FinCases
 
@@ -46,24 +47,15 @@ theorem run_left {m r s T : ℕ} {p : Code .exact r} {x y : Data r}
     (q : Data s) (h : ExecWithin m p x y T) :
     ExecWithin m (p.rename (Fin.castAdd s))
       (BucketLaunch.pair x q) (BucketLaunch.pair y q) T := by
-  let a := BucketLaunch.pair x q
-  let f : Fin r → Fin (r + s) := Fin.castAdd s
-  let b := y.extend f a
-  have inj : f.Injective := Fin.castAdd_injective _ _
-  have ha : a.comap f = x := by
-    apply Data.ext
-    · funext i
-      simp only [a, f, Data.comap_regs, BucketLaunch.pair, Fin.addCases_left]
-    · rfl
-  have hb : b = BucketLaunch.pair y q := by
-    apply Data.ext
-    · funext j
-      refine Fin.addCases (m := r) (n := s) (fun i => ?_) (fun i => ?_) j
-      · simpa only [BucketLaunch.pair, Fin.addCases_left] using
-          (Data.extend_regs_of_eq inj y a i (f i) rfl)
-      · rw [Data.extend_regs_of_forall_ne y a _ (fun l => Fin.castAdd_ne_natAdd l i)]
-        simp only [a, BucketLaunch.pair, Fin.addCases_right]
-    · rfl
+  have inj : (Fin.castAdd s : Fin r → Fin (r + s)).Injective := Fin.castAdd_injective _ _
+  have ha : (BucketLaunch.pair x q).comap (Fin.castAdd s) = x :=
+    Data.ext (funext fun _ => by simp [BucketLaunch.pair]) rfl
+  have hb : y.extend (Fin.castAdd s) (BucketLaunch.pair x q) = BucketLaunch.pair y q :=
+    Data.ext (funext <| Fin.addCases
+      (fun i => by simpa [BucketLaunch.pair] using Data.extend_regs_of_eq inj y _ i _ rfl)
+      (fun i => by
+        rw [Data.extend_regs_of_forall_ne y _ _ (fun l => Fin.castAdd_ne_natAdd l i)]
+        simp [BucketLaunch.pair])) rfl
   exact hb ▸ (ha.symm ▸ h).rename inj
 
 /-- The paired read-only routines preserve the other bank across each call. -/
@@ -72,21 +64,17 @@ theorem pair_exec {m r s T U : ℕ} {p : Code .exact r} {q : Code .exact s}
     (ha : ExecWithin m p a a' T) (hb : ExecWithin m q b b' U)
     (hm : a.mem = b.mem) (hma : a'.mem = a.mem) (hmb : b'.mem = b.mem) :
     ExecWithin m (pairCode p q) (BucketLaunch.pair a b) (BucketLaunch.pair a' b') (T + U) := by
-  let u := BucketLaunch.pair a' b
-  let right : Fin s → Fin (r + s) := Fin.natAdd r
-  have hr : right.Injective := Fin.natAdd_injective _ _
-  have next : u.comap right = b := by
-    refine Data.ext (funext fun i => ?_) (hma.trans hm)
-    simp only [u, right, BucketLaunch.pair, Data.comap_regs, Fin.addCases_right]
-  have runB := (next.symm ▸ hb).rename hr
-  have he : b'.extend right u = BucketLaunch.pair a' b' := by
-    refine Data.ext (funext fun i => ?_) (hmb.trans (hm.symm.trans hma.symm))
-    refine Fin.addCases (m := r) (n := s) (fun j => ?_) (fun j => ?_) i
-    · rw [Data.extend_regs_of_forall_ne b' u _ (fun l => (Fin.castAdd_ne_natAdd j l).symm)]
-      simp only [u, BucketLaunch.pair, Fin.addCases_left]
-    · simpa only [BucketLaunch.pair, Fin.addCases_right] using
-        (Data.extend_regs_of_eq hr b' u j (right j) rfl)
-  exact he ▸ (run_left b ha).seq runB
+  have hr : (Fin.natAdd r : Fin s → Fin (r + s)).Injective := Fin.natAdd_injective _ _
+  have next : (BucketLaunch.pair a' b).comap (Fin.natAdd r) = b :=
+    Data.ext (funext fun _ => by simp [BucketLaunch.pair]) (hma.trans hm)
+  have he : b'.extend (Fin.natAdd r) (BucketLaunch.pair a' b) = BucketLaunch.pair a' b' :=
+    Data.ext (funext <| Fin.addCases
+      (fun j => by
+        rw [Data.extend_regs_of_forall_ne b' _ _ (fun l => (Fin.castAdd_ne_natAdd j l).symm)]
+        simp [BucketLaunch.pair])
+      (fun j => by simpa [BucketLaunch.pair] using Data.extend_regs_of_eq hr b' _ j _ rfl))
+      (hmb.trans (hm.symm.trans hma.symm))
+  exact he ▸ (run_left b ha).seq ((next.symm ▸ hb).rename hr)
 
 private def gatherWith (lookup : Code .exact 7) : Code .exact 126 :=
   pairCode Header.code (pairCode (Operand.Fetched.codeWith lookup 0)
@@ -153,109 +141,67 @@ theorem pointer_regs_with (dispatch : Fetch.Backend) (r k w prev atSlot : ℕ) (
       pointerValue k w prev atSlot i := by
   fin_cases i <;> rfl
 
+private theorem pair_regs_eq {r s : ℕ} {a a' : Data r} {b b' : Data s} {i : Fin (r + s)}
+    (hl : ∀ j, i = Fin.castAdd s j → a.regs j = a'.regs j)
+    (hr : ∀ j, i = Fin.natAdd r j → b.regs j = b'.regs j) :
+    (BucketLaunch.pair a b).regs i = (BucketLaunch.pair a' b').regs i := by
+  induction i using Fin.addCases with
+  | left j => simpa [BucketLaunch.pair] using hl j rfl
+  | right j => simpa [BucketLaunch.pair] using hr j rfl
+
 private theorem scan_frame (a b k : ℕ) (mem : ℕ → ℕ) (i : Fin 8) (hi : i ≠ 0) :
     (PackedFieldScan.initial a k mem).regs i = (PackedFieldScan.initial b k mem).regs i := by
   fin_cases i <;> first | rfl | exact False.elim (hi rfl)
 
 private theorem header_frame (a b k : ℕ) (mem : ℕ → ℕ) (i : Fin 16)
     (h₀ : i ≠ 0) (h₈ : i ≠ 8) :
-    (Header.initial a k mem).regs i = (Header.initial b k mem).regs i := by
-  refine Fin.addCases (m := 8) (n := 8)
-    (motive := fun i => i ≠ 0 → i ≠ 8 →
-      (Header.initial a k mem).regs i = (Header.initial b k mem).regs i)
-    (fun j h _ => ?_) (fun j _ h => ?_) i h₀ h₈
-  · simpa only [Header.initial, BucketLaunch.pair, Fin.addCases_left] using
-      scan_frame a b k mem j (fun he => h (congrArg (Fin.castAdd 8) he))
-  · simpa only [Header.initial, BucketLaunch.pair, Fin.addCases_right] using
-      scan_frame (a + k) (b + k) k mem j (fun he => h (congrArg (Fin.natAdd 8) he))
-
-private theorem fetch_frame (dispatch : Fetch.Backend) (a b k : ℕ) (mem : ℕ → ℕ)
-    (i : Fin 15) (h₀ : i ≠ 0) :
-    (Fetch.FromRow.initialWith dispatch a k mem).regs i =
-      (Fetch.FromRow.initialWith dispatch b k mem).regs i := by
-  refine Fin.addCases (m := 8) (n := 7)
-    (motive := fun i => i ≠ 0 →
-      (Fetch.FromRow.initialWith dispatch a k mem).regs i =
-      (Fetch.FromRow.initialWith dispatch b k mem).regs i)
-    (fun j h => ?_) (fun j _ => ?_) i h₀
-  · simpa only [Fetch.FromRow.initialWith, BucketLaunch.pair, Fin.addCases_left] using
-      scan_frame a b k mem j (fun he => h (congrArg (Fin.castAdd 7) he))
-  · simp only [Fetch.FromRow.initialWith, BucketLaunch.pair, Fin.addCases_right]
+    (Header.initial a k mem).regs i = (Header.initial b k mem).regs i :=
+  pair_regs_eq (fun _ h => scan_frame a b k mem _ fun e => h₀ (h.trans (by subst e; rfl)))
+    (fun _ h => scan_frame (a + k) (b + k) k mem _ fun e => h₈ (h.trans (by subst e; rfl)))
 
 private theorem operand_frame (dispatch : Fetch.Backend) (a b r k w : ℕ) (mem : ℕ → ℕ) (i : Fin 33)
     (h₀ : i ≠ 0) (h₁₅ : i ≠ 15) :
     (Operand.Fetched.initialWith dispatch a r k w mem).regs i =
-      (Operand.Fetched.initialWith dispatch b r k w mem).regs i := by
-  refine Fin.addCases (m := 15) (n := 18)
-    (motive := fun i => i ≠ 0 → i ≠ 15 →
-      (Operand.Fetched.initialWith dispatch a r k w mem).regs i =
-        (Operand.Fetched.initialWith dispatch b r k w mem).regs i)
-    (fun j h _ => ?_) (fun j _ h => ?_) i h₀ h₁₅
-  · simpa only [Operand.Fetched.initialWith, BucketLaunch.pair, Fin.addCases_left] using
-      fetch_frame dispatch (a + k) (b + k) k mem j
-        (fun he => h (congrArg (Fin.castAdd 18) he))
-  · have hj : j ≠ 0 := fun he => h (congrArg (Fin.natAdd 15) he)
-    simp only [Operand.Fetched.initialWith, BucketLaunch.pair, Fin.addCases_right]
-    fin_cases j <;> first | rfl | exact False.elim (hj rfl)
+      (Operand.Fetched.initialWith dispatch b r k w mem).regs i :=
+  pair_regs_eq
+    (fun _ h => pair_regs_eq
+      (fun _ h' => scan_frame (a + k) (b + k) k mem _ fun e =>
+        h₀ (by subst e; rw [h, h']; rfl))
+      (fun _ _ => rfl))
+    (fun j h => by
+      have hj : j ≠ 0 := fun e => h₁₅ (h.trans (by subst e; rfl))
+      fin_cases j <;> first | rfl | exact False.elim (hj rfl))
 
 private theorem slot_frame (a b w : ℕ) (mem : ℕ → ℕ) (i : Fin 11) (h₀ : i ≠ 0) :
-    (Operand.Slot.initial w a mem).regs i = (Operand.Slot.initial w b mem).regs i := by
-  refine Fin.addCases (m := 8) (n := 3)
-    (motive := fun i => i ≠ 0 →
-      (Operand.Slot.initial w a mem).regs i = (Operand.Slot.initial w b mem).regs i)
-    (fun j h => ?_) (fun j _ => ?_) i h₀
-  · simpa only [Operand.Slot.initial, BucketLaunch.pair, Fin.addCases_left] using
-      scan_frame a b (w + 1) mem j (fun he => h (congrArg (Fin.castAdd 3) he))
-  · simp only [Operand.Slot.initial, BucketLaunch.pair, Fin.addCases_right]
-
-private theorem gather_frame (dispatch : Fetch.Backend) (r k w a b s t : ℕ) (mem : ℕ → ℕ)
-    (i : Fin 126)
-    (away : ∀ j, pointer j ≠ Fin.castAdd 51 i) :
-    (gatherInputWith dispatch r k w a s mem).regs i =
-      (gatherInputWith dispatch r k w b t mem).regs i := by
-  have head := header_frame a b k mem
-  have body := operand_frame dispatch a b r k w mem
-  have last := slot_frame s t w mem
-  let Holds (i : Fin 126) := (∀ j, pointer j ≠ Fin.castAdd 51 i) →
-    (gatherInputWith dispatch r k w a s mem).regs i =
-      (gatherInputWith dispatch r k w b t mem).regs i
-  suffices h : Holds i from h away
-  refine Fin.addCases (m := 16) (n := 110) (motive := Holds)
-    (fun j h => ?_) (fun j => ?_) i
-  · simp only [gatherInputWith, gathered, BucketLaunch.pair, Fin.addCases_left]
-    exact head j (fun he => h 0 (by subst j; rfl)) (fun he => h 1 (by subst j; rfl))
-  · refine Fin.addCases (m := 33) (n := 77) (motive := fun j => Holds (Fin.natAdd 16 j))
-      (fun j h => ?_) (fun j => ?_) j
-    · simp only [gatherInputWith, gathered, BucketLaunch.pair, Fin.addCases_left,
-        Fin.addCases_right]
-      exact body j (fun he => h 2 (by subst j; rfl)) (fun he => h 3 (by subst j; rfl))
-    · refine Fin.addCases (m := 33) (n := 44)
-        (motive := fun j => Holds (Fin.natAdd 16 (Fin.natAdd 33 j)))
-        (fun j h => ?_) (fun j => ?_) j
-      · simp only [gatherInputWith, gathered, BucketLaunch.pair, Fin.addCases_left,
-          Fin.addCases_right]
-        exact body j (fun he => h 4 (by subst j; rfl)) (fun he => h 5 (by subst j; rfl))
-      · refine Fin.addCases (m := 33) (n := 11)
-          (motive := fun j => Holds (Fin.natAdd 16 (Fin.natAdd 33 (Fin.natAdd 33 j))))
-          (fun j h => ?_) (fun j h => ?_) j
-        · simp only [gatherInputWith, gathered, BucketLaunch.pair, Fin.addCases_left,
-          Fin.addCases_right]
-          exact body j (fun he => h 6 (by subst j; rfl)) (fun he => h 7 (by subst j; rfl))
-        · simp only [gatherInputWith, gathered, BucketLaunch.pair, Fin.addCases_right]
-          exact last j (fun he => h 8 (by subst j; rfl))
+    (Operand.Slot.initial w a mem).regs i = (Operand.Slot.initial w b mem).regs i :=
+  pair_regs_eq
+    (fun _ h => scan_frame a b (w + 1) mem _ fun e => h₀ (h.trans (by subst e; rfl)))
+    (fun _ _ => rfl)
 
 /-- Address changes leave all other registers of the initialized datapath intact. -/
 theorem initial_frame_with (dispatch : Fetch.Backend) (r k w a b s t : ℕ) (mem : ℕ → ℕ)
-    (i : Fin 177)
-    (away : ∀ j, pointer j ≠ i) :
-    (initialWith dispatch r k w a s mem).regs i = (initialWith dispatch r k w b t mem).regs i := by
-  refine Fin.addCases (m := 126) (n := 51)
-    (motive := fun i => (∀ j, pointer j ≠ i) →
-      (initialWith dispatch r k w a s mem).regs i = (initialWith dispatch r k w b t mem).regs i)
-    (fun j h => ?_) (fun _ _ => ?_) i away
-  · simpa only [initialWith, BucketLaunch.pair, Fin.addCases_left] using
-      gather_frame dispatch r k w a b s t mem j h
-  · simp only [initialWith, BucketLaunch.pair, Fin.addCases_right]
+    (i : Fin 177) (away : ∀ j, pointer j ≠ i) :
+    (initialWith dispatch r k w a s mem).regs i = (initialWith dispatch r k w b t mem).regs i :=
+  pair_regs_eq (fun _ h =>
+    pair_regs_eq
+      (fun _ h' => header_frame a b k mem _
+        (fun e => away 0 (by subst e; rw [h, h']; rfl))
+        (fun e => away 1 (by subst e; rw [h, h']; rfl)))
+      (fun _ h' => pair_regs_eq
+        (fun _ h'' => operand_frame dispatch a b r k w mem _
+          (fun e => away 2 (by subst e; rw [h, h', h'']; rfl))
+          (fun e => away 3 (by subst e; rw [h, h', h'']; rfl)))
+        (fun _ h'' => pair_regs_eq
+          (fun _ h₃ => operand_frame dispatch a b r k w mem _
+            (fun e => away 4 (by subst e; rw [h, h', h'', h₃]; rfl))
+            (fun e => away 5 (by subst e; rw [h, h', h'', h₃]; rfl)))
+          (fun _ h₃ => pair_regs_eq
+            (fun _ h₄ => operand_frame dispatch a b r k w mem _
+              (fun e => away 6 (by subst e; rw [h, h', h'', h₃, h₄]; rfl))
+              (fun e => away 7 (by subst e; rw [h, h', h'', h₃, h₄]; rfl)))
+            (fun _ h₄ => slot_frame s t w mem _
+              (fun e => away 8 (by subst e; rw [h, h', h'', h₃, h₄]; rfl)))))))
+    (fun _ _ => rfl)
 
 /-- The initialized reader bank retains the original memory. -/
 @[simp] theorem initial_mem (r k w prev atSlot : ℕ) (mem : ℕ → ℕ) :
@@ -312,48 +258,23 @@ theorem physical_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
   obtain ⟨s, hs, hsm, hsb, hsv⟩ := Operand.Slot.physical_exec (base := base) v o
     fixedAt pre ticks mem out hSlot hw ho
   let g := gathered d a b c s
-  have hmD : (Header.initial prev k mem).mem = mem := by
-    rw [Header.initial]
-    rfl
-  have hmA : (Operand.Fetched.initialWith dispatch prev r k w mem).mem = mem := by
-    rw [Operand.Fetched.initialWith, BucketLaunch.pair, Fetch.FromRow.initialWith]
-    rfl
-  have hmS : (Operand.Slot.initial w atSlot mem).mem = mem := by
-    rw [Operand.Slot.initial]
-    rfl
   have hGather : ExecWithin m (gatherWith dispatch.program)
       (gatherInputWith dispatch r k w prev atSlot mem) g
-      (88 * k + 3 * dispatch.ticks + 11 * (w + 1) + 71) := by
-    have hcS := pair_exec hc hs (hmA.trans hmS.symm) (hcm.trans hmA.symm) (hsm.trans hmS.symm)
-    have hbS := pair_exec hb hcS rfl (hbm.trans hmA.symm) (hcm.trans hmA.symm)
-    have haS := pair_exec ha hbS rfl (ham.trans hmA.symm) (hbm.trans hmA.symm)
-    have run := pair_exec hd haS (hmD.trans hmA.symm) (hdm.trans hmD.symm) (ham.trans hmA.symm)
-    exact run.mono (by omega)
-  have values : ∀ i, g.regs (source i) = Datapath.Install.inputs (row .status).val
+      (88 * k + 3 * dispatch.ticks + 11 * (w + 1) + 71) :=
+    (pair_exec hd (pair_exec ha (pair_exec hb (pair_exec hc hs rfl hcm hsm) rfl hbm hcm)
+      rfl ham hbm) rfl hdm ham).mono (by omega)
+  have values (i : Fin 11) : g.regs (source i) = Datapath.Install.inputs (row .status).val
       (row .value).val f (PublicControl.register pred f.first)
-        (PublicControl.register pred f.second)
-      (PublicControl.register pred f.third) slot i := by
-    intro i
-    fin_cases i
-    · exact hao
-    · exact hai
-    · exact hbi
-    · exact hci
-    · exact hav
-    · exact hbv
-    · exact hcv
-    · exact hsb
-    · exact hsv
-    · exact hds
-    · exact hdv
+      (PublicControl.register pred f.second) (PublicControl.register pred f.third) slot i := by
+    fin_cases i <;>
+      first | exact hao | exact hai | exact hbi | exact hci | exact hav | exact hbv
+            | exact hcv | exact hsb | exact hsv | exact hds | exact hdv
   obtain ⟨y, hy, hyLeft, hyRight⟩ := Datapath.Install.exec (m := m) source g
     (row .status).val (row .value).val f (PublicControl.register pred f.first)
     (PublicControl.register pred f.second) (PublicControl.register pred f.third) slot values
-  have runA := run_left (Datapath.Install.template w mem) hGather
   rw [show g.mem = mem from hdm] at hy
-  refine ⟨y, (runA.seq hy).mono (by omega), ?_, ?_⟩
-  · exact (congrArg Data.mem hyLeft).trans hdm
-  · simpa only [show g.mem = mem from hdm] using hyRight
+  exact ⟨y, ((run_left (Datapath.Install.template w mem) hGather).seq hy).mono (by omega),
+    (congrArg Data.mem hyLeft).trans hdm, by simpa only [show g.mem = mem from hdm] using hyRight⟩
 
 /-- Prepare and evaluate with instruction fetch supplied by the backend. -/
 def evaluateWith (lookup : Code .exact 7) : Code .exact 177 :=
@@ -399,18 +320,8 @@ theorem evaluate_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
   obtain ⟨a, ha, ham, haReady⟩ :=
     physical_exec_with (base := base) dispatch p v o fixedAt pre ticks start mem out inc
       hR hPrev hSlot hk hw span sound ho hi hf
-  obtain ⟨b, hb, hbm, hba, hbf, hbc, hbv, hbr⟩ :=
-    Datapath.exec_tick control alu p before now mem wide
-  let bank : Fin 51 → Fin 177 := Fin.natAdd 126
-  have hinj : bank.Injective := Fin.natAdd_injective _ _
-  let y := b.extend bank a
-  have hb' : ExecWithin m Datapath.code (a.comap bank) b 63 := by
-    rw [haReady]
-    exact hb
-  have runB : ExecWithin m (Datapath.code.rename bank) a y 63 := hb'.rename hinj
-  refine ⟨y, (ha.seq runB).mono (by omega), hbm, ?_⟩
-  change Datapath.action (y.comap bank) = _ ∧ _
-  rw [Data.comap_extend hinj b a]
-  exact ⟨hba, hbf, hbc, hbv, hbr⟩
+  obtain ⟨y, runB, ⟨hym, hPost⟩, _⟩ := ExecWithin.rename_post (Fin.natAdd_injective 51 126)
+    (by rw [haReady]; exact Datapath.exec_tick control alu p before now mem wide)
+  exact ⟨y, (ha.seq runB).mono (by omega), hym, hPost⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Prepare
