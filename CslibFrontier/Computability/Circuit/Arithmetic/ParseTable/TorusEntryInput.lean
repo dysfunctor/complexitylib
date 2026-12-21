@@ -92,49 +92,32 @@ theorem reads {c I M A : ℕ} (base : ℕ) (f : Fields c ℕ)
     (hT : ∀ l, (axis l).target = lowBits I (f.target l))
     (hM : ∀ l, (axis l).monomial = lowBits M (f.monomial l)) :
     (TorusEntryAddresses.packed c I M A base).Reads axis fixed (read base I M A f) := by
-  constructor
-  · rw [hSB, lowBits_eq_ofFn]
-    apply congrArg List.ofFn
-    funext j
-    simp only [Function.comp_apply, TorusEntryAddresses.packed, read, Nat.add_sub_cancel_left,
-      select, ite_eq_left j.isLt]
-  · rw [hTB, lowBits_eq_ofFn]
-    apply congrArg List.ofFn
-    funext j
-    have h : ¬ A + j.val < A := by omega
-    have h' : A + j.val < 2 * A := by have := j.isLt; omega
-    simp only [Function.comp_apply, TorusEntryAddresses.packed, Nat.add_assoc, read,
-      Nat.add_sub_cancel_left, select, ite_eq_right h, ite_eq_left h', Nat.add_sub_cancel_left]
-  · intro l
-    rw [hS, lowBits_eq_ofFn]
-    apply congrArg List.ofFn
-    funext j
-    have hj : j.val < 2 * I + M := by have := j.isLt; omega
-    simpa only [Function.comp_apply, TorusEntryAddresses.packed, Nat.add_assoc, read,
-      Nat.add_sub_cancel_left] using
-      (select_axis (A := A) f Nat.testBit false l hj).trans (ite_eq_left j.isLt)
-  · intro l
-    rw [hT, lowBits_eq_ofFn]
-    apply congrArg List.ofFn
-    funext j
-    have hj : I + j.val < 2 * I + M := by have := j.isLt; omega
-    have h : ¬ I + j.val < I := by omega
-    have h' : I + j.val < 2 * I := by have := j.isLt; omega
-    have he := select_axis (A := A) f Nat.testBit false l hj
-    simp only [ite_eq_right h, ite_eq_left h', Nat.add_sub_cancel_left] at he
-    simpa only [Function.comp_apply, TorusEntryAddresses.packed, Nat.add_assoc, read,
-      Nat.add_sub_cancel_left] using he
-  · intro l
-    rw [hM, lowBits_eq_ofFn]
-    apply congrArg List.ofFn
-    funext j
-    have hj : 2 * I + j.val < 2 * I + M := by have := j.isLt; omega
-    have h : ¬ 2 * I + j.val < I := by omega
-    have h' : ¬ 2 * I + j.val < 2 * I := by omega
-    have he := select_axis (A := A) f Nat.testBit false l hj
-    simp only [ite_eq_right h, ite_eq_right h', Nat.add_sub_cancel_left] at he
-    simpa only [Function.comp_apply, TorusEntryAddresses.packed, Nat.add_assoc, read,
-      Nat.add_sub_cancel_left] using he
+  have ofBits {m x : ℕ} {addr : Fin m → ℕ} {g : List Bool} (hg : g = lowBits m x)
+      (h : ∀ j : Fin m, select I M A f Nat.testBit false (addr j - base) = x.testBit j.val) :
+      List.ofFn (read base I M A f ∘ addr) = g :=
+    (congrArg List.ofFn (funext h)).trans (hg.trans (lowBits_eq_ofFn m x)).symm
+  refine ⟨ofBits hSB fun j => by simp only [Nat.add_sub_cancel_left, select, ite_eq_left j.isLt],
+    ofBits hTB fun j => by
+      have := j.isLt
+      simp only [Nat.add_assoc, Nat.add_sub_cancel_left, select,
+        ite_eq_right (show ¬ A + j.val < A by omega),
+        ite_eq_left (show A + j.val < 2 * A by omega)],
+    fun l => ofBits (hS l) fun j => by
+      have := j.isLt
+      simpa only [Nat.add_assoc, Nat.add_sub_cancel_left, ite_eq_left j.isLt] using
+        select_axis (A := A) f Nat.testBit false l (show j.val < 2 * I + M by omega),
+    fun l => ofBits (hT l) fun j => by
+      have := j.isLt
+      simpa only [Nat.add_assoc, Nat.add_sub_cancel_left,
+        ite_eq_right (show ¬ I + j.val < I by omega),
+        ite_eq_left (show I + j.val < 2 * I by omega)] using
+        select_axis (A := A) f Nat.testBit false l (show I + j.val < 2 * I + M by omega),
+    fun l => ofBits (hM l) fun j => by
+      have := j.isLt
+      simpa only [Nat.add_assoc, Nat.add_sub_cancel_left,
+        ite_eq_right (show ¬ 2 * I + j.val < I by omega),
+        ite_eq_right (show ¬ 2 * I + j.val < 2 * I by omega)] using
+        select_axis (A := A) f Nat.testBit false l (show 2 * I + j.val < 2 * I + M by omega)⟩
 
 /-- The exact caller state can be supplied at any word width admitting a Boolean cell. -/
 theorem ready {c I M A r : ℕ} (base : ℕ) (x : Data r) (f : Fields c ℕ)
@@ -183,18 +166,7 @@ private theorem value_select {c I M A : ℕ} (f : Fields c (Option ℕ)) (mem : 
     (select I M A f wordBit (.literal false) j).value mem =
       select I M A (f.load mem) Nat.testBit false j := by
   unfold select
-  split
-  · exact value_wordBit _ _ _
-  split
-  · exact value_wordBit _ _ _
-  dsimp only
-  split
-  · split
-    · exact value_wordBit _ _ _
-    split
-    · exact value_wordBit _ _ _
-    · exact value_wordBit _ _ _
-  · rfl
+  split_ifs <;> simp [value_wordBit, Fields.load, BitFrame.Source.value]
 
 private theorem wordBit_bounds {source : Option ℕ} {j a i base : ℕ}
     (h : wordBit source j = .bit a i) (hmem : ∀ q ∈ source, q < base) :
@@ -210,34 +182,23 @@ private theorem select_bounds {c I M A base : ℕ} (f : Fields c (Option ℕ))
     (h : select I M A f wordBit (.literal false) j = .bit a i) :
     a < base ∧ i < max A (max I M) := by
   unfold select at h
-  split at h
-  · rename_i hj
-    obtain ⟨ha, rfl⟩ := wordBit_bounds h hf.sourceBasis
-    exact ⟨ha, hj.trans_le (le_max_left ..)⟩
-  split at h
-  · rename_i hj
-    obtain ⟨ha, rfl⟩ := wordBit_bounds h hf.targetBasis
-    exact ⟨ha, (show j - A < A by omega).trans_le (le_max_left ..)⟩
-  rename_i hout
   dsimp only at h
-  split at h
-  · split at h
-    · rename_i hj
-      obtain ⟨ha, rfl⟩ := wordBit_bounds h (hf.source _)
-      exact ⟨ha, hj.trans_le ((le_max_left I M).trans (le_max_right ..))⟩
-    split at h
-    · rename_i hj
-      obtain ⟨ha, rfl⟩ := wordBit_bounds h (hf.target _)
-      have h' : (j - 2 * A) % (2 * I + M) - I < I := by omega
-      exact ⟨ha, h'.trans_le ((le_max_left I M).trans (le_max_right ..))⟩
-    · obtain ⟨ha, rfl⟩ := wordBit_bounds h (hf.monomial _)
-      have hblock : 0 < 2 * I + M := by
-        by_contra! hzero
-        rw [span, show 2 * I + M = 0 by omega, Nat.mul_zero, Nat.add_zero] at hin
-        omega
-      have hj := Nat.mod_lt (j - 2 * A) hblock
-      have h' : (j - 2 * A) % (2 * I + M) - 2 * I < M := by omega
-      exact ⟨ha, h'.trans_le ((le_max_right I M).trans (le_max_right ..))⟩
+  split_ifs at h with h1 h2 h3 h4 h5
+  · obtain ⟨ha, rfl⟩ := wordBit_bounds h hf.sourceBasis
+    exact ⟨ha, by omega⟩
+  · obtain ⟨ha, rfl⟩ := wordBit_bounds h hf.targetBasis
+    exact ⟨ha, by omega⟩
+  · obtain ⟨ha, rfl⟩ := wordBit_bounds h (hf.source _)
+    exact ⟨ha, by omega⟩
+  · obtain ⟨ha, rfl⟩ := wordBit_bounds h (hf.target _)
+    exact ⟨ha, by omega⟩
+  · obtain ⟨ha, rfl⟩ := wordBit_bounds h (hf.monomial _)
+    have hblock : 0 < 2 * I + M := by
+      by_contra! hzero
+      rw [span, show 2 * I + M = 0 by omega, Nat.mul_zero, Nat.add_zero] at hin
+      omega
+    have := Nat.mod_lt (j - 2 * A) hblock
+    exact ⟨ha, by omega⟩
   · cases h
 
 /-- In memory order, the bit sources for the two basis indices and all axis triples.
@@ -263,12 +224,9 @@ theorem install_pins {c I M A : ℕ} (base : ℕ) (f : Fields c (Option ℕ)) (m
       base (span c I M A) = install mem base I M A (f.load mem) := by
   funext a
   by_cases ha : base ≤ a ∧ a < base + span c I M A
-  · have hj : a - base < span c I M A := by omega
-    have get_eq : ((pins I M A f).map (Bool.toNat ∘ BitFrame.Source.value mem)).getD
-        (a - base) 0 = (select I M A (f.load mem) Nat.testBit false (a - base)).toNat := by
-      rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map, pins_length] using hj)]
-      simp only [pins, List.getElem_map, List.getElem_ofFn, Function.comp_apply, value_select]
-    simpa only [install, ScratchInput.installPrefix, ite_eq_left ha] using get_eq
+  · simp only [install, ScratchInput.installPrefix, ite_eq_left ha]
+    rw [List.getD_eq_getElem _ _ (by simp only [List.length_map, pins_length]; omega)]
+    simp only [pins, List.getElem_map, List.getElem_ofFn, Function.comp_apply, value_select]
   · simp only [install, ScratchInput.installPrefix, ite_eq_right ha]
 
 /-- Bases of the two checked boundary rows and the bounded exponent vector. -/
@@ -344,30 +302,17 @@ omit [Fintype ι] [DecidableEq ι] in
 theorem addresses_below (param : ι ≃ Fin h) (axes : Option ι ≃ Fin c) (L : Layout) (base : ℕ)
     (hs : L.source + (h + 2) ≤ base) (ht : L.target + (h + 2) ≤ base)
     (hm : L.exponent + h ≤ base) : (addresses param axes L).Below base := by
-  constructor
-  · intro z hz
-    have hz' : L.source + 1 = z := Option.mem_some_iff.mp hz
-    omega
-  · intro z hz
-    have hz' : L.target + 1 = z := Option.mem_some_iff.mp hz
-    omega
-  · intro l z hz
-    have hz' : L.source + (axisWord param (axes.symm l)).val = z := Option.mem_some_iff.mp hz
-    have := (axisWord param (axes.symm l)).isLt
-    omega
-  · intro l z hz
-    have hz' : L.target + (axisWord param (axes.symm l)).val = z := Option.mem_some_iff.mp hz
-    have := (axisWord param (axes.symm l)).isLt
-    omega
-  · intro l z hz
-    cases he : axes.symm l with
-    | none =>
-      simp only [addresses, he, Option.map_none, Option.not_mem_none] at hz
-    | some t =>
-      have hz' : L.exponent + (param t).val = z := by simpa only [addresses, he,
-        Option.map_some, Option.mem_some_iff] using hz
-      have := (param t).isLt
-      omega
+  have ofSome {x : ℕ} (hx : x < base) : ∀ z ∈ some x, z < base :=
+    fun _ hz => Option.some.inj hz ▸ hx
+  refine ⟨ofSome (by omega), ofSome (by omega),
+    fun l => ofSome ((Nat.add_lt_add_left (axisWord param (axes.symm l)).isLt _).trans_le hs),
+    fun l => ofSome ((Nat.add_lt_add_left (axisWord param (axes.symm l)).isLt _).trans_le ht),
+    fun l z hz => ?_⟩
+  cases he : axes.symm l with
+  | none => simp [addresses, he] at hz
+  | some t =>
+    exact ofSome ((Nat.add_lt_add_left (param t).isLt _).trans_le hm) z
+      (by simpa only [addresses, he, Option.map_some] using hz)
 
 private theorem indexWords_axis (param : ι ≃ Fin h) (i : Index ι (Fin a) H) (l : Option ι) :
     indexWords param (Equiv.refl _) i (axisWord param l) =
@@ -396,26 +341,19 @@ theorem boxed_ready {r : ℕ} (param : ι ≃ Fin h) (axes : Option ι ≃ Fin c
     addr.Ready axis fixed b (Nat.clog 2 p)
       (⟨x.regs, install x.mem base I M (Nat.clog 2 a) f⟩ : Data r) := by
   intro μ addr axis fixed f
-  apply ready
-  apply reads
-  · unfold f Fields.load addresses fixed publicTorusEntryOfGuesses
-    rw [show (some (L.source + (0 : Fin (h + 1)).succ.val)).elim 0 x.mem =
-      indexWords param (Equiv.refl _) i (0 : Fin (h + 1)).succ from hx.source _]
-    rfl
-  · unfold f Fields.load addresses fixed publicTorusEntryOfGuesses
-    rw [show (some (L.target + (0 : Fin (h + 1)).succ.val)).elim 0 x.mem =
-      indexWords param (Equiv.refl _) j (0 : Fin (h + 1)).succ from hx.target _]
-    rfl
+  refine ready base x f axis fixed b (Nat.clog 2 p) (reads base f axis fixed ?_ ?_ ?_ ?_ ?_)
+  · exact congrArg (lowBits _) (hx.source 1).symm
+  · exact congrArg (lowBits _) (hx.target 1).symm
   · intro l
-    simp only [axis, torusEntryAxis, publicTorusAxisOfBits, entryCoordinateOfIndices,
-      f, Fields.load, addresses, Option.elim_some, hx.source, indexWords_axis]
+    simp only [axis, torusEntryAxis, publicTorusAxisOfBits, entryCoordinateOfIndices, f,
+      Fields.load, addresses, Option.elim_some, hx.source, indexWords_axis]
   · intro l
-    simp only [axis, torusEntryAxis, publicTorusAxisOfBits, entryCoordinateOfIndices,
-      f, Fields.load, addresses, Option.elim_some, hx.target, indexWords_axis]
+    simp only [axis, torusEntryAxis, publicTorusAxisOfBits, entryCoordinateOfIndices, f,
+      Fields.load, addresses, Option.elim_some, hx.target, indexWords_axis]
   · intro l
-    simp only [axis, torusEntryAxis, publicTorusAxisOfBits, entryCoordinateOfIndices,
-      f, Fields.load, addresses, μ]
-    cases he : axes.symm l with
+    simp only [axis, torusEntryAxis, publicTorusAxisOfBits, entryCoordinateOfIndices, f,
+      Fields.load, addresses, μ]
+    cases axes.symm l with
     | none => rfl
     | some t => simp only [Option.elim_some, Option.map_some, hx.exponent]
 

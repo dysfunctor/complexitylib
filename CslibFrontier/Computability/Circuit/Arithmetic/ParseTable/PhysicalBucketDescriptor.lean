@@ -70,18 +70,14 @@ private theorem read_arcRef {h low width exterior : ℕ} (arcs : List (Arc h)) (
     (s : Neighbors.Slot h low width ((h + low) * (h + low))) :
     FieldRef.read pub (arcTape arcs bits) (arcRef arcs a ha) (portIndex s) = bits a s := by
   let i : Fin arcs.length := ⟨arcs.idxOf a, List.idxOf_lt_length_of_mem ha⟩
-  have hArc : arcs[i] = a := List.getElem_idxOf i.isLt
-  have block := congrFun (BitString.blocksEquiv.apply_symm_apply
-    (fun i j => bits arcs[i] (portIndex.symm j))) i
-  have hRead := congrFun block (portIndex s)
-  rw [portIndex.symm_apply_apply, hArc] at hRead
   simp only [arcRef, FieldRef.read]
   rw [BitString.sliceBits_apply_of_lt _ _ ((Nat.add_lt_add_left (portIndex s).isLt _).trans_le
-    (by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ i.isLt))]
+    ((Nat.succ_mul i.val _).symm ▸ Nat.mul_le_mul_right _ i.isLt))]
   rw [show (⟨arcs.idxOf a * portSize h low width + (portIndex s).val, _⟩ :
       Fin (arcs.length * portSize h low width)) = finProdFinEquiv (i, portIndex s) from
-    Fin.ext (by simp only [finProdFinEquiv_apply_val, i]; ac_rfl)]
-  exact hRead
+    Fin.ext (by simp [finProdFinEquiv, i, Nat.mul_comm, Nat.add_comm])]
+  rw [arcTape, BitString.blocksEquiv_symm_apply, Equiv.symm_apply_apply, portIndex.symm_apply_apply]
+  exact congrArg (bits · s) (List.getElem_idxOf i.isLt)
 
 /-- These six fields are the packet's four ports, fixed row and clipped advice bits. -/
 structure PacketRefs (ports fixedSize clipSize exterior hidden : ℕ) where
@@ -163,74 +159,55 @@ def packetWords {ports f c ext hid : ℕ} (D : PacketRefs ports f c ext hid)
     List.ofFn (fun j => (FieldRef.read pub guess D.fixed j).toNat) ++
     List.ofFn (fun j => (FieldRef.read pub guess D.clipped j).toNat)
 
-private theorem cut_words {ports f c ext hid : ℕ} (head : List ℕ) (D : PacketRefs ports f c ext hid)
-    (pub : BitString ext) (guess : BitString hid) :
-    let a := (rawFrame head D pub, List.ofFn guess)
-    frameFields a (List.finRange 9) = packetWords D pub guess := by
-  intro a
-  have raw (i : Fin 9) : RawFrame.cutInput a i = (cut D i, (List.ofFn pub, List.ofFn guess)) := rfl
-  have h0 : cut D 0 = (D.port 0).rawCut 0 := rfl
-  have h1 : cut D 1 = (D.port 1).rawCut 0 := rfl
-  have h2 : cut D 2 = (D.port 2).rawCut 0 := rfl
-  have h3 : cut D 3 = (D.port 3).rawCut 0 := rfl
-  have h4 : cut D 4 = D.fixed.rawCut 0 := rfl
-  have h5 : cut D 5 = D.clipped.rawCut 0 := rfl
-  have h6 : (readCut (cut D 6) (List.ofFn pub) (List.ofFn guess)).map Bool.toNat = [] := rfl
-  have h7 : (readCut (cut D 7) (List.ofFn pub) (List.ofFn guess)).map Bool.toNat = [] := rfl
-  have h8 : (readCut (cut D 8) (List.ofFn pub) (List.ofFn guess)).map Bool.toNat = [] := rfl
-  change (readCutInput (RawFrame.cutInput a 0)).map Bool.toNat ++
-    ((readCutInput (RawFrame.cutInput a 1)).map Bool.toNat ++
-    ((readCutInput (RawFrame.cutInput a 2)).map Bool.toNat ++
-    ((readCutInput (RawFrame.cutInput a 3)).map Bool.toNat ++
-    ((readCutInput (RawFrame.cutInput a 4)).map Bool.toNat ++
-    ((readCutInput (RawFrame.cutInput a 5)).map Bool.toNat ++
-    ((readCutInput (RawFrame.cutInput a 6)).map Bool.toNat ++
-    ((readCutInput (RawFrame.cutInput a 7)).map Bool.toNat ++
-    ((readCutInput (RawFrame.cutInput a 8)).map Bool.toNat ++ [])))))))) = _
-  simp only [raw, readCutInput, h0, h1, h2, h3, h4, h5, h6, h7, h8, readCut_rawCut,
-    List.replicate_zero, List.append_nil, List.map_ofFn, List.append_assoc,
-    packetWords, Function.comp_def]
-
-/-- The shared raw-cut assembler writes the exact physical packet after the header words. -/
-theorem rawFrame_words {ports f c ext hid : ℕ} (head : List ℕ) (D : PacketRefs ports f c ext hid)
-    (pub : BitString ext) (guess : BitString hid) :
-    frameWords (rawFrame head D pub, List.ofFn guess) = head ++ packetWords D pub guess := by
-  rw [frameWords, cut_words]
-  simp only [rawFrame, List.replicate_zero, List.append_nil]
+private theorem cut_words {ports f c ext hid : ℕ} (head suffix : List ℕ)
+    (D : PacketRefs ports f c ext hid) (pub : BitString ext) (guess : BitString hid) :
+    frameFields ({ rawFrame head D pub with claim := suffix }, List.ofFn guess) (List.finRange 9) =
+      packetWords D pub guess := by
+  simp only [frameFields, List.finRange_succ, List.finRange_zero, List.map_cons, List.map_nil,
+    List.flatMap_cons, List.flatMap_nil, RawFrame.cutInput, rawFrame, cut, readCutInput,
+    Fin.val_zero, Fin.val_succ, Nat.reduceAdd, Nat.reduceLT, ↓reduceDIte, Nat.reduceEqDiff,
+    ↓reduceIte, readCut_rawCut, List.replicate_zero, List.append_nil, List.map_ofFn,
+    List.append_assoc, packetWords, Function.comp_def]
+  simp only [readCut, List.take_zero, List.replicate_zero, List.append_nil, List.map_nil]
+  rfl
 
 /-- Adding literal metadata after the six fields retains their exact packed word order. -/
 theorem rawFrame_words_suffix {ports f c ext hid : ℕ} (head suffix : List ℕ)
     (D : PacketRefs ports f c ext hid) (pub : BitString ext) (guess : BitString hid) :
     frameWords ({ rawFrame head D pub with claim := suffix }, List.ofFn guess) =
       head ++ packetWords D pub guess ++ suffix := by
-  have fields : frameFields ({ rawFrame head D pub with claim := suffix }, List.ofFn guess)
-      (List.finRange 9) = frameFields (rawFrame head D pub, List.ofFn guess) (List.finRange 9) := by
-    rfl
-  rw [frameWords, fields, cut_words]
+  rw [frameWords, cut_words head suffix]
   simp only [rawFrame, List.replicate_zero, List.append_nil]
+
+/-- The shared raw-cut assembler writes the exact physical packet after the header words. -/
+theorem rawFrame_words {ports f c ext hid : ℕ} (head : List ℕ) (D : PacketRefs ports f c ext hid)
+    (pub : BitString ext) (guess : BitString hid) :
+    frameWords (rawFrame head D pub, List.ofFn guess) = head ++ packetWords D pub guess := by
+  simpa only [rawFrame, List.append_nil] using rawFrame_words_suffix head [] D pub guess
 
 private theorem fieldRef_endpoint {ext hid size : ℕ} (ref : FieldRef ext hid size) :
     (ref.rawCut 0).start + (ref.rawCut 0).length + (ref.rawCut 0).padding ≤ ext + hid := by
   cases ref with
-  | exterior s =>
-    have hs := s.endpoint
-    change s.start + size + 0 ≤ ext + hid
-    omega
-  | hidden s =>
-    have hs := s.endpoint
+  | exterior s | hidden s =>
+    have := s.endpoint
     change s.start + size + 0 ≤ ext + hid
     omega
 
 private theorem cut_endpoint {ports f c ext hid : ℕ} (D : PacketRefs ports f c ext hid)
     (i : Fin 9) : (cut D i).start + (cut D i).length + (cut D i).padding ≤ ext + hid := by
-  simp only [cut]
-  split
+  unfold cut
+  split_ifs
   · exact fieldRef_endpoint (D.port _)
-  · split
-    · exact fieldRef_endpoint D.fixed
-    · split
-      · exact fieldRef_endpoint D.clipped
-      · exact Nat.zero_le _
+  · exact fieldRef_endpoint D.fixed
+  · exact fieldRef_endpoint D.clipped
+  · exact Nat.zero_le _
+
+private theorem cut_fits {ports f c ext hid cap : ℕ} (D : PacketRefs ports f c ext hid)
+    (h : ext + hid ≤ cap) (i : Fin 9) :
+    Fits cap (cut D i).start ∧ Fits cap (cut D i).length ∧ Fits cap (cut D i).padding := by
+  have hCap : Fits cap cap := Nat.lt_two_pow_self
+  have hi := (cut_endpoint D i).trans h
+  exact ⟨hCap.of_le (by omega), hCap.of_le (by omega), hCap.of_le (by omega)⟩
 
 /-- Bound the actual two-tape frame by its literal tape lengths and header and
 claim word counts. A cut cursor needs at most the combined tape length in bits. -/
@@ -244,25 +221,9 @@ theorem rawFrame_encoding_length_le {ports f c ext hid m : ℕ} (head suffix : L
   intro cap
   let F := { rawFrame head D pub with claim := suffix }
   have hm : m ≤ cap := by dsimp only [cap]; omega
-  have hHead' : InputFits cap F.head :=
-    ⟨hHead.1.mono hm, fun n hn => (hHead.2 n hn).mono hm⟩
-  have hSuffix' : InputFits cap F.claim :=
-    ⟨hSuffix.1.mono hm, fun n hn => (hSuffix.2 n hn).mono hm⟩
-  have hCap : Fits cap cap := Nat.lt_two_pow_self
-  have hFields (i : Fin 9) :
-      Fits cap (F.cuts i).start ∧ Fits cap (F.cuts i).length ∧ Fits cap (F.cuts i).padding := by
-    have hi : (F.cuts i).start + (F.cuts i).length + (F.cuts i).padding ≤ ext + hid :=
-      cut_endpoint D i
-    have hTape : ext + hid ≤ cap := by dsimp only [cap]; omega
-    have h := hi.trans hTape
-    exact ⟨hCap.of_le (by omega), hCap.of_le (by omega), hCap.of_le (by omega)⟩
-  have hDesc := RawFrame.encoding_length F hHead'.2 hSuffix'.2
-    (show Fits cap F.scratch from Nat.two_pow_pos _) hFields
-  change (RawFrame.encoding F).length ≤
-    (List.ofFn pub).length + (head.length + suffix.length) * (4 * cap + 2) +
-      (182 * cap + 202) at hDesc
-  change (encProd RawFrame.encoding encBits (F, List.ofFn guess)).length ≤ _
-  simp only [length_encProd, encBits_apply, List.length_ofFn] at *
+  have hDesc := RawFrame.encoding_length F (fun n hn => (hHead.2 n hn).mono hm)
+    (fun n hn => (hSuffix.2 n hn).mono hm) (Nat.two_pow_pos _) (cut_fits D (by omega))
+  simp only [framedInput, F, rawFrame, length_encProd, encBits_apply, List.length_ofFn] at hDesc ⊢
   omega
 
 /-- The actual packet cut expansion has linear cost in its encoded descriptor and guess.
@@ -272,26 +233,10 @@ theorem rawFrame_cost_le {ports f c ext hid : ℕ} (head suffix : List ℕ)
     let F := { rawFrame head D pub with claim := suffix }
     frameCost (F, List.ofFn guess) ≤ 120 * ((framedInput (F, List.ofFn guess)).length + 1) := by
   intro F
-  let cap := ext + hid
-  have hEndpoint (i : Fin 9) :
-      (F.cuts i).start + (F.cuts i).length + (F.cuts i).padding ≤ cap := cut_endpoint D i
-  have hCap : Fits cap cap := Nat.lt_two_pow_self
-  have hFields (i : Fin 9) :
-      Fits cap (F.cuts i).start ∧ Fits cap (F.cuts i).length ∧ Fits cap (F.cuts i).padding := by
-    have hi := hEndpoint i
-    exact ⟨hCap.of_le (by omega), hCap.of_le (by omega), hCap.of_le (by omega)⟩
-  have hCost := frameCost_le F (List.ofFn guess) hFields hEndpoint
-  have hExterior : ext ≤ (RawFrame.encoding F).length := by
-    simpa only [encBits_apply, F, rawFrame, List.length_ofFn] using
-      RawFrame.encoding_exterior_length_le F
-  have hLen : cap ≤ (framedInput (F, List.ofFn guess)).length := by
-    change cap ≤ (encProd RawFrame.encoding encBits (F, List.ofFn guess)).length
-    simp only [length_encProd, encBits_apply, List.length_ofFn, cap]
-    omega
-  have hCost' : frameCost (F, List.ofFn guess) ≤
-      (framedInput (F, List.ofFn guess)).length + 9 * (10 * cap + 12 + 2 * ext + hid + cap) := by
-    simpa only [F, rawFrame, List.length_ofFn, Nat.add_zero] using hCost
-  dsimp only [cap] at hLen hCost'
+  have hCost := frameCost_le F (List.ofFn guess) (cut_fits D le_rfl) (cut_endpoint D)
+  have hExterior := RawFrame.encoding_exterior_length_le F
+  simp only [framedInput, F, rawFrame, length_encProd, encBits_apply, List.length_ofFn,
+    Nat.add_zero] at hCost hExterior ⊢
   omega
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.NativeWeightedBucket

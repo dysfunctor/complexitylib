@@ -72,10 +72,8 @@ theorem programRawFrame_length {h low r k w : ℕ} (head : Fin 1936 → ℕ)
       List.ofFn (arcTape arcs bits))
     (frameWords frame).length + 1 = inputClip h low r k w + slice.length * w + 4 * p.length := by
   intro frame
-  have heq : frameWords frame =
-      inputWords head v arcs covers start slice bits ++ ProgramTape.words p :=
-    programRawFrame_words head v arcs covers start slice p bits
-  rw [heq, List.length_append, ProgramTape.words_length, Nat.add_right_comm, inputWords_length]
+  rw [programRawFrame_words, List.length_append, ProgramTape.words_length, Nat.add_right_comm,
+    inputWords_length]
 
 /-- Explicit clock with thirteen ticks charged for each instruction fetch. -/
 def serializedTicks {h : ℕ} (v : Position h) (low t r k w adviceLength : ℕ) : ℕ :=
@@ -106,62 +104,46 @@ theorem serializedTicks_le_portSize {h : ℕ} (v : Position h)
   let D := inputPortSize h low r k w
   let E := BucketEvents.physical v.1 v.2 low r k w inputBase
   let G := BucketLiterals.Scan.physical v low r k w inputBase pre
-  have hSlot : S ≤ SlotDirection.cells h low :=
-    Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-  have hRow : S * W ≤ D := Nat.mul_le_mul_right _ (hSlot.trans (Nat.le_add_right _ _))
-  have hCarry : h * W ≤ D := Nat.mul_le_mul_right _ (Nat.le_add_left _ _)
-  have hCount : ComparatorLoop.Count h low * W ≤ D := by
-    have hd : ComparatorLoop.Count h low ≤ SlotDirection.cells h low + h := by
-      change (h + low) * (h + low) * S ≤ ((h + low) * (h + low) + 1) * S + h
-      exact (Nat.mul_le_mul_right S (Nat.le_add_right _ 1)).trans (Nat.le_add_right _ h)
-    exact Nat.mul_le_mul_right W hd
+  have hRow : S * W ≤ D :=
+    Nat.mul_le_mul_right _ ((Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans (Nat.le_add_right ..))
+  have hCarry : h * W ≤ D := Nat.mul_le_mul_right _ (Nat.le_add_left ..)
+  have hCount : ComparatorLoop.Count h low * W ≤ D :=
+    Nat.mul_le_mul_right W ((Nat.mul_le_mul_right S (Nat.le_add_right _ 1)).trans (Nat.le_add_right ..))
   have hW : 1 ≤ W := by dsimp only [W, Clock.tickWidth]; omega
   have hD : 1 ≤ D :=
     hW.trans ((Nat.le_mul_of_pos_left _ (Nat.two_pow_pos low)).trans hRow)
-  have hK : k ≤ W :=
-    (Nat.le_mul_of_pos_left k (show 0 < r + 2 by omega)).trans (by
-      dsimp only [W, Clock.tickWidth]
-      omega)
+  have hK : k ≤ W := (Nat.le_mul_of_pos_left k (Nat.succ_pos _)).trans (by
+    dsimp only [W, Clock.tickWidth]
+    omega)
   have hw : w + 1 ≤ W := by dsimp only [W, Clock.tickWidth]; omega
   have hDepth : h + low ≤ W := by dsimp only [W, Clock.memoryWidth]; omega
   have hProbe : EventOutput.probeWidth w ≤ W := by
     dsimp only [W, Clock.tickWidth, EventOutput.outputWidth]
     omega
-  have hEventRows : E.rows * E.suffix ≤ D := by
-    have hs : E.suffix ≤ W := by
-      change (w + 1 + (h + low)) + ((w + 1 + (w + w)) + 1) ≤ W
-      dsimp only [W, Clock.memoryWidth, Memory.fields]
-      omega
-    exact (Nat.mul_le_mul_left S hs).trans hRow
-  have hLiteralRows : G.rows * G.chron ≤ D := by
-    have hs : G.rows ≤ S := Nat.min_le_left ..
-    have hc : G.chron ≤ W := Nat.le_add_right ..
-    exact (Nat.mul_le_mul hs hc).trans hRow
+  have hEventRows : E.rows * E.suffix ≤ D :=
+    (Nat.mul_le_mul_left S (by
+      dsimp only [E, BucketEvents.physical, W, Clock.memoryWidth, Memory.fields]
+      omega)).trans hRow
+  have hLiteralRows : G.rows * G.chron ≤ D :=
+    (Nat.mul_le_mul (Nat.min_le_left ..) (Nat.le_add_right ..)).trans hRow
   have charge {rows cost factor : ℕ} (hr : rows * W ≤ D) (hc : cost ≤ factor * W) :
-      rows * cost ≤ factor * D := by
-    calc
-      rows * cost ≤ rows * (factor * W) := Nat.mul_le_mul_left _ hc
-      _ = factor * (rows * W) := Nat.mul_left_comm ..
-      _ ≤ factor * D := Nat.mul_le_mul_left _ hr
+      rows * cost ≤ factor * D :=
+    (Nat.mul_le_mul_left _ hc).trans ((Nat.mul_left_comm ..).trans_le (Nat.mul_le_mul_left _ hr))
   have hCompare : ComparatorLoop.Count h low *
-      (14 * (w + 1 + (h + low)) + 11 * W + 126) ≤ 165 * D :=
-    charge hCount (by omega)
+      (14 * (w + 1 + (h + low)) + 11 * W + 126) ≤ 165 * D := charge hCount (by omega)
   let column := 110 * k + 3 * 13 + 11 * (w + 1) + 533
   let event := 88 * k + 3 * 13 + 11 * (w + 1) + 16 * EventOutput.probeWidth w + 503
   have hColumn : (r + 2) * (S * column + 560) ≤ 1253 * ((r + 2) * D) := by
     have hb : S * column ≤ 693 * D := charge hRow (by dsimp only [column]; omega)
     rw [Nat.mul_left_comm 1253]
-    refine Nat.mul_le_mul_left _ ?_
-    have hfixed : 560 ≤ 560 * D := Nat.le_mul_of_pos_right _ hD
-    exact (Nat.add_le_add hb hfixed).trans_eq (Nat.add_mul 693 560 D).symm
+    exact Nat.mul_le_mul_left _ ((Nat.add_le_add hb (Nat.le_mul_of_pos_right _ hD)).trans_eq
+      (Nat.add_mul 693 560 D).symm)
   have hEvent : S * event ≤ 657 * D := charge hRow (by dsimp only [event]; omega)
   have hMemory : S * (22 * (w + 1) + 33 * w + 170) ≤ 225 * D := charge hRow (by omega)
   have hKD : k ≤ D := hK.trans ((Nat.le_mul_of_pos_left _ (Nat.two_pow_pos low)).trans hRow)
   have hRD : D ≤ (r + 2) * D := Nat.le_mul_of_pos_left _ (by omega)
-  change (55 * D + 11 * (h * W) + 23 * (E.rows * E.suffix) + 31 * (G.rows * G.chron) +
-      ComparatorLoop.Count h low * (14 * (w + 1 + (h + low)) + 11 * W + 126) + 16) +
-      (((r + 2) * (S * column + 560) + 2) + (S * event + 2) + 1) + 1 +
-      (S * (22 * (w + 1) + 33 * w + 170) + 2 + (22 * k + 10) + 1) + 1 ≤ 3000 * ((r + 2) * D)
+  unfold serializedTicks
+  dsimp only
   omega
 
 /-- Appending the program preserves every prior input word at its native address. -/
@@ -215,17 +197,11 @@ theorem serialized_exec {h low t r k w m : ℕ} (v : Position h) (hv : v.1.val =
   have hPorts := room.of_le (Nat.le_add_right fixedAt (2 * (h + low)))
   have hReady := BucketLiterals.Scan.physical_ready (r := r) (k := k) (base := inputBase)
     (low := low) (t := t) v advice fixedAt tape timeFit hPorts fixedEnd clipEnd
-  have programBase : L.base = payload.length + 1 := payloadEnd.symm
-  have hImage : ProgramTape.Image L p mem := by
-    have hL : L = ⟨payload.length + 1, p.length⟩ := by
-      change ProgramTape.Layout.mk L.base p.length = _
-      exact congrArg (fun a => ProgramTape.Layout.mk a p.length) programBase
-    rw [hL]
-    exact ProgramTape.image_init payload p
+  have hImage : ProgramTape.Image L p mem :=
+    congrArg (ProgramTape.Layout.mk · p.length) payloadEnd.symm ▸ ProgramTape.image_init payload p
   have programEnd : Fits m (L.base + 4 * L.count) := by
-    change Fits m (L.base + 4 * p.length)
-    rw [programBase, ← ProgramTape.words_length p]
-    simpa only [words, List.length_append, Nat.add_right_comm] using packet
+    simpa only [L, instructionArea, ← payloadEnd, ← ProgramTape.words_length p,
+      words, List.length_append, Nat.add_right_comm] using packet
   have sound := ProgramTape.backend_sound L p mem hImage programEnd
   let P := RelayScan.physical v.1 low (Clock.tickWidth r k w + Clock.memoryWidth h low w) inputBase
   have hPort (i : Fin 4) (j : Port h low r k w) :
@@ -234,50 +210,35 @@ theorem serialized_exec {h low t r k w m : ℕ} (v : Position h) (hv : v.1.val =
     have hJ : SlotDirection.ordinal j < inputPortSize h low r k w :=
       portIndex_val j ▸ (portIndex j).isLt
     have hI := Nat.mul_le_mul_right (inputPortSize h low r k w) i.isLt
-    have hEnd : inputBase + i.val * inputPortSize h low r k w + SlotDirection.ordinal j ≤
-        payload.length := by
-      dsimp only [tape, inputClip, inputFixed, inputBase] at payloadEnd
-      dsimp only [inputBase]
-      rw [Nat.succ_mul] at hI
-      omega
+    rw [Nat.succ_mul] at hI
     exact (appended_input_read payload (ProgramTape.words p) (by dsimp only [inputBase]; omega)
-      hEnd).trans (inputWords_port head v arcs covers start slice bits i j)
+      (by dsimp only [tape, inputClip, inputFixed, inputBase] at payloadEnd ⊢; omega)).trans
+      (inputWords_port head v arcs covers start slice bits i j)
   have hOut (b : Bool) (j : Port h low r k w) :
       mem (P.outBase b + SlotDirection.ordinal j) = (bits (v, b) j).toNat := by
-    cases b
-    · exact hPort 0 j
-    · exact hPort 1 j
+    cases b <;> exact hPort _ j
   have hInc (b : Bool) (j : Port h low r k w) :
       mem (P.incBase b + SlotDirection.ordinal j) = (bits (incoming v b) j).toNat := by
-    cases b
-    · exact hPort 2 j
-    · exact hPort 3 j
+    cases b <;> exact hPort _ j
   have hFixed (j : Fin ((r + 2) * k + (w + 1))) :
-      mem (fixedAt + j.val) = (BucketLiterals.fixedWord w start j).toNat := by
-    have hEnd : fixedAt + j.val ≤ payload.length := by
-      have hj := j.isLt
-      dsimp only [tape, inputClip] at payloadEnd
-      omega
-    exact (appended_input_read payload (ProgramTape.words p)
-      (by dsimp only [fixedAt, inputFixed, inputBase]; omega) hEnd).trans
+      mem (fixedAt + j.val) = (BucketLiterals.fixedWord w start j).toNat :=
+    (appended_input_read payload (ProgramTape.words p)
+      (by dsimp only [fixedAt, inputFixed, inputBase]; omega)
+      (by have := j.isLt; dsimp only [tape, inputClip] at payloadEnd; omega)).trans
       (inputWords_fixed head v arcs covers start slice bits j)
   have hTape (i : Fin slice.length) (j : Fin w) :
-      mem (tape + i.val * w + j.val) = (BitString.highBits w (slice[i]).2.val j).toNat := by
-    have hIndex : (finProdFinEquiv (i, j)).val = i.val * w + j.val := by
-      simp only [finProdFinEquiv_apply_val]
-      ac_rfl
-    have hj := (finProdFinEquiv (i, j)).isLt
-    rw [hIndex] at hj
-    have hEnd : tape + i.val * w + j.val ≤ payload.length := by omega
-    exact (appended_input_read payload (ProgramTape.words p)
-      (by dsimp only [tape, inputClip, inputFixed, inputBase]; omega) hEnd).trans
+      mem (tape + i.val * w + j.val) = (BitString.highBits w (slice[i]).2.val j).toNat :=
+    (appended_input_read payload (ProgramTape.words p)
+      (by dsimp only [tape, inputClip, inputFixed, inputBase]; omega)
+      (by
+        have hj := (finProdFinEquiv (i, j)).isLt
+        rw [finProdFinEquiv_apply_val, Nat.mul_comm] at hj
+        omega)).trans
       (inputWords_clipped head v arcs covers start slice bits i j)
   have hRun := exec_with dispatch v hv cmp control alu p advice cover dense start fixedAt tape mem
     offsetScratch columnScratch eventScratch memoryScratch bits room timeFit hReady fixedEnd
       rFit kFit wFit budget twoFit smallFit sound hOut hInc hFixed hTape
-  have hPre : (Clock.literals h low t advice).length =
-      2 ^ (h + low) - (advice.length + t) + advice.length := by
-    simp only [Clock.literals, List.length_append, List.length_replicate, List.length_map]
-  simpa only [serializedCode, serializedTicks, ProgramTape.backend, hPre] using! hRun
+  simpa only [serializedCode, serializedTicks, ProgramTape.backend, Clock.literals,
+    List.length_append, List.length_replicate, List.length_map] using! hRun
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.NativeWeightedBucket

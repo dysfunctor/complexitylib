@@ -150,14 +150,7 @@ private theorem wordsOfSymbolicPins {σ : Type*} (source : σ → Pin) (v : σ �
     | inr b => simp [List.filterMap_cons, choiceAt, wordsOfPins, ht]
     | inl i =>
       have hi := h i (List.mem_cons_self ..)
-      cases hs : source i with
-      | literal b =>
-        have hv : v i = b := by simpa [hs] using hi
-        simp [choiceAt, wordsOfPins, hs, ht, hv]
-      | read a =>
-        have hv : mem a = (v i).toNat := by simpa [hs] using hi
-        simp [choiceAt, wordsOfPins, hs, ht, hv]
-      | choose => simp [choiceAt, wordsOfPins, hs, ht]
+      cases hs : source i <;> simp_all [choiceAt, wordsOfPins]
 
 /-- The literal branch bits are taken in the order in which their pins appear. -/
 def PublicTorusLayout.choices {σ : Type*} (layout : PublicTorusLayout σ)
@@ -263,11 +256,8 @@ private theorem filterMap_ofFn_none {α β : Type*} {n : ℕ} (f : Fin n → α)
 private theorem filterMap_ofFn_some {α β : Type*} {n : ℕ} (f : Fin n → α)
     (g : α → Option β) (v : Fin n → β) (h : ∀ j, g (f j) = some (v j)) :
     (List.ofFn f).filterMap g = List.ofFn v := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [List.ofFn_succ, List.ofFn_succ, List.filterMap_cons, h]
-    exact congrArg (v 0 :: ·) (ih (fun j => f j.succ) (fun j => v j.succ) (fun j => h j.succ))
+  rw [List.ofFn_eq_map, List.filterMap_map, List.ofFn_eq_map]
+  simp [h]
 
 /-- The native draw order is lexicographic in axis, prime coordinate and digit, followed
 by the digits of the comparison word. -/
@@ -299,18 +289,12 @@ def torusDrawOrder (c b k : ℕ) : Fin (c * (b * k) + k) ≃ TorusDrawBit c b k 
 private theorem flatten_ofFn_prod {α : Type*} {c d : ℕ} (x : Fin c × Fin d → α) :
     (List.ofFn fun i : Fin c => List.ofFn fun j : Fin d => x (i, j)).flatten =
       List.ofFn (x ∘ finProdFinEquiv.symm) := by
-  rw [List.ofFn_mul (x ∘ finProdFinEquiv.symm)]
-  apply congrArg List.flatten
-  apply congrArg List.ofFn
-  funext i
-  apply congrArg List.ofFn
-  funext j
-  have h : (⟨i.val * d + j.val, by
-      calc
-        i.val * d + j.val < (i.val + 1) * d := by rw [Nat.succ_mul]; omega
-        _ ≤ c * d := Nat.mul_le_mul_right d i.isLt⟩ : Fin (c * d)) = finProdFinEquiv (i, j) := by
-    apply Fin.ext
-    simp [finProdFinEquiv, Nat.add_comm, Nat.mul_comm]
+  rw [List.ofFn_mul]
+  refine congrArg List.flatten (congrArg List.ofFn <| funext fun i => congrArg List.ofFn <|
+    funext fun j => ?_)
+  have h : (⟨i.val * d + j.val, (Nat.add_lt_add_left j.isLt _).trans_le
+      ((Nat.succ_mul i.val d).symm ▸ Nat.mul_le_mul_right d i.isLt)⟩ : Fin (c * d)) =
+      finProdFinEquiv (i, j) := Fin.ext (by simp [finProdFinEquiv, Nat.add_comm, Nat.mul_comm])
   simp only [Function.comp_apply, h, Equiv.symm_apply_apply]
 
 /-- Each geometric guess bit appears at the unique position given by the finite draw order. -/
@@ -327,14 +311,11 @@ theorem TorusEntryAddresses.choiceLabels_eq_order {c I M A : ℕ}
   rw [flatten_ofFn_prod (fun x : Fin c × Fin (b * k) =>
     (Sum.inr (Sum.inl (x.1, finProdFinEquiv.symm x.2)) : ℕ ⊕ TorusDrawBit c b k)),
     List.ofFn_add]
-  apply congrArg₂ (· ++ ·)
-  · apply congrArg List.ofFn
-    funext i
-    change _ = Sum.inr (torusDrawOrder c b k (Fin.castAdd k i))
-    simp [torusDrawOrder, Equiv.sumCongr_apply, Function.comp_def]
-  · apply congrArg List.ofFn
-    funext i
-    simp [torusDrawOrder, Equiv.sumCongr_apply]
+  exact congrArg₂ (· ++ ·)
+    (congrArg List.ofFn <| funext fun i => by
+      change _ = Sum.inr (torusDrawOrder c b k (Fin.castAdd k i))
+      simp [torusDrawOrder, Equiv.sumCongr_apply, Function.comp_def])
+    (congrArg List.ofFn <| funext fun _ => by simp [torusDrawOrder, Equiv.sumCongr_apply])
 
 /-- The guess clock uses one public bit for each torus digit and comparison digit. -/
 theorem TorusEntryAddresses.choiceCount_layout {c I M A : ℕ}
@@ -382,46 +363,41 @@ theorem TorusEntryAddresses.packed_read_bounds {c I M A b k : ℕ} (base address
     base ≤ address ∧ address < base + 2 * A + c * (2 * I + M) := by
   unfold PublicTorusLayout.nativePins at h
   obtain ⟨p, hp, hp'⟩ := List.mem_map.mp h
-  have hlabel : p = .inl (.inl address) := by
-    cases p with
-    | inr b => cases hp'
-    | inl t =>
-      cases t with
-      | inl a => simpa [torusReadOrDraw] using hp'
-      | inr d => cases hp'
-  subst p
-  clear h hp'
+  rcases p with (a | d) | b <;>
+    simp only [Sum.elim_inl, Sum.elim_inr, torusReadOrDraw, reduceCtorEq, Pin.read.injEq] at hp'
+  subst hp'
   simp only [TorusEntryAddresses.layout, PublicTorusLayout.pins, inl_mem_frame,
     List.mem_append, List.mem_flatMap, List.mem_map, List.mem_ofFn,
-    Sum.inl.injEq, reduceCtorEq, and_false, exists_false,
-    false_or, or_false] at hp
-  rcases hp with ((hAxis | hSrc) | hDst) | hGuess
-  · obtain ⟨pair, ⟨l, rfl⟩, hAxis⟩ := hAxis
-    simp only [axisPins, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_cons,
-      List.not_mem_nil, inl_mem_frame, List.mem_ofFn, reduceCtorEq, and_false, exists_false,
-      false_or, or_false] at hAxis
+    Sum.inl.injEq, reduceCtorEq, and_false, exists_false, false_or, or_false] at hp
+  rcases hp with ((⟨_, ⟨l, rfl⟩, hAxis⟩ | ⟨_, ⟨d, rfl⟩, he⟩) | ⟨_, ⟨d, rfl⟩, he⟩) |
+    ⟨_, ⟨_, rfl⟩, he⟩
+  · simp only [axisPins, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_cons,
+      List.not_mem_nil, inl_mem_frame, List.mem_ofFn, Sum.inl.injEq, reduceCtorEq,
+      and_false, exists_false, false_or, or_false] at hAxis
     have hblock : l.val * (2 * I + M) + (2 * I + M) ≤ c * (2 * I + M) := by
       simpa only [Nat.succ_mul] using Nat.mul_le_mul_right (2 * I + M) l.isLt
-    rcases hAxis with ⟨xs, hxs, q, hq, hEq⟩ | ⟨_, ⟨d, rfl⟩, q, hq, hEq⟩
-    · have hread : Sum.inl address ∈ xs := (Sum.inl.inj hEq) ▸ hq
-      rcases hxs with rfl | rfl | rfl
-      all_goals
-        obtain ⟨j, hj⟩ := List.mem_ofFn.mp hread
-        simp only [Function.comp_apply, Sum.inl.injEq, packed] at hj
-        have hLt := j.isLt
-        omega
-    · obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hq
-      cases Sum.inl.inj hEq
-  · obtain ⟨_, ⟨d, rfl⟩, he⟩ := hSrc
-    have hadd : base + d.val = address := Sum.inl.inj he
-    have hLt := d.isLt
+    rcases hAxis with ⟨xs, rfl | rfl | rfl, _, hq, rfl⟩ | ⟨_, ⟨_, rfl⟩, _, hq, he⟩
+    · obtain ⟨j, hj⟩ := List.mem_ofFn.mp hq
+      simp only [Function.comp_apply, Sum.inl.injEq, packed] at hj
+      have := j.isLt
+      omega
+    · obtain ⟨j, hj⟩ := List.mem_ofFn.mp hq
+      simp only [Function.comp_apply, Sum.inl.injEq, packed] at hj
+      have := j.isLt
+      omega
+    · obtain ⟨j, hj⟩ := List.mem_ofFn.mp hq
+      simp only [Function.comp_apply, Sum.inl.injEq, packed] at hj
+      have := j.isLt
+      omega
+    · obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hq
+      cases he
+  · simp only [Function.comp_apply, Sum.inl.injEq, packed] at he
+    have := d.isLt
     omega
-  · obtain ⟨_, ⟨d, rfl⟩, he⟩ := hDst
-    have hadd : base + A + d.val = address := Sum.inl.inj he
-    have hLt := d.isLt
+  · simp only [Function.comp_apply, Sum.inl.injEq, packed] at he
+    have := d.isLt
     omega
-  · obtain ⟨_, ⟨d, rfl⟩, he⟩ := hGuess
-    cases he
+  · cases he
 
 end Cslib.Circuits.Arithmetic.ParseTable
 

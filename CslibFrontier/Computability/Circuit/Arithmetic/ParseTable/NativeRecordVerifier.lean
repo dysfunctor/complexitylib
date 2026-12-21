@@ -45,28 +45,15 @@ def thenCheck {r : ℕ} (next : Code .exact r) (v : Fin r) : Code .exact (25 + r
 private theorem first_exec {r w T : ℕ} {x y : Data 25} (regs : Fin r → ℕ)
     (h : ExecWithin w check x y T) :
     ExecWithin w (check.rename left) (withBank x regs) (withBank y regs) T := by
-  have eq : (withBank x regs).comap left = x := by
-    ext i : 2
-    · simp [withBank, left]
-    · rfl
-  rw [← eq] at h
+  have eq : (withBank x regs).comap left = x :=
+    Data.ext (funext fun _ => by simp [withBank, left]) rfl
   have hf : Function.Injective (@left r) := Fin.castAdd_injective _ _
-  have hh := h.rename hf
-  convert hh using 2
-  ext i : 2
-  · refine Fin.addCases (m := 25) (n := r) ?_ ?_ i
-    · intro j
-      change Fin.append y.regs regs (left j) = Function.extend left y.regs _ (left j)
-      rw [hf.extend_apply, Fin.append_left]
-    · intro j
-      change Fin.append y.regs regs (right j) = Function.extend left y.regs _ (right j)
-      rw [Function.extend_apply' _ _ _ (by
-        rintro ⟨i, hi⟩
-        have := congrArg Fin.val hi
-        change i.val = 25 + j.val at this
-        omega)]
-      simp only [withBank, right, Fin.append_right]
-  · rfl
+  convert (eq.symm ▸ h).rename hf using 2
+  refine Data.ext (funext <| Fin.addCases (fun j => ?_) (fun j => ?_)) rfl
+  · simpa only [withBank, Fin.append_left] using (Data.extend_regs_of_eq hf y _ j _ rfl).symm
+  · dsimp only [withBank]
+    rw [Fin.append_right, Data.extend_regs_of_forall_ne y _ _ (fun i => Fin.castAdd_ne_natAdd i j)]
+    simp only [Fin.append_right]
 
 /-- A failed preorder returns zero, with the traversal's exact memory frame. -/
 theorem thenCheck_reject {r w T : ℕ} (next : Code .exact r) (v : Fin r)
@@ -74,8 +61,7 @@ theorem thenCheck_reject {r w T : ℕ} (next : Code .exact r) (v : Fin r)
     (hz : y.regs 9 = 0) (hbad : y.regs 13 = 0) :
     ExecWithin w (thenCheck next v) (withBank x regs) (withBank y regs) (T + 2) := by
   refine (first_exec regs he).seq (ExecWithin.branch_pos ?_ ExecWithin.copy_self)
-  change Fin.append y.regs regs (Fin.castAdd r 13) = Fin.append y.regs regs (Fin.castAdd r 9)
-  simp [hbad, hz]
+  simp [Cond.Holds, withBank, left, hbad, hz]
 
 /-- On a successful preorder the second verifier receives the traversal's memory and its
 own original registers. Its output bit becomes the combined verdict. -/
@@ -85,22 +71,15 @@ theorem thenCheck_accept {r w T U : ℕ} {next : Code .exact r} (v : Fin r)
     (hn : ExecWithin w next ⟨regs, y.mem⟩ z U) :
     ∃ out, ExecWithin w (thenCheck next v) (withBank x regs) out (T + (U + 3)) ∧
       out.regs (Fin.castAdd r 13) = z.regs v ∧ out.mem = z.mem := by
-  have eq : (withBank y regs).comap right = (⟨regs, y.mem⟩ : Data r) := by
-    ext i : 2
-    · simp [withBank, right]
-    · rfl
-  rw [← eq] at hn
+  have eq : (withBank y regs).comap right = (⟨regs, y.mem⟩ : Data r) :=
+    Data.ext (funext fun _ => by simp [withBank, right]) rfl
   have hf : Function.Injective (@right r) := Fin.natAdd_injective _ _
-  have hh := hn.rename hf
-  let a := z.extend right (withBank y regs)
   have hb : ¬(Cond.eq (left 13) (left 9)).Holds (withBank y regs) := by
-    change Fin.append y.regs regs (Fin.castAdd r 13) ≠ Fin.append y.regs regs (Fin.castAdd r 9)
-    simp [hok, hz]
-  have e := (first_exec regs he).seq (ExecWithin.branch_neg
+    simp [Cond.Holds, withBank, left, hok, hz]
+  refine ⟨_, ((first_exec regs he).seq (ExecWithin.branch_neg
     (pos := .op (.copy (left 13) (left 13))) hb
-    (hh.seq (ExecWithin.copy (d := left 13) (s := right v))))
-  refine ⟨_, e.mono (by omega), ?_, rfl⟩
-  change (a.set (left 13) (a.regs (right v))).regs (left 13) = _
+    (((eq.symm ▸ hn).rename hf).seq (ExecWithin.copy (d := left 13) (s := right v))))).mono
+    (by omega), ?_, rfl⟩
   rw [Data.set_regs_self]
   exact hf.extend_apply _ _ _
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.Traversal.Forest
@@ -159,94 +138,66 @@ theorem exec {w s n k p : ℕ} (L : Layout) (h : L.Valid w s n k p)
     have := h.addresses_le
     unfold stackBase
     omega
-  have hsep : L.records + 6 * k * p ≤ stackBase L s n := by
-    rw [Nat.mul_comm (6 * k) p]
-    exact h.records_le.trans hL
+  have hsep : L.records + 6 * k * p ≤ stackBase L s n :=
+    (Nat.mul_comm (6 * k) p ▸ h.records_le).trans hL
   obtain ⟨y, ey, hb, hy, hm⟩ := Forest.exec (m := n * 2) raw mem hn hs hin hsep hc
   let regs := (CoefficientQuery.initial L s n k p mem).regs
-  let yz := y.data (n * 2) s n k (stackBase L s n)
   have hl (a : ℕ) (ha : a < L.leaves) : y.inner.mem a = mem a := hm a (Or.inl (ha.trans_le hL))
+  have mul_lt {m j : ℕ} (i : Fin p) (hj : j < m) : i.val * m + j < p * m :=
+    (Nat.add_lt_add_left hj _).trans_le
+      ((Nat.succ_mul i.val m).symm ▸ Nat.mul_le_mul_right m i.isLt)
   by_cases ok : y.inner.verdict = 1
   · obtain ⟨rows, enc, parsed⟩ := (scanWords_batch_iff raw).mp (hy.mp ok)
     have hi (i : Fin p) (j : Fin k) (f : Fin 6) :
         y.inner.mem (L.records + i.val * (6 * k) + 6 * j.val + f.val) = encode (rows i j) f := by
-      have htop := h.records_le
-      have hrow := Nat.mul_le_mul_right (6 * k) (show i.val + 1 ≤ p from i.isLt)
-      rw [Nat.succ_mul] at hrow
-      have hj := j.isLt
-      have hf := f.isLt
+      have := mul_lt i (show 6 * j.val + f.val < 6 * k by omega)
+      have := h.records_le
       rw [hl _ (by omega), hin, enc]
     have hw' (i : Fin p) (j : Fin n) :
         y.inner.mem (L.wires + i.val * n + j.val) = (words i j).toNat := by
-      have hw := h.wires_le
-      have hrow := Nat.mul_le_mul_right n (show i.val + 1 ≤ p from i.isLt)
-      rw [Nat.succ_mul] at hrow
-      have hj := j.isLt
+      have := mul_lt i j.isLt
+      have := h.wires_le
       rw [hl _ (by omega), hbits]
     have hq' (a : Param (n * 2) s n) :
         y.inner.mem (L.query + (counterIndex (n * 2) s n a).val) = ν a := by
-      have he := h.query_le
-      have hj := (counterIndex (n * 2) s n a).isLt
+      have := h.query_le
+      have := (counterIndex (n * 2) s n a).isLt
       rw [hl _ (by omega), hq]
     obtain ⟨z, ez, b, hz, _, _, hf⟩ := CoefficientQuery.exec L h rows words ν _ hi hw' hq'
     rw [← CoefficientQuery.initial_replace_mem L s n k p mem y.inner.mem] at ez
     obtain ⟨out, eout, vout, mout⟩ :=
       Forest.thenCheck_accept CoefficientQuery.verdict regs ey rfl ok ez
-    refine ⟨out, eout, vout ▸ b, ?_, ?_⟩
-    · change out.regs (Fin.castAdd 72 13) = 1 ↔ _
-      rw [vout, hz]
-      constructor
-      · exact fun hh => ⟨rows, enc, parsed, hh⟩
-      · rintro ⟨a, ha, _, h₁, h₂⟩
-        obtain rfl := unique_rows (a := a) (b := rows) (fun i j => (ha i j).trans (enc i j).symm)
-        exact ⟨h₁, h₂⟩
-    · intro a ha
-      have h₁ := h.leaves_le
-      have h₂ := h.addresses_le
-      have hf' := hm a (ha.imp_left (fun lt => lt.trans_le hL))
+    refine ⟨out, eout, vout ▸ b, ?_, fun a ha => ?_⟩
+    · rw [show out.regs 13 = z.regs CoefficientQuery.verdict from vout, hz]
+      refine ⟨fun hh => ⟨rows, enc, parsed, hh⟩, fun ⟨a, ha, _, h₁, h₂⟩ => ?_⟩
+      obtain rfl := unique_rows (a := a) (b := rows) (fun i j => (ha i j).trans (enc i j).symm)
+      exact ⟨h₁, h₂⟩
+    · have := h.leaves_le
+      have := h.addresses_le
+      have hf' := hm a (ha.imp_left (·.trans_le hL))
       unfold stackBase at ha
       exact (congrFun mout a).trans ((hf a (by omega) (by omega) (by omega)).trans hf')
   · have bad : y.inner.verdict = 0 := by omega
     have e := Forest.thenCheck_reject CoefficientQuery.code CoefficientQuery.verdict regs ey rfl bad
-    refine ⟨_, e.mono (by unfold ticks; omega), ?_, ?_, fun a ha =>
-      hm a (ha.imp_left (fun lt => lt.trans_le hL))⟩
-    · change Fin.append yz.regs regs (Fin.castAdd 72 13) ≤ 1
-      rw [Fin.append_left]
-      exact hb
-    · change Fin.append yz.regs regs (Fin.castAdd 72 13) = 1 ↔ _
-      rw [Fin.append_left]
-      constructor
-      · exact fun h => (ok h).elim
-      · rintro ⟨rows, enc, parsed, _⟩
-        exact hy.mpr ((scanWords_batch_iff raw).mpr ⟨rows, enc, parsed⟩)
+    have h13 : (Forest.withBank (y.data (n * 2) s n k (stackBase L s n)) regs).regs 13 =
+        y.inner.verdict :=
+      Fin.append_left (y.data (n * 2) s n k (stackBase L s n)).regs regs (13 : Fin 25)
+    refine ⟨_, e.mono (by unfold ticks; omega), h13 ▸ hb, h13 ▸ ⟨fun h => (ok h).elim,
+      fun ⟨rows, enc, parsed, _⟩ => hy.mpr ((scanWords_batch_iff raw).mpr ⟨rows, enc, parsed⟩)⟩,
+      fun a ha => hm a (ha.imp_left (·.trans_le hL))⟩
 
 /-- Read the six guessed bit words as ordinary machine words in the fixed record order. -/
 @[expose] def rawWords {p k w : ℕ} (z : Fin p → Fin k → Fin 6 → BitString w) :=
   fun i j f => (BitString.equivFin w (z i j f)).val
-
-/-- Membership in the checked wiring records, unfolded into the three checks. -/
-private theorem mem_checkedRecords_iff {A P : Type*} [Fintype A] [Fintype P] {s n : ℕ}
-    (word : A → P → Fin n → Bool) (ν : Param (n * 2) s n →₀ ℕ) (a : A)
-    (rows : P → Fin (2 * n - 1) → Param (n * 2) s n) :
-    (a, rows) ∈ checkedRecords (fun a i => parseExponent (word a i)) ν ↔
-      (∀ i, scan [⟨n, Fin.last s⟩] (List.ofFn (rows i)) = some [] ∧
-        inputHistogram (List.ofFn (rows i)) = parseExponent (word a i)) ∧
-        ∑ i, Multiset.toFinsupp (List.ofFn (rows i) : Multiset _) = ν := by
-  simp only [checkedRecords, Finset.mem_filter, Finset.mem_univ, true_and]
 
 /-- The physical verifier's acceptance predicate is the one used by the exact coefficient count. -/
 theorem matches_iff_accepts {A : Type*} [Fintype A] {s n p w : ℕ}
     (word : A → Fin p → Fin n → Bool) (ν : Param (n * 2) s n →₀ ℕ)
     (z : A × (Fin p → Fin (2 * n - 1) → Fin 6 → BitString w)) :
     Matches (rawWords z.2) (word z.1) ν ↔ Accepts s w word ν z := by
-  rw [accepts_iff_encoded]
-  constructor
-  · rintro ⟨rows, enc, parses, hmatch, total⟩
-    exact ⟨rows, enc, (mem_checkedRecords_iff _ _ _ _).mpr
-      ⟨fun i => ⟨parses i, hmatch i⟩, total⟩⟩
-  · rintro ⟨rows, enc, admissible⟩
-    obtain ⟨hrow, total⟩ := (mem_checkedRecords_iff _ _ _ _).mp admissible
-    exact ⟨rows, enc, fun i => (hrow i).1, fun i => (hrow i).2, total⟩
+  unfold Matches rawWords CoefficientQuery.WiringMatches
+  simp only [accepts_iff_encoded, checkedRecords, Finset.mem_filter, Finset.mem_univ, true_and,
+    forall_and, and_assoc]
 
 /-- The coefficient counts exactly the physical witness pairs satisfying the record checks. -/
 theorem coeff_eq_card_matches {A : Type*} [Fintype A] {s n p : ℕ} (w : ℕ)
