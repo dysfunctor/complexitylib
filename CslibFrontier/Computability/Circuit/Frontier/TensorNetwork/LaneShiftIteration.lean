@@ -73,8 +73,7 @@ theorem bundle_shiftMatch_of_eq [ScalarIndex K] (orders : StageOrders)
       ((hist.addrShift s old σ w).trans (Equiv.cast (congrArg _ hw)))
       ((hist.fiberShift s w).trans (Equiv.subtypeEquivRight fun u => by rw [hw])) := by
   subst hw
-  have h := sel.bundle_shiftMatch s orders hinv sel' old σ ord hord w hagree hrec bank bank'
-  exact ⟨h.data, h.order, h.owners⟩
+  exact sel.bundle_shiftMatch s orders hinv sel' old σ ord hord w hagree hrec bank bank'
 
 end NativeOwnerSchedule.SelectedShrinks
 
@@ -94,9 +93,7 @@ theorem val_sumCongr_shift {P Q Q' : Type} {c c' d d' : ℕ} (O₁ : P ≃ Fin c
     (((Equiv.sumCongr O₂ o₂).trans finSumFinEquiv) (Equiv.sumCongr (Equiv.refl P) τ x) : ℕ) =
       ((Equiv.sumCongr O₁ o₁).trans finSumFinEquiv) x := by
   obtain rfl : c' = c := Fin.equiv_iff_eq.mp ⟨O₂.symm.trans O₁⟩
-  rcases x with k | a
-  · simp [hO]
-  · simp [ho]
+  rcases x with _ | _ <;> simp [hO, ho]
 
 /-- Recovery at a position equal to another, through the cast of its addresses. -/
 theorem RecordTransfer.recover_cast {V W : Type} {R : RecordFamily V} {T : RecordFamily W}
@@ -104,9 +101,7 @@ theorem RecordTransfer.recover_cast {V W : Type} {R : RecordFamily V} {T : Recor
     (y : T.Address w₁) :
     tr.recover w₂ (Equiv.cast (congrArg T.Address h) y) =
       (tr.recover w₁ y).map fun p => ⟨⟨p.1.val, p.1.property.trans h⟩, p.2⟩ := by
-  subst h
-  change tr.recover w₁ y = _
-  cases tr.recover w₁ y <;> rfl
+  subst h; change tr.recover w₁ y = _; cases tr.recover w₁ y <;> rfl
 
 /-! ### A block -/
 
@@ -170,12 +165,11 @@ theorem addrOrder_shiftCompatible (orders : StageOrders) (hinv : orders.LaneInva
     {ord : AddrOrder old} (hord : ord.ShiftCompatible (blockLaneEmbed port suffix js t) σ) :
     (history.addrOrder orders ord).ShiftCompatible t (history.addrShift t old σ) := by
   intro v x
-  have hS := history.shrinking.addrOrder_shiftCompatible (refreshLaneEmbed port suffix t) orders
-    hinv σ hord
-  refine val_sumCongr_shift _ _ (fun k => ?_) _ _ _ (fun a => ?_) x
-  · rw [hinv.refresh ports pad t v]
-    rfl
-  · exact (val_order_cast _ (history.vertices_symm_shiftNum' t v) _).trans (hS _ a)
+  refine val_sumCongr_shift _ _ (fun _ => ?_) _ _ _ (fun a => ?_) x
+  · rw [hinv.refresh ports pad t v]; rfl
+  · exact (val_order_cast _ (history.vertices_symm_shiftNum' t v) _).trans
+      (history.shrinking.addrOrder_shiftCompatible (refreshLaneEmbed port suffix t) orders hinv σ
+        hord _ a)
 
 omit [Fintype D] in
 /-- A pre-refresh position over `v`, translated, is the pre-refresh position of the translate. -/
@@ -291,21 +285,16 @@ theorem bundle_shiftMatch [ScalarIndex K] (orders : StageOrders) (hinv : orders.
       (choice'.bundle orders shrinking' old ord (shiftNum t v) bank')
       (history.addrShift t old σ v) (history.fiberShift t v) := by
   have hE := history.addrOrder_shiftCompatible t orders hinv σ hord
-  cases history with
-  | mk middle shrink restored =>
-    cases restored
-    dsimp only [BlockSelection.bundle]
-    apply Bundle.ShiftMatch.ofHEq_left
-    intro bnk
-    apply Bundle.ShiftMatch.ofHEq_right
-    intro bnk'
-    refine Bundle.ShiftMatch.congr_fiber
-      (ρ := appendFiberShift (refreshFiberShift middle B.graph valid.portOrder valid.loopless
-        B.slots t v) fun mid => (shrink.fiberShift (refreshLaneEmbed B.port suffix t) mid.val).trans
-          (Equiv.subtypeEquivRight fun u => by
-            rw [BlockVertexHistory.shiftNum_fiber ⟨middle, shrink, rfl⟩ t v mid]))
-      (fun _ => rfl) ?_
-    exact Bundle.ShiftMatch.append bnk bnk'
+  rcases history with ⟨middle, shrink, rfl⟩
+  dsimp only [BlockSelection.bundle]
+  apply Bundle.ShiftMatch.ofHEq_left; intro bnk
+  apply Bundle.ShiftMatch.ofHEq_right; intro bnk'
+  exact Bundle.ShiftMatch.congr_fiber (ρ := appendFiberShift (refreshFiberShift middle B.graph
+      valid.portOrder valid.loopless B.slots t v) fun mid =>
+      (shrink.fiberShift (refreshLaneEmbed B.port suffix t) mid.val).trans
+        (Equiv.subtypeEquivRight fun _ => by
+          rw [BlockVertexHistory.shiftNum_fiber ⟨middle, shrink, rfl⟩ t v mid]))
+      (fun _ => rfl) <| Bundle.ShiftMatch.append bnk bnk'
       (Bundle.ShiftMatch.rekey _ _ _ _ _
         (h.refresh.leafBundle_shiftMatch_of_eq (orders.refresh B.graph _ v)
           (hinv.refresh B.graph _ t v) _ _) (hE v) fun a => by cases a <;> rfl)

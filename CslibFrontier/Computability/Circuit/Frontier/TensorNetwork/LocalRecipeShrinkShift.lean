@@ -357,14 +357,11 @@ theorem cdPieces_shift (atC : Bool) (partyEq : m.party = cdParty atC)
 theorem demandPieces_shift :
     step.demandPieces N' term' S grid' (shiftNum t v) (O.shift step t) (step.localMapShift t v m) =
       step.demandPieces N term S grid v O m := by
-  obtain ⟨a, p, hp⟩ := m
-  cases p
-  · exact h.abPieces_shift O _ true _ _
-  · exact h.abPieces_shift O _ false _ _
-  · exact h.cdPieces_shift O _ true _ _
-  · exact h.cdPieces_shift O _ false _ _
-  · exact congrArg (fun w => [Piece.zero w]) (h.demandPad_shift _)
-  · exact congrArg (fun w => [Piece.zero w]) (h.demandPad_shift _)
+  obtain ⟨_, p, _⟩ := m
+  cases p <;> first
+    | exact h.abPieces_shift O _ _ _ _
+    | exact h.cdPieces_shift O _ _ _ _
+    | exact congrArg (fun w => [Piece.zero w]) (h.demandPad_shift _)
 
 theorem supplyPieces_shift (e : Incident m.party) :
     step.supplyPieces N' term' (shiftNum t v) (O.shift step t) (step.localMapShift t v m) e =
@@ -374,15 +371,14 @@ theorem supplyPieces_shift (e : Incident m.party) :
   · simp only [absorbed, ↓reduceDIte]
     exact congrArg (fun x => [x])
       (h.privPiece_shift O ⟨m.fst, step.absorbedArgument v m e absorbed⟩)
-  · simp only [absorbed, ↓reduceDIte]
-    have hk (i : Fin (keptCount (2 ^ j) out step.layout e.val)) :
+  · simp only [absorbed, ↓reduceDIte,
+      show ∀ i : Fin (keptCount (2 ^ j) out step.layout e.val),
         step.incidentSlotKey (shiftNum t v) (step.geometry.mapPiece
           (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))) _ (step.localMapShift t v m) e i) =
         step.recordsShift t v (step.incidentSlotKey v (step.geometry.mapPiece
-          (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))) _ m e i)) :=
-      step.incidentSlotKey_shiftNum t v _ _ rfl
-    simp only [hk, ShrinkOrders.shift_order]
-    rw [h.width_map m]
+          (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))) _ m e i)) from
+        fun _ => step.incidentSlotKey_shiftNum t v _ _ rfl,
+      ShrinkOrders.shift_order, h.width_map m]
 
 omit m
 
@@ -516,21 +512,19 @@ theorem outWide_shiftNum_of_halo (horder : term.order = relativeBundleOrder step
         ((grid.choice mo).val p).val) (s : Fin out ⊕ Fin out) :
     outWide' (shiftNum t (B.halfArc v s)) = outWide (B.halfArc v s) := by
   let num := step.outputNumbering (out := out)
-  have hsym : num.edges.symm (shiftNum t (B.halfArc v s)) =
-      step.geometry.shiftSlot t (num.edges.symm (B.halfArc v s)) :=
-    num.edges.injective (by
-      rw [Equiv.apply_symm_apply, outputEdges_shiftSlot, Equiv.apply_symm_apply])
   change step.geometry.paddedWidth term'.width (num.edges.symm (shiftNum t (B.halfArc v s))) =
     step.geometry.paddedWidth term.width (num.edges.symm (B.halfArc v s))
-  rw [hsym]
-  apply step.paddedWidth_shiftSlot_of_halo t horder horder' hw hc
+  rw [show num.edges.symm (shiftNum t (B.halfArc v s)) =
+      step.geometry.shiftSlot t (num.edges.symm (B.halfArc v s)) from num.edges.injective
+      (by rw [Equiv.apply_symm_apply, outputEdges_shiftSlot, Equiv.apply_symm_apply])]
+  refine step.paddedWidth_shiftSlot_of_halo t horder horder' hw hc _ ?_
   rcases s with i | i
-  · exact Or.inl ((num.nodes.symm_apply_eq.mpr
-      (by rw [← num.source_eq, Equiv.apply_symm_apply]; rfl)).symm)
-  · refine Or.inr ((num.nodes.symm_apply_eq.mpr ?_).symm)
-    rw [← num.target_eq, Equiv.apply_symm_apply]
-    change v = BinaryLane.site (B.route (B.route.symm ((v.1, i), v.2)))
-    rw [Equiv.apply_symm_apply]; rfl
+  · exact Or.inl (num.nodes.symm_apply_eq.mpr
+      (by rw [← num.source_eq, Equiv.apply_symm_apply]; rfl)).symm
+  · exact Or.inr (num.nodes.symm_apply_eq.mpr (by
+      rw [← num.target_eq, Equiv.apply_symm_apply]
+      change v = BinaryLane.site (B.route (B.route.symm ((v.1, i), v.2)))
+      rw [Equiv.apply_symm_apply]; rfl)).symm
 
 /-- **The numbers read by the stage data under translation, from the halo.** Two selected grid
 terms in the relative bundle order, one read at `v` and one at `shiftNum t v`, agree on the numbers
@@ -547,21 +541,20 @@ theorem ShrinkDataShift.of_halo (horder : term.order = relativeBundleOrder step.
     step.ShrinkDataShift t v S grid grid' := by
   have hd (a : step.geometry.LocalSite step.layout (step.outputNumbering.nodes.symm v)) :=
     step.demandAt_shift_of_halo t horder horder' hw a.property
-  refine ⟨horder, horder', fun u => funext fun s => ?_, hd, fun a => ?_,
+  refine ⟨horder, horder', fun u => funext fun | .inl i => ?_ | .inr i => ?_, hd,
+    (fun a => by
+      rw [horder, horder']
+      exact abWidths_laneShift _ step.commute t a.val.1 fun e he =>
+        hw e (Or.inr ⟨a.val.1, a.val.2, a.property, he⟩)),
     fun a => grid.width_eq_of_demand S grid' (hd a) (hc _ _ a.property),
     fun a => grid.direction_eq_of_demand S grid' (hd a), fun a => hc _ _ a.property,
     levelRecWidth_shiftNum B t v _ _ (step.outWide_shiftNum_of_halo t horder horder' hw hc)⟩
-  · rcases s with i | i
-    · change wide' (incidentDart (shiftOld t u.val) i) = wide (incidentDart u.val i)
-      rw [incidentDart_laneShift]
-      exact hw _ (step.haloDart_incidentDart v _ u i)
-    · change wide' (step.geometry.move.symm (incidentDart (shiftOld t u.val) i)) =
-        wide (step.geometry.move.symm (incidentDart u.val i))
-      rw [incidentDart_laneShift, move_symm_laneShift _ step.commute]
-      exact hw _ (step.haloDart_move_symm_incidentDart v _ u i)
-  · rw [horder, horder']
-    exact abWidths_laneShift _ step.commute t a.val.1 fun e he =>
-      hw e (Or.inr ⟨a.val.1, a.val.2, a.property, he⟩)
+  · change wide' (incidentDart (shiftOld t u.val) i) = wide (incidentDart u.val i)
+    rw [incidentDart_laneShift]; exact hw _ (step.haloDart_incidentDart v _ u i)
+  · change wide' (step.geometry.move.symm (incidentDart (shiftOld t u.val) i)) =
+      wide (step.geometry.move.symm (incidentDart u.val i))
+    rw [incidentDart_laneShift, move_symm_laneShift _ step.commute]
+    exact hw _ (step.haloDart_move_symm_incidentDart v _ u i)
 
 end BinaryLane.ShrinkVertexStep
 

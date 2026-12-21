@@ -73,52 +73,36 @@ theorem diagonal_window_bounds
         R (w + 1) sz h low clock m_lit ν ℓ) := by
   let x := freeWindowForLane emit addr sel cmp family alu w n t p pc origStartRow adviceV dst
     checker R (w + 1) sz h low clock m_lit ν ℓ
-  have small : ∀ z ≤ 2 ^ (w + 1), z.size ≤ w + 1 + 1 := by
-    intro z hz
-    apply Nat.size_le.mpr
-    rw [pow_succ]
-    have : 0 < 2 ^ (w + 1) := by positivity
-    omega
-  have fits : ∀ z, Fits (w + 1) z → z.size ≤ w + 1 + 1 :=
-    fun z hz => small z (Nat.le_of_lt hz)
-  have first : x.first ≤ m_lit := min_le_left _ _
-  have count : x.count ≤ m_lit := (Nat.sub_le ..).trans (min_le_left _ _)
+  have small (z : ℕ) (hz : z ≤ 2 ^ (w + 1)) : z.size ≤ w + 1 + 1 := Nat.size_le.mpr (by
+    rw [pow_succ]; have : 0 < 2 ^ (w + 1) := by positivity
+    omega)
+  have fits (z : ℕ) (hz : Fits (w + 1) z) : z.size ≤ w + 1 + 1 := small z (Nat.le_of_lt hz)
   have hc : x.count ≤ 2 ^ low := freeWindowForLane_count_le ..
   obtain ⟨_, _, _, _, _, _, _, hL, hG, _, _⟩ :=
     computeRangesSpec_eq_freeWindowForLane emit addr sel cmp family alu w n t p pc dst origStartRow
       adviceV checker R (w + 1) sz h low clock m_lit ν ℓ 0 0 0 0 0 ht hfit
-  have bl : x.baseL ≤ adviceV.length := (Nat.le_add_right ..).trans hL
-  have bg : x.baseG ≤ adviceV.length := (Nat.le_add_right ..).trans hG
-  have l := windowLinkRange_len_le emit addr sel cmp family alu w n t p pc dst ht hfit
-    adviceV.length x.first x.count
-  have g := windowGateRange_len_le emit addr sel cmp family alu w n t p pc dst checker ht hfit
-    adviceV.length R x.first x.count
-  have cl : 2 * x.count + 8 ≤ 2 * 2 ^ low + 8 := by omega
-  have cg : 2 * x.count + 4 ≤ 2 * 2 ^ low + 4 := by omega
+  have hLb := (windowLinkRange_len_le emit addr sel cmp family alu w n t p pc dst ht hfit
+    adviceV.length x.first x.count).trans (by omega : 2 * x.count + 8 ≤ 2 * 2 ^ low + 8)
+  have hGb := (windowGateRange_len_le emit addr sel cmp family alu w n t p pc dst checker ht hfit
+    adviceV.length R x.first x.count).trans (by omega : 2 * x.count + 4 ≤ 2 * 2 ^ low + 4)
+  have hS1 (a b) := slice_size_bound adviceV (·.1.val) a b _ fun p => p.1.isLt
+  have hS2 (a b) := slice_size_bound adviceV (·.2.val) a b _ fun p =>
+    p.2.isLt.trans_le (Nat.pow_le_pow_right (by decide) (Nat.le_succ _))
   refine ⟨Nat.le_succ _, Nat.le_succ _, fits _ hn, fits _ htw, fits _ hpc, fits _ ha, fits _ hR,
-    fits _ hsz, small _ (first.trans hm), small _ (count.trans hm),
-    small _ (bl.trans (Nat.le_of_lt ha)), small _ (bg.trans (Nat.le_of_lt ha)), hrow, ?_,
-    (List.length_take_le ..).trans (l.trans cl), ?_, (List.length_take_le ..).trans (l.trans cl),
-    ?_, (List.length_take_le ..).trans (g.trans cg), ?_,
-    (List.length_take_le ..).trans (g.trans cg), ?_, ?_, ?_⟩
-  · intro z hz
-    rw [← Nat.size_eq_bits_len]
-    exact Nat.le.step (hbits z hz)
-  · exact slice_size_bound adviceV (·.1.val) _ _ _ fun a => a.1.isLt
-  · exact slice_size_bound adviceV (·.2.val) _ _ _ fun a => a.2.isLt.trans_le
-      (Nat.pow_le_pow_right (by decide) (Nat.le_succ _))
-  · exact slice_size_bound adviceV (·.1.val) _ _ _ fun a => a.1.isLt
-  · exact slice_size_bound adviceV (·.2.val) _ _ _ fun a => a.2.isLt.trans_le
-      (Nat.pow_le_pow_right (by decide) (Nat.le_succ _))
-  · apply le_trans _ hc
-    simp only [freeWindowForLane, List.length_map, List.length_range, x]
-    omega
-  · intro z hz
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hz
-    dsimp only
-    split
-    · exact fits _ (hν _)
-    · exact small _ (Nat.zero_le _)
+    fits _ hsz, small _ ((min_le_left _ _).trans hm),
+    small _ (((Nat.sub_le ..).trans (min_le_left _ _)).trans hm),
+    small _ (((Nat.le_add_right ..).trans hL).trans (Nat.le_of_lt ha)),
+    small _ (((Nat.le_add_right ..).trans hG).trans (Nat.le_of_lt ha)), hrow,
+    fun z hz => Nat.size_eq_bits_len z ▸ Nat.le.step (hbits z hz),
+    (List.length_take_le ..).trans hLb, hS1 _ _, (List.length_take_le ..).trans hLb, hS2 _ _,
+    (List.length_take_le ..).trans hGb, hS1 _ _, (List.length_take_le ..).trans hGb, hS2 _ _,
+    (by simp only [freeWindowForLane, List.length_map, List.length_range, x]; omega : _ ≤ _).trans
+      hc,
+    fun z hz => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hz
+      dsimp only; split
+      · exact fits _ (hν _)
+      · exact small _ (Nat.zero_le _)⟩
 
 /-- Uniform upper bound on the portion of a job shared across a whole orbit. -/
 @[expose] def diagonalBaseLength {K D : Type} [Field K] [Fintype D] [DecidableEq D]
@@ -177,55 +161,45 @@ private theorem lane_length_bound {m rV wc low divPow : ℕ} (lane : LocalJobLan
       (2 * 2 ^ low + 4) + 2 ^ low) * (2 * (wc + 1) + 1))
   have hEachWin : ∀ ox ∈ lane.windowParams, match ox with
       | none => True
-      | some x => (eFreeWindowParamsBin x).length ≤ W_win := by
-    intro ox hox
-    have hx := hWin ox hox
+      | some x => (eFreeWindowParamsBin x).length ≤ W_win := fun ox hox => by
     cases ox with
     | none => trivial
     | some x =>
-      rcases hx with ⟨hxw, hxwc, hxn, hxt, hxpc, hxadv, hxR, hxsz, hxf, hxc, hxbL, hxbG,
+      rcases hWin _ hox with ⟨hxw, hxwc, hxn, hxt, hxpc, hxadv, hxR, hxsz, hxf, hxc, hxbL, hxbG,
         hxRowL, hxRow, hxALL, hxAL, hxVLL, hxVL, hxAGL, hxAG, hxVGL, hxVG, hxQL, hxQ⟩
       refine (length_eFreeWindowParamsBin_le x
         ⟨hxn, hxt, hxpc, hxadv, hxR, hxsz, hxf, hxc, hxbL, hxbG⟩
         hxRow hxAL hxVL hxAG hxVG hxQ).trans ?_
-      dsimp only [W_win]
-      gcongr
+      dsimp only [W_win]; gcongr
   have hLaneLen : (eLocalJobLane lane).length ≤
       2 * (wc + 1) + 1 + divPow * (2 * (W_win + 1) + 1) :=
-    (length_eLocalJobLane_le lane (W_win := W_win) hEachWin).trans (by
-      have h1 := Nat.mul_le_mul_right (2 * (W_win + 1) + 1) hWinLen
-      omega)
+    (length_eLocalJobLane_le lane (W_win := W_win) hEachWin).trans
+      (by have := Nat.mul_le_mul_right (2 * (W_win + 1) + 1) hWinLen; omega)
   -- A window has O(z) words of O(z) bits each, and a lane has at most z windows.
   let z := (m : ℝ) ^ (1 / 20 : ℝ)
   have hz : 1 ≤ z := Real.one_le_rpow hm (by norm_num)
-  have hz2 := le_self_pow₀ hz (by decide : 2 ≠ 0)
-  have hz3 := le_self_pow₀ hz (by decide : 3 ≠ 0)
-  have hw : (wc : ℝ) + 1 ≤ 2 * z := by
-    rw [← Nat.cast_add_one]
-    exact hWc.trans (mul_le_mul_of_nonneg_left
-      (Real.rpow_le_rpow_of_exponent_le hm (by norm_num)) (by norm_num))
+  have hw : (wc : ℝ) + 1 ≤ 2 * z := (Nat.cast_add_one (R := ℝ) wc) ▸ hWc.trans
+    (mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le hm (by norm_num)) (by norm_num))
   have hItems : ((rV + 2 + (2 * 2 ^ low + 8) + (2 * 2 ^ low + 8) + (2 * 2 ^ low + 4) +
       (2 * 2 ^ low + 4) + 2 ^ low : ℕ) : ℝ) ≤ ((rV : ℝ) + 35) * z := by
     have hl : (2 : ℝ) ^ low ≤ z := by exact_mod_cast h2low
-    push_cast
-    linarith only [hl, hz, le_mul_of_one_le_right (Nat.cast_nonneg (α := ℝ) rV) hz]
+    push_cast; linarith only [hl, hz, le_mul_of_one_le_right (Nat.cast_nonneg (α := ℝ) rV) hz]
   have hWindow : ((2 * (W_win + 1) + 1 : ℕ) : ℝ) ≤ (20 * (rV : ℝ) + 900) * z ^ 2 := by
     have hProd := mul_le_mul hItems
-      (by linarith only [hw, hz] : 2 * ((wc : ℝ) + 1) + 1 ≤ 5 * z)
-      (by positivity) (by positivity)
-    unfold W_win
-    push_cast at hProd ⊢
-    linarith only [hProd, hw, hz, hz2]
-  have hD : (divPow : ℝ) ≤ z := hdiv.trans (Real.rpow_le_rpow_of_exponent_le hm (by norm_num))
-  have hProd := mul_le_mul hD hWindow (by positivity) (by positivity)
+      (by linarith only [hw, hz] : 2 * ((wc : ℝ) + 1) + 1 ≤ 5 * z) (by positivity) (by positivity)
+    unfold W_win; push_cast at hProd ⊢
+    linarith only [hProd, hw, hz, le_self_pow₀ hz (by decide : 2 ≠ 0)]
+  have hProd := mul_le_mul
+    (hdiv.trans (Real.rpow_le_rpow_of_exponent_le hm (by norm_num : (1 / 800 : ℝ) ≤ 1 / 20)))
+    hWindow (by positivity) (by positivity)
   have hLane := (Nat.cast_le (α := ℝ)).mpr hLaneLen
   have hCube : z ^ 3 ≤ (m : ℝ) ^ (1 / 5 : ℝ) := by
-    unfold z
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
+    unfold z; rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
     exact Real.rpow_le_rpow_of_exponent_le hm (by norm_num)
   refine le_trans ?_ (mul_le_mul_of_nonneg_left hCube (by positivity))
   push_cast at hLane hProd
-  linarith only [hLane, hProd, hw, hz, hz3, show 0 ≤ (rV : ℝ) * z ^ 3 by positivity]
+  linarith only [hLane, hProd, hw, hz, le_self_pow₀ hz (by decide : 3 ≠ 0),
+    show 0 ≤ (rV : ℝ) * z ^ 3 by positivity]
 
 /-- Bound a job by its encoded base, the window and directory dimensions, and the
 maximum lengths of its claims and halo. The same bound covers every physical orbit. -/
@@ -263,61 +237,48 @@ theorem diagonal_job_budget {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [
   have hLane := lane_length_bound lane hm1 h2low hWc hdiv hShift hWinLen hWin
   have hClaimsR : ((claims.length * (2 * digits + 1) : ℕ) : ℝ) ≤
       2 * (cardK : ℝ) * (m : ℝ) ^ (1 / 5 : ℝ) := by
-    have h1 : claims.length * (2 * digits + 1) ≤ cardK * (2 * (m.log2 + 1)) :=
-      Nat.mul_le_mul hClaimsLen (by unfold digits; omega)
-    calc
-      _ ≤ (cardK : ℝ) * (2 * ((m.log2 + 1 : ℕ) : ℝ)) := by exact_mod_cast h1
-      _ ≤ (cardK : ℝ) * (2 * (m : ℝ) ^ (1 / 5 : ℝ)) :=
-        mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
-          (hLog1.trans (hExpMono (by norm_num))) (by norm_num)) (by positivity)
-      _ = _ := by ring
+    have h1 : ((claims.length * (2 * digits + 1) : ℕ) : ℝ) ≤
+        (cardK : ℝ) * (2 * ((m.log2 + 1 : ℕ) : ℝ)) := by
+      exact_mod_cast Nat.mul_le_mul hClaimsLen (by unfold digits; omega)
+    nlinarith only [h1, hLog1.trans (hExpMono (by norm_num : (1 / 80 : ℝ) ≤ 1 / 5)),
+      Nat.cast_nonneg (α := ℝ) cardK]
   have hHaloR : ((haloWords.length * (2 * 1 + 1) : ℕ) : ℝ) ≤
       9 * (C_T : ℝ) * (m : ℝ) ^ (1 / 5 : ℝ) := by
     have h1 := (Nat.cast_le (α := ℝ)).mpr hHaloLen
-    rw [Nat.cast_mul]
-    norm_num
+    rw [Nat.cast_mul]; norm_num
     linarith only [h1, hUnionR.trans (grow (by positivity) (by norm_num))]
   have hRecvR : (recv.length : ℝ) ≤ 10 * (deg : ℝ) * (m : ℝ) ^ (1 / 5 : ℝ) := by
-    have h1 : (recv.length : ℝ) ≤ ((deg + deg : ℕ) : ℝ) *
-        ((qDir : ℝ) + ((2 ^ qDir : ℕ) : ℝ)) := by exact_mod_cast hRecv
+    have h1 : (recv.length : ℝ) ≤ ((deg : ℝ) + deg) * ((qDir : ℝ) + ((2 ^ qDir : ℕ) : ℝ)) := by
+      exact_mod_cast hRecv
     have hq' : (qDir : ℝ) ≤ (m : ℝ) ^ (1 / 5 : ℝ) :=
       ((by exact_mod_cast hqDir_le : (qDir : ℝ) ≤ ((m.log2 + 1 : ℕ) : ℝ)).trans hLog1).trans
         (hExpMono (by norm_num))
-    have h2q' : ((2 ^ qDir : ℕ) : ℝ) ≤ 4 * (m : ℝ) ^ (1 / 5 : ℝ) :=
-      h2qDirR.trans (mul_le_mul_of_nonneg_left (hExpMono (by norm_num)) (by norm_num))
-    rw [Nat.cast_add] at h1
-    nlinarith only [h1, hq', h2q', show (0 : ℝ) ≤ (deg : ℝ) by positivity]
-  have hLen_j : localJobLen j = padded := by
-    dsimp only [j, localJobLen, mkLocalJob]
-    rw [hbr, hbp]
-    exact cappedValue_eq hPad_root
+    nlinarith only [h1, hq', h2qDirR.trans (grow (by norm_num) (by norm_num)),
+      Nat.cast_nonneg (α := ℝ) deg]
   have hTotalR : (((eLocalJob j).length + localJobLen j + 1 : ℕ) : ℝ) ≤ (m : ℝ) ^ (1 / 4 : ℝ) := by
-    rw [hLen_j]
-    have hJobLen := length_eLocalJob_le base lane claims haloWords recv hClaims hHalo
+    rw [show localJobLen j = padded by
+      dsimp only [j, localJobLen, mkLocalJob]; rw [hbr, hbp]; exact cappedValue_eq hPad_root]
     have hJL : ((eLocalJob j).length : ℝ) ≤
         4 * ((eLocalJobBase base).length : ℝ) + 2 * ((eLocalJobLane lane).length : ℝ) +
         4 * ((claims.length * (2 * digits + 1) : ℕ) : ℝ) +
-        4 * ((haloWords.length * (2 * 1 + 1) : ℕ) : ℝ) +
-        2 * (recv.length : ℝ) + 10 := by exact_mod_cast hJobLen
-    have hCT1R : (1 : ℝ) ≤ (C_T : ℝ) := by exact_mod_cast hCT1
+        4 * ((haloWords.length * (2 * 1 + 1) : ℕ) : ℝ) + 2 * (recv.length : ℝ) + 10 := by
+      exact_mod_cast length_eLocalJob_le base lane claims haloWords recv hClaims hHalo
     have hCoeff : (2400 * (C_T : ℝ) + 7200) + (240 * (rV : ℝ) + 8000) +
         8 * (cardK : ℝ) + 36 * (C_T : ℝ) + 20 * (deg : ℝ) + (C_T : ℝ) + 11 ≤
         ((5000 * C_T * (rV + cardK + deg + 200) : ℕ) : ℝ) := by
       push_cast
-      nlinarith only [hCT1R, Nat.cast_nonneg (α := ℝ) rV, Nat.cast_nonneg (α := ℝ) cardK,
-        Nat.cast_nonneg (α := ℝ) deg]
+      nlinarith only [(by exact_mod_cast hCT1 : (1 : ℝ) ≤ C_T), Nat.cast_nonneg (α := ℝ) rV,
+        Nat.cast_nonneg (α := ℝ) cardK, Nat.cast_nonneg (α := ℝ) deg]
     refine le_trans ?_ hKM
     rw [Nat.cast_add, Nat.cast_add, Nat.cast_one]
-    have hBudget := mul_le_mul_of_nonneg_right hCoeff
-      (by positivity : (0 : ℝ) ≤ (m : ℝ) ^ (1 / 5 : ℝ))
-    linarith only [hBudget, hJL, hBase, hLane, hClaimsR, hHaloR, hRecvR, hPad,
+    linarith only [mul_le_mul_of_nonneg_right hCoeff
+        (by positivity : (0 : ℝ) ≤ (m : ℝ) ^ (1 / 5 : ℝ)),
+      hJL, hBase, hLane, hClaimsR, hHaloR, hRecvR, hPad,
       Real.one_le_rpow hm1 (by norm_num : (0 : ℝ) ≤ 1 / 5)]
-  constructor
-  · apply (Nat.cast_le (α := ℝ)).mp
-    exact (Nat.cast_le.mpr (by omega : (eLocalJob j).length ≤
-      (eLocalJob j).length + localJobLen j + 1)).trans (hTotalR.trans hSqrt)
-  · have hpow := pow_le_pow_left₀ (Nat.cast_nonneg _) hTotalR d_loc
-    exact_mod_cast (mul_le_mul_of_nonneg_left hpow (Nat.cast_nonneg c_loc)).trans hCloc
+  refine ⟨(Nat.cast_le (α := ℝ)).mp <| (Nat.cast_le.mpr (by omega : (eLocalJob j).length ≤
+      (eLocalJob j).length + localJobLen j + 1)).trans (hTotalR.trans hSqrt), ?_⟩
+  exact_mod_cast (mul_le_mul_of_nonneg_left
+    (pow_le_pow_left₀ (Nat.cast_nonneg _) hTotalR d_loc) (Nat.cast_nonneg c_loc)).trans hCloc
 
 /-- A vertex receives two directory blocks per port, each with a width word. -/
 theorem diagonal_recv_length {outB deg r qDir Rc : ℕ}
@@ -326,14 +287,10 @@ theorem diagonal_recv_length {outB deg r qDir Rc : ℕ}
     (DirectoryTape.recvList L x dir).length ≤ (deg + deg) * (qDir + 2 ^ qDir) := by
   unfold DirectoryTape.recvList
   rw [List.length_flatten, List.map_ofFn, List.sum_ofFn]
-  calc
-    _ ≤ ∑ _ : Fin (deg + deg), (qDir + 2 ^ qDir) := by
-      refine Finset.sum_le_sum fun side _ => ?_
-      dsimp only [Function.comp_apply, DirectoryTape.block, DirectoryTape.slice]
-      rw [List.length_append, List.length_ofFn, List.length_take]
-      exact Nat.add_le_add_left ((Nat.min_le_left ..).trans
-        (DirectoryTape.width_lt _ _).le) _
-    _ = _ := by simp
+  refine (Finset.sum_le_sum (g := fun _ => qDir + 2 ^ qDir) fun side _ => ?_).trans (by simp)
+  dsimp only [Function.comp_apply, DirectoryTape.block, DirectoryTape.slice]
+  rw [List.length_append, List.length_ofFn, List.length_take]
+  exact Nat.add_le_add_left ((Nat.min_le_left ..).trans (DirectoryTape.width_lt _ _).le) _
 
 section Jobs
 
@@ -444,25 +401,18 @@ theorem diagonal_job_room
     padded qDir low clock kBus wc m_lit hdrBound startRow hW hh hlow hk hclk hadv hc hp lam x.1
   unfold job orbitLocalJob
   refine hb _ _ _ _ _ rfl rfl hbase
-    ?_ ?_ ?_ (CompressorClaimRow.words_length claim).le ?_ ?_ ?_ (diagonal_recv_length L x dir)
-  · simp only [orbitLocalJobLane, List.length_ofFn]
-    exact hh
-  · simp only [orbitLocalJobLane, List.length_map]
-    exact hseeds
-  · intro ox hox
-    obtain ⟨sd, _, rfl⟩ := List.mem_map.mp hox
-    split_ifs
-    · exact hwin _
-    · trivial
-  · intro z hz
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hz
-    rw [CompressorClaimRow.words_get]
-    exact Nat.size_le.mpr (Fin.isLt _)
-  · simp only [orbitHaloWords, List.length_map, List.length_ofFn]
-    exact unionLength_le v e _ _
-  · intro z hz
-    obtain ⟨b, _, rfl⟩ := List.mem_map.mp hz
-    cases b <;> decide
+    (by simpa only [orbitLocalJobLane, List.length_ofFn] using hh)
+    (by simp only [orbitLocalJobLane, List.length_map]; exact hseeds)
+    (fun _ hox => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hox
+      split_ifs <;> first | exact hwin _ | trivial)
+    (CompressorClaimRow.words_length claim).le
+    (fun _ hz => by
+      obtain ⟨_, _, rfl⟩ := List.getElem_of_mem hz
+      rw [CompressorClaimRow.words_get]; exact Nat.size_le.mpr (Fin.isLt _))
+    (by simpa only [orbitHaloWords, List.length_map, List.length_ofFn] using unionLength_le v e _ _)
+    (fun _ hz => by obtain ⟨b, _, rfl⟩ := List.mem_map.mp hz; cases b <;> decide)
+    (diagonal_recv_length L x dir)
 
 end Jobs
 

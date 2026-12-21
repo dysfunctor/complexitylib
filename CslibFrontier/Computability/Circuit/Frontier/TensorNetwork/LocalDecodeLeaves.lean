@@ -80,10 +80,8 @@ theorem roleSite_of_halfArc (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
   · have h₁ := step.outputNumbering.target_eq
       (step.outputNumbering.edges.symm (B.halfArc v (.inr i₀)))
     rw [Equiv.apply_symm_apply, h] at h₁
-    refine ⟨_, (Equiv.eq_symm_apply _).mpr (h₁.symm.trans ?_)⟩
-    change site (B.route (B.route.symm ((v.1, i₀), v.2))) = v
-    rw [Equiv.apply_symm_apply]
-    rfl
+    exact ⟨_, (Equiv.eq_symm_apply _).mpr (h₁.symm.trans (by
+      change site (B.route (B.route.symm ((v.1, i₀), v.2))) = v; rw [Equiv.apply_symm_apply]; rfl))⟩
 
 /-- **The stage data of a step is fixed by its halo and its rows.** Two selected grid terms in
 the relative bundle order have equal stage data at a position, in any banks into
@@ -260,10 +258,8 @@ theorem keysAt_cons_owner
     (mid : {z // rest.place z = v}) (p : List ℕ) :
     keysAt orders selCons old ord v ((((laterBun b).owners mid : ℕ) + 1) :: p) =
       stepKeys step mid.val := by
-  rw [keysAt_cons_succ]
-  have hlt := ((laterBun (later.indexBank _ v)).owners mid).isLt
-  rw [← hb.owners mid] at hlt
-  rw [dite_eq_left hlt]
+  rw [keysAt_cons_succ,
+    dite_eq_left (hb.owners mid ▸ ((laterBun (later.indexBank _ v)).owners mid).isLt)]
   congr 2
   exact (Equiv.symm_apply_eq _).mpr (Fin.ext (hb.owners mid))
 
@@ -299,20 +295,19 @@ theorem leafAgree_cons
   · rw [show (fun p => keysAt orders selCons old ord v (0 :: p)) =
         fun p => (later.keysAt orders _ earlierOrd v p).map StageQuantity.lift from
         funext (keysAt_cons_zero orders old ord v)]
-    refine (LocalData.LeafAgree.map_iff _).mpr (hUleaf.congr_val fun p q _ h => ?_)
-    simpa only [Function.comp_apply, stageValue_lift] using h
-  · refine LocalData.LeafAgree.mono (keys := fun _ => stepKeys step mid.val) ?_
+    exact (LocalData.LeafAgree.map_iff _).mpr
+      (hUleaf.congr_val fun _ _ _ h => by simpa only [Function.comp_apply, stageValue_lift] using h)
+  · refine LocalData.LeafAgree.mono (keys := fun _ => stepKeys step mid.val)
+      (LocalData.LeafAgree.rekey (LocalData.LeafAgree.shrink fun hk => by
+        obtain ⟨widths, rows⟩ := forall_stepInputs.mp hk
+        refine step.shrinkData_congr_of_rows S order order' (fun e he => ?_)
+          (fun mo s hs => step.choice_val_eq_of_row S grid grid' (Fin.castAdd _) words words'
+            stored stored' mo (funext (rows _ ⟨s, by rwa [Equiv.apply_symm_apply]⟩))) _ _ _
+        let a := step.inputNumbering.edges.symm e
+        exact (widthNum_arcNumber N a).symm.trans
+          ((widths a (by rwa [Set.mem_ofPred_eq, Equiv.apply_symm_apply])).trans
+            (widthNum_arcNumber N' a))))
       fun p q hq => (congrArg (q ∈ ·) (keysAt_cons_owner orders old ord v h₀ mid p)).mpr hq
-    refine LocalData.LeafAgree.rekey (LocalData.LeafAgree.shrink fun hk => ?_)
-    obtain ⟨widths, rows⟩ := (forall_stepInputs).mp hk
-    refine step.shrinkData_congr_of_rows S order order' (fun e he => ?_)
-      (fun mo s hs => ?_) _ _ _
-    · let a := step.inputNumbering.edges.symm e
-      have hq := widths a (by rwa [Set.mem_ofPred_eq, Equiv.apply_symm_apply])
-      exact (widthNum_arcNumber N a).symm.trans (hq.trans (widthNum_arcNumber N' a))
-    · refine step.choice_val_eq_of_row S grid grid' (Fin.castAdd _) words words' stored stored'
-        mo (funext (rows _ ⟨s, ?_⟩))
-      rwa [Equiv.apply_symm_apply]
 
 omit [IndexedGrid S] in
 /-- Appended bundles of a step match when the bundles of the remaining steps match. -/
@@ -348,22 +343,19 @@ theorem bundle_pair (orders : StageOrders) (sel : SelectedShrinks S port suffix 
         sel.stageValue sel'.stageValue := by
   induction sel with
   | @nil n A N words =>
-    cases sel' with
-    | nil N' words'' =>
-    refine ⟨Bundle.Match.identity _ _ _ _ _ _ _, rfl, ?_⟩
-    refine LocalData.LeafAgree.identity fun hk => Finset.sum_congr rfl fun i _ => ?_
+    cases sel' with | nil N' _ =>
+    refine ⟨Bundle.Match.identity _ _ _ _ _ _ _, rfl,
+      LocalData.LeafAgree.identity fun hk => Finset.sum_congr rfl fun i _ => ?_⟩
     have hq := hk (.inl (0, (arcNumber _ _ _ (A.halfArc v (finSumFinEquiv.symm i)) : ℕ)))
       (List.mem_map_of_mem (List.mem_finRange i))
     exact (widthNum_arcNumber N _).symm.trans (hq.trans (widthNum_arcNumber N' _))
   | @cons n j js A B C step rest N M words term order layout grid stored later ih =>
-    cases sel' with
-    | cons term' order' layout' grid' stored' later' =>
+    cases sel' with | cons term' order' layout' grid' stored' later' =>
     let earlier := step.addrOrder (orders.shrink step) ord
     have hU := ih later' (step.terminalRecords old) earlier v bank.upper bank'.upper
-    have h₀ := ih later (step.terminalRecords old) earlier v bank.upper
-      (later.indexBank _ v)
-    have h₀' := ih later' (step.terminalRecords old) earlier v
-      (later.indexBank _ v) (later'.indexBank _ v)
+    have h₀ := ih later (step.terminalRecords old) earlier v bank.upper (later.indexBank _ v)
+    have h₀' := ih later' (step.terminalRecords old) earlier v (later.indexBank _ v)
+      (later'.indexBank _ v)
     exact ⟨bundle_match_cons orders old ord v bank bank' hU.1,
       keysAt_cons_eq orders old ord v h₀'.1 hU.2.1,
       leafAgree_cons orders old ord v bank bank' hU.1 hU.2.2 h₀.1⟩
@@ -434,12 +426,11 @@ theorem blockKeys_congr (orders : StageOrders)
       shrinking'.keysAt orders old ord
         ((vertices block.middle B.graph valid.portOrder valid.loopless B.slots).symm v)) :
     blockKeys valid e orders shrinking old ord v =
-      blockKeys valid e orders shrinking' old ord v := by
-  funext p
-  rcases p with _ | ⟨_ | i, q⟩
-  · rfl
-  · rfl
-  · simp only [blockKeys, h]
+      blockKeys valid e orders shrinking' old ord v :=
+  funext fun
+    | [] => rfl
+    | 0 :: _ => rfl
+    | (_ + 1) :: _ => by simp only [blockKeys, h]
 
 section Pair
 
@@ -519,32 +510,21 @@ theorem BlockSelection.bundle_pair (orders : StageOrders) (fc : choice.FollowsFi
         (choice'.bundle orders shrinking' old ord v bank').data
         (blockKeys valid e orders shrinking old ord v) val val' := by
   have hsp := fun w b b' => SelectedShrinks.bundle_pair orders shrinking shrinking' old ord w b b'
-  have hre := refreshData_eq_of_keys valid e choice choice' hwid hwid' hword hword' fc fc'
-    v
-  cases block with
-  | mk middle shrink restored =>
-  cases restored
+  have hre := refreshData_eq_of_keys valid e choice choice' hwid hwid' hword hword' fc fc' v
+  rcases block with ⟨middle, shrink, rfl⟩
   unfold BlockSelection.bundle
-  refine ⟨Bundle.Match.ofHEq_left _ _ _ _ fun b₀ =>
-      Bundle.Match.ofHEq_right _ _ _ _ fun b₀' => ?_,
-    Bundle.leafAgree_ofHEq_left _ _ _ _ fun b₀ => Bundle.leafAgree_ofHEq_right _ _ _ _
-      fun b₀' => ?_⟩
-  · exact Bundle.Match.append _ _ (Bundle.Match.rekey _ _ _
-      (leafBundle_match _ _ _ _ _ _ _ _ _ _ _)) fun m => (hsp m.val _ _).1
-  · refine Bundle.leafAgree_append _ _ (Bundle.Match.rekey _ _ _
-      (leafBundle_match _ _ _ _ _ _ _ _ _ _ _)) ?_ fun m => ?_
-    · exact LocalData.LeafAgree.rekey (LocalData.LeafAgree.refresh fun hk => hre hk _ _ _)
-    · have hm : m.val = (vertices middle B.graph valid.portOrder valid.loopless B.slots).symm v :=
-        (Equiv.eq_symm_apply _).mpr m.property
-      refine LocalData.LeafAgree.mono
-        (keys := fun p => (shrinking.keysAt orders old ord m.val p).map (shrinkQuantity valid))
-        ?_ fun p q hq => ?_
-      · refine (LocalData.LeafAgree.map_iff _).mpr
-          ((hsp m.val _ _).2.2.congr_val fun _ q _ h => ?_)
-        rw [Function.comp_apply, Function.comp_apply, hsh, hsh'] at h
-        exact h
-      · rw [hm] at hq
-        exact hq
+  refine ⟨Bundle.Match.ofHEq_left _ _ _ _ fun _ => Bundle.Match.ofHEq_right _ _ _ _ fun _ =>
+      Bundle.Match.append _ _ (Bundle.Match.rekey _ _ _ (leafBundle_match _ _ _ _ _ _ _ _ _ _ _))
+        fun m => (hsp m.val _ _).1,
+    Bundle.leafAgree_ofHEq_left _ _ _ _ fun _ => Bundle.leafAgree_ofHEq_right _ _ _ _ fun _ =>
+      Bundle.leafAgree_append _ _
+        (Bundle.Match.rekey _ _ _ (leafBundle_match _ _ _ _ _ _ _ _ _ _ _))
+        (LocalData.LeafAgree.rekey (LocalData.LeafAgree.refresh fun hk => hre hk _ _ _))
+        fun m => LocalData.LeafAgree.mono
+          (keys := fun p => (shrinking.keysAt orders old ord m.val p).map (shrinkQuantity valid))
+          ((LocalData.LeafAgree.map_iff _).mpr ((hsp m.val _ _).2.2.congr_val fun _ _ _ h => by
+            rwa [Function.comp_apply, Function.comp_apply, hsh, hsh'] at h))
+          fun _ _ hq => by rw [(Equiv.eq_symm_apply _).mpr m.property] at hq; exact hq⟩
 
 end Pair
 

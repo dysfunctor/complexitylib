@@ -352,17 +352,13 @@ private theorem chronoEdge_eval (pre ticks : ℕ) :
     (Chronological.physical v low 115 k w inputBase (inputFixed h low 115 k w) pre ticks).edge =
       chronoEdgeE.eval B := by
   change _ = if v.2.val = 0 then fixedE.eval B else edgeBodyE.eval B
-  split
-  · rename_i hl
-    simp only [Chronological.physical, hl, Nat.lt_irrefl, dite_false]
-    rfl
-  · rename_i hl
-    have sorted := SortedMemoryStartup.sortedEdge_eq_chronological (k := k) (w := w) v
+  split_ifs with hl
+  · simp only [Chronological.physical, hl, Nat.lt_irrefl, dite_false]; rfl
+  · have sorted := SortedMemoryStartup.sortedEdge_eq_chronological (k := k) (w := w) v
       (inputFixed h low 115 k w) pre ticks (low := low)
     rw [ite_eq_right hl] at sorted
     rw [← sorted, sortedEdge_eval t k low v zero advice]
-    change (if v.2.val = 0 then 0 else edgeBodyE.eval B) = _
-    rw [ite_eq_right hl]
+    exact ite_eq_right hl
 
 include zero in
 private theorem sortedWord_eval (i : Fin 93) :
@@ -370,17 +366,12 @@ private theorem sortedWord_eval (i : Fin 93) :
       (sortedE i).eval B := by
   rw [show _ = _ from SortedMemoryStartup.retainedSortedWord t k low v advice (fun _ => 0) i]
   unfold sortedE
-  split
-  · rename_i he
-    have hcol : (SortedMemoryStartup.Bank.columns i).castAdd 2 = SortedMemoryStartup.Bank.edge :=
-      Fin.ext (by rw [← sortedColumns_eq]; exact he)
-    obtain rfl := SortedMemoryStartup.Bank.edgeColumn i hcol
+  split_ifs with he
+  · obtain rfl := SortedMemoryStartup.Bank.edgeColumn i
+      (Fin.ext (by rw [← sortedColumns_eq]; exact he))
     rw [SortedMemoryStartup.Bank.actualEdgeColumn, sortedEdge_eval t k low v zero advice]
-  · rename_i hne
-    have away : (SortedMemoryStartup.Bank.columns i).castAdd 2 ≠ SortedMemoryStartup.Bank.edge :=
-      fun he => hne (by rw [sortedColumns_eq]; exact congrArg Fin.val he)
-    rw [← SortedMemoryStartup.Bank.apply_column (low := low) (k := k) (w := w) v 0 (fun _ => 0) i
-      away, sortedColumns_eq]
+  · rw [← SortedMemoryStartup.Bank.apply_column (low := low) (k := k) (w := w) v 0 (fun _ => 0) i
+        (fun h => he (by rw [sortedColumns_eq]; exact congrArg Fin.val h)), sortedColumns_eq]
     exact (eval_formedE h low k w t advice.length v.2.val _ 0 (fun _ => 0) (laneCarry_eq v.2)
       _).symm
 
@@ -391,66 +382,37 @@ theorem retainedBucketHead_eq_eval (j : Fin 1936) :
   have edge := chronoEdge_eval t k low v zero advice (Clock.literals h low t advice).length t
   have hj := j.isLt
   unfold bucketHeadExpr
-  by_cases h₁ : j.val < 177
-  · rw [dite_eq_left h₁, eval_launchE,
-      bucketLaunchScalars_head v zero low t k advice ⟨j.val, h₁⟩]
+  split_ifs with h₁ h₂ h₀ h₃ h₄ h₅ h₀' h₆ h₀''
+  · rw [eval_launchE, bucketLaunchScalars_head v zero low t k advice ⟨j.val, h₁⟩]
     exact congrArg _ (Fin.ext rfl)
-  rw [dite_eq_right h₁]
-  by_cases h₂ : j.val < 444
-  · rw [dite_eq_left h₂, eval_geomE, ← edge, bucketColumnTemplateScalars_head v low t k advice]
+  · rw [eval_geomE, ← edge, bucketColumnTemplateScalars_head v low t k advice]
     exact congrArg _ (Fin.ext (by simp only [Fin.val_natAdd, Fin.val_castAdd]; omega))
-  rw [dite_eq_right h₂]
-  by_cases h₀ : j.val < 1255
-  · rw [ite_eq_left h₀]
-    exact retainedBucketHead_scratch t k low v advice j (.inl ⟨by omega, h₀⟩)
-  rw [ite_eq_right h₀]
-  by_cases h₃ : j.val < 1259
-  · rw [dite_eq_left h₃, eval_controlE]
-    have read := BucketEventStartup.control_read t k low v advice ⟨j.val - 1255, by omega⟩
-    rw [← read]
+  · exact retainedBucketHead_scratch t k low v advice j (.inl ⟨by omega, h₀⟩)
+  · rw [eval_controlE, ← BucketEventStartup.control_read t k low v advice ⟨j.val - 1255, by omega⟩]
     exact congrArg _ (Fin.ext (by
       simp only [BucketEventStartup.eventIndex, Fin.val_castAdd]; omega))
-  rw [dite_eq_right h₃]
-  by_cases h₄ : j.val < 1454
-  · rw [dite_eq_left h₄, eval_geomE, ← edge, bucketGeometryScalars_head v low t k advice]
+  · rw [eval_geomE, ← edge, bucketGeometryScalars_head v low t k advice]
     let i : Fin 195 := ⟨j.val - 1259, by omega⟩
     have copy := BucketEventStartup.retainedBucketHead_event_geometry t k low v advice i
-    have hcol : BucketEventStartup.columnGeometryIndex i = Fin.natAdd 177 (Fin.castAdd 1564 i) :=
-      Fin.ext rfl
-    rw [hcol] at copy
+    rw [show BucketEventStartup.columnGeometryIndex i = Fin.natAdd 177 (Fin.castAdd 1564 i) from
+      Fin.ext rfl] at copy
     rw [← copy]
     exact congrArg _ (Fin.ext (by
       simp only [BucketEventStartup.eventIndex, Fin.val_natAdd, Fin.val_castAdd, i]; omega))
-  rw [dite_eq_right h₄]
-  by_cases h₅ : j.val < 1497
-  · rw [dite_eq_left h₅, eval_tailE]
-    have read := BucketEventStartup.tail_read t k low v advice ⟨j.val - 1454, by omega⟩
-    rw [← read]
-    exact congrArg _ (Fin.ext (by
-      simp only [BucketEventStartup.eventIndex, Fin.val_natAdd]; omega))
-  rw [dite_eq_right h₅]
-  by_cases h₀' : j.val < 1735
-  · rw [ite_eq_left h₀']
-    exact retainedBucketHead_scratch t k low v advice j (.inr (.inl ⟨by omega, h₀'⟩))
-  rw [ite_eq_right h₀']
-  by_cases h₆ : j.val < 1828
-  · rw [dite_eq_left h₆, ← sortedWord_eval t k low v zero advice]
+  · rw [eval_tailE, ← BucketEventStartup.tail_read t k low v advice ⟨j.val - 1454, by omega⟩]
+    exact congrArg _ (Fin.ext (by simp only [BucketEventStartup.eventIndex, Fin.val_natAdd]; omega))
+  · exact retainedBucketHead_scratch t k low v advice j (.inr (.inl ⟨by omega, h₀'⟩))
+  · rw [← sortedWord_eval t k low v zero advice]
     exact congrArg _ (Fin.ext (by simp only [Fin.val_natAdd, Fin.val_castAdd]; omega))
-  rw [dite_eq_right h₆]
-  by_cases h₀'' : j.val < 1917
-  · rw [ite_eq_left h₀'']
-    exact retainedBucketHead_scratch t k low v advice j (.inr (.inr ⟨by omega, h₀''⟩))
-  rw [ite_eq_right h₀'', eval_terminalE, ← retainedBucketHead_terminal t k low v advice]
-  exact congrArg _ (Fin.ext (by simp only [Fin.val_natAdd]; omega))
+  · exact retainedBucketHead_scratch t k low v advice j (.inr (.inr ⟨by omega, h₀''⟩))
+  · rw [eval_terminalE, ← retainedBucketHead_terminal t k low v advice]
+    exact congrArg _ (Fin.ext (by simp only [Fin.val_natAdd]; omega))
 
 include zero in
 /-- **The listed head of a cursor-zero bucket is the gather** from its thirteen scalars. -/
 theorem ofFn_retainedBucketHead :
-    List.ofFn (retainedBucketHead t k v advice low) = bucketHeadList B := by
-  unfold bucketHeadList
-  congr 1
-  funext j
-  exact retainedBucketHead_eq_eval t k low v zero advice j
+    List.ofFn (retainedBucketHead t k v advice low) = bucketHeadList B :=
+  congrArg List.ofFn (funext (retainedBucketHead_eq_eval t k low v zero advice))
 
 end Head
 
@@ -467,20 +429,13 @@ theorem bucketBase_polyTime {h low k w t A ℓ : α → ℕ}
     (hℓ : ComputableInPolyTime ℓ input encNat) (i : Fin 13) :
     ComputableInPolyTime (fun a => bucketBase (h a) (low a) (k a) (w a) (t a) (A a) (ℓ a) i)
       input encNat := by
-  fin_cases i
-  · exact unary_to_binary.comp hh
-  · exact unary_to_binary.comp hlow
-  · exact unary_to_binary.comp hk
-  · exact unary_to_binary.comp hw
-  · exact ht
-  · exact hA
-  · exact hℓ
-  · exact laneCarry_polyTime hh hℓ
-  · exact binary_two_pow.comp hlow
-  · exact binary_two_pow.comp hw
-  · exact binary_two_pow.comp hk
-  · exact binary_two_pow.comp (unary_add' hh hlow)
-  · exact binary_two_pow.comp hh
+  fin_cases i <;> first
+    | exact unary_to_binary.comp hh | exact unary_to_binary.comp hlow
+    | exact unary_to_binary.comp hk | exact unary_to_binary.comp hw
+    | exact ht | exact hA | exact hℓ | exact laneCarry_polyTime hh hℓ
+    | exact binary_two_pow.comp hlow | exact binary_two_pow.comp hw
+    | exact binary_two_pow.comp hk | exact binary_two_pow.comp (unary_add' hh hlow)
+    | exact binary_two_pow.comp hh
 
 /-- **The head gather is polynomial-time** on any bank whose entries are, as a list of binary
 words. -/

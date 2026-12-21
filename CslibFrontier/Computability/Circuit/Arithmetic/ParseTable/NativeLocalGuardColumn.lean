@@ -212,9 +212,9 @@ private theorem flatGuard_sum_cast {q : ℕ} [Fact q.Prime] {scalars : ℕ}
 
 private theorem decode_bool_words (bits : List Bool) :
     (bits.map Bool.toNat).map (fun w => decide (w ≠ 0)) = bits := by
-  rw [List.map_map]
-  conv_rhs => rw [← List.map_id bits]
-  exact List.map_congr_left fun b _ => by cases b <;> rfl
+  induction bits with
+  | nil => rfl
+  | cons b bs ih => cases b <;> exact congrArg _ ih
 
 /-- **Flat `SegmentIssuer` local guard coefficient identity (`D1`)**: modulo `q`, the
 wiring-record count of `diagramWords` equals the flat `(cA, cB)` sum over admitted,
@@ -380,9 +380,11 @@ theorem freeDiagramCoefficient_eq_localGuardFlatSum
   have hN_shift : ∀ s' a, N.width (shiftNum (T.iterationLaneEmbed r depth s') a) = N.width a :=
     fun _ _ => rfl
   have hN_W0 : ∀ a, N.width a ≤ W0 := fun a => paddedButterflyWidth_le W0 a
-  have hlevel : ∀ c j, decode c = some j → plan.final j = finalAt c := by
-    intro c j hj
-    simp [finalAt, hj, decodedLevel, plan]
+  have hlam (c j) (hj : decode c = some j) : lam c = (plan.paths j).layouts := by simp [lam, hj]
+  have hdep_regs (c j) (hj : decode c = some j) (u) := by
+    have h := runCompactRegs_orbitCompactHead_departure v e fixed bound hd hN_shift
+      hN_W0 hCompile hj u
+    rwa [← hlam c j hj] at h
   -- Local count function indexed by `(u, l, haloBits, recv, claim)`
   let cnt : (u : NumberedPosition (T.outputBases depth (T.inputLanes r depth)) r) →
       List (List Bool) →
@@ -418,22 +420,18 @@ theorem freeDiagramCoefficient_eq_localGuardFlatSum
   rw [hval, (chargedDecoder v e plan.decoder bound).sum_read]
   refine DirectoryTape.sum_value_eq_directoryTally (digits := digits) plan.final M
     hMwidth hMext decode admit (fun _ => Iff.rfl) (ScalarIndex.scalar (K := K))
-    (fun c => c) finalAt hlevel (orbitEmbedding v e (paddedButterflyLevel hhigh T.degree) Wd)
-    (fun u c => cnt u (lam c)) ?_ ?_
+    (fun c => c) finalAt (fun c j hj => by simp [finalAt, hj, decodedLevel, plan])
+    (orbitEmbedding v e (paddedButterflyLevel hhigh T.degree) Wd) (fun u c => cnt u (lam c)) ?_ ?_
   · -- On a clean directory, the local verdict counts the corresponding tensor entries.
     intro c j hj u words
-    have hlam : lam c = (plan.paths j).layouts := by simp [lam, hj]
     set bund := summandBundle canonicalOrders v fixed j u
     have hR : decodeCompactRecipe (compactCatalog T) root
         (orbitCompactHead v e fixed Wd (lam c) u.1)
         (List.ofFn (c ∘ orbitEmbedding v e (paddedButterflyLevel hhigh T.degree) Wd u)) =
         bund.data.recipe := by
-      rw [hlam]
+      rw [hlam c j hj]
       exact decodeCompactRecipe_orbitCompactHead v e fixed bound hd hN_shift hN_W0 hCompile hj u
         (decodedBank v fixed j u)
-    have hdep_regs := runCompactRegs_orbitCompactHead_departure v e fixed bound hd hN_shift
-      hN_W0 hCompile hj u
-    rw [← hlam] at hdep_regs
     let shift := List.ofFn (T.iterationLaneEmbed r depth u.2)
     let seeds := orbitSeedBits canonicalOrders v fixed u.1 (BitString.lsbValue (layoutBits (lam c)))
     let winParams := (orbitLocalJobLane v fixed emit addr sel cmp family alu w n t p s.pc
@@ -443,26 +441,20 @@ theorem freeDiagramCoefficient_eq_localGuardFlatSum
         (Cslib.Encoding.delimit (eDesc checker)) (Cslib.Encoding.delimit (eDesc innerProcessor))
         root)
     have ownerSeed := owner_eq_orbitSeedBits canonicalOrders v fixed hd hN_shift j u
-    dsimp only at ownerSeed
-    rw [← hlam] at ownerSeed
-    have hlits : ∀ owner : {w' // (plan.paths j).place w' = u}, owner.val.1.val = 0 →
+    dsimp only at ownerSeed; rw [← hlam c j hj] at ownerSeed
+    have hlits (owner : {w' // (plan.paths j).place w' = u}) (hzero : owner.val.1.val = 0) :
         lits.getD (bund.owners owner) [] =
           BinaryLane.NativeRetainedOldFactors.retainedBucketLiterals
             (Clock.bucketAdvice (T.inputLanes r depth) low clock adviceC
               ((numberedButterflyPosition (T.inputLanes r depth)).symm owner.val).2) := by
-      intro owner hzero
       obtain ⟨hi, hcur, hlane⟩ := ownerSeed owner
-      have hwin : (bund.owners owner : ℕ) < winParams.length := by
-        have hlen : winParams.length = seeds.length := List.length_map ..
-        exact hlen ▸ hi
-      unfold lits
-      rw [List.getD_map_of_lt _ _ none _ hwin]
+      rw [List.getD_map_of_lt _ _ none _ (by rwa [show winParams.length = seeds.length from
+        List.length_map ..])]
       dsimp only [winParams, orbitLocalJobLane]
       rw [List.getD_map_of_lt _ _ (0, []) _ hi, ite_eq_left (hcur.trans hzero)]
-      unfold evalOptionWindowLits
-      dsimp only [Option.elim]
-      rw [capWindowCount_eq (by exact (freeWindowForLane_count_le ..).trans hLowRoot),
-        hlane, lsbValue_ofFn_numbered]
+      dsimp only [evalOptionWindowLits, Option.elim]
+      rw [capWindowCount_eq ((freeWindowForLane_count_le ..).trans hLowRoot), hlane,
+        lsbValue_ofFn_numbered]
       exact augmentedBucketLiterals_eq emit addr sel cmp family alu w n t p s adviceV dst hrV ht2
         hfit checker innerProcessor src R wc sz (T.inputLanes r depth) low clock m_lit hn hh hp
         description ν hm_lit
@@ -470,63 +462,45 @@ theorem freeDiagramCoefficient_eq_localGuardFlatSum
         origStartRow hstart _ hcap hlinks hb_lit
         (freeWindowForLane_querySlice_getD emit addr sel cmp family alu w n t p s.pc origStartRow
           adviceV dst checker R wc sz (T.inputLanes r depth) low clock m_lit ν _)
-    have hten := Recipe.tensor_eq_ownerPlanRecipeCounts (K := K) hhigh hdeg cmpC controlC aluC
+    rw [Recipe.tensor_eq_ownerPlanRecipeCounts (K := K) hhigh hdeg cmpC controlC aluC
       adviceC hcapC startRow eBucket eRelay bucketMachine relayMachine hBucket hRelay profile
       hBReady hRReady hdense bund.rep seeds shift lits
-      (fun owner => (ownerSeed owner).1)
-      (fun owner => (ownerSeed owner).2.1)
-      (fun owner => (ownerSeed owner).2.2)
-      hlits words (hFitsHid j u) (fun z => hClaimWidth j u z words)
-    rw [hten]
+      (fun o => (ownerSeed o).1) (fun o => (ownerSeed o).2.1) (fun o => (ownerSeed o).2.2)
+      hlits words (hFitsHid j u) (fun z => hClaimWidth j u z words)]
     refine Finset.sum_congr rfl fun claim _ => ?_
     congr 2
-    have hdepOK :
-        departureWidthsOK T.degree (orbitCompactHead v e fixed Wd (lam c) u.1).1.length
-          (runCompactRegs (root ^ 10)
-            (List.ofFn (c ∘ orbitEmbedding v e (paddedButterflyLevel hhigh T.degree) Wd u))
-            (orbitCompactHead v e fixed Wd (lam c) u.1).1)
-          (DirectoryTape.parseBlocks qDir (T.degree + T.degree)
-            (DirectoryTape.cleanList qDir (plan.final j) (M j).width u words)) = true := by
-      unfold departureWidthsOK
-      rw [List.all_eq_true]
-      intro k _
-      rw [beq_iff_eq, hdep_regs.2 k, DirectoryTape.lsbValue_parseBlocks_cleanList
-        (plan.final j) (hMwidth j) u words]
-    have hslices := DirectoryTape.flatten_parseBlocks_cleanList (plan.final j) (hMwidth j) u words
+    have hdepOK : departureWidthsOK T.degree (orbitCompactHead v e fixed Wd (lam c) u.1).1.length
+        (runCompactRegs (root ^ 10)
+          (List.ofFn (c ∘ orbitEmbedding v e (paddedButterflyLevel hhigh T.degree) Wd u))
+          (orbitCompactHead v e fixed Wd (lam c) u.1).1)
+        (DirectoryTape.parseBlocks qDir (T.degree + T.degree)
+          (DirectoryTape.cleanList qDir (plan.final j) (M j).width u words)) = true :=
+      List.all_eq_true.mpr fun k _ => beq_iff_eq.mpr
+        ((DirectoryTape.lsbValue_parseBlocks_cleanList (plan.final j) (hMwidth j) u words k).trans
+          ((hdep_regs c j hj u).2 k).symm)
     refine (Nat.card_congr ?_).symm
     refine Equiv.subtypeEquiv (Equiv.cast (congrArg BitString ?_)) fun g => ?_
     · exact cappedValue_eq hCapRoot
-    have hg_ofFn : ∀ {a b : ℕ} (hab : a = b) (x : BitString a),
-        List.ofFn (Equiv.cast (congrArg BitString hab) x) = List.ofFn x := by
-      rintro _ _ rfl _
-      rfl
+    have hg_ofFn : ∀ {a b : ℕ} (h : a = b) (x : BitString a),
+        List.ofFn (Equiv.cast (congrArg BitString h) x) = List.ofFn x := by rintro _ _ rfl _; rfl
     rw [hg_ofFn (b := padded) (by exact cappedValue_eq hCapRoot) g]
     generalize List.ofFn g = w'
     have hov : ownerVerdictRoot (desc eBucket eBit bucketMachine) (desc eRelay eBit relayMachine)
-        m root =
-        ownerVerdict (desc eBucket eBit bucketMachine) (desc eRelay eBit relayMachine) m := by
-      funext plan' env'
-      exact ownerVerdictRoot_eq _ _ hClockRoot plan' env'
-    unfold localJobVerdict
-    dsimp only [mkLocalJob, orbitLocalJobBase, orbitLocalJobLane]
-    rw [decode_bool_words, hdepOK, Bool.true_and, hslices, hR, cappedValue_eq hCapRoot,
-      hov, hadvLen]
+        m root = ownerVerdict (desc eBucket eBit bucketMachine) (desc eRelay eBit relayMachine) m :=
+      funext fun p' => funext (ownerVerdictRoot_eq _ _ hClockRoot p')
+    unfold localJobVerdict; dsimp only [mkLocalJob, orbitLocalJobBase, orbitLocalJobLane]
+    rw [decode_bool_words, hdepOK, Bool.true_and,
+      DirectoryTape.flatten_parseBlocks_cleanList (plan.final j) (hMwidth j) u words, hR,
+      cappedValue_eq hCapRoot, hov, hadvLen]
     rfl
   · -- Every counted witness verifies the claimed departure widths.
     intro c j hj u rec claim hpub hne k
-    have hlam : lam c = (plan.paths j).layouts := by simp [lam, hj]
     obtain ⟨⟨g, hg⟩⟩ := (Nat.card_ne_zero.mp hne).1
-    unfold localJobVerdict at hg
-    have hdep_true := (Bool.and_eq_true ..).mp hg |>.1
-    unfold departureWidthsOK at hdep_true
-    rw [List.all_eq_true] at hdep_true
-    have hk := beq_iff_eq.mp (hdep_true k (List.mem_finRange k))
+    have hk := beq_iff_eq.mp (List.all_eq_true.mp ((Bool.and_eq_true ..).mp hg).1 k
+      (List.mem_finRange k))
     dsimp only [mkLocalJob, orbitLocalJobBase] at hk
     rw [decode_bool_words] at hk
-    have hrec_k := DirectoryTape.lsbValue_parseBlocks_departure (finalAt c) u rec hpub k
-    have hreg_k := (runCompactRegs_orbitCompactHead_departure v e fixed bound hd hN_shift
-      hN_W0 hCompile hj u).2 k
-    rw [← hlam] at hreg_k
-    exact hrec_k.symm.trans (hk.trans hreg_k)
+    exact (DirectoryTape.lsbValue_parseBlocks_departure (finalAt c) u rec hpub k).symm.trans
+      (hk.trans ((hdep_regs c j hj u).2 k))
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob

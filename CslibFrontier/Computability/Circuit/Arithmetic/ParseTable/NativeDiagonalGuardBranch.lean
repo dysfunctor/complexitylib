@@ -43,9 +43,7 @@ open CompressorClaims
 
 private theorem bitString_equivFin_one (b : BitString 1) :
     (BitString.equivFin 1 b).val = (b 0).toNat := by
-  have hb : b = fun _ => b 0 :=
-    funext fun i => congrArg b (Subsingleton.elim i 0)
-  rw [hb]
+  rw [show b = fun _ => b 0 from funext fun i => congrArg b (Subsingleton.elim i 0)]
   cases b 0 <;> decide
 
 /-- Read the three slices of the guard tape using the indices from their definitions. -/
@@ -81,77 +79,13 @@ variable {p₀ : ℕ} [Fact p₀.Prime]
   {T : BlockTables K D_tab} [IndexedTables T] {P : DiagonalMachines T}
   (X : DiagonalInstance (p₀ := p₀) P F_e) {C e budget hdrBound c_loc d_loc : ℕ}
 
-private theorem verifier_seeds_spec
-    (hscale : X.AtScale C e hdrBound c_loc d_loc budget) (ready : X.Prepared hdrBound)
-    (advice : X.Advice) (hlen : advice.length = X.layout.adviceLen)
-    (haddr : advice.map (·.1.val) = List.range advice.length)
-    (m_e : Param (X.n * 2) X.sz X.n → Fin (X.colL + 1)) (idx : X.plan.Index) (mem : ℕ → ℕ) :
-    let L := X.layout
-    let inp := X.input
-    let cfg := (packStaticRegion inp).wcfg
-    let seeds := inp.seeds (planLayoutFin T P.v X.hhigh X.template.width idx)
-    let wps := X.queryWindows advice m_e idx
-    (∀ j (hj : j < advice.length),
-      mem (L.dest + j) = (advice.map (·.2.val))[j]'(by simpa using hj)) →
-    (∀ j : Fin L.h, mem (L.mBase + j.val) =
-      codedExponent m_e ((counterIndex (X.n * 2) X.sz X.n).symm j)) →
-    (∀ b s win, some win ∈ wps b s →
-      L.winBuf + (eFreeWindowParamsBin win).length ≤ L.laneBuf) →
-    (∀ b s, (seeds b).length = (wps b s).length) ∧
-    (∀ b s (i : Fin (wps b s).length),
-      WriteLocalJobLane.SeedSpec X.wc (L.topPtr + 48) L.tier3Base L.dest L.winBuf cfg
-        inp.argTbl inp.gateTbl inp.prefBits (BitString.equivFin X.r s).val (X.lanes - X.r)
-        mem (seeds b)[i.val]!.1 (seeds b)[i.val]!.2 (wps b s)[i.val]) := by
-  intro L inp cfg seeds wps hadv hexp hwin
-  let lam := (X.plan.paths idx).layouts
-  have hseeds (b : Fin L.outB) : seeds b =
-      (orbitSeedBits canonicalOrders P.v X.expansion.fixed b
-        (BitString.lsbValue (layoutBits lam))).map
-          fun q => (q.1, BitString.lsbValue q.2) := by
-    rw [show lam = _ from (pickPlanIndex_layouts_eq T P.v X.hhigh X.template.width idx).symm]
-    rfl
-  refine ⟨?_, ?_⟩
-  · intro b s
-    rw [hseeds b]
-    simp only [wps, DiagonalInstance.queryWindows, orbitLocalJobLane, List.length_map, lam]
-  intro b s i
-  have har : Fits X.wc L.arenaBase := ready.run.arenaEnd.of_le (Nat.le_add_right ..)
-  have hca := har.of_le (L.cABase_le_tier3Base.trans L.tier3Base_le_arenaBase)
-  have hshift : (BitString.equivFin X.r s).val <<< (X.lanes - X.r) ≤ 2 ^ X.lanes := by
-    have hle : X.r ≤ X.lanes := by
-      rw [DiagonalInstance.lanes, T.inputLanes_eq]; exact Nat.le_add_left _ _
-    rw [Nat.shiftLeft_eq]
-    exact (Nat.mul_le_mul_right _ (BitString.equivFin X.r s).isLt.le).trans
-      (by rw [← Nat.pow_add, Nat.add_sub_cancel' hle])
-  have hcfg : cfg = mkWindowCfg P.emit P.addr P.sel P.cmp P.family P.alu X.w X.n X.clock
-      P.program 0 P.dst X.checker X.layout.adviceLen X.R X.sz X.lanes X.low X.clockC X.mLit
-      cfg.winConstPtr (freeWindowConstPrefix X.w X.n X.clock 0 X.row X.layout.adviceLen
-        X.R X.sz X.wc).length cfg.argTblPtr cfg.gateTblPtr L.mBase := rfl
-  have h := orbitSeedSpec P.v X.expansion.fixed P.emit P.addr P.sel P.cmp P.family P.alu
-    X.w X.n X.clock P.program 0 X.row advice P.dst X.checker X.R X.wc X.sz X.low X.clockC
-    X.mLit (codedExponent m_e) lam b s X.wc (L.topPtr + 48) L.tier3Base L.dest L.winBuf
-    cfg.winConstPtr cfg.argTblPtr cfg.gateTblPtr L.mBase mem hscale.clockMin ready.writer
-    X.mLit_eq haddr hadv hexp
-    (by rw [hlen]; exact L.dest_add_advice_le_cABase.trans L.cABase_le_tier3Base)
-    L.cABase_le_tier3Base (ready.literals.lanes.of_le hshift) ready.literals.lanes
-    (fun ℓ hℓ => by dsimp only; rw [hlen, ← hcfg]; exact ready.static.ranges ℓ hℓ)
-    (by rw [hlen]; exact hca.of_le L.adviceLen_le_cABase)
-    (by rw [hlen]; exact hca.of_le L.dest_add_advice_le_cABase)
-    hca (fun x _ => x.2.isLt)
-    (fun j => by
-      rw [codedExponent_apply]
-      exact lt_of_le_of_lt (Nat.le_of_lt_succ (m_e _).isLt) ready.column)
-    (fun win hw => by
-      obtain ⟨_, ho, rfl⟩ := List.mem_filterMap.mp hw
-      exact har.of_le ((hwin b s win ho).trans L.laneBuf_le_arenaBase)) i
-  rw [hseeds b]
-  rwa [hlen, ← hcfg] at h
+private theorem r_le_lanes : X.r ≤ X.lanes := by
+  rw [DiagonalInstance.lanes, T.inputLanes_eq]; exact Nat.le_add_left _ _
 
 private theorem cell_lt {a b i j : ℕ} (hi : i < a) (hj : j < b) :
-    i * b + j < a * b := by
-  have h := Nat.mul_le_mul_right b (Nat.succ_le_of_lt hi)
-  rw [Nat.succ_mul] at h
-  exact (Nat.add_lt_add_left hj _).trans_le h
+    i * b + j < a * b :=
+  (Nat.add_lt_add_left hj _).trans_le
+    (Nat.succ_mul i b ▸ Nat.mul_le_mul_right b (Nat.succ_le_of_lt hi))
 
 /-- Read the gather tables at the chosen layout directly from the static region.
 Only the directory, payload, and claims depend on the guessed bits. -/
@@ -223,10 +157,6 @@ private theorem verifier_gather_spec
   let pos := positionNumber outB X.r
   have hl := rd.layoutEnd lamFin
   have hHdr : L.topPtr + 95 ≤ L.tier3Base := rd.hdrEnd.trans hend
-  have hRLanes : X.r ≤ X.lanes := by
-    rw [DiagonalInstance.lanes, T.inputLanes_eq]; exact Nat.le_add_left _ _
-  have hHalosDef : ∀ b : Fin outB, inp.halos lamFin b =
-      List.ofFn (orbitHaloEntry P.v P.eD X.hhigh X.Wd b) := fun _ => rfl
   have hPosVal (b : Fin outB) (s : BitString X.r) :
       (pos (b, s)).val = b.val * 2 ^ X.r + (BitString.equivFin X.r s).val := by
     simp only [pos, positionNumber, Equiv.trans_apply, Equiv.prodCongr_apply,
@@ -240,8 +170,7 @@ private theorem verifier_gather_spec
   have hRecvArcLt (b : Fin outB) (s : BitString out.gcfg.rVal)
       (e : ℕ × ℕ) (he : e ∈ inp.recvs lamFin b) :
       e.1 + (e.2 ^^^ (BitString.equivFin out.gcfg.rVal s).val) < outB * T.degree * 2 ^ X.r := by
-    rw [hRecvsEq b, List.mem_ofFn] at he
-    obtain ⟨side, rfl⟩ := he
+    obtain ⟨side, rfl⟩ := List.mem_ofFn.mp (hRecvsEq b ▸ he)
     change _ + (_ ^^^ (BitString.equivFin X.r s).val) < _
     rw [← arcNumber_halfArc_eq_xor level b s side]
     exact (arcNumber outB T.degree X.r _).isLt
@@ -249,19 +178,16 @@ private theorem verifier_gather_spec
       (e : ℕ × ℕ × ℕ) (he : e ∈ inp.halos lamFin b) :
       GatherHalo.address out.gcfg.cBBase (BitString.equivFin out.gcfg.rVal s).val e <
         L.widthBase := by
-    rw [hHalosDef b, List.mem_ofFn] at he
-    obtain ⟨i, rfl⟩ := he
-    have hv := orbitHaloEntry_eq P.v P.eD X.hhigh X.Wd b s i
-    have hlt := (orbitEmbedding P.v P.eD (paddedButterflyLevel X.hhigh T.degree)
-      X.Wd (b, s) i).isLt
-    exact L.cBBase_add_lt_widthBase (hv ▸ hlt)
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp he
+    exact L.cBBase_add_lt_widthBase (orbitHaloEntry_eq P.v P.eD X.hhigh X.Wd b s i ▸
+      (orbitEmbedding P.v P.eD (paddedButterflyLevel X.hhigh T.degree) X.Wd (b, s) i).isLt)
   have below {a b : ℕ} (h : a + b ≤ 95) : L.topPtr + a + b ≤ L.tier3Base :=
     (Nat.add_assoc ..).symm ▸ (Nat.add_le_add_left h _).trans hHdr
   have hclaimIdx (b : Fin outB) (s : BitString X.r)
       (i : Fin (CompressorClaimRow.words (guessedClaims cA (pos (b, s)))).length) :
       i.val * J + (pos (b, s)).val < ScalarIndex.size K * J :=
     cell_lt (by simpa only [CompressorClaimRow.words_length] using i.isLt) (pos (b, s)).isLt
-  have hFitTwoR := hFitTwoH.of_le (Nat.pow_le_pow_right (by decide) hRLanes)
+  have hFitTwoR := hFitTwoH.of_le (Nat.pow_le_pow_right (by decide) (r_le_lanes X))
   refine
     { twoPow := rfl
       gcfgMem := rd.gcfgMem
@@ -313,31 +239,27 @@ private theorem verifier_gather_spec
         exact DirectoryTape.length_slice dir hPubOK _
       dirMem := fun b s e he => by
         have hlt := hRecvArcLt b s e he
-        dsimp only; rw [dite_eq_left hlt]
-        intro j
+        dsimp only; rw [dite_eq_left hlt]; intro j
         have hq : j.val < L.qDir := by simpa only [List.length_ofFn] using j.isLt
         rw [List.getElem_ofFn, Nat.add_assoc]
-        let a' := (arcNumber outB T.degree X.r).symm ⟨_, hlt⟩
-        have hmem := hDirMemAB a' ⟨j.val, hq⟩
-        simp only [a', Equiv.apply_symm_apply] at hmem
+        have hmem := hDirMemAB ((arcNumber outB T.degree X.r).symm ⟨_, hlt⟩) ⟨j.val, hq⟩
+        simp only [Equiv.apply_symm_apply] at hmem
         exact (hY3AgreeW _ (L.dirBase_add_lt_widthBase (cell_lt hlt hq))).trans hmem
       payMem := fun b s e he => by
         have hlt := hRecvArcLt b s e he
-        dsimp only; simp only [dite_eq_left hlt]
-        intro j
-        let a' := (arcNumber outB T.degree X.r).symm ⟨_, hlt⟩
-        have hjRc : DirectoryTape.start dir a' + j.val < X.Rc :=
-          Nat.lt_of_lt_of_le (Nat.add_lt_add_left
-            ((DirectoryTape.length_slice dir hPubOK a') ▸ j.isLt) _)
-            (DirectoryTape.start_add_width_le dir hPubOK a')
+        dsimp only; simp only [dite_eq_left hlt]; intro j
+        have hjRc : DirectoryTape.start dir ((arcNumber outB T.degree X.r).symm ⟨_, hlt⟩) + j.val <
+            X.Rc := Nat.lt_of_lt_of_le
+          (Nat.add_lt_add_left ((DirectoryTape.length_slice dir hPubOK _) ▸ j.isLt) _)
+          (DirectoryTape.start_add_width_le dir hPubOK _)
         rw [Nat.add_assoc]
         refine (hY3AgreeW _ (L.payBase_add_lt_widthBase hjRc)).trans ?_
         simpa only [DirectoryTape.slice, List.getElem_take, List.getElem_drop,
           List.getElem_ofFn] using hPayMemAB ⟨_, hjRc⟩
       wMem := fun b s e he => by
-        dsimp only; rw [dite_eq_left (hRecvArcLt b s e he)]; exact hWMem3 ⟨_, hRecvArcLt b s e he⟩
+        dsimp only; rw [dite_eq_left (hRecvArcLt b s e he)]; exact hWMem3 ⟨_, _⟩
       stMem := fun b s e he => by
-        dsimp only; rw [dite_eq_left (hRecvArcLt b s e he)]; exact hStMem3 ⟨_, hRecvArcLt b s e he⟩
+        dsimp only; rw [dite_eq_left (hRecvArcLt b s e he)]; exact hStMem3 ⟨_, _⟩
       belowHdr := below (a := 25) (b := 23) (by decide)
       belowBaseTbl := hl.1.trans hend
       belowBaseTag := fun b => (hl.2 b).1.trans hend
@@ -364,8 +286,7 @@ private theorem verifier_gather_spec
         rw [Nat.add_assoc]
         exact (L.dirBase_add_le_widthBase hm).trans L.widthBase_le_tier3Base
       belowPay := fun b s e he => by
-        have hlt := hRecvArcLt b s e he
-        dsimp only; simp only [dite_eq_left hlt]
+        dsimp only; simp only [dite_eq_left (hRecvArcLt b s e he)]
         change L.payBase + _ + _ ≤ L.tier3Base
         rw [Nat.add_assoc]
         exact (L.payBase_add_le_widthBase (DirectoryTape.start_add_width_le dir hPubOK _)).trans
@@ -393,8 +314,7 @@ private theorem verifier_gather_spec
         exact (Nat.add_le_add h3 ((pos (b, s)).isLt.le.trans
           (Nat.le_mul_of_pos_left L.J (by decide)))).trans L.recsBase_add_le_arenaBase)
       fitXor := fun b s e he => by
-        rw [hHalosDef b, List.mem_ofFn] at he
-        obtain ⟨i, rfl⟩ := he
+        obtain ⟨i, rfl⟩ := List.mem_ofFn.mp he
         exact hFitTwoR.of_le (Nat.le_of_lt (Nat.xor_lt_two_pow
           (orbitHaloEntry_bounds P.v P.eD X.hhigh X.Wd b i).2.1 (BitString.equivFin X.r s).isLt))
       fitArc := fun b s e he =>
@@ -441,18 +361,14 @@ private theorem gather_numbered {w hdr0 lamIdx baseTbl0 : ℕ}
       Fin.eta]
     rw [← Fintype.sum_prod_type']
     refine Fintype.sum_equiv
-      ((Equiv.prodCongr (Equiv.refl _) (BitString.equivFin _).symm).trans pos) _ _ ?_
-    rintro ⟨b, j⟩
-    exact congrArg jobArena (hjob b _)
+      ((Equiv.prodCongr (Equiv.refl _) (BitString.equivFin _).symm).trans pos) _ _ fun ⟨b, _⟩ =>
+      congrArg jobArena (hjob b _)
   obtain ⟨y, hrun, hstored, hframe, _⟩ :=
     LocalDirectoryGather.exec x hHdr hLam hLayout hFitLam spec (by rwa [harena])
-  refine ⟨y, hrun, ?_, hframe⟩
-  intro i
+  refine ⟨y, hrun, fun i => ?_, hframe⟩
   let j : Fin (gcfg.outB * 2 ^ gcfg.rVal) := ⟨i.val, by simpa using i.isLt⟩
-  have h := hstored (pos.symm j).1 (pos.symm j).2
-  rw [hjob, Prod.mk.eta, pos.apply_symm_apply, spec.twoPow] at h
-  rw [List.getElem_ofFn]
-  exact h
+  simpa only [hjob, Prod.mk.eta, pos, Equiv.apply_symm_apply, spec.twoPow, List.getElem_ofFn] using
+    hstored (pos.symm j).1 (pos.symm j).2
 
 /-- Run the gather on the layout selected by admission. The issued records follow the
 query's position order and the memory below the working region is unchanged. -/
@@ -513,40 +429,67 @@ theorem DiagonalInstance.verifier_gather
   have hpick := pickPlanIndex_layouts_eq T P.v X.hhigh X.template.width idx
   have hfinal : X.plan.final (pickPlanIndex T P.v X.hhigh X.template.width lamFin) = level :=
     (VertexIteration.eq_of_layouts _ _ hpick).1
-  have hbase : ∀ b : Fin L.outB, inp.baseObjs lamFin b =
+  have hbase (b : Fin L.outB) : inp.baseObjs lamFin b =
       orbitLocalJobBase P.v P.eD X.expansion.fixed X.checker X.innerProcessor X.Wd
         (clockRoot X.m) X.m X.padded L.qDir X.low X.clockC X.kBus X.wc X.mLit X.startRow
-        lam b := fun b => by
-    rw [show lam = _ from hpick.symm]
-    rfl
-  have hrecvs : ∀ b : Fin L.outB, inp.recvs lamFin b =
-      List.ofFn (levelArcEntry level b) := fun b => by
-    rw [← hfinal]
-    rfl
-  have hhalos : ∀ b : Fin L.outB, inp.halos lamFin b =
-      List.ofFn (orbitHaloEntry P.v P.eD X.hhigh X.Wd b) := fun _ => rfl
-  obtain ⟨hlenW, hspecW⟩ :=
-    verifier_seeds_spec X hscale ready advice hlen haddr m_e idx y.mem hadv hexp hwin
+        lam b := by rw [show lam = _ from hpick.symm]; rfl
+  have hrecvs (b : Fin L.outB) : inp.recvs lamFin b = List.ofFn (levelArcEntry level b) := by
+    rw [← hfinal]; rfl
+  have hseeds (b : Fin L.outB) : inp.seeds lamFin b =
+      (orbitSeedBits canonicalOrders P.v X.expansion.fixed b
+        (BitString.lsbValue (layoutBits lam))).map fun q => (q.1, BitString.lsbValue q.2) := by
+    rw [show lam = _ from hpick.symm]; rfl
+  have hca := har.of_le (L.cABase_le_tier3Base.trans L.tier3Base_le_arenaBase)
+  have hcfg : out.wcfg = mkWindowCfg P.emit P.addr P.sel P.cmp P.family P.alu X.w X.n X.clock
+      P.program 0 P.dst X.checker X.layout.adviceLen X.R X.sz X.lanes X.low X.clockC X.mLit
+      out.wcfg.winConstPtr (freeWindowConstPrefix X.w X.n X.clock 0 X.row X.layout.adviceLen
+        X.R X.sz X.wc).length out.wcfg.argTblPtr out.wcfg.gateTblPtr L.mBase := rfl
   have hspec := verifier_gather_spec X hscale ready lamFin level cA dir
     (X.queryWindows advice m_e idx) mem y.mem hend rd hpub hagree hfit hclaims hdir hpay hwidth
-    hstart hrecvs hwin hlane hlenW hspecW
+    hstart hrecvs hwin hlane
+    (fun b s => by
+      rw [hseeds b]
+      simp only [DiagonalInstance.queryWindows, orbitLocalJobLane, List.length_map, lam])
+    (fun b s i => by
+      have hshift : (BitString.equivFin X.r s).val <<< (X.lanes - X.r) ≤ 2 ^ X.lanes := by
+        rw [Nat.shiftLeft_eq]
+        exact (Nat.mul_le_mul_right _ (BitString.equivFin X.r s).isLt.le).trans
+          (by rw [← Nat.pow_add, Nat.add_sub_cancel' (r_le_lanes X)])
+      have h := orbitSeedSpec P.v X.expansion.fixed P.emit P.addr P.sel P.cmp P.family P.alu
+        X.w X.n X.clock P.program 0 X.row advice P.dst X.checker X.R X.wc X.sz X.low X.clockC
+        X.mLit (codedExponent m_e) lam b s X.wc (L.topPtr + 48) L.tier3Base L.dest L.winBuf
+        out.wcfg.winConstPtr out.wcfg.argTblPtr out.wcfg.gateTblPtr L.mBase y.mem hscale.clockMin
+        ready.writer X.mLit_eq haddr hadv hexp
+        (by rw [hlen]; exact L.dest_add_advice_le_cABase.trans L.cABase_le_tier3Base)
+        L.cABase_le_tier3Base (ready.literals.lanes.of_le hshift) ready.literals.lanes
+        (fun ℓ hℓ => by dsimp only; rw [hlen, ← hcfg]; exact ready.static.ranges ℓ hℓ)
+        (by rw [hlen]; exact hca.of_le L.adviceLen_le_cABase)
+        (by rw [hlen]; exact hca.of_le L.dest_add_advice_le_cABase)
+        hca (fun x _ => x.2.isLt)
+        (fun j => by
+          rw [codedExponent_apply]
+          exact lt_of_le_of_lt (Nat.le_of_lt_succ (m_e _).isLt) ready.column)
+        (fun win hw => by
+          obtain ⟨_, ho, rfl⟩ := List.mem_filterMap.mp hw
+          exact har.of_le ((hwin b s win ho).trans L.laneBuf_le_arenaBase)) i
+      rw [hseeds b]; rwa [hlen, ← hcfg] at h)
   have hptr := htop.of_le ((Nat.le_of_lt (Nat.add_lt_add_left lamFin.isLt _)).trans
     (rd.layoutTblEnd.trans hend))
-  have hrun := gather_numbered (hdr0 := L.topPtr + 25) (baseTbl0 := out.layoutPtrs lamFin)
-    (lamIdx := lamFin.val) gather hhdr hlam (rd.layoutTblMem lamFin)
-    hptr hspec (X.queryJob advice m_e lam level c dir cA) (fun b s => by
+  obtain ⟨z, hz, hstored, hframe⟩ := gather_numbered (hdr0 := L.topPtr + 25)
+    (baseTbl0 := out.layoutPtrs lamFin) (lamIdx := lamFin.val) gather hhdr hlam
+    (rd.layoutTblMem lamFin) hptr hspec (X.queryJob advice m_e lam level c dir cA) (fun b s => by
       have hpos : positionNumber (packStaticRegion X.input).gcfg.outB
           (packStaticRegion X.input).gcfg.rVal (b, s) = positionNumber L.outB X.r (b, s) := rfl
       rw [hpos]
       dsimp only [DiagonalInstance.queryJob]
-      rw [Equiv.symm_apply_apply, hbase b, hrecvs b, hhalos b]
+      rw [Equiv.symm_apply_apply, hbase b, hrecvs b,
+        show inp.halos lamFin b = List.ofFn (orbitHaloEntry P.v P.eD X.hhigh X.Wd b) from rfl]
       exact jobSeg_eq_orbitLocalJobSegments P.v P.eD X.expansion.fixed P.emit P.addr P.sel
         P.cmp P.family P.alu X.w X.n X.clock P.program 0 X.row advice P.dst X.checker
         X.innerProcessor X.Wd (clockRoot X.m) X.m X.padded L.qDir X.Rc X.R X.wc X.sz X.low
         X.clockC X.kBus X.mLit X.startRow (codedExponent m_e) lam level c dir
         (guessedClaims cA (positionNumber L.outB X.r (b, s))) out.gcfg y.mem b s rfl rfl
         (fun q => (hagree _ (L.cBBase_add_lt_widthBase q.isLt)).trans (hbits q))) segs hsegs harena
-  obtain ⟨z, hz, hstored, hframe⟩ := hrun
   exact ⟨z, hz.mono hgather, by rw [hsegs, List.length_ofFn], hstored, hissue, hcap, hframe⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob

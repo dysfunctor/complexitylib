@@ -537,27 +537,22 @@ theorem depsAt_listed : ∀ {js : List ℕ} {n : ℕ}
     rcases s₀ with _ | s₀
     · obtain ⟨b, hb, hd⟩ :=
         decodeArc_of_mem_arcNums (rest.mem_arcNums_need_of_mem_widthList hp)
-      revert q
-      simp only [depsAt, stepDeps, hd, forall_stepInputs]
-      refine ⟨fun a' ⟨s', m, i, hs, hdem⟩ =>
-          ⟨fun _ hp => by
-            cases hp
-            exact ⟨List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums
-              (Or.inr ⟨m, Or.inr ⟨b, hb, s', i, hs⟩, hdem⟩))), Nat.zero_lt_one⟩,
+      revert q; simp only [depsAt, stepDeps, hd, forall_stepInputs]
+      exact ⟨fun _ ⟨_, m, _, hs, hdem⟩ =>
+          ⟨by rintro _ ⟨⟩; exact ⟨List.mem_append_left _ (List.mem_map_of_mem
+                (arcNumber_mem_arcNums (Or.inr ⟨m, Or.inr ⟨b, hb, _, _, hs⟩, hdem⟩))),
+              Nat.zero_lt_one⟩,
            fun _ h => nomatch h⟩,
-        fun i ⟨s', i', hs⟩ _ =>
-          ⟨fun _ h => (nomatch h), fun _ hp => by
-            cases hp
-            exact Or.inl ⟨_, ⟨step.motifAt i, Or.inr ⟨b, hb, s', i', hs⟩, by simp⟩, rfl⟩⟩⟩
+        fun i ⟨_, _, hs⟩ _ =>
+          ⟨fun _ h => (nomatch h), (by rintro _ ⟨⟩; exact Or.inl ⟨_, ⟨step.motifAt i,
+            Or.inr ⟨b, hb, _, _, hs⟩, by simp⟩, rfl⟩)⟩⟩
     · obtain ⟨q', hq', rfl⟩ := List.mem_map.mp hq
       obtain ⟨h₁, h₂⟩ := depsAt_listed rest hp q' hq'
-      rcases q' with ⟨s', a'⟩ | ⟨i, c⟩
+      rcases q' with ⟨_, _⟩ | ⟨i, _⟩
       · obtain ⟨hl, hlt⟩ := h₁ _ rfl
-        exact ⟨fun _ hp => by
-            cases hp
-            exact ⟨List.mem_append_right _ (List.mem_map_of_mem hl), Nat.succ_lt_succ hlt⟩,
-          fun _ h => nomatch h⟩
-      · exact ⟨fun _ h => (nomatch h), fun _ hp => by cases hp; exact Or.inr ⟨i, h₂ _ rfl, rfl⟩⟩
+        exact ⟨(by rintro _ ⟨⟩; exact ⟨List.mem_append_right _ (List.mem_map_of_mem hl),
+            Nat.succ_lt_succ hlt⟩), fun _ h => nomatch h⟩
+      · exact ⟨fun _ h => (nomatch h), (by rintro _ ⟨⟩; exact Or.inr ⟨i, h₂ _ rfl, rfl⟩)⟩
 
 end ShrinkVertexHistory
 
@@ -640,16 +635,13 @@ theorem rank_pos_of_mem_widthList : ∀ {k n : ℕ} {L : Level n T.degree (T.inp
     {X : Set (Fin (T.outputBases k n) × BitString r)} {q : T.HaloQuantity r k n},
     q ∈ history.widthList W X → 0 < q.rank
   | _, _, _, _, .nil _, _, _, _, h => by
-    obtain ⟨a, _, rfl⟩ := List.mem_map.mp h
-    simp [HaloQuantity.rank]
-  | _ + 1, _, _, _, .cons block rest, W, X, _, h => by
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp h; simp [HaloQuantity.rank]
+  | _ + 1, _, _, _, .cons _ rest, _, _, _, h => by
     rcases List.mem_append.mp h with h | h
-    · obtain ⟨p, _, rfl⟩ := List.mem_map.mp h
-      simp [HaloQuantity.rank]
-    · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp h
+    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp h; simp [HaloQuantity.rank]
+    · obtain ⟨_, hq, rfl⟩ := List.mem_map.mp h
       have hpos := rank_pos_of_mem_widthList rest hq
-      rw [HaloQuantity.rank_lift hpos.ne']
-      exact hpos.trans_le (Nat.le_add_right _ _)
+      exact (HaloQuantity.rank_lift hpos.ne').symm ▸ hpos.trans_le (Nat.le_add_right _ _)
 
 omit [Field K] [DecidableEq D] in
 /-- A listed width at stage `(0, 0)` is an arc of the width halo. -/
@@ -661,11 +653,9 @@ theorem mem_arcNums_need_of_mem_widthList (history : VertexIteration T r k L F)
   | nil => simpa [widthList, need] using! h
   | cons block rest =>
     rcases List.mem_append.mp h with h | h
-    · obtain ⟨⟨s, a'⟩, hp, he⟩ := List.mem_map.mp h
-      cases he
+    · obtain ⟨⟨_, _⟩, hp, ⟨⟩⟩ := List.mem_map.mp h
       exact block.shrinking.mem_arcNums_need_of_mem_widthList hp
-    · obtain ⟨q, _, he⟩ := List.mem_map.mp h
-      rcases q with q | ⟨b, s, a'⟩ <;> cases he
+    · obtain ⟨q, _, he⟩ := List.mem_map.mp h; rcases q with _ | ⟨_, _, _⟩ <;> cases he
 
 /-- **The dependencies of a listed width are listed, at an earlier stage.** -/
 theorem deps_listed : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
@@ -678,12 +668,10 @@ theorem deps_listed : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
   | _, _, _, _, .nil _, _, _, _, _, _, _, _, hp => by simp [deps] at hp
   | k + 1, n, _, _, .cons block rest, W, X, b, s, a, h, p, hp => by
     rcases List.mem_append.mp h with h | h
-    · obtain ⟨⟨s', a'⟩, hl, he⟩ := List.mem_map.mp h
-      simp only [HaloQuantity.width.injEq] at he
-      obtain ⟨rfl, rfl, rfl⟩ := he
+    · obtain ⟨⟨_, _⟩, hl, ⟨⟩⟩ := List.mem_map.mp h
       obtain ⟨p', hp', rfl⟩ := List.mem_map.mp hp
       obtain ⟨h₁, h₂⟩ := block.shrinking.depsAt_listed hl p' hp'
-      rcases p' with ⟨s₀, a₀⟩ | ⟨i, c⟩
+      rcases p' with ⟨_, _⟩ | ⟨i, c⟩
       · obtain ⟨hl₀, hlt⟩ := h₁ _ rfl
         exact ⟨Or.inr (List.mem_append_left _ (List.mem_map_of_mem hl₀)),
           by simpa [shrinkQuantity, HaloQuantity.rank] using hlt⟩
@@ -691,11 +679,9 @@ theorem deps_listed : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
             (Or.inl ⟨_, Or.inl ⟨(i, c), ⟨h₂ _ rfl, Set.mem_univ _⟩, rfl⟩, rfl⟩))),
           by simp [shrinkQuantity, HaloQuantity.rank]⟩
     · obtain ⟨q, hq, he⟩ := List.mem_map.mp h
-      rcases q with q | ⟨b', s', a'⟩
-      · cases he
-      simp only [HaloQuantity.lift, HaloQuantity.width.injEq] at he
-      obtain ⟨rfl, rfl, rfl⟩ := he
-      by_cases hbs : b' = 0 ∧ s' = 0
+      rcases q with _ | ⟨b', s', a'⟩; · cases he
+      cases he
+      by_cases hbs : b' = 0 ∧ s = 0
       · obtain ⟨rfl, rfl⟩ := hbs
         obtain ⟨c, hc, hd⟩ :=
           decodeArc_of_mem_arcNums (rest.mem_arcNums_need_of_mem_widthList hq)
@@ -704,7 +690,7 @@ theorem deps_listed : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
         simp only [deps, and_self, ite_true, refreshDeps, hd] at hp
         change p ∈ refreshKeys v e block (site c) at hp
         revert p; rw [forall_refreshKeys]
-        exact ⟨fun a₀ ha₀ =>
+        exact ⟨fun _ ha₀ =>
             ⟨Or.inr (List.mem_append_left _ (List.mem_map.mpr ⟨(_, _),
               block.shrinking.length_mem_widthList
                 (arcNumber_mem_arcNums (block.regionArcs_subset_midArcs hy ha₀)), rfl⟩)),
@@ -716,17 +702,16 @@ theorem deps_listed : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
       · simp only [deps, ite_eq_right hbs] at hp
         obtain ⟨p', hp', rfl⟩ := List.mem_map.mp hp
         obtain ⟨hm, hlt⟩ := deps_listed rest hq p' hp'
-        refine ⟨?_, ?_⟩
-        · rcases hm with hm | hm
-          · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hm
-            exact Or.inl (List.mem_map_of_mem (List.mem_append_right _ (List.mem_map_of_mem hw)))
-          · exact Or.inr (List.mem_append_right _ (List.mem_map_of_mem hm))
-        · change p'.lift.rank < (HaloQuantity.width b' s' a' : T.HaloQuantity r k _).lift.rank
-          rw [HaloQuantity.rank_lift (rest.rank_pos_of_mem_widthList hq).ne']
-          rcases p' with w | ⟨b₀, s₀, a₀⟩
-          · exact hlt.trans_le (Nat.le_add_right _ _)
-          · rw [HaloQuantity.rank_lift (by simp [HaloQuantity.rank])]
-            exact Nat.add_lt_add_right hlt _
+        refine ⟨hm.elim (fun hm => by
+            obtain ⟨_, hw, rfl⟩ := List.mem_map.mp hm
+            exact Or.inl (List.mem_map_of_mem (List.mem_append_right _ (List.mem_map_of_mem hw))))
+          (fun hm => Or.inr (List.mem_append_right _ (List.mem_map_of_mem hm))), ?_⟩
+        change p'.lift.rank < (HaloQuantity.width b' s a : T.HaloQuantity r k _).lift.rank
+        rw [HaloQuantity.rank_lift (rest.rank_pos_of_mem_widthList hq).ne']
+        rcases p' with _ | ⟨_, _, _⟩
+        · exact hlt.trans_le (Nat.le_add_right _ _)
+        · rw [HaloQuantity.rank_lift (by simp [HaloQuantity.rank])]
+          exact Nat.add_lt_add_right hlt _
 
 /-- **The dependencies of a listed width are listed before it**: they are quantities of the
 halo, at an earlier stage. -/
@@ -738,10 +723,8 @@ theorem deps_mem_quantities (history : VertexIteration T r k L F)
     p ∈ history.quantities v e W X ∧
       p.rank < (HaloQuantity.width b s a : T.HaloQuantity r k n).rank := by
   rcases (history.mem_quantities v e W X _).mp h with h | h
-  · obtain ⟨w, _, he⟩ := List.mem_map.mp h
-    cases he
-  · obtain ⟨hm, hlt⟩ := history.deps_listed v e h p hp
-    exact ⟨(history.mem_quantities v e W X p).mpr hm, hlt⟩
+  · obtain ⟨_, _, ⟨⟩⟩ := List.mem_map.mp h
+  · exact (history.deps_listed v e h p hp).imp_left (history.mem_quantities v e W X p).mpr
 
 end VertexIteration
 

@@ -52,12 +52,11 @@ section Lists
 /-- A bounded interval of a finite function's list reads at the translated indices. -/
 theorem ofFn_drop_take {α : Type} {n : ℕ} (x : Fin n → α) (o w : ℕ) (h : o + w ≤ n) :
     ((List.ofFn x).drop o).take w =
-      List.ofFn fun j : Fin w => x ⟨o + j, (Nat.add_lt_add_left j.isLt o).trans_le h⟩ := by
-  apply List.ext_getElem
-  · rw [List.length_take, List.length_drop, List.length_ofFn, List.length_ofFn]
-    exact min_eq_left (Nat.le_sub_of_add_le' h)
-  · intro i _ _
-    simp [List.getElem_take, List.getElem_drop]
+      List.ofFn fun j : Fin w => x ⟨o + j, (Nat.add_lt_add_left j.isLt o).trans_le h⟩ :=
+  List.ext_getElem
+    (by rw [List.length_take, List.length_drop, List.length_ofFn, List.length_ofFn]
+        exact min_eq_left (Nat.le_sub_of_add_le' h))
+    fun _ _ _ => by simp
 
 /-- The physical header bits of a selector field, in copy order. -/
 private def headerWord {u s p : ℕ} (y : SelectorField u s p) : Fin (u * s) → Bool :=
@@ -66,23 +65,20 @@ private def headerWord {u s p : ℕ} (y : SelectorField u s p) : Fin (u * s) →
 private theorem ofFn_equivBits {u s p : ℕ} (y : SelectorField u s p) :
     List.ofFn (SelectorField.equivBits u s p y) = List.ofFn (headerWord y) ++ List.ofFn y.bits := by
   rw [List.ofFn_add]
-  congr 1
-  · refine congrArg List.ofFn (funext fun k => ?_)
-    change (finSumFinEquiv.symm (Fin.castAdd p k)).elim _ _ = _
-    simp [headerWord]
-  · simp [SelectorField.equivBits]
+  refine congrArg₂ (· ++ ·) (congrArg List.ofFn (funext fun k => ?_))
+    (by simp [SelectorField.equivBits])
+  change (finSumFinEquiv.symm (Fin.castAdd p k)).elim _ _ = _; simp [headerWord]
 
 private theorem header_slice {u s p : ℕ} (y : SelectorField u s p) (i : Fin u) :
     ((List.ofFn (headerWord y)).drop (i * s)).take s = List.ofFn (y.header i) := by
-  have hi := Nat.mul_le_mul_right s (Nat.succ_le_of_lt i.isLt)
-  rw [Nat.succ_mul] at hi
+  have hi : i.val * s + s ≤ u * s := by
+    simpa only [Nat.succ_mul] using Nat.mul_le_mul_right s (Nat.succ_le_of_lt i.isLt)
   rw [ofFn_drop_take _ _ _ hi]
   refine congrArg List.ofFn (funext fun j => ?_)
   have hp : finProdFinEquiv.symm
-      ⟨i.val * s + j.val, (Nat.add_lt_add_left j.isLt _).trans_le hi⟩ = (i, j) := by
-    rw [Equiv.symm_apply_eq]
-    ext
-    simp [finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm]
+      ⟨i.val * s + j.val, (Nat.add_lt_add_left j.isLt _).trans_le hi⟩ = (i, j) :=
+    (Equiv.symm_apply_eq _).mpr
+      (Fin.ext (by simp [finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm]))
   simp only [headerWord, hp]
 
 private theorem ofFn_headerWord_iff {u s p q : ℕ} (y : SelectorField u s p)
@@ -172,61 +168,49 @@ private theorem encodes_decodeFields (d : SelectorMap) (env : Env) {m : ℕ}
   unfold Encodes admit decodeFields
   simp only [Bool.and_eq_true, hagree, hrange]
   by_cases hA : ∀ e, (x e).header = (x anchor).header
-  case neg =>
-    rw [ite_eq_right hA]
+  · rw [ite_eq_left hA]
+    by_cases hR : ∀ i, (BitString.equivFin s ((x anchor).header i)).val < N
+    · let seq : Fin u → Fin N := fun i => ⟨_, hR i⟩
+      have numbers : d.selectorNumbers env = List.ofFn fun i => (seq i).val := hnums
+      -- Reindex the physical checks by edge, so their sums give the typed payload equation.
+      have hcheck : (d.checks.all fun c =>
+          ((d.selectorNumbers env).map (c.1.getD · 0)).sum == c.2) = true ↔
+            payloadWidth width seq = payload := by
+        rw [List.all_eq_true, funext_iff]; simp only [hchecks, forall_exists_index]
+        rw [forall_comm]
+        simp only [forall_eq, beq_iff_eq, numbers, List.map_ofFn, Function.comp_def,
+          List.getD_ofFn, List.sum_ofFn, payloadWidth]
+      rw [hcheck, show decodeSelectors N (x anchor).header = some seq from dite_eq_left hR,
+        Option.bind_some]
+      by_cases hW : payloadWidth width seq = payload
+      · rw [dite_eq_left hW]
+        refine ⟨iff_of_true ⟨⟨hA, hR⟩, hW⟩ rfl, ?_⟩
+        rintro l ⟨⟩
+        let src (i : Fin u) (e : Subtype I) : BitString (width (seq i) e.val) :=
+          sliceAtWidth (fun j => width (seq j) e.val) (congrFun hW e.val) (x e).bits i
+        have hsel (i : Fin u) : (d.selectorNumbers env).getD i 0 = seq i := by
+          rw [numbers, List.getD_ofFn]
+        have hslice (k : Fin m) (i : Fin u) : d.slice env k i = List.ofFn (src i (inc k)) := by
+          unfold slice headerLength; dsimp only
+          rw [hsel, hwidths, List.map_take, numbers, List.map_ofFn,
+            show ((fun x => (d.widths.getD k []).getD x 0) ∘ fun j => (seq j).val) =
+              fun j => width (seq j) (inc k).val from funext fun j => hwidths k (seq j),
+            List.sum_take_ofFn, hsupply, List.getD_ofFn, ofFn_equivBits, hcopies, hheader,
+            ← List.drop_drop, List.drop_left' (by simp)]
+          exact (ofFn_sliceAtWidth (fun j => width (seq j) (inc k).val)
+            (congrFun hW (inc k).val) (x (inc k)).bits i).symm
+        rw [labels, hcopies, List.map_range_eq_ofFn]
+        refine congrArg List.ofFn (funext fun i => ?_)
+        rw [hsel, key, hdemand i,
+          show d.supply.length = m by simpa [supplyBits] using congrArg List.length hsupply,
+          List.flatMap_def, List.map_range_eq_ofFn]
+        simp only [hslice]; exact htable _ _ _
+      · rw [dite_eq_right hW]
+        exact ⟨iff_of_false (fun ⟨_, h⟩ => hW h) Bool.false_ne_true, fun _ h => nomatch h⟩
+    · rw [decodeSelectors, dite_eq_right hR, Option.bind_none]
+      exact ⟨iff_of_false (fun ⟨⟨_, h⟩, _⟩ => hR h) Bool.false_ne_true, fun _ h => nomatch h⟩
+  · rw [ite_eq_right hA]
     exact ⟨iff_of_false (fun ⟨⟨h, _⟩, _⟩ => hA h) Bool.false_ne_true, fun _ h => nomatch h⟩
-  rw [ite_eq_left hA]
-  by_cases hR : ∀ i, (BitString.equivFin s ((x anchor).header i)).val < N
-  case neg =>
-    rw [decodeSelectors, dite_eq_right hR, Option.bind_none]
-    exact ⟨iff_of_false (fun ⟨⟨_, h⟩, _⟩ => hR h) Bool.false_ne_true, fun _ h => nomatch h⟩
-  let seq : Fin u → Fin N := fun i => ⟨_, hR i⟩
-  have numbers : d.selectorNumbers env = List.ofFn fun i => (seq i).val := hnums
-  have hrow (e : E) :
-      (d.selectorNumbers env).map ((List.ofFn fun sel => width sel e).getD · 0) =
-        List.ofFn fun i => width (seq i) e := by
-    rw [numbers, List.map_ofFn]
-    exact congrArg List.ofFn (funext fun i => List.getD_ofFn _ (seq i) 0)
-  -- Reindex the physical checks by edge, so their sums give the typed payload equation.
-  have hcheck : (d.checks.all fun c =>
-      ((d.selectorNumbers env).map (c.1.getD · 0)).sum == c.2) = true ↔
-        payloadWidth width seq = payload := by
-    rw [List.all_eq_true, funext_iff]
-    simp only [hchecks, forall_exists_index]
-    rw [forall_comm]
-    simp only [forall_eq, beq_iff_eq, hrow, List.sum_ofFn, payloadWidth]
-  have hdec : decodeSelectors N (x anchor).header = some seq := dite_eq_left hR
-  rw [hcheck, hdec, Option.bind_some]
-  by_cases hW : payloadWidth width seq = payload
-  case neg =>
-    rw [dite_eq_right hW]
-    exact ⟨iff_of_false (fun ⟨_, h⟩ => hW h) Bool.false_ne_true, fun _ h => nomatch h⟩
-  rw [dite_eq_left hW]
-  refine ⟨iff_of_true ⟨⟨hA, hR⟩, hW⟩ rfl, ?_⟩
-  rintro l ⟨⟩
-  let src (i : Fin u) (e : Subtype I) : BitString (width (seq i) e.val) :=
-    sliceAtWidth (fun j => width (seq j) e.val) (congrFun hW e.val) (x e).bits i
-  have hsel (i : Fin u) : (d.selectorNumbers env).getD i 0 = seq i := by
-    rw [numbers, List.getD_ofFn]
-  -- Each prefix sum in the interpreter is the packing offset of the corresponding slice.
-  have hslice (k : Fin m) (i : Fin u) : d.slice env k i = List.ofFn (src i (inc k)) := by
-    have widths : (d.selectorNumbers env).map ((d.widths.getD k []).getD · 0) =
-        List.ofFn fun j => width (seq j) (inc k).val := by
-      rw [numbers, List.map_ofFn]
-      exact congrArg List.ofFn (funext fun j => hwidths k (seq j))
-    unfold slice headerLength
-    dsimp only
-    rw [hsel, hwidths, List.map_take, widths, List.sum_take_ofFn, hsupply, List.getD_ofFn,
-      ofFn_equivBits, hcopies, hheader, ← List.drop_drop, List.drop_left' (by simp)]
-    exact (ofFn_sliceAtWidth (fun j => width (seq j) (inc k).val) (congrFun hW (inc k).val)
-      (x (inc k)).bits i).symm
-  have hlen : d.supply.length = m := by
-    simpa [supplyBits] using congrArg List.length hsupply
-  rw [labels, hcopies, List.map_range_eq_ofFn]
-  refine congrArg List.ofFn (funext fun i => ?_)
-  rw [hsel, key, hdemand i, hlen, List.flatMap_def, List.map_range_eq_ofFn]
-  simp only [hslice]
-  exact htable _ _ _
 
 end Generic
 
@@ -306,16 +290,11 @@ private theorem portParameterLabelsAt_eq_decodeFields :
         (fun sel src o => (⟨sel, v, o, src⟩ : S.PortParameter)) := by
   unfold RefreshTable.portParameterLabelsAt RefreshTable.portParameterLabels
     packedPortEntries readPortSelectors decodeFields
-  simp only [Option.map_map]
-  rw [apply_ite (Option.map _)]
-  symm
-  refine ite_congr rfl (fun _ => ?_) (fun _ => rfl)
-  rw [Option.map_bind]
-  refine congrArg (Option.bind _) (funext fun seq => ?_)
-  simp only [Function.comp_apply, Option.map_dite]
-  refine dite_congr rfl (fun _ => ?_) (fun _ => rfl)
-  unfold demandSlice
-  rw [Function.update_self]
+  simp only [apply_ite (Option.map _), Option.map_bind, Option.map_dite, Option.map_none,
+    Function.comp_apply]
+  exact ite_congr rfl (fun _ => congrArg (Option.bind _) (funext fun _ =>
+    dite_congr rfl (fun _ => by unfold demandSlice; rw [Function.update_self]) fun _ => rfl))
+    fun _ => rfl
 
 /-- A selector map decodes an actual refresh port map at its own exterior word.
 
@@ -355,11 +334,6 @@ section Template
 
 open RotationMap PartyTensor PortRefresh
 
-private theorem ofFn_of_heq {a b : ℕ} (h : a = b) (f : BitString a) (g : BitString b)
-    (hfg : f ≍ g) : List.ofFn f = List.ofFn g := by
-  subst h
-  rw [eq_of_heq hfg]
-
 variable {n : ℕ} {D K : Type} {G : RotationMap (Fin n) D} {old : RefreshTie (Fin n) → ℕ}
   {announced : Fin n × D → ℕ} (T : G.PortTemplate old announced K) (v : Fin n)
   (demand : WireEnds tieSrc tieDst old v) (bits : (e : G.PortArcs v) → BitString (announced e.val))
@@ -392,9 +366,10 @@ theorem encodes_portTemplateSelect (d : SelectorMap) (env : Env)
   refine encodes_portParameterLabelsAt T.table T.anchor old T.payload v _ demand d env
     demandBits number inc hcopies hheader hselectors ?_ hanchor hwidths hchecks hdemand htable
   rw [hsupply]
-  congr 1
-  funext k
-  exact ofFn_of_heq (T.width_eq (inc k).val) _ _ (by simp)
+  refine congrArg List.ofFn (funext fun k => ?_)
+  have hcast : ∀ {a b} (h : a = b) (f : BitString a) (g : BitString b), f ≍ g →
+      List.ofFn f = List.ofFn g := by rintro _ _ rfl _ _ h; exact congrArg List.ofFn (eq_of_heq h)
+  exact hcast (T.width_eq (inc k).val) _ _ (by simp)
 
 end Template
 
@@ -415,14 +390,10 @@ when every map selects its parameters. -/
 theorem LocalRecipe.admit_iff_of_encodes (each : ∀ m, R.maps[mapOrder m].Encodes
       (eval.selectParameters v z bits m) (fun a => (bank.number m a).val) env) :
     R.admit env = true ↔ ∀ m, (eval.selectParameters v z bits m).isSome := by
-  unfold LocalRecipe.admit
-  rw [List.all_eq_true]
-  constructor
-  · intro h m
-    exact (each m).1.1 (h _ (List.getElem_mem _))
-  · intro h d hd
+  rw [LocalRecipe.admit, List.all_eq_true]
+  exact ⟨fun h m => (each m).1.1 (h _ (List.getElem_mem _)), fun h _ hd => by
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hd
-    simpa using (each (mapOrder.symm ⟨i, hi⟩)).1.2 (h _)
+    simpa using (each (mapOrder.symm ⟨i, hi⟩)).1.2 (h _)⟩
 
 /-- If every map of the contraction is decoded by its selector map, then on admission each
 scalar occurs among the recipe's labels as often as the dense claim says. -/
@@ -433,12 +404,10 @@ theorem LocalRecipe.count_labels_of_encodes (each : ∀ m, R.maps[mapOrder m].En
   let : Fintype (eval.Map v) := @Fintype.ofFinite _ (eval.mapFinite v)
   have hsome := (R.admit_iff_of_encodes eval v bank mapOrder z bits env each).1 admit
   unfold LocalRecipe.labels PreparedContraction.claim
-  have hsum : (R.maps.map (List.count j.val ∘ fun d => d.labels env)).sum =
-      ∑ i : Fin R.maps.length, (R.maps[i].labels env).count j.val := by
-    rw [← List.sum_ofFn]
-    congr 1
-    apply List.ext_getElem <;> simp
-  rw [List.count_flatMap, hsum, ← mapOrder.sum_comp]
+  rw [List.count_flatMap, show (R.maps.map (List.count j.val ∘ fun d => d.labels env)).sum =
+      ∑ i : Fin R.maps.length, (R.maps[i].labels env).count j.val by
+    rw [← List.sum_ofFn]; exact congrArg List.sum (List.ext_getElem (by simp) fun _ _ _ => by simp),
+    ← mapOrder.sum_comp]
   refine Finset.sum_congr rfl fun m _ => ?_
   obtain ⟨l, hl⟩ := Option.isSome_iff_exists.1 (hsome m)
   rw [(each m).2 l hl, PreparedContraction.occurrenceCount, hl, Option.elim_some,
