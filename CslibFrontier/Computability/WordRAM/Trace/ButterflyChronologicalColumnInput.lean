@@ -113,11 +113,8 @@ def initial (r k w base state pc dest result i : ℕ) (mem : ℕ → ℕ) : Data
 /-- The reader and selector use two copies of the same column register index. -/
 theorem initial_set_selector (r k w base state pc dest result i j : ℕ) (mem : ℕ → ℕ) :
     (((initial r k w base state pc dest result i mem).set 1 j).set 22 j) =
-      initial r k w base state pc dest result j mem := by
-  apply Data.ext
-  · funext t
-    fin_cases t <;> rfl
-  · rfl
+      initial r k w base state pc dest result j mem :=
+  Data.ext (funext fun t => by fin_cases t <;> rfl) rfl
 
 /-- The selected predecessor field is read at its actual address. The same physical word
 supplies the old value and the truncated arithmetic input. -/
@@ -137,46 +134,31 @@ theorem exec_row {m r k w base : ℕ} (state pc dest result i : ℕ)
         (if state = 0 ∧ i < r then (if i = dest then result else old % 2 ^ w) else 0) := by
   intro row s old
   let x := initial r k w base state pc dest result i mem
-  have injReader : reader.Injective := Fin.castAdd_injective _ _
-  have injSelection : selection.Injective := Fin.natAdd_injective _ _
-  have hReader : x.comap reader = Operand.initial base i r k k mem := by
-    apply Data.ext
-    · funext j
-      simp only [x, initial, BucketLaunch.pair, Data.comap_regs, Fin.addCases_left]
-    · rfl
-  have he (j : Fin r) : (row (.reg j)).val % 2 ^ k = (row (.reg j)).val :=
-    Nat.mod_eq_of_lt (row (.reg j)).isLt
+  have hReader : x.comap reader = Operand.initial base i r k k mem :=
+    Data.ext (funext fun _ => by simp only [x, initial, BucketLaunch.pair, Data.comap_regs,
+      Fin.addCases_left]) rfl
   have hOld : PublicControl.register
       (⟨(row .value).val, fun j => (row (.reg j)).val % 2 ^ k⟩ : Registers r) i = old :=
-    congrArg (fun rs : Fin r → ℕ => PublicControl.register ⟨(row .value).val, rs⟩ i) (funext he)
-  obtain ⟨a, ha, ham, hav⟩ := Operand.exec_row_with_cap (cap := k) before mem
-    indices room width wide image
-  let b := a.extend reader x
-  have runA : ExecWithin m (Operand.code.rename reader) x b (11 * k + 17) :=
-    (hReader.symm ▸ ha).rename injReader
-  have hRead : b.regs (reader Operand.value) = old :=
-    (Data.extend_regs_of_eq injReader a x _ _ rfl).trans (hav.trans hOld)
+    congrArg (fun rs : Fin r → ℕ => PublicControl.register ⟨(row .value).val, rs⟩ i)
+      (funext fun j => Nat.mod_eq_of_lt (row (.reg j)).isLt)
+  obtain ⟨b, runA, ⟨ham, hav⟩, hFrameA⟩ := ExecWithin.rename_post (Fin.castAdd_injective 18 12)
+    (hReader.symm ▸ Operand.exec_row_with_cap (cap := k) before mem indices room width wide image)
   let c := b.set oldInput (b.regs (reader Operand.value))
   have runB : ExecWithin m (.op (B := .exact) (.copy oldInput (reader Operand.value))) b c 1 :=
     ExecWithin.copy
-  have hPrevious : b.comap selection = ColumnInput.initial r w state pc dest result i 0 mem := by
-    apply Data.ext
-    · funext j
-      rw [Data.comap_regs, Data.extend_regs_of_forall_ne a x _ (fun l => Fin.castAdd_ne_natAdd l j)]
-      simp only [x, initial, BucketLaunch.pair, Fin.addCases_right]
-    · exact ham
   have hSelection : c.comap selection = ColumnInput.initial r w state pc dest result i old mem := by
+    have hPrevious : b.comap selection = ColumnInput.initial r w state pc dest result i 0 mem :=
+      Data.ext (funext fun j => by
+        rw [Data.comap_regs, hFrameA _ (fun l => Fin.castAdd_ne_natAdd l j)]
+        simp only [x, initial, BucketLaunch.pair, Fin.addCases_right]) ham
     change (b.set (selection oldWord) (b.regs (reader Operand.value))).comap selection = _
-    rw [Data.comap_set injSelection, hPrevious, hRead, ColumnInput.initial, ColumnInput.initial,
-      Data.set_set]
-  obtain ⟨d, hd, hdm, hpc, hword, halu⟩ := ColumnInput.exec state pc dest result i old mem cap
-  let y := d.extend selection c
-  have runC : ExecWithin m (ColumnInput.code.rename selection) c y 7 :=
-    (hSelection.symm ▸ hd).rename injSelection
-  exact ⟨y, (runA.seq (runB.seq runC)).mono (by omega), hdm,
-    (Data.extend_regs_of_eq injSelection d c _ _ rfl).trans hpc,
-    (Data.extend_regs_of_eq injSelection d c _ _ rfl).trans hword,
-    (Data.extend_regs_of_eq injSelection d c _ _ rfl).trans halu⟩
+    rw [Data.comap_set (Fin.natAdd_injective 12 18), hPrevious,
+      show b.regs (reader Operand.value) = old from hav.trans hOld,
+      ColumnInput.initial, ColumnInput.initial, Data.set_set]
+  obtain ⟨y, runC, ⟨hdm, hpc, hword, halu⟩, _⟩ :=
+    ExecWithin.rename_post (Fin.natAdd_injective 12 18)
+    (hSelection.symm ▸ ColumnInput.exec state pc dest result i old mem cap)
+  exact ⟨y, (runA.seq (runB.seq runC)).mono (by omega), hdm, hpc, hword, halu⟩
 
 /-- Header columns use the out-of-range sentinel; register columns use their literal index. -/
 def registerIndex {r : ℕ} : Column r → ℕ
@@ -212,23 +194,19 @@ theorem physical_exec {h low r k w base m : ℕ} (z : Signals r) (c : Column r)
   obtain ⟨_, image⟩ := fields_read (base := base) v fixedAt pre ticks start mem out inc ho hi hf o
   obtain ⟨y, hy, hm, hpc, hOld, hALU⟩ := exec_row state pc dest result (registerIndex c) before mem
     indices room width wide cap image
-  refine ⟨y, hy, hm, ?_, ?_, ?_⟩
-  · rw [hpc, hCurrent]
-    split <;> rfl
-  · rw [hOld, hCurrent]
-    cases c with
-    | status | value =>
-      simp only [registerIndex, lt_self_iff_false, and_false, ite_false, Column.readReg]
-    | reg j =>
-      simp only [registerIndex, PublicControl.register, j.isLt, ↓reduceDIte, and_true,
+  refine ⟨y, hy, hm, by rw [hpc, hCurrent]; split <;> rfl, ?_, ?_⟩
+  · cases c with
+    | status | value => simp only [hOld, registerIndex, lt_self_iff_false, and_false, ite_false,
         Column.readReg]
-      split <;> rfl
-  · rw [hALU]
-    cases c with
-    | status | value =>
-      simp only [registerIndex, lt_self_iff_false, and_false, ite_false, Column.readReg]
     | reg j =>
-      simpa only [registerIndex, PublicControl.register, j.isLt, ↓reduceDIte, and_true,
+      simp only [hOld, hCurrent, registerIndex, PublicControl.register, j.isLt, ↓reduceDIte,
+        and_true, Column.readReg]
+      split <;> rfl
+  · cases c with
+    | status | value => simp only [hALU, registerIndex, lt_self_iff_false, and_false, ite_false,
+        Column.readReg]
+    | reg j =>
+      simpa only [hALU, registerIndex, PublicControl.register, j.isLt, ↓reduceDIte, and_true,
         Column.readReg] using (hArithmetic j).symm
 
 namespace Caller
@@ -270,17 +248,13 @@ theorem load_exec {m s r k w i prev state pc dest writeback : ℕ} (source : Fin
   have hArg : argumentRegister.Injective := by
     change ∀ (x y : Fin 5), argumentRegister x = argumentRegister y → x = y
     decide
-  have sep (i : Fin s) (j : Fin 30) : left i ≠ right j :=
-    Fin.castAdd_ne_natAdd i j
   obtain ⟨y, hy, hMem, hyRead, hyFrame⟩ := copyBank_exec (B := .exact)
     (left ∘ source) (right ∘ argumentRegister) (right pcWord) (inj.comp hArg)
-    (fun i j => sep (source i) (argumentRegister j)) m a
-  refine ⟨y, hy, hMem, Data.ext ?_ hMem, Data.ext ?_ hMem⟩
-  · funext j
-    rw [Data.comap_regs, hyFrame _ (fun i => (sep j (argumentRegister i)).symm)]
+    (fun i j => Fin.castAdd_ne_natAdd (source i) (argumentRegister j)) m a
+  refine ⟨y, hy, hMem, Data.ext (funext fun j => ?_) hMem, Data.ext (funext fun j => ?_) hMem⟩
+  · rw [Data.comap_regs, hyFrame _ (fun i => (Fin.castAdd_ne_natAdd j (argumentRegister i)).symm)]
     simp only [a, BucketLaunch.pair, Fin.addCases_left]
-  · funext j
-    by_cases h : ∃ i, argumentRegister i = j
+  · by_cases h : ∃ i, argumentRegister i = j
     · obtain ⟨i, rfl⟩ := h
       change y.regs ((right ∘ argumentRegister) i) = _
       rw [hyRead, Function.comp_apply, initial_argument]
@@ -323,22 +297,14 @@ theorem physical_exec {h low r k w base m s : ℕ} (z : Signals r) (c : Column r
       y.regs (Fin.natAdd s previousWord) = c.readReg z.current.regs ∧
       y.regs (Fin.natAdd s resultWord) = c.readReg z.arithmetic := by
   intro L P before row a state pc indices room width wide cap ho hi hf hc hALU hInput
-  obtain ⟨u, hu, hum, huLeft, huRight⟩ := load_exec source x hInput
-  obtain ⟨b, hb, hbm, hpc, hPrevious, hResult⟩ :=
-    FromRow.physical_exec (base := base) z c v o fixedAt pre ticks dest result start x.mem out inc
-      indices room width wide cap ho hi hf hc hALU
-  have inj : (right : Fin 30 → Fin (s + 30)).Injective := Fin.natAdd_injective _ _
-  let y := b.extend right u
-  have runB : ExecWithin m (FromRow.code.rename right) u y (11 * k + 25) :=
-    (huRight.symm ▸ hb).rename inj
-  have hValue (i : Fin 30) : y.regs (right i) = b.regs i :=
-    Data.extend_regs_of_eq inj b u _ _ rfl
-  refine ⟨y, (hu.seq runB).mono (by omega), hbm, Data.ext ?_ hbm,
-    (hValue pcWord).trans hpc, (hValue previousWord).trans hPrevious,
-    (hValue resultWord).trans hResult⟩
-  funext j
-  rw [Data.comap_regs, Data.extend_regs_of_forall_ne b u _ (fun i =>
-    (Fin.castAdd_ne_natAdd j i).symm)]
+  obtain ⟨u, hu, _, huLeft, huRight⟩ := load_exec source x hInput
+  obtain ⟨y, runB, ⟨hbm, hpc, hPrevious, hResult⟩, hFrame⟩ :=
+    ExecWithin.rename_post (Fin.natAdd_injective 30 s) (huRight.symm ▸
+      FromRow.physical_exec (base := base) z c v o fixedAt pre ticks dest result start x.mem out inc
+        indices room width wide cap ho hi hf hc hALU)
+  refine ⟨y, (hu.seq runB).mono (by omega), hbm, Data.ext (funext fun j => ?_) hbm,
+    hpc, hPrevious, hResult⟩
+  rw [Data.comap_regs, hFrame _ fun i => (Fin.castAdd_ne_natAdd j i).symm]
   exact congrArg (fun d : Data s => d.regs j) huLeft
 
 end Caller

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalAction
+import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.RegisterFrame
@@ -166,13 +167,11 @@ private theorem eval_exec {m w imm a b : ℕ} (opcode : ℕ) (x : Data 24)
   have r9 : x.regs nine = 9 := H nine (by decide)
   by_cases ht : opcode < 9
   · obtain ⟨y, hy, hm, hv⟩ := low_exec opcode x H ht ha hb wide
-    have ht' : (Cond.lt tag nine).Holds x := by simpa only [Cond.Holds, rt, r9] using ht
-    have run : ExecWithin m evaluate x y 21 := ExecWithin.branch_pos ht' hy
-    exact ⟨y, run.mono (by decide), hm, hv⟩
+    exact ⟨y, (ExecWithin.branch_pos (by simpa only [Cond.Holds, rt, r9] using ht) hy).mono
+      (by decide), hm, hv⟩
   · obtain ⟨y, hy, hm, hv⟩ := high_exec opcode x H (Nat.le_of_not_gt ht) ha hb wide
-    have ht' : ¬ (Cond.lt tag nine).Holds x := by simpa only [Cond.Holds, rt, r9] using ht
-    have run : ExecWithin m evaluate x y 17 := ExecWithin.branch_neg ht' hy
-    exact ⟨y, run.mono (by decide), hm, hv⟩
+    exact ⟨y, (ExecWithin.branch_neg (by simpa only [Cond.Holds, rt, r9] using ht) hy).mono
+      (by decide), hm, hv⟩
 
 /-- The native writeback returns the same low bits and overflow test used in the
 public arithmetic circuit, including an undefined operation's canonical fault. -/
@@ -183,25 +182,15 @@ theorem exec_from {m w imm a b : ℕ} (opcode : ℕ) (x : Data 24)
       y.regs value = n % 2 ^ w ∧ y.regs fault = (decide (2 ^ w ≤ n)).toNat := by
   intro n
   obtain ⟨t, ht, htm, hraw⟩ := eval_exec opcode x H ha hb wide
-  change t.regs raw = n at hraw
   have hTop : t.regs top = 2 ^ w := (ht.regs_eq (by decide)).trans (H top (by decide))
   have hp := Nat.two_pow_pos w
-  have wf : Fits m (n % 2 ^ w) := wide.of_le (by
-    have := Nat.mod_lt n hp
-    unfold budget
-    omega)
+  have wf : Fits m (n % 2 ^ w) := wide.of_le (by have := Nat.mod_lt n hp; unfold budget; omega)
   have w1 : Fits m 1 := wide.of_le (by unfold budget; omega)
-  have run : ∃ y, ExecWithin m reduce t y 4 ∧ y.mem = t.mem ∧
+  obtain ⟨y, hy, hym, hv, hf⟩ : ∃ y, ExecWithin m reduce t y 4 ∧ y.mem = t.mem ∧
       y.regs value = n % 2 ^ w ∧ y.regs fault = (decide (2 ^ w ≤ n)).toNat := by
-    apply WP.exists_execWithin
-    by_cases h : n < 2 ^ w
-    · have hn : ¬ 2 ^ w ≤ n := by omega
-      wram_exec [reduce, hTop, hraw, h, wf, hp, fits_zero m]
-      wram_simp [hn, decide_false, Bool.toNat_false]
-    · have hn : 2 ^ w ≤ n := by omega
-      wram_exec [reduce, hTop, hraw, h, wf, hp, w1]
-      wram_simp [hn, decide_true, Bool.toNat_true]
-  obtain ⟨y, hy, hym, hv, hf⟩ := run
+    wram_exec [reduce, hTop, show t.regs raw = n from hraw, wf, hp, w1, fits_zero m]
+    · wram_simp [Nat.not_le_of_gt hc]; rfl
+    · wram_simp [Nat.le_of_not_gt hc]; rfl
   exact ⟨y, ht.seq hy, hym.trans htm, hv, hf⟩
 
 /-- Each running arithmetic column either keeps its old truncated word or reads
@@ -248,9 +237,7 @@ def code : Code .exact 25 := .branch (.eq status (bank zero)) (Arithmetic.code.r
 
 /-- The arithmetic bank starts over the caller's original memory. -/
 @[simp] theorem initial_mem (w state : ℕ) (opcode : ℕ) (imm a b : ℕ) (mem : ℕ → ℕ) :
-    (initial w state opcode imm a b mem).mem = mem := by
-  rw [initial]
-  rfl
+    (initial w state opcode imm a b mem).mem = mem := rfl
 
 private theorem idleSignals {r w k : ℕ} (control : Family) (alu : ExactArithmetic.Family)
     (p : List (Jobs.Instruction .exact r)) (row : RowAdjacency.Row r k) (x : BinaryChoice.Slot w)
@@ -258,19 +245,14 @@ private theorem idleSignals {r w k : ℕ} (control : Family) (alu : ExactArithme
     let z := RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow row) x
     z.fault = false ∧ z.current = ⟨0, fun _ => 0⟩ ∧ (∀ i, z.arithmetic i = 0) := by
   dsimp only
-  by_cases h1 : (row .status).val = 1
-  · rw [RowAdjacency.readRow, h1]
+  match h : (row .status).val with
+  | 0 => exact (hs h).elim
+  | 1 | 2 =>
+    rw [RowAdjacency.readRow, h]
     simp only [RowAdjacency.clockSignals]
     split <;> simp [RowAdjacency.paddingSignals]
-  · by_cases h2 : (row .status).val = 2
-    · rw [RowAdjacency.readRow, h2]
-      simp only [RowAdjacency.clockSignals]
-      split <;> simp [RowAdjacency.paddingSignals]
-    · have he : (row .status).val = (row .status).val - 3 + 3 := by omega
-      have hnone : RowAdjacency.readRow row = none := by
-        rw [RowAdjacency.readRow, he]
-        rfl
-      simp [hnone, RowAdjacency.clockSignals, RowAdjacency.paddingSignals]
+  | _ + 3 =>
+    simp [RowAdjacency.readRow, h, RowAdjacency.clockSignals, RowAdjacency.paddingSignals]
 
 /-- The fixed native writeback gives exactly the clock's selected arithmetic
 word and overflow, including all canonical terminal signals. -/
@@ -292,51 +274,31 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
   intro row s pred f slot z
   let x := initial w (row .status).val f.opcode f.second (register pred f.second)
     (register pred f.third) mem
+  change ∃ y, ExecWithin m code x y 27 ∧ _
   have hStatus : x.regs status = (row .status).val := rfl
   have hZero : x.regs (bank zero) = 0 := rfl
   by_cases h : (row .status).val = 0
   · have hr := fits_register (w := w) pred (fun _ => Nat.mod_lt _ (Nat.two_pow_pos w))
     let arg := Arithmetic.initial w f.opcode f.second (register pred f.second)
       (register pred f.third) mem
-    have hi : bank.Injective := Fin.castAdd_injective _ _
-    have hView : x.comap bank = arg := by
-      apply Data.ext
-      · funext j
-        simp only [arg, x, initial, BucketLaunch.pair, Data.comap_regs, Fin.addCases_left]
-      · rfl
-    obtain ⟨a, ha, ham, hv, hf⟩ := exec_from f.opcode arg (fun _ _ => rfl)
-      (hr f.second) (hr f.third) wide
-    let y := a.extend bank x
-    have run : ExecWithin m (Arithmetic.code.rename bank) x y 26 := (hView.symm ▸ ha).rename hi
-    have hold : (Cond.eq status (bank zero)).Holds x := by
-      simpa only [Cond.Holds, hStatus, hZero] using h
-    have hrow : RowAdjacency.readRow row = some (.next s) := by
-      simp only [RowAdjacency.readRow, h, s]
-    have hfault := (Data.extend_regs_of_eq hi a x _ _ rfl).trans hf
-    have hvalue := (Data.extend_regs_of_eq hi a x _ _ rfl).trans hv
+    have hView : x.comap bank = arg :=
+      Data.ext (funext fun _ => by simp only [arg, x, initial, BucketLaunch.pair, Data.comap_regs,
+        Fin.addCases_left]) rfl
+    obtain ⟨y, run, ⟨ham, hvalue, hfault⟩, _⟩ := ExecWithin.rename_post (Fin.castAdd_injective 24 1)
+      (hView.symm ▸ exec_from f.opcode arg (fun _ _ => rfl) (hr f.second) (hr f.third) wide)
     have hs : z = RowAdjacency.signals control alu w p s slot := by
-      simp only [z, hrow, RowAdjacency.clockSignals]
+      simp only [z, RowAdjacency.readRow, h, s, RowAdjacency.clockSignals]
     have hwrite := signal_writeback control alu p s slot
-    refine ⟨y, ExecWithin.branch_pos hold run, ham, ?_, ?_, ?_⟩
-    · rw [hs, hwrite.1]
-      exact hfault
-    · rw [hs, RowAdjacency.signals_current, ite_eq_left h]
-    · intro j
-      rw [hs, hwrite.2, ite_eq_left h, hvalue]
-  · have hold : ¬ (Cond.eq status (bank zero)).Holds x := by
-      simpa only [Cond.Holds, hStatus, hZero] using h
-    let y := (x.set value 0).set fault 0
-    have run : ExecWithin m clear x y 2 :=
-      (ExecWithin.const (fits_zero m)).seq (ExecWithin.const (fits_zero m))
-    obtain ⟨hf, hc, har⟩ := idleSignals control alu p row slot h
-    refine ⟨y, (ExecWithin.branch_neg hold run).mono (by decide), rfl, ?_, ?_, ?_⟩
-    · rw [hf]
-      wram_simp [y, Bool.toNat_false]
-    · rw [ite_eq_right h]
-      exact hc
-    · intro j
-      rw [ite_eq_right h]
-      exact har j
+    refine ⟨y, ExecWithin.branch_pos (by simpa only [Cond.Holds, hStatus, hZero] using h) run,
+      ham, by rw [hs, hwrite.1]; exact hfault,
+      by rw [hs, RowAdjacency.signals_current, ite_eq_left h],
+      fun j => by rw [hs, hwrite.2, ite_eq_left h, show y.regs value = _ from hvalue]⟩
+  · obtain ⟨hf, hc, har⟩ := idleSignals control alu p row slot h
+    refine ⟨(x.set value 0).set fault 0, (ExecWithin.branch_neg
+        (by simpa only [Cond.Holds, hStatus, hZero] using h)
+        ((ExecWithin.const (fits_zero m)).seq (ExecWithin.const (fits_zero m)))).mono (by decide),
+      rfl, by rw [hf]; wram_simp [Bool.toNat_false], by rw [ite_eq_right h]; exact hc,
+      fun j => by rw [ite_eq_right h]; exact har j⟩
 
 end Clocked
 

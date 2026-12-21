@@ -148,30 +148,23 @@ theorem exec_from {m r : ℕ} (v : Fin 10 → ℕ) (x : Data 22) (H : Ready r v 
       (y.regs verdict = 1 ↔ expected r v = v 9) := by
   have hm : x.regs mode = v 0 := H mode (by decide)
   have h6 : x.regs six = 6 := H six (by decide)
-  have choose : ∃ y, ExecWithin m propose x y 21 ∧ y.mem = x.mem ∧
+  obtain ⟨a, ha, ham, hav⟩ : ∃ y, ExecWithin m propose x y 21 ∧ y.mem = x.mem ∧
       y.regs verdict = expected r v := by
     by_cases h : v 0 < 6
     · obtain ⟨y, hy, hmem, hw⟩ := low_exec v x H h hp wide
-      have hx : (Cond.lt mode six).Holds x := by simpa only [Cond.Holds, hm, h6] using h
-      have run : ExecWithin m propose x y 18 := ExecWithin.branch_pos hx hy
-      exact ⟨y, run.mono (by decide), hmem, hw⟩
+      exact ⟨y, (ExecWithin.branch_pos (by simpa only [Cond.Holds, hm, h6] using h) hy).mono
+        (by decide), hmem, hw⟩
     · obtain ⟨y, hy, hmem, hw⟩ := high_exec v x H (Nat.le_of_not_gt h) hp room wide
-      have hx : ¬ (Cond.lt mode six).Holds x := by simpa only [Cond.Holds, hm, h6] using h
-      exact ⟨y, ExecWithin.branch_neg hx hy, hmem, hw⟩
-  obtain ⟨a, ha, ham, hav⟩ := choose
+      exact ⟨y, ExecWithin.branch_neg (by simpa only [Cond.Holds, hm, h6] using h) hy, hmem, hw⟩
   have hg : a.regs guess = v 9 := (ha.regs_eq (by decide)).trans (H guess (by decide))
-  let good := decide (expected r v = v 9)
-  let y := a.set verdict good.toNat
   have hOne := wide.of_le (by decide : 1 ≤ 13)
-  have run : ExecWithin m compare a y 3 := by
-    apply WP.execWithin
-    by_cases h : expected r v = v 9
-    · wram_exec [compare, hg, hav, h, hOne]
-      wram_simp [y, good, h, decide_true, Bool.toNat_true]
-    · wram_exec [compare, hg, hav, h, fits_zero m]
-      wram_simp [y, good, h, decide_false, Bool.toNat_false]
-  refine ⟨y, ha.seq run, ham, Bool.toNat_le _, ?_⟩
-  simp only [y, Data.set_regs, Function.update_self, good, Bool.toNat_eq_one, decide_eq_true_eq]
+  by_cases h : expected r v = v 9
+  · refine ⟨a.set verdict 1, (ha.seq (ExecWithin.branch_pos
+      (by simpa only [Cond.Holds, hav, hg] using h) (ExecWithin.const hOne))).mono (by decide),
+      ham, by wram_simp, by wram_simp [h]⟩
+  · refine ⟨a.set verdict 0, ha.seq (ExecWithin.branch_neg
+      (by simpa only [Cond.Holds, hav, hg] using h) (ExecWithin.const (fits_zero m))),
+      ham, by wram_simp, by wram_simp [h]⟩
 
 /-- On the same truncated ten words as the Boolean comparator, the native
 verdict equals the comparator output on any guessed column. -/
@@ -186,16 +179,9 @@ theorem exec_column {m r k : ℕ} (f : RowAdjacency.Family) (z : Signals r)
   intro row v
   have fit (i : Fin 10) : Fits k (v i) := Nat.mod_lt _ (Nat.two_pow_pos _)
   have same : encode k row = encode k v := by
-    unfold encode
-    congr 1
-    funext i
-    simp only [word, v]
-    congr 1
-    apply Fin.ext
-    simp only [Fin.val_ofNat, Nat.mod_mod]
-  have hp : Fits m (v 5 + 1) := hk.of_le (fit 5)
+    simp only [encode, word, v, Fin.ofNat, Nat.mod_mod]
   obtain ⟨y, hy, hyMem, hyBit, hyVal⟩ :=
-    exec_from v (initial r v mem) (fun _ _ => rfl) hp room wide
+    exec_from v (initial r v mem) (fun _ _ => rfl) (hk.of_le (fit 5)) room wide
   refine ⟨y, hy, hyMem, hyBit, hyVal.trans ?_⟩
   rw [same, f.check_iff r k v fit]
   rfl
@@ -230,24 +216,15 @@ abbrev verdict : Fin 30 := Fin.natAdd 8 Successor.verdict
 private theorem update_guess (r : ℕ) (v : Fin 10 → ℕ) (value : ℕ) (mem : ℕ → ℕ) :
     (Successor.initial r v mem).set guess value =
       Successor.initial r (Function.update v 9 value) mem := by
-  apply Data.ext
-  · funext j
-    refine Fin.addCases (m := 10) (n := 12) (fun i => ?_) (fun i => ?_) j
-    · have inj : (Fin.castAdd 12 : Fin 10 → Fin 22).Injective := Fin.castAdd_injective _ _
-      by_cases hi : i = 9
-      · subst i
-        simp only [Data.set_regs, Successor.initial, Fin.addCases_left, Function.update_self]
-        rfl
-      · have hn : Fin.castAdd 12 i ≠ guess := inj.ne hi
-        simp only [Data.set_regs, Function.update_of_ne hn, Successor.initial,
-          Function.update_of_ne hi, Fin.addCases_left]
-    · have hi : Fin.natAdd 10 i ≠ guess := by
-        intro he
-        have hh := congrArg Fin.val he
-        change 10 + i.val = 9 at hh
-        omega
-      simp only [Data.set_regs, Function.update_of_ne hi, Successor.initial, Fin.addCases_right]
-  · rfl
+  refine Data.ext (funext fun j => ?_) rfl
+  refine Fin.addCases (m := 10) (n := 12) (fun i => ?_) (fun i => ?_) j
+  · by_cases hi : i = 9
+    · subst i; rfl
+    · have hne : Fin.castAdd 12 i ≠ guess := (Fin.castAdd_injective 10 12).ne hi
+      simp only [Data.set_regs, Function.update_of_ne hne, Successor.initial,
+        Fin.addCases_left, Function.update_of_ne hi]
+  · have hne : Fin.natAdd 10 i ≠ guess := (Fin.castAdd_ne_natAdd (9 : Fin 10) i).symm
+    simp only [Data.set_regs, Function.update_of_ne hne, Successor.initial, Fin.addCases_right]
 
 private theorem update_input {r k : ℕ} (z : Signals r) (column : Column r) (n : ℕ) :
     Function.update (fun i => input z.action z.current z.arithmetic z.fault column 0 i % 2 ^ k)
@@ -270,51 +247,29 @@ theorem exec {m r k : ℕ} (f : RowAdjacency.Family) (z : Signals r) (column : C
             true) := by
   intro v claim
   let x := initial r k atWord v mem
-  have hi : reader.Injective := Fin.castAdd_injective _ _
-  have hj : validate.Injective := Fin.natAdd_injective _ _
-  have sep (i : Fin 8) (j : Fin 22) : reader i ≠ validate j := by
-    intro h
-    have he := congrArg Fin.val h
-    change i.val = 8 + j.val at he
-    have := i.isLt
-    omega
-  have hx : x.comap reader = PackedFieldScan.initial atWord k mem := by
-    apply Data.ext
-    · funext j
-      simp only [x, initial, BucketLaunch.pair, Data.comap_regs, Fin.addCases_left]
-    · rfl
-  obtain ⟨a, ha, ham, hv, _⟩ := PackedFieldScan.exec_encoded atWord mem field address width image
-  let b := a.extend reader x
-  have runB : ExecWithin m (PackedFieldScan.code.rename reader) x b (11 * k + 2) :=
-    (hx.symm ▸ ha).rename hi
-  have hVal : b.regs (reader PackedFieldScan.value) = claim.val :=
-    (Data.extend_regs_of_eq hi _ _ _ _ rfl).trans hv
-  let c := b.set (validate guess) claim.val
-  have runC : ExecWithin m move b c 1 := by
-    apply WP.execWithin
-    wram_exec [move, hVal]
-    rfl
-  have hBank : b.comap validate = Successor.initial r v mem := by
-    apply Data.ext
-    · funext j
-      rw [Data.comap_regs, Data.extend_regs_of_forall_ne a x _ (fun i => sep i j)]
-      simp only [x, initial, BucketLaunch.pair, Fin.addCases_right]
-    · exact ham
-  let buses := fun i => input z.action z.current z.arithmetic z.fault column claim.val i % 2 ^ k
-  have hUpdate : Function.update v (9 : Fin 10) claim.val = buses := by
-    simpa only [v, buses, Nat.mod_eq_of_lt claim.isLt] using
-      (update_input (k := k) z column claim.val)
-  have hRead : c.comap validate = Successor.initial r buses mem := by
+  have hx : x.comap reader = PackedFieldScan.initial atWord k mem :=
+    Data.ext (funext fun _ => by simp only [x, initial, BucketLaunch.pair, Data.comap_regs,
+      Fin.addCases_left]) rfl
+  obtain ⟨b, runB, ⟨ham, hVal, _⟩, hFrameB⟩ := ExecWithin.rename_post (Fin.castAdd_injective 8 22)
+    (hx.symm ▸ PackedFieldScan.exec_encoded atWord mem field address width image)
+  let c := b.set (validate guess) (b.regs (reader PackedFieldScan.value))
+  have runC : ExecWithin m move b c 1 := ExecWithin.copy
+  have hBank : b.comap validate = Successor.initial r v mem :=
+    Data.ext (funext fun j => by
+      rw [Data.comap_regs, hFrameB _ (fun i => Fin.castAdd_ne_natAdd i j)]
+      simp only [x, initial, BucketLaunch.pair, Fin.addCases_right]) ham
+  have hRead : c.comap validate = Successor.initial r
+      (fun i => input z.action z.current z.arithmetic z.fault column claim.val i % 2 ^ k) mem := by
     dsimp only [c]
-    rw [Data.comap_set hj, hBank, update_guess, hUpdate]
-  obtain ⟨d, hd, hdm, hdb, hdv⟩ := exec_column f z column claim mem hk room wide
-  let y := d.extend validate c
-  have runY : ExecWithin m (Successor.code.rename validate) c y 24 := (hRead.symm ▸ hd).rename hj
-  have he : y.regs verdict = d.regs Successor.verdict :=
-    Data.extend_regs_of_eq hj d c _ _ rfl
-  refine ⟨y, (runB.seq (runC.seq runY)).mono (by omega), hdm, ?_, ?_⟩
-  · exact he ▸ hdb
-  · exact he ▸ hdv
+    rw [Data.comap_set (Fin.natAdd_injective 22 8), hBank,
+      show b.regs (reader PackedFieldScan.value) = claim.val from hVal, update_guess]
+    simpa only [v, Nat.mod_eq_of_lt claim.isLt] using
+      congrArg (Successor.initial r · mem) (update_input (k := k) z column claim.val)
+  have hcol := exec_column f z column claim mem hk room wide
+  dsimp only at hcol
+  obtain ⟨y, runY, ⟨hdm, hdb, hdv⟩, _⟩ := ExecWithin.rename_post (Fin.natAdd_injective 22 8)
+    (hRead.symm ▸ hcol)
+  exact ⟨y, (runB.seq (runC.seq runY)).mono (by omega), hdm, hdb, hdv⟩
 
 /-- The claimed word comes from the actual terminal row, including its status,
 PC or return value, and all register columns. -/

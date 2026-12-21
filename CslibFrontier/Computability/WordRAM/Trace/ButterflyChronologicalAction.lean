@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronological
 import CslibFrontier.Computability.WordRAM.Trace.PublicControl
+import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 
@@ -262,12 +263,11 @@ private theorem terminal_exec {m state result left right value : ℕ} {f : Unifo
   have rBit : x.regs (route chosen) = bit.toNat := rfl
   have rValue : x.regs (route claim) = value := rfl
   have hfits (n : ℕ) (hn : n ≤ 12) : Fits m n := wide.of_le hn
-  have hMem : x.mem = mem := rfl
-  dsimp only [x] at rState rRet rTwo rZero rOne rBit rValue hMem
+  change ∃ y, ExecWithin m terminal x y 15 ∧ y.mem = mem ∧ output y = padding state result bit value
   wram_exec [terminal, idle, paddingCode, rState, rRet, rTwo, rZero, rOne, rBit, rValue, hfits]
   all_goals
     wram_simp [output, Action.output, Data.comap_regs]
-    simp_all [padding, Bool.toNat_eq_zero]
+    simp_all [padding, Bool.toNat_eq_zero, show x.mem = mem from rfl]
 
 private theorem padding_eq_clock {r k w : ℕ} (control : Family) (alu : ExactArithmetic.Family)
     (p : List (Jobs.Instruction .exact r)) (row : RowAdjacency.Row r k) (x : BinaryChoice.Slot w)
@@ -275,24 +275,16 @@ private theorem padding_eq_clock {r k w : ℕ} (control : Family) (alu : ExactAr
     padding (row .status).val (row .value).val x.1 x.2.val =
       (RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow row) x).action := by
   have hx : x = (false, 0) ↔ x.1 = false ∧ x.2.val = 0 := by
-    cases x with
-    | mk b q =>
-      simp only [Prod.mk.injEq]
-      exact and_congr Iff.rfl ⟨fun h => h ▸ rfl, fun h => Fin.ext h⟩
-  by_cases h1 : (row .status).val = 1
-  · simp only [RowAdjacency.readRow, h1, RowAdjacency.clockSignals, hx, padding, ↓reduceIte]
+    cases x with | mk b q => simp only [Prod.mk.injEq, Fin.ext_iff, Fin.val_zero]
+  match h : (row .status).val with
+  | 0 => exact (hs h).elim
+  | 1 | 2 =>
+    simp only [RowAdjacency.readRow, h, RowAdjacency.clockSignals, hx, padding, ↓reduceIte]
     split <;> rfl
-  · by_cases h2 : (row .status).val = 2
-    · simp only [RowAdjacency.readRow, h2, RowAdjacency.clockSignals, hx, padding,
-        ↓reduceIte]
-      split <;> rfl
-    · have h3 : 3 ≤ (row .status).val := by omega
-      have hx' : (row .status).val = ((row .status).val - 3) + 3 := by omega
-      have hread : RowAdjacency.readRow row = none := by
-        rw [RowAdjacency.readRow, hx']
-        rfl
-      simp only [hread, RowAdjacency.clockSignals, padding, h1, h2, ↓reduceIte, ite_self]
-      rfl
+  | _ + 3 =>
+    simp only [RowAdjacency.readRow, h, RowAdjacency.clockSignals, padding,
+      show ∀ n, n + 3 ≠ 1 by omega, show ∀ n, n + 3 ≠ 2 by omega, ↓reduceIte, ite_self]
+    rfl
 
 /-- Select the action in the complete chronological clock, including canonical
 terminal padding and malformed predecessor flags. The local load claim is the
@@ -313,32 +305,26 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
   intro row s f slot
   let x := initial (row .status).val (row .value).val f
     (register s f.first) (register s f.second) slot.1 slot.2.val mem
+  change ∃ y, ExecWithin m code x y 36 ∧ y.mem = mem ∧ _
   have hStatus : x.regs status = (row .status).val := rfl
   have hZero : x.regs (route zero) = 0 := rfl
   by_cases h : (row .status).val = 0
-  · obtain ⟨a, ha, ham, hav⟩ := Action.exec_tick control alu p before now h mem wide
-    have hi : route.Injective := Fin.castAdd_injective _ _
-    have hView : x.comap route =
-        Action.initial f (register s f.first) (register s f.second) slot.1 slot.2.val mem := by
-      apply Data.ext
-      · funext j
-        simp only [x, initial, BucketLaunch.pair, Data.comap_regs, Fin.addCases_left]
-      · rfl
-    let y := a.extend route x
-    have run : ExecWithin m (Action.code.rename route) x y 35 := (hView.symm ▸ ha).rename hi
-    have hold : (Cond.eq status (route zero)).Holds x := by
-      simpa only [Cond.Holds, hStatus, hZero] using h
-    refine ⟨y, ExecWithin.branch_pos hold run, ham, ?_⟩
-    change Action.output (y.comap route) = _
-    rw [Data.comap_extend hi a x, hav]
+  · have hView : x.comap route =
+        Action.initial f (register s f.first) (register s f.second) slot.1 slot.2.val mem :=
+      Data.ext (funext fun _ => by simp only [x, initial, BucketLaunch.pair, Data.comap_regs,
+        Fin.addCases_left]) rfl
+    have ha := Action.exec_tick control alu p before now h mem wide
+    dsimp only at ha
+    obtain ⟨y, run, ⟨ham, hav⟩, _⟩ := ExecWithin.rename_post (Fin.castAdd_injective 23 3)
+      (hView.symm ▸ ha)
+    exact ⟨y, ExecWithin.branch_pos (by simpa only [Cond.Holds, hStatus, hZero] using h) run,
+      ham, hav⟩
   · obtain ⟨y, hy, hm, hv⟩ := terminal_exec (state := (row .status).val)
       (result := (row .value).val) (f := f) (left := register s f.first)
-      (right := register s f.second)
-      (bit := slot.1) (value := slot.2.val) mem wide
-    have hold : ¬ (Cond.eq status (route zero)).Holds x := by
-      simpa only [Cond.Holds, hStatus, hZero] using h
-    have run : ExecWithin m code x y 17 := ExecWithin.branch_neg hold hy
-    exact ⟨y, run.mono (by decide), hm, hv.trans (padding_eq_clock control alu p row slot h)⟩
+      (right := register s f.second) (bit := slot.1) (value := slot.2.val) mem wide
+    change ExecWithin m terminal x y 15 at hy
+    exact ⟨y, (ExecWithin.branch_neg (by simpa only [Cond.Holds, hStatus, hZero] using h) hy).mono
+      (by decide), hm, hv.trans (padding_eq_clock control alu p row slot h)⟩
 
 end Clocked
 

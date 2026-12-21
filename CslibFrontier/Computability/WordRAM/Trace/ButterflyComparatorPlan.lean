@@ -162,17 +162,14 @@ theorem bounds_of_room (h low r k w base m : ℕ) (hTime : Fits m (2 ^ (h + low)
     (hMemory : Fits m (base + 4 * ((SlotDirection.cells h low + h) *
       (tickWidth r k w + memoryWidth h low w)) + 2 * (h + low))) :
     Bounds h low r k w base m := by
-  have hSize := Nat.two_pow_pos low
-  have hWidth : 0 < tickWidth r k w + memoryWidth h low w := by
-    change 0 < ((r + 2) * k + (w + 1) + (w + 1 + w + 1 + 3)) + memoryWidth h low w
-    omega
   have hCount : (h + low) * (h + low) * 2 ^ low ≤
-      (SlotDirection.cells h low + h) * (tickWidth r k w + memoryWidth h low w) := calc
-    _ ≤ SlotDirection.cells h low := Nat.mul_le_mul_right _ (Nat.le_succ _)
-    _ ≤ SlotDirection.cells h low + h := Nat.le_add_right ..
-    _ ≤ _ := Nat.le_mul_of_pos_right _ hWidth
+      (SlotDirection.cells h low + h) * (tickWidth r k w + memoryWidth h low w) :=
+    ((Nat.mul_le_mul_right _ (Nat.le_succ _)).trans (Nat.le_add_right ..)).trans
+      (Nat.le_mul_of_pos_right _ (by
+        unfold tickWidth EventOutput.outputWidth EventOutput.probeWidth
+        omega))
   have hRows := hMemory.of_le (hCount.trans (by omega))
-  exact ⟨hTime, hMemory, hRows, hRows.of_le (Nat.le_mul_of_pos_right _ hSize)⟩
+  exact ⟨hTime, hMemory, hRows, hRows.of_le (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos low))⟩
 
 private theorem locate_exec {h low r k w base m : ℕ} {v : Position h} (x : Data 48)
     (H : Ready v low r k w base x) (B : Bounds h low r k w base m)
@@ -181,20 +178,17 @@ private theorem locate_exec {h low r k w base m : ℕ} {v : Position h} (x : Dat
     ∃ y, ExecWithin m locate x y 4 ∧ y.mem = x.mem ∧
       y.regs atLayer = t.val ∧ y.regs atOffset = o.val ∧
       y.regs absolute = (Batcher.row v.2 o).val ∧ y.regs nextLayer = t.succ.val := by
+  have hRow : (Batcher.row v.2 o).val = v.2.val * 2 ^ low + o.val := by
+    change o.val + 2 ^ low * v.2.val = _
+    rw [Nat.mul_comm (2 ^ low), Nat.add_comm]
+  have hTime : Fits m (v.2.val * 2 ^ low + o.val) := hRow ▸ B.time.of_le (Batcher.row v.2 o).isLt.le
+  have hOffset := B.time.of_le (o.isLt.le.trans (Nat.pow_le_pow_right (by decide) (by omega)))
   have rSize : x.regs size = 2 ^ low := arg H size
   have rLane : x.regs laneBase = v.2.val * 2 ^ low := arg H laneBase
   have rOne : x.regs one = 1 := arg H one
-  have hRow : (Batcher.row v.2 o).val = v.2.val * 2 ^ low + o.val := by
-    change o.val + 2 ^ low * v.2.val = v.2.val * 2 ^ low + o.val
-    rw [Nat.mul_comm (2 ^ low), Nat.add_comm]
-  have hTime := B.time.of_le (Batcher.row v.2 o).isLt.le
-  rw [hRow] at hTime
-  have hLayer := B.layer.of_le t.isLt.le
-  have hNext := B.layer.of_le t.isLt
-  have hOffset := B.time.of_le (o.isLt.le.trans (Nat.pow_le_pow_right (by decide) (by omega)))
   apply WP.exists_execWithin
-  wram_exec [locate, rSize, rLane, rOne, ht, ho, Nat.two_pow_pos low, hTime, hLayer,
-    hNext, hOffset]
+  wram_exec [locate, rSize, rLane, rOne, ht, ho, Nat.two_pow_pos low, hTime,
+    B.layer.of_le t.isLt.le, B.layer.of_le t.isLt, hOffset]
   wram_simp [hRow, Fin.val_succ]
 
 private theorem metadata_exec {h low r k w base m : ℕ} {v : Position h} (x : Data 48)
@@ -216,14 +210,7 @@ private theorem metadata_exec {h low r k w base m : ℕ} {v : Position h} (x : D
   have args : ComparatorArguments.Args d low (Batcher.row v.2 o).val t.val o.val
       (x.comap metadata) := fun q hq => by
     obtain ⟨q', rfl⟩ : ∃ q' : Fin 7, q = Fin.castAdd 9 q' := ⟨⟨q.val, by omega⟩, Fin.ext rfl⟩
-    fin_cases q'
-    · exact ht
-    · exact arg H depth
-    · exact arg H lowWidth
-    · exact hi
-    · exact ho
-    · exact arg H one
-    · exact arg H zero
+    fin_cases q' <;> first | exact ht | exact ho | exact hi | exact arg H _
   apply WP.exists_execWithin
   wram_call (ComparatorArguments.exec_from t (Batcher.row v.2 o) o (by omega)
       (x.comap metadata) args B.time B.layer)
@@ -263,54 +250,42 @@ private theorem address_exec {h low r k w base m : ℕ} {v : Position h} (x : Da
       y.regs (sideResult kind) = BucketCompare.wordBase p c src l i ∧
       Fits m (y.regs (sideResult kind) + W) := by
   intro p W P c src l i
-  have hd : 0 < h + low := by have := v.1.isLt; omega
+  have hd : 0 < h + low := Nat.lt_of_le_of_lt (Nat.zero_le _) (Nat.lt_of_lt_of_le v.1.isLt
+    (Nat.le_add_right ..))
   have hW : 0 < W := by
-    change 0 < ((r + 2) * k + (w + 1) + (w + 1 + w + 1 + 3)) + memoryWidth h low w
+    simp only [W, tickWidth, EventOutput.outputWidth, EventOutput.probeWidth]
     omega
-  have hCur := c.isLt
-  have hShift := B.memory.of_le (by omega :
+  have hShift := B.memory.of_le (by have := c.isLt; omega :
     h + low + (c.val + low) ≤ base + 4 * P.slots + 2 * (h + low))
-  have hLayer := B.layer.of_le (show l.val ≤ (h + low) * (h + low) by have := l.isLt; omega)
-  have hStamp : (l.val * 2 ^ low + i.val) * W + W ≤ P.slots := calc
-    _ = ((l.val * 2 ^ low + i.val) + 1) * W := (Nat.succ_mul ..).symm
-    _ ≤ _ := Nat.mul_le_mul_right _ (by
-      have hf : l.val * 2 ^ low + i.val < SlotDirection.cells h low := calc
-        _ < l.val * 2 ^ low + 2 ^ low := Nat.add_lt_add_left i.isLt _
-        _ = (l.val + 1) * 2 ^ low := (Nat.succ_mul ..).symm
-        _ ≤ _ := Nat.mul_le_mul_right _ l.isLt
-      omega)
+  have hLayer := B.layer.of_le (Nat.le_of_lt_succ l.isLt)
+  have hStamp : (l.val * 2 ^ low + i.val) * W + W ≤ P.slots := by
+    rw [← Nat.succ_mul]
+    refine Nat.mul_le_mul_right _ ?_
+    have hf : l.val * 2 ^ low + i.val < SlotDirection.cells h low :=
+      (Nat.add_lt_add_left i.isLt _).trans_le
+        ((Nat.succ_mul ..).symm ▸ Nat.mul_le_mul_right _ l.isLt)
+    omega
   have portFit (b : Bool) : src b + P.slots ≤ base + 4 * P.slots + 2 * (h + low) := by
     let q := match kind with | .peer => 2 + b.toNat | _ => b.toNat
     have he : src b = base + q * P.slots := by cases kind <;> rfl
-    have hq : q + 1 ≤ 4 := by cases kind <;> cases b <;> decide
     rw [he, Nat.add_assoc, ← Nat.succ_mul]
-    calc
-      _ ≤ base + 4 * P.slots := Nat.add_le_add_left (Nat.mul_le_mul_right _ hq) _
-      _ ≤ _ := Nat.le_add_right ..
+    exact (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by cases kind <;> cases b <;> decide :
+      q + 1 ≤ 4)) _).trans (Nat.le_add_right ..)
   have hEnd (b : Bool) : Fits m (src b + ((l.val * 2 ^ low + i.val) * W + W)) :=
     B.memory.of_le ((Nat.add_le_add_left hStamp _).trans (portFit b))
   have aArgs : Address.Args (h + low) low c.val l.val i.val W src (x.comap (address kind)) :=
     fun q hq => by
       obtain ⟨q', rfl⟩ : ∃ q' : Fin 8, q = Fin.castAdd 8 q' := ⟨⟨q.val, by omega⟩, Fin.ext rfl⟩
-      fin_cases q'
-      · cases kind <;> exact arg H depth
-      · cases kind <;> exact arg H size
-      · cases kind <;> first | exact arg H outShift | exact arg H inShift
-      · cases kind <;> first | exact ht | exact hn
-      · cases kind <;> first | exact ho | exact hmate
-      · cases kind <;> exact arg H wordWidth
-      · cases kind <;> first | exact arg H outStay | exact arg H inStay
-      · cases kind <;> first | exact arg H outFlip | exact arg H inFlip
+      fin_cases q' <;> cases kind <;>
+        first | exact ht | exact hn | exact ho | exact hmate | exact arg H _
   apply WP.exists_execWithin
   wram_call (Address.exec_from src (x.comap (address kind)) aArgs hd hW hLayer hShift
       (fun b => (hEnd b).of_le (by omega)))
     renamed (by cases kind <;> decide) with y ⟨⟨hm, hr⟩, _⟩
-  have hWord : Address.word (h + low) low c.val l.val i.val W src =
-      BucketCompare.wordBase p c src l i :=
-    Address.word_eq (Memory.sortKey (h + low) (w + 1) w) c src l i
   have hRes : y.regs (sideResult kind) = Address.word (h + low) low c.val l.val i.val W src := by
     cases kind <;> exact hr
-  refine ⟨le_rfl, hm, hRes.trans hWord, ?_⟩
+  refine ⟨le_rfl, hm, hRes.trans (Address.word_eq
+    (Memory.sortKey (h + low) (w + 1) w) c src l i), ?_⟩
   rw [hRes, Address.word, Nat.add_assoc]
   exact hEnd _
 
