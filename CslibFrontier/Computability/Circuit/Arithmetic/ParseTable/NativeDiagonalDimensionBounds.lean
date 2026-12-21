@@ -54,19 +54,15 @@ theorem localGrowthBase_pow_le {K D : Type} [Field K] [Fintype D] [DecidableEq D
     localGrowthBase T ^ (40 * depth) ≤ T.contractionGrowth ^ (localScheduleMult T * depth) := by
   have h2 : 2 ≤ T.contractionGrowth :=
     (show 2 ≤ T.recordGrowth from le_max_left ..).trans (le_max_left ..)
-  have h1 : localGrowthBase T ≤ 2 ^ Nat.clog 2 (localGrowthBase T) :=
-    Nat.le_pow_clog Nat.one_lt_two _
-  have h2' : 2 ^ Nat.clog 2 (localGrowthBase T) ≤
-      T.contractionGrowth ^ Nat.clog 2 (localGrowthBase T) :=
-    Nat.pow_le_pow_left h2 _
+  have hbase : localGrowthBase T ≤ T.contractionGrowth ^ Nat.clog 2 (localGrowthBase T) :=
+    (Nat.le_pow_clog Nat.one_lt_two _).trans (Nat.pow_le_pow_left h2 _)
   calc localGrowthBase T ^ (40 * depth)
       ≤ (T.contractionGrowth ^ Nat.clog 2 (localGrowthBase T)) ^ (40 * depth) :=
-        Nat.pow_le_pow_left (h1.trans h2') _
+        Nat.pow_le_pow_left hbase _
     _ = T.contractionGrowth ^ ((40 * Nat.clog 2 (localGrowthBase T)) * depth) := by
         rw [← pow_mul]; congr 1; ring
     _ ≤ T.contractionGrowth ^ (localScheduleMult T * depth) :=
-        Nat.pow_le_pow_right (by omega)
-          (Nat.mul_le_mul_right depth (le_max_right 4 _))
+        Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_right depth (le_max_right 4 _))
 
 -- X bounds both program lengths. Y bounds both the sizes of structural
 -- constants and the lengths of lists, so each operation costs at most 64001 Y^4.
@@ -116,21 +112,18 @@ private theorem compileCeiling_combine_le
     refine (Nat.mul_le_mul_left c hv).trans ?_
     rw [← Nat.mul_assoc]
     exact Nat.mul_le_mul_right X h
+  have hw : wmax ≤ X := by unfold X; omega
+  have hw1 : wmax + 1 ≤ X := by unfold X; omega
+  have hwp : wpow ≤ X := by unfold X; omega
+  have h1 : 1 ≤ X := by unfold X; omega
   refine le_trans (max_le ?_ (max_le ?_ ?_)) htotal
   · exact Nat.mul_le_mul_right X (by unfold K_c; omega)
   · apply scale (a := (2 ^ port + 1) + (pow + 1) + res + 2) (by unfold K_c; omega)
-    have h1 := Nat.mul_le_mul_left (2 ^ port + 1) (by unfold X; omega : wmax ≤ X)
-    have h2 := Nat.mul_le_mul_right (pow + 1) (by unfold X; omega : wmax + 1 ≤ X)
-    have h3 := Nat.le_mul_of_pos_right (res + 1) (by unfold X; omega : 0 < X)
-    linarith only [h1, h2, h3, show wpow ≤ X by unfold X; omega]
+    linarith only [Nat.mul_le_mul_left (2 ^ port + 1) hw, Nat.mul_le_mul_right (pow + 1) hw1,
+      Nat.le_mul_of_pos_right (res + 1) h1, hwp]
   · apply scale (a := (mD + 2) * ((gRes + 1) * (gPow + 1)) + 1) (by unfold K_c; omega)
-    have h1 : mD * wmax + wmax + 1 ≤ (mD + 2) * X := by
-      rw [Nat.add_mul]
-      have := Nat.mul_le_mul_left mD (by unfold X; omega : wmax ≤ X)
-      have hw : wmax + 1 ≤ X := by unfold X; omega
-      omega
-    linarith only [Nat.mul_le_mul_right ((gRes + 1) * (gPow + 1)) h1,
-      show wpow ≤ X by unfold X; omega]
+    have hmd : mD * wmax + wmax + 1 ≤ (mD + 2) * X := by nlinarith only [hw, hw1]
+    linarith only [Nat.mul_le_mul_right ((gRes + 1) * (gPow + 1)) hmd, hwp]
 
 /-- A counter starting at most at `c` and adding at most `c * b ^ k` at step `k`
 stays within the same geometric bound when `b ≥ 2`. -/
@@ -241,31 +234,22 @@ theorem exists_local_structural_bounds {K D : Type} [Field K] [Fintype D] [Decid
   have hd1 : depth + 1 ≤ A := hdp depth
   have hd0 : depth ≤ A := (Nat.le_succ depth).trans hd1
   -- Leaves, operations and map copies all add one batch per level.
-  have hLeaf' : iterLeafCountBound T.degrees depth ≤ C_leaf * A ^ 2 := by
-    refine le_trans (geometric_count_le (iterLeafCountBound T.degrees) h2B ?_ ?_ depth)
-      (Nat.mul_le_mul_left C_leaf hA2)
-    · simp [iterLeafCountBound, C_leaf]
-    intro k
-    rw [iterLeafCountBound, add_comm]
-    exact Nat.add_le_add_left (Nat.mul_le_mul (Nat.pow_le_pow_left hdivB k) (Nat.le_succ _)) _
-  have hOps' : iterOpsCountBound T.degrees depth ≤ C_ops * A ^ 2 := by
-    refine le_trans (geometric_count_le (iterOpsCountBound T.degrees) h2B ?_ ?_ depth)
-      (Nat.mul_le_mul_left C_ops hA2)
-    · simp [iterOpsCountBound, C_ops]
-    intro k
-    have h := Nat.mul_le_mul_right (blockOpsCountBound T.degrees) (Nat.pow_le_pow_left hdivB k)
-    have hpos := Nat.one_le_pow k B hBpos
-    rw [iterOpsCountBound]
-    dsimp only [C_ops]
-    rw [Nat.mul_add]
-    omega
-  have hMap' : blocksMapCountBound T.degrees depth ≤ C_map * A ^ 2 := by
-    refine le_trans (geometric_count_le (blocksMapCountBound T.degrees) h2B ?_ ?_ depth)
-      (Nat.mul_le_mul_left C_map hA2)
-    · simp [blocksMapCountBound]
-    intro k
-    rw [blocksMapCountBound]
-    exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hdivB k)) _
+  have geom (f : ℕ → ℕ) (c : ℕ) (h0 : f 0 ≤ c) (hs : ∀ k, f (k + 1) ≤ f k + B ^ k * c) :
+      f depth ≤ c * A ^ 2 :=
+    (geometric_count_le f h2B h0 hs depth).trans (Nat.mul_le_mul_left c hA2)
+  have hLeaf' : iterLeafCountBound T.degrees depth ≤ C_leaf * A ^ 2 :=
+    geom _ _ (by simp [iterLeafCountBound, C_leaf]) fun k => by
+      rw [iterLeafCountBound, add_comm]
+      exact Nat.add_le_add_left (Nat.mul_le_mul (Nat.pow_le_pow_left hdivB k) (Nat.le_succ _)) _
+  have hOps' : iterOpsCountBound T.degrees depth ≤ C_ops * A ^ 2 :=
+    geom _ _ (by simp [iterOpsCountBound, C_ops]) fun k => by
+      have h := Nat.mul_le_mul_right (blockOpsCountBound T.degrees) (Nat.pow_le_pow_left hdivB k)
+      have := Nat.one_le_pow k B hBpos
+      rw [iterOpsCountBound]; dsimp only [C_ops]; rw [Nat.mul_add]; omega
+  have hMap' : blocksMapCountBound T.degrees depth ≤ C_map * A ^ 2 :=
+    geom _ _ (by simp [blocksMapCountBound]) fun k => by
+      rw [blocksMapCountBound]
+      exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hdivB k)) _
   have hUnion' : unionLengthBound T depth W0 ≤ C_union * A ^ 3 * (W0.size + depth + 1) := by
     unfold unionLengthBound
     have hst := hStage depth W0
@@ -333,15 +317,14 @@ theorem exists_local_structural_bounds {K D : Type} [Field K] [Fintype D] [Decid
     have h1 : compileCeiling T depth W0 W0 + 1 ≤ (C_ceil + 1) * (A ^ 2 * (W0 + 1)) := by
       rw [Nat.succ_mul, ← Nat.mul_assoc]
       exact Nat.add_le_add hCeil' (Nat.mul_pos (Nat.one_le_pow 2 A hA1) (Nat.succ_pos W0))
-    calc _ ≤ (C_ops * A ^ 2) * (1024 * ((C_ceil + 1) * (A ^ 2 * (W0 + 1)))) :=
-          Nat.mul_le_mul hOps' (Nat.mul_le_mul_left 1024 h1)
+    calc _ ≤ (C_ops * A ^ 2) * (1024 * ((C_ceil + 1) * (A ^ 2 * (W0 + 1)))) := by gcongr
       _ = C_pad * A ^ 4 * (W0 + 1) := by dsimp only [C_pad]; ring
   have hCopy' : localCopyBound T depth W0 ≤ C_copy * A ^ 3 * (W0 + 1) := by
     unfold localCopyBound
     have h1 : T.fieldGrowth ^ depth * (W0 + 1) + 1 ≤ 2 * (A * (W0 + 1)) := by
       rw [two_mul]
       exact Nat.add_le_add (Nat.mul_le_mul_right _ hfgA) (Nat.mul_pos hA1 (Nat.succ_pos W0))
-    calc _ ≤ (C_map * A ^ 2) * (2 * (A * (W0 + 1))) := Nat.mul_le_mul hMap' h1
+    calc _ ≤ (C_map * A ^ 2) * (2 * (A * (W0 + 1))) := by gcongr
       _ = C_copy * A ^ 3 * (W0 + 1) := by dsimp [C_copy]; ring
   refine ⟨hLeaf'.trans ?_, hOps'.trans ?_, hMap'.trans ?_, hUnion'.trans ?_, hHead'.trans ?_,
     hCeil'.trans ?_, hPad'.trans ?_, hCopy'.trans ?_, hfgA, hdivA, hlayA, fun n => by

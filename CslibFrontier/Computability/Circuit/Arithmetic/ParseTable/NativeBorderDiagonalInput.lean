@@ -107,9 +107,7 @@ private theorem diagonalStore_inputs
       List.length_map, List.length_ofFn]
     omega
   have hStoreLen : store.serialize.length = 3 + 4 * program.length + store.fixed.length := by
-    rw [store.serialize_length]
-    change 3 + 4 * program.length + 2 * 0 + store.fixed.length = _
-    simp only [Nat.mul_zero, Nat.add_zero]
+    simpa [store, diagonalStore, Stored.appendColumnAdvice] using store.serialize_length
   have hCharge : program.length + (store.serialize.length + (h + 2)) ≤ budget := by
     unfold budget diagonalVerifierBudget
     omega
@@ -119,34 +117,27 @@ private theorem diagonalStore_inputs
     (by decide : 1 < 2 ^ 5).trans_le (Nat.pow_le_pow_right (by decide) hSmall)
   have hf : ∀ x ∈ store.fixed, Fits v x := by
     change ∀ x ∈ fixed ++ graphColumnAdviceWords B e, Fits v x
-    rw [List.forall_mem_append]
-    refine ⟨?_, graphColumnAdviceWords_fits B e (hRfit.of_le (by omega)) hOne⟩
+    refine List.forall_mem_append.mpr
+      ⟨?_, graphColumnAdviceWords_fits B e (hRfit.of_le (by omega)) hOne⟩
     simp only [fixed, seedWords, List.forall_mem_append, List.forall_mem_map,
       List.forall_mem_ofFn_iff]
-    refine ⟨?_, fun i _ => i.isLt, indexWords_fits param (Equiv.refl _) seed v hH hA⟩
-    have hWordsFit : Fits v words.length := hRfit.of_le (by omega)
-    exact List.forall_mem_append.mpr ⟨hSizes, List.forall_mem_singleton.mpr hWordsFit⟩
-  refine ⟨?_, ?_⟩
-  · change program.length + 0 + store.fixed.length ≤ budget
-    omega
-  · intro target input
-    have hInputLength : input.length = store.serialize.length + (h + 2) := by
-      simp only [input, description, List.length_append, List.length_ofFn]
-    have hLen : Fits v (0 + input.length) := hRfit.of_le (by omega)
-    have hIn : ∀ x ∈ input, Fits v x := by
-      apply Stored.description_fits store param target hStoreFit hSmall hOp _ hf hH hA
-      change ∀ x ∈ ([] : List (Fin (2 ^ (v + 1)) × Fin (2 ^ v))), Fits v x.1.val
-      simp
-    let advice := contiguousAdvice v 0 input hLen hIn
-    have haLen : advice.length = input.length := contiguousAdvice_length ..
-    refine ⟨advice, haLen, by omega, by omega, ?_, hIn, ?_, ?_, ?_⟩
-    · exact contiguousAdvice_addresses v 0 input hLen hIn
-    · rw [haLen]
-      apply List.ext_getElem <;> simp [advice, contiguousAdvice]
-    · unfold advice contiguousAdvice
-      rw [List.map_ofFn]
-      exact List.ofFn_get input
-    · exact (contiguousAdvice_memory v 0 input hLen hIn).trans (by simp)
+    exact ⟨List.forall_mem_append.mpr
+        ⟨hSizes, List.forall_mem_singleton.mpr (hRfit.of_le (by omega))⟩,
+      fun i _ => i.isLt, indexWords_fits param (Equiv.refl _) seed v hH hA⟩
+  refine ⟨by change program.length + 0 + store.fixed.length ≤ budget; omega, fun target => ?_⟩
+  intro input
+  have hInputLength : input.length = store.serialize.length + (h + 2) := by
+    simp only [input, description, List.length_append, List.length_ofFn]
+  have hLen : Fits v (0 + input.length) := hRfit.of_le (by omega)
+  have hIn : ∀ x ∈ input, Fits v x :=
+    Stored.description_fits store param target hStoreFit hSmall hOp
+      (by simp [store, diagonalStore, Stored.appendColumnAdvice]) hf hH hA
+  let advice := contiguousAdvice v 0 input hLen hIn
+  have haLen : advice.length = input.length := contiguousAdvice_length ..
+  refine ⟨advice, haLen, by omega, by omega, contiguousAdvice_addresses v 0 input hLen hIn, hIn,
+    by rw [haLen]; apply List.ext_getElem <;> simp [advice, contiguousAdvice],
+    by unfold advice contiguousAdvice; rw [List.map_ofFn]; exact List.ofFn_get input,
+    (contiguousAdvice_memory v 0 input hLen hIn).trans (by simp)⟩
 
 /-- The signed disagreement at a specified seed of the actual column. -/
 abbrev diagonalSeedDisagreement {q : ℕ} [Fact q.Prime] {k : Type} [Field k] [Finite k] [CharP k q]
@@ -238,14 +229,7 @@ theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (
   let X := n * R
   let param := counterIndex (n * 2) s n
   let h := counterSpan (n * 2) s n
-  let V' := ⌈20 * logb 2 ((n : ℝ) * (2 : ℝ) ^ ⌈(n : ℝ) ^ ρ⌉₊)⌉₊
-  have hV' : V' = V := by
-    unfold V' V R
-    push_cast
-    rfl
-  change 10 * space (s + n + V') ≤ R at hResource
-  rw [hV'] at hResource
-  change 10 * space M ≤ R at hResource
+  have hResource : 10 * space M ≤ R := by simpa [R, V, s, M] using hResource
   have hn : 4096 ≤ n := (Nat.le_add_right ..).trans ((Nat.le_add_right ..).trans hnThreshold)
   have hnM : n ≤ M := by dsimp only [M]; omega
   have hsM : s ≤ M := by dsimp only [M]; omega
@@ -291,32 +275,21 @@ theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (
   have hL : L ≤ 2 * X := by
     unfold L X
     rw [Fintype.card_fin]
-    calc
-      _ ≤ R * (2 * n) := Nat.mul_le_mul_left R (Nat.sub_le _ _)
-      _ = _ := by ring
+    nlinarith [Nat.sub_le (2 * n) 1]
   have hH : 2 * H ≤ 32 * X := by unfold H; omega
   have hHfit := hRoom.of_le hH
   have haFit := hRfit.of_le ha
   have hLfit : Fits V L := hRoom.of_le (by omega)
   obtain ⟨u, hu, seed, hH₀, ha₀, hL₀, hDisagree⟩ := he
   refine ⟨e, u, seed, hu, ⟨hH₀, ha₀, hL₀, hDisagree⟩, hDegree, hGrid, hDim, hAdvice,
-    hHfit, haFit.le, hLfit, ?_⟩
-  intro words hwords
+    hHfit, haFit.le, hLfit, fun words hwords => ?_⟩
   have hAll : 10 * budget M ≤ R := by unfold space at hResource; omega
   have hSizes : ∀ x ∈ [n, R, s, V, H, a, L], Fits V x := by
-    intro x hx
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-    rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · exact hXfit.of_le hnX
-    · exact hRfit
-    · exact hRfit.of_le (hsM.trans hRM)
-    · exact hRfit.of_le (show V ≤ R from (show V ≤ M by dsimp only [M]; omega).trans hRM)
-    · exact hRoom.of_le (by omega)
-    · exact haFit
-    · exact hLfit
-  have hSmall : 5 ≤ V := (by decide : 5 ≤ 40).trans hWord
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    rintro x (rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;>
+      exact hRoom.of_le (by dsimp only [M] at hRM; omega)
   exact diagonalStore_inputs (v := V) program extra words param seed B e hwords hParam hAdvice hAll
-    hSizes hOp hSmall hHfit haFit.le
+    hSizes hOp ((by decide : 5 ≤ 40).trans hWord) hHfit haFit.le
 
 /-- Compile the entry test at a prescribed Frobenius exponent. This keeps the exponent
 and graph of the diagonal seed while supplying the dimension and code bounds used to budget

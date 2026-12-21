@@ -86,13 +86,13 @@ private theorem growth_and_offset {A m : ℕ} (hm : 1 ≤ m) (hA : A ^ 40 ≤ 2 
   have ha : A ^ 800 ≤ m := by
     rw [show 800 = 40 * 20 by decide, pow_mul]
     exact (Nat.pow_le_pow_left hA _).trans hpow
-  constructor
-  · rw [one_div, Real.le_rpow_inv_iff_of_pos (by positivity) (by positivity) (by norm_num),
-      show (20 : ℝ) = ((20 : ℕ) : ℝ) by norm_num, Real.rpow_natCast]
-    exact_mod_cast hpow
-  · rw [one_div, Real.le_rpow_inv_iff_of_pos (by positivity) (by positivity) (by norm_num),
-      show (800 : ℝ) = ((800 : ℕ) : ℝ) by norm_num, Real.rpow_natCast]
-    exact_mod_cast ha
+  have le_inv {x k : ℕ} (hk : 0 < k) (h : x ^ k ≤ m) :
+      (x : ℝ) ≤ (m : ℝ) ^ (1 / (k : ℝ)) := by
+    rw [one_div, Real.le_rpow_inv_iff_of_pos (by positivity) (by positivity) (by positivity),
+      Real.rpow_natCast]
+    exact_mod_cast h
+  exact ⟨by simpa using le_inv (k := 20) (by decide) hpow,
+    by simpa using le_inv (k := 800) (by decide) ha⟩
 
 /-- Choose the structural constant and depth divisor before the border exponents.
 Every permitted clock leaves room for the local jobs, the records and the static tables. -/
@@ -174,12 +174,10 @@ theorem exists_localRoom_schedule {K D : Type} [Field K] [ScalarIndex K] [Fintyp
   refine ⟨hfl.1, hfl.2, fun b hb0 hb1 aux => ?_⟩
   intro U h clock kBus W0
   let root := clockRoot m
-  let padded := localPadded T depth W0
   let qDir := Nat.clog 2 (T.fieldGrowth ^ depth * (W0 + 1) + 1)
   let digits := m.log2
   obtain ⟨hTh, hDepth, hh2, hDeg2, _, hSuf, hAmp, hSav, hPort, _, hProf⟩ :=
     hSc m hfl.1 hfl.2 b hb0 hb1 aux
-  have hPortW : ((W0 + 1 : ℕ) : ℝ) ≤ (m : ℝ) ^ (8 : ℝ)⁻¹ := hPort
   set A := localGrowthBase T ^ depth
   have hA40 : A ^ 40 ≤ 2 ^ low := by
     have := localGrowthBase_pow_le T depth
@@ -187,63 +185,61 @@ theorem exists_localRoom_schedule {K D : Type} [Field K] [ScalarIndex K] [Fintyp
     exact this.trans hAmp
   obtain ⟨h2low, hA_real⟩ := growth_and_offset hm hA40
   have hApow : ∀ k : ℕ, (A ^ k : ℝ) ≤ (m : ℝ) ^ ((k : ℝ) / 800) := fun k => by
-    calc (A ^ k : ℝ) ≤ ((m : ℝ) ^ (1 / 800 : ℝ)) ^ k :=
-          pow_le_pow_left₀ (Nat.cast_nonneg _) hA_real k
+    calc (A ^ k : ℝ) ≤ ((m : ℝ) ^ (1 / 800 : ℝ)) ^ k := by gcongr
       _ = (m : ℝ) ^ ((k : ℝ) / 800) := by
-          rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
-          congr 1; ring
+          rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity), one_div_mul_eq_div]
   have growth := hStruct depth W0
   have hProd : (A : ℝ) * ((W0 + 1 : ℕ) : ℝ) ≤ (m : ℝ) ^ (1 / 8 + 1 / 800 : ℝ) := by
     rw [add_comm (1 / 8 : ℝ), Real.rpow_add hm0, one_div (8 : ℝ)]
-    exact mul_le_mul hA_real hPortW (by positivity) (by positivity)
-  have hScaled : A * (W0 + 1) ≤ m := by
-    apply (Nat.cast_le (α := ℝ)).mp
-    rw [Nat.cast_mul]
-    exact hProd.trans (Real.rpow_le_self_of_one_le hm1 (by norm_num))
+    exact mul_le_mul hA_real hPort (by positivity) (by positivity)
+  have hScaled : A * (W0 + 1) ≤ m :=
+    (Nat.cast_le (α := ℝ)).mp (by
+      rw [Nat.cast_mul]
+      exact hProd.trans (Real.rpow_le_self_of_one_le hm1 (by norm_num)))
   obtain ⟨hW0, hCapacity, hqDir_le⟩ := diagonal_dimension_bounds T hScaled
   have hSize : W0.size ≤ m.log2 + 1 :=
     Nat.size_le.mpr ((show W0 < m from hW0).trans Nat.lt_log2_self)
   have hDepth_le_log : depth ≤ m.log2 + 1 := by
     have h1 : logb 2 (m : ℝ) / (divisor : ℝ) ≤ logb 2 (m : ℝ) :=
       div_le_self (Real.logb_nonneg (by norm_num) hm1) (by exact_mod_cast hDiv)
-    have h2 : logb 2 (m : ℝ) < ((m.log2 + 1 : ℕ) : ℝ) := by
-      apply (Real.logb_lt_iff_lt_rpow (by norm_num : (1 : ℝ) < 2) hm0).mpr
-      rw [Real.rpow_natCast]
-      exact_mod_cast Nat.lt_log2_self (n := m)
+    have h2 : logb 2 (m : ℝ) < ((m.log2 + 1 : ℕ) : ℝ) :=
+      (Real.logb_lt_iff_lt_rpow (by norm_num : (1 : ℝ) < 2) hm0).mpr <| by
+        rw [Real.rpow_natCast]; exact_mod_cast Nat.lt_log2_self (n := m)
     exact Nat.ceil_le.mpr (h1.trans h2.le)
-  have hExpMono : ∀ {x y : ℝ}, x ≤ y → (m : ℝ) ^ x ≤ (m : ℝ) ^ y := fun hxy =>
-    Real.rpow_le_rpow_of_exponent_le hm1 hxy
-  have h2CT : 2 * (C_T : ℝ) ≤ K_job := by
-    have : 2 * C_T ≤ K_job :=
-      (Nat.mul_le_mul_right _ (by decide : 2 ≤ 5000)).trans
-        (Nat.le_mul_of_pos_right _ (by positivity))
-    exact_mod_cast this
+  have hExpMono : ∀ {x y : ℝ}, x ≤ y → (m : ℝ) ^ x ≤ (m : ℝ) ^ y :=
+    Real.rpow_le_rpow_of_exponent_le hm1
+  have hTableRoom : (603 * (C_T : ℝ) + 1800) * (m : ℝ) ^ (1 / 5 : ℝ) ≤
+      (m : ℝ) ^ (1 / 4 : ℝ) := by
+    refine le_trans (mul_le_mul_of_nonneg_right ?_ (by positivity)) hKM
+    unfold K_job
+    push_cast
+    nlinarith only [show (1 : ℝ) ≤ C_T by exact_mod_cast hCT1, Nat.cast_nonneg (α := ℝ) rV,
+      Nat.cast_nonneg (α := ℝ) (ScalarIndex.size K), Nat.cast_nonneg (α := ℝ) T.degree]
   have hQuarterM : (m : ℝ) ^ (1 / 4 : ℝ) ≤ m :=
     Real.rpow_le_self_of_one_le hm1 (by norm_num)
   -- The compiler, padding and copy counts use at most four powers of the same base.
   have small {x k : ℕ} (hk : k ≤ 4) (hx : x ≤ C_T * A ^ k * (W0 + 1)) :
       (x : ℝ) ≤ (C_T : ℝ) * (m : ℝ) ^ (1 / 5 : ℝ) := by
-    calc
-      (x : ℝ) ≤ (C_T : ℝ) * (A ^ k : ℝ) * ((W0 + 1 : ℕ) : ℝ) := by exact_mod_cast hx
-      _ ≤ (C_T : ℝ) * (m : ℝ) ^ ((k : ℝ) / 800) * (m : ℝ) ^ (8 : ℝ)⁻¹ :=
-        mul_le_mul (mul_le_mul_of_nonneg_left (hApow k) (Nat.cast_nonneg _)) hPortW
-          (Nat.cast_nonneg _) (by positivity)
+    calc (x : ℝ) ≤ (C_T : ℝ) * (A ^ k : ℝ) * ((W0 + 1 : ℕ) : ℝ) := by exact_mod_cast hx
+      _ ≤ (C_T : ℝ) * (m : ℝ) ^ ((k : ℝ) / 800) * (m : ℝ) ^ (8 : ℝ)⁻¹ := by
+          gcongr; exact hApow k
       _ ≤ (C_T : ℝ) * (m : ℝ) ^ (1 / 5 : ℝ) := by
-        rw [mul_assoc, ← Real.rpow_add hm0]
-        exact mul_le_mul_of_nonneg_left
-          (hExpMono (by linarith only [show (k : ℝ) ≤ 4 by exact_mod_cast hk])) (Nat.cast_nonneg _)
+          rw [mul_assoc, ← Real.rpow_add hm0]
+          exact mul_le_mul_of_nonneg_left
+            (hExpMono (by linarith only [show (k : ℝ) ≤ 4 by exact_mod_cast hk]))
+            (Nat.cast_nonneg _)
   have hRoom : 2 * ((C_T : ℝ) * (m : ℝ) ^ (1 / 5 : ℝ)) ≤ (m : ℝ) ^ (1 / 4 : ℝ) := by
     rw [← mul_assoc]
-    exact (mul_le_mul_of_nonneg_right h2CT (by positivity)).trans hKM
+    exact (mul_le_mul_of_nonneg_right (by linarith only [Nat.cast_nonneg (α := ℝ) C_T])
+      (by positivity)).trans hTableRoom
   have hQuarter := (le_mul_of_one_le_left (by positivity) (by norm_num : (1 : ℝ) ≤ 2)).trans hRoom
   have hCeilR := (small (by decide : 2 ≤ 4) growth.compile).trans hQuarter
   have hPad_15 := small le_rfl growth.padded
   have hPadR := hPad_15.trans hQuarter
   have hCopyLt : localCopyBound T depth W0 < 2 ^ digits := by
     have hTwice : 2 * localCopyBound T depth W0 ≤ m := by
-      have hle := mul_le_mul_of_nonneg_left (small (by decide : 3 ≤ 4) growth.copies)
-        (by norm_num : (0 : ℝ) ≤ 2)
-      exact_mod_cast hle.trans (hRoom.trans hQuarterM)
+      exact_mod_cast (mul_le_mul_of_nonneg_left (small (by decide : 3 ≤ 4) growth.copies)
+        (by norm_num : (0 : ℝ) ≤ 2)).trans (hRoom.trans hQuarterM)
     have hlt := Nat.lt_log2_self (n := m)
     rw [pow_succ'] at hlt
     exact Nat.lt_of_mul_lt_mul_left (hTwice.trans_lt hlt)
@@ -253,8 +249,8 @@ theorem exists_localRoom_schedule {K D : Type} [Field K] [ScalarIndex K] [Fintyp
     have hq : 2 ^ qDir ≤ 2 * (A * (W0 + 1) + 1) :=
       (Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero _)).trans
         (Nat.mul_le_mul_left _ (Nat.succ_le_succ (Nat.mul_le_mul_right _ growth.field)))
-    have hcast := (Nat.cast_le (α := ℝ)).mpr hq
-    rw [Nat.cast_mul, Nat.cast_add, Nat.cast_mul, Nat.cast_one, Nat.cast_ofNat] at hcast
+    have hcast : ((2 ^ qDir : ℕ) : ℝ) ≤ 2 * ((A : ℝ) * ((W0 + 1 : ℕ) : ℝ) + 1) := by
+      exact_mod_cast hq
     linarith only [hcast, hProd, Real.one_le_rpow hm1
       (by norm_num : (0 : ℝ) ≤ 1 / 8 + 1 / 800)]
   have hdivR := ((Nat.cast_le (α := ℝ)).mpr growth.divisor_le).trans hA_real
@@ -262,23 +258,16 @@ theorem exists_localRoom_schedule {K D : Type} [Field K] [ScalarIndex K] [Fintyp
     growth.halo growth.head
   have hBaseR := diagonal_base_length T hm1 hdivR hLog1 hWc_m
     (Nat.cast_le.mp (hPadR.trans hQuarterM)) hqDir_le hHdr hHeadR
-  have hTableRoom : (603 * (C_T : ℝ) + 1800) * (m : ℝ) ^ (1 / 5 : ℝ) ≤
-      (m : ℝ) ^ (1 / 4 : ℝ) := by
-    refine le_trans (mul_le_mul_of_nonneg_right ?_ (by positivity)) hKM
-    unfold K_job
-    push_cast
-    nlinarith only [show (1 : ℝ) ≤ C_T by exact_mod_cast hCT1, Nat.cast_nonneg (α := ℝ) rV,
-      Nat.cast_nonneg (α := ℝ) (ScalarIndex.size K), Nat.cast_nonneg (α := ℝ) T.degree]
-  have hh_le : h ≤ wc + 1 := (Nat.le_add_right h low).trans hProf.clockWidth
   have hPad := le_clockRoot_pow_ten hPadR
-  refine ⟨hTh, hDepth, hh2, hDeg2, hSuf, hSav, hProf, ?_, ?_⟩
-  · exact ⟨le_clockRoot_pow_ten hCeilR, le_clockRoot_pow m, hPad, h2low_root,
+  exact ⟨hTh, hDepth, hh2, hDeg2, hSuf, hSav, hProf,
+    ⟨le_clockRoot_pow_ten hCeilR, le_clockRoot_pow m, hPad, h2low_root,
       diagonal_job_budget T hm1 hCT1 h2low hWc_m hdivR hUnionR hPad hPad_15 hBaseR
-        hLog1 hqDir_le h2qDirR hKM hSqrt hCloc⟩
-  · exact ⟨hDepth_le_log, hSize, hCapacity, hqDir_le, hCopyLt, hUnionR, hBaseR,
+        hLog1 hqDir_le h2qDirR hKM hSqrt hCloc⟩,
+    ⟨hDepth_le_log, hSize, hCapacity, hqDir_le, hCopyLt, hUnionR, hBaseR,
       diagonal_table_bound hm1 hfl.2 growth.layouts
-        ((growth.outputs h).trans (Nat.mul_le_mul_right A hh_le))
-        (hApow 2) hBaseR hUnionR hTableRoom⟩
+        ((growth.outputs h).trans (Nat.mul_le_mul_right A
+          ((Nat.le_add_right h low).trans hProf.clockWidth)))
+        (hApow 2) hBaseR hUnionR hTableRoom⟩⟩
 
 /-- The short clock bounds both the record count and the number of vertices. -/
 theorem diagonal_clock_parts {J X Y G Rc E wc extra clock : ℕ} (hX : 1 ≤ X)
@@ -321,22 +310,16 @@ theorem diagonal_schedule_time_le
         h * 2 ^ h * (DecisionRoot.ticksPerPosition T iDec tDec perDec W0 + C_adm + wc + 1) +
         G + Rc + E * qDir + 1) ≤ clock / 4 := by
     intro outB J E G
-    have hJ_le : J ≤ h * 2 ^ h := by
-      have hj := outputBases_mul_two_pow_le T v depth r h
-      rwa [hr] at hj
+    have hJ_le : J ≤ h * 2 ^ h := by simpa only [hr] using outputBases_mul_two_pow_le T v depth r h
     have hStageB : stageBits T W0 ≤ m.log2 + 1 + T.fieldGrowth + 10 :=
       (stageBits_le_size_add T W0).trans (by omega)
     have hG_le : G ≤ (h * 2 ^ h) * (2 * (guessUnit T + indexUnit T) *
         (m.log2 + 1 + T.fieldGrowth + growthBits T + 10)) := by
       have hg := guessBitCharge_le T v r depth h W0
-      rw [hr] at hg
-      calc G ≤ h * 2 ^ h * (2 * (guessUnit T + indexUnit T)) * (stageBits T W0 + growthBits T) := hg
-        _ = h * 2 ^ h * (2 * (guessUnit T + indexUnit T) * (stageBits T W0 + growthBits T)) := by
-            ring
-        _ ≤ _ := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (by omega))
+      rw [hr, Nat.mul_assoc (h * 2 ^ h)] at hg
+      exact hg.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (by omega)))
     have hE_le : E ≤ (h * 2 ^ h) * T.degree := by
-      have h1 : E = J * T.degree := by dsimp only [E, J]; ring
-      rw [h1]; exact Nat.mul_le_mul_right _ hJ_le
+      simpa only [E, J, mul_right_comm] using Nat.mul_le_mul_right T.degree hJ_le
     have hTppW : DecisionRoot.ticksPerPosition T iDec tDec perDec W0 ≤
         C_tpp * (m.log2 + 1 + T.fieldGrowth + 11) :=
       (hTpp W0).trans (Nat.mul_le_mul_left C_tpp (by omega))

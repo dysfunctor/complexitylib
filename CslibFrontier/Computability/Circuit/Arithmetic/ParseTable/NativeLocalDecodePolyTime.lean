@@ -195,18 +195,12 @@ namespace SelectorMap.Small
 
 variable {S T : ℕ} {d : SelectorMap}
 
-theorem mono (h : d.Small S) (hST : S ≤ T) : d.Small T where
-  copies := h.copies.trans hST
-  headerBits := h.headerBits.trans hST
-  selectors := h.selectors.trans hST
-  anchor := h.anchor.trans hST
-  widths := h.widths.trans hST
-  checks := h.checks.trans hST
-  table := h.table.trans hST
-  supplyLength := h.supplyLength.trans hST
-  demandLength := h.demandLength.trans hST
-  supply l hl := (h.supply l hl).mono hST
-  demand l hl := (h.demand l hl).mono hST
+theorem mono (h : d.Small S) (hST : S ≤ T) : d.Small T := by
+  cases h
+  constructor
+  all_goals first
+    | exact le_trans (by assumption) hST
+    | exact fun l hl => (by assumption : ∀ l ∈ _, SrcsSmall S l) l hl |>.mono hST
 
 /-- Substituting sources keeps a map small, when the substituted sources are small. -/
 theorem subst (h : d.Small S) {f : Src → Src}
@@ -226,23 +220,16 @@ end SelectorMap.Small
 
 namespace LocalRecipe
 
-theorem Small.mono {S T : ℕ} {R : LocalRecipe} (h : R.Small S) (hST : S ≤ T) : R.Small T where
-  hidden := h.hidden.trans hST
-  fieldsLength := h.fieldsLength.trans hST
-  oldOutLength := h.oldOutLength.trans hST
-  mapsLength := h.mapsLength.trans hST
-  fields l hl := (h.fields l hl).mono hST
-  oldOut l hl := (h.oldOut l hl).mono hST
-  maps d hd := (h.maps d hd).mono hST
+theorem Small.mono {S T : ℕ} {R : LocalRecipe} (h : R.Small S) (hST : S ≤ T) : R.Small T := by
+  cases h
+  constructor
+  all_goals first
+    | exact le_trans (by assumption) hST
+    | exact fun l hl => ((by assumption : ∀ l ∈ _, SrcsSmall S l) l hl).mono hST
+    | exact fun d hd => ((by assumption : ∀ d ∈ R.maps, SelectorMap.Small S d) d hd).mono hST
 
-theorem small_empty (S : ℕ) : empty.Small S where
-  hidden := Nat.zero_le _
-  fieldsLength := Nat.zero_le _
-  oldOutLength := Nat.zero_le _
-  mapsLength := Nat.zero_le _
-  fields _ h := by simp [empty] at h
-  oldOut _ h := by simp [empty] at h
-  maps _ h := by simp [empty] at h
+theorem small_empty (S : ℕ) : empty.Small S := by
+  constructor <;> simp [empty]
 
 /-- The lower recipe at any owner of small recipes is small. -/
 theorem small_lowerAt {S : ℕ} {Ra : List LocalRecipe} (h : ∀ R ∈ Ra, R.Small S) (i : ℕ) :
@@ -270,18 +257,13 @@ theorem small_identity {S fields width : ℕ} (hf : fields ≤ S) (hw : width �
   fieldsLength := by simpa using hf
   oldOutLength := by simpa using hS
   mapsLength := Nat.zero_le _
-  fields l hl := by
-    rw [identity, List.mem_replicate] at hl
-    rw [hl.2]
-    exact SrcsSmall.nil S
-  oldOut l hl := by
-    simp only [identity, List.mem_singleton] at hl
-    subst hl
+  fields l hl := (List.mem_replicate.mp hl).2 ▸ SrcsSmall.nil S
+  oldOut := by
+    rintro l hl
+    rcases List.mem_singleton.mp hl with rfl
     refine ⟨by simpa using hw, fun s hs => ?_⟩
-    simp only [List.mem_map, List.mem_range] at hs
-    obtain ⟨i, hi, rfl⟩ := hs
-    simp only [Src.idx]
-    omega
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hs
+    exact le_trans (Nat.le_of_lt (List.mem_range.mp hi)) hw
   maps _ h := by simp [identity] at h
 
 /-! #### Composition -/
@@ -378,13 +360,11 @@ theorem length_resolve_le (fields : List (List Piece)) (p : Piece) :
 
 theorem idx_le_of_mem_direct {p : Piece} {s : Src} (h : s ∈ p.direct) :
     s.idx ≤ (ePiece p).length := by
-  rcases p with ⟨off, w⟩ | ⟨off, w⟩ | w | ⟨ks, off, w⟩
-  · obtain ⟨i, hi, rfl⟩ := by simpa [Piece.direct] using h
-    simp [Src.idx, ePiece_apply, ePiece_toSum]; omega
-  · obtain ⟨i, hi, rfl⟩ := by simpa [Piece.direct] using h
-    simp [Src.idx, ePiece_apply, ePiece_toSum]; omega
-  · rw [(List.mem_replicate.mp h).2]; exact Nat.zero_le _
-  · simp [Piece.direct] at h
+  cases p <;> simp only [Piece.direct, List.mem_map, List.mem_range, List.mem_replicate,
+    List.not_mem_nil] at h
+  · obtain ⟨i, hi, rfl⟩ := h; simp [Src.idx, ePiece_apply, ePiece_toSum]; omega
+  · obtain ⟨i, hi, rfl⟩ := h; simp [Src.idx, ePiece_apply, ePiece_toSum]; omega
+  · rcases h with ⟨-, rfl⟩; exact Nat.zero_le _
 
 theorem length_fieldSrc_le (fields : List (List Piece)) (pieces : List Piece) :
     (fieldSrc fields pieces).length ≤ (encList ePiece pieces).length := by
@@ -428,68 +408,46 @@ theorem srcsSmall_fieldSrc {fields : List (List Piece)} {pieces : List Piece} {P
     (fun _ hf _ hp => ((length_le_encList_of_mem _ hp).trans
       (length_le_encList_of_mem _ hf)).trans hF) hs⟩
 
-private theorem unary_le {n P : ℕ} (h : (encUnary n).length ≤ P) : n ≤ P := by
-  simpa only [encUnary_apply, List.length_replicate] using h
-
 private theorem small_supply {fields : List (List Piece)} {P : ℕ}
     (hF : (eFieldPieces fields).length ≤ P) (supply : List ℕ) :
     ∀ l ∈ supply.map (fun k => fieldSrc fields (fields.getD k [])), SrcsSmall P l := by
-  intro l hl
-  obtain ⟨k, _, rfl⟩ := List.mem_map.mp hl
+  rintro _ h
+  obtain ⟨k, _, rfl⟩ := List.mem_map.mp h
   exact srcsSmall_fieldSrc ((length_getD_le fields k).trans hF) hF
 
 /-- The selector map of a map specification is small. -/
 theorem MapSpec.small_toSelectorMap {fields : List (List Piece)} {d : MapSpec} {P : ℕ}
     (hd : (eMapSpec d).length ≤ P) (hF : (eFieldPieces fields).length ≤ P) :
-    (d.toSelectorMap fields).Small P where
-  copies := unary_le ((eMapSpec_copies_length_le d).trans hd)
-  headerBits := unary_le ((eMapSpec_headerBits_length_le d).trans hd)
-  selectors := unary_le ((eMapSpec_selectors_length_le d).trans hd)
-  anchor := unary_le ((eMapSpec_anchor_length_le d).trans hd)
-  widths := (eMapSpec_widths_length_le d).trans hd
-  checks := (eMapSpec_checks_length_le d).trans hd
-  table := (eMapSpec_table_length_le d).trans hd
-  supplyLength := by
-    simp only [MapSpec.toSelectorMap, List.length_map]
-    exact ((length_le_length_encList encUnary d.supply).trans
-      (eMapSpec_supply_length_le d)).trans hd
-  demandLength := by
-    simp only [MapSpec.toSelectorMap, List.length_map, List.length_range]
-    exact unary_le ((eMapSpec_copies_length_le d).trans hd)
-  supply := small_supply hF d.supply
-  demand l hl := by
-    simp only [MapSpec.toSelectorMap, List.mem_map, List.mem_range] at hl
-    obtain ⟨i, -, rfl⟩ := hl
-    have hsrc := srcsSmall_fieldSrc (pieces := fields.getD d.demand [])
-      ((length_getD_le fields _).trans hF) hF
-    exact ⟨(List.length_take_le ..).trans (unary_le ((eMapSpec_chunk_length_le d).trans hd)),
-      fun s hs => hsrc.2 s (List.mem_of_mem_drop (List.mem_of_mem_take hs))⟩
+    (d.toSelectorMap fields).Small P := by
+  have := length_le_length_encList encUnary d.supply
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, small_supply hF d.supply, ?_⟩
+  all_goals try first
+    | enc_len [eMapSpec_apply] at hd ⊢
+    | (simp only [MapSpec.toSelectorMap, List.length_map, List.length_range];
+        enc_len [eMapSpec_apply] at hd ⊢)
+  intro l hl
+  simp only [MapSpec.toSelectorMap, List.mem_map, List.mem_range] at hl
+  obtain ⟨i, -, rfl⟩ := hl
+  have hsrc := srcsSmall_fieldSrc (pieces := fields.getD d.demand [])
+    ((length_getD_le fields _).trans hF) hF
+  exact ⟨(List.length_take_le ..).trans (by enc_len [eMapSpec_apply] at hd ⊢),
+    fun s hs => hsrc.2 s (List.mem_of_mem_drop (List.mem_of_mem_take hs))⟩
 
 /-- The selector map of a map specification with output pieces is small. -/
 theorem CopyMapSpec.small_toSelectorMap {fields : List (List Piece)} {d : CopyMapSpec} {P : ℕ}
     (hd : (eCopyMapSpec d).length ≤ P) (hF : (eFieldPieces fields).length ≤ P) :
-    (d.toSelectorMap fields).Small P where
-  copies := unary_le ((eCopyMapSpec_copies_length_le d).trans hd)
-  headerBits := unary_le ((eCopyMapSpec_headerBits_length_le d).trans hd)
-  selectors := unary_le ((eCopyMapSpec_selectors_length_le d).trans hd)
-  anchor := unary_le ((eCopyMapSpec_anchor_length_le d).trans hd)
-  widths := (eCopyMapSpec_widths_length_le d).trans hd
-  checks := (eCopyMapSpec_checks_length_le d).trans hd
-  table := (eCopyMapSpec_table_length_le d).trans hd
-  supplyLength := by
-    simp only [CopyMapSpec.toSelectorMap, List.length_map]
-    exact ((length_le_length_encList encUnary d.supply).trans
-      (eCopyMapSpec_supply_length_le d)).trans hd
-  demandLength := by
-    simp only [CopyMapSpec.toSelectorMap, List.length_map]
-    exact ((length_le_length_encList (encList ePiece) d.demand).trans
-      (eCopyMapSpec_demand_length_le d)).trans hd
-  supply := small_supply hF d.supply
-  demand l hl := by
-    simp only [CopyMapSpec.toSelectorMap, List.mem_map] at hl
-    obtain ⟨pieces, hp, rfl⟩ := hl
-    exact srcsSmall_fieldSrc (((length_le_encList_of_mem _ hp).trans
-      (eCopyMapSpec_demand_length_le d)).trans hd) hF
+    (d.toSelectorMap fields).Small P := by
+  have := length_le_length_encList encUnary d.supply
+  have := length_le_length_encList (encList ePiece) d.demand
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, small_supply hF d.supply, ?_⟩
+  all_goals try first
+    | enc_len [eCopyMapSpec_apply, eFieldPieces] at hd ⊢
+    | (simp only [CopyMapSpec.toSelectorMap, List.length_map];
+        enc_len [eCopyMapSpec_apply, eFieldPieces] at hd ⊢)
+  intro l hl
+  obtain ⟨pieces, hp, rfl⟩ := List.mem_map.mp hl
+  exact srcsSmall_fieldSrc (((length_le_encList_of_mem _ hp).trans
+    (eCopyMapSpec_demand_length_le d)).trans hd) hF
 
 /-- Both kinds of stage resolve their fields and outputs identically.
 Only the encoding and interpretation of each selector map depend on the stage. -/
@@ -509,22 +467,16 @@ private theorem small_stage {α : Type} (enc : α ↪ List Bool)
     simp only [bits, length_encProd, encUnary_apply, List.length_replicate]
     omega
   obtain ⟨hH, hF, hM, hO⟩ := parts
-  refine ⟨hH, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [List.length_map]
-    exact (length_le_length_encList (encList ePiece) fields).trans hF
-  · rw [List.length_map]
-    exact (length_le_length_encList (encList ePiece) oldOut).trans hO
-  · rw [List.length_map]
-    exact (length_le_length_encList enc maps).trans hM
-  · intro l hl
-    obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hl
-    exact srcsSmall_fieldSrc ((length_le_encList_of_mem _ hf).trans hF) hF
-  · intro l hl
-    obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hl
-    exact srcsSmall_fieldSrc ((length_le_encList_of_mem _ hf).trans hO) hF
-  · intro d hd
-    obtain ⟨d', hd', rfl⟩ := List.mem_map.mp hd
-    exact hresolve d' ((length_le_encList_of_mem _ hd').trans hM) hF
+  refine ⟨hH,
+    by simpa using (length_le_length_encList (encList ePiece) fields).trans hF,
+    by simpa using (length_le_length_encList (encList ePiece) oldOut).trans hO,
+    by simpa using (length_le_length_encList enc maps).trans hM,
+    List.forall_mem_map.mpr fun f hf =>
+      srcsSmall_fieldSrc ((length_le_encList_of_mem _ hf).trans hF) hF,
+    List.forall_mem_map.mpr fun f hf =>
+      srcsSmall_fieldSrc ((length_le_encList_of_mem _ hf).trans hO) hF,
+    List.forall_mem_map.mpr fun d hd =>
+      hresolve d ((length_le_encList_of_mem _ hd).trans hM) hF⟩
 
 /-- **The recipe of stage data is small**, at the length of its encoding. -/
 theorem StageData.small_recipe (D : StageData) : D.recipe.Small (eStageData D).length :=
@@ -580,19 +532,12 @@ theorem StackInv.push {S : ℕ} {c : List TOp} {st : List LocalRecipe} (h : Stac
     StackInv S (c ++ [o]) (L :: st) where
   length := by simpa using h.length
   hidden := by
-    have := hL.hidden
-    have := h.hidden
-    simp only [List.map_cons, List.sum_cons, opsWeight_append_singleton]
-    omega
+    simpa only [List.map_cons, List.sum_cons, opsWeight_append_singleton, Nat.add_comm] using
+      Nat.add_le_add h.hidden hL.hidden
   maps := by
-    have := hL.mapsLength
-    have := h.maps
-    simp only [List.map_cons, List.sum_cons, opsWeight_append_singleton]
-    omega
-  small R hR := by
-    rcases List.mem_cons.1 hR with rfl | hR
-    · exact hL.mono hS
-    · exact h.small R hR
+    simpa only [List.map_cons, List.sum_cons, opsWeight_append_singleton, Nat.add_comm] using
+      Nat.add_le_add h.maps hL.mapsLength
+  small R hR := (List.mem_cons.1 hR).elim (fun hr => hr ▸ hL.mono hS) (h.small R)
 
 private theorem small_lookup_leaf {α : Type} (enc : α ↪ List Bool) (recipe : α → LocalRecipe)
     (hSmall : ∀ D, (recipe D).Small (enc D).length) {B : ℕ} (alts : List (List ℕ × α))
