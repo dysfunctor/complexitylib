@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOrderedBundleTable
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcKeyCache
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcRank
 import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.ExactNotation
+import CslibFrontier.Computability.WordRAM.RecordScan
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -21,6 +23,41 @@ that physical destination. The output has one word per actual arc.
 -/
 
 public section
+
+namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
+
+open Geometry PlacementTable
+
+variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
+  {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
+
+/-- The native rank query gives the numerical offset in the reindexed physical fiber. -/
+private theorem rankAt_exec {w table keys : ℕ} (v : Fin (bundleCount n j r)) (x : WordRAM.Data 10)
+    (e : {u // step.arcGroup u = v}) :
+    let len := bundleStride j
+    let item := sourceAt step.arcGroup step.card_arcGroup v
+    let base := table + 2 * (v.val * len)
+    x.regs 0 = base → x.regs 1 = keys → x.regs 2 = len → x.regs 3 = step.recordComparison v e.val →
+    (∀ h : Fin len, x.mem (table + 2 * (v.val * len + h.val) + 1) = (item h).val.val) →
+    (∀ u : Fin (arcCount n j r), x.mem (keys + u.val) = step.recordComparison (step.arcGroup u) u) →
+    WordRAM.Fits w (base + 2 * len) → WordRAM.Fits w (keys + arcCount n j r) →
+    ∃ y, WordRAM.ExecWithin w NativeRank.scan x y (13 * len + 6) ∧ y.mem = x.mem ∧
+      y.regs NativeRank.rank = ((step.orderedAt v).symm e).val := by
+  obtain ⟨b, rfl⟩ := (bundleNumber n j r).surjective v
+  intro len item base rb rk rl rt rows cached room keyRoom
+  have row (h : Fin len) : x.mem (base + 2 * h.val + 1) = (item h).val.val := by
+    simpa only [base, Nat.mul_add, ← Nat.add_assoc] using rows h
+  obtain ⟨y, run, mem, value⟩ := NativeRank.physical_exec step b x item e rb rk rl rt row
+    (fun h => by rw [cached, (item h).property]) room keyRoom
+  refine ⟨y, run, mem, value.trans ?_⟩
+  have agree (b' : _) (eq : b' = b) (e' : {u // step.arcGroup u = bundleNumber n j r b'})
+      (he : e'.val = e.val) : ((step.orderedBundle b).symm e).val =
+        ((step.orderedBundle b').symm e').val := by
+    subst b'
+    rw [Subtype.ext he]
+  exact agree _ ((bundleNumber n j r).symm_apply_apply b) _ rfl
+
+end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeOrdered
 
@@ -79,12 +116,11 @@ private theorem emit {w table cache base : ℕ}
     (∀ a : Fin len, x.mem (table + 2 * (v.val * len + a.val) + 1) = (item a).val.val) →
     (∀ u : Fin (arcCount n j r),
       x.mem (cache + u.val) = step.recordComparison (step.arcGroup u) u) →
-    (∀ u < arcCount n j r, Fits w (x.mem (cache + u))) →
     table + 2 * total ≤ base → cache + arcCount n j r ≤ base → Fits w (base + total) →
-    Fits w 2 → ∃ y, ExecWithin w body x y (13 * len + 22) ∧ y.regs cursor = i + 1 ∧
+    ∃ y, ExecWithin w body x y (13 * len + 22) ∧ y.regs cursor = i + 1 ∧
       Layout table cache len total base y ∧
       y.mem = Function.update x.mem (base + (v.val * len + target.val)) (item h).val.val := by
-  intro len total item target i idx layout rows cached words before beforeKeys fit fitTwo
+  intro len total item target i idx layout rows cached before beforeKeys fit
   obtain ⟨rt, rk, rl, rn, rb, ro, rtwo⟩ := layout
   let off := v.val * len
   have lenPos : 0 < len := Nat.zero_lt_of_lt h.isLt
@@ -98,7 +134,7 @@ private theorem emit {w table cache base : ℕ}
     have := Nat.le_mul_of_pos_right v.val lenPos; change v.val * len + len ≤ total at tail; omega)
   have cap (k : ℕ) (hk : k ≤ base + total) := fit.of_le hk
   have fu : (item h).val.val < arcCount n j r := (item h).val.isLt
-  have keyFit := words _ fu
+  have keyFit := fit.of_le (show cache + (item h).val.val ≤ base + total by omega)
   have read : x.mem (table + 2 * i + 1) = (item h).val.val := rows h
   have keyAt : x.mem (cache + (item h).val.val) = step.recordComparison v (item h).val := by
     rw [cached, (item h).property]
@@ -110,9 +146,9 @@ private theorem emit {w table cache base : ℕ}
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, idx, ⟨rt, rk, rl, rn, rb, ro, rtwo⟩⟩
   obtain ⟨z, prepRun, zm, sl, sc, cnt, want, original, blockAt, iz, cfg⟩ := prep
   have q := step.rankAt_exec v (z.comap bank) (item h) sl sc cnt want
-    (fun a => zm ▸ rows a) (fun u => zm ▸ cached u) (fun u lt => zm ▸ words u lt)
+    (fun a => zm ▸ rows a) (fun u => zm ▸ cached u)
     (fit.of_le (by change table + 2 * off + 2 * len ≤ _; omega))
-    (fit.of_le (by omega)) fitTwo
+    (fit.of_le (by omega))
   obtain ⟨a, query, ⟨mem, rankAt⟩, keep⟩ := ExecWithin.rename_post (Fin.castAdd_injective 10 11) q
   have held (k : Fin 21) (hi : 10 ≤ k.val := by decide) : a.regs k = z.regs k :=
     keep k (fun b eq => by have e := congrArg Fin.val eq; change b.val = k.val at e; omega)
@@ -148,40 +184,30 @@ theorem exec {w table cache base : ℕ} (x : Data 21) :
     (∀ u : Fin (arcCount n j r),
       x.mem (cache + u.val) = step.recordComparison (step.arcGroup u) u) →
     table + 2 * total ≤ base → cache + arcCount n j r ≤ base → Fits w (base + total) →
-    Fits w (2 * arcCount n j r) → Fits w 2 →
+    Fits w 2 →
     ∃ y, ExecWithin w code x y ((13 * len + 24) * total + 5) ∧
       (∀ (v : Fin (bundleCount n j r)) (h : Fin len),
         y.mem (base + (v.val * len + h.val)) = ((step.orderedAt v) h).val.val) ∧
       ∀ z, z < base ∨ base + total ≤ z → y.mem z = x.mem z := by
-  intro len total rt rk rl rn rb rows cached before beforeKeys room keyBound twoFits
+  intro len total rt rk rl rn rb rows cached before beforeKeys room twoFits
   have oneFits := twoFits.of_le (by decide : 1 ≤ 2)
   have init : ∃ a, ExecWithin w setup x a 3 ∧ a.mem = x.mem ∧ a.regs cursor = 0 ∧
       Layout table cache len total base a := by
     wram_exec [setup, oneFits, twoFits]
     exact ⟨rfl, rfl, ⟨rt, rk, rl, rn, rb, rfl, rfl⟩⟩
   obtain ⟨a, initRun, am, start, cfg⟩ := init
-  apply Exists.elim (scatterWords (ticks := 13 * len + 22) cursor size body step.orderedDestination
-    (fun i => (step.gatheredArc i).val) (Layout table cache len total base) a start cfg
-    (fun _ l => l.totAt) ?_)
-  · rintro y ⟨run, _, written, frame⟩
-    have clock : 3 + ((13 * len + 24) * total + 2) ≤ (13 * len + 24) * total + 5 := by omega
-    refine ⟨y, (initRun.seq run).mono clock, ?_, fun z hz => (frame z hz).trans (congrFun am z)⟩
-    intro v h
-    let order := step.orderedAt v
-    let item := sourceAt step.arcGroup step.card_arcGroup v
-    let k := item.symm (order h)
-    have eq := written (finProdFinEquiv (v, k))
-    simp only [orderedDestination, gatheredArc_pair, Equiv.trans_apply, Equiv.symm_apply_apply,
-      Equiv.prodCongrRight_apply] at eq
-    change y.mem (base + (((order.symm (item k)).val) + len * v.val)) = (item k).val.val at eq
-    rw [show item k = order h from item.apply_symm_apply _, order.symm_apply_apply] at eq
-    simpa only [Nat.add_comm h.val, Nat.mul_comm len] using eq
-  · intro z i idx layout frame
+  have flat (v : Fin (bundleCount n j r)) (k : Fin len) :
+      (finProdFinEquiv (v, k)).val = v.val * len + k.val := by
+    change k.val + len * v.val = _; ac_rfl
+  obtain ⟨y, run, _, _, written, frame⟩ := ExecWithin.loop_scatterRows (ticks := 13 * len + 22)
+    body cursor size a base step.orderedDestination (fun i => ![(step.gatheredArc i).val])
+    (Layout table cache len total base) cfg start (fun _ l => l.totAt) (by
+    intro i z idx layout frame
     obtain ⟨⟨v,h⟩, rfl⟩ := finProdFinEquiv.surjective i
-    have ord : (finProdFinEquiv (v,h)).val = v.val * len + h.val := by
-      change h.val + len * v.val = _; ac_rfl
+    have ord := flat v h
     have iz := idx.trans ord
-    have old (k : ℕ) (hk : k < base) : z.mem k = x.mem k := (frame k hk).trans (congrFun am k)
+    have old (k : ℕ) (hk : k < base) : z.mem k = x.mem k :=
+      (frame k (.inl hk)).trans (congrFun am k)
     have key (u : Fin (arcCount n j r)) : z.mem (cache + u.val) =
         step.recordComparison (step.arcGroup u) u := by
       rw [old _ ((Nat.add_lt_add_left u.isLt _).trans_le beforeKeys), cached]
@@ -193,14 +219,23 @@ theorem exec {w table cache base : ℕ} (x : Data 21) :
       omega
     obtain ⟨y, run, done, lay, mem⟩ := emit step v h z iz layout (fun k => by
       rw [old _ (inside k), read]) key
-      (fun u hu => by rw [key ⟨u, hu⟩]; exact (step.recordComparison_lt _ _).trans keyBound)
-      before beforeKeys room twoFits
-    refine ⟨y, run, done.trans (congrArg (· + 1) ord.symm), lay, ?_⟩
-    simp only [orderedDestination, gatheredArc_pair, Equiv.trans_apply, Equiv.symm_apply_apply,
-      Equiv.prodCongrRight_apply]
-    convert mem using 1
-    congr 2
-    change _ + len * v.val = v.val * len + _
-    ac_rfl
+      before beforeKeys room
+    refine ⟨y, run, lay, done.trans (congrArg (· + 1) ord.symm), ?_⟩
+    rw [orderedDestination_pair, gatheredArc_pair, Nat.one_mul]
+    rw [flat]
+    exact mem)
+  rw [Nat.one_mul] at frame
+  have clock : 3 + ((13 * len + 24) * total + 2) ≤ (13 * len + 24) * total + 5 := by omega
+  refine ⟨y, (initRun.seq run).mono clock, ?_, fun z hz => (frame z hz).trans (congrFun am z)⟩
+  intro v h
+  let order := step.orderedAt v
+  let item := sourceAt step.arcGroup step.card_arcGroup v
+  let k := item.symm (order h)
+  have eq := written (finProdFinEquiv (v, k)) 0
+  simp only [orderedDestination_pair, gatheredArc_pair, Nat.one_mul, Fin.val_zero, Nat.add_zero,
+    Matrix.cons_val_zero, flat] at eq
+  change y.mem (base + (v.val * len + (order.symm (item k)).val)) = (item k).val.val at eq
+  rw [show item k = order h from item.apply_symm_apply _, order.symm_apply_apply] at eq
+  exact eq
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeOrdered

@@ -7,10 +7,14 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordAddressStream
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordAddresses
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordAddressStream
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafBatch
-public import CslibFrontier.Computability.WordRAM.ArrayCompare
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordRectangle
+import CslibFrontier.Computability.WordRAM.ArrayCompare
+import CslibFrontier.Computability.WordRAM.RegisterBanks
+import CslibFrontier.Computability.WordRAM.RegisterFrame
+import CslibFrontier.Tactic.Fits
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordRectangle
 
 /-!
 # Native coefficient query on validated processor records
@@ -18,6 +22,11 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordRe
 The leaf pass checks the signed wiring before touching the shared parameter counters. A successful
 leaf pass triggers the reset, the global tally, and a read-only comparison with the query vector.
 The resulting shared counters remain available for evaluating the compressor monomial.
+
+## Main results
+
+* `initial_fits` bounds the initial registers of all four stages.
+* `exec` gives the verdict, the retained counts and the memory outside the workspaces.
 -/
 
 public section
@@ -58,56 +67,27 @@ structure Layout.Valid (L : Layout) (w s n rows p : ℕ) : Prop where
   /-- The loop counter can store the number of processors. -/
   processors_fits : Fits w p
 
+-- One six-word record, one wire and six query cells precede the three workspaces.
+example : Layout.Valid ⟨0, 6, 7, 13, 15, 16⟩ 5 0 1 1 1 := by
+  constructor <;> decide
+
 private abbrev low (r s : ℕ) (i : Fin r) : Fin (r + s) := Fin.castAdd s i
 private abbrev high (r s : ℕ) (i : Fin s) : Fin (r + s) := Fin.natAdd r i
 
-private def join {r s : ℕ} (a : Data r) (b : Data s) : Data (r + s) :=
-  ⟨fun i => Fin.addCases a.regs b.regs i, a.mem⟩
-
 private def withMem {r : ℕ} (a : Data r) (mem : ℕ → ℕ) : Data r := ⟨a.regs, mem⟩
-
-private theorem join_low {r s : ℕ} (a : Data r) (b : Data s) :
-    (join a b).comap (low r s) = a :=
-  Data.ext (funext fun _ => by simp only [Data.comap_regs, join, Fin.addCases_left]) rfl
-
-private theorem join_high {r s : ℕ} (a : Data r) (b : Data s) :
-    (join a b).comap (high r s) = withMem b a.mem :=
-  Data.ext (funext fun _ => by simp only [Data.comap_regs, join, withMem, Fin.addCases_right]) rfl
-
-private theorem join_extend_low {r s : ℕ} (a a' : Data r) (b : Data s) :
-    a'.extend (low r s) (join a b) = join a' b := by
-  refine Data.ext (funext (Fin.addCases (m := r) (n := s) (fun j => ?_) (fun j => ?_))) rfl
-  · change Function.extend (low r s) a'.regs (join a b).regs (low r s j) = _
-    rw [(Fin.castAdd_injective r s).extend_apply]; simp only [join, Fin.addCases_left]
-  · rw [show (a'.extend (low r s) (join a b)).regs (high r s j) = (join a b).regs (high r s j)
-      from Function.extend_apply' _ _ _ (by
-        rintro ⟨k, he⟩; have hv := congrArg Fin.val he; change k.val = r + j.val at hv; omega)]
-    simp only [join, Fin.addCases_right]
 
 private theorem join_fits {r s w : ℕ} (a : Data r) (b : Data s)
     (ha : ∀ i, Fits w (a.regs i)) (hb : ∀ i, Fits w (b.regs i)) (i : Fin (r + s)) :
-    Fits w ((join a b).regs i) :=
-  Fin.addCases (m := r) (n := s) (motive := fun j => Fits w ((join a b).regs j))
-    (by simpa only [join, Fin.addCases_left] using ha)
-    (by simpa only [join, Fin.addCases_right] using hb) i
-
-private theorem exec_low {w r s t : ℕ} {c : Code .exact r} {a a' : Data r} (b : Data s)
-    (h : ExecWithin w c a a' t) :
-    ExecWithin w (c.rename (low r s)) (join a b) (join a' b) t := by
-  rw [← join_low a b] at h
-  simpa only [join_extend_low] using h.rename (Fin.castAdd_injective r s)
-
-private theorem exec_high {w r s t : ℕ} {c : Code .exact s} {a : Data r} {b b' : Data s}
-    (h : ExecWithin w c (withMem b a.mem) b' t) :
-    ExecWithin w (c.rename (high r s)) (join a b) (b'.extend (high r s) (join a b)) t := by
-  rw [← join_high a b] at h
-  exact h.rename (Fin.natAdd_injective s r)
+    Fits w ((a.banks b.regs).regs i) :=
+  Fin.addCases (m := r) (n := s) (motive := fun j => Fits w ((a.banks b.regs).regs j))
+    (by simpa only [Data.banks, Fin.addCases_left] using ha)
+    (by simpa only [Data.banks, Fin.addCases_right] using hb) i
 
 private def tallyCompare : Code .exact 31 :=
-  .seq (addressTallyCode.rename (low 23 8)) (ArrayCompare.code.rename (high 23 8))
+  addressTallyCode.followedBy ArrayCompare.code
 
 private def tailCode : Code .exact 35 :=
-  .seq (ClearExact.code.rename (low 4 31)) (tallyCompare.rename (high 4 31))
+  ClearExact.code.followedBy tallyCompare
 
 private abbrev tailReg (i : Fin 8) : Fin 35 := high 4 31 (high 23 8 i)
 private abbrev resultReg (i : Fin 8) : Fin 72 := high 37 35 (tailReg i)
@@ -123,16 +103,17 @@ def code : Code .exact 72 :=
   .seq (LeafBatch.code.rename (low 37 35)) (.branch wireTest (tailCode.rename (high 37 35)) reject)
 
 private def tallyInput (L : Layout) (s n count : ℕ) (mem : ℕ → ℕ) : Data 31 :=
-  join (addressTallyInput (n * 2) s n L.records L.addresses L.parameters count mem)
-    (ArrayCompare.initial L.parameters L.query (counterSpan (n * 2) s n) mem)
+  (addressTallyInput (n * 2) s n L.records L.addresses L.parameters count mem).banks
+    (ArrayCompare.initial L.parameters L.query (counterSpan (n * 2) s n) mem).regs
 
 private def tailInput (L : Layout) (s n count : ℕ) (mem : ℕ → ℕ) : Data 35 :=
-  join (ClearExact.input L.parameters (counterSpan (n * 2) s n) mem)
-    (tallyInput L s n count mem)
+  (ClearExact.input L.parameters (counterSpan (n * 2) s n) mem).banks
+    (tallyInput L s n count mem).regs
 
 /-- Initialize the independent register banks for the chosen layout and dimensions. -/
 def initial (L : Layout) (s n rows p : ℕ) (mem : ℕ → ℕ) : Data 72 :=
-  join (LeafBatch.initial L.records L.wires L.leaves rows n p mem) (tailInput L s n (p * rows) mem)
+  (LeafBatch.initial L.records L.wires L.leaves rows n p mem).banks
+    (tailInput L s n (p * rows) mem).regs
 
 /-- The common clock covers the wiring pass, reset, tally and dense comparison. -/
 @[expose] def ticks (s n rows p : ℕ) : ℕ :=
@@ -140,74 +121,28 @@ def initial (L : Layout) (s n rows p : ℕ) (mem : ℕ → ℕ) : Data 72 :=
 
 private theorem tallyInput_withMem (L : Layout) (s n count : ℕ) (mem mem' : ℕ → ℕ) :
     withMem (tallyInput L s n count mem) mem' = tallyInput L s n count mem' :=
-  Data.ext (by simp only [tallyInput, withMem, join,
-    addressTallyInput_regs_eq (n * 2) s n L.records L.addresses L.parameters count mem mem']; rfl)
-    (by simp only [withMem, tallyInput, join, addressTallyInput_mem])
+  Data.ext (by
+    simp only [tallyInput, withMem, Data.banks,
+      addressTallyInput_regs_eq (n * 2) s n L.records L.addresses L.parameters count mem mem']
+    rfl)
+    (by simp only [withMem, tallyInput, Data.banks, addressTallyInput_mem])
 
 private theorem tailInput_withMem (L : Layout) (s n count : ℕ) (mem mem' : ℕ → ℕ) :
     withMem (tailInput L s n count mem) mem' = tailInput L s n count mem' :=
-  Data.ext (by simp only [tailInput, withMem, join, ClearExact.input,
+  Data.ext (by simp only [tailInput, withMem, Data.banks, ClearExact.input,
     ← congrArg Data.regs (tallyInput_withMem L s n count mem mem')]) rfl
 
 /-- The coefficient verifier starts on the caller's current memory. -/
 @[simp] theorem initial_mem (L : Layout) (s n rows p : ℕ) (mem : ℕ → ℕ) :
-    (initial L s n rows p mem).mem = mem := by
-  unfold initial; rfl
+    (initial L s n rows p mem).mem = mem := by rfl
 
 /-- Initial verifier registers can be installed before a preceding memory-only stage. -/
 theorem initial_replace_mem (L : Layout) (s n rows p : ℕ) (mem mem' : ℕ → ℕ) :
     (⟨(initial L s n rows p mem).regs, mem'⟩ : Data 72) = initial L s n rows p mem' :=
-  Data.ext (by simp only [initial, join, ← congrArg Data.regs
-    (tailInput_withMem L s n (p * rows) mem mem'), withMem]; rfl) (initial_mem ..).symm
-
-private theorem compare_tally_exec {s n w : ℕ} (L : Layout) (xs : List (Param (n * 2) s n))
-    (ν : Param (n * 2) s n →₀ ℕ) (mem : ℕ → ℕ)
-    (hrow : L.records + 6 * xs.length ≤ L.addresses)
-    (haddr : L.addresses + xs.length ≤ L.parameters)
-    (hq : L.query + counterSpan (n * 2) s n ≤ L.addresses)
-    (hfit : Fits w (L.parameters + counterSpan (n * 2) s n))
-    (hin : ∀ i (hi : i < xs.length) (f : Fin 6), mem (L.records + 6 * i + f.val) = encode xs[i] f)
-    (hquery : ∀ a, mem (L.query + (counterIndex (n * 2) s n a).val) = ν a)
-    (hzero : ∀ j < counterSpan (n * 2) s n, mem (L.parameters + j) = 0) :
-    ∃ y, ExecWithin w tallyCompare (tallyInput L s n xs.length mem) y
-        (38 * xs.length + 10 * counterSpan (n * 2) s n + 6) ∧
-      (y.regs (high 23 8 ArrayCompare.verdict) = 1 ↔
-        Multiset.toFinsupp (xs : Multiset _) = ν) ∧
-      y.regs (high 23 8 ArrayCompare.verdict) ≤ 1 ∧
-      (∀ a, y.mem (L.parameters + (counterIndex (n * 2) s n a).val) =
-        Multiset.toFinsupp (xs : Multiset _) a) ∧
-      ∀ j, (j < L.addresses ∨ L.addresses + xs.length ≤ j) →
-        (j < L.parameters ∨ L.parameters + counterSpan (n * 2) s n ≤ j) →
-        y.mem j = mem j := by
-  let span := counterSpan (n * 2) s n
-  let d := ArrayCompare.initial L.parameters L.query span mem
-  obtain ⟨a, ha, hhist, _, hframe⟩ :=
-    addressTally_exec xs L.records L.addresses L.parameters mem hrow haddr hfit hin hzero
-  obtain ⟨b, hb, hm, hbit, hv⟩ := ArrayCompare.exec L.parameters L.query span a.mem hfit
-    (hfit.of_le (by omega))
-  let y := b.extend (high 23 8) (join a d)
-  have hout : y.regs (high 23 8 ArrayCompare.verdict) = b.regs ArrayCompare.verdict :=
-    (Fin.natAdd_injective 8 23).extend_apply _ _ _
-  refine ⟨y, ((exec_low d ha).seq (exec_high hb)).mono (by omega), ?_, hout.trans_le hbit,
-    by simpa only [show y.mem = a.mem from hm] using hhist,
-    by simpa only [show y.mem = a.mem from hm] using hframe⟩
-  rw [hout, hv]
-  have hcell (k : ℕ) (hk : k < span) :
-      a.mem (L.parameters + k) = a.mem (L.query + k) ↔
-        Multiset.toFinsupp (xs : Multiset _) ((counterIndex (n * 2) s n).symm ⟨k, hk⟩) =
-        ν ((counterIndex (n * 2) s n).symm ⟨k, hk⟩) := by
-    let i := (counterIndex (n * 2) s n).symm ⟨k, hk⟩
-    have hindex : (counterIndex (n * 2) s n i).val = k := by simp [i]
-    have hhi := hindex ▸ hhist i
-    have hqi := hindex ▸ hquery i
-    rw [hhi, hframe _ (Or.inl (by omega)) (Or.inl (by omega)), hqi]
-  refine ⟨fun h => Finsupp.ext fun i => ?_, fun h i hi => (hcell i hi).mpr (DFunLike.congr_fun h _)⟩
-  have hi := (counterIndex (n * 2) s n i).isLt
-  have hh := (hcell _ hi).mp (h _ hi)
-  change Multiset.toFinsupp (xs : Multiset _)
-      ((counterIndex (n * 2) s n).symm (counterIndex (n * 2) s n i)) =
-    ν ((counterIndex (n * 2) s n).symm (counterIndex (n * 2) s n i)) at hh
-  simpa only [Equiv.symm_apply_apply] using hh
+  Data.ext (by
+    simp only [initial, Data.banks, ← congrArg Data.regs
+      (tailInput_withMem L s n (p * rows) mem mem'), withMem]
+    rfl) (initial_mem ..).symm
 
 private theorem tail_exec {s n w : ℕ} (L : Layout) (xs : List (Param (n * 2) s n))
     (ν : Param (n * 2) s n →₀ ℕ) (mem : ℕ → ℕ)
@@ -228,23 +163,32 @@ private theorem tail_exec {s n w : ℕ} (L : Layout) (xs : List (Param (n * 2) s
         (j < L.parameters ∨ L.parameters + counterSpan (n * 2) s n ≤ j) →
         y.mem j = mem j := by
   let span := counterSpan (n * 2) s n
-  let d := tallyInput L s n xs.length mem
   obtain ⟨a, ha, hclear⟩ := ClearExact.exec L.parameters span mem hfit
   have hframe (j : ℕ) (hj : j < L.parameters ∨ L.parameters + span ≤ j) : a.mem j = mem j :=
     hclear ▸ clear_of_not_owns (show ¬(L.parameters ≤ j ∧ j < L.parameters + span) by omega)
   have hinit (j : ℕ) (hj : j < span) : a.mem (L.parameters + j) = 0 :=
     hclear ▸ clear_of_owns ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hj _⟩
-  obtain ⟨b, hb, hv, hbit, hhist, hframe'⟩ :=
-    compare_tally_exec L xs ν a.mem hrow haddr hq hfit
-      (fun i hi f => (hframe _ (Or.inl (by have := f.isLt; omega))).trans (hin i hi f))
-      (fun i => (hframe _ (Or.inl (by have := (counterIndex (n * 2) s n i).isLt; omega))).trans
-        (hquery i))
-      hinit
-  let y := b.extend (high 4 31) (join a d)
-  have hout : y.regs (tailReg ArrayCompare.verdict) = b.regs (high 23 8 ArrayCompare.verdict) :=
-    (Fin.natAdd_injective 31 4).extend_apply _ _ _
-  refine ⟨y, ((exec_low d ha.within).seq (exec_high (tallyInput_withMem .. ▸ hb))).mono (by omega),
-    hout ▸ hv, hout ▸ hbit, hhist, fun j hj₁ hj₂ => (hframe' j hj₁ hj₂).trans (hframe j hj₂)⟩
+  obtain ⟨b, hb, hist, _, frame⟩ := addressTally_exec xs L.records L.addresses L.parameters
+    a.mem hrow haddr hfit (fun i hi f => (hframe _ (Or.inl (by omega))).trans (hin i hi f)) hinit
+  obtain ⟨c, hc, hm, hbit, hv⟩ := ArrayCompare.exec L.parameters L.query span b.mem hfit (by fits)
+  obtain ⟨bc, hbc, ebc⟩ := hb.followedBy hc rfl
+  change ExecWithin w tallyCompare (tallyInput L s n xs.length a.mem) bc _ at hbc
+  rw [← tallyInput_withMem L s n xs.length mem a.mem] at hbc
+  obtain ⟨y, run, hy⟩ := ha.within.followedBy hbc rfl
+  have he := (congrArg (fun z => z.comap (high 23 8)) hy).trans ebc
+  have hout : y.regs (tailReg ArrayCompare.verdict) = c.regs ArrayCompare.verdict :=
+    congrArg (fun z => z.regs ArrayCompare.verdict) he
+  have hmem : y.mem = b.mem := (congrArg Data.mem he).trans hm
+  have keep (j) hj hk := (frame j hj hk).trans (hframe j hk)
+  refine ⟨y, run.mono (by omega), ?_, hout.trans_le hbit, hmem.symm ▸ hist, hmem.symm ▸ keep⟩
+  rw [hout, hv]
+  let e := counterIndex (n * 2) s n
+  have query (i) : b.mem (L.query + (e i).val) = ν i :=
+    (keep _ (Or.inl (by omega)) (Or.inl (by omega))).trans (hquery i)
+  refine ⟨fun h => Finsupp.ext fun i => ?_, fun h k hk => ?_⟩
+  · exact (hist i).symm.trans ((h _ (e i).isLt).trans (query i))
+  · obtain ⟨i, hi⟩ := e.surjective ⟨k, hk⟩
+    rw [← show (e i).val = k from congrArg Fin.val hi, query, hist, h]
 
 /-- Every canonical processor record stream has exactly the leaves of its supplied word. -/
 @[expose] def WiringMatches {s n rows p : ℕ} (records : Fin p → Fin rows → Param (n * 2) s n)
@@ -256,21 +200,21 @@ theorem initial_fits {w s n rows p : ℕ} (L : Layout) (h : L.Valid w s n rows p
     (mem : ℕ → ℕ)
     (hstride : Fits w (6 * rows)) (h₆ : Fits w 6) (i : Fin 72) :
     Fits w ((initial L s n rows p mem).regs i) := by
-  have := h.records_le; have := h.wires_le; have := h.query_le
-  have := h.leaves_le; have := h.addresses_le
+  obtain ⟨hr, hw, hq, hl, ha, hfit, hp⟩ := h
   have hflat : L.records + 6 * (p * rows) ≤ L.addresses := by
-    rw [show 6 * (p * rows) = p * (6 * rows) by ring]; omega
-  have hbase : Fits w L.parameters := h.end_fits.of_le (Nat.le_add_right _ _)
-  have hquery : Fits w L.query := hbase.of_le (by omega)
-  have hspan : Fits w (counterSpan (n * 2) s n) := h.end_fits.of_le (Nat.le_add_left _ _)
+    rw [Nat.mul_left_comm 6 p rows]
+    omega
+  have hbase : Fits w L.parameters := by fits
+  have hquery : Fits w L.query := by fits
+  have hspan : Fits w (counterSpan (n * 2) s n) := by fits
   have h₀ := fits_zero w
   have h₁ : Fits w 1 := h₆.of_le (by decide)
   refine join_fits (r := 37) (s := 35) _ _ (LeafBatch.initial_fits L.records L.wires L.leaves
-    rows n p mem (by omega) (by omega) (h.end_fits.of_le (by omega))
-    h.processors_fits hstride h₆) (fun j => join_fits (r := 4) (s := 31) _ _ (fun k => by
-      fin_cases k <;> first | exact hbase | exact h.end_fits | exact h₀ | exact h₁)
+    rows n p mem (by omega) (by omega) (by fits)
+    hp hstride h₆) (fun j => join_fits (r := 4) (s := 31) _ _ (fun k => by
+      fin_cases k <;> first | exact hbase | exact hfit | exact h₀ | exact h₁)
     (fun k => join_fits (r := 23) (s := 8) _ _
-      (addressTallyInput_fits _ _ _ _ _ _ _ mem hflat h.addresses_le h.end_fits)
+      (addressTallyInput_fits _ _ _ _ _ _ _ mem hflat ha hfit)
       (fun k => by
         fin_cases k <;> first | exact hbase | exact hquery | exact hspan | exact h₀ | exact h₁)
       k) j) i
@@ -300,47 +244,37 @@ theorem exec {w s n rows p : ℕ} (L : Layout) (h : L.Valid w s n rows p)
         (j < L.parameters ∨ L.parameters + counterSpan (n * 2) s n ≤ j) →
         y.mem j = mem j := by
   let d := tailInput L s n (p * rows) mem
-  have hleafEnd : Fits w (L.leaves + n * 2) :=
-    h.end_fits.of_le (by have := h.leaves_le; have := h.addresses_le; omega)
+  obtain ⟨hr, hw, hq, hl, haddr, hfit, hp⟩ := h
   obtain ⟨a, ha, hv, _, hframe⟩ := LeafBatch.exec records words L.records L.wires L.leaves mem
-    h.processors_fits h.records_le h.wires_le hleafEnd hin hbits
-  have hfirst := exec_low d ha
-  have hTest : wireTest.Holds (join a d) ↔ WiringMatches records words := by
-    change (join a d).regs (low 37 35 LeafBatch.verdict) = (join a d).regs (resultReg 4) ↔ _
-    have hOne : (join a d).regs (resultReg 4) = 1 := by
-      simp only [join, tailInput, tallyInput, d, Fin.addCases_right]; rfl
-    rw [hOne]; simp only [join, Fin.addCases_left]; exact hv
+    hp hr hw (by fits) hin hbits
+  have hTest : wireTest.Holds (a.banks d.regs) ↔ WiringMatches records words := hv
+  unfold ticks
   by_cases hgood : WiringMatches records words
   · let xs := flattenRecords records
     have hlen : xs.length = p * rows := flattenRecords_length records
-    have hs : L.records + 6 * xs.length ≤ L.leaves := by
-      rw [hlen, show 6 * (p * rows) = p * (6 * rows) by ring]; exact h.records_le
+    rw [← Nat.mul_left_comm 6 p rows, ← hlen] at hr
     obtain ⟨b, hb, hbv, hbit, hhist, hframe'⟩ := tail_exec L xs ν a.mem
-      (hs.trans (by have := h.leaves_le; omega)) (hlen ▸ h.addresses_le)
-      (h.query_le.trans (by have := h.leaves_le; omega)) h.end_fits
-      (fun i hi f => (hframe _ (Or.inl (by have := f.isLt; omega))).trans
+      (by omega) (hlen ▸ haddr) (by omega) hfit
+      (fun i hi f => (hframe _ (Or.inl (by omega))).trans
         (flattenRecords_memory records L.records mem hin i hi f))
-      (fun i => (hframe _ (Or.inl (by
-        have := (counterIndex (n * 2) s n i).isLt; have := h.query_le; omega))).trans (hquery i))
-    let y := b.extend (high 37 35) (join a d)
-    have hout : y.regs verdict = b.regs (tailReg ArrayCompare.verdict) := by
-      change Function.extend (high 37 35) b.regs (join a d).regs
-        (high 37 35 (tailReg ArrayCompare.verdict)) = _
-      exact (Fin.natAdd_injective 35 37).extend_apply _ _ _
-    have ht := (exec_high (a := a) (b := d) (by rwa [tailInput_withMem, ← hlen])).branch_pos
+      (fun i => (hframe _ (Or.inl (by omega))).trans (hquery i))
+    let y := b.extend (high 37 35) (a.banks d.regs)
+    have hout : y.regs verdict = b.regs (tailReg ArrayCompare.verdict) :=
+      Data.extend_regs_of_eq (Fin.natAdd_injective 35 37) _ _ _ _ rfl
+    rw [← tailInput_withMem L s n xs.length mem a.mem] at hb
+    rw [hlen] at hb
+    have ht := (hb.banks_right a d.regs).branch_pos
       (neg := reject) (hTest.mpr hgood)
     have hsum := toFinsupp_flattenRecords records
-    refine ⟨y, (hfirst.seq ht).mono (by unfold ticks; omega), hout ▸ hbit,
-      by rw [hout, hbv, hsum]; simp only [hgood, true_and],
+    refine ⟨y, ((ha.banks_left d.regs).seq ht).mono (by omega), hout ▸ hbit,
+      by rw [hout, hbv, hsum, and_iff_right hgood],
       fun _ i => (hhist i).trans (DFunLike.congr_fun hsum i), fun hb => (hb hgood).elim,
       fun j hj₁ hj₂ hj₃ => (hframe' j (hlen ▸ hj₂) hj₃).trans (hframe j hj₁)⟩
-  · let y := (join a d).set verdict 0
-    have hzero : (join a d).regs (resultReg 5) = 0 := by
-      simp only [join, tailInput, tallyInput, d, Fin.addCases_right]; rfl
-    have hneg := (hzero ▸ (ExecWithin.copy : ExecWithin w reject (join a d) _ 1)).branch_neg
+  · let y := (a.banks d.regs).set verdict 0
+    have hneg := (ExecWithin.copy : ExecWithin w reject (a.banks d.regs) y 1).branch_neg
       (pos := tailCode.rename (high 37 35)) (fun hg => hgood (hTest.mp hg))
     have hy : y.regs verdict = 0 := by simp only [y, Data.set_regs, Function.update_self]
-    refine ⟨y, (hfirst.seq hneg).mono (by unfold ticks; omega), by omega,
+    refine ⟨y, ((ha.banks_left d.regs).seq hneg).mono (by omega), by omega,
       by simp [hy, hgood], fun hg => (hgood hg).elim, fun _ => hframe, fun j hj _ _ => hframe j hj⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.CoefficientQuery

@@ -7,9 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPlacementTable
-public import CslibFrontier.Foundations.Data.BitString.Prefix
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexPlacement
+import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.ZModTwo.Binary
 
 /-!
 # Querying an old position's selected owner
@@ -41,7 +42,7 @@ private theorem routed_tail (a : Fin n × Fin (2 ^ j)) (t : Fin (tagBits (2 ^ j)
 
 /-- Compute the selected destination from the old base's color, offset, route
 and displacement. The tag and suffix are unchanged on a thick position. -/
-def layoutQuery (useSource : Bool) (x : Fin n) (b : BitString (shrinkBits j r)) :
+private def layoutQuery (useSource : Bool) (x : Fin n) (b : BitString (shrinkBits j r)) :
     Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r :=
   let (mask, slot, tag, lane) := readShrinkLane j r b
   let packed := GeometryNumbering.positions (r := r) (packedNumbers n (tagBits (2 ^ j)))
@@ -53,7 +54,8 @@ def layoutQuery (useSource : Bool) (x : Fin n) (b : BitString (shrinkBits j r)) 
         lane + sndBits (sndBits (sndBits shift)))
 
 /-- The same graph query reads either bundle end without selecting a different child. -/
-theorem layoutQuery_eq_relocate (useSource : Bool) (x : Fin n) (b : BitString (shrinkBits j r)) :
+private theorem layoutQuery_eq_relocate (useSource : Bool) (x : Fin n)
+    (b : BitString (shrinkBits j r)) :
     step.layoutQuery useSource x b = step.outputNumbering.nodes
       (step.geometry.relocate useSource (x, readShrinkLane j r b)) := by
   unfold layoutQuery
@@ -73,11 +75,11 @@ theorem layoutQuery_eq_relocate (useSource : Bool) (x : Fin n) (b : BitString (s
         atBundle, endSlots, GeometryNumbering.positions]
 
 /-- Dense position key for either bundle end used by a selected motif. -/
-def layoutOwner (useSource : Bool) (u : Fin (n * 2 ^ shrinkBits j r)) :
+def layoutOwner (useSource : Bool) (v : Fin n × BitString (shrinkBits j r)) :
     Fin (n * 2 ^ tagBits (2 ^ j) * 2 ^ r) :=
-  let v := (positionNumber _ _).symm u
-  positionNumber _ _ (step.outputNumbering.nodes
-    (step.geometry.relocate useSource (v.1, readShrinkLane j r v.2)))
+  let y := step.outputNumbering.nodes
+    (step.geometry.relocate useSource (step.inputNumbering.nodes v))
+  finProdFinEquiv (y.1, equivFin r y.2)
 
 /-- Read a little-endian interval of digits as one word. -/
 def window (word offset width : ℕ) := word / 2 ^ offset % 2 ^ width
@@ -126,23 +128,11 @@ private theorem tag_encode_bits {k : ℕ} (s : BitString k) :
   funext i
   exact bitEquiv.apply_symm_apply _
 
-/-- Adding two tags is bitwise XOR on their stored words. -/
-theorem tag_encode_add {k : ℕ} (t u : Fin k → ZMod 2) :
-    (zmodEquivFin k (t + u)).val =
-      (zmodEquivFin k t).val ^^^ (zmodEquivFin k u).val := by
-  have h : (fun i => bitEquiv ((t + u) i)) = (fun i => bitEquiv (t i)) + fun i => bitEquiv (u i) :=
-    funext fun i => bitEquiv.map_add _ _
-  exact (congrArg (fun z => (equivFin k z).val) h).trans (val_equivFin_add _ _)
-
 /-- The stored displacement of an outgoing arc contains its tag at this bit window. -/
 theorem tagShift_word (a : Fin n × Fin (2 ^ j)) :
     (zmodEquivFin _ (A.tagShift a)).val =
       window (equivFin _ (A.shift a)).val (2 * 2 ^ j + 1 + j) (tagBits (2 ^ j)) :=
   (congrArg Fin.val (tag_encode_bits _)).trans (tag_window _)
-
-/-- The all-zero tag has word value zero, including the zero-bit tag. -/
-theorem tag_encode_zero (k : ℕ) : (zmodEquivFin k 0).val = 0 := by
-  simpa only [zero_add, Nat.xor_self] using tag_encode_add (0 : Fin k → ZMod 2) 0
 
 /-- The four coordinates used to assign an old dart's bundle, read from its flat lane. -/
 theorem bundle_coordinates (b : BitString (shrinkBits j r)) (c : Fin (2 * 2 ^ j + 1)) :
@@ -176,7 +166,7 @@ theorem layoutOwner_eq_word (useSource : Bool) (x : Fin n) (b : BitString (shrin
     let val := (equivFin _ b).val
     let slot : Fin (2 ^ j) := ⟨slotKey j val, Nat.mod_lt _ (by positivity)⟩
     let a := (x, slot)
-    (step.layoutOwner useSource (positionNumber _ _ (x, b))).val =
+    (step.layoutOwner useSource (x, b)).val =
       ownerWord j r useSource x.val val (step.geometry.color x).val
         (zmodEquivFin _ (step.geometry.offset x)).val (A.base a).1.val
         (equivFin _ (A.shift a)).val := by
@@ -191,16 +181,19 @@ theorem layoutOwner_eq_word (useSource : Bool) (x : Fin n) (b : BitString (shrin
     exact testBit_equivFin b (Fin.castAdd _ (step.geometry.color x))
   have hsplit : readShrinkLane j r b = (mask, slot, toZModSpace _ t, g) := rfl
   dsimp only
-  simp only [layoutOwner, Equiv.symm_apply_apply]
+  let number (y : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) :=
+    finProdFinEquiv (y.1, equivFin r y.2)
+  change (number (step.outputNumbering.nodes
+    (step.geometry.relocate useSource (x, readShrinkLane j r b)))).val = _
   rw [← step.layoutQuery_eq_relocate useSource x b, layoutQuery, hsplit, hs]
   dsimp only
   have pack (y : Fin n) (u : Fin (tagBits (2 ^ j)) → ZMod 2) (v : BitString r) :
-      (positionNumber _ _ (GeometryNumbering.positions (packedNumbers n _) (y, u, v))).val =
+      (number (GeometryNumbering.positions (packedNumbers n _) (y, u, v))).val =
         (equivFin r v).val + 2 ^ r * ((zmodEquivFin _ u).val + 2 ^ tagBits (2 ^ j) * y.val) := rfl
   unfold ownerWord
   rw [hc]
   cases thick : mask (step.geometry.color x) <;> cases first : useSource <;>
-    simp only [Bool.false_eq_true, ↓reduceIte, pack, val_equivFin_add, tag_encode_add,
+    simp only [Bool.false_eq_true, ↓reduceIte, pack, val_equivFin_add, val_zmodEquivFin_add,
       tag_encode_bits, t, g, tag_window, lane_window]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

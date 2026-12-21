@@ -88,7 +88,7 @@ theorem exists_builder : ∃ (k₁ k₂ C : ℕ) (program : Code .exact
   have ids' (i : Fin m) := (prev (descBase + i.val * 4 + 2)
     (by have := i.isLt; omega)).trans (ids i)
   have alloc' := alloc.mono before
-  have graph' := T.holds_of_agree step alloc graph prev
+  have graph' := graph.of_agree alloc prev
   obtain ⟨b, run₂, keep, dstAt⟩ := receive step T width a.mem (endpoint_bounded nextBound)
     rows' ids' alloc' graph' (slotsEnd.trans before) (idsEnd.trans before) hOut room two
     oldArcs oldNodes vertices full lanes keyFit

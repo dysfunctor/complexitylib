@@ -90,7 +90,7 @@ variable {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [DecidableEq D]
   (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
   (dst : Fin 23) (checker innerProcessor : Desc)
   (Wd root m padded qDir R wc sz low clock k m_lit : ℕ)
-  (startRow : RowAdjacency.Row 115 k) (ν : Param (n * 2) sz n →₀ ℕ)
+  (startRow : PublicWiring.Row 115 k) (ν : Param (n * 2) sz n →₀ ℕ)
   (lam : List (List Bool))
   (c : BitString (guessBitCharge T r depth (T.inputLanes r depth) Wd))
   (x : NumberedPosition (T.outputBases depth (T.inputLanes r depth)) r)
@@ -271,10 +271,11 @@ theorem freeDiagramCoefficient_eq_localGuardFlatSum
       (hclock : pathTicks wc sz n (2 * n - 1) R (links + free) ≤ clock),
       let F_aug := augmentedFreeDiagramComputable emit addr sel cmp family alu w n t p s adviceV dst
         (by omega) hfit checker innerProcessor src R hn hh hp description hcap
-      let m_lit := adviceLength sz n (2 * n - 1) R
+      let m_lit := (NativeVerifier.packedLayout sz n (2 * n - 1) R).leaves
       ∀ (hm_lit : m_lit ≤ 2 ^ wc)
-        (hb_lit : ∀ a, Fits wc (freeDiagramInput wc (2 * n - 1) F_aug ν a)),
-      let adviceC := literalAdvice m_lit hm_lit (freeDiagramInput wc (2 * n - 1) F_aug ν) hb_lit
+        (hb_lit : ∀ a, Fits wc (freeDiagramInput (2 * n - 1) F_aug ν a)),
+      let adviceC := literalAdvice m_lit hm_lit (freeDiagramInput (2 * n - 1) F_aug ν)
+        (fun a _ => hb_lit a)
       ∀ (hcapC : adviceC.length + clock ≤ 2 ^ (T.inputLanes r depth + low))
       (cmpC : RowAdjacency.Family) (controlC : PublicControl.Family)
       (aluC : ExactArithmetic.Family),
@@ -282,7 +283,7 @@ theorem freeDiagramCoefficient_eq_localGuardFlatSum
         cmpC controlC aluC
       let kBus := RowAdjacency.busWidth 115 wc 0 clock
       let xStart := start wc sz n (2 * n - 1) R (links + free) 0
-        (freeDiagramInput wc (2 * n - 1) F_aug ν)
+        (freeDiagramInput (2 * n - 1) F_aug ν)
       let startRow := PublicBuses.initialRow kBus (⟨0, xStart.regs⟩ : Registers 115)
       let W0 := inputPortSize (T.inputLanes r depth) low 115 kBus wc
       let plan := T.widthIteration v r depth (by omega)
@@ -369,9 +370,10 @@ theorem freeDiagramCoefficient_eq_localGuardFlatSum
       List.map_ofFn, Function.comp_def, Equiv.apply_symm_apply, orbitLocalJobSegments_bits]
     rfl
   have hadvLen : adviceC.length = m_lit := by simp [adviceC, F_aug, literalAdvice]
-  obtain ⟨haC, hmemC, hdense⟩ := literalAdvice_spec hm_lit hb_lit
-    (fun a ha => freeDiagramInput_of_cells_le wc (2 * n - 1) F_aug ν
-      (F_aug.endpoint_tape_le (by omega)) a ha)
+  obtain ⟨haC, hmemC, hdense⟩ := literalAdvice_spec hm_lit (fun a _ => hb_lit a)
+    (fun a ha => freeDiagramInput_of_cells_le (2 * n - 1) F_aug ν
+      F_aug.endpoint_tape_le a (by
+        simpa only [m_lit, NativeVerifier.packedLayout, Nat.add_assoc] using ha))
   have hstep1 := card_wiringRecords_diagramWords_eq_freeCoefficientClock (R₀ := K)
     emit addr sel cmp family alu
     w n t p s adviceV dst (by omega) hfit checker innerProcessor src R hn hh hp description

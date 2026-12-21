@@ -63,7 +63,7 @@ theorem Level.refresh_networks_widthOnly {K D : Type} [Field K] [Fintype D] [Dec
   let plan := RefreshNumbering.widthPlan L w
   let output := RefreshNumbering.output L ports hn nl slots
   obtain ⟨m, idx, term, positive, terms, spec⟩ :=
-    plan.refresh_networks_widthOnly S i₀ expand (by omega) hf
+    plan.refresh_networks_widthOnly S i₀ expand hf
   refine ⟨m, SelectionDecoder.refresh idx,
     fun k e => plan.slotWidth (term k).width (output.edges.symm e), positive, ?_⟩
   intro nets hnets

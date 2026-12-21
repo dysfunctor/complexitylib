@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkRefreshNumbering
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshPhysicalSlots
 
 /-!
 # Independent exterior fields at the refreshed ports
@@ -16,24 +16,47 @@ Group the old half-wires by the position of their original tensor. Each position
 keeps its whole tensor coefficient, evaluated on all of its own half-wires.
 Group the new edge assignments into external bundles and internal expander
 strings. The zero-width padding has a unique assignment.
+
+## Main definitions
+
+* `oldSite` and `oldTarget` give the endpoints of each old dart.
+* `BundlePlan.Half` groups the arguments of `BundlePlan.oldAssignment` at one port.
+* `BundlePlan.halfAssignments` and `BundlePlan.physicalAssignments` regroup the two
+  families of assignments before and after a refresh.
+
+## Main results
+
+* `BundlePlan.oldCoefficient_shared` recovers the coefficient on matching half-wires
+  using `BundlePlan.arriving`.
+* `BundlePlan.localEnds_eq` computes `BundlePlan.localEnds` on a global assignment.
 -/
 
 @[expose] public section
 
+namespace Cslib.Circuits.Frontier.PortRefresh
+
+/-- The source block and physical source port of a split old dart. -/
+abbrev oldSite {X J : Type*} : (X × J) × J → X × J
+  | ((x, _), j) => (x, j)
+
+/-- The target block and physical arrival port of a split old dart. -/
+abbrev oldTarget {X J : Type*} (base : Equiv.Perm (X × J)) (arrival : X × J → Equiv.Perm J) :
+    (X × J) × J → X × J
+  | (e, j) => ((base e).1, arrival e j)
+
+end Cslib.Circuits.Frontier.PortRefresh
+
 namespace Cslib.Circuits.Frontier.PortRefresh.BundlePlan
 
-open Finset RotationMap ShrinkPacking SixPartyLayout
+open Finset RotationMap SixPartyLayout
 
-variable {X K D : Type} {n pad : ℕ} (P : BundlePlan X n)
+variable {X K : Type*} {D : Type} {n pad : ℕ} (P : BundlePlan X n)
 
 /-- The complete outgoing and incoming half-wire arguments of the old tensor at a port. -/
 abbrev Half (v : X × Fin n) :=
   ((k : Fin n) → BitString (P.width (v.1, k) v.2)) ×
     ((k : Fin n) → BitString (P.width (P.base.symm (v.1, k))
       ((P.arrival (P.base.symm (v.1, k))).symm v.2)))
-
-private theorem heq_family {I : Type} {T : I → Type} {a b : I} (h : a = b) (f : ∀ i, T i) :
-    HEq (f a) (f b) := by cases h; rfl
 
 /-- All half-wire assignments are obtained by grouping them at their original vertices. -/
 def halfAssignments : P.OutFields × P.InFields ≃ ((v : X × Fin n) → P.Half v) where
@@ -45,7 +68,7 @@ def halfAssignments : P.OutFields × P.InFields ≃ ((v : X × Fin n) → P.Half
     rintro ⟨out, inc⟩
     refine Prod.ext rfl (funext fun e => funext fun j => ?_)
     apply eq_of_heq
-    exact (cast_heq _ _).trans (heq_family (P.base.symm_apply_apply e) (fun a => inc a j))
+    exact (cast_heq _ _).trans (congr_arg_heq (fun a => inc a j) (P.base.symm_apply_apply e))
   right_inv := by
     intro h
     funext v
@@ -56,7 +79,7 @@ def halfAssignments : P.OutFields × P.InFields ≃ ((v : X × Fin n) → P.Half
     change cast (congrArg bits (P.base.symm_apply_apply e)) (f (P.base e)) =
       f (v.1, k)
     apply eq_of_heq
-    exact (cast_heq _ _).trans (heq_family (P.base.apply_symm_apply (v.1, k)) f)
+    exact (cast_heq _ _).trans (congr_arg_heq f (P.base.apply_symm_apply (v.1, k)))
 
 /-- Arriving half-wires in the order induced by an old shared edge assignment. -/
 def arriving (b : P.OutFields) : P.InFields := fun e j => b e ((P.arrival e).symm j)
@@ -109,9 +132,9 @@ theorem oldCoefficient_shared [DecidableEq X]
     dsimp only [halfAssignments, arriving, oldTarget]
     apply eq_of_heq
     refine (cast_heq _ _).trans ((cast_heq _ _).trans ?_)
-    exact (heq_family (P.base.symm_apply_apply e)
-      (fun a => b a ((P.arrival a).symm (P.arrival e j)))).trans
-        (heq_family ((P.arrival e).symm_apply_apply j) (fun k => b e k))
+    exact (congr_arg_heq (fun a => b a ((P.arrival a).symm (P.arrival e j)))
+      (P.base.symm_apply_apply e)).trans
+        (congr_arg_heq (fun k => b e k) ((P.arrival e).symm_apply_apply j))
 
 /-- Exterior coordinates at one port. The two old arrays supply the source halves
 of the dense ties. The two incident external bundles supply the destination halves. -/

@@ -8,26 +8,59 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMatrixScan
-public import CslibFrontier.Computability.WordRAM.Trace.JobEmission
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 
-/-! # Matrix tally with a separate continuation -/
+/-!
+# Starting the native matrix tally from its header
+
+A pointer in the caller's configuration names nine words that initialize the scan.
+The tally uses its own register bank. The continuation observes the same entry
+registers and memory on every successful path.
+
+## Main results
+
+* `branchCode_length` gives the space occupied by setup followed by the scan.
+* `branchCode_weight` charges setup and multiplies the continuation by the path count
+  for the low bits of the counter sums.
+-/
 
 public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.CompressorMatrix
 
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.BinaryChoice
-open Cslib.WordRAM.RegisterTrace.Jobs Cslib.Probability
+open Cslib.WordRAM.RegisterTrace.Jobs
 
 variable {s d b width J base ca cfg w r : ℕ}
 
-/-- Nine static header words for the matrix tally, in the same space as the
-fixed-field header. The prime itself never occupies a register. -/
+/-- Nine configuration words for the matrix tally in the order read by setup. -/
 @[expose] def scanHeader (s J ca base b width : ℕ) (j : Fin d) : List ℕ :=
   [ca, J, ca + s * J, d, j.val, base, width, b, width * (d * d)]
+
+/-- If both intervals fit the public word, so do all
+nine header words and all serialized bits. A nonempty catalog and a positive bit count ensure the
+matrix stride is bounded by the table length. -/
+theorem scanWords_fit (rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ)) (j : Fin d)
+    (hs : 0 < s) (hb : 0 < b) (hw : 0 < width)
+    (hc : Fits w (ca + s * J)) (hf : Fits w (base + (tableWords rows b width).length)) :
+    (∀ v ∈ scanHeader s J ca base b width j, Fits w v) ∧
+      ∀ v ∈ tableWords rows b width, Fits w v := by
+  rw [length_tableWords_stride] at hf
+  have hd : 0 < d := Nat.zero_lt_of_lt j.isLt
+  have stride := hf.of_le ((Nat.le_mul_of_pos_left _ (Nat.mul_pos hs hb)).trans
+    (Nat.le_add_left ..))
+  have dim := stride.of_le ((Nat.le_mul_of_pos_right d hd).trans
+    (Nat.le_mul_of_pos_left _ hw))
+  have bits : Fits w b := hf.of_le (((Nat.le_mul_of_pos_left b hs).trans
+    (Nat.le_mul_of_pos_right _ (Nat.mul_pos hw (Nat.mul_pos hd hd)))).trans (Nat.le_add_left ..))
+  refine ⟨?_, fun v hv => bits.of_le ((le_one_of_mem_tableWords rows hv).trans hb)⟩
+  simp only [scanHeader, List.forall_mem_cons]
+  exact ⟨hc.of_le (Nat.le_add_right ..),
+    hc.of_le ((Nat.le_mul_of_pos_left _ hs).trans (Nat.le_add_left ..)), hc,
+    dim, dim.of_le j.isLt.le, hf.of_le (Nat.le_add_right ..),
+    stride.of_le (Nat.le_mul_of_pos_right _ (Nat.mul_pos hd hd)), bits, stride, nofun⟩
 
 private abbrev headerReg : Fin 19 := 0
 private abbrev dimReg : Fin 19 := 1
@@ -60,13 +93,13 @@ private def second : Code .exact 19 := ram_exact[
   headerReg ← headerReg + oneReg; strideReg ← *headerReg
 ]
 
-/-- Set up the scan from the header addressed by register zero. -/
+/-- Follow the pointer at offset three of the tally header to the scan configuration. -/
 private def resolveHeader : Code .exact 19 := ram_exact[
   oneReg ← #3; headerReg ← headerReg + oneReg; headerReg ← *headerReg
 ]
 
-/-- Follow the scalar-block pointer in the existing tally header. -/
-def prepare : Code .exact 19 := .seq resolveHeader (.seq first second)
+/-- Resolve the configuration pointer and initialize the scan input registers. -/
+private def prepare : Code .exact 19 := .seq resolveHeader (.seq first second)
 
 private theorem exec_header (x : Data 19) (j : Fin d)
     (hcfg : x.regs 0 = cfg) (hf : Fits w (cfg + 8))
@@ -84,25 +117,26 @@ def branchCode (bank : Fin 19 ↪ Fin r) (pc entry : ℕ) : List (Jobs.Instructi
   (((prepare.rename bank).assemble pc).map Jobs.Instruction.native) ++
     matrixScan bank (pc + (prepare.rename bank).size) entry
 
+/-- Setup is followed by the fixed 45-instruction scan. -/
 theorem branchCode_length (bank : Fin 19 ↪ Fin r) (pc entry : ℕ) :
-    (branchCode bank pc entry).length = (prepare.rename bank).size + 45 := by
-  rw [branchCode, List.length_append, List.length_map, Code.length_assemble]
+    (branchCode bank pc entry).length = 69 := by
+  rw [branchCode, List.length_append, List.length_map, Code.length_assemble, length_matrixScan,
+    Code.size_rename]
   rfl
 
 /-- The matrix tally multiplies the weight of a continuation on a disjoint
 register bank by the number of paths through the selected matrices. -/
-theorem branchCode_weight {rE pc entryPc fuel budget top : ℕ}
+theorem branchCode_weight {M : Type*} [AddCommMonoid M] {rE pc entryPc fuel budget top : ℕ}
     (program : List (Jobs.Instruction .exact r)) (x : Data r)
-    (f : Option (JobPath r) → ℤ) (value : ℤ)
+    (f : Option (JobPath r) → M) (value : M)
     (bank : Fin 19 ↪ Fin r) (rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ))
     (j : Fin d) (t : Fin s → ℕ)
-    (entryBank : Fin rE ↪ Fin r)
+    (entryBank : Fin rE → Fin r)
     (hPlaced : Cslib.Program.Contains program pc (branchCode bank pc entryPc))
     (hcfg : x.regs (bank 0) = top) (htop : Fits w (top + 3))
     (hptr : x.mem (top + 3) = cfg) (hf : Fits w (cfg + 8))
     (h : ∀ k < 9, x.mem (cfg + k) = (scanHeader s J ca base b width j).getD k 0)
-    (hrows : TableFits rows b width) (hJ : 0 < J)
-    (hd : Fits w d) (hb : Fits w b)
+    (hrows : TableFits rows b width)
     (htab : Fits w (base + (tableWords rows b width).length))
     (hca : Fits w (ca + s * J)) (hfit : ∀ i, Fits w (t i))
     (hread : ∀ k, ∀ hk : k < (tableWords rows b width).length,
@@ -114,7 +148,7 @@ theorem branchCode_weight {rE pc entryPc fuel budget top : ℕ}
     (hnext : ∀ (z : Data r) (l : ℕ), budget ≤ l → z.comap entryBank = x.comap entryBank →
       jobMass w program f l entryPc z = value) :
     jobMass w program f fuel pc x =
-      (paths (List.ofFn fun i => select (rows i) (t i)).flatten j j : ℤ) * value := by
+      paths (List.ofFn fun i => select (rows i) (t i)).flatten j j • value := by
   let branchPc := pc + (prepare.rename bank).size
   have hGate : Cslib.Program.Contains program branchPc (matrixScan bank branchPc entryPc) := by
     simpa only [List.length_map, Code.length_assemble, branchPc] using hPlaced.append_right
@@ -136,12 +170,10 @@ theorem branchCode_weight {rE pc entryPc fuel budget top : ℕ}
       | assumption
       | rwa [reg]
       | rwa [hy]
-      | exact hf.of_le (by omega)
   have hSetup : Emission w program ⟨pc, x⟩ ⟨branchPc, y⟩ extra [] :=
     Emission.assemble (ha.rename bank.injective) hPlaced.append_left
   obtain ⟨l, rfl⟩ := Nat.exists_eq_add_of_le (show extra ≤ fuel by omega)
-  unfold jobMass
-  rw [hSetup.nativeJobs_eq_of_nil]
+  rw [Nat.add_comm extra, jobMass.of_emission f l hSetup]
   refine matrixScan_weight init l budget f value hGate (by omega) hreject ?_
   intro z time ht' hm hr
   have hzRegs : z.comap entryBank = x.comap entryBank := by
@@ -149,25 +181,5 @@ theorem branchCode_weight {rE pc entryPc fuel budget top : ℕ}
     exact (hr _ (fun i => (hBanks i k).symm)).trans
       (Data.extend_regs_of_forall_ne a x _ (fun i => hBanks i k))
   exact hnext z time ht' hzRegs
-
-/-- If both intervals and the exponent width fit the public word, so do all
-nine header words. A nonempty catalog and a positive bit count ensure the
-matrix stride is bounded by the table length. -/
-theorem scanHeader_fits (rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ)) (j : Fin d)
-    (hs : 0 < s) (hb : 0 < b) (hw : 0 < width)
-    (hc : Fits w (ca + s * J)) (hf : Fits w (base + (tableWords rows b width).length))
-    (hbits : Fits w b) :
-    ∀ v ∈ scanHeader s J ca base b width j, Fits w v := by
-  rw [length_tableWords_stride] at hf
-  have hd : 0 < d := Nat.zero_lt_of_lt j.isLt
-  have stride := hf.of_le ((Nat.le_mul_of_pos_left _ (Nat.mul_pos hs hb)).trans
-    (Nat.le_add_left ..))
-  have dim := stride.of_le ((Nat.le_mul_of_pos_right d hd).trans
-    (Nat.le_mul_of_pos_left _ hw))
-  simp only [scanHeader, List.forall_mem_cons]
-  exact ⟨hc.of_le (Nat.le_add_right ..),
-    hc.of_le ((Nat.le_mul_of_pos_left _ hs).trans (Nat.le_add_left ..)), hc,
-    dim, dim.of_le j.isLt.le, hf.of_le (Nat.le_add_right ..),
-    stride.of_le (Nat.le_mul_of_pos_right _ (Nat.mul_pos hd hd)), hbits, stride, nofun⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.CompressorMatrix

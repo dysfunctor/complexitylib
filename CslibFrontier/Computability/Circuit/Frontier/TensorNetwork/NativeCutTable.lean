@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinarySlotEnumeration
 public import CslibFrontier.Computability.WordRAM.Time
 import CslibFrontier.Computability.WordRAM.Record

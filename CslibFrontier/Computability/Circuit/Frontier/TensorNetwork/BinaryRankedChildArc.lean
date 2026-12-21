@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPositionNumber
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeEndpointRows
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryShrinkGroupedRanks
 

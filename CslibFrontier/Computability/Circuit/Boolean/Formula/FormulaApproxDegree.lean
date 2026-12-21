@@ -15,8 +15,8 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.ConstantFree
 import CslibFrontier.Foundations.BooleanAnalysis.BernsteinMajority
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Polynomial
 import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
 import Mathlib.Tactic.Linarith
 
@@ -71,6 +71,7 @@ namespace Cslib.Circuits.Boolean
 
 open scoped NNReal
 open Cslib.BitString Finset Function Matrix Polynomial
+open Cslib.ForMathlib.Polynomial.Chebyshev (one_add_sq_mul_le_eval_T)
 
 /-! ### Part 1: Polynomial and matrix-polynomial closure in `BitString.lowDegree` -/
 
@@ -475,7 +476,7 @@ section PolynomialGadgets
 
 private theorem one_le_eval_T (D : ℕ) {x : ℝ} (hx : 1 ≤ x) :
     1 ≤ (Chebyshev.T ℝ D).eval x := by
-  have h := Chebyshev.one_add_sq_mul_le_eval_T D (μ := x - 1) (sub_nonneg.2 hx)
+  have h := one_add_sq_mul_le_eval_T D (μ := x - 1) (sub_nonneg.2 hx)
   rw [add_sub_cancel] at h
   exact (le_add_of_nonneg_right (mul_nonneg (sq_nonneg _) (sub_nonneg.2 hx))).trans h
 
@@ -524,7 +525,7 @@ private theorem chebyshev_sep_denom_ge {L : ℕ} (hL : 1 ≤ L)
     rw [show 100 * (L : ℝ) * (2 * δ) = 5 * ((L : ℝ) / L) by dsimp only [δ]; ring,
       div_self hL_pos.ne', mul_one]
   rw [hy_eq]
-  linarith [Chebyshev.one_add_sq_mul_le_eval_T D (μ := y) (div_nonneg (by linarith) h1mδ.le),
+  linarith [one_add_sq_mul_le_eval_T D (μ := y) (div_nonneg (by linarith) h1mδ.le),
     mul_le_mul hD2 hy_ge (by linarith) (sq_nonneg _)]
 
 /-- For `L ≥ 1`, construct the squared shifted Chebyshev polynomial `Q : ℝ[X]` of degree
@@ -589,20 +590,6 @@ end PolynomialGadgets
 
 section RealSpectral
 
-private theorem eigenvectorUnitary_mul_transpose {m : ℕ} {M : Matrix (Fin m) (Fin m) ℝ}
-    (hM : M.IsHermitian) :
-    (hM.eigenvectorUnitary : Matrix (Fin m) (Fin m) ℝ) *
-      (hM.eigenvectorUnitary : Matrix (Fin m) (Fin m) ℝ)ᵀ = 1 := by
-  simpa [Matrix.star_eq_conjTranspose, conjTranspose_eq_transpose_of_trivial] using
-    Unitary.coe_mul_star_self hM.eigenvectorUnitary
-
-private theorem eigenvectorUnitary_transpose_mul {m : ℕ} {M : Matrix (Fin m) (Fin m) ℝ}
-    (hM : M.IsHermitian) :
-    (hM.eigenvectorUnitary : Matrix (Fin m) (Fin m) ℝ)ᵀ *
-      (hM.eigenvectorUnitary : Matrix (Fin m) (Fin m) ℝ) = 1 := by
-  simpa [Matrix.star_eq_conjTranspose, conjTranspose_eq_transpose_of_trivial] using
-    Unitary.coe_star_mul_self hM.eigenvectorUnitary
-
 private theorem eigenvectorBasis_dotProduct_eq {m : ℕ} {M : Matrix (Fin m) (Fin m) ℝ}
     (hM : M.IsHermitian) (j k : Fin m) :
     dotProduct (⇑(hM.eigenvectorBasis j)) (⇑(hM.eigenvectorBasis k)) =
@@ -632,13 +619,6 @@ private theorem dotProduct_conj_diag_quad {m : ℕ} (A : Matrix (Fin m) (Fin m) 
   rw [mulVec_diagonal]
   ring
 
-private theorem real_isHermitian_spectral {m : ℕ} {M : Matrix (Fin m) (Fin m) ℝ}
-    (hM : M.IsHermitian) :
-    M = (hM.eigenvectorUnitary : Matrix (Fin m) (Fin m) ℝ) * diagonal hM.eigenvalues *
-      (hM.eigenvectorUnitary : Matrix (Fin m) (Fin m) ℝ)ᵀ := by
-  simpa [Unitary.conjStarAlgAut_apply, Matrix.star_eq_conjTranspose,
-    conjTranspose_eq_transpose_of_trivial] using hM.spectral_theorem
-
 /-- Spectral quadratic form of `aeval M Q` for a real symmetric matrix `M`. -/
 private theorem real_isHermitian_aeval_quad {m : ℕ} {M : Matrix (Fin m) (Fin m) ℝ}
     (hM : M.IsHermitian) (Q : ℝ[X]) (u : Fin m → ℝ) :
@@ -654,7 +634,8 @@ private theorem real_isHermitian_aeval_quad {m : ℕ} {M : Matrix (Fin m) (Fin m
         simp [diagonal_apply, Matrix.one_apply]
       simp only [eval_C]
       rw [aeval_C, Algebra.algebraMap_eq_smul_one, hd, Matrix.mul_smul, Matrix.smul_mul,
-        Matrix.mul_one, eigenvectorUnitary_mul_transpose hM]
+        Matrix.mul_one,
+        Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_mul_transpose_self hM]
     | add p q hp hq =>
       simp only [eval_add]
       rw [map_add, hp, hq, ← Matrix.add_mul, ← Matrix.mul_add, ← diagonal_add]
@@ -662,8 +643,9 @@ private theorem real_isHermitian_aeval_quad {m : ℕ} {M : Matrix (Fin m) (Fin m
       rw [pow_succ, ← mul_assoc, map_mul, aeval_X, ih]
       conv_lhs =>
         arg 2
-        rw [real_isHermitian_spectral hM]
-      rw [conj_diag_mul (eigenvectorUnitary_transpose_mul hM)]
+        rw [Cslib.ForMathlib.Matrix.IsHermitian.eq_mul_diagonal_mul_transpose hM]
+      rw [conj_diag_mul
+        (Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_transpose_mul_self hM)]
       congr 3
       ext j
       simp
@@ -679,8 +661,8 @@ private theorem real_isHermitian_parseval_dotProduct {m : ℕ} {M : Matrix (Fin 
         dotProduct (⇑(hM.eigenvectorBasis j)) v := by
   let U : Matrix (Fin m) (Fin m) ℝ := hM.eigenvectorUnitary
   have hdot : dotProduct u v = dotProduct (Uᵀ *ᵥ u) (Uᵀ *ᵥ v) := by
-    rw [dotProduct_mulVec, vecMul_transpose, mulVec_mulVec, eigenvectorUnitary_mul_transpose hM,
-      one_mulVec]
+    rw [dotProduct_mulVec, vecMul_transpose, mulVec_mulVec,
+      Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_mul_transpose_self hM, one_mulVec]
   rw [hdot, dotProduct]
   refine Finset.sum_congr rfl fun j _ => ?_
   have hrow := hM.eigenvectorUnitary_transpose_apply j
@@ -743,7 +725,8 @@ private theorem kerProj_symm {k m : ℕ} (B : Matrix (Fin k) (Fin m) ℝ) :
 
 private theorem kerProj_idem {k m : ℕ} (B : Matrix (Fin k) (Fin m) ℝ) :
     kerProj B * kerProj B = kerProj B := by
-  rw [kerProj, kerProjDiag, conj_diag_mul (eigenvectorUnitary_transpose_mul _)]
+  rw [kerProj, kerProjDiag,
+    conj_diag_mul (Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_transpose_mul_self _)]
   congr 3
   ext j
   simp only [Pi.mul_apply]
@@ -765,15 +748,17 @@ private theorem kerProj_fix_iff {k m : ℕ} (B : Matrix (Fin k) (Fin m) ℝ) (v 
       ((Finset.sum_eq_zero_iff_of_nonneg fun _ _ => mul_self_nonneg _).1 h i (mem_univ i))
   have hquad : dotProduct v ((Bᵀ * B) *ᵥ v) =
       ∑ j : Fin m, hA.eigenvalues j * ((Uᵀ *ᵥ v) j) ^ 2 := by
-    conv_lhs => rw [real_isHermitian_spectral hA]
+    conv_lhs => rw [Cslib.ForMathlib.Matrix.IsHermitian.eq_mul_diagonal_mul_transpose hA]
     exact dotProduct_conj_diag_quad U hA.eigenvalues v
   have hfix_iff : kerProj B *ᵥ v = v ↔ kerProjDiag B *ᵥ (Uᵀ *ᵥ v) = Uᵀ *ᵥ v :=
     ⟨fun h => by
       simpa only [kerProj, U, mulVec_mulVec, ← Matrix.mul_assoc,
-        eigenvectorUnitary_transpose_mul hA, Matrix.one_mul] using congrArg (Uᵀ *ᵥ ·) h,
+        Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_transpose_mul_self hA,
+        Matrix.one_mul] using congrArg (Uᵀ *ᵥ ·) h,
      fun h => by
       simpa only [kerProj, U, mulVec_mulVec, Matrix.mul_assoc,
-        eigenvectorUnitary_mul_transpose hA, one_mulVec] using congrArg (U *ᵥ ·) h⟩
+        Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_mul_transpose_self hA,
+        one_mulVec] using congrArg (U *ᵥ ·) h⟩
   rw [hkerA, hquad, hfix_iff,
     Finset.sum_eq_zero_iff_of_nonneg fun j _ =>
       mul_nonneg (transpose_mul_self_eigenvalues_nonneg B j) (sq_nonneg _),

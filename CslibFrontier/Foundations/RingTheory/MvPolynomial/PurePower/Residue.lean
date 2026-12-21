@@ -60,6 +60,7 @@ public section
 namespace MvPolynomial.PurePower
 
 open MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_det_eq_of_totalDegree_sub_lt)
 open scoped BigOperators
 
 variable {S : Type*} [CommRing S] {n : ℕ}
@@ -528,6 +529,9 @@ end Basis
 section Kernel
 
 open Matrix
+open Cslib.ForMathlib.MvPolynomial (polynomial_divided_differences polynomial_kernel_reproduces
+  purePowerDifference purePowerDifference_degree purePowerDifference_diagonal
+  purePowerDifference_lower_degree purePowerDifference_mul)
 
 variable {A : Type*} [CommRing A]
 

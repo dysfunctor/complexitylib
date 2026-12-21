@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.WordRAM.Trace.WriterTraceReplay
 public import CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 import all CslibFrontier.Computability.WordRAM.Trace.PublicCount
 import all CslibFrontier.Computability.WordRAM.Trace.PublicGraph
+import all CslibFrontier.Computability.WordRAM.Trace.RowClock
+import all CslibFrontier.Computability.WordRAM.Trace.RowSignals
 import all CslibFrontier.Computability.WordRAM.Trace.RowAdjacency
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 

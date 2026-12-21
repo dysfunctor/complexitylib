@@ -81,7 +81,7 @@ abbrev verdict : Fin 267 := Normalize.Caller.verdict 227
 the geometry evaluation. The chronological caller registers retain their values. -/
 theorem physical_exec {h low r k w base m : ℕ} (cmp : RowAdjacency.Family) (z : Signals r)
     (c : Column r) (v : Position h) (o : Offset low) (fixedAt pre ticks dest : ℕ)
-    (start : Row r k) (x : Data 195) (out inc : Bool → Clock.Port h low r k w → Bool) :
+    (start : PublicWiring.Row r k) (x : Data 195) (out inc : Bool → Clock.Port h low r k w → Bool) :
     let L := physical v low r k w base fixedAt pre ticks
     let P := RelayScan.physical v.1 low L.stride base
     let before := predecessorTick v pre start out inc o
@@ -242,7 +242,7 @@ is exactly the Boolean successor comparison for the selected column. -/
 theorem step_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
     (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
     (p : List (Jobs.Instruction .exact r)) (c : Column r) (v : Position h) (o : Offset low)
-    (fixedAt pre ticks : ℕ) (start : Row r k) (mem : ℕ → ℕ)
+    (fixedAt pre ticks : ℕ) (start : PublicWiring.Row r k) (mem : ℕ → ℕ)
     (out inc : Bool → Clock.Port h low r k w → Bool) :
     let L := physical v low r k w base fixedAt pre ticks
     let P := RelayScan.physical v.1 low L.stride base

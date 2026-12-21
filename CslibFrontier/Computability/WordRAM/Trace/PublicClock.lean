@@ -28,52 +28,6 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.PublicClock
 
 open Circuits Circuits.Boolean BinaryChoice Jobs RowAdjacency PublicWiring PublicBuses OutputBuses
 
-/-- Join two bus streams in chronological order using pure wiring after both producers. -/
-def join {n t a b : ℕ} (l : Circuit signature n (t * a)) (r : Circuit signature n (t * b)) :
-    Circuit signature n (t * (a+b)) :=
-  (Circuit.wiring signature (rowPins a b t)).comp (l.append r)
-
-/-- Each joined block consists of its two source blocks in order. -/
-theorem block_join {n t a b : ℕ} (l : Circuit signature n (t * a))
-    (r : Circuit signature n (t * b)) (x : BitString n) (j : Fin t) :
-    BitString.block ((join l r).eval interpretation x) j =
-      Fin.append (BitString.block (l.eval interpretation x) j)
-        (BitString.block (r.eval interpretation x) j) := by
-  funext i
-  refine Fin.addCases (fun lo => ?_) (fun hi => ?_) i <;>
-    simp only [join, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_append,
-      BitString.block_apply, Function.comp_apply, rowPins, Equiv.symm_apply_apply,
-      Fin.addCases_left, Fin.addCases_right, Fin.append_left, Fin.append_right]
-
-/-- The primary inputs are the initial state, the guessed rows and the public slots. -/
-abbrev clockWidth (D S t : ℕ) := (D + t*D) + t*S
-
-/-- Separate prior row, next row and public slot for each tick. -/
-def rowAux (D S t : ℕ) : Circuit signature (clockWidth D S t) (t * (D + (D + S))) :=
-  let prior := (Circuit.wiring signature (Fin.castAdd (t*S))).comp (shiftRows D S t)
-  let next := (Circuit.wiring signature (Fin.natAdd D)).comp
-    (Circuit.wiring signature (Fin.castAdd (t*S)))
-  let slots := Circuit.wiring signature (Fin.natAdd (D + t*D))
-  join prior (join next slots)
-
-private theorem take_left {a b : ℕ} (x : BitString a) (y : BitString b) :
-    Fin.append x y ∘ Fin.castAdd _ = x := by funext i; simp
-
-private theorem take_right {a b : ℕ} (x : BitString a) (y : BitString b) :
-    Fin.append x y ∘ Fin.natAdd _ = y := by funext i; simp
-
-/-- Each auxiliary row consists entirely of projections of the one chronological witness. -/
-theorem block_rowAux {r k w t : ℕ} (start : Row r k) (ys : Fin t → Row r k)
-    (xs : Fin t → Slot w) (j : Fin t) :
-    let bits := Fin.append (Fin.append (packedRow start) ((rowBits r k t).symm ys)) (slotBits xs)
-    BitString.block ((rowAux (rowWidth r k) (w + 1) t).eval interpretation bits) j =
-      Fin.append (packedRow (previous start ys j)) (Fin.append (packedRow (ys j))
-        (Fin.append ((BitString.equivFin w).symm (xs j).2) (fun _ => (xs j).1))) := by
-  dsimp only
-  simp only [rowAux, block_join, Circuit.eval_comp, Circuit.eval_wiring, take_left, take_right]
-  rw [eval_shiftRows start ys xs, take_left, block_rowBits_symm, block_rowBits_symm]
-  simp only [slotBits, BitString.block_blocksEquiv_symm]
-
 /-- Wire a clock-sized stream of actions to every comparison on the primary witness. -/
 @[expose] def bindActions (sel : SelectFamily) (cmp : RowAdjacency.Family) (r w k t : ℕ)
     (run : Circuit signature (clockWidth (rowWidth r k) (w + 1) t) (t * actionWidth r w)) :

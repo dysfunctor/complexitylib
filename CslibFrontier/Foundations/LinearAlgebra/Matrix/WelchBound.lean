@@ -46,7 +46,7 @@ For any finite family of unit vectors `v : ι → EuclideanSpace 𝕜 κ` (`[RCL
    Any family of unit vectors with constant off-diagonal overlap `α < 1` satisfies
    `N ≤ d * (d + 1) / 2` over `ℝ` ([LemmensSeidel1973], reusing `symLift 2` into `Sym κ 2`) and
    `N ≤ d ^ 2` over `ℂ` ([DelsarteGoethalsSeidel1975], mapping `v_i ↦ v_i v_iᴴ` into real
-   Hermitian coordinates), both via `Fintype.card_le_of_dotProduct_eq_ite`.
+   Hermitian coordinates), both via `Cslib.ForMathlib.Fintype.card_le_of_dotProduct_eq_ite`.
 
 ## Scope
 
@@ -57,15 +57,17 @@ scope of this module.
 
 ## Main results
 
-* `Matrix.welchBound_sq`, `Matrix.welchBound_sq_eq_iff_tightFrame`: first-order Welch bound
+* `Cslib.ForMathlib.Matrix.welchBound_sq`,
+  `Cslib.ForMathlib.Matrix.welchBound_sq_eq_iff_tightFrame`: first-order Welch bound
   ([Welch1974]) and modern tight-frame equality characterization.
-* `Matrix.welchBound_coherence`, `Matrix.welchBound_coherence_eq_iff_etf`: sharp coherence lower
-  bound ([Welch1974]) and modern equiangular tight frame equality characterization.
-* `Matrix.welchBound_pow`, `Matrix.welchBound_coherence_pow`: general `k`-th moment Welch bounds
-  with denominator `Nat.choose (d + k - 1) k` ([Welch1974]).
-* `Matrix.gerzon_card_le_real`: Gerzon's `d * (d + 1) / 2` real equiangular lines bound
-  ([LemmensSeidel1973]).
-* `Matrix.gerzon_card_le_complex`: the `d ^ 2` complex equiangular lines bound
+* `Cslib.ForMathlib.Matrix.welchBound_coherence`,
+  `Cslib.ForMathlib.Matrix.welchBound_coherence_eq_iff_etf`: sharp coherence lower bound
+  ([Welch1974]) and modern equiangular tight frame equality characterization.
+* `Cslib.ForMathlib.Matrix.welchBound_pow`, `Cslib.ForMathlib.Matrix.welchBound_coherence_pow`:
+  general `k`-th moment Welch bounds with denominator `Nat.choose (d + k - 1) k` ([Welch1974]).
+* `Cslib.ForMathlib.Matrix.gerzon_card_le_real`: Gerzon's `d * (d + 1) / 2` real equiangular lines
+  bound ([LemmensSeidel1973]).
+* `Cslib.ForMathlib.Matrix.gerzon_card_le_complex`: the `d ^ 2` complex equiangular lines bound
   ([DelsarteGoethalsSeidel1975]).
 
 ## References
@@ -78,10 +80,11 @@ scope of this module.
 
 public section
 
-namespace Matrix
-
-open Finset
+open Matrix Finset
+open Cslib.ForMathlib.Fintype (card_le_of_dotProduct_eq_ite)
 open scoped BigOperators
+
+namespace Cslib.ForMathlib.Matrix
 
 /-! ### 1. First-order Welch bound and tight-frame equality -/
 
@@ -518,7 +521,7 @@ private theorem card_le_of_equiangular_gram {ι γ : Type*} [Fintype ι] [Decida
     have hcard_nonneg : (0 : ℝ) ≤ Fintype.card ι := Nat.cast_nonneg _
     have hα_sq : α ^ 2 < 1 := by nlinarith
     nlinarith [mul_nonneg hcard_nonneg (sq_nonneg α)]
-  exact Fintype.card_le_of_dotProduct_eq_ite P 1 (α ^ 2) hdot hdc hm
+  exact card_le_of_dotProduct_eq_ite P 1 (α ^ 2) hdot hdc hm
 
 /-- **Gerzon's bound for real equiangular lines** ([LemmensSeidel1973]): any family of unit vectors
 in `ℝ^d` with constant off-diagonal inner-product magnitude `α < 1` has cardinality at most
@@ -691,4 +694,4 @@ theorem gerzon_card_le_complex {ι κ : Type*} [Fintype ι] [Fintype κ]
     have hle := card_le_of_equiangular_gram P hα0 hα hdot
     simpa only [Fintype.card_prod, Fintype.card_fin, sq] using hle
 
-end Matrix
+end Cslib.ForMathlib.Matrix

@@ -153,7 +153,7 @@ abbrev verdict : Fin (4 + 544 + 544) := OffsetSweep.verdict 544
 theorem exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend) (cmp : Family)
     (control : PublicControl.Family) (alu : ExactArithmetic.Family)
     (p : List (Jobs.Instruction .exact r)) (v : Position h)
-    (fixedAt pre ticks : ℕ) (start : Row r k) (mem : ℕ → ℕ)
+    (fixedAt pre ticks : ℕ) (start : PublicWiring.Row r k) (mem : ℕ → ℕ)
     (offsetScratch : Data 267) (columnScratch : Data 544)
     (out inc : Bool → Clock.Port h low r k w → Bool) :
     let L := physical v low r k w base fixedAt pre ticks

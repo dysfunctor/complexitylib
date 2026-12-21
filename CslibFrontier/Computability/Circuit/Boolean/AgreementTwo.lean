@@ -34,8 +34,8 @@ The proof follows the source, which adapts [BeimelBenDanielKushilevitzWeinreb201
 If `H` reads only one of its two input blocks, fixing the other block computes `f`. Otherwise
 consider the matrix of `H` on `f⁻¹(0) × f⁻¹(1)`. If `H` has `a` leaves in the first block, it has
 at most `2 ^ a` distinct rows (`Formula.card_image_eval_piecewise_le`), and similarly for columns.
-The halving cover (`Finset.exists_cover_zero_or_one`), applied to one representative of each
-distinct row and column, gives one of two things:
+The halving cover (`Cslib.ForMathlib.Finset.exists_cover_zero_or_one`), applied to one
+representative of each distinct row and column, gives one of two things:
 * `t ≤ min {n, ℓ}` inputs `v_j ∈ f⁻¹(1)` such that every `x ∈ f⁻¹(0)` has `H(x, v_j) = 0` for
   some `j`; then `⋀_j (H(x, v_j) ∨ EQ_{v_j}(x))` computes `f`;
 * or the dual, with `u_j ∈ f⁻¹(0)` and `⋁_j (H(u_j, x) ∧ ¬EQ_{u_j}(x))`.
@@ -80,6 +80,7 @@ namespace Cslib.Circuits
 namespace Boolean
 
 open Cslib.BitString Formula
+open Cslib.ForMathlib.Finset (exists_cover_zero_or_one)
 
 variable {n : ℕ} {f : BitString n → Option Bool}
 
@@ -236,7 +237,6 @@ private def key (H : Formula signature (2 * n)) (i : Fin 2) (x : BitString n) :
     BitString n → Bool :=
   fun w => H.eval interpretation (place i x w)
 
-open Classical in
 /-- `H` has at most `2 ^ a` distinct rows in block `i`, for `a` its leaves in that block. -/
 private theorem card_image_key_le (H : Formula signature (2 * n)) (i : Fin 2)
     (S : Finset (BitString n)) : (S.image (key H i)).card ≤ 2 ^ H.leafSizeIn (blockBits n i) := by
@@ -255,30 +255,32 @@ private theorem card_image_key_le (H : Formula signature (2 * n)) (i : Fin 2)
   exact Finset.mem_image.2 ⟨_, Finset.mem_image.2 ⟨place i x fun _ => false,
     Finset.mem_univ _, rfl⟩, funext fun w => by simp only [key, hsplit x w]⟩
 
-open Classical in
-/-- One representative in `S` of each distinct value of `k` on `S`. -/
-private noncomputable def reps (S : Finset (BitString n)) (k : BitString n → BitString n → Bool) :
+/-- One representative in `S` of each distinct value of `k` on `S`, chosen with least encoding. -/
+private def reps (S : Finset (BitString n)) (k : BitString n → BitString n → Bool) :
     Finset (BitString n) :=
-  (S.image k).image (Function.invFunOn k S)
+  S.filter fun x => ∀ y ∈ S, k y = k x → (equivFin n x).val ≤ (equivFin n y).val
 
 private theorem reps_subset (S : Finset (BitString n)) (k : BitString n → BitString n → Bool) :
-    reps S k ⊆ S := by
-  classical
-  intro r hr
-  obtain ⟨g, hg, rfl⟩ := Finset.mem_image.1 hr
-  obtain ⟨x, hx, rfl⟩ := Finset.mem_image.1 hg
-  exact (Function.invFunOn_pos ⟨x, hx, rfl⟩).1
+    reps S k ⊆ S :=
+  Finset.filter_subset _ S
 
 private theorem exists_mem_reps (S : Finset (BitString n)) (k : BitString n → BitString n → Bool)
     {x : BitString n} (hx : x ∈ S) : ∃ r ∈ reps S k, k r = k x := by
-  classical
-  exact ⟨_, Finset.mem_image.2 ⟨k x, Finset.mem_image_of_mem k hx, rfl⟩,
-    (Function.invFunOn_pos ⟨x, hx, rfl⟩).2⟩
+  have hne : (S.filter fun y => k y = k x).Nonempty := ⟨x, Finset.mem_filter.2 ⟨hx, rfl⟩⟩
+  obtain ⟨r, hr, hmin⟩ :=
+    (S.filter fun y => k y = k x).exists_min_image (fun y => (equivFin n y).val) hne
+  obtain ⟨hrS, hkr⟩ := Finset.mem_filter.1 hr
+  exact ⟨r, Finset.mem_filter.2 ⟨hrS, fun y hy hky =>
+    hmin y (Finset.mem_filter.2 ⟨hy, hky.trans hkr⟩)⟩, hkr⟩
 
-open Classical in
 private theorem card_reps_le (S : Finset (BitString n)) (k : BitString n → BitString n → Bool) :
     (reps S k).card ≤ (S.image k).card :=
-  Finset.card_image_le
+  Finset.card_le_card_of_injOn k (fun _ hr => Finset.mem_image_of_mem k (reps_subset S k hr))
+    fun r₁ hr₁ r₂ hr₂ hk => by
+      obtain ⟨h₁S, h₁min⟩ := Finset.mem_filter.1 (Finset.mem_coe.1 hr₁)
+      obtain ⟨h₂S, h₂min⟩ := Finset.mem_filter.1 (Finset.mem_coe.1 hr₂)
+      exact (equivFin n).injective <| Fin.ext <|
+        le_antisymm (h₁min r₂ h₂S hk.symm) (h₂min r₁ h₁S hk)
 
 /-- The final accounting: `t ≤ min {n, ℓ}` covering terms over a formula of depth `d` with
 `ℓ ≤ 2 ^ d` leaves give depth `d + ⌈log₂ n⌉ + 1` and at most `2 n ℓ` leaves. -/
@@ -295,7 +297,6 @@ private theorem card_filter_eq (b : Bool) :
     (Finset.univ.filter fun x => f x = some b).card = Fintype.card {x // f x = some b} :=
   (Fintype.card_subtype _).symm
 
-open Classical in
 /-- **[ChukhinKulikovMihajlinSmal2026], Theorem 1.5, for one formula.** Let `f` be a partial
 function on `n` bits with `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`, and let `H` compute `Agr₂(f)`, with
 `binaryCost` depth `d` and `ℓ` leaves. Then some formula computing `f` has depth at most
@@ -350,7 +351,7 @@ theorem exists_computesPartial_of_agreement_two
       (hlen.trans (Nat.clog_le_of_le_pow hr.2)) (hlen.trans ((Nat.clog_le_of_le_pow hr').trans he))
     exact ⟨coverFormula H i b ws, computesPartial_coverFormula hH i hws hcov,
       (depthWith_coverFormula_le H i b ws).trans hd, (leafSize_coverFormula_le H i b ws).trans hl⟩
-  rcases Finset.exists_cover_zero_or_one (fun x y => H.eval interpretation (place 0 x y))
+  rcases exists_cover_zero_or_one (fun x y => H.eval interpretation (place 0 x y))
       (reps F0 (key H 0)) (reps F1 (key H 1)) with
     ⟨cs, hcs, hlen, hcov⟩ | ⟨rs, hrs, hlen, hcov⟩
   · refine hfinish 0 true cs hR (by omega) hlen

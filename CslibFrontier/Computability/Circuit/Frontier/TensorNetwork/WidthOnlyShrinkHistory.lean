@@ -7,6 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMatchedWidths
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WidthOnlyShrinkStep
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalPortRecords
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedFieldWidths
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryAddressedShrinking
@@ -58,6 +60,11 @@ private theorem energy_cons_of_le {ρ C P Q E mid final : ℝ} {s : ℕ} (hr : 0
     (show 0 ≤ C * P ^ 2 by positivity)
   rw [pow_succ, Nat.cast_succ]
   linarith only [later, a, b, c]
+
+theorem fieldWidth_succ_le {w W f : ℕ} (h : w ≤ (W + 1) * f) :
+    w + 1 ≤ (f + 1) * (W + 1) := by
+  rw [Nat.mul_comm, Nat.mul_succ]
+  exact Nat.add_le_add h (Nat.succ_pos W)
 
 variable {K D : Type} [Field K] {port d₀ pad suffix : ℕ}
     {ports : RotationMap (Fin (2 ^ port)) D} {slots : Slot D pad ≃ Fin d₀}
@@ -115,8 +122,8 @@ theorem weighted_history_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll) {
       simpa using Nat.add_le_add_right (hw e) 1
   | cons j js ih =>
     obtain ⟨pos, rate, rest⟩ := degrees
-    obtain ⟨I, fi, B, place, idx, cw, trees, _, ⟨first⟩, spec⟩ :=
-      weighted_shrink_widthOnly S expands A w tree pos rate
+    obtain ⟨I, fi, B, place, idx, cw, trees, ⟨first⟩, spec⟩ :=
+      weighted_shrink_widthOnly S A w (fun _ => expands _ _) tree pos rate
     let n' := n * 2 ^ tagBits (2 ^ j)
     have hn' : 0 < n' := by dsimp [n']; positivity
     choose T ft F history codecs cw' leaves _multiplicity inhabited later using
@@ -127,11 +134,17 @@ theorem weighted_history_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll) {
       (PayloadCodec.ofIndex idx).append codecs, fun v => cw' v.1 v.2, fun v => leaves v.1 v.2,
       fun v => (joined v).card_fiber, ⟨⟨first, Classical.choice (inhabited first)⟩⟩, ?_⟩
     intro N hN
-    obtain ⟨M, hM, ⟨_, source, demands⟩, eq, resources, terms, costs, widths⟩ := spec N hN
+    obtain ⟨M, hM, eq, resources, terms, costs, widths⟩ := spec N hN
+    obtain ⟨initial, _, order, _, _, data⟩ := terms first
+    have demands (t) := (data t).1.symm
+    simp only [order] at demands
     choose H hH decisions tapeMatches endEq kernels evaluations energy width using
       fun i => later i (M i) (hM i)
     refine ⟨fun v => H v.1 v.2, fun v => hH v.1 v.2,
-      .cons place idx source demands terms widths decisions, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      .cons place idx (place first) demands ?_ decisions, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro i
+      obtain ⟨term, same, ord, lay, grid, rows⟩ := terms i
+      exact ⟨term, same, ord, lay, grid, fun t => ⟨(rows t).1, (rows t).2.2⟩⟩
     · rintro ⟨i, t⟩
       obtain ⟨term, same, ord, lay, grid, exactRow⟩ := terms i
       refine ⟨term, ord, lay, grid, ?_, ?_⟩
@@ -165,7 +178,13 @@ theorem weighted_history_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll) {
         same.symm ▸ ((place i).preparedTerm N term S grid).rekey (fun _ => Sum.inl)
           (fun _ => Sum.elim some (fun _ => none))
       let transfer := (history i t).recordTransfer previous
-      let originalPorts := ((place i).originalPortRecords N term S grid old).castNetwork same.symm
+      let direct := (place i).originalPorts N term S grid
+      let lifted : OriginalPortRecords (Address := previous.Address)
+          (((place i).preparedTerm N term S grid).rekey (fun _ => Sum.inl)
+            (fun _ => Sum.elim some (fun _ => none))) :=
+        { key := fun v u a => Sum.inl (direct.key v u a)
+          read_at := fun v h bits u a => direct.read_at v h bits u a }
+      let originalPorts := lifted.castNetwork same.symm
       have beforeWidths : preparedBefore.BoundsFieldWidths (S.kernelFactor (2 ^ j)) :=
         (((place i).preparedTerm_boundsFieldWidths N term S grid).rekey (fun _ => Sum.inl)
           (fun _ => Sum.elim some (fun _ => none))).castOutput same.symm

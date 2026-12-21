@@ -73,7 +73,7 @@ theorem contiguousAdvice_memory (v start : ℕ) (input : List ℕ)
   rw [hRows, List.foldl_map]
   change (List.ofFn (id : Fin input.length → Fin input.length)).foldl
     (fun m j => Function.update m (address j) (value j)) (fun _ => 0) = _
-  refine (Function.foldl_update_eq_extend hi value (s := List.ofFn id)
+  refine (Cslib.ForMathlib.Function.foldl_update_eq_extend hi value (s := List.ofFn id)
     (fun j => List.mem_ofFn.mpr ⟨j, rfl⟩) (fun _ => 0)).trans ?_
   funext i
   by_cases hs : start ≤ i

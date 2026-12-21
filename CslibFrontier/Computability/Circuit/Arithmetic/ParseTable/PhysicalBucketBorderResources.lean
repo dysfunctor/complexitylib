@@ -7,6 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BorderClock
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyCapacity
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketBorderDepth
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketScalar
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryLocalContractionBounds

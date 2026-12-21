@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.List.FindLastMatchIdx
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPrevSearch
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagConsumerOrder
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweep
@@ -44,7 +45,8 @@ open Circuits Circuits.Boolean Circuits.Circuit
 
 private theorem listPrevIdx_succ_of_lt {l : List ℕ} {P : ℕ → Bool} {k : ℕ} (hk : k < l.length) :
     listPrevIdx? l P (k + 1) = if (l[k]?).any P then some k else listPrevIdx? l P k := by
-  rw [listPrevIdx?, List.take_succ_eq_append_getElem hk, List.findLastMatchIdx?_append_singleton,
+  rw [listPrevIdx?, List.take_succ_eq_append_getElem hk,
+    Cslib.ForMathlib.List.findLastMatchIdx?_append_singleton,
     List.length_take, Nat.min_eq_left hk.le, List.getElem?_eq_getElem hk, Option.any_some]
   rfl
 

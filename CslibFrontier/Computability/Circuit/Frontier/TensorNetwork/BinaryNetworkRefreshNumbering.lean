@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkNumbering
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshPhysicalSlots
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshNetworkFields
 
 /-!
 # Numbering the physical degree refresh
@@ -16,22 +16,17 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Refresh
 The block index contains the old base vertex and the suffix lane. An old dart
 also records its outgoing slot and source port. The restored darts number the
 three kinds of physical slots directly on the new level.
+
+## Main definitions
+
+* `RefreshNumbering.bundleCoordinates` groups the old base and suffix into one block.
+* `RefreshNumbering.base` and `RefreshNumbering.arrival` route the block and port.
+* `RefreshNumbering.input` splits the old lane into a port and suffix.
+* `RefreshNumbering.output` sends physical slots to numbered darts of the refreshed level.
+* `RefreshNumbering.nodes_trans` identifies the numbering transition with `vertices`.
 -/
 
 @[expose] public section
-
-namespace Cslib.Circuits.Frontier.PortRefresh
-
-/-- The source block and physical source port of a split old dart. -/
-abbrev oldSite {X J : Type} : (X × J) × J → X × J
-  | ((x, _), j) => (x, j)
-
-/-- The target block and physical arrival port of a split old dart. -/
-abbrev oldTarget {X J : Type} (base : Equiv.Perm (X × J)) (arrival : X × J → Equiv.Perm J) :
-    (X × J) × J → X × J
-  | (e, j) => ((base e).1, arrival e j)
-
-end Cslib.Circuits.Frontier.PortRefresh
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
 
@@ -70,36 +65,25 @@ def input : Numbering site (site ∘ L.route) oldSite (oldTarget (base L) (arriv
   source_eq := fun _ => rfl
   target_eq := by
     rintro ⟨a, g⟩
-    change ((_, _), _) = ((_, _), _)
-    have same := portSplit_add g (L.shift a)
-    exact Prod.ext (Prod.ext rfl (congrArg Prod.snd same).symm) (congrArg Prod.fst same).symm
+    exact congrArg (fun x => (((L.base a).1, x.2), x.1)) (portSplit_add g (L.shift a)).symm
 
 /-- Number the physically restored graph, including every cyclic padding dart. -/
 def output (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)
     (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀) :
     Numbering Prod.fst (Prod.fst ∘ PortRefresh.route (base L) ports (finRotate _) pad)
       site (site ∘ (L.refresh ports hn nl slots).route) where
-  nodes := {
-    toFun := fun ((x, g), j) => (finProdFinEquiv (x, j), g)
-    invFun := fun (a, g) => let (x, j) := finProdFinEquiv.symm a; ((x, g), j)
-    left_inv := by rintro ⟨⟨x, g⟩, j⟩; simp
-    right_inv := by rintro ⟨a, g⟩; exact Prod.ext (finProdFinEquiv.apply_symm_apply a) rfl }
-  edges := {
-    toFun := fun (((x, g), j), a) => ((finProdFinEquiv (x, j), slots a), g)
-    invFun := fun ((b, a), g) => let (x, j) := finProdFinEquiv.symm b; (((x, g), j), slots.symm a)
-    left_inv := by rintro ⟨⟨⟨x, g⟩, j⟩, a⟩; simp
-    right_inv := by
-      rintro ⟨⟨b, a⟩, g⟩
-      refine Prod.ext (Prod.ext (finProdFinEquiv.apply_symm_apply b) ?_) rfl
-      exact slots.apply_symm_apply a }
+  nodes := bundleCoordinates.symm.trans (finProdFinEquiv.prodCongr (Equiv.refl _))
+  edges := (bundleCoordinates.symm.prodCongr (Equiv.refl _)).trans <|
+    (Equiv.prodAssoc _ _ _).trans <|
+    ((Equiv.refl _).prodCongr (Equiv.prodComm _ _)).trans <|
+    (Equiv.prodAssoc _ _ _).symm.trans <|
+      (finProdFinEquiv.prodCongr slots).prodCongr (Equiv.refl _)
   source_eq := fun _ => rfl
   target_eq := by
     rintro ⟨⟨⟨x, g⟩, j⟩, a⟩
     change site ((L.refresh ports hn nl slots).route
-      (((finProdFinEquiv (x, j)), slots a), g)) = _
-    rw [show (((finProdFinEquiv (x, j)), slots a), g) =
-      ((finProdFinEquiv.prodCongr slots).prodCongr (Equiv.refl (BitString r))) (((x, j), a), g)
-      from rfl, L.refresh_route]
+      (((finProdFinEquiv.prodCongr slots).prodCongr (Equiv.refl _)) (((x, j), a), g))) = _
+    rw [L.refresh_route]
     rcases a with _ | i | t
     · rfl
     · change (finProdFinEquiv (x, (ports.rot (j, i)).1), g + 0) =
@@ -108,5 +92,18 @@ def output (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)
     · change (finProdFinEquiv (x, finRotate _ j), g + 0) =
         (finProdFinEquiv (x, finRotate _ j), g)
       rw [add_zero]
+
+/-- Move the reserved port into the base index without changing the suffix. -/
+def vertices (n p r : ℕ) :
+    Fin n × BitString (p + r) ≃ Fin (n * 2 ^ p) × BitString r :=
+  ((Equiv.refl (Fin n)).prodCongr (portSplit p r)).trans
+    ((Equiv.prodAssoc _ _ _).symm.trans (finProdFinEquiv.prodCongr (Equiv.refl _)))
+
+/-- The physical input and output numberings induce exactly this position map. -/
+theorem nodes_trans {n p r d₀ pad : ℕ} {D : Type}
+    (A : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)
+    (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀) :
+    (input A).nodes.trans (output A ports hn nl slots).nodes = vertices n p r := by
+  ext x <;> rfl
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering

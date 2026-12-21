@@ -32,7 +32,8 @@ finite-dimensional Hermitian random matrices over `[RCLike 𝕜]` (real symmetri
 Hermitian):
 
 1. **Empirical spectral observables and Cauchy-interlacing row/column stability**:
-   Using `Matrix.IsHermitian.cauchyInterlacing_submatrix`, modifying a single row and column of an
+   Using `Cslib.ForMathlib.Matrix.IsHermitian.cauchyInterlacing_submatrix`, modifying a single row
+   and column of an
    `m × m` Hermitian matrix shifts `empiricalCDF` by at most `m⁻¹`, every closed-interval
    eigenvalue count `eigCount · (Icc u v)` by at most `2`, and both the real and imaginary parts of
    `empiricalStieltjes · z` (`0 < z.im`) by at most `2 / (m * z.im)` [Tao, Section 2.4][Tao2012],
@@ -81,6 +82,9 @@ public section
 namespace Cslib.Probability.RandomMatrix
 
 open MeasureTheory ProbabilityTheory Real Set
+open Cslib.ForMathlib.Complex (ofReal_sub_ne_zero_of_im_pos norm_inv_ofReal_sub_le
+  im_inv_ofReal_sub re_inv_ofReal_sub)
+open Cslib.ForMathlib.Matrix.IsHermitian (cauchyInterlacing_submatrix weyl_abs_sub_le)
 open scoped BigOperators Matrix NNReal
 
 /-! ### Part 1: Empirical spectral observables and Cauchy-interlacing stability -/
@@ -122,7 +126,7 @@ theorem norm_empiricalStieltjes_le {m : ℕ} (lam : Fin m → ℝ) {z : ℂ} (hz
           exact norm_sum_le _ _
       _ ≤ (m : ℝ)⁻¹ * ∑ _ : Fin m, z.im⁻¹ := by
           gcongr
-          exact Complex.norm_inv_ofReal_sub_le hz
+          exact norm_inv_ofReal_sub_le hz
       _ = z.im⁻¹ := by simp [hm.ne']
 
 private theorem im_empiricalStieltjes_eq {m : ℕ} (lam : Fin m → ℝ) (z : ℂ) :
@@ -130,14 +134,14 @@ private theorem im_empiricalStieltjes_eq {m : ℕ} (lam : Fin m → ℝ) (z : �
       (m : ℝ)⁻¹ * ∑ i : Fin m, z.im / ((lam i - z.re) ^ 2 + z.im ^ 2) := by
   rw [empiricalStieltjes, ← Complex.ofReal_natCast, ← Complex.ofReal_inv, Complex.im_ofReal_mul,
     Complex.im_sum]
-  simp only [Complex.im_inv_ofReal_sub]
+  simp only [im_inv_ofReal_sub]
 
 private theorem re_empiricalStieltjes_eq {m : ℕ} (lam : Fin m → ℝ) (z : ℂ) :
     (empiricalStieltjes lam z).re =
       (m : ℝ)⁻¹ * ∑ i : Fin m, (lam i - z.re) / ((lam i - z.re) ^ 2 + z.im ^ 2) := by
   rw [empiricalStieltjes, ← Complex.ofReal_natCast, ← Complex.ofReal_inv, Complex.re_ofReal_mul,
     Complex.re_sum]
-  simp only [Complex.re_inv_ofReal_sub]
+  simp only [re_inv_ofReal_sub]
 
 /-- **Deterministic Stieltjes spectral-exclusion criterion**: if
 `Im (empiricalStieltjes lam (E + i η)) < (2 * m * η)⁻¹` (`0 < η`), then no point of `lam` lies in
@@ -193,7 +197,7 @@ private theorem interlace_descEigenvalues_submatrix {𝕜 : Type*} [RCLike 𝕜]
     (k : Fin n) :
     descEigenvalues hA k.succ ≤ descEigenvalues (hA.submatrix r.succAboveEmb) k ∧
       descEigenvalues (hA.submatrix r.succAboveEmb) k ≤ descEigenvalues hA k.castSucc := by
-  have hc := hA.cauchyInterlacing_submatrix r.succAboveEmb
+  have hc := cauchyInterlacing_submatrix hA r.succAboveEmb
     (finCongr (Fintype.card_fin n).symm k)
   refine ⟨le_trans ?_ hc.1, hc.2.trans ?_⟩ <;> exact le_of_eq (congrArg hA.eigenvalues₀
     (Fin.ext (by simp [Fintype.card_fin])))
@@ -451,7 +455,7 @@ private theorem continuous_hermitianOfRows {𝕜 : Type*} [RCLike 𝕜] {m : ℕ
 
 open scoped Matrix.Norms.L2Operator InnerProductSpace in
 /-- Each eigenvalue `v ↦ ((s : 𝕜) • hermitianOfRows v).eigenvalues k` is continuous, by Weyl's
-perturbation inequality `Matrix.IsHermitian.weyl_abs_sub_le`. -/
+perturbation inequality `Cslib.ForMathlib.Matrix.IsHermitian.weyl_abs_sub_le`. -/
 @[local fun_prop]
 private theorem continuous_eigenvalues_smul_hermitianOfRows {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     (s : ℝ) (k : Fin m) :
@@ -461,7 +465,7 @@ private theorem continuous_eigenvalues_smul_hermitianOfRows {𝕜 : Type*} [RCLi
       (fun A : {A : Matrix (Fin m) (Fin m) 𝕜 // A.IsHermitian} => A.property.eigenvalues k) := by
     refine LipschitzWith.of_dist_le_mul fun A B => ?_
     rw [NNReal.coe_one, one_mul, Real.dist_eq, Subtype.dist_eq, dist_eq_norm]
-    have hweyl := Matrix.IsHermitian.weyl_abs_sub_le B.property (A.property.sub B.property)
+    have hweyl := weyl_abs_sub_le B.property (A.property.sub B.property)
       (M := ‖A.val - B.val‖) (fun x => by
         calc |RCLike.re ⟪x, Matrix.toEuclideanLin (A.val - B.val) x⟫_𝕜|
             ≤ ‖⟪x, Matrix.toEuclideanLin (A.val - B.val) x⟫_𝕜‖ := RCLike.abs_re_le_norm _
@@ -573,7 +577,7 @@ private theorem continuous_empiricalStieltjes_smul {𝕜 : Type*} [RCLike 𝕜] 
     Continuous (fun v : ∀ r : Fin m, HermitianRow 𝕜 r =>
       empiricalStieltjes (isHermitian_smul_hermitianOfRows s v).eigenvalues z) := by
   unfold empiricalStieltjes
-  fun_prop (disch := exact fun _ => Complex.ofReal_sub_ne_zero_of_im_pos hz _)
+  fun_prop (disch := exact fun _ => ofReal_sub_ne_zero_of_im_pos hz _)
 
 private theorem stieltjes_proxy_eq {m : ℕ} (hm : 0 < m) {z : ℂ} (hz : 0 < z.im) :
     (∑ _ : Fin m, (2 / ((m : ℝ≥0) * ⟨z.im, hz.le⟩) / 2) ^ 2) =

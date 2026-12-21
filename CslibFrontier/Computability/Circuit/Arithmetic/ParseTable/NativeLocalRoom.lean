@@ -181,7 +181,7 @@ theorem selected_recipe_hidden_le {K D : Type} [Field K] [ScalarIndex K] [Fintyp
         exact mul_le_mul_of_nonneg_left hmax10 (by positivity)
     exact_mod_cast hpow
   rw [← decodeCompactRecipe_orbitCompactHead v e fixed bound hd hN hW hc_le
-    ((chargedDecoder v e dec bound).read_write i) x (decodedBank v fixed i x)]
+    (((chargedDecoder v e dec bound).correct i _).mpr rfl) x (decodedBank v fixed i x)]
   exact (hidden_decodeCompactRecipe_le ..).trans
     (Nat.mul_le_mul (ops_length_orbitCompactHead_le v e fixed W0 (paths i).layouts x.1) hr₀_le)
 

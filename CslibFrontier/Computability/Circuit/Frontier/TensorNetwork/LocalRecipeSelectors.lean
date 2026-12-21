@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGridNetwork
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipe
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshPortTemplate
 import CslibFrontier.Foundations.Data.BitString.Binary

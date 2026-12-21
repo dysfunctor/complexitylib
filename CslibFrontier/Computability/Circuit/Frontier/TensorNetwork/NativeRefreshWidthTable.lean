@@ -7,6 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeDartScan
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePlacementScans
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkRefresh
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshGraphWords
 public import CslibFrontier.Computability.WordRAM.ArraySum
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeKeyRows
@@ -37,88 +40,66 @@ theorem NativeWidths.rowIndex {v d : ℕ} (x : Fin v) (i : Fin d) :
     x.val * d + i.val < v * d := by
   simpa only [Nat.mul_comm d] using Nat.mul_add_lt_mul_of_lt_of_lt x.isLt i.isLt
 
+section
+
+variable {n p r restored pad : ℕ} {D : Type}
+
+private theorem pair_decode {m d : ℕ} (a : Fin m) (b : Fin d) :
+    (finProdFinEquiv (a, b)).val / d = a.val ∧
+      (finProdFinEquiv (a, b)).val % d = b.val := by
+  have back := finProdFinEquiv.symm_apply_apply (a, b)
+  exact ⟨congrArg (fun z => z.1.val) back, congrArg (fun z => z.2.val) back⟩
+
+/-- The packed base splits into the preceding base vertex and the absorbed port. -/
+theorem packedBase_decode (x : Fin n) (port : Fin (2 ^ p)) :
+    let word := (finProdFinEquiv (x, port)).val
+    word / 2 ^ p = x.val ∧ word % 2 ^ p = port.val := by
+  exact pair_decode x port
+
+variable (L : Level n (2 ^ p) (p + r))
+  (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)
+  (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin restored)
+
+variable {K : Type} [Field K]
+  (N : L.Network K) (t : (plan L N).PortTerm (G := ports) (K := K))
+
+/-- The refreshed external width is the sum of the exact old physical source widths. -/
+theorem restoredWidth_external (a : Fin n × Fin (2 ^ p)) (g : BitString r) :
+    (termNetwork L N hn nl slots t).width (restoredDart slots a g (.inl ())) =
+      ∑ port : Fin (2 ^ p), N.width (oldDart a g port) := by
+  obtain ⟨x, j⟩ := a
+  let e := (((x, g), j), (.inl () : Slot D pad))
+  change ((plan L N).slotWidth t.width) ((output L ports hn nl slots).edges.symm
+    ((output L ports hn nl slots).edges e)) = _
+  rw [Equiv.symm_apply_apply]
+  rfl
+
+/-- The selected internal width uses the actual admitted header dimensions and raw payload. -/
+theorem restoredWidth_internal (x : Fin n) (port : Fin (2 ^ p)) (g : BitString r) (edge : D) :
+    (termNetwork L N hn nl slots t).width
+      (restoredDart slots (x, port) g (.inr (.inl edge))) =
+      (t.template (x, g)).copies * (t.template (x, g)).headerWidth +
+        (t.template (x, g)).payload (port, edge) := by
+  let e := (((x, g), port), (.inr (.inl edge) : Slot D pad))
+  change ((plan L N).slotWidth t.width) ((output L ports hn nl slots).edges.symm
+    ((output L ports hn nl slots).edges e)) = _
+  rw [Equiv.symm_apply_apply]
+  exact (t.template (x, g)).width_eq (port, edge)
+
+/-- All physical dummy arcs still have zero width. -/
+theorem restoredWidth_padding (x : Fin n) (port : Fin (2 ^ p)) (g : BitString r)
+    (padding : Fin pad) :
+    (termNetwork L N hn nl slots t).width
+      (restoredDart slots (x, port) g (.inr (.inr padding))) = 0 := by
+  let e := (((x, g), port), (.inr (.inr padding) : Slot D pad))
+  change ((plan L N).slotWidth t.width) ((output L ports hn nl slots).edges.symm
+    ((output L ports hn nl slots).edges e)) = _
+  rw [Equiv.symm_apply_apply]
+  rfl
+
+end
+
 namespace NativeDartScan
-
-/-- Split the dense dart index into the numbered node, slot and suffix lane. -/
-@[expose] def decode {R : ℕ} (cursor lanes degree scratch slotAt node suffix : Fin R) :
-    Code .exact R := ram_exact[
-  suffix ← cursor % lanes; scratch ← cursor / lanes;
-  slotAt ← scratch % degree; node ← scratch / degree]
-
-/-- Scan the restored darts in their numbered order. A visit after decoding sees the input
-tables below `base` and writes the value of the decoded dart. Decoding takes four instructions,
-and the loop charges two more per dart. -/
-theorem exec {R n p r restored pad w ticks base : ℕ} {D : Type}
-    (slots : Slot D pad ≃ Fin restored)
-    (cursor stop lanes degree scratch slotAt node suffix : Fin R)
-    (body : Code .exact R) (word : Arc (n * 2 ^ p) restored r → ℕ)
-    (x : Data R) (stable : Fin R → Prop)
-    (init : x.regs cursor = 0 ∧ x.regs stop = n * 2 ^ p * restored * 2 ^ r ∧
-      x.regs lanes = 2 ^ r ∧ x.regs degree = restored)
-    (distinct : Function.Injective ![cursor, lanes, degree, scratch, slotAt, node, suffix])
-    (fixed : stable stop ∧ stable lanes ∧ stable degree)
-    (keep : ∀ k, stable k →
-      ((decode cursor lanes degree scratch slotAt node suffix).seq body).Preserves k)
-    (room : Fits w (base + n * 2 ^ p * restored * 2 ^ r))
-    (emit : ∀ (v : Fin n) (port : Fin (2 ^ p)) (s : Slot D pad) (g : BitString r) (a : Data R),
-      let dart := restoredDart slots (v, port) g s
-      let i := arcNumber _ _ _ dart
-      let packed := (finProdFinEquiv (v, port)).val
-      let loc := (slots s).val
-      let ng := (equivFin r g).val
-      a.regs cursor = i.val → a.regs slotAt = loc →
-      a.regs node = packed → a.regs suffix = ng →
-      (∀ k, stable k → a.regs k = x.regs k) → (∀ addr < base, a.mem addr = x.mem addr) →
-      Fits w (base + i.val) → Fits w (i.val + 1) →
-      ∃ y, ExecWithin w body a y ticks ∧ y.regs cursor = i.val + 1 ∧
-        y.mem = Function.update a.mem (base + i.val) (word dart)) :
-    ∃ y, ExecWithin w (.loop (.lt cursor stop)
-        (.seq (decode cursor lanes degree scratch slotAt node suffix) body)) x y
-        ((ticks + 6) * (n * 2 ^ p * restored * 2 ^ r) + 2) ∧
-      (∀ a, y.mem (base + (arcNumber _ _ _ a).val) = word a) ∧
-      ∀ a, a < base ∨ base + n * 2 ^ p * restored * 2 ^ r ≤ a → y.mem a = x.mem a := by
-  obtain ⟨start, limit, countLanes, degreeEq⟩ := init
-  obtain ⟨fixedStop, fixedLanes, fixedDegree⟩ := fixed
-  let ordinal := arcNumber (n * 2 ^ p) restored r
-  let config (z : Data R) := ∀ k, stable k → z.regs k = x.regs k
-  let visit := (decode cursor lanes degree scratch slotAt node suffix).seq body
-  have step (z : Data R) (i : Fin (n * 2 ^ p * restored * 2 ^ r)) (ix : z.regs cursor = i.val)
-      (cfg : config z) (frame : ∀ addr < base, z.mem addr = x.mem addr) :
-      ∃ y, ExecWithin w visit z y (ticks + 4) ∧ y.regs cursor = i.val + 1 ∧ config y ∧
-        y.mem = Function.update z.mem (base + i.val) (word (ordinal.symm i)) := by
-    obtain ⟨v, port, s, g, self, readNode, readSlot, readSuffix⟩ :=
-      exists_restoredDart_decode (n := n) (p := p) (r := r) slots i
-    let bank : Fin 7 → Fin R := ![cursor, lanes, degree, scratch, slotAt, node, suffix]
-    have inj : Function.Injective bank := distinct
-    have idx : z.regs (bank 0) = i.val := ix
-    have lanesAt : z.regs (bank 1) = 2 ^ r := (cfg lanes fixedLanes).trans countLanes
-    have degreeAt : z.regs (bank 2) = restored := (cfg degree fixedDegree).trans degreeEq
-    have fits := room.of_le (i.isLt.le.trans (Nat.le_add_left _ base))
-    obtain ⟨a, dec, amem, aCur, aSlot, aNode, aSuffix⟩ :
-        ∃ a, ExecWithin w (decode (bank 0) (bank 1) (bank 2) (bank 3) (bank 4) (bank 5)
-          (bank 6)) z a 4 ∧ a.mem = z.mem ∧ a.regs (bank 0) = i.val ∧
-          a.regs (bank 4) = (slots s).val ∧ a.regs (bank 5) = (finProdFinEquiv (v, port)).val ∧
-          a.regs (bank 6) = (equivFin r g).val := by
-      wram_exec [decode, idx, lanesAt, degreeAt, (Nat.two_pow_pos r).ne',
-        (Nat.zero_lt_of_lt (slots s).isLt).ne', fits]
-      wram_simp [idx]
-      exact ⟨readSlot, readNode, readSuffix⟩
-    change ExecWithin w (decode cursor lanes degree scratch slotAt node suffix) z a 4 at dec
-    have addrFit := room.of_le (Nat.add_le_add_left i.isLt.le base)
-    have stepFit := room.of_le (Nat.succ_le_of_lt (i.isLt.trans_le (Nat.le_add_left _ base)))
-    have num := ordinal.symm_apply_eq.mp self
-    rw [num] at aCur addrFit stepFit ⊢
-    rw [Equiv.symm_apply_apply]
-    obtain ⟨y, out, tick, write⟩ := emit v port s g a aCur aSlot aNode aSuffix
-      (fun k hk => (dec.regs_eq (keep k hk).1).trans (cfg k hk))
-      (fun addr ha => (congrFun amem addr).trans (frame addr ha)) addrFit stepFit
-    exact ⟨y, (dec.seq out).mono (Nat.add_comm 4 ticks).le, tick,
-      fun k hk => ((dec.seq out).regs_eq (keep k hk)).trans (cfg k hk), by rw [write, amem]⟩
-  obtain ⟨y, run, _, table, frame⟩ := PlacementTable.scatterWords (base := base)
-    cursor stop visit (Equiv.refl _) (fun i => word (ordinal.symm i)) config x start
-    (fun _ _ => rfl) (fun _ cfg => (cfg stop fixedStop).trans limit) step
-  exact ⟨y, run, fun a => by
-    simpa only [Equiv.refl_apply, Equiv.symm_apply_apply] using table (ordinal a), frame⟩
 
 /-- A bundle occupies consecutive old table cells. All intermediate addresses and the
 exclusive end of the bundle fit before the output table. -/

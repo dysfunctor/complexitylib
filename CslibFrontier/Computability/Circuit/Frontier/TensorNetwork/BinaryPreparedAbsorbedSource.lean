@@ -7,10 +7,12 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifFrame
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifSlice
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedSourceImage
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedFieldBounds
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkLocalExpansion
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedSourceImage
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedFieldBounds
 
 /-!
 # Prepare and share the actual absorbed half-wire

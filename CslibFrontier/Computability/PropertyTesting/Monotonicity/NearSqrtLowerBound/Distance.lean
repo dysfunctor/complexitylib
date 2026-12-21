@@ -49,7 +49,7 @@ at least `noDistConst ℓ`, where `noDistConst ℓ = 1 / (24 * 2 ^ (144 * ℓ)) 
    `expect_prod_multiplexerTree` factors the joint unique-activation probability across all `2 * ℓ`
    levels.
 3. **Single-level unique activation lower bound (`single_level_prob_ge`):**
-   Using elementary `Real.exp` bounds (`Real.neg_sub_sq_le_log_one_sub` and
+   Using elementary `Real.exp` bounds (`Cslib.ForMathlib.Real.neg_sub_sq_le_log_one_sub` and
    `Real.one_add_pow_le_exp`), for `n ≥ 36` (`r ≥ 6`) each level's joint unique-activation
    probability for a middle-band `s`-edge `(x, x*)` is at least `(1 / 2 ^ 72) / 2 ^ r`.
 4. **Expectation and reverse Markov (`expect_relDistMonotone_noInstance_ge`,
@@ -86,9 +86,12 @@ at least `noDistConst ℓ`, where `noDistConst ℓ = 1 / (24 * 2 ^ (144 * ℓ)) 
 
 public section
 
+open Cslib.ForMathlib.Real (neg_sub_sq_le_log_one_sub)
+
 namespace Cslib.BitString.NearSqrtMono
 
 open Finset Function
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 /-! ### Explicit distance constant and middle-band edge density -/
@@ -194,7 +197,7 @@ theorem card_middleBandEdgeLower_ge {n : ℕ} (hn : 16 ≤ n) (s : Fin n) :
 private theorem exp_neg_two_mul_le_pow_one_sub {t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1 / 2) (k : ℕ) :
     Real.exp (-(2 * (k : ℝ) * t)) ≤ (1 - t) ^ k := by
   have hbase : Real.exp (-(2 * t)) ≤ 1 - t :=
-    (Real.exp_le_exp.2 (by nlinarith [Real.neg_sub_sq_le_log_one_sub ht1])).trans_eq
+    (Real.exp_le_exp.2 (by nlinarith [neg_sub_sq_le_log_one_sub ht1])).trans_eq
       (Real.exp_log (by linarith))
   have h := pow_le_pow_left₀ (Real.exp_pos _).le hbase k
   rw [← Real.exp_natCast_mul] at h
@@ -235,7 +238,7 @@ private theorem expect_indicator_forall_eq {n r : ℕ} (b : Bool) (x : BitString
         ∏ m : Fin r, if x (v m) = b then (1 : ℝ) else 0 :=
     fun _ => by convert (Fintype.prod_boole (M₀ := ℝ)).symm
   rw [Finset.expect_congr rfl fun v _ => hprod v,
-    ← Fintype.prod_expect (fun (_ : Fin r) (a : Fin n) => if x a = b then (1 : ℝ) else 0),
+    ← prod_expect (fun (_ : Fin r) (a : Fin n) => if x a = b then (1 : ℝ) else 0),
     Finset.prod_const, Finset.card_univ, Fintype.card_fin]
   simp [Fintype.expect_eq_sum_div_card, Finset.sum_boole]
 

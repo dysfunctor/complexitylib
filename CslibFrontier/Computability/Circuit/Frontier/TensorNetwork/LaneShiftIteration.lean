@@ -124,9 +124,9 @@ omit [Fintype D] in
 theorem place_shiftNum (u : NumberedPosition n (laneBits port suffix js)) :
     history.place (shiftNum (blockLaneEmbed port suffix js t) u) =
       shiftNum t (history.place u) :=
-  (congrArg (vertices history.middle ports hn nl slots)
+  (congrArg (vertices (beforeRefresh js n) port suffix)
     (history.shrinking.place_shiftNum (refreshLaneEmbed port suffix t) u)).trans
-    (vertices_shiftNum history.middle ports hn nl slots t _)
+    (vertices_shiftNum t _)
 
 /-- The fiber of a restored position and the fiber of its translate. -/
 def fiberShift (v : NumberedPosition (beforeRefresh js n * 2 ^ port) suffix) :
@@ -142,9 +142,9 @@ omit [Fintype D] in
 /-- The pre-refresh position of a translate, as the translate of the pre-refresh position. -/
 theorem vertices_symm_shiftNum' (v : NumberedPosition (beforeRefresh js n * 2 ^ port) suffix) :
     shiftNum (refreshLaneEmbed port suffix t)
-        ((vertices history.middle ports hn nl slots).symm v) =
-      (vertices history.middle ports hn nl slots).symm (shiftNum t v) :=
-  (vertices_symm_shiftNum history.middle ports hn nl slots t v).symm
+        ((vertices (beforeRefresh js n) port suffix).symm v) =
+      (vertices (beforeRefresh js n) port suffix).symm (shiftNum t v) :=
+  (vertices_symm_shiftNum t v).symm
 
 /-- The addresses of a block at a position and at its translate: the same refresh records, and
 the corresponding addresses of the pre-refresh positions. -/
@@ -155,7 +155,7 @@ def addrShift (old : RecordFamily (NumberedPosition n (laneBits port suffix js))
       (history.terminalRecords old).Address (shiftNum t v) :=
   Equiv.sumCongr (Equiv.refl _)
     ((history.shrinking.addrShift (refreshLaneEmbed port suffix t) old σ _).trans
-      (Equiv.cast (congrArg _ (history.vertices_symm_shiftNum' t v))))
+      (Equiv.cast (congrArg _ (vertices_symm_shiftNum' t v))))
 
 /-- **The block address order agrees under translation**, for lane-invariant stage orders and an
 old address order that agrees under translation. -/
@@ -168,19 +168,20 @@ theorem addrOrder_shiftCompatible (orders : StageOrders) (hinv : orders.LaneInva
   refine val_sumCongr_shift _ _
     (fun k => congrArg (fun O => (O.order k : ℕ)) (hinv.refresh ports pad t v)) _ _ _ (fun a => ?_)
     x
-  exact (val_order_cast _ (history.vertices_symm_shiftNum' t v) _).trans
+  exact (val_order_cast _ (vertices_symm_shiftNum' t v) _).trans
     (history.shrinking.addrOrder_shiftCompatible (refreshLaneEmbed port suffix t) orders hinv σ
       hord _ a)
 
 omit [Fintype D] in
 /-- A pre-refresh position over `v`, translated, is the pre-refresh position of the translate. -/
 theorem shiftNum_fiber (v : NumberedPosition (beforeRefresh js n * 2 ^ port) suffix)
-    (mid : {z // vertices history.middle ports hn nl slots z = v}) :
+    (mid : {z // vertices (beforeRefresh js n) port suffix z = v}) :
     shiftNum (refreshLaneEmbed port suffix t) mid.val =
-      (refreshFiberShift history.middle ports hn nl slots t v mid).val := by
+      (refreshFiberShift t v mid).val := by
   obtain ⟨z, rfl⟩ := mid
   rw [refreshFiberShift_val, vertices_symm_shiftNum, Equiv.symm_apply_apply]
 
+omit [Fintype D] in
 /-- **Record recovery through a block commutes with translation.** -/
 theorem recover_addrShift (old : RecordFamily (NumberedPosition n (laneBits port suffix js)))
     (σ : ∀ u, old.Address u ≃ old.Address (shiftNum (blockLaneEmbed port suffix js t) u))
@@ -192,10 +193,10 @@ theorem recover_addrShift (old : RecordFamily (NumberedPosition n (laneBits port
   rcases x with _ | e
   · rfl
   · change Option.map _ ((history.shrinking.recordTransfer old).recover _
-        (Equiv.cast (congrArg _ (history.vertices_symm_shiftNum' t v))
+        (Equiv.cast (congrArg _ (vertices_symm_shiftNum' t v))
           (history.shrinking.addrShift _ old σ _ e))) =
       Option.map _ (Option.map _ ((history.shrinking.recordTransfer old).recover _ e))
-    rw [RecordTransfer.recover_cast _ (history.vertices_symm_shiftNum' t v),
+    rw [RecordTransfer.recover_cast _ (vertices_symm_shiftNum' t v),
       ShrinkVertexHistory.recover_addrShift]
     cases (history.shrinking.recordTransfer old).recover _ e <;> rfl
 
@@ -222,7 +223,7 @@ theorem RefreshDataShift.leafBundle_shiftMatch_of_eq
       (shiftNum t v) (ScalarIndex.scalar (K := K))) :
     Bundle.ShiftMatch (leafBundle L N ports hn nl slots v term O bank)
       (leafBundle L N' ports hn nl slots (shiftNum t v) term' O' bank')
-      (Equiv.refl _) (refreshFiberShift L ports hn nl slots t v) := by
+      (Equiv.refl _) (refreshFiberShift t v) := by
   subst hO
   exact h.leafBundle_shiftMatch O bank bank'
 
@@ -253,10 +254,10 @@ structure ShiftAgree (choice : B.BlockSelection valid history input output)
   refresh : RefreshDataShift history.middle B.graph valid.portOrder valid.loopless B.slots t v
     choice.term choice'.term
   /-- The shrinking selections agree under translation over `v`. -/
-  shrinking : ∀ w, vertices history.middle B.graph valid.portOrder valid.loopless B.slots w = v →
+  shrinking : ∀ w, vertices (beforeRefresh B.degrees n) B.port suffix w = v →
     shrinking.ShiftAgree (refreshLaneEmbed B.port suffix t) shrinking' w
   /-- The received widths of the pre-refresh position over `v` and of its translate agree. -/
-  recv : ∀ w, vertices history.middle B.graph valid.portOrder valid.loopless B.slots w = v →
+  recv : ∀ w, vertices (beforeRefresh B.degrees n) B.port suffix w = v →
     levelRecWidth history.middle (shiftNum (refreshLaneEmbed B.port suffix t) w)
       choice'.middle.width = levelRecWidth history.middle w choice.middle.width
 
@@ -290,17 +291,17 @@ theorem bundle_shiftMatch [ScalarIndex K] (orders : StageOrders) (hinv : orders.
   dsimp only [BlockSelection.bundle]
   apply Bundle.ShiftMatch.ofHEq_left; intro bnk
   apply Bundle.ShiftMatch.ofHEq_right; intro bnk'
-  exact Bundle.ShiftMatch.congr_fiber (ρ := appendFiberShift (refreshFiberShift middle B.graph
-      valid.portOrder valid.loopless B.slots t v) fun mid =>
+  exact Bundle.ShiftMatch.congr_fiber (ρ := appendFiberShift (refreshFiberShift t v) fun mid =>
       (shrink.fiberShift (refreshLaneEmbed B.port suffix t) mid.val).trans
         (Equiv.subtypeEquivRight fun _ => by
-          rw [BlockVertexHistory.shiftNum_fiber ⟨middle, shrink, rfl⟩ t v mid]))
+          rw [BlockVertexHistory.shiftNum_fiber (js := B.degrees) (n := n) t v mid]))
       (fun _ => rfl) <| Bundle.ShiftMatch.append bnk bnk'
       (Bundle.ShiftMatch.rekey _ _ _ _ _
         (h.refresh.leafBundle_shiftMatch_of_eq (orders.refresh B.graph _ v)
           (hinv.refresh B.graph _ t v) _ _) (hE v) fun a => by cases a <;> rfl)
       (fun mid => shrinking.bundle_shiftMatch_of_eq (refreshLaneEmbed B.port suffix t) orders hinv
-        shrinking' old σ ord hord (BlockVertexHistory.shiftNum_fiber ⟨middle, shrink, rfl⟩ t v mid)
+        shrinking' old σ ord hord
+        (BlockVertexHistory.shiftNum_fiber (js := B.degrees) (n := n) t v mid)
         (h.shrinking mid.val mid.property) (h.recv mid.val mid.property) _ _)
       fun x => by cases x <;> rfl
 

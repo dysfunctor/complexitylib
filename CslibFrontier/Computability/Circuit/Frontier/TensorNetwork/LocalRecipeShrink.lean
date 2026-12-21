@@ -118,7 +118,13 @@ theorem encodes_mapSpec (z : step.PreparedHidden N term v)
     rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range i.isLt,
       Option.map_some, Option.getD_some, readAll_take_drop, shrinkFields_getD,
       read_demandRecord, ofFn_snd_of_eq (step.sourceWord_of_prepare N term S grid v z bits
-        (step.prepareWord_demand N term v S grid z bits m)), ofFn_frameTarget]
+        (step.prepareWord_demand N term v S grid z bits m))]
+    dsimp only
+    have lengths {a b c : ℕ} (x : BitString a) :
+        List.ofFn (BitString.zeroExtend (d' := b * c) x) =
+          List.ofFn (BitString.zeroExtend (d' := ∑ _ : Fin b, c) x) := by
+      exact congrArg (fun n => List.ofFn (BitString.zeroExtend (d' := n) x)) (by simp)
+    rw [lengths]
     exact drop_take_ofFn_const _ i
   · intro sel src o
     exact step.table_mapSpec N term S grid v O bank m sel src o

@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Geometry.CAT0.Cone
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.MinorPrice
 import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Vandermonde
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.WeightedSum

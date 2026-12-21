@@ -92,7 +92,7 @@ enc_structure eBucketConsts : BucketConsts where
   adviceLength : encNat, fixedRow : encBits
 
 /-- The constants of the original public parameters. -/
-def bucketConsts (h low t k w adviceLength : ℕ) (start : RowAdjacency.Row 115 k) :
+def bucketConsts (h low t k w adviceLength : ℕ) (start : PublicWiring.Row 115 k) :
     BucketConsts :=
   ⟨h, low, k, w, t, adviceLength, List.ofFn (BucketLiterals.fixedWord w start)⟩
 
@@ -127,7 +127,7 @@ noncomputable def bucketLeadC (c : BucketConsts) (ℓ : ℕ) (lits : List Bool) 
 section Equation
 
 /-- The public tape of a bucket is its fixed row followed by the literal bits of its slice. -/
-theorem ofFn_publicTape {r k w : ℕ} (start : RowAdjacency.Row r k)
+theorem ofFn_publicTape {r k w : ℕ} (start : PublicWiring.Row r k)
     (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) :
     List.ofFn (publicTape start slice) =
       List.ofFn (BucketLiterals.fixedWord w start) ++ retainedBucketLiterals slice := by
@@ -153,7 +153,7 @@ theorem length_retainedBucketLiterals {w : ℕ} (slice : List (Fin (2 ^ (w + 1))
 /-- **The bucket lead at cursor zero is `bucketLeadC`** on the constants of the public
 parameters, the lane, and the literal bits of the advice slice of the lane. -/
 theorem bucketLead_eq_bucketLeadC {h low t k w : ℕ}
-    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (start : RowAdjacency.Row 115 k)
+    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (start : PublicWiring.Row 115 k)
     (pos : Position h) (zero : pos.1.val = 0) :
     bucketLead h low t k w advice start pos (portStarts (inputPortSize h low 115 k w)) =
       bucketLeadC (bucketConsts h low t k w advice.length start) pos.2.val
@@ -178,7 +178,7 @@ theorem bucketLead_eq_bucketLeadC {h low t k w : ℕ}
 
 /-- **The lead of a cursor-zero owner is `bucketLeadC`**, tagged for the bucket verifier. -/
 theorem portLead_eq_bucketLeadC {h low t k w : ℕ}
-    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (start : RowAdjacency.Row 115 k)
+    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (start : PublicWiring.Row 115 k)
     (u : NumberedPosition h h) (zero : u.1.val = 0) :
     portLead h low t k w advice start u =
       (false, bucketLeadC (bucketConsts h low t k w advice.length start)

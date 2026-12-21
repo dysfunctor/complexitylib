@@ -54,22 +54,22 @@ theorem afterRoute_exec {R n j r out w t rb base : ℕ} {A : Level n (2 ^ j) (sh
       tables.toTables.Allocated n (2 ^ j) endAddr ∧ tables.toTables.Holds step z.mem ∧
       Graph A tables z.mem ∧ (∀ a < base, z.mem a = y.mem a) ∧
       ∀ i, z.regs (Fin.castAdd 50 (Fin.castAdd 14 i)) = y.regs i := by
-  intro bd G labels tables endAddr routeEnd room lanes tags
+  intro bd G labels tables endAddr routeEnd room lanes _tags
   have lim : labels ≤ endAddr := by
     change labels ≤ labels + 2 * (n * 2 ^ j) + n + n + length (2 ^ j)
     omega
-  obtain ⟨a, raw, graph, frame⟩ := NativeRoutedBase.exec A G y.mem routes routeEnd
+  obtain ⟨a, raw, graph, frame⟩ := NativeRoutedBase.exec A G y.mem
+    (fun i => by rw [← Level.arcNumber_zero]; exact routes _) routeEnd
     (le_refl _) (le_refl _) (room.of_le lim)
   let args := NativeRoutedBase.initial G rb bd (2 ^ shrinkBits j r) (2 ^ j) x.mem
   obtain ⟨b, both, right, left⟩ := NativeOrdered.followedBy_exec_banks (regs := args.regs) run raw
   have same : b.mem = a.mem := congrArg Data.mem right
-  have before : Below G n j labels := by
-    constructor <;> change _ ≤ (base + bd + bd) + bd <;> dsimp only [G, NativeChildGraph.rawGraph]
-      <;> omega
   obtain ⟨c, make, ready, held, routed, keep⟩ :=
-    exec step G b.mem (same.symm ▸ graph) before room lanes tags
-  rw [initial_with_memory G n j labels x.mem b.mem] at make
-  obtain ⟨z, finish, last, saved⟩ := NativeOrdered.followedBy_exec_banks both make
+    exec step G b.mem (same.symm ▸ graph) (base := labels)
+      (by dsimp [labels, G, NativeChildGraph.rawGraph, bd]; omega) le_rfl
+      (by dsimp [labels, G, NativeChildGraph.rawGraph, bd]; omega) room lanes
+  obtain ⟨z, finish, last, saved⟩ := NativeOrdered.followedBy_exec_banks
+    (regs := (initial G n j labels x.mem).regs) both make
   have zc := congrArg Data.mem last
   refine ⟨z, finish, ready, zc.symm ▸ held, zc.symm ▸ routed, ?_,
     fun i => (congrFun saved _).trans (congrFun left i)⟩

@@ -28,7 +28,7 @@ open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Layers RowAdjacency
 theorem tensor_haltOne_zero_or_one {h low t r k w : ℕ} {R : Type} [CommSemiring R]
     (pre : List (BitString (EventOutput.outputWidth w))) (cap : pre.length + t = 2 ^ (h + low))
     (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (start : RowAdjacency.Row r k)
+    (p : List (Jobs.Instruction .exact r)) (start : PublicWiring.Row r k)
     (v : Butterfly.Position h) (bits : Butterfly.Arc h → Port h low r k w → Bool) :
     let N := physicalNetwork pre cap cmp control alu p start
       (fun a => (BucketTerminal.haltOne a : R))
@@ -71,7 +71,7 @@ theorem paddedButterfly_haltOne_zero_or_one {h d low t r k w : ℕ} {R : Type} [
     (hh : 2 ≤ h) (hd : 2 ≤ d)
     (pre : List (BitString (EventOutput.outputWidth w))) (cap : pre.length + t = 2 ^ (h + low))
     (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (start : RowAdjacency.Row r k)
+    (p : List (Jobs.Instruction .exact r)) (start : PublicWiring.Row r k)
     (v : NumberedPosition h h)
     (bits : (e : Arc h d h) → BitString (paddedButterflyWidth (inputPortSize h low r k w) e)) :
     let N := paddedButterflyPhysicalNetwork hh hd pre cap cmp control alu p start
@@ -87,7 +87,7 @@ theorem paddedButterfly_oldProduct_eq_indicator {h d low t r k w : ℕ} {R W F :
     {place : NumberedPosition h h → W} {A : W → Type} (hh : 2 ≤ h) (hd : 2 ≤ d)
     (pre : List (BitString (EventOutput.outputWidth w))) (cap : pre.length + t = 2 ^ (h + low))
     (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (start : RowAdjacency.Row r k)
+    (p : List (Jobs.Instruction .exact r)) (start : PublicWiring.Row r k)
     (eval : PreparedContraction (paddedButterflyPhysicalNetwork hh hd pre cap cmp control alu
       p start (fun a => (BucketTerminal.haltOne a : R))) M place A)
     (v : W) (hidden : eval.Hidden v) (bits : (e : F) → BitString (M.width e)) :

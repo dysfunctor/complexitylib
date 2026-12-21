@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Fin.AddFlip
 public import CslibFrontier.Foundations.Data.List.Product
 public import CslibFrontier.Languages.SQL.QueryEquiv
--- `List.dedup_filter`
+-- `Cslib.ForMathlib.List.dedup_filter`
 import CslibFrontier.Foundations.Data.List.Dedup
 -- `Fin.append_comp_castAdd` and `Fin.append_comp_natAdd`
 import Cslib.Computability.Circuit.Composition
@@ -146,6 +146,7 @@ namespace Query
 variable {S : DbSchema}
 
 open Expr (col lit binary)
+open Cslib.ForMathlib.Fin (append_comp_finAddFlip)
 
 /-! ### Selections -/
 
@@ -268,7 +269,7 @@ theorem select_join_left {q₁ : Query S n} {q₂ : Query S m} {Γ : Fin n → S
     eval_select_of_isSafePredicate h₁ hp hD]
   simp only [map_bind, map_pure, bind_map_left]
   refine pushdown_of_lists _ _ _ _ fun rs ss => ?_
-  rw [filter_map_filter, ← List.filter_product_left]
+  rw [filter_map_filter, ← Cslib.ForMathlib.List.filter_product_left]
   exact congrArg (fun L => (List.filter _ L).map _) (List.filter_congr fun ⟨r, s⟩ _ => by
     simp only [Expr.evalTruth, Expr.eval_rename_castAdd]; rfl)
 
@@ -287,7 +288,7 @@ theorem select_join_right {q₁ : Query S n} {q₂ : Query S m} {Γ : Fin n → 
     eval_select_of_isSafePredicate h₂ hp hD]
   simp only [map_bind, map_pure, bind_map_left]
   refine pushdown_of_lists _ _ _ _ fun rs ss => ?_
-  rw [filter_map_filter, ← List.filter_product_right]
+  rw [filter_map_filter, ← Cslib.ForMathlib.List.filter_product_right]
   exact congrArg (fun L => (List.filter _ L).map _) (List.filter_congr fun ⟨r, s⟩ _ => by
     simp only [Expr.evalTruth, Expr.eval_rename_natAdd]; rfl)
 
@@ -384,9 +385,9 @@ theorem join_comm (θ : Expr (n + m)) (q₁ : Query S n) (q₂ : Query S m) :
     Except.mapM_eq_ok_map fun t _ => Expr.evalRow_col_comp finAddFlip t, Except.toOption_ok, hbind,
     ← Expr.toOption_filterRows_map hflip]
   refine EquivLevel.Rel.filterRows (ℓ := .bag) ?_ fun _ _ => rfl
-  refine ((List.perm_map_swap_product ss rs).map _).symm.trans (List.Perm.of_eq ?_)
+  refine ((Cslib.ForMathlib.List.perm_map_swap_product ss rs).map _).symm.trans (List.Perm.of_eq ?_)
   simp only [Row.product, List.map_map]
-  exact List.map_congr_left fun ⟨s, r⟩ _ => (Fin.append_comp_finAddFlip r s).symm
+  exact List.map_congr_left fun ⟨s, r⟩ _ => (append_comp_finAddFlip r s).symm
 
 /-! ### `DISTINCT` -/
 
@@ -416,7 +417,7 @@ theorem select_distinct (p : Expr n) (q : Query S n) :
   · rfl
   simp only [Except.ok_bind, pure_bind, Except.toOption_bind, Except.toOption_pure,
     Expr.toOption_filterRows, List.mem_dedup]
-  split_ifs <;> simp [List.dedup_filter]
+  split_ifs <;> simp [Cslib.ForMathlib.List.dedup_filter]
 
 end Query
 

@@ -7,8 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPlacementScan
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeStepLabels
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPlacementInputs
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOwnerQuery
+import CslibFrontier.Foundations.Data.BitString.ZModTwo.Binary
+import Mathlib.Algebra.CharP.Two
 
 /-!
 # Reading forbidden tag words from the directed graph
@@ -23,28 +25,34 @@ A fixed numbering lists every unary and binary comparison, including repeats.
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ForbiddenRows
 
-open BitString (zmodEquivFin)
+open BitString (zmodEquivFin val_zmodEquivFin_zero val_zmodEquivFin_add)
 open ShrinkVertexStep PlacementTable
 
 /-- Addresses shared with the owner pass, together with the inverse dart array. -/
 structure Arrays extends Tables where
+  /-- Base address of the inverse permutation, in target-slot order. -/
   inverse : ℕ
 
 /-- Static input rows for the entire sweep. The offset array is filled in base order. -/
 structure Graph {n j r : ℕ} (A : Level n (2 ^ j) (shrinkBits j r)) (T : Arrays)
     (mem : ℕ → ℕ) : Prop where
+  /-- Destination base of each outgoing dart. -/
   target (v : Fin n) (i : Fin (2 ^ j)) :
     mem (T.targets + (v.val * 2 ^ j + i.val)) = (A.base (v, i)).1.val
+  /-- Lane displacement of each outgoing dart. -/
   shift (v : Fin n) (i : Fin (2 ^ j)) :
     mem (T.shifts + (v.val * 2 ^ j + i.val)) = (BitString.equivFin _ (A.shift (v, i))).val
+  /-- Source dart at each incoming slot. -/
   inverse (v : Fin n) (i : Fin (2 ^ j)) :
     let src := A.base.symm (v, i)
     mem (T.inverse + (v.val * 2 ^ j + i.val)) = src.1.val * 2 ^ j + src.2.val
 
-/-- A base-major dart index is strictly below the total arc count. -/
-theorem arcIndex_lt {n j : ℕ} (v : Fin n) (i : Fin (2 ^ j)) :
-    v.val * 2 ^ j + i.val < n * 2 ^ j := by
-  simpa only [Nat.mul_comm (2 ^ j)] using Nat.mul_add_lt_mul_of_lt_of_lt v.isLt i.isLt
+/-- An outgoing dart or inverse slot lies below any limit covering its entire array. -/
+theorem arcAddress_lt {n d base limit : ℕ} (bound : base + n * d ≤ limit)
+    (v : Fin n) (i : Fin d) : base + (v.val * d + i.val) < limit := by
+  apply lt_of_lt_of_le _ bound
+  rw [Nat.mul_comm v.val]
+  exact Nat.add_lt_add_left (Nat.mul_add_lt_mul_of_lt_of_lt v.isLt i.isLt) _
 
 /-- Graph rows survive changes beyond all three arc tables. -/
 theorem Graph.of_agree {n j r base : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)} {T : Arrays}
@@ -52,11 +60,11 @@ theorem Graph.of_agree {n j r base : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
     (targets : T.targets + n * 2 ^ j ≤ base) (inverse : T.inverse + n * 2 ^ j ≤ base)
     (shifts : T.shifts + n * 2 ^ j ≤ base) (graph : Graph A T mem) : Graph A T mem' := by
   constructor <;> intro v i
-  · rw [frame _ ((Nat.add_lt_add_left (arcIndex_lt v i) _).trans_le targets)]
+  · rw [frame _ (arcAddress_lt targets v i)]
     exact graph.target v i
-  · rw [frame _ ((Nat.add_lt_add_left (arcIndex_lt v i) _).trans_le shifts)]
+  · rw [frame _ (arcAddress_lt shifts v i)]
     exact graph.shift v i
-  · rw [frame _ ((Nat.add_lt_add_left (arcIndex_lt v i) _).trans_le inverse)]
+  · rw [frame _ (arcAddress_lt inverse v i)]
     exact graph.inverse v i
 
 /-- The two directed orientations, and all unary or binary local-index choices. -/
@@ -98,14 +106,14 @@ def entryWord (T : Arrays) (j : ℕ) (mem : ℕ → ℕ) (v : ℕ) (e : Entry (2
     ((arc ^^^ localWord T j mem v a) ^^^ localWord T j mem u b) ^^^
       (if u < v then mem (T.offsets + u) else 0)
 
-variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
-    {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} {T : Arrays} {mem : ℕ → ℕ}
+variable {n j r : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
+    {T : Arrays} {mem : ℕ → ℕ}
 
 /-- Local word reads recover the selected local shift. -/
 theorem local_eq (graph : Graph A T mem) (v : Fin n) (a : Fin (2 ^ j + 1)) :
     localWord T j mem v.val a = (zmodEquivFin _ (localShift A.tagShift v a)).val := by
   refine Fin.cases ?_ (fun i => ?_) a
-  · exact (tag_encode_zero _).symm
+  · exact (val_zmodEquivFin_zero _).symm
   · change window (mem (T.shifts + (v.val * 2 ^ j + i.val))) _ _ = _
     rw [graph.shift]
     exact (tagShift_word (A := A) (v, i)).symm
@@ -133,60 +141,40 @@ theorem arc_eq (graph : Graph A T mem) (v : Fin n) (i : Fin (2 ^ j) ⊕ Fin (2 ^
       rw [Nat.mul_comm src.1.val, Nat.mul_add_div (Nat.two_pow_pos j),
         Nat.div_eq_of_lt src.2.isLt, Nat.add_zero]
 
-private theorem neg_tag (k : ℕ) (t : Fin k → ZMod 2) : -t = t := by
-  apply neg_eq_iff_add_eq_zero.mpr
-  funext i
-  change t i + t i = 0
-  rw [← two_mul, show (2 : ZMod 2) = 0 by decide, zero_mul]
-
-/-- Reading this fixed-length row enumerates precisely the forbidden set used by
-the selected summand. Cells at and beyond the current vertex may still be dirty. -/
-theorem mem_iff (step : ShrinkVertexStep A B) (graph : Graph A T mem) (v : Fin n)
+/-- For any offset assignment, the row enumerates exactly the forbidden set at this vertex.
+Only earlier offsets must be stored. Later cells and the current cell may still be dirty. -/
+theorem mem_iff (offset : Fin n → Fin (tagBits (2 ^ j)) → ZMod 2)
+    (graph : Graph A T mem) (v : Fin n)
     (earlier : ∀ u : Fin n, u < v → mem (T.offsets + u.val) =
-      (zmodEquivFin _ (step.geometry.offset u)).val) (t : Fin (tagBits (2 ^ j)) → ZMod 2) :
-    let before := fun u => if u < v then step.geometry.offset u else 0
+      (zmodEquivFin _ (offset u)).val) (t : Fin (tagBits (2 ^ j)) → ZMod 2) :
+    let before := fun u => if u < v then offset u else 0
     t ∈ tagForbidden (incidences A.base) (incidenceShift A.base A.tagShift) (localShift A.tagShift)
       v before ↔ ∃ h : Fin (length (2 ^ j)),
         entryWord T j mem v.val ((numbering _).symm h) = (zmodEquivFin _ t).val := by
   intro before
   let G := incidences A.base
-  let value (e : Entry (2 ^ j)) :=
-    let shift := incidenceShift A.base A.tagShift (v, e.1)
-    let loc := localShift A.tagShift
-    match e.2 with
-    | .inl a => shift + loc v a
-    | .inr (a, b) => shift + loc v a + loc (G.neighbor v e.1) b - before (G.neighbor v e.1)
-  have read (e) : entryWord T j mem v.val e = (zmodEquivFin _ (value e)).val := by
-    obtain ⟨i, a | ⟨a, b⟩⟩ := e
-    · obtain ⟨arc, _⟩ := arc_eq graph v i
-      simp only [entryWord, value, tag_encode_add, arc, local_eq graph]
-    · obtain ⟨arc, neighbor⟩ := arc_eq graph v i
-      let u := G.neighbor v i
-      have prior : (if u.val < v.val then mem (T.offsets + u.val) else 0) =
-          (zmodEquivFin _ (before u)).val := by
-        by_cases h : u < v
-        · simpa only [before, ite_eq_left h,
-          ite_eq_left (show u.val < v.val from h)] using earlier u h
-        · simp only [before, ite_eq_right h,
-          ite_eq_right (show ¬u.val < v.val from h), tag_encode_zero]
-      simp only [entryWord, value, sub_eq_add_neg, neg_tag, tag_encode_add, arc, neighbor,
-        local_eq graph]
-      exact congrArg (fun z => _ ^^^ z) prior
+  have neg (x : Fin (tagBits (2 ^ j)) → ZMod 2) : -x = x := funext fun i => CharTwo.neg_eq (x i)
   simp only [tagForbidden, Finset.mem_image, Finset.mem_univ, true_and]
-  constructor
-  · rintro ⟨⟨i, a⟩, he⟩
-    refine ⟨numbering _ (i, a), ?_⟩
-    rw [Equiv.symm_apply_apply, read]
-    cases a with
-    | inl a => exact congrArg (fun z => (zmodEquivFin _ z).val) he
-    | inr ab => obtain ⟨a, b⟩ := ab; exact congrArg (fun z => (zmodEquivFin _ z).val) he
-  · rintro ⟨h, hh⟩
-    obtain ⟨⟨i, a⟩, rfl⟩ := (numbering _).surjective h
-    rw [Equiv.symm_apply_apply] at hh
-    have he := (zmodEquivFin _).injective (Fin.ext ((read (i, a)).symm.trans hh))
-    refine ⟨(i, a), ?_⟩
-    cases a with
-    | inl a => exact he
-    | inr ab => obtain ⟨a, b⟩ := ab; exact he
+  apply (numbering _).exists_congr
+  intro e
+  rw [Equiv.symm_apply_apply, ← (zmodEquivFin _).apply_eq_iff_eq, ← Fin.val_inj]
+  apply iff_of_eq
+  apply congrArg (· = (zmodEquivFin _ t).val)
+  symm
+  obtain ⟨i, a | ⟨a, b⟩⟩ := e
+  · obtain ⟨arc, _⟩ := arc_eq graph v i
+    simp only [entryWord, val_zmodEquivFin_add, arc, local_eq graph]
+  · obtain ⟨arc, neighbor⟩ := arc_eq graph v i
+    let u := G.neighbor v i
+    have prior : (if u.val < v.val then mem (T.offsets + u.val) else 0) =
+        (zmodEquivFin _ (before u)).val := by
+      by_cases h : u < v
+      · simpa only [before, ite_eq_left h,
+        ite_eq_left (show u.val < v.val from h)] using earlier u h
+      · simp only [before, ite_eq_right h,
+        ite_eq_right (show ¬u.val < v.val from h), val_zmodEquivFin_zero]
+    simp only [entryWord, sub_eq_add_neg, neg, val_zmodEquivFin_add, arc, neighbor,
+      local_eq graph]
+    exact congrArg (fun z => _ ^^^ z) prior
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ForbiddenRows

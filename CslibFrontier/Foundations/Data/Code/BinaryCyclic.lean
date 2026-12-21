@@ -25,7 +25,7 @@ modulo this polynomial. This convention does not reverse the bits.
 The remainder map is additive for XOR. Its kernel is precisely the words divisible by the
 generator, so every encoded word lies in the code of multiples of the generator
 (`Cslib.Code.BinaryCyclic.encode_mem`), and two words have the same remainder iff their XOR is an
-encoded word (`Cslib.Code.BinaryCyclic.syndrome_eq_iff_xor_mem_range`). That code is
+encoded word (`Cslib.Code.BinaryCyclic.syndrome_eq_iff_encode_extract`). That code is
 `cyclicCodeOfGen`, defined by divisibility alone. It is cyclic when the generator divides
 `X ^ n - 1`, the setting of MacWilliams and Sloane, but the statements here do not need that, and
 for other generators it need not be cyclic.
@@ -48,7 +48,8 @@ register of `p.log2` delay elements; both compute the same remainder.
 ## Main results
 
 * `Cslib.Code.BinaryCyclic.encode_mem`: every encoded word is a multiple of the generator.
-* `Cslib.Code.BinaryCyclic.syndrome_eq_iff_xor_mem_range`: equal remainders mean the same coset.
+* `Cslib.Code.BinaryCyclic.syndrome_eq_iff_encode_extract`: equal remainders give an explicit
+  message for the XOR of the two words.
 * `Cslib.Code.BinaryCyclic.shiftXorRem_eq_syndrome`: the register computes the remainder.
 
 ## References
@@ -86,12 +87,16 @@ variable (hp : p ≠ 0)
   BitVec.ofFin ⟨modCode v.toNat p, modCode_lt hp _⟩
 
 /-- Append the remainder to the high message bits. -/
-def encode (hp : p ≠ 0) (m : BitVec k) : BitVec (k + p.log2) :=
+@[expose] def encode (hp : p ≠ 0) (m : BitVec k) : BitVec (k + p.log2) :=
   m ++ syndrome hp (m ++ 0#p.log2)
 
 /-- Reading the high bits recovers the message. -/
 theorem systematic (m : BitVec k) : (encode hp m).extractLsb' p.log2 k = m :=
   BitVec.extractLsb'_append_eq_left
+
+/-- The systematic bits distinguish messages for every nonzero generator. -/
+theorem encode_injective : Function.Injective (encode (k := k) hp) :=
+  Function.LeftInverse.injective (g := BitVec.extractLsb' p.log2 k) (systematic hp)
 
 /-- The syndrome is additive for bitwise XOR. -/
 private theorem syndrome_xor (a b : BitVec n) :
@@ -100,6 +105,13 @@ private theorem syndrome_xor (a b : BitVec n) :
   apply polyOfCode_injective
   simp only [syndrome, BitVec.toNat_xor, BitVec.toNat_ofFin, polyOfCode_xor,
     polyOfCode_modCode hp, add_modByMonic]
+
+/-- The systematic encoding is additive for bitwise XOR. -/
+theorem encode_xor (a b : BitVec k) : encode hp (a ^^^ b) = encode hp a ^^^ encode hp b := by
+  have shifted : (a ^^^ b) ++ 0#p.log2 = (a ++ 0#p.log2) ^^^ (b ++ 0#p.log2) := by
+    rw [BitVec.xor_append, BitVec.xor_self]
+  unfold encode
+  rw [shifted, syndrome_xor, BitVec.xor_append]
 
 /-- A word supported below the generator degree is its own remainder. -/
 theorem syndrome_low (k : ℕ) (r : BitVec p.log2) : syndrome hp (0#k ++ r) = r := by
@@ -143,17 +155,19 @@ private theorem syndrome_decomposition (v : BitVec (k + p.log2)) :
   intro m r
   rw [syndrome_append, encode, BitVec.xor_append, BitVec.zero_xor, xor_xor_cancel_comm]
 
-/-- Two words have equal syndromes exactly when their XOR is a systematic codeword. -/
-theorem syndrome_eq_iff_xor_mem_range (x y : BitVec (k + p.log2)) :
-    syndrome hp x = syndrome hp y ↔ x ^^^ y ∈ Set.range (encode (k := k) hp) := by
+/-- Two words have equal syndromes exactly when re-encoding the high bits of their XOR
+reproduces that XOR. In particular, taking the second word to be a proposed error gives
+a compatible message without searching the code. -/
+theorem syndrome_eq_iff_encode_extract (x y : BitVec (k + p.log2)) :
+    syndrome hp x = syndrome hp y ↔
+      encode hp ((x ^^^ y).extractLsb' p.log2 k) = x ^^^ y := by
   rw [← BitVec.xor_eq_zero_iff, ← syndrome_xor]
   constructor
   · intro h
-    have he := syndrome_decomposition (k := k) hp (x ^^^ y)
-    rw [h, BitVec.zero_append_zero, BitVec.zero_xor] at he
-    exact ⟨_, he⟩
-  · rintro ⟨m, hm⟩
-    rw [← hm, syndrome_encode]
+    simpa only [h, BitVec.zero_append_zero, BitVec.zero_xor] using
+      syndrome_decomposition (k := k) hp (x ^^^ y)
+  · intro h
+    exact h ▸ syndrome_encode hp _
 
 /-! ## Fixed-width polynomial long division -/
 

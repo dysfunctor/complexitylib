@@ -57,6 +57,7 @@ public section
 namespace Cslib.SymbolicDynamics
 
 open Cslib.Combinatorics.Words (IsPrimitive)
+open Cslib.ForMathlib.List (hasPeriod_iff_getElem append_lt_append_of_lt_of_length_eq)
 
 section WindowPredicates
 
@@ -406,7 +407,7 @@ private theorem exists_unbordered_rotation_of_linearOrder [LinearOrder V] {w : L
   have hyz : y < z := lex_of_append_left h1
   have hlen_yz : y.length = z.length := by
     simp [y, z]
-  have h2 : y ++ x < z ++ x := List.append_lt_append_of_lt_of_length_eq hyz hlen_yz x x
+  have h2 : y ++ x < z ++ x := append_lt_append_of_lt_of_length_eq hyz hlen_yz x x
   have h3 : z ++ x < y ++ x := by
     change List.Lex (· < ·) (z ++ x) (y ++ x)
     rw [hzx, ← hrot_s]
@@ -471,17 +472,17 @@ theorem isPeriodic_eq_of_block_eq_add {x y : ℤ → V} {p q : ℕ}
     (hx : IsPeriodic x p) (hy : IsPeriodic y q) (i : ℤ)
     (hblk : block x i (p + q) = block y i (p + q)) : x = y := by
   let w := block x i (p + q)
-  have hwp : w.HasPeriod p := List.hasPeriod_iff_getElem.mpr fun a ha => by
+  have hwp : w.HasPeriod p := hasPeriod_iff_getElem.mpr fun a ha => by
     simp only [w, getElem_block]
     have hidx : i + ((a + p : ℕ) : ℤ) = (i + a) + p := by omega
     rw [hidx, hx.right]
-  have hwq : w.HasPeriod q := List.hasPeriod_iff_getElem.mpr fun a ha => by
+  have hwq : w.HasPeriod q := hasPeriod_iff_getElem.mpr fun a ha => by
     have hwy : w = block y i (p + q) := hblk
     simp only [hwy, getElem_block]
     have hidx : i + ((a + q : ℕ) : ℤ) = (i + a) + q := by omega
     rw [hidx, hy.right]
   have hlen : p + q - Nat.gcd p q ≤ w.length := by simp [w]
-  have hwg := List.hasPeriod_iff_getElem.mp (hwp.gcd hwq hlen)
+  have hwg := hasPeriod_iff_getElem.mp (hwp.gcd hwq hlen)
   let g := Nat.gcd p q
   have hgpos : 0 < g := Nat.gcd_pos_of_pos_left q hx.left
   have hgp : g ≤ p := Nat.le_of_dvd hx.left (Nat.gcd_dvd_left p q)

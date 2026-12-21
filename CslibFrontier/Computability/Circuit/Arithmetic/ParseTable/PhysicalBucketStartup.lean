@@ -52,7 +52,7 @@ abbrev inputVerdict : Fin 1938 := Fin.castAdd 2 verdict
 /-- The first 1,936 input words are precisely the supplied argument vector. -/
 theorem inputWords_header {h low r k w : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool) (i : Fin 1936) :
     (inputWords head v arcs covers start slice bits).getD i.val 0 = head i := by
   rw [inputWords, rawFrame_words, List.getD_append _ _ _ _ (by
@@ -63,7 +63,7 @@ theorem inputWords_header {h low r k w : ℕ} (head : Fin 1936 → ℕ)
 /-- A word width for the header and the packet length also supports every physical payload. -/
 theorem inputWords_fits {h low r k w m : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool)
     (hEnd : Fits m ((inputWords head v arcs covers start slice bits).length + 1))
     (hHead : ∀ i, Fits m (head i)) :
@@ -93,7 +93,7 @@ theorem initial_regs_with {h w : ℕ} (dispatch : Backend) (v : Position h)
 /-- Fit of the opcode words and header is enough for the entire serialized input. -/
 theorem inputWords_program_fits {h low r k w m : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool) (p : List (Jobs.Instruction .exact r)) :
     let payload := inputWords head v arcs covers start slice bits
     let words := payload ++ ProgramTape.words p
@@ -119,7 +119,7 @@ theorem serializedInputCode_exec {h low t r k w m : ℕ} (v : Position h) (hv : 
     (p : List (Jobs.Instruction .exact r))
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (cover : advice.length + t ≤ 2 ^ (h + low))
     (dense : ∀ j : Fin advice.length, (advice[j]).1.val = j.val)
-    (start : RowAdjacency.Row r k) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
+    (start : PublicWiring.Row r k) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
     (offsetScratch : Data 267) (columnScratch : Data 544) (eventScratch : Data 238)
     (memoryScratch : Data 89) (bits : Arc h → Port h low r k w → Bool) :
     let slice := Clock.bucketAdvice h low t advice v.2

@@ -18,8 +18,11 @@ register_result "code-dependence-systems-maximal-extension" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Definitions 6.1–6.3, Example 6.1, Remark 6.1, Lemma 6.1 and Theorem 10.4",
-      locator := "Vol. 1, Ch. 8, §6, pp. 546–548, and §10, pp. 584–585" }
+      theorem := "Definitions 6.1–6.3, Example 6.1, Remark 6.1, Lemma 6.1, the arity of the \
+        n-code dependence systems (§6, p. 549), the claim of p. 546 that no n-dependence \
+        system with finite n defines the codes (the case m = ℵ₀ of Theorem 7.4, p. 563), and \
+        Theorem 10.4",
+      locator := "Vol. 1, Ch. 8, §6, pp. 546–549, §7, p. 563, and §10, pp. 584–585" }
   ]
   theorems := [
     Cslib.Language.exists_maximal_independent,
@@ -27,7 +30,10 @@ register_result "code-dependence-systems-maximal-extension" where
     Cslib.Language.exists_isMaximalPrefixCode_superset,
     Cslib.Language.isDependenceSystem_notCode,
     Cslib.Language.IsNDependenceSystem.union,
-    Cslib.Language.DependsOn.exists_finite
+    Cslib.Language.DependsOn.exists_finite,
+    Cslib.Language.isNDependenceSystem_nCodeDependent,
+    Cslib.Language.setOf_notMem_ne_setOf_isNCode,
+    Cslib.Language.setOf_notMem_ne_setOf_isUniquelyDecodable
   ]
   corollaries := [
     Cslib.Language.IsDependenceSystem.isOfFiniteCharacter_compl,
@@ -39,9 +45,22 @@ register_result "code-dependence-systems-maximal-extension" where
     Cslib.Language.isSpanClosed_sInter,
     Cslib.Language.depSpan_not_idempotent_example,
     Cslib.Language.isNDependenceSystem_prefix,
-    Cslib.Language.notMem_prefixDependent_iff
+    Cslib.Language.notMem_prefixDependent_iff,
+    Cslib.Language.isNDependenceSystem_zero_nCodeDependent_zero
   ]
   review := .recorded
+  reviewNote := "The p. 549 arity result (nCodeDependent, setOf_notMem_ne_setOf_isNCode) was \
+    checked against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 516, 522, 525, 546–549 and 555; scan SHA-256 10c9ada5…a83bab) by the independent agent \
+    codex-source-19465 at commit ee8ee156ef, \
+    https://github.com/cslib-community/cslib-frontier/pull/19465#pullrequestreview-6431101376; \
+    agent review, not human review. The p. 546 claim for codes \
+    (setOf_notMem_ne_setOf_isUniquelyDecodable, with Theorem 7.4, p. 563) was checked against \
+    the same scan (printed pp. 516, 522, 546–549 and 561–567) by the independent agent \
+    claude-source-20200 at commit 2f30938b9c, \
+    https://github.com/cslib-community/cslib-frontier/pull/20200#issuecomment-7909178545; \
+    agent review, not human review. The rest of this entry, including §10, pp. 584–585, has \
+    no recorded independent source check."
   scope := "Dependence systems (Definition 6.1) and n-dependence systems (Definition 6.2, finite \
     n only) on an arbitrary type, with dependent sets as members of D. Covered: the union of an \
     n- and an n'-dependence system is a max n n'-dependence system (Remark 6.1); the span \
@@ -53,6 +72,14 @@ register_result "code-dependence-systems-maximal-extension" where
     is proved via Mathlib's Teichmüller–Tukey lemma, with the consequences that every code \
     lies in a maximal code (IsMaximalCode) and every prefix code of nonempty words in a \
     maximal prefix code (IsMaximalPrefixCode), prefix dependence being a 3-dependence system. \
-    Theorem 6.1 is in the entry code-dependence-transitivity. ℵ₀-dependence beyond \
-    Definition 6.1 and the dependence systems of the other code classes in §6 are not \
-    formalized."
+    The n-codes (IsNCode) are the independent sets of the (n + 1)-dependence system \
+    nCodeDependent n, and for n ≠ 0 over two distinct letters no n'-dependence system with \
+    n' < n + 1 has the n-codes as its independent sets (p. 549; ℕ is the positive integers in \
+    the chapter, and every language is a 0-code). Likewise no n-dependence system with \
+    natural n has the codes as its independent sets (p. 546). The two letters match the \
+    chapter-wide convention of a finite alphabet with |X| > 1 (p. 522); finiteness is \
+    dropped. Over one letter all n-codes with n ≥ 2 are 2-codes. The ambient set is List α \
+    rather than X⁺, so the empty word counts; on X⁺ the case n = 1 would fail, since every \
+    language there is a 1-code. Theorem 6.1 is in the entry code-dependence-transitivity. \
+    ℵ₀-dependence beyond Definition 6.1 is not formalized. Dependence systems of further \
+    code classes of §6 are in the entry code-class-dependence-systems."

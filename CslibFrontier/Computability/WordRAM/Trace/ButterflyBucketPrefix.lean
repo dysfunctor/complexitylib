@@ -42,7 +42,7 @@ the same unchanged terminal rows after this prefix. -/
 theorem exec {h low t r k w m base : ℕ} (v : Position h) (hv : v.1.val = 0)
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (cover : advice.length + t ≤ 2 ^ (h + low))
     (dense : ∀ j : Fin advice.length, (advice[j]).1.val = j.val)
-    (start : RowAdjacency.Row r k) (fixedAt tape : ℕ) (mem : ℕ → ℕ)
+    (start : PublicWiring.Row r k) (fixedAt tape : ℕ) (mem : ℕ → ℕ)
     (out inc : Bool → Clock.Port h low r k w → Bool) :
     let pre := (Clock.literals h low t advice).length
     let cap := Clock.length_literals advice cover

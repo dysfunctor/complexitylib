@@ -7,7 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.PublicWiring
+public import CslibFrontier.Computability.WordRAM.Trace.RowClock
+public import CslibFrontier.Computability.WordRAM.Trace.PublicFetchActions
+public import CslibFrontier.Computability.WordRAM.Trace.PublicRowInputs
 
 /-!
 # Physical buses for the shared-fetch public circuit
@@ -25,13 +27,6 @@ register bits when the physical row is wider than a RAM word.
 public section
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler
-
-/-- Interleave one fetched row and its auxiliary input block at each time slot. -/
-@[expose] def rowPins (q n ticks : ℕ) : Fin (ticks * (q + n)) → Fin (ticks * q + ticks * n) :=
-  fun ij =>
-    let pair := finProdFinEquiv.symm ij
-    Fin.addCases (fun i => Fin.castAdd _ (finProdFinEquiv (pair.1,i)))
-      (fun i => Fin.natAdd _ (finProdFinEquiv (pair.1,i))) pair.2
 
 namespace PublicBuses
 
@@ -82,25 +77,11 @@ def prepare (r w k t : ℕ) (h : w ≤ k) :
   let slots := Circuit.wiring signature (Fin.natAdd (t * ((r + 2) * k)))
   let hs := ((Circuit.wiring signature (headerPins r k)).replicate t).comp rows
   let rs := ((Circuit.wiring signature (regPins r w k h)).replicate t).comp rows
-  hs.append ((Circuit.wiring signature (rowPins (r * w) (w + 1) t)).comp (rs.append slots))
+  hs.append ((Circuit.wiring signature (Circuit.rowPins (r * w) (w + 1) t)).comp (rs.append slots))
 
 /-- Preparing all headers, registers and slots uses wires only. -/
 theorem size_prepare (r w k t : ℕ) (h : w ≤ k) : (prepare r w k t h).size = 0 := by
   simp [prepare]
-
-/-- Input claim and nondeterminism bits in chronological order. -/
-@[expose] def slotBits {w t : ℕ} (xs : Fin t → Slot w) : BitString (t * (w + 1)) :=
-  BitString.blocksEquiv.symm (fun j => Fin.append ((BitString.equivFin w).symm (xs j).2)
-    (fun _ => (xs j).1))
-
-private theorem rowPins_block {q n t : ℕ} (a : BitString (t * q)) (b : BitString (t * n))
-    (j : Fin t) :
-    BitString.block ((Fin.append a b) ∘ rowPins q n t) j =
-      Fin.append (BitString.block a j) (BitString.block b j) := by
-  funext i
-  refine Fin.addCases (fun l => ?_) (fun h => ?_) i <;>
-    simp only [BitString.block_apply, Function.comp_apply, rowPins, Equiv.symm_apply_apply,
-      Fin.addCases_left, Fin.addCases_right, Fin.append_left, Fin.append_right]
 
 /-- Every physical input of the shared fetch and running datapath comes from the indicated
 raw guessed predecessor and its actual public choice/claim slot. -/
@@ -121,7 +102,7 @@ theorem eval_prepare {r w k t : ℕ} (h : w ≤ k) (ys : Fin t → Row r k) (xs 
     simp only [Circuit.eval_wiring, block_rowBits_symm, headerPins_eval]
   · apply BitString.blocksEquiv.injective
     funext j
-    simp only [BitString.blocksEquiv_apply, rowPins_block, block_blockMap,
+    simp only [BitString.blocksEquiv_apply, Circuit.block_rowPins, block_blockMap,
       PublicControl.block_slotsBus]
     simp only [Circuit.eval_wiring, block_rowBits_symm, regPins_eval, slotBits,
       BitString.block_blocksEquiv_symm]
@@ -151,60 +132,6 @@ theorem fromRows_signals (addr : AddressFamily) (family : PublicControl.Family)
   dsimp only
   rw [fromRows, Circuit.eval_comp, eval_prepare]
   rfl
-
-/-- The initial row precedes slot zero; later slots read the previous guessed successor. -/
-@[expose] def previous {r k t : ℕ} (start : Row r k) (ys : Fin t → Row r k) (j : Fin t) : Row r k :=
-  if j.val = 0 then start else ys ⟨j.val - 1, by omega⟩
-
-private def prefixPins (D t : ℕ) : Fin (t * D) → Fin (D + t * D) :=
-  Fin.castLE (Nat.le_add_left _ _)
-
-private theorem prefix_eval {r k t : ℕ} (start : Row r k) (ys : Fin t → Row r k) :
-    Fin.append (packedRow start) ((rowBits r k t).symm ys) ∘ prefixPins ((r + 2) * k) t =
-      (rowBits r k t).symm (previous start ys) := by
-  funext u
-  obtain ⟨⟨j,b⟩,rfl⟩ := finProdFinEquiv.surjective u
-  change _ = BitString.block ((rowBits r k t).symm (previous start ys)) j b
-  rw [block_rowBits_symm]
-  by_cases hj : j.val = 0
-  · have he : prefixPins ((r + 2) * k) t (finProdFinEquiv (j,b)) =
-        Fin.castAdd (t * ((r + 2) * k)) b := by
-      apply Fin.ext; simp [prefixPins, finProdFinEquiv_apply_val, hj]
-    simp [Function.comp_apply, he, previous, hj]
-  · let i : Fin t := ⟨j.val - 1, by omega⟩
-    have hu : j.val = i.val + 1 := by dsimp [i]; omega
-    have he : prefixPins ((r + 2) * k) t (finProdFinEquiv (j,b)) =
-        Fin.natAdd ((r + 2) * k) (finProdFinEquiv (i,b)) := by
-      apply Fin.ext
-      simp only [prefixPins, Fin.val_castLE, finProdFinEquiv_apply_val, Fin.val_natAdd, hu]
-      ring
-    simp only [Function.comp_apply, he, Fin.append_right, previous, hj, ite_false]
-    exact congrFun (block_rowBits_symm ys i) b
-
-/-- Shift the fixed initial and guessed rows into the shared frontend while retaining all
-public slot bits. The last guessed row is consumed by the final comparison. -/
-def shiftRows (D S t : ℕ) :
-    Circuit signature ((D + t * D) + t * S) (t * D + t * S) :=
-  ((Circuit.wiring signature (prefixPins D t)).comp
-    (Circuit.wiring signature (Fin.castAdd (t * S)))).append
-      (Circuit.wiring signature (Fin.natAdd (D + t * D)))
-
-/-- Shifting the chronological witness is pure wiring. -/
-theorem size_shiftRows (D S t : ℕ) : (shiftRows D S t).size = 0 := by simp [shiftRows]
-
-/-- The predecessor wiring exactly implements the one-tick shift of guessed rows. -/
-theorem eval_shiftRows {r k w t : ℕ} (start : Row r k) (ys : Fin t → Row r k)
-    (xs : Fin t → Slot w) :
-    let bits := Fin.append (Fin.append (packedRow start) ((rowBits r k t).symm ys)) (slotBits xs)
-    (shiftRows ((r + 2) * k) (w + 1) t).eval interpretation bits =
-      Fin.append ((rowBits r k t).symm (previous start ys)) (slotBits xs) := by
-  dsimp only
-  have hf {a b : ℕ} (v : BitString a) (x : BitString b) :
-      Fin.append v x ∘ Fin.castAdd _ = v := by funext i; simp
-  have hr {a b : ℕ} (v : BitString a) (x : BitString b) :
-      Fin.append v x ∘ Fin.natAdd _ = x := by funext i; simp
-  simp only [shiftRows, Circuit.eval_append, Circuit.eval_comp, Circuit.eval_wiring, hf, hr,
-    prefix_eval]
 
 /-- The full action computation starts from one initial state, one guessed successor row
 per clock tick, and the public slots; predecessor rows are never supplied twice. -/
@@ -251,7 +178,7 @@ theorem read_initialRow {r : ℕ} (w t : ℕ) (s : Registers r)
     | value => exact hpc
     | reg i => exact (hs i).trans_le (Nat.pow_le_pow_right (by decide) (word_le_busWidth _ _ _ _))
   change readRow (initialRow k s) = _
-  simp only [readRow, hv, Column.observe]
+  simp only [readRow, candidate, hv, Column.observe]
 
 end PublicBuses
 

@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexHistory
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBlockLayout
 
 /-!
@@ -42,7 +43,7 @@ theorem GraphInput.of_frame {K : Type} {c : Cursor} {n j r out : ℕ}
     {step : ShrinkVertexStep A B} {N : A.Network K} {mem next : ℕ → ℕ}
     (input : GraphInput c step N mem) (frame : ∀ z < c.base, next z = mem z) :
     GraphInput c step N next := by
-  exact ⟨input.allocated, c.graph.holds_of_agree step input.allocated input.holds frame,
+  exact ⟨input.allocated, input.holds.of_agree input.allocated frame,
     input.widthEnd, fun e => (frame _ ((Nat.add_lt_add_left (arcNumber _ _ _ e).isLt _).trans_le
       input.widthEnd)).trans (input.widthAt e)⟩
 

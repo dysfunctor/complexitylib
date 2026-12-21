@@ -148,7 +148,7 @@ theorem exists_builder : ∃ (k C : ℕ) (p : ℕ → ℕ → Code .exact (Regis
     have hc := col.isLt
     refine (below _ (by dsimp only [table]; omega)).trans ((widths t col).trans ?_)
     have matchRows := (PayloadCodec.ofIndex_read_eq_some idx words i).mp hit
-    obtain ⟨demand, _, payload⟩ := (children i).physical t
+    obtain ⟨demand, payload⟩ := (children i).physical t
     exact NativeGraphAdmission.accepted_width (place i) N (children i).term (children i).grid idx
       i t _ col _ (matchRows t) demand payload
   refine ⟨⟨cuts, ?_, supplies, ?_, ?_⟩, picked⟩

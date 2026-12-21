@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSlotTable
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeCutTable
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectedLayout
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
 import CslibFrontier.Computability.WordRAM.Call
 import Cslib.Foundations.Data.Fin.Tuple
 
@@ -162,7 +162,7 @@ theorem accepted_exec {K I : Type} [Field K] {gridData : ShrinkGrid K} (N : A.Ne
     (matchesRows : ∀ i, (idx.rows child i).val = words i)
     (physical : ∀ i, let a := step.motifAt i
       term.order.demandAt (step.inputNetwork N).width a = idx.demand i ∧
-      grid.direction a = idx.direction i ∧ ∀ e, ((grid.choice a).val e).val =
+      ∀ e, ((grid.choice a).val e).val =
         (idx.rows child i).val (supplyOrder.symm e))
     {p : Code .exact k} {x y : Data k} (run : ExecWithin w p x y t)
     (tape : ∀ (i : Fin M) (c : Fin 8),
@@ -188,15 +188,16 @@ theorem accepted_exec {K I : Type} [Field K] {gridData : ShrinkGrid K} (N : A.Ne
   intro pre regs
   have access := room.of_le (show wb + M * 8 ≤ dst + S * 6 by omega)
   obtain ⟨b, calcLayout, data, held, answer⟩ := NativeGraphAdmission.selected_layout_exec step N
-    term grid selected bounded idx child words matchesRows physical run tape access big scores
+    term grid selected bounded idx child words matchesRows
+      physical run tape access big scores
   have rows (i : Fin M) (c : Fin 8) : b.mem (wb + (i.val * 8 + c.val)) =
       term.width (step.motifAt i) (supplyOrder c) := by
-    obtain ⟨demand, _, payload⟩ := physical i
+    obtain ⟨demand, payload⟩ := physical i
     rw [data, ← Nat.add_assoc, tape]
     exact NativeGraphAdmission.accepted_width step N term grid idx child i _ c _ (matchesRows i)
       demand payload
   have widths (a) (e) : Fits w (term.width a e) :=
-    fields.of_le (NativeGraphAdmission.selected_supply_le step N term grid bounded a e)
+    fields.of_le (ShrinkVertexStep.selected_supply_le step N term grid bounded a e)
   obtain ⟨z, done, written, frame, keep⟩ := exec step N term (Fin.natAdd k NativeLayout.result)
     calcLayout answer rows before scratch room degree widths
   exact ⟨z, done.mono (by omega), written,

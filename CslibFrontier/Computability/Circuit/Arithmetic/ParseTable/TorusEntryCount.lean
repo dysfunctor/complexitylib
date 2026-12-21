@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.FieldTheory.Finite.LaurentGuesses
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryPath
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -23,7 +24,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-open FiniteField.Laurent
+open Cslib.ForMathlib.FiniteField.Laurent
 
 open Cslib.BitString Cslib.Probability CartierRow Turing.MultiTapeTM
 
@@ -133,7 +134,8 @@ theorem TorusEntryAddresses.nativePins_eq {c I M : ℕ}
       (addr.layout axis b (Nat.clog 2 p)).nativePins fixed torusReadOrDraw
     pins i j μ = pins i' j' μ' := by
   simp only [PublicTorusLayout.nativePins, PublicTorusLayout.pins, TorusEntryAddresses.layout,
-    axisPins, List.flatMap_def, List.map_ofFn, Function.comp_def, publicTorusEntryOfGuesses,
+    PublicAxisLayout.pins, List.flatMap_def, List.map_ofFn, Function.comp_def,
+    publicTorusEntryOfGuesses,
     rawTorusEntryOfGuesses, rawTorusEntryOfIndices, torusEntryAxis, publicTorusAxisOfBits,
     entryCoordinateOfIndices]
 
@@ -155,7 +157,7 @@ theorem TorusEntryAddresses.nativePins_length_eq {c I M : ℕ}
   intro fixed axis s pins
   change ((addr.layout axis b s).nativePins fixed torusReadOrDraw).length = _
   rw [PublicTorusLayout.nativePins, List.length_map,
-    (addr.layout axis b s).length_pins fixed (fun _ => false)]
+    ← List.length_map (f := Sum.elim (fun _ => false) id), PublicTorusLayout.map_pins]
   simp only [encPublicTorusEntry_apply, encPublicTorusEntryFields, Cslib.Encoding.length_encProd,
     PublicTorusLayout.read, TorusEntryAddresses.layout, PublicAxisLayout.read, s, axis, fixed,
     publicTorusEntryOfGuesses, torusEntryAxis, publicTorusAxisOfBits, rawTorusEntryOfGuesses,

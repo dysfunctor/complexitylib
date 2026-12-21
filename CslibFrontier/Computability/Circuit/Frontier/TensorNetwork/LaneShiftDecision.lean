@@ -35,14 +35,8 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking
 theorem PayloadCodec.append_read_some {m n : ℕ} {I : Type} {J : I → Type} (a : PayloadCodec m I)
     (b : ∀ i, PayloadCodec n (J i)) (t : PayloadTape (m + n)) (x : Sigma J) :
     (a.append b).read t = some x ↔
-      a.read (t ∘ Fin.castAdd n) = some x.1 ∧ (b x.1).read (t ∘ Fin.natAdd m) = some x.2 := by
-  cases x with | mk i k =>
-  simp only [PayloadCodec.append, Option.bind_eq_some_iff, Option.map_eq_some_iff, Sigma.mk.injEq]
-  constructor
-  · rintro ⟨_, h₁, _, h₂, rfl, h⟩
-    exact ⟨h₁, eq_of_heq h ▸ h₂⟩
-  · rintro ⟨h₁, h₂⟩
-    exact ⟨i, h₁, k, h₂, rfl, HEq.rfl⟩
+      a.read (t ∘ Fin.castAdd n) = some x.1 ∧ (b x.1).read (t ∘ Fin.natAdd m) = some x.2 :=
+  SelectionDecoder.pair_read_some a b _ _ x
 
 namespace BinaryLane
 
@@ -77,11 +71,11 @@ theorem read_shrinkRowsShift (s : BitString (port + suffix)) {js : List ℕ} {n 
     rintro _ _ _ _ _ _ _ rfl d₂ hw _ _ _
     cases d₂
     exact ⟨(), rfl, rfl, hw⟩
-  | @cons j n js A N I B M place idx B₀ source demands terms widths J F H paths codecs branches
+  | @cons j n js A N I B M place idx B₀ source demands terms J F H paths codecs branches
       ih =>
     rintro _ N₂ _ _ _ _ _ rfl d₂ hw w x h
     cases d₂ with
-    | @cons _ _ _ _ _ _ B' M' place' idx' _ source' demands' terms' _ _ _ _ _ codecs' branches' =>
+    | @cons _ _ _ _ _ _ B' M' place' idx' _ source' demands' terms' _ _ _ _ codecs' branches' =>
     let t := historyLaneEmbed port suffix js s
     let R := rowShift n j (laneBits port suffix js) (3 * quarter (2 ^ j)) t
     obtain ⟨h₁, h₂⟩ := (PayloadCodec.append_read_some _ _ _ _).mp h
@@ -111,9 +105,9 @@ theorem read_shrinkRowsShift (s : BitString (port + suffix)) {js : List ℕ} {n 
     have hwidth (row) : term'.width ((place' i').motifAt row) =
         term.width ((place x.1).motifAt (R row)) := by
       refine grid.width_eq_across S grid' ((hrows' row).1.trans ((hdem row).trans
-        (hrows (R row)).1.symm)) fun p => ((hrows' row).2.2 p).trans ?_
+        (hrows (R row)).1.symm)) fun p => ((hrows' row).2 p).trans ?_
       rw [hi', ← hrow]
-      exact ((hrows (R row)).2.2 p).symm
+      exact ((hrows (R row)).2 p).symm
     have hlayout := layout_eq_of_rows (place x.1) (place' i') hlay hlay' R hwidth
     obtain ⟨hB, hout⟩ := outputWidth_shift_of_rows (place x.1) (place' i') hlayout.symm t term
       term' hwidth

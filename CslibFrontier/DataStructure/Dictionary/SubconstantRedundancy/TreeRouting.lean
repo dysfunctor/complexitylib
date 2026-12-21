@@ -242,6 +242,13 @@ theorem childNodeEquiv_parent_branch (ℓ : ℕ) (u : Fin (P.numNodes (ℓ + 1))
     P.childNodeEquiv ℓ (P.parentNode ℓ u, P.childBranch ℓ u) = u :=
   (P.childNodeEquiv ℓ).apply_symm_apply u
 
+/-- Value formula for `P.parentNode ℓ v` as floor division by `2 ^ P.branchBits ℓ`. -/
+theorem parentNode_val (ℓ : ℕ) (v : Fin (P.numNodes (ℓ + 1))) :
+    (P.parentNode ℓ v).val = v.val / 2 ^ P.branchBits ℓ := by
+  dsimp only [parentNode, childNodeEquiv]
+  rw [Equiv.symm_trans_apply, finProdFinEquiv_symm_apply]
+  rfl
+
 @[simp, scoped grind =]
 theorem parentNode_childNodeEquiv (ℓ : ℕ) (p : Fin (P.numNodes ℓ))
     (b : Fin (2 ^ P.branchBits ℓ)) :
@@ -284,6 +291,29 @@ theorem ancestorAt_trans {i j ℓ : ℕ} (hij : i ≤ j) (hjℓ : j ≤ ℓ) (u 
   induction ℓ, hjℓ using Nat.le_induction with
   | base => simp
   | succ m hjm ih => rw [P.ancestorAt_succ hjm, P.ancestorAt_succ (hij.trans hjm), ih]
+
+/-- Value formula for `P.ancestorAt h v` as floor division by
+`2 ^ (P.cumBranchBits j - P.cumBranchBits ℓ₀)`. -/
+theorem ancestorAt_val :
+    ∀ {ℓ₀ j : ℕ} (h : ℓ₀ ≤ j) (v : Fin (P.numNodes j)),
+      (P.ancestorAt h v).val = v.val / 2 ^ (P.cumBranchBits j - P.cumBranchBits ℓ₀)
+  | ℓ₀, 0, h, v => by
+    obtain rfl := Nat.eq_zero_of_le_zero h
+    rw [P.ancestorAt_refl, Nat.sub_self, pow_zero, Nat.div_one]
+  | ℓ₀, j + 1, h, v => by
+    by_cases heq : ℓ₀ = j + 1
+    · subst heq
+      rw [P.ancestorAt_refl, Nat.sub_self, pow_zero, Nat.div_one]
+    · have hle : ℓ₀ ≤ j := by omega
+      have hcb : P.cumBranchBits ℓ₀ ≤ P.cumBranchBits j := P.cumBranchBits_mono hle
+      have hpow : 2 ^ (P.cumBranchBits (j + 1) - P.cumBranchBits ℓ₀) =
+          2 ^ (P.cumBranchBits j - P.cumBranchBits ℓ₀) * 2 ^ P.branchBits j := by
+        change 2 ^ (P.cumBranchBits j + P.branchBits j - P.cumBranchBits ℓ₀) = _
+        rw [← Nat.pow_add]
+        congr 1
+        omega
+      rw [P.ancestorAt_succ hle, ancestorAt_val hle (P.parentNode j v),
+        P.parentNode_val, Nat.div_div_eq_div_mul, Nat.mul_comm, hpow]
 
 /-- Node `(ℓ, u)` lies in the subtree rooted at `(ℓ₀, u₀)` iff `ℓ₀ ≤ ℓ` and `ancestorAt u = u₀`. -/
 @[expose]
@@ -354,14 +384,32 @@ instance {P : TreeSchedule} {ℓ : ℕ} : DecidableEq (P.LevelCoord ℓ) := fun 
 
 /-- Equivalence `Fin P.paddedUniv ≃ P.PrimCoord 0` at the top router (`numNodes 0 = 1`). -/
 def paddedToPrimZeroEquiv : Fin P.paddedUniv ≃ P.PrimCoord 0 :=
-  have hp : P.paddedUniv = 2 ^ P.branchBits 0 * P.routerRightUniv 0 := by
-    dsimp only [paddedUniv, branchFactor, routerRightUniv]
-    rw [ite_eq_left rfl, Nat.mul_assoc]
+  have hp : P.paddedUniv = 2 ^ P.branchBits 0 * P.routerRightUniv 0 :=
+    P.two_pow_branchBits_mul_routerRightUniv_zero.symm
   ((finCongr hp).trans (FeistelPerm.mixedDomainEquiv (P.branchBits 0) (P.routerRightUniv 0))).trans
     { toFun := fun y => (⟨0, P.numNodes_pos 0⟩, y)
       invFun := fun p => p.2
       left_inv := fun _ => rfl
       right_inv := fun ⟨u, _⟩ => Prod.ext (Subsingleton.elim _ u) rfl }
+
+/-- Coordinate values `(mod, div)` of `P.paddedToPrimZeroEquiv x` at level `0`. -/
+theorem paddedToPrimZeroEquiv_snd (x : Fin P.paddedUniv)
+    {u : Fin (P.numNodes 0)} {lo : Fin (2 ^ P.branchBits 0)} {hi : Fin (P.routerRightUniv 0)}
+    (h : P.paddedToPrimZeroEquiv x = (u, (lo, hi))) :
+    lo.val = x.val % 2 ^ P.branchBits 0 ∧ hi.val = x.val / 2 ^ P.branchBits 0 := by
+  have hp : P.paddedUniv = 2 ^ P.branchBits 0 * P.routerRightUniv 0 :=
+    P.two_pow_branchBits_mul_routerRightUniv_zero.symm
+  have hm : FeistelPerm.mixedDomainEquiv (P.branchBits 0) (P.routerRightUniv 0)
+      (finCongr hp x) = (lo, hi) := by
+    dsimp only [paddedToPrimZeroEquiv, Equiv.trans_apply, Equiv.coe_fn_mk] at h
+    exact (Prod.mk.inj h).2
+  refine ⟨?_, ?_⟩
+  · have h1 := congrArg (fun p => p.1.val) hm
+    rw [FeistelPerm.val_mixedDomainEquiv_fst] at h1
+    simpa only [finCongr_apply, Fin.val_cast, FeistelQuotient.keyLow] using h1.symm
+  · have h2 := congrArg (fun p => p.2.val) hm
+    rw [FeistelPerm.val_mixedDomainEquiv_snd] at h2
+    simpa only [finCongr_apply, Fin.val_cast, FeistelQuotient.keyQuotient] using h2.symm
 
 namespace SeedAssignment
 
@@ -426,6 +474,12 @@ theorem primOneToCoordOneEquiv_apply (seeds : P.SeedAssignment) (p : P.PrimCoord
 noncomputable def levelOneCoordEquiv (seeds : P.SeedAssignment) :
     Fin P.paddedUniv ≃ P.LevelCoord 1 :=
   P.paddedToPrimZeroEquiv.trans (seeds.primZeroToOneEquiv.trans seeds.primOneToCoordOneEquiv)
+
+/-- Component evaluation formula for `levelOneCoordEquiv`. -/
+theorem levelOneCoordEquiv_apply (seeds : P.SeedAssignment) (x : Fin P.paddedUniv) :
+    seeds.levelOneCoordEquiv x =
+      seeds.primOneToCoordOneEquiv (seeds.primZeroToOneEquiv (P.paddedToPrimZeroEquiv x)) := by
+  rfl
 
 /-- Child-routing bijection `(u_m, x_id_m) ≃ (u_{m + 1}, prim_{m + 1})` on edge `m → m + 1`
 (`1 ≤ m < depth`). -/

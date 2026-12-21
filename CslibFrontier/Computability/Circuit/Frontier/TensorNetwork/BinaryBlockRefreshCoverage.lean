@@ -35,7 +35,7 @@ variable {K D : Type} [Field K] [Fintype D] {port d₀ pad suffix n : ℕ}
 /-- Install the exact same selected refresh evaluator under the block's fresh record tag. -/
 noncomputable def refreshEvaluator :
     PreparedContraction N (termNetwork history.middle N hn nl slots term)
-      (vertices history.middle ports hn nl slots) (history.terminalRecords old).Address :=
+      (vertices (beforeRefresh js n) port suffix) (history.terminalRecords old).Address :=
   (preparedTerm (hn := hn) (nl := nl) (slots := slots) term).rekey
     (fun _ => Sum.inl) (fun _ => fun | .inl e => some e | .inr _ => none)
 

@@ -193,7 +193,7 @@ theorem expected_emit {w fixed : ℕ} (start pad first tape i : ℕ) (mem : ℕ 
       exact hTape (Nat.le_of_not_gt hh) b
 
 /-- The fixed register and zero-slot columns transmitted once per bucket. -/
-def fixedWord {r k : ℕ} (w : ℕ) (start : RowAdjacency.Row r k) :
+def fixedWord {r k : ℕ} (w : ℕ) (start : PublicWiring.Row r k) :
     BitString ((r + 2) * k + (w + 1)) :=
   Fin.append (RowAdjacency.packedRow start)
     (Fin.append ((BitString.equivFin w).symm 0) (fun _ => false))
@@ -202,7 +202,7 @@ def fixedWord {r k : ℕ} (w : ℕ) (start : RowAdjacency.Row r k) :
 theorem expected_issued {h low t r k w : ℕ}
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (dense : ∀ j : Fin advice.length, (advice[j]).1.val = j.val) (l : Lane h)
-    (start : RowAdjacency.Row r k) (fixedAt tape : ℕ) (mem : ℕ → ℕ)
+    (start : PublicWiring.Row r k) (fixedAt tape : ℕ) (mem : ℕ → ℕ)
     (fixed : ∀ b : Fin ((r + 2) * k + (w + 1)),
       mem (fixedAt + b.val) = (fixedWord w start b).toNat)
     (literal : ∀ i : Fin (Clock.bucketAdvice h low t advice l).length, ∀ b : Fin w,
@@ -422,7 +422,7 @@ source port and compares only the inactive rows to the compact issued literals. 
 theorem physical_exec {h low t r k w m base : ℕ} (v : Position h) (hv : v.1.val = 0)
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (dense : ∀ j : Fin advice.length, (advice[j]).1.val = j.val)
-    (start : RowAdjacency.Row r k) (fixedAt tape : ℕ) (mem : ℕ → ℕ)
+    (start : PublicWiring.Row r k) (fixedAt tape : ℕ) (mem : ℕ → ℕ)
     (out : Bool → Clock.Port h low r k w → Bool) :
     let pre := (Clock.literals h low t advice).length
     let width := Clock.tickWidth r k w + Clock.memoryWidth h low w

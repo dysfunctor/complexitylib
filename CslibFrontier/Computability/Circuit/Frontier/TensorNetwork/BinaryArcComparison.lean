@@ -7,8 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryArcRanks
-import CslibFrontier.Foundations.Data.BitString.Binary
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryArcGrouping
 
 /-!
 # Replacing the residual-lane field in a flat arc ordinal
@@ -48,7 +47,7 @@ private theorem ticket_zero {n j r : ℕ} (u : Fin (arcCount n j r)) :
     relativeTicket j r u 0 = u.val := by
   obtain ⟨⟨a,x⟩, rfl⟩ := (arcNumber n _ _).surjective u
   let b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j) := (a, 0, 0)
-  have z : (equivFin r 0).val = 0 := by simpa using val_equivFin_add (0 : BitString r) 0
+  have z : (equivFin r 0).val = 0 := val_equivFin_false r
   have low : (bundleNumber n j r b).val % 2 ^ r = 0 := by
     change ((equivFin _ 0).val + 2 ^ r * _) % 2 ^ r = 0
     simp [z]
@@ -56,19 +55,15 @@ private theorem ticket_zero {n j r : ℕ} (u : Fin (arcCount n j r)) :
   rw [relativeTicket, low] at hs
   change relativeWord _ _ _ _ _ _ _ _ = _
   rw [Nat.zero_mod, hs]
-  let coords := readShrinkLane j r x
-  have unchanged : relativeArcNumber n j r 0 (a, coords) =
-      arcNumber n _ _ (a, (readShrinkLane j r).symm coords) := by
-    obtain ⟨mask, slot, tag, rest⟩ := coords
-    change arcNumber n _ _ (a, (readShrinkLane j r).symm (mask, slot, tag, rest + 0)) = _
-    rw [add_zero]
-  rw [show bundleLane b = 0 from rfl, unchanged]
-  simp only [coords, Equiv.symm_apply_apply]
+  rw [show bundleLane b = 0 from rfl, relativeArcNumber_zero, Equiv.symm_apply_apply]
 
-/-- On any actual arc number the constant-size field replacement computes the ordered key. -/
-theorem replaceResidual_eq {n j r : ℕ} (u : Fin (arcCount n j r)) (b : ℕ) :
+/-- Replacing the residual bits computes the relative comparison ticket for any flat index. -/
+theorem replaceResidual_eq (j r u b : ℕ) :
     replaceResidual j r u b = relativeTicket j r u b := by
-  have z := ticket_zero u
+  have bound : u < arcCount (u + 1) j r := Nat.lt_of_succ_le
+    ((Nat.le_mul_of_pos_right _ (Nat.two_pow_pos j)).trans
+      (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)))
+  have z : relativeTicket j r u 0 = u := ticket_zero (n := u + 1) (j := j) (r := r) ⟨u, bound⟩
   unfold relativeTicket at z ⊢
   rw [Nat.zero_mod] at z
   rw [replace_word, z]

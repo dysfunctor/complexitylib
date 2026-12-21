@@ -90,7 +90,7 @@ theorem exists_labeled_builder : ∃ (k₁ k₂ C : ℕ) (program : ℕ → Code
   refine ⟨k₁, k₂, C, fun j => NativeOrdered.followedBy p (NativeNextLabels.code j), ?_⟩
   intro n j next tail newOut w slotBase descBase base A B D step nextStep K inst N term T mem r out
     nodes v bd arcs m src second dst wb rb child labels tables endAddr x₁ x₂ start memory rows ids
-    alloc holds slotEnd descEnd room envelope tagFit
+    alloc holds slotEnd descEnd room envelope _tagFit
     finish graphStart labelStart
   have labelLe : labels ≤ endAddr := by
     change labels ≤ labels + 2 * (nodes * 2 ^ next) + nodes + nodes + length (2 ^ next)
@@ -107,12 +107,11 @@ theorem exists_labeled_builder : ∃ (k₁ k₂ C : ℕ) (program : ℕ → Code
       (le_refl _) (le_refl _) (le_refl _) (room.of_le labelLe)
       (words.six.of_le (by decide : 2 ≤ 6)) words.oldArcs words.oldNodes words.positions
       words.span words.lanes words.key
-  have below : NativeNextLabels.Below child nodes next labels := by
-    constructor <;> change _ ≤ (rb + arcs + bd + bd) + bd <;> dsimp [child, rawGraph, bd, out] <;>
-      omega
   obtain ⟨z, labelRun, ready, owned, routed, keep⟩ :=
-    NativeNextLabels.exec nextStep child a.mem graph below room words.lanes tagFit
-  rw [NativeNextLabels.initial_with_memory child nodes next labels mem a.mem] at labelRun
+    NativeNextLabels.exec nextStep child a.mem graph (base := labels)
+      (by dsimp [child, rawGraph, labels, bd, out, nodes]; omega)
+      (by dsimp [child, rawGraph, labels, bd, out, nodes]; omega)
+      (by dsimp [child, rawGraph, labels, bd, out, nodes]; omega) room words.lanes
   obtain ⟨y, run, yz⟩ :=
     NativeOrdered.followedBy_exec (regs := labelStart.regs) graphRun labelRun
   have limit : rb + arcs ≤ labels := by change rb + arcs ≤ (rb + arcs + bd + bd) + bd; omega

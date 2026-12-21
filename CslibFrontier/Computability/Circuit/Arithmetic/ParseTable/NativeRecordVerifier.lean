@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordForest
+public import CslibFrontier.Computability.WordRAM.RegisterBanks
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordCoefficientQuery
 
 /-!
@@ -16,8 +17,9 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordCo
 One fixed 97-register program checks arbitrary six-word records. It rejects a malformed
 preorder before the leaf and parameter checks can interpret it as a typed row. On a
 successful parse the second stage checks the actual signed words and dense exponent query.
-The number of binary certificates with an accepting bounded execution is the coefficient
-of the wiring polynomial.
+`exec` relates the verdict to `Matches` and gives a memory frame on both branches.
+`coeff_eq_card_matches` counts binary certificates satisfying that predicate for the
+row length and word width used in the wiring polynomial.
 
 ## References
 
@@ -32,95 +34,68 @@ open Cslib.WordRAM
 
 private abbrev left {r : ℕ} := Fin.castAdd r (n := 25)
 private abbrev right {r : ℕ} := Fin.natAdd 25 (m := r)
+
 /-- Run the secondary verifier on successfully parsed arrays, copying its bit to the
 preorder verdict register. A failed preorder returns immediately. -/
-def thenCheck {r : ℕ} (next : Code .exact r) (v : Fin r) : Code .exact (25 + r) :=
+private def thenCheck {r : ℕ} (next : Code .exact r) (v : Fin r) : Code .exact (25 + r) :=
   .seq (check.rename left) (.branch (.eq (left 13) (left 9)) (.op (.copy (left 13) (left 13)))
     (.seq (next.rename right) (.op (.copy (left 13) (right v)))))
 
-/-- The combined register image uses one shared memory and two disjoint register banks. -/
-@[expose] def withBank {r : ℕ} (x : Data 25) (regs : Fin r → ℕ) : Data (25 + r) :=
-  ⟨Fin.append x.regs regs, x.mem⟩
-
-private theorem first_exec {r w T : ℕ} {x y : Data 25} (regs : Fin r → ℕ)
-    (h : ExecWithin w check x y T) :
-    ExecWithin w (check.rename left) (withBank x regs) (withBank y regs) T := by
-  have eq : (withBank x regs).comap left = x := by
-    ext i : 2
-    · simp [withBank, left]
-    · rfl
-  rw [← eq] at h
-  have hf : Function.Injective (@left r) := Fin.castAdd_injective _ _
-  have hh := h.rename hf
-  convert hh using 2
-  ext i : 2
-  · refine Fin.addCases (m := 25) (n := r) ?_ ?_ i
-    · intro j
-      change Fin.append y.regs regs (left j) = Function.extend left y.regs _ (left j)
-      rw [hf.extend_apply, Fin.append_left]
-    · intro j
-      change Fin.append y.regs regs (right j) = Function.extend left y.regs _ (right j)
-      rw [Function.extend_apply' _ _ _ (by
-        rintro ⟨i, hi⟩
-        have := congrArg Fin.val hi
-        change i.val = 25 + j.val at this
-        omega)]
-      simp only [withBank, right, Fin.append_right]
-  · rfl
-
 /-- A failed preorder returns zero, with the traversal's exact memory frame. -/
-theorem thenCheck_reject {r w T : ℕ} (next : Code .exact r) (v : Fin r)
+private theorem thenCheck_reject {r w T : ℕ} (next : Code .exact r) (v : Fin r)
     {x y : Data 25} (regs : Fin r → ℕ) (he : ExecWithin w check x y T)
     (hz : y.regs 9 = 0) (hbad : y.regs 13 = 0) :
-    ExecWithin w (thenCheck next v) (withBank x regs) (withBank y regs) (T + 2) := by
-  refine (first_exec regs he).seq (ExecWithin.branch_pos ?_ ExecWithin.copy_self)
-  change Fin.append y.regs regs (Fin.castAdd r 13) = Fin.append y.regs regs (Fin.castAdd r 9)
-  simp [hbad, hz]
+    ExecWithin w (thenCheck next v) (x.banks regs) (y.banks regs) (T + 2) := by
+  refine (he.banks_left regs).seq (ExecWithin.branch_pos ?_ ExecWithin.copy_self)
+  change (y.banks regs).regs (Fin.castAdd r 13) = (y.banks regs).regs (Fin.castAdd r 9)
+  simp [Data.banks, hbad, hz]
 
 /-- On a successful preorder the second verifier receives the traversal's memory and its
 own original registers. Its output bit becomes the combined verdict. -/
-theorem thenCheck_accept {r w T U : ℕ} {next : Code .exact r} (v : Fin r)
+private theorem thenCheck_accept {r w T U : ℕ} {next : Code .exact r} (v : Fin r)
     {x y : Data 25} (regs : Fin r → ℕ) (he : ExecWithin w check x y T)
     (hz : y.regs 9 = 0) (hok : y.regs 13 = 1) {z : Data r}
     (hn : ExecWithin w next ⟨regs, y.mem⟩ z U) :
-    ∃ out, ExecWithin w (thenCheck next v) (withBank x regs) out (T + (U + 3)) ∧
+    ∃ out, ExecWithin w (thenCheck next v) (x.banks regs) out (T + (U + 3)) ∧
       out.regs (Fin.castAdd r 13) = z.regs v ∧ out.mem = z.mem := by
-  have eq : (withBank y regs).comap right = (⟨regs, y.mem⟩ : Data r) := by
-    ext i : 2
-    · simp [withBank, right]
-    · rfl
-  rw [← eq] at hn
   have hf : Function.Injective (@right r) := Fin.natAdd_injective _ _
-  have hh := hn.rename hf
-  let a := z.extend right (withBank y regs)
-  have hb : ¬(Cond.eq (left 13) (left 9)).Holds (withBank y regs) := by
-    change Fin.append y.regs regs (Fin.castAdd r 13) ≠ Fin.append y.regs regs (Fin.castAdd r 9)
-    simp [hok, hz]
-  have e := (first_exec regs he).seq (ExecWithin.branch_neg
+  have hh := hn.banks_right y regs
+  let a := z.extend right (y.banks regs)
+  have hb : ¬(Cond.eq (left 13) (left 9)).Holds (y.banks regs) := by
+    change (y.banks regs).regs (Fin.castAdd r 13) ≠ (y.banks regs).regs (Fin.castAdd r 9)
+    simp [Data.banks, hok, hz]
+  have e := (he.banks_left regs).seq (ExecWithin.branch_neg
     (pos := .op (.copy (left 13) (left 13))) hb
     (hh.seq (ExecWithin.copy (d := left 13) (s := right v))))
   refine ⟨_, e.mono (by omega), ?_, rfl⟩
   change (a.set (left 13) (a.regs (right v))).regs (left 13) = _
   rw [Data.set_regs_self]
   exact hf.extend_apply _ _ _
+
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.Traversal.Forest
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeVerifier
 
 open Cslib.WordRAM Traversal
-/-- The record, wiring, query and scratch intervals used by the coefficient stage. -/
-abbrev Layout := CoefficientQuery.Layout
 
 /-- The pending stack begins immediately after the shared parameter counters. -/
-@[expose] def stackBase (L : Layout) (s n : ℕ) := L.parameters + counterSpan (n * 2) s n
+@[expose] def stackBase (L : CoefficientQuery.Layout) (s n : ℕ) :=
+  L.parameters + counterSpan (n * 2) s n
 
 /-- The full verifier checks raw preorders before examining leaf words or parameter counts. -/
 def code : Code .exact 97 := Forest.thenCheck CoefficientQuery.code CoefficientQuery.verdict
 
 /-- All inputs of the two stages live in a single physical memory. -/
-@[expose] def initial (L : Layout) (s n k p : ℕ) (mem : ℕ → ℕ) : Data 97 :=
-  Forest.withBank ((Forest.initial L.records p mem).data (n * 2) s n k (stackBase L s n))
+@[expose] def initial (L : CoefficientQuery.Layout) (s n k p : ℕ) (mem : ℕ → ℕ) : Data 97 :=
+  Data.banks ((Forest.initial L.records p mem).data (n * 2) s n k (stackBase L s n))
     (CoefficientQuery.initial L s n k p mem).regs
+
+/-- Initial registers are independent of the data later written into the certificate bank. -/
+theorem initial_replace_mem (L : CoefficientQuery.Layout) (s n k p : ℕ) (mem mem' : ℕ → ℕ) :
+    (⟨(initial L s n k p mem).regs, mem'⟩ : Data 97) = initial L s n k p mem' := by
+  exact Data.ext (congrArg (Fin.append (m := 25) (Forest.initial L.records p mem |>.data
+    (n * 2) s n k (stackBase L s n)).regs)
+    (congrArg Data.regs (CoefficientQuery.initial_replace_mem L s n k p mem mem'))) rfl
 
 /-- The common clock covers both native stages and the branch that connects their verdicts. -/
 @[expose] def ticks (s n k p : ℕ) := (54 * k + 21) * p + 2 + (CoefficientQuery.ticks s n k p + 3)
@@ -141,11 +116,17 @@ private theorem unique_rows {p k m s n : ℕ} {a b : Fin p → Fin k → Param m
   funext i j
   exact Option.some.inj (by simpa only [decode_encode] using congrArg (decode m s n) (h i j))
 
+private theorem dimensions_fit {w s n k p : ℕ} {L : CoefficientQuery.Layout}
+    (h : L.Valid w s n k p) : Fits w n ∧ Fits w s := by
+  have hspan := h.end_fits.of_le (Nat.le_add_left (counterSpan (n * 2) s n) L.parameters)
+  obtain ⟨_, _, hs, hn⟩ := counterSpan_fits_dimensions hspan
+  exact ⟨hn.of_le (by omega), hs.of_le (by omega)⟩
+
 /-- The native verifier accepts exactly the checked physical record arrays from the coefficient
 formula. Every address outside the combined workspace is preserved on either outcome. -/
-theorem exec {w s n k p : ℕ} (L : Layout) (h : L.Valid w s n k p)
+theorem exec {w s n k p : ℕ} (L : CoefficientQuery.Layout) (h : L.Valid w s n k p)
     (raw : Fin p → Fin k → Fin 6 → ℕ) (words : Fin p → Fin n → Bool)
-    (ν : Param (n * 2) s n →₀ ℕ) (mem : ℕ → ℕ) (hn : Fits w n) (hs : Fits w s)
+    (ν : Param (n * 2) s n →₀ ℕ) (mem : ℕ → ℕ)
     (hc : Fits w (stackBase L s n + 2 * (1 + k)))
     (hin : ∀ (i : Fin p) (j : Fin k) f,
       mem (L.records + i.val * (6 * k) + 6 * j.val + f.val) = raw i j f)
@@ -162,6 +143,7 @@ theorem exec {w s n k p : ℕ} (L : Layout) (h : L.Valid w s n k p)
   have hsep : L.records + 6 * k * p ≤ stackBase L s n := by
     rw [Nat.mul_comm (6 * k) p]
     exact h.records_le.trans hL
+  obtain ⟨hn, hs⟩ := dimensions_fit h
   obtain ⟨y, ey, hb, hy, hm⟩ := Forest.exec (m := n * 2) raw mem hn hs hin hsep hc
   let regs := (CoefficientQuery.initial L s n k p mem).regs
   let yz := y.data (n * 2) s n k (stackBase L s n)
@@ -210,11 +192,11 @@ theorem exec {w s n k p : ℕ} (L : Layout) (h : L.Valid w s n k p)
     have e := Forest.thenCheck_reject CoefficientQuery.code CoefficientQuery.verdict regs ey rfl bad
     refine ⟨_, e.mono (by unfold ticks; omega), ?_, ?_, fun a ha =>
       hm a (ha.imp_left (fun lt => lt.trans_le hL))⟩
-    · change Fin.append yz.regs regs (Fin.castAdd 72 13) ≤ 1
-      rw [Fin.append_left]
+    · change Fin.addCases yz.regs regs (Fin.castAdd 72 13) ≤ 1
+      rw [Fin.addCases_left]
       exact hb
-    · change Fin.append yz.regs regs (Fin.castAdd 72 13) = 1 ↔ _
-      rw [Fin.append_left]
+    · change Fin.addCases yz.regs regs (Fin.castAdd 72 13) = 1 ↔ _
+      rw [Fin.addCases_left]
       constructor
       · exact fun h => (ok h).elim
       · rintro ⟨rows, enc, parsed, _⟩
@@ -235,7 +217,7 @@ private theorem mem_checkedRecords_iff {A P : Type*} [Fintype A] [Fintype P] {s 
   simp only [checkedRecords, Finset.mem_filter, Finset.mem_univ, true_and]
 
 /-- The physical verifier's acceptance predicate is the one used by the exact coefficient count. -/
-theorem matches_iff_accepts {A : Type*} [Fintype A] {s n p w : ℕ}
+private theorem matches_iff_accepts {A : Type*} [Fintype A] {s n p w : ℕ}
     (word : A → Fin p → Fin n → Bool) (ν : Param (n * 2) s n →₀ ℕ)
     (z : A × (Fin p → Fin (2 * n - 1) → Fin 6 → BitString w)) :
     Matches (rawWords z.2) (word z.1) ν ↔ Accepts s w word ν z := by

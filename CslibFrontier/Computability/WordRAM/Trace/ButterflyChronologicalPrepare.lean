@@ -224,7 +224,7 @@ installed datapath. The memory of the whole bucket is preserved. -/
 theorem physical_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
     (p : List (Jobs.Instruction .exact r))
     (v : Position h) (o : Offset low) (fixedAt pre ticks : ℕ)
-    (start : RowAdjacency.Row r k) (mem : ℕ → ℕ)
+    (start : PublicWiring.Row r k) (mem : ℕ → ℕ)
     (out inc : Bool → Clock.Port h low r k w → Bool) :
     let L := physical v low r k w base fixedAt pre ticks
     let P := RelayScan.physical v.1 low L.stride base
@@ -289,7 +289,7 @@ chronological action, arithmetic word, and overflow flag. -/
 theorem evaluate_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
     (control : PublicControl.Family) (alu : ExactArithmetic.Family)
     (p : List (Jobs.Instruction .exact r)) (v : Position h) (o : Offset low)
-    (fixedAt pre ticks : ℕ) (start : RowAdjacency.Row r k) (mem : ℕ → ℕ)
+    (fixedAt pre ticks : ℕ) (start : PublicWiring.Row r k) (mem : ℕ → ℕ)
     (out inc : Bool → Clock.Port h low r k w → Bool) :
     let L := physical v low r k w base fixedAt pre ticks
     let P := RelayScan.physical v.1 low L.stride base

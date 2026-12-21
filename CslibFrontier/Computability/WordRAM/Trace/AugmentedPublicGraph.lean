@@ -346,9 +346,6 @@ theorem native_writer_verdict (emit : EventOutput.Family) (addr : AddressFamily)
   intro commands mem
   have hbase := h.of_le (Nat.le_add_right (writerBase r w t) _)
   have hthree : Fits w 3 := hwidth.of_le (Nat.le_sqrt.mpr (by omega))
-  have hw : w ≠ 0 := by
-    rintro rfl
-    exact (by decide : ¬ Fits 0 3) hthree
   let input := writerInput r w t
   let base := writerBase r w t
   obtain ⟨tape, htape, hlit, _⟩ := observed_install emit addr sel cmp family alu
@@ -357,12 +354,12 @@ theorem native_writer_verdict (emit : EventOutput.Family) (addr : AddressFamily)
   let slots := physicalSlots emit addr sel cmp family alu w p t s advice xs y
   have hlen : slots.length = t :=
     physicalSlots_length emit addr sel cmp family alu w p t s advice xs y
-  have hstream := initialTape_verdict n base input slots tape.mem hn
+  have hstream := initialTape_verdict n base input slots tape.mem
     (by rw [hlen]; exact le_rfl) (by simpa only [hlen] using hlit)
   rw [hlen, ← observed_commands_of_slots emit addr sel cmp family alu w p t s advice xs y z hz]
     at hstream
   let written := tapeData t (initialTape n base input t tape.mem)
-  have hwrite := writeTapeCode_initialized w n base input t tape.mem dst hn hw (le_refl _)
+  have hwrite := writeTapeCode_initialized w n base input t tape.mem dst hn (le_refl _)
     (by rw [Nat.add_assoc]; exact h.of_le (Nat.add_le_add_left (le_max_left ..) _))
   obtain ⟨result, ⟨steps, ht, he⟩, hv, _⟩ := StreamPipeline.exec_of_phases w n
     (commandSource r w t 0) (outputWidth w) input base t mem dst tape

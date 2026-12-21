@@ -88,9 +88,10 @@ theorem regionWidthsAgree_of_regionArcs {N N' : place.middle.Network K}
     rw [Equiv.apply_symm_apply, Equiv.apply_symm_apply, Set.mem_singleton_iff]
 
 /-- The pre-refresh positions restored into `X`. -/
-def midPositions (X : Set (Fin (beforeRefresh js n * 2 ^ port) × BitString suffix)) :
+def midPositions (_place : BlockVertexHistory ports hn nl slots js A F)
+    (X : Set (Fin (beforeRefresh js n * 2 ^ port) × BitString suffix)) :
     Set (Fin (beforeRefresh js n) × BitString (port + suffix)) :=
-  {u | RefreshNumbering.vertices place.middle ports hn nl slots u ∈ X}
+  {u | RefreshNumbering.vertices _ _ _ u ∈ X}
 
 /-- **The width halo of a block.** The input arcs whose widths a selected block reads to produce
 the widths of the arcs of `W` and the local data at the positions of `X`. -/

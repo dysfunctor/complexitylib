@@ -43,7 +43,7 @@ open Classical in
     (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
     (dst : Fin 23) (checker innerProcessor P_loc : Desc)
     (root m padded qDir R wc sz low clock kBus m_lit : ℕ)
-    (startRow : RowAdjacency.Row 115 kBus) (ν : Param (n * 2) sz n →₀ ℕ) : ℤ :=
+    (startRow : PublicWiring.Row 115 kBus) (ν : Param (n * 2) sz n →₀ ℕ) : ℤ :=
   let plan := T.widthIteration v r depth (by omega)
     (paddedButterflyLevel hhigh T.degree) N.width
   let fixed := expansion.fixed

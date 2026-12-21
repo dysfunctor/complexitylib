@@ -473,7 +473,7 @@ theorem compileShrinksLeafAt_bounded {a M_bd L_bd B_bits : ℕ}
       exact ih (step.terminalRecords old)
         (step.addrOrder ((laneOrders canonicalOrders).shrink step) ord) v
         (fun s arc => wMap (s + 1) arc) (fun row c => rMap (Fin.natAdd _ row) c) q prog
-        (Nat.mul_pos (by unfold stepRecordFactor; omega) ha)
+        (Nat.mul_pos (by unfold stepRecordFactor; positivity) ha)
         (fun u => (ShrinkVertexStep.card_terminalRecords step old u).trans_le
           (step.recordCost_le old.card ha hold u))
         (by simpa [prefixRecordFactor, Nat.mul_assoc] using hrec)
@@ -690,7 +690,8 @@ noncomputable def compileBlockLowerLeaf : CompactOp × List CompactReg :=
         qMap (.word (Sum.inl (refreshWord e (T.inputLanes r k) n here.1 portIdx dir))))
       prog
   | (_ + 1) :: q' =>
-    let y := (RefreshNumbering.vertices block.middle T.graph v.portOrder v.loopless T.slots).symm u
+    let y :=
+      (RefreshNumbering.vertices (beforeRefresh T.degrees n) T.port (T.inputLanes r k)).symm u
     compileShrinksLeafAt T shrinking old ord y
       (fun s a => qMap (shrinkQuantity v (.inl (s, a))))
       (fun row c => qMap (shrinkQuantity v (.inr (row, c))))
@@ -1213,10 +1214,11 @@ theorem compileBlocksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Fintyp
             (SelectedBlocks.value_refreshWord e _ _ _))
           hbd_ref
       · obtain ⟨mid_pt, -, hleaf⟩ := Recipe.Bundle.owner_of_leafAt_append _ _ _ hleaf
-        have hmid_val : mid_pt.val = (RefreshNumbering.vertices middle T.graph v.portOrder
-            v.loopless T.slots).symm mid_v.val := (Equiv.eq_symm_apply _).mpr mid_pt.property
-        set y := (RefreshNumbering.vertices middle T.graph v.portOrder v.loopless T.slots).symm
-          mid_v.val
+        have hmid_val : mid_pt.val =
+            (RefreshNumbering.vertices (beforeRefresh T.degrees n) T.port
+              (T.inputLanes r k)).symm mid_v.val := (Equiv.eq_symm_apply _).mpr mid_pt.property
+        set y := (RefreshNumbering.vertices (beforeRefresh T.degrees n) T.port
+          (T.inputLanes r k)).symm mid_v.val
         have hleaf_sh : (shrinking'.bundle (laneOrders canonicalOrders) old ord y
             (shrinking'.indexBank _ y)).data.leafAt pq' = some ℓ :=
           hmid_val ▸ by
@@ -1364,7 +1366,7 @@ theorem decodeCompactRecipe_orbitCompactHead
   simp only [orbitCompactHead, dite_eq_left hex]
   exact (orbitCompactHead_core v e fixed hW hroot hex.choose x c (decodedSelection v fixed j₁)
     (hex.choose_spec.trans hlay₁.symm) (decodedSelection_allFollowGrid v fixed j₁)
-    (bound j₁) (dec.write_read _ _ hj₁)).1
+    (bound j₁) ((dec.correct _ _).mp hj₁)).1
 
 /-- **Exact departure-width soundness of `orbitCompactHead`**: the final `T.degree` registers of
 `runCompactRegs` on `(orbitCompactHead ...).1` hold `(M j).width ((x.1, d), x.2)` for every
@@ -1387,9 +1389,9 @@ theorem runCompactRegs_orbitCompactHead_departure
   classical
   obtain ⟨j₁, hj₁, hlay₁, -⟩ := IterationDecision.read_tapeShift x.2 hd rfl hd (hN x.2) hj
   have hτ₁ : dec.write j₁ = T.tapeShift x.2 k n ((iterationBits v e r k n Wd).symm c).val :=
-    dec.write_read _ _ hj₁
+    (dec.correct _ _).mp hj₁
   have htape : dec.write j = T.tapeShift x.2 k n (dec.write j₁) := by
-    rw [hτ₁, tapeShift_involutive]; exact dec.write_read _ _ hj
+    rw [hτ₁, tapeShift_involutive]; exact (dec.correct _ _).mp hj
   have hM_shift (d : Fin T.degree) :
       (M j).width ((x.1, d), x.2) = (M j₁).width ((x.1, d), 0) := by
     have hshift : ∀ {F₁ F₂ : Level (T.outputBases k n) T.degree r}

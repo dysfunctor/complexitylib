@@ -59,6 +59,7 @@ theorem blockWidth_le (W : ℕ) (bound : ∀ a, N.width a ≤ W) (x : Fin n × B
   (Finset.le_sup (f := (plan L N).blockWidth x) (Finset.mem_univ j)).trans
     (NativeShape.regionMaximum_le W bound x.1 x.2)
 
+omit [Field K] in
 /-- The only input reads are the actual old width and route arrays and the candidate raw payload.
 One public capacity bound suffices for all candidates and all graphs of bounded width. -/
 theorem exec (idx : (plan L N).RawIndex S degree rate C I) (e : D ≃ Fin (Fintype.card D))
@@ -131,7 +132,7 @@ theorem exec (idx : (plan L N).RawIndex S degree rate C I) (e : D ≃ Fin (Finty
   obtain ⟨d, check, dm, ok⟩ := NativeRefreshDecoder.exec idx (regionIndex n r) e (Nat.two_pow_pos _)
     degreePos (Nat.pos_of_ne_zero (fun h => den (by simp [h]))) words old raw copies W c.mem
     oldAt rawReads countAt (blockWidth_le W bound)
-    oldFit (cap.spanRaw.of_le (Nat.le_add_right ..)) copyFit space
+    (fun _ => copyFit) space
   obtain ⟨y, run, regs, memory⟩ := NativeOrdered.followedBy_exec_right
     (regs := (NativeAdmissionLoop.initial
       (NativeRefreshDecoder.layout old raw copies W (2 ^ p) (Fintype.card D) degree s C rate)

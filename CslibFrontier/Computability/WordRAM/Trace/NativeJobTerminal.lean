@@ -7,12 +7,25 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.NativeJobPrefix
-public import CslibFrontier.Computability.WordRAM.Trace.JobEmission
-import all CslibFrontier.Computability.WordRAM.Trace.NativeJobPrefix
-import all CslibFrontier.Computability.WordRAM.Trace.JobIssuance
+public import CslibFrontier.Computability.WordRAM.Trace.NativeJobMass
 
-/-! # Exact native entry counts after public job emission -/
+/-!
+# Exact native entry counts after job issuance
+
+A public verifier may issue jobs before running a native randomized block. At a
+fixed binary depth, the probability of returning one determines how many paths
+carry the weight of those jobs. The block can start at any program counter.
+
+## Main definitions
+
+* `Cslib.WordRAM.RegisterTrace.BinaryChoice.pathWeight` scores accepted paths by
+  their decoded jobs and assigns zero to all other paths.
+
+## Main results
+
+* `Cslib.WordRAM.RegisterTrace.BinaryChoice.jobMass_with_issued` computes the
+  weighted count when the assembled block is followed by a native halt.
+-/
 
 public section
 
@@ -45,34 +58,22 @@ private theorem nativeJobs_halt_after_code {B : Basis} {r w pc fuel : ℕ}
   rw [← bind_pure_comp]
   apply OracleComp.bind_congr_on_support
   intro z hz
-  have he : (erase p)[pc + c.size]? = some (.halt out) := getElem?_erase_native hHalt
-  have hs : stepRand w (erase p) (.running ⟨pc + c.size, z.1⟩) =
-      pure (.halted (z.1.regs out) z.1) := stepRand_halt he
   have ht : fuel - z.2 = (fuel - z.2 - 1) + 1 := by have := hFuel z hz; omega
-  rw [ht, nativeJobs_native_pure hHalt hs, nativeJobs_halted_empty]
-
-private theorem sum_true_weight {M : Type*} [AddCommMonoid M] (k : M) (xs : List Bool) :
-    (xs.map fun b => if b then k else 0).sum = xs.count true • k := by
-  induction xs with
-  | nil => simp
-  | cons b xs ih => cases b <;> simp [ih, add_nsmul, add_comm]
+  rw [ht, nativeJobs_halt _ _ hHalt]
 
 /-- An ordinary native evaluator at its real label contributes its exact fair-choice
 count with the given already-issued commands. -/
-theorem sum_nativeJobs_with_issued {B : Basis} {M : Type*} [AddCommMonoid M]
-    {r w pc fuel T d cap n : ℕ} {p : List (Instruction B r)}
+theorem jobMass_with_issued {B : Basis} {M : Type*} [AddMonoid M]
+    {r w pc fuel T R d cap n : ℕ} {p : List (Instruction B r)}
     {y : Data r} {entry : Code B r} {out : Fin r} {ok : Data r → Prop} {law : PMF Bool}
     (jobs : List (List Bool)) (weight : List (List Bool) → M)
     (hCap : ∀ j ∈ jobs, j.length ≤ cap)
     (hCode : Cslib.Program.Contains p pc ((entry.assemble pc).map Instruction.native))
     (hHalt : p[pc + entry.size]? = some (.native (.halt out)))
-    (hEntry : ExecRandLaw w entry y ok T d (fun z => decide (z.regs out = 1)) law)
+    (hEntry : ExecRandLaw w entry y ok T R (fun z => decide (z.regs out = 1)) law)
     (hDepth : AtDepth d (codeComp w entry y))
     (hMass : law true = (n : ENNReal) / 2 ^ d) (hClock : T + 1 ≤ fuel) :
-    ((OracleComp.interpret (spec := unifSpec) answers
-      ((Option.map fun z => (⟨z.result, encode jobs ++ z.commands⟩ : JobPath r)) <$>
-        nativeJobs w p fuel (.running ⟨pc, y⟩))).map
-        (pathWeight cap weight)).sum =
+    jobMass w p (fun z => pathWeight cap weight (z.map (prepend (encode jobs)))) fuel pc y =
       n • weight jobs := by
   obtain ⟨m, hRun, _, hSup, hEval⟩ := hEntry
   let accept : Data r × ℕ → Bool := fun z => decide (z.1.regs out = 1)
@@ -84,52 +85,22 @@ theorem sum_nativeJobs_with_issued {B : Basis} {M : Type*} [AddCommMonoid M]
   have hOcc : (xs.map accept).count true = n := by
     rw [OracleComp.interpret_map] at hCount
     exact_mod_cast hCount.symm
+  unfold jobMass
   rw [nativeJobs_halt_after_code hRun hCode hHalt
-    (fun z hz => by have := (hSup z hz).2; omega)]
-  simp only [Functor.map_map, OracleComp.interpret_map]
-  change (List.map _ (List.map _ _)).sum = _
-  rw [List.map_map]
-  have heq (z : Data r × ℕ) :
-      (some (⟨.halt (z.1.regs out), encode jobs⟩ : JobPath r)).elim 0
-        (fun j => (j.accepted cap).elim 0 weight) =
-      (if accept z then weight jobs else 0) := by
-    have he := decode_encode cap jobs hCap
-    have hV : accept z = decide (z.1.regs out = 1) := rfl
-    rw [Option.elim_some, JobPath.accepted, hV]
-    cases h : z.1.regs out with
-    | zero => simp
-    | succ a =>
-      cases a with
-      | zero => simp [he]
-      | succ a => simp
-  change (xs.map (fun z => (some (⟨.halt (z.1.regs out), encode jobs ++ []⟩ : JobPath r)).elim
-    0 (fun j => (j.accepted cap).elim 0 weight))).sum = _
-  simp only [List.append_nil, heq]
-  have hMap := List.map_map (f := accept) (g := fun b : Bool => if b then weight jobs else 0)
-    (l := xs)
-  change _ = xs.map (fun z => if accept z then weight jobs else 0) at hMap
-  rw [← hMap]
-  rw [sum_true_weight, hOcc]
-
-/-- A continuation after a tally reuses its exact entry count whenever the
-tally preserves its input bank. The previously issued jobs contribute once. -/
-theorem jobMass_entry_with_issued {r s w pc T d cap n : ℕ} {p : List (Instruction .exact r)}
-    {entry : Code .exact s} {out : Fin s} {ok : Data s → Prop} {law : PMF Bool} {x : Data s}
-    (bank : Fin s ↪ Fin r) (jobs : List (List Bool)) (weight : List (List Bool) → ℤ)
-    (hCap : ∀ j ∈ jobs, j.length ≤ cap)
-    (hCode : Cslib.Program.Contains p pc (((entry.rename bank).assemble pc).map Instruction.native))
-    (hHalt : p[pc + (entry.rename bank).size]? = some (.native (.halt (bank out))))
-    (hEntry : ExecRandLaw w entry x ok T d (fun z => decide (z.regs out = 1)) law)
-    (hDepth : AtDepth d (codeComp w entry x)) (hMass : law true = (n : ENNReal) / 2 ^ d) :
-    ∀ (y : Data r) (t : ℕ), T + 1 ≤ t → y.comap bank = x →
-      jobMass w p (fun o => pathWeight cap weight
-        (o.map fun z => ⟨z.result, encode jobs ++ z.commands⟩)) t pc y = n * weight jobs := by
-  rintro y t ht rfl
-  have h := sum_nativeJobs_with_issued jobs weight hCap hCode hHalt
-    (hEntry.rename bank.injective) (hEntry.execRandWithin.atDepth_rename bank.injective hDepth)
-    hMass ht
-  rw [nsmul_eq_mul] at h
-  simpa only [jobMass, pathWeight, OracleComp.interpret_map, List.map_eq_map, List.map_map,
-    Function.comp_def] using h
+    (fun z hz => by have := (hSup z hz).2; omega), OracleComp.interpret_map,
+    List.map_eq_map, List.map_map]
+  have hSum := List.sum_map_eq_nsmul_single (l := xs.map accept) true
+    (fun b => if b then weight jobs else 0) (fun _ h _ => by simp [h])
+  change _ = (xs.map accept).count true • weight jobs at hSum
+  rw [hOcc] at hSum
+  rw [← hSum, List.map_map]
+  congr 1
+  apply List.map_congr_left
+  intro z _
+  simp only [Function.comp_apply, Option.map_some, prepend, List.append_nil, pathWeight,
+    Option.elim_some, JobPath.accepted, accept]
+  cases z.1.regs out with
+  | zero => simp
+  | succ a => cases a <;> simp [decode_encode cap jobs hCap]
 
 end Cslib.WordRAM.RegisterTrace.BinaryChoice

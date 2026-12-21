@@ -89,7 +89,7 @@ structure PacketRefs (ports fixedSize clipSize exterior hidden : ℕ) where
   clipped : FieldRef exterior hidden clipSize
 
 /-- The local public tape is the fixed prefix followed by the emitted clipped values. -/
-noncomputable def publicTape {r k w : ℕ} (start : RowAdjacency.Row r k)
+noncomputable def publicTape {r k w : ℕ} (start : PublicWiring.Row r k)
     (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) :
     BitString (((r + 2) * k + (w + 1)) + slice.length * w) :=
   Fin.append (BucketLiterals.fixedWord w start)
@@ -116,7 +116,7 @@ theorem packetRef_port {h low width fixedSize clipSize : ℕ} (v : Position h)
 
 /-- The fixed reference reads precisely the public start word. -/
 theorem packetRef_fixed {h ports r k w : ℕ} (v : Position h) (arcs : List (Arc h))
-    (covers : ∀ i, packetArc v i ∈ arcs) (start : RowAdjacency.Row r k)
+    (covers : ∀ i, packetArc v i ∈ arcs) (start : PublicWiring.Row r k)
     (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (guess : BitString (arcs.length * ports)) :
     FieldRef.read (publicTape start slice) guess (packetRefs v arcs covers).fixed =
       BucketLiterals.fixedWord w start := by
@@ -129,7 +129,7 @@ theorem packetRef_fixed {h ports r k w : ℕ} (v : Position h) (arcs : List (Arc
 
 /-- The clipped reference reads the high-bit-first value words actually issued for this lane. -/
 theorem packetRef_clipped {h ports r k w : ℕ} (v : Position h) (arcs : List (Arc h))
-    (covers : ∀ i, packetArc v i ∈ arcs) (start : RowAdjacency.Row r k)
+    (covers : ∀ i, packetArc v i ∈ arcs) (start : PublicWiring.Row r k)
     (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (guess : BitString (arcs.length * ports))
     (i : Fin slice.length) (j : Fin w) :
     FieldRef.read (publicTape start slice) guess (packetRefs v arcs covers).clipped

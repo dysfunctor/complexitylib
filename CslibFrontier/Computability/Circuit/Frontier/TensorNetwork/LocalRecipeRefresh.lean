@@ -47,11 +47,11 @@ local notation "here" => Equiv.symm (Numbering.nodes (output L ports hn nl slots
 local notation "next" => L.refresh ports hn nl slots
 
 /-- The original tensor is the only owner of a restored position. -/
-def ownerOrder : {u // vertices L ports hn nl slots u = v} ≃ Fin 1 where
+def ownerOrder : {u // vertices n p r u = v} ≃ Fin 1 where
   toFun _ := 0
-  invFun _ := original L hn nl slots v
-  left_inv u := Subtype.ext ((vertices L ports hn nl slots).injective
-    ((original L hn nl slots v).property.trans u.property.symm))
+  invFun _ := original (n := n) (p := p) (r := r) v
+  left_inv u := Subtype.ext ((vertices n p r).injective
+    ((original (n := n) (p := p) (r := r) v).property.trans u.property.symm))
   right_inv _ := Subsingleton.elim _ _
 
 omit [Field K] in
@@ -186,7 +186,7 @@ noncomputable def refreshRepresents :
     Represents (refreshData L N ports hn nl slots v term O bank).recipe (eval) v bank
       (fun bits => levelRec (next) v bits) (fun u bits => levelRec L u.val bits)
       (O.order.trans (finCongr (by simp [refreshData, refreshFields, CopyStageData.recipe])))
-      ((ownerOrder L ports hn nl slots v).trans
+      ((ownerOrder v).trans
         (finCongr (by simp [refreshData, CopyStageData.recipe]))) :=
   Represents.ofMaps _ _ v bank
     ((Equiv.ofUnique Unit (Fin 1)).trans

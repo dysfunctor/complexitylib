@@ -187,7 +187,7 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
   intro y s f x
   let full : Registers r := ⟨(y .value).val, fun i => (y (.reg i)).val⟩
   have hs : RowAdjacency.readRow y = some (.next full) := by
-    simp only [RowAdjacency.readRow, y, hRun, full]
+    simp only [RowAdjacency.readRow, RowAdjacency.candidate, y, hRun, full]
   obtain ⟨z, hz, hm, ho⟩ := exec_from f (register s f.first) (register s f.second) x.1 x.2.val
     (initial f (register s f.first) (register s f.second) x.1 x.2.val mem) (fun _ _ => rfl) wide
   refine ⟨z, hz, hm, ?_⟩
@@ -270,7 +270,7 @@ private theorem terminal_exec {m state result left right value : ℕ} {f : Unifo
     simp_all [padding, Bool.toNat_eq_zero, show x.mem = mem from rfl]
 
 private theorem padding_eq_clock {r k w : ℕ} (control : Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (row : RowAdjacency.Row r k) (x : BinaryChoice.Slot w)
+    (p : List (Jobs.Instruction .exact r)) (row : PublicWiring.Row r k) (x : BinaryChoice.Slot w)
     (hs : (row .status).val ≠ 0) :
     padding (row .status).val (row .value).val x.1 x.2.val =
       (RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow row) x).action := by

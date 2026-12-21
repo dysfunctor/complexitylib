@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagWireSort
 public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 public import CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 public import CslibFrontier.Computability.WordRAM.Trace.NativeWriterPinExact
+import all CslibFrontier.Computability.WordRAM.Trace.PublicRowInputs
 import all CslibFrontier.Computability.WordRAM.Trace.PublicBuses
 import all CslibFrontier.Computability.WordRAM.Trace.EventOutput
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedWriterGraph
@@ -26,7 +27,7 @@ The clocks and memory checkers of `augmentedGraphCircuit` are glued by wirings a
 substitutions that interleave per-tick blocks. Each is a wire or substitution expression of
 constant size:
 
-* `rowPins` (the chronological join of `PublicClock.join` and the register datapath) interleaves
+* `Circuit.rowPins` (the join of `PublicClock.join` and the register datapath) interleaves
   two block streams: `rowPinsExpr`;
 * `PublicBuses.prefixPins` and `headerPins` keep wire numbers, `regPins` reads the low words of
   the register columns: `regPinsExpr`;
@@ -57,7 +58,7 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.DagWires
 
 open Circuits Circuits.Boolean WireExpr EventOutput PublicBuses PublicCount Jobs
 
-/-- `rowPins q n ticks`: block `p` is the `p`-th block of width `q`, then of width `n`. -/
+/-- `Circuit.rowPins q n ticks`: block `p` is the `p`-th block of width `q`, then of width `n`. -/
 def rowPinsExpr (q n ticks : ℕ) : WireExpr :=
   cond (q + n) q (digits (q + n) (affine q 0) idE) (digits (q + n) (affine n (ticks * q)) idE)
 
@@ -101,9 +102,9 @@ def commandExpr (a w d u : ℕ) (src : WireExpr) : SubstExpr :=
     (.inp (shiftE (d + u * R)))
 
 theorem eval_rowPinsExpr (q n ticks : ℕ) (j : Fin (ticks * (q + n))) :
-    (rowPinsExpr q n ticks).eval j = (rowPins q n ticks j).val := by
+    (rowPinsExpr q n ticks).eval j = (Circuit.rowPins q n ticks j).val := by
   obtain ⟨⟨p, b⟩, rfl⟩ := finProdFinEquiv.surjective j
-  simp only [rowPins, Equiv.symm_apply_apply, finProdFinEquiv_apply_val, rowPinsExpr]
+  simp only [Circuit.rowPins, Equiv.symm_apply_apply, finProdFinEquiv_apply_val, rowPinsExpr]
   refine Fin.addCases (fun i => ?_) (fun i => ?_) b
   · simp only [Fin.addCases_left, Fin.val_castAdd, finProdFinEquiv_apply_val]
     rw [eval_cond_of_lt i.isLt, eval_digits_add_mul (by omega)]
@@ -224,11 +225,11 @@ theorem realizes_subst {W S F : Type*} [DagWireMap W] [DagSubstMap S] [DagCodeFa
 
 variable {S F : Type} [DagSubstMap S] [DagCodeFamily F] {D : Dag WireExpr S F} {i : ℕ}
 
-/-- The chronological interleaving `rowPins`, used by `PublicClock.join` and `afterFetch`. -/
+/-- The interleaving `Circuit.rowPins`, used by `PublicClock.join` and `afterFetch`. -/
 theorem realizes_rowPins {q n ticks : ℕ}
     (h : D.nodes[i]? = some (.wire (ticks * q + ticks * n) (ticks * (q + n))
       (rowPinsExpr q n ticks))) :
-    D.Realizes i (Circuit.wiring signature (rowPins q n ticks)) :=
+    D.Realizes i (Circuit.wiring signature (Circuit.rowPins q n ticks)) :=
   realizes_wiring _ h fun j => eval_rowPinsExpr q n ticks j
 
 /-- The predecessor rows of `shiftRows` keep their wire numbers. -/

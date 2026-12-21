@@ -67,11 +67,10 @@ noncomputable def chargedDecoder {r k n W : ℕ} {I : Type}
     SelectionDecoder (BitString (guessBitCharge T r k n W)) I where
   write i := iterationBits v e r k n W ⟨a.write i, bound i⟩
   read t := a.read (((iterationBits v e r k n W).symm t).val)
-  read_write i := by simp only [Equiv.symm_apply_apply, a.read_write]
-  write_read t i ok := by
-    apply (iterationBits v e r k n W).symm.injective
-    rw [Equiv.symm_apply_apply]
-    exact Subtype.ext (a.write_read _ _ ok)
+  correct i t := by
+    dsimp only
+    rw [a.correct, ← Equiv.eq_symm_apply]
+    exact ⟨fun h => Subtype.ext h, fun h => congrArg Subtype.val h⟩
 
 /-- Every stage of an actual selected history fits the public bit schedule of the decoder. -/
 theorem WordTrace.tapeFits {r k n W : ℕ} {t : T.IterationTape r k n} {xs : List (Stage T v)}

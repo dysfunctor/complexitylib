@@ -213,7 +213,7 @@ theorem blockKeys_blockListed (orders : StageOrders)
   · exact absurd hq List.not_mem_nil
   · exact refreshKeys_blockListed hu hq
   · obtain ⟨q', hq', rfl⟩ := List.mem_map.mp hq
-    have hy : (vertices block.middle B.graph valid.portOrder valid.loopless B.slots).symm u ∈
+    have hy : (vertices (beforeRefresh B.degrees n) B.port (B.inputLanes r k)).symm u ∈
         block.midPositions X :=
       (congrArg (· ∈ X) (Equiv.apply_symm_apply _ u)).mpr hu
     have h := shrinking.keysAt_listed orders old ord

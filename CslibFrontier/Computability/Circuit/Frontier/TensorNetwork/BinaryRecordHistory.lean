@@ -26,7 +26,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 open Finset RotationMap PortRefresh
 
 /-- Amplification for a single shrinking degree, including all immediate records. -/
-def stepRecordFactor (d out : ℕ) := (1 + shrinkRecordBound d out) + 2 ^ (2 * d + 1) * d
+def stepRecordFactor (d out : ℕ) := shrinkRecordBound d out + 2 ^ (2 * d + 1) * d
 
 /-- Product of the local record factors along the fixed shrinking schedule. -/
 def prefixRecordFactor (port : ℕ) : List ℕ → ℕ
@@ -36,7 +36,7 @@ def prefixRecordFactor (port : ℕ) : List ℕ → ℕ
 theorem prefixRecordFactor_pos (port : ℕ) (js : List ℕ) : 0 < prefixRecordFactor port js := by
   induction js with
   | nil => exact Nat.zero_lt_one
-  | cons j js ih => exact Nat.mul_pos ih (by unfold stepRecordFactor; omega)
+  | cons j js ih => exact Nat.mul_pos ih (by unfold stepRecordFactor; positivity)
 
 namespace ShrinkVertexStep
 
@@ -46,19 +46,17 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
 /-- Count local records and all recursive records of the assigned old vertices,
 sharing each old factor across all evaluations of the hidden fields. -/
 noncomputable def recordCost (old : Fin n × BitString (shrinkBits j r) → ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) : ℕ := by
-  classical
-  exact Nat.card (step.Records v) + ∑ u : {u // step.place u = v}, old u.val
+    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) : ℕ :=
+  Nat.card (step.Records v) + ∑ u : {u // step.place u = v}, old u.val
 
 theorem recordCost_le (old : Fin n × BitString (shrinkBits j r) → ℕ)
     {a : ℕ} (ha : 0 < a) (h : ∀ u, old u ≤ a) (v) :
     step.recordCost old v ≤ stepRecordFactor (2 ^ j) out * a := by
-  classical
   have hsum := step.record_sum_le v old a h
   apply hsum.trans
   rw [stepRecordFactor, Nat.add_mul]
   apply Nat.add_le_add_right
-  exact (Nat.le_add_left _ 1).trans (Nat.le_mul_of_pos_right _ ha)
+  exact Nat.le_mul_of_pos_right _ ha
 
 end ShrinkVertexStep
 
@@ -92,10 +90,9 @@ theorem recordCost_le : ∀ old {a : ℕ}, 0 < a → (∀ u, old u ≤ a) → �
   | cons step rest ih =>
     intro old a ha h v
     have hstep := step.recordCost_le old ha h
-    have hpos (d out : ℕ) : 0 < stepRecordFactor d out * a :=
-      Nat.mul_pos (by unfold stepRecordFactor; omega) ha
     simpa only [recordCost, prefixRecordFactor, Nat.mul_assoc] using
-      ih (step.recordCost old) (hpos _ _) hstep v
+      ih (step.recordCost old) (a := stepRecordFactor _ _ * a)
+        (Nat.mul_pos (by unfold stepRecordFactor; positivity) ha) hstep v
 
 end ShrinkVertexHistory
 
@@ -111,7 +108,7 @@ variable {D : Type} [Fintype D] {port d₀ pad r n : ℕ}
 /-- Count the restored vertex's own refresh fields and its unique old tensor. -/
 noncomputable def recordCost (old : Fin n × BitString (laneBits port r js) → ℕ)
     (v : Fin (beforeRefresh js n * 2 ^ port) × BitString r) : ℕ :=
-  let place := RefreshNumbering.vertices history.middle ports hn nl slots
+  let place := RefreshNumbering.vertices (beforeRefresh js n) port r
   let portNumber := (finProdFinEquiv.symm v.1).2
   Nat.card (ports.RefreshRecord pad portNumber) + history.shrinking.recordCost old (place.symm v)
 

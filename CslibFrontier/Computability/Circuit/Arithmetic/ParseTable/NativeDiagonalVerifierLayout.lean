@@ -24,7 +24,7 @@ is defined in `NativeDiagonalInstance`.
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
-open FiniteField.Laurent
+open Cslib.ForMathlib.FiniteField.Laurent
 
 open Turing.MultiTapeTM.Universal
 open Cslib.WordRAM Cslib.WordRAM.GuessFrame Cslib.WordRAM.RegisterTrace
@@ -327,7 +327,7 @@ noncomputable def diagonalStaticInput
     (seed : Index (Param (n * 2) sz n) (Fin a) H)
     (circuit : List (ArithOp ℕ × List ℕ) × List ℕ)
     {r k kBus : ℕ} (Wd root m padded qDir digits low clockC wc mLit : ℕ)
-    (startRow : RowAdjacency.Row 115 kBus)
+    (startRow : PublicWiring.Row 115 kBus)
     (hhigh : 2 ≤ T.inputLanes r (k + 1))
     (N0 : (paddedButterflyLevel (h := T.inputLanes r (k + 1)) hhigh T.degree).Network K)
     (M0 : (idx : (T.widthIteration v r (k + 1) (by omega)

@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryArcComparison
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcRecord
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcRecord
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryArcRanks
+import CslibFrontier.Computability.WordRAM.ExactNotation
+import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -51,7 +53,8 @@ def lookup : Code .exact 34 := .seq NativeArc.lookup finish
 
 /-- Both graph lookup and field replacement leave the scan's registers untouched. -/
 theorem preserves (h : Fin 34) (lower : h.val < 18) : lookup.Preserves h :=
-  Code.preserves_of_writeStart (by decide : 18 ≤ lookup.writeStart) lower
+  ⟨NativeArc.preserves h lower,
+    Code.preserves_of_writeStart (by decide : 18 ≤ finish.writeStart) lower⟩
 
 /-- The shifts and subtraction used by both comparison programs fit in the
 source word or the public lane span and compute the residual replacement. -/
@@ -93,12 +96,15 @@ private theorem finish_exec {w n j r : ℕ} (u : Fin (arcCount n j r))
     (rh : x.regs high = residualStart j) (rl : x.regs lanes = 2 ^ r)
     (rv : x.regs key = v.val) (rf : x.regs heavy = flag.toNat)
     (rz : x.regs zero = 0) (rc : x.regs count = arcCount n j r)
-    (bound : Fits w (2 * arcCount n j r)) (space : Fits w (2 ^ shrinkBits j r)) :
+    (bound : Fits w (2 * arcCount n j r)) :
     ∃ y, ExecWithin w finish x y 12 ∧ y.mem = x.mem ∧
       y.regs score = comparisonWord (arcCount n j r) flag (relativeTicket j r u v) := by
   have uf := bound.of_le (u.isLt.le.trans (Nat.le_mul_of_pos_left _ Nat.zero_lt_two))
-  have residual := replaceResidual_steps u.val v.val uf space
-  have ticket := replaceResidual_eq u v.val
+  have spanFit : Fits w (2 ^ shrinkBits j r) := bound.of_le
+    ((Nat.le_mul_of_pos_left _ (Nat.pos_of_mul_pos_right (Nat.zero_lt_of_lt u.isLt))).trans
+      (Nat.le_mul_of_pos_left _ Nat.zero_lt_two))
+  have residual := replaceResidual_steps u.val v.val uf spanFit
+  have ticket := replaceResidual_eq j r u v.val
   have keyBound : relativeTicket j r u v < arcCount n j r := by
     obtain ⟨⟨edge, x⟩, rfl⟩ := (arcNumber n _ _).surjective u
     obtain ⟨bundle, rfl⟩ := (bundleNumber n j r).surjective v
@@ -118,14 +124,13 @@ The key is exactly the one whose rank indexes the weighted contraction. -/
 theorem lookup_exec {w limit : ℕ} (u : Fin (arcCount n j r)) (x : Data 34)
     (cfg : NativeArc.Ready T j r u.val x) (cnt : x.regs 15 = arcCount n j r)
     (alloc : T.Allocated n (2 ^ j) limit) (room : Fits w limit) (graph : T.Holds step x.mem)
-    (src : Fits w (2 * arcCount n j r)) (dst : Fits w (bundleCount n j r))
-    (space : Fits w (2 ^ shrinkBits j r)) :
+    (src : Fits w (2 * arcCount n j r)) :
     ∃ y, ExecWithin w lookup x y 54 ∧ y.mem = x.mem ∧
       y.regs score = step.recordComparison (step.arcGroup u) u := by
   obtain ⟨⟨a, lane⟩, rfl⟩ := (arcNumber n _ _).surjective u
   let u := arcNumber n _ _ (a, lane)
   have query := NativeArc.lookup_exec step u x cfg alloc room graph
-    (src.of_le (by omega)) dst space
+    (src.of_le (by omega))
   simp only [u, Equiv.symm_apply_apply] at query
   obtain ⟨z, run, zm, keyAt, flag⟩ := query
   have saved (h : Fin 34) (hh : h.val < 18 := by decide) :=
@@ -133,7 +138,7 @@ theorem lookup_exec {w limit : ℕ} (u : Fin (arcCount n j r)) (x : Data 34)
   have arg (h : Fin 34) (hh : h.val < 15 := by decide) :=
     (saved h (by omega)).trans (cfg h hh)
   obtain ⟨y, calcKey, mem, value⟩ := finish_exec u (step.arcGroup u) (step.arcRecord a lane).1 z
-    (arg 0) (arg 1) (arg 9) (arg 11) keyAt flag (arg 13) ((saved 15).trans cnt) src space
+    (arg 0) (arg 1) (arg 9) (arg 11) keyAt flag (arg 13) ((saved 15).trans cnt) src
   refine ⟨y, run.seq calcKey, mem.trans zm, ?_⟩
   simpa only [recordComparison, u, Equiv.symm_apply_apply] using value
 

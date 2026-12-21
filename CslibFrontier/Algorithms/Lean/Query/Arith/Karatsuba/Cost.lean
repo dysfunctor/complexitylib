@@ -31,9 +31,9 @@ These counts satisfy
 * `mulCount n < n ^ 2` for `n ≥ 2`: fewer multiplications than the `n ^ 2` coefficient products
   of the schoolbook method.
 
-The multiplication bounds come from the master theorem (`Nat.DivideConquerEq`, case 1); the
-addition bound uses the sharper halving recurrence `Nat.add_mul_two_pow_clog_le_of_halving` for
-its subtracted `2 ^ ⌈log₂ n⌉` term.
+The multiplication bounds come from the master theorem (`Cslib.ForMathlib.Nat.DivideConquerEq`,
+case 1); the addition bound uses the sharper halving recurrence
+`Nat.add_mul_two_pow_clog_le_of_halving` for its subtracted `2 ^ ⌈log₂ n⌉` term.
 The query bounds are packaged as `Cslib.Query.karatsuba_upperBound` and, since every input of
 length `n` attains the exact count, `Cslib.Query.karatsuba_lowerBound`.
 
@@ -68,6 +68,8 @@ open ArithQuery
 variable {α : Type}
 
 namespace Karatsuba
+
+open Cslib.ForMathlib.Nat (DivideConquerEq)
 
 /-! ### The counting recurrences -/
 
@@ -170,7 +172,7 @@ theorem addCount_two_pow (k : ℕ) : 2 * addCount (2 ^ k) + 16 * 2 ^ k = 13 * 3 
 /-! ### Upper bounds -/
 
 private theorem mulCount_dcEq :
-    Nat.DivideConquerEq mulCount 3 2 1 1 1 fun n => 0 * n ^ 0 :=
+    DivideConquerEq mulCount 3 2 1 1 1 fun n => 0 * n ^ 0 :=
   ⟨⟨fun n hn => by rcases (by omega : n = 0 ∨ n = 1) with rfl | rfl <;> simp,
     fun n hn S hS => by
       rw [mulCount_of_two_le (by omega)]

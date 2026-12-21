@@ -8,22 +8,30 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryCheck
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryWordRAM
-public import CslibFrontier.Computability.WordRAM.ExactMemoryWindow.BoolCall
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+public import CslibFrontier.Computability.Circuit.Arithmetic.ProjectedModularEvaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 
 /-!
 # Raw binary checks and initialization of a torus-entry query
 
-The processor checks each guessed prime coordinate and rejects the zero vector.
-It obtains each Fourier exponent from the two shifted row coordinates and the
-monomial coordinate. Advice stores the coordinates of one and the two basis
+The processor checks each guessed residue against the supplied modulus and rejects
+the zero vector. It obtains each exponent from the shifted row and monomial
+coordinates. Advice stores the coordinates of one and the two basis
 tables. A boxed query is assembled in axis order, each point followed by its
 powering digits, with the selected source-basis row at the end.
+
+## Main definitions
+
+* `RawTorusAxis` and `RawTorusEntry` carry the data encoded by `encRawTorusAxis` and
+  `encRawTorusEntry`. The advice and modulus are supplied inputs.
+* `rawTorusAxisValid` checks one row and `rawTorusAxisInputs` builds its input block.
+* `RawTorusEntry.accepts` tests the guess using `RawTorusEntry.inputs` and `RawTorusEntry.weights`.
+
+## Main results
+
+* `rawTorusAxisValid_iff` characterizes a successful coordinate check.
+* `computableInPolyTime_RawTorusEntry_accepts` gives the binary verifier.
 -/
 
 public section
@@ -33,11 +41,16 @@ namespace Cslib.Circuits.Arithmetic.ParseTable
 open CartierRow Turing.MultiTapeTM Cslib.Encoding ComputableInPolyTime
 
 /-- One shifted box query and the guessed prime residues of its torus coordinate. -/
-abbrev RawTorusAxis := EntryCoordinateQuery × List ℕ
+structure RawTorusAxis where
+  /-- Shifted row and exponent query. -/
+  row : EntryCoordinateQuery
+  /-- Guessed residues for this coordinate, in basis order. -/
+  point : List ℕ
 
 /-- The encoding keeps the row words binary and charges every guess in the vector. -/
-abbrev encRawTorusAxis : RawTorusAxis ↪ List Bool :=
-  encProd encEntryCoordinateQuery (encList encNat)
+enc_structure encRawTorusAxis : RawTorusAxis where
+  row : encEntryCoordinateQuery,
+  point : (encList encNat)
 
 /-- The raw coordinates and comparison guess, together with the common evaluator advice. -/
 structure RawTorusEntry where
@@ -62,7 +75,7 @@ structure RawTorusEntry where
   /-- The natural represented by the comparison bits. -/
   guess : ℕ
 
-/-- Binary words and framed rows for the complete raw input. -/
+/-- The digit count is unary. Residues and row indices are binary. -/
 enc_structure encRawTorusEntry : RawTorusEntry where
   modulus : encNat,
   digits : encUnary,
@@ -77,14 +90,14 @@ enc_structure encRawTorusEntry : RawTorusEntry where
 
 /-- The per-axis check enforces the torus residue format, support box, and allotted power digits. -/
 @[expose] def rawTorusAxisValid (p b w : ℕ) (a : RawTorusAxis) : Bool :=
-  let (row, point) := a
+  let ⟨row, point⟩ := a
   (decide (point.length = b) && point.all (fun x => decide (x < p))) &&
     (point.any (fun x => decide (0 < x)) &&
       (row.checkedPower.isSome && decide ((row.checkedPower.getD 0).size ≤ w)))
 
 /-- Each axis starts with the point, followed by one vector per low-endian exponent bit. -/
 @[expose] def rawTorusAxisInputs (w : ℕ) (one : List ℕ) (a : RawTorusAxis) : List ℕ :=
-  let (row, point) := a
+  let ⟨row, point⟩ := a
   point ++ ((List.range w).map fun j =>
     if (row.checkedPower.getD 0).testBit j then one else List.replicate one.length 0).flatten
 
@@ -109,10 +122,11 @@ private theorem rawTorusAxisValid_polyTime :
       (encProd (encProd encNat (encProd encUnary encUnary)) encRawTorusAxis) encBool := by
   let enc := encProd (encProd encNat (encProd encUnary encUnary)) encRawTorusAxis
   have hp : ComputableInPolyTime (fun q => q.1.1) enc encNat := (fst _ _).fst'
-  have hpoint : ComputableInPolyTime (fun q => q.2.2) enc (encList encNat) := (snd _ _).snd'
-  have hpower : ComputableInPolyTime (fun q : (ℕ × ℕ × ℕ) × RawTorusAxis => q.2.1.checkedPower)
+  have hpoint : ComputableInPolyTime (fun q => q.2.point) enc (encList encNat) :=
+    encRawTorusAxis_point_polyTime (snd _ _)
+  have hpower : ComputableInPolyTime (fun q : (ℕ × ℕ × ℕ) × RawTorusAxis => q.2.row.checkedPower)
       enc (Turing.MultiTapeTM.encOption encNat) :=
-    computableInPolyTime_entryCoordinateCheckedPower.comp (snd _ _).fst'
+    computableInPolyTime_entryCoordinateCheckedPower.comp (encRawTorusAxis_row_polyTime (snd _ _))
   have hres := allWith (test := fun r : ℕ × ℕ => decide (r.2 < r.1))
     (binary_lt' (snd _ _) (fst _ _)) hp hpoint
   have hnz := anyWithInput (test := fun _ x => decide (0 < x)) hpoint
@@ -128,9 +142,9 @@ private theorem rawTorusAxisInputs_polyTime :
       (encProd (encProd encUnary (encList encNat)) encRawTorusAxis) (encList encNat) := by
   let enc := encProd (encProd encUnary (encList encNat)) encRawTorusAxis
   have hone : ComputableInPolyTime (fun q => q.1.2) enc (encList encNat) := (fst _ _).snd'
-  have hpower : ComputableInPolyTime (fun q : (ℕ × List ℕ) × RawTorusAxis => q.2.1.checkedPower)
+  have hpower : ComputableInPolyTime (fun q : (ℕ × List ℕ) × RawTorusAxis => q.2.row.checkedPower)
       enc (Turing.MultiTapeTM.encOption encNat) :=
-    computableInPolyTime_entryCoordinateCheckedPower.comp (snd _ _).fst'
+    computableInPolyTime_entryCoordinateCheckedPower.comp (encRawTorusAxis_row_polyTime (snd _ _))
   have hdigit := ite
     (binary_testBit ((optionGetDWithInput hpower (const 0)).comp (fst enc encUnary))
       (snd enc encUnary))
@@ -169,37 +183,10 @@ theorem computableInPolyTime_RawTorusEntry_accepts :
   exact bool_and' (bool_and' (bool_and' (by fun_prop) (by fun_prop)) (by fun_prop))
     (bool_and' haxes (computableInPolyTime_acceptsProjectedModularEval.comp (by fun_prop)))
 
-
-/-- A uniform input length bound gives a fixed scratch reservation and clock.
-The window program initializes its own registers and preserves all outside memory. -/
-theorem exists_rawTorusEntry_scratch_call :
-    ∃ (r : ℕ) (code : Cslib.WordRAM.Code .exact (r + 2)) (out : Fin (r + 2)) (T L : ℕ → ℕ),
-      PolynomiallyBounded T ∧ PolynomiallyBounded L ∧
-      ∀ (a : RawTorusEntry) (U W b : ℕ) (x : Cslib.WordRAM.Data (r + 2)),
-        let input := (encRawTorusEntry a).map Bool.toNat
-        (encRawTorusEntry a).length ≤ U →
-        Cslib.WordRAM.Fits W (b + L U) →
-        x.regs Cslib.WordRAM.ExactMemoryWindow.base = b →
-        (∀ j < L U, x.mem (b + j) = (Cslib.WordRAM.Data.init input : Cslib.WordRAM.Data r).mem j) →
-        ∃ y, Cslib.WordRAM.ExecWithin W code x y (T U) ∧ y.regs out = a.accepts.toNat ∧
-          ∀ j, j < b ∨ b + L U ≤ j → y.mem j = x.mem j := by
-  obtain ⟨r, code, out, T, L, hT, hL, he⟩ :=
-    computableInPolyTime_RawTorusEntry_accepts.exists_exactWordRAM_bool_window
-  obtain ⟨c, d, hbound⟩ := exists_timeSpace_bound hT hL
-  let limit := fun n : ℕ => c * (n + 1) ^ d
-  have hlimit : PolynomiallyBounded limit := .of_forall_le c d fun _ => le_rfl
-  refine ⟨r, code, out, limit, limit, hlimit, hlimit, ?_⟩
-  intro a U W b x input hU hfit hbase hmem
-  obtain ⟨ht, hl⟩ := hbound hU
-  obtain ⟨y, hy, hout, hframe⟩ := he a W b x (hfit.of_le (Nat.add_le_add_left hl b)).le
-    hbase (fun j hj => hmem j (hj.trans_le hl))
-  exact ⟨y, hy.mono ht, hout, fun j hj =>
-    hframe j (hj.imp_right ((Nat.add_le_add_left hl b).trans ·))⟩
-
 /-- A per-axis word passes exactly when it is a canonical nonzero residue vector
 and the support check returns an exponent fitting the powering wires. -/
 theorem rawTorusAxisValid_iff (p b w : ℕ) (row : EntryCoordinateQuery) (point : List ℕ) :
-    rawTorusAxisValid p b w (row, point) = true ↔
+    rawTorusAxisValid p b w ⟨row, point⟩ = true ↔
       point.length = b ∧ (∀ x ∈ point, x < p) ∧ (∃ x ∈ point, 0 < x) ∧
         ∃ e, row.checkedPower = some e ∧ e < 2 ^ w := by
   simp only [rawTorusAxisValid, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,

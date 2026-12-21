@@ -99,7 +99,7 @@ theorem exists_deciding_builder : ∃ (k C : ℕ)
   refine ⟨k, C, NativeOrdered.followedBy p NativePayloadLevel.code, ?_⟩
   intro K I S n j r out w base wb R guesses shapes A B T step N mem src bundles q m dst L
     idx demands fit alloc graph before widths bounded mass lanes stride big guessEnd shapeEnd
-    shape resPos powPos span room budget words
+    shape _resPos powPos _span room budget words
   have baseLe : base ≤ dst := by dsimp [dst]; omega
   have dEnd : dst + m * 4 = dst + bundles * (4 * (3 * q)) := by dsimp [m]; ring
   have fitsDesc := room.of_le (show dst + bundles * (4 * (3 * q)) ≤ L.widths + m * 8 by
@@ -114,16 +114,9 @@ theorem exists_deciding_builder : ∃ (k C : ℕ)
   have rows (t : Fin m) : let a := L.descriptors + t.val * 4
       x'.mem (a + 1) = idx.demand t .ab ∧ x'.mem (a + 3) = idx.demand t .cd ∧
         x'.mem (a + 2) = (arcNumber n _ _ (step.motifArc (step.motifAt t))).val := by
-    obtain ⟨motif, rfl⟩ := step.motifAt.symm.surjective t
-    obtain ⟨⟨b, i⟩, rfl⟩ := (relativeBundleOrder step.geometry).motifOrder.surjective motif
-    have addr : dst + ((bundleNumber n j r b).val * (3 * q) + i.val) * 4 =
-        dst + (bundleNumber n j r b).val * (4 * (3 * q)) + 4 * i.val := by ring
-    simp only [demands, Equiv.apply_symm_apply, step.motifAt_index]
-    change x.mem (dst + _ * 4 + 1) = _ ∧ x.mem (dst + _ * 4 + 3) = _ ∧
-      x.mem (dst + _ * 4 + 2) = _
-    rw [addr]
-    obtain ⟨_, hab, cdArc, hcd⟩ := pieces b i
-    exact ⟨hab, hcd, cdArc.trans (congrArg Fin.val (step.motifArc_ordinal b i))⟩
+    rw [demands]
+    exact step.motifDescriptor_read ((relativeBundleOrder step.geometry).demandAt
+      (step.inputNetwork N).width) x.mem dst (fun b i => (pieces b i).2) t
   have readWords (i : Fin m) (c : Fin 8) :
       x'.mem (L.guesses + i.val * 8 + c.val) = words i c := by
     apply frame
@@ -143,29 +136,21 @@ theorem exists_deciding_builder : ∃ (k C : ℕ)
   have oldBound (i : Fin m) (e) : idx.demand i e ≤ R := by
     rw [demands]
     exact (relativeBundleOrder step.geometry).demandAt_le _ (fun a => bounded _) _ e
-  obtain ⟨wf, df, lf, rf⟩ := budget
+  obtain ⟨_wf, df, lf, rf⟩ := budget
   have scan := NativePayloadLevel.exec idx L x' args
-    (fun t => ⟨(rows t).1, (rows t).2.1⟩) grid resPos powPos span
+    (fun t => ⟨(rows t).1, (rows t).2.1⟩) grid powPos
     (le_refl _) (guessEnd.trans (baseLe.trans (Nat.le_add_right ..)))
-    (shapeEnd.trans (baseLe.trans (Nat.le_add_right ..))) room big
-    (NativePayloadLevel.rowFits_of_width_bound idx oldBound wf df lf rf)
-  obtain ⟨y, second, yes, binary, vals, preserved⟩ := scan
+    (shapeEnd.trans (baseLe.trans (Nat.le_add_right ..))) room (big.of_le (by decide))
+    (NativePayloadLevel.rowFits_of_width_bound idx oldBound df lf rf)
+  obtain ⟨y, second, yes, vals, preserved⟩ := scan
   obtain ⟨z, run, regs, same⟩ := NativeOrdered.followedBy_exec_right first second
   have keep (a : ℕ) (ha : a < dst + m * 4) : z.mem a = x.mem a :=
     (congrFun same a).trans (preserved a (.inl ha))
-  refine ⟨z, run, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨z, run.mono (Nat.add_le_add_left
+    (Nat.add_le_add_right (Nat.mul_le_mul_right _ (by decide : 216 ≤ 225)) _) _),
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [regs NativePayloadLevel.result]
-    simp only [readWords] at yes
-    cases parsed : (PayloadCodec.ofIndex idx).read words with
-    | none =>
-      have no : y.regs NativePayloadLevel.result ≠ 1 := by
-        rintro ok
-        obtain ⟨child, eq⟩ := yes.mp ok
-        have hit := (PayloadCodec.ofIndex_read_eq_some idx words child).mpr eq
-        simp [parsed] at hit
-      exact binary.resolve_right no
-    | some child =>
-      exact yes.mpr ⟨child, (PayloadCodec.ofIndex_read_eq_some idx words child).mp parsed⟩
+    simpa only [readWords] using yes
   · intro i c
     exact (congrFun same _).trans (by simpa only [readWords] using vals i c)
   · intro t

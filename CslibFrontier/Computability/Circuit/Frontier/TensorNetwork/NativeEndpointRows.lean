@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSlotEndpoint
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeKeySort
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeKeyRows
@@ -156,7 +157,7 @@ theorem scan_exec {w slotBase descBase base : ℕ} (T : Tables) (outgoing : Bool
     (below _ (by dsimp [p]; have := i.isLt; have := c.isLt; omega)).trans (stored i c)
   have vdesc (j : Fin M) := (below (descBase + j.val * 4 + 2)
     (by have := j.isLt; omega)).trans (motifs j)
-  have vg := T.holds_of_agree step alloc graph below
+  have vg := graph.of_agree alloc below
   have query := NativeSlotEndpoint.exec T step outgoing width (step.slotRow i) (b.comap bank)
     rowAt descriptorAt ready vrows vdesc alloc vg (space.of_le (Nat.le_add_right ..)) rowSpace
     (space.of_le (descEnd.trans (Nat.le_add_right ..))) oldArcs oldNodes childNodes
@@ -216,7 +217,7 @@ theorem exists_gather_with_keys (outgoing : Bool) :
         ∀ (pos : Fin v) (h : Fin out),
           y.mem (base + 2 * arcs + v + 2 * (pos.val * out + h.val) + 1) =
           (sourceAt (key step outgoing) (regular step outgoing) pos h).val.val := by
-  obtain ⟨k, C, program, build⟩ := NativeKeySort.exists_builder_with_keys (scan outgoing) 111
+  obtain ⟨k, C, program, build⟩ := NativeKeySort.exists_builder (scan outgoing) 111
   refine ⟨k, C, program, ?_⟩
   intro n j r out w slotBase descBase base A B step T width mem m v arcs start bounded
     data ids alloc graph slotEnd descEnd room twoFit oldArcs oldNodes childNodes
@@ -225,6 +226,7 @@ theorem exists_gather_with_keys (outgoing : Bool) :
     oldArcs oldNodes childNodes
   obtain ⟨z, run, atOut, _, old, keysAt, list⟩ := build (key step outgoing) (regular step outgoing)
     start bounded twoFit room ⟨y, rowsRun, keys, frame⟩
-  exact ⟨z, run, old, keysAt, fun pos h => by simpa only [atOut] using list pos h⟩
+  exact ⟨z, run, (fun a ha => old a (.inl ha)), keysAt, fun pos h => by
+    simpa only [atOut] using list pos h⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeEndpointRows

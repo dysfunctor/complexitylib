@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcKeyCache
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedBundleTable
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcSort
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcRecord
@@ -146,19 +147,19 @@ theorem exists_builder : ∃ (k C : ℕ) (program : Code .exact (Registers k)),
   have before : base ≤ cache := by dsimp [cache, table]; omega
   have room := endFit.of_le (show cache ≤ _ by omega)
   have enough := endFit.of_le (show 2 * src ≤ _ by omega)
-  have dstFit := room.of_le (show dst ≤ cache by dsimp [cache, table]; omega)
-  obtain ⟨a, runA, atTable, _, frameA, lists⟩ := sorting T step mem hm alloc graph span room
-  have old := T.holds_of_agree step alloc graph frameA
+  obtain ⟨a, runA, atTable, _, frameA, _, lists⟩ := sorting T step mem hm alloc graph span room
+  have old := graph.of_agree alloc (fun z hz => frameA z (.inl hz))
   have allocated := alloc.mono before
   let middle := NativeArc.initial T j r 0 src cache a.mem
   obtain ⟨b, runB, _, cached, frameB⟩ := NativeKeyCache.scan_exec step middle rfl
-    (NativeArcRows.initial_layout ..) allocated old enough (endFit.of_le (by omega)) dstFit span
+    (NativeArcRows.initial_layout T j r src cache a.mem) allocated old
+      enough (endFit.of_le (by omega))
   let regs := (NativeArc.initial T j r 0 src cache mem).regs
   have stage : ExecWithin w NativeKeyCache.scan ⟨regs, a.mem⟩ b (59 * src + 2) := runB
   obtain ⟨combined, first, same⟩ := followedBy_exec runA stage
   let args := scatterRegs table cache len src output
   let last : Data 21 := ⟨args, combined.mem⟩
-  have total : dst * len = src := step.bundle_table_size
+  have total : dst * len = src := bundle_table_size n j r
   have bits := Nat.one_le_two_pow (n := j)
   have two : Fits w 2 := span.of_le ((show 2 ≤ shrinkBits j r by unfold shrinkBits; omega).trans
     Nat.lt_two_pow_self.le)
@@ -182,14 +183,14 @@ theorem exists_builder : ∃ (k C : ℕ) (program : Code .exact (Registers k)),
   have lenEq : bundleCount n j r * bundleStride j = src := total
   rw [lenEq] at scatter
   obtain ⟨z, runC, values, keep⟩ := scatter rfl rfl rfl rfl rfl records key
-    (by change cache ≤ cache + src; omega) (by exact le_rfl) endFit enough two
+    (by change cache ≤ cache + src; omega) (by exact le_rfl) endFit two
   obtain ⟨y, run, ym⟩ := followedBy_exec first runC
   refine ⟨y, run, ?_, fun v h => (congrFun ym _).trans (values v h)⟩
   intro k hk
   have oldCache : k < cache := hk.trans_le before
   have oldOut : k < output := oldCache.trans_le (Nat.le_add_right cache src)
   exact (congrFun ym _).trans ((keep k (.inl oldOut)).trans ((congrFun same k).trans
-    ((frameB k (.inl oldCache)).trans (frameA k hk))))
+    ((frameB k (.inl oldCache)).trans (frameA k (.inl hk)))))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeOrdered
 

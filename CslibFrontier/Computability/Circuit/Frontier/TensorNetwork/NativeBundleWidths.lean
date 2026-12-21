@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBundleWidths
+public import CslibFrontier.Computability.WordRAM.Structured
+import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -24,7 +26,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeWidths
 
-open WordRAM ShrinkVertexStep Finset
+open WordRAM ShrinkVertexStep Finset Cslib.ForMathlib.Fin
 
 private abbrev listBase : Fin 16 := 0
 private abbrev widths : Fin 16 := 1
@@ -64,12 +66,13 @@ def piece : Code .exact 16 :=
     ptr ← heavy + index; ptr ← listBase + ptr; ordinal ← *ptr; ptr ← widths + ordinal;
     cdWidth ← *ptr]
 
-private def prefixWidth (mem : ℕ → ℕ) (widths list k : ℕ) :=
-  ∑ i ∈ range k, widthAt mem widths list i
+/-- The prefix sum leaves the list arguments and the caller's destination intact. -/
+theorem sum_preserves (h : Fin 16) (lo : h.val < 4 ∨ h = 15) : sumCode.Preserves h :=
+  Code.preserves_of_preservesAllPred (P := fun r => r.val < 4 ∨ r = 15) (by decide) h lo
 
-private theorem prefix_eq (mem : ℕ → ℕ) (widths list k : ℕ) :
-    prefixWidth mem widths list k = heavyWidth mem widths list k :=
-  (Fin.sum_univ_eq_sum_range (fun i => widthAt mem widths list i) k).symm
+/-- The single-piece query also preserves the cursor, accumulated mass and unit. -/
+theorem piece_preserves (h : Fin 16) (lo : h.val < 6 ∨ h = 9 ∨ h = 15) : piece.Preserves h :=
+  Code.preserves_of_preservesAllPred (P := fun r => r.val < 6 ∨ r = 9 ∨ r = 15) (by decide) h lo
 
 /-- The accumulator equals the actual width of the concatenated thick wires. -/
 theorem sum_exec {w list wb q arcs : ℕ} (x : Data 16)
@@ -80,9 +83,11 @@ theorem sum_exec {w list wb q arcs : ℕ} (x : Data 16)
     ∃ y, ExecWithin w sumCode x y (8 * q + 5) ∧ y.mem = x.mem ∧ y.regs 9 = 1 ∧
       y.regs mass = heavyWidth x.mem wb list q := by
   let val := widthAt x.mem wb list
-  let acc := prefixWidth x.mem wb list
+  let acc (k : ℕ) := ∑ i ∈ range k, val i
+  have eqSum : acc q = heavyWidth x.mem wb list q :=
+    (Fin.sum_univ_eq_sum_range val q).symm
   have bound (k : ℕ) (le : k ≤ q) : Fits w (acc k) := by
-    rw [← prefix_eq] at sumFit
+    rw [← eqSum] at sumFit
     exact sumFit.of_le (Finset.sum_le_sum_of_subset_of_nonneg (range_mono le)
       (fun _ _ _ => Nat.zero_le _))
   let inv (k : ℕ) (v : Data 16) := v.regs listBase = list ∧ v.regs widths = wb ∧ v.regs heavy = q ∧
@@ -90,8 +95,8 @@ theorem sum_exec {w list wb q arcs : ℕ} (x : Data 16)
   have first : ∃ a, ExecWithin w setup x a 3 ∧ inv 0 a ∧ a.regs cursor = 0 := by
     wram_exec [setup, oneFit]
     refine ⟨⟨ls, ws, nr, rfl, rfl, ?_⟩, rfl⟩
-    change 0 = prefixWidth x.mem wb list 0
-    simp [prefixWidth]
+    change 0 = acc 0
+    simp [acc]
   obtain ⟨a, init, start, zero⟩ := first
   have advance (v : Data 16) (valid : inv (v.regs cursor) v) (hi : v.regs cursor < q) :
       ∃ y, ExecWithin w visit v y 6 ∧ inv (v.regs cursor + 1) y ∧
@@ -112,24 +117,26 @@ theorem sum_exec {w list wb q arcs : ℕ} (x : Data 16)
     (index := cursor) (limit := heavy) (N := q) (x := a) inv (fun _ h => h.2.2.1)
     advance (by omega) (by rwa [zero])
   exact ⟨y, (init.seq loop).mono (by rw [zero, Nat.sub_zero]; omega), mem, ro,
-    countAt.trans (prefix_eq ..)⟩
+    countAt.trans eqSum⟩
 
 /-- The scalar query reads a CD record and calculates its balanced AB interval,
 including the case of a zero-width piece. -/
 theorem piece_exec {w list wb q arcs total : ℕ} (i : Fin (3 * q)) (x : Data 16)
     (ls : x.regs 0 = list) (ws : x.regs 1 = wb) (nr : x.regs 2 = q)
     (idx : x.regs 3 = i.val) (mt : x.regs mass = total) (ro : x.regs 9 = 1)
-    (row : x.mem (list + (q + i.val)) < arcs) (three : Fits w 3)
+    (row : x.mem (list + (q + i.val)) < arcs)
     (room : Fits w (list + 4 * q)) (space : Fits w (wb + arcs)) (ft : Fits w total) :
     ∃ y, ExecWithin w piece x y 14 ∧ y.mem = x.mem ∧
-      y.regs offset = pieceStart total (3 * q) i.val ∧
-      y.regs abWidth = Fin.balancedBlockSize total (3 * q) i ∧
+      y.regs offset = (∑ t : Fin i.val, balancedBlockSize total (3 * q)
+        ⟨t.val, t.isLt.trans i.isLt⟩) ∧
+      y.regs abWidth = balancedBlockSize total (3 * q) i ∧
       y.regs ordinal = x.mem (list + (q + i.val)) ∧
       y.regs cdWidth = widthAt x.mem wb list (q + i.val) := by
   let parts := 3 * q
   let a := total / parts
   let r := total % parts
   have hi : i.val < parts := i.isLt
+  have three : Fits w 3 := room.of_le (by dsimp [parts] at hi; omega)
   have pos : 0 < parts := Nat.zero_lt_of_lt hi
   have sum : parts * a + r = total := Nat.div_add_mod total parts
   have qa := ft.of_le (Nat.div_le_self total parts)
@@ -141,6 +148,8 @@ theorem piece_exec {w list wb q arcs total : ℕ} (i : Fin (3 * q)) (x : Data 16
   have inTable (k : ℕ) (hk : k ≤ list + 4 * q) : Fits w k := room.of_le hk
   have inTotal (k : ℕ) (hk : k ≤ total) : Fits w k := ft.of_le hk
   have quotaLe := Nat.le_mul_of_pos_left a pos
+  simp only [balancedBlockSize, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
+    Fintype.card_fin, smul_eq_mul, Finset.sum_boole, Nat.cast_id, Fin.card_filter_val_lt]
   by_cases lt : i.val < r <;>
     wram_exec [piece, ls, ws, nr, idx, mt, ro, three, qa, rem, raw, addr, widthAt, fm,
       inTable, inTotal, lt, a, r, parts]

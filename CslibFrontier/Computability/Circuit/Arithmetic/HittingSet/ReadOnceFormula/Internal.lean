@@ -23,6 +23,9 @@ variable-support / `pderiv` / multilinear Taylor-splitting lemmas, and `svRankBi
 -/
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial
+  (C_mem_restrictDegree X_mem_restrictDegree aeval_update_X_C_monomial
+    mul_mem_restrictDegree_of_disjoint_vars)
 
 public section
 
@@ -149,14 +152,14 @@ private theorem arithPoly_mem_restrictDegree_one {F : Type*} [CommSemiring F] {n
     {Φ : Formula (arithSignature F) n} (h : Φ.IsSyntacticallyMultilinear) :
     Φ.arithPoly ∈ MvPolynomial.restrictDegree (Fin n) F 1 := by
   induction Φ with
-  | input j => exact MvPolynomial.X_mem_restrictDegree le_rfl j
+  | input j => exact X_mem_restrictDegree le_rfl j
   | gate op args ih =>
     rcases h with ⟨hdisj, hargs⟩
     cases op with
-    | const c => exact MvPolynomial.C_mem_restrictDegree 1 c
+    | const c => exact C_mem_restrictDegree 1 c
     | add => exact Submodule.add_mem _ (ih 0 (hargs 0)) (ih 1 (hargs 1))
     | mul =>
-      exact MvPolynomial.mul_mem_restrictDegree_of_disjoint_vars (ih 0 (hargs 0)) (ih 1 (hargs 1))
+      exact mul_mem_restrictDegree_of_disjoint_vars (ih 0 (hargs 0)) (ih 1 (hargs 1))
         (Disjoint.mono (arithPoly_vars_subset_varSupport _) (arithPoly_vars_subset_varSupport _)
           (hdisj rfl (by decide : (0 : Fin 2) ≠ 1)))
 
@@ -207,7 +210,7 @@ private theorem coeff_aeval_update_zero {F : Type*} [CommSemiring F] {n : ℕ}
       AddMonoidAlgebra.coeff_add, add_apply]
     split_ifs <;> simp
   | monomial d a =>
-    rw [MvPolynomial.aeval_update_X_C_monomial]
+    rw [aeval_update_X_C_monomial]
     by_cases hdj : d j = 0
     · have herase : d.erase j = d := Finsupp.erase_of_notMem_support (by simp [hdj])
       rw [hdj, pow_zero, mul_one, herase, MvPolynomial.coeff_monomial]

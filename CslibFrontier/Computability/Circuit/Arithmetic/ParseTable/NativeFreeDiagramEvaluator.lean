@@ -7,6 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords.FreeInstallation
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.ButterflyCoefficient
 public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords.FreeDiagram
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedBoundaryColumn
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalLiteralWindow
@@ -25,7 +27,7 @@ wiring-polynomial coefficient over all link and exterior assignments inside a si
 exact same `paddedButterflyPhysicalNetwork`.
 
 Because the free exterior bits are sampled by the linker loop rather than baked into the literal
-template, the initial memory `freeDiagramInput w k F ν` and its literal advice do not depend on
+template, the initial memory `freeDiagramInput k F ν` and its literal advice do not depend on
 any exterior assignment `τ`.
 -/
 
@@ -47,14 +49,14 @@ variable {p n links free s : ℕ} (w k : ℕ) (F : FreeDiagram p n links free)
 self-linked exterior site coordinates in `[4*links, 4*(links+free))`, blanks up to `p * k * 6`,
 the unperturbed template literals in `[p*k*6, p*k*6 + p*n)`, and the dense monomial query `ν`. -/
 @[expose] def freeDiagramInput (a : ℕ) : ℕ :=
-  diagramImage w k F.endpointSlot F.diagram.literal ν a
+  diagramImage k F.endpointSlot F.diagram.literal ν a
 
-theorem freeDiagramInput_tape : F.EndpointTape 0 (freeDiagramInput w k F ν) :=
-  ⟨fun u => diagramImage.coordinate w k F.endpointSlot F.diagram.literal ν u 0,
-    fun u => diagramImage.coordinate w k F.endpointSlot F.diagram.literal ν u 1⟩
+theorem freeDiagramInput_tape : F.EndpointTape 0 (freeDiagramInput k F ν) :=
+  ⟨fun u => diagramImage.coordinate k F.endpointSlot F.diagram.literal ν u 0,
+    fun u => diagramImage.coordinate k F.endpointSlot F.diagram.literal ν u 1⟩
 
 theorem freeDiagramInput_of_div_lt_links (a : ℕ) (ha : a / 4 < links) :
-    freeDiagramInput w k F ν a =
+    freeDiagramInput k F ν a =
       let u : Fin links × Fin 2 := (⟨a / 4, ha⟩, ⟨(a / 2) % 2, Nat.mod_lt _ (by decide)⟩)
       if a % 2 = 0 then (F.diagram.endpoint u).1.val else (F.diagram.endpoint u).2.val := by
   have hlt : a / 4 < links + free := by omega
@@ -63,7 +65,7 @@ theorem freeDiagramInput_of_div_lt_links (a : ℕ) (ha : a / 4 < links) :
     FreeDiagram.endpointSlot_castAdd]
 
 theorem freeDiagramInput_of_div_site (a : ℕ) (hlo : links ≤ a / 4) (hhi : a / 4 < links + free) :
-    freeDiagramInput w k F ν a =
+    freeDiagramInput k F ν a =
       let site := F.site ⟨a / 4 - links, by omega⟩
       if a % 2 = 0 then site.1.val else site.2.val := by
   have hnat : (⟨a / 4, hhi⟩ : Fin (links + free)) = Fin.natAdd links ⟨a / 4 - links, by omega⟩ := by
@@ -72,34 +74,35 @@ theorem freeDiagramInput_of_div_site (a : ℕ) (hlo : links ≤ a / 4) (hhi : a 
     FreeDiagram.endpointSlot_natAdd]
 
 theorem freeDiagramInput_rest (a : ℕ) (ha : 4 * (links + free) ≤ a) :
-    freeDiagramInput w k F ν a =
-      inputMemory (rawWords (fun _ _ _ _ => false : RawCertificate p k w))
+    freeDiagramInput k F ν a =
+      inputMemory k
         (fun i j => F.diagram.literal (i, j)) ν a :=
-  diagramImage.rest w k F.endpointSlot F.diagram.literal ν a ha
+  diagramImage.rest k F.endpointSlot F.diagram.literal ν a ha
 
 theorem freeDiagramInput_blank (a : ℕ) (ha : 4 * (links + free) ≤ a) (hb : a < p * k * 6) :
-    freeDiagramInput w k F ν a = 0 := by
-  rw [freeDiagramInput_rest w k F ν a ha]
-  exact inputMemory_blank _ _ _ hb
+    freeDiagramInput k F ν a = 0 := by
+  rw [freeDiagramInput_rest k F ν a ha]
+  exact inputMemory_blank _ _ _ a hb
 
 theorem freeDiagramInput_literal (hk : 4 * (links + free) ≤ p * k * 6) (i : Fin p) (j : Fin n) :
-    freeDiagramInput w k F ν (p * k * 6 + i.val * n + j.val) =
+    freeDiagramInput k F ν (p * k * 6 + i.val * n + j.val) =
       (F.diagram.literal (i, j)).toNat :=
-  diagramImage.wire w k F.endpointSlot F.diagram.literal ν hk i j
+  diagramImage.wire k F.endpointSlot F.diagram.literal ν hk i j
 
 theorem freeDiagramInput_query (hk : 4 * (links + free) ≤ p * k * 6) (x : Param (n * 2) s n) :
-    freeDiagramInput w k F ν (p * k * 6 + p * n + (counterIndex (n * 2) s n x).val) = ν x :=
-  diagramImage.query w k F.endpointSlot F.diagram.literal ν hk x
+    freeDiagramInput k F ν (p * k * 6 + p * n + (counterIndex (n * 2) s n x).val) = ν x :=
+  diagramImage.query k F.endpointSlot F.diagram.literal ν hk x
 
 theorem freeDiagramInput_of_cells_le (hk : 4 * (links + free) ≤ p * k * 6) (a : ℕ)
     (ha : p * k * 6 + (p * n + counterSpan (n * 2) s n) ≤ a) :
-    freeDiagramInput w k F ν a = 0 :=
-  diagramImage.zero w k F.endpointSlot F.diagram.literal ν hk a ha
+    freeDiagramInput k F ν a = 0 :=
+  diagramImage.zero k F.endpointSlot F.diagram.literal ν hk a ha
 
 theorem freeDiagramInput_fits (hp : Fits w p) (hn : Fits w n)
-    (hc : Fits w (space s n k p)) (hstride : Fits w (6 * (k + 1)))
-    (hq : ∀ a, Fits w (ν a)) (a : ℕ) : Fits w (freeDiagramInput w k F ν a) :=
-  diagramImage.fits w k F.endpointSlot F.diagram.literal ν hp hn hc hstride hq a
+    (_hc : Fits w (space s n k p)) (hstride : Fits w (6 * (k + 1)))
+    (hq : ∀ a, Fits w (ν a)) (a : ℕ) : Fits w (freeDiagramInput k F ν a) :=
+  diagramImage.fits w k F.endpointSlot F.diagram.literal ν (hp.of_le (by omega))
+    (hn.of_le (by omega)) (hstride.of_le (by omega)) hq a
 
 end Input
 
@@ -110,7 +113,7 @@ matching `(link-and-exterior bits, raw certificate)` pairs. -/
 theorem free_traceCount_eq {w s n k p links free : ℕ} (F : FreeDiagram p n links free)
     (ν : Param (n * 2) s n →₀ ℕ) (mem : ℕ → ℕ) (src clock : ℕ)
     (hp : Fits w p) (hc : Fits w (space s n k p)) (hstride : Fits w (6 * (k + 1)))
-    (hs : Fits w s) (hn : Fits w n) (hq : ∀ a, Fits w (ν a)) (hmem : ∀ j, Fits w (mem j))
+    (hmem : ∀ j, Fits w (mem j))
     (htape : F.EndpointTape src mem)
     (hsep : src + 4 * (links + free) ≤ (packedLayout s n k p).wires)
     (hlit : F.LiteralTape (packedLayout s n k p).wires mem)
@@ -120,23 +123,23 @@ theorem free_traceCount_eq {w s n k p links free : ℕ} (F : FreeDiagram p n lin
       {ab : BitString (links + free) × RawCertificate p k w //
         Matches (rawWords ab.2) (F.word ab.1) ν ↔ wanted = true} :=
   traceCount_eq_of_install ν mem src clock F.word F.endpointSlot (F.install _ mem)
-    hp hc hstride hs hn hq hmem hsep hquery ht wanted
+    hp hc (hstride.of_le (by omega)) hmem hsep hquery ht wanted
     (F.exec w src _ mem hsep (hc.of_le (packedLayout_query_le_space ..)) htape)
     (F.install_word _ mem hlit) (F.install_unlinked _ mem)
 
 /-- The combined wiring-polynomial coefficient over all link and free-exterior assignments equals
 the completed-trace count of the unchanged 115-register program. -/
 theorem free_coeff_eq_diagram_count {w s n p links free : ℕ} (F : FreeDiagram p n links free)
-    (ν : Param (n * 2) s n →₀ ℕ) (hnpos : 0 < n)
+    (ν : Param (n * 2) s n →₀ ℕ)
     (hfit : Fits w (space s n (2 * n - 1) p + p * (2 * n - 1) + p + 6 * ((2 * n - 1) + 1)
       + s + 2 * n + 2))
     (hq : ∀ a, Fits w (ν a)) (clock : ℕ)
     (ht : pathTicks w s n (2 * n - 1) p (links + free) ≤ clock) :
     (wiringPolynomial s F.word).coeff ν =
       (traceCount w s n (2 * n - 1) p (links + free) 0 clock
-        (freeDiagramInput w (2 * n - 1) F ν) true : ℤ) := by
+        (freeDiagramInput (2 * n - 1) F ν) true : ℤ) := by
   let k := 2 * n - 1
-  let mem := freeDiagramInput w k F ν
+  let mem := freeDiagramInput k F ν
   change Fits w (space s n k p + p * k + p + 6 * (k + 1) + s + 2 * n + 2) at hfit
   have hp : Fits w p := hfit.of_le (by omega)
   have hc : Fits w (space s n k p) := hfit.of_le (by omega)
@@ -144,14 +147,14 @@ theorem free_coeff_eq_diagram_count {w s n p links free : ℕ} (F : FreeDiagram 
   have hs : Fits w s := hfit.of_le (by omega)
   have hn : Fits w n := hfit.of_le (by omega)
   have h₂ : Fits w (n * 2) := hfit.of_le (by omega)
-  have hsplt := F.endpoint_tape_le hnpos
+  have hsplt := F.endpoint_tape_le
   have hx := freeDiagramInput_fits w k F ν hp hn hc hstride hq
-  rw [free_traceCount_eq F ν mem 0 clock hp hc hstride hs hn hq hx
-      (freeDiagramInput_tape w k F ν) ((Nat.zero_add _).le.trans hsplt) ?_ ?_ ht true,
+  rw [free_traceCount_eq F ν mem 0 clock hp hc hstride hx
+      (freeDiagramInput_tape k F ν) ((Nat.zero_add _).le.trans hsplt) ?_ ?_ ht true,
     coeff_eq_card_matches w h₂.le hs]
   · simp only [iff_true, k]
-  · exact fun a _ => freeDiagramInput_literal w k F ν hsplt a.1 a.2
-  · exact freeDiagramInput_query w k F ν hsplt
+  · exact fun a _ => freeDiagramInput_literal k F ν hsplt a.1 a.2
+  · exact freeDiagramInput_query k F ν hsplt
 
 /-- The combined `FreeDiagram` wiring records have the same cardinality as the `(τ, β)` sigma
 family of `assignedDiagram`. -/
@@ -191,12 +194,12 @@ end Evaluation
 section Butterfly
 
 theorem freeDiagram_start_bounded {w s n p links free : ℕ} (F : FreeDiagram p n links free)
-    (ν : Param (n * 2) s n →₀ ℕ) (hnpos : 0 < n)
+    (ν : Param (n * 2) s n →₀ ℕ)
     (hf : Fits w (space s n (2 * n - 1) p + p * (2 * n - 1) + p +
       6 * ((2 * n - 1) + 1) + s + 2 * n + 2)) (hq : ∀ a, Fits w (ν a)) :
     (start w s n (2 * n - 1) p (links + free) 0
-      (freeDiagramInput w (2 * n - 1) F ν)).Bounded w :=
-  diagramImage.start_bounded F.endpointSlot F.diagram.literal ν (F.endpoint_tape_le hnpos) hf hq
+      (freeDiagramInput (2 * n - 1) F ν)).Bounded w :=
+  diagramImage.start_bounded F.endpointSlot F.diagram.literal ν (F.endpoint_tape_le) hf hq
 
 /-- The padded butterfly physical network of the unchanged 115-register program for a
 `FreeDiagram`. -/
@@ -207,7 +210,7 @@ noncomputable def freeCoefficientClock {w s n p links free high low degree : ℕ
     (cap : advice.length + clock ≤ 2 ^ (high + low))
     (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family) :
     (paddedButterflyLevel hh degree).Network R :=
-  let x := start w s n (2 * n - 1) p (links + free) 0 (freeDiagramInput w (2 * n - 1) F ν)
+  let x := start w s n (2 * n - 1) p (links + free) 0 (freeDiagramInput (2 * n - 1) F ν)
   let row := PublicBuses.initialRow (RowAdjacency.busWidth 115 w 0 clock)
     (⟨0, x.regs⟩ : Registers 115)
   paddedButterflyPhysicalNetwork hh hd (Clock.literals high low clock advice)
@@ -218,29 +221,29 @@ noncomputable def freeCoefficientClock {w s n p links free high low degree : ℕ
 assignments `τ`), reduced in `R`, equals the value of `freeCoefficientClock`. -/
 theorem free_coeff_cast_eq_coefficientClock {w s n p links free high low degree : ℕ} {R : Type}
     [CommRing R] (F : FreeDiagram p n links free) (ν : Param (n * 2) s n →₀ ℕ)
-    (hn : 0 < n) (hh : 2 ≤ high) (hd : 2 ≤ degree) (hop : Fits w operandBound)
+    (_hn : 0 < n) (hh : 2 ≤ high) (hd : 2 ≤ degree) (hop : Fits w operandBound)
     (hf : Fits w (space s n (2 * n - 1) p + p * (2 * n - 1) + p +
       6 * ((2 * n - 1) + 1) + s + 2 * n + 2)) (hq : ∀ a, Fits w (ν a))
     (clock : ℕ) (ht : pathTicks w s n (2 * n - 1) p (links + free) ≤ clock)
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (ha : ∀ e ∈ advice, e.1.val < 2 ^ w)
     (cap : advice.length + clock ≤ 2 ^ (high + low))
     (hm : Probe.adviceMemory advice =
-      (start w s n (2 * n - 1) p (links + free) 0 (freeDiagramInput w (2 * n - 1) F ν)).mem)
+      (start w s n (2 * n - 1) p (links + free) 0 (freeDiagramInput (2 * n - 1) F ν)).mem)
     (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family) :
     ((wiringPolynomial s F.word).coeff ν : R) =
       (freeCoefficientClock F ν hh hd clock advice cap cmp control alu).value := by
-  let x := start w s n (2 * n - 1) p (links + free) 0 (freeDiagramInput w (2 * n - 1) F ν)
+  let x := start w s n (2 * n - 1) p (links + free) 0 (freeDiagramInput (2 * n - 1) F ν)
   let regs : Registers 115 := ⟨0, x.regs⟩
   let emit := Classical.choice EventOutput.exists_family
   let addr := Classical.choice PublicWiring.exists_address
   let sel := Classical.choice PublicWiring.exists_select
   have hhigh : 0 < high := (by decide : 0 < 2).trans_le hh
-  have hb := freeDiagram_start_bounded F ν hn hf hq
+  have hb := freeDiagram_start_bounded F ν hf hq
   have live : clock ≤ 2 ^ (high + low) := by omega
   have hcount : (wiringPolynomial s F.word).coeff ν =
       ((∑ xs : Fin clock → BinaryChoice.Slot w, Butterfly.Memory.pathWeight high low w clock
         (program.map Jobs.Instruction.native) regs x.mem Butterfly.Memory.accepts xs : ℕ) : ℤ) := by
-    rw [free_coeff_eq_diagram_count F ν hn hf hq clock ht]
+    rw [free_coeff_eq_diagram_count F ν hf hq clock ht]
     apply congrArg Nat.cast
     unfold traceCount
     apply Finset.sum_congr rfl

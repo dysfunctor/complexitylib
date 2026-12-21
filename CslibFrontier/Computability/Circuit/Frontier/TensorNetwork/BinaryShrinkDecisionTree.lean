@@ -8,6 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryShrinkGuessTape
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexHistory
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGuessTape
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOwnedShrinking
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMotifOrder
 
 /-!
 # Branches of the shrinking tape decoder
@@ -24,7 +28,7 @@ open BitString (zmodEquivFin)
 open Geometry SixPartyLayout ShrinkVertexStep
 
 /-- A certificate for reading a weighted history one physical prefix at a time. -/
-inductive ShrinkDecisionTree {K : Type} [Field K] (S : ShrinkGrid K) (port suffix : ℕ) :
+inductive ShrinkDecisionTree {K : Type*} [CommSemiring K] (S : ShrinkGrid K) (port suffix : ℕ) :
     (js : List ℕ) → {n : ℕ} → (A : Level n (2 ^ js.headD port) (laneBits port suffix js)) →
     A.Network K → (I : Type) → (F : I → Level (beforeRefresh js n) (2 ^ port) (port + suffix)) →
     ((i : I) → (F i).Network K) → ((i : I) → ShrinkVertexHistory port suffix js A (F i)) →
@@ -49,9 +53,8 @@ inductive ShrinkDecisionTree {K : Type} [Field K] (S : ShrinkGrid K) (port suffi
           ∃ grid : S.SelectedGridTerm ((place i).inputNetwork N) term, ∀ t,
             let m := (place i).motifAt t
             term.order.demandAt ((place i).inputNetwork N).width m = idx.demand t ∧
-              grid.direction m = idx.direction t ∧ ∀ e, ((grid.choice m).val e).val =
+              ∀ e, ((grid.choice m).val e).val =
                 (idx.rows i t).val (supplyOrder.symm e))
-      (widths : ∀ W, (∀ e, N.width e ≤ W) → ∀ i e, (M i).width e ≤ (W + 1) * S.fieldFactor)
       {J : I → Type}
       {F : (i : I) → J i → Level (beforeRefresh js (n * 2 ^ tagBits (2 ^ j)))
         (2 ^ port) (port + suffix)}
@@ -66,21 +69,9 @@ inductive ShrinkDecisionTree {K : Type} [Field K] (S : ShrinkGrid K) (port suffi
 
 namespace ShrinkDecisionTree
 
-/-- The parent graph used for its decision exists even if the subtree has no leaves. -/
-theorem source_exists {K : Type} [Field K] {S : ShrinkGrid K} {port suffix j n : ℕ} {js : List ℕ}
-    {A : Level n (2 ^ j) (laneBits port suffix (j :: js))} {N : A.Network K} {I : Type}
-    {F : I → Level (beforeRefresh (j :: js) n) (2 ^ port) (port + suffix)}
-    {H : (i : I) → (F i).Network K} {paths : (i : I) → ShrinkVertexHistory port suffix
-      (j :: js) A (F i)} {codec : PayloadCodec (guessRows port suffix (j :: js) n) I}
-    (tree : ShrinkDecisionTree S port suffix (j :: js) A N I F H paths codec) :
-    ∃ B : Level (n * 2 ^ tagBits (2 ^ j)) (2 ^ js.headD port) (laneBits port suffix js),
-      Nonempty (ShrinkVertexStep A B) := by
-  cases tree with
-  | cons _ _ source _ _ _ _ => exact ⟨_, ⟨source⟩⟩
-
 /-- After all levels have been consumed the empty suffix always decodes and leaves the
 numbered network and its routing table intact. -/
-theorem empty_output {K : Type} [Field K] {S : ShrinkGrid K} {port suffix n : ℕ}
+theorem empty_output {K : Type*} [CommSemiring K] {S : ShrinkGrid K} {port suffix n : ℕ}
     {A : Level n (2 ^ port) (port + suffix)} {N : A.Network K} {I : Type}
     {F : I → Level n (2 ^ port) (port + suffix)} {H : (i : I) → (F i).Network K}
     {paths : (i : I) → ShrinkVertexHistory port suffix [] A (F i)} {codec : PayloadCodec 0 I}

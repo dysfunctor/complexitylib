@@ -7,9 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPlacementScan
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOwnerQuery
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkOldWireKernel
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.ZModTwo.Binary
 
 /-!
 # Classifying and indexing actual arcs in a shrinking pass
@@ -83,7 +84,7 @@ private theorem thin_word (a : Fin n × Fin (2 ^ j)) (b : BitString (shrinkBits 
   change packBundle _ _ _ (readShrinkLane j r b).2.1.val
     (zmodEquivFin _ ((readShrinkLane j r b).2.2.1 + step.geometry.offset a.1)).val
     (equivFin _ (readShrinkLane j r b).2.2.2).val = _
-  rw [tag_encode_add, slot, tag, rest]
+  rw [val_zmodEquivFin_add, slot, tag, rest]
   rfl
 
 private theorem heavy_word (a : Fin n × Fin (2 ^ j)) (b : BitString (shrinkBits j r)) :

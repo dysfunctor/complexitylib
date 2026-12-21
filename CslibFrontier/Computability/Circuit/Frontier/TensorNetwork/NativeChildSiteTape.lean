@@ -7,6 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifFrame
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifSlice
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildSourceRows
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalPortRecords
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRelativeArcOrder

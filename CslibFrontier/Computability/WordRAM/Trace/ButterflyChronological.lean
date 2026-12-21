@@ -123,7 +123,7 @@ theorem edge_read {h low r k w base : ℕ} (v : Position h) (hl : 0 < v.2.val)
 
 /-- Chronological predecessor supplied by the fixed start or the occupied ports. -/
 @[expose] noncomputable def predecessorTick {h low r k w : ℕ} (v : Position h) (pre : ℕ)
-    (start : RowAdjacency.Row r k) (out inc : Bool → Clock.Port h low r k w → Bool)
+    (start : PublicWiring.Row r k) (out inc : Bool → Clock.Port h low r k w → Bool)
     (o : Offset low) : BitString (tickWidth r k w) :=
   let mask := Neighbors.mask (physicalSchedule h low r k w)
   let enter := Butterfly.selected mask ((finRotate _).symm v.1) inc
@@ -136,7 +136,7 @@ theorem edge_read {h low r k w base : ℕ} (v : Position h) (hl : 0 < v.2.val)
 current tick used by the local chronological predicate. The fixed source only
 needs the register prefix, because the predecessor's choice and event are unread. -/
 theorem fields_read {h low r k w base : ℕ} (v : Position h) (fixedAt pre ticks : ℕ)
-    (start : RowAdjacency.Row r k) (mem : ℕ → ℕ)
+    (start : PublicWiring.Row r k) (mem : ℕ → ℕ)
     (out inc : Bool → Clock.Port h low r k w → Bool) :
     let L := physical v low r k w base fixedAt pre ticks
     let C := tickWidth r k w

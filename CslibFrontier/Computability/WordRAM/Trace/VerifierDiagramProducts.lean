@@ -224,9 +224,13 @@ private theorem rectangleExteriorSites_incidence (spec : ExteriorSpec a o) (hn :
       (packedIncidenceSlot checker n (a + C.size + o + (orderedConsumers C).length) hn hh q) := by
   rcases x with w | i | j
   · obtain ⟨v, hv⟩ := rectangleTerminalSites_third hn hh description hR w
-    exact ⟨(v, 2), hv⟩
-  · exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
+    refine ⟨(v, 2), ?_⟩
+    rw [rectangleExteriorSites, ExteriorSpec.sites_terminal]
+    exact hv
+  · rw [rectangleExteriorSites, ExteriorSpec.sites_input]
+    exact ⟨_, rfl⟩
+  · rw [rectangleExteriorSites, ExteriorSpec.sites_output]
+    exact ⟨_, rfl⟩
 
 /-- A cell that is neither a packed incidence slot nor the private end of a stream link
 reads the rectangle's literal template. -/

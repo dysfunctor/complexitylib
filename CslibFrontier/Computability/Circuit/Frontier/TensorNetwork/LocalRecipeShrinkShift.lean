@@ -45,6 +45,8 @@ a site at `v` up to translation; the output widths of the half-wires of `v` foll
 
 @[expose] public section
 
+open Cslib.ForMathlib.Fin
+
 namespace Cslib.Circuits.Frontier.ShrinkPacking
 
 open BitString (zmodEquivFin)
@@ -496,8 +498,8 @@ theorem paddedWidth_shiftSlot_of_halo (horder : term.order = relativeBundleOrder
   rcases a with ⟨e, mo, i⟩ | ⟨p, i⟩
   · obtain ⟨s, hs⟩ : ∃ s, step.geometry.roleSite step.layout mo s =
         step.outputNumbering.nodes.symm v := ha.elim (fun ha => ⟨_, ha⟩) fun ha => ⟨_, ha⟩
-    change Fin.balancedBlockSize (term'.width (step.geometry.shiftMotif t mo) e) _ i =
-      Fin.balancedBlockSize (term.width mo e) _ i
+    change balancedBlockSize (term'.width (step.geometry.shiftMotif t mo) e) _ i =
+      balancedBlockSize (term.width mo e) _ i
     rw [grid.width_eq_of_demand S grid'
       (step.demandAt_shift_of_halo t horder horder' hw hs) (hc mo s hs)]
   · rfl

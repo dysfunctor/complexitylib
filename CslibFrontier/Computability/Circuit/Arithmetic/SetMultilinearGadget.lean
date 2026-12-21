@@ -17,7 +17,7 @@ Gate simulation turns a formula into one computing its set-multilinear parts
 [Forbes2024, Cor. 27]. A product gate `f = ∏ j, f j` is simulated by the *product gadget*
 `SPFormula.mulGadget`, a formula computing the part `π_S(f)` of `f` on a set `S` of blocks from
 formulas `g j T` computing the parts `π_T(f j)` of the factors. It writes out the expansion
-`MvPolynomial.smProj_prod_eq_sum_sign` of `π_S(f)`:
+`Cslib.ForMathlib.MvPolynomial.smProj_prod_eq_sum_sign` of `π_S(f)`:
 
 `π_S(f) = A ∑_P ∑_{π ∈ Perm P} sgn π ∑_{Y ⊆ Z} (-1) ^ #Y ∏_{q ∈ orbits π}
   ∑_{j ∉ Y} u_j ^ #q ∏_{T ∈ q} π_T(f j)`,
@@ -62,15 +62,16 @@ The formula is built from sum and product gates over finite sets of children
   Corollary 22 (p. 31:12), reducing them to permanents by Lemma 21 (p. 31:12) and expanding those
   by the partition form of the Binet–Minc identity, Theorem 13 (p. 31:10). The gadget here uses
   instead inclusion–exclusion in place of Lemma 21 and the permutation form of the Binet–Minc
-  identity in place of Theorem 13 (`Matrix.rectPermSurj_eq_sum_sign_prod_sameCycle`), and is
-  original, as are its explicit size bound and the formulas `sumOn` and `prodOn`.
+  identity in place of Theorem 13
+  (`Cslib.ForMathlib.Matrix.rectPermSurj_eq_sum_sign_prod_sameCycle`), and is original, as are its
+  explicit size bound and the formulas `sumOn` and `prodOn`.
 -/
 
 @[expose] public section
 
 namespace Cslib.Circuits.Arithmetic.SPFormula
 
-open Finset MvPolynomial Equiv Equiv.Perm
+open Finset MvPolynomial Cslib.ForMathlib.MvPolynomial Equiv Equiv.Perm
 
 variable {K : Type*} {n d : ℕ} {ι : Type*}
 
@@ -184,7 +185,8 @@ open mulGadget
 
 /-- **The product gadget** (original; it simulates a product gate as in [Forbes2024, Lemma 26]):
 from formulas `g j T` for the parts on `T` of the factors of a product with constant terms `a j`,
-the formula for the part on `S` of the product given by `MvPolynomial.smProj_prod_eq_sum_sign`,
+the formula for the part on `S` of the product given by
+`Cslib.ForMathlib.MvPolynomial.smProj_prod_eq_sum_sign`,
 or `0` if more than `#S` constant terms vanish. -/
 noncomputable def mulGadget (S : Finset (Fin d)) (a : ι → K)
     (g : ι → Finset (Fin d) → SPFormula K n) : SPFormula K n :=

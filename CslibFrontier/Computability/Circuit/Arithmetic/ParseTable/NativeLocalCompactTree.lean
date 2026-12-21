@@ -594,7 +594,7 @@ theorem shrinkOrders_bounds (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
       rw [Nat.mul_comm, hc]; exact Nat.mul_le_mul_left _ hsite)
   refine ⟨(card_fin_of_equiv O.owners).trans (step.card_fiber v),
     hbound O.privOrder hsup, hbound O.mapOrder hpar, fun p => ?_,
-    (card_fin_of_equiv O.order).trans_le (step.card_records_le v)⟩
+    (card_fin_of_equiv O.order).trans_le ((step.card_records v).le)⟩
   rw [card_fin_of_equiv (O.inc p).symm, ← hsup]
   exact Nat.card_le_card_of_injective Subtype.val Subtype.val_injective
 
@@ -664,7 +664,7 @@ theorem ShrinkVertexHistory.card_terminalRecords {port r : ℕ} :
     funext w
     exact step.card_terminalRecords old w
 
-theorem BlockVertexHistory.card_terminalRecords {D : Type} [Fintype D] {port d₀ pad r n : ℕ}
+theorem BlockVertexHistory.card_terminalRecords {D : Type} [Finite D] {port d₀ pad r n : ℕ}
     {ports : RotationMap (Fin (2 ^ port)) D} {hn : 2 ≤ 2 ^ port}
     {nl : ∀ j i, ports.neighbor j i ≠ j} {slots : Slot D pad ≃ Fin d₀} {js : List ℕ}
     {A : Level n (2 ^ js.headD port) (laneBits port r js)}
@@ -674,7 +674,7 @@ theorem BlockVertexHistory.card_terminalRecords {D : Type} [Fintype D] {port d�
     (v : NumberedPosition (beforeRefresh js n * 2 ^ port) r) :
     (hist.terminalRecords old).card v = hist.recordCost old.card v := by
   classical
-  let place := RefreshNumbering.vertices hist.middle ports hn nl slots
+  let place := RefreshNumbering.vertices (beforeRefresh js n) port r
   let _ : Finite ((hist.shrinking.terminalRecords old).Address (place.symm v)) :=
     (hist.shrinking.terminalRecords old).finite _
   unfold RecordFamily.card BlockVertexHistory.terminalRecords BlockVertexHistory.recordCost
@@ -952,7 +952,7 @@ theorem BlockTables.BlockSelection.bundle_bounds {K D : Type} [Field K] [Fintype
         d.opsCount ≤ blockOpsCountBound B.degrees ∧ d.RoutesBounded M_bd L_bd) fun bank => ?_
     let hist : BlockVertexHistory B.graph valid.portOrder valid.loopless B.slots B.degrees A
         (middle.refresh B.graph valid.portOrder valid.loopless B.slots) := ⟨middle, shrink, rfl⟩
-    let vertices := RefreshNumbering.vertices middle B.graph valid.portOrder valid.loopless B.slots
+    let vertices := RefreshNumbering.vertices (beforeRefresh B.degrees n) B.port suffix
     let order := (hist.addrOrder orders ord).order v
     let inner := RefreshNumbering.leafBundle middle choice.middle B.graph valid.portOrder
       valid.loopless B.slots v choice.term (orders.refresh B.graph _ v) bank.upper.unrekey

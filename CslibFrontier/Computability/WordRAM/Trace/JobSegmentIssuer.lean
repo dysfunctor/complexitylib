@@ -7,6 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Trace.JobEmissionRename
+public import CslibFrontier.Computability.WordRAM.RegisterFrame
+public import CslibFrontier.Computability.WordRAM.Trace.JobWordEmitter
 public import CslibFrontier.Computability.WordRAM.Trace.JobRawArrayEmitter
 import all CslibFrontier.Computability.WordRAM.Trace.JobIssuance
 
@@ -24,6 +27,12 @@ closed by three one bits and a zero bit. The program reads memory and never writ
 namespace Cslib.WordRAM.RegisterTrace.Jobs.SegmentIssuer
 
 open WordEmitter
+
+private theorem installed_of_contains {r : ℕ} {p block : List (Instruction .exact r)} {pc : ℕ}
+    (h : Cslib.Program.Contains p pc block) : Installed p pc block :=
+  by
+  obtain ⟨pre, post, rfl, rfl⟩ := h
+  exact installed_append pre block post
 
 /-- Register 0 holds the address of the next bit, register 1 holds one and register 2 holds
 the address after the last bit. The block ends at its last label plus one. -/
@@ -141,7 +150,7 @@ theorem numbers_emit {w pc : ℕ} {s : Fin 9} {p : List (Instruction .exact 9)}
     ∃ y, Emission w p ⟨pc, x⟩ ⟨pc + 22, y⟩ (numbersTicks xs)
         ((numbersBits xs).map Command.bit) ∧
       y.mem = x.mem ∧ ∀ i : Fin 9, i ≠ 0 → i ≠ 3 → i ≠ 5 → y.regs i = x.regs i := by
-  have atCode := RawArray.installed_of_contains placed
+  have atCode := installed_of_contains placed
   induction xs generalizing x src with
   | nil =>
     have run : Emission w p ⟨pc, x⟩ ⟨pc + 1, x⟩ 1 [] := by
@@ -239,7 +248,7 @@ private theorem fetch_emit {w pc : ℕ} {p : List (Instruction .exact 9)}
     (x : Data 9) (inv : Inv mem stride last x cell) (fit : Fits w (cell + 2)) :
     ∃ y, Emission w p ⟨pc, x⟩ ⟨pc + 4, y⟩ 4 [] ∧ Inv mem stride last y (cell + 2) ∧
       y.regs 0 = mem cell ∧ y.regs 2 = mem (cell + 1) := by
-  have atCode := RawArray.installed_of_contains placed
+  have atCode := installed_of_contains placed
   obtain ⟨h1, h4, h6, h7, h8, hm⟩ := inv
   let a := x.set 0 (mem cell)
   let b := a.set 7 (cell + 1)
@@ -276,7 +285,7 @@ private theorem bitSeg_emit {w pc : ℕ} {p : List (Instruction .exact 9)}
       Inv mem stride last y (cell + 2) := by
   obtain ⟨a, first, ia, a0, a2⟩ := fetch_emit placed.append_left x inv fit
   obtain ⟨y, run, hm, _, hr⟩ := RawArray.emit_span tag
-    (RawArray.installed_of_contains placed.append_right) bits (mem cell) a a0
+    placed.append_right bits (mem cell) a a0
     ia.one (a2.trans stored.1) stored.2.1 (fun i => by rw [ia.mem]; exact stored.2.2 i)
   refine ⟨y, ?_, ia.of_frame hm (fun i h0 h3 _ => hr i h0 h3)⟩
   rw [show (5 + tag.toNat) * bits.length + 6 = 4 + ((5 + tag.toNat) * bits.length + 2) by omega]
@@ -384,7 +393,7 @@ private theorem job_emit {w pc : ℕ} {p : List (Instruction .exact 9)}
     (stored : Stored w mem stride cell s) :
     ∃ y, Emission w p ⟨pc + 2, x⟩ ⟨pc, y⟩ s.ticks (encode [s.bits]) ∧
       Inv mem stride last y (cell + 12) := by
-  have atCode := RawArray.installed_of_contains placed
+  have atCode := installed_of_contains placed
   have rest := placed.append_right
   have open_ : p[pc + 2]? = some .beginJob := by simpa [code] using atCode ⟨2, by simp [code]⟩
   have close : p[pc + 97]? = some .endJob := by
@@ -434,7 +443,7 @@ theorem emit_jobs {w pc : ℕ} {p : List (Instruction .exact 9)}
     (stored : ∀ i : Fin jobs.length, Stored w mem stride (cell + 12 * i.val) jobs[i.val]) :
     ∃ y, Emission w p ⟨pc, x⟩ ⟨pc + 99, y⟩ ((jobs.map fun s => s.ticks + 1).sum + 2)
         (encode (jobs.map Segments.bits)) ∧ y.mem = mem := by
-  have atCode := RawArray.installed_of_contains placed
+  have atCode := installed_of_contains placed
   induction jobs generalizing cell x with
   | nil =>
     have run : Emission w p ⟨pc, x⟩ ⟨pc + 1, x⟩ 1 [] := by

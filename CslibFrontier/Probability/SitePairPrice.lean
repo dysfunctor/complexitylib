@@ -7,20 +7,28 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.SpecialFunctions.BinomialPrice
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
+public import CslibFrontier.Probability.LogisticMeasure
 public import CslibFrontier.Probability.SitePairLaw
-public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SpanningRecovery
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SpanningRecovery
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRank
-import Mathlib.Topology.Separation.Connected
-import Mathlib.Topology.Connected.PathConnected
 
 /-!
 # Recovering the rooted two-line price
 
 The two-line exterior formula gives the single-site marginal and the asymptotics used in
 [OpenAI2026HamiltonianPermanent, Sections 10.1–10.2]. The latter follow for two full lines
-by comparing the gain from a tip supplier with its gain on a single spanning line.
+by reducing both limits to the corresponding single-supplier calculation.
+
+## Main definitions
+
+* `HasPairPrices` prescribes a normalized two-line price at distinct sites.
+
+## Main results
+
+* `HasPairPrices.dim_atom` identifies each threshold dimension with a logistic tail.
+* `HasPairPrices.tendsto_rootVal_sub` gives the high-bias limit for finite lists.
+* `HasPairPrices.tendsto_rootVal` gives the low-bias limit for spanning lists.
 
 ## References
 
@@ -36,8 +44,10 @@ namespace Cslib.SubspaceExpr.AdditiveSupplierValue
 
 open Cslib.SubspaceExpr.SupplierValue
 
-variable {K Z : Type} [Field K] [MetricSpace Z] {C : SiteCone Z}
-  (V : AdditiveSupplierValue K C)
+universe u
+
+variable {K : Type u} {Z : Type*} [Field K] [MetricSpace Z] {C : SiteCone Z}
+  (V : AdditiveSupplierValue.{u, 0} K C)
 
 /-- The price of two full lines at distinct sites in a one-dimensional target, with the
 bias of the second line normalized to zero. -/
@@ -45,16 +55,9 @@ bias of the second line normalized to zero. -/
   ∀ y z : Z, y ≠ z → ∀ b : ℝ, V.val (pairLines K) (pairLabels (y, b) (z, 0)) =
     dist y z * Real.softplus (b / dist y z)
 
-/-- The two limits of (10.1) for the biased list of two full lines at distinct sites. -/
-@[expose] def HasPairRecovery : Prop :=
-  ∀ y z : Z, y ≠ z → ∀ b : ℝ,
-    Tendsto (fun s => V.rootVal (pairLines K) (pairLabels (y, b) (z, 0)) s - s) atTop (𝓝 0) ∧
-    Tendsto (V.rootVal (pairLines K) (pairLabels (y, b) (z, 0))) atBot
-      (𝓝 (V.val (pairLines K) (pairLabels (y, b) (z, 0))))
-
 /-- Bias translation turns the two-line price against the cone tip into the single-site
 root price at every root bias. -/
-theorem HasPairPrices.rootVal (h : V.HasPairPrices) {y : Z} (hy : y ≠ C.tip) (t s : ℝ) :
+private theorem HasPairPrices.rootVal (h : V.HasPairPrices) {y : Z} (hy : y ≠ C.tip) (t s : ℝ) :
     V.rootVal (fun _ : Unit => (⊤ : Submodule K (Unit → K))) (fun _ => (y, t)) s =
       s + dist y C.tip * Real.log (1 + Real.exp ((t - s) / dist y C.tip)) := by
   let lab := pairLabels (y, t - s) (C.tip, 0)
@@ -68,6 +71,7 @@ theorem HasPairPrices.rootVal (h : V.HasPairPrices) {y : Z} (hy : y ≠ C.tip) (
   rw [hs, show V.val (pairLines K) lab = _ from h y C.tip hy (t - s)]
   simp [Real.softplus, add_comm]
 
+variable {V} in
 /-- The atom dimensions at a site give the logistic law at its distance from the cone tip.
 The scale-zero case is the point mass at zero. -/
 theorem HasPairPrices.dim_atom (h : V.HasPairPrices) (y : Z) (t : ℝ) :
@@ -82,7 +86,7 @@ theorem HasPairPrices.dim_atom (h : V.HasPairPrices) (y : Z) (t : ℝ) :
   rw [V.dim_atom_of_root_price y (-t) hr (fun s _ => h.rootVal V hy (-t) s), neg_div,
     Logistic.scaledMeasure_real_Ioi hr]
 
-private abbrev line (K : Type) [Field K] : Unit → Submodule K (Unit → K) := fun _ => ⊤
+private abbrev line (K : Type*) [Field K] : Unit → Submodule K (Unit → K) := fun _ => ⊤
 private abbrev oneLabel (j : Z × ℝ) : Unit → Z × ℝ := fun _ => j
 
 private theorem pathConnected (C : SiteCone Z) : PathConnectedSpace Z := by
@@ -119,14 +123,12 @@ private theorem pair_comm (j k : Z × ℝ) :
   V.val_congr _ _ _ _ fun ℓ => by simp only [pairLines, pairLabels, labSum_sumElim, sup_comm]
 
 /-- A single spanning line at any site has value equal to its bias. -/
-theorem HasPairPrices.val_single (h : V.HasPairPrices) (y : Z) (t : ℝ) :
+private theorem HasPairPrices.val_single (h : V.HasPairPrices) (y : Z) (t : ℝ) :
     V.val (fun _ : Unit => (⊤ : Submodule K (Unit → K))) (fun _ => (y, t)) = t := by
   cases subsingleton_or_nontrivial Z with
   | inl hs =>
     simpa [hs.elim y C.tip] using (V.val_root (E := Unit → K) t)
-  | inr _ => exact val_of_nontrivial
-where
-  val_of_nontrivial [Nontrivial Z] : V.val (line K) (oneLabel (y, t)) = t := by
+  | inr _ =>
     have hshift := V.val_shift (line K) (oneLabel (y, 0)) (show ⨆ i, line K i = ⊤ from iSup_const) t
     simpa only [oneLabel, zero_add, single_zero V h y, Module.finrank_fintype_fun_eq_card,
       Fintype.card_unit, Nat.cast_one, mul_one] using hshift
@@ -140,7 +142,7 @@ private theorem tendsto_cost_zero {r : ℝ} (hr : 0 < r) :
 
 /-- The full line has vanishing excess at high root bias and recovers its own bias at low
 root bias, including when its site is the cone tip. -/
-theorem HasPairPrices.rootVal_single_limits (hp : V.HasPairPrices) (y : Z) (t : ℝ) :
+private theorem HasPairPrices.rootVal_single_limits (hp : V.HasPairPrices) (y : Z) (t : ℝ) :
     let A := fun _ : Unit => (⊤ : Submodule K (Unit → K))
     let lab := fun _ : Unit => (y, t)
     Tendsto (fun s => V.rootVal A lab s - s) atTop (𝓝 0) ∧
@@ -202,7 +204,8 @@ private theorem scalar_limits (h : V.HasPairPrices) (j : Z × ℝ) :
   rw [hv, hr]
   exact ⟨h.val_single V j.1 j.2, h.rootVal_single_limits V j.1 j.2⟩
 
-variable {E σ : Type} [AddCommGroup E] [Module K E] [FiniteDimensional K E] [Fintype σ]
+variable {V} {E : Type u} {σ : Type} [AddCommGroup E] [Module K E]
+    [FiniteDimensional K E] [Fintype σ]
 
 /-- Prices of distinct pairs determine the high-root limit for every finite list. -/
 theorem HasPairPrices.tendsto_rootVal_sub (h : V.HasPairPrices)
@@ -218,12 +221,5 @@ theorem HasPairPrices.tendsto_rootVal (h : V.HasPairPrices)
   intro i
   rw [(V.scalar_limits h (lab i)).1]
   exact (V.scalar_limits h (lab i)).2.2
-
-/-- Two full lines form a spanning list, so their pair prices imply both recovery limits. -/
-theorem HasPairPrices.pairRecovery (h : V.HasPairPrices) : V.HasPairRecovery := by
-  intro y z _ b
-  let lab := pairLabels (y, b) (z, 0)
-  exact ⟨by simpa using h.tendsto_rootVal_sub V (pairLines K) lab,
-    h.tendsto_rootVal V (pairLines K) lab (iSup_root (line K))⟩
 
 end Cslib.SubspaceExpr.AdditiveSupplierValue

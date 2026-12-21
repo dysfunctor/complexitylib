@@ -24,7 +24,8 @@ specified in RFC 7748 [LangleyHamburgTurner2016], Sections 4.1, 5, and 6.1.
 
 The underlying prime `p25519 = 2 ^ 255 - 19` is kernel-verified prime via `Cslib.Pratt`
 (`p25519_prime`), giving the finite field `Fp25519 := ZMod p25519`. The Montgomery curve
-`v² = u³ + 486662 u² + u` is instantiated directly on `MontgomeryCurve Fp25519` (`curve25519`),
+`v² = u³ + 486662 u² + u` is instantiated directly on
+`Cslib.ForMathlib.MontgomeryCurve Fp25519` (`curve25519`),
 together with its canonical base point `(9, basePointV)`.
 
 The executable RFC 7748 Section 5 codecs (`clampScalar`, `clampScalarBytes`, `decodeScalar25519`,
@@ -86,7 +87,8 @@ public section
 
 namespace Cslib.Crypto.Curve25519
 
-open Cslib.Crypto WeierstrassCurve
+open Cslib.Crypto WeierstrassCurve Cslib.ForMathlib.WeierstrassCurve
+open Cslib.ForMathlib (MontgomeryCurve)
 
 /-! ### Prime field `Fp25519` -/
 
@@ -374,13 +376,15 @@ instance instIsEllipticCurve25519 : curve25519.toWeierstrass.IsElliptic :=
       have h := curve25519.toWeierstrass_nonsingular_div two_ne_zero_fp25519 basePoint_equation
       simpa only [curve25519, div_one] using h)
 
-/-- `curve25519.toWeierstrass` equals `WeierstrassCurve.ofCubic (montgomeryA : Fp25519) 1 0`. -/
+/-- `curve25519.toWeierstrass` equals
+`Cslib.ForMathlib.WeierstrassCurve.ofCubic (montgomeryA : Fp25519) 1 0`. -/
 theorem toWeierstrass_eq_ofCubic :
-    curve25519.toWeierstrass = WeierstrassCurve.ofCubic (montgomeryA : Fp25519) 1 0 := by
+    curve25519.toWeierstrass =
+      Cslib.ForMathlib.WeierstrassCurve.ofCubic (montgomeryA : Fp25519) 1 0 := by
   rw [MontgomeryCurve.toWeierstrass_eq_quadraticTwist]
   change Cslib.ForMathlib.WeierstrassCurve.quadraticTwist
-    (WeierstrassCurve.ofCubic (montgomeryA : Fp25519) 1 0) (1 : Fp25519)⁻¹ = _
-  rw [inv_one, WeierstrassCurve.quadraticTwist_one]
+    (Cslib.ForMathlib.WeierstrassCurve.ofCubic (montgomeryA : Fp25519) 1 0) (1 : Fp25519)⁻¹ = _
+  rw [inv_one, Cslib.ForMathlib.WeierstrassCurve.quadraticTwist_one]
 
 /-- `montgomeryA + 2 ≠ 0` in `Fp25519`. -/
 theorem montgomeryA_add_two_ne_zero : ((montgomeryA : Fp25519) + 2) ≠ 0 := by

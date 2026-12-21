@@ -8,12 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import all CslibFrontier.Computability.WordRAM.Trace.StreamTape
 import CslibFrontier.Computability.WordRAM.Call
-import all CslibFrontier.Computability.WordRAM.Trace.StreamWriter
-import CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
-import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
 
 /-!
 # A global word bound for the initialized native command writer
@@ -21,6 +16,8 @@ import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
 A checked append cannot exceed the space reserved at its begin command. Every command
 advances the current chunk limit by at most one chunk, including on malformed tapes.
 A single bound on that address span implies the fit conditions at every prefix.
+
+## Main results
 
 * `initialTape_prefix`: the prefix word and address bounds for the initialized state.
 * `writeTapeCode_initialized`: the fixed native writer's linear clock from these bounds.
@@ -61,7 +58,7 @@ private theorem dispatch_core_params (x : Data 19) (r : Reg)
     rcases hr with rfl | rfl | rfl | rfl <;> apply beginData_reg <;> decide
   have hd : (core (bitData x)).regs r = (core x).regs r := by
     rw [bitData_core]
-    rcases hr with rfl | rfl | rfl | rfl <;> wram_simp [appendData]
+    rcases hr with rfl | rfl | rfl | rfl <;> apply appendData_reg <;> decide
   have he : (core (endData x)).regs r = (core x).regs r := by
     rw [endData_core]
     rcases hr with rfl | rfl | rfl | rfl <;> apply closeData_reg <;> decide
@@ -123,9 +120,9 @@ private theorem append_shape {n top : ℕ} (x : Data 19) (hp : Params n x) (hs :
   obtain ⟨hc, hh⟩ := hs.pending ha
   obtain ⟨_, hnext, hlen⟩ := appendData_fields (core x)
   have hheader : (appendData (core x)).regs Reg.header = (core x).regs Reg.header := by
-    wram_simp [appendData]
+    apply appendData_reg <;> decide
   have hlimit : (appendData (core x)).regs Reg.limit = (core x).regs Reg.limit := by
-    wram_simp [appendData]
+    apply appendData_reg <;> decide
   rw [hp.cap] at hl
   refine ⟨?_, ?_, ?_, fun _ => ?_, ?_⟩
   · rw [bitData_core, hnext, hlimit, hc]
@@ -212,24 +209,32 @@ private theorem shape_feed {n top : ℕ} (x : Data 23) (hs : Shape n top (x.coma
   · wram_simp [Data.comap_regs, readPairData]
     exact hs.limit
 
-private theorem tape_profile {n top : ℕ} (k : ℕ) (x : Data 23)
+private theorem step_params {n : ℕ} (x : Data 23) (hp : Params n (x.comap tapeBank)) :
+    Params n ((tapeStep x).comap tapeBank) := by
+  rw [tapeStep_handler]
+  exact dispatch_params _ (params_feed x hp)
+
+private theorem tape_params {n : ℕ} (k : ℕ) (x : Data 23) (hp : Params n (x.comap tapeBank)) :
+    Params n ((tapeData k x).comap tapeBank) := by
+  induction k generalizing x with
+  | zero => exact hp
+  | succ k ih => exact ih (tapeStep x) (step_params x hp)
+
+private theorem tape_shape {n top : ℕ} (k : ℕ) (x : Data 23)
     (hp : Params n (x.comap tapeBank)) (hs : Shape n top (x.comap tapeBank))
     (hrec : 1 + headerWidth n + n.sqrt ≤ n / 8) :
-    Params n ((tapeData k x).comap tapeBank) ∧ Shape n (top + k * (n / 8))
+    Shape n (top + k * (n / 8))
       ((tapeData k x).comap tapeBank) := by
   induction k generalizing x top with
-  | zero => simpa only [Nat.zero_mul, Nat.add_zero, tapeData] using And.intro hp hs
+  | zero => simpa only [Nat.zero_mul, Nat.add_zero, tapeData] using hs
   | succ k ih =>
-    have hp' : Params n ((tapeStep x).comap tapeBank) := by
-      rw [tapeStep_handler]
-      exact dispatch_params _ (params_feed x hp)
     have hs' : Shape n (top + n / 8) ((tapeStep x).comap tapeBank) := by
       rw [tapeStep_handler]
       exact dispatch_shape _ (params_feed x hp) (shape_feed x hs) hrec
     rw [show top + (k + 1) * (n / 8) = top + n / 8 + k * (n / 8) by
       rw [Nat.add_mul, Nat.one_mul]
       omega]
-    exact ih (top := top + n / 8) (tapeStep x) hp' hs'
+    exact ih (top := top + n / 8) (tapeStep x) (step_params x hp) hs'
 
 open TapeReg
 
@@ -249,8 +254,13 @@ private theorem initial_shape (n b a t : ℕ) (m : ℕ → ℕ) (h : headerWidth
     intro h
     contradiction
 
+/-- Reading a command preserves the initialized length cap at every step. -/
+theorem initialTape_fed_cap (n b a t i : ℕ) (m : ℕ → ℕ) :
+    ((readPairData (tapeData i (initialTape n b a t m))).comap tapeBank).regs cap = n.sqrt :=
+  (params_feed _ (tape_params i _ (initial_params n b a t m))).cap
+
 /-- The physical writer reaches the bounded arithmetic regime at every initialized tape
-prefix. A single bound on the output reservation and the separate input span suffice. -/
+prefix. Only the output reservation needs a word bound for these prefix invariants. -/
 theorem initialTape_prefix (w n b a t : ℕ) (m : ℕ → ℕ) (hn : 4096 ≤ n)
     (hfit : Fits w (b + (t + 2) * (n / 8) + 1))
     (i : ℕ) (hi : i < t) :
@@ -265,7 +275,8 @@ theorem initialTape_prefix (w n b a t : ℕ) (m : ℕ → ℕ) (hn : 4096 ≤ n)
     omega
   have hp := initial_params n b a t m
   have hs := initial_shape n b a t m (by omega)
-  obtain ⟨hps, hss⟩ := tape_profile i x hp hs hrec
+  have hps := tape_params i x hp
+  have hss := tape_shape i x hp hs hrec
   have hpf : Params n fed := params_feed state hps
   have hsf : Shape n (b + (i + 1) * (n / 8)) fed := by
     have hf := shape_feed state hss
@@ -300,13 +311,14 @@ theorem initialTape_prefix (w n b a t : ℕ) (m : ℕ → ℕ) (hn : 4096 ≤ n)
 /-- The initialized fixed command writer has a linear native clock, with a single capacity
 bound and no separately supplied prefix invariants. -/
 theorem writeTapeCode_initialized (w n b a t : ℕ) (m : ℕ → ℕ) (dst : Fin 23)
-    (hn : 4096 ≤ n) (hw : w ≠ 0) (hsep : a + 2 * t ≤ b)
+    (hn : 4096 ≤ n) (hsep : a + 2 * t ≤ b)
     (hfit : Fits w (b + (t + 2) * (n / 8) + 1)) :
     let x := initialTape n b a t m
     let output := tapeData t x
     ExecWithin w (writeTapeCode dst) x (output.set dst (tapeVerdict output))
       ((6 * headerWidth n + 23) * t + 6) :=
-  writeTapeCode_exec w (headerWidth n) t _ dst hw rfl (fun _ => rfl) rfl
+  writeTapeCode_exec w (headerWidth n) t _ dst
+    (hfit.lt_of_pow_le (k := 0) (by simp)).ne' rfl (fun _ => rfl) rfl
     (fun _ => hfit.of_le (show a + 2 * t ≤ _ by omega))
     (fun i hi => (initialTape_prefix w n b a t m hn hfit i hi).1)
     (fun i hi => (initialTape_prefix w n b a t m hn hfit i hi).2)

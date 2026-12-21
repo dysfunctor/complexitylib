@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalCompactDecode
+import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
 
 /-!
@@ -442,14 +443,15 @@ theorem compactMapSpec_materialize_eq {K D : Type} [Field K] [Fintype D]
 
 /-! ### Agreement between `CompactCopyMapSpec.materialize` and `RefreshNumbering.mapSpec` -/
 
-private theorem refreshTable_widthRow_of_heq {D K : Type} {p : ℕ}
+private theorem refreshTable_count_widthRow_of_heq {D K : Type} {p : ℕ}
     {ports : RotationMap (Fin (2 ^ p)) D} {b₁ b₂ : RefreshTie (Fin (2 ^ p)) → ℕ}
     (hb : b₁ = b₂) {R₁ : RefreshTable ports b₁ K} {R₂ : RefreshTable ports b₂ K}
-    (hR : HEq R₁ R₂) (e : Fin (2 ^ p) × D) :
-    (List.ofFn fun sel => R₁.width sel e) = (List.ofFn fun sel => R₂.width sel e) := by
+    (hR : HEq R₁ R₂) :
+    R₁.count = R₂.count ∧ ∀ e : Fin (2 ^ p) × D,
+      (List.ofFn fun sel => R₁.width sel e) = (List.ofFn fun sel => R₂.width sel e) := by
   subst hb
   cases hR
-  rfl
+  exact ⟨rfl, fun _ => rfl⟩
 
 /-- A compact refresh map specification materializes to `RefreshNumbering.mapSpec` under
 `laneOrders canonicalOrders` and any compatible scalar bank. -/
@@ -524,11 +526,10 @@ theorem compactCopyMapSpec_materialize_eq {K D : Type} [Field K] [Fintype D]
     rw [hport, hdirs]; rfl
   simp only [hkey, lookup_numberedCatalog_refresh, Option.getD_some, refreshCatalogEntry]
   have hheader : T.power = (term.template here.1).headerWidth := indexed.header_eq here.1
-  have hcount : (T.table z).count = (term.template here.1).table.count := (fg.count here.1).symm
   have hanc : (term.template here.1).anchor = T.slot₀ := fg.anchor here.1
   have hbase : (term.template here.1).base = fun a => T.power * (z a).val := fg.base here.1
   have htable_heq : HEq (term.template here.1).table (T.table z) := fg.table_eq here.1
-  have hwidthRow := refreshTable_widthRow_of_heq hbase.symm htable_heq.symm
+  obtain ⟨hcount, hwidthRow⟩ := refreshTable_count_widthRow_of_heq hbase.symm htable_heq.symm
   congr 1
   case e_anchor =>
     exact hanchor.trans (congrArg (fun x => (O.inc.symm x).val)

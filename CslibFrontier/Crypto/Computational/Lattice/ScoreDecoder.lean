@@ -24,7 +24,8 @@ import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 This module formalizes the mathematical core of the Gaussian score-matrix decoder from Section 21
 of the second paper of `anthropics/formal-math/lattices` (*Approximate search SVP reduces to SIS
 and SIVP and, quantumly, to LWE and GapSVP*), restated natively on Mathlib's `EuclideanSpace`,
-`Matrix.Norms.Frobenius`, `intervalIntegral`, and `ProbabilityTheory.metricMedianOfMeans`:
+`Matrix.Norms.Frobenius`, `intervalIntegral`, and
+`Cslib.ForMathlib.ProbabilityTheory.metricMedianOfMeans`:
 
 1. **Score-matrix geometry and regression (Section 20.4, Eq. (20.2))**: the augmented embedding
    `matJ u` (`(I_n, -uᵀ)`), projection `matK n = matJ 0`, scale factor `cOf u = √(1 + ‖u‖²)`,
@@ -38,7 +39,8 @@ and SIVP and, quantumly, to LWE and GapSVP*), restated natively on Mathlib's `Eu
    segment matrix), `trace_lt_of_not` (bridge to Case 2), and `direction_two` (Case 2, large-trace
    path matrix), outputting a nonzero column `a` satisfying `1 / (8 n)`-near-orthogonality to `W`.
 4. **Probabilistic decoding via geometric median-of-means**: isometric Frobenius vectorization
-   `ofFrobVec` composing `ProbabilityTheory.prob_metricMedian_far_le_of_tvDist` with
+   `ofFrobVec` composing
+   `Cslib.ForMathlib.ProbabilityTheory.prob_metricMedian_far_le_of_tvDist` with
    `Decodable.read` (`prob_decodable_read_of_tvDist`) and `direction_one`
    (`prob_direction_one_of_tvDist`).
 
@@ -68,7 +70,8 @@ and SIVP and, quantumly, to LWE and GapSVP*), restated natively on Mathlib's `Eu
   `Cslib.Crypto.ScoreDecoder.direction_two`: Proposition 21.12 Cases 1 and 2.
 * `Cslib.Crypto.ScoreDecoder.prob_decodable_read_of_tvDist`,
   `Cslib.Crypto.ScoreDecoder.prob_direction_one_of_tvDist`: TV-approximate probabilistic score
-  decoding and Case-1 direction extraction via `ProbabilityTheory.metricMedianOfMeans`.
+  decoding and Case-1 direction extraction via
+  `Cslib.ForMathlib.ProbabilityTheory.metricMedianOfMeans`.
 
 ## References
 
@@ -80,7 +83,8 @@ and SIVP and, quantumly, to LWE and GapSVP*), restated natively on Mathlib's `Eu
 public section
 
 open scoped BigOperators ENNReal NNReal Matrix.Norms.Frobenius
-open Matrix MeasureTheory ProbabilityTheory Real Set Submodule
+open Matrix Cslib.ForMathlib.Matrix MeasureTheory ProbabilityTheory
+  Cslib.ForMathlib.ProbabilityTheory Real Set Submodule
 
 namespace Cslib.Crypto.ScoreDecoder
 
@@ -94,7 +98,7 @@ variable {α β γ : Type*} [Fintype α] [Fintype β] [Fintype γ]
 private theorem norm_col_le_frob (A : Matrix α β ℝ) (j : β) :
     ‖(WithLp.toLp 2 (A.col j) : EuclideanSpace ℝ α)‖ ≤ ‖A‖ := by
   refine le_of_sq_le_sq ?_ (norm_nonneg _)
-  rw [EuclideanSpace.real_norm_sq_eq, Matrix.frobenius_norm_sq_eq_sum]
+  rw [EuclideanSpace.real_norm_sq_eq, frobenius_norm_sq_eq_sum]
   refine Finset.sum_le_sum fun i _ => ?_
   simpa only [col_apply, Real.norm_eq_abs, sq_abs] using
     Finset.single_le_sum (f := fun k => ‖A i k‖ ^ 2) (fun _ _ => sq_nonneg _) (Finset.mem_univ j)
@@ -110,7 +114,7 @@ private theorem abs_trace_le_frob [DecidableEq α] (A : Matrix α α ℝ) :
 
 private theorem frob_sq_eq_sum_col (A : Matrix α β ℝ) :
     ‖A‖ ^ 2 = ∑ j : β, ‖(WithLp.toLp 2 (A.col j) : EuclideanSpace ℝ α)‖ ^ 2 := by
-  rw [Matrix.frobenius_norm_sq_eq_sum, Finset.sum_comm]
+  rw [frobenius_norm_sq_eq_sum, Finset.sum_comm]
   refine Finset.sum_congr rfl fun j _ => ?_
   rw [EuclideanSpace.real_norm_sq_eq]
   simp only [col_apply, Real.norm_eq_abs, sq_abs]
@@ -841,7 +845,7 @@ section ProbabilisticDecoding
 private theorem norm_ofFrobVec_sub {m n : ℕ} (x y : EuclideanSpace ℝ (Fin m × Fin n)) :
     ‖ofFrobVec x - ofFrobVec y‖ = dist x y := by
   refine (sq_eq_sq₀ (norm_nonneg _) dist_nonneg).mp ?_
-  rw [Matrix.frobenius_norm_sq_eq_sum, dist_eq_norm, EuclideanSpace.real_norm_sq_eq,
+  rw [frobenius_norm_sq_eq_sum, dist_eq_norm, EuclideanSpace.real_norm_sq_eq,
     Fintype.sum_prod_type]
   refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
   simp [ofFrobVec, Real.norm_eq_abs]

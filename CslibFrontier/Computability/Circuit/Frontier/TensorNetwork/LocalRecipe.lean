@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedGlobalMonomial
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedSourceImage
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedFieldBounds
 public import CslibFrontier.Foundations.Data.BitString.Counter
 
 /-!

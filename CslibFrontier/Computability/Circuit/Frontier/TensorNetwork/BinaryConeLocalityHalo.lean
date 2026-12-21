@@ -27,6 +27,8 @@ pre-refresh widths of the region and the refresh word of the region.
 
 @[expose] public section
 
+open Cslib.ForMathlib.Fin
+
 namespace Cslib.Circuits.Frontier.ShrinkPacking
 
 open SixPartyLayout
@@ -47,7 +49,7 @@ theorem demandAt_congr {w w' : Dart X T L d → ℕ} (m : G.Motif)
   funext p
   cases p
   · simp only [demandAt, demandWidths, pairWidth, Function.comp_apply]
-    exact congrArg (fun s => Fin.balancedBlockSize s _ _)
+    exact congrArg (fun s => balancedBlockSize s _ _)
       (Finset.sum_congr rfl fun i _ => h _ (Or.inl ⟨i, rfl⟩))
   · exact h _ (Or.inr rfl)
 
@@ -215,6 +217,7 @@ open PartyTensor RotationMap
 variable {X D K : Type} [Fintype D] [Field K] {n : ℕ}
   {G : RotationMap (Fin n) D} {P P' : BundlePlan X n}
 
+omit [Field K] in
 /-- **The template of a region is fixed by its old widths and its refresh word.** Two indexed
 terms following the same fixed grid, at a region with the same old block widths, the same grid
 direction and the same numerical indices, have the same expander widths and template there. -/
@@ -241,6 +244,7 @@ namespace Cslib.Circuits.Frontier.PortRefresh.BundlePlan
 
 variable {X D K : Type} [Field K] {n pad : ℕ} {G : RotationMap (Fin n) D} {P P' : BundlePlan X n}
 
+omit [Field K] in
 /-- **A restored slot incident to a port reads only its region.** A restored dart leaving or
 entering the port `y` has the same width in two selected terms that agree on the widths of the
 region of `y` and on its expander widths. -/

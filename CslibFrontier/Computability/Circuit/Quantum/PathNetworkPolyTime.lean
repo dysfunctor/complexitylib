@@ -42,7 +42,7 @@ public section
 namespace Cslib.Quantum.PathNetwork
 
 open GateCode (qubits)
-open List (lastOcc)
+open Cslib.ForMathlib.List (filterMap_eq_map_filter lastOcc)
 
 open Turing.MultiTapeTM ComputableInPolyTime Cslib.Circuits.Frontier ExplicitTensorNetwork
 
@@ -58,7 +58,7 @@ private theorem gatePorts_eq (gs : List GateCode) (c i : ℕ) :
             fun j => (lastOcc (occurrences gs) j (base gs i)).isSome).map
           fun j => 2 * (c * (occurrences gs).length +
             (lastOcc (occurrences gs) j (base gs i)).getD 0) + 1 := by
-  rw [gatePorts, List.filterMap_eq_map_filter _ _ 0]
+  rw [gatePorts, filterMap_eq_map_filter _ _ 0]
   congr 1
   simp only [inPort, Option.isSome_map]
   refine List.map_congr_left fun j hj => ?_
@@ -99,7 +99,7 @@ end Data
 attribute [local fun_prop] computableInPolyTime_qubits_getD computableInPolyTime_occurrences
   computableInPolyTime_base
 
-attribute [local fun_prop] List.computableInPolyTime_lastOcc
+attribute [local fun_prop] Cslib.ForMathlib.List.computableInPolyTime_lastOcc
 
 /-! ### Vertices -/
 

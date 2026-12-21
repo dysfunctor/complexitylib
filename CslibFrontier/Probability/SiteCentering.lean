@@ -7,12 +7,15 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Finset.Expect
-public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogisticBias
-public import CslibFrontier.Probability.SiteDistance
-public import CslibFrontier.Probability.FlagCone
-public import CslibFrontier.Probability.ExteriorStar
+public import CslibFrontier.Probability.SitePairPrice
+public import CslibFrontier.Probability.LogisticGrid
+public import CslibFrontier.Foundations.Geometry.CAT0.Basic
+public import Mathlib.LinearAlgebra.Vandermonde
+import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogisticBias
+import CslibFrontier.Probability.SiteDistance
+import CslibFrontier.Probability.FlagCone
+import CslibFrontier.Probability.ExteriorStar
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Vandermonde
 
 /-!
@@ -22,6 +25,11 @@ For the midpoint bias grid, the pairing with the average centered indicator at a
 the pairing with a finite rounding of its continuum flag, divided by twice the window
 radius. The flag metric and the logistic truncation estimate control the error in this
 pairing [OpenAI2026HamiltonianPermanent, Section 10.3].
+
+## Main result
+
+* `AdditiveSupplierValue.exists_vandermonde_deficit_le_of_site_prices` combines barycentric
+  centering with the midpoint error bound to control the Vandermonde deficit.
 
 ## References
 
@@ -198,7 +206,7 @@ private theorem dist_midpointFlag_le (y : Y) (hlaw : ∀ t,
 
 /-- The one-site pairing estimate for the midpoint biases in decreasing order.
 It holds against every test point in the flag completion. -/
-theorem mean_centeredInd_le_of_logistic (y : Y) (hlaw : ∀ t,
+private theorem mean_centeredInd_le_of_logistic (y : Y) (hlaw : ∀ t,
     V.toDimCalculus.dim (PPExpr.atom (y, -t)) = Logistic.measure.real (Set.Ioi t))
     {M s : ℝ} (hM : 0 < M) (hs : |s| ≤ M / 2) {q : ℕ} (hq : 0 < q)
     (Q : FlagCompletion V.toDimCalculus) :
@@ -234,7 +242,7 @@ theorem mean_centeredInd_le_of_logistic (y : Y) (hlaw : ∀ t,
 Equations (10.2)–(10.3)]. Each site occurs once at each of the midpoint biases. A bijection
 indexes the slots in any order. Unit logistic marginals and centering of the continuum flags
 imply the estimate for their centered indicators, uniformly for `|s| ≤ M/2`. -/
-theorem mean_centeredInd_le_of_site_centering {ι : Type} [Fintype ι] [Nonempty ι] {N q : ℕ}
+private theorem mean_centeredInd_le_of_site_centering {ι : Type} [Fintype ι] [Nonempty ι] {N q : ℕ}
     (slots : Fin N ≃ ι × Fin q) (y : ι → Y) {M s : ℝ} (hM : 0 < M) (hs : |s| ≤ M / 2)
     (hq : 0 < q) (θ : Fin N → ℝ)
     (hθ : ∀ i, θ i = M - (((slots i).2 : ℝ) + 1 / 2) * (2 * M / q))
@@ -274,10 +282,10 @@ on the labelled lines. The site similarity gives
 the barycentric centering (10.2), and midpoint rounding gives (10.3) at all the dyadic
 thresholds in the Vandermonde estimate [OpenAI2026HamiltonianPermanent, Sections 10.2–10.3]. -/
 theorem exists_vandermonde_deficit_le_of_site_prices [Infinite K] (W : AdditiveSupplierValue K cone)
-    {ι : Type} [Fintype ι] [Nonempty ι] {N b q L : ℕ} (slots : Fin N ≃ ι × Fin q)
-    (hNb : N = 2 * b) (hb : 0 < b) (hq : 0 < q) (hNL : (N : ℝ) ≤ 2 ^ L)
+    {ι : Type} [Fintype ι] {N b q L : ℕ} (slots : Fin N ≃ ι × Fin q)
+    (hNb : N = 2 * b) (hb : 0 < b) (hNL : (N : ℝ) ≤ 2 ^ L)
     (y : ι → Z) (hbar : IsBarycenter (fun _ => 1) y cone.tip) (θ : Fin N → ℝ) {M : ℝ}
-    (hM : 0 < M) (hθ : ∀ i, θ i = M - (((slots i).2 : ℝ) + 1 / 2) * (2 * M / q))
+    (hM : 0 < M) (hθ : ∀ i, θ i = midpointGrid q M (slots i).2)
     (hunit : ∀ i, dist (y i) cone.tip = 1) (hprice : W.HasPairPrices) :
     ∃ t : Fin N → K, Function.Injective t ∧
       ∑ i, Real.softplus (θ i) -
@@ -285,9 +293,12 @@ theorem exists_vandermonde_deficit_le_of_site_prices [Infinite K] (W : AdditiveS
         2 * (M * (1 + 2 * 1 + (L + 2) *
           ((√(5 * (N : ℝ)) + (1 / q + 2 * Real.exp (-(M / 4)) / M) * N) ^ 2 / (2 * N)))) +
           (N + b) * Real.exp (-M) := by
+  let first := slots ⟨0, by omega⟩
+  have : Nonempty ι := ⟨first.1⟩
+  have hq := Fin.pos first.2
   have hatom (i : ι) (t : ℝ) :
       W.toDimCalculus.dim (PPExpr.atom (y i, t)) = Real.sigmoid t := by
-    have h := hprice.dim_atom W (y i) (-t)
+    have h := hprice.dim_atom (y i) (-t)
     simpa only [neg_neg, hunit, Logistic.scaledMeasure_real_Ioi one_pos, div_one] using h
   have hlaw (i : ι) (t : ℝ) : W.toDimCalculus.dim (PPExpr.atom (y i, -t)) =
       Logistic.measure.real (Set.Ioi t) := by
@@ -295,16 +306,10 @@ theorem exists_vandermonde_deficit_le_of_site_prices [Infinite K] (W : AdditiveS
       (Real.sigmoid_nonneg _)]
   apply W.exists_vandermonde_deficit_le_of_centering (fun i => y (slots i).1) θ hNb hb
     hNL _ _ _ (fun t ht =>
-      hprice.tendsto_rootVal W _ _ (iSup_colSub_transpose_rectVandermonde t ht (by omega)))
+      hprice.tendsto_rootVal _ _ (iSup_colSub_transpose_rectVandermonde t ht (by omega)))
   · intro i
-    rw [hθ, abs_le]
-    have hu : (((slots i).2 : ℕ) : ℝ) + 1 ≤ q := by exact_mod_cast (slots i).2.isLt
-    have hstep : 0 ≤ 2 * M / q := by positivity
-    have hfull : (q : ℝ) * (2 * M / q) = 2 * M := by field_simp
-    have hp := mul_le_mul_of_nonneg_right (by linarith : ((slots i).2 : ℝ) + 1 / 2 ≤ q) hstep
-    constructor
-    · linarith
-    · exact sub_le_self _ (by positivity)
+    rw [hθ]
+    exact abs_midpointGrid_le hM.le _
   · exact fun i s => hatom _ _
   · intro j hj _ σ hσ Q
     have hpow : (2 : ℝ) ≤ 2 ^ j := by
@@ -319,8 +324,15 @@ theorem exists_vandermonde_deficit_le_of_site_prices [Infinite K] (W : AdditiveS
     have hcent := FlagCompletion.sum_pair_nonpos (D := W.toDimCalculus) W.siteLimit
       (W.dist_siteLimit_of_pair_prices hprice)
       W.siteLimit_tip y hbar Q
-    simpa only [he, FlagCompletion.insertionSpace] using
-      W.mean_centeredInd_le_of_site_centering slots y hM hs hq θ hθ hlaw Q hcent
+    let reflect := slots.trans (Equiv.prodCongr (Equiv.refl ι) Fin.revPerm)
+    have href (i : Fin N) : θ i = M - (((reflect i).2 : ℝ) + 1 / 2) * (2 * M / q) := by
+      have hsum : ((slots i).2.rev : ℕ) + (slots i).2.val + 1 = q := by rw [Fin.val_rev]; omega
+      have hsum' : ((reflect i).2 : ℝ) + ((slots i).2 : ℝ) + 1 = q := by exact_mod_cast hsum
+      rw [hθ, midpointGrid]
+      field_simp
+      linarith only [hsum']
+    simpa only [he, FlagCompletion.insertionSpace] using!
+      W.mean_centeredInd_le_of_site_centering reflect y hM hs hq θ href hlaw Q hcent
 
 end NearStar
 

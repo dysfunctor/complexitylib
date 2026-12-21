@@ -29,7 +29,7 @@ immediately followed by the dense exponent in parameter order.
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeBoundary
 
-open FiniteField.Laurent
+open Cslib.ForMathlib.FiniteField.Laurent
 
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace.Compiler CartierRow
 open Cslib.WordRAM.DescriptionCopy.Append

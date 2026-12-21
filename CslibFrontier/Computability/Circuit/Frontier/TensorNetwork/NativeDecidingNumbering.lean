@@ -67,7 +67,7 @@ theorem finish {K I : Type} [Field K] {k C s u : ℕ} {p : ℕ → ℕ → Code 
       intro i yes
       obtain ⟨rows, picked⟩ := accepted i yes
       have held := holds_other (place i)
-        (c.graph.holds_of_agree source input.allocated input.holds old)
+        (input.holds.of_agree input.allocated old)
       obtain ⟨z, run, payload, frame⟩ := build i y.mem (scan.bounded small).2 rows
         (input.allocated.mono le) held
       exact ⟨picked, z, run, ⟨rows.of_frame frame, payload⟩,

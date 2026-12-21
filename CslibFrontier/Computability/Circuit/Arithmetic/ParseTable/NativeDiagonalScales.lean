@@ -7,6 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BorderClock
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyCapacity
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalScale
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalDiagram
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalExpansion
@@ -22,6 +24,8 @@ import CslibFrontier.Foundations.Data.Nat.LogRpow
 /-! # Simultaneous choices of depth, suffix, record count and polynomial storage -/
 
 public section
+
+open Cslib.WordRAM.RegisterTrace.Compiler.Butterfly (laneBits capacity_laneBits)
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
@@ -82,7 +86,7 @@ theorem exists_diagonal_scales
   obtain ⟨hmarg, hz⟩ := diagonal_exponent_margins hε hDiv
     (show b ≤ ε / (4 * (divSched : ℝ) + 200) from min_le_right ..)
   obtain ⟨η_issue, hη_issue, hIssue⟩ := exists_issue_cost_threshold
-    (a := 4 * δ / 3) (z := 7 * ε / 400) hb0 hb1
+    (a := 4 * δ / 3) (z := 7 * ε / 400) hb1
     (by unfold δ; linarith only [hmarg, hb0]) (by linarith only [hz, hb0]) hcost
   obtain ⟨ρ, hρ0, hρ_lt, hAugRes⟩ := exists_augmented_reservation_below hb0 hb1
     (lt_min (lt_min hη_room hη_word) hη_issue) emit addr sel cmp family alu
@@ -126,7 +130,7 @@ theorem exists_diagonal_scales
   let m := ⌊(n : ℝ) ^ ε⌋₊
   let low := m.log2 / 20
   let depth := ⌈logb 2 (m : ℝ) / (divSched : ℝ)⌉₊
-  let h := RecordWords.NativeLinked.laneBits (2 * U) low
+  let h := Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.laneBits (2 * U) low
   let kBus := RowAdjacency.busWidth 115 wc 0 U
   let W0 := inputPortSize h low 115 kBus wc
   let qDir := Nat.clog 2 (T.fieldGrowth ^ depth * (W0 + 1) + 1)
@@ -140,7 +144,8 @@ theorem exists_diagonal_scales
   have hnR0 := zero_lt_one.trans_le hnR1
   have hR_pos : 1 ≤ R := Nat.one_le_two_pow
   have hX4096 : 4096 ≤ n * R := hn4096.trans (Nat.le_mul_of_pos_right n hR_pos)
-  obtain ⟨hwc40, _, h4pow, hFit⟩ := NativeVerifier.border_word_estimates hX4096
+  obtain ⟨hwc40, _, h4pow, hFit⟩ := NativeVerifier.border_word_estimates
+    (n := n) (R := R) ((by decide : 4 ≤ 4096).trans hX4096)
   have hwcM : wc ≤ M := Nat.le_add_left ..
   have hnM : n ≤ M := (Nat.le_add_left ..).trans (Nat.le_add_right ..)
   have hMasterLe : polyMaster M ≤ R := by
@@ -182,8 +187,8 @@ theorem exists_diagonal_scales
     (Real.self_le_rpow_of_one_le hnR1 (le_add_of_nonneg_right hb0.le)).trans
       (le_mul_of_one_le_left (by positivity) (Nat.one_le_cast.mpr hR_pos))
   have hU_ge : (R : ℝ) * (n : ℝ) ^ (1 + b) ≤ (U : ℝ) := Nat.le_ceil _
-  have hClk_le_nR : clock ≤ n * R := NativeVerifier.short_clock_le hn1 hb0.le
-  have hU_sq : U ≤ (n * R) ^ 2 := NativeVerifier.large_clock_le_sq hn1 hR_pos hb1.le
+  have hClk_le_nR : clock ≤ n * R := short_clock_le hn1 hb0.le
+  have hU_sq : U ≤ (n * R) ^ 2 := large_clock_le_sq hn1 hb1.le
   obtain ⟨hParserU, hCap2U, hR2n_wc⟩ :=
     diagonal_parser_capacity low hn4096 hR_pos hcol hWcR hU_ge h4pow
   have hH_le_wc : h ≤ wc + 1 := Nat.le_trans (Nat.le_add_right h low) hProf.clockWidth

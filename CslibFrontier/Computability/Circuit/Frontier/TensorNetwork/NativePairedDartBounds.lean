@@ -145,7 +145,8 @@ private theorem dart_bounded {w n j r out positions arcs slotBase descBase base 
   have hstart : startup.Bounded w :=
     endpoint_bounded T flag mem hm alloc baseFit slotFit descFit arcFit span six
   have grouped := NativeKeySort.initial_bounded (k := k) (src := arcs) (dst := positions)
-    (base := base) startup hstart two tableFit
+    (base := base) startup hstart two arcFit
+      (tableFit.of_le (by dsimp [keys, ord] at *; omega)) baseFit
   have comp : ∀ i, Fits w
       ((NativeChildSlotComparison.initial n j r out 0 0 0 0 0 mem).regs i) := by
     intro i

@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Trace.PublicSelector
 public import CslibFrontier.Computability.WordRAM.Trace.PublicBuses
 public import CslibFrontier.Computability.Circuit.Boolean.SliceExpansion
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat

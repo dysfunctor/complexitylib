@@ -22,29 +22,17 @@ The addressed widths come from the actual input network at numbered arcs.
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
-open Geometry SixPartyLayout
+open Geometry SixPartyLayout Cslib.ForMathlib.Fin
 
-variable {K : Type} {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
+variable {K : Type*} {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
 
 local notation "Q" => quarter (2 ^ j)
 local notation "Bundles" => Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)
 
-/-- Numbered source arc of a split dart, before taking its bundle-relative coordinate. -/
-def dartOrdinal {n j r : ℕ}
-    (dart : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)) :
-    Fin (arcCount n j r) :=
-  arcNumber n _ _ (dart.1, (readShrinkLane j r).symm dart.2)
-
-private theorem ordinal_width (N : A.Network K) (e) :
-    N.width ((arcNumber n _ _).symm (dartOrdinal e)) = (step.inputNetwork N).width e := by
-  unfold dartOrdinal
-  rw [Equiv.symm_apply_apply]
-  rfl
-
 private theorem orderedAt_val (b : Bundles) (i : Fin (Q + 3 * Q)) :
     ((step.orderedAt (bundleNumber n j r b))
-      ⟨i.val, by have := i.isLt; unfold bundleStride; omega⟩).val =
+      (i.cast (by unfold bundleStride; omega))).val =
       (step.orderedBundle b i).val :=
   congrArg (fun b' => (step.orderedBundle b' i).val) ((bundleNumber n j r).symm_apply_apply b)
 
@@ -52,10 +40,8 @@ private theorem orderedAt_val (b : Bundles) (i : Fin (Q + 3 * Q)) :
 theorem orderedAt_ordinal (b : Bundles) (x : Fin Q ⊕ Fin (3 * Q)) :
     let O := relativeBundleOrder step.geometry
     (step.orderedAt (bundleNumber n j r b)
-      ⟨(finSumFinEquiv x).val, by
-        have := (finSumFinEquiv x).isLt
-        unfold bundleStride
-        omega⟩).val = dartOrdinal (Sum.elim (O.abArc b) (O.cdArc b) x) := by
+      ((finSumFinEquiv x).cast (by unfold bundleStride; omega))).val =
+      arcNumber n _ _ (step.inputNumbering.edges.symm (Sum.elim (O.abArc b) (O.cdArc b) x)) := by
   dsimp only
   rw [step.orderedAt_val b (finSumFinEquiv x), step.orderedBundle_val]
   generalize relativeBundleOrder step.geometry = O
@@ -64,9 +50,9 @@ theorem orderedAt_ordinal (b : Bundles) (x : Fin Q ⊕ Fin (3 * Q)) :
 /-- A two-read width lookup follows the original ordinal stored in the bundle list. -/
 def widthAt (mem : ℕ → ℕ) (widths list i : ℕ) := mem (widths + mem (list + i))
 
-/-- The two halves of the physical list give exactly the input widths in the selected
+/-- The two parts of the physical list give exactly the input widths in the selected
 bundle order, including arbitrary lane-dependent widths. -/
-theorem widthAt_spec (N : A.Network K) (b : Bundles) (mem : ℕ → ℕ) (table widths : ℕ)
+private theorem widthAt_spec (N : A.Network K) (b : Bundles) (mem : ℕ → ℕ) (table widths : ℕ)
     (stored : ∀ i : Fin (bundleStride j),
       mem (table + ((bundleNumber n j r b).val * bundleStride j + i.val)) =
         (step.orderedAt (bundleNumber n j r b) i).val.val)
@@ -81,35 +67,17 @@ theorem widthAt_spec (N : A.Network K) (b : Bundles) (mem : ℕ → ℕ) (table 
   have read (x : Fin Q ⊕ Fin (3 * Q)) :
       widthAt mem widths start (finSumFinEquiv x).val =
         (step.inputNetwork N).width (Sum.elim (O.abArc b) (O.cdArc b) x) := by
-    let a : Fin (bundleStride j) := ⟨(finSumFinEquiv x).val, by
-      have := (finSumFinEquiv x).isLt
-      unfold bundleStride
-      omega⟩
+    let a : Fin (bundleStride j) := (finSumFinEquiv x).cast
+      (by unfold bundleStride; omega)
     rw [widthAt, show start + (finSumFinEquiv x).val =
       table + ((bundleNumber n j r b).val * bundleStride j + a.val) from Nat.add_assoc ..,
-      stored a, inputs, step.orderedAt_ordinal b x, step.ordinal_width]
+      stored a, inputs, step.orderedAt_ordinal b x, Equiv.symm_apply_apply]
+    rfl
   exact ⟨fun i => read (.inl i), fun i => read (.inr i)⟩
 
 /-- Total heavy width as read from the physical list. -/
 def heavyWidth (mem : ℕ → ℕ) (widths list q : ℕ) :=
   ∑ i : Fin q, widthAt mem widths list i.val
-
-/-- First bit of balanced piece number i in a concatenation of length total. -/
-def pieceStart (total pieces i : ℕ) := i * (total / pieces) + min i (total % pieces)
-
-/-- The first bit of a balanced piece is the sum of all preceding piece widths. -/
-theorem pieceStart_eq_sum (total pieces : ℕ) (i : Fin pieces) :
-    pieceStart total pieces i.val = ∑ t : Fin i.val,
-      Fin.balancedBlockSize total pieces ⟨t.val, t.isLt.trans i.isLt⟩ := by
-  unfold pieceStart Fin.balancedBlockSize
-  simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-    smul_eq_mul, Finset.sum_boole, Nat.cast_id, Fin.card_filter_val_lt]
-
-/-- The end of a balanced piece fits in the original bundle. -/
-theorem pieceOffset_add_le (total : ℕ) {pieces : ℕ} (i : Fin pieces) :
-    Packing.offset (Fin.balancedBlockSize total pieces) id i +
-      Fin.balancedBlockSize total pieces i ≤ total :=
-  (Packing.offset_add_le_sum _ id i).trans_eq (Fin.sum_balancedBlockSize total i.pos)
 
 /-- Both physical demand widths of the actual paired motif, computed from the ordered tape. -/
 theorem demandWidths_read (N : A.Network K) (b : Bundles) (mem : ℕ → ℕ) (table widths : ℕ)
@@ -123,13 +91,13 @@ theorem demandWidths_read (N : A.Network K) (b : Bundles) (mem : ℕ → ℕ) (t
     let mass := heavyWidth mem widths start Q
     let O := relativeBundleOrder step.geometry
     let m := O.motifOrder (b, i)
-    O.demandAt (step.inputNetwork N).width m .ab = Fin.balancedBlockSize mass (3 * Q) i ∧
+    O.demandAt (step.inputNetwork N).width m .ab = balancedBlockSize mass (3 * Q) i ∧
       O.demandAt (step.inputNetwork N).width m .cd = widthAt mem widths start (Q + i.val) := by
   intro start mass O m
   obtain ⟨thick, cd⟩ := step.widthAt_spec N b mem table widths stored inputs
   have sum : mass = ∑ k : Fin Q, (step.inputNetwork N).width (O.abArc b k) :=
     Finset.sum_congr rfl (fun k _ => thick k)
   simp only [m, BundleOrder.demandAt, Equiv.symm_apply_apply]
-  exact ⟨congrArg (fun a => Fin.balancedBlockSize a (3 * Q) i) sum.symm, (cd i).symm⟩
+  exact ⟨congrArg (fun a => balancedBlockSize a (3 * Q) i) sum.symm, (cd i).symm⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

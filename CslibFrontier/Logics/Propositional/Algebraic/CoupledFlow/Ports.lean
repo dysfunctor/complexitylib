@@ -35,6 +35,8 @@ open Finset
 
 namespace Ports
 
+open Cslib.ForMathlib.Equiv.Perm
+
 private abbrev Slot := Bool × Fin 3
 private abbrev Aux := Fin 3 ⊕ Bool
 
@@ -254,7 +256,7 @@ private theorem recover {B : Type} (f : Occ R → B)
   have h (u : Occ R) : (rep f (f u)).elim 0 x = x (port u 0) := by
     rw [rep, Function.apply_extend (fun o : Option (Column R) => o.elim 0 x)]
     exact Function.FactorsThrough.extend_apply (fun a b hab =>
-      Equiv.Perm.apply_eq_of_sameCycle (f := fun i => x (port i 0)) (constant_read σ x hx)
+      apply_eq_of_sameCycle (f := fun i => x (port i 0)) (constant_read σ x hx)
         ((hc a b).2 hab)) _ u
   rw [h, h, h]
   have he := hx (.inl (r, 0)) (by rw [outer]; simp)
@@ -300,7 +302,7 @@ public theorem realize {B R : Type} [Fintype R] {L : Board} {k q : ℕ}
         (∀ i, 0 ≤ a i ∧ a i ≤ 1) ∧ (∀ r, a (f r 0) + a (f r 1) + a (f r 2) = 1) ∧
           ∀ r, f r 0 = f r 1 → a (f r 0) = 0 := by
   let v : Occ R → B := fun i => f i.1 i.2
-  obtain ⟨σ, hc⟩ := Equiv.Perm.exists_perm_fibers v
+  obtain ⟨σ, hc⟩ := Cslib.ForMathlib.Equiv.Perm.exists_perm_fibers v
   have hf (u : Occ R) : v (σ u) = v u := ((hc _ _).1 (Equiv.Perm.sameCycle_apply_right.2 .rfl)).symm
   refine ⟨Column R, Label R, inferInstance, support σ, rep v, ?_, cubic σ,
     ⟨⟨o ∘ v ∘ origin, fun w => reads (b w ∘ v), ?_, ?_⟩⟩, ?_⟩

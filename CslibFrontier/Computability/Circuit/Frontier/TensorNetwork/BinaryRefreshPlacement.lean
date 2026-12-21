@@ -12,10 +12,10 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryN
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBlockRouting
 
 /-!
-# Composing vertex placements and renumbering refreshed ports
+# Fiber cardinalities for vertex placements
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 
@@ -47,18 +47,5 @@ theorem card_equiv {X Y : Type} (e : X ≃ Y) (v : Y) : Nat.card {u // e u = v} 
     fun u => Subtype.ext (e.eq_symm_apply.mpr u.property)⟩
 
 end VertexPlacement
-
-namespace RefreshNumbering
-
-open PortRefresh RotationMap
-
-/-- Refresh keeps each old tensor at its physical port and only changes its numbering. -/
-def vertices {n p r d₀ pad : ℕ} {D : Type} (A : Level n (2 ^ p) (p + r))
-    (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)
-    (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀) :
-    Fin n × BitString (p + r) ≃ Fin (n * 2 ^ p) × BitString r :=
-  (input A).nodes.trans (output A ports hn nl slots).nodes
-
-end RefreshNumbering
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

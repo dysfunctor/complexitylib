@@ -23,7 +23,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-open FiniteField.Laurent
+open Cslib.ForMathlib.FiniteField.Laurent
 
 open Cslib.BitString Cslib.WordRAM CartierRow Turing.MultiTapeTM
 

@@ -193,7 +193,7 @@ fixed native loop. All packet and fixed-image cells retain their input values. -
 theorem event_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
     (control : PublicControl.Family) (alu : ExactArithmetic.Family)
     (p : List (Jobs.Instruction .exact r)) (v : Position h) (fixedAt pre ticks : ℕ)
-    (start : RowAdjacency.Row r k) (mem : ℕ → ℕ) (scratch : Data 238)
+    (start : PublicWiring.Row r k) (mem : ℕ → ℕ) (scratch : Data 238)
     (out inc : Bool → Clock.Port h low r k w → Bool) :
     let L := physical v low r k w base fixedAt pre ticks
     let P := RelayScan.physical v.1 low L.stride base

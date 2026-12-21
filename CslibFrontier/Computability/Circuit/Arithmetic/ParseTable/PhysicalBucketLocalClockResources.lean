@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyCapacity
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketBorderResources
 
 /-!
@@ -72,7 +73,7 @@ theorem exists_local_border_bucket_schedule_mul {K D : Type} [Field K] [Fintype 
         ∀ b : ℝ, 0 ≤ b → b ≤ 1 → ∀ aux : ℕ,
           let U := ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊
           let h :=
-            Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked.laneBits (2 * U) low
+            Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.laneBits (2 * U) low
           let t := U - aux
           let k := RowAdjacency.busWidth 115 w 0 t
           let D := inputPortSize h low 115 k w

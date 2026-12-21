@@ -52,14 +52,4 @@ theorem admissible_degree_list {K : Type} (S : ShrinkGrid K) (ρ C : ℝ) (f : �
     · rw [head]; exact h.1
     · rw [head]; exact h.2
 
-/-- Refresh absorbs the sole remaining port coordinate after the shrinking prefix. -/
-theorem finalBases_eq (p : ℕ) (js : List ℕ) (n : ℕ) :
-    finalBases p js n = beforeRefresh js n * 2 ^ p := by
-  induction js generalizing n with
-  | nil => rfl
-  | cons j js ih => exact ih _
-
-variable {K D : Type} [Field K] {port d₀ pad suffix : ℕ}
-    {ports : RotationMap (Fin (2 ^ port)) D} {slots : Slot D pad ≃ Fin d₀}
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

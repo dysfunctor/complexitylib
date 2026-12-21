@@ -45,8 +45,8 @@ noncomputable def termNetwork : (L.refresh ports hn nl slots).Network K :=
 
 /-- The sole original vertex owned by a restored port, using both numberings. -/
 def original (v : Fin (n * 2 ^ p) × BitString r) :
-    {u // vertices L ports hn nl slots u = v} :=
-  ⟨(vertices L ports hn nl slots).symm v, (vertices L ports hn nl slots).apply_symm_apply v⟩
+    {u // vertices n p r u = v} :=
+  ⟨(vertices n p r).symm v, (vertices n p r).apply_symm_apply v⟩
 
 /-- Read the bundles and internal arcs of the selected term from a numbered assignment. -/
 def incidentArguments (v : Fin (n * 2 ^ p) × BitString r)
@@ -63,9 +63,9 @@ noncomputable def originalArguments (v : Fin (n * 2 ^ p) × BitString r)
 
 /-- The evaluator of the actual selected refresh term reads exactly one old vertex. -/
 noncomputable def termEvaluation : OwnedEvaluation N (termNetwork L N hn nl slots t)
-    (vertices L ports hn nl slots) where
+    (vertices n p r) where
   read v old bits := t.evaluateWith _ (incidentArguments L N hn nl slots t v bits)
-    (fun h => old (original L hn nl slots v) (originalArguments L N hn nl slots v h))
+    (fun h => old (original (n := n) (p := p) (r := r) v) (originalArguments L N hn nl slots v h))
   correct _ _ := rfl
 
 end RefreshNumbering

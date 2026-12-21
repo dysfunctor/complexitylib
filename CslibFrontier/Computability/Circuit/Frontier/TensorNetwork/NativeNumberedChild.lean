@@ -118,7 +118,7 @@ theorem exec {n j next tail : ℕ} {A : Level n (2 ^ j) (shrinkBits j (shrinkBit
   obtain ⟨v, both, widths, routes, frame⟩ := scatter_exec step N term mem keys targets lengths
     keyEnd targetEnd slotEnd widthEnd (room.of_le (show rb + arcs ≤ T.inverse + baseDarts by omega))
   obtain ⟨a, build, graph, frameG⟩ := ForbiddenRows.NativeRoutedBase.exec B T v.mem
-    routes routeEnd targetSep shiftSep room
+    (fun i => by rw [← Level.arcNumber_zero]; exact routes _) routeEnd targetSep shiftSep room
   let graphRegs := (ForbiddenRows.NativeRoutedBase.initial T rb baseDarts
     (2 ^ shrinkBits next tail) (2 ^ next) mem).regs
   obtain ⟨y, ex, ya⟩ := NativeOrdered.followedBy_exec (regs := graphRegs) both build

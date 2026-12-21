@@ -18,7 +18,8 @@ import CslibFrontier.Tactic.NatDegree
 Over a finite field `F` of characteristic two with `q = 2 ^ n` elements, a curve with `j = 0` has
 the normal form `Y² + a Y = f(X)` with `f = X³ + b X + c` and `a ≠ 0`. Its Artin–Schreier twist
 over `F(T)` is `Y² + a Y = X³ + b X + f(T) - c`; in characteristic two it has the `b`-invariants of
-`Y² + a Y = X³ + b X`. This gives `WeierstrassCurve.Manin.HasScaledBInvariants` with `D = 1`,
+`Y² + a Y = X³ + b X`. This gives `Cslib.ForMathlib.WeierstrassCurve.Manin.HasScaledBInvariants`
+with `D = 1`,
 and Manin's height is read on `x` itself. The Frobenius point is `P₀ = (T^q, h)` with
 `h = a · tr(f(T) / a²)`, where `tr u = u + u² + ⋯ + u^(2^(n-1))`, and `Q = (T, 0)` has height
 `1`. The group law gives `x(P₀ - Q) = N / (T^q - T)²`, and `T - x` divides the reduced
@@ -28,13 +29,15 @@ number `m` of such `x`. Manin's discriminant bound then applies to `S = 2 m - q`
 
 ## Main definitions
 
-* `WeierstrassCurve.Manin.CharTwo.Supersingular.curve`: the curve `Y² + a Y = X³ + b X + c`.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.CharTwo.Supersingular.curve`: the curve
+  `Y² + a Y = X³ + b X + c`.
 
 ## Main results
 
-* `WeierstrassCurve.Manin.CharTwo.Supersingular.natCard_point_curve`: `#E(F) = 1 + 2 m`.
-* `WeierstrassCurve.hasse_bound_of_isCharTwoJEqZeroNF`: Hasse's bound for the normal form with
-  `j = 0`.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.CharTwo.Supersingular.natCard_point_curve`:
+  `#E(F) = 1 + 2 m`.
+* `Cslib.ForMathlib.WeierstrassCurve.hasse_bound_of_isCharTwoJEqZeroNF`: Hasse's bound for the
+  normal form with `j = 0`.
 
 ## Implementation notes
 
@@ -54,7 +57,9 @@ noncomputable section
 
 open Cslib Polynomial
 
-namespace WeierstrassCurve.Manin.CharTwo
+namespace Cslib.ForMathlib.WeierstrassCurve.Manin.CharTwo
+
+open _root_.WeierstrassCurve
 
 namespace Supersingular
 
@@ -316,8 +321,8 @@ theorem natCard_point_curve (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) (b c : 
     Nat.card (curve a b c).toAffine.Point =
       1 + 2 * Nat.card {x : F // frobeniusSum n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) = 0} := by
   classical
-  rw [(curve a b c).toAffine.natCard_point_eq_one_add_equation
-    (by rw [curve_Δ]; exact pow_ne_zero _ ha)]
+  rw [Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_equation
+    (curve a b c).toAffine (by rw [curve_Δ]; exact pow_ne_zero _ ha)]
   congr 1
   rw [Nat.card_congr (Equiv.subtypeProdEquivSigmaSubtype fun x y ↦
     (curve a b c).toAffine.Equation x y), Nat.card_sigma]
@@ -352,9 +357,11 @@ private lemma hasse_bound_curve (ha : a ≠ 0) (b c : F) :
 
 end Supersingular
 
-end WeierstrassCurve.Manin.CharTwo
+end Cslib.ForMathlib.WeierstrassCurve.Manin.CharTwo
 
-namespace WeierstrassCurve
+namespace Cslib.ForMathlib.WeierstrassCurve
+
+open _root_.WeierstrassCurve
 
 variable {F : Type*} [Field F] [Fintype F] [CharP F 2]
 
@@ -377,4 +384,4 @@ theorem hasse_bound_of_isCharTwoJEqZeroNF (W : WeierstrassCurve F) [W.IsElliptic
   rw [eq_curve_of_isCharTwoJEqZeroNF W]
   exact Manin.CharTwo.Supersingular.hasse_bound_curve ha _ _
 
-end WeierstrassCurve
+end Cslib.ForMathlib.WeierstrassCurve

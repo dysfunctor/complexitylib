@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeWeightedLayout
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBundleWidths
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPieceOffsets
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
@@ -21,6 +21,8 @@ give the interval belonging to a retained slot of the actual numbered child netw
 -/
 
 public section
+
+open Cslib.ForMathlib.Fin
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep.NativeSupplyCut
 
@@ -71,7 +73,7 @@ theorem exec {K : Type} [CommSemiring K] {n j r out w wb tb : ℕ}
     Fits w (term.width (step.motifAt i) e) → Fits w count → Fits w 8 →
     let slot : step.geometry.PaddedSlot step.layout out := .inl ⟨e, step.motifAt i, s⟩
     ∃ y, ExecWithin w code x y 17 ∧ y.mem = x.mem ∧
-      y.regs offset = ∑ t : Fin s.val, Fin.balancedBlockSize (term.width (step.motifAt i) e)
+      y.regs offset = ∑ t : Fin s.val, balancedBlockSize (term.width (step.motifAt i) e)
         count ⟨t.val, t.isLt.trans s.isLt⟩ ∧
       y.regs width = (step.outputNumbering.network term.network).width
         (step.outputNumbering.edges slot) := by
@@ -92,7 +94,7 @@ theorem exec {K : Type} [CommSemiring K] {n j r out w wb tb : ℕ}
   have cb := tableSpace.of_le (show step.layout.toNat * 8 + c.val ≤ _ by omega)
   have ci := tableSpace.of_le (show step.layout.toNat * 8 ≤ _ by omega)
   have numbered : (step.outputNumbering.network term.network).width
-      (step.outputNumbering.edges slot) = Fin.balancedBlockSize total count s := by
+      (step.outputNumbering.edges slot) = balancedBlockSize total count s := by
     change term.network.width
       (step.outputNumbering.edges.symm (step.outputNumbering.edges slot)) = _
     rw [Equiv.symm_apply_apply]

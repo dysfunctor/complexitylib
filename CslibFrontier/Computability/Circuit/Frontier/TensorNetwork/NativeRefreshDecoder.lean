@@ -15,6 +15,10 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryS
 
 The external tape may contain any natural words. The fixed loop visits every numbered
 region and accepts precisely the arrays that decode to a refresh index.
+
+## Main results
+
+* `exec` identifies the verdict, bounds the running time and proves memory preservation.
 -/
 
 public section
@@ -23,25 +27,16 @@ namespace Cslib.Circuits.Frontier.PortRefresh.BundlePlan.NativeRefreshDecoder
 
 open WordRAM RotationMap NativeRegionAdmission Finset ShrinkPacking
 
-variable {X D K I : Type} [Fintype D] [Field K] {n B s degree C R : ℕ} {rate : ℚ}
+variable {X K I : Type*} {D : Type} [Fintype D] {n B s degree C R : ℕ} {rate : ℚ}
   {G : RotationMap (Fin n) D} {P : BundlePlan X n}
   {S : (z : RefreshTie (Fin n) → Fin (B + 1)) → RefreshTable G (fun a => s * (z a).val) K}
 
+/-- Number of copies determined by the largest width across all ties of the block. -/
 abbrev copies (P : BundlePlan X n) (x : X) (B s : ℕ) :=
   WireEnergyGrid.copies (univ.sup (P.blockWidth x)) B s
 
-/-- Each row must pass the rectangle test and rational energy comparison at its actual shape. -/
-theorem read_isSome (idx : P.RawIndex S degree rate C I) (raw : X → Fin n × D → ℕ) :
-    ((SelectionDecoder.refresh idx).read raw).isSome ↔
-      ∀ x, LegalRaw (P.blockWidth x) degree rate C (copies P x B s) s
-        (S (idx.direction x)).bound (raw x) := by
-  classical
-  unfold SelectionDecoder.refresh
-  dsimp only
-  split <;> simp_all
-
 /-- Public register layout for consecutive equal-length rows. -/
-def layout (oldBase rawBase copyBase W n edges degree s C : ℕ) (rate : ℚ) :
+@[expose] def layout (oldBase rawBase copyBase W n edges degree s C : ℕ) (rate : ℚ) :
     NativeAdmissionLoop.Layout :=
   ⟨oldBase, rawBase, copyBase, 2 * (n * n), n * edges, W, degree * rate.den,
     n * (-rate.num).toNat, n * rate.num.toNat, n * rate.den * C, s⟩
@@ -57,8 +52,7 @@ theorem exec (idx : P.RawIndex S degree rate C I) (regions : X ≃ Fin R)
       (arcOrder e j).val) = raw x j)
     (copyReads : ∀ x, mem (copyBase + (regions x).val) = copies P x B s)
     (small : ∀ x j, P.blockWidth x j ≤ W)
-    (oldRoom : Fits w (oldBase + R * (2 * (n * n))))
-    (rawRoom : Fits w (rawBase + R * (n * Fintype.card D))) (copyRoom : Fits w (copyBase + R))
+    (copyRoom : 0 < R → Fits w (copyBase + R))
     (room : ∀ x, NativeTableAdmission.Capacity w n (Fintype.card D) degree B s C (copies P x B s)
       (oldBase + (regions x).val * (2 * (n * n))) (rawBase + (regions x).val * (n * Fintype.card D))
       W (univ.sup fun z => (S z).bound) rate) :
@@ -75,7 +69,7 @@ theorem exec (idx : P.RawIndex S degree rate C I) (regions : X ≃ Fin R)
   have check (i : ℕ) (hi : i < R) : ∃ y,
       ExecWithin w (NativeTableAdmission.code n B (fun z => (S z).bound)) (a.row i mem) y
         (NativeTableAdmission.time n (Fintype.card D) B) ∧ y.mem = mem ∧
-        y.regs NativeTableAdmission.result = (@decide (numbered i) (propDecidable _)).toNat := by
+        y.regs NativeTableAdmission.result = (decide (numbered i)).toNat := by
     let x := regions.symm ⟨i, hi⟩
     have loc : (regions x).val = i := congrArg Fin.val (regions.apply_symm_apply _)
     have cap := room x
@@ -93,8 +87,17 @@ theorem exec (idx : P.RawIndex S degree rate C I) (regions : X ≃ Fin R)
         exact bits.resolve_right (fun v => h (eq.mpr (ok.mp v)))
     rw [loc] at run
     exact ⟨y, run, ym, bit⟩
+  have ends (pos : 0 < R) : Fits w (oldBase + R * (2 * (n * n))) ∧
+      Fits w (rawBase + R * (n * Fintype.card D)) := by
+    let last : Fin R := ⟨R - 1, by omega⟩
+    have top : last.val + 1 = R := Nat.sub_add_cancel pos
+    have cap := room (regions.symm last)
+    rw [regions.apply_symm_apply] at cap
+    rw [← top, Nat.succ_mul last.val, Nat.succ_mul last.val, ← Nat.add_assoc oldBase,
+      ← Nat.add_assoc rawBase]
+    exact ⟨cap.spanOld, cap.spanRaw⟩
   obtain ⟨y, run, ym, bit⟩ := NativeAdmissionLoop.exec a n B R (fun z => (S z).bound) mem
-    numbered oldRoom rawRoom copyRoom check
+    numbered (fun h => (ends h).1) (fun h => (ends h).2) copyRoom check
   have allRows : (∀ i < R, numbered i) ↔ ∀ x, legal x := by
     constructor
     · intro h x
@@ -102,12 +105,8 @@ theorem exec (idx : P.RawIndex S degree rate C I) (regions : X ≃ Fin R)
       rwa [Equiv.symm_apply_apply] at hx
     · exact fun h _ _ _ => h _
   refine ⟨y, run, ym, bit.trans ?_⟩
-  have yes := read_isSome idx raw
-  cases h : ((SelectionDecoder.refresh idx).read raw).isSome with
-  | false =>
-    exact congrArg Bool.toNat (decide_eq_false (fun ha => by
-      have one := yes.mpr (allRows.mp ha)
-      simp [h] at one))
-  | true => exact congrArg Bool.toNat (decide_eq_true (allRows.mpr (yes.mp h)))
+  apply congrArg Bool.toNat
+  exact Bool.eq_iff_iff.mpr (decide_eq_true_iff.trans
+    (allRows.trans (SelectionDecoder.refresh_read_isSome idx raw).symm))
 
 end Cslib.Circuits.Frontier.PortRefresh.BundlePlan.NativeRefreshDecoder

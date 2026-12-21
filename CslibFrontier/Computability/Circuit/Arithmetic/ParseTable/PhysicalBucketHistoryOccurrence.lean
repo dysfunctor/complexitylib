@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketHistoryInput
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WidthOnlyWeightedBlock
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedSourceImage
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedFieldBounds
 
 /-!
 # Weighted bucket ports at the recursive terminal addresses

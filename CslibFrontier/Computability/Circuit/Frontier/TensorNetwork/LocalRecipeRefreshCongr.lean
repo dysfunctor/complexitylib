@@ -237,24 +237,29 @@ include h
 
 /-! #### The hidden word -/
 
+omit [Field K] in
 theorem outHalfWidth_eq :
     outHalfWidth L N ports hn nl slots v = outHalfWidth L N' ports hn nl slots v :=
   funext fun k => (h.region k (here).2).1
 
+omit [Field K] in
 theorem inHalfWidth_eq :
     inHalfWidth L N ports hn nl slots v = inHalfWidth L N' ports hn nl slots v :=
   funext fun k => (h.region k _).2
 
+omit [Field K] in
 theorem hiddenWidth_eq :
     hiddenWidth L N ports hn nl slots v = hiddenWidth L N' ports hn nl slots v := by
   simp only [hiddenWidth, h.outHalfWidth_eq, h.inHalfWidth_eq]
 
+omit [Field K] in
 theorem halfPiece_eq :
     halfPiece L N ports hn nl slots v = halfPiece L N' ports hn nl slots v :=
   funext fun _ => funext fun _ => by unfold halfPiece; rw [h.outHalfWidth_eq, h.inHalfWidth_eq]
 
 /-! #### The received bits -/
 
+omit [Field K] in
 /-- A restored half-wire of the position has the same width in both selections. -/
 theorem restoredWidth_halfArc_eq (s : Fin d₀ ⊕ Fin d₀) :
     restoredWidth L N ports hn nl slots term ((next).halfArc v s) =
@@ -262,44 +267,53 @@ theorem restoredWidth_halfArc_eq (s : Fin d₀ ⊕ Fin d₀) :
   BundlePlan.slotWidth_eq_of_incident (P := plan L N) (P' := plan L N') (y := here)
     h.region h.width _ (halfArc_incident_region L ports hn nl slots v s)
 
+omit [Field K] in
 theorem levelRecWidth_eq :
     levelRecWidth (next) v (restoredWidth L N ports hn nl slots term) =
       levelRecWidth (next) v (restoredWidth L N' ports hn nl slots term') :=
   funext fun i => h.restoredWidth_halfArc_eq (finSumFinEquiv.symm i)
 
+omit [Field K] in
 theorem recvPiece_eq :
     recvPiece L N ports hn nl slots v term = recvPiece L N' ports hn nl slots v term' :=
   funext fun _ => by unfold recvPiece; rw [h.levelRecWidth_eq]
 
+omit [Field K] in
 theorem recvOffset_eq :
     recvOffset L N ports hn nl slots v term = recvOffset L N' ports hn nl slots v term' :=
   funext fun _ => by unfold recvOffset; rw [h.levelRecWidth_eq]
 
 /-! #### The fields -/
 
+omit [Field K] in
 theorem bundleWidth_eq : (plan L N).width (here) = (plan L N').width (here) :=
   funext fun j => (h.region (here).2 j).1
 
+omit [Field K] in
 theorem incWidth_eq (j : Fin (2 ^ p)) :
     (plan L N).width ((plan L N).base.symm (here)) j =
       (plan L N').width ((plan L N').base.symm (here)) j :=
   (h.region (here).2 j).2
 
+omit [Field K] in
 theorem incWidth_fun_eq :
     (plan L N).width ((plan L N).base.symm (here)) =
       (plan L N').width ((plan L N').base.symm (here)) :=
   funext h.incWidth_eq
 
+omit [Field K] in
 theorem tiePiece_eq :
     tiePiece L N ports hn nl slots v term = tiePiece L N' ports hn nl slots v term' :=
   funext fun ⟨⟨_, _, _⟩, _⟩ => by
     simp only [tiePiece, h.halfPiece_eq, h.recvOffset_eq, h.bundleWidth_eq, h.incWidth_eq,
       h.incWidth_fun_eq]; rfl
 
+omit [Field K] in
 theorem recordPieces_eq :
     recordPieces L N ports hn nl slots v term = recordPieces L N' ports hn nl slots v term' :=
   funext fun _ => by simp only [recordPieces, h.recvPiece_eq, h.halfPiece_eq, h.tiePiece_eq]; rfl
 
+omit [Field K] in
 theorem refreshFields_eq (O : RefreshOrders ports pad v) :
     refreshFields L N ports hn nl slots v term O =
       refreshFields L N' ports hn nl slots v term' O := by

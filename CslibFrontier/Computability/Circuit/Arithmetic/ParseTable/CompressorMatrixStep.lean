@@ -9,14 +9,22 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMatrixTape
 public import CslibFrontier.Computability.WordRAM.Trace.NativeIndexGate
+public import CslibFrontier.Computability.WordRAM.Trace.NativeBitMultiplicity
+import CslibFrontier.Computability.Program.Contains
 
-/-! # A native matrix step for the compressor tally -/
+/-!
+# A native matrix step for the compressor tally
+
+Choose a column with the index gate, compute the bit interval of its entry in the
+specified row, and apply the multiplicity gate. The total continuation weight is the
+row sum with natural multiplicities. Only the entries of this row need to fit.
+-/
 
 public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.CompressorMatrix
 
-open Cslib.WordRAM Cslib.WordRAM.RegisterTrace.Jobs Cslib.Probability
+open Cslib.WordRAM Cslib.WordRAM.RegisterTrace.Jobs
 open Cslib.WordRAM.RegisterTrace.BinaryChoice
 
 variable {r w pc entry : ℕ} {program : List (Instruction .exact r)}
@@ -33,21 +41,21 @@ address and entry width. Slots 8 and 9 delimit the selected entry. -/
      .native (.op (.exactBin .add (R 9) (R 8) (R 7)))] ++
     bitMultiplicityGate (R 8) (R 9) (R 2) (R 3) (R 4) (pc + 11) entry
 
-variable {s b d width : ℕ}
+variable {s b d width : ℕ} {M : Type*} [AddCommMonoid M]
 
 /-- Given a continuation of weight `a v` at each next index, execute exactly
-the dot product of the selected row with these signed weights. -/
+the dot product of the selected row with these weights. -/
 theorem matrixStep_weight {base : ℕ} (R : Fin 10 ↪ Fin r)
     (rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ))
-    (hrows : TableFits rows b width)
     (i : Fin s) (e : Fin b) (u : Fin d)
-    (x : Data r) (fuel budget : ℕ) (f : Option (JobPath r) → ℤ) (a : Fin d → ℤ)
+    (hpos : 0 < width) (hval : ∀ v, Fits width ((rows i).getD e.val 0 u v))
+    (x : Data r) (fuel budget : ℕ) (f : Option (JobPath r) → M) (a : Fin d → M)
     (h : Cslib.Program.Contains program pc (matrixStep R pc entry))
     (hinit : x.regs (R 0) = 0) (hd : x.regs (R 1) = d)
     (hu : x.regs (R 3) = 1) (hz : x.regs (R 4) = 0) (hrow : x.regs (R 5) = u.val)
     (hbase : x.regs (R 6) = matrixAddress base d width b i.val e.val)
     (hbits : x.regs (R 7) = width)
-    (hw : Fits w 1) (hdf : Fits w d) (hf : Fits w (base + (tableWords rows b width).length))
+    (hf : Fits w (base + (tableWords rows b width).length))
     (hread : ∀ k, ∀ hk : k < (tableWords rows b width).length,
       x.mem (base + k) = (tableWords rows b width)[k])
     (ht : budget + 5 * d + 6 * width + 9 ≤ fuel)
@@ -57,7 +65,7 @@ theorem matrixStep_weight {base : ℕ} (R : Fin 10 ↪ Fin r)
       (∀ j, j ≠ R 0 → j ≠ R 2 → j ≠ R 8 → j ≠ R 9 → y.regs j = x.regs j) →
       jobMass w program f t entry y = a v) :
     jobMass w program f fuel pc x =
-      ∑ v, ((rows i).getD e.val 0 u v : ℤ) * a v := by
+      ∑ v, (rows i).getD e.val 0 u v • a v := by
   unfold matrixStep at h
   have hi := h.append_left.append_left
   have ha := h.append_left.append_right
@@ -65,13 +73,21 @@ theorem matrixStep_weight {base : ℕ} (R : Fin 10 ↪ Fin r)
   have hb := h.append_right
   change Cslib.Program.Contains program (pc + 11) _ at hb
   have ne {j k : Fin 10} (hjk : j ≠ k) : R j ≠ R k := fun he => hjk (R.injective he)
+  have hdf : Fits w d := by
+    have hs := Nat.zero_lt_of_lt i.isLt
+    have hb := Nat.zero_lt_of_lt e.isLt
+    have hd := Nat.zero_lt_of_lt u.isLt
+    apply hf.of_le
+    rw [length_tableWords]
+    exact le_trans ((Nat.le_mul_of_pos_left d (show 0 < s * b * d by positivity)).trans
+      (Nat.le_mul_of_pos_right _ hpos)) (Nat.le_add_left ..)
   refine indexGate_weight x d fuel (budget + 6 * width + 7) f
-    (fun v => ((rows i).getD e.val 0 u v : ℤ) * a v) hi hu hz
+    (fun v => (rows i).getD e.val 0 u v • a v) hi hu hz
     (ne (by decide)) (ne (by decide)) (ne (by decide)) (ne (by decide))
-    (ne (by decide)) (ne (by decide)) (ne (by decide)) hw (hd.symm ▸ hdf)
+    (ne (by decide)) (ne (by decide)) (hd.symm ▸ hdf)
     (by omega) (by omega) hr ?_
   intro v y t htime hm hy hkeep
-  obtain ⟨t, rfl, left⟩ := jobMass.split_fuel (budget := budget + 6 * width + 2) (cost := 5) htime
+  obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le' (show 5 ≤ t by omega)
   rw [hinit, Nat.zero_add] at hy
   have fit : Fits w (base + entryOffset width i e u v + width) := by
     apply hf.of_le
@@ -82,7 +98,7 @@ theorem matrixStep_weight {base : ℕ} (R : Fin 10 ↪ Fin r)
   have hoff := entryAddress_eq base width i e u v
   have hf₄ : Fits w (base + entryOffset width i e u v) := fit.of_le (Nat.le_add_right ..)
   have hf₃ : Fits w (width * pos) := hf₄.of_le (hoff.symm ▸ Nat.le_add_left ..)
-  have hf₂ : Fits w pos := hf₃.of_le (Nat.le_mul_of_pos_left _ hrows.pos)
+  have hf₂ : Fits w pos := hf₃.of_le (Nat.le_mul_of_pos_left _ hpos)
   have hf₁ : Fits w (d * u.val) := hf₂.of_le (Nat.le_add_left ..)
   have kept (k : Fin 10) (h0 : k ≠ 0 := by decide) (h2 : k ≠ 2 := by decide) :=
     hkeep (R k) (ne h0) (ne h2)
@@ -96,14 +112,15 @@ theorem matrixStep_weight {base : ℕ} (R : Fin 10 ↪ Fin r)
       simp [R.injective.eq_iff, kept 6, hbase, BinOp.evalExact, hoff, pos]) hf₄,
     jobMass.exactBin f _ _ (ha.fetch 4) (by
       simp [R.injective.eq_iff, kept 7, hbits, BinOp.evalExact]) fit]
-  refine entry_weight rows i e u v (hrows.entry i e u v) _ t budget f (a v) hb ?_ ?_
+  refine bitMultiplicityGate_weight _ _ width t budget f (a v) hb ?_ ?_
     (ne (by decide)) (ne (by decide)) (ne (by decide)) (ne (by decide))
-    (ne (by decide)) (ne (by decide)) (ne (by decide)) hw fit ?_ ?_ ?_ left hr ?_
+    (ne (by decide)) (ne (by decide)) ?_ ?_ (hval v) ?_ (by omega) hr ?_
   · simpa [R.injective.eq_iff] using (kept 3).trans hu
   · simpa [R.injective.eq_iff] using (kept 4).trans hz
+  · simpa [R.injective.eq_iff] using fit
   · simp [R.injective.eq_iff]
-  · simp [R.injective.eq_iff]
-  · simpa [hm] using hread
+  · intro k hk
+    simpa [R.injective.eq_iff, hm] using read_tableWords rows hread i e u v ⟨k, hk⟩
   · intro z t' ht' hm' hrest
     refine hn v z t' ht' (hm'.trans hm) ?_ ?_
     · rw [hrest _ (ne (by decide)) (ne (by decide))]

@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalArithmetic
+import all CslibFrontier.Computability.WordRAM.Trace.RowClock
+import all CslibFrontier.Computability.WordRAM.Trace.RowSignals
 import all CslibFrontier.Computability.WordRAM.Trace.RowAdjacency
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.RegisterFrame
@@ -123,7 +125,7 @@ private theorem low_exec {m r : ℕ} (v : Fin 10 → ℕ) (x : Data 22)
   all_goals
     wram_simp
     clear H hf
-    simp_all [expected, RowAdjacency.cell, RowAdjacency.pick]
+    simp_all [expected, RowAdjacency.cell]
 
 private theorem high_exec {m r : ℕ} (v : Fin 10 → ℕ) (x : Data 22)
     (H : Ready r v x) (hle : 6 ≤ v 0) (hp : Fits m (v 5 + 1))
@@ -138,7 +140,7 @@ private theorem high_exec {m r : ℕ} (v : Fin 10 → ℕ) (x : Data 22)
   all_goals
     wram_simp
     clear H hf hAdd
-    simp_all [expected, RowAdjacency.cell, RowAdjacency.pick]
+    simp_all [expected, RowAdjacency.cell]
   all_goals omega
 
 /-- The native verdict is exactly the scalar successor comparison. -/

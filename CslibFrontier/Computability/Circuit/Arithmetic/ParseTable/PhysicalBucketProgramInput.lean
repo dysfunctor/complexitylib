@@ -47,7 +47,7 @@ def instructionArea (h low r k w clippedLength instructionCount : ℕ) : Program
 /-- The common raw descriptor stores the literal instruction records after the six references. -/
 noncomputable def programRawFrame {h low r k w : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (p : List (Jobs.Instruction .exact r)) : RawFrame :=
   { rawFrame (List.ofFn head) (packetRefs (ports := inputPortSize h low r k w) v arcs covers)
       (publicTape start slice) with claim := ProgramTape.words p }
@@ -55,7 +55,7 @@ noncomputable def programRawFrame {h low r k w : ℕ} (head : Fin 1936 → ℕ)
 /-- The fixed cut expander emits the exact native input including the appended program. -/
 theorem programRawFrame_words {h low r k w : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (p : List (Jobs.Instruction .exact r)) (bits : Arc h → Port h low r k w → Bool) :
     frameWords (programRawFrame (low := low) head v arcs covers start slice p,
       List.ofFn (arcTape arcs bits)) =
@@ -66,7 +66,7 @@ theorem programRawFrame_words {h low r k w : ℕ} (head : Fin 1936 → ℕ)
 /-- The packed input ends exactly after the last serialized opcode record. -/
 theorem programRawFrame_length {h low r k w : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (p : List (Jobs.Instruction .exact r)) (bits : Arc h → Port h low r k w → Bool) :
     let frame := (programRawFrame (low := low) head v arcs covers start slice p,
       List.ofFn (arcTape arcs bits))
@@ -165,7 +165,7 @@ theorem serialized_exec {h low t r k w m : ℕ} (v : Position h) (hv : v.1.val =
     (p : List (Jobs.Instruction .exact r))
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (cover : advice.length + t ≤ 2 ^ (h + low))
     (dense : ∀ j : Fin advice.length, (advice[j]).1.val = j.val)
-    (start : RowAdjacency.Row r k) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
+    (start : PublicWiring.Row r k) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
     (offsetScratch : Data 267) (columnScratch : Data 544) (eventScratch : Data 238)
     (memoryScratch : Data 89) (bits : Arc h → Port h low r k w → Bool) :
     let slice := Clock.bucketAdvice h low t advice v.2

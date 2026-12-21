@@ -8,9 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedColumnResources
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedBorderColumn
+public import CslibFrontier.Computability.Circuit.Arithmetic.DegreeComponentBorder
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedBorderColumn
 
-/-! # Bit budget for the prime chosen by characteristic-zero descent -/
+/-!
+# Bit budget for the prime chosen by characteristic-zero descent
+
+The size bound covers the word length, circuit size and ceiling binary log of the
+exceptional factor. The parameter count is bounded by the same polynomial budget
+used for signed column advice.
+
+## Main results
+
+* `exists_bounded_column_of_signed_border_charZero` chooses a prime avoiding the
+  exceptional factor and bounds its ceiling binary logarithm by `columnPrimeBits`.
+-/
 
 public section
 
@@ -20,8 +32,8 @@ open Turing.MultiTapeTM.Universal.Signed
 
 /-- A characteristic-zero border circuit gives an effective column at a prime avoiding
 the exceptional factor `E`. The same polynomial budget covers all possible input sizes
-and all exceptional factors of at most `M` bits. -/
-theorem exists_bounded_column_of_signed_border_charZero {K : Type} [Field K] [CharZero K]
+and all exceptional factors at most `2 ^ M`. -/
+theorem exists_bounded_column_of_signed_border_charZero {K : Type*} [Field K] [CharZero K]
     {Q : Type*} [Fintype Q] {n s h M E : ℕ}
     (hn : 1 ≤ n) (hnM : n ≤ M) (hsM : s ≤ M) (hE : 0 < E) (hEM : Nat.clog 2 E ≤ M)
     (eParam : Param (n * 2) s n ≃ Fin h)

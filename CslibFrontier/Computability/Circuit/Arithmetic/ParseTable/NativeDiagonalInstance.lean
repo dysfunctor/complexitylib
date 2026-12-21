@@ -23,7 +23,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
-open FiniteField.Laurent
+open Cslib.ForMathlib.FiniteField.Laurent
 
 open Turing Turing.MultiTapeTM.Universal
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace
@@ -168,7 +168,7 @@ abbrev low := X.m.log2 / 20
 abbrev lanes := T.inputLanes X.r (X.k + 1)
 abbrev kBus := RowAdjacency.busWidth 115 X.wc 0 X.clockC
 abbrev Wd := inputPortSize X.lanes X.low 115 X.kBus X.wc
-abbrev mLit := adviceLength X.sz X.n (2 * X.n - 1) X.R
+abbrev mLit := (NativeVerifier.packedLayout X.sz X.n (2 * X.n - 1) X.R).leaves
 noncomputable abbrev padded := localPadded T (X.k + 1) X.Wd
 noncomputable abbrev template := diagonalTemplateNetwork K X.hhigh T.degree X.Wd
 
@@ -194,7 +194,7 @@ noncomputable abbrev layout : DiagonalLayout where
   laneCap := X.n
 
 /-- The initial row depends only on the length of the advice. -/
-noncomputable abbrev startRow : RowAdjacency.Row 115 X.kBus :=
+noncomputable abbrev startRow : PublicWiring.Row 115 X.kBus :=
   let links := diagonalLinkCount P.emit P.addr P.sel P.cmp P.family P.alu
     X.w X.n X.clock P.program 0 P.dst X.layout.adviceLen
   let common := start X.wc X.sz X.n (2 * X.n - 1) X.R links 0 (fun _ => 0)
@@ -221,7 +221,7 @@ theorem pinsBit_length : X.input.pinsBit.length = X.bits := by
 
 theorem mLit_eq :
     X.mLit = X.R * (2 * X.n - 1) * 6 + X.R * X.n + counterSpan (X.n * 2) X.sz X.n := by
-  simp only [mLit, adviceLength, Nat.add_assoc]
+  rfl
 
 /-- Space and time of the entry machine at the actual number of guesses. -/
 noncomputable abbrev entrySpace :=

@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+import all CslibFrontier.Computability.WordRAM.Trace.RowSignals
 public import CslibFrontier.Computability.WordRAM.Trace.EventOutput
 public import CslibFrontier.Computability.WordRAM.Trace.ChunkProcessor
 

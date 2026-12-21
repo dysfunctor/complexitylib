@@ -54,7 +54,8 @@ theorem inputEnd_le (v : T.Valid) (i t : Params) (base suffix depth n : ℕ) (hn
       (fun j hj => List.le_sum_of_mem (List.mem_map_of_mem hj))
     have first : BitInput.gCount T r n ≤ volume * (16 * deg) := by
       rw [BitInput.gCount, ← degrees_cons v]
-      apply (Nat.mul_le_mul_right 8 guesses).trans_eq
+      apply (Nat.mul_le_mul_right 8 guesses).trans
+      apply (Nat.mul_le_mul_left _ (by decide : 8 ≤ 16)).trans_eq
       dsimp [volume, BlockTables.inputLanes, r]
       ring
     have indices : BitInput.iCount T r n ≤ volume * Fintype.card D := by

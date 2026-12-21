@@ -11,6 +11,10 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryA
 
 /-!
 # Numbering weighted motifs in physical descriptor order
+
+`motifAt` enumerates the CD slots within each bundle. `motifAt_index` recovers the
+physical offset. By `motifArc_at_eq`, the row selects the same original arc for
+every step from the same level, even when the output degree changes.
 -/
 
 @[expose] public section
@@ -34,5 +38,20 @@ theorem motifAt_index (b) (i : Fin (3 * Q)) :
     (step.motifAt.symm ((relativeBundleOrder step.geometry).motifOrder (b, i))).val =
       (bundleNumber n j r b).val * (3 * Q) + i.val := by
   simp [motifAt, finProdFinEquiv, Nat.mul_comm, Nat.add_comm]
+
+/-- Original outgoing numbered arc of the physical CD motif. -/
+def motifArc (m : step.geometry.Motif) : Arc n (2 ^ j) (shrinkBits j r) :=
+  step.inputNumbering.edges.symm m.val
+
+/-- The descriptor may be built before a payload or its layout has been selected. -/
+theorem motifArc_at_eq {out' : ℕ} {B' : Level (n * 2 ^ tagBits (2 ^ j)) out' r}
+    (other : ShrinkVertexStep A B')
+    (t : Fin (bundleCount n j r * (3 * quarter (2 ^ j)))) :
+    step.motifArc (step.motifAt t) = other.motifArc (other.motifAt t) := by
+  obtain ⟨G, canon, first, route⟩ := step
+  obtain ⟨H, same, first', route'⟩ := other
+  subst G
+  subst H
+  rfl
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

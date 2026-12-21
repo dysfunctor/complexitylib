@@ -17,32 +17,42 @@ import CslibFrontier.Tactic.UpdateSimp
 # Greedy coloring
 
 A finite graph whose maximum degree is less than `q` has a proper `q`-coloring
-(`SimpleGraph.colorable_of_maxDegree_lt`). The proof colors the vertices one at a time: a vertex
-has fewer than `q` neighbors, so some color is unused among the neighbors colored so far. Hence
-`χ(G) ≤ Δ(G) + 1` (`SimpleGraph.chromaticNumber_le_maxDegree_add_one`).
+(`Cslib.ForMathlib.SimpleGraph.colorable_of_maxDegree_lt`). The proof colors the vertices one at a
+time: a vertex has fewer than `q` neighbors, so some color is unused among the neighbors colored so
+far. Hence `χ(G) ≤ Δ(G) + 1` (`Cslib.ForMathlib.SimpleGraph.chromaticNumber_le_maxDegree_add_one`).
 
 ## Main definitions
 
-* `SimpleGraph.greedyColorNat`: computable greedy vertex coloring in `ℕ` on `SimpleGraph (Fin n)`.
-* `SimpleGraph.greedyColoring`: computable greedy `(q + 1)`-coloring on `SimpleGraph (Fin n)`
-  (with `@[expose]` on its underlying executable helpers `SimpleGraph.usedColors`,
-  `SimpleGraph.greedyStage`, and `SimpleGraph.greedyColorNat` for cross-module kernel reduction,
-  using `Finset.firstMissing`).
+* `Cslib.ForMathlib.SimpleGraph.greedyColorNat`: computable greedy vertex coloring in `ℕ` on
+  `SimpleGraph (Fin n)`.
+* `Cslib.ForMathlib.SimpleGraph.greedyColoring`: computable greedy `(q + 1)`-coloring on
+  `SimpleGraph (Fin n)` (with `@[expose]` on its underlying executable helpers
+  `Cslib.ForMathlib.SimpleGraph.usedColors`, `Cslib.ForMathlib.SimpleGraph.greedyStage`, and
+  `Cslib.ForMathlib.SimpleGraph.greedyColorNat` for cross-module kernel reduction, using
+  `Cslib.ForMathlib.Finset.firstMissing`).
 
 ## Main results
 
-* `SimpleGraph.colorable_of_maxDegree_lt`: a graph of maximum degree less than `q` is
-  `q`-colorable.
-* `SimpleGraph.chromaticNumber_le_maxDegree_add_one`: `χ(G) ≤ Δ(G) + 1`.
-* `SimpleGraph.greedyColorNat_eq`, `SimpleGraph.card_usedColors_le`,
-  `SimpleGraph.greedyColorNat_le_degree`, `SimpleGraph.greedyColorNat_ne_of_adj`,
-  `SimpleGraph.greedyColoring_val`, `SimpleGraph.greedyColoring_ne_of_adj`: recursion equations,
-  degree bound, and properness of the computable greedy coloring.
+* `Cslib.ForMathlib.SimpleGraph.colorable_of_maxDegree_lt`: a graph of maximum degree less than `q`
+  is `q`-colorable.
+* `Cslib.ForMathlib.SimpleGraph.chromaticNumber_le_maxDegree_add_one`: `χ(G) ≤ Δ(G) + 1`.
+* `Cslib.ForMathlib.SimpleGraph.greedyColorNat_eq`,
+  `Cslib.ForMathlib.SimpleGraph.card_usedColors_le`,
+  `Cslib.ForMathlib.SimpleGraph.greedyColorNat_le_degree`,
+  `Cslib.ForMathlib.SimpleGraph.greedyColorNat_ne_of_adj`,
+  `Cslib.ForMathlib.SimpleGraph.greedyColoring_val`,
+  `Cslib.ForMathlib.SimpleGraph.greedyColoring_ne_of_adj`: recursion equations, degree bound, and
+  properness of the computable greedy coloring.
 -/
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
+open Cslib.ForMathlib.Finset (firstMissing firstMissing_lt firstMissing_notMem)
+
+section MaxDegree
 
 variable {V : Type*} [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
 
@@ -75,11 +85,9 @@ theorem colorable_of_maxDegree_lt {q : ℕ} (hq : G.maxDegree < q) : G.Colorable
 
 /-- **Greedy coloring bound**: `χ(G) ≤ Δ(G) + 1`. -/
 theorem chromaticNumber_le_maxDegree_add_one : G.chromaticNumber ≤ G.maxDegree + 1 := by
-  exact_mod_cast (G.colorable_of_maxDegree_lt (Nat.lt_succ_self _)).chromaticNumber_le
+  exact_mod_cast (colorable_of_maxDegree_lt G (Nat.lt_succ_self _)).chromaticNumber_le
 
-end SimpleGraph
-
-namespace SimpleGraph
+end MaxDegree
 
 section ComputableFin
 
@@ -96,7 +104,7 @@ by earlier neighbors. -/
   | k + 1 => fun j ↦
     if j.val = k then
       let used := usedColors G (greedyStage k) j
-      Finset.firstMissing used.card used
+      firstMissing used.card used
     else greedyStage k j
 
 /-- The greedy color assigned to vertex `i` in `ℕ`. -/
@@ -117,7 +125,7 @@ private theorem greedyStage_stable {k : ℕ} {j : Fin n} (h : j.val < k) :
 earlier adjacent vertices. -/
 theorem greedyColorNat_eq (i : Fin n) :
     greedyColorNat G i =
-      Finset.firstMissing (usedColors G (greedyColorNat G) i).card
+      firstMissing (usedColors G (greedyColorNat G) i).card
         (usedColors G (greedyColorNat G) i) := by
   have hcongr : usedColors G (greedyStage G i.val) i = usedColors G (greedyColorNat G) i :=
     Finset.image_congr fun j hj ↦
@@ -138,14 +146,14 @@ theorem card_usedColors_le (g : Fin n → ℕ) (i : Fin n) :
 /-- Every vertex's greedy color is at most its graph degree. -/
 theorem greedyColorNat_le_degree (i : Fin n) : greedyColorNat G i ≤ G.degree i := by
   rw [greedyColorNat_eq]
-  exact (Nat.lt_succ_iff.mp (Finset.firstMissing_lt _ _)).trans (card_usedColors_le G _ i)
+  exact (Nat.lt_succ_iff.mp (firstMissing_lt _ _)).trans (card_usedColors_le G _ i)
 
 private theorem greedyColorNat_ne_of_lt {i j : Fin n} (hij : i < j) (h : G.Adj i j) :
     greedyColorNat G i ≠ greedyColorNat G j := by
   intro heq
   have hmem : greedyColorNat G i ∈ usedColors G (greedyColorNat G) j :=
     Finset.mem_image.2 ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ _, hij, h⟩, rfl⟩
-  have hnot := Finset.firstMissing_notMem (used := usedColors G (greedyColorNat G) j) le_rfl
+  have hnot := firstMissing_notMem (used := usedColors G (greedyColorNat G) j) le_rfl
   rw [← greedyColorNat_eq, ← heq] at hnot
   exact hnot hmem
 
@@ -175,4 +183,4 @@ theorem greedyColoring_ne_of_adj {q : ℕ} (hdeg : ∀ i, G.degree i ≤ q) {i j
 
 end ComputableFin
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

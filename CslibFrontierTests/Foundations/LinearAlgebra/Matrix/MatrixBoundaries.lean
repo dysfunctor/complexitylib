@@ -37,10 +37,10 @@ Consolidated concrete executable (`decide`) and boundary/counterexample checks f
   from its transpose (`-6` vs `-35`).
 - `Matrix.QuadPTFMinimax`: concrete positive (`optQuadRatio = 1`, `minQuadSpecCorr = 1`) and
   negative (`¬ HasQuadPTF`) `QuadPTFCert` witnesses.
-- `Matrix.spikyRank`: negative boundary witnesses showing why `[NonAssocSemiring K]` and
-  `[Finite m]` are required for finite spiky decompositions (non-unital zero multiplication and
-  infinite block-diagonal Sylvester–Hadamard), plus an exact `M.spikyRank = 1` witness on
-  `Fin 2 × ℕ`.
+- `Cslib.ForMathlib.Matrix.spikyRank`: negative boundary witnesses showing why
+  `[NonAssocSemiring K]` and `[Finite m]` are required for finite spiky decompositions (non-unital
+  zero multiplication and infinite block-diagonal Sylvester–Hadamard), plus an exact
+  `spikyRank M = 1` witness on `Fin 2 × ℕ`.
 - `Matrix.AutonneTakagi`: explicit `2 × 2` Autonne–Takagi factorization of `!![0, 1; 1, 0]`,
   `exists_takagi` on non-Hermitian symmetric `!![0, I; I, 0]`, zero-matrix and `Fin 0`
   boundaries, and negative witness for Hermitian non-symmetric `!![1, I; -I, 1]`.
@@ -84,7 +84,7 @@ end GaussJordan
 
 section PartialTranspose
 
-open _root_.Matrix
+open _root_.Matrix Cslib.ForMathlib.Matrix
 open scoped Kronecker _root_.Matrix
 
 /-- Concrete asymmetric `2 × 2` Kronecker factors distinguish `partialTransposeRight`,
@@ -210,14 +210,14 @@ end PfaffianAndWick
 
 section RectPermanent
 
-open Equiv Equiv.Perm Finset _root_.Matrix
+open Equiv Equiv.Perm Finset _root_.Matrix Cslib.ForMathlib.Matrix
 
-example : !![(2 : ℤ), 3].rectPerm = 5 ∧ !![(2 : ℤ), 3].rectPermSurj {0} = 2 := by
+example : rectPerm !![(2 : ℤ), 3] = 5 ∧ rectPermSurj {0} !![(2 : ℤ), 3] = 2 := by
   refine ⟨by rw [rectPerm_eq_sum_injective]; decide, by rw [rectPermSurj_eq_sum_injective]; decide⟩
 
-example : !![(1 : ℤ), 2, 3; 4, 5, 6].rectPerm = 58 ∧
-    !![(1 : ℤ), 2, 3; 4, 5, 6].rectPermSurj {2} = 45 ∧
-    !![(1 : ℤ), 2, 3; 4, 5, 6].rectPermSurj {0, 2} = 18 := by
+example : rectPerm !![(1 : ℤ), 2, 3; 4, 5, 6] = 58 ∧
+    rectPermSurj {2} !![(1 : ℤ), 2, 3; 4, 5, 6] = 45 ∧
+    rectPermSurj {0, 2} !![(1 : ℤ), 2, 3; 4, 5, 6] = 18 := by
   refine ⟨?_, ?_, ?_⟩
   · rw [rectPerm_eq_sum_sign_prod_sameCycle]; decide
   · rw [rectPermSurj_eq_sum_sign_prod_sameCycle]; decide
@@ -231,7 +231,7 @@ end RectPermanent
 
 section UpperTriangularQuadratic
 
-open _root_.Matrix
+open _root_.Matrix Cslib.ForMathlib.Matrix
 
 private def gf2Matrix : _root_.Matrix (Fin 3) (Fin 3) (ZMod 2) :=
   !![1, 1, 1; 0, 0, 0; 1, 1, 1]
@@ -247,18 +247,18 @@ private def gf2WithoutZeroing : _root_.Matrix (Fin 3) (Fin 3) (ZMod 2) :=
 
 example :
     gf2Matrixᵀ ≠ gf2Matrix ∧
-    gf2Matrix.upperQuadratic = gf2ExpectedUpper ∧
-    gf2Matrix.upperQuadratic.IsUpperTriangular ∧
-    gf2Matrix.upperQuadratic.toQuadraticForm' = gf2Matrix.toQuadraticForm' ∧
-    gf2Matrix.upperQuadratic.toQuadraticForm' ![1, 1, 1] = 0 ∧
-    gf2Matrix.upperQuadratic.toQuadraticForm' ![0, 0, 1] = 1 := by
+    upperQuadratic gf2Matrix = gf2ExpectedUpper ∧
+    (upperQuadratic gf2Matrix).IsUpperTriangular ∧
+    (upperQuadratic gf2Matrix).toQuadraticForm' = gf2Matrix.toQuadraticForm' ∧
+    (upperQuadratic gf2Matrix).toQuadraticForm' ![1, 1, 1] = 0 ∧
+    (upperQuadratic gf2Matrix).toQuadraticForm' ![0, 0, 1] = 1 := by
   refine ⟨by decide, by decide, isUpperTriangular_upperQuadratic gf2Matrix,
     toQuadraticForm'_upperQuadratic gf2Matrix, ?_, ?_⟩ <;>
     · rw [Cslib.ForMathlib.Matrix.toQuadraticForm'_apply]
       decide
 
 /-- Uniqueness via `IsAlt` and via `toQuadraticForm'`. -/
-example : gf2ExpectedUpper = gf2Matrix.upperQuadratic := by
+example : gf2ExpectedUpper = upperQuadratic gf2Matrix := by
   refine eq_upperQuadratic_of_isUpperTriangular_of_toQuadraticForm'_eq (by decide) ?_
   ext v
   fin_cases v <;> decide
@@ -269,7 +269,7 @@ example :
     gf2WithoutTranspose.toQuadraticForm' ≠ gf2Matrix.toQuadraticForm' ∧
     ¬ (_root_.Matrix.toLinearMap₂' (ZMod 2) (S₁ := ZMod 2) (S₂ := ZMod 2)
         (gf2WithoutTranspose - gf2Matrix)).IsAlt ∧
-    gf2WithoutTranspose ≠ gf2Matrix.upperQuadratic := by
+    gf2WithoutTranspose ≠ upperQuadratic gf2Matrix := by
   refine ⟨by decide, ?_, ?_, by decide⟩
   · intro h
     have hv := DFunLike.congr_fun h ![0, 1, 1]
@@ -285,7 +285,7 @@ example :
         (gf2WithoutZeroing - gf2Matrix)).IsAlt ∧
     gf2WithoutZeroing.toQuadraticForm' = gf2Matrix.toQuadraticForm' ∧
     ¬ gf2WithoutZeroing.IsUpperTriangular ∧
-    gf2WithoutZeroing ≠ gf2Matrix.upperQuadratic := by
+    gf2WithoutZeroing ≠ upperQuadratic gf2Matrix := by
   have hAlt : (_root_.Matrix.toLinearMap₂' (ZMod 2) (S₁ := ZMod 2) (S₂ := ZMod 2)
       (gf2WithoutZeroing - gf2Matrix)).IsAlt := by
     refine isAlt_toLinearMap₂'_iff.mpr ⟨by decide, by decide⟩
@@ -294,9 +294,9 @@ example :
 /-- Characteristic-zero concrete check over `ℤ`. -/
 example :
     let A : _root_.Matrix (Fin 3) (Fin 3) ℤ := !![1, 2, -1; 3, 4, 5; 0, -2, 7]
-    A.upperQuadratic = !![1, 5, -1; 0, 4, 3; 0, 0, 7] ∧
-    A.upperQuadratic.upperQuadratic = A.upperQuadratic ∧
-    A.upperQuadratic.toQuadraticForm' = A.toQuadraticForm' := by
+    upperQuadratic A = !![1, 5, -1; 0, 4, 3; 0, 0, 7] ∧
+    upperQuadratic (upperQuadratic A) = upperQuadratic A ∧
+    (upperQuadratic A).toQuadraticForm' = A.toQuadraticForm' := by
   intro A
   refine ⟨by decide, upperQuadratic_upperQuadratic A, toQuadraticForm'_upperQuadratic A⟩
 
@@ -401,15 +401,16 @@ example : ¬ HasQuadPTF (fun (_ : Bool) (_ : Fin 1) => (1 : ℝ)) id := by
 
 end QuadPTFMinimax
 
-/-! ### `Matrix.spikyRank` boundary witnesses -/
+/-! ### `Cslib.ForMathlib.Matrix.spikyRank` boundary witnesses -/
 
 section SpikyRank
 
-open Matrix
+open Matrix Cslib.ForMathlib.Matrix
 
 /-- Negative boundary witness (non-unital scalars): with zero multiplication `a * b = 0` on `ℤ`,
 the nonzero `1 × 1` matrix `[[1]]` admits no finite spiky decomposition (explaining why
-`Matrix.spikyRank` requires `[NonAssocSemiring K]` rather than bare `[AddCommMonoid K] [Mul K]`). -/
+`Cslib.ForMathlib.Matrix.spikyRank` requires `[NonAssocSemiring K]` rather than bare
+`[AddCommMonoid K] [Mul K]`). -/
 example :
     let zeroMul : Mul ℤ := ⟨fun _ _ => 0⟩
     let A : Matrix (Fin 1) (Fin 1) ℤ := Matrix.of fun _ _ => 1
@@ -428,8 +429,8 @@ example :
   exact one_ne_zero h0.symm
 
 /-- Negative boundary witness (infinite row index): the infinite block-diagonal Sylvester–Hadamard
-matrix over `ℚ` admits no finite spiky decomposition (explaining why `Matrix.spikyRank` requires
-`[Finite m]`). -/
+matrix over `ℚ` admits no finite spiky decomposition (explaining why
+`Cslib.ForMathlib.Matrix.spikyRank` requires `[Finite m]`). -/
 example :
     ¬ ∃ (k : ℕ)
       (S : Fin k → SpikyMatrix (Σ d : ℕ, Fin (2 ^ d)) (Σ d : ℕ, Fin (2 ^ d)) ℚ),
@@ -444,26 +445,26 @@ example :
     have hij := congrFun (congrFun hS (ι i)) (ι j)
     simpa only [Matrix.sum_apply, SpikyMatrix.toMatrix_submatrix, Matrix.submatrix_apply,
       Matrix.of_apply, ι, ↓reduceDIte] using hij
-  have hle : (sylvesterHadamard ℚ d).spikyRank ≤ k :=
+  have hle : spikyRank (sylvesterHadamard ℚ d) ≤ k :=
     spikyRank_le_of_sum_eq (fun t => (S t).submatrix ι ι) hsub
-  have hge : d ≤ 6 * (sylvesterHadamard ℚ d).spikyRank := sylvesterHadamard_spikyRank_ge ℚ d
+  have hge : d ≤ 6 * spikyRank (sylvesterHadamard ℚ d) := sylvesterHadamard_spikyRank_ge ℚ d
   omega
 
 /-- Positive boundary witness (finite rows, infinite columns): the nonzero rank-1 spiky matrix
-`M i j = (i + 1) * (j + 1)` on `Fin 2 × ℕ` over `ℚ` has exact `M.spikyRank = 1` (distinguishing it
+`M i j = (i + 1) * (j + 1)` on `Fin 2 × ℕ` over `ℚ` has exact `spikyRank M = 1` (distinguishing it
 from `0`). -/
 example :
-    (Matrix.of fun (i : Fin 2) (j : ℕ) => ((i.val + 1) * (j + 1) : ℚ)).spikyRank = 1 := by
+    spikyRank (Matrix.of fun (i : Fin 2) (j : ℕ) => ((i.val + 1) * (j + 1) : ℚ)) = 1 := by
   let M : Matrix (Fin 2) ℕ ℚ := Matrix.of fun i j => ((i.val + 1) * (j + 1) : ℚ)
-  have hspiky : M.IsSpiky :=
+  have hspiky : IsSpiky M :=
     ⟨⟨fun _ => 0, fun _ => 0, fun i => (i.val + 1 : ℚ), fun j => (j + 1 : ℚ)⟩, by
       ext i j
       simp [M, SpikyMatrix.toMatrix_apply]⟩
-  have hle : M.spikyRank ≤ 1 := spikyRank_le_one_of_isSpiky hspiky
+  have hle : spikyRank M ≤ 1 := spikyRank_le_one_of_isSpiky hspiky
   have hne : M ≠ 0 := fun h => by
     have h0 := congrFun (congrFun h 0) 0
     simp [M] at h0
-  have hpos : 0 < M.spikyRank :=
+  have hpos : 0 < spikyRank M :=
     Nat.pos_of_ne_zero fun hz => hne (spikyRank_eq_zero_iff.mp hz)
   exact le_antisymm hle hpos
 
@@ -514,28 +515,28 @@ example :
       norm_num [hsq2]
   have hd : ∀ i, 0 ≤ d i := fun i => by fin_cases i <;> norm_num [d]
   have hFrob : ∑ i, ∑ j, ‖A i j‖ ^ 2 = 2 := by
-    rw [← _root_.Matrix.takagi_sum_sq_eq_frobenius hU hEq]
+    rw [← Cslib.ForMathlib.Matrix.takagi_sum_sq_eq_frobenius hU hEq]
     norm_num [d, Fin.sum_univ_two]
   have hTrNorm : A.traceNorm = 2 := by
-    rw [_root_.Matrix.takagi_traceNorm_eq_sum hU hd hEq]
+    rw [Cslib.ForMathlib.Matrix.takagi_traceNorm_eq_sum hU hd hEq]
     norm_num [d, Fin.sum_univ_two]
   have hDet : ‖A.det‖ = 1 := by
-    rw [_root_.Matrix.takagi_norm_det hU hd hEq]
+    rw [Cslib.ForMathlib.Matrix.takagi_norm_det hU hd hEq]
     simp [d, Fin.prod_univ_two]
   have hRank : A.rank = 2 := by
-    rw [_root_.Matrix.takagi_rank hU hd hEq]
+    rw [Cslib.ForMathlib.Matrix.takagi_rank hU hd hEq]
     have hfilt : (Finset.univ.filter fun i : Fin 2 => 0 < d i) = Finset.univ := by
       ext i
       fin_cases i <;> simp [d]
     rw [hfilt, Finset.card_fin]
   have hSch3 : (A * Aᴴ * A).traceNorm = 2 := by
-    rw [_root_.Matrix.takagi_traceNorm_mul_conjTranspose_mul hU hd hEq]
+    rw [Cslib.ForMathlib.Matrix.takagi_traceNorm_mul_conjTranspose_mul hU hd hEq]
     norm_num [d, Fin.sum_univ_two]
   exact ⟨hSymm, hU, hEq, hFrob, hTrNorm, hDet, hRank, hSch3⟩
 
 /-- Non-Hermitian complex symmetric matrix `B = !![0, I; I, 0]`: `B.IsSymm` holds,
-`¬ B.IsHermitian`, and `Matrix.IsSymm.exists_takagi` yields a unitary `U` and Takagi values `d`
-with `d 0 = 1 ∧ d 1 = 1`, `B.traceNorm = 2`, `B.rank = 2`, `‖B.det‖ = 1`, and
+`¬ B.IsHermitian`, and `Cslib.ForMathlib.Matrix.IsSymm.exists_takagi` yields a unitary `U` and
+Takagi values `d` with `d 0 = 1 ∧ d 1 = 1`, `B.traceNorm = 2`, `B.rank = 2`, `‖B.det‖ = 1`, and
 `∑ i, ∑ j, ‖B i j‖ ^ 2 = 2`. -/
 example :
     let B : _root_.Matrix (Fin 2) (Fin 2) ℂ := !![(0 : ℂ), Complex.I; Complex.I, 0]
@@ -553,11 +554,13 @@ example :
     norm_num [B] at h01
   have hdet : ‖B.det‖ = 1 := by simp [B, _root_.Matrix.det_fin_two]
   have hfrob : ∑ i, ∑ j, ‖B i j‖ ^ 2 = 2 := by norm_num [B, Fin.sum_univ_two]
-  obtain ⟨U, d, hU, hd, hB⟩ := hSymm.exists_takagi
+  obtain ⟨U, d, hU, hd, hB⟩ := Cslib.ForMathlib.Matrix.IsSymm.exists_takagi hSymm
   have hprod : d 0 * d 1 = 1 := by
-    simpa [Fin.prod_univ_two, hdet] using (_root_.Matrix.takagi_norm_det hU hd hB).symm
+    simpa [Fin.prod_univ_two, hdet] using
+      (Cslib.ForMathlib.Matrix.takagi_norm_det hU hd hB).symm
   have hsq : d 0 ^ 2 + d 1 ^ 2 = 2 := by
-    simpa [Fin.sum_univ_two] using (_root_.Matrix.takagi_sum_sq_eq_frobenius hU hB).trans hfrob
+    simpa [Fin.sum_univ_two] using
+      (Cslib.ForMathlib.Matrix.takagi_sum_sq_eq_frobenius hU hB).trans hfrob
   have hdiff : (d 0 - d 1) ^ 2 = 0 := by
     calc
       (d 0 - d 1) ^ 2 = d 0 ^ 2 + d 1 ^ 2 - 2 * (d 0 * d 1) := by ring
@@ -573,10 +576,10 @@ example :
     · exact absurd (h ▸ hd 0) (by norm_num)
   have hd1 : d 1 = 1 := heq.symm.trans hd0
   have hTrNorm : B.traceNorm = 2 := by
-    rw [_root_.Matrix.takagi_traceNorm_eq_sum hU hd hB, Fin.sum_univ_two, hd0, hd1]
+    rw [Cslib.ForMathlib.Matrix.takagi_traceNorm_eq_sum hU hd hB, Fin.sum_univ_two, hd0, hd1]
     norm_num
   have hRank : B.rank = 2 := by
-    rw [_root_.Matrix.takagi_rank hU hd hB]
+    rw [Cslib.ForMathlib.Matrix.takagi_rank hU hd hB]
     have hfilt : (Finset.univ.filter fun i : Fin 2 => 0 < d i) = Finset.univ := by
       ext i
       fin_cases i <;> simp [hd0, hd1]
@@ -585,7 +588,8 @@ example :
 
 /-- Negative and boundary witnesses: Hermitian non-symmetric `!![1, I; -I, 1]` fails `IsSymm` and
 admits no Autonne–Takagi factorization, the zero matrix `0 : Matrix (Fin 2) (Fin 2) ℂ` has rank
-`0`, trace norm `0`, and determinant `0`, and `Matrix.IsSymm.exists_takagi` holds on `Fin 0`. -/
+`0`, trace norm `0`, and determinant `0`, and `Cslib.ForMathlib.Matrix.IsSymm.exists_takagi` holds
+on `Fin 0`. -/
 example :
     let C : _root_.Matrix (Fin 2) (Fin 2) ℂ := !![(1 : ℂ), Complex.I; -Complex.I, 1]
     let Z : _root_.Matrix (Fin 2) (Fin 2) ℂ := 0
@@ -612,8 +616,8 @@ example :
     rw [hEq, _root_.Matrix.IsSymm, _root_.Matrix.transpose_mul, _root_.Matrix.transpose_mul,
       _root_.Matrix.transpose_transpose, _root_.Matrix.diagonal_transpose, _root_.Matrix.mul_assoc]
   have hZ : Z.IsSymm := by ext i j; simp [Z]
-  have hFin0 := (_root_.Matrix.IsSymm.ext (A := (0 : _root_.Matrix (Fin 0) (Fin 0) ℂ))
-    fun i => Fin.elim0 i).exists_takagi
+  have hFin0 := Cslib.ForMathlib.Matrix.IsSymm.exists_takagi
+    (_root_.Matrix.IsSymm.ext (A := (0 : _root_.Matrix (Fin 0) (Fin 0) ℂ)) fun i => Fin.elim0 i)
   exact ⟨hCH, hCS, hCno, hZ, by simp [Z], _root_.Matrix.traceNorm_zero, by simp [Z], hFin0⟩
 
 end AutonneTakagi

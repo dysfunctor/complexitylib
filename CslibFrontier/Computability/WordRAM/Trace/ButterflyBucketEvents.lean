@@ -405,7 +405,7 @@ theorem physical_exec {h low r k w m base : ℕ} (v : Position h) (hv : v.1.val 
       ((congrArg Bool.toNat (congrFun (pass ⟨i, hi⟩) ⟨j, hj⟩)).trans (field ⟨i, hi⟩ ⟨j, hj⟩).symm)
 
 private theorem localRows_tied {h low t r k w : ℕ} (pre : ℕ) (cap : pre + t = 2 ^ (h + low))
-    (start : RowAdjacency.Row r k) (l : Lane h)
+    (start : PublicWiring.Row r k) (l : Lane h)
     (literal : Offset low → BitString (EventOutput.outputWidth w))
     (z : Clock.Local pre cap.le (Clock.Tick r k w) l) (o : Offset low) :
     let src := Clock.localRows pre cap start l literal z
@@ -426,7 +426,7 @@ private theorem localRows_tied {h low t r k w : ℕ} (pre : ℕ) (cap : pre + t 
 /-- Split the launch row equation into its chronological literal part and the event ties
 verified by the native physical scan. Both parts together imply the original equation. -/
 theorem launch_iff {h low t r k w : ℕ} (pre : ℕ) (cap : pre + t = 2 ^ (h + low))
-    (start : RowAdjacency.Row r k) (l : Lane h)
+    (start : PublicWiring.Row r k) (l : Lane h)
     (literal : Offset low → BitString (EventOutput.outputWidth w))
     (src : Offset low → BitString (Clock.tickWidth r k w + Clock.memoryWidth h low w)) :
     let z := Clock.recoverTicks pre cap.le l src
@@ -474,7 +474,7 @@ private theorem pack_readback {r k w : ℕ} (src : BitString (Clock.tickWidth r 
 /-- The active chronological rows impose no additional literal comparison.
 At every prefix row the start state, zero slot and issued literal must all match. -/
 theorem chronological_iff {h low t r k w : ℕ} (pre : ℕ) (cap : pre + t = 2 ^ (h + low))
-    (start : RowAdjacency.Row r k) (l : Lane h)
+    (start : PublicWiring.Row r k) (l : Lane h)
     (literal : Offset low → BitString (EventOutput.outputWidth w))
     (src : Offset low → BitString (Clock.tickWidth r k w + Clock.memoryWidth h low w)) :
     let z := Clock.recoverTicks pre cap.le l src

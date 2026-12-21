@@ -76,7 +76,7 @@ private theorem compare_exec {m : ℕ} (x : Data 19) (hOne : Fits m 1) (hConst :
       (if x.regs status = 1 ∧ x.regs value = 1 then 1 else 0)) 4 := by
   wram_exec [compare, yes, no, hConst, hOne] <;> simp_all
 
-private theorem row_weight {r k : ℕ} (row : Row r k) :
+private theorem row_weight {r k : ℕ} (row : PublicWiring.Row r k) :
     (readRow row).elim 0 haltOne =
       if (row .status).val = 1 ∧ (row .value).val = 1 then 1 else 0 := by
   unfold readRow
@@ -111,7 +111,7 @@ private theorem read_exec {m r k w : ℕ} (atWord : ℕ) (isFinal : Bool) (mem :
         ite_true]
 
 private theorem recovered_row {h low t r k w : ℕ} (pre : ℕ) (cap : pre + t ≤ 2 ^ (h + low))
-    (start : Row r k) (l : Lane h)
+    (start : PublicWiring.Row r k) (l : Lane h)
     (src : Offset low → BitString (tickWidth r k w + memoryWidth h low w)) (o : Offset low) :
     field pre cap (@Tick.row r k w) (fun _ => start) l (recoverTicks pre cap l src) o =
       if pre ≤ (Batcher.row l o).val ∧ (Batcher.row l o).val < pre + t then
@@ -125,7 +125,8 @@ private theorem recovered_row {h low t r k w : ℕ} (pre : ℕ) (cap : pre + t �
   · rfl
 
 private noncomputable def sourceWord {h low r k w : ℕ} (v : Position h) (ticks : ℕ)
-    (start : Row r k) (out : Bool → Port h low r k w → Bool) : BitString (tickWidth r k w) :=
+    (start : PublicWiring.Row r k) (out : Bool → Port h low r k w → Bool) :
+    BitString (tickWidth r k w) :=
   if ticks = 0 then pack start ((false, 0) : BinaryChoice.Slot w) (fun _ => false)
   else
     let src := FreeInput.input (Butterfly.selected (Neighbors.mask (physicalSchedule h low r k w))
@@ -133,7 +134,7 @@ private noncomputable def sourceWord {h low r k w : ℕ} (v : Position h) (ticks
     src (last h low).2 ∘ Fin.castAdd (memoryWidth h low w)
 
 private theorem weight_eq {h low t r k w : ℕ} (pre : ℕ) (cap : pre + t = 2 ^ (h + low))
-    (v : Position h) (start : Row r k) (out : Bool → Port h low r k w → Bool) :
+    (v : Position h) (start : PublicWiring.Row r k) (out : Bool → Port h low r k w → Bool) :
     let src := FreeInput.input (Butterfly.selected (Neighbors.mask (physicalSchedule h low r k w))
       v.1 out)
     lastWeight pre cap start haltOne v.2 (recoverTicks pre cap.le v.2 src) =
@@ -170,7 +171,7 @@ def initial {h : ℕ} (v : Position h) (low r k w base fixedAt t : ℕ) (mem : �
 
 /-- Read the native terminal weight directly from its occupied layer-zero source words. -/
 theorem exec {h low t r k w base m : ℕ} (v : Position h) (hv : v.1.val = 0)
-    (pre : ℕ) (cap : pre + t = 2 ^ (h + low)) (start : Row r k) (fixedAt : ℕ)
+    (pre : ℕ) (cap : pre + t = 2 ^ (h + low)) (start : PublicWiring.Row r k) (fixedAt : ℕ)
     (mem : ℕ → ℕ) (out : Bool → Port h low r k w → Bool) :
     let width := tickWidth r k w + memoryWidth h low w
     let P := RelayScan.physical v.1 low width base

@@ -379,8 +379,8 @@ theorem leafBundle_match {N N' : L.Network K} (term : (plan L N).PortTerm (G := 
       (leafBundle L N' ports hn nl slots v term' O bank') :=
   ⟨LocalData.skel_refresh _ _,
     fun a => (val_trans_finCongr O.order _ a).trans (val_trans_finCongr O.order _ a).symm,
-    fun u => (val_trans_finCongr (ownerOrder L ports hn nl slots v) _ u).trans
-      (val_trans_finCongr (ownerOrder L ports hn nl slots v) _ u).symm⟩
+    fun u => (val_trans_finCongr (ownerOrder v) _ u).trans
+      (val_trans_finCongr (ownerOrder v) _ u).symm⟩
 
 end RefreshNumbering
 
@@ -408,7 +408,7 @@ noncomputable def blockKeys (orders : StageOrders)
   | [] => []
   | 0 :: _ => refreshKeys valid e block v
   | (_ + 1) :: q => (shrinking.keysAt orders old ord
-      ((vertices block.middle B.graph valid.portOrder valid.loopless B.slots).symm v) q).map
+      ((vertices (beforeRefresh B.degrees n) B.port (B.inputLanes r k)).symm v) q).map
       (shrinkQuantity valid)
 
 theorem blockKeys_congr (orders : StageOrders)
@@ -422,9 +422,9 @@ theorem blockKeys_congr (orders : StageOrders)
     (old : RecordFamily (NumberedPosition n (B.inputLanes r (k + 1)))) (ord : AddrOrder old)
     (v : NumberedPosition (B.nextBases n) (B.inputLanes r k))
     (h : shrinking.keysAt orders old ord
-        ((vertices block.middle B.graph valid.portOrder valid.loopless B.slots).symm v) =
+        ((vertices (beforeRefresh B.degrees n) B.port (B.inputLanes r k)).symm v) =
       shrinking'.keysAt orders old ord
-        ((vertices block.middle B.graph valid.portOrder valid.loopless B.slots).symm v)) :
+        ((vertices (beforeRefresh B.degrees n) B.port (B.inputLanes r k)).symm v)) :
     blockKeys valid e orders shrinking old ord v =
       blockKeys valid e orders shrinking' old ord v :=
   funext fun

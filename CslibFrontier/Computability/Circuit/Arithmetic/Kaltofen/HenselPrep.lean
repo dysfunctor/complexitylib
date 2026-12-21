@@ -66,6 +66,8 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open scoped BigOperators
+open Cslib.ForMathlib.Polynomial (isCoprime_map_fractionRing_of_isRelPrime)
+open Cslib.ForMathlib.MvPolynomial (line coeff_line)
 
 /-! ### Affine variable changes and bivariate homogenization map -/
 
@@ -238,7 +240,7 @@ theorem exists_eval_isCoprime_of_isRelPrime {F : Type*} [Field F] [Infinite F] {
       rw [hres_map ι
         (Polynomial.natDegree_map_eq_of_injective (IsFractionRing.injective R (FractionRing R)) G₁)
         (Polynomial.natDegree_map_eq_of_injective (IsFractionRing.injective R (FractionRing R)) H₁),
-        hzero, map_zero])).2 (Polynomial.isCoprime_map_fractionRing_of_isRelPrime hrel)
+        hzero, map_zero])).2 (isCoprime_map_fractionRing_of_isRelPrime hrel)
   obtain ⟨β, hβ⟩ := Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero
     (mul_ne_zero (mul_ne_zero (Polynomial.leadingCoeff_ne_zero.mpr hG0)
       (Polynomial.leadingCoeff_ne_zero.mpr hH0)) hres_ne)
@@ -362,13 +364,13 @@ private lemma coeff_top_shear {F : Type*} [Field F] {m : ℕ}
   have hcomp :
       (Polynomial.mapRingHom (MvPolynomial.eval (0 : Fin m → F))).comp
         ((MvPolynomial.finSuccEquiv F m).toRingHom.comp (shearRingEquiv α).toRingHom) =
-      (MvPolynomial.line (Fin.cons (1 : F) α)).toRingHom :=
+      (line (Fin.cons (1 : F) α)).toRingHom :=
     MvPolynomial.ringHom_ext
       (fun _ ↦ by simp [shearRingEquiv, MvPolynomial.finSuccEquiv_apply, Polynomial.map_C])
       (Fin.cases (by simp [shearRingEquiv, MvPolynomial.finSuccEquiv_X_zero]) fun _ ↦ by
         simp [shearRingEquiv, MvPolynomial.finSuccEquiv_apply, Polynomial.map_C])
   simpa [Polynomial.coeff_map, MvPolynomial.eval_zero, MvPolynomial.constantCoeff_eq,
-    MvPolynomial.coeff_line] using
+    coeff_line] using
     congrArg (fun q : Polynomial F ↦ q.coeff p.totalDegree) (RingHom.congr_fun hcomp p)
 
 /-! ### Main preparation theorem for single-factor bivariate Hensel lifting -/

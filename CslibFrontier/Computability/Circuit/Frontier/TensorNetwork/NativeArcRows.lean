@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcRecord
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeKeyRows
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcRecord
+import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -43,7 +43,7 @@ private def emit : Code .exact 34 := .seq NativeArc.lookup store
 def scan : Code .exact 34 := .loop (.lt cursor count) emit
 
 /-- Registers kept fixed across the complete scan. -/
-def Layout (T : Tables) (j r src base : ℕ) (x : Data 34) : Prop :=
+@[expose] def Layout (T : Tables) (j r src base : ℕ) (x : Data 34) : Prop :=
   ∀ h : Fin 34, 0 < h.val → h.val < 17 →
     x.regs h = (NativeArc.initial T j r 0 src base x.mem).regs h
 
@@ -64,15 +64,14 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
 private theorem emit_exec {w base : ℕ} (x : Data 34) (u : Fin (arcCount n j r))
     (idx : x.regs cursor = u.val) (cfg : Layout T j r (arcCount n j r) base x)
     (alloc : T.Allocated n (2 ^ j) base) (graph : T.Holds step x.mem)
-    (room : Fits w (base + 2 * arcCount n j r)) (dst : Fits w (bundleCount n j r))
-    (span : Fits w (2 ^ shrinkBits j r)) :
+    (room : Fits w (base + 2 * arcCount n j r)) :
     ∃ y, ExecWithin w emit x y 48 ∧ y.regs cursor = u.val + 1 ∧
       Layout T j r (arcCount n j r) base y ∧
       y.mem = Function.update (Function.update x.mem (base + 2 * u.val) (step.arcGroup u).val)
         (base + 2 * u.val + 1) u.val := by
   have src := room.of_le (show arcCount n j r ≤ base + 2 * arcCount n j r by omega)
   obtain ⟨b, lookup, mem, key, _⟩ := NativeArc.lookup_exec step u x (ready_of_layout idx cfg) alloc
-    (room.of_le (Nat.le_add_right _ _)) graph src dst span
+    (room.of_le (Nat.le_add_right _ _)) graph src
   have kept (h : Fin 34) (hh : h.val < 18 := by decide) := lookup.regs_eq (NativeArc.preserves h hh)
   have arg (h : Fin 34) (lo : 0 < h.val := by decide) (hi : h.val < 17 := by decide) :=
     (kept h (by omega)).trans (cfg h lo hi)
@@ -81,16 +80,12 @@ private theorem emit_exec {w base : ℕ} (x : Data 34) (u : Fin (arcCount n j r)
   have oneB : b.regs one = 1 := arg one
   have baseB : b.regs records = base := arg records
   have lim := u.isLt
-  have dbl := room.of_le (show 2 * u.val ≤ _ by omega)
-  have pos := room.of_le (show base + 2 * u.val ≤ _ by omega)
-  have next := room.of_le (show base + 2 * u.val + 1 ≤ _ by omega)
-  have succ := src.of_le u.isLt
   let p := base + 2 * u.val
   let first := ((b.set ptr (2 * u.val)).set ptr p).write p (step.arcGroup u).val
   let y := (first.set ptr (p + 1)).write (p + 1) u.val
   have save : ExecWithin w store b (y.set cursor (u.val + 1)) 6 := by
     apply WP.execWithin
-    wram_exec [store, twoB, cur, baseB, key, oneB, dbl, pos, next, succ]
+    wram_exec [store, twoB, cur, baseB, key, oneB, room]
     rfl
   refine ⟨_, lookup.seq save, ?_, ?_, ?_⟩
   · rfl
@@ -106,8 +101,7 @@ private theorem emit_exec {w base : ℕ} (x : Data 34) (u : Fin (arcCount n j r)
 most 50 ticks per old arc and two final ticks. All other memory is preserved. -/
 theorem scan_exec {w base : ℕ} (x : Data 34) (start : x.regs 0 = 0)
     (cfg : Layout T j r (arcCount n j r) base x) (alloc : T.Allocated n (2 ^ j) base)
-    (graph : T.Holds step x.mem) (room : Fits w (base + 2 * arcCount n j r))
-    (dst : Fits w (bundleCount n j r)) (span : Fits w (2 ^ shrinkBits j r)) :
+    (graph : T.Holds step x.mem) (room : Fits w (base + 2 * arcCount n j r)) :
     let src := arcCount n j r
     ∃ y, ExecWithin w scan x y (50 * src + 2) ∧ y.regs 0 = src ∧
       Realization.HoldsRecords 2 base (rows step.arcGroup) y.mem ∧
@@ -115,7 +109,7 @@ theorem scan_exec {w base : ℕ} (x : Data 34) (start : x.regs 0 = 0)
   apply scanKeyRows cursor count emit step.arcGroup (Layout T j r (arcCount n j r) base) x
     start cfg (fun _ h => h 15 (by decide) (by decide))
   intro v u idx cfg' frame
-  exact emit_exec step v u idx cfg' alloc (T.holds_of_agree step alloc graph frame) room dst span
+  exact emit_exec step v u idx cfg' alloc (graph.of_agree alloc frame) room
 
 /-- The concrete graph descriptor starts the scan at zero with no initialized output rows. -/
 theorem initial_layout (T : Tables) (j r src base : ℕ) (mem : ℕ → ℕ) :

@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcComparison
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcRows
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcRows
+import CslibFrontier.Computability.WordRAM.ExactNotation
+import CslibFrontier.Computability.WordRAM.RecordScan
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -49,43 +50,49 @@ arc plus two loop ticks. It preserves every previously allocated cell. -/
 theorem scan_exec {w base : ℕ} (x : Data 34) (start : x.regs 0 = 0)
     (cfg : NativeArcRows.Layout T j r (arcCount n j r) base x)
     (alloc : T.Allocated n (2 ^ j) base) (graph : T.Holds step x.mem)
-    (src : Fits w (2 * arcCount n j r)) (space : Fits w (base + arcCount n j r))
-    (dst : Fits w (bundleCount n j r)) (span : Fits w (2 ^ shrinkBits j r)) :
+    (src : Fits w (2 * arcCount n j r)) (space : Fits w (base + arcCount n j r)) :
     ∃ y, ExecWithin w scan x y (59 * arcCount n j r + 2) ∧ y.regs 0 = arcCount n j r ∧
       (∀ u : Fin (arcCount n j r),
         y.mem (base + u.val) = step.recordComparison (step.arcGroup u) u) ∧
       ∀ z, z < base ∨ base + arcCount n j r ≤ z → y.mem z = x.mem z := by
-  apply scatterWords cursor count body (Equiv.refl _)
-    (fun u => step.recordComparison (step.arcGroup u) u) (NativeArcRows.Layout T j r _ base)
-    x start cfg (fun _ c => c 15 (by decide) (by decide))
-  intro v u idx layout frame
-  have cnt : v.regs count = arcCount n j r := layout 15 (by decide) (by decide)
-  obtain ⟨z, query, mem, val⟩ := NativeComparison.lookup_exec step u v
-    (NativeArcRows.ready_of_layout idx layout) cnt alloc (space.of_le (Nat.le_add_right _ _))
-    (T.holds_of_agree step alloc graph frame) src dst span
-  have held (h : Fin 34) (hh : h.val < 18 := by decide) :=
-    query.regs_eq (NativeComparison.preserves h hh)
-  have arg (h : Fin 34) (lo : 0 < h.val := by decide) (hi : h.val < 17 := by decide) :=
-    (held h (by omega)).trans (layout h lo hi)
-  have rz : z.regs cursor = u.val := (held 0).trans idx
-  have rb : z.regs baseReg = base := arg 16
-  have ro : z.regs one = 1 := arg 14
-  have addr := space.of_le (Nat.add_le_add_left u.isLt.le base)
-  have next := space.of_le (u.isLt.trans_le (Nat.le_add_left _ _))
-  let s := (z.set ptr (base + u.val)).write (base + u.val) (z.regs NativeComparison.score)
-  have saved : ExecWithin w save z (s.set cursor (u.val + 1)) 3 := by
-    apply WP.execWithin
-    wram_exec [save, rz, rb, ro, addr, next]
-    rfl
-  refine ⟨_, query.seq saved, rfl, ?_, ?_⟩
-  · intro h lo hi
-    have hc : h ≠ cursor := fun e => by subst h; contradiction
-    have hp : h ≠ ptr := fun e => by subst h; contradiction
-    exact (show (s.set cursor (u.val + 1)).regs h = z.regs h by wram_simp [s, hc, hp]).trans
-      (arg h lo hi)
-  · change Function.update z.mem _ _ = _
-    rw [mem, val]
-    rfl
+  let key := fun u => step.recordComparison (step.arcGroup u) u
+  obtain ⟨y, run, _, done, table, saved⟩ := ExecWithin.loop_scatterRows (ticks := 57)
+    body cursor count x base (Equiv.refl _) (fun i => ![key i])
+    (NativeArcRows.Layout T j r _ base) cfg start (fun _ c => c 15 (by decide) (by decide)) (by
+      intro u v idx layout frame
+      have cnt : v.regs count = arcCount n j r := layout 15 (by decide) (by decide)
+      obtain ⟨z, query, mem, val⟩ := NativeComparison.lookup_exec step u v
+        (NativeArcRows.ready_of_layout idx layout) cnt alloc (space.of_le (Nat.le_add_right _ _))
+        (graph.of_agree alloc (fun z hz => frame z (.inl hz))) src
+      have held (h : Fin 34) (hh : h.val < 18 := by decide) :=
+        query.regs_eq (NativeComparison.preserves h hh)
+      have arg (h : Fin 34) (lo : 0 < h.val := by decide) (hi : h.val < 17 := by decide) :=
+        (held h (by omega)).trans (layout h lo hi)
+      have rz : z.regs cursor = u.val := (held 0).trans idx
+      have rb : z.regs baseReg = base := arg 16
+      have ro : z.regs one = 1 := arg 14
+      have addr := space.of_le (Nat.add_le_add_left u.isLt.le base)
+      have next := space.of_le (u.isLt.trans_le (Nat.le_add_left _ _))
+      let s := (z.set ptr (base + u.val)).write (base + u.val) (z.regs NativeComparison.score)
+      have saved : ExecWithin w save z (s.set cursor (u.val + 1)) 3 := by
+        apply WP.execWithin
+        wram_exec [save, rz, rb, ro, addr, next]
+        rfl
+      rw [Nat.one_mul]
+      refine ⟨_, query.seq saved, ?_, rfl, ?_⟩
+      · intro h lo hi
+        have hc : h ≠ cursor := fun e => by subst h; contradiction
+        have hp : h ≠ ptr := fun e => by subst h; contradiction
+        exact (show (s.set cursor (u.val + 1)).regs h = z.regs h by wram_simp [s, hc, hp]).trans
+          (arg h lo hi)
+      · change Function.update z.mem _ _ = _
+        rw [mem, val]
+        rfl
+  )
+  rw [Nat.one_mul] at saved
+  refine ⟨y, run, done, fun u => ?_, saved⟩
+  simpa only [Equiv.refl_apply, Nat.one_mul, Fin.val_zero, Nat.add_zero, Matrix.cons_val_zero]
+    using table u 0
 
 end NativeKeyCache
 

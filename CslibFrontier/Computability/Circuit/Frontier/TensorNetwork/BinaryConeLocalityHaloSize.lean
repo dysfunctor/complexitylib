@@ -313,7 +313,7 @@ theorem ncard_midArcs (W : Set (Arc (beforeRefresh js n * 2 ^ port) d₀ suffix)
 /-- Pre-refresh positions restored into `X`: at most `X`. -/
 theorem ncard_midPositions (X : Set (Fin (beforeRefresh js n * 2 ^ port) × BitString suffix)) :
     (place.midPositions X).ncard ≤ X.ncard :=
-  ncard_preimage_injective_le (RefreshNumbering.vertices place.middle ports hn nl slots).injective X
+  ncard_preimage_injective_le (RefreshNumbering.vertices _ _ _).injective X
 
 private theorem ncard_middle_le (W : Set (Arc (beforeRefresh js n * 2 ^ port) d₀ suffix))
     (X : Set (Fin (beforeRefresh js n * 2 ^ port) × BitString suffix)) :

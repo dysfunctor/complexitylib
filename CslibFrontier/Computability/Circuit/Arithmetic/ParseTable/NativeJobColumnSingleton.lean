@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.ArrayCompare
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeJobColumnDispatch
 import all CslibFrontier.Computability.WordRAM.Trace.BinaryChoice
+import all CslibFrontier.Computability.WordRAM.Trace.NativeJobMass
 import all CslibFrontier.Computability.WordRAM.Trace.NativeJobPrefix
 import all CslibFrontier.Computability.WordRAM.Trace.JobIssuance
 import CslibFrontier.Computability.WordRAM.RegisterFrame
@@ -166,7 +167,7 @@ private theorem run_singleton {T : ℕ} (param : ι ≃ Fin h) (target seed : In
   have hcode : Program.Contains (program tail) 2 (((singletonCode q).assemble 2).map .native) := by
     simpa only [program, List.length_cons, List.length_nil, Nat.zero_add] using
       (dispatchAfter_contains_front (prologue q) tail).append_left.append_right
-  rw [nativeJobs_assemble_prefix (T := T) hr hcode (fun z hz => by
+  rw [Jobs.nativeJobs_assemble_prefix (T := T) hr hcode (fun z hz => by
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hz
       omega), pure_bind]
   have hh := fetch_halt tail

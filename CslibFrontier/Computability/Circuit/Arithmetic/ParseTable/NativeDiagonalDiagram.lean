@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyCapacity
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeFreeDiagramWindow
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedBoundaryColumn
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedColumnResources
@@ -23,6 +24,8 @@ dimensions. Only its input memory depends on those choices.
 -/
 
 public section
+
+open Cslib.WordRAM.RegisterTrace.Compiler.Butterfly (laneBits capacity_laneBits)
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
@@ -153,19 +156,19 @@ theorem diagonal_freeDiagram_fits {n R links free sz wc U high low : ℕ}
       2 ^ (high + low)) :
     4 * (links + free) ≤ R * (2 * n - 1) * 6 ∧
     pathTicks wc sz n (2 * n - 1) R (links + free) ≤ U ∧
-    ∃ hlen : adviceLength sz n (2 * n - 1) R ≤ 2 ^ wc,
+    ∃ hlen : (NativeVerifier.packedLayout sz n (2 * n - 1) R).leaves ≤ 2 ^ wc,
       ∀ {L : ℕ}, L ≤ R * (2 * n - 1) → ∀ m : Param (n * 2) sz n → Fin (L + 1),
         let ν := codedExponent m
         (∀ a, Fits wc (ν a)) ∧
-        ∃ hb : ∀ a, Fits wc (freeDiagramInput wc (2 * n - 1) F ν a),
-          (literalAdvice _ hlen (freeDiagramInput wc (2 * n - 1) F ν) hb).length + U ≤
+        ∃ hb : ∀ a, Fits wc (freeDiagramInput (2 * n - 1) F ν a),
+          (literalAdvice _ hlen (freeDiagramInput (2 * n - 1) F ν) (fun a _ => hb a)).length + U ≤
             2 ^ (high + low) := by
   have hspan : counterSpan (n * 2) sz n ≤ columnParameterBudget (sz + n + wc) := by
     rw [counterSpan_eq_card]
     exact card_signedColumnParam_le (by omega) (by omega)
   have hlen := (adviceLength_bounds wc sz n (2 * n - 1) R (links + free)).1
-  refine ⟨F.endpoint_tape_le hn, (free_pathTicks_le F wc sz hn).trans (by omega),
-    (hspace.of_le (show adviceLength sz n (2 * n - 1) R ≤ _ by omega)).le, ?_⟩
+  refine ⟨F.endpoint_tape_le, (free_pathTicks_le F wc sz hn).trans (by omega),
+    (hspace.of_le (hlen.trans (by omega))).le, ?_⟩
   intro L hL m ν
   have hq : ∀ a, Fits wc (ν a) := by
     intro a
@@ -174,7 +177,7 @@ theorem diagonal_freeDiagram_fits {n R links free sz wc U high low : ℕ}
     exact hspace.of_le ((Nat.le_of_lt_succ (m a).isLt).trans (by omega))
   refine ⟨hq, freeDiagramInput_fits wc _ F ν (hspace.of_le (by omega))
     (hspace.of_le (by omega)) (hspace.of_le (by omega)) (hspace.of_le (by omega)) hq, ?_⟩
-  simp only [literalAdvice, List.length_ofFn, adviceLength]
+  simp only [literalAdvice, List.length_ofFn, NativeVerifier.packedLayout]
   omega
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob

@@ -8,9 +8,11 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Init
-import CslibFrontier.Computability.Languages.Code.RegularOutfix
+import CslibFrontier.Computability.Languages.Code.RegularFinite
+import CslibFrontier.Computability.Languages.Code.RegularIntercode
 import CslibFrontier.Computability.Languages.Code.RegularSemaphore
-import CslibFrontier.Computability.Languages.Code.RegularSolid
+meta import CslibFrontier.Computability.Languages.Code.RegularFinite
+meta import CslibFrontier.Computability.Languages.Code.RegularIntercode
 meta import CslibFrontier.Computability.Languages.Code.RegularOutfix
 meta import CslibFrontier.Computability.Languages.Code.RegularSemaphore
 meta import CslibFrontier.Computability.Languages.Code.RegularSolid
@@ -19,11 +21,16 @@ meta import CslibFrontier.Computability.Languages.Code.RegularSolid
 # Executable checks for the regular-language code-property decision procedures
 
 Runs the decision procedures of `CslibFrontier.Computability.Languages.Code.RegularOutfix`,
-`RegularSemaphore` and `RegularSolid` (Jürgensen–Konstantinidis, Table 9.1) on two small DFAs over
-`Bool`: one accepting `0*1`, a right semaphore code that is neither s-infix nor solid; one
-accepting `{1}`, which is solid and uniform but not a semaphore code; one accepting `10*`, a left
-semaphore code that is not p-infix; one accepting `{0, 01, 10}`, which is neither overlap-free
-nor a `4`-ps-code; and one accepting `{01, 10}`, which is infix-free but not comma-free.
+`RegularSemaphore`, `RegularSolid`, `RegularIntercode` and `RegularFinite`
+(Jürgensen–Konstantinidis, Table 9.1) on
+small DFAs over `Bool`: one accepting `0*1`, a right semaphore code that is neither s-infix nor
+solid; one accepting `{1}`, which is solid and uniform but not a semaphore code; one accepting
+`10*`, a left semaphore code that is not p-infix; one accepting `{0, 01, 10}`, which is neither
+overlap-free nor a `4`-ps-code; one accepting `{01, 10}`, which is infix-free but not comma-free
+and not an intercode of any index (`(01)ⁿ⁺¹ = 0 (10)ⁿ 1`); and one accepting `{0, 1101011}`, an
+intercode of index `2` that is not comma-free; and one accepting `{01, 0010}`, an outfix code
+that is not a `p₂`-, `s₂`-, `i₂`- or `o₂`-code (`0010 = 0·0·1·0`). The `n`-code procedure for
+finite languages runs on `{0, 01, 10}`, a `2`-code that is not a `3`-code (`0·10 = 01·0`).
 -/
 
 set_option linter.privateModule false
@@ -100,5 +107,61 @@ instance : DecidablePred (· ∈ oneTen.accept) :=
 
 #guard decide (IsInfixFree oneTen.accepts)
 #guard !decide (IsCommaFree oneTen.accepts)
+#guard !decide (IsIntercode 1 oneTen.accepts)
+#guard !decide (IsIntercode 2 oneTen.accepts)
+#guard !decide (IsIntercode 3 oneTen.accepts)
+
+#guard decide (IsIntercode 0 single.accepts)
+#guard decide (IsIntercode 2 single.accepts)
+#guard !decide (IsIntercode 0 zeroStarOne.accepts)
+
+/-- A DFA for `{0, 1101011}`: state `1` is `0`, states `2`–`8` read `1101011` (state `8`
+accepts), and `9` is a sink. -/
+def zeroOrWord : DFA Bool (Fin 10) :=
+  ⟨fun q b => match q.val, b with
+    | 0, false => 1 | 0, true => 2 | 2, true => 3 | 3, false => 4 | 4, true => 5
+    | 5, false => 6 | 6, true => 7 | 7, true => 8 | _, _ => 9, 0, {1, 8}⟩
+
+instance : DecidablePred (· ∈ zeroOrWord.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 1 ∨ q = 8))
+
+#guard !decide (IsCommaFree zeroOrWord.accepts)
+#guard !decide (IsIntercode 1 zeroOrWord.accepts)
+#guard decide (IsIntercode 2 zeroOrWord.accepts)
+#guard decide (IsIntercode 3 zeroOrWord.accepts)
+
+#guard decide (IsHypercode single.accepts)
+#guard decide (IsHypercode oneTen.accepts)
+#guard !decide (IsHypercode zeroOneTen.accepts)
+#guard !decide (IsHypercode zeroStarOne.accepts)
+
+/-- A DFA for `{01, 0010}`: states `1`–`5` are `0`, `01`, `00`, `001`, `0010`, and `6` is a
+sink. -/
+def zeroOneOrWord : DFA Bool (Fin 7) :=
+  ⟨fun q b => match q.val, b with
+    | 0, false => 1 | 1, true => 2 | 1, false => 3 | 3, true => 4 | 4, false => 5
+    | _, _ => 6, 0, {2, 5}⟩
+
+instance : DecidablePred (· ∈ zeroOneOrWord.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 2 ∨ q = 5))
+
+#guard decide (IsOutfixFree zeroOneOrWord.accepts)
+#guard !decide (IsHypercode zeroOneOrWord.accepts)
+
+#guard decide (IsAntichain (PShuffle 2) oneTen.accepts)
+#guard decide (IsAntichain (SShuffle 2) oneTen.accepts)
+#guard decide (IsAntichain (IShuffle 2) oneTen.accepts)
+#guard decide (IsAntichain (OShuffle 2) oneTen.accepts)
+#guard !decide (IsAntichain (PShuffle 2) zeroOneOrWord.accepts)
+#guard !decide (IsAntichain (SShuffle 2) zeroOneOrWord.accepts)
+#guard !decide (IsAntichain (IShuffle 2) zeroOneOrWord.accepts)
+#guard !decide (IsAntichain (OShuffle 2) zeroOneOrWord.accepts)
+#guard !decide (IsAntichain (PShuffle 2) zeroStarOne.accepts)
+#guard !decide (IsAntichain (OShuffle 3) zeroStarOne.accepts)
+
+#guard decide (IsNCode 2 (({[false], [false, true], [true, false]} : Finset (List Bool)) :
+  Set (List Bool)))
+#guard !decide (IsNCode 3 (({[false], [false, true], [true, false]} : Finset (List Bool)) :
+  Set (List Bool)))
 
 end CslibFrontierTests.RegularCodeProperties

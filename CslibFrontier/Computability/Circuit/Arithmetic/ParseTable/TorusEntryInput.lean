@@ -25,7 +25,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.TorusEntryInput
 
-open FiniteField.Laurent
+open Cslib.ForMathlib.FiniteField.Laurent
 
 open Cslib.BitString Cslib.WordRAM CartierRow
 

@@ -118,8 +118,7 @@ private theorem replace_slotPosition (a : Dart (Fin n) (Fin k → ZMod 2) (BitSt
   have raw : relativeArcNumber n j r 0 (base, mask, slot, tag, rest) =
       arcNumber n d (shrinkBits j r) (base,
         (readShrinkLane j r).symm (mask, slot, tag, rest)) := by
-    change arcNumber _ _ _ (base, (readShrinkLane j r).symm (mask, slot, tag, rest + 0)) = _
-    rw [add_zero]
+    exact relativeArcNumber_zero (base, mask, slot, tag, rest)
   have low : (bundleNumber n j r b).val % 2 ^ r = (equivFin r (laneCoord v)).val := by
     change ((equivFin r (laneCoord v)).val + 2 ^ r * _) % 2 ^ r = _
     simp [Nat.mod_eq_of_lt (equivFin r (laneCoord v)).isLt]

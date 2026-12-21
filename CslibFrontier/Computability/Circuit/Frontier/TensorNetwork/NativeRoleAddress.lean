@@ -7,6 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+import CslibFrontier.Computability.WordRAM.ExactNotation
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPositionNumber
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRoleOwners
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.Call
@@ -176,7 +178,7 @@ theorem exec {w limit p : ℕ} (x : Data 33) (m : step.geometry.Motif) (siteLabe
     (alloc : T.Allocated n (2 ^ j) limit) (graph : T.Holds step x.mem) (fits : Fits w limit)
     (pFit : Fits w (p + 2)) (sourceFit : Fits w (arcCount n j r))
     (oldFit : Fits w (n * 2 ^ shrinkBits j r))
-    (childFit : Fits w (n * 2 ^ tagBits (2 ^ j) * 2 ^ r)) :
+    (_childFit : Fits w (n * 2 ^ tagBits (2 ^ j) * 2 ^ r)) :
     ∃ y, ExecWithin w code x y 65 ∧ y.mem = x.mem ∧ y.regs result =
       (step.slotPositionNumber (step.geometry.roleSite step.layout m siteLabel)).val := by
   let a := step.motifArc m
@@ -214,8 +216,8 @@ theorem exec {w limit p : ℕ} (x : Data 33) (m : step.geometry.Motif) (siteLabe
   have argMem : u.mem = x.mem := um.trans zm
   have tables : T.Holds step (u.comap bank).mem := argMem.symm ▸ graph
   obtain ⟨y, native, ⟨same, owner⟩, _⟩ := ExecWithin.rename_post (Fin.castAdd_injective 18 15)
-    (NativeOwner.lookup_layout_exec T step rLayout (u.comap bank) pos fresh alloc tables fits
-      oldFit childFit)
+    (NativeOwner.lookup_layout_exec T step rLayout (u.comap bank) (site numbered) fresh
+      alloc tables fits oldFit)
   have address := congrArg Fin.val (step.roleSite_owner m siteLabel)
   exact ⟨y, fetchRun.seq (choose.seq native), same.trans argMem, owner.trans address.symm⟩
 

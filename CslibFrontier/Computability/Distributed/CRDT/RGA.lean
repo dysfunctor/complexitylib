@@ -745,7 +745,7 @@ private theorem idxOf_filter_lt_of_lt {γ : Type*} [DecidableEq γ]
     (ha : a ∈ l) (hb : b ∈ l) (hpa : p a = true) (hpb : p b = true)
     (hlt : l.idxOf a < l.idxOf b) :
     (l.filter p).idxOf a < (l.filter p).idxOf b := by
-  obtain ⟨idx, hval, hmono⟩ := List.filter_strictMono_indices l p
+  obtain ⟨idx, hval, hmono⟩ := Cslib.ForMathlib.List.filter_strictMono_indices l p
   have hfa : (l.filter p).idxOf a < (l.filter p).length :=
     List.idxOf_lt_length_of_mem (List.mem_filter.mpr ⟨ha, hpa⟩)
   have hfb : (l.filter p).idxOf b < (l.filter p).length :=
@@ -770,7 +770,7 @@ private theorem toList_getElem?_idxOf {s : RGAState P α} (hwf : s.WellFormed)
     intro x hx
     obtain ⟨cx, hcx⟩ := hwf.cell_some x ((mem_toVertexList_iff hwf x).mp (List.mem_filter.mp hx).1)
     simp [hcx]
-  rw [toList, List.getElem?_filterMap_of_forall_isSome hall,
+  rw [toList, Cslib.ForMathlib.List.getElem?_filterMap_of_forall_isSome hall,
     List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem hvis), List.getElem_idxOf]
   simp [hcell]
 

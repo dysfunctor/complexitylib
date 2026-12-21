@@ -7,48 +7,47 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkRefresh
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRelativeArcOrder
-import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.Binary.Append
+import CslibFrontier.Foundations.Data.Fin.Prod
 
 /-!
-# Physical ordinal and width formulas for the numbered degree refresh
+# Physical ordinal and route formulas for the numbered degree refresh
 
 Each external wire groups the consecutive old source-port words. Dropping the
 low consumed port bits from one preceding route word yields its new target.
 The local routes come from the public port rotation and padding template.
+
+## Main results
+
+* `exists_restoredDart_decode` splits any output ordinal into its vertex, port, slot and suffix.
+* `externalRoute_word` computes the new external route from any old representative.
+* `localRoute_word` computes an internal or padding route using a single block template.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
 
 open BitString PortRefresh RotationMap ShrinkVertexStep
 
-variable {n p r restored pad : ℕ} {D : Type}
+variable {n p r restored pad : ℕ} {D : Type*}
 
 /-- Number of one source position with the port absorbed into its base. -/
-def positionWord (a : Fin n × Fin (2 ^ p)) (g : BitString r) : ℕ :=
+@[expose] def positionWord (a : Fin n × Fin (2 ^ p)) (g : BitString r) : ℕ :=
   (finProdFinEquiv a).val * 2 ^ r + (equivFin r g).val
 
 /-- Original physical wire in the bundle at a fixed suffix and source-port index. -/
-def oldDart (a : Fin n × Fin (2 ^ p)) (g : BitString r) (sourcePort : Fin (2 ^ p)) :
+@[expose] def oldDart (a : Fin n × Fin (2 ^ p)) (g : BitString r) (sourcePort : Fin (2 ^ p)) :
     Arc n (2 ^ p) (p + r) :=
   (a, (portSplit p r).symm (sourcePort, g))
 
-private theorem port_value (sourcePort : Fin (2 ^ p)) (g : BitString r) :
-    (equivFin (p + r) ((portSplit p r).symm (sourcePort, g))).val =
-      sourcePort.val + 2 ^ p * (equivFin r g).val := by
-  change (equivFin _ (Fin.append ((equivFin p).symm sourcePort) g)).val = _
-  rw [← lsbValue_ofFn, List.ofFn_fin_append, lsbValue_append, List.length_ofFn,
-    lsbValue_ofFn, lsbValue_ofFn, Equiv.apply_symm_apply]
-
-/-- The old widths of one external wire occupy a consecutive physical interval. -/
+/-- The old wire numbers of one external wire occupy a consecutive physical interval. -/
 theorem oldDart_word (a : Fin n × Fin (2 ^ p)) (g : BitString r) (port : Fin (2 ^ p)) :
     (arcNumber _ _ _ (oldDart a g port)).val = positionWord a g * 2 ^ p + port.val := by
-  change (equivFin _ ((portSplit p r).symm (port, g))).val +
+  change (equivFin _ (Fin.append ((equivFin p).symm port) g)).val +
     2 ^ (p + r) * (finProdFinEquiv a).val = _
-  rw [port_value, pow_add]
+  rw [val_equivFin_append, Equiv.apply_symm_apply, pow_add]
   unfold positionWord
   ring
 
@@ -63,38 +62,26 @@ theorem oldDart_dropPort (e : Arc n (2 ^ p) (p + r)) :
     Nat.div_eq_of_lt port.isLt, Nat.add_zero]
 
 /-- The actual numbered dart after absorbing the port prefix. -/
-def restoredDart (slots : Slot D pad ≃ Fin restored) (a : Fin n × Fin (2 ^ p))
+@[expose] def restoredDart (slots : Slot D pad ≃ Fin restored) (a : Fin n × Fin (2 ^ p))
     (g : BitString r) (slot : Slot D pad) : Arc (n * 2 ^ p) restored r :=
   ((finProdFinEquiv a, slots slot), g)
 
 /-- A numbered restored arc is a packed vertex and its restored slot, followed by the suffix. -/
-theorem restoredDart_word (slots : Slot D pad ≃ Fin restored)
+private theorem restoredDart_word (slots : Slot D pad ≃ Fin restored)
     (a : Fin n × Fin (2 ^ p)) (g : BitString r) (slot : Slot D pad) :
     (arcNumber _ _ _ (restoredDart slots a g slot)).val =
       ((finProdFinEquiv a).val * restored + (slots slot).val) * 2 ^ r + (equivFin r g).val := by
   change (equivFin r g).val + 2 ^ r * ((slots slot).val + restored * (finProdFinEquiv a).val) = _
   ring
 
-private theorem pair_decode {m d : ℕ} (a : Fin m) (b : Fin d) :
-    (finProdFinEquiv (a, b)).val / d = a.val ∧
-      (finProdFinEquiv (a, b)).val % d = b.val := by
-  have back := finProdFinEquiv.symm_apply_apply (a, b)
-  exact ⟨congrArg (fun z => z.1.val) back, congrArg (fun z => z.2.val) back⟩
-
-/-- The packed base splits into the preceding base vertex and the absorbed port. -/
-theorem packedBase_decode (x : Fin n) (port : Fin (2 ^ p)) :
-    let word := (finProdFinEquiv (x, port)).val
-    word / 2 ^ p = x.val ∧ word % 2 ^ p = port.val := by
-  exact pair_decode x port
-
 /-- Decode the retained lane, local slot and vertex from the numbered restored arc. -/
-theorem restoredDart_decode (slots : Slot D pad ≃ Fin restored)
+private theorem restoredDart_decode (slots : Slot D pad ≃ Fin restored)
     (a : Fin n × Fin (2 ^ p)) (g : BitString r) (slot : Slot D pad) :
     let i := (arcNumber _ _ _ (restoredDart slots a g slot)).val
     i / 2 ^ r / restored = (finProdFinEquiv a).val ∧
       i / 2 ^ r % restored = (slots slot).val ∧ i % 2 ^ r = (equivFin r g).val := by
-  obtain ⟨div, rem⟩ := pair_decode (finProdFinEquiv (finProdFinEquiv a, slots slot)) (equivFin r g)
-  obtain ⟨node, slotAt⟩ := pair_decode (finProdFinEquiv a) (slots slot)
+  obtain ⟨div, rem, node, slotAt, _⟩ :=
+    PlacementTable.Tables.arcNumber_coordinates (finProdFinEquiv a, slots slot) g
   exact ⟨(congrArg (· / restored) div).trans node, (congrArg (· % restored) div).trans slotAt, rem⟩
 
 /-- Every dense output ordinal decodes to one vertex, port, slot and suffix.
@@ -112,17 +99,17 @@ theorem exists_restoredDart_decode (slots : Slot D pad ≃ Fin restored)
   subst i
   exact ⟨v, port, s, g, ord.symm_apply_apply _, restoredDart_decode slots _ _ _⟩
 
-/-- Assemble the restored external route from the old lane-zero route word. -/
-def liftRouteWord (p r restored external old : ℕ) : ℕ :=
+/-- Assemble the restored external route from the old route word. -/
+@[expose] def liftRouteWord (p r restored external old : ℕ) : ℕ :=
   let packed := old / 2 ^ p
   (packed / 2 ^ r * restored + external) * 2 ^ r + packed % 2 ^ r
 
-variable (L : Level n (2 ^ p) (p + r))
+variable {D : Type} (L : Level n (2 ^ p) (p + r))
   (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)
   (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin restored)
 
 /-- The external route keeps the preceding base dart and suffix, with one fixed restored slot. -/
-theorem restoredRoute_external (a : Fin n × Fin (2 ^ p)) (g : BitString r) :
+private theorem restoredRoute_external (a : Fin n × Fin (2 ^ p)) (g : BitString r) :
     (L.refresh ports hn nl slots).route (restoredDart slots a g (.inl ())) =
       restoredDart slots (L.base a) (g + sndBits (L.shift a)) (.inl ()) :=
   L.refresh_route ports hn nl slots (a, .inl ()) g
@@ -143,24 +130,21 @@ theorem externalRoute_word (a : Fin n × Fin (2 ^ p)) (g : BitString r) (port : 
     (slots (.inl ())).val) * 2 ^ r + positionWord (L.base a) (g + sndBits (L.shift a)) % 2 ^ r
   let s := equivFin r (g + sndBits (L.shift a))
   let b := finProdFinEquiv (L.base a)
-  have div : positionWord (L.base a) (g + sndBits (L.shift a)) / 2 ^ r = b.val := by
-    change (b.val * 2 ^ r + s.val) / 2 ^ r = _
-    rw [Nat.mul_comm b.val, Nat.mul_add_div (Nat.two_pow_pos r), Nat.div_eq_of_lt s.isLt,
-      Nat.add_zero]
-  have mod : positionWord (L.base a) (g + sndBits (L.shift a)) % 2 ^ r = s.val := by
-    change (b.val * 2 ^ r + s.val) % 2 ^ r = _
-    rw [Nat.mul_comm b.val, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt s.isLt]
-  rw [div, mod]
+  have packed : positionWord (L.base a) (g + sndBits (L.shift a)) =
+      (finProdFinEquiv (b, s)).val := by
+    change b.val * 2 ^ r + s.val = s.val + 2 ^ r * b.val
+    ac_rfl
+  rw [packed, finProdFinEquiv_val_div, finProdFinEquiv_val_mod]
 
 /-- The one-block local destination in the restored slot order. -/
-def localRoute (port : Fin (2 ^ p)) : (D ⊕ Fin pad) → Fin (2 ^ p) × Slot D pad
+private def localRoute (port : Fin (2 ^ p)) : (D ⊕ Fin pad) → Fin (2 ^ p) × Slot D pad
   | .inl edge =>
     let (dest, returnEdge) := ports.rot (port, edge)
     (dest, .inr (.inl returnEdge))
   | .inr padding => (finRotate (2 ^ p) port, .inr (.inr padding))
 
 /-- The internal and dummy arcs follow the fixed local template on every copied block. -/
-theorem restoredRoute_local (x : Fin n) (port : Fin (2 ^ p)) (g : BitString r)
+private theorem restoredRoute_local (x : Fin n) (port : Fin (2 ^ p)) (g : BitString r)
     (slot : D ⊕ Fin pad) :
     let (dest, ret) := localRoute ports port slot
     (L.refresh ports hn nl slots).route (restoredDart slots (x, port) g (.inr slot)) =
@@ -208,42 +192,5 @@ theorem localRoute_word (x : Fin n) (port : Fin (2 ^ p)) (g : BitString r)
   change (((localRoute ports port slot).fst.val + 2 ^ p * x.val) * restored +
       (slots (localRoute ports port slot).snd).val) * 2 ^ r + (equivFin r g).val = _
   ring
-
-variable {K : Type} [Field K]
-  (N : L.Network K) (t : (plan L N).PortTerm (G := ports) (K := K))
-
-/-- The refreshed external width is the sum of the exact old physical source widths. -/
-theorem restoredWidth_external (a : Fin n × Fin (2 ^ p)) (g : BitString r) :
-    (termNetwork L N hn nl slots t).width (restoredDart slots a g (.inl ())) =
-      ∑ port : Fin (2 ^ p), N.width (oldDart a g port) := by
-  obtain ⟨x, j⟩ := a
-  let e := (((x, g), j), (.inl () : Slot D pad))
-  change ((plan L N).slotWidth t.width) ((output L ports hn nl slots).edges.symm
-    ((output L ports hn nl slots).edges e)) = _
-  rw [Equiv.symm_apply_apply]
-  rfl
-
-/-- The selected internal width uses the actual admitted header dimensions and raw payload. -/
-theorem restoredWidth_internal (x : Fin n) (port : Fin (2 ^ p)) (g : BitString r) (edge : D) :
-    (termNetwork L N hn nl slots t).width
-      (restoredDart slots (x, port) g (.inr (.inl edge))) =
-      (t.template (x, g)).copies * (t.template (x, g)).headerWidth +
-        (t.template (x, g)).payload (port, edge) := by
-  let e := (((x, g), port), (.inr (.inl edge) : Slot D pad))
-  change ((plan L N).slotWidth t.width) ((output L ports hn nl slots).edges.symm
-    ((output L ports hn nl slots).edges e)) = _
-  rw [Equiv.symm_apply_apply]
-  exact (t.template (x, g)).width_eq (port, edge)
-
-/-- All physical dummy arcs still have zero width. -/
-theorem restoredWidth_padding (x : Fin n) (port : Fin (2 ^ p)) (g : BitString r)
-    (padding : Fin pad) :
-    (termNetwork L N hn nl slots t).width
-      (restoredDart slots (x, port) g (.inr (.inr padding))) = 0 := by
-  let e := (((x, g), port), (.inr (.inr padding) : Slot D pad))
-  change ((plan L N).slotWidth t.width) ((output L ports hn nl slots).edges.symm
-    ((output L ports hn nl slots).edges e)) = _
-  rw [Equiv.symm_apply_apply]
-  rfl
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering

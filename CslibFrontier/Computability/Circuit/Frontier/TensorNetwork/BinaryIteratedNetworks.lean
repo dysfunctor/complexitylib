@@ -210,7 +210,7 @@ theorem VertexIteration.MatchesWords.annotated {v : B.Valid} {r t n : ℕ}
 
 /-- The empty iteration accepts its single empty tape. -/
 def emptyDecoder : SelectionDecoder Unit Unit :=
-  ⟨id, some, fun _ => rfl, fun _ _ eq => (Option.some.inj eq).symm⟩
+  ⟨id, some, fun _ _ => by simp⟩
 
 /-- Every visited block uses the same weighted decision certificate that the physical
 block machine consumes. Only its admitted output determines the next subtree. -/

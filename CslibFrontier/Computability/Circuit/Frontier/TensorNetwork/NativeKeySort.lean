@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryP
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Cslib.Foundations.Data.Fin.Tuple
+import Mathlib.Tactic.FinCases
 
 /-!
 # Running a native key scan and stable sort in the same memory
@@ -18,6 +19,12 @@ import Cslib.Foundations.Data.Fin.Tuple
 The fixed scan produces two-word key/source records at the old frontier.
 A disjoint register bank reserves those records and executes the compiled
 counting sort. Each group has its prescribed uniform size.
+
+## Main results
+
+* `initial_bounded` extends boundedness to the extra registers.
+* `exists_builder` preserves the input keys, gives the two-sided memory frame and
+  identifies the source at each rank in each destination group.
 -/
 
 public section
@@ -36,6 +43,7 @@ private abbrev tmp {R k : ℕ} : Fin (2 + k + 1) → Fin (Registers R k) := Fin.
 
 /-- The allocation frontier after building the lists. -/
 abbrev frontier {R k : ℕ} : Fin (Registers R k) := ⟨R + 5, by dsimp [Registers]; omega⟩
+
 /-- The base address returned by the sort. -/
 abbrev output {R k : ℕ} : Fin (Registers R k) := ⟨R + 6, by dsimp [Registers]; omega⟩
 
@@ -60,13 +68,11 @@ private theorem initial_args {R k src dst base : ℕ} (start : Data R) (i : Fin 
       countingSortArgsWords ⟨dst, src, 2, 0, base⟩ i := by
   simp [initial, args, high, Fin.append_right, Fin.append_left]
 
-private theorem initial_bounded {R w k src dst base : ℕ} (start : Data R)
+/-- A bounded scan state extends to a bounded state for the combined program. -/
+theorem initial_bounded {R w k src dst base : ℕ} (start : Data R)
     (bounded : start.Bounded w)
-    (two : Fits w 2) (fits : Fits w (base + 2 * src + dst + 2 * src)) :
+    (two : Fits w 2) (hsrc : Fits w src) (hdst : Fits w dst) (hbase : Fits w base) :
     (initial k src dst base start).Bounded w := by
-  have hbase := fits.of_le (show base ≤ _ by omega)
-  have hsrc := fits.of_le (show src ≤ _ by omega)
-  have hdst := fits.of_le (show dst ≤ _ by omega)
   refine ⟨fun z => ?_, bounded.2⟩
   refine Fin.addCases (fun i => ?_) (fun i => ?_) z
   · simpa only [initial, Fin.append_left] using bounded.1 i
@@ -76,7 +82,7 @@ private theorem initial_bounded {R w k src dst base : ℕ} (start : Data R)
     · simpa only [initial, Fin.append_right] using fits_zero w
 
 /-- The counting sort retains the key words and frames both sides of its scan and output. -/
-theorem exists_builder_with_keys_framed {R : ℕ} (scan : Code .exact R) (L : ℕ) :
+theorem exists_builder {R : ℕ} (scan : Code .exact R) (L : ℕ) :
     ∃ (k C : ℕ) (code : Code .exact (Registers R k)), ∀ {src dst q w base : ℕ}
       (owner : Fin src → Fin dst) (regular : ∀ v, Nat.card {u // owner u = v} = q) (start : Data R),
       start.Bounded w → Fits w 2 → Fits w (base + 2 * src + dst + 2 * src) →
@@ -101,10 +107,10 @@ theorem exists_builder_with_keys_framed {R : ℕ} (scan : Code .exact R) (L : �
   refine ⟨k, L + 4 + 10 * C, .seq (scan.rename scanBank) (.seq (reserve R k) sorting), ?_⟩
   intro src dst q w base owner regular start bound two fits runScan
   let x := initial k src dst base start
-  have hx : x.Bounded w := initial_bounded start bound two fits
+  have hx : x.Bounded w := initial_bounded start bound two
+    (fits.of_le (by omega)) (fits.of_le (by omega)) (fits.of_le (by omega))
   let d : CountingSortArgs := ⟨dst, src, 2, 0, base⟩
   have space : Fits w (base + 2 * src) := fits.of_le (by omega)
-  have sizes : Fits w dst := fits.of_le (by omega)
   have eq : x.comap scanBank = start := initial_scan start
   rw [← eq] at runScan
   have scanInj : Function.Injective (@scanBank R k) := Fin.castAdd_injective ..
@@ -123,14 +129,14 @@ theorem exists_builder_with_keys_framed {R : ℕ} (scan : Code .exact R) (L : �
   have bb := reserveRun.bounded (ha.bounded hx)
   have inregs : b.regs ∘ args = countingSortArgsWords d := by
     funext i
-    change Function.update (Function.update a.regs frontier (src + src)) frontier
-      (base + (src + src)) (args i) = _
-    rw [Function.update_of_ne (separate i), Function.update_of_ne (separate i), arg]
+    change b.regs (args i) = _
+    unfold b
+    rw [Data.set_regs, Function.update_of_ne (separate i),
+      Data.set_regs, Function.update_of_ne (separate i), arg]
   let s := memoryState frontier b
   have front : s.frontier = base + 2 * src := by
-    change Function.update (Function.update a.regs frontier (src + src)) frontier
-      (base + (src + src)) frontier = _
-    simp [two_mul]
+    change b.regs frontier = _
+    simp [b, two_mul]
   have hs : HoldsRecords 2 base (rows owner) s.mem := held
   have keys := (holdsRecords_rows_iff owner).mp hs
   have ft := sort_spec owner (wellFormed_memoryState bb) regular hs (le_of_eq front.symm)
@@ -176,49 +182,12 @@ theorem exists_builder_with_keys_framed {R : ℕ} (scan : Code .exact R) (L : �
         ft.validHistory ready).trans (protect z (.inr (by omega)))
   · intro i
     rw [ym]
-    have before : base + 2 * i.val < s.frontier := by rw [front]; have := i.isLt; omega
+    have before : base + 2 * i.val < s.frontier := by
+      rw [front]
+      exact Nat.add_lt_add_left (Nat.mul_lt_mul_of_pos_left i.isLt (by decide)) _
     exact (ft.modifies.mem_eq_of_not_mem before (by simp)).trans (keys i).1
   · intro v h
     rw [ym, outputEq]
     exact read v h
-
-/-- The counting sort preserves the original key words as well as writing the grouped rows. -/
-theorem exists_builder_with_keys {R : ℕ} (scan : Code .exact R) (L : ℕ) :
-    ∃ (k C : ℕ) (code : Code .exact (Registers R k)), ∀ {src dst q w base : ℕ}
-      (owner : Fin src → Fin dst) (regular : ∀ v, Nat.card {u // owner u = v} = q) (start : Data R),
-      start.Bounded w → Fits w 2 → Fits w (base + 2 * src + dst + 2 * src) →
-      (∃ y, ExecWithin w scan start y (L * src + 2) ∧ HoldsRecords 2 base (rows owner) y.mem ∧
-        ∀ z, z < base ∨ base + 2 * src ≤ z → y.mem z = start.mem z) →
-      ∃ y, ExecWithin w code (initial k src dst base start) y (C * (src + dst + 1)) ∧
-        y.regs output = base + 2 * src + dst ∧ y.regs frontier = base + 2 * src + dst + 2 * src ∧
-        (∀ z < base, y.mem z = start.mem z) ∧
-        (∀ i : Fin src, y.mem (base + 2 * i.val) = (owner i).val) ∧
-        ∀ (v : Fin dst) (h : Fin q), y.mem (y.regs output + 2 * (v.val * q + h.val) + 1) =
-          (sourceAt owner regular v h).val.val := by
-  obtain ⟨k, C, code, build⟩ := exists_builder_with_keys_framed scan L
-  refine ⟨k, C, code, ?_⟩
-  intro src dst q w base owner regular start fits two room scanRun
-  obtain ⟨y, run, atOut, atEnd, frame, keys, sorted⟩ :=
-    build owner regular start fits two room scanRun
-  exact ⟨y, run, atOut, atEnd, fun z low => frame z (.inl low), keys, sorted⟩
-
-/-- A fixed sorter extends any fixed scan. Its clock constant and added register count
-are chosen before the key map, graph dimensions, memory and word width. -/
-theorem exists_builder {R : ℕ} (scan : Code .exact R) (L : ℕ) :
-    ∃ (k C : ℕ) (code : Code .exact (Registers R k)), ∀ {src dst q w base : ℕ}
-      (owner : Fin src → Fin dst) (regular : ∀ v, Nat.card {u // owner u = v} = q) (start : Data R),
-      start.Bounded w → Fits w 2 → Fits w (base + 2 * src + dst + 2 * src) →
-      (∃ y, ExecWithin w scan start y (L * src + 2) ∧ HoldsRecords 2 base (rows owner) y.mem ∧
-        ∀ z, z < base ∨ base + 2 * src ≤ z → y.mem z = start.mem z) →
-      ∃ y, ExecWithin w code (initial k src dst base start) y (C * (src + dst + 1)) ∧
-        y.regs output = base + 2 * src + dst ∧ y.regs frontier = base + 2 * src + dst + 2 * src ∧
-        (∀ z < base, y.mem z = start.mem z) ∧
-        ∀ (v : Fin dst) (h : Fin q), y.mem (y.regs output + 2 * (v.val * q + h.val) + 1) =
-          (sourceAt owner regular v h).val.val := by
-  obtain ⟨k, C, p, build⟩ := exists_builder_with_keys scan L
-  refine ⟨k, C, p, ?_⟩
-  intro src dst q w base owner regular x bound two room scanRun
-  obtain ⟨y, run, addr, endAddr, frame, _, rows⟩ := build owner regular x bound two room scanRun
-  exact ⟨y, run, addr, endAddr, frame, rows⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeKeySort

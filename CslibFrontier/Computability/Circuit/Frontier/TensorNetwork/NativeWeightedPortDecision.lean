@@ -55,7 +55,7 @@ theorem run_decision {K D : Type} [Field K] [Fintype D] [DecidableEq D] (T : Blo
         obtain ⟨_, source, input⟩ := entry.root
         let W := middleBound T f
         let ecount := Fintype.card D
-        let decode := (SelectionDecoder.shrinking codec).pair fun k =>
+        let decode := codec.pair fun k =>
           SelectionDecoder.refresh (raw k)
         have mid (k b) : (M k).width b ≤ W :=
           (Nat.le_succ _).trans (widths f.cursor.widthBound input.bounded k b)
@@ -96,7 +96,7 @@ theorem run_decision {K D : Type} [Field K] [Fintype D] [DecidableEq D] (T : Blo
         have encoded : sel.words T = decode.write ⟨k, u⟩ :=
           Prod.ext rfl (funext fun x => funext fun edge => rows k u x edge)
         refine ⟨data.templates, fun b => ?_, data.routes, sel,
-          encoded.trans (decode.write_read _ _ hit), data.selected, data.terminal.widths,
+          encoded.trans ((decode.correct _ _).mp hit), data.selected, data.terminal.widths,
           data.terminal.routes, data.terminal.retained⟩
         exact (data.widths b).trans (congrArg (fun net => net.width b) (agrees k u).symm)
 

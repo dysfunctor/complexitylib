@@ -7,7 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRecordHistory
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexHistory
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkLocalRecords
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshLocalRecords
 
 /-!
 # Address families and transport through a single block
@@ -81,7 +83,7 @@ end ShrinkVertexHistory
 
 namespace BlockVertexHistory
 
-variable {D : Type} [Fintype D] {port d₀ pad r n : ℕ}
+variable {D : Type} {port d₀ pad r n : ℕ}
   {ports : RotationMap (Fin (2 ^ port)) D} {hn : 2 ≤ 2 ^ port}
   {nl : ∀ j i, ports.neighbor j i ≠ j} {slots : Slot D pad ≃ Fin d₀} {js : List ℕ}
   {A : Level n (2 ^ js.headD port) (laneBits port r js)}
@@ -93,12 +95,14 @@ variable {D : Type} [Fintype D] {port d₀ pad r n : ℕ}
 unique preceding position. -/
 def terminalRecords : RecordFamily (NumberedPosition (beforeRefresh js n * 2 ^ port) r) :=
   let middle := history.shrinking.terminalRecords old
-  let place := RefreshNumbering.vertices history.middle ports hn nl slots
+  let place := RefreshNumbering.vertices (beforeRefresh js n) port r
   {
     Address := fun v => ports.RefreshRecord pad (finProdFinEquiv.symm v.1).2 ⊕
       middle.Address (place.symm v)
     finite := by
       intro v
+      let : Fintype D := Fintype.ofInjective (fun i => slots (.inr (.inl i)))
+        (fun _ _ h => Sum.inl.inj (Sum.inr.inj (slots.injective h)))
       let := middle.finite (place.symm v)
       let := Finite.of_injective _
         (ports.refreshRecordOrder (finProdFinEquiv.symm v.1).2 (nl _) slots
@@ -137,17 +141,7 @@ def append (a : RecordTransfer A B first) (b : RecordTransfer B C last) :
     (a.recover mid.val m).map fun ⟨u, old⟩ =>
       ⟨⟨u.val, (congrArg last u.property).trans mid.property⟩, old⟩
   recover_embed u e := by
-    let lift (mid : {w // last w = last (first u)})
-        (origin : (x : {x // first x = mid.val}) × A.Address x.val) :
-        (x : {x // last (first x) = last (first u)}) × A.Address x.val :=
-      let ⟨x, old⟩ := origin
-      ⟨⟨x.val, (congrArg last x.property).trans mid.property⟩, old⟩
-    change (b.recover (last (first u)) (b.embed (first u) (a.embed u e))).bind
-      (fun ⟨mid, m⟩ => (a.recover mid.val m).map (lift mid)) = _
-    rw [b.recover_embed]
-    change (a.recover (first u) (a.embed u e)).map (lift ⟨first u, rfl⟩) = _
-    rw [a.recover_embed]
-    rfl
+    simp [b.recover_embed, a.recover_embed]
 
 /-- Read the old address at a given terminal vertex of its placement fiber. -/
 def embedAt (a : RecordTransfer A B first) (v : W) (u : {u // first u = v})
@@ -198,7 +192,7 @@ end ShrinkVertexHistory
 
 namespace BlockVertexHistory
 
-variable {D : Type} [Fintype D] {port d₀ pad r n : ℕ}
+variable {D : Type} {port d₀ pad r n : ℕ}
   {ports : RotationMap (Fin (2 ^ port)) D} {hn : 2 ≤ 2 ^ port}
   {nl : ∀ j i, ports.neighbor j i ≠ j} {slots : Slot D pad ≃ Fin d₀} {js : List ℕ}
   {A : Level n (2 ^ js.headD port) (laneBits port r js)}
@@ -208,18 +202,18 @@ variable {D : Type} [Fintype D] {port d₀ pad r n : ℕ}
 
 /-- Recover pre-refresh records through the unique previous vertex at the restored port. -/
 def refreshTransfer : RecordTransfer (history.shrinking.terminalRecords old)
-    (history.terminalRecords old) (RefreshNumbering.vertices history.middle ports hn nl slots) := by
-  let place := RefreshNumbering.vertices history.middle ports hn nl slots
-  refine {
+    (history.terminalRecords old) (RefreshNumbering.vertices (beforeRefresh js n) port r) :=
+  let place := RefreshNumbering.vertices (beforeRefresh js n) port r
+  {
     embed := fun u e => .inr ((place.symm_apply_apply u).symm ▸ e)
     recover := fun v a => match a with
       | .inl _ => none
       | .inr e => some ⟨⟨place.symm v, place.apply_symm_apply v⟩, e⟩
-    recover_embed := ?_ }
-  intro u a
-  apply congrArg some
-  apply Sigma.ext (Subtype.ext (place.symm_apply_apply u))
-  exact eqRec_heq (place.symm_apply_apply u).symm a
+    recover_embed := by
+      intro u a
+      apply congrArg some
+      apply Sigma.ext (Subtype.ext (place.symm_apply_apply u))
+      exact eqRec_heq (place.symm_apply_apply u).symm a }
 
 /-- Preserve exact addresses through the selected shrinking layouts and the refresh. -/
 def recordTransfer : RecordTransfer old (history.terminalRecords old) history.place :=

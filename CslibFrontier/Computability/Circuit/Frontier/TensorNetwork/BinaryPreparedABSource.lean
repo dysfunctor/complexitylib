@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPieceOffsets
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedCDSource
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkExteriorPlacement
@@ -20,6 +21,8 @@ same balanced slice of the old bundle's concatenation.
 -/
 
 public section
+
+open Cslib.ForMathlib.Fin
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.Geometry
 
@@ -153,7 +156,7 @@ local notation "tape" => step.abTape v N term m
 
 local notation "piece" => Prod.snd (term.order.motifOrder.symm m.motif)
 local notation "chunks" =>
-  fun i : Fin (3 * wires) => Fin.balancedBlockSize (BitString.FieldTape.extent (tape)) (3 * wires) i
+  fun i : Fin (3 * wires) => balancedBlockSize (BitString.FieldTape.extent (tape)) (3 * wires) i
 local notation "old" => term.order.demandAt wide m.motif
 
 omit [Field K] in
@@ -176,7 +179,7 @@ theorem abDemand_bit (partyEq : m.party = abParty outgoing) (b : Fin (targetWidt
   let arg := step.demandWord v N term (ContractionReads.actual _ _) h.1 m
   have fields :
       (⟨targetWidth old m.party, arg⟩ : PreparedWord) =
-      ⟨(chunks) piece, sliceAtWidth (chunks) (Fin.sum_balancedBlockSize (tape).extent (piece).pos)
+      ⟨(chunks) piece, sliceAtWidth (chunks) (sum_balancedBlockSize (tape).extent (piece).pos)
         ((tape).pack (oldWords)) piece⟩ := by
     change (⟨targetWidth old m.party,
       term.order.fieldsAt wide (srcField (extendArgs h.1))
@@ -193,7 +196,7 @@ theorem abDemand_bit (partyEq : m.party = abParty outgoing) (b : Fin (targetWidt
   let k : Fin ((chunks) piece) :=
     ⟨b.val, Nat.lt_of_lt_of_eq b.isLt (step.abDemand_width v N term m outgoing partyEq)⟩
   exact (transfer _ _ fields b k rfl).trans
-    (sliceAtWidth_apply (chunks) (Fin.sum_balancedBlockSize (tape).extent (piece).pos)
+    (sliceAtWidth_apply (chunks) (sum_balancedBlockSize (tape).extent (piece).pos)
       ((tape).pack (oldWords)) piece k)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

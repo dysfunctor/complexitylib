@@ -177,12 +177,12 @@ private theorem dispatch_core_matches (init : Data 12) (x : Data 19) (limit : �
           exact closeKeep he
 
 private theorem tape_core_prefix (n base input : ℕ) (cmds : List (Option Command))
-    (m : ℕ → ℕ) (hn : 4096 ≤ n) (hsep : input + 2 * cmds.length ≤ base)
+    (m : ℕ → ℕ) (hsep : input + 2 * cmds.length ≤ base)
     (hm : ∀ j < 2 * cmds.length, m (input + j) = (commandTape cmds)[j]?.getD 0)
     (i : ℕ) (hi : i ≤ cmds.length) :
     let x := initialTape n base input cmds.length m
     CoreMatches (initialWriter n base m) ((tapeData i x).comap tapeBank)
-      ((cmds.take i).foldl (slotAccept n.sqrt) (some ⟨[], none⟩)) := by
+      (scan n.sqrt ⟨[], none⟩ ((cmds.take i).filterMap id)) := by
   induction i with
   | zero =>
     change keepCore (((initialTape n base input cmds.length m).comap tapeBank).comap bank) =
@@ -198,9 +198,9 @@ private theorem tape_core_prefix (n base input : ℕ) (cmds : List (Option Comma
     let x := initialTape n base input cmds.length m
     let d := readPairData (tapeData i x)
     have he := feed_core_matches (initialWriter n base m) (tapeData i x) _ (ih hi'.le)
-    have hparse := tape_parser_prefix n base input cmds m hn hsep hm i hi'.le
+    have hparse := tape_parser_prefix n base input cmds m hsep hm i hi'.le
     have ha := feed_matches (tapeData i x) _ hparse
-    have hcap := fed_cap n base input cmds.length i m hn
+    have hcap := initialTape_fed_cap n base input cmds.length i m
     obtain ⟨htag, hpay⟩ := initialTape_next n base input cmds m hsep hm i hi'
     have hb : ∀ b, cmds[i] = some (.bit b) →
         (d.comap tapeBank).regs (bank Reg.payload) = b.toNat := by
@@ -209,21 +209,23 @@ private theorem tape_core_prefix (n base input : ℕ) (cmds : List (Option Comma
       rw [show d.regs (tapeBank (bank Reg.payload)) = commandPayload cmds[i] from hpay, he]
       rfl
     dsimp only
-    rw [tapeData_snoc, tapeStep_handler, List.take_succ_eq_append_getElem hi', List.foldl_append]
-    exact dispatch_core_matches _ (d.comap tapeBank) n.sqrt _ cmds[i] ha he hcap htag hb
+    rw [tapeData_snoc, tapeStep_handler, List.take_succ_eq_append_getElem hi',
+      List.filterMap_append, scan_append]
+    have h := dispatch_core_matches _ (d.comap tapeBank) n.sqrt _ cmds[i] ha he hcap htag hb
+    cases hc : cmds[i] <;> simpa [hc, slotAccept, scan] using h
 
 /-- On any successfully parsed public job tape, the native writer's final memory is the actual
 memory produced by the native record handlers for the decoded jobs, including on skipped slots. -/
 theorem initialTape_mem_of_decode (n base input : ℕ) (cmds : List (Option Command))
-    (m : ℕ → ℕ) (js : List (List Bool)) (hn : 4096 ≤ n)
+    (m : ℕ → ℕ) (js : List (List Bool))
     (hsep : input + 2 * cmds.length ≤ base)
     (hm : ∀ j < 2 * cmds.length, m (input + j) = (commandTape cmds)[j]?.getD 0)
     (hd : decode n.sqrt (cmds.filterMap id) = some js) :
     (tapeData cmds.length (initialTape n base input cmds.length m)).mem =
       (streamData js (initialWriter n base m)).mem := by
-  have h := tape_core_prefix n base input cmds m hn hsep hm cmds.length le_rfl
+  have h := tape_core_prefix n base input cmds m hsep hm cmds.length le_rfl
   dsimp only at h
-  rw [List.take_length, fold_slots, Option.bind_some] at h
+  rw [List.take_length] at h
   cases hp : scan n.sqrt ⟨[], none⟩ (cmds.filterMap id) with
   | none =>
     rw [decode, hp] at hd
@@ -244,7 +246,7 @@ theorem initialTape_mem_of_decode (n base input : ℕ) (cmds : List (Option Comm
 /-- One fixed initialized native writer accepts an accepted job tape within its charged clock
 and leaves each reserved readback bit in its designated physical output cell. -/
 theorem writeTapeCode_readback (w n base input : ℕ) (cmds : List (Option Command))
-    (m : ℕ → ℕ) (dst : Fin 23) (js : List (List Bool)) (hn : 4096 ≤ n) (hw : w ≠ 0)
+    (m : ℕ → ℕ) (dst : Fin 23) (js : List (List Bool)) (hn : 4096 ≤ n)
     (hsep : input + 2 * cmds.length ≤ base)
     (hfit : Fits w (base + (cmds.length + 2) * (n / 8) + 1))
     (hm : ∀ j < 2 * cmds.length, m (input + j) = (commandTape cmds)[j]?.getD 0)
@@ -258,12 +260,12 @@ theorem writeTapeCode_readback (w n base input : ℕ) (cmds : List (Option Comma
   let out := tapeData cmds.length x
   have hv : tapeVerdict out = 1 := by
     change tapeVerdict (tapeData cmds.length (initialTape n base input cmds.length m)) = 1
-    rw [initialTape_verdict n base input cmds m hn hsep hm, hd]
+    rw [initialTape_verdict n base input cmds m hsep hm, hd]
     rfl
-  have he := writeTapeCode_initialized w n base input cmds.length m dst hn hw hsep hfit
+  have he := writeTapeCode_initialized w n base input cmds.length m dst hn hsep hfit
   refine ⟨out.set dst (tapeVerdict out), he, by simp [hv], fun i => ?_⟩
   change out.mem (base + i.val) = _
-  rw [show out.mem = _ from initialTape_mem_of_decode n base input cmds m js hn hsep hm hd,
+  rw [show out.mem = _ from initialTape_mem_of_decode n base input cmds m js hsep hm hd,
     streamData_reserved w n cmds.length base hn js (decode_spec _ _ _ hd).2 m hzero]
   have ht : ¬ base + i.val < base := by omega
   have hb : m (base + i.val) = 0 := hzero _ (by omega)

@@ -8,10 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.JobEmission
-import CslibFrontier.Computability.WordRAM.RegisterFrame
-import all CslibFrontier.Computability.WordRAM.Randomized.Defs
 
-/-! # Place a native job issuer inside a larger register bank -/
+/-!
+# Placing a native job issuer inside a larger register bank
+
+The register map acts on data operands. Absolute instruction addresses and command
+delimiters stay fixed. Placement covers instructions admitting a running-to-running step.
+
+## Main results
+
+* `Emission.rename` lifts a segment while preserving the commands and tick count.
+* `Emission.rename_at` applies the lift to a block installed at its original address.
+-/
 
 public section
 
@@ -101,8 +109,8 @@ private theorem emit_rename {pc : ℕ} {p : List (Instruction B r)}
   | beginJob | endJob => simp only [emit, hq, hi, Instruction.rename]
 
 /-- An actual issue segment runs in any injected register bank with the same time,
-same emitted commands and same memory. Only fetched instructions must be installed
-in the larger program, leaving its other instructions arbitrary. -/
+same emitted commands and same memory. The placement covers each instruction
+admitting a running-to-running step, leaving other instructions arbitrary. -/
 theorem Emission.rename {w n : ℕ} {p : List (Instruction B r)} {s t : State r}
     {cs : List Command} (h : Emission w p s t n cs)
     {q : List (Instruction B r')} {bank : Fin r → Fin r'} (hb : bank.Injective)
@@ -119,8 +127,7 @@ theorem Emission.rename {w n : ℕ} {p : List (Instruction B r)} {s t : State r}
     | none =>
       have he : (erase p)[s.pc]? = none := by simp only [getElem?_erase, f, Option.map_none]
       rw [stepRand_none he] at run
-      exact (show (RandCfg.faulted : RandCfg r) ≠ .running t by intro he; cases he)
-        (pure_injective run) |>.elim
+      cases run
     | some i =>
       have hq := placed _ _ i f run
       apply Emission.tick
@@ -155,7 +162,7 @@ theorem Emission.rename_at {w n pc : ℕ} {block : List (Instruction B r)} {s t 
     have he : (erase (pad ++ block))[u.pc]? = some (.halt stop) := by
       simp only [getElem?_erase, hi', Option.map_some, Instruction.erase_native]
     rw [stepRand_halt he] at run
-    cases pure_injective run
+    cases run
   · have hle : pc ≤ u.pc := Nat.le_of_not_gt hl
     rw [List.getElem?_append_right (by simpa only [pad, List.length_replicate] using hle)] at hi
     simp only [pad, List.length_replicate] at hi

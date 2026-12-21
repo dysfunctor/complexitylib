@@ -18,6 +18,7 @@ counterexample and opposite phase signs `±i`), a rank-zero lattice `⊥`, and z
 -/
 
 open MeasureTheory Module ProbabilityTheory
+open Cslib.ForMathlib.SchwartzMap (tsum_eq_tsum_fourier_lattice)
 open scoped FourierTransform Matrix RealInnerProductSpace
 
 noncomputable section
@@ -63,7 +64,7 @@ private theorem pairing : ⟪center, frequency⟫ = (1 / 4 : ℝ) := by
 example : WithLp.toLp 2 ![1, 0] ∉
     LinearMap.BilinForm.dualSubmodule (innerₗ Plane) skewLattice := by
   intro hw
-  have h := ZLattice.fourierChar_inner_eq_one hw
+  have h := Cslib.ForMathlib.ZLattice.fourierChar_inner_eq_one hw
     (⟨skewBasis 1, Submodule.subset_span ⟨1, rfl⟩⟩ : skewLattice)
   have hi : ⟪skewBasis 1, WithLp.toLp 2 ![1, 0]⟫ = (1 / 2 : ℝ) := by
     norm_num [skewBasis, shear, PiLp.inner_apply, Fin.sum_univ_two]
@@ -96,7 +97,7 @@ example :
     Summable (fun w : (⊥ : Submodule ℤ ℝ) =>
       𝓕 (fun x : ℝ => (gaussianWeight 2 x : ℂ)) (w : ℝ)) :=
   ⟨ZLattice.continuous_gaussianMass _ _ (by norm_num),
-   ZLattice.summable_fourier_gaussianWeight ⊥ 2 (by norm_num)⟩
+   Cslib.ForMathlib.ZLattice.summable_fourier_gaussianWeight ⊥ 2 (by norm_num)⟩
 
 -- Zero-dimensional (`Fin 0`) Poisson summation and Gaussian mass `= 1`.
 private abbrev Point := EuclideanSpace ℝ (Fin 0)
@@ -115,7 +116,7 @@ example (f : SchwartzMap Point ℂ) (s : ℝ) (hs : 0 < s) :
       (∑' w : LinearMap.BilinForm.dualSubmodule (innerₗ Point) pointLattice,
         𝓕 (f : Point → ℂ) w) ∧
     (ZLattice.gaussianMass pointLattice s 0 : ℂ) = 1 := by
-  refine ⟨by simpa [covolume_point] using f.tsum_eq_tsum_fourier_lattice pointLattice 0, ?_⟩
+  refine ⟨by simpa [covolume_point] using tsum_eq_tsum_fourier_lattice f pointLattice 0, ?_⟩
   have h := ZLattice.gaussianMass_eq_tsum_dual pointLattice s hs 0
   have ht : (∑' w : LinearMap.BilinForm.dualSubmodule (innerₗ Point) pointLattice,
       (gaussianWeight (1 / s) (w : Point) : ℂ) *

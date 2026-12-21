@@ -7,8 +7,11 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordCounterTally
-public import CslibFrontier.Computability.WordRAM.ScratchInput
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordAddresses
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordCounterTally
+import CslibFrontier.Computability.WordRAM.RegisterBanks
+import CslibFrontier.Computability.WordRAM.ScratchInput
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -16,7 +19,13 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 A fixed loop reads each six-word record, computes its mixed-radix counter
 address and writes that single address into a disjoint output interval.
-The output is the input stream of the packed histogram routine.
+The packed histogram then counts each decoded parameter, including repeated records.
+
+## Main results
+
+* `addressTally_exec` computes both the address stream and the multiplicities in at most
+  38 steps per record plus four steps, preserving memory outside the two output regions.
+* `addressTallyInput_fits` bounds the initial registers using the same layout assumptions.
 -/
 
 public section
@@ -130,10 +139,10 @@ private theorem body_exec (q : StreamState) (a : Param m s n)
 
 /-- Read one validated row at a time and write its counter address.
 Registers 13–15 hold the source, destination and remaining count. -/
-def addressStreamCode : Code .exact 17 := .loop (.lt 11 15) body
+private def addressStreamCode : Code .exact 17 := .loop (.lt 11 15) body
 
 /-- Initialize the fixed address loop with the source and destination intervals. -/
-def addressStreamInput (m s n src dst base count : ℕ) (mem : ℕ → ℕ) : Data 17 :=
+private def addressStreamInput (m s n src dst base count : ℕ) (mem : ℕ → ℕ) : Data 17 :=
   (⟨fun _ => 0, 0, src, dst, count, mem⟩ : StreamState).data m s n base
 
 private theorem stream_exec (xs : List (Param m s n)) (q : StreamState)
@@ -193,9 +202,9 @@ private theorem stream_exec (xs : List (Param m s n)) (q : StreamState)
       simpa only [q', next, fetched, finished, List.length_map, List.map_cons, List.length_cons]
         using hadd
 
-/-- The address stream takes thirty ticks per row and two to exit. It writes
+/-- The address stream takes at most thirty ticks per row and two to exit. It writes
 all addresses in record order and preserves every cell outside its destination. -/
-theorem addressStream_exec (xs : List (Param m s n)) (src dst base : ℕ) (mem : ℕ → ℕ)
+private theorem addressStream_exec (xs : List (Param m s n)) (src dst base : ℕ) (mem : ℕ → ℕ)
     (hsep : src + 6 * xs.length ≤ dst) (hdst : dst + xs.length ≤ base)
     (hfit : Fits w (base + counterSpan m s n))
     (hin : ∀ i (hi : i < xs.length) (j : Fin 6),
@@ -211,17 +220,13 @@ theorem addressStream_exec (xs : List (Param m s n)) (src dst base : ℕ) (mem :
   rw [← List.getElem_eq_getD (h := by simpa only [List.length_map] using hi) 0,
     List.getElem_map]
 
-private def streamBank (i : Fin 17) : Fin 23 := Fin.castAdd 6 i
-private def tallyBank (i : Fin 6) : Fin 23 := Fin.natAdd 17 i
-
 /-- The fixed record-to-counter program runs the address and tally loops in disjoint registers. -/
 def addressTallyCode : Code .exact 23 :=
-  .seq (addressStreamCode.rename streamBank) (RecordTally.code.rename tallyBank)
+  addressStreamCode.followedBy RecordTally.code
 
 /-- Initialize the record-to-counter program from the three memory intervals. -/
 def addressTallyInput (m s n src dst base count : ℕ) (mem : ℕ → ℕ) : Data 23 :=
-  ⟨fun i => Fin.addCases (addressStreamInput m s n src dst base count mem).regs
-    (RecordTally.initial dst count mem).regs i, mem⟩
+  (addressStreamInput m s n src dst base count mem).banks (RecordTally.initial dst count mem).regs
 
 /-- The initialized native tally uses the supplied physical memory. -/
 @[simp] theorem addressTallyInput_mem (m s n src dst base count : ℕ) (mem : ℕ → ℕ) :
@@ -246,20 +251,13 @@ theorem addressTallyInput_fits (m s n src dst base count : ℕ) (mem : ℕ → �
   have hout := hbase.of_le (show dst ≤ base by omega)
   have hcount := hbase.of_le (show count ≤ base by omega)
   have hspan := hfit.of_le (Nat.le_add_left (counterSpan m s n) base)
-  have hleaf := hspan.of_le (Nat.le_add_right ((s + 1) * m) _)
-  have hm := hleaf.of_le (Nat.le_mul_of_pos_left m (Nat.succ_pos s))
-  have htail := hspan.of_le (Nat.le_add_left
-    ((s + 1) * ((n + 1) * ((n + 1) * ((s + 1) * (s + 1))))) ((s + 1) * m))
-  have hs := htail.of_le (Nat.le_mul_of_pos_right (s + 1) (by positivity))
-  have hn : Fits w (n + 1) := htail.of_le <|
-    (Nat.le_mul_of_pos_right (n + 1) (by positivity)).trans
-      (Nat.le_mul_of_pos_left _ (Nat.succ_pos s))
+  obtain ⟨hleaf, hm, hs, hn⟩ := counterSpan_fits_dimensions hspan
   have h₀ := hfit.of_le (Nat.zero_le _)
   have h₁ := hs.of_le (Nat.succ_pos s)
   refine Fin.addCases (m := 17) (n := 6)
     (motive := fun i => Fits w ((addressTallyInput m s n src dst base count mem).regs i)) ?_ ?_ i
   · intro j
-    simp only [addressTallyInput, Fin.addCases_left]
+    simp only [addressTallyInput, Data.banks, Fin.addCases_left]
     fin_cases j <;>
       first
       | exact h₀
@@ -273,10 +271,10 @@ theorem addressTallyInput_fits (m s n src dst base count : ℕ) (mem : ℕ → �
       | exact hout
       | exact hcount
   · intro j
-    simp only [addressTallyInput, Fin.addCases_right]
+    simp only [addressTallyInput, Data.banks, Fin.addCases_right]
     fin_cases j <;> first | exact hout | exact hcount | exact h₁ | exact h₀
 
-/-- The fixed record-to-counter program takes thirty-eight ticks per validated row,
+/-- The fixed record-to-counter program takes at most 38 ticks per validated row,
 plus four to exit its two loops. It only writes the address stream and counters. -/
 theorem addressTally_exec (xs : List (Param m s n)) (src dst base : ℕ) (mem : ℕ → ℕ)
     (hsep : src + 6 * xs.length ≤ dst) (hdst : dst + xs.length ≤ base)
@@ -290,36 +288,16 @@ theorem addressTally_exec (xs : List (Param m s n)) (src dst base : ℕ) (mem : 
       (∀ i (hi : i < xs.length), y.mem (dst + i) = base + (counterIndex m s n xs[i]).val) ∧
       ∀ j, (j < dst ∨ dst + xs.length ≤ j) →
         (j < base ∨ base + counterSpan m s n ≤ j) → y.mem j = mem j := by
-  let x := addressTallyInput m s n src dst base xs.length mem
-  have hl : x.comap streamBank = addressStreamInput m s n src dst base xs.length mem := by
-    apply Data.ext
-    · funext i
-      simp only [x, Data.comap_regs, addressTallyInput, streamBank, Fin.addCases_left]
-    · rfl
   obtain ⟨a, ha, haddr, hstream⟩ := addressStream_exec xs src dst base mem hsep hdst hfit hin
-  rw [← hl] at ha
-  let b := a.extend streamBank x
-  have hrun : ExecWithin w (addressStreamCode.rename streamBank) x b (30 * xs.length + 2) :=
-    ha.rename (Fin.castAdd_injective 17 6)
-  have hr : b.comap tallyBank = RecordTally.initial dst xs.length a.mem := by
-    apply Data.ext
-    · funext i
-      change Function.extend streamBank a.regs x.regs (tallyBank i) = _
-      rw [Function.extend_apply' _ _ _ (by
-        rintro ⟨j, hj⟩
-        have hval := congrArg Fin.val hj
-        change j.val = 17 + i.val at hval
-        omega)]
-      simp only [x, addressTallyInput, tallyBank, Fin.addCases_right]
-      rfl
-    · rfl
   have hstart (j : ℕ) (hj : j < counterSpan m s n) : a.mem (base + j) = 0 :=
     (hstream _ (Or.inr (by omega))).trans (hzero j hj)
   obtain ⟨c, hc, hhist, hcountframe⟩ :=
     packed_histogram_exec xs dst base a.mem hdst haddr hstart hfit
-  rw [← hr] at hc
-  refine ⟨c.extend tallyBank b, (hrun.seq (hc.rename (Fin.natAdd_injective 6 17)).within).mono
-    (by omega), hhist, fun i hi => ?_, fun j hj₁ hj₂ => ?_⟩
+  obtain ⟨y, hy, hhigh⟩ := ha.followedBy hc.within rfl
+  have hmem : y.mem = c.mem := congrArg Data.mem hhigh
+  refine ⟨y, hy.mono (by omega), ?_⟩
+  rw [hmem]
+  refine ⟨hhist, fun i hi => ?_, fun j hj₁ hj₂ => ?_⟩
   · exact (hcountframe _ (Or.inl (by omega))).trans (haddr i hi)
   · exact (hcountframe j hj₂).trans (hstream j hj₁)
 

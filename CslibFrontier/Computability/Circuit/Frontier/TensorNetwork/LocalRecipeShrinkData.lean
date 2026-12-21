@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryP
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedABSource
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedCDSource
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedAbsorbedSource
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedRecordOrder
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedABSource
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedCDSource
 
@@ -42,6 +41,8 @@ and the scalar numbers of all its keys in the scalar bank.
 -/
 
 @[expose] public section
+
+open Cslib.ForMathlib.Fin
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
@@ -112,7 +113,7 @@ def demandPad (m : step.geometry.LocalMap step.layout here) : ℕ :=
 def abPieces (m : step.geometry.LocalMap step.layout here) (outgoing : Bool)
     (partyEq : m.party = abParty outgoing) : List Piece :=
   [.slice (List.ofFn fun i => (O.order (step.abHalfKey v N term m outgoing partyEq i)).val)
-      (Packing.offset (fun i => Fin.balancedBlockSize (step.abTape v N term m).extent
+      (Packing.offset (fun i => balancedBlockSize (step.abTape v N term m).extent
         (3 * quarter (2 ^ j)) i) id (term.order.motifOrder.symm m.motif).2)
       (targetWidth (term.order.demandAt wide m.motif) m.party),
     .zero (step.demandPad N term S grid v m)]

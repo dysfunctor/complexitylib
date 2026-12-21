@@ -7,6 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifFrame
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifSlice
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBundleWidths
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
 public import CslibFrontier.Computability.WordRAM.Copy
@@ -20,6 +22,8 @@ numbered endpoint, including the arriving endpoint when appropriate.
 -/
 
 @[expose] public section
+
+open Cslib.ForMathlib.Fin
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.Geometry
 
@@ -46,7 +50,7 @@ variable (w : G.Motif → Supply → ℕ) (pos : ∀ e : Shared first, 0 < keptC
 /-- Splitting the actual retained map input recovers exactly the incident child pieces. -/
 theorem localMapInput_mapPiece :
     let kept : Shared first := ⟨e.val, retained i⟩
-    let pieces := sliceAtWidth _ (Fin.sum_balancedBlockSize (w m.motif e.val) (pos kept))
+    let pieces := sliceAtWidth _ (sum_balancedBlockSize (w m.motif e.val) (pos kept))
     pieces (G.localMapInput w pos next v z y m e) i = z (G.mapPiece next v m e i) := by
   intro kept pieces
   have eq :
@@ -95,7 +99,7 @@ local notation "next" => cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))
 local notation "site" => step.outputNumbering.nodes.symm v
 local notation "piece" => step.geometry.mapPiece next site m e i
 local notation "widths" =>
-  Fin.balancedBlockSize (term.width m.motif e.val) (keptCount (2 ^ j) out step.layout e.val)
+  balancedBlockSize (term.width m.motif e.val) (keptCount (2 ^ j) out step.layout e.val)
 
 local notation "key" => step.incidentSlotKey v piece
 local notation "eval" => step.preparedTerm N term S grid

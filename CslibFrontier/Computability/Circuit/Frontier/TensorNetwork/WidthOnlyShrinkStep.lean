@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOwnedShrinking
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRelativeArcOrder
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBlockRouting
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMotifOrder
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPayloadExpansion
 
@@ -27,19 +27,17 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 open BitString (zmodEquivFin)
 open Geometry SixPartyLayout RotationMap PortRefresh Finset Compressor
 
-/-- A numbered network reads each width at the original edge. -/
-theorem Numbering.network_width {V E V' E' K : Type} {src dst : E → V} {src' dst' : E' → V'}
-    (I : Numbering src dst src' dst') (N : WidthNetwork src dst K) (e : E') :
-    (I.network N).width e = N.width (I.edges.symm e) := rfl
-
-variable {K D : Type} [Field K] {port d₀ pad suffix : ℕ}
+variable {K : Type*} {D : Type} [CommSemiring K] [Nontrivial K] {port d₀ pad suffix : ℕ}
     {ports : RotationMap (Fin (2 ^ port)) D} {slots : Slot D pad ≃ Fin d₀}
 
 /-- Fix the levels, placements, guess index and child widths for all input networks with
 widths `w`. Each selected child retains its routing tree and the value and resource bounds. -/
-theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
+theorem weighted_shrink_widthOnly (S : ShrinkGrid K)
     {n j : ℕ} {js : List ℕ} (A : Level n (2 ^ j) (laneBits port suffix (j :: js)))
     (w : Arc n (2 ^ j) (laneBits port suffix (j :: js)) → ℕ)
+    (expands : ∀ {B : Level (n * 2 ^ tagBits (2 ^ j)) (2 ^ js.headD port) (laneBits port suffix js)}
+      (step : ShrinkVertexStep A B), S.Expands (ShrinkVertexStep.relativeBundleOrder step.geometry)
+        (fun e => w (step.inputNumbering.edges.symm e)))
     (tree : HasRoutingTree supplyOrder ports slots (j :: js) A)
     (pos : ∀ e, 0 < slotCount (2 ^ (2 * 2 ^ j + 1) * 2 ^ j) (2 ^ j) (2 ^ js.headD port) e)
     {ρ C : ℝ} (rate : BundleOrder.PhysicalBound S.rate S.allowance ρ C (2 ^ j) (js.headD port)) :
@@ -51,15 +49,10 @@ theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
       (placement : (i : I) → ShrinkVertexStep A (B i)) (idx : S.GuessIndex count I)
       (cw : I → Arc nextN (2 ^ js.headD port) (laneBits port suffix js) → ℕ),
       (∀ i, HasRoutingTree supplyOrder ports slots js (B i)) ∧
-      (∀ i v, Nat.card {u // (placement i).place u = v} = 2 ^ (2 * 2 ^ j + 1) * 2 ^ j) ∧
       Nonempty I ∧
       ∀ N : A.Network K, N.width = w →
       ∃ M : (i : I) → (B i).Network K,
         (∀ i, (M i).width = cw i) ∧
-        (∃ (B₀ : Level nextN (2 ^ js.headD port) (laneBits port suffix js))
-            (source : ShrinkVertexStep A B₀), ∀ t, idx.demand t =
-              (ShrinkVertexStep.relativeBundleOrder source.geometry).demandAt
-                (source.inputNetwork N).width (source.motifAt t)) ∧
         N.value = ∑ i, (M i).value ∧
         (∀ i, Nonempty (KernelWidthHistory N.width (M i).width (S.kernelFactor (2 ^ j)))) ∧
         (∀ i, ∃ term : (placement i).geometry.PackedTerm ((placement i).inputNetwork N)
@@ -94,7 +87,7 @@ theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
     simp [BitString]
   let num := source.motifAt
   obtain ⟨z, dirs, fi, inhabited, lay, -, spec⟩ :=
-    S.physical_children_words_widthOnly O wP (expands O wP) tag num pos rate
+    S.physical_children_words_widthOnly O wP (expands source) tag num pos rate
   let I := S.WordAssignments O wP z num
   let width (i : I) (m : G.Motif) := (S.decodeGuesses O wP z num i m).width
   let idx : S.GuessIndex _ I :=
@@ -102,19 +95,16 @@ theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
   let step (i : I) : ShrinkVertexStep A (level (lay i)) := atLayout (lay i)
   refine ⟨I, fi, fun i => level (lay i), step, idx,
     fun i e => G.paddedWidth (width i) ((step i).outputNumbering.edges.symm e),
-    fun i => subtree (lay i), fun i => (step i).card_fiber, inhabited, ?_⟩
+    fun i => subtree (lay i), inhabited, ?_⟩
   intro N hN
   subst w
   obtain ⟨physical, physicalWidth, eq, resources, terms, cost, widths⟩ :=
     spec (input.network N) rfl
   let M (i : I) : (level (lay i)).Network K := (step i).outputNumbering.network (physical i)
-  refine ⟨M, ?_, ⟨level false, source, fun t => ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨M, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i
     funext e
-    change ((step i).outputNumbering.network (physical i)).width e = _
-    rw [Numbering.network_width, physicalWidth i]
-  · change O.demandAt wP (num t) = O.demandAt (input.network N).width (num t)
-    rfl
+    exact congrFun (physicalWidth i) ((step i).outputNumbering.edges.symm e)
   · apply (input.value N).symm.trans
     apply eq.trans
     apply sum_congr rfl

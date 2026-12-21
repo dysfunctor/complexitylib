@@ -19,7 +19,8 @@ import Mathlib.Data.Set.Card.Arithmetic
 Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §7, pp. 565–566] build classes of
 languages from a family `𝔻 = (Dᵢ)_{i ∈ I}` of dependence systems: `L ∈ 𝓛_{m,𝔻}` if every subset
 of `L` with fewer than `m` elements is `Dᵢ`-independent for some `i`. For `𝔻 = {D_p, D_s}` and
-`m = n + 1` these are the `n`-ps-codes.
+`m = n + 1` these are the `n`-ps-codes (Example 7.1, `Cslib.Language.isNPSCode_iff_isMIndependent`
+in `CslibFrontier.Computability.Languages.Code.DependenceClasses`).
 
 The bounds in Proposition 7.1 and Theorem 7.5(b) here are natural numbers. The chapter
 also allows the countable bound ℵ₀ (p. 516). Testing all finite subsets is expressed here
@@ -37,6 +38,8 @@ by requiring `IsMIndependent m D L` for every natural `m`, as in Theorem 7.6(a).
 * `Cslib.Language.IsMIndependent.of_notMem`: every set outside an upward-closed
   member `D i` (in particular, every `D i`-independent set of a dependence system) lies in
   `𝓛_{m,𝔻}`.
+* `Cslib.Language.isNDependenceSystem_setOf_not_isMIndependent`: if some `D i` omits `∅`, the
+  sets outside `𝓛_{m,𝔻}` form an `m`-dependence system.
 * `Cslib.Language.isMIndependent_iff_exists_notMem` (Theorem 7.5(b)): if `I` is finite, each `Dᵢ`
   is an `nᵢ`-dependence system and `m > ∑ᵢ (nᵢ - 1)`, then `𝓛_{m,𝔻} = ⋃ᵢ 𝓛_{Dᵢ}`. The collapse of
   the `n`-ps-code hierarchy at `n = 4` is the case `n_p = n_s = 3` (Example 7.2).
@@ -77,6 +80,23 @@ theorem IsMIndependent.of_notMem {m : ℕ} {D : ι → Set (Set S)} {i : ι}
     (hD : IsUpperSet (D i)) {L : Set S} (hL : L ∉ D i) :
     IsMIndependent m D L :=
   fun _ hL' _ => ⟨i, fun h => hL (hD hL' h)⟩
+
+/-- The sets outside `𝓛_{m,𝔻}` form an `m`-dependence system, provided some `D i` does not
+contain `∅`. Without that hypothesis `∅` itself lies outside `𝓛_{m,𝔻}` for `m ≥ 1`. This covers
+the `(m + 1)`-dependence systems `D_{m-inter_n}` and `D_{m-inter}` of
+[JurgensenKonstantinidis1997, §6, p. 555]. -/
+theorem isNDependenceSystem_setOf_not_isMIndependent {m : ℕ} {D : ι → Set (Set S)}
+    (hD : ∃ i, ∅ ∉ D i) : IsNDependenceSystem m {L | ¬ IsMIndependent m D L} := by
+  intro L
+  refine ⟨fun hL => ?_, fun ⟨L', hL', _, _, hD'⟩ h => hD' (h.of_subset hL')⟩
+  simp only [Set.mem_ofPred_eq, IsMIndependent, not_forall, not_exists, not_not] at hL
+  obtain ⟨L', hL', hc, hall⟩ := hL
+  refine ⟨L', hL', hc, Set.ne_empty_iff_nonempty.mp ?_, fun h => ?_⟩
+  · rintro rfl
+    obtain ⟨i, hi⟩ := hD
+    exact hi (hall i)
+  · obtain ⟨i, hi⟩ := h L' subset_rfl hc
+    exact hi (hall i)
 
 /-- **[JurgensenKonstantinidis1997, Theorem 7.5(b), finite bounds]** For finitely many
 `nᵢ`-dependence systems `Dᵢ` and `m > ∑ᵢ (nᵢ - 1)`, a set lies in `𝓛_{m,𝔻}` iff it is

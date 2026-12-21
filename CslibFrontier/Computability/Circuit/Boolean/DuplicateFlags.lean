@@ -76,7 +76,7 @@ theorem eval_adjacentDuplicateCircuit_iff {input count k : ℕ}
       ∃ j, j ≠ i ∧ x ∘ key j = x ∘ key i := by
   rw [show (∃ j, j ≠ i ∧ x ∘ key j = x ∘ key i) ↔
     ∃ j, j ≠ i ∧ toLex (x ∘ key j) = toLex (x ∘ key i) by simp only [toLex_inj],
-    Fin.exists_ne_apply_eq_iff_adjacent _ ordered]
+    Cslib.ForMathlib.Fin.exists_ne_apply_eq_iff_adjacent _ ordered]
   simp only [circuit_simps, toLex_inj, adjacentDuplicateCircuit, Bool.or_eq_true]
   by_cases h : i.val + 1 < count
   · simp only [h, ↓reduceDIte, eval_adjacentEqualityCircuit_iff,
@@ -93,8 +93,8 @@ private theorem cost_program_adjacentDuplicateCircuit {input count k : ℕ}
   unfold adjacentDuplicateCircuit
   rw [Circuit.cost_program_comp]
   congr 1
-  erw [Circuit.cost_program_pi]
-  simp [Formula.cost_toCircuit, Formula.or, Formula.cost_gate, Fin.sum_univ_two]
+  simp [Circuit.cost_program_pi, Formula.cost_toCircuit, Formula.or, Formula.cost_gate,
+    Fin.sum_univ_two]
 
 private theorem duplicate_iff_not_unique {α β : Type*} (f : α → β) (i : α) :
     (∃ j, j ≠ i ∧ f j = f i) ↔ ¬ ∃! j, f j = f i := by

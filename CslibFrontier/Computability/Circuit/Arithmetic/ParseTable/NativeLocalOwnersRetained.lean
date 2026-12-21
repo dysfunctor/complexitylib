@@ -71,7 +71,7 @@ section Frames
 
 /-- The serialized bucket frame depends on its four port slices only through their starts. -/
 theorem historyRawFrame_congr {r k w e e' : ℕ} (h low : ℕ) (head : Fin 1936 → ℕ)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (p : List (Jobs.Instruction .exact r)) (c : Fin 4 → Slice e (inputPortSize h low r k w))
     (c' : Fin 4 → Slice e' (inputPortSize h low r k w)) (hs : ∀ i, (c i).start = (c' i).start) :
     historyRawFrame h low head start slice p c = historyRawFrame h low head start slice p c' := by
@@ -103,7 +103,7 @@ local notation "P" => program.map Jobs.Instruction.native
 /-- The literal bucket request of the original bucket `bucket` before its packed tape: the unary
 word width, the binary clock and the framed raw frame with port slices at `starts`. -/
 noncomputable def bucketLead (h low t k w : ℕ) (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (start : RowAdjacency.Row 115 k) (bucket : Position h) (starts : Fin 4 → ℕ) : List Bool :=
+    (start : PublicWiring.Row 115 k) (bucket : Position h) (starts : Fin 4 → ℕ) : List Bool :=
   let slice := Clock.bucketAdvice h low t advice bucket.2
   let fixedAt := inputFixed h low 115 k w
   let tape := inputClip h low 115 k w
@@ -118,7 +118,7 @@ noncomputable def bucketLead (h low t k w : ℕ) (advice : List (Fin (2 ^ (w + 1
 
 /-- The bucket template: the literal lead, then the packed tape `tape` bit by bit. -/
 noncomputable def bucketTemplate (h low t k w : ℕ)
-    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (start : RowAdjacency.Row 115 k)
+    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (start : PublicWiring.Row 115 k)
     (bucket : Position h) (starts : Fin 4 → ℕ) (tape : List Src) : OwnerTemplate :=
   ⟨false, bucketLead h low t k w advice start bucket starts, tape, [false], [true]⟩
 
@@ -132,7 +132,7 @@ def relayLead (h low k w : ℕ) (pos : Position h) (privateWidth : ℕ) : List B
 /-- A bucket request on port slices at `starts` of a tape read by the sources `tapeSrc` is the
 request of the bucket template. -/
 theorem bucketRequest_eq_template {h low t k w e : ℕ}
-    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (start : RowAdjacency.Row 115 k)
+    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (start : PublicWiring.Row 115 k)
     (bucket : Position h) (starts : Fin 4 → ℕ) (tapeSrc : List Src) (env : Env)
     (cut : Fin 4 → Slice e (inputPortSize h low 115 k w)) (tape : BitString e)
     (hs : ∀ i, (cut i).start = starts i) (htape : List.ofFn tape = Src.readAll env tapeSrc) :
@@ -165,7 +165,7 @@ variable {h d low t k w : ℕ} {K W E : Type} [Field K]
   (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
   (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
   (cover : advice.length + t ≤ 2 ^ (h + low))
-  (start : RowAdjacency.Row 115 k)
+  (start : PublicWiring.Row 115 k)
   {src dst : E → W} {M : WidthNetwork src dst K}
   {place : NumberedPosition h h → W} {records : RecordFamily W}
 

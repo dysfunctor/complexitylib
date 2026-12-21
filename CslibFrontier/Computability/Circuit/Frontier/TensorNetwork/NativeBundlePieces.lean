@@ -7,6 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+import CslibFrontier.Computability.WordRAM.ExactNotation
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePlacementScans
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPieceOffsets
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBundleWidths
 public import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeKeyRows
@@ -23,6 +26,8 @@ Zero-width pieces receive their ordinary four-word records.
 -/
 
 public section
+
+open Cslib.ForMathlib.Fin
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativePieces
 
@@ -46,7 +51,7 @@ def code : Code .exact 16 := .seq sumCode (.seq start (.loop (.lt index limit) e
 /-- Numeric contents of a single paired descriptor in physical order. -/
 def row (mem : ℕ → ℕ) (list wb q : ℕ) (i : Fin (3 * q)) : Fin 4 → ℕ :=
   let total := heavyWidth mem wb list q
-  ![pieceStart total (3 * q) i.val, Fin.balancedBlockSize total (3 * q) i,
+  ![pieceStart total (3 * q) i.val, balancedBlockSize total (3 * q) i,
     mem (list + (q + i.val)), widthAt mem wb list (q + i.val)]
 
 private structure Layout (list wb q total : ℕ) (x : Data 16) : Prop where
@@ -62,7 +67,7 @@ private theorem emit_exec {w list wb q dst arcs : ℕ} (mem : ℕ → ℕ) (x : 
     (idx : x.regs index = i.val) (addr : x.regs dest = dst + 4 * i.val)
     (frame : ∀ z < dst, x.mem z = mem z) (raw : mem (list + (q + i.val)) < arcs)
     (oldList : list + 4 * q ≤ dst) (oldWidths : wb + arcs ≤ dst)
-    (space : Fits w (dst + 4 * (3 * q))) (three : Fits w 3)
+    (space : Fits w (dst + 4 * (3 * q)))
     (totalFit : Fits w (heavyWidth mem wb list q)) :
     ∃ y, ExecWithin w emit x y 23 ∧ Layout list wb q (heavyWidth mem wb list q) y ∧
       y.regs index = i.val + 1 ∧ y.regs dest = dst + 4 * (i.val + 1) ∧
@@ -73,7 +78,7 @@ private theorem emit_exec {w list wb q dst arcs : ℕ} (mem : ℕ → ℕ) (x : 
     unfold widthAt
     rw [key, frame _ (by omega)]
   obtain ⟨z, query, zm, pos, len, arc, cd⟩ := piece_exec i x cfg.listAt cfg.widthAt cfg.heavyAt
-    idx cfg.sumAt cfg.oneAt (key ▸ raw) three
+    idx cfg.sumAt cfg.oneAt (key ▸ raw)
     (space.of_le (by omega)) (space.of_le (by omega)) totalFit
   have keep (h : Fin 16) (low : h.val < 6 ∨ h = one ∨ h = dest := by decide) :
       z.regs h = x.regs h :=
@@ -81,7 +86,7 @@ private theorem emit_exec {w list wb q dst arcs : ℕ} (mem : ℕ → ℕ) (x : 
       (P := fun r => r.val < 6 ∨ r = one ∨ r = dest) (by decide) h low)
   let a := dst + 4 * i.val
   let words := row mem list wb q i
-  have w₀ : z.regs offset = words 0 := pos
+  have w₀ : z.regs offset = words 0 := pos.trans (pieceStart_eq_sum _ _ i).symm
   have w₁ : z.regs abWidth = words 1 := len
   have w₂ : z.regs ordinal = words 2 := arc.trans key
   have w₃ : z.regs cdWidth = words 3 := cd.trans wid
@@ -136,7 +141,7 @@ theorem exec {w list wb q dst arcs : ℕ} (x : Data 16)
       let i : Fin (3 * q) := ⟨v.regs index, more⟩
       obtain ⟨y, run, cfg', idx, ptr', wm⟩ := emit_exec x.mem v i valid.1 rfl valid.2
         (fun k hk => frame k (.inl hk)) (arcsAt _ (by have := i.isLt; omega))
-        oldList oldWidths space three totalFit
+        oldList oldWidths space totalFit
       exact ⟨y, run, ⟨cfg', idx ▸ ptr'⟩, idx, wm⟩)
   exact ⟨y, (sumRun.seq (beginRun.seq run)).mono (by omega), saved, frame⟩
 

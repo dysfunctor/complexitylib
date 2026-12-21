@@ -109,7 +109,7 @@ def VerifiesOldRelay {tapes : ℕ} {Q : Type} (threshold : ℕ)
   ∀ {h low t r k w W : ℕ} {K : Type} [Field K] (n : ℕ)
     (pre : List (BitString (EventOutput.outputWidth w))) (cap : pre.length + t = 2 ^ (h + low))
     (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (start : RowAdjacency.Row r k)
+    (p : List (Jobs.Instruction .exact r)) (start : PublicWiring.Row r k)
     (v : Position h) (_ : v.1.val ≠ 0) (bits : Butterfly.Arc h → Port h low r k w → Bool)
     (ports : Fin 4 → BitString (inputPortSize h low r k w))
     (_ : ∀ i j, ports i j = bits (packetArc v i) (portIndex.symm j)),
@@ -182,7 +182,7 @@ variable {h d low t k w : ℕ} {K W E : Type} [Field K]
   (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
   (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
   (cover : advice.length + t ≤ 2 ^ (h + low))
-  (start : RowAdjacency.Row 115 k)
+  (start : PublicWiring.Row 115 k)
   {src dst : E → W} {M : WidthNetwork src dst K}
   {place : NumberedPosition h h → W} {records : RecordFamily W}
 

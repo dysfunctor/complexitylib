@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.SiteCentering
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogisticBias
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.ColumnRank
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierDilate
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRecovery
@@ -48,7 +49,7 @@ theorem val_columns_le_sum_budget {N b : ℕ} (A : Matrix (Fin b) (Fin N) K)
   let R := fun s => V.rank (colSub A) (lower lab s)
   let F := fun i s => PPExpr.atom (K := K) (y i, θ i - s)
   have hF (i : Fin N) (s : ℝ) : V.toDimCalculus.dim (F i s) = Real.sigmoid (θ i - s) := by
-    have h := hp.dim_atom V (y i) (s - θ i)
+    have h := hp.dim_atom (y i) (s - θ i)
     rw [hy, Logistic.scaledMeasure_real_Ioi one_pos, div_one] at h
     simpa [F, Real.sigmoid, neg_sub] using h
   have hle (s : ℝ) : R s ≤ ∑ i, Real.sigmoid (θ i - s) := by
@@ -59,8 +60,8 @@ theorem val_columns_le_sum_budget {N b : ℕ} (A : Matrix (Fin b) (Fin N) K)
     simpa only [R, hF, V.dim_addImg_atom, hm] using h
   have hR : Antitone R := fun s t hst => V.rank_mono_bias _ _ _
     fun i => ⟨rfl, by simp only [lower]; linarith⟩
-  have hlim := V.tendsto_recovery_of_tendsto_rootVal (colSub A) lab (hp.tendsto_rootVal_sub V _ _)
-    (hp.tendsto_rootVal V _ _ hA)
+  have hlim := V.tendsto_recovery_of_tendsto_rootVal (colSub A) lab (hp.tendsto_rootVal_sub _ _)
+    (hp.tendsto_rootVal _ _ hA)
   apply le_of_tendsto_of_tendsto hlim (tendsto_finsetSum _ fun i _ =>
     Real.tendsto_intervalIntegral_sigmoid_sub (θ i))
   filter_upwards [eventually_ge_atTop (0 : ℝ)] with T hT
@@ -142,7 +143,7 @@ private theorem dyadic_deficit_bound {N b q : ℕ} (hN : 2 ≤ N) (hb : b ≤ N)
 Each unit site occurs once at each midpoint, in the increasing bias order of
 [OpenAI2026HamiltonianPermanent, Theorem 8.1]. The absolute constant can be taken to be 200. -/
 theorem exists_vandermonde_near_star [Infinite K] [CompleteCAT0Space Z]
-    {ι : Type} [Fintype ι] [Nonempty ι] {N b q : ℕ} (slots : Fin N ≃ ι × Fin q)
+    {ι : Type} [Fintype ι] {N b q : ℕ} (slots : Fin N ≃ ι × Fin q)
     (hNb : N = 2 * b) (hb : 0 < b) (hq : 0 < q)
     (y : ι → Z) (hbar : IsBarycenter (fun _ => 1) y C.tip)
     (hy : ∀ i, dist (y i) C.tip = 1) (θ : Fin N → ℝ) {M : ℝ}
@@ -155,18 +156,10 @@ theorem exists_vandermonde_near_star [Infinite K] [CompleteCAT0Space Z]
   have hN : 2 ≤ N := by omega
   have hn : (1 : ℝ) < N := by exact_mod_cast (by omega : 1 < N)
   have hpos : 0 < M := lt_of_lt_of_le (mul_pos (by norm_num) (Real.log_pos hn)) hM
-  let reflect := slots.trans (Equiv.prodCongr (Equiv.refl ι) Fin.revPerm)
-  have href (i : Fin N) : θ i = M - (((reflect i).2 : ℝ) + 1 / 2) * (2 * M / q) := by
-    have hi := (slots i).2.isLt
-    have hsum : ((slots i).2.rev : ℕ) + (slots i).2.val + 1 = q := by rw [Fin.val_rev]; omega
-    have hsum' : ((reflect i).2 : ℝ) + ((slots i).2 : ℝ) + 1 = q := by exact_mod_cast hsum
-    rw [hθ]
-    field_simp
-    linarith only [hsum']
   have hlevels : (N : ℝ) ≤ 2 ^ (Nat.log 2 N + 1) := by
     exact_mod_cast (Nat.lt_pow_succ_log_self (by decide : 1 < 2) N).le
-  obtain ⟨t, ht, hbound⟩ := V.exists_vandermonde_deficit_le_of_site_prices reflect hNb hb hq
-    hlevels y hbar θ hpos href hy hp
+  obtain ⟨t, ht, hbound⟩ := V.exists_vandermonde_deficit_le_of_site_prices slots hNb hb
+    hlevels y hbar θ hpos hθ hy hp
   exact ⟨t, ht, sub_nonneg.mpr (V.val_columns_le_sum_budget _ _ θ
     (iSup_colSub_transpose_rectVandermonde t ht (by omega)) (fun i => hy (slots i).1) hp),
     hbound.trans (dyadic_deficit_bound hN (by omega) hq hM)⟩

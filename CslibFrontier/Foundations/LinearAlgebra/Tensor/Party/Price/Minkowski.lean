@@ -7,10 +7,11 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SegmentWidth
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCone
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SpectralDiagonal
+import CslibFrontier.Foundations.Geometry.BehrendFreeMeanWidth
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.DiagonalCopying
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Triangle
 
 /-!
@@ -20,8 +21,14 @@ Joint convexity at the midpoint and homogeneity under doubling bound the price o
 sum by the sum of the prices. Translation therefore preserves the price. When one summand is a
 segment, the reverse bound follows by chaining translates and applying submodularity
 [OpenAI2026EuclideanSpectrum, Mean width on Euclidean flats].
-The finite sets in the formulas list vertices; adding points of their convex hull preserves
-the price by `delta_insert_eq_of_mem_convexHull`.
+The triangle case combines the segment result with a perimeter upper bound.
+
+## Main results
+
+* `delta_image_add_le` derives subadditivity from the price laws and a compatible flat.
+* `delta_image_translate` gives translation invariance under subadditivity.
+* `delta_image_add_zero_pair` and `delta_image_add_triple` give exact price increments for
+  an isometric flat. The latter uses the finite-set identity `triangle_add_reflection`.
 
 ## References
 
@@ -36,23 +43,31 @@ namespace Cslib.PartyTensor.SpectralSpace
 open Finset SubspaceExpr
 open scoped Pointwise
 
-variable {K E Y : Type} [Field K] [NormedAddCommGroup E] [NormedSpace ℝ E] [DecidableEq E]
+variable {K E Y : Type*} [Field K] [DecidableEq E]
   [PseudoMetricSpace Y] [DecidableEq Y] (S : SpectralSpace K Y) (e : E → Y)
 
 /-- Homogeneous and jointly convex prices give Minkowski subadditivity on a flat respecting
 midpoints and doubling. The diagonal for the product index set simultaneously prices both
 lists of summands. -/
-theorem delta_image_add_le (C : SiteCone Y) (hhom : S.HasHomogeneousPrice C)
+theorem delta_image_add_le [Add E] [MulAction ℝ E] (C : SiteCone Y)
+    (hhom : S.HasHomogeneousPrice C)
     (hconv : S.HasConvexPrice C) (hdouble : ∀ x, C.dil 2 (e x) = e ((2 : ℝ) • x))
     (hmid : ∀ x y, C.geo (e x) (e y) (1 / 2) = e ((1 / 2 : ℝ) • (x + y)))
-    {A B : Finset E} (hA : A.Nonempty) (hB : B.Nonempty) :
+    (A B : Finset E) :
     S.delta ((A + B).image e) ≤ S.delta (A.image e) + S.delta (B.image e) := by
   classical
-  let J := A × B
+  rcases A.eq_empty_or_nonempty with rfl | hA
+  · simp [S.delta_empty, S.delta_nonneg]
+  rcases B.eq_empty_or_nonempty with rfl | hB
+  · simp [S.delta_empty, S.delta_nonneg]
+  let J := Fin (Fintype.card (A × B))
+  let ij : J ≃ A × B := (Fintype.equivFin _).symm
+  have img (f : A × B → Y) : univ.image (f ∘ ij) = univ.image f := by
+    rw [← image_image, image_univ_equiv]
   have : Nonempty A := hA.to_subtype
   have : Nonempty B := hB.to_subtype
-  let x (p : J) : E := p.1
-  let y (p : J) : E := p.2
+  let x (p : J) : E := (ij p).1
+  let y (p : J) : E := (ij p).2
   let m (p : J) := e ((1 / 2 : ℝ) • (x p + y p))
   let T := unit K J 2
   have ht : T.entry (fun _ => (0 : Fin 2)) ≠ 0 := by simp [T, unit_entry]
@@ -66,81 +81,57 @@ theorem delta_image_add_le (C : SiteCone Y) (hhom : S.HasHomogeneousPrice C)
   rw [hm] at hc
   rw [hh] at hd
   have hx : univ.image (e ∘ x) = A.image e := by
+    rw [show e ∘ x = (fun p : A × B => e p.1) ∘ ij from rfl, img]
     ext a
-    simp [J, x]
+    simp
   have hy : univ.image (e ∘ y) = B.image e := by
+    rw [show e ∘ y = (fun p : A × B => e p.2) ∘ ij from rfl, img]
     ext b
-    simp [J, y]
+    simp
   have hxy : univ.image (fun j => e (x j + y j)) = (A + B).image e := by
+    change univ.image ((fun p : A × B => e (p.1 + p.2 : E)) ∘ ij) = _
+    rw [img]
     ext v
-    simp [J, x, y, mem_add]
+    simp [mem_add]
   simp only [T, S.price_unit_two, hx, hy, hxy] at hc hd
   exact (mul_le_mul_iff_left₀ (Real.log_pos (by norm_num : (1 : ℝ) < 2))).mp (by linarith)
 
-variable (hadd : ∀ {A B : Finset E}, A.Nonempty → B.Nonempty →
-  S.delta ((A + B).image e) ≤ S.delta (A.image e) + S.delta (B.image e))
-
-omit [NormedSpace ℝ E] in
-include hadd in
 /-- Common translation preserves a Minkowski-subadditive spectral diagonal price. -/
-theorem delta_image_add_singleton {A : Finset E} (hA : A.Nonempty) (v : E) :
-    S.delta ((A + {v}).image e) = S.delta (A.image e) := by
+theorem delta_image_translate [AddGroup E]
+    (hadd : ∀ {A B : Finset E}, A.Nonempty → B.Nonempty →
+      S.delta ((A + B).image e) ≤ S.delta (A.image e) + S.delta (B.image e))
+    (A : Finset E) (v : E) :
+    S.delta ((A.image (· + v)).image e) = S.delta (A.image e) := by
+  rcases A.eq_empty_or_nonempty with rfl | hA
+  · simp
+  have ht : A + {v} = A.image (· + v) := image₂_singleton_right
+  rw [← ht]
   refine le_antisymm ?_ ?_
   · simpa only [image_singleton, S.delta_singleton, add_zero] using hadd hA (singleton_nonempty v)
   · simpa only [add_assoc, singleton_add_singleton, add_neg_cancel, singleton_zero, add_zero,
       image_singleton, S.delta_singleton] using
       hadd (hA.add (singleton_nonempty v)) (singleton_nonempty (-v))
 
+variable [NormedAddCommGroup E] [NormedSpace ℝ E]
+variable (hadd : ∀ {A B : Finset E}, A.Nonempty → B.Nonempty →
+  S.delta ((A + B).image e) ≤ S.delta (A.image e) + S.delta (B.image e))
+
 include hadd in
 /-- Adding a segment with one endpoint at the origin increases the diagonal rate by its
-length. The two translates of `A` list the vertices of the Minkowski sum. -/
+length. The two translates of `A` generate the Minkowski sum. -/
 theorem delta_image_add_zero_pair [Infinite K] (he : Isometry e) {A : Finset E}
     (hA : A.Nonempty) (v : E) :
     S.delta ((A + {0, v}).image e) = S.delta (A.image e) + ‖v‖ := by
-  let d (F : Finset E) := S.delta (F.image e)
-  let G := A + ({0, v} : Finset E)
-  have hpair : d {0, v} = ‖v‖ := by
-    simp only [d, image_insert, image_singleton, S.delta_pair, he.dist_eq, dist_zero_left]
-  have hupper : d G ≤ d A + ‖v‖ :=
-    (hadd hA (insert_nonempty 0 {v})).trans_eq (congrArg (d A + ·) hpair)
-  have htrans {F : Finset E} (hF : F.Nonempty) (u : E) : d (F + {u}) = d F :=
-    S.delta_image_add_singleton e hadd hF u
-  let T (n : ℕ) := A + {n • v}
-  have adjacent (n : ℕ) : d (T n ∪ T (n + 1)) = d G := by
-    have h : T n ∪ T (n + 1) = G + {n • v} := by
-      simp only [T, G, insert_eq, add_assoc, union_add, singleton_add_singleton, zero_add,
-        add_union, add_comm v, ← succ_nsmul]
-    rw [h, htrans (hA.add (insert_nonempty ..))]
-  -- Keep only the original and the current translate. Inserting the next translate
-  -- costs at most its increment over the current one, which is translation invariant.
-  have chain (n : ℕ) : d (A ∪ T n) ≤ d A + n * (d G - d A) := by
-    induction n with
-    | zero => simp [T, singleton_zero]
-    | succ n ih =>
-      have ht : (T n).Nonempty := hA.add (singleton_nonempty _)
-      have step := S.delta_union_le (ht.image e)
-        (image_subset_image (subset_union_right (s₁ := A))) ((T (n + 1)).image e)
-      rw [← image_union, ← image_union] at step
-      change d ((A ∪ T n) ∪ T (n + 1)) - d (A ∪ T n) ≤ d (T n ∪ T (n + 1)) - d (T n) at step
-      rw [adjacent, show d (T n) = d A from htrans hA _] at step
-      have mono : d (A ∪ T (n + 1)) ≤ d ((A ∪ T n) ∪ T (n + 1)) :=
-        S.delta_mono (image_subset_image (union_subset_union subset_union_left Subset.rfl))
-      push_cast
-      linarith only [mono, step, ih]
-  obtain ⟨a, ha⟩ := hA
-  have hlow (n : ℕ) : (n : ℝ) * ‖v‖ ≤ d (A ∪ T n) := by
-    have ends : {a, a + n • v} ⊆ A ∪ T n := insert_subset (mem_union_left _ ha)
-      (singleton_subset_iff.mpr (mem_union_right _ (add_mem_add ha (mem_singleton_self _))))
-    have hp := S.delta_mono (image_subset_image (f := e) ends)
-    rw [image_insert, image_singleton, S.delta_pair, he.dist_eq, dist_self_add_right,
-      ← Nat.cast_smul_eq_nsmul ℝ, norm_smul, Real.norm_natCast] at hp
-    exact hp
-  refine le_antisymm hupper ?_
-  by_contra! hh
-  have hx : 0 < (d A + ‖v‖) - d G := sub_pos.mpr hh
-  obtain ⟨n, hn⟩ := exists_nat_gt (d A / ((d A + ‖v‖) - d G))
-  have hlo := (hlow n).trans (chain n)
-  linarith [(div_lt_iff₀ hx).mp hn]
+  refine Cslib.Geometry.add_segment_of_submodular (fun F => S.delta (F.image e))
+    (S.delta_image_translate e hadd) (fun _ _ _ h => S.delta_mono (image_subset_image h))
+    (fun _ _ hF hG => hadd hF hG) ?_ ?_ hA v
+  · intro x y
+    rw [image_insert, image_singleton, S.delta_pair, he.dist_eq]
+  · intro F G h
+    rw [image_union, image_inter _ _ he.injective]
+    apply S.delta_submod_of_infinite
+    rw [← image_inter _ _ he.injective]
+    exact h.image e
 
 /-- The difference body of a triangle has the same finite vertex generators as the sum of
 its three oriented edge segments. The zero vector is retained in both finite sets. -/

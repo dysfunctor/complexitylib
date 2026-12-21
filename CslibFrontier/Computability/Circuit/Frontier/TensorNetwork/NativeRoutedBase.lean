@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRoutedBaseGraph
+public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -46,7 +47,7 @@ private def visit : Code .exact 14 :=
     shift ← dart % span; vertex ← dest / deg; ptr ← targetBase + ix; *ptr ← vertex;
     ptr ← shiftBase + ix; *ptr ← shift; ptr ← inverseBase + dest; *ptr ← ix; ix ← ix + one]
 
-/-- Fixed pass building all three base graph arrays from numbered child routing. -/
+/-- Fixed pass building all three base graph arrays from the zero lane of each dart. -/
 def code : Code .exact 14 := .loop (.lt ix count) visit
 
 /-- Addresses, base dart count, lane count and degree of the next shrinking level. -/
@@ -57,8 +58,8 @@ def code : Code .exact 14 := .loop (.lt ix count) visit
 The clock is linear in the number of base darts, independent of the width of each lane fiber. -/
 theorem exec {n j r w routeBase : ℕ} (B : Level n (2 ^ j) (shrinkBits j r)) (T : Arrays)
     (mem : ℕ → ℕ)
-    (routes : ∀ a, mem (routeBase + (arcNumber _ _ _ a).val) =
-      (arcNumber _ _ _ (B.route a)).val)
+    (routes : ∀ i : Fin (n * 2 ^ j), mem (routeBase + i.val * 2 ^ shrinkBits j r) =
+      B.routedZero i)
     (routeEnd : routeBase + n * 2 ^ j * 2 ^ shrinkBits j r ≤ T.targets)
     (targetEnd : T.targets + n * 2 ^ j ≤ T.shifts)
     (shiftEnd : T.shifts + n * 2 ^ j ≤ T.inverse) (room : Fits w (T.inverse + n * 2 ^ j)) :
@@ -90,8 +91,7 @@ theorem exec {n j r w routeBase : ℕ} (B : Level n (2 ^ j) (shrinkBits j r)) (T
     have inner : i.val * l < m * l := Nat.mul_lt_mul_of_pos_right i.isLt lp
     have read : z.mem (routeBase + i.val * l) = B.routedZero i := by
       rw [frame _ (Or.inl (by omega))]
-      simpa only [Level.arcNumber_zero, l, Level.routedZero] using
-        routes (finProdFinEquiv.symm i, 0)
+      exact routes i
     let v := (B.baseOrd i).val
     have vb : v < m := (B.baseOrd i).isLt
     have decode : B.routedZero i / l = v := (B.routedZero_decode i).1

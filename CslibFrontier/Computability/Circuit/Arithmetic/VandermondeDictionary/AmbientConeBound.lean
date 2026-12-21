@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Analysis.Normed.PiLpDist
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ConeSources
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.EuclideanSiteCone
 import CslibFrontier.Foundations.Geometry.FiniteHilbertCoordinates
@@ -80,7 +81,7 @@ private theorem isPrice_padded_of_product_subclass {K : Type} [Field K] (L : Lam
     apply (pow_left_inj₀ dist_nonneg dist_nonneg (by decide : 2 ≠ 0)).mp
     calc
       dist (t i) (t j) ^ 2 = dist (p i).fst (p j).fst ^ 2 + dist (w i) (w j) ^ 2 := hg _ _
-      _ = _ := by rw [hf i j, PiLp.dist_sq_eq_sum]; simp [w, hdist]
+      _ = _ := by rw [hf i j, Cslib.ForMathlib.PiLp.dist_sq_eq_sum]; simp [w, hdist]
   simpa only [ht] using (hprice W.Y W.mem).comp t
 
 /-- If every member metric is a field wire price, the no-ports class supplies the full

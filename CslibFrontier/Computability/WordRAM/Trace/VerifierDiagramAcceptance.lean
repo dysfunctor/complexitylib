@@ -13,6 +13,8 @@ import all CslibFrontier.Computability.WordRAM.Trace.PackedPublicCount
 import CslibFrontier.Computability.WordRAM.Trace.PackedGraphContraction
 import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramRows
 import all CslibFrontier.Computability.WordRAM.Trace.PublicGraph
+import all CslibFrontier.Computability.WordRAM.Trace.RowClock
+import all CslibFrontier.Computability.WordRAM.Trace.RowSignals
 import all CslibFrontier.Computability.WordRAM.Trace.RowAdjacency
 
 /-!

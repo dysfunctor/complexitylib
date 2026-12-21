@@ -169,7 +169,7 @@ def registerIndex {r : ℕ} : Column r → ℕ
 supplies the decoded destination and arithmetic result for that chronological row. -/
 theorem physical_exec {h low r k w base m : ℕ} (z : Signals r) (c : Column r)
     (v : Position h) (o : Offset low) (fixedAt pre ticks dest result : ℕ)
-    (start : Row r k) (mem : ℕ → ℕ) (out inc : Bool → Clock.Port h low r k w → Bool) :
+    (start : PublicWiring.Row r k) (mem : ℕ → ℕ) (out inc : Bool → Clock.Port h low r k w → Bool) :
     let L := physical v low r k w base fixedAt pre ticks
     let P := RelayScan.physical v.1 low L.stride base
     let before := predecessorTick v pre start out inc o
@@ -272,7 +272,7 @@ def read {s : ℕ} (source : Fin 5 → Fin s) : Code .exact (s + 30) :=
 physical predecessor read and column value selection. -/
 theorem physical_exec {h low r k w base m s : ℕ} (z : Signals r) (c : Column r)
     (v : Position h) (o : Offset low) (fixedAt pre ticks dest result : ℕ)
-    (start : Row r k) (x : Data s) (source : Fin 5 → Fin s)
+    (start : PublicWiring.Row r k) (x : Data s) (source : Fin 5 → Fin s)
     (out inc : Bool → Clock.Port h low r k w → Bool) :
     let L := physical v low r k w base fixedAt pre ticks
     let P := RelayScan.physical v.1 low L.stride base

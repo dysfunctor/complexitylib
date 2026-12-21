@@ -7,6 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.TorusEntryAddresses
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PublicTorusGuesses
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryPipeline
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PublicTorusPins
 public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame

@@ -23,6 +23,13 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.Native
 
 open WordRAM Geometry SixPartyLayout ShrinkVertexStep NativeBlock
 
+/-- Each level has a canonical source placement for the next graph pass. -/
+theorem source_exists {n j r out : ℕ} (A : Level n (2 ^ j) (shrinkBits j r)) :
+    ∃ F : Level (n * 2 ^ tagBits (2 ^ j)) out r, Nonempty (ShrinkVertexStep A F) := by
+  obtain ⟨_, _, layouts⟩ := A.canonical_shrink supplyOrder
+  obtain ⟨F, route⟩ := layouts false out
+  exact ⟨F, ⟨⟨A.shrinkGeometry, rfl, false, route⟩⟩⟩
+
 /-- Physical verdict, terminal graph, and all retained cuts for a weighted decision tree. -/
 def Decides (i t : Params) (program : (port j : ℕ) → (js : List ℕ) → Code .exact (size i t js))
     (js : List ℕ) : Prop :=
@@ -67,7 +74,7 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
   | cons next js ih =>
     intro K I inst S w port suffix shapes n j A B₀ c source N F M paths codec tree
     cases tree with
-    | @cons _ _ _ _ _ I B net place idx _ canonical demands terms widths J F M paths codecs br =>
+    | @cons _ _ _ _ _ I B net place idx _ canonical demands terms J F M paths codecs br =>
       intro mem x a decoded input grid room tapeEnd fit
       let tail := laneBits port suffix js
       let nodes := n * 2 ^ tagBits (2 ^ j)
@@ -88,7 +95,7 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
       let ch := fun k => (witness k).choose
       have same (k : I) : net k = (place k).outputNumbering.network (ch k).term.network :=
         (witness k).choose_spec
-      choose D step using fun k => (br k).source_exists
+      choose D step using fun k => source_exists (out := 2 ^ js.headD port) (B k)
       let chosen := fun k => (step k).some
       let P (v : Sigma J) (m : ℕ → ℕ) :=
         (∀ e, m (a.widths + (arcNumber _ _ _ e).val) = (M v.1 v.2).width e) ∧
@@ -112,8 +119,7 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
         {input with holds := holds_other canonical input.holds} grid P arith space tag headFit
         (fun k e => by
           change ((place k).outputNumbering.network (ch k).term.network).width e ≤ d.widthBound
-          rw [← same k]
-          exact widths _ input.bounded k e)
+          exact (place k).selected_output_le N _ (ch k).grid input.bounded e)
         (Nat.le_add_right ..) tapeEnd (by
           intro k m graph bounded
           have childInput : Inputs S d (chosen k) (net k) shapes m := (same k).symm ▸ graph
@@ -125,11 +131,11 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
         change _ ≤ Interior.cost i.admission i.ranking n j next tail true +
           ticks i t port suffix js nodes next + 3
         apply le_trans (Nat.add_le_add_right (interior_cost_le ..) _)
-        dsimp only [tail, nodes]
+        dsimp only [tail, nodes, List.headD]
         split <;> omega
       · rintro ⟨k, v⟩ yes
         obtain ⟨rows, childTapes, ws, rs, retained⟩ := success ⟨k, v⟩ yes
-        have allRows := ((PayloadCodec.ofIndex idx).append codecs).write_read _ ⟨k, v⟩ yes
+        have allRows := (((PayloadCodec.ofIndex idx).append codecs).correct ⟨k, v⟩ _).mp yes
         have exactRows (row : Fin (bundleCount n j (laneBits port suffix (next :: js)) *
             (3 * quarter (2 ^ j)))) : (idx.rows k row).val =
             NativeCheckedTape.words front.motifs c.guesses mem row := by
@@ -138,12 +144,12 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
           rw [Fin.append_left] at h
           exact h
         have stored : StoredGrid S (place k) N (ch k).term c mem :=
-          ⟨input.guessesEnd, (ch k).grid, fun row e => ((ch k).physical row).2.2 e |>.trans
+          ⟨input.guessesEnd, (ch k).grid, fun row e => ((ch k).physical row).2 e |>.trans
             (congrFun (exactRows row) (supplyOrder.symm e))⟩
         have graph : GraphInput c (place k) N mem :=
           ⟨input.allocated, holds_other _ input.holds, input.widthEnd, input.widthAt⟩
         exact ⟨ws, rs, (ch k).term, (ch k).ordered, (ch k).selected, stored.of_frame frame,
-          NativeGraphAdmission.selected_supply_le _ N _ (ch k).grid input.bounded,
+          ShrinkVertexStep.selected_supply_le _ N _ (ch k).grid input.bounded,
           graph.of_frame frame, rows, childTapes, same k ▸ retained⟩
 
 /-- One native instruction tree for each public schedule decides that entire weighted family. -/

@@ -7,18 +7,27 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMatrixPowers
-public import CslibFrontier.Computability.WordRAM.Trace.NativeBitMultiplicity
+public import CslibFrontier.Init
+public import Mathlib.LinearAlgebra.Matrix.Defs
 import Mathlib.Logic.Equiv.Fin.Basic
 
-/-! # Word layout of the binary matrix tally -/
+/-!
+# Word layout of the binary matrix tally
+
+Each scalar has one matrix per exponent bit. Store the matrices in row-major order,
+with the little-endian digits of each entry in consecutive words. The layout and
+lookup work before imposing the size conditions used for the multiplicity gate.
+
+## Main results
+
+* `entryAddress_eq` decomposes a cell address into a matrix base and a local offset.
+* `read_tableWords` recovers each stored bit from a copy of the table in memory.
+* `entryOffset_end_le` bounds the end of the selected cell by the table size.
+-/
 
 public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.CompressorMatrix
-
-open Cslib.WordRAM.RegisterTrace.BinaryChoice
-open Cslib.WordRAM Cslib.WordRAM.RegisterTrace.Jobs Cslib.Probability
 
 variable {s b d width : ℕ}
 
@@ -38,18 +47,13 @@ for the cursor just past a row, which is the start of the next row. -/
 @[expose] def matrixAddress (base d width b i k : ℕ) : ℕ :=
   base + (k + b * i) * (width * (d * d))
 
+/-- Translate the flat offset to the address used by the matrix scan. -/
 theorem entryAddress_eq (base width : ℕ) (i : Fin s) (e : Fin b) (u v : Fin d) :
     base + entryOffset width i e u v =
       matrixAddress base d width b i.val e.val + width * (v.val + d * u.val) := by
   unfold entryOffset matrixAddress
-  ring
-
-/-- A rectangular table with enough bits for every selected entry. The physical scan
-only depends on these bounds, independently of how the matrices were obtained. -/
-structure TableFits (rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ)) (b width : ℕ) : Prop where
-  length : ∀ i, (rows i).length = b
-  pos : 0 < width
-  entry : ∀ (i : Fin s) (e : Fin b) (u v : Fin d), Fits width ((rows i).getD e.val 0 u v)
+  simp only [Nat.mul_add, Nat.add_mul]
+  ac_rfl
 
 variable (rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ))
 
@@ -59,15 +63,11 @@ def tableWords (b width : ℕ) : List ℕ :=
     let ⟨⟨⟨⟨i, e⟩, u⟩, v⟩, j⟩ := position.symm k
     (((rows i).getD e.val 0 u v).testBit j.val).toNat
 
+/-- The physical table size in one-bit words. -/
 theorem length_tableWords : (tableWords rows b width).length = s * b * d * d * width :=
   List.length_ofFn
 
-/-- Each scalar and exponent bit selects one matrix of the stride used by the scan. -/
-theorem length_tableWords_stride :
-    (tableWords rows b width).length = s * b * (width * (d * d)) := by
-  rw [length_tableWords, Nat.mul_comm width]
-  simp only [Nat.mul_assoc]
-
+/-- Every stored word is a bit, even when the chosen width truncates an entry. -/
 theorem le_one_of_mem_tableWords {x : ℕ} (hx : x ∈ tableWords rows b width) : x ≤ 1 := by
   rw [tableWords, List.mem_ofFn] at hx
   obtain ⟨k, rfl⟩ := hx
@@ -75,6 +75,7 @@ theorem le_one_of_mem_tableWords {x : ℕ} (hx : x ∈ tableWords rows b width) 
 
 variable {mem : ℕ → ℕ} {base : ℕ}
 
+/-- Read a chosen digit at its physical address. -/
 theorem read_tableWords (hread : ∀ k, ∀ hk : k < (tableWords rows b width).length,
     mem (base + k) = (tableWords rows b width)[k])
     (i : Fin s) (e : Fin b) (u v : Fin d) (j : Fin width) :
@@ -87,43 +88,12 @@ theorem read_tableWords (hread : ∀ k, ∀ hk : k < (tableWords rows b width).l
   rw [Equiv.symm_apply_apply] at hr
   exact hr
 
+/-- All the digits of the selected entry lie within the table. -/
 theorem entryOffset_end_le (width : ℕ) (i : Fin s) (e : Fin b) (u v : Fin d) :
     entryOffset width i e u v + width ≤ s * b * d * d * width := by
   let a := finProdFinEquiv (finProdFinEquiv (finProdFinEquiv (i, e), u), v)
   have h := Nat.mul_le_mul_left width a.isLt
   rw [Nat.mul_succ, Nat.mul_comm width (s * b * d * d)] at h
   exact h
-
-/-- The binary gate applied to the selected cell of the public matrix table
-has exactly that entry's natural multiplicity. The gate only needs the bound on the
-selected entry and the end address of its bits. -/
-theorem entry_weight {r w pc entry : ℕ} {program : List (Instruction .exact r)}
-    {ptr stop draw one zero : Fin r}
-    (i : Fin s) (e : Fin b) (u v : Fin d)
-    (hval : Fits width ((rows i).getD e.val 0 u v))
-    (x : Data r) (fuel budget : ℕ) (f : Option (JobPath r) → ℤ) (a : ℤ)
-    (h : Cslib.Program.Contains program pc (bitMultiplicityGate ptr stop draw one zero pc entry))
-    (hu : x.regs one = 1) (hz : x.regs zero = 0)
-    (hpd : ptr ≠ draw) (hsd : stop ≠ draw) (hsp : stop ≠ ptr)
-    (hod : one ≠ draw) (hop : one ≠ ptr) (hzd : zero ≠ draw) (hzp : zero ≠ ptr)
-    (hw : Fits w 1) (hf : Fits w (base + entryOffset width i e u v + width))
-    (hptr : x.regs ptr = base + entryOffset width i e u v)
-    (hstop : x.regs ptr + width = x.regs stop)
-    (hread : ∀ k, ∀ hk : k < (tableWords rows b width).length,
-      x.mem (base + k) = (tableWords rows b width)[k])
-    (ht : budget + 6 * width + 2 ≤ fuel)
-    (hr : f (some ⟨.halt 0, []⟩) = 0)
-    (hn : ∀ (y : Data r) (t : ℕ), budget ≤ t → y.mem = x.mem →
-      (∀ j, j ≠ ptr → j ≠ draw → y.regs j = x.regs j) →
-      jobMass w program f t entry y = a) :
-    jobMass w program f fuel pc x =
-      ((rows i).getD e.val 0 u v : ℤ) * a := by
-  refine bitMultiplicityGate_weight x _ width fuel budget f a h hu hz hpd hsd hsp hod hop hzd
-    hzp hw ?_ hstop hval ?_ ht hr hn
-  · rw [← hstop, hptr]
-    exact hf
-  · intro j hj
-    rw [hptr]
-    exact read_tableWords rows hread i e u v ⟨j, hj⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.CompressorMatrix

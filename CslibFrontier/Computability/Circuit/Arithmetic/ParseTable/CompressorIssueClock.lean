@@ -7,16 +7,21 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagramEvaluator
+public import Cslib.Foundations.Data.Nat.PolynomialBound
+public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BorderClock
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Rpow
 
 /-!
 # Public issue costs at the two border clocks
 
-Section 14 charges separately for the compressed position records, the surviving shared
-bits and the original description. The first two terms save powers of the input length
-against the larger clock. These savings dominate the clock gap and any fixed polynomial
-in the hardware word width, even after rounding both clocks.
+In Section 14 the gap exponent is positive. The three charges are for the compressed
+position records, surviving shared bits and original description. The first two
+terms save powers of the input length against the larger clock. These savings dominate
+the clock gap and any fixed polynomial in the hardware word width, even after rounding
+both clocks.
 
 ## References
 
@@ -41,10 +46,10 @@ abbrev IssueCostFits (b a z ρ : ℝ) (cost : ℕ → ℕ) : Prop :=
         ((U : ℝ) * ((n : ℝ) ^ (-(3 * a / 4)) + (n : ℝ) ^ (-z)) + R) * cost w →
         C * ticks ≤ T
 
-/-- The public issue bound is little-o of the shorter clock. One threshold for the
-reservation exponent works for every requested constant-factor saving. The three
-summands charge compressed position records, surviving arc bits and description words. -/
-theorem exists_issue_cost_threshold {b a z : ℝ} (hb : 0 < b) (hb' : b < 1)
+/-- Every fixed multiple of the issue bound eventually fits the shorter clock.
+The reservation exponent can be chosen before the constant. The three summands charge
+compressed position records, surviving arc bits and description words. -/
+theorem exists_issue_cost_threshold {b a z : ℝ} (hb : b < 1)
     (ha : 2 * b < 3 * a / 4) (hz : 2 * b < z) {cost : ℕ → ℕ}
     (hcost : PolynomiallyBounded cost) :
     ∃ η : ℝ, 0 < η ∧ ∀ ρ : ℝ, 0 < ρ → ρ < η → IssueCostFits b a z ρ cost := by
@@ -58,17 +63,21 @@ theorem exists_issue_cost_threshold {b a z : ℝ} (hb : 0 < b) (hb' : b < 1)
   have hgap : 1 + b - d + γ < 1 - b := by dsimp [γ]; linarith
   obtain ⟨η, hη, H⟩ := exists_word_cost_threshold hγ hcost
   refine ⟨η, hη, fun ρ hρ hρη C => ?_⟩
+  have growth := (show PolynomiallyBounded (fun n => n ^ ⌈-(1 + b)⌉₊) by
+    fun_prop).eventually_le_two_pow_ceil_rpow hρ
   filter_upwards [H ρ hρ hρη, eventually_mul_rpow_le_rpow hgap (5 * C),
-    eventually_ge_atTop 1] with n H hsave hn
+    growth, eventually_ge_atTop 1] with n H hsave grow hn
   let R : ℕ := 2 ^ ⌈(n : ℝ) ^ ρ⌉₊
   let w := ⌈20 * logb 2 ((n : ℝ) * R)⌉₊
   let U := ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊
   have hw : (cost w : ℝ) ≤ (n : ℝ) ^ γ := H
   have hn₁ : (1 : ℝ) ≤ n := by exact_mod_cast hn
   have hn₀ : (0 : ℝ) < n := by linarith
-  have hR : (1 : ℝ) ≤ R := by exact_mod_cast (Nat.one_le_two_pow (n := ⌈(n : ℝ) ^ ρ⌉₊))
-  have hu₁ : (1 : ℝ) ≤ (R : ℝ) * (n : ℝ) ^ (1 + b) :=
-    one_le_mul_of_one_le_of_one_le hR (one_le_rpow hn₁ (by linarith))
+  have hu₁ : (1 : ℝ) ≤ (R : ℝ) * (n : ℝ) ^ (1 + b) := by
+    rw [← div_le_iff₀ (by positivity : 0 < (n : ℝ) ^ (1 + b)), one_div, ← rpow_neg hn₀.le]
+    refine (rpow_le_rpow_of_exponent_le hn₁ (Nat.le_ceil _)).trans ?_
+    rw [rpow_natCast]
+    exact_mod_cast grow
   have hu : (U : ℝ) ≤ 2 * ((R : ℝ) * (n : ℝ) ^ (1 + b)) := by
     have := Nat.ceil_lt_add_one (by positivity : 0 ≤ (R : ℝ) * (n : ℝ) ^ (1 + b))
     dsimp [U]
@@ -96,7 +105,5 @@ theorem exists_issue_cost_threshold {b a z : ℝ} (hb : 0 < b) (hb' : b < 1)
         (by positivity)
     _ = R * ((5 * C) * (n : ℝ) ^ (1 + b - d + γ)) := by rw [rpow_add hn₀]; ring
     _ ≤ R * (n : ℝ) ^ (1 - b) := mul_le_mul_of_nonneg_left hsave (by positivity)
-
-open WordRAM.RegisterTrace.Compiler
 
 end Cslib.Circuits.Arithmetic.ParseTable

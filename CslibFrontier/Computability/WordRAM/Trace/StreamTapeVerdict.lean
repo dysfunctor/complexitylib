@@ -7,13 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.StreamTapeBounds
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeBounds
-import CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
-import CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
-import all CslibFrontier.Computability.WordRAM.Trace.StreamTape
-import all CslibFrontier.Computability.WordRAM.Trace.JobIssuance
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
+import CslibFrontier.Computability.WordRAM.Trace.StreamTapeBounds
 
 /-!
 # The native job tape verdict is the public parser verdict
@@ -65,23 +61,8 @@ private theorem parser_failed (x : Data 19) (h : x.regs failed = 1) (c : Option 
   cases c with
   | none => exact h
   | some c =>
-    cases c with
-    | beginJob =>
-      change (if x.regs active = 0 then openData x else x.set failed 1).regs failed = 1
-      split
-      · exact (failed_open x).trans h
-      · simp
-    | bit _ =>
-      change (if x.regs active = 1 ∧ x.regs (bank Reg.len) < x.regs cap then
-        bitData x else x.set failed 1).regs failed = 1
-      split
-      · exact (failed_append x).trans h
-      · simp
-    | endJob =>
-      change (if x.regs active = 1 then endData x else x.set failed 1).regs failed = 1
-      split
-      · exact (failed_close x).trans h
-      · simp
+    cases c <;> dsimp only <;> split <;>
+      simp [failed_open, failed_append, failed_close, h]
 
 private theorem dispatch_parser (x : Data 19) (limit : ℕ) (state : Option Parser)
     (c : Option Command) (hm : ParserMatches x state) (hc : x.regs cap = limit)
@@ -145,15 +126,9 @@ private theorem feed_matches (x : Data 23) (state : Option Parser)
     wram_simp [readPairData]
     exact h
   | some s =>
-    cases hs : s.current with
-    | none =>
-      simp only [ParserMatches, hs, Data.comap_regs] at h ⊢
-      wram_simp [readPairData]
-      exact h
-    | some bits =>
-      simp only [ParserMatches, hs, Data.comap_regs] at h ⊢
-      wram_simp [readPairData]
-      exact h
+    cases hs : s.current <;>
+      simp only [ParserMatches, hs, Data.comap_regs] at h ⊢ <;>
+      wram_simp [readPairData] <;> exact h
 
 private theorem tapeData_snoc (i : ℕ) (x : Data 23) :
     tapeData (i + 1) x = tapeStep (tapeData i x) := by
@@ -161,23 +136,13 @@ private theorem tapeData_snoc (i : ℕ) (x : Data 23) :
   | zero => rfl
   | succ i ih => exact ih (tapeStep x)
 
-private theorem fed_cap (n base input ticks i : ℕ) (m : ℕ → ℕ) (hn : 4096 ≤ n) :
-    ((readPairData (tapeData i (initialTape n base input ticks m))).comap tapeBank).regs cap =
-      n.sqrt := by
-  have hrec : 1 + headerWidth n + n.sqrt ≤ n / 8 := by
-    have := maxRecord_half n hn
-    omega
-  have hp := initial_params n base input ticks m
-  have hs := initial_shape n base input ticks m (by omega)
-  exact (params_feed _ (tape_profile i _ hp hs hrec).1).cap
-
 private theorem tape_parser_prefix (n base input : ℕ) (cmds : List (Option Command))
-    (m : ℕ → ℕ) (hn : 4096 ≤ n) (hsep : input + 2 * cmds.length ≤ base)
+    (m : ℕ → ℕ) (hsep : input + 2 * cmds.length ≤ base)
     (hm : ∀ j < 2 * cmds.length, m (input + j) = (commandTape cmds)[j]?.getD 0)
     (i : ℕ) (hi : i ≤ cmds.length) :
     let x := initialTape n base input cmds.length m
     ParserMatches ((tapeData i x).comap tapeBank)
-      ((cmds.take i).foldl (slotAccept n.sqrt) (some ⟨[], none⟩)) := by
+      (scan n.sqrt ⟨[], none⟩ ((cmds.take i).filterMap id)) := by
   induction i with
   | zero => exact ⟨rfl, rfl⟩
   | succ i ih =>
@@ -185,7 +150,7 @@ private theorem tape_parser_prefix (n base input : ℕ) (cmds : List (Option Com
     let x := initialTape n base input cmds.length m
     let d := readPairData (tapeData i x)
     have hh := feed_matches (tapeData i x) _ (ih hi'.le)
-    have hcap := fed_cap n base input cmds.length i m hn
+    have hcap := initialTape_fed_cap n base input cmds.length i m
     obtain ⟨htag, hpay⟩ := initialTape_next n base input cmds m hsep hm i hi'
     have hb : ∀ b, cmds[i] = some (.bit b) →
         (d.comap tapeBank).regs (bank Reg.payload) = b.toNat := by
@@ -194,30 +159,22 @@ private theorem tape_parser_prefix (n base input : ℕ) (cmds : List (Option Com
       rw [show d.regs (tapeBank (bank Reg.payload)) = commandPayload cmds[i] from hpay, he]
       rfl
     dsimp only
-    rw [tapeData_snoc, tapeStep_handler, List.take_succ_eq_append_getElem hi', List.foldl_append]
-    exact dispatch_parser (d.comap tapeBank) n.sqrt _ cmds[i] hh hcap htag hb
-
-private theorem fold_slots (cap : ℕ) (cs : List (Option Command)) (state : Option Parser) :
-    cs.foldl (slotAccept cap) state = state.bind (fun s => scan cap s (cs.filterMap id)) := by
-  induction cs generalizing state with
-  | nil => cases state <;> rfl
-  | cons c cs ih =>
-    rw [List.foldl_cons, ih]
-    cases c with
-    | none => simp [slotAccept]
-    | some c => cases state <;> simp [slotAccept, scan]
+    rw [tapeData_snoc, tapeStep_handler, List.take_succ_eq_append_getElem hi',
+      List.filterMap_append, scan_append]
+    have h := dispatch_parser (d.comap tapeBank) n.sqrt _ cmds[i] hh hcap htag hb
+    cases hc : cmds[i] <;> simpa [hc, slotAccept, scan] using h
 
 /-- The initialized native writer's terminal flag agrees exactly with the public command parser.
 A missing command is skipped, and a malformed or unfinished job is rejected. -/
 theorem initialTape_verdict (n base input : ℕ) (cmds : List (Option Command)) (m : ℕ → ℕ)
-    (hn : 4096 ≤ n) (hsep : input + 2 * cmds.length ≤ base)
+    (hsep : input + 2 * cmds.length ≤ base)
     (hm : ∀ j < 2 * cmds.length, m (input + j) = (commandTape cmds)[j]?.getD 0) :
     tapeVerdict (tapeData cmds.length (initialTape n base input cmds.length m)) =
       (decode n.sqrt (cmds.filterMap id)).isSome.toNat := by
   let d := tapeData cmds.length (initialTape n base input cmds.length m)
-  have h := tape_parser_prefix n base input cmds m hn hsep hm cmds.length le_rfl
+  have h := tape_parser_prefix n base input cmds m hsep hm cmds.length le_rfl
   dsimp only at h
-  rw [List.take_length, fold_slots, Option.bind_some] at h
+  rw [List.take_length] at h
   change ParserMatches (d.comap tapeBank) (scan n.sqrt ⟨[], none⟩ (cmds.filterMap id)) at h
   change tapeVerdict d = _
   cases hp : scan n.sqrt ⟨[], none⟩ (cmds.filterMap id) with

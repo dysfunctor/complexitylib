@@ -32,6 +32,8 @@ public section
 namespace Cslib.Complexity.Graph.ContinuousDrawing
 
 open Filter Metric Set
+open Cslib.ForMathlib.IsOpen (joinedIn_iff_connectedComponentIn_eq)
+open Cslib.ForMathlib.Path (trans_mem_of_ne_zero trans_mem_of_ne_one)
 
 open scoped Topology
 
@@ -236,7 +238,7 @@ private theorem IsEmbedding.exists_vertex_sector_accesses (h : D.IsEmbedding)
         ((hrlt (n + 1)).trans (hrlt n)) (hrlt n)
     change connectedComponentIn (U (n + 1)) (y (n + 1) hn) ⊆
       connectedComponentIn (U n) (y n hn₀)
-    rw [← hjoin.connectedComponentIn_eq]
+    rw [← Cslib.ForMathlib.JoinedIn.connectedComponentIn_eq hjoin]
     exact connectedComponentIn_mono _
       (fun _ hz => ⟨ball_subset_ball (hrlt n).le hz.1, hz.2⟩)
   obtain ⟨F, hF⟩ := exists_sequence_of_finite_chains
@@ -247,7 +249,7 @@ private theorem IsEmbedding.exists_vertex_sector_accesses (h : D.IsEmbedding)
     have hopen : IsOpen (U n) := isOpen_ball.sdiff D.isCompact_support.isClosed
     have ha : y (n + 1) ∈ connectedComponentIn (U n) z := he.symm ▸ hF n (hmem (n + 1))
     have hb : y n ∈ connectedComponentIn (U n) z := he.symm ▸ hmem n
-    exact (hopen.joinedIn_iff_connectedComponentIn_eq
+    exact (joinedIn_iff_connectedComponentIn_eq hopen
       (connectedComponentIn_subset _ _ ha) (connectedComponentIn_subset _ _ hb)).mpr
         ((connectedComponentIn_eq ha).symm.trans (connectedComponentIn_eq hb))
   obtain ⟨p, hp⟩ := exists_path_through_shrinking_joins (U := D.supportᶜ) y r hlim
@@ -259,9 +261,9 @@ private theorem IsEmbedding.exists_vertex_sector_accesses (h : D.IsEmbedding)
       exact mem_ball_self (ρ 0).property.1
     · exact (hp t ht).1
   have havoid (t : unitInterval) (ht : t ≠ 0) : (p.trans q) t ∉ D.support :=
-    Path.trans_mem_of_ne_zero (fun t ht => (hp t ht).2) hqFree ht
+    trans_mem_of_ne_zero (fun t ht => (hp t ht).2) hqFree ht
   exact ⟨z, p.trans q, havoid,
-    hsector (s 0) d hz (p.trans q) havoid (fun _ ht => Path.trans_mem_of_ne_one hpBall hqBall ht)
+    hsector (s 0) d hz (p.trans q) havoid (fun _ ht => trans_mem_of_ne_one hpBall hqBall ht)
       hzmark⟩
 
 /-- Every dart's clockwise sector has an access into the original complement component

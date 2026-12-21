@@ -94,7 +94,7 @@ theorem decide_refresh {i t : Params}
       (Fintype.card D) W raw (refreshCopies a nodes r) (refreshDemands a nodes r) rate mem
     let tape := NativeCheckedTape.words (guessRows p r (j :: js) n) c.guesses mem
     let words := RefreshNumbering.NativeGraphAdmission.rawWords nodes p r e raw mem
-    let decoder := (SelectionDecoder.shrinking codec).pair fun v => SelectionDecoder.refresh (idx v)
+    let decoder := codec.pair fun v => SelectionDecoder.refresh (idx v)
     Inputs S c source N shapes mem → GridBounds S w → Room S w p r js n j c →
     c.guesses + guessRows p r (j :: js) n * 8 ≤ c.base → x.Bounded w →
     raw + nodes * 2 ^ r * (2 ^ p * Fintype.card D) ≤ c.base →
@@ -119,7 +119,7 @@ theorem decide_refresh {i t : Params}
   have below : c.base ≤ T.maxima := lower.trans (Nat.le_add_right ..)
   obtain ⟨z, both, verdict, kept⟩ := RefreshNumbering.NativeGraphAdmission.after_prefix (n := nodes)
     M idx e T
-    (refreshDemands a nodes r) raw (refreshCopies a nodes r) W (SelectionDecoder.shrinking codec)
+    (refreshDemands a nodes r) raw (refreshCopies a nodes r) W codec
     tape (flag i t js) run bit (fun v hv => (images v hv).1) (fun v hv => (images v hv).2.1)
     (by
       intro region edge
@@ -135,7 +135,7 @@ theorem decide_refresh {i t : Params}
   refine ⟨z, both, verdict, fun addr ha => (kept addr (.inl (ha.trans_le below))).trans
     (old addr ha), ?_⟩
   intro v hv
-  have first := ((SelectionDecoder.shrinking codec).pair_read_some
+  have first := (codec.pair_read_some
     (fun k => SelectionDecoder.refresh (idx k)) tape words v).mp hv
   obtain ⟨ws, rs, rows⟩ := images v.1 first.1
   exact keep_image S (paths v.1) N (M v.1) c ⟨ws, rs, rows⟩ (fun addr ha => kept addr (.inl ha))

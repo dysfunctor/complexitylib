@@ -7,6 +7,12 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordWidth
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BorderClock
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagramEvaluator
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLinkedRecordPath
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedWiring
+public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorIssueClock
 public import CslibFrontier.Computability.WordRAM.Trace.AugmentedGraphVolume
 public import CslibFrontier.Computability.WordRAM.Trace.AugmentedWriterBounds
@@ -83,7 +89,7 @@ abbrev AugmentedGraphReservation (b ρ : ℝ) (emit : EventOutput.Family) (addr 
                 ∀ ν : Param (n * 2) s n →₀ ℕ, (∀ a, ν a ≤ p * (2 * n - 1)) →
                   (wiringPolynomial s (word D)).coeff ν =
                     (traceCount W s n (2 * n - 1) p links 0 (large - aux M)
-                      (diagramInput W (2 * n - 1) D ν) true : ℤ)
+                      (diagramInput (2 * n - 1) D ν) true : ℤ)
 
 /-- At one reservation exponent the physically augmented checker graph, including its
 stream writer and fixed read pins, fits in the processor array. The writer workspace and
@@ -109,9 +115,10 @@ theorem exists_augmented_reservation_below {b limit : ℝ} (hb : 0 < b) (hb' : b
   let X := n * R
   have hnX : n ≤ X := Nat.le_mul_of_pos_right n (Nat.two_pow_pos _)
   have hX := hn.trans hnX
-  obtain ⟨hforty, hw, _, hbits⟩ := NativeVerifier.border_word_estimates hX
+  obtain ⟨hforty, hw, _, hbits⟩ := NativeVerifier.border_word_estimates
+    (n := n) (R := R) ((by decide : 4 ≤ 4096).trans hX)
   change ∀ t ≤ small, t + budget M + 1 ≤ 2 * small at rows
-  have hsmall : small ≤ X := NativeVerifier.short_clock_le (by omega) hb.le
+  have hsmall : small ≤ X := short_clock_le (by omega) hb.le
   have hbase : budget M ≤ X := by have := rows small le_rfl; omega
   have harg : n ≤ M := by dsimp [M]; omega
   have hconst : writerOperandBound ≤ X := by unfold budget at hbase; omega

@@ -40,7 +40,12 @@ the power of the multiplier's norm.
 
 public section
 
+open Cslib.ForMathlib.MvPolynomial (sum_add_le_of_subadditive sum_mul_le_of_submultiplicative
+  sum_pderiv_le_of_subadditive sum_pow_le_of_submultiplicative)
+
 namespace MvPolynomial.PurePower
+
+open Cslib.ForMathlib.Matrix (det_weight_le sum_charpoly_coeff_le_of_trace_pow)
 
 section ResidueCoeffNorm
 
@@ -153,7 +158,7 @@ private theorem jacobian_weight_sum_le {S : Type*} [CommRing S] {w : S → ℕ}
       exact Nat.add_le_add hx (hR i)
     exact (sum_pderiv_le_of_subadditive hzero hadd _ j).trans (Nat.mul_le_mul hdeg hnorm)
   unfold jacobian
-  have h := Matrix.det_weight_le hnorm_zero hnorm_one hnorm_add hnorm_mul hnorm_neg
+  have h := det_weight_le hnorm_zero hnorm_one hnorm_add hnorm_mul hnorm_neg
     (Matrix.of (fun i j => pderiv j (X i ^ (d + 1) - r i)))
     (fun i j => by simpa only [Matrix.of_apply] using hentry i j)
   rwa [Fintype.card_fin] at h
@@ -244,7 +249,7 @@ private theorem sum_multiplicationMatrix_charpoly_le {S : Type*} [CommRing S] {w
   rw [show (D + 1) * (C * V) ^ D =
     (Fintype.card (NormalIndex n (d + 1)) + 1) * (C * V) ^
       Fintype.card (NormalIndex n (d + 1)) by rw [hcard]]
-  refine Matrix.sum_charpoly_coeff_le_of_trace_pow hzero hone hadd hmul hneg hnsmul _
+  refine sum_charpoly_coeff_le_of_trace_pow hzero hone hadd hmul hneg hnsmul _
     (by simpa only [one_mul] using hA) ?_
   intro k hk hkD
   rw [hcard] at hkD

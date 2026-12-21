@@ -30,6 +30,8 @@ public section
 namespace Cslib.Algorithms.PlantedClique
 
 open Finset Matrix IntegerPower
+open Cslib.ForMathlib.LinearMap (half_sq_le_norm_apply_sq)
+open Cslib.ForMathlib.SimpleGraph (recoverCliqueByDegree_eq_of_overlap)
 open scoped RealInnerProductSpace
 
 variable {n : ℕ}
@@ -57,7 +59,7 @@ theorem approximateSet_overlap (M : Matrix (Fin n) (Fin n) ℤ) (S : Finset (Fin
       (mul_le_mul_of_nonneg_right hnoise (norm_nonneg y))
   have hsignal : ‖T u - (S.card : ℝ) • u‖ ≤ (S.card : ℝ) / 16 := by
     simpa only [real_inner_self_eq_norm_sq, hu, one_pow, mul_one] using hresidual u
-  have hgain := LinearMap.half_sq_le_norm_apply_sq (T := T.toLinearMap) hu hk hsignal
+  have hgain := half_sq_le_norm_apply_sq (T := T.toLinearMap) hu hk hsignal
   obtain ⟨s, hs, hclose⟩ := recoveredVector_alignment M hS.card_pos hM hu hgain hresidual
   have hratio : (S.card : ℝ) / 16 / (S.card : ℝ) = 1 / 16 := by
     field_simp [hk.ne']
@@ -91,7 +93,7 @@ theorem recover_eq_of_opNorm_le (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     recover G S.card = S := by
   have hS : S.Nonempty := Finset.card_pos.mp (by omega)
   have hmiss := approximateSet_overlap _ S hS (isHermitian_signedAdjacency G) hnoise
-  exact G.recoverCliqueByDegree_eq_of_overlap rfl
+  exact recoverCliqueByDegree_eq_of_overlap G rfl
     (card_approximateSet _ (by simpa only [Fintype.card_fin] using Finset.card_le_univ S)) hclique
     (by omega) (fun v hv => by have := hdegree v hv; omega)
 

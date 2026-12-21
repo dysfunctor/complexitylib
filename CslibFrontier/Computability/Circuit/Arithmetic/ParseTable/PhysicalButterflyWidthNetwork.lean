@@ -152,7 +152,7 @@ theorem paddedButterflyPhysicalNetwork_local {h d low t r k w : ℕ} {R : Type}
     [CommSemiring R] (hh : 2 ≤ h) (hd : 2 ≤ d)
     (pre : List (BitString (EventOutput.outputWidth w))) (cap : pre.length + t = 2 ^ (h + low))
     (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (start : RowAdjacency.Row r k) (g : Result r → R)
+    (p : List (Jobs.Instruction .exact r)) (start : PublicWiring.Row r k) (g : Result r → R)
     (v : NumberedPosition h h)
     (x y : (a : Arc h d h) → BitString (paddedButterflyWidth (inputPortSize h low r k w) a))
     (agrees : ∀ a, site a = v ∨ (site ∘ (paddedButterflyLevel hh d).route) a = v → x a = y a) :
@@ -185,7 +185,7 @@ the original clock determine its tensor values. -/
     [CommSemiring R] (hh : 2 ≤ h) (hd : 2 ≤ d)
     (pre : List (BitString (EventOutput.outputWidth w))) (cap : pre.length + t = 2 ^ (h + low))
     (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (start : RowAdjacency.Row r k) (g : Result r → R) :
+    (p : List (Jobs.Instruction .exact r)) (start : PublicWiring.Row r k) (g : Result r → R) :
     (paddedButterflyLevel hh d).Network R where
   width := paddedButterflyWidth (inputPortSize h low r k w)
   tensor v words := (Clock.physicalNetwork pre cap cmp control alu p start g).tensor
@@ -198,7 +198,7 @@ theorem paddedButterflyPhysicalNetwork_tensor {h d low t r k w : ℕ} {R : Type}
     [CommSemiring R] (hh : 2 ≤ h) (hd : 2 ≤ d)
     (pre : List (BitString (EventOutput.outputWidth w))) (cap : pre.length + t = 2 ^ (h + low))
     (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (start : RowAdjacency.Row r k) (g : Result r → R)
+    (p : List (Jobs.Instruction .exact r)) (start : PublicWiring.Row r k) (g : Result r → R)
     (v : Butterfly.Position h)
     (words : (a : Arc h d h) →
       BitString (paddedButterflyWidth (inputPortSize h low r k w) a)) :
@@ -215,7 +215,7 @@ theorem paddedButterflyPhysicalNetwork_value {h d low t r k w : ℕ} {R : Type}
     [CommSemiring R] (hh : 2 ≤ h) (hd : 2 ≤ d)
     (pre : List (BitString (EventOutput.outputWidth w))) (cap : pre.length + t = 2 ^ (h + low))
     (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (start : RowAdjacency.Row r k) (g : Result r → R) :
+    (p : List (Jobs.Instruction .exact r)) (start : PublicWiring.Row r k) (g : Result r → R) :
     (paddedButterflyPhysicalNetwork hh hd pre cap cmp control alu p start g).value =
       (Clock.physicalNetwork pre cap cmp control alu p start g).contraction := by
   classical

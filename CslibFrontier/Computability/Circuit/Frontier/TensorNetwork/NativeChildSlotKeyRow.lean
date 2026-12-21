@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildSlotComparison
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSlotRecord
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMotifArc
@@ -173,12 +174,7 @@ local notation "G" => ShrinkVertexStep.geometry step
 
 private theorem motifArc_relative (a : (G).Motif) :
     arcNumber n _ _ (step.motifArc a) = relativeArcNumber n j r 0 a.val := by
-  change arcNumber n _ _ (a.val.fst, (readShrinkLane j r).symm a.val.snd) =
-    relativeArcNumber n j r 0 a.val
-  obtain ⟨base, mask, slot, tag, rem⟩ := a.val
-  change arcNumber n _ _ (base, (readShrinkLane j r).symm (mask, slot, tag, rem)) =
-    arcNumber n _ _ (base, (readShrinkLane j r).symm (mask, slot, tag, rem + 0))
-  rw [add_zero]
+  exact (relativeArcNumber_zero a.val).symm
 
 /-- One native query follows the exact scratch row and original CD descriptor. -/
 theorem exec {w row desc : ℕ} (outgoing : Bool) (width : (G).Motif → Supply → ℕ)

@@ -226,7 +226,7 @@ def portStarts (D : ℕ) (i : Fin 4) : ℕ :=
 original bucket with port slices at `0, D, 2D, 3D`, elsewhere the relay lead with private width
 `2 * w + 16`. -/
 noncomputable def portLead (h low t k w : ℕ) (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (start : RowAdjacency.Row 115 k) (u : NumberedPosition h h) : Bool × List Bool :=
+    (start : PublicWiring.Row 115 k) (u : NumberedPosition h h) : Bool × List Bool :=
   if u.1.val = 0 then
     (false, bucketLead h low t k w advice start ((numberedButterflyPosition h).symm u)
       (portStarts (inputPortSize h low 115 k w)))
@@ -247,7 +247,7 @@ def VerifiesHistoryBucket {tapes : ℕ} {Q : Type} (threshold : ℕ)
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (cover : advice.length + t ≤ 2 ^ (h + low))
     (_ : ∀ j : Fin advice.length, (advice[j]).1.val = j.val)
-    (start : RowAdjacency.Row r k)
+    (start : PublicWiring.Row r k)
     (offsetScratch : Data 267) (columnScratch : Data 544) (eventScratch : Data 238)
     (memoryScratch : Data 89) (bits : Butterfly.Arc h → Port h low r k w → Bool)
     (cut : Fin 4 → Slice hidden (inputPortSize h low r k w)) (history : BitString hidden)
@@ -296,7 +296,7 @@ theorem readAll_map_const (env : Env) (bits : List Bool) :
 /-- The bucket lead followed by a listed tape is the serialized history request whose four
 port slices start at `starts`. -/
 theorem bucketLead_append {h low t k w e : ℕ} (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (start : RowAdjacency.Row 115 k) (pos : Position h) (starts : Fin 4 → ℕ)
+    (start : PublicWiring.Row 115 k) (pos : Position h) (starts : Fin 4 → ℕ)
     (cut : Fin 4 → Slice e (inputPortSize h low 115 k w)) (tape : BitString e)
     (hs : ∀ i, (cut i).start = starts i) :
     let slice := Clock.bucketAdvice h low t advice pos.2
@@ -328,7 +328,7 @@ theorem VerifiesHistoryBucket.run_of_border_bounds {tapes : ℕ} {Q : Type} {thr
     (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (cover : advice.length + t ≤ 2 ^ (h + low))
     (dense : ∀ q : Fin advice.length, (advice[q]).1.val = q.val)
-    (start : RowAdjacency.Row 115 k) (pos : Position h) (hv : pos.1.val = 0)
+    (start : PublicWiring.Row 115 k) (pos : Position h) (hv : pos.1.val = 0)
     (bits : Butterfly.Arc h → Port h low 115 k w → Bool)
     (fields : Fin 4 → BitString (inputPortSize h low 115 k w))
     (reads : ∀ i j, fields i j = bits (packetArc pos i) (portIndex.symm j)) :
@@ -421,7 +421,7 @@ variable {h d low t k w : ℕ} {K : Type} [Field K]
   (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
   (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
   (cover : advice.length + t ≤ 2 ^ (h + low))
-  (start : RowAdjacency.Row 115 k)
+  (start : PublicWiring.Row 115 k)
 
 local notation "P" => program.map Jobs.Instruction.native
 local notation "pre" => Clock.literals h low t advice

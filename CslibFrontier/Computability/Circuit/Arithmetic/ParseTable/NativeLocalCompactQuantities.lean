@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalCompactCatalog
+public import CslibFrontier.Foundations.Data.Fin.BalancedBlocks
 
 /-!
 # Compiling halo quantities and terminal departure widths into `CompactReg`
@@ -36,6 +37,8 @@ only binary arithmetic registers (`word`, `const`, `sum`, `balanced`, `gridCopie
 -/
 
 @[expose] public section
+
+open Cslib.ForMathlib.Fin (balancedBlockSize)
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 
@@ -97,7 +100,7 @@ theorem NativeOwnerSchedule.SelectedShrinks.widthAt_add_one_le {K : Type} [Field
     rcases s with _ | s
     · exact (Nat.succ_le_succ (widthNum_le hW a)).trans
         (Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos _)))
-    have hstep := PlacementTable.NativeGraphAdmission.selected_output_le step N term grid hW
+    have hstep := step.selected_output_le N term grid hW
     refine (widthAt_add_one_le later hstep s a).trans ?_
     rw [List.length_cons, pow_succ, Nat.mul_assoc]
     apply Nat.mul_le_mul_left
@@ -232,7 +235,7 @@ def motifCdArc (m : step.geometry.Motif) : Arc n (2 ^ j) (shrinkBits j r) :=
 
 theorem demandAt_ab_eq {K : Type} [Field K] (N : A.Network K) (m : step.geometry.Motif) :
     (relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m .ab =
-      Fin.balancedBlockSize
+      balancedBlockSize
         (∑ i : Fin (quarter (2 ^ j)), N.width (step.motifAbArc m i))
         (3 * quarter (2 ^ j)) ((relativeBundleOrder step.geometry).motifOrder.symm m).2 := by
   rfl

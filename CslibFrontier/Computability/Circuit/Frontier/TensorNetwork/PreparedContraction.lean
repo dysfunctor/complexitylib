@@ -7,16 +7,28 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.AddressedContraction
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VariableWidthNetwork
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartySelectors
 
 /-!
 # Fixed hidden assignments and prepared contraction records
 
 A terminal coefficient is the sum over one family of hidden choices. At
-each choice every map and original factor has its own actual address and
-arguments. Composing contractions uses one preceding hidden choice per
-owned preceding position.
+each choice we retain the original tensor assignments, local map occurrences
+and their scalar table indices. Composing contractions uses one earlier hidden
+choice per intermediate position. The tensor identity concerns values only.
+Clients that read prepared fields must separately establish their address laws.
+
+## Main definitions
+
+* `Compressor.LocalMapParameters` describes a fixed table and its copy count.
+* `Compressor.LocalMapParameters.value` multiplies the selected scalars.
+* `ShrinkPacking.PreparedWord` pairs a bit field with its width.
+* `ShrinkPacking.PreparedContraction` records a finite sum of products for each output.
+* `PreparedContraction.identity` has one hidden choice and no maps.
+* `PreparedContraction.composeFiber` identifies original owners through an intermediate vertex.
+* `PreparedContraction.append` substitutes the earlier sums into the later products.
+* `PreparedContraction.rekey` changes record keys without changing the tensor identity.
 -/
 
 @[expose] public section
@@ -33,7 +45,7 @@ structure LocalMapParameters (K : Type) where
   scalar : Parameter → K
 
 /-- Evaluate the selected scalar product, or zero if admission failed. -/
-def LocalMapParameters.value {K : Type} [CommSemiring K] (P : LocalMapParameters K)
+def LocalMapParameters.value {K : Type} [CommMonoid K] [Zero K] (P : LocalMapParameters K)
     (labels : Option (Fin P.copies → P.Parameter)) : K :=
   SixPartyLayout.evalEntry P.scalar labels
 
@@ -88,14 +100,15 @@ structure PreparedContraction {V E W F K : Type} [Finite V] [CommSemiring K]
 
 namespace PreparedContraction
 
-variable {V E W F U H K : Type} [Finite V] [Finite W] [CommSemiring K]
+variable {V E W F U H K : Type} [CommSemiring K]
   {src dst : E → V} {src' dst' : F → W} {src'' dst'' : H → U}
   {N : WidthNetwork src dst K} {M : WidthNetwork src' dst' K}
   {T : WidthNetwork src'' dst'' K} {first : V → W} {last : W → U}
   {A : W → Type} {B : U → Type}
 
 /-- At depth zero there are no hidden or map words. -/
-def identity (N : WidthNetwork src dst K) (A : V → Type) : PreparedContraction N N id A where
+def identity [Finite V] (N : WidthNetwork src dst K) (A : V → Type) :
+    PreparedContraction N N id A where
   Hidden := fun _ => Unit
   hiddenFinite _ := inferInstance
   Map := fun _ => Empty
@@ -119,77 +132,10 @@ def composeFiber (first : V → W) (last : W → U) (v : U) :
   (Equiv.sigmaSubtypeFiberEquivSubtype first (p := fun u => (last ∘ first) u = v)
     (q := fun z => last z = v) fun _ => Iff.rfl).symm
 
-/-- Expand the two hidden sums and combine the products using the actual fibers. -/
-theorem compose_correct
-    (a : PreparedContraction N M first A) (b : PreparedContraction M T last B)
-    (v : U) (bits : (e : H) → BitString (T.width e)) :
-    letI := b.hiddenFinite v
-    letI := b.mapFinite v
-    letI (m : {mid : W // last mid = v}) := a.hiddenFinite m.val
-    letI (m : {mid : W // last mid = v}) := a.mapFinite m.val
-    letI := Fintype.ofFinite (b.Hidden v)
-    letI := Fintype.ofFinite {mid : W // last mid = v}
-    letI := Fintype.ofFinite ((m : {mid : W // last mid = v}) → a.Hidden m.val)
-    letI := Fintype.ofFinite (b.Map v)
-    letI := Fintype.ofFinite ((m : {mid : W // last mid = v}) × a.Map m.val)
-    letI := Fintype.ofFinite {u : V // (last ∘ first) u = v}
-    T.tensor v bits =
-      ∑ h : b.Hidden v × ((m : {mid : W // last mid = v}) → a.Hidden m.val),
-        (∏ u : {u : V // (last ∘ first) u = v},
-          let x := composeFiber first last v u
-          N.tensor u.val
-            (a.oldAssignment x.1.val (h.2 x.1) (b.oldAssignment v h.1 bits x.1) x.2)) *
-        ∏ m : b.Map v ⊕ ((x : {mid : W // last mid = v}) × a.Map x.val),
-          m.elim (b.mapValue v h.1 bits)
-            (fun ⟨mid, k⟩ => a.mapValue mid.val (h.2 mid) (b.oldAssignment v h.1 bits mid) k) := by
-  classical
-  let Mid := {mid : W // last mid = v}
-  let : Fintype Mid := Fintype.ofFinite _
-  let : Finite (b.Hidden v) := b.hiddenFinite v
-  let : Finite (b.Map v) := b.mapFinite v
-  let (m : Mid) : Finite (a.Hidden m.val) := a.hiddenFinite m.val
-  let (m : Mid) : Finite (a.Map m.val) := a.mapFinite m.val
-  let : Fintype (b.Hidden v) := Fintype.ofFinite _
-  let : Fintype (b.Map v) := Fintype.ofFinite _
-  let (m : Mid) : Fintype (a.Hidden m.val) := Fintype.ofFinite _
-  let (m : Mid) : Fintype (a.Map m.val) := Fintype.ofFinite _
-  let (m : Mid) : Fintype {u : V // first u = m.val} := Fintype.ofFinite _
-  let : Fintype ((m : Mid) → a.Hidden m.val) := Fintype.ofFinite _
-  let : Fintype ((m : Mid) × a.Map m.val) := Fintype.ofFinite _
-  let : Fintype {u : V // (last ∘ first) u = v} := Fintype.ofFinite _
-  let oldBits (h : b.Hidden v) (m : Mid) := b.oldAssignment v h bits m
-  let prev (h : b.Hidden v) (m : Mid) (q : a.Hidden m.val) :=
-    (∏ u : {u : V // first u = m.val}, N.tensor u.val (a.oldAssignment m.val q (oldBits h m) u)) *
-      ∏ k : a.Map m.val, a.mapValue m.val q (oldBits h m) k
-  rw [Fintype.sum_prod_type]
-  refine (b.correct v bits).trans (sum_congr rfl fun h _ => ?_)
-  have hMid : (∏ m : Mid, M.tensor m.val (oldBits h m)) =
-      ∏ m : Mid, ∑ q, prev h m q :=
-    prod_congr rfl fun m _ => a.correct m.val (oldBits h m)
-  rw [hMid, Fintype.prod_sum, sum_mul]
-  refine sum_congr (by ext q; simp only [mem_univ]) fun q _ => ?_
-  have old : (∏ m : Mid, ∏ u : {u : V // first u = m.val},
-      N.tensor u.val (a.oldAssignment m.val (q m) (oldBits h m) u)) =
-      ∏ u : {u : V // (last ∘ first) u = v},
-        let x := composeFiber first last v u
-        N.tensor u.val (a.oldAssignment x.1.val (q x.1) (oldBits h x.1) x.2) := by
-    let term (x : (m : Mid) × {u : V // first u = m.val}) :=
-      N.tensor x.2.val (a.oldAssignment x.1.val (q x.1) (oldBits h x.1) x.2)
-    exact (Fintype.prod_sigma term).symm.trans
-      (Fintype.prod_equiv (composeFiber first last v) _ term (fun _ => rfl)).symm
-  have maps : (∏ m : Mid, ∏ k : a.Map m.val, a.mapValue m.val (q m) (oldBits h m) k) =
-      ∏ k : (m : Mid) × a.Map m.val, a.mapValue k.1.val (q k.1) (oldBits h k.1) k.2 := by
-    let factor (k : (m : Mid) × a.Map m.val) :=
-      a.mapValue k.1.val (q k.1) (oldBits h k.1) k.2
-    refine (Fintype.prod_sigma factor).symm.trans ?_
-    exact prod_congr (by ext k; simp only [mem_univ]) fun _ _ => rfl
-  simp only [prev, prod_mul_distrib, Fintype.prod_sum_type, Sum.elim_inl, Sum.elim_inr]
-  rw [old, maps]
-  ac_rfl
-
 /-- Compose the exact hidden choices. The later record decoder distinguishes
 words owned by the preceding position from words prepared at the later stage. -/
-noncomputable def append (a : PreparedContraction N M first A) (b : PreparedContraction M T last B)
+def append [Finite V] [Finite W]
+    (a : PreparedContraction N M first A) (b : PreparedContraction M T last B)
     (earlierKey : ∀ v (mid : {z // last z = v}), A mid.val → B v)
     (decode : ∀ v, B v → Option ((mid : {z // last z = v}) × A mid.val)) :
     PreparedContraction N T (last ∘ first) B where
@@ -227,14 +173,55 @@ noncomputable def append (a : PreparedContraction N M first A) (b : PreparedCont
     | some ⟨mid, localKey⟩ =>
       a.prepare mid.val (h.2 mid) (b.oldAssignment v h.1 bits mid) localKey
   correct v bits := by
-    refine (compose_correct a b v bits).trans
-      (sum_congr (by ext h; simp only [mem_univ]) fun h _ => ?_)
-    apply congrArg₂ (· * ·)
-    · rfl
-    · exact prod_congr (by ext m; simp only [mem_univ]) fun m _ => by cases m <;> rfl
+    classical
+    let Mid := {mid : W // last mid = v}
+    let : Fintype Mid := Fintype.ofFinite _
+    let : Finite (b.Hidden v) := b.hiddenFinite v
+    let : Finite (b.Map v) := b.mapFinite v
+    let (m : Mid) : Finite (a.Hidden m.val) := a.hiddenFinite m.val
+    let (m : Mid) : Finite (a.Map m.val) := a.mapFinite m.val
+    let : Fintype (b.Hidden v) := Fintype.ofFinite _
+    let : Fintype (b.Map v) := Fintype.ofFinite _
+    let (m : Mid) : Fintype (a.Hidden m.val) := Fintype.ofFinite _
+    let (m : Mid) : Fintype (a.Map m.val) := Fintype.ofFinite _
+    let (m : Mid) : Fintype {u : V // first u = m.val} := Fintype.ofFinite _
+    let : Fintype {u : V // (last ∘ first) u = v} := Fintype.ofFinite _
+    let oldBits (h : b.Hidden v) (m : Mid) := b.oldAssignment v h bits m
+    let prev (h : b.Hidden v) (m : Mid) (q : a.Hidden m.val) :=
+      (∏ u : {u : V // first u = m.val}, N.tensor u.val (a.oldAssignment m.val q (oldBits h m) u)) *
+        ∏ k : a.Map m.val, a.mapValue m.val q (oldBits h m) k
+    -- Use product and sum enumerations in place of the arbitrary finite enumerations.
+    let H := b.Hidden v × ((m : Mid) → a.Hidden m.val)
+    let J := b.Map v ⊕ ((m : Mid) × a.Map m.val)
+    rw [Subsingleton.elim (Fintype.ofFinite H) (inferInstanceAs (Fintype H)),
+      Subsingleton.elim (Fintype.ofFinite J) (inferInstanceAs (Fintype J)),
+      Fintype.sum_prod_type]
+    refine (b.correct v bits).trans (sum_congr rfl fun h _ => ?_)
+    have hMid : (∏ m : Mid, M.tensor m.val (oldBits h m)) =
+        ∏ m : Mid, ∑ q, prev h m q :=
+      prod_congr rfl fun m _ => a.correct m.val (oldBits h m)
+    rw [hMid, Fintype.prod_sum, sum_mul]
+    refine sum_congr rfl fun q _ => ?_
+    have old : (∏ m : Mid, ∏ u : {u : V // first u = m.val},
+        N.tensor u.val (a.oldAssignment m.val (q m) (oldBits h m) u)) =
+        ∏ u : {u : V // (last ∘ first) u = v},
+          let x := composeFiber first last v u
+          N.tensor u.val (a.oldAssignment x.1.val (q x.1) (oldBits h x.1) x.2) := by
+      let term (x : (m : Mid) × {u : V // first u = m.val}) :=
+        N.tensor x.2.val (a.oldAssignment x.1.val (q x.1) (oldBits h x.1) x.2)
+      exact (Fintype.prod_sigma term).symm.trans
+        (Fintype.prod_equiv (composeFiber first last v) _ term (fun _ => rfl)).symm
+    have maps : (∏ m : Mid, ∏ k : a.Map m.val, a.mapValue m.val (q m) (oldBits h m) k) =
+        ∏ k : (m : Mid) × a.Map m.val, a.mapValue k.1.val (q k.1) (oldBits h k.1) k.2 := by
+      let factor (k : (m : Mid) × a.Map m.val) :=
+        a.mapValue k.1.val (q k.1) (oldBits h k.1) k.2
+      exact (Fintype.prod_sigma factor).symm
+    simp only [prev, prod_mul_distrib, Fintype.prod_sum_type]
+    rw [old, maps]
+    ac_rfl
 
-/-- Restrict the operation to a larger address family, decoding only the added keys. -/
-def rekey (a : PreparedContraction N M first A) {A' : W → Type}
+/-- Relabel map addresses and look up prepared words through the supplied decoder. -/
+def rekey [Finite V] (a : PreparedContraction N M first A) {A' : W → Type}
     (key : ∀ v, A v → A' v) (decode : ∀ v, A' v → Option (A v)) :
     PreparedContraction N M first A' where
   Hidden := a.Hidden

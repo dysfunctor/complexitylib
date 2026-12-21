@@ -240,7 +240,7 @@ def code : Code .exact 25 := .branch (.eq status (bank zero)) (Arithmetic.code.r
     (initial w state opcode imm a b mem).mem = mem := rfl
 
 private theorem idleSignals {r w k : ℕ} (control : Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (row : RowAdjacency.Row r k) (x : BinaryChoice.Slot w)
+    (p : List (Jobs.Instruction .exact r)) (row : PublicWiring.Row r k) (x : BinaryChoice.Slot w)
     (hs : (row .status).val ≠ 0) :
     let z := RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow row) x
     z.fault = false ∧ z.current = ⟨0, fun _ => 0⟩ ∧ (∀ i, z.arithmetic i = 0) := by
@@ -287,7 +287,7 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
     obtain ⟨y, run, ⟨ham, hvalue, hfault⟩, _⟩ := ExecWithin.rename_post (Fin.castAdd_injective 24 1)
       (hView.symm ▸ exec_from f.opcode arg (fun _ _ => rfl) (hr f.second) (hr f.third) wide)
     have hs : z = RowAdjacency.signals control alu w p s slot := by
-      simp only [z, RowAdjacency.readRow, h, s, RowAdjacency.clockSignals]
+      simp only [z, RowAdjacency.readRow, RowAdjacency.candidate, h, s, RowAdjacency.clockSignals]
     have hwrite := signal_writeback control alu p s slot
     refine ⟨y, ExecWithin.branch_pos (by simpa only [Cond.Holds, hStatus, hZero] using h) run,
       ham, ?_, by rw [hs, RowAdjacency.signals_current, ite_eq_left h],

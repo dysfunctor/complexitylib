@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedWiring
 public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramProducts
 import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramProducts
 import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords.PackedGraph
@@ -242,13 +243,13 @@ private theorem incidenceCells_row (hn : 24 ≤ n)
   (packedIncidenceSlot checker n _ hn hh q).1.isLt
 
 private theorem rawCoordinates_eq_iff {V : ℕ} (x : Fin (3 * V)) (q : Fin V × Fin 3) :
-    rawCoordinates V x = q ↔ x.val = 3 * q.1.val + q.2.val := by
-  obtain ⟨y, rfl⟩ := (rawCoordinates V).surjective q
-  rw [(rawCoordinates V).injective.eq_iff, rawCoordinates_val, Fin.val_inj]
+    rawCoordinates 3 V x = q ↔ x.val = 3 * q.1.val + q.2.val := by
+  obtain ⟨y, rfl⟩ := (rawCoordinates 3 V).surjective q
+  rw [(rawCoordinates 3 V).injective.eq_iff, rawCoordinates_val, Fin.val_inj]
 
 /-- Indexing a link by its consumer and pair gives the two corresponding pair words. -/
 private theorem endpointOrder_pair {c : ℕ} (i : Fin c) (pair side : Fin 2) :
-    LinkerWords.endpointOrder c ((LinkerWords.linkOrder c).symm (i, pair), side) =
+    LinkerWords.endpointOrder c ((rawCoordinates 2 c).symm (i, pair), side) =
       (i, finProdFinEquiv (pair, side)) := by
   simp [LinkerWords.endpointOrder]
 
@@ -284,7 +285,7 @@ private theorem endpoint_castAdd (u : Fin (2 * (rectLayout C checker processor s
     (rectangleDiagram C checker processor src n R count hn hh hp pins hpin description
         hcap).endpoint (Fin.castAdd _ u, j) =
       incidenceCells (by omega) hh ((Nat.le_add_right ..).trans hcap)
-        (rawCoordinates _ (matchedPorts _ _ (rectTable C checker processor src n R description)
+        (rawCoordinates 3 _ (matchedPorts _ _ (rectTable C checker processor src n R description)
           (LinkerWords.endpointOrder _ (u, j)))) := by
   dsimp only [rectangleDiagram, id_eq]; rw [appendEndpoints_left]; rfl
 
@@ -345,7 +346,7 @@ private theorem incidenceCells_mem_range_endpoint_iff
 
 private theorem raw_rawCoordinates (ι : PortAssignment C)
     (x : Fin (3 * (a + C.size + o + (orderedConsumers C).length))) :
-    ι (rawCoordinates _ x).1 (rawCoordinates _ x).2 = ι.raw C x.val := by
+    ι (rawCoordinates 3 _ x).1 (rawCoordinates 3 _ x).2 = ι.raw C x.val := by
   rw [← PortAssignment.raw_port C ι, rawCoordinates_val]
 
 /-- The two ends of every link carry the same bit exactly when the emitted pair relations
@@ -362,7 +363,8 @@ private theorem linkAgree_iff (ι : PortAssignment C) :
   let m := rectMemory C checker processor src n R description
   let T := rectTable C checker processor src n R description
   have hval (e : Fin G.count × Fin 4) :
-      ι (rawCoordinates _ (matchedPorts G m T e)).1 (rawCoordinates _ (matchedPorts G m T e)).2 =
+      ι (rawCoordinates 3 _ (matchedPorts G m T e)).1
+        (rawCoordinates 3 _ (matchedPorts G m T e)).2 =
         ι.raw C (pairWords G m e.1.val e.2) :=
     raw_rawCoordinates ι (matchedPorts G m T e)
   constructor
@@ -370,7 +372,7 @@ private theorem linkAgree_iff (ι : PortAssignment C) :
     have key (pair : Fin 2) :
         ι.raw C (pairWords G m i.val (finProdFinEquiv (pair, (0 : Fin 2)))) =
           ι.raw C (pairWords G m i.val (finProdFinEquiv (pair, (1 : Fin 2)))) := by
-      let u := (LinkerWords.linkOrder G.count).symm (i, pair)
+      let u := (rawCoordinates 2 G.count).symm (i, pair)
       have hq := h (Fin.castAdd _ u) _ _ (endpoint_castAdd u 0) (endpoint_castAdd u 1)
       have ends := (hval (LinkerWords.endpointOrder G.count (u, 0))).symm.trans
         (hq.trans (hval (LinkerWords.endpointOrder G.count (u, 1))))
@@ -382,7 +384,7 @@ private theorem linkAgree_iff (ι : PortAssignment C) :
       have h0 := (incidenceCells_eq_endpoint_iff u 0 q).mp hq
       have h1 := (incidenceCells_eq_endpoint_iff u 1 q').mp hq'
       rw [← PortAssignment.raw_port C ι, ← PortAssignment.raw_port C ι, ← h0, ← h1]
-      obtain ⟨⟨i, pair⟩, rfl⟩ := (LinkerWords.linkOrder G.count).symm.surjective u
+      obtain ⟨⟨i, pair⟩, rfl⟩ := (rawCoordinates 2 G.count).symm.surjective u
       rw [endpointOrder_pair, endpointOrder_pair]
       fin_cases pair
       · exact (h i).1
@@ -417,7 +419,8 @@ private theorem incidenceCells_mem_range_sites_iff (spec : ExteriorSpec a o)
   let P := incidenceCells (C := C) hn hh hR
   constructor
   · rintro ⟨w | i | j, hx⟩
-    · exact .inl ⟨w, hx⟩
+    · rw [rectangleExteriorSites, ExteriorSpec.sites_terminal] at hx
+      exact .inl ⟨w, hx⟩
     · rw [rectangleExteriorSites, ExteriorSpec.sites_input, rectangleInputCell_eq] at hx
       exact .inr (.inl ⟨i.val, i.property, by rw [← P.injective hx]; rfl,
         by rw [← P.injective hx]⟩)
@@ -425,7 +428,9 @@ private theorem incidenceCells_mem_range_sites_iff (spec : ExteriorSpec a o)
       exact .inr (.inr ⟨j.val, j.property, by rw [← P.injective hx]; rfl,
         by rw [← P.injective hx]⟩)
   · rintro (⟨w, hw⟩ | ⟨i, hi, h2, h1⟩ | ⟨j, hj, h2, h1⟩)
-    · exact ⟨.inl w, hw⟩
+    · refine ⟨.inl w, ?_⟩
+      rw [rectangleExteriorSites, ExteriorSpec.sites_terminal]
+      exact hw
     · exact ⟨.inr (.inl ⟨i, hi⟩), by
         rw [rectangleExteriorSites, ExteriorSpec.sites_input, rectangleInputCell_eq]
         exact congrArg P (Prod.ext (Fin.ext h1.symm) (Fin.ext h2.symm))⟩
@@ -443,7 +448,7 @@ private theorem rectanglePin_output (spec : ExteriorSpec a o) (j : Fin o) :
         (incidenceCells hn hh hR (⟨a + C.size + j.val, by have := j.isLt; omega⟩, 1)) =
       spec.output j :=
   spec.pin_output (rectangleOutputCell C checker processor src n R hn hh hR).injective
-    (rectangleInputCell_ne_outputCell hn hh hR) j
+    j (fun i => rectangleInputCell_ne_outputCell hn hh hR i j)
 
 private theorem rectanglePin_none (spec : ExteriorSpec a o)
     (q : Fin (a + C.size + o + (orderedConsumers C).length) × Fin 3)

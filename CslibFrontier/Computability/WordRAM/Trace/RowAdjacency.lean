@@ -9,19 +9,27 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.PublicControl
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 
 /-!
-# Physical row consistency for the public RAM
+# A uniform circuit for one successor word
 
-The action packet and arithmetic writeback determine a unique next row. Each comparison
+The current state, action packet and arithmetic output determine a successor. Each comparison
 checks a status, PC/return value, or register word. Halt and fault have canonical zero
-registers, so unused terminal words do not introduce extra choices into a path count.
+registers. The circuit takes ten equal-width words and returns one bit.
+
+## Main definitions
+
+* `Column` selects a status, value or register in the successor row.
+* `cell` computes the expected word from the action and arithmetic inputs.
+* `Family` packages the comparator circuits with their uniformity and size bounds.
+
+## Main results
+
+* `cell_correct` relates the selected word to the event of a control packet.
+* `exists_family` constructs comparators by compiling a polynomial-time tape computation.
+* `Family.check_word` characterizes acceptance when the ten inputs fit their buses.
 
 ## References
 
@@ -65,11 +73,9 @@ inductive Column (r : ℕ)
   | .reg i, some (.next s) => s.regs i
   | _, _ => 0
 
-private def pick (lane flag value reg : ℕ) : ℕ :=
-  if lane = 0 then flag else if lane = 1 then value else reg
-
 /-- Compute one canonical word of the successor, from the actual action and arithmetic wires. -/
-def cell (r mode a b c lane pc old alu fault : ℕ) : ℕ :=
+@[expose] def cell (r mode a b c lane pc old alu fault : ℕ) : ℕ :=
+  let pick (lane flag value reg : ℕ) := if lane = 0 then flag else if lane = 1 then value else reg
   let next := fun pc' reg => pick lane 0 pc' reg
   let bad := pick lane 3 0 0
   if mode = 1 then
@@ -88,19 +94,19 @@ corresponding projection of the public packet semantics. -/
 theorem cell_correct {r : ℕ} (e : Packet) (col : Column r) (s : Registers r)
     (alu : Fin r → ℕ) (fault : Bool) :
     cell r e.mode e.a e.b e.c col.index s.pc (col.readReg s.regs) (col.readReg alu) fault.toNat =
-      col.observe ((e.event s (if fault then .fault else .next ⟨s.pc + 1,alu⟩)).map
+      col.observe ((e.event s (if fault then .fault else .next ⟨s.pc + 1, alu⟩)).map
         Event.next) := by
-  rcases e with ⟨m,a,b,c⟩
+  rcases e with ⟨m, a, b, c⟩
   by_cases hm : m ≤ 12
   · interval_cases m <;> cases col <;> cases fault <;>
-      simp [cell, pick, Packet.event, Column.index, Column.readReg, Column.observe,
+      simp [cell, Packet.event, Column.index, Column.readReg, Column.observe,
         apply_dite (Option.map _)]
     all_goals split <;> simp_all [Function.update_apply, Fin.ext_iff]
   · obtain ⟨k, rfl⟩ : ∃ k, m = k + 13 := ⟨m - 13, by omega⟩
-    cases col <;> simp [cell, pick, Packet.event, Column.observe, Column.index]
+    cases col <;> simp [cell, Packet.event, Column.observe, Column.index]
 
 private def readBus (k : ℕ) (u : List Bool) (i : Fin 10) : ℕ :=
-  ofBits (BitString.listBlock k u i.val)
+  ExactArithmetic.readReg 10 k i.val u
 
 private def onBus (r : ℕ) (v : Fin 10 → ℕ) : Bool :=
   decide (cell r (v 0) (v 1) (v 2) (v 3) (v 4) (v 5) (v 6) (v 7) (v 8) = v 9)
@@ -108,25 +114,38 @@ private def onBus (r : ℕ) (v : Fin 10 → ℕ) : Bool :=
 /-- Physical Boolean output on the ten adjacent-row input buses. -/
 def cellTape (r k : ℕ) (u : List Bool) : List Bool := [onBus r (readBus k u)]
 
-@[local fun_prop]
-private theorem readBus_poly {α : Type} {enc : α ↪ List Bool} {k : α → ℕ} {u : α → List Bool}
-    (hk : ComputableInPolyTime k enc encUnary) (hu : ComputableInPolyTime u enc encBits)
-    (i : Fin 10) : ComputableInPolyTime (fun x => readBus (k x) (u x) i) enc encNat :=
-  bitsToNat.comp (bitsTakeWithInput (bitsDropWithInput hu (unary_mul' (const i.val) hk)) hk)
-
 private theorem run_poly :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => cellTape p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) encBits) encBits := by
-  have hr := unary_to_binary.comp ((fst encUnary encUnary).comp
-    (fst (encProd encUnary encUnary) encBits))
+  have par := fst (encProd encUnary encUnary) encBits
+  have hr := unary_to_binary.comp ((fst encUnary encUnary).comp par)
+  have hk := (snd encUnary encUnary).comp par
+  have hu := snd (encProd encUnary encUnary) encBits
+  have hread (i : Fin 10) : ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × List Bool => readBus p.1.2 p.2 i)
+      (encProd (encProd encUnary encUnary) encBits) encNat :=
+    ExactArithmetic.readReg_poly (const 10) hk (const i.val) hu
   have hcell : ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool =>
       let v := readBus p.1.2 p.2
       cell p.1.1 (v 0) (v 1) (v 2) (v 3) (v 4) (v 5) (v 6) (v 7) (v 8))
       (encProd (encProd encUnary encUnary) encBits) encNat := by
-    unfold cell pick; dsimp only; fun_prop
-  dsimp only at hcell
+    dsimp only
+    unfold cell
+    dsimp only
+    have hh0 := hread 0
+    have hh1 := hread 1
+    have hh2 := hread 2
+    have hh3 := hread 3
+    have hh4 := hread 4
+    have hh5 := hread 5
+    have hh6 := hread 6
+    have hh7 := hread 7
+    have hh8 := hread 8
+    fun_prop
   unfold cellTape onBus
   apply bitsCons _ (const [])
+  have hh9 := hread 9
+  dsimp only at hcell
   fun_prop
 
 /-- A word comparator with native polynomial-time gate-code generation. -/
@@ -145,15 +164,15 @@ structure Family where
 
 /-- Compile the physical comparison, including the PC carry and indexed register updates. -/
 theorem exists_family : Nonempty Family := by
+  let n := fun q : ℕ × ℕ => 10 * q.2
+  have hn : ComputableInPolyTime n (encProd encUnary encUnary) encUnary := by unfold n; fun_prop
   obtain ⟨cs, P, hc, hs, ho⟩ := Complexity.CircuitValue.exists_uniformCircuitFamily_exact
-    (by fun_prop : ComputableInPolyTime (fun q : ℕ × ℕ => 10 * q.2)
-      (encProd encUnary encUnary) encUnary)
-    (const (encOut := encUnary) 1) run_poly (fun _ _ _ => rfl)
-  exact ⟨⟨fun r k => cs (r, k), hc, P,
-    fun r k => by simpa [length_encProd, encUnary_apply] using hs (r, k),
-    fun r k x => by
-      simpa only [Complexity.evalCircuitOutputs_code] using
-        ho (r, k) (List.ofFn x) List.length_ofFn⟩⟩
+    hn (const (encOut := encUnary) 1) run_poly (fun _ _ _ => rfl)
+  refine ⟨⟨fun r k => cs (r, k), hc, P, ?_, ?_⟩⟩
+  · intro r k
+    simpa [length_encProd, encUnary_apply] using hs (r, k)
+  · intro r k x
+    simpa only [Complexity.evalCircuitOutputs_code] using ho (r, k) (List.ofFn x) (by simp [n])
 
 /-- Lay out ten equal-width input buses in the order read by the circuit. -/
 @[expose] def encode (k : ℕ) (v : Fin 10 → ℕ) : BitString (10 * k) :=
@@ -161,10 +180,8 @@ theorem exists_family : Nonempty Family := by
 
 private theorem readBus_encode (k : ℕ) (v : Fin 10 → ℕ) (i : Fin 10) (hf : Fits k (v i)) :
     readBus k (List.ofFn (encode k v)) i = v i := by
-  have h := congrFun (BitString.blocksEquiv.apply_symm_apply (fun j => word k (v j))) i
-  change BitString.block (encode k v) i = _ at h
-  simp only [readBus, BitString.listBlock_ofFn, h, ofBits_ofFn, word, Equiv.apply_symm_apply,
-    Fin.val_ofNat, Nat.mod_eq_of_lt hf]
+  rw [readBus, ExactArithmetic.readReg_ofFn, encode, regWords_blocksEquiv_symm_word]
+  exact Nat.mod_eq_of_lt hf
 
 /-- The fixed-width physical comparison is exact on all representable bus inputs. -/
 theorem Family.check_iff (f : Family) (r k : ℕ) (v : Fin 10 → ℕ) (hv : ∀ i, Fits k (v i)) :
@@ -179,569 +196,18 @@ theorem Family.check_iff (f : Family) (r k : ℕ) (v : Fin 10 → ℕ) (hv : ∀
 register of the current and arithmetic register buses. -/
 @[expose] def input {r : ℕ} (e : Packet) (s : Registers r) (alu : Fin r → ℕ) (fault : Bool)
     (c : Column r) (guess : ℕ) : Fin 10 → ℕ :=
-  ![e.mode,e.a,e.b,e.c,c.index,s.pc,c.readReg s.regs,c.readReg alu,fault.toNat,guess]
+  ![e.mode, e.a, e.b, e.c, c.index, s.pc, c.readReg s.regs, c.readReg alu, fault.toNat, guess]
 
 /-- The compare gate accepts exactly the matching word of the packet's successor. -/
 theorem Family.check_word (f : Family) {r : ℕ} (k : ℕ) (e : Packet) (s : Registers r)
     (alu : Fin r → ℕ) (fault : Bool) (c : Column r) (guess : ℕ)
     (hfit : ∀ i, Fits k (input e s alu fault c guess i)) :
     (f.circuitry r k).eval interpretation (encode k (input e s alu fault c guess)) 0 = true ↔
-      c.observe ((e.event s (if fault then .fault else .next ⟨s.pc + 1,alu⟩)).map Event.next) =
+      c.observe ((e.event s (if fault then .fault else .next ⟨s.pc + 1, alu⟩)).map Event.next) =
         guess := by
   rw [f.check_iff r k _ hfit]
   simpa [input] using congrArg (fun x => x = guess) (cell_correct e c s alu fault) |> Iff.of_eq
 
-/-- The exact inputs selected from the two physical datapath outputs and the running row. -/
-structure Signals (r : ℕ) where
-  /-- Action and its operand wires. -/
-  action : Packet
-  /-- Input PC and registers. -/
-  current : Registers r
-  /-- Arithmetic register output words. -/
-  arithmetic : Fin r → ℕ
-  /-- Arithmetic fault bit. -/
-  fault : Bool
-
-/-- The decoded successor determined by these signals. -/
-def Signals.successor {r : ℕ} (z : Signals r) : Option (Result r) :=
-  (z.action.event z.current (if z.fault then .fault else
-    .next ⟨z.current.pc + 1,z.arithmetic⟩)).map Event.next
-
-/-- Read the exact physical partition of the combined packet and arithmetic output wires. -/
-@[expose] def tap {r w : ℕ} (s : Registers r)
-    (out : BitString ((4 + ((w + 1) + ((w + 1) + (w + 1)))) + (r * w + 1))) : Signals r :=
-  let e := unpack w (List.ofFn (fun i => out (Fin.castAdd _ i)))
-  let ar := fun i => out (Fin.natAdd _ i)
-  ⟨e,s,regWords (Fin.init ar),ar (Fin.last (r * w))⟩
-
-/-- Tap the physical combined instruction circuit at the current state and public slot. -/
-@[expose] def signals (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ}
-    (w : ℕ) (p : List (Instruction .exact r)) (s : Registers r) (x : Slot w) : Signals r :=
-  let row := encodeInputs (decoded w (fields p[s.pc]?)) (stateBus w s) x.1
-    ((BitString.equivFin w).symm x.2)
-  tap s ((joint family alu r w).eval interpretation row)
-
-/-- The combined gates preserve the input register state for the adjacency comparator. -/
-theorem signals_current (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ}
-    (w : ℕ) (p : List (Instruction .exact r)) (s : Registers r) (x : Slot w) :
-    (signals family alu w p s x).current = s := by rfl
-
-/-- The tapped packet and arithmetic outputs recover the complete compiled tick event. -/
-theorem signals_event (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (s : Registers r) (x : Slot w) :
-    let z := signals family alu w p s x
-    z.action.event z.current (if z.fault then .fault else
-      .next ⟨z.current.pc + 1, z.arithmetic⟩) = compiledEvent family alu w p s x := by
-  have hw (ar : BitString (r * w + 1)) :
-      forget (writeOutcome ar s.pc (fun _ => x.2.val)) =
-        (if ar (Fin.last (r * w)) then .fault else
-          .next ⟨s.pc + 1,regWords (Fin.init ar)⟩) := by
-    unfold writeOutcome
-    split <;> rfl
-  simp only [signals, tap, compiledEvent, outputEvent, hw]
-  rfl
-
-
-/-- The decoded successor of the tapped signals is the successor of the compiled event. -/
-theorem signals_successor (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (s : Registers r) (x : Slot w) :
-    (signals family alu w p s x).successor = (compiledEvent family alu w p s x).map Event.next :=
-  congrArg (Option.map Event.next) (signals_event family alu w p s x)
-
-/-- A complete physical word row, including the canonical words of a terminal configuration. -/
-abbrev Row (r k : ℕ) := Column r → Fin (2 ^ k)
-
-/-- Check a guessed state one column at a time using the action and arithmetic wires. -/
-@[expose] def Checks (f : Family) {r : ℕ} (k : ℕ) (z : Signals r) (y : Row r k) : Prop :=
-  ∀ c, (f.circuitry r k).eval interpretation
-    (encode k (input z.action z.current z.arithmetic z.fault c (y c).val)) 0 = true
-
-/-- Tapped control, index, PC and data lanes, and the required successor values, fit the bus.
-The final comparison input is itself a word of the same width. -/
-def Signals.FitsBus {r : ℕ} (z : Signals r) (k : ℕ) : Prop :=
-  (∀ c i, Fits k (input z.action z.current z.arithmetic z.fault c 0 i)) ∧
-    ∀ c : Column r, Fits k (c.observe z.successor)
-
-/-- A canonical encoding of the computed successor at the chosen width. -/
-def Signals.row {r : ℕ} (z : Signals r) (k : ℕ) : Row r k :=
-  fun c => Fin.ofNat _ (c.observe z.successor)
-
-/-- The physical constraints accept exactly one claimed row. This includes all untouched
-registers and all zero padding on faults, halts and rejected choices. -/
-theorem checks_iff (f : Family) {r : ℕ} (k : ℕ) (z : Signals r) (h : z.FitsBus k) (y : Row r k) :
-    Checks f k z y ↔ y = z.row k := by
-  have hword (c : Column r) :
-      (f.circuitry r k).eval interpretation
-        (encode k (input z.action z.current z.arithmetic z.fault c (y c).val)) 0 = true ↔
-      c.observe z.successor = (y c).val :=
-    f.check_word k _ _ _ _ _ _ fun i => by
-      by_cases h9 : i = 9
-      · subst h9; exact (y c).isLt
-      · have h0 : input z.action z.current z.arithmetic z.fault c (y c).val i =
-            input z.action z.current z.arithmetic z.fault c 0 i := by
-          fin_cases i <;> simp_all [input]
-        exact h0 ▸ h.1 c i
-  exact ⟨fun hg => funext fun c => Fin.ext <| by
-      simpa [Signals.row, Nat.mod_eq_of_lt (h.2 c)] using ((hword c).mp (hg c)).symm,
-    fun hy c => (hword c).mpr <| by simp [hy, Signals.row, Nat.mod_eq_of_lt (h.2 c)]⟩
-
-/-- Interpret guessed words as the predecessor of the following physical comparison. -/
-@[expose] def readRow {r k : ℕ} (y : Row r k) : Option (Result r) :=
-  match (y .status).val with
-  | 0 => some (.next ⟨(y .value).val, fun i => (y (.reg i)).val⟩)
-  | 1 => some (.halt (y .value).val)
-  | 2 => some .fault
-  | _ => none
-
-/-- Reading the canonical physical successor row recovers the successor decoded from its signals. -/
-theorem read_computed {r k : ℕ} (z : Signals r) (h : z.FitsBus k) :
-    readRow (z.row k) = z.successor := by
-  have hv (c : Column r) : (z.row k c).val = c.observe z.successor := by
-    simp [Signals.row, Nat.mod_eq_of_lt (h.2 c)]
-  unfold readRow
-  simp only [hv]
-  cases z.successor with
-  | none => rfl
-  | some u => cases u <;> rfl
-
-/-- Actual signals along a path, computed from the preceding semantic successor. -/
-def trajectory {r w : ℕ} (step : Option (Result r) → Slot w → Signals r) :
-    (t : ℕ) → (Fin t → Slot w) → Option (Result r) → Fin t → Signals r
-  | 0, _, _ => Fin.elim0
-  | t + 1, xs, start =>
-    let z := step start (xs 0)
-    Fin.cons z (trajectory step t (Fin.tail xs) z.successor)
-
-/-- Check each tick using the *guessed* preceding row as input to the next transition. -/
-@[expose] def ChecksPath (f : Family) {r k w : ℕ} (step : Option (Result r) → Slot w → Signals r) :
-    (t : ℕ) → (Fin t → Slot w) → Option (Result r) → (Fin t → Row r k) → Prop
-  | 0, _, _, _ => True
-  | t + 1, xs, start, ys =>
-    Checks f k (step start (xs 0)) (ys 0) ∧
-      ChecksPath f step t (Fin.tail xs) (readRow (ys 0)) (Fin.tail ys)
-
-/-- A clock-length sequence of physical comparisons leaves exactly the computed row
-sequence. Equality is checked on every column of every guessed predecessor. -/
-theorem checksPath_iff (f : Family) {r k w : ℕ} (step : Option (Result r) → Slot w → Signals r)
-    (t : ℕ) (xs : Fin t → Slot w) (start : Option (Result r)) (ys : Fin t → Row r k)
-    (hf : ∀ j, (trajectory step t xs start j).FitsBus k) :
-    ChecksPath f step t xs start ys ↔ ys = fun j => (trajectory step t xs start j).row k := by
-  induction t generalizing start with
-  | zero => exact ⟨fun _ => Subsingleton.elim _ _, fun _ => trivial⟩
-  | succ t ih =>
-    let z := step start (xs 0)
-    have ht (j : Fin t) : (trajectory step t (Fin.tail xs) z.successor j).FitsBus k := by
-      simpa only [trajectory, Fin.cons_succ] using hf j.succ
-    refine ⟨fun ⟨hfirst, hrest⟩ => ?_, fun hy => ?_⟩
-    · have he := (checks_iff f k z (hf 0) (ys 0)).mp hfirst
-      rw [he, read_computed z (hf 0)] at hrest
-      have htail := (ih (Fin.tail xs) z.successor (Fin.tail ys) ht).mp hrest
-      exact funext <| Fin.cases he fun i => by
-        simpa only [trajectory, Fin.cons_succ, Fin.tail, z] using congrFun htail i
-    · subst hy
-      refine ⟨(checks_iff f k z (hf 0) _).mpr rfl, ?_⟩
-      change ChecksPath f step t (Fin.tail xs) (readRow (z.row k)) _
-      rw [read_computed z (hf 0)]
-      exact (ih (Fin.tail xs) z.successor _ ht).mpr (funext fun i => rfl)
-
-/-- An inactive row uses a constant action and zero register and arithmetic lanes. -/
-@[expose] def paddingSignals {r : ℕ} (mode value : ℕ) : Signals r :=
-  ⟨⟨mode,value,0,0⟩,⟨0,fun _ => 0⟩,fun _ => 0,false⟩
-
-/-- Select the combined instruction outputs on running rows and canonical padding on terminal
-rows. A nonzero terminal slot or an earlier rejection propagates the rejection flag. -/
-@[expose] def clockSignals (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ}
-    (w : ℕ) (p : List (Instruction .exact r)) : Option (Result r) → Slot w → Signals r
-  | some (.next s), x => signals family alu w p s x
-  | some (.halt v), x => if x = (false,0) then paddingSignals 4 v else paddingSignals 0 0
-  | some .fault, x => if x = (false,0) then paddingSignals 2 0 else paddingSignals 0 0
-  | none, _ => paddingSignals 0 0
-
-/-- Each physical signal record supplies the native successor, including forced terminal
-padding and the absorbing rejection flag. -/
-theorem clockSignals_successor (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (cur : Option (Result r)) (x : Slot w) :
-    (clockSignals family alu w p cur x).successor = cur.bind (fun u => match u with
-      | .next s => (compiledEvent family alu w p s x).map Event.next
-      | t => if x = (false,0) then some t else none) := by
-  cases cur with
-  | none => rfl
-  | some u =>
-    cases u with
-    | next s => exact signals_successor family alu w p s x
-    | halt v | fault =>
-      by_cases hx : x = (false,0) <;>
-        simp [clockSignals, hx, paddingSignals, Signals.successor, Packet.event]
-
-private def Within {r : ℕ} (cur : Option (Result r)) (B : ℕ) : Prop :=
-  ∀ c : Column r, c.observe cur ≤ B
-
-private def Small {r : ℕ} (z : Signals r) (B : ℕ) : Prop :=
-  z.action.mode ≤ B ∧ z.action.a ≤ B ∧ z.action.b ≤ B ∧ z.action.c ≤ B ∧ z.current.pc ≤ B ∧
-    (∀ i, z.current.regs i ≤ B) ∧ ∀ i, z.arithmetic i ≤ B
-
-private theorem cell_le (r mode a b c lane pc old alu fault B : ℕ) (hB : 3 ≤ B)
-    (ha : a ≤ B) (hb : b ≤ B) (hc : c ≤ B) (hp : pc ≤ B) (ho : old ≤ B) (hv : alu ≤ B) :
-    cell r mode a b c lane pc old alu fault ≤ B + 1 := by
-  unfold cell pick
-  dsimp only
-  have hh (p : Prop) [Decidable p] {x y : ℕ} (hx : x ≤ B + 1) (hy : y ≤ B + 1) :
-      (if p then x else y) ≤ B + 1 := by split <;> assumption
-  repeat' first | apply hh | omega
-
-private theorem small_succ {r B : ℕ} (z : Signals r) (hb : 3 ≤ B) (hz : Small z B) :
-    Within z.successor (B + 1) := by
-  intro c
-  rw [show c.observe z.successor = _ from
-    (cell_correct z.action c z.current z.arithmetic z.fault).symm]
-  rcases hz with ⟨_,ha,hb',hc,hp,ho,hv⟩
-  apply cell_le _ _ _ _ _ _ _ _ _ _ B hb ha hb' hc hp
-  · cases c <;> simp [Column.readReg, ho]
-  · cases c <;> simp [Column.readReg, hv]
-
-private theorem small_inputs {r B : ℕ} (z : Signals r) (hB : 3 ≤ B) (hr : r + 1 ≤ B)
-    (hz : Small z B) (c : Column r) (i : Fin 10) :
-    input z.action z.current z.arithmetic z.fault c 0 i ≤ B := by
-  rcases hz with ⟨hm, ha, hb, hc, hp, ho, hv⟩
-  have hl : c.index ≤ B := by cases c <;> simp only [Column.index] <;> omega
-  have hro : c.readReg z.current.regs ≤ B := by cases c <;> simp [Column.readReg, ho]
-  have hrv : c.readReg z.arithmetic ≤ B := by cases c <;> simp [Column.readReg, hv]
-  have hf : z.fault.toNat ≤ B := (Bool.toNat_le _).trans (by omega)
-  fin_cases i <;> simp_all [input]
-
-private theorem small_clock (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (x : Slot w)
-    (cur : Option (Result r)) (B : ℕ) (hn : 16 + 2 ^ (w + 1) ≤ B) (h : Within cur B) :
-    Small (clockSignals family alu w p cur x) B := by
-  have hpos := Nat.two_pow_pos w
-  cases cur with
-  | none => simp [clockSignals, paddingSignals, Small]
-  | some u =>
-    cases u with
-    | halt v =>
-      have hv : v ≤ B := h .value
-      by_cases hx : x = (false, 0) <;> simp [clockSignals, hx, paddingSignals, Small, hv]; omega
-    | fault =>
-      by_cases hx : x = (false, 0) <;> simp [clockSignals, hx, paddingSignals, Small]; omega
-    | next s =>
-      dsimp only [clockSignals, signals, tap, Small]
-      obtain ⟨hm, ha', hb', hc'⟩ := unpack_bounds w (fun i => (joint family alu r w).eval
-        interpretation (encodeInputs (decoded w (fields p[s.pc]?)) (stateBus w s) x.1
-          ((BitString.equivFin w).symm x.2)) (Fin.castAdd (r * w + 1) i))
-      have hw := Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_succ w)
-      refine ⟨by omega, by exact ha'.le.trans (by omega), by exact hb'.le.trans (by omega),
-        by exact hc'.le.trans (by omega), h .value, fun i => h (.reg i), fun i =>
-          ((BitString.equivFin w _).isLt.le.trans hw).trans (by omega)⟩
-
-private theorem trajectory_fits (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (t B k : ℕ) (xs : Fin t → Slot w)
-    (cur : Option (Result r)) (hn : 16 + 2 ^ (w + 1) + r + 1 ≤ B) (h : Within cur B)
-    (hcap : B + t < 2 ^ k) :
-    ∀ j, (trajectory (clockSignals family alu w p) t xs cur j).FitsBus k := by
-  have hpos := Nat.two_pow_pos w
-  induction t generalizing cur B with
-  | zero => intro j; exact Fin.elim0 j
-  | succ t ih =>
-    let z := clockSignals family alu w p cur (xs 0)
-    have hz : Small z B := small_clock family alu w p _ _ B (by omega) h
-    have hc := small_succ z (by omega : 3 ≤ B) hz
-    intro j
-    refine Fin.cases ?_ (fun i => ?_) j
-    · change z.FitsBus k
-      exact ⟨fun c i => (small_inputs z (by omega) (by omega) hz c i).trans_lt (by omega),
-        fun c => (hc c).trans_lt (by omega)⟩
-    · simpa only [trajectory, Fin.cons_succ, z] using
-        ih (B + 1) (Fin.tail xs) z.successor (by omega) hc (by omega) i
-
-/-- One comparison width for all public choices. Its logarithmic dependence on the clock
-covers every PC increment even when a branch jumps to the largest encoded program address. -/
-@[expose] def busWidth (r w pc t : ℕ) : ℕ := (16 + 2 ^ (w + 1) + r + 1 + pc + t).log2 + 1
-
-/-- The explicit comparison width works for every tick and all public slot assignments. -/
-theorem clock_fits (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ}
-    (w : ℕ) (p : List (Instruction .exact r)) (t : ℕ) (s : Registers r) (xs : Fin t → Slot w)
-    (hs : ∀ i, Fits w (s.regs i)) :
-    ∀ j, (trajectory (clockSignals family alu w p) t xs (some (.next s)) j).FitsBus
-      (busWidth r w s.pc t) := by
-  let B := 16 + 2 ^ (w + 1) + r + 1 + s.pc
-  apply trajectory_fits family alu w p t B _ xs _ (by dsimp [B]; omega) _
-    (show B + t < 2 ^ (busWidth r w s.pc t) from Nat.lt_log2_self)
-  intro c
-  cases c with
-  | status => exact Nat.zero_le _
-  | value => exact Nat.le_add_left _ _
-  | reg i =>
-    have hw := Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_succ w)
-    exact ((hs i).le.trans hw).trans (by dsimp [B]; omega)
-
-/-- A parallel gate bank for the supplied word comparisons. Connect a block of ten
-input words for each status, PC/return value, or register coordinate to be checked. -/
-def bank (f : Family) (r k copies : ℕ) :
-    Circuit signature (copies * (10 * k)) (copies * 1) :=
-  (f.circuitry r k).replicate copies
-
-/-- The output indexed by a copy is the physical wire tested by the path constraints. -/
-theorem eval_bank (f : Family) (r k copies : ℕ) (v : Fin copies → Fin 10 → ℕ) (j : Fin copies) :
-    BitString.block ((bank f r k copies).eval interpretation
-      (BitString.blocksEquiv.symm (fun i => encode k (v i)))) j =
-      (f.circuitry r k).eval interpretation (encode k (v j)) := by
-  simp only [bank, Circuit.eval_replicate, block_blockMap]
-  exact congrArg ((f.circuitry r k).eval interpretation)
-    (congrFun (BitString.blocksEquiv.apply_symm_apply (fun i => encode k (v i))) j)
-
-/-- Physical order of the status, value and register word columns. -/
-@[expose] def columnAt {r : ℕ} : Fin (r + 2) → Column r :=
-  Fin.cases .status (Fin.cases .value Column.reg)
-
-private def columnEquiv (r : ℕ) : Fin (r + 2) ≃ Column r where
-  toFun := columnAt
-  invFun
-    | .status => 0
-    | .value => (0 : Fin (r + 1)).succ
-    | .reg i => i.succ.succ
-  left_inv i := by
-    refine Fin.cases ?_ (fun j => Fin.cases ?_ (fun b => ?_) j) i <;>
-      simp only [columnAt, Fin.cases_succ, Fin.cases_zero]
-  right_inv c := by
-    cases c <;> simp only [columnAt, Fin.cases_succ, Fin.cases_zero]
-
-/-- All guessed chronological configurations as one Boolean witness, with status, value
-and register words stored in order. The encoding is bijective at every width. -/
-def rowBits (r k t : ℕ) : BitString (t * ((r + 2) * k)) ≃ (Fin t → Row r k) :=
-  BitString.blocksEquiv.trans (Equiv.piCongrRight fun _ => BitString.blocksEquiv.trans
-    (Equiv.arrowCongr (columnEquiv r) (BitString.equivFin k)))
-
-/-- A single row packed in status, value and register order. -/
-def packedRow {r k : ℕ} (y : Row r k) : BitString ((r + 2) * k) :=
-  BitString.blocksEquiv.symm (fun i => (BitString.equivFin k).symm (y (columnAt i)))
-
-/-- Cutting the Boolean row witness yields exactly these packed configuration blocks. -/
-theorem block_rowBits_symm {r k t : ℕ} (ys : Fin t → Row r k) (j : Fin t) :
-    BitString.block ((rowBits r k t).symm ys) j = packedRow (ys j) := by
-  simp [rowBits, packedRow, columnEquiv, Equiv.arrowCongr, Function.comp_def]
-
-/-- Each packed word selects the corresponding canonical configuration column. -/
-theorem block_packedRow {r k : ℕ} (y : Row r k) (i : Fin (r + 2)) :
-    BitString.block (packedRow y) i = (BitString.equivFin k).symm (y (columnAt i)) :=
-  congrFun (BitString.blocksEquiv.apply_symm_apply (fun j =>
-    (BitString.equivFin k).symm (y (columnAt j)))) i
-
-private def guessedSignals {r k w : ℕ} (step : Option (Result r) → Slot w → Signals r) :
-    (t : ℕ) → (Fin t → Slot w) → Option (Result r) → (Fin t → Row r k) → Fin t → Signals r
-  | 0, _, _, _ => Fin.elim0
-  | t + 1, xs, start, ys => Fin.cons (step start (xs 0))
-    (guessedSignals step t (Fin.tail xs) (readRow (ys 0)) (Fin.tail ys))
-
-private theorem checksPath_all (f : Family) {r k w : ℕ}
-    (step : Option (Result r) → Slot w → Signals r)
-    (t : ℕ) (xs : Fin t → Slot w) (cur : Option (Result r)) (ys : Fin t → Row r k) :
-    ChecksPath f step t xs cur ys ↔ ∀ j, Checks f k (guessedSignals step t xs cur ys j) (ys j) := by
-  induction t generalizing cur with
-  | zero => simp [ChecksPath]
-  | succ t ih => simp [ChecksPath, guessedSignals, Fin.forall_fin_succ, ih, Fin.tail]
-
-/-- Input blocks of all comparisons in clock order, with one block per status, value and
-register column. Later rows read their guessed predecessor. -/
-def bankInputs {r k w : ℕ} (step : Option (Result r) → Slot w → Signals r) (t : ℕ)
-    (xs : Fin t → Slot w) (cur : Option (Result r)) (ys : Fin t → Row r k) :
-    Fin (t * (r + 2)) → Fin 10 → ℕ := fun i =>
-  let pair := finProdFinEquiv.symm i
-  let c := columnAt pair.2
-  let z := guessedSignals step t xs cur ys pair.1
-  input z.action z.current z.arithmetic z.fault c (ys pair.1 c).val
-
-/-- Assert every actual output bit of the single parallel adjacency circuit. -/
-def BankAccepts (f : Family) {r k w : ℕ} (step : Option (Result r) → Slot w → Signals r)
-    (t : ℕ) (xs : Fin t → Slot w) (cur : Option (Result r)) (ys : Fin t → Row r k) : Prop :=
-  let c := bank f r k (t * (r + 2))
-  let v := bankInputs step t xs cur ys
-  let bits := BitString.blocksEquiv.symm (fun i => encode k (v i))
-  ∀ i, BitString.block (c.eval interpretation bits) i 0 = true
-
-/-- The physical gate bank checks exactly the chained row constraints. -/
-theorem bankAccepts_iff (f : Family) {r k w : ℕ} (step : Option (Result r) → Slot w → Signals r)
-    (t : ℕ) (xs : Fin t → Slot w) (cur : Option (Result r)) (ys : Fin t → Row r k) :
-    BankAccepts f step t xs cur ys ↔ ChecksPath f step t xs cur ys := by
-  rw [checksPath_all]
-  simp only [BankAccepts, eval_bank]
-  constructor
-  · intro h j c
-    obtain ⟨i, rfl⟩ := (columnEquiv r).surjective c
-    simpa only [bankInputs, Equiv.symm_apply_apply, columnEquiv, Equiv.coe_fn_mk] using
-      h (finProdFinEquiv (j,i))
-  · intro h i
-    exact h (finProdFinEquiv.symm i).1 (columnAt (finProdFinEquiv.symm i).2)
-
-/-- Generate probes and job commands from the guessed chronological register states.
-The following tick reads the decoded guess, including the final claimed result. -/
-@[expose] def generateRows (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r k : ℕ}
-    (w : ℕ) (p : List (Instruction .exact r)) :
-    (t : ℕ) → (Fin t → Slot w) → Result r → (Fin t → Row r k) → Option (Generated r)
-  | 0, _, u, _ => some ⟨⟨u,[]⟩,[]⟩
-  | t + 1, xs, .next s, ys => do
-    let e ← compiledEvent family alu w p s (xs 0)
-    let next ← readRow (ys 0)
-    (generateRows family alu w p t (Fin.tail xs) next (Fin.tail ys)).map (consLog e.commands e.log)
-  | t + 1, xs, _, ys => if xs 0 = (false,0) then (readRow (ys 0)).bind
-      (fun next => generateRows family alu w p t (Fin.tail xs) next (Fin.tail ys)) else none
-
-/-- The terminal row is the last guess, or the original row at clock zero. -/
-def terminalRow {r k t : ℕ} (start : Row r k) (ys : Fin t → Row r k) : Row r k :=
-  Fin.cons (α := fun _ => Row r k) start ys (Fin.last t)
-
-private theorem terminalRow_succ {r k t : ℕ} (start : Row r k) (ys : Fin (t + 1) → Row r k) :
-    terminalRow start ys = terminalRow (ys 0) (Fin.tail ys) := by
-  unfold terminalRow
-  rw [Fin.cons_self_tail]
-  rfl
-
-/-- For checked chronological rows, the last physical row decodes to the generated path result.
-If a tick rejects, the rejection persists through the terminal row. -/
-theorem generateRows_terminal (cmp : Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r k : ℕ} (w : ℕ) (p : List (Instruction .exact r))
-    (t : ℕ) (xs : Fin t → Slot w) (start : Row r k) (ys : Fin t → Row r k)
-    (hf : ∀ i, (trajectory (clockSignals family alu w p) t xs (readRow start) i).FitsBus k)
-    (hc : ChecksPath cmp (clockSignals family alu w p) t xs (readRow start) ys) :
-    ((readRow start).bind (fun cur => generateRows family alu w p t xs cur ys)).map
-      (fun z => z.result) = readRow (terminalRow start ys) := by
-  induction t generalizing start with
-  | zero => cases h : readRow start <;> simp [generateRows, terminalRow, h]
-  | succ t ih =>
-    let z := clockSignals family alu w p (readRow start) (xs 0)
-    have he := (checks_iff cmp k z (hf 0) (ys 0)).1 hc.1
-    have hn : readRow (ys 0) = z.successor := he ▸ read_computed z (hf 0)
-    have ht : ∀ i, (trajectory (clockSignals family alu w p) t (Fin.tail xs)
-        (readRow (ys 0)) i).FitsBus k := by
-      intro i
-      simpa only [trajectory, Fin.cons_succ, hn, z] using hf i.succ
-    rw [terminalRow_succ, ← ih (Fin.tail xs) (ys 0) (Fin.tail ys) ht hc.2]
-    change readRow (ys 0) = (clockSignals family alu w p (readRow start) (xs 0)).successor at hn
-    rw [clockSignals_successor] at hn
-    cases hs : readRow start with
-    | none => simp [hs] at hn; simp [hn]
-    | some cur =>
-      cases cur with
-      | next s =>
-        cases e : compiledEvent family alu w p s (xs 0) <;>
-          simp [hs, e] at hn <;>
-          simp [generateRows, e, hn, consLog, Option.map_map, Function.comp_def]
-      | halt v | fault =>
-        by_cases h : xs 0 = (false,0) <;>
-          simp [hs, h] at hn <;> simp [generateRows, h, hn]
-
-private theorem generateRows_eq (cmp : Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r k : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (t : ℕ)
-    (xs : Fin t → Slot w) (cur : Result r) (ys : Fin t → Row r k)
-    (hf : ∀ i, (trajectory (clockSignals family alu w p) t xs (some cur) i).FitsBus k)
-    (hy : ChecksPath cmp (clockSignals family alu w p) t xs (some cur) ys) :
-    generateRows family alu w p t xs cur ys =
-      generateWith w (compiledEvent family alu w p) t xs cur := by
-  induction t generalizing cur with
-  | zero => rfl
-  | succ t ih =>
-    let z := clockSignals family alu w p (some cur) (xs 0)
-    have hnext : readRow (ys 0) = z.successor :=
-      (checks_iff cmp k z (hf 0) _).mp hy.1 ▸ read_computed z (hf 0)
-    have htail {u : Result r} (hu : z.successor = some u) :
-        generateRows family alu w p t (Fin.tail xs) u (Fin.tail ys) =
-        generateWith w (compiledEvent family alu w p) t (Fin.tail xs) u :=
-      ih (Fin.tail xs) u (Fin.tail ys)
-        (fun j => by simpa only [trajectory, Fin.cons_succ, z, hu] using hf j.succ)
-        (by simpa only [hnext, hu] using hy.2)
-    have hsucc : z.successor = _ := clockSignals_successor family alu w p (some cur) (xs 0)
-    cases cur with
-    | next s =>
-      cases he : compiledEvent family alu w p s (xs 0) with
-      | none => simp [generateRows, generateWith, he]
-      | some e =>
-        have hz : z.successor = some e.next := by simp [hsucc, he]
-        simp [generateRows, generateWith, he, hnext.trans hz, htail hz]
-    | halt v =>
-      by_cases hx : xs 0 = (false, 0)
-      · have hz : z.successor = some (.halt v) := by simp [hsucc, hx]
-        simp [generateRows, generateWith, hx, hnext.trans hz, htail hz]
-      · simp [generateRows, generateWith, hx]
-    | fault =>
-      by_cases hx : xs 0 = (false, 0)
-      · have hz : z.successor = some .fault := by simp [hsucc, hx]
-        simp [generateRows, generateWith, hx, hnext.trans hz, htail hz]
-      · simp [generateRows, generateWith, hx]
-
-/-- A generated log from accepted physical rows has at most one bounded access per tick. -/
-theorem generateRows_log_bound (cmp : Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w : ℕ) (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
-    (t : ℕ) (xs : Fin t → Slot w) (s : Registers r)
-    (ys : Fin t → Row r (busWidth r w s.pc t)) (hs : ∀ i, Fits w (s.regs i))
-    (hc : ChecksPath cmp (clockSignals family alu w p) t xs (some (.next s)) ys)
-    {z : Generated r} (hz : generateRows family alu w p t xs (.next s) ys = some z) :
-    z.log.length ≤ t ∧ ∀ q ∈ z.log, Fits w q.address ∧ Fits w q.value := by
-  have hfit := clock_fits family alu w p t s xs hs
-  rw [generateRows_eq cmp family alu w p t xs (.next s) ys hfit hc,
-    generateWith_eq w p _ (fun st x h => compiledEvent_eq family alu w p st x h
-      (hp st.pc).1 (hp st.pc).2.1 (hp st.pc).2.2) t xs s hs] at hz
-  exact generate_log_bound w p t xs s hs hz
-
-/-- Run the common memory sorter on the probes actually read from the guessed rows. -/
-@[expose] def verifyRows (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r k : ℕ}
-    (w : ℕ) (p : List (Instruction .exact r)) (t : ℕ) (xs : Fin t → Slot w)
-    (s : Registers r) (m : ℕ → ℕ) (ys : Fin t → Row r k) : Option (JobPath r) :=
-  sortGenerated w t m (generateRows family alu w p t xs (.next s) ys)
-
-/-- At a common finite bus width, summing over every guessed intermediate row and every
-public slot gives exactly the native job-weighted path sum. Each guess supplies the input
-state of the next tick. This includes early termination, rejection and zero-length clocks. -/
-theorem sum_checked {M : Type*} [AddCommMonoid M] (cmp : Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ} (w : ℕ)
-    (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
-    (t : ℕ) (s : Registers r) (m : ℕ → ℕ) (hs : (s.attach m).data.Bounded w) :
-    let step := clockSignals family alu w p
-    let k := busWidth r w s.pc t
-    ∀ g : JobPath r → M,
-      (∑ xs : Fin t → Slot w, ∑ ys : Fin t → Row r k,
-        @ite M (BankAccepts cmp step t xs (some (.next s)) ys) (Classical.propDecidable _)
-          ((verifyRows family alu w p t xs s m ys).elim 0 g) 0) =
-        ((OracleComp.interpret (spec := unifSpec) answers
-          (nativeJobs w p t (.running (s.attach m)))).map (fun o => o.elim 0 g)).sum := by
-  classical
-  intro step k g
-  rw [← sum_verifyCompiled family alu w p hp t s m hs g]
-  apply Finset.sum_congr rfl
-  intro xs _
-  have h := clock_fits family alu w p t s xs hs.1
-  let canonical := fun j => (trajectory step t xs (some (.next s)) j).row k
-  have hy : ChecksPath cmp step t xs (some (.next s)) canonical :=
-    (checksPath_iff cmp step t xs _ canonical h).mpr rfl
-  have he : verifyRows family alu w p t xs s m canonical = verifyCompiled family alu w p t xs s m :=
-    congrArg (sortGenerated w t m)
-      (generateRows_eq cmp family alu w p t xs (.next s) canonical h hy)
-  simp only [bankAccepts_iff, checksPath_iff cmp step t xs (some (.next s)) _ h, Finset.sum_ite_eq',
-    Finset.mem_univ, ite_true]
-  exact congrArg (fun o => o.elim 0 g) he
-
-/-- Summation over ordinary Boolean witness strings preserves the native public path and
-issued-job weights. The witness has exactly `t * (r + 2) * k` bits at the explicit width. -/
-theorem sum_checkedBits {M : Type*} [AddCommMonoid M] (cmp : Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ} (w : ℕ)
-    (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
-    (t : ℕ) (s : Registers r) (m : ℕ → ℕ) (hs : (s.attach m).data.Bounded w) :
-    let k := busWidth r w s.pc t
-    let step := clockSignals family alu w p
-    ∀ g : JobPath r → M,
-      (∑ xs : Fin t → Slot w, ∑ y : BitString (t * ((r + 2) * k)),
-        @ite M (BankAccepts cmp step t xs (some (.next s)) (rowBits r k t y))
-          (Classical.propDecidable _)
-          ((verifyRows family alu w p t xs s m (rowBits r k t y)).elim 0 g) 0) =
-        ((OracleComp.interpret (spec := unifSpec) answers
-          (nativeJobs w p t (.running (s.attach m)))).map (fun o => o.elim 0 g)).sum := by
-  classical
-  intro k step g
-  rw [← sum_checked cmp family alu w p hp t s m hs g]
-  apply Finset.sum_congr rfl
-  intro xs _
-  exact (rowBits r k t).sum_comp (fun ys => if BankAccepts cmp step t xs (some (.next s)) ys then
-    (verifyRows family alu w p t xs s m ys).elim 0 g else (0 : M))
-
 end Cslib.WordRAM.RegisterTrace.Compiler.RowAdjacency
+
+end

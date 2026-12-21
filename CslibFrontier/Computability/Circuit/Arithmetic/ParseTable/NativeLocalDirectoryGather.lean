@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalWindowGather
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeFreeDiagramWindow
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalWindowGather

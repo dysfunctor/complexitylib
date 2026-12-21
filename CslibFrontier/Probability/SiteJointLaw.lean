@@ -7,8 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Probability.SitePairLaw
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierDilate
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRank
 import Mathlib.MeasureTheory.Measure.Prokhorov
 
 /-!
@@ -20,6 +21,11 @@ Compactness of its probability measures therefore gives a single law realizing e
 Taking the supremum of the accepted rational thresholds gives two real coordinates, since the
 prescribed real marginals put zero mass at infinity. This constructs the pair law used in
 [OpenAI2026HamiltonianPermanent, Section 10.2], including when a marginal has atoms.
+
+## Main results
+
+* `Cslib.SubspaceExpr.AdditiveSupplierValue.exists_sitePairLaw` realizes the two
+  marginals and all threshold ranks by a single probability measure on the plane.
 
 ## References
 
@@ -58,20 +64,16 @@ private theorem continuous_mass {S : Set Pair} (h : IsClopen S) :
     Continuous (fun μ : ProbabilityMeasure Pair => (μ : Measure Pair).real S) := by
   classical
   let g := BoundedContinuousFunction.indicator S h
-  rw [continuous_iff_continuousAt]
-  intro μ
   have hi (ν : ProbabilityMeasure Pair) :
       (∫ p, g p ∂(ν : Measure Pair)) = (ν : Measure Pair).real S := by
     change (∫ p, S.indicator (fun _ => (1 : ℝ)) p ∂(ν : Measure Pair)) = _
     rw [integral_indicator_const _ h.isClosed.measurableSet, smul_eq_mul, mul_one]
-  change Tendsto (fun ν : ProbabilityMeasure Pair => (ν : Measure Pair).real S) (𝓝 μ)
-    (𝓝 ((μ : Measure Pair).real S))
-  simpa only [hi, id_eq] using
-    (ProbabilityMeasure.tendsto_iff_forall_integral_tendsto.mp
-      (tendsto_id (x := 𝓝 μ)) g)
+  simpa only [hi] using ProbabilityMeasure.continuous_integral g
 
-variable {K Y : Type} [Field K] [TopologicalSpace Y] {C : SiteCone Y}
-  (V : AdditiveSupplierValue K C)
+universe u
+
+variable {K : Type u} {Y : Type*} [Field K] [TopologicalSpace Y] {C : SiteCone Y}
+  (V : AdditiveSupplierValue.{u, 0} K C)
 variable (y z : Y)
 
 private def Fits (S : Finset ℝ) (ν : ProbabilityMeasure Pair) : Prop :=
@@ -84,18 +86,12 @@ private theorem isClosed_fits (S : Finset ℝ) :
     IsClosed {ν : ProbabilityMeasure Pair | Fits V y z S ν} := by
   unfold Fits
   simp only [ofPred_and, ofPred_forall]
-  apply IsClosed.inter
-  · apply isClosed_iInter; intro a
-    apply isClosed_iInter; intro _
-    exact isClosed_eq (continuous_mass (clopen_left a)) continuous_const
-  apply IsClosed.inter
-  · apply isClosed_iInter; intro b
-    apply isClosed_iInter; intro _
-    exact isClosed_eq (continuous_mass (clopen_right b)) continuous_const
-  apply isClosed_iInter; intro a
-  apply isClosed_iInter; intro _
-  apply isClosed_iInter; intro b
-  apply isClosed_iInter; intro _
+  refine IsClosed.inter (isClosed_iInter fun a => isClosed_iInter fun _ => ?_) ?_
+  · exact isClosed_eq (continuous_mass (clopen_left a)) continuous_const
+  refine IsClosed.inter (isClosed_iInter fun b => isClosed_iInter fun _ => ?_) ?_
+  · exact isClosed_eq (continuous_mass (clopen_right b)) continuous_const
+  refine isClosed_iInter fun a => isClosed_iInter fun _ =>
+    isClosed_iInter fun b => isClosed_iInter fun _ => ?_
   exact isClosed_eq (continuous_mass ((clopen_left a).union (clopen_right b))) continuous_const
 
 private noncomputable def weightedDirac {ι : Type} [Fintype ι] (w : ι → ℝ) (p : ι → Pair) :
@@ -158,29 +154,25 @@ private theorem grid_fits {n : ℕ} (a : ℕ → ℝ) (ha : Monotone a)
       p q ∈ left (a (i + 1)) ↔ (i : ℕ) + 1 ≤ q.1 := hcut i q.1
   have hrmem (i : Fin n) (q : Fin F.n × Fin G.n) :
       p q ∈ right (a (i + 1)) ↔ (i : ℕ) + 1 ≤ q.2 := hcut i q.2
-  have hleft (i : Fin n) : (μ.real (left (a (i + 1))))
-      = V.toDimCalculus.dim (PPExpr.atom (y, -a (i + 1))) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro t ht
+    obtain ⟨i, _, rfl⟩ := mem_image.mp ht
+    change μ.real _ = _
     rw [weightedDirac_real w p hw (clopen_left _).isClosed.measurableSet]
     rw [filter_congr (fun q _ => hlmem i q)]
     dsimp only [w]
     rw [Flag.sum_pairMass_of_isUpperSet _ (Flag.isUpperSet_rows (i + 1))]
     exact (V.toDimCalculus.dim_eq_of_eval_eq fun M _ _ sub =>
       Flag.eval_gridExpr_rows (F := F) (G := G) (i + 1) sub).trans (V.dim_siteFlag_thr y ha i.isLt)
-  have hright (i : Fin n) : (μ.real (right (a (i + 1))))
-      = V.toDimCalculus.dim (PPExpr.atom (z, -a (i + 1))) := by
+  · intro t ht
+    obtain ⟨i, _, rfl⟩ := mem_image.mp ht
+    change μ.real _ = _
     rw [weightedDirac_real w p hw (clopen_right _).isClosed.measurableSet]
     rw [filter_congr (fun q _ => hrmem i q)]
     dsimp only [w]
     rw [Flag.sum_pairMass_of_isUpperSet _ (Flag.isUpperSet_cols (i + 1))]
     exact (V.toDimCalculus.dim_eq_of_eval_eq fun M _ _ sub =>
       Flag.eval_gridExpr_cols (F := F) (G := G) (i + 1) sub).trans (V.dim_siteFlag_thr z ha i.isLt)
-  refine ⟨?_, ?_, ?_⟩
-  · intro t ht
-    obtain ⟨i, _, rfl⟩ := mem_image.mp ht
-    exact hleft i
-  · intro t ht
-    obtain ⟨i, _, rfl⟩ := mem_image.mp ht
-    exact hright i
   · intro t ht u hu
     obtain ⟨i, _, rfl⟩ := mem_image.mp ht
     obtain ⟨j, _, rfl⟩ := mem_image.mp hu
@@ -281,15 +273,41 @@ private theorem realize_cut {Ω : Type} [MeasurableSpace Ω] (μ : Measure Ω) [
   · exact (hX measurableSet_Ioi).nullMeasurableSet
   · finiteness
 
+open SupplierValue in
+private theorem probability_of_tail (ρ : Measure ℝ)
+    (hy : ∀ t, V.toDimCalculus.dim (PPExpr.atom (y, -t)) = ρ.real (Ioi t)) :
+    IsProbabilityMeasure ρ := by
+  -- Duplicating the site gives a diagonal pair law, whose total mass is already known.
+  let diag := fun x : ℝ => (x, x)
+  have hd : Measurable diag := measurable_id.prodMk measurable_id
+  have law : V.IsSitePairLaw y y (ρ.map diag) := by
+    intro a b
+    change _ = (ρ.map diag).real (Prod.fst ⁻¹' Ioi a ∪ Prod.snd ⁻¹' Ioi b)
+    rw [map_measureReal_apply hd ((measurable_fst measurableSet_Ioi).union
+      (measurable_snd measurableSet_Ioi))]
+    have lower (a b : ℝ) (hab : a ≤ b) :
+        V.rank (pairLines K) (pairLabels (y, -a) (y, -b)) = ρ.real (Ioi a) := by
+      rw [← hy, V.dim_atom]
+      exact V.rank_add_lower (fun _ : Unit => ⊤) (fun _ => (y, -b)) (fun _ => (y, -a))
+        (fun _ => ⟨rfl, neg_le_neg hab⟩)
+    change _ = ρ.real (Ioi a ∪ Ioi b)
+    rcases le_total a b with h | h
+    · rw [Set.union_eq_self_of_subset_right (Ioi_subset_Ioi h), lower a b h]
+    · rw [Set.union_eq_self_of_subset_left (Ioi_subset_Ioi h), ← lower b a h]
+      exact V.rank_congr _ _ _ _ fun ℓ => by simp only [pairLines, pairLabels,
+        labSum_sumElim, sup_comm]
+  exact (Measure.isProbabilityMeasure_map_iff hd.aemeasurable).mp (law.probability V)
+
 /-- There exists a joint law on the real plane realizing all two-site threshold ranks and
 both prescribed real marginals. This includes atomic marginals at the cone tip. -/
 public theorem _root_.Cslib.SubspaceExpr.AdditiveSupplierValue.exists_sitePairLaw (ρ σ : Measure ℝ)
-    [IsProbabilityMeasure ρ] [IsProbabilityMeasure σ]
     (hy : ∀ t, V.toDimCalculus.dim (PPExpr.atom (y, -t)) = ρ.real (Ioi t))
     (hz : ∀ t, V.toDimCalculus.dim (PPExpr.atom (z, -t)) = σ.real (Ioi t)) :
     ∃ ν : Measure (ℝ × ℝ), IsProbabilityMeasure ν ∧ ν.map Prod.fst = ρ ∧ ν.map Prod.snd = σ ∧
       V.IsSitePairLaw y z ν := by
   classical
+  let := probability_of_tail V y ρ hy
+  let := probability_of_tail V z σ hz
   obtain ⟨μ, hμ⟩ := exists_fits_all V y z
   have hleft (a : ℝ) : (μ : Measure Pair) (left a) = ρ (Ioi a) :=
     (measureReal_eq_measureReal_iff (measure_ne_top _ _) (measure_ne_top _ _)).mp

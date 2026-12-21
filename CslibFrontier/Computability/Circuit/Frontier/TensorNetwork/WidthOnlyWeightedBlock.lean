@@ -142,7 +142,7 @@ inductive BlockDecision (v : B.Valid) {n r : ℕ} {L : Level n B.degree (laneBit
         (out v.1 v.2).width e + 1 ≤ B.fieldGrowth * (W + 1)) :
       BlockDecision v N (Sigma J) (fun a => (F a.1).refresh B.graph v.portOrder v.loopless B.slots)
         (fun a => out a.1 a.2) (fun a => ⟨F a.1, paths a.1, rfl⟩)
-        ((SelectionDecoder.shrinking codec).pair fun i => SelectionDecoder.refresh (raw i))
+        (codec.pair fun i => SelectionDecoder.refresh (raw i))
 
 /-- This exact selected term comes from the fixed port grid. Each descriptor is indexed by
 the direction of the original pre-refresh widths. -/
@@ -198,7 +198,7 @@ theorem weighted_block_widthOnly (v : B.Valid) {n r : ℕ} (hn : 0 < n)
   let next (i : I) := (F i).refresh B.graph v.portOrder v.loopless B.slots
   let history (i : I) : BlockVertexHistory B.graph v.portOrder v.loopless B.slots
       B.degrees L (next i) := ⟨F i, histories i, rfl⟩
-  let decoder := (SelectionDecoder.shrinking codec).pair dec
+  let decoder := codec.pair dec
   refine ⟨(i : I) × Fin (m i), inferInstance, fun k => next k.1, fun k => history k.1, decoder,
     fun k => cw' k.1 k.2, fun k => (history k.1).card_fiber, ⟨⟨first, ⟨0, positive first⟩⟩⟩, ?_⟩
   intro N hN
@@ -212,7 +212,7 @@ theorem weighted_block_widthOnly (v : B.Valid) {n r : ℕ} (hn : 0 < n)
       (fun R hr => fieldWidth_succ_le (width k.1 R hr k.2 e))
   have block : B.BlockDecision v N ((i : I) × Fin (m i)) (fun k => next k.1)
       (fun k => out k.1 k.2) (fun k => history k.1) decoder := by
-    change B.BlockDecision v N _ _ _ _ ((SelectionDecoder.shrinking codec).pair dec)
+    change B.BlockDecision v N _ _ _ _ (codec.pair dec)
     rw [← funext hraw]
     exact BlockDecision.pair decision matched widths raw selected agrees indexed readback growth
   refine ⟨fun k => out k.1 k.2, fun k => hout k.1 k.2, block, ?_, ?_, ?_, ?_, ?_, growth⟩

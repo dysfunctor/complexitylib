@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRoutedIncidences
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRoutedBase
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseOffsets
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseColors
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseOffsets
-import CslibFrontier.Computability.WordRAM.Call
+public import CslibFrontier.Computability.WordRAM.RegisterBanks
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeStepLabels
 
 /-!
 # Initialize the actual next shrinking graph's colors and tag offsets
@@ -27,12 +25,6 @@ public section
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ForbiddenRows.NativeNextLabels
 
 open WordRAM PlacementTable
-
-/-- Static graph input arrays all end before the new label workspace. -/
-structure Below (T : Arrays) (n j base : ℕ) : Prop where
-  targets : T.targets + n * 2 ^ j ≤ base
-  inverse : T.inverse + n * 2 ^ j ≤ base
-  shifts : T.shifts + n * 2 ^ j ≤ base
 
 /-- The base of the dense color table, immediately after all incidence words. -/
 @[expose] def labelBase (n j base : ℕ) : ℕ := base + 2 * (n * 2 ^ j)
@@ -51,50 +43,31 @@ structure Below (T : Arrays) (n j base : ℕ) : Prop where
 @[expose] def coloring (n j base : ℕ) : NativeBaseColors.Arrays :=
   ⟨base, labelBase n j base, scratchBase n j base⟩
 
-private theorem degreeRoom (j : ℕ) : 2 * 2 ^ j + 1 ≤ length (2 ^ j) := by
-  let d := 2 ^ j
-  have pos : 0 < d := Nat.two_pow_pos _
-  have factors : 2 ≤ (d + 1) + (d + 1) * (d + 1) := by omega
-  have enough := Nat.mul_le_mul_left (2 * d) factors
-  rw [Nat.mul_two] at enough
-  change 2 * d + 1 ≤ (d + d) * ((d + 1) + (d + 1) * (d + 1))
-  rw [← Nat.two_mul d]
-  omega
-
 private theorem colorsSpace {n j base w : ℕ} (room : Fits w (frontier n j base)) :
     NativeBaseColors.Space (coloring n j base) n
       (Fintype.card (Fin (2 ^ j) ⊕ Fin (2 ^ j))) w := by
-  rw [NativeIncidences.degree_eq]
+  simp only [Fintype.card_sum, Fintype.card_fin]
   constructor
-  · change base + n * (2 * 2 ^ j) ≤ base + 2 * (n * 2 ^ j)
-    exact le_of_eq (by ac_rfl)
+  · change base + n * (2 ^ j + 2 ^ j) ≤ base + 2 * (n * 2 ^ j)
+    rw [Nat.mul_add, Nat.two_mul]
   · change labelBase n j base + n ≤ labelBase n j base + n + n
     exact Nat.le_add_right ..
-  · exact room.of_le (Nat.add_le_add_left ((Nat.le_succ _).trans (degreeRoom j)) _)
+  · have pos : 0 < 2 ^ j + 1 + (2 ^ j + 1) * (2 ^ j + 1) :=
+      Nat.add_pos_left (Nat.succ_pos _) _
+    exact room.of_le (Nat.add_le_add_left (Nat.le_mul_of_pos_right _ pos) _)
 
-private abbrev incidentBank : Fin 10 → Fin 50 := Fin.castAdd 40
-private abbrev colorBank : Fin 17 → Fin 50 := Fin.natAdd 10 ∘ Fin.castAdd 23
-private abbrev offsetBank : Fin 23 → Fin 50 := Fin.natAdd 10 ∘ Fin.natAdd 17
+/-- The three passes use disjoint register banks and share graph memory. -/
+def code (j : ℕ) : Code .exact 50 :=
+  NativeIncidences.code.followedBy ((NativeBaseColors.code
+    (Fintype.card (Fin (2 ^ j) ⊕ Fin (2 ^ j)))).followedBy (NativeOffsets.code j))
 
-/-- At a fixed shrinking degree, one program performs all three physical passes. -/
-def code (j : ℕ) : Code .exact 50 := .seq
-  (NativeIncidences.code.rename (Fin.castAdd 40))
-  (.seq ((NativeBaseColors.code (Fintype.card (Fin (2 ^ j) ⊕ Fin (2 ^ j)))).rename
-      (Fin.natAdd 10 ∘ Fin.castAdd 23))
-    ((NativeOffsets.code j).rename (Fin.natAdd 10 ∘ Fin.natAdd 17)))
-
-/-- The three disjoint register banks have just their public array addresses and dimensions. -/
+/-- All three banks are initialized from array addresses and public dimensions. -/
 @[expose] def initial (T : Arrays) (n j base : ℕ) (mem : ℕ → ℕ) : Data 50 :=
-  let i := NativeIncidences.initial T n (2 ^ j) base mem
+  let i := NativeIncidences.initial T.targets T.inverse n (2 ^ j) base mem
   let c := NativeBaseColors.initial (coloring n j base) n
     (Fintype.card (Fin (2 ^ j) ⊕ Fin (2 ^ j))) mem
   let o := NativeOffsets.initial (output T n j base) n j (scratchBase n j base) mem
-  ⟨Fin.append i.regs (Fin.append c.regs o.regs), mem⟩
-
-/-- Replacing memory after the preceding graph pass preserves all public label arguments. -/
-theorem initial_with_memory (T : Arrays) (n j base : ℕ) (old mem : ℕ → ℕ) :
-    initial T n j base mem = ⟨(initial T n j base old).regs, mem⟩ := by
-  simp only [initial, NativeIncidences.initial, NativeBaseColors.initial, NativeOffsets.initial]
+  i.banks (c.banks o.regs).regs
 
 /-- The exact pass budgets give a linear-in-vertices bound at each fixed degree. -/
 @[expose] def time (n j : ℕ) : ℕ :=
@@ -106,17 +79,16 @@ theorem initial_with_memory (T : Arrays) (n j base : ℕ) (old mem : ℕ → ℕ
 for the given next shrinking step. All earlier graph, route and tensor cells are framed. -/
 theorem exec {n j r out w base : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
     {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
-    (T : Arrays) (mem : ℕ → ℕ) (graph : Graph A T mem) (before : Below T n j base)
-    (room : Fits w (frontier n j base)) (lanes : Fits w (2 ^ shrinkBits j r))
-    (tags : Fits w (2 ^ tagBits (2 ^ j))) :
+    (T : Arrays) (mem : ℕ → ℕ) (graph : Graph A T mem)
+    (targets : T.targets + n * 2 ^ j ≤ base) (inverse : T.inverse + n * 2 ^ j ≤ base)
+    (shifts : T.shifts + n * 2 ^ j ≤ base)
+    (room : Fits w (frontier n j base)) (lanes : Fits w (2 ^ shrinkBits j r)) :
     let tables := output T n j base
     ∃ y, ExecWithin w (code j) (initial T n j base mem) y (time n j) ∧
       tables.toTables.Allocated n (2 ^ j) (frontier n j base) ∧
       tables.toTables.Holds step y.mem ∧ Graph A tables y.mem ∧
       ∀ a < base, y.mem a = mem a := by
   intro tables
-  let d := Fintype.card (Fin (2 ^ j) ⊕ Fin (2 ^ j))
-  let x := initial T n j base mem
   have base_le_labels : base ≤ labelBase n j base := Nat.le_add_right ..
   have base_le_offsets := base_le_labels.trans (Nat.le_add_right _ n)
   have labels_le_scratch : labelBase n j base + n ≤ scratchBase n j base := Nat.le_add_right ..
@@ -125,66 +97,42 @@ theorem exec {n j r out w base : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   have earlier := base_le_scratch.trans scratch_le_front
   have incidenceRoom : Fits w (base + 2 * (n * 2 ^ j)) :=
     room.of_le (((Nat.le_add_right _ n).trans labels_le_scratch).trans scratch_le_front)
-  have scan := NativeIncidences.exec base (coloring n j base) rfl mem graph
-    before.targets before.inverse incidenceRoom
-  have enterIncidences : x.comap incidentBank = NativeIncidences.initial T n (2 ^ j) base mem :=
-    Data.ext (funext fun i => Fin.append_left ..) rfl
-  rw [← enterIncidences] at scan
-  obtain ⟨a, incidenceRun, ⟨incident, incidenceFrame⟩, keepIncidence⟩ :=
-    ExecWithin.rename_post (Fin.castAdd_injective 10 40) scan
-  have enterColors : a.comap colorBank =
-      NativeBaseColors.initial (coloring n j base) n d a.mem := by
-    refine Data.ext (funext fun i => ?_) rfl
-    rw [Data.comap_regs, keepIncidence (colorBank i) (by decide +revert)]
-    simp only [x, initial, colorBank, Function.comp_apply, Fin.append_right, Fin.append_left, d]
-    rfl
-  have coloringRun := step.nativeColors_exec (NativeIncidences.slotNumber (2 ^ j)).symm
-    (coloring n j base) (colorsSpace room) a.mem incident
-  change ∃ y, ExecWithin w (NativeBaseColors.code d)
-    (NativeBaseColors.initial (coloring n j base) n d a.mem) y _ ∧ _ at coloringRun
-  rw [← enterColors] at coloringRun
-  obtain ⟨b, colorRun, ⟨colors, colorFrame⟩, keepColor⟩ :=
-    ExecWithin.rename_post ((Fin.natAdd_injective 40 10).comp (Fin.castAdd_injective 17 23))
-      coloringRun
+  have flat (p : Fin n × Fin (2 ^ j)) :
+      (finProdFinEquiv p).val = p.1.val * 2 ^ j + p.2.val := by
+    change p.2.val + 2 ^ j * p.1.val = _
+    ac_rfl
+  obtain ⟨a, scan, incident, frameA⟩ :=
+    NativeIncidences.exec A.base T.targets T.inverse (coloring n j base) mem
+      (fun p => by rw [flat]; exact graph.target p.1 p.2)
+      (fun p => by rw [flat, flat]; exact graph.inverse p.1 p.2)
+      targets inverse incidenceRoom
+  obtain ⟨b, color, colors, frameB⟩ := step.nativeColors_exec
+    (NativeIncidences.slotNumber (2 ^ j)).symm _ (colorsSpace room) a.mem incident
   have saved (l : ℕ) (hl : l < base) : b.mem l = mem l :=
-    (colorFrame l (.inl (hl.trans_le base_le_labels)) (.inl (hl.trans_le base_le_scratch))).trans
-      (incidenceFrame l (.inl hl))
+    (frameB l (.inl (hl.trans_le base_le_labels)) (.inl (hl.trans_le base_le_scratch))).trans
+      (frameA l (.inl hl))
   have g : Graph A tables mem := ⟨graph.target, graph.shift, graph.inverse⟩
-  have static : Graph A tables b.mem :=
-    Graph.of_agree saved before.targets before.inverse before.shifts g
-  have span : NativeEntry.Space tables n j r w := by
-    exact ⟨room.of_le (before.targets.trans earlier), room.of_le (before.inverse.trans earlier),
-      room.of_le (before.shifts.trans earlier), room.of_le scratch_le_front, lanes, tags⟩
-  have hOffsets : NativeOffsets.Layout tables n j (scratchBase n j base) :=
-    ⟨before.targets.trans base_le_offsets,
-      before.inverse.trans base_le_offsets,
-      before.shifts.trans base_le_offsets, le_refl _⟩
-  have offsetsRun := NativeOffsets.exec step span hOffsets room b.mem static
-  have enterOffsets : b.comap offsetBank =
-      NativeOffsets.initial tables n j (scratchBase n j base) b.mem := by
-    refine Data.ext (funext fun i => ?_) rfl
-    rw [Data.comap_regs, keepColor (offsetBank i) (by decide +revert),
-      keepIncidence (offsetBank i) (by decide +revert)]
-    simp only [x, initial, offsetBank, Function.comp_apply, Fin.append_right, tables]
-    rfl
-  rw [← enterOffsets] at offsetsRun
-  obtain ⟨y, offsetRun, ⟨offsets, frame⟩, _⟩ :=
-    ExecWithin.rename_post ((Fin.natAdd_injective 40 10).comp (Fin.natAdd_injective 23 17))
-      offsetsRun
+  have layout : NativeOffsets.Layout tables n j (scratchBase n j base) :=
+    ⟨targets.trans base_le_offsets, inverse.trans base_le_offsets,
+      shifts.trans base_le_offsets, le_rfl⟩
+  obtain ⟨c, offset, offsets, frameC⟩ := NativeOffsets.exec step lanes layout room b.mem
+    (Graph.of_agree saved targets inverse shifts g)
+  obtain ⟨bc, last, eqC⟩ := color.followedBy offset rfl
+  obtain ⟨y, run, eqBC⟩ := scan.followedBy last rfl
+  have final : y.mem = c.mem := (congrArg Data.mem eqBC).trans (congrArg Data.mem eqC)
   have early (l : ℕ) (hl : l < base) : y.mem l = mem l :=
-    (frame l (.inl (hl.trans_le base_le_offsets)) (.inl (hl.trans_le base_le_scratch))).trans
-      (saved l hl)
-  have finalGraph : Graph A tables y.mem :=
-    Graph.of_agree early before.targets before.inverse before.shifts g
+    (congrFun final l).trans ((frameC l (.inl (hl.trans_le base_le_offsets))
+      (.inl (hl.trans_le base_le_scratch))).trans (saved l hl))
+  have finalGraph : Graph A tables y.mem := Graph.of_agree early targets inverse shifts g
   have alloc : tables.toTables.Allocated n (2 ^ j) (frontier n j base) :=
     ⟨labels_le_scratch.trans scratch_le_front, scratch_le_front,
-      before.targets.trans earlier, before.shifts.trans earlier⟩
-  refine ⟨y, (incidenceRun.seq (colorRun.seq offsetRun)).mono (le_of_eq (Nat.add_assoc ..).symm),
-    alloc, ⟨?_, offsets, finalGraph.target, finalGraph.shift⟩, finalGraph, early⟩
+      targets.trans earlier, shifts.trans earlier⟩
+  refine ⟨y, run.mono (le_of_eq (Nat.add_assoc ..).symm), alloc,
+    ⟨?_, fun v => (congrFun final _).trans (offsets v), finalGraph.target, finalGraph.shift⟩,
+    finalGraph, early⟩
   intro v
-  have atColor : labelBase n j base + v.val < tables.offsets := by
-    exact Nat.add_lt_add_left v.isLt _
-  exact (frame _ (.inl atColor)
-    (.inl (atColor.trans_le (Nat.le_add_right ..)))).trans (colors v)
+  have atColor : labelBase n j base + v.val < tables.offsets := Nat.add_lt_add_left v.isLt _
+  exact (congrFun final _).trans ((frameC _ (.inl atColor)
+    (.inl (atColor.trans_le (Nat.le_add_right ..)))).trans (colors v))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ForbiddenRows.NativeNextLabels

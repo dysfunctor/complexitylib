@@ -14,92 +14,102 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkP
 
 Each level reads a publicly sized block of eight-word rows. The next level's legality can
 depend on the preceding selected child. Accepted tapes round-trip exactly, including the
-empty tape, so extra guesses or duplicate encodings cannot change the contraction sum.
+empty tape. Each choice has exactly one accepted encoding.
+
+## Main results
+
+* `PayloadCodec.ofIndex_read_eq_some` characterizes the decoder by all eight words per row.
+* `SelectionDecoder.pair` uses the decoded prefix to choose a suffix decoder.
+* `PayloadCodec.append` splits the tape at its prescribed row boundary.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking
+
+/-- A partial decoder accepts precisely the written tapes, each at a unique index. -/
+structure SelectionDecoder (Tape I : Type*) where
+  /-- The full physical representation of an index. -/
+  write : I → Tape
+  /-- Reject or return the chosen index. -/
+  read : Tape → Option I
+  /-- Reading succeeds exactly on the corresponding written tape. -/
+  correct : Function.IsPartialInv write read
+
+/-- The prefix selects the index type and decoder for the suffix. -/
+@[expose] def SelectionDecoder.pair {W V I : Type*} {J : I → Type*}
+    (a : SelectionDecoder W I) (b : ∀ i, SelectionDecoder V (J i)) :
+    SelectionDecoder (W × V) (Sigma J) where
+  write k := (a.write k.1, (b k.1).write k.2)
+  read t := (a.read t.1).bind fun i => ((b i).read t.2).map (Sigma.mk i)
+  correct := by
+    rintro ⟨i, j⟩ ⟨w, v⟩
+    constructor
+    · intro h
+      obtain ⟨x, hx, hy⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨y, hy, eq⟩ := Option.map_eq_some_iff.mp hy
+      cases eq
+      exact Prod.ext ((a.correct _ _).mp hx) (((b i).correct _ _).mp hy)
+    · intro h
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+      simp only [a.correct.eq, Option.bind_some, (b i).correct.eq, Option.map_some]
 
 /-- A fixed number of consecutive eight-word rows at this stage of the history. -/
 abbrev PayloadTape (n : ℕ) := Fin n → Fin 8 → ℕ
 
-/-- Partial decoding of a physical tape, with exact readback in both directions. -/
-structure PayloadCodec (n : ℕ) (I : Type) where
-  /-- Put the chosen child in its physical row order. -/
-  write : I → PayloadTape n
-  /-- Reject or return the unique child represented by the input words. -/
-  read : PayloadTape n → Option I
-  /-- Every child has an accepted tape. -/
-  read_write : ∀ i, read (write i) = some i
-  /-- Every accepted tape is the exact encoding of its child. -/
-  write_read : ∀ t i, read t = some i → write i = t
+/-- An exact partial decoder for a fixed-size shrinking tape. -/
+abbrev PayloadCodec (n : ℕ) (I : Type*) := SelectionDecoder (PayloadTape n) I
 
 namespace PayloadCodec
 
 /-- There is a single empty tape at a terminal node. -/
-def empty : PayloadCodec 0 Unit where
+@[expose] def empty : PayloadCodec 0 Unit where
   write _ := Fin.elim0
   read _ := some ()
-  read_write _ := rfl
-  write_read _ _ _ := funext fun i => i.elim0
+  correct _ _ := iff_of_true rfl (funext fun i => i.elim0)
 
-/-- Decode a single numbered shrinking node by the exact legality predicate on its rows. -/
-noncomputable def ofIndex {K I : Type} {S : ShrinkGrid K} {n : ℕ} (idx : S.GuessIndex n I) :
-    PayloadCodec n I := by
-  classical
-  let valid (t : PayloadTape n) := ∀ i, LegalPayload S.rate.num.toNat (-S.rate.num).toNat
-    S.rate.den S.allowance (SixPartyLayout.gridCopies (idx.demand i) S.resolution S.power) S.power
-    (S.shape (idx.direction i)).bound (idx.demand i) (t i)
-  let pack (i : I) : PayloadTape n := fun j => ((idx.rows i) j).val
-  let parse (t : PayloadTape n) : Option I :=
-    if h : valid t then some (idx.rows.symm (fun j => ⟨t j, h j⟩)) else none
-  refine ⟨pack, parse, ?_, ?_⟩
-  · intro i
-    have ok : valid (pack i) := fun j => ((idx.rows i) j).property
-    simp only [parse, dite_eq_left ok, Option.some.injEq]
-    exact idx.rows.symm_apply_apply i
-  · intro t i yes
-    by_cases ok : valid t
-    · simp only [parse, dite_eq_left ok, Option.some.injEq] at yes
-      subst i
-      funext j
-      simp [pack, Equiv.apply_symm_apply]
-    · simp [parse, ok] at yes
+/-- Forget the legality proofs in the numbered rows. The resulting table still identifies
+the child uniquely, so it has a partial inverse even when there are no legal children. -/
+@[expose] noncomputable def ofIndex {K : Type*} {I : Type} {S : ShrinkGrid K} {n : ℕ}
+    (idx : S.GuessIndex n I) : PayloadCodec n I :=
+  let put : I → PayloadTape n := fun i j => (idx.rows i j).val
+  have inj : Function.Injective put := fun _ _ h =>
+    idx.rows.injective (funext fun j => Subtype.ext (congrFun h j))
+  ⟨put, Function.partialInv put, inj.isPartialInv⟩
 
 /-- The physical row decoder returns this child precisely on the child's full table. -/
-theorem ofIndex_read_eq_some {K I : Type} {S : ShrinkGrid K} {n : ℕ} (idx : S.GuessIndex n I)
+theorem ofIndex_read_eq_some {K : Type*} {I : Type} {S : ShrinkGrid K} {n : ℕ}
+    (idx : S.GuessIndex n I)
     (t : PayloadTape n) (child : I) :
-    (ofIndex idx).read t = some child ↔ ∀ i, (idx.rows child i).val = t i := by
-  constructor
-  · intro yes i
-    exact congrFun ((ofIndex idx).write_read t child yes) i
-  · intro rows
-    have equal : (ofIndex idx).write child = t := funext rows
-    exact equal ▸ (ofIndex idx).read_write child
+    (ofIndex idx).read t = some child ↔ ∀ i, (idx.rows child i).val = t i :=
+  ((ofIndex idx).correct child t).trans funext_iff
 
-/-- Prefix rows select a child. The suffix is then decoded using that child's own bounds. -/
-def append {m n : ℕ} {I : Type} {J : I → Type} (a : PayloadCodec m I)
+/-- A complete payload decodes exactly when every numbered row is legal. -/
+theorem ofIndex_read_isSome_iff {K : Type*} {I : Type} {S : ShrinkGrid K} {n : ℕ}
+    (idx : S.GuessIndex n I) (t : PayloadTape n) :
+    ((ofIndex idx).read t).isSome ↔ ∀ i,
+      LegalPayload S.rate.num.toNat (-S.rate.num).toNat S.rate.den S.allowance
+        (SixPartyLayout.gridCopies (idx.demand i) S.resolution S.power) S.power
+        (S.shape (idx.direction i)).bound (idx.demand i) (t i) := by
+  rw [Option.isSome_iff_exists]
+  constructor
+  · rintro ⟨child, hit⟩ i
+    rw [← (ofIndex_read_eq_some idx t child).mp hit i]
+    exact (idx.rows child i).property
+  · intro ok
+    let rows := fun i => (⟨t i, ok i⟩ : {v // LegalPayload _ _ _ _ _ _ _ _ v})
+    exact ⟨idx.rows.symm rows, (ofIndex_read_eq_some idx t _).mpr fun i =>
+      congrArg (fun u => (u i).val) (idx.rows.apply_symm_apply rows)⟩
+
+/-- Split the physical tape into the first level and the selected child's suffix. -/
+@[expose] def append {m n : ℕ} {I : Type*} {J : I → Type*} (a : PayloadCodec m I)
     (b : ∀ i, PayloadCodec n (J i)) : PayloadCodec (m + n) (Sigma J) where
   write s := Fin.append (a.write s.1) ((b s.1).write s.2)
-  read t := (a.read (t ∘ Fin.castAdd n)).bind fun i =>
-    ((b i).read (t ∘ Fin.natAdd m)).map (Sigma.mk i)
-  read_write := by
-    rintro ⟨i, j⟩
-    simp only [Function.comp_def, Fin.append_left, Fin.append_right, a.read_write, Option.bind_some,
-      (b i).read_write, Option.map_some]
-  write_read := by
-    intro t s h
-    cases aeq : a.read (t ∘ Fin.castAdd n) with
-    | none => simp [aeq] at h
-    | some i =>
-      cases beq : (b i).read (t ∘ Fin.natAdd m) with
-      | none => simp [aeq, beq] at h
-      | some j =>
-        have eq : (⟨i, j⟩ : Sigma J) = s := by simpa [aeq, beq] using h
-        subst s
-        rw [a.write_read _ i aeq, (b i).write_read _ j beq]
-        exact Fin.append_castAdd_natAdd (m := m) (n := n) (f := t)
+  read t := (a.pair b).read (t ∘ Fin.castAdd n, t ∘ Fin.natAdd m)
+  correct := by
+    intro s t
+    rw [(a.pair b).correct]
+    exact (Fin.appendEquiv (α := Fin 8 → ℕ) m n).eq_symm_apply
 
 end PayloadCodec
 

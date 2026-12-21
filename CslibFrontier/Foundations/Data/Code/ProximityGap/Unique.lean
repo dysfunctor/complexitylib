@@ -98,6 +98,8 @@ public section
 namespace Cslib.Code
 
 open Finset Polynomial
+open Cslib.ForMathlib.Matrix (natDegree_det_le_sum)
+open Cslib.ForMathlib.Polynomial.Bivariate
 open scoped Polynomial.Bivariate
 
 variable {F ι : Type*} [Field F]
@@ -185,7 +187,7 @@ private lemma natDegree_cramer_le {κ : Type*} [Fintype κ] [DecidableEq κ]
     (hv : ∀ a : C, (v a).natDegree ≤ colDeg j₀) (c : C) :
     (N.cramer v c).natDegree ≤ ∑ t ∈ Finset.univ.erase c.val, colDeg t := by
   rw [Matrix.cramer_apply]
-  have hdet := Matrix.natDegree_det_le_sum (N.updateCol c v)
+  have hdet := natDegree_det_le_sum (N.updateCol c v)
     (fun b => if b = c then colDeg j₀ else colDeg b.val) fun a b => by
       by_cases hbc : b = c <;> simp [hbc, hN, hv]
   have h1 : ∑ b : C, (if b = c then colDeg j₀ else colDeg b.val) + colDeg c.val =
@@ -278,7 +280,7 @@ private lemma exists_cramer_kernel_vec {κ ι' : Type*} [Fintype κ] [DecidableE
   by_cases hj : j = j₀
   · subst hj
     simp only [x, ↓reduceIte]
-    exact ((Matrix.natDegree_det_le_sum N (fun c => colDeg c.val)
+    exact ((natDegree_det_le_sum N (fun c => colDeg c.val)
       fun a b => hM (ρ a) b.val).trans_eq
       (Finset.sum_coe_sort C colDeg)).trans
       (Finset.sum_le_sum_of_subset fun c hc => mem_erase.2 ⟨fun h => hj₀ (h ▸ hc), mem_univ c⟩)
@@ -322,7 +324,7 @@ private lemma berlekampWelch_cols_not_linearIndependent [Fintype ι] [DecidableE
   have hN_det : N.det ≠ 0 := fun h0 => hρ_det <|
     (RingHom.map_det iK N).symm.trans (by rw [h0, map_zero])
   have hN_deg : N.det.natDegree ≤ d * (e + 1) :=
-    (Matrix.natDegree_det_le_sum N (Sum.elim (fun _ => 0) (fun _ => d))
+    (natDegree_det_le_sum N (Sum.elim (fun _ => 0) (fun _ => d))
       fun a b => bwMatrix_natDegree_le α u k e (ρ a) b).trans_eq <| by
         rw [Fintype.sum_sum_type]
         simp [mul_comm]
@@ -466,8 +468,8 @@ private lemma bivariate_slice_resultant_bounds {P Q : F[X][Y]} {W : Finset F} {m
         Q.natDegree * (Bivariate.swap P).natDegree +
           (m + Q.natDegree) * (Bivariate.swap Q).natDegree := by
   have hdeg : P.natDegree ≤ m + Q.natDegree :=
-    Bivariate.natDegree_le_of_map_eval_eq_mul hswapP hslice
-  exact ⟨hdeg, Bivariate.card_mul_natDegree_le_of_isRelPrime_resultant hrel hQ hdeg
+    natDegree_le_of_map_eval_eq_mul hswapP hslice
+  exact ⟨hdeg, card_mul_natDegree_le_of_isRelPrime_resultant hrel hQ hdeg
     (Bivariate.natDegree_coeff_le_natDegree_swap P)
     (Bivariate.natDegree_coeff_le_natDegree_swap Q)
     fun z hz => let ⟨q, hq, hm⟩ := hslice z hz; ⟨q, Nat.add_le_add_right hq _, hm⟩⟩
@@ -504,7 +506,7 @@ private lemma exists_quotient_of_bivariate_solution [Fintype ι]
   have hB_map_ne (z : F) : B.map (evalRingHom z) ≠ 0 := fun h0 => (one_ne_zero : (1 : ℕ) ≠ 0) <| by
     simpa [natDegree_X_sub_C] using natDegree_eq_zero_of_isUnit <|
       (isPrimitive_iff_isUnit_of_C_dvd.1 hB_prim) _
-        (Bivariate.C_X_sub_C_dvd_of_map_evalRingHom_eq_zero h0)
+        (C_X_sub_C_dvd_of_map_evalRingHom_eq_zero h0)
   set g : F[X][Y] := gcd A B
   obtain ⟨A₀, hA_eq⟩ : g ∣ A := gcd_dvd_left A B
   obtain ⟨B₀, hB_eq⟩ : g ∣ B := gcd_dvd_right A B

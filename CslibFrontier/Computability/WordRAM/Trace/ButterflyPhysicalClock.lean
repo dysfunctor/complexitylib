@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyClockCount
+import all CslibFrontier.Computability.WordRAM.Trace.RowClock
+import all CslibFrontier.Computability.WordRAM.Trace.RowSignals
 import all CslibFrontier.Computability.WordRAM.Trace.RowAdjacency
 
 /-!

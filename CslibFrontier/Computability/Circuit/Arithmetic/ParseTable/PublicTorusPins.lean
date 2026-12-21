@@ -16,6 +16,12 @@ public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame
 The encoding keeps fixed-width bit slots at static positions. Its framing
 can therefore be precompiled from advice, with separate pins for shared
 caller words and independent torus guesses.
+
+## Main results
+
+* `PublicTorusLayout.map_pins` recovers the literal encoding for every assignment.
+* `PublicTorusLayout.wordsOfPins_eq_of_mem` identifies the native writer's words.
+* `PublicTorusLayout.length_choices` gives the number of fresh choice bits.
 -/
 
 public section
@@ -65,16 +71,18 @@ structure PublicTorusLayout (σ : Type*) where
     guess := layout.guess.map v }
 
 /-- Insert the literal delimiters around a symbolic bit word. -/
-@[expose] def frame {σ : Type*} (pins : List (σ ⊕ Bool)) : List (σ ⊕ Bool) :=
+@[expose] def PublicTorusLayout.frame {σ : Type*} (pins : List (σ ⊕ Bool)) : List (σ ⊕ Bool) :=
   pins.flatMap (fun b => [.inr true, b]) ++ [.inr false]
+
+open PublicTorusLayout
 
 private theorem map_frame {σ : Type*} (v : σ → Bool) (l : List (σ ⊕ Bool)) :
     (frame l).map (Sum.elim v id) = delimit (l.map (Sum.elim v id)) := by
   simp [frame, delimit, List.map_flatMap, List.flatMap_map]
 
 /-- The symbolic encoding of an axis. -/
-@[expose] def axisPins {σ : Type*} (layout : PublicAxisLayout σ) (fixed : PublicTorusAxis) :
-    List (σ ⊕ Bool) :=
+@[expose] def PublicAxisLayout.pins {σ : Type*} (layout : PublicAxisLayout σ)
+    (fixed : PublicTorusAxis) : List (σ ⊕ Bool) :=
   [encNat fixed.power, encNat fixed.width, encNat fixed.unitOrder, encNat fixed.offset].flatMap
       (fun w => frame (w.map Sum.inr)) ++
     [layout.source, layout.target, layout.monomial].flatMap (fun w => frame (w.map Sum.inl)) ++
@@ -82,8 +90,8 @@ private theorem map_frame {σ : Type*} (v : σ → Bool) (l : List (σ ⊕ Bool)
 
 private theorem map_axisPins {σ : Type*} (layout : PublicAxisLayout σ) (fixed : PublicTorusAxis)
     (v : σ → Bool) :
-    (axisPins layout fixed).map (Sum.elim v id) = encPublicTorusAxis (layout.read fixed v) := by
-  simp [axisPins, map_frame, encPublicTorusAxis_apply, encPublicTorusAxisFields,
+    (layout.pins fixed).map (Sum.elim v id) = encPublicTorusAxis (layout.read fixed v) := by
+  simp [PublicAxisLayout.pins, map_frame, encPublicTorusAxis_apply, encPublicTorusAxisFields,
     Cslib.Encoding.encProd_apply, Cslib.Encoding.encList, PublicAxisLayout.read,
     List.map_flatMap, List.flatMap_map, List.append_assoc, Function.comp_def]
 
@@ -92,7 +100,7 @@ private theorem map_axisPins {σ : Type*} (layout : PublicAxisLayout σ) (fixed 
     (fixed : PublicTorusEntry) : List (σ ⊕ Bool) :=
   frame ((encNat fixed.modulus).map Sum.inr) ++
   frame ((encUnary fixed.digits).map Sum.inr) ++
-  frame (layout.axes.flatMap fun a => frame (axisPins a.2 a.1)) ++
+  frame (layout.axes.flatMap fun a => frame (a.2.pins a.1)) ++
   frame ((encList encNat fixed.one).map Sum.inr) ++
   frame ((encList (encList encNat) fixed.sourceRows).map Sum.inr) ++
   frame ((encList (encList encNat) fixed.targetRows).map Sum.inr) ++
@@ -110,12 +118,6 @@ theorem PublicTorusLayout.map_pins {σ : Type*} (layout : PublicTorusLayout σ)
     PublicTorusLayout.read, List.map_flatMap, List.flatMap_map, List.append_assoc,
     Function.comp_def]
 
-/-- The public array has a predetermined length shared by every assignment. -/
-theorem PublicTorusLayout.length_pins {σ : Type*} (layout : PublicTorusLayout σ)
-    (fixed : PublicTorusEntry) (v : σ → Bool) :
-    (layout.pins fixed).length = (encPublicTorusEntry (layout.read fixed v)).length := by
-  rw [← layout.map_pins fixed v, List.length_map]
-
 /-- Compile each variable pin as a shared read or as a fresh choice. The other
 pins, including all encoding markers, are fixed literals. -/
 @[expose] def PublicTorusLayout.nativePins {σ : Type*} (layout : PublicTorusLayout σ)
@@ -125,14 +127,16 @@ pins, including all encoding markers, are fixed literals. -/
 
 open Cslib.WordRAM.GuessFrame
 
-/-- The selected bit at a fresh choice pin. -/
-def choiceAt {σ : Type*} (source : σ → Pin) (v : σ → Bool) :
-    (σ ⊕ Bool) → Option (Fin 2)
+/-- Only the names of variable pins that request a fresh bit, in traversal order. -/
+@[expose] def PublicTorusLayout.choiceLabel {σ : Type*} (source : σ → Pin) :
+    (σ ⊕ Bool) → Option σ
   | .inr _ => none
-  | .inl name =>
-    match source name with
-    | .choose => some ⟨(v name).toNat, (Bool.toNat_le _).trans_lt (by decide)⟩
-    | _ => none
+  | .inl name => if source name = .choose then some name else none
+
+/-- Names for the ordered sequence of binary draws, with repetitions. -/
+@[expose] def PublicTorusLayout.choiceLabels {σ : Type*} (layout : PublicTorusLayout σ)
+    (fixed : PublicTorusEntry) (source : σ → Pin) : List σ :=
+  (layout.pins fixed).filterMap (choiceLabel source)
 
 private theorem wordsOfSymbolicPins {σ : Type*} (source : σ → Pin) (v : σ → Bool)
     (mem : ℕ → ℕ) (pins : List (σ ⊕ Bool))
@@ -140,36 +144,46 @@ private theorem wordsOfSymbolicPins {σ : Type*} (source : σ → Pin) (v : σ �
       | .literal b => v i = b
       | .read a => mem a = (v i).toNat
       | .choose => True) :
-    wordsOfPins (pins.map (Sum.elim source Pin.literal)) (pins.filterMap (choiceAt source v)) mem =
+    wordsOfPins (pins.map (Sum.elim source Pin.literal))
+        ((pins.filterMap (choiceLabel source)).map (finTwoEquiv.symm ∘ v)) mem =
       pins.map (Bool.toNat ∘ Sum.elim v id) := by
   induction pins with
   | nil => rfl
   | cons pin pins ih =>
     have ht := ih (fun i hi => h i (List.mem_cons_of_mem _ hi))
     cases pin with
-    | inr b => simp [List.filterMap_cons, choiceAt, wordsOfPins, ht]
+    | inr b => simp [List.filterMap_cons, choiceLabel, wordsOfPins, ht]
     | inl i =>
       have hi := h i (List.mem_cons_self ..)
-      cases hs : source i <;> simp_all [choiceAt, wordsOfPins]
+      cases hs : source i with
+      | literal b =>
+        have hv : v i = b := by simpa [hs] using hi
+        simp [choiceLabel, wordsOfPins, hs, ht, hv]
+      | read a =>
+        have hv : mem a = (v i).toNat := by simpa [hs] using hi
+        simp [choiceLabel, wordsOfPins, hs, ht, hv]
+      | choose =>
+        have val (b : Bool) : (finTwoEquiv.symm b).val = b.toNat := by cases b <;> rfl
+        simp [choiceLabel, wordsOfPins, hs, ht, val]
 
 /-- The literal branch bits are taken in the order in which their pins appear. -/
-def PublicTorusLayout.choices {σ : Type*} (layout : PublicTorusLayout σ)
+@[expose] def PublicTorusLayout.choices {σ : Type*} (layout : PublicTorusLayout σ)
     (fixed : PublicTorusEntry) (source : σ → Pin) (v : σ → Bool) : List (Fin 2) :=
-  (layout.pins fixed).filterMap (choiceAt source v)
+  (layout.choiceLabels fixed source).map (finTwoEquiv.symm ∘ v)
 
-/-- The ordered choice word charges exactly the empty native pins. -/
+/-- The ordered choice word charges exactly the fresh native pins. -/
 theorem PublicTorusLayout.length_choices {σ : Type*} (layout : PublicTorusLayout σ)
     (fixed : PublicTorusEntry) (source : σ → Pin) (v : σ → Bool) :
     (layout.choices fixed source v).length = choiceCount (layout.nativePins fixed source) := by
-  unfold PublicTorusLayout.nativePins PublicTorusLayout.choices
+  unfold PublicTorusLayout.nativePins PublicTorusLayout.choices PublicTorusLayout.choiceLabels
   induction layout.pins fixed with
   | nil => rfl
   | cons p pins ih =>
     cases p with
     | inr b =>
-      simpa [List.filterMap_cons, choiceAt, choiceCount] using ih
+      simpa [List.filterMap_cons, choiceLabel, choiceCount] using ih
     | inl i =>
-      cases hs : source i <;> simp [choiceAt, choiceCount, hs] at ih ⊢ <;> omega
+      cases hs : source i <;> simp [choiceLabel, choiceCount, hs] at ih ⊢ <;> omega
 
 /-- The writer only needs consistency of the labels actually present in the layout. -/
 theorem PublicTorusLayout.wordsOfPins_eq_of_mem {σ : Type*} (layout : PublicTorusLayout σ)
@@ -180,225 +194,7 @@ theorem PublicTorusLayout.wordsOfPins_eq_of_mem {σ : Type*} (layout : PublicTor
       | .choose => True) :
     wordsOfPins (layout.nativePins fixed source) (layout.choices fixed source v) mem =
       (encPublicTorusEntry (layout.read fixed v)).map Bool.toNat := by
-  unfold PublicTorusLayout.nativePins PublicTorusLayout.choices
+  unfold PublicTorusLayout.nativePins PublicTorusLayout.choices PublicTorusLayout.choiceLabels
   rw [wordsOfSymbolicPins source v mem _ h, ← List.map_map, layout.map_pins]
 
-private def choiceLabel {σ : Type*} (source : σ → Pin) : (σ ⊕ Bool) → Option σ
-  | .inr _ => none
-  | .inl name => if source name = .choose then some name else none
-
-/-- The labels of the fresh choices, in the order in which the native writer reads them. -/
-def PublicTorusLayout.choiceLabels {σ : Type*} (layout : PublicTorusLayout σ)
-    (fixed : PublicTorusEntry) (source : σ → Pin) : List σ :=
-  (layout.pins fixed).filterMap (choiceLabel source)
-
-private def bitWord (b : Bool) : Fin 2 := ⟨b.toNat, (Bool.toNat_le b).trans_lt (by decide)⟩
-
-private theorem bitWord_decide (b : Fin 2) : bitWord (decide (b.val = 1)) = b := by
-  fin_cases b <;> rfl
-
-private theorem PublicTorusLayout.choices_eq_map_labels {σ : Type*} (layout : PublicTorusLayout σ)
-    (fixed : PublicTorusEntry) (source : σ → Pin) (v : σ → Bool) :
-    layout.choices fixed source v = (layout.choiceLabels fixed source).map (bitWord ∘ v) := by
-  unfold PublicTorusLayout.choices PublicTorusLayout.choiceLabels
-  induction layout.pins fixed with
-  | nil => rfl
-  | cons p pins ih =>
-    cases p with
-    | inr b => exact ih
-    | inl i => cases hs : source i <;> simp [choiceLabel, choiceAt, bitWord, hs, ih]
-
-/-- Location of a fresh torus digit or a final comparison digit in the public entry. -/
-abbrev TorusDrawBit (c b k : ℕ) := (Fin c × Fin b × Fin k) ⊕ Fin k
-
-/-- Physical addresses of the shared little-endian entry words in the caller's prefix. -/
-structure TorusEntryAddresses (c I M A : ℕ) where
-  /-- Source basis index. -/
-  sourceBasis : Fin A → ℕ
-  /-- Target basis index. -/
-  targetBasis : Fin A → ℕ
-  /-- Shifted source exponent for each axis. -/
-  source : Fin c → Fin I → ℕ
-  /-- Shifted target exponent for each axis. -/
-  target : Fin c → Fin I → ℕ
-  /-- Monomial exponent for each axis. -/
-  monomial : Fin c → Fin M → ℕ
-
-/-- Shared labels are memory reads. Each torus or comparison label gets its own binary draw. -/
-@[expose] def torusReadOrDraw {c b k : ℕ} : ℕ ⊕ TorusDrawBit c b k → Pin :=
-  Sum.elim Pin.read (fun _ => .choose)
-
-/-- Arrange shared exponent and basis-index words beside independently guessed torus digits
-and a comparison word, using the same axis order as the entry evaluator. -/
-@[expose] def TorusEntryAddresses.layout {c I M A : ℕ} (addr : TorusEntryAddresses c I M A)
-    (axis : Fin c → PublicTorusAxis) (b k : ℕ) : PublicTorusLayout (ℕ ⊕ TorusDrawBit c b k) where
-  axes := List.ofFn fun l => (axis l, {
-    source := List.ofFn (Sum.inl ∘ addr.source l)
-    target := List.ofFn (Sum.inl ∘ addr.target l)
-    monomial := List.ofFn (Sum.inl ∘ addr.monomial l)
-    point := List.ofFn fun d => List.ofFn fun z => .inr (.inl (l, d, z)) })
-  source := List.ofFn (Sum.inl ∘ addr.sourceBasis)
-  target := List.ofFn (Sum.inl ∘ addr.targetBasis)
-  guess := List.ofFn fun z => .inr (.inr z)
-
-private theorem filter_choices_frame {σ : Type*} (source : σ → Pin) (xs : List (σ ⊕ Bool)) :
-    (frame xs).filterMap (choiceLabel source) = xs.filterMap (choiceLabel source) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    rw [frame] at ih ⊢
-    cases choiceLabel source x <;> simp [choiceLabel, ih, List.filterMap_cons]
-
-private theorem filterMap_ofFn_none {α β : Type*} {n : ℕ} (f : Fin n → α)
-    (g : α → Option β) (h : ∀ j, g (f j) = none) : (List.ofFn f).filterMap g = [] :=
-  List.filterMap_eq_nil_iff.mpr fun _ hj => let ⟨j, hj⟩ := List.mem_ofFn.mp hj; hj ▸ h j
-
-private theorem filterMap_ofFn_some {α β : Type*} {n : ℕ} (f : Fin n → α)
-    (g : α → Option β) (v : Fin n → β) (h : ∀ j, g (f j) = some (v j)) :
-    (List.ofFn f).filterMap g = List.ofFn v := by
-  rw [List.ofFn_eq_map, List.filterMap_map, List.ofFn_eq_map]
-  simp [h]
-
-/-- The native draw order is lexicographic in axis, prime coordinate and digit, followed
-by the digits of the comparison word. -/
-theorem TorusEntryAddresses.choiceLabels_layout {c I M A : ℕ}
-    (addr : TorusEntryAddresses c I M A) (axis : Fin c → PublicTorusAxis)
-    (fixed : PublicTorusEntry) (b k : ℕ) :
-    ((addr.layout axis b k).choiceLabels fixed torusReadOrDraw) =
-      (List.ofFn (fun l : Fin c => (List.ofFn (fun d : Fin b =>
-        List.ofFn fun z : Fin k => Sum.inr (Sum.inl (l, d, z)))).flatten)).flatten ++
-      List.ofFn (fun z : Fin k => Sum.inr (Sum.inr z)) := by
-  have hLit : ∀ x : Bool, choiceLabel (torusReadOrDraw (c := c) (b := b) (k := k)) (.inr x) =
-      none := fun _ => rfl
-  have hRead (x : ℕ) : choiceLabel (torusReadOrDraw (c := c) (b := b) (k := k))
-      (.inl (.inl x)) = none := rfl
-  have hDraw : ∀ x : TorusDrawBit c b k,
-      choiceLabel torusReadOrDraw (.inl (.inr x)) = some (.inr x) := by
-    simp [choiceLabel, torusReadOrDraw]
-  simp [PublicTorusLayout.choiceLabels, PublicTorusLayout.pins, TorusEntryAddresses.layout,
-    axisPins, filter_choices_frame, List.flatMap_def, List.map_ofFn,
-    List.filterMap_map, Function.comp_def, filterMap_ofFn_none _ _ (fun _ => hRead _),
-    filterMap_ofFn_some _ _ _ (fun _ => hDraw _), hLit]
-
-/-- The lexicographic draw order, with all comparison digits following the torus digits. -/
-def torusDrawOrder (c b k : ℕ) : Fin (c * (b * k) + k) ≃ TorusDrawBit c b k :=
-  (finSumFinEquiv (m := c * (b * k)) (n := k)).symm.trans
-    (Equiv.sumCongr (finProdFinEquiv.symm.trans
-      (Equiv.prodCongr (Equiv.refl _) finProdFinEquiv.symm)) (Equiv.refl _))
-
-private theorem flatten_ofFn_prod {α : Type*} {c d : ℕ} (x : Fin c × Fin d → α) :
-    (List.ofFn fun i : Fin c => List.ofFn fun j : Fin d => x (i, j)).flatten =
-      List.ofFn (x ∘ finProdFinEquiv.symm) := by
-  rw [List.ofFn_mul]
-  refine congrArg List.flatten (congrArg List.ofFn <| funext fun i => congrArg List.ofFn <|
-    funext fun j => ?_)
-  have h : (⟨i.val * d + j.val, (Nat.add_lt_add_left j.isLt _).trans_le
-      ((Nat.succ_mul i.val d).symm ▸ Nat.mul_le_mul_right d i.isLt)⟩ : Fin (c * d)) =
-      finProdFinEquiv (i, j) := Fin.ext (by simp [finProdFinEquiv, Nat.add_comm, Nat.mul_comm])
-  simp only [Function.comp_apply, h, Equiv.symm_apply_apply]
-
-/-- Each geometric guess bit appears at the unique position given by the finite draw order. -/
-theorem TorusEntryAddresses.choiceLabels_eq_order {c I M A : ℕ}
-    (addr : TorusEntryAddresses c I M A) (axis : Fin c → PublicTorusAxis)
-    (fixed : PublicTorusEntry) (b k : ℕ) :
-    (addr.layout axis b k).choiceLabels fixed torusReadOrDraw =
-      List.ofFn (fun j => .inr (torusDrawOrder c b k j)) := by
-  rw [addr.choiceLabels_layout]
-  have h (l : Fin c) := flatten_ofFn_prod (fun x : Fin b × Fin k =>
-    (Sum.inr (Sum.inl (l, x)) : ℕ ⊕ TorusDrawBit c b k))
-  simp only [Function.comp_def] at h
-  simp_rw [h]
-  rw [flatten_ofFn_prod (fun x : Fin c × Fin (b * k) =>
-    (Sum.inr (Sum.inl (x.1, finProdFinEquiv.symm x.2)) : ℕ ⊕ TorusDrawBit c b k)),
-    List.ofFn_add]
-  exact congrArg₂ (· ++ ·)
-    (congrArg List.ofFn <| funext fun i => by
-      change _ = Sum.inr (torusDrawOrder c b k (Fin.castAdd k i))
-      simp [torusDrawOrder, Equiv.sumCongr_apply, Function.comp_def])
-    (congrArg List.ofFn <| funext fun _ => by simp [torusDrawOrder, Equiv.sumCongr_apply])
-
-/-- The guess clock uses one public bit for each torus digit and comparison digit. -/
-theorem TorusEntryAddresses.choiceCount_layout {c I M A : ℕ}
-    (addr : TorusEntryAddresses c I M A) (axis : Fin c → PublicTorusAxis)
-    (fixed : PublicTorusEntry) (b k : ℕ) :
-    choiceCount ((addr.layout axis b k).nativePins fixed torusReadOrDraw) = c * (b * k) + k := by
-  have h := (addr.layout axis b k).length_choices fixed torusReadOrDraw (fun _ => false)
-  rw [PublicTorusLayout.choices_eq_map_labels, addr.choiceLabels_eq_order,
-    List.length_map, List.length_ofFn] at h
-  exact h.symm
-
-/-- Reading back the native guess word uses the same order at all entries. -/
-theorem TorusEntryAddresses.choices_layout {c I M A : ℕ}
-    (addr : TorusEntryAddresses c I M A) (axis : Fin c → PublicTorusAxis)
-    (fixed : PublicTorusEntry) (b k : ℕ) (v : ℕ ⊕ TorusDrawBit c b k → Bool)
-    (bits : Fin (c * (b * k) + k) → Fin 2)
-    (hv : ∀ j, v (.inr (torusDrawOrder c b k j)) = decide ((bits j).val = 1)) :
-    (addr.layout axis b k).choices fixed torusReadOrDraw v = List.ofFn bits := by
-  rw [PublicTorusLayout.choices_eq_map_labels, addr.choiceLabels_eq_order, List.map_ofFn]
-  apply congrArg List.ofFn
-  funext j
-  simp only [Function.comp_apply, hv, bitWord_decide]
-
-/-- Allocate contiguous caller words for the two basis indices, then one block per axis
-with the shifted source, shifted target, and monomial coordinates in that order. -/
-@[expose] def TorusEntryAddresses.packed (c I M A base : ℕ) : TorusEntryAddresses c I M A where
-  sourceBasis j := base + j.val
-  targetBasis j := base + A + j.val
-  source l j := base + 2 * A + l.val * (2 * I + M) + j.val
-  target l j := base + 2 * A + l.val * (2 * I + M) + I + j.val
-  monomial l j := base + 2 * A + l.val * (2 * I + M) + 2 * I + j.val
-
-private theorem inl_mem_frame {σ : Type*} (label : σ) (xs : List (σ ⊕ Bool)) :
-    Sum.inl label ∈ frame xs ↔ Sum.inl label ∈ xs := by
-  simp [frame, List.mem_flatMap]
-
-/-- All reads of the packed native entry occur in one caller interval with the explicit
-length `2 * A + c * (2 * I + M)`. Placing the entry reservation immediately afterwards
-makes the reader's shared inputs disjoint from all writable scratch. -/
-theorem TorusEntryAddresses.packed_read_bounds {c I M A b k : ℕ} (base address : ℕ)
-    (axis : Fin c → PublicTorusAxis) (fixed : PublicTorusEntry)
-    (h : Pin.read address ∈
-      ((TorusEntryAddresses.packed c I M A base).layout axis b k).nativePins
-        fixed torusReadOrDraw) :
-    base ≤ address ∧ address < base + 2 * A + c * (2 * I + M) := by
-  unfold PublicTorusLayout.nativePins at h
-  obtain ⟨p, hp, hp'⟩ := List.mem_map.mp h
-  rcases p with (a | d) | b <;>
-    simp only [Sum.elim_inl, Sum.elim_inr, torusReadOrDraw, reduceCtorEq, Pin.read.injEq] at hp'
-  subst hp'
-  simp only [TorusEntryAddresses.layout, PublicTorusLayout.pins, inl_mem_frame,
-    List.mem_append, List.mem_flatMap, List.mem_map, List.mem_ofFn,
-    Sum.inl.injEq, reduceCtorEq, and_false, exists_false, false_or, or_false] at hp
-  rcases hp with ((⟨_, ⟨l, rfl⟩, hAxis⟩ | ⟨_, ⟨d, rfl⟩, he⟩) | ⟨_, ⟨d, rfl⟩, he⟩) |
-    ⟨_, ⟨_, rfl⟩, he⟩
-  · simp only [axisPins, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_cons,
-      List.not_mem_nil, inl_mem_frame, List.mem_ofFn, Sum.inl.injEq, reduceCtorEq,
-      and_false, exists_false, false_or, or_false] at hAxis
-    have hblock : l.val * (2 * I + M) + (2 * I + M) ≤ c * (2 * I + M) := by
-      simpa only [Nat.succ_mul] using Nat.mul_le_mul_right (2 * I + M) l.isLt
-    rcases hAxis with ⟨xs, rfl | rfl | rfl, _, hq, rfl⟩ | ⟨_, ⟨_, rfl⟩, _, hq, he⟩
-    · obtain ⟨j, hj⟩ := List.mem_ofFn.mp hq
-      simp only [Function.comp_apply, Sum.inl.injEq, packed] at hj
-      have := j.isLt
-      omega
-    · obtain ⟨j, hj⟩ := List.mem_ofFn.mp hq
-      simp only [Function.comp_apply, Sum.inl.injEq, packed] at hj
-      have := j.isLt
-      omega
-    · obtain ⟨j, hj⟩ := List.mem_ofFn.mp hq
-      simp only [Function.comp_apply, Sum.inl.injEq, packed] at hj
-      have := j.isLt
-      omega
-    · obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hq
-      cases he
-  · simp only [Function.comp_apply, Sum.inl.injEq, packed] at he
-    have := d.isLt
-    omega
-  · simp only [Function.comp_apply, Sum.inl.injEq, packed] at he
-    have := d.isLt
-    omega
-  · cases he
-
 end Cslib.Circuits.Arithmetic.ParseTable
-
-end

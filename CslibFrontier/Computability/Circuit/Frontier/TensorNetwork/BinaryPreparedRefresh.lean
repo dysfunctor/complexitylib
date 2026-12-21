@@ -53,7 +53,7 @@ noncomputable def prepareWord
 
 /-- Fix the hidden old half-wires and prepare the actual grouped refresh term. -/
 noncomputable def preparedTerm :
-    PreparedContraction N (termNetwork L N hn nl slots term) (vertices L ports hn nl slots)
+    PreparedContraction N (termNetwork L N hn nl slots term) (vertices n p r)
       (Records (ports := ports) (pad := pad)) where
   Hidden v := HiddenArguments (N := N) (hn := hn) (nl := nl) (slots := slots) v
   hiddenFinite _ := inferInstance
@@ -62,20 +62,21 @@ noncomputable def preparedTerm :
   mapAddress _ _ := .localMap
   oldAssignment v h _ _ := originalArguments L N hn nl slots v h
   mapValue v h bits _ := term.mapFactor _ h (incidentArguments L N hn nl slots term v bits)
-  mapParameters v _ := term.parameters ((output L ports hn nl slots).nodes.symm v)
+  mapParameters v _ := (term.template ((output L ports hn nl slots).nodes.symm v).1).parameters
   selectParameters v h bits _ :=
     let physical := (output L ports hn nl slots).nodes.symm v
     let a := incidentArguments L N hn nl slots term v bits
-    term.select physical ((plan L N).localEnds physical h a.out a.inc) a.internal
-  mapValue_eq _ _ _ _ := term.entry_eq _ _ _
+    (term.template physical.1).select physical.2
+      ((plan L N).localEnds physical h a.out a.inc) a.internal
+  mapValue_eq _ _ _ _ := rfl
   prepare v := prepareWord term v
   correct v bits := by
     classical
-    let : Fintype {u // vertices L ports hn nl slots u = v} := Fintype.ofFinite _
-    let own := original L hn nl slots v
-    let e : Unit ≃ {u // vertices L ports hn nl slots u = v} :=
+    let : Fintype {u // vertices n p r u = v} := Fintype.ofFinite _
+    let own := original (n := n) (p := p) (r := r) v
+    let e : Unit ≃ {u // vertices n p r u = v} :=
       ⟨fun _ => own, fun _ => (), fun _ => rfl, fun u => Subtype.ext
-        ((vertices L ports hn nl slots).injective (own.property.trans u.property.symm))⟩
+        ((vertices n p r).injective (own.property.trans u.property.symm))⟩
     have value := (termEvaluation L N hn nl slots term).correct v bits
     unfold termEvaluation BundlePlan.PortTerm.evaluateWith at value
     refine value.symm.trans (sum_congr (by ext h; simp only [mem_univ]) fun h _ => ?_)

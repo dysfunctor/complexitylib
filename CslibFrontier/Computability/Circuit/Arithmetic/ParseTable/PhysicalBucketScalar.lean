@@ -22,7 +22,7 @@ public section
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Clock
 
-open Layers Jobs RowAdjacency
+open Layers Jobs RowAdjacency PublicWiring
 
 private theorem lastWeight_natCast {R : Type*} [CommSemiring R] {h low t r k w : ℕ}
     (pre : ℕ) (cap : pre + t = 2 ^ (h + low)) (start : Row r k) (g : Result r → ℕ)

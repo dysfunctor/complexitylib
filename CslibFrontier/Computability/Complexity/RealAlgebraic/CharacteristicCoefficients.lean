@@ -37,6 +37,7 @@ public section
 namespace Cslib.Complexity.RealAlgebraic
 
 open Cslib Cslib.Complexity Turing.MultiTapeTM Polynomial Matrix
+open Cslib.ForMathlib.Polynomial (finiteExponential)
 open scoped BigOperators
 
 /-- The zero logarithm slot is masked before Fermat inversion, including at p=2. -/
@@ -63,7 +64,7 @@ theorem traceLogarithmResidue_cast {p : ℕ} [Fact p.Prime] {k : ℕ} (hk : k < 
     rw [traceLogarithmResidue, ite_eq_right hk0, ZMod.natCast_mod,
       Nat.cast_sub (Nat.mod_lt _ hp.pos).le, ZMod.natCast_self, ZMod.natCast_mod,
       zero_sub, Nat.cast_mul, powMod_of_ne_zero hp.ne_zero, ZMod.natCast_mod,
-      Nat.cast_pow, ZMod.pow_card_sub_two_eq_inv hkcast]
+      Nat.cast_pow, Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv hkcast]
     simp only [div_eq_mul_inv, neg_mul]
 
 /-- The addressed reversed coefficient, with a total zero default above the dimension. -/

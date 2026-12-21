@@ -910,11 +910,17 @@ private theorem localGuard_branch_weight
     refine spec.weight (budget := entryT + 1) program y6 (totals (guessedClaims cA)) _ _
       hS6b hTallyReg6 (by rw [hm6Eq]; exact hReady) hJPos hFitSum hSumEq
       (by unfold issued at *; omega) (pathWeight_halt_zero _ _ _) ?_
-    refine jobMass_entry_with_issued (bankEntry rAdm rCartier) (segs.map Segments.bits)
+    intro y t ht hy
+    rw [← hy] at hEntryLaw hEntryDepth
+    have h := jobMass_with_issued (y := y) (cap := n.sqrt) (segs.map Segments.bits)
       (privateWeight n d) (fun job hjob => by
         obtain ⟨sg, hsg, rfl⟩ := List.mem_map.mp hjob
         exact hSegCap sg hsg)
-      hS7a hHaltEntry hEntryLaw hEntryDepth hEntryMass
+      hS7a hHaltEntry (hEntryLaw.rename (bankEntry rAdm rCartier).injective)
+      (hEntryLaw.execRandWithin.atDepth_rename (bankEntry rAdm rCartier).injective hEntryDepth)
+      hEntryMass ht
+    rw [nsmul_eq_mul] at h
+    exact h
   · rw [ite_eq_right hAd]
     -- Guard branch jumps to rejectPc and halts with 0
     have hJumpCond : (Cond.eq (bankAdm rAdm rCartier admOk) (rZero rAdm rCartier)).Holds y3 := by
@@ -928,8 +934,9 @@ private theorem localGuard_branch_weight
       unfold branchClock at hFuel; omega
     rw [hFuelSplit, (by simpa only [List.nil_append] using hAdmEm.seq hBrEm :
       Emission w program ⟨pc3a, y2⟩ ⟨rejectPc, y3⟩ (t3 + 1) []).nativeJobs_eq_of_nil]
-    exact jobMass.halt (pathWeight n.sqrt (privateWeight n d)) y3 _ hHaltReject hZ3
-      (pathWeight_halt_zero _ _ _)
+    refine (jobMass.halt (w := w) (pathWeight n.sqrt (privateWeight n d)) y3
+      (fuel - (t3 + 1) - 1) hHaltReject).trans ?_
+    rw [hZ3, pathWeight_halt_zero]
 
 /-- One prep + `PackedWords` random-draw stage, summing over all drawn bit-word arrays. -/
 private theorem step_draw_packedWords
@@ -966,7 +973,7 @@ private theorem step_draw_packedWords
     PackedWords.exec_rename w dig base count (bankGuess rAdm rCartier) y hDigW hFitEnd
       (hm.symm ▸ hInit)
   refine nativeJobs_sum_uniform_prefix (fun c => (state c, PackedWords.ticks dig count))
-    hExecD hS2 (fun _ _ => by omega) hDepth hLaw (by simp [BitString, pow_mul]) obs _ fun c _ => ?_
+    hExecD hS2 (fun _ _ => by omega) hDepth hLaw (by simp [BitString, pow_mul]) obs _ fun c => ?_
   rw [hpcNext]
   exact hCont c (state c) t ht ((hSpec c).1.trans (hm ▸ rfl))
     fun q hqt hqb => ((hSpec c).2 q fun i h => hqb i h.symm).trans (hFr q hqt hqb)

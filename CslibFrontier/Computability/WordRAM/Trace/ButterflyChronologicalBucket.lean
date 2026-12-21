@@ -62,7 +62,7 @@ noncomputable def edge {h low r k w : ℕ} (v : Position h)
 theorem clock_iff {h low r k w base : ℕ} (cmp : Family)
     (control : PublicControl.Family) (alu : ExactArithmetic.Family)
     (p : List (Jobs.Instruction .exact r)) (v : Position h) (fixedAt pre ticks : ℕ)
-    (start : Row r k) (out inc : Bool → Port h low r k w → Bool) :
+    (start : PublicWiring.Row r k) (out inc : Bool → Port h low r k w → Bool) :
     let L := physical v low r k w base fixedAt pre ticks
     (∀ o : Offset low, L.first ≤ L.origin + o.val ∧ L.origin + o.val < L.stop →
       Clock.native cmp control alu p (predecessorTick v pre start out inc o)
@@ -94,7 +94,7 @@ theorem clock_iff {h low r k w base : ℕ} (cmp : Family)
 theorem exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend) (cmp : Family)
     (control : PublicControl.Family) (alu : ExactArithmetic.Family)
     (p : List (Jobs.Instruction .exact r)) (v : Position h)
-    (fixedAt pre ticks : ℕ) (start : Row r k) (mem : ℕ → ℕ)
+    (fixedAt pre ticks : ℕ) (start : PublicWiring.Row r k) (mem : ℕ → ℕ)
     (offsetScratch : Data 267) (columnScratch : Data 544) (eventScratch : Data 238)
     (out inc : Bool → Port h low r k w → Bool) :
     let L := physical v low r k w base fixedAt pre ticks

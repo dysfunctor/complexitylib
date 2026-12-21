@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPositionNumber
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSupplyCut
 public import CslibFrontier.Computability.WordRAM.SelectedFieldScatter
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPlacementTable

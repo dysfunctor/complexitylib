@@ -7,18 +7,29 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPlacementScan
-public import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.RegisterFrame
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPlacementInputs
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOwnerQuery
+public import CslibFrontier.Computability.WordRAM.Structured
+import CslibFrontier.Foundations.Data.Fin.Prod
+import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
-# Native arithmetic for a physical placement owner
+# Native lookup of a physical placement owner
 
-The same program handles both layouts. It tests the selected color bit, extracts
-the packed tag and surviving lane, and applies the two displacements on a thin
-arc before packing the destination. Its instruction bound is independent of all
-graph parameters.
+A 15-tick fetch decodes the source index and reads the color, offset, target
+and shift arrays. The arithmetic stage takes at most 22 more ticks. It tests
+the color bit, applies the layout displacements on a thin arc and packs the
+destination. Both layouts use the same code.
+
+## Main definitions
+
+* `lookup` reads the tables and computes the owner.
+* `QueryReady` specifies the input registers and permits arbitrary scratch data.
+
+## Main results
+
+* `lookup_layout_exec` identifies the result with the physical owner and preserves memory.
 -/
 
 public section
@@ -49,7 +60,7 @@ private abbrev scratch : Fin 18 := 16
 abbrev result : Fin 18 := 17
 
 /-- Fixed arithmetic block for the old base, its color and offset, and the outgoing arc. -/
-def code : Code .exact 18 :=
+private def code : Code .exact 18 :=
   ram_exact[bitReg ← laneReg >>> colorReg; bitReg ← bitReg % twoReg;
     tagReg ← laneReg >>> lowReg; tagReg ← tagReg % tagsReg;
     suffixReg ← laneReg >>> highReg; suffixReg ← suffixReg % lanesReg;
@@ -68,7 +79,7 @@ private theorem pack_lt {n k r x t g : ℕ} (hx : x < n) (ht : t < 2 ^ k) (hg : 
   exact Nat.mul_add_lt_mul_of_lt_of_lt (Nat.mul_add_lt_mul_of_lt_of_lt hx ht) hg
 
 /-- The thirteen argument registers hold the physical row and its level dimensions. -/
-structure Ready (j r : ℕ) (first : Bool) (x lane color offset dest shift : ℕ)
+private structure Ready (j r : ℕ) (first : Bool) (x lane color offset dest shift : ℕ)
     (a : Data 18) : Prop where
   base : a.regs 0 = x
   laneWord : a.regs 1 = lane
@@ -85,7 +96,7 @@ structure Ready (j r : ℕ) (first : Bool) (x lane color offset dest shift : ℕ
   zero : a.regs 12 = 0
 
 /-- The scalar arithmetic uses at most 22 native ticks, leaving all memory unchanged. -/
-theorem exec_from {w n j r x lane color offset dest shift : ℕ} (first : Bool) (a : Data 18)
+private theorem exec_from {w n j r x lane color offset dest shift : ℕ} (first : Bool) (a : Data 18)
     (ready : Ready j r first x lane color offset dest shift a)
     (hx : x < n) (hd : dest < n) (ho : offset < 2 ^ tagBits (2 ^ j))
     (hlane : Fits w lane) (hshift : Fits w shift)
@@ -105,26 +116,28 @@ theorem exec_from {w n j r x lane color offset dest shift : ℕ} (first : Bool) 
   have plain := pack hx tag suffix
   have localFit := pack hx tilted suffix
   have remoteFit := pack hd remote moved
-  have unpack {z t g : ℕ} (h : Fits w (g + 2 ^ r * (t + 2 ^ k * z))) :
-      Fits w (2 ^ r * (t + 2 ^ k * z)) ∧ Fits w (t + 2 ^ k * z) ∧
-        Fits w (2 ^ k * z) ∧ Fits w t := by
-    have p := h.of_le (Nat.le_add_left _ _)
-    have m := p.of_le (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos r))
-    exact ⟨p, m, m.of_le (Nat.le_add_left _ _), m.of_le (Nat.le_add_right _ _)⟩
-  obtain ⟨p0, m0, b0, _⟩ := unpack plain
-  obtain ⟨p1, m1, _, t1⟩ := unpack localFit
-  obtain ⟨p2, m2, b2, t2⟩ := unpack remoteFit
+  have bound : Fits w (2 ^ k * 2 ^ r) :=
+    room.of_le (Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_left _ (Nat.zero_lt_of_lt hx)))
+  have tagFits := bound.of_le (Nat.le_mul_of_pos_right (2 ^ k) (Nat.two_pow_pos r))
+  have laneFits := bound.of_le (Nat.le_mul_of_pos_left (2 ^ r) (Nat.two_pow_pos k))
   have bit : (lane >>> color) % 2 = (lane.testBit color).toNat := by
     rw [Nat.toNat_testBit, Nat.shiftRight_eq_div_pow]
   have hbit : Fits w (lane.testBit color).toNat :=
-    bit ▸ (hlane.of_le (Nat.shiftRight_le ..)).of_le (Nat.mod_le _ 2)
-  cases first <;> cases h : lane.testBit color <;> rw [h] at hbit <;>
+    laneFits.of_le (le_trans (Bool.toNat_le _) (Nat.two_pow_pos r))
+  have inner {g z : ℕ} (h : Fits w (g + 2 ^ r * z)) : Fits w z :=
+    h.of_le ((Nat.le_mul_of_pos_left _ (Nat.two_pow_pos r)).trans (Nat.le_add_left _ _))
+  have normal := inner plain
+  have near := inner localFit
+  have far := inner remoteFit
+  cases h : lane.testBit color
+  case' false => cases first
+  all_goals
+    rw [h] at hbit
     wram_exec [code, baseReg, laneReg, colorReg, offsetReg, destReg, shiftReg, firstReg,
       lowReg, highReg, tagsReg, lanesReg, twoReg, zeroReg, ready.base, ready.laneWord,
       ready.colorWord, ready.offsetWord, ready.target, ready.displacement, ready.layout,
       ready.tagStart, ready.laneStart, ready.tagCount, ready.laneCount, ready.two, ready.zero,
-      bit, h, hlane, hshift, hbit, plain, localFit, remoteFit, p0, p1, p2, m0, m1, m2,
-      b0, b2, t1, t2] <;>
+      bit, h, hbit, plain, localFit, remoteFit]
     exact ⟨rfl, by simp [ownerWord, window, ← Nat.shiftRight_eq_div_pow, h]⟩
 
 private def fetch : Code .exact 18 :=
@@ -140,7 +153,7 @@ private def fetch : Code .exact 18 :=
 def lookup : Code .exact 18 := .seq fetch code
 
 /-- The level constants, array addresses and single source index supplied to the query. -/
-def queryInitial (T : Tables) (j r : ℕ) (first : Bool) (i : ℕ) (mem : ℕ → ℕ) : Data 18 :=
+@[expose] def queryInitial (T : Tables) (j r : ℕ) (first : Bool) (i : ℕ) (mem : ℕ → ℕ) : Data 18 :=
   let low := 2 * 2 ^ j + 1 + j
   let k := tagBits (2 ^ j)
   let fixed : Fin 18 → ℕ := ![0, 2 ^ shrinkBits j r, T.colors, T.offsets, T.targets, T.shifts, 0,
@@ -148,7 +161,7 @@ def queryInitial (T : Tables) (j r : ℕ) (first : Bool) (i : ℕ) (mem : ℕ �
   ⟨Function.update (Function.update fixed 0 i) 6 first.toNat, mem⟩
 
 /-- The caller may reuse any previous scratch contents. -/
-def QueryReady (T : Tables) (j r : ℕ) (first : Bool) (i : ℕ) (a : Data 18) : Prop :=
+@[expose] def QueryReady (T : Tables) (j r : ℕ) (first : Bool) (i : ℕ) (a : Data 18) : Prop :=
   ∀ h : Fin 18, h.val < 15 → a.regs h = (queryInitial T j r first i a.mem).regs h
 
 /-- Reuse the graph and level registers while replacing the layout and source vertex. -/
@@ -159,11 +172,11 @@ theorem QueryReady.retarget {T : Tables} {j r old new : ℕ} {first next : Bool}
     QueryReady T j r next new y := by
   intro h low
   by_cases is0 : h = 0
-  · exact is0 ▸ atVertex
+  · subst h; exact atVertex
   by_cases is6 : h = 6
-  · exact is6 ▸ atLayout
-  simpa only [queryInitial, Function.update_of_ne is6, Function.update_of_ne is0] using
-    (keep h low is0 is6).trans (ready h low)
+  · subst h; exact atLayout
+  apply (keep h low is0 is6).trans ((ready h low).trans ?_)
+  simp only [queryInitial, Function.update_of_ne is6, Function.update_of_ne is0]
 
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
     {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
@@ -179,56 +192,47 @@ private theorem fetch_exec {w limit : ℕ} (T : Tables) (first : Bool) (a : Data
       Ready j r first x lane (a.mem (T.colors + x)) (a.mem (T.offsets + x))
         (a.mem (T.targets + arc)) (a.mem (T.shifts + arc)) y := by
   intro x lane arc
-  have hx : x < n := (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)).mpr u.isLt
-  have hs : slotKey j lane = (lane >>> (2 * 2 ^ j + 1)) % 2 ^ j := by
+  have hspan := Nat.two_pow_pos (shrinkBits j r)
+  have hx : x < n := (Nat.div_lt_iff_lt_mul hspan).mpr u.isLt
+  let mask := 2 * 2 ^ j + 1
+  have hs : slotKey j lane = (lane >>> mask) % 2 ^ j := by
     rw [Nat.shiftRight_eq_div_pow]
     rfl
   have hi : slotKey j lane < 2 ^ j := Nat.mod_lt _ (Nat.two_pow_pos j)
   have ha : arc < n * 2 ^ j := by
     simpa only [arc, Nat.mul_comm (2 ^ j)] using Nat.mul_add_lt_mul_of_lt_of_lt hx hi
-  have cf := hlimit.of_le ((Nat.add_le_add_left hx.le _).trans alloc.colors)
-  have ofit := hlimit.of_le ((Nat.add_le_add_left hx.le _).trans alloc.offsets)
-  have tf := hlimit.of_le ((Nat.add_le_add_left ha.le _).trans alloc.targets)
-  have df := hlimit.of_le ((Nat.add_le_add_left ha.le _).trans alloc.shifts)
-  have ⟨ri, rs, rc, ro, rd, rh, rn, rm⟩ : a.regs baseReg = u.val ∧
-      a.regs laneReg = 2 ^ shrinkBits j r ∧ a.regs colorReg = T.colors ∧
-      a.regs offsetReg = T.offsets ∧ a.regs destReg = T.targets ∧ a.regs shiftReg = T.shifts ∧
-      a.regs bitReg = 2 ^ j ∧ a.regs tagReg = 2 * 2 ^ j + 1 :=
-    ⟨ready baseReg (by decide), ready laneReg (by decide), ready colorReg (by decide),
-      ready offsetReg (by decide), ready destReg (by decide), ready shiftReg (by decide),
-      ready bitReg (by decide), ready tagReg (by decide)⟩
+  have address {base count i : ℕ} (endFit : base + count ≤ limit) (hi : i < count) :
+      Fits w (base + i) := hlimit.of_le ((Nat.add_le_add_left hi.le _).trans endFit)
+  have cf := address alloc.colors hx
+  have ofit := address alloc.offsets hx
+  have tf := address alloc.targets ha
+  have df := address alloc.shifts ha
   dsimp only [arc] at tf df
   rw [hs] at tf df
-  obtain ⟨y, hy, hm, rbase, rlane, rcolor, roffset, rdest, rshift⟩ :
-      ∃ y, ExecWithin w fetch a y 15 ∧ y.mem = a.mem ∧
-        y.regs baseReg = x ∧ y.regs laneReg = lane ∧
-        y.regs colorReg = a.mem (T.colors + x) ∧ y.regs offsetReg = a.mem (T.offsets + x) ∧
-        y.regs destReg = a.mem (T.targets + arc) ∧ y.regs shiftReg = a.mem (T.shifts + arc) := by
-    wram_exec [fetch, ri, rs, rc, ro, rd, rh, rn, rm, hu, cf, ofit, tf, df]
-    refine ⟨rfl, ?_⟩
-    wram_simp [arc, hs, x, lane]
-  refine ⟨y, hy, hm, rbase, rlane, rcolor, roffset, rdest, rshift, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals exact (hy.regs_eq (by decide)).trans (ready _ (by decide))
+  dsimp only [x, lane, mask] at cf ofit tf df
+  have hdeg := Nat.two_pow_pos j
+  unfold QueryReady at ready
+  wram_exec [fetch, ready, queryInitial, Function.update_of_ne, Function.update_self,
+    Matrix.cons_val, baseReg, laneReg, colorReg, offsetReg, destReg, shiftReg, bitReg, tagReg]
+  refine ⟨rfl, ?_⟩
+  constructor <;> wram_simp [ready, arc, hs, x, lane] <;> rfl
 
 /-- The lookup returns the exact physical destination of the given source index in
 at most 37 native ticks, independently of the layout, degree and level size. -/
 theorem lookup_layout_exec {w limit : ℕ} (T : Tables) (step : ShrinkVertexStep A B)
     (useSource : Bool) (a : Data 18)
-    (u : Fin (n * 2 ^ shrinkBits j r)) (ready : QueryReady T j r useSource u.val a)
+    (v : Fin n × BitString (shrinkBits j r))
+    (ready : QueryReady T j r useSource (finProdFinEquiv (v.1, BitString.equivFin _ v.2)).val a)
     (alloc : T.Allocated n (2 ^ j) limit) (tables : T.Holds step a.mem) (hlimit : Fits w limit)
-    (src : Fits w (n * 2 ^ shrinkBits j r))
-    (dst : Fits w (n * 2 ^ tagBits (2 ^ j) * 2 ^ r)) :
+    (src : Fits w (n * 2 ^ shrinkBits j r)) :
     ∃ y, ExecWithin w lookup a y 37 ∧ y.mem = a.mem ∧
-      y.regs result = (step.layoutOwner useSource u).val := by
-  obtain ⟨⟨x, b⟩, rfl⟩ := (positionNumber _ _).surjective u
-  let u := positionNumber _ _ (x, b)
+      y.regs result = (step.layoutOwner useSource v).val := by
+  obtain ⟨x, b⟩ := v
+  let u := finProdFinEquiv (x, BitString.equivFin _ b)
   let lane := (BitString.equivFin _ b).val
   let slot : Fin (2 ^ j) := ⟨slotKey j lane, Nat.mod_lt _ (Nat.two_pow_pos j)⟩
-  have hx : u.val / 2 ^ shrinkBits j r = x.val :=
-    congrArg Fin.val (congrArg Prod.fst ((positionNumber _ _).symm_apply_apply (x, b)))
-  have hb : u.val % 2 ^ shrinkBits j r = lane := by
-    have e := congrArg Prod.snd ((positionNumber _ _).symm_apply_apply (x, b))
-    exact congrArg Fin.val ((BitString.equivFin _).symm_apply_eq.mp e)
+  have hx := finProdFinEquiv_val_div (x, BitString.equivFin _ b)
+  have hb := finProdFinEquiv_val_mod (x, BitString.equivFin _ b)
   obtain ⟨v, hfetch, hm, hr⟩ :=
     fetch_exec T useSource a u ready alloc hlimit (src.of_le u.isLt.le)
   rw [hx, hb, tables.color, tables.offset, tables.target x slot, tables.shift x slot] at hr
@@ -237,7 +241,8 @@ theorem lookup_layout_exec {w limit : ℕ} (T : Tables) (step : ShrinkVertexStep
   obtain ⟨y, hy, hym, hv⟩ := exec_from useSource v hr x.isLt (A.base (x, slot)).1.isLt
     (BitString.zmodEquivFin _ (step.geometry.offset x)).isLt
     (span.of_le (BitString.equivFin _ b).isLt.le)
-    (span.of_le (BitString.equivFin _ (A.shift (x, slot))).isLt.le) dst
+    (span.of_le (BitString.equivFin _ (A.shift (x, slot))).isLt.le)
+    (src.of_le (shrink_positions_le n j r))
   exact ⟨y, hfetch.seq hy, hym.trans hm, hv.trans (step.layoutOwner_eq_word useSource x b).symm⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeOwner

@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryWordRAM
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RawColumn
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedColumnResources
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.TorusEntryCount
@@ -21,7 +22,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
-open FiniteField.Laurent
+open Cslib.ForMathlib.FiniteField.Laurent
 
 open CartierRow
 
@@ -251,7 +252,7 @@ theorem exists_cartier_poly_budget
         seed seed (fun _ => 0) (fun _ _ _ => false) circuit (fun _ => false) (fun l =>
           (length_entryCoordinateOfIndices_le (p ^ u) S
             (Nat.card (EvaluationField F_e p ((p ^ u - 1) * S))ˣ) H colL seed seed
-            (fun _ => 0) (fun _ => Nat.zero_le _) l).trans hBox_le)
+            (fun _ => 0) l (Nat.zero_le _)).trans hBox_le)
       refine h2.trans ?_
       dsimp only [nGB]
       gcongr

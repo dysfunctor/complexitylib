@@ -21,7 +21,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramRows
 
 A cursor-zero bucket owner reads the literal bits of its slice of the coefficient advice,
 `retainedBucketLiterals (Clock.bucketAdvice h low t advice ℓ)`. For the literal advice
-`literalAdvice m hm v hb` of a value function `v` (the advice of a diagram is this advice for
+`literalAdvice` for a function `v` (the advice of a diagram is this advice for
 `v = diagramInput …`), the slice is a contiguous window of addresses and its bits are
 the high-bit-first digits of `v` on that window (`retainedBucketLiterals_literalAdvice`).
 
@@ -64,11 +64,11 @@ theorem retainedBucketLiterals_literalAdvice {h low t w m : ℕ} (hm : m ≤ 2 ^
     (hb : ∀ a, Fits w (v a)) (ℓ : Layers.Lane h) :
     let pad := 2 ^ (h + low) - (m + t)
     let base := ℓ.val * 2 ^ low
-    retainedBucketLiterals (Clock.bucketAdvice h low t (literalAdvice m hm v hb) ℓ) =
+    retainedBucketLiterals (Clock.bucketAdvice h low t (literalAdvice m hm v (fun a _ => hb a)) ℓ) =
       RegisterTrace.Jobs.WordEmitter.payload v (LiteralSlices.cut pad m base) w
         (LiteralSlices.count pad m base (2 ^ low)) := by
   intro pad base
-  let advice := literalAdvice m hm v hb
+  let advice := literalAdvice m hm v (fun a _ => hb a)
   have hlen : advice.length = m := by simp [advice, literalAdvice]
   let first := LiteralSlices.cut pad m base
   let count := LiteralSlices.count pad m base (2 ^ low)

@@ -549,7 +549,7 @@ theorem jobSeg_eq_orbitLocalJobSegments
     (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
     (dst : Fin 23) (checker innerProcessor : Desc)
     (Wd root m padded qDir Rc R wc sz low clock kBus mLit : ℕ)
-    (startRow : RowAdjacency.Row 115 kBus) (ν : Param (n * 2) sz n →₀ ℕ)
+    (startRow : PublicWiring.Row 115 kBus) (ν : Param (n * 2) sz n →₀ ℕ)
     (lam : List (List Bool))
     (L : Level (T.outputBases depth (T.inputLanes r depth)) T.degree r)
     (c : BitString (guessBitCharge T r depth (T.inputLanes r depth) Wd))

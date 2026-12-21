@@ -7,6 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyCapacity
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordWidth
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalCoefficient
 public import CslibFrontier.Computability.WordRAM.Trace.PublicWordBounds
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyPublicPorts
@@ -42,19 +44,10 @@ theorem physical_dimensions {w U clock low : ℕ} (hw : 115 ≤ w) (hu : Fits w 
     Fintype.card (Position h) * 2 ^ low ≤ 4 * U * (w + 1) ∧
       Fintype.card (Clock.Port h low 115 k w) ≤ 256 * 2 ^ low * (w + 6) ^ 3 := by
   intro h k
-  have hl : low ≤ w := (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (hs.trans hu.le)
-  have hlog : Nat.clog 2 (2 * U) ≤ w + 1 := (Nat.clog_le_iff_le_pow (by decide)).mpr (by
-    rw [pow_succ, Nat.mul_comm]; exact Nat.mul_le_mul_right 2 hu.le)
-  have hd : h + low ≤ w + 1 := by dsimp [h, laneBits]; omega
-  have hsize : 2 ^ (h + low) ≤ 4 * U := by
-    have := (capacity_laneBits (2 * U) low).2
-    dsimp [h]
-    omega
+  obtain ⟨hd, hsize⟩ := Butterfly.position_budget hu.le hs
   have hk : k ≤ w + 5 := PublicCount.busWidth_le_word 115 w 0 clock hw (fits_zero _) (hu.of_le ht)
   constructor
-  · calc
-      _ = 2 ^ (h + low) * h := by simp [Position, pow_add]; ring
-      _ ≤ 4 * U * (w + 1) := Nat.mul_le_mul hsize (by omega)
+  · exact hsize
   · rw [Neighbors.card_slot]
     let S := 2 ^ low
     have hslots : ((h + low) * (h + low) + 1) * S + h ≤
@@ -89,7 +82,7 @@ theorem border_grid_bounds {b : ℝ} (hb : 0 ≤ b) (hb' : b ≤ 1)
     115 ≤ w ∧ Fits w U ∧ 2 ^ low ≤ U ∧ 2 * low ≤ w ∧ h + low ≤ w + 1 := by
   intro U w low h
   have hn' : 2 ≤ n := by omega
-  have hu : Fits w U := NativeVerifier.fits_border_clock hn' hR hb'
+  have hu : Fits w U := NativeVerifier.fits_border_clock hn' hb'
   have hnU : n ≤ U := by
     apply Nat.le_of_lt_succ
     exact_mod_cast (calc

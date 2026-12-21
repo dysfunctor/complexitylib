@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryForbiddenRows
-public import CslibFrontier.Computability.WordRAM.ExactNotation
+public import CslibFrontier.Computability.WordRAM.Structured
+import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
@@ -19,6 +20,9 @@ The forward branch uses the target table and the backward branch decodes
 the inverse dart. Both branches extract the tag window from the original
 outgoing shift. The binary comparison additionally reads the neighbor's own
 local shift and, for an earlier neighbor, its assigned offset.
+
+`NativeEntry.exec` evaluates one query in at most thirty ticks and preserves
+the entire memory. `NativeEntry.preserves` identifies the registers left intact.
 -/
 
 public section
@@ -44,23 +48,44 @@ private abbrev tmp : Fin 16 := 12
 
 /-- The eight immutable input registers of one query. -/
 structure Ready (T : Arrays) (j v : ℕ) (x : Data 16) : Prop where
+  /-- Current base vertex. -/
   vertex : x.regs 0 = v
+  /-- Number of outgoing slots per vertex. -/
   degree : x.regs 1 = 2 ^ j
+  /-- Start of the destination table. -/
   targets : x.regs 2 = T.targets
+  /-- Start of the inverse dart table. -/
   inverse : x.regs 3 = T.inverse
+  /-- Start of the lane displacement table. -/
   shifts : x.regs 4 = T.shifts
+  /-- Start of the offset table. -/
   offsets : x.regs 5 = T.offsets
+  /-- First bit of the tag window. -/
   low : x.regs 6 = 2 * 2 ^ j + 1 + j
+  /-- Number of possible tags. -/
   palette : x.regs 7 = 2 ^ tagBits (2 ^ j)
 
-/-- Four physical array ends and the largest possible stored shift fit the address word. -/
+/-- Four physical array ends and the lane count fit the address word. -/
 structure Space (T : Arrays) (n j r w : ℕ) : Prop where
+  /-- The destination table fits. -/
   targets : Fits w (T.targets + n * 2 ^ j)
+  /-- The inverse dart table fits. -/
   inverse : Fits w (T.inverse + n * 2 ^ j)
+  /-- The lane displacement table fits. -/
   shifts : Fits w (T.shifts + n * 2 ^ j)
+  /-- The vertex offsets fit. -/
   offsets : Fits w (T.offsets + n)
+  /-- The full lane count fits. -/
   lanes : Fits w (2 ^ shrinkBits j r)
-  tags : Fits w (2 ^ tagBits (2 ^ j))
+
+-- Two vertices of degree two, with disjoint colors, offsets, targets, shifts and inverse rows.
+private example : Space ⟨⟨0, 2, 4, 8⟩, 12⟩ 2 1 0 16 :=
+  ⟨by decide, by decide, by decide, by decide, by decide⟩
+
+/-- The tag palette fits because the full lane count fits. -/
+theorem Space.tags {T : Arrays} {n j r w : ℕ} (space : Space T n j r w) :
+    Fits w (2 ^ tagBits (2 ^ j)) :=
+  space.lanes.of_le (Nat.pow_le_pow_right (by decide) (by unfold shrinkBits; omega))
 
 private def arcCode {d : ℕ} : Fin d ⊕ Fin d → Code .exact 16
   | .inl i =>
@@ -93,7 +118,7 @@ variable {n j r w : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)} {T : Arrays}
 
 private theorem addrFit {base : ℕ} (room : Fits w (base + n * 2 ^ j)) (v : Fin n)
     (i : Fin (2 ^ j)) : Fits w (base + (v.val * 2 ^ j + i.val)) :=
-  room.of_le (Nat.add_le_add_left (arcIndex_lt v i).le _)
+  room.of_le (arcAddress_lt le_rfl v i).le
 
 private theorem shift_fit (space : Space T n j r w) {mem : ℕ → ℕ} (graph : Graph A T mem)
     (v : Fin n) (i : Fin (2 ^ j)) :
@@ -110,30 +135,20 @@ private theorem arc_exec (space : Space T n j r w) (v : Fin n) (i : Fin (2 ^ j) 
   cases i with
   | inl i =>
     have af := addrFit space.targets v i
-    have qf := af.of_le (Nat.le_add_left _ _)
-    have mf := qf.of_le (Nat.le_add_right _ _)
-    have ix := qf.of_le (Nat.le_add_left _ _)
     have sf := addrFit space.shifts v i
     have shr := shift_fit space graph v i
-    have clipped := shr.of_le (Nat.mod_le _ (2 ^ tagBits (2 ^ j)))
     wram_exec [arcCode, vertex, degree, targets, shifts, low, palette, rv, rd, rt, rs, rl,
-      rp, af, qf, mf, ix, sf, shr, clipped]
+      rp, af, sf, shr]
     exact ⟨rfl, by rw [Nat.shiftRight_eq_div_pow]; rfl, rfl⟩
   | inr i =>
     let src := A.base.symm (v, i)
     have af := addrFit space.inverse v i
-    have qf := af.of_le (Nat.le_add_left _ _)
-    have mf := qf.of_le (Nat.le_add_right _ _)
-    have ix := qf.of_le (Nat.le_add_left _ _)
     have inv := graph.inverse v i
     change x.mem (T.inverse + (v.val * 2 ^ j + i.val)) = src.1.val * 2 ^ j + src.2.val at inv
     have sf := addrFit space.shifts src.1 src.2
-    have srcFit := sf.of_le (Nat.le_add_left _ _)
-    have nf := srcFit.of_le (Nat.div_le_self _ (2 ^ j))
     have shr := shift_fit space graph src.1 src.2
-    have clipped := shr.of_le (Nat.mod_le _ (2 ^ tagBits (2 ^ j)))
     wram_exec [arcCode, vertex, degree, inverse, shifts, low, palette, rv, rd, ri, rs, rl,
-      rp, af, qf, mf, ix, inv, sf, nf, shr, clipped]
+      rp, af, inv, sf, shr]
     refine ⟨rfl, ?_, ?_⟩ <;>
       simp only [arcWord, shiftWord, window, inv, Nat.shiftRight_eq_div_pow] <;> rfl
 
@@ -143,23 +158,20 @@ private theorem local_exec (space : Space T n j r w) (v u : Fin n) (site : Fin 1
     (bounded : x.regs result < 2 ^ tagBits (2 ^ j)) :
     ∃ y, ExecWithin w (addLocal site a) x y 8 ∧ y.mem = x.mem ∧
       y.regs result = x.regs result ^^^ localWord T j x.mem u.val a ∧
-      y.regs neighbor = x.regs neighbor := by
+      y.regs neighbor = x.regs neighbor ∧ y.regs result < 2 ^ tagBits (2 ^ j) := by
   refine Fin.cases ?_ (fun i => ?_) a
-  · exact ⟨x, ExecWithin.copy_self.mono (by decide), rfl, (Nat.xor_zero _).symm, rfl⟩
+  · exact ⟨x, ExecWithin.copy_self.mono (by decide), rfl, (Nat.xor_zero _).symm, rfl, bounded⟩
   · have sf := addrFit space.shifts u i
-    have qf := sf.of_le (Nat.le_add_left _ _)
-    have mf := qf.of_le (Nat.le_add_right _ _)
-    have ix := qf.of_le (Nat.le_add_left _ _)
     have shr := shift_fit space graph u i
-    have clipped := shr.of_le (Nat.mod_le _ (2 ^ tagBits (2 ^ j)))
-    have add := (Nat.xor_lt_two_pow bounded (Nat.mod_lt
+    have small := Nat.xor_lt_two_pow bounded (Nat.mod_lt
       (x.mem (T.shifts + (u.val * 2 ^ j + i.val)) >>> (2 * 2 ^ j + 1 + j))
-      (Nat.two_pow_pos (tagBits (2 ^ j))))).trans space.tags
+      (Nat.two_pow_pos (tagBits (2 ^ j))))
+    have add := small.trans space.tags
     simp only [addLocal, Fin.cases_succ]
     have atSite : (x.set slot i.val).regs site = u.val := by wram_simp [safe, index]
     wram_exec [atSite, index, degree, shifts, low, palette, cfg.degree, cfg.shifts, cfg.low,
-      cfg.palette, ix, mf, qf, sf, shr, clipped, add]
-    exact ⟨rfl, by rw [Nat.shiftRight_eq_div_pow]; rfl, rfl⟩
+      cfg.palette, sf, shr, add]
+    exact ⟨rfl, by rw [Nat.shiftRight_eq_div_pow]; rfl, rfl, small⟩
 
 private theorem prior_exec (space : Space T n j r w) (v u : Fin n) (x : Data 16)
     (cfg : Ready T j v.val x) (index : x.regs neighbor = u.val)
@@ -175,14 +187,18 @@ private theorem prior_exec (space : Space T n j r w) (v u : Fin n) (x : Data 16)
   · wram_exec [addPrior, index, vertex, cfg.vertex, h]
     exact ⟨rfl, by rw [ite_eq_right h, Nat.xor_zero]; rfl⟩
 
+/-- Agreement on the eight input registers preserves the query configuration. -/
+theorem Ready.of_agree {x y : Data 16} {v : ℕ} (cfg : Ready T j v x)
+    (eq : ∀ h : Fin 16, h.val < 8 → y.regs h = x.regs h) : Ready T j v y := by
+  have atReg (i : Fin 16) (hi : i.val < 8 := by decide) := eq i hi
+  exact ⟨(atReg 0).trans cfg.vertex, (atReg 1).trans cfg.degree, (atReg 2).trans cfg.targets,
+    (atReg 3).trans cfg.inverse, (atReg 4).trans cfg.shifts, (atReg 5).trans cfg.offsets,
+    (atReg 6).trans cfg.low, (atReg 7).trans cfg.palette⟩
+
 private theorem ready_of_run {x y : Data 16} {c : Code .exact 16} {t v : ℕ}
     (cfg : Ready T j v x) (run : ExecWithin w c x y t) (keep : 8 ≤ c.writeStart) :
-    Ready T j v y := by
-  have eq (i : Fin 16) (hi : i.val < 8 := by decide) : y.regs i = x.regs i :=
-    run.regs_eq (Code.preserves_of_writeStart keep hi)
-  exact ⟨(eq 0).trans cfg.vertex, (eq 1).trans cfg.degree, (eq 2).trans cfg.targets,
-    (eq 3).trans cfg.inverse, (eq 4).trans cfg.shifts, (eq 5).trans cfg.offsets,
-    (eq 6).trans cfg.low, (eq 7).trans cfg.palette⟩
+    Ready T j v y :=
+  cfg.of_agree (fun _ hi => run.regs_eq (Code.preserves_of_writeStart keep hi))
 
 private theorem local_keep {d : ℕ} (site : Fin 16) (a : Fin (d + 1)) :
     8 ≤ (addLocal site a).writeStart := by
@@ -223,28 +239,20 @@ theorem exec (space : Space T n j r w) (v : Fin n) (e : Entry (2 ^ j)) (x : Data
     exact Nat.mod_lt _ (Nat.two_pow_pos _)
   cases choice with
   | inl b =>
-    obtain ⟨y, go, my, res, _⟩ := local_exec space v v vertex b a cb graphA cb.vertex
+    obtain ⟨y, go, my, res, _, _⟩ := local_exec space v v vertex b a cb graphA cb.vertex
       (by decide) bounded
     refine ⟨y, (run.seq go).mono (by decide), my.trans mem, ?_⟩
     simpa only [entryWord, value, mem] using res
   | inr pair =>
     obtain ⟨b, c⟩ := pair
-    obtain ⟨y, go, my, res, ny⟩ := local_exec space v v vertex b a cb graphA cb.vertex
+    obtain ⟨y, go, my, res, ny, boundY⟩ := local_exec space v v vertex b a cb graphA cb.vertex
       (by decide) bounded
     have cy := ready_of_run cb go (local_keep _ _)
     have myx := my.trans mem
-    have boundY : y.regs result < 2 ^ tagBits (2 ^ j) := by
-      rw [res]
-      exact Nat.xor_lt_two_pow bounded (by rw [local_eq graphA]; exact Fin.isLt _)
-    obtain ⟨z, more, mz, both, nz⟩ := local_exec space v u neighbor c y cy (myx ▸ graph)
+    obtain ⟨z, more, mz, both, nz, boundZ⟩ := local_exec space v u neighbor c y cy (myx ▸ graph)
       (ny.trans (adjacent.trans near)) (by decide) boundY
     have cz := ready_of_run cy more (local_keep _ _)
     have mzx := mz.trans myx
-    have boundZ : z.regs result < 2 ^ tagBits (2 ^ j) := by
-      rw [both]
-      apply Nat.xor_lt_two_pow boundY
-      rw [myx, local_eq graph]
-      exact Fin.isLt _
     obtain ⟨f, last, mf, total⟩ := prior_exec space v u z cz (nz.trans (ny.trans
       (adjacent.trans near))) boundZ (fun h => mzx ▸ earlier u h)
     refine ⟨f, (run.seq (go.seq (more.seq last))).mono (by decide), mf.trans mzx, ?_⟩

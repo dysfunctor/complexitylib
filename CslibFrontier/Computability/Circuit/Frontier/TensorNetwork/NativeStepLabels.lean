@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshPlacement
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryForbiddenRows
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseColors
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeFreeLabel
 
@@ -24,7 +24,7 @@ public section
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
 open BitString (zmodEquivFin)
-open WordRAM
+open WordRAM ForbiddenRows
 
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
@@ -43,40 +43,33 @@ theorem nativeColors_exec (slots : Fin (Fintype.card (Fin (2 ^ j) ⊕ Fin (2 ^ j
   rw [step.canonical]
   exact NativeBaseColors.exec (incidences A.base) slots space mem table
 
-/-- The numeric least-free search implements a tag visit on a directed base. -/
-theorem baseOffsetVisit_exec {m d k w base len : ℕ} (perm : Equiv.Perm (Fin m × Fin d))
-    (shift : Fin m × Fin d → Fin k → ZMod 2)
-    (cap : 2 * d * ((d + 1) + (d + 1) ^ 2) < 2 ^ k) (v : Fin m) (x : Data 7)
-    (address : x.regs 0 = base) (room : Fits w (base + len)) (size : Fits w (2 ^ k)) :
-    let before := fun u => if u < v then baseOffset perm shift cap u else 0
-    let bad := tagForbidden (incidences perm) (incidenceShift perm shift) (localShift shift)
-      v before
-    (∀ t, t ∈ bad ↔ ∃ i < len, x.mem (base + i) = (zmodEquivFin k t).val) →
-    ∃ y, ExecWithin w (NativeFreeLabel.code (2 ^ k) len) x y ((6 * len + 4) * 2 ^ k + 3) ∧
-      y.mem = x.mem ∧
-        y.regs NativeFreeLabel.result = (zmodEquivFin k (baseOffset perm shift cap v)).val := by
-  let := tagWordOrder k
-  exact NativeFreeLabel.visit_exec (tagWordOrderIso k) (fun _ => 0)
-      (tagForbidden (incidences perm) (incidenceShift perm shift) (localShift shift))
-      (tagForbidden_card _ _ _ (baseOffset_capacity cap)) v x address room size
-
-/-- On the forbidden row of this base, the native least-free search reads the actual
-offset of the selected summand. The row may contain repeated words. -/
-theorem nativeOffsetVisit_exec {w base len : ℕ} (v : Fin n) (x : Data 7)
-    (address : x.regs 0 = base) (room : Fits w (base + len))
-    (size : Fits w (2 ^ tagBits (2 ^ j))) :
+/-- A completed scratch row from the graph and earlier offsets suffices to recover the next
+offset. The search may encounter duplicates and does not need the current or later offsets. -/
+theorem nativeOffsetVisit_exec {w base : ℕ} {T : Arrays} {mem : ℕ → ℕ}
+    (v : Fin n) (x : Data 7) (address : x.regs 0 = base)
+    (room : Fits w (base + length (2 ^ j))) (size : Fits w (2 ^ tagBits (2 ^ j)))
+    (graph : Graph A T mem)
+    (earlier : ∀ u : Fin n, u < v → mem (T.offsets + u.val) =
+      (zmodEquivFin _ (step.geometry.offset u)).val)
+    (stored : ∀ h : Fin (length (2 ^ j)),
+      x.mem (base + h.val) = entryWord T j mem v.val ((numbering _).symm h)) :
     let k := tagBits (2 ^ j)
-    let before := fun u => if u < v then step.geometry.offset u else 0
-    let bad := tagForbidden (incidences A.base) (incidenceShift A.base A.tagShift)
-      (localShift A.tagShift) v before
-    (∀ t, t ∈ bad ↔ ∃ i < len, x.mem (base + i) = (zmodEquivFin k t).val) →
+    let len := length (2 ^ j)
     ∃ y, ExecWithin w (NativeFreeLabel.code (2 ^ k) len) x y ((6 * len + 4) * 2 ^ k + 3) ∧
       y.mem = x.mem ∧
         y.regs NativeFreeLabel.result = (zmodEquivFin k (step.geometry.offset v)).val := by
+  intro k len
   have labels : step.geometry.offset = baseOffset A.base A.tagShift (tagBits_capacity _) := by
     rw [step.canonical]
     rfl
-  rw [labels]
-  exact baseOffsetVisit_exec A.base A.tagShift (tagBits_capacity _) v x address room size
+  rw [labels] at earlier ⊢
+  let := tagWordOrder k
+  apply NativeFreeLabel.visit_exec (tagWordOrderIso k) (fun _ => 0)
+    (tagForbidden (incidences A.base) (incidenceShift A.base A.tagShift) (localShift A.tagShift))
+    (tagForbidden_card _ _ _ (baseOffset_capacity (tagBits_capacity _))) v x address room size
+  intro t
+  apply (ForbiddenRows.mem_iff _ graph v earlier t).trans
+  simp only [← stored, Fin.exists_iff, exists_prop]
+  rfl
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

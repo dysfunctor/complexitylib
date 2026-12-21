@@ -7,11 +7,25 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagram
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordWords
+public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords
 
 /-!
-# Padding word families and choosing free input and output sites
+# Fixed and free boundary cells in a linker diagram
+
+An exterior specification records a fixed bit or a free choice at each input and output.
+The pin function supplies the fixed literals. The site embedding places the free choices
+and the terminal bits in distinct slots for assignment by a verifier diagram.
+
+## Main definitions
+
+* `ExteriorSpec.pin` combines the input and output pins, with inputs taking precedence.
+* `ExteriorSpec.sites` embeds terminal bits and free boundary cells in the diagram.
+
+## Main results
+
+* `ExteriorSpec.pin_sites` shows that every placed site is unpinned.
+* `ExteriorSpec.pin_output` recovers the prescribed output away from the input cells.
+* `ExteriorSpec.pin_of_not_mem` leaves slots outside both images unpinned.
 -/
 
 public section
@@ -19,24 +33,6 @@ public section
 namespace Cslib.WordRAM.RegisterTrace.Compiler.VerifierDiagram
 
 open LinkerWords
-
-section Padding
-
-variable {A B X : Type*}
-
-/-- Extend a family indexed by `B` along an embedding into `A`, giving every index outside
-the image the fixed value `w0`. -/
-noncomputable def padFamily (e : B ↪ A) (word : B → X) (w0 : X) : A → X :=
-  Function.extend e word fun _ => w0
-
-@[simp]
-theorem padFamily_apply_embedding (e : B ↪ A) (word : B → X) (w0 : X) (b : B) :
-    padFamily e word w0 (e b) = word b :=
-  e.injective.extend_apply _ _ b
-
-variable [Fintype A] [Fintype B] {P : Type*} [Fintype P] {n : ℕ}
-
-end Padding
 
 /-- The boundary cells of a verifier with `a` inputs and `o` outputs. Each cell is either a
 free exterior site (`none`) or pinned to a fixed literal (`some b`). -/
@@ -67,9 +63,9 @@ theorem pin_input {inCell : Fin a → Slot p n} (outCell : Fin o → Slot p n)
   hin.extend_apply _ _ i
 
 theorem pin_output {inCell : Fin a → Slot p n} {outCell : Fin o → Slot p n}
-    (hout : Function.Injective outCell) (hdisj : ∀ i j, inCell i ≠ outCell j) (j : Fin o) :
+    (hout : Function.Injective outCell) (j : Fin o) (hdisj : ∀ i, inCell i ≠ outCell j) :
     spec.pin inCell outCell (outCell j) = spec.output j := by
-  rw [pin, Function.extend_apply' _ _ _ fun ⟨i, hi⟩ => hdisj i j hi]
+  rw [pin, Function.extend_apply' _ _ _ fun ⟨i, hi⟩ => hdisj i hi]
   exact hout.extend_apply _ _ j
 
 theorem pin_of_not_mem {inCell : Fin a → Slot p n} {outCell : Fin o → Slot p n} (s : Slot p n)
@@ -81,23 +77,18 @@ theorem pin_of_not_mem {inCell : Fin a → Slot p n} {outCell : Fin o → Slot p
 abbrev Site (m : ℕ) := Fin m ⊕ spec.FreeInput ⊕ spec.FreeOutput
 
 /-- Place the exterior sites at pairwise distinct cells. -/
-@[expose] def sites {m : ℕ} (terminal : Fin m ↪ Slot p n) (inCell : Fin a ↪ Slot p n)
+def sites {m : ℕ} (terminal : Fin m ↪ Slot p n) (inCell : Fin a ↪ Slot p n)
     (outCell : Fin o ↪ Slot p n) (hti : ∀ w i, terminal w ≠ inCell i)
     (hto : ∀ w j, terminal w ≠ outCell j) (hio : ∀ i j, inCell i ≠ outCell j) :
     spec.Site m ↪ Slot p n where
   toFun := Sum.elim terminal (Sum.elim (fun i => inCell i.val) (fun j => outCell j.val))
   inj' := by
-    rintro (w | i | j) (w' | i' | j') h <;>
-      simp only [Sum.elim_inl, Sum.elim_inr] at h
-    · exact congrArg Sum.inl (terminal.injective h)
-    · exact (hti w i' h).elim
-    · exact (hto w j' h).elim
-    · exact (hti w' i h.symm).elim
-    · exact congrArg (Sum.inr ∘ Sum.inl) (Subtype.ext (inCell.injective h))
-    · exact (hio i j' h).elim
-    · exact (hto w' j h.symm).elim
-    · exact (hio i' j h.symm).elim
-    · exact congrArg (Sum.inr ∘ Sum.inr) (Subtype.ext (outCell.injective h))
+    apply terminal.injective.sumElim
+    · exact (inCell.injective.comp Subtype.val_injective).sumElim
+        (outCell.injective.comp Subtype.val_injective) fun i j => hio i.val j.val
+    · rintro w (i | j)
+      · exact hti w i.val
+      · exact hto w j.val
 
 section Sites
 
@@ -105,14 +96,31 @@ variable {m : ℕ} (terminal : Fin m ↪ Slot p n) (inCell : Fin a ↪ Slot p n)
   (outCell : Fin o ↪ Slot p n) (hti : ∀ w i, terminal w ≠ inCell i)
   (hto : ∀ w j, terminal w ≠ outCell j) (hio : ∀ i j, inCell i ≠ outCell j)
 
-theorem sites_terminal (w : Fin m) :
-    spec.sites terminal inCell outCell hti hto hio (.inl w) = terminal w := rfl
+@[simp] theorem sites_terminal (w : Fin m) :
+    spec.sites terminal inCell outCell hti hto hio (.inl w) = terminal w := by
+  unfold sites
+  rfl
 
-theorem sites_input (i : spec.FreeInput) :
-    spec.sites terminal inCell outCell hti hto hio (.inr (.inl i)) = inCell i.val := rfl
+@[simp] theorem sites_input (i : spec.FreeInput) :
+    spec.sites terminal inCell outCell hti hto hio (.inr (.inl i)) = inCell i.val := by
+  unfold sites
+  rfl
 
-theorem sites_output (j : spec.FreeOutput) :
-    spec.sites terminal inCell outCell hti hto hio (.inr (.inr j)) = outCell j.val := rfl
+@[simp] theorem sites_output (j : spec.FreeOutput) :
+    spec.sites terminal inCell outCell hti hto hio (.inr (.inr j)) = outCell j.val := by
+  unfold sites
+  rfl
+
+/-- Every slot selected for an exterior assignment is unpinned. -/
+@[simp] theorem pin_sites (s : spec.Site m) :
+    spec.pin inCell outCell (spec.sites terminal inCell outCell hti hto hio s) = none := by
+  rcases s with w | i | j
+  · rw [sites_terminal]
+    exact spec.pin_of_not_mem _ (fun ⟨i, e⟩ => hti w i e.symm) (fun ⟨j, e⟩ => hto w j e.symm)
+  · rw [sites_input, spec.pin_input _ inCell.injective]
+    exact i.property
+  · rw [sites_output, spec.pin_output outCell.injective _ (fun i => hio i j.val)]
+    exact j.property
 
 end Sites
 

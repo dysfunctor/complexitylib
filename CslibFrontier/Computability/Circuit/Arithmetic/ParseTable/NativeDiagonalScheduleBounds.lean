@@ -7,6 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BorderClock
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyCapacity
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalGrowthBounds
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalGrowthBounds
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalClockBounds
@@ -110,7 +112,7 @@ theorem exists_localRoom_schedule {K D : Type} [Field K] [ScalarIndex K] [Fintyp
         (n : ℝ) ^ ε ≤ (m : ℝ) + 1 ∧ m ≤ n ∧
         ∀ b : ℝ, 0 ≤ b → b ≤ 1 → ∀ aux : ℕ,
           let U := ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊
-          let h := RecordWords.NativeLinked.laneBits (2 * U) low
+          let h := Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.laneBits (2 * U) low
           let clock := U - aux
           let kBus := RowAdjacency.busWidth 115 wc 0 clock
           let W0 := NativeWeightedBucket.inputPortSize h low 115 kBus wc

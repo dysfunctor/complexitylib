@@ -20,7 +20,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
-open FiniteField.Laurent
+open Cslib.ForMathlib.FiniteField.Laurent
 
 open Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 open NativeBoundary CartierRow RecordWords

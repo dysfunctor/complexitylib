@@ -15,13 +15,16 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryA
 The native bundle list has bounded length at fixed degree. Compare its entries
 by thickness class and then by source-relative identifier. Counting earlier
 keys gives the thick or CD index used by the actual weighted term.
+
+`orderedBundle_strict` shows that the comparison follows the selected order.
+`card_smaller_in_slice` therefore recovers the index even from an unsorted slice.
 -/
 
 @[expose] public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
-open Geometry PlacementTable
+open Geometry
 
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
@@ -33,11 +36,7 @@ local notation "Bundles" => Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (B
 def orderedBundle (b : Bundles) :
     Fin (Q + 3 * Q) ≃ {u // step.arcGroup u = bundleNumber n j r b} :=
   let O := relativeBundleOrder step.geometry
-  let group := Sum.elim step.geometry.heavyBundle step.geometry.assignedBundle
-  let fiber : {u // step.arcGroup u = bundleNumber n j r b} ≃ {e // group e = b} :=
-    Equiv.subtypeEquiv step.splitClass.symm (fun _ => (bundleNumber n j r).injective.eq_iff)
-  finSumFinEquiv.symm.trans (((O.heavy b).sumCongr (O.motif b)).trans
-    (Equiv.subtypeSum.symm.trans fiber.symm))
+  finSumFinEquiv.symm.trans (((O.heavy b).sumCongr (O.motif b)).trans (step.arcGroupFiber b).symm)
 
 /-- Both parts of the numbered bundle use the same physical dart enumeration. -/
 theorem orderedBundle_val (b : Bundles) (x : Fin Q ⊕ Fin (3 * Q)) :
@@ -57,49 +56,45 @@ def recordComparison (bundle : Fin (bundleCount n j r)) (u : Fin (arcCount n j r
   let (a, lane) := (arcNumber n _ _).symm u
   comparisonWord (arcCount n j r) (step.arcRecord a lane).1 (relativeTicket j r u bundle)
 
-private theorem comparison_heavy (b : Bundles) (e : step.geometry.Heavy) :
-    step.recordComparison (bundleNumber n j r b) (step.splitClass (.inl e)) =
-      (relativeArcNumber n j r (bundleLane b) e.val).val := by
-  obtain ⟨⟨a, coords⟩, he⟩ := e
+private theorem comparison_split (b : Bundles)
+    (e : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)) :
+    let ticket := (relativeArcNumber n j r (bundleLane b) e).val
+    let key := step.recordComparison (bundleNumber n j r b)
+    (∀ h, key (step.splitClass (.inl ⟨e, h⟩)) = ticket) ∧
+    (∀ h, key (step.splitClass (.inr ⟨e, h⟩)) = arcCount n j r + ticket) := by
+  obtain ⟨a, coords⟩ := e
   let lane := (readShrinkLane j r).symm coords
   have back : readShrinkLane j r lane = coords := (readShrinkLane j r).apply_symm_apply _
-  have heavy : step.geometry.thick (splitDart a lane) = true ∧
-      step.geometry.thick (step.geometry.move (splitDart a lane)) = true := by
-    simpa only [splitDart, back] using he
-  have hs := congrArg Prod.fst ((step.arcRecord_spec a lane).1 heavy)
-  change step.recordComparison _ (arcNumber n _ _ (a, lane)) = _
-  simp only [recordComparison, Equiv.symm_apply_apply, hs, comparisonWord, ↓reduceIte]
-  rw [relativeTicket_eq, back]
-
-private theorem comparison_motif (b : Bundles) (e : step.geometry.Motif) :
-    step.recordComparison (bundleNumber n j r b) (step.splitClass (.inr e)) =
-      arcCount n j r + (relativeArcNumber n j r (bundleLane b) e.val).val := by
-  obtain ⟨⟨a, coords⟩, he⟩ := e
-  let lane := (readShrinkLane j r).symm coords
-  have back : readShrinkLane j r lane = coords := (readShrinkLane j r).apply_symm_apply _
-  have motif : step.geometry.thick (splitDart a lane) = false ∨
-      step.geometry.thick (step.geometry.move (splitDart a lane)) = false := by
-    simpa only [splitDart, back] using he
-  have hs := congrArg Prod.fst ((step.arcRecord_spec a lane).2 motif)
-  change step.recordComparison _ (arcNumber n _ _ (a, lane)) = _
-  simp only [recordComparison, Equiv.symm_apply_apply, hs, comparisonWord, Bool.false_eq_true,
-    ↓reduceIte]
-  rw [relativeTicket_eq, back]
+  have spec := step.arcRecord_spec a lane
+  simp only [splitDart, back] at spec
+  intro ticket key
+  have entry : key (arcNumber n _ _ (a, lane)) =
+      comparisonWord (arcCount n j r) (step.arcRecord a lane).1 ticket := by
+    simp only [key, recordComparison, Equiv.symm_apply_apply, relativeTicket_eq, back, ticket]
+  constructor
+  · intro h
+    exact entry.trans (by rw [spec.1 h]; rfl)
+  · intro h
+    exact entry.trans (by rw [spec.2 h]; rfl)
 
 private theorem comparison_left (b : Bundles) (i : Fin Q) :
     step.recordComparison (bundleNumber n j r b)
       ((step.orderedBundle b (finSumFinEquiv (.inl i))).val) =
-      (heavyKey step.geometry b ((relativeBundleOrder step.geometry).heavy b i)).val := by
-  rw [step.orderedBundle_val, Sum.map_inl, step.comparison_heavy]
-  rfl
+      (relativeArcNumber n j r (bundleLane b)
+        ((relativeBundleOrder step.geometry).abArc b i)).val := by
+  rw [step.orderedBundle_val, Sum.map_inl]
+  let e := ((relativeBundleOrder step.geometry).heavy b i).val
+  exact (step.comparison_split b e.val).1 e.property
 
 private theorem comparison_right (b : Bundles) (i : Fin (3 * Q)) :
     step.recordComparison (bundleNumber n j r b)
       ((step.orderedBundle b (finSumFinEquiv (.inr i))).val) =
       arcCount n j r +
-        (motifKey step.geometry b ((relativeBundleOrder step.geometry).motif b i)).val := by
-  rw [step.orderedBundle_val, Sum.map_inr, step.comparison_motif]
-  rfl
+        (relativeArcNumber n j r (bundleLane b)
+        ((relativeBundleOrder step.geometry).cdArc b i)).val := by
+  rw [step.orderedBundle_val, Sum.map_inr]
+  let e := ((relativeBundleOrder step.geometry).motif b i).val
+  exact (step.comparison_split b e.val).2 e.property
 
 /-- The selected weighted order is strictly increasing in the keys computed from the tables. -/
 theorem orderedBundle_strict (b : Bundles) :
@@ -121,17 +116,17 @@ theorem orderedBundle_strict (b : Bundles) :
       exact Nat.add_lt_add_left ((relativeMotif_strict step.geometry b) (a := i) (b := h)
         (Nat.lt_of_add_lt_add_left before)) _
 
-/-- Counting smaller keys across the entire native slice recovers the physical offset. -/
-theorem card_smaller_in_slice (b : Bundles) (i : Fin (Q + 3 * Q)) :
+/-- Counting smaller keys in any enumeration of the fiber recovers the physical offset. -/
+theorem card_smaller_in_slice {ι : Type*} (b : Bundles)
+    (item : ι ≃ {u // step.arcGroup u = bundleNumber n j r b}) (i : Fin (Q + 3 * Q)) :
     let v := bundleNumber n j r b
-    let item := sourceAt step.arcGroup step.card_arcGroup v
     let key := step.recordComparison v
-    Nat.card {h : Fin (4 * Q) // key (item h).val < key ((step.orderedBundle b i).val)} =
+    Nat.card {h : ι // key (item h).val < key ((step.orderedBundle b i).val)} =
       i.val := by
-  intro v item key
+  intro v key
   let order := step.orderedBundle b
   let toSorted := item.trans order.symm
-  let e : {h : Fin (4 * Q) // key (item h).val < key (order i).val} ≃
+  let e : {h : ι // key (item h).val < key (order i).val} ≃
       {t : Fin (Q + 3 * Q) // t.val < i.val} := Equiv.subtypeEquiv toSorted (fun h => by
     change key (item h).val < key (order i).val ↔ order.symm (item h) < i
     rw [← (step.orderedBundle_strict b).lt_iff_lt]

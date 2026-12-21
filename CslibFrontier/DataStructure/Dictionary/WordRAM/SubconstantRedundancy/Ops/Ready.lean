@@ -35,10 +35,12 @@ preconditions and readiness certificates needed by downstream Word-RAM dictionar
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.idBits_anti_of_le`,
-  `two_mul_two_pow_idBits_lt_univ`: schedule monotonicity and per-level ID universe bounds.
+  `two_mul_two_pow_idBits_lt_univ`, `two_mul_routerRightUniv_zero_lt_univ`: schedule monotonicity
+  and per-level universe/right-factor bounds.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.canonical_seedEvalReady`,
-  `canonical_rootForestEnvValid`, `canonical_levelDescFieldsLt`, `canonical_dfsProbePre`:
-  canonical Word-RAM readiness certificates over `canonicalSchedule h` and `canonicalTreeLayout`.
+  `canonical_seedEvalReady_forest`, `canonical_rootForestEnvValid`, `canonical_levelDescFieldsLt`,
+  `canonical_dfsProbePre`: canonical Word-RAM readiness certificates over `canonicalSchedule h`
+  and `canonicalTreeLayout`.
 
 ## References
 
@@ -165,7 +167,9 @@ private theorem canonical_four_mul_idUniv1_le_univ {U V n R p_min q_min p_max q_
     exact Nat.mul_le_mul_left _ (by decide : 4 ≤ 2 ^ 7)
   exact ⟨hpow.trans ((Nat.pow_le_pow_right Nat.two_pos (by omega)).trans h2_le_U), hB8⟩
 
-private theorem two_mul_routerRightUniv_zero_lt_univ {U V n R p_min q_min p_max q_max : ℕ}
+/-- Canonical top-level router right-universe gap bound `2 * routerRightUniv 0 < U` across
+`ValidRegime`. -/
+theorem two_mul_routerRightUniv_zero_lt_univ {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     2 * (canonicalSchedule h).routerRightUniv 0 < U := by
   obtain ⟨h4I_le_U, hB8⟩ := canonical_four_mul_idUniv1_le_univ h
@@ -224,7 +228,7 @@ private theorem two_mul_quotUniv_lt_univ {U V n R p_min q_min p_max q_max ℓ : 
     have hB0_le : 2 ^ P.branchBits 0 ≤ P.numNodes ℓ := by
       have hn1 : P.numNodes 1 = 2 ^ P.branchBits 0 := by
         rw [P.numNodes_succ 0, P.numNodes_zero, one_mul, TreeSchedule.branchFactor]
-      exact hn1 ▸ Nat.pow_le_pow_right Nat.two_pos (cumBranchBits_mono P h1)
+      exact hn1 ▸ Nat.pow_le_pow_right Nat.two_pos (P.cumBranchBits_mono h1)
     have hmul_le : 2 ^ P.branchBits 0 * P.quotUniv ℓ ≤
         2 ^ P.branchBits 0 * P.routerRightUniv 0 := by
       calc 2 ^ P.branchBits 0 * P.quotUniv ℓ
@@ -251,7 +255,7 @@ private theorem canonical_nHigh_le_n {U V n R p_min q_min p_max q_max ℓ : ℕ}
     have h1_eq : (canonicalSchedule h).cumBranchBits 1 = (canonicalSchedule h).branchBits 0 :=
       Nat.zero_add _
     have hcbb1 : 1 ≤ (canonicalSchedule h).cumBranchBits ℓ :=
-      (hb0.trans_eq h1_eq.symm).trans (cumBranchBits_mono (canonicalSchedule h) h1)
+      (hb0.trans_eq h1_eq.symm).trans ((canonicalSchedule h).cumBranchBits_mono h1)
     have hN2 : 2 ≤ (canonicalSchedule h).numNodes ℓ :=
       (by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right Nat.two_pos hcbb1
     have hm : (canonicalSchedule h).numNodes ℓ * (canonicalSchedule h).nFloor ℓ ≤ n :=
@@ -591,7 +595,7 @@ private theorem canonical_levelDesc_head_lt {U V n R p_min q_min p_max q_max ℓ
   have h8_16 : 8 * Nat.log 2 n ≤ 16 * ((p_max + 2) * Nat.log 2 n) :=
     Nat.mul_le_mul (by decide) (Nat.le_mul_of_pos_left _ (by omega))
   have hcbb : (canonicalSchedule h).cumBranchBits ℓ < U :=
-    ((cumBranchBits_mono (canonicalSchedule h) hℓ).trans_lt Nat.lt_two_pow_self).trans_le
+    (((canonicalSchedule h).cumBranchBits_mono hℓ).trans_lt Nat.lt_two_pow_self).trans_le
       ((canonical_numNodes_le_n h le_rfl).trans (by omega : n ≤ U))
   have hnh : (canonicalSchedule h).nHigh ℓ < U :=
     (canonical_nHigh_le_n h hℓ).trans_lt (by omega)
@@ -870,10 +874,8 @@ theorem canonical_dfsProbePre {U V n R p_min q_min p_max q_max w base padCard : 
   let P := canonicalSchedule h
   let tl := canonicalTreeLayout h w base
   have hfit_fbo : Fits w (forestBitOffOf P) := (forestBitOff_slack_and_lt h).2.2.trans_le hU
-  have hpw_le : packedWords (forestBitOffOf P) 1 w ≤ packedWords (layoutTotalBits h) 1 w := by
-    refine packedWords_mono ?_ (le_refl 1)
-    dsimp only [P, layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf]
-    omega
+  have hpw_le : packedWords (forestBitOffOf P) 1 w ≤ packedWords (layoutTotalBits h) 1 w :=
+    packedWords_mono (forestBitOff_lt_layoutTotalBits h).le (le_refl 1)
   have hst_eq := canonical_streamBase_add_eq (w := w) (base := base) h
   have hfr_fbo : tl.dfs.sc.streamBase + packedWords (forestBitOffOf P) 1 w ≤ s.frontier :=
     (Nat.add_le_add_left hpw_le _).trans (hst_eq ▸ hfr)
@@ -895,6 +897,52 @@ theorem canonical_dfsProbePre {U V n R p_min q_min p_max q_max w base padCard : 
       hfb_le, hq_fit, hdesc_bd, hdesc_bd.trans_lt hfit_fbo, hsub_bd, hsub_bd.trans_lt hfit_fbo,
       htab_bd, htab_bd.trans_lt hfit_fbo, hfr_fbo, hrep.descRep⟩,
     u₃.isLt, id₃.isLt, q₃.isLt, htag_bd⟩
+
+/-- Pre-forest `SeedEvalReady` certificate for `canonicalSchedule h` scoped to
+`forestBitOffOf (canonicalSchedule h)`, requiring only `U ≤ 2 ^ w`,
+`base + totalSpaceWords h w ≤ s.frontier`, and `ClmulTabRep` (without `V ≤ 2 ^ w`). -/
+theorem canonical_seedEvalReady_forest {U V n R p_min q_min p_max q_max w base : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) {s : Memory.State}
+    (hU : U ≤ 2 ^ w)
+    (hfr : base + totalSpaceWords h w ≤ s.frontier)
+    (htab : ClmulTabRep ((canonicalTreeLayout h w base).dfs.sc.clmulBase)
+      (clmulChunkBits (canonicalSchedule h).cap) w s.mem) :
+    SeedEvalReady (canonicalSchedule h) w (forestBitOffOf (canonicalSchedule h))
+      (canonicalTreeLayout h w base).mm.streamBase
+      (canonicalTreeLayout h w base).dfs.sc.clmulBase base
+      (canonicalSchedule h).cap s := by
+  let P := canonicalSchedule h
+  have h2b_lt := canonical_two_mul_clmulChunkBits_lt_w h hU
+  have hfit_fbo : Fits w (forestBitOffOf P) := (forestBitOff_slack_and_lt h).2.2.trans_le hU
+  have hpw_le : packedWords (forestBitOffOf P) 1 w ≤ packedWords (layoutTotalBits h) 1 w :=
+    packedWords_mono (forestBitOff_lt_layoutTotalBits h).le le_rfl
+  have hfr_fbo : (canonicalTreeLayout h w base).mm.streamBase +
+      packedWords (forestBitOffOf P) 1 w ≤ s.frontier :=
+    (Nat.add_le_add_left hpw_le _).trans
+      ((canonical_streamBase_add_eq (w := w) (base := base) h) ▸ hfr)
+  have hcl_le : (canonicalTreeLayout h w base).dfs.sc.clmulBase + clmulWords P w ≤
+      base + totalSpaceWords h w := by
+    dsimp only [P, canonicalTreeLayout, canonicalMinimapEnv, mkCanonicalDfsEnv,
+      mkCanonicalScalars, totalSpaceWords, scratchWords]
+    omega
+  have hid1_lt : P.idBits 1 < w := by
+    have h1 := two_mul_two_pow_idBits_lt_univ h le_rfl (Nat.one_le_of_lt P.two_le_depth)
+    have h2 : 2 ^ P.idBits 1 < U := by
+      dsimp only [P]
+      omega
+    exact (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp (h2.trans_le hU)
+  have hnn_fit : Fits w (P.numNodes P.depth) := by
+    have hn2 := h.two_le_n
+    have h2n := h.two_mul_n_le_univ
+    exact (canonical_numNodes_le_n h le_rfl).trans_lt (by omega : n < 2 ^ w)
+  refine ⟨h2b_lt, htab, hfit_fbo, hfr_fbo, hcl_le.trans hfr, hid1_lt, hnn_fit,
+    fun ℓ h1 hℓ => ?_, fun ℓ hlt _ => ?_⟩
+  · obtain ⟨h2_3t, h3_lt⟩ := canonical_idTri_bounds h h1 hℓ
+    obtain ⟨a1, a2, a3, a4⟩ := canonical_scratchSafeAt h hU hfr h2_3t h3_lt
+    exact ⟨a1, a2, a3, a4.imp (fun hlt => (Nat.add_le_add_left hpw_le _).trans hlt) id⟩
+  · obtain ⟨h2_3t, h3_lt⟩ := canonical_rtTri_bounds h hlt
+    obtain ⟨a1, a2, a3, a4⟩ := canonical_scratchSafeAt h hU hfr h2_3t h3_lt
+    exact ⟨a1, a2, a3, a4.imp (fun hlt => (Nat.add_le_add_left hpw_le _).trans hlt) id⟩
 
 /-! ## Section 3: Closed Non-Vacuity Witness -/
 

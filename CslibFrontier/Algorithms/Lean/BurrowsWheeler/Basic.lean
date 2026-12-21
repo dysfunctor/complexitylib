@@ -74,9 +74,13 @@ the end.
 
 public section
 
+open Cslib.ForMathlib.List.Pairwise (count_take_countP_lt_add filter_key_eq)
+
 namespace Cslib.Algorithms.Lean.BurrowsWheeler
 
 open List
+open Cslib.ForMathlib.List (append_lt_append_of_lt_of_length_eq cons_le_cons_iff'
+  getElem?_filter_countP_take getElem?_filterMap_of_forall_isSome take_filterMap_of_forall_isSome)
 
 variable {α : Type*}
 
@@ -101,7 +105,7 @@ private theorem filterMap_head?_cyclicPermutations (w : List α) :
   · simp
   apply List.ext_getElem?
   intro i
-  rw [List.getElem?_filterMap_of_forall_isSome fun u hu => Option.isSome_iff_ne_none.mpr <|
+  rw [getElem?_filterMap_of_forall_isSome fun u hu => Option.isSome_iff_ne_none.mpr <|
     mt List.head?_eq_none_iff.mp (by
       rwa [← Ne, ← List.length_pos_iff, List.length_mem_cyclicPermutations w hu,
         List.length_pos_iff])]
@@ -210,7 +214,7 @@ private theorem headKey_mono {u v : List α} (h : u ≤ v) : headKey u ≤ headK
   | _ :: _, [], h => exact absurd h (not_le.mpr (List.nil_lt_cons _ _))
   | a :: u, b :: v, h =>
     change (a : WithBot α) ≤ b
-    exact WithBot.coe_le_coe.mpr (List.cons_le_cons_iff'.mp h |>.elim le_of_lt (·.1.le))
+    exact WithBot.coe_le_coe.mpr (cons_le_cons_iff'.mp h |>.elim le_of_lt (·.1.le))
 
 /-- The rows starting with `c`, each rotated left by one place, are exactly the rows ending in
 `c`, in the same order. -/
@@ -227,8 +231,8 @@ theorem filter_head_map_rotate_one (w : List α) (c : α) :
       have hlen : u'.length = v'.length := by
         simpa using (length_of_mem_bwtMatrix hu.1).trans (length_of_mem_bwtMatrix hv.1).symm
       simp only [List.rotate_cons_succ, List.rotate_zero]
-      exact ((List.cons_le_cons_iff'.mp huv).resolve_left (lt_irrefl _)).2.lt_or_eq.elim
-        (fun h => (List.append_lt_append_of_lt_of_length_eq h hlen _ _).le) (· ▸ le_rfl)
+      exact ((cons_le_cons_iff'.mp huv).resolve_left (lt_irrefl _)).2.lt_or_eq.elim
+        (fun h => (append_lt_append_of_lt_of_length_eq h hlen _ _).le) (· ▸ le_rfl)
   · exact (pairwise_bwtMatrix w).filter _
   · simpa [List.filter_map, Function.comp_def, getLast?_rotate_one] using
       (map_rotate_one_bwtMatrix_perm w).filter (·.getLast? = some c)
@@ -248,14 +252,14 @@ theorem getElem?_bwtLast (w : List α) (r : ℕ) :
     (bwtLast w)[r]? = (bwtMatrix w)[r]?.bind List.getLast? := by
   rcases eq_or_ne w [] with rfl | hw
   · cases r <;> simp
-  · exact List.getElem?_filterMap_of_forall_isSome (fun _ => isSome_getLast?_of_mem hw) r
+  · exact getElem?_filterMap_of_forall_isSome (fun _ => isSome_getLast?_of_mem hw) r
 
 /-- Entry `r` of the first column is the first symbol of row `r`. -/
 theorem getElem?_bwtFirst (w : List α) (r : ℕ) :
     (bwtFirst w)[r]? = (bwtMatrix w)[r]?.bind List.head? := by
   rcases eq_or_ne w [] with rfl | hw
   · cases r <;> simp
-  · exact List.getElem?_filterMap_of_forall_isSome (fun _ => isSome_head?_of_mem hw) r
+  · exact getElem?_filterMap_of_forall_isSome (fun _ => isSome_head?_of_mem hw) r
 
 @[simp] theorem length_bwtLast (w : List α) : (bwtLast w).length = w.length := by
   rcases eq_or_ne w [] with rfl | hw
@@ -298,7 +302,7 @@ private theorem exists_lfMap (w : List α) {r : ℕ} (hr : r < (bwtMatrix w).len
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (hsome _ (List.getElem_mem hr))
   have hLr : (bwtLast w)[r]? = some c := by simp [getElem?_bwtLast, hr, hc]
   have hcount : ((bwtLast w).take r).count c = (M.take r).countP (·.getLast? = some c) := by
-    rw [bwtLast, List.take_filterMap_of_forall_isSome hsome, List.count_eq_countP,
+    rw [bwtLast, take_filterMap_of_forall_isSome hsome, List.count_eq_countP,
       List.countP_filterMap]
     exact List.countP_congr fun u _ => by cases u.getLast? <;> simp
   have hless : (bwtLast w).countP (· < c) = M.countP (fun u => headKey u < c) := by
@@ -312,12 +316,12 @@ private theorem exists_lfMap (w : List α) {r : ℕ} (hr : r < (bwtMatrix w).len
   have hlf : lfMap (bwtLast w) r =
       M.countP (fun u => headKey u < c) + (M.take r).countP (·.getLast? = some c) := by
     simp only [lfMap, hLr, hless, hcount]
-  have hpos := List.getElem?_filter_countP_take (fun u => decide (u.getLast? = some c)) hr
+  have hpos := getElem?_filter_countP_take (fun u => decide (u.getLast? = some c)) hr
     (by simpa using hc)
   rw [← filter_head_map_rotate_one, List.getElem?_map] at hpos
   change ((M.filter fun u => headKey u = c)[(M.take r).countP (·.getLast? = some c)]?).map
       (·.rotate 1) = some M[r] at hpos
-  rw [List.Pairwise.filter_key_eq headKey (c : WithBot α) ((pairwise_bwtMatrix w).imp headKey_mono),
+  rw [filter_key_eq headKey (c : WithBot α) ((pairwise_bwtMatrix w).imp headKey_mono),
     List.getElem?_take, List.getElem?_drop] at hpos
   split_ifs at hpos with hk
   · obtain ⟨_, hv, hvr⟩ := Option.map_eq_some_iff.mp hpos
@@ -356,7 +360,7 @@ theorem count_take_bwtFirst_lfMap (w : List α) {r : ℕ} {c : α}
     ((bwtFirst w).take (lfMap (bwtLast w) r)).count c = ((bwtLast w).take r).count c := by
   have hperm := (bwtFirst_perm w).trans (bwtLast_perm w).symm
   simp only [lfMap, hc, ← hperm.countP_eq,
-    List.Pairwise.count_take_countP_lt_add c _ (pairwise_bwtFirst w), hperm.count_eq]
+    count_take_countP_lt_add c _ (pairwise_bwtFirst w), hperm.count_eq]
   exact Nat.min_eq_left ((List.take_sublist _ _).count_le c)
 
 /-- The LF-mapping is one-to-one on the rows ([BurrowsWheeler1994], Section 2, step D2). -/

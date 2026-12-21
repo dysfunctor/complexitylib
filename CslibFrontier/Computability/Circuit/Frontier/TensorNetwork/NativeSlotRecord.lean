@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPieceOffsets
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSlotDecode
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -21,6 +22,8 @@ slot counts. Padding produces an empty interval.
 -/
 
 public section
+
+open Cslib.ForMathlib.Fin
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep.NativeSlotRecord
 
@@ -64,7 +67,7 @@ local notation "Slot" => step.geometry.PaddedSlot step.layout out
 @[expose] def fields (width : step.geometry.Motif → Supply → ℕ) : Slot → Fin 6 → ℕ
   | .inl ⟨e, m, s⟩ => ![0, (step.motifAt.symm m).val, (supplyOrder.symm e).val,
       s.val, pieceStart (width m e) (keptCount (2 ^ j) out step.layout e) s.val,
-      Fin.balancedBlockSize (width m e) _ s]
+      balancedBlockSize (width m e) _ s]
   | .inr (v, s) => ![1, (step.slotPositionNumber v).val, 0, s.val, 0, 0]
 
 variable {K : Type} [CommSemiring K] (N : A.Network K)

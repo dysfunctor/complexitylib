@@ -55,7 +55,7 @@ variable {d : ℕ} {K W E : Type} [Field K]
   (hh : 2 ≤ h) (hd : 2 ≤ d)
   (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
   (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-  (cover : advice.length + t ≤ 2 ^ (h + low)) (start : RowAdjacency.Row 115 k)
+  (cover : advice.length + t ≤ 2 ^ (h + low)) (start : PublicWiring.Row 115 k)
   {src dst : E → W} {M : WidthNetwork src dst K}
   {place : NumberedPosition h h → W} {records : RecordFamily W}
 

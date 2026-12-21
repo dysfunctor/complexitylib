@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagram
 public import CslibFrontier.Computability.WordRAM.Trace.NativeRectangleTerminal
 public import CslibFrontier.Computability.WordRAM.Trace.VerifierExteriorSpec
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph

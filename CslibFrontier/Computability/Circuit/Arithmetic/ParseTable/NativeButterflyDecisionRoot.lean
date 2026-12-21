@@ -81,7 +81,7 @@ theorem exec (S : ShrinkGrid K) (port suffix j : ℕ) (js : List ℕ)
   have shapeEnd : shapes + (S.resolution + 1) * (S.resolution + 1) ≤ base := wbBase
   have wbFit := room.of_le (wbBase.trans before)
   let bounds := fun z => (S.shape z).bound
-  obtain ⟨a, grid, am⟩ := NativeShapeGrid.exec bounds shapes mem wbFit gridFits
+  obtain ⟨a, grid, installed, outside⟩ := NativeShapeGrid.exec bounds shapes mem wbFit gridFits
   obtain ⟨b, scan, values, routes, early⟩ := ButterflyRoot.exec hh (Nat.two_pow_pos j) W wb rb
     a.mem (le_refl _) (room.of_le before)
   obtain ⟨F, ⟨source⟩⟩ := NativeDecidingGraph.Block.source_exists (out := 2 ^ js.headD port)
@@ -107,7 +107,7 @@ theorem exec (S : ShrinkGrid K) (port suffix j : ℕ) (js : List ℕ)
         dsimp only [wb, widthBase]
         omega
       exact (saved _ (addr.trans_le wbBase)).trans ((early _ (.inl addr)).trans
-        ((congrFun am _).trans (NativeShapeGrid.holds bounds shapes mem dir)))
+        (installed dir))
   have body : ExecWithin w (rootCode j) (rootInitial h j tail W wb a.mem) u (rootTime h j) := by
     have duration : (26 * (h * 2 ^ j * 2 ^ h) + 2 + (15 * (h * 2 ^ j) + 2) +
         NativeNextLabels.time h j) = rootTime h j := by
@@ -120,7 +120,6 @@ theorem exec (S : ShrinkGrid K) (port suffix j : ℕ) (js : List ℕ)
   intro z hz
   have bound : z < wb := hz.trans_le (Nat.le_add_right ..)
   exact (congrFun same z).trans ((saved z (bound.trans_le wbBase)).trans
-    ((early z (.inl bound)).trans ((congrFun am z).trans
-      (NativeShapeGrid.outside bounds shapes mem z (.inl hz)))))
+    ((early z (.inl bound)).trans (outside z (.inl hz))))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ButterflyRoot.DecisionRoot

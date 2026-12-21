@@ -148,10 +148,10 @@ def addrOrder (orders : StageOrders) (history : BlockVertexHistory ports hn nl s
     {old : RecordFamily (NumberedPosition n (laneBits port suffix js))} (ord : AddrOrder old) :
     AddrOrder (history.terminalRecords old) where
   count v := (orders.refresh ports pad v).count + (history.shrinking.addrOrder orders ord).count
-    ((RefreshNumbering.vertices history.middle ports hn nl slots).symm v)
+    ((RefreshNumbering.vertices _ _ _).symm v)
   order v := (Equiv.sumCongr (orders.refresh ports pad v).order
     ((history.shrinking.addrOrder orders ord).order
-      ((RefreshNumbering.vertices history.middle ports hn nl slots).symm v))).trans
+      ((RefreshNumbering.vertices _ _ _).symm v))).trans
     finSumFinEquiv
 
 end BlockVertexHistory

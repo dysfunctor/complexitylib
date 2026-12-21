@@ -26,7 +26,6 @@ public section
 
 namespace Cslib.Circuits.Arithmetic
 
-open FiniteField.Laurent
 
 open Turing.MultiTapeTM Cslib.Encoding Cslib.WordRAM
 

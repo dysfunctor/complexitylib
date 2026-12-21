@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.JobEmission
+public import CslibFrontier.Computability.WordRAM.Trace.JobRawArrayEmitter
 public import CslibFrontier.Computability.WordRAM.Trace.RecordGeneration
 
 /-!
@@ -45,13 +45,6 @@ theorem installed_append {r : ℕ} (pre block post : List (Instruction .exact r)
 emits the single false terminator after all constituent fields have been sent. -/
 def tagBits (bits : List Bool) : List Bool := bits.flatMap fun b => [true, b]
 
-/-- The stream before the final terminator, with optional one-bit tags. -/
-def stream (tagged : Bool) (bits : List Bool) : List Bool :=
-  if tagged then tagBits bits else bits
-
-theorem stream_append (tagged : Bool) (xs ys : List Bool) :
-    stream tagged (xs ++ ys) = stream tagged xs ++ stream tagged ys := by
-  cases tagged <;> simp [stream, tagBits]
 
 /-- Bits in native issue order, also for a partial word. -/
 def digits (value bits : ℕ) : List Bool := List.ofFn fun j : Fin bits => value.testBit j.rev

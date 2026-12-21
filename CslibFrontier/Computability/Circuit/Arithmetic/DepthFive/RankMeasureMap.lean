@@ -14,17 +14,19 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 /-!
 # The rank measure under a change of field
 
-The rank measure `MvPolynomial.rankMeasure` of a polynomial is the rank of the matrix of its
-operator in the monomial bases of two bihomogeneous slices. The entries of this matrix are
-polynomial expressions with integer coefficients in the coefficients of the polynomial, so the
+The rank measure `Cslib.ForMathlib.MvPolynomial.rankMeasure` of a polynomial is the rank of the
+matrix of its operator in the monomial bases of two bihomogeneous slices. The entries of this matrix
+are polynomial expressions with integer coefficients in the coefficients of the polynomial, so the
 measure does not change when the polynomial is mapped to a larger field. This is the transfer
 of the rank lower bound for `IMM` from the complex numbers to every field of characteristic
 zero in [OpenAI, §6][OpenAI2026DepthFive].
 
 ## Main results
 
-* `MvPolynomial.rankMeasure_eq_rank_sliceMatrix`: the measure is the rank of a matrix.
-* `MvPolynomial.rankMeasure_map`: the measure is invariant under a field extension.
+* `Cslib.ForMathlib.MvPolynomial.rankMeasure_eq_rank_sliceMatrix`: the measure is the rank of a
+  matrix.
+* `Cslib.ForMathlib.MvPolynomial.rankMeasure_map`: the measure is invariant under a field
+  extension.
 
 ## References
 
@@ -36,7 +38,9 @@ public section
 
 open Finsupp
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
 
 variable {K L σ : Type*} [Field K] [Field L] {s : σ → Prop} [DecidablePred s]
 
@@ -55,4 +59,4 @@ theorem rankMeasure_map [Finite σ] (f : K →+* L) (i j a b : ℕ) (g : MvPolyn
   rw [rankMeasure_eq_rank_sliceMatrix, rankMeasure_eq_rank_sliceMatrix,
     weightedHomogeneousComponent_map, sliceMatrix_mixedOp_map, Matrix.rank_map_of_field]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

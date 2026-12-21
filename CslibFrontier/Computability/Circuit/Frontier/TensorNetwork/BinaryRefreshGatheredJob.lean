@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedRefresh
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedSourceImage
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedFieldBounds
 
 /-!
 # The gathered argument tape of a selected refresh port

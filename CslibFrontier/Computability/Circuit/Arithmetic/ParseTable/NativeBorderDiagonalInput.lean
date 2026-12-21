@@ -7,6 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BorderClock
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordWidth
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalInput
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordAddresses
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
@@ -20,7 +22,7 @@ public noncomputable section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeBoundary
 
-open FiniteField.Laurent
+open Cslib.ForMathlib.FiniteField.Laurent
 
 open WordRAM WordRAM.RegisterTrace WordRAM.RegisterTrace.Compiler Jobs
 open CartierRow RecordWords RecordWords.NativeLinked Filter Real
@@ -242,7 +244,8 @@ theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (
   have hnX : n ≤ X := Nat.le_mul_of_pos_right n (by dsimp only [R]; positivity)
   have hRX : R ≤ X := Nat.le_mul_of_pos_left R (by omega)
   have hX := hn.trans hnX
-  obtain ⟨hWord, _, _, hBits⟩ := NativeVerifier.border_word_estimates hX
+  obtain ⟨hWord, _, _, hBits⟩ := NativeVerifier.border_word_estimates
+    (n := n) (R := R) ((by decide : 4 ≤ 4096).trans hX)
   have hXL := Nat.le_self_pow (by decide : 2 ≠ 0) (n * R)
   have hRoom : Fits V (32 * X) := hBits.of_le (by omega)
   have hXfit : Fits V X := hRoom.of_le (by omega)

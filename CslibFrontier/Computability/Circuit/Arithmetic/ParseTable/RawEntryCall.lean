@@ -7,6 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryWordRAM
+public import CslibFrontier.Computability.WordRAM.ExactMemoryWindow.BoolCall
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RawEntry
 public import CslibFrontier.Computability.WordRAM.ScratchInput
 import CslibFrontier.Computability.WordRAM.Call
@@ -24,7 +26,31 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-open Cslib.WordRAM
+open Cslib.WordRAM Turing.MultiTapeTM Cslib.Encoding ComputableInPolyTime
+
+private theorem exists_rawTorusEntry_scratch_call :
+    ∃ (r : ℕ) (code : Cslib.WordRAM.Code .exact (r + 2)) (out : Fin (r + 2)) (T L : ℕ → ℕ),
+      PolynomiallyBounded T ∧ PolynomiallyBounded L ∧
+      ∀ (a : RawTorusEntry) (U W b : ℕ) (x : Cslib.WordRAM.Data (r + 2)),
+        let input := (encRawTorusEntry a).map Bool.toNat
+        (encRawTorusEntry a).length ≤ U →
+        Cslib.WordRAM.Fits W (b + L U) →
+        x.regs Cslib.WordRAM.ExactMemoryWindow.base = b →
+        (∀ j < L U, x.mem (b + j) = (Cslib.WordRAM.Data.init input : Cslib.WordRAM.Data r).mem j) →
+        ∃ y, Cslib.WordRAM.ExecWithin W code x y (T U) ∧ y.regs out = a.accepts.toNat ∧
+          ∀ j, j < b ∨ b + L U ≤ j → y.mem j = x.mem j := by
+  obtain ⟨r, code, out, T, L, hT, hL, he⟩ :=
+    computableInPolyTime_RawTorusEntry_accepts.exists_exactWordRAM_bool_window
+  obtain ⟨c, d, hbound⟩ := exists_timeSpace_bound hT hL
+  let limit := fun n : ℕ => c * (n + 1) ^ d
+  have hlimit : PolynomiallyBounded limit := .of_forall_le c d fun _ => le_rfl
+  refine ⟨r, code, out, limit, limit, hlimit, hlimit, ?_⟩
+  intro a U W b x input hU hfit hbase hmem
+  obtain ⟨ht, hl⟩ := hbound hU
+  obtain ⟨y, hy, hout, hframe⟩ := he a W b x (hfit.of_le (Nat.add_le_add_left hl b)).le
+    hbase (fun j hj => hmem j (hj.trans_le hl))
+  exact ⟨y, hy.mono ht, hout, fun j hj =>
+    hframe j (hj.imp_right ((Nat.add_le_add_left hl b).trans ·))⟩
 
 /-- The evaluator's bank in the combined installer and evaluator. -/
 abbrev torusEvaluatorBank (r : ℕ) : Fin (r + 2) → Fin (r + 2 + 8) :=

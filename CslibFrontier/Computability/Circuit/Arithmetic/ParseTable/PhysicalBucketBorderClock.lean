@@ -34,7 +34,7 @@ open Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput
 therefore has at most six port widths of data, plus its header and opcode table. -/
 theorem programRawFrame_length_le {h low r k w t : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (p : List (Jobs.Instruction .exact r)) (bits : Arc h → Port h low r k w → Bool) :
     let slice := Clock.bucketAdvice h low t advice v.2
     let frame := (programRawFrame (low := low) head v arcs covers start slice p,

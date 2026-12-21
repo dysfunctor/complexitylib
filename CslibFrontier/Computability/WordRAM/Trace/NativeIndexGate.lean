@@ -7,21 +7,31 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.NativeJobPrefix
-import Mathlib.Algebra.BigOperators.Fin
+public import CslibFrontier.Computability.WordRAM.Trace.NativeJobMass
 
-/-! # Branch once for each possible matrix index -/
+/-!
+# Choose a register index by binary branching
+
+The six instructions in `indexGate` test a half-open interval and draw one bit
+at a time. Each index has exactly one path to the continuation. The remaining
+path rejects. These paths need not have the same number of draws.
+
+## Main results
+
+* `Cslib.WordRAM.RegisterTrace.BinaryChoice.indexGate_weight` sums the continuation
+  weights, including for an empty interval.
+-/
 
 public section
 
 namespace Cslib.WordRAM.RegisterTrace.BinaryChoice
 
-open Jobs Cslib.Probability
+open Jobs
 
-variable {r : ℕ}
+variable {r : ℕ} {M : Type*} [AddCommMonoid M]
 
 /-- A one bit selects the current index. A zero bit advances to the next index.
-Running out of indices rejects. The bound is the fixed compressor dimension. -/
+Running out of indices rejects. The limit register holds the exclusive upper bound. -/
 @[expose] def indexGate (idx limit draw one zero : Fin r) (pc entry : ℕ) :
     List (Instruction .exact r) :=
   [.native (.branch (.lt idx limit) (pc + 2)),
@@ -38,12 +48,12 @@ variable {w pc entry : ℕ} {program : List (Instruction .exact r)}
 starting at the current counter and ending at the limit. This also covers
 an empty interval and dimensions that are not powers of two. -/
 theorem indexGate_weight (x : Data r) (d fuel budget : ℕ)
-    (f : Option (JobPath r) → ℤ) (a : Fin d → ℤ)
+    (f : Option (JobPath r) → M) (a : Fin d → M)
     (h : Cslib.Program.Contains program pc (indexGate idx limit draw one zero pc entry))
     (hu : x.regs one = 1) (hz : x.regs zero = 0)
-    (hid : idx ≠ draw) (hld : limit ≠ draw) (hli : limit ≠ idx)
+    (hid : idx ≠ draw) (hld : limit ≠ draw)
     (hod : one ≠ draw) (hoi : one ≠ idx) (hzd : zero ≠ draw) (hzi : zero ≠ idx)
-    (hw : Fits w 1) (hf : Fits w (x.regs limit))
+    (hf : Fits w (x.regs limit))
     (hlen : x.regs idx + d = x.regs limit) (ht : budget + 5 * d + 2 ≤ fuel)
     (hr : f (some ⟨.halt 0, []⟩) = 0)
     (hn : ∀ (i : Fin d) (y : Data r) (t : ℕ), budget ≤ t → y.mem = x.mem →
@@ -52,21 +62,31 @@ theorem indexGate_weight (x : Data r) (d fuel budget : ℕ)
       jobMass w program f t entry y = a i) :
     jobMass w program f fuel pc x = ∑ i, a i := by
   unfold indexGate at h
+  have coin := h.cons_tail.cons_tail
+  have advance := coin.cons_tail.cons_tail
   induction d generalizing x fuel with
   | zero =>
-    obtain ⟨t, rfl, _⟩ := jobMass.split_fuel ht
-    rw [jobMass.branch_lt f x _ h.head, ite_eq_right (by omega),
-      jobMass.halt f x _ (h.fetch 1) hz hr]
+    obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le' (show 2 ≤ fuel by omega)
+    rw [jobMass.of_emission f _ (Emission.branch x (.lt idx limit) h.head)]
+    simp only [Cond.holds_lt]
+    rw [ite_eq_right (by omega),
+      jobMass.halt f x _ h.cons_tail.head, hz, hr]
     simp
   | succ d ih =>
-    obtain ⟨t, rfl, tail⟩ := jobMass.loop_fuel ht
+    obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le' (show 5 ≤ fuel by omega)
+    have tail : budget + 5 * d + 2 ≤ t := by omega
+    have hw : Fits w 1 := hf.of_le (by omega)
+    have hli : limit ≠ idx := by
+      rintro rfl
+      omega
     let y := x.set draw 0
     have yi : y.regs idx = x.regs idx := by simp [y, hid]
     have yu : y.regs one = 1 := by simp [y, hod, hu]
     have fit : Fits w (y.regs idx + 1) := hf.of_le (by omega)
     let z := y.set idx (y.regs idx + 1)
     have next : jobMass w program f (t + 2) (pc + 4) y = ∑ i : Fin d, a i.succ := by
-      rw [jobMass.increment_jump f y t (h.fetch 4) (h.fetch 5) yu fit]
+      rw [jobMass.exactBin f y _ advance.head (by rw [yu]; rfl) fit,
+        jobMass.of_emission f t (Emission.jump _ advance.cons_tail.head)]
       have zi : z.regs idx = x.regs idx + 1 := by simp [z, yi]
       have frame (j : Fin r) (hj : j ≠ idx) (hd : j ≠ draw) : z.regs j = x.regs j := by
         simp [z, y, hj, hd]
@@ -78,8 +98,10 @@ theorem indexGate_weight (x : Data r) (d fuel budget : ℕ)
         fun j hj hd => (hrest j hj hd).trans (frame j hj hd)
     have take : jobMass w program f (t + 2) entry (x.set draw 1) = a 0 :=
       hn 0 _ _ (by omega) rfl (by simp [hid]) fun j _ hj => by simp [hj]
-    rw [jobMass.branch_lt _ _ _ h.head, ite_eq_left (by omega),
-      jobMass.coin_branch _ _ _ (h.fetch 2) (h.fetch 3) hu hz hzd hw]
+    rw [jobMass.of_emission f _ (Emission.branch x (.lt idx limit) h.head)]
+    simp only [Cond.holds_lt]
+    rw [ite_eq_left (by omega),
+      jobMass.coin_branch _ _ _ coin.head coin.cons_tail.head hu hz hzd hw]
     rw [next, take, Fin.sum_univ_succ, add_comm]
 
 end Cslib.WordRAM.RegisterTrace.BinaryChoice

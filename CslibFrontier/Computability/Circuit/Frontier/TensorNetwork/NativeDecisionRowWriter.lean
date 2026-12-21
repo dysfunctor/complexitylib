@@ -46,12 +46,12 @@ theorem label_bank {α : Type} {A : Subsemiring (α → ℕ)}
     (routesF : Word A routes) (baseF : Word A base) :
     Columns A (fun x => labelRegs (n x) j (r x) (routes x) (base x)) := by
   have expanded := RegisterForms.shrinkDimension j rF
-  dsimp only [labelRegs, NativeNextLabels.routeInitial, NativeRoutedBase.initial,
-    NativeNextLabels.initial, NativeIncidences.initial, NativeBaseColors.initial,
-    NativeOffsets.initial, NativeNextLabels.coloring, NativeNextLabels.scratchBase,
-    NativeNextLabels.output, NativeNextLabels.labelBase, NativeChildGraph.rawGraph,
-    NativeOrdered.banks]
-  layout_arithmetic
+  dsimp only [labelRegs, NativeNextLabels.routeInitial, NativeOrdered.banks]
+  apply Columns.append
+  · dsimp only [NativeRoutedBase.initial, NativeChildGraph.rawGraph]
+    layout_arithmetic
+  · apply RegisterForms.labelBank j nF baseF
+    layout_arithmetic
 
 theorem visit_forms (i t : Params) (link : Bool) : Bank Visit.inputs (visitWords T i t link) := by
   have read (j : Fin 14) := Scalar.input (env := Visit.inputs) j

@@ -531,7 +531,7 @@ theorem card_wiringRecords_diagramWords_eq_freeCoefficientClock {R₀ : Type} [C
         ht1 h checker processor src R hn hh hp description hcap
       Probe.adviceMemory adviceC =
         (start wc sz n (2 * n - 1) R (links + free) 0
-          (freeDiagramInput wc (2 * n - 1) F ν)).mem →
+          (freeDiagramInput (2 * n - 1) F ν)).mem →
       ∀ (cmpC : RowAdjacency.Family) (controlC : PublicControl.Family)
         (aluC : ExactArithmetic.Family),
       let Dg := verifierDiagram spec hn hh hp

@@ -58,15 +58,23 @@ private theorem twoDarts (k₁ k₂ j out : ℕ) (flag : Bool) {G : α → Table
     · apply dartBaseForm <;> layout_arithmetic
     · layout_arithmetic
 
-private theorem labelBank (j : ℕ) {nodes base bd : α → ℕ}
+theorem labelBank (j : ℕ) {nodes base bd : α → ℕ}
     (hn : Word A nodes) (hb : Word A base) (hd : Word A bd) :
     Columns A (fun x =>
       let G := NativeChildGraph.rawGraph (base x) (bd x)
       (NativeNextLabels.initial G (nodes x) j (G.inverse + bd x) (fun _ => 0)).regs) := by
-  dsimp only [NativeNextLabels.initial, NativeIncidences.initial, NativeBaseColors.initial,
+  have combine {a b : ℕ} {f : α → Fin a → ℕ} {g : α → Fin b → ℕ}
+      (hf : Columns A f) (hg : Columns A g) :
+      Columns A (fun x i => Fin.addCases (f x) (g x) i) := by
+    intro i
+    refine Fin.addCases (fun j => ?_) (fun j => ?_) i
+    · simpa only [Fin.addCases_left] using hf j
+    · simpa only [Fin.addCases_right] using hg j
+  dsimp only [NativeNextLabels.initial, WordRAM.Data.banks, NativeIncidences.initial,
+    NativeBaseColors.initial,
     NativeOffsets.initial, NativeNextLabels.coloring, NativeNextLabels.scratchBase,
     NativeNextLabels.output, NativeNextLabels.labelBase, NativeChildGraph.rawGraph]
-  layout_arithmetic
+  refine combine ?_ (combine ?_ ?_) <;> layout_arithmetic
 
 private theorem numberedBank (j : ℕ) {nodes r src dst slots wb rb base bd : α → ℕ}
     (hn : Word A nodes) (hr : Dimension A r) (hs : Word A src) (hd : Word A dst)

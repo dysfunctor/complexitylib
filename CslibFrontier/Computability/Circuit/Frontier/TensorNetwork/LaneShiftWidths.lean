@@ -30,6 +30,8 @@ of the translated motifs (or the expander widths of the translated regions) agre
 
 public section
 
+open Cslib.ForMathlib.Fin
+
 namespace Cslib.Circuits.Frontier.ShrinkPacking
 
 open SixPartyLayout
@@ -161,8 +163,8 @@ theorem outputWidth_shift (step : ShrinkVertexStep A B) (t : BitString r) {N N' 
   rw [hsym]
   generalize num.edges.symm a = c
   rcases c with ⟨e, mo, i⟩ | ⟨p, i⟩
-  · change Fin.balancedBlockSize (term'.width (step.geometry.shiftMotif t mo) e) _ i =
-      Fin.balancedBlockSize (term.width mo e) _ i
+  · change balancedBlockSize (term'.width (step.geometry.shiftMotif t mo) e) _ i =
+      balancedBlockSize (term.width mo e) _ i
     rw [h]
   · rfl
 
@@ -272,7 +274,7 @@ theorem refresh_read_comp {X X' D K I I' : Type} [Fintype D] [Field K] {n B s d�
     ∃ k', (refresh idx').read (fun y => w (σ y)) = some k' ∧
       ∀ y, (idx'.rows k' y).val = (idx.rows k (σ y)).val := by
   have hwrite : ∀ x, (idx.rows k x).val = w x :=
-    fun x => congrFun ((refresh idx).write_read w k h) x
+    fun x => congrFun (((refresh idx).correct k w).mp h) x
   have hdir (y : X') : idx'.direction y = idx.direction (σ y) :=
     funext fun a => Fin.ext ((idx'.direction_eq y a).trans
       ((congrArg (fun b => WireEnergyGrid.direction (b a) (Finset.univ.sup b) B s)
@@ -285,7 +287,7 @@ theorem refresh_read_comp {X X' D K I I' : Type} [Fintype D] [Field K] {n B s d�
   let k' := idx'.rows.symm fun y => ⟨w (σ y), legal y⟩
   have hk : ∀ y, (idx'.rows k' y).val = w (σ y) := fun y => by
     simp only [k', Equiv.apply_symm_apply]
-  refine ⟨k', (read_eq_some _ _ _).mpr (funext hk), fun y => (hk y).trans (hwrite _).symm⟩
+  refine ⟨k', ((refresh idx').correct k' _).mpr (funext hk), fun y => (hk y).trans (hwrite _).symm⟩
 
 end SelectionDecoder
 

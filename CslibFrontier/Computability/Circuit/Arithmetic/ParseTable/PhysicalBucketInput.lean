@@ -51,7 +51,7 @@ abbrev inputClip (h low r k w : ℕ) : ℕ := inputFixed h low r k w + ((r + 2) 
 /-- Exact input words emitted by the reusable raw assembler for this bucket. -/
 noncomputable def inputWords {h low r k w : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool) : List ℕ :=
   frameWords (rawFrame (List.ofFn head)
       (packetRefs (ports := inputPortSize h low r k w) v arcs covers) (publicTape start slice),
@@ -76,7 +76,7 @@ private theorem portWords_length {h low r k w : ℕ} (v : Position h)
     (bits : Arc h → Port h low r k w → Bool) (i : Fin 4) :
     (portWords v bits i).length = inputPortSize h low r k w := List.length_ofFn
 
-private def fixedWords {r k w : ℕ} (start : RowAdjacency.Row r k) : List ℕ :=
+private def fixedWords {r k w : ℕ} (start : PublicWiring.Row r k) : List ℕ :=
   List.ofFn (fun j => (BucketLiterals.fixedWord w start j).toNat)
 
 private def clipWords {w : ℕ} (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) : List ℕ :=
@@ -86,7 +86,7 @@ private def clipWords {w : ℕ} (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))
 
 private theorem inputWords_eq {h low r k w : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool) :
     inputWords head v arcs covers start slice bits =
       List.ofFn head ++ portWords v bits 0 ++ portWords v bits 1 ++ portWords v bits 2 ++
@@ -119,7 +119,7 @@ private theorem inputWords_eq {h low r k w : ℕ} (head : Fin 1936 → ℕ)
 /-- The emitted list ends at the end of the actual clipped literal range. -/
 theorem inputWords_length {h low r k w : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool) :
     (inputWords head v arcs covers start slice bits).length + 1 =
       inputClip h low r k w + slice.length * w := by
@@ -131,7 +131,7 @@ theorem inputWords_length {h low r k w : ℕ} (head : Fin 1936 → ℕ)
 /-- Each actual port bit is present at its physical scan address. -/
 theorem inputWords_port {h low r k w : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool) (i : Fin 4) (s : Port h low r k w) :
     (Data.init (inputWords head v arcs covers start slice bits) : Data 1936).mem
       (inputBase + i.val * inputPortSize h low r k w + SlotDirection.ordinal s) =
@@ -164,7 +164,7 @@ theorem inputWords_port {h low r k w : ℕ} (head : Fin 1936 → ℕ)
 /-- The fixed area is the actual public start word. -/
 theorem inputWords_fixed {h low r k w : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool) (j : Fin ((r + 2) * k + (w + 1))) :
     (Data.init (inputWords head v arcs covers start slice bits) : Data 1936).mem
       (inputFixed h low r k w + j.val) = (BucketLiterals.fixedWord w start j).toNat := by
@@ -181,7 +181,7 @@ theorem inputWords_fixed {h low r k w : ℕ} (head : Fin 1936 → ℕ)
 /-- The clipped area has the issued advice values in physical high-bit-first order. -/
 theorem inputWords_clipped {h low r k w : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool) (i : Fin slice.length) (j : Fin w) :
     (Data.init (inputWords head v arcs covers start slice bits) : Data 1936).mem
       (inputClip h low r k w + i.val * w + j.val) =

@@ -51,7 +51,7 @@ theorem bankMatrix_ne_entry (rAdm rCartier : ℕ) (i : Fin 19) (k : Fin rCartier
 /-- The program is independent of the matrix dimension, the field and the input length. -/
 @[expose] def matrixCode (rAdm rCartier : ℕ) : TallyCode rAdm rCartier where
   branch := branchCode (bankMatrix rAdm rCartier)
-  size := (prepare.rename (bankMatrix rAdm rCartier)).size + 45
+  size := 69
   length := branchCode_length (bankMatrix rAdm rCartier)
 
 /-- Evaluate the diagonal entry of the selected product, allowing for the scan
@@ -65,15 +65,16 @@ time of the matrix table in addition to the field-tally clock. -/
   Ready mem :=
     Fits w (tcfg.tallyCfgPtr + 3) ∧ mem (tcfg.tallyCfgPtr + 3) = cfg ∧ Fits w (cfg + 8) ∧
     (∀ k < 9, mem (cfg + k) = (scanHeader s J tcfg.cABase (cfg + 9) b width j).getD k 0) ∧
-    Fits w d ∧ Fits w b ∧ Fits w (cfg + 9 + (tableWords rows b width).length) ∧
+    Fits w (cfg + 9 + (tableWords rows b width).length) ∧
     Fits w (tcfg.cABase + s * J) ∧
     (∀ k, ∀ hk : k < (tableWords rows b width).length,
       mem (cfg + 9 + k) = (tableWords rows b width)[k])
   weight := by
-    intro pc entryPc fuel budget program x t f value hPlaced hcfg hReady hJ hFit ht hClock hr next
-    obtain ⟨htop, hptr, hf, h, hd, hb, htab, hca, hread⟩ := hReady
+    intro pc entryPc fuel budget program x t f value hPlaced hcfg hReady _ hFit ht hClock hr next
+    obtain ⟨htop, hptr, hf, h, htab, hca, hread⟩ := hReady
+    rw [← nsmul_eq_mul]
     refine CompressorMatrix.branchCode_weight program x f value (bankMatrix rAdm rCartier)
-      rows j t (bankEntry rAdm rCartier) hPlaced hcfg htop hptr hf h hrows hJ hd hb
+      rows j t (bankEntry rAdm rCartier) hPlaced hcfg htop hptr hf h hrows
       htab hca hFit hread ht (bankMatrix_ne_entry rAdm rCartier) ?_ hr next
     have hscan := scanClock_le rows b J width (Nat.zero_lt_of_lt j.isLt) hrows.pos
     dsimp only [TallyData.matrix] at hClock
@@ -90,29 +91,16 @@ open LocalGuardTail Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 variable {s d w p : ℕ}
   (rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ)) (j : Fin d) (b width : ℕ)
 
-private theorem matrix_words_fit (inp : StaticRegionInput)
-    (hs : 0 < s) (hb : 0 < b) (hw : 0 < width)
-    (hc : Fits w (inp.cABase + s * inp.J)) (hbits : Fits w b)
-    (hf : Fits w (inp.topPtr +
-      (packStaticRegion ((matrix rows j b width).install inp)).rawWords.length)) :
-    let m := (matrix rows j b width).install inp
-    (∀ v ∈ m.scalars, Fits w v) ∧ (∀ v ∈ m.fieldTbl, Fits w v) := by
-  refine ⟨scanHeader_fits rows j hs hb hw hc
-    (hf.of_le ((matrix rows j b width).install inp).table_end) hbits, ?_⟩
-  exact fun _ hv => hbits.of_le ((le_one_of_mem_tableWords rows hv).trans hb)
-
 /-- Each read of the matrix tally is a read of the same installed static input. -/
 theorem matrix_valid
-    (hrows : TableFits rows b width) (hs : 0 < s) (hb : 0 < b)
-    (hbits : Fits w b) : (matrix rows j b width).Valid matrixCode w := by
+    (hrows : TableFits rows b width) :
+    (matrix rows j b width).Valid matrixCode w := by
   intro rA rC inp data out _ hCA hEnd
   refine ⟨matrixSpec (cfg := inp.scanBase) out.tcfg rows j hrows, rfl, rfl, ?_⟩
   intro mem h
   have ht : Fits w (inp.scanBase + 9 + (tableWords rows b width).length) :=
     hEnd.of_le data.table_end
-  have hd : Fits w d := (matrix_words_fit rows j b width inp hs hb hrows.pos hCA hbits hEnd).1 d
-    (by simp [install, matrix, scanHeader])
-  refine ⟨?_, h.tallyStored.2.2.2.1, ht.of_le (by omega), ?_, hd, hbits, ht, hCA, h.fieldTblMem⟩
+  refine ⟨?_, h.tallyStored.2.2.2.1, ht.of_le (by omega), ?_, ht, hCA, h.fieldTblMem⟩
   · change Fits w (inp.topPtr + 68 + 3)
     exact hEnd.of_le ((Nat.add_le_add_left (by decide : 68 + 3 ≤ 95) inp.topPtr).trans h.hdrEnd)
   · intro k hk
@@ -132,7 +120,6 @@ theorem matrix_supplied {K : Type} [Field K] [ScalarIndex K] [Fact p.Prime] {bud
     (hb : 9 + 31 * (tableWords rows w width).length ≤ budget) :
     Supplied K matrixCode p w budget := by
   have hs : 0 < ScalarIndex.size K := Nat.zero_lt_of_lt (ScalarIndex.number (0 : K)).isLt
-  have hfit : Fits w w := Nat.lt_two_pow_self
   have hpw := (Nat.clog_le_iff_le_pow Nat.one_lt_two).mp hp
   have hwidth := (Nat.clog_pos Nat.one_lt_two (Fact.out : p.Prime).one_lt).trans_le hp
   have hrows : TableFits rows w width := by
@@ -141,7 +128,7 @@ theorem matrix_supplied {K : Type} [Field K] [ScalarIndex K] [Fact p.Prime] {bud
     have he : e.val < (rows i).length := by rw [hlen]; exact e.isLt
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem he, Option.getD_some]
     exact (hbound _ _ (List.getElem_mem he) u v).trans_le hpw
-  refine ⟨matrix rows j w width, matrix_valid rows j w width hrows hs hw hfit, ?_, hred⟩
+  refine ⟨matrix rows j w width, matrix_valid rows j w width hrows, ?_, hred⟩
   refine ⟨Nat.zero_le _, hs, Nat.zero_le _, ?_, ?_, ?_, ?_⟩
   · intro J ca addr
     change 9 ≤ _
@@ -149,7 +136,8 @@ theorem matrix_supplied {K : Type} [Field K] [ScalarIndex K] [Fact p.Prime] {bud
   · simp only [matrix]
     omega
   · exact (Nat.le_add_left ..).trans hb
-  · exact fun inp hc hf _ => matrix_words_fit rows j w width inp hs hw hwidth hc hfit hf
+  · exact fun inp hc hf _ => scanWords_fit rows j hs hw hwidth hc
+      (hf.of_le ((matrix rows j w width).install inp).table_end)
 
 end TallyData
 

@@ -42,6 +42,13 @@ local notation "num" => input L
 local notation "outNum" => output L ports hn nl slots
 
 omit [Field K] in
+private theorem transport_packedWord {A : Type} (width : A → ℕ) {a b : A}
+    (h : a = b) (word : BitString (width a)) :
+    (⟨width b, h ▸ word⟩ : PreparedWord) = ⟨width a, word⟩ := by
+  cases h
+  rfl
+
+omit [Field K] in
 private theorem departure_value
     (a : ((Fin n × BitString r) × Fin (2 ^ p)) × Fin (2 ^ p))
     (v : (Fin n × BitString r) × Fin (2 ^ p)) (h : (P).Half v)
@@ -86,11 +93,11 @@ private theorem numbered_argument (v : Restored)
     transported e⟩ : PreparedWord) =
       ⟨N.width ((num).edges.symm ((num).edges e)), transported ((num).edges e)⟩
   rw [Equiv.piCongrLeft'_symm_apply]
-  exact ShrinkVertexStep.transport_packedWord N.width ((num).edges.symm_apply_apply e) _
+  exact transport_packedWord N.width ((num).edges.symm_apply_apply e) _
 
 private theorem input_site (u : NumberedPosition n (p + r)) :
-    (outNum).nodes.symm (vertices L ports hn nl slots u) = (num).nodes u := by
-  rw [vertices, Equiv.trans_apply, Equiv.symm_apply_apply]
+    (outNum).nodes.symm (vertices n p r u) = (num).nodes u := by
+  rw [← nodes_trans L ports hn nl slots, Equiv.trans_apply, Equiv.symm_apply_apply]
 
 omit [Field K] in
 private theorem routed_slot (a : Old) :
@@ -102,26 +109,26 @@ omit [Field K] in
 /-- The original outgoing child incidence reads the outgoing word of its restored port. -/
 theorem original_departure (u : NumberedPosition n (p + r)) (k : Fin (2 ^ p))
     (h : HiddenArguments (N := N) (hn := hn) (nl := nl) (slots := slots)
-      (vertices L ports hn nl slots u)) :
+      (vertices n p r u)) :
     let e := L.halfArc u (Sum.inl k)
-    (⟨N.width e, originalArguments L N hn nl slots (vertices L ports hn nl slots u) h e⟩ :
+    (⟨N.width e, originalArguments L N hn nl slots (vertices n p r u) h e⟩ :
         PreparedWord) = ⟨_, h.fst k⟩ := by
   intro e
-  have hit : oldSite ((num).edges e) = (outNum).nodes.symm (vertices L ports hn nl slots u) :=
+  have hit : oldSite ((num).edges e) = (outNum).nodes.symm (vertices n p r u) :=
     ((num).source_eq e).trans (input_site u).symm
-  exact (numbered_argument (vertices L ports hn nl slots u) h e).trans
+  exact (numbered_argument (vertices n p r u) h e).trans
     (departure_value ((num).edges e) _ h hit)
 
 omit [Field K] in
 /-- The original incoming child incidence reads the independently chosen incoming word. -/
 theorem original_arrival (u : NumberedPosition n (p + r)) (k : Fin (2 ^ p))
     (h : HiddenArguments (N := N) (hn := hn) (nl := nl) (slots := slots)
-      (vertices L ports hn nl slots u)) :
+      (vertices n p r u)) :
     let e := L.halfArc u (Sum.inr k)
-    (⟨N.width e, originalArguments L N hn nl slots (vertices L ports hn nl slots u) h e⟩ :
+    (⟨N.width e, originalArguments L N hn nl slots (vertices n p r u) h e⟩ :
         PreparedWord) = ⟨_, h.snd k⟩ := by
   intro e
-  let v := vertices L ports hn nl slots u
+  let v := vertices n p r u
   let dart : Old := ((u.fst, k), u.snd)
   have arrives : L.route e = dart := L.route.apply_symm_apply dart
   have dest : site (L.route e) = u := congrArg site arrives

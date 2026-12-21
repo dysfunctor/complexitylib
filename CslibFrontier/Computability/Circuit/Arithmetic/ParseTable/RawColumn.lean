@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.FieldTheory.Finite.LaurentGuesses
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.ColumnResources
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RawGraphEntry
 
@@ -22,7 +23,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-open FiniteField.Laurent
+open Cslib.ForMathlib.FiniteField.Laurent
 
 open CartierRow MvPolynomial
 

@@ -7,17 +7,23 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.PatchIncrements
-public import Mathlib.Analysis.Convex.Slope
+public import CslibFrontier.Foundations.Geometry.DiagonalRate
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.PatchIncrements
 
 /-!
 # From tangent prices to the Euclidean patch law
 
-For a finite configuration based at the origin, suppose that rescaled prices at interior
-points of radial segments converge to the Euclidean mean width on the translation space.
-The finite-step comparison and Gaussian increment limit bound the secant slopes from above;
-the tangent limit at the origin bounds them from below. Transport supplies continuity up to
+For a finite configuration containing zero, assume radial convexity. Suppose that rescaled
+prices along each radial segment, including at zero, converge to Euclidean mean width.
+The finite-step comparison and Gaussian increment limit bound the secant slopes from above.
+The tangent limit at the origin bounds them from below. Transport supplies continuity up to
 the boundary.
+
+## Main results
+
+* `Cslib.PartyTensor.SpectralSpace.delta_eq_meanWidth_of_patch_tangents` identifies
+  the diagonal rate on each finite configuration containing the origin.
 
 ## References
 
@@ -32,7 +38,7 @@ open scoped Topology NNReal
 
 namespace Cslib.PartyTensor.SpectralSpace
 
-variable {K Y : Type} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq Y]
+variable {K Y : Type*} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq Y]
   (S : SpectralSpace K Y) {k : ℕ}
 local notation "E" => EuclideanSpace ℝ (Fin k)
 
@@ -47,7 +53,7 @@ private theorem price_radial (V : Finset E) (e : E → Y) (t : ℝ) :
 
 omit [Infinite K] in
 /-- Transport gives continuity in the radial parameter, including the boundary of a patch. -/
-theorem continuousOn_delta_radial {C : Set E} (e : E → Y)
+private theorem continuousOn_delta_radial {C : Set E} (e : E → Y)
     (he : ∀ x ∈ C, ∀ y ∈ C, dist (e x) (e y) = dist x y) {V : Finset E}
     (hV : V.Nonempty) (hC : ∀ t ∈ Set.Icc (0 : ℝ) 1, ∀ v ∈ V, t • v ∈ C) :
     ContinuousOn (fun t : ℝ => S.delta (V.image (fun v => e (t • v)))) (Set.Icc 0 1) := by
@@ -120,8 +126,11 @@ theorem delta_eq_meanWidth_of_patch_tangents {C : Set E} (hC : Convex ℝ C) (e 
         (tendsto_id.mul_const (n : ℝ)).eventually_le_const (by simpa using ht.1)
       filter_upwards [Ioo_mem_nhdsGT (sub_pos.mpr ht.2),
         small.filter_mono nhdsWithin_le_nhds] with h hh hsmall
-      have hinc := S.delta_radial_sub_le_sum hC e he hV ht.1 hh.1.le (Nat.cast_nonneg n) hsmall
-        (hmem t ⟨ht.1.le, ht.2.le⟩)
+      have hsub : convexHull ℝ (↑(V.image (t • ·)) : Set E) ⊆ C :=
+        convexHull_min (by simpa [Set.subset_def] using hmem t ⟨ht.1.le, ht.2.le⟩) hC
+      have hinc := S.delta_radial_sub_le_sum e V (h := h) (M := n)
+        (fun x hx y hy => he x (hsub hx) y (hsub hy))
+        (by rw [segment_eq_Icc ht.1.le]; exact ⟨mul_nonneg hh.1.le (Nat.cast_nonneg n), hsmall⟩)
       have hsl := hc.slope_mono_adjacent (by simp : (0 : ℝ) ∈ Set.Icc 0 1)
         (show t + h ∈ Set.Icc 0 1 from ⟨(add_pos ht.1 hh.1).le, (lt_sub_iff_add_lt'.mp hh.2).le⟩)
         ht.1 (lt_add_of_pos_right _ hh.1)

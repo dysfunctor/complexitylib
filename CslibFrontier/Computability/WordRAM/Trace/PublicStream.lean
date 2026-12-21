@@ -150,7 +150,7 @@ theorem observed_writer (emit : EventOutput.Family) (addr : AddressFamily) (sel 
     (y : BitString (t * rowWidth r (busWidth r w s.pc t))) (z : JobPath r)
     (hz : observed emit addr sel cmp family alu w p t s advice xs y = some z)
     (n base input : ℕ) (m : ℕ → ℕ) (dst : Fin 23) (js : List (List Bool))
-    (hn : 4096 ≤ n) (hw : w ≠ 0) (hsep : input + 2 * t ≤ base)
+    (hn : 4096 ≤ n) (_hw : w ≠ 0) (hsep : input + 2 * t ≤ base)
     (hfit : Fits w (base + (t + 2) * (n / 8) + 1))
     (hmem : ∀ j < 2 * t, m (input + j) =
       (commandTape (physicalSlots emit addr sel cmp family alu w p t s advice xs y))[j]?.getD 0)
@@ -168,7 +168,7 @@ theorem observed_writer (emit : EventOutput.Family) (addr : AddressFamily) (sel 
     · exact ha
     · contradiction
   rw [observed_commands_of_slots emit addr sel cmp family alu w p t s advice xs y z hz] at hd
-  have h := writeTapeCode_readback w n base input slots m dst js hn hw
+  have h := writeTapeCode_readback w n base input slots m dst js hn
     (by simpa only [hlen] using hsep) (by simpa only [hlen] using hfit)
     (by simpa only [hlen] using hmem) hzero hd
   rw [hlen] at h

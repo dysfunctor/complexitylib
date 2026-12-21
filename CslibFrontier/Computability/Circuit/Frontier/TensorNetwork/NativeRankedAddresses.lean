@@ -7,6 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+import CslibFrontier.Computability.WordRAM.ExactNotation
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePlacementScans
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRankedChildArc
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcKeyCache
 import CslibFrontier.Computability.WordRAM.SymbolicExec

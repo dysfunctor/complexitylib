@@ -9,15 +9,26 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CompressorFieldBounds
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPhysicalEnergy
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkLocalExpansion
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGridNetwork
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VariableWidthNetwork
 
 /-!
 # Variable-width network expansion for a shrinking term
 
-Use the actual selected tensors on the padded graph. Every term simultaneously
-preserves its contribution to the contraction, meets the physical energy estimate,
-and satisfies a linear maximum-width bound.
+Choose directions, payloads and layouts before supplying any tensor coefficients.
+The resulting networks sum to the input contraction. Each network satisfies the
+physical energy estimate and a linear maximum-width bound.
+
+## Main definitions
+
+* `Geometry.PackedTerm.network` realizes local entries on the regularized graph.
+* `ShrinkGrid.SelectedGridTerm` records the chosen maps and their grid directions.
+* `ShrinkGrid.JointPayload` indexes the simultaneous choices over all motifs.
+
+## Main results
+
+* `ShrinkGrid.physical_children_widthOnly` uses the same nonempty index for all
+  networks with the prescribed widths.
 -/
 
 @[expose] public section
@@ -28,13 +39,18 @@ open Geometry SixPartyLayout Finset Compressor
 
 namespace Geometry
 
-variable {X T L K : Type} {d : ℕ} [AddGroup T] {G : Geometry X T L d}
+variable {X T L : Type} {K : Type*} {d : ℕ} [AddGroup T] {G : Geometry X T L d}
     [Fintype X] [Fintype T] [Fintype L]
+
+/-- Local tensor network on the actual regularized slots of a selected layout. -/
+abbrev OutputNetwork (G : Geometry X T L d) (first : Bool) (out : ℕ) (pad : Equiv.Perm T)
+    (K : Type*) := WidthNetwork (G.paddedEnd (out := out) pad first true)
+      (G.paddedEnd pad first false) K
 
 section
 
 variable [DecidableEq X] [DecidableEq T] [DecidableEq L]
-    {R : Type} [CommSemiring R] {first : Bool} {out : ℕ}
+    {R : Type*} [CommSemiring R] {first : Bool} {out : ℕ}
 
 /-- Fixed numerical and map data of one physical shrinking summand, with the
 actual incoming network and selected layout as indices. -/
@@ -56,8 +72,7 @@ variable {N : G.InputNetwork R} {next : Equiv.Perm T}
     (term : G.PackedTerm N first out next)
 
 /-- The local tensors on the actual regularized slots of this summand. -/
-def network : WidthNetwork (G.paddedEnd (out := out) next first true)
-    (G.paddedEnd next first false) R :=
+def network : G.OutputNetwork first out next R :=
   WidthNetwork.ofLocal (G.paddedWidth term.width)
     (packedTensor term.order N.width term.width term.kept_pos next
       (G.inputTensor N) term.entry)
@@ -65,11 +80,6 @@ def network : WidthNetwork (G.paddedEnd (out := out) next first true)
 end PackedTerm
 
 end
-
-/-- Local tensor network on the actual regularized slots of a selected layout. -/
-abbrev OutputNetwork (G : Geometry X T L d) (first : Bool) (out : ℕ) (pad : Equiv.Perm T)
-    (K : Type) := WidthNetwork (G.paddedEnd (out := out) pad first true)
-      (G.paddedEnd pad first false) K
 
 private theorem card_slots (pad : Equiv.Perm T) (first : Bool) (out : ℕ) :
     Fintype.card (G.PaddedSlot first out) = Fintype.card (Position X T L) * out := by
@@ -87,7 +97,7 @@ private theorem card_darts :
   ac_rfl
 
 /-- The physical energy estimate applies directly to the network stored for the term. -/
-theorem energy_term {ρ C : ℝ} {rate : ℚ} {A j : ℕ}
+private theorem energy_term {ρ C : ℝ} {rate : ℚ} {A j : ℕ}
     (bound : BundleOrder.PhysicalBound rate A ρ C d j) (O : G.BundleOrder)
     (pad : Equiv.Perm T) (N : G.InputNetwork K) (width : G.Motif → Supply → ℕ)
     (admit : ∀ m, admitsWidths rate A (O.demandAt N.width m) (width m))
@@ -104,7 +114,7 @@ end Geometry
 
 namespace ShrinkGrid
 
-variable {K X T L : Type} [Field K] [AddGroup T] {d : ℕ} {G : Geometry X T L d}
+variable {K : Type*} {X T L : Type} [CommSemiring K] [AddGroup T] {d : ℕ} {G : Geometry X T L d}
     [Fintype X] [Fintype T] [Fintype L] [DecidableEq X] [DecidableEq T] [DecidableEq L]
     (S : ShrinkGrid K)
 
@@ -138,6 +148,8 @@ abbrev JointPayload (O : G.BundleOrder) (w : Dart X T L d → ℕ)
   (m : G.Motif) → AdmittedPayload (O.demandAt w m) S.rate S.allowance
     (gridCopies (O.demandAt w m) S.resolution S.power) S.power (S.shape (z m)).bound
 
+variable [Nontrivial K]
+
 open scoped Classical in
 /-- Choose grid directions, legal payloads, layouts and child widths before seeing the
 input tensors. Every network with widths `w` expands over this same nonempty index. -/
@@ -165,8 +177,7 @@ theorem physical_children_widthOnly {j : ℕ} (O : G.BundleOrder)
   classical
   let old := O.demandAt w
   obtain ⟨z, direction, fits, h⟩ := expands.network
-  let I := (m : G.Motif) → AdmittedPayload (old m) S.rate S.allowance
-    (gridCopies (old m) S.resolution S.power) S.power (S.shape (z m)).bound
+  let I := S.JointPayload O w z
   let widths (i : I) (m : G.Motif) := (i m).width
   let first (i : I) := cheaperLayout (widths i)
   let keep (i : I) (e : Shared (first i)) : 0 < keptCount d (2 ^ j) (first i) e := by

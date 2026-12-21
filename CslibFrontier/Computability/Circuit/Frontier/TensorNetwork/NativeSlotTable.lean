@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePlacementScans
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSlotRecord
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeKeyRows
 import CslibFrontier.Computability.WordRAM.PreservesMask

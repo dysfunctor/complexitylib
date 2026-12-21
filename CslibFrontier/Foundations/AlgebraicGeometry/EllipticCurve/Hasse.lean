@@ -21,13 +21,14 @@ file proves the bound in odd characteristic and combines it with the two cases o
 two (`HasseCharTwoSupersingular` and `HasseCharTwoOrdinary`).
 
 Let `F` have odd characteristic, let `g = X³ + α X² + β X + γ` over `F` with `Δ ≠ 0`, and let
-`S = ∑ₓ χ(g(x))` (`WeierstrassCurve.cubicCharSum`). On the twist of `Y² = g(X)` over `F(T)`
-(`WeierstrassCurve.Manin.twist`), the Frobenius point `P₁ = (D T^q, D^((q+3)/2))` has height `q`
-and `P₁ - P₀` has height `q + 1 + S`, where `D = g(T)`. Since `d P₀ = 1`, Manin's discriminant
-bound `WeierstrassCurve.Manin.sq_le_of_d_eq_one` gives `S² ≤ 4 q`. Together with the point count
-`#E(F) = q + 1 + S` (`WeierstrassCurve.natCard_point_eq`) this is Hasse's bound. The argument is
-Manin's elementary proof [Manin1956]; the implementation notes of `ManinHeight` map its steps to
-this development.
+`S = ∑ₓ χ(g(x))` (`Cslib.ForMathlib.WeierstrassCurve.cubicCharSum`). On the twist of `Y² = g(X)`
+over `F(T)` (`Cslib.ForMathlib.WeierstrassCurve.Manin.twist`), the Frobenius point
+`P₁ = (D T^q, D^((q+3)/2))` has height `q` and `P₁ - P₀` has height `q + 1 + S`, where `D = g(T)`.
+Since `d P₀ = 1`, Manin's discriminant bound
+`Cslib.ForMathlib.WeierstrassCurve.Manin.sq_le_of_d_eq_one` gives `S² ≤ 4 q`. Together with the
+point count `#E(F) = q + 1 + S` (`Cslib.ForMathlib.WeierstrassCurve.natCard_point_eq`) this is
+Hasse's bound. The argument is Manin's elementary proof [Manin1956]; the implementation notes of
+`ManinHeight` map its steps to this development.
 
 The height of `P₁ - P₀` comes from the group law: `x(P₁ - P₀) / D = N / (T^q - T)²` with
 `N = D (D^m + 1)² - (α + T^q + T) (T^q - T)²` and `m = q / 2`. The exponent `1 + χ(g(c))` of
@@ -41,17 +42,17 @@ argument on an Artin–Schreier twist bounds both (Chahal, Soomro and Top
 
 ## Main definitions
 
-* `WeierstrassCurve.Manin.P₁`: the Frobenius point of the twist.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.P₁`: the Frobenius point of the twist.
 
 ## Main results
 
-* `WeierstrassCurve.Manin.d_P₁_sub_P₀`: `d (P₁ - P₀) = q + 1 + S`.
-* `WeierstrassCurve.cubicCharSum_sq_le`: `S² ≤ 4 q`.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.d_P₁_sub_P₀`: `d (P₁ - P₀) = q + 1 + S`.
+* `Cslib.ForMathlib.WeierstrassCurve.cubicCharSum_sq_le`: `S² ≤ 4 q`.
 * `Cslib.ForMathlib.WeierstrassCurve.hasse_bound`: `(#E(F) - (q + 1))² ≤ 4 q` for every elliptic
   curve over a finite field.
-* `WeierstrassCurve.abs_natCard_point_sub_le`: `|#E(F) - (q + 1)| ≤ 2 √q`.
-* `WeierstrassCurve.hasse_bound_zmod`: `p + 1 - 2 √p ≤ #E(ZMod p) ≤ p + 1 + 2 √p` for every
-  prime `p`.
+* `Cslib.ForMathlib.WeierstrassCurve.abs_natCard_point_sub_le`: `|#E(F) - (q + 1)| ≤ 2 √q`.
+* `Cslib.ForMathlib.WeierstrassCurve.hasse_bound_zmod`:
+  `p + 1 - 2 √p ≤ #E(ZMod p) ≤ p + 1 + 2 √p` for every prime `p`.
 
 ## References
 
@@ -69,7 +70,9 @@ noncomputable section
 
 open Polynomial
 
-namespace WeierstrassCurve.Manin
+namespace Cslib.ForMathlib.WeierstrassCurve.Manin
+
+open _root_.WeierstrassCurve Cslib.ForMathlib.WeierstrassCurve
 
 /-! ### Simple roots of the cubic -/
 
@@ -293,26 +296,23 @@ theorem d_P₁_sub_P₀ (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠
 
 end Frobenius
 
-end WeierstrassCurve.Manin
+end Cslib.ForMathlib.WeierstrassCurve.Manin
 
-namespace WeierstrassCurve
+namespace Cslib.ForMathlib.WeierstrassCurve
+
+open _root_.WeierstrassCurve
+open Manin (d_P₀ hasScaledBInvariants_twist sq_le_of_d_eq_one)
 
 /-- **Manin's bound** on the character sum: `S² ≤ 4 q` when `Y² = g(X)` is elliptic over a finite
 field of odd characteristic with `q` elements. -/
 theorem cubicCharSum_sq_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     (hF : ringChar F ≠ 2) {α β γ : F} (hΔ : (ofCubic α β γ).Δ ≠ 0) :
     cubicCharSum α β γ ^ 2 ≤ 4 * (Fintype.card F : ℤ) := by
-  have h := Manin.sq_le_of_d_eq_one (Manin.hasScaledBInvariants_twist α β γ) hΔ
-    (P := Manin.P₁ α β γ) (Manin.d_P₀ hΔ)
+  have h := sq_le_of_d_eq_one (hasScaledBInvariants_twist α β γ) hΔ
+    (P := Manin.P₁ α β γ) (d_P₀ hΔ)
   rw [Manin.d_P₁_sub_P₀ hF hΔ, Manin.d_P₁ hF hΔ, show (Fintype.card F + 1 + cubicCharSum α β γ -
     Fintype.card F - 1 : ℤ) = cubicCharSum α β γ by ring] at h
   exact h
-
-end WeierstrassCurve
-
-namespace Cslib.ForMathlib.WeierstrassCurve
-
-open _root_.WeierstrassCurve
 
 /-- **Hasse's bound**: an elliptic curve `E` over a finite field `F` with `q` elements has
 `(#E(F) - (q + 1))² ≤ 4 q`. -/
@@ -329,17 +329,13 @@ theorem hasse_bound {F : Type*} [Field F] [Fintype F] (W : WeierstrassCurve F) [
   · rw [natCard_point_eq hF W, add_sub_cancel_left]
     exact cubicCharSum_sq_le hF (Δ_ofCubic W (Ring.two_ne_zero hF) ▸ W.isUnit_Δ.ne_zero)
 
-end Cslib.ForMathlib.WeierstrassCurve
-
-namespace WeierstrassCurve
-
 /-- **Hasse's bound**, real form: `|#E(F) - (q + 1)| ≤ 2 √q`. -/
 theorem abs_natCard_point_sub_le {F : Type*} [Field F] [Fintype F] (W : WeierstrassCurve F)
     [W.IsElliptic] :
     |(Nat.card W.toAffine.Point : ℝ) - (Fintype.card F + 1)| ≤
       2 * Real.sqrt (Fintype.card F) := by
   have h : ((Nat.card W.toAffine.Point : ℝ) - (Fintype.card F + 1)) ^ 2 ≤
-      4 * Fintype.card F := mod_cast Cslib.ForMathlib.WeierstrassCurve.hasse_bound W
+      4 * Fintype.card F := mod_cast hasse_bound W
   calc |(Nat.card W.toAffine.Point : ℝ) - (Fintype.card F + 1)|
       ≤ Real.sqrt (4 * Fintype.card F) := Real.abs_le_sqrt h
     _ = 2 * Real.sqrt (Fintype.card F) := by
@@ -355,4 +351,4 @@ theorem hasse_bound_zmod {p : ℕ} [Fact p.Prime] (W : WeierstrassCurve (ZMod p)
   obtain ⟨h1, h2⟩ := abs_le.1 (ZMod.card p ▸ abs_natCard_point_sub_le W)
   exact ⟨by linarith, by linarith⟩
 
-end WeierstrassCurve
+end Cslib.ForMathlib.WeierstrassCurve

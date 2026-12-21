@@ -14,22 +14,26 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Random
 # Invertible submatrix-robust matrices
 
 The restriction of a uniform square matrix over a finite field `K` to any fixed block is uniform.
-Combining the finite-field rank tail `Matrix.card_rank_le_mul_lt` with the `1 / 4` density lower
-bound on invertible matrices `Matrix.card_matrix_le_four_mul_card_GL`, a union bound over all pairs
+Combining the finite-field rank tail `Cslib.ForMathlib.Matrix.card_rank_le_mul_lt` with the `1 / 4`
+density lower bound on invertible matrices
+`Cslib.ForMathlib.Matrix.card_matrix_le_four_mul_card_GL`, a union bound over all pairs
 of row and column sets yields an invertible matrix whose every square block has deficiency at most
 `t` whenever `16 * 2 ^ (2 * |ι|) ≤ |K| ^ ((t + 1) ^ 2)`.
 
 ## Main results
 
-* `Matrix.exists_bijective_submatrixRobust_of_pow_le`: invertible submatrix-robust matrices over
-  any finite field `K` whenever `16 * 2 ^ (2 * |ι|) ≤ |K| ^ ((t + 1) ^ 2)`.
-* `Matrix.exists_bijective_submatrixRobust`: invertible `n × n` binary matrices with square-block
-  deficiency at most `⌊√(2 n + 3)⌋` (equal to `⌈√(2 n + 4)⌉ - 1`).
+* `Cslib.ForMathlib.Matrix.exists_bijective_submatrixRobust_of_pow_le`: invertible
+  submatrix-robust matrices over any finite field `K` whenever
+  `16 * 2 ^ (2 * |ι|) ≤ |K| ^ ((t + 1) ^ 2)`.
+* `Cslib.ForMathlib.Matrix.exists_bijective_submatrixRobust`: invertible `n × n` binary matrices
+  with square-block deficiency at most `⌊√(2 n + 3)⌋` (equal to `⌈√(2 n + 4)⌉ - 1`).
 -/
 
 public section
 
-namespace Matrix
+open Matrix
+
+namespace Cslib.ForMathlib.Matrix
 
 open Finset
 
@@ -129,4 +133,4 @@ theorem exists_bijective_submatrixRobust (n : ℕ) :
   rw [Nat.succ_eq_add_one] at h
   exact Nat.pow_le_pow_right (by decide) (by omega)
 
-end Matrix
+end Cslib.ForMathlib.Matrix

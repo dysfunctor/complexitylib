@@ -4,15 +4,17 @@ Primary source: Venkatesan Guruswami, Atri Rudra, and Madhu Sudan, *Essential Co
 
 Snapshot verified against `origin/main` commit `582296583b79fff0908c7c4756e19d8457967b05` (`CslibFrontier/`, `CslibFrontierResults/`, and pinned upstream CSLib). Source inspection only; no Lean build was run. Every numbered body item (`C.S.I`), algorithm box (`Alg. C.S.I`), and end-of-chapter exercise (`Ex. C.N`) across Chapters 1–24 was verified directly against the 26 August 2025 PDF.
 
+The entries for Proposition 14.1.1 and Algorithm 14.1.1 and the counts below include a later update to the snapshot.
+
 ## Coverage summary by kind
 
 | Kind | Total | Formalizable | Covered | Partial | Source issue | Not located | Not reusable | Covered % (of formalizable) | Covered % (of total) | Not reusable % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 185 | 168 | 47 | 3 | 0 | 118 | 17 | 28.0% | 25.4% | 9.2% |
-| Theorem | 139 | 129 | 29 | 10 | 0 | 90 | 10 | 22.5% | 20.9% | 7.2% |
+| Definition | 185 | 168 | 48 | 3 | 0 | 117 | 17 | 28.6% | 25.9% | 9.2% |
+| Theorem | 139 | 129 | 30 | 10 | 0 | 89 | 10 | 23.3% | 21.6% | 7.2% |
 | Lemma | 119 | 95 | 22 | 4 | 0 | 69 | 24 | 23.2% | 18.5% | 20.2% |
 | Exercise | 353 | 240 | 9 | 2 | 0 | 229 | 113 | 3.8% | 2.5% | 32.0% |
-| **Total** | **796** | **632** | **107** | **19** | **0** | **506** | **164** | **16.9%** | **13.4%** | **20.6%** |
+| **Total** | **796** | **632** | **109** | **19** | **0** | **504** | **164** | **17.2%** | **13.7%** | **20.6%** |
 
 ### Rationale for non-reusable items
 
@@ -172,7 +174,7 @@ Of the 796 numbered items across Chapters 1–24, **164 (20.6%)** are classified
 | 3.1.11, Lemma 3.1.11 (Law of total probability for two events A and B) | Lemma | 58 / 73 | **Not reusable.** Elementary law of total probability; already standard in Mathlib. |
 | 3.1.12, Theorem 3.1.12 (Multiplicative Chernoff bound) | Theorem | 59 / 74 | **Covered.** `Cslib.Probability.PMF.pi_sum_abs_sub_mean_ge_mul`, `Cslib.Probability.PMF.pi_sum_ge_one_add_mul_of_le_one`, and `Cslib.Probability.PMF.pi_sum_le_one_sub_mul` in [Chernoff.lean](../CslibFrontier/Probability/Chernoff.lean). |
 | 3.1.13, Lemma 3.1.13 (Uniform distribution on a Cartesian product equals product of uniform distributions) | Lemma | 59 / 74 | **Not reusable.** Trivial product-of-uniform-distributions identity (`U_{D_1 × ... × D_m} = U_{D_1} × ... × U_{D_m}`); already standard in Mathlib. |
-| 3.1.14, Lemma 3.1.14 (Uniformity of m · G over F_q^n for nonzero m and uniform random matrix G) | Lemma | 59 / 74 | **Covered.** `Cslib.BitString.LinearHash.uniform_hash_nonzero` in [LinearHash.lean](../CslibFrontier/Probability/BitString/LinearHash.lean) and `Cslib.Code.card_filter_vecMul_eq_mul_two_pow` in [RandomLinear.lean](../CslibFrontier/Foundations/Data/Code/RandomLinear.lean). |
+| 3.1.14, Lemma 3.1.14 (Uniformity of m · G over F_q^n for nonzero m and uniform random matrix G) | Lemma | 59 / 74 | **Covered.** `Cslib.BitString.LinearHash.uniform_hash_nonzero` in [LinearHash.lean](../CslibFrontier/Probability/BitString/LinearHash.lean) and `Cslib.Code.card_filter_vecMul_eq_mul_card_pow` in [RandomLinear.lean](../CslibFrontier/Foundations/Data/Code/RandomLinear.lean). |
 | 3.3.1, Definition 3.3.1 (q-ary entropy function H_q(x)) | Definition | 61 / 76 | **Covered.** `Cslib.sum_choose_mul_pow_le_exp_mul_qaryEntropy` and `Cslib.qaryEntropy_le_log` in [Entropy.lean](../CslibFrontier/Foundations/Data/Nat/Choose/Entropy.lean). |
 | 3.3.2, Definition 3.3.2 (Volume of a Hamming ball Vol_q(r, n)) | Definition | 62 / 77 | **Covered.** `Cslib.Code.card_filter_hammingDist_le_eq_sum` in [HammingBound.lean](../CslibFrontier/Foundations/Data/Code/HammingBound.lean). |
 | 3.3.3, Proposition 3.3.3 (Hamming ball volume entropy bounds Vol_q(pn, n) ≤ q^{H_q(p) n}) | Theorem | 62 / 77 | **Covered.** `Cslib.Code.card_filter_hammingDist_le_le_exp_mul_qaryEntropy` in [BallVolume.lean](../CslibFrontier/Foundations/Data/Code/BallVolume.lean) and `Cslib.sum_choose_mul_pow_le_exp_mul_qaryEntropy` / `Cslib.exp_mul_qaryEntropy_le_succ_mul_choose_mul_pow` in [Entropy.lean](../CslibFrontier/Foundations/Data/Nat/Choose/Entropy.lean) (explicitly citing GRS Proposition 3.3.3). |
@@ -585,8 +587,8 @@ Of the 796 numbered items across Chapters 1–24, **164 (20.6%)** are classified
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
-| 14.1.1, Proposition 14.1.1 (Naive concatenated decoder corrects fewer than Dd/4 errors) | Theorem | 290 / 305 | **Not located.** Not located in `CslibFrontier/Foundations/Data/Code/` or neighboring modules on this snapshot. |
-| Algorithm 14.1.1, Algorithm 14.1.1 (Natural Decoder for C out ◦C in ¢ £ ¤N ¡) | Definition | 291 / 306 | **Not located.** Not located in `CslibFrontier/Foundations/Data/Code/` or neighboring modules on this snapshot. |
+| 14.1.1, Proposition 14.1.1 (Naive concatenated decoder corrects fewer than Dd/4 errors) | Theorem | 290 / 305 | **Covered.** `Cslib.Code.hardDecision_decode_eq` in [HardDecision.lean](../CslibFrontier/Foundations/Data/Code/HardDecision.lean) bounds incorrect inner decisions by re-encoding. This avoids counting every changed block as a wrong decision in the proof on pp. 290–291. |
+| Algorithm 14.1.1, Algorithm 14.1.1 (Natural decoder for concatenated codes) | Definition | 291 / 306 | **Covered.** The conclusion of [`Cslib.Code.hardDecision_decode_eq`](../CslibFrontier/Foundations/Data/Code/HardDecision.lean) applies the supplied outer decoder to the nearest inner symbol of each block. It expresses the algorithm inline and makes no running time claim. |
 | 14.1.2, Theorem 14.1.2 (Explicit linear code on Zyablov bound decodable up to a fourth of Zyablov distance) | Theorem | 291 / 306 | **Not located.** Not located in `CslibFrontier/Foundations/Data/Code/` or neighboring modules on this snapshot. |
 | 14.2.1, Theorem 14.2.1 (RS unique decoding of e < (N − K + 1)/2 errors or s < N − K + 1 erasures in O(N^3) time) | Theorem | 292 / 307 | **Not located.** Not located in `CslibFrontier/Foundations/Data/Code/` or neighboring modules on this snapshot. |
 | 14.2.2, Theorem 14.2.2 (RS errors-and-erasures decoding for 2e + s < N − K + 1 in O(N^3) time) | Theorem | 292 / 307 | **Not located.** Not located in `CslibFrontier/Foundations/Data/Code/` or neighboring modules on this snapshot. |

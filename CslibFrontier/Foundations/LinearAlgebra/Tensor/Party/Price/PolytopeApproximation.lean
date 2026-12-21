@@ -7,10 +7,15 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Analysis.Convex.TriangleSupportDensity
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.TriangleWidth
-public import Mathlib.Analysis.LocallyConvex.Separation
-public import Mathlib.Analysis.InnerProductSpace.Dual
+public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Geometry.DiagonalRate
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
+public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
+import CslibFrontier.Foundations.Analysis.Convex.TriangleSupportDensity
+import CslibFrontier.Foundations.Geometry.MeanWidthSupport
+import CslibFrontier.Foundations.Geometry.SegmentWidth
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ConvexHull
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.TriangleWidth
 
 /-!
 # Uniform support estimates for spectral diagonals
@@ -18,6 +23,15 @@ public import Mathlib.Analysis.InnerProductSpace.Dual
 The support function compares finite convex hulls by separation. A cube built from the
 coordinate segments converts a uniform error on the sphere into a bound for the diagonal
 price and the Gaussian mean width, independent of the number of vertices.
+
+Approximating a support function by a signed sum of triangle supports makes this
+error arbitrarily small. Positive and negative coefficients give two ordinary
+Minkowski sums, whose exact price increments are already known.
+
+## Main results
+
+* `delta_eq_meanWidth_of_subadditive` identifies a subadditive diagonal price
+  on an isometric Euclidean flat with Gaussian mean width.
 
 ## References
 
@@ -27,7 +41,7 @@ price and the Gaussian mean width, independent of the number of vertices.
 
 public section
 
-open Finset MeasureTheory ProbabilityTheory Real
+open Finset Real
 open scoped RealInnerProductSpace Pointwise
 
 namespace Cslib.DiagonalRate
@@ -35,29 +49,6 @@ namespace Cslib.DiagonalRate
 variable {k : ℕ}
 
 local notation "E" => EuclideanSpace ℝ (Fin k)
-
-/-- Domination of support functions puts every vertex inside the larger convex hull. -/
-theorem subset_convexHull_of_polytopeSupport_le {A B : Finset E} (hA : A.Nonempty)
-    (hB : B.Nonempty) (h : ∀ g, polytopeSupport hA g ≤ polytopeSupport hB g) :
-    (A : Set E) ⊆ convexHull ℝ (B : Set E) := by
-  intro x hx
-  by_contra hnot
-  obtain ⟨f, t, ht, hx'⟩ := geometric_hahn_banach_closed_point (convex_convexHull ℝ _)
-    ((finite_toSet B).isCompact_convexHull ℝ).isClosed hnot
-  let g := (InnerProductSpace.toDual ℝ E).symm f
-  have hg (v : E) : ⟪v, g⟫ = f v := (real_inner_comm ..).trans InnerProductSpace.toDual_symm_apply
-  have hsmall : polytopeSupport hB g ≤ t := sup'_le _ _ fun v hv =>
-    (hg v).le.trans (ht v (subset_convexHull ℝ _ hv)).le
-  have hbig : f x ≤ polytopeSupport hA g := (hg x).symm.le.trans (le_sup' (fun v => ⟪v, g⟫) hx)
-  exact hx'.not_ge (hbig.trans ((h g).trans hsmall))
-
-/-- Gaussian mean width is monotone in the support function. -/
-theorem meanWidth_le_of_polytopeSupport_le {A B : Finset E} (hA : A.Nonempty)
-    (hB : B.Nonempty) (h : ∀ g, polytopeSupport hA g ≤ polytopeSupport hB g) :
-    meanWidth A ≤ meanWidth B := by
-  simp only [meanWidth, dite_eq_left hA, dite_eq_left hB]
-  exact mul_le_mul_of_nonneg_left (integral_mono (integrable_support hA) (integrable_support hB) h)
-    (sqrt_nonneg _)
 
 private theorem polytopeSupport_sum_triangles {ι : Type*} (F : Finset ι) (a b c : ι → E) (g : E) :
     polytopeSupport (triangleSum_nonempty F a b c) g =
@@ -100,16 +91,16 @@ end Cslib.DiagonalRate
 
 namespace Cslib.PartyTensor.SpectralSpace
 
-open SubspaceExpr Cslib.DiagonalRate
+open Cslib.DiagonalRate
 
-variable {K Y : Type} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq Y]
+variable {K Y : Type*} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq Y]
   (S : SpectralSpace K Y) {k : ℕ}
 
 local notation "E" => EuclideanSpace ℝ (Fin k)
 
 /-- Uniform support error on the unit sphere bounds both diagonal-price and Gaussian-width
 errors by the width of a coordinate cube of radius `ε`. The factor depends only on dimension. -/
-theorem abs_sub_le_of_uniform_polytopeSupport (e : E → Y) (he : Isometry e)
+private theorem abs_sub_le_of_uniform_polytopeSupport (e : E → Y) (he : Isometry e)
     (hadd : ∀ {A B : Finset E}, A.Nonempty → B.Nonempty →
       S.delta ((A + B).image e) ≤ S.delta (A.image e) + S.delta (B.image e))
     {A B : Finset E} (hA : A.Nonempty) (hB : B.Nonempty) {ε : ℝ} (hε : 0 ≤ ε)
@@ -148,7 +139,7 @@ theorem abs_sub_le_of_uniform_polytopeSupport (e : E → Y) (he : Isometry e)
     have hcomp (g : E) : polytopeSupport hU g ≤ polytopeSupport (hV.add hQ) g := by
       rw [polytopeSupport_add hV hQ]
       exact (polytopeSupport_le_of_unit hU hV hv g).trans (add_le_add_right (hs g) _)
-    have hp := S.delta_image_le_of_subset_convexHull e he
+    have hp := S.delta_image_le_of_subset_convexHull e (fun _ _ _ _ => he.dist_eq _ _)
       (subset_convexHull_of_polytopeSupport_le hU (hV.add hQ) hcomp)
     have hm := meanWidth_le_of_polytopeSupport_le hU (hV.add hQ) hcomp
     rw [S.delta_image_add_sum_triangles e he hadd univ (fun i => -w i) w w hV, hw] at hp
@@ -160,20 +151,20 @@ theorem abs_sub_le_of_uniform_polytopeSupport (e : E → Y) (he : Isometry e)
   exact ⟨⟨hab.1, hba.1⟩, hab.2, hba.2⟩
 
 open Filter Topology in
-/-- For a finite polytope on a homogeneous convex spectral flat, uniform approximation of its
-support by signed linear combinations of triangle supports identifies its diagonal rate. -/
-theorem delta_eq_meanWidth_of_triangle_approximation (e : E → Y) (he : Isometry e)
-    (C : SiteCone Y) (hhom : S.HasHomogeneousPrice C) (hconv : S.HasConvexPrice C)
-    (hdouble : ∀ x, C.dil 2 (e x) = e ((2 : ℝ) • x))
-    (hmid : ∀ x y, C.geo (e x) (e y) (1 / 2) = e ((1 / 2 : ℝ) • (x + y)))
-    {V : Finset E} (hV : V.Nonempty)
-    (happrox : ∀ ε : ℝ, 0 < ε → ∃ (n : ℕ) (t : Fin n → ℝ) (a b c : Fin n → E),
-      ∀ g : E, ‖g‖ = 1 → |polytopeSupport hV g -
-        ∑ i, t i * max ⟪a i, g⟫ (max ⟪b i, g⟫ ⟪c i, g⟫)| ≤ ε) :
-    S.delta (V.image e) = meanWidth V := by
-  have hadd {A B : Finset E} := S.delta_image_add_le e C hhom hconv hdouble hmid (A := A) (B := B)
+/-- A spectral diagonal price that is subadditive for Minkowski sums on an
+isometrically embedded Euclidean space agrees there with Gaussian mean width. -/
+theorem delta_eq_meanWidth_of_subadditive (e : E → Y) (he : Isometry e)
+    (hadd : ∀ {A B : Finset E}, A.Nonempty → B.Nonempty →
+      S.delta ((A + B).image e) ≤ S.delta (A.image e) + S.delta (B.image e))
+    (V : Finset E) : S.delta (V.image e) = meanWidth V := by
+  rcases V.eq_empty_or_nonempty with rfl | hV
+  · simp [S.delta_empty, meanWidth]
+  let f : C(Metric.sphere (0 : E) 1, ℝ) := ⟨fun u => polytopeSupport hV u, by
+    apply Continuous.finset_sup'_apply hV
+    intro i _
+    fun_prop⟩
   have hbound (ε : ℝ) (hε : 0 < ε) : |S.delta (V.image e) - meanWidth V| ≤ 4 * k * ε := by
-    obtain ⟨n, t, a, b, c, h⟩ := happrox ε hε
+    obtain ⟨n, t, a, b, c, h⟩ := TriangleSupport.exists_sum_triangles_approx f hε
     let pos (i : Fin n) := max (t i) 0
     let neg (i : Fin n) := max (-t i) 0
     let P (s : Fin n → ℝ) := ∑ i, ({s i • a i, s i • b i, s i • c i} : Finset E)
@@ -187,13 +178,12 @@ theorem delta_eq_meanWidth_of_triangle_approximation (e : E → Y) (he : Isometr
       rw [hs pos (fun _ => le_max_right ..), hs neg (fun _ => le_max_right ..), ← sum_sub_distrib]
       apply sum_congr rfl
       intro i _
-      rw [← sub_mul]
-      congr 1
-      simp only [pos, neg]
-      grind
+      simp only [pos, neg, ← sub_mul, max_zero_sub_max_neg_zero_eq_self]
     have hclose (g : E) (hg : ‖g‖ = 1) :
         |polytopeSupport (hV.add (hn neg)) g - polytopeSupport (hn pos) g| ≤ ε := by
-      have hh := h g hg
+      have hh : |polytopeSupport hV g -
+          ∑ i, t i * max ⟪a i, g⟫ (max ⟪b i, g⟫ ⟪c i, g⟫)| ≤ ε :=
+        (h ⟨g, mem_sphere_zero_iff_norm.mpr hg⟩).le
       rw [← hdiff g] at hh
       rwa [polytopeSupport_add hV (hn neg), add_sub_assoc, ← neg_sub, ← sub_eq_add_neg]
     obtain ⟨hp, hw⟩ := S.abs_sub_le_of_uniform_polytopeSupport e he hadd
@@ -214,22 +204,5 @@ theorem delta_eq_meanWidth_of_triangle_approximation (e : E → Y) (he : Isometr
     simpa using h.const_mul (4 * (k : ℝ))
   exact sub_eq_zero.mp (abs_nonpos_iff.mp (ge_of_tendsto lim
     (eventually_mem_nhdsWithin.mono hbound)))
-
-/-- The diagonal rate on every finite polytope in a homogeneous convex Euclidean flat is
-its normalized Gaussian mean width. The cone placement preserves coordinate midpoints
-and doubling in the flat. -/
-theorem delta_eq_meanWidth_of_homogeneous_flat (e : E → Y) (he : Isometry e)
-    (C : SiteCone Y) (hhom : S.HasHomogeneousPrice C) (hconv : S.HasConvexPrice C)
-    (hdouble : ∀ x, C.dil 2 (e x) = e ((2 : ℝ) • x))
-    (hmid : ∀ x y, C.geo (e x) (e y) (1 / 2) = e ((1 / 2 : ℝ) • (x + y)))
-    {V : Finset E} (hV : V.Nonempty) : S.delta (V.image e) = meanWidth V := by
-  apply S.delta_eq_meanWidth_of_triangle_approximation e he C hhom hconv hdouble hmid hV
-  intro ε hε
-  let f : C(Metric.sphere (0 : E) 1, ℝ) := ⟨fun u => polytopeSupport hV u, by
-    apply Continuous.finset_sup'_apply hV
-    intro i _
-    fun_prop⟩
-  obtain ⟨n, t, a, b, c, h⟩ := TriangleSupport.exists_sum_triangles_approx f hε
-  exact ⟨n, t, a, b, c, fun g hg => (h ⟨g, mem_sphere_zero_iff_norm.mpr hg⟩).le⟩
 
 end Cslib.PartyTensor.SpectralSpace

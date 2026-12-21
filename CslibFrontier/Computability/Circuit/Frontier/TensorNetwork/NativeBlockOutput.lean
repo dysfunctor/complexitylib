@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMatchedWidths
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeShrinkingBlock
 
 /-!
@@ -61,16 +62,18 @@ private theorem tape_bounds (hist : ShrinkVertexHistory port suffix js A Z)
   | @cons n j js _ _ _ step after ih =>
     obtain ⟨term, _, _, grid, head, tail⟩ := matched
     let W := (R + 1) * S.fieldFactor
-    have grow : W + 1 ≤ (S.fieldFactor + 1) * (R + 1) := fieldWidth_succ_le le_rfl
+    have grow : W + 1 ≤ (S.fieldFactor + 1) * (R + 1) := by
+      rw [Nat.succ_mul, Nat.mul_comm S.fieldFactor]
+      exact Nat.add_le_add_left (Nat.succ_pos R) _
     obtain ⟨surviving, guesses⟩ := ih _ M _ tail W
-      (NativeGraphAdmission.selected_output_le step N term grid bounded)
+      (ShrinkVertexStep.selected_output_le step N term grid bounded)
     have later := Nat.mul_le_mul_left ((S.fieldFactor + 1) ^ js.length) grow
     rw [List.length_cons, pow_succ, Nat.mul_assoc]
     refine ⟨fun e => (surviving e).trans later, fun a => ?_⟩
     refine Fin.addCases (fun b c => ?_) (fun b c => (guesses b c).trans later) a
     have eq := head b (supplyOrder c)
     rw [Equiv.symm_apply_apply] at eq
-    have cap := NativeGraphAdmission.selected_supply_le step N term grid bounded
+    have cap := ShrinkVertexStep.selected_supply_le step N term grid bounded
       (step.motifAt b) (supplyOrder c)
     rw [grid.width_eq] at cap
     have one := Nat.pow_pos (Nat.succ_pos S.fieldFactor) (n := js.length)

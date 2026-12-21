@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPieceOffsets
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePieceTable
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
@@ -63,7 +64,7 @@ theorem PieceImage.congr_prefix {K : Type} {n j r out : ℕ}
   refine ⟨image.before, ?_, ?_⟩
   · intro v k
     have bound := Nat.mul_le_mul_right (bundleStride j) v.isLt
-    rw [Nat.succ_mul, step.bundle_table_size] at bound
+    rw [Nat.succ_mul, bundle_table_size n j r] at bound
     exact (keep _ (by have := k.isLt; have := image.before; omega)).trans (image.ordered v k)
   · intro b i
     dsimp only
@@ -129,7 +130,7 @@ theorem exists_builder : ∃ (k C : ℕ) (program : Code .exact (NativeOrdered.R
   refine ⟨k, C, NativeOrdered.followedBy order code, ?_⟩
   intro K n j r out w base wb W A B T step N mem src count q table dst O hm alloc graph
     low widths bounded fit span room stride four
-  have layout : count * (4 * q) = src := step.bundle_table_size
+  have layout : count * (4 * q) = src := bundle_table_size n j r
   have baseLe : base ≤ dst := by dsimp only [dst, table]; omega
   have countLe : count ≤ dst := by dsimp only [dst, table]; omega
   have before := room.of_le (Nat.le_add_right dst _)
@@ -159,7 +160,7 @@ theorem exists_builder : ∃ (k C : ℕ) (program : Code .exact (NativeOrdered.R
     ((frame _ (.inl (hh.trans_le baseLe))).trans (old _ hh)), ?_, ?_⟩
   · intro v k
     have room := Nat.mul_le_mul_right (bundleStride j) v.isLt
-    rw [Nat.succ_mul, step.bundle_table_size] at room
+    rw [Nat.succ_mul, bundle_table_size n j r] at room
     have beforeTable : table + (v.val * bundleStride j + k.val) < dst := by
       have := k.isLt
       unfold dst

@@ -7,7 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPieceOffsets
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeShrinkData
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedABSource
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedCDSource
 
@@ -26,6 +28,8 @@ Every prepared word of a selected shrinking summand is read by the pieces of its
 -/
 
 @[expose] public section
+
+open Cslib.ForMathlib.Fin
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
@@ -56,15 +60,6 @@ theorem drop_take_ofFn_const {u c : ℕ} (g : BitString (∑ _ : Fin u, c)) (i :
     ((List.ofFn g).drop (i.val * c)).take c = List.ofFn (sliceFields (fun _ => c) g i) := by
   simpa [sliceAtWidth, Packing.offset_id_eq_sum] using
     (ofFn_sliceAtWidth (fun _ : Fin u => c) rfl g i).symm
-
-/-- The native copy-major target is the padded old demand. -/
-theorem ofFn_frameTarget {K : Type} (S : ShrinkGrid K) {u : ℕ} (old : Demand → ℕ)
-    (z : Demand → Fin (S.resolution + 1))
-    (p : Party) (x : BitString (targetWidth old p)) :
-    List.ofFn (S.frameTarget (u := u) old z p x) =
-      List.ofFn (BitString.zeroExtend
-        (d' := ∑ _ : Fin u, targetWidth (fun e => S.power * (z e).val) p) x) := by
-  rw [S.frameTarget_eq_pad, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
 
 end Lists
 
@@ -195,12 +190,17 @@ theorem read_baseHalf' (key : step.Records v) (u : {u // step.place u = v})
   exact step.read_baseHalf N term S grid v O z bits u s
 
 /-- A prepared word present at a key is its source word. -/
+theorem sourceWord_of_record {key : step.Records v} {w : PreparedWord}
+    (h : (eval).prepare v z bits key = some w) :
+    (eval).sourceWord v z bits key = w := by
+  unfold PreparedContraction.sourceWord
+  rw [h, Option.getD_some]
+
+/-- A prepared word present at a key is its source word. -/
 theorem sourceWord_of_prepare {key : step.Records v} {w : PreparedWord}
     (h : step.prepareWord N term v S grid z bits key = some w) :
     (eval).sourceWord v z bits key = w := by
-  unfold PreparedContraction.sourceWord
-  change (step.prepareWord N term v S grid z bits key).getD _ = _
-  rw [h, Option.getD_some]
+  exact step.sourceWord_of_record N term S grid v z bits (key := key) (w := w) h
 
 theorem readAll_zero_resolve (w : ℕ) :
     Src.readAll env ((Piece.zero w).resolve fields) = List.replicate w false :=
@@ -288,9 +288,11 @@ theorem read_demandRecord :
       List.ofFn ((eval).sourceWord v z bits (step.partyKey v m (.inr (.inl ())))).2 := by
   rw [recordPieces_demand, read_demandPieces,
     ofFn_snd_of_eq (step.sourceWord_of_prepare N term S grid v z bits
-      (step.prepareWord_demand N term v S grid z bits m)),
-    ofFn_frameTarget, ofFn_zeroExtend (grid.fits m.motif m.party)]
-  rfl
+      (step.prepareWord_demand N term v S grid z bits m))]
+  dsimp only
+  have fit := grid.fits m.motif m.party
+  simp only [demandPad, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] at fit ⊢
+  exact (ofFn_zeroExtend fit _).symm
 
 /-- An incident supply of a local map reads its supply word. -/
 theorem read_supplyPieces (e : Incident m.party) :
@@ -306,10 +308,10 @@ theorem read_supplyPieces (e : Incident m.party) :
   · rename_i shared
     rw [readAll_fieldSrc, List.flatMap_cons, List.flatMap_nil, List.append_nil,
       Piece.readAll_slice, List.drop_zero, flatMap_ofFn]
-    let widths := fun i => Fin.balancedBlockSize (term.width m.motif e.val)
+    let widths := fun i => balancedBlockSize (term.width m.motif e.val)
       (keptCount (2 ^ j) out step.layout e.val) i
     have hsum : ∑ i, widths i = term.width m.motif e.val :=
-      Fin.sum_balancedBlockSize _ (term.kept_pos ⟨e.val, shared⟩)
+      sum_balancedBlockSize _ (term.kept_pos ⟨e.val, shared⟩)
     have pieces : (List.ofFn fun i => Src.readAll env (baseField fields
         (O.order (step.incidentSlotKey v (step.geometry.mapPiece next
           (step.outputNumbering.nodes.symm v) m e i))).val)) =
@@ -319,7 +321,7 @@ theorem read_supplyPieces (e : Incident m.party) :
       refine (step.read_baseRecv' N term S grid v O z bits
         (step.incidentSlotKey v (step.geometry.mapPiece next (step.outputNumbering.nodes.symm v)
           m e i)) _ rfl).trans ?_
-      have word := step.sourceWord_of_prepare N term S grid v z bits
+      have word := step.sourceWord_of_record N term S grid v z bits
         (step.prepare_mapPieceChild N term S grid v z bits m e i)
       have cut := step.geometry.localMapInput_mapPiece next (step.outputNumbering.nodes.symm v)
         m e i term.width term.kept_pos
@@ -376,8 +378,8 @@ theorem read_oldOut (u : {u // step.place u = v}) :
   rw [readAll_fieldSrc, flatMap_ofFn, levelRec]
   refine congrArg List.flatten (congrArg List.ofFn (funext fun i => ?_))
   rw [resolve_halfPiece, readAll_halfPiece]
-  exact (ofFn_snd_of_eq (step.sourceWord_of_prepare N term S grid v z bits
-    (step.prepare_oldHalf N term S grid v u (finSumFinEquiv.symm i) z bits))).symm.trans
+  exact (ofFn_snd_of_eq (step.sourceWord_of_record N term S grid v z bits
+    ((step.originalPorts N term S grid).read_at v z bits u (finSumFinEquiv.symm i)))).symm.trans
     (ofFn_snd_of_eq (step.sourceWord_half N term S grid v z bits u _))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

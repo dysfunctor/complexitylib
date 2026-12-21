@@ -261,7 +261,7 @@ private theorem push_wire_natAdd {s : DagState} (hV : s.Valid) (m n : ℕ) :
 private theorem push_wire_rowPins {s : DagState} (hV : s.Valid) (a b t : ℕ) :
     let res := s.push (.wire (t * a + t * b) (t * (a + b)) (DagWires.rowPinsExpr a b t))
     s.Extends res.1 ∧ res.1.Valid ∧
-      res.1.Has res.2 (Circuit.wiring signature (rowPins a b t)) :=
+      res.1.Has res.2 (Circuit.wiring signature (Circuit.rowPins a b t)) :=
   push_with_extension <| push_wire_of_realizes hV (DagWires.rowPinsExpr a b t) _
     (Dag.realizes_rowPins (push_getElem?_self _ _))
 

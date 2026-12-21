@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeJobColumnGuess
+import all CslibFrontier.Computability.WordRAM.Trace.NativeJobMass
 import all CslibFrontier.Computability.WordRAM.Trace.NativeJobPrefix
 import all CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords
 
@@ -216,7 +217,7 @@ theorem native_job_column_count {reserved clock U cap : ℕ}
   refine (nativeJobs_sum_uniform_prefix state hExec hContains
     (fun raw _ => (hState raw).1.trans hBudget) hDepth hLaw hCard observe
     (contribution param hH hb hL weight) ?_).trans (sum_contribution param hH hb hL weight)
-  intro raw _
+  intro raw
   obtain ⟨hTime, hVerdict, hZero, hRegs, hPrepared⟩ := hState raw
   let left := (state raw).2
   let y := (state raw).1

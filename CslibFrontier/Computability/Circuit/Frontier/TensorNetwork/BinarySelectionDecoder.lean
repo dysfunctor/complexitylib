@@ -12,96 +12,64 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkG
 
 /-!
 # Decoding a shrinking tape followed by its dependent refresh indices
+
+A raw refresh array is accepted exactly when each block passes its own legality test.
+Pairing this decoder with a shrinking prefix selects the correct test for the suffix.
+For finite tapes the accepted indices can be summed by giving rejected tapes weight zero.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking
 
 open PortRefresh RotationMap
 
-/-- A partial decoder accepts precisely the written tapes, each at a unique index. -/
-structure SelectionDecoder (Tape I : Type) where
-  write : I → Tape
-  read : Tape → Option I
-  read_write (i) : read (write i) = some i
-  write_read (t i) : read t = some i → write i = t
-
 namespace SelectionDecoder
 
-variable {W V I : Type}
-
-theorem read_eq_some (a : SelectionDecoder W I) (w : W) (i : I) :
-    a.read w = some i ↔ a.write i = w := ⟨a.write_read _ _, fun h => h ▸ a.read_write i⟩
-
 /-- Summing over all candidate tapes counts each index once when rejected tapes contribute zero. -/
-theorem sum_read {K : Type} [AddCommMonoid K] [Fintype I] [Fintype W]
+theorem sum_read {W I K : Type*} [AddCommMonoid K] [Fintype I] [Fintype W]
     (a : SelectionDecoder W I) (f : I → K) : ∑ i, f i = ∑ w, (a.read w).elim 0 f := by
-  have inj : Function.Injective a.write := fun i j eq =>
-    Option.some.inj ((a.read_write i).symm.trans ((congrArg a.read eq).trans (a.read_write j)))
-  apply Fintype.sum_of_injective a.write inj f
+  apply Fintype.sum_of_injective a.write a.correct.injective f
   · intro w hw
     cases h : a.read w with
     | none => rfl
-    | some i => exact (hw ⟨i, a.write_read w i h⟩).elim
+    | some i => exact (hw ⟨i, (a.correct i w).mp h⟩).elim
   · intro i
-    rw [a.read_write]
+    rw [a.correct.eq]
     rfl
 
-def shrinking {n : ℕ} (a : PayloadCodec n I) : SelectionDecoder (PayloadTape n) I :=
-  ⟨a.write, a.read, a.read_write, a.write_read⟩
-
-/-- Test the raw words with the public direction for this incoming network before decoding. -/
-noncomputable def refresh {X D K : Type} [Fintype D] [Field K] {n B s d₀ C : ℕ} {rate : ℚ}
-    {G : RotationMap (Fin n) D} {P : BundlePlan X n}
-    {S : (z : RefreshTie (Fin n) → Fin (B + 1)) → RefreshTable G (fun a => s * (z a).val) K}
-    (idx : P.RawIndex S d₀ rate C I) : SelectionDecoder (X → Fin n × D → ℕ) I := by
-  classical
-  let legal (w : X → Fin n × D → ℕ) := ∀ x, BundlePlan.LegalRaw (P.blockWidth x) d₀ rate C
-    (WireEnergyGrid.copies (Finset.univ.sup (P.blockWidth x)) B s) s (S (idx.direction x)).bound
-    (w x)
-  let put (i : I) := fun x => (idx.rows i x).val
-  let get (w : X → Fin n × D → ℕ) : Option I :=
-    if ok : legal w then some (idx.rows.symm (fun x => ⟨w x, ok x⟩)) else none
-  refine ⟨put, get, ?_, ?_⟩
-  · intro i
-    have ok : legal (put i) := fun x => (idx.rows i x).property
-    simp only [get, dite_eq_left ok, Option.some.injEq]
-    exact idx.rows.symm_apply_apply i
-  · intro w i yes
-    by_cases ok : legal w
-    · simp only [get, dite_eq_left ok, Option.some.injEq] at yes
-      subst i
-      funext x
-      simp [put]
-    · simp [get, ok] at yes
-
-/-- The selected prefix determines which decoder and energy tests apply to the suffix. -/
-def pair {J : I → Type} (a : SelectionDecoder W I) (b : ∀ i, SelectionDecoder V (J i)) :
-    SelectionDecoder (W × V) (Sigma J) where
-  write k := (a.write k.1, (b k.1).write k.2)
-  read t := (a.read t.1).bind fun i => ((b i).read t.2).map (Sigma.mk i)
-  read_write := by
-    rintro ⟨i, j⟩
-    simp only [a.read_write, Option.bind_some, (b i).read_write, Option.map_some]
-  write_read := by
-    rintro ⟨w, v⟩ k ok
-    cases h : a.read w with
-    | none => simp [h] at ok
-    | some i =>
-      cases g : (b i).read v with
-      | none => simp [h, g] at ok
-      | some j =>
-        have eq : (⟨i, j⟩ : Sigma J) = k := by simpa [h, g] using ok
-        subst k
-        exact Prod.ext (a.write_read _ _ h) ((b i).write_read _ _ g)
-
 /-- A decoded pair identifies both the shrinking history and its own refresh index. -/
-theorem pair_read_some {J : I → Type} (a : SelectionDecoder W I)
+theorem pair_read_some {W V I : Type*} {J : I → Type*} (a : SelectionDecoder W I)
     (b : ∀ i, SelectionDecoder V (J i)) (x : W) (y : V) (v : Sigma J) :
     (a.pair b).read (x, y) = some v ↔ a.read x = some v.1 ∧ (b v.1).read y = some v.2 := by
-  rw [read_eq_some, read_eq_some, read_eq_some]
+  rw [(a.pair b).correct, a.correct, (b v.1).correct]
   exact Prod.mk.injEq .. ▸ Iff.rfl
+
+variable {X K I : Type*} {D : Type} [Fintype D] {n B s d₀ C : ℕ} {rate : ℚ}
+    {G : RotationMap (Fin n) D} {P : BundlePlan X n}
+    {S : (z : RefreshTie (Fin n) → Fin (B + 1)) → RefreshTable G (fun a => s * (z a).val) K}
+    (idx : P.RawIndex S d₀ rate C I)
+
+/-- Decode the raw rows by inverting the given enumeration of legal refresh arrays. -/
+@[expose] noncomputable def refresh : SelectionDecoder (X → Fin n × D → ℕ) I where
+  write i x := (idx.rows i x).val
+  read := Function.partialInv (fun i x => (idx.rows i x).val)
+  correct := Function.Injective.isPartialInv fun _ _ h =>
+    idx.rows.injective (funext fun x => Subtype.ext (congrFun h x))
+
+/-- Acceptance checks each block at the direction fixed by the incoming widths. -/
+theorem refresh_read_isSome (raw : X → Fin n × D → ℕ) :
+    ((refresh idx).read raw).isSome ↔ ∀ x,
+      BundlePlan.LegalRaw (P.blockWidth x) d₀ rate C
+        (WireEnergyGrid.copies (Finset.univ.sup (P.blockWidth x)) B s) s
+        (S (idx.direction x)).bound (raw x) := by
+  rw [idx.legal_iff_existsUnique, Option.isSome_iff_exists]
+  constructor
+  · rintro ⟨i, hi⟩
+    exact ⟨i, congrFun (((refresh idx).correct _ _).mp hi), fun j hj =>
+      (refresh idx).correct.injective ((funext hj).trans (((refresh idx).correct _ _).mp hi).symm)⟩
+  · rintro ⟨i, hi, _⟩
+    exact ⟨i, ((refresh idx).correct _ _).mpr (funext hi)⟩
 
 end SelectionDecoder
 

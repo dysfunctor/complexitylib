@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPayloadWords
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkNetworkTerms
 
 /-!
@@ -17,6 +16,12 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkN
 The input contraction is the sum over complete legal eight-word rows indexed in any chosen
 physical motif order. Each row assignment gives one child, its selected payloads, and the
 same energy and width bounds. Rows whose child value is zero are included in this index set.
+
+## Main results
+
+* `ShrinkGrid.decodeGuesses` matches word assignments with joint payloads.
+* `ShrinkGrid.physical_children_words_widthOnly` transports the expansion and its bounds
+  to the physical row indices before the input tensors are chosen.
 -/
 
 @[expose] public section
@@ -25,13 +30,8 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.ShrinkGrid
 
 open Geometry SixPartyLayout Compressor
 
-private theorem slopeParts (b : ℚ) :
-    ((b.num.toNat : ℚ) - (-b.num).toNat) / b.den = b := by
-  have h : (b.num.toNat : ℤ) - (-b.num).toNat = b.num := by omega
-  have num : (b.num.toNat : ℚ) - (-b.num).toNat = b.num := by exact_mod_cast h
-  rw [num, b.num_div_den]
-
-variable {K X T L : Type} [AddGroup T] {d count : ℕ} {G : Geometry X T L d} (S : ShrinkGrid K)
+variable {K : Type*} {X T L : Type} [AddGroup T] {d count : ℕ} {G : Geometry X T L d}
+    (S : ShrinkGrid K)
 
 /-- Public shape of the guesses at a numbered shrinking node and the exact finite index
 of its complete family of legal row assignments. -/
@@ -55,6 +55,13 @@ abbrev WordAssignments (O : G.BundleOrder) (w : Dart X T L d → ℕ)
     S.rate.den S.allowance (gridCopies (O.demandAt w (num i)) S.resolution S.power) S.power
     (S.shape (z (num i))).bound (O.demandAt w (num i)) words}
 
+-- Numbering the motifs gives the index used in the width-only expansion.
+example (O : G.BundleOrder) (w : Dart X T L d → ℕ)
+    (z : G.Motif → Demand → Fin (S.resolution + 1)) (num : Fin count ≃ G.Motif)
+    (dirs : ∀ m e, (z m e).val = gridDirection (O.demandAt w m) S.resolution S.power e) :
+    S.GuessIndex count (S.WordAssignments O w z num) :=
+  ⟨fun i => O.demandAt w (num i), fun i => z (num i), fun i => dirs (num i), Equiv.refl _⟩
+
 /-- Decode the numerical row at each motif independently and reindex into the weighted term. -/
 def decodeGuesses (O : G.BundleOrder) (w : Dart X T L d → ℕ)
     (z : G.Motif → Demand → Fin (S.resolution + 1)) (num : Fin count ≃ G.Motif) :
@@ -62,7 +69,10 @@ def decodeGuesses (O : G.BundleOrder) (w : Dart X T L d → ℕ)
   num.piCongr fun i =>
     ((payloadWordsEquiv _ _ _ S.allowance _ S.power _ S.rate.den_pos
       (O.demandAt w (num i))).symm).trans
-      (Equiv.subtypeEquivRight fun _ => by rw [slopeParts])
+      (Equiv.subtypeEquivRight fun _ => by
+        have hn : (S.rate.num.toNat : ℚ) - (-S.rate.num).toNat = S.rate.num := by
+          exact_mod_cast Int.toNat_sub_toNat_neg S.rate.num
+        rw [hn, S.rate.num_div_den])
 
 /-- Decoding reads exactly the physical payload column at the corresponding motif. -/
 theorem decodeGuesses_read (O : G.BundleOrder) (w : Dart X T L d → ℕ)
@@ -74,16 +84,13 @@ theorem decodeGuesses_read (O : G.BundleOrder) (w : Dart X T L d → ℕ)
   rw [Equiv.piCongr_apply_apply]
   rfl
 
-variable [Field K] [Fintype X] [Fintype T] [Fintype L]
+variable [CommSemiring K] [Nontrivial K] [Fintype X] [Fintype T] [Fintype L]
   [DecidableEq X] [DecidableEq T] [DecidableEq L]
 
 open scoped Classical in
 /-- For fixed widths, legal rows index the children of every input network. Decoding the
 rows determines each layout and each child width independently of the input tensors. -/
-theorem physical_children_words_widthOnly {K X T L : Type} [Field K] [AddGroup T]
-    {d count : ℕ} {G : Geometry X T L d} [Fintype X] [Fintype T] [Fintype L]
-    [DecidableEq X] [DecidableEq T] [DecidableEq L] (S : ShrinkGrid K)
-    {j : ℕ} (O : G.BundleOrder)
+theorem physical_children_words_widthOnly {j : ℕ} (O : G.BundleOrder)
     (w : Dart X T L d → ℕ) (expands : S.Expands O w) (pad : Equiv.Perm T)
     (num : Fin count ≃ G.Motif)
     (pos : ∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d (2 ^ j) e)

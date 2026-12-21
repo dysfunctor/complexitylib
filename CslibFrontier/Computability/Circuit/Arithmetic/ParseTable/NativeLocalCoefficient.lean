@@ -78,7 +78,7 @@ theorem reducesTo_linear_one {q : ℕ} [Fact q.Prime] {K : Type} [Field K] [Alge
 /-! ### `FreeWindowParams` builder for a single cursor-zero lane -/
 
 /-- Build the `FreeWindowParams` for a cursor-zero bucket `ℓ` of `augmentedFreeDiagramComputable`
-with `m_lit = adviceLength sz n (2 * n - 1) R` literal words. -/
+with `m_lit = (NativeVerifier.packedLayout sz n (2 * n - 1) R).leaves` literal words. -/
 def freeWindowForLane (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
     (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
     (family : PublicControl.Family) (alu : ExactArithmetic.Family)
@@ -185,7 +185,7 @@ noncomputable def orbitLocalJobBase
     (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
     (checker innerProcessor : Desc)
     (Wd root m padded qDir low clock k wc adviceLen : ℕ)
-    (startRow : RowAdjacency.Row 115 k)
+    (startRow : PublicWiring.Row 115 k)
     (lam : List (List Bool)) (b : Fin (T.outputBases depth (T.inputLanes r depth))) :
     LocalJobBase where
   root := root
@@ -231,7 +231,7 @@ noncomputable def orbitLocalJob
     (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
     (dst : Fin 23) (checker innerProcessor : Desc)
     (Wd root m padded qDir R wc sz low clock k m_lit : ℕ)
-    (startRow : RowAdjacency.Row 115 k)
+    (startRow : PublicWiring.Row 115 k)
     (ν : Param (n * 2) sz n →₀ ℕ)
     (lam : List (List Bool))
     (c : BitString (guessBitCharge T r depth (T.inputLanes r depth) Wd))

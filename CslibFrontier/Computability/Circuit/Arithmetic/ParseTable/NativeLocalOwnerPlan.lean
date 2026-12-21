@@ -18,6 +18,7 @@ import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBuc
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalButterflyNumbering
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyRelayScan
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyNetwork
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -79,7 +80,7 @@ enc_structure eOwnerConsts : OwnerConsts where
   bucket : eBucketConsts
 
 /-- The constants of the original public parameters. -/
-def ownerConsts (h low t k w adviceLength : ℕ) (start : RowAdjacency.Row 115 k) : OwnerConsts :=
+def ownerConsts (h low t k w adviceLength : ℕ) (start : PublicWiring.Row 115 k) : OwnerConsts :=
   ⟨bucketConsts h low t k w adviceLength start⟩
 
 /-- The 25 initial registers of the relay at a cursor, over the bank `bucketBase` with the cursor
@@ -100,7 +101,7 @@ noncomputable def relayLeadC (c : BucketConsts) (cursor : ℕ) : List Bool :=
 
 /-- **The relay lead of an original position is `relayLeadC`** at its cursor. -/
 theorem relayLead_eq_relayLeadC {h low t k w : ℕ} (adviceLength : ℕ)
-    (start : RowAdjacency.Row 115 k) (pos : Position h) :
+    (start : PublicWiring.Row 115 k) (pos : Position h) :
     relayLead h low k w pos (2 * w + 16) =
       relayLeadC (bucketConsts h low t k w adviceLength start) pos.1.val := by
   unfold relayLead relayLeadC
@@ -161,7 +162,7 @@ theorem lsbValue_ofFn_numbered {h : ℕ} (u : NumberedPosition h h) :
 the lane base and the shift is its lane, and at cursor zero its literal bits are those of the
 advice slice of its lane. -/
 theorem ownerLead_eq_portLead {h low t k w : ℕ} (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (start : RowAdjacency.Row 115 k) (u : NumberedPosition h h) (shift : List Bool)
+    (start : PublicWiring.Row 115 k) (u : NumberedPosition h h) (shift : List Bool)
     (seed : ℕ × List Bool) (lits : List Bool) (hcursor : seed.1 = u.1.val)
     (hlane : laneXor seed.2 shift = List.ofFn u.2)
     (hlits : u.1.val = 0 → lits = retainedBucketLiterals
@@ -184,7 +185,7 @@ and the shift is its lane, and at cursor zero its literal bits are those of the 
 its lane, the owner leads at the original public constants give every owner its port lead. This
 is the lead hypothesis of `Recipe.ownerVerdict_portPlan_iff`. -/
 theorem ownerLeads_eq {h low t k w : ℕ} (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (start : RowAdjacency.Row 115 k) {U : Type} (owners : U → ℕ)
+    (start : PublicWiring.Row 115 k) {U : Type} (owners : U → ℕ)
     (pos : U → NumberedPosition h h) (seeds : List (ℕ × List Bool)) (shift : List Bool)
     (lits : List (List Bool)) (hlen : ∀ u, owners u < seeds.length)
     (hcursor : ∀ u, (seeds.getD (owners u) (0, [])).1 = (pos u).1.val)
@@ -319,7 +320,7 @@ variable {h d low t k w : ℕ} {K : Type} [Field K]
   (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
   (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
   (cover : advice.length + t ≤ 2 ^ (h + low))
-  (start : RowAdjacency.Row 115 k)
+  (start : PublicWiring.Row 115 k)
 
 local notation "P" => program.map Jobs.Instruction.native
 local notation "pre" => Clock.literals h low t advice

@@ -167,6 +167,11 @@ private theorem LinCols.append {a b : ℕ} {f : α → Fin a → ℕ} {g : α �
   Fin.addCases (fun j => by simpa only [Fin.append_left] using hf j)
     fun j => by simpa only [Fin.append_right] using hg j
 
+private theorem LinCols.addCases {a b : ℕ} {f : α → Fin a → ℕ} {g : α → Fin b → ℕ}
+    (hf : LinCols B S f) (hg : LinCols B S g) :
+    LinCols B S (fun x => Fin.addCases (motive := fun _ => ℕ) (f x) (g x)) :=
+  LinCols.append hf hg
+
 private theorem LinCols.update {ι : Type} [DecidableEq ι] {f : α → ι → ℕ} {g : α → ℕ}
     (i : ι) (hf : LinCols B S f) (hg : LinBig B S g) :
     LinCols B S (fun x => Function.update (f x) i (g x)) := fun j => by
@@ -239,6 +244,7 @@ macro_rules
   | (with_reducible apply LinCols.largest; lin_arith)
   | with_reducible apply LinCols.update <;> lin_arith
   | with_reducible apply LinCols.append <;> lin_arith
+  | with_reducible apply LinCols.addCases <;> lin_arith
   | with_reducible apply LinCols.snoc <;> lin_arith
   | with_reducible apply LinCols.cons <;> lin_arith)
 
@@ -383,7 +389,7 @@ private theorem lin_interiorChild (k₁ k₂ j next : ℕ) (flag : Bool)
   have hSB := hR.span
   dsimp only [NativeShrinkTransition.childInitial, NativeOrdered.banks, NativeNumberedChild.initial,
     NativeChildScatter.initial, NativeRoutedBase.initial, NativeChildGraph.rawGraph,
-    NativeNextLabels.initial, NativeIncidences.initial, NativeBaseColors.initial,
+    NativeNextLabels.initial, Data.banks, NativeIncidences.initial, NativeBaseColors.initial,
     NativeOffsets.initial, NativeNextLabels.coloring, NativeNextLabels.scratchBase,
     NativeNextLabels.output, NativeNextLabels.labelBase]
   lin_arith
@@ -528,7 +534,7 @@ private theorem lin_label_bank (j : ℕ) {n r routes base : α → ℕ}
     LinCols B S (fun x => labelRegs (n x) j (r x) (routes x) (base x)) := by
   have hSB := (lin_shrinkBits j hr).span
   dsimp only [labelRegs, NativeNextLabels.routeInitial, NativeRoutedBase.initial,
-    NativeNextLabels.initial, NativeIncidences.initial, NativeBaseColors.initial,
+    NativeNextLabels.initial, Data.banks, NativeIncidences.initial, NativeBaseColors.initial,
     NativeOffsets.initial, NativeNextLabels.coloring, NativeNextLabels.scratchBase,
     NativeNextLabels.output, NativeNextLabels.labelBase, NativeChildGraph.rawGraph,
     NativeOrdered.banks]
@@ -1110,7 +1116,8 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
         conv_rhs => rw [degrees_cons v]
         rfl) a
     apply LinCols.largest
-    change LinCols B S (fun p => Fin.append (![(s p).shapes, 0, 1] : Fin 3 → ℕ) _)
+    dsimp only [DecisionRoot.rootState, DecisionRoot.initial, NativeOrdered.banks,
+      NativeShapeGrid.initial, LayoutExpression.Row.initial]
     exact LinCols.append (by lin_arith) hHigh
   have hShifted : LinBig B S (fun p =>
       shiftedBound T i t extra p.workBase p.suffix p.k p.port) := by

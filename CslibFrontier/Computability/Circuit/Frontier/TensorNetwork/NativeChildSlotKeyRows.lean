@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildSlotKeyRow
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryShrinkGroupedCount
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildSlotComparison

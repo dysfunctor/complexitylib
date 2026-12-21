@@ -27,7 +27,7 @@ prefix and ends before the padding of the physical sorter.
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Clock
 
-open Probe Layers RowAdjacency BinaryChoice Jobs Circuits Circuits.Boolean
+open Probe Layers PublicWiring RowAdjacency BinaryChoice Jobs Circuits Circuits.Boolean
 
 variable {h low t r k w width : ℕ}
 

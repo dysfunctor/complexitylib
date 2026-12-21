@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeGraphAdmission
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectedSlots
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildDartTable
 

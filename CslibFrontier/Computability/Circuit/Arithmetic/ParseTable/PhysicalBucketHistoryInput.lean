@@ -40,7 +40,7 @@ def historyPacketRefs {ports fixedSize clipSize hidden : ℕ}
 
 /-- Serialize a bucket whose port fields are slices of a supplied history tape. -/
 noncomputable def historyRawFrame {r k w hidden : ℕ} (h low : ℕ) (head : Fin 1936 → ℕ)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
+    (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (p : List (Jobs.Instruction .exact r))
     (cut : Fin 4 → Slice hidden (inputPortSize h low r k w)) : RawFrame :=
   { rawFrame (List.ofFn head) (historyPacketRefs cut) (publicTape start slice) with
@@ -49,7 +49,7 @@ noncomputable def historyRawFrame {r k w hidden : ℕ} (h low : ℕ) (head : Fin
 /-- If the four referenced slices are the actual incident arc words, the
 private expander produces the exact verifier image with its opcode table. -/
 theorem historyRawFrame_words {h low r k w hidden : ℕ} (head : Fin 1936 → ℕ)
-    (v : Position h) (start : RowAdjacency.Row r k)
+    (v : Position h) (start : PublicWiring.Row r k)
     (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (p : List (Jobs.Instruction .exact r))
     (cut : Fin 4 → Slice hidden (inputPortSize h low r k w)) (tape : BitString hidden)
     (bits : Arc h → Port h low r k w → Bool)
@@ -86,7 +86,7 @@ theorem historyRawFrame_words {h low r k w hidden : ℕ} (head : Fin 1936 → �
 /-- The expanded native input has the same length as its four-port image. The
 complete shared tape is charged separately in the serialized request. -/
 theorem historyRawFrame_length {h low r k w hidden : ℕ} (head : Fin 1936 → ℕ)
-    (v : Position h) (start : RowAdjacency.Row r k)
+    (v : Position h) (start : PublicWiring.Row r k)
     (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (p : List (Jobs.Instruction .exact r))
     (cut : Fin 4 → Slice hidden (inputPortSize h low r k w)) (tape : BitString hidden)
     (bits : Arc h → Port h low r k w → Bool)
@@ -103,7 +103,7 @@ theorem historyRawFrame_length {h low r k w hidden : ℕ} (head : Fin 1936 → �
 /-- The honest shared history request satisfies the private preparation budget
 from its packed word profile and the bit count of the supplied history tape. -/
 theorem historyRawFrame_preparation_of_footprint {h low r k w hidden m n T : ℕ}
-    (head : Fin 1936 → ℕ) (v : Position h) (start : RowAdjacency.Row r k)
+    (head : Fin 1936 → ℕ) (v : Position h) (start : PublicWiring.Row r k)
     (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (p : List (Jobs.Instruction .exact r))
     (cut : Fin 4 → Slice hidden (inputPortSize h low r k w)) (tape : BitString hidden)
     (bits : Arc h → Port h low r k w → Bool)
@@ -130,7 +130,7 @@ theorem exists_history_private_machine :
         (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
         (cover : advice.length + t ≤ 2 ^ (h + low))
         (dense : ∀ j : Fin advice.length, (advice[j]).1.val = j.val)
-        (start : RowAdjacency.Row r k)
+        (start : PublicWiring.Row r k)
         (offsetScratch : Data 267) (columnScratch : Data 544) (eventScratch : Data 238)
         (memoryScratch : Data 89) (bits : Arc h → Port h low r k w → Bool)
         (cut : Fin 4 → Slice hidden (inputPortSize h low r k w)) (history : BitString hidden)

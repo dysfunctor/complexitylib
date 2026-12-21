@@ -20,44 +20,52 @@ import Mathlib.RingTheory.Polynomial.Basic
 /-!
 # A multivariate polynomial along a line, and monomial extensions
 
-`MvPolynomial.line u p` is the univariate polynomial `t ↦ p (t • u)`: the restriction of `p` to the
-line through `0` and `u`, the case of origin `0` of `MvPolynomial.affineLineHom`
+`Cslib.ForMathlib.MvPolynomial.line u p` is the univariate polynomial `t ↦ p (t • u)`: the
+restriction of `p` to the line through `0` and `u`, the case of origin `0` of
+`Cslib.ForMathlib.MvPolynomial.affineLineHom`
 (`CslibFrontier/Foundations/Data/MvPolynomial/AffineLine.lean`). Its constant coefficient is that of
-`p` (`MvPolynomial.coeff_zero_line`), and its value at `1` is the value of `p` at `u`
-(`MvPolynomial.eval_one_line`); for a polynomial of low degree that value is the sum of its first
-coefficients along the line (`MvPolynomial.sum_coeff_line_eq_eval`). `Polynomial.coeff_mul_succ`
-splits a positive coefficient of a product into the parts that involve a constant coefficient and
-the rest.
+`p` (`Cslib.ForMathlib.MvPolynomial.coeff_zero_line`), and its value at `1` is the value of `p` at
+`u` (`Cslib.ForMathlib.MvPolynomial.eval_one_line`); for a polynomial of low degree that value is
+the sum of its first coefficients along the line
+(`Cslib.ForMathlib.MvPolynomial.sum_coeff_line_eq_eval`).
+`Cslib.ForMathlib.Polynomial.coeff_mul_succ` splits a positive coefficient of a product into the
+parts that involve a constant coefficient and the rest.
 
 Along a line, the coefficient of degree `i` of `p` is the value at the point of its homogeneous part
-of degree `i` (`MvPolynomial.coeff_line`).
+of degree `i` (`Cslib.ForMathlib.MvPolynomial.coeff_line`).
 
-The monomial extension `MvPolynomial.monomialExtension` of `f : (ι → Bool) → R` is the polynomial
-`∑ u, f u * ∏_{u i} X i`, recording `f` in the coefficients of square-free monomials, with degree
-bounded by the maximum Hamming weight of its support
-(`MvPolynomial.totalDegree_monomialExtension_le`) and indicator evaluations summing over points
-below `c` (`MvPolynomial.eval_indicator_monomialExtension`).
+The monomial extension `Cslib.ForMathlib.MvPolynomial.monomialExtension` of `f : (ι → Bool) → R` is
+the polynomial `∑ u, f u * ∏_{u i} X i`, recording `f` in the coefficients of square-free monomials,
+with degree bounded by the maximum Hamming weight of its support
+(`Cslib.ForMathlib.MvPolynomial.totalDegree_monomialExtension_le`) and indicator evaluations summing
+over points below `c` (`Cslib.ForMathlib.MvPolynomial.eval_indicator_monomialExtension`).
 
 From the proof of Lemma K.2 of *VP ≠ VNP over every field* [AnthropicVPVNP2026], modules
 `Nc.LowDegree`, `Nc.Acc.Line` and `Paper.LowDeg` (`line_coeff_eq`).
 
 ## Main definitions
 
-* `MvPolynomial.line`.
-* `MvPolynomial.monomialExtension`.
+* `Cslib.ForMathlib.MvPolynomial.line`.
+* `Cslib.ForMathlib.MvPolynomial.monomialExtension`.
 
 ## Main results
 
-* `MvPolynomial.line_apply`: `line u` is `restrictAffineLine` with origin `0` and direction `u`;
-  `MvPolynomial.line_X`.
-* `MvPolynomial.coeff_line`, `MvPolynomial.coeff_zero_line`, `MvPolynomial.eval_one_line`,
-  `MvPolynomial.sum_coeff_line_eq_eval`, `Polynomial.coeff_mul_succ`.
-* `MvPolynomial.totalDegree_monomialExtension_le`, `MvPolynomial.eval_indicator_monomialExtension`.
+* `Cslib.ForMathlib.MvPolynomial.line_apply`: `line u` is
+  `Cslib.ForMathlib.MvPolynomial.restrictAffineLine` with origin `0` and direction `u`;
+  `Cslib.ForMathlib.MvPolynomial.line_X`.
+* `Cslib.ForMathlib.MvPolynomial.coeff_line`, `Cslib.ForMathlib.MvPolynomial.coeff_zero_line`,
+  `Cslib.ForMathlib.MvPolynomial.eval_one_line`,
+  `Cslib.ForMathlib.MvPolynomial.sum_coeff_line_eq_eval`,
+  `Cslib.ForMathlib.Polynomial.coeff_mul_succ`.
+* `Cslib.ForMathlib.MvPolynomial.totalDegree_monomialExtension_le`,
+  `Cslib.ForMathlib.MvPolynomial.eval_indicator_monomialExtension`.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
 
 variable {F : Type*} [CommSemiring F] {σ : Type*}
 
@@ -66,7 +74,7 @@ variable {F : Type*} [CommSemiring F] {σ : Type*}
 @[expose] noncomputable def line (u : σ → F) : MvPolynomial σ F →ₐ[F] Polynomial F :=
   affineLineHom 0 u
 
-theorem line_apply (u : σ → F) (p : MvPolynomial σ F) : line u p = p.restrictAffineLine 0 u :=
+theorem line_apply (u : σ → F) (p : MvPolynomial σ F) : line u p = restrictAffineLine p 0 u :=
   rfl
 
 @[simp] theorem line_X (u : σ → F) (i : σ) : line u (X i) = Polynomial.C (u i) * Polynomial.X := by
@@ -146,9 +154,11 @@ theorem eval_indicator_monomialExtension (f : (ι → Bool) → R) (c : ι → B
 
 end MonomialExtension
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
+
+open _root_.Polynomial
 
 variable {F : Type*} [CommSemiring F]
 
@@ -162,4 +172,4 @@ theorem coeff_mul_succ (a b : Polynomial F) (m : ℕ) :
   simp only [Nat.sub_zero, Nat.sub_self, Nat.add_sub_add_right]
   ring
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

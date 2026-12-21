@@ -111,7 +111,9 @@ theorem exec {w : ℕ} (edgeNumbers : D ≃ Fin edges) (T : Arrays) (mem : ℕ �
     exact (wFrame _ (.inl below)).trans (routeTable port slot)
   have split : T.widths.width ≤ T.routes.route :=
     (Nat.le_add_right ..).trans layout.widthEnd
-  have putRoutes := NativeRoute.exec L ports hn nl slots T.routes a.mem inputRoute inputLocal
+  have putRoutes := NativeRoute.exec L ports hn nl slots T.routes a.mem
+    (fun a g => inputRoute (oldDart a g 0))
+    (fun v i => inputLocal v (slots (.inr i)))
     (layout.oldRoute.trans split) (layout.template.trans split) room
   change ∃ y, ExecWithin w NativeRoute.code inputR y _ ∧ _ at putRoutes
   rw [← routeStart] at putRoutes

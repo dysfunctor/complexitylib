@@ -21,6 +21,8 @@ soundness under `numberedCatalog label T` and `laneOrders canonicalOrders`.
 
 @[expose] public section
 
+open Cslib.ForMathlib.Fin (balancedBlockSize)
+
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
 open Cslib.Circuits.Frontier
@@ -819,7 +821,7 @@ theorem emitShrinkAbOffRegs_sound {K : Type} [Field K] (N : A.Network K)
     ∀ k, regVal bound (runCompactRegs bound halo prog')
         ((step.emitShrinkAbOffRegs v mapOrder abTot prog).1 k) =
       Packing.offset
-        (fun i => Fin.balancedBlockSize (step.abTape v N term (mapOrder.symm k)).extent
+        (fun i => balancedBlockSize (step.abTape v N term (mapOrder.symm k)).extent
           (3 * quarter (2 ^ j)) i) id
         (term.order.motifOrder.symm (mapOrder.symm k).motif).2 := by
   have hextent (k) : (step.abTape v N term (mapOrder.symm k)).extent =
@@ -828,18 +830,18 @@ theorem emitShrinkAbOffRegs_sound {K : Type} [Field K] (N : A.Network K)
   unfold emitShrinkAbOffRegs at hpref ⊢
   extract_lets r3 r4 at hpref
   have hr3 : ∀ kt, RegHolds bound halo r3.2 (r3.1 kt)
-      (Fin.balancedBlockSize
+      (balancedBlockSize
         (∑ i : Fin (quarter (2 ^ j)), N.width (step.motifAbArc
           (mapOrder.symm (finProdFinEquiv.symm kt).1).motif i))
         (3 * quarter (2 ^ j)) (finProdFinEquiv.symm kt).2) := fun kt => by
-    unfold Fin.balancedBlockSize
+    unfold balancedBlockSize
     exact RegHolds.emitFinRegs_balanced
       (fun kt => let p := finProdFinEquiv.symm kt; ⟨(htot p.1).1, (htot p.1).2.1⟩)
       (fun kt => let p := finProdFinEquiv.symm kt
         (Nat.le_add_left ..).trans ((pieceOffset_add_le _ p.2).trans ((htot p.1).2.2.trans hbd))) kt
   have hr4 : ∀ k, RegHolds bound halo r4.2 (r4.1 k)
       (Packing.offset
-        (fun i => Fin.balancedBlockSize
+        (fun i => balancedBlockSize
           (∑ u : Fin (quarter (2 ^ j)), N.width (step.motifAbArc (mapOrder.symm k).motif u))
           (3 * quarter (2 ^ j)) i) id
         ((relativeBundleOrder step.geometry).motifOrder.symm (mapOrder.symm k).motif).2) :=
@@ -951,7 +953,7 @@ theorem emitShrinkMapDirRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : 
       regs'.getD (d.dirCd k) 0 = (grid.direction (mapOrder.symm k).motif .cd).val) ∧
     (∀ k, regVal bound regs' (d.abOff k) =
       Packing.offset
-        (fun i => Fin.balancedBlockSize (step.abTape v N term (mapOrder.symm k)).extent
+        (fun i => balancedBlockSize (step.abTape v N term (mapOrder.symm k)).extent
           (3 * quarter (2 ^ j)) i) id
         (term.order.motifOrder.symm (mapOrder.symm k).motif).2) := by
   unfold emitShrinkMapDirRegs at hpref

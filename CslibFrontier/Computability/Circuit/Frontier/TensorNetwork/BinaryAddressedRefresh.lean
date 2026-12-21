@@ -55,13 +55,13 @@ def addressedMap (reads : ContractionReads (Records (ports := ports) (pad := pad
 
 /-- Evaluate the selected restored tensor using the immediate physical record keys. -/
 noncomputable def addressedTerm :
-    AddressedEvaluation N (termNetwork L N hn nl slots t) (vertices L ports hn nl slots)
+    AddressedEvaluation N (termNetwork L N hn nl slots t) (vertices n p r)
       (Records (ports := ports) (pad := pad)) where
   read v old reads bits :=
     let z := incidentArguments L N hn nl slots t v bits
     ∑ h : HiddenArguments (N := N) (hn := hn) (nl := nl) (slots := slots) v,
       let oldBits := addressedHalves v reads h
-      old (original L hn nl slots v) (originalArguments L N hn nl slots v oldBits) *
+      old (original (n := n) (p := p) (r := r) v) (originalArguments L N hn nl slots v oldBits) *
         addressedMap t v reads oldBits z
   correct v bits := (termEvaluation L N hn nl slots t).correct v bits
 

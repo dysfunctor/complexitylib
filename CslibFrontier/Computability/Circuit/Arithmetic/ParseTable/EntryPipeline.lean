@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RawEntryFrame
-import CslibFrontier.Computability.WordRAM.Call
+public import CslibFrontier.Computability.WordRAM.OfTuring.OutputFrame
+public import CslibFrontier.Computability.WordRAM.ExactMemoryWindow.BoolFrame
 
 /-!
 # The native torus entry pipeline
@@ -16,6 +17,10 @@ import CslibFrontier.Computability.WordRAM.Call
 The public input, decoder scratch, decoded frame, and entry scratch use
 four consecutive intervals. A caller may put its own description and
 compressor workspace below the beginning of this reservation.
+
+`exists_publicTorusEntry_stages` composes the memory contracts of three separate
+programs. The caller still sets each bank's base and size registers. The clocks
+include installation of both framed inputs, but exclude this register setup.
 -/
 
 public section
@@ -57,7 +62,7 @@ theorem exists_publicTorusEntry_stages :
         let frame := fun m : ℕ → ℕ => ∀ j, j < start ∨ start + S ≤ j → m j = mem j
         Fits w (start + S) →
         (∀ j ≤ n, mem (start + j) = (Data.init input : Data 8).mem j) →
-        Fits w (d + sd n) ∧ Fits w (e + se (U n)) ∧ (encRawTorusEntry a.raw).length ≤ U n ∧
+        (encRawTorusEntry a.raw).length ≤ U n ∧
         ∃ installed decoded : (ℕ → ℕ) → Prop,
           (∀ m, installed m → frame m) ∧ (∀ m, decoded m → frame m) ∧
           (∀ x : Data 8, x.mem = mem → x.regs ScratchInput.source = start →
@@ -68,14 +73,15 @@ theorem exists_publicTorusEntry_stages :
             x.regs (OutputFrame.exportBank rd OutputFrame.dst) = raw →
             ∃ y, ExecWithin w decode x y (td n) ∧ decoded y.mem) ∧
           (∀ x : Data (re + 2 + 8), decoded x.mem →
-            x.regs (torusInstallerBank re ScratchInput.source) = raw →
-            x.regs (torusInstallerBank re ScratchInput.dest) = e →
-            x.regs (torusInstallerBank re ScratchInput.size) = se (U n) →
-            ∃ y, ExecWithin w evaluate x y (9 * se (U n) + 6 + te (U n)) ∧
+            x.regs (ExactMemoryWindow.installerBank re ScratchInput.source) = raw →
+            x.regs (ExactMemoryWindow.installerBank re ScratchInput.dest) = e →
+            x.regs (ExactMemoryWindow.installerBank re ScratchInput.size) = se (U n) →
+            ∃ y, ExecWithin w evaluate x y (te (U n)) ∧
               y.regs out = a.raw.accepts.toNat ∧ frame y.mem) := by
-  obtain ⟨rd, decode, td, sd, htd, hsd, hsdPos, hdecode⟩ := exists_publicTorusEntry_sourceFrame
+  obtain ⟨rd, decode, td, sd, htd, hsd, hsdPos, hdecode⟩ :=
+    computableInPolyTime_publicTorusEntry.exists_exactWordRAM_outputFrame
   obtain ⟨re, evaluate, out, te, se, hte, hse, _, heval⟩ :=
-    exists_rawTorusEntry_call_from_frame
+    computableInPolyTime_RawTorusEntry_accepts.exists_exactWordRAM_bool_from_frame
   obtain ⟨U, hU, hrawLen⟩ := computableInPolyTime_publicTorusEntry.polyBounded_length
   refine ⟨rd, re, decode, evaluate, out, td, sd, te, se, U, htd, hsd, hte, hse, hU, ?_⟩
   intro a w start mem n input S d raw e frame hfit hin
@@ -92,19 +98,17 @@ theorem exists_publicTorusEntry_stages :
   have hE : Fits w (e + se (U n)) := hEnd ▸ hfit
   let ready (p : ℕ) (bits : List ℕ) (limit : ℕ) (m : ℕ → ℕ) :=
     (∀ j < limit, m (p + j) = (Data.init bits : Data 8).mem j) ∧ frame m
-  refine ⟨hD, hE, hrawLen a, ready d input (sd n), ready raw output (output.length + 1),
+  refine ⟨hrawLen a, ready d input (sd n), ready raw output (output.length + 1),
     fun _ h => h.2, fun _ h => h.2, ?_, ?_, ?_⟩
   · intro x hm hs hd hn
     have hbits : ∀ v ∈ input, Fits w v := by
       intro v hv
       obtain ⟨bit, _, rfl⟩ := List.mem_map.mp hv
       exact hD.of_le ((Bool.toNat_le bit).trans (by omega))
-    obtain ⟨y, hy, hym, _⟩ := ScratchInput.exec x input
-      (by rw [hs]; exact hD.of_le (by omega)) (by rw [hd, hn]; exact hD)
-      hbits (by rw [hn, hInput]; exact hsdPos n) (by rw [hs, hd]; exact Or.inl (by omega))
-      (by rw [hm, hs, hInput]; exact hin)
-    rw [hn] at hy
-    rw [hm, hd, hn] at hym
+    have run := ScratchInput.exec (w := w) x input
+    simp only [hs, hd, hn, hm, hInput] at run
+    obtain ⟨y, hy, hym, _⟩ := run (hD.of_le (by omega)) hD hbits (hsdPos n)
+      (Or.inl (by omega)) hin
     refine ⟨y, hy, ?_, ?_⟩
     · intro j hj
       rw [hym, ScratchInput.installPrefix_read hj]
@@ -112,26 +116,26 @@ theorem exists_publicTorusEntry_stages :
       rw [hym]
       exact ScratchInput.installPrefix_outside (by omega)
   · intro x hx hd hr
-    obtain ⟨y, hy, hym, hframe⟩ := hdecode a w x
-      (by rw [hd]; exact hD)
-      (by rw [hr, ← List.length_map (f := Bool.toNat)]; exact hR)
-      (by rw [hd, hr]; exact Or.inr hdRaw.le)
-      (by rw [hd]; exact hx.1)
-    rw [hr] at hym
-    rw [hd, hr] at hframe
+    have run := hdecode a w x
+    dsimp only at run
+    rw [hd, hr] at run
+    have fits : Fits w (raw + (encRawTorusEntry a.raw).length) := by
+      simpa only [output, List.length_map] using hR
+    obtain ⟨y, hy, hym, hframe⟩ := run hD fits (Or.inr hdRaw.le) hx.1
     refine ⟨y, hy, ?_, ?_⟩
     · intro j hj
       exact hym j (by simpa only [output, List.length_map, Nat.lt_succ_iff] using hj)
     · intro j hj
-      have hd' : j < d ∨ d + sd n ≤ j := by omega
-      have hr' : j < raw ∨ raw + output.length < j := by omega
-      exact (hframe j hd' (by simpa only [output, List.length_map] using hr')).trans (hx.2 j hj)
+      have len : (encRawTorusEntry a.raw).length ≤ U n := hrawLen a
+      have outside : j < d ∨ d + sd n ≤ j := by omega
+      have after : j < raw ∨ raw + (encRawTorusEntry a.raw).length < j := by omega
+      exact (hframe j outside after).trans (hx.2 j hj)
   · intro x hx hr he hs
-    obtain ⟨y, hy, hout, hframe⟩ := heval a.raw (U n) w x (hrawLen a) hs
-      (by rw [hr]; exact hR) (by rw [he]; exact hE)
-      (by rw [hr, he]; exact Or.inl (show raw + output.length < e by omega))
-      (fun j hj => by rw [hr]; exact hx.1 j (Nat.lt_succ_of_le hj))
-    rw [he] at hframe
+    have run := heval a.raw (U n) w x (hrawLen a) hs
+    simp only [hr, he] at run
+    obtain ⟨y, hy, hout, hframe⟩ := run hR hE
+      (Or.inl (show raw + output.length < e by omega))
+      (fun j hj => hx.1 j (Nat.lt_succ_of_le hj))
     exact ⟨y, hy, hout, fun j hj => (hframe j (by omega)).trans (hx.2 j hj)⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable

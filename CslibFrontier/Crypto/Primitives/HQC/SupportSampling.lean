@@ -51,7 +51,9 @@ public section
 
 namespace Cslib.Crypto.HQC
 
-open Finset Probability
+open Finset Probability Cslib.ForMathlib.Finset
+open Cslib.ForMathlib.Nat (mul_div_lt_of_lt)
+open Cslib.ForMathlib.List (foldl_replaceOnCollision)
 open scoped ENNReal
 
 /-- Process candidates in descending index order. The recursive tail contains the already
@@ -59,7 +61,7 @@ corrected later entries when the current candidate is tested for collision. -/
 @[expose] def resolveSupport (offset : ℕ) : {count : ℕ} → (Fin count → ℕ) → Finset ℕ
   | 0, _ => ∅
   | _ + 1, candidates =>
-    (resolveSupport (offset + 1) (Fin.tail candidates)).collisionInsert offset (candidates 0)
+    collisionInsert (resolveSupport (offset + 1) (Fin.tail candidates)) offset (candidates 0)
 
 /-- The source array pass, including the complete increasing scan through corrected later
 entries. This retains the ordered array, whereas `resolveSupport` retains its support set. -/
@@ -78,7 +80,7 @@ theorem toFinset_scanSupport {offset count : ℕ} (candidates : Fin count → �
   | zero => simp [scanSupport, resolveSupport]
   | succ count ih =>
     simp only [scanSupport, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ, List.toFinset_cons,
-      List.foldl_replaceOnCollision]
+      foldl_replaceOnCollision]
     simp only [← List.mem_toFinset, ih]
     rfl
 
@@ -112,7 +114,7 @@ theorem eval_sampleSupportFrom_succ (draw : ℕ → ProbComp ℕ) (offset count 
     ProbComp.eval (sampleSupportFrom draw offset (count + 1)) =
       (ProbComp.eval (draw offset)).bind fun r =>
         (ProbComp.eval (sampleSupportFrom draw (offset + 1) count)).map
-          fun tail => tail.collisionInsert offset r := by
+          fun tail => collisionInsert tail offset r := by
   simp only [sampleSupportFrom, ProbComp.eval_map, OracleComp.pi_succ,
     ProbComp.eval_bind, Fin.val_zero, Nat.add_zero,
     PMF.map_bind, PMF.map_comp, Function.comp_def]
@@ -168,7 +170,7 @@ theorem eval_idealSupport {n offset count : ℕ} (h : offset + count ≤ n) :
     rw [eval_sampleSupportFrom_succ, ih (by omega), eval_idealCandidate (by omega)]
     change ((PMF.uniformOfFinset (Ico offset n) _).bind fun r =>
       (PMF.uniformOfFinset ((Ico (offset + 1) n).powersetCard count) _).bind
-        fun U => _root_.PMF.pure (U.collisionInsert offset r)) = _
+        fun U => _root_.PMF.pure (collisionInsert U offset r)) = _
     rw [_root_.PMF.bind_comm]
     simpa only [hrange, PMF.map, Function.comp_def] using
       PMF.uniformOfFinset_collisionInsert (S := Ico (offset + 1) n) (p := offset) (k := count)
@@ -189,7 +191,7 @@ theorem sampleCandidate_mem_Ico {width n offset r : ℕ} (h : offset < n)
     r ∈ Ico offset n := by
   rw [eval_sampleCandidate, PMF.mem_support_map_iff] at hr
   obtain ⟨u, _, rfl⟩ := hr
-  have := Nat.mul_div_lt_of_lt (M := 2 ^ width) (d := n - offset)
+  have := mul_div_lt_of_lt (M := 2 ^ width) (d := n - offset)
     (by omega) u.isLt
   exact mem_Ico.mpr ⟨Nat.le_add_right _ _, by omega⟩
 
@@ -218,7 +220,7 @@ theorem supportFromWords_mem_powersetCard {width n count : ℕ} (h : count ≤ n
   simpa only [supportFromWords, Nat.Ico_zero_eq_range] using
     resolveSupport_mem_powersetCard (n := n) (offset := 0) _ fun j => by
       have hj := j.isLt.trans_le h
-      have := Nat.mul_div_lt_of_lt (M := 2 ^ width) (d := n - j.val)
+      have := mul_div_lt_of_lt (M := 2 ^ width) (d := n - j.val)
         (by omega) (words j).isLt
       exact ⟨by simp, by omega⟩
 

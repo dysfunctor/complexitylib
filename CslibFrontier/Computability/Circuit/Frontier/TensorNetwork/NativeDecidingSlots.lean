@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMatchedWidths
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeCheckedChoice
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectedSlots
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectedSlots
@@ -58,7 +59,7 @@ structure Child (idx : S.GuessIndex (count n j r) I) (i : I) where
   selected : (placement i).layout = cheaperLayout term.width
   physical : ∀ t, let a := (placement i).motifAt t
     term.order.demandAt ((placement i).inputNetwork N).width a = idx.demand t ∧
-      grid.direction a = idx.direction t ∧ ∀ e, ((grid.choice a).val e).val =
+      ∀ e, ((grid.choice a).val e).val =
         (idx.rows i t).val (supplyOrder.symm e)
 
 abbrev layoutReg : Fin bankSize :=

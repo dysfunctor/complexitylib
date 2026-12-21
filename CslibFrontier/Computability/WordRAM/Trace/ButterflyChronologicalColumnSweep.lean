@@ -48,7 +48,7 @@ successor column holds precisely when the fixed native sweep accepts. -/
 theorem column_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend) (cmp : Family)
     (control : PublicControl.Family) (alu : ExactArithmetic.Family)
     (p : List (Jobs.Instruction .exact r)) (c : Column r) (v : Position h)
-    (fixedAt pre ticks : ℕ) (start : Row r k) (mem : ℕ → ℕ) (scratch : Data 267)
+    (fixedAt pre ticks : ℕ) (start : PublicWiring.Row r k) (mem : ℕ → ℕ) (scratch : Data 267)
     (out inc : Bool → Clock.Port h low r k w → Bool) :
     let L := physical v low r k w base fixedAt pre ticks
     let P := RelayScan.physical v.1 low L.stride base

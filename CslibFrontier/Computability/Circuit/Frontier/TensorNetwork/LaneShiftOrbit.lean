@@ -94,8 +94,8 @@ theorem IterationDecision.read_bitShift (s : BitString r)
   obtain ⟨j₀, read, same, _⟩ := IterationDecision.read_tapeShift s hd rfl hd hN hj
   refine ⟨j₀, ?_, same, ?_⟩
   · simpa only [chargedDecoder, iterationBits_symm_bitShift] using read
-  · rw [dec.write_read _ _ read, tapeShift_involutive]
-    exact dec.write_read _ _ hj
+  · rw [(dec.correct _ _).mp read, tapeShift_involutive]
+    exact (dec.correct _ _).mp hj
 
 omit [IndexedTables T] in
 /-- **The translated guess tape decodes to a summand with the same layout bits**, whose recipes

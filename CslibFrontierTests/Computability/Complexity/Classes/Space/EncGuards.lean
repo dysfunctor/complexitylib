@@ -13,7 +13,6 @@ import all CslibFrontier.Computability.Complexity.Classes.EXP.TruthTableHierarch
 import all CslibFrontier.Computability.Complexity.Classes.EXP.TruthTableHierarchy.Separations
 import all CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ChengHoza
 import all CslibFrontier.Computability.Complexity.Classes.PP.AllenderTC0
-import all CslibFrontier.Computability.Complexity.Classes.PP.Vinodchandran
 import all CslibFrontier.Computability.Complexity.Classes.ParityP.SumCheckCollapse
 import all
   CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Internal.DescendingEval
@@ -82,10 +81,6 @@ example (ns : List ℕ) (n : ℕ) (gs : List (Op × List ℕ)) (outs : List ℕ)
       encProd (encList encUnary) (encProd (encProd encUnary encCode) encBits)
         (ns, ((n, (gs, outs)), u)) := rfl
 
-example (n : ℕ) (r : List Bool) (gs : List (Op × List ℕ)) :
-    encRewriteRaw ⟨n, r, gs⟩ =
-      encProd encUnary (encProd encBits (encList encGate)) (n, (r, gs)) := rfl
-
 end Cslib.Complexity
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.LogSpace.ChengHozaEnc
@@ -109,18 +104,6 @@ example (query : WireQuery) (witness : List Bool) (slotZero hasSlot slotTrue : B
         (query, witness, slotZero, hasSlot, slotTrue) := rfl
 
 end CslibFrontierTests.Computability.Complexity.Classes.PP.AllenderTC0Enc
-
-namespace CslibFrontierTests.Computability.Complexity.Classes.PP.VinodchandranEnc
-
-open Cslib.Complexity
-open Turing.MultiTapeTM
-
-example (target : SharpSATTarget) (tape : List Bool) (prefixVals : List ℕ) (point : ℕ) :
-    encSCOracleCall ⟨target, tape, prefixVals, point⟩ =
-      encProd encSharpSATTarget (encProd encBits (encProd (encList encUnary) encUnary))
-        (target, tape, prefixVals, point) := rfl
-
-end CslibFrontierTests.Computability.Complexity.Classes.PP.VinodchandranEnc
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.ParityP.SumCheckCollapseEnc
 

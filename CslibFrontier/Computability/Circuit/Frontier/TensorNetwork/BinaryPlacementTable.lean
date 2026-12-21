@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.CountingSort
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshPlacement
-public import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.NodupEquivFin
 
 /-!
@@ -18,9 +17,14 @@ import Mathlib.Data.List.NodupEquivFin
 Stable counting sort groups two-word records by their selected destination. The
 common fiber size gives the starting offset of every list. Reading successive
 source words there enumerates exactly the old positions that enter that tensor.
+
+## Main results
+
+* `holdsRecords_rows_iff` characterizes the input array cell by cell.
+* `sort_spec` gives the output addresses, workspace and time bound for the stable sort.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable
 
@@ -29,7 +33,7 @@ open Algorithms.WordRAM WordRAM WordRAM.Realization DataStructure
 variable {n m : ℕ} (owner : Fin n → Fin m)
 
 /-- A placement record holds the destination followed by the original vertex number. -/
-def row (i : Fin n) : Fin 2 → ℕ := ![(owner i).val, i.val]
+private def row (i : Fin n) : Fin 2 → ℕ := ![(owner i).val, i.val]
 
 /-- Initial placement records are emitted in old-vertex order. -/
 def rows := (List.finRange n).map (row owner)
@@ -43,15 +47,15 @@ theorem holdsRecords_rows_iff {base : ℕ} {mem : ℕ → ℕ} :
   simp [row, Fin.forall_fin_two]
 
 /-- The sources of one destination, preserving their original order. -/
-def sources (v : ℕ) := (List.finRange n).filter fun i => decide ((owner i).val = v)
+private def sources (v : ℕ) := (List.finRange n).filter fun i => decide ((owner i).val = v)
 
 /-- Reading the destination list gives a bijection onto its physical source fiber. -/
-def sourceEquiv (v : Fin m) : Fin (sources owner v).length ≃ {u // owner u = v} :=
+private def sourceEquiv (v : Fin m) : Fin (sources owner v).length ≃ {u // owner u = v} :=
   (List.Nodup.getEquiv _ (List.nodup_finRange n |>.filter _)).trans
     (Equiv.subtypeEquivRight fun u => by simp [Fin.ext_iff])
 
 /-- Each list has the same length as its physical fiber. -/
-theorem sources_length {q : ℕ} (regular : ∀ v, Nat.card {u // owner u = v} = q)
+private theorem sources_length {q : ℕ} (regular : ∀ v, Nat.card {u // owner u = v} = q)
     (v : Fin m) : (sources owner v).length = q := by
   rw [← regular v, ← Nat.card_congr (sourceEquiv owner v), Nat.card_fin]
 
@@ -61,7 +65,7 @@ def sourceAt {q : ℕ} (regular : ∀ v, Nat.card {u // owner u = v} = q) (v : F
   (finCongr (sources_length owner regular v).symm).trans (sourceEquiv owner v)
 
 /-- Exact row read at an offset within a sorted destination list. -/
-theorem sorted_get {q : ℕ} (regular : ∀ v, Nat.card {u // owner u = v} = q)
+private theorem sorted_get {q : ℕ} (regular : ∀ v, Nat.card {u // owner u = v} = q)
     (v : Fin m) (j : Fin q) :
     (countingSortPure m (fun a => a 0) (rows owner))[v.val * q + j.val]? =
       some (row owner (sourceAt owner regular v j).val) := by
@@ -79,7 +83,7 @@ theorem sorted_get {q : ℕ} (regular : ∀ v, Nat.card {u // owner u = v} = q)
   rw [List.getElem_range, hgroup] at h
   apply h.trans
   rw [List.getElem?_map, List.getElem?_eq_getElem
-    (by rw [sources_length owner regular]; exact j.isLt)]
+    (by simpa only [sources_length owner regular] using j.isLt)]
   rfl
 
 /-- Framed linear-cost memory program that constructs every list with one
@@ -108,13 +112,3 @@ theorem sort_spec {w base q : ℕ} {s : Memory.State} (hwf : Memory.WellFormed w
   exact (stored _ hi 1).trans (congrFun eq 1)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable
-
-namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
-
-open Algorithms.WordRAM WordRAM WordRAM.Realization DataStructure
-
-/-- The storage index for a vertex is its base followed by the binary lane. -/
-def positionNumber (n r : ℕ) : Fin n × BitString r ≃ Fin (n * 2 ^ r) :=
-  ((Equiv.refl (Fin n)).prodCongr (BitString.equivFin r)).trans finProdFinEquiv
-
-end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

@@ -43,7 +43,8 @@ theorem size_graphCircuit (emit : EventOutput.Family) (addr : AddressFamily)
       (fetchActions addr family alu w k t p).size +
         t * ((comparisonBank sel cmp r w k).size + (emit.circuitry w k).size) +
         (Probe.adviceTraceCheck (w + 1) w t advice).size := by
-  simp [graphCircuit, checkMemory, EventOutput.circuitry, bindEvents, emitRow, join, rowAux,
+  simp [graphCircuit, checkMemory, EventOutput.circuitry, bindEvents, emitRow,
+    size_join, size_rowAux,
     actionClock, size_shiftRows, size_fromRows]
   ring
 

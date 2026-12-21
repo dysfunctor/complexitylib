@@ -94,7 +94,7 @@ theorem restore {K D I : Type} [Field K] [Fintype D] {J : I → Type} (S : Shrin
       d (Fintype.card D) B s (slots (.inl ())).val x.mem).regs
     let tape := NativeCheckedTape.words (guessRows p r (j :: js) n) c.guesses x.mem
     let words := RefreshNumbering.NativeGraphAdmission.rawWords nodes p r e raw x.mem
-    let choice := ((SelectionDecoder.shrinking codec).pair
+    let choice := (codec.pair
       (fun v => SelectionDecoder.refresh (idx v))).read (tape, words)
     y.regs flag = choice.isSome.toNat → (∀ b < c.base, y.mem b = x.mem b) →
     (∀ v : Sigma J, choice = some v → TerminalImage S (paths v.1) N (M v.1) c y.mem) →
@@ -128,9 +128,9 @@ theorem restore {K D I : Type} [Field K] [Fintype D] {J : I → Type} (S : Shrin
   obtain ⟨z, both, verdict, skipped, success⟩ := NativeCheckedWriter.exec flag writerZero regs
     run ref choice bit P (by
       rintro ⟨v, z⟩ hit
-      have pair := ((SelectionDecoder.shrinking codec).pair_read_some
+      have pair := (codec.pair_read_some
         (fun i => SelectionDecoder.refresh (idx i)) tape words ⟨v, z⟩).mp hit
-      have rawEq := (SelectionDecoder.refresh (idx v)).write_read words z pair.2
+      have rawEq := ((SelectionDecoder.refresh (idx v)).correct z words).mp pair.2
       have original := image ⟨v, z⟩ hit
       obtain ⟨last, written, templates, selected, ws, rs, kept⟩ :=
         NativePortTables.handoff_exec (F v) (M v) ports hp nl slots (term v z) (indexed v z) e

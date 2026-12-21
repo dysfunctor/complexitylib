@@ -7,8 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.PatchWidth
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SpectralDiagonal
+public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Geometry.PatchWidth
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ConvexHull
 
 /-!
 # Comparing a radial expansion with tangent configurations
@@ -17,6 +19,10 @@ On an isometric convex patch, a finite set lying in the current convex hull can 
 at zero cost. Submodularity therefore compares the price increment for each expanding vertex
 with its increment on a smaller copy of the configuration attached at that vertex. The
 comparison holds at a finite positive step before taking any tangent limits.
+
+## Main results
+
+* `delta_radial_sub_le_sum` bounds the price increase by a sum of local insertion costs.
 
 ## References
 
@@ -30,14 +36,14 @@ open Finset Cslib.DiagonalRate
 
 namespace Cslib.PartyTensor.SpectralSpace
 
-variable {K Y : Type} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq Y]
-  (S : SpectralSpace K Y) {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E] [DecidableEq E]
+variable {K Y : Type*} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq Y]
+  (S : SpectralSpace K Y) {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [DecidableEq E]
 
 /-- The price increase of a finite family of new sites is at most the sum of the increases
 measured on arbitrary nonempty local configurations inside the original hull. -/
-theorem delta_image_sub_le_sum_local {C : Set E} (hC : Convex ℝ C) (e : E → Y)
-    (he : ∀ x ∈ C, ∀ y ∈ C, dist (e x) (e y) = dist x y) {A : Finset E}
-    (hAC : (A : Set E) ⊆ C) {ι : Type*} (F : Finset ι)
+private theorem delta_image_sub_le_sum_local (e : E → Y) {A : Finset E}
+    (he : ∀ x ∈ convexHull ℝ (A : Set E), ∀ y ∈ convexHull ℝ (A : Set E),
+      dist (e x) (e y) = dist x y) {ι : Type*} (F : Finset ι)
     (z : ι → E) (R : ι → Finset E) (hn : ∀ i ∈ F, (R i).Nonempty)
     (hs : ∀ i ∈ F, (R i : Set E) ⊆ convexHull ℝ (A : Set E)) :
     S.delta (F.image (e ∘ z)) - S.delta (A.image e) ≤
@@ -46,7 +52,7 @@ theorem delta_image_sub_le_sum_local {C : Set E} (hC : Convex ℝ C) (e : E → 
   -- Adjoin all the local configurations for free, then insert the new sites one by one.
   let B := (F.biUnion R ∪ A).image e
   have price : S.delta B = S.delta (A.image e) := by
-    refine S.delta_image_union_eq_of_subset_hull hC e he hAC _ ?_
+    refine S.delta_image_union_eq_of_subset_hull e he _ ?_
     intro x hx
     obtain ⟨i, hi, hx⟩ := mem_biUnion.mp hx
     exact hs i hi hx
@@ -67,37 +73,39 @@ theorem delta_image_sub_le_sum_local {C : Set E} (hC : Convex ℝ C) (e : E → 
   rw [← price]
   exact (sub_le_sub_right (S.delta_mono subset_union_left) _).trans (hall F Subset.rfl)
 
-/-- Compare the radial step from `tV` to `(t+h)V` with tangent configurations of size
-`hM` at each vertex of `tV`. This uses only the isometry on the convex patch. -/
-theorem delta_radial_sub_le_sum {k : ℕ} {C : Set (EuclideanSpace ℝ (Fin k))}
-    (hC : Convex ℝ C) (e : EuclideanSpace ℝ (Fin k) → Y)
-    (he : ∀ x ∈ C, ∀ y ∈ C, dist (e x) (e y) = dist x y)
-    {V : Finset (EuclideanSpace ℝ (Fin k))} (hV : V.Nonempty) {t h M : ℝ}
-    (ht : 0 < t) (hh : 0 ≤ h) (hM : 0 ≤ M) (hle : h * M ≤ t)
-    (hC₀ : ∀ v ∈ V, t • v ∈ C) :
+variable {k : ℕ}
+
+local notation "H" => EuclideanSpace ℝ (Fin k)
+
+/-- When the local displacements stay on the segments between scaled vertices,
+the radial price increase is bounded by the sum of the local insertion costs.
+The chart only needs to preserve distances on the original scaled hull. -/
+theorem delta_radial_sub_le_sum (e : H → Y) (V : Finset H) {t h M : ℝ}
+    (he : ∀ x ∈ convexHull ℝ (↑(V.image (t • ·)) : Set H),
+      ∀ y ∈ convexHull ℝ (↑(V.image (t • ·)) : Set H), dist (e x) (e y) = dist x y)
+    (hscale : h * M ∈ segment ℝ (0 : ℝ) t) :
     S.delta (V.image (fun v => e ((t + h) • v))) - S.delta (V.image (fun v => e (t • v))) ≤
       ∑ v ∈ V, (S.delta ((insert v (vertexDirections V v M)).image
         (fun d => e (t • v + h • d))) - S.delta ((vertexDirections V v M).image
           (fun d => e (t • v + h • d)))) := by
   let A := V.image (fun v => t • v)
-  let R (v : EuclideanSpace ℝ (Fin k)) :=
+  let R (v : H) :=
     (vertexDirections V v M).image (fun d => t • v + h • d)
-  have hs (v) (hv : v ∈ V) : (R v : Set (EuclideanSpace ℝ (Fin k))) ⊆ convexHull ℝ ↑A := by
+  have hs (v) (hv : v ∈ V) : (R v : Set H) ⊆ convexHull ℝ ↑A := by
     intro x hx
     obtain ⟨d, hd, rfl⟩ := mem_image.mp hx
     obtain ⟨w, hw, rfl⟩ := mem_image.mp hd
-    have hl : h * M / t ∈ Set.Icc (0 : ℝ) 1 :=
-      ⟨div_nonneg (mul_nonneg hh hM) ht.le, (div_le_one ht).mpr hle⟩
-    have hh' := (convex_convexHull ℝ (A : Set (EuclideanSpace ℝ (Fin k)))).segment_subset
-      (subset_convexHull ℝ _ (mem_image_of_mem (t • ·) hv))
-      (subset_convexHull ℝ _ (mem_image_of_mem (t • ·) hw)) (lineMap_mem_segment ℝ _ _ hl)
-    convert hh' using 1
-    rw [AffineMap.lineMap_apply_module', ← smul_sub t w v, smul_smul, smul_smul,
-      div_mul_cancel₀ _ ht.ne', add_comm]
-  have hcA : (A : Set _) ⊆ C := by
-    simpa [A, Set.subset_def] using hC₀
-  have hmain := S.delta_image_sub_le_sum_local hC e he hcA V
-    (fun v => (t + h) • v) R (fun v _ => (hV.image _).image _) hs
+    obtain ⟨a, b, ha, hb, hab, hmul⟩ := hscale
+    simp only [smul_eq_mul, mul_zero, zero_add] at hmul
+    have hc := convex_convexHull ℝ (A : Set H)
+    have hmem := hc (subset_convexHull ℝ _ (mem_image_of_mem (t • ·) hv))
+      (subset_convexHull ℝ _ (mem_image_of_mem (t • ·) hw)) ha hb hab
+    rw [smul_smul, ← hmul, mul_smul, smul_sub, smul_sub]
+    convert hmem using 1
+    rw [eq_sub_of_add_eq hab, sub_smul, one_smul]
+    abel
+  have hmain := S.delta_image_sub_le_sum_local e (A := A) he V
+    (fun v => (t + h) • v) R (fun v hv => ((show V.Nonempty from ⟨v, hv⟩).image _).image _) hs
   simpa only [A, R, image_insert, image_image, Function.comp_def, add_smul] using hmain
 
 end Cslib.PartyTensor.SpectralSpace

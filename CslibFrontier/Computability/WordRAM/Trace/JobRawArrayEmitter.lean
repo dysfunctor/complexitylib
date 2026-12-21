@@ -7,19 +7,39 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.JobWordEmitter
-import all CslibFrontier.Computability.WordRAM.Trace.JobIssuance
-public import CslibFrontier.Computability.WordRAM.Trace.JobEmissionRename
-public import CslibFrontier.Computability.WordRAM.RegisterFrame
+public import CslibFrontier.Computability.WordRAM.Trace.JobEmission
+import CslibFrontier.Computability.Program.Contains
 
 /-!
-# Native public issue of a job stored one bit per cell
+# Emitting a span of job bits from consecutive cells
 
-A fixed loop opens a job, sends the bits stored in consecutive memory cells through actual
-append-bit instructions and closes the job. It does not write memory.
+A native loop reads one bit per cell and optionally prefixes each bit with a true tag.
+The caller controls the job delimiters.
+
+## Main definitions
+
+* `WordEmitter.stream` selects the raw bits or their tagged form.
+* `RawArray.spanCode` is the loop beginning at a specified absolute address.
+
+## Main results
+
+* `WordEmitter.stream_append` splits a stream across consecutive segments.
+* `RawArray.emit_span` gives the exact tick count, emitted commands and register frame.
 -/
 
-@[expose] public section
+public section
+
+namespace Cslib.WordRAM.RegisterTrace.Jobs.WordEmitter
+
+/-- The stream before the final terminator, with optional one-bit tags. -/
+@[expose] def stream (tagged : Bool) (bits : List Bool) : List Bool :=
+  if tagged then bits.flatMap (fun b => [true, b]) else bits
+
+theorem stream_append (tagged : Bool) (xs ys : List Bool) :
+    stream tagged (xs ++ ys) = stream tagged xs ++ stream tagged ys := by
+  cases tagged <;> simp [stream]
+
+end Cslib.WordRAM.RegisterTrace.Jobs.WordEmitter
 
 namespace Cslib.WordRAM.RegisterTrace.Jobs.RawArray
 
@@ -27,14 +47,14 @@ open WordEmitter
 
 /-- The inner loop on a bank of at least four registers. With tags enabled it emits
 one extra instruction for every stored bit. -/
-def spanCode (extra : ℕ) (tag : Bool) (pc : ℕ) : List (Instruction .exact (extra + 4)) :=
+@[expose] def spanCode (extra : ℕ) (tag : Bool) (pc : ℕ) : List (Instruction .exact (extra + 4)) :=
   [.native (.branch (.lt 0 2) (pc + 2)), .native (.jump (pc + 6 + tag.toNat)),
    .native (.op (.load 3 0))] ++ (if tag then [.appendBit 1] else []) ++
   [.appendBit 3, .native (.op (.exactBin .add 0 0 1)), .native (.jump pc)]
 
 /-- Issue a span, optionally tagging each bit, and leave the pointer just past the end. -/
 theorem emit_span {extra w pc : ℕ} {p : List (Instruction .exact (extra + 4))}
-    (tag : Bool) (atCode : Installed p pc (spanCode extra tag pc))
+    (tag : Bool) (placed : Cslib.Program.Contains p pc (spanCode extra tag pc))
     (bits : List Bool) (src : ℕ) (x : Data (extra + 4)) (hs : x.regs 0 = src) (ho : x.regs 1 = 1)
     (he : x.regs 2 = src + bits.length) (fit : Fits w (src + bits.length))
     (hmem : ∀ i : Fin bits.length, x.mem (src + i.val) = bits[i.val].toNat) :
@@ -42,6 +62,10 @@ theorem emit_span {extra w pc : ℕ} {p : List (Instruction .exact (extra + 4))}
         ((WordEmitter.stream tag bits).map Command.bit) ∧
       y.mem = x.mem ∧ y.regs 0 = src + bits.length ∧
       ∀ i, i ≠ 0 → i ≠ 3 → y.regs i = x.regs i := by
+  have atCode (j : Fin (spanCode extra tag pc).length) :
+      p[pc + j.val]? = (spanCode extra tag pc)[j.val]? :=
+    placed.fetch j j.isLt
+  clear placed
   induction bits generalizing x src with
   | nil =>
     have hb := Emission.branch (w := w) x (.lt 0 2)
@@ -96,11 +120,5 @@ theorem emit_span {extra w pc : ℕ} {p : List (Instruction .exact (extra + 4))}
       1 + (1 + (1 + tag.toNat + (1 + (1 + ((5 + tag.toNat) * bs.length + 2))))) by ring]
     rw [← List.singleton_append, WordEmitter.stream_append, List.map_append]
     simpa only [List.nil_append] using run
-
-/-- A contained block is installed at its label. -/
-theorem installed_of_contains {r : ℕ} {p block : List (Instruction .exact r)} {pc : ℕ}
-    (h : Cslib.Program.Contains p pc block) : Installed p pc block := by
-  obtain ⟨pre, post, rfl, rfl⟩ := h
-  exact installed_append pre block post
 
 end Cslib.WordRAM.RegisterTrace.Jobs.RawArray

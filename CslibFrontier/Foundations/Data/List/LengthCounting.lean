@@ -17,19 +17,23 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 # Total length of finite families of lists
 
 A family of lists over a finite alphabet must have large total length when each list occurs
-only a bounded number of times. The existing `List.listsUpTo` enumeration contains all lists
-shorter than `L` and has at most `(|β| + 1) ^ L` entries over the full alphabet `β`.
+only a bounded number of times. The existing `Cslib.ForMathlib.List.listsUpTo` enumeration contains
+all lists shorter than `L` and has at most `(|β| + 1) ^ L` entries over the full alphabet `β`.
 
 ## Main results
 
-* `Finset.card_sub_mul_pow_mul_le_sum_length`: if every fiber has at most `M` elements, then
-  the total length is at least `(|s| - M (|β| + 1) ^ L) L`.
-* `Finset.card_sub_pow_mul_le_sum_length`: the specialization to pairwise distinct lists.
+* `Cslib.ForMathlib.Finset.card_sub_mul_pow_mul_le_sum_length`: if every fiber has at most `M`
+  elements, then the total length is at least `(|s| - M (|β| + 1) ^ L) L`.
+* `Cslib.ForMathlib.Finset.card_sub_pow_mul_le_sum_length`: the specialization to pairwise distinct
+  lists.
 -/
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
+open Cslib.ForMathlib.List (listsUpTo mem_listsUpTo length_listsUpTo_le)
 
 /-- At most `(|β| + 1) ^ L` elements have pairwise distinct images that are lists of length
 `< L` over `β`. -/
@@ -37,16 +41,16 @@ private lemma card_filter_length_lt_le {ι β : Type*} [Fintype β] {s : Finset 
     {f : ι → List β} (hf : Set.InjOn f s) (L : ℕ) :
     (s.filter fun x => (f x).length < L).card ≤ (Fintype.card β + 1) ^ L := by
   classical
-  let words := List.listsUpTo (univ.toList : List β) L
+  let words := listsUpTo (univ.toList : List β) L
   calc (s.filter fun x => (f x).length < L).card ≤ words.toFinset.card :=
       card_le_card_of_injOn f
-        (fun x hx => List.mem_toFinset.mpr (List.mem_listsUpTo.mpr
+        (fun x hx => List.mem_toFinset.mpr (mem_listsUpTo.mpr
           ⟨(mem_filter.mp hx).2.le, fun _ _ => by simp⟩))
         (hf.mono fun _ hx => (mem_filter.mp hx).1)
     _ ≤ words.length := List.toFinset_card_le _
     _ ≤ (Fintype.card β + 1) ^ L := by
         simpa only [length_toList, card_univ] using
-          List.length_listsUpTo_le (univ.toList : List β) L
+          length_listsUpTo_le (univ.toList : List β) L
 
 /-- If each list occurs at most `M` times in a finite family over `β`, then all but
 `M (|β| + 1) ^ L` members have length at least `L`. Consequently the total length is at least
@@ -87,4 +91,4 @@ theorem card_sub_pow_mul_le_sum_length {ι β : Type*} [Fintype β] {s : Finset 
       hf (mem_filter.mp hx).1 (mem_filter.mp hy).1
         ((mem_filter.mp hx).2.trans (mem_filter.mp hy).2.symm)) L
 
-end Finset
+end Cslib.ForMathlib.Finset

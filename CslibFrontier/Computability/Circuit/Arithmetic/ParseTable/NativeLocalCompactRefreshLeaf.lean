@@ -10,6 +10,8 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLo
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeRefreshCongr
 import Mathlib.Data.List.GetD
 
+import CslibFrontier.Foundations.Data.List.RowMajor
+
 /-!
 # Compact Refresh Leaf Emitter
 

@@ -25,7 +25,7 @@ the old factors accept.
 ## Main results
 
 * `Recipe.card_recipeVerdict`: for a recipe representing a prepared contraction, the
-  accepted guesses are counted by the claim fiber `multiplicity` of `claimTest`.
+  accepted guesses are counted by the claim fiber of `claimTest`.
 * `Recipe.tensor_eq_recipeCounts`: the terminal tensor is the claim-weighted sum of these
   counts.
 -/
@@ -113,13 +113,12 @@ theorem card_recipeVerdict (rep : Represents R eval v bank recOf lowerRec order 
     (width : ∀ z j, eval.claim v bank z bits j < 2 ^ digits) (c : Claim k digits) :
     Nat.card {w : BitString cap //
         recipeVerdict R old cap (CompressorClaimRow.words c) (recOf bits) (List.ofFn w) = true} =
-      multiplicity (eval.claimTest v bank bits oldOk width) c := by
+      Nat.card {z : eval.Hidden v // eval.claimTest v bank bits oldOk width z = some c} := by
   have tail {w : BitString cap}
       (h : recipeVerdict R old cap (CompressorClaimRow.words c) (recOf bits) (List.ofFn w) =
         true) : ∀ i : Fin cap, R.hidden ≤ i.val → w i = false := by
     simp only [recipeVerdict, Bool.and_eq_true] at h
     exact (all_drop_ofFn_iff R.hidden w).mp h.1.2
-  unfold CompressorClaims.multiplicity
   refine Nat.card_congr (((Equiv.subtypeSubtypeEquivSubtype tail).symm).trans
     (Equiv.subtypeEquiv ((BitString.zeroExtendEquiv fits).symm.trans rep.word.symm)
       fun p => ?_))

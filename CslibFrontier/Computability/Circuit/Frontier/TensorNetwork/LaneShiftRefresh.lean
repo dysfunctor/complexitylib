@@ -70,27 +70,27 @@ variable {D : Type} {n p r d₀ pad : ℕ} (L : Level n (2 ^ p) (p + r))
 /-- **The original position of a translate** is the translate of the original position, by the
 lane placed above the port bits. -/
 theorem vertices_symm_shiftNum (v : Fin (n * 2 ^ p) × BitString r) :
-    (vertices L ports hn nl slots).symm (shiftNum t v) =
-      shiftNum (refreshLaneEmbed p r t) ((vertices L ports hn nl slots).symm v) :=
+    (vertices n p r).symm (shiftNum t v) =
+      shiftNum (refreshLaneEmbed p r t) ((vertices n p r).symm v) :=
   Prod.ext rfl (portSplit_symm_add_embed _ _ _)
 
 /-- The refresh placement commutes with translation. -/
 theorem vertices_shiftNum (u : Fin n × BitString (p + r)) :
-    vertices L ports hn nl slots (shiftNum (refreshLaneEmbed p r t) u) =
-      shiftNum t (vertices L ports hn nl slots u) :=
-  (vertices L ports hn nl slots).symm.injective (by
+    vertices n p r (shiftNum (refreshLaneEmbed p r t) u) =
+      shiftNum t (vertices n p r u) :=
+  (vertices n p r).symm.injective (by
     rw [Equiv.symm_apply_apply, vertices_symm_shiftNum, Equiv.symm_apply_apply])
 
 /-- The owners of a restored position and of its translate: the original positions. -/
 def refreshFiberShift (v : Fin (n * 2 ^ p) × BitString r) :
-    {u // vertices L ports hn nl slots u = v} ≃
-      {u // vertices L ports hn nl slots u = shiftNum t v} :=
-  (ownerOrder L ports hn nl slots v).trans (ownerOrder L ports hn nl slots (shiftNum t v)).symm
+    {u // vertices n p r u = v} ≃
+      {u // vertices n p r u = shiftNum t v} :=
+  (ownerOrder v).trans (ownerOrder (shiftNum t v)).symm
 
 theorem refreshFiberShift_val (v : Fin (n * 2 ^ p) × BitString r)
-    (u : {u // vertices L ports hn nl slots u = v}) :
-    (refreshFiberShift L ports hn nl slots t v u).val =
-      (vertices L ports hn nl slots).symm (shiftNum t v) := rfl
+    (u : {u // vertices n p r u = v}) :
+    (refreshFiberShift t v u).val =
+      (vertices n p r).symm (shiftNum t v) := rfl
 
 /-- The bundle base of a translated region. -/
 theorem base_shiftNum (z : (Fin n × BitString r) × Fin (2 ^ p)) :
@@ -149,6 +149,7 @@ variable {L ports hn nl slots t v term term'}
   (h : RefreshDataShift L ports hn nl slots t v term term')
 include h
 
+omit [Field K] in
 theorem outHalfWidth_eq :
     outHalfWidth L N' ports hn nl slots (shiftNum t v) = outHalfWidth L N ports hn nl slots v :=
   funext fun k => (h.region k (here).2).1
@@ -167,29 +168,35 @@ theorem arrival_base_symm_here :
   arrival_base_symm (N := N) (N' := N') (ports := ports) (hn := hn) (nl := nl) (slots := slots)
     (here).2
 
+omit [Field K] in
 theorem inHalfWidth_eq :
     inHalfWidth L N' ports hn nl slots (shiftNum t v) = inHalfWidth L N ports hn nl slots v :=
   funext fun k => by
     rw [inHalfWidth, inHalfWidth, arrival_base_symm (N := N) (N' := N')]
     exact (h.region k _).2
 
+omit [Field K] in
 theorem hiddenWidth_eq :
     hiddenWidth L N' ports hn nl slots (shiftNum t v) = hiddenWidth L N ports hn nl slots v := by
   simp only [hiddenWidth, h.outHalfWidth_eq, h.inHalfWidth_eq]
 
+omit [Field K] in
 theorem halfPiece_eq :
     halfPiece L N' ports hn nl slots (shiftNum t v) = halfPiece L N ports hn nl slots v := by
   funext _ _
   simp only [halfPiece, h.outHalfWidth_eq, h.inHalfWidth_eq]
 
+omit [Field K] in
 theorem bundleWidth_eq : (plan L N').width (here') = (plan L N).width (here) :=
   funext fun j => (h.region (here).2 j).1
 
+omit [Field K] in
 theorem incWidth_eq :
     (plan L N').width ((plan L N').base.symm (here')) =
       (plan L N).width ((plan L N).base.symm (here)) :=
   funext fun j => (h.region (here).2 j).2
 
+omit [Field K] in
 theorem blockWidth_eq :
     (plan L N').blockWidth (here').1 = (plan L N).blockWidth (here).1 := by
   funext ⟨s, j, k⟩
@@ -201,6 +208,7 @@ theorem blockWidth_eq :
 
 /-! #### The received bits -/
 
+omit [Field K] in
 /-- A restored slot incident to the position has, translated, the same width. -/
 theorem slotWidth_shift_of_incident (c : ((Fin n × BitString r) × Fin (2 ^ p)) × Slot D pad)
     (hc : c.1 = here ∨ (PortRefresh.route (base L) ports (finRotate _) pad c).1 = here) :
@@ -220,22 +228,26 @@ theorem slotWidth_shift_of_incident (c : ((Fin n × BitString r) × Fin (2 ^ p))
     exact congrFun h.width (j, i)
   · rfl
 
+omit [Field K] in
 /-- A restored half-wire of the translate has the width of the half-wire of the position. -/
 theorem restoredWidth_halfArc_eq (s : Fin d₀ ⊕ Fin d₀) :
     restoredWidth L N' ports hn nl slots term' (shiftNum t ((next).halfArc v s)) =
       restoredWidth L N ports hn nl slots term ((next).halfArc v s) :=
   h.slotWidth_shift_of_incident _ (halfArc_incident_region L ports hn nl slots v s)
 
+omit [Field K] in
 theorem levelRecWidth_eq :
     levelRecWidth (next) (shiftNum t v) (restoredWidth L N' ports hn nl slots term') =
       levelRecWidth (next) v (restoredWidth L N ports hn nl slots term) :=
   levelRecWidth_shiftNum _ t v _ _ h.restoredWidth_halfArc_eq
 
+omit [Field K] in
 theorem recvPiece_eq :
     recvPiece L N' ports hn nl slots (shiftNum t v) term' =
       recvPiece L N ports hn nl slots v term :=
   funext fun _ => by simp only [recvPiece, h.levelRecWidth_eq]
 
+omit [Field K] in
 theorem recvOffset_eq :
     recvOffset L N' ports hn nl slots (shiftNum t v) term' =
       recvOffset L N ports hn nl slots v term :=
@@ -270,6 +282,7 @@ theorem arcSide_eq :
 
 /-! #### The fields -/
 
+omit [Field K] in
 theorem tiePiece_eq :
     tiePiece L N' ports hn nl slots (shiftNum t v) term' =
       tiePiece L N ports hn nl slots v term := by
@@ -279,6 +292,7 @@ theorem tiePiece_eq :
   simp only [h.halfPiece_eq, h.recvOffset_eq, h.bundleWidth_eq, h.incWidth_eq,
     incSide_eq (N := N) (N' := N'), outSide_eq, arrival_base_symm_here (N := N) (N' := N')]
 
+omit [Field K] in
 theorem recordPieces_eq (key : Records (ports := ports) (pad := pad) v) :
     recordPieces L N' ports hn nl slots (shiftNum t v) term' key =
       recordPieces L N ports hn nl slots v term key := by
@@ -287,6 +301,7 @@ theorem recordPieces_eq (key : Records (ports := ports) (pad := pad) v) :
       incSide_eq (N := N) (N' := N'), arcSide_eq, outSide_eq]
   rfl
 
+omit [Field K] in
 theorem refreshFields_eq (O : RefreshOrders ports pad v) :
     refreshFields L N' ports hn nl slots (shiftNum t v) term' (O.laneShift t) =
       refreshFields L N ports hn nl slots v term O :=
@@ -344,11 +359,11 @@ theorem RefreshDataShift.leafBundle_shiftMatch [ScalarIndex K]
       (shiftNum t v) (ScalarIndex.scalar (K := K))) :
     Bundle.ShiftMatch (leafBundle L N ports hn nl slots v term O bank)
       (leafBundle L N' ports hn nl slots (shiftNum t v) term' (O.laneShift t) bank')
-      (Equiv.refl _) (refreshFiberShift L ports hn nl slots t v) :=
+      (Equiv.refl _) (refreshFiberShift t v) :=
   ⟨congrArg LocalData.refresh (h.refreshData_eq O bank bank'),
     fun a => (val_finCongr_trans (O.laneShift t).order _ a).trans
       (val_finCongr_trans O.order _ a).symm,
-    fun u => (val_finCongr_trans (ownerOrder L ports hn nl slots (shiftNum t v)) _ _).trans
-      (val_finCongr_trans (ownerOrder L ports hn nl slots v) _ u).symm⟩
+    fun u => (val_finCongr_trans (ownerOrder (shiftNum t v)) _ _).trans
+      (val_finCongr_trans (ownerOrder v) _ u).symm⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering

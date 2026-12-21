@@ -11,46 +11,28 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRe
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordGuess
 
 /-!
-# Completed native traces of the coefficient verifier
+# Running the native coefficient verifier on guessed records
 
-For each linker assignment the fixed native program draws the entire record array, then
-runs the deterministic verifier from the same starting registers for every draw. Completed
-approvals and rejections have the exact cardinalities of their raw binary fibers. Summing
-the accepting counts over linker assignments recovers the wiring polynomial coefficient.
+Installing a raw certificate in the reserved prefix leaves the wiring bits and query
+unchanged. The deterministic verifier can therefore start from its original registers,
+return the indicator of `Matches` and preserve memory outside its scratch region.
 
-## References
+## Main results
 
-* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
-  Sections 16 and 19][OpenAI2026HamiltonianPermanent]
+* `exec_installed` verifies the deterministic stage after a draw, including malformed records.
 -/
 
 public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeVerifier
-open Cslib.WordRAM Cslib.WordRAM.RegisterTrace.BinaryChoice Cslib.WordRAM.GuessFrame
-
-/-- Initial registers are independent of the data later written into the certificate bank. -/
-theorem initial_replace_mem (L : Layout) (s n k p : ℕ) (mem mem' : ℕ → ℕ) :
-    (⟨(initial L s n k p mem).regs, mem'⟩ : Data 97) = initial L s n k p mem' := by
-  have h := congrArg Data.regs (CoefficientQuery.initial_replace_mem L s n k p mem mem')
-  apply Data.ext
-  · change Fin.append _ (CoefficientQuery.initial L s n k p mem).regs =
-      Fin.append _ (CoefficientQuery.initial L s n k p mem').regs
-    change (CoefficientQuery.initial L s n k p mem).regs =
-      (CoefficientQuery.initial L s n k p mem').regs at h
-    rw [h]
-    rfl
-  · rfl
-
-/-- The clock includes word generation, both deterministic checks and the final halt. -/
-@[expose] def pathTicks (w s n k p : ℕ) := PackedWords.ticks w (p * k * 6) + ticks s n k p + 1
+open Cslib.WordRAM
 
 open Classical in
 /-- Installing guessed records preserves the supplied wires and query. The same verifier
 therefore checks a literal wiring and a wiring just produced by the linker. -/
 theorem exec_installed {w s n k p : ℕ} (z : RawCertificate p k w)
     (words : Fin p → Fin n → Bool) (ν : Param (n * 2) s n →₀ ℕ) (mem : ℕ → ℕ)
-    (hp : Fits w p) (hc : Fits w (space s n k p)) (hn : Fits w n) (hs : Fits w s)
+    (hp : Fits w p) (hc : Fits w (space s n k p))
     (hwire : ∀ i j, mem ((packedLayout s n k p).wires + i.val * n + j.val) = (words i j).toNat)
     (hquery : ∀ a, mem ((packedLayout s n k p).query + (counterIndex (n * 2) s n a).val) = ν a) :
     let L := packedLayout s n k p
@@ -63,7 +45,7 @@ theorem exec_installed {w s n k p : ℕ} (z : RawCertificate p k w)
     installCertificate_outside mem 0 z (.inr ((Nat.zero_add _).le.trans
       ((Nat.le_add_right _ i).trans (Nat.le_add_right _ j))))
   obtain ⟨y, run, bound, verdict, frame⟩ := exec L (packedLayout_valid hc hp)
-    (rawWords z) words ν after hn hs hc (installCertificate_read mem 0 z)
+    (rawWords z) words ν after hc (installCertificate_read mem 0 z)
     (fun i j => (keep _ _).trans (hwire i j))
     (fun a => (keep (p * n) _).trans (hquery a))
   refine ⟨y, ?_, ?_, frame⟩

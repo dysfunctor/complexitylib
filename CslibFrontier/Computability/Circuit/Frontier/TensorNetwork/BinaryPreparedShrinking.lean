@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryAddressedShrinking
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedContraction
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalPortRecords
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkNetworkTerms
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkTerminalJobFrame
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalArguments
 
 /-!
 # Prepare a selected shrinking summand from its fixed hidden assignment
@@ -27,7 +27,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 open BitString (zmodEquivFin)
 open Finset Geometry SixPartyLayout Compressor
 
-variable {K : Type} [Field K] {n j r out : ℕ}
+variable {K : Type} [CommSemiring K] {n j r out : ℕ}
   {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
   (step : ShrinkVertexStep A B) (N : A.Network K)
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
@@ -56,8 +56,7 @@ def prepareWord (h : step.PreparedHidden N term v)
     (bits : (e : Arc (n * 2 ^ tagBits (2 ^ j)) out r) →
       BitString ((step.outputNumbering.network term.network).width e)) :
     step.Records v → Option PreparedWord
-  | .inl (.inl slot) => some ⟨_, bits ((v.1, slot), v.2)⟩
-  | .inl (.inr slot) => some ⟨_, bits (B.route.symm ((v.1, slot), v.2))⟩
+  | .inl slot => some ⟨_, bits (B.halfArc v slot)⟩
   | .inr (.inl (u, .inl slot)) => some ⟨_, (h.1 (step.fiberEquiv v u)).1 slot⟩
   | .inr (.inl (u, .inr slot)) => some ⟨_, (h.1 (step.fiberEquiv v u)).2 slot⟩
   | .inr (.inr ⟨⟨_, _, .inl ()⟩, _⟩) => none
@@ -66,7 +65,8 @@ def prepareWord (h : step.PreparedHidden N term v)
       ⟨⟨(m, SixPartyLayout.site step.layout p), owner⟩, ⟨p, rfl⟩⟩
     let x := step.demandWord v N term (ContractionReads.actual _ _) h.1 map
     let old := term.order.demandAt (step.inputNetwork N).width m
-    some ⟨_, S.frameTarget (u := gridCopies old S.resolution S.power) old (grid.direction m) p x⟩
+    some ⟨gridCopies old S.resolution S.power *
+      targetWidth (fun e => S.power * (grid.direction m e).val) p, BitString.zeroExtend x⟩
   | .inr (.inr ⟨⟨p, m, .inr (.inr (.inl e))⟩, owner⟩) =>
     let map : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) :=
       ⟨⟨(m, SixPartyLayout.site step.layout p), owner⟩, ⟨p, rfl⟩⟩
@@ -84,10 +84,9 @@ theorem prepareWord_demand (h : step.PreparedHidden N term v)
       BitString ((step.outputNumbering.network term.network).width e))
     (m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v)) :
     step.prepareWord N term v S grid h bits (step.partyKey v m (.inr (.inl ()))) =
-      some ⟨_, S.frameTarget
-        (u := gridCopies (term.order.demandAt (step.inputNetwork N).width m.motif)
-          S.resolution S.power) (term.order.demandAt (step.inputNetwork N).width m.motif)
-        (grid.direction m.motif) m.party
+      some ⟨gridCopies (term.order.demandAt (step.inputNetwork N).width m.motif)
+        S.resolution S.power * targetWidth (fun e => S.power * (grid.direction m.motif e).val)
+          m.party, BitString.zeroExtend
         (step.demandWord v N term (ContractionReads.actual _ _) h.1 m)⟩ := by
   obtain ⟨⟨⟨motif, site⟩, hs⟩, ⟨p, hp⟩⟩ := m
   change SixPartyLayout.site step.layout p = site at hp
@@ -111,7 +110,7 @@ theorem prepareWord_mapSupply (h : step.PreparedHidden N term v)
   rfl
 
 /-- The original factor for the actual numbered vertex in the selected fiber. -/
-def preparedOldFactor
+private def preparedOldFactor
     (a : step.geometry.FiberArgs (step.inputNetwork N).width step.layout
       (step.outputNumbering.nodes.symm v)) (u : {u // step.place u = v}) : K :=
   let q := step.fiberEquiv v u
@@ -146,7 +145,7 @@ def preparedMapLabels (h : step.PreparedHidden N term v)
       (step.preparedMapSupply N term v h bits m))
 
 /-- The addressed map evaluates exactly the scalar list decoded from its own arguments. -/
-theorem preparedMapLabels_correct (h : step.PreparedHidden N term v)
+private theorem preparedMapLabels_correct (h : step.PreparedHidden N term v)
     (bits : (e : Arc (n * 2 ^ tagBits (2 ^ j)) out r) →
       BitString ((step.outputNumbering.network term.network).width e))
     (m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v)) :
@@ -158,44 +157,8 @@ theorem preparedMapLabels_correct (h : step.PreparedHidden N term v)
   rw [grid.entry_eq]
   rfl
 
-private theorem tensor_eq_preparedNested
-    (bits : (e : Arc (n * 2 ^ tagBits (2 ^ j)) out r) →
-      BitString ((step.outputNumbering.network term.network).width e)) :
-    let First := step.geometry.FiberArgs (step.inputNetwork N).width step.layout
-      (step.outputNumbering.nodes.symm v)
-    let Second := step.geometry.LocalPrivateFields step.layout term.width
-      (step.outputNumbering.nodes.symm v)
-    let Map := step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v)
-    letI := Fintype.ofFinite First
-    letI := Fintype.ofFinite Second
-    letI := Fintype.ofFinite Map
-    letI := Fintype.ofFinite {u // step.place u = v}
-    (step.outputNumbering.network term.network).tensor v bits =
-      ∑ a : First, ∑ y : Second,
-        (∏ u : {u // step.place u = v}, step.preparedOldFactor N v a u) *
-          ∏ m : Map, step.preparedMapFactor N term v (a, y) bits m := by
-  classical
-  let physical := step.outputNumbering.nodes.symm v
-  let w := (step.inputNetwork N).width
-  let First := step.geometry.FiberArgs w step.layout physical
-  let Fiber := {u // step.geometry.relocate step.layout u = physical}
-  let prior (a : First) (q : Fiber) :=
-    N.tensor ((step.fiberEquiv v).symm q).val (step.originalArguments N v q (a q))
-  refine (step.geometry.packedTensor_eq_sum_localMaps term.width term.kept_pos _ physical
-    (step.packedArguments term v bits) term.order w
-    (step.geometry.inputTensor (step.inputNetwork N)) term.entry).trans ?_
-  let := fiberEnumeration (G := step.geometry) (w := w) step.layout physical
-  let : Fintype {u // step.place u = v} := Fintype.ofFinite _
-  refine sum_congr (by ext a; simp only [mem_univ]) fun a _ =>
-    sum_congr (by ext y; simp only [mem_univ]) fun y _ => ?_
-  refine congrArg₂ (· * ·) ?_ (prod_congr (by ext m; simp only [mem_univ]) fun _ _ => rfl)
-  exact Fintype.prod_equiv (step.fiberEquiv v).symm (prior a)
-    (step.preparedOldFactor N v a) fun q =>
-      congrArg (fun u => N.tensor ((step.fiberEquiv v).symm q).val
-        (step.originalArguments N v u (a u))) ((step.fiberEquiv v).apply_symm_apply q).symm
-
 /-- The genuine packed tensor sums the products from these fixed choices. -/
-theorem tensor_eq_preparedChoices
+private theorem tensor_eq_preparedChoices
     (bits : (e : Arc (n * 2 ^ tagBits (2 ^ j)) out r) →
       BitString ((step.outputNumbering.network term.network).width e)) :
     letI := Fintype.ofFinite (step.PreparedHidden N term v)
@@ -211,15 +174,26 @@ theorem tensor_eq_preparedChoices
   let physical := step.outputNumbering.nodes.symm v
   let First := step.geometry.FiberArgs (step.inputNetwork N).width step.layout physical
   let Second := step.geometry.LocalPrivateFields step.layout term.width physical
-  let : Fintype First := Fintype.ofFinite _
+  let w := (step.inputNetwork N).width
+  let Fiber := {u // step.geometry.relocate step.layout u = physical}
+  let prior (a : First) (q : Fiber) :=
+    N.tensor ((step.fiberEquiv v).symm q).val (step.originalArguments N v q (a q))
+  let := fiberEnumeration (G := step.geometry) (w := w) step.layout physical
   let : Fintype Second := Fintype.ofFinite _
   let : Fintype {u // step.place u = v} := Fintype.ofFinite _
   let : Fintype (step.geometry.LocalMap step.layout physical) := Fintype.ofFinite _
   let coeff (h : First × Second) := (∏ u, step.preparedOldFactor N v h.1 u) *
     ∏ m, step.preparedMapFactor N term v h bits m
-  exact (step.tensor_eq_preparedNested N term v bits).trans
-    ((Fintype.sum_prod_type coeff).symm.trans
-      (sum_congr (by ext a; simp only [mem_univ]) fun _ _ => rfl))
+  refine (step.termEvaluation_eq N term v bits).symm.trans ?_
+  refine Eq.trans ?_ ((Fintype.sum_prod_type coeff).symm.trans
+    (sum_congr (by ext a; simp only [mem_univ]) fun _ _ => rfl))
+  refine sum_congr (by ext a; simp only [mem_univ]) fun a _ =>
+    sum_congr (by ext y; simp only [mem_univ]) fun y _ => ?_
+  refine congrArg₂ (· * ·) ?_ (prod_congr (by ext m; simp only [mem_univ]) fun _ _ => rfl)
+  exact Fintype.prod_equiv (step.fiberEquiv v).symm (prior a)
+    (step.preparedOldFactor N v a) fun q =>
+      congrArg (fun u => N.tensor ((step.fiberEquiv v).symm q).val
+        (step.originalArguments N v u (a u))) ((step.fiberEquiv v).apply_symm_apply q).symm
 
 /-- Fixing the hidden choice prepares exactly the selected map and original-factor values. -/
 noncomputable def preparedTerm :
@@ -235,8 +209,18 @@ noncomputable def preparedTerm :
   mapValue v h bits m := step.preparedMapFactor N term v h bits m
   mapParameters v := step.preparedMapParameters N term v S grid
   selectParameters v := step.preparedMapLabels N term v S grid
-  mapValue_eq v := preparedMapLabels_correct step N term v S grid
+  mapValue_eq v := by exact preparedMapLabels_correct step N term v S grid
   prepare v := step.prepareWord N term v S grid
-  correct v := step.tensor_eq_preparedChoices N term v
+  correct v := by exact step.tensor_eq_preparedChoices N term v
+
+/-- Each old tensor in the ownership fiber keeps both kinds of original port records.
+The selected entry reads the full word of the callback, including its dependent width. -/
+noncomputable def originalPorts : OriginalPortRecords (step.preparedTerm N term S grid) where
+  key := step.halfKey
+  read_at v h _ u s := by
+    let args := h.1 (step.fiberEquiv v u)
+    cases s with
+    | inl i => exact congrArg some (step.originalArguments_departure v N u args i).symm
+    | inr i => exact congrArg some (step.originalArguments_arrival v N u args i).symm
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

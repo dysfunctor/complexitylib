@@ -43,7 +43,7 @@ This module completes the local bucket literal-window evaluator for
 * `windowLinkRange` and `windowGateRange`: compute contiguous advice slices `(base, len)` of length
   `O(count)` covering all Band-1 consumer links and Band-5 checker gates touched by a bucket window
   `[first, first + count)`.
-* `evalAugFreeInput`: evaluates `freeDiagramInput wc (2 * n - 1) F ν a` in polynomial time using
+* `evalAugFreeInput`: evaluates `freeDiagramInput (2 * n - 1) F ν a` in polynomial time using
   only the empty-slice DAG, the two `O(count)` advice slices, and the `O(count)` query slice
   `querySlice`.
 * `augmentedBucketLiterals`: emits the exact `retainedBucketLiterals` bit-string of any cursor-zero
@@ -385,7 +385,7 @@ def evalAugBand5 (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
       else 0
     else 0
 
-/-- Evaluate one memory cell `a` of `freeDiagramInput wc (2 * n - 1) F ν` across all 6 bands. -/
+/-- Evaluate one memory cell `a` of `freeDiagramInput (2 * n - 1) F ν` across all 6 bands. -/
 def evalAugFreeInput (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
     (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
     (family : PublicControl.Family) (alu : ExactArithmetic.Family)
@@ -598,7 +598,7 @@ private theorem rectanglePin_eq_closed {a o R n : ℕ} (C : Cslib.Circuits.Circu
     have hhi : v < a + C.size + o := hv.trans_lt (Nat.add_lt_add_left j.isLt _)
     rw [ite_eq_right hh'.not_gt, dite_eq_right (by omega),
       dite_eq_left ⟨hl, hf, hlo, hhi⟩, hej, ← hj,
-      spec.pin_output output.injective (rectangleInputCell_ne_outputCell hn hh hR)]
+      spec.pin_output output.injective j (fun i => rectangleInputCell_ne_outputCell hn hh hR i j)]
   rw [spec.pin_of_not_mem _ hIn hOut]
   split_ifs with h h1 h2
   · rfl
@@ -612,12 +612,12 @@ private theorem rectanglePin_eq_closed {a o R n : ℕ} (C : Cslib.Circuits.Circu
 private theorem packedIncidenceSlot_rawCoordinates_coord (program : Desc) (n count : ℕ)
     (hn : 24 ≤ n) (hh : 2 * ((Encoding.delimit (eDesc program)).length + 1) ≤ n)
     (x : Fin (3 * count)) :
-    (packedIncidenceSlot program n count hn hh (PairSweep.rawCoordinates count x)).1.val =
+    (packedIncidenceSlot program n count hn hh (PairSweep.rawCoordinates 3 count x)).1.val =
       (PackedAddress.endpoint n (Encoding.delimit (eDesc program)).length x.val).1 ∧
-    (packedIncidenceSlot program n count hn hh (PairSweep.rawCoordinates count x)).2.val =
+    (packedIncidenceSlot program n count hn hh (PairSweep.rawCoordinates 3 count x)).2.val =
       (PackedAddress.endpoint n (Encoding.delimit (eDesc program)).length x.val).2 := by
   have h := PackedAddress.endpoint_eq_packedIncidenceSlot program n count hn hh
-    (PairSweep.rawCoordinates count x).1 (PairSweep.rawCoordinates count x).2
+    (PairSweep.rawCoordinates 3 count x).1 (PairSweep.rawCoordinates 3 count x).2
   rw [PairSweep.rawCoordinates_val] at h
   exact ⟨congrArg Prod.fst h.symm, congrArg Prod.snd h.symm⟩
 
@@ -758,7 +758,7 @@ private theorem evalAugBand5_eq (emit : EventOutput.Family) (addr : PublicWiring
       evalAugBand5 emit addr sel cmp family alu p dst (Encoding.delimit (eDesc checker))
         (Encoding.delimit (eDesc processor)) x (augInputCount r (w + 1) n t s.pc) C.size G.wireCount
         (G.wireCount + G.count) J.checkerCount (R * (2 * n - 1) * 6) a =
-        freeDiagramInput wc (2 * n - 1) F ν a := by
+        freeDiagramInput (2 * n - 1) F ν a := by
   intro C J N G hcap hlinks F rL rG x a hlo hhi hlo5 hhi5
   have hR : J.checkerCount ≤ R := (Nat.le_add_right ..).trans hcap
   set headLen := (Encoding.delimit (eDesc checker)).length
@@ -771,7 +771,7 @@ private theorem evalAugBand5_eq (emit : EventOutput.Family) (addr : PublicWiring
   have hcolLt : col < n := Nat.mod_lt rel (by omega)
   have haEq : a = litBase + row * n + col := by
     rw [Nat.add_assoc, Nat.div_add_mod' rel n]; exact (Nat.add_sub_of_le (by omega)).symm
-  rw [haEq, freeDiagramInput_literal wc (2 * n - 1) F ν hlinks ⟨row, hrowLt⟩ ⟨col, hcolLt⟩]
+  rw [haEq, freeDiagramInput_literal (2 * n - 1) F ν hlinks ⟨row, hrowLt⟩ ⟨col, hcolLt⟩]
   change _ = ((pinnedDiagram (rectangleDiagram C checker processor src n R
     (processorCount (w + 1) n t) hn hh hp (augmentedReadOutputIndex r (w + 1) n t)
     (augmentedReadOutputIndex_injective r (w + 1) n t) description hcap)
@@ -873,7 +873,7 @@ private theorem evalAugBand5_eq (emit : EventOutput.Family) (addr : PublicWiring
       · rw [ite_eq_right hOk, dite_eq_right (by omega), dite_eq_right (by omega),
           dite_eq_right (by omega)]; rfl
 
-/-- Pointwise agreement of `evalAugFreeInput` with `freeDiagramInput wc (2 * n - 1) F ν a` on
+/-- Pointwise agreement of `evalAugFreeInput` with `freeDiagramInput (2 * n - 1) F ν a` on
 every address `a ∈ [first, first + count)`. -/
 theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
     (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
@@ -919,7 +919,7 @@ theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.Add
     ∀ a, first ≤ a → a < first + count →
       evalAugFreeInput emit addr sel cmp family alu p dst
         (Encoding.delimit (eDesc checker)) (Encoding.delimit (eDesc processor)) x a =
-        freeDiagramInput wc (2 * n - 1) F ν a := by
+        freeDiagramInput (2 * n - 1) F ν a := by
   intro C J N G hcap hlinks F rL rG x a hlo hhi
   set D0 := augmentedDagSlice emit addr sel cmp family alu w n t p s.pc dst adviceV.length 0 [] []
   have hK := augEmptyDag_cache_eq emit addr sel cmp family alu w n t p s adviceV dst hfit
@@ -945,7 +945,7 @@ theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.Add
   · -- Band 1: internal consumer links
     unfold evalAugBand1; dsimp only
     have hdivL : a / 4 < links := by omega
-    rw [freeDiagramInput_of_div_lt_links wc (2 * n - 1) F ν a hdivL]; dsimp only
+    rw [freeDiagramInput_of_div_lt_links (2 * n - 1) F ν a hdivL]; dsimp only
     set after := consumersAfterRows C N description
     have hpw := augSlicePairWords_eq_slice emit addr sel cmp family alu w n t p s adviceV dst
       hr ht hfit (L := G) rfl after (show first / 8 ≤ a / 8 by omega)
@@ -983,7 +983,7 @@ theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.Add
   · -- Band 2: stream links
     unfold evalAugBand2; dsimp only
     have hdivL : a / 4 < links := by omega
-    rw [freeDiagramInput_of_div_lt_links wc (2 * n - 1) F ν a hdivL]; dsimp only
+    rw [freeDiagramInput_of_div_lt_links (2 * n - 1) F ν a hdivL]; dsimp only
     let iFin : Fin (processorCount (w + 1) n t * (n / 8)) := ⟨(a - 8 * G.count) / 4, by omega⟩
     let u : Fin links × Fin 2 := (⟨a / 4, hdivL⟩, ⟨(a / 2) % 2, Nat.mod_lt _ (by decide)⟩)
     have huR : u = (Fin.natAdd (2 * G.count) iFin, u.2) := Prod.ext (Fin.ext (by
@@ -1010,7 +1010,7 @@ theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.Add
           hfld.2.2.2.symm
   · -- Band 3: free exterior self-links
     unfold evalAugBand3; dsimp only
-    rw [freeDiagramInput_of_div_site wc (2 * n - 1) F ν a (show links ≤ a / 4 by omega)
+    rw [freeDiagramInput_of_div_site (2 * n - 1) F ν a (show links ≤ a / 4 by omega)
       (show a / 4 < links + free by omega)]
     set idx := a / 4 - links
     set idxFin : Fin free := ⟨idx, by omega⟩
@@ -1057,7 +1057,7 @@ theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.Add
         rw [(hcoord C hR _).1, (hcoord C hR _).2,
           augmentedFreeOutputEquiv_val w n t s jOut]; rfl
   · -- Band 4: blank record cells
-    exact (freeDiagramInput_blank wc (2 * n - 1) F ν a
+    exact (freeDiagramInput_blank (2 * n - 1) F ν a
       (show 4 * (links + free) ≤ a by omega) hB4).symm
   · -- Band 5: literal template cells
     exact evalAugBand5_eq emit addr sel cmp family alu w n t p s adviceV dst hr ht hfit checker
@@ -1070,9 +1070,9 @@ theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.Add
         ((counterIndex (n * 2) sz n).symm idx)).val := by
       rw [Equiv.apply_symm_apply]; dsimp only [idx, qBase]; omega
     conv_rhs => rw [haQ]
-    exact (freeDiagramInput_query wc (2 * n - 1) F ν hlinks _).symm
+    exact (freeDiagramInput_query (2 * n - 1) F ν hlinks _).symm
   · -- Zero above
-    exact (freeDiagramInput_of_cells_le wc (2 * n - 1) F ν hlinks a (by omega)).symm
+    exact (freeDiagramInput_of_cells_le (2 * n - 1) F ν hlinks a (by omega)).symm
 
 end Evaluator
 
@@ -1435,7 +1435,7 @@ theorem augmentedBucketLiterals_eq (emit : EventOutput.Family) (addr : PublicWir
         augFreeSiteCount r (w + 1) n t s.pc C.size) ≤ R * (2 * n - 1) * 6 →
     let F := augmentedFreeDiagramComputable emit addr sel cmp family alu w n t p s adviceV dst
       (by omega) hfit checker processor src R hn hh hp description hcap
-    ∀ (hb : ∀ a, Fits wc (freeDiagramInput wc (2 * n - 1) F ν a)),
+    ∀ (hb : ∀ a, Fits wc (freeDiagramInput (2 * n - 1) F ν a)),
     let pad := 2 ^ (h + low) - (m + clock)
     let base := ℓ.val * 2 ^ low
     let first := LiteralSlices.cut pad m base
@@ -1463,9 +1463,9 @@ theorem augmentedBucketLiterals_eq (emit : EventOutput.Family) (addr : PublicWir
         (Encoding.delimit (eDesc checker)) (Encoding.delimit (eDesc processor)) x =
       retainedBucketLiterals
         (Clock.bucketAdvice h low clock
-          (literalAdvice m hm (freeDiagramInput wc (2 * n - 1) F ν) hb) ℓ) := by
+          (literalAdvice m hm (freeDiagramInput (2 * n - 1) F ν) (fun a _ => hb a)) ℓ) := by
   intro C J N G hcap hlinks F hb pad base first count rL rG x hquery
-  rw [retainedBucketLiterals_literalAdvice hm (freeDiagramInput wc (2 * n - 1) F ν) hb ℓ]
+  rw [retainedBucketLiterals_literalAdvice hm (freeDiagramInput (2 * n - 1) F ν) hb ℓ]
   unfold augmentedBucketLiterals WordEmitter.payload
   rw [List.flatMap_def]
   congr 1

@@ -61,7 +61,7 @@ theorem decide_leaf {k l h C H : ℕ} {p : ℕ → ℕ → Code .exact (Size k l
         Retained S (paths i) N (M i) c z.mem := by
   classical
   cases decision with
-  | @cons _ _ _ _ _ I B net place idx _ canonical demands terms _ J F M paths codecs branches =>
+  | @cons _ _ _ _ _ I B net place idx _ canonical demands terms J F M paths codecs branches =>
     intro r out a whole room small
     have witness (i : I) : ∃ child : NativeDecidingSlots.Child N place idx i,
         net i = (place i).outputNumbering.network child.term.network := by
@@ -96,7 +96,7 @@ theorem decide_leaf {k l h C H : ℕ} {p : ℕ → ℕ → Code .exact (Size k l
         | some u => rw [hk] at hit; exact congrArg (fun o => o.map Sigma.fst) hit
     have exactRows := (PayloadCodec.ofIndex_read_eq_some idx _ i).mp first
     have stored : StoredGrid S (place i) N (ch i).term c mem :=
-      ⟨input.guessesEnd, (ch i).grid, fun row e => ((ch i).physical row).2.2 e |>.trans
+      ⟨input.guessesEnd, (ch i).grid, fun row e => ((ch i).physical row).2 e |>.trans
         (congrFun (exactRows row) (supplyOrder.symm e))⟩
     have data := ready i first
     obtain ⟨widths, routes⟩ := ((branches i).empty_output t).2 v
@@ -106,7 +106,7 @@ theorem decide_leaf {k l h C H : ℕ} {p : ℕ → ℕ → Code .exact (Size k l
       ⟨input.allocated, holds_other _ input.holds, input.widthEnd, input.widthAt⟩
     refine ⟨fun e => (data.widths e).trans (widths e).symm, ?_, (ch i).term, (ch i).ordered,
       (ch i).selected, stored.of_frame frame,
-      NativeGraphAdmission.selected_supply_le _ N _ (ch i).grid input.bounded,
+      ShrinkVertexStep.selected_supply_le _ N _ (ch i).grid input.bounded,
       graph.of_frame frame, data.rows,
       ⟨data.widths, data.routes, departure_before_widths .., data.departures⟩, tail⟩
     intro e

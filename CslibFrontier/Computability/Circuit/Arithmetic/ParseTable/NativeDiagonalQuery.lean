@@ -97,8 +97,8 @@ theorem diagonal_query_eq {P_loc : Desc} {C e budget hdrBound c_loc d_loc : ℕ}
   have hcol : X.colL ≤ X.R * (2 * X.n - 1) := by simp [DiagonalInstance.colL]
   obtain ⟨hν, hb, hcapC⟩ := hquery hcol m_e
   let ν := codedExponent m_e
-  let input := freeDiagramInput X.wc (2 * X.n - 1) F ν
-  let adviceC := literalAdvice X.mLit hlenC input hb
+  let input := freeDiagramInput (2 * X.n - 1) F ν
+  let adviceC := literalAdvice X.mLit hlenC input (fun a _ => hb a)
   let N := freeCoefficientClock (R := K) F ν X.hhigh hscale.degree X.clockC adviceC hcapC
     P.cmp P.family P.alu
   have hw : ∀ a, N.width a = paddedButterflyWidth X.Wd a := by

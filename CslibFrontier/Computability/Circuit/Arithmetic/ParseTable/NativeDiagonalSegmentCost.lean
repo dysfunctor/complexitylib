@@ -114,7 +114,7 @@ variable
   (dst : Fin 23) (R sz : ℕ)
   (ν : Param (n * 2) sz n →₀ ℕ)
   (checker innerProcessor : Desc) (Wd root m padded qDir low clock kBus wc m_lit hdrBound : ℕ)
-  (startRow : RowAdjacency.Row 115 kBus)
+  (startRow : PublicWiring.Row 115 kBus)
   (hW : ∀ a, N.width a ≤ Wd)
   (hh : T.inputLanes r depth ≤ wc + 1) (hlow : low ≤ wc + 1) (hk : kBus ≤ wc + 5)
   (hclk : clock.size ≤ wc + 1) (hadv : m_lit.size ≤ wc + 1)

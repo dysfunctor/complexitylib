@@ -44,7 +44,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeFixedTallyCartier
 
-open FiniteField.Laurent
+open Cslib.ForMathlib.FiniteField.Laurent
 
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.BinaryChoice
 open Cslib.WordRAM.RegisterTrace.Jobs Cslib.Probability
@@ -512,8 +512,7 @@ theorem branchCode_weight {p : ℕ}
   unfold jobMass
   rw [hScan.nativeJobs_eq_of_nil, ← hyResult]
   refine multiplicityGate_weight y cfg.K t budget f value hGate hyUnit hyZero
-    (hDraw result) (hDraw unitReg) (tallyBank.injective.ne (by decide))
-    (hDraw zeroReg) (tallyBank.injective.ne (by decide))
+    (hDraw result) (hDraw unitReg) (hDraw zeroReg)
     (hScFit.of_le (by omega)) (hval.le.trans (Nat.lt_two_pow_self (n := cfg.K)).le)
     (by omega) hreject fun z time ht hm hr => hnext z time ht (Data.ext (funext fun j =>
       (hr _ (hBanks result j).symm (hEntryDraw j)).trans
@@ -796,8 +795,7 @@ private theorem exec_cartierStage23 {rPipe w R : ℕ}
       let n := (encPublicTorusEntry a).length
       let S := entryReservation n (sd n) (U n) (se (U n))
       let input := (encPublicTorusEntry a).map Bool.toNat
-      Fits w (start + S) → Fits w (cfg + 5) → Fits w 5 →
-      (cfg + 5 < start ∨ start + S ≤ cfg) →
+      Fits w (start + S) → Fits w (cfg + 5) →
       x.regs pipeCfgReg = cfg →
       x.mem cfg = start →
       x.mem (cfg + 1) = entryDecodeBase start n →
@@ -884,7 +882,7 @@ private theorem exec_cartierStage23 {rPipe w R : ℕ}
           (((y2.set (cartierTmpReg rPipe) 6).set (cartierTmpReg rPipe)
             (y2.regs (cartierCfgReg rPipe) + 6)).set (cartierBankPipe rPipe pipeCfgReg)
             (y2.mem (y2.regs (cartierCfgReg rPipe) + 6))))
-        (hn' ▸ hFitEnd) (hFitEnd.of_le (by omega)) (hFit6.of_le (by decide)) (Or.inl (by omega))
+        (hn' ▸ hFitEnd) (hFitEnd.of_le (by omega))
         (by rw [Data.comap_regs]; wram_simp [hy2.2, hy2Below (cfgPtr + 6) (by omega), hc6])
         pipe.1 pipe.2.1 pipe.2.2.1 pipe.2.2.2.1 pipe.2.2.2.2.1 pipe.2.2.2.2.2
         (fun q hq => by

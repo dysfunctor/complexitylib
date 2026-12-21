@@ -379,6 +379,7 @@ theorem resolve_halfPiece (F : List (List Piece)) (side : Fin 2) (k : Fin (2 ^ p
   unfold halfPiece
   split <;> rfl
 
+omit [Field K] in
 theorem resolve_tiePiece (F : List (List Piece)) (q : TieEnd (finProdFinEquiv.symm v.1).2) :
     (tiePiece L N ports hn nl slots v term q).resolve F =
       (tiePiece L N ports hn nl slots v term q).direct := by
@@ -399,6 +400,7 @@ variable (O : RefreshOrders ports pad v)
 
 local notation "fields" => refreshFields L N ports hn nl slots v term O
 
+omit [Field K] in
 theorem refreshFields_getD (key : Records (ports := ports) (pad := pad) v) :
     (fields).getD (O.order key).val [] = recordPieces L N ports hn nl slots v term key := by
   rw [refreshFields, List.getD_eq_getElem?_getD, List.getElem?_ofFn]
@@ -448,7 +450,7 @@ theorem read_recordPieces (key : Records (ports := ports) (pad := pad) v) :
         (sourceWord_of_prepare L N ports hn nl slots v term bits z rfl).symm)
 
 /-- The received bits of the original tensor, on its old assignment, are the hidden word. -/
-theorem read_oldOut (u : {u // vertices L ports hn nl slots u = v}) :
+theorem read_oldOut (u : {u // vertices n p r u = v}) :
     levelRec L u.val ((eval).oldAssignment v z bits u) =
       Src.readAll env (fieldSrc fields [.hid 0 (hiddenWidth L N ports hn nl slots v)]) := by
   rw [readAll_single _ _ _ rfl, Piece.readAll_hid _ (by rw [Nat.zero_add, length_hiddenWord]),

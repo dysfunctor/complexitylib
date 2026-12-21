@@ -272,9 +272,10 @@ theorem exists_shift_owners (s : BitString r)
       ∀ x : NumberedPosition (T.outputBases k n) r,
         summandOwners base v fixed j (shiftNum s x) =
           (summandOwners base v fixed j₀ x).map (shiftNum (T.iterationLaneEmbed r k s)) := by
-  obtain ⟨j₀, hj₀, hlay, -⟩ := IterationDecision.read_tapeShift s hd rfl hd hN (dec.read_write j)
+  obtain ⟨j₀, hj₀, hlay, -⟩ :=
+    IterationDecision.read_tapeShift s hd rfl hd hN ((dec.correct j _).mpr rfl)
   have htape : dec.write j = T.tapeShift s k n (dec.write j₀) := by
-    rw [dec.write_read _ _ hj₀, tapeShift_involutive]
+    rw [(dec.correct _ _).mp hj₀, tapeShift_involutive]
   exact ⟨j₀, hlay, fun x => ownerList_shift_of_layouts v (laneOrders base)
     (laneOrders_laneInvariant base) s hlay (decodedSelection v fixed j₀)
     (decodedSelection v fixed j) htape (decodedSelection_allFollowGrid v fixed j₀)

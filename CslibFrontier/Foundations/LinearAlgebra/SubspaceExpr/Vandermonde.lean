@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierThreshold
 public import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -27,7 +28,8 @@ public section
 namespace Cslib.SubspaceExpr
 
 /-- **The columns of a Vandermonde matrix with distinct parameters span the space** when there
-are at least as many columns as rows. -/
+are at least as many columns as rows. The rows of the original matrix become the
+columns of its transpose. -/
 theorem iSup_colSub_transpose_rectVandermonde {K : Type*} [Field K] {N b : ℕ} (t : Fin N → K)
     (ht : Function.Injective t) (hb : b ≤ N) :
     ⨆ i, AdditiveSupplierValue.colSub (Matrix.rectVandermonde t 1 b).transpose i = ⊤ := by

@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Geometry.MeanWidthSupport
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.TriangleWidth
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import Mathlib.MeasureTheory.Integral.DominatedConvergence
