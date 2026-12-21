@@ -520,31 +520,6 @@ private theorem Returns.candidates {par : ArgPrevPar}
       omega
     · rw [Function.iterate_succ_apply, advance, Function.iterate_add_apply, run, run']
 
-/-- The caller may either enter the frame or execute its first step directly. A return
-with the extra frame can never be the final return to the original stack. -/
-private theorem Returns.enter {par : ArgPrevPar} {S r cost : ℕ} {ks : List ArgPrevCont}
-    {start : ArgPrevState} {answer : PrevResult × ℕ} {frame : ArgPrevCont}
-    (run : Returns par S r ks (.ret .miss r (frame :: ks)) answer cost)
-    (room : cost ≤ S)
-    (entry : argPrevStep par start = .ret .miss r (frame :: ks) ∨
-      argPrevStep par start = argPrevStep par (.ret .miss r (frame :: ks))) :
-    Returns par S (r + 1) ks start answer := by
-  obtain ⟨le, s, bound, run⟩ := run
-  have budget : S * (r + 1 - answer.2) = S * (r - answer.2) + S := by
-    rw [Nat.succ_sub le, Nat.mul_succ]
-  refine ⟨le.trans (Nat.le_succ _), ?_⟩
-  rcases entry with step | step
-  · exact ⟨s + 1, by omega, by rw [Function.iterate_succ_apply, step, run]⟩
-  · cases s with
-    | zero =>
-      simp only [Function.iterate_zero_apply, ArgPrevState.ret.injEq] at run
-      have := congrArg List.length run.2.2
-      simp at this
-    | succ s =>
-      refine ⟨s + 1, by omega, ?_⟩
-      rw [Function.iterate_succ_apply] at run ⊢
-      rw [step, run]
-
 /-- Start a list traversal with an empty accumulator. -/
 private theorem Returns.search {par : ArgPrevPar} {S r off : ℕ} {ks : List ArgPrevCont}
     {start : ArgPrevState} {frame : PrevResult → List ℕ → ArgPrevCont}
@@ -561,7 +536,25 @@ private theorem Returns.search {par : ArgPrevPar} {S r off : ℕ} {ks : List Arg
       | (.hit j, rem) => (.hit (off + j), rem)
       | (.unknown, rem) => (.unknown, rem)
       | (.miss, rem) => fallback rem) := by
-  have h := Returns.enter run room first
+  have h : Returns par S (r + 1) ks start
+      (finishCandidates off fallback ((PrevResult.miss.max .miss).max (argPrevList query r os).1)
+        (argPrevList query r os).2) := by
+    obtain ⟨le, s, bound, hrun⟩ := run
+    have budget : S * (r + 1 - (finishCandidates off fallback _ _).2) =
+        S * (r - (finishCandidates off fallback _ _).2) + S := by
+      rw [Nat.succ_sub le, Nat.mul_succ]
+    refine ⟨le.trans (Nat.le_succ _), ?_⟩
+    rcases first with step | step
+    · exact ⟨s + 1, by omega, by rw [Function.iterate_succ_apply, step, hrun]⟩
+    · cases s with
+      | zero =>
+        simp only [Function.iterate_zero_apply, ArgPrevState.ret.injEq] at hrun
+        have := congrArg List.length hrun.2.2
+        simp at this
+      | succ s =>
+        refine ⟨s + 1, by omega, ?_⟩
+        rw [Function.iterate_succ_apply] at hrun ⊢
+        rw [step, hrun]
   simp only [prevResult_max_miss_left] at h
   generalize argPrevList query r os = ans at h ⊢
   rcases ans with ⟨_ | _ | _, _⟩ <;> exact h
@@ -586,46 +579,6 @@ private theorem argPrevList_skip (skip : Prop) [Decidable skip]
       argPrevList f r (if skip then [] else os) := by
   split <;> rfl
 
-/-- A balanced search starts its list of candidate outputs in one step. For a nonempty
-list this is also the first step of the list machine, so we can reuse its entire run. -/
-private theorem argPrevStep_balList_start {par : ArgPrevPar}
-    {fOp : ℕ → ℕ → PrevResult × ℕ} {fFall : ℕ → PrevResult × ℕ}
-    {S balNode fuel balFuel lo len w k mode aL aR sL op : ℕ} {ts : List ℕ}
-    (hOpCall : ∀ rem o ks,
-      let r := fOp rem o
-      r.2 ≤ rem ∧ ∃ s ≤ S * (rem - r.2) + 1,
-        (argPrevStep par)^[s] (.call fuel rem op o (k - (aL + aR)) ks) = .ret r.1 r.2 ks)
-    (hFallCall : ∀ rem ks,
-      let r := fFall rem
-      r.2 ≤ rem ∧ ∃ s ≤ S * (rem - r.2) + 4,
-        (argPrevStep par)^[s]
-          (argPrevStep par (.ret .miss rem
-            (.balOpList balNode fuel balFuel lo len w k ts mode aL aR sL op .miss [] :: ks))) =
-          .ret r.1 r.2 ks)
-    (os : List ℕ) (r : ℕ) (ks : List ArgPrevCont)
-    {start : ArgPrevState}
-    (first : argPrevStep par start = match os with
-      | [] => .ret .miss r
-          (.balOpList balNode fuel balFuel lo len w k ts mode aL aR sL op .miss [] :: ks)
-      | o :: tail => .call fuel r op o (k - (aL + aR))
-          (.balOpList balNode fuel balFuel lo len w k ts mode aL aR sL op .miss tail :: ks))
-    (room : 2 * os.length + 5 ≤ S) :
-    let target : PrevResult × ℕ := match argPrevList fOp r os with
-      | (.hit j, rem) => (.hit (aL + aR + j), rem)
-      | (.unknown, rem) => (.unknown, rem)
-      | (.miss, rem) => fFall rem
-    target.2 ≤ r + 1 ∧ ∃ s ≤ S * (r + 1 - target.2) + 1,
-      (argPrevStep par)^[s] start = .ret target.1 target.2 ks := by
-  let frame := ArgPrevCont.balOpList balNode fuel balFuel lo len w k ts mode aL aR sL op
-  have run := Returns.candidates (par := par) (S := S) (query := fOp) (fallback := fFall)
-    (off := aL + aR) (lim := k - (aL + aR)) (fuel := fuel) (node := op)
-    frame (by intros; rfl) (by intros; rfl) hOpCall hFallCall os .miss .miss r ks
-  refine Returns.search (frame := frame) run room ?_
-  rw [first]
-  cases os with
-  | nil => exact Or.inl rfl
-  | cons => exact Or.inr rfl
-
 private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
     (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap preSteps : ℕ}
@@ -637,53 +590,40 @@ private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
     (hmPos : 0 < m)
     {ts : List ℕ}
     (hOpCall : ∀ rem u lim ks,
-      let r := D.argPrevDesc K D.allGates D.nodes.length 4 fuel rem op u lim
-      r.2 ≤ rem ∧ ∃ s ≤ (4 * cap + 5) * (rem - r.2) + 1,
-        (argPrevStep ((D, K), (D.allGates, outSteps, cap, preSteps)))^[s]
-          (.call fuel rem op u lim ks) = .ret r.1 r.2 ks) :
+      Returns ((D, K), (D.allGates, outSteps, cap, preSteps)) (4 * cap + 5) rem ks
+        (.call fuel rem op u lim ks)
+        (D.argPrevDesc K D.allGates D.nodes.length 4 fuel rem op u lim)) :
     let par : ArgPrevPar := ((D, K), (D.allGates, outSteps, cap, preSteps))
     let S := 4 * cap + 5
     ∀ bf rem lo len w k ks,
       1 ≤ len → lo + len ≤ m → 2 * len ≤ 2 ^ bf → bf ≤ dagBalFuel m →
-      let target := dagBalArgPrev n fam (K.size op) (K.outputCount op) (K.arity op)
-        (D.outDesc K D.nodes.length op)
-        (fun r u lim => D.argPrevDesc K D.allGates D.nodes.length 4 fuel r op u lim)
-        ts bf rem lo len w k
-      target.2 ≤ rem ∧ ∃ s ≤ S * (rem - target.2) + 1,
-        (argPrevStep par)^[s] (.balCall balNode fuel bf rem lo len w k ts ks) =
-          .ret target.1 target.2 ks := by
+      Returns par S rem ks (.balCall balNode fuel bf rem lo len w k ts ks)
+        (dagBalArgPrev n fam (K.size op) (K.outputCount op) (K.arity op)
+          (D.outDesc K D.nodes.length op)
+          (fun r u lim => D.argPrevDesc K D.allGates D.nodes.length 4 fuel r op u lim)
+          ts bf rem lo len w k) := by
   dsimp only
   set par : ArgPrevPar := ((D, K), (D.allGates, outSteps, cap, preSteps))
   set S := 4 * cap + 5
   have hOS : dagOutSteps D balNode ≤ outSteps := (hAll balNode hbalLt).1
-  have hOopCap : K.outputCount op ≤ cap := by
-    have hok := hFam balNode hbalLt _ hbal
-    rcases hok.2 with hm0 | hle
-    · omega
-    · exact hle
+  have hOopCap : K.outputCount op ≤ cap :=
+    (hFam balNode hbalLt _ hbal).2.resolve_left (by omega)
   intro bf
   induction bf with
   | zero =>
     intro rem lo len w k ks _ _ _ _
-    refine ⟨le_rfl, 1, by omega, ?_⟩
-    rw [Function.iterate_one]; rfl
+    exact ⟨le_rfl, 1, by omega, rfl⟩
   | succ bf ih =>
     intro rem lo len w k ks hlen hlo hpow hbfLe
     cases rem with
-    | zero =>
-      refine ⟨le_rfl, 1, by omega, ?_⟩
-      rw [Function.iterate_one]; rfl
+    | zero => exact ⟨le_rfl, 1, by omega, rfl⟩
     | succ r =>
       by_cases hk0 : k = 0
       · simp only [dagBalArgPrev, ite_eq_left hk0]
-        refine ⟨by omega, 1, by omega, ?_⟩
-        rw [Function.iterate_one]
-        simp [argPrevStep, hk0]
+        exact ⟨by omega, 1, by omega, by simp [argPrevStep, hk0]⟩
       · by_cases hlen1 : len ≤ 1
         · simp only [dagBalArgPrev, ite_eq_right hk0, ite_eq_left hlen1]
-          refine ⟨by omega, 1, by omega, ?_⟩
-          rw [Function.iterate_one]
-          simp [argPrevStep, par, hk0, hbal, hlen1]
+          exact ⟨by omega, 1, by omega, by simp [argPrevStep, par, hk0, hbal, hlen1]⟩
         · set mid := len / 2
           set lenR := len - mid
           set sL := dagBalSize (K.size op) fam lo mid
@@ -696,10 +636,13 @@ private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
           have hlenRPos : 1 ≤ lenR := by omega
           obtain ⟨hpowL, hpowR⟩ := two_mul_halves_le_two_pow (by omega : 2 ≤ len) hpow
           have hoLCap : oL ≤ cap := by
-            dsimp only [oL]; rw [bal_dagBalOutputs_eq hB hK hbal hmidPos (by omega)]; exact hOopCap
+            dsimp only [oL]
+            rw [bal_dagBalOutputs_eq hB hK hbal hmidPos (by omega)]
+            exact hOopCap
           have hoRCap : oR ≤ cap := by
             dsimp only [oR]
-            rw [bal_dagBalOutputs_eq hB hK hbal hlenRPos (by omega)]; exact hOopCap
+            rw [bal_dagBalOutputs_eq hB hK hbal hlenRPos (by omega)]
+            exact hOopCap
           have pre (start size count off : ℕ) (positive : 1 ≤ size)
               (fits : start + size ≤ m) (small : 2 * size ≤ 2 ^ bf) (bounded : count ≤ cap)
               (tg : ℕ) :
@@ -716,7 +659,6 @@ private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
           have hPreL := pre lo mid oL 0 hmidPos (by omega) hpowL hoLCap
           have hPreR := pre (lo + mid) lenR oR oL hlenRPos (by omega) hpowR hoRCap
           simp only [Nat.zero_add, List.map_id'] at hPreL
-          -- A failed list search resumes in one of three modes, with four steps to spare.
           let resume := fun mode rem stk => argPrevStep par (.ret .miss rem
             (.balOpList balNode fuel bf lo len w k ts mode aL aR sL op .miss [] :: stk))
           let child := dagBalArgPrev n fam (K.size op) (K.outputCount op) (K.arity op)
@@ -740,11 +682,19 @@ private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
                     (.balOpList balNode fuel bf lo len w k ts mode aL aR sL op .miss [] :: ks)
                 | o :: tail => .call fuel r op o (k - (aL + aR))
                     (.balOpList balNode fuel bf lo len w k ts mode aL aR sL op .miss tail :: ks))
-              (hos : os.length ≤ 2 * cap) :=
-            argPrevStep_balList_start (S := S)
-              (fOp := fun r1 u => D.argPrevDesc K D.allGates D.nodes.length 4 fuel r1 op u
+              (hos : os.length ≤ 2 * cap) := by
+            let frame := ArgPrevCont.balOpList balNode fuel bf lo len w k ts mode aL aR sL op
+            have run := Returns.candidates (par := par) (S := S)
+              (query := fun r1 u => D.argPrevDesc K D.allGates D.nodes.length 4 fuel r1 op u
                 (k - (aL + aR)))
-              (fun r1 o ks1 => hOpCall r1 o (k - (aL + aR)) ks1) hFall os r ks first (by omega)
+              (fallback := fFall) (off := aL + aR) (lim := k - (aL + aR)) (fuel := fuel)
+              (node := op) frame (by intros; rfl) (by intros; rfl)
+              (fun r1 o ks1 => hOpCall r1 o (k - (aL + aR)) ks1) hFall os .miss .miss r ks
+            refine Returns.search (frame := frame) run (by omega) ?_
+            rw [first]
+            cases os with
+            | nil => exact Or.inl rfl
+            | cons => exact Or.inr rfl
           by_cases h1 : n + sL + sR ≤ w
           · rw [ite_eq_left h1] at step ⊢
             by_cases hkA : k ≤ aL + aR
@@ -1188,6 +1138,13 @@ private abbrev encArgCall :=
   encProd eArgPrevPar (encProd encUnary (encProd encUnary (encProd encUnary
     (encProd encNat (encProd encNat (encList eArgPrevCont))))))
 
+local macro "oracle_poly_core" : tactic =>
+  `(tactic| (first
+    | apply nat_cases_unary_polyTime | apply option_cases_polyTime | apply list_cases_polyTime
+    | apply augNode_cases_polyTime | apply ite_decide | apply decide_and_polyTime
+    | apply decide_or_polyTime | apply binary_lt' | apply binary_le' | apply binary_eq'
+    | apply binary_add' | apply binary_sub'))
+
 /-- Dispatch an ordinary predecessor query on the descriptor of its DAG node. -/
 private theorem argPrevStep_call_polyTime :
     ComputableInPolyTime (fun p : ArgPrevPar ×
@@ -1199,19 +1156,8 @@ private theorem argPrevStep_call_polyTime :
   dsimp only [Function.comp_apply]
   unfold_matches
   repeat' (first
-    | apply outPreimagesBounded_polyTime
-    | apply nat_cases_unary_polyTime
-    | apply option_cases_polyTime
-    | apply list_cases_polyTime
-    | apply augNode_cases_polyTime
-    | apply resume_polyTime
-    | apply ite_decide
-    | apply preListGuard_polyTime
-    | apply decide_and_polyTime
-    | apply decide_or_polyTime
-    | apply binary_lt'
-    | apply binary_le'
-    | apply binary_eq')
+    | apply outPreimagesBounded_polyTime | apply resume_polyTime | apply preListGuard_polyTime
+    | oracle_poly_core)
   all_goals (first
     | (apply eArgPrevState_call_polyTime <;> polytime)
     | (apply eArgPrevState_balCall_polyTime
@@ -1240,23 +1186,12 @@ private theorem argPrevStep_balCall_polyTime :
   dsimp only [Function.comp_apply]
   unfold_matches
   repeat' (first
-    | apply dagBalOutputs_polyTime
-    | apply dagBalSize_polyTime
-    | apply dagBalArity_polyTime
-    | apply nat_cases_unary_polyTime
-    | apply option_cases_polyTime (encA := eAugNode)
-    | apply augNode_cases_polyTime
-    | apply ite_decide
-    | apply list_cases_polyTime (encA := encNat)
-    | apply decide_and_polyTime
-    | apply tsNotAnyInRange_polyTime
-    | apply binary_eq'
-    | apply append'
-    | apply balOutPreList_polyTime
-    | apply eArgPrevState_call_polyTime
-    | apply eArgPrevState_ret_polyTime
-    | apply cons'
-    | apply eArgPrevCont_balOpList_polyTime
+    | apply dagBalOutputs_polyTime | apply dagBalSize_polyTime | apply dagBalArity_polyTime
+    | apply nat_cases_unary_polyTime | apply option_cases_polyTime (encA := eAugNode)
+    | apply augNode_cases_polyTime | apply ite_decide | apply list_cases_polyTime (encA := encNat)
+    | apply decide_and_polyTime | apply tsNotAnyInRange_polyTime | apply binary_eq'
+    | apply append' | apply balOutPreList_polyTime | apply eArgPrevState_call_polyTime
+    | apply eArgPrevState_ret_polyTime | apply cons' | apply eArgPrevCont_balOpList_polyTime
     | apply eArgPrevCont_shift_polyTime)
   all_goals first
     | (apply binary_le' <;> polytime)
@@ -1275,18 +1210,10 @@ private theorem argPrevStep_ret_polyTime :
   dsimp only [Function.comp_apply]
   unfold_matches
   repeat' (first
-    | apply list_cases_polyTime
-    | poly_cases eArgPrevCont_elim_polyTime
-    | apply resume_polyTime
-    | apply ite_decide
-    | apply eArgPrevState_call_polyTime
-    | apply eArgPrevState_balCall_polyTime
-    | apply eArgPrevState_ret_polyTime
-    | apply eArgPrevCont_balOpList_polyTime
-    | apply cons'
-    | apply binary_le'
-    | apply binary_sub'
-    | apply binary_add')
+    | poly_cases eArgPrevCont_elim_polyTime | apply resume_polyTime
+    | apply eArgPrevState_call_polyTime | apply eArgPrevState_balCall_polyTime
+    | apply eArgPrevState_ret_polyTime | apply eArgPrevCont_balOpList_polyTime
+    | apply cons' | oracle_poly_core)
   all_goals polytime
 
 private theorem argPrevStep_polyTime :
@@ -1376,34 +1303,25 @@ private theorem length_argList_le {xs : List ℕ} {M B : ℕ} (r : ℕ) (hl : xs
 private theorem length_eArgPrevCont_le {U B cap : ℕ} {k0 : ArgPrevCont}
     (h : argContOk U B cap k0) :
     (eArgPrevCont k0).length ≤ 64 * U + 64 * B + 8 * U * (B + 1) + 16 * cap * (B + 1) + 80 := by
-  cases k0 with
-  | shift off =>
-    simp only [argContOk] at h
-    enc_len [eArgPrevCont_apply, eArgPrevCont_toSum, length_encNat_eq_size]
-  | appFallback fuel c w Ac =>
-    rcases h with ⟨h1, h2, h3, h4⟩
-    enc_len [eArgPrevCont_apply, eArgPrevCont_toSum, length_encNat_eq_size]
-  | compList fuel c d w Ac lim acc os =>
-    rcases h with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
-    have haccL := h7.length
-    have hosL : 4 * (encList encNat os).length ≤ 16 * cap * (B + 1) :=
-      (length_argList_le 4 h8 h9).trans_eq (by ring)
-    enc_len [eArgPrevCont_apply, eArgPrevCont_toSum, length_encNat_eq_size]
-  | balOpList balNode fuel balFuel lo len w k ts mode aL aR sL op acc os =>
+  cases k0 <;> dsimp only [argContOk] at h
+  case' compList _ _ _ _ _ _ _ _ =>
+    have := h.2.2.2.2.2.2.1.length
+    have : 4 * (encList encNat _).length ≤ 16 * cap * (B + 1) :=
+      (length_argList_le 4 h.2.2.2.2.2.2.2.1 h.2.2.2.2.2.2.2.2).trans_eq (by ring)
+  case' balOpList _ _ _ lo len _ _ ts _ _ _ _ _ _ os =>
     rcases h with ⟨h1, h2, h3, h4, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩
-    have hloU : lo.size ≤ U := (Nat.size_le_size (Nat.le_add_right lo len)).trans h4
-    have hlenU : len.size ≤ U := (Nat.size_le_size (Nat.le_add_left len lo)).trans h4
-    have htsL : 4 * (encList encNat ts).length ≤ 8 * U * (B + 1) := length_argList_le 4 h8 h9
-    have haccL := h15.length
-    have hosL : 4 * (encList encNat os).length ≤ 16 * cap * (B + 1) :=
+    have : lo.size ≤ U := (Nat.size_le_size (Nat.le_add_right lo len)).trans h4
+    have : len.size ≤ U := (Nat.size_le_size (Nat.le_add_left len lo)).trans h4
+    have : 4 * (encList encNat ts).length ≤ 8 * U * (B + 1) := length_argList_le 4 h8 h9
+    have := h15.length
+    have : 4 * (encList encNat os).length ≤ 16 * cap * (B + 1) :=
       (length_argList_le 4 h16 h17).trans_eq (by ring)
-    enc_len [eArgPrevCont_apply, eArgPrevCont_toSum, length_encNat_eq_size]
-  | balLeftFallback balNode fuel balFuel lo mid w aL ts =>
+  case' balLeftFallback _ _ _ lo mid _ _ ts =>
     rcases h with ⟨h1, h2, h3, h4, h6, h7, h8, h9⟩
-    have hloU : lo.size ≤ U := (Nat.size_le_size (Nat.le_add_right lo mid)).trans h4
-    have hmidU : mid.size ≤ U := (Nat.size_le_size (Nat.le_add_left mid lo)).trans h4
-    have htsL : 4 * (encList encNat ts).length ≤ 8 * U * (B + 1) := length_argList_le 4 h8 h9
-    enc_len [eArgPrevCont_apply, eArgPrevCont_toSum, length_encNat_eq_size]
+    have : lo.size ≤ U := (Nat.size_le_size (Nat.le_add_right lo mid)).trans h4
+    have : mid.size ≤ U := (Nat.size_le_size (Nat.le_add_left mid lo)).trans h4
+    have : 4 * (encList encNat ts).length ≤ 8 * U * (B + 1) := length_argList_le 4 h8 h9
+  all_goals enc_len [eArgPrevCont_apply, eArgPrevCont_toSum, length_encNat_eq_size]
 
 /-- After `s` steps at most `s` continuations have been pushed, and each fits the current
 binary size allowance. -/
@@ -1438,20 +1356,15 @@ private theorem length_augFamilyInputMembersBounded_le (fam : AugFamily) (n m w 
     (augFamilyInputMembersBounded fam n m w).length ≤ (eAugFamily fam).length + 2 := by
   cases fam with
   | broadcastSources count k width =>
+    have hw : width ≤ (eAugFamily (.broadcastSources count k width)).length := by
+      enc_len [eAugFamily_apply, eAugFamily_toSum]
     unfold augFamilyInputMembersBounded
     dsimp only
-    split_ifs
-    · simp
-    · simp only [List.length_map, List.length_range]
-      have hw : width ≤ (eAugFamily (.broadcastSources count k width)).length := by
-        enc_len [eAugFamily_apply, eAugFamily_toSum]
-      omega
-    · simp
-    · simp
-  | broadcastLinks count k width =>
-    unfold augFamilyInputMembersBounded; dsimp only; split_ifs <;> simp
-  | adjacentRow n' a w' =>
-    unfold augFamilyInputMembersBounded; dsimp only; split_ifs <;> simp
+    split_ifs <;> simp <;> omega
+  | broadcastLinks _ _ _ | adjacentRow _ _ _ =>
+    unfold augFamilyInputMembersBounded
+    dsimp only
+    split_ifs <;> simp
 
 private theorem size_dagBal_le {D : AugDag} {K : DagCache} {balNode n op unit m lo len : ℕ}
     {fam : AugFamily} (hbal : D.nodes[balNode]? = some (.balanced n op unit m fam)) :
@@ -1950,54 +1863,32 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
 
 end StepBounds
 
-private theorem argPrevStep_ok {par : ArgPrevPar} {s U B : ℕ}
-    (hU : (encList eAugNode par.1.1.nodes).length + 4 ≤ U)
-    (hB : 4 * U + 4 * (encList eAugNode par.1.1.nodes).length + 4 * (eDagCache par.1.2).length +
-      2 * (dagWireCap par.1.1 par.1.2).size + 2 * par.2.2.2.1 + 40 ≤ B)
-    {st : ArgPrevState} (hok : argStateOk s U B par.2.2.2.1 st) :
-    argStateOk (s + 1) U B par.2.2.2.1 (argPrevStep par st) := by
-  obtain ⟨⟨D, K⟩, AG, outSteps, cap, preSteps⟩ := par
-  dsimp only at hU hB hok ⊢
-  cases st with
-  | ret => exact hok.ret_step
-  | call => exact argStateOk.call_step hU hB hok
-  | balCall => exact argStateOk.balCall_step hU hB hok
-
 private theorem length_eArgPrevState_le {s U B cap : ℕ} {st : ArgPrevState}
     (hok : argStateOk s U B cap st) :
     (eArgPrevState st).length ≤
       32 * U + 32 * (B + 2 * s) + 4 * U * (B + 2 * s + 1) +
         s * (128 * U + 128 * (B + 2 * s) + 16 * U * (B + 2 * s + 1) +
           32 * cap * (B + 2 * s + 1) + 162) + 40 := by
-  have hKsL : ∀ (ks : List ArgPrevCont), ArgStackBound s U B cap ks →
+  have hKsL {ks : List ArgPrevCont} (h : ArgStackBound s U B cap ks) :
       (encList eArgPrevCont ks).length ≤
         s * (128 * U + 128 * (B + 2 * s) + 16 * U * (B + 2 * s + 1) +
           32 * cap * (B + 2 * s + 1) + 162) := by
-    rintro ks ⟨hlen, hall⟩
     have h1 := length_encList_le_of_forall eArgPrevCont ks
       (64 * U + 64 * (B + 2 * s) + 8 * U * (B + 2 * s + 1) + 16 * cap * (B + 2 * s + 1) + 80)
-      (fun k0 hk0 => length_eArgPrevCont_le (hall k0 hk0))
-    refine h1.trans (Nat.mul_le_mul hlen ?_)
-    ring_nf
-    omega
-  cases st with
-  | call fuel rem i w k ks =>
-    rcases hok with ⟨h1, h2, h3, h4, h5, stack⟩
-    have hkl := hKsL ks stack
-    enc_len [eArgPrevState_apply, eArgPrevState_toSum, length_encNat_eq_size]
-  | balCall balNode fuel balFuel rem lo len w k ts ks =>
+      (fun k0 hk0 => length_eArgPrevCont_le (h.frame k0 hk0))
+    exact h1.trans (Nat.mul_le_mul h.depth (by ring_nf; omega))
+  cases st <;> dsimp only [argStateOk] at hok
+  case' call => have := hKsL hok.2.2.2.2.2
+  case' balCall _ _ _ _ lo len _ _ ts _ =>
     rcases hok with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, stack⟩
-    have hloU : lo.size ≤ U := (Nat.size_le_size (Nat.le_add_right lo len)).trans h5
-    have hlenU : len.size ≤ U := (Nat.size_le_size (Nat.le_add_left len lo)).trans h5
-    have htsL : 2 * (encList encNat ts).length ≤ 4 * U * (B + 2 * s + 1) :=
-      length_argList_le 2 h8 h9
-    have hkl := hKsL ks stack
-    enc_len [eArgPrevState_apply, eArgPrevState_toSum, length_encNat_eq_size]
-  | ret val rem ks =>
-    rcases hok with ⟨h1, h2, stack⟩
-    have hvalL := h1.length
-    have hkl := hKsL ks stack
-    enc_len [eArgPrevState_apply, eArgPrevState_toSum]
+    have : lo.size ≤ U := (Nat.size_le_size (Nat.le_add_right lo len)).trans h5
+    have : len.size ≤ U := (Nat.size_le_size (Nat.le_add_left len lo)).trans h5
+    have : 2 * (encList encNat ts).length ≤ 4 * U * (B + 2 * s + 1) := length_argList_le 2 h8 h9
+    have := hKsL stack
+  case' ret =>
+    have := hok.1.length
+    have := hKsL hok.2.2
+  all_goals enc_len [eArgPrevState_apply, eArgPrevState_toSum, length_encNat_eq_size]
 
 /-- Polynomial-time computability of `argPrevBounded` at fixed fallback budget `4`. -/
 theorem argPrevBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -2039,8 +1930,12 @@ theorem argPrevBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun x s st => argStateOk s (U x) (B x) (cap x) st)
       (fun x => ⟨by dsimp only [U]; omega, by dsimp only [U]; omega, by dsimp only [U]; omega,
         by dsimp only [B]; omega, by dsimp only [B]; omega, by simp, by simp⟩)
-      (fun x s st _ hok =>
-        argPrevStep_ok (by dsimp only [U]; omega) (by dsimp only [B]; omega) hok)
+      (fun x s st _ hok => by
+        cases st with
+        | ret => exact hok.ret_step
+        | call => exact argStateOk.call_step (by dsimp only [U]; omega) (by dsimp only [B]; omega) hok
+        | balCall =>
+          exact argStateOk.balCall_step (by dsimp only [U]; omega) (by dsimp only [B]; omega) hok)
       (size := fun x =>
         32 * U x + 32 * (B x + 2 * T x) + 4 * U x * (B x + 2 * T x + 1) +
           T x * (128 * U x + 128 * (B x + 2 * T x) + 16 * U x * (B x + 2 * T x + 1) +
@@ -2150,15 +2045,10 @@ theorem prevConsumerBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun x => prevConsumerBounded (D x) (K x) (AG x) (outSteps x) (cap x) (preSteps x)
         (rem x) (i x) (w x) (k x))
       encIn ePrevResult := by
-  unfold prevConsumerBounded; unfold_matches
-  repeat' (first
-    | apply outPreimagesBounded_polyTime
-    | apply maxOptFilter_polyTime
-    | apply option_cases_polyTime
-    | apply ite_decide
-    | apply binary_le'
-    | apply binary_eq'
-    | polytime)
+  unfold prevConsumerBounded
+  unfold_matches
+  repeat' (first | apply outPreimagesBounded_polyTime | apply maxOptFilter_polyTime
+    | oracle_poly_core | polytime)
 
 /-- Polynomial-time bounded evaluator for `Dag.upstreamWith` at fixed fallback budget `4`. -/
 def upstreamBounded (D : AugDag) (K : DagCache) (AG : List Bool)
@@ -2343,16 +2233,11 @@ theorem pairWordsBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun x => pairWordsBounded (D x) (K x) (AG x) (outSteps x) (cap x) (preSteps x)
         (rem x) (n x) (i x) (wireCount x) (k x))
       encIn (encOption ePairWords4) := by
-  unfold pairWordsBounded ePairWords4; unfold_matches
-  repeat' (first
-    | apply argDesc_polyTime
-    | apply gateWireBind_polyTime
-    | apply upstreamBounded_polyTime
-    | apply outDescBounded_polyTime
-    | apply option_cases_polyTime
-    | apply ite_decide
-    | apply option_some_polyTime
-    | apply binary_lt')
+  unfold pairWordsBounded ePairWords4
+  unfold_matches
+  repeat' (first | apply argDesc_polyTime | apply gateWireBind_polyTime
+    | apply upstreamBounded_polyTime | apply outDescBounded_polyTime | apply option_some_polyTime
+    | oracle_poly_core)
   all_goals polytime
 
 /-! #### End-to-end polynomial-time sliced oracles on `augmentedDagSlice` -/
