@@ -80,26 +80,20 @@ private theorem writerAccepts_iff (emit : EventOutput.Family) (addr : AddressFam
   dsimp only at hr
   unfold WriterAccepts clockHaltMemory
   dsimp only
-  have hverify : (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst h).eval
-        interpretation (Fin.append (Fin.append (graphInput s xs y) (graphInput start slots ys)) bs)
-          (Fin.last _) = true ↔ _ := hr
-  rw [hverify]
+  rw [show (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst h).eval
+    interpretation (Fin.append (Fin.append (graphInput s xs y) (graphInput start slots ys)) bs)
+      (Fin.last _) = true ↔ _ from hr]
   constructor
   · rintro ⟨hc, hl, a, ha, hbits⟩
     refine ⟨a, ?_, hbits⟩
-    rw [ite_eq_left hc]
-    have ht : readRow (terminalRow (initialRow (busWidth 40 W start.pc u) start)
-        (rowBits 40 (busWidth 40 W start.pc u) u ys)) = some (.halt 1) := hl
-    rw [ht, Option.map_eq_some_iff]
+    rw [ite_eq_left hc, show readRow _ = some (.halt 1) from hl, Option.map_eq_some_iff]
     exact ⟨a, ha, rfl⟩
   · rintro ⟨a, ha, hbits⟩
     split at ha
-    · rename_i hc
-      split at ha
-      · rename_i v ht
-        obtain ⟨m, hm, he⟩ := Option.map_eq_some_iff.mp ha
+    · split at ha
+      · obtain ⟨_, hm, he⟩ := Option.map_eq_some_iff.mp ha
         cases he
-        exact ⟨hc, ht, a, hm, hbits⟩
+        exact ⟨‹_›, ‹_›, a, hm, hbits⟩
       · contradiction
     · contradiction
 
@@ -148,11 +142,7 @@ theorem sum_augmented_writer {M : Type*} [AddCommMonoid M]
   intro W u start L commands mem value
   have hb := h.of_le (Nat.le_add_right (writerBase r W t) _)
   have hm : (start.attach mem).data.Bounded W :=
-    ⟨hs, writerMemory_fits hb commands (by
-      unfold Fits
-      rw [pow_succ]
-      have := Nat.two_pow_pos w
-      omega)⟩
+    ⟨hs, writerMemory_fits hb commands (Nat.one_lt_two_pow (Nat.succ_ne_zero w))⟩
   have hblank : mem (2 ^ W) = 0 :=
     writerMemory_zero_at hb commands _ ((Nat.le_add_right _ _).trans hb.le)
   rw [← sum_clockHaltMemory emit addr sel cmp family alu W (writerInstructions dst)
@@ -162,35 +152,26 @@ theorem sum_augmented_writer {M : Type*} [AddCommMonoid M]
       (fun i =>
         (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst h).eval
           interpretation (Fin.append (Fin.append (graphInput s xs y)
-            (graphInput start slots ys)) bs) (augmentedReadOutputIndex r W n t i)) = bs := by
-    funext i
-    exact eval_augmentedGraphCircuit_read emit addr sel cmp family alu w n t p s advice dst h
-      (graphInput s xs y) (graphInput start slots ys) bs i
-  let verified (bs : BitString L) : Prop :=
-    ∃ m, clockHaltMemory emit addr sel cmp family alu W (writerInstructions dst) u start
-      slots ys mem = some (1, m) ∧ ∀ i : Fin L, m (writerBase r W t + i.val) = (bs i).toNat
-  trans ∑ bs : BitString L, if verified bs then f bs else 0
-  · refine Finset.sum_congr rfl fun bs _ => ?_
-    have hclaims : WriterAccepts emit addr sel cmp family alu w n t p s advice dst h xs y slots ys
-        bs ↔ verified bs :=
-      writerAccepts_iff emit addr sel cmp family alu w n t p s advice dst h xs y slots ys bs
-    exact if_congr hclaims (congrArg f (houtputs bs)) rfl
-  have htransfer (q : Option (ℕ × (ℕ → ℕ))) :
-      (∑ bs : BitString L, if ∃ m, q = some (1, m) ∧
-        ∀ i : Fin L, m (writerBase r W t + i.val) = (bs i).toNat
-      then f bs else 0) = q.elim 0 value := by
-    cases q with
-    | none => simp
-    | some pair =>
-      obtain ⟨v, mem'⟩ := pair
-      by_cases hv : v = 1
-      · subst v
-        simp only [Option.some.injEq, Prod.mk.injEq, true_and, exists_eq_left', Option.elim_some]
-        refine Finset.sum_congr rfl fun bs _ => ?_
-        by_cases hb : ∀ i : Fin L, mem' (writerBase r W t + i.val) = (bs i).toNat <;>
-          simp [hb]
-      · simp [value, hv]
-  exact htransfer _
+            (graphInput start slots ys)) bs) (augmentedReadOutputIndex r W n t i)) = bs :=
+    funext fun i => eval_augmentedGraphCircuit_read emit addr sel cmp family alu w n t p s advice
+      dst h (graphInput s xs y) (graphInput start slots ys) bs i
+  trans ∑ bs : BitString L,
+      if ∃ m, clockHaltMemory emit addr sel cmp family alu W (writerInstructions dst) u start
+        slots ys mem = some (1, m) ∧ ∀ i : Fin L, m (writerBase r W t + i.val) = (bs i).toNat
+      then f bs else 0
+  · exact Finset.sum_congr rfl fun bs _ => if_congr
+      (writerAccepts_iff emit addr sel cmp family alu w n t p s advice dst h xs y slots ys bs)
+      (congrArg f (houtputs bs)) rfl
+  generalize clockHaltMemory emit addr sel cmp family alu W (writerInstructions dst) u start
+    slots ys mem = q
+  rcases q with _ | ⟨v, mem'⟩
+  · simp
+  · by_cases hv : v = 1
+    · subst v
+      simp only [Option.some.injEq, Prod.mk.injEq, true_and, exists_eq_left', Option.elim_some,
+        value, ↓reduceIte]
+      exact Finset.sum_congr rfl fun bs _ => by convert rfl
+    · simp [value, hv]
 
 /-- The original checked halt and the auxiliary writer's pins gate the weights
 on the fixed private-stream outputs of the augmented graph. -/
@@ -243,13 +224,7 @@ theorem augmentedOutputCount_eq {M : Type*} [AddCommMonoid M]
   cases hobs : observed emit addr sel cmp family alu (w + 1) p t s advice xs y with
   | none => simp
   | some z =>
-    simp only [Option.some.injEq, Option.elim_some]
-    have he : (∃ z', z = z' ∧ z'.result = .halt 1) ↔ z.result = .halt 1 := by
-      constructor
-      · rintro ⟨_, rfl, hz⟩
-        exact hz
-      · exact fun hz => ⟨z, rfl, hz⟩
-    simp only [he]
+    simp only [Option.some.injEq, Option.elim_some, exists_eq_left']
     by_cases hz : z.result = .halt 1
     · rw [ite_eq_left hz, JobPath.accepted, hz]
       have hsum := sum_augmented_writer emit addr sel cmp family alu w n t p s advice dst h
@@ -265,33 +240,23 @@ theorem augmentedOutputCount_eq {M : Type*} [AddCommMonoid M]
         rw [hr]
         simp [hd, haltedMemory]
       | some js =>
-        have hgood : z.accepted n.sqrt = some js := by
-          rw [JobPath.accepted, hz, hd]
-          rfl
         obtain ⟨result, hr, hread⟩ :=
           native_writer_halted emit addr sel cmp family alu (w + 1) n t p s advice xs y z hobs
-            dst js hn hwidth h hgood
+            dst js hn hwidth h (by simp [JobPath.accepted, hz, hd])
         rw [hr]
         simp only [OracleComp.interpret_pure, haltedMemory, Option.elim_some]
         have hmatch (bs : BitString (StreamPipeline.bitCount (w + 1) n t)) :
             (∀ i : Fin (StreamPipeline.bitCount (w + 1) n t),
               result.mem (writerBase r (w + 1) t + i.val) = (bs i).toNat) ↔
                 bs = writer (w + 1) n t js := by
-          constructor
-          · intro hb
-            funext i
-            have he := (hb i).symm.trans (hread i)
-            cases hi : bs i <;> cases hj : writer (w + 1) n t js i <;> simp [hi, hj] at he ⊢
-          · rintro rfl
-            exact hread
+          refine ⟨fun hb => funext fun i => ?_, fun h => h ▸ hread⟩
+          have he := (hb i).symm.trans (hread i)
+          cases hi : bs i <;> cases hj : writer (w + 1) n t js i <;> simp [hi, hj] at he ⊢
         simp [hmatch]
     · rw [ite_eq_right hz]
       have hf : z.accepted n.sqrt = none := by
         unfold JobPath.accepted
-        split
-        · rename_i he
-          exact (hz he).elim
-        · rfl
+        split <;> simp_all
       rw [hf, Option.elim_none]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount

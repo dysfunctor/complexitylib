@@ -62,11 +62,8 @@ def code : Code .exact 10 := .loop (.lt cursor count) body
 /-- Installing a new comparison source preserves every other argument register. -/
 theorem initial_set_finalRow (length width carry before after : ℕ) (mem : ℕ → ℕ) :
     (initial length width carry before mem).set finalRow after =
-      initial length width carry after mem := by
-  apply Data.ext
-  · funext j
-    fin_cases j <;> rfl
-  · rfl
+      initial length width carry after mem :=
+  Data.ext (funext fun j => by fin_cases j <;> rfl) rfl
 
 private theorem step_exec {w i width carry last : ℕ} (x : Data 10)
     (hi : x.regs cursor = i) (hw : x.regs span = width)
@@ -105,11 +102,11 @@ theorem check_all {r w count ticks : ℕ} {index limit verdict : Fin r}
       rw [hmem] at result
       refine ⟨t, ht, ⟨keep hs ht, htm.trans hmem, ?_, ?_⟩, inc⟩
       · rw [result]
-        split
+        split_ifs
         · exact bound
         · exact Nat.zero_le _
       · rw [result, Nat.forall_lt_succ_right]
-        split <;> rename_i bit <;> simp [bit, checked])
+        split_ifs with bit <;> simp [bit, checked])
     (by simp [start]) ⟨init, rfl, accept.le, by simp [start, accept]⟩
   rw [start, Nat.sub_zero, Nat.mul_comm count] at run
   exact ⟨y, run, hm, hb, hv⟩
@@ -191,19 +188,14 @@ theorem physical_exec {w h low side width base : ℕ} {κ : Type*} [LinearOrder 
   intro W L carry last launch room read
   have hCells : 0 < cells h low := Nat.mul_pos (Nat.succ_pos _) (Nat.two_pow_pos _)
   have hCarry : Fits w (carry + h * W) := room.of_le (by
-    change base + 1 * ((cells h low + h) * W) + cells h low * W + h * W ≤ _
-    simp only [Nat.one_mul, Nat.add_assoc]
-    rw [← Nat.add_mul (cells h low) h W]
-    change _ ≤ base + 2 * ((cells h low + h) * W) + 1
+    dsimp [carry, L, RelayScan.physical]
+    rw [Nat.add_assoc, ← Nat.add_mul]
     omega)
   have hLast : Fits w (last + W) := room.of_le (by
     have he : (cells h low - 1) * W + W = cells h low * W := by
-      have he : cells h low - 1 + 1 = cells h low :=
-        Nat.sub_add_cancel (Nat.succ_le_of_lt hCells)
-      simpa only [Nat.add_mul, Nat.one_mul] using congrArg (· * W) he
-    change base + 0 * ((cells h low + h) * W) + (cells h low - 1) * W + W ≤
-      base + 2 * ((cells h low + h) * W) + 1
-    rw [Nat.zero_mul, Nat.add_zero, Nat.add_assoc, he, Nat.add_mul]
+      simpa only [Nat.sub_add_cancel hCells] using (Nat.succ_mul (cells h low - 1) W).symm
+    dsimp [last, L, RelayScan.physical]
+    rw [Nat.add_assoc, he, Nat.add_mul]
     omega)
   have carryWord (j : Fin h) (b : Fin W) :
       mem (carry + (j.val * W + b.val)) = (launch (.inr (j, b))).toNat := by
@@ -217,34 +209,20 @@ theorem physical_exec {w h low side width base : ℕ} {κ : Type*} [LinearOrder 
     rw [← read false (.inl (Fin.last ((h + low) * (h + low)), Neighbors.last low, b)),
       terminal_ordinal]
     exact congrArg mem (Nat.add_assoc _ _ _)
-  have carryIndex (i : ℕ) (hi : i < h * W) :
-      ∃ j : Fin h, ∃ b : Fin W, i = j.val * W + b.val := by
-    have hj : i / W < h := (Nat.div_lt_iff_lt_mul hw).mpr hi
-    refine ⟨⟨i / W, hj⟩, ⟨i % W, Nat.mod_lt _ hw⟩, ?_⟩
-    rw [Nat.mul_comm (i / W), Nat.add_comm, Nat.mod_add_div]
   obtain ⟨y, he, hm, hb, hv⟩ := exec mem hw hCarry hLast
   refine ⟨y, he, hm, hb, hv.trans ?_⟩
   have step (j : Fin h) (b : Fin W) :
       mem (carry + (j.val * W + b.val)) = mem (last + (j.val * W + b.val) % W) ↔
         launch (.inr (j, b)) = launch
           (.inl (Fin.last ((h + low) * (h + low)), Neighbors.last low, b)) := by
-    have hmod : (j.val * W + b.val) % W = b.val := by
-      rw [Nat.mul_comm j.val W, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt b.isLt]
-    rw [hmod, carryWord, lastWord]
-    cases launch (.inr (j, b)) <;>
-      cases launch (.inl (Fin.last ((h + low) * (h + low)), Neighbors.last low, b)) <;> decide
-  constructor
-  · intro hall j b
-    apply (step j b).mp
-    apply hall
-    calc
-      j.val * W + b.val < (j.val + 1) * W := by
-        rw [Nat.add_mul, Nat.one_mul]
-        exact Nat.add_lt_add_left b.isLt _
-      _ ≤ h * W := Nat.mul_le_mul_right W j.isLt
-  · intro hall i hi
-    obtain ⟨j, b, rfl⟩ := carryIndex i hi
-    exact (step j b).mpr (hall j b)
+    rw [Nat.mul_comm j.val W, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt b.isLt,
+      Nat.mul_comm W j.val, carryWord, lastWord, Bool.toNat_inj]
+  refine ⟨fun hall j b => (step j b).mp (hall _ ((Nat.add_lt_add_left b.isLt _).trans_le
+      ((Nat.succ_mul j.val W).symm ▸ Nat.mul_le_mul_right W j.isLt))), fun hall i hi => ?_⟩
+  let j : Fin h := ⟨i / W, (Nat.div_lt_iff_lt_mul hw).mpr hi⟩
+  let b : Fin W := ⟨i % W, Nat.mod_lt _ hw⟩
+  have heq : j.val * W + b.val = i := by rw [Nat.mul_comm, Nat.div_add_mod]
+  exact heq ▸ (step j b).mpr (hall j b)
 
 private abbrev paddingBank : Fin 25 → Fin 35 := Fin.castAdd 10
 private abbrev copyBank : Fin 10 → Fin 35 := Fin.natAdd 25
@@ -297,46 +275,29 @@ theorem launch_exec {w h low side width base : ℕ} {κ : Type*} [LinearOrder κ
     out hroom ho
   let u := a.extend paddingBank x
   let z := b.extend copyBank u
-  have hPadIn : x.comap paddingBank = RelayScan.initial L mem := by
-    apply Data.ext
-    · funext i
-      simp only [x, launchInput, Data.comap_regs, Fin.addCases_left]
-    · rfl
-  have hDisjoint (i : Fin 25) (j : Fin 10) : paddingBank i ≠ copyBank j := by
-    intro e
-    have e' := congrArg Fin.val e
-    change i.val = 25 + j.val at e'
-    have := i.isLt
-    omega
-  have hCopyIn : u.comap copyBank = initial (h * W) W carry last mem := by
-    apply Data.ext
-    · funext i
-      rw [Data.comap_regs, Data.extend_regs_of_forall_ne a x _
-        (fun j => hDisjoint j i)]
+  have hPadIn : x.comap paddingBank = RelayScan.initial L mem :=
+    Data.ext (funext fun _ => by simp only [x, launchInput, Data.comap_regs, Fin.addCases_left]) rfl
+  have hCopyIn : u.comap copyBank = initial (h * W) W carry last mem :=
+    Data.ext (funext fun i => by
+      rw [Data.comap_regs, Data.extend_regs_of_forall_ne a x _ (fun j => Fin.castAdd_ne_natAdd j i)]
       simp only [x, launchInput, Fin.addCases_right]
-      rfl
-    · exact hma
+      rfl) hma
   have hPadInj : paddingBank.Injective := Fin.castAdd_injective _ _
   have hCopyInj : copyBank.Injective := Fin.natAdd_injective _ _
-  have ra : ExecWithin w (RelayScan.code.rename paddingBank) x u (55 * L.slots + 2) :=
-    (hPadIn.symm ▸ ha).rename hPadInj
-  have rb : ExecWithin w (code.rename copyBank) u z (11 * (h * W) + 2) :=
-    (hCopyIn.symm ▸ hb).rename hCopyInj
-  have huPad : u.regs (paddingBank 19) = a.regs 19 :=
-    congrArg (fun d : Data 25 => d.regs 19) (Data.comap_extend hPadInj a x)
+  have ra := (hPadIn.symm ▸ ha).rename hPadInj
+  have rb := (hCopyIn.symm ▸ hb).rename hCopyInj
   have hzPad : z.regs (paddingBank 19) = a.regs 19 :=
-    (Data.extend_regs_of_forall_ne b u _ (fun j => (hDisjoint 19 j).symm)).trans huPad
+    (Data.extend_regs_of_forall_ne b u _ (fun j => (Fin.castAdd_ne_natAdd 19 j).symm)).trans
+      (Data.extend_regs_of_eq hPadInj a x 19 _ rfl)
   have hzCopy (i : Fin 10) : z.regs (copyBank i) = b.regs i :=
-    congrArg (fun d : Data 10 => d.regs i) (Data.comap_extend hCopyInj b u)
-  have hzOne : z.regs (copyBank one) = 1 :=
-    (hzCopy one).trans ((hb.regs_eq (by decide)).trans rfl)
-  have hTail :
+    Data.extend_regs_of_eq hCopyInj b u i _ rfl
+  have hzOne : z.regs (copyBank one) = 1 := (hzCopy one).trans (hb.regs_eq (by decide))
+  obtain ⟨y, hc, hm, hBit', he⟩ :
       ∃ y, ExecWithin w joinCode z y 3 ∧ y.mem = mem ∧ y.regs launchVerdict ≤ 1 ∧
         (y.regs launchVerdict = 1 ↔ a.regs 19 = 1 ∧ b.regs verdict = 1) := by
     have hz := hzCopy verdict
     wram_exec [joinCode, hzPad, hzOne, fits_zero w] <;>
       wram_simp [launchVerdict, hz, hBit, hc, false_and] <;> exact hmb
-  obtain ⟨y, hc, hm, hBit', he⟩ := hTail
   exact ⟨y, (ra.seq (rb.seq hc)).mono (by omega), hm, hBit', he.trans (and_congr hva hvb)⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketCopies

@@ -84,11 +84,10 @@ theorem current_read {h low r k w base : ℕ} (v : Position h)
         mem (L.current o.val + b.val) =
           (exit (.inl (Fin.last ((h + low) * (h + low)), o, b))).toNat := by
   intro L P mask exit image o b
-  let key := Memory.sortKey (h + low) (w + 1) w
-  have side : (mask (.inl (Fin.last ((h + low) * (h + low)), o, b))).val.testBit v.1.val =
-      false := BucketCopies.terminal_side (low := low) (side := tickWidth r k w) key v.1 b
-  change mem (L.current o.val + b.val) = (out _ _).toNat
-  rw [side, ← image false]
+  have side := BucketCopies.terminal_side (low := low) (side := tickWidth r k w)
+    (Memory.sortKey (h + low) (w + 1) w) v.1 b
+  rw [show exit _ = out false _ from by simp only [exit, Butterfly.selected, mask, side],
+    ← image false]
   simp only [L, Layout.current, physical, P, SlotDirection.ordinal, Fin.val_last, Nat.add_mul,
     Nat.add_assoc]
 
@@ -110,10 +109,7 @@ theorem edge_read {h low r k w base : ℕ} (v : Position h) (hl : 0 < v.2.val)
     apply Bool.eq_iff_iff.mpr
     simp only [mask, Neighbors.mask, rowMask, Nat.testBit_two_pow_sub_one, decide_eq_true_eq]
     omega
-  change mem (L.edge + b.val) = (inc _ _).toNat
-  rw [side]
-  have he := image (decide (((finRotate _).symm v.1).val ≤ j.val)) (.inr (j, b))
-  rw [← he]
+  rw [show enter _ = inc _ _ from by simp only [enter, Butterfly.selected, side], ← image]
   simp only [L, P, physical, hl, ↓reduceDIte, SlotDirection.ordinal, j, Nat.add_assoc]
 
 /-- Chronological word in the occupied terminal row. -/
@@ -161,68 +157,45 @@ theorem fields_read {h low r k w base : ℕ} (v : Position h) (fixedAt pre ticks
       PackedFieldScan.bits mem (L.previous o.val) D =
         before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1) := by
   intro L C D P mask exit enter word carried initialWord ho hi hfixed o before
-  have hcurrent (o : Offset low) : PackedFieldScan.bits mem (L.current o.val) C = word o := by
-    funext b
-    have hbit := current_read (base := base) v fixedAt pre ticks mem out ho o
-      (Fin.castAdd (memoryWidth h low w) b)
-    change decide (mem (L.current o.val + b.val) = 1) = word o b
-    rw [show mem (L.current o.val + b.val) = (word o b).toNat from hbit]
-    cases word o b <;> rfl
+  have ofNat {m : ℕ} {b : Bool} (h : m = b.toNat) : decide (m = 1) = b := by
+    cases b <;> simp [h]
+  have hcurrent (o : Offset low) : PackedFieldScan.bits mem (L.current o.val) C = word o :=
+    funext fun b => ofNat (current_read (base := base) v fixedAt pre ticks mem out ho o
+      (Fin.castAdd (memoryWidth h low w) b))
   refine ⟨hcurrent o, ?_⟩
   have hrow : (Batcher.row v.2 o).val = L.origin + o.val := Nat.add_comm ..
-  have hf : PackedFieldScan.bits mem fixedAt D = RowAdjacency.packedRow start := by
-    funext b
-    change decide (mem (fixedAt + b.val) = 1) = _
-    rw [hfixed b]
-    cases RowAdjacency.packedRow start b <;> rfl
+  have hf : PackedFieldScan.bits mem fixedAt D = RowAdjacency.packedRow start :=
+    funext fun b => ofNat (hfixed b)
   have hinit : initialWord ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1) =
-      RowAdjacency.packedRow start := by
-    funext b
-    change pack start _ _ (Fin.castAdd _ (Fin.castAdd _ b)) = _
-    simp only [pack, Fin.append_left]
+      RowAdjacency.packedRow start :=
+    funext fun b => by simp only [Function.comp_apply, initialWord, pack, Fin.append_left]
   by_cases he : L.origin + o.val = pre
-  · have hPrev : L.previous o.val = fixedAt := by
-      unfold Layout.previous
-      exact ite_eq_left (show L.origin + o.val = L.first from he)
+  · have hPrev : L.previous o.val = fixedAt := ite_eq_left he
     simpa only [before, hrow, he, ↓reduceIte, hPrev, hinit] using hf
   · by_cases hn : 0 < o.val
     · let p : Offset low := ⟨o.val - 1, by have := o.isLt; omega⟩
       have ha : L.current o.val - L.stride = L.current p.val := by
-        have hs : o.val - 1 + 1 = o.val := by omega
-        have hsplit : o.val * L.stride = (o.val - 1) * L.stride + L.stride := by
-          conv_lhs => rw [← hs]
-          rw [Nat.add_mul, Nat.one_mul]
-        simp only [Layout.current, p]
-        rw [hsplit, ← Nat.add_assoc, Nat.add_sub_cancel]
-      have htake : PackedFieldScan.bits mem (L.current p.val) D =
-          word p ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1) := by
-        funext b
-        exact congrFun (hcurrent p) (Fin.castAdd _ (Fin.castAdd _ b))
-      have eoff : o.val ≠ 0 := Nat.ne_of_gt hn
+        have hsplit : o.val * L.stride = p.val * L.stride + L.stride := by
+          simpa only [p, Nat.sub_add_cancel hn] using Nat.succ_mul (o.val - 1) L.stride
+        simp only [Layout.current, hsplit, ← Nat.add_assoc, Nat.add_sub_cancel]
       have hPrev : L.previous o.val = L.current p.val := by
-        unfold Layout.previous
-        rw [ite_eq_right (show L.origin + o.val ≠ L.first from he), ite_eq_right eoff, ha]
+        simp only [Layout.previous, show L.origin + o.val ≠ L.first from he,
+          Nat.ne_of_gt hn, ↓reduceIte, ha]
       rw [hPrev]
       simpa only [before, hrow, he, Memory.nearby, hn, ↓reduceIte, ↓reduceDIte, Option.getD_some,
-        p] using htake
-    · have hz : o.val = 0 := by omega
-      have hPrev : L.previous o.val = L.edge := by
-        unfold Layout.previous
-        rw [ite_eq_right (show L.origin + o.val ≠ L.first from he), ite_eq_left hz]
+        p] using funext fun b => congrFun (hcurrent p) (Fin.castAdd _ (Fin.castAdd _ b))
+    · have hPrev : L.previous o.val = L.edge := by
+        simp only [Layout.previous, show L.origin + o.val ≠ L.first from he,
+          show o.val = 0 by omega, ↓reduceIte]
       rw [hPrev]
       by_cases hl : 0 < v.2.val
       · funext b
         let i : Fin L.stride := Fin.castAdd (memoryWidth h low w)
           (Fin.castAdd (EventOutput.outputWidth w) (Fin.castAdd (w + 1) b))
-        have hb := edge_read (base := base) v hl fixedAt pre ticks mem inc hi i
-        have hx : decide (mem (L.edge + i.val) = 1) =
-            enter (.inr (Neighbors.carry v.2 hl, i)) := by
-          rw [show mem (L.edge + i.val) =
-            (enter (.inr (Neighbors.carry v.2 hl, i))).toNat from hb]
-          cases enter (.inr (Neighbors.carry v.2 hl, i)) <;> rfl
         simpa only [before, hrow, he, Memory.nearby, hn, Neighbors.predecessor, carried, hl,
           ↓reduceDIte, ↓reduceIte, Option.map_some, Option.getD_some, PackedFieldScan.bits,
-          Function.comp_def, i, Fin.val_castAdd] using hx
+          Function.comp_def, i, Fin.val_castAdd] using
+          ofNat (edge_read (base := base) v hl fixedAt pre ticks mem inc hi i)
       · have hs : L.edge = fixedAt := by simp only [L, physical, hl, ↓reduceDIte]
         simpa only [before, hrow, he, Memory.nearby, hn, Neighbors.predecessor, carried, hl,
           ↓reduceDIte, ↓reduceIte, Option.map_none, Option.getD_none, hinit, hs] using hf
@@ -293,63 +266,37 @@ theorem exec_from {m o : ℕ} {L : Layout} (x : Data 13) (H : Ready L o x)
     ∃ y, ExecWithin m code x y 14 ∧ y.mem = x.mem ∧ y.regs active ≤ 1 ∧
       (y.regs active = 1 ↔ L.first ≤ L.origin + o ∧ L.origin + o < L.stop) ∧
       (y.regs active = 1 → y.regs current = L.current o ∧ y.regs previous = L.previous o) := by
-  have input (j : Fin 13) (h : j.val ≤ 8 := by decide) :
-      x.regs j = (initial L o x.mem).regs j := H j h
-  have r0 : x.regs off = o := input off
-  have r1 : x.regs origin = L.origin := input origin
-  have r2 : x.regs first = L.first := input first
-  have r3 : x.regs stop = L.stop := input stop
   let a := x.set absolute (L.origin + o)
-  have runA : ExecWithin m (.op (.exactBin .add absolute origin off)) x a 1 := by
-    apply WP.execWithin
-    wram_exec [a, r0, r1, hAbs]
-    rfl
-  let b := a.set active 1
-  have runB : ExecWithin m (.op (B := .exact) (.const active 1)) a b 1 :=
-    ExecWithin.const hOne
+  have runA : ExecWithin m (.op (.exactBin .add absolute origin off)) x a 1 :=
+    WP.execWithin (by wram_exec [a, H off (by decide), H origin (by decide), hAbs]; rfl)
   have hAbsA : a.regs absolute = L.origin + o := by wram_simp [a]
-  have hFirst : a.regs first = L.first := by wram_simp [a, r2]
-  have hStop : a.regs stop = L.stop := by wram_simp [a, r3]
+  have hFirst : a.regs first = L.first := by wram_simp [a, H first (by decide)]
+  have hStop : a.regs stop = L.stop := by wram_simp [a, H stop (by decide)]
   obtain ⟨z, runZ, hz, hzv⟩ : ∃ z, ExecWithin m idle a z 3 ∧ z.mem = x.mem ∧
       z.regs active = 0 := by
     wram_exec [idle, fits_zero m]
     wram_simp [a]
+  have idleOut (hrun : ExecWithin m code x z 14)
+      (hfail : ¬ (L.first ≤ L.origin + o ∧ L.origin + o < L.stop)) :=
+    ⟨z, hrun, hz, by omega, by omega, by omega⟩
   by_cases h : L.origin + o < L.first
-  · have hc : (Cond.lt absolute first).Holds a := by
-      simpa only [Cond.Holds, hAbsA, hFirst] using h
-    have run : ExecWithin m code x z 5 := runA.seq (ExecWithin.branch_pos hc runZ)
-    refine ⟨z, run.mono (by decide), hz, ?_, ?_, ?_⟩
-    · omega
-    · omega
-    · omega
-  · have hc : ¬ (Cond.lt absolute first).Holds a := by
-      simpa only [Cond.Holds, hAbsA, hFirst] using h
+  · exact idleOut (runA.seq (ExecWithin.branch_pos (by simpa [Cond.Holds, hAbsA, hFirst] using h)
+      runZ)).mono (by omega)
+  · have hc : ¬ (Cond.lt absolute first).Holds a := by simpa [Cond.Holds, hAbsA, hFirst] using h
     by_cases he : L.origin + o < L.stop
-    · have hp : (Cond.lt absolute stop).Holds a := by
-        simpa only [Cond.Holds, hAbsA, hStop] using he
-      have bh : Ready L o b := by
-        intro j hj
-        have hja : j ≠ absolute := by intro q; subst j; contradiction
-        have hjb : j ≠ active := by intro q; subst j; contradiction
+    · let b := a.set active 1
+      have bh : Ready L o b := fun j hj => by
+        have hja : j ≠ absolute := fun e => absurd (e ▸ hj) (by decide)
+        have hjb : j ≠ active := fun e => absurd (e ▸ hj) (by decide)
         simpa only [b, a, Data.set_regs, Data.set_mem, Function.update_of_ne hja,
           Function.update_of_ne hjb] using H j hj
-      obtain ⟨y, runY, hm, hyc, hyp⟩ := addresses_exec b bh
-        (by wram_simp [b, hAbsA]) hCurrent
-      have hAct : y.regs active = 1 :=
-        (runY.regs_eq (by decide)).trans (by wram_simp [b])
-      have run : ExecWithin m code x y 13 :=
-        runA.seq (ExecWithin.branch_neg hc (ExecWithin.branch_pos hp (runB.seq runY)))
-      refine ⟨y, run.mono (by decide), hm, ?_, ?_, ?_⟩
-      · omega
-      · omega
-      · exact fun _ => ⟨hyc, hyp⟩
-    · have hp : ¬ (Cond.lt absolute stop).Holds a := by
-        simpa only [Cond.Holds, hAbsA, hStop] using he
-      have run : ExecWithin m code x z 8 :=
-        runA.seq (ExecWithin.branch_neg hc (ExecWithin.branch_neg hp runZ))
-      refine ⟨z, run.mono (by decide), hz, ?_, ?_, ?_⟩
-      · omega
-      · omega
-      · omega
+      obtain ⟨y, runY, hm, hyc, hyp⟩ := addresses_exec b bh (by wram_simp [b, hAbsA]) hCurrent
+      have hAct : y.regs active = 1 := (runY.regs_eq (by decide)).trans (by wram_simp [b])
+      exact ⟨y, (runA.seq (ExecWithin.branch_neg hc (ExecWithin.branch_pos
+          (by simpa [Cond.Holds, hAbsA, hStop] using he)
+          ((ExecWithin.const hOne).seq runY)))).mono (by decide),
+        hm, by omega, by omega, fun _ => ⟨hyc, hyp⟩⟩
+    · exact idleOut (runA.seq (ExecWithin.branch_neg hc (ExecWithin.branch_neg
+        (by simpa [Cond.Holds, hAbsA, hStop] using he) runZ))).mono (by omega)
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological

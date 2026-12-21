@@ -38,9 +38,8 @@ private theorem commands_length {w t : ℕ} (bits : Fin t → BitString (outputW
     have hhead : (readCommand w (bits 0)).toList.length ≤ 1 := by
       cases readCommand w (bits 0) <;> simp
     have htail := ih (Fin.tail bits)
-    change ((List.ofFn fun j => (readCommand w (bits j)).toList).flatten).length ≤ t + 1
-    rw [List.ofFn_succ, List.flatten_cons, List.length_append]
-    change (readCommand w (bits 0)).toList.length + (commands (Fin.tail bits)).length ≤ t + 1
+    simp only [commands, Fin.tail] at htail
+    simp only [commands, List.ofFn_succ, List.flatten_cons, List.length_append]
     omega
 
 private theorem mode_bound (family : PublicControl.Family) (alu : ExactArithmetic.Family)
@@ -101,41 +100,24 @@ private theorem decode_generated (family : PublicControl.Family) (alu : ExactAri
       have hs : (start .status).val = 0 := by
         unfold readRow at hstart
         split at hstart <;> simp_all
-      simp only [generateRows] at hz
-      cases he : compiledEvent family alu w p s (xs 0) with
-      | none => simp [he] at hz
-      | some e =>
-        simp only [he, Option.bind_eq_bind, Option.bind_some] at hz
-        cases hn : readRow (ys 0) with
-        | none => simp [hn] at hz
-        | some nxt =>
-          rw [hn, Option.bind_some] at hz
-          cases ht : generateRows family alu w p t (Fin.tail xs) nxt (Fin.tail ys) with
-          | none => simp [ht] at hz
-          | some tail =>
-            simp only [ht, Option.map_some, Option.some.injEq] at hz
-            have hlog (q : Probe) (hq : q ∈ e.log) :=
-              hbound q (by simp [← hz, consLog, hq])
-            let z' := signals family alu w p s (xs 0)
-            have hsig := (signals_event family alu w p s (xs 0)).trans he
-            have hc := decode_active z'.action z'.current
-              (if z'.fault then .fault else .next ⟨z'.current.pc + 1, z'.arithmetic⟩)
-              e (mode_bound family alu p s (xs 0)) hsig hlog (bits 0)
-              (by simpa only [hs, clockSignals] using hhead)
-            exact append_result e tail nxt hn ht hz.symm hc
+      simp only [generateRows, Option.bind_eq_bind, Option.bind_eq_some_iff,
+        Option.map_eq_some_iff] at hz
+      obtain ⟨e, he, nxt, hn, tail, ht, rfl⟩ := hz
+      let z' := signals family alu w p s (xs 0)
+      have hc := decode_active z'.action z'.current
+        (if z'.fault then .fault else .next ⟨z'.current.pc + 1, z'.arithmetic⟩)
+        e (mode_bound family alu p s (xs 0)) ((signals_event family alu w p s (xs 0)).trans he)
+        (fun q hq => hbound q (by simp [consLog, hq])) (bits 0)
+        (by simpa only [hs, clockSignals] using hhead)
+      exact append_result e tail nxt hn ht rfl hc
     | halt v | fault =>
-      have hs : (start .status).val ≠ 0 := by
-        intro h
-        simp [readRow, h] at hstart
-      by_cases hslot : xs 0 = (false,0)
-      · simp only [generateRows, hslot, ite_true] at hz
-        cases hn : readRow (ys 0) with
-        | none => simp [hn] at hz
-        | some nxt =>
-          simp only [hn, Option.bind_some] at hz
-          have hd := decode_inactive _ hs (bits 0) hhead
-          exact append_result ⟨nxt, [], []⟩ z nxt hn hz rfl
-            ⟨readAccess_idle hd.1, by rw [hd.2]; rfl, fun _ => hd.1⟩
+      have hs : (start .status).val ≠ 0 := fun h => by simp [readRow, h] at hstart
+      by_cases hslot : xs 0 = (false, 0)
+      · simp only [generateRows, hslot, ite_true, Option.bind_eq_some_iff] at hz
+        obtain ⟨nxt, hn, hz⟩ := hz
+        have hd := decode_inactive _ hs (bits 0) hhead
+        exact append_result ⟨nxt, [], []⟩ z nxt hn hz rfl
+          ⟨readAccess_idle hd.1, hd.2.symm ▸ rfl, fun _ => hd.1⟩
       · simp [generateRows, hslot] at hz
 
 private def dropIdle (w : ℕ) (p : Probe) : List Probe :=
@@ -149,18 +131,15 @@ private theorem replay_dropIdle (w : ℕ) (xs : List Probe) (m : ℕ → ℕ) (h
   | cons p ps ih =>
     have ht (q) (hq : q ∈ ps) := h q (List.mem_cons_of_mem _ hq)
     by_cases ha : p.address = 2 ^ w
-    · have hp := h p (List.mem_cons_self ..) ha
-      subst p
+    · obtain rfl := h p (List.mem_cons_self ..) ha
       simp [dropIdle, idleProbe, Probe.address, Probe.replayMemory, hm, ih m hm ht]
     · cases p with
       | read a v =>
-        have hne : a ≠ 2 ^ w := ha
-        simp [dropIdle, Probe.address, hne, Probe.replayMemory, ih m hm ht]
+        simp [dropIdle, Probe.address, show a ≠ 2 ^ w from ha, Probe.replayMemory, ih m hm ht]
       | write a v =>
-        have hne : a ≠ 2 ^ w := ha
-        have hm' : (Function.update m a v) (2 ^ w) = 0 := by
-          rw [Function.update_of_ne hne.symm, hm]
-        simp [dropIdle, Probe.address, hne, Probe.replayMemory, ih _ hm' ht]
+        have hm' : Function.update m a v (2 ^ w) = 0 :=
+          (Function.update_of_ne (Ne.symm (show a ≠ 2 ^ w from ha)) v m).trans hm
+        simp [dropIdle, Probe.address, show a ≠ 2 ^ w from ha, Probe.replayMemory, ih _ hm' ht]
 
 private theorem replay_accesses {w t : ℕ} (bits : Fin t → BitString (outputWidth w))
     (m : ℕ → ℕ) (hm : m (2 ^ w) = 0)
@@ -187,18 +166,16 @@ private theorem advice_bounds {w : ℕ} (advice : List (Fin (2 ^ (w + 1)) × Fin
         (advice.foldl (fun z e => Function.update z e.1.val e.2.val) m) (2 ^ w) = 0 from
     this (fun _ => 0) (fun _ => Nat.two_pow_pos w) rfl
   induction advice with
-  | nil => intro m hm hz; exact ⟨hm, hz⟩
+  | nil => exact fun _ hm hz => ⟨hm, hz⟩
   | cons e es ih =>
     intro m hm hz
-    have he := ha e (List.mem_cons_self ..)
     refine ih (fun q hq => ha q (List.mem_cons_of_mem _ hq))
-      (Function.update m e.1.val e.2.val) ?_ ?_
-    · intro a
-      by_cases h : a = e.1.val
-      · rw [h, Function.update_self]
-        exact e.2.isLt
-      · simpa only [Function.update_of_ne h] using hm a
-    · exact (Function.update_of_ne (Nat.ne_of_gt he) _ _).trans hz
+      (Function.update m e.1.val e.2.val) (fun a => ?_)
+      ((Function.update_of_ne (Nat.ne_of_gt (ha e (List.mem_cons_self ..))) _ _).trans hz)
+    rw [Function.update_apply]
+    split_ifs
+    · exact e.2.isLt
+    · exact hm a
 
 /-- Read the terminal result and chronological job commands of a witness accepted by the
 physical state and memory outputs. The starting row and advice are fixed by the public input. -/
@@ -232,18 +209,9 @@ theorem observed_commands_le (emit : EventOutput.Family) (addr : AddressFamily) 
     z.commands.length ≤ t := by
   unfold observed at hz
   dsimp only at hz
-  split at hz
-  · split at hz
-    · generalize readRow (terminalRow (initialRow (busWidth r w s.pc t) s)
-        (rowBits r (busWidth r w s.pc t) t y)) = result at hz
-      cases result with
-      | none => contradiction
-      | some result =>
-        simp only [Option.map_some, Option.some.injEq] at hz
-        subst z
-        exact commands_length _
-    · contradiction
-  · contradiction
+  split_ifs at hz
+  obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp hz
+  exact commands_length _
 
 /-- The physically checked witness recovers the logical path and its issued commands. -/
 theorem observed_eq (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
@@ -270,72 +238,50 @@ theorem observed_eq (emit : EventOutput.Family) (addr : AddressFamily) (sel : Se
   have hchecks := eval_circuitry_checks emit addr sel cmp family alu (word_le_busWidth r w s.pc t)
     p x
   have hmemory := eval_checkMemory_outputs advice run x
-  have horiginal :
-      (run.eval interpretation x ∘ Fin.castAdd (t * outputWidth w)) =
-        (PublicClock.circuitry addr sel cmp family alu w k t (word_le_busWidth _ _ _ _) p).eval
-          interpretation x := hchecks
   unfold observed
-  change (if ∀ j i, BitString.block
-      (BitString.block ((output ∘ Fin.castSucc) ∘ Fin.castAdd (t * outputWidth w)) j) i 0 = true
-    then if output (Fin.last _) then
-      (readRow (terminalRow start ys)).map (fun result => JobPath.mk result
-        (commands (BitString.block ((output ∘ Fin.castSucc) ∘ Fin.natAdd (t * ((r + 2) * 1))))))
-    else none else none) = _
-  rw [hmemory, horiginal]
-  have heq : (∀ j i, BitString.block (BitString.block
-      ((PublicClock.circuitry addr sel cmp family alu w k t (word_le_busWidth _ _ _ _) p).eval
-        interpretation x) j) i 0 = true) ↔
-      PublicClock.Accepts addr sel cmp family alu w p t s xs y := Iff.rfl
+  dsimp only
+  rw [hmemory, hchecks]
   by_cases hc : PublicClock.Accepts addr sel cmp family alu w p t s xs y
-  · rw [ite_eq_left (heq.mpr hc), ite_eq_left hc]
+  · rw [ite_eq_left hc]
+    have hc' := hc
+    unfold PublicClock.Accepts at hc'
+    rw [ite_eq_left hc']
     have hstart : readRow start = some (.next s) := read_initialRow w t s hs
     have hpath := all_circuitry_iff addr sel cmp family alu (pc := s.pc) p start ys xs
     dsimp only at hpath
-    rw [show (rowBits r k t).symm ys = y from (rowBits r k t).symm_apply_apply y] at hpath
-    have hbank := hpath.mp hc
-    have hverified := (bankAccepts_iff cmp (clockSignals family alu w p) t xs _ ys).mp hbank
+    rw [(rowBits r k t).symm_apply_apply y] at hpath
+    have hverified := (bankAccepts_iff cmp (clockSignals family alu w p) t xs _ ys).mp (hpath.mp hc)
     let path := generateRows family alu w p t xs (.next s) ys
     have hfit : ∀ z, path = some z →
-        z.log.length ≤ t ∧ ∀ q ∈ z.log, Fits w q.address ∧ Fits w q.value := by
-      intro z hz
-      exact generateRows_log_bound cmp family alu w p hp t xs s ys hs
-        (hstart ▸ hverified) hz
-    have htrajectory : ∀ j,
-        (trajectory (clockSignals family alu w p) t xs (readRow start) j).FitsBus k := by
-      rw [hstart]
-      exact clock_fits family alu w p t s xs hs
+        z.log.length ≤ t ∧ ∀ q ∈ z.log, Fits w q.address ∧ Fits w q.value :=
+      fun _ hz => generateRows_log_bound cmp family alu w p hp t xs s ys hs (hstart ▸ hverified) hz
     have hresult : path.map (fun z => z.result) = readRow (terminalRow start ys) := by
       simpa only [hstart, Option.bind_some] using
-        generateRows_terminal cmp family alu w p t xs start ys htrajectory hverified
+        generateRows_terminal cmp family alu w p t xs start ys
+          (hstart.symm ▸ clock_fits family alu w p t s xs hs) hverified
     rcases advice_bounds advice ha with ⟨hwords, hblank⟩
-    rw [← hresult]
-    change (if output (Fin.last _) then (path.map (fun z => z.result)).map
-      (fun result => ⟨result, commands events⟩) else none) = sortGenerated w t _ path
-    rw [sortGenerated_eq_replay w t _ path hwords hfit]
+    rw [← hresult, verifyRows, sortGenerated_eq_replay w t _ path hwords hfit]
     cases hz : path with
     | none => simp
     | some z =>
       have hout (j : Fin t) := eval_circuitry_event_state emit addr sel cmp family alu
         (word_le_busWidth r w s.pc t) p start ys xs j
-      have hformats (j : Fin t) : List.ofFn (events j) =
-          format w ((previous start ys j) .status).val
-            (clockSignals family alu w p (readRow (previous start ys j)) (xs j)).action := by
-        dsimp only at hout
-        rw [show (rowBits r k t).symm ys = y from (rowBits r k t).symm_apply_apply y] at hout
-        exact hout j
+      dsimp only at hout
+      rw [(rowBits r k t).symm_apply_apply y] at hout
       obtain ⟨hlog, hcmd, hpad⟩ := decode_generated family alu p xs start ys _ z events
-        hstart hformats hz (hfit z hz).2
-      have hm := eval_checkMemory_verdict advice run x
-      change (output (Fin.last _) = true ↔
-        (Probe.replayMemory (List.ofFn fun j => EventOutput.readProbe w (events j))
-          (Probe.adviceMemory advice)).isSome = true) at hm
+        hstart hout hz (hfit z hz).2
+      have hm : output (Fin.last _) = true ↔
+          (Probe.replayMemory (List.ofFn fun j => EventOutput.readProbe w (events j))
+            (Probe.adviceMemory advice)).isSome = true := eval_checkMemory_verdict advice run x
       rw [← replay_accesses events _ hblank hpad, hlog] at hm
+      change (if output (Fin.last _) then _ else none) = _
       by_cases hv : output (Fin.last _) = true
-      · simp [hv, hm.mp hv, hcmd]
-      · have hr : ¬(Probe.replayMemory z.log (Probe.adviceMemory advice)).isSome = true :=
-          fun h => hv (hm.mpr h)
-        simp only [Option.bind_some, ite_eq_right hv, ite_eq_right hr]
-  · rw [ite_eq_right (fun h => hc (heq.mp h)), ite_eq_right hc]
+      · dsimp only [events] at hcmd
+        simp [hv, hm.mp hv, hcmd]
+      · simp [hv, mt hm.mpr hv]
+  · rw [ite_eq_right hc]
+    unfold PublicClock.Accepts at hc
+    rw [ite_eq_right hc]
 
 /-- Summing the original Boolean witness and slot bits, using only the public circuit's
 checks and physically issued commands, preserves every native job-path weight. -/
@@ -358,7 +304,5 @@ theorem sum_observed {M : Type*} [AddCommMonoid M] (emit : EventOutput.Family)
   refine Finset.sum_congr rfl fun xs _ => Finset.sum_congr rfl fun y _ => ?_
   rw [observed_eq emit addr sel cmp family alu w p hp t s hs advice ha xs y]
   by_cases h : PublicClock.Accepts addr sel cmp family alu w p t s xs y <;> simp [h]
-
-open Circuits.Frontier Turing Turing.SignedReplay.PrivateBatch
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
