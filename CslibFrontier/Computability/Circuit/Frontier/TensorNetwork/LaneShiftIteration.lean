@@ -165,11 +165,12 @@ theorem addrOrder_shiftCompatible (orders : StageOrders) (hinv : orders.LaneInva
     {ord : AddrOrder old} (hord : ord.ShiftCompatible (blockLaneEmbed port suffix js t) σ) :
     (history.addrOrder orders ord).ShiftCompatible t (history.addrShift t old σ) := by
   intro v x
-  refine val_sumCongr_shift _ _ (fun _ => ?_) _ _ _ (fun a => ?_) x
-  · rw [hinv.refresh ports pad t v]; rfl
-  · exact (val_order_cast _ (history.vertices_symm_shiftNum' t v) _).trans
-      (history.shrinking.addrOrder_shiftCompatible (refreshLaneEmbed port suffix t) orders hinv σ
-        hord _ a)
+  refine val_sumCongr_shift _ _
+    (fun k => congrArg (fun O => (O.order k : ℕ)) (hinv.refresh ports pad t v)) _ _ _ (fun a => ?_)
+    x
+  exact (val_order_cast _ (history.vertices_symm_shiftNum' t v) _).trans
+    (history.shrinking.addrOrder_shiftCompatible (refreshLaneEmbed port suffix t) orders hinv σ
+      hord _ a)
 
 omit [Fintype D] in
 /-- A pre-refresh position over `v`, translated, is the pre-refresh position of the translate. -/
@@ -188,7 +189,7 @@ theorem recover_addrShift (old : RecordFamily (NumberedPosition n (laneBits port
     (history.recordTransfer old).recover (shiftNum t v) (history.addrShift t old σ v x) =
       ((history.recordTransfer old).recover v x).map
         fun p => ⟨history.fiberShift t v p.1, σ p.1.val p.2⟩ := by
-  rcases x with k | e
+  rcases x with _ | e
   · rfl
   · change Option.map _ ((history.shrinking.recordTransfer old).recover _
         (Equiv.cast (congrArg _ (history.vertices_symm_shiftNum' t v))
@@ -369,14 +370,10 @@ theorem recover_addrShift : {depth n : ℕ} → {L : Level n B.degree (B.inputLa
         fun p => ⟨history.fiberShift s v p.1, σ p.1.val p.2⟩
   | 0, _, _, _, .nil _, _, _, _, _ => rfl
   | _ + 1, _, _, _, .cons block rest, old, σ, v, x => by
-    change (((rest.recordTransfer _).recover (shiftNum s v)
-      (rest.addrShift s _ (block.addrShift _ old σ) v x)).bind _) = _
-    refine (congrArg (fun o => Option.bind o _) (recover_addrShift rest
+    refine (congrArg (Option.bind · _) (recover_addrShift rest
       (block.terminalRecords old) (block.addrShift _ old σ) v x)).trans ?_
-    change _ = (((rest.recordTransfer _).recover v x).bind _).map _
-    refine (Option.bind_map ..).trans ((congrArg _ (funext fun p => ?_)).trans
+    refine (Option.bind_map ..).trans ((congrArg _ (funext fun ⟨mid, m⟩ => ?_)).trans
       (Option.map_bind ..).symm)
-    obtain ⟨mid, m⟩ := p
     refine (congrArg (Option.map _) (block.recover_addrShift _ old σ mid.val m)).trans ?_
     change _ = Option.map _ (Option.map _ ((block.recordTransfer old).recover mid.val m))
     cases (block.recordTransfer old).recover mid.val m <;> rfl

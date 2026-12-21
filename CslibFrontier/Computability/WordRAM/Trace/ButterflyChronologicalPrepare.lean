@@ -153,11 +153,15 @@ private theorem scan_frame (a b k : ℕ) (mem : ℕ → ℕ) (i : Fin 8) (hi : i
     (PackedFieldScan.initial a k mem).regs i = (PackedFieldScan.initial b k mem).regs i := by
   fin_cases i <;> first | rfl | exact False.elim (hi rfl)
 
+private theorem step_ne {a b : ℕ} {f : Fin a → Fin b} {i : Fin b} {j : Fin a}
+    (k : Fin a) (h : i = f j) (hne : i ≠ f k) : j ≠ k :=
+  fun e => hne (h.trans (congrArg f e))
+
 private theorem header_frame (a b k : ℕ) (mem : ℕ → ℕ) (i : Fin 16)
     (h₀ : i ≠ 0) (h₈ : i ≠ 8) :
     (Header.initial a k mem).regs i = (Header.initial b k mem).regs i :=
-  pair_regs_eq (fun _ h => scan_frame a b k mem _ fun e => h₀ (h.trans (by subst e; rfl)))
-    (fun _ h => scan_frame (a + k) (b + k) k mem _ fun e => h₈ (h.trans (by subst e; rfl)))
+  pair_regs_eq (fun _ h => scan_frame a b k mem _ (step_ne 0 h h₀))
+    (fun _ h => scan_frame (a + k) (b + k) k mem _ (step_ne 0 h h₈))
 
 private theorem operand_frame (dispatch : Fetch.Backend) (a b r k w : ℕ) (mem : ℕ → ℕ) (i : Fin 33)
     (h₀ : i ≠ 0) (h₁₅ : i ≠ 15) :
@@ -165,18 +169,15 @@ private theorem operand_frame (dispatch : Fetch.Backend) (a b r k w : ℕ) (mem 
       (Operand.Fetched.initialWith dispatch b r k w mem).regs i :=
   pair_regs_eq
     (fun _ h => pair_regs_eq
-      (fun _ h' => scan_frame (a + k) (b + k) k mem _ fun e =>
-        h₀ (by subst e; rw [h, h']; rfl))
+      (fun _ h' => scan_frame (a + k) (b + k) k mem _ (step_ne 0 h' (step_ne 0 h h₀)))
       (fun _ _ => rfl))
     (fun j h => by
-      have hj : j ≠ 0 := fun e => h₁₅ (h.trans (by subst e; rfl))
+      have hj : j ≠ 0 := step_ne 0 h h₁₅
       fin_cases j <;> first | rfl | exact False.elim (hj rfl))
 
 private theorem slot_frame (a b w : ℕ) (mem : ℕ → ℕ) (i : Fin 11) (h₀ : i ≠ 0) :
     (Operand.Slot.initial w a mem).regs i = (Operand.Slot.initial w b mem).regs i :=
-  pair_regs_eq
-    (fun _ h => scan_frame a b (w + 1) mem _ fun e => h₀ (h.trans (by subst e; rfl)))
-    (fun _ _ => rfl)
+  pair_regs_eq (fun _ h => scan_frame a b (w + 1) mem _ (step_ne 0 h h₀)) (fun _ _ => rfl)
 
 /-- Address changes leave all other registers of the initialized datapath intact. -/
 theorem initial_frame_with (dispatch : Fetch.Backend) (r k w a b s t : ℕ) (mem : ℕ → ℕ)
@@ -185,22 +186,25 @@ theorem initial_frame_with (dispatch : Fetch.Backend) (r k w a b s t : ℕ) (mem
   pair_regs_eq (fun _ h =>
     pair_regs_eq
       (fun _ h' => header_frame a b k mem _
-        (fun e => away 0 (by subst e; rw [h, h']; rfl))
-        (fun e => away 1 (by subst e; rw [h, h']; rfl)))
+        (step_ne 0 h' (step_ne 0 h (away 0).symm))
+        (step_ne 8 h' (step_ne 8 h (away 1).symm)))
       (fun _ h' => pair_regs_eq
         (fun _ h'' => operand_frame dispatch a b r k w mem _
-          (fun e => away 2 (by subst e; rw [h, h', h'']; rfl))
-          (fun e => away 3 (by subst e; rw [h, h', h'']; rfl)))
+          (step_ne 0 h'' (step_ne 0 h' (step_ne 16 h (away 2).symm)))
+          (step_ne 15 h'' (step_ne 15 h' (step_ne 31 h (away 3).symm))))
         (fun _ h'' => pair_regs_eq
           (fun _ h₃ => operand_frame dispatch a b r k w mem _
-            (fun e => away 4 (by subst e; rw [h, h', h'', h₃]; rfl))
-            (fun e => away 5 (by subst e; rw [h, h', h'', h₃]; rfl)))
+            (step_ne 0 h₃ (step_ne 0 h'' (step_ne 33 h' (step_ne 49 h (away 4).symm))))
+            (step_ne 15 h₃ (step_ne 15 h'' (step_ne 48 h' (step_ne 64 h (away 5).symm)))))
           (fun _ h₃ => pair_regs_eq
             (fun _ h₄ => operand_frame dispatch a b r k w mem _
-              (fun e => away 6 (by subst e; rw [h, h', h'', h₃, h₄]; rfl))
-              (fun e => away 7 (by subst e; rw [h, h', h'', h₃, h₄]; rfl)))
+              (step_ne 0 h₄ <| step_ne 0 h₃ <| step_ne 33 h'' <| step_ne 66 h' <|
+                step_ne 82 h (away 6).symm)
+              (step_ne 15 h₄ <| step_ne 15 h₃ <| step_ne 48 h'' <| step_ne 81 h' <|
+                step_ne 97 h (away 7).symm))
             (fun _ h₄ => slot_frame s t w mem _
-              (fun e => away 8 (by subst e; rw [h, h', h'', h₃, h₄]; rfl)))))))
+              (step_ne 0 h₄ <| step_ne 33 h₃ <| step_ne 66 h'' <| step_ne 99 h' <|
+                step_ne 115 h (away 8).symm))))))
     (fun _ _ => rfl)
 
 /-- The initialized reader bank retains the original memory. -/

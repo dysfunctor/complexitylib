@@ -124,7 +124,9 @@ private theorem diagonalStore_inputs
     exact ⟨List.forall_mem_append.mpr
         ⟨hSizes, List.forall_mem_singleton.mpr (hRfit.of_le (by omega))⟩,
       fun i _ => i.isLt, indexWords_fits param (Equiv.refl _) seed v hH hA⟩
-  refine ⟨by change program.length + 0 + store.fixed.length ≤ budget; omega, fun target => ?_⟩
+  refine ⟨?_, fun target => ?_⟩
+  · change program.length + 0 + store.fixed.length ≤ budget
+    omega
   intro input
   have hInputLength : input.length = store.serialize.length + (h + 2) := by
     simp only [input, description, List.length_append, List.length_ofFn]
@@ -135,9 +137,12 @@ private theorem diagonalStore_inputs
   let advice := contiguousAdvice v 0 input hLen hIn
   have haLen : advice.length = input.length := contiguousAdvice_length ..
   refine ⟨advice, haLen, by omega, by omega, contiguousAdvice_addresses v 0 input hLen hIn, hIn,
-    by rw [haLen]; apply List.ext_getElem <;> simp [advice, contiguousAdvice],
-    by unfold advice contiguousAdvice; rw [List.map_ofFn]; exact List.ofFn_get input,
-    (contiguousAdvice_memory v 0 input hLen hIn).trans (by simp)⟩
+    ?_, ?_, (contiguousAdvice_memory v 0 input hLen hIn).trans (by simp)⟩
+  · rw [haLen]
+    apply List.ext_getElem <;> simp [advice, contiguousAdvice]
+  · unfold advice contiguousAdvice
+    rw [List.map_ofFn]
+    exact List.ofFn_get input
 
 /-- The signed disagreement at a specified seed of the actual column. -/
 abbrev diagonalSeedDisagreement {q : ℕ} [Fact q.Prime] {k : Type} [Field k] [Finite k] [CharP k q]

@@ -71,18 +71,15 @@ variable {D : Type} {n p r d₀ pad : ℕ} (L : Level n (2 ^ p) (p + r))
 lane placed above the port bits. -/
 theorem vertices_symm_shiftNum (v : Fin (n * 2 ^ p) × BitString r) :
     (vertices L ports hn nl slots).symm (shiftNum t v) =
-      shiftNum (refreshLaneEmbed p r t) ((vertices L ports hn nl slots).symm v) := by
-  change ((finProdFinEquiv.symm v.1).1, (portSplit p r).symm ((finProdFinEquiv.symm v.1).2,
-    v.2 + t)) = ((finProdFinEquiv.symm v.1).1, (portSplit p r).symm
-      ((finProdFinEquiv.symm v.1).2, v.2) + refreshLaneEmbed p r t)
-  rw [portSplit_symm_add_embed]
+      shiftNum (refreshLaneEmbed p r t) ((vertices L ports hn nl slots).symm v) :=
+  Prod.ext rfl (portSplit_symm_add_embed _ _ _)
 
 /-- The refresh placement commutes with translation. -/
 theorem vertices_shiftNum (u : Fin n × BitString (p + r)) :
     vertices L ports hn nl slots (shiftNum (refreshLaneEmbed p r t) u) =
-      shiftNum t (vertices L ports hn nl slots u) := by
-  apply (vertices L ports hn nl slots).symm.injective
-  rw [Equiv.symm_apply_apply, vertices_symm_shiftNum, Equiv.symm_apply_apply]
+      shiftNum t (vertices L ports hn nl slots u) :=
+  (vertices L ports hn nl slots).symm.injective (by
+    rw [Equiv.symm_apply_apply, vertices_symm_shiftNum, Equiv.symm_apply_apply])
 
 /-- The owners of a restored position and of its translate: the original positions. -/
 def refreshFiberShift (v : Fin (n * 2 ^ p) × BitString r) :
@@ -93,27 +90,20 @@ def refreshFiberShift (v : Fin (n * 2 ^ p) × BitString r) :
 theorem refreshFiberShift_val (v : Fin (n * 2 ^ p) × BitString r)
     (u : {u // vertices L ports hn nl slots u = v}) :
     (refreshFiberShift L ports hn nl slots t v u).val =
-      (vertices L ports hn nl slots).symm (shiftNum t v) :=
-  rfl
+      (vertices L ports hn nl slots).symm (shiftNum t v) := rfl
 
 /-- The bundle base of a translated region. -/
 theorem base_shiftNum (z : (Fin n × BitString r) × Fin (2 ^ p)) :
-    base L (shiftNum t z.1, z.2) = (shiftNum t (base L z).1, (base L z).2) := by
-  obtain ⟨⟨x, g⟩, k⟩ := z
-  change (((L.base (x, k)).1, g + t + sndBits (L.shift (x, k))), (L.base (x, k)).2) =
-    (((L.base (x, k)).1, g + sndBits (L.shift (x, k)) + t), (L.base (x, k)).2)
-  rw [add_right_comm]
+    base L (shiftNum t z.1, z.2) = (shiftNum t (base L z).1, (base L z).2) :=
+  Prod.ext (Prod.ext rfl (add_right_comm ..)) rfl
 
 theorem base_symm_shiftNum (z : (Fin n × BitString r) × Fin (2 ^ p)) :
     (base L).symm (shiftNum t z.1, z.2) =
-      (shiftNum t ((base L).symm z).1, ((base L).symm z).2) := by
-  apply (base L).injective
-  rw [Equiv.apply_symm_apply, base_shiftNum, Equiv.apply_symm_apply]
+      (shiftNum t ((base L).symm z).1, ((base L).symm z).2) :=
+  (base L).injective (by rw [Equiv.apply_symm_apply, base_shiftNum, Equiv.apply_symm_apply])
 
 theorem arrival_shiftNum (z : (Fin n × BitString r) × Fin (2 ^ p)) :
-    arrival L (shiftNum t z.1, z.2) = arrival L z := by
-  obtain ⟨⟨x, g⟩, k⟩ := z
-  rfl
+    arrival L (shiftNum t z.1, z.2) = arrival L z := rfl
 
 /-! ### Orders -/
 
@@ -178,22 +168,19 @@ theorem arrival_base_symm_here :
     (here).2
 
 theorem inHalfWidth_eq :
-    inHalfWidth L N' ports hn nl slots (shiftNum t v) = inHalfWidth L N ports hn nl slots v := by
-  funext k
-  unfold inHalfWidth
-  rw [arrival_base_symm (N := N) (N' := N')]
-  exact (h.region k _).2
+    inHalfWidth L N' ports hn nl slots (shiftNum t v) = inHalfWidth L N ports hn nl slots v :=
+  funext fun k => by
+    rw [inHalfWidth, inHalfWidth, arrival_base_symm (N := N) (N' := N')]
+    exact (h.region k _).2
 
 theorem hiddenWidth_eq :
     hiddenWidth L N' ports hn nl slots (shiftNum t v) = hiddenWidth L N ports hn nl slots v := by
-  unfold hiddenWidth
-  rw [h.outHalfWidth_eq, h.inHalfWidth_eq]
+  simp only [hiddenWidth, h.outHalfWidth_eq, h.inHalfWidth_eq]
 
 theorem halfPiece_eq :
     halfPiece L N' ports hn nl slots (shiftNum t v) = halfPiece L N ports hn nl slots v := by
-  funext side k
-  unfold halfPiece
-  rw [h.outHalfWidth_eq, h.inHalfWidth_eq]
+  funext _ _
+  simp only [halfPiece, h.outHalfWidth_eq, h.inHalfWidth_eq]
 
 theorem bundleWidth_eq : (plan L N').width (here') = (plan L N).width (here) :=
   funext fun j => (h.region (here).2 j).1
@@ -205,8 +192,7 @@ theorem incWidth_eq :
 
 theorem blockWidth_eq :
     (plan L N').blockWidth (here').1 = (plan L N).blockWidth (here).1 := by
-  funext e
-  obtain ⟨s, j, k⟩ := e
+  funext ⟨s, j, k⟩
   simp only [BundlePlan.blockWidth]
   split
   · exact (h.region k j).1
@@ -222,33 +208,23 @@ theorem slotWidth_shift_of_incident (c : ((Fin n × BitString r) × Fin (2 ^ p))
     (plan L N').slotWidth term'.width ((shiftNum t y, j), slot) =
       (plan L N).slotWidth term.width c := by
   obtain ⟨⟨y, j⟩, s⟩ := c
-  rcases s with ⟨⟩ | i | q
-  · change ∑ k, (plan L N').width (shiftNum t y, j) k = ∑ k, (plan L N).width (y, j) k
-    rcases hc with hc | hc
-    · change (y, j) = ((here).1, (here).2) at hc
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hc
+  rcases s with ⟨⟩ | i | _
+  · rcases hc with hc | hc
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hc
       exact Finset.sum_congr rfl fun k _ => (h.region (here).2 k).1
-    · change base L (y, j) = here at hc
-      have hy : (y, j) = (base L).symm (here) := (base L).eq_symm_apply.mpr hc
+    · have hy : (y, j) = (base L).symm (here) := (base L).eq_symm_apply.mpr hc
       have hy' : (shiftNum t y, j) = (base L).symm (shiftNum t (here).1, (here).2) := by
         rw [base_symm_shiftNum, ← hy]
-      rw [hy', hy]
-      exact Finset.sum_congr rfl fun k _ => (h.region (here).2 k).2
-  · change term'.width (shiftNum t y) (j, i) = term.width y (j, i)
-    have hy : y = (here).1 := by
-      rcases hc with hc | hc
-      · exact congrArg Prod.fst hc
-      · change (y, (ports.rot (j, i)).1) = here at hc
-        exact congrArg Prod.fst hc
-    subst hy
+      exact Finset.sum_congr rfl fun k _ => by simpa only [hy', hy] using (h.region (here).2 k).2
+  · obtain rfl : y = (here).1 := hc.elim (congrArg Prod.fst) (congrArg Prod.fst)
     exact congrFun h.width (j, i)
   · rfl
 
 /-- A restored half-wire of the translate has the width of the half-wire of the position. -/
 theorem restoredWidth_halfArc_eq (s : Fin d₀ ⊕ Fin d₀) :
     restoredWidth L N' ports hn nl slots term' (shiftNum t ((next).halfArc v s)) =
-      restoredWidth L N ports hn nl slots term ((next).halfArc v s) := by
-  exact h.slotWidth_shift_of_incident _ (halfArc_incident_region L ports hn nl slots v s)
+      restoredWidth L N ports hn nl slots term ((next).halfArc v s) :=
+  h.slotWidth_shift_of_incident _ (halfArc_incident_region L ports hn nl slots v s)
 
 theorem levelRecWidth_eq :
     levelRecWidth (next) (shiftNum t v) (restoredWidth L N' ports hn nl slots term') =
@@ -257,17 +233,13 @@ theorem levelRecWidth_eq :
 
 theorem recvPiece_eq :
     recvPiece L N' ports hn nl slots (shiftNum t v) term' =
-      recvPiece L N ports hn nl slots v term := by
-  funext s
-  unfold recvPiece
-  rw [h.levelRecWidth_eq]
+      recvPiece L N ports hn nl slots v term :=
+  funext fun _ => by simp only [recvPiece, h.levelRecWidth_eq]
 
 theorem recvOffset_eq :
     recvOffset L N' ports hn nl slots (shiftNum t v) term' =
-      recvOffset L N ports hn nl slots v term := by
-  funext s
-  unfold recvOffset
-  rw [h.levelRecWidth_eq]
+      recvOffset L N ports hn nl slots v term :=
+  funext fun _ => by simp only [recvOffset, h.levelRecWidth_eq]
 
 omit h in
 theorem outSide_eq : outSide L ports hn nl slots (shiftNum t v) = outSide L ports hn nl slots v :=

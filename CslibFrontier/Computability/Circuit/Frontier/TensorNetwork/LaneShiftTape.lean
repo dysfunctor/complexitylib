@@ -55,9 +55,8 @@ open Geometry
 /-! ### Lanes are involutive -/
 
 theorem shiftNum_shiftNum_self {α : Type} {r : ℕ} (t : BitString r) (v : α × BitString r) :
-    shiftNum t (shiftNum t v) = v := by
-  obtain ⟨a, g⟩ := v
-  simp [shiftNum, add_assoc]
+    shiftNum t (shiftNum t v) = v :=
+  Prod.ext rfl (by simp [shiftNum, add_assoc])
 
 /-- Translation of the lane of a numbered position or arc, as a permutation. -/
 def lanePerm (α : Type) {r : ℕ} (t : BitString r) : Equiv.Perm (α × BitString r) where
@@ -90,9 +89,8 @@ def rowShift (n j r Q : ℕ) (t : BitString r) : Equiv.Perm (Fin (bundleCount n 
 
 theorem shiftBundle_shiftBundle_self {n j r : ℕ} (t : BitString r)
     (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)) :
-    shiftBundle t (shiftBundle t b) = b := by
-  obtain ⟨a, k, g⟩ := b
-  simp [shiftBundle, add_assoc]
+    shiftBundle t (shiftBundle t b) = b :=
+  Prod.ext rfl (Prod.ext rfl (by simp [shiftBundle, add_assoc]))
 
 theorem bundleShift_bundleShift (n j r : ℕ) (t : BitString r) (b : Fin (bundleCount n j r)) :
     bundleShift n j r t (bundleShift n j r t b) = b := by
@@ -112,9 +110,9 @@ theorem shiftMotif_motifOrder (t : BitString r)
     (p : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j) ×
       Fin (3 * quarter (2 ^ j))) :
     step.geometry.shiftMotif t ((relativeBundleOrder step.geometry).motifOrder p) =
-      (relativeBundleOrder step.geometry).motifOrder (shiftBundle t p.1, p.2) := by
-  apply (relativeBundleOrder step.geometry).motifOrder.symm.injective
-  rw [motifOrder_laneShift _ step.commute, Equiv.symm_apply_apply, Equiv.symm_apply_apply]
+      (relativeBundleOrder step.geometry).motifOrder (shiftBundle t p.1, p.2) :=
+  (relativeBundleOrder step.geometry).motifOrder.symm.injective (by
+    rw [motifOrder_laneShift _ step.commute, Equiv.symm_apply_apply, Equiv.symm_apply_apply])
 
 /-- **The motif of a translated row** is the translated motif of the row. -/
 theorem motifAt_rowShift (t : BitString r)
@@ -136,28 +134,20 @@ def sumPerm {a b : ℕ} (P : Equiv.Perm (Fin a)) (Q : Equiv.Perm (Fin b)) :
   (finSumFinEquiv.symm.trans (Equiv.sumCongr P Q)).trans finSumFinEquiv
 
 theorem sumPerm_castAdd {a b : ℕ} (P : Equiv.Perm (Fin a)) (Q : Equiv.Perm (Fin b)) (i : Fin a) :
-    sumPerm P Q (Fin.castAdd b i) = Fin.castAdd b (P i) := by
-  simp [sumPerm]
+    sumPerm P Q (Fin.castAdd b i) = Fin.castAdd b (P i) := by simp [sumPerm]
 
 theorem sumPerm_natAdd {a b : ℕ} (P : Equiv.Perm (Fin a)) (Q : Equiv.Perm (Fin b)) (i : Fin b) :
-    sumPerm P Q (Fin.natAdd a i) = Fin.natAdd a (Q i) := by
-  simp [sumPerm]
+    sumPerm P Q (Fin.natAdd a i) = Fin.natAdd a (Q i) := by simp [sumPerm]
 
 theorem sumPerm_sumPerm {a b : ℕ} {P : Equiv.Perm (Fin a)} {Q : Equiv.Perm (Fin b)}
     (hP : ∀ i, P (P i) = i) (hQ : ∀ i, Q (Q i) = i) (i : Fin (a + b)) :
-    sumPerm P Q (sumPerm P Q i) = i := by
-  refine Fin.addCases (fun i => ?_) (fun i => ?_) i
-  · rw [sumPerm_castAdd, sumPerm_castAdd, hP]
-  · rw [sumPerm_natAdd, sumPerm_natAdd, hQ]
+    sumPerm P Q (sumPerm P Q i) = i :=
+  Fin.addCases (fun i => by simp [sumPerm, hP]) (fun i => by simp [sumPerm, hQ]) i
 
 theorem append_comp_sumPerm {a b : ℕ} (f : Fin a → ℕ) (g : Fin b → ℕ) (P : Equiv.Perm (Fin a))
     (Q : Equiv.Perm (Fin b)) (i : Fin (a + b)) :
-    Fin.append (f ∘ P) (g ∘ Q) i = Fin.append f g (sumPerm P Q i) := by
-  refine Fin.addCases (fun i => ?_) (fun i => ?_) i
-  · rw [sumPerm_castAdd, Fin.append_left, Fin.append_left]
-    rfl
-  · rw [sumPerm_natAdd, Fin.append_right, Fin.append_right]
-    rfl
+    Fin.append (f ∘ P) (g ∘ Q) i = Fin.append f g (sumPerm P Q i) :=
+  Fin.addCases (fun _ => by simp [sumPerm]) (fun _ => by simp [sumPerm]) i
 
 /-! ### Shrinking tapes -/
 
@@ -295,15 +285,13 @@ theorem visitOrder_selectionShift {r n : ℕ} (t : BitString r) (w : T.Selection
     (i : Fin (headWords T r n)) :
     visitOrder v e r n (T.selectionShift t w) i = visitOrder v e r n w (wordShift v e r n t i) := by
   let R := finCongr (congrArg (fun js => guessRows T.port r js n) (degrees_cons v))
-  let C := Equiv.refl (Fin 8)
-  let P := rowsPerm T.port r T.degrees n (RefreshNumbering.refreshLaneEmbed T.port r t)
   let Rw := RefreshNumbering.regionIndex (beforeRefresh T.degrees n) r
   let Cw := ((Equiv.refl (Fin (2 ^ T.port))).prodCongr e).trans finProdFinEquiv
-  have h₁ := matrixWords_reindex R C P (Equiv.refl _) w.1
-  have h₂ := matrixWords_reindex Rw Cw (lanePerm _ t) (Equiv.refl _) w.2
-  have h := append_comp_sumPerm (matrixWords R C w.1) (matrixWords Rw Cw w.2)
-    (matrixPerm R C P (Equiv.refl _)) (matrixPerm Rw Cw (lanePerm _ t) (Equiv.refl _)) i
-  rw [← h₁, ← h₂] at h
+  have h := append_comp_sumPerm (matrixWords R (Equiv.refl _) w.1) (matrixWords Rw Cw w.2)
+    (matrixPerm R (Equiv.refl _)
+      (rowsPerm T.port r T.degrees n (RefreshNumbering.refreshLaneEmbed T.port r t)) (Equiv.refl _))
+    (matrixPerm Rw Cw (lanePerm _ t) (Equiv.refl _)) i
+  rw [← matrixWords_reindex, ← matrixWords_reindex] at h
   exact h
 
 /-- **Translation of the bits of a block**: every word keeps its run of bits, moved to the run of
@@ -316,13 +304,12 @@ def blockBitShift (r n W : ℕ) (t : BitString r) :
 theorem blockBits_symm_blockBitShift {r n W : ℕ} (t : BitString r)
     (c : BitString (headWords T r n * stageBits T W)) :
     ((blockBits v e r n W).symm (c ∘ blockBitShift v e r n W t)).val =
-      T.selectionShift t ((blockBits v e r n W).symm c).val := by
-  apply (visitOrder v e r n).injective
-  funext i
-  rw [visitOrder_blockBits_symm, visitOrder_selectionShift, visitOrder_blockBits_symm]
-  congr 2
-  funext j
-  simp [blockBitShift]
+      T.selectionShift t ((blockBits v e r n W).symm c).val :=
+  (visitOrder v e r n).injective <| funext fun i => by
+    rw [visitOrder_blockBits_symm, visitOrder_selectionShift, visitOrder_blockBits_symm]
+    congr 2
+    funext j
+    simp [blockBitShift]
 
 /-- **Translation of the bits of a charged guess tape** by a terminal lane `s`: every block
 translates the runs of its words by `s` embedded into its lane. -/
@@ -348,11 +335,11 @@ theorem iterationBits_symm_bitShift {r : ℕ} (s : BitString r) :
         (fun i => c (Fin.natAdd _ i)) ∘
           bitShift v e s k (T.nextBases n) (T.fieldGrowth * (W + 1)) :=
       funext fun i => congrArg c (sumPerm_natAdd _ _ i)
-    refine Prod.ext ?_ ?_
-    · exact (congrArg (fun c' => ((blockBits v e (T.inputLanes r k) n W).symm c').val) h₁).trans
-        (blockBits_symm_blockBitShift v e _ _)
-    · exact (congrArg (fun c' => ((iterationBits v e r k (T.nextBases n)
-        (T.fieldGrowth * (W + 1))).symm c').val) h₂).trans (iterationBits_symm_bitShift s k _ _ _)
+    exact Prod.ext
+      ((congrArg (fun c' => ((blockBits v e (T.inputLanes r k) n W).symm c').val) h₁).trans
+        (blockBits_symm_blockBitShift v e _ _))
+      ((congrArg (fun c' => ((iterationBits v e r k (T.nextBases n)
+        (T.fieldGrowth * (W + 1))).symm c').val) h₂).trans (iterationBits_symm_bitShift s k _ _ _))
 
 end PlacementTable.NativeBlock
 

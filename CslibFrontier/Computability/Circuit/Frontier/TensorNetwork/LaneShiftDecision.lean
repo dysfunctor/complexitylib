@@ -36,21 +36,13 @@ theorem PayloadCodec.append_read_some {m n : ℕ} {I : Type} {J : I → Type} (a
     (b : ∀ i, PayloadCodec n (J i)) (t : PayloadTape (m + n)) (x : Sigma J) :
     (a.append b).read t = some x ↔
       a.read (t ∘ Fin.castAdd n) = some x.1 ∧ (b x.1).read (t ∘ Fin.natAdd m) = some x.2 := by
-  change (a.read (t ∘ Fin.castAdd n)).bind
-      (fun i => ((b i).read (t ∘ Fin.natAdd m)).map (Sigma.mk i)) = some x ↔ _
+  cases x with | mk i k =>
+  simp only [PayloadCodec.append, Option.bind_eq_some_iff, Option.map_eq_some_iff, Sigma.mk.injEq]
   constructor
-  · intro h
-    cases ha : a.read (t ∘ Fin.castAdd n) with
-    | none => simp [ha] at h
-    | some i =>
-      cases hb : (b i).read (t ∘ Fin.natAdd m) with
-      | none => simp [ha, hb] at h
-      | some k =>
-        simp only [ha, hb, Option.bind_some, Option.map_some, Option.some.injEq] at h
-        subst h
-        exact ⟨rfl, hb⟩
+  · rintro ⟨_, h₁, _, h₂, rfl, h⟩
+    exact ⟨h₁, eq_of_heq h ▸ h₂⟩
   · rintro ⟨h₁, h₂⟩
-    rw [h₁, Option.bind_some, h₂, Option.map_some]
+    exact ⟨i, h₁, k, h₂, rfl, HEq.rfl⟩
 
 namespace BinaryLane
 
@@ -82,14 +74,12 @@ theorem read_shrinkRowsShift (s : BitString (port + suffix)) {js : List ℕ} {n 
         (P₂ i').layouts = (P₁ i).layouts ∧ ∀ a, (H₂ i').width (shiftNum s a) = (H₁ i).width a := by
   induction d₁ with
   | nil A N =>
-    intro A₂ N₂ I₂ F₂ H₂ P₂ c₂ hA d₂ hw w i _
-    subst hA
+    rintro _ _ _ _ _ _ _ rfl d₂ hw _ _ _
     cases d₂
     exact ⟨(), rfl, rfl, hw⟩
   | @cons j n js A N I B M place idx B₀ source demands terms widths J F H paths codecs branches
       ih =>
-    intro A₂ N₂ I₂ F₂ H₂ P₂ c₂ hA d₂ hw w x h
-    subst hA
+    rintro _ N₂ _ _ _ _ _ rfl d₂ hw w x h
     cases d₂ with
     | @cons _ _ _ _ _ _ B' M' place' idx' _ source' demands' terms' _ _ _ _ _ codecs' branches' =>
     let t := historyLaneEmbed port suffix js s
@@ -111,8 +101,7 @@ theorem read_shrinkRowsShift (s : BitString (port + suffix)) {js : List ℕ} {n 
       rw [hdir row, hdem row, ← hrow]
       exact (idx.rows x.1 (R row)).property
     let i' := idx'.rows.symm fun row => ⟨w (Fin.castAdd _ (R row)), legal row⟩
-    have hi' (row) : (idx'.rows i' row).val = w (Fin.castAdd _ (R row)) := by
-      simp only [i', Equiv.apply_symm_apply]
+    have hi' (row) : (idx'.rows i' row).val = w (Fin.castAdd _ (R row)) := by simp [i']
     have read₁ : (PayloadCodec.ofIndex idx').read
         (shrinkRowsShift port suffix (j :: js) n s w ∘ Fin.castAdd _) = some i' :=
       (PayloadCodec.ofIndex_read_eq_some _ _ _).mpr fun row =>
@@ -237,16 +226,13 @@ theorem IterationDecision.read_tapeShift {v : B.Valid} {r : ℕ} (s : BitString 
         ∀ a, (M₂ i').width (shiftNum s a) = (M₁ i).width a := by
   induction d₁ with
   | nil L N =>
-    intro L₂ N₂ I₂ F₂ M₂ P₂ dec₂ hL d₂ hw τ i _
-    subst hL
+    rintro _ _ _ _ _ _ _ rfl d₂ hw _ _ _
     cases d₂
     exact ⟨(), rfl, rfl, hw⟩
   | cons decision _ ih =>
-    intro L₂ N₂ I₂ F₂ M₂ P₂ dec₂ hL d₂ hw τ x h
-    subst hL
+    rintro _ _ _ _ _ _ _ rfl d₂ hw ⟨τ₁, τ₂⟩ x h
     cases d₂ with
     | cons decision' subtrees' =>
-    obtain ⟨τ₁, τ₂⟩ := τ
     obtain ⟨h₁, h₂⟩ := (SelectionDecoder.pair_read_some _ _ _ _ _).mp h
     obtain ⟨i', hi', hlay, hH⟩ :=
       BlockDecision.read_selectionShift (B.iterationLaneEmbed r _ s) rfl decision decision' hw h₁

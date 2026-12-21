@@ -290,15 +290,22 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
       simp only [z, RowAdjacency.readRow, h, s, RowAdjacency.clockSignals]
     have hwrite := signal_writeback control alu p s slot
     refine ⟨y, ExecWithin.branch_pos (by simpa only [Cond.Holds, hStatus, hZero] using h) run,
-      ham, by rw [hs, hwrite.1]; exact hfault,
-      by rw [hs, RowAdjacency.signals_current, ite_eq_left h],
+      ham, ?_, by rw [hs, RowAdjacency.signals_current, ite_eq_left h],
       fun j => by rw [hs, hwrite.2, ite_eq_left h, show y.regs value = _ from hvalue]⟩
+    rw [hs, hwrite.1]
+    exact hfault
   · obtain ⟨hf, hc, har⟩ := idleSignals control alu p row slot h
     refine ⟨(x.set value 0).set fault 0, (ExecWithin.branch_neg
         (by simpa only [Cond.Holds, hStatus, hZero] using h)
         ((ExecWithin.const (fits_zero m)).seq (ExecWithin.const (fits_zero m)))).mono (by decide),
-      rfl, by rw [hf]; wram_simp [Bool.toNat_false], by rw [ite_eq_right h]; exact hc,
-      fun j => by rw [ite_eq_right h]; exact har j⟩
+      rfl, ?_, ?_, ?_⟩
+    · rw [hf]
+      wram_simp [Bool.toNat_false]
+    · rw [ite_eq_right h]
+      exact hc
+    · intro j
+      rw [ite_eq_right h]
+      exact har j
 
 end Clocked
 

@@ -103,9 +103,8 @@ theorem length_ownerList_eq_card (sel : SelectedBlocks valid r history input out
     (hg : sel.AllFollowGrid)
     (x : NumberedPosition (B.outputBases t n) r) :
     (sel.ownerList orders hg x).length = Nat.card {u // history.place u = x} := by
-  unfold ownerList
-  rw [List.length_ofFn, Nat.card_congr (sel.bundle orders _ (AddrOrder.original _) x
-    (sel.indexBank _ hg x)).owners, Nat.card_eq_fintype_card, Fintype.card_fin]
+  simp only [ownerList, List.length_ofFn, Nat.card_congr (sel.bundle orders _ (AddrOrder.original _)
+    x (sel.indexBank _ hg x)).owners, Nat.card_fin]
 
 /-- The number of owners is the exact block divisor to the iteration depth. -/
 theorem length_ownerList_eq_divisor (sel : SelectedBlocks valid r history input output tape)
@@ -115,7 +114,6 @@ theorem length_ownerList_eq_divisor (sel : SelectedBlocks valid r history input 
   (length_ownerList_eq_card orders sel hg x).trans (history.card_fiber x)
 
 omit [IndexedTables B] in
-open SixPartyLayout.NativeShrinkLookupBatch in
 /-- **The bundles of two selections of one iteration on translated tapes shift-match** at every
 terminal position and its translate, in stage orders invariant under lane translation, when both
 selections follow the fixed grid and their input widths agree under translation by the lane of
@@ -251,13 +249,11 @@ end Layouts
 
 section Family
 
-variable (e : D ≃ Fin (Fintype.card D))
-variable {k n Wd : ℕ} {L : Level n T.degree (T.inputLanes r k)} {N : L.Network K} {I : Type}
+variable {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)} {N : L.Network K} {I : Type}
   {F : I → Level (T.outputBases k n) T.degree r} {M : (i : I) → (F i).Network K}
   {paths : (i : I) → VertexIteration T r k L (F i)}
   {dec : SelectionDecoder (T.IterationTape r k n) I}
   (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
-  (bound : ∀ i, TapeFits v e r k n Wd (dec.write i))
 
 /-- **The owners of a decoded summand** at a terminal position, in owner order, in the lane orders
 of base stage orders. -/
@@ -322,9 +318,8 @@ noncomputable def orbitOwnerTable (b : Fin (T.outputBases k n)) :
 
 theorem orbitOwnerTable_getElem? (j : I) (b : Fin (T.outputBases k n)) :
     (orbitOwnerTable base v fixed b)[BitString.lsbValue (layoutBits (paths j).layouts)]? =
-      some (orbitOwnerRow base v fixed (paths j).layouts b) := by
-  simpa only [orbitOwnerTable] using
-    layoutTable_getElem? (paths := paths) (fun lam => orbitOwnerRow base v fixed lam b) [] j
+      some (orbitOwnerRow base v fixed (paths j).layouts b) :=
+  layoutTable_getElem? (paths := paths) (fun lam => orbitOwnerRow base v fixed lam b) [] j
 
 /-- **The owner row in the table**: the entry at the value of the layout bits of a summand is the
 owner row of its layout bits. -/
@@ -348,9 +343,8 @@ theorem orbitOwnerRow_shift (hd : T.IterationDecision v r k L N I F M paths dec)
       (orbitOwnerRow base v fixed (paths j).layouts x.1).map
         fun p => (p.1, p.2 + T.iterationLaneEmbed r k x.2) := by
   obtain ⟨j₀, hlay, hown⟩ := exists_shift_owners base v fixed x.2 hd (hN x.2) j
-  have hx : shiftNum x.2 (x.1, 0) = x := Prod.ext rfl (zero_add x.2)
-  have h := hown (x.1, 0)
-  rw [hx] at h
+  have h := show summandOwners base v fixed j x = _ from
+    (Prod.ext rfl (zero_add x.2) : shiftNum x.2 (x.1, 0) = x) ▸ hown (x.1, 0)
   rw [h, ← hlay, orbitOwnerRow_eq, List.map_map, List.map_map]
   rfl
 
@@ -360,8 +354,8 @@ theorem length_orbitOwnerRow (j : I) (x : Fin (T.outputBases k n) × BitString r
     (hN : ∀ s a, N.width (shiftNum (T.iterationLaneEmbed r k s) a) = N.width a) :
     (orbitOwnerRow base v fixed (paths j).layouts x.1).length =
       (summandOwners base v fixed j x).length := by
-  have h := congrArg List.length (orbitOwnerRow_shift base v fixed hd hN j x)
-  simpa only [List.length_map] using h.symm
+  simpa only [List.length_map] using
+    (congrArg List.length (orbitOwnerRow_shift base v fixed hd hN j x)).symm
 
 /-- **The table entry has one seed per owner**: the row of the table at the value of the layout
 bits of a summand has as many entries as the bundle of the summand at the position has owners. -/
@@ -390,27 +384,18 @@ theorem owner_eq_orbitSeed (hd : T.IterationDecision v r k L N I F M paths dec)
       (((decodedSelection v fixed j).bundle (laneOrders base) _ (AddrOrder.original _) x
         (decodedBank v fixed j x)).owners.symm i).val.2 =
         seed.2 + T.iterationLaneEmbed r k x.2 := by
-  intro seed
-  have hrow := orbitOwnerRow_shift base v fixed hd hN j x
-  have hlen : (i : ℕ) < (summandOwners base v fixed j x).length := by
-    rw [summandOwners, SelectedBlocks.length_ownerList]
-    exact i.isLt
-  have hlen' : (i : ℕ) < (orbitOwnerRow base v fixed (paths j).layouts x.1).length := by
-    rw [length_orbitOwnerRow base v fixed j x hd hN]
-    exact hlen
-  have hi := congrArg (fun l => l[(i : ℕ)]?) hrow
-  simp only [List.getElem?_map, List.getElem?_eq_getElem hlen,
-    List.getElem?_eq_getElem hlen', Option.map_some, Option.some.injEq] at hi
-  have hs : seed = (orbitOwnerRow base v fixed (paths j).layouts x.1)[(i : ℕ)] := by
-    simp only [seed, orbitSeed]
-    rw [getD_orbitOwnerTable, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen',
-      Option.getD_some]
-  have hu : (summandOwners base v fixed j x)[(i : ℕ)] =
-      (((decodedSelection v fixed j).bundle (laneOrders base) _ (AddrOrder.original _) x
-        (decodedBank v fixed j x)).owners.symm i).val :=
-    SelectedBlocks.getElem_ownerList _ _ _ x i hlen
-  rw [hs, ← hu]
-  exact ⟨congrArg Prod.fst hi, congrArg Prod.snd hi⟩
+  have hlen : (i : ℕ) < (summandOwners base v fixed j x).length :=
+    (SelectedBlocks.length_ownerList _ _ _ x).symm ▸ i.isLt
+  have hlen' : (i : ℕ) < (orbitOwnerRow base v fixed (paths j).layouts x.1).length :=
+    (length_orbitOwnerRow base v fixed j x hd hN).symm ▸ hlen
+  have hi := congrArg (·[(i : ℕ)]?) (orbitOwnerRow_shift base v fixed hd hN j x)
+  simp only [List.getElem?_map, List.getElem?_eq_getElem hlen, List.getElem?_eq_getElem hlen',
+    Option.map_some, Option.some.injEq] at hi
+  rw [← SelectedBlocks.getElem_ownerList _ _ _ x i hlen]
+  dsimp only [orbitSeed]
+  rw [getD_orbitOwnerTable, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen',
+    Option.getD_some]
+  exact Prod.mk.inj hi
 
 /-! ### Sizes of the owner table -/
 
@@ -420,18 +405,16 @@ theorem length_orbitOwnerRow_le_divisor (lam : List (List Bool)) (b : Fin (T.out
   classical
   unfold orbitOwnerRow
   split_ifs
-  · rw [List.length_map]
-    exact (SelectedBlocks.length_ownerList_eq_divisor _ _ _ _).le
+  · exact (List.length_map ..).trans_le (SelectedBlocks.length_ownerList_eq_divisor _ _ _ _).le
   · exact Nat.zero_le _
 
 /-- **Tight fiber bound:** every row of the owner table has at most `divisor T.degrees ^ k`
 entries. -/
 theorem length_le_divisor_of_mem_orbitOwnerTable {b : Fin (T.outputBases k n)}
     {row : List (ℕ × BitString (T.inputLanes r k))} (h : row ∈ orbitOwnerTable base v fixed b) :
-    row.length ≤ divisor T.degrees ^ k := by
-  rcases mem_layoutTable h with rfl | ⟨j, rfl⟩
-  · exact Nat.zero_le _
-  · exact length_orbitOwnerRow_le_divisor base v fixed _ b
+    row.length ≤ divisor T.degrees ^ k :=
+  (mem_layoutTable h).elim (fun h => h ▸ Nat.zero_le _)
+    fun ⟨_, h⟩ => h ▸ length_orbitOwnerRow_le_divisor base v fixed _ b
 
 /-- **Every seed of the owner table has a cursor below the size of the input level.** -/
 theorem cursor_lt_of_mem_orbitOwnerTable {b : Fin (T.outputBases k n)}
@@ -439,8 +422,7 @@ theorem cursor_lt_of_mem_orbitOwnerTable {b : Fin (T.outputBases k n)}
     {p : ℕ × BitString (T.inputLanes r k)} (hp : p ∈ row) : p.1 < n := by
   rcases mem_layoutTable h with rfl | ⟨j, rfl⟩
   · cases hp
-  · rw [orbitOwnerRow_eq] at hp
-    obtain ⟨u, -, rfl⟩ := List.mem_map.mp hp
+  · obtain ⟨u, -, rfl⟩ := List.mem_map.mp (orbitOwnerRow_eq base v fixed j b ▸ hp)
     exact u.1.isLt
 
 end Family

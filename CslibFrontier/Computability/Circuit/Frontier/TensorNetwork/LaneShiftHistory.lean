@@ -133,22 +133,14 @@ private theorem order_addrShift {ord : AddrOrder old}
         (Equiv.sigmaCongrLeft' O₁.owners)).trans finSigmaFinEquiv)).trans finSumFinEquiv) x := by
   obtain rfl := h.eq_shift
   rcases x with k | ⟨u, a⟩
-  · change (((O₁.shift step t).order (step.recordsShift t v k) : ℕ)) = O₁.order k
-    rw [ShrinkOrders.shift_order]
-  · change O₁.count + (finSigmaFinEquiv (Equiv.sigmaCongrLeft'
-        (β := fun w : {w // step.place w = shiftNum t v} => Fin (ord.count w.val))
-        (O₁.shift step t).owners ⟨step.fiberShift t v u, ord.order _ (σ u.val a)⟩) : ℕ) =
-      O₁.count + (finSigmaFinEquiv (Equiv.sigmaCongrLeft'
-        (β := fun w : {w // step.place w = v} => Fin (ord.count w.val)) O₁.owners
-          ⟨u, ord.order u.val a⟩) : ℕ)
-    congr 1
-    refine finSigmaFinEquiv_congr rfl (fun i hi => ?_) _ _ _ _ ?_ ?_
-    · exact ord.count_shiftNum _ σ _
-    · exact congrArg Fin.val (ShrinkOrders.shift_owners O₁ u)
-    · exact (val_sigmaCongrLeft'_snd
-        (c := fun w : {w // step.place w = shiftNum t v} => ord.count w.val) _ _ _).trans
+  · exact congrArg Fin.val (ShrinkOrders.shift_order O₁ k)
+  · exact congrArg (O₁.count + ·) (finSigmaFinEquiv_congr rfl
+      (fun _ _ => ord.count_shiftNum _ σ _) _ _ _ _
+      (congrArg Fin.val (ShrinkOrders.shift_owners O₁ u))
+      ((val_sigmaCongrLeft'_snd (c := fun w : {w // step.place w = shiftNum t v} =>
+          ord.count w.val) _ _ _).trans
         ((hord u.val a).trans (val_sigmaCongrLeft'_snd
-          (c := fun w : {w // step.place w = v} => ord.count w.val) _ _ _).symm)
+          (c := fun w : {w // step.place w = v} => ord.count w.val) _ _ _).symm)))
 
 /-- **The stage address order agrees under translation**, for compatible stage orders and an old
 address order that agrees under translation. -/
@@ -181,11 +173,7 @@ theorem ShrinkDataShift.leafBundle_shiftMatch [ScalarIndex K]
       (step.fiberShift t v) :=
   ⟨congrArg LocalData.shrink
     (h.shrinkData_eq_of_index O (fun x => ScalarIndex.number x)
-      ScalarIndex.label_scalar bank bank' hO),
-    fun a => (val_finCongr_trans O'.order _ _).trans
-      ((hO.order a).trans (val_finCongr_trans O.order _ a).symm),
-    fun u => (val_finCongr_trans O'.owners _ _).trans
-      ((hO.owners u).trans (val_finCongr_trans O.owners _ u).symm)⟩
+      ScalarIndex.label_scalar bank bank' hO), hO.order, hO.owners⟩
 
 /-- **The halo of a position agrees under translation**: the input widths at the translate agree
 with those at `v` on the translated halo of `v`, and the payloads at the translates of the motifs
@@ -282,14 +270,10 @@ theorem recover_addrShift : {js : List ℕ} → {n : ℕ} →
       ((hist.recordTransfer old).recover v x).map fun p => ⟨hist.fiberShift s v p.1, σ p.1.val p.2⟩
   | [], _, _, _, .nil _, _, _, _, _ => rfl
   | _ :: _, _, _, _, .cons step rest, old, σ, v, x => by
-    change (((rest.recordTransfer _).recover (shiftNum s v)
-      (rest.addrShift s _ (step.addrShift _ old σ) v x)).bind _) = _
-    refine (congrArg (fun o => Option.bind o _) (recover_addrShift rest (step.terminalRecords old)
+    refine (congrArg (Option.bind · _) (recover_addrShift rest (step.terminalRecords old)
       (step.addrShift _ old σ) v x)).trans ?_
-    change _ = (((rest.recordTransfer _).recover v x).bind _).map _
-    refine (Option.bind_map ..).trans ((congrArg _ (funext fun p => ?_)).trans
-      (Option.map_bind ..).symm)
-    obtain ⟨mid, k | ⟨u, a⟩⟩ := p <;> rfl
+    refine (Option.bind_map ..).trans
+      ((congrArg _ (funext fun ⟨_, p⟩ => by cases p <;> rfl)).trans (Option.map_bind ..).symm)
 
 end ShrinkVertexHistory
 

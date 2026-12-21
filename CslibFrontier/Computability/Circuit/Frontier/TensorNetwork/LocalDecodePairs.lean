@@ -115,9 +115,13 @@ variable {k n : ℕ} {L : Level n B.degree (B.inputLanes r (k + 1))}
   (orders : StageOrders) (old : RecordFamily (NumberedPosition n (B.inputLanes r (k + 1))))
   (ord : AddrOrder old) (v : NumberedPosition (B.outputBases (k + 1) n) r)
 
+local notation "sel" => SelectedBlocks.cons (tape := tape) choice words shrinking later
+local notation "sel'" => SelectedBlocks.cons (tape := tape') choice' words' shrinking' later'
+local notation "ord'" => block.addrOrder orders ord
+
 theorem keysAt_cons_succ (i : ℕ) (q : List ℕ) :
-    keysAt e orders (SelectedBlocks.cons (tape := tape) choice words shrinking later) old ord v
-      ((i + 1) :: q) = lowerKeys e orders shrinking later old ord v i q := by
+    keysAt e orders sel old ord v ((i + 1) :: q) =
+      lowerKeys e orders shrinking later old ord v i q := by
   cases k <;> rfl
 
 /-- The keys of a lower stage are the block keys of its owner. -/
@@ -125,23 +129,19 @@ theorem lowerKeys_owner
     (b : (later.prepared (block.terminalRecords old)).ScalarBank v ScalarIndex.scalar)
     (m : {z // rest.place z = v}) (q : List ℕ) :
     lowerKeys e orders shrinking later old ord v
-      ((later.bundle orders _ (block.addrOrder orders ord) v b).owners m) q =
+      ((later.bundle orders _ ord' v b).owners m) q =
       blockKeys valid e orders shrinking old ord m.val q := by
   unfold lowerKeys
   rw [ScalarIndex.withBank_eq b]
   dsimp only
-  rw [dite_eq_left ((later.bundle orders _ (block.addrOrder orders ord) v b).owners m).isLt]
-  exact congrArg (fun m' : {z // rest.place z = v} =>
-    blockKeys valid e orders shrinking old ord m'.val q)
-    ((later.bundle orders _ (block.addrOrder orders ord) v b).owners.symm_apply_apply m)
+  rw [dite_eq_left ((later.bundle orders _ ord' v b).owners m).isLt, Equiv.symm_apply_apply]
 
 /-- Matching remaining blocks and shrinking summands with the same keys give the same lower
 keys. -/
 theorem lowerKeys_congr
     {b : (later.prepared (block.terminalRecords old)).ScalarBank v ScalarIndex.scalar}
     {b' : (later'.prepared (block.terminalRecords old)).ScalarBank v ScalarIndex.scalar}
-    (h : Bundle.Match (later.bundle orders _ (block.addrOrder orders ord) v b)
-      (later'.bundle orders _ (block.addrOrder orders ord) v b'))
+    (h : Bundle.Match (later.bundle orders _ ord' v b) (later'.bundle orders _ ord' v b'))
     (hk : ∀ w, shrinking.keysAt orders old ord w = shrinking'.keysAt orders old ord w) :
     lowerKeys e orders shrinking later old ord v =
       lowerKeys e orders shrinking' later' old ord v := by
@@ -150,17 +150,14 @@ theorem lowerKeys_congr
   rw [ScalarIndex.withBank_eq b, ScalarIndex.withBank_eq b']
   dsimp only
   have hlen := Bundle.Match.oldOut_length
-    (b := later.bundle orders _ (block.addrOrder orders ord) v b)
-    (later'.bundle orders _ (block.addrOrder orders ord) v b')
-  by_cases hi : i < (later.bundle orders _ (block.addrOrder orders ord) v
-      b).data.recipe.oldOut.length
+    (b := later.bundle orders _ ord' v b) (later'.bundle orders _ ord' v b')
+  by_cases hi : i < (later.bundle orders _ ord' v b).data.recipe.oldOut.length
   · have hi' := hi.trans_eq hlen
     refine (dite_eq_left hi).trans (Eq.trans ?_ (dite_eq_left hi').symm)
     exact (congrArg (fun m' : {z // rest.place z = v} =>
       blockKeys valid e orders shrinking old ord m'.val q) (h.owners_symm i hi hi')).trans
       (congrFun (blockKeys_congr valid e orders shrinking shrinking' old ord _ (hk _)) q)
-  · have hi' : ¬i < (later'.bundle orders _ (block.addrOrder orders ord) v
-        b').data.recipe.oldOut.length :=
+  · have hi' : ¬i < (later'.bundle orders _ ord' v b').data.recipe.oldOut.length :=
       fun h' => hi (h'.trans_eq hlen.symm)
     exact (dite_eq_right (e := fun _ => []) hi).trans (dite_eq_right (e := fun _ => []) hi').symm
 
@@ -168,20 +165,12 @@ theorem lowerKeys_congr
 by the refresh keys of the last block. -/
 theorem upper_zero (hk0 : k = 0) (fc : choice.FollowsFixedGrid B)
     (fc' : choice'.FollowsFixedGrid B)
-    (bank : ((SelectedBlocks.cons (tape := tape) choice words shrinking later).prepared
-      old).ScalarBank v (ScalarIndex.scalar (K := K)))
-    (bank' : ((SelectedBlocks.cons (tape := tape') choice' words' shrinking' later').prepared
-      old).ScalarBank v (ScalarIndex.scalar (K := K))) :
-    LocalData.LeafAgree (later.bundle orders _ (block.addrOrder orders ord) v bank.upper).data
-        (later'.bundle orders _ (block.addrOrder orders ord) v bank'.upper).data
-        (fun p => keysAt e orders (SelectedBlocks.cons (tape := tape) choice words shrinking later)
-          old ord v (0 :: p))
-        ((SelectedBlocks.cons (tape := tape) choice words shrinking later).value e)
-        ((SelectedBlocks.cons (tape := tape') choice' words' shrinking' later').value e) ∧
-      ∀ q, keysAt e orders (SelectedBlocks.cons (tape := tape) choice words shrinking later)
-          old ord v (0 :: q) =
-        keysAt e orders (SelectedBlocks.cons (tape := tape') choice' words' shrinking' later')
-          old ord v (0 :: q) := by
+    (bank : ((sel).prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
+    (bank' : ((sel').prepared old).ScalarBank v (ScalarIndex.scalar (K := K))) :
+    LocalData.LeafAgree (later.bundle orders _ ord' v bank.upper).data
+        (later'.bundle orders _ ord' v bank'.upper).data
+        (fun p => keysAt e orders sel old ord v (0 :: p)) ((sel).value e) ((sel').value e) ∧
+      ∀ q, keysAt e orders sel old ord v (0 :: q) = keysAt e orders sel' old ord v (0 :: q) := by
   subst hk0
   have hlev := levelRecWidth_eq_of_keys valid e choice choice'
     (value_mid_width e (words := words) (shrinking := shrinking) (later := later))
@@ -195,78 +184,43 @@ theorem upper_zero (hk0 : k = 0) (fc : choice.FollowsFixedGrid B)
 /-- **The upper stage before the last block**: the remaining blocks, keyed by their lifted
 keys. -/
 theorem upper_succ (hk0 : k ≠ 0)
-    (bank : ((SelectedBlocks.cons (tape := tape) choice words shrinking later).prepared
-      old).ScalarBank v (ScalarIndex.scalar (K := K)))
-    (bank' : ((SelectedBlocks.cons (tape := tape') choice' words' shrinking' later').prepared
-      old).ScalarBank v (ScalarIndex.scalar (K := K)))
-    (hleaf : LocalData.LeafAgree
-      (later.bundle orders _ (block.addrOrder orders ord) v bank.upper).data
-      (later'.bundle orders _ (block.addrOrder orders ord) v bank'.upper).data
-      (later.keysAt e orders _ (block.addrOrder orders ord) v) (later.value e) (later'.value e))
-    (hkeys : later.keysAt e orders _ (block.addrOrder orders ord) v =
-      later'.keysAt e orders _ (block.addrOrder orders ord) v) :
-    LocalData.LeafAgree (later.bundle orders _ (block.addrOrder orders ord) v bank.upper).data
-        (later'.bundle orders _ (block.addrOrder orders ord) v bank'.upper).data
-        (fun p => keysAt e orders (SelectedBlocks.cons (tape := tape) choice words shrinking later)
-          old ord v (0 :: p))
-        ((SelectedBlocks.cons (tape := tape) choice words shrinking later).value e)
-        ((SelectedBlocks.cons (tape := tape') choice' words' shrinking' later').value e) ∧
-      ∀ q, keysAt e orders (SelectedBlocks.cons (tape := tape) choice words shrinking later)
-          old ord v (0 :: q) =
-        keysAt e orders (SelectedBlocks.cons (tape := tape') choice' words' shrinking' later')
-          old ord v (0 :: q) := by
+    (bank : ((sel).prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
+    (bank' : ((sel').prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
+    (hleaf : LocalData.LeafAgree (later.bundle orders _ ord' v bank.upper).data
+      (later'.bundle orders _ ord' v bank'.upper).data
+      (later.keysAt e orders _ ord' v) (later.value e) (later'.value e))
+    (hkeys : later.keysAt e orders _ ord' v = later'.keysAt e orders _ ord' v) :
+    LocalData.LeafAgree (later.bundle orders _ ord' v bank.upper).data
+        (later'.bundle orders _ ord' v bank'.upper).data
+        (fun p => keysAt e orders sel old ord v (0 :: p)) ((sel).value e) ((sel').value e) ∧
+      ∀ q, keysAt e orders sel old ord v (0 :: q) = keysAt e orders sel' old ord v (0 :: q) := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk0
-  refine ⟨LocalData.LeafAgree.mono
-    (keys := fun p => (later.keysAt e orders _ (block.addrOrder orders ord) v p).map
-      HaloQuantity.lift) ?_ fun _ _ hq => hq, fun q => ?_⟩
-  · refine (LocalData.LeafAgree.map_iff _).mpr (hleaf.congr_val fun _ q _ h => ?_)
-    exact (value_lift e choice words shrinking later q).symm.trans
-      (h.trans (value_lift e choice' words' shrinking' later' q))
-  · exact congrArg (List.map HaloQuantity.lift) (congrFun hkeys q)
+  refine ⟨(LocalData.LeafAgree.map_iff _).mpr (hleaf.congr_val fun _ q _ h =>
+    (value_lift e choice words shrinking later q).symm.trans
+      (h.trans (value_lift e choice' words' shrinking' later' q))),
+    fun q => congrArg (List.map HaloQuantity.lift) (congrFun hkeys q)⟩
 
 /-- **A block and the remaining blocks.** The bundles of two selections starting with one block
 match, have the same keys, and the same leaves under equal key values, when the remaining blocks
 match and their upper stages agree. -/
 theorem cons_pair (fc : choice.FollowsFixedGrid B) (fc' : choice'.FollowsFixedGrid B)
-    (bank : ((SelectedBlocks.cons (tape := tape) choice words shrinking later).prepared
-      old).ScalarBank v (ScalarIndex.scalar (K := K)))
-    (bank' : ((SelectedBlocks.cons (tape := tape') choice' words' shrinking' later').prepared
-      old).ScalarBank v (ScalarIndex.scalar (K := K)))
+    (bank : ((sel).prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
+    (bank' : ((sel').prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
     (hU : ∀ (b : (later.prepared (block.terminalRecords old)).ScalarBank v
         (ScalarIndex.scalar (K := K)))
       (b' : (later'.prepared (block.terminalRecords old)).ScalarBank v
         (ScalarIndex.scalar (K := K))),
-      Bundle.Match (later.bundle orders _ (block.addrOrder orders ord) v b)
-        (later'.bundle orders _ (block.addrOrder orders ord) v b'))
-    (hupper : LocalData.LeafAgree
-        (later.bundle orders _ (block.addrOrder orders ord) v bank.upper).data
-        (later'.bundle orders _ (block.addrOrder orders ord) v bank'.upper).data
-        (fun p => keysAt e orders (SelectedBlocks.cons (tape := tape) choice words shrinking later)
-          old ord v (0 :: p))
-        ((SelectedBlocks.cons (tape := tape) choice words shrinking later).value e)
-        ((SelectedBlocks.cons (tape := tape') choice' words' shrinking' later').value e))
-    (hkeys0 : ∀ q, keysAt e orders (SelectedBlocks.cons (tape := tape) choice words shrinking
-        later) old ord v (0 :: q) =
-      keysAt e orders (SelectedBlocks.cons (tape := tape') choice' words' shrinking' later')
-        old ord v (0 :: q)) :
-    Bundle.Match
-        ((SelectedBlocks.cons (tape := tape) choice words shrinking later).bundle orders old ord v
-          bank)
-        ((SelectedBlocks.cons (tape := tape') choice' words' shrinking' later').bundle orders old
-          ord v bank') ∧
-      keysAt e orders (SelectedBlocks.cons (tape := tape) choice words shrinking later) old ord
-          v =
-        keysAt e orders (SelectedBlocks.cons (tape := tape') choice' words' shrinking' later')
-          old ord v ∧
-      LocalData.LeafAgree
-        ((SelectedBlocks.cons (tape := tape) choice words shrinking later).bundle orders old ord v
-          bank).data
-        ((SelectedBlocks.cons (tape := tape') choice' words' shrinking' later').bundle orders old
-          ord v bank').data
-        (keysAt e orders (SelectedBlocks.cons (tape := tape) choice words shrinking later) old ord
-          v)
-        ((SelectedBlocks.cons (tape := tape) choice words shrinking later).value e)
-        ((SelectedBlocks.cons (tape := tape') choice' words' shrinking' later').value e) := by
+      Bundle.Match (later.bundle orders _ ord' v b) (later'.bundle orders _ ord' v b'))
+    (hupper : LocalData.LeafAgree (later.bundle orders _ ord' v bank.upper).data
+        (later'.bundle orders _ ord' v bank'.upper).data
+        (fun p => keysAt e orders sel old ord v (0 :: p)) ((sel).value e) ((sel').value e))
+    (hkeys0 : ∀ q, keysAt e orders sel old ord v (0 :: q) =
+      keysAt e orders sel' old ord v (0 :: q)) :
+    Bundle.Match ((sel).bundle orders old ord v bank) ((sel').bundle orders old ord v bank') ∧
+      keysAt e orders sel old ord v = keysAt e orders sel' old ord v ∧
+      LocalData.LeafAgree ((sel).bundle orders old ord v bank).data
+        ((sel').bundle orders old ord v bank').data
+        (keysAt e orders sel old ord v) ((sel).value e) ((sel').value e) := by
   have hblock := fun w b b' => BlockSelection.bundle_pair valid e choice choice'
     (value_mid_width e) (value_mid_width e) (value_refreshWord e) (value_refreshWord e)
     orders fc fc' shrinking shrinking' (value_shrinkQuantity e choice words shrinking later)
@@ -281,13 +235,12 @@ theorem cons_pair (fc : choice.FollowsFixedGrid B) (fc' : choice'.FollowsFixedGr
     · exact hkeys0 q
     · exact (keysAt_cons_succ e orders old ord v i q).trans
         ((congrFun (congrFun (lowerKeys_congr e orders old ord v (hU bank.upper bank'.upper) hsk)
-          i) q).trans
-          (keysAt_cons_succ e orders old ord v i q).symm)
-  · refine Bundle.leafAgree_append _ _ (hU _ _) hupper fun m => ?_
-    refine LocalData.LeafAgree.mono (keys := blockKeys valid e orders shrinking old ord m.val)
-      (hblock m.val _ _).2 fun p q hq => ?_
-    exact (congrArg (q ∈ ·) ((keysAt_cons_succ e orders old ord v _ p).trans
-      (lowerKeys_owner e orders old ord v bank.upper m p))).mpr hq
+          i) q).trans (keysAt_cons_succ e orders old ord v i q).symm)
+  · exact Bundle.leafAgree_append _ _ (hU _ _) hupper fun m =>
+      LocalData.LeafAgree.mono (keys := blockKeys valid e orders shrinking old ord m.val)
+        (hblock m.val _ _).2 fun p q hq =>
+          (congrArg (q ∈ ·) ((keysAt_cons_succ e orders old ord v _ p).trans
+            (lowerKeys_owner e orders old ord v bank.upper m p))).mpr hq
 
 end Cons
 
@@ -313,25 +266,20 @@ theorem bundle_pair (orders : StageOrders)
         (sel.value e) (sel'.value e) := by
   induction sel with
   | @nil n A N tape =>
-    cases sel' with
-    | nil N' tape'' =>
-    refine ⟨Bundle.Match.identity _ _ _ _ _ _ _, rfl, ?_⟩
-    refine LocalData.LeafAgree.identity fun hk => Finset.sum_congr rfl fun i _ => ?_
+    cases sel' with | nil N' tape'' =>
+    refine ⟨Bundle.Match.identity _ _ _ _ _ _ _, rfl,
+      LocalData.LeafAgree.identity fun hk => Finset.sum_congr rfl fun i _ => ?_⟩
     have hq := hk (.width 0 0 (arcNumber _ _ _ (A.halfArc v (finSumFinEquiv.symm i))))
       (List.mem_map_of_mem (List.mem_finRange i))
     exact (widthNum_arcNumber _ _).symm.trans (hq.trans (widthNum_arcNumber _ _))
   | @cons k n L A F block rest input mid output tape choice words shrinking later ih =>
-    cases sel' with
-    | cons choice' words' shrinking' later' =>
-    have hU := fun b b' => (ih later' hg.2 hg'.2 (block.terminalRecords old)
-      (block.addrOrder orders ord) v b b').1
-    by_cases hk0 : k = 0
-    · obtain ⟨h₁, h₂⟩ := upper_zero e orders old ord v hk0 hg.1 hg'.1 bank bank'
-      exact cons_pair e orders old ord v hg.1 hg'.1 bank bank' hU h₁ h₂
-    · have hl := ih later' hg.2 hg'.2 (block.terminalRecords old) (block.addrOrder orders ord) v
-        bank.upper bank'.upper
-      obtain ⟨h₁, h₂⟩ := upper_succ e orders old ord v hk0 bank bank' hl.2.2 hl.2.1
-      exact cons_pair e orders old ord v hg.1 hg'.1 bank bank' hU h₁ h₂
+    cases sel' with | cons choice' words' shrinking' later' =>
+    have hih := fun b b' => ih later' hg.2 hg'.2 (block.terminalRecords old)
+      (block.addrOrder orders ord) v b b'
+    obtain ⟨h₁, h₂⟩ := if hk0 : k = 0 then upper_zero e orders old ord v hk0 hg.1 hg'.1 bank bank'
+      else upper_succ e orders old ord v hk0 bank bank' (hih bank.upper bank'.upper).2.2
+        (hih bank.upper bank'.upper).2.1
+    exact cons_pair e orders old ord v hg.1 hg'.1 bank bank' (fun b b' => (hih b b').1) h₁ h₂
 
 end NativeOwnerSchedule.SelectedBlocks
 

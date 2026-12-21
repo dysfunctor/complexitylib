@@ -42,18 +42,15 @@ variable {n j r : ℕ}
   (G : Geometry (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
   (commutes : ∀ a g t, G.rest a (g + t) = G.rest a g + t) (t : BitString r)
 
-theorem bundleLane_laneShift
-    (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)) :
-    bundleLane (shiftBundle t b) = bundleLane b + t := by
-  obtain ⟨a, k, g⟩ := b
-  rfl
+local notation "Bdl" => Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)
+local notation "Drt" => Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)
+
+theorem bundleLane_laneShift (b : Bdl) : bundleLane (shiftBundle t b) = bundleLane b + t := rfl
 
 /-- Translating one class of wires preserves the sorted positions. The induced map
 of finite indices is strictly increasing, so it fixes every index. -/
-private theorem relativeOrder_laneShift {α : Type}
-    (assign : α → Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
-    (arc : α → Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
-    {s : ℕ} (order : ∀ b, Fin s ≃ {a // assign a = b})
+private theorem relativeOrder_laneShift {α : Type} (assign : α → Bdl) (arc : α → Drt) {s : ℕ}
+    (order : ∀ b, Fin s ≃ {a // assign a = b})
     (sorted : ∀ b, StrictMono fun i =>
       relativeArcNumber n j r (bundleLane b) (arc (order b i).val))
     (shift : α → α) (dart : ∀ a, arc (shift a) = shiftDart t (arc a))
@@ -67,21 +64,16 @@ private theorem relativeOrder_laneShift {α : Type}
     simp only [Function.comp_apply, Equiv.apply_symm_apply, translated, bundleLane_laneShift,
       dart, relativeArcNumber_shift]
     exact sorted b h
-  have same : order (shiftBundle t b) i = translated i :=
-    (order _).eq_symm_apply.mp strict.apply_eq.symm
-  exact congrArg Subtype.val same
+  exact congrArg Subtype.val ((order _).eq_symm_apply.mp strict.apply_eq.symm)
 
-private theorem motifOrder_mk (O : G.BundleOrder)
-    (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
-    (i : Fin (3 * quarter (2 ^ j))) : O.motifOrder (b, i) = (O.motif b i).val :=
+private theorem motifOrder_mk (O : G.BundleOrder) (b : Bdl) (i : Fin (3 * quarter (2 ^ j))) :
+    O.motifOrder (b, i) = (O.motif b i).val :=
   rfl
 
 include commutes
 
 /-- **The relative order of the thick wires commutes with translation.** -/
-theorem relativeHeavy_laneShift
-    (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
-    (i : Fin (quarter (2 ^ j))) :
+theorem relativeHeavy_laneShift (b : Bdl) (i : Fin (quarter (2 ^ j))) :
     ((relativeBundleOrder G).heavy (shiftBundle t b) i).val =
       G.shiftHeavy commutes t ((relativeBundleOrder G).heavy b i).val :=
   relativeOrder_laneShift t G.heavyBundle Subtype.val (relativeBundleOrder G).heavy
@@ -89,25 +81,19 @@ theorem relativeHeavy_laneShift
     (G.heavyBundle_laneShift commutes t) b i
 
 /-- **The relative order of the motifs commutes with translation.** -/
-theorem relativeMotif_laneShift
-    (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
-    (i : Fin (3 * quarter (2 ^ j))) :
+theorem relativeMotif_laneShift (b : Bdl) (i : Fin (3 * quarter (2 ^ j))) :
     ((relativeBundleOrder G).motif (shiftBundle t b) i).val =
       G.shiftMotif t ((relativeBundleOrder G).motif b i).val :=
   relativeOrder_laneShift t G.assignedBundle Subtype.val (relativeBundleOrder G).motif
     (relativeMotif_strict G) (G.shiftMotif t) (fun _ => rfl)
     (G.assignedBundle_laneShift commutes t) b i
 
-theorem abArc_laneShift
-    (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
-    (i : Fin (quarter (2 ^ j))) :
+theorem abArc_laneShift (b : Bdl) (i : Fin (quarter (2 ^ j))) :
     (relativeBundleOrder G).abArc (shiftBundle t b) i =
       shiftDart t ((relativeBundleOrder G).abArc b i) :=
   congrArg Subtype.val (relativeHeavy_laneShift G commutes t b i)
 
-theorem cdArc_laneShift
-    (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
-    (i : Fin (3 * quarter (2 ^ j))) :
+theorem cdArc_laneShift (b : Bdl) (i : Fin (3 * quarter (2 ^ j))) :
     (relativeBundleOrder G).cdArc (shiftBundle t b) i =
       shiftDart t ((relativeBundleOrder G).cdArc b i) :=
   congrArg Subtype.val (relativeMotif_laneShift G commutes t b i)
@@ -123,15 +109,12 @@ theorem motifOrder_laneShift (m : G.Motif) :
 theorem abDart_laneShift (m : G.Motif) (outgoing : Bool) (i : Fin (quarter (2 ^ j))) :
     (relativeBundleOrder G).abDart (G.shiftMotif t m) outgoing i =
       shiftDart t ((relativeBundleOrder G).abDart m outgoing i) := by
-  simp only [BundleOrder.abDart, motifOrder_laneShift G commutes, abArc_laneShift G commutes]
-  cases outgoing
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact G.move_laneShift commutes t _
-  · simp only [↓reduceIte]
+  cases outgoing <;>
+    simp [BundleOrder.abDart, motifOrder_laneShift G commutes, abArc_laneShift G commutes,
+      G.move_laneShift commutes]
 
 /-- The demand of a translated motif is its demand in the translated widths. -/
-theorem demandAt_laneShift_comp (w : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2)
-    (BitString r) (2 ^ j) → ℕ) (m : G.Motif) :
+theorem demandAt_laneShift_comp (w : Drt → ℕ) (m : G.Motif) :
     (relativeBundleOrder G).demandAt w (G.shiftMotif t m) =
       (relativeBundleOrder G).demandAt (w ∘ shiftDart t) m := by
   unfold BundleOrder.demandAt BundleOrder.demandWidths
@@ -139,8 +122,7 @@ theorem demandAt_laneShift_comp (w : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMo
   simp only [Function.comp_def, abArc_laneShift G commutes, cdArc_laneShift G commutes]
 
 /-- **The demand of a translated motif**, from the translated widths of its demand darts. -/
-theorem demandAt_laneShift {w w' : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2)
-    (BitString r) (2 ^ j) → ℕ} (m : G.Motif)
+theorem demandAt_laneShift {w w' : Drt → ℕ} (m : G.Motif)
     (h : ∀ e, (relativeBundleOrder G).DemandDart m e → w' (shiftDart t e) = w e) :
     (relativeBundleOrder G).demandAt w' (G.shiftMotif t m) =
       (relativeBundleOrder G).demandAt w m := by
@@ -149,8 +131,7 @@ theorem demandAt_laneShift {w w' : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 
 
 /-- **The thick AB widths of a translated motif**, from the translated widths of its demand
 darts. -/
-theorem abWidths_laneShift {w w' : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2)
-    (BitString r) (2 ^ j) → ℕ} (m : G.Motif)
+theorem abWidths_laneShift {w w' : Drt → ℕ} (m : G.Motif)
     (h : ∀ e, (relativeBundleOrder G).DemandDart m e → w' (shiftDart t e) = w e) :
     (relativeBundleOrder G).abWidths w' (G.shiftMotif t m) =
       (relativeBundleOrder G).abWidths w m := by

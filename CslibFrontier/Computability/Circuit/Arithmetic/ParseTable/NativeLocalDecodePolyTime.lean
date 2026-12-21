@@ -362,9 +362,14 @@ theorem idx_le_of_mem_direct {p : Piece} {s : Src} (h : s ∈ p.direct) :
     s.idx ≤ (ePiece p).length := by
   cases p <;> simp only [Piece.direct, List.mem_map, List.mem_range, List.mem_replicate,
     List.not_mem_nil] at h
-  · obtain ⟨i, hi, rfl⟩ := h; simp [Src.idx, ePiece_apply, ePiece_toSum]; omega
-  · obtain ⟨i, hi, rfl⟩ := h; simp [Src.idx, ePiece_apply, ePiece_toSum]; omega
-  · rcases h with ⟨-, rfl⟩; exact Nat.zero_le _
+  · obtain ⟨i, hi, rfl⟩ := h
+    simp [Src.idx, ePiece_apply, ePiece_toSum]
+    omega
+  · obtain ⟨i, hi, rfl⟩ := h
+    simp [Src.idx, ePiece_apply, ePiece_toSum]
+    omega
+  · rcases h with ⟨-, rfl⟩
+    exact Nat.zero_le _
 
 theorem length_fieldSrc_le (fields : List (List Piece)) (pieces : List Piece) :
     (fieldSrc fields pieces).length ≤ (encList ePiece pieces).length := by

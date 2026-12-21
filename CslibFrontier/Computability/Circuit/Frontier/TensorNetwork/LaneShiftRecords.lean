@@ -56,42 +56,34 @@ def shiftNum {α : Type} {bits : ℕ} (t : BitString bits) (v : α × BitString 
 
 theorem shiftNum_injective {α : Type} {bits : ℕ} (t : BitString bits) :
     Function.Injective (shiftNum (α := α) t) := by
-  rintro ⟨a, g⟩ ⟨b, h⟩ e
-  simp only [shiftNum, Prod.mk.injEq, add_left_inj] at e
-  obtain ⟨rfl, rfl⟩ := e
-  rfl
+  rintro ⟨_, _⟩ ⟨_, _⟩ e
+  simpa only [shiftNum, Prod.mk.injEq, add_left_inj] using e
 
 theorem site_shiftNum {n d r : ℕ} (t : BitString r) (a : Arc n d r) :
-    site (shiftNum t a) = shiftNum t (site a) :=
-  rfl
+    site (shiftNum t a) = shiftNum t (site a) := rfl
 
 /-- The routing of a level commutes with translation. -/
 theorem Level.route_shiftNum {n d r : ℕ} (L : Level n d r) (t : BitString r) (a : Arc n d r) :
-    L.route (shiftNum t a) = shiftNum t (L.route a) := by
-  obtain ⟨b, g⟩ := a
-  change (L.base b, g + t + L.shift b) = (L.base b, g + L.shift b + t)
-  rw [add_right_comm]
+    L.route (shiftNum t a) = shiftNum t (L.route a) :=
+  Prod.ext rfl (add_right_comm ..)
 
 /-- The half-wires of a translated position are the translated half-wires. -/
 theorem Level.halfArc_shiftNum {n d r : ℕ} (L : Level n d r) (t : BitString r)
     (v : NumberedPosition n r) (s : Fin d ⊕ Fin d) :
     L.halfArc (shiftNum t v) s = shiftNum t (L.halfArc v s) := by
-  rcases s with i | i
+  rcases s with _ | _
   · rfl
-  · apply L.route.injective
-    change L.route (L.route.symm _) = L.route (shiftNum t (L.route.symm _))
-    rw [L.route_shiftNum, Equiv.apply_symm_apply, Equiv.apply_symm_apply]
-    rfl
+  · exact L.route.injective (by
+      change L.route (L.route.symm _) = L.route (shiftNum t (L.route.symm _))
+      rw [L.route_shiftNum, Equiv.apply_symm_apply, Equiv.apply_symm_apply]
+      rfl)
 
 /-- The received widths of a translated position, from the translated widths. -/
 theorem levelRecWidth_shiftNum {n d r : ℕ} (L : Level n d r) (t : BitString r)
     (v : NumberedPosition n r) (w w' : Arc n d r → ℕ)
     (h : ∀ s, w' (shiftNum t (L.halfArc v s)) = w (L.halfArc v s)) :
-    levelRecWidth L (shiftNum t v) w' = levelRecWidth L v w := by
-  funext i
-  unfold levelRecWidth
-  rw [L.halfArc_shiftNum]
-  exact h _
+    levelRecWidth L (shiftNum t v) w' = levelRecWidth L v w :=
+  funext fun _ => (congrArg w' (L.halfArc_shiftNum t v _)).trans (h _)
 
 /-- A remaining lane as an input lane of a shrinking level, with zero mask, slot and tag bits. -/
 def shrinkLaneEmbed (j r : ℕ) (t : BitString r) : BitString (shrinkBits j r) :=
@@ -121,43 +113,35 @@ local notation "embed" => shrinkLaneEmbed j r t
 /-! ### The two numberings -/
 
 theorem inputNodes_shiftNum (u : Fin n × BitString (shrinkBits j r)) :
-    step.inputNumbering.nodes (shiftNum embed u) = shiftOld t (step.inputNumbering.nodes u) := by
-  obtain ⟨a, g⟩ := u
-  change (a, readShrinkLane j r (g + embed)) = _
-  rw [readShrinkLane_add_embed]
-  rfl
+    step.inputNumbering.nodes (shiftNum embed u) = shiftOld t (step.inputNumbering.nodes u) :=
+  Prod.ext rfl (readShrinkLane_add_embed t u.2)
 
 theorem inputEdges_shiftNum (a : Arc n (2 ^ j) (shrinkBits j r)) :
-    step.inputNumbering.edges (shiftNum embed a) = shiftDart t (step.inputNumbering.edges a) := by
-  obtain ⟨a, g⟩ := a
-  change (a, readShrinkLane j r (g + embed)) = _
-  rw [readShrinkLane_add_embed]
-  rfl
+    step.inputNumbering.edges (shiftNum embed a) = shiftDart t (step.inputNumbering.edges a) :=
+  Prod.ext rfl (readShrinkLane_add_embed t a.2)
 
 theorem inputEdges_symm_shiftDart
     (e : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)) :
     step.inputNumbering.edges.symm (shiftDart t e) =
-      shiftNum embed (step.inputNumbering.edges.symm e) := by
-  apply step.inputNumbering.edges.injective
-  rw [Equiv.apply_symm_apply, inputEdges_shiftNum, Equiv.apply_symm_apply]
+      shiftNum embed (step.inputNumbering.edges.symm e) :=
+  step.inputNumbering.edges.injective (by
+    rw [Equiv.apply_symm_apply, inputEdges_shiftNum, Equiv.apply_symm_apply])
 
 /-- The physical position of a translated numbered output position. -/
 theorem here_shiftNum (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) :
     step.outputNumbering.nodes.symm (shiftNum t v) =
-      shiftPosition t (step.outputNumbering.nodes.symm v) :=
-  rfl
+      shiftPosition t (step.outputNumbering.nodes.symm v) := rfl
 
 theorem outputNodes_shiftPosition
     (p : Position (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r)) :
-    step.outputNumbering.nodes (shiftPosition t p) = shiftNum t (step.outputNumbering.nodes p) := by
-  obtain ⟨x, k, g⟩ := p
+    step.outputNumbering.nodes (shiftPosition t p) = shiftNum t (step.outputNumbering.nodes p) :=
   rfl
 
 /-- **The vertex placement commutes with translation.** -/
 theorem place_shiftNum (u : Fin n × BitString (shrinkBits j r)) :
     step.place (shiftNum embed u) = shiftNum t (step.place u) := by
-  unfold place
-  rw [inputNodes_shiftNum, relocate_laneShift _ step.commute, outputNodes_shiftPosition]
+  simp only [place, inputNodes_shiftNum, relocate_laneShift _ step.commute,
+    outputNodes_shiftPosition]
 
 /-- The output numbering commutes with translation. -/
 theorem outputEdges_shiftSlot (a : step.geometry.PaddedSlot step.layout out) :
@@ -167,12 +151,8 @@ theorem outputEdges_shiftSlot (a : step.geometry.PaddedSlot step.layout out) :
   have h := step.geometry.relativeSlots_shift step.commute step.layout true
     (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) t a
   change GeometryNumbering.darts _ (baseCoordinates (step.geometry.relativeSlots step.commute
-      step.layout true _ (step.geometry.shiftSlot t a))) =
-    shiftNum t (GeometryNumbering.darts _ (baseCoordinates (step.geometry.relativeSlots
-      step.commute step.layout true _ a)))
+      step.layout true _ (step.geometry.shiftSlot t a))) = _
   rw [h]
-  generalize step.geometry.relativeSlots _ _ _ _ a = p
-  obtain ⟨⟨x, k, g⟩, i⟩ := p
   rfl
 
 /-! ### The correspondences at a position and its translate -/
@@ -240,8 +220,7 @@ def recordsShift : step.Records v ≃ step.Records (shiftNum t v) :=
 theorem partyKey_shiftNum (m : step.geometry.LocalMap step.layout here)
     (key : PartyRecord step.layout m.party) :
     step.partyKey (shiftNum t v) (step.localMapShift t v m) key =
-      step.recordsShift t v (step.partyKey v m key) :=
-  rfl
+      step.recordsShift t v (step.partyKey v m key) := rfl
 
 theorem halfKey_shiftNum (u : {u // step.place u = v})
     (u' : {u // step.place u = shiftNum t v}) (hu : u'.val = shiftNum embed u.val)
@@ -259,19 +238,8 @@ theorem incidentSlotKey_shiftNum
       (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) here')
     (ha : a'.val = step.geometry.shiftSlot t a.val) :
     step.incidentSlotKey (shiftNum t v) a' = step.recordsShift t v (step.incidentSlotKey v a) := by
-  unfold incidentSlotKey
-  rw [ha, outputEdges_shiftSlot]
-  generalize step.outputNumbering.edges a.val = arc
-  obtain ⟨⟨x, src⟩, g⟩ := arc
-  have hr := B.route_shiftNum t ((x, src), g)
-  dsimp only
-  generalize B.route ((x, src), g) = z at hr ⊢
-  obtain ⟨⟨y, tgt⟩, g'⟩ := z
-  rw [hr]
-  change Sum.inl (if site (shiftNum t ((x, src), g)) = shiftNum t v then _ else _) =
-    Sum.inl (if site ((x, src), g) = v then _ else _)
-  rw [site_shiftNum]
-  simp only [(shiftNum_injective t).eq_iff]
+  simp only [incidentSlotKey, ha, outputEdges_shiftSlot, B.route_shiftNum, site_shiftNum,
+    (shiftNum_injective t).eq_iff]
   rfl
 
 theorem orientedHalfKey_congr {e₁ e₂ : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2)
@@ -288,11 +256,8 @@ theorem orientedHalfKey_shiftNum
     (o : step.geometry.relocate step.layout (oldPosition e) = here)
     (o' : step.geometry.relocate step.layout (oldPosition (shiftDart t e)) = here') :
     step.orientedHalfKey (shiftNum t v) (shiftDart t e) incoming o' =
-      step.recordsShift t v (step.orientedHalfKey v e incoming o) := by
-  unfold orientedHalfKey
-  apply step.halfKey_shiftNum
-  · exact congrArg site (step.inputEdges_symm_shiftDart t e)
-  · rfl
+      step.recordsShift t v (step.orientedHalfKey v e incoming o) :=
+  step.halfKey_shiftNum t v _ _ (congrArg site (step.inputEdges_symm_shiftDart t e)) rfl
 
 /-- The CD demand key of a translated map. -/
 theorem cdHalfKey_shiftNum (m : step.geometry.LocalMap step.layout here) (atC : Bool)
@@ -302,14 +267,10 @@ theorem cdHalfKey_shiftNum (m : step.geometry.LocalMap step.layout here) (atC : 
       step.recordsShift t v (step.cdHalfKey v m atC partyEq) := by
   have he : step.cdEndpoint (shiftNum t v) (step.localMapShift t v m) atC =
       shiftNum embed (step.cdEndpoint v m atC) := by
-    unfold cdEndpoint
-    rw [localMapShift_motif, cdDart_laneShift _ step.commute, inputEdges_symm_shiftDart]
-  unfold cdHalfKey
-  dsimp only
-  apply step.halfKey_shiftNum
-  · exact congrArg site he
-  · rw [localMapShift_motif, cdIncoming_laneShift, he]
-    rfl
+    rw [cdEndpoint, cdEndpoint, localMapShift_motif, cdDart_laneShift _ step.commute,
+      inputEdges_symm_shiftDart]
+  exact step.halfKey_shiftNum t v _ _ (congrArg site he)
+    (by rw [localMapShift_motif, cdIncoming_laneShift, he]; rfl)
 
 /-- The AB demand keys of a translated map, in the relative bundle order. -/
 theorem abHalfKey_shiftNum {K : Type} [Field K] {N N' : A.Network K}

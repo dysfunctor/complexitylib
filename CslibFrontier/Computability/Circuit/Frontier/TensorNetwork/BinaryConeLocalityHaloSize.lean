@@ -30,26 +30,22 @@ variable {α β γ : Type*}
 
 /-- A preimage is at most the fiber bound times the image set. -/
 theorem ncard_preimage_le [Finite α] [Finite β] (f : α → β) (U : Set β) (k : ℕ)
-    (hk : ∀ b, (f ⁻¹' {b}).ncard ≤ k) : (f ⁻¹' U).ncard ≤ k * U.ncard := by
-  refine (Set.ncard_le_mul_ncard_image (Set.toFinite _) f k ?_).trans
+    (hk : ∀ b, (f ⁻¹' {b}).ncard ≤ k) : (f ⁻¹' U).ncard ≤ k * U.ncard :=
+  (Set.ncard_le_mul_ncard_image (Set.toFinite _) f k fun b _ =>
+    (Set.ncard_le_ncard fun _ => And.right).trans (hk b)).trans
     (Nat.mul_le_mul_left _ (Set.ncard_le_ncard (Set.image_preimage_subset f U)))
-  intro b _
-  refine (Set.ncard_le_ncard ?_).trans (hk b)
-  exact fun _ ha => ha.2
 
 /-- A fiber injecting into a finite type is at most its cardinality. -/
 theorem ncard_fiber_le [Finite α] [Finite γ] (f : α → β) (b : β) (g : α → γ)
-    (hg : Set.InjOn g (f ⁻¹' {b})) : (f ⁻¹' {b}).ncard ≤ Nat.card γ := by
-  rw [← Set.ncard_univ]
-  exact Set.ncard_le_ncard_of_injOn g (fun _ _ => Set.mem_univ _) hg
+    (hg : Set.InjOn g (f ⁻¹' {b})) : (f ⁻¹' {b}).ncard ≤ Nat.card γ :=
+  Set.ncard_univ γ ▸ Set.ncard_le_ncard_of_injOn g (fun _ _ => Set.mem_univ _) hg
 
 /-- Counting first coordinates in a product numbering costs one copy of the second factor. -/
 private theorem ncard_first_le [Finite α] [Finite β] [Finite γ] (e : α ≃ β × γ) (U : Set β) :
-    {a | (e a).1 ∈ U}.ncard ≤ Nat.card γ * U.ncard := by
-  refine ncard_preimage_le (fun a => (e a).1) U _ fun y =>
-    ncard_fiber_le _ y (fun a => (e a).2) ?_
-  intro a ha b hb h
-  exact e.injective (Prod.ext (Eq.trans ha (Eq.symm hb)) h)
+    {a | (e a).1 ∈ U}.ncard ≤ Nat.card γ * U.ncard :=
+  ncard_preimage_le (fun a => (e a).1) U _ fun y =>
+    ncard_fiber_le _ y (fun a => (e a).2) fun _ ha _ hb h =>
+      e.injective (Prod.ext (ha.trans hb.symm) h)
 
 /-- An injective preimage is at most the image set. -/
 theorem ncard_preimage_injective_le [Finite α] [Finite β] {f : α → β} (hf : f.Injective)
@@ -58,9 +54,12 @@ theorem ncard_preimage_injective_le [Finite α] [Finite β] {f : α → β} (hf 
 
 /-- The fiber of a map as a set has the cardinality of its subtype. -/
 theorem ncard_fiber_eq [Finite α] (f : α → β) (b : β) :
-    (f ⁻¹' {b}).ncard = Nat.card {a // f a = b} := by
-  rw [← Nat.card_coe_set_eq]
-  rfl
+    (f ⁻¹' {b}).ncard = Nat.card {a // f a = b} :=
+  (Nat.card_coe_set_eq _).symm
+
+private theorem ncard_preimage_of_card_fiber [Finite α] [Finite β] (f : α → β) (U : Set β) (k : ℕ)
+    (hk : ∀ b, Nat.card {a // f a = b} = k) : (f ⁻¹' U).ncard ≤ k * U.ncard :=
+  ncard_preimage_le f U k fun b => by rw [ncard_fiber_eq, hk]
 
 end HaloCount
 
@@ -90,10 +89,8 @@ theorem shrinkFactor_cons (j : ℕ) (js : List ℕ) : shrinkFactor (j :: js) =
 /-- The halo factor of a shrinking history is positive. -/
 theorem one_le_shrinkFactor : ∀ js, 1 ≤ shrinkFactor js
   | [] => le_rfl
-  | j :: js => by
-    simp only [shrinkFactor]
-    exact Nat.lt_of_lt_of_le (Nat.mul_pos (Nat.succ_pos _) (one_le_shrinkFactor js))
-      (Nat.le_add_left _ _)
+  | _ :: js =>
+    Nat.lt_of_lt_of_le (Nat.mul_pos (Nat.succ_pos _) (one_le_shrinkFactor js)) (Nat.le_add_left _ _)
 
 /-- The growth of the row halo through a list of shrinking levels. -/
 def rowFactor : List ℕ → ℕ
@@ -142,27 +139,19 @@ theorem ncard_needMotif (W : Set (Arc (n * 2 ^ tagBits (2 ^ j)) out r))
     {m | step.NeedMotif W X m}.ncard ≤ 3 * roleCount j * X.ncard + W.ncard := by
   let atSite (s : SixPartyLayout.Site) :=
     (fun m => step.outputNumbering.nodes (step.geometry.roleSite step.layout m s)) ⁻¹' X
-  have hsite (s) : (atSite s).ncard ≤ roleCount j * X.ncard := by
-    refine ncard_preimage_le _ X _ fun y => le_of_eq ?_
-    rw [ncard_fiber_eq]
-    refine (Nat.card_congr (Equiv.subtypeEquivRight fun m =>
-      (Equiv.eq_symm_apply _).symm)).trans ?_
-    exact step.geometry.card_roleSite step.layout s _
+  have hsite (s) : (atSite s).ncard ≤ roleCount j * X.ncard :=
+    ncard_preimage_of_card_fiber _ X _ fun y =>
+      (Nat.card_congr (Equiv.subtypeEquivRight fun _ => (Equiv.eq_symm_apply _).symm)).trans
+        (step.geometry.card_roleSite step.layout s _)
   have hslot : (some ⁻¹' (step.slotMotif '' W)).ncard ≤ W.ncard :=
-    (ncard_preimage_injective_le (Option.some_injective _) _).trans (Set.ncard_image_le)
+    (ncard_preimage_injective_le (Option.some_injective _) _).trans Set.ncard_image_le
   have hsub : {m | step.NeedMotif W X m} ⊆
       atSite .merged ∪ atSite .opposite ∪ atSite .remote ∪ some ⁻¹' (step.slotMotif '' W) := by
     rintro m (⟨y, hy, s, hs⟩ | ⟨b, hb, s, i, hs⟩)
     · have hm : m ∈ atSite s := by
-        change step.outputNumbering.nodes _ ∈ X
-        rw [hs, Equiv.apply_symm_apply]
-        exact hy
-      cases s
-      · exact Or.inl (Or.inl (Or.inl hm))
-      · exact Or.inl (Or.inl (Or.inr hm))
-      · exact Or.inl (Or.inr hm)
-    · refine Or.inr ⟨b, hb, ?_⟩
-      simp only [slotMotif, hs]
+        simpa only [atSite, Set.mem_preimage, hs, Equiv.apply_symm_apply] using hy
+      cases s <;> simp [hm]
+    · exact Or.inr ⟨b, hb, by simp only [slotMotif, hs]⟩
   refine (Set.ncard_le_ncard hsub).trans ((Set.ncard_union_le _ _).trans ?_)
   rw [Nat.mul_assoc 3, Nat.succ_mul 2, two_mul]
   exact Nat.add_le_add ((Set.ncard_union_le _ _).trans (Nat.add_le_add
@@ -189,8 +178,8 @@ theorem ncard_needDart (W : Set (Arc (n * 2 ^ tagBits (2 ^ j)) out r))
     have bound := ncard_first_le (RefreshNumbering.bundleCoordinates (n := n) (p := j)
       (r := shrinkBits j r)) (step.place ⁻¹' X)
     rw [Nat.card_fin] at bound
-    exact bound.trans (Nat.mul_le_mul_left _ (ncard_preimage_le step.place X _ fun y => by
-      rw [ncard_fiber_eq, step.card_fiber]))
+    exact bound.trans (Nat.mul_le_mul_left _
+      (ncard_preimage_of_card_fiber step.place X _ step.card_fiber))
   have h₂ : (A.route ⁻¹' S₁).ncard ≤ S₁.ncard :=
     ncard_preimage_injective_le (Equiv.injective _) _
   have h₃ : (input.edges ⁻¹' (g '' P)).ncard ≤
@@ -204,29 +193,33 @@ theorem ncard_needDart (W : Set (Arc (n * 2 ^ tagBits (2 ^ j)) out r))
   have hsub : {a | step.NeedDart W X (input.edges a)} ⊆
       S₁ ∪ A.route ⁻¹' S₁ ∪ input.edges ⁻¹' (g '' P) := by
     rintro a (⟨y, hy, he | he⟩ | ⟨m, hm, ⟨i, he⟩ | he⟩)
-    · refine Or.inl (Or.inl ?_)
-      change step.place (site a) ∈ X
-      rw [step.place_site, he, Equiv.apply_symm_apply]
-      exact hy
-    · refine Or.inl (Or.inr ?_)
-      change step.place (site (A.route a)) ∈ X
-      rw [← step.place_move_site, he, Equiv.apply_symm_apply]
-      exact hy
+    · exact Or.inl (Or.inl (by
+        simpa only [S₁, input, Set.mem_preimage, step.place_site, he,
+          Equiv.apply_symm_apply] using hy))
+    · exact Or.inl (Or.inr (by
+        simpa only [S₁, input, Set.mem_preimage, ← step.place_move_site, he,
+          Equiv.apply_symm_apply] using hy))
     · exact Or.inr ⟨(m, some i), hm, he.symm⟩
     · exact Or.inr ⟨(m, none), hm, he.symm⟩
-  calc {a | step.NeedDart W X (input.edges a)}.ncard
-      ≤ (S₁ ∪ A.route ⁻¹' S₁ ∪ input.edges ⁻¹' (g '' P)).ncard := Set.ncard_le_ncard hsub
-    _ ≤ S₁.ncard + (A.route ⁻¹' S₁).ncard + (input.edges ⁻¹' (g '' P)).ncard :=
-        (Set.ncard_union_le _ _).trans (Nat.add_le_add_right (Set.ncard_union_le _ _) _)
-    _ ≤ _ := by
-      rw [Nat.mul_assoc 2, Nat.mul_assoc 2, Nat.mul_assoc _ (fiberCount j), two_mul]
-      exact Nat.add_le_add (Nat.add_le_add h₁ (h₂.trans h₁)) h₃
+  refine (Set.ncard_le_ncard hsub).trans ((Set.ncard_union_le _ _).trans ?_)
+  rw [Nat.mul_assoc 2, Nat.mul_assoc 2, Nat.mul_assoc _ (fiberCount j), two_mul]
+  exact Nat.add_le_add ((Set.ncard_union_le _ _).trans (Nat.add_le_add h₁ (h₂.trans h₁))) h₃
 
 end ShrinkVertexStep
 
 namespace ShrinkVertexHistory
 
 variable {port suffix : ℕ}
+
+private theorem ncard_preimage_place_le {js : List ℕ} {n : ℕ}
+    {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
+    {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
+    (hist : ShrinkVertexHistory port suffix js A C)
+    (W : Set (Arc (beforeRefresh js n) (2 ^ port) (port + suffix)))
+    (X : Set (Fin (beforeRefresh js n) × BitString (port + suffix))) :
+    {y | hist.place y ∈ X}.ncard ≤ divisor js * (W.ncard + X.ncard) :=
+  (ncard_preimage_of_card_fiber hist.place X _ hist.card_fiber).trans
+    (Nat.mul_le_mul_left _ (Nat.le_add_left _ _))
 
 /-- **Width halo of a shrinking history.** -/
 theorem ncard_need : ∀ {js : List ℕ} {n : ℕ}
@@ -238,17 +231,14 @@ theorem ncard_need : ∀ {js : List ℕ} {n : ℕ}
     (hist.need W X).ncard ≤ shrinkFactor js * (W.ncard + X.ncard)
   | _, _, _, _, .nil _, W, X => by
     change W.ncard ≤ 1 * (W.ncard + X.ncard)
-    rw [one_mul]
-    exact Nat.le_add_right _ _
+    simp
   | j :: js, _, _, _, .cons step rest, W, X => by
-    have h := step.ncard_needDart (rest.need W X) {y | rest.place y ∈ X}
     have hX : {y | rest.place y ∈ X}.ncard ≤ divisor js * (W.ncard + X.ncard) :=
-      (ncard_preimage_le rest.place X _ fun y => by rw [ncard_fiber_eq, rest.card_fiber]).trans
-        (Nat.mul_le_mul_left _ (Nat.le_add_left _ _))
-    have hW : (rest.need W X).ncard ≤ shrinkFactor js * (W.ncard + X.ncard) :=
-      ncard_need rest W X
-    refine h.trans ((Nat.add_le_add (Nat.mul_le_mul_left _ hX) (Nat.mul_le_mul_left _
-      (Nat.add_le_add (Nat.mul_le_mul_left _ hX) hW))).trans (le_of_eq ?_))
+      rest.ncard_preimage_place_le W X
+    have hW : (rest.need W X).ncard ≤ shrinkFactor js * (W.ncard + X.ncard) := ncard_need rest W X
+    refine (step.ncard_needDart (rest.need W X) {y | rest.place y ∈ X}).trans
+      ((Nat.add_le_add (Nat.mul_le_mul_left _ hX) (Nat.mul_le_mul_left _
+        (Nat.add_le_add (Nat.mul_le_mul_left _ hX) hW))).trans (le_of_eq ?_))
     rw [shrinkFactor_cons]
     ring
 
@@ -275,13 +265,11 @@ theorem rowCount_le : ∀ {js : List ℕ} {n : ℕ}
     hist.rowCount W X ≤ rowFactor js * (W.ncard + X.ncard)
   | _, _, _, _, .nil _, _, _ => Nat.zero_le _
   | j :: js, _, _, _, .cons step rest, W, X => by
-    have hm := step.ncard_needMotif (rest.need W X) {y | rest.place y ∈ X}
-    have hX : {y | rest.place y ∈ X}.ncard ≤ divisor js * (W.ncard + X.ncard) :=
-      (ncard_preimage_le rest.place X _ fun y => by rw [ncard_fiber_eq, rest.card_fiber]).trans
-        (Nat.mul_le_mul_left _ (Nat.le_add_left _ _))
     rw [rowFactor_cons, Nat.add_mul, Nat.add_mul, Nat.mul_assoc (3 * _)]
     exact Nat.add_le_add
-      (hm.trans (Nat.add_le_add (Nat.mul_le_mul_left _ hX) (rest.ncard_need W X)))
+      ((step.ncard_needMotif (rest.need W X) {y | rest.place y ∈ X}).trans
+        (Nat.add_le_add (Nat.mul_le_mul_left _ (rest.ncard_preimage_place_le W X))
+          (rest.ncard_need W X)))
       (rowCount_le rest W X)
 
 end ShrinkVertexHistory
@@ -397,7 +385,7 @@ private theorem ncard_block_inputs_le {t n : ℕ} {A : Level n B.degree (B.input
         2 * (B.iterationFactor ^ t * (W.ncard + X.ncard)) := by
   rw [two_mul]
   exact Nat.add_le_add hw
-    ((ncard_preimage_le history.place X _ fun y => by rw [ncard_fiber_eq, history.card_fiber]).trans
+    ((ncard_preimage_of_card_fiber history.place X _ history.card_fiber).trans
       (Nat.mul_le_mul (Nat.pow_le_pow_left B.divisor_le_iterationFactor _) (Nat.le_add_left _ _)))
 
 omit [Field K] [DecidableEq D] in
@@ -410,8 +398,7 @@ theorem ncard_need : ∀ {t n : ℕ} {A : Level n B.degree (B.inputLanes r t)}
     (history.need W X).ncard ≤ B.iterationFactor ^ t * (W.ncard + X.ncard)
   | _, _, _, _, .nil _, W, X => by
     change W.ncard ≤ B.iterationFactor ^ 0 * (W.ncard + X.ncard)
-    rw [pow_zero, one_mul]
-    exact Nat.le_add_right _ _
+    simp
   | t + 1, _, _, _, .cons block rest, W, X => by
     have inputs := rest.ncard_block_inputs_le W X (ncard_need rest W X)
     refine (block.ncard_need (rest.need W X) {y | rest.place y ∈ X}).trans

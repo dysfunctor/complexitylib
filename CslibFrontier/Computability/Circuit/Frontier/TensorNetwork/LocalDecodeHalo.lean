@@ -51,26 +51,20 @@ theorem halfArc_mem_midArcs {W : Set (Arc (beforeRefresh js n * 2 ^ port) d₀ s
     {y : Fin (beforeRefresh js n) × BitString (port + suffix)}
     (hy : y ∈ place.midPositions X) (s : Fin (2 ^ port) ⊕ Fin (2 ^ port)) :
     place.middle.halfArc y s ∈ place.midArcs W X := by
-  have hreg : ((RefreshNumbering.input place.middle).nodes y).1 ∈ place.regions W X := by
-    refine Or.inl ⟨_, hy, ?_⟩
-    change ((RefreshNumbering.output place.middle ports hn nl slots).nodes.symm
-      ((RefreshNumbering.output place.middle ports hn nl slots).nodes
-        ((RefreshNumbering.input place.middle).nodes y))).1 = _
-    rw [Equiv.symm_apply_apply]
+  have hreg : ((RefreshNumbering.input place.middle).nodes y).1 ∈ place.regions W X :=
+    Or.inl ⟨_, hy, congrArg Prod.fst (Equiv.symm_apply_apply
+      (RefreshNumbering.output place.middle ports hn nl slots).nodes
+      ((RefreshNumbering.input place.middle).nodes y))⟩
   rcases s with i | i
   · have h := congrArg Prod.fst
       ((RefreshNumbering.input place.middle).source_eq (place.middle.halfArc y (.inl i)))
     exact Or.inl (h ▸ hreg)
   · have h := congrArg Prod.fst
       ((RefreshNumbering.input place.middle).target_eq (place.middle.halfArc y (.inr i)))
-    have hr : site (place.middle.route (place.middle.halfArc y (.inr i))) = y := by
-      change site (place.middle.route (place.middle.route.symm ((y.1, i), y.2))) = y
-      rw [Equiv.apply_symm_apply]
-      rfl
-    change _ = ((RefreshNumbering.input place.middle).nodes
-      (site (place.middle.route (place.middle.halfArc y (.inr i))))).1 at h
-    rw [hr] at h
-    exact Or.inr (h ▸ hreg)
+    have hr : site (place.middle.route (place.middle.halfArc y (.inr i))) = y :=
+      congrArg site (Equiv.apply_symm_apply _ _)
+    exact Or.inr ((h.trans (congrArg (fun z =>
+      ((RefreshNumbering.input place.middle).nodes z).1) hr)) ▸ hreg)
 
 end BlockVertexHistory
 
@@ -112,15 +106,11 @@ theorem haloListed_stepKeys
     (hu : rest.place u ∈ X) {q : StageQuantity port suffix (j :: js) n}
     (hq : q ∈ stepKeys step u) : (ShrinkVertexHistory.cons step rest).HaloListed W X q := by
   revert q
-  simp only [stepKeys, forall_stepInputs]
-  constructor
-  · intro a ha
-    refine List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums ?_))
-    rcases ha with h | ⟨m, s, hs, hd⟩
-    · exact Or.inl ⟨u, hu, h⟩
-    · exact Or.inr ⟨m, Or.inl ⟨u, hu, s, hs⟩, hd⟩
-  · rintro i ⟨s, hs⟩ c
-    exact Or.inl ⟨i, ⟨step.motifAt i, Or.inl ⟨u, hu, s, hs⟩, by simp⟩, rfl⟩
+  rw [stepKeys, forall_stepInputs]
+  exact ⟨fun a ha => List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums <|
+      ha.elim (fun h => Or.inl ⟨u, hu, h⟩) fun ⟨m, s, hs, hd⟩ =>
+        Or.inr ⟨m, Or.inl ⟨u, hu, s, hs⟩, hd⟩)),
+    fun i ⟨s, hs⟩ _ => Or.inl ⟨i, ⟨step.motifAt i, Or.inl ⟨u, hu, s, hs⟩, by simp⟩, rfl⟩⟩
 
 end Cons
 
@@ -201,13 +191,10 @@ theorem refreshKeys_blockListed
     BlockListed valid e block W X q := by
   revert q
   rw [forall_refreshKeys]
-  constructor
-  · intro a ha
-    exact Or.inr ⟨_, block.shrinking.length_mem_widthList
-      (arcNumber_mem_arcNums (block.regionArcs_subset_midArcs_of_mem hu ha)), rfl⟩
-  · intro p d
-    exact Or.inl ⟨_, Or.inr ⟨(_, p, d), ⟨block.mem_regions_of_mem hu, Set.mem_univ _⟩, rfl⟩,
-      rfl⟩
+  exact ⟨fun a ha => Or.inr ⟨_, block.shrinking.length_mem_widthList
+      (arcNumber_mem_arcNums (block.regionArcs_subset_midArcs_of_mem hu ha)), rfl⟩,
+    fun p d => Or.inl ⟨_, Or.inr ⟨(_, p, d), ⟨block.mem_regions_of_mem hu, Set.mem_univ _⟩, rfl⟩,
+      rfl⟩⟩
 
 /-- **The block keys at a restored position of `X` are listed.** -/
 theorem blockKeys_blockListed (orders : StageOrders)
@@ -227,10 +214,8 @@ theorem blockKeys_blockListed (orders : StageOrders)
   · exact refreshKeys_blockListed hu hq
   · obtain ⟨q', hq', rfl⟩ := List.mem_map.mp hq
     have hy : (vertices block.middle B.graph valid.portOrder valid.loopless B.slots).symm u ∈
-        block.midPositions X := by
-      change vertices block.middle B.graph valid.portOrder valid.loopless B.slots
-        ((vertices block.middle B.graph valid.portOrder valid.loopless B.slots).symm u) ∈ X
-      exact (congrArg (· ∈ X) (Equiv.apply_symm_apply _ u)).mpr hu
+        block.midPositions X :=
+      (congrArg (· ∈ X) (Equiv.apply_symm_apply _ u)).mpr hu
     have h := shrinking.keysAt_listed orders old ord
       (fun y hy s => block.halfArc_mem_midArcs (W := W) hy s) hy p hq'
     rcases q' with ⟨s, a⟩ | ⟨i, c⟩
@@ -278,10 +263,6 @@ theorem lift_mem_quantities {q : B.HaloQuantity r k (B.nextBases n)}
   · exact Or.inr (List.mem_append_right _ (List.mem_map_of_mem h))
 
 end Cons
-
-variable {t n : ℕ} {A : Level n B.degree (B.inputLanes r t)}
-  {F : Level (B.outputBases t n) B.degree r} {history : VertexIteration B r t A F}
-  {input : A.Network K} {output : F.Network K} {tape : B.IterationTape r t n}
 
 end NativeOwnerSchedule.SelectedBlocks
 

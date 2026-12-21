@@ -74,12 +74,12 @@ namespace Bundle.ShiftMatch
 variable {b : Bundle eval v bank recOf lowerRec} {b' : Bundle eval' v' bank' recOf' lowerRec'}
 
 theorem oldOut_length (h : ShiftMatch b b' τ ρ) :
-    b'.data.recipe.oldOut.length = b.data.recipe.oldOut.length := by
-  rw [h.data]
+    b'.data.recipe.oldOut.length = b.data.recipe.oldOut.length :=
+  h.data ▸ rfl
 
 theorem fields_length (h : ShiftMatch b b' τ ρ) :
-    b'.data.recipe.fields.length = b.data.recipe.fields.length := by
-  rw [h.data]
+    b'.data.recipe.fields.length = b.data.recipe.fields.length :=
+  h.data ▸ rfl
 
 /-- Shift-matching bundles number corresponding owners alike. -/
 theorem owners_symm (h : ShiftMatch b b' τ ρ) (i : ℕ) (hi : i < b.data.recipe.oldOut.length)
@@ -129,11 +129,8 @@ theorem Bundle.ShiftMatch.rekey {A' : W → Type} (key : ∀ v, A v → A' v)
     Bundle.ShiftMatch (Bundle.rekey key decode order inner) (Bundle.rekey key decode order' inner')
       τ' ρ := by
   obtain rfl : c' = c := Fin.equiv_iff_eq.mp ⟨order'.symm.trans (τ'.symm.trans order)⟩
-  refine ⟨?_, horder, h.owners⟩
-  change LocalData.rekey inner'.data _ = LocalData.rekey inner.data _
-  congr 1
-  · exact h.data
-  refine congrArg List.ofFn (funext fun i => ?_)
+  refine ⟨congrArg₂ LocalData.rekey h.data (congrArg List.ofFn <| funext fun i => ?_),
+    horder, h.owners⟩
   have hi : order'.symm i = τ' (order.symm i) :=
     order'.injective (Fin.ext (by rw [horder, Equiv.apply_symm_apply, Equiv.apply_symm_apply]))
   rw [hi, hdecode]
@@ -244,24 +241,19 @@ theorem Bundle.ShiftMatch.append (hu : Bundle.ShiftMatch ub ub' τB ρB)
     Bundle.ShiftMatch (Bundle.append bank ub lb) (Bundle.append bank' ub' lb') τB
       (appendFiberShift ρB ρA) := by
   have hlen := hu.oldOut_length
-  have hmid (i : ℕ) (hi : i < ub.data.recipe.oldOut.length)
-      (hi' : i < ub'.data.recipe.oldOut.length) :
-      ub'.owners.symm ⟨i, hi'⟩ = ρB (ub.owners.symm ⟨i, hi⟩) := hu.owners_symm i hi hi'
   have hcount (i : ℕ) (hi : i < ub'.data.recipe.oldOut.length) :
       Bundle.lowerCounts bank' ub' lb' ⟨i, hi⟩ = Bundle.lowerCounts bank ub lb ⟨i, hlen ▸ hi⟩ := by
-    rw [Bundle.lowerCounts_eq, Bundle.lowerCounts_eq, hmid i (hlen ▸ hi) hi]
+    rw [Bundle.lowerCounts_eq, Bundle.lowerCounts_eq, hu.owners_symm i (hlen ▸ hi) hi]
     exact congrArg (fun d : LocalData => d.recipe.oldOut.length) (hl _).data
-  refine ⟨?_, fun x => ?_, fun u => ?_⟩
+  refine ⟨?_, hu.order, fun u => ?_⟩
   · change LocalData.append ub'.data (Bundle.lowers bank' ub' lb')
-      (Bundle.appendRoute bank' ub' lb') =
-        LocalData.append ub.data (Bundle.lowers bank ub lb) (Bundle.appendRoute bank ub lb)
+      (Bundle.appendRoute bank' ub' lb') = _
     rw [hu.data]
     congr 1
-    · unfold Bundle.lowers
-      refine ofFn_congr_length hlen fun i hi => ?_
-      rw [hmid i (hlen ▸ hi) hi]
+    · refine ofFn_congr_length hlen fun i hi => ?_
+      rw [hu.owners_symm i (hlen ▸ hi) hi]
       exact (hl _).data
-    · unfold Bundle.appendRoute fieldRoute
+    · unfold Bundle.appendRoute
       congr 1
       · refine ofFn_congr_length hu.fields_length fun i hi => ?_
         rw [hu.order_symm i (hu.fields_length ▸ hi) hi, hdecode]
@@ -269,7 +261,6 @@ theorem Bundle.ShiftMatch.append (hu : Bundle.ShiftMatch ub ub' τB ρB)
         | none => rfl
         | some p => simp [hu.owners, (hl p.1).order]
       · exact ownerRoute_congr hlen hcount
-  · exact hu.order x
   · change (Bundle.appendOwners bank' ub' lb' (appendFiberShift ρB ρA u) : ℕ) =
       Bundle.appendOwners bank ub lb u
     rw [appendOwners_val, appendOwners_val, composeFiber_appendFiberShift]

@@ -133,13 +133,11 @@ def tapeWord : {k n : ℕ} → T.IterationTape r k n → T.IterationWord r k n �
 @[simp] theorem tapeWord_inl {k n : ℕ} (t : T.IterationTape r (k + 1) n)
     (i : Fin (headWords T (T.inputLanes r k) n)) :
     tapeWord v e t (.inl i : T.IterationWord r (k + 1) n) =
-      visitOrder v e (T.inputLanes r k) n t.1 i :=
-  rfl
+      visitOrder v e (T.inputLanes r k) n t.1 i := rfl
 
 @[simp] theorem tapeWord_inr {k n : ℕ} (t : T.IterationTape r (k + 1) n)
     (q : T.IterationWord r k (T.nextBases n)) :
-    tapeWord v e t (.inr q : T.IterationWord r (k + 1) n) = tapeWord v e t.2 q :=
-  rfl
+    tapeWord v e t (.inr q : T.IterationWord r (k + 1) n) = tapeWord v e t.2 q := rfl
 
 /-- **The bits of a word give its decoded value.** Read least significant bit first, the bits
 of a word in a charged guess tape are the number of that word in the decoded iteration tape. -/
@@ -182,12 +180,10 @@ theorem mem_haloBits_of_mem_wordBits : ∀ {k n : ℕ} {L : Level n T.degree (T.
   | _, _, _, _, .nil _, _, _, _, _, hq, _, _ => hq.elim
   | _ + 1, _, _, _, .cons block rest, Wd, W, X, _, hq, _, hp => by
     rcases hq with ⟨i, hi, rfl⟩ | ⟨q, hq, rfl⟩
-    · simp only [wordBits, List.mem_ofFn] at hp
-      obtain ⟨j, rfl⟩ := hp
+    · obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hp
       exact Or.inl ⟨_, ⟨(i, j), ⟨hi, Set.mem_univ _⟩, rfl⟩, rfl⟩
-    · simp only [wordBits, List.mem_map] at hp
-      obtain ⟨p, hp, rfl⟩ := hp
-      exact Or.inr ⟨p, mem_haloBits_of_mem_wordBits rest _ W X hq hp, rfl⟩
+    · obtain ⟨p, hp', rfl⟩ := List.mem_map.mp hp
+      exact Or.inr ⟨p, mem_haloBits_of_mem_wordBits rest _ W X hq hp', rfl⟩
 
 omit [Field K] [DecidableEq D] in
 /-- **The layout bits have a fixed shape**: one bit per block and shrinking level. -/
@@ -197,11 +193,10 @@ theorem exists_layoutList_eq : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLan
   | _, _, _, _, .nil _ => ⟨Fin.elim0, by simp [layoutList, layouts]⟩
   | _, _, _, _, .cons block rest => by
     obtain ⟨f, hf⟩ := exists_layoutList_eq rest
-    have hl : block.layouts.length = T.degrees.length := block.shrinking.length_layouts
     refine ⟨Fin.cons (fun j => block.layouts.getD j false) f, ?_⟩
     simp only [layoutList, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ, layouts] at hf ⊢
-    refine congrArg₂ _ (List.ext_getElem (by simp [hl]) fun j h₁ h₂ => ?_) hf
-    simp [List.getElem?_eq_getElem h₂]
+    exact congrArg₂ _ (List.ext_getElem (List.length_ofFn.trans block.shrinking.length_layouts.symm)
+      fun _ _ h₂ => by simp [List.getElem?_eq_getElem h₂]) hf
 
 end VertexIteration
 
@@ -257,9 +252,8 @@ theorem unionIndex_le {k n : ℕ} (L : Level n T.degree (T.inputLanes r k)) (Wd 
     (x : Fin (T.outputBases k n) × BitString r) (p : Fin (guessBitCharge T r k n Wd)) :
     unionIndex v e L Wd x p ≤ unionLength v e L Wd x := by
   unfold unionIndex
-  split
-  · exact (Fin.isLt _).le
-  · exact le_rfl
+  split_ifs
+  exacts [(Fin.isLt _).le, le_rfl]
 
 /-- **Reading a union halo bit.** At the index of a union halo bit, the guess tape restricted to
 the union halo holds that bit. -/
@@ -269,16 +263,12 @@ theorem getD_unionIndex {k n : ℕ} (L : Level n T.degree (T.inputLanes r k)) (W
     (List.ofFn (t ∘ unionEmbedding v e L Wd x)).getD (unionIndex v e L Wd x p) false = t p := by
   set s := unionHalo v e L Wd x
   set j := (s.orderIsoOfFin rfl).symm ⟨p, hp⟩
-  have hj : unionIndex v e L Wd x p = j := by
-    rw [unionIndex, dite_eq_left hp]
-  have hp' : s.orderEmbOfFin rfl j = p := by
-    rw [← Finset.coe_orderIsoOfFin_apply, OrderIso.apply_symm_apply]
-  have hl : (j : ℕ) < (List.ofFn (t ∘ unionEmbedding v e L Wd x)).length := by
-    rw [List.length_ofFn]
-    exact j.isLt
-  rw [hj, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl, Option.getD_some,
-    List.getElem_ofFn, Function.comp_apply]
-  exact congrArg t hp'
+  have hl : (j : ℕ) < (List.ofFn (t ∘ unionEmbedding v e L Wd x)).length :=
+    List.length_ofFn.symm ▸ j.isLt
+  rw [unionIndex, dite_eq_left hp, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl,
+    Option.getD_some, List.getElem_ofFn]
+  exact congrArg t ((Finset.coe_orderIsoOfFin_apply s rfl j).symm.trans
+    (congrArg Subtype.val (OrderIso.apply_symm_apply _ _)))
 
 namespace VertexIteration
 
@@ -298,9 +288,8 @@ theorem haloGuessBits_subset_unionHalo {k n : ℕ} {L : Level n T.degree (T.inpu
     (x : Fin (T.outputBases k n) × BitString r) :
     history.haloGuessBits v e Wd x ⊆ unionHalo v e L Wd x := by
   obtain ⟨f, hf⟩ := history.exists_layoutList_eq
-  intro i hi
-  refine Finset.mem_biUnion.mpr ⟨f, Finset.mem_univ _, ?_⟩
-  rwa [hf, haloOfLayouts_layouts]
+  exact fun _ hi => Finset.mem_biUnion.mpr ⟨f, Finset.mem_univ _,
+    by rwa [hf, haloOfLayouts_layouts]⟩
 
 /-- **The bits of a halo word lie in the union halo.** -/
 theorem mem_unionHalo_of_mem_wordBits {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
