@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.SlotInstaller
 import all CslibFrontier.Computability.WordRAM.Trace.EventOutput
 import all CslibFrontier.Computability.WordRAM.Trace.SlotInstaller
 import CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
-import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
+import CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 
 /-!

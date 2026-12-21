@@ -47,7 +47,7 @@ keep their documented access.
 
 For new bundled hypotheses, provide a satisfying instance; use a negative case when it exposes vacuity or a model boundary. A library instance or inline `private example` suffices; do not create a new 1-to-1 per-module test file for ordinary formalizations (see [What belongs in CslibFrontierTests](../../policy/build-and-files.md#what-belongs-in-cslibfrontiertests)).
 
-After adding a library file, run `lake exe mk_all` to regenerate the aggregate. Reserve new files under `CslibFrontierTests/` for permanent regression, automation, encoding, executable, assumption, or manual-example tests (and genuine standalone boundary or temporary public-API usability clients; built via a Lake glob). Any test reading committed files with `include_str` records their SHA-256 hashes in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`) rather than adding library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test module's cache trace), so regenerating a fixture updates and rebuilds that test module (see [build and files](../../policy/build-and-files.md#what-belongs-in-cslibfrontiertests)).
+Lake discovers `CslibFrontier/`, `CslibFrontierResults/`, and `CslibFrontierTests/` via `.submodules` globs (`lakefile.toml`), so adding a library file requires no root aggregator update. Reserve new files under `CslibFrontierTests/` for permanent regression, automation, encoding, executable, assumption, or manual-example tests (and genuine standalone boundary or temporary public-API usability clients; built via a Lake glob). Any test reading committed files with `include_str` records their SHA-256 hashes in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`) rather than adding library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test module's cache trace), so regenerating a fixture updates and rebuilds that test module (see [build and files](../../policy/build-and-files.md#what-belongs-in-cslibfrontiertests)).
 
 ## Choose a local check
 
@@ -117,6 +117,8 @@ Readers see the library statement itself: its module documentation, its declarat
 The axiom audit checks allowed dependencies of declarations stored in imported CslibFrontier modules. The results registry checks that each listed theorem exists, is public and is a proposition. Neither replaces reading the model and comparing it to the advertised mathematics. See [assurance](../design-and-assurance/assurance.md).
 
 ## Make the handoff reviewable
+
+Before pushing or opening a pull request, run through the [one-page preflight checklist](../preflight-checklist.md) alongside `python3 -B scripts/pr_preflight.py`.
 
 Before approval, inspect the CI **Parallel-definition**, **Duplicate-statement**,
 **Repeated-proof-block**, **Long-proof** and **High-fan-in module impact** notices for the reviewed revision.

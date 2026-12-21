@@ -111,7 +111,7 @@ theorem exists_packedAugmentedOutputCount :
             (Fin.append (Fin.append (graphInput s xs y) (graphInput start slots ys)) bs)
             (augmentedReadOutputIndex r W n t i))
         else 0 := by
-    rw [hc _ width base rest _ _ hn hfits]
+    rw [hc _ width base rest _ _ hfits]
     let inp := Fin.append (Fin.append (graphInput s xs y) (graphInput start slots ys)) bs
     have hkeep : (G.eval interpretation inp ∘ Fin.castSucc) =
         Fin.append (Fin.append (original.eval interpretation (graphInput s xs y))

@@ -7,16 +7,33 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BorderClosure
+public import CslibFrontier.Computability.Circuit.Arithmetic.DegreeComponentBorder
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EffectiveColumn
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BorderClosure
 import Mathlib.Algebra.CharZero.Infinite
+import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 
 /-!
 # Effective columns from signed border circuits
 
-A border circuit over the base field gives the parse-table closure hypothesis after extending
-scalars to an infinite field and renumbering the word variables. The resulting Section 17
-column retains the circuit's original size parameter.
+A Laurent-series witness for the degree-`n` component of the signed polynomial gives
+a point in the closure of the parse-table coefficient image. Renumbering the word
+variables preserves the node bound. In positive characteristic, extending scalars to
+an algebraic closure lets the argument work even over a finite starting field.
+
+This connects the border-closure step to the effective columns used in the proof of
+[OpenAI2026HamiltonianPermanent, Sections 16–17] for #8623.
+
+## Main results
+
+* `effective_column_of_signed_border_charP` supplies a column at the given prime.
+* `exists_effective_column_of_signed_border_charZero` supplies one at a bounded prime
+  avoiding a prescribed positive integer.
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
+  Sections 16–17][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -29,13 +46,7 @@ private theorem map_border {K L σ : Type*} [Field K] [Field L] (f : K →+* L)
     {P : MvPolynomial σ K} {n s : ℕ} (h : ApproximatedWithinDegree P n s) :
     ApproximatedWithinDegree (MvPolynomial.map f P) n s := by
   obtain ⟨Q, hc, hQ⟩ := h
-  let φ : LaurentSeries K →+* LaurentSeries L :=
-    { toFun := fun y => y.map f
-      map_zero' := HahnSeries.map_zero f.toZeroHom
-      map_one' := HahnSeries.map_one f.toMonoidWithZeroHom
-      map_add' := fun _ _ => HahnSeries.map_add f.toAddMonoidHom
-      map_mul' := fun _ _ => HahnSeries.map_mul f.toNonUnitalRingHom }
-  refine ⟨_, ?_, hQ.map φ⟩
+  refine ⟨_, ?_, hQ.map (RingTheory.LaurentSeries.mapHom f)⟩
   intro d i hi
   have ha := hc d i hi
   by_cases hd : d.degree = n
@@ -68,7 +79,7 @@ private theorem signed_coefficients_mem_closure {K : Type*} [Field K] [Infinite 
 
 /-- A border circuit for the signed polynomial over a field of characteristic `p` yields a
 bounded effective column at the same prime, including when the base field is finite. -/
-theorem effective_column_of_signed_border_charP {K : Type} [Field K] {p : ℕ} [Fact p.Prime]
+theorem effective_column_of_signed_border_charP {K : Type*} [Field K] {p : ℕ} [Fact p.Prime]
     [CharP K p] {Q : Type*} [Fintype Q] {n s h : ℕ} (hn : 1 ≤ n)
     (eParam : Param (n * 2) s n ≃ Fin h)
     (hc : ApproximatedWithinDegree (MvPolynomial.map (Int.castRingHom K) (polynomial n)) n s) :

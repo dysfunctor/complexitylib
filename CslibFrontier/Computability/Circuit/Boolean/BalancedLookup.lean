@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagCache
 import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
-import Mathlib.Data.Nat.Log
 
 /-!
 # Gate and output lookup in balanced circuit codes

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramContraction
 import all CslibFrontier.Computability.WordRAM.Trace.PackedAugmentedPublicCount
 import all CslibFrontier.Computability.WordRAM.Trace.PackedPublicCount
-import all CslibFrontier.Computability.WordRAM.Trace.PackedGraphContraction
+import CslibFrontier.Computability.WordRAM.Trace.PackedGraphContraction
 import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramRows
 import all CslibFrontier.Computability.WordRAM.Trace.PublicGraph
 import all CslibFrontier.Computability.WordRAM.Trace.RowAdjacency

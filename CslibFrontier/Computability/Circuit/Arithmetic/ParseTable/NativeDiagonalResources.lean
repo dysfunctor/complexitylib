@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalJobRoom
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.AugmentedGraphReservation
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RawColumn
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CharTwoColumnResources
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedColumnResources
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalAdmissionBounds
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalWindowBounds
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalCartierBounds

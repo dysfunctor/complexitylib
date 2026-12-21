@@ -79,7 +79,7 @@ theorem HasPairPrices.dim_atom (h : V.HasPairPrices) (y : Z) (t : ℝ) :
     simp only [zero_mul, Measure.map_const, measure_univ, one_smul]
     by_cases ht : t < 0 <;> simp [Measure.real, Measure.dirac_apply' _ measurableSet_Ioi, ht]
   have hr := dist_pos.mpr hy
-  rw [V.dim_atom_of_root_price y (-t) hr (h.rootVal V hy (-t)), neg_div,
+  rw [V.dim_atom_of_root_price y (-t) hr (fun s _ => h.rootVal V hy (-t) s), neg_div,
     Logistic.scaledMeasure_real_Ioi hr]
 
 private abbrev line (K : Type) [Field K] : Unit → Submodule K (Unit → K) := fun _ => ⊤

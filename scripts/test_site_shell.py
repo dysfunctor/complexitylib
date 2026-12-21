@@ -56,7 +56,6 @@ class SiteShellTests(unittest.TestCase):
         sha = "7c6e4e4f6b551cf61d54bfb2d9222c161e7fe30e"
         # Minimal Lean modules matching check_docs.py's required flagship names + class inclusions
         modules = (
-            "CslibFrontier",
             "CslibFrontier.Current",
             "CslibFrontier.Languages.SQL.JoinSize",
             "CslibFrontier.Crypto.DH",
@@ -109,13 +108,9 @@ class SiteShellTests(unittest.TestCase):
         # External dependency page (pruned during check_docs.trim_output)
         self.write(self.docs / "Init/Prelude.html", '<div id="Nat"></div>')
         self.write(
-            self.docs / "CslibFrontier.html",
-            '<html lang="en"><head><script>const SITE_ROOT="./";</script></head>'
-            '<body><a href="./Init/Prelude.html#Nat">Nat</a></body></html>',
-        )
-        self.write(
             self.docs / "CslibFrontier/Current.html",
             '<html lang="en"><head><script>const SITE_ROOT=".././";</script></head><body>'
+            '<a href="../Init/Prelude.html#Nat">Nat</a>'
             '<div class="decl" id="Cslib.Complexity.CookLevin.SAT_npComplete">'
             '<div class="theorem"><div class="decl_header">'
             '<span class="fn"><a href=".././CslibFrontier/Current.html#Cslib.Complexity.CookLevin.SAT_npComplete">self</a></span>'
@@ -1195,6 +1190,18 @@ class SiteShellTests(unittest.TestCase):
             if gjs:
                 proc = subprocess.run([gjs, tf.name], capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
+
+    def test_load_bibliography_keys_includes_repo_shards_with_docs_bib(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            docs, repo = Path(tmp) / "docs", Path(tmp) / "repo"
+            docs.mkdir()
+            (repo / "bib").mkdir(parents=True)
+            (docs / "references.bib").write_text("@book{DocsKey2020,\n}\n", encoding="utf-8")
+            (repo / "bib" / "shard.bib").write_text("@article{ShardKey2026,\n}\n", encoding="utf-8")
+            self.assertEqual(
+                site_shell.load_bibliography_keys(docs, repo),
+                {"DocsKey2020", "ShardKey2026"},
+            )
 
 
 if __name__ == "__main__":

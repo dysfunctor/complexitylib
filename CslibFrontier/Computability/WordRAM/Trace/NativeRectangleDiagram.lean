@@ -7,15 +7,14 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.AugmentedExteriorLinks
+public import CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
+public import CslibFrontier.Computability.WordRAM.Trace.PackedExteriorLinks
 import all CslibFrontier.Computability.WordRAM.Trace.ChunkProcessor
 public import CslibFrontier.Computability.WordRAM.Trace.PreparedPublicRectangle
 public import CslibFrontier.Computability.WordRAM.Trace.NativeRectangleBoundary
-import all CslibFrontier.Computability.WordRAM.Trace.AugmentedExteriorLinks
 import all CslibFrontier.Computability.WordRAM.Trace.NativePublicGraph
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleBoundary
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleLinker
-import all CslibFrontier.Computability.WordRAM.Trace.PackedExteriorLinks
 import all CslibFrontier.Computability.WordRAM.Trace.PackedPublicCount
 import all CslibFrontier.Computability.WordRAM.Trace.PublicStreamPipeline
 import Mathlib.Data.Fin.Embedding
@@ -71,19 +70,6 @@ private def rectangleLiteral {p n : ℕ} (checker processor : Desc) (k : ℕ)
   else (((processorSlots processor n).map
     (Sum.elim id (fun _ => false)))[s.2.val]?).getD false
 
-private theorem finalStreamBounds {a o : ℕ} (C : Circuit signature a o)
-    (checker processor : Desc) (n base count : ℕ) (hn : 4096 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n)
-    (pins : Fin (count * (n / 8)) → Fin o) (i : Fin (count * (n / 8))) :
-    let L := consumerLayout C base
-    let k := (L.wireCount + L.count) ⌈/⌉ (n / 24)
-    let e := finalStreamLink C checker processor n base count (by omega) hh pins i
-    e.sourceProcessor < k ∧ k ≤ e.privateProcessor ∧ e.privateProcessor < k + count ∧
-      e.sourceSlot < n ∧ e.privateSlot < n :=
-  exteriorLink_bounds C checker processor n base count hn hh hp (pins i)
-    (finProdFinEquiv.symm i).1 (finProdFinEquiv.symm i).2
-
 private def streamEndpoints {a o : ℕ} (C : Circuit signature a o)
     (checker processor : Desc) (n base count R : ℕ) (hn : 4096 ≤ n)
     (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
@@ -92,8 +78,8 @@ private def streamEndpoints {a o : ℕ} (C : Circuit signature a o)
     (hcap : ((consumerLayout C base).wireCount + (consumerLayout C base).count) ⌈/⌉
       (n / 24) + count ≤ R) :
     (Fin (count * (n / 8)) × Fin 2) ↪ LinkerWords.Slot R n := by
-  let E := finalStreamLink C checker processor n base count (by omega) hh pins
-  let b := finalStreamBounds C checker processor n base count hn hh hp pins
+  let E := finalStreamLink C checker processor n count (by omega) hh pins
+  let b := finalStreamLink_bounds C checker processor n count hn hh hp pins
   let source i : LinkerWords.Slot R n :=
     (⟨(E i).sourceProcessor, (b i).1.trans_le ((Nat.le_add_right ..).trans hcap)⟩,
       ⟨(E i).sourceSlot, (b i).2.2.2.1⟩)
@@ -102,7 +88,7 @@ private def streamEndpoints {a o : ℕ} (C : Circuit signature a o)
   refine ⟨fun (i, j) => if j = 0 then source i else target i, ?_⟩
   rintro ⟨i, j⟩ ⟨i', j'⟩ h
   fin_cases j <;> fin_cases j'
-  · have hsource := finalStreamLink_sources_injective C checker processor n base count
+  · have hsource := finalStreamLink_sources_injective C checker processor n count
       (by omega) hh pins hpin
     change source i = source i' at h
     have hi : i = i' := hsource (congrArg (fun q : LinkerWords.Slot R n => (q.1.val, q.2.val)) h)
@@ -113,7 +99,7 @@ private def streamEndpoints {a o : ℕ} (C : Circuit signature a o)
   · have he := congrArg (fun q : LinkerWords.Slot R n => q.1.val) h
     change (E i).privateProcessor = (E i').sourceProcessor at he
     exact ((b i').1.not_ge (he.symm ▸ (b i).2.1)).elim
-  · have htarget := finalStreamLink_targets_injective C checker processor n base count
+  · have htarget := finalStreamLink_targets_injective C checker processor n count
       (by omega) hh pins
     change target i = target i' at h
     have hi : i = i' := htarget (congrArg (fun q : LinkerWords.Slot R n => (q.1.val, q.2.val)) h)
@@ -148,7 +134,7 @@ def rectangleDiagram {a o : ℕ} (C : Circuit signature a o)
   intro x y he
   have hrow := (D.endpoint x).1.isLt
   obtain ⟨i, j⟩ := y
-  let E := finalStreamLink C checker processor n N.consumers count (by omega) hh pins
+  let E := finalStreamLink C checker processor n count (by omega) hh pins
   fin_cases j
   · have h := checkerBoundary_not_linked C checker processor src n R (by omega) hh description
       (.inr (pins i))
@@ -158,7 +144,7 @@ def rectangleDiagram {a o : ℕ} (C : Circuit signature a o)
     apply h
     refine ⟨x, (liftSlots hR).injective ?_⟩
     exact he.trans hcoords.symm
-  · have hb := (finalStreamBounds C checker processor n N.consumers count hn hh hp pins i).2.1
+  · have hb := (finalStreamLink_bounds C checker processor n count hn hh hp pins i).2.1
     have hpos := congrArg (fun s : LinkerWords.Slot R n => s.1.val) he
     change (D.endpoint x).1.val = (E i).privateProcessor at hpos
     exact hrow.not_ge (hpos ▸ hb)

@@ -38,7 +38,7 @@ This module completes the `Dag` previous-consumer interpreter started in
 
 namespace Cslib.Circuits.Boolean
 
-open Circuit
+open Circuit Cslib.Algorithms.Lean
 
 /-! ### Previous-index searches on circuit wires -/
 
@@ -1301,7 +1301,7 @@ def argPrevDesc (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
       if n ≤ w then
         let g := w - n
         if g < memberSizeSum fam m then
-          let t := dagLocate (memberSizeSum fam) m g
+          let t := locateBlock (memberSizeSum fam) m g
           let aOff := memberAritySum fam t
           let sOff := memberSizeSum fam t
           if k ≤ aOff then (.miss, rem)
@@ -1496,13 +1496,13 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
           · rw [ite_eq_left hwn]
             have locate (s : ℕ) (hs : s < m) (x : ℕ) (hx : x ∈ B s) (hit : x = w) :
                 w - n < dagPrefix (·.1.length) (DagCodeFamily.member fam) m ∧
-                dagLocate (dagPrefix (·.1.length) (DagCodeFamily.member fam)) m (w - n) = s := by
+                locateBlock (dagPrefix (·.1.length) (DagCodeFamily.member fam)) m (w - n) = s := by
               obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hx
-              exact dagLocate_of_shiftCodeWire hs hwn ((hfam s hs).1 u hu) hit
+              exact locateBlock_of_shiftCodeWire hs hwn ((hfam s hs).1 u hu) hit
             by_cases hg : w - n < dagPrefix (·.1.length) (DagCodeFamily.member fam) m
             · rw [ite_eq_left hg]
-              obtain ⟨ht, hlo, hhi⟩ := dagLocate_spec hg (Nat.zero_le _)
-              set t := dagLocate (dagPrefix (·.1.length) (DagCodeFamily.member fam)) m (w - n)
+              obtain ⟨ht, hlo, hhi⟩ := locateBlock_spec hg (Nat.zero_le _)
+              set t := locateBlock (dagPrefix (·.1.length) (DagCodeFamily.member fam)) m (w - n)
               rw [listPrevIdx_flatMap_range_var B m (· == w) k [t] fun s hs hne x hx =>
                 beq_eq_false_iff_ne.mpr fun hit =>
                   hne (List.mem_singleton.mpr (locate s hs x hx hit).2.symm)]

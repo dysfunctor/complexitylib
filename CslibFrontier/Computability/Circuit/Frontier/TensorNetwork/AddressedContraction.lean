@@ -7,15 +7,25 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.OwnedContraction
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VariableWidthNetwork
 
 /-!
-# Typed reads for a selected local contraction
+# Definitions and composition combinators for addressed tensor evaluations
 
-Every annotated map entry and field has the physical address at which it occurs.
-The field reader retains the exact width of the word. The caller may interpret
-each read while the original tensor callback remains restricted to its ownership
-fiber.
+This module gives definitions and composition combinators only. It supplies no concrete
+shrinking evaluator. An evaluator receives a reader for scalars and bit strings keyed by
+addresses local to each output vertex. Its tensor callback is indexed by the fiber of
+the vertex map.
+Correctness is required only for the original tensors and readers returning actual values.
+
+## Main definitions
+
+* `ContractionReads` interprets keyed scalar and field reads.
+* `AddressedEvaluation` packages a reader with correctness for actual inputs.
+* `AddressedEvaluation.identity` reads the unique old factor at the same vertex.
+* `AddressedEvaluation.rekey` changes the address type by mapping keys forward.
+* `AddressedEvaluation.append` composes vertex maps and routes both stages' reads
+  through the final address family.
 -/
 
 @[expose] public section
@@ -23,7 +33,7 @@ fiber.
 namespace Cslib.Circuits.Frontier.ShrinkPacking
 
 /-- Interpret a local scalar or field read with its actual value and physical key. -/
-structure ContractionReads (A K : Type) where
+structure ContractionReads (A K : Type*) where
   /-- Read the scalar of one map occurrence. -/
   scalar : A → K → K
   /-- Read a field with its exact bit width. -/
@@ -32,10 +42,10 @@ structure ContractionReads (A K : Type) where
 namespace ContractionReads
 
 /-- Interpret reads by the given actual values. -/
-def actual (A K : Type) : ContractionReads A K := ⟨fun _ k => k, fun _ _ b => b⟩
+def actual (A K : Type*) : ContractionReads A K := ⟨fun _ k => k, fun _ _ b => b⟩
 
-/-- Forward the actual reads at one stage to their keys in a larger record family. -/
-def rekey {A B K : Type} (reads : ContractionReads B K) (key : A → B) :
+/-- Interpret reads by mapping each local key to a key of the supplied reader. -/
+def rekey {A B K : Type*} (reads : ContractionReads B K) (key : A → B) :
     ContractionReads A K where
   scalar a := reads.scalar (key a)
   field a := reads.field (key a)
@@ -43,9 +53,9 @@ def rekey {A B K : Type} (reads : ContractionReads B K) (key : A → B) :
 end ContractionReads
 
 /-- A selected evaluator with a typed reader for each position's local records. -/
-structure AddressedEvaluation {V E W F K : Type} {src dst : E → V} {src' dst' : F → W}
+structure AddressedEvaluation {V E W F K : Type*} {src dst : E → V} {src' dst' : F → W}
     (N : WidthNetwork src dst K) (M : WidthNetwork src' dst' K) (place : V → W)
-    (Address : W → Type) where
+    (Address : W → Type*) where
   /-- Evaluate after supplying the original factor callback and the typed reader. -/
   read : (v : W) → ({u : V // place u = v} → ((e : E) → BitString (N.width e)) → K) →
     ContractionReads (Address v) K → ((e : F) → BitString (M.width e)) → K
@@ -55,19 +65,19 @@ structure AddressedEvaluation {V E W F K : Type} {src dst : E → V} {src' dst' 
 
 namespace AddressedEvaluation
 
-variable {V E W F U H K : Type} {src dst : E → V} {src' dst' : F → W} {src'' dst'' : H → U}
+variable {V E W F U H K : Type*} {src dst : E → V} {src' dst' : F → W} {src'' dst'' : H → U}
   {N : WidthNetwork src dst K} {M : WidthNetwork src' dst' K}
   {T : WidthNetwork src'' dst'' K} {first : V → W} {last : W → U}
-  {A : W → Type} {B C : U → Type}
+  {A : W → Type*} {B C : U → Type*}
 
-/-- A record embedding changes only the addresses, preserving the evaluated coefficient. -/
-def rekey (a : AddressedEvaluation N M first A) {A' : W → Type}
+/-- A map of keys changes only the addresses, preserving the evaluated coefficient. -/
+def rekey (a : AddressedEvaluation N M first A) {A' : W → Type*}
     (key : ∀ v, A v → A' v) : AddressedEvaluation N M first A' where
   read v old reads := a.read v old (reads.rekey (key v))
   correct v bits := a.correct v bits
 
 /-- An empty sequence reads only the old tensor at the same vertex. -/
-def identity (N : WidthNetwork src dst K) (A : V → Type) : AddressedEvaluation N N id A where
+def identity (N : WidthNetwork src dst K) (A : V → Type*) : AddressedEvaluation N N id A where
   read v old _ bits := old ⟨v, rfl⟩ bits
   correct _ _ := rfl
 

@@ -57,7 +57,6 @@ theorem exec (idx : P.RawIndex S degree rate C I) (regions : X ≃ Fin R)
       (arcOrder e j).val) = raw x j)
     (copyReads : ∀ x, mem (copyBase + (regions x).val) = copies P x B s)
     (small : ∀ x j, P.blockWidth x j ≤ W)
-    (unit : Fits w 1) (countFit : Fits w R)
     (oldRoom : Fits w (oldBase + R * (2 * (n * n))))
     (rawRoom : Fits w (rawBase + R * (n * Fintype.card D))) (copyRoom : Fits w (copyBase + R))
     (room : ∀ x, NativeTableAdmission.Capacity w n (Fintype.card D) degree B s C (copies P x B s)
@@ -95,7 +94,7 @@ theorem exec (idx : P.RawIndex S degree rate C I) (regions : X ≃ Fin R)
     rw [loc] at run
     exact ⟨y, run, ym, bit⟩
   obtain ⟨y, run, ym, bit⟩ := NativeAdmissionLoop.exec a n B R (fun z => (S z).bound) mem
-    numbered unit countFit oldRoom rawRoom copyRoom check
+    numbered oldRoom rawRoom copyRoom check
   have allRows : (∀ i < R, numbered i) ↔ ∀ x, legal x := by
     constructor
     · intro h x

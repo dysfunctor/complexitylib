@@ -9,20 +9,27 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.StreamTape
 public import CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
-import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
-import all CslibFrontier.Computability.WordRAM.Trace.StreamWriter
-import all CslibFrontier.Computability.WordRAM.Trace.StreamTape
+import CslibFrontier.Computability.WordRAM.Call
 
 /-!
-# The native writer reads the original public command tape
+# The writer state reads the original public command tape
 
 The input command pairs occupy a range below the job stream. The writer protects that
 range at every tick, including after an invalid command. Thus the tag and payload loads
-at each physical iteration read exactly the corresponding originally emitted slot.
+in the state model read the originally emitted slot. Execution and word-size bounds
+are separate from these identities.
+
+## Main definitions
+
+* `OutputFloor` keeps the cursor, limit and any active header in the output region.
+* `commandTape` stores a tag and a payload per slot.
+* `initialTape` initializes the registers and preserves the supplied memory.
+
+## Main results
 
 * `dispatchData_protected` and `tapeData_protected`: memory below the output base is preserved.
+* `readPairData_original` identifies the words before assuming a tape encoding.
+* `commandTape_pair` recovers the indexed tag and payload from the literal list.
 * `initialTape_next`: the initialized native loop reads the indexed literal command pair.
 -/
 
@@ -41,30 +48,27 @@ structure OutputFloor (base : ℕ) (x : Data 19) : Prop where
   /-- A live record's header is in the output region. -/
   header : x.regs active = 1 → base ≤ x.regs (bank Reg.header)
 
-private theorem core_set_outer (x : Data 19) (r : Fin 19) (v : ℕ) (hr : r ∉ Set.range bank) :
-    (x.set r v).comap bank = x.comap bank := by
-  ext i : 2
-  · change Function.update x.regs r v (bank i) = x.regs (bank i)
-    rw [Function.update_of_ne (show bank i ≠ r from fun h => hr ⟨i, h⟩)]
-  · rfl
-
-private theorem outside_bank {r : Fin 19} (hr : 12 ≤ r.val) : r ∉ Set.range bank := by
+/-- The dispatch registers numbered 12 and above lie outside the writer bank. -/
+theorem outside_bank {r : Fin 19} (hr : 12 ≤ r.val) : r ∉ Set.range bank := by
   rintro ⟨i, hi⟩
   have he : i.val = r.val := congrArg Fin.val hi
   omega
 
-private theorem openData_core (x : Data 19) :
+/-- Projecting the state after opening a job gives the core begin state. -/
+theorem openData_core (x : Data 19) :
     (openData x).comap bank = beginData (x.comap bank) := by
-  rw [openData, core_set_outer _ _ _ (outside_bank (by decide)),
+  rw [openData, Data.comap_set_of_forall_ne (f := bank) _ _ _ (by decide),
     Data.comap_extend bank.injective]
 
-private theorem bitData_core (x : Data 19) :
+/-- Projecting a bit dispatch gives the core append state. -/
+theorem bitData_core (x : Data 19) :
     (bitData x).comap bank = appendData (x.comap bank) := by
   rw [bitData, Data.comap_extend bank.injective]
 
-private theorem endData_core (x : Data 19) :
+/-- Projecting the state after ending a job gives the core close state. -/
+theorem endData_core (x : Data 19) :
     (endData x).comap bank = closeData (x.comap bank) := by
-  rw [endData, core_set_outer _ _ _ (outside_bank (by decide)),
+  rw [endData, Data.comap_set_of_forall_ne (f := bank) _ _ _ (by decide),
     Data.comap_extend bank.injective]
 
 private theorem core_begin_lower (base : ℕ) (x : Data 19) (h : OutputFloor base x) :
@@ -102,17 +106,15 @@ private theorem append_protected (base : ℕ) (x : Data 19) (h : OutputFloor bas
     rw [bitData_core, hc]
     exact h.cursor.trans (Nat.le_succ _)
   · change base ≤ ((bitData x).comap bank).regs Reg.limit
-    rw [bitData_core]
-    simpa [appendData, Function.update_of_ne, show Reg.limit ≠ Reg.cursor by decide,
-      show Reg.limit ≠ Reg.len by decide] using h.limit
+    rw [bitData_core, appendData_reg _ _ (by decide) (by decide)]
+    exact h.limit
   · intro ha
     have ha' : x.regs active = 1 := by
       rw [bitData, Data.extend_regs_of_notMem _ _ (outside_bank (by decide))] at ha
       exact ha
     change base ≤ ((bitData x).comap bank).regs Reg.header
-    rw [bitData_core]
-    simpa [appendData, Function.update_of_ne, show Reg.header ≠ Reg.cursor by decide,
-      show Reg.header ≠ Reg.len by decide] using h.header ha'
+    rw [bitData_core, appendData_reg _ _ (by decide) (by decide)]
+    exact h.header ha'
   · intro a ha
     change ((bitData x).comap bank).mem a = x.mem a
     have hne : a ≠ (x.comap bank).regs Reg.cursor := Nat.ne_of_lt (ha.trans_le h.cursor)
@@ -138,14 +140,14 @@ private theorem reject_protected (base : ℕ) (x : Data 19) (h : OutputFloor bas
     OutputFloor base (x.set failed 1) ∧ ∀ a < base, (x.set failed 1).mem a = x.mem a := by
   refine ⟨⟨?_, ?_, ?_⟩, fun _ _ => rfl⟩
   · change base ≤ ((x.set failed 1).comap bank).regs Reg.cursor
-    rw [core_set_outer _ _ _ (outside_bank (by decide))]
+    rw [Data.comap_set_of_forall_ne (f := bank) _ _ _ (by decide)]
     exact h.cursor
   · change base ≤ ((x.set failed 1).comap bank).regs Reg.limit
-    rw [core_set_outer _ _ _ (outside_bank (by decide))]
+    rw [Data.comap_set_of_forall_ne (f := bank) _ _ _ (by decide)]
     exact h.limit
   · intro ha
     change base ≤ ((x.set failed 1).comap bank).regs Reg.header
-    rw [core_set_outer _ _ _ (outside_bank (by decide))]
+    rw [Data.comap_set_of_forall_ne (f := bank) _ _ _ (by decide)]
     apply h.header
     simpa [Function.update_of_ne (show active ≠ failed by decide)] using ha
 
@@ -174,16 +176,7 @@ open TapeReg
 
 private theorem feed_protected (base : ℕ) (x : Data 23) (h : OutputFloor base (x.comap tapeBank)) :
     OutputFloor base ((readPairData x).comap tapeBank) := by
-  have hc := h.cursor
-  have hl := h.limit
-  have hh := h.header
-  constructor
-  · wram_simp [Data.comap_regs, readPairData]
-    exact hc
-  · wram_simp [Data.comap_regs, readPairData]
-    exact hl
-  · wram_simp [Data.comap_regs, readPairData]
-    exact hh
+  exact ⟨h.cursor, h.limit, h.header⟩
 
 /-- The fixed command tape loop preserves the whole input region while writing the output. -/
 theorem tapeData_protected (k base : ℕ) (x : Data 23) (h : OutputFloor base (x.comap tapeBank)) :
@@ -216,7 +209,7 @@ theorem readPairData_original (k base : ℕ) (x : Data 23)
   · rw [hbit, ha, hmem _ hr]
 
 /-- The payload word in a tape pair, with zero in slots that carry no appended bit. -/
-def commandPayload : Option Command → ℕ
+@[expose] def commandPayload : Option Command → ℕ
   | some (.bit b) => b.toNat
   | _ => 0
 
@@ -243,7 +236,7 @@ theorem commandTape_pair (commands : List (Option Command)) (i : ℕ) (hi : i < 
         commandTape, List.getElem?_cons_succ, List.getElem_cons_succ] using ih cs hi'
 
 /-- Initialize the separate input tape cursor and the inactive, cleared stream writer. -/
-def initialTape (n base input ticks : ℕ) (m : ℕ → ℕ) : Data 23 :=
+@[expose] def initialTape (n base input ticks : ℕ) (m : ℕ → ℕ) : Data 23 :=
   ⟨Fin.append (Fin.append (initialWriter n base m).regs ![0, 0, n.sqrt, 0, 0, 2, 3])
     ![input, ticks, 1, 0], m⟩
 

@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagChecker
 public import CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 import all CslibFrontier.Computability.WordRAM.Trace.PublicBuses
 import all CslibFrontier.Computability.WordRAM.Trace.PublicWiring
-import all CslibFrontier.Computability.WordRAM.Trace.PublicControl
+import CslibFrontier.Computability.WordRAM.Trace.PublicControl
 import all CslibFrontier.Computability.WordRAM.Trace.PublicClock
 import all CslibFrontier.Computability.WordRAM.Trace.OutputBuses
 import all CslibFrontier.Computability.WordRAM.Trace.EventOutput

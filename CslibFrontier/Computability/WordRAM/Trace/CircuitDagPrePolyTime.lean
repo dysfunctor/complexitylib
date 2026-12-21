@@ -37,6 +37,7 @@ descent `outPreimagesBounded`, together with explicit unary step/cap bounds for 
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime
 
+open Cslib.Algorithms.Lean
 open Circuits Circuits.Boolean Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 open Cslib.WordRAM.RegisterTrace.Compiler
 open Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.DescriptorRelocation
@@ -93,7 +94,7 @@ theorem outPreimagesDesc_isSome_of_noSubst {D : AugDag} (hD : D.ChildrenEarlier)
       simp only [dagNodeNoSubst, Bool.and_eq_true] at hns'
       dsimp only; split_ifs
       · exact ih unit (by simp [DagNode.children]) hns'.2 w
-      all_goals rfl
+      · rfl
     | replicate n k c =>
       have hc := ih c (by simp [DagNode.children]) hns'
       dsimp only; split_ifs <;> simp only [Option.isSome_some, Option.isSome_map, hc]
@@ -106,11 +107,11 @@ theorem outPreimagesDesc_isSome_of_noSubst {D : AugDag} (hD : D.ChildrenEarlier)
       simp only [dagNodeNoSubst, Bool.and_eq_true] at hns'
       obtain ⟨_, hc⟩ := Option.isSome_iff_exists.mp (ih c (by simp [DagNode.children]) hns'.1 w)
       have hd := ih d (by simp [DagNode.children]) hns'.2
-      dsimp only; rw [hc]
-      split_ifs
-      · obtain ⟨_, he⟩ := Option.isSome_iff_exists.mp (hd w); rw [he]; rfl
-      · rfl
-      · obtain ⟨_, he⟩ := Option.isSome_iff_exists.mp (hd (w - K.size c)); rw [he]; rfl
+      dsimp only
+      obtain ⟨_, hw⟩ := Option.isSome_iff_exists.mp (hd w)
+      obtain ⟨_, hs⟩ := Option.isSome_iff_exists.mp (hd (w - K.size c))
+      rw [hc, hw, hs]
+      split_ifs <;> rfl
     | comp n d c =>
       simp only [dagNodeNoSubst, Bool.and_eq_true] at hns'
       have hd := ih d (by simp [DagNode.children]) hns'.1
@@ -287,7 +288,7 @@ def preRunStep (par : PrePar) (st : PreState) : PreState :=
             preRetList cap wireCap (wirePreimagesBounded e cap w m) ks
           | some (.subst n m ρ) =>
             if w < n then preRetList cap wireCap (substPreimagesBounded ρ cap w m) ks
-            else .ret none []
+            else if w < n + 2 then .ret none [] else .ret (some []) ks
           | some (.propagate count) =>
             if 2 * count + 2 ≤ w ∧ (w - 2 * count) % 2 = 0 ∧
                 (w - 2 * count) / 2 - 1 < count then
@@ -298,7 +299,7 @@ def preRunStep (par : PrePar) (st : PreState) : PreState :=
             let oc := K.outputCount c
             if w < n then .call f c w (.appSecond f d w oc :: ks)
             else if w < n + sc then .call f c w ks
-            else .call f c w (.appSecond f d (w - sc) oc :: ks)
+            else .call f d (w - sc) (.mapAdd oc :: ks)
           | some (.parallel n p a b) =>
             let sa := K.size a
             let oa := K.outputCount a
@@ -310,8 +311,7 @@ def preRunStep (par : PrePar) (st : PreState) : PreState :=
             let sc := K.size c
             let oc := K.outputCount c
             if w < k * n then
-              if n = 0 then .ret (some []) ks
-              else .call f c (w % n) (.mapAdd (w / n * oc) :: ks)
+              .call f c (w % n) (.mapAdd (w / n * oc) :: ks)
             else if 0 < sc ∧ (w - k * n) / sc < k then
               let q := (w - k * n) / sc
               let u := n + (w - k * n) % sc
@@ -329,7 +329,7 @@ def preRunStep (par : PrePar) (st : PreState) : PreState :=
             if n ≤ w then
               let g := w - n
               if g < memberSizeSum fam k then
-                let t := dagLocate (memberSizeSum fam) k g
+                let t := locateBlock (memberSizeSum fam) k g
                 let off := memberSizeSum fam t
                 let outOff := memberOutputSum fam t
                 let outs := (DagCodeFamily.member fam t).2
@@ -345,10 +345,10 @@ def preRunStep (par : PrePar) (st : PreState) : PreState :=
                   let outs := (DagCodeFamily.member fam t).2
                   ((List.range outs.length).filter fun r => outs[r]? == some w).map
                     (outOff + ·)).dedup) ks
-          | some (.balanced _ op unit k _) =>
+          | some (.balanced _ _ unit k _) =>
             if k = 0 then .call f unit w ks
             else
-              let outs := if k = 1 then K.outputCount i else K.outputCount op
+              let outs := K.outputCount i
               if outs ≤ cap then
                 preRetList cap wireCap
                   ((List.range cap).filter fun o =>
@@ -535,7 +535,7 @@ attribute [local fun_prop]
   sum_inl_polyTime sum_inr_polyTime option_some_polyTime
   encCode_fst_polyTime encCode_snd_polyTime
   dagCodeFamily_member_polyTime memberSizeSum_polyTime memberOutputSum_polyTime
-  dagLocate_memberSizeSum_polyTime list_getElem?_augNode_polyTime
+  locateBlock_memberSizeSum_polyTime list_getElem?_augNode_polyTime
   dagCache_size_polyTime dagCache_outputCount_polyTime
   augDag_nodes_polyTime augNode_inputs_polyTime
   wirePreimagesBounded_polyTime substPreimagesBounded_polyTime
@@ -747,7 +747,7 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
       cases fuel with
       | zero => exact ⟨by simp, by simp⟩
       | succ f =>
-        dsimp only; split_ifs
+        dsimp only; split
         · exact ⟨by simp, by simp, hkl, hks⟩
         · cases hnd : D.nodes[i]? with
           | none => exact ⟨by simp, by simp, hkl, hks⟩
@@ -771,8 +771,8 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
               · exact ⟨by omega, by omega, hw,
                   preContOk.cons hlen hks ⟨by omega, by omega, hw, by omega⟩⟩
               · exact ⟨by omega, by omega, hw, hkl, hks⟩
-              · exact ⟨by omega, by omega, hw,
-                  preContOk.cons hlen hks ⟨by omega, by omega, hsub _, by omega⟩⟩
+              · exact ⟨by omega, by omega, hsub _,
+                  preContOk.cons hlen hks (by dsimp only [preContOk]; omega)⟩
             | parallel n p a b =>
               dsimp only at hfields ⊢
               have hoa := size_dagCache_outputCount_le K a
@@ -786,8 +786,7 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
             | replicate n k c =>
               dsimp only at hfields ⊢
               have hoc := size_dagCache_outputCount_le K c
-              split_ifs with h1 h2 h3 h4
-              · exact ⟨by simp, by simp, hkl, hks⟩
+              split_ifs with h1 h2 h4
               · refine ⟨by omega, by omega, (Nat.size_le_size (Nat.mod_le _ _)).trans hw,
                   preContOk.cons hlen hks ?_⟩
                 have := size_mul_le (w / n) (K.outputCount c)
@@ -1139,9 +1138,14 @@ theorem preExecBound_subst {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBo
         (((SubstExpr.length_preimages_le hnd w m).trans (fanout_le_substFanoutPos ρ)).trans hfan)
         (by simp only [preRunStep, Function.comp_apply, hwCap, hnsF, Bool.false_and,
           Bool.false_eq_true, ↓reduceIte, hx, hwn, substPreimagesBounded_eq hnd hfan])
-    · simp only [Dag.outPreimagesDesc, hx, hwn, ↓reduceIte]
-      exact ⟨1, le_rfl, by simp only [Function.iterate_one, preRunStep, Function.comp_apply, hwCap,
-        hnsF, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hx, hwn]⟩
+    · by_cases hconst : w < n + 2
+      · simp only [Dag.outPreimagesDesc, hx, hwn, hconst, ↓reduceIte]
+        exact ⟨1, le_rfl, by simp only [Function.iterate_one, preRunStep, Function.comp_apply,
+          hwCap, hnsF, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hx, hwn, hconst]⟩
+      · exact PreCallResult.of_nil le_rfl
+          (by simp only [Dag.outPreimagesDesc, hx, hwn, hconst, ↓reduceIte])
+          (by simp only [preRunStep, Function.comp_apply, hwCap, hnsF, Bool.false_and,
+            Bool.false_eq_true, ↓reduceIte, hx, hwn, hconst])
 
 theorem preExecBound_propagate {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i count : ℕ}
@@ -1184,11 +1188,11 @@ theorem preExecBound_pi {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
 theorem preExecBound_balanced_pos {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i n op unit k : ℕ} {fam : AugFamily}
     (hx : D.nodes[i]? = some (.balanced n op unit k fam)) (hk : k ≠ 0)
-    (houts : (if k = 1 then K.outputCount i else K.outputCount op) ≤ cap)
+    (houts : K.outputCount i ≤ cap)
     (hOS : dagOutSteps D i ≤ outSteps) :
     PreExecBound D K outSteps cap i 1 :=
   PreExecBound.of_not_short hD hB hK le_rfl fun f w wireCap ks hi _ hwc _ hiN hwCap hsh => by
-    set outs := if k = 1 then K.outputCount i else K.outputCount op
+    set outs := K.outputCount i
     set os := (List.range outs).filter fun o => D.outDesc K (f + 1) i o == some w
     refine PreCallResult.of_ret hD hB hK hi hwc le_rfl
       (by simp only [Dag.outPreimagesDesc, hx, hk, ↓reduceIte]; rfl)
@@ -1200,9 +1204,8 @@ theorem preExecBound_balanced_pos {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.
       refine List.filter_congr fun o _ => ?_
       rw [outDescBounded_eq hD hB hK hi hiN hOS]
       cases D.outDesc K (f + 1) i o <;> simp
-    have houtsLe : (if k = 1 then K.outputCount i else K.outputCount op) ≤ cap := houts
-    simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true, ↓reduceIte, hx, hk,
-      houtsLe]
+    simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true, ↓reduceIte, hx, hk]
+    rw [ite_eq_left (show K.outputCount i ≤ cap from houts)]
     change preRetList cap wireCap _ ks = _
     rw [hfiltEq]
 
@@ -1247,13 +1250,11 @@ theorem preExecBound_replicate {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
     have hfMul : f * K.outputs.foldl max 0 ≤ (f + 1) * K.outputs.foldl max 0 :=
       Nat.mul_le_mul_right _ (Nat.le_succ f)
     by_cases h1 : w < k * n
-    · by_cases hn0 : n = 0
-      · subst hn0; simp at h1
-      · exact PreExecBound.mapAdd hD hB hK hC
-          (by simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
-            ↓reduceIte, hx, h1, hn0]; rfl)
-          (by simp only [Dag.outPreimagesDesc, hx, h1, hn0, ↓reduceIte])
-          hi (by omega) (by omega) hwc (by have := Nat.mod_le w n; omega) le_rfl
+    · exact PreExecBound.mapAdd hD hB hK hC
+        (by simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
+          ↓reduceIte, hx, h1]; rfl)
+        (by simp only [Dag.outPreimagesDesc, hx, h1, ↓reduceIte])
+        hi (by omega) (by omega) hwc (by have := Nat.mod_le w n; omega) le_rfl
     · by_cases h2 : 0 < K.size c ∧ (w - k * n) / K.size c < k
       · have hkn : n ≤ k * n := Nat.le_mul_of_pos_left n
           (Nat.pos_of_ne_zero fun hk0 => by simp [hk0] at h2)
@@ -1270,26 +1271,26 @@ theorem preExecBound_replicate {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
           (by simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
             ↓reduceIte, hx, h1, h2])
 
--- An append evaluates the left child and, outside its internal wires,
--- the right child. Allow the two budgets to depend on the queried wire:
--- for disjoint halves we need to pay full cost for at most one child.
+-- Only shared inputs visit both children. The joint budget can depend on the wire,
+-- so disjoint halves need to pay full cost for at most one child.
 private theorem PreExecBound.append_of_budget {D : AugDag} (hD : D.ChildrenEarlier)
     (hB : D.WiresBounded) {K : DagCache} (hK : K.Valid D)
-    {outSteps cap i n c d sc budget B : ℕ}
+    {outSteps cap i n c d sc sd budget B : ℕ}
     (hx : D.nodes[i]? = some (.append n c d))
     (hC : PreExecBound D K outSteps cap c sc) (hsc : sc + 1 ≤ budget)
+    (hR : PreExecBound D K outSteps cap d sd) (hsd : sd + 2 ≤ budget)
     (hLen : ∀ fuel w os, i < fuel → fuel ≤ D.nodes.length →
       D.outPreimagesDesc K D.allGates fuel i w = some os → os.length ≤ B)
     (hBcap : B ≤ cap)
-    (pair : ∀ (f w u wireCap : ℕ), c < f → d < f → f ≤ D.nodes.length →
+    (pair : ∀ (f w wireCap : ℕ), c < f → d < f → f ≤ D.nodes.length →
       dagWireCap D K ≤ wireCap → w + f * K.outputs.foldl max 0 ≤ wireCap →
-      u ≤ w → ((w < n ∧ u = w) ∨ n + K.size c ≤ w) →
+      w < n →
       let par : PrePar := (((D, K), (D.allGates, dagNoSubst D)), (outSteps, cap, wireCap))
       ∃ l r : ℕ, l + r + 3 ≤ budget ∧
         (∀ ks, PreCallResult par cap l (.call f c w ks) ks
           (D.outPreimagesDesc K D.allGates f c w)) ∧
-        (∀ ks, PreCallResult par cap r (.call f d u ks) ks
-          (D.outPreimagesDesc K D.allGates f d u))) :
+        (∀ ks, PreCallResult par cap r (.call f d w ks) ks
+          (D.outPreimagesDesc K D.allGates f d w))) :
     PreExecBound D K outSteps cap i budget :=
   PreExecBound.of_not_short hD hB hK (by omega) fun f w wireCap ks hi hfn hwc hw
     hiN hwCap hsh => by
@@ -1308,24 +1309,31 @@ private theorem PreExecBound.append_of_budget {D : AugDag} (hD : D.ChildrenEarli
           cases D.outPreimagesDesc K D.allGates f c w <;> simp
         rw [hEq]
         exact hC.tailCall hStep (by omega) (by omega) hwc hw' hsc
-      let u := if w < n then w else w - K.size c
-      -- Outside the middle interval, both comparisons select the same branch.
-      obtain ⟨hu, side, same⟩ : u ≤ w ∧ ((w < n ∧ u = w) ∨ n + K.size c ≤ w) ∧
-          (w < n + K.size c ↔ w < n) := by
-        unfold u
-        split <;> omega
-      obtain ⟨l, r, hb, left, right⟩ :=
-        pair f w u wireCap (by omega) (by omega) (by omega) hwc hw' hu side
-      let second := PreCont.appSecond f d u (K.outputCount c)
-      have hStep : preRunStep par (.call (f + 1) i w ks) = .call f c w (second :: ks) := by
-        by_cases h : w < n <;>
+      by_cases high : n + K.size c ≤ w
+      · have hStep : preRunStep par (.call (f + 1) i w ks) =
+            .call f d (w - K.size c) (.mapAdd (K.outputCount c) :: ks) := by
           simp only [par, preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
-            ↓reduceIte, hx, same, second, u, h]
+            ↓reduceIte, hx, high.not_gt, show ¬ w < n by omega]
+        have hEq : D.outPreimagesDesc K D.allGates (f + 1) i w =
+            (D.outPreimagesDesc K D.allGates f d (w - K.size c)).map
+              (·.map (K.outputCount c + ·)) := by
+          simp only [Dag.outPreimagesDesc, hx, high.not_gt, show ¬ w < n by omega, ↓reduceIte]
+          cases D.outPreimagesDesc K D.allGates f d (w - K.size c) <;> rfl
+        exact PreExecBound.mapAdd hD hB hK hR hStep hEq hi (by omega) (by omega)
+          hwc (by omega) hsd
+      have low : w < n := by omega
+      obtain ⟨l, r, hb, left, right⟩ :=
+        pair f w wireCap (by omega) (by omega) (by omega) hwc hw' low
+      let second := PreCont.appSecond f d w (K.outputCount c)
+      have hStep : preRunStep par (.call (f + 1) i w ks) = .call f c w (second :: ks) := by
+        simp only [par, preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
+          ↓reduceIte, hx, second, low]
       have hEq : D.outPreimagesDesc K D.allGates (f + 1) i w =
-          match D.outPreimagesDesc K D.allGates f c w, D.outPreimagesDesc K D.allGates f d u with
+          match D.outPreimagesDesc K D.allGates f c w, D.outPreimagesDesc K D.allGates f d w with
           | some osL, some osR => some (osL ++ osR.map (K.outputCount c + ·))
           | _, _ => none := by
-        by_cases h : w < n <;> simp only [Dag.outPreimagesDesc, hx, same, u, h, ↓reduceIte] <;> rfl
+        simp only [Dag.outPreimagesDesc, hx, low, Nat.lt_of_not_ge high, ↓reduceIte]
+        rfl
       rw [hEq]
       specialize left (second :: ks)
       generalize D.outPreimagesDesc K D.allGates f c w = lhs at left hEq ⊢
@@ -1337,11 +1345,11 @@ private theorem PreExecBound.append_of_budget {D : AugDag} (hD : D.ChildrenEarli
         obtain ⟨_, s, hs, hr⟩ := left
         let join := PreCont.appJoin osL (K.outputCount c)
         have hRight : (preRunStep par)^[s + 2] (.call (f + 1) i w ks) =
-            .call f d u (join :: ks) := by
+            .call f d w (join :: ks) := by
           rw [Function.iterate_succ_apply', Function.iterate_succ_apply, hStep, hr]
-          simp only [par, preRunStep, Function.comp_apply, second, join, hu.trans hwCap, ↓reduceIte]
+          simp only [par, preRunStep, Function.comp_apply, second, join, hwCap, ↓reduceIte]
         specialize right (join :: ks)
-        generalize D.outPreimagesDesc K D.allGates f d u = rhs at right hEq ⊢
+        generalize D.outPreimagesDesc K D.allGates f d w = rhs at right hEq ⊢
         cases rhs with
         | none =>
           obtain ⟨t, ht, htRun⟩ := right
@@ -1361,10 +1369,10 @@ theorem preExecBound_append {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresB
       D.outPreimagesDesc K D.allGates fuel i w = some os → os.length ≤ B)
     (hBcap : B ≤ cap) :
     PreExecBound D K outSteps cap i (sc + sd + 4) :=
-  PreExecBound.append_of_budget hD hB hK hx hC (by omega) hLen hBcap
-    fun f w u wireCap hc hd hf hwc hw hu _ =>
+  PreExecBound.append_of_budget hD hB hK hx hC (by omega) hD' (by omega) hLen hBcap
+    fun f w wireCap hc hd hf hwc hw _ =>
       ⟨sc, sd, by omega, fun ks => hC f w wireCap ks hc hf hwc hw,
-        fun ks => hD' f u wireCap ks hd hf hwc (by omega)⟩
+        fun ks => hD' f w wireCap ks hd hf hwc hw⟩
 
 theorem preExecBound_comp_allGates {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i n d c sd : ℕ}
@@ -1679,9 +1687,9 @@ private theorem preRun_comp_wire_nil {D : AugDag} (hD : D.ChildrenEarlier) (hB :
           · change preRunStep par (preRunStep par (preRunStep par (.call (f' + 1 + 1) i w ks))) = _
             rw [hStep1, hStep2, hStep3]
 
-/-- Non-branching `PreExecBound` for `buildUnhalves`'s `.append inp lc rc`: on `w < inp`, `sl` and
-`sr` are disjoint so one child finishes in `≤ 3` steps; on `w ≥ inp + K.size lc`, `lc` hits the
-`dagNoSubst` short-circuit in 1 step. Total steps: `max sLc sRc + 7` (avoiding `2^d` blowup). -/
+/-- Shared inputs to the append in `buildUnhalves` have disjoint preimages, so one
+child finishes in at most three steps. Internal wires visit only their own child.
+The total bound is `max sLc sRc + 7`. -/
 theorem preExecBound_unhalves_append {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D)
     {outSteps cap app inp lc rc l sl rt sr mL mR sLc sRc B : ℕ} {eL eR : WireExpr}
@@ -1693,41 +1701,28 @@ theorem preExecBound_unhalves_append {D : AugDag} (hD : D.ChildrenEarlier) (hB :
     (hndL : eL.Nondeg) (hfanL : eL.fanout ≤ cap)
     (hndR : eR.Nondeg) (hfanR : eR.fanout ≤ cap)
     (hDisj : ∀ w < inp, eL.preimages w mL = [] ∨ eR.preimages w mR = [])
-    (hNoSubLc : (dagNoSubst D).getD lc false = true)
     (hLc : PreExecBound D K outSteps cap lc sLc) (hRc : PreExecBound D K outSteps cap rc sRc)
     (hLenApp : ∀ fuel w os, app < fuel → fuel ≤ D.nodes.length →
       D.outPreimagesDesc K D.allGates fuel app w = some os → os.length ≤ B)
     (hBcap : B ≤ cap) :
     PreExecBound D K outSteps cap app (max sLc sRc + 7) :=
-  PreExecBound.append_of_budget hD hB hK hxApp hLc (by omega) hLenApp hBcap
-    fun f w u wireCap hl hr hf hwc hw hu hwire => by
+  PreExecBound.append_of_budget hD hB hK hxApp hLc (by omega) hRc (by omega)
+    hLenApp hBcap fun f w wireCap hl hr hf hwc hw hIn => by
       have hwCap : w ≤ wireCap := by omega
-      have right (ks : List PreCont) := hRc f u wireCap ks hr hf hwc (by omega)
-      rcases hwire with ⟨hIn, huEq⟩ | hHigh
-      · subst u
-        rcases hDisj w hIn with heL | heR
-        · refine ⟨3, sRc, by omega, ?_, right⟩
-          intro ks
-          obtain ⟨hnil, run⟩ := preRun_comp_wire_nil hD hB hK hxLc hxSl hndL hfanL
-            hl hf hwCap hIn heL (ks := ks) (outSteps := outSteps)
-          rw [hnil]
-          exact ⟨Nat.zero_le _, run⟩
-        · refine ⟨sLc, 3, by omega, fun ks => hLc f w wireCap ks hl hf hwc hw, ?_⟩
-          intro ks
-          obtain ⟨hnil, run⟩ := preRun_comp_wire_nil hD hB hK hxRc hxSr hndR hfanR
-            hr hf hwCap hIn heR (ks := ks) (outSteps := outSteps)
-          rw [hnil]
-          exact ⟨Nat.zero_le _, run⟩
-      · refine ⟨1, sRc, by omega, ?_, right⟩
+      have right (ks : List PreCont) := hRc f w wireCap ks hr hf hwc hw
+      rcases hDisj w hIn with heL | heR
+      · refine ⟨3, sRc, by omega, ?_, right⟩
         intro ks
-        have hsh : ((dagNoSubst D).getD lc false && decide (D.inputs lc + K.size lc ≤ w)) =
-            true := by
-          simp only [hNoSubLc, Dag.inputs, hxLc, Bool.true_and, decide_eq_true_eq]
-          exact hHigh
-        obtain ⟨hnil, run⟩ := preRunStep_noSubst_short hD hB hK hl (hl.trans_le hf) hwCap hsh
-          (ks := ks) (cap := cap) (outSteps := outSteps)
+        obtain ⟨hnil, run⟩ := preRun_comp_wire_nil hD hB hK hxLc hxSl hndL hfanL
+          hl hf hwCap hIn heL (ks := ks) (outSteps := outSteps)
         rw [hnil]
-        exact ⟨Nat.zero_le _, 1, le_rfl, run⟩
+        exact ⟨Nat.zero_le _, run⟩
+      · refine ⟨sLc, 3, by omega, fun ks => hLc f w wireCap ks hl hf hwc hw, ?_⟩
+        intro ks
+        obtain ⟨hnil, run⟩ := preRun_comp_wire_nil hD hB hK hxRc hxSr hndR hfanR
+          hr hf hwCap hIn heR (ks := ks) (outSteps := outSteps)
+        rw [hnil]
+        exact ⟨Nat.zero_le _, run⟩
 
 /-- Combined per-node bounds: `dagOutSteps`, output-preimage length bound (even for `.subst`
 nodes), and `PreExecBound`. -/
@@ -1840,7 +1835,8 @@ private theorem nodeOk_subst (outSteps cap : ℕ) {i n m : ℕ} {ρ : SubstExpr}
      | succ f =>
        simp only [Dag.outPreimagesDesc, hx] at he
        split_ifs at he
-       · cases he; exact (SubstExpr.length_preimages_le hnd w m).trans (fanout_le_substFanoutPos ρ),
+       · cases he; exact (SubstExpr.length_preimages_le hnd w m).trans (fanout_le_substFanoutPos ρ)
+       · cases he; simp,
    preExecBound_subst hD hB hK hx hnd hfan⟩
 
 private theorem nodeOk_propagate (outSteps cap : ℕ) {i count : ℕ}
@@ -1891,7 +1887,6 @@ private theorem nodeOk_replicate {i n k c osC Bc psC : ℕ}
     | succ f =>
       simp only [Dag.outPreimagesDesc, hx] at he
       split_ifs at he
-      · cases he; simp
       · obtain ⟨xs, hv, rfl⟩ := Option.map_eq_some_iff.mp he
         simpa using hC.preB f (w % n) xs (by omega) (by omega) hv
       · obtain ⟨xs, hv, rfl⟩ := Option.map_eq_some_iff.mp he
@@ -1915,7 +1910,10 @@ private theorem nodeOk_append {i n c d osC osD Bc Bd psC psD : ℕ}
       split at he
       · rename_i left right hleft hright
         cases he
-        have hLc := hC.preB f w left (by omega) (by omega) hleft
+        have hLc : left.length ≤ Bc := by
+          split at hleft
+          · exact hC.preB f w left (by omega) (by omega) hleft
+          · cases hleft; simp
         have hLd : right.length ≤ Bd := by
           split_ifs at hright
           · exact hD'.preB f _ right (by omega) (by omega) hright
@@ -2348,7 +2346,7 @@ private theorem buildUnhalves_ok {a b n r l rt osL osR psL psR : ℕ} {st : DagS
     refine ⟨?_, hLenApp, (preExecBound_unhalves_append hD hB hK h5x h3x h4x h1x h2x
       (DagSort.nondeg_selectExpr _ _ _ _ _) (by rw [fanout_selectExpr]; omega)
       (DagSort.nondeg_selectExpr _ _ _ _ _) (by rw [fanout_selectExpr]; omega)
-      hdisjPre hNSlc hN3.exec hN4.exec hLenApp (by omega)).mono (by omega)⟩
+      hdisjPre hN3.exec hN4.exec hLenApp (by omega)).mono (by omega)⟩
     rw [dagOutSteps_of_getElem? hD h5x]; simp only [dagOutStepsStep]
     have := hN3.outS; have := hN4.outS; omega
   have hN6 := nodeOk_idE hD hB hK outSteps cap h6x (by omega)
@@ -2620,9 +2618,9 @@ by
         Nat.mul_le_mul (by simp [dagBalFuel]) (by have := hN4.outS; omega)
       omega
   have hN6 : NodeOk D K outSteps cap adj (4 * d + 10) 1 1 :=
-    ⟨hOutAdj, preLenBound_of_out (outPreBound_balanced_pos h6x (Nat.two_pow_pos d) hKop hKadj),
+    ⟨hOutAdj, preLenBound_of_out (outPreBound_balanced_pos h6x (Nat.two_pow_pos d) hKadj),
      preExecBound_balanced_pos hD hB hK h6x (Nat.ne_of_gt (Nat.two_pow_pos d))
-       (by split_ifs <;> omega) (hOutAdj.trans (by omega))⟩
+       (by omega) (hOutAdj.trans (by omega))⟩
   have hAGadj : AllGatesTrue D adj := allGates_balanced hD h6x
     (fun h0 => absurd h0 (Nat.ne_of_gt (Nat.two_pow_pos d)))
     (fun h1 w0 hw0 => by

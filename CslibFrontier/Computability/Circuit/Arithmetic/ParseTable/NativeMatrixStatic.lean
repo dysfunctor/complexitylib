@@ -126,7 +126,8 @@ theorem matrix_supplied {K : Type} [Field K] [ScalarIndex K] [Fact p.Prime] {bud
     (rows : Fin (ScalarIndex.size K) → List (Matrix (Fin d) (Fin d) ℕ)) (j : Fin d)
     (hlen : ∀ i, (rows i).length = w)
     (hbound : ∀ i, ∀ m ∈ rows i, ∀ u v, m u v < p)
-    (hred : Reduces (ScalarIndex.scalar (K := K)) rows j p w)
+    (hred : ReducesTo (p := p) (ScalarIndex.scalar (K := K))
+      (fun t => paths (List.ofFn fun i => select (rows i) (t i)).flatten j j) (2 ^ w))
     (hp : Nat.clog 2 p ≤ width) (hw : 0 < w)
     (hb : 9 + 31 * (tableWords rows w width).length ≤ budget) :
     Supplied K matrixCode p w budget := by

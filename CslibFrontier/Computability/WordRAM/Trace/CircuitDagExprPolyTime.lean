@@ -44,7 +44,7 @@ This module defines compact binary/unary encodings for `WireExpr`, `SubstExpr`, 
 `AugNode`, `AugDag`, `DagCache`, `ClockLeaves`, `PrevResult`, and `PredStep`, together with
 polynomial-time helpers and `WireExpr` evaluators:
 
-* binary arithmetic, list deduplication, binary indexing, `listSum_binary`, `dagLocate`,
+* binary arithmetic, list deduplication, binary indexing, `listSum_binary`, `locateBlock`,
   `maxOptList`, `listPrevIdx?`, `argWires`, `dagArity`, and `argSlots`;
 * `WireExpr` constructors, `WireExpr.eval`, `WireExpr.rangeBound`, `WireExpr.inputImage`, and
   capped `wireCandsBounded` / `wirePreimagesBounded`.
@@ -243,14 +243,14 @@ private theorem lowerBound_eq_iterate (S : ℕ → ℕ) (x : ℕ) :
     simp only [decide_eq_true_eq]
     split <;> exact lowerBound_eq_iterate S x fuel _ _ (by omega)
 
-/-- `dagLocate` in polynomial time for any binary polynomial-time prefix-sum function `S`. -/
-theorem dagLocate_polyTime {π : Type} {encP : π ↪ List Bool}
+/-- `locateBlock` in polynomial time for any binary polynomial-time prefix-sum function `S`. -/
+theorem locateBlock_polyTime {π : Type} {encP : π ↪ List Bool}
     {par : γ → π} {k x : γ → ℕ} {S : π → ℕ → ℕ}
     (hpar : ComputableInPolyTime par encIn encP)
     (hk : ComputableInPolyTime k encIn encNat)
     (hx : ComputableInPolyTime x encIn encNat)
     (hS : ComputableInPolyTime (fun p : π × ℕ => S p.1 p.2) (encProd encP encNat) encNat) :
-    ComputableInPolyTime (fun a => dagLocate (S (par a)) (k a) (x a)) encIn encNat := by
+    ComputableInPolyTime (fun a => locateBlock (S (par a)) (k a) (x a)) encIn encNat := by
   have hstep : ComputableInPolyTime
       (fun q : (π × ℕ) × (ℕ × ℕ) => dagSegStep (S q.1.1) q.1.2 q.2)
       (encProd (encProd encP encNat) (encProd encNat encNat)) (encProd encNat encNat) := by
@@ -279,7 +279,7 @@ theorem dagLocate_polyTime {π : Type} {encP : π ↪ List Bool}
       have := Nat.size_le_size h1; have := Nat.size_le_size h2; omega)).1
   refine ((fst encNat encNat).comp hiter).of_enc_eq fun a => ?_
   congr 1
-  simpa only [dagLocate, Function.comp_apply] using
+  simpa only [locateBlock, Function.comp_apply] using
     lowerBound_eq_iterate (S (par a)) (x a) (Nat.log 2 (k a) + 1) 0 (k a - 1) (by
       have := Nat.lt_pow_succ_log_self Nat.one_lt_two (k a); omega)
 

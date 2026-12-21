@@ -127,8 +127,8 @@ private theorem grid_fits {n : ℕ} (a : ℕ → ℝ) (ha : Monotone a)
     (hs : StrictMono (fun i : Fin n => a (i + 1))) :
     ∃ ν, Fits V y z (univ.image (fun i : Fin n => a (i + 1))) ν := by
   classical
-  let F := siteFlag (K := K) y a ha n
-  let G := siteFlag (K := K) z a ha n
+  let F := siteFlag (K := K) y a n ⟨a, ha⟩
+  let G := siteFlag (K := K) z a n ⟨a, ha⟩
   let w := fun p : Fin F.n × Fin G.n => F.pairMass G V.toDimCalculus p.1 p.2
   let p := fun i : Fin F.n × Fin G.n => (gridCutAt a i.1, gridCutAt a i.2)
   have hw (i) : 0 ≤ w i := F.pairMass_nonneg G V.toDimCalculus i.1 i.2
@@ -187,7 +187,7 @@ private theorem grid_fits {n : ℕ} (a : ℕ → ℝ) (ha : Monotone a)
     change μ.real _ = _
     rw [weightedDirac_real w p hw ((clopen_left _).union (clopen_right _)).isClosed.measurableSet]
     rw [filter_congr (fun q _ => (Set.mem_union _ _ _).trans ((hlmem i q).or (hrmem j q)))]
-    exact V.sum_gridMass_either_site y z ha ha i.isLt j.isLt
+    exact V.sum_pairMass_either_site y z ha ha (u := ⟨a, ha⟩) (v := ⟨a, ha⟩) i.isLt j.isLt
 
 private theorem exists_fits_all :
     ∃ ν, ∀ S : Finset ℝ, Fits V y z S ν := by

@@ -79,7 +79,8 @@ private theorem rawFrame_request_length_le {ports f c ext hidden m T : ℕ} (hea
     rawFrame_encoding_length_le head suffix D pub guess hHead hSuffix
   have hTime : (encNat T).length ≤ T :=
     length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self
-  simp only [requestEncoding, length_encProd, encUnary_apply, List.length_replicate]
+  simp only [requestEncoding, framedInput, length_encProd, encUnary_apply,
+    List.length_replicate] at len ⊢
   omega
 
 /-- Packing bounds the metadata and public bits independently of the source of the four ports.

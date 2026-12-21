@@ -7,60 +7,56 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordWords
-public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords.Checked
-import Mathlib.Logic.Equiv.Fin.Basic
-import CslibFrontier.Probability.PMF.Uniform
+public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords
+import CslibFrontier.Foundations.Data.BitString.Block
 
 /-!
-# Raw certificate words from native binary choices
+# Installing a rectangle of six-word parse records
 
-A processor rectangle has six words per record. The fixed native generator samples all
-word bits and packs them directly into the physical certificate rectangle.
+The packed writer places one word at each consecutive address. A processor's certificate
+has `k` records of six words each, in the field order used by the parse-record verifier.
+The flat array and the rectangle carry the same data, including malformed records.
+Installation preserves the rest of memory.
+
+## Main definitions
+
+* `RawCertificate` indexes words by processor, record and field.
+* `certificateEquiv` reindexes consecutive words as a rectangle.
+* `installCertificate` installs that rectangle at a given base address.
+
+## Main results
+
+* `installCertificate_read` computes a field at its row-major address.
 -/
 
 public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.RecordWords
 
-open Cslib.WordRAM Cslib.WordRAM.RegisterTrace.BinaryChoice
-open Cslib.WordRAM.GuessFrame Cslib.Probability
+open Cslib.WordRAM.GuessFrame
 
 /-- One literal bit string per processor, record and record field. -/
 abbrev RawCertificate (p k w : ℕ) := Fin p → Fin k → Fin 6 → BitString w
 
-/-- Row-major order for the consecutive words of the certificate. -/
-def certificateIndex (p k : ℕ) : Fin p × Fin k × Fin 6 ≃ Fin (p * k * 6) :=
-  (Equiv.prodAssoc (Fin p) (Fin k) (Fin 6)).symm.trans
-    ((Equiv.prodCongr finProdFinEquiv (Equiv.refl (Fin 6))).trans finProdFinEquiv)
-
-/-- The offset agrees with the native rectangular record readers. -/
-theorem certificateIndex_val {p k : ℕ} (i : Fin p) (j : Fin k) (f : Fin 6) :
-    (certificateIndex p k (i, j, f)).val = i.val * (6 * k) + 6 * j.val + f.val := by
-  simp only [certificateIndex, Equiv.trans_apply, Equiv.prodAssoc_symm_apply, Equiv.prodCongr_apply,
-    Prod.map_apply, Equiv.refl_apply, finProdFinEquiv, Equiv.coe_fn_mk]
-  ring
-
 /-- The rectangle and the flat packer's word array carry precisely the same raw certificates. -/
 def certificateEquiv (p k w : ℕ) : (Fin (p * k * 6) → BitString w) ≃ RawCertificate p k w :=
-  ((certificateIndex p k).symm.arrowCongr (Equiv.refl (BitString w))).trans
-    ((Equiv.curry _ _ _).trans ((Equiv.refl (Fin p)).arrowCongr (Equiv.curry _ _ _)))
+  BitString.blocksEquiv.trans BitString.blocksEquiv
 
 /-- The packed physical memory of a particular rectangular bit certificate. -/
 @[expose] def installCertificate {p k w : ℕ} (mem : ℕ → ℕ) (base : ℕ)
     (z : RawCertificate p k w) : ℕ → ℕ :=
   PackedWords.install mem base ((certificateEquiv p k w).symm z)
 
-/-- Each six-word field is read by `RecordWords.decode` in `BitString.equivFin` order. -/
+/-- Read one of the six fields as the natural number represented by its bits. -/
 theorem installCertificate_read {p k w : ℕ} (mem : ℕ → ℕ) (base : ℕ) (z : RawCertificate p k w)
     (i : Fin p) (j : Fin k) (f : Fin 6) :
     installCertificate mem base z (base + i.val * (6 * k) + 6 * j.val + f.val) =
       (BitString.equivFin w (z i j f)).val := by
-  let t := certificateIndex p k (i, j, f)
-  have h : base + i.val * (6 * k) + 6 * j.val + f.val = base + t.val := by
-    rw [show t.val = _ from certificateIndex_val i j f]
-    omega
-  rw [h, installCertificate, PackedWords.install_read]
+  have offset : base + i.val * (6 * k) + 6 * j.val + f.val =
+      base + (finProdFinEquiv (finProdFinEquiv (i, j), f)).val := by
+    simp only [finProdFinEquiv_apply_val]
+    ring
+  rw [offset, installCertificate, PackedWords.install_read]
   change (BitString.equivFin w (certificateEquiv p k w ((certificateEquiv p k w).symm z)
     i j f)).val = _
   rw [Equiv.apply_symm_apply]

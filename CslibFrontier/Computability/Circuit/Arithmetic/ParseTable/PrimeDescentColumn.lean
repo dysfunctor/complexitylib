@@ -7,8 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CharTwoColumnResources
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CharTwoColumnResources
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedColumnResources
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedBorderColumn
 
 /-! # Bit budget for the prime chosen by characteristic-zero descent -/
 

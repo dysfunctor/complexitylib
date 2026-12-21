@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.DegreeComponentBorder
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalSeed
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalScales
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalProcessor

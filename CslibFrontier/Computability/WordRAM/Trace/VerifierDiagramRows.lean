@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.NativeRectangleTerminal
-public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagram
+public import CslibFrontier.Computability.WordRAM.Trace.VerifierExteriorSpec
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleBoundary
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleDiagram
@@ -173,9 +173,9 @@ private theorem boundary_not_linked {count : ℕ} (hn : 4096 ≤ n)
       exact hq i ((checkerBoundary C checker processor src n R (by omega) hh).injective
         ((liftSlots hR).injective hj)).symm
     · have hrow := (checkerBoundary C checker processor src n R (by omega) hh q).1.isLt
-      have hb := (finalStreamBounds C checker processor n N.consumers count hn hh hp pins i).2.1
+      have hb := (finalStreamLink_bounds C checker processor n count hn hh hp pins i).2.1
       have hpos := congrArg (fun s : LinkerWords.Slot R n => s.1.val) hj
-      change (finalStreamLink C checker processor n N.consumers count (by omega) hh pins
+      change (finalStreamLink C checker processor n count (by omega) hh pins
         i).privateProcessor = (checkerBoundary C checker processor src n R (by omega) hh
           q).1.val at hpos
       exact hrow.not_ge (hpos ▸ hb)

@@ -53,10 +53,10 @@ MAX_ADVISORY_CHARS, MAX_AUDIT_PACKET_CHARS, MAX_TACTICS_CHARS = 12_000, 18_000, 
 _MANAGED_MCP_DIRS = {"darwin": "/Library/Application Support/ClaudeCode", "win32": r"C:\Program Files\ClaudeCode"}
 _FORBIDDEN_SYMLINK_PREFIXES: tuple[str, ...] = (
     "CslibFrontier/", "CslibFrontierResults/", "CslibFrontierTests/",
-    "scripts/", "policy/", "manual/", "results/",
+    "bib/", "scripts/", "policy/", "manual/", "results/",
 )
 _FORBIDDEN_SYMLINK_EXACT: frozenset[str] = frozenset({
-    "references.bib", "AGENTS.md", "CslibFrontier", "CslibFrontierResults",
+    "references.bib", "bib", "AGENTS.md", "CslibFrontier", "CslibFrontierResults",
     "CslibFrontierTests", "scripts", "policy",
     "manual", "results",
 })
@@ -119,6 +119,9 @@ def _clean_git_env() -> dict[str, str]:
     env = {
         "PATH": os.environ.get("PATH", ""), "LANG": os.environ.get("LANG", "C.UTF-8"),
         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0",
+        "GIT_CONFIG_COUNT": "2",
+        "GIT_CONFIG_KEY_0": "gc.auto", "GIT_CONFIG_VALUE_0": "0",
+        "GIT_CONFIG_KEY_1": "maintenance.auto", "GIT_CONFIG_VALUE_1": "false",
     }
     if os.environ.get("HOME"):
         env["HOME"] = os.environ["HOME"]

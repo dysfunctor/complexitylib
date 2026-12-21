@@ -49,8 +49,8 @@ theorem motifArc_at_eq {out' : ℕ} {B' : Level (n * 2 ^ tagBits (2 ^ j)) out' r
     (other : ShrinkVertexStep A B')
     (t : Fin (bundleCount n j r * (3 * quarter (2 ^ j)))) :
     step.motifArc (step.motifAt t) = other.motifArc (other.motifAt t) := by
-  obtain ⟨G, canon, comm, old, first, route⟩ := step
-  obtain ⟨H, same, comm', old', first', route'⟩ := other
+  obtain ⟨G, canon, first, route⟩ := step
+  obtain ⟨H, same, first', route'⟩ := other
   subst G
   subst H
   rfl

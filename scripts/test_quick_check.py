@@ -118,6 +118,17 @@ class QuickCheckTests(unittest.TestCase):
         with self.assertRaisesRegex(quick.FullCheck, "existing bibliography"):
             self.plan()
         self.write("references.bib", "@book{Existing,\n}\n")
+        self.write("bib/crypto.bib", "@article{ShardAdded,\n}\n")
+        shard_plan = self.plan()
+        self.assertTrue(any("--config-only" in command for _, command in shard_plan.checks))
+        self.assertTrue(any("--check-metadata" in command for _, command in shard_plan.checks))
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("Demo/Base.lean", "def value := 3\n")
+        self.write("bib/crypto.bib", "@article{ShardEdited,\n}\n")
+        with self.assertRaisesRegex(quick.FullCheck, "existing bibliography"):
+            self.plan()
+        self.write("bib/crypto.bib", "@article{ShardAdded,\n}\n")
         (self.root / "results/link.md").symlink_to(self.root / "Demo/Base.lean")
         with self.assertRaisesRegex(quick.FullCheck, "symlinked"):
             self.plan()
@@ -1960,7 +1971,7 @@ class RepositoryLayoutTests(unittest.TestCase):
 
     def test_repository_libraries_are_in_quick_scope(self):
         # A layout regression silently forced the full check in #1729.
-        self.assertEqual(self.aggregates, {"CslibFrontier"})
+        self.assertEqual(self.aggregates, set())
         self.assertEqual(self.roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"})
         for name in ("CslibFrontierResults.Registry", "CslibFrontierTests.Axioms",
                      "CslibFrontier.Languages.SQL.Query", "CslibFrontierTests.KiCad.NetlistSubckt"):
@@ -1985,8 +1996,10 @@ class RepositoryLayoutTests(unittest.TestCase):
         with patch.object(quick.subprocess, "run") as run:
             run.return_value.returncode = 0
             self.assertEqual(quick._run_full_lake_lint(REPO), 0)
-        self.assertEqual([c.args[0] for c in run.call_args_list],
-                         [["lake", "lint"], ["lake", "lint", "--", registry]])
+        self.assertEqual(
+            [c.args[0] for c in run.call_args_list],
+            [[quick.sys.executable, "-B", str(REPO / "scripts" / "run_linter.py")]],
+        )
 
     def test_repository_executables_have_no_unindexed_local_helpers(self):
         # An unindexed local helper in a repository executable disables `--focused` deferral of

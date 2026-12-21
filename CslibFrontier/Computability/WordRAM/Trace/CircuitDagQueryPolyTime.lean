@@ -32,6 +32,7 @@ The inverse query for a list of possible outputs is in `CircuitDagPrePolyTime`.
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime
 
+open Cslib.Algorithms.Lean
 open Circuits Circuits.Boolean
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 open Cslib.WordRAM.RegisterTrace.Compiler
@@ -42,7 +43,7 @@ private theorem lookup_eq_locate {α : Type*} (pref : ℕ → ℕ) (k i : ℕ)
     (read : ℕ → ℕ → Option α) :
     DagCodeFamily.lookup pref k i read =
       if i < pref k then
-        let j := dagLocate pref k i
+        let j := locateBlock pref k i
         read j (i - pref j)
       else none := rfl
 
@@ -295,33 +296,34 @@ theorem memberAritySum_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   augFamily_aritySum_polyTime hfam hm
 
 @[local fun_prop]
-theorem dagLocate_memberAritySum_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+theorem locateBlock_memberAritySum_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {fam : γ → AugFamily} {m k : γ → ℕ}
     (hfam : ComputableInPolyTime fam encIn eAugFamily)
     (hm : ComputableInPolyTime m encIn encNat)
     (hk : ComputableInPolyTime k encIn encNat) :
-    ComputableInPolyTime (fun x => dagLocate (memberAritySum (fam x)) (m x) (k x)) encIn encNat :=
-  dagLocate_polyTime hfam hm hk
+    ComputableInPolyTime (fun x => locateBlock (memberAritySum (fam x)) (m x) (k x)) encIn encNat :=
+  locateBlock_polyTime hfam hm hk
     (augFamily_aritySum_polyTime (fst eAugFamily encNat) (snd eAugFamily encNat))
 
 @[local fun_prop]
-theorem dagLocate_memberOutputSum_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+theorem locateBlock_memberOutputSum_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {fam : γ → AugFamily} {k o : γ → ℕ}
     (hfam : ComputableInPolyTime fam encIn eAugFamily)
     (hk : ComputableInPolyTime k encIn encNat)
     (ho : ComputableInPolyTime o encIn encNat) :
-    ComputableInPolyTime (fun x => dagLocate (memberOutputSum (fam x)) (k x) (o x)) encIn encNat :=
-  dagLocate_polyTime hfam hk ho
+    ComputableInPolyTime (fun x => locateBlock (memberOutputSum (fam x)) (k x) (o x))
+      encIn encNat :=
+  locateBlock_polyTime hfam hk ho
     (augFamily_outputSum_polyTime (fst eAugFamily encNat) (snd eAugFamily encNat))
 
 @[local fun_prop]
-theorem dagLocate_memberSizeSum_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+theorem locateBlock_memberSizeSum_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {fam : γ → AugFamily} {k g : γ → ℕ}
     (hfam : ComputableInPolyTime fam encIn eAugFamily)
     (hk : ComputableInPolyTime k encIn encNat)
     (hg : ComputableInPolyTime g encIn encNat) :
-    ComputableInPolyTime (fun x => dagLocate (memberSizeSum (fam x)) (k x) (g x)) encIn encNat :=
-  dagLocate_polyTime hfam hk hg
+    ComputableInPolyTime (fun x => locateBlock (memberSizeSum (fam x)) (k x) (g x)) encIn encNat :=
+  locateBlock_polyTime hfam hk hg
     (augFamily_sizeSum_polyTime (fst eAugFamily encNat) (snd eAugFamily encNat))
 
 @[local fun_prop]
@@ -722,7 +724,7 @@ private def argDescStep (par : AugDag × DagCache) (st : ArgState) : ArgState :=
     | some (.subst ..) => .inr none
     | some (.pi _ m fam) =>
       if k < memberAritySum fam m then
-        let t := dagLocate (memberAritySum fam) m k
+        let t := locateBlock (memberAritySum fam) m k
         .inr (((argSlots (DagCodeFamily.member fam t).1)[k - memberAritySum fam t]?).map
           (dagSlotShift (gOff + memberSizeSum fam t)))
       else .inr none
@@ -945,7 +947,7 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
           | pi n m fam =>
             dsimp only at hfields ⊢
             split_ifs with hpi
-            · set t := dagLocate (memberAritySum fam) m k'
+            · set t := locateBlock (memberAritySum fam) m k'
               have htle : t ≤ m :=
                 (Cslib.Algorithms.Lean.lowerBound_bounds _ 0 (m - 1)).2.trans
                   (max_le (Nat.zero_le _) (Nat.sub_le ..))
@@ -1426,7 +1428,7 @@ def outRunStep (par : (AugDag × DagCache) × ℕ) (st : OutState) : OutState :=
           if o < m then outRetWire wireCap (dagSubstWire n (ρ.eval o)) ks else .ret none []
         | some (.pi n k fam) =>
           if o < memberOutputSum fam k then
-            let t := dagLocate (memberOutputSum fam) k o
+            let t := locateBlock (memberOutputSum fam) k o
             outRetOpt wireCap
               (((DagCodeFamily.member fam t).2[o - memberOutputSum fam t]?).map
                 (Circuit.shiftCodeWire n (memberSizeSum fam t))) ks
@@ -2454,7 +2456,7 @@ def gateDescStep (par : AugDag × DagCache) (st : GateDescState) : GateDescState
     | some (.propagate ..) => .inr (some (i, 0, g), ks)
     | some (.pi n k fam) =>
       if g < memberSizeSum fam k then
-        let t := dagLocate (memberSizeSum fam) k g
+        let t := locateBlock (memberSizeSum fam) k g
         .inr (some (i, t, g - memberSizeSum fam t), .shift n (memberSizeSum fam t) :: ks)
       else .inr (none, [])
     | some (.comp n d c) =>
@@ -2764,7 +2766,7 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
       rw [hnd] at hx hSteps
       by_cases hpi : g < memberSizeSum fam k
       · simp only [gateDescStep, hx, hpi, ↓reduceIte, gateDescStep_inr]
-        let t := dagLocate (memberSizeSum fam) k g
+        let t := locateBlock (memberSizeSum fam) k g
         refine GateDescResult.returned hD hB hK hi hInpSizeCap
           (Circuit.shiftCodeWire n (memberSizeSum fam t)) ?_ ?_
         · simp only [Dag.gateDesc, gateLeafLookup, hx, DagCodeFamily.gateAt, lookup_eq_locate,
@@ -3176,7 +3178,7 @@ private theorem gateDescStep_ok (D : AugDag) (K : DagCache) {L U B : ℕ}
           · have hmsEq : memberSizeSum fam =
                 dagPrefix (fun c => c.1.length) (DagCodeFamily.member fam) :=
               funext (DagCodeFamilySums.memberSizeSum_eq fam)
-            have hloc := dagLocate_spec
+            have hloc := locateBlock_spec
               (S := dagPrefix (fun c => c.1.length) (DagCodeFamily.member fam)) (by rwa [← hmsEq])
               (Nat.zero_le _)
             rw [← hmsEq] at hloc

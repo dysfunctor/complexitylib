@@ -61,7 +61,9 @@ theorem signed_diagonal_of_charZero_ports (hp : PartyTensor.HasPorts (AlgebraicC
     (CompressorMatrix.table A wc) j (fun i => powers_length _ _)
     (fun i _ hm => powers_lt (A i) wc hm) ?_ hbits hw ?_⟩
   · -- A diagonal entry of the matrix identity recovers the integer count.
-    change Reduces C.scalar (CompressorMatrix.table A wc) j p wc
+    change ReducesTo (p := p) C.scalar
+      (fun t => paths (List.ofFn fun i => select (CompressorMatrix.table A wc i) (t i)).flatten
+        j j) (2 ^ wc)
     intro ι _ w t k ht hk
     simp_rw [paths_eq A wc _ (ht _) j j]
     have heq := congrArg (fun X : Matrix (Fin d) (Fin d) (ZMod p) => X j j) (hA ι w t k hk)

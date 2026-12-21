@@ -313,11 +313,10 @@ theorem addressTally_exec (xs : List (Param m s n)) (src dst base : ℕ) (mem : 
       simp only [x, addressTallyInput, tallyBank, Fin.addCases_right]
       rfl
     · rfl
-  have hcur : Fits w (dst + xs.length) := hfit.of_le (by omega)
   have hstart (j : ℕ) (hj : j < counterSpan m s n) : a.mem (base + j) = 0 :=
     (hstream _ (Or.inr (by omega))).trans (hzero j hj)
   obtain ⟨c, hc, hhist, hcountframe⟩ :=
-    packed_histogram_exec xs dst base a.mem hdst hcur haddr hstart hfit
+    packed_histogram_exec xs dst base a.mem hdst haddr hstart hfit
   rw [← hr] at hc
   refine ⟨c.extend tallyBank b, (hrun.seq (hc.rename (Fin.natAdd_injective 6 17)).within).mono
     (by omega), hhist, fun i hi => ?_, fun j hj₁ hj₂ => ?_⟩

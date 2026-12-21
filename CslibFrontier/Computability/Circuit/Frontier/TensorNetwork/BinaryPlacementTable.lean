@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.CountingSort
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexPlacement
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshPlacement
 public import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.NodupEquivFin
 

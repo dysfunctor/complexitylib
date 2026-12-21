@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalBorder
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedBorderColumn
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeFixedTallyCartier
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalCoefficient

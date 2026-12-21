@@ -158,12 +158,12 @@ the consumer layout and `v = a + C.size + pins i` the output vertex, the source 
 incidence of `v` in checker row `v / (n / 24)`, and the target is payload bit `(i mod (n / 8))`
 of private processor `V ⌈/⌉ (n / 24) + i / (n / 8)`. -/
 theorem finalStreamLink_fields {a o : ℕ} (c : Circuit signature a o) (checker processor : Desc)
-    (width base count : ℕ) (hn : 24 ≤ width)
+    (width count : ℕ) (hn : 24 ≤ width)
     (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ width)
     (pins : Fin (count * (width / 8)) → Fin o) (i : Fin (count * (width / 8))) :
-    let V := (consumerLayout c base).wireCount + (consumerLayout c base).count
+    let V := checkerVertexCount c
     let v := a + c.size + (pins i).val
-    let e := finalStreamLink c checker processor width base count hn hh pins i
+    let e := finalStreamLink c checker processor width count hn hh pins i
     e.sourceProcessor = v / (width / 24) ∧
       e.sourceSlot = (delimit (eDesc checker)).length + 12 * (v % (width / 24)) + 9 + 1 ∧
       e.privateProcessor = V ⌈/⌉ (width / 24) + (finProdFinEquiv.symm i).1.val ∧

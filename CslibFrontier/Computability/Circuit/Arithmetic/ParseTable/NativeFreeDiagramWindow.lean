@@ -31,7 +31,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.PairSweep
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepCircuit
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepMatching
 import all CslibFrontier.Computability.WordRAM.Trace.TerminalFanoutPorts
-import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagram
+import all CslibFrontier.Computability.WordRAM.Trace.VerifierExteriorSpec
 import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramRows
 
 /-!
@@ -998,7 +998,7 @@ theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.Add
       dsimp only [F, augmentedFreeDiagramComputable, pinnedDiagram, rectangleDiagram, id_eq]
       exact appendEndpoints_right ..
     rw [hFend]
-    have hfld := finalStreamLink_fields C checker processor n N.consumers
+    have hfld := finalStreamLink_fields C checker processor n
       (processorCount (w + 1) n t) (by omega) hh (augmentedReadOutputIndex r (w + 1) n t) iFin
     by_cases hep : (a / 2) % 2 = 0
     · rw [ite_eq_left hep, show u.2 = 0 from Fin.ext hep]

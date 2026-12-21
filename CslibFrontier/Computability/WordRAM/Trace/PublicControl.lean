@@ -11,10 +11,8 @@ public import CslibFrontier.Computability.WordRAM.Trace.ExactArithmetic
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 
 /-!
@@ -24,6 +22,24 @@ A fixed-width circuit reads a decoded instruction, the register file and the pub
 binary-choice and load slots. Its effect identifies the next control action, memory
 address and value, or job command. The register-arithmetic action uses the checked
 arithmetic circuit. The other actions route words or advance the program counter.
+
+## Main definitions
+
+* `Packet` records the action and three word operands. `dispatch` selects an action and
+  `Packet.event` reads it back as a transition, probe and command.
+* `runTape` computes the packet bits from a row of input bits.
+* `Family` packages uniform control circuits. `joint` combines one with a register ALU.
+* `compiledEvent` reads the outputs of the joint circuit for a single step.
+  `verifyCompiled` uses those events and the existing memory sorter.
+
+## Main results
+
+* `event_packet` identifies the native event given the correct register-only arithmetic.
+* `run_fields` recovers the packet from an encoded row without requiring a program.
+* `exists_family` constructs control circuits from the polynomial-time evaluator.
+* `compiledEvent_eq` assumes registers and the fetched operands fit their buses.
+* `verifyCompiled_eq` and `sum_verifyCompiled` transfer the checked paths and their
+  weighted sum under the corresponding program and state bounds.
 
 ## References
 
@@ -50,9 +66,11 @@ structure Packet where
   b : ℕ
   /-- Third operand. -/
   c : ℕ
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
-private def dispatch {α : Type} (out : ℕ → ℕ → ℕ → ℕ → α)
+/-- Dispatch a decoded instruction to an action and three operands. The continuation
+can either construct a packet or serialize it for the tape evaluator. -/
+@[expose] def dispatch {α : Type*} (out : ℕ → ℕ → ℕ → ℕ → α)
     (tag d target left right : ℕ) (bit : Bool) (claim : ℕ) : α :=
   if tag ≠ 14 ∧ claim ≠ 0 then out 0 0 0 0
   else if tag ≠ 20 ∧ bit then out 0 0 0 0
@@ -71,22 +89,22 @@ private def dispatch {α : Type} (out : ℕ → ℕ → ℕ → ℕ → α)
   else if tag = 23 then out 12 0 0 0 else out 2 0 0 0
 
 /-- Resolve the control action using the register words actually selected by operands A and B. -/
-def packet (f : Uniform.Record) (left right : ℕ) (bit : Bool) (claim : ℕ) : Packet :=
+@[expose] def packet (f : Uniform.Record) (left right : ℕ) (bit : Bool) (claim : ℕ) : Packet :=
   dispatch Packet.mk f.opcode f.first f.third left right bit claim
 
 /-- Decode the action as a native transition and its probe and job command. The arithmetic
 result is used only when the fetched opcode selects the checked arithmetic datapath. -/
 @[expose] def Packet.event {r : ℕ} (e : Packet) (s : Registers r) (arith : Result r) :
     Option (Event r) :=
-  let advance := fun cmds ps => some (Event.mk (.next ⟨s.pc + 1,s.regs⟩) ps cmds)
+  let advance := fun cmds ps => some (Event.mk (.next ⟨s.pc + 1, s.regs⟩) ps cmds)
   let put := fun d v ps => if hd : d < r then some (Event.mk
-    (.next ⟨s.pc + 1,Function.update s.regs ⟨d,hd⟩ v⟩) ps []) else none
+    (.next ⟨s.pc + 1, Function.update s.regs ⟨d, hd⟩ v⟩) ps []) else none
   match e.mode with
-  | 1 => some ⟨arith,[],[]⟩
-  | 2 => some ⟨.fault,[],[]⟩
+  | 1 => some ⟨arith, [], []⟩
+  | 2 => some ⟨.fault, [], []⟩
   | 3 => advance [] []
-  | 4 => some ⟨.halt e.a,[],[]⟩
-  | 5 => some ⟨.next ⟨e.a,s.regs⟩,[],[]⟩
+  | 4 => some ⟨.halt e.a, [], []⟩
+  | 5 => some ⟨.next ⟨e.a, s.regs⟩, [], []⟩
   | 6 => put e.a e.c [.read e.b e.c]
   | 7 => put e.a e.b []
   | 8 => advance [] [.write e.a e.b]
@@ -97,7 +115,7 @@ result is used only when the fetched opcode selects the checked arithmetic datap
   | _ => none
 
 /-- Read the operand register when its number belongs to the register file. -/
-@[expose] def register (s : Registers r) (i : ℕ) : ℕ := if h : i < r then s.regs ⟨i,h⟩ else 0
+@[expose] def register (s : Registers r) (i : ℕ) : ℕ := if h : i < r then s.regs ⟨i, h⟩ else 0
 
 private theorem register_at (s : Registers r) (i : Fin r) : register s i.val = s.regs i := by
   simp [register, i.isLt]
@@ -159,11 +177,12 @@ theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers 
             simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp,
               Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, hq,
               register_at, hc, tick, step, Registers.attach, forget]
-      | rand _ a =>
+      | rand d a =>
         have hfit (h : s.regs a = 1) : Fits w 1 := h ▸ hs a
         cases bit <;> by_cases hq : q.val = 0 <;> by_cases hc : s.regs a = 1 <;>
           simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp, Instruction.erase,
-            packet, fields, Uniform.record, dispatch, Packet.event, hq, register_at, hc, hs, hfit]
+            packet, fields, Uniform.record, dispatch, Packet.event, hq, register_at, hc, hs, hfit,
+            d.isLt]
       | op o =>
         rcases o with ⟨_, _⟩ | ⟨_, _⟩ | ⟨⟨⟩ | _, _, _⟩ | ⟨_, _⟩ | ⟨_, _⟩
         all_goals
@@ -175,7 +194,7 @@ theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers 
 
 /-- Encode the four-bit action and its three word operands. One spare operand bit
 represents the choice value even at zero word width. -/
-def pack (w mode a b c : ℕ) : List Bool :=
+private def pack (w mode a b c : ℕ) : List Bool :=
   BitString.lowBits 4 mode ++ (BitString.lowBits (w + 1) a ++
     (BitString.lowBits (w + 1) b ++ BitString.lowBits (w + 1) c))
 
@@ -199,7 +218,7 @@ theorem unpack_bounds (w : ℕ) (bits : BitString (4 + ((w + 1) + ((w + 1) + (w 
 
 private theorem unpack_pack (w m a b c : ℕ) (hm : m < 16) (ha : Fits (w + 1) a)
     (hb : Fits (w + 1) b) (hc : Fits (w + 1) c) :
-    unpack w (pack w m a b c) = ⟨m,a,b,c⟩ := by
+    unpack w (pack w m a b c) = ⟨m, a, b, c⟩ := by
   simp (disch := simp) only [unpack, pack, List.take_left', List.drop_left',
     ofBits_lowBits (show m < 2 ^ 4 from hm), ofBits_lowBits ha, ofBits_lowBits hb,
     ofBits_lowBits hc]
@@ -234,7 +253,8 @@ private theorem pack_poly {α : Type} {enc : α ↪ List Bool} {w m a b c : α �
     (ha : ComputableInPolyTime a enc encNat) (hb : ComputableInPolyTime b enc encNat)
     (hc : ComputableInPolyTime c enc encNat) :
     ComputableInPolyTime (fun x => pack (w x) (m x) (a x) (b x) (c x)) enc encBits := by
-  unfold pack; fun_prop
+  unfold pack
+  fun_prop
 
 private theorem dispatch_poly {α : Type} {enc : α ↪ List Bool} {w t d c a b q : α → ℕ}
     {bit : α → Bool} (hw : ComputableInPolyTime w enc encUnary)
@@ -268,27 +288,28 @@ theorem runTape_poly :
     (ExactArithmetic.readReg_poly hr hw ha hregs) (bitsGetDWithInput hs hw false)
     (bitsToNat.comp (bitsTakeWithInput hs hw))
 
-
 /-- Reading any register index from the tape agrees with register selection,
 including the default zero outside the register file. -/
 theorem readReg_total {r w : ℕ} (pc : ℕ) (regs : BitString (r * w)) (i : ℕ) :
-    ExactArithmetic.readReg r w i (List.ofFn regs) = register ⟨pc,regWords regs⟩ i := by
+    ExactArithmetic.readReg r w i (List.ofFn regs) = register ⟨pc, regWords regs⟩ i := by
   by_cases hi : i < r
-  · simpa [register, hi] using ExactArithmetic.readReg_ofFn regs (⟨i,hi⟩ : Fin r)
+  · simpa [register, hi] using ExactArithmetic.readReg_ofFn regs (⟨i, hi⟩ : Fin r)
   · have hd : (List.ofFn regs).drop (r * w) = [] := List.drop_eq_nil_of_le (by simp)
     simp [ExactArithmetic.readReg, Nat.min_eq_left (by omega : r ≤ i), hd, register, hi, ofBits]
 
-private theorem run_fields {r w : ℕ} (pc : ℕ) (regs : BitString (r * w)) (f : Uniform.Record)
+/-- Decoding the evaluator output gives exactly the action packet for the encoded fields,
+register bits, choice and claimed load. The fields need only fit the physical row. -/
+theorem run_fields {r w : ℕ} (pc : ℕ) (regs : BitString (r * w)) (f : Uniform.Record)
     (ho : f.opcode < 32) (bit : Bool) (q : Fin (2 ^ w)) (hd : Fits w f.first)
     (hi : Fits w f.second) (hc : Fits w f.third) :
     unpack w (runTape r w (List.ofFn (encodeInputs (decoded w f) regs bit
       ((BitString.equivFin w).symm q)))) =
-      packet f (register ⟨pc,regWords regs⟩ f.first) (register ⟨pc,regWords regs⟩ f.second) bit
+      packet f (register ⟨pc, regWords regs⟩ f.first) (register ⟨pc, regWords regs⟩ f.second) bit
         q.val := by
   have hend (bits : BitString w) :
       (List.ofFn bits ++ [bit]).getD w false = bit := by
     simp [List.getD_eq_getElem?_getD]
-  have hreg := fits_register (w := w) ⟨pc,regWords regs⟩
+  have hreg := fits_register (w := w) ⟨pc, regWords regs⟩
     (fits_regWords regs)
   have hone : List.ofFn (fun _ : Fin 1 => bit) = [bit] := by simp [List.ofFn_succ]
   simp (disch := simp) only [runTape, encodeInputs, List.ofFn_fin_append,
@@ -337,32 +358,33 @@ theorem Family.event_row (family : Family) (alu : ExactArithmetic.Family) {r w :
     (p : List (Instruction .exact r))
     (pc : ℕ) (regs : BitString (r * w)) (bit : Bool) (q : Fin (2 ^ w)) :
     let f := fields p[pc]?
-    let s : Registers r := ⟨pc,regWords regs⟩
+    let s : Registers r := ⟨pc, regWords regs⟩
     Fits w f.first → Fits w f.second → Fits w f.third →
     let row := encodeInputs (decoded w f) regs bit ((BitString.equivFin w).symm q)
     let out := unpack w (List.ofFn ((family.circuitry r w).eval interpretation row))
     let regsOut := (alu.circuitry r w).eval interpretation (Fin.append (decoded w f) regs)
     out.event s (forget (writeOutcome regsOut pc (fun _ => q.val))) =
-      nativeEvent w p s (bit,q) := by
+      nativeEvent w p s (bit, q) := by
   intro f s hd hi hc
   dsimp only
   rw [family.correct, run_fields pc regs f (fields_opcode_lt _) bit q hd hi hc]
-  apply event_packet w p s (bit,q) (fits_regWords regs)
+  apply event_packet w p s (bit, q) (fits_regWords regs)
   intro o ho hp
   have hpc : p[pc]? = some (.native (.op o)) := hp
-  have he : (erase p)[pc]? = some (.op o) := by rw [getElem?_erase,hpc]; rfl
+  have he : (erase p)[pc]? = some (.op o) := by rw [getElem?_erase, hpc]; rfl
   dsimp only [f] at hd hi hc ⊢
   rw [hpc] at hd hi hc ⊢
   exact congrArg forget
     (ExactArithmetic.step_row (alu.correct r w) (erase p) pc regs (fun _ => q.val) o ho he hd hi
       hc).symm
 
-private def aluPins (r w : ℕ) : Fin (aluWidth w + r * w) →
+/-- Project the instruction and register inputs of a joint row onto the arithmetic circuit. -/
+@[expose] def aluPins (r w : ℕ) : Fin (aluWidth w + r * w) →
     Fin (aluWidth w + (r * w + (w + 1))) :=
   Fin.addCases (Fin.castAdd _) (fun i => Fin.natAdd _ (Fin.castAdd _ i))
 
 /-- Join the control packet and the checked arithmetic register outputs on the same row. -/
-def joint (family : Family) (alu : ExactArithmetic.Family) (r w : ℕ) :
+@[expose] def joint (family : Family) (alu : ExactArithmetic.Family) (r w : ℕ) :
     Circuit signature (aluWidth w + (r * w + (w + 1)))
       ((4 + ((w + 1) + ((w + 1) + (w + 1)))) + (r * w + 1)) :=
   (family.circuitry r w).append ((alu.circuitry r w).comp (Circuit.wiring signature (aluPins r w)))
@@ -401,8 +423,8 @@ theorem event_joint (family : Family) (alu : ExactArithmetic.Family) {r w : ℕ}
     let f := fields p[pc]?
     Fits w f.first → Fits w f.second → Fits w f.third →
     let row := encodeInputs (decoded w f) regs bit ((BitString.equivFin w).symm q)
-    outputEvent ⟨pc,regWords regs⟩ q ((joint family alu r w).eval interpretation row) =
-      nativeEvent w p ⟨pc,regWords regs⟩ (bit,q) := by
+    outputEvent ⟨pc, regWords regs⟩ q ((joint family alu r w).eval interpretation row) =
+      nativeEvent w p ⟨pc, regWords regs⟩ (bit, q) := by
   intro f ha hb hc
   simpa only [outputEvent, eval_joint, Fin.append_left, Fin.append_right] using
     family.event_row alu p pc regs bit q ha hb hc

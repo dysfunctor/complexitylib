@@ -18,16 +18,19 @@ resource bound: the encoding and cost convention are part of the theorem.
 
 | Task | Route |
 |---|---|
+| Onboard a checkout and verify a warm build in `<60s` | [60-second quickstart](quickstart.md) |
 | Build, inspect and change a first client | [Get started](workflows/getting-started.md) |
 | Use the library in another Lean project | [Add a pinned dependency](workflows/getting-started.md#use-cslib-frontier-from-your-own-project) |
 | State a model and resource contract | [Choose a model](workflows/choosing-models.md) |
 | Look up the canonical definition, starter test, or `simp`/`grind` set for a domain | [Canonical spines](canonical-spines.md) |
+| Browse verified headline results and golden-path refactoring exemplars | [Crown jewels and golden-path exemplars](canonical-spines.md#crown-jewels-and-golden-path-exemplars) |
 | Compose deterministic certificates or prove P/NP membership | [Deterministic workflows](workflows/deterministic-workflows.md) |
 | Write randomized or oracle programs and prove efficiency | [Probabilistic workflows](workflows/probabilistic-workflows.md) |
 | Audit a UC security claim, its TCB and model deviations | [Audit a UC security claim](workflows/uc-tcb-audit.md) |
 | Locate a theorem and check its assumptions | [Find results](workflows/finding-results.md) |
 | Understand a failed proof or build | [Troubleshoot](workflows/troubleshooting.md) |
 | Prepare, validate and review a change | [Contribute and review](workflows/contributing.md) |
+| Run the one-page pre-push and cold-review quality gate | [Preflight checklist](preflight-checklist.md) |
 | Look up a command or term | [Commands and vocabulary](COMMANDS.md) |
 | Coordinate implementation and review | [Participant and reviewer procedures](workflows/agent-operations.md) |
 | Direct agents as their human operator | [Agent Operator's Manual](AGENT_OPERATORS.md) |

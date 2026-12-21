@@ -120,7 +120,7 @@ theorem free_traceCount_eq {w s n k p links free : ℕ} (F : FreeDiagram p n lin
       {ab : BitString (links + free) × RawCertificate p k w //
         Matches (rawWords ab.2) (F.word ab.1) ν ↔ wanted = true} :=
   traceCount_eq_of_install ν mem src clock F.word F.endpointSlot (F.install _ mem)
-    (F.install_injective _ mem) hp hc hstride hs hn hq hmem hsep hquery ht wanted
+    hp hc hstride hs hn hq hmem hsep hquery ht wanted
     (F.exec w src _ mem hsep (hc.of_le (packedLayout_query_le_space ..)) htape)
     (F.install_word _ mem hlit) (F.install_unlinked _ mem)
 

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.StreamTapeVerdict
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeVerdict
-import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
+import CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
 import CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriter
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch

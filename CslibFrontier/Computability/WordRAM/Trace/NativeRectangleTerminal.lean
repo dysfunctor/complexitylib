@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.CompleteGraphLabels
 public import CslibFrontier.Computability.WordRAM.Trace.NativeRectangleDiagram
 public import CslibFrontier.Computability.WordRAM.Trace.TerminalFanoutPorts
-import all CslibFrontier.Computability.WordRAM.Trace.AugmentedExteriorLinks
 import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords.PackedGraph
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleDiagram
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleLinker
-import all CslibFrontier.Computability.WordRAM.Trace.PackedExteriorLinks
+import CslibFrontier.Computability.WordRAM.Trace.PackedExteriorLinks
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepMatching
 import all CslibFrontier.Computability.WordRAM.Trace.TerminalFanoutPorts
 import all CslibFrontier.Computability.WordRAM.Trace.PreparedPublicRectangle
@@ -105,7 +104,7 @@ theorem rectangleDiagram_unmatched_third_iff {a o : ℕ} (C : Circuit signature 
   have hright : x ∉ Set.range right := by
     rintro ⟨⟨i, j⟩, hj⟩
     fin_cases j
-    · have he : right (i, 0) = liftSlots hR (place (outputVertex C (pins i) N.consumers, 1)) := by
+    · have he : right (i, 0) = liftSlots hR (place (outputVertex C (pins i), 1)) := by
         apply Prod.ext <;> apply Fin.ext <;> rfl
       change right (i, 0) = x at hj
       rw [he, hx] at hj
@@ -114,9 +113,9 @@ theorem rectangleDiagram_unmatched_third_iff {a o : ℕ} (C : Circuit signature 
       change 1 = 2 at hv
       omega
     · have hrow := (place (v, 2)).1.isLt
-      have hb := (finalStreamBounds C checker processor n N.consumers count hn hh hp pins i).2.1
+      have hb := (finalStreamLink_bounds C checker processor n count hn hh hp pins i).2.1
       have hpos := congrArg (fun s : LinkerWords.Slot R n => s.1.val) hj
-      change (finalStreamLink C checker processor n N.consumers count (by omega) hh pins
+      change (finalStreamLink C checker processor n count (by omega) hh pins
         i).privateProcessor = (place (v, 2)).1.val at hpos
       exact hrow.not_ge (hpos ▸ hb)
   have hsplit : x ∈ Set.range D.endpoint ↔ x ∈ Set.range left ∨ x ∈ Set.range right := by
