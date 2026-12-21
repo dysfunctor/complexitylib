@@ -126,12 +126,9 @@ theorem diagonal_column_queries (P_loc : Desc) {C e budget hdrBound c_loc d_loc 
   rw [X.install_input] at hValid
   obtain ⟨spec, hEval, hExtra, hReady⟩ :=
     hValid rfl hFitCAEnd (hFitCA.of_le hRawEndLeCA)
-  have hTcfgCA : out.tcfg.cABase = L.cABase := rfl
-  have hTcfgCB : out.tcfg.cBBase = L.cBBase := rfl
   have hCopy := L.copyLayout_eq D hStoreLen
-  have hHdr12 : L.topPtr + 12 + 13 ≤ L.cABase := by
-    rw [Nat.add_assoc]
-    exact (Nat.add_le_add_left (by decide : 12 + 13 ≤ 95) _).trans hHdrLeCA
+  have hHdr12 : L.topPtr + 12 + 13 ≤ L.cABase :=
+    (Nat.add_assoc ..).symm ▸ (Nat.add_le_add_left (by decide : 12 + 13 ≤ 95) _).trans hHdrLeCA
   unfold DiagonalInstance.queryWeight
   rw [← hEval, show X.regs = _ from hStartRegsEq.symm]
   refine LocalGuardTail.completed_local_guard_job_column
@@ -146,25 +143,23 @@ theorem diagonal_column_queries (P_loc : Desc) {C e budget hdrBound c_loc d_loc 
     (admInReg_injective T P.iDec P.tDec P.extraDec) P.cartierCode P.cartierCfgReg P.cartierOut
     P_loc out.tcfg out.acfg spec guardOK lamIdxCB segsFn cardFn
     ready.height ready.dimension ready.column
-    (by rw [hCopy]; exact L.copyLayout_valid V hFitCA)
+    (hCopy.symm ▸ L.copyLayout_valid V hFitCA)
     (hFitCA.of_le ((Nat.le_add_right L.topPtr 95).trans hHdrLeCA)) hStartMemFit
-    (by rw [Nat.zero_add, hStoreLen]; exact le_rfl)
-    (fun j _ => by rw [Nat.zero_add])
+    (Nat.add_le_add_right ((Nat.zero_add _).trans_le hStoreLen.le) _)
+    (fun j _ => congrArg startMem (Nat.zero_add j))
     (hFitCA.of_le (L.base_le_dest.trans L.dest_le_cABase))
     (hFitCA.of_le ((Nat.le_add_right _ _).trans
       (L.storeLen_le_base.trans (L.base_le_dest.trans L.dest_le_cABase))))
     (fun j => by
-      dsimp only [startMem, DiagonalLayout.targetBase]
-      rw [← hStoreLen]
-      exact diagonalStore_read_target X.n X.R X.sz X.colL P.program ready.words param
-        X.seed target X.B_e X.eAdv j)
+      rw [show L.targetBase = D.serialize.length from hStoreLen.symm]
+      exact diagonalStore_read_target X.n X.R X.sz X.colL P.program ready.words
+        param X.seed target X.B_e X.eAdv j)
     (fun j => by
-      dsimp only [startMem, DiagonalLayout.seedBase]
-      change (description D param target)[diagonalWordsPtr P.program + X.pad + j.val]?.getD 0 = _
-      rw [← ready.words_length]
-      exact diagonalStore_read_seed X.n X.R X.sz X.colL P.program ready.words param
-        X.seed target X.B_e X.eAdv j)
-    (by rw [hCopy, hExtra]; exact ready.run.time)
+      rw [show L.seedBase = diagonalWordsPtr P.program + ready.words.length from
+        congrArg (L.topPtr + ·) ready.words_length.symm]
+      exact diagonalStore_read_seed X.n X.R X.sz X.colL P.program ready.words
+        param X.seed target X.B_e X.eAdv j)
+    (hCopy.symm ▸ hExtra.symm ▸ ready.run.time)
     rfl rfl hscale.digits rfl ((by decide : 1 ≤ 40).trans hscale.word)
     rfl rfl (Nat.mul_pos hscale.layout.outputs (Nat.two_pow_pos _))
     ((Nat.add_le_add_left (by decide : 12 ≤ 95) _).trans hHdrLeCA)
@@ -193,11 +188,9 @@ theorem diagonal_column_queries (P_loc : Desc) {C e budget hdrBound c_loc d_loc 
     intro cA cB
     let memAB := PackedWords.install
       (PackedWords.install y.mem out.tcfg.cABase cA) out.tcfg.cBBase cB
-    have hABAgreeCA : ∀ q < L.cABase, memAB q = y.mem q := fun q hq => by
-      dsimp only [memAB]
-      rw [hTcfgCB, hTcfgCA,
-        PackedWords.install_outside _ _ _ (Or.inl (lt_of_lt_of_le hq L.cABase_le_cBBase)),
-        PackedWords.install_outside _ _ _ (Or.inl hq)]
+    have hABAgreeCA : ∀ q < L.cABase, memAB q = y.mem q := fun q hq =>
+      (PackedWords.install_outside _ _ _ (Or.inl (hq.trans_le L.cABase_le_cBBase))).trans
+        (PackedWords.install_outside _ _ _ (Or.inl hq))
     have hAgreeCA {mem : ℕ → ℕ} (hAg : ∀ q < L.widthBase, mem q = memAB q) :
         ∀ q < L.cABase, mem q = y.mem q := fun q hq =>
       (hAg q (hq.trans_le (L.cABase_le_cBBase.trans L.cBBase_le_widthBase))).trans
@@ -208,43 +201,32 @@ theorem diagonal_column_queries (P_loc : Desc) {C e budget hdrBound c_loc d_loc 
     let cAdmit := bits cB
     let dir := directory cB
     obtain ⟨hAdmitMemAB, hDirMemAB, hPayMemAB⟩ :=
-      guardTape_reads memAB L.cBBase cB fun i => by
-        rw [← hTcfgCB]
-        exact PackedWords.install_read _ _ _ i
+      guardTape_reads memAB L.cBBase cB (PackedWords.install_read _ _ _)
     have hAdmExec := X.verifier_admission hscale ready memAB cAdmit dir hTopRawLeTier3
       (hReadOfCA hABAgreeCA) hMemABFit hAdmitMemAB hDirMemAB hPayMemAB hFit20
     constructor
     · intro z hzMem hzRegs
       obtain ⟨y3, hRun3, hOk3, hAdmit3, hFr3⟩ := hAdmExec z hzMem hzRegs
-      refine ⟨y3, hRun3, hOk3, ?_, ?_⟩
-      · intro hAd
-        obtain ⟨idx, hidx⟩ := Option.isSome_iff_exists.mp hAd.1
-        simpa only [lamIdxCB, hidx, Option.elim_some] using (hAdmit3 idx hidx).1
-      · exact fun _ => (hReadOfCA (hAgreeCA hFr3)).tcfgStored
+      exact ⟨y3, hRun3, hOk3, fun hAd =>
+        let ⟨idx, hidx⟩ := Option.isSome_iff_exists.mp hAd.1
+        by simpa only [lamIdxCB, hidx, Option.elim_some] using (hAdmit3 idx hidx).1,
+        fun _ => (hReadOfCA (hAgreeCA hFr3)).tcfgStored⟩
     · intro y3 hAd hAdmWitness hGathHdr hGathLam
       obtain ⟨z, hzMem, hzRegs, hAdmRun⟩ := hAdmWitness
       obtain ⟨y3', hRun3', _, hAdmit3', hY3AgreeW⟩ := hAdmExec z hzMem hzRegs
-      have hY3Eq : y3.comap (LocalGuardTail.bankAdm rAdm P.rCartier) = y3' := by
-        rcases hAdmRun with ⟨_, _, e1⟩
-        rcases hRun3' with ⟨_, _, e2⟩
-        exact (e1.unique e2).1
-      subst y3'
+      obtain rfl : y3.comap (LocalGuardTail.bankAdm rAdm P.rCartier) = y3' :=
+        (hAdmRun.choose_spec.2.unique hRun3'.choose_spec.2).1
       change ∀ q < L.widthBase, y3.mem q = memAB q at hY3AgreeW
       obtain ⟨idx, hidx⟩ := Option.isSome_iff_exists.mp hAd.1
       let lamFin := planLayoutFin T P.v X.hhigh X.template.width idx
-      have hLamVal : lamIdxCB cB = lamFin.val := by
-        simp only [lamIdxCB, hidx, Option.elim_some]
-        rfl
       have hY3AgreeCA := hAgreeCA hY3AgreeW
-      have hRead3 := hReadOfCA hY3AgreeCA
       obtain ⟨hAdvMemY3, hMBaseY3⟩ := hsource _ hY3AgreeCA
       have hClaimsMemY3 : ∀ q : Fin (ScalarIndex.size K * L.J),
-          y3.mem (L.cABase + q.val) = (BitString.equivFin X.m.log2 (cA q)).val := fun q => by
+          y3.mem (L.cABase + q.val) = (BitString.equivFin X.m.log2 (cA q)).val := fun q =>
         have hltCB : L.cABase + q.val < L.cBBase := Nat.add_lt_add_left q.isLt _
-        rw [hY3AgreeW _ (hltCB.trans_le L.cBBase_le_widthBase)]
-        dsimp only [memAB]
-        rw [hTcfgCB, hTcfgCA, PackedWords.install_outside _ _ _ (Or.inl hltCB)]
-        exact PackedWords.install_read y.mem L.cABase cA q
+        (hY3AgreeW _ (hltCB.trans_le L.cBBase_le_widthBase)).trans <|
+          (PackedWords.install_outside _ _ _ (Or.inl hltCB)).trans
+            (PackedWords.install_read y.mem L.cABase cA q)
       have hSegsEq : segsFn chosen.1 m_e cA cB =
           List.ofFn (X.queryJob (advice chosen.1) m_e (plan.paths idx).layouts (plan.final idx)
             cAdmit dir cA) := by
@@ -254,32 +236,32 @@ theorem diagonal_column_queries (P_loc : Desc) {C e budget hdrBound c_loc d_loc 
       obtain ⟨y4, hrun, hlen, hstored, hissue, hcap, hframe⟩ :=
         X.verifier_gather hscale ready (advice chosen.1) (hAdvLen chosen.1) (hAdvAddrs chosen.1)
           m_e idx cAdmit dir cA (segsFn chosen.1 m_e cA cB) hSegsEq y3 memAB hAd.2
-          hTopRawLeTier3 hRead3 hMemABFit hY3AgreeW hAdmitMemAB hDirMemAB hPayMemAB
-          hAdvMemY3 hMBaseY3 hClaimsMemY3 (hAdmit3' idx hidx).2.1 (hAdmit3' idx hidx).2.2
-          hGathHdr (hGathLam.trans hLamVal)
+          hTopRawLeTier3 (hReadOfCA hY3AgreeCA) hMemABFit hY3AgreeW hAdmitMemAB hDirMemAB
+          hPayMemAB hAdvMemY3 hMBaseY3 hClaimsMemY3 (hAdmit3' idx hidx).2.1
+          (hAdmit3' idx hidx).2.2 hGathHdr
+          (hGathLam.trans (by simp only [lamIdxCB, hidx, Option.elim_some]; rfl))
       -- Gathering preserves both the installed claims and the original Cartier input.
       have hAgree4 : ∀ q < L.widthBase, y4.mem q = memAB q := fun q hq =>
         (hframe q (hq.trans_le L.widthBase_le_tier3Base)).trans (hY3AgreeW q hq)
       have hRead4 := hReadOfCA (hAgreeCA hAgree4)
       refine ⟨y4, hrun, hlen, hstored, hissue, hcap, hRead4.tcfgStored, hReady _ hRead4,
-        ?_, ?_, ?_⟩
-      · intro i
-        apply hscale.directory.totals.of_le
-        refine (Finset.sum_le_card_nsmul Finset.univ (fun j => (guessedClaims cA j i).val) _
-          fun j _ => Nat.le_sub_one_of_lt (guessedClaims cA j i).isLt).trans ?_
-        rw [smul_eq_mul, Finset.card_univ, Fintype.card_fin]
-        exact Nat.mul_le_mul_left _ (Nat.sub_le _ _)
-      · intro i j
-        have hidx : i.val * L.J + j.val < ScalarIndex.size K * L.J := by
-          simpa only [finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm] using
-            (finProdFinEquiv (i, j)).isLt
-        rw [hTcfgCA, Nat.add_assoc]
-        exact hAgree4 _ ((Nat.add_lt_add_left hidx L.cABase).trans_le L.cBBase_le_widthBase)
-      · intro uData huMem huCfg huFit
-        obtain ⟨law, hLaw, hDepth, hMass⟩ := hCartierAt uData (by
-          rw [huMem]; exact hAgreeCA hAgree4) huCfg huFit
-        have heq : law = law₀ := Cslib.Probability.PMF.ext_bool (hMass.trans hLaw0Mass.symm)
-        exact ⟨hLaw.congr_law heq, hDepth, hLaw0Mass⟩
+        fun i => hscale.directory.totals.of_le <|
+          (Finset.sum_le_card_nsmul Finset.univ (fun j => (guessedClaims cA j i).val) _
+            fun j _ => Nat.le_sub_one_of_lt (guessedClaims cA j i).isLt).trans
+            (by
+              rw [smul_eq_mul, Finset.card_univ, Fintype.card_fin]
+              exact Nat.mul_le_mul_left _ (Nat.sub_le _ 1)),
+        fun i j =>
+          have hidx : i.val * L.J + j.val < ScalarIndex.size K * L.J := by
+            simpa only [finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm] using
+              (finProdFinEquiv (i, j)).isLt
+          Nat.add_assoc L.cABase _ _ ▸
+            hAgree4 _ ((Nat.add_lt_add_left hidx L.cABase).trans_le L.cBBase_le_widthBase),
+        fun uData huMem huCfg huFit =>
+          let ⟨law, hLaw, hDepth, hMass⟩ :=
+            hCartierAt uData (huMem.symm ▸ hAgreeCA hAgree4) huCfg huFit
+          ⟨hLaw.congr_law (Cslib.Probability.PMF.ext_bool (hMass.trans hLaw0Mass.symm)),
+            hDepth, hLaw0Mass⟩⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 

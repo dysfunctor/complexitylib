@@ -155,11 +155,11 @@ private theorem bit_fits {L : Layout} {w : ℕ} (V : Valid L w) (b : Bool) :
     Fits w b.toNat := by
   cases b
   · exact fits_zero w
-  · exact (V.offset false).of_le (by have := V.depth; omega)
+  · exact (V.offset false).of_le (by have := V.depth; simp only [Bool.toNat_true]; omega)
 
 private theorem ready_set {L : Layout} {x : Data 25} (H : Ready L x) {dst : Fin 25} (v : ℕ)
-    (hd : ¬ fixed dst := by decide) : Ready L (x.set dst v) :=
-  fun j hj => (Function.update_of_ne (fun e => hd (e ▸ hj)) v x.regs).trans (H j hj)
+    (hd : ¬ fixed dst := by decide) : Ready L (x.set dst v) := fun j hj => by
+  simp only [Data.set, Function.update_of_ne (show j ≠ dst from fun e => hd (e ▸ hj)), H j hj]
 
 private theorem fetch_bit {w i : ℕ} {L : Layout} (V : Valid L w) (choice on off dst : Fin 25)
     (x : Data 25) (H : Ready L x) (base : Bool → ℕ) (bits : Bool → Bool) (b : Bool)
@@ -263,8 +263,8 @@ private theorem step {L : Layout} {w : ℕ} (V : Valid L w) (x : Data 25) (H : R
   have adv : ExecWithin w (.op (.exactBin .add 0 0 20)) z (z.set 0 (i + 1)) 1 :=
     WP.execWithin (by wram_exec [z0, z1, V.slots.of_le hi]; rfl)
   have run : ExecWithin w body x (z.set 0 (i + 1)) 53 := hs.seq (hr.seq (hz.seq adv))
-  exact ⟨_, run, ready_of_run H run (by decide), zm.trans sm, by simpa [slot, acceptsBit, c, p] using zv,
-    by simp⟩
+  exact ⟨_, run, ready_of_run H run (by decide), zm.trans sm,
+    by simpa [slot, acceptsBit, c, p] using zv, by simp⟩
 
 /-- The native loop returns one exactly when every scalar slot check holds. The bound
 includes the loop decisions and all three loads per slot, from arbitrary exterior memory. -/
@@ -283,7 +283,7 @@ theorem exec {w : ℕ} (L : Layout) (V : Valid L w) (mem : ℕ → ℕ) (out inc
         (fun b => zm ▸ ho b _ hlt) (fun b => zm ▸ hn b _ hlt)
       exact ⟨u, hu, ⟨ur, um.trans zm, uv⟩, ui⟩)
     (Nat.zero_le _) ⟨fun _ _ => rfl, rfl, rfl⟩
-  refine ⟨y, by simpa only [Nat.mul_comm 55, Nat.sub_zero] using run, ym, ?_⟩
+  refine ⟨y, run.mono (by change (L.slots - 0) * (53 + 2) + 2 ≤ _; omega), ym, ?_⟩
   rw [yv, ← allBefore_iff]
   cases allBefore f L.slots <;> decide
 
@@ -322,8 +322,9 @@ theorem physical_exec {w h low side width base : ℕ} {κ : Type*} [LinearOrder 
   intro L p room ho hn
   obtain ⟨f, hf, _, onto⟩ := ordinal_bijective h low (side + width)
   have atIndex (i : ℕ) (hi : i < L.slots) :
-      ∃ s : Neighbors.Slot h low (side + width) ((h + low) * (h + low)), ordinal s = i :=
-    let ⟨s, he⟩ := onto ⟨i, hi⟩; ⟨s, (hf s).symm.trans (congrArg Fin.val he)⟩
+      ∃ s : Neighbors.Slot h low (side + width) ((h + low) * (h + low)), ordinal s = i := by
+    obtain ⟨s, he⟩ := onto ⟨i, hi⟩
+    exact ⟨s, (hf s).symm.trans (congrArg Fin.val he)⟩
   let readOut := fun b i => decide (mem (L.outBase b + i) = 1)
   let readIn := fun b i => decide (mem (L.incBase b + i) = 1)
   have eo (b s) : readOut b (ordinal s) = out b s := by
@@ -331,14 +332,14 @@ theorem physical_exec {w h low side width base : ℕ} {κ : Type*} [LinearOrder 
   have ei (b s) : readIn b (ordinal s) = inc b s := by
     cases hb : inc b s <;> simp [readIn, hn, hb]
   obtain ⟨y, run, frame, verdict⟩ := exec L (physical_valid v.1 hw room) mem readOut readIn
-    (fun b i hi => let ⟨s, hs⟩ := atIndex i hi; hs ▸ by rw [eo, ho])
-    (fun b i hi => let ⟨s, hs⟩ := atIndex i hi; hs ▸ by rw [ei, hn])
+    (fun b i hi => by obtain ⟨s, rfl⟩ := atIndex i hi; rw [eo, ho])
+    (fun b i hi => by obtain ⟨s, rfl⟩ := atIndex i hi; rw [ei, hn])
   refine ⟨y, run, frame, verdict.trans ((Iff.intro ?_ ?_).trans
     (SlotDirection.checks_iff key v out inc).symm)⟩
   · intro H s
-    simpa only [slot, eo, ei] using H (ordinal s) ((hf s) ▸ (f s).isLt)
+    simpa [slot, selected, physical, L, eo, ei] using H (ordinal s) ((hf s) ▸ (f s).isLt)
   · intro H i hi
     obtain ⟨s, rfl⟩ := atIndex i hi
-    simpa only [slot, eo, ei] using H s
+    simpa [slot, selected, physical, L, eo, ei] using H s
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.RelayScan

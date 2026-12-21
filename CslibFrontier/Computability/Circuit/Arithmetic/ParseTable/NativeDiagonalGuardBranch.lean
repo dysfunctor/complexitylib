@@ -151,29 +151,21 @@ private theorem verifier_gather_spec
       seeds (inp.halos lamFin) (inp.recvs lamFin) wps claimsFn dirBits payBits wFn stFn y3Mem := by
   intro L inp out outB wcfg seeds hClaimsMem hDirMemAB hPayMemAB hWMem3 hStMem3
     hRecvsEq hWinCap hLaneCap hSeedsLen hSeedsSpec
-  have hFitTwoH := ready.literals.lanes
   have hFitRecsEnd : Fits X.wc L.arenaBase := ready.run.arenaEnd.of_le (Nat.le_add_right ..)
   let J := L.J
   let pos := positionNumber outB X.r
   have hl := rd.layoutEnd lamFin
-  have hHdr : L.topPtr + 95 ≤ L.tier3Base := rd.hdrEnd.trans hend
   have hPosVal (b : Fin outB) (s : BitString X.r) :
       (pos (b, s)).val = b.val * 2 ^ X.r + (BitString.equivFin X.r s).val := by
     simp only [pos, positionNumber, Equiv.trans_apply, Equiv.prodCongr_apply,
       Equiv.refl_apply, Prod.map_apply, finProdFinEquiv_apply_val]
     rw [Nat.mul_comm, Nat.add_comm]
   have hFitTier3 : Fits X.wc L.tier3Base := hFitRecsEnd.of_le L.tier3Base_le_arenaBase
-  have hFitCBEnd : Fits X.wc (L.cBBase + L.guardBits) :=
-    hFitTier3.of_le (L.cBBase_add_guard_eq_widthBase ▸ L.widthBase_le_tier3Base)
-  have hFitCAEnd : Fits X.wc (L.cABase + L.Kcard * L.J) :=
-    hFitCBEnd.of_le (L.cABase_add_KJ_eq_cBBase ▸ Nat.le_add_right _ _)
   have hRecvArcLt (b : Fin outB) (s : BitString out.gcfg.rVal)
       (e : ℕ × ℕ) (he : e ∈ inp.recvs lamFin b) :
       e.1 + (e.2 ^^^ (BitString.equivFin out.gcfg.rVal s).val) < outB * T.degree * 2 ^ X.r := by
     obtain ⟨side, rfl⟩ := List.mem_ofFn.mp (hRecvsEq b ▸ he)
-    change _ + (_ ^^^ (BitString.equivFin X.r s).val) < _
-    rw [← arcNumber_halfArc_eq_xor level b s side]
-    exact (arcNumber outB T.degree X.r _).isLt
+    exact (arcNumber_halfArc_eq_xor level b s side).symm ▸ (arcNumber outB T.degree X.r _).isLt
   have hHalo (b : Fin outB) (s : BitString out.gcfg.rVal)
       (e : ℕ × ℕ × ℕ) (he : e ∈ inp.halos lamFin b) :
       GatherHalo.address out.gcfg.cBBase (BitString.equivFin out.gcfg.rVal s).val e <
@@ -182,12 +174,12 @@ private theorem verifier_gather_spec
     exact L.cBBase_add_lt_widthBase (orbitHaloEntry_eq P.v P.eD X.hhigh X.Wd b s i ▸
       (orbitEmbedding P.v P.eD (paddedButterflyLevel X.hhigh T.degree) X.Wd (b, s) i).isLt)
   have below {a b : ℕ} (h : a + b ≤ 95) : L.topPtr + a + b ≤ L.tier3Base :=
-    (Nat.add_assoc ..).symm ▸ (Nat.add_le_add_left h _).trans hHdr
+    (Nat.add_assoc ..).symm ▸ (Nat.add_le_add_left h _).trans (rd.hdrEnd.trans hend)
   have hclaimIdx (b : Fin outB) (s : BitString X.r)
       (i : Fin (CompressorClaimRow.words (guessedClaims cA (pos (b, s)))).length) :
       i.val * J + (pos (b, s)).val < ScalarIndex.size K * J :=
     cell_lt (by simpa only [CompressorClaimRow.words_length] using i.isLt) (pos (b, s)).isLt
-  have hFitTwoR := hFitTwoH.of_le (Nat.pow_le_pow_right (by decide) (r_le_lanes X))
+  have hFitTwoR := ready.literals.lanes.of_le (Nat.pow_le_pow_right (by decide) (r_le_lanes X))
   refine
     { twoPow := rfl
       gcfgMem := rd.gcfgMem
@@ -213,33 +205,34 @@ private theorem verifier_gather_spec
         (hSeedsLen b s).symm.trans (packStaticRegion_seedCount inp lamFin b).symm
       seedsMem := rd.layoutSeedsMem lamFin
       seedsSpec := hSeedsSpec
-      claimsSpan := fun b s => by
-        change (CompressorClaimRow.words (guessedClaims cA (pos (b, s)))).length *
-          (outB * 2 ^ X.r) = L.Kcard * L.J
-        rw [CompressorClaimRow.words_length]; rfl
+      claimsSpan := fun _ _ => congrArg (· * L.J) (CompressorClaimRow.words_length _)
       claimsMem := fun b s i => by
         change y3Mem (L.cABase + (b.val * 2 ^ X.r + (BitString.equivFin X.r s).val) +
           i.val * J) = (CompressorClaimRow.words (guessedClaims cA (pos (b, s))))[i.val]'i.isLt
         rw [← hPosVal b s, Nat.add_assoc, Nat.add_comm (pos (b, s)).val,
           hClaimsMem ⟨_, hclaimIdx b s i⟩, CompressorClaimRow.words_get]
         rfl
-      claimsFit := fun b s i => by
-        rw [CompressorClaimRow.words_get]
-        exact lt_of_lt_of_le (guessedClaims cA (pos (b, s)) _).isLt
+      claimsFit := fun b s i =>
+        (CompressorClaimRow.words_get ..).symm ▸ lt_of_lt_of_le (guessedClaims cA _ _).isLt
           (Nat.pow_le_pow_right (by decide) hscale.digits)
       haloLen := packStaticRegion_haloLen inp lamFin
       haloMem := rd.layoutHalosMem lamFin
       haloValFit := fun b s e he => (hY3AgreeW _ (hHalo b s e he)) ▸ hMemABFit _
-      recvLen := fun b => by rw [hRecvsEq b, List.length_ofFn]; exact (Nat.two_mul T.degree).symm
+      recvLen := fun b => (hRecvsEq b ▸ List.length_ofFn).trans (Nat.two_mul T.degree).symm
       recvMem := rd.layoutRecvsMem lamFin
       dirLen := fun b s e he => by
-        dsimp only; rw [dite_eq_left (hRecvArcLt b s e he), List.length_ofFn]; rfl
+        dsimp only
+        rw [dite_eq_left (hRecvArcLt b s e he), List.length_ofFn]
+        rfl
       payLen := fun b s e he => by
-        dsimp only; simp only [dite_eq_left (hRecvArcLt b s e he)]
+        dsimp only
+        simp only [dite_eq_left (hRecvArcLt b s e he)]
         exact DirectoryTape.length_slice dir hPubOK _
       dirMem := fun b s e he => by
         have hlt := hRecvArcLt b s e he
-        dsimp only; rw [dite_eq_left hlt]; intro j
+        dsimp only
+        rw [dite_eq_left hlt]
+        intro j
         have hq : j.val < L.qDir := by simpa only [List.length_ofFn] using j.isLt
         rw [List.getElem_ofFn, Nat.add_assoc]
         have hmem := hDirMemAB ((arcNumber outB T.degree X.r).symm ⟨_, hlt⟩) ⟨j.val, hq⟩
@@ -247,7 +240,9 @@ private theorem verifier_gather_spec
         exact (hY3AgreeW _ (L.dirBase_add_lt_widthBase (cell_lt hlt hq))).trans hmem
       payMem := fun b s e he => by
         have hlt := hRecvArcLt b s e he
-        dsimp only; simp only [dite_eq_left hlt]; intro j
+        dsimp only
+        simp only [dite_eq_left hlt]
+        intro j
         have hjRc : DirectoryTape.start dir ((arcNumber outB T.degree X.r).symm ⟨_, hlt⟩) + j.val <
             X.Rc := Nat.lt_of_lt_of_le
           (Nat.add_lt_add_left ((DirectoryTape.length_slice dir hPubOK _) ▸ j.isLt) _)
@@ -257,9 +252,13 @@ private theorem verifier_gather_spec
         simpa only [DirectoryTape.slice, List.getElem_take, List.getElem_drop,
           List.getElem_ofFn] using hPayMemAB ⟨_, hjRc⟩
       wMem := fun b s e he => by
-        dsimp only; rw [dite_eq_left (hRecvArcLt b s e he)]; exact hWMem3 ⟨_, _⟩
+        dsimp only
+        rw [dite_eq_left (hRecvArcLt b s e he)]
+        exact hWMem3 ⟨_, _⟩
       stMem := fun b s e he => by
-        dsimp only; rw [dite_eq_left (hRecvArcLt b s e he)]; exact hStMem3 ⟨_, _⟩
+        dsimp only
+        rw [dite_eq_left (hRecvArcLt b s e he)]
+        exact hStMem3 ⟨_, _⟩
       belowHdr := below (a := 25) (b := 23) (by decide)
       belowBaseTbl := hl.1.trans hend
       belowBaseTag := fun b => (hl.2 b).1.trans hend
@@ -279,22 +278,20 @@ private theorem verifier_gather_spec
         exact (Nat.add_lt_add_left (hclaimIdx b s i) _).trans_le
           (L.cBBase_le_widthBase.trans L.widthBase_le_tier3Base)
       belowCB := fun b s e he => (hHalo b s e he).trans_le L.widthBase_le_tier3Base
-      belowDir := fun b s e he => by
-        have hm := Nat.mul_le_mul_right L.qDir (Nat.succ_le_of_lt (hRecvArcLt b s e he))
-        rw [Nat.succ_mul] at hm
-        change L.dirBase + _ * L.qDir + L.qDir ≤ L.tier3Base
-        rw [Nat.add_assoc]
-        exact (L.dirBase_add_le_widthBase hm).trans L.widthBase_le_tier3Base
-      belowPay := fun b s e he => by
-        dsimp only; simp only [dite_eq_left (hRecvArcLt b s e he)]
-        change L.payBase + _ + _ ≤ L.tier3Base
-        rw [Nat.add_assoc]
-        exact (L.payBase_add_le_widthBase (DirectoryTape.start_add_width_le dir hPubOK _)).trans
+      belowDir := fun b s e he => (Nat.add_assoc ..).symm ▸
+        (L.dirBase_add_le_widthBase (Nat.succ_mul _ L.qDir ▸
+          Nat.mul_le_mul_right L.qDir (Nat.succ_le_of_lt (hRecvArcLt b s e he)))).trans
           L.widthBase_le_tier3Base
+      belowPay := fun b s e he => by
+        dsimp only
+        simp only [dite_eq_left (hRecvArcLt b s e he)]
+        exact (Nat.add_assoc ..).symm ▸
+          (L.payBase_add_le_widthBase (DirectoryTape.start_add_width_le dir hPubOK _)).trans
+            L.widthBase_le_tier3Base
       belowArr := fun b s e he =>
         ⟨L.widthBase_add_lt_tier3Base (hRecvArcLt b s e he),
           L.startBase_add_lt_tier3Base (hRecvArcLt b s e he)⟩
-      outWin := le_refl _
+      outWin := le_rfl
       winLane0 := L.winBuf_le_laneBuf
       laneRecs0 := L.laneBuf_le_recsBase
       winCap := hWinCap
@@ -302,8 +299,9 @@ private theorem verifier_gather_spec
       recsAr := L.recsBase_add_le_arenaBase
       fitN := ready.literals.input
       fitTwoPow := hFitTwoR
-      fitJ := hFitCAEnd.of_le ((Nat.le_mul_of_pos_left J
-        (Nat.zero_lt_of_lt (ScalarIndex.number (0 : K)).isLt)).trans (Nat.le_add_left _ _))
+      fitJ := hFitTier3.of_le (((Nat.le_mul_of_pos_left J
+        (Nat.zero_lt_of_lt (ScalarIndex.number (0 : K)).isLt)).trans (Nat.le_add_left _ _)).trans
+        (L.cBBase_le_widthBase.trans L.widthBase_le_tier3Base))
       fitClaimsEnd := fun b s => hFitRecsEnd.of_le (by
         change L.cABase + (b.val * 2 ^ X.r + (BitString.equivFin X.r s).val) + L.Kcard * L.J ≤
           L.arenaBase
@@ -433,12 +431,13 @@ theorem DiagonalInstance.verifier_gather
       orbitLocalJobBase P.v P.eD X.expansion.fixed X.checker X.innerProcessor X.Wd
         (clockRoot X.m) X.m X.padded L.qDir X.low X.clockC X.kBus X.wc X.mLit X.startRow
         lam b := by rw [show lam = _ from hpick.symm]; rfl
-  have hrecvs (b : Fin L.outB) : inp.recvs lamFin b = List.ofFn (levelArcEntry level b) := by
-    rw [← hfinal]; rfl
+  have hrecvs (b : Fin L.outB) : inp.recvs lamFin b = List.ofFn (levelArcEntry level b) :=
+    hfinal.symm ▸ rfl
   have hseeds (b : Fin L.outB) : inp.seeds lamFin b =
       (orbitSeedBits canonicalOrders P.v X.expansion.fixed b
         (BitString.lsbValue (layoutBits lam))).map fun q => (q.1, BitString.lsbValue q.2) := by
-    rw [show lam = _ from hpick.symm]; rfl
+    rw [show lam = _ from hpick.symm]
+    rfl
   have hca := har.of_le (L.cABase_le_tier3Base.trans L.tier3Base_le_arenaBase)
   have hcfg : out.wcfg = mkWindowCfg P.emit P.addr P.sel P.cmp P.family P.alu X.w X.n X.clock
       P.program 0 P.dst X.checker X.layout.adviceLen X.R X.sz X.lanes X.low X.clockC X.mLit
@@ -451,39 +450,38 @@ theorem DiagonalInstance.verifier_gather
       rw [hseeds b]
       simp only [DiagonalInstance.queryWindows, orbitLocalJobLane, List.length_map, lam])
     (fun b s i => by
-      have hshift : (BitString.equivFin X.r s).val <<< (X.lanes - X.r) ≤ 2 ^ X.lanes := by
-        rw [Nat.shiftLeft_eq]
-        exact (Nat.mul_le_mul_right _ (BitString.equivFin X.r s).isLt.le).trans
+      have hshift : (BitString.equivFin X.r s).val <<< (X.lanes - X.r) ≤ 2 ^ X.lanes :=
+        (Nat.shiftLeft_eq .. ▸ Nat.mul_le_mul_right _ (BitString.equivFin X.r s).isLt.le).trans_eq
           (by rw [← Nat.pow_add, Nat.add_sub_cancel' (r_le_lanes X)])
       have h := orbitSeedSpec P.v X.expansion.fixed P.emit P.addr P.sel P.cmp P.family P.alu
         X.w X.n X.clock P.program 0 X.row advice P.dst X.checker X.R X.wc X.sz X.low X.clockC
         X.mLit (codedExponent m_e) lam b s X.wc (L.topPtr + 48) L.tier3Base L.dest L.winBuf
         out.wcfg.winConstPtr out.wcfg.argTblPtr out.wcfg.gateTblPtr L.mBase y.mem hscale.clockMin
         ready.writer X.mLit_eq haddr hadv hexp
-        (by rw [hlen]; exact L.dest_add_advice_le_cABase.trans L.cABase_le_tier3Base)
+        (hlen.symm ▸ L.dest_add_advice_le_cABase.trans L.cABase_le_tier3Base)
         L.cABase_le_tier3Base (ready.literals.lanes.of_le hshift) ready.literals.lanes
-        (fun ℓ hℓ => by dsimp only; rw [hlen, ← hcfg]; exact ready.static.ranges ℓ hℓ)
-        (by rw [hlen]; exact hca.of_le L.adviceLen_le_cABase)
-        (by rw [hlen]; exact hca.of_le L.dest_add_advice_le_cABase)
+        (fun ℓ hℓ => by
+          dsimp only
+          rw [hlen, ← hcfg]
+          exact ready.static.ranges ℓ hℓ)
+        (hlen.symm ▸ hca.of_le L.adviceLen_le_cABase)
+        (hlen.symm ▸ hca.of_le L.dest_add_advice_le_cABase)
         hca (fun x _ => x.2.isLt)
-        (fun j => by
-          rw [codedExponent_apply]
-          exact lt_of_le_of_lt (Nat.le_of_lt_succ (m_e _).isLt) ready.column)
+        (fun _ => (codedExponent_apply m_e _).symm ▸
+          lt_of_le_of_lt (Nat.le_of_lt_succ (m_e _).isLt) ready.column)
         (fun win hw => by
           obtain ⟨_, ho, rfl⟩ := List.mem_filterMap.mp hw
           exact har.of_le ((hwin b s win ho).trans L.laneBuf_le_arenaBase)) i
-      rw [hseeds b]; rwa [hlen, ← hcfg] at h)
+      rw [hseeds b]
+      rwa [hlen, ← hcfg] at h)
   have hptr := htop.of_le ((Nat.le_of_lt (Nat.add_lt_add_left lamFin.isLt _)).trans
     (rd.layoutTblEnd.trans hend))
   obtain ⟨z, hz, hstored, hframe⟩ := gather_numbered (hdr0 := L.topPtr + 25)
     (baseTbl0 := out.layoutPtrs lamFin) (lamIdx := lamFin.val) gather hhdr hlam
     (rd.layoutTblMem lamFin) hptr hspec (X.queryJob advice m_e lam level c dir cA) (fun b s => by
-      have hpos : positionNumber (packStaticRegion X.input).gcfg.outB
-          (packStaticRegion X.input).gcfg.rVal (b, s) = positionNumber L.outB X.r (b, s) := rfl
-      rw [hpos]
       dsimp only [DiagonalInstance.queryJob]
-      rw [Equiv.symm_apply_apply, hbase b, hrecvs b,
-        show inp.halos lamFin b = List.ofFn (orbitHaloEntry P.v P.eD X.hhigh X.Wd b) from rfl]
+      rw [show positionNumber out.gcfg.outB out.gcfg.rVal (b, s) =
+        positionNumber L.outB X.r (b, s) from rfl, Equiv.symm_apply_apply, hbase b, hrecvs b]
       exact jobSeg_eq_orbitLocalJobSegments P.v P.eD X.expansion.fixed P.emit P.addr P.sel
         P.cmp P.family P.alu X.w X.n X.clock P.program 0 X.row advice P.dst X.checker
         X.innerProcessor X.Wd (clockRoot X.m) X.m X.padded L.qDir X.Rc X.R X.wc X.sz X.low

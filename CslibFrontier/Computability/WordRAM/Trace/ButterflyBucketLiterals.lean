@@ -170,9 +170,10 @@ theorem expected_emit {w fixed : ℕ} (start pad first tape i : ℕ) (mem : ℕ 
   all_goals simp only [expected, L, hCmd, Fin.append_left, Fin.append_right,
     Fin.val_castAdd, Fin.val_natAdd, probeBits, Fin.cons_zero, Fin.cons_succ, Fin.val_succ,
     Fin.val_zero]
-  · rw [ite_eq_left j.isLt]; exact hFixed j
-  · have ht : EventOutput.probeWidth w = w + 1 + w + 1 := rfl
-    rw [ht]; split_ifs <;> first | rfl | omega
+  · rw [ite_eq_left j.isLt]
+    exact hFixed j
+  · dsimp only [EventOutput.probeWidth]
+    split_ifs <;> first | rfl | omega
   · split_ifs <;> first | omega | simp [show ¬ pad ≤ i by omega] | simp [show pad ≤ i by omega]
   · have hj := a.isLt
     split_ifs with _ hh
@@ -181,11 +182,13 @@ theorem expected_emit {w fixed : ℕ} (start pad first tape i : ℕ) (mem : ℕ 
       simp [ha, Nat.sub_eq_zero_of_le hh.le]
     · rw [BitString.highBits_apply_testBit addr.isLt, ha,
         show fixed + 1 + (w + 1) - (fixed + (a.val + 1) + 1) = a.rev.val by
-          simp [Fin.val_rev]; omega]
+          simp [Fin.val_rev]
+          omega]
   · have hj := b.isLt
     split_ifs with _ hh
     all_goals try omega
-    · rw [BitString.highBits_apply_testBit val.isLt, hz hh]; simp
+    · rw [BitString.highBits_apply_testBit val.isLt, hz hh]
+      simp
     · rw [show fixed + (w + 1 + b.val + 1) - (fixed + 1 + (w + 1)) = b.val by omega]
       exact hTape (Nat.le_of_not_gt hh) b
 
@@ -216,18 +219,16 @@ theorem expected_issued {h low t r k w : ℕ}
     expected L mem (Batcher.row l o).val b.val = (Clock.pack start (false, 0) emit b).toNat := by
   intro pad base first plen L emit
   let i := (Batcher.row l o).val
-  have hTime : i = base + o.val := by
-    change o.val + 2 ^ low * l.val = l.val * 2 ^ low + o.val
-    rw [Nat.mul_comm (2 ^ low), Nat.add_comm]
-  have hPre : (Clock.literals h low t advice).length = pad + advice.length := by
-    simp only [Clock.literals, List.length_append, List.length_replicate, List.length_map, pad]
-  rw [hPre] at ho
+  have hTime : i = base + o.val := (Nat.add_comm ..).trans (congrArg (· + o.val) (Nat.mul_comm ..))
+  rw [show (Clock.literals h low t advice).length = pad + advice.length by
+    simp [Clock.literals, pad]] at ho
   by_cases hp : i < pad
   · have he : emit = Fin.append (probeBits false 0 0) (fun _ => false) := by
-      change (if base + o.val < pad then _ else _) = _; rw [← hTime, ite_eq_left hp]
+      dsimp only [emit, Clock.issuedLiteral]
+      rw [← hTime, ite_eq_left hp]
     simpa only [he, Clock.pack, fixedWord, show ¬ pad ≤ i from Nat.not_le_of_gt hp, decide_false]
       using expected_emit fixedAt pad (pad + first) tape i mem (fixedWord w start) 0 0
-        (by change 0 = i - pad; omega) (fun _ => rfl) fixed
+        (Nat.sub_eq_zero_of_le hp.le).symm (fun _ => rfl) fixed
         (fun hh => (Nat.not_le_of_gt hp hh).elim) b
   · have hPad := Nat.le_of_not_gt hp
     let a := i - pad
@@ -236,21 +237,24 @@ theorem expected_issued {h low t r k w : ℕ}
     have memSlice : first ≤ a ∧ a < first + count := LiteralSlices.mem_iff.mpr
       ⟨ha, by have := o.isLt; omega, by have := o.isLt; omega⟩
     let j : Fin (Clock.bucketAdvice h low t advice l).length :=
-      ⟨a - first, by rw [Clock.bucketAdvice_length]; change a - first < count; omega⟩
+      ⟨a - first, (Clock.bucketAdvice_length ..).symm ▸ (by omega : a - first < count)⟩
     have hGet : (Clock.bucketAdvice h low t advice l)[j.val]? = some advice[a] := by
       change ((advice.drop first).take count)[j.val]? = _
-      rw [List.getElem?_take_of_lt (by change a - first < count; omega), List.getElem?_drop,
+      rw [List.getElem?_take_of_lt (by omega : a - first < count), List.getElem?_drop,
         Nat.add_sub_of_le memSlice.1, List.getElem?_eq_getElem ha]
     have hGet' : (Clock.bucketAdvice h low t advice l)[j] = advice[a] :=
       Option.some.inj ((List.getElem?_eq_getElem j.isLt).symm.trans hGet)
     have he : emit = Fin.append (probeBits true advice[a].1 advice[a].2) (fun _ => false) := by
-      change (if base + o.val < pad then _ else _) = _; rw [← hTime, ite_eq_right hp]
-      change ((Clock.bucketAdvice h low t advice l)[j.val]?).elim _ _ = _; rw [hGet]; rfl
+      dsimp only [emit, Clock.issuedLiteral]
+      rw [← hTime, ite_eq_right hp]
+      change ((Clock.bucketAdvice h low t advice l)[j.val]?).elim _ _ = _
+      rw [hGet]
+      rfl
     simpa only [he, Clock.pack, fixedWord, hPad, decide_true] using
       expected_emit fixedAt pad (pad + first) tape i mem (fixedWord w start) advice[a].1 advice[a].2
         (dense ⟨a, ha⟩) (fun bad => (hp bad).elim) fixed (fun _ c => by
-          simpa only [hGet', show i - (pad + first) = j.val by
-            change i - (pad + first) = a - first; omega] using literal j c) b
+          simpa only [hGet', show i - (pad + first) = j.val by dsimp only [j, a]; omega] using
+            literal j c) b
 
 namespace Scan
 
@@ -332,29 +336,27 @@ private theorem read_exec {w : ℕ} (G : Geometry) (L : Layout) (ready : Ready G
       y.regs (accessBank bit) = j ∧ y.regs (accessBank time) = G.time + i ∧
       y.regs read = x.mem (G.source + i * G.stride + j) := by
   intro i j
-  have hpos : 0 < G.chron := by by_contra! h; simp [Nat.eq_zero_of_le_zero h] at hi
+  have hpos : 0 < G.chron := Nat.pos_of_ne_zero fun h => by simp [h] at hi
   have hil : i < G.rows := (Nat.div_lt_iff_lt_mul hpos).mpr hi
   have hjl : j < G.chron := Nat.mod_lt _ hpos
   have ht := (ready.rows i hil).time
-  have hEnd := ready.sourceEnd
-  have hmul : i * G.stride + G.stride ≤ G.rows * G.stride := by
-    rw [← Nat.succ_mul]
-    exact Nat.mul_le_mul_right _ hil
-  have hfitAddr := hEnd.of_le ((Nat.add_le_add_left hmul _))
-  have hi1 := hEnd.of_le (((Nat.div_le_self (x.regs index) G.chron).trans hi.le).trans
-    ((Nat.mul_le_mul_left G.rows ready.chron).trans (Nat.le_add_left ..)))
-  have hj1 := hEnd.of_le ((Nat.mod_le (x.regs index) G.chron).trans
-    (hi.le.trans ((Nat.mul_le_mul_left G.rows ready.chron).trans (Nat.le_add_left ..))))
-  have hMul := hEnd.of_le ((Nat.le_add_right (i * G.stride) G.stride).trans
+  have hmul : i * G.stride + G.stride ≤ G.rows * G.stride :=
+    (Nat.succ_mul i G.stride).symm ▸ Nat.mul_le_mul_right _ hil
+  have hfitAddr := ready.sourceEnd.of_le (Nat.add_le_add_left hmul _)
+  have hBound := (Nat.mul_le_mul_left G.rows ready.chron).trans (Nat.le_add_left _ G.source)
+  have hi1 := ready.sourceEnd.of_le ((Nat.div_le_self (x.regs index) G.chron).trans
+    (hi.le.trans hBound))
+  have hj1 := ready.sourceEnd.of_le ((Nat.mod_le (x.regs index) G.chron).trans
+    (hi.le.trans hBound))
+  have hMul := ready.sourceEnd.of_le ((Nat.le_add_right _ G.stride).trans
     (hmul.trans (Nat.le_add_left ..)))
   have hStart := hfitAddr.of_le (Nat.le_add_right ..)
-  have hAddr : Fits w (G.source + i * G.stride + j) := hfitAddr.of_le (by
-    rw [← Nat.add_assoc]
-    exact Nat.add_le_add_left (hjl.le.trans ready.chron) _)
-  have a0 : x.regs chron = G.chron := fixed_reg F chron
-  have a1 : x.regs stride = G.stride := fixed_reg F stride
-  have a2 : x.regs source = G.source := fixed_reg F source
-  have a3 : x.regs baseTime = G.time := fixed_reg F baseTime
+  have hAddr : Fits w (G.source + i * G.stride + j) := hfitAddr.of_le
+    ((Nat.add_assoc ..).symm ▸ Nat.add_le_add_left
+      (Nat.add_le_add_left (hjl.le.trans ready.chron) _) _)
+  have ⟨a0, a1, a2, a3⟩ : x.regs chron = G.chron ∧ x.regs stride = G.stride ∧
+      x.regs source = G.source ∧ x.regs baseTime = G.time :=
+    ⟨fixed_reg F chron, fixed_reg F stride, fixed_reg F source, fixed_reg F baseTime⟩
   wram_exec [readCode, a0, a1, a2, a3, ht, hi1, hj1, hMul, hStart, hAddr, hpos, i, j]
   wram_simp [i, j]
 
@@ -372,25 +374,22 @@ private theorem step {w : ℕ} (G : Geometry) (L : Layout) (ready : Ready G L w)
         if x.mem (G.source + i * G.stride + j) = expected L x.mem (G.time + i) j
         then x.regs verdict else 0 := by
   intro i j
-  have hpos : 0 < G.chron := by by_contra! h; simp [Nat.eq_zero_of_le_zero h] at hi
+  have hpos : 0 < G.chron := Nat.pos_of_ne_zero fun h => by simp [h] at hi
   have hrow : i < G.rows := (Nat.div_lt_iff_lt_mul hpos).mpr hi
   have hf := ready.sourceEnd.of_le
     (hi.trans_le ((Nat.mul_le_mul_left G.rows ready.chron).trans (Nat.le_add_left ..)))
   apply WP.exists_execWithin
   unfold body
-  have hRead := read_exec G L ready x F hi
-  dsimp only at hRead
-  wram_call hRead with y ⟨hm, hyb, hyt, hyr⟩
-  have aArgs : Arguments L (G.time + i) j (y.comap accessBank) := by
-    intro k hk
-    rcases k with ⟨_ | _ | k', hk'⟩
-    · exact hyb
-    · exact hyt
-    · have hlo : 2 ≤ k' + 2 := by omega
-      have he := (ExecWithin.regs_eq ‹ExecWithin w readCode x y 7›
-          (read_preserves_args ⟨k' + 2, hk'⟩ hlo)).trans (fixed_reg F _ (Or.inl ⟨hlo, hk⟩))
+  wram_call (read_exec G L ready x F hi) with y ⟨hm, hyb, hyt, hyr⟩
+  have aArgs : Arguments L (G.time + i) j (y.comap accessBank) := fun
+    | ⟨0, _⟩, _ => hyb
+    | ⟨1, _⟩, _ => hyt
+    | ⟨k' + 2, hk'⟩, hk => by
+      have hlo : 2 ≤ k' + 2 := by omega
       exact (show y.regs (accessBank ⟨k' + 2, hk'⟩) = (BucketLiterals.initial L 0 0 x.mem).regs _ by
-        simpa only [initial, Fin.addCases_left] using he).trans
+        simpa only [initial, Fin.addCases_left] using
+          (ExecWithin.regs_eq ‹ExecWithin w readCode x y 7›
+            (read_preserves_args ⟨k' + 2, hk'⟩ hlo)).trans (fixed_reg F _ (Or.inl ⟨hlo, hk⟩))).trans
         (initial_fixed L _ _ _ _ _ _ ⟨k' + 2, hk'⟩ hlo)
   wram_call (exec_from L (ready.rows i hrow) (y.comap accessBank) aArgs) renamed
     (Fin.castAdd_injective _ _) with z ⟨⟨hzm, hzv⟩, _⟩
@@ -448,33 +447,29 @@ theorem physical_exec {h low t r k w m base : ℕ} (v : Position h) (hv : v.1.va
           src o ∘ Fin.castAdd (Clock.memoryWidth h low w) =
             Clock.pack start (false, 0) (issued o)) := by
   intro pre width P G pad first plen L slice issued selected src ready ports fixed image
-  have hTime (o : Offset low) : (Batcher.row v.2 o).val = G.time + o.val := by
-    change o.val + 2 ^ low * v.2.val = v.2.val * 2 ^ low + o.val
-    rw [Nat.mul_comm (2 ^ low), Nat.add_comm]
+  have hTime (o : Offset low) : (Batcher.row v.2 o).val = G.time + o.val :=
+    (Nat.add_comm ..).trans (congrArg (· + o.val) (Nat.mul_comm ..))
   have hRow (o : Offset low) : o.val < G.rows ↔ (Batcher.row v.2 o).val < pre := by
     have hb := o.isLt
     rw [hTime]
     change o.val < min (2 ^ low) (pre - G.time) ↔ G.time + o.val < pre
     omega
-  have hRange : G.rows ≤ 2 ^ low := Nat.min_le_left ..
   have hCompare (o : Offset low) (ho : (Batcher.row v.2 o).val < pre) (b : Fin G.chron) :
       mem (G.source + o.val * G.stride + b.val) = expected L mem (G.time + o.val) b.val ↔
         src o (Fin.castAdd (Clock.memoryWidth h low w) b) =
           Clock.pack start (false, 0) (issued o) b := by
-    rw [← hTime o]
-    have hl := expected_issued (t := t) advice dense v.2 start fixedAt tape mem fixed image o ho b
-    have ho := BucketEvents.source_read v hv mem out o (Fin.castAdd (Clock.memoryWidth h low w) b)
-      ports
-    change mem (G.source + o.val * G.stride + b.val) = _ at ho
-    change expected L mem (Batcher.row v.2 o).val b.val = _ at hl
-    rw [ho, hl]
+    rw [← hTime o,
+      show mem (G.source + o.val * G.stride + b.val) = _ from
+        BucketEvents.source_read v hv mem out o (Fin.castAdd (Clock.memoryWidth h low w) b) ports,
+      show expected L mem (Batcher.row v.2 o).val b.val = _ from
+        expected_issued (t := t) advice dense v.2 start fixedAt tape mem fixed image o ho b]
     exact (show ∀ a b : Bool, a.toNat = b.toNat ↔ a = b from fun a b => by
       cases a <;> cases b <;> decide) _ _
   obtain ⟨y, he, hm, hb, hv⟩ := exec G L ready mem
   exact ⟨y, he, hm, hb, hv.trans
     ⟨fun h o ho => funext fun b => (hCompare o ho b).mp (h o.val ((hRow o).mpr ho) b.val b.isLt),
      fun h i hi b hb =>
-      let o : Offset low := ⟨i, hi.trans_le hRange⟩
+      let o : Offset low := ⟨i, hi.trans_le (Nat.min_le_left ..)⟩
       (hCompare o ((hRow o).mp hi) ⟨b, hb⟩).mpr (congrFun (h o ((hRow o).mp hi)) ⟨b, hb⟩)⟩⟩
 
 end Scan

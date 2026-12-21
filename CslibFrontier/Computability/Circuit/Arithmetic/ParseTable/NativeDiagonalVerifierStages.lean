@@ -94,27 +94,49 @@ theorem DiagonalInstance.verifier_cartier {hdrBound : ℕ}
   have hsrc := L.entrySrc_below_cABase
   have below {a b : ℕ} (h : a + b < 95) : inp.topPtr + a + b < L.tier3Base :=
     (Nat.add_assoc ..).symm ▸ (Nat.add_lt_add_left h _).trans_le (rd.hdrEnd.trans hend)
+  have base : out.cartierCfg.bitBase = L.tier3Base := rfl
+  have hpins :
+      (let addr := TorusEntryAddresses.packed (counterSpan (X.n * 2) X.sz X.n + 1)
+          X.I_e X.M_e (Nat.clog 2 X.a) out.cartierCfg.bitBase
+       let axis := torusEntryAxis (k := F_e) (p := p₀) X.axes X.u X.S X.H X.I_e X.M_e src target μ
+       let fixed := publicTorusEntryOfGuesses X.axes X.B_e X.u X.S X.H X.W_e X.I_e X.M_e X.V_e
+         src target μ (fun _ _ _ => false) X.circuit (fun _ => false)
+       (addr.layout axis X.b_e (Nat.clog 2 p₀)).nativePins fixed torusReadOrDraw) =
+        inp.pinsGuess := by
+    rw [base]
+    dsimp only [inp, DiagonalInstance.input, diagonalStaticInput, L, DiagonalInstance.layout]
+    exact TorusEntryAddresses.nativePins_eq
+      (TorusEntryAddresses.packed (L.h + 1) X.I_e X.M_e (Nat.clog 2 X.a) L.tier3Base)
+      X.axes X.B_e X.u X.S X.H X.W_e X.V_e X.circuit src target X.seed X.seed μ (fun _ => 0)
   have hc := P.hCartier (p := p₀) param X.axes L.entrySrc X.B_e X.u X.S X.W_e X.I_e X.M_e X.V_e
     g src target (fun l => (m_e l).val) X.circuit X.wc out.tcfg.cartierCfgPtr out.cartierCfg x
   dsimp only at hc
-  rw [TorusEntryAddresses.nativePins_eq
-      (TorusEntryAddresses.packed (L.h + 1) X.I_e X.M_e (Nat.clog 2 X.a) L.tier3Base)
-      X.axes X.B_e X.u X.S X.H X.W_e X.V_e X.circuit src target X.seed X.seed μ (fun _ => 0)] at hc
+  rw [hpins] at hc
+  have hlen : out.cartierCfg.guessLen = inp.pinsGuess.length := by
+    dsimp only [out, packStaticRegion, StaticRegionInput.cartierCfg]
   obtain ⟨law, hlaw, hdepth, hmass⟩ :=
-    hc hcfg rd.cartierStored hbits (congrArg (inp.bitBase + ·) hbits) rfl
+    hc hcfg rd.cartierStored hbits (congrArg (inp.bitBase + ·) hbits) hlen
       rd.bitTblMem rd.guessTblMem
       (by simpa only [out, inp, DiagonalInstance.input, diagonalStaticInput] using rd.pipeStored)
       (hbox.of_agree_below hsrc.1 hsrc.2.1 hsrc.2.2 hagree)
       (Nat.le_pow_clog Nat.one_lt_two _) hμ (fun z guess => hCircuit src target _ z guess)
       (below (a := 77) (b := 6) (by decide))
-      (by simpa only [← hbits] using rd.bitTblEnd.trans hend) (rd.guessTblEnd.trans hend)
+      (by
+        change out.cartierCfg.bitTbl + 2 * X.bits ≤ L.tier3Base
+        rw [← hbits]
+        exact rd.bitTblEnd.trans hend)
+      (rd.guessTblEnd.trans hend)
       (below (a := 84) (b := 5) (by decide))
       (hsrc.1.trans L.cABase_le_tier3Base) (hsrc.2.1.trans L.cABase_le_tier3Base)
       (hsrc.2.2.trans L.cABase_le_tier3Base) h6
-      (by simpa only [hbits] using ready.cartierEnd) hfit
-  exact ⟨law, hlaw.mono (fun _ _ => trivial) le_rfl le_rfl, hdepth,
-    hmass.trans (card_binaryPolynomialEntryChoices_natExponent_eq X.B_e X.u X.S X.H X.V_e
-      g m_e src target)⟩
+      (by
+        change Fits X.wc (L.tier3Base + inp.pinsBit.length +
+          entryReservation _ (P.sd _) (P.U _) (P.se (P.U _)))
+        rw [hbits]
+        exact ready.cartierEnd) hfit
+  refine ⟨law, hlaw.mono (fun _ _ => trivial) le_rfl le_rfl, hdepth, ?_⟩
+  rw [hmass, card_binaryPolynomialEntryChoices_natExponent_eq X.B_e X.u X.S X.H X.V_e
+    g m_e src target]
 
 /-- Preparation preserves the static prefix, loads the two indices and exponents, and
 copies the source description below the guess tapes. -/
@@ -151,7 +173,8 @@ theorem verifier_prep_reads
       PackedWords.install_outside _ _ _ (Or.inl hq)]
   · have hjL := hj.trans_eq hAdvLen
     have hDes := hPrep.description j
-    rw [hPLayout, descriptionView, ite_eq_left hjL] at hDes
+    rw [hPLayout, descriptionView,
+      ite_eq_left (show j < L.copyLayout.descriptionWords from hjL)] at hDes
     rw [hmem _ ((Nat.add_lt_add_left hjL _).trans_le L.dest_add_advice_le_cABase),
       show y.mem (L.dest + j) = _ from hDes, ← hAdvVals,
       List.getElem?_eq_getElem (by simpa using hj), Option.getD_some]
@@ -195,10 +218,16 @@ theorem DiagonalInstance.verifier_admission {C e budget hdrBound c_loc d_loc : �
           DirectoryTape.start dir ((arcNumber L.outB T.degree X.r).symm q))) ∧
       (∀ q < L.widthBase, y.mem q = mem q) := by
   intro L decode
+  have hStages : X.input.stages =
+      shiftedLayoutStages T P.iDec P.tDec L.tier3Base X.r X.k X.Wd := by
+    dsimp only [DiagonalInstance.input, diagonalStaticInput]
+  have hInit : X.input.initTab =
+      List.ofFn (shiftedInitRegs T P.iDec P.tDec P.extraDec L.tier3Base X.r X.k X.Wd) := by
+    dsimp only [DiagonalInstance.input, diagonalStaticInput]
   have hStageLen : X.input.stages.length = (X.k + 1) * T.degrees.length :=
-    length_iterationLayoutStages T X.r _ (X.k + 1) _ _ _
-  have hInitLen : X.input.initTab.length = decisionRegs T P.iDec P.tDec P.extraDec :=
-    List.length_ofFn
+    hStages.symm ▸ length_iterationLayoutStages T X.r _ (X.k + 1) _ _ _
+  have hInitLen : X.input.initTab.length = decisionRegs T P.iDec P.tDec P.extraDec := by
+    rw [hInit, List.length_ofFn]
   have hDirEnd := L.dirBase_add_le_widthBase le_rfl
   have hPayEnd := L.payBase_add_le_widthBase le_rfl
   let cfg := (packStaticRegion X.input).acfg
@@ -210,10 +239,10 @@ theorem DiagonalInstance.verifier_admission {C e budget hdrBound c_loc d_loc : �
       (hzRegs 0) (hzRegs 1) (hzRegs 2) (hzRegs 3) (hzRegs 4) ((hzRegs 5).trans hStageLen)
       (hzRegs 6) (hzRegs 7) (hzRegs 8) (hzRegs 9) (hzRegs 10) (hzRegs 11) (hzRegs 12)
       (hzMem.symm ▸ hbits) (hzMem.symm ▸ hdir) (hzMem.symm ▸ hpay)
-      (fun j => by
-        simpa only [hzMem, DiagonalInstance.input, diagonalStaticInput, List.getElem_ofFn] using
-          hread.initTabMem ⟨j.val, hInitLen.symm ▸ j.isLt⟩)
-      (fun j => hzMem.symm ▸ hread.stageTabMem j)
+      (fun j => by simpa only [hzMem, hInit, List.getElem_ofFn] using
+        hread.initTabMem ⟨j.val, hInitLen.symm ▸ j.isLt⟩)
+      (fun j => by simpa only [hzMem, hStages] using
+        hread.stageTabMem ⟨j.val, hStages.symm ▸ j.isLt⟩)
       (hPayEnd.trans L.widthBase_le_tier3Base)
       (hInitLen ▸ hread.initTabEnd.trans hend) (hStageLen ▸ hread.stageTabEnd.trans hend)
       L.startBase_le_tier3Base le_rfl

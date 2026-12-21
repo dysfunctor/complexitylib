@@ -96,25 +96,29 @@ theorem reads {c I M A : ℕ} (base : ℕ) (f : Fields c ℕ)
       (h : ∀ j : Fin m, select I M A f Nat.testBit false (addr j - base) = x.testBit j.val) :
       List.ofFn (read base I M A f ∘ addr) = g :=
     (congrArg List.ofFn (funext h)).trans (hg.trans (lowBits_eq_ofFn m x)).symm
-  refine ⟨ofBits hSB fun j => by simp only [Nat.add_sub_cancel_left, select, ite_eq_left j.isLt],
+  refine ⟨ofBits hSB fun j => by
+      simp only [TorusEntryAddresses.packed, Nat.add_sub_cancel_left, select, ite_eq_left j.isLt],
     ofBits hTB fun j => by
       have := j.isLt
-      simp only [Nat.add_assoc, Nat.add_sub_cancel_left, select,
+      simp only [TorusEntryAddresses.packed, Nat.add_assoc, Nat.add_sub_cancel_left, select,
         ite_eq_right (show ¬ A + j.val < A by omega),
         ite_eq_left (show A + j.val < 2 * A by omega)],
     fun l => ofBits (hS l) fun j => by
       have := j.isLt
-      simpa only [Nat.add_assoc, Nat.add_sub_cancel_left, ite_eq_left j.isLt] using
+      simpa only [TorusEntryAddresses.packed, Nat.add_assoc base, Nat.add_sub_cancel_left,
+        ite_eq_left j.isLt] using
         select_axis (A := A) f Nat.testBit false l (show j.val < 2 * I + M by omega),
     fun l => ofBits (hT l) fun j => by
       have := j.isLt
-      simpa only [Nat.add_assoc, Nat.add_sub_cancel_left,
+      simpa only [TorusEntryAddresses.packed, Nat.add_assoc base,
+        Nat.add_assoc (2 * A + l.val * (2 * I + M)), Nat.add_sub_cancel_left,
         ite_eq_right (show ¬ I + j.val < I by omega),
         ite_eq_left (show I + j.val < 2 * I by omega)] using
         select_axis (A := A) f Nat.testBit false l (show I + j.val < 2 * I + M by omega),
     fun l => ofBits (hM l) fun j => by
       have := j.isLt
-      simpa only [Nat.add_assoc, Nat.add_sub_cancel_left,
+      simpa only [TorusEntryAddresses.packed, Nat.add_assoc base,
+        Nat.add_assoc (2 * A + l.val * (2 * I + M)), Nat.add_sub_cancel_left,
         ite_eq_right (show ¬ 2 * I + j.val < I by omega),
         ite_eq_right (show ¬ 2 * I + j.val < 2 * I by omega)] using
         select_axis (A := A) f Nat.testBit false l (show 2 * I + j.val < 2 * I + M by omega)⟩
@@ -166,7 +170,10 @@ private theorem value_select {c I M A : ℕ} (f : Fields c (Option ℕ)) (mem : 
     (select I M A f wordBit (.literal false) j).value mem =
       select I M A (f.load mem) Nat.testBit false j := by
   unfold select
-  split_ifs <;> simp [value_wordBit, Fields.load, BitFrame.Source.value]
+  dsimp only
+  simp only [apply_ite (BitFrame.Source.value mem), apply_dite (BitFrame.Source.value mem),
+    value_wordBit, Fields.load]
+  rfl
 
 private theorem wordBit_bounds {source : Option ℕ} {j a i base : ℕ}
     (h : wordBit source j = .bit a i) (hmem : ∀ q ∈ source, q < base) :
@@ -199,7 +206,6 @@ private theorem select_bounds {c I M A base : ℕ} (f : Fields c (Option ℕ))
       omega
     have := Nat.mod_lt (j - 2 * A) hblock
     exact ⟨ha, by omega⟩
-  · cases h
 
 /-- In memory order, the bit sources for the two basis indices and all axis triples.
 The fixed loop and the unrolled writer use exactly this same list. -/

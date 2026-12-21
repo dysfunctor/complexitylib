@@ -75,15 +75,11 @@ private theorem Kept.set {R : Fin 19 ↪ Fin r} {x y : Data r} (h : Kept R x y)
 
 private theorem addr_fits {rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ)}
     (hf : Fits w (base + (tableWords rows b width).length)) (i : Fin s) {k : ℕ} (hk : k ≤ b) :
-    Fits w (matrixAddress base d width b i.val k) := by
-  apply hf.of_le
-  rw [length_tableWords_stride]
-  unfold matrixAddress
-  refine Nat.add_le_add_left (Nat.mul_le_mul_right _ ?_) _
-  calc
-    k + b * i.val ≤ b + b * i.val := Nat.add_le_add_right hk _
-    _ = b * (i.val + 1) := by rw [Nat.mul_succ, Nat.add_comm]
-    _ ≤ s * b := by rw [Nat.mul_comm s]; exact Nat.mul_le_mul_left _ i.isLt
+    Fits w (matrixAddress base d width b i.val k) :=
+  hf.of_le <| (length_tableWords_stride rows).symm ▸ Nat.add_le_add_left
+    (Nat.mul_le_mul_right _ <| ((Nat.add_le_add_right hk _).trans_eq
+      ((Nat.add_comm ..).trans (Nat.mul_succ b i.val).symm)).trans
+      ((Nat.mul_comm s b).symm ▸ Nat.mul_le_mul_left b i.isLt)) _
 
 /-- The registers and memory on entry to the scan. -/
 structure ScanInput (w : ℕ) (R : Fin 19 ↪ Fin r) (x : Data r)
@@ -140,23 +136,23 @@ private theorem advance_bit (H : ScanInput w R x rows t j b width base counters 
     jobMass w program f (fuel + 4) (pc + 5) y = a := by
   unfold scanRow at h
   have body := h.append_left
-  have hd := hn.of_le (Nat.div_le_self n 2)
   have hb : Fits w m := H.countFits.of_le (by omega)
   have hf := addr_fits H.tableFits i (show k + 1 ≤ b by omega)
   have hadd : matrixAddress base d width b i.val (k + 1) =
       matrixAddress base d width b i.val k + width * (d * d) := by
     unfold matrixAddress
     rw [Nat.add_right_comm k 1, Nat.succ_mul, Nat.add_assoc]
-  erw [jobMass.exactBin f _ _ (body.fetch 5) (by
-      simp [hy.exponent, hy.keep 16 (by decide), H.two, BinOp.evalExact]) hd,
+  erw [jobMass.exactBin f _ _ (body.fetch 5)
+      (by simp [hy.exponent, hy.keep 16 (by decide), H.two, BinOp.evalExact])
+      (hn.of_le (Nat.div_le_self n 2)),
     jobMass.exactBin f _ _ (body.fetch 6) (by
       simp [R.injective.eq_iff, hy.remaining, hy.keep 3 (by decide), H.one, BinOp.evalExact]) hb,
     jobMass.exactBin f _ _ (body.fetch 7) (by
       simp [R.injective.eq_iff, hy.address, hy.keep 15 (by decide), H.stride,
         BinOp.evalExact, hadd]) hf,
     jobMass.jump f _ _ (body.fetch 8)]
-  refine next _ ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_⟩
-  · exact ((hy.set 12 _ (by decide)).set 13 _ (by decide)).set 6 _ (by decide)
+  refine next _ ⟨⟨((hy.set 12 _ (by decide)).set 13 _ (by decide)).set 6 _ (by decide),
+    ?_, ?_, ?_⟩, ?_, ?_⟩
   all_goals simp [R.injective.eq_iff, hy.vertex, hy.counter]
 
 private theorem selected_bit {c n m : ℕ} (H : ScanInput w R x rows t j b width base counters J)
@@ -172,27 +168,25 @@ private theorem selected_bit {c n m : ℕ} (H : ScanInput w R x rows t j b width
       jobMass w program f l (pc + 5) z = a v) :
     jobMass w program f fuel (pc + 11) y = ∑ v, ((rows i).getD e.val 0 u v : ℤ) * a v := by
   unfold scanRow at h
-  have body := h.append_left
   refine matrixStep_weight (stepRegs R) rows H.rowsFit i e u y
     fuel (budget + 2) f a h.append_right h0 ((hy.keep 1 (by decide)).trans H.dim)
     ((hy.keep 3 (by decide)).trans H.one) ((hy.keep 4 (by decide)).trans H.zero)
     hy.vertex hy.address ((hy.keep 7 (by decide)).trans H.bits) H.oneFits H.dimFits
-    H.tableFits (by rw [hy.mem]; exact H.read) (by omega) hr ?_
+    H.tableFits (hy.mem.symm ▸ H.read) (by omega) hr ?_
   intro v z l hl hm hv hs
   change z.regs (R 0) = v.val at hv
   change ∀ j, j ≠ R 0 → j ≠ R 2 → j ≠ R 8 → j ≠ R 9 → z.regs j = y.regs j at hs
-  have keep : Kept R x z := by
-    refine ⟨hm.trans hy.mem, fun k hk => (hs k (hk 0) (hk 2) (hk 8) (hk 9)).trans
-      (hy.outside k hk), ?_⟩
-    intro k hk
-    have hne : ∀ i ∉ fixed, R k ≠ R i := fun i hi eq => hi (R.injective eq ▸ hk)
-    exact (hs _ (hne 0 (by decide)) (hne 2 (by decide)) (hne 8 (by decide))
-      (hne 9 (by decide))).trans (hy.keep k hk)
+  have keep : Kept R x z := ⟨hm.trans hy.mem,
+    fun k hk => (hs k (hk 0) (hk 2) (hk 8) (hk 9)).trans (hy.outside k hk),
+    fun k hk =>
+      let hne {i} (hi : i ∉ fixed) : R k ≠ R i := fun eq => hi (R.injective eq ▸ hk)
+      (hs _ (hne (by decide)) (hne (by decide)) (hne (by decide)) (hne (by decide))).trans
+        (hy.keep k hk)⟩
   obtain ⟨l, rfl, left⟩ := jobMass.split_fuel hl
   change jobMass w program f (l + 2) (pc + 9) z = _
-  erw [jobMass.op f _ _ (body.fetch 9) (Op.eval_copy ..), jobMass.jump f _ _ (body.fetch 10)]
-  refine next v _ l left ⟨⟨keep.set 5 _ (by decide), ?_, ?_, ?_⟩, ?_, ?_⟩
-  · simp [hv]
+  erw [jobMass.op f _ _ (h.append_left.fetch 9) (Op.eval_copy ..),
+    jobMass.jump f _ _ (h.append_left.fetch 10)]
+  refine next v _ l left ⟨⟨keep.set 5 _ (by decide), by simp [hv], ?_, ?_⟩, ?_, ?_⟩
   all_goals
     rw [Data.set_regs, Function.update_of_ne (by simp [R.injective.eq_iff])]
     apply Eq.trans (hs _ _ _ _ _)
@@ -214,19 +208,15 @@ private theorem scanRow_weight (H : ScanInput w R x rows t j b width base counte
       jobMass w program f l entry z = (paths tail v j : ℤ) * a) :
     jobMass w program f fuel pc y =
       (paths (select ((rows i).drop k) n ++ tail) u j : ℤ) * a := by
-  have code := h
-  unfold scanRow at code
-  have body := code.append_left
+  have body := (show Cslib.Program.Contains program pc _ from h).append_left
   induction m generalizing k n u y fuel
   all_goals have hz := (hy.keep 4 (by decide)).trans H.zero
   case zero =>
-    rw [Nat.zero_mul, Nat.add_zero] at ht
-    obtain ⟨l, rfl, left⟩ := jobMass.split_fuel ht
+    obtain ⟨l, rfl, left⟩ := jobMass.split_fuel (by simpa using ht : budget + 2 ≤ fuel)
     change k = b at hk
     subst k
     rw [jobMass.branch_lt f _ _ body.head, hy.remaining, hz, ite_eq_right (by omega),
-      jobMass.jump f _ _ (body.fetch 1),
-      List.drop_eq_nil_of_le (H.rowsFit.length i).le]
+      jobMass.jump f _ _ (body.fetch 1), List.drop_eq_nil_of_le (H.rowsFit.length i).le]
     exact next u y l left hy.toCursor
   case succ m ih =>
     have time : budget + m * bitClock d width + 6 + 5 * d + 6 * width + 11 + 4 ≤ fuel := by
@@ -246,7 +236,7 @@ private theorem scanRow_weight (H : ScanInput w R x rows t j b width base counte
       refine ⟨⟨(hy.set 0 0 (by decide)).set 2 (n % 2) (by decide), ?_, ?_, ?_⟩, ?_, ?_⟩
       all_goals simp [z, R.injective.eq_iff, hy.vertex, hy.address, hy.counter, hy.exponent,
         hy.remaining]
-    have hk' : k < (rows i).length := by rw [H.rowsFit.length]; omega
+    have hk' : k < (rows i).length := (H.rowsFit.length i).symm ▸ by omega
     rw [List.drop_eq_getElem_cons hk', select]
     let rest := select ((rows i).drop (k + 1)) (n / 2) ++ tail
     have adv (v : Fin d) (q : Data r) (l' : ℕ)
@@ -255,19 +245,18 @@ private theorem scanRow_weight (H : ScanInput w R x rows t j b width base counte
         jobMass w program f l' (pc + 5) q = (paths rest v j : ℤ) * a := by
       obtain ⟨l', rfl, left⟩ :=
         jobMass.split_fuel (budget := budget + m * bitClock d width + 2) (cost := 4) hl
-      refine advance_bit H i k m n c hk hn v q l' f _ h hq ?_
-      exact fun q' hq' => ih _ _ (by omega) (hn.of_le (Nat.div_le_self n 2)) v q' l' hq' left
-    have htest : z.regs (R 4) < z.regs (R 2) ↔ n % 2 = 1 := by
-      simp [z, R.injective.eq_iff, hz]
-      omega
+      exact advance_bit H i k m n c hk hn v q l' f _ h hq fun q' hq' =>
+        ih _ _ (by omega) (hn.of_le (Nat.div_le_self n 2)) v q' l' hq' left
     change jobMass w program f l (if z.regs (R 4) < z.regs (R 2) then pc + 11 else pc + 5) z = _
-    simp only [htest]
+    simp only [show z.regs (R 4) < z.regs (R 2) ↔ n % 2 = 1 by
+      simp [z, R.injective.eq_iff, hz]
+      omega]
     split
     · rw [List.cons_append, paths_cons, Nat.cast_sum, Finset.sum_mul]
-      have hsel := selected_bit H i ⟨k, by omega⟩ u z l (budget + m * bitClock d width + 6)
-        f (fun v => (paths rest v j : ℤ) * a) h hz' (by simp [z, R.injective.eq_iff])
-        enough hr adv
-      simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk', rest, mul_assoc] using hsel
+      simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk', rest, mul_assoc] using
+        selected_bit H i ⟨k, by omega⟩ u z l (budget + m * bitClock d width + 6)
+          f (fun v => (paths rest v j : ℤ) * a) h hz' (by simp [z, R.injective.eq_iff])
+          enough hr adv
     · exact adv u z l (by omega) hz'
 
 private theorem sum_claims (H : ScanInput w R x rows t j b width base counters J)
@@ -292,27 +281,26 @@ private theorem sum_claims (H : ScanInput w R x rows t j b width base counters J
   case succ m ih =>
     have hsum : acc + ∑ l : Fin (m + 1), x.mem (ca + l.val) =
         acc + x.mem ca + ∑ l : Fin m, x.mem (ca + 1 + l.val) := by
-      rw [Fin.sum_univ_succ]
-      simp only [Fin.val_zero, Nat.add_zero, Fin.val_succ, Nat.add_assoc, Nat.add_comm 1]
+      simp only [Fin.sum_univ_succ, Fin.val_zero, Nat.add_zero, Fin.val_succ, Nat.add_assoc,
+        Nat.add_comm 1]
     rw [hsum] at hs next
     rw [show ca + (m + 1) = ca + 1 + m by omega] at hf next
     have hu' := (hy.keep 3 (by decide)).trans H.one
-    have hacc : Fits w (acc + x.mem ca) := hs.of_le (Nat.le_add_right ..)
     have hca : Fits w (ca + 1) := hf.of_le (by omega)
     have hm' : Fits w m := hf.of_le (by omega)
     rw [Nat.mul_succ]
     erw [jobMass.branch_lt f _ _ (body.fetch 5), hz, hm, ite_eq_left (by omega),
       jobMass.op f _ _ (body.fetch 8) (Op.eval_load ..),
       hy.counter, hy.mem, jobMass.exactBin f _ _ (body.fetch 9) (by simp [R.injective.eq_iff, he,
-      BinOp.evalExact]) hacc,
+      BinOp.evalExact]) (hs.of_le (Nat.le_add_right ..)),
       jobMass.exactBin f _ _ (body.fetch 10) (by
         simp [R.injective.eq_iff, hy.counter, hu', BinOp.evalExact]) hca,
       jobMass.exactBin f _ _ (body.fetch 11) (by
         simp [R.injective.eq_iff, hm, hu', BinOp.evalExact]) hm',
       jobMass.jump f _ _ (body.fetch 12)]
-    refine ih (ca + 1) (acc + x.mem ca) _ ⟨?_, ?_, ?_, ?_⟩ ?_ ?_ hf hs next
-    · exact (((hy.set 8 _ (by decide)).set 12 _ (by decide)).set 10 _ (by decide)).set 9 _
-        (by decide)
+    refine ih (ca + 1) (acc + x.mem ca) _
+      ⟨(((hy.set 8 _ (by decide)).set 12 _ (by decide)).set 10 _ (by decide)).set 9 _ (by decide),
+        ?_, ?_, ?_⟩ ?_ ?_ hf hs next
     all_goals simp [R.injective.eq_iff, hy.vertex, hy.address]
 
 /-- The outer loop incurs six instructions per claim, eight per scalar and three at exit. -/
@@ -322,16 +310,13 @@ def scanClock (s J b d width : ℕ) := s * (6 * J + b * bitClock d width + 8) + 
 theorem scanClock_le (rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ)) (b J width : ℕ)
     (hd : 0 < d) (hw : 0 < width) :
     scanClock s J b d width ≤ s * (6 * J + 8) + 3 + 31 * (tableWords rows b width).length := by
-  have hd' : d ≤ d * d := Nat.le_mul_of_pos_right _ hd
+  have hd' := Nat.le_mul_of_pos_right d hd
   have hdd := Nat.le_mul_of_pos_left (d * d) hw
   have hw' := Nat.le_mul_of_pos_right width (Nat.mul_pos hd hd)
-  have h : bitClock d width ≤ 31 * (width * (d * d)) := by unfold bitClock; omega
   rw [length_tableWords_stride, Nat.mul_left_comm 31]
-  calc
-    _ = s * (6 * J + 8) + 3 + s * b * bitClock d width := by
-      simp only [scanClock, Nat.mul_add, Nat.mul_assoc]
-      ac_rfl
-    _ ≤ _ := Nat.add_le_add_left (Nat.mul_le_mul_left _ h) _
+  exact (show scanClock s J b d width = s * (6 * J + 8) + 3 + s * b * bitClock d width by
+    simp only [scanClock, Nat.mul_add, Nat.mul_assoc]
+    ac_rfl).trans_le (Nat.add_le_add_left (Nat.mul_le_mul_left _ (by unfold bitClock; omega)) _)
 
 private theorem scan_suffix (H : ScanInput w R x rows t j b width base counters J)
     (i m : ℕ) (hi : i + m = s) (u : Fin d) (y : Data r) (fuel budget : ℕ)
@@ -370,38 +355,30 @@ private theorem scan_suffix (H : ScanInput w R x rows t j b width base counters 
     rw [← Nat.add_assoc, ← Nat.add_assoc] at eq
     subst fuel
     let k : Fin s := ⟨i, by omega⟩
-    have hlt := Nat.mul_lt_mul_of_pos_right k.isLt H.jobsPos
     erw [jobMass.branch_lt f _ _ body.head, hy.counter, hy.keep 11 (by decide), H.stop,
-      ite_eq_left (Nat.add_lt_add_left hlt _), jobMass.op f _ _ (body.fetch 3) (Op.eval_copy ..),
+      ite_eq_left (Nat.add_lt_add_left (Nat.mul_lt_mul_of_pos_right k.isLt H.jobsPos) _),
+      jobMass.op f _ _ (body.fetch 3) (Op.eval_copy ..),
       hy.keep 4 (by decide), H.zero, jobMass.op f _ _ (body.fetch 4) (Op.eval_copy ..)]
-    have hJ : (y.set (R 12) 0).regs (R 18) = J := by
-      simp [R.injective.eq_iff, hy.keep 18 (by decide), H.jobs]
-    rw [hJ, List.drop_eq_getElem_cons (by rw [List.length_ofFn]; omega), List.getElem_ofFn,
+    rw [show (y.set (R 12) 0).regs (R 18) = J by
+        simp [R.injective.eq_iff, hy.keep 18 (by decide), H.jobs],
+      List.drop_eq_getElem_cons (by rw [List.length_ofFn]; omega), List.getElem_ofFn,
       List.flatten_cons]
     have he : 0 + ∑ l : Fin J, x.mem (counters + i * J + l.val) = t k :=
       (Nat.zero_add _).trans (H.exponent k)
-    have hf : Fits w (counters + i * J + J) := by
-      apply H.counterFits.of_le
-      rw [Nat.add_assoc, ← Nat.succ_mul]
-      exact Nat.add_le_add_left (Nat.mul_le_mul_right _ k.isLt) _
-    refine sum_claims H u (matrixAddress base d width b i 0) (counters + i * J) 0 J _ l f
-      h
-      ⟨(hy.set 12 _ (by decide)).set 9 _ (by decide), ?_, ?_, ?_⟩
-      ?_ ?_ hf (he.symm ▸ H.exponentFits k) _ ?_
-    · simp [R.injective.eq_iff, hy.vertex]
-    · simp [R.injective.eq_iff, hy.address]
-    · simp [R.injective.eq_iff, hy.counter]
-    · simp [R.injective.eq_iff]
-    · simp
-    intro y' hy'
+    have hf : Fits w (counters + i * J + J) := H.counterFits.of_le
+      ((Nat.add_assoc ..).symm ▸ (Nat.succ_mul i J).symm ▸
+        Nat.add_le_add_left (Nat.mul_le_mul_right _ k.isLt) _)
+    refine sum_claims H u (matrixAddress base d width b i 0) (counters + i * J) 0 J _ l f h
+      ⟨(hy.set 12 _ (by decide)).set 9 _ (by decide), by simp [R.injective.eq_iff, hy.vertex],
+        by simp [R.injective.eq_iff, hy.address], by simp [R.injective.eq_iff, hy.counter]⟩
+      (by simp [R.injective.eq_iff]) (by simp) hf (he.symm ▸ H.exponentFits k) _ fun y' hy' => ?_
     rw [he] at hy'
-    let tail := ((List.ofFn fun k => select (rows k) (t k)).drop (i + 1)).flatten
     refine scanRow_weight H k 0 b (t k) (counters + i * J + J) (by omega) (H.exponentFits k)
-      u y' l (budget + scanClock m J b d width) f a tail h.append_right hy' enough hr ?_
-    intro v z l' hl hz
-    have eq : matrixAddress base d width b k.val b = matrixAddress base d width b (i + 1) 0 := by
-      simp [matrixAddress, k, Nat.mul_succ, Nat.add_comm]
-    rw [eq, Nat.add_assoc, ← Nat.succ_mul] at hz
+      u y' l (budget + scanClock m J b d width) f a
+      (((List.ofFn fun k => select (rows k) (t k)).drop (i + 1)).flatten)
+      h.append_right hy' enough hr fun v z l' hl hz => ?_
+    rw [show matrixAddress base d width b k.val b = matrixAddress base d width b (i + 1) 0 by
+      simp [matrixAddress, k, Nat.mul_succ, Nat.add_comm], Nat.add_assoc, ← Nat.succ_mul] at hz
     exact ih (i + 1) (by omega) v z l' hz hl
 
 /-- A fixed program realizes the exact natural path count between the distinguished

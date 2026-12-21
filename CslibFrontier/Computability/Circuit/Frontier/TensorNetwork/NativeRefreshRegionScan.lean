@@ -85,10 +85,13 @@ private def changeMax (mem : ℕ → ℕ) (address width : ℕ) : ℕ → ℕ :=
 
 private theorem changeMax_at (mem : ℕ → ℕ) (a b width : ℕ) :
     changeMax mem a width b = max (mem b) (if a = b then width else 0) := by
-  by_cases h : a = b
-  · subst a
-    simp [changeMax]
-  · simp [changeMax, h, Ne.symm h]
+  by_cases h : a = b <;> simp [changeMax, h, eq_comm]
+
+private theorem bump_preserves :
+    ∀ (word k : Fin 15),
+      (k.val ≤ 7 ∨ k = widthWord ∨ k = arrivalWord) → (bump word).Preserves k :=
+  fun word => Code.preserves_of_preservesAllPred
+    (P := fun k => k.val ≤ 7 ∨ k = widthWord ∨ k = arrivalWord) (by revert word; decide)
 
 private theorem bump_exec {w n p r : ℕ} {word : Fin 15} (x : Data 15)
     (base : ℕ) (hword : x.regs word < n * 2 ^ p * 2 ^ (p + r))
@@ -96,31 +99,23 @@ private theorem bump_exec {w n p r : ℕ} {word : Fin 15} (x : Data 15)
     (atR : x.regs suffixes = 2 ^ r) (room : Fits w (base + n * 2 ^ r))
     (wordRoom : Fits w (x.regs word)) :
     ∃ y, ExecWithin w (bump word) x y 12 ∧
+      y.mem = changeMax x.mem (base + regionWord p r (x.regs word)) (x.regs widthWord) ∧
+      ∀ k : Fin 15, (k.val ≤ 7 ∨ k = widthWord ∨ k = arrivalWord) → y.regs k = x.regs k := by
+  have addrFit : Fits w (base + regionWord p r (x.regs word)) :=
+    room.of_le (Nat.add_le_add_left (regionWord_lt hword).le _)
+  have offFit : Fits w (regionWord p r (x.regs word)) := addrFit.of_le (Nat.le_add_left ..)
+  have mulFit : Fits w (x.regs word / 2 ^ p / 2 ^ r / 2 ^ p * 2 ^ r) :=
+    offFit.of_le (Nat.le_add_right ..)
+  obtain ⟨y, run, memEq⟩ : ∃ y, ExecWithin w (bump word) x y 12 ∧
       y.mem = changeMax x.mem (base + regionWord p r (x.regs word)) (x.regs widthWord) := by
-  let a := x.regs word
-  let d := 2 ^ p
-  let h := 2 ^ r
-  let pos := a / d
-  let off := regionWord p r a
-  let address := base + off
-  have dPos : d ≠ 0 := Nat.ne_of_gt (Nat.two_pow_pos _)
-  have hPos : h ≠ 0 := Nat.ne_of_gt (Nat.two_pow_pos _)
-  have loc : off < n * 2 ^ r := regionWord_lt hword
-  have addrFit : Fits w address := room.of_le (Nat.add_le_add_left loc.le _)
-  have posFit : Fits w pos := wordRoom.of_le (Nat.div_le_self ..)
-  have modFit : Fits w (pos % h) := posFit.of_le (Nat.mod_le ..)
-  have divFit : Fits w (pos / h) := posFit.of_le (Nat.div_le_self ..)
-  have baseFit : Fits w (pos / h / d) := divFit.of_le (Nat.div_le_self ..)
-  have offFit : Fits w off := addrFit.of_le (Nat.le_add_left ..)
-  have mulFit : Fits w (pos / h / d * h) := offFit.of_le (Nat.le_add_right ..)
-  have pos_eq : x.regs word / 2 ^ p = pos := rfl
-  wram_exec [bump, readCounter, atBase, atP, atR, pos_eq, dPos, hPos, posFit, modFit,
-    divFit, baseFit, mulFit, d, h, off, address, regionWord, offFit, addrFit]
-  · refine WP.of_execWithin (ExactLog.maxCode_exec _ _ _ _).within ?_
-    wram_exec
-    rfl
-  · exact offFit
-  · exact addrFit
+    wram_exec [bump, readCounter, atBase, atP, atR, (Nat.two_pow_pos p).ne',
+      (Nat.two_pow_pos r).ne', wordRoom, regionWord, mulFit, offFit, addrFit]
+    · refine WP.of_execWithin (ExactLog.maxCode_exec _ _ _ _).within ?_
+      wram_exec
+      rfl
+    · exact offFit
+    · exact addrFit
+  exact ⟨y, run, memEq, fun k hk => run.regs_eq (bump_preserves word k hk)⟩
 
 private def contribution (T : Arrays) (p r : ℕ) (mem : ℕ → ℕ) (i k : ℕ) : ℕ :=
   if regionWord p r i = k ∨ regionWord p r (mem (T.route + i)) = k then mem (T.width + i) else 0
@@ -146,28 +141,19 @@ private theorem prefixMax_exact (T : Arrays) (mem : ℕ → ℕ)
   have number (e : Arc n (2 ^ p) (p + r)) :
       regionWord p r (ord e).val = (regionIndex n r (sourceRegion e)).val := by
     rw [regionWord_arc]
-    obtain ⟨v, g⟩ := sourceRegion e
-    exact (regionIndex_val v g).symm
-  have touch (e : Arc n (2 ^ p) (p + r)) :
-      contribution T p r mem (ord e).val (regionIndex n r x).val = incidentWidth L N x e := by
-    have names (y : Fin n × BitString r) :
-        (regionIndex n r y).val = (regionIndex n r x).val ↔ y = x :=
-      ⟨fun h => (regionIndex n r).injective (Fin.ext h),
-        fun h => congrArg (fun region => (regionIndex n r region).val) h⟩
-    have hr : mem (T.route + (ord e).val) = (ord (L.route e)).val := routes e
-    have hw : mem (T.width + (ord e).val) = N.width e := widths e
-    simp only [contribution, incidentWidth, hr, hw, number, names]
+    exact (regionIndex_val (sourceRegion e).1 (sourceRegion e).2).symm
   have image : Finset.univ.image (fun e => (ord e).val) =
       Finset.range (n * 2 ^ p * 2 ^ (p + r)) := by
     ext j
-    rw [Finset.mem_image, Finset.mem_range]
-    constructor
-    · rintro ⟨e, _, rfl⟩
-      exact (ord e).isLt
-    · intro h
-      exact ⟨ord.symm ⟨j, h⟩, Finset.mem_univ _, congrArg Fin.val (ord.apply_symm_apply _)⟩
+    simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_range]
+    exact ⟨fun ⟨e, h⟩ => h ▸ (ord e).isLt,
+      fun h => ⟨ord.symm ⟨j, h⟩, congrArg Fin.val (ord.apply_symm_apply _)⟩⟩
   rw [← incidentWidth_sup L N, prefixMax, ← image, Finset.sup_image]
-  exact Finset.sup_congr rfl (fun e _ => touch e)
+  refine Finset.sup_congr rfl fun e _ => ?_
+  have hr : mem (T.route + (ord e).val) = (ord (L.route e)).val := routes e
+  have hw : mem (T.width + (ord e).val) = N.width e := widths e
+  simp only [Function.comp_apply, contribution, incidentWidth, hr, hw, number, Fin.val_inj,
+    Equiv.apply_eq_iff_eq]
 
 /-- Read the actual numbered graph once, accumulating its exact refresh region maxima. -/
 theorem exec {w : ℕ} (T : Arrays) (mem : ℕ → ℕ)
@@ -208,19 +194,16 @@ theorem exec {w : ℕ} (T : Arrays) (mem : ℕ → ℕ)
       exact (ord (L.route (ord.symm i))).isLt
     have belowW : T.width + i.val < T.maxima := by have := layout.width; omega
     have belowR : T.route + i.val < T.maxima := by have := layout.route; omega
-    have fitW := room.of_le (by omega : T.width + i.val ≤ T.maxima + blocks)
-    have fitR := room.of_le (by omega : T.route + i.val ≤ T.maxima + blocks)
-    have fitI := room.of_le (by omega : i.val ≤ T.maxima + blocks)
     have arcs_le : arcs ≤ T.maxima := (Nat.le_add_left ..).trans layout.route
-    have fitTarget := room.of_le (by omega : target ≤ T.maxima + blocks)
-    have fitNext := room.of_le (by omega : i.val + 1 ≤ T.maxima + blocks)
-    have atW : z.regs widths = T.width := arg widths
-    have atR : z.regs routes = T.route := arg routes
-    have readW : z.mem (T.width + i.val) = width := frame _ (.inl belowW)
-    have readR : z.mem (T.route + i.val) = target := frame _ (.inl belowR)
+    have fit (k : ℕ) (hk : k ≤ T.maxima + blocks) := room.of_le hk
+    have ⟨atW, atR⟩ : z.regs widths = T.width ∧ z.regs routes = T.route :=
+      ⟨arg widths, arg routes⟩
+    have ⟨readW, readR⟩ : z.mem (T.width + i.val) = width ∧ z.mem (T.route + i.val) = target :=
+      ⟨frame _ (.inl belowW), frame _ (.inl belowR)⟩
     obtain ⟨a, raw, aMem, aWidth, aTarget⟩ : ∃ a, ExecWithin w readRow z a 4 ∧
         a.mem = z.mem ∧ a.regs widthWord = width ∧ a.regs arrivalWord = target := by
-      wram_exec [readRow, row, atW, atR, readW, readR, fitW, fitR]
+      wram_exec [readRow, row, atW, atR, readW, readR, fit (T.width + i.val) (by omega),
+        fit (T.route + i.val) (by omega)]
       exact ⟨rfl, rfl, rfl⟩
     have aStable (k : Fin 15) (hk : k.val ≤ 7 := by decide) : a.regs k = z.regs k :=
       raw.regs_eq (Code.preserves_of_preservesAllPred (P := fun k => k.val ≤ 7) (by decide) k hk)
@@ -228,25 +211,21 @@ theorem exec {w : ℕ} (T : Arrays) (mem : ℕ → ℕ)
     have aBase : a.regs output = T.maxima := (aStable output).trans (arg output)
     have aPorts : a.regs ports = 2 ^ p := (aStable ports).trans (arg ports)
     have aSuffixes : a.regs suffixes = 2 ^ r := (aStable suffixes).trans (arg suffixes)
-    obtain ⟨b, outRun, bMem⟩ := bump_exec (word := cursor) a T.maxima
-      (aRow.symm ▸ isLt) aBase aPorts aSuffixes room (aRow.symm ▸ fitI)
-    have bStable (k : Fin 15) (hk : k.val ≤ 7 ∨ k = widthWord ∨ k = arrivalWord := by decide) :
-        b.regs k = a.regs k :=
-      outRun.regs_eq (Code.preserves_of_preservesAllPred
-        (P := fun k => k.val ≤ 7 ∨ k = widthWord ∨ k = arrivalWord) (by decide) k hk)
-    have bTarget := (bStable arrivalWord).trans aTarget
-    obtain ⟨c, inRun, cMem⟩ := bump_exec (word := arrivalWord) b T.maxima
-      (bTarget.symm ▸ targetLt) ((bStable output).trans aBase) ((bStable ports).trans aPorts)
-      ((bStable suffixes).trans aSuffixes) room (bTarget.symm ▸ fitTarget)
-    have cStable (k : Fin 15) (hk : k.val ≤ 7 := by decide) : c.regs k = b.regs k :=
-      inRun.regs_eq (Code.preserves_of_preservesAllPred (P := fun k => k.val ≤ 7) (by decide) k hk)
-    have cRow := (cStable cursor).trans ((bStable cursor).trans aRow)
-    have cOne : c.regs one = 1 := (cStable one).trans
-      ((bStable one).trans ((aStable one).trans (arg one)))
+    obtain ⟨b, outRun, bMem, bStable⟩ := bump_exec (word := cursor) a T.maxima
+      (aRow.symm ▸ isLt) aBase aPorts aSuffixes room (aRow.symm ▸ fit i.val (by omega))
+    have bTarget := (bStable arrivalWord (by decide)).trans aTarget
+    obtain ⟨c, inRun, cMem, cStable⟩ := bump_exec (word := arrivalWord) b T.maxima
+      (bTarget.symm ▸ targetLt) ((bStable output (by decide)).trans aBase)
+      ((bStable ports (by decide)).trans aPorts) ((bStable suffixes (by decide)).trans aSuffixes)
+      room (bTarget.symm ▸ fit target (by omega))
     obtain ⟨y, next, yRow, yMem⟩ :
         ∃ y, ExecWithin w (.op (.exactBin .add cursor cursor one)) c y 1 ∧
           y.regs cursor = i.val + 1 ∧ y.mem = c.mem := by
-      wram_exec [cRow, cOne, fitNext]
+      have cOne : c.regs one = 1 :=
+        (cStable one (by decide)).trans ((bStable one (by decide)).trans
+          ((aStable one).trans (arg one)))
+      wram_exec [(cStable cursor (by decide)).trans ((bStable cursor (by decide)).trans aRow),
+        cOne, fit (i.val + 1) (by omega)]
       exact ⟨rfl, rfl⟩
     have run : ExecWithin w visit z y 29 := raw.seq (outRun.seq (inRun.seq next))
     let s := regionWord p r i.val
@@ -254,20 +233,14 @@ theorem exec {w : ℕ} (T : Arrays) (mem : ℕ → ℕ)
     have sLt : s < blocks := regionWord_lt isLt
     have tLt : t < blocks := regionWord_lt targetLt
     have saved : y.mem = changeMax (changeMax z.mem (T.maxima + s) width) (T.maxima + t) width := by
-      rw [yMem, cMem, bMem, aMem, aRow, aWidth, bTarget, bStable widthWord, aWidth]
-    refine ⟨y, run, ⟨?_, ?_, ?_⟩, yRow⟩
-    · intro k hk
-      exact (run.regs_eq (Code.preserves_of_preservesAllPred
-        (P := fun k => 1 ≤ k.val ∧ k.val ≤ 7) (by decide) k hk)).trans (stable k hk)
-    · intro k hk
-      rw [prefixMax_succ, saved, changeMax_at, changeMax_at, entries k hk, row]
-      change max (max (prefixMax T p r mem i k) (if T.maxima + s = T.maxima + k then width else 0))
-        (if T.maxima + t = T.maxima + k then width else 0) =
-          max (prefixMax T p r mem i k) (if s = k ∨ t = k then width else 0)
+      rw [yMem, cMem, bMem, aMem, aRow, aWidth, bTarget, bStable widthWord (by decide), aWidth]
+    refine ⟨y, run, ⟨fun k hk => (run.regs_eq (Code.preserves_of_preservesAllPred
+      (P := fun k => 1 ≤ k.val ∧ k.val ≤ 7) (by decide) k hk)).trans (stable k hk),
+      fun k hk => ?_, fun a out => ?_⟩, yRow⟩
+    · rw [prefixMax_succ, saved, changeMax_at, changeMax_at, entries k hk, row]
       by_cases hs : s = k <;> by_cases ht : t = k <;>
-        simp [hs, ht]
-    · intro a out
-      rw [saved, changeMax, changeMax, Function.update_of_ne (by omega : a ≠ T.maxima + t),
+        simp [contribution, target, width, s, t, hs, ht]
+    · rw [saved, changeMax, changeMax, Function.update_of_ne (by omega : a ≠ T.maxima + t),
         Function.update_of_ne (by omega : a ≠ T.maxima + s)]
       exact frame a out
   obtain ⟨y, run, ⟨_, entries, frame⟩, _⟩ :=

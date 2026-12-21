@@ -96,9 +96,8 @@ private theorem prefix_body {m r N T : ℕ} (step : Code .exact r)
   obtain ⟨a, ha, ham, haWork, haFrame⟩ :=
     copyBank_exec (B := .exact) saved work (verdict r) inj saved_sep m x
   have haControl (j : Fin 4) : a.regs (control j) = x.regs (control j) :=
-    haFrame _ (fun k => (control_sep j k).symm)
+    haFrame _ fun k => (control_sep j k).symm
   let b := a.set (work offset) (a.regs index)
-  have hb : ExecWithin m (move offset) a b 1 := ExecWithin.copy
   have haView : a.comap work = template :=
     Data.ext (funext fun j => (haWork j).trans (ready.savedEq j)) (ham.trans ready.mem)
   have hbView : b.comap work = template.set offset i := by
@@ -111,60 +110,43 @@ private theorem prefix_body {m r N T : ℕ} (step : Code .exact r)
     rw [Data.extend_regs_of_forall_ne d b _ hj]
     simp only [b, Data.set_regs, Function.update_of_ne (hj offset).symm, haFrame _ hj]
   have cControl (j : Fin 4) : c.regs (control j) = x.regs (control j) :=
-    cFrame _ (fun k => (control_sep j k).symm)
-  have cResult : c.regs (work result) = d.regs result :=
-    Data.extend_regs_of_eq inj d b _ _ rfl
+    cFrame _ fun k => (control_sep j k).symm
+  have h03 : (index : Fin (4 + r + r)) ≠ verdict r := Fin.ne_of_val_ne (by decide : 0 ≠ 3)
+  have h23 : (one : Fin (4 + r + r)) ≠ verdict r := Fin.ne_of_val_ne (by decide : 2 ≠ 3)
   let product := x.regs (verdict r) * d.regs result
   have hProduct : product ≤ 1 := Nat.mul_le_mul ready.bit hBit
-  have hProdFit := hOne.of_le hProduct
   let e := c.set (verdict r) product
   let y := e.set index (i + 1)
   have eRun : ExecWithin m (tally result) c e 1 := by
-    have hVerdict : c.regs (verdict r) = x.regs (verdict r) := cControl 3
-    wram_exec [tally, hVerdict, cResult, hProdFit]
-  have hEIndex : e.regs index = i := by
-    have hn : (index : Fin (4 + r + r)) ≠ verdict r :=
-      Fin.ne_of_val_ne (by decide : 0 ≠ 3)
-    simp only [e, Data.set_regs, Function.update_of_ne hn, i, cControl 0]
-  have hEOne : e.regs one = 1 := by
-    have hn : (one : Fin (4 + r + r)) ≠ verdict r :=
-      Fin.ne_of_val_ne (by decide : 2 ≠ 3)
-    simp only [e, Data.set_regs, Function.update_of_ne hn, cControl 2, ready.unit]
+    have hV : c.regs (verdict r) = x.regs (verdict r) := cControl 3
+    have hR : c.regs (work result) = d.regs result := Data.extend_regs_of_eq inj d b _ _ rfl
+    wram_exec [tally, hV, hR, hOne.of_le hProduct]
   have yRun : ExecWithin m (bump r) e y 1 := by
-    have hFit := hN.of_le (Nat.succ_le_of_lt hi)
-    wram_exec [bump, hEIndex, hEOne, hFit]
+    have hIdx : e.regs index = i := by
+      simp only [e, Data.set_regs, Function.update_of_ne h03, i, cControl 0]
+    have hUnit : e.regs one = 1 := by
+      simp only [e, Data.set_regs, Function.update_of_ne h23, cControl 2, ready.unit]
+    wram_exec [bump, hIdx, hUnit, hN.of_le (Nat.succ_le_of_lt hi)]
   have hY (j : Fin (4 + r + r)) (hv : j ≠ verdict r) (hc : j ≠ index)
       (hj : ∀ k, work k ≠ j) : y.regs j = x.regs j := by
     simp only [y, e, Data.set_regs, Function.update_of_ne hc, Function.update_of_ne hv, cFrame j hj]
-  have hyCtrl (j : Fin 4) (h₁ : j.val ≠ 3) (h₀ : j.val ≠ 0) :
-      y.regs (control j) = x.regs (control j) :=
-    hY _ (fun h => h₁ (congrArg Fin.val h)) (fun h => h₀ (congrArg Fin.val h))
-      (fun k => (control_sep j k).symm)
-  have hySave (j : Fin r) : y.regs (saved j) = template.regs j := by
-    have different (i : Fin 4) : saved j ≠ control i :=
-      (Fin.castAdd_injective (4 + r) r).ne (Fin.castAdd_ne_natAdd i j).symm
-    rw [hY _ (different 3) (different 0) (fun k => (saved_sep j k).symm), ready.savedEq]
   have hyVerdict : y.regs (verdict r) = product := by
-    have hn : verdict r ≠ (index : Fin (4 + r + r)) :=
-      Fin.ne_of_val_ne (by decide : 3 ≠ 0)
-    simp only [y, e, Data.set_regs, Function.update_of_ne hn, Function.update_self]
-  refine ⟨y, (ha.seq (hb.seq (runD.seq (eRun.seq yRun)))).mono (by omega), ?_,
-    Data.set_regs_self _ _ _⟩
-  refine ⟨hdm, hySave, (hyCtrl 1 (by decide) (by decide)).trans ready.stop,
-    (hyCtrl 2 (by decide) (by decide)).trans ready.unit, hyVerdict ▸ hProduct, ?_⟩
-  have hLeft : x.regs (verdict r) = 0 ∨ x.regs (verdict r) = 1 := by
-    have := ready.bit
-    omega
-  have hRight : d.regs result = 0 ∨ d.regs result = 1 := by omega
-  have hMul : product = 1 ↔ x.regs (verdict r) = 1 ∧ d.regs result = 1 := by
-    rcases hLeft with h | h <;> rcases hRight with g | g <;> simp [product, h, g]
-  rw [hyVerdict, hMul, ready.correct, hAccept]
-  constructor
-  · rintro ⟨before, here⟩ j hj
-    by_cases h : j = i
-    · exact h.symm ▸ here
-    · exact before j (by omega)
-  · exact fun h => ⟨fun j hj => h j (by omega), h i (Nat.lt_succ_self _)⟩
+    simp only [y, e, Data.set_regs, Function.update_of_ne h03.symm, Function.update_self]
+  refine ⟨y, (ha.seq (ExecWithin.copy.seq (runD.seq (eRun.seq yRun)))).mono (by omega),
+    ⟨hdm, fun j => by
+      have diff (k : Fin 4) : saved j ≠ control k :=
+        (Fin.castAdd_injective (4 + r) r).ne (Fin.castAdd_ne_natAdd k j).symm
+      rw [hY _ (diff 3) (diff 0) fun k => (saved_sep j k).symm, ready.savedEq],
+      (hY _ (Fin.ne_of_val_ne (by decide : 1 ≠ 3)) (Fin.ne_of_val_ne (by decide : 1 ≠ 0))
+        fun k => (control_sep 1 k).symm).trans ready.stop,
+      (hY _ h23 (Fin.ne_of_val_ne (by decide : 2 ≠ 0))
+        fun k => (control_sep 2 k).symm).trans ready.unit,
+      hyVerdict ▸ hProduct, ?_⟩, Data.set_regs_self _ _ _⟩
+  rw [hyVerdict, show product = 1 ↔ x.regs (verdict r) = 1 ∧ d.regs result = 1 from mul_eq_one,
+    ready.correct, hAccept]
+  exact ⟨fun ⟨before, here⟩ j hj =>
+    (Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj)).elim (before j) (· ▸ here),
+    fun h => ⟨fun j hj => h j (by omega), h i (Nat.lt_succ_self _)⟩⟩
 
 /-- The counting loop returns a single exact conjunction over the physical offsets. -/
 theorem exec {m r N T : ℕ} (step : Code .exact r) (offset result : Fin r)
@@ -178,15 +160,12 @@ theorem exec {m r N T : ℕ} (step : Code .exact r) (offset result : Fin r)
   have hControl (j : Fin 4) : x.regs (control j) = ![0, N, 1, 1] j := by
     simp only [x, initial, BucketLaunch.pair, Function.comp_apply, Fin.addCases_left]
   have hIndex : x.regs index = 0 := hControl 0
-  have hLimit : x.regs limit = N := hControl 1
-  have hUnit : x.regs one = 1 := hControl 2
-  have hVerdict : x.regs (verdict r) = 1 := hControl 3
-  have hSaved (j : Fin r) : x.regs (saved j) = template.regs j := by
-    simp only [x, initial, BucketLaunch.pair, Function.comp_apply, Fin.addCases_left,
-      Fin.addCases_right]
   have hStart : Prefix accept N template (x.regs index) x :=
-    ⟨rfl, hSaved, hLimit, hUnit, hVerdict.le,
-      ⟨fun _ j hj => (Nat.not_lt_zero j (hIndex ▸ hj)).elim, fun _ => hVerdict⟩⟩
+    ⟨rfl, fun j => by
+      simp only [x, initial, BucketLaunch.pair, Function.comp_apply, Fin.addCases_left,
+        Fin.addCases_right],
+      hControl 1, hControl 2, (hControl 3).le,
+      ⟨fun _ j hj => (Nat.not_lt_zero j (hIndex ▸ hj)).elim, fun _ => hControl 3⟩⟩
   obtain ⟨y, hy, hP, _⟩ := ExecWithin.loop_count (T := T + r + 4)
     (Prefix accept N template) (fun _ h => h.stop) (prefix_body step offset result accept
       template hN hOne hStep) (by rw [hIndex]; omega) hStart
@@ -238,40 +217,28 @@ theorem event_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
         L.first ≤ L.origin + o.val ∧ L.origin + o.val < L.stop →
           List.ofFn (eventPart now) = EventOutput.format w (row .status).val z.action) := by
   intro L P perOffset hN hR hk hw hBudget h13 hRoom ho hi hf sound
-  let valid (o : Offset low) : Prop :=
-    let before := predecessorTick v pre start out inc o
+  let accept (i : ℕ) : Prop := ∀ hi' : i < 2 ^ low,
+    let o : Offset low := ⟨i, hi'⟩
+    let row := rowPart (predecessorTick v pre start out inc o)
     let now := terminalTick v out o
-    let row := rowPart before
     let z := RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow row) (slotPart now)
     L.first ≤ L.origin + o.val ∧ L.origin + o.val < L.stop →
       List.ofFn (eventPart now) = EventOutput.format w (row .status).val z.action
-  let accept (i : ℕ) : Prop := ∀ hi : i < 2 ^ low, valid ⟨i, hi⟩
   let template := EventReplay.Caller.stepInitialWith dispatch L 0 r k w mem
-  let time := perOffset + 259
   have hMem : template.mem = mem := EventReplay.Caller.stepInitial_mem_with dispatch L 0 r k w mem
-  have hStep (i : ℕ) (hi' : i < 2 ^ low) : ∃ b,
-      ExecWithin m (EventReplay.Caller.stepWith dispatch.program) (template.set 0 i) b time ∧
-      b.mem = template.mem ∧ b.regs (EventReplay.Caller.verdict 196) ≤ 1 ∧
-      (b.regs (EventReplay.Caller.verdict 196) = 1 ↔ accept i) := by
-    let o : Offset low := ⟨i, hi'⟩
-    obtain ⟨hAbs, hPrev, hRow⟩ := hRoom o
-    obtain ⟨b, hb, hbm, hbb, hbv⟩ := EventReplay.Caller.step_exec_with (base := base)
-      dispatch control alu p v o fixedAt pre ticks start mem out inc hAbs hR hPrev hRow hk hw
-        hBudget h13 ho hi hf sound
-    refine ⟨b, ?_, ?_, hbb, hbv.trans ?_⟩
-    · dsimp only [template]
-      rw [EventReplay.Caller.stepInitial_set_offset_with]
-      exact hb
-    · exact hbm.trans hMem.symm
-    · change valid o ↔ accept i
-      exact ⟨fun h _ => h, fun h => h hi'⟩
   obtain ⟨y, hy, hm, hbit, hv⟩ := exec (EventReplay.Caller.stepWith dispatch.program) (0 : Fin 238)
     (EventReplay.Caller.verdict 196) accept template scratch hN (h13.of_le (by decide : 1 ≤ 13))
-      hStep
-  refine ⟨y, ?_, hm.trans hMem, hbit, hv.trans ?_⟩
-  · have hTime : time + 238 + 6 = perOffset + 503 := by dsimp only [time]
-    simpa only [eventCodeWith, eventInitialWith, hTime] using hy
-  · change (∀ i < 2 ^ low, accept i) ↔ ∀ o, valid o
-    exact ⟨fun h o => h o.val o.isLt o.isLt, fun h i _ hi' => h ⟨i, hi'⟩⟩
+    (fun i hi' => by
+      obtain ⟨hAbs, hPrev, hRow⟩ := hRoom ⟨i, hi'⟩
+      obtain ⟨b, hb, hbm, hbb, hbv⟩ := EventReplay.Caller.step_exec_with (base := base)
+        dispatch control alu p v ⟨i, hi'⟩ fixedAt pre ticks start mem out inc hAbs hR hPrev hRow
+        hk hw hBudget h13 ho hi hf sound
+      exact ⟨b, by
+        simpa only [template, EventReplay.Caller.stepInitial_set_offset_with] using hb,
+        hbm.trans hMem.symm, hbb, hbv.trans ⟨fun h _ => h, fun h => h hi'⟩⟩)
+  exact ⟨y,
+    hy.mono (Nat.add_le_add_right (Nat.mul_le_mul_left _ (by dsimp only [perOffset]; omega)) 2),
+    hm.trans hMem, hbit,
+    hv.trans ⟨fun h o => h o.val o.isLt o.isLt, fun h i _ hi' => h ⟨i, hi'⟩⟩⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.OffsetSweep

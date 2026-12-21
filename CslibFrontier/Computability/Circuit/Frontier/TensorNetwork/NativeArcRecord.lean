@@ -114,17 +114,6 @@ private structure Values (v i g y s cs ct os ot : ℕ) (x : Data 34) : Prop wher
   srcOffset : x.regs delta = os
   dstOffset : x.regs dstDelta = ot
 
-private structure Constants (j r : ℕ) (x : Data 34) : Prop where
-  degree : x.regs degree = 2 ^ j
-  mask : x.regs mask = 2 * 2 ^ j + 1
-  low : x.regs low = 2 * 2 ^ j + 1 + j
-  high : x.regs high = 2 * 2 ^ j + 1 + j + tagBits (2 ^ j)
-  tags : x.regs tags = 2 ^ tagBits (2 ^ j)
-  lanes : x.regs lanes = 2 ^ r
-  two : x.regs two = 2
-  zero : x.regs zero = 0
-  one : x.regs one = 1
-
 private theorem bit_zero (g c : ℕ) : (g >>> c) % 2 = 0 ↔ g.testBit c = false := by
   rw [Nat.shiftRight_eq_div_pow, ← Nat.toNat_testBit]
   simp
@@ -138,26 +127,26 @@ private structure Selected (j v i g y s cs ct os ot : ℕ) (x : Data 34) : Prop 
       if (g ^^^ s).testBit ct then 0 else ot else os
   flag : x.regs heavy = (g.testBit cs && (g ^^^ s).testBit ct).toNat
 
-private theorem choose_exec {w j r v i g y s cs ct os ot : ℕ} (x : Data 34)
-    (values : Values v i g y s cs ct os ot x) (cfg : Constants j r x)
+private theorem choose_exec {w j r v i g y s cs ct os ot u : ℕ} {T : Tables} (x : Data 34)
+    (values : Values v i g y s cs ct os ot x) (cfg : Ready T j r u x)
     (fg : Fits w g) (fs : Fits w s) :
     ∃ z, ExecWithin w choose x z 15 ∧ z.mem = x.mem ∧ Selected j v i g y s cs ct os ot z := by
   obtain ⟨rv, ri, rg, ry, rs, rcs, rct, ros, rot⟩ := values
-  obtain ⟨rd, rm, _, _, _, _, rt, rz, ro⟩ := cfg
+  have ⟨rd, rm, rt, rz, ro⟩ : x.regs degree = 2 ^ j ∧ x.regs mask = 2 * 2 ^ j + 1 ∧
+      x.regs two = 2 ∧ x.regs zero = 0 ∧ x.regs one = 1 :=
+    ⟨cfg 2 (by decide), cfg 7 (by decide), cfg 12 (by decide), cfg 13 (by decide),
+      cfg 14 (by decide)⟩
   have rem : Fits w (g ^^^ s) := Nat.xor_lt_two_pow fg fs
-  have sh (n : ℕ) := fg.of_le (Nat.shiftRight_le g n)
-  have rh (n : ℕ) := rem.of_le (Nat.shiftRight_le (g ^^^ s) n)
-  have md (n m : ℕ) := (sh n).of_le (Nat.mod_le _ m)
-  have mr (n m : ℕ) := (rh n).of_le (Nat.mod_le _ m)
   cases h : g.testBit cs <;> cases h' : (g ^^^ s).testBit ct
   all_goals
     wram_exec [choose, rv, ri, rg, ry, rs, rcs, rct, ros, rot, rd, rm, rt, rz, ro,
-      rem, sh, rh, md, mr, bit_zero, h, h']
+      fg, rem, bit_zero, h, h']
     refine ⟨rfl, ?_⟩
     constructor <;> wram_simp [h, h', slotKey, window, Nat.shiftRight_eq_div_pow, rv, ri, rg, ry,
       rs, rcs, rct, ros, rot, rz, ro] <;> rfl
 
-private theorem pack_exec {w n j r v i g os : ℕ} (x : Data 34) (cfg : Constants j r x)
+private theorem pack_exec {w n j r v i g os u : ℕ} {T : Tables} (x : Data 34)
+    (cfg : Ready T j r u x)
     (rv : x.regs vertex = v) (ri : x.regs slot = i) (rg : x.regs lane = g)
     (ro : x.regs delta = os) (hv : v < n) (hi : i < 2 ^ j) (fg : Fits w g)
     (hoff : os < 2 ^ tagBits (2 ^ j)) (room : Fits w (bundleCount n j r)) :
@@ -166,34 +155,27 @@ private theorem pack_exec {w n j r v i g os : ℕ} (x : Data 34) (cfg : Constant
     ∃ z, ExecWithin w pack x z 11 ∧ z.mem = x.mem ∧
       z.regs key = packBundle j r v i (window g m k ^^^ os) (window g (m + k) r) := by
   intro m k
-  obtain ⟨rd, _, rl, rh, rt, rr, _, _, _⟩ := cfg
+  have ⟨rd, rl, rh, rt, rr⟩ : x.regs degree = 2 ^ j ∧ x.regs low = m ∧ x.regs high = m + k ∧
+      x.regs tags = 2 ^ k ∧ x.regs lanes = 2 ^ r :=
+    ⟨cfg 2 (by decide), cfg 8 (by decide), cfg 9 (by decide), cfg 10 (by decide),
+      cfg 11 (by decide)⟩
   have ltPack {n d a b : ℕ} (ha : a < n) (hb : b < d) : b + d * a < n * d := by
     rw [Nat.add_comm]
     exact Nat.mul_add_lt_mul_of_lt_of_lt ha hb
   have win (o t : ℕ) := Nat.mod_lt (g >>> o) (Nat.two_pow_pos t)
   let t := ((g >>> m) % 2 ^ k) ^^^ os
-  let l := (g >>> (m+k)) % 2 ^ r
-  have inner := ltPack hv hi
-  have middle := ltPack inner (Nat.xor_lt_two_pow (win m k) hoff)
+  let l := (g >>> (m + k)) % 2 ^ r
   have all : Fits w (l + 2 ^ r * (t + 2 ^ k * (i + 2 ^ j * v))) :=
-    (ltPack middle (win _ r)).trans room
+    (ltPack (ltPack (ltPack hv hi) (Nat.xor_lt_two_pow (win m k) hoff)) (win _ r)).trans room
   have m1 := all.of_le (Nat.le_add_left _ _)
   have m2 := m1.of_le (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos r))
   have m3 := m2.of_le (Nat.le_add_left _ _)
   have m4 := m3.of_le (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos k))
   have m5 := m4.of_le (Nat.le_add_left _ _)
-  have sht (a : ℕ) := fg.of_le (Nat.shiftRight_le _ a)
-  have mods (a b : ℕ) := (sht a).of_le (Nat.mod_le _ b)
   have ft := m2.of_le (Nat.le_add_right t _)
-  wram_exec [pack, rv, ri, rg, ro, rd, rl, rh, rt, rr, m, k, t, l, sht, mods,
+  wram_exec [pack, rv, ri, rg, ro, rd, rl, rh, rt, rr, m, k, t, l, fg,
     ft, m5, m4, m3, m2, m1, all]
   exact ⟨rfl, by simp only [packBundle, window, Nat.shiftRight_eq_div_pow]; rfl⟩
-
-private theorem const_of_ready {T : Tables} {j r i : ℕ} {x : Data 34} (ready : Ready T j r i x) :
-    Constants j r x :=
-  ⟨ready 2 (by decide), ready 7 (by decide), ready 8 (by decide), ready 9 (by decide),
-    ready 10 (by decide), ready 11 (by decide), ready 12 (by decide), ready 13 (by decide),
-    ready 14 (by decide)⟩
 
 private theorem ready_after {w j r i t : ℕ} {T : Tables} {x y : Data 34} {c : Code .exact 34}
     (cfg : Ready T j r i x) (run : ExecWithin w c x y t) (keep : 18 ≤ c.writeStart) :
@@ -216,7 +198,7 @@ private theorem fetch_exec {w limit : ℕ} (a : Fin n × Fin (2 ^ j)) (b : BitSt
   let q := a.1.val * 2 ^ j + a.2.val
   let g := (equivFin _ b).val
   let full := 2 ^ shrinkBits j r
-  let idx := (arcNumber n _ _ (a,b)).val
+  let idx := (arcNumber n _ _ (a, b)).val
   obtain ⟨getQ, getG, getV, getI, hq⟩ : idx / full = q ∧ idx % full = g ∧
       q / 2 ^ j = a.1.val ∧ q % 2 ^ j = a.2.val ∧ q < n * 2 ^ j :=
     Tables.arcNumber_coordinates a b
@@ -224,24 +206,16 @@ private theorem fetch_exec {w limit : ℕ} (a : Fin n × Fin (2 ^ j)) (b : BitSt
   have sa := room.of_le ((Nat.add_le_add_left hq.le _).trans alloc.shifts)
   have ca (v : Fin n) := room.of_le ((Nat.add_le_add_left v.isLt.le _).trans alloc.colors)
   have oa (v : Fin n) := room.of_le ((Nat.add_le_add_left v.isLt.le _).trans alloc.offsets)
-  have gf : Fits w g := by
-    rw [← getG]
-    exact srcFit.of_le ((Nat.mod_le _ _).trans (arcNumber n _ _ (a,b)).isLt.le)
-  have qf := ta.of_le (Nat.le_add_left _ _)
-  have vf := qf.of_le (getV ▸ Nat.div_le_self q (2 ^ j))
-  have jf := qf.of_le (getI ▸ Nat.mod_le q (2 ^ j))
-  have rs : x.regs source = idx := cfg 0 (by decide)
-  have rf : x.regs span = full := cfg 1 (by decide)
-  have rd : x.regs degree = 2 ^ j := cfg 2 (by decide)
-  have rt : x.regs targets = T.targets := cfg 3 (by decide)
-  have rh : x.regs shifts = T.shifts := cfg 4 (by decide)
-  have rc : x.regs colors = T.colors := cfg 5 (by decide)
-  have ro : x.regs offsets = T.offsets := cfg 6 (by decide)
+  have ⟨rs, rf, rd, rt, rh, rc, ro⟩ : x.regs source = idx ∧ x.regs span = full ∧
+      x.regs degree = 2 ^ j ∧ x.regs targets = T.targets ∧ x.regs shifts = T.shifts ∧
+      x.regs colors = T.colors ∧ x.regs offsets = T.offsets :=
+    ⟨cfg 0 (by decide), cfg 1 (by decide), cfg 2 (by decide), cfg 3 (by decide),
+      cfg 4 (by decide), cfg 5 (by decide), cfg 6 (by decide)⟩
   have target : x.mem (T.targets + q) = y.val := graph.target a.1 a.2
   have sh : x.mem (T.shifts + q) = (equivFin _ (A.shift a)).val := graph.shift a.1 a.2
-  wram_exec [fetch, rs, rf, rd, rt, rh, rc, ro, qf, vf, jf, gf, getQ, getG, getV, getI,
-    ta, sa, ca a.1, ca y, oa a.1, oa y, target, sh, graph.color a.1, graph.color y,
-    graph.offset a.1, graph.offset y]
+  wram_exec [fetch, rs, rf, rd, rt, rh, rc, ro, srcFit.of_le (arcNumber n _ _ (a, b)).isLt.le,
+    getQ, getG, getV, getI, ta, sa, ca a.1, ca y, oa a.1, oa y, target, sh,
+    graph.color a.1, graph.color y, graph.offset a.1, graph.offset y]
   exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-- The native query produces both the exact class bit and the counting-sort key
@@ -253,42 +227,31 @@ theorem lookup_exec {w limit : ℕ} (u : Fin (arcCount n j r)) (x : Data 34)
     let (a,b) := (arcNumber n (2 ^ j) (shrinkBits j r)).symm u
     ∃ z, ExecWithin w lookup x z 42 ∧ z.mem = x.mem ∧ z.regs key = (step.arcGroup u).val ∧
       z.regs heavy = (step.arcRecord a b).1.toNat := by
-  obtain ⟨⟨a,b⟩, rfl⟩ := (arcNumber n _ _).surjective u
+  obtain ⟨⟨a, b⟩, rfl⟩ := (arcNumber n _ _).surjective u
   simp only [Equiv.symm_apply_apply]
   let y := (A.base a).1
   let g := (equivFin _ b).val
   let s := (equivFin _ (A.shift a)).val
-  let cs := (step.geometry.color a.1).val
-  let ct := (step.geometry.color y).val
   obtain ⟨p, rf, pm, values⟩ := fetch_exec step a b x cfg alloc room graph srcFit
   have cp := ready_after cfg rf (by decide)
   have fg : Fits w g := (equivFin _ b).isLt.trans spanFit
   have fs : Fits w s := (equivFin _ (A.shift a)).isLt.trans spanFit
-  obtain ⟨q, rc, qm, selected⟩ := choose_exec p values (const_of_ready cp) fg fs
+  obtain ⟨q, rc, qm, rv, rg, ri, ro, flag⟩ := choose_exec p values cp fg fs
   have cq := ready_after cp rc (by decide)
-  obtain ⟨rv, rg, ri, ro, flag⟩ := selected
-  have vbound : q.regs vertex < n := by rw [rv]; split <;> exact Fin.isLt _
-  have ibound : q.regs slot < 2 ^ j := by
-    rw [ri]
-    split <;> first | exact Nat.mod_lt _ (Nat.two_pow_pos _) |
-      split <;> first | exact Fin.isLt _ | exact Nat.mod_lt _ (Nat.two_pow_pos _)
-  have offBound : q.regs delta < 2 ^ tagBits (2 ^ j) := by
-    rw [ro]
-    split <;> first | exact Fin.isLt _ |
-      split <;> first | exact Fin.isLt _ | exact Nat.two_pow_pos _
-  have laneFit : Fits w (q.regs lane) := by
-    rw [rg]
-    split <;> first | exact fg | exact Nat.xor_lt_two_pow fg fs
-  obtain ⟨z, run, zm, output⟩ := pack_exec q (const_of_ready cq) rfl rfl rfl rfl
-    vbound ibound laneFit offBound dstFit
-  have keep := run.regs_eq (by decide : pack.Preserves heavy)
-  refine ⟨z, rf.seq (rc.seq run), zm.trans (qm.trans pm), ?_, ?_⟩
-  · rw [← step.arcRecord_group, output, rv, ri, rg, ro]
-    cases h : g.testBit cs <;> cases h' : (g ^^^ s).testBit ct <;>
-      dsimp only [g, s, cs, ct, y] at h h' <;>
+  cases h : g.testBit (step.geometry.color a.1).val <;>
+    cases h' : (g ^^^ s).testBit (step.geometry.color y).val
+  all_goals
+    dsimp only [g, s, y] at h h'
+    simp only [h, h', Bool.true_and, Bool.false_and, Bool.not_true, Bool.not_false,
+      ↓reduceIte] at rv rg ri ro flag
+    obtain ⟨z, run, zm, output⟩ := pack_exec q cq rv ri rg ro
+      (by exact Fin.isLt _) (by first | exact Fin.isLt _ | exact Nat.mod_lt _ (Nat.two_pow_pos _))
+      (by first | exact fg | exact Nat.xor_lt_two_pow fg fs)
+      (by first | exact Fin.isLt _ | exact Nat.two_pow_pos _) dstFit
+    refine ⟨z, rf.seq (rc.seq run), zm.trans (qm.trans pm), ?_, ?_⟩
+    · rw [← step.arcRecord_group, output]
       simp [arcRecord, arcBundleWord, thinBundleWord, h, h']
-  · rw [keep, flag]
-    cases h : g.testBit cs <;> cases h' : (g ^^^ s).testBit ct <;>
-      dsimp only [g, s, cs, ct, y] at h h' <;> simp [arcRecord, arcBundleWord, h, h']
+    · rw [run.regs_eq (by decide : pack.Preserves heavy), flag]
+      simp [arcRecord, arcBundleWord, h, h']
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeArc

@@ -91,42 +91,39 @@ private theorem digits_emit {w pc : ℕ} {s : Fin 9} {p : List (Instruction .exa
   | _ n ih =>
     have hb := Emission.branch (w := w) x (.lt 4 5) (atCode ⟨3, by simp [numbersCode]⟩)
     rcases Nat.eq_zero_or_pos n with rfl | pos
-    · have halt := Emission.jump (w := w) x (atCode ⟨4, by simp [numbersCode]⟩)
-      have run : Emission w p ⟨pc + 3, x⟩ ⟨pc + 4, x⟩ 1 [] := by simpa [hz, hv] using hb
-      exact ⟨x, by simpa [digitBits] using run.seq halt, rfl, fun _ _ _ => rfl⟩
+    · have run : Emission w p ⟨pc + 3, x⟩ ⟨pc + 4, x⟩ 1 [] := by simpa [hz, hv] using hb
+      exact ⟨x, by
+          simpa [digitBits] using
+            run.seq (Emission.jump (w := w) x (atCode ⟨4, by simp [numbersCode]⟩)),
+        rfl, fun _ _ _ => rfl⟩
     · let a := x.set 3 n.bodd.toNat
       let c := a.set 5 n.div2
       have low : n &&& 1 = n.bodd.toNat := by
         simp only [Nat.and_one_is_mod, Nat.bodd, Nat.toNat_testBit, pow_zero, Nat.div_one]
       have high : n >>> 1 = n.div2 := by
         simp only [Nat.shiftRight_eq_div_pow, Nat.div2_val, pow_one]
-      have ent : Emission w p ⟨pc + 3, x⟩ ⟨pc + 5, x⟩ 1 [] := by simpa [hz, hv, pos] using hb
-      have mask : Emission w p ⟨pc + 5, x⟩ ⟨pc + 6, a⟩ 1 [] :=
-        Emission.op (atCode ⟨5, by simp [numbersCode]⟩)
-          (by simp [a, hv, ho, low, Data.put_of_fits (one.of_le (Bool.toNat_le n.bodd))])
+      have hdiv : Fits w n.div2 := fit.of_le (Nat.div2_val n ▸ Nat.div_le_self n 2)
       have rep7 : Emission w p ⟨pc + 6, a⟩ ⟨pc + 13, a⟩ 7
           ((List.replicate 7 true).map Command.bit) := by
         simpa [Nat.add_assoc] using emit_rep_true (w := w) a (by simp [a, ho]) 7 (pc + 6)
-          (fun i hi => by
+          fun i hi => by
             have := atCode ⟨6 + i, by simp [numbersCode]; omega⟩
-            simpa [numbersCode, Nat.add_assoc] using by interval_cases i <;> exact this)
-      have push := Emission.bit (w := w) a 3 n.bodd (atCode ⟨13, by simp [numbersCode]⟩)
-        (by simp [a])
-      have half : Emission w p ⟨pc + 14, a⟩ ⟨pc + 15, c⟩ 1 [] :=
-        Emission.op (atCode ⟨14, by simp [numbersCode]⟩)
-          (by simp [c, a, hv, ho, high, Data.put_of_fits (fit.of_le (Nat.div2_val n ▸
-            Nat.div_le_self n 2))])
-      have jump := Emission.jump (w := w) c (atCode ⟨15, by simp [numbersCode]⟩)
+            simpa [numbersCode, Nat.add_assoc] using by interval_cases i <;> exact this
       obtain ⟨y, tail, hm, hr⟩ := ih n.div2 (Nat.binaryRec_decreasing (Nat.ne_of_gt pos)) c
-        (by simp [c]) (by simp [c, a, ho]) (by simp [c, a, hz])
-        (fit.of_le (Nat.div2_val n ▸ Nat.div_le_self n 2))
-      have frame (i : Fin 9) (h3 : i ≠ 3) (h5 : i ≠ 5) : c.regs i = x.regs i := by
-        simp [c, a, Data.set_regs, Function.update_of_ne h3, Function.update_of_ne h5]
-      have run := ent.seq (mask.seq (rep7.seq (push.seq (half.seq (jump.seq tail)))))
-      refine ⟨y, ?_, hm, fun i h3 h5 => (hr i h3 h5).trans (frame i h3 h5)⟩
+        (by simp [c]) (by simp [c, a, ho]) (by simp [c, a, hz]) hdiv
+      refine ⟨y, ?_, hm, fun i h3 h5 => (hr i h3 h5).trans (by
+        simp [c, a, Data.set_regs, Function.update_of_ne h3, Function.update_of_ne h5])⟩
       rw [bits_pos pos, show 12 * (n.bodd :: n.div2.bits).length + 2 =
         1 + (1 + (7 + (1 + (1 + (1 + (12 * n.div2.bits.length + 2)))))) by
-        simp only [List.length_cons]; omega]
+        simp only [List.length_cons]
+        omega]
+      have run := (by simpa [hz, hv, pos] using hb : Emission w p ⟨pc + 3, x⟩ ⟨pc + 5, x⟩ 1 []).seq
+        ((Emission.op (atCode ⟨5, by simp [numbersCode]⟩)
+          (by simp [a, hv, ho, low, Data.put_of_fits (one.of_le (Bool.toNat_le n.bodd))])).seq
+          (rep7.seq ((Emission.bit (w := w) a 3 n.bodd (atCode ⟨13, by simp [numbersCode]⟩)
+            (by simp [a])).seq ((Emission.op (atCode ⟨14, by simp [numbersCode]⟩)
+              (by simp [c, a, hv, ho, high, Data.put_of_fits hdiv])).seq
+              ((Emission.jump (w := w) c (atCode ⟨15, by simp [numbersCode]⟩)).seq tail)))))
       simpa [digitBits, bits_pos pos] using run
 
 /-- Exact clock of the word loop. -/
@@ -147,62 +144,63 @@ theorem numbers_emit {w pc : ℕ} {s : Fin 9} {p : List (Instruction .exact 9)}
   have atCode := RawArray.installed_of_contains placed
   induction xs generalizing x src with
   | nil =>
-    have hb := Emission.branch (w := w) x (.lt 0 2) (atCode ⟨0, by simp [numbersCode]⟩)
-    have halt := Emission.jump (w := w) x (atCode ⟨1, by simp [numbersCode]⟩)
-    have run : Emission w p ⟨pc, x⟩ ⟨pc + 1, x⟩ 1 [] := by simpa [hs, he] using hb
-    exact ⟨x, by simpa [numbersTicks, numbersBits] using run.seq halt, rfl,
-      fun _ _ _ _ => rfl⟩
+    have run : Emission w p ⟨pc, x⟩ ⟨pc + 1, x⟩ 1 [] := by
+      simpa [hs, he] using Emission.branch (w := w) x (.lt 0 2) (atCode ⟨0, by simp [numbersCode]⟩)
+    exact ⟨x, by
+        simpa [numbersTicks, numbersBits] using
+          run.seq (Emission.jump (w := w) x (atCode ⟨1, by simp [numbersCode]⟩)),
+      rfl, fun _ _ _ _ => rfl⟩
   | cons n ns ih =>
     let a := x.set 5 n
     have hb := Emission.branch (w := w) x (.lt 0 2) (atCode ⟨0, by simp [numbersCode]⟩)
     rw [ite_eq_left (by
-      change x.regs 0 < x.regs 2; rw [hs, he, List.length_cons, Nat.succ_mul]; omega)] at hb
-    have load : Emission w p ⟨pc + 2, x⟩ ⟨pc + 3, a⟩ 1 [] :=
-      Emission.op (atCode ⟨2, by simp [numbersCode]⟩)
-        (by simp [Op.eval, a, hs, show x.mem src = n by simpa using hmem ⟨0, by simp⟩])
+      change x.regs 0 < x.regs 2
+      rw [hs, he, List.length_cons, Nat.succ_mul]
+      omega)] at hb
     obtain ⟨b, digits, bm, br⟩ := digits_emit (w := w) atCode n a (by simp [a])
       (by simp [a, ho]) (by simp [a, hz]) (by simpa using hfit ⟨0, by simp⟩) one
-    have keep (i : Fin 9) (h3 : i ≠ 3) (h5 : i ≠ 5) : b.regs i = x.regs i := by
-      rw [br i h3 h5]; simp [a, Data.set_regs, Function.update_of_ne h5]
-    have b1 : b.regs 1 = true.toNat := by rw [keep 1 (by decide) (by decide)]; exact ho
+    have keep (i : Fin 9) (h3 : i ≠ 3) (h5 : i ≠ 5) : b.regs i = x.regs i :=
+      (br i h3 h5).trans (by simp [a, Data.set_regs, Function.update_of_ne h5])
     have rep3 : Emission w p ⟨pc + 16, b⟩ ⟨pc + 19, b⟩ 3
         ((List.replicate 3 true).map Command.bit) := by
-      simpa [Nat.add_assoc] using emit_rep_true (w := w) b b1 3 (pc + 16)
-        (fun i hi => by
+      simpa [Nat.add_assoc] using emit_rep_true (w := w) b
+        ((keep 1 (by decide) (by decide)).trans ho) 3 (pc + 16) fun i hi => by
           have := atCode ⟨16 + i, by simp [numbersCode]; omega⟩
-          simpa [numbersCode, Nat.add_assoc] using by interval_cases i <;> exact this)
-    have c3 := Emission.bit (w := w) b 4 false (atCode ⟨19, by simp [numbersCode]⟩)
-      (by rw [keep 4 (by decide) (by decide)]; exact hz)
+          simpa [numbersCode, Nat.add_assoc] using by interval_cases i <;> exact this
     let c := b.set 0 (src + stride)
     have next : Fits w (src + stride) := fit.of_le (by rw [List.length_cons, Nat.succ_mul]; omega)
-    have add : Emission w p ⟨pc + 20, b⟩ ⟨pc + 21, c⟩ 1 [] :=
-      Emission.op (atCode ⟨20, by simp [numbersCode]⟩)
-        (by simp [c, keep 0 (by decide) (by decide), keep s hs3 hs5, hs, hst,
-          Data.put_of_fits next])
-    have jump := Emission.jump (w := w) c (atCode ⟨21, by simp [numbersCode]⟩)
-    have frame (i : Fin 9) (h0 : i ≠ 0) (h3 : i ≠ 3) (h5 : i ≠ 5) : c.regs i = x.regs i := by
-      rw [← keep i h3 h5]; simp [c, Data.set_regs, Function.update_of_ne h0]
+    have frame (i : Fin 9) (h0 : i ≠ 0) (h3 : i ≠ 3) (h5 : i ≠ 5) : c.regs i = x.regs i :=
+      (by simp [c, Data.set_regs, Function.update_of_ne h0] : c.regs i = b.regs i).trans
+        (keep i h3 h5)
     obtain ⟨y, tail, hm, hr⟩ := ih (src + stride) c (by simp [c])
-      (by rw [frame 1 (by decide) (by decide) (by decide)]; exact ho)
-      (by rw [frame 4 (by decide) (by decide) (by decide)]; exact hz)
-      (by rw [frame s hs0 hs3 hs5]; exact hst)
+      ((frame 1 (by decide) (by decide) (by decide)).trans ho)
+      ((frame 4 (by decide) (by decide) (by decide)).trans hz)
+      ((frame s hs0 hs3 hs5).trans hst)
       (by
         rw [frame 2 (by decide) (by decide) (by decide), he, List.length_cons, Nat.succ_mul]
         omega)
       (fit.of_le (by rw [List.length_cons, Nat.succ_mul]; omega))
       (fun i => by
-        have at_ := hmem ⟨i.val + 1, by simp⟩
-        have cm : c.mem = x.mem := bm
-        rw [cm, show src + stride + i.val * stride = src + (i.val + 1) * stride by
-          rw [Nat.succ_mul]; omega]
-        simpa using at_)
+        rw [show c.mem = x.mem from bm, show src + stride + i.val * stride =
+          src + (i.val + 1) * stride by rw [Nat.succ_mul]; omega]
+        simpa using hmem ⟨i.val + 1, by simp⟩)
       (fun i => by simpa using hfit ⟨i.val + 1, by simp⟩)
-    have run := hb.seq (load.seq (digits.seq (rep3.seq (c3.seq (add.seq (jump.seq tail))))))
     refine ⟨y, ?_, hm.trans bm, fun i h0 h3 h5 => (hr i h0 h3 h5).trans (frame i h0 h3 h5)⟩
     rw [show numbersTicks (n :: ns) = 1 + (1 + (12 * n.bits.length + 2 +
       (3 + (1 + (1 + (1 + numbersTicks ns)))))) by
-      simp only [numbersTicks, List.map_cons, List.sum_cons]; omega]
-    simpa [numbersBits, numberBits] using run
+      simp only [numbersTicks, List.map_cons, List.sum_cons]
+      omega]
+    have load : Emission w p ⟨pc + 2, x⟩ ⟨pc + 3, a⟩ 1 [] :=
+      Emission.op (atCode ⟨2, by simp [numbersCode]⟩)
+        (by simp [Op.eval, a, hs, show x.mem src = n by simpa using hmem ⟨0, by simp⟩])
+    have add : Emission w p ⟨pc + 20, b⟩ ⟨pc + 21, c⟩ 1 [] :=
+      Emission.op (atCode ⟨20, by simp [numbersCode]⟩)
+        (by simp [c, keep 0 (by decide) (by decide), keep s hs3 hs5, hs, hst,
+          Data.put_of_fits next])
+    simpa [numbersBits, numberBits] using hb.seq (load.seq (digits.seq (rep3.seq
+      ((Emission.bit (w := w) b 4 false (atCode ⟨19, by simp [numbersCode]⟩)
+        ((keep 4 (by decide) (by decide)).trans hz)).seq
+        (add.seq ((Emission.jump (w := w) c (atCode ⟨21, by simp [numbersCode]⟩)).seq tail))))))
 
 /-- Running facts of the record loop: the constant registers, the record cursor, the address
 after the last record and the unchanged memory. -/
@@ -248,15 +246,15 @@ private theorem fetch_emit {w pc : ℕ} {p : List (Instruction .exact 9)}
   let c := b.set 2 (mem (cell + 1))
   let d := c.set 7 (cell + 2)
   have one : Fits w (cell + 1) := fit.of_le (by omega)
-  have load₁ : Emission w p ⟨pc, x⟩ ⟨pc + 1, a⟩ 1 [] :=
+  have r1 : Emission w p ⟨pc, x⟩ ⟨pc + 1, a⟩ 1 [] :=
     Emission.op (atCode ⟨0, by simp [fetch]⟩) (by simp [Op.eval, a, h7, hm])
-  have add₁ : Emission w p ⟨pc + 1, a⟩ ⟨pc + 2, b⟩ 1 [] :=
+  have r2 : Emission w p ⟨pc + 1, a⟩ ⟨pc + 2, b⟩ 1 [] :=
     Emission.op (atCode ⟨1, by simp [fetch]⟩) (by simp [b, a, h7, h1, Data.put_of_fits one])
-  have load₂ : Emission w p ⟨pc + 2, b⟩ ⟨pc + 3, c⟩ 1 [] :=
+  have r3 : Emission w p ⟨pc + 2, b⟩ ⟨pc + 3, c⟩ 1 [] :=
     Emission.op (atCode ⟨2, by simp [fetch]⟩) (by simp [Op.eval, c, b, a, hm])
-  have add₂ : Emission w p ⟨pc + 3, c⟩ ⟨pc + 4, d⟩ 1 [] :=
+  have r4 : Emission w p ⟨pc + 3, c⟩ ⟨pc + 4, d⟩ 1 [] :=
     Emission.op (atCode ⟨3, by simp [fetch]⟩) (by simp [d, c, b, a, h1, Data.put_of_fits fit])
-  refine ⟨d, load₁.seq (add₁.seq (load₂.seq add₂)), ⟨?_, ?_, ?_, ?_, ?_, hm⟩, ?_, ?_⟩ <;>
+  refine ⟨d, r1.seq (r2.seq (r3.seq r4)), ⟨?_, ?_, ?_, ?_, ?_, hm⟩, ?_, ?_⟩ <;>
     simp [d, c, b, a, h1, h4, h6, h8]
 
 private theorem Inv.of_frame {mem : ℕ → ℕ} {stride last cell : ℕ} {x y : Data 9}
@@ -295,14 +293,10 @@ private theorem numbersSeg_emit {w pc : ℕ} {s : Fin 9} {p : List (Instruction 
         ((numbersBits xs).map Command.bit) ∧
       Inv mem stride last y (cell + 2) := by
   obtain ⟨a, first, ia, a0, a2⟩ := fetch_emit placed.append_left x inv fit
-  have body : Cslib.Program.Contains p (pc + 4) (numbersCode s (pc + 4)) := placed.append_right
-  have as : a.regs s = gap := hs a ia
-  obtain ⟨y, run, hm, hr⟩ := numbers_emit (w := w) body hs0 hs3 hs5 xs (mem cell) gap a pos a0
-    ia.one ia.zero as (a2.trans stored.1) stored.2.1 one
-    (fun i => by rw [ia.mem]; exact stored.2.2.1 i) stored.2.2.2
-  refine ⟨y, ?_, ia.of_frame hm hr⟩
-  rw [show numbersTicks xs + 4 = 4 + numbersTicks xs by omega]
-  simpa using first.seq run
+  obtain ⟨y, run, hm, hr⟩ := numbers_emit (w := w) placed.append_right hs0 hs3 hs5 xs (mem cell) gap
+    a pos a0 ia.one ia.zero (hs a ia) (a2.trans stored.1) stored.2.1 one
+    (ia.mem.symm ▸ stored.2.2.1) stored.2.2.2
+  exact ⟨y, by simpa [fetch, Nat.add_comm 4] using first.seq run, ia.of_frame hm hr⟩
 
 /-- The six stored parts of one job. -/
 structure Segments where
@@ -396,9 +390,6 @@ private theorem job_emit {w pc : ℕ} {p : List (Instruction .exact 9)}
   have close : p[pc + 97]? = some .endJob := by
     simpa [code, fetch, rawCode, numbersCode, taggedCode] using
       atCode ⟨97, by simp [code, fetch, rawCode, numbersCode, taggedCode]⟩
-  have first : Emission w p ⟨pc + 2, x⟩ ⟨pc + 3, x⟩ 1 [.beginJob] :=
-    Emission.tick (by simp only [emit, open_])
-      (stepRand_jump (by simp only [getElem?_erase, open_, Option.map_some, Instruction.erase]))
   obtain ⟨a, r₁, ia⟩ := bitSeg_emit false rest.append_left x inv (fit.of_le (by omega))
     s.pre stored.pre
   obtain ⟨b, r₂, ib⟩ := numbersSeg_emit rest.append_right.append_left (by decide) (by decide)
@@ -415,20 +406,24 @@ private theorem job_emit {w pc : ℕ} {p : List (Instruction .exact 9)}
   obtain ⟨y, r₆, iy⟩ := bitSeg_emit true
     rest.append_right.append_right.append_right.append_right.append_right.append_left e ie
     (fit.of_le (by omega)) s.recv stored.recv
-  have stop := Emission.bit (w := w) y 4 false
-    (atCode ⟨96, by simp [code, fetch, rawCode, numbersCode, taggedCode]⟩) iy.zero
+  refine ⟨y, ?_, iy⟩
+  have first : Emission w p ⟨pc + 2, x⟩ ⟨pc + 3, x⟩ 1 [.beginJob] :=
+    Emission.tick (by simp only [emit, open_])
+      (stepRand_jump (by simp only [getElem?_erase, open_, Option.map_some, Instruction.erase]))
   have last : Emission w p ⟨pc + 97, y⟩ ⟨pc + 98, y⟩ 1 [.endJob] :=
     Emission.tick (by simp only [emit, close])
       (stepRand_jump (by simp only [getElem?_erase, close, Option.map_some, Instruction.erase]))
-  have back := Emission.jump (w := w) y
-    (atCode ⟨98, by simp [code, fetch, rawCode, numbersCode, taggedCode]⟩)
-  refine ⟨y, ?_, iy⟩
-  have run := first.seq (r₁.seq (r₂.seq (r₃.seq (r₄.seq (r₅.seq (r₆.seq (stop.seq
-    (last.seq back))))))))
   rw [show s.ticks = 1 + (5 * s.pre.length + 6 + (numbersTicks s.claims + 4 +
     (5 * s.mid.length + 6 + (numbersTicks s.adm + 4 + (5 * s.post.length + 6 +
-      (6 * s.recv.length + 6 + (1 + (1 + 1)))))))) by simp only [Segments.ticks]; omega]
-  simpa [encode, Segments.bits, WordEmitter.stream, tagBits, tagged] using run
+      (6 * s.recv.length + 6 + (1 + (1 + 1)))))))) by
+    simp only [Segments.ticks]
+    omega]
+  simpa [encode, Segments.bits, WordEmitter.stream, tagBits, tagged] using
+    first.seq (r₁.seq (r₂.seq (r₃.seq (r₄.seq (r₅.seq (r₆.seq
+      ((Emission.bit (w := w) y 4 false
+        (atCode ⟨96, by simp [code, fetch, rawCode, numbersCode, taggedCode]⟩) iy.zero).seq
+        (last.seq (Emission.jump (w := w) y
+          (atCode ⟨98, by simp [code, fetch, rawCode, numbersCode, taggedCode]⟩))))))))))
 
 /-- The record loop issues one job for every stored record and keeps memory. -/
 theorem emit_jobs {w pc : ℕ} {p : List (Instruction .exact 9)}
@@ -442,28 +437,29 @@ theorem emit_jobs {w pc : ℕ} {p : List (Instruction .exact 9)}
   have atCode := RawArray.installed_of_contains placed
   induction jobs generalizing cell x with
   | nil =>
-    have hb := Emission.branch (w := w) x (.lt 7 8) (atCode ⟨0, by simp [code]⟩)
-    have halt := Emission.jump (w := w) x (atCode ⟨1, by simp [code]⟩)
     have run : Emission w p ⟨pc, x⟩ ⟨pc + 1, x⟩ 1 [] := by
-      simpa [inv.cursor, inv.last] using hb
-    exact ⟨x, by simpa [encode] using run.seq halt, inv.mem⟩
+      simpa [inv.cursor, inv.last] using
+        Emission.branch (w := w) x (.lt 7 8) (atCode ⟨0, by simp [code]⟩)
+    exact ⟨x, by
+        simpa [encode] using run.seq (Emission.jump (w := w) x (atCode ⟨1, by simp [code]⟩)),
+      inv.mem⟩
   | cons s ss ih =>
-    have hb := Emission.branch (w := w) x (.lt 7 8) (atCode ⟨0, by simp [code]⟩)
     have ent : Emission w p ⟨pc, x⟩ ⟨pc + 2, x⟩ 1 [] := by
-      simpa [inv.cursor, inv.last] using hb
+      simpa [inv.cursor, inv.last] using
+        Emission.branch (w := w) x (.lt 7 8) (atCode ⟨0, by simp [code]⟩)
     have room : cell + 12 + 12 * ss.length = cell + 12 * (s :: ss).length := by
-      simp only [List.length_cons]; omega
+      simp only [List.length_cons]
+      omega
     obtain ⟨a, job, ia⟩ := job_emit placed pos x inv (fit.of_le (by omega)) one s
       (by simpa using stored ⟨0, by simp⟩)
-    obtain ⟨y, tail, hm⟩ := ih (cell := cell + 12) a (room ▸ ia) (room ▸ fit) (fun i => by
-      have at_ := stored ⟨i.val + 1, by simp⟩
-      simpa [Nat.mul_add, Nat.add_assoc, Nat.add_comm 12] using at_)
+    obtain ⟨y, tail, hm⟩ := ih (cell := cell + 12) a (room ▸ ia) (room ▸ fit) fun i => by
+      simpa [Nat.mul_add, Nat.add_assoc, Nat.add_comm 12] using stored ⟨i.val + 1, by simp⟩
     refine ⟨y, ?_, hm⟩
-    have run := ent.seq (job.seq tail)
     rw [show (((s :: ss).map fun s => s.ticks + 1).sum + 2) =
       1 + (s.ticks + ((ss.map fun s => s.ticks + 1).sum + 2)) by
-      simp only [List.map_cons, List.sum_cons]; omega]
-    simpa [encode] using run
+      simp only [List.map_cons, List.sum_cons]
+      omega]
+    simpa [encode] using ent.seq (job.seq tail)
 
 /-- The record loop in any injected register bank of a larger program. -/
 theorem emit_jobs_at {w pc r : ℕ} (bank : Fin 9 ↪ Fin r) {q : List (Instruction .exact r)}
@@ -476,10 +472,10 @@ theorem emit_jobs_at {w pc r : ℕ} (bank : Fin 9 ↪ Fin r) {q : List (Instruct
         (encode (jobs.map Segments.bits)) ∧ y.mem = mem ∧
       ∀ i, (∀ j, bank j ≠ i) → y.regs i = x.regs i := by
   let pad : List (Instruction .exact 9) := List.replicate pc (.native (.halt 0))
-  have atCode : Cslib.Program.Contains (pad ++ code pc) pc (code pc) :=
-    ⟨pad, [], by simp, by simp [pad]⟩
-  obtain ⟨y, run, hm⟩ := emit_jobs (w := w) atCode jobs pos (x.comap bank) inv fit one stored
-  have moved := Emission.rename_at 0 run bank.injective placed x rfl
-  exact ⟨y.extend bank x, moved, hm, fun i hi => Data.extend_regs_of_forall_ne _ _ _ hi⟩
+  obtain ⟨y, run, hm⟩ := emit_jobs (w := w)
+    (⟨pad, [], by simp, by simp [pad]⟩ : Cslib.Program.Contains (pad ++ code pc) pc (code pc))
+    jobs pos (x.comap bank) inv fit one stored
+  exact ⟨y.extend bank x, Emission.rename_at 0 run bank.injective placed x rfl, hm,
+    fun i hi => Data.extend_regs_of_forall_ne _ _ _ hi⟩
 
 end Cslib.WordRAM.RegisterTrace.Jobs.SegmentIssuer

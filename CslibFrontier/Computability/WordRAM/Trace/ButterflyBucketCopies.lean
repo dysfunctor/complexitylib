@@ -193,7 +193,7 @@ theorem physical_exec {w h low side width base : ℕ} {κ : Type*} [LinearOrder 
     omega)
   have hLast : Fits w (last + W) := room.of_le (by
     have he : (cells h low - 1) * W + W = cells h low * W := by
-      simpa only [Nat.sub_add_cancel hCells] using (Nat.succ_mul (cells h low - 1) W).symm
+      rw [← Nat.add_one_mul, Nat.sub_add_cancel hCells]
     dsimp [last, L, RelayScan.physical]
     rw [Nat.add_assoc, he, Nat.add_mul]
     omega)
@@ -216,7 +216,9 @@ theorem physical_exec {w h low side width base : ℕ} {κ : Type*} [LinearOrder 
         launch (.inr (j, b)) = launch
           (.inl (Fin.last ((h + low) * (h + low)), Neighbors.last low, b)) := by
     rw [Nat.mul_comm j.val W, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt b.isLt,
-      Nat.mul_comm W j.val, carryWord, lastWord, Bool.toNat_inj]
+      Nat.mul_comm W j.val, carryWord, lastWord]
+    cases launch (.inr (j, b)) <;>
+      cases launch (.inl (Fin.last ((h + low) * (h + low)), Neighbors.last low, b)) <;> decide
   refine ⟨fun hall j b => (step j b).mp (hall _ ((Nat.add_lt_add_left b.isLt _).trans_le
       ((Nat.succ_mul j.val W).symm ▸ Nat.mul_le_mul_right W j.isLt))), fun hall i hi => ?_⟩
   let j : Fin h := ⟨i / W, (Nat.div_lt_iff_lt_mul hw).mpr hi⟩
@@ -298,6 +300,7 @@ theorem launch_exec {w h low side width base : ℕ} {κ : Type*} [LinearOrder κ
     have hz := hzCopy verdict
     wram_exec [joinCode, hzPad, hzOne, fits_zero w] <;>
       wram_simp [launchVerdict, hz, hBit, hc, false_and] <;> exact hmb
-  exact ⟨y, (ra.seq (rb.seq hc)).mono (by omega), hm, hBit', he.trans (and_congr hva hvb)⟩
+  exact ⟨y, (ra.seq (rb.seq hc)).mono (by dsimp only [L, W]; omega), hm, hBit',
+    he.trans (and_congr hva hvb)⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketCopies

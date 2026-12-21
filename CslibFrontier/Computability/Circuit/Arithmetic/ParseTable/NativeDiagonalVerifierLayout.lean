@@ -106,8 +106,7 @@ theorem copyLayout_activeWords (L : DiagonalLayout) :
 theorem copyLayout_end (L : DiagonalLayout) :
     L.dest + L.copyLayout.activeWords = L.cABase := by
   rw [copyLayout_activeWords]
-  simp only [cABase, mBase]
-  omega
+  exact (Nat.add_assoc ..).symm
 
 theorem entrySrc_below_cABase (L : DiagonalLayout) :
     L.entrySrc.source + (L.h + 2) ≤ L.cABase ∧
@@ -120,97 +119,94 @@ theorem entrySrc_below_cABase (L : DiagonalLayout) :
 
 theorem copyLayout_valid (L : DiagonalLayout) (w : ℕ) (hFitCA : Fits w L.cABase) :
     L.copyLayout.Valid w L.copyLayout.activeWords := by
-  refine ⟨?_, ?_, ?_, le_refl _, ?_⟩
-  · simp only [copyLayout, dest, base, adviceLen]; omega
+  refine ⟨(Nat.zero_add _).trans_le ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)),
+    ?_, ?_, le_rfl, L.copyLayout_end.symm ▸ hFitCA⟩
   · simp only [copyLayout, dest, NativeColumnGuess.words]; omega
   · simp only [copyLayout, dest, NativeColumnGuess.words]; omega
-  · change Fits w (L.dest + L.copyLayout.activeWords)
-    rw [copyLayout_end]; exact hFitCA
 
 theorem topPtr_add_W_pad_le_storeLen (L : DiagonalLayout) :
-    L.topPtr + L.W_pad ≤ L.storeLen := by
-  simp only [storeLen, seedBase]; omega
+    L.topPtr + L.W_pad ≤ L.storeLen :=
+  (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
 
-theorem storeLen_le_base (L : DiagonalLayout) : L.storeLen ≤ L.base := by
-  simp only [base, adviceLen]; omega
+theorem storeLen_le_base (L : DiagonalLayout) : L.storeLen ≤ L.base := Nat.le_add_right _ _
 
-theorem base_le_dest (L : DiagonalLayout) : L.base ≤ L.dest := by
-  simp only [dest]; omega
+theorem base_le_dest (L : DiagonalLayout) : L.base ≤ L.dest := Nat.le_add_right _ _
 
-theorem dest_le_cABase (L : DiagonalLayout) : L.dest ≤ L.cABase := by
-  simp only [cABase, mBase]; omega
+theorem dest_le_cABase (L : DiagonalLayout) : L.dest ≤ L.cABase :=
+  (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
 
-theorem cABase_le_cBBase (L : DiagonalLayout) : L.cABase ≤ L.cBBase := by
-  simp only [cBBase]; omega
+theorem cABase_le_cBBase (L : DiagonalLayout) : L.cABase ≤ L.cBBase := Nat.le_add_right _ _
 
 theorem cBBase_add_guard_eq_widthBase (L : DiagonalLayout) :
-    L.cBBase + L.guardBits = L.widthBase := by simp only [widthBase]
+    L.cBBase + L.guardBits = L.widthBase := rfl
 
-theorem widthBase_le_startBase (L : DiagonalLayout) : L.widthBase ≤ L.startBase := by
-  simp only [startBase]; omega
+theorem widthBase_le_startBase (L : DiagonalLayout) : L.widthBase ≤ L.startBase :=
+  Nat.le_add_right _ _
 
-theorem startBase_le_tier3Base (L : DiagonalLayout) : L.startBase ≤ L.tier3Base := by
-  simp only [tier3Base]; omega
+theorem startBase_le_tier3Base (L : DiagonalLayout) : L.startBase ≤ L.tier3Base :=
+  Nat.le_add_right _ _
 
-theorem cABase_le_tier3Base (L : DiagonalLayout) : L.cABase ≤ L.tier3Base := by
-  simp only [tier3Base, startBase, widthBase, cBBase]; omega
+theorem widthBase_le_tier3Base (L : DiagonalLayout) : L.widthBase ≤ L.tier3Base :=
+  L.widthBase_le_startBase.trans L.startBase_le_tier3Base
 
-theorem tier3Base_le_arenaBase (L : DiagonalLayout) : L.tier3Base ≤ L.arenaBase := by
-  simp only [arenaBase, recsBase, laneBuf, winBuf]; omega
+theorem cBBase_le_widthBase (L : DiagonalLayout) : L.cBBase ≤ L.widthBase := Nat.le_add_right _ _
 
-theorem widthBase_le_tier3Base (L : DiagonalLayout) : L.widthBase ≤ L.tier3Base := by
-  simp only [tier3Base, startBase]; omega
+theorem cABase_le_tier3Base (L : DiagonalLayout) : L.cABase ≤ L.tier3Base :=
+  L.cABase_le_cBBase.trans (L.cBBase_le_widthBase.trans L.widthBase_le_tier3Base)
 
-theorem cBBase_le_widthBase (L : DiagonalLayout) : L.cBBase ≤ L.widthBase := by
-  simp only [widthBase]; omega
+theorem winBuf_le_laneBuf (L : DiagonalLayout) : L.winBuf ≤ L.laneBuf := Nat.le_add_right _ _
+
+theorem laneBuf_le_recsBase (L : DiagonalLayout) : L.laneBuf ≤ L.recsBase := Nat.le_add_right _ _
+
+theorem laneBuf_le_arenaBase (L : DiagonalLayout) : L.laneBuf ≤ L.arenaBase :=
+  L.laneBuf_le_recsBase.trans (Nat.le_add_right _ _)
+
+theorem tier3Base_le_arenaBase (L : DiagonalLayout) : L.tier3Base ≤ L.arenaBase :=
+  ((Nat.le_add_right _ _).trans L.winBuf_le_laneBuf).trans L.laneBuf_le_arenaBase
 
 theorem cABase_add_KJ_eq_cBBase (L : DiagonalLayout) : L.cABase + L.Kcard * L.J = L.cBBase := rfl
 
-theorem dest_add_advice_le_cABase (L : DiagonalLayout) : L.dest + L.adviceLen ≤ L.cABase := by
-  simp only [cABase, mBase]; omega
+theorem dest_add_advice_le_cABase (L : DiagonalLayout) : L.dest + L.adviceLen ≤ L.cABase :=
+  Nat.le_add_right _ _
 
-theorem adviceLen_le_cABase (L : DiagonalLayout) : L.adviceLen ≤ L.cABase := by
-  simp only [cABase, mBase]; omega
+theorem adviceLen_le_cABase (L : DiagonalLayout) : L.adviceLen ≤ L.cABase :=
+  (Nat.le_add_left _ _).trans L.dest_add_advice_le_cABase
 
 theorem cBBase_add_lt_widthBase (L : DiagonalLayout) {a : ℕ} (ha : a < L.G) :
-    L.cBBase + a < L.widthBase := by
-  simp only [widthBase, guardBits, guardBitCount]; omega
+    L.cBBase + a < L.widthBase :=
+  (Nat.add_lt_add_left ha _).trans_le
+    (Nat.add_le_add_left ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)) _)
 
 theorem dirBase_add_le_widthBase (L : DiagonalLayout) {a : ℕ} (ha : a ≤ L.E * L.qDir) :
-    L.dirBase + a ≤ L.widthBase := by
-  simp only [widthBase, guardBits, dirBase, guardBitCount, E] at ha ⊢; omega
+    L.dirBase + a ≤ L.widthBase :=
+  (Nat.add_le_add_left ha _).trans
+    ((Nat.add_assoc ..).symm ▸ Nat.add_le_add_left (Nat.le_add_right _ _) _)
 
 theorem dirBase_add_lt_widthBase (L : DiagonalLayout) {a : ℕ} (ha : a < L.E * L.qDir) :
-    L.dirBase + a < L.widthBase := by
-  simp only [widthBase, guardBits, dirBase, guardBitCount, E] at ha ⊢; omega
+    L.dirBase + a < L.widthBase :=
+  (Nat.add_lt_add_left ha _).trans_le
+    ((Nat.add_assoc ..).symm ▸ Nat.add_le_add_left (Nat.le_add_right _ _) _)
 
 theorem payBase_add_le_widthBase (L : DiagonalLayout) {a : ℕ} (ha : a ≤ L.Rc) :
-    L.payBase + a ≤ L.widthBase := by
-  simp only [widthBase, guardBits, payBase, dirBase, guardBitCount, E]; omega
+    L.payBase + a ≤ L.widthBase :=
+  (Nat.add_le_add_left ha _).trans_eq (by simp only [widthBase, guardBits, payBase, dirBase,
+    guardBitCount, E, Nat.add_assoc])
 
 theorem payBase_add_lt_widthBase (L : DiagonalLayout) {a : ℕ} (ha : a < L.Rc) :
-    L.payBase + a < L.widthBase := by
-  simp only [widthBase, guardBits, payBase, dirBase, guardBitCount, E]; omega
+    L.payBase + a < L.widthBase :=
+  (Nat.add_lt_add_left ha _).trans_eq (by simp only [widthBase, guardBits, payBase, dirBase,
+    guardBitCount, E, Nat.add_assoc])
 
 theorem widthBase_add_lt_tier3Base (L : DiagonalLayout) {a : ℕ} (ha : a < L.E) :
-    L.widthBase + a < L.tier3Base := by
-  simp only [tier3Base, startBase]; omega
+    L.widthBase + a < L.tier3Base :=
+  (Nat.add_lt_add_left ha _).trans_le L.startBase_le_tier3Base
 
 theorem startBase_add_lt_tier3Base (L : DiagonalLayout) {a : ℕ} (ha : a < L.E) :
-    L.startBase + a < L.tier3Base := by
-  simp only [tier3Base]; omega
+    L.startBase + a < L.tier3Base :=
+  Nat.add_lt_add_left ha _
 
-theorem winBuf_le_laneBuf (L : DiagonalLayout) : L.winBuf ≤ L.laneBuf := by
-  simp only [laneBuf]; omega
-
-theorem laneBuf_le_recsBase (L : DiagonalLayout) : L.laneBuf ≤ L.recsBase := by
-  simp only [recsBase]; omega
-
-theorem laneBuf_le_arenaBase (L : DiagonalLayout) : L.laneBuf ≤ L.arenaBase := by
-  simp only [arenaBase, recsBase]; omega
-
-theorem recsBase_add_le_arenaBase (L : DiagonalLayout) : L.recsBase + 12 * L.J ≤ L.arenaBase := by
-  simp only [arenaBase]; omega
+theorem recsBase_add_le_arenaBase (L : DiagonalLayout) : L.recsBase + 12 * L.J ≤ L.arenaBase :=
+  le_rfl
 
 end DiagonalLayout
 
@@ -357,6 +353,9 @@ noncomputable def diagonalStaticInput
       b_e (Nat.clog 2 p₀)).nativePins
     (publicTorusEntryOfGuesses axes B_e u S H W_e I_e M_e V_e seed seed (fun _ => 0)
       (fun _ _ _ => false) circuit (fun _ => false)) torusReadOrDraw
+  let plan := T.widthIteration v r (k + 1) (by omega)
+    (paddedButterflyLevel hhigh T.degree) N0.width
+  let idx := pickPlanIndex T v hhigh N0.width
   { topPtr := L.topPtr
     cABase := L.cABase
     kTimesJ := L.Kcard * L.J
@@ -406,22 +405,14 @@ noncomputable def diagonalStaticInput
     pinsGuess := pins
     numLayouts := 2 ^ ((k + 1) * T.degrees.length)
     baseObjs := fun lam b =>
-      let plan := T.widthIteration v r (k + 1) (by omega)
-        (paddedButterflyLevel hhigh T.degree) N0.width
       orbitLocalJobBase v eD fixed0 checker innerProcessor Wd root m padded qDir low clockC kBus
-        wc mLit startRow (plan.paths (pickPlanIndex T v hhigh N0.width lam)).layouts b
+        wc mLit startRow (plan.paths (idx lam)).layouts b
     seeds := fun lam b =>
-      let plan := T.widthIteration v r (k + 1) (by omega)
-        (paddedButterflyLevel hhigh T.degree) N0.width
       (orbitSeedBits canonicalOrders v fixed0 b
-        (BitString.lsbValue
-          (layoutBits (plan.paths (pickPlanIndex T v hhigh N0.width lam)).layouts))).map
+        (BitString.lsbValue (layoutBits (plan.paths (idx lam)).layouts))).map
         fun q => (q.1, BitString.lsbValue q.2)
     halos := fun _lam b => List.ofFn (orbitHaloEntry v eD hhigh Wd b)
-    recvs := fun lam b =>
-      let plan := T.widthIteration v r (k + 1) (by omega)
-        (paddedButterflyLevel hhigh T.degree) N0.width
-      List.ofFn (levelArcEntry (plan.final (pickPlanIndex T v hhigh N0.width lam)) b) }
+    recvs := fun lam b => List.ofFn (levelArcEntry (plan.final (idx lam)) b) }
 
 /-! ### Resource bounds and the Cartier machine -/
 

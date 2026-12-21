@@ -105,38 +105,26 @@ theorem exec_from {w n j r x lane color offset dest shift : ℕ} (first : Bool) 
   have plain := pack hx tag suffix
   have localFit := pack hx tilted suffix
   have remoteFit := pack hd remote moved
-  have tagFits : Fits w (2 ^ k - 1) := by
-    have full := pack (z := 0) (t := 2 ^ k - 1) (g := 0) (by omega)
-      (by have := Nat.two_pow_pos k; omega) (Nat.two_pow_pos _)
-    simp only [Nat.mul_zero, Nat.add_zero, Nat.zero_add] at full
-    exact full.of_le (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos r))
-  have laneFits : Fits w (2 ^ r - 1) := by
-    simpa using pack (z := 0) (t := 0) (g := 2 ^ r - 1) (by omega) (Nat.two_pow_pos _)
-      (by have := Nat.two_pow_pos r; omega)
-  have shrLane (b : ℕ) : Fits w (lane >>> b) := hlane.of_le (Nat.shiftRight_le ..)
-  have shrShift (b : ℕ) : Fits w (shift >>> b) := hshift.of_le (Nat.shiftRight_le ..)
-  have middle (z t : ℕ) (bound : Fits w (2 ^ r * (t + 2 ^ k * z))) :
-      Fits w (t + 2 ^ k * z) := bound.of_le (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos r))
-  have hmask := Nat.mod_le (lane >>> color) 2
-  have hbit := (shrLane color).of_le hmask
-  have p0 := plain.of_le (Nat.le_add_left _ _)
-  have p1 := localFit.of_le (Nat.le_add_left _ _)
-  have p2 := remoteFit.of_le (Nat.le_add_left _ _)
-  have m0 := middle _ _ p0
-  have m1 := middle _ _ p1
-  have m2 := middle _ _ p2
-  have b0 := m0.of_le (Nat.le_add_left _ _)
-  have b2 := m2.of_le (Nat.le_add_left _ _)
+  have unpack {z t g : ℕ} (h : Fits w (g + 2 ^ r * (t + 2 ^ k * z))) :
+      Fits w (2 ^ r * (t + 2 ^ k * z)) ∧ Fits w (t + 2 ^ k * z) ∧
+        Fits w (2 ^ k * z) ∧ Fits w t := by
+    have p := h.of_le (Nat.le_add_left _ _)
+    have m := p.of_le (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos r))
+    exact ⟨p, m, m.of_le (Nat.le_add_left _ _), m.of_le (Nat.le_add_right _ _)⟩
+  obtain ⟨p0, m0, b0, _⟩ := unpack plain
+  obtain ⟨p1, m1, _, t1⟩ := unpack localFit
+  obtain ⟨p2, m2, b2, t2⟩ := unpack remoteFit
   have bit : (lane >>> color) % 2 = (lane.testBit color).toNat := by
     rw [Nat.toNat_testBit, Nat.shiftRight_eq_div_pow]
-  rw [bit] at hbit
+  have hbit : Fits w (lane.testBit color).toNat :=
+    bit ▸ (hlane.of_le (Nat.shiftRight_le ..)).of_le (Nat.mod_le _ 2)
   cases first <;> cases h : lane.testBit color <;> rw [h] at hbit <;>
     wram_exec [code, baseReg, laneReg, colorReg, offsetReg, destReg, shiftReg, firstReg,
       lowReg, highReg, tagsReg, lanesReg, twoReg, zeroReg, ready.base, ready.laneWord,
       ready.colorWord, ready.offsetWord, ready.target, ready.displacement, ready.layout,
       ready.tagStart, ready.laneStart, ready.tagCount, ready.laneCount, ready.two, ready.zero,
-      bit, h, shrLane, shrShift, hbit, plain, localFit, remoteFit, p0, p1, p2, m0, m1, m2, b0,
-      b2] <;>
+      bit, h, hlane, hshift, hbit, plain, localFit, remoteFit, p0, p1, p2, m0, m1, m2,
+      b0, b2, t1, t2] <;>
     exact ⟨rfl, by simp [ownerWord, window, ← Nat.shiftRight_eq_div_pow, h]⟩
 
 private def fetch : Code .exact 18 :=
@@ -171,11 +159,11 @@ theorem QueryReady.retarget {T : Tables} {j r old new : ℕ} {first next : Bool}
     QueryReady T j r next new y := by
   intro h low
   by_cases is0 : h = 0
-  · subst h; exact atVertex
+  · exact is0 ▸ atVertex
   by_cases is6 : h = 6
-  · subst h; exact atLayout
-  apply (keep h low is0 is6).trans ((ready h low).trans ?_)
-  simp only [queryInitial, Function.update_of_ne is6, Function.update_of_ne is0]
+  · exact is6 ▸ atLayout
+  simpa only [queryInitial, Function.update_of_ne is6, Function.update_of_ne is0] using
+    (keep h low is0 is6).trans (ready h low)
 
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
     {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
@@ -191,46 +179,34 @@ private theorem fetch_exec {w limit : ℕ} (T : Tables) (first : Bool) (a : Data
       Ready j r first x lane (a.mem (T.colors + x)) (a.mem (T.offsets + x))
         (a.mem (T.targets + arc)) (a.mem (T.shifts + arc)) y := by
   intro x lane arc
-  have hspan := Nat.two_pow_pos (shrinkBits j r)
-  have hx : x < n := (Nat.div_lt_iff_lt_mul hspan).mpr u.isLt
-  let mask := 2 * 2 ^ j + 1
-  have hs : slotKey j lane = (lane >>> mask) % 2 ^ j := by
+  have hx : x < n := (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)).mpr u.isLt
+  have hs : slotKey j lane = (lane >>> (2 * 2 ^ j + 1)) % 2 ^ j := by
     rw [Nat.shiftRight_eq_div_pow]
     rfl
   have hi : slotKey j lane < 2 ^ j := Nat.mod_lt _ (Nat.two_pow_pos j)
   have ha : arc < n * 2 ^ j := by
     simpa only [arc, Nat.mul_comm (2 ^ j)] using Nat.mul_add_lt_mul_of_lt_of_lt hx hi
-  have xf := hu.of_le (Nat.div_le_self u.val (2 ^ shrinkBits j r))
-  have lf := hu.of_le (Nat.mod_le u.val (2 ^ shrinkBits j r))
-  have clipped : Fits w (lane >>> mask) := lf.of_le (Nat.shiftRight_le ..)
-  have sf : Fits w ((lane >>> mask) % 2 ^ j) := clipped.of_le (Nat.mod_le ..)
-  have cf := hlimit.of_le (Nat.le_trans (Nat.add_le_add_left hx.le _) alloc.colors)
-  have ofit := hlimit.of_le (Nat.le_trans (Nat.add_le_add_left hx.le _) alloc.offsets)
-  have tf := hlimit.of_le (Nat.le_trans (Nat.add_le_add_left ha.le _) alloc.targets)
-  have df := hlimit.of_le (Nat.le_trans (Nat.add_le_add_left ha.le _) alloc.shifts)
-  have af := tf.of_le (show arc ≤ T.targets + arc by omega)
-  have mf := af.of_le (show x * 2 ^ j ≤ arc by dsimp only [arc]; omega)
-  have ri : a.regs baseReg = u.val := ready baseReg (by decide)
-  have rs : a.regs laneReg = 2 ^ shrinkBits j r := ready laneReg (by decide)
-  have rc : a.regs colorReg = T.colors := ready colorReg (by decide)
-  have ro : a.regs offsetReg = T.offsets := ready offsetReg (by decide)
-  have rd : a.regs destReg = T.targets := ready destReg (by decide)
-  have rh : a.regs shiftReg = T.shifts := ready shiftReg (by decide)
-  have rn : a.regs bitReg = 2 ^ j := ready bitReg (by decide)
-  have rm : a.regs tagReg = mask := ready tagReg (by decide)
-  have hdeg := Nat.two_pow_pos j
-  change Fits w x at xf
-  change Fits w lane at lf
-  dsimp only [arc] at af tf df
-  rw [hs] at af tf df
-  have run : ∃ y, ExecWithin w fetch a y 15 ∧ y.mem = a.mem ∧
-      y.regs baseReg = x ∧ y.regs laneReg = lane ∧
-      y.regs colorReg = a.mem (T.colors + x) ∧ y.regs offsetReg = a.mem (T.offsets + x) ∧
-      y.regs destReg = a.mem (T.targets + arc) ∧ y.regs shiftReg = a.mem (T.shifts + arc) := by
-    wram_exec [fetch, ri, rs, rc, ro, rd, rh, rn, rm, xf, lf, clipped, cf, ofit, tf, df, af, mf, sf]
+  have cf := hlimit.of_le ((Nat.add_le_add_left hx.le _).trans alloc.colors)
+  have ofit := hlimit.of_le ((Nat.add_le_add_left hx.le _).trans alloc.offsets)
+  have tf := hlimit.of_le ((Nat.add_le_add_left ha.le _).trans alloc.targets)
+  have df := hlimit.of_le ((Nat.add_le_add_left ha.le _).trans alloc.shifts)
+  have ⟨ri, rs, rc, ro, rd, rh, rn, rm⟩ : a.regs baseReg = u.val ∧
+      a.regs laneReg = 2 ^ shrinkBits j r ∧ a.regs colorReg = T.colors ∧
+      a.regs offsetReg = T.offsets ∧ a.regs destReg = T.targets ∧ a.regs shiftReg = T.shifts ∧
+      a.regs bitReg = 2 ^ j ∧ a.regs tagReg = 2 * 2 ^ j + 1 :=
+    ⟨ready baseReg (by decide), ready laneReg (by decide), ready colorReg (by decide),
+      ready offsetReg (by decide), ready destReg (by decide), ready shiftReg (by decide),
+      ready bitReg (by decide), ready tagReg (by decide)⟩
+  dsimp only [arc] at tf df
+  rw [hs] at tf df
+  obtain ⟨y, hy, hm, rbase, rlane, rcolor, roffset, rdest, rshift⟩ :
+      ∃ y, ExecWithin w fetch a y 15 ∧ y.mem = a.mem ∧
+        y.regs baseReg = x ∧ y.regs laneReg = lane ∧
+        y.regs colorReg = a.mem (T.colors + x) ∧ y.regs offsetReg = a.mem (T.offsets + x) ∧
+        y.regs destReg = a.mem (T.targets + arc) ∧ y.regs shiftReg = a.mem (T.shifts + arc) := by
+    wram_exec [fetch, ri, rs, rc, ro, rd, rh, rn, rm, hu, cf, ofit, tf, df]
     refine ⟨rfl, ?_⟩
-    wram_simp [arc, hs, x, lane, rs, ri, rc, ro, rd, rh, rn, rm]
-  obtain ⟨y, hy, hm, rbase, rlane, rcolor, roffset, rdest, rshift⟩ := run
+    wram_simp [arc, hs, x, lane]
   refine ⟨y, hy, hm, rbase, rlane, rcolor, roffset, rdest, rshift, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals exact (hy.regs_eq (by decide)).trans (ready _ (by decide))
 

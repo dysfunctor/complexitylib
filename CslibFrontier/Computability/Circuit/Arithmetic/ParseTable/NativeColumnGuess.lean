@@ -118,7 +118,8 @@ private theorem rename_scan {w T : ℕ} {c : Code .exact 8} {x : Data 32} {q : F
       ∀ q' ≠ q, z.comap (bank q') = x.comap (bank q') := by
   obtain ⟨z, hz, ⟨hm, hp⟩, hf⟩ := ExecWithin.rename_post (x := x)
     (Q := fun y => y.mem = x.mem ∧ P (y.regs BoundedWordScan.Reg.verdict)) (bank_injective q) h
-  exact ⟨z, hz, hm, hp, fun q' hne => Data.ext (funext fun j => hf _ fun i => bank_ne hne.symm i j) hm⟩
+  exact ⟨z, hz, hm, hp, fun q' hne =>
+    Data.ext (funext fun j => hf _ fun i => bank_ne hne.symm i j) hm⟩
 
 open Classical in
 private theorem bound_bank {w base count limit : ℕ} (x : Data 32) (q : Fin 4)
@@ -130,9 +131,9 @@ private theorem bound_bank {w base count limit : ℕ} (x : Data 32) (q : Fin 4)
         (decide (∀ j < count, x.mem (base + j) ≤ limit)).toNat ∧
       ∀ q' ≠ q, z.comap (bank q') = x.comap (bank q') := by
   obtain ⟨y, hy, hm, -, -, -, hv, -⟩ := BoundedWordScan.bound_exec (x.comap (bank q))
-    (congrArg (·.regs 0) hview) (congrArg (·.regs 1) hview) (congrArg (·.regs 2) hview)
+    (by rw [hview]; rfl) (by rw [hview]; rfl) (by rw [hview]; rfl)
     hspan hlimit (fun _ _ => hmem _) h1
-  exact rename_scan ⟨y, hy, hm, hv⟩
+  exact rename_scan (P := fun v => v = _) ⟨y, hy, hm, hv⟩
 
 open Classical in
 private theorem sum_bank {w base count limit : ℕ} (x : Data 32) (q : Fin 4)
@@ -144,9 +145,9 @@ private theorem sum_bank {w base count limit : ℕ} (x : Data 32) (q : Fin 4)
         (decide (wordSum x.mem base count ≤ limit)).toNat ∧
       ∀ q' ≠ q, z.comap (bank q') = x.comap (bank q') := by
   obtain ⟨y, hy, hm, -, -, -, hv, -⟩ := BoundedWordScan.sum_exec_remaining (x.comap (bank q))
-    (congrArg (·.regs 0) hview) (congrArg (·.regs 1) hview) (congrArg (·.regs 2) hview)
+    (by rw [hview]; rfl) (by rw [hview]; rfl) (by rw [hview]; rfl)
     hspan hL (fun _ _ => hmem _) h1
-  exact rename_scan ⟨y, hy, hm, hv⟩
+  exact rename_scan (P := fun v => v = _) ⟨y, hy, hm, hv⟩
 
 private theorem bool_and (a b : Bool) : a.toNat &&& b.toNat = (a && b).toNat := by
   cases a <;> cases b <;> rfl
@@ -179,29 +180,32 @@ theorem exec {w h b H L base : ℕ} (mem : ℕ → ℕ) (hFit : Fits w (base + w
   have view := initial_view h b H L base mem
   obtain ⟨y₀, he₀, hm₀, hv₀, hf₀⟩ :=
     bound_bank x 0 (view 0) (hs.of_le (by omega)) hH hMem h1
+  have hm₀' : y₀.mem = mem := hm₀
   obtain ⟨y₁, he₁, hm₁, hv₁, hf₁⟩ := bound_bank y₀ 1
-    ((hf₀ 1 (by decide)).trans (hm₀.symm ▸ view 1))
-    (hs.of_le (by omega)) (by change b - 1 < _; omega) (hm₀.symm ▸ hMem) h1
+    ((hf₀ 1 (by decide)).trans (by rw [hm₀']; exact view 1))
+    (hs.of_le (by omega)) (by change b - 1 < 2 ^ w; omega) (hm₀'.symm ▸ hMem) h1
+  have hm₁' : y₁.mem = mem := hm₁.trans hm₀'
   obtain ⟨y₂, he₂, hm₂, hv₂, hf₂⟩ := bound_bank y₁ 2
-    ((hf₁ 2 (by decide)).trans ((hf₀ 2 (by decide)).trans ((hm₁.trans hm₀).symm ▸ view 2)))
-    (hs.of_le (by omega)) (hH.of_le (by omega)) ((hm₁.trans hm₀).symm ▸ hMem) h1
-  have hm₂' : y₂.mem = mem := hm₂.trans (hm₁.trans hm₀)
+    ((hf₁ 2 (by decide)).trans ((hf₀ 2 (by decide)).trans (by rw [hm₁']; exact view 2)))
+    (hs.of_le (by omega)) (hH.of_le (by omega)) (hm₁'.symm ▸ hMem) h1
+  have hm₂' : y₂.mem = mem := hm₂.trans hm₁'
   obtain ⟨y₃, he₃, hm₃, hv₃, hf₃⟩ := sum_bank y₂ 3
     ((hf₂ 3 (by decide)).trans ((hf₁ 3 (by decide)).trans
-      ((hf₀ 3 (by decide)).trans (hm₂'.symm ▸ view 3))))
+      ((hf₀ 3 (by decide)).trans (by rw [hm₂']; exact view 3))))
     hs hL (hm₂'.symm ▸ hMem) h1
   let r := BoundedWordScan.Reg.verdict
+  have keep {a b : Data 32} {q : Fin 4} (h : a.comap (bank q) = b.comap (bank q)) :
+      a.regs (bank q r) = b.regs (bank q r) := congrArg (·.regs r) h
   have ht : y₃.regs (bank 0 r) = (decide (mem base ≤ 2 * H)).toNat := by
-    rw [congrArg (·.regs r) (hf₃ 0 (by decide)), congrArg (·.regs r) (hf₂ 0 (by decide)),
-      congrArg (·.regs r) (hf₁ 0 (by decide))]
+    rw [keep (hf₃ 0 (by decide)), keep (hf₂ 0 (by decide)), keep (hf₁ 0 (by decide))]
     simpa only [show x.mem = mem from rfl, Nat.lt_one_iff, forall_eq, Nat.add_zero] using hv₀
   have hb : y₃.regs (bank 1 r) = (decide (mem (base + 1) < b)).toNat := by
-    rw [congrArg (·.regs r) (hf₃ 1 (by decide)), congrArg (·.regs r) (hf₂ 1 (by decide))]
-    simpa only [hm₀, show x.mem = mem from rfl, Nat.lt_one_iff, forall_eq, Nat.add_zero,
+    rw [keep (hf₃ 1 (by decide)), keep (hf₂ 1 (by decide))]
+    simpa only [hm₀', Nat.lt_one_iff, forall_eq, Nat.add_zero,
       show mem (base + 1) ≤ b - 1 ↔ mem (base + 1) < b by omega] using hv₁
   have hc : y₃.regs (bank 2 r) = (decide (∀ j : Fin h, mem (base + 2 + j.val) ≤ H)).toNat := by
-    rw [congrArg (·.regs r) (hf₃ 2 (by decide))]
-    simpa only [hm₁, hm₀, show x.mem = mem from rfl, Fin.forall_iff] using hv₂
+    rw [keep (hf₃ 2 (by decide))]
+    simpa only [hm₁', Fin.forall_iff] using hv₂
   have hd : y₃.regs (bank 3 r) = (decide (wordSum mem (base + (h + 2)) h ≤ L)).toNat := by
     simpa only [hm₂'] using hv₃
   obtain ⟨y, hy, hm, hv⟩ := finish_exec y₃ _ _ _ _ h1 ht hb hc hd
@@ -265,9 +269,10 @@ def choicesEquiv {ι : Type*} [Fintype ι] [DecidableEq ι] {w h b H L : ℕ}
         constructor
         · simpa only [rawIndex, Fin.addCases_left] using pair.1.property
         · simpa only [ValidExponentBits, rawExponents, Fin.addCases_right] using pair.2.property⟩
-      left_inv := fun raw => Subtype.ext (funext <| Fin.addCases
-        (fun _ => by simp only [Fin.addCases_left, rawIndex])
-        (fun _ => by simp only [Fin.addCases_right, rawExponents]))
+      left_inv := fun raw => Subtype.ext (funext fun j =>
+        Fin.addCases (m := h + 2) (n := h)
+          (fun _ => by simp only [Fin.addCases_left, rawIndex])
+          (fun _ => by simp only [Fin.addCases_right, rawExponents]) j)
       right_inv := fun _ => Prod.ext
         (Subtype.ext (funext fun _ => by simp only [rawIndex, Fin.addCases_left]))
         (Subtype.ext (funext fun _ => by simp only [rawExponents, Fin.addCases_right])) }
@@ -276,9 +281,11 @@ def choicesEquiv {ι : Type*} [Fintype ι] [DecidableEq ι] {w h b H L : ℕ}
 
 /-- Replacing memory does not affect the checker's initialized register bank. -/
 theorem initial_replace_mem (h b H L base : ℕ) (before after : ℕ → ℕ) :
-    (⟨(initial h b H L base before).regs, after⟩ : Data 32) = initial h b H L base after :=
-  Data.ext (funext fun j =>
-    congrFun (by fin_cases ((finProdFinEquiv : Fin 4 × Fin 8 ≃ Fin 32).symm j).1 <;> rfl) _) rfl
+    (⟨(initial h b H L base before).regs, after⟩ : Data 32) = initial h b H L base after := by
+  refine Data.ext (funext fun j => ?_) rfl
+  dsimp only [initial]
+  rcases (finProdFinEquiv : Fin 4 × Fin 8 ≃ Fin 32).symm j with ⟨q, k⟩
+  fin_cases q <;> rfl
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeColumnGuess
 

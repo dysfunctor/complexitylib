@@ -47,14 +47,10 @@ private theorem ties_diag (out : P.OutFields) (inc : P.InFields) :
   · subst inc
     simp [ties, arriving, tie]
   · rw [ite_eq_right he]
-    have h : ∃ e j, P.arriving out e j ≠ inc e j := by
+    have ⟨e, j, hj⟩ : ∃ e j, P.arriving out e j ≠ inc e j := by
       by_contra! same
       exact he (funext fun e => funext (same e))
-    obtain ⟨e, j, hj⟩ := h
-    unfold ties
-    apply prod_eq_zero (mem_univ e)
-    apply prod_eq_zero (mem_univ j)
-    exact ite_eq_right hj
+    exact prod_eq_zero (mem_univ e) (prod_eq_zero (mem_univ j) (ite_eq_right hj))
 
 private theorem oldValue
     (locality : ∀ v a b,
@@ -65,19 +61,10 @@ private theorem oldValue
       ∑ h : P.OutFields × P.InFields, P.oldProduct tensor h * P.ties (K := K) h.1 h.2 := by
   classical
   rw [WidthNetwork.value_eq_evaluate, WidthNetwork.evaluate, Fintype.sum_prod_type]
-  let e : ((a : (X × Fin n) × Fin n) → BitString (P.width a.1 a.2)) ≃ P.OutFields := {
-    toFun := fun b e j => b (e, j)
-    invFun := fun b e => b e.1 e.2
-    left_inv := fun _ => rfl
-    right_inv := fun _ => rfl }
+  let e : ((a : (X × Fin n) × Fin n) → BitString (P.width a.1 a.2)) ≃ P.OutFields :=
+    ⟨fun b e j => b (e, j), fun b e => b e.1 e.2, fun _ => rfl, fun _ => rfl⟩
   refine Fintype.sum_equiv e _ _ fun b => ?_
-  change (∏ v, tensor v b) =
-    ∑ inc : P.InFields, P.oldProduct tensor (e b, inc) * P.ties (K := K) (e b) inc
-  have diag (inc : P.InFields) : P.oldProduct tensor (e b, inc) * P.ties (K := K) (e b) inc =
-      if P.arriving (e b) = inc then P.oldProduct tensor (e b, inc) else 0 := by
-    rw [P.ties_diag, mul_ite, mul_one, mul_zero]
-  rw [show (∑ inc : P.InFields, _) = _ from sum_congr rfl (fun inc _ => diag inc)]
-  rw [Fintype.sum_ite_eq]
+  simp only [P.ties_diag, mul_ite, mul_one, mul_zero, Fintype.sum_ite_eq]
   exact prod_congr rfl fun v _ => (P.oldCoefficient_shared tensor locality v (e b)).symm
 
 private def localTable {base : RefreshTie (Fin n) → ℕ} (S : RefreshTable G base K)
@@ -111,10 +98,10 @@ variable (S : (z : RefreshTie (Fin n) → Fin (B + 1)) →
   RefreshTable G (fun a => s * (z a).val) K)
 variable (z : X → RefreshTie (Fin n) → Fin (B + 1))
 
-private abbrev copies (x : X) := WireEnergyGrid.copies (univ.sup (P.blockWidth x)) B s
+private abbrev copies (B s : ℕ) (x : X) := WireEnergyGrid.copies (univ.sup (P.blockWidth x)) B s
 
-private abbrev Terms := (x : X) → Admitted (D := D) (P.blockWidth x) d₀ rate C
-  (copies (B := B) (s := s) P x) s (S (z x)).bound
+private abbrev Terms (d₀ B s : ℕ) (rate : ℚ) (C : ℕ) :=
+  (x : X) → Admitted (D := D) (P.blockWidth x) d₀ rate C (P.copies B s x) s (S (z x)).bound
 
 /-- The shared expander field belongs to its source block and labeled port arc. -/
 def internalArc (x : X) (a : Fin n × D) : (X × Fin n) × Slot D pad :=
@@ -123,8 +110,8 @@ def internalArc (x : X) (a : Fin n × D) : (X × Fin n) × Slot D pad :=
 omit [Fintype X] [DecidableEq X] [Fintype D] [DecidableEq D] [Field K] in
 private theorem internal_incident (v : X × Fin n) (a : G.PortArcs v.2) :
     (internalArc (pad := pad) v.1 a.val).1 = v ∨
-      (PortRefresh.route P.base G (finRotate n) pad (internalArc v.1 a.val)).1 = v := by
-  exact a.property.imp (congrArg (v.1, ·)) (congrArg (v.1, ·))
+      (PortRefresh.route P.base G (finRotate n) pad (internalArc v.1 a.val)).1 = v :=
+  a.property.imp (congrArg (v.1, ·)) (congrArg (v.1, ·))
 
 /-- The local tables and their exact expander widths in one selected refresh term. -/
 structure PortTerm where
@@ -184,13 +171,10 @@ def network (tensor : (X × Fin n) →
   tensor v b := t.evaluateWith v (t.arguments v b) (P.oldCoefficient tensor v)
   local_eq := by
     intro v b b' h
-    have hout := h (v, .inl ()) (Or.inl rfl)
-    have hin := h (P.base.symm v, .inl ()) (Or.inr (P.base.apply_symm_apply v))
-    have hi : (fun a : G.PortArcs v.2 => b (internalArc v.1 a.val)) =
-        (fun a : G.PortArcs v.2 => b' (internalArc v.1 a.val)) :=
-      funext fun a => h _ (P.internal_incident v a)
     unfold arguments
-    rw [hout, hin, hi]
+    rw [h (v, .inl ()) (.inl rfl), h (P.base.symm v, .inl ()) (.inr (P.base.apply_symm_apply v)),
+      show (fun a : G.PortArcs v.2 => b (internalArc v.1 a.val)) = _ from
+        funext fun a => h _ (P.internal_incident v a)]
 
 omit [DecidableEq X] in
 /-- Use the incoming network whose physical widths specify this bundle plan. -/
@@ -234,31 +218,24 @@ structure FollowsGrid (t : P.PortTerm (G := G) (K := K)) (i₀ : D)
 
 end PortTerm
 
-private def chosenTerm (i₀ : D) (fits : ∀ x a, P.blockWidth x a ≤
-    ∑ _ : Fin (copies (B := B) (s := s) P x), s * (z x a).val)
-    (t : Terms (d₀ := d₀) (rate := rate) (C := C) P S z) : P.PortTerm (G := G) (K := K) where
+private def chosenTerm (i₀ : D)
+    (fits : ∀ x a, P.blockWidth x a ≤ ∑ _ : Fin (P.copies B s x), s * (z x a).val)
+    (t : P.Terms S z d₀ B s rate C) : P.PortTerm (G := G) (K := K) where
   width x := (t x).arcWidth
-  entry v := localTable (u := copies (B := B) (s := s) P v.1) (s := s)
+  entry v := localTable (u := P.copies B s v.1) (s := s)
     (S (z v.1)) i₀ (P.blockWidth v.1) (fun a => ((t v.1).val a).val) v.2
   template x :=
-    ⟨inferInstance, i₀, s, copies (B := B) (s := s) P x, _, S (z x), fits x,
+    ⟨inferInstance, i₀, s, P.copies B s x, _, S (z x), fits x,
       fun a => ((t x).val a).val, fun _ => rfl⟩
   entry_eq v ext bits := by
     unfold localTable LocalMapParameters.value PortTemplate.parameters PortTemplate.select
-    exact (S (z v.1)).portMap_eq_evalEntry (u := copies (B := B) (s := s) P v.1)
+    exact (S (z v.1)).portMap_eq_evalEntry (u := P.copies B s v.1)
       (s := s) i₀ (P.blockWidth v.1) _ _ _ _
-
-private def chosenTerm_indexed (i₀ : D) (fits : ∀ x a, P.blockWidth x a ≤
-    ∑ _ : Fin (copies (B := B) (s := s) P x), s * (z x a).val)
-    (t : Terms (d₀ := d₀) (rate := rate) (C := C) P S z) :
-    (P.chosenTerm S z i₀ fits t).IndexedPayload d₀ B s rate C :=
-  ⟨t, fun _ => rfl, fun _ => rfl, fun _ _ => rfl⟩
 
 private def child (tensor : (X × Fin n) →
     ((a : (X × Fin n) × Fin n) → BitString (P.width a.1 a.2)) → K)
-    (i₀ : D) (fits : ∀ x a, P.blockWidth x a ≤
-      ∑ _ : Fin (copies (B := B) (s := s) P x), s * (z x a).val)
-    (t : Terms (d₀ := d₀) (rate := rate) (C := C) P S z) :
+    (i₀ : D) (fits : ∀ x a, P.blockWidth x a ≤ ∑ _ : Fin (P.copies B s x), s * (z x a).val)
+    (t : P.Terms S z d₀ B s rate C) :
     WidthNetwork Prod.fst (Prod.fst ∘ PortRefresh.route P.base G (finRotate n) pad) K :=
   (P.chosenTerm S z i₀ fits t).network tensor
 
@@ -276,97 +253,71 @@ private theorem sum_ports {H U : Type} [Fintype H] [Fintype U]
   exact (Fintype.prod_sum (fun x y => ∏ j, g h b x j y)).symm
 
 private theorem child_value (i₀ : D)
-    (fits : ∀ x a, P.blockWidth x a ≤
-      ∑ _ : Fin (copies (B := B) (s := s) P x), s * (z x a).val)
-    (t : Terms (d₀ := d₀) (rate := rate) (C := C) P S z) (pad : ℕ) :
+    (fits : ∀ x a, P.blockWidth x a ≤ ∑ _ : Fin (P.copies B s x), s * (z x a).val)
+    (t : P.Terms S z d₀ B s rate C) (pad : ℕ) :
     (P.child (pad := pad) S z tensor i₀ fits t).value =
       ∑ h : P.OutFields × P.InFields, P.oldProduct tensor h *
-        ∑ b : P.Bundles, ∏ x, (S (z x)).grouped i₀ (P.blockWidth x)
-          (copies (B := B) (s := s) P x) s
+        ∑ b : P.Bundles, ∏ x, (S (z x)).grouped i₀ (P.blockWidth x) (P.copies B s x) s
           (P.blockEnds h.1 h.2 b x) (fun e => ((t x).val e).val) := by
   classical
-  let u := copies (B := B) (s := s) P
-  let internal := (x : X) → (e : Fin n × D) → BitString ((t x).arcWidth e)
+  let u := P.copies B s
+  let w (x : X) := (t x).arcWidth
+  let internal := (x : X) → (e : Fin n × D) → BitString (w x e)
   let term (h : P.OutFields × P.InFields) (b : P.Bundles) (v : X × Fin n)
-      (y : (e : Fin n × D) → BitString ((t v.1).arcWidth e)) :=
-    G.portMap (u := u v.1) (s := s) i₀ (S (z v.1)).width
-      (fun a => ((t v.1).val a).val)
+      (y : (e : Fin n × D) → BitString (w v.1 e)) :=
+    G.portMap (u := u v.1) (s := s) i₀ (S (z v.1)).width (fun a => ((t v.1).val a).val)
       (fun i k j => (S (z v.1)).entry k j
         (demandSlice (u := u v.1) tieSrc tieDst (P.blockWidth v.1) _
           (P.blockEnds h.1 h.2 b v.1) i j)) v.2 (fun a => y a.val)
-  let w (x : X) := (t x).arcWidth
   let assignment := (e : (X × Fin n) × Slot D pad) → BitString (P.slotWidth w e)
   let split : assignment ≃ P.Bundles × internal := P.physicalAssignments w
-  let entry (bits : assignment) (v : X × Fin n) (h : P.Half v) :=
-    localTable (u := u v.1) (s := s)
-      (S (z v.1)) i₀ (P.blockWidth v.1)
-      (fun a => ((t v.1).val a).val) v.2
-      (P.localEnds v h (bits (v, .inl ())) (bits (P.base.symm v, .inl ())))
-      (fun a => bits (internalArc v.1 a.val))
-  let f (bits : assignment) := ∏ v, ∑ h : P.Half v, P.oldCoefficient tensor v h * entry bits v h
   let g (a : P.Bundles × internal) := ∑ h : P.OutFields × P.InFields,
     P.oldProduct tensor h * ∏ v, term h a.1 v (a.2 v.1)
-  have same (bits : assignment) : f bits = g (split bits) := by
-    refine (Fintype.prod_sum (fun v h => P.oldCoefficient tensor v h * entry bits v h)).trans ?_
-    refine Fintype.sum_equiv P.halfAssignments.symm _ _ fun h => ?_
-    let out := P.halfAssignments.symm h
-    have hal : P.halfAssignments out = h := P.halfAssignments.apply_symm_apply h
-    change (∏ v, P.oldCoefficient tensor v (h v) * entry bits v (h v)) =
-      (∏ v, P.oldCoefficient tensor v (P.halfAssignments out v)) * ∏ v, _
+  have same (bits : assignment) :
+      (∏ v, ∑ h : P.Half v, P.oldCoefficient tensor v h *
+        localTable (u := u v.1) (s := s) (S (z v.1)) i₀ (P.blockWidth v.1)
+          (fun a => ((t v.1).val a).val) v.2
+          (P.localEnds v h (bits (v, .inl ())) (bits (P.base.symm v, .inl ())))
+          (fun a => bits (internalArc v.1 a.val))) = g (split bits) := by
+    refine (Fintype.prod_sum _).trans (Fintype.sum_equiv P.halfAssignments.symm _ _ fun h => ?_)
+    have hal := P.halfAssignments.apply_symm_apply h
+    change (∏ v, P.oldCoefficient tensor v (h v) * _) =
+      (∏ v, P.oldCoefficient tensor v (P.halfAssignments (P.halfAssignments.symm h) v)) * ∏ v, _
     rw [hal, ← prod_mul_distrib]
-    refine prod_congr rfl fun v _ => ?_
-    refine congrArg (P.oldCoefficient tensor v (h v) * ·) ?_
-    have ends := P.localEnds_eq out.1 out.2 (split bits).1 v
+    refine prod_congr rfl fun v _ => congrArg (P.oldCoefficient tensor v (h v) * ·) ?_
+    have ends := P.localEnds_eq (P.halfAssignments.symm h).1 (P.halfAssignments.symm h).2
+      (split bits).1 v
     rw [hal] at ends
-    let intern (a : G.PortArcs v.2) := bits (internalArc v.1 a.val)
-    let demand := P.blockEnds out.1 out.2 (split bits).1 v.1
-    let payload (a : Fin n × D) := ((t v.1).val a).val
-    refine Eq.trans (congrArg (fun y =>
-      localTable (u := u v.1) (s := s) (S (z v.1)) i₀ (P.blockWidth v.1) payload v.2 y intern)
-      ends) ?_
-    exact localTable_eq (u := u v.1) (s := s) (S (z v.1)) i₀ (P.blockWidth v.1)
-      payload demand v.2 intern
-  have pointSum : (∑ bits : assignment, f bits) = ∑ bits : assignment, g (split bits) :=
-    sum_congr rfl fun bits _ => same bits
-  have changeOrder : (∑ bits : assignment, g (split bits)) = ∑ a : P.Bundles × internal, g a :=
-    split.sum_comp g
-  have groupPorts := sum_ports (J := fun x => (e : Fin n × D) → BitString ((t x).arcWidth e))
-    (P.oldProduct tensor) (fun h (b : P.Bundles) x j y => term h b (x, j) y)
-  have evaluate : (P.child (pad := pad) S z tensor i₀ fits t).value =
-      ∑ bits : assignment, f bits := WidthNetwork.value_eq_evaluate _
-  exact evaluate.trans (pointSum.trans (changeOrder.trans groupPorts))
+    exact (congrArg (localTable (u := u v.1) (s := s) (S (z v.1)) i₀ (P.blockWidth v.1)
+      (fun a => ((t v.1).val a).val) v.2 · _) ends).trans (localTable_eq ..)
+  exact (WidthNetwork.value_eq_evaluate _).trans
+    ((sum_congr rfl fun bits _ => same bits).trans
+      ((split.sum_comp g).trans
+        (sum_ports (J := fun x => (e : Fin n × D) → BitString (w x e))
+          (P.oldProduct tensor) (fun h (b : P.Bundles) x j y => term h b (x, j) y))))
 
 private theorem sum_children (i₀ : D)
-    (fits : ∀ x a, P.blockWidth x a ≤
-      ∑ _ : Fin (copies (B := B) (s := s) P x), s * (z x a).val)
+    (fits : ∀ x a, P.blockWidth x a ≤ ∑ _ : Fin (P.copies B s x), s * (z x a).val)
     (expansion : ∀ out inc,
       P.ties (K := K) out inc =
-        ∑ t : Terms (d₀ := d₀) (rate := rate) (C := C) P S z,
-          ∑ b : P.Bundles, ∏ x, (S (z x)).grouped i₀ (P.blockWidth x)
-            (copies (B := B) (s := s) P x) s
+        ∑ t : P.Terms S z d₀ B s rate C, ∑ b : P.Bundles, ∏ x,
+          (S (z x)).grouped i₀ (P.blockWidth x) (P.copies B s x) s
             (P.blockEnds out inc b x) (fun e => ((t x).val e).val))
     (locality : ∀ v a b,
       (∀ e, oldSite e = v ∨ oldTarget P.base P.arrival e = v → a e = b e) →
         tensor v a = tensor v b) :
     (WidthNetwork.mk (src := oldSite) (dst := oldTarget P.base P.arrival)
       (fun e => P.width e.1 e.2) tensor locality).value =
-      ∑ t : Terms (d₀ := d₀) (rate := rate) (C := C) P S z,
+      ∑ t : P.Terms S z d₀ B s rate C,
         (P.child (pad := pad) S z tensor i₀ fits t).value := by
   classical
-  let T := Terms (d₀ := d₀) (rate := rate) (C := C) P S z
-  calc
-    _ = ∑ h : P.OutFields × P.InFields, P.oldProduct tensor h * P.ties (K := K) h.1 h.2 :=
-      P.oldValue tensor locality
-    _ = ∑ h : P.OutFields × P.InFields, ∑ t : T, P.oldProduct tensor h *
-        ∑ b : P.Bundles, ∏ x, (S (z x)).grouped i₀ (P.blockWidth x)
-          (copies (B := B) (s := s) P x) s
-          (P.blockEnds h.1 h.2 b x) (fun e => ((t x).val e).val) := by
-      refine sum_congr rfl fun h _ => ?_
-      rw [← mul_sum]
-      exact congrArg (P.oldProduct tensor h * ·) (expansion h.1 h.2)
-    _ = _ := by
-      rw [sum_comm]
-      exact sum_congr rfl fun t _ => (P.child_value tensor S z i₀ fits t pad).symm
+  rw [P.oldValue tensor locality]
+  trans ∑ h : P.OutFields × P.InFields, ∑ t : P.Terms S z d₀ B s rate C,
+      P.oldProduct tensor h * ∑ b : P.Bundles, ∏ x, (S (z x)).grouped i₀ (P.blockWidth x)
+        (P.copies B s x) s (P.blockEnds h.1 h.2 b x) (fun e => ((t x).val e).val)
+  · exact sum_congr rfl fun h _ => by rw [← mul_sum, expansion]
+  · rw [sum_comm]
+    exact sum_congr rfl fun t _ => (P.child_value tensor S z i₀ fits t pad).symm
 
 omit [DecidableEq X] in
 /-- The raw index and selected port terms depend only on the bundle plan. Installing
@@ -393,43 +344,37 @@ theorem refresh_networks_widthOnly (i₀ : D)
   classical
   let pad := d₀ - (1 + Fintype.card D)
   obtain ⟨z, dirs, fits, expansion, _⟩ := expand X P
-  let T := Terms (d₀ := d₀) (rate := rate) (C := C) P S z
+  let T := P.Terms S z d₀ B s rate C
   let index := Fintype.equivFin T
   let idx : P.RawIndex S d₀ rate C (Fin (Fintype.card T)) :=
     ⟨z, dirs, index.symm.trans (Equiv.piCongrRight fun x => admittedRawEquiv ..)⟩
   refine ⟨Fintype.card T, idx, fun k => P.chosenTerm S z i₀ fits (index.symm k), ?_, ?_, ?_⟩
-  · rw [Fintype.card_pos_iff]
-    by_contra none
-    rw [not_nonempty_iff] at none
+  · refine Fintype.card_pos_iff.mpr (by_contra fun h => ?_)
+    rw [not_nonempty_iff] at h
     have identity := expansion (fun _ _ _ => false) (fun _ _ _ => false)
-    rw [Fintype.sum_eq_zero _ fun t => (none.false t).elim] at identity
+    rw [Fintype.sum_eq_zero _ fun t => (h.false t).elim] at identity
     simp [tie] at identity
-  · intro k
-    exact ⟨⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => HEq.rfl⟩,
-      P.chosenTerm_indexed S z i₀ fits (index.symm k), fun _ _ => rfl⟩
-  intro N hwidth
-  cases N with
-  | mk w tensor locality =>
-    change w = _ at hwidth
-    subst w
-    let make (t : T) := P.child (pad := pad) S z tensor i₀ fits t
-    have same (k : Fin (Fintype.card T)) :
-        (P.chosenTerm S z i₀ fits (index.symm k)).networkFrom (pad := pad)
-          ⟨_, tensor, locality⟩ rfl = make (index.symm k) := rfl
-    simp only [same]
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · refine (P.sum_children (pad := pad) tensor S z i₀ fits expansion locality).trans ?_
-      exact Fintype.sum_equiv index _ _ fun t =>
-        congrArg (fun k => (make k).value) (index.symm_apply_apply t).symm
-    · intro k
-      exact ⟨P.kernelWidths S z (index.symm k) hn i₀ pad⟩
-    · intro k
-      have energy := P.physical_energy hf rate C
-        (fun x => (index.symm k x).arcWidth) (fun x => (index.symm k x).property)
+  · exact fun k =>
+      ⟨⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => HEq.rfl⟩,
+        ⟨index.symm k, fun _ => rfl, fun _ => rfl, fun _ _ => rfl⟩, fun _ _ => rfl⟩
+  rintro ⟨w, tensor, locality⟩ hwidth
+  change w = _ at hwidth
+  subst w
+  let make (t : T) := P.child (pad := pad) S z tensor i₀ fits t
+  have same (k : Fin (Fintype.card T)) :
+      (P.chosenTerm S z i₀ fits (index.symm k)).networkFrom (pad := pad)
+        ⟨_, tensor, locality⟩ rfl = make (index.symm k) := rfl
+  simp only [same]
+  exact ⟨(P.sum_children (pad := pad) tensor S z i₀ fits expansion locality).trans
+    (Fintype.sum_equiv index _ _ fun t =>
+      congrArg (fun k => (make k).value) (index.symm_apply_apply t).symm),
+    fun k => ⟨P.kernelWidths S z (index.symm k) hn i₀ pad⟩,
+    fun k => by
       simpa only [make, pad, child, PortTerm.network, chosenTerm, WidthNetwork.energy,
-        Fintype.card_prod, Fintype.card_fin, Nat.cast_mul, Fintype.sum_prod_type] using energy
-    · intro W hW k e
-      exact P.slotWidth_le S (fun a j => hW (a, j)) z (index.symm k) e
+        Fintype.card_prod, Fintype.card_fin, Nat.cast_mul, Fintype.sum_prod_type] using
+        P.physical_energy hf rate C (fun x => (index.symm k x).arcWidth)
+          (fun x => (index.symm k x).property),
+    fun W hW k e => P.slotWidth_le S (fun a j => hW (a, j)) z (index.symm k) e⟩
 
 
 end Cslib.Circuits.Frontier.PortRefresh.BundlePlan

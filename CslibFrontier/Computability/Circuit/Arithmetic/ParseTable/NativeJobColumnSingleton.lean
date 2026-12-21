@@ -84,15 +84,16 @@ theorem caller_bounded {w q h targetBase seedBase : ℕ} (x : Data q)
     (hx : x.Bounded w) (hTarget : Fits w (targetBase + (h + 2)))
     (hSeed : Fits w (seedBase + (h + 2))) : (caller h targetBase seedBase x).Bounded w := by
   have hone : Fits w 1 := hTarget.of_le (by omega)
-  have hcmp := ArrayCompare.initial_bounded (a := targetBase) (b := seedBase) (n := h + 2)
-    (by fits) (by fits) (by fits) hone hx.2
-  exact ⟨Fin.addCases (fun i => by simpa only [caller, Fin.append_left] using hx.1 i)
-    (Fin.addCases
+  have hcmp := ArrayCompare.initial_bounded (base := targetBase) (advice := seedBase)
+    (length := h + 2) (by fits) (by fits) (by fits) hone hx.2
+  exact ⟨Fin.addCases (m := q) (n := 9)
+    (fun i => by simpa only [caller, Fin.append_left] using hx.1 i)
+    (Fin.addCases (m := 8) (n := 1)
       (fun j => by simpa only [caller, Fin.append_right, Fin.append_left] using hcmp.1 j)
       fun _ => by simpa only [caller, Fin.append_right] using hone), hx.2⟩
 
 private theorem erase_native {q : ℕ} {p : List (Jobs.Instruction .exact q)} {pc : ℕ}
-    {ins : Instruction .exact q} (h : p[pc]? = some (.native ins)) :
+    {ins : Instr .exact q} (h : p[pc]? = some (.native ins)) :
     (Jobs.erase p)[pc]? = some ins := by
   simp only [Jobs.getElem?_erase, h, Option.map_some, Jobs.Instruction.erase_native]
 
@@ -116,8 +117,7 @@ private theorem run_dispatch {q w T : ℕ}
     prologue_length q ▸ hfront.cons_tail.head
   have hRand : stepRand w (Jobs.erase (program tail)) (.running ⟨0, x⟩) =
       (ProbComp.unifFin 1 >>= fun b => pure (.running ⟨1, x.set (flag q) b.val⟩)) := by
-    rw [stepRand_rand_of_fits (s := ⟨0, x⟩) (erase_native hr) (hOne.symm ▸ hFit)]
-    simp only [hOne]
+    rw [stepRand_rand_of_fits (s := ⟨0, x⟩) (erase_native hr) (hOne.symm ▸ hFit), hOne]
   rw [show T + 2 = (T + 1) + 1 from rfl, nativeJobs_native_bind hr, hRand]
   simp only [bind_assoc, pure_bind]
   refine congrArg (ProbComp.unifFin 1 >>= ·) (funext fun b => ?_)
@@ -131,7 +131,8 @@ private theorem run_dispatch {q w T : ℕ}
   rw [hB]
   fin_cases b
   · rfl
-  · simp only [Fin.mk_one, Fin.val_one, ↓reduceIte, Nat.one_ne_zero, ← hFlag, Data.set_eq_self]
+  · simp only [↓reduceIte, Nat.one_ne_zero]
+    rw [← hFlag, Data.set_eq_self]
 
 section Compare
 
@@ -154,19 +155,22 @@ private theorem run_singleton {T : ℕ} (param : ι ≃ Fin h) (target seed : In
     ArrayCompare.exec targetBase seedBase (h + 2) x.mem hTargetFit hSeedFit
   have hVerdict := hRows.trans (indexWords_rows_eq_iff param (Equiv.refl _) hTarget hSeed)
   have hCompare : (start.set (flag q) 0).comap (compareBank q) =
-      ArrayCompare.initial targetBase seedBase (h + 2) x.mem :=
-    (Data.ext (funext fun j => Function.update_of_ne (separate q j) 0 start.regs) rfl).trans
-      (read_seed P x)
+      ArrayCompare.initial targetBase seedBase (h + 2) x.mem := by
+    rw [← read_seed (w := w) (b := b) (H := H) (L := L) (base := base) P x]
+    exact Data.ext (funext fun j => Function.update_of_ne (separate q j) 0 start.regs) rfl
   have hinj : Function.Injective (compareBank q) :=
     (Fin.natAdd_injective (q + 9) 61).comp
       ((Fin.natAdd_injective 9 q).comp (Fin.castAdd_injective 8 1))
   have hr := ((hCompare.symm ▸ hExec).rename hinj).execRand
   let y := result.extend (compareBank q) (start.set (flag q) 0)
-  rw [nativeJobs_assemble_prefix (T := T) hr
-    (dispatchAfter_contains_front (prologue q) tail).append_left.append_right (fun z hz => by
+  have hcode : Program.Contains (program tail) 2 (((singletonCode q).assemble 2).map .native) := by
+    simpa only [program, List.length_cons, List.length_nil, Nat.zero_add] using
+      (dispatchAfter_contains_front (prologue q) tail).append_left.append_right
+  rw [nativeJobs_assemble_prefix (T := T) hr hcode (fun z hz => by
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hz
       omega), pure_bind]
   have hh := fetch_halt tail
+  change nativeJobs w (program tail) (T - time) (.running ⟨2 + (singletonCode q).size, y⟩) = _
   rw [show T - time = (T - time - 1) + 1 by omega,
     nativeJobs_native_pure hh (stepRand_halt (s := ⟨2 + (singletonCode q).size, y⟩)
       (erase_native hh)), nativeJobs_halted_empty]
@@ -227,21 +231,27 @@ theorem completed_job_column_with_singleton {reserved clock U cap : ℕ}
   have hOne : start.regs (one q) = 1 :=
     congrArg (·.regs 4) (read_seed (w := w) (b := b) (H := H) (L := L) (base := base) P x)
   have hSingleton := run_singleton (w := w) (b := b) (H := H) (L := L) (base := base)
-    param target seed P targetBase seedBase x tail hTargetFit hSeedFit hTarget hSeed (by omega)
-  have hCount := native_job_column_count D param target src base dest high (prologue q) tail
-    privateWeight weight hH hb hL valid hBound.2 hOld hDesc (by omega) hTail
+    (T := clock - 2) param target seed P targetBase seedBase x tail hTargetFit hSeedFit
+    hTarget hSeed (by omega)
+  have hCount := native_job_column_count (clock := clock - 2) D param target src base dest high
+    (prologue q) tail privateWeight weight hH hb hL valid hBound.2 hOld hDesc
+    (by dsimp only [P] at hClock; omega) hTail
   have hSteps := run_dispatch (T := clock - 2) tail start hOne (read_flag P x)
     (hTargetFit.of_le (by omega))
   rw [show clock - 2 + 2 = clock by omega] at hSteps
-  rw [show nativeJobs w (program tail) clock (.running ⟨0, start⟩) = _ from hSteps]
+  rw [show ({ pc := 0, regs := start.regs } : Registers _).attach start.mem = ⟨0, start⟩ from rfl,
+    hSteps]
   simp only [OracleComp.interpret_bind, ProbComp.unifFin, OracleComp.interpret_query, answers_one,
     List.bind_eq_flatMap, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_append,
     List.sum_append, Fin.val_zero, ↓reduceIte, Fin.val_one, Nat.one_ne_zero]
-  rw [hSingleton, OracleComp.interpret_pure, hCount]
+  rw [hSingleton, OracleComp.interpret_pure]
+  dsimp only [program, observe, start, P]
+  rw [hCount]
   congr 1
   by_cases hEq : target = seed
-  · simp [hEq, observe, JobPath.accepted, Jobs.decode_encode cap [] (by simp)]
-  · simp [hEq, observe, JobPath.accepted]
+  · have hd : Jobs.decode cap [] = some [] := Jobs.decode_encode cap [] (by simp)
+    simp [hEq, JobPath.accepted, hd]
+  · simp [hEq, JobPath.accepted]
 
 end Count
 

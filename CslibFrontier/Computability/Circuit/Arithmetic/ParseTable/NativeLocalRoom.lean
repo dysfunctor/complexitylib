@@ -61,24 +61,20 @@ private theorem evalOps_hidden_sum_le (regs : List ℕ) (ops : List TOp) (H : �
     cases hl : tbl.lookup key with
     | none => simp [LocalRecipe.empty]
     | some sd => exact h (key, sd) (List.mem_of_lookup_eq_some hl)
-  have go : ∀ (st : List LocalRecipe) (os : List TOp),
+  let rec go : ∀ (st : List LocalRecipe) (os : List TOp),
       (∀ op ∈ os, match op with
         | .shrink _ tbl => ∀ p ∈ tbl, p.2.recipe.hidden ≤ H
         | .refresh _ tbl => ∀ p ∈ tbl, p.2.recipe.hidden ≤ H
         | _ => True) →
       ((os.foldl (TOp.step regs) st).headD .empty).hidden ≤
-        (st.map LocalRecipe.hidden).sum + os.length * H := by
-    intro st os
-    induction os generalizing st with
-    | nil =>
-      intro _
-      simp only [List.foldl_nil, List.length_nil, Nat.zero_mul, Nat.add_zero]
-      exact (Nat.le_add_right _ _).trans_eq (top st)
-    | cons op os ih =>
-      intro hos
+        (st.map LocalRecipe.hidden).sum + os.length * H
+    | st, [], _ => by
+      simpa only [List.foldl_nil, List.length_nil, Nat.zero_mul, Nat.add_zero] using
+        (Nat.le_add_right _ _).trans_eq (top st)
+    | st, op :: os, hos => by
       obtain ⟨hop, htl⟩ := List.forall_mem_cons.mp hos
       rw [List.foldl_cons, List.length_cons, Nat.add_mul, Nat.one_mul]
-      refine (ih _ htl).trans ?_
+      refine (go _ os htl).trans ?_
       have htop := top st
       cases op <;>
         simp only [TOp.step, List.map_cons, List.sum_cons, LocalRecipe.identity, LocalRecipe.rekey]
@@ -102,19 +98,13 @@ root ^ 10`. -/
 theorem hidden_decodeCompactRecipe_le (cat : CompactCatalog) (root : ℕ) (head : CompactHead)
     (halo : List Bool) :
     (decodeCompactRecipe cat root head halo).hidden ≤ head.2.length * root ^ 10 := by
-  unfold decodeCompactRecipe
-  dsimp only
-  have h := evalOps_hidden_sum_le []
+  simpa only [decodeCompactRecipe, List.length_map] using evalOps_hidden_sum_le []
     (head.2.map (CompactOp.materialize cat (root ^ 10) (runCompactRegs (root ^ 10) halo head.1)))
     (root ^ 10) (fun op hop => by
       obtain ⟨cop, _, rfl⟩ := List.mem_map.mp hop
       cases cop with
-      | shrink s | refresh s =>
-        intro p hp
-        obtain rfl := List.mem_singleton.mp hp
-        exact min_le_left ..
+      | shrink s | refresh s => exact fun p hp => List.mem_singleton.mp hp ▸ min_le_left ..
       | identity | rekey | append => trivial)
-  simpa [List.length_map] using h
 
 /-- Uniform padded witness width sufficient for every extracted recipe of `orbitCompactHead`. -/
 @[expose] def localPadded {K D : Type} [Field K] [Fintype D] [DecidableEq D]
@@ -138,25 +128,16 @@ private theorem ops_length_orbitCompactHead_le {K D : Type} [Field K] [ScalarInd
     set x₀ : Fin (T.outputBases depth n) × BitString r := (b, 0)
     set sel₀ := decodedSelection v fixed j₀
     set resQ := (paths j₀).compileQuantities v e N Wd x₀
-    set d₀ := sel₀.extract (laneOrders canonicalOrders) x₀ (decodedBank v fixed j₀ x₀)
-    have hdeg_pos : 0 < T.degree + T.degree := by
-      unfold BlockTables.degree
-      have := Nat.one_le_two_pow (n := T.degrees.headD T.port)
-      omega
-    have horig : ∀ u, (RecordFamily.original (NumberedPosition n (T.inputLanes r depth))).card u ≤
-        T.degree + T.degree := fun u => by
-      change Nat.card Unit ≤ T.degree + T.degree
-      rw [Nat.card_unique]
-      exact hdeg_pos
-    let M_bd := max (T.blockRecordFactor ^ depth * (T.degree + T.degree))
-      (divisor T.degrees ^ depth)
+    have hdeg_pos : 0 < T.degree + T.degree :=
+      Nat.add_pos_left (Nat.two_pow_pos _) _
     have hbund := sel₀.bundle_bounds (laneOrders canonicalOrders) (RecordFamily.original _)
-      (AddrOrder.original _) x₀ (decodedBank v fixed j₀ x₀) hdeg_pos horig
+      (AddrOrder.original _) x₀ (decodedBank v fixed j₀ x₀) hdeg_pos
+      (fun _ => (Nat.card_unique (α := Unit)).trans_le hdeg_pos)
       (le_min (le_max_left ..) (le_max_left ..)) (le_min (le_max_right ..) (le_max_right ..))
-    have hL_lens := d₀.compileWith_lengths _ (blocksMaxRegCount T)
+    exact ((sel₀.extract (laneOrders canonicalOrders) x₀
+      (decodedBank v fixed j₀ x₀)).compileWith_lengths _ (blocksMaxRegCount T)
       (compileBlocksLeafAt_length_le T v e sel₀ (RecordFamily.original _) (AddrOrder.original _)
-        x₀ resQ.2) resQ.1
-    exact hL_lens.1 ▸ hbund.2.1
+        x₀ resQ.2) resQ.1).1 ▸ hbund.2.1
   · simp
 
 /-- Every extracted local recipe has hidden width at most `localPadded T depth W0`. -/
@@ -178,29 +159,29 @@ theorem selected_recipe_hidden_le {K D : Type} [Field K] [ScalarIndex K] [Fintyp
   let c := compileCeiling T depth W0 W0
   let r₀ := ⌈(c : ℝ) ^ (1 / 10 : ℝ)⌉₊
   have hc_rpow : ((c : ℝ) ^ (1 / 10 : ℝ)) ^ (10 : ℕ) = (c : ℝ) := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg c)]; norm_num
+    rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg c)]
+    norm_num
   have hc_le : c ≤ r₀ ^ 10 := by
     have hpow := pow_le_pow_left₀ (by positivity) (Nat.le_ceil ((c : ℝ) ^ (1 / 10 : ℝ))) 10
     rw [hc_rpow] at hpow
     exact_mod_cast hpow
   have hr₀_le : r₀ ^ 10 ≤ 1024 * (c + 1) := by
-    have hr1 : (r₀ : ℝ) ≤ 2 * max ((c : ℝ) ^ (1 / 10 : ℝ)) 1 := by
-      have := (Nat.ceil_lt_add_one (a := (c : ℝ) ^ (1 / 10 : ℝ)) (by positivity)).le
-      have := le_max_left ((c : ℝ) ^ (1 / 10 : ℝ)) 1
-      have := le_max_right ((c : ℝ) ^ (1 / 10 : ℝ)) 1
-      linarith
     have hmax10 : (max ((c : ℝ) ^ (1 / 10 : ℝ)) 1) ^ (10 : ℕ) ≤ (c : ℝ) + 1 := by
       rcases le_total ((c : ℝ) ^ (1 / 10 : ℝ)) 1 with hle | hle
-      · rw [max_eq_right hle, one_pow]; linarith [Nat.cast_nonneg (α := ℝ) c]
-      · rw [max_eq_left hle, hc_rpow]; linarith
+      · rw [max_eq_right hle, one_pow]
+        linarith [Nat.cast_nonneg (α := ℝ) c]
+      · rw [max_eq_left hle, hc_rpow]
+        linarith
+    have hr1 : (r₀ : ℝ) ≤ 2 * max ((c : ℝ) ^ (1 / 10 : ℝ)) 1 := by
+      linarith [(Nat.ceil_lt_add_one (a := (c : ℝ) ^ (1 / 10 : ℝ)) (by positivity)).le,
+        le_max_left ((c : ℝ) ^ (1 / 10 : ℝ)) 1, le_max_right ((c : ℝ) ^ (1 / 10 : ℝ)) 1]
     have hpow : (r₀ : ℝ) ^ (10 : ℕ) ≤ 1024 * ((c : ℝ) + 1) :=
       (pow_le_pow_left₀ (Nat.cast_nonneg r₀) hr1 10).trans <| by
         rw [mul_pow, show (2 : ℝ) ^ (10 : ℕ) = 1024 by norm_num]
         exact mul_le_mul_of_nonneg_left hmax10 (by positivity)
     exact_mod_cast hpow
-  have hdec := decodeCompactRecipe_orbitCompactHead v e fixed bound hd hN hW hc_le
-    ((chargedDecoder v e dec bound).read_write i) x (decodedBank v fixed i x)
-  rw [← hdec]
+  rw [← decodeCompactRecipe_orbitCompactHead v e fixed bound hd hN hW hc_le
+    ((chargedDecoder v e dec bound).read_write i) x (decodedBank v fixed i x)]
   exact (hidden_decodeCompactRecipe_le ..).trans
     (Nat.mul_le_mul (ops_length_orbitCompactHead_le v e fixed W0 (paths i).layouts x.1) hr₀_le)
 
@@ -278,19 +259,14 @@ private theorem copyCount_append_le {U H : Type} [Finite W] {src'' dst'' : H →
       copyCount b v + ∑ z : {z // last z = v}, copyCount a z.val := by
     rw [copyCount_eq_sum (a.append b earlierKey decode) v
       (inferInstanceAs (Fintype (b.Map v ⊕ (z : {z // last z = v}) × a.Map z.val))),
-      copyCount_eq_sum b v inferInstance]
-    have hsum : (∑ z : {z // last z = v}, copyCount a z.val) =
-        ∑ z : {z // last z = v}, ∑ m : a.Map z.val, (a.mapParameters z.val m).copies :=
-      Finset.sum_congr rfl fun z _ => copyCount_eq_sum a z.val inferInstance
-    rw [hsum]
-    change (∑ m : b.Map v ⊕ (z : {z // last z = v}) × a.Map z.val, _) = _
-    rw [Fintype.sum_sum_type, Fintype.sum_sigma]; rfl
-  calc copyCount (a.append b earlierKey decode) v
-      = copyCount b v + ∑ z : {z // last z = v}, copyCount a z.val := happ
-    _ ≤ ub + ∑ _z : {z // last z = v}, lb :=
-        Nat.add_le_add hb (Finset.sum_le_sum fun z _ => ha z)
-    _ = ub + fib * lb := by
-        rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, ← Nat.card_eq_fintype_card, hfib]
+      copyCount_eq_sum b v inferInstance,
+      show (∑ z : {z // last z = v}, copyCount a z.val) =
+        ∑ z : {z // last z = v}, ∑ m : a.Map z.val, (a.mapParameters z.val m).copies from
+          Finset.sum_congr rfl fun z _ => copyCount_eq_sum a z.val inferInstance]
+    exact (Fintype.sum_sum_type _).trans (congrArg _ (Fintype.sum_sigma _))
+  rw [happ]
+  exact (Nat.add_le_add hb (Finset.sum_le_sum fun z _ => ha z)).trans_eq (by
+    rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, ← Nat.card_eq_fintype_card, hfib])
 
 end CopyCount
 
@@ -309,10 +285,8 @@ private theorem shrinks_copySum_le {K : Type} [Field K] {S : ShrinkGrid K} {port
   | j :: js, _, _, _, .cons sStep rest, N, _, _, .cons term order layout grid stored later, old, v,
       W, hW => by
     classical
-    have hW_N : ∀ a, N.width a ≤ W := fun a => by
-      have := hW 0 (ShrinkVertexStep.arcNumber _ _ _ a)
-      change widthNum N (ShrinkVertexStep.arcNumber _ _ _ a) ≤ W at this
-      rwa [widthNum_arcNumber N a] at this
+    have hW_N : ∀ a, N.width a ≤ W := fun a =>
+      (widthNum_arcNumber N a).symm ▸ hW 0 (ShrinkVertexStep.arcNumber _ _ _ a)
     have hstep_each : ∀ z : {z // rest.place z = v},
         copyCount ((sStep.preparedTerm N term S grid).rekey
           (fun _ => (Sum.inl : sStep.Records _ → (sStep.terminalRecords old).Address _))
@@ -328,14 +302,9 @@ private theorem shrinks_copySum_le {K : Type} [Field K] {S : ShrinkGrid K} {port
         rw [← Nat.card_eq_fintype_card, Nat.card_congr O.mapOrder, Nat.card_fin]
         exact (sStep.shrinkOrders_bounds z.val O).2.2.1
       rw [copyCount_eq_sum (sStep.preparedTerm N term S grid) z.val instM]
-      calc ∑ m : sStep.geometry.LocalMap sStep.layout (sStep.outputNumbering.nodes.symm z.val),
-              (sStep.preparedMapParameters N term z.val S grid m).copies
-          ≤ ∑ _m : sStep.geometry.LocalMap sStep.layout (sStep.outputNumbering.nodes.symm z.val),
-              (W + 1) := Finset.sum_le_sum fun m _ =>
-            S.copies_le term.order (sStep.inputNetwork N).width (fun _ => hW_N _) m.motif
-        _ = Fintype.card (sStep.geometry.LocalMap sStep.layout
-              (sStep.outputNumbering.nodes.symm z.val)) * (W + 1) := by simp [Finset.sum_const]
-        _ ≤ 6 * (3 * roleCount j) * (W + 1) := Nat.mul_le_mul_right _ hcard
+      exact ((Finset.sum_le_sum fun m _ =>
+        S.copies_le term.order (sStep.inputNetwork N).width (fun _ => hW_N _) m.motif).trans_eq
+        (by rw [Finset.sum_const, smul_eq_mul]; rfl)).trans (Nat.mul_le_mul_right _ hcard)
     exact (copyCount_append_le _ _ _ _ v
       (shrinks_copySum_le later (sStep.terminalRecords old) v fun s a => hW (s + 1) a)
       hstep_each (rest.card_fiber v)).trans_eq (by rw [shrinksMapCountBound]; ring)
@@ -392,16 +361,13 @@ private theorem blocks_copySum_le {K D : Type} [Field K] [Fintype D] [DecidableE
               ((RefreshNumbering.plan middle choice.middle).blockWidth here.1) ≤ Wmax :=
             Finset.sup_le fun a _ => by
               rw [RefreshNumbering.blockWidth_eq_planTieArc]
-              have hwa := hW_sh T.degrees.length (ShrinkVertexStep.arcNumber _ _ _
-                (RefreshNumbering.planTieArc middle here.1 a))
-              rwa [(SelectedShrinks.widthAt_length shrinking _).trans
-                (widthNum_arcNumber choice.middle _)] at hwa
-          have hdiv := Nat.div_le_self (Finset.univ.sup
-              ((RefreshNumbering.plan middle choice.middle).blockWidth here.1))
-            (T.power * T.resolution)
+              exact ((SelectedShrinks.widthAt_length shrinking _).trans
+                (widthNum_arcNumber choice.middle _)).symm ▸
+                hW_sh T.degrees.length (ShrinkVertexStep.arcNumber _ _ _
+                  (RefreshNumbering.planTieArc middle here.1 a))
           exact (copyCount_of_unique _ _ (inferInstanceAs (Unique Unit))).trans_le
-            ((choice.indexed.copies_eq here.1).symm.trans_le (by
-              dsimp only [WireEnergyGrid.copies]; omega))
+            ((choice.indexed.copies_eq here.1).symm.trans_le
+              (Nat.add_le_add_right ((Nat.div_le_self ..).trans hmax) 1))
         exact (copyCount_append_le _ _ _ _ z.val href_copy
           (fun y => shrinks_copySum_le shrinking old y.val hW_sh)
           (VertexPlacement.card_equiv _ z.val)).trans_eq (by ring)

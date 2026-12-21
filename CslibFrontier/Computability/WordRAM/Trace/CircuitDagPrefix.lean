@@ -109,16 +109,6 @@ private theorem drop_replicate_append (m : ℕ) (x : AugNode) (l : List AugNode)
     (List.replicate m x ++ l).drop m = l :=
   List.drop_left' (List.length_replicate ..)
 
-private noncomputable def PureBuilder.tail {α : Type} {F : DagState → DagState × α}
-    (h : PureBuilder F) : ℕ → List AugNode := Classical.choose h
-
-private noncomputable def PureBuilder.ret {α : Type} {F : DagState → DagState × α}
-    (h : PureBuilder F) : ℕ → α := Classical.choose (Classical.choose_spec h)
-
-private theorem PureBuilder.eq {α : Type} {F : DagState → DagState × α} (h : PureBuilder F)
-    (s : DagState) : F s = (⟨s.nodes ++ h.tail s.nodes.length⟩, h.ret s.nodes.length) :=
-  Classical.choose_spec (Classical.choose_spec h) s
-
 section
 
 attribute [local simp] DagState.push drop_replicate_append
@@ -137,23 +127,24 @@ theorem PureBuilder.buildChain (inp a b n m r fst snd : ℕ) :
 theorem PureBuilder.buildSortTraceAux (r cmpT cmpF : ℕ) :
     ∀ d, PureBuilder (fun s => DagState.buildSortTraceAux r cmpT cmpF d s)
   | 0 => PureBuilder.of_eq fun _ => by simp [DagState.buildSortTraceAux]
-  | d + 1 =>
-    PureBuilder.of_eq fun _ => by
-      simp [DagState.buildSortTraceAux, (PureBuilder.buildSortTraceAux r cmpT cmpF d).eq,
-        fun a b c => (PureBuilder.buildLayer a b c).eq,
-        fun a b c d e f => (PureBuilder.buildHalves a b c d e f).eq,
-        fun a b c d e f g h => (PureBuilder.buildChain a b c d e f g h).eq]
+  | d + 1 => by
+    obtain ⟨_, _, ih⟩ := PureBuilder.buildSortTraceAux r cmpT cmpF d
+    choose _ _ hLayer using PureBuilder.buildLayer
+    choose _ _ hHalves using PureBuilder.buildHalves
+    choose _ _ hChain using PureBuilder.buildChain
+    exact PureBuilder.of_eq fun _ => by
+      simp [DagState.buildSortTraceAux, ih, hLayer, hHalves, hChain]
 
 private theorem PureBuilder.buildSortTrace {k r : ℕ} (key : Fin k → Fin r) (d : ℕ) :
-    PureBuilder (fun s => s.buildSortTrace key d) :=
-  PureBuilder.of_eq fun _ => by
-    simp [DagState.buildSortTrace, fun a b c d => (PureBuilder.buildSortTraceAux a b c d).eq]
+    PureBuilder (fun s => s.buildSortTrace key d) := by
+  choose _ _ hsort using PureBuilder.buildSortTraceAux
+  exact PureBuilder.of_eq fun _ => by simp [DagState.buildSortTrace, hsort]
 
 theorem PureBuilder.buildTraceCheck (d a w : ℕ) :
-    PureBuilder (fun s => s.buildTraceCheck d a w) :=
-  PureBuilder.of_eq fun _ => by
-    simp [DagState.buildTraceCheck, DagState.buildBitonicSort,
-      fun {k r} key d => (PureBuilder.buildSortTrace (k := k) (r := r) key d).eq]
+    PureBuilder (fun s => s.buildTraceCheck d a w) := by
+  choose _ _ hsort using @PureBuilder.buildSortTrace
+  exact PureBuilder.of_eq fun _ => by
+    simp [DagState.buildTraceCheck, DagState.buildBitonicSort, hsort]
 
 theorem PureBuilder.buildUnlayer (r n sw : ℕ) : PureBuilder (fun s => s.buildUnlayer r n sw) :=
   PureBuilder.of_eq fun _ => by simp [DagState.buildUnlayer]
@@ -169,28 +160,28 @@ theorem PureBuilder.buildUnchain (a b n r fst snd : ℕ) :
 theorem PureBuilder.buildUnsortAux (r sw : ℕ) :
     ∀ d, PureBuilder (fun s => DagState.buildUnsortAux r sw d s)
   | 0 => PureBuilder.of_eq fun _ => by simp [DagState.buildUnsortAux]
-  | d + 1 =>
-    PureBuilder.of_eq fun _ => by
-      simp [DagState.buildUnsortAux, (PureBuilder.buildUnsortAux r sw d).eq,
-        fun a b c => (PureBuilder.buildUnlayer a b c).eq,
-        fun a b c d e f => (PureBuilder.buildUnhalves a b c d e f).eq,
-        fun a b c d e f => (PureBuilder.buildUnchain a b c d e f).eq]
+  | d + 1 => by
+    obtain ⟨_, _, ih⟩ := PureBuilder.buildUnsortAux r sw d
+    choose _ _ hUnlayer using PureBuilder.buildUnlayer
+    choose _ _ hUnhalves using PureBuilder.buildUnhalves
+    choose _ _ hUnchain using PureBuilder.buildUnchain
+    exact PureBuilder.of_eq fun _ => by
+      simp [DagState.buildUnsortAux, ih, hUnlayer, hUnhalves, hUnchain]
 
-theorem PureBuilder.buildUnsort (width d : ℕ) : PureBuilder (fun s => s.buildUnsort width d) :=
-  PureBuilder.of_eq fun _ => by
-    simp [DagState.buildUnsort, fun a b c => (PureBuilder.buildUnsortAux a b c).eq]
+theorem PureBuilder.buildUnsort (width d : ℕ) : PureBuilder (fun s => s.buildUnsort width d) := by
+  choose _ _ hunsort using PureBuilder.buildUnsortAux
+  exact PureBuilder.of_eq fun _ => by simp [DagState.buildUnsort, hunsort]
 
 theorem PureBuilder.buildBroadcast (count k width : ℕ) :
     PureBuilder (fun s => s.buildBroadcast count k width) :=
   PureBuilder.of_eq fun _ => by simp [DagState.buildBroadcast]
 
 theorem PureBuilder.buildRouteValues (k d width : ℕ) :
-    PureBuilder (fun s => s.buildRouteValues k d width) :=
-  PureBuilder.of_eq fun _ => by
-    simp [DagState.buildRouteValues,
-      fun {k r} key d => (PureBuilder.buildSortTrace (k := k) (r := r) key d).eq,
-      fun a b c => (PureBuilder.buildBroadcast a b c).eq,
-      fun a b => (PureBuilder.buildUnsort a b).eq]
+    PureBuilder (fun s => s.buildRouteValues k d width) := by
+  choose _ _ hsort using @PureBuilder.buildSortTrace
+  choose _ _ hbcast using PureBuilder.buildBroadcast
+  choose _ _ hunsort using PureBuilder.buildUnsort
+  exact PureBuilder.of_eq fun _ => by simp [DagState.buildRouteValues, hsort, hbcast, hunsort]
 
 private theorem PureBuilder.buildShiftRows (D S t : ℕ) :
     PureBuilder (fun s => s.buildShiftRows D S t) :=
@@ -205,10 +196,11 @@ theorem PureBuilder.buildPrepare (r w k t : ℕ) :
   PureBuilder.of_eq fun _ => by simp [DagState.buildPrepare]
 
 theorem PureBuilder.buildFetchRowsRaw (w k ticks : ℕ) (L : ClockLeaves) :
-    PureBuilder (fun s => s.buildFetchRowsRaw w k ticks L) :=
-  PureBuilder.of_eq fun _ => by
+    PureBuilder (fun s => s.buildFetchRowsRaw w k ticks L) := by
+  choose _ _ hroute using PureBuilder.buildRouteValues
+  exact PureBuilder.of_eq fun _ => by
     simp [DagState.buildFetchRowsRaw, DagState.buildFetchRaw, DagState.buildCompactLookupRaw,
-      DagState.buildInstructionDecoder, fun a b c => (PureBuilder.buildRouteValues a b c).eq]
+      DagState.buildInstructionDecoder, hroute]
 
 theorem PureBuilder.buildJointRaw (r w : ℕ) (L : ClockLeaves) :
     PureBuilder (fun s => s.buildJointRaw r w L) :=
@@ -219,29 +211,28 @@ theorem PureBuilder.buildAfterFetch (a q n t rom c : ℕ) :
   PureBuilder.of_eq fun _ => by simp [DagState.buildAfterFetch]
 
 private theorem PureBuilder.buildActionClockRaw (r w k t : ℕ) (L : ClockLeaves) :
-    PureBuilder (fun s => s.buildActionClockRaw r w k t L) :=
-  PureBuilder.of_eq fun _ => by
-    simp [DagState.buildActionClockRaw,
-      fun a b c => (PureBuilder.buildShiftRows a b c).eq,
-      fun a b c d => (PureBuilder.buildPrepare a b c d).eq,
-      fun a b c L => (PureBuilder.buildFetchRowsRaw a b c L).eq,
-      fun a b L => (PureBuilder.buildJointRaw a b L).eq,
-      fun a b c d e f => (PureBuilder.buildAfterFetch a b c d e f).eq]
+    PureBuilder (fun s => s.buildActionClockRaw r w k t L) := by
+  choose _ _ hshift using PureBuilder.buildShiftRows
+  choose _ _ hprep using PureBuilder.buildPrepare
+  choose _ _ hfetch using PureBuilder.buildFetchRowsRaw
+  choose _ _ hjoint using PureBuilder.buildJointRaw
+  choose _ _ hafter using PureBuilder.buildAfterFetch
+  exact PureBuilder.of_eq fun _ => by
+    simp [DagState.buildActionClockRaw, hshift, hprep, hfetch, hjoint, hafter]
 
-theorem PureBuilder.buildRowAux (D S t : ℕ) : PureBuilder (fun s => s.buildRowAux D S t) :=
-  PureBuilder.of_eq fun _ => by
-    simp [DagState.buildRowAux,
-      fun a b c => (PureBuilder.buildShiftRows a b c).eq,
-      fun a b c d e f => (PureBuilder.buildJoin a b c d e f).eq]
+theorem PureBuilder.buildRowAux (D S t : ℕ) : PureBuilder (fun s => s.buildRowAux D S t) := by
+  choose _ _ hshift using PureBuilder.buildShiftRows
+  choose _ _ hjoin using PureBuilder.buildJoin
+  exact PureBuilder.of_eq fun _ => by simp [DagState.buildRowAux, hshift, hjoin]
 
 theorem PureBuilder.buildEventCircuitryRaw (r w k t : ℕ) (L : ClockLeaves) :
-    PureBuilder (fun s => s.buildEventCircuitryRaw r w k t L) :=
-  PureBuilder.of_eq fun _ => by
+    PureBuilder (fun s => s.buildEventCircuitryRaw r w k t L) := by
+  choose _ _ hclock using PureBuilder.buildActionClockRaw
+  choose _ _ hrow using PureBuilder.buildRowAux
+  choose _ _ hjoin using PureBuilder.buildJoin
+  exact PureBuilder.of_eq fun _ => by
     simp [DagState.buildEventCircuitryRaw, DagState.buildComparisonBankRaw,
-      DagState.buildEmitRowRaw,
-      fun a b c d L => (PureBuilder.buildActionClockRaw a b c d L).eq,
-      fun a b c => (PureBuilder.buildRowAux a b c).eq,
-      fun a b c d e f => (PureBuilder.buildJoin a b c d e f).eq]
+      DagState.buildEmitRowRaw, hclock, hrow, hjoin]
 
 theorem PureBuilder.buildClockOutputs (x y n orig writ : ℕ) :
     PureBuilder (fun s => s.buildClockOutputs x y n orig writ) :=
@@ -249,10 +240,11 @@ theorem PureBuilder.buildClockOutputs (x y n orig writ : ℕ) :
 
 theorem PureBuilder.buildAugmentedWriterCheck {a w : ℕ} (d u n : ℕ)
     (advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1)))) (srcE : WireExpr) (base : ℕ) :
-    PureBuilder (fun s => s.buildAugmentedWriterCheck d u n advice srcE base) :=
-  PureBuilder.of_eq fun _ => by
+    PureBuilder (fun s => s.buildAugmentedWriterCheck d u n advice srcE base) := by
+  choose _ _ htc using PureBuilder.buildTraceCheck
+  exact PureBuilder.of_eq fun _ => by
     simp [DagState.buildAugmentedWriterCheck, DagState.buildAugmentedReadCheck,
-      DagState.buildAdviceTraceCheck, fun a b c => (PureBuilder.buildTraceCheck a b c).eq]
+      DagState.buildAdviceTraceCheck, htc]
 
 end
 

@@ -89,12 +89,15 @@ private theorem prepare_exec {m r low k w : ℕ} (dispatch : Fetch.Backend) (L :
     rw [show a = x.set lane i.val from rfl, Data.set_regs,
       Function.update_of_ne ((Fin.castAdd_injective 6 538).ne ht)]
     simp only [x, seedWith, BucketLaunch.pair, Fin.addCases_left]
+  have hK : a.regs wordWidth = k := ar 1 (by decide)
+  have hArity : a.regs arity = r := ar 2 (by decide)
+  have hOne : a.regs one = 1 := ar 3 (by decide)
   have hTwo : a.regs two = 2 := ar 4 (by decide)
   have hSelect : ExecWithin m select a b 3 := by
     have hej : j = if i.val < 2 then r else i.val - 2 := register_index i
     by_cases hi : i.val < 2
     · exact (ExecWithin.branch_pos (by simpa [Cond.Holds, hArg, hTwo] using hi)
-        (by simpa only [b, hej, ite_eq_left hi, ← ar 2 (by decide)] using
+        (by simpa only [b, hej, ite_eq_left hi, ← hArity] using
           (ExecWithin.copy : ExecWithin m (.op (.copy selected arity)) a _ 1))).mono (by decide)
     · refine ExecWithin.branch_neg (by simpa [Cond.Holds, hArg, hTwo] using hi) (WP.execWithin ?_)
       have hFit : Fits m (i.val - 2) := indices.of_le (by have := i.isLt; omega)
@@ -104,8 +107,8 @@ private theorem prepare_exec {m r low k w : ℕ} (dispatch : Fetch.Backend) (L :
   have hPlace : ExecWithin m place b y 5 := by
     apply WP.execWithin
     wram_exec [place, show b.regs lane = i.val by wram_simp [b, hArg],
-      show b.regs wordWidth = k by wram_simp [b, ar 1 (by decide)],
-      show b.regs one = 1 by wram_simp [b, ar 3 (by decide)],
+      show b.regs wordWidth = k by wram_simp [b, hK],
+      show b.regs one = 1 by wram_simp [b, hOne],
       show b.regs selected = j from Data.set_regs_self _ _ _,
       indices.of_le i.isLt, room.of_le (Nat.mul_le_mul_right k i.isLt)]
     wram_simp [y, Data.set, Function.update_idem]
@@ -199,14 +202,17 @@ theorem exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend) (cmp : F
     have inj : columnBank.Injective := Fin.natAdd_injective _ _
     have read := Data.extend_regs_of_eq inj d b (OffsetSweep.verdict 267) _ rfl
     exact ⟨d.extend columnBank b,
-      (hb.seq ((hView.symm ▸ hd).rename inj)).mono (by dsimp only [time]; omega),
+      (hb.seq ((hView.symm ▸ hd).rename inj)).mono (by dsimp only [time, perOffset]; omega),
       hdm, read ▸ hdb, (read ▸ hdv).trans ⟨fun h _ => h, fun h => h hi'⟩⟩
   obtain ⟨y, hy, hm, hyb, hyv⟩ := OffsetSweep.exec (stepWith dispatch.program) lane stepVerdict
     accept a columnScratch hR (h13.of_le (by decide : 1 ≤ 13)) hStep
   refine ⟨y, hy, hm, hyb, hyv.trans ⟨fun h o hw c => ?_, fun h i _ hj o hw => h o hw _⟩⟩
   rcases c with _ | _ | j
-  · exact h 0 (by omega) (by omega) o hw
-  · exact h 1 (by omega) (by omega) o hw
-  · exact h (j.val + 2) (by omega) (by omega) o hw
+  · have hc : columnAt (⟨0, by omega⟩ : Fin (r + 2)) = .status := rfl
+    exact hc ▸ h 0 (by omega) (by omega) o hw
+  · have hc : columnAt (⟨1, by omega⟩ : Fin (r + 2)) = .value := rfl
+    exact hc ▸ h 1 (by omega) (by omega) o hw
+  · have hc : columnAt (⟨j.val + 2, by omega⟩ : Fin (r + 2)) = .reg j := by simp [columnAt]
+    exact hc ▸ h (j.val + 2) (by omega) (by omega) o hw
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.AllColumns
