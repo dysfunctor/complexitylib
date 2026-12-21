@@ -81,31 +81,20 @@ private theorem endpoint_bounded {w n j r arcs slotBase descBase base : ℕ} (T 
     (span : Fits w (2 ^ shrinkBits j r)) (six : Fits w 6) :
     (NativeEndpointRows.publicInitial T j r flag arcs slotBase descBase base mem).Bounded w := by
   obtain ⟨col, off, dest, shift⟩ := alloc
-  have colFit : Fits w T.colors := baseFit.of_le (by omega)
-  have offFit : Fits w T.offsets := baseFit.of_le (by omega)
-  have destFit : Fits w T.targets := baseFit.of_le (by omega)
-  have shiftFit : Fits w T.shifts := baseFit.of_le (by omega)
   have bits : Fits w (shrinkBits j r) := span.of_le Nat.lt_two_pow_self.le
   have pow {a : ℕ} (le : a ≤ shrinkBits j r) : Fits w (2 ^ a) :=
     span.of_le (Nat.pow_le_pow_right (by decide) le)
   have tagFit := pow (a := tagBits (2 ^ j)) (by unfold shrinkBits; omega)
   have laneFit := pow (a := r) (by unfold shrinkBits; omega)
   have degreeFit := pow (a := j) (by unfold shrinkBits; omega)
-  have one : Fits w 1 := six.of_le (by decide)
-  have two : Fits w 2 := six.of_le (by decide)
-  have flagFit : Fits w flag.toNat := by cases flag <;> first | exact fits_zero _ | exact one
-  have mask : Fits w (2 * 2 ^ j + 1) := bits.of_le (by unfold shrinkBits; omega)
-  have low : Fits w (2 * 2 ^ j + 1 + j) := bits.of_le (by unfold shrinkBits; omega)
-  have high : Fits w (2 * 2 ^ j + 1 + j + tagBits (2 ^ j)) :=
-    bits.of_le (by unfold shrinkBits; omega)
-  have query (i : Fin 18) : Fits w ((NativeOwner.queryInitial T j r flag 0 mem).regs i) := by
-    fin_cases i <;> first | assumption | exact fits_zero _
+  have flagFit : Fits w flag.toNat := six.of_le ((Bool.toNat_le flag).trans (by decide))
+  unfold shrinkBits at bits
   refine ⟨?_, hm⟩
   simp only [NativeEndpointRows.publicInitial]
-  refine fits_append (R := 33) (S := 24) (fun _ => fits_zero _) ?_
-  refine fits_append (R := 15) (S := 9) (fun i => query (Fin.castAdd 3 i)) ?_
-  intro i
-  fin_cases i <;> first | assumption | exact fits_zero _
+  refine fits_append (R := 33) (S := 24) (fun _ => fits_zero _)
+    (fits_append (R := 15) (S := 9)
+      (fun i => by fin_cases i <;> dsimp [NativeOwner.queryInitial, Function.update] <;> fits)
+      (fun i => by fin_cases i <;> dsimp <;> fits))
 
 private theorem dart_bounded {w n j r out positions arcs slotBase descBase base : ℕ}
     (k : ℕ) (T : Tables) (flag : Bool) (mem : ℕ → ℕ) (hm : ∀ a, Fits w (mem a))
@@ -114,68 +103,36 @@ private theorem dart_bounded {w n j r out positions arcs slotBase descBase base 
     (outFit : Fits w out) (oldArcs : Fits w (arcCount n j r))
     (span : Fits w (2 ^ shrinkBits j r)) (laneFit : Fits w (2 ^ r))
     (keyFit : Fits w (9 * arcCount n j r * out)) :
-    let x :=
-      NativeChildDartTable.initial k n j r out positions arcs slotBase descBase base T flag mem
-    x.Bounded w := by
-  intro x
-  let ord := base + 2 * arcs + positions + 1
-  let keys := base + 2 * arcs + positions + 2 * arcs + 1
-  let rank := NativeChildRankProducer.rankBase base positions arcs
-  let dart := dartBase base positions arcs
-  let startup := NativeEndpointRows.publicInitial T j r flag arcs slotBase descBase base mem
-  change Fits w (dart + arcs) at arena
-  have dartFit := arena.of_le (Nat.le_add_right dart arcs)
-  have rankFit := dartFit.of_le (Nat.le_add_right rank arcs)
-  have keysFit := rankFit.of_le (Nat.le_add_right keys (2 * arcs))
-  have tableFit := keysFit.of_le (Nat.le_add_right _ 1)
-  have ordFit : Fits w ord := keysFit.of_le (Nat.add_le_add_right (Nat.le_add_right ..) _)
-  have baseFit := arena.of_le (base_le_dart_end base positions arcs)
-  have slotFit := baseFit.of_le slotEnd
-  have descFit := baseFit.of_le descEnd
-  have arcFit := arena.of_le (Nat.le_add_left ..)
-  have one : Fits w 1 := six.of_le (by decide)
-  have two : Fits w 2 := six.of_le (by decide)
-  have three : Fits w 3 := six.of_le (by decide)
-  have four : Fits w 4 := six.of_le (by decide)
+    (NativeChildDartTable.initial k n j r out positions arcs slotBase descBase base T flag
+      mem).Bounded w := by
+  have hStart :
+      (NativeEndpointRows.publicInitial T j r flag arcs slotBase descBase base mem).Bounded w :=
+    endpoint_bounded T flag mem hm alloc
+      (by unfold dartBase NativeChildRankProducer.rankBase at arena; fits)
+      (by unfold dartBase NativeChildRankProducer.rankBase at arena; fits)
+      (by unfold dartBase NativeChildRankProducer.rankBase at arena; fits)
+      (by fits) span six
   have high : Fits w (residualStart j) := span.of_le
     ((show residualStart j ≤ shrinkBits j r by unfold residualStart shrinkBits; omega).trans
       Nat.lt_two_pow_self.le)
   have padding : Fits w (8 * arcCount n j r * out) :=
     keyFit.of_le (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by decide)))
-  have hstart : startup.Bounded w :=
-    endpoint_bounded T flag mem hm alloc baseFit slotFit descFit arcFit span six
+  unfold dartBase NativeChildRankProducer.rankBase at arena
   have grouped := NativeKeySort.initial_bounded (k := k) (src := arcs) (dst := positions)
-    (base := base) startup hstart two arcFit
-      (tableFit.of_le (by dsimp [keys, ord] at *; omega)) baseFit
-  have comp : ∀ i, Fits w
-      ((NativeChildSlotComparison.initial n j r out 0 0 0 0 0 mem).regs i) := by
-    intro i
-    fin_cases i <;> first | assumption | exact fits_zero _
-  have row : ∀ i, Fits w ((NativeChildSlotKeyRow.initial n j r out 0 0 descBase mem).regs i) := by
-    simp only [NativeChildSlotKeyRow.initial]
-    refine fits_append (R := 16) (S := 7) comp ?_
-    intro i
-    fin_cases i <;> first | assumption | exact fits_zero _
-  have keysBank : ∀ i, Fits w
-      ((NativeChildSlotKeyRows.initial n j r out arcs slotBase descBase ord keys mem).regs i) := by
-    simp only [NativeChildSlotKeyRows.initial]
-    refine fits_append (R := 23) (S := 7) row ?_
-    intro i
-    fin_cases i <;> first | assumption | exact fits_zero _
-  have ranksBank : ∀ i, Fits w
-      ((GroupedRanks.initial keys ord rank arcs out mem).regs i) :=
-    fun i => by fin_cases i <;> first | assumption | exact fits_zero _
-  have scan : ∀ i, Fits w
-      ((NativeGatheredSlotRanks.initial n j r out arcs slotBase descBase ord keys mem).regs i) :=
-    fits_append keysBank ranksBank
-  have rankProducer : ∀ i, Fits w
-      ((NativeChildRankProducer.initial k n j r out positions arcs slotBase descBase base
-        startup).regs i) :=
-    fits_append grouped.1 scan
-  have endpoints : ∀ i, Fits w
-      ((NativeRankedAddresses.initial arcs base rank (2 ^ r) out dart mem).regs i) :=
-    fun i => by fin_cases i <;> first | assumption | exact fits_zero _
-  exact ⟨fits_append rankProducer endpoints, hm⟩
+    (base := base) _ hStart (by fits) (by fits) (by fits) (by fits)
+  refine ⟨fits_append (fits_append grouped.1 ?_) (fun i => by
+    fin_cases i <;> dsimp [NativeRankedAddresses.initial, dartBase,
+      NativeChildRankProducer.rankBase] <;> fits), hm⟩
+  simp only [NativeGatheredSlotRanks.initial, NativeChildSlotKeyRows.initial,
+    NativeChildSlotKeyRow.initial]
+  exact fits_append (R := 30) (S := 15)
+    (fits_append (R := 23) (S := 7)
+      (fits_append (R := 16) (S := 7)
+        (fun i => by fin_cases i <;> dsimp [NativeChildSlotComparison.initial] <;> fits)
+        (fun i => by fin_cases i <;> dsimp <;> fits))
+      (fun i => by fin_cases i <;> dsimp <;> fits))
+    (fun i => by fin_cases i <;> dsimp [GroupedRanks.initial,
+      NativeChildRankProducer.rankBase] <;> fits)
 
 /-- Both physical register banks fit for either supplied runtime layout bit. -/
 theorem publicInitial_bounded {w n j r out base slotBase descBase : ℕ} (k₁ k₂ : ℕ)

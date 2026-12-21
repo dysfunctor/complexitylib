@@ -108,33 +108,28 @@ private theorem sum_assignedCellBits [Fintype V] [Fintype K] [DecidableEq V] [De
     (fun _ _ => Finset.mem_univ _) ?_ ?_ (fun _ _ => rfl)
   · rintro ⟨τ, β⟩ -
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    refine ⟨fun u q q' hq hq' => ?_, fun q hl hs => word_assigned_free D pin sites τ β (P q) hl hs⟩
-    change LinkerWords.word _ β (P q).1 (P q).2 = LinkerWords.word _ β (P q').1 (P q').2
-    rw [← hq, ← hq', word_assigned_endpoint, word_assigned_endpoint]
+    refine ⟨fun u q q' hq hq' => ?_, fun q => word_assigned_free D pin sites τ β (P q)⟩
+    simp only [assignedCellBits, ← hq, ← hq', word_assigned_endpoint]
   · rintro ⟨τ, β⟩ -
     refine Prod.ext (funext fun x => ?_) (funext fun u => ?_)
-    · change LinkerWords.word _ β (P (hsite x).choose).1 (P (hsite x).choose).2 = τ x
-      rw [(hsite x).choose_spec]
+    · simp only [dec, assignedCellBits, (hsite x).choose_spec]
       exact word_assigned_site D pin sites τ β x (hfree x)
-    · change LinkerWords.word _ β (P (hsrc u).choose).1 (P (hsrc u).choose).2 = β u
-      rw [(hsrc u).choose_spec]
+    · simp only [dec, assignedCellBits, (hsrc u).choose_spec]
       exact word_assigned_endpoint D pin sites _ β (u, 0)
   · intro ι hι
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hι
     funext v c
-    change LinkerWords.word _ (dec ι).2 (P (v, c)).1 (P (v, c)).2 = ι v c
+    dsimp only [assignedCellBits]
     by_cases hl : P (v, c) ∈ Set.range D.endpoint
     · obtain ⟨⟨u, j⟩, hu⟩ := hl
       rw [← hu, word_assigned_endpoint]
-      change ι (hsrc u).choose.1 (hsrc u).choose.2 = ι v c
       fin_cases j
-      · rw [P.injective ((hsrc u).choose_spec.trans hu)]
+      · exact congrArg (fun p => ι p.1 p.2) (P.injective ((hsrc u).choose_spec.trans hu))
       · exact hι.1 u _ (v, c) (hsrc u).choose_spec.symm hu
     · by_cases hs : P (v, c) ∈ Set.range sites
       · obtain ⟨x, hx⟩ := hs
         rw [← hx, word_assigned_site D pin sites _ _ x (hx ▸ hl)]
-        change ι (hsite x).choose.1 (hsite x).choose.2 = ι v c
-        rw [P.injective ((hsite x).choose_spec.trans hx)]
+        exact congrArg (fun p => ι p.1 p.2) (P.injective ((hsite x).choose_spec.trans hx))
       · rw [word_assigned_free D pin sites _ _ _ hl hs]
         exact (hι.2 (v, c) hl hs).symm
 
@@ -195,14 +190,9 @@ private theorem upstream_output (base : ℕ) (rest : ℕ → ℕ) (j : Fin o) :
 /-- Every emitted pair word is a third port, a junction port or a consumer's receiving port. -/
 private theorem pairWords_cases (base : ℕ) (rest : ℕ → ℕ)
     (e : Fin (consumerLayout C base).count × Fin 4) :
-    pairWords (consumerLayout C base)
-        (circuitConsumerMemory C (consumerLayout C base) (consumerOrder C) rest) e.1.val e.2 %
-        3 = 2 ∨
-      3 * (a + C.size + o) ≤ pairWords (consumerLayout C base)
-        (circuitConsumerMemory C (consumerLayout C base) (consumerOrder C) rest) e.1.val e.2 ∨
-      ∃ c : CircuitConsumer C, pairWords (consumerLayout C base)
-        (circuitConsumerMemory C (consumerLayout C base) (consumerOrder C) rest) e.1.val e.2 =
-          circuitOwner C c := by
+    let w := pairWords (consumerLayout C base)
+      (circuitConsumerMemory C (consumerLayout C base) (consumerOrder C) rest) e.1.val e.2
+    w % 3 = 2 ∨ 3 * (a + C.size + o) ≤ w ∨ ∃ c : CircuitConsumer C, w = circuitOwner C c := by
   have ht := circuitConsumerMemory_valid C (consumerLayout C base) (consumerOrder C) rest le_rfl
   obtain ⟨i, j⟩ := e
   fin_cases j
@@ -224,7 +214,7 @@ private theorem circuitOwner_cases (c : CircuitConsumer C) :
 
 end Graph
 
-section Rectangle
+section Cells
 
 variable {a o : ℕ} {C : Circuit signature a o} {checker processor : Desc} {src n R count : ℕ}
 
@@ -273,129 +263,6 @@ private theorem rectTable (C : Circuit signature a o) (checker processor : Desc)
     (consumersAfterRows C (nativeLayout C (rectangle C checker processor src n R).circuitBase)
       description) le_rfl
 
-variable {hn : 4096 ≤ n} {hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n}
-  {hp : 16 * (eDesc processor).length + 64 ≤ n}
-  {pins : Fin (count * (n / 8)) → Fin o} {hpin : Function.Injective pins}
-  {description : ℕ → ℕ}
-  {hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R}
-
-/-- The ends of an internal link are the packed cells of two emitted pair words. -/
-private theorem endpoint_castAdd (u : Fin (2 * (rectLayout C checker processor src n R).count))
-    (j : Fin 2) :
-    (rectangleDiagram C checker processor src n R count hn hh hp pins hpin description
-        hcap).endpoint (Fin.castAdd _ u, j) =
-      incidenceCells (by omega) hh ((Nat.le_add_right ..).trans hcap)
-        (rawCoordinates 3 _ (matchedPorts _ _ (rectTable C checker processor src n R description)
-          (LinkerWords.endpointOrder _ (u, j)))) := by
-  dsimp only [rectangleDiagram, id_eq]; rw [appendEndpoints_left]; rfl
-
-/-- The cell of a pair word is the end of an internal link. -/
-private theorem incidenceCells_eq_endpoint_iff
-    (u : Fin (2 * (rectLayout C checker processor src n R).count)) (j : Fin 2)
-    (q : Fin (a + C.size + o + (orderedConsumers C).length) × Fin 3) :
-    (rectangleDiagram C checker processor src n R count hn hh hp pins hpin description
-        hcap).endpoint (Fin.castAdd _ u, j) =
-      incidenceCells (by omega) hh ((Nat.le_add_right ..).trans hcap) q ↔
-    pairWords (rectLayout C checker processor src n R)
-        (rectMemory C checker processor src n R description)
-        (LinkerWords.endpointOrder _ (u, j)).1.val (LinkerWords.endpointOrder _ (u, j)).2 =
-      3 * q.1.val + q.2.val := by
-  rw [endpoint_castAdd, (incidenceCells _ hh _).injective.eq_iff]
-  exact rawCoordinates_eq_iff _ q
-
-/-- The second end of a stream link is in a private row, never at an incidence cell. -/
-private theorem endpoint_natAdd_one_ne (i : Fin (count * (n / 8)))
-    (q : Fin (a + C.size + o + (orderedConsumers C).length) × Fin 3) :
-    (rectangleDiagram C checker processor src n R count hn hh hp pins hpin description
-        hcap).endpoint (Fin.natAdd _ i, 1) ≠
-      incidenceCells (by omega) hh ((Nat.le_add_right ..).trans hcap) q := by
-  intro hu
-  have hlt := incidenceCells_row (C := C) (by omega) hh ((Nat.le_add_right ..).trans hcap) q
-  rw [← hu, (rectangleDiagram_target hn hh hp pins hpin description hcap i).1] at hlt
-  exact (Nat.not_lt_of_ge (Nat.le_add_right ..)) hlt
-
-/-- A packed incidence cell is linked exactly when it carries an emitted pair word or it is the
-copy port of a stream output. -/
-private theorem incidenceCells_mem_range_endpoint_iff
-    (q : Fin (a + C.size + o + (orderedConsumers C).length) × Fin 3) :
-    incidenceCells (by omega) hh ((Nat.le_add_right ..).trans hcap) q ∈
-        Set.range (rectangleDiagram C checker processor src n R count hn hh hp pins hpin
-          description hcap).endpoint ↔
-      (∃ e : Fin (rectLayout C checker processor src n R).count × Fin 4,
-        pairWords (rectLayout C checker processor src n R)
-          (rectMemory C checker processor src n R description) e.1.val e.2 =
-          3 * q.1.val + q.2.val) ∨
-        ∃ i, q.2.val = 1 ∧ q.1.val = a + C.size + (pins i).val := by
-  let P := incidenceCells (C := C) (by omega) hh ((Nat.le_add_right ..).trans hcap)
-  have hsrc (i : Fin (count * (n / 8))) :=
-    rectangleDiagram_source hn hh hp pins hpin description hcap i
-  constructor
-  · rintro ⟨⟨u, j⟩, hu⟩
-    induction u using Fin.addCases with
-    | left u => exact .inl ⟨_, (incidenceCells_eq_endpoint_iff u j q).mp hu⟩
-    | right i =>
-      fin_cases j
-      · have he := P.injective (hu.symm.trans (hsrc i))
-        exact .inr ⟨i, congrArg (·.2.val) he, congrArg (·.1.val) he⟩
-      · exact (endpoint_natAdd_one_ne i q hu).elim
-  · rintro (⟨e, he⟩ | ⟨i, h2, h1⟩)
-    · obtain ⟨⟨u, j⟩, rfl⟩ := (LinkerWords.endpointOrder _).surjective e
-      exact ⟨(Fin.castAdd _ u, j), (incidenceCells_eq_endpoint_iff u j q).mpr he⟩
-    · exact ⟨(Fin.natAdd _ i, 0),
-        (hsrc i).trans (congrArg P (Prod.ext (Fin.ext h1.symm) (Fin.ext h2.symm)))⟩
-
-private theorem raw_rawCoordinates (ι : PortAssignment C)
-    (x : Fin (3 * (a + C.size + o + (orderedConsumers C).length))) :
-    ι (rawCoordinates 3 _ x).1 (rawCoordinates 3 _ x).2 = ι.raw C x.val := by
-  rw [← PortAssignment.raw_port C ι, rawCoordinates_val]
-
-/-- The two ends of every link carry the same bit exactly when the emitted pair relations
-hold. -/
-private theorem linkAgree_iff (ι : PortAssignment C) :
-    (∀ u q q', (rectangleDiagram C checker processor src n R count hn hh hp pins hpin description
-        hcap).endpoint (u, 0) = incidenceCells (by omega) hh ((Nat.le_add_right ..).trans hcap) q →
-      (rectangleDiagram C checker processor src n R count hn hh hp pins hpin description
-        hcap).endpoint (u, 1) = incidenceCells (by omega) hh ((Nat.le_add_right ..).trans hcap) q' →
-      ι q.1 q.2 = ι q'.1 q'.2) ↔
-    PairRelations (rectLayout C checker processor src n R)
-      (rectMemory C checker processor src n R description) (ι.raw C) := by
-  let G := rectLayout C checker processor src n R
-  let m := rectMemory C checker processor src n R description
-  let T := rectTable C checker processor src n R description
-  have hval (e : Fin G.count × Fin 4) :
-      ι (rawCoordinates 3 _ (matchedPorts G m T e)).1
-        (rawCoordinates 3 _ (matchedPorts G m T e)).2 =
-        ι.raw C (pairWords G m e.1.val e.2) :=
-    raw_rawCoordinates ι (matchedPorts G m T e)
-  constructor
-  · intro h i
-    have key (pair : Fin 2) :
-        ι.raw C (pairWords G m i.val (finProdFinEquiv (pair, (0 : Fin 2)))) =
-          ι.raw C (pairWords G m i.val (finProdFinEquiv (pair, (1 : Fin 2)))) := by
-      let u := (rawCoordinates 2 G.count).symm (i, pair)
-      have hq := h (Fin.castAdd _ u) _ _ (endpoint_castAdd u 0) (endpoint_castAdd u 1)
-      have ends := (hval (LinkerWords.endpointOrder G.count (u, 0))).symm.trans
-        (hq.trans (hval (LinkerWords.endpointOrder G.count (u, 1))))
-      simpa only [u, endpointOrder_pair] using ends
-    exact ⟨key 0, key 1⟩
-  · intro h u q q' hq hq'
-    induction u using Fin.addCases with
-    | left u =>
-      have h0 := (incidenceCells_eq_endpoint_iff u 0 q).mp hq
-      have h1 := (incidenceCells_eq_endpoint_iff u 1 q').mp hq'
-      rw [← PortAssignment.raw_port C ι, ← PortAssignment.raw_port C ι, ← h0, ← h1]
-      obtain ⟨⟨i, pair⟩, rfl⟩ := (rawCoordinates 2 G.count).symm.surjective u
-      rw [endpointOrder_pair, endpointOrder_pair]
-      fin_cases pair
-      · exact (h i).1
-      · exact (h i).2
-    | right i => exact (endpoint_natAdd_one_ne i q' hq').elim
-
-end Rectangle
-
-section Cells
-
-variable {a o : ℕ} {C : Circuit signature a o} {checker processor : Desc} {src n R : ℕ}
 variable {hn : 24 ≤ n} {hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n}
   {description : ℕ → ℕ} {hR : (rectangle C checker processor src n R).checkerCount ≤ R}
 
@@ -419,18 +286,15 @@ private theorem incidenceCells_mem_range_sites_iff (spec : ExteriorSpec a o)
   let P := incidenceCells (C := C) hn hh hR
   constructor
   · rintro ⟨w | i | j, hx⟩
-    · rw [rectangleExteriorSites, ExteriorSpec.sites_terminal] at hx
-      exact .inl ⟨w, hx⟩
+    · exact .inl ⟨w, by rwa [rectangleExteriorSites, ExteriorSpec.sites_terminal] at hx⟩
     · rw [rectangleExteriorSites, ExteriorSpec.sites_input, rectangleInputCell_eq] at hx
-      exact .inr (.inl ⟨i.val, i.property, by rw [← P.injective hx]; rfl,
-        by rw [← P.injective hx]⟩)
+      have hq := P.injective hx
+      exact .inr (.inl ⟨i.val, i.property, by rw [← hq]; rfl, by rw [← hq]⟩)
     · rw [rectangleExteriorSites, ExteriorSpec.sites_output, rectangleOutputCell_eq] at hx
-      exact .inr (.inr ⟨j.val, j.property, by rw [← P.injective hx]; rfl,
-        by rw [← P.injective hx]⟩)
+      have hq := P.injective hx
+      exact .inr (.inr ⟨j.val, j.property, by rw [← hq]; rfl, by rw [← hq]⟩)
   · rintro (⟨w, hw⟩ | ⟨i, hi, h2, h1⟩ | ⟨j, hj, h2, h1⟩)
-    · refine ⟨.inl w, ?_⟩
-      rw [rectangleExteriorSites, ExteriorSpec.sites_terminal]
-      exact hw
+    · exact ⟨.inl w, by rwa [rectangleExteriorSites, ExteriorSpec.sites_terminal]⟩
     · exact ⟨.inr (.inl ⟨i, hi⟩), by
         rw [rectangleExteriorSites, ExteriorSpec.sites_input, rectangleInputCell_eq]
         exact congrArg P (Prod.ext (Fin.ext h1.symm) (Fin.ext h2.symm))⟩
@@ -459,12 +323,17 @@ private theorem rectanglePin_none (spec : ExteriorSpec a o)
   · rintro ⟨i, hi⟩
     rw [rectangleInputCell_eq] at hi
     have hq := (incidenceCells hn hh hR).injective hi
-    have := h0 (by rw [← hq]; rfl); rw [← hq] at this
+    have := h0 (by rw [← hq]; rfl)
+    rw [← hq] at this
     exact absurd i.isLt (by simp only at this; omega)
   · rintro ⟨j, hj⟩
     rw [rectangleOutputCell_eq] at hj
     have hq := (incidenceCells hn hh hR).injective hj
-    have hv := h1 (by rw [← hq]; rfl); rw [← hq] at hv; have := j.isLt; simp only at hv; omega
+    have hv := h1 (by rw [← hq]; rfl)
+    rw [← hq] at hv
+    have := j.isLt
+    simp only at hv
+    omega
 
 private theorem bind_getElem?_map {α β : Type*} (l : List (List α)) (g : α → β) (x j : ℕ) :
     ((l.map (List.map g))[x]?).bind (fun w => w[j]?) = ((l[x]?).bind (fun w => w[j]?)).map g := by
@@ -474,11 +343,10 @@ private theorem bind_getElem?_map {α β : Type*} (l : List (List α)) (g : α �
 /-- The template literal of every incidence cell is `false`. -/
 private theorem rectangleLiteral_incidence
     (q : Fin (a + C.size + o + (orderedConsumers C).length) × Fin 3) :
-    let J := rectangle C checker processor src n R
-    rectangleLiteral checker processor J.checkerCount C
+    rectangleLiteral checker processor (rectangle C checker processor src n R).checkerCount C
       (incidenceCells hn hh hR q) = false := by
-  intro J
-  unfold rectangleLiteral checkerLiteral; dsimp only
+  unfold rectangleLiteral checkerLiteral
+  dsimp only
   have hinc : ((checkerWords checker n (checkerRecords C))[
       (incidenceCells hn hh hR q).1.val]?).bind
         (fun word => word[(incidenceCells hn hh hR q).2.val]?) =
@@ -489,24 +357,123 @@ private theorem rectangleLiteral_incidence
 
 end Cells
 
-section Fixed
-
-variable {a o : ℕ} (C : Circuit signature a o)
+section Rectangle
 
 /-- The exterior conditions that the verifier diagram imposes on a raw labelling, besides the
 pair relations: the unused-port clauses of `ExteriorPins`, and the spec's pins on the input cells
 and on the non-stream output cells. -/
-private def RectangleFixed (spec : ExteriorSpec a o) {k : ℕ} (pins : Fin k → Fin o)
-    (bits : ℕ → Bool) : Prop :=
+private def RectangleFixed {a o : ℕ} (C : Circuit signature a o) (spec : ExteriorSpec a o)
+    {k : ℕ} (pins : Fin k → Fin o) (bits : ℕ → Bool) : Prop :=
   ExteriorPins C (fun i => bits (3 * i.val)) bits ∧
     spec.InputPinned (fun i => bits (3 * i.val)) ∧ spec.OutputPinned pins (exteriorValues C bits)
 
-variable {C} {checker processor : Desc} {src n R count : ℕ}
+variable {a o : ℕ} {C : Circuit signature a o} {checker processor : Desc} {src n R count : ℕ}
   {hn : 4096 ≤ n} {hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n}
   {hp : 16 * (eDesc processor).length + 64 ≤ n}
   {pins : Fin (count * (n / 8)) → Fin o} {hpin : Function.Injective pins}
   {description : ℕ → ℕ}
   {hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R}
+
+local macro "rV" : term => `(Fin (a + C.size + o + (orderedConsumers C).length))
+local macro "hn24M" : term => `(Nat.le_trans (by decide : 24 ≤ 4096) hn)
+local macro "hRM" : term =>
+  `((Nat.le_add_right (rectangle C checker processor src n R).checkerCount count).trans hcap)
+local macro "rLayout" : term => `(rectLayout C checker processor src n R)
+local macro "rMem" : term => `(rectMemory C checker processor src n R description)
+local macro "rDiag" : term =>
+  `(rectangleDiagram C checker processor src n R count hn hh hp pins hpin description hcap)
+local macro "rCells" : term =>
+  `(incidenceCells (C := C) (checker := checker) (processor := processor) (src := src) (R := R)
+      (Nat.le_trans (by decide : 24 ≤ 4096) hn) hh
+      ((Nat.le_add_right (rectangle C checker processor src n R).checkerCount count).trans hcap))
+
+/-- The ends of an internal link are the packed cells of two emitted pair words. -/
+private theorem endpoint_castAdd (u : Fin (2 * (rLayout).count)) (j : Fin 2) :
+    (rDiag).endpoint (Fin.castAdd _ u, j) =
+      rCells (rawCoordinates 3 _ (matchedPorts _ _
+        (rectTable C checker processor src n R description)
+        (LinkerWords.endpointOrder _ (u, j)))) := by
+  dsimp only [rectangleDiagram, id_eq]
+  rw [appendEndpoints_left]
+  rfl
+
+/-- The cell of a pair word is the end of an internal link. -/
+private theorem incidenceCells_eq_endpoint_iff (u : Fin (2 * (rLayout).count)) (j : Fin 2)
+    (q : rV × Fin 3) :
+    (rDiag).endpoint (Fin.castAdd _ u, j) = rCells q ↔
+      pairWords rLayout rMem (LinkerWords.endpointOrder _ (u, j)).1.val
+          (LinkerWords.endpointOrder _ (u, j)).2 =
+        3 * q.1.val + q.2.val := by
+  rw [endpoint_castAdd, (incidenceCells _ hh _).injective.eq_iff]
+  exact rawCoordinates_eq_iff _ q
+
+/-- The second end of a stream link is in a private row, never at an incidence cell. -/
+private theorem endpoint_natAdd_one_ne (i : Fin (count * (n / 8))) (q : rV × Fin 3) :
+    (rDiag).endpoint (Fin.natAdd _ i, 1) ≠ rCells q := by
+  intro hu
+  have hlt := incidenceCells_row (C := C) hn24M hh hRM q
+  rw [← hu, (rectangleDiagram_target hn hh hp pins hpin description hcap i).1] at hlt
+  exact (Nat.not_lt_of_ge (Nat.le_add_right ..)) hlt
+
+/-- A packed incidence cell is linked exactly when it carries an emitted pair word or it is the
+copy port of a stream output. -/
+private theorem incidenceCells_mem_range_endpoint_iff (q : rV × Fin 3) :
+    rCells q ∈ Set.range (rDiag).endpoint ↔
+      (∃ e : Fin (rLayout).count × Fin 4,
+        pairWords rLayout rMem e.1.val e.2 = 3 * q.1.val + q.2.val) ∨
+        ∃ i, q.2.val = 1 ∧ q.1.val = a + C.size + (pins i).val := by
+  have hsrc (i) := rectangleDiagram_source hn hh hp pins hpin description hcap i
+  constructor
+  · rintro ⟨⟨u, j⟩, hu⟩
+    induction u using Fin.addCases with
+    | left u => exact .inl ⟨_, (incidenceCells_eq_endpoint_iff u j q).mp hu⟩
+    | right i =>
+      fin_cases j
+      · have he := (rCells).injective (hu.symm.trans (hsrc i))
+        exact .inr ⟨i, congrArg (·.2.val) he, congrArg (·.1.val) he⟩
+      · exact (endpoint_natAdd_one_ne i q hu).elim
+  · rintro (⟨e, he⟩ | ⟨i, h2, h1⟩)
+    · obtain ⟨⟨u, j⟩, rfl⟩ := (LinkerWords.endpointOrder _).surjective e
+      exact ⟨(Fin.castAdd _ u, j), (incidenceCells_eq_endpoint_iff u j q).mpr he⟩
+    · exact ⟨(Fin.natAdd _ i, 0),
+        (hsrc i).trans (congrArg rCells (Prod.ext (Fin.ext h1.symm) (Fin.ext h2.symm)))⟩
+
+/-- The two ends of every link carry the same bit exactly when the emitted pair relations
+hold. -/
+private theorem linkAgree_iff (ι : PortAssignment C) :
+    (∀ u q q', (rDiag).endpoint (u, 0) = rCells q → (rDiag).endpoint (u, 1) = rCells q' →
+      ι q.1 q.2 = ι q'.1 q'.2) ↔
+    PairRelations rLayout rMem (ι.raw C) := by
+  have hval (e : Fin (rLayout).count × Fin 4) :
+      let p := rawCoordinates 3 _ (matchedPorts rLayout rMem
+        (rectTable C checker processor src n R description) e)
+      ι p.1 p.2 = ι.raw C (pairWords rLayout rMem e.1.val e.2) := by
+    have h (x : Fin (3 * (a + C.size + o + (orderedConsumers C).length))) :
+        ι (rawCoordinates 3 _ x).1 (rawCoordinates 3 _ x).2 = ι.raw C x.val := by
+      rw [← PortAssignment.raw_port C ι, rawCoordinates_val]
+    exact h _
+  constructor
+  · intro h i
+    have key (pair : Fin 2) :
+        ι.raw C (pairWords rLayout rMem i.val (finProdFinEquiv (pair, (0 : Fin 2)))) =
+          ι.raw C (pairWords rLayout rMem i.val (finProdFinEquiv (pair, (1 : Fin 2)))) := by
+      let u := (rawCoordinates 2 (rLayout).count).symm (i, pair)
+      have hq := h (Fin.castAdd _ u) _ _ (endpoint_castAdd u 0) (endpoint_castAdd u 1)
+      have ends := (hval _).symm.trans (hq.trans (hval _))
+      simpa only [u, endpointOrder_pair] using ends
+    exact ⟨key 0, key 1⟩
+  · intro h u q q' hq hq'
+    induction u using Fin.addCases with
+    | left u =>
+      have h0 := (incidenceCells_eq_endpoint_iff u 0 q).mp hq
+      have h1 := (incidenceCells_eq_endpoint_iff u 1 q').mp hq'
+      rw [← PortAssignment.raw_port C ι, ← PortAssignment.raw_port C ι, ← h0, ← h1]
+      obtain ⟨⟨i, pair⟩, rfl⟩ := (rawCoordinates 2 (rLayout).count).symm.surjective u
+      rw [endpointOrder_pair, endpointOrder_pair]
+      fin_cases pair
+      · exact (h i).1
+      · exact (h i).2
+    | right i => exact (endpoint_natAdd_one_ne i q' hq').elim
 
 private theorem pin_iff (u : Option Bool) (x : Bool) :
     (u ≠ none → x = u.getD false) ↔ u.getD x = x := by
@@ -515,61 +482,49 @@ private theorem pin_iff (u : Option Bool) (x : Bool) :
 /-- The unlinked cells that are not exterior sites are exactly the unused ports, the pinned
 input cells and the pinned non-stream output cells; they read `false` or their pin. -/
 private theorem fixed_iff (spec : ExteriorSpec a o) (ι : PortAssignment C) :
-    (∀ q, incidenceCells (by omega) hh ((Nat.le_add_right ..).trans hcap) q ∉
-        Set.range (rectangleDiagram C checker processor src n R count hn hh hp pins hpin
-          description hcap).endpoint →
-      incidenceCells (by omega) hh ((Nat.le_add_right ..).trans hcap) q ∉
-        Set.range (rectangleExteriorSites spec (by omega) hh description
-          ((Nat.le_add_right ..).trans hcap)) →
-      ι q.1 q.2 = (rectanglePin spec (by omega) hh ((Nat.le_add_right ..).trans hcap)
-        (incidenceCells (by omega) hh ((Nat.le_add_right ..).trans hcap) q)).getD
-          ((rectangleDiagram C checker processor src n R count hn hh hp pins hpin description
-            hcap).literal (incidenceCells (by omega) hh ((Nat.le_add_right ..).trans hcap) q))) ↔
+    (∀ q, rCells q ∉ Set.range (rDiag).endpoint →
+      rCells q ∉ Set.range (rectangleExteriorSites spec hn24M hh description hRM) →
+      ι q.1 q.2 = (rectanglePin spec hn24M hh hRM (rCells q)).getD
+        ((rDiag).literal (rCells q))) ↔
     RectangleFixed C spec pins (ι.raw C) := by
-  let D := rectangleDiagram C checker processor src n R count hn hh hp pins hpin description hcap
-  have hR : (rectangle C checker processor src n R).checkerCount ≤ R :=
-    (Nat.le_add_right ..).trans hcap
-  have hn24 : 24 ≤ n := by omega
-  let V := Fin (a + C.size + o + (orderedConsumers C).length)
-  let P := incidenceCells (C := C) hn24 hh hR
-  let G := rectLayout C checker processor src n R
-  let m := rectMemory C checker processor src n R description
-  let terminals := rectangleTerminalPorts C checker processor src n R hn24 hh description hR
-  let S := rectangleExteriorSites spec hn24 hh description hR
-  have howner (c : CircuitConsumer C) (q : V × Fin 3)
-      (hq : circuitOwner C c = 3 * q.1.val + q.2.val) : P q ∈ Set.range D.endpoint := by
+  let S := rectangleExteriorSites spec hn24M hh description hRM
+  let terminals := rectangleTerminalPorts C checker processor src n R hn24M hh description hRM
+  have howner (c : CircuitConsumer C) (q : rV × Fin 3)
+      (hq : circuitOwner C c = 3 * q.1.val + q.2.val) : rCells q ∈ Set.range (rDiag).endpoint := by
     refine (incidenceCells_mem_range_endpoint_iff q).mpr (.inl ⟨((consumerOrder C).symm c, 3), ?_⟩)
     rw [← hq]
-    exact (circuitConsumerMemory_pair C G (consumerOrder C) _ ((consumerOrder C).symm c)).2.trans
+    exact (circuitConsumerMemory_pair C rLayout (consumerOrder C) _
+      ((consumerOrder C).symm c)).2.trans
       (congrArg (circuitOwner C) ((consumerOrder C).apply_symm_apply c))
-  let input (i : Fin a) : V := ⟨i.val, by have := i.isLt; omega⟩
-  let gate (g : Fin C.size) : V := ⟨a + g.val, by have := g.isLt; omega⟩
-  let output (j : Fin o) : V := ⟨a + C.size + j.val, by have := j.isLt; omega⟩
-  let check (v : V) (k : Fin 3) :=
-    P (v, k) ∉ Set.range D.endpoint → P (v, k) ∉ Set.range S →
-      ι.raw C (3 * v.val + k.val) = (rectanglePin spec hn24 hh hR (P (v, k))).getD false
-  have sites (v : V) (k : Fin 3) (hk : k.val < 2) :
-      P (v, k) ∈ Set.range S ↔
+  let input (i : Fin a) : rV := ⟨i.val, by have := i.isLt; omega⟩
+  let gate (g : Fin C.size) : rV := ⟨a + g.val, by have := g.isLt; omega⟩
+  let output (j : Fin o) : rV := ⟨a + C.size + j.val, by have := j.isLt; omega⟩
+  let check (v : rV) (k : Fin 3) :=
+    rCells (v, k) ∉ Set.range (rDiag).endpoint → rCells (v, k) ∉ Set.range S →
+      ι.raw C (3 * v.val + k.val) = (rectanglePin spec hn24M hh hRM (rCells (v, k))).getD false
+  have sites (v : rV) (k : Fin 3) (hk : k.val < 2) :
+      rCells (v, k) ∈ Set.range S ↔
         (∃ i : Fin a, spec.input i = none ∧ k.val = 0 ∧ v.val = i.val) ∨
         (∃ j : Fin o, spec.output j = none ∧ k.val = 1 ∧ v.val = a + C.size + j.val) := by
     rw [incidenceCells_mem_range_sites_iff, or_iff_right]
     rintro ⟨w, hw⟩
-    obtain ⟨u, hu⟩ := packedTerminalFanoutPorts_third G m checker n hn24 hh (Fin.castAdd o w)
+    obtain ⟨u, hu⟩ := packedTerminalFanoutPorts_third rLayout rMem checker n hn24M hh
+      (Fin.castAdd o w)
     have he : (2 : Fin 3) = k :=
-      congrArg Prod.snd (P.injective ((congrArg (liftSlots hR) hu).symm.trans hw))
-    subst k; exact (by decide : ¬ (2 : Fin 3).val < 2) hk
-  have boundaryPin {v : V} {k : Fin 3} {u : Option Bool}
-      (hl : P (v, k) ∉ Set.range D.endpoint)
-      (hs : P (v, k) ∈ Set.range S ↔ u = none)
-      (hcell : rectanglePin spec hn24 hh hR (P (v, k)) = u) :
+      congrArg Prod.snd ((rCells).injective ((congrArg (liftSlots hRM) hu).symm.trans hw))
+    subst k
+    exact (by decide : ¬ (2 : Fin 3).val < 2) hk
+  have boundaryPin {v : rV} {k : Fin 3} {u : Option Bool}
+      (hl : rCells (v, k) ∉ Set.range (rDiag).endpoint)
+      (hs : rCells (v, k) ∈ Set.range S ↔ u = none)
+      (hcell : rectanglePin spec hn24M hh hRM (rCells (v, k)) = u) :
       check v k ↔ u.getD (ι.raw C (3 * v.val + k.val)) = ι.raw C (3 * v.val + k.val) := by
     simp only [check, hl, hs, hcell, not_false_eq_true, true_implies]
     exact pin_iff _ _
-  -- On ordinary vertices, every unowned and unpinned argument port reads false.
-  have unused (v : V) (k : Fin 3) (hk : k.val < 2) (hv : v.val < a + C.size)
+  have unused (v : rV) (k : Fin 3) (hk : k.val < 2) (hv : v.val < a + C.size)
       (h0 : k.val = 0 → a ≤ v.val) (free : ∀ c, circuitOwner C c ≠ 3 * v.val + k.val) :
       check v k ↔ ι.raw C (3 * v.val + k.val) = false := by
-    have hl : P (v, k) ∉ Set.range D.endpoint := by
+    have hl : rCells (v, k) ∉ Set.range (rDiag).endpoint := by
       rw [incidenceCells_mem_range_endpoint_iff]
       rintro (⟨e, he⟩ | ⟨i, _, h1⟩)
       · dsimp only [rectLayout, rectMemory] at he
@@ -579,21 +534,20 @@ private theorem fixed_iff (spec : ExteriorSpec a o) (ι : PortAssignment C) :
         · omega
         · omega
         · exact free c (hc ▸ he)
-      · dsimp only at h1; omega
-    have hs : P (v, k) ∉ Set.range S := by
+      · dsimp only at h1
+        omega
+    have hs : rCells (v, k) ∉ Set.range S := by
       rw [sites v k hk]
       rintro (⟨i, _, h, hi⟩ | ⟨j, _, _, hj⟩)
       · exact i.isLt.not_ge (hi ▸ h0 h)
       · omega
-    have hcell : rectanglePin spec hn24 hh hR (P (v, k)) = none :=
-      rectanglePin_none spec (v, k) h0 (fun _ => .inl hv)
-    simp only [check, hl, hs, hcell, Option.getD_none, not_false_eq_true, true_implies]
+    simp only [check, hl, hs, rectanglePin_none spec (v, k) h0 (fun _ => .inl hv),
+      Option.getD_none, not_false_eq_true, true_implies]
   have inputUnused (i : Fin a) :
       check (input i) 1 ↔ ι.raw C (3 * i.val + 1) = false := by
     apply unused (input i) 1 (by decide) (i.isLt.trans_le (Nat.le_add_right ..)) (by simp)
     intro c
-    change circuitOwner C c ≠ 3 * i.val + 1
-    rcases circuitOwner_cases C c with ⟨g, j, hj, hc⟩ | ⟨j, hc⟩ <;> omega
+    rcases circuitOwner_cases C c with ⟨g, j, hj, hc⟩ | ⟨j, hc⟩ <;> dsimp only [input] <;> omega
   have gateCheck (g : Fin C.size) (j : Fin 2) :
       check (gate g) j.castSucc ↔ (signature.Arity (C.program.lines g).op ≤ j.val →
         ι.raw C (3 * (a + g.val) + j.val) = false) := by
@@ -609,9 +563,9 @@ private theorem fixed_iff (spec : ExteriorSpec a o) (ι : PortAssignment C) :
     · intro he
       have hk2 := hk.trans_le (arity_le_two (C.program.lines g').op)
       have : g' = g := Fin.ext (by omega)
-      subst g'; omega
+      subst g'
+      omega
     · omega
-  -- Free boundary cells are exterior sites. The remaining ones carry their pins.
   have inputPin (i : Fin a) :
       check (input i) 0 ↔ (spec.input i).getD (ι.raw C (3 * i.val)) = ι.raw C (3 * i.val) :=
     boundaryPin (rectangleInputCell_not_linked hn hh hp pins hpin description hcap i)
@@ -621,35 +575,34 @@ private theorem fixed_iff (spec : ExteriorSpec a o) (ι : PortAssignment C) :
         (spec.output j).getD (exteriorValues C (ι.raw C) j) = exteriorValues C (ι.raw C) j) := by
     by_cases hst : ∃ i, pins i = j
     · obtain ⟨i, rfl⟩ := hst
-      have hl : P (output (pins i), 1) ∈ Set.range D.endpoint :=
-        (incidenceCells_mem_range_endpoint_iff (output (pins i), 1)).mpr (.inr ⟨i, rfl, rfl⟩)
-      exact iff_of_true (fun h => (h hl).elim) (fun h => (h i rfl).elim)
+      exact iff_of_true
+        (fun h => (h ((incidenceCells_mem_range_endpoint_iff _).mpr (.inr ⟨i, rfl, rfl⟩))).elim)
+        (fun h => (h i rfl).elim)
     push Not at hst
     rw [imp_iff_right hst]
     exact boundaryPin
       (rectangleOutputCell_not_linked hn hh hp pins hpin description hcap j (by simpa using hst))
       (by rw [sites _ _ (by decide)]; simp [output, ← Fin.ext_iff]) (rectanglePin_output spec j)
-  -- Among unlinked third ports, the output terminals are the only ones fixed to false.
   have third : (∀ v, check v 2) ↔ ∀ j : Fin o, ι.raw C (3 * (a + C.size + j.val) + 2) = false := by
-    have hterm (j : Fin o) : terminals (Fin.natAdd (a + C.size) j) = P (output j, 2) :=
-      congrArg (liftSlots hR) (congrArg (packedIncidenceSlot checker n _ hn24 hh)
+    have hterm (j : Fin o) : terminals (Fin.natAdd (a + C.size) j) = rCells (output j, 2) :=
+      congrArg (liftSlots hRM) (congrArg (packedIncidenceSlot checker n _ hn24M hh)
         ((rawCoordinates_eq_iff _ _).mpr (upstream_output C _ _ j)))
-    have pin (v : V) : rectanglePin spec hn24 hh hR (P (v, 2)) = none :=
+    have pin (v : rV) : rectanglePin spec hn24M hh hRM (rCells (v, 2)) = none :=
       rectanglePin_none spec (v, 2) (by simp) (by simp)
     constructor
     · intro h j
-      have hl : P (output j, 2) ∉ Set.range D.endpoint := by
-        rw [← hterm]
-        exact rectangleTerminalPorts_not_linked C checker processor src n R count hn hh hp pins
+      have hl : rCells (output j, 2) ∉ Set.range (rDiag).endpoint :=
+        hterm j ▸ rectangleTerminalPorts_not_linked C checker processor src n R count hn hh hp pins
           hpin description hcap _
-      have hs : P (output j, 2) ∉ Set.range S := by
+      have hs : rCells (output j, 2) ∉ Set.range S := by
         rw [incidenceCells_mem_range_sites_iff]
         rintro (⟨w, hw⟩ | ⟨_, _, he, _⟩ | ⟨_, _, he, _⟩)
         · exact Fin.castAdd_ne_natAdd w j (terminals.injective (hw.trans (hterm j).symm))
         · simp at he
         · simp at he
       have eq := h (output j) hl hs
-      rw [pin] at eq; exact eq
+      rw [pin] at eq
+      exact eq
     · intro h v hl hs
       rw [pin, Option.getD_none]
       obtain ⟨w, hw, _⟩ :=
@@ -659,14 +612,16 @@ private theorem fixed_iff (spec : ExteriorSpec a o) (ι : PortAssignment C) :
       | left w =>
         exact (hs ((incidenceCells_mem_range_sites_iff spec (v, 2)).mpr (.inl ⟨w, hw⟩))).elim
       | right j =>
-        have hv : output j = v := congrArg Prod.fst (P.injective ((hterm j).symm.trans hw))
-        rw [← hv]; exact h j
+        have hv : output j = v := congrArg Prod.fst ((rCells).injective ((hterm j).symm.trans hw))
+        rw [← hv]
+        exact h j
   suffices (∀ v k, check v k) ↔ RectangleFixed C spec pins (ι.raw C) by
     rw [← this, Prod.forall]
     refine forall_congr' fun v => forall_congr' fun k => ?_
-    change (P (v, k) ∉ Set.range D.endpoint → P (v, k) ∉ Set.range S →
-      ι v k = (rectanglePin spec hn24 hh hR (P (v, k))).getD (D.literal (P (v, k)))) ↔ check v k
-    rw [show D.literal (P (v, k)) = false from rectangleLiteral_incidence (v, k)]
+    change (rCells (v, k) ∉ Set.range (rDiag).endpoint → rCells (v, k) ∉ Set.range S →
+      ι v k = (rectanglePin spec hn24M hh hRM (rCells (v, k))).getD
+        ((rDiag).literal (rCells (v, k)))) ↔ check v k
+    rw [show (rDiag).literal (rCells (v, k)) = false from rectangleLiteral_incidence (v, k)]
     unfold check
     rw [PortAssignment.raw_port]
   constructor
@@ -697,52 +652,35 @@ private theorem fixed_iff (spec : ExteriorSpec a o) (ι : PortAssignment C) :
       · exact fun hl =>
           (hl ((incidenceCells_mem_range_endpoint_iff _).mpr (.inl ⟨(i, 2), rfl⟩))).elim
 
-end Fixed
-
-section Sum
-
-variable {a o : ℕ} {C : Circuit signature a o} {checker processor : Desc} {src n R count : ℕ}
-
 open scoped Classical in
 /-- Summing a function of the port labelling over the exterior and link bits of the verifier
 diagram is summing it over the labellings that satisfy the pair relations and the exterior
 conditions. -/
-private theorem sum_verifierPorts (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n)
-    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
-    (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
+private theorem sum_verifierPorts (spec : ExteriorSpec a o)
     (hfree : ∀ j, spec.output j = none → j ∉ Set.range pins) (f : PortAssignment C → ℤ) :
     ∑ τ, ∑ β, f (verifierPorts spec hn hh hp pins hpin description hcap τ β) =
-      ∑ ι : PortAssignment C, if PairRelations (rectLayout C checker processor src n R)
-          (rectMemory C checker processor src n R description) (ι.raw C) ∧
+      ∑ ι : PortAssignment C, if PairRelations rLayout rMem (ι.raw C) ∧
           RectangleFixed C spec pins (ι.raw C) then f ι else 0 := by
-  have hR : (rectangle C checker processor src n R).checkerCount ≤ R :=
-    (Nat.le_add_right ..).trans hcap
-  have hn24 : 24 ≤ n := by omega
-  let D := rectangleDiagram C checker processor src n R count hn hh hp pins hpin description hcap
-  let P := incidenceCells (C := C) hn24 hh hR
-  let S := rectangleExteriorSites spec hn24 hh description hR
+  let S := rectangleExteriorSites spec hn24M hh description hRM
   let sites := (Fintype.equivFin (spec.Site (a + C.size))).symm.toEmbedding.trans S
-  have hsrc (u) : D.endpoint (u, 0) ∈ Set.range P := by
+  have hsrc (u) : (rDiag).endpoint (u, 0) ∈ Set.range rCells := by
     induction u using Fin.addCases with
     | left u => exact ⟨_, (endpoint_castAdd u 0).symm⟩
     | right i => exact ⟨_, (rectangleDiagram_source hn hh hp pins hpin description hcap i).symm⟩
-  have hsite (x) : sites x ∈ Set.range P := by
-    obtain ⟨q, hq⟩ := rectangleExteriorSites_incidence spec hn24 hh description hR _
+  have hsite (x) : sites x ∈ Set.range rCells := by
+    obtain ⟨q, hq⟩ := rectangleExteriorSites_incidence spec hn24M hh description hRM _
     exact ⟨q, hq.symm⟩
-  have hfree' (x) : sites x ∉ Set.range D.endpoint :=
+  have hfree' (x) : sites x ∉ Set.range (rDiag).endpoint :=
     rectangleExteriorSites_not_linked spec hn hh hp pins hpin description hcap hfree _
-  refine (sum_assignedCellBits D (rectanglePin spec hn24 hh hR) sites P hsrc hsite hfree' f).trans
-    (Finset.sum_congr rfl fun ι _ => if_congr ?_ rfl rfl)
+  refine (sum_assignedCellBits rDiag (rectanglePin spec hn24M hh hRM) sites rCells
+    hsrc hsite hfree' f).trans (Finset.sum_congr rfl fun ι _ => if_congr ?_ rfl rfl)
   unfold CellsAdmissible
   have hrange : Set.range sites = Set.range S :=
     (Fintype.equivFin _).symm.surjective.range_comp S
   rw [hrange]
   exact and_congr (linkAgree_iff ι) (fixed_iff spec ι)
 
-end Sum
+end Rectangle
 
 section Contraction
 
@@ -826,7 +764,8 @@ theorem sum_verifierDiagram_signedContraction (spec : ExteriorSpec a o) (hn : 40
       (List.ofFn fun b : Fin (n / 8) => out (pins (finProdFinEquiv (c, b)))))) *
       Signed.universalCount (processorWord processor n (List.replicate (n / 8) false)) ^
         (R - (J.checkerCount + count))
-  refine Eq.trans ?_ ((sum_verifierPorts spec hn hh hp pins hpin description hcap hfree
+  refine Eq.trans ?_ ((sum_verifierPorts (hn := hn) (hh := hh) (hp := hp) (pins := pins)
+    (hpin := hpin) (description := description) (hcap := hcap) spec hfree
     fun ι => K ι * V (exteriorValues C (ι.raw C))).trans ?_)
   · refine Finset.sum_congr rfl fun τ _ => Finset.sum_congr rfl fun β _ => ?_
     rw [prod_verifierDiagram_rows spec hn hh hp pins hpin description hcap τ β, mul_assoc]

@@ -113,33 +113,39 @@ private theorem step_exec {w : ℕ} (q : Request) (x : Data 15)
   obtain ⟨u, load, uMem, next, loaded, keep⟩ := RegisterLoad.exec cursor constOne bank x inj
     (fun j => bank_ne j cursor (by decide)) (fun j => bank_ne j constOne (by decide))
     (by decide) hOne hRoom
-  have view : u.comap bank = NativeRefreshPadding.initial q.src q.dst q.old q.padded x.mem :=
-    Data.ext (funext fun j => (loaded j).trans (hRow j)) uMem
   obtain ⟨p, pad, padded, frame⟩ := NativeRefreshPadding.exec_separated q.src q.dst q.bits q.fits
     x.mem (hOrder.imp_right fun h => Or.inl ((Nat.add_le_add_left q.fits _).trans h))
     hSource hEnd (by fits) hRead
   let z := p.extend bank u
+  have view : u.comap bank = NativeRefreshPadding.initial q.src q.dst q.old q.padded x.mem :=
+    Data.ext (funext fun j => (loaded j).trans (hRow j)) uMem
   have paddedRun := ExecWithin.rename inj (view.symm ▸ pad)
-  have survives (j : Fin 15) (bound : 11 ≤ j.val) (ne : j ≠ cursor) :
-      z.regs j = x.regs j :=
-    (Data.extend_regs_of_forall_ne p u j (fun _ => bank_ne _ j bound)).trans
-      (keep j ne (fun _ => bank_ne _ j bound))
-  have ptr : z.regs cursor = x.regs cursor + 11 :=
-    (Data.extend_regs_of_forall_ne p u _ (fun j => bank_ne j cursor (by decide))).trans next
-  have hn : z.regs left = x.regs left := survives left (by decide) (by decide)
-  have ho : z.regs constOne = 1 := (survives constOne (by decide) (by decide)).trans hOne
-  have hz : z.regs constZero = x.regs constZero := survives constZero (by decide) (by decide)
+  have zReg (j : Fin 15) (bound : 11 ≤ j.val) : z.regs j = u.regs j :=
+    Data.extend_regs_of_forall_ne p u j fun _ => bank_ne _ j bound
+  have survives (j : Fin 15) (bound : 11 ≤ j.val) (ne : j ≠ cursor) : z.regs j = x.regs j :=
+    (zReg j bound).trans (keep j ne fun _ => bank_ne _ j bound)
   let y := z.set left (x.regs left - 1)
-  have final : ExecWithin w finish z y 1 := by
-    apply ExecWithin.op
-    rw [Op.eval_exactBin, hn, ho]
-    rw [BinOp.evalExact, ite_eq_left (Nat.succ_le_of_lt hPos)]
-    exact Data.put_of_fits (by fits)
+  have final : ExecWithin w finish z y 1 :=
+    ExecWithin.op (by
+      rw [Op.eval_exactBin, survives left (by decide) (by decide),
+        (survives constOne (by decide) (by decide)).trans hOne, BinOp.evalExact,
+        ite_eq_left (Nat.succ_le_of_lt hPos)]
+      exact Data.put_of_fits (by fits))
   refine ⟨y, (load.seq (paddedRun.seq final)).mono (by omega), ?_, ?_, ?_, ?_, padded, frame⟩
-  all_goals
+  · have := (zReg cursor (by decide)).trans next
     simp only [y, Data.set_regs]
-  all_goals update_simp
-  all_goals assumption
+    update_simp
+    assumption
+  · simp only [y, Data.set_regs]
+    update_simp
+  · have := (survives constOne (by decide) (by decide)).trans hOne
+    simp only [y, Data.set_regs]
+    update_simp
+    assumption
+  · have := survives constZero (by decide) (by decide)
+    simp only [y, Data.set_regs]
+    update_simp
+    assumption
 
 /-- The specified effect of one field request at its actual destination. -/
 @[expose] def Request.outputMemory (q : Request) (mem : ℕ → ℕ) (a : ℕ) : ℕ :=
@@ -204,33 +210,56 @@ theorem exec_current {w : ℕ} (frames : ℕ) (xs : List Request) (mem : ℕ →
       obtain ⟨ptr, count, one, zero⟩ := registers
       cases ready with
       | cons _ _ _ sep srcFit dstFit read tail =>
-        have pos : 0 < x.regs left := by simp [count]
-        have next : (Cond.lt constZero left).Holds x := by simpa [Cond.holds_lt, zero] using pos
-        have row (j : Fin 11) : x.mem (x.regs cursor + j.val) = q.words j := by
-          rw [ptr]
-          exact rows 0 j
-        have length := List.length_cons (a := q) (as := xs)
-        have room : Fits w (x.regs cursor + 11) := framesFit.of_le (by rw [ptr]; omega)
-        have leftFit : Fits w (x.regs left) := framesFit.of_le (by omega)
+        have next : (Cond.lt constZero left).Holds x := by simp [Cond.holds_lt, zero, count]
+        have hlen := List.length_cons (a := q) (as := xs)
         obtain ⟨z, visitRun, zCursor, zLeft, zOne, zZero, padded, frame⟩ :=
-          step_exec q x row room one leftFit pos sep srcFit dstFit read
+          step_exec q x (fun j => ptr ▸ rows 0 j)
+            (framesFit.of_le (by omega)) one
+            (framesFit.of_le (by omega)) (by omega) sep srcFit dstFit read
         have memory := output_eq q padded frame
-        have nextRows (i : Fin xs.length) (j : Fin 11) :
-            z.mem (base + 11 + 11 * i.val + j.val) = xs[i.val].words j := by
-          have disjoint := apart q List.mem_cons_self
-          rw [frame _ (by have := i.isLt; have := j.isLt; omega)]
-          simpa only [Fin.val_succ, List.getElem_cons_succ, Nat.mul_succ, Nat.add_assoc,
-            Nat.add_left_comm (11 * i.val) 11] using rows i.succ j
-        have nextApart (t : Request) (ht : t ∈ xs) :
-            base + 11 + 11 * xs.length ≤ t.dst ∨ t.dst + t.padded ≤ base + 11 := by
-          have old := apart t (List.mem_cons_of_mem _ ht)
-          omega
         obtain ⟨y, rest, final⟩ := ih z (base + 11) (memory.symm ▸ tail)
-          ⟨zCursor.trans (by rw [ptr]), by omega, zOne, zZero.trans zero⟩
-          (framesFit.of_le (by omega)) nextApart nextRows
-        refine ⟨y, (ExecWithin.loop_iter next visitRun rest).mono (by simp [ticks]; omega), ?_⟩
-        rw [final, memory, List.foldl_cons]
+          ⟨zCursor.trans (congrArg (· + 11) ptr), by omega, zOne, zZero.trans zero⟩
+          (framesFit.of_le (by omega))
+          (fun t ht => by
+            have := apart t (List.mem_cons_of_mem _ ht)
+            omega)
+          (fun i j => by
+            have := apart q List.mem_cons_self
+            have hi := i.isLt
+            have hj := j.isLt
+            rw [frame _ (by omega)]
+            simpa only [Fin.val_succ, List.getElem_cons_succ, Nat.mul_succ, Nat.add_assoc,
+              Nat.add_left_comm (11 * i.val) 11] using rows i.succ j)
+        exact ⟨y, (ExecWithin.loop_iter next visitRun rest).mono (by
+            simp only [ticks, List.map_cons, List.sum_cons]
+            omega),
+          by rw [final, memory, List.foldl_cons]⟩
   exact loop xs (initial frames xs.length mem) frames ready ⟨rfl, rfl, rfl, rfl⟩ hFrames away hRow
+
+private theorem ready_and_foldl {w : ℕ} (cutoff : ℕ) :
+    ∀ (xs : List Request) (mem : ℕ → ℕ),
+      xs.Pairwise (fun a b => a.dst + a.padded ≤ b.dst) →
+      (∀ q ∈ xs, q.src + q.old ≤ cutoff) → (∀ q ∈ xs, cutoff ≤ q.dst) →
+      (∀ q ∈ xs, Fits w (q.dst + q.padded)) →
+      (∀ q ∈ xs, ∀ i : Fin q.old, mem (q.src + i.val) = (q.bits i).toNat) →
+      Ready w xs mem ∧
+        let out := xs.foldl (fun mem q => q.outputMemory mem) mem
+        (∀ q ∈ xs, ∀ j : Fin q.padded,
+          out (q.dst + j.val) = (BitString.zeroExtend q.bits j).toNat) ∧
+        ∀ a, (∀ q ∈ xs, a < q.dst ∨ q.dst + q.padded ≤ a) → out a = mem a
+  | [], _, _, _, _, _, _ => ⟨.nil _, by simp, fun _ _ => rfl⟩
+  | q :: xs, mem, hPair, hSrc, hDst, hEnd, hRead => by
+    simp only [List.pairwise_cons, List.forall_mem_cons] at hPair hSrc hDst hEnd hRead ⊢
+    obtain ⟨hReady, hFields, hOuter⟩ := ready_and_foldl cutoff xs (q.outputMemory mem) hPair.2
+      hSrc.2 hDst.2 hEnd.2 fun p hp i =>
+        (q.outputMemory_outside mem (.inl ((Nat.add_lt_add_left i.isLt _).trans_le
+          ((hSrc.2 p hp).trans hDst.1)))).trans (hRead.2 p hp i)
+    refine ⟨.cons q xs mem (.inl (hSrc.1.trans hDst.1))
+      (hEnd.1.of_le ((hSrc.1.trans hDst.1).trans (Nat.le_add_right ..))) hEnd.1 hRead.1 hReady,
+      ⟨fun j => (hOuter _ fun t ht =>
+          .inl ((Nat.add_lt_add_left j.isLt _).trans_le (hPair.1 t ht))).trans (by
+            simp [Request.outputMemory, j.isLt]), hFields⟩,
+      fun a hOut => (hOuter a hOut.2).trans (q.outputMemory_outside mem hOut.1)⟩
 
 /-- Padding zero-extends each requested field and preserves every cell outside the
 destination intervals. -/
@@ -246,48 +275,16 @@ theorem exec {w : ℕ} (frames cutoff : ℕ) (xs : List Request) (mem : ℕ → 
       (∀ q ∈ xs, ∀ j : Fin q.padded,
         y.mem (q.dst + j.val) = (BitString.zeroExtend q.bits j).toNat) ∧
       ∀ a, (∀ q ∈ xs, a < q.dst ∨ q.dst + q.padded ≤ a) → y.mem a = mem a := by
-  generalize hx : initial frames xs.length mem = x
-  have regs : x.regs cursor = frames ∧ x.regs left = xs.length ∧
-      x.regs constOne = 1 ∧ x.regs constZero = 0 := hx ▸ ⟨rfl, rfl, rfl, rfl⟩
-  have hm : mem = x.mem := hx ▸ rfl
-  rw [hm] at hRow hRead ⊢
-  clear hx hm mem
-  induction xs generalizing frames x with
+  cases xs with
   | nil =>
-    have stop : ¬(Cond.lt constZero left).Holds x := by simp [regs.2.1, regs.2.2.2]
-    exact ⟨x, ExecWithin.loop_exit stop, by simp, fun _ _ => rfl⟩
-  | cons q xs ih =>
-    obtain ⟨ptr, count, one, zero⟩ := regs
-    simp only [List.length_cons, List.pairwise_cons, List.forall_mem_cons]
-      at hPair hFrames hSrc hDst hEnd hRead count ⊢
-    have go : (Cond.lt constZero left).Holds x := by simp [zero, count]
-    have row (j : Fin 11) : x.mem (x.regs cursor + j.val) = q.words j := by
-      rw [ptr]
-      exact hRow 0 j
-    have bound := hEnd.1
-    have cut := hDst.1
-    have source := hSrc.1
-    obtain ⟨z, visitRun, zCursor, zLeft, zOne, zZero, padded, frame⟩ :=
-      step_exec q x row (by fits) one (by fits) (by omega) (Or.inl (hSrc.1.trans cut))
-        (by fits) bound hRead.1
-    have unchanged (a : ℕ) (ha : a < cutoff) : z.mem a = x.mem a :=
-      frame a (Or.inl (ha.trans_le cut))
-    have tailRows (i : Fin xs.length) (j : Fin 11) :
-        z.mem (frames + 11 + 11 * i.val + j.val) = xs[i.val].words j := by
-      rw [unchanged _ (by omega)]
-      simpa [Nat.mul_succ, Nat.add_assoc, Nat.add_left_comm, Nat.add_comm] using hRow i.succ j
-    have tailRead (p : Request) (hp : p ∈ xs) (i : Fin p.old) :
-        z.mem (p.src + i.val) = (p.bits i).toNat :=
-      (unchanged _ ((Nat.add_lt_add_left i.isLt _).trans_le (hSrc.2 p hp))).trans (hRead.2 p hp i)
-    obtain ⟨y, rest, fields, outer⟩ := ih (frames + 11) hPair.2 (by omega)
-      hSrc.2 hDst.2 hEnd.2 z tailRead tailRows
-      ⟨by omega, by omega, zOne, zZero.trans zero⟩
-    refine ⟨y, (ExecWithin.loop_iter go visitRun rest).mono (by
-      simp only [ticks, List.map_cons, List.sum_cons]
-      omega), ⟨?_, fields⟩, ?_⟩
-    · intro j
-      exact (outer _ fun t ht => Or.inl
-        ((Nat.add_lt_add_left j.isLt _).trans_le (hPair.1 t ht))).trans (padded j)
-    · exact fun a outside => (outer a outside.2).trans (frame a outside.1)
+    exact ⟨_, ExecWithin.loop_exit (show ¬(0 < 0) by decide), by simp, fun _ _ => rfl⟩
+  | cons q xs =>
+    obtain ⟨hReady, hFields, hOuter⟩ := ready_and_foldl cutoff (q :: xs) mem hPair hSrc hDst hEnd
+      hRead
+    have hCut : Fits w cutoff := (hEnd q List.mem_cons_self).of_le
+      ((hDst q List.mem_cons_self).trans (Nat.le_add_right ..))
+    obtain ⟨y, hy, hmem⟩ := exec_current frames (q :: xs) mem hReady (hCut.of_le hFrames)
+      (fun p hp => .inl (hFrames.trans (hDst p hp))) hRow
+    exact ⟨y, hy, hmem ▸ hFields, hmem ▸ hOuter⟩
 
 end Cslib.RotationMap.NativeRefreshPadding.Tape

@@ -121,33 +121,26 @@ private theorem rename_scan {w T : ℕ} {c : Code .exact 8} {x : Data 32} {q : F
   exact ⟨z, hz, hm, hp, fun q' hne =>
     Data.ext (funext fun j => hf _ fun i => bank_ne hne.symm i j) hm⟩
 
-open Classical in
-private theorem bound_bank {w base count limit : ℕ} (x : Data 32) (q : Fin 4)
+private theorem scan_bank {w base count limit : ℕ} (isSum : Bool) (x : Data 32) (q : Fin 4)
     (hview : x.comap (bank q) = BoundedWordScan.initial base count limit x.mem)
     (hspan : Fits w (base + count)) (hlimit : Fits w limit) (hmem : ∀ j, Fits w (x.mem j))
     (h1 : Fits w 1) :
-    ∃ z, ExecWithin w (BoundedWordScan.boundCode.rename (bank q)) x z (7 * count + 5) ∧
+    ∃ z, ExecWithin w ((if isSum then BoundedWordScan.sumCode
+          else BoundedWordScan.boundCode).rename (bank q)) x z ((7 + isSum.toNat) * count + 5) ∧
       z.mem = x.mem ∧ z.regs (bank q BoundedWordScan.Reg.verdict) =
-        (decide (∀ j < count, x.mem (base + j) ≤ limit)).toNat ∧
+        (if isSum then decide (wordSum x.mem base count ≤ limit)
+          else decide (∀ j < count, x.mem (base + j) ≤ limit)).toNat ∧
       ∀ q' ≠ q, z.comap (bank q') = x.comap (bank q') := by
-  obtain ⟨y, hy, hm, -, -, -, hv, -⟩ := BoundedWordScan.bound_exec (x.comap (bank q))
-    (by rw [hview]; rfl) (by rw [hview]; rfl) (by rw [hview]; rfl)
-    hspan hlimit (fun _ _ => hmem _) h1
-  exact rename_scan (P := fun v => v = _) ⟨y, hy, hm, hv⟩
-
-open Classical in
-private theorem sum_bank {w base count limit : ℕ} (x : Data 32) (q : Fin 4)
-    (hview : x.comap (bank q) = BoundedWordScan.initial base count limit x.mem)
-    (hspan : Fits w (base + count)) (hL : Fits w limit) (hmem : ∀ j, Fits w (x.mem j))
-    (h1 : Fits w 1) :
-    ∃ z, ExecWithin w (BoundedWordScan.sumCode.rename (bank q)) x z (8 * count + 5) ∧
-      z.mem = x.mem ∧ z.regs (bank q BoundedWordScan.Reg.verdict) =
-        (decide (wordSum x.mem base count ≤ limit)).toNat ∧
-      ∀ q' ≠ q, z.comap (bank q') = x.comap (bank q') := by
-  obtain ⟨y, hy, hm, -, -, -, hv, -⟩ := BoundedWordScan.sum_exec_remaining (x.comap (bank q))
-    (by rw [hview]; rfl) (by rw [hview]; rfl) (by rw [hview]; rfl)
-    hspan hL (fun _ _ => hmem _) h1
-  exact rename_scan (P := fun v => v = _) ⟨y, hy, hm, hv⟩
+  classical
+  cases isSum
+  · obtain ⟨y, hy, hm, -, -, -, hv, -⟩ := BoundedWordScan.bound_exec (x.comap (bank q))
+      (by rw [hview]; rfl) (by rw [hview]; rfl) (by rw [hview]; rfl)
+      hspan hlimit (fun _ _ => hmem _) h1
+    exact rename_scan (P := fun v => v = _) ⟨y, hy, hm, hv⟩
+  · obtain ⟨y, hy, hm, -, -, -, hv, -⟩ := BoundedWordScan.sum_exec_remaining (x.comap (bank q))
+      (by rw [hview]; rfl) (by rw [hview]; rfl) (by rw [hview]; rfl)
+      hspan hlimit (fun _ _ => hmem _) h1
+    exact rename_scan (P := fun v => v = _) ⟨y, hy, hm, hv⟩
 
 private theorem bool_and (a b : Bool) : a.toNat &&& b.toNat = (a && b).toNat := by
   cases a <;> cases b <;> rfl
@@ -175,45 +168,46 @@ theorem exec {w h b H L base : ℕ} (mem : ℕ → ℕ) (hFit : Fits w (base + w
     (hMem : ∀ j, Fits w (mem j)) :
     ∃ y, ExecWithin w code (initial h b H L base mem) y (ticks h) ∧
       y.mem = mem ∧ y.regs verdict = (decide (Valid h b H L base mem)).toNat := by
-  let x := initial h b H L base mem
   have hs : Fits w (base + (h + 2) + h) := by simpa only [words, Nat.add_assoc] using hFit
   have view := initial_view h b H L base mem
   obtain ⟨y₀, he₀, hm₀, hv₀, hf₀⟩ :=
-    bound_bank x 0 (view 0) (hs.of_le (by omega)) hH hMem h1
-  have hm₀' : y₀.mem = mem := hm₀
-  obtain ⟨y₁, he₁, hm₁, hv₁, hf₁⟩ := bound_bank y₀ 1
-    ((hf₀ 1 (by decide)).trans (by rw [hm₀']; exact view 1))
-    (hs.of_le (by omega)) (by change b - 1 < 2 ^ w; omega) (hm₀'.symm ▸ hMem) h1
-  have hm₁' : y₁.mem = mem := hm₁.trans hm₀'
-  obtain ⟨y₂, he₂, hm₂, hv₂, hf₂⟩ := bound_bank y₁ 2
+    scan_bank false (initial h b H L base mem) 0 (view 0) (hs.of_le (by omega)) hH hMem h1
+  obtain ⟨y₁, he₁, hm₁, hv₁, hf₁⟩ := scan_bank false y₀ 1
+    ((hf₀ 1 (by decide)).trans (by rw [hm₀]; exact view 1))
+    (hs.of_le (by omega)) (by change b - 1 < 2 ^ w; omega) (hm₀.symm ▸ hMem) h1
+  have hm₁' : y₁.mem = mem := hm₁.trans hm₀
+  obtain ⟨y₂, he₂, hm₂, hv₂, hf₂⟩ := scan_bank false y₁ 2
     ((hf₁ 2 (by decide)).trans ((hf₀ 2 (by decide)).trans (by rw [hm₁']; exact view 2)))
     (hs.of_le (by omega)) (hH.of_le (by omega)) (hm₁'.symm ▸ hMem) h1
   have hm₂' : y₂.mem = mem := hm₂.trans hm₁'
-  obtain ⟨y₃, he₃, hm₃, hv₃, hf₃⟩ := sum_bank y₂ 3
+  obtain ⟨y₃, he₃, hm₃, hv₃, hf₃⟩ := scan_bank true y₂ 3
     ((hf₂ 3 (by decide)).trans ((hf₁ 3 (by decide)).trans
       ((hf₀ 3 (by decide)).trans (by rw [hm₂']; exact view 3))))
     hs hL (hm₂'.symm ▸ hMem) h1
-  let r := BoundedWordScan.Reg.verdict
   have keep {a b : Data 32} {q : Fin 4} (h : a.comap (bank q) = b.comap (bank q)) :
-      a.regs (bank q r) = b.regs (bank q r) := congrArg (·.regs r) h
-  have ht : y₃.regs (bank 0 r) = (decide (mem base ≤ 2 * H)).toNat := by
-    rw [keep (hf₃ 0 (by decide)), keep (hf₂ 0 (by decide)), keep (hf₁ 0 (by decide))]
-    simpa only [show x.mem = mem from rfl, Nat.lt_one_iff, forall_eq, Nat.add_zero] using hv₀
-  have hb : y₃.regs (bank 1 r) = (decide (mem (base + 1) < b)).toNat := by
-    rw [keep (hf₃ 1 (by decide)), keep (hf₂ 1 (by decide))]
-    simpa only [hm₀', Nat.lt_one_iff, forall_eq, Nat.add_zero,
-      show mem (base + 1) ≤ b - 1 ↔ mem (base + 1) < b by omega] using hv₁
-  have hc : y₃.regs (bank 2 r) = (decide (∀ j : Fin h, mem (base + 2 + j.val) ≤ H)).toNat := by
-    rw [keep (hf₃ 2 (by decide))]
-    simpa only [hm₁', Fin.forall_iff] using hv₂
-  have hd : y₃.regs (bank 3 r) = (decide (wordSum mem (base + (h + 2)) h ≤ L)).toNat := by
-    simpa only [hm₂'] using hv₃
-  obtain ⟨y, hy, hm, hv⟩ := finish_exec y₃ _ _ _ _ h1 ht hb hc hd
-  refine ⟨y, (he₀.seq (he₁.seq (he₂.seq (he₃.seq hy)))).mono (by unfold ticks; omega),
+      a.regs (bank q BoundedWordScan.Reg.verdict) = b.regs (bank q BoundedWordScan.Reg.verdict) :=
+    congrArg (·.regs BoundedWordScan.Reg.verdict) h
+  obtain ⟨y, hy, hm, hv⟩ := finish_exec y₃ (decide (mem base ≤ 2 * H)) (decide (mem (base + 1) < b))
+    (decide (∀ j : Fin h, mem (base + 2 + j.val) ≤ H)) (decide (wordSum mem (base + (h + 2)) h ≤ L))
+    h1
+    (by
+      rw [keep (hf₃ 0 (by decide)), keep (hf₂ 0 (by decide)), keep (hf₁ 0 (by decide))]
+      simpa only [show (initial h b H L base mem).mem = mem from rfl, Bool.false_eq_true,
+        ↓reduceIte, Nat.lt_one_iff, forall_eq, Nat.add_zero] using hv₀)
+    (by
+      rw [keep (hf₃ 1 (by decide)), keep (hf₂ 1 (by decide))]
+      simpa only [hm₀, show (initial h b H L base mem).mem = mem from rfl, Bool.false_eq_true,
+        ↓reduceIte, Nat.lt_one_iff, forall_eq, Nat.add_zero,
+        show mem (base + 1) ≤ b - 1 ↔ mem (base + 1) < b by omega] using hv₁)
+    (by
+      rw [keep (hf₃ 2 (by decide))]
+      simpa only [hm₁', Bool.false_eq_true, ↓reduceIte, Fin.forall_iff] using hv₂)
+    (by simpa only [hm₂', ↓reduceIte] using hv₃)
+  refine ⟨y, (he₀.seq (he₁.seq (he₂.seq (he₃.seq hy)))).mono
+    (by unfold ticks; simp only [Bool.toNat_false, Bool.toNat_true]; omega),
     hm.trans (hm₃.trans hm₂'), ?_⟩
   have hValid : Valid h b H L base mem ↔
-      (mem base ≤ 2 * H ∧ mem (base + 1) < b ∧
-        ∀ j : Fin h, mem (base + 2 + j.val) ≤ H) ∧
+      (mem base ≤ 2 * H ∧ mem (base + 1) < b ∧ ∀ j : Fin h, mem (base + 2 + j.val) ≤ H) ∧
         wordSum mem (base + (h + 2)) h ≤ L := by
     simp only [Valid, ValidIndexWords, Fin.val_zero, Nat.add_zero, Fin.val_succ,
       Nat.add_comm, Nat.add_left_comm]
