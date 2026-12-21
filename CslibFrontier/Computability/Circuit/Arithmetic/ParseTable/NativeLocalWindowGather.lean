@@ -342,13 +342,14 @@ def code : Code .exact 16 :=
 def ticks (q : ℕ) (ws : List ℕ) : ℕ :=
   (ws.map fun len => 7 * q + 7 * len + 36).sum + 3
 
+private abbrev RecvRegs (tCur dir0 pay0 wArr0 stArr0 q s0 dCur remV : ℕ) (z : Data 16) : Prop :=
+  z.regs tblPtr = tCur ∧ z.regs dirBase = dir0 ∧ z.regs payBase = pay0 ∧
+  z.regs widthArr = wArr0 ∧ z.regs startArr = stArr0 ∧ z.regs qDir = q ∧
+  z.regs sVal = s0 ∧ z.regs dst = dCur ∧ z.regs rem = remV ∧ z.regs zero = 0
+
 private theorem body_exec {w : ℕ} (tCur dir0 pay0 wArr0 stArr0 q s0 dCur remN : ℕ)
     (e1 e2 : ℕ) (dirB payB : List Bool) (wVal stVal : ℕ) (z : Data 16)
-    (ht : z.regs tblPtr = tCur) (hd : z.regs dirBase = dir0)
-    (hp : z.regs payBase = pay0) (hwA : z.regs widthArr = wArr0)
-    (hstA : z.regs startArr = stArr0) (hq : z.regs qDir = q)
-    (hs : z.regs sVal = s0) (hdz : z.regs dst = dCur)
-    (hrz : z.regs rem = remN + 1) (hzz : z.regs zero = 0)
+    (hRegs : RecvRegs tCur dir0 pay0 wArr0 stArr0 q s0 dCur (remN + 1) z)
     (hE1 : z.mem tCur = e1) (hE2 : z.mem (tCur + 1) = e2)
     (hDL : dirB.length = q) (hPL : payB.length = wVal)
     (hDirMem : MemBits z.mem (dir0 + (e1 + (e2 ^^^ s0)) * q) dirB)
@@ -366,12 +367,10 @@ private theorem body_exec {w : ℕ} (tCur dir0 pay0 wArr0 stArr0 q s0 dCur remN 
     (hFitArr : Fits w (wArr0 + (e1 + (e2 ^^^ s0))) ∧ Fits w (stArr0 + (e1 + (e2 ^^^ s0))))
     (hFitDst : Fits w (dCur + (q + wVal))) (hFit1 : Fits w 1) :
     ∃ z5, ExecWithin w body z z5 (7 * q + 7 * wVal + 34) ∧
-      z5.regs tblPtr = tCur + 2 ∧ z5.regs dirBase = dir0 ∧ z5.regs payBase = pay0 ∧
-      z5.regs widthArr = wArr0 ∧ z5.regs startArr = stArr0 ∧ z5.regs qDir = q ∧
-      z5.regs sVal = s0 ∧ z5.regs dst = dCur + (q + wVal) ∧
-      z5.regs rem = remN ∧ z5.regs zero = 0 ∧
+      RecvRegs (tCur + 2) dir0 pay0 wArr0 stArr0 q s0 (dCur + (q + wVal)) remN z5 ∧
       MemBits z5.mem dCur (dirB ++ payB) ∧
       (∀ a, a < dCur ∨ dCur + (q + wVal) ≤ a → z5.mem a = z.mem a) := by
+  obtain ⟨ht, hd, hp, hwA, hstA, hq, hs, hdz, hrz, hzz⟩ := hRegs
   unfold body prepDir copySub prepPay finishIter
   have hFitXor : Fits w (e2 ^^^ s0) := hFitArc.of_le (by omega)
   have hFitDir' : Fits w (dir0 + (e1 + (e2 ^^^ s0)) * q + dirB.length) := hDL ▸ hFitDir
@@ -396,6 +395,7 @@ private theorem body_exec {w : ℕ} (tCur dir0 pay0 wArr0 stArr0 q s0 dCur remN 
       (hDisj := Or.inl (by rw [hPL]; omega))) renamed
     [hPayM2, hFitPay', hFitDst2] with z4 ⟨⟨hd4, bitsP, frP⟩, regs4⟩
   wram_exec [regs4, hd4, hPL]
+  dsimp only [RecvRegs]
   wram_simp *
   have ⟨hb, hf⟩ := append_write_eq (before := z.mem) hDL hPL bitsD
     (fun a ha => by wram_simp [frD a (hDL.symm ▸ ha)])
@@ -448,17 +448,12 @@ theorem exec {w : ℕ} (tblBase dir0 pay0 wArr0 stArr0 q s0 dst0 : ℕ)
   set block : ℕ × ℕ → List Bool := fun e =>
     dirBits (e.1 + (e.2 ^^^ s0)) ++ payBits (e.1 + (e.2 ^^^ s0))
   suffices hLoop : ∀ (es : List (ℕ × ℕ)) (tCur dCur : ℕ) (z : Data 16),
-      z.regs tblPtr = tCur → z.regs dirBase = dir0 → z.regs payBase = pay0 →
-      z.regs widthArr = wArr0 → z.regs startArr = stArr0 → z.regs qDir = q →
-      z.regs sVal = s0 → z.regs dst = dCur → z.regs rem = es.length → z.regs zero = 0 →
-      (∀ a < dst0, z.mem a = x.mem a) →
-      dst0 ≤ dCur →
+      RecvRegs tCur dir0 pay0 wArr0 stArr0 q s0 dCur es.length z →
+      (∀ a < dst0, z.mem a = x.mem a) → dst0 ≤ dCur →
       (∀ i : Fin es.length, x.mem (tCur + 2 * i.val) = es[i.val].1 ∧
         x.mem (tCur + 2 * i.val + 1) = es[i.val].2) →
-      (∀ e ∈ es, e ∈ entries) →
-      tCur + 2 * es.length ≤ dst0 →
-      Fits w (tCur + 2 * es.length) →
-      Fits w (dCur + (es.flatMap block).length) →
+      (∀ e ∈ es, e ∈ entries) → tCur + 2 * es.length ≤ dst0 →
+      Fits w (tCur + 2 * es.length) → Fits w (dCur + (es.flatMap block).length) →
       ∃ y, ExecWithin w (.loop (.lt zero rem) body) z y
           (((es.map fun e => wFn (e.1 + (e.2 ^^^ s0))).map fun len => 7 * q + 7 * len + 36).sum +
             2) ∧
@@ -466,28 +461,31 @@ theorem exec {w : ℕ} (tblBase dir0 pay0 wArr0 stArr0 q s0 dst0 : ℕ)
         MemBits y.mem dCur (es.flatMap block) ∧
         (∀ a, a < dCur ∨ dCur + (es.flatMap block).length ≤ a → y.mem a = z.mem a) by
     obtain ⟨y, hRunL, hDy, hBitsY, hFrY⟩ := hLoop entries tblBase dst0 (x.set zero 0)
-      (by wram_simp [hTbl]) (by wram_simp [hDir]) (by wram_simp [hPay]) (by wram_simp [hWArr])
-      (by wram_simp [hStArr]) (by wram_simp [hQ]) (by wram_simp [hS]) (by wram_simp [hDst])
-      (by wram_simp [hRem]) rfl (fun _ _ => rfl) le_rfl hEntries (fun _ h => h)
-      hTblBelow hFitTbl hFitDst
+      (by dsimp only [RecvRegs]; wram_simp [hTbl, hDir, hPay, hWArr, hStArr, hQ, hS, hDst, hRem])
+      (fun _ _ => rfl) le_rfl hEntries (fun _ h => h) hTblBelow hFitTbl hFitDst
     exact ⟨y, ((ExecWithin.const h0).seq hRunL).mono (by unfold ticks; omega), hDy, hBitsY, hFrY⟩
   intro es
   induction es with
   | nil =>
-    intro tCur dCur z _ _ _ _ _ _ _ hdz hrz hzz _ _ _ _ _ _ _
-    refine ⟨z, (ExecWithin.loop_exit ?_).mono (by simp), by simpa using hdz,
+    intro tCur dCur z hRegs _ _ _ _ _ _ _
+    refine ⟨z, (ExecWithin.loop_exit ?_).mono (by simp), by simpa using hRegs.2.2.2.2.2.2.2.1,
       memBits_nil z.mem dCur, fun _ _ => rfl⟩
-    change ¬z.regs zero < z.regs rem; rw [hzz, hrz]; simp
+    change ¬z.regs zero < z.regs rem
+    rw [hRegs.2.2.2.2.2.2.2.2.2, hRegs.2.2.2.2.2.2.2.2.1]
+    simp
   | cons e rest ih =>
-    intro tCur dCur z ht hd hp hwA hstA hq hs hdz hrz hzz hBelow hdGe hEnt hSub hTB hFT hFD
+    intro tCur dCur z hRegs hBelow hdGe hEnt hSub hTB hFT hFD
     have hgo : (Cond.lt zero rem).Holds z := by
-      change z.regs zero < z.regs rem; rw [hzz, hrz]; simp
+      change z.regs zero < z.regs rem
+      rw [hRegs.2.2.2.2.2.2.2.2.2, hRegs.2.2.2.2.2.2.2.2.1]
+      simp
     have heIn : e ∈ entries := hSub e (List.mem_cons_self ..)
     set arcIdx := e.1 + (e.2 ^^^ s0)
     have hDL : (dirBits arcIdx).length = q := hDirLen e heIn
     have hPL : (payBits arcIdx).length = wFn arcIdx := hPayLen e heIn
     have hBL : (block e).length = q + wFn arcIdx := by
-      simp only [block, List.length_append]; exact congrArg₂ (· + ·) hDL hPL
+      simp only [block, List.length_append]
+      exact congrArg₂ (· + ·) hDL hPL
     have hRestLen : ((e :: rest).flatMap block).length =
         q + wFn arcIdx + (rest.flatMap block).length := by
       rw [List.flatMap_cons, List.length_append, hBL]
@@ -497,10 +495,9 @@ theorem exec {w : ℕ} (tblBase dir0 pay0 wArr0 stArr0 q s0 dst0 : ℕ)
     have hE2 : z.mem (tCur + 1) = e.2 :=
       (hBelow _ (by simp only [List.length_cons] at hTB; omega)).trans
         (by simpa using (hEnt ⟨0, Nat.zero_lt_succ _⟩).2)
-    obtain ⟨z5, hBodyRun, ht5, hd5, hp5, hw5, hst5, hq5, hs5, hdz5, hr5, hz5, hBits5, hFrZ5⟩ :=
+    obtain ⟨z5, hBodyRun, hRegs5, hBits5, hFrZ5⟩ :=
       body_exec tCur dir0 pay0 wArr0 stArr0 q s0 dCur rest.length e.1 e.2
-        (dirBits arcIdx) (payBits arcIdx) (wFn arcIdx) (stFn arcIdx) z
-        ht hd hp hwA hstA hq hs hdz hrz hzz hE1 hE2 hDL hPL
+        (dirBits arcIdx) (payBits arcIdx) (wFn arcIdx) (stFn arcIdx) z hRegs hE1 hE2 hDL hPL
         (fun i => (hBelow _ (by
             have := i.isLt; have := hDirBelow e heIn; dsimp [arcIdx] at *; omega)).trans
           (hDirMem e heIn i))
@@ -517,14 +514,14 @@ theorem exec {w : ℕ} (tblBase dir0 pay0 wArr0 stArr0 q s0 dst0 : ℕ)
         (hFT.of_le (by simp only [List.length_cons]; omega))
         (hFitArc e heIn) (hFitDir e heIn) (hFitPay e heIn) (hFitArr e heIn)
         (hFD.of_le (by rw [hRestLen]; omega)) hFit1
-    have hEntRest : ∀ i : Fin rest.length,
+    have hEntRest (i : Fin rest.length) :
         x.mem (tCur + 2 + 2 * i.val) = rest[i.val].1 ∧
-        x.mem (tCur + 2 + 2 * i.val + 1) = rest[i.val].2 := fun i => by
+        x.mem (tCur + 2 + 2 * i.val + 1) = rest[i.val].2 := by
       simpa only [Fin.val_mk, List.getElem_cons_succ,
         show tCur + 2 + 2 * i.val = tCur + 2 * (i.val + 1) by omega] using
         hEnt ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩
     obtain ⟨y, hRunRest, hDy, hBitsRest, hFrRest⟩ :=
-      ih (tCur + 2) (dCur + (q + wFn arcIdx)) z5 ht5 hd5 hp5 hw5 hst5 hq5 hs5 hdz5 hr5 hz5
+      ih (tCur + 2) (dCur + (q + wFn arcIdx)) z5 hRegs5
         (fun a ha => (hFrZ5 a (Or.inl (by omega))).trans (hBelow a ha)) (by omega) hEntRest
         (fun e' he' => hSub e' (List.mem_cons_of_mem _ he'))
         (by simp only [List.length_cons] at hTB; omega)
@@ -585,6 +582,14 @@ private theorem lsb_bits_tail (r : ℕ) (s : BitString (r + 1)) :
       (s 0).toNat + 2 * (BitString.equivFin r (fun i : Fin r => s i.succ)).val := h1.symm
   cases hs0 : s 0 <;> simp [hs0] at hval ⊢ <;> omega
 
+private theorem length_pair_flatMap (l : List Bool) :
+    (l.flatMap fun b => [true, b]).length = 2 * l.length := by
+  induction l with
+  | nil => simp
+  | cons _ _ ih =>
+    simp [ih]
+    omega
+
 theorem exec {w : ℕ} (pref r : ℕ) (s : BitString r) (dst0 : ℕ) (x : Data 10)
     (hPref : x.regs prefRem = pref) (hR : x.regs rRem = r)
     (hS : x.regs sCur = (BitString.equivFin r s).val) (hDst : x.regs dst = dst0)
@@ -596,11 +601,6 @@ theorem exec {w : ℕ} (pref r : ℕ) (s : BitString r) (dst0 : ℕ) (x : Data 1
       MemBits y.mem dst0 (Cslib.Encoding.delimit sh) ∧
       (∀ a, a < dst0 ∨ dst0 + (Cslib.Encoding.delimit sh).length ≤ a → y.mem a = x.mem a) := by
   dsimp only
-  have h1 : Fits w 1 := hFit2.of_le (by decide)
-  have h0 : Fits w 0 := h1.of_le (by decide)
-  have hLenPair (l : List Bool) : (l.flatMap fun b => [true, b]).length = 2 * l.length := by
-    induction l with | nil => simp | cons _ _ ih => simp [ih]; omega
-  -- Loop 1: write `pref` pairs `[1, 0]`
   have hPrefLoop : ∀ p cur : ℕ, ∀ z : Data 10,
       z.regs prefRem = p → z.regs rRem = r → z.regs sCur = (BitString.equivFin r s).val →
       z.regs dst = cur → z.regs zero = 0 → z.regs one = 1 → z.regs two = 2 →
@@ -610,16 +610,21 @@ theorem exec {w : ℕ} (pref r : ℕ) (s : BitString r) (dst0 : ℕ) (x : Data 1
         z1.regs dst = cur + 2 * p ∧ z1.regs zero = 0 ∧ z1.regs one = 1 ∧ z1.regs two = 2 ∧
         MemBits z1.mem cur ((List.replicate p false).flatMap fun b => [true, b]) ∧
         (∀ a, a < cur ∨ cur + 2 * p ≤ a → z1.mem a = z.mem a) := by
-    intro p; induction p with
+    intro p
+    induction p with
     | zero =>
       intro cur z hp hr hs hd hz ho ht _
       refine ⟨z, (ExecWithin.loop_exit ?_).mono (by simp), hr, hs, by simpa using hd, hz, ho, ht,
         memBits_nil z.mem cur, fun _ _ => rfl⟩
-      change ¬z.regs zero < z.regs prefRem; rw [hz, hp]; simp
+      change ¬z.regs zero < z.regs prefRem
+      rw [hz, hp]
+      simp
     | succ p ih =>
       intro cur z hp hr hs hd hz ho ht hFitC
       have hgo : (Cond.lt zero prefRem).Holds z := by
-        change z.regs zero < z.regs prefRem; rw [hz, hp]; simp
+        change z.regs zero < z.regs prefRem
+        rw [hz, hp]
+        simp
       have hStep : ∃ z', ExecWithin w prefBody z z' 5 ∧
           z'.regs prefRem = p ∧ z'.regs rRem = r ∧ z'.regs sCur = (BitString.equivFin r s).val ∧
           z'.regs dst = cur + 2 ∧ z'.regs zero = 0 ∧ z'.regs one = 1 ∧ z'.regs two = 2 ∧
@@ -635,9 +640,8 @@ theorem exec {w : ℕ} (pref r : ℕ) (s : BitString r) (dst0 : ℕ) (x : Data 1
         by omega, hz1, ho1, ht1, ?_⟩
       rw [List.replicate_succ, List.flatMap_cons]
       simpa only [List.length_cons, List.length_nil, Nat.add_zero, Nat.mul_succ, Nat.add_comm 2]
-        using append_write_eq rfl (by rw [hLenPair, List.length_replicate]) hBits' hFr'
+        using append_write_eq rfl (by rw [length_pair_flatMap, List.length_replicate]) hBits' hFr'
           ⟨hBits1, hFr1⟩
-  -- Loop 2: write `r` bits of `s`
   have hSLoop : ∀ (k : ℕ) (sk : BitString k) (cur : ℕ) (z : Data 10),
       z.regs rRem = k → z.regs sCur = (BitString.equivFin k sk).val →
       z.regs dst = cur → z.regs zero = 0 → z.regs one = 1 → z.regs two = 2 →
@@ -646,16 +650,21 @@ theorem exec {w : ℕ} (pref r : ℕ) (s : BitString r) (dst0 : ℕ) (x : Data 1
         z2.regs dst = cur + 2 * k ∧ z2.regs zero = 0 ∧ z2.regs one = 1 ∧
         MemBits z2.mem cur ((List.ofFn sk).flatMap fun b => [true, b]) ∧
         (∀ a, a < cur ∨ cur + 2 * k ≤ a → z2.mem a = z.mem a) := by
-    intro k; induction k with
+    intro k
+    induction k with
     | zero =>
       intro sk cur z hr _ hd hz ho _ _ _
       refine ⟨z, (ExecWithin.loop_exit ?_).mono (by simp), by simpa using hd, hz, ho,
         by simp [memBits_nil], fun _ _ => rfl⟩
-      change ¬z.regs zero < z.regs rRem; rw [hz, hr]; simp
+      change ¬z.regs zero < z.regs rRem
+      rw [hz, hr]
+      simp
     | succ k ih =>
       intro sk cur z hr hs hd hz ho ht hFitSk hFitC
       have hgo : (Cond.lt zero rRem).Holds z := by
-        change z.regs zero < z.regs rRem; rw [hz, hr]; simp
+        change z.regs zero < z.regs rRem
+        rw [hz, hr]
+        simp
       have ⟨hMod, hDiv⟩ := lsb_bits_tail k sk
       have hStep : ∃ z', ExecWithin w sBody z z' 7 ∧
           z'.regs rRem = k ∧ z'.regs sCur = (BitString.equivFin k (fun i => sk i.succ)).val ∧
@@ -672,36 +681,25 @@ theorem exec {w : ℕ} (pref r : ℕ) (s : BitString r) (dst0 : ℕ) (x : Data 1
       refine ⟨z2, (ExecWithin.loop_iter hgo hRunB hRunRest).mono (by omega), by omega, hz2, ho2, ?_⟩
       rw [List.ofFn_succ, List.flatMap_cons]
       simpa only [List.length_cons, List.length_nil, Nat.add_zero, Nat.mul_succ, Nat.add_comm 2]
-        using append_write_eq rfl (by rw [hLenPair, List.length_ofFn]) hBits' hFr' ⟨hBits2, hFr2⟩
-  have hInit : ExecWithin w init x (((x.set zero 0).set one 1).set two 2) 3 :=
-    (ExecWithin.const h0).seq ((ExecWithin.const h1).seq (ExecWithin.const hFit2))
-  obtain ⟨z1, hR1, hR1r, hS1, hD1, hZ1, hO1, hT1, hBitsP, hFr1⟩ :=
-    hPrefLoop pref dst0 (((x.set zero 0).set one 1).set two 2)
-      (by wram_simp [hPref]) (by wram_simp [hR]) (by wram_simp [hS]) (by wram_simp [hDst])
-      (by wram_simp) (by wram_simp) rfl (hFitDst.of_le (by omega))
-  obtain ⟨z2, hR2, hD2, hZ2, hO2, hBitsS, hFr2⟩ :=
-    hSLoop r s (dst0 + 2 * pref) z1 hR1r hS1 hD1 hZ1 hO1 hT1 hFitS (hFitDst.of_le (by omega))
-  have hD2' : z2.regs dst = dst0 + 2 * (pref + r) := by omega
-  have hFin : ∃ y, ExecWithin w finish z2 y 2 ∧
-      y.regs dst = dst0 + (2 * (pref + r) + 1) ∧
-      MemBits y.mem (dst0 + 2 * (pref + r)) [false] ∧
-      ∀ a, a < dst0 + 2 * (pref + r) ∨ dst0 + 2 * (pref + r) + 1 ≤ a → y.mem a = z2.mem a := by
-    wram_exec [finish, hD2', hZ2, hO2, hFitDst]
-    exact ⟨rfl, memBits_singleton (by wram_simp [Bool.toNat_false]), fun a ha => by wram_simp⟩
-  obtain ⟨y, hR3, hDy, hBits0, hFr3⟩ := hFin
+        using append_write_eq rfl (by rw [length_pair_flatMap, List.length_ofFn]) hBits' hFr'
+          ⟨hBits2, hFr2⟩
+  wram_exec [code, init, hPref, hR, hS, hDst, hFit2]
+  wram_call (hPrefLoop pref dst0) [hFitDst.of_le (by omega)]
+    with z1 ⟨hR1, hS1, hD1, hZ1, hO1, hT1, hBitsP, hFr1⟩
+  wram_call (hSLoop r s (dst0 + 2 * pref)) [hR1, hS1, hD1, hZ1, hO1, hT1, hFitS,
+    hFitDst.of_le (by omega)] with z2 ⟨hD2, hZ2, hO2, hBitsS, hFr2⟩
+  wram_exec [finish, hD2, hZ2, hO2, hFitDst]
   have hLenSh : (Cslib.Encoding.delimit (List.replicate pref false ++ List.ofFn s)).length =
       2 * (pref + r) + 1 := by
     rw [length_delimit, List.length_append, List.length_replicate, List.length_ofFn]
-  refine ⟨y, (hInit.seq (hR1.seq (hR2.seq hR3))).mono (by unfold ticks; omega),
-    by rw [hDy, hLenSh], ?_⟩
+  refine ⟨by unfold ticks; omega, by wram_simp [hLenSh]; omega, ?_⟩
   rw [hLenSh, delimit_eq_flatMap_append, List.flatMap_append, List.append_assoc]
   have hPLen : ((List.replicate pref false).flatMap fun b => [true, b]).length = 2 * pref := by
-    rw [hLenPair, List.length_replicate]
+    rw [length_pair_flatMap, List.length_replicate]
   have hSLen : ((List.ofFn s).flatMap fun b => [true, b]).length = 2 * r := by
-    rw [hLenPair, List.length_ofFn]
+    rw [length_pair_flatMap, List.length_ofFn]
   have hTail := append_write_eq hSLen List.length_singleton hBitsS hFr2
-    ⟨by simpa only [Nat.mul_add, Nat.add_assoc] using hBits0,
-      by simpa only [Nat.mul_add, Nat.add_assoc] using hFr3⟩
+    ⟨memBits_singleton (by wram_simp [Bool.toNat_false]), fun a ha => by wram_simp⟩
   simpa only [Nat.mul_add, Nat.add_assoc, Data.set_mem] using
     append_write_eq hPLen (by rw [List.length_append, hSLen, List.length_singleton])
       hBitsP hFr1 hTail
@@ -1050,23 +1048,16 @@ private theorem leafLenTail_exec {tblPtr g eVal baseV : ℕ} {tbl : List (ℕ ×
       y.mem (out0 + outSlot) = min cfg.adviceLen (2 * findLeafRec tbl g - cfg.zPad) - baseV ∧
       ∀ addr, addr ≠ out0 + outSlot → y.mem addr = x.mem addr := by
   have hLeaf := hTblLen ▸ findLeafRec_le tbl g
-  obtain ⟨y, hR1, hm, hCfg1, hOut1, hF1, hC1, _, hB1⟩ :=
-    leafToAdvice_exec tblSlot 0 hSlot (by decide) x hCfg hOut hFirst hCount hE hG hCfgMem
-      hTblPtr hTwoPow hTblLen hTblMem hFit24 hFitCfg hFitTab hFitPow hFitSums
-  have hTail : ∃ z, ExecWithin w
-      (.seq (ram_exact[a ← #baseSlot; a ← outFrame + a; c ← *a]) <|
-        .seq (satSub b b c) (ram_exact[a ← #outSlot; a ← outFrame + a; *a ← b])) y z 9 ∧
-      z.regs cfgBase = cfg0 ∧ z.regs outFrame = out0 ∧
-      z.regs rFirst = first ∧ z.regs rCount = count ∧
-      z.mem (out0 + outSlot) = min cfg.adviceLen (2 * findLeafRec tbl g - cfg.zPad) - baseV ∧
-      ∀ addr, addr ≠ out0 + outSlot → z.mem addr = x.mem addr := by
-    wram_exec [hm, hOut1, hBase]
-    wram_call satSub_exec [hB1]
-    wram_exec [hOut1]
-    wram_simp [hCfg1, hOut1, hF1, hC1, hB1, Nat.sub_zero]
-    intro addr h; wram_simp [hm]
-  obtain ⟨z, hR2, rest⟩ := hTail
-  exact ⟨z, (hR1.seq hR2).mono (by omega), rest⟩
+  unfold leafLenTail
+  wram_call (leafToAdvice_exec tblSlot 0 hSlot (by decide))
+    [hCfg, hOut, hFirst, hCount, hE, hG, hCfgMem, hTblPtr, hTwoPow, hTblLen, hTblMem, hFitTab]
+    with y ⟨hm, hCfg1, hOut1, hF1, hC1, _, hB1⟩
+  wram_exec [hm, hOut1, hBase]
+  wram_call satSub_exec [hB1]
+  wram_exec [hOut1]
+  wram_simp [hCfg1, hOut1, hF1, hC1, hB1, Nat.sub_zero]
+  intro addr h
+  wram_simp [hm]
 
 private theorem stepGLo_exec (x : Data 21)
     (hCfg : x.regs cfgBase = cfg0) (hOut : x.regs outFrame = out0)
@@ -1165,125 +1156,78 @@ theorem exec {w cfg0 out0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl : List (�
   set count := min cfg.mLit (ℓ * cfg.twoLow + cfg.twoLow - cfg.pad) - first
   have hCountLe : count ≤ cfg.twoLow := by dsimp [first, count]; omega
   have hFirstLe : first ≤ cfg.mLit := Nat.min_le_left ..
-  set kLo := first / 8
-  set kHi := (first + count + 7) / 8
-  set baseL := min cfg.adviceLen (2 * (findLeafRec argTbl (kLo - cfg.kOff + 1) - 2) - cfg.zPad)
-  set lenL :=
-    min cfg.adviceLen (2 * findLeafRec argTbl (kLo + (kHi - kLo) - cfg.kOff) - cfg.zPad) - baseL
-  have hF24 := hFit.fit24; have hFCfg := hFit.fitCfg; have hFOut := hFit.fitOut
+  have hF24 := hFit.fit24
+  have hFCfg := hFit.fitCfg
+  have hFOut := hFit.fitOut
   have hFPow := hFit.fitPow
-  have hPart1 : ∃ z3, ExecWithin w part1 x z3 (34 * cfg.dSub1 + 145) ∧
-      z3.regs cfgBase = cfg0 ∧ z3.regs outFrame = out0 ∧
-      z3.regs rFirst = first ∧ z3.regs rCount = count ∧
-      z3.mem out0 = first ∧ z3.mem (out0 + 1) = count ∧
-      z3.mem (out0 + 2) = baseL ∧ z3.mem (out0 + 3) = lenL ∧
-      ∀ a, a < out0 ∨ out0 + 4 ≤ a → z3.mem a = x.mem a := by
-    obtain ⟨z1, hR1, hCfg1, hOut1, hF1, hC1, hm0, hm1, hFr1⟩ :=
-      stepFirstCount_exec x hCfg hOut hEll hCfgMem hF24 hFCfg hFOut hFit.fitBase
-    have hFr1' (a) (ha : a < out0 ∨ out0 + 4 ≤ a) : z1.mem a = x.mem a :=
-      hFr1 a (by omega) (by omega)
-    obtain ⟨hCfg1M, hArg1M⟩ :=
-      tables_of_frame hFr1' hDisjCfg hDisjArg hCfgMem hArgMem (by omega) (by omega)
-    have hR2 : ∃ z2, ExecWithin w stepBaseL z1 z2 (17 * cfg.dSub1 + 51) ∧
-        z2.regs cfgBase = cfg0 ∧ z2.regs outFrame = out0 ∧
-        z2.regs rFirst = first ∧ z2.regs rCount = count ∧
-        z2.mem (out0 + 2) = baseL ∧ ∀ a, a ≠ out0 + 2 → z2.mem a = z1.mem a := by
-      have hOff : z1.mem (cfg0 + 11) = cfg.kOff := hCfg1M 11
-      have hFK := hFit.fitKOff
-      wram_exec [stepBaseL, hCfg1, hF1, hOff]
-      wram_call satSub_exec
-      wram_call (leafBaseTail_exec 16 2 2 (by decide) (by decide) (by decide))
-        [hCfg1, hOut1, hF1, hC1, hCfg1M, hCfg1M 16, hTwoPow, hArgLen, hArg1M, hFit.fitArgTab,
-          hFit.fitArgSums] with z2 ⟨hCfg2, hOut2, hF2, hC2, _, hm2, hFr2⟩
-      exact ⟨by omega, hCfg2, hOut2, hF2, hC2, hm2, hFr2⟩
-    obtain ⟨z2, hR2, hCfg2, hOut2, hF2, hC2, hm2, hFr2⟩ := hR2
-    have hFr2' (a) (ha : a < out0 ∨ out0 + 4 ≤ a) : z2.mem a = x.mem a :=
-      (hFr2 a (by omega)).trans (hFr1' a ha)
-    obtain ⟨hCfg2M, hArg2M⟩ :=
-      tables_of_frame hFr2' hDisjCfg hDisjArg hCfgMem hArgMem (by omega) (by omega)
-    have hR3 : ∃ z3, ExecWithin w stepLenL z2 z3 (17 * cfg.dSub1 + 62) ∧
-        z3.regs cfgBase = cfg0 ∧ z3.regs outFrame = out0 ∧
-        z3.regs rFirst = first ∧ z3.regs rCount = count ∧
-        z3.mem (out0 + 3) = lenL ∧ ∀ a, a ≠ out0 + 3 → z3.mem a = z2.mem a := by
-      have hOff : z2.mem (cfg0 + 11) = cfg.kOff := hCfg2M 11
-      have hFFC : Fits w (first + count + 7) := hFit.fitFirstCount.of_le (by omega)
-      wram_exec [stepLenL, hF2, hC2]
-      wram_call satSub_exec
-      wram_exec [hCfg2, hOff]
-      wram_call satSub_exec
-      wram_call (leafLenTail_exec 16 2 3 (by decide) (by decide) (by decide))
-        [hCfg2, hOut2, hF2, hC2, hm2, hCfg2M, hCfg2M 16, hTwoPow, hArgLen, hArg2M,
-          hFit.fitArgTab, hFit.fitArgSums] with z3 ⟨hCfg3, hOut3, hF3, hC3, hm3, hFr3⟩
-      exact ⟨by omega, hCfg3, hOut3, hF3, hC3, hm3, hFr3⟩
-    obtain ⟨z3, hR3, hCfg3, hOut3, hF3, hC3, hm3, hFr3⟩ := hR3
-    exact ⟨z3, (hR1.seq (hR2.seq hR3)).mono (by omega), hCfg3, hOut3, hF3, hC3,
-      (hFr3 _ (by omega)).trans ((hFr2 _ (by omega)).trans hm0),
-      (hFr3 _ (by omega)).trans ((hFr2 _ (by omega)).trans hm1),
-      (hFr3 _ (by omega)).trans hm2, hm3,
-      fun a ha => (hFr3 a (by omega)).trans (hFr2' a ha)⟩
-  obtain ⟨z3, hP1, hCfg3, hOut3, hF3, hC3, hm0, hm1, hm2, hm3, hFr3'⟩ := hPart1
+  have hFitVert := hFit.fitVert
+  have hFFC : Fits w (first + count + 7) := hFit.fitFirstCount.of_le (by omega)
+  have hFK := hFit.fitKOff
+  have hFG := hFit.fitGOff
+  unfold code part1 part2
+  wram_call stepFirstCount_exec [hCfg, hOut, hEll, hCfgMem, hFit.fitBase]
+    with z1 ⟨hCfg1, hOut1, hF1, hC1, hm0, hm1, hFr1⟩
+  have hFr1' (a) (ha : a < out0 ∨ out0 + 8 ≤ a) : z1.mem a = x.mem a := hFr1 a (by omega) (by omega)
+  obtain ⟨hCfg1M, hArg1M⟩ :=
+    tables_of_frame hFr1' hDisjCfg hDisjArg hCfgMem hArgMem le_rfl le_rfl
+  wram_exec [stepBaseL, hCfg1, hF1, hCfg1M 11]
+  wram_call satSub_exec
+  wram_call (leafBaseTail_exec 16 2 2 (by decide) (by decide) (by decide))
+    [hCfg1, hOut1, hF1, hC1, hCfg1M, hCfg1M 16, hTwoPow, hArgLen, hArg1M, hFit.fitArgTab,
+      hFit.fitArgSums] with z2 ⟨hCfg2, hOut2, hF2, hC2, _, hm2, hFr2⟩
+  have hFr2' (a) (ha : a < out0 ∨ out0 + 8 ≤ a) : z2.mem a = x.mem a :=
+    (hFr2 a (by omega)).trans (hFr1' a ha)
+  obtain ⟨hCfg2M, hArg2M⟩ :=
+    tables_of_frame hFr2' hDisjCfg hDisjArg hCfgMem hArgMem le_rfl le_rfl
+  wram_exec [stepLenL, hF2, hC2]
+  wram_call satSub_exec
+  wram_exec [hCfg2, hCfg2M 11]
+  wram_call satSub_exec
+  wram_call (leafLenTail_exec 16 2 3 (by decide) (by decide) (by decide))
+    [hCfg2, hOut2, hF2, hC2, hm2, hCfg2M, hCfg2M 16, hTwoPow, hArgLen, hArg2M,
+      hFit.fitArgTab, hFit.fitArgSums] with z3 ⟨hCfg3, hOut3, hF3, hC3, hm3, hFr3⟩
+  have hFr3' (a) (ha : a < out0 ∨ out0 + 8 ≤ a) : z3.mem a = x.mem a :=
+    (hFr3 a (by omega)).trans (hFr2' a ha)
   obtain ⟨hCfg3M, hGate3M⟩ :=
-    tables_of_frame hFr3' hDisjCfg hDisjGate hCfgMem hGateMem (by omega) (by omega)
-  have hFitVert : Fits w (vertBound cfg.litBase cfg.nVal cfg.headLen first + cfg.twoLow + 1) :=
-    hFit.fitVert
-  obtain ⟨z4, hR4, hm4, hCfg4, hOut4, hF4, hC4, hE4⟩ :=
-    stepGLo_exec z3 hCfg3 hOut3 hF3 hC3 hCfg3M hNPos hF24 hFCfg
-      (hFit.fitFirst.of_le (Nat.le_succ _)) hFitN (hFitVert.of_le (by omega))
-  set gLo := vertBound cfg.litBase cfg.nVal cfg.headLen first - cfg.inputs
-  have hFitGHi : Fits w (gLo + (count + 1)) := hFitVert.of_le (by omega)
+    tables_of_frame hFr3' hDisjCfg hDisjGate hCfgMem hGateMem le_rfl le_rfl
+  wram_call stepGLo_exec [hCfg3, hOut3, hF3, hC3, hCfg3M, hNPos,
+      hFit.fitFirst.of_le (Nat.le_succ _), hFitN, hFitVert.of_le (by omega)]
+    with z4 ⟨hm4, hCfg4, hOut4, hF4, hC4, hE4⟩
   have hCfg4M : CfgMem z4.mem cfg0 cfg := hm4.symm ▸ hCfg3M
   have hGate4M : PairTblMem z4.mem cfg.gateTblPtr gateTbl := hm4.symm ▸ hGate3M
-  have hR5 : ∃ z5, ExecWithin w stepBaseG z4 z5 (17 * cfg.dSub1 + 48) ∧
-      z5.regs cfgBase = cfg0 ∧ z5.regs outFrame = out0 ∧
-      z5.regs rFirst = first ∧ z5.regs rCount = count ∧ z5.regs e = gLo ∧
-      z5.mem (out0 + 4) =
-        min cfg.adviceLen (2 * (findLeafRec gateTbl (gLo - cfg.gOff + 1) - 1) - cfg.zPad) ∧
-      ∀ a, a ≠ out0 + 4 → z5.mem a = z4.mem a := by
-    have hOff : z4.mem (cfg0 + 10) = cfg.gOff := hCfg4M 10
-    have hFG := hFit.fitGOff
-    wram_exec [stepBaseG, hCfg4, hOff]
-    wram_call satSub_exec [hE4]
-    wram_call (leafBaseTail_exec (tbl := gateTbl) 15 1 4 (by decide) (by decide) (by decide))
-      [hCfg4, hOut4, hF4, hC4, hE4, hCfg4M, hCfg4M 15, hTwoPow, hGateLen, hGate4M,
-        hFit.fitGateTab, hFit.fitGateSums] with z5 ⟨hCfg5, hOut5, hF5, hC5, hE5, hm4', hFr5⟩
-    exact ⟨by omega, hCfg5, hOut5, hF5, hC5, hE5, hm4', hFr5⟩
-  obtain ⟨z5, hR5, hCfg5, hOut5, hF5, hC5, hE5, hm4', hFr5⟩ := hR5
-  have hFr5' (a) (ha : a < out0 + 4 ∨ out0 + 8 ≤ a) : z5.mem a = z3.mem a :=
-    (hFr5 a (by omega)).trans (congrFun hm4 a)
+  wram_exec [stepBaseG, hCfg4, hCfg4M 10]
+  wram_call satSub_exec [hE4]
+  wram_call (leafBaseTail_exec (tbl := gateTbl) 15 1 4 (by decide) (by decide) (by decide))
+    [hCfg4, hOut4, hF4, hC4, hE4, hCfg4M, hCfg4M 15, hTwoPow, hGateLen, hGate4M,
+      hFit.fitGateTab, hFit.fitGateSums] with z5 ⟨hCfg5, hOut5, hF5, hC5, hE5, hm4', hFr5⟩
+  have hFr5' (a) (ha : a < out0 ∨ out0 + 8 ≤ a) : z5.mem a = x.mem a :=
+    (hFr5 a (by omega)).trans ((congrFun hm4 a).trans (hFr3' a ha))
   obtain ⟨hCfg5M, hGate5M⟩ :=
-    tables_of_frame hFr5' hDisjCfg hDisjGate hCfg3M hGate3M (by omega) (by omega)
-  have hR6 : ∃ z6, ExecWithin w stepLenG z5 z6 (17 * cfg.dSub1 + 55) ∧
-      z6.regs cfgBase = cfg0 ∧ z6.regs outFrame = out0 ∧
-      z6.regs rFirst = first ∧ z6.regs rCount = count ∧
-      z6.mem (out0 + 5) =
-        min cfg.adviceLen (2 * findLeafRec gateTbl (gLo + (count + 1) - cfg.gOff) - cfg.zPad) -
-          min cfg.adviceLen (2 * (findLeafRec gateTbl (gLo - cfg.gOff + 1) - 1) - cfg.zPad) ∧
-      ∀ a, a ≠ out0 + 5 → z6.mem a = z5.mem a := by
-    have hOff : z5.mem (cfg0 + 10) = cfg.gOff := hCfg5M 10
-    wram_exec [stepLenG, hCfg5, hC5, hE5, hOff]
-    wram_call satSub_exec
-    wram_call (leafLenTail_exec 15 4 5 (by decide) (by decide) (by decide))
-      [hCfg5, hOut5, hF5, hC5, hE5, hm4', hCfg5M, hCfg5M 15, hTwoPow, hGateLen, hGate5M,
-        hFit.fitGateTab, hFit.fitGateSums] with z6 ⟨hCfg6, hOut6, hF6, hC6, hm5, hFr6⟩
-    exact ⟨by omega, hCfg6, hOut6, hF6, hC6, hm5, hFr6⟩
-  obtain ⟨z6, hR6, hCfg6, hOut6, hF6, hC6, hm5, hFr6⟩ := hR6
-  have hFr6' (a) (ha : a < out0 + 4 ∨ out0 + 8 ≤ a) : z6.mem a = z3.mem a :=
+    tables_of_frame hFr5' hDisjCfg hDisjGate hCfgMem hGateMem le_rfl le_rfl
+  have hFitGHi : Fits w (vertBound cfg.litBase cfg.nVal cfg.headLen first - cfg.inputs +
+      (count + 1)) := hFitVert.of_le (by omega)
+  wram_exec [stepLenG, hCfg5, hC5, hE5, hCfg5M 10]
+  wram_call satSub_exec
+  wram_call (leafLenTail_exec 15 4 5 (by decide) (by decide) (by decide))
+    [hCfg5, hOut5, hF5, hC5, hE5, hm4', hCfg5M, hCfg5M 15, hTwoPow, hGateLen, hGate5M,
+      hFit.fitGateTab, hFit.fitGateSums] with z6 ⟨hCfg6, hOut6, hF6, hC6, hm5, hFr6⟩
+  have hFr6' (a) (ha : a < out0 ∨ out0 + 8 ≤ a) : z6.mem a = x.mem a :=
     (hFr6 a (by omega)).trans (hFr5' a ha)
   obtain ⟨hCfg6M, _⟩ :=
-    tables_of_frame hFr6' hDisjCfg hDisjGate hCfg3M hGate3M (by omega) (by omega)
-  obtain ⟨y, hR7, hCfgY, hOutY, hm6, hm7, hFr7⟩ :=
-    stepQueryRange_exec z6 hCfg6 hOut6 hF6 hC6 hCfg6M hF24 hFCfg hFOut
-      (hFit.fitFirstCount.of_le (by omega)) hFit.fitQEnd
-  have hFrP2 (a) (ha : a < out0 + 4 ∨ out0 + 8 ≤ a) : y.mem a = z3.mem a :=
-    (hFr7 a (by omega) (by omega)).trans (hFr6' a ha)
-  refine ⟨y, (hP1.seq (hR4.seq (hR5.seq (hR6.seq hR7)))).mono (by unfold ticks; omega),
-    hCfgY, hOutY,
-    (hFrP2 _ (Or.inl (by omega))).trans hm0, (hFrP2 _ (Or.inl (by omega))).trans hm1,
-    (hFrP2 _ (Or.inl (by omega))).trans hm2, (hFrP2 _ (Or.inl (by omega))).trans hm3,
+    tables_of_frame hFr6' hDisjCfg hDisjGate hCfgMem hGateMem le_rfl le_rfl
+  wram_call stepQueryRange_exec [hCfg6, hOut6, hF6, hC6, hCfg6M,
+      hFit.fitFirstCount.of_le (by omega), hFit.fitQEnd] with y ⟨hCfgY, hOutY, hm6, hm7, hFr7⟩
+  have hFr47 (a : ℕ) (ha : a < out0 + 4) : y.mem a = z3.mem a :=
+    (hFr7 a (by omega) (by omega)).trans ((hFr6 a (by omega)).trans
+      ((hFr5 a (by omega)).trans (congrFun hm4 a)))
+  refine ⟨by unfold ticks; omega, hCfgY, hOutY,
+    (hFr47 _ (by omega)).trans ((hFr3 _ (by omega)).trans ((hFr2 _ (by omega)).trans hm0)),
+    (hFr47 _ (by omega)).trans ((hFr3 _ (by omega)).trans ((hFr2 _ (by omega)).trans hm1)),
+    (hFr47 _ (by omega)).trans ((hFr3 _ (by omega)).trans hm2),
+    (hFr47 _ (by omega)).trans hm3,
     (hFr7 _ (by omega) (by omega)).trans ((hFr6 _ (by omega)).trans hm4'),
-    (hFr7 _ (by omega) (by omega)).trans hm5, hm6, hm7, fun addr ha =>
-      (hFrP2 addr (by rcases ha with h | h <;> omega)).trans
-        (hFr3' addr (by rcases ha with h | h <;> omega))⟩
+    (hFr7 _ (by omega) (by omega)).trans hm5, hm6, hm7,
+    fun a ha => (hFr7 a (by omega) (by omega)).trans (hFr6' a ha)⟩
 
 end ComputeWindowRanges
 
@@ -1355,75 +1299,90 @@ def ticks (prefLen : ℕ) (win : FreeWindowParams) : ℕ :=
     WriteDelimitListNatProg.ticks win.baseG win.addrsG.length +
     WriteDelimitListNatMem.ticks win.valsG + WriteEncListNatMem.ticks win.querySlice + 55
 
+/-- Invariant threaded across the `EmitFreeWindow` steps. -/
+private abbrev EmitState (cfg0 out0 inp0 dst0 : ℕ) (xmem : ℕ → ℕ) (acc : List Bool)
+    (z : Data 19) : Prop :=
+  z.regs cfgBase = cfg0 ∧ z.regs outFrame = out0 ∧ z.regs inputBase = inp0 ∧
+  z.regs subDst = dst0 + acc.length ∧ MemBits z.mem dst0 acc ∧
+  ∀ a, a < dst0 ∨ dst0 + acc.length ≤ a → z.mem a = xmem a
+
+private theorem EmitState.advance {cfg0 out0 inp0 dst0 : ℕ} {xmem : ℕ → ℕ}
+    {acc s : List Bool} {z y : Data 19} (h : EmitState cfg0 out0 inp0 dst0 xmem acc z)
+    (hC : y.regs cfgBase = cfg0) (hO : y.regs outFrame = out0) (hI : y.regs inputBase = inp0)
+    (hD : y.regs subDst = dst0 + acc.length + s.length)
+    (hB : MemBits y.mem (dst0 + acc.length) s)
+    (hF : ∀ a, a < dst0 + acc.length ∨ dst0 + acc.length + s.length ≤ a → y.mem a = z.mem a) :
+    EmitState cfg0 out0 inp0 dst0 xmem (acc ++ s) y := by
+  obtain ⟨hB', hF'⟩ := append_write h.2.2.2.2.1 h.2.2.2.2.2 ⟨hB, hF⟩
+  exact ⟨hC, hO, hI, by rw [List.length_append, ← Nat.add_assoc]; exact hD, hB', hF'⟩
+
 /-- Generic helper for emitting a `WriteDelimitNat` step reading `outFrame[slot]`. -/
-private theorem emitNatStep {w cfg0 out0 inp0 cur val : ℕ} (slot : ℕ) (hSlot : slot < 8)
-    (x : Data 19) (hCfg : x.regs cfgBase = cfg0) (hOut : x.regs outFrame = out0)
-    (hInp : x.regs inputBase = inp0) (hCur : x.regs subDst = cur)
-    (hVal : x.mem (out0 + slot) = val)
-    (hFit20 : Fits w 20) (hFitOut : Fits w (out0 + 8)) (hFitVal : Fits w val)
-    (hFitDst : Fits w (cur + (Cslib.Encoding.delimit (encNat val)).length)) :
-    ∃ y, ExecWithin w (natStep slot) x y (WriteDelimitNat.ticks val + 3) ∧
-      y.regs cfgBase = cfg0 ∧ y.regs outFrame = out0 ∧ y.regs inputBase = inp0 ∧
-      y.regs subDst = cur + (Cslib.Encoding.delimit (encNat val)).length ∧
-      MemBits y.mem cur (Cslib.Encoding.delimit (encNat val)) ∧
-      (∀ a, a < cur ∨ cur + (Cslib.Encoding.delimit (encNat val)).length ≤ a →
-        y.mem a = x.mem a) := by
+private theorem emitNatStep {w cfg0 out0 inp0 dst0 val : ℕ} {xmem : ℕ → ℕ} {acc : List Bool}
+    (slot : ℕ) (hSlot : slot < 8) (z : Data 19)
+    (hS : EmitState cfg0 out0 inp0 dst0 xmem acc z) (hVal : xmem (out0 + slot) = val)
+    (hBelowOut : out0 + 8 ≤ dst0) (hFit20 : Fits w 20) (hFitOut : Fits w (out0 + 8))
+    (hFitVal : Fits w val)
+    (hFitDst : Fits w (dst0 + acc.length + (Cslib.Encoding.delimit (encNat val)).length)) :
+    ∃ y, ExecWithin w (natStep slot) z y (WriteDelimitNat.ticks val + 3) ∧
+      EmitState cfg0 out0 inp0 dst0 xmem (acc ++ Cslib.Encoding.delimit (encNat val)) y := by
+  obtain ⟨hCfg, hOut, hInp, hCur, _, hFr⟩ := hS
+  have hValZ : z.mem (out0 + slot) = val := (hFr _ (.inl (by omega))).trans hVal
   unfold natStep natSub
-  wram_exec [hOut, hVal]
-  wram_call (WriteDelimitNat.exec val cur) renamed
-    [hFitVal, by simpa [length_delimit, encNat_apply] using hFitDst]
+  wram_exec [hOut, hValZ]
+  wram_call (WriteDelimitNat.exec val (dst0 + acc.length)) renamed
+    [hCur, hFitVal, by simpa [length_delimit, encNat_apply] using hFitDst]
     with y ⟨⟨hd, bits, frame⟩, regs⟩
-  wram_simp *
-  exact ⟨le_rfl, bits, frame⟩
+  refine ⟨by omega, hS.advance ?_ ?_ ?_ ?_ bits frame⟩
+  all_goals wram_simp *
 
 /-- Generic helper for emitting `WriteDelimitListNatProg` reading `(base, len)` at
 `outFrame[sBase], outFrame[sLen]`. -/
-private theorem emitProgStep {w cfg0 out0 inp0 cur base len : ℕ} (sBase sLen : ℕ)
-    (hSB : sBase < 8) (hSL : sLen < 8)
-    (x : Data 19) (hCfg : x.regs cfgBase = cfg0) (hOut : x.regs outFrame = out0)
-    (hInp : x.regs inputBase = inp0) (hCur : x.regs subDst = cur)
-    (hBase : x.mem (out0 + sBase) = base) (hLen : x.mem (out0 + sLen) = len)
-    (hFit20 : Fits w 20) (hFitOut : Fits w (out0 + 8)) (hFitVal : Fits w (base + len))
-    (hFitDst : Fits w (cur +
+private theorem emitProgStep {w cfg0 out0 inp0 dst0 base len : ℕ} {xmem : ℕ → ℕ} {acc : List Bool}
+    (sBase sLen : ℕ) (hSB : sBase < 8) (hSL : sLen < 8) (z : Data 19)
+    (hS : EmitState cfg0 out0 inp0 dst0 xmem acc z)
+    (hBase : xmem (out0 + sBase) = base) (hLen : xmem (out0 + sLen) = len)
+    (hBelowOut : out0 + 8 ≤ dst0) (hFit20 : Fits w 20) (hFitOut : Fits w (out0 + 8))
+    (hFitVal : Fits w (base + len))
+    (hFitDst : Fits w (dst0 + acc.length +
       (Cslib.Encoding.delimit (encList encNat (List.range' base len))).length)) :
-    ∃ y, ExecWithin w (progStep sBase sLen) x y (WriteDelimitListNatProg.ticks base len + 6) ∧
-      y.regs cfgBase = cfg0 ∧ y.regs outFrame = out0 ∧ y.regs inputBase = inp0 ∧
-      y.regs subDst = cur +
-        (Cslib.Encoding.delimit (encList encNat (List.range' base len))).length ∧
-      MemBits y.mem cur (Cslib.Encoding.delimit (encList encNat (List.range' base len))) ∧
-      (∀ a, a < cur ∨
-        cur + (Cslib.Encoding.delimit (encList encNat (List.range' base len))).length ≤ a →
-        y.mem a = x.mem a) := by
+    ∃ y, ExecWithin w (progStep sBase sLen) z y (WriteDelimitListNatProg.ticks base len + 6) ∧
+      EmitState cfg0 out0 inp0 dst0 xmem
+        (acc ++ Cslib.Encoding.delimit (encList encNat (List.range' base len))) y := by
+  obtain ⟨hCfg, hOut, hInp, hCur, _, hFr⟩ := hS
+  have hBaseZ : z.mem (out0 + sBase) = base := (hFr _ (.inl (by omega))).trans hBase
+  have hLenZ : z.mem (out0 + sLen) = len := (hFr _ (.inl (by omega))).trans hLen
   unfold progStep delProgSub
-  wram_exec [hOut, hBase, hLen]
-  wram_call (WriteDelimitListNatProg.exec base len cur) renamed with y ⟨⟨hd, bits, frame⟩, regs⟩
-  wram_simp *
-  exact ⟨le_rfl, bits, frame⟩
+  wram_exec [hOut, hBaseZ, hLenZ]
+  wram_call (WriteDelimitListNatProg.exec base len (dst0 + acc.length)) renamed
+    [hCur] with y ⟨⟨hd, bits, frame⟩, regs⟩
+  refine ⟨by omega, hS.advance ?_ ?_ ?_ ?_ bits frame⟩
+  all_goals wram_simp *
 
 /-- Generic helper for emitting `WriteDelimitListNatMem` reading `(base, len)` at
 `outFrame[sBase], outFrame[sLen]` and values at `inputBase + base`. -/
-private theorem emitMemStep {w cfg0 out0 inp0 cur base : ℕ} {xs : List ℕ} (sBase sLen : ℕ)
-    (hSB : sBase < 8) (hSL : sLen < 8)
-    (x : Data 19) (hCfg : x.regs cfgBase = cfg0) (hOut : x.regs outFrame = out0)
-    (hInp : x.regs inputBase = inp0) (hCur : x.regs subDst = cur)
-    (hBase : x.mem (out0 + sBase) = base) (hLen : x.mem (out0 + sLen) = xs.length)
-    (hVals : ∀ i : Fin xs.length, x.mem (inp0 + base + i.val) = xs[i.val])
+private theorem emitMemStep {w cfg0 out0 inp0 dst0 base : ℕ} {xmem : ℕ → ℕ} {acc : List Bool}
+    {xs : List ℕ} (sBase sLen : ℕ) (hSB : sBase < 8) (hSL : sLen < 8) (z : Data 19)
+    (hS : EmitState cfg0 out0 inp0 dst0 xmem acc z)
+    (hBase : xmem (out0 + sBase) = base) (hLen : xmem (out0 + sLen) = xs.length)
+    (hVals : ∀ i : Fin xs.length, xmem (inp0 + base + i.val) = xs[i.val])
+    (hBelowOut : out0 + 8 ≤ dst0) (hBelow : inp0 + base + xs.length ≤ dst0)
     (hFit20 : Fits w 20) (hFitOut : Fits w (out0 + 8)) (hFitVals : ∀ v ∈ xs, Fits w v)
     (hFitArr : Fits w (inp0 + base + xs.length))
-    (hFitDst : Fits w (cur + (Cslib.Encoding.delimit (encList encNat xs)).length))
-    (hBelow : inp0 + base + xs.length ≤ cur) :
-    ∃ y, ExecWithin w (memStep sBase sLen) x y (WriteDelimitListNatMem.ticks xs + 7) ∧
-      y.regs cfgBase = cfg0 ∧ y.regs outFrame = out0 ∧ y.regs inputBase = inp0 ∧
-      y.regs subDst = cur + (Cslib.Encoding.delimit (encList encNat xs)).length ∧
-      MemBits y.mem cur (Cslib.Encoding.delimit (encList encNat xs)) ∧
-      (∀ a, a < cur ∨ cur + (Cslib.Encoding.delimit (encList encNat xs)).length ≤ a →
-        y.mem a = x.mem a) := by
+    (hFitDst : Fits w (dst0 + acc.length + (Cslib.Encoding.delimit (encList encNat xs)).length)) :
+    ∃ y, ExecWithin w (memStep sBase sLen) z y (WriteDelimitListNatMem.ticks xs + 7) ∧
+      EmitState cfg0 out0 inp0 dst0 xmem (acc ++ Cslib.Encoding.delimit (encList encNat xs)) y := by
+  obtain ⟨hCfg, hOut, hInp, hCur, _, hFr⟩ := hS
+  have hBaseZ : z.mem (out0 + sBase) = base := (hFr _ (.inl (by omega))).trans hBase
+  have hLenZ : z.mem (out0 + sLen) = xs.length := (hFr _ (.inl (by omega))).trans hLen
+  have hValsZ (i : Fin xs.length) : z.mem (inp0 + base + i.val) = xs[i.val] :=
+    (hFr _ (.inl ((Nat.add_lt_add_left i.isLt (inp0 + base)).trans_le hBelow))).trans (hVals i)
   unfold memStep delMemSub
-  wram_exec [hOut, hInp, hBase, hLen]
-  wram_call (WriteDelimitListNatMem.exec (inp0 + base) cur xs (hDisj := Or.inl hBelow)) renamed
-    [hVals] with y ⟨⟨hd, bits, frame⟩, regs⟩
-  wram_simp *
-  exact ⟨le_rfl, bits, frame⟩
+  wram_exec [hOut, hInp, hBaseZ, hLenZ]
+  wram_call (WriteDelimitListNatMem.exec (inp0 + base) (dst0 + acc.length) xs
+      (hDisj := Or.inl (hBelow.trans (Nat.le_add_right _ _)))) renamed
+    [hCur, hValsZ] with y ⟨⟨hd, bits, frame⟩, regs⟩
+  refine ⟨by omega, hS.advance ?_ ?_ ?_ ?_ bits frame⟩
+  all_goals wram_simp *
 
 /-- Full specification of `EmitFreeWindow.code`: writes `eFreeWindowParamsBin win` at `dst0`
 assuming `outFrame[0..7]` holds `(first, count, baseL, lenL, baseG, lenG, qOff, qLen)` and all
@@ -1470,138 +1429,72 @@ theorem exec {w cfg0 out0 inp0 dst0 qOff : ℕ} {cfg : WindowCfg} {prefBits : Li
       y.regs dst = dst0 + (eFreeWindowParamsBin win).length ∧
       MemBits y.mem dst0 (eFreeWindowParamsBin win) ∧
       (∀ a, a < dst0 ∨ dst0 + (eFreeWindowParamsBin win).length ≤ a → y.mem a = x.mem a) := by
-  set s0 := prefBits
-  set s1 := Cslib.Encoding.delimit (encNat win.first)
-  set s2 := Cslib.Encoding.delimit (encNat win.count)
-  set s3 := Cslib.Encoding.delimit (encNat win.baseL)
-  set s4 := Cslib.Encoding.delimit (encList encNat win.addrsL)
-  set s5 := Cslib.Encoding.delimit (encList encNat win.valsL)
-  set s6 := Cslib.Encoding.delimit (encNat win.baseG)
-  set s7 := Cslib.Encoding.delimit (encList encNat win.addrsG)
-  set s8 := Cslib.Encoding.delimit (encList encNat win.valsG)
-  set s9 := encList encNat win.querySlice
   have hBinEq : eFreeWindowParamsBin win =
-      s0 ++ s1 ++ s2 ++ s3 ++ s4 ++ s5 ++ s6 ++ s7 ++ s8 ++ s9 := by
+      prefBits ++ Cslib.Encoding.delimit (encNat win.first) ++
+      Cslib.Encoding.delimit (encNat win.count) ++ Cslib.Encoding.delimit (encNat win.baseL) ++
+      Cslib.Encoding.delimit (encList encNat win.addrsL) ++
+      Cslib.Encoding.delimit (encList encNat win.valsL) ++
+      Cslib.Encoding.delimit (encNat win.baseG) ++
+      Cslib.Encoding.delimit (encList encNat win.addrsG) ++
+      Cslib.Encoding.delimit (encList encNat win.valsG) ++ encList encNat win.querySlice := by
     rw [hPrefEq, eFreeWindowParamsBin_eq win]
-  have hTotLen : (eFreeWindowParamsBin win).length =
-      s0.length + s1.length + s2.length + s3.length + s4.length +
-      s5.length + s6.length + s7.length + s8.length + s9.length := by
-    rw [hBinEq]; simp only [List.length_append]
   have hFit (p q : List Bool) (h : p.length + q.length ≤ (eFreeWindowParamsBin win).length) :
       Fits w (dst0 + p.length + q.length) := hFitDst.of_le (by omega)
-  set p4 := s0 ++ s1 ++ s2 ++ s3 ++ s4
-  have hp4Len : p4.length = s0.length + s1.length + s2.length + s3.length + s4.length := by
-    simp only [p4, List.length_append]
-  have hPart1 : ∃ z4, ExecWithin w part1 x z4
-      (CopyBits.ticks s0.length + WriteDelimitNat.ticks win.first +
-        WriteDelimitNat.ticks win.count + WriteDelimitNat.ticks win.baseL +
-        WriteDelimitListNatProg.ticks win.baseL win.addrsL.length + 20) ∧
-      z4.regs cfgBase = cfg0 ∧ z4.regs outFrame = out0 ∧ z4.regs inputBase = inp0 ∧
-      z4.regs subDst = dst0 + p4.length ∧ MemBits z4.mem dst0 p4 ∧
-      ∀ a, a < dst0 ∨ dst0 + p4.length ≤ a → z4.mem a = x.mem a := by
-    have hS0 : ∃ z0, ExecWithin w step0Prefix x z0 (CopyBits.ticks s0.length + 5) ∧
-        z0.regs cfgBase = cfg0 ∧ z0.regs outFrame = out0 ∧ z0.regs inputBase = inp0 ∧
-        z0.regs subDst = dst0 + s0.length ∧ MemBits z0.mem dst0 s0 ∧
-        ∀ a, a < dst0 ∨ dst0 + s0.length ≤ a → z0.mem a = x.mem a := by
-      have hFit0 : Fits w (dst0 + s0.length) := hFitDst.of_le (by omega)
-      unfold step0Prefix copySub
-      wram_exec [hCfg, hDst, hCfg0, hCfg1]
-      wram_call (copyBits_exec_bits cfg.winConstPtr dst0 s0 (hDisj := Or.inl hBelowPref))
-        renamed [hPrefMem, hFitPref, hFit0] with z0 ⟨⟨hd, bits, frame⟩, regs⟩
-      wram_simp *; exact ⟨le_rfl, bits, frame⟩
-    obtain ⟨z0, hR0, hC0, hO0, hI0, hD0, hB0, hFr0⟩ := hS0
-    obtain ⟨z1, hR1, hC1, hO1, hI1, hD1, hB1', hFr1'⟩ :=
-      emitNatStep (w := w) 0 (by decide) z0 hC0 hO0 hI0 hD0
-        ((hFr0 _ (.inl (by omega))).trans hOut0) hFit20 hFitOut hFitFirst
-        (hFit s0 s1 (by omega))
-    obtain ⟨hB1, hFr1⟩ := append_write hB0 hFr0 ⟨hB1', hFr1'⟩
-    have hD1 : z1.regs subDst = dst0 + (s0 ++ s1).length := by
-      rw [List.length_append, ← Nat.add_assoc]; exact hD1
-    obtain ⟨z2, hR2, hC2, hO2, hI2, hD2, hB2', hFr2'⟩ :=
-      emitNatStep (w := w) 1 (by decide) z1 hC1 hO1 hI1 hD1
-        ((hFr1 _ (.inl (by omega))).trans hOut1) hFit20 hFitOut hFitCount
-        (hFit _ s2 (by simp only [List.length_append]; omega))
-    obtain ⟨hB2, hFr2⟩ := append_write hB1 hFr1 ⟨hB2', hFr2'⟩
-    have hD2 : z2.regs subDst = dst0 + (s0 ++ s1 ++ s2).length := by
-      rw [List.length_append, ← Nat.add_assoc]; exact hD2
-    obtain ⟨z3, hR3, hC3, hO3, hI3, hD3, hB3', hFr3'⟩ :=
-      emitNatStep (w := w) 2 (by decide) z2 hC2 hO2 hI2 hD2
-        ((hFr2 _ (.inl (by omega))).trans hOut2) hFit20 hFitOut (hFitBaseL.of_le (by omega))
-        (hFit _ s3 (by simp only [List.length_append]; omega))
-    obtain ⟨hB3, hFr3⟩ := append_write hB2 hFr2 ⟨hB3', hFr3'⟩
-    have hD3 : z3.regs subDst = dst0 + (s0 ++ s1 ++ s2 ++ s3).length := by
-      rw [List.length_append, ← Nat.add_assoc]; exact hD3
-    obtain ⟨z4, hR4, hC4, hO4, hI4, hD4, hB4', hFr4'⟩ :=
-      emitProgStep (w := w) 2 3 (by decide) (by decide) z3 hC3 hO3 hI3 hD3
-        ((hFr3 _ (.inl (by omega))).trans hOut2) ((hFr3 _ (.inl (by omega))).trans hOut3)
-        hFit20 hFitOut hFitBaseL
-        (by rw [← hAddrsL]; exact hFit _ s4 (by simp only [List.length_append]; omega))
-    rw [← hAddrsL] at hD4 hB4' hFr4'
-    obtain ⟨hB4, hFr4⟩ := append_write hB3 hFr3 ⟨hB4', hFr4'⟩
-    exact ⟨z4, (hR0.seq (hR1.seq (hR2.seq (hR3.seq hR4)))).mono (by omega), hC4, hO4, hI4,
-      by rw [show p4.length = (s0 ++ s1 ++ s2 ++ s3).length + s4.length from List.length_append,
-        ← Nat.add_assoc]; exact hD4, hB4, hFr4⟩
-  obtain ⟨z4, hP1, hC4, hO4, hI4, hD4, hB4, hFr4⟩ := hPart1
-  obtain ⟨z5, hR5, hC5, hO5, hI5, hD5, hB5', hFr5'⟩ :=
-    emitMemStep (w := w) (xs := win.valsL) 2 3 (by decide) (by decide) z4 hC4 hO4 hI4 hD4
-      ((hFr4 _ (.inl (by omega))).trans hOut2)
-      ((hFr4 _ (.inl (by omega))).trans (hOut3.trans hLenVL.symm))
-      (fun i => (hFr4 _ (.inl (by have := i.isLt; omega))).trans (hValsL i)) hFit20 hFitOut
-      hFitValsL hFitArrL (hFit p4 s5 (by omega)) (by omega)
-  obtain ⟨hB5, hFr5⟩ := append_write hB4 hFr4 ⟨hB5', hFr5'⟩
-  have hD5 : z5.regs subDst = dst0 + (p4 ++ s5).length := by
-    rw [List.length_append, ← Nat.add_assoc]; exact hD5
-  obtain ⟨z6, hR6, hC6, hO6, hI6, hD6, hB6', hFr6'⟩ :=
-    emitNatStep (w := w) 4 (by decide) z5 hC5 hO5 hI5 hD5
-      ((hFr5 _ (.inl (by omega))).trans hOut4) hFit20 hFitOut (hFitBaseG.of_le (by omega))
-      (hFit _ s6 (by simp only [List.length_append]; omega))
-  obtain ⟨hB6, hFr6⟩ := append_write hB5 hFr5 ⟨hB6', hFr6'⟩
-  have hD6 : z6.regs subDst = dst0 + (p4 ++ s5 ++ s6).length := by
-    rw [List.length_append, ← Nat.add_assoc]; exact hD6
-  obtain ⟨z7, hR7, hC7, hO7, hI7, hD7, hB7', hFr7'⟩ :=
-    emitProgStep (w := w) 4 5 (by decide) (by decide) z6 hC6 hO6 hI6 hD6
-      ((hFr6 _ (.inl (by omega))).trans hOut4) ((hFr6 _ (.inl (by omega))).trans hOut5)
-      hFit20 hFitOut hFitBaseG
-      (by rw [← hAddrsG]; exact hFit _ s7 (by simp only [List.length_append]; omega))
-  rw [← hAddrsG] at hD7 hB7' hFr7'
-  obtain ⟨hB7, hFr7⟩ := append_write hB6 hFr6 ⟨hB7', hFr7'⟩
-  have hD7 : z7.regs subDst = dst0 + (p4 ++ s5 ++ s6 ++ s7).length := by
-    rw [List.length_append, ← Nat.add_assoc]; exact hD7
-  obtain ⟨z8, hR8, hC8, hO8, hI8, hD8, hB8', hFr8'⟩ :=
-    emitMemStep (w := w) (xs := win.valsG) 4 5 (by decide) (by decide) z7 hC7 hO7 hI7 hD7
-      ((hFr7 _ (.inl (by omega))).trans hOut4)
-      ((hFr7 _ (.inl (by omega))).trans (hOut5.trans hLenVG.symm))
-      (fun i => (hFr7 _ (.inl (by have := i.isLt; omega))).trans (hValsG i)) hFit20 hFitOut
-      hFitValsG hFitArrG (hFit _ s8 (by simp only [List.length_append]; omega)) (by omega)
-  obtain ⟨hB8, hFr8⟩ := append_write hB7 hFr7 ⟨hB8', hFr8'⟩
-  set d8 := dst0 + (p4 ++ s5 ++ s6 ++ s7 ++ s8).length
-  have hD8 : z8.regs subDst = d8 := by
-    dsimp only [d8]; rw [List.length_append, ← Nat.add_assoc]; exact hD8
-  have hd8Len : d8 = dst0 + p4.length + s5.length + s6.length + s7.length + s8.length := by
-    simp only [d8, List.length_append, Nat.add_assoc]
+  have hLenTot := congrArg List.length hBinEq
+  simp only [List.length_append] at hLenTot
+  have hS0 : ∃ z0, ExecWithin w step0Prefix x z0 (CopyBits.ticks prefBits.length + 5) ∧
+      EmitState cfg0 out0 inp0 dst0 x.mem prefBits z0 := by
+    have hFit0 : Fits w (dst0 + prefBits.length) := hFitDst.of_le (by omega)
+    unfold step0Prefix copySub
+    wram_exec [hCfg, hDst, hCfg0, hCfg1]
+    wram_call (copyBits_exec_bits cfg.winConstPtr dst0 prefBits (hDisj := Or.inl hBelowPref))
+      renamed [hPrefMem, hFitPref, hFit0] with z0 ⟨⟨hd, bits, frame⟩, regs⟩
+    wram_simp *
+    exact ⟨le_rfl, bits, frame⟩
+  obtain ⟨z0, hR0, hE0⟩ := hS0
+  obtain ⟨z1, hR1, hE1⟩ := emitNatStep 0 (by decide) z0 hE0 hOut0 hBelowOut hFit20 hFitOut
+    hFitFirst (hFit _ _ (by omega))
+  obtain ⟨z2, hR2, hE2⟩ := emitNatStep 1 (by decide) z1 hE1 hOut1 hBelowOut hFit20 hFitOut
+    hFitCount (hFit _ _ (by simp only [List.length_append]; omega))
+  obtain ⟨z3, hR3, hE3⟩ := emitNatStep 2 (by decide) z2 hE2 hOut2 hBelowOut hFit20 hFitOut
+    (hFitBaseL.of_le (by omega)) (hFit _ _ (by simp only [List.length_append]; omega))
+  obtain ⟨z4, hR4, hE4⟩ := emitProgStep 2 3 (by decide) (by decide) z3 hE3 hOut2 hOut3 hBelowOut
+    hFit20 hFitOut hFitBaseL
+    (by rw [← hAddrsL]; exact hFit _ _ (by simp only [List.length_append]; omega))
+  rw [← hAddrsL] at hE4
+  obtain ⟨z5, hR5, hE5⟩ := emitMemStep (xs := win.valsL) 2 3 (by decide) (by decide) z4 hE4 hOut2
+    (hOut3.trans hLenVL.symm) hValsL hBelowOut hBelowVL hFit20 hFitOut hFitValsL hFitArrL
+    (hFit _ _ (by simp only [List.length_append]; omega))
+  obtain ⟨z6, hR6, hE6⟩ := emitNatStep 4 (by decide) z5 hE5 hOut4 hBelowOut hFit20 hFitOut
+    (hFitBaseG.of_le (by omega)) (hFit _ _ (by simp only [List.length_append]; omega))
+  obtain ⟨z7, hR7, hE7⟩ := emitProgStep 4 5 (by decide) (by decide) z6 hE6 hOut4 hOut5 hBelowOut
+    hFit20 hFitOut hFitBaseG
+    (by rw [← hAddrsG]; exact hFit _ _ (by simp only [List.length_append]; omega))
+  rw [← hAddrsG] at hE7
+  obtain ⟨z8, hR8, hE8⟩ := emitMemStep (xs := win.valsG) 4 5 (by decide) (by decide) z7 hE7 hOut4
+    (hOut5.trans hLenVG.symm) hValsG hBelowOut hBelowVG hFit20 hFitOut hFitValsG hFitArrG
+    (hFit _ _ (by simp only [List.length_append]; omega))
+  obtain ⟨hC8, hO8, hI8, hD8, hB8, hFr8⟩ := hE8
   have hS9 : ∃ z9, ExecWithin w step9Query z8 z9 (WriteEncListNatMem.ticks win.querySlice + 10) ∧
-      z9.regs subDst = d8 + s9.length ∧ MemBits z9.mem d8 s9 ∧
-      ∀ a, a < d8 ∨ d8 + s9.length ≤ a → z9.mem a = z8.mem a := by
-    have hQ8 : ∀ i : Fin win.querySlice.length,
-        z8.mem (cfg.mBase + qOff + i.val) = win.querySlice[i.val] :=
-      fun i => (hFr8 _ (.inl (by have := i.isLt; omega))).trans (hQuery i)
-    have hFit9 : Fits w (d8 + s9.length) := hFitDst.of_le (by omega)
+      EmitState cfg0 out0 inp0 dst0 x.mem (eFreeWindowParamsBin win) z9 := by
+    have hQ8 (i : Fin win.querySlice.length) :=
+      (hFr8 _ (.inl (by have := i.isLt; omega))).trans (hQuery i)
+    have hFit9 : Fits w (dst0 + _ + (encList encNat win.querySlice).length) :=
+      hFit _ _ (by simp only [List.length_append]; omega)
     unfold step9Query listSub
     wram_exec [hC8, hO8, (hFr8 _ (.inl (by omega))).trans hCfg19,
       (hFr8 _ (.inl (by omega))).trans hOut6, (hFr8 _ (.inl (by omega))).trans hOut7]
-    wram_call (WriteEncListNatMem.exec (cfg.mBase + qOff) d8 win.querySlice
+    wram_call (WriteEncListNatMem.exec (cfg.mBase + qOff) _ win.querySlice
         (hDisj := Or.inl (hBelowQ.trans (Nat.le_add_right _ _)))) renamed
       [hD8, hQ8, hFit9] with z9 ⟨⟨hd, bits, frame⟩, regs⟩
-    wram_simp *; exact ⟨le_rfl, rfl, bits, frame⟩
-  obtain ⟨z9, hR9, hD9, hB9', hFr9'⟩ := hS9
-  obtain ⟨hB9, hFr9⟩ := append_write hB8 hFr8 ⟨hB9', hFr9'⟩
-  have hP2 : ExecWithin w part2 z4 (z9.set dst (z9.regs subDst)) _ :=
-    hR5.seq (hR6.seq (hR7.seq (hR8.seq (hR9.seq ExecWithin.copy))))
-  refine ⟨z9.set dst (z9.regs subDst), (hP1.seq hP2).mono (by unfold ticks; omega), by
-      rw [Data.set_regs_self, hD9, hBinEq, hd8Len]
-      simp only [List.length_append]
-      omega,
-    by rw [hBinEq]; exact hB9, by rw [hBinEq]; exact hFr9⟩
+    refine ⟨by omega, hBinEq ▸ hE8.advance ?_ ?_ ?_ ?_ bits frame⟩
+    all_goals wram_simp *
+  obtain ⟨z9, hR9, _, _, _, hD9, hB9, hFr9⟩ := hS9
+  refine ⟨z9.set dst (z9.regs subDst),
+    ((hR0.seq (hR1.seq (hR2.seq (hR3.seq hR4)))).seq
+      (hR5.seq (hR6.seq (hR7.seq (hR8.seq (hR9.seq ExecWithin.copy)))))).mono
+      (by unfold ticks; omega),
+    by rw [Data.set_regs_self, hD9], hB9, hFr9⟩
 
 end EmitFreeWindow
 
@@ -1697,18 +1590,11 @@ theorem exec {w cfg0 out0 inp0 dst0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl
   dsimp only at hWinSpec
   obtain ⟨hW0, hW1, hW2, hW3, hW4, hW5, hW7⟩ := hWinSpec
   set qOff := cfg.queryOffset argTbl gateTbl ℓ
-  obtain ⟨y1, hR1, hCfg1, hOut1, hmO0, hmO1, hmO2, hmO3, hmO4, hmO5, hmO6, hmO7, hFr1⟩ :=
-    ComputeWindowRanges.exec (x.comap embComp) hCfg hOut hEll hCfgMem hTwoPow hNPos hArgLen
-      hGateLen hArgMem hGateMem hDisjCfgOut hDisjArgOut hDisjGateOut hFitComp hFitN
-  let z1 := y1.extend embComp x
-  have hRun1 : ExecWithin w (ComputeWindowRanges.code.rename embComp) x z1
-      (ComputeWindowRanges.ticks cfg.dSub1) := hR1.rename (Fin.castLE_injective _)
-  have hZ1Cfg : z1.regs cfgBase = cfg0 :=
-    (extend_castLE_apply _ y1 x ComputeWindowRanges.cfgBase).trans hCfg1
-  have hZ1Out : z1.regs outFrame = out0 :=
-    (extend_castLE_apply _ y1 x ComputeWindowRanges.outFrame).trans hOut1
-  have hZ1Dst : z1.regs dstSave = dst0 := (extend_castLE_ge _ y1 x dstSave (by decide)).trans hDst
-  have hZ1Inp : z1.regs inpSave = inp0 := (extend_castLE_ge _ y1 x inpSave (by decide)).trans hInp
+  unfold code embComp embEmit
+  wram_call (ComputeWindowRanges.exec (w := w) (cfg := cfg) (argTbl := argTbl) (gateTbl := gateTbl))
+    renamed [hCfg, hOut, hEll, hCfgMem, hTwoPow, hNPos, hArgLen, hGateLen, hArgMem, hGateMem,
+      hDisjCfgOut, hDisjArgOut, hDisjGateOut, hFitComp, hFitN]
+    with z1 ⟨⟨hCfg1, hOut1, hmO0, hmO1, hmO2, hmO3, hmO4, hmO5, hmO6, hmO7, hFr1⟩, regs1⟩
   have read {ptr len : ℕ} (disj : ptr + len ≤ out0 ∨ out0 + 8 ≤ ptr) (i : Fin len) :
       z1.mem (ptr + i.val) = x.mem (ptr + i.val) := hFr1 _ (by omega)
   have hCfgZ1 (i : Fin 20) := (read hDisjCfgOut i).trans (hCfgMem i)
@@ -1717,32 +1603,21 @@ theorem exec {w cfg0 out0 inp0 dst0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl
     rw [hW1]; dsimp only [computeRangesSpec]
     exact ((Nat.sub_le ..).trans (Nat.min_le_left ..)).trans
       ((Nat.le_add_right ..).trans (Nat.le_add_right ..)))
-  have hStep2 : ∃ y, ExecWithin w
-      (.seq (ram_exact[ell ← dstSave; inpTmp ← inpSave])
-        (.seq (EmitFreeWindow.code.rename embEmit) ram_exact[dstSave ← ell])) z1 y
-      (EmitFreeWindow.ticks prefBits.length win + 3) ∧
-      y.regs dstSave = dst0 + (eFreeWindowParamsBin win).length ∧
-      MemBits y.mem dst0 (eFreeWindowParamsBin win) ∧
-      (∀ a, a < dst0 ∨ dst0 + (eFreeWindowParamsBin win).length ≤ a → y.mem a = z1.mem a) := by
-    unfold embEmit
-    wram_exec [hZ1Cfg, hZ1Out, hZ1Dst, hZ1Inp]
-    wram_call (EmitFreeWindow.exec (w := w) (cfg := cfg) (prefBits := prefBits) (win := win)
-        (qOff := qOff) (cfg0 := cfg0) (out0 := out0) (inp0 := inp0) (dst0 := dst0)) renamed
-      [hCfgZ1 0, (hCfgZ1 1).trans hPrefLen, hCfgZ1 19,
-        fun i => (read hDisjPrefOut i).trans (hPrefMem i),
-        hmO0.trans hW0.symm, hmO1.trans hW1.symm, hmO2.trans hW2.symm, hmO3.trans hW3.symm,
-        hmO4.trans hW4.symm, hmO5.trans hW5.symm, hmO6, hmO7.trans hW7.symm,
-        fun i => (read hDisjVLOut i).trans (hValsL i),
-        fun i => (read hDisjVGOut i).trans (hValsG i),
-        fun i => (read hDisjQOut i).trans (hQuery i),
-        hFitComp.fit24.of_le (by decide : 20 ≤ 24), hFitComp.fitCfg, hFitComp.fitOut]
-      with z3 ⟨⟨hDy3, hBits3, hFr3⟩, regs3⟩
-    wram_exec [regs3, hDy3]
-    wram_simp *
-    exact ⟨hBits3, hFr3⟩
-  obtain ⟨y, hR2, hDy, hBits, hFr2⟩ := hStep2
-  exact ⟨y, (hRun1.seq hR2).mono (by unfold ticks; omega), hDy, hBits,
-    fun a haOut haDst => (hFr2 a haDst).trans (hFr1 a haOut)⟩
+  wram_exec [regs1, hCfg1, hOut1, hDst, hInp]
+  wram_call (EmitFreeWindow.exec (w := w) (cfg := cfg) (prefBits := prefBits) (win := win)
+      (qOff := qOff) (cfg0 := cfg0) (out0 := out0) (inp0 := inp0) (dst0 := dst0)) renamed
+    [hCfgZ1 0, (hCfgZ1 1).trans hPrefLen, hCfgZ1 19,
+      fun i => (read hDisjPrefOut i).trans (hPrefMem i),
+      hmO0.trans hW0.symm, hmO1.trans hW1.symm, hmO2.trans hW2.symm, hmO3.trans hW3.symm,
+      hmO4.trans hW4.symm, hmO5.trans hW5.symm, hmO6, hmO7.trans hW7.symm,
+      fun i => (read hDisjVLOut i).trans (hValsL i),
+      fun i => (read hDisjVGOut i).trans (hValsG i),
+      fun i => (read hDisjQOut i).trans (hQuery i),
+      hFitComp.fit24.of_le (by decide : 20 ≤ 24), hFitComp.fitCfg, hFitComp.fitOut]
+    with z3 ⟨⟨hDy3, hBits3, hFr3⟩, regs3⟩
+  wram_exec [regs3, hDy3]
+  wram_simp [ticks]
+  exact ⟨by omega, hBits3, fun a haOut haDst => (hFr3 a haDst).trans (hFr1 a haOut)⟩
 
 end WriteFreeWindow
 

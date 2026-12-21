@@ -294,6 +294,30 @@ theorem augExterior_output_none_iff {r : ℕ} (w n t : ℕ) (s : Registers r)
   repeat' apply And.intro
   all_goals intro i; omega
 
+private def finAppendNoneEquiv {m n : ℕ} (f : Fin m → Option Bool) (g : Fin n → Option Bool) :
+    {i : Fin m // f i = none} ⊕ {j : Fin n // g j = none} ≃
+      {k : Fin (m + n) // Fin.append f g k = none} where
+  toFun
+    | .inl ⟨i, hi⟩ => ⟨Fin.castAdd n i, by simpa using hi⟩
+    | .inr ⟨j, hj⟩ => ⟨Fin.natAdd m j, by simpa using hj⟩
+  invFun := fun ⟨k, hk⟩ =>
+    if h : k.val < m then
+      .inl ⟨⟨k.val, h⟩, by
+        rw [show k = Fin.castAdd n ⟨k.val, h⟩ from Fin.ext rfl] at hk
+        simpa using hk⟩
+    else
+      .inr ⟨⟨k.val - m, by omega⟩, by
+        rw [show k = Fin.natAdd m ⟨k.val - m, by omega⟩ from Fin.ext (by dsimp; omega)] at hk
+        simpa using hk⟩
+  left_inv
+    | .inl ⟨i, _⟩ => by simp [i.isLt]
+    | .inr ⟨j, _⟩ => by simp [Nat.not_lt.mpr (Nat.le_add_right m j.val)]
+  right_inv := fun ⟨k, _⟩ => by
+    dsimp only
+    split_ifs with h
+    · rfl
+    · exact Subtype.ext (Fin.ext (by dsimp; omega))
+
 /-- Computable bijection from `Fin (augFreeInputCount ...)` to the free inputs of the augmented
 exterior spec. -/
 def augmentedFreeInputEquiv {r : ℕ} (w n t : ℕ) (s : Registers r) (ht : 1 ≤ t) :
@@ -307,84 +331,12 @@ def augmentedFreeInputEquiv {r : ℕ} (w n t : ℕ) (s : Registers r) (ht : 1 �
   have hk2 : 1 ≤ k2 := by dsimp only [k2]; unfold busWidth; omega
   let e1 := clockFreeInputEquiv ht hk1 (initialRow k1 s) (S := W + 1)
   let e2 := clockFreeInputEquiv hu hk2 (initialRow k2 (writerInitial r W n t)) (S := W + 1)
-  let spec := augmentedExteriorSpec w n t s
-  let w1 := clockWidth (rowWidth r k1) (W + 1) t
-  let w2 := clockWidth (rowWidth 40 k2) (W + 1) u
-  let b := StreamPipeline.bitCount W n t
-  have hsum := augExterior_input_none_iff w n t s
-  let c1 := clockFreeInputCount r k1 (W + 1) t
-  let c2 := clockFreeInputCount 40 k2 (W + 1) u
-  have hcnt : augFreeInputCount r W n t s.pc = c1 + c2 + b := rfl
-  let toF : Fin (augFreeInputCount r W n t s.pc) → spec.FreeInput := fun idx =>
-    if h1 : idx.val < c1 then
-      let q := e1 ⟨idx.val, h1⟩
-      ⟨Fin.castAdd b (Fin.castAdd w2 q.val), (hsum _).mpr (Or.inl ⟨q.val, rfl, q.property⟩)⟩
-    else if h2 : idx.val < c1 + c2 then
-      let q := e2 ⟨idx.val - c1, by omega⟩
-      ⟨Fin.castAdd b (Fin.natAdd w1 q.val),
-        (hsum _).mpr (Or.inr (Or.inl ⟨q.val, rfl, q.property⟩))⟩
-    else
-      let q : Fin b := ⟨idx.val - (c1 + c2), by have : idx.val < c1 + c2 + b := idx.isLt; omega⟩
-      ⟨Fin.natAdd (w1 + w2) q, (hsum _).mpr (Or.inr (Or.inr ⟨q, rfl⟩))⟩
-  let invF : spec.FreeInput → Fin (augFreeInputCount r W n t s.pc) := fun ⟨x, hx⟩ =>
-    if h1 : x.val < w1 then
-      let i : Fin w1 := ⟨x.val, h1⟩
-      have hi : clockInputPins (W + 1) t (initialRow k1 s) i = none := by
-        rw [show x = Fin.castAdd b (Fin.castAdd w2 i) from Fin.ext rfl] at hx
-        dsimp only [spec, augmentedExteriorSpec] at hx
-        exact (Fin.append_left _ _ i).symm.trans
-          ((Fin.append_left _ _ (Fin.castAdd w2 i)).symm.trans hx)
-      let q := e1.symm ⟨i, hi⟩
-      ⟨q.val, by rw [hcnt]; have := q.isLt; omega⟩
-    else if h2 : x.val < w1 + w2 then
-      let i : Fin w2 := ⟨x.val - w1, by omega⟩
-      have hi : clockInputPins (W + 1) u (initialRow k2 (writerInitial r W n t)) i = none := by
-        rw [show x = Fin.castAdd b (Fin.natAdd w1 i) from Fin.ext (by
-          change x.val = w1 + (x.val - w1); omega)] at hx
-        dsimp only [spec, augmentedExteriorSpec] at hx
-        exact (Fin.append_right _ _ i).symm.trans
-          ((Fin.append_left _ _ (Fin.natAdd w1 i)).symm.trans hx)
-      let q := e2.symm ⟨i, hi⟩
-      ⟨c1 + q.val, by rw [hcnt]; have := q.isLt; omega⟩
-    else
-      ⟨c1 + c2 + (x.val - (w1 + w2)), by rw [hcnt]; have : x.val < (w1 + w2) + b := x.isLt; omega⟩
-  have left : Function.LeftInverse invF toF := fun idx => Fin.ext <| by
-    dsimp only [toF]
-    split_ifs with h1 h2 <;> dsimp only [invF]
-    · have hlt : (e1 ⟨idx.val, h1⟩).val.val < w1 := (e1 ⟨idx.val, h1⟩).val.isLt
-      simp only [Fin.val_castAdd, hlt, ↓reduceDIte]
-      have : (⟨⟨(e1 ⟨idx.val, h1⟩).val.val, hlt⟩, _⟩ :
-          {i : Fin w1 // clockInputPins (W + 1) t (initialRow k1 s) i = none}) =
-          e1 ⟨idx.val, h1⟩ := Subtype.ext rfl
-      rw [this, Equiv.symm_apply_apply]
-    · have hj2 : idx.val - c1 < c2 := by omega
-      have hlt := (e2 ⟨idx.val - c1, hj2⟩).val.isLt
-      simp only [Fin.val_castAdd, Fin.val_natAdd, Nat.not_lt.mpr (Nat.le_add_right w1 _),
-        show w1 + (e2 ⟨idx.val - c1, hj2⟩).val.val < w1 + w2 by omega, ↓reduceDIte]
-      have : ∀ h1' h2', (⟨⟨w1 + (e2 ⟨idx.val - c1, hj2⟩).val.val - w1, h1'⟩, h2'⟩ :
-          {i : Fin w2 // clockInputPins (W + 1) u (initialRow k2 (writerInitial r W n t)) i =
-            none}) = e2 ⟨idx.val - c1, hj2⟩ :=
-        fun _ _ => Subtype.ext (Fin.ext (Nat.add_sub_cancel_left ..))
-      rw [this, Equiv.symm_apply_apply]; dsimp only; omega
-    · simp only [Fin.val_natAdd, show ¬ w1 + w2 + (idx.val - (c1 + c2)) < w1 by omega,
-        show ¬ w1 + w2 + (idx.val - (c1 + c2)) < w1 + w2 by omega, ↓reduceDIte]; omega
-  refine ⟨toF, invF, left, fun ⟨x, hx⟩ => ?_⟩
-  suffices ∃ a, toF a = ⟨x, hx⟩ by obtain ⟨a, ha⟩ := this; rw [← ha, left]
-  rcases (hsum x).mp hx with ⟨i, rfl, hi⟩ | ⟨i, rfl, hi⟩ | ⟨i, rfl⟩
-  · refine ⟨Fin.castAdd b (Fin.castAdd c2 (e1.symm ⟨i, hi⟩)), Subtype.ext ?_⟩
-    simp only [toF, Fin.val_castAdd,
-      show (e1.symm ⟨i, hi⟩).val < c1 from (e1.symm ⟨i, hi⟩).isLt, ↓reduceDIte]
-    exact congrArg (fun q => Fin.castAdd b (Fin.castAdd w2 q.val)) (e1.apply_symm_apply ⟨i, hi⟩)
-  · refine ⟨Fin.castAdd b (Fin.natAdd c1 (e2.symm ⟨i, hi⟩)), Subtype.ext ?_⟩
-    simp only [toF, Fin.val_castAdd, Fin.val_natAdd,
-      show ¬ c1 + (e2.symm ⟨i, hi⟩).val < c1 by omega,
-      show c1 + (e2.symm ⟨i, hi⟩).val < c1 + c2 from
-        Nat.add_lt_add_left (e2.symm ⟨i, hi⟩).isLt c1,
-      ↓reduceDIte, Nat.add_sub_cancel_left]
-    exact congrArg (fun q => Fin.castAdd b (Fin.natAdd w1 q.val)) (e2.apply_symm_apply ⟨i, hi⟩)
-  · refine ⟨Fin.natAdd (c1 + c2) i, Subtype.ext ?_⟩
-    simp only [toF, Fin.val_natAdd, show ¬ c1 + c2 + i.val < c1 by omega,
-      show ¬ c1 + c2 + i.val < c1 + c2 by omega, ↓reduceDIte, Nat.add_sub_cancel_left]; rfl
+  let e3 : Fin (StreamPipeline.bitCount W n t) ≃
+      {j : Fin (StreamPipeline.bitCount W n t) // (fun _ => (none : Option Bool)) j = none} :=
+    ⟨fun j => ⟨j, rfl⟩, Subtype.val, fun _ => rfl, fun _ => rfl⟩
+  exact (finSumFinEquiv.symm.trans (Equiv.sumCongr (finSumFinEquiv.symm.trans
+    ((Equiv.sumCongr e1 e2).trans (finAppendNoneEquiv _ _))) e3)).trans
+    (finAppendNoneEquiv _ _)
 
 /-- Pointwise value formula for `augmentedFreeInputEquiv`. -/
 theorem augmentedFreeInputEquiv_val {r : ℕ} (w n t : ℕ) (s : Registers r) (ht : 1 ≤ t)
@@ -393,8 +345,28 @@ theorem augmentedFreeInputEquiv_val {r : ℕ} (w n t : ℕ) (s : Registers r) (h
       augFreeInputAt r (w + 1) n t s.pc idx.val := by
   unfold augmentedFreeInputEquiv augFreeInputAt
   dsimp only
-  rw [Equiv.coe_fn_mk]
-  split_ifs <;> rfl
+  set W := w + 1
+  set k1 := busWidth r W s.pc t
+  set u := writerTicks W n t
+  set k2 := busWidth 40 W 0 u
+  set c1 := clockFreeInputCount r k1 (W + 1) t
+  set c2 := clockFreeInputCount 40 k2 (W + 1) u
+  set b := StreamPipeline.bitCount W n t
+  split_ifs with h1 h2
+  · have h12 : idx.val < c1 + c2 := by omega
+    rw [show idx = Fin.castAdd b (Fin.castAdd c2 ⟨idx.val, h1⟩) from Fin.ext rfl,
+      finSumFinEquiv_symm_apply_castAdd]
+    simp [finAppendNoneEquiv, finSumFinEquiv_symm_apply_castAdd]
+  · have h12 : idx.val < c1 + c2 := h2
+    rw [show idx = Fin.castAdd b (Fin.natAdd c1 ⟨idx.val - c1, by omega⟩) from
+        Fin.ext (by dsimp; omega),
+      finSumFinEquiv_symm_apply_castAdd]
+    simp [finAppendNoneEquiv, finSumFinEquiv_symm_apply_natAdd]
+  · rw [show idx = Fin.natAdd (c1 + c2) ⟨idx.val - (c1 + c2), Nat.sub_lt_left_of_lt_add
+        (Nat.le_of_not_lt h2) idx.isLt⟩ from
+        Fin.ext (Nat.add_sub_of_le (Nat.le_of_not_lt h2)).symm,
+      finSumFinEquiv_symm_apply_natAdd]
+    rfl
 
 /-- Computable bijection from `Fin (augFreeOutputCount ...)` to the free outputs of the augmented
 exterior spec. -/
@@ -443,12 +415,6 @@ def augmentedSiteEquiv {r : ℕ} (w n t : ℕ) (s : Registers r) (Csize : ℕ) (
     Fin (augFreeSiteCount r W n t s.pc Csize) ≃
       (augmentedExteriorSpec w n t s).Site (inputs + Csize) := by
   dsimp only
-  let W := w + 1
-  let inputs :=
-    clockWidth (rowWidth r (busWidth r W s.pc t)) (W + 1) t +
-    clockWidth (rowWidth 40 (busWidth 40 W 0 (writerTicks W n t))) (W + 1)
-      (writerTicks W n t) +
-    StreamPipeline.bitCount W n t
   let eIn := augmentedFreeInputEquiv w n t s ht
   let eOut := augmentedFreeOutputEquiv w n t s
   exact
@@ -707,16 +673,13 @@ theorem processorSlotPrefixBit_eq (program : Desc) (n col : ℕ) :
       2 * Jobs.headerWidth n + 2 * n.sqrt + 2 * (n / 8) + 3 := by
     simp [processorChunkInput, eChunkInput_apply, encUnary_apply, encBits_apply]; omega
   rw [getElem?_append_getD]
-  by_cases h1 : col < (Encoding.delimit (eDesc program)).length
-  · rw [ite_eq_left h1, ite_eq_left h1, List.getD_eq_getElem?_getD]
-  · rw [ite_eq_right h1, ite_eq_right h1, getElem?_doubled, hcLen]
-    by_cases h2 : (col - (Encoding.delimit (eDesc program)).length) / 2 <
-        2 * Jobs.headerWidth n + 2 * n.sqrt + 2 * (n / 8) + 3
-    · rw [ite_eq_left h2, ite_eq_left h2]
-      by_cases h3 : (col - (Encoding.delimit (eDesc program)).length) % 2 = 0
-      · rw [ite_eq_left h3, ite_eq_left h3]; rfl
-      · rw [ite_eq_right h3, ite_eq_right h3, chunkInputPrefixBit_eq]
-    · rw [ite_eq_right h2, ite_eq_right h2]; rfl
+  split_ifs with h1 h2 h3
+  · rw [List.getD_eq_getElem?_getD]
+  · rw [getElem?_doubled, hcLen, ite_eq_left h2, ite_eq_left h3]
+    rfl
+  · rw [getElem?_doubled, hcLen, ite_eq_left h2, ite_eq_right h3, chunkInputPrefixBit_eq]
+  · rw [getElem?_doubled, hcLen, ite_eq_right h2]
+    rfl
 
 /-- Closed-form literal bit for a processor row of `rectangleDiagram` at column `col`. -/
 def processorRowLiteral (program : Desc) (n col : ℕ) : Bool :=
