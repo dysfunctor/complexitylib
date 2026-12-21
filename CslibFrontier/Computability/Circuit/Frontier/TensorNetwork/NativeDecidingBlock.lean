@@ -84,6 +84,7 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
       have init : x = NativeOrdered.banks head rest := by
         dsimp only [head]
         rw [interior_state]
+        dsimp only [x, args, NativeOrdered.banks, rest, nodes, d, tail]
         rfl
       have allFit : (NativeOrdered.banks head rest).Bounded w := init ▸ fit
       choose term same ord lay gridTerm rows using terms
@@ -127,9 +128,11 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
         obtain ⟨rows, childTapes, ws, rs, retained⟩ := success ⟨k, v⟩ yes
         have allRows := (((PayloadCodec.ofIndex idx).append codecs).correct ⟨k, v⟩ _).mp yes
         have stored : StoredGrid S (place k) N (ch k).term c mem :=
-          ⟨input.guessesEnd, (ch k).grid, fun row e => ((ch k).physical row).2 e |>.trans
-            (congrFun (by simpa only [Fin.append_left] using congrFun allRows (Fin.castAdd _ row))
-              (supplyOrder.symm e))⟩
+          ⟨input.guessesEnd, (ch k).grid, fun row e => by
+            have h := congrFun allRows (Fin.castAdd _ row)
+            change Fin.append _ _ (Fin.castAdd _ row) = _ at h
+            rw [Fin.append_left] at h
+            exact ((ch k).physical row).2 e |>.trans (congrFun h (supplyOrder.symm e))⟩
         have graph : GraphInput c (place k) N mem :=
           ⟨input.allocated, holds_other _ input.holds, input.widthEnd, input.widthAt⟩
         exact ⟨ws, rs, (ch k).term, (ch k).ordered, (ch k).selected, stored.of_frame frame,

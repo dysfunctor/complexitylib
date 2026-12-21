@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflySlotDirection
 public import CslibFrontier.Computability.WordRAM.Call
 public import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Native scan of the four physical butterfly ports
@@ -109,9 +109,7 @@ private theorem side_exec {w : ℕ} {L : Layout} (V : Valid L w) (prev : Bool)
     ∃ y, ExecWithin w (SlotDirection.code.rename (bank prev)) x y 15 ∧
       y.mem = x.mem ∧ y.regs (if prev then 13 else 11) = (selected L prev (x.regs 0)).toNat := by
   have hp : (x.comap (bank prev)).regs 5 = (if prev then L.previous else L.cursor) := by
-    cases prev
-    · exact ready_reg H 5
-    · exact ready_reg H 12
+    cases prev <;> exact ready_reg H _
   obtain ⟨y, he, hm, hs⟩ := SlotDirection.exec (w := w) (i := x.regs 0) (x.comap (bank prev)) rfl
     (ready_reg H 1) (ready_reg H 2) (ready_reg H 3) (ready_reg H 4) hp (ready_reg H 6) V.width
     V.size V.depth (V.slots.of_le hi.le) (V.offset prev)
@@ -151,26 +149,20 @@ private theorem fetch_exec {w : ℕ} (choice on off dst : Fin 25) (x : Data 25) 
 def reads : Code .exact 25 :=
   .seq (fetch 11 16 15 21) (.seq (fetch 11 15 16 22) (fetch 13 18 17 23))
 
-private theorem bit_fits {L : Layout} {w : ℕ} (V : Valid L w) (b : Bool) :
-    Fits w b.toNat := by
-  cases b
-  · exact fits_zero w
-  · exact (V.offset false).of_le (by have := V.depth; simp only [Bool.toNat_true]; omega)
-
-private theorem ready_set {L : Layout} {x : Data 25} (H : Ready L x) {dst : Fin 25} (v : ℕ)
-    (hd : ¬ fixed dst := by decide) : Ready L (x.set dst v) := fun j hj => by
-  simp only [Data.set, Function.update_of_ne (show j ≠ dst from fun e => hd (e ▸ hj)), H j hj]
-
 private theorem fetch_bit {w i : ℕ} {L : Layout} (V : Valid L w) (choice on off dst : Fin 25)
-    (x : Data 25) (H : Ready L x) (base : Bool → ℕ) (bits : Bool → Bool) (b : Bool)
+    (x : Data 25) (h24 : x.regs 24 = 0) (base : Bool → ℕ) (bits : Bool → Bool) (b : Bool)
     (hd : dst ≠ 0 := by decide) (hb : x.regs choice = b.toNat) (h0 : x.regs 0 = i)
     (hn : x.regs on = base true) (hf : x.regs off = base false)
     (hm : ∀ a, x.mem (base a + i) = (bits a).toNat) (ha : ∀ a, Fits w (base a + i)) :
     ExecWithin w (fetch choice on off dst) x (x.set dst (bits b).toNat) 5 := by
   have addr : x.regs (if b then on else off) + x.regs 0 = base b + i := by
     cases b <;> simp [hn, hf, h0]
-  simpa only [addr, hm] using fetch_exec choice on off dst x b hd (ready_reg H 24) hb
-    (addr ▸ ha b) ((addr ▸ hm b).symm ▸ bit_fits V _)
+  have hbit : Fits w (bits b).toNat :=
+    (V.offset false).of_le (by
+      have := V.depth
+      cases bits b <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega)
+  simpa only [addr, hm] using fetch_exec choice on off dst x b hd h24 hb
+    (addr ▸ ha b) ((addr ▸ hm b).symm ▸ hbit)
 
 private theorem reads_exec {w i : ℕ} {L : Layout} (V : Valid L w) (x : Data 25)
     (H : Ready L x) (h0 : x.regs 0 = i) (hi : i < L.slots)
@@ -181,17 +173,20 @@ private theorem reads_exec {w i : ℕ} {L : Layout} (V : Valid L w) (x : Data 25
     ExecWithin w reads x y 15 := by
   have ao (b) := (V.outAddr b).of_le (Nat.add_le_add_left hi.le _)
   have ai (b) := (V.incAddr b).of_le (Nat.add_le_add_left hi.le _)
-  let y := x.set 21 (out c).toNat
-  let z := y.set 22 (out (!c)).toNat
-  have Hy : Ready L y := ready_set H _
-  have Hz : Ready L z := ready_set Hy _
-  exact (fetch_bit V 11 16 15 21 x H L.outBase out c (by decide) h11 h0
+  have ry (k : Fin 25) (hk : k ≠ 21 := by decide) : (x.set 21 (out c).toNat).regs k = x.regs k :=
+    Function.update_of_ne hk ..
+  have rz (k : Fin 25) (hk : k ≠ 22 := by decide) (hk' : k ≠ 21 := by decide) :
+      ((x.set 21 (out c).toNat).set 22 (out (!c)).toNat).regs k = x.regs k :=
+    (Function.update_of_ne hk ..).trans (ry k hk')
+  exact (fetch_bit V 11 16 15 21 x (ready_reg H 24) L.outBase out c (by decide) h11 h0
       (ready_reg H 16) (ready_reg H 15) ho ao).seq <|
-    (fetch_bit V 11 15 16 22 y Hy (fun b => L.outBase (!b)) (fun b => out (!b)) c (by decide)
-      (by simpa [y] using h11) (by simpa [y] using h0) (ready_reg Hy 15) (ready_reg Hy 16)
+    (fetch_bit V 11 15 16 22 _ ((ry 24).trans (ready_reg H 24)) (fun b => L.outBase (!b))
+      (fun b => out (!b)) c (by decide) ((ry 11).trans h11) ((ry 0).trans h0)
+      ((ry 15).trans (ready_reg H 15)) ((ry 16).trans (ready_reg H 16))
       (fun b => ho (!b)) (fun b => ao (!b))).seq
-    (fetch_bit V 13 18 17 23 z Hz L.incBase inc p (by decide) (by simpa [z, y] using h13)
-      (by simpa [z, y] using h0) (ready_reg Hz 18) (ready_reg Hz 17) hin ai)
+    (fetch_bit V 13 18 17 23 _ ((rz 24).trans (ready_reg H 24)) L.incBase inc p (by decide)
+      ((rz 13).trans h13) ((rz 0).trans h0) ((rz 18).trans (ready_reg H 18))
+      ((rz 17).trans (ready_reg H 17)) hin ai)
 
 /-- Clear the accumulated verdict for an occupied padding slot or a failed relay equality. -/
 def compare : Code .exact 25 :=
@@ -244,27 +239,30 @@ private theorem step {L : Layout} {w : ℕ} (V : Valid L w) (x : Data 25) (H : R
     (hn : ∀ b, x.mem (L.incBase b + i) = (inc b i).toNat) :
     ∃ y, ExecWithin w body x y 53 ∧ Ready L y ∧ y.mem = x.mem ∧
       y.regs 19 = (a && slot L out inc i).toNat ∧ y.regs 0 = i + 1 := by
+  apply WP.exists_execWithin
+  unfold body
+  wram_call (sides_exec V x H (h0 ▸ hi)) with s ⟨sm, sc, sp⟩
+  rw [h0] at sc sp
   let c := selected L false i
   let p := selected L true i
-  obtain ⟨s, hs, sm, sc, sp⟩ := sides_exec V x H (h0 ▸ hi)
-  have s0 : s.regs 0 = i := (hs.regs_eq (by decide)).trans h0
-  have s19 : s.regs 19 = a.toNat := (hs.regs_eq (by decide)).trans hv
-  rw [h0] at sc sp
+  have sH := ready_of_run H ‹ExecWithin w sides x s 30› (by decide)
   let r := ((s.set 21 (out c i).toNat).set 22 (out (!c) i).toNat).set 23 (inc p i).toNat
   have hr : ExecWithin w reads s r 15 :=
-    reads_exec V s (ready_of_run H hs (by decide)) s0 hi (fun b => out b i) (fun b => inc b i)
+    reads_exec V s sH (by regs_frame) hi (fun b => out b i) (fun b => inc b i)
       (by simpa only [sm] using ho) (by simpa only [sm] using hn) c p sc sp
-  have rH := ready_of_run H (hs.seq hr) (by decide)
-  obtain ⟨z, hz, zm, zv⟩ := compare_exec r a (out (!c) i) (out c i) (inc p i)
-    (by simpa [r] using s19) (by simp [r]) (by simp [r]) (by simp [r])
-    (show r.regs 5 = L.cursor from ready_reg rH 5) (ready_reg rH 24) (w := w)
-  have z0 : z.regs 0 = i := (hz.regs_eq (by decide)).trans (by simpa [r] using s0)
-  have z1 : z.regs 20 = 1 := ready_reg (ready_of_run rH hz (by decide)) 20
-  have adv : ExecWithin w (.op (.exactBin .add 0 0 20)) z (z.set 0 (i + 1)) 1 :=
-    WP.execWithin (by wram_exec [z0, z1, V.slots.of_le hi]; rfl)
-  have run : ExecWithin w body x (z.set 0 (i + 1)) 53 := hs.seq (hr.seq (hz.seq adv))
-  exact ⟨_, run, ready_of_run H run (by decide), zm.trans sm,
-    by simpa [slot, acceptsBit, c, p] using zv, by simp⟩
+  wram_call hr
+  have hc := compare_exec (w := w) (k := L.cursor) r a (out (!c) i) (out c i) (inc p i)
+    (by simp [r, (‹ExecWithin w sides x s 30›.regs_eq (by decide)).trans hv])
+    (by simp [r]) (by simp [r]) (by simp [r])
+    (by simp [r, show s.regs 5 = L.cursor from ready_reg sH 5])
+    (by simp [r, show s.regs 24 = 0 from ready_reg sH 24])
+  wram_call hc with z ⟨zm, zv⟩
+  wram_exec * [V.slots.of_le hi, show x.regs 20 = 1 from ready_reg H 20]
+  refine ⟨fun j hj => by
+      have hne : j ≠ 0 := fun e => (by decide : ¬ fixed 0) (e ▸ hj)
+      wram_simp [hne, ready_of_run (ready_of_run sH hr (by decide))
+        ‹ExecWithin w compare r z 7› (by decide) j hj],
+    zm.trans sm, by wram_simp [slot, acceptsBit, c, p, zv], by wram_simp⟩
 
 /-- The native loop returns one exactly when every scalar slot check holds. The bound
 includes the loop decisions and all three loads per slot, from arbitrary exterior memory. -/

@@ -188,9 +188,11 @@ theorem exec {w slotBase descBase ordBase dst : ℕ} (outgoing : Bool)
         show b.regs one = 1 from (config one (.inl (by decide))).trans (cfg one (by decide)),
         show b.regs target = dst from
           (config target (.inl (by decide))).trans (cfg target (by decide)),
-        show b.regs key = (keyOf i).val from bKey, bOld]
-      refine ⟨rfl, ?_⟩
-      rw [Nat.mul_comm i.val 2, show b.mem = z.mem from bOld]
+        show b.regs key = (keyOf i).val from bKey]
+      exact ⟨rfl, by
+        rw [Nat.mul_comm i.val 2]
+        exact congrArg (fun m => Function.update (Function.update m (dst + 2 * i.val)
+          (keyOf i).val) (dst + 2 * i.val + 1) i.val) bOld⟩
     have all := run.seq (bRun.seq write)
     exact ⟨y, all, idx, fun k hk => (all.regs_eq (Code.preserves_of_preservesAllPred
       (P := static) (by decide) k hk)).trans (cfg k hk), mem'⟩

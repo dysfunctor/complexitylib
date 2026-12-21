@@ -937,27 +937,23 @@ theorem compileBlocksLeafAt_length_le :
       prog.length + blocksMaxRegCount T := by
   induction sel generalizing p prog with
   | @nil n' A' input' tape' =>
-    have h1 : (compileBlocksLeafAt T v e (SelectedBlocks.nil (valid := v) input' tape') old ord x
-        qMap p prog).2.length = prog.length + (T.degree + T.degree) + 1 :=
-      (compileIdentityLeaf_length ..).trans (congrArg (· + 1) (emitFinRegs_length ..))
     have h2 : T.degree + T.degree + 1 ≤ blocksMaxRegCount T := le_max_right ..
-    exact h1.le.trans (by omega)
+    exact ((compileIdentityLeaf_length ..).trans
+      (congrArg (· + 1) (emitFinRegs_length ..))).le.trans (by omega)
   | @cons k n L_lvl A F block rest _ _ _ _ choice words shrinking later ih =>
     rcases p with _ | ⟨_ | i, q⟩
     · rw [compileBlocksLeafAt_cons_nil]; exact Nat.le_add_right ..
     · cases k with
       | zero =>
-        have h1 : (compileBlocksLeafAt T v e (SelectedBlocks.cons choice words shrinking later)
-            old ord x qMap (0 :: q) prog).2.length =
-            prog.length + RefreshNumbering.refreshRecvRegCount T.port T.degree + 1 :=
-          (compileIdentityLeaf_length ..).trans
-            (congrArg (· + 1) (RefreshNumbering.emitRefreshRecvRegs_length ..))
         have h2 : RefreshNumbering.refreshRecvRegCount T.port T.degree + 1 ≤
-            RefreshNumbering.refreshLeafRegCount T.port T.degree + 1 := by
-          unfold RefreshNumbering.refreshLeafRegCount; omega
+            RefreshNumbering.refreshLeafRegCount T.port T.degree + 1 :=
+          Nat.succ_le_succ (Nat.le_add_left ..)
         have h3 : RefreshNumbering.refreshLeafRegCount T.port T.degree + 1 ≤
             blocksMaxRegCount T := (le_max_right ..).trans (le_max_left ..)
-        exact h1.le.trans (by omega)
+        exact ((compileIdentityLeaf_length ..).trans
+          (congrArg (· + 1) (RefreshNumbering.emitRefreshRecvRegs_length ..))).le.trans (by
+            change prog.length + RefreshNumbering.refreshRecvRegCount T.port T.degree + 1 ≤ _
+            omega)
       | succ _ => rw [compileBlocksLeafAt_cons_zero_succ]; exact ih ..
     · rw [compileBlocksLeafAt_cons_succ]; unfold ScalarIndex.withBank
       split
@@ -1178,18 +1174,14 @@ theorem compileBlocksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Fintyp
       erw [← hmatch.owners mid_v, dite_eq_left (ub.owners mid_v).isLt,
         Equiv.symm_apply_apply] at hpref ⊢
       have hblk_key (qty) (hqty : qty ∈ blockKeys v e (laneOrders canonicalOrders) shrinking' old
-          ord mid_v.val pq) := by
-        have hmem : qty ∈ (SelectedBlocks.cons (tape := tape') choice' words' shrinking'
-            later').keysAt e (laneOrders canonicalOrders) old ord x
-              (((ub'.owners mid_v).val + 1) :: pq) :=
-          (congrArg (qty ∈ ·) ((SelectedBlocks.keysAt_cons_succ e (laneOrders canonicalOrders)
+          ord mid_v.val pq) :=
+        hkey qty
+          ((congrArg (qty ∈ ·) ((SelectedBlocks.keysAt_cons_succ e (laneOrders canonicalOrders)
             old ord x _ pq).trans (SelectedBlocks.lowerKeys_owner e (laneOrders canonicalOrders)
-              old ord x bk'.upper mid_v pq))).mpr hqty
-        have hq_mem : qty ∈ (VertexIteration.cons block rest).quantities v e ∅ {x} :=
-          SelectedBlocks.blockListed_mem_quantities e
+              old ord x bk'.upper mid_v pq))).mpr hqty)
+          (SelectedBlocks.blockListed_mem_quantities e
             (blockKeys_blockListed (laneOrders canonicalOrders) shrinking' old ord
-              (show mid_v.val ∈ {y | rest.place y ∈ ({x} : Set _)} from mid_v.property) pq hqty)
-        exact hkey qty hmem hq_mem
+              (show mid_v.val ∈ {y | rest.place y ∈ ({x} : Set _)} from mid_v.property) pq hqty))
       cases block with | mk middle shrink restored =>
       cases restored
       refine Recipe.Bundle.ofHEq_prop (eq_of_heq choice'.output).symm

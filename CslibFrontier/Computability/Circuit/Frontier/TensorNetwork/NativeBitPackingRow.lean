@@ -17,7 +17,6 @@ import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSpli
 import CslibFrontier.Computability.WordRAM.ExactLog
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Foundations.Data.List.Lookup
 
@@ -97,19 +96,28 @@ theorem exec {w : ℕ} (q growth volume block ug ur src g raw dst : ℕ) (mem : 
     rfl rfl rfl qRoom bRoom).rename (Fin.castAdd_injective 3 15)
   have same : (ExactLog.clog2LoopData q growth (x.comap bank)).extend bank x = after :=
     Data.ext (funext fun i => by
-      fin_cases i
-      all_goals first
-        | exact Data.extend_regs_of_eq (Fin.castAdd_injective 3 15) _ _ _ _ rfl
-        | exact Data.extend_regs_of_forall_ne _ _ _ fun j eq => by
-            have := congrArg Fin.val eq; dsimp [bank] at this; omega) rfl
+      by_cases hi : i.val < 3
+      · rw [show i = bank ⟨i.val, hi⟩ from Fin.ext rfl,
+          Data.extend_regs_of_eq (Fin.castAdd_injective 3 15) _ _ ⟨i.val, hi⟩ _ rfl]
+        exact (show ∀ k : Fin 3,
+            (ExactLog.clog2LoopData q growth (x.comap bank)).regs k = after.regs (bank k) from
+          fun k => by fin_cases k <;> rfl) ⟨i.val, hi⟩
+      · rw [Data.extend_regs_of_forall_ne (f := bank) _ _ i fun j eq =>
+          hi ((congrArg Fin.val eq).symm ▸ j.isLt)]
+        fin_cases i <;> first | rfl | exact (hi (by decide)).elim) rfl
   rw [same] at mapped
   let y := computed q' b volume block ug ur src g raw dst mem
-  have massLe := Nat.div_le_self volume block
   have prep : Exec w setup after y 5 := by
     apply WP.Exact.exec
     wram_exec [setup, after, initial, b]
     · exact Data.ext (funext fun i => by fin_cases i <;> rfl) rfl
-    all_goals first | exact blockPos.ne' | fits
+    all_goals first
+      | exact blockPos.ne'
+      | exact volRoom.of_le (Nat.div_le_self volume block)
+      | exact gRoom
+      | exact rRoom
+      | exact bitRoom.of_le (Nat.le_add_left ..)
+      | exact bitRoom
   obtain ⟨endState, store, bytes, sameRegs, lastDst, lastOne⟩ :=
     RegisterRow.exec cols y rfl rowRoom
   have entries : RegisterRow.words y cols = List.ofFn row := rfl

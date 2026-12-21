@@ -145,24 +145,17 @@ theorem exec_with {m r k w prev cur : ℕ} (dispatch : Fetch.Backend) (x : Data 
   have hL (j : Fin 18) : a.regs (control j) = x.regs j := by
     simp only [a, initialWith, BucketLaunch.pair, Fin.addCases_left]
   have hp' : a.regs inPrev = prev := (hL prevReg).trans hp
-  have hc' : a.regs inCur = cur := (hL curReg).trans hc
-  have hk' : a.regs inWidth = k := (hL kWord).trans hk
-  have ht' : a.regs inTail = (r + 2) * k + (w + 1) := (hL slotTail).trans ht
-  have hFirst := hPrev.of_le (Nat.le_add_right (prev + k) k)
   have runA : ExecWithin m addresses a b 3 := by
-    wram_exec [addresses, hp', hc', hk', ht', hFirst, hPrev, hSlot]
+    wram_exec [addresses, hp', (hL curReg).trans hc, (hL kWord).trans hk,
+      (hL slotTail).trans ht, hPrev, hSlot]
   have hWritten (i : Fin 9) :
       b.regs (source i) = Prepare.pointerValue k w prev (cur + (r + 2) * k) i := by
     fin_cases i <;>
       wram_simp [b, source, Prepare.pointerValue, stop, Nat.add_assoc] <;> first | exact hp' | rfl
-  have inj : destination.Injective := by
-    change ∀ (i j : Fin 9), destination i = destination j → i = j; decide
+  have inj : destination.Injective := (Fin.natAdd_injective 177 18).comp (by decide)
   have sep (i j : Fin 9) : source i ≠ destination j := by fin_cases i <;> fin_cases j <;> decide
   obtain ⟨y, hy, hym, hInstall, hOther⟩ :=
     copyBank_exec (B := .exact) source destination slotPtr inj sep m b
-  have hbPair : b = BucketLaunch.pair (((x.set firstEnd (prev + k)).set secondEnd
-      (prev + k + k)).set slotEnd stop) (Prepare.initialWith dispatch r k w 0 0 x.mem) := by
-    simp only [b, a, initialWith, BucketLaunch.pair_set_left]
   refine ⟨y, runA.seq hy, hym, Data.ext (funext fun j => ?_)
     (hym.trans (Prepare.initial_mem_with dispatch r k w prev (cur + (r + 2) * k) x.mem).symm)⟩
   by_cases h : ∃ i, Prepare.pointer i = j
@@ -170,8 +163,8 @@ theorem exec_with {m r k w prev cur : ℕ} (dispatch : Fetch.Backend) (x : Data 
     change y.regs (destination i) = _
     rw [hInstall, hWritten, Prepare.pointer_regs_with]
   · have hn (i : Fin 9) : Prepare.pointer i ≠ j := fun he => h ⟨i, he⟩
-    rw [Data.comap_regs, hOther _ (fun i e => hn i (Fin.natAdd_injective _ _ e)), hbPair]
-    simp only [BucketLaunch.pair, Fin.addCases_right]
+    rw [Data.comap_regs, hOther _ (fun i e => hn i (Fin.natAdd_injective _ _ e))]
+    wram_simp [b, a, initialWith, BucketLaunch.pair, Fin.addCases_right, Fin.castAdd_ne_natAdd]
     exact Prepare.initial_frame_with dispatch r k w 0 prev 0 (cur + (r + 2) * k) x.mem j hn
 
 private def arguments (r k w : ℕ) (mem : ℕ → ℕ) : Data 5 :=
@@ -255,11 +248,10 @@ theorem select_exec_with {m o r k w : ℕ} (dispatch : Fetch.Backend) (L : Layou
   let mid := initialWith dispatch r k w b
   have runA : ExecWithin m ((Chronological.code.rename cursor).rename control)
       (selectInputWith dispatch L o r k w mem) mid 14 := by
-    have h₁ := Prepare.run_left (Prepare.initialWith dispatch r k w 0 0 mem)
-      (Prepare.run_left args ha)
     simpa only [selectInputWith, mid, initialWith, b, args,
       show (BucketLaunch.pair (Chronological.initial L o mem) args).mem = mem from rfl,
-      show (BucketLaunch.pair a args).mem = mem from ham] using h₁
+      show (BucketLaunch.pair a args).mem = mem from ham] using
+      Prepare.run_left (Prepare.initialWith dispatch r k w 0 0 mem) (Prepare.run_left args ha)
   have hbAct : mid.regs active = a.regs Chronological.active := by
     simp only [mid, initialWith, b, BucketLaunch.pair, Fin.addCases_left, active]
   have hbZero : mid.regs zero = 0 := rfl

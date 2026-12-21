@@ -77,11 +77,21 @@ private theorem advance_exec {w : ℕ}
   intro x y
   have addr : S + V / block * ug * B + V / block * ur * B =
       S + (V / block * ug + V / block * ur) * B := by ring
-  have volLe := Nat.div_le_self V d
+  have whole : Fits w (S + V / block * ug * B + V / block * ur * B) := addr ▸ srcRoom
   apply WP.Exact.exec
   wram_exec [advance]
   · exact Data.ext (funext fun i => by fin_cases i <;> first | rfl | exact addr) rfl
-  all_goals first | exact pos.ne' | exact Nat.le_add_left 1 k | fits [addr]
+  all_goals first
+    | exact pos.ne'
+    | exact nextQ.of_le (Nat.le_succ _)
+    | exact nextQ
+    | exact whole
+    | exact whole.of_le (Nat.le_add_left ..)
+    | exact gRoom
+    | exact rRoom
+    | exact volRoom.of_le (Nat.div_le_self V d)
+    | exact countRoom
+    | exact Nat.le_add_left 1 k
 
 variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {T : BlockTables K D}
 
@@ -172,10 +182,12 @@ theorem exec (v : T.Valid) {w r depth n W S A R dst ceiling : ℕ} (mem : ℕ �
       S A R (dst + 28) f d k a.mem dp
       (nextSeed.of_le ((Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (posPow _))))
       volRoom (by rw [gm, iz]; fits) (by rw [gm]; fits) (by rw [iz]; fits) (by fits)
-    rw [← (Data.ext regs rfl : a = _), gm, iz, smaller] at next
+    have startEq : a = PackingRow.computed 1 b' V block (guessUnit T) (indexUnit T)
+        S A R (dst + 28) a.mem := Data.ext regs rfl
+    rw [← startEq, gm, iz, smaller] at next
+    have tailVol : Fits w V' := volRoom.of_le (smaller ▸ Nat.div_le_self V d)
     obtain ⟨last, later, tail, outside⟩ :=
-      ih a.mem tailWidth nextSeed (volRoom.of_le (smaller ▸ Nat.div_le_self V d))
-        srcRoom gRoom rRoom rowRoom (by fits)
+      ih a.mem tailWidth nextSeed tailVol srcRoom gRoom rRoom rowRoom (by fits)
     have run := ExecWithin.loop_iter (by change 0 < k + 1; omega : (Cond.lt zero left).Holds x)
       ((NativeOrdered.banks_exec head (controls (W + 1) (growthBits T) f d (k + 1))).seq
         next.within) later

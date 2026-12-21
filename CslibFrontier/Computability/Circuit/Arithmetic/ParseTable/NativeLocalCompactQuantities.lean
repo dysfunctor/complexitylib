@@ -384,12 +384,10 @@ theorem emitMotifDemand_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Net
     RegHolds.mono ((emitReg_prefix ..).trans (emitReg_prefix ..)) ⟨hinCd.1, hinCd.2.1⟩
   have h3 : RegHolds bound input r3.2 r3.1 _ :=
     RegHolds.emitReg_gridCopies_pair h2 hcd2 (d := S.power * S.resolution) (hsize.copies.trans hbd)
-  have h13 : RegHolds bound input r3.2 r1.1 _ :=
-    h1.mono ((emitReg_prefix ..).trans (emitReg_prefix ..))
-  have h23 : RegHolds bound input r3.2 r2.1 _ := h2.mono (emitReg_prefix ..)
-  have hcd3 : RegHolds bound input r3.2 (inReg (step.motifCdArc m)) _ :=
-    hcd2.mono (emitReg_prefix ..)
-  exact ⟨h13.1, h23.1, hcd3.1, h3.1, h13.2, h23.2, hcd3.2, h3.2⟩
+  exact ⟨(h1.mono ((emitReg_prefix ..).trans (emitReg_prefix ..))).1,
+    (h2.mono (emitReg_prefix ..)).1, (hcd2.mono (emitReg_prefix ..)).1, h3.1,
+    (h1.mono ((emitReg_prefix ..).trans (emitReg_prefix ..))).2,
+    (h2.mono (emitReg_prefix ..)).2, (hcd2.mono (emitReg_prefix ..)).2, h3.2⟩
 
 section ArcWidth
 
@@ -537,15 +535,12 @@ theorem emitRegionCopies_sound {K : Type} {n p r : ℕ} (L : Level n (2 ^ p) (p 
       WireEnergyGrid.copies (Finset.univ.sup ((plan L N).blockWidth y)) res power := by
     dsimp only [CompactReg.evalRaw, WireEnergyGrid.copies]
     rw [List.map_map]
-    have hcongr : (tieEnum p).map
-        ((fun r => (runCompactRegs bound input prog).getD r 0) ∘
-          fun a => midReg (planTieArc L y a)) =
-        (tieEnum p).map ((plan L N).blockWidth y) :=
-      List.map_congr_left fun a _ =>
-        (hmid a).2.1.trans (blockWidth_eq_planTieArc L N y a).symm
+    have hcongr : (tieEnum p).map ((fun r => (runCompactRegs bound input prog).getD r 0) ∘
+        fun a => midReg (planTieArc L y a)) = (tieEnum p).map ((plan L N).blockWidth y) :=
+      List.map_congr_left fun a _ => (hmid a).2.1.trans (blockWidth_eq_planTieArc L N y a).symm
     rw [hcongr, listMax_map_eq_sup (mem_tieEnum p)]
-  have hle := regionCopies_le L N res power y (fun a => (hmid a).2.2)
-  exact getD_runCompactRegs_append_last heval (hle.trans hbd)
+  exact getD_runCompactRegs_append_last heval
+    ((regionCopies_le L N res power y fun a => (hmid a).2.2).trans hbd)
 
 section RestoredArcWidth
 
@@ -933,21 +928,22 @@ theorem VertexIteration.emitPosWidth_sound :
         exact List.mem_map_of_mem hp)
       rwa [SelectedBlocks.value_lift e choice words shrinking later p] at hd
 
+section QuantityList
+
+variable {k n : ℕ}
+  {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
+  (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
+  (x : Fin (T.outputBases k n) × BitString r)
+
 /-- Emit a single halo quantity `q` for `history` given `qMap`. -/
-noncomputable def VertexIteration.emitQuantity {k n : ℕ}
-    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-    (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) (q : T.HaloQuantity r k n)
+noncomputable def VertexIteration.emitQuantity (q : T.HaloQuantity r k n)
     (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg) : ℕ × List CompactReg :=
   match q with
   | .word w => emitReg prog (.word (wordPos v e L Wd x w))
   | .width 0 0 a => emitReg prog (.const (widthNum N a))
   | .width b s a => history.emitPosWidth v e b s a qMap prog
 
-theorem VertexIteration.emitQuantity_width_of_ne {k n : ℕ}
-    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-    (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) {b s : ℕ} (a : ℕ) (hbs : ¬ (b = 0 ∧ s = 0))
+theorem VertexIteration.emitQuantity_width_of_ne {b s : ℕ} (a : ℕ) (hbs : ¬ (b = 0 ∧ s = 0))
     (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg) :
     history.emitQuantity v e N Wd x (.width b s a) qMap prog =
       history.emitPosWidth v e b s a qMap prog := by
@@ -957,11 +953,7 @@ theorem VertexIteration.emitQuantity_width_of_ne {k n : ℕ}
 
 section Quantity
 
-variable {k n : ℕ}
-  {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-  (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
-  (x : Fin (T.outputBases k n) × BitString r) (q : T.HaloQuantity r k n)
-  (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg)
+variable (q : T.HaloQuantity r k n) (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg)
 
 private theorem VertexIteration.emitQuantity_spec :
     WidthEmission prog (history.emitQuantity v e N Wd x q qMap prog) := by
@@ -988,31 +980,22 @@ end Quantity
 
 open Classical in
 /-- Fold `emitQuantity` over a list of halo quantities, updating `qMap`. -/
-noncomputable def VertexIteration.compileQuantityList {k n : ℕ}
-    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-    (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) :
+noncomputable def VertexIteration.compileQuantityList :
     List (T.HaloQuantity r k n) → List CompactReg → (T.HaloQuantity r k n → ℕ) →
       List CompactReg × (T.HaloQuantity r k n → ℕ)
   | [], prog, qMap => (prog, qMap)
   | q :: qs, prog, qMap =>
     let (rq, prog1) := history.emitQuantity v e N Wd x q qMap prog
     let qMap1 := fun p => if p = q then rq else qMap p
-    history.compileQuantityList N Wd x qs prog1 qMap1
+    compileQuantityList qs prog1 qMap1
 
 /-- Compile all listed halo quantities `history.quantities v e ∅ {x}` starting from `[.const 0]`
 (register `0` is always the constant `0`). -/
-noncomputable def VertexIteration.compileQuantities {k n : ℕ}
-    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-    (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) :
+noncomputable def VertexIteration.compileQuantities :
     List CompactReg × (T.HaloQuantity r k n → ℕ) :=
   history.compileQuantityList v e N Wd x (history.quantities v e ∅ {x}) [.const 0] (fun _ => 0)
 
-theorem VertexIteration.compileQuantityList_prefix {k n : ℕ}
-    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-    (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) (qs : List (T.HaloQuantity r k n))
+theorem VertexIteration.compileQuantityList_prefix (qs : List (T.HaloQuantity r k n))
     (prog : List CompactReg) (qMap : T.HaloQuantity r k n → ℕ) :
     prog <+: (history.compileQuantityList v e N Wd x qs prog qMap).1 := by
   induction qs generalizing prog qMap with
@@ -1020,30 +1003,26 @@ theorem VertexIteration.compileQuantityList_prefix {k n : ℕ}
   | cons q qs ih =>
     exact (history.emitQuantity_prefix v e N Wd x q qMap prog).trans (ih _ _)
 
-theorem VertexIteration.compileQuantityList_length_le {k n : ℕ}
-    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-    (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) (qs : List (T.HaloQuantity r k n))
+theorem VertexIteration.compileQuantityList_length_le (qs : List (T.HaloQuantity r k n))
     (prog : List CompactReg) (qMap : T.HaloQuantity r k n → ℕ) :
     (history.compileQuantityList v e N Wd x qs prog qMap).1.length ≤
       prog.length + 5 * qs.length := by
   induction qs generalizing prog qMap with
   | nil => simp [compileQuantityList]
   | cons q qs ih =>
+    classical
     have h1 := history.emitQuantity_length_le v e N Wd x q qMap prog
     have h2 := ih (history.emitQuantity v e N Wd x q qMap prog).2
-      (fun p => @ite _ (p = q) (Classical.propDecidable _)
-        (history.emitQuantity v e N Wd x q qMap prog).1 (qMap p))
+      (fun p => if p = q then (history.emitQuantity v e N Wd x q qMap prog).1 else qMap p)
     simp only [compileQuantityList, List.length_cons] at h2 ⊢
     omega
 
-theorem VertexIteration.length_compileQuantities_le {k n : ℕ}
-    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-    (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) :
+theorem VertexIteration.length_compileQuantities_le :
     (history.compileQuantities v e N Wd x).1.length ≤
       1 + 5 * (history.quantities v e ∅ {x}).length :=
   history.compileQuantityList_length_le v e N Wd x (history.quantities v e ∅ {x}) [.const 0] _
+
+end QuantityList
 
 /-- **Main soundness theorem for `compileQuantities`**: on the union-halo slice of a guess tape
 `t` whose decoded tape is `tape`, when `qtyCeiling T k W Wd ≤ bound`, every quantity

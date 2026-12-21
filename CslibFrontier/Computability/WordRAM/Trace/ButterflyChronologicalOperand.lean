@@ -12,7 +12,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalFetch
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Selecting a physical chronological register operand
@@ -97,14 +97,8 @@ private theorem args_exec {m base i r k w : ℕ} (x : Data 18)
       y.comap bank = PackedFieldScan.initial ptr k x.mem := by
   intro physical
   unfold Ready at H
-  have hf : Fits m (i + 2) := indices.of_le (by omega)
   have last : Fits m (base + (i + 2) * k + k) := fits_block room (i + 2) (by omega)
-  have hprod := last.of_le (show (i + 2) * k ≤ base + (i + 2) * k + k by omega)
-  have hadd := last.of_le (Nat.le_add_right ..)
-  have h2 := indices.of_le (by omega : 2 ≤ r + 2)
-  have h1 := h2.of_le (by decide : 1 ≤ 2)
-  wram_exec [args, H, initial, Matrix.cons_val, previous, selector, width, two, hf, hprod,
-    hadd, last, h1, h2, fits_zero m]
+  wram_exec [args, H, initial, Matrix.cons_val, previous, selector, width, two, indices, last]
   refine ⟨rfl, Data.ext (funext fun j => ?_) rfl⟩
   fin_cases j <;> wram_simp [Data.comap_regs, PackedFieldScan.initial, physical] <;> rfl
 
@@ -119,29 +113,21 @@ theorem exec_from {m base i r k w : ℕ} (x : Data 18) (H : Ready base i r k w x
       else 0 := by
   have ri : x.regs selector = i := H selector (by decide)
   have rr : x.regs count = r := H count (by decide)
+  apply WP.exists_execWithin
+  unfold code
   by_cases hi : i < r
-  · let atOperand := base + (i + 2) * k
-    obtain ⟨a, ha, ham, har⟩ := args_exec x H hi indices room
-    obtain ⟨b, hb, ⟨hzm, hWord, _, _⟩, hFrame⟩ :=
-      ExecWithin.rename_post (Fin.natAdd_injective 8 10)
-        (har.symm ▸ PackedFieldScan.exec atOperand k x.mem
-          (fits_block room (i + 2) (by omega)) wide)
-    have hSpan : b.regs span = 2 ^ w :=
-      (hFrame span (by decide)).trans ((ha.regs_eq (by decide)).trans (H span (by decide)))
-    have hp := Nat.two_pow_pos w
-    let word := (BitString.equivFin k (PackedFieldScan.bits x.mem atOperand k)).val
-    have hf' := (Nat.mod_lt word hp).trans spanFits
-    let y := b.set value (word % 2 ^ w)
-    have hWord' : b.regs (bank PackedFieldScan.value) = word := hWord
-    have hy : ExecWithin m (.op (.exactBin .mod value (bank PackedFieldScan.value) span))
-        b y 1 := by
-      wram_exec [hWord', hSpan, hp, hf']
-    refine ⟨y, (ExecWithin.branch_pos (by simpa only [Cond.Holds, ri, rr] using hi)
-      (ha.seq (hb.seq hy))).mono (by omega), hzm, ?_⟩
-    wram_simp [y, word, atOperand, hi]
-  · refine ⟨x.set value 0, (ExecWithin.branch_neg (by simpa only [Cond.Holds, ri, rr] using hi)
-      (ExecWithin.const (fits_zero m))).mono (by omega), rfl, ?_⟩
-    wram_simp [hi]
+  · wram_exec [ri, rr, hi]
+    unfold loadOperand
+    wram_call (args_exec x H hi indices room) with a ⟨ham, har⟩
+    wram_call (har.symm ▸ PackedFieldScan.exec (base + (i + 2) * k) k x.mem
+        (fits_block room (i + 2) (by omega)) wide)
+      renamed (Fin.natAdd_injective _ _) with b ⟨⟨hzm, hWord, _, _⟩, _⟩
+    wram_exec * [show b.regs (bank PackedFieldScan.value) = _ from hWord,
+      show x.regs span = 2 ^ w from H span (by decide),
+      Nat.two_pow_pos w, (Nat.mod_lt _ (Nat.two_pow_pos w)).trans spanFits]
+    exact ⟨hzm, by wram_simp [hi]⟩
+  · wram_exec [ri, rr, hi]
+    exact ⟨rfl, by wram_simp [hi]⟩
 
 private theorem read_eq {base i r k w cap : ℕ} (before : BitString (tickWidth r k w)) (mem : ℕ → ℕ)
     (image : PackedFieldScan.bits mem base ((r + 2) * k) =
@@ -216,8 +202,10 @@ theorem exec {m w : ℕ} (atSlot : ℕ) (mem : ℕ → ℕ) (field : BitString (
   have hr : x.comap reader = PackedFieldScan.initial atSlot (w + 1) mem :=
     Data.ext (funext fun _ => by simp only [x, initial, BucketLaunch.pair, Data.comap_regs,
       Fin.addCases_left]) rfl
-  obtain ⟨b, rb, ⟨ham, hReg, _⟩, hFrame⟩ := ExecWithin.rename_post (Fin.castAdd_injective 8 3)
-    (hr.symm ▸ PackedFieldScan.exec_encoded atSlot mem field room width image)
+  apply WP.exists_execWithin
+  unfold code
+  wram_call (hr.symm ▸ PackedFieldScan.exec_encoded atSlot mem field room width image)
+    renamed (Fin.castAdd_injective _ _) with b ⟨⟨ham, hReg, _⟩, hFrame⟩
   have hCap : b.regs cap = 2 ^ w := hFrame cap (by decide)
   have hpos := Nat.two_pow_pos w
   have hLo : lo < 2 ^ w := (BitString.equivFin w _).isLt
@@ -230,12 +218,9 @@ theorem exec {m w : ℕ} (atSlot : ℕ) (mem : ℕ → ℕ) (field : BitString (
   have hf : Fits m lo := hLo.trans_le (Nat.pow_le_pow_right (by decide) (by omega))
   have hf' : Fits m hi :=
     (room.of_le (Nat.le_add_left ..)).of_le ((Bool.toNat_le _).trans (Nat.le_add_left 1 w))
-  let y := (b.set claim lo).set bit hi
-  have hReg' : b.regs (reader PackedFieldScan.value) =
-      (BitString.equivFin (w + 1) field).val := hReg
-  have hy : ExecWithin m splitWord b y 2 := by
-    wram_exec [splitWord, hReg', hCap, hpos, hMod, hDiv, hf, hf']
-  refine ⟨y, (rb.seq hy).mono (by omega), ham, ?_, ?_⟩ <;> wram_simp [y, hi, lo]
+  wram_exec [splitWord, show b.regs (reader PackedFieldScan.value) = _ from hReg,
+    hCap, hpos, hMod, hDiv, hf, hf']
+  exact ⟨ham, by wram_simp [hi], by wram_simp [lo]⟩
 
 /-- The native bit and load word are exactly the local claim in the occupied
 terminal row of the current tick. -/
@@ -326,46 +311,41 @@ theorem exec_readback_with {m base r k w : ℕ} (dispatch : Fetch.Backend)
       Fin.addCases_left]) rfl
   have hPcFit : Fits m (base + k + k) := by
     simpa only [Nat.one_mul] using fits_block room 1 (by omega)
-  obtain ⟨b, runB, ⟨ham, haout, hatag⟩, hFrameB⟩ :=
-    ExecWithin.rename_post (Fin.castAdd_injective 15 18)
-      (hStart.symm ▸ Fetch.FromRow.exec_readback_with dispatch p (base + k) mem wide hPcFit sound)
+  apply WP.exists_execWithin
+  unfold codeWith
+  wram_call (hStart.symm ▸ Fetch.FromRow.exec_readback_with dispatch p (base + k) mem wide hPcFit
+      sound)
+    renamed (Fin.castAdd_injective _ _) with b ⟨⟨ham, haout, hatag⟩, hFrameB⟩
   have hArg : b.regs (argReg i) = field f i := by
     rw [← show Fetch.FromRow.output (b.comap fetch) = f by simpa only [hPc] using haout]
     fin_cases i <;> rfl
   have hRead (j : Fin 18) : b.regs (read j) = (Operand.initial base 0 r k w mem).regs j := by
     rw [hFrameB _ (fun l => Fin.castAdd_ne_natAdd l j)]
     simp only [x, initialWith, BucketLaunch.pair, Fin.addCases_right]
-  let j := field f i % 2 ^ w
-  let c := b.set (read selector) j
-  have pos := Nat.two_pow_pos w
-  have hjFit : Fits m j := (Nat.mod_lt _ pos).trans spanFits
-  have hSpan : b.regs (read span) = 2 ^ w := hRead span
-  have runC : ExecWithin m (prepare i) b c 1 := by
-    wram_exec [prepare, hArg, hSpan, pos, hjFit, j]
-  have hc : Ready base j r k w (c.comap read) := by
+  wram_exec [prepare, hArg, show b.regs (read span) = 2 ^ w from hRead span, Nat.two_pow_pos w,
+    (Nat.mod_lt _ (Nat.two_pow_pos w)).trans spanFits]
+  have hc : Ready base (field f i % 2 ^ w) r k w
+      ((b.set (read selector) (field f i % 2 ^ w)).comap read) := by
     have hBank : b.comap read = Operand.initial base 0 r k w mem := Data.ext (funext hRead) ham
-    have hb : c.comap read = Operand.initial base j r k w mem := by
-      rw [show c = b.set (read selector) j from rfl, Data.comap_set (Fin.natAdd_injective 18 15),
-        hBank]
-      exact Data.ext (by simp only [Operand.initial, Data.set_regs, Function.update_idem]) rfl
-    rw [hb]
-    exact fun _ _ => rfl
-  obtain ⟨y, runY, ⟨hdm, hdv⟩, hFrameY⟩ := ExecWithin.rename_post (Fin.natAdd_injective 18 15)
-    (Operand.exec_from (c.comap read) hc indices room wide spanFits)
+    rw [Data.comap_set (Fin.natAdd_injective 18 15), hBank]
+    have hset : (Operand.initial base 0 r k w mem).set selector (field f i % 2 ^ w) =
+        Operand.initial base (field f i % 2 ^ w) r k w mem :=
+      Data.ext (by simp only [Operand.initial, Data.set_regs, Function.update_idem]) rfl
+    exact hset.symm ▸ fun _ _ => rfl
+  wram_call (Operand.exec_from _ hc indices room wide spanFits)
+    renamed (Fin.natAdd_injective _ _) with y ⟨⟨hdm, hdv⟩, hFrameY⟩
   have hsel : Operand.code.Preserves selector :=
     ⟨⟨by decide, Code.preserves_rename_of_forall_ne _ bank selector (by decide), by decide⟩,
       by decide⟩
-  refine ⟨y, (runB.seq (runC.seq runY)).mono (by omega), hdm.trans ham,
-    hdv.trans (ham ▸ read_eq before mem image), ?_, ?_⟩
+  refine ⟨by omega, hdm.trans ham, hdv.trans (ham ▸ read_eq before mem image), ?_, ?_⟩
   · rw [show opcode = fetch Fetch.FromRow.opcode from rfl,
       hFrameY _ (fun l => (Fin.castAdd_ne_natAdd _ l).symm),
       Data.set_regs, Function.update_of_ne (Fin.castAdd_ne_natAdd _ _)]
-    change (b.comap fetch).regs Fetch.FromRow.opcode = f.opcode
     simpa only [hPc] using hatag
   · rw [show index = read selector from rfl,
-      runY.regs_eq (Code.preserves_rename (Fin.natAdd_injective 18 15) hsel)]
-    simp only [c, Data.set_regs, Function.update_self]
-    rfl
+      ‹ExecWithin m (Operand.code.rename read) _ y _›.regs_eq
+        (Code.preserves_rename (Fin.natAdd_injective 18 15) hsel)]
+    wram_simp
 
 end Fetched
 

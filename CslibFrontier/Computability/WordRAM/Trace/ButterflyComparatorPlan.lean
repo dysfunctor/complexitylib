@@ -250,8 +250,7 @@ private theorem address_exec {h low r k w base m : ℕ} {v : Position h} (x : Da
       y.regs (sideResult kind) = BucketCompare.wordBase p c src l i ∧
       Fits m (y.regs (sideResult kind) + W) := by
   intro p W P c src l i
-  have hd : 0 < h + low := Nat.lt_of_le_of_lt (Nat.zero_le _) (Nat.lt_of_lt_of_le v.1.isLt
-    (Nat.le_add_right ..))
+  have hd : 0 < h + low := (Nat.zero_lt_of_lt v.1.isLt).trans_le (Nat.le_add_right ..)
   have hW : 0 < W := by
     simp only [W, tickWidth, EventOutput.outputWidth, EventOutput.probeWidth]
     omega
@@ -266,11 +265,7 @@ private theorem address_exec {h low r k w base m : ℕ} {v : Position h} (x : Da
         ((Nat.succ_mul ..).symm ▸ Nat.mul_le_mul_right _ l.isLt)
     omega
   have portFit (b : Bool) : src b + P.slots ≤ base + 4 * P.slots + 2 * (h + low) := by
-    let q := match kind with | .peer => 2 + b.toNat | _ => b.toNat
-    have he : src b = base + q * P.slots := by cases kind <;> rfl
-    rw [he, Nat.add_assoc, ← Nat.succ_mul]
-    exact (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by cases kind <;> cases b <;> decide :
-      q + 1 ≤ 4)) _).trans (Nat.le_add_right ..)
+    cases kind <;> cases b <;> dsimp [src, sideBase, P, RelayScan.physical] <;> omega
   have hEnd (b : Bool) : Fits m (src b + ((l.val * 2 ^ low + i.val) * W + W)) :=
     B.memory.of_le ((Nat.add_le_add_left hStamp _).trans (portFit b))
   have aArgs : Address.Args (h + low) low c.val l.val i.val W src (x.comap (address kind)) :=
@@ -360,13 +355,13 @@ theorem exec {h low r k w base m : ℕ} {v : Position h} (x : Data 48)
       (by regs_frame) (by regs_frame)) with z ⟨hzm, hzc, hze⟩
   have zReady := hReady sReady ‹ExecWithin m _ s z 14› (by decide)
   dsimp only [sideResult, sideCursor, sideBase, sideLayer, sideOffset] at hua hue hsb hse hzc hze
+  have hfitO : Fits m (z.regs own + tickWidth r k w) :=
+    (by regs_frame : z.regs own = u.regs own) ▸ cap hue
+  have hfitP : Fits m (z.regs peer + tickWidth r k w) :=
+    (by regs_frame : z.regs peer = s.regs peer) ▸ cap hse
+  have hfitD : Fits m (z.regs destination + tickWidth r k w) := cap hze
   have hChron : z.regs chronWidth = tickWidth r k w := arg zReady chronWidth
   have hZero : z.regs zero = 0 := arg zReady zero
-  have za : z.regs own = _ := (by regs_frame : z.regs own = u.regs own).trans hua
-  have zb : z.regs peer = _ := (by regs_frame : z.regs peer = s.regs peer).trans hsb
-  have hfitO : Fits m (z.regs own + tickWidth r k w) := by rw [za, ← hua]; exact cap hue
-  have hfitP : Fits m (z.regs peer + tickWidth r k w) := by rw [zb, ← hsb]; exact cap hse
-  have hfitD : Fits m (z.regs destination + tickWidth r k w) := cap hze
   have zHigh : z.regs upper = ((Batcher.row v.2 o).val.testBit
       (t.val / (h + low) - t.val % (h + low))).toNat := by regs_frame
   cases hFlag : (Batcher.row v.2 o).val.testBit (t.val / (h + low) - t.val % (h + low))
@@ -374,16 +369,14 @@ theorem exec {h low r k w base m : ℕ} {v : Position h} (x : Data 48)
     rw [hFlag] at zHigh
     wram_exec [finish, hChron, hZero, zHigh, hfitO, hfitP, hfitD]
     refine ⟨hzm.trans (hsm.trans (hum.trans (hbm.trans ham))),
-      by wram_simp; regs_frame, by wram_simp; regs_frame,
+      by wram_simp *, by wram_simp *,
       fun j hj hk => by
         have ne (r : Fin 48) (hr : 17 < r.val := by decide) : j ≠ r := Fin.ne_of_val_ne (by omega)
         simp only [Data.set_regs, Function.update_of_ne (ne secondKey),
           Function.update_of_ne (ne firstKey), Function.update_of_ne (ne destSuffix),
           Function.update_of_ne (ne peerSuffix), Function.update_of_ne (ne ownSuffix)]
-        exact zReady j hj hk,
-      ⟨by wram_simp [za], by wram_simp [zb], by wram_simp [hzc],
-        by wram_simp, by wram_simp, by wram_simp,
-        by wram_simp [hFlag, Bool.false_eq_true], by wram_simp [hFlag, Bool.false_eq_true],
-        by wram_simp; regs_frame, by wram_simp; regs_frame⟩⟩
+        exact zReady j hj hk, ?_⟩
+    constructor
+    all_goals wram_simp * [hua, hsb, hzc, hFlag, Bool.false_eq_true]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.ComparatorPlan

@@ -117,8 +117,9 @@ theorem restore {K D I : Type} [Field K] [Fintype D] {J : I → Type} (S : Shrin
     Restored S (paths v.1) N (M v.1) ports hp nl slots (term v.1 v.2) e c work m ∧
     ∀ b < c.base, m b = x.mem b
   have ref : regs writerZero = 0 := by
-    simp [regs, writerZero, NativePortTables.handoffInitial, NativePortTables.initial,
-      NativeOrdered.banks]
+    simp only [regs, writerZero, NativePortTables.handoffInitial, NativePortTables.initial,
+      NativeOrdered.banks, Fin.append_left]
+    rfl
   obtain ⟨z, both, verdict, skipped, success⟩ := NativeCheckedWriter.exec flag writerZero regs
     run ref choice bit P (by
       rintro ⟨v, z⟩ hit
@@ -140,8 +141,10 @@ theorem restore {K D I : Type} [Field K] [Fintype D] {J : I → Type} (S : Shrin
             have cell := (frame _ addr).trans
               ((congrFun (congrFun rawEq (baseVertex, g)) (port, edge)).symm.trans
                 (rows v z (baseVertex, g) (port, edge)).symm)
-            simpa only [arc, arcOrder, finProdFinEquiv_apply_val, Nat.mul_comm (Fintype.card D),
-              Nat.add_comm (e edge).val, regionIndex_val, Nat.add_assoc] using cell)
+            simpa only [region, arc, arcOrder, Equiv.trans_apply, Equiv.prodCongr_apply,
+              Equiv.refl_apply, Prod.map_apply, finProdFinEquiv_apply_val,
+              Nat.mul_comm (Fintype.card D), Nat.add_comm (e edge).val, regionIndex_val,
+              Nat.add_assoc, show work.inputs.indices = raw from rfl] using cell)
           original.widths original.routes den (bounded v) room (fields v z)
       refine ⟨last, written, ⟨templates, selected, ws, rs, keep_image S (paths v) N (M v) c
         original (fun addr ha => kept addr (base.symm ▸ ha))⟩, fun b hb =>

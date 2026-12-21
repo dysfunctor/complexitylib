@@ -76,8 +76,9 @@ private theorem tape_bounds (hist : ShrinkVertexHistory port suffix js A Z)
     rw [grid.width_eq] at cap
     have room := ((Nat.le_succ W).trans grow).trans
       (Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos S.fieldFactor) (n := js.length)))
-    exact (by simpa only [Equiv.symm_apply_apply] using head b (supplyOrder c)).symm.le.trans
-      ((Nat.le_add_left ..).trans (cap.trans room))
+    have h := head b (supplyOrder c)
+    simp only [Equiv.symm_apply_apply] at h
+    exact h.symm.le.trans ((Nat.le_add_left ..).trans (cap.trans room))
 
 /-- Every word of a matching shrinking tape fits the bound propagated along the history. -/
 theorem guessWord_le (hist : ShrinkVertexHistory port suffix js A Z)

@@ -73,30 +73,37 @@ theorem exec (link last : Code .exact r) (flag : Fin r) {base count cost used : 
   | @reject base more cost mem y head no =>
     intro x hm hp hs ho _
     have go : (Cond.lt ptr stop).Holds x :=
-      hp.symm ▸ hs.symm ▸ Nat.lt_add_of_pos_right (Nat.mul_pos hr (Nat.zero_lt_succ _))
+      show x.regs ptr < x.regs stop from
+        hp.symm ▸ hs.symm ▸ Nat.lt_add_of_pos_right (Nat.mul_pos hr (Nat.zero_lt_succ _))
     obtain ⟨z, block, zm, _, _, zo, bankAt⟩ :=
       Loop.visit_exec link last x base more cost hr hp hs ho fit (hm.symm ▸ head)
     have bit := (bankAt flag).trans no
-    have rejected : (Cond.lt (bank flag) one).Holds z := bit.symm ▸ zo.symm ▸ Nat.zero_lt_one
+    have rejected : (Cond.lt (bank flag) one).Holds z :=
+      show z.regs (Fin.castAdd 3 flag) < z.regs one from bit.symm ▸ zo.symm ▸ Nat.zero_lt_one
     let halted := z.set ptr (z.regs stop)
+    have hsp : (stop : Fin (r + 3)) ≠ ptr := fun h =>
+      (by decide : (1 : Fin 3) ≠ 0) (Fin.natAdd_injective _ _ h)
     have done : ¬(Cond.lt ptr stop).Holds halted := by
-      simp only [Cond.Holds, halted, Data.set, Function.update_self,
-        Function.update_of_ne (Fin.ne_of_val_ne (by dsimp [stop, ptr]; omega)), lt_self_iff_false,
-        not_false_eq_true]
+      change ¬Function.update z.regs ptr (z.regs stop) ptr <
+        Function.update z.regs ptr (z.regs stop) stop
+      rw [Function.update_self, Function.update_of_ne hsp]
+      exact Nat.lt_irrefl _
     refine ⟨halted, (ExecWithin.loop_iter go (block.seq (ExecWithin.branch_pos rejected
       (ExecWithin.copy (B := .exact)))) (ExecWithin.loop_exit done)).mono (by simp; omega), zm, ?_⟩
-    simpa only [halted, Data.set,
-      Function.update_of_ne (Fin.ne_of_val_ne (by dsimp [bank, ptr]; have := flag.isLt; omega))]
-      using bit
+    have hfp : bank flag ≠ ptr :=
+      Fin.ne_of_val_ne (Nat.ne_of_lt (flag.isLt.trans_le (Nat.le_add_right r 0)))
+    exact (Function.update_of_ne hfp (z.regs stop) z.regs).trans bit
   | @accept base more cost tail used mem final y answer head yes rest ih =>
     intro x hm hp hs ho _
     have range : base + r * (more + 1) = base + r + r * more := by ring
     have go : (Cond.lt ptr stop).Holds x :=
-      hp.symm ▸ hs.symm ▸ Nat.lt_add_of_pos_right (Nat.mul_pos hr (Nat.zero_lt_succ _))
+      show x.regs ptr < x.regs stop from
+        hp.symm ▸ hs.symm ▸ Nat.lt_add_of_pos_right (Nat.mul_pos hr (Nat.zero_lt_succ _))
     obtain ⟨z, block, zm, zp, zs, zo, bankAt⟩ :=
       Loop.visit_exec link last x base more cost hr hp hs ho fit (hm.symm ▸ head)
     have bit := (bankAt flag).trans yes
-    have admitted : ¬(Cond.lt (bank flag) one).Holds z := bit.symm ▸ zo.symm ▸ Nat.lt_irrefl 1
+    have admitted : ¬(Cond.lt (bank flag) one).Holds z :=
+      show ¬z.regs (Fin.castAdd 3 flag) < z.regs one from bit.symm ▸ zo.symm ▸ Nat.lt_irrefl 1
     obtain ⟨u, later, image, verdict⟩ := ih (range ▸ fit) z zm zp (zs.trans (hs.trans range)) zo bit
     refine ⟨u, (ExecWithin.loop_iter go (block.seq (ExecWithin.branch_neg admitted
       (ExecWithin.copy_self (d := ptr)))) later).mono ?_, image, verdict⟩
