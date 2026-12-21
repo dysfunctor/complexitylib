@@ -535,33 +535,53 @@ theorem buildAugmentedGraphRaw_fam_ok {origL writL : ClockLeaves}
     (hD : D.ChildrenEarlier) (hK : K.Valid D) (hcap : 1 ≤ cap) :
     AllNodesFamOk D K cap := by
   subst hEq
-  dsimp only [DagState.buildAugmentedGraphRaw, DagState.buildCheckMemorySlice,
-    DagState.buildClockOutputs] at hD hK ⊢
-  have hIn : (DagState.buildAugmentedGraphRaw origL writL r w n t pc adviceLen base
-      addrsSlice valsSlice).1.nodes = _ := rfl
-  set D := (DagState.buildAugmentedGraphRaw origL writL r w n t pc adviceLen base
-    addrsSlice valsSlice).1
-  have hIn10 : _ := (⟨le_rfl, fun _ _ => rfl⟩ :
-    DagState.InDag (DagState.mk D.nodes) D)
-  dsimp only [D, DagState.buildAugmentedGraphRaw, DagState.buildCheckMemorySlice,
-    DagState.buildClockOutputs, DagState.toDag] at hIn10
-  have hIn7 := DagState.inDag_push_prev (DagState.inDag_push_prev (DagState.inDag_push_prev hIn10))
-  have hIn6 := ((PureBuilder.buildAugmentedWriterCheck ..).extends _).inDag hIn7
-  have hIn3 := ((PureBuilder.buildClockOutputs ..).extends _).inDag
+  dsimp only [DagState.buildAugmentedGraphRaw] at hD hK ⊢
+  set W := w + 1
+  set kOrig := RowAdjacency.busWidth r W pc t
+  set u := PublicCount.writerTicks W n t
+  set kWriter := RowAdjacency.busWidth 40 W 0 u
+  set x := PublicClock.clockWidth (OutputBuses.rowWidth r kOrig) (W + 1) t
+  set y := PublicClock.clockWidth (OutputBuses.rowWidth 40 kWriter) (W + 1) u
+  set nReads := Jobs.Writer.StreamPipeline.bitCount W n t
+  set p1 := DagState.empty.buildEventCircuitryRaw r W kOrig t origL
+  set p2 := p1.1.buildCheckMemorySlice x (t * ((r + 2) * 1)) t W adviceLen base addrsSlice
+    valsSlice p1.2
+  set p3 := p2.1.1.buildEventCircuitryRaw 40 W kWriter u writL
+  set p4 := p3.1.buildClockOutputs x y nReads p2.1.2 p3.2
+  set p5 := p4.1.push _
+  set p6 := p5.1.push _
+  set p7 := p6.1.buildAugmentedWriterCheck (a := W + 1) (w := w) (t * 3) u nReads []
+    (DagWires.writerSourceExpr r W t) (PublicCount.writerBase r W t)
+  set p8 := p7.1.push _
+  set p9 := p8.1.push _
+  set p10 := p9.1.push _
+  set D := p10.1.toDag p10.2
+  have hIn7 : p7.1.InDag D := DagState.inDag_push_prev (DagState.inDag_push_prev
+    (DagState.inDag_push_prev (⟨le_rfl, fun _ _ => rfl⟩ : p10.1.InDag D)))
+  have hIn6 : p6.1.InDag D :=
+    ((PureBuilder.buildAugmentedWriterCheck ..).extends p6.1).inDag hIn7
+  have hIn3 : p3.1.InDag D := ((PureBuilder.buildClockOutputs ..).extends p3.1).inDag
     (DagState.inDag_push_prev (DagState.inDag_push_prev hIn6))
-  have hIn2 := ((PureBuilder.buildEventCircuitryRaw ..).extends _).inDag hIn3
-  have hInATC := DagState.inDag_push_prev (DagState.inDag_push_prev (DagState.inDag_push_prev hIn2))
-  have h1 : StateFamOk K cap _ :=
+  have hIn2 : p2.1.1.InDag D :=
+    ((PureBuilder.buildEventCircuitryRaw ..).extends p2.1.1).inDag hIn3
+  have h1 : StateFamOk K cap p1.1 :=
     buildEventCircuitryRaw_famOk.mpr (by simp [StateFamOk, DagState.empty])
-  have hA2 : StateFamOk K cap _ := by
-    simpa only [push_famOk_iff, AugNodeFamOk, and_true] using h1
-  have h2 : StateFamOk K cap _ := by
+  have h2 : StateFamOk K cap p2.1.1 := by
+    dsimp only [p2, DagState.buildCheckMemorySlice] at hIn2 ⊢
+    set a1 := p1.1.push _
+    set a2 := a1.1.push _
+    have hA2 : StateFamOk K cap a2.1 := by
+      simpa only [a2, a1, push_famOk_iff, AugNodeFamOk, and_true] using h1
+    have hInATC : (a2.1.buildAdviceTraceCheckSlice (W + 1) W t adviceLen base
+        addrsSlice valsSlice).1.1.InDag D :=
+      DagState.inDag_push_prev (DagState.inDag_push_prev (DagState.inDag_push_prev hIn2))
     simpa only [push_famOk_iff, AugNodeFamOk, and_true] using
       buildAdviceTraceCheckSlice_famOk hD hK hcap hInATC hA2
-  have h6 : StateFamOk K cap _ := by
-    simpa only [push_famOk_iff, AugNodeFamOk, and_true] using buildEventCircuitryRaw_famOk.mpr h2
-  have h10 : StateFamOk K cap _ := by
-    simpa only [push_famOk_iff, AugNodeFamOk, and_true] using
+  have h6 : StateFamOk K cap p6.1 := by
+    simpa only [p6, p5, p4, DagState.buildClockOutputs, push_famOk_iff, AugNodeFamOk, and_true]
+      using buildEventCircuitryRaw_famOk.mpr h2
+  have h10 : StateFamOk K cap p10.1 := by
+    simpa only [p10, p9, p8, push_famOk_iff, AugNodeFamOk, and_true] using
       buildAugmentedWriterCheck_famOk hD hK hcap hIn7 h6
   exact fun j _ z hz => h10 z (List.mem_of_getElem? hz)
 
@@ -899,7 +919,8 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
           by_cases hkA : k ≤ K.arity c ∨ AG.getD c false = true
           · simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, ite_eq_left hkA]
             exact tail_step
-              (by simp [predMachineStep, par, ite_eq_right hbase, hx, ite_eq_left hkA])
+              (by simp only [predMachineStep, Function.comp_apply, par, ite_eq_right hbase, hx,
+                ite_eq_left hkA])
               (ih c steps target lo hi (min k (K.arity c)) frames (by omega) (Or.inr hc) hStIn)
           · set Ac := K.arity c
             set sup := D.childSupportImage K c lo hi
@@ -916,8 +937,10 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
                 cases f with
                 | zero => simp [Dag.argPrevPredDesc]
                 | succ f' =>
-                  simp only [Dag.argPrevPredDesc, ite_eq_left (Or.inr hsup), Nat.succ_ne_zero,
-                    ↓reduceIte]
+                  rw [Dag.argPrevPredDesc,
+                    ite_eq_left (Or.inr (show (D.childSupportImage K c lo hi).2 ≤
+                      (D.childSupportImage K c lo hi).1 from hsup)),
+                    ite_eq_right (Nat.succ_ne_zero f')]
               · obtain ⟨s0, hs0, hrun0⟩ := ih d (.out c (some n) :: steps) target sup.1 sup.2
                   (k - Ac) (fr :: frames) (by omega) (Or.inr hd)
                   (predStepsIn_cons_out (by omega) hStIn)
@@ -1074,8 +1097,8 @@ private theorem argPrevPredPair_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D
   intro b
   induction b with
   | zero =>
-    exact argPrevPredPair_step_eq hD hB hK hOS hOF 0 (by intros; rfl) (by intros; rfl)
-      (by intros; rfl)
+    exact argPrevPredPair_step_eq (lp := none) (lr := none) (retry := fun _ _ => .unknown)
+      hD hB hK hOS hOF 0 (by intros; rfl) (by intros; rfl) (by intros; rfl)
   | succ b' ih =>
     exact argPrevPredPair_step_eq hD hB hK hOS hOF (b' + 1)
       (fun _ _ _ _ _ _ _ h1 h2 h3 => ih.1 _ _ _ _ _ _ _ h1 (Or.inr h2) h3)

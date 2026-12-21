@@ -110,8 +110,7 @@ private theorem pad_exec {w V tagsN lanesN word : ℕ} (outgoing : Bool) (x : Da
     have tLe := Nat.mod_le (p + 1) tagsN
     simp only [pad, Bool.false_eq_true, ↓reduceIte]
     wram_exec [read, rl, rt, ro, ht, hl, p, t, g, s]
-    · exact ⟨rfl, rfl⟩
-    all_goals fits
+    exact ⟨rfl, rfl⟩
 
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
     {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (T : Tables) (step : ShrinkVertexStep A B)
@@ -141,9 +140,8 @@ theorem exec {w limit descriptors rowBase : ℕ} (outgoing : Bool)
   obtain ⟨z, initRun, zm, flag, own, z0, z1⟩ : ∃ z, ExecWithin w start x z 5 ∧
       z.mem = x.mem ∧ z.regs kind = f 0 ∧ z.regs owner = f 1 ∧ z.regs zero = 0 ∧
       z.regs one = 1 := by
-    wram_exec [start, rs, flagRead, stored 1]
-    · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    all_goals fits
+    wram_exec [start, rs, flagRead, show x.mem (rowBase + 1) = f 1 from stored 1]
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   have stable (k : Fin 33) (hk : k.val ≤ 19 ∨ k = slotPtr) : z.regs k = x.regs k :=
     initRun.regs_eq (Code.preserves_of_preservesAllPred (P := fun k => k.val ≤ 19 ∨ k = slotPtr)
       (by decide) k hk)
@@ -155,18 +153,19 @@ theorem exec {w limit descriptors rowBase : ℕ} (outgoing : Bool)
     have atCol : z.mem (rowBase + 2) = c.val := (congrFun zm _).trans (by
       simpa [f, NativeSlotRecord.fields] using stored 2)
     have hiLt := i.isLt
+    have _ := Nat.mod_lt c.val (by decide : 0 < 4)
     have pFit : Fits w (p + 2) := by fits
     obtain ⟨b, prep, bm, pc, vc, t3⟩ : ∃ b, ExecWithin w retained z b 7 ∧ b.mem = z.mem ∧
         b.regs desc = p ∧ b.regs col = c.val % 4 ∧ b.regs three = 3 := by
       wram_exec [retained, (stable slotPtr (.inr rfl)).trans rs,
         (stable two (.inl (by decide))).trans r2,
-        (stable desc (.inl (by decide))).trans rd, own, atCol, p]
-      · exact ⟨rfl, rfl, rfl, rfl⟩
-      all_goals fits
+        (stable desc (.inl (by decide))).trans rd,
+        show z.regs owner = i.val by simpa [f, NativeSlotRecord.fields, i] using own, atCol, p]
+      exact ⟨rfl, rfl, rfl, rfl⟩
     have held (k : Fin 33) (hk : k.val < 18 ∨ k = zero) : b.regs k = z.regs k :=
       prep.regs_eq (Code.preserves_of_preservesAllPred
         (P := fun k => k.val < 18 ∨ k = zero) (by decide) k hk)
-    obtain ⟨u, roles, um, rr⟩ := label_exec outgoing c b vc
+    obtain ⟨u, roles, um, rr⟩ := label_exec (w := w) outgoing c b vc
       ((held two (.inl (by decide))).trans ((stable two (.inl (by decide))).trans r2))
       ((held zero (.inr rfl)).trans z0) t3 (by fits)
     have keep (k : Fin 33) (hk : k ≠ role) : u.regs k = b.regs k :=
@@ -175,7 +174,8 @@ theorem exec {w limit descriptors rowBase : ℕ} (outgoing : Bool)
     have memory : u.mem = x.mem := um.trans (bm.trans zm)
     have ready' : NativeOwner.QueryReady T j r step.layout 0 (u.comap (Fin.castAdd 15)) :=
       fun h hh => (keep _ (Fin.ne_of_val_ne (by dsimp [role]; omega))).trans
-        ((held _ (.inl h.isLt)).trans ((stable _ (.inl (by omega))).trans (ready h hh)))
+        ((held _ (.inl h.isLt)).trans ((stable _ (.inl (h.isLt.le.trans (by decide)))).trans
+          (ready h hh)))
     have ident : u.mem (p + 2) = (arcNumber n _ _ (step.motifArc m)).val := by
       rw [memory]
       simpa only [i, Equiv.apply_symm_apply] using motifs i
