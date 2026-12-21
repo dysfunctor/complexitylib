@@ -74,27 +74,20 @@ theorem card_wiringRecords_freeDiagram_eq_of_reindex {p n links free free' : ℕ
     (hs : ∀ i, F'.site i = F.site (σ i)) (sz : ℕ) (ν : Param (n * 2) sz n →₀ ℕ) :
     (wiringRecords sz F'.word ν).card = (wiringRecords sz F.word ν).card := by
   classical
-  have hsite : F'.site = σ.toEmbedding.trans F.site := Function.Embedding.ext hs
-  let e1 : BitString (links + free) ≃ BitString links × BitString free :=
-    (Fin.appendEquiv links free).symm
-  let e2 : BitString (links + free') ≃ BitString links × BitString free' :=
-    (Fin.appendEquiv links free').symm
+  let e1 := (Fin.appendEquiv (α := Bool) links free).symm
   let ePerm : BitString (links + free) ≃ BitString (links + free') :=
-    e1.trans ((Equiv.prodCongr (Equiv.refl _) (σ.symm.arrowCongr (Equiv.refl Bool))).trans e2.symm)
-  have hword : ∀ b : BitString (links + free), F'.word (ePerm b) = F.word b := by
-    intro b
-    have hb : b = Fin.append (e1 b).1 (e1 b).2 :=
-      ((Fin.appendEquiv links free).apply_symm_apply b).symm
-    have he : ePerm b = Fin.append (e1 b).1 ((e1 b).2 ∘ σ) := rfl
-    rw [he, FreeDiagram.word_append, hd, hsite,
-      assignedDiagram_reindex F.diagram F.site σ (e1 b).2, ← FreeDiagram.word_append, ← hb]
-  simp only [wiringRecords, checkedRecords]
+    e1.trans ((Equiv.prodCongr (Equiv.refl _) (σ.symm.arrowCongr (Equiv.refl Bool))).trans
+      (Fin.appendEquiv links free'))
+  have hword (b : BitString (links + free)) : F'.word (ePerm b) = F.word b := by
+    have hb : Fin.append (e1 b).1 (e1 b).2 = b := (Fin.appendEquiv links free).apply_symm_apply b
+    change F'.word (Fin.append (e1 b).1 ((e1 b).2 ∘ σ)) = _
+    rw [FreeDiagram.word_append, hd, show F'.site = σ.toEmbedding.trans F.site from
+        Function.Embedding.ext hs, assignedDiagram_reindex F.diagram F.site σ (e1 b).2,
+      ← FreeDiagram.word_append, hb]
   refine Finset.card_equiv (Equiv.prodCongr ePerm.symm (Equiv.refl _)) fun ⟨b, c⟩ => ?_
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Equiv.prodCongr_apply, Equiv.refl_apply,
-    Prod.map_apply]
-  have he := hword (ePerm.symm b)
-  rw [ePerm.apply_symm_apply] at he
-  rw [he]
+  simp only [wiringRecords, checkedRecords, Finset.mem_filter, Finset.mem_univ, true_and,
+    Equiv.prodCongr_apply, Equiv.refl_apply, Prod.map_apply,
+    show F'.word b = F.word (ePerm.symm b) by simpa using hword (ePerm.symm b)]
 
 end Reindex
 
@@ -154,46 +147,30 @@ theorem clockInputPins_eq_none_iff {r k S T : ℕ} (hT : 1 ≤ T) (hk : 1 ≤ k)
       (rowW ≤ i.val ∧ i.val < T * rowW) ∨ T * rowW + 2 * k ≤ i.val := by
   let rowW := (r + 2) * k
   have hrowW : rowWidth r k = rowW := rfl
-  have hrowLeT : (r + 2) * k ≤ T * ((r + 2) * k) := Nat.le_mul_of_pos_left ((r + 2) * k) hT
+  have hrowLeT : rowW ≤ T * rowW := Nat.le_mul_of_pos_left rowW hT
   unfold clockInputPins
-  induction i using Fin.addCases with
-  | left i1 =>
-    rw [Fin.append_left]
-    induction i1 using Fin.addCases with
-    | left i0 =>
-      rw [Fin.append_left]
-      have hlt : i0.val < rowW := i0.isLt
-      simp only [Fin.val_castAdd, Option.some_ne_none, false_iff]
+  refine Fin.addCases (fun i1 => ?_) (fun i2 => ?_) i
+  · refine Fin.addCases (fun i0 => ?_) (fun i1 => ?_) i1
+    · have h1 : i0.val < (r + 2) * k := i0.isLt
+      have h2 : (r + 2) * k ≤ T * ((r + 2) * k) := hrowLeT
+      simp only [Fin.append_left, Fin.val_castAdd, Option.some_ne_none, false_iff]
       omega
-    | right i1 =>
-      rw [Fin.append_right]
-      rw [haltRowPins_eq hk]
-      simp only [Fin.val_castAdd, Fin.val_natAdd, hrowW, Nat.div_lt_iff_lt_mul hk]
+    · simp only [Fin.append_left, Fin.append_right, haltRowPins_eq hk, Fin.val_castAdd,
+        Fin.val_natAdd, hrowW, Nat.div_lt_iff_lt_mul hk]
       have pos : 0 < rowW := Nat.mul_pos (by omega) hk
       have lt : i1.val / rowW < T := (Nat.div_lt_iff_lt_mul pos).mpr i1.isLt
       by_cases last : i1.val / rowW + 1 = T
       · have atEnd : rowW + i1.val = T * rowW + i1.val % rowW := by
           have mul := congrArg (· * rowW) last
           rw [Nat.succ_mul, Nat.mul_comm (i1.val / rowW)] at mul
-          have := Nat.div_add_mod i1.val rowW
-          omega
-        rw [atEnd]
-        simp only [last, true_and]
-        split <;> simp <;> omega
-      · have before : i1.val < (T - 1) * rowW :=
-          (Nat.div_lt_iff_lt_mul pos).mp (by omega)
+          have := Nat.div_add_mod i1.val rowW; omega
+        rw [atEnd]; simp only [last, true_and]; split <;> simp <;> omega
+      · have before : i1.val < (T - 1) * rowW := (Nat.div_lt_iff_lt_mul pos).mp (by omega)
         have eq := congrArg (· * rowW) (Nat.sub_add_cancel hT)
         rw [Nat.add_mul, Nat.one_mul] at eq
-        simp only [last, false_and, ↓reduceIte, true_iff]
-        omega
-  | right i2 =>
-    rw [Fin.append_right]
-    simp only [Fin.val_natAdd, true_iff]
-    right
-    rw [hrowW]
-    have h2 : 2 * k ≤ rowW := Nat.mul_le_mul_right k (by omega)
-    dsimp only [rowW] at *
-    omega
+        simp only [last, false_and, ↓reduceIte, true_iff]; omega
+  · have h2 : 2 * k ≤ rowW := Nat.mul_le_mul_right k (by omega)
+    simp only [Fin.append_right, Fin.val_natAdd, hrowW, true_iff]; right; omega
 
 /-- Computable bijection from `Fin (clockFreeInputCount r k S T)` to one clock's free inputs. -/
 def clockFreeInputEquiv {r k S T : ℕ} (hT : 1 ≤ T) (hk : 1 ≤ k) (start : Row r k) :
@@ -284,24 +261,14 @@ theorem augExterior_input_none_iff {r : ℕ} (w n t : ℕ) (s : Registers r)
           (initialRow (busWidth 40 (w + 1) 0 (writerTicks (w + 1) n t))
             (writerInitial r (w + 1) n t)) i = none) ∨
       (∃ i, x = Fin.natAdd _ i) := by
-  unfold augmentedExteriorSpec
-  dsimp only
-  constructor
-  · induction x using Fin.addCases with
-    | left x =>
-      rw [Fin.append_left]
-      induction x using Fin.addCases with
-      | left i =>
-        rw [Fin.append_left]
-        exact fun h => Or.inl ⟨i, rfl, h⟩
-      | right i =>
-        rw [Fin.append_right]
-        exact fun h => Or.inr (Or.inl ⟨i, rfl, h⟩)
-    | right i => exact fun _ => Or.inr (Or.inr ⟨i, rfl⟩)
-  · rintro (⟨i, rfl, h⟩ | ⟨i, rfl, h⟩ | ⟨i, rfl⟩)
-    · rwa [Fin.append_left, Fin.append_left]
-    · rwa [Fin.append_left, Fin.append_right]
-    · rw [Fin.append_right]
+  unfold augmentedExteriorSpec; dsimp only
+  refine ⟨Fin.addCases (Fin.addCases (fun i h => Or.inl ⟨i, rfl, by simpa using h⟩)
+      (fun i h => Or.inr (Or.inl ⟨i, rfl, by simpa using h⟩)))
+      (fun i _ => Or.inr (Or.inr ⟨i, rfl⟩)) x, ?_⟩
+  rintro (⟨i, rfl, h⟩ | ⟨i, rfl, h⟩ | ⟨i, rfl⟩)
+  · rwa [Fin.append_left, Fin.append_left]
+  · rwa [Fin.append_left, Fin.append_right]
+  · rw [Fin.append_right]
 
 /-- Characterization of free output indices of `augmentedExteriorSpec`. -/
 theorem augExterior_output_none_iff {r : ℕ} (w n t : ℕ) (s : Registers r)
@@ -578,14 +545,11 @@ theorem card_wiringRecords_diagramWords_eq_freeCoefficientClock {R₀ : Type} [C
     checker processor src R hn hh hp description hcap
   let σ : Fin free ≃ Fin (Fintype.card (spec.Site (_ + C.size))) :=
     (augmentedSiteEquiv w n t s C.size ht1).trans (Fintype.equivFin _)
-  have hcard : (wiringRecords sz F.word ν).card = (wiringRecords sz F₀.word ν).card := by
-    refine card_wiringRecords_freeDiagram_eq_of_reindex F₀ F σ rfl (fun i => ?_) sz ν
-    change rectangleExteriorSites spec (by omega) hh description _
-        (augmentedSiteEquiv w n t s C.size ht1 i) =
-      rectangleExteriorSites spec (by omega) hh description _
-        ((Fintype.equivFin _).symm ((Fintype.equivFin _)
-          (augmentedSiteEquiv w n t s C.size ht1 i)))
-    rw [Equiv.symm_apply_apply]
+  have hcard : (wiringRecords sz F.word ν).card = (wiringRecords sz F₀.word ν).card :=
+    card_wiringRecords_freeDiagram_eq_of_reindex F₀ F σ rfl (fun i => by
+      simp only [F, F₀, σ, C, augmentedFreeDiagramComputable, augmentedFreeDiagram,
+        Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.trans_apply,
+        Equiv.symm_apply_apply]) sz ν
   have hrec0 := card_wiringRecords_freeWord F₀ ν
   rw [← free_coeff_cast_eq_coefficientClock (R := R₀) F ν (by omega) hhigh hdeg hop hf hq
     clock ht adviceC ha cap hmem cmpC controlC aluC, wiringPolynomial,
@@ -652,11 +616,10 @@ private theorem getElem?_doubled (xs : List Bool) (i : ℕ) :
       if i / 2 < xs.length then
         if i % 2 = 0 then some true else xs[i / 2]?
       else none := by
-  rw [Turing.MultiTapeTM.doubled, getElem?_flatMap_div_mod _ _ (by decide : 0 < 2)
-    (fun _ _ => rfl)]
+  rw [Turing.MultiTapeTM.doubled, getElem?_flatMap_div_mod _ _ (by decide : 0 < 2) (fun _ _ => rfl)]
   by_cases h : i / 2 < xs.length
   · rw [dite_eq_left h, ite_eq_left h, List.getElem?_eq_getElem h]
-    rcases Nat.mod_two_eq_zero_or_one i with hi | hi <;> rw [hi] <;> rfl
+    rcases Nat.mod_two_eq_zero_or_one i with hi | hi <;> simp [hi]
   · rw [dite_eq_right h, ite_eq_right h]
 
 private theorem getElem?_delimit_replicate (m i : ℕ) :
@@ -665,25 +628,27 @@ private theorem getElem?_delimit_replicate (m i : ℕ) :
       else if i = 2 * m then some false
       else none := by
   rw [Turing.MultiTapeTM.delimit_eq_doubled]
+  have hlen : (Turing.MultiTapeTM.doubled (List.replicate m true)).length = 2 * m := by
+    rw [length_doubled, List.length_replicate]
   by_cases h : i < 2 * m
-  · rw [ite_eq_left h,
-      List.getElem?_append_left (by rw [length_doubled, List.length_replicate]; omega),
-      getElem?_doubled, List.length_replicate, ite_eq_left (by omega)]
-    split_ifs
-    · rfl
-    · simp [show i / 2 < m by omega]
-  · rw [ite_eq_right h,
-      List.getElem?_append_right (by rw [length_doubled, List.length_replicate]; omega),
-      length_doubled, List.length_replicate]
+  · rw [ite_eq_left h, List.getElem?_append_left (by omega), getElem?_doubled,
+      List.length_replicate, ite_eq_left (by omega)]
+    split_ifs <;> simp [show i / 2 < m by omega]
+  · rw [ite_eq_right h, List.getElem?_append_right (by omega), hlen]
     by_cases he : i = 2 * m
     · simp [he]
     · rw [ite_eq_right he]
-      have hge : 1 ≤ i - 2 * m := by omega
-      exact List.getElem?_eq_none hge
+      exact List.getElem?_eq_none (by simp only [List.length_singleton]; omega)
 
 private theorem length_delimit_replicate (m : ℕ) :
     (Encoding.delimit (List.replicate m true)).length = 2 * m + 1 := by
   rw [Encoding.length_delimit, List.length_replicate]
+
+private theorem getElem?_append_getD {α : Type} (xs ys : List α) (d : α) (i : ℕ) :
+    (xs ++ ys)[i]?.getD d = if i < xs.length then xs[i]?.getD d else ys[i - xs.length]?.getD d := by
+  split_ifs with h
+  · rw [List.getElem?_append_left h]
+  · rw [List.getElem?_append_right (le_of_not_gt h)]
 
 theorem processorSlotPrefixLen_eq (program : Desc) (n : ℕ) :
     processorSlotPrefixLen program n = (processorSlotPrefix program n).length := by
@@ -707,11 +672,8 @@ private theorem getElem?_delimit_replicate_getD (m i : ℕ) :
     (Encoding.delimit (List.replicate m true))[i]?.getD false =
       if i < 2 * m + 1 then decide (i + 1 < 2 * m + 1) else false := by
   rw [getElem?_delimit_replicate]
-  by_cases h1 : i < 2 * m
-  · simp [h1, show i < 2 * m + 1 by omega, show i + 1 < 2 * m + 1 by omega]
-  · by_cases h2 : i = 2 * m
-    · subst h2; simp
-    · simp [h1, h2, show ¬ i < 2 * m + 1 by omega]
+  split_ifs <;> simp_all
+  omega
 
 theorem chunkInputPrefixBit_eq (n j : ℕ) :
     chunkInputPrefixBit n j = (eChunkInput (processorChunkInput n []))[j]?.getD false := by
@@ -721,23 +683,9 @@ theorem chunkInputPrefixBit_eq (n j : ℕ) :
         (Encoding.delimit (List.replicate n.sqrt true) ++
           Encoding.delimit (List.replicate (n / 8) true)) := by
     simp [eChunkInput_apply, encProd_apply, encUnary_apply, encBits_apply]
-  rw [h1]
-  set a := 2 * Jobs.headerWidth n + 1
-  set b := 2 * n.sqrt + 1
-  have ha : (Encoding.delimit (List.replicate (Jobs.headerWidth n) true)).length = a :=
-    length_delimit_replicate _
-  have hb : (Encoding.delimit (List.replicate n.sqrt true)).length = b :=
-    length_delimit_replicate _
-  by_cases hj1 : j < a
-  · rw [ite_eq_left hj1, List.getElem?_append_left (by omega), getElem?_delimit_replicate_getD,
-      ite_eq_left hj1]
-  · rw [ite_eq_right hj1, List.getElem?_append_right (by omega), ha]
-    by_cases hj2 : j < a + b
-    · rw [ite_eq_left hj2, List.getElem?_append_left (by omega), getElem?_delimit_replicate_getD,
-        ite_eq_left (by omega)]
-    · rw [ite_eq_right hj2, List.getElem?_append_right (by omega), hb,
-        show j - a - b = j - (a + b) by omega, getElem?_delimit_replicate_getD]
-      split_ifs <;> simp_all <;> omega
+  rw [h1, getElem?_append_getD, getElem?_append_getD]
+  simp only [length_delimit_replicate, getElem?_delimit_replicate_getD]
+  split_ifs <;> simp_all <;> omega
 
 /-- Closed-form bit lookup for `(processorSlotPrefix program n)[col]?.getD false`. -/
 def processorSlotPrefixBit (program : Desc) (n col : ℕ) : Bool :=
@@ -754,19 +702,20 @@ theorem processorSlotPrefixBit_eq (program : Desc) (n col : ℕ) :
     processorSlotPrefixBit program n col =
       (processorSlotPrefix program n)[col]?.getD false := by
   unfold processorSlotPrefixBit processorSlotPrefix
-  set hdr := Encoding.delimit (eDesc program)
   have hcLen : (eChunkInput (processorChunkInput n [])).length =
       2 * Jobs.headerWidth n + 2 * n.sqrt + 2 * (n / 8) + 3 := by
-    simp [processorChunkInput, eChunkInput_apply, encUnary_apply, encBits_apply]
-    omega
-  by_cases h1 : col < hdr.length
-  · rw [ite_eq_left h1, List.getElem?_append_left h1, List.getD_eq_getElem?_getD]
-  · rw [ite_eq_right h1, List.getElem?_append_right (by omega), getElem?_doubled, hcLen]
-    dsimp only
-    split_ifs with h2 h3
-    · rfl
-    · exact chunkInputPrefixBit_eq n _
-    · rfl
+    simp [processorChunkInput, eChunkInput_apply, encUnary_apply, encBits_apply]; omega
+  rw [getElem?_append_getD]
+  by_cases h1 : col < (Encoding.delimit (eDesc program)).length
+  · rw [ite_eq_left h1, ite_eq_left h1, List.getD_eq_getElem?_getD]
+  · rw [ite_eq_right h1, ite_eq_right h1, getElem?_doubled, hcLen]
+    by_cases h2 : (col - (Encoding.delimit (eDesc program)).length) / 2 <
+        2 * Jobs.headerWidth n + 2 * n.sqrt + 2 * (n / 8) + 3
+    · rw [ite_eq_left h2, ite_eq_left h2]
+      by_cases h3 : (col - (Encoding.delimit (eDesc program)).length) % 2 = 0
+      · rw [ite_eq_left h3, ite_eq_left h3]; rfl
+      · rw [ite_eq_right h3, ite_eq_right h3, chunkInputPrefixBit_eq]
+    · rw [ite_eq_right h2, ite_eq_right h2]; rfl
 
 /-- Closed-form literal bit for a processor row of `rectangleDiagram` at column `col`. -/
 def processorRowLiteral (program : Desc) (n col : ℕ) : Bool :=
@@ -779,14 +728,7 @@ private theorem getElem?_doubled_const_false (m i : ℕ) :
     (Turing.MultiTapeTM.doubled (List.replicate m false))[i]? =
       if i < 2 * m then some (decide (i % 2 = 0)) else none := by
   rw [getElem?_doubled, List.length_replicate]
-  by_cases h : i < 2 * m
-  · have hdiv : i / 2 < m := by omega
-    rw [ite_eq_left h, ite_eq_left hdiv]
-    by_cases he : i % 2 = 0
-    · simp [he]
-    · simp [he, hdiv]
-  · have hdiv : ¬ i / 2 < m := by omega
-    rw [ite_eq_right h, ite_eq_right hdiv]
+  split_ifs with h1 h2 h3 <;> simp_all <;> omega
 
 /-- The checker and processor templates share a literal header followed by a slot payload.
 The false terminator and padding equal the out-of-range default. -/
@@ -798,29 +740,21 @@ theorem slotLiteral_getD {α : Type} (header : List Bool) (body : List (Bool ⊕
   have hhead : (header.map (Sum.inl : Bool → Bool ⊕ α)).map (Sum.elim id fun _ => false) =
       header := by simp [Function.comp_def]
   simp only [List.map_append, hhead, Sum.elim_inl, id_eq, List.map_replicate,
-    List.append_assoc, ← List.replicate_succ]
-  by_cases h : col < header.length
-  · rw [ite_eq_left h, List.getElem?_append_left h, List.getD_eq_getElem?_getD]
-  rw [ite_eq_right h, List.getElem?_append_right (le_of_not_gt h)]
-  set bits := body.map (Sum.elim id fun _ => false)
-  by_cases hb : col - header.length < bits.length
-  · rw [List.getElem?_append_left hb]
-  · rw [List.getElem?_append_right (le_of_not_gt hb),
-      List.getElem?_eq_none (le_of_not_gt hb)]
-    exact List.getElem?_getD_replicate_default_eq _ _ _
+    List.append_assoc, ← List.replicate_succ, getElem?_append_getD]
+  split_ifs with h hb
+  · exact (List.getD_eq_getElem?_getD ..).symm
+  · rfl
+  · rw [List.getElem?_eq_none (le_of_not_gt hb), List.getElem?_getD_replicate_default_eq]; rfl
 
 theorem processorRowLiteral_eq (program : Desc) (n col : ℕ) :
     processorRowLiteral program n col =
       (((processorSlots program n).map (Sum.elim id fun _ => false))[col]?).getD false := by
-  unfold processorRowLiteral processorSlots
-  dsimp only
+  unfold processorRowLiteral processorSlots; dsimp only
   rw [processorSlotPrefixLen_eq, List.append_assoc, List.singleton_append, slotLiteral_getD,
     processorSlotPrefixBit_eq, map_dataSlots, List.map_ofFn]
   simp only [Function.comp_def, List.ofFn_const, getElem?_doubled_const_false]
-  by_cases h : col < (processorSlotPrefix program n).length
-  · rw [ite_eq_left h, ite_eq_left h, List.getD_eq_getElem?_getD]
-  simp only [ite_eq_right h, Nat.sub_lt_iff_lt_add' (le_of_not_gt h)]
-  split_ifs <;> rfl
+  split_ifs with h1 h2 <;> simp_all [List.getD_eq_getElem?_getD, Nat.sub_lt_iff_lt_add']
+  omega
 
 /-- O(1) evaluator for `processorSlotAddress program n i`. -/
 def processorSlotAddrFast (program : Desc) (n idx : ℕ) : ℕ :=
@@ -974,33 +908,23 @@ theorem evalClockInputPin_eq {r k S T : ℕ} (hk : 1 ≤ k) (s : Registers r)
   let rowW := (r + 2) * k
   have hrowW : rowWidth r k = rowW := rfl
   unfold evalClockInputPin clockInputPins
-  induction i using Fin.addCases with
-  | left i1 =>
-    rw [Fin.append_left]
-    induction i1 using Fin.addCases with
-    | left i0 =>
-      rw [Fin.append_left]
-      have hlt : i0.val < (r + 2) * k := i0.isLt
-      simp only [Fin.val_castAdd, hlt, ↓reduceIte]
-      rw [packedRow, BitString.blocksEquiv_symm_apply, equivFin_symm_apply_testBit]
-      let c := (finProdFinEquiv.symm i0).1
-      let b := (finProdFinEquiv.symm i0).2
+  refine Fin.addCases (fun i1 => ?_) (fun i2 => ?_) i
+  · refine Fin.addCases (fun i0 => ?_) (fun i1 => ?_) i1
+    · have hlt : i0.val < (r + 2) * k := i0.isLt
+      simp only [Fin.append_left, Fin.val_castAdd, hlt, ↓reduceIte, packedRow,
+        BitString.blocksEquiv_symm_apply, equivFin_symm_apply_testBit]
+      let c := (finProdFinEquiv.symm i0).1; let b := (finProdFinEquiv.symm i0).2
       change some ((startRow.getD c.val 0).testBit b.val) =
         some (((initialRow k s) (columnAt c)).val.testBit b.val)
       rw [hstart c]
       simp [initialRow, Nat.testBit_mod_two_pow, b.isLt]
-    | right i1 =>
-      rw [Fin.append_right]
-      have hi1Lt : i1.val < T * rowW := i1.isLt
-      simp only [Fin.val_castAdd, Fin.val_natAdd, hrowW]
+    · have hi1Lt : i1.val < T * rowW := i1.isLt
+      simp only [Fin.append_left, Fin.append_right, Fin.val_castAdd, Fin.val_natAdd, hrowW]
       rw [ite_eq_right (by omega), ite_eq_left (by rw [Nat.add_mul, Nat.one_mul]; omega),
         Nat.add_sub_cancel_left, haltRowPins_eq hk]
-  | right i2 =>
-    rw [Fin.append_right]
-    have hval :
-        (Fin.natAdd (rowWidth r k + T * rowWidth r k) i2).val = (T + 1) * rowW + i2.val := by
-      simp only [Fin.val_natAdd, hrowW]; ring
-    rw [hval, ite_eq_right (by rw [Nat.add_mul, Nat.one_mul]; omega),
+  · simp only [Fin.append_right, Fin.val_natAdd, hrowW,
+      show rowW + T * rowW + i2.val = (T + 1) * rowW + i2.val by ring]
+    rw [ite_eq_right (by rw [Nat.add_mul, Nat.one_mul]; omega),
       ite_eq_right (Nat.not_lt.mpr (Nat.le_add_right _ _))]
 
 /-- Pointwise evaluator for `(augmentedExteriorSpec w n t s).input`. -/
@@ -1024,26 +948,17 @@ theorem evalAugInputPin_eq {r : ℕ} (w n t : ℕ) (s : Registers r)
       (augmentedExteriorSpec w n t s).input i := by
   have hk1 : 1 ≤ busWidth r (w + 1) s.pc t := by unfold busWidth; omega
   have hk2 : 1 ≤ busWidth 40 (w + 1) 0 (writerTicks (w + 1) n t) := by unfold busWidth; omega
-  unfold evalAugInputPin augmentedExteriorSpec
-  dsimp only
-  induction i using Fin.addCases with
-  | left i1 =>
-    rw [Fin.append_left]
-    induction i1 using Fin.addCases with
-    | left i0 =>
-      rw [Fin.append_left]
-      simp only [Fin.val_castAdd, i0.isLt, ↓reduceIte]
+  unfold evalAugInputPin augmentedExteriorSpec; dsimp only
+  refine Fin.addCases (fun i1 => ?_) (fun i0 => ?_) i
+  · refine Fin.addCases (fun i0 => ?_) (fun i0 => ?_) i1
+    · simp only [Fin.append_left, Fin.val_castAdd, i0.isLt, ↓reduceIte]
       exact evalClockInputPin_eq hk1 s origStartRow hstart i0
-    | right i0 =>
-      rw [Fin.append_right]
-      simp only [Fin.val_castAdd, Fin.val_natAdd]
+    · simp only [Fin.append_left, Fin.append_right, Fin.val_castAdd, Fin.val_natAdd]
       rw [ite_eq_right (by omega), ite_eq_left (Nat.add_lt_add_left i0.isLt _),
         Nat.add_sub_cancel_left]
       exact evalClockInputPin_eq hk2 (writerInitial r (w + 1) n t)
         (writerStartRow r (w + 1) n t) (writerStartRow_getElem r (w + 1) n t) i0
-  | right i0 =>
-    rw [Fin.append_right]
-    simp only [Fin.val_natAdd]
+  · simp only [Fin.append_right, Fin.val_natAdd]
     rw [ite_eq_right (by omega), ite_eq_right (by omega)]
 
 /-- Pointwise evaluator for `(augmentedExteriorSpec w n t s).output`. -/

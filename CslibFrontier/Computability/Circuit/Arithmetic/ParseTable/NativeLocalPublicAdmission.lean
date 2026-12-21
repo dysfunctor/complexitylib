@@ -88,27 +88,23 @@ private theorem loadAux_exec {w R : ℕ} (base : ℕ) (x : Data (R + 2))
   intro k hk
   induction k with
   | zero =>
-    refine ⟨x.set (one R) 1, ExecWithin.const h1, rfl, ?_, ?_,
-      fun _ h => (Nat.not_lt_zero _ h).elim⟩
-    · simp only [Data.set, Function.update_of_ne (show ptr R ≠ one R by simp [ptr, one]), hPtr]
-      omega
-    · simp [Data.set]
+    refine ⟨x.set (one R) 1, ExecWithin.const h1, rfl,
+      by simp [Data.set, show ptr R ≠ one R by simp [ptr, one], hPtr],
+      by simp [Data.set], fun _ h => (Nat.not_lt_zero _ h).elim⟩
   | succ k ih =>
     have hklt : k < R := by omega
     obtain ⟨z, hRun, hm, hp, ho, hregs⟩ := ih (by omega)
-    unfold loadAux
-    simp only [hklt, ↓reduceDIte]
+    rw [loadAux, dite_eq_left hklt]
     apply WP.exists_execWithin
     wram_call hRun
     wram_exec [hm, hp, ho, hFit.of_le (by omega : base + k + 1 ≤ base + R)]
-    refine ⟨hm, by simp [Data.set]; omega,
+    refine ⟨hm, by simp only [Data.set, Function.update_self]; omega,
       by simp [Data.set, ho, show one R ≠ ptr R by simp [one, ptr],
         show one R ≠ ⟨k, by omega⟩ by simp [one, Fin.ext_iff]; omega], fun j hj => ?_⟩
     simp only [Data.set,
       Function.update_of_ne (show j.castAdd 2 ≠ ptr R by simp [ptr, Fin.ext_iff]; omega)]
     by_cases hjk : j.val = k
-    · have heq : j.castAdd 2 = (⟨k, by omega⟩ : Fin (R + 2)) := Fin.ext (by simpa using hjk)
-      rw [heq, Function.update_self, hjk]
+    · simp [show j.castAdd 2 = ⟨k, by omega⟩ from Fin.ext (by simpa using hjk), hjk]
     · rw [Function.update_of_ne (by simp [Fin.ext_iff, hjk])]
       exact hregs j (by omega)
 
@@ -245,21 +241,15 @@ private theorem retained_stageRows [Field K] (S : ShrinkGrid K) (port suffix : �
   | [], _, _, _, .nil _, _, _, _, _, _ => stageRows_nil 0 _
   | j :: js, n, _, _, .cons step after, N, M, c, mem, hRet => by
     obtain ⟨term, _, hLay, _, hBnd, _, hRows, _, hAfter⟩ := hRet
-    let w0 : Fin (arena n j (laneBits port suffix js) (2 ^ js.headD port) c.base).motifs →
-        Supply → ℕ := fun i => term.width (step.motifAt i)
-    have hMem0 : ∀ (i : Fin (arena n j (laneBits port suffix js) (2 ^ js.headD port) c.base).motifs)
-        (col : Fin 8),
-        mem ((arena n j (laneBits port suffix js) (2 ^ js.headD port) c.base).desc +
-          (arena n j (laneBits port suffix js) (2 ^ js.headD port) c.base).motifs * 4 +
-          8 * i.val + col.val) = w0 i (supplyOrder col) := fun i col => by
-      simpa only [Nat.mul_comm 8 i.val] using hRows.supply i col
-    have hLay0 : cheaperLayout w0 = step.layout :=
-      (cheaperLayout_comp_equiv step.motifAt term.width).trans hLay.symm
-    have hTail := retained_stageRows S port suffix after
-      (step.outputNumbering.network term.network) M
-      (advance S c n j (js.headD port) (laneBits port suffix js.tail)) mem hAfter
-    exact stageRows_cons w0 hMem0 (fun i e => (hBnd _ e).trans (le_max_left _ _)) hLay0
-      (stageRows_mono_W hTail (le_max_right _ _))
+    let a := arena n j (laneBits port suffix js) (2 ^ js.headD port) c.base
+    exact stageRows_cons (fun i : Fin a.motifs => term.width (step.motifAt i))
+      (fun i col => by simpa only [Nat.mul_comm 8 i.val] using hRows.supply i col)
+      (fun _ e => (hBnd _ e).trans (le_max_left _ _))
+      ((cheaperLayout_comp_equiv step.motifAt term.width).trans hLay.symm)
+      (stageRows_mono_W (retained_stageRows S port suffix after
+        (step.outputNumbering.network term.network) M
+        (advance S c n j (js.headD port) (laneBits port suffix js.tail)) mem hAfter)
+        (le_max_right _ _))
 
 private theorem iteration_stageRows [Field K] [DecidableEq D]
     (T : BlockTables K D) (v : T.Valid) (r shapes : ℕ) (mem : ℕ → ℕ) :
@@ -546,6 +536,11 @@ private theorem hi_ne_embLow {T : BlockTables K D} {i t : Params} {extra m : ℕ
     hi T i t extra j ≠ embLow T i t extra m hm r :=
   Fin.ne_of_val_ne ((Nat.lt_of_lt_of_le r.isLt hm).trans_le (Nat.le_add_right _ j.val)).ne'
 
+private theorem embLow_ne_hi {T : BlockTables K D} {i t : Params} {extra m : ℕ}
+    {hm : m ≤ lowSize T i t extra} (j : Fin 16) (r : Fin m) :
+    embLow T i t extra m hm r ≠ hi T i t extra j :=
+  (hi_ne_embLow r j).symm
+
 private theorem hi_ne_of_ne {T : BlockTables K D} {i t : Params} {extra : ℕ}
     {j₁ j₂ : Fin 16} (hne : j₁ ≠ j₂) : hi T i t extra j₁ ≠ hi T i t extra j₂ :=
   (Fin.natAdd_injective 16 (lowSize T i t extra)).ne hne
@@ -560,43 +555,48 @@ private theorem dir_cell_lt_work {cBBase G E qDir Rc workBase idx j : ℕ}
 private theorem admitBranch_exec {T : BlockTables K D} {i t : Params} {extra : ℕ}
     {outB deg r qDir Rc : ℕ} (stages : List (ℕ × ℕ)) (Wmax : ℕ) (expected : List Bool)
     (dir : DirectoryTape.Rec outB deg r qDir Rc)
-    (stageTab dirBase payBase widthBase startBase workBase w : ℕ)
-    (z : Data (regs T i t extra))
-    (hStageTab : z.regs (hi T i t extra pStageTab) = stageTab)
-    (hStageCnt : z.regs (hi T i t extra pStageCnt) = stages.length)
-    (hDirBase : z.regs (hi T i t extra pDirBase) = dirBase)
-    (hPayBase : z.regs (hi T i t extra pPayBase) = payBase)
-    (hWidthBase : z.regs (hi T i t extra pWidthBase) = widthBase)
-    (hStartBase : z.regs (hi T i t extra pStartBase) = startBase)
-    (hECnt : z.regs (hi T i t extra pECnt) = outB * deg * 2 ^ r)
-    (hQReg : z.regs (hi T i t extra pQReg) = qDir)
-    (hRcReg : z.regs (hi T i t extra pRcReg) = Rc)
+    (cBBase G stageTab widthBase startBase workBase w : ℕ)
+    (x z : Data (regs T i t extra))
+    (hHi : ∀ j : Fin 16, j ≠ pZero → z.regs (hi T i t extra j) = x.regs (hi T i t extra j))
+    (hMemLow : ∀ a < workBase, z.mem a = x.mem a)
+    (hStageTab : x.regs (hi T i t extra pStageTab) = stageTab)
+    (hStageCnt : x.regs (hi T i t extra pStageCnt) = stages.length)
+    (hDirBase : x.regs (hi T i t extra pDirBase) = cBBase + G)
+    (hPayBase : x.regs (hi T i t extra pPayBase) = cBBase + G + outB * deg * 2 ^ r * qDir)
+    (hWidthBase : x.regs (hi T i t extra pWidthBase) = widthBase)
+    (hStartBase : x.regs (hi T i t extra pStartBase) = startBase)
+    (hECnt : x.regs (hi T i t extra pECnt) = outB * deg * 2 ^ r)
+    (hQReg : x.regs (hi T i t extra pQReg) = qDir)
+    (hRcReg : x.regs (hi T i t extra pRcReg) = Rc)
     (hStageRows : StageRows stages Wmax expected z.mem)
     (hStageMem : ∀ m : Fin stages.length,
-      z.mem (stageTab + 2 * m.val) = stages[m.val].1 ∧
-      z.mem (stageTab + 2 * m.val + 1) = stages[m.val].2)
+      x.mem (stageTab + 2 * m.val) = stages[m.val].1 ∧
+      x.mem (stageTab + 2 * m.val + 1) = stages[m.val].2)
     (hDirMem : ∀ (a : Arc outB deg r) (j : Fin qDir),
-      z.mem (dirBase + ((arcNumber outB deg r a).val * qDir + j.val)) = (dir.1 a j).toNat)
-    (hPayMem : ∀ q : Fin Rc, z.mem (payBase + q.val) = (dir.2 q).toNat)
-    (hFitStageTab : Fits w (stageTab + 2 * stages.length))
+      x.mem (cBBase + G + ((arcNumber outB deg r a).val * qDir + j.val)) = (dir.1 a j).toNat)
+    (hPayMem : ∀ q : Fin Rc,
+      x.mem (cBBase + G + outB * deg * 2 ^ r * qDir + q.val) = (dir.2 q).toNat)
+    (hCBEnd : cBBase + G + outB * deg * 2 ^ r * qDir + Rc ≤ workBase)
+    (hStageEnd : stageTab + 2 * stages.length ≤ workBase)
+    (hWEnd : widthBase + outB * deg * 2 ^ r ≤ workBase)
+    (hSEnd : startBase + outB * deg * 2 ^ r ≤ workBase)
+    (hFitWork : Fits w workBase)
     (hFitStages : ∀ m : Fin stages.length,
       Fits w (stages[m.val].1 + 8 * stages[m.val].2) ∧
       Fits w (stages[m.val].2 * (41 * Wmax ^ 2)))
     (hFit20 : Fits w 20)
     (hFitLamPow : Fits w (2 ^ stages.length))
     (hFitQPow : Fits w (2 ^ qDir))
-    (hFitDir : Fits w (dirBase + outB * deg * 2 ^ r * qDir))
-    (hFitPay : Fits w (payBase + Rc))
-    (hFitW : Fits w (widthBase + outB * deg * 2 ^ r))
-    (hFitS : Fits w (startBase + outB * deg * 2 ^ r))
     (hFitTot : Fits w (outB * deg * 2 ^ r * 2 ^ qDir))
     (hFitRc : Fits w Rc)
-    (hDisjDirW : dirBase + outB * deg * 2 ^ r * qDir ≤ widthBase ∨
-      widthBase + outB * deg * 2 ^ r ≤ dirBase)
-    (hDisjDirS : dirBase + outB * deg * 2 ^ r * qDir ≤ startBase ∨
-      startBase + outB * deg * 2 ^ r ≤ dirBase)
-    (hDisjPayW : payBase + Rc ≤ widthBase ∨ widthBase + outB * deg * 2 ^ r ≤ payBase)
-    (hDisjPayS : payBase + Rc ≤ startBase ∨ startBase + outB * deg * 2 ^ r ≤ payBase)
+    (hDisjDirW : cBBase + G + outB * deg * 2 ^ r * qDir ≤ widthBase ∨
+      widthBase + outB * deg * 2 ^ r ≤ cBBase + G)
+    (hDisjDirS : cBBase + G + outB * deg * 2 ^ r * qDir ≤ startBase ∨
+      startBase + outB * deg * 2 ^ r ≤ cBBase + G)
+    (hDisjPayW : cBBase + G + outB * deg * 2 ^ r * qDir + Rc ≤ widthBase ∨
+      widthBase + outB * deg * 2 ^ r ≤ cBBase + G + outB * deg * 2 ^ r * qDir)
+    (hDisjPayS : cBBase + G + outB * deg * 2 ^ r * qDir + Rc ≤ startBase ∨
+      startBase + outB * deg * 2 ^ r ≤ cBBase + G + outB * deg * 2 ^ r * qDir)
     (hDisjWS : widthBase + outB * deg * 2 ^ r ≤ startBase ∨
       startBase + outB * deg * 2 ^ r ≤ widthBase) :
     let E := outB * deg * 2 ^ r
@@ -612,57 +612,66 @@ private theorem admitBranch_exec {T : BlockTables K D} {i t : Params} {extra : �
         (a < startBase ∨ startBase + E ≤ a) → y.mem a = z.mem a) := by
   intro E
   obtain ⟨wStage, hWMem, hWBnd, hWLay⟩ := hStageRows
-  have hHiOut : ∀ (m : ℕ) (hm : m ≤ lowSize T i t extra) (j : Fin 16) (q : Fin m),
-      embLow T i t extra m hm q ≠ hi T i t extra j := fun _ _ j q => (hi_ne_embLow q j).symm
   wram_exec [admitBranch, scanSetup]
+  set zS := (z.set ((embLow T i t extra 17) LayoutScan.tabPtr)
+      (z.regs (hi T i t extra pStageTab))).set
+    ((embLow T i t extra 17) LayoutScan.count) (z.regs (hi T i t extra pStageCnt))
+  have ⟨hS0, hS1⟩ : (zS.comap (embLow T i t extra 17)).regs LayoutScan.tabPtr = stageTab ∧
+      (zS.comap (embLow T i t extra 17)).regs LayoutScan.count = stages.length := by
+    simp only [Data.comap_regs]
+    wram_simp (disch := first
+      | exact hi_ne_embLow _ _ | exact embLow_ne_hi _ _
+      | apply (embLow_inj T i t extra 17 _).ne; decide)
+      [zS, hHi pStageTab (by decide), hHi pStageCnt (by decide), hStageTab, hStageCnt]
   have hScanSpec := LayoutScan.exec stageTab stages wStage Wmax
-    (((z.set ((embLow T i t extra 17) LayoutScan.tabPtr) (z.regs (hi T i t extra pStageTab))).set
-      ((embLow T i t extra 17) LayoutScan.count) (z.regs (hi T i t extra pStageCnt))).comap
-      (embLow T i t extra 17))
-    (by
-      rw [Data.comap_regs]
-      wram_simp (disch := first
-        | exact hi_ne_embLow _ _
-        | exact (hi_ne_embLow _ _).symm
-        | apply (embLow_inj T i t extra 17 _).ne; decide) [hStageTab])
-    (by
-      rw [Data.comap_regs]
-      wram_simp (disch := exact hi_ne_embLow _ _) [hStageCnt])
-    hStageMem hWMem hWBnd hFitStageTab hFitStages hFit20 hFitLamPow
+    (zS.comap (embLow T i t extra 17)) hS0 hS1
+    (fun m => ⟨(hMemLow _ (by have := m.isLt; omega)).trans (hStageMem m).1,
+      (hMemLow _ (by have := m.isLt; omega)).trans (hStageMem m).2⟩)
+    hWMem hWBnd (hFitWork.of_le hStageEnd) hFitStages hFit20 hFitLamPow
   wram_call hScanSpec renamed (embLow_inj T i t extra 17 _) with z7 ⟨⟨hm7, hLam7⟩, hFrame7⟩
-  have hHi7 : ∀ j : Fin 16, z7.regs (hi T i t extra j) = z.regs (hi T i t extra j) := fun j => by
-    rw [hFrame7 _ (hHiOut _ _ j)]; wram_simp (disch := exact hi_ne_embLow _ _)
+  have hHi7 (j : Fin 16) (hj : j ≠ pZero) :
+      z7.regs (hi T i t extra j) = x.regs (hi T i t extra j) := by
+    rw [hFrame7 _ (embLow_ne_hi j)]; wram_simp (disch := exact hi_ne_embLow _ _) [zS, hHi j hj]
   wram_exec *
   have hDS : ∃ d, ExecWithin w (dirSetup T i t extra)
       (z7.set (hi T i t extra pLamOut)
         (BitString.lsbValue (List.ofFn fun k => cheaperLayout (wStage k)))) d 7 ∧
       d.mem = z7.mem ∧
-      d.regs ((embLow T i t extra 16) DirectoryPrefix.dirPtr) = dirBase ∧
-      d.regs ((embLow T i t extra 16) DirectoryPrefix.payPtr) = payBase ∧
+      d.regs ((embLow T i t extra 16) DirectoryPrefix.dirPtr) = cBBase + G ∧
+      d.regs ((embLow T i t extra 16) DirectoryPrefix.payPtr) = cBBase + G + E * qDir ∧
       d.regs ((embLow T i t extra 16) DirectoryPrefix.wPtr) = widthBase ∧
       d.regs ((embLow T i t extra 16) DirectoryPrefix.sPtr) = startBase ∧
-      d.regs ((embLow T i t extra 16) DirectoryPrefix.eCnt) = outB * deg * 2 ^ r ∧
+      d.regs ((embLow T i t extra 16) DirectoryPrefix.eCnt) = E ∧
       d.regs ((embLow T i t extra 16) DirectoryPrefix.qReg) = qDir ∧
       d.regs ((embLow T i t extra 16) DirectoryPrefix.rcReg) = Rc ∧
       d.regs (hi T i t extra pLamOut) = BitString.lsbValue expected := by
     wram_exec [dirSetup]
     wram_simp (disch := first
-      | exact hi_ne_embLow _ _ | exact (hi_ne_embLow _ _).symm
+      | exact hi_ne_embLow _ _ | exact embLow_ne_hi _ _
       | apply hi_ne_of_ne; decide
       | apply (embLow_inj T i t extra 16 _).ne; decide)
-      [hHi7, hDirBase, hPayBase, hWidthBase, hStartBase, hECnt, hQReg, hRcReg, hWLay]
+      [hHi7 pDirBase (by decide), hHi7 pPayBase (by decide), hHi7 pWidthBase (by decide),
+        hHi7 pStartBase (by decide), hHi7 pECnt (by decide), hHi7 pQReg (by decide),
+        hHi7 pRcReg (by decide),
+        hDirBase, hPayBase, hWidthBase, hStartBase, hECnt, hQReg, hRcReg, hWLay, E]
   wram_call hDS with d7 ⟨hmd7, hD0, hD1, hD2, hD3, hD4, hD5, hD6, hDLam⟩
-  have hDirSpec := DirectoryPrefix.exec dir dirBase payBase widthBase startBase
+  have hDirSpec := DirectoryPrefix.exec dir (cBBase + G) (cBBase + G + E * qDir) widthBase startBase
     (d7.comap (embLow T i t extra 16)) hD0 hD1 hD2 hD3 hD4 hD5 hD6
-    (fun a j => by rw [Data.comap_mem, hmd7]; exact (congrFun hm7 _).trans (hDirMem a j))
-    (fun q => by rw [Data.comap_mem, hmd7]; exact (congrFun hm7 _).trans (hPayMem q))
-    hFitQPow hFitDir hFitPay hFitW hFitS hFitTot hFitRc
+    (fun a j => by
+      rw [Data.comap_mem, hmd7, congrFun hm7]
+      exact (hMemLow _ (dir_cell_lt_work (arcNumber outB deg r a).isLt j.isLt hCBEnd)).trans
+        (hDirMem a j))
+    (fun q => by
+      rw [Data.comap_mem, hmd7, congrFun hm7]
+      exact (hMemLow _ (by dsimp only [E]; have := q.isLt; omega)).trans (hPayMem q))
+    hFitQPow (hFitWork.of_le (Nat.le_trans (Nat.le_add_right _ Rc) hCBEnd))
+    (hFitWork.of_le hCBEnd) (hFitWork.of_le hWEnd) (hFitWork.of_le hSEnd) hFitTot hFitRc
     hDisjDirW hDisjDirS hDisjPayW hDisjPayS hDisjWS
   wram_call hDirSpec renamed (embLow_inj T i t extra 16 _) with z9 ⟨⟨hOk9, hW9, hS9, hFr9⟩, hFrame9⟩
   wram_exec * [hOk9]
   refine ⟨by dsimp only [E]; omega, by wram_simp, ?_, hW9, hS9,
     fun a _ haW haS => (hFr9 a haW haS).trans ((congrFun hmd7 a).trans (congrFun hm7 a))⟩
-  rw [Data.set_regs_of_ne (hi_ne_of_ne (by decide)) _, hFrame9 _ (hHiOut _ _ pLamOut), hDLam]
+  rw [Data.set_regs_of_ne (hi_ne_of_ne (by decide)) _, hFrame9 _ (embLow_ne_hi pLamOut), hDLam]
 
 /-- Full specification of `AdmissionAndDirectory.code`: runs `CopyBits`, `LoadBank`,
 `DecisionRoot.program`, and (on admission) `LayoutScan` and `DirectoryPrefix`, returning
@@ -788,8 +797,6 @@ theorem exec [Field K] [DecidableEq D] (T : BlockTables K D) (v : T.Valid) (enc 
   have h0 : Fits w 0 := h1.of_le (by decide)
   have hFitWork : Fits w workBase :=
     hFitSrcEnd.of_le (by dsimp only [shiftedSource, DecisionRoot.source]; omega)
-  have hHiOut : ∀ (m : ℕ) (hm : m ≤ lowSize T i t extra) (j : Fin 16) (q : Fin m),
-      embLow T i t extra m hm q ≠ hi T i t extra j := fun _ _ j q => (hi_ne_embLow q j).symm
   have hDisjCB : cBBase + G ≤ shiftedSource workBase (k + 1) ∨
       shiftedSource workBase (k + 1) + G ≤ cBBase :=
     Or.inl (by dsimp only [shiftedSource, DecisionRoot.source]; omega)
@@ -797,27 +804,19 @@ theorem exec [Field K] [DecidableEq D] (T : BlockTables K D) (v : T.Valid) (enc 
   set z1 := ((x.set ((embLow T i t extra 6) CopyBits.src) (x.regs (hi T i t extra pCBBase))).set
     ((embLow T i t extra 6) CopyBits.dst) (x.regs (hi T i t extra pSrcAddr))).set
     ((embLow T i t extra 6) CopyBits.rem) (x.regs (hi T i t extra pGLen))
+  have ⟨hC0, hC1, hC2⟩ :
+      (z1.comap (embLow T i t extra 6)).regs CopyBits.src = cBBase ∧
+      (z1.comap (embLow T i t extra 6)).regs CopyBits.dst = shiftedSource workBase (k + 1) ∧
+      (z1.comap (embLow T i t extra 6)).regs CopyBits.rem = G := by
+    simp only [Data.comap_regs]
+    wram_simp (disch := first
+      | exact hi_ne_embLow _ _ | exact embLow_ne_hi _ _
+      | apply (embLow_inj T i t extra 6 _).ne; decide) [z1, hCB, hSrc, hGLen, G]
   have hCopySpec := CopyBits.exec cBBase (shiftedSource workBase (k + 1)) G
-    (z1.comap (embLow T i t extra 6))
-    (by
-      rw [Data.comap_regs]
-      wram_simp (disch := first
-        | exact hi_ne_embLow _ _ | exact (hi_ne_embLow _ _).symm
-        | apply (embLow_inj T i t extra 6 _).ne; decide) [z1, hCB])
-    (by
-      rw [Data.comap_regs]
-      wram_simp (disch := first
-        | exact hi_ne_embLow _ _ | exact (hi_ne_embLow _ _).symm
-        | apply (embLow_inj T i t extra 6 _).ne; decide) [z1, hSrc])
-    (by
-      rw [Data.comap_regs]
-      wram_simp (disch := first
-        | exact hi_ne_embLow _ _ | exact (hi_ne_embLow _ _).symm
-        | apply (embLow_inj T i t extra 6 _).ne; decide) [z1, hGLen, G])
-    (hFitWork.of_le (by omega)) hFitSrcEnd hDisjCB h1
+    (z1.comap (embLow T i t extra 6)) hC0 hC1 hC2 (hFitWork.of_le (by omega)) hFitSrcEnd hDisjCB h1
   wram_call hCopySpec renamed (embLow_inj T i t extra 6 _) with z2 ⟨⟨hCopied, hCFrame⟩, hFrame2⟩
   have hHi2 : ∀ j : Fin 16, z2.regs (hi T i t extra j) = x.regs (hi T i t extra j) := fun j => by
-    rw [hFrame2 _ (hHiOut _ _ j)]; wram_simp (disch := exact hi_ne_embLow _ _) [z1]
+    rw [hFrame2 _ (embLow_ne_hi j)]; wram_simp (disch := exact hi_ne_embLow _ _) [z1]
   have hMem2Low : ∀ a < workBase, z2.mem a = x.mem a := fun a ha =>
     hCFrame a (Or.inl (by dsimp only [shiftedSource, DecisionRoot.source]; omega))
   have hMem2Tape : ∀ q : Fin G,
@@ -841,7 +840,7 @@ theorem exec [Field K] [DecidableEq D] (T : BlockTables K D) (v : T.Valid) (enc 
   wram_call hLoadSpec renamed (embLow_inj T i t extra (decisionRegs T i t extra + 2) _)
     with z4 ⟨⟨hm4, hLoaded⟩, hFrame4⟩
   have hHi4 : ∀ j : Fin 16, z4.regs (hi T i t extra j) = x.regs (hi T i t extra j) := fun j => by
-    rw [hFrame4 _ (hHiOut _ _ j), Data.set_regs_of_ne (hi_ne_embLow _ _) _, hHi2 j]
+    rw [hFrame4 _ (embLow_ne_hi j), Data.set_regs_of_ne (hi_ne_embLow _ _) _, hHi2 j]
   have hComapDec : z4.comap (embLow T i t extra (decisionRegs T i t extra)) =
       ⟨shiftedInitRegs T i t extra workBase r k W, z2.mem⟩ := by
     apply Data.ext
@@ -858,7 +857,7 @@ theorem exec [Field K] [DecidableEq D] (T : BlockTables K D) (v : T.Valid) (enc 
   wram_call hDecSpec renamed (embLow_inj T i t extra (decisionRegs T i t extra) _)
     with z5 ⟨⟨hFlag5, hDecKeep, hDecRows⟩, hFrame5⟩
   have hHi5 : ∀ j : Fin 16, z5.regs (hi T i t extra j) = x.regs (hi T i t extra j) := fun j =>
-    (hFrame5 _ (hHiOut _ _ j)).trans (hHi4 j)
+    (hFrame5 _ (embLow_ne_hi j)).trans (hHi4 j)
   have hMem5Low : ∀ a < workBase, z5.mem a = x.mem a := fun a ha =>
     (hDecKeep a ha).trans (hMem2Low a ha)
   wram_exec * [h0, hFlag5]
@@ -867,37 +866,14 @@ theorem exec [Field K] [DecidableEq D] (T : BlockTables K D) (v : T.Valid) (enc 
     | some idx =>
       have hLenStages : stages.length = (k + 1) * T.degrees.length :=
         length_iterationLayoutStages T r _ (k + 1) _ _ _
-      have hHi6 : ∀ j : Fin 16, j ≠ pZero →
-          (z5.set (hi T i t extra pZero) 0).regs (hi T i t extra j) =
-            x.regs (hi T i t extra j) :=
-        fun j hj => by rw [Data.set_regs_of_ne (hi_ne_of_ne hj) _, hHi5 j]
       have hAdm := admitBranch_exec stages Wmax (BlockTables.layoutBits (paths idx).layouts) dir
-        stageTab (cBBase + G) (cBBase + G + E * qDir) widthBase startBase workBase w
-        (z5.set (hi T i t extra pZero) 0)
-        ((hHi6 pStageTab (by decide)).trans hStageTab)
-        ((hHi6 pStageCnt (by decide)).trans (hStageCnt.trans hLenStages.symm))
-        ((hHi6 pDirBase (by decide)).trans hDirBase)
-        ((hHi6 pPayBase (by decide)).trans hPayBase)
-        ((hHi6 pWidthBase (by decide)).trans hWidthBase)
-        ((hHi6 pStartBase (by decide)).trans hStartBase)
-        ((hHi6 pECnt (by decide)).trans hECnt)
-        ((hHi6 pQReg (by decide)).trans hQReg)
-        ((hHi6 pRcReg (by decide)).trans hRcReg)
-        (hDecRows idx hRead)
-        (fun m => by
-          have hm1 : stageTab + 2 * m.val < workBase := by have := m.isLt; omega
-          have hm2 : stageTab + 2 * m.val + 1 < workBase := by have := m.isLt; omega
-          exact ⟨(hMem5Low _ hm1).trans (hStageMem m).1,
-            (hMem5Low _ hm2).trans (hStageMem m).2⟩)
-        (fun a j =>
-          (hMem5Low _ (dir_cell_lt_work (arcNumber outB deg r a).isLt j.isLt hCBEnd)).trans
-            (hDirMem a j))
-        (fun q => (hMem5Low _ (by dsimp only [E]; have := q.isLt; omega)).trans (hPayMem q))
-        (hFitWork.of_le (by rw [hLenStages]; exact hStageEnd)) hFitStages hFit20
-        (by rw [hLenStages]; exact hFitLamPow) hFitQPow
-        (hFitWork.of_le (Nat.le_trans (Nat.le_add_right _ Rc) hCBEnd))
-        (hFitWork.of_le hCBEnd) (hFitWork.of_le hWEnd) (hFitWork.of_le hSEnd)
-        hFitTot hFitRc hDisjDirW hDisjDirS hDisjPayW hDisjPayS hDisjWS
+        cBBase G stageTab widthBase startBase workBase w x (z5.set (hi T i t extra pZero) 0)
+        (fun j hj => by rw [Data.set_regs_of_ne (hi_ne_of_ne hj) _, hHi5 j])
+        hMem5Low hStageTab (hStageCnt.trans hLenStages.symm) hDirBase hPayBase hWidthBase
+        hStartBase hECnt hQReg hRcReg (hDecRows idx hRead) hStageMem hDirMem hPayMem hCBEnd
+        (hLenStages.symm ▸ hStageEnd) hWEnd hSEnd hFitWork hFitStages hFit20
+        (hLenStages.symm ▸ hFitLamPow) hFitQPow hFitTot hFitRc
+        hDisjDirW hDisjDirS hDisjPayW hDisjPayS hDisjWS
       wram_call hAdm with z10 ⟨hOk10, hLam10, hW10, hS10, hFr10⟩
       refine ⟨by simp [ticks, G, stages, E]; omega,
         by simp only [hOk10, Option.isSome_some, true_and],

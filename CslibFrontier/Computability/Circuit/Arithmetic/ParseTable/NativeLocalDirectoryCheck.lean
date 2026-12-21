@@ -231,13 +231,9 @@ private theorem inner_exec {w qDir : ℕ} (f : BitString qDir) (dirBase : ℕ) (
   induction hdiff : qDir - k generalizing k with
   | zero =>
     intro z hm hd hq _ hj hv _
-    have hkeq : k = qDir := by omega
-    rw [hkeq] at hd hj hv
-    refine ⟨z, (ExecWithin.loop_exit ?_).mono (by omega), hm, hd, ?_⟩
-    · change ¬z.regs jIdx < z.regs qReg
-      rw [hj, hq]
-      exact Nat.lt_irrefl _
-    · rw [hv, show (List.ofFn f).take qDir = List.ofFn f by simp]
+    obtain rfl : k = qDir := by omega
+    exact ⟨z, (ExecWithin.loop_exit (by change ¬z.regs jIdx < z.regs qReg; omega)).mono (by omega),
+      hm, hd, by simpa only [List.take_of_length_le (List.length_ofFn.le)] using hv⟩
   | succ d ih =>
     intro z hm hd hq ho hj hv hp
     have hklt : k < qDir := by omega
@@ -292,54 +288,43 @@ private theorem scan_loop {w q E : ℕ} (words : Fin E → BitString q) (lens : 
       ∀ a, (a < u + k ∨ u + E ≤ a) → (a < s + k ∨ s + E ≤ a) → y.mem a = x.mem a := by
   induction rem : E - k generalizing k x with
   | zero =>
-    have : k = E := by omega
-    subst this
-    refine ⟨x, (ExecWithin.loop_exit ?_).mono (by simp), ha, fun i h => by omega, fun _ _ _ => rfl⟩
-    change ¬x.regs eIdx < x.regs eCnt
-    omega
+    obtain rfl : k = E := by omega
+    exact ⟨x, (ExecWithin.loop_exit (by change ¬x.regs eIdx < x.regs eCnt; omega)).mono (by simp),
+      ha, fun _ h => by omega, fun _ _ _ => rfl⟩
   | succ d ih =>
     have lt : k < E := by omega
     let i : Fin E := ⟨k, lt⟩
-    have space := Nat.mul_le_mul_right q lt
-    rw [Nat.succ_mul] at space
+    have space : k * q + q ≤ E * q := by simpa [Nat.succ_mul] using Nat.mul_le_mul_right q lt
     have room : Fits w (x.regs total + BitString.lsbValue (List.ofFn (words i))) := by
-      rw [ha, hlen]
-      have h := Packing.offset_add_le_sum lens id i
-      rw [Packing.offset_id_eq_sum] at h
-      exact hA.of_le h
+      have hoff := Packing.offset_id_eq_sum lens i
+      dsimp only [i] at hoff
+      rw [ha, hlen, ← hoff]
+      exact hA.of_le (Packing.offset_add_le_sum lens id i)
     obtain ⟨z, run, hd, hw, hstart, hidx, hsum, mem⟩ :=
       entry_exec (words i) _ _ _ k _ x hp hu hs hi rfl hq ho
         (fun j => by rw [Nat.add_assoc]; exact bits i j)
         (hDir.of_le (by omega)) hPow (hU.of_le (by omega)) (hS.of_le (by omega))
         (hU.of_le (by omega)) room
     rw [hlen] at hsum mem
-    have read (j : Fin E) (b : Fin q) :
-        z.mem (p + (j.val * q + b.val)) = (words j b).toNat := by
-      have bound := Nat.mul_le_mul_right q j.isLt
-      rw [Nat.succ_mul] at bound
+    have read (j : Fin E) (b : Fin q) : z.mem (p + (j.val * q + b.val)) = (words j b).toNat := by
+      have bound : j.val * q + q ≤ E * q := by
+        simpa [Nat.succ_mul] using Nat.mul_le_mul_right q j.isLt
       rw [mem, Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
       exact bits j b
     obtain ⟨y, rest, final, cells, keep⟩ :=
       ih (k + 1) lt z (by rw [hd, Nat.succ_mul, Nat.add_assoc]) (hw.trans (Nat.add_assoc ..))
         (hstart.trans (Nat.add_assoc ..)) hidx (by regs_frame) (by regs_frame) (by regs_frame)
         (by rw [hsum, ha, Fin.sum_univ_castSucc]; rfl) read (by omega)
-    have go : (Cond.lt eIdx eCnt).Holds x := by
-      change x.regs eIdx < x.regs eCnt
-      omega
-    refine ⟨y, (ExecWithin.loop_iter go run rest).mono ?_, final, ?_, ?_⟩
-    · rw [Nat.succ_mul d]
-      omega
-    · intro j hj
-      rcases hj.eq_or_lt with eq | later
-      · rw [show j = i from Fin.ext eq.symm]
-        dsimp only [i]
-        rw [keep _ (by omega) (by omega), keep _ (by omega) (by omega), mem,
-          Function.update_of_ne (by omega), Function.update_self, Function.update_self, ha,
-          Packing.offset_id_eq_sum]
-        exact ⟨rfl, rfl⟩
+    refine ⟨y, (ExecWithin.loop_iter (by change x.regs eIdx < x.regs eCnt; omega) run rest).mono
+        (by rw [Nat.succ_mul d]; omega), final, fun j hj => ?_, fun a hu hs => ?_⟩
+    · rcases hj.eq_or_lt with eq | later
+      · obtain rfl : j = i := Fin.ext eq.symm
+        exact ⟨by rw [keep _ (by omega) (by omega), mem, Function.update_of_ne (by omega),
+            Function.update_self],
+          by rw [keep _ (by omega) (by omega), mem, Function.update_self, ha,
+            Packing.offset_id_eq_sum]⟩
       · exact cells j later
-    · intro a hu hs
-      rw [keep _ (by omega) (by omega), mem, Function.update_of_ne (by omega),
+    · rw [keep _ (by omega) (by omega), mem, Function.update_of_ne (by omega),
         Function.update_of_ne (by omega)]
 
 /-- The tail scan preserves the incoming flag if all remaining bits are zero.
@@ -354,10 +339,8 @@ private theorem tail_loop {w n : ℕ} (bs : BitString n) (base k : ℕ) (x : Dat
       y.regs ok = if ∀ i : Fin n, k ≤ i.val → bs i = false then x.regs ok else 0 := by
   induction hdiff : n - k generalizing k x with
   | zero =>
-    refine ⟨x, (ExecWithin.loop_exit ?_).mono (by decide), rfl, ?_⟩
-    · change ¬x.regs jIdx < x.regs rcReg
-      omega
-    · rw [ite_eq_left (by intro i hi; omega)]
+    exact ⟨x, (ExecWithin.loop_exit (by change ¬x.regs jIdx < x.regs rcReg; omega)).mono
+      (by decide), rfl, by rw [ite_eq_left (fun i hi => by omega)]⟩
   | succ d ih =>
     have hkn : k < n := by omega
     have hbit : x.mem (base + k) = (bs ⟨k, hkn⟩).toNat := bits ⟨k, hkn⟩
@@ -372,17 +355,12 @@ private theorem tail_loop {w n : ℕ} (bs : BitString n) (base k : ℕ) (x : Dat
     obtain ⟨y, rest, keep, result⟩ :=
       ih (k + 1) z p j (by regs_frame) (by regs_frame) (by regs_frame)
         (by rwa [mem]) (by omega)
-    have go : (Cond.lt jIdx rcReg).Holds x := by
-      change x.regs jIdx < x.regs rcReg
-      omega
-    refine ⟨y, (ExecWithin.loop_iter go run rest).mono (by omega), keep.trans mem, ?_⟩
+    refine ⟨y, (ExecWithin.loop_iter (by change x.regs jIdx < x.regs rcReg; omega) run rest).mono
+        (by omega), keep.trans mem, ?_⟩
     have splitAt : (∀ i : Fin n, k ≤ i.val → bs i = false) ↔
-        bs ⟨k, hkn⟩ = false ∧ ∀ i : Fin n, k + 1 ≤ i.val → bs i = false := by
-      refine ⟨fun h => ⟨h _ le_rfl, fun i hi => h i (by omega)⟩, fun h i hi => ?_⟩
-      rcases hi.eq_or_lt with he | hl
-      · rw [show i = ⟨k, hkn⟩ from Fin.ext he.symm]
-        exact h.1
-      · exact h.2 i hl
+        bs ⟨k, hkn⟩ = false ∧ ∀ i : Fin n, k + 1 ≤ i.val → bs i = false :=
+      ⟨fun h => ⟨h _ le_rfl, fun i hi => h i (by omega)⟩, fun h i hi =>
+        hi.eq_or_lt.elim (fun he => (Fin.ext he.symm : i = ⟨k, hkn⟩) ▸ h.1) (h.2 i)⟩
     simp only [result, flag, splitAt]
     cases bs ⟨k, hkn⟩ <;> simp
 
@@ -401,13 +379,9 @@ private theorem tail_exec {w outB deg r q n : ℕ} (dir : DirectoryTape.Rec outB
     wram_call (tail_loop dir.2 base (DirectoryTape.total dir)) [hr, ho, hz, bits] with y ⟨m, res⟩
     refine ⟨by omega, m, ?_⟩
     rw [res]
-    split
-    · next hall =>
-      rw [decide_eq_true (show DirectoryTape.PubOK dir from ⟨h, hall⟩)]
-      exact hok
-    · next hbad =>
-      rw [decide_eq_false (show ¬DirectoryTape.PubOK dir from fun h => hbad h.2)]
-      rfl
+    split_ifs with hall
+    · rw [decide_eq_true (show DirectoryTape.PubOK dir from ⟨h, hall⟩)]; exact hok
+    · rw [decide_eq_false (show ¬DirectoryTape.PubOK dir from fun h => hall h.2)]; rfl
 
 theorem exec {w outB deg r qDir Rc : ℕ} (dir : DirectoryTape.Rec outB deg r qDir Rc)
     (dirBase payBase widthBase startBase : ℕ) (x : Data 16)
@@ -444,12 +418,9 @@ theorem exec {w outB deg r qDir Rc : ℕ} (dir : DirectoryTape.Rec outB deg r qD
         (a < startBase ∨ startBase + E ≤ a) → y.mem a = x.mem a) := by
   intro E
   let words := fun i : Fin E => dir.1 ((arcNumber outB deg r).symm i)
-  have totalFit : Fits w (∑ i, DirectoryTape.lengths dir i) := by
-    apply hFitTot.of_le
-    calc
-      _ ≤ ∑ _i : Fin E, 2 ^ qDir := Finset.sum_le_sum fun i _ =>
-          (DirectoryTape.width_lt dir ((arcNumber _ _ _).symm i)).le
-      _ = E * 2 ^ qDir := by simp
+  have totalFit : Fits w (∑ i, DirectoryTape.lengths dir i) :=
+    hFitTot.of_le <| (Finset.sum_le_sum fun i _ =>
+      (DirectoryTape.width_lt dir ((arcNumber _ _ _).symm i)).le).trans (by simp)
   have read (i : Fin E) (j : Fin qDir) :
       x.mem (dirBase + (i.val * qDir + j.val)) = (words i j).toNat := by
     simpa only [Equiv.apply_symm_apply] using hDirBits ((arcNumber _ _ _).symm i) j
@@ -461,17 +432,14 @@ theorem exec {w outB deg r qDir Rc : ℕ} (dir : DirectoryTape.Rec outB deg r qD
   simp only [Nat.add_zero] at frame
   rw [← DirectoryTape.total_eq_sum_lengths] at sum
   have pay (i : Fin Rc) : z.mem (payBase + i.val) = (dir.2 i).toNat := by
-    rw [frame _ (by dsimp only [E]; omega) (by dsimp only [E]; omega)]
-    exact hPayBits i
+    rw [frame _ (by dsimp only [E]; omega) (by dsimp only [E]; omega)]; exact hPayBits i
   wram_call (tail_exec dir payBase) [hPayPtr, hRc, sum, pay, hFitPay, hFitRc] with y ⟨mem, flag⟩
   simp only [Nat.sub_zero, ticks]
-  refine ⟨by omega, flag, fun i => ?_, fun i => ?_, ?_⟩
-  · rw [mem]
-    exact (cells i (Nat.zero_le _)).1
-  · rw [mem, DirectoryTape.start, Equiv.apply_symm_apply]
-    exact (cells i (Nat.zero_le _)).2
-  · rw [mem]
-    exact frame
+  exact ⟨by omega, flag, fun i => mem ▸ (cells i (Nat.zero_le _)).1,
+    fun i => by
+      rw [mem, DirectoryTape.start, Equiv.apply_symm_apply]
+      exact (cells i (Nat.zero_le _)).2,
+    fun a h1 h2 => (mem ▸ frame a h1 h2)⟩
 
 end DirectoryPrefix
 
@@ -494,14 +462,12 @@ private def init : Code .exact 17 :=
 private def stepLoad : Code .exact 17 :=
   .seq (.op (.load (lowBank 0) tabPtr))
     (.seq (.op (.exactBin .add tabPtr tabPtr one))
-      (.seq (.op (.load (lowBank 1) tabPtr))
-        (.op (.exactBin .add tabPtr tabPtr one))))
+      (.seq (.op (.load (lowBank 1) tabPtr)) (.op (.exactBin .add tabPtr tabPtr one))))
 
 private def stepUpd : Code .exact 17 :=
   .seq (.op (.exactBin .mul tmp (lowBank NativeLayout.result) lamPow))
     (.seq (.op (.exactBin .add lamAcc lamAcc tmp))
-      (.seq (.op (.exactBin .add lamPow lamPow lamPow))
-        (.op (.exactBin .add idx idx one))))
+      (.seq (.op (.exactBin .add lamPow lamPow lamPow)) (.op (.exactBin .add idx idx one))))
 
 private def stepBody : Code .exact 17 :=
   .seq stepLoad (.seq (NativeLayout.code.rename lowBank) stepUpd)
@@ -551,13 +517,11 @@ theorem exec {w : ℕ} (tabBase : ℕ) (stages : List (ℕ × ℕ))
   induction hdiff : stages.length - k generalizing k with
   | zero =>
     intro z hm _ hi hc _ ha _
-    have hkeq : k = stages.length := by omega
-    rw [hkeq] at hi ha
-    refine ⟨z, (ExecWithin.loop_exit ?_).mono (by simp), hm, ?_⟩
-    · change ¬z.regs idx < z.regs count
-      rw [hi, hc]
-      exact Nat.lt_irrefl _
-    · rw [ha, show layouts.take stages.length = layouts by simp [layouts]]
+    obtain rfl : k = stages.length := by omega
+    exact ⟨z, (ExecWithin.loop_exit (by change ¬z.regs idx < z.regs count; omega)).mono (by simp),
+      hm, by
+        rwa [List.take_of_length_le (show layouts.length ≤ stages.length from List.length_ofFn.le)]
+          at ha⟩
   | succ d ih =>
     intro z hm ht hi hc ho ha hp
     have hklt : k < stages.length := by omega

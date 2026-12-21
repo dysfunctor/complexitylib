@@ -223,12 +223,10 @@ theorem windowGateRange_eq_findLeafRec
   have hd1 : 1 ≤ Nat.clog 2 (adviceLen + t) := Nat.clog_pos (by decide) (by omega)
   obtain ⟨st, hst, hsym⟩ :=
     augmentedDagSlice_sortTraceSymm emit addr sel cmp family alu w n t p pc dst hfit adviceLen
-  refine ⟨by
-      simp only [windowGateTable, hst, Option.getD_some]
-      exact sortTraceTable_length _ hd1 hsym, ?_⟩
-  dsimp only [windowGateRange, adviceGateSliceRange, adviceSliceRange, windowGateTable]
-  rw [hst, Option.getD_some, findLeafForGate_eq_findLeafRec _ _ hd1 hsym,
-    findLeafForGate_eq_findLeafRec _ _ hd1 hsym]
+  refine ⟨by simpa only [windowGateTable, hst, Option.getD_some] using
+      sortTraceTable_length _ hd1 hsym, ?_⟩
+  simp only [windowGateRange, adviceGateSliceRange, adviceSliceRange, windowGateTable, hst,
+    Option.getD_some, findLeafForGate_eq_findLeafRec _ _ hd1 hsym]
 
 theorem windowLinkRange_eq_findLeafRec
     (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
@@ -250,12 +248,10 @@ theorem windowLinkRange_eq_findLeafRec
   have hd1 : 1 ≤ Nat.clog 2 (adviceLen + t) := Nat.clog_pos (by decide) (by omega)
   obtain ⟨st, hst, hsym⟩ :=
     augmentedDagSlice_sortTraceSymm emit addr sel cmp family alu w n t p pc dst hfit adviceLen
-  refine ⟨by
-      simp only [windowArgTable, hst, Option.getD_some]
-      exact sortTraceTable_length _ hd1 hsym, ?_⟩
-  dsimp only [windowLinkRange, adviceLinkSliceRange, adviceSliceRange, windowArgTable]
-  rw [hst, Option.getD_some, findLeafForArg_eq_findLeafRec _ _ hd1 hsym,
-    findLeafForArg_eq_findLeafRec _ _ hd1 hsym]
+  refine ⟨by simpa only [windowArgTable, hst, Option.getD_some] using
+      sortTraceTable_length _ hd1 hsym, ?_⟩
+  simp only [windowLinkRange, adviceLinkSliceRange, adviceSliceRange, windowArgTable, hst,
+    Option.getD_some, findLeafForArg_eq_findLeafRec _ _ hd1 hsym]
 
 end WindowTables
 
@@ -273,30 +269,27 @@ theorem isPrefixZeroEmbed_comp {r₁ r₂ r₃ : ℕ} {f : BitString r₁ → Bi
     (hf : IsPrefixZeroEmbed f) (hg : IsPrefixZeroEmbed g) :
     IsPrefixZeroEmbed (g ∘ f) := by
   refine ⟨hf.1.trans hg.1, fun s => ?_⟩
-  simp only [Function.comp_apply, hg.2, hf.2, ← List.append_assoc, ← List.replicate_add]
-  congr 2
-  have h1 := hf.1; have h2 := hg.1; omega
+  simp only [Function.comp_apply, hg.2, hf.2, ← List.append_assoc, ← List.replicate_add,
+    show r₃ - r₂ + (r₂ - r₁) = r₃ - r₁ by have := hf.1; have := hg.1; omega]
 
 theorem isPrefixZeroEmbed_finAppend_zero (p r : ℕ) :
     IsPrefixZeroEmbed
       (fun s : BitString r => (Fin.append (0 : BitString p) s : BitString (p + r))) := by
   refine ⟨Nat.le_add_left r p, fun s => ?_⟩
   rw [List.ofFn_fin_append, Nat.add_sub_cancel]
-  congr 1
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp only [List.getElem_ofFn, List.getElem_replicate]
-  rfl
+  exact congrArg (· ++ List.ofFn s) (List.ext_getElem (by simp) fun _ _ _ => by
+    simp only [List.getElem_ofFn, List.getElem_replicate]; rfl)
 
 theorem isPrefixZeroEmbed_refreshLaneEmbed (p r : ℕ) :
     IsPrefixZeroEmbed (refreshLaneEmbed p r) :=
   isPrefixZeroEmbed_finAppend_zero p r
 
 theorem isPrefixZeroEmbed_shrinkLaneEmbed (j r : ℕ) :
-    IsPrefixZeroEmbed (shrinkLaneEmbed j r) := by
-  have h1 := isPrefixZeroEmbed_finAppend_zero (tagBits (2 ^ j)) r
-  have h2 := isPrefixZeroEmbed_finAppend_zero j (tagBits (2 ^ j) + r)
-  have h3 := isPrefixZeroEmbed_finAppend_zero (2 * 2 ^ j + 1) (j + (tagBits (2 ^ j) + r))
-  exact isPrefixZeroEmbed_comp (isPrefixZeroEmbed_comp h1 h2) h3
+    IsPrefixZeroEmbed (shrinkLaneEmbed j r) :=
+  isPrefixZeroEmbed_comp
+    (isPrefixZeroEmbed_comp (isPrefixZeroEmbed_finAppend_zero _ r)
+      (isPrefixZeroEmbed_finAppend_zero j _))
+    (isPrefixZeroEmbed_finAppend_zero _ _)
 
 theorem isPrefixZeroEmbed_historyLaneEmbed (port suffix : ℕ) :
     ∀ js : List ℕ, IsPrefixZeroEmbed (historyLaneEmbed port suffix js)
@@ -322,32 +315,22 @@ theorem isPrefixZeroEmbed_iterationLaneEmbed {K D : Type} [Field K] [Fintype D]
 part `a / 2 ^ p`. -/
 theorem xor_mul_two_pow (a b p : ℕ) :
     a ^^^ (b * 2 ^ p) = a % 2 ^ p + ((a / 2 ^ p) ^^^ b) * 2 ^ p := by
-  apply Nat.eq_of_testBit_eq
-  intro i
-  rw [Nat.testBit_xor, Nat.mul_comm b (2 ^ p), Nat.testBit_two_pow_mul]
-  have hlt : a % 2 ^ p < 2 ^ p := Nat.mod_lt _ (Nat.two_pow_pos p)
-  rw [Nat.mul_comm ((a / 2 ^ p) ^^^ b) (2 ^ p), Nat.add_comm,
-    Nat.testBit_two_pow_mul_add _ hlt]
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  rw [Nat.testBit_xor, Nat.mul_comm b, Nat.testBit_two_pow_mul, Nat.mul_comm (_ ^^^ b),
+    Nat.add_comm, Nat.testBit_two_pow_mul_add _ (Nat.mod_lt _ (Nat.two_pow_pos p))]
   by_cases hi : i < p
-  · have hge : ¬ p ≤ i := by omega
-    simp only [hge, decide_false, Bool.false_and, Bool.xor_false, hi, ↓reduceIte,
-      Nat.testBit_mod_two_pow, decide_true, Bool.true_and]
-  · have hge : p ≤ i := by omega
-    simp only [hge, decide_true, Bool.true_and, hi, ↓reduceIte, Nat.testBit_xor,
-      Nat.testBit_div_two_pow]
-    congr 2
-    omega
+  · simp [hi, show ¬ p ≤ i by omega, Nat.testBit_mod_two_pow]
+  · simp [hi, show p ≤ i by omega, Nat.testBit_xor, Nat.testBit_div_two_pow]
 
 theorem equivFin_prefixZeroEmbed {r m : ℕ} {f : BitString r → BitString m}
     (hf : IsPrefixZeroEmbed f) (s : BitString r) :
     (BitString.equivFin m (f s)).val = (BitString.equivFin r s).val * 2 ^ (m - r) := by
-  rw [← BitString.lsbValue_ofFn, hf.2 s, BitString.lsbValue_append, List.length_replicate,
-    BitString.lsbValue_ofFn]
-  have hrep : BitString.lsbValue (List.replicate (m - r) false) = 0 := by
-    induction (m - r) with
+  have hrep : ∀ k, BitString.lsbValue (List.replicate k false) = 0 := fun k => by
+    induction k with
     | zero => rfl
     | succ k ih => simp [List.replicate_succ, BitString.lsbValue, ih]
-  rw [hrep, Nat.zero_add, Nat.mul_comm]
+  rw [← BitString.lsbValue_ofFn, hf.2 s, BitString.lsbValue_append, List.length_replicate,
+    BitString.lsbValue_ofFn, hrep, Nat.zero_add, Nat.mul_comm]
 
 theorem equivFin_add_prefixZeroEmbed {r m : ℕ} {f : BitString r → BitString m}
     (hf : IsPrefixZeroEmbed f) (g : BitString m) (s : BitString r) :
@@ -360,31 +343,21 @@ theorem equivFin_add_prefixZeroEmbed {r m : ℕ} {f : BitString r → BitString 
 theorem lsbValue_laneXor_of_length {a b : List Bool} (h : a.length = b.length) :
     BitString.lsbValue (laneXor a b) = BitString.lsbValue a ^^^ BitString.lsbValue b := by
   induction a generalizing b with
-  | nil =>
-    cases b with
-    | nil => simp [laneXor, BitString.lsbValue]
-    | cons _ _ => simp at h
+  | nil => cases b <;> simp_all [laneXor, BitString.lsbValue]
   | cons x xs ih =>
-    cases b with
-    | nil => simp at h
-    | cons y ys =>
-      simp only [List.length_cons, Nat.add_right_cancel_iff] at h
+    rcases b with _ | ⟨y, ys⟩
+    · simp at h
+    · simp only [List.length_cons, Nat.add_right_cancel_iff] at h
       simp only [laneXor, List.zipWith_cons_cons, BitString.lsbValue]
       rw [show List.zipWith xor xs ys = laneXor xs ys from rfl, ih h]
-      apply Nat.eq_of_testBit_eq
-      intro i
+      refine Nat.eq_of_testBit_eq fun i => ?_
       cases i with
-      | zero =>
-        simp only [Nat.testBit_xor]
-        cases x <;> cases y <;> simp
+      | zero => cases x <;> cases y <;> simp
       | succ j =>
-        have htb : ∀ (b : Bool) (m : ℕ),
-            (b.toNat + 2 * m).testBit (j + 1) = m.testBit j := fun b m => by
-          rw [Nat.testBit_succ]
-          cases b
-          · simp
-          · have hdiv : (1 + 2 * m) / 2 = m := by omega
-            simpa using congrArg (fun k => k.testBit j) hdiv
+        have htb (c : Bool) (m : ℕ) : (c.toNat + 2 * m).testBit (j + 1) = m.testBit j := by
+          have hd : (c.toNat + 2 * m) / 2 = m := by
+            cases c <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega
+          rw [Nat.testBit_succ, hd]
         simp only [Nat.testBit_xor, htb]
 
 theorem lsbValue_laneXor_prefixZeroEmbed {r m : ℕ} {f : BitString r → BitString m}
@@ -435,24 +408,23 @@ private theorem bundleShift_val_eq {r m : ℕ} {f : BitString r → BitString m}
     (bundleShift n j m (f s) idx).val = e.1 + (e.2.1 ^^^ (BitString.equivFin r s).val) * e.2.2 := by
   dsimp only [bundleShiftAffine]
   set b := (bundleNumber n j m).symm idx
+  set outer := (((finProdFinEquiv.prodCongr (BitString.zmodEquivFin (tagBits (2 ^ j)))).trans
+    finProdFinEquiv) (b.1, b.2.1)).val
   have hnum (g : BitString m) :
-      (bundleNumber n j m (b.1, b.2.1, g)).val =
-        (((finProdFinEquiv.prodCongr (BitString.zmodEquivFin (tagBits (2 ^ j)))).trans
-          finProdFinEquiv) (b.1, b.2.1)).val * 2 ^ m + (BitString.equivFin m g).val := by
+      (bundleNumber n j m (b.1, b.2.1, g)).val = outer * 2 ^ m + (BitString.equivFin m g).val := by
     simp only [bundleNumber, Equiv.trans_apply, Equiv.prodAssoc_symm_apply,
-      Equiv.prodCongr_apply, Prod.map_apply, finProdFinEquiv_apply_val]
+      Equiv.prodCongr_apply, Prod.map_apply, finProdFinEquiv_apply_val, outer]
     ring
-  have hval := hnum b.2.2
-  rw [show bundleNumber n j m (b.1, b.2.1, b.2.2) = idx from Equiv.apply_symm_apply _ _] at hval
-  have hgLt : (BitString.equivFin m b.2.2).val < 2 ^ m := (BitString.equivFin m b.2.2).isLt
+  have hval : idx.val = outer * 2 ^ m + (BitString.equivFin m b.2.2).val :=
+    (congrArg Fin.val (Equiv.apply_symm_apply _ _)).symm.trans (hnum b.2.2)
+  have hgLt := (BitString.equivFin m b.2.2).isLt
   have hgEq : idx.val % 2 ^ m = (BitString.equivFin m b.2.2).val := by
     rw [hval, Nat.mul_comm _ (2 ^ m), Nat.mul_add_mod, Nat.mod_eq_of_lt hgLt]
-  have houtEq : idx.val / 2 ^ m =
-      (((finProdFinEquiv.prodCongr (BitString.zmodEquivFin (tagBits (2 ^ j)))).trans
-        finProdFinEquiv) (b.1, b.2.1)).val := by
+  have houtEq : idx.val / 2 ^ m = outer := by
     rw [hval, Nat.mul_comm _ (2 ^ m), Nat.mul_add_div (Nat.two_pow_pos m),
       Nat.div_eq_of_lt hgLt, Nat.add_zero]
-  have hsh : (bundleShift n j m (f s) idx).val = _ := hnum (b.2.2 + f s)
+  have hsh : (bundleShift n j m (f s) idx).val =
+      outer * 2 ^ m + (BitString.equivFin m (b.2.2 + f s)).val := hnum (b.2.2 + f s)
   rw [hsh, equivFin_add_prefixZeroEmbed hf, ← hgEq, ← houtEq]
   omega
 
@@ -564,14 +536,11 @@ private theorem wordShift_val_eq {T : BlockTables K D} (v : T.Valid)
       ⟨i.val / 8, by omega⟩).val = _
     rw [hr]; ring
   · set cols := 2 ^ T.port * Fintype.card D
-    set rel := i.val - lenL
-    set iR : Fin (beforeRefresh T.degrees n * 2 ^ rB * cols) := ⟨rel, by
-      have hi := i.isLt
-      dsimp only [headWords, BitInput.gCount, BitInput.iCount, rel, lenL, cols] at hi ⊢
-      omega⟩
+    set iR : Fin (beforeRefresh T.degrees n * 2 ^ rB * cols) := ⟨i.val - lenL, by
+      have := i.isLt
+      dsimp only [headWords, BitInput.gCount, BitInput.iCount, lenL, cols] at this ⊢; omega⟩
     have hiEq : i = Fin.natAdd _ iR := Fin.ext (by
-      dsimp only [iR, rel, lenL, BitInput.gCount, Fin.val_natAdd]
-      rw [← hCounted]; omega)
+      dsimp only [iR, lenL, BitInput.gCount, Fin.val_natAdd]; rw [← hCounted]; omega)
     conv_lhs => rw [hiEq]
     change (sumPerm _ _ (Fin.natAdd _ iR)).val = _
     erw [sumPerm_natAdd, Fin.val_natAdd]
@@ -582,14 +551,11 @@ private theorem wordShift_val_eq {T : BlockTables K D} (v : T.Valid)
       Prod.map_fst, Prod.map_snd, lanePerm, Equiv.coe_fn_mk, shiftNum,
       finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, Equiv.apply_symm_apply,
       Fin.divNat, Fin.modNat, iR]
-    set reg := rel / cols
-    set g : BitString rB :=
-      (BitString.equivFin rB).symm ⟨reg % 2 ^ rB, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
+    set g : BitString rB := (BitString.equivFin rB).symm
+      ⟨(i.val - lenL) / (2 ^ T.port * Fintype.card D) % 2 ^ rB, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
     have hadd := equivFin_add_prefixZeroEmbed hf g s
     simp only [g, Equiv.apply_symm_apply] at hadd
-    rw [Nat.mod_add_div, hadd]
-    dsimp only [cols, reg, rel, lenL]
-    ring
+    rw [Nat.mod_add_div, hadd]; ring
 
 /-- Explicit 3-word affine-XOR descriptor `(staticBase, xorRow, stride)` for `bitShift`. -/
 noncomputable def bitShiftEntry (T : BlockTables K D) (r : ℕ) :
@@ -667,42 +633,34 @@ theorem orbitHaloEntry_bounds {T : BlockTables K D} (v : T.Valid)
   set G := guessBitCharge T r depth (T.inputLanes r depth) Wd
   set idx := unionEmbedding v e (paddedButterflyLevel hhigh T.degree) Wd (b, 0) i
   set entry := bitShiftEntry T r depth (T.inputLanes r depth) Wd idx
-  have hAt : ∀ sVal (hs : sVal < 2 ^ r), entry.1 + (entry.2.1 ^^^ sVal) * entry.2.2 < G := by
-    intro sVal hs
+  have hAt (sVal : ℕ) (hs : sVal < 2 ^ r) :
+      entry.1 + (entry.2.1 ^^^ sVal) * entry.2.2 < G := by
     set s := (BitString.equivFin r).symm ⟨sVal, hs⟩
     have hEq := bitShift_val_eq_affine_xor v e r depth (T.inputLanes r depth) Wd idx s
     dsimp only at hEq
     rw [show (BitString.equivFin r s).val = sVal by simp [s]] at hEq
-    rw [← hEq]
-    exact (bitShift v e s depth (T.inputLanes r depth) Wd idx).isLt
-  have mod_div_lt : ∀ {a m : ℕ}, r ≤ m → (a % 2 ^ m) / 2 ^ (m - r) < 2 ^ r := fun hle => by
+    exact hEq ▸ (bitShift v e s depth (T.inputLanes r depth) Wd idx).isLt
+  have mod_div_lt {a m : ℕ} (hle : r ≤ m) : (a % 2 ^ m) / 2 ^ (m - r) < 2 ^ r := by
     rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add, Nat.add_sub_cancel' hle]
     exact Nat.mod_lt _ (Nat.two_pow_pos _)
-  have hRows : ∀ {d : ℕ} (js : List ℕ) (n' : ℕ)
+  have hRows {d : ℕ} (js : List ℕ) : ∀ (n' : ℕ)
       (k : Fin (guessRows T.port (T.inputLanes r d) js n')),
       (rowsPermAffine r T.port (T.inputLanes r d) js n' k).2.1 < 2 ^ r := by
-    intro d js
     induction js with
     | nil => intro _ _; simp [rowsPermAffine]
-    | cons j0 js ihj =>
-      intro n' k
-      dsimp only [rowsPermAffine]
-      split_ifs
+    | cons _ js ihj =>
+      intro _ _; dsimp only [rowsPermAffine]; split_ifs
       · exact mod_div_lt (isPrefixZeroEmbed_comp (isPrefixZeroEmbed_iterationLaneEmbed T r d)
           (isPrefixZeroEmbed_comp (isPrefixZeroEmbed_refreshLaneEmbed T.port _)
             (isPrefixZeroEmbed_historyLaneEmbed T.port _ js))).1
       · exact ihj _ _
-  have hXorLt : ∀ (d n W : ℕ) (j : Fin (guessBitCharge T r d n W)),
+  have hXorLt (d : ℕ) : ∀ (n W : ℕ) (j : Fin (guessBitCharge T r d n W)),
       (bitShiftEntry T r d n W j).2.1 < 2 ^ r := by
-    intro d
     induction d with
     | zero => intro _ _ _; simp [bitShiftEntry]
     | succ d ih =>
-      intro n W j
-      dsimp only [bitShiftEntry]
-      split_ifs
-      · dsimp only [scaleAffine, wordShiftAffine]
-        split_ifs
+      intro n _ _; dsimp only [bitShiftEntry]; split_ifs
+      · dsimp only [scaleAffine, wordShiftAffine]; split_ifs
         · exact hRows T.degrees n _
         · exact mod_div_lt (isPrefixZeroEmbed_iterationLaneEmbed T r d).1
       · exact ih _ _ _
@@ -738,11 +696,8 @@ theorem levelArcEntry_bounds {outB deg r : ℕ} (L : Level outB deg r)
   dsimp only [levelArcEntry]
   set e0 := L.halfArc (b, 0) (finSumFinEquiv.symm side)
   refine ⟨?_, (BitString.equivFin r e0.2).isLt⟩
-  have hlt : (finProdFinEquiv e0.1).val + 1 ≤ outB * deg :=
-    Nat.succ_le_of_lt (finProdFinEquiv e0.1).isLt
-  have hmul := Nat.mul_le_mul_right (2 ^ r) hlt
-  rw [Nat.add_mul, Nat.one_mul] at hmul
-  exact hmul
+  simpa only [Nat.succ_mul] using
+    Nat.mul_le_mul_right (2 ^ r) (Nat.succ_le_of_lt (finProdFinEquiv e0.1).isLt)
 
 /-! ### Part 5: Wire-format decompositions for `LocalJobStatic` and `FreeWindowParams` -/
 
@@ -791,26 +746,20 @@ theorem eLocalJobLane_eq (lane : LocalJobLane) :
           match ow with
           | none => [false]
           | some win => [true, true] ++ Cslib.Encoding.delimit (eFreeWindowParamsBin win)) := by
-  cases lane with
-  | mk sh wps =>
-    change Cslib.Encoding.delimit sh ++ encList (encOption eFreeWindowParamsBin) wps = _
-    congr 1
-    induction wps with
-    | nil => rfl
-    | cons ow rest ih =>
-      rw [encList_cons, List.flatMap_cons, ih]
-      cases ow with
-      | none => rfl
-      | some win => simp
+  rcases lane with ⟨sh, wps⟩
+  change Cslib.Encoding.delimit sh ++ encList (encOption eFreeWindowParamsBin) wps = _
+  refine congrArg (Cslib.Encoding.delimit sh ++ ·) ?_
+  induction wps with
+  | nil => rfl
+  | cons ow rest ih => cases ow <;> simp [encList_cons, ih]
 
 /-- For contiguous advice `(0, x₀), (1, x₁), ...`, dropping `base` and taking `len` from addresses
 gives `List.range' base len` (when `base + len ≤ adviceLen`). -/
 theorem drop_take_range_eq_range' {n base len : ℕ} (h : base + len ≤ n) :
-    ((List.range n).drop base).take len = List.range' base len := by
-  refine List.ext_getElem ?_ fun i hi1 hi2 => ?_
-  · simp only [List.length_take, List.length_drop, List.length_range, List.length_range']
-    omega
-  · simp only [List.getElem_take, List.getElem_drop, List.getElem_range, List.getElem_range']
-    omega
+    ((List.range n).drop base).take len = List.range' base len :=
+  List.ext_getElem
+    (by rw [List.length_take, List.length_drop, List.length_range, List.length_range']; omega)
+    fun _ _ _ => by
+      rw [List.getElem_take, List.getElem_drop, List.getElem_range, List.getElem_range']; omega
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
