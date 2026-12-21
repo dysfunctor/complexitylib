@@ -2194,7 +2194,8 @@ private theorem length_eOutState_le {L U B : ℕ} {st : OutState} (hok : outStat
   cases st with
   | fail => enc_len [eOutState_apply, eOutState_toSum, encUnit_apply]
   | call f i o ks =>
-    have := length_outConts_le hok.2.2.2.1 hok.2.2.2.2
+    obtain ⟨_, _, _, hlen, hmem⟩ := hok
+    have := length_outConts_le hlen hmem
     enc_len [eOutState_apply, eOutState_toSum, length_encNat_eq_size]
   | ret val ks =>
     cases val with
@@ -2202,7 +2203,8 @@ private theorem length_eOutState_le {L U B : ℕ} {st : OutState} (hok : outStat
       have := length_outConts_le hok.1 hok.2
       enc_len [eOutState_apply, eOutState_toSum, encOption_none]
     | some w =>
-      have := length_outConts_le hok.2.1 hok.2.2
+      obtain ⟨_, hlen, hmem⟩ := hok
+      have := length_outConts_le hlen hmem
       enc_len [eOutState_apply, eOutState_toSum, encOption_some, length_encNat_eq_size]
 
 /-- Polynomial-time computability of the bounded-step `OutState` machine for any poly-time initial
@@ -2472,8 +2474,11 @@ private theorem balGateRun_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
     set sop := K.size op
     by_cases h1 : len ≤ 1
     · have hlenEq : len = 1 := by omega
-      simp only [balGateRun, Function.iterate_succ_apply, balGateStep, h1, ↓reduceIte,
-        Function.iterate_fixed rfl, Sum.elim_inl]
+      have hrun : balGateRun n sop fam f balNode (bf' + 1) lo len g ks = (.inl (lo, g), ks) := by
+        simp only [balGateRun, Function.iterate_succ_apply, balGateStep, h1, ↓reduceIte]
+        rw [Function.iterate_fixed rfl]
+      rw [hrun]
+      simp only [Sum.elim_inl]
       refine ⟨by omega, id, by rw [dagBalGate, ite_eq_left h1, dagRelabel_id, Option.map_id, id_eq],
         fun w hw => ?_⟩
       rw [hlenEq, dagBalSize_one]
@@ -2504,28 +2509,32 @@ private theorem balGateRun_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
         rw [Nat.succ_eq_add_one, Nat.sub_add_cancel hbf] at cost
         simp only [balGateCost, Sum.elim_inr, Nat.add_sub_cancel]
         omega
-    rw [balGateRun, Function.iterate_succ_apply]
-    dsimp only [balGateStep, Function.comp_apply]
-    rw [ite_eq_right h1, dagBalGate, ite_eq_right h1, dagCompGate]
+    rw [dagBalGate, ite_eq_right h1, dagCompGate]
     by_cases hgt : g < sL + sR
-    · rw [ite_eq_left hgt, ite_eq_left hgt, dagAppendGate]
+    · rw [ite_eq_left hgt, dagAppendGate]
       by_cases hgL : g < sL
-      · rw [ite_eq_left hgL, ite_eq_left hgL]
+      · rw [ite_eq_left hgL, show balGateRun n sop fam f balNode (bf' + 1) lo len g ks =
+            balGateRun n sop fam f balNode bf' lo h g ks by
+          simp only [balGateRun, Function.iterate_succ_apply, Function.comp_apply, balGateStep,
+            h1, hgt, hgL, ↓reduceIte, h, sL, sR]]
         have child := ih lo h (by omega) (by omega) hhalves.1 g ks
         rcases hr : balGateRun n sop fam f balNode bf' lo h g ks with ⟨source, stack⟩
         rw [hr] at child
         obtain ⟨valid, label, eq, run⟩ := child
-        refine ⟨source.casesOn (fun _ => valid) (fun _ => hlen2), label, eq, fun w hw => ?_⟩
+        refine ⟨by cases source <;> [exact valid; exact hlen2], label, eq, fun w hw => ?_⟩
         obtain ⟨s, hs, finish, bound⟩ := run w hw
         exact ⟨s, hs.trans ((Nat.le_succ _).trans (grow source h)), finish, by omega⟩
-      · rw [ite_eq_right hgL, ite_eq_right hgL]
+      · rw [ite_eq_right hgL, show balGateRun n sop fam f balNode (bf' + 1) lo len g ks =
+            balGateRun n sop fam f balNode bf' (lo + h) (len - h) (g - sL) (.shift n sL :: ks) by
+          simp only [balGateRun, Function.iterate_succ_apply, Function.comp_apply, balGateStep,
+            h1, hgt, hgL, ↓reduceIte, h, sL, sR]]
         have child := ih (lo + h) (len - h) (by omega) (by omega) hhalves.2 (g - sL)
           (.shift n sL :: ks)
         rcases hr : balGateRun n sop fam f balNode bf' (lo + h) (len - h) (g - sL)
             (.shift n sL :: ks) with ⟨source, stack⟩
         rw [hr] at child
         obtain ⟨valid, label, eq, run⟩ := child
-        refine ⟨source.casesOn (fun _ => valid) (fun _ => hlen2),
+        refine ⟨by cases source <;> [exact valid; exact hlen2],
           fun w => Circuit.shiftCodeWire n sL (label w), ?_, fun w hw => ?_⟩
         · rw [eq, Option.map_map]
           congr 1
@@ -2537,7 +2546,11 @@ private theorem balGateRun_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
         refine ⟨s + 1, (Nat.succ_le_succ hs).trans (grow source (len - h)), ?_, hshift⟩
         rw [Function.iterate_succ_apply', finish]
         simp only [outRunStep, outRetWire, ite_eq_left (hshift.le.trans hnAddSize)]
-    · rw [ite_eq_right hgt, ite_eq_right hgt, Function.iterate_fixed rfl]
+    · rw [ite_eq_right hgt, show balGateRun n sop fam f balNode (bf' + 1) lo len g ks =
+          (.inr (g - (sL + sR)), .bal f balNode bf' lo len :: ks) by
+        simp only [balGateRun, Function.iterate_succ_apply, Function.comp_apply, balGateStep,
+          h1, hgt, ↓reduceIte, h, sL, sR]
+        rw [Function.iterate_fixed rfl]]
       exact ⟨hlen2, dagBalWire n fam sop (K.outputCount op) (D.outDesc K f op) bf' lo len, rfl,
         fun w => outRun_bal_eval hD hB hK hcap hbal hbalLt hopLt hOpEval bf' lo len
           hlen2 hlo hpow w ks⟩
@@ -2860,8 +2873,8 @@ private theorem balGateBound.descend {n sop f bn L U B R : ℕ} {fam : AugFamily
         outContOk.cons (by omega) hks ⟨hn, by omega⟩⟩
     · exact ⟨(Nat.size_le_size (Nat.sub_le _ _)).trans hg,
         outContOk.cons (by omega) hks ⟨hf, hbn, by omega, by omega⟩⟩
-  · exact ⟨hok.1, hok.2.1, by omega, hok.2.2.2⟩
-  · exact ⟨hok.1, by omega, hok.2.2⟩
+  · exact ⟨hok.1, hok.2.1, hok.2.2.1.trans (Nat.le_succ _), hok.2.2.2⟩
+  · exact ⟨hok.1, hok.2.1.trans (Nat.le_succ _), hok.2.2⟩
 
 private theorem length_eBalGateState_le {L U B R : ℕ} {st : BalGateState} (hR : R ≤ B)
     (hok : balGateBound L U B R st) :
@@ -2872,9 +2885,11 @@ private theorem length_eBalGateState_le {L U B R : ℕ} {st : BalGateState} (hR 
     have hln : len.size ≤ B := (Nat.size_le_size (Nat.le_add_left len lo)).trans (hll.trans hR)
     have hks := length_outConts_le hlen hmem
     enc_len [eBalGateState, length_encNat_eq_size]
-  · have := length_outConts_le hok.2.2.1 hok.2.2.2
+  · obtain ⟨_, _, hlen, hmem⟩ := hok
+    have := length_outConts_le hlen hmem
     enc_len [eBalGateState, length_encNat_eq_size]
-  · have := length_outConts_le hok.2.1 hok.2.2
+  · obtain ⟨_, hlen, hmem⟩ := hok
+    have := length_outConts_le hlen hmem
     enc_len [eBalGateState, length_encNat_eq_size]
 
 @[local fun_prop]
@@ -3060,11 +3075,13 @@ private theorem length_eGateDescState_le {L U B : ℕ} {st : GateDescState}
     (hok : gateDescStateOk L U B st) :
     (eGateDescState st).length ≤ 6 * U + 6 * B + L * (20 * U + 40 * B + 41) + 16 := by
   rcases st with ⟨f, i, g, ks⟩ | ⟨none | ⟨il, sub, gl⟩, ks⟩
-  · have := length_outConts_le hok.2.2.2.1 hok.2.2.2.2
+  · obtain ⟨_, _, _, hlen, hmem⟩ := hok
+    have := length_outConts_le hlen hmem
     enc_len [eGateDescState, length_encNat_eq_size]
   · have := length_outConts_le hok.1 hok.2
     enc_len [eGateDescState, encOption_none]
-  · have := length_outConts_le hok.2.2.2.1 hok.2.2.2.2
+  · obtain ⟨_, _, _, hlen, hmem⟩ := hok
+    have := length_outConts_le hlen hmem
     enc_len [eGateDescState, encOption_some, length_encNat_eq_size]
 
 private theorem gateLeafLookup_polyTime {γ : Type} {encIn : γ ↪ List Bool}
