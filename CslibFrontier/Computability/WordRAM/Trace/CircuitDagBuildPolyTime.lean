@@ -427,23 +427,6 @@ end ConcreteExprs
 
 /-! #### Iterative `DagState` builders (`buildSortTraceAux`, `buildUnsortAux`, and callers) -/
 
-private theorem length_eWireTok_affine_le (a b : ℕ) :
-    (eWireTok (.affine a b)).length ≤ 2 * a.size + b.size + 4 := by
-  enc_len [eWireTok_apply, eWireTok_toSum, length_encNat_eq_size]
-
-private theorem length_eWireTok_digits_le (R hiSz : ℕ) :
-    (eWireTok (.digits R hiSz)).length ≤ 2 * R.size + hiSz + 5 := by
-  enc_len [eWireTok_apply, eWireTok_toSum, length_encNat_eq_size]
-
-private theorem length_eWireTok_cond_le (R c loSz : ℕ) :
-    (eWireTok (.cond R c loSz)).length ≤ 2 * R.size + 2 * c.size + loSz + 7 := by
-  enc_len [eWireTok_apply, eWireTok_toSum, length_encNat_eq_size]
-
-private theorem length_eWireExpr_le_of_toks (f : WireExpr) (B : ℕ)
-    (h : ∀ t ∈ wireToFlat f, (eWireTok t).length ≤ B) :
-    (eWireExpr f).length ≤ (wireToFlat f).length * (2 * B + 1) :=
-  length_encList_le_of_forall eWireTok (wireToFlat f) B h
-
 /-- In arithmetic wiring, every token is affine, a digit split or a conditional.
 It suffices to bound the binary parameters and unary subtree lengths. -/
 private theorem length_arithmeticWire_le (f : WireExpr) (B : ℕ)
@@ -452,14 +435,21 @@ private theorem length_arithmeticWire_le (f : WireExpr) (B : ℕ)
       | .digits R hi => 2 * R.size + hi + 5 ≤ B
       | .cond R c lo => 2 * R.size + 2 * c.size + lo + 7 ≤ B
       | _ => False) :
-    (eWireExpr f).length ≤ (wireToFlat f).length * (2 * B + 1) := by
-  refine length_eWireExpr_le_of_toks f B fun t ht => ?_
-  specialize h t ht
-  cases t with
-  | affine a b => exact (length_eWireTok_affine_le a b).trans h
-  | digits R hi => exact (length_eWireTok_digits_le R hi).trans h
-  | cond R c lo => exact (length_eWireTok_cond_le R c lo).trans h
-  | comp | table => exact False.elim h
+    (eWireExpr f).length ≤ (wireToFlat f).length * (2 * B + 1) :=
+  length_encList_le_of_forall eWireTok (wireToFlat f) B fun t ht => by
+    specialize h t ht
+    cases t with
+    | affine a b | digits R hi | cond R c lo =>
+      enc_len [eWireTok_apply, eWireTok_toSum, length_encNat_eq_size]
+    | comp | table => exact False.elim h
+
+local macro "enc_aug_len" : tactic =>
+  `(tactic| enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
+    eAugNodeData_toSum, length_encNat_eq_size])
+
+local macro "build_enc_step " h:ident " := " e:term " => " v:ident : tactic =>
+  `(tactic| (have $h := $e
+             generalize _ = $v at $h ⊢))
 
 /-- General push bound: if `push` appends one node of length `≤ B`, list encoding grows by
 `2 * B + 1`. -/
@@ -545,8 +535,7 @@ private theorem length_buildLayer_enc (s : DagState) (r n cmp : ℕ)
   have hsE : (eWireExpr (DagSort.layerScatterExpr n r)).length ≤ 18 * (12 * B) := by
     refine (length_arithmeticWire_le (DagSort.layerScatterExpr n r) (5 * B) ?_).trans ?_ <;>
       simp [DagSort.layerScatterExpr, wireToFlat] <;> omega
-  enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
-    eAugNodeData_toSum, length_encNat_eq_size]
+  enc_aug_len
 
 private theorem routing_sizes (a b n r : ℕ) :
     let B := a.size + b.size + n.size + r.size + 4
@@ -590,11 +579,10 @@ private theorem length_buildHalves_enc (s : DagState) (a b n r l rt : ℕ)
   have hcE : (eWireExpr (DagSort.collectExpr a b n r)).length ≤ 14 * (12 * B) := by
     refine (length_arithmeticWire_le (DagSort.collectExpr a b n r) (5 * B) ?_).trans ?_ <;>
       simp [DagSort.collectExpr, wireToFlat] <;> omega
-  enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
-    eAugNodeData_toSum, length_encNat_eq_size]
+  enc_aug_len
 
-private theorem length_idWire_le : (eWireExpr WireExpr.idE).length ≤ 15 := by
-  exact length_arithmeticWire_le WireExpr.idE 7 (by simp [wireToFlat])
+private theorem length_idWire_le : (eWireExpr WireExpr.idE).length ≤ 15 :=
+  length_arithmeticWire_le WireExpr.idE 7 (by simp [wireToFlat])
 
 private theorem length_buildChain_enc (s : DagState) (input a b n m r fst snd : ℕ)
     (hfst : fst ≤ s.nodes.length) (hsnd : snd ≤ s.nodes.length) :
@@ -610,8 +598,7 @@ private theorem length_buildChain_enc (s : DagState) (input a b n m r fst snd : 
   have hidE := length_idWire_le
   have hnr := size_mul_le n r
   have hin := size_add_le_max (a * 2) (b * 2 + m * r)
-  enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
-    eAugNodeData_toSum, length_encNat_eq_size]
+  enc_aug_len
 
 private theorem length_buildUnlayer_enc (s : DagState) (r n sw : ℕ)
     (hsw : sw ≤ s.nodes.length) :
@@ -632,8 +619,7 @@ private theorem length_buildUnlayer_enc (s : DagState) (r n sw : ℕ)
   have hscE : (eWireExpr (DagSort.scatterExpr n r)).length ≤ 10 * (12 * B) := by
     refine (length_arithmeticWire_le (DagSort.scatterExpr n r) (5 * B) ?_).trans ?_ <;>
       simp [DagSort.scatterExpr, wireToFlat] <;> omega
-  enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
-    eAugNodeData_toSum, length_encNat_eq_size]
+  enc_aug_len
 
 private theorem length_eWireExpr_selectExpr_le (a t r α β : ℕ) :
     (eWireExpr (DagSort.selectExpr a t r α β)).length ≤
@@ -641,11 +627,11 @@ private theorem length_eWireExpr_selectExpr_le (a t r α β : ℕ) :
   set B := a.size + t.size + r.size + α.size + β.size + 15
   have h1s : (1 : ℕ).size = 1 := by decide
   have h2s : (2 : ℕ).size = 2 := by decide
-  have ha2 : (a * 2).size ≤ a.size + 2 := by have := size_mul_le a 2; omega
-  have hα2 : (α * 2).size ≤ α.size + 2 := by have := size_mul_le α 2; omega
-  have ht2 : (t * 2).size ≤ t.size + 2 := by have := size_mul_le t 2; omega
-  have hβr : (β * r).size ≤ β.size + r.size := size_mul_le β r
-  have hsum : (t * 2 + β * r).size ≤ B := by have := size_add_le_max (t * 2) (β * r); omega
+  have ha2 := size_mul_le a 2
+  have hα2 := size_mul_le α 2
+  have ht2 := size_mul_le t 2
+  have hβr := size_mul_le β r
+  have hsum := size_add_le_max (t * 2) (β * r)
   refine (length_arithmeticWire_le (DagSort.selectExpr a t r α β) (3 * B) ?_).trans ?_ <;>
     simp [DagSort.selectExpr, wireToFlat] <;> omega
 
@@ -665,8 +651,7 @@ private theorem length_buildUnhalves_enc (s : DagState) (a b n r l rt : ℕ)
   have hs1 := length_eWireExpr_selectExpr_le a (a + b) r 0 0
   have hs2 := length_eWireExpr_selectExpr_le b (a + b) r a n
   simp only [Nat.size_zero] at hs1
-  enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
-    eAugNodeData_toSum, length_encNat_eq_size]
+  enc_aug_len
 
 private theorem length_buildUnchain_enc (s : DagState) (a b n r fst snd : ℕ)
     (hfst : fst ≤ s.nodes.length) (hsnd : snd ≤ s.nodes.length) :
@@ -681,8 +666,7 @@ private theorem length_buildUnchain_enc (s : DagState) (a b n r fst snd : ℕ)
   have hidE := length_idWire_le
   have hs1 := length_eWireExpr_selectExpr_le b (a + b) r a 0
   simp only [Nat.size_zero] at hs1
-  enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
-    eAugNodeData_toSum, length_encNat_eq_size]
+  enc_aug_len
 
 attribute [local fun_prop] arity_polyTime mergeTraceSize_polyTime sortTraceSize_polyTime
   batchLookupDepth_polyTime answerWiringExpr_polyTime compactLookupSubstExprRaw_polyTime
@@ -695,48 +679,6 @@ attribute [local fun_prop] dagState_push_polyTime augNode_leaf_polyTime augNode_
   augNode_append_polyTime augNode_replicate_polyTime augNode_parallel_polyTime augNode_wire_polyTime
   augNode_subst_polyTime augNode_pi_polyTime augNode_balanced_polyTime augNode_propagate_polyTime
   augFamily_adjacentRow_polyTime
-
-@[local fun_prop]
-private theorem buildLayer_polyTime {s : γ → DagState} {r n cmp : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn eDagState)
-    (hr : ComputableInPolyTime r encIn encNat)
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hcmp : ComputableInPolyTime cmp encIn encUnary) :
-    ComputableInPolyTime (fun x => (s x).buildLayer (r x) (n x) (cmp x))
-      encIn (encProd eDagState encUnary) := by
-  unfold DagState.buildLayer DagSort.gatherExpr DagSort.layerScatterExpr
-  fun_prop
-
-@[local fun_prop]
-private theorem buildHalves_polyTime {s : γ → DagState} {a b n r l rt : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn eDagState)
-    (ha : ComputableInPolyTime a encIn encNat)
-    (hb : ComputableInPolyTime b encIn encNat)
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hr : ComputableInPolyTime r encIn encNat)
-    (hl : ComputableInPolyTime l encIn encUnary)
-    (hrt : ComputableInPolyTime rt encIn encUnary) :
-    ComputableInPolyTime (fun x => (s x).buildHalves (a x) (b x) (n x) (r x) (l x) (rt x))
-      encIn (encProd eDagState encUnary) := by
-  unfold DagState.buildHalves DagSort.collectExpr
-  fun_prop
-
-@[local fun_prop]
-private theorem buildChain_polyTime {s : γ → DagState} {input a b n m r fstI sndI : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn eDagState)
-    (hinp : ComputableInPolyTime input encIn encNat)
-    (ha : ComputableInPolyTime a encIn encNat)
-    (hb : ComputableInPolyTime b encIn encNat)
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hm : ComputableInPolyTime m encIn encNat)
-    (hr : ComputableInPolyTime r encIn encNat)
-    (hfst : ComputableInPolyTime fstI encIn encUnary)
-    (hsnd : ComputableInPolyTime sndI encIn encUnary) :
-    ComputableInPolyTime
-      (fun x => (s x).buildChain (input x) (a x) (b x) (n x) (m x) (r x) (fstI x) (sndI x))
-      encIn (encProd eDagState encUnary) := by
-  unfold DagState.buildChain
-  fun_prop
 
 -- Both bitonic builders append a fixed number of nodes per level. Keep their different
 -- root tuples and encoding bounds, and charge each new level against the final depth.
@@ -850,10 +792,13 @@ private theorem buildSortTraceAux_polyTime {s : γ → DagState} {r cmpT cmpF d 
       (fun q : (ℕ × ℕ × ℕ) × (ℕ × (DagState × ℕ × ℕ × ℕ × ℕ)) => sortTraceAuxStep q.1 q.2)
       encQ encSt := by
     poly_fields ⟨⟨hrP, hcTP, hcFP⟩, hdP, hsP, hmT, hmF, hsT, hsF⟩ from encProd encPar encSt
-    dsimp only [sortTraceAuxStep]; fun_prop
+    dsimp only [sortTraceAuxStep, DagState.buildLayer, DagSort.gatherExpr,
+      DagSort.layerScatterExpr, DagState.buildHalves, DagSort.collectExpr, DagState.buildChain]
+    fun_prop
   have hinit0 : ComputableInPolyTime
       (fun x => DagState.buildSortTraceAux (r x) (cmpT x) (cmpF x) 0 (s x)) encIn encRes := by
-    dsimp only [DagState.buildSortTraceAux]; fun_prop
+    dsimp only [DagState.buildSortTraceAux]
+    fun_prop
   have hres := iterateTraceLevels (step := sortTraceAuxStep) hs hr hd (hr.prod (hcT.prod hcF))
     hinit0 hstep (nodes := 39) (rate := 40000) (weight := 16)
     (fun n ⟨mT, mF, sT, sF⟩ => mT ≤ n ∧ mF ≤ n ∧ sT ≤ n ∧ sF ≤ n)
@@ -870,28 +815,22 @@ private theorem buildSortTraceAux_polyTime {s : γ → DagState} {r cmpT cmpF d 
       generalize arity depth = n, mergeTraceSize depth = mt, sortTraceSize depth = stz,
         mergeTraceSize (depth + 1) = mt1 at sizes ⊢
       have hinp := size_mul_le (n + n) (r x)
-      have h1 := length_buildLayer_enc s0 (r x) n (cmpT x) (by omega)
-      generalize (s0.buildLayer ..) = lT at h1 ⊢
-      have h2 := length_buildLayer_enc lT.1 (r x) n (cmpF x) (by omega)
-      generalize (lT.1.buildLayer ..) = lF at h2 ⊢
-      have h3 := length_buildHalves_enc lF.1 mt mt n (r x) mT mT (by omega) (by omega)
-      generalize (lF.1.buildHalves ..) = halfT at h3 ⊢
-      have h4 := length_buildHalves_enc halfT.1 mt mt n (r x) mF mF (by omega) (by omega)
-      generalize (halfT.1.buildHalves ..) = halfF at h4 ⊢
-      have h5 := length_buildChain_enc halfF.1 ((n + n) * r x) n (mt + mt) (n + n) (n + n)
-        (r x) lT.2 halfT.2 (by omega) (by omega)
-      generalize (halfF.1.buildChain ..) = mergeT at h5 ⊢
-      have h6 := length_buildChain_enc mergeT.1 ((n + n) * r x) n (mt + mt) (n + n) (n + n)
-        (r x) lF.2 halfF.2 (by omega) (by omega)
-      generalize (mergeT.1.buildChain ..) = mergeF at h6 ⊢
-      have h7 := length_buildHalves_enc mergeF.1 stz stz n (r x) sT sF (by omega) (by omega)
-      generalize (mergeF.1.buildHalves ..) = halves at h7 ⊢
-      have h8 := length_buildChain_enc halves.1 ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n)
-        (r x) halves.2 mergeT.2 (by omega) (by omega)
-      generalize (halves.1.buildChain ..) = sortT at h8 ⊢
-      have h9 := length_buildChain_enc sortT.1 ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n)
-        (r x) halves.2 mergeF.2 (by omega) (by omega)
-      generalize (sortT.1.buildChain ..) = sortF at h9 ⊢
+      build_enc_step h1 := length_buildLayer_enc s0 (r x) n (cmpT x) (by omega) => lT
+      build_enc_step h2 := length_buildLayer_enc lT.1 (r x) n (cmpF x) (by omega) => lF
+      build_enc_step h3 := length_buildHalves_enc lF.1 mt mt n (r x) mT mT
+        (by omega) (by omega) => halfT
+      build_enc_step h4 := length_buildHalves_enc halfT.1 mt mt n (r x) mF mF
+        (by omega) (by omega) => halfF
+      build_enc_step h5 := length_buildChain_enc halfF.1 ((n + n) * r x) n (mt + mt) (n + n)
+        (n + n) (r x) lT.2 halfT.2 (by omega) (by omega) => mergeT
+      build_enc_step h6 := length_buildChain_enc mergeT.1 ((n + n) * r x) n (mt + mt) (n + n)
+        (n + n) (r x) lF.2 halfF.2 (by omega) (by omega) => mergeF
+      build_enc_step h7 := length_buildHalves_enc mergeF.1 stz stz n (r x) sT sF
+        (by omega) (by omega) => halves
+      build_enc_step h8 := length_buildChain_enc halves.1 ((n + n) * r x) (stz + stz) mt1 (n + n)
+        (n + n) (r x) halves.2 mergeT.2 (by omega) (by omega) => sortT
+      build_enc_step h9 := length_buildChain_enc sortT.1 ((n + n) * r x) (stz + stz) mt1 (n + n)
+        (n + n) (r x) halves.2 mergeF.2 (by omega) (by omega) => sortF
       omega)
   refine hres.of_enc_eq fun x => ?_
   simp only [sortTraceAuxStep_iter, encIdx4]
@@ -909,60 +848,7 @@ private theorem buildSortTrace_polyTime {s : γ → DagState} {k r : γ → ℕ}
   have h1 := dagState_push_polyTime hs (augNode_leaf_polyTime (binary_add' hr hr) hcT)
   have h2 := dagState_push_polyTime (fst' h1) (augNode_leaf_polyTime (binary_add' hr hr) hcF)
   have haux := buildSortTraceAux_polyTime (fst' h2) hr (snd' h1) (snd' h2) hd (fun x => by
-    simp [DagState.push_length, DagState.push_index]; omega)
-  fun_prop
-
-private theorem buildBitonicSort_polyTime {s : γ → DagState} {k r : γ → ℕ}
-    {key : (x : γ) → Fin (k x) → Fin (r x)} {d : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn eDagState)
-    (hr : ComputableInPolyTime r encIn encNat)
-    (hcT : ComputableInPolyTime (fun x => (comparator (key x) true).code) encIn encCode)
-    (hcF : ComputableInPolyTime (fun x => (comparator (key x) false).code) encIn encCode)
-    (hd : ComputableInPolyTime d encIn encUnary) :
-    ComputableInPolyTime (fun x => (s x).buildBitonicSort (key x) (d x))
-      encIn (encProd eDagState encUnary) := by
-  unfold DagState.buildBitonicSort
-  have hst := buildSortTrace_polyTime hs hr hcT hcF hd
-  fun_prop
-
-@[local fun_prop]
-private theorem buildUnlayer_polyTime {s : γ → DagState} {r n sw : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn eDagState)
-    (hr : ComputableInPolyTime r encIn encNat)
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hsw : ComputableInPolyTime sw encIn encUnary) :
-    ComputableInPolyTime (fun x => (s x).buildUnlayer (r x) (n x) (sw x))
-      encIn (encProd eDagState encUnary) := by
-  unfold DagState.buildUnlayer DagSort.unlayerGatherExpr DagSort.scatterExpr
-  fun_prop
-
-@[local fun_prop]
-private theorem buildUnhalves_polyTime {s : γ → DagState} {a b n r l rt : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn eDagState)
-    (ha : ComputableInPolyTime a encIn encNat)
-    (hb : ComputableInPolyTime b encIn encNat)
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hr : ComputableInPolyTime r encIn encNat)
-    (hl : ComputableInPolyTime l encIn encUnary)
-    (hrt : ComputableInPolyTime rt encIn encUnary) :
-    ComputableInPolyTime (fun x => (s x).buildUnhalves (a x) (b x) (n x) (r x) (l x) (rt x))
-      encIn (encProd eDagState encUnary) := by
-  unfold DagState.buildUnhalves DagSort.selectExpr
-  fun_prop
-
-@[local fun_prop]
-private theorem buildUnchain_polyTime {s : γ → DagState} {a b n r fstI sndI : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn eDagState)
-    (ha : ComputableInPolyTime a encIn encNat)
-    (hb : ComputableInPolyTime b encIn encNat)
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hr : ComputableInPolyTime r encIn encNat)
-    (hfst : ComputableInPolyTime fstI encIn encUnary)
-    (hsnd : ComputableInPolyTime sndI encIn encUnary) :
-    ComputableInPolyTime
-      (fun x => (s x).buildUnchain (a x) (b x) (n x) (r x) (fstI x) (sndI x))
-      encIn (encProd eDagState encUnary) := by
-  unfold DagState.buildUnchain DagSort.selectExpr
+    simp [DagState.push_length, DagState.push_index])
   fun_prop
 
 private def unsortAuxStep (par : ℕ × ℕ) (st : ℕ × (DagState × ℕ × ℕ)) :
@@ -1003,10 +889,13 @@ private theorem buildUnsortAux_polyTime {s : γ → DagState} {r sw d : γ → �
       (fun q : (ℕ × ℕ) × (ℕ × (DagState × ℕ × ℕ)) => unsortAuxStep q.1 q.2)
       encQ encSt := by
     poly_fields ⟨⟨hrP, hswP⟩, hdP, hsP, hum, hus⟩ from encProd encPar encSt
-    dsimp only [unsortAuxStep]; fun_prop
+    dsimp only [unsortAuxStep, DagState.buildUnlayer, DagSort.unlayerGatherExpr,
+      DagSort.scatterExpr, DagState.buildUnhalves, DagState.buildUnchain, DagSort.selectExpr]
+    fun_prop
   have hinit0 : ComputableInPolyTime
       (fun x => DagState.buildUnsortAux (r x) (sw x) 0 (s x)) encIn encRes := by
-    dsimp only [DagState.buildUnsortAux]; fun_prop
+    dsimp only [DagState.buildUnsortAux]
+    fun_prop
   have hres := iterateTraceLevels (step := unsortAuxStep) hs hr hd (hr.prod hsw)
     hinit0 hstep (nodes := 29) (rate := 25000) (weight := 6)
     (fun n ⟨um, us⟩ => um ≤ n ∧ us ≤ n)
@@ -1022,18 +911,15 @@ private theorem buildUnsortAux_polyTime {s : γ → DagState} {r sw d : γ → �
       have sizes := traceLevel_sizes depth
       generalize arity depth = n, mergeTraceSize depth = mt, sortTraceSize depth = stz,
         mergeTraceSize (depth + 1) = mt1 at sizes ⊢
-      have h1 := length_buildUnlayer_enc s0 (r x) n (sw x) (by omega)
-      generalize (s0.buildUnlayer ..) = layer at h1 ⊢
-      have h2 := length_buildUnhalves_enc layer.1 mt mt n (r x) um um (by omega) (by omega)
-      generalize (layer.1.buildUnhalves ..) = halves at h2 ⊢
-      have h3 := length_buildUnchain_enc halves.1 n (mt + mt) (n + n) (r x) layer.2 halves.2
-        (by omega) (by omega)
-      generalize (halves.1.buildUnchain ..) = unmerge at h3 ⊢
-      have h4 := length_buildUnhalves_enc unmerge.1 stz stz n (r x) us us (by omega) (by omega)
-      generalize (unmerge.1.buildUnhalves ..) = both at h4 ⊢
-      have h5 := length_buildUnchain_enc both.1 (stz + stz) mt1 (n + n) (r x) both.2 unmerge.2
-        (by omega) (by omega)
-      generalize (both.1.buildUnchain ..) = unsort at h5 ⊢
+      build_enc_step h1 := length_buildUnlayer_enc s0 (r x) n (sw x) (by omega) => layer
+      build_enc_step h2 := length_buildUnhalves_enc layer.1 mt mt n (r x) um um
+        (by omega) (by omega) => halves
+      build_enc_step h3 := length_buildUnchain_enc halves.1 n (mt + mt) (n + n) (r x) layer.2
+        halves.2 (by omega) (by omega) => unmerge
+      build_enc_step h4 := length_buildUnhalves_enc unmerge.1 stz stz n (r x) us us
+        (by omega) (by omega) => both
+      build_enc_step h5 := length_buildUnchain_enc both.1 (stz + stz) mt1 (n + n) (r x) both.2
+        unmerge.2 (by omega) (by omega) => unsort
       omega)
   refine hres.of_enc_eq fun x => ?_
   simp only [unsortAuxStep_iter]
@@ -1057,23 +943,6 @@ attribute [local fun_prop] augFamily_broadcastSources_polyTime augFamily_broadca
   scansWireExpr_polyTime
 
 @[local fun_prop]
-private theorem buildBroadcast_polyTime {s : γ → DagState} {count k width : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn eDagState)
-    (hc : ComputableInPolyTime count encIn encNat)
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (hw : ComputableInPolyTime width encIn encUnary) :
-    ComputableInPolyTime (fun x => (s x).buildBroadcast (count x) (k x) (width x))
-      encIn (encProd eDagState encUnary) := by
-  dsimp only [DagState.buildBroadcast]
-  have hkB := unary_to_binary.comp hk
-  have hwB := unary_to_binary.comp hw
-  have hout : ComputableInPolyTime (fun x => broadcastOutputExpr (count x) (k x + 1) (width x))
-      encIn eWireExpr := by
-    unfold broadcastOutputExpr
-    exact ite_decide (decide_eq_binary_polyTime hc (const 0)) wireExpr_idE_polyTime (by fun_prop)
-  fun_prop
-
-@[local fun_prop]
 private theorem buildRouteValues_polyTime {s : γ → DagState} {k d width : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hk : ComputableInPolyTime k encIn encUnary)
@@ -1081,105 +950,17 @@ private theorem buildRouteValues_polyTime {s : γ → DagState} {k d width : γ 
     (hw : ComputableInPolyTime width encIn encUnary) :
     ComputableInPolyTime (fun x => (s x).buildRouteValues (k x) (d x) (width x))
       encIn (encProd eDagState encUnary) := by
-  dsimp only [DagState.buildRouteValues]
+  dsimp only [DagState.buildRouteValues, DagState.buildBroadcast]
   have hkB := unary_to_binary.comp hk
   have hwB := unary_to_binary.comp hw
   have h1 := buildSortTrace_polyTime hs (binary_add' (binary_add' hkB (const 1)) hwB)
     (comparator_matching_code_polyTime true hk hw)
     (comparator_matching_code_polyTime false hk hw) hd
-  fun_prop
-
-@[local fun_prop]
-private theorem buildCompactLookupRaw_polyTime {s : γ → DagState} {w ticks : γ → ℕ}
-    {L : γ → ClockLeaves}
-    (hs : ComputableInPolyTime s encIn eDagState)
-    (hw : ComputableInPolyTime w encIn encUnary)
-    (ht : ComputableInPolyTime ticks encIn encNat)
-    (hL : ComputableInPolyTime L encIn eClockLeaves) :
-    ComputableInPolyTime (fun x => (s x).buildCompactLookupRaw (w x) (ticks x) (L x))
-      encIn (encProd eDagState encUnary) := by
-  dsimp only [DagState.buildCompactLookupRaw]
-  have hk : ComputableInPolyTime (fun x => pcBits (L x).progLen) encIn encNat :=
-    unary_to_binary.comp (pcBits_polyTime (eClockLeaves_progLen_polyTime hL))
-  have hwB : ComputableInPolyTime (fun x => w x) encIn encNat := unary_to_binary.comp hw
-  have hv := unary_to_binary.comp (unary_add' (const 5) (unary_add' hw (unary_add' hw hw)))
-  fun_prop
-
-@[local fun_prop]
-private theorem buildFetchRowsRaw_polyTime {s : γ → DagState} {w k ticks : γ → ℕ}
-    {L : γ → ClockLeaves}
-    (hs : ComputableInPolyTime s encIn eDagState)
-    (hw : ComputableInPolyTime w encIn encUnary)
-    (hk : ComputableInPolyTime k encIn encNat)
-    (ht : ComputableInPolyTime ticks encIn encNat)
-    (hL : ComputableInPolyTime L encIn eClockLeaves) :
-    ComputableInPolyTime (fun x => (s x).buildFetchRowsRaw (w x) (k x) (ticks x) (L x))
-      encIn (encProd eDagState encUnary) := by
-  dsimp only [DagState.buildFetchRowsRaw, DagState.buildFetchRaw, DagState.buildInstructionDecoder]
-  have hpc : ComputableInPolyTime (fun x => pcBits (L x).progLen) encIn encNat :=
-    unary_to_binary.comp (pcBits_polyTime (eClockLeaves_progLen_polyTime hL))
-  have hwB : ComputableInPolyTime (fun x => w x) encIn encNat := unary_to_binary.comp hw
-  fun_prop
-
-@[local fun_prop]
-private theorem buildActionClockRaw_polyTime {s : γ → DagState} {r w k t : γ → ℕ}
-    {L : γ → ClockLeaves}
-    (hs : ComputableInPolyTime s encIn eDagState) (hr : ComputableInPolyTime r encIn encNat)
-    (hw : ComputableInPolyTime w encIn encUnary) (hk : ComputableInPolyTime k encIn encNat)
-    (ht : ComputableInPolyTime t encIn encNat) (hL : ComputableInPolyTime L encIn eClockLeaves) :
-    ComputableInPolyTime (fun x => (s x).buildActionClockRaw (r x) (w x) (k x) (t x) (L x))
-      encIn (encProd eDagState encUnary) := by
-  dsimp only [DagState.buildActionClockRaw, DagState.buildShiftRows, DagState.buildPrepare,
-    DagState.buildJointRaw, DagState.buildAfterFetch, DagState.buildJoin,
-    DagWires.regPinsExpr, DagWires.rowPinsExpr, aluWidth]
-  have hwB : ComputableInPolyTime (fun x => w x) encIn encNat := unary_to_binary.comp hw
-  fun_prop
-
-@[local fun_prop]
-private theorem buildShiftRows_polyTime {s : γ → DagState} {D S t : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn eDagState) (hD : ComputableInPolyTime D encIn encNat)
-    (hS : ComputableInPolyTime S encIn encNat) (ht : ComputableInPolyTime t encIn encNat) :
-    ComputableInPolyTime (fun x => (s x).buildShiftRows (D x) (S x) (t x))
-      encIn (encProd eDagState encUnary) := by
-  unfold DagState.buildShiftRows; fun_prop
-
-@[local fun_prop]
-private theorem buildJoin_polyTime {s : γ → DagState} {n t a b l r : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn eDagState) (hn : ComputableInPolyTime n encIn encNat)
-    (ht : ComputableInPolyTime t encIn encNat) (ha : ComputableInPolyTime a encIn encNat)
-    (hb : ComputableInPolyTime b encIn encNat) (hl : ComputableInPolyTime l encIn encUnary)
-    (hr : ComputableInPolyTime r encIn encUnary) :
-    ComputableInPolyTime (fun x => (s x).buildJoin (n x) (t x) (a x) (b x) (l x) (r x))
-      encIn (encProd eDagState encUnary) := by
-  unfold DagState.buildJoin DagWires.rowPinsExpr; fun_prop
-
-@[local fun_prop]
-private theorem buildRowAux_polyTime {s : γ → DagState} {D S t : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn eDagState) (hD : ComputableInPolyTime D encIn encNat)
-    (hS : ComputableInPolyTime S encIn encNat) (ht : ComputableInPolyTime t encIn encNat) :
-    ComputableInPolyTime (fun x => (s x).buildRowAux (D x) (S x) (t x))
-      encIn (encProd eDagState encUnary) := by
-  unfold DagState.buildRowAux clockWidth; fun_prop
-
-@[local fun_prop]
-private theorem buildComparisonBankRaw_polyTime {s : γ → DagState} {r w k : γ → ℕ}
-    {L : γ → ClockLeaves}
-    (hs : ComputableInPolyTime s encIn eDagState) (hr : ComputableInPolyTime r encIn encNat)
-    (hw : ComputableInPolyTime w encIn encNat) (hk : ComputableInPolyTime k encIn encNat)
-    (hL : ComputableInPolyTime L encIn eClockLeaves) :
-    ComputableInPolyTime (fun x => (s x).buildComparisonBankRaw (r x) (w x) (k x) (L x))
-      encIn (encProd eDagState encUnary) := by
-  unfold DagState.buildComparisonBankRaw actionWidth packetWidth rowWidth; fun_prop
-
-@[local fun_prop]
-private theorem buildEmitRowRaw_polyTime {s : γ → DagState} {r w k : γ → ℕ}
-    {L : γ → ClockLeaves}
-    (hs : ComputableInPolyTime s encIn eDagState) (hr : ComputableInPolyTime r encIn encNat)
-    (hw : ComputableInPolyTime w encIn encNat) (hk : ComputableInPolyTime k encIn encNat)
-    (hL : ComputableInPolyTime L encIn eClockLeaves) :
-    ComputableInPolyTime (fun x => (s x).buildEmitRowRaw (r x) (w x) (k x) (L x))
-      encIn (encProd eDagState encUnary) := by
-  unfold DagState.buildEmitRowRaw actionWidth packetWidth rowWidth DagWires.emitterPinsExpr
+  have hout : ComputableInPolyTime (fun x => broadcastOutputExpr (arity (d x)) (k x + 1) (width x))
+      encIn eWireExpr := by
+    unfold broadcastOutputExpr
+    exact ite_decide (decide_eq_binary_polyTime (by fun_prop) (const 0)) wireExpr_idE_polyTime
+      (by fun_prop)
   fun_prop
 
 @[local fun_prop]
@@ -1190,8 +971,17 @@ private theorem buildEventCircuitryRaw_polyTime {s : γ → DagState} {r w k t :
     (ht : ComputableInPolyTime t encIn encNat) (hL : ComputableInPolyTime L encIn eClockLeaves) :
     ComputableInPolyTime (fun x => (s x).buildEventCircuitryRaw (r x) (w x) (k x) (t x) (L x))
       encIn (encProd eDagState encUnary) := by
-  dsimp only [DagState.buildEventCircuitryRaw, rowWidth, clockWidth, actionWidth, packetWidth]
+  dsimp only [DagState.buildEventCircuitryRaw, DagState.buildActionClockRaw,
+    DagState.buildFetchRowsRaw, DagState.buildFetchRaw, DagState.buildCompactLookupRaw,
+    DagState.buildInstructionDecoder, DagState.buildShiftRows, DagState.buildPrepare,
+    DagState.buildJointRaw, DagState.buildAfterFetch, DagState.buildJoin, DagState.buildRowAux,
+    DagState.buildComparisonBankRaw, DagState.buildEmitRowRaw, DagWires.regPinsExpr,
+    DagWires.rowPinsExpr, DagWires.emitterPinsExpr, aluWidth, rowWidth, clockWidth, actionWidth,
+    packetWidth]
+  have hpc : ComputableInPolyTime (fun x => pcBits (L x).progLen) encIn encNat :=
+    unary_to_binary.comp (pcBits_polyTime (eClockLeaves_progLen_polyTime hL))
   have hwB : ComputableInPolyTime (fun x => w x) encIn encNat := unary_to_binary.comp hw
+  have hv := unary_to_binary.comp (unary_add' (const 5) (unary_add' hw (unary_add' hw hw)))
   fun_prop
 
 @[local fun_prop]
@@ -1202,13 +992,13 @@ private theorem buildTraceCheck_polyTime {s : γ → DagState} {d a w : γ → �
     (hw : ComputableInPolyTime w encIn encUnary) :
     ComputableInPolyTime (fun x => (s x).buildTraceCheck (d x) (a x) (w x))
       encIn (encProd eDagState encUnary) := by
-  dsimp only [DagState.buildTraceCheck]
+  dsimp only [DagState.buildTraceCheck, DagState.buildBitonicSort]
   have hkU := unary_add' ha hd
   have hrU := unary_add' (unary_add' ha (unary_add' hw hw)) (const 1)
   have hkrB := binary_add' (unary_to_binary.comp hkU) (unary_to_binary.comp hrU)
   have h2d := binary_two_pow.comp hd
   have h2dr := binary_mul' h2d (unary_to_binary.comp hrU)
-  have h1 := buildBitonicSort_polyTime hs hkrB
+  have h1 := buildSortTrace_polyTime hs hkrB
     (comparator_prefix_code_polyTime true hkU hrU)
     (comparator_prefix_code_polyTime false hkU hrU) hd
   have hunitCode : ComputableInPolyTime
@@ -1216,15 +1006,6 @@ private theorem buildTraceCheck_polyTime {s : γ → DagState} {d a w : γ → �
       encIn encCode :=
     ((const (encOut := encList encGate) [(Circuits.Boolean.Op.const true, ([] : List ℕ))]).prod
       (cons' h2dr (const []))).of_enc_eq fun _ => congrArg encCode (formula_const_true_code _).symm
-  have h3 : ComputableInPolyTime (fun x =>
-      let (s, sort) := (s x).buildBitonicSort (Fin.castAdd ((a x + (w x + w x)) + 1) :
-        Fin (a x + d x) → Fin ((a x + d x) + ((a x + (w x + w x)) + 1))) (d x)
-      let (s, drop) := s.push (.wire (arity (d x) * ((a x + d x) + ((a x + (w x + w x)) + 1)))
-        (2 ^ d x * ((a x + (w x + w x)) + 1))
-        (answerWiringExpr (a x + d x) ((a x + (w x + w x)) + 1)))
-      s.push (.comp (arity (d x) * ((a x + d x) + ((a x + (w x + w x)) + 1))) drop sort))
-      encIn (encProd eDagState encUnary) := by dsimp only; fun_prop
-  have hfam := augFamily_adjacentRow_polyTime h2d ha hw
   fun_prop
 
 @[local fun_prop]
@@ -1246,26 +1027,6 @@ private theorem buildAdviceTraceCheckSlice_polyTime {s : γ → DagState}
     DagWires.advicePrefixSliceExpr, DagWires.recordExpr]
   have haB := unary_to_binary.comp ha
   have hwB := unary_to_binary.comp hw
-  fun_prop
-
-@[local fun_prop]
-private theorem buildCheckMemorySlice_polyTime {s : γ → DagState}
-    {n checks t w adviceLen base out : γ → ℕ} {addrs vals : γ → List ℕ}
-    (hs : ComputableInPolyTime s encIn eDagState)
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hch : ComputableInPolyTime checks encIn encNat)
-    (ht : ComputableInPolyTime t encIn encNat)
-    (hw : ComputableInPolyTime w encIn encUnary)
-    (hadv : ComputableInPolyTime adviceLen encIn encNat)
-    (hbase : ComputableInPolyTime base encIn encNat)
-    (haddrs : ComputableInPolyTime addrs encIn (encList encNat))
-    (hvals : ComputableInPolyTime vals encIn (encList encNat))
-    (hout : ComputableInPolyTime out encIn encUnary) :
-    ComputableInPolyTime
-      (fun x => (s x).buildCheckMemorySlice (n x) (checks x) (t x) (w x)
-        (adviceLen x) (base x) (addrs x) (vals x) (out x))
-      encIn (encProd (encProd eDagState encUnary) encUnary) := by
-  unfold DagState.buildCheckMemorySlice DagWires.probePinsExpr outputWidth probeWidth
   fun_prop
 
 attribute [local fun_prop] busWidth_polyTime writerTicks_polyTime bitCount_polyTime
@@ -1316,9 +1077,9 @@ theorem buildAugmentedGraphRaw_polyTime {origL writL : γ → ClockLeaves}
       (fun z => DagState.buildAugmentedGraphRaw (origL z) (writL z)
         (r z) (w z) (n z) (t z) (pc z) (adviceLen z) (base z) (addrs z) (vals z))
       encIn (encProd eAugDag encUnary) := by
-  dsimp only [DagState.buildAugmentedGraphRaw, DagState.buildClockOutputs,
-    DagWires.writerSourceExpr, DagWires.writerInputsExpr, clockWidth, rowWidth, outputWidth,
-    probeWidth, DagState.toDag]
+  dsimp only [DagState.buildAugmentedGraphRaw, DagState.buildCheckMemorySlice,
+    DagWires.probePinsExpr, DagState.buildClockOutputs, DagWires.writerSourceExpr,
+    DagWires.writerInputsExpr, clockWidth, rowWidth, outputWidth, probeWidth, DagState.toDag]
   have hWU := unary_add' hw (const 1)
   have hWB : ComputableInPolyTime (fun z => w z + 1) encIn encNat := unary_to_binary.comp hWU
   have hrB : ComputableInPolyTime (fun z => r z) encIn encNat := unary_to_binary.comp hr
@@ -1754,43 +1515,10 @@ private theorem rawCodeOutputs_length_polyTime {cd : γ → RawCode}
   (length_list encNat).comp (snd' hcd)
 
 @[local fun_prop]
-private theorem actionClockOutPreBound_polyTime {L : γ → ClockLeaves} {r w : γ → ℕ}
-    (hL : ComputableInPolyTime L encIn eClockLeaves)
-    (hr : ComputableInPolyTime r encIn encUnary)
-    (hw : ComputableInPolyTime w encIn encUnary) :
-    ComputableInPolyTime (fun x => actionClockOutPreBound (L x) (r x) (w x)) encIn encUnary := by
-  dsimp only [actionClockOutPreBound, aluWidth]; fun_prop
-
-@[local fun_prop]
-private theorem actionClockArgPrevBound_polyTime {L : γ → ClockLeaves} {r w t : γ → ℕ}
-    (hL : ComputableInPolyTime L encIn eClockLeaves)
-    (hr : ComputableInPolyTime r encIn encUnary)
-    (hw : ComputableInPolyTime w encIn encUnary)
-    (ht : ComputableInPolyTime t encIn encNat) :
-    ComputableInPolyTime (fun x => actionClockArgPrevBound (L x) (r x) (w x) (t x))
-      encIn encUnary := by
-  dsimp only [actionClockArgPrevBound, aluWidth]; fun_prop
-
-@[local fun_prop]
-private theorem eventCircuitryOutPreBound_polyTime {L : γ → ClockLeaves} {r w k : γ → ℕ}
-    (hL : ComputableInPolyTime L encIn eClockLeaves)
-    (hr : ComputableInPolyTime r encIn encUnary)
-    (hw : ComputableInPolyTime w encIn encUnary)
-    (hk : ComputableInPolyTime k encIn encUnary) :
-    ComputableInPolyTime (fun x => eventCircuitryOutPreBound (L x) (r x) (w x) (k x))
-      encIn encUnary := by
-  dsimp only [eventCircuitryOutPreBound, rowWidth, actionWidth, packetWidth]; fun_prop
-
-@[local fun_prop]
-private theorem eventCircuitryArgPrevBound_polyTime {L : γ → ClockLeaves} {r w k t : γ → ℕ}
-    (hL : ComputableInPolyTime L encIn eClockLeaves)
-    (hr : ComputableInPolyTime r encIn encUnary)
-    (hw : ComputableInPolyTime w encIn encUnary)
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (ht : ComputableInPolyTime t encIn encNat) :
-    ComputableInPolyTime (fun x => eventCircuitryArgPrevBound (L x) (r x) (w x) (k x) (t x))
-      encIn encUnary := by
-  dsimp only [eventCircuitryArgPrevBound, rowWidth, actionWidth, packetWidth]; fun_prop
+private theorem binary_clog_two_polyTime {f : γ → ℕ}
+    (hf : ComputableInPolyTime f encIn encNat) :
+    ComputableInPolyTime (fun x => Nat.clog 2 (f x)) encIn encUnary :=
+  binary_clog_two.comp hf
 
 /-- Unary `augOutPreBound` (polynomial in `|ClockLeaves|, r, w, log t`). -/
 theorem augOutPreBound_polyTime {origL writL : γ → ClockLeaves} {r w n t pc : γ → ℕ}
@@ -1804,7 +1532,8 @@ theorem augOutPreBound_polyTime {origL writL : γ → ClockLeaves} {r w n t pc :
     ComputableInPolyTime
       (fun z => augOutPreBound (origL z) (writL z) (r z) (w z) (n z) (t z) (pc z))
       encIn encUnary := by
-  dsimp only [augOutPreBound]
+  dsimp only [augOutPreBound, eventCircuitryOutPreBound, actionClockOutPreBound, aluWidth,
+    rowWidth, actionWidth, packetWidth]
   have hWB : ComputableInPolyTime (fun z => w z + 1) encIn encNat :=
     unary_to_binary.comp (unary_add' hw (const 1))
   fun_prop
@@ -1822,40 +1551,11 @@ theorem augRemBound_polyTime {origL writL : γ → ClockLeaves} {r w n t pc advi
     ComputableInPolyTime
       (fun z => augRemBound (origL z) (writL z) (r z) (w z) (n z) (t z) (pc z) (adviceLen z))
       encIn encUnary := by
-  unfold augRemBound probeWidth
-  have hW := unary_add' hw (const 1)
-  have hWB : ComputableInPolyTime (fun z => w z + 1) encIn encNat := unary_to_binary.comp hW
-  have hu := writerTicks_polyTime hWB hn ht
-  have hkOrig := busWidth_polyTime hr hW hpc ht
-  have hkWriter := busWidth_polyTime (const (encOut := encUnary) 40) hW (const 0) hu
-  have hBorig := eventCircuitryOutPreBound_polyTime horig hr hW hkOrig
-  have hCorig := eventCircuitryArgPrevBound_polyTime horig hr hW hkOrig ht
-  have hBw := eventCircuitryOutPreBound_polyTime hwrit (const (encOut := encUnary) 40) hW hkWriter
-  have hCw := eventCircuitryArgPrevBound_polyTime hwrit
-    (const (encOut := encUnary) 40) hW hkWriter hu
-  have hdAdv : ComputableInPolyTime (fun z => Nat.clog 2 (adviceLen z + t z)) encIn encUnary :=
-    binary_clog_two.comp (binary_add' hadv ht)
-  have hdW : ComputableInPolyTime
-      (fun z => Nat.clog 2 (t z * 3 + writerTicks (w z + 1) (n z) (t z) +
-        StreamPipeline.bitCount (w z + 1) (n z) (t z))) encIn encUnary :=
-    binary_clog_two.comp (by fun_prop)
-  have hW1 := unary_add' hW (const 1)
-  have hpw := unary_add' (unary_add' hW1 hW) (const 1)
-  have hCatc {f : γ → ℕ} (hf : ComputableInPolyTime f encIn encUnary) :
-      ComputableInPolyTime (fun z =>
-        4 * ((w z + 1 + 1 + f z) + ((w z + 1 + 1 + (w z + 1 + (w z + 1))) + 1)) *
-          (49 * f z + 80) + 2) encIn encUnary :=
-    unary_add' (unary_mul' (unary_mul' (const 4)
-      (unary_add' (unary_add' hW1 hf) (unary_add' (unary_add' hW1 (unary_add' hW hW)) (const 1))))
-      (unary_add' (unary_mul' (const 49) hf) (const 80))) (const 2)
-  have hCo := unary_add' (unary_add' (const 1)
-    (unary_mul' hBorig (unary_add' (unary_mul' hpw (hCatc hdAdv)) (const 4)))) hCorig
-  have hCwChk := unary_add' (unary_mul' (unary_add' (const 2) hpw)
-    (unary_add' (unary_mul' (unary_add' (const 1) hpw) (hCatc hdW)) (const 2))) (const 2)
-  exact unary_add' (unary_add' (const 1)
-    (unary_mul' (unary_add' (unary_add' (unary_mul' hBorig (const 2)) hBw) (const 1))
-      (unary_add' (unary_mul' (unary_add' (const 4) hpw) hCwChk) (const 4))))
-    (unary_add' (unary_add' hCo hCw) (const 9))
+  dsimp only [augRemBound, probeWidth, eventCircuitryOutPreBound, eventCircuitryArgPrevBound,
+    actionClockOutPreBound, actionClockArgPrevBound, aluWidth, rowWidth, actionWidth, packetWidth]
+  have hWB : ComputableInPolyTime (fun z => w z + 1) encIn encNat :=
+    unary_to_binary.comp (unary_add' hw (const 1))
+  fun_prop
 
 end BoundQueries
 
