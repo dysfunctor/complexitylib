@@ -58,10 +58,9 @@ theorem diagonal_admission_ticks {K D : Type} [Field K] [Fintype D] [DecidableEq
       7 * G + 21 * wc + V * step + 51 * (C * (V + 1)) +
         E * (8 * qDir + 13) + 8 * Rc + 47 := by
   intro h V G step hclock hsum
-  have hlen : (shiftedLayoutStages T i t workBase r k W).length =
-      (k + 1) * T.degrees.length := length_iterationLayoutStages T r _ (k + 1) _ _ _
-  simp only [AdmissionAndDirectory.ticks, CopyBits.ticks, LoadBank.ticks, layoutScan_ticks,
-    DirectoryPrefix.ticks, List.length_map, hlen]
+  simp only [AdmissionAndDirectory.ticks, shiftedLayoutStages, CopyBits.ticks, LoadBank.ticks,
+    layoutScan_ticks, DirectoryPrefix.ticks, List.length_map,
+    length_iterationLayoutStages] at hsum ⊢
   dsimp only [G, h] at *
   omega
 
@@ -100,71 +99,62 @@ theorem diagonal_tail_clock_le
       1000 * W + 6 * windows + entryT := by
   intro J E V overhead arena gather W hadm
   let B := baseMax + haloMax + (wc + 1) + (deg + 1) * (qDir + 1) + card * (digits + 1) + 1
-  have hB : J * B ≤ W := by unfold W diagonalWork; unfold B; omega
-  have hV : V * (per + C + wc + 1) ≤ W := by unfold W diagonalWork; omega
-  have hAll : G + Rc + E * qDir + 1 ≤ W := by unfold W diagonalWork; omega
-  have hJ : J ≤ W := (Nat.le_mul_of_pos_right J (show 0 < B by unfold B; omega)).trans hB
+  have hB : J * B ≤ W := by
+    dsimp only [W, diagonalWork, B]
+    omega
+  have hV : V * (per + C + wc + 1) ≤ W := by
+    dsimp only [W, diagonalWork]
+    omega
+  have hAll : G + Rc + E * qDir + 1 ≤ W := by
+    dsimp only [W, diagonalWork]
+    omega
+  have hJ : J ≤ W := (Nat.le_mul_of_pos_right J (by
+      dsimp only [B]
+      omega)).trans hB
   have hout : outB ≤ J := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)
-  have hJpos := ho.trans_le hout
-  have he : E = J * deg := Nat.mul_right_comm outB deg _
   have hEW : E ≤ W := by
-    rw [he]
-    exact (Nat.mul_le_mul_left J (show deg ≤ B from
-      (show deg ≤ deg + 1 by omega).trans ((Nat.le_mul_of_pos_right (deg + 1)
-        (show 0 < qDir + 1 by omega)).trans
-        (by unfold B; omega)))).trans hB
-  have hK : card * J * (digits + 1) ≤ W := by
-    rw [Nat.mul_comm card J, Nat.mul_assoc]
-    exact (Nat.mul_le_mul_left J (show card * (digits + 1) ≤ B by unfold B; omega)).trans hB
-  have hK' : card ≤ card * J := Nat.le_mul_of_pos_right _ hJpos
+    have h1 : deg ≤ B := (Nat.le_add_right deg 1).trans
+      ((Nat.le_mul_of_pos_right _ (by omega : 0 < qDir + 1)).trans (by
+        dsimp only [B]
+        omega))
+    have h2 := (Nat.mul_le_mul_left J h1).trans hB
+    rwa [show J * deg = E by
+      dsimp only [J, E]
+      ring] at h2
+  have hK : card * J * (digits + 1) ≤ W := Nat.mul_comm card J ▸ Nat.mul_assoc J card _ ▸
+    (Nat.mul_le_mul_left J (by
+      dsimp only [B]
+      omega)).trans hB
+  have hK' : card ≤ card * J := Nat.le_mul_of_pos_right _ (ho.trans_le hout)
   have hVpos : 0 < V := Nat.mul_pos (by omega) (Nat.two_pow_pos _)
   have hc := Nat.le_mul_of_pos_left C hVpos
   have hw := Nat.le_mul_of_pos_left wc hVpos
   rw [Nat.mul_add, Nat.mul_add, Nat.mul_add, Nat.mul_one] at hV
   rw [Nat.mul_succ C, Nat.mul_comm C V, Nat.mul_add E,
     Nat.mul_left_comm E 8, Nat.mul_comm E 13] at hadm
-  have ha : admT ≤ 220 * W := by omega
   have hg : gather ≤ 344 * W + windows := by
-    have hg := Nat.mul_le_mul_left J (gather_numeric (baseMax := baseMax) (haloMax := haloMax)
-      (deg := deg) (qDir := qDir) (card := card) (digits := digits) hr hh)
-    rw [Nat.mul_left_comm J 300] at hg
-    change _ ≤ 300 * (J * B) at hg
-    unfold gather diagonalGatherBudget
-    change 22 + 8 * outB + J * _ + 7 * (2 * Rc) + windows ≤ _
+    have := Nat.mul_left_comm J 300 B ▸ Nat.mul_le_mul_left J
+      (gather_numeric (baseMax := baseMax) (haloMax := haloMax) (deg := deg) (qDir := qDir)
+        (card := card) (digits := digits) hr hh)
+    dsimp only [gather, diagonalGatherBudget]
+    dsimp only [J, E] at hB hJ hout hEW hAll this ⊢
     omega
   have hi : arena ≤ 20 * W + windows := by
-    have hi := Nat.mul_le_mul_left J (issue_numeric baseMax haloMax wc deg qDir card digits)
-    rw [Nat.mul_left_comm J 12] at hi
-    change J * overhead ≤ 12 * (J * B) at hi
-    unfold arena diagonalArenaBudget
+    have := Nat.mul_left_comm J 12 B ▸
+      Nat.mul_le_mul_left J (issue_numeric baseMax haloMax wc deg qDir card digits)
+    dsimp only [arena, diagonalArenaBudget, overhead]
     rw [Nat.mul_assoc 2 E]
     omega
+  rw [Nat.mul_succ] at hK
   have hk₁ : (7 * digits + 9) * (card * J) ≤ 9 * W := by
     rw [Nat.add_mul, Nat.mul_assoc, Nat.mul_comm digits]
-    rw [Nat.mul_succ] at hK
     omega
   have hk₂ : card * (6 * J + 22) ≤ 28 * W := by
     rw [Nat.mul_add, Nat.mul_left_comm, Nat.mul_comm card 22]
-    rw [Nat.mul_succ] at hK
     omega
-  have hcard : card ≤ W := hK'.trans ((Nat.le_mul_of_pos_right _ (Nat.succ_pos digits)).trans hK)
   simp only [LocalGuardTail.tailClock, LocalGuardTail.branchClock, PackedWords.ticks,
     FixedClaimFieldTally.ticks, diagonalIssueBudget, guardBitCount]
-  change G + Rc + outB * deg * 2 ^ r * qDir + 1 ≤ W at hAll
-  omega
-
-private theorem scaled_work (wc : ℕ) (hw : 40 ≤ wc) :
-    1000 + 240000 * (wc + 1) ^ 2 ≤ 1000 * (wc + 1) ^ 4 := by
-  have hsq := Nat.pow_le_pow_left (show 40 ≤ wc + 1 by omega) 2
-  have h := Nat.mul_le_mul_right ((wc + 1) ^ 2) hsq
-  rw [show (wc + 1) ^ 4 = (wc + 1) ^ 2 * (wc + 1) ^ 2 by ring]
-  omega
-
-private theorem scaled_advice (wc : ℕ) :
-    90000 * (wc + 1) ^ 2 + 200 * (wc + 1) ≤ 100000 * (wc + 1) ^ 4 := by
-  have h := Nat.pow_le_pow_right (show 0 < wc + 1 by omega) (show 2 ≤ 4 by decide)
-  have h' := Nat.pow_le_pow_right (show 0 < wc + 1 by omega) (show 1 ≤ 4 by decide)
-  rw [pow_one] at h'
+  dsimp only [E] at hadm hAll hEW ⊢
   omega
 
 private theorem clock_arithmetic (wc h n a q W entryT tail front clock : ℕ)
@@ -176,21 +166,29 @@ private theorem clock_arithmetic (wc h n a q W entryT tail front clock : ℕ)
     max (10 * (q + 2) + 3) (front + tail + 2) + 2 ≤ clock := by
   let A := (6 * n + 144) * a
   have hA : a ≤ A := Nat.le_mul_of_pos_left _ (by omega)
-  have hA' : q ≤ A := by omega
   have hwin : diagonalWindowBudget wc h n a q ≤
       40000 * (wc + 1) ^ 2 * W + 15000 * (wc + 1) ^ 2 * A := by
     unfold diagonalWindowBudget
-    have hsum : 8 * (h * 2 ^ h) + 2 * A + q ≤ 8 * W + 3 * A := by omega
-    refine (Nat.mul_le_mul_left _ hsum).trans ?_
-    exact le_of_eq (by ring)
-  have hscaled := Nat.mul_le_mul_right W (scaled_work wc hw)
-  rw [Nat.add_mul, Nat.mul_assoc 240000] at hscaled
-  have hscaled' := Nat.mul_le_mul_right A (scaled_advice wc)
-  rw [Nat.add_mul, Nat.mul_assoc 90000] at hscaled'
+    exact (Nat.mul_le_mul_left _ (by omega : 8 * (h * 2 ^ h) + 2 * A + q ≤ 8 * W + 3 * A)).trans_eq
+      (by ring)
+  have hscaled : (1000 + 240000 * (wc + 1) ^ 2) * W ≤ 1000 * (wc + 1) ^ 4 * W :=
+    Nat.mul_le_mul_right W <| by
+      have h1 : 1 ≤ (wc + 1) ^ 2 := by nlinarith
+      have := Nat.mul_le_mul_right ((wc + 1) ^ 2) (Nat.pow_le_pow_left (by omega : 40 ≤ wc + 1) 2)
+      rw [show (wc + 1) ^ 4 = (wc + 1) ^ 2 * (wc + 1) ^ 2 by ring]
+      omega
+  have hscaled' : (90000 * (wc + 1) ^ 2 + 200 * (wc + 1)) * A ≤ 100000 * (wc + 1) ^ 4 * A :=
+    Nat.mul_le_mul_right A <| by
+      have h2 := Nat.pow_le_pow_right (by omega : 0 < wc + 1) (by decide : 2 ≤ 4)
+      have h1 : wc + 1 ≤ (wc + 1) ^ 4 := by
+        simpa using Nat.pow_le_pow_right (by omega : 0 < wc + 1) (by decide : 1 ≤ 4)
+      omega
   have hfa := hfront.trans (Nat.mul_le_mul_left _ hA)
   have hmin := Nat.le_mul_of_pos_left A (show 0 < 200 * (wc + 1) by omega)
-  change 100000 * (wc + 1) ^ 4 * A ≤ clock / 16 at hadvice
+  rw [Nat.add_mul, Nat.mul_assoc 240000] at hscaled
+  rw [Nat.add_mul, Nat.mul_assoc 90000] at hscaled'
   rw [Nat.mul_assoc 40000, Nat.mul_assoc 15000] at hwin
+  change 100000 * (wc + 1) ^ 4 * A ≤ clock / 16 at hadvice
   omega
 
 private theorem copy_clock_le (L : DiagonalLayout) (wc : ℕ) :
@@ -227,12 +225,11 @@ theorem diagonal_verifier_clock (L : DiagonalLayout)
           (diagonalIssueBudget L.J arena) entryT + 2) + 2 ≤ clock := by
   intro V windows overhead arena gather W hadm hwork hadvice
   have hv : V ≤ W := by
-    have hv := Nat.le_mul_of_pos_right V (show 0 < per + C + wc + 1 by omega)
-    unfold W diagonalWork
+    have := Nat.le_mul_of_pos_right V (by omega : 0 < per + C + wc + 1)
+    dsimp only [W, diagonalWork]
     omega
-  have ht := diagonal_tail_clock_le L.outB L.deg L.r h L.G L.Rc L.qDir baseMax haloMax wc
-    L.Kcard digits per C admT windows entryT ho hr hh hh' hadm
   exact clock_arithmetic wc h n L.adviceLen L.h W entryT _ _ clock hw (Nat.le_add_left ..)
-    hv (copy_clock_le L wc) ht hwork hadvice
+    hv (copy_clock_le L wc) (diagonal_tail_clock_le L.outB L.deg L.r h L.G L.Rc L.qDir baseMax
+      haloMax wc L.Kcard digits per C admT windows entryT ho hr hh hh' hadm) hwork hadvice
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob

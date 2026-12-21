@@ -156,45 +156,54 @@ theorem sum_computeRanges_lenG_le (c : WindowCfg) (argTbl gateTbl : List (ℕ ×
     if first i = c.mLit then c.adviceLen else if gate i = 0 then 0 else base i
   have slice (i j : ℕ) (h : gate i + count i ≤ gate j) :
       stop i - base i + base i ≤ base j + 2 := by
-    have hLo := findLeafRec_mono gateTbl (show gate i - c.gOff + 1 ≤ gate j - c.gOff + 1 by omega)
-    have hHi := findLeafRec_mono gateTbl
+    have := findLeafRec_mono gateTbl (show gate i - c.gOff + 1 ≤ gate j - c.gOff + 1 by omega)
+    have := findLeafRec_mono gateTbl
       (show gate i + (count i + 1) - c.gOff ≤ gate j - c.gOff + 1 by omega)
-    dsimp only [stop, base]; omega
-  have countLe (i : ℕ) : count i ≤ c.twoLow := by dsimp only [count, laneCount, laneFirst]; omega
-  -- Moving by nVal lanes advances exactly twoLow rows, preserving the within-row
-  -- remainder. Every full row supplies at least one vertex.
-  have advance (i : ℕ) (hg : gate i ≠ 0) (hl : first (i + c.nVal) ≠ c.mLit) :
-      gate i + count i ≤ gate (i + c.nVal) := by
-    have firstPos : c.litBase < first i := by
-      by_contra! h; exact hg (by simp [gate, vertBound, Nat.sub_eq_zero_of_le h])
-    have shift : first (i + c.nVal) - c.litBase = first i - c.litBase + c.nVal * c.twoLow := by
-      dsimp only [first, laneFirst] at hl firstPos ⊢; rw [Nat.add_mul] at hl ⊢; omega
-    have step : vertBound c.litBase c.nVal c.headLen (first (i + c.nVal)) =
-        vertBound c.litBase c.nVal c.headLen (first i) + c.twoLow * (c.nVal / 24) := by
-      unfold vertBound; dsimp only
-      rw [shift, Nat.add_mul_div_left _ _ (by omega), Nat.add_mul_mod_self_left, Nat.add_mul]; omega
-    have := countLe i; have := Nat.le_mul_of_pos_right c.twoLow (show 0 < c.nVal / 24 by omega)
-    dsimp only [gate] at hg ⊢; omega
+    dsimp only [stop, base]
+    omega
+  have countLe (i : ℕ) : count i ≤ c.twoLow := by
+    dsimp only [count, laneCount, laneFirst]
+    omega
   change (∑ i : Fin N, (stop i.val - base i.val)) ≤ _
   refine (sum_lane_cost_le cursor c.adviceLen c.nVal N 2 (fun i => stop i - base i)
     (fun i => by unfold cursor base; split_ifs <;> omega) ?_).trans
       (Nat.add_le_add_right (Nat.mul_le_mul_right _ (by omega)) _)
   intro i
   by_cases done : first i = c.mLit
-  · have empty : count i = 0 := Nat.sub_eq_zero_of_le ((min_le_left ..).trans done.ge)
-    have h := slice i i (by omega)
+  · have := slice i i (by
+      have : count i = 0 := Nat.sub_eq_zero_of_le ((min_le_left ..).trans done.ge)
+      omega)
     have later : first (i + c.nVal) = c.mLit :=
       le_antisymm (min_le_left ..) (done.ge.trans (laneFirst_mono c (Nat.le_add_right ..)))
-    simp only [cursor, done, later, ↓reduceIte]; omega
+    simp only [cursor, done, later, ↓reduceIte]
+    omega
   by_cases hg : gate i = 0
   · have := countLe i
-    have empty : count i + 1 - c.gOff = 0 := by omega
-    simp [cursor, done, hg, stop, empty, findLeafRec_zero]
+    simp [cursor, done, hg, stop, show count i + 1 - c.gOff = 0 by omega, findLeafRec_zero]
   by_cases hl : first (i + c.nVal) = c.mLit
-  · simp only [cursor, done, hg, hl, ↓reduceIte]; dsimp only [stop, base]; omega
-  have step := advance i hg hl
-  have pos : gate (i + c.nVal) ≠ 0 := by omega
-  simp only [cursor, done, hg, hl, pos, ↓reduceIte]
+  · simp only [cursor, done, hg, hl, ↓reduceIte]
+    dsimp only [stop, base]
+    omega
+  -- Moving by nVal lanes advances exactly twoLow rows; every full row supplies a vertex.
+  have step : gate i + count i ≤ gate (i + c.nVal) := by
+    have firstPos : c.litBase < first i := by
+      by_contra! h
+      exact hg (by simp [gate, vertBound, Nat.sub_eq_zero_of_le h])
+    have shift : first (i + c.nVal) - c.litBase = first i - c.litBase + c.nVal * c.twoLow := by
+      dsimp only [first, laneFirst] at hl firstPos ⊢
+      rw [Nat.add_mul] at hl ⊢
+      omega
+    have hvb : vertBound c.litBase c.nVal c.headLen (first (i + c.nVal)) =
+        vertBound c.litBase c.nVal c.headLen (first i) + c.twoLow * (c.nVal / 24) := by
+      unfold vertBound
+      dsimp only
+      rw [shift, Nat.add_mul_div_left _ _ (by omega), Nat.add_mul_mod_self_left, Nat.add_mul]
+      omega
+    have := countLe i
+    have := Nat.le_mul_of_pos_right c.twoLow (show 0 < c.nVal / 24 by omega)
+    dsimp only [gate] at hg ⊢
+    omega
+  simp only [cursor, done, hg, hl, show gate (i + c.nVal) ≠ 0 by omega, ↓reduceIte]
   exact slice _ _ step
 
 /-! ### Lower bound `t ≤ gOff` from `EventOutput.circuitry` -/
@@ -232,31 +241,32 @@ theorem t_le_mkWindowCfg_gOff
     (hfit : WriterFits rV (w + 1) n t) :
     t ≤ (mkWindowCfg emit addr sel cmp family alu w n t p pc dst checker adviceLen R sz hLanes
       low clock mLit winConstPtr winConstLen argTblPtr gateTblPtr mBase).gOff := by
-  let W := w + 1
-  let kOrig := RowAdjacency.busWidth rV W pc t
   let D0 := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst adviceLen 0 [] []
   let origClock := augmentedDagAdviceSubIdx t p - 3
   change t ≤ D0.cache.size origClock + 2
-  by_cases ht : 2 ≤ t
-  case neg => omega
+  rcases lt_or_ge t 2 with ht | ht
+  · omega
   -- Slice locality identifies the original clock node independently of the advice.
   have clock := (augmentedDagSlice_clock_trace emit addr sel cmp family alu w n t p pc dst ht
     hfit adviceLen 0 [] []).1
   have hCacheSize : D0.cache.size origClock =
-      (EventOutput.circuitry emit addr sel cmp family alu W kOrig t
-        (PublicBuses.word_le_busWidth rV W pc t) p).size := by
+      (EventOutput.circuitry emit addr sel cmp family alu (w + 1)
+        (RowAdjacency.busWidth rV (w + 1) pc t) t
+        (PublicBuses.word_le_busWidth rV (w + 1) pc t) p).size := by
     rw [(Cslib.Circuits.Boolean.Dag.cache_valid _ origClock).1, clock.code]
     simp only [Cslib.Circuits.Circuit.code, Cslib.Circuits.Program.code_eq_ofFn_lines,
-      List.length_ofFn]; rfl
-  have hEmit1 : 1 ≤ (emit.circuitry W kOrig).size := eventOutput_circuit_size_pos emit
-    ((Nat.succ_pos w).trans_le (PublicBuses.word_le_busWidth rV W pc t))
-  have hComp : 1 ≤ (EventOutput.emitRow emit rV W kOrig).size := by
-    unfold EventOutput.emitRow; rw [Cslib.Circuits.Circuit.size_comp]; omega
+      List.length_ofFn]
   rw [hCacheSize]
-  unfold EventOutput.circuitry EventOutput.bindEvents
-  rw [Cslib.Circuits.Circuit.size_comp, Cslib.Circuits.Circuit.size_append,
-    Cslib.Circuits.Circuit.size_replicate, Cslib.Circuits.Circuit.size_replicate]
-  have := Nat.le_mul_of_pos_right t hComp; omega
+  simp only [EventOutput.circuitry, EventOutput.bindEvents, EventOutput.emitRow,
+    Cslib.Circuits.Circuit.size_comp, Cslib.Circuits.Circuit.size_append,
+    Cslib.Circuits.Circuit.size_replicate]
+  have hEmit := eventOutput_circuit_size_pos emit (w := w + 1)
+    ((Nat.succ_pos w).trans_le (PublicBuses.word_le_busWidth rV (w + 1) pc t))
+  have := Nat.le_mul_of_pos_right t (show 0 <
+    (Cslib.Circuits.Circuit.wiring Cslib.Circuits.Boolean.signature
+      (EventOutput.emitterPins rV (w + 1) (RowAdjacency.busWidth rV (w + 1) pc t))).size +
+      (emit.circuitry (w + 1) (RowAdjacency.busWidth rV (w + 1) pc t)).size by omega)
+  omega
 
 /-! ### Orbit window fiber sum and linear bounds for gathering, issuing, and storage -/
 
@@ -290,47 +300,39 @@ theorem sum_orbitLocalJobLane_windowParams
         checker R wc sz low clock m_lit ν (paths j).layouts x).windowParams.map f).sum) =
       (∑ ℓ : Fin (2 ^ h), f (some (win ℓ.val))) + (h - 1) * 2 ^ h * f none := by
   intro h win
-  have hFiber : ∀ x : NumberedPosition (T.outputBases depth h) r,
+  have hFiber (x : NumberedPosition (T.outputBases depth h) r) :
       ((orbitLocalJobLane v fixed emit addr sel cmp family alu w n t p pc origStartRow adviceV dst
         checker R wc sz low clock m_lit ν (paths j).layouts x).windowParams.map f).sum =
       ∑ u : {u : NumberedPosition h h // (paths j).place u = x},
         f (if u.val.1.val = 0 then some (win (BitString.equivFin h u.val.2).val) else none) := by
-    intro x
     set seeds := orbitSeedBits canonicalOrders v fixed x.1
       (BitString.lsbValue (layoutBits (paths j).layouts))
-    set shift := List.ofFn (T.iterationLaneEmbed r depth x.2)
-    let g : ℕ × List Bool → Option FreeWindowParams := fun seed =>
-      if seed.1 = 0 then some (win (BitString.lsbValue (laneXor seed.2 shift))) else none
     have hLen : seeds.length =
         (summandBundle canonicalOrders v fixed j x).data.recipe.oldOut.length := by
-      simp only [seeds, orbitSeedBits, ownerSeedBits, List.length_map]
-      exact length_orbitSeeds canonicalOrders v fixed hd hN j x
-    change ((seeds.map g).map f).sum = _
+      simpa only [seeds, orbitSeedBits, ownerSeedBits, List.length_map] using
+        length_orbitSeeds canonicalOrders v fixed hd hN j x
     let eOwn : {u : NumberedPosition h h // (paths j).place u = x} ≃ Fin seeds.length :=
       (summandBundle canonicalOrders v fixed j x).owners.trans (finCongr hLen.symm)
-    rw [List.map_map, ← Fin.sum_univ_fun_getElem, ← Equiv.sum_comp eOwn]
+    rw [orbitLocalJobLane, List.map_map, ← Fin.sum_univ_fun_getElem, ← Equiv.sum_comp eOwn]
     refine Finset.sum_congr rfl fun u _ => ?_
     obtain ⟨hLt, hCur, hXor⟩ := owner_eq_orbitSeedBits canonicalOrders v fixed hd hN j x u
     rw [List.getD_eq_getElem seeds (0, []) hLt] at hCur hXor
-    simp only [Function.comp_apply, eOwn, Equiv.trans_apply, finCongr_apply, Fin.val_cast, g]
-    rw [hCur, hXor, BitString.lsbValue_ofFn]
+    dsimp only [seeds] at hCur hXor
+    simp only [Function.comp_apply, eOwn, Equiv.trans_apply, finCongr_apply, Fin.val_cast,
+      hCur, hXor, BitString.lsbValue_ofFn, win, h]
   simp_rw [hFiber]
-  rw [Fintype.sum_fiberwise
-    (g := (paths j).place)
+  rw [Fintype.sum_fiberwise (g := (paths j).place)
     (f := fun u : NumberedPosition h h =>
-      f (if u.1.val = 0 then some (win (BitString.equivFin h u.2).val) else none))]
-  rw [Fintype.sum_prod_type]
-  have hhPos : 0 < h := by omega
-  let c0 : Fin h := ⟨0, hhPos⟩
+      f (if u.1.val = 0 then some (win (BitString.equivFin h u.2).val) else none)),
+    Fintype.sum_prod_type]
+  let c0 : Fin h := ⟨0, by omega⟩
   rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ c0)]
   congr 1
   · simp only [c0, ↓reduceIte]
-    exact Fintype.sum_equiv (BitString.equivFin h) _ _ fun b => rfl
-  · have card : (Finset.univ.erase c0).card = h - 1 := by simp
-    rw [Nat.mul_assoc, ← card]
+    exact Fintype.sum_equiv (BitString.equivFin h) _ _ fun _ => rfl
+  · rw [Nat.mul_assoc, ← (by simp : (Finset.univ.erase c0).card = h - 1)]
     refine Finset.sum_const_nat fun c hc => ?_
-    have hne : c.val ≠ 0 := fun he => (Finset.mem_erase.mp hc).1 (Fin.ext he)
-    simp [hne, h]
+    simp [show c.val ≠ 0 from fun he => (Finset.mem_erase.mp hc).1 (Fin.ext he), h]
 
 /-! ### Per-window encoding length and `WriteFreeWindow` tick bounds -/
 
@@ -473,31 +475,35 @@ theorem localDirectoryGather_totalTicks_le (gcfg : GatherCfg) (wcfg : WindowCfg)
     refine Finset.sum_le_sum fun k _ => ?_
     have hk : (BitString.equivFin gcfg.rVal (e k)).val = k.val := by
       simp only [e, Equiv.trans_apply, Equiv.apply_symm_apply, finCongr_apply, Fin.val_cast]
-    dsimp only [cost]; rw [hk]
+    have hs : (BitString.equivFin gcfg.rVal).symm ⟨k.val, hTwoPow ▸ k.isLt⟩ = e k :=
+      ((BitString.equivFin gcfg.rVal).eq_symm_apply.mpr (Fin.ext hk)).symm
+    dsimp only [cost]
+    rw [hk]
     simp only [LocalDirectoryGather.slotTicks, dite_eq_left k.isLt, LocalDirectoryGather.jobTicks,
       WriteLocalJobLane.ticks, WriteShiftDelim.ticks, CopyBits.ticks, CopyDelimitedBits.ticks,
       GatherHalo.ticks, GatherRecv.ticks, eLocalJobLane_length, List.length_append,
-      List.length_replicate, List.length_ofFn]
-    have hRecvSum (l : List ℕ) :
+      List.length_replicate, List.length_ofFn, hs]
+    have hRecvSum : ∀ l : List ℕ,
         (l.map fun len => 7 * gcfg.qDir + 7 * len + 36).sum =
-          l.length * (7 * gcfg.qDir + 36) + 7 * l.sum := by
+          l.length * (7 * gcfg.qDir + 36) + 7 * l.sum := fun l => by
       have h := sum_map_linear l id 7 (7 * gcfg.qDir + 36)
       simp only [id, List.map_id] at h
       rw [show (fun len => 7 * gcfg.qDir + 7 * len + 36) =
-        (fun len => 7 * len + (7 * gcfg.qDir + 36)) from funext fun _ => by omega, h]; ring
-    rw [hRecvSum, List.length_map]
-    have hRecv := Nat.mul_le_mul_right (7 * gcfg.qDir + 36) (hRecvL b)
+        (fun len => 7 * len + (7 * gcfg.qDir + 36)) from funext fun _ => by omega, h, Nat.add_comm,
+        Nat.mul_comm _ l.length]
     have hWinSplit :
         ((wps b (e k)).map (WriteLocalJobLane.seedTicks wcfg.dSub1 prefLen)).sum +
           17 * ((wps b (e k)).map fun ow =>
             match ow with | none => 1 | some win => 2 * (eFreeWindowParamsBin win).length + 3).sum =
         ((wps b (e k)).map winCost).sum := by
-      rw [mul_sum_windowParams 17, ← List.sum_map_add]; rfl
-    have hs : e k = (BitString.equivFin gcfg.rVal).symm
-        ⟨k.val, by rw [← hTwoPow]; exact k.isLt⟩ :=
-      (BitString.equivFin gcfg.rVal).eq_symm_apply.mpr (Fin.ext hk)
-    rw [← hWinSplit, hs]
-    have := hBase b; have := hHalo b; dsimp only [C]; omega
+      rw [mul_sum_windowParams 17, ← List.sum_map_add]
+      rfl
+    rw [hRecvSum, List.length_map, ← hWinSplit]
+    have := Nat.mul_le_mul_right (7 * gcfg.qDir + 36) (hRecvL b)
+    have := hBase b
+    have := hHalo b
+    dsimp only [C]
+    omega
   simp only [LocalDirectoryGather.totalTicks, List.sum_map_range gcfg.outB,
     Fin.isLt, dite_true, Fin.eta]
   refine (Nat.add_le_add_left (Finset.sum_le_sum fun b _ => Nat.add_le_add_left (row b) 8)
@@ -550,15 +556,16 @@ theorem localJobSegments_bits_length_le (base : LocalJobBase) (lane : LocalJobLa
         match ow with
         | none => 2
         | some win => 4 * (eFreeWindowParamsBin win).length + 6).sum := by
-  have hPre : (localJobSegments (base, lane) claims haloWords recv).pre.length =
-      4 * (eLocalJobBase base).length + 2 * (eLocalJobLane lane).length + 3 := by
-    change (Cslib.Encoding.delimit (Cslib.Encoding.delimit (eLocalJobBase base) ++
-      eLocalJobLane lane)).length = _
-    simp only [Cslib.Encoding.length_delimit, List.length_append]; omega
   have hCl : (SegmentIssuer.numbersBits claims).length ≤ claimsLen * (8 * claimBits + 4) :=
     numbersBits_length claims ▸ sum_map_bits_le (a := 8) (b := 4) hClaimsL hClaimsB
   have hHa : (SegmentIssuer.numbersBits haloWords).length ≤ 12 * haloLen := by
     have := numbersBits_length haloWords ▸ sum_map_bits_le (a := 8) (b := 4) hHaloL hHaloB
+    omega
+  have hPre : (localJobSegments (base, lane) claims haloWords recv).pre.length =
+      4 * (eLocalJobBase base).length + 2 * (eLocalJobLane lane).length + 3 := by
+    change (Cslib.Encoding.delimit (Cslib.Encoding.delimit (eLocalJobBase base) ++
+      eLocalJobLane lane)).length = _
+    simp only [Cslib.Encoding.length_delimit, List.length_append]
     omega
   rw [Segments.bits, List.length_append, List.length_append, List.length_append, hPre,
     eLocalJobLane_length, Nat.mul_add, Nat.mul_add, mul_sum_windowParams 2]
@@ -648,41 +655,37 @@ theorem windowTables_bounds
     D0.cache.arity (augmentedDagAdviceSubIdx t p - 3) ≤ R * n ∧
     augInputCount r (w + 1) n t s.pc ≤ R * n := by
   intro D0 d gTbl aTbl
-  let C := augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst hfit
-  have hCeil : (augInputCount r (w + 1) n t s.pc + C.size + augOutputCount r (w + 1) n t +
-      (PairSweep.orderedConsumers C).length) ≤ R * n := by
-    have h := (ceilDiv_le_iff_le_mul (show 0 < n / 24 by omega)).mp
-      ((Nat.le_add_right _ _).trans hPack)
-    rw [Nat.mul_comm (n / 24) R] at h
-    exact h.trans (Nat.mul_le_mul_left R (Nat.div_le_self n 24))
+  have hCeil : augInputCount r (w + 1) n t s.pc +
+      (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst hfit).size +
+      augOutputCount r (w + 1) n t +
+      (PairSweep.orderedConsumers
+        (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst hfit)).length ≤
+      R * n :=
+    (Nat.mul_comm (n / 24) R ▸ (ceilDiv_le_iff_le_mul (by omega : 0 < n / 24)).mp
+      ((Nat.le_add_right _ _).trans hPack)).trans (Nat.mul_le_mul_left R (Nat.div_le_self n 24))
   have hCache := augEmptyDag_cache_eq emit addr sel cmp family alu w n t p s advice dst hfit
-  change D0.cache.size D0.root = C.size ∧
-    D0.cache.outputCount D0.root = augOutputCount r (w + 1) n t ∧
-    D0.cache.arity D0.root + D0.cache.outputCount D0.root =
-      (PairSweep.orderedConsumers C).length at hCache
-  have hRoot : windowWeight D0 D0.root ≤ R * n := by unfold windowWeight; omega
   have hV := augmentedDagSlice_valid emit addr sel cmp family alu w n t p s.pc dst hfit
     advice.length 0 [] []
-  dsimp only at hV
-  have hd1 : 1 ≤ d := Nat.clog_pos (by decide) (ht.trans (Nat.le_add_left ..))
   obtain ⟨stSym, hStSym, hSym⟩ :=
     augmentedDagSlice_sortTraceSymm emit addr sel cmp family alu w n t p s.pc dst hfit advice.length
   have hBlocks := (augmentedDagSlice_clock_trace emit addr sel cmp family alu w n t p s.pc dst
     ht hfit advice.length 0 [] []).2 stSym hStSym
-  have hBoth : windowWeight D0 (augmentedDagAdviceSubIdx t p - 3) + windowWeight D0 stSym ≤
-      R * n := by
-    refine le_trans ?_ hRoot
-    unfold windowWeight; rw [Nat.add_add_add_comm]; exact Nat.add_le_add hBlocks.1 hBlocks.2
+  have hBoth : windowWeight D0 (augmentedDagAdviceSubIdx t p - 3) + windowWeight D0 stSym ≤ R * n :=
+    by
+      dsimp only [D0, windowWeight] at *
+      omega
   have table (f : ℕ → ℕ) (hf : ∀ i, f i ≤ windowWeight D0 i) :
       let rows := sortTraceTable D0 f d
         ((sortTraceOfAtc D0 (augmentedDagAdviceSubIdx t p + 12 + 39 * d)).getD 0)
       rows.length = d - 1 ∧ ∀ q ∈ rows, q.1 + q.2 ≤ R * n := by
-    dsimp only; rw [hStSym, Option.getD_some]
-    exact ⟨sortTraceTable_length d hd1 hSym, fun q hq =>
-      (sortTraceTable_sum_le hV.1 hf d stSym q hq).trans ((Nat.le_add_left ..).trans hBoth)⟩
+    dsimp only
+    rw [hStSym, Option.getD_some]
+    exact ⟨sortTraceTable_length d (Nat.clog_pos (by decide) (ht.trans (Nat.le_add_left ..))) hSym,
+      fun q hq => (sortTraceTable_sum_le hV.1 hf d stSym q hq).trans
+        ((Nat.le_add_left ..).trans hBoth)⟩
   obtain ⟨gLen, gBound⟩ := table D0.cache.size (fun _ => Nat.le_add_right ..)
   obtain ⟨aLen, aBound⟩ := table D0.cache.arity (fun _ => Nat.le_add_left ..)
-  unfold windowWeight at hBoth
+  dsimp only [windowWeight] at hBoth
   exact ⟨gLen, aLen, gBound, aBound, by omega, by omega, by omega⟩
 
 theorem vertBound_le_self (litBase n headLen x : ℕ) :

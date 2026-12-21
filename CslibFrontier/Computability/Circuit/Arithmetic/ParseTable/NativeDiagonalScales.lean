@@ -79,7 +79,6 @@ theorem exists_diagonal_scales
   let cost := diagonalIssueCost T.degree (ScalarIndex.size K) C_adm C_T C_tpp hdrBound
     (guessUnit T) (indexUnit T) (growthBits T) T.fieldGrowth ⌈C_en⌉₊
   have hcost : PolynomiallyBounded cost := by
-    change PolynomiallyBounded (fun w => cost w)
     unfold cost diagonalIssueCost diagonalPositionCost
     fun_prop
   let δ := ε / (divSched : ℝ)
@@ -136,16 +135,14 @@ theorem exists_diagonal_scales
   let qDir := Nat.clog 2 (T.fieldGrowth ^ depth * (W0 + 1) + 1)
   let digits := m.log2
   let Rc := ⌈(((h * 2 ^ h : ℕ) : ℝ) * ((T.degree : ℝ) * W0 + C_en)) / (2 : ℝ) ^ depth⌉₊
-  have hRoomAt := hRoom.2.2 b hb0.le hb1.le 0
-  dsimp only [Nat.sub_zero] at hRoomAt
-  obtain ⟨hmTh, hDepthPos, hh2, hDeg2, hSuf, hSav, hProf, jobs, records⟩ := hRoomAt
+  obtain ⟨hmTh, hDepthPos, hh2, hDeg2, hSuf, hSav, hProf, jobs, records⟩ := by
+    simpa only [Nat.sub_zero] using hRoom.2.2 b hb0.le hb1.le 0
   have hn1 : 1 ≤ n := le_trans (by decide) hn4096
   have hnR1 : (1 : ℝ) ≤ n := Nat.one_le_cast.mpr hn1
   have hnR0 := zero_lt_one.trans_le hnR1
   have hR_pos : 1 ≤ R := Nat.one_le_two_pow
-  have hX4096 : 4096 ≤ n * R := hn4096.trans (Nat.le_mul_of_pos_right n hR_pos)
-  obtain ⟨hwc40, _, h4pow, hFit⟩ := NativeVerifier.border_word_estimates
-    (n := n) (R := R) ((by decide : 4 ≤ 4096).trans hX4096)
+  obtain ⟨hwc40, _, h4pow, hFit⟩ := NativeVerifier.border_word_estimates (n := n) (R := R)
+    ((by decide : 4 ≤ 4096).trans (hn4096.trans (Nat.le_mul_of_pos_right n hR_pos)))
   have hwcM : wc ≤ M := Nat.le_add_left ..
   have hnM : n ≤ M := (Nat.le_add_left ..).trans (Nat.le_add_right ..)
   have hMasterLe : polyMaster M ≤ R := by
@@ -153,23 +150,16 @@ theorem exists_diagonal_scales
     unfold M wc R
     push_cast
     exact hMR
-  obtain ⟨hPE, hDesc, hcol, hM_R, hdegree, hCoef⟩ :
-      budget M ≤ R ∧ desc M ≤ R ∧ columnParameterBudget M ≤ R ∧ M ≤ R ∧
-      T.degree ≤ R ∧
-      1000 * (C_adm + 1) * 5 ^ e_adm * (M + 1) ^ (e_adm + 6) ≤ R := by
-    dsimp only [polyMaster] at hMasterLe
-    omega
-  have hBig := diagonal_admission_estimate hnM hwcM hCoef
+  change budget M + desc M + columnParameterBudget M + M + T.degree +
+      1000 * (C_adm + 1) * 5 ^ e_adm * (M + 1) ^ (e_adm + 6) ≤ R at hMasterLe
   have h1000R : 1000 * R ≤ clock := hCR R
-  have hnc : n ≤ clock := by omega
   have hCeilLeWc : ⌈(n : ℝ) ^ ρ⌉₊ ≤ wc :=
     diagonal_exponent_le_word h4pow (Nat.le_mul_of_pos_left R hn1)
   have hAddr : (n.log2 + 1) * (growthBits T + 1) + (T.fieldGrowth + 20 + rV) ≤ wc := by
-    have hprod : addrCost * (n.log2 + 1) ≤ ⌈(n : ℝ) ^ ρ⌉₊ := by
-      apply (Nat.cast_le (α := ℝ)).mp
+    have hprod : addrCost * (n.log2 + 1) ≤ ⌈(n : ℝ) ^ ρ⌉₊ := (Nat.cast_le (α := ℝ)).mp <| by
       simpa only [Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.log2_eq_log_two, Nat.add_zero,
         pow_one] using hLRho.trans (Nat.le_ceil _)
-    unfold addrCost at hprod
+    dsimp only [addrCost] at hprod
     rw [Nat.add_mul, Nat.mul_comm (growthBits T + 1)] at hprod
     exact (Nat.add_le_add_left (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)) _).trans
       (hprod.trans hCeilLeWc)
@@ -177,75 +167,63 @@ theorem exists_diagonal_scales
   have hm_ge256 : 256 ≤ m := (le_max_right ..).trans hmTh
   have hmpos : 1 ≤ m := le_trans (by decide) hm_ge256
   have hm1 : (1 : ℝ) ≤ m := Nat.one_le_cast.mpr hmpos
-  have hm0 := zero_lt_one.trans_le hm1
   have hDigits : 2 ^ digits ≤ n := (Nat.log2_self_le (Nat.ne_of_gt hmpos)).trans hm_le_n
   have hDig_le_wc : digits ≤ wc :=
     diagonal_exponent_le_word h4pow (hDigits.trans (Nat.le_mul_of_pos_right n hR_pos))
-  have hWc1_n : wc + 1 ≤ n :=
-    (show wc + 1 ≤ 2 * wc + 17 by omega).trans (hProf.wordWidth.trans hm_le_n)
-  have hnU : (n : ℝ) ≤ (R : ℝ) * (n : ℝ) ^ (1 + b) :=
-    (Real.self_le_rpow_of_one_le hnR1 (le_add_of_nonneg_right hb0.le)).trans
-      (le_mul_of_one_le_left (by positivity) (Nat.one_le_cast.mpr hR_pos))
   have hU_ge : (R : ℝ) * (n : ℝ) ^ (1 + b) ≤ (U : ℝ) := Nat.le_ceil _
   have hClk_le_nR : clock ≤ n * R := short_clock_le hn1 hb0.le
-  have hU_sq : U ≤ (n * R) ^ 2 := large_clock_le_sq hn1 hb1.le
   obtain ⟨hParserU, hCap2U, hR2n_wc⟩ :=
-    diagonal_parser_capacity low hn4096 hR_pos hcol hWcR hU_ge h4pow
+    diagonal_parser_capacity low hn4096 hR_pos (by omega : columnParameterBudget M ≤ R) hWcR
+      hU_ge h4pow
   have hH_le_wc : h ≤ wc + 1 := Nat.le_trans (Nat.le_add_right h low) hProf.clockWidth
-  have hkBus_le : kBus ≤ wc + 5 := hProf.busWidth
   have hW0_cube : W0 + 1 ≤ 257 * 2 ^ low * (wc + 6) ^ 3 :=
-    inputPortSize_le_twoLow_cube h low kBus wc hProf.clockWidth hkBus_le
-  have hqDir : qDir ≤ digits + 1 := records.directory
-  have hn_le_U : n ≤ U := (Nat.cast_le (α := ℝ)).mp (hnU.trans hU_ge)
+    inputPortSize_le_twoLow_cube h low kBus wc hProf.clockWidth hProf.busWidth
+  have hn_le_U : n ≤ U := (Nat.cast_le (α := ℝ)).mp <|
+    (Real.self_le_rpow_of_one_le hnR1 (le_add_of_nonneg_right hb0.le)).trans
+      ((le_mul_of_one_le_left (by positivity) (Nat.one_le_cast.mpr hR_pos)).trans hU_ge)
   have h2low : 2 ^ low ≤ n :=
     (Nat.pow_le_pow_right (by decide) (Nat.div_le_self m.log2 20)).trans hDigits
   -- The same lane capacity controls both the record charge and the word addresses.
   have hLane : 2 ^ h * 2 ^ low ≤ 4 * U := by
     have hc := (capacity_laneBits (2 * U) low).2
-    rw [max_eq_left (by omega : 2 ^ low ≤ 2 * U), pow_add, ← Nat.mul_assoc] at hc
-    exact hc
-  have h2h_real : ((2 ^ h : ℕ) : ℝ) ≤ 4 * (U : ℝ) / ((2 ^ low : ℕ) : ℝ) := by
-    rw [le_div_iff₀ (by positivity)]
-    exact_mod_cast hLane
-  have h2h_m20 : ((2 ^ h : ℕ) : ℝ) ≤ 16 * (U : ℝ) / (m : ℝ) ^ (1 / 20 : ℝ) := by
-    refine h2h_real.trans ?_
-    rw [show 4 * (U : ℝ) / ((2 ^ low : ℕ) : ℝ) = 16 * U / (4 * ((2 ^ low : ℕ) : ℝ)) by ring]
-    exact div_le_div_of_nonneg_left (by positivity) (by positivity) (two_pow_low_ge_rpow hmpos)
+    rwa [max_eq_left (by omega : 2 ^ low ≤ 2 * U), pow_add, ← Nat.mul_assoc] at hc
+  have h2h_real : ((2 ^ h : ℕ) : ℝ) ≤ 4 * (U : ℝ) / ((2 ^ low : ℕ) : ℝ) :=
+    (le_div_iff₀ (by positivity)).mpr (by exact_mod_cast hLane)
+  have h2h_m20 : ((2 ^ h : ℕ) : ℝ) ≤ 16 * (U : ℝ) / (m : ℝ) ^ (1 / 20 : ℝ) :=
+    h2h_real.trans <| by
+      rw [show 4 * (U : ℝ) / ((2 ^ low : ℕ) : ℝ) = 16 * U / (4 * ((2 ^ low : ℕ) : ℝ)) by ring]
+      exact div_le_div_of_nonneg_left (by positivity) (by positivity) (two_pow_low_ge_rpow hmpos)
   have hfloor : (n : ℝ) ^ ε ≤ 2 * (m : ℝ) := by linarith only [hRoom.1, hm1]
   have hM_div_ge : (1 / 2 : ℝ) * (n : ℝ) ^ (ε / (divSched : ℝ)) ≤ (m : ℝ) ^ (divSched : ℝ)⁻¹ := by
-    rw [div_eq_mul_inv ε]
-    exact diagonal_rounding_saving hfloor (by positivity)
+    simpa only [div_eq_mul_inv] using diagonal_rounding_saving hfloor (by positivity)
       (inv_le_one_of_one_le₀ (by exact_mod_cast hDiv))
   have hM_400_ge : (1 / 2 : ℝ) * (n : ℝ) ^ (7 * ε / 400) ≤ (m : ℝ) ^ (7 / 400 : ℝ) := by
-    rw [show 7 * ε / 400 = ε * (7 / 400) by ring]
-    exact diagonal_rounding_saving hfloor (by norm_num) (by norm_num)
+    simpa only [show 7 * ε / 400 = ε * (7 / 400) by ring] using
+      diagonal_rounding_saving hfloor (by norm_num) (by norm_num)
   have hStageWc : stageBits T W0 + depth * growthBits T + 2 ≤ wc :=
     diagonal_stage_width T hm_le_n records.size records.depth_le (by omega)
   have hRcCharge := diagonal_record_charge (Rc := Rc) (deg := T.degree) hnR0
-    (hH_le_wc.trans (Nat.add_le_add_left (by decide) _)) (Nat.le_of_succ_le hW0_cube) h2h_real
-    (hM_div_ge.trans hSav) le_rfl
+    (by omega) (Nat.le_of_succ_le hW0_cube) h2h_real (hM_div_ge.trans hSav) le_rfl
   rw [show 3 * (4 * δ / 3) / 4 = δ by ring] at hissue
   obtain ⟨r, hr⟩ := hSuf
   change T.inputLanes r depth = h at hr
-  let outB := T.outputBases depth h
-  let E := outB * T.degree * 2 ^ r
   obtain ⟨hW4, hpref⟩ := hreserve M
-  have hdepM : depth ≤ M + 1 := records.depth_le.trans
-    (Nat.succ_le_succ ((Nat.log2_le_self m).trans (hm_le_n.trans hnM)))
   obtain ⟨hOutBPos, hLayout, hOut_n, hLayWpad⟩ :=
     records.static_bounds (Nat.zero_lt_two.trans_le hh2) hnM hwcM hW4
-  have hExtra : 2 * budget M ≤ clock / 16 := by omega
   have hMasterClock := diagonal_schedule_time_le T v iDec tDec perDec hr hh2
     hH_le_wc hnR0 hm1 hR_pos hDig_le_wc h2h_m20 hM_400_ge records.size
-    (hqDir.trans (Nat.le_mul_of_pos_left _ (by decide))) records.halo records.base hTpp
-    hRcCharge hissue hExtra
-  have hParts := diagonal_clock_parts (Nat.succ_pos _) hMasterClock
-  have hs_R : s ≤ R := ((Nat.le_add_right _ n).trans (Nat.le_add_right _ wc)).trans hM_R
+    (records.directory.trans (Nat.le_mul_of_pos_left _ (by decide))) records.halo records.base hTpp
+    hRcCharge hissue (by omega : 2 * budget M ≤ clock / 16)
   obtain ⟨hfadm, hbase, hfirst, hlam, hq, htot, htotals, hrc, hspace, hop, hf⟩ :=
-    diagonal_suffix_fits (E := E) (s := s) T hFit hn4096 hR_pos hm_le_n h2low
-      (hLane.trans (Nat.mul_le_mul_left _ hU_sq)) hClk_le_nR hWc1_n hLayout hqDir hDigits
-      hParts (Nat.mul_right_comm ..) hdegree hH_le_wc records.depth_le records.width hOut_n hBig
-      hcol hs_R hDesc hopn
+    diagonal_suffix_fits (E := T.outputBases depth h * T.degree * 2 ^ r) (s := s) T hFit hn4096
+      hR_pos hm_le_n h2low (hLane.trans (Nat.mul_le_mul_left _ (large_clock_le_sq hn1 hb1.le)))
+      hClk_le_nR ((by omega : wc + 1 ≤ 2 * wc + 17).trans (hProf.wordWidth.trans hm_le_n))
+      hLayout records.directory hDigits (diagonal_clock_parts (Nat.succ_pos _) hMasterClock)
+      (Nat.mul_right_comm ..) (by omega) hH_le_wc records.depth_le records.width hOut_n
+      (diagonal_admission_estimate (C_adm := C_adm) (e_adm := e_adm) (R := R) hnM hwcM (by omega))
+      (by omega : columnParameterBudget M ≤ R)
+      (((Nat.le_add_right _ n).trans (Nat.le_add_right _ wc)).trans (by omega : M ≤ R))
+      (show desc M ≤ R by omega) hopn
   -- Replace the positive depth by a successor and use the same suffix for every query.
   obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hDepthPos)
   change depth = k + 1 at hk
@@ -255,8 +233,8 @@ theorem exists_diagonal_scales
       large := hn4096
       word := hwc40
       registers := by omega
-      clockMin := (le_trans (by decide) hn4096).trans hnc
-      inputTime := hnc
+      clockMin := by omega
+      inputTime := by omega
       clockMax := hClk_le_nR
       grid := hR2n_wc
       operand := hop
@@ -280,7 +258,8 @@ theorem exists_diagonal_scales
     · exact hCap2U
     · exact hbase
     · exact jobs
-    · exact ⟨hOutBPos, hLayWpad, hpref depth wc hdepM hwcM, hMasterClock⟩
+    · exact ⟨hOutBPos, hLayWpad, hpref depth wc (records.depth_le.trans
+        (Nat.succ_le_succ ((Nat.log2_le_self m).trans (hm_le_n.trans hnM)))) hwcM, hMasterClock⟩
     · exact ⟨hStageWc, hfadm, hlam, hq, htot, htotals, hrc⟩
   · intro hh N hN
     have hcopy : localCopyBound T (k + 1) (inputPortSize (T.inputLanes r (k + 1)) low

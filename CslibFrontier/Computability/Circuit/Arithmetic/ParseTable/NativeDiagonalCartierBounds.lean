@@ -132,139 +132,131 @@ theorem exists_cartier_poly_budget
     max (bitB M) <| max (nGB M) <| max (cost M) (entB M)
   have hhB : PolynomiallyBounded hB := polynomiallyBounded_columnParameterBudget
   have haB : PolynomiallyBounded aB := polynomiallyBounded_columnGridWidth
-  have hSB : PolynomiallyBounded SB := by dsimp only [SB]; fun_prop
-  have hIB : PolynomiallyBounded IB := by dsimp only [IB]; fun_prop
-  have hVB : PolynomiallyBounded VB := by dsimp only [VB]; fun_prop
-  have hbB : PolynomiallyBounded bB := by dsimp only [bB]; fun_prop
-  have hcodeB : PolynomiallyBounded codeB := by dsimp only [codeB]; fun_prop
-  have hboxB : PolynomiallyBounded boxB := by dsimp only [boxB, boxWidth]; fun_prop
-  have hbitB : PolynomiallyBounded bitB := by dsimp only [bitB]; fun_prop
-  have hnGB : PolynomiallyBounded nGB := by dsimp only [nGB]; fun_prop
-  have hcost : PolynomiallyBounded cost := by dsimp only [cost]; fun_prop
-  have hentB : PolynomiallyBounded entB := by dsimp only [entB]; fun_prop
-  refine ⟨budget, by dsimp only [budget]; fun_prop, ?_⟩
-  · intro n s wc limit hlimit p _ R h a u S b_e F_e _ _ _ _ B_e axes V_e seed circuit
-      M D colL H I_e M_e W_e K_col V_col hn hh hRwc hS hp ha hu hb hwE hCode
-      bitBase bitLen addr axis fixed nGuess res entryT
-    have hnM : n ≤ M := (Nat.le_add_left ..).trans (Nat.le_add_right ..)
-    have hsM : s ≤ M := (Nat.le_add_right ..).trans (Nat.le_add_right ..)
-    have hwcM : wc ≤ M := Nat.le_add_left ..
-    have hh_le : h ≤ hB M := by rw [hh]; exact card_signedColumnParam_le hnM hsM
-    have hS_le : S ≤ SB M := hS.trans (Nat.mul_le_mul hh_le (Nat.mul_le_mul_left _ hnM))
-    have hColL_lt : colL + 1 ≤ 2 ^ wc := by
-      by_cases hR : R = 0
-      · simpa only [colL, hR, zero_mul, zero_add] using (Nat.one_le_two_pow (n := wc))
-      exact (Nat.mul_lt_mul_of_pos_left (by omega : 2 * n - 1 < 2 * n)
-        (Nat.pos_of_ne_zero hR)).trans_le hRwc
-    have hMeM : M_e ≤ M := (Nat.clog_le_of_le_pow hColL_lt).trans hwcM
-    have hS_pow := hS_le.trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos wc))
-    have hH_le : H + 1 ≤ 4 * (SB M + 3) * 2 ^ wc := by
-      dsimp only [H]
-      rw [Nat.mul_assoc, Nat.add_mul]
-      omega
-    have h2H1_le : 2 * H + 1 ≤ 8 * (SB M + 3) * 2 ^ wc := by
-      rw [Nat.mul_assoc] at hH_le ⊢
-      omega
-    have hIe_le : I_e ≤ IB M :=
-      (clog_two_le_add_of_le_mul_pow h2H1_le).trans (Nat.add_le_add_left hwcM _)
-    have hK_le : K_col ≤ 1 + aB M := by
-      have h2 := clog_graphDisplacementFieldBudget_le (n * 2) s n
-      have hg := signedColumn_gridBits_le hnM hsM
-      dsimp only [K_col, D, aB]; omega
-    have hClog2n : Nat.clog 2 (2 * n + 1) ≤ 2 * M + 1 :=
-      (Nat.clog_le_self 2 _).trans (Nat.succ_le_succ (Nat.mul_le_mul_left 2 hnM))
-    have hArgV : max 1 ((h + 2) * H + S) ≤
-        ((hB M + 2) * (4 * (SB M + 3)) + SB M + 1) * 2 ^ wc := by
-      have hmul := Nat.mul_le_mul (Nat.add_le_add_right hh_le 2) (Nat.le_of_succ_le hH_le)
-      refine max_le (Nat.mul_pos (Nat.succ_pos _) (Nat.two_pow_pos _)) ?_
-      refine (Nat.add_le_add hmul hS_pow).trans ?_
-      rw [← Nat.mul_assoc, ← Nat.add_mul]
-      exact Nat.mul_le_mul_right _ (Nat.le_succ _)
-    have hClogV : Nat.clog 2 (max 1 ((h + 2) * H + S)) ≤
-        (hB M + 2) * (4 * (SB M + 3)) + SB M + 1 + M :=
-      (clog_two_le_add_of_le_mul_pow hArgV).trans (Nat.add_le_add_left hwcM _)
-    have hV_le : V_col ≤ VB M :=
-      Nat.add_le_add (Nat.add_le_add hK_le (Nat.mul_le_mul (Nat.succ_le_succ hh_le) hClog2n))
-        hClogV
-    have hpow : p ^ u ≤ 2 ^ VB M := hu.trans (Nat.pow_le_pow_right (by decide) hV_le)
-    have hClogS : Nat.clog 2 (S + 1) ≤ SB M + 1 :=
-      (Nat.clog_le_self 2 _).trans (Nat.succ_le_succ hS_le)
-    have hwidth := Nat.add_le_add (Nat.add_le_add hK_le hV_le) hClogS
-    have hb_le : b_e ≤ bB M := hb.trans hwidth
-    have hWe_le : W_e ≤ bB M := hwE.trans hwidth
-    have hClogA : Nat.clog 2 a ≤ aB M :=
-      (Nat.clog_le_self 2 _).trans ha
-    have hBit_le : bitLen ≤ bitB M := by
-      dsimp only [bitLen, TorusEntryInput.span, bitB]
-      gcongr
-    -- Bound `graphTorusCodeBound` by `codeB M`
-    have hPowCirc :
-        (binaryPowerCircuit (1 : EvaluationField F_e p ((p ^ u - 1) * S)) (p ^ u - 1)).size ≤
-          2 * VB M + 2 := by
-      by_cases h0 : p ^ u - 1 = 0
-      · rw [h0, size_binaryPowerCircuit]; simp
-      · have hpos : 0 < p ^ u - 1 := Nat.pos_of_ne_zero h0
-        have h1 := size_binaryPowerCircuit_le (1 : EvaluationField F_e p ((p ^ u - 1) * S)) hpos
-        have h2 : Nat.log2 (p ^ u - 1) < VB M := (Nat.log2_lt h0).mpr
-          ((Nat.sub_lt (pow_pos (Fact.out : p.Prime).pos u) (by decide)).trans_le hpow)
-        exact h1.trans ((Nat.mul_le_mul_left 2 h2.le).trans (Nat.le_add_right ..))
-    have hCode_le : (Circuit.encCode (ArithOp.encoding Turing.MultiTapeTM.encNat) circuit).length ≤
-        codeB M := by
-      refine hCode.trans ?_
-      dsimp only [graphTorusCodeBound, codeB]
-      have h2n : n * 2 ≤ 2 * M := (Nat.mul_comm ..).trans_le (Nat.mul_le_mul_left _ hnM)
-      -- The code budget replaces each logarithmic address width by its argument.
-      gcongr <;> apply (Nat.clog_le_self 2 _).trans <;> gcongr
-    -- Bound `nGuess` via `torusEntryFrameBound`
-    have hBoxArg : p ^ u + (p ^ u - 1) * S +
+  have hSB : PolynomiallyBounded SB := by
+    dsimp only [SB]
+    fun_prop
+  have hIB : PolynomiallyBounded IB := by
+    dsimp only [IB]
+    fun_prop
+  have hVB : PolynomiallyBounded VB := by
+    dsimp only [VB]
+    fun_prop
+  have hbB : PolynomiallyBounded bB := by
+    dsimp only [bB]
+    fun_prop
+  have hnGB : PolynomiallyBounded nGB := by
+    dsimp only [nGB, codeB, boxB, boxWidth]
+    fun_prop
+  refine ⟨budget, by
+    dsimp only [budget, entB, cost, bitB]
+    fun_prop, ?_⟩
+  intro n s wc limit hlimit p _ R h a u S b_e F_e _ _ _ _ B_e axes V_e seed circuit
+    M D colL H I_e M_e W_e K_col V_col hn hh hRwc hS hp ha hu hb hwE hCode
+    bitBase bitLen addr axis fixed nGuess res entryT
+  have hnM : n ≤ M := (Nat.le_add_left ..).trans (Nat.le_add_right ..)
+  have hsM : s ≤ M := (Nat.le_add_right ..).trans (Nat.le_add_right ..)
+  have hwcM : wc ≤ M := Nat.le_add_left ..
+  have hh_le : h ≤ hB M := hh ▸ card_signedColumnParam_le hnM hsM
+  have hS_le : S ≤ SB M := hS.trans (Nat.mul_le_mul hh_le (Nat.mul_le_mul_left _ hnM))
+  have hColL_lt : colL + 1 ≤ 2 ^ wc := by
+    rcases eq_or_ne R 0 with rfl | hR
+    · simpa only [colL, zero_mul, zero_add] using Nat.one_le_two_pow (n := wc)
+    exact (Nat.mul_lt_mul_of_pos_left (by omega : 2 * n - 1 < 2 * n)
+      (Nat.pos_of_ne_zero hR)).trans_le hRwc
+  have hMeM : M_e ≤ M := (Nat.clog_le_of_le_pow hColL_lt).trans hwcM
+  have hS_pow := hS_le.trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos wc))
+  have hH_le : H + 1 ≤ 4 * (SB M + 3) * 2 ^ wc := by
+    dsimp only [H]
+    rw [Nat.mul_assoc, Nat.add_mul]
+    omega
+  have hIe_le : I_e ≤ IB M :=
+    (clog_two_le_add_of_le_mul_pow (by rw [Nat.mul_assoc] at hH_le ⊢; omega :
+      2 * H + 1 ≤ 8 * (SB M + 3) * 2 ^ wc)).trans (Nat.add_le_add_left hwcM _)
+  have hK_le : K_col ≤ 1 + aB M := by
+    have := clog_graphDisplacementFieldBudget_le (n * 2) s n
+    have := signedColumn_gridBits_le hnM hsM
+    dsimp only [K_col, D, aB]
+    omega
+  have hArgV : max 1 ((h + 2) * H + S) ≤ ((hB M + 2) * (4 * (SB M + 3)) + SB M + 1) * 2 ^ wc :=
+    max_le (Nat.mul_pos (Nat.succ_pos _) (Nat.two_pow_pos _)) <|
+      (Nat.add_le_add (Nat.mul_le_mul (Nat.add_le_add_right hh_le 2) (Nat.le_of_succ_le hH_le))
+        hS_pow).trans <| by
+        rw [← Nat.mul_assoc, ← Nat.add_mul]
+        exact Nat.mul_le_mul_right _ (Nat.le_succ _)
+  have hV_le : V_col ≤ VB M := Nat.add_le_add (Nat.add_le_add hK_le
+    (Nat.mul_le_mul (Nat.succ_le_succ hh_le)
+      ((Nat.clog_le_self 2 _).trans (Nat.succ_le_succ (Nat.mul_le_mul_left 2 hnM)))))
+    ((clog_two_le_add_of_le_mul_pow hArgV).trans (Nat.add_le_add_left hwcM _))
+  have hpow : p ^ u ≤ 2 ^ VB M := hu.trans (Nat.pow_le_pow_right (by decide) hV_le)
+  have hwidth := Nat.add_le_add (Nat.add_le_add hK_le hV_le)
+    ((Nat.clog_le_self 2 _).trans (Nat.succ_le_succ hS_le))
+  have hb_le : b_e ≤ bB M := hb.trans hwidth
+  have hWe_le : W_e ≤ bB M := hwE.trans hwidth
+  have hClogA : Nat.clog 2 a ≤ aB M := (Nat.clog_le_self 2 _).trans ha
+  have hBit_le : bitLen ≤ bitB M := by
+    dsimp only [bitLen, TorusEntryInput.span, bitB]
+    gcongr
+  have hPowCirc :
+      (binaryPowerCircuit (1 : EvaluationField F_e p ((p ^ u - 1) * S)) (p ^ u - 1)).size ≤
+        2 * VB M + 2 := by
+    rcases eq_or_ne (p ^ u - 1) 0 with h0 | h0
+    · rw [h0, size_binaryPowerCircuit]
+      simp
+    exact (size_binaryPowerCircuit_le _ (Nat.pos_of_ne_zero h0)).trans <|
+      (Nat.mul_le_mul_left 2 ((Nat.log2_lt h0).mpr ((Nat.sub_lt
+        (pow_pos (Fact.out : p.Prime).pos u) (by decide)).trans_le hpow)).le).trans
+        (Nat.le_add_right ..)
+  have hCode_le : (Circuit.encCode (ArithOp.encoding Turing.MultiTapeTM.encNat) circuit).length ≤
+      codeB M := hCode.trans <| by
+    dsimp only [graphTorusCodeBound, codeB]
+    have h2n : n * 2 ≤ 2 * M := (Nat.mul_comm ..).trans_le (Nat.mul_le_mul_left _ hnM)
+    -- The code budget replaces each logarithmic address width by its argument.
+    gcongr <;> apply (Nat.clog_le_self 2 _).trans <;> gcongr
+  -- Bound `nGuess` via `torusEntryFrameBound`
+  have hBox_le :
+      13 * (Nat.clog 2 (p ^ u + (p ^ u - 1) * S +
+        Nat.card (EvaluationField F_e p ((p ^ u - 1) * S))ˣ + 2 * H + colL) + 1) + 6 ≤ boxB M := by
+    set E_exp := boxWidth M with hE
+    obtain ⟨hV, hW, hI, hM⟩ : VB M ≤ E_exp ∧ bB M ≤ E_exp ∧ IB M ≤ E_exp ∧ M ≤ E_exp := by
+      simpa only [boxWidth, max_le_iff] using hE.ge
+    have lePow {x y : ℕ} (h : Nat.clog 2 x ≤ y) (hy : y ≤ E_exp) : x ≤ 2 ^ E_exp :=
+      (Nat.clog_le_iff_le_pow Nat.one_lt_two).mp (h.trans hy)
+    have h1 : p ^ u ≤ 2 ^ E_exp := hpow.trans (Nat.pow_le_pow_right (by decide) hV)
+    have h2 : (p ^ u - 1) * S ≤ SB M * 2 ^ E_exp :=
+      Nat.mul_comm S _ ▸ Nat.mul_le_mul hS_le ((Nat.sub_le _ _).trans h1)
+    have h3 : Nat.card (EvaluationField F_e p ((p ^ u - 1) * S))ˣ ≤ 2 ^ E_exp := by
+      rw [Nat.card_units]
+      exact (Nat.sub_le _ _).trans (lePow hWe_le hW)
+    have h4 := lePow hIe_le hI
+    have h5 := lePow hMeM hM
+    have hArg : p ^ u + (p ^ u - 1) * S +
         Nat.card (EvaluationField F_e p ((p ^ u - 1) * S))ˣ + 2 * H + colL ≤
-        (SB M + 4) * 2 ^ boxWidth M := by
-      set E_exp := boxWidth M with hE
-      have bounds := hE.ge
-      simp only [boxWidth, max_le_iff] at bounds
-      obtain ⟨hV, hW, hI, hM⟩ := bounds
-      have h1 : p ^ u ≤ 2 ^ E_exp := hpow.trans (Nat.pow_le_pow_right (by decide) hV)
-      have h2 : (p ^ u - 1) * S ≤ SB M * 2 ^ E_exp := by
-        rw [Nat.mul_comm]
-        exact Nat.mul_le_mul hS_le ((Nat.sub_le _ _).trans h1)
-      have h3 : Nat.card (EvaluationField F_e p ((p ^ u - 1) * S))ˣ ≤ 2 ^ E_exp := by
-        rw [Nat.card_units]
-        exact (Nat.sub_le _ _).trans ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mp
-          (hWe_le.trans hW))
-      have h4 : 2 * H + 1 ≤ 2 ^ E_exp :=
-        (Nat.clog_le_iff_le_pow Nat.one_lt_two).mp (hIe_le.trans hI)
-      have h5 : colL + 1 ≤ 2 ^ E_exp :=
-        (Nat.clog_le_iff_le_pow Nat.one_lt_two).mp (hMeM.trans hM)
+        (SB M + 4) * 2 ^ E_exp := by
       rw [Nat.add_mul]
       omega
-    have hBox_le :
-        13 * (Nat.clog 2 (p ^ u + (p ^ u - 1) * S +
-          Nat.card (EvaluationField F_e p ((p ^ u - 1) * S))ˣ + 2 * H + colL) + 1) + 6 ≤
-          boxB M := by
-      have hc := clog_two_le_add_of_le_mul_pow hBoxArg
-      exact Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.succ_le_succ hc)) _
-    have hNG_le : nGuess ≤ nGB M := by
-      have h1 : nGuess = (encPublicTorusEntry fixed).length :=
-        addr.nativePins_length_eq axes B_e u S H W_e V_e seed seed (fun _ => 0) circuit
-          (fun _ _ _ => false) (fun _ => false)
-      rw [h1]
-      have h2 := length_publicTorusEntryOfGuesses_le axes B_e u S H W_e I_e M_e (boxB M) V_e
-        seed seed (fun _ => 0) (fun _ _ _ => false) circuit (fun _ => false) (fun l =>
-          (length_entryCoordinateOfIndices_le (p ^ u) S
-            (Nat.card (EvaluationField F_e p ((p ^ u - 1) * S))ˣ) H colL seed seed
-            (fun _ => 0) l (Nat.zero_le _)).trans hBox_le)
-      refine h2.trans ?_
-      dsimp only [nGB]
-      gcongr
-    obtain ⟨hTime, hRes⟩ := hbound hNG_le
-    have hEnt_le : entryT ≤ entB M := by
-      dsimp only [entryT, entB]
-      gcongr
-    change budget M ≤ limit at hlimit
-    simp only [budget, max_le_iff] at hlimit
-    obtain ⟨hi, hm, ha', hb', hbit, hng, hres, hent⟩ := hlimit
-    exact ⟨hIe_le.trans hi, hMeM.trans hm, ha.trans ha', hb_le.trans hb', hWe_le.trans hb',
-      hBit_le.trans hbit, hNG_le.trans hng, hRes.trans hres, hEnt_le.trans hent⟩
+    exact Nat.add_le_add_right
+      (Nat.mul_le_mul_left _ (Nat.succ_le_succ (clog_two_le_add_of_le_mul_pow hArg))) _
+  have hNG_le : nGuess ≤ nGB M := by
+    dsimp only [nGuess]
+    rw [addr.nativePins_length_eq axes B_e u S H W_e V_e seed seed (fun _ => 0) circuit
+      (fun _ _ _ => false) (fun _ => false)]
+    refine (length_publicTorusEntryOfGuesses_le axes B_e u S H W_e I_e M_e (boxB M) V_e
+      seed seed (fun _ => 0) (fun _ _ _ => false) circuit (fun _ => false) (fun l =>
+        (length_entryCoordinateOfIndices_le (p ^ u) S
+          (Nat.card (EvaluationField F_e p ((p ^ u - 1) * S))ˣ) H colL seed seed
+          (fun _ => 0) l (Nat.zero_le _)).trans hBox_le)).trans ?_
+    dsimp only [nGB]
+    gcongr
+  obtain ⟨hTime, hRes⟩ := hbound hNG_le
+  have hEnt_le : entryT ≤ entB M := by
+    dsimp only [entryT, entB]
+    gcongr
+  obtain ⟨hi, hm, ha', hb', hbit, hng, hres, hent⟩ :
+      IB M ≤ limit ∧ M ≤ limit ∧ aB M ≤ limit ∧ bB M ≤ limit ∧
+      bitB M ≤ limit ∧ nGB M ≤ limit ∧ cost M ≤ limit ∧ entB M ≤ limit := by
+    simpa only [budget, max_le_iff] using hlimit
+  exact ⟨hIe_le.trans hi, hMeM.trans hm, ha.trans ha', hb_le.trans hb', hWe_le.trans hb',
+    hBit_le.trans hbit, hNG_le.trans hng, hRes.trans hres, hEnt_le.trans hent⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
