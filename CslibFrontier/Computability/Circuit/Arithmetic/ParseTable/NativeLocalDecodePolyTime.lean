@@ -66,14 +66,10 @@ theorem length_encList_le_mul {α : Type} (enc : α ↪ List Bool) (l : List α)
 theorem length_encList_le_pow {α : Type} (enc : α ↪ List Bool) {l : List α} {S c k : ℕ}
     (hl : l.length ≤ S) (h : ∀ a ∈ l, (enc a).length ≤ c * (S + 1) ^ k) :
     (encList enc l).length ≤ (2 * c + 1) * (S + 1) ^ (k + 1) := by
-  have h1 := length_encList_le_mul enc l h
-  have h2 : S + 1 ≤ (S + 1) ^ (k + 1) := Nat.le_self_pow (by omega) _
-  calc (encList enc l).length ≤ l.length * (2 * (c * (S + 1) ^ k) + 1) := h1
-    _ ≤ (S + 1) * (2 * (c * (S + 1) ^ k) + 1) := Nat.mul_le_mul_right _ (by omega)
-    _ = 2 * c * (S + 1) ^ (k + 1) + (S + 1) := by ring
-    _ ≤ (2 * c + 1) * (S + 1) ^ (k + 1) := by
-      rw [Nat.add_mul, Nat.one_mul]
-      exact Nat.add_le_add_left h2 _
+  have := (length_encList_le_mul enc l h).trans (Nat.mul_le_mul_right _ (Nat.le_succ_of_le hl))
+  have : S + 1 ≤ (S + 1) ^ (k + 1) := Nat.le_self_pow (by omega) _
+  rw [pow_succ'] at this ⊢
+  linarith
 
 /-- The sum of a function over the lower recipes at the first `n` owners is at most its sum over
 the list, when it vanishes on the empty recipe. -/
@@ -123,11 +119,8 @@ theorem SrcsSmall.map {S : ℕ} {l : List Src} {f : Src → Src} (hl : l.length 
 
 /-- An entry of a list of small source lists, read with the empty default, is small. -/
 theorem SrcsSmall.getD {S : ℕ} {ls : List (List Src)} (h : ∀ l ∈ ls, SrcsSmall S l) (i : ℕ) :
-    SrcsSmall S (ls.getD i []) := by
-  rcases List.getD_mem_or ls i [] with hm | hm
-  · exact h _ hm
-  · rw [hm]
-    exact SrcsSmall.nil S
+    SrcsSmall S (ls.getD i []) :=
+  (List.getD_mem_or ls i []).elim (h _) (·.symm ▸ SrcsSmall.nil S)
 
 /-- A small list of sources is at most `7 * (S + 1) ^ 2` long. -/
 theorem length_encList_eSrc_le {S : ℕ} {l : List Src} (h : SrcsSmall S l) :
@@ -209,12 +202,8 @@ theorem subst (h : d.Small S) {f : Src → Src}
   { h with
     supplyLength := by simpa [SelectorMap.subst] using h.supplyLength
     demandLength := by simpa [SelectorMap.subst] using h.demandLength
-    supply := fun l hl => by
-      obtain ⟨l', hl', rfl⟩ := List.mem_map.mp hl
-      exact SrcsSmall.map (h.supply l' hl').1 (hsup l' hl')
-    demand := fun l hl => by
-      obtain ⟨l', hl', rfl⟩ := List.mem_map.mp hl
-      exact SrcsSmall.map (h.demand l' hl').1 (hdem l' hl') }
+    supply := List.forall_mem_map.mpr fun l hl => SrcsSmall.map (h.supply l hl).1 (hsup l hl)
+    demand := List.forall_mem_map.mpr fun l hl => SrcsSmall.map (h.demand l hl).1 (hdem l hl) }
 
 end SelectorMap.Small
 
@@ -233,22 +222,18 @@ theorem small_empty (S : ℕ) : empty.Small S := by
 
 /-- The lower recipe at any owner of small recipes is small. -/
 theorem small_lowerAt {S : ℕ} {Ra : List LocalRecipe} (h : ∀ R ∈ Ra, R.Small S) (i : ℕ) :
-    (lowerAt Ra i).Small S := by
-  rcases List.getD_mem_or Ra i empty with hm | hm
-  · exact h _ hm
-  · rw [lowerAt, hm]
-    exact small_empty S
+    (lowerAt Ra i).Small S :=
+  (List.getD_mem_or Ra i empty).elim (h _) fun hm =>
+    show (Ra.getD i empty).Small S from hm.symm ▸ small_empty S
 
 /-- A rekeyed small recipe is small, for a route of at most `S` fields. -/
 theorem Small.rekey {S : ℕ} {R : LocalRecipe} (h : R.Small S) {route : List (Option ℕ)}
     (hroute : route.length ≤ S) : (R.rekey route).Small S :=
   { h with
     fieldsLength := by simpa using hroute
-    fields := fun l hl => by
-      obtain ⟨o, -, rfl⟩ := List.mem_map.mp hl
-      cases o with
-      | none => exact SrcsSmall.nil S
-      | some p => exact SrcsSmall.getD h.fields p }
+    fields := List.forall_mem_map.mpr fun
+      | none, _ => SrcsSmall.nil S
+      | some p, _ => SrcsSmall.getD h.fields p }
 
 /-- An identity recipe with at most `S` fields and width is small, for positive `S`. -/
 theorem small_identity {S fields width : ℕ} (hf : fields ≤ S) (hw : width ≤ S) (hS : 1 ≤ S) :
@@ -258,12 +243,8 @@ theorem small_identity {S fields width : ℕ} (hf : fields ≤ S) (hw : width �
   oldOutLength := by simpa using hS
   mapsLength := Nat.zero_le _
   fields l hl := (List.mem_replicate.mp hl).2 ▸ SrcsSmall.nil S
-  oldOut := by
-    rintro l hl
-    rcases List.mem_singleton.mp hl with rfl
-    refine ⟨by simpa using hw, fun s hs => ?_⟩
-    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hs
-    exact le_trans (Nat.le_of_lt (List.mem_range.mp hi)) hw
+  oldOut := List.forall_mem_singleton.mpr
+    ⟨by simpa using hw, List.forall_mem_map.mpr fun i hi => (List.mem_range.mp hi).le.trans hw⟩
   maps _ h := by simp [identity] at h
 
 /-! #### Composition -/
@@ -283,8 +264,7 @@ theorem lowerOffset_le (Rb : LocalRecipe) (Ra : List LocalRecipe) (n : ℕ) :
 theorem idx_upperSubst_le (Rb : LocalRecipe) (s : Src) : (Rb.upperSubst s).idx ≤ s.idx := by
   cases s with
   | hid i => dsimp only [upperSubst, Src.subst]; split_ifs <;> simp [Src.idx]
-  | recv i => simp [upperSubst, Src.subst, Src.idx]
-  | const b => simp [upperSubst, Src.subst, Src.idx]
+  | _ => simp [upperSubst, Src.subst, Src.idx]
 
 /-- Every lower source has a small index in the composite. -/
 theorem idx_lowerSubst_le (hb : Rb.Small S) (hh : Rb.hidden + (Ra.map (·.hidden)).sum ≤ S)
@@ -300,11 +280,9 @@ theorem idx_lowerSubst_le (hb : Rb.Small S) (hh : Rb.hidden + (Ra.map (·.hidden
     · simp [Src.idx]
   | recv j =>
     simp only [lowerSubst, Src.subst]
-    refine (idx_upperSubst_le Rb _).trans ?_
-    rcases List.getD_mem_or (Rb.oldOut.getD i []) j (.const false) with hm | hm
-    · exact (SrcsSmall.getD hb.oldOut i).2 _ hm
-    · rw [hm]
-      exact Nat.zero_le _
+    exact (idx_upperSubst_le Rb _).trans <|
+      (List.getD_mem_or (Rb.oldOut.getD i []) j (.const false)).elim
+        ((SrcsSmall.getD hb.oldOut i).2 _) (·.symm ▸ Nat.zero_le _)
   | const b => simp [lowerSubst, Src.subst, Src.idx]
 
 theorem compose_hidden_le (Rb : LocalRecipe) (Ra : List LocalRecipe) (route : Route) :
@@ -335,9 +313,8 @@ theorem Small.compose (hb : Rb.Small S) (ha : ∀ R ∈ Ra, R.Small S)
       exact SrcsSmall.map hp.1 fun s hs => (idx_upperSubst_le Rb s).trans (hp.2 s hs)
     · exact SrcsSmall.map (SrcsSmall.getD (small_lowerAt ha i).fields q).1
         fun s _ => idx_lowerSubst_le hb hh i s
-  oldOut l hl := by
-    obtain ⟨r, -, rfl⟩ := List.mem_map.mp hl
-    exact SrcsSmall.map (SrcsSmall.getD (small_lowerAt ha r.1).oldOut r.2).1
+  oldOut := List.forall_mem_map.mpr fun r _ =>
+    SrcsSmall.map (SrcsSmall.getD (small_lowerAt ha r.1).oldOut r.2).1
       fun s _ => idx_lowerSubst_le hb hh r.1 s
   maps d hd := by
     simp only [LocalRecipe.compose, List.mem_append, List.mem_map, List.mem_flatMap] at hd
@@ -362,14 +339,11 @@ theorem idx_le_of_mem_direct {p : Piece} {s : Src} (h : s ∈ p.direct) :
     s.idx ≤ (ePiece p).length := by
   cases p <;> simp only [Piece.direct, List.mem_map, List.mem_range, List.mem_replicate,
     List.not_mem_nil] at h
-  · obtain ⟨i, hi, rfl⟩ := h
+  case zero => exact h.2 ▸ Nat.zero_le _
+  all_goals
+    obtain ⟨i, hi, rfl⟩ := h
     simp [Src.idx, ePiece_apply, ePiece_toSum]
     omega
-  · obtain ⟨i, hi, rfl⟩ := h
-    simp [Src.idx, ePiece_apply, ePiece_toSum]
-    omega
-  · rcases h with ⟨-, rfl⟩
-    exact Nat.zero_le _
 
 theorem length_fieldSrc_le (fields : List (List Piece)) (pieces : List Piece) :
     (fieldSrc fields pieces).length ≤ (encList ePiece pieces).length := by
@@ -397,11 +371,8 @@ theorem idx_le_of_mem_fieldSrc {fields : List (List Piece)} {pieces : List Piece
 
 /-- The pieces of an entry of field pieces read with the empty default. -/
 theorem length_getD_le (fields : List (List Piece)) (k : ℕ) :
-    (encList ePiece (fields.getD k [])).length ≤ (eFieldPieces fields).length := by
-  rcases List.getD_mem_or fields k [] with hk | hk
-  · exact length_le_encList_of_mem _ hk
-  · rw [hk]
-    simp
+    (encList ePiece (fields.getD k [])).length ≤ (eFieldPieces fields).length :=
+  (List.getD_mem_or fields k []).elim (length_le_encList_of_mem _) (·.symm ▸ Nat.zero_le _)
 
 /-- The sources of field pieces are small, when the pieces and the direct fields are short. -/
 theorem srcsSmall_fieldSrc {fields : List (List Piece)} {pieces : List Piece} {P : ℕ}
@@ -415,10 +386,8 @@ theorem srcsSmall_fieldSrc {fields : List (List Piece)} {pieces : List Piece} {P
 
 private theorem small_supply {fields : List (List Piece)} {P : ℕ}
     (hF : (eFieldPieces fields).length ≤ P) (supply : List ℕ) :
-    ∀ l ∈ supply.map (fun k => fieldSrc fields (fields.getD k [])), SrcsSmall P l := by
-  rintro _ h
-  obtain ⟨k, _, rfl⟩ := List.mem_map.mp h
-  exact srcsSmall_fieldSrc ((length_getD_le fields k).trans hF) hF
+    ∀ l ∈ supply.map (fun k => fieldSrc fields (fields.getD k [])), SrcsSmall P l :=
+  List.forall_mem_map.mpr fun k _ => srcsSmall_fieldSrc ((length_getD_le fields k).trans hF) hF
 
 /-- The selector map of a map specification is small. -/
 theorem MapSpec.small_toSelectorMap {fields : List (List Piece)} {d : MapSpec} {P : ℕ}
@@ -449,10 +418,9 @@ theorem CopyMapSpec.small_toSelectorMap {fields : List (List Piece)} {d : CopyMa
     | enc_len [eCopyMapSpec_apply, eFieldPieces] at hd ⊢
     | (simp only [CopyMapSpec.toSelectorMap, List.length_map];
         enc_len [eCopyMapSpec_apply, eFieldPieces] at hd ⊢)
-  intro l hl
-  obtain ⟨pieces, hp, rfl⟩ := List.mem_map.mp hl
-  exact srcsSmall_fieldSrc (((length_le_encList_of_mem _ hp).trans
-    (eCopyMapSpec_demand_length_le d)).trans hd) hF
+  exact List.forall_mem_map.mpr fun _ hp =>
+    srcsSmall_fieldSrc (((length_le_encList_of_mem _ hp).trans
+      (eCopyMapSpec_demand_length_le d)).trans hd) hF
 
 /-- Both kinds of stage resolve their fields and outputs identically.
 Only the encoding and interpretation of each selector map depend on the stage. -/
@@ -526,10 +494,10 @@ theorem StackInv.nil (S : ℕ) : StackInv S [] [] :=
   ⟨le_rfl, by simp [opsWeight], by simp [opsWeight], by simp⟩
 
 theorem small_headD {S : ℕ} {st : List LocalRecipe} (h : ∀ R ∈ st, R.Small S) :
-    (st.headD .empty).Small S := by
-  cases st with
-  | nil => exact LocalRecipe.small_empty S
-  | cons R st => exact h R List.mem_cons_self
+    (st.headD .empty).Small S :=
+  match st with
+  | [] => LocalRecipe.small_empty S
+  | R :: _ => h R List.mem_cons_self
 
 /-- Pushing a recipe that is small for the length of the operation. -/
 theorem StackInv.push {S : ℕ} {c : List TOp} {st : List LocalRecipe} (h : StackInv S c st)
@@ -601,10 +569,8 @@ theorem StackInv.step {S : ℕ} {c : List TOp} {st : List LocalRecipe} (h : Stac
     refine ⟨by simp only [TOp.step, List.length_cons, List.length_tail, List.length_append]; omega,
       by simp only [TOp.step, List.map_cons, List.sum_cons, LocalRecipe.rekey]; omega,
       by simp only [TOp.step, List.map_cons, List.sum_cons, LocalRecipe.rekey]; omega,
-      fun R hR => ?_⟩
-    rcases List.mem_cons.mp hR with rfl | hR
-    · exact hhead.rekey hroute
-    · exact h.small R (List.mem_of_mem_tail hR)
+      List.forall_mem_cons.mpr ⟨hhead.rekey hroute, fun R hR =>
+        h.small R (List.mem_of_mem_tail hR)⟩⟩
   | append lower route =>
     have hroute : route.fields.length + route.old.length ≤ S :=
       le_trans (by simp [eTOp_apply, eTOp_toSum, eRoute_apply]; omega) hS
@@ -615,12 +581,11 @@ theorem StackInv.step {S : ℕ} {c : List TOp} {st : List LocalRecipe} (h : Stac
     refine ⟨by simp only [TOp.step, List.length_cons, List.length_drop, List.length_tail,
         List.length_append]; omega,
       by simp only [TOp.step, List.map_cons, List.sum_cons]; omega,
-      by simp only [TOp.step, List.map_cons, List.sum_cons]; omega, fun R hR => ?_⟩
-    rcases List.mem_cons.mp hR with rfl | hR
-    · exact hhead.compose (fun R hR => h.small R
-        (List.mem_of_mem_tail (List.mem_of_mem_take (List.mem_reverse.1 hR))))
-        (by omega) (by omega) (by omega) (by omega)
-    · exact h.small R (List.mem_of_mem_tail (List.mem_of_mem_drop hR))
+      by simp only [TOp.step, List.map_cons, List.sum_cons]; omega,
+      List.forall_mem_cons.mpr ⟨hhead.compose (fun R hR => h.small R
+          (List.mem_of_mem_tail (List.mem_of_mem_take (List.mem_reverse.1 hR))))
+          (by omega) (by omega) (by omega) (by omega),
+        fun R hR => h.small R (List.mem_of_mem_tail (List.mem_of_mem_drop hR))⟩⟩
 
 /-- A stack satisfying the invariant for a prefix of a program is at most
 `753 * (S + 1) ^ 5` long, for `S` the encoded length of the program. -/

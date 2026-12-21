@@ -476,15 +476,11 @@ theorem VertexIteration.length_widthList_le (v : T.Valid) {r : ℕ} :
       (history.widthList W X).length ≤
         (k + 1) * (T.degrees.length + 1) * T.iterationFactor ^ k * (W.ncard + X.ncard)
   | 0, _, _, _, .nil _, W, X => by
-    change ((arcNums W).map (HaloQuantity.width 0 0)).length ≤ _
-    rw [List.length_map, length_arcNums, Nat.zero_add, pow_zero, one_mul, Nat.mul_one]
+    simp only [VertexIteration.widthList, List.length_map, length_arcNums, Nat.zero_add, pow_zero,
+      one_mul, Nat.mul_one]
     exact (Nat.le_add_right W.ncard X.ncard).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
   | k + 1, _, _, _, .cons block rest, W, X => by
-    change ((block.shrinking.widthList (block.midArcs (rest.need W X) {y | rest.place y ∈ X})
-        (block.midPositions {y | rest.place y ∈ X})).map
-          (fun p : ℕ × ℕ => HaloQuantity.width 0 p.1 p.2) ++
-        (rest.widthList W X).map HaloQuantity.lift).length ≤ _
-    rw [List.length_append, List.length_map, List.length_map]
+    simp only [VertexIteration.widthList, List.length_append, List.length_map]
     let needed := rest.need W X
     let positions := {y | rest.place y ∈ X}
     have hsh := block.shrinking.length_widthList_le
@@ -611,10 +607,9 @@ theorem refreshOrders_bounds {K D : Type} [Field K] [Fintype D] [DecidableEq D]
     O.dirCount = Fintype.card D ∧
     O.incCount ≤ 2 ^ T.port * Fintype.card D ∧
     O.tieCount ≤ 4 * (2 ^ T.port) ^ 2 := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · exact Fin.equiv_iff_eq.mp ⟨O.order.symm.trans
-      (T.graph.refreshRecordOrder _ (v_valid.loopless _) T.slots (Fintype.equivFin D))⟩
-  · rw [card_fin_of_equiv O.dirs, Nat.card_eq_fintype_card]
+  refine ⟨Fin.equiv_iff_eq.mp ⟨O.order.symm.trans
+      (T.graph.refreshRecordOrder _ (v_valid.loopless _) T.slots (Fintype.equivFin D))⟩,
+    by rw [card_fin_of_equiv O.dirs, Nat.card_eq_fintype_card], ?_, ?_⟩
   · rw [card_fin_of_equiv O.inc.symm]
     refine (Nat.card_le_card_of_injective Subtype.val Subtype.val_injective).trans ?_
     rw [Nat.card_prod, Nat.card_fin, Nat.card_eq_fintype_card]
@@ -643,9 +638,8 @@ theorem ShrinkVertexStep.card_terminalRecords {n j r out : ℕ}
     (step.terminalRecords old).card v = step.recordCost old.card v := by
   classical
   let _ : ∀ u : {u // step.place u = v}, Finite (old.Address u.val) := fun u => old.finite u.val
-  unfold RecordFamily.card ShrinkVertexStep.terminalRecords ShrinkVertexStep.recordCost
-  dsimp only
-  rw [Nat.card_sum, Nat.card_sigma]
+  simp only [RecordFamily.card, ShrinkVertexStep.terminalRecords, ShrinkVertexStep.recordCost,
+    Nat.card_sum, Nat.card_sigma]
 
 theorem ShrinkVertexHistory.card_terminalRecords {port r : ℕ} :
     ∀ {js : List ℕ} {n : ℕ}
@@ -660,9 +654,7 @@ theorem ShrinkVertexHistory.card_terminalRecords {port r : ℕ} :
     change (rest.terminalRecords (step.terminalRecords old)).card v =
       rest.recordCost (step.recordCost old.card) v
     rw [ShrinkVertexHistory.card_terminalRecords rest (step.terminalRecords old) v]
-    congr 1
-    funext w
-    exact step.card_terminalRecords old w
+    exact congrArg (rest.recordCost · v) (funext (step.card_terminalRecords old))
 
 theorem BlockVertexHistory.card_terminalRecords {D : Type} [Finite D] {port d₀ pad r n : ℕ}
     {ports : RotationMap (Fin (2 ^ port)) D} {hn : 2 ≤ 2 ^ port}
@@ -677,9 +669,8 @@ theorem BlockVertexHistory.card_terminalRecords {D : Type} [Finite D] {port d₀
   let place := RefreshNumbering.vertices (beforeRefresh js n) port r
   let _ : Finite ((hist.shrinking.terminalRecords old).Address (place.symm v)) :=
     (hist.shrinking.terminalRecords old).finite _
-  unfold RecordFamily.card BlockVertexHistory.terminalRecords BlockVertexHistory.recordCost
-  dsimp only
-  rw [Nat.card_sum]
+  simp only [RecordFamily.card, BlockVertexHistory.terminalRecords, BlockVertexHistory.recordCost,
+    Nat.card_sum]
   exact congrArg (Nat.card (ports.RefreshRecord pad (finProdFinEquiv.symm v.1).2) + ·)
     (hist.shrinking.card_terminalRecords old (place.symm v))
 
@@ -692,13 +683,13 @@ theorem BlockTables.VertexIteration.card_terminalRecords_le {K D : Type} [Field 
       0 < a → (∀ u, old.card u ≤ a) →
       ∀ x, (history.terminalRecords old).card x ≤ T.blockRecordFactor ^ k * a
   | 0, _, _, _, .nil _, old, a, _, ha, x => by
-    change old.card x ≤ T.blockRecordFactor ^ 0 * a; rw [pow_zero, one_mul]; exact ha x
+    change old.card x ≤ T.blockRecordFactor ^ 0 * a
+    simpa using ha x
   | k + 1, _, _, _, .cons block rest, old, a, ha, hold, x => by
     have hblk (u) : (block.terminalRecords old).card u ≤ T.blockRecordFactor * a :=
       (block.card_terminalRecords old u).le.trans (block.recordCost_le old.card ha hold u)
     have ih := BlockTables.VertexIteration.card_terminalRecords_le (v := v) rest
       (block.terminalRecords old) (Nat.mul_pos T.one_le_blockRecordFactor ha) hblk x
-    change (rest.terminalRecords (block.terminalRecords old)).card x ≤ _
     exact ih.trans_eq (by ring)
 
 /-! ### Part 4: Bundle `leafCount`, `opsCount`, and `RoutesBounded` -/
@@ -719,12 +710,8 @@ theorem Bundle.rekey_routesBounded {V E W F K : Type} [Finite V] [CommSemiring K
     (Bundle.rekey key decode order' inner).data.RoutesBounded M_bd L_bd := by
   refine ⟨hin, by simp [hcL], fun o ho x hx => ?_⟩
   obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ho
-  cases hd : decode v (order'.symm i) with
-  | none => simp [hd] at hx
-  | some a =>
-    simp only [hd, Option.map_some, Option.some.injEq] at hx
-    subst hx
-    exact (inner.order a).isLt.le.trans hinnerM
+  obtain ⟨a, _, rfl⟩ := Option.map_eq_some_iff.mp hx
+  exact (inner.order a).isLt.le.trans hinnerM
 
 section Append
 
@@ -784,18 +771,13 @@ theorem Bundle.append_routesBounded
     by simp [Bundle.appendRoute, htotO], fun p hp => ?_⟩
   · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
     cases hd : decode v (ub.order.symm i) with
-    | none =>
-      simp only [Option.elim_none]
-      exact i.isLt.le.trans (huF.trans (min_le_left ..))
+    | none => exact i.isLt.le.trans (huF.trans (min_le_left ..))
     | some p =>
-      simp only [Option.elim_some]
       exact ⟨(ub.owners p.1).isLt.le.trans huO, ((lb p.1).order p.2).isLt.le.trans (hlF p.1)⟩
   · obtain ⟨k', rfl⟩ := List.mem_ofFn.mp hp
     set q := finSigmaFinEquiv.symm k'
-    refine ⟨q.1.isLt.le.trans huO, q.2.isLt.le.trans ?_⟩
-    unfold Bundle.lowerCounts Bundle.lowers
-    rw [lowerAt_recipes_ofFn]
-    exact hlO _
+    exact ⟨q.1.isLt.le.trans huO, q.2.isLt.le.trans (by
+      simpa [Bundle.lowerCounts, Bundle.lowers, lowerAt_recipes_ofFn] using hlO _)⟩
 
 -- For uniform fibers, the same cardinality product bounds the route length, the upper
 -- arity and every lower arity. The field counts come directly from the address families.

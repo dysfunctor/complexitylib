@@ -62,12 +62,8 @@ theorem emitFinRegs_le_of_length_le {m M : ℕ} {f : Fin m → CompactReg} {prog
 
 theorem emitFinRegs_bounded {m M L B : ℕ} (f : Fin m → CompactReg) (prog : List CompactReg)
     (hp : ∀ g ∈ prog, g.Bounded M L B) (hf : ∀ i, (f i).Bounded M L B) :
-    ∀ g ∈ (emitFinRegs f prog).2, g.Bounded M L B := by
-  intro g hg
-  rcases List.mem_append.mp hg with h | h
-  · exact hp g h
-  · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp h
-    exact hf i
+    ∀ g ∈ (emitFinRegs f prog).2, g.Bounded M L B :=
+  List.forall_mem_append.mpr ⟨hp, List.forall_mem_ofFn_iff.mpr hf⟩
 
 /-- Inside an appended batch, a register written by any prefix still has its original value. -/
 theorem getD_of_prefix_agreement {bound k val : ℕ} {input : List Bool} {rs : List ℕ}
@@ -86,11 +82,8 @@ theorem getD_runCompactRegs_emitFinRegs_at {m bound : ℕ} {input : List Bool}
       (f i).evalRaw input rs = val)
     (hle : val ≤ bound) :
     (runCompactRegs bound input (emitFinRegs f prog).2).getD ((emitFinRegs f prog).1 i) 0 =
-      val := by
-  change (runCompactRegs bound input (prog ++ List.ofFn f)).getD (prog.length + i.val) 0 = val
-  refine getD_runCompactRegs_append_at (by simp) ?_ hle
-  intro rs agree
-  simpa using hval rs agree
+      val :=
+  getD_runCompactRegs_append_at (by simp) (fun rs agree => by simpa using hval rs agree) hle
 
 theorem getD_runCompactRegs_emitFinRegs {m bound : ℕ} {input : List Bool}
     {prog : List CompactReg} (f : Fin m → CompactReg) (val : Fin m → ℕ)
@@ -148,11 +141,8 @@ theorem getD_runCompactRegs_offsetsFrom {n bound base : ℕ} {input : List Bool}
 /-- `emitReg` preserves `CompactReg.Bounded`. -/
 theorem emitReg_bounded {M L B : ℕ} {prog : List CompactReg} {g : CompactReg}
     (hp : ∀ r ∈ prog, r.Bounded M L B) (hg : g.Bounded M L B) :
-    ∀ r ∈ (emitReg prog g).2, r.Bounded M L B := by
-  intro r hr
-  rcases List.mem_append.mp hr with h | h
-  · exact hp r h
-  · rcases List.mem_singleton.mp h with rfl; exact hg
+    ∀ r ∈ (emitReg prog g).2, r.Bounded M L B :=
+  List.forall_mem_append.mpr ⟨hp, List.forall_mem_singleton.mpr hg⟩
 
 theorem CompactReg.Bounded.sum_ofFn {m M L B : ℕ} {f : Fin m → ℕ}
     (hm : m ≤ L) (hf : ∀ i, f i ≤ M) : (CompactReg.sum (List.ofFn f)).Bounded M L B :=
@@ -366,9 +356,11 @@ theorem length_eCompactOp_le {M L : ℕ} {op : CompactOp} (hop : op.Bounded M L)
     Nat.mul_pos (pow_pos (Nat.succ_pos L) 3) (Nat.succ_pos M)
   have hM1 : M + 1 ≤ (L + 1) ^ 3 * (M + 1) :=
     Nat.le_mul_of_pos_left _ (pow_pos (Nat.succ_pos L) 3)
-  have listBound {n b : ℕ} (k : ℕ) (hn : n ≤ L * (2 * b + 1))
-      (hb : 2 * b + 1 ≤ k * (L + 1) * (M + 1)) : n ≤ k * (L + 1) ^ 3 * (M + 1) :=
-    hn.trans ((Nat.mul_le_mul (by nlinarith : L ≤ (L + 1) ^ 2) hb).trans_eq (by ring))
+  have listBound {α : Type} (enc : α ↪ List Bool) {l : List α} {b : ℕ} (k : ℕ) (hL : l.length ≤ L)
+      (hmem : ∀ x ∈ l, (enc x).length ≤ b) (hb : 2 * b + 1 ≤ k * (L + 1) * (M + 1)) :
+      (encList enc l).length ≤ k * (L + 1) ^ 3 * (M + 1) :=
+    ((length_encList_le_mul enc l hmem).trans (Nat.mul_le_mul_right _ hL)).trans
+      ((Nat.mul_le_mul (by nlinarith : L ≤ (L + 1) ^ 2) hb).trans_eq (by ring))
   cases op <;>
     simp only [CompactOp.Bounded, eCompactOp_apply, eCompactOp_toSum, encSum,
       Function.Embedding.coeFn_mk, Sum.elim_inl, Sum.elim_inr, List.length_cons,
@@ -378,43 +370,39 @@ theorem length_eCompactOp_le {M L : ℕ} {op : CompactOp} (hop : op.Bounded M L)
     rcases hop with ⟨hhid, hfL, hfm, hmL, hmm, hoL, hom⟩
     have hf := length_encList_pieces_le hfL hfm
     have ho := length_encList_pieces_le hoL hom
-    have hm := listBound 300 ((length_encList_le_mul eCompactMapSpec s.maps
-      fun m hm => length_eCompactMapSpec_le (hmm m hm)).trans (Nat.mul_le_mul_right _ hmL))
-      (by nlinarith)
+    have hm := listBound eCompactMapSpec 300 hmL
+      (fun m hm => length_eCompactMapSpec_le (hmm m hm)) (by nlinarith)
     nlinarith
   case refresh s =>
     rcases hop with ⟨hhid, hfL, hfm, hmL, hmm, hoL, hom⟩
     have hf := length_encList_pieces_le hfL hfm
     have ho := length_encList_pieces_le hoL hom
-    have hm := listBound 300 ((length_encList_le_mul eCompactCopyMapSpec s.maps
-      fun m hm => length_eCompactCopyMapSpec_le (hmm m hm)).trans (Nat.mul_le_mul_right _ hmL))
-      (by nlinarith)
+    have hm := listBound eCompactCopyMapSpec 300 hmL
+      (fun m hm => length_eCompactCopyMapSpec_le (hmm m hm)) (by nlinarith)
     nlinarith
   case identity f w => nlinarith
   case rekey r =>
-    have hr := listBound 3 ((length_encList_le_mul (encOption encUnary) r (b := M + 1)
-      fun o ho => by
+    have hr := listBound (encOption encUnary) (b := M + 1) 3 hop.1 (fun o ho => by
       cases o with
       | none => simp [encOption]
       | some x =>
         have := hop.2 (some x) ho x rfl
         simp only [encOption, Function.Embedding.coeFn_mk, Option.elim_some, List.length_cons,
-          encUnary_apply, List.length_replicate]; omega).trans (Nat.mul_le_mul_right _ hop.1))
-      (by nlinarith)
+          encUnary_apply, List.length_replicate]
+        omega) (by nlinarith)
     nlinarith
   case append low r =>
     rcases hop with ⟨hlow, hfL, hfm, hoL, hom⟩
-    have hf := listBound 10 ((length_encList_le_mul (encSum encUnary (encProd encUnary encUnary))
-      r.fields (b := 3 * M + 2) fun x hx => by
+    have hf := listBound (encSum encUnary (encProd encUnary encUnary)) (b := 3 * M + 2) 10 hfL
+      (fun x hx => by
         have := hfm x hx
         cases x <;> simp only [encSum, Function.Embedding.coeFn_mk, Sum.elim_inl, Sum.elim_inr,
-          List.length_cons, length_encProd, encUnary_apply, List.length_replicate] <;> omega).trans
-      (Nat.mul_le_mul_right _ hfL)) (by nlinarith)
-    have ho := listBound 10 ((length_encList_le_mul (encProd encUnary encUnary) r.old
-      (b := 3 * M + 1) fun p hp => by
-        have := hom p hp
-        simp only [length_encProd, encUnary_apply, List.length_replicate]; omega).trans
-      (Nat.mul_le_mul_right _ hoL)) (by nlinarith)
+          List.length_cons, length_encProd, encUnary_apply, List.length_replicate] <;> omega)
+      (by nlinarith)
+    have ho := listBound (encProd encUnary encUnary) (b := 3 * M + 1) 10 hoL (fun p hp => by
+      have := hom p hp
+      simp only [length_encProd, encUnary_apply, List.length_replicate]
+      omega) (by nlinarith)
     simp only [encSum, encUnary_apply] at hf
     nlinarith
 
@@ -594,7 +582,7 @@ theorem VertexIteration.emitPosWidth_bounded {T : BlockTables K D} (v : T.Valid)
   | _ + 1, _, _, _, .cons _ _, 0, 0, _, _, _, _, _, _, hp, _, _, _ =>
     emitReg_bounded hp (Nat.zero_le _)
   | _ + 1, _, _, _, .cons block _, 0, s + 1, a, _, prog, _, _, _, hp, hq, hL, hM => by
-    unfold qtyListBound at hL; unfold qtyConstBound at hM
+    dsimp only [qtyListBound, qtyConstBound] at hL hM
     exact emitShrinkHistoryWidth_bounded (S := T.grid) block.shrinking s a _ _ prog hp
       (fun _ _ => hq _) (fun _ _ => hq _) (by omega) (by omega)
   | k + 1, n, _, _, .cons block rest, b + 1, s, a, qMap, prog, M, L, B_bits, hp, hq, hL, hM => by
@@ -614,7 +602,7 @@ theorem VertexIteration.emitPosWidth_bounded {T : BlockTables K D} (v : T.Valid)
       cases decodeArc (T.nextBases n) T.degree (T.inputLanes r k) a with
       | none => exact emitReg_bounded hp (Nat.zero_le _)
       | some arc =>
-        unfold qtyListBound at hL; unfold qtyConstBound at hM
+        dsimp only [qtyListBound, qtyConstBound] at hL hM
         exact emitRestoredArcWidth_bounded block.middle T.graph v.portOrder v.loopless T.slots
           T.resolution T.power arc _ _ prog hp (fun _ => hq _) (fun _ _ _ => hq _) (by omega)
           (by omega)
@@ -652,10 +640,8 @@ theorem VertexIteration.compileQuantities_bounded {T : BlockTables K D} (v : T.V
       have hpref1 := history.emitQuantity_prefix v e N Wd x q qMap prog
       have hpref2 := history.compileQuantityList_prefix v e N Wd x qs r1.2 qMap1
       have hlt1 := history.emitQuantity_lt v e N Wd x q qMap prog
-      have hlen1 : prog.length + 7 ≤ M := by
-        have hlen' : (history.compileQuantityList v e N Wd x qs r1.2 qMap1).1.length + 7 ≤ M :=
-          hlen
-        have := hpref1.length_le.trans hpref2.length_le; omega
+      have hlen1 : prog.length + 7 ≤ M :=
+        (Nat.add_le_add_right (hpref1.length_le.trans hpref2.length_le) 7).trans hlen
       have hbd1 : ∀ g ∈ r1.2, g.Bounded M L B_bits := by
         cases q with
         | word w =>
@@ -673,13 +659,12 @@ theorem VertexIteration.compileQuantities_bounded {T : BlockTables K D} (v : T.V
             rw [history.emitQuantity_width_of_ne v e N Wd x a hbs]
             exact VertexIteration.emitPosWidth_bounded v e history b s a qMap prog hp
               (fun q' => (hq q').trans (by omega)) (by omega) (by omega)
-      refine ih r1.2 qMap1 (fun q' => ?_) hbd1 hlen
-      by_cases hq' : q' = q
-      · simp only [qMap1, hq', ite_true]; exact hlt1.le
-      · simp only [qMap1, ite_eq_right hq']; exact (hq q').trans hpref1.length_le
+      refine ih r1.2 qMap1 (fun q' =>
+        if hq' : q' = q then by simpa only [qMap1, hq', ite_true] using hlt1.le
+        else by simpa only [qMap1, hq', ite_false] using (hq q').trans hpref1.length_le)
+        hbd1 hlen
   exact hstep (history.quantities v e ∅ {x}) [.const 0] (fun _ => 0) (fun _ => Nat.zero_le _)
-    (fun g hg => by rcases List.mem_singleton.mp hg with rfl; exact Nat.zero_le _)
-    ((Nat.le_max_left _ _).trans hM)
+    (List.forall_mem_singleton.mpr (Nat.zero_le _)) ((Nat.le_max_left _ _).trans hM)
 
 theorem VertexIteration.appendDepartureWidths_bounded {T : BlockTables K D} (v : T.Valid)
     (e : D ≃ Fin (Fintype.card D)) {r k n W : ℕ}
@@ -725,12 +710,8 @@ theorem VertexIteration.appendDepartureWidths_bounded {T : BlockTables K D} (v :
   obtain ⟨hbd_s, hrs_s⟩ := hfold (List.finRange T.degree) prog hp
     ((Nat.add_le_add_right (List.prefix_append step.1 _).length_le 7).trans
       ((le_max_left ..).trans hM))
-  unfold VertexIteration.appendDepartureWidths; dsimp only
-  intro g hg
-  rcases List.mem_append.mp hg with h | h
-  · exact hbd_s g h
-  · obtain ⟨r', hr', rfl⟩ := List.mem_map.mp h
-    exact ⟨by simp; omega, by simp [hrs_s r' hr']⟩
+  exact List.forall_mem_append.mpr ⟨hbd_s, List.forall_mem_map.mpr fun r' hr' =>
+    ⟨(le_max_left 1 _).trans hL, List.forall_mem_singleton.mpr (hrs_s r' hr')⟩⟩
 
 end QtyBounded
 
@@ -770,11 +751,10 @@ theorem compileIdentityLeaf_sound {K : Type} [Field K] {n d r : ℕ}
     ((compileIdentityLeaf fields wReg prog).1.materialize cat bound
         (runCompactRegs bound input prog')).Yields (runCompactRegs bound input prog')
       (LocalRecipe.identity fields (∑ i, levelRecWidth A v N.width i)) := by
-  have hr : (runCompactRegs bound input (compileIdentityLeaf fields wReg prog).2).getD
-      prog.length 0 = ∑ i, levelRecWidth A v N.width i :=
-    getD_runCompactRegs_append_last (CompactReg.evalRaw_sum_ofFn fun i => (hw i).2) hbd
-  have hlt : prog.length < (compileIdentityLeaf fields wReg prog).2.length := emitReg_lt ..
-  have hval := regVal_runCompactRegs_of_prefix hpref hlt hr
+  have hval : regVal bound (runCompactRegs bound input prog') prog.length =
+      ∑ i, levelRecWidth A v N.width i :=
+    regVal_runCompactRegs_of_prefix hpref (emitReg_lt ..)
+      (getD_runCompactRegs_append_last (CompactReg.evalRaw_sum_ofFn fun i => (hw i).2) hbd)
   intro stack
   simp only [compileIdentityLeaf, emitReg, CompactOp.materialize, TOp.step, hval]
   rfl

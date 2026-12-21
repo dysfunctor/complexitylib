@@ -85,23 +85,15 @@ theorem sortTraceTable_eq_of_children_eq {D : AugDag} {f : ℕ → ℕ} :
       sortTraceTable D f d a = sortTraceTable D f d b
   | 0, _, _, _ => rfl
   | 1, _, _, _ => rfl
-  | d + 2, a, b, h => by
-    have hch : sortTraceChildren D a = sortTraceChildren D b := by
-      rcases h with hle | heq
-      · omega
-      · exact heq
-    simp only [sortTraceTable, hch]
+  | d + 2, _, _, h => by simp only [sortTraceTable, h.resolve_left (by omega)]
 
 theorem sortTraceTable_length {D : AugDag} {f : ℕ → ℕ} :
     ∀ d {node : ℕ}, 1 ≤ d → SortTraceSymm D d node →
       (sortTraceTable D f d node).length = d - 1
   | 0, _, hd, _ => by omega
   | 1, _, _, _ => rfl
-  | d + 2, node, _, hS => by
-    obtain ⟨l, r, hch, _, hSl, _⟩ := hS
-    simp only [sortTraceTable, hch, List.length_cons]
-    rw [sortTraceTable_length (d + 1) (by omega) hSl]
-    omega
+  | d + 2, _, _, ⟨_, _, hch, _, hSl, _⟩ => by
+    simp [sortTraceTable, hch, sortTraceTable_length (d + 1) (by omega) hSl]
 
 theorem countSortLeaves_eq_findLeafRec {D : AugDag} {weight : ℕ → ℕ} :
     ∀ d {node : ℕ} (g : ℕ), 1 ≤ d → SortTraceSymm D d node →
@@ -109,20 +101,14 @@ theorem countSortLeaves_eq_findLeafRec {D : AugDag} {weight : ℕ → ℕ} :
         findLeafRec (sortTraceTable D weight d node) g
   | 0, _, _, hd, _ => by omega
   | 1, _, _, _, _ => rfl
-  | d + 2, node, g, _, hS => by
-    obtain ⟨l, r, hch, hlr, hSl, hSr⟩ := hS
-    have hTblEq : sortTraceTable D weight (d + 1) l = sortTraceTable D weight (d + 1) r :=
-      sortTraceTable_eq_of_children_eq (d + 1) (by
-        rcases hlr with rfl | heq
-        · left; omega
-        · right; exact heq)
-    have hLen : (sortTraceTable D weight (d + 1) l).length = d := by
-      simpa using sortTraceTable_length (D := D) (f := weight) (d + 1) (by omega) hSl
-    simp only [countSortLeaves, sortTraceTable, hch, findLeafRec, hLen]
+  | d + 2, _, g, _, ⟨l, _, hch, hlr, hSl, hSr⟩ => by
+    simp only [countSortLeaves, sortTraceTable, hch, findLeafRec,
+      sortTraceTable_length (d + 1) (by omega) hSl, Nat.add_sub_cancel]
     split
     · exact countSortLeaves_eq_findLeafRec (d + 1) g (by omega) hSl
     · split
-      · rw [countSortLeaves_eq_findLeafRec (d + 1) (g - weight l) (by omega) hSr, hTblEq]
+      · rw [countSortLeaves_eq_findLeafRec (d + 1) (g - weight l) (by omega) hSr,
+          sortTraceTable_eq_of_children_eq (d + 1) (hlr.imp_left fun _ => by omega)]
       · rfl
 
 theorem findLeafForGate_eq_findLeafRec {D : AugDag} {K : DagCache} :
@@ -158,11 +144,11 @@ theorem buildTraceCheck_symm {D : AugDag} {s4 : DagState} {d W : ℕ}
     (hAtc : D.nodes[atcN]? = some (.comp inpA tcN subN))
     (hIn5 : s5.InDag D) :
     ∃ stN, sortTraceOfAtc D atcN = some stN ∧ SortTraceSymm D d stN := by
-  set RW := ((W + 1) + d) + (((W + 1) + (W + W)) + 1)
-  obtain ⟨st2, _, cmpT, cmpF, _, _, stN, _, _, _, _, _, _, ht3, hInSt3, -, -,
+  obtain ⟨st2, _, _, _, _, _, stN, _, _, _, _, _, _, ht3, hInSt3, -, -,
     hxTc, hxMid, -, hxSrt, -⟩ := buildTraceCheck_sort hr5 hIn5
-  have hSym := buildSortTraceAux_symm (D := D) (r := RW) (cmpT := cmpT) (cmpF := cmpF) d st2
-    (by rw [ht3]; exact hInSt3)
+  have hSym := buildSortTraceAux_symm d st2 (by
+    rw [ht3]
+    exact hInSt3)
   rw [ht3] at hSym
   exact ⟨stN, by simp [sortTraceOfAtc, compChild?, hAtc, hxTc, hxMid, hxSrt], hSym.1⟩
 
@@ -347,18 +333,14 @@ theorem lsbValue_laneXor_of_length {a b : List Bool} (h : a.length = b.length) :
   | cons x xs ih =>
     rcases b with _ | ⟨y, ys⟩
     · simp at h
-    · simp only [List.length_cons, Nat.add_right_cancel_iff] at h
-      simp only [laneXor, List.zipWith_cons_cons, BitString.lsbValue]
-      rw [show List.zipWith xor xs ys = laneXor xs ys from rfl, ih h]
-      refine Nat.eq_of_testBit_eq fun i => ?_
-      cases i with
-      | zero => cases x <;> cases y <;> simp
-      | succ j =>
-        have htb (c : Bool) (m : ℕ) : (c.toNat + 2 * m).testBit (j + 1) = m.testBit j := by
-          have hd : (c.toNat + 2 * m) / 2 = m := by
-            cases c <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega
-          rw [Nat.testBit_succ, hd]
-        simp only [Nat.testBit_xor, htb]
+    · simp only [laneXor, List.zipWith_cons_cons, BitString.lsbValue]
+      rw [show List.zipWith xor xs ys = laneXor xs ys from rfl, ih (Nat.succ.inj h)]
+      refine Nat.eq_of_testBit_eq fun
+        | 0 => by cases x <;> cases y <;> simp
+        | j + 1 => by
+          have htb (c : Bool) (m : ℕ) : (c.toNat + 2 * m).testBit (j + 1) = m.testBit j := by
+            rw [Nat.testBit_succ, show (c.toNat + 2 * m) / 2 = m by cases c <;> dsimp <;> omega]
+          simp only [Nat.testBit_xor, htb]
 
 theorem lsbValue_laneXor_prefixZeroEmbed {r m : ℕ} {f : BitString r → BitString m}
     (hf : IsPrefixZeroEmbed f) {seed : List Bool} (hlen : seed.length = m) (s : BitString r) :
@@ -381,26 +363,7 @@ def bundleShiftAffine {r m : ℕ} (n j : ℕ) (idx : Fin (bundleCount n j m)) :
 private theorem sumPerm_val_of_lt {a b : ℕ} (p : Equiv.Perm (Fin a)) (q : Equiv.Perm (Fin b))
     (i : Fin (a + b)) (h : i.val < a) :
     (sumPerm p q i).val = (p ⟨i.val, h⟩).val := by
-  have hi : i = Fin.castAdd b ⟨i.val, h⟩ := Fin.ext rfl
-  conv_lhs => rw [hi, sumPerm_castAdd]
-  rfl
-
-private theorem sumPerm_val_of_ge {a b : ℕ} (p : Equiv.Perm (Fin a)) (q : Equiv.Perm (Fin b))
-    (i : Fin (a + b)) (h : ¬ i.val < a) :
-    (sumPerm p q i).val = a + (q ⟨i.val - a, by have := i.isLt; omega⟩).val := by
-  have hi : i = Fin.natAdd a ⟨i.val - a, by have := i.isLt; omega⟩ :=
-    Fin.ext (by simp; omega)
-  conv_lhs => rw [hi, sumPerm_natAdd]
-  rfl
-
-private theorem prodCongr_refl_val {a b : ℕ} (p : Equiv.Perm (Fin a)) (i : Fin (a * b)) :
-    (((finProdFinEquiv.symm.trans (p.prodCongr (Equiv.refl (Fin b)))).trans
-      finProdFinEquiv) i).val =
-      (p ⟨i.val / b, Nat.div_lt_of_lt_mul (Nat.mul_comm a b ▸ i.isLt)⟩).val * b +
-        i.val % b := by
-  simp only [Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_apply, Equiv.refl_apply,
-    finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, Fin.divNat, Fin.modNat]
-  ring
+  simpa using congrArg Fin.val (sumPerm_castAdd p q ⟨i.val, h⟩)
 
 private theorem bundleShift_val_eq {r m : ℕ} {f : BitString r → BitString m}
     (hf : IsPrefixZeroEmbed f) (n j : ℕ) (idx : Fin (bundleCount n j m)) (s : BitString r) :
@@ -411,22 +374,17 @@ private theorem bundleShift_val_eq {r m : ℕ} {f : BitString r → BitString m}
   set outer := (((finProdFinEquiv.prodCongr (BitString.zmodEquivFin (tagBits (2 ^ j)))).trans
     finProdFinEquiv) (b.1, b.2.1)).val
   have hnum (g : BitString m) :
-      (bundleNumber n j m (b.1, b.2.1, g)).val = outer * 2 ^ m + (BitString.equivFin m g).val := by
+      (bundleNumber n j m (b.1, b.2.1, g)).val = 2 ^ m * outer + (BitString.equivFin m g).val := by
     simp only [bundleNumber, Equiv.trans_apply, Equiv.prodAssoc_symm_apply,
       Equiv.prodCongr_apply, Prod.map_apply, finProdFinEquiv_apply_val, outer]
     ring
-  have hval : idx.val = outer * 2 ^ m + (BitString.equivFin m b.2.2).val :=
+  have hval : idx.val = 2 ^ m * outer + (BitString.equivFin m b.2.2).val :=
     (congrArg Fin.val (Equiv.apply_symm_apply _ _)).symm.trans (hnum b.2.2)
   have hgLt := (BitString.equivFin m b.2.2).isLt
-  have hgEq : idx.val % 2 ^ m = (BitString.equivFin m b.2.2).val := by
-    rw [hval, Nat.mul_comm _ (2 ^ m), Nat.mul_add_mod, Nat.mod_eq_of_lt hgLt]
-  have houtEq : idx.val / 2 ^ m = outer := by
-    rw [hval, Nat.mul_comm _ (2 ^ m), Nat.mul_add_div (Nat.two_pow_pos m),
-      Nat.div_eq_of_lt hgLt, Nat.add_zero]
-  have hsh : (bundleShift n j m (f s) idx).val =
-      outer * 2 ^ m + (BitString.equivFin m (b.2.2 + f s)).val := hnum (b.2.2 + f s)
-  rw [hsh, equivFin_add_prefixZeroEmbed hf, ← hgEq, ← houtEq]
-  omega
+  rw [show (bundleShift n j m (f s) idx).val = _ from hnum (b.2.2 + f s),
+    equivFin_add_prefixZeroEmbed hf, hval, Nat.mul_add_mod, Nat.mod_eq_of_lt hgLt,
+    Nat.mul_add_div (Nat.two_pow_pos m), Nat.div_eq_of_lt hgLt, Nat.add_zero]
+  ring
 
 /-- Affine-XOR scaling helper: if `x(s) = a + (b ^^^ s) * st`, then `x(s) * k + c = (a * k + c) +
 (b ^^^ s) * (st * k)`. -/
@@ -438,11 +396,37 @@ def scaleAffine (e : ℕ × ℕ × ℕ) (k c : ℕ) : ℕ × ℕ × ℕ :=
 def addAffine (off : ℕ) (e : ℕ × ℕ × ℕ) : ℕ × ℕ × ℕ :=
   (off + e.1, e.2)
 
+private theorem sumPerm_prodCongr_affine {a b c sVal : ℕ}
+    (p : Equiv.Perm (Fin a)) (q : Equiv.Perm (Fin c)) (i : Fin (a * b + c))
+    {eL : (h : i.val < a * b) → ℕ × ℕ × ℕ} {eR : (h : ¬ i.val < a * b) → ℕ × ℕ × ℕ}
+    (hp : ∀ h : i.val < a * b,
+      let e := eL h
+      (p ⟨i.val / b, Nat.div_lt_of_lt_mul (Nat.mul_comm a b ▸ h)⟩).val =
+        e.1 + (e.2.1 ^^^ sVal) * e.2.2)
+    (hq : ∀ h : ¬ i.val < a * b,
+      let e := eR h
+      (q ⟨i.val - a * b, by omega⟩).val = e.1 + (e.2.1 ^^^ sVal) * e.2.2) :
+    let e := if h : i.val < a * b then scaleAffine (eL h) b (i.val % b)
+      else addAffine (a * b) (eR h)
+    (sumPerm ((finProdFinEquiv.symm.trans (p.prodCongr (Equiv.refl (Fin b)))).trans
+      finProdFinEquiv) q i).val = e.1 + (e.2.1 ^^^ sVal) * e.2.2 := by
+  dsimp only
+  split_ifs with h
+  · rw [sumPerm_val_of_lt _ _ i h]
+    simp only [Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_apply, Equiv.refl_apply,
+      finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, Fin.divNat, Fin.modNat,
+      scaleAffine, hp h]
+    ring
+  · have hi : i = Fin.natAdd (a * b) ⟨i.val - a * b, by omega⟩ :=
+      Fin.ext (Nat.add_sub_of_le (Nat.le_of_not_lt h)).symm
+    conv_lhs => rw [hi, sumPerm_natAdd]
+    simp only [Fin.val_natAdd, addAffine, hq h]
+    omega
+
 private theorem quarter_two_pow_pos (j : ℕ) : 0 < 3 * quarter (2 ^ j) := by
-  have h1 : 1 ≤ 2 ^ j := Nat.one_le_two_pow
-  have h2 : 4 ≤ 2 ^ (2 * 2 ^ j + 1) :=
-    le_trans (by decide : 4 ≤ 2 ^ 2) (Nat.pow_le_pow_right (by decide) (by omega))
-  have h3 : 4 ≤ 2 ^ (2 * 2 ^ j + 1) * 2 ^ j := by nlinarith
+  have : 4 ≤ 2 ^ (2 * 2 ^ j + 1) * 2 ^ j :=
+    Nat.mul_le_mul ((by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right (by decide)
+      (Nat.le_succ_of_le (Nat.mul_le_mul_left 2 Nat.one_le_two_pow)))) Nat.one_le_two_pow
   unfold quarter
   omega
 
@@ -473,23 +457,11 @@ private theorem rowsPerm_val_eq {r port suffix : ℕ} {f : BitString r → BitSt
       (rowsPerm port suffix js n (f s) i).val =
         e.1 + (e.2.1 ^^^ (BitString.equivFin r s).val) * e.2.2
   | [], _, i, _ => by simp [rowsPerm, rowsPermAffine]
-  | j :: js, n, i, s => by
-    dsimp only [rowsPermAffine]
-    split_ifs with h
-    · change (sumPerm _ _ i).val = _
-      rw [sumPerm_val_of_lt _ _ i h]
-      dsimp only [rowShift]
-      rw [prodCongr_refl_val]
-      have hb := bundleShift_val_eq (isPrefixZeroEmbed_comp hf
-        (isPrefixZeroEmbed_historyLaneEmbed port suffix js)) n j ⟨i.val / (3 * quarter (2 ^ j)),
-        Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact h)⟩ s
-      dsimp only [Function.comp_apply, scaleAffine] at hb ⊢
-      rw [hb]; ring
-    · change (sumPerm _ _ i).val = _
-      rw [sumPerm_val_of_ge _ _ i h]
-      dsimp only [addAffine]
-      rw [rowsPerm_val_eq hf js (n * 2 ^ tagBits (2 ^ j)) _ s]
-      omega
+  | j :: js, n, i, s =>
+    sumPerm_prodCongr_affine _ (rowsPerm port suffix js (n * 2 ^ tagBits (2 ^ j)) (f s)) i
+      (fun _ => bundleShift_val_eq (isPrefixZeroEmbed_comp hf
+        (isPrefixZeroEmbed_historyLaneEmbed port suffix js)) n j _ s)
+      (fun _ => rowsPerm_val_eq hf js (n * 2 ^ tagBits (2 ^ j)) _ s)
 
 section BitShift
 
@@ -549,13 +521,10 @@ private theorem wordShift_val_eq {T : BlockTables K D} (v : T.Valid)
     simp only [matrixPerm, regionIndex, Equiv.trans_apply, Equiv.symm_trans_apply,
       Equiv.prodCongr_apply, Equiv.prodCongr_symm, Equiv.refl_apply, Equiv.refl_symm,
       Prod.map_fst, Prod.map_snd, lanePerm, Equiv.coe_fn_mk, shiftNum,
-      finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, Equiv.apply_symm_apply,
-      Fin.divNat, Fin.modNat, iR]
-    set g : BitString rB := (BitString.equivFin rB).symm
-      ⟨(i.val - lenL) / (2 ^ T.port * Fintype.card D) % 2 ^ rB, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
-    have hadd := equivFin_add_prefixZeroEmbed hf g s
-    simp only [g, Equiv.apply_symm_apply] at hadd
-    rw [Nat.mod_add_div, hadd]; ring
+      finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, equivFin_add_prefixZeroEmbed hf,
+      Equiv.apply_symm_apply, Fin.divNat, Fin.modNat, iR]
+    rw [Nat.mod_add_div]
+    ring
 
 /-- Explicit 3-word affine-XOR descriptor `(staticBase, xorRow, stride)` for `bitShift`. -/
 noncomputable def bitShiftEntry (T : BlockTables K D) (r : ℕ) :
@@ -584,22 +553,11 @@ theorem bitShift_val_eq_affine_xor {T : BlockTables K D} (v : T.Valid)
       (bitShift v e s depth n W i).val =
         offset + (mask ^^^ (BitString.equivFin r s).val) * stride
   | 0, _, _, i, _ => by simp [bitShift, bitShiftEntry]
-  | depth + 1, n, W, i, s => by
-    dsimp only [bitShiftEntry]
-    split_ifs with h
-    · change (sumPerm _ _ i).val = _
-      rw [sumPerm_val_of_lt _ _ i h]
-      dsimp only [blockBitShift]
-      rw [prodCongr_refl_val]
-      have hw := wordShift_val_eq v e (isPrefixZeroEmbed_iterationLaneEmbed T r depth) n
-        ⟨i.val / stageBits T W, Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact h)⟩ s
-      dsimp only [scaleAffine] at hw ⊢
-      rw [hw]; ring
-    · change (sumPerm _ _ i).val = _
-      rw [sumPerm_val_of_ge _ _ i h]
-      dsimp only [addAffine]
-      rw [bitShift_val_eq_affine_xor v e r depth (T.nextBases n) (T.fieldGrowth * (W + 1)) _ s,
-        ← Nat.add_assoc]
+  | depth + 1, n, W, i, s =>
+    sumPerm_prodCongr_affine _ (bitShift v e s depth (T.nextBases n) (T.fieldGrowth * (W + 1))) i
+      (fun _ => wordShift_val_eq v e (isPrefixZeroEmbed_iterationLaneEmbed T r depth) n _ s)
+      (fun _ => bitShift_val_eq_affine_xor v e r depth (T.nextBases n)
+        (T.fieldGrowth * (W + 1)) _ s)
 
 /-- Explicit 3-word halo table entry for `orbitEmbedding` at base `b` and halo index `i`. -/
 noncomputable def orbitHaloEntry {T : BlockTables K D} (v : T.Valid)
@@ -635,11 +593,10 @@ theorem orbitHaloEntry_bounds {T : BlockTables K D} (v : T.Valid)
   set entry := bitShiftEntry T r depth (T.inputLanes r depth) Wd idx
   have hAt (sVal : ℕ) (hs : sVal < 2 ^ r) :
       entry.1 + (entry.2.1 ^^^ sVal) * entry.2.2 < G := by
-    set s := (BitString.equivFin r).symm ⟨sVal, hs⟩
-    have hEq := bitShift_val_eq_affine_xor v e r depth (T.inputLanes r depth) Wd idx s
-    dsimp only at hEq
-    rw [show (BitString.equivFin r s).val = sVal by simp [s]] at hEq
-    exact hEq ▸ (bitShift v e s depth (T.inputLanes r depth) Wd idx).isLt
+    have hEq := bitShift_val_eq_affine_xor v e r depth (T.inputLanes r depth) Wd idx
+      ((BitString.equivFin r).symm ⟨sVal, hs⟩)
+    simp only [Equiv.apply_symm_apply] at hEq
+    exact hEq ▸ (bitShift v e _ depth (T.inputLanes r depth) Wd idx).isLt
   have mod_div_lt {a m : ℕ} (hle : r ≤ m) : (a % 2 ^ m) / 2 ^ (m - r) < 2 ^ r := by
     rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add, Nat.add_sub_cancel' hle]
     exact Nat.mod_lt _ (Nat.two_pow_pos _)
