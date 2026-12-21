@@ -250,6 +250,10 @@ abbrev LocalRecipe.tuple (R : LocalRecipe) :
     ℕ × List (List Src) × List SelectorMap × List (List Src) :=
   (R.hidden, R.fields, R.maps, R.oldOut)
 
+/-- Encoding of a list of source lists (such as recipe fields or old outputs). -/
+abbrev eSrcLists : List (List Src) ↪ List Bool :=
+  encList (encList eSrc)
+
 /-- Encoding of the tuple of the fields of a local recipe. -/
 abbrev eLocalRecipeFields :
     (ℕ × List (List Src) × List SelectorMap × List (List Src)) ↪ List Bool :=
@@ -283,7 +287,7 @@ theorem hidden_polyTime (hR : ComputableInPolyTime R encIn eLocalRecipe) :
 /-- Reading the fields of a computed recipe. -/
 @[fun_prop]
 theorem fields_polyTime (hR : ComputableInPolyTime R encIn eLocalRecipe) :
-    ComputableInPolyTime (fun x => (R x).fields) encIn (encList (encList eSrc)) :=
+    ComputableInPolyTime (fun x => (R x).fields) encIn eSrcLists :=
   ((fst _ _).comp ((snd _ _).comp tuple_polyTime)).comp hR
 
 /-- Reading the maps of a computed recipe. -/
@@ -295,7 +299,7 @@ theorem maps_polyTime (hR : ComputableInPolyTime R encIn eLocalRecipe) :
 /-- Reading the old outputs of a computed recipe. -/
 @[fun_prop]
 theorem oldOut_polyTime (hR : ComputableInPolyTime R encIn eLocalRecipe) :
-    ComputableInPolyTime (fun x => (R x).oldOut) encIn (encList (encList eSrc)) :=
+    ComputableInPolyTime (fun x => (R x).oldOut) encIn eSrcLists :=
   ((snd _ _).comp ((snd _ _).comp ((snd _ _).comp tuple_polyTime))).comp hR
 
 /-- Building a recipe from computed parts. -/
@@ -303,9 +307,9 @@ theorem oldOut_polyTime (hR : ComputableInPolyTime R encIn eLocalRecipe) :
 theorem mk_polyTime {hidden : γ → ℕ} {fields oldOut : γ → List (List Src)}
     {maps : γ → List SelectorMap}
     (hhidden : ComputableInPolyTime hidden encIn encUnary)
-    (hfields : ComputableInPolyTime fields encIn (encList (encList eSrc)))
+    (hfields : ComputableInPolyTime fields encIn eSrcLists)
     (hmaps : ComputableInPolyTime maps encIn (encList eSelectorMap))
-    (holdOut : ComputableInPolyTime oldOut encIn (encList (encList eSrc))) :
+    (holdOut : ComputableInPolyTime oldOut encIn eSrcLists) :
     ComputableInPolyTime (fun x => LocalRecipe.mk (hidden x) (fields x) (maps x) (oldOut x))
       encIn eLocalRecipe :=
   (of_eq (encIn := eLocalRecipeFields) (encOut := eLocalRecipe)
