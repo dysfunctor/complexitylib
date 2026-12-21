@@ -45,6 +45,13 @@ open Jobs PublicCount Jobs.Writer
 
 /-! ### Section 1: Unified `argPrevBounded` continuation machine at fixed budget `4` -/
 
+local macro "oracle_poly_core" : tactic =>
+  `(tactic| (first
+    | apply nat_cases_unary_polyTime | apply option_cases_polyTime | apply list_cases_polyTime
+    | apply augNode_cases_polyTime | apply ite_decide | apply decide_and_polyTime
+    | apply decide_or_polyTime | apply binary_lt' | apply binary_le' | apply binary_eq'
+    | apply binary_add' | apply binary_sub'))
+
 section ArgPrevBounded
 
 /-- Continuations for the unified `argPrevDesc` / `dagBalArgPrev` machine at budget `4`. -/
@@ -536,12 +543,12 @@ private theorem Returns.search {par : ArgPrevPar} {S r off : ℕ} {ks : List Arg
       | (.hit j, rem) => (.hit (off + j), rem)
       | (.unknown, rem) => (.unknown, rem)
       | (.miss, rem) => fallback rem) := by
-  have h : Returns par S (r + 1) ks start
-      (finishCandidates off fallback ((PrevResult.miss.max .miss).max (argPrevList query r os).1)
-        (argPrevList query r os).2) := by
+  set res := finishCandidates off fallback ((PrevResult.miss.max .miss).max
+    (argPrevList query r os).1) (argPrevList query r os).2
+  have h : Returns par S (r + 1) ks start res := by
     obtain ⟨le, s, bound, hrun⟩ := run
-    have budget : S * (r + 1 - (finishCandidates off fallback _ _).2) =
-        S * (r - (finishCandidates off fallback _ _).2) + S := by
+    change s ≤ S * (r - res.2) + (2 * os.length + 5) at bound
+    have budget : S * (r + 1 - res.2) = S * (r - res.2) + S := by
       rw [Nat.succ_sub le, Nat.mul_succ]
     refine ⟨le.trans (Nat.le_succ _), ?_⟩
     rcases first with step | step
@@ -555,7 +562,7 @@ private theorem Returns.search {par : ArgPrevPar} {S r off : ℕ} {ks : List Arg
         refine ⟨s + 1, by omega, ?_⟩
         rw [Function.iterate_succ_apply] at hrun ⊢
         rw [step, hrun]
-  simp only [prevResult_max_miss_left] at h
+  simp only [res, prevResult_max_miss_left] at h
   generalize argPrevList query r os = ans at h ⊢
   rcases ans with ⟨_ | _ | _, _⟩ <;> exact h
 
@@ -682,7 +689,13 @@ private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
                     (.balOpList balNode fuel bf lo len w k ts mode aL aR sL op .miss [] :: ks)
                 | o :: tail => .call fuel r op o (k - (aL + aR))
                     (.balOpList balNode fuel bf lo len w k ts mode aL aR sL op .miss tail :: ks))
-              (hos : os.length ≤ 2 * cap) := by
+              (hos : os.length ≤ 2 * cap) :
+              Returns par S (r + 1) ks (.balCall balNode fuel (bf + 1) (r + 1) lo len w k ts ks)
+                (match argPrevList (fun r1 u => D.argPrevDesc K D.allGates D.nodes.length 4 fuel r1
+                    op u (k - (aL + aR))) r os with
+                | (.hit j, rem) => (.hit (aL + aR + j), rem)
+                | (.unknown, rem) => (.unknown, rem)
+                | (.miss, rem) => fFall rem) := by
             let frame := ArgPrevCont.balOpList balNode fuel bf lo len w k ts mode aL aR sL op
             have run := Returns.candidates (par := par) (S := S)
               (query := fun r1 u => D.argPrevDesc K D.allGates D.nodes.length 4 fuel r1 op u
@@ -1138,13 +1151,6 @@ private abbrev encArgCall :=
   encProd eArgPrevPar (encProd encUnary (encProd encUnary (encProd encUnary
     (encProd encNat (encProd encNat (encList eArgPrevCont))))))
 
-local macro "oracle_poly_core" : tactic =>
-  `(tactic| (first
-    | apply nat_cases_unary_polyTime | apply option_cases_polyTime | apply list_cases_polyTime
-    | apply augNode_cases_polyTime | apply ite_decide | apply decide_and_polyTime
-    | apply decide_or_polyTime | apply binary_lt' | apply binary_le' | apply binary_eq'
-    | apply binary_add' | apply binary_sub'))
-
 /-- Dispatch an ordinary predecessor query on the descriptor of its DAG node. -/
 private theorem argPrevStep_call_polyTime :
     ComputableInPolyTime (fun p : ArgPrevPar ×
@@ -1156,8 +1162,11 @@ private theorem argPrevStep_call_polyTime :
   dsimp only [Function.comp_apply]
   unfold_matches
   repeat' (first
-    | apply outPreimagesBounded_polyTime | apply resume_polyTime | apply preListGuard_polyTime
-    | oracle_poly_core)
+    | apply outPreimagesBounded_polyTime | apply nat_cases_unary_polyTime
+    | apply option_cases_polyTime | apply list_cases_polyTime | apply augNode_cases_polyTime
+    | apply resume_polyTime | apply ite_decide | apply preListGuard_polyTime
+    | apply decide_and_polyTime | apply decide_or_polyTime
+    | apply binary_lt' | apply binary_le' | apply binary_eq')
   all_goals (first
     | (apply eArgPrevState_call_polyTime <;> polytime)
     | (apply eArgPrevState_balCall_polyTime
@@ -1360,7 +1369,8 @@ private theorem length_augFamilyInputMembersBounded_le (fam : AugFamily) (n m w 
       enc_len [eAugFamily_apply, eAugFamily_toSum]
     unfold augFamilyInputMembersBounded
     dsimp only
-    split_ifs <;> simp <;> omega
+    split_ifs <;> simp only [List.length_map, List.length_range, List.length_nil,
+      List.length_cons] <;> omega
   | broadcastLinks _ _ _ | adjacentRow _ _ _ =>
     unfold augFamilyInputMembersBounded
     dsimp only
@@ -2048,7 +2058,8 @@ theorem prevConsumerBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       encIn ePrevResult := by
   unfold prevConsumerBounded
   unfold_matches
-  repeat' (first | apply outPreimagesBounded_polyTime | apply maxOptFilter_polyTime
+  repeat' (first
+    | apply outPreimagesBounded_polyTime | apply maxOptFilter_polyTime
     | oracle_poly_core | polytime)
 
 /-- Polynomial-time bounded evaluator for `Dag.upstreamWith` at fixed fallback budget `4`. -/
@@ -2236,7 +2247,8 @@ theorem pairWordsBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       encIn (encOption ePairWords4) := by
   unfold pairWordsBounded ePairWords4
   unfold_matches
-  repeat' (first | apply argDesc_polyTime | apply gateWireBind_polyTime
+  repeat' (first
+    | apply argDesc_polyTime | apply gateWireBind_polyTime
     | apply upstreamBounded_polyTime | apply outDescBounded_polyTime | apply option_some_polyTime
     | oracle_poly_core)
   all_goals polytime

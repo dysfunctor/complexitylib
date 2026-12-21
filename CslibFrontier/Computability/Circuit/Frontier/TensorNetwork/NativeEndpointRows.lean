@@ -122,7 +122,7 @@ theorem scan_exec {w slotBase descBase base : ℕ} (T : Tables) (outgoing : Bool
     (Fin.castAdd_injective 15 42)
     (fun h k he => absurd (congrArg Fin.val he) (by change 33 + h.val ≠ k.val; omega)) w v
   have cpHigh (k : Fin 57) (h : 33 ≤ k.val) : a.regs k = v.regs k :=
-    untouched _ fun l he => absurd (congrArg Fin.val he) (by omega)
+    untouched _ fun l he => absurd (show l.val = k.val from congrArg Fin.val he) (by omega)
   have arg (k : Fin 57) (h : 33 ≤ k.val := by decide) (ne : k.val ≠ 48 := by decide)
       (lt : k.val < 56 := by decide) := (cpHigh k h).trans (cfg k h ne lt)
   let p := slotBase + i.val * 6
@@ -161,7 +161,7 @@ theorem scan_exec {w slotBase descBase base : ℕ} (T : Tables) (outgoing : Bool
   obtain ⟨u, called, ⟨um, keyWord⟩, leave⟩ :=
     ExecWithin.rename_post (Fin.castAdd_injective 33 24) query
   have stable (k : Fin 57) (h : 33 ≤ k.val) : u.regs k = v.regs k :=
-    (leave k fun j he => absurd (congrArg Fin.val he) (by omega)).trans
+    (leave k fun j he => absurd (show j.val = k.val from congrArg Fin.val he) (by omega)).trans
       ((setupRun.regs_eq (Code.preserves_of_preservesAllPred (P := fun q => 33 ≤ q.val)
         (by decide) k h)).trans (cpHigh k h))
   obtain ⟨y, run, idx', write⟩ : ∃ y, ExecWithin w store u y 6 ∧ y.regs ix = i.val + 1 ∧
