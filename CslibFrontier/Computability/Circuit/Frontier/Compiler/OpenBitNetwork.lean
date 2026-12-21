@@ -76,16 +76,13 @@ private theorem graphSite_injective : Function.Injective (graphSite c) := by
       | none => exact congrArg Sum.inl (by simpa [inputSite, hi, hj] using h)
       | some v => simp [inputSite, hi, hj] at h
     | some v =>
-      have hj : site c j = some v := (inputSite_inl c).mp
-        (h.symm.trans ((inputSite_inl c).mpr hi))
       obtain ⟨_, hv⟩ := site_eq_some hi
-      obtain ⟨_, hv'⟩ := site_eq_some hj
+      obtain ⟨_, hv'⟩ := site_eq_some
+        ((inputSite_inl c).mp (h.symm.trans ((inputSite_inl c).mpr hi)))
       exact congrArg Sum.inl
         (Wire.input.inj (congrArg Subtype.val (Vertex.signal.inj (hv.symm.trans hv'))))
-  · obtain ⟨_, h⟩ := site_eq_some ((inputSite_inl c).mp h)
-    cases h
-  · obtain ⟨_, h⟩ := site_eq_some ((inputSite_inl c).mp h.symm)
-    cases h
+  · rcases site_eq_some ((inputSite_inl c).mp h) with ⟨_, ⟨⟩⟩
+  · rcases site_eq_some ((inputSite_inl c).mp h.symm) with ⟨_, ⟨⟩⟩
   · exact congrArg Sum.inr (Vertex.output.inj (Sum.inl.inj h))
 
 variable (I : Interpretation σ Bool) (R : Type*) [CommSemiring R]
@@ -106,25 +103,17 @@ private theorem openGraphNetwork_exterior_congr (v : Vertex c ⊕ Fin n) (α : E
   | inr i => rfl
   | inl v =>
     let N := network c I fun o => {x (.inr o)}
-    let M := network c I fun o => {y (.inr o)}
     have hxy : ∀ i, N.site i = some v → x (.inl i) = y (.inl i) :=
       fun i hi => h (.inl i) ((inputSite_inl c).mpr hi)
-    have h₁ : N.Constraint v (fun i => x (.inl i)) α ↔
-        N.Constraint v (fun i => y (.inl i)) α :=
-      ⟨N.constraint_congr v _ _ α α hxy (fun _ _ => rfl),
-        N.constraint_congr v _ _ α α (fun i hi => (hxy i hi).symm) (fun _ _ => rfl)⟩
-    have h₂ : N.Constraint v (fun i => y (.inl i)) α ↔
-        M.Constraint v (fun i => y (.inl i)) α := by
-      cases v with
-      | signal w => rfl
-      | junction j => rfl
-      | output o =>
-        change α (outEdge c o) ∈ ({x (.inr o)} : Set Bool) ↔
-          α (outEdge c o) ∈ ({y (.inr o)} : Set Bool)
-        rw [h (.inr o) rfl]
-    change (if N.Constraint v (fun i => x (.inl i)) α then (1 : R) else 0) =
-      (if M.Constraint v (fun i => y (.inl i)) α then 1 else 0)
-    exact if_congr (h₁.trans h₂) rfl rfl
+    refine if_congr (Iff.trans
+      ⟨N.constraint_congr v _ _ α α hxy fun _ _ => rfl,
+        N.constraint_congr v _ _ α α (fun i hi => (hxy i hi).symm) fun _ _ => rfl⟩ ?_) rfl rfl
+    cases v with
+    | output o =>
+      change α (outEdge c o) ∈ ({x (.inr o)} : Set Bool) ↔
+        α (outEdge c o) ∈ ({y (.inr o)} : Set Bool)
+      rw [h (.inr o) rfl]
+    | _ => exact Iff.rfl
 
 open scoped Classical in
 /-- The graph tensor of a Boolean circuit, with each input and output exposed as a separate bit.
@@ -179,26 +168,22 @@ ports. Output vertices now compare their internal and exterior bits. -/
 public theorem openGraphNetwork_trivalent (hfan : c.FanInAtMost 2) :
     (openGraphNetwork c I R).Trivalent := by
   intro v
-  let N := openGraphNetwork c I R
-  have hd : Disjoint {e | N.src e = v} {e | N.tgt e = v} :=
-    Set.disjoint_left.2 fun e hs ht => loopless (c := c) e
-      (Sum.inl.inj (hs.trans ht.symm))
+  have hd : Disjoint {e | (openGraphNetwork c I R).src e = v}
+      {e | (openGraphNetwork c I R).tgt e = v} :=
+    Set.disjoint_left.2 fun e hs ht => loopless (c := c) e (Sum.inl.inj (hs.trans ht.symm))
   rw [← Set.ncard_union_eq hd (Set.toFinite _) (Set.toFinite _)]
-  change (N.incidenceSet v).ncard + {i | graphSite c i = v}.ncard ≤ 3
+  change ((openGraphNetwork c I R).incidenceSet v).ncard + {i | graphSite c i = v}.ncard ≤ 3
   rcases ({i | graphSite c i = v} : Set (Fin n ⊕ Fin m)).eq_empty_or_nonempty with h | ⟨i, hi⟩
   · rw [h, Set.ncard_empty, add_zero]
     cases v with
     | inl v =>
-      rw [show N.incidenceSet (.inl v) = _ from incidenceSet_openGraphNetwork_inl c I R v]
-      exact maxDegreeLE (by decide) hfan v
-    | inr i => simp [N, incidenceSet_openGraphNetwork_inr]
-  · change graphSite c i = v at hi
-    subst v
+      exact (incidenceSet_openGraphNetwork_inl c I R v).symm ▸ maxDegreeLE (by decide) hfan v
+    | inr i => simp [incidenceSet_openGraphNetwork_inr]
+  · subst hi
     have h₁ := incidenceSet_graphSite_le_one c I R i
     have h₂ : {j | graphSite c j = graphSite c i}.ncard ≤ 1 :=
       (Set.ncard_le_one (Set.toFinite _)).mpr
-        fun j hj j' hj' => graphSite_injective c (hj.trans hj'.symm)
-    change (N.incidenceSet (graphSite c i)).ncard ≤ 1 at h₁
+        fun _ hj _ hj' => graphSite_injective c (hj.trans hj'.symm)
     omega
 
 open scoped Classical in
@@ -281,22 +266,14 @@ public theorem exists_trivalent_openBitNetwork_indicators
     simp only [OpenBitNetwork.volume, Nat.card_sum, Nat.card_fin] at hvol ⊢
     omega
   · intro v α x
-    have indicator (z : Fin n ⊕ Fin 1 → Bool) :
-        (openGraphNetwork c I R).tensor v α z = 0 ∨
-        (openGraphNetwork c I R).tensor v α z = 1 := by
-      cases v with
-      | inr _ => exact Or.inr rfl
-      | inl v =>
-        let N := network c I fun o => {z (.inr o)}
-        change (if N.Constraint v (fun i => z (.inl i)) α then (1 : R) else 0) = 0 ∨
-          (if N.Constraint v (fun i => z (.inl i)) α then (1 : R) else 0) = 1
-        split <;> simp
-    simp only [OpenBitNetwork.cap, pin]
-    rw [sum_pin_true]
-    exact indicator _
-  · rw [OpenBitNetwork.contraction_cap]
-    simp only [pin, sum_pin_true]
-    simp only [Equiv.refl_symm, openGraphNetwork_contraction]
+    simp only [OpenBitNetwork.cap, pin, sum_pin_true]
+    cases v with
+    | inr _ => exact Or.inr rfl
+    | inl v =>
+      change (if _ then (1 : R) else 0) = 0 ∨ (if _ then (1 : R) else 0) = 1
+      split <;> simp
+  · simp only [OpenBitNetwork.contraction_cap, pin, sum_pin_true, Equiv.refl_symm,
+      openGraphNetwork_contraction]
     exact if_congr ⟨fun h => h 0, fun h o => Subsingleton.elim o 0 ▸ h⟩ rfl rfl
 
 /-- A circuit with `n` input bits, one output and fan-in at most two computes the contraction
@@ -305,10 +282,10 @@ bits, internal edges and vertices. Circuit size counts operation gates. -/
 public theorem exists_trivalent_openBitNetwork (hfan : c.FanInAtMost 2) :
     ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
       (N : OpenBitNetwork R (Fin n) V E), N.Trivalent ∧ N.volume ≤ 2 * n + 8 * c.size + 5 ∧
-        ∀ x, N.contraction x = if c.eval I x 0 then 1 else 0 := by
-  obtain ⟨V, E, hV, hE, hd, N, ht, hv, _, hc⟩ :=
+        ∀ x, N.contraction x = if c.eval I x 0 then 1 else 0 :=
+  let ⟨V, E, hV, hE, hd, N, ht, hv, _, hc⟩ :=
     exists_trivalent_openBitNetwork_indicators c I R hfan
-  exact ⟨V, E, hV, hE, hd, N, ht, hv, hc⟩
+  ⟨V, E, hV, hE, hd, N, ht, hv, hc⟩
 
 end Acceptance
 

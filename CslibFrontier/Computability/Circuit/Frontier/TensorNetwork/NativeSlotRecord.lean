@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeS
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.ExactNotation
+import CslibFrontier.Tactic.Fits
 
 /-!
 # A physical record for every arc of the shrinking child
@@ -86,10 +87,10 @@ private def prepared (z : Data 28) : Data 28 :=
   (u.set sReg (z.regs part)).set zero 0
 
 private theorem prep_exec (w : ℕ) (z : Data 28) : ExecWithin w prep z (prepared z) 4 := by
-  obtain ⟨y, run, eq⟩ : ∃ y, ExecWithin w prep z y 4 ∧ y = prepared z := by
+  obtain ⟨y, run, rfl⟩ : ∃ y, ExecWithin w prep z y 4 ∧ y = prepared z := by
     wram_exec [prep, prepared]
     rfl
-  exact eq ▸ run
+  exact run
 
 /-- Every scratch row yields its six words and frames the whole input memory. The width
 and cut inputs are the physical eight-column width tape and the public layout count table. -/
@@ -108,8 +109,6 @@ theorem exec {w wb tb : ℕ} (a : Slot) (x : Data 28) :
       ∀ c, y.regs (output c) = fields step term.width a c := by
   intro per key base rowAt limitAt strideAt gapAt baseAt wbAt tbAt layAt rows counts
     keyFit perFit tableFit widthSpace wordFit
-  have eight := tableFit.of_le (Nat.le_add_left 8 base)
-  have one := eight.of_le (by decide : 1 ≤ 8)
   let f := fields step term.width a
   have decoded : ∃ z, ExecWithin w NativeSlotDecode.code (x.comap lo) z 60 ∧ z.mem = x.mem ∧
       z.regs NativeSlotDecode.padding = f 0 ∧ z.regs NativeSlotDecode.owner = f 1 ∧
@@ -128,73 +127,52 @@ theorem exec {w wb tb : ℕ} (a : Slot) (x : Data 28) :
       change key = M * per + (step.slotPositionNumber v).val * gap + s.val at pos
       obtain ⟨z, run, mem, kd, own, cl, sub⟩ := NativeSlotDecode.padding_exec
         (step.slotPositionNumber v).val s (x.comap lo) (rowAt.trans pos) limitAt gapAt
-        (pos ▸ keyFit) one
+        (pos ▸ keyFit) (by fits)
       exact ⟨z, run.mono (by decide), mem, kd, own, cl, sub⟩
   obtain ⟨z, scan, ⟨mem, kd, own, cl, sub⟩, frame⟩ :=
     ExecWithin.rename_post (Fin.castAdd_injective 13 15) decoded
-  change z.mem = x.mem at mem
-  change z.regs kind = f 0 at kd
-  change z.regs owner = f 1 at own
-  change z.regs col = f 2 at cl
-  change z.regs part = f 3 at sub
   have stable (i : Fin 28) (h : 13 ≤ i.val) : z.regs i = x.regs i :=
-    frame i (fun t eq => by have ht := congrArg Fin.val eq; change t.val = i.val at ht; omega)
+    frame i fun t eq => absurd (show t.val = i.val from congrArg Fin.val eq) (by omega)
   let u := prepared z
-  have start := scan.seq (prep_exec w z)
-  change ExecWithin w _ x u _ at start
-  have back (k : Fin 28) (h : k.val < 13) : ∀ t : Fin 15, hi t ≠ k := by
-    intro t eq; have ht := congrArg Fin.val eq; change 13 + t.val = k.val at ht; omega
+  have back (k : Fin 28) (h : k.val < 13) (t : Fin 15) : hi t ≠ k :=
+    fun eq => absurd (show 13 + t.val = k.val from congrArg Fin.val eq) (by omega)
   rcases a with ⟨e, m, s⟩ | ⟨v, s⟩
   · obtain ⟨c, rfl⟩ := supplyOrder.surjective e
     obtain ⟨i, rfl⟩ := step.motifAt.surjective m
-    have I : z.regs owner = i.val := by simpa [f, fields] using own
-    have C : z.regs col = c.val := by simpa [f, fields] using cl
     have hit : (Cond.eq kind zero).Holds u := kd
-    have rowRoom := widthSpace.of_le (show wb + (i.val * 8 + c.val) ≤ wb + M * 8 by
-      have := i.isLt; have := c.isLt; omega)
-    have countRoom := tableFit.of_le (show tb + (step.layout.toNat * 8 + c.val) ≤ base + 8 by
-      dsimp [base]; have := c.isLt; omega)
-    have countFit := perFit.of_le (Finset.single_le_sum (fun a _ => Nat.zero_le (cols a))
-      (Finset.mem_univ c))
-    have atRow := (congrFun mem _).trans (rows i c)
     have atCount := (congrFun mem _).trans (counts c)
     rw [show base + c.val = tb + (step.layout.toNat * 8 + c.val) by dsimp [base]; omega] at atCount
+    have hiLt := i.isLt
+    have hcLt := c.isLt
     have cuts := NativeSupplyCut.exec step N term i c s (u.comap hi)
-      ((stable 13 (by decide)).trans wbAt) I C ((stable 16 (by decide)).trans tbAt)
-      ((stable 17 (by decide)).trans layAt) sub atRow atCount rowRoom countRoom (wordFit _ _)
-      countFit eight
+      ((stable 13 (by decide)).trans wbAt)
+      (show z.regs owner = i.val by simpa [f, fields] using (show z.regs owner = f 1 from own))
+      (show z.regs col = c.val by simpa [f, fields] using (show z.regs col = f 2 from cl))
+      ((stable 16 (by decide)).trans tbAt)
+      ((stable 17 (by decide)).trans layAt) sub ((congrFun mem _).trans (rows i c)) atCount
+      (by fits) (by fits) (wordFit _ _)
+      (perFit.of_le (Finset.single_le_sum (fun a _ => Nat.zero_le (cols a)) (Finset.mem_univ c)))
+      (by fits)
     obtain ⟨y, run, ⟨same, offEq, widthEq⟩, low⟩ :=
       ExecWithin.rename_post (Fin.natAdd_injective 15 13) cuts
-    have sameKind := low kind (back _ (by decide))
-    have sameOwn := low owner (back _ (by decide))
-    have sameCol := low col (back _ (by decide))
-    have samePart := low part (back _ (by decide))
     have both := scan.seq ((prep_exec w z).seq (run.branch_pos (neg := empty) hit))
-    refine ⟨y, both.mono (by decide), same.trans mem, ?_⟩
-    intro b
+    refine ⟨y, both.mono (by decide), same.trans mem, fun b => ?_⟩
     fin_cases b
-    · exact sameKind.trans kd
-    · exact sameOwn.trans own
-    · exact sameCol.trans cl
-    · exact samePart.trans sub
+    · exact (low kind (back _ (by decide))).trans kd
+    · exact (low owner (back _ (by decide))).trans own
+    · exact (low col (back _ (by decide))).trans cl
+    · exact (low part (back _ (by decide))).trans sub
     · exact offEq.trans (pieceStart_eq_sum _ _ s).symm
     · exact widthEq.trans (fields_width step N term _).symm
   · have miss : ¬(Cond.eq kind zero).Holds u := by
-      change ¬ z.regs kind = 0
-      change z.regs kind = 1 at kd
-      omega
+      change z.regs kind ≠ 0
+      rw [show z.regs kind = 1 from kd]
+      decide
     obtain ⟨y, run, same, kept⟩ : ∃ y, ExecWithin w empty u y 2 ∧ y.mem = u.mem ∧
         ∀ b, y.regs (output b) = fields step term.width (.inr (v, s)) b := by
       wram_exec [empty]
-      refine ⟨rfl, ?_⟩
-      intro b
-      fin_cases b
-      · exact kd
-      · exact own
-      · exact cl
-      · exact sub
-      · rfl
-      · rfl
+      refine ⟨rfl, fun b => ?_⟩
+      fin_cases b <;> first | exact kd | exact own | exact cl | exact sub | rfl
     have both := scan.seq ((prep_exec w z).seq
       (run.branch_neg (pos := NativeSupplyCut.code.rename hi) miss))
     exact ⟨y, both.mono (by decide), same.trans mem, kept⟩

@@ -72,23 +72,23 @@ theorem localEnds_word (t : Fin 2) (j k : Fin n)
       else ⟨_, destinationSegment (P.arrival (P.base.symm v)) (P.width (P.base.symm v))
         inc j⟩ := by
   obtain ⟨l, hl⟩ := l
-  fin_cases l
-  · change j = v.2 at hl; subst hl
-    by_cases ht : t = 0
-    · subst ht
-      simp only [Fin.isValue, blockWidth, ↓dreduceIte, localEnds, Fin.zero_eta, ↓reduceDIte,
-        ↓reduceIte, Sigma.mk.injEq, heq_eq_eq, true_and]; rfl
-    · simp only [blockWidth, Fin.isValue, ht, localEnds, Fin.zero_eta, ↓reduceDIte, ↓reduceIte,
-        Sigma.mk.injEq, true_and]
-      exact mpr_heq _ _
-  · change k = v.2 at hl; subst hl
-    by_cases ht : t = 0
-    · subst ht
-      simp only [Fin.isValue, blockWidth, ↓dreduceIte, localEnds, Fin.mk_one, one_ne_zero,
-        ↓reduceDIte, ↓reduceIte, Sigma.mk.injEq, Prod.mk.eta, heq_eq_eq, true_and]; rfl
-    · simp only [blockWidth, Fin.isValue, ht, localEnds, Fin.mk_one, one_ne_zero, ↓reduceDIte,
-        ↓reduceIte, Sigma.mk.injEq, Prod.mk.eta, true_and]
-      exact mpr_heq _ _
+  fin_cases l <;> fin_cases t
+  · change j = v.2 at hl
+    subst hl
+    rfl
+  · change j = v.2 at hl
+    subst hl
+    simp only [blockWidth, localEnds, Fin.isValue, Fin.zero_eta, Fin.mk_one, one_ne_zero,
+      ↓reduceDIte, ↓reduceIte, Sigma.mk.injEq, true_and]
+    exact mpr_heq _ _
+  · change k = v.2 at hl
+    subst hl
+    rfl
+  · change k = v.2 at hl
+    subst hl
+    simp only [blockWidth, localEnds, Fin.isValue, Fin.mk_one, one_ne_zero,
+      ↓reduceDIte, ↓reduceIte, Sigma.mk.injEq, Prod.mk.eta, true_and]
+    exact mpr_heq _ _
 
 end PortRefresh.BundlePlan
 
@@ -203,7 +203,8 @@ theorem readAll_halfPiece (side : Fin 2) (k : Fin (2 ^ p)) (recv : List Bool) :
       (List.ofFn ((sliceFields (inHalfWidth L N ports hn nl slots v)).symm z.2))
       (Packing.offset (inHalfWidth L N ports hn nl slots v) id k)
       (inHalfWidth L N ports hn nl slots v k)
-    rw [List.length_ofFn] at split; rw [split]
+    rw [List.length_ofFn] at split
+    rw [split]
     exact drop_take_ofFn_sliceFields_symm_block _ _ k
 
 end Hidden
@@ -258,10 +259,8 @@ private theorem word_piCongrLeft' {A B : Type} (e : A ≃ B) (S : A → ℕ)
     (⟨S a, (Equiv.piCongrLeft' (fun a => BitString (S a)) e).symm f a⟩ : PreparedWord) =
       ⟨S (e.symm (e a)), f (e a)⟩ := by
   rw [Equiv.piCongrLeft'_symm_apply]
-  have key : ∀ (b : A) (h : b = a) (w : BitString (S b)),
-      (⟨S a, h ▸ w⟩ : PreparedWord) = ⟨S b, w⟩ := by
-    rintro _ rfl w
-    rfl
+  have key (b : A) (h : b = a) (w : BitString (S b)) :
+      (⟨S a, h ▸ w⟩ : PreparedWord) = ⟨S b, w⟩ := by subst h; rfl
   exact key _ _ _
 
 /-- A physical slot read through the numbering is the word of its numbered dart. -/
@@ -356,17 +355,16 @@ theorem readAll_tiePiece (q : TieEnd (finProdFinEquiv.symm v.1).2) :
   obtain ⟨⟨t, j, k⟩, l⟩ := q
   have word := (P).localEnds_word (here) z (args bits).out (args bits).inc t j k l
   dsimp only [tiePiece]
-  by_cases hl : l.val = 0 <;> by_cases ht : t = 0
-  · rw [ite_eq_left hl, ite_eq_left ht] at word ⊢
-    rw [readAll_halfPiece, ite_eq_left rfl]; exact (ShrinkVertexStep.ofFn_snd_of_eq word).symm
-  · rw [ite_eq_left hl, ite_eq_right ht] at word ⊢
-    rw [readAll_halfPiece, ite_eq_right (by decide)]
+  obtain ⟨l, hl⟩ := l
+  fin_cases l <;> fin_cases t <;>
+    simp only [Fin.zero_eta, Fin.mk_one, Fin.isValue, ↓reduceIte, one_ne_zero] at word ⊢
+  · rw [readAll_halfPiece, ite_eq_left rfl]
     exact (ShrinkVertexStep.ofFn_snd_of_eq word).symm
-  · rw [ite_eq_right hl, ite_eq_left ht] at word ⊢
-    exact (readAll_outSegment L N ports hn nl slots v term bits z j).trans
+  · rw [readAll_halfPiece, ite_eq_right (by decide)]
+    exact (ShrinkVertexStep.ofFn_snd_of_eq word).symm
+  · exact (readAll_outSegment L N ports hn nl slots v term bits z j).trans
       (ShrinkVertexStep.ofFn_snd_of_eq word).symm
-  · rw [ite_eq_right hl, ite_eq_right ht] at word ⊢
-    exact (readAll_incSegment L N ports hn nl slots v term bits z j).trans
+  · exact (readAll_incSegment L N ports hn nl slots v term bits z j).trans
       (ShrinkVertexStep.ofFn_snd_of_eq word).symm
 
 
@@ -414,31 +412,18 @@ theorem read_recordPieces (key : Records (ports := ports) (pad := pad) v) :
   | .localMap => rfl
   | .bundle side =>
     rw [recordPieces, readAll_single _ _ _ rfl, readAll_recvPiece]
-    by_cases hs : side = 0
-    · subst hs
-      exact ShrinkVertexStep.ofFn_snd_of_eq ((word_out L N ports hn nl slots v term bits).symm.trans
+    fin_cases side
+    · exact ShrinkVertexStep.ofFn_snd_of_eq ((word_out L N ports hn nl slots v term bits).symm.trans
         (sourceWord_of_prepare L N ports hn nl slots v term bits z rfl).symm)
-    · rw [ite_eq_right hs]
-      exact ShrinkVertexStep.ofFn_snd_of_eq ((word_inc L N ports hn nl slots v term bits).symm.trans
-        (sourceWord_of_prepare L N ports hn nl slots v term bits z
-          (by change (if side = 0 then _ else _) = _; rw [ite_eq_right hs])).symm)
+    · exact ShrinkVertexStep.ofFn_snd_of_eq ((word_inc L N ports hn nl slots v term bits).symm.trans
+        (sourceWord_of_prepare L N ports hn nl slots v term bits z rfl).symm)
   | .half side k =>
     rw [recordPieces, readAll_single _ _ _ (resolve_halfPiece L N ports hn nl slots v _ side k),
       readAll_halfPiece]
-    by_cases hs : side = 0
-    · subst hs; rfl
-    · rw [ite_eq_right hs]
-      exact ShrinkVertexStep.ofFn_snd_of_eq (sourceWord_of_prepare (key := .half side k)
-        (w := ⟨_, z.2 k⟩) L N ports hn nl slots v term bits z
-        (by change (if side = 0 then _ else _) = _; rw [ite_eq_right hs])).symm
+    fin_cases side <;> rfl
   | .restored side slot =>
     rw [recordPieces, readAll_single _ _ _ rfl, readAll_recvPiece]
-    by_cases hs : side = 0
-    · subst hs; rfl
-    · rw [ite_eq_right hs]
-      exact ShrinkVertexStep.ofFn_snd_of_eq (sourceWord_of_prepare (key := .restored side slot)
-        (w := ⟨_, bits ((next).halfArc v (.inr (slots slot)))⟩) L N ports hn nl slots v term bits z
-        (by change (if side = 0 then _ else _) = _; rw [ite_eq_right hs]; rfl)).symm
+    fin_cases side <;> rfl
   | .tie e l =>
     rw [recordPieces, readAll_single _ _ _ (resolve_tiePiece L N ports hn nl slots v term _ ⟨e, l⟩),
       readAll_tiePiece]

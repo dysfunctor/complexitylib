@@ -15,6 +15,7 @@ import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefr
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.PreservesMask
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Write the old-width rows for native refresh admission
@@ -88,25 +89,16 @@ private theorem emit {w p r target j q d bit width : ℕ} (x : Data 19)
   let row := reg * 2 + bit
   let col := row * P + b
   have endEq : col * P + l = q := eq
-  have cap : Fits w q := room.of_le (Nat.le_add_left ..)
   have colP : col * P ≤ q := (Nat.le_add_right ..).trans_eq endEq
   have colLe : col ≤ q := (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)).trans colP
   have rowP : row * P ≤ q := (Nat.le_add_right ..).trans colLe
   have rowLe : row ≤ q := (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)).trans rowP
   have reg2 : reg * 2 ≤ q := (Nat.le_add_right ..).trans rowLe
   have regLe : reg ≤ q := (Nat.le_mul_of_pos_right _ Nat.two_pos).trans reg2
-  have vS := cap.of_le ((Nat.le_add_right (v * S) g).trans regLe)
-  have fr := cap.of_le regLe
-  have f2 := cap.of_le reg2
-  have rr := cap.of_le rowLe
-  have rp := cap.of_le rowP
-  have cl := cap.of_le colLe
-  have cp := cap.of_le colP
-  have dp := wordFit.of_le (Nat.div_le_self d P)
-  have ds := dp.of_le (Nat.div_le_self (d / P) S)
-  have dv := ds.of_le (Nat.div_le_self (d / P / S) P)
-  wram_exec [writeTie, hp, hs, hd, h₂, h₁, hv, hw, hb, hj, vS, fr, f2, rr, rp, cl, cp, dp, ds, dv,
-    endEq, room, inc, v, S, P, g, l, b, reg, row, col]
+  have dpLe := Nat.div_le_self d P
+  have dsLe := Nat.div_le_self (d / P) S
+  have dvLe := Nat.div_le_self (d / P / S) P
+  wram_exec [writeTie, hp, hs, hd, h₂, h₁, hv, hw, hb, hj, endEq, v, S, P, g, l, b, reg, row, col]
   exact ⟨rfl, rfl⟩
 
 variable {n p r : ℕ} {K : Type}
@@ -144,39 +136,34 @@ theorem exec (L : Level n (2 ^ p) (p + r)) (N : L.Network K) (widthBase routeBas
         simpa only [selected, num, bit] using
           (demandPermutation_read L i (fun d => mem (routeBase + d)) routeAt).symm
       have arg (k : Fin 19) (hk : 0 < k.val ∧ k.val < 10 := by decide) := layout k hk
-      have ha : x.regs arcs = A := arg arcs
-      have wi : x.regs widths = widthBase := arg widths
-      have ro : x.regs routes = routeBase := arg routes
-      have oneAt : x.regs one = 1 := arg one
-      have selectedFit : Fits w selected := by
-        have fit (d : Arc n (2 ^ p) (p + r)) : Fits w (ord d).val :=
-          room.of_le ((ord d).isLt.le.trans (by omega))
-        dsimp only [selected]
-        split
-        · exact fit e
-        · rw [show mem (routeBase + a) = (ord (L.route e)).val from routeAt e]
-          exact fit _
       have q := (ord e).isLt
       have wlow : widthBase + a < target := by change a < A at q; omega
       have rlow : routeBase + a < target := by change a < A at q; omega
-      have wf := room.of_le (wlow.le.trans (Nat.le_add_right ..))
-      have rf := room.of_le (rlow.le.trans (Nat.le_add_right ..))
-      have get := (before _ wlow).trans (widthAt e)
-      have link := before _ rlow
+      have selectedFit : Fits w selected := by
+        dsimp only [selected]
+        split
+        · fits
+        · have := (ord (L.route e)).isLt
+          rw [show mem (routeBase + a) = (ord (L.route e)).val from routeAt e]
+          fits
       obtain ⟨z, read, s, b, wordAt, old⟩ : ∃ z, ExecWithin w readSource x z 8 ∧
           z.mem = x.mem ∧ z.regs side = t.val ∧ z.regs word = selected ∧
           z.regs val = value i := by
-        wram_exec [readSource, cur, ha, wi, ro, oneAt, ← num, ← bit, get, wf, rf, link]
+        wram_exec [readSource, cur, show x.regs arcs = A from arg arcs,
+          show x.regs widths = widthBase from arg widths,
+          show x.regs routes = routeBase from arg routes,
+          show x.regs one = 1 from arg one, ← num, ← bit,
+          (before _ wlow).trans (widthAt e), before _ rlow]
         · exact ⟨rfl, rfl, (ite_eq_left (Nat.lt_one_iff.mp hc)).symm, rfl⟩
         · exact ⟨rfl, rfl, (ite_eq_right (mt Nat.lt_one_iff.mpr hc)).symm, rfl⟩
       have rc (k : Fin 19) (hk : k.val < 10 := by decide) : z.regs k = x.regs k :=
         read.regs_eq (Code.preserves_of_preservesAllPred (P := fun l => l.val < 10)
           (by decide) k hk)
-      obtain ⟨u, wr, inc, updated⟩ := emit z ((rc ports).trans (arg ports))
+      obtain ⟨u, wr, inc, updated⟩ := emit (w := w) z ((rc ports).trans (arg ports))
         ((rc lanes).trans (arg lanes)) ((rc dest).trans (arg dest)) ((rc two).trans (arg two))
-        ((rc one).trans oneAt) old wordAt b ((rc idx).trans cur) cell
-        (room.of_le (Nat.add_le_add_left (perm i).isLt.le target))
-        selectedFit (room.of_le (Nat.le_trans (Nat.succ_le_of_lt i.isLt) (Nat.le_add_left ..)))
+        ((rc one).trans (arg one)) old wordAt b ((rc idx).trans cur) cell
+        (room.of_le (Nat.add_le_add_left (perm i).isLt.le target)) selectedFit
+        (room.of_le (i.isLt.trans_le (Nat.le_add_left ..)))
       have full := read.seq wr
       exact ⟨u, full, inc, fun k hk => (full.regs_eq (Code.preserves_of_preservesAllPred
         (P := fun l => 0 < l.val ∧ l.val < 10) (by decide) k hk)).trans (layout k hk),

@@ -1933,7 +1933,8 @@ theorem argPrevBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun x s st _ hok => by
         cases st with
         | ret => exact hok.ret_step
-        | call => exact argStateOk.call_step (by dsimp only [U]; omega) (by dsimp only [B]; omega) hok
+        | call =>
+          exact argStateOk.call_step (by dsimp only [U]; omega) (by dsimp only [B]; omega) hok
         | balCall =>
           exact argStateOk.balCall_step (by dsimp only [U]; omega) (by dsimp only [B]; omega) hok)
       (size := fun x =>

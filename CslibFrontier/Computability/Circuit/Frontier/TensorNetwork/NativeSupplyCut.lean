@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeW
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPieceOffsets
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Reading a retained child's width and its cut in the parent supply field
@@ -85,14 +86,9 @@ theorem exec {K : Type} [CommSemiring K] {n j r out w wb tb : ℕ}
   have pos : 0 < count := s.pos
   have identity : count * a + b = total := Nat.div_add_mod total count
   have product := Nat.mul_le_mul_right a hi.le
-  have mult := fits.of_le (show s.val * a ≤ total by omega)
-  have per := fits.of_le (Nat.div_le_self total count)
-  have rem := fits.of_le (Nat.mod_le total count)
-  have small := eight.of_le (by decide : 1 ≤ 8)
-  have ab := rowSpace.of_le (show i.val * 8 + c.val ≤ _ by omega)
-  have ai := rowSpace.of_le (show i.val * 8 ≤ _ by omega)
-  have cb := tableSpace.of_le (show step.layout.toNat * 8 + c.val ≤ _ by omega)
-  have ci := tableSpace.of_le (show step.layout.toNat * 8 ≤ _ by omega)
+  have _ := Nat.div_le_self total count
+  have _ := Nat.mod_le total count
+  have _ := Nat.le_mul_of_pos_left a pos
   have numbered : (step.outputNumbering.network term.network).width
       (step.outputNumbering.edges slot) = balancedBlockSize total count s := by
     change term.network.width
@@ -100,23 +96,12 @@ theorem exec {K : Type} [CommSemiring K] {n j r out w wb tb : ℕ}
     rw [Equiv.symm_apply_apply]
     rfl
   rw [numbered, ← pieceStart_eq_sum]
-  by_cases lt : s.val < b
-  · have plus := fits.of_le (show a + 1 ≤ total by have := Nat.le_mul_of_pos_left a pos; omega)
-    have off := fits.of_le (show s.val * a + s.val ≤ total by omega)
-    apply WP.exists_execWithin
-    wram_exec [code, rb, ri, rc, rt, rl, rs, row, allocation, rowSpace, tableSpace, fits,
-      countFits, eight, small, ab, ai, cb, ci, per, rem, mult, plus, off, lt, total, a, b]
-    refine ⟨rfl, ?_, ?_⟩
-    · exact congrArg (_ + ·) (min_eq_left lt.le).symm
-    · change a + 1 = a + if s.val < b then 1 else 0
-      rw [ite_eq_left lt]
-  · have off := fits.of_le (show s.val * a + b ≤ total by omega)
-    apply WP.exists_execWithin
-    wram_exec [code, rb, ri, rc, rt, rl, rs, row, allocation, rowSpace, tableSpace, fits,
-      countFits, eight, small, ab, ai, cb, ci, per, rem, mult, off, lt, total, a, b]
-    refine ⟨rfl, ?_, ?_⟩
-    · exact congrArg (_ + ·) (min_eq_right (Nat.le_of_not_gt lt)).symm
-    · change a = a + if s.val < b then 1 else 0
-      rw [ite_eq_right lt, Nat.add_zero]
+  wram_exec [code, rb, ri, rc, rt, rl, rs, row, allocation, total, a, b]
+  · refine ⟨rfl, congrArg (_ + ·) (min_eq_left hc.le).symm, ?_⟩
+    change a + 1 = a + if s.val < b then 1 else 0
+    rw [ite_eq_left hc]
+  · refine ⟨rfl, congrArg (_ + ·) (min_eq_right (Nat.le_of_not_gt hc)).symm, ?_⟩
+    change a = a + if s.val < b then 1 else 0
+    rw [ite_eq_right hc, Nat.add_zero]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep.NativeSupplyCut

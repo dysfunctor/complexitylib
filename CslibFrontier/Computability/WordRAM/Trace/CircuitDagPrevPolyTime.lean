@@ -863,7 +863,8 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
           have hd := hch d (by simp [DagNode.children])
           by_cases hkA : k ≤ K.arity c
           · simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, ite_eq_left hkA]
-            exact tail_step (by simp [predMachineStep, par, ite_eq_right hbase, hx, ite_eq_left hkA])
+            exact tail_step
+              (by simp [predMachineStep, par, ite_eq_right hbase, hx, ite_eq_left hkA])
               (ih c steps target lo hi k frames (by omega) (Or.inr hc) hStIn)
           · set Ac := K.arity c
             set fr := if Ac = 0 then PredFrame.shift 0 else .fallback Ac f c steps target lo hi Ac
@@ -878,7 +879,8 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
           have hb := hch bNode (by simp [DagNode.children])
           by_cases hkA : k ≤ K.arity a ∨ hi ≤ n
           · simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, ite_eq_left hkA]
-            exact tail_step (by simp [predMachineStep, par, ite_eq_right hbase, hx, ite_eq_left hkA])
+            exact tail_step
+              (by simp [predMachineStep, par, ite_eq_right hbase, hx, ite_eq_left hkA])
               (ih a steps target lo (min hi n) (min k (K.arity a)) frames
                 (by omega) (Or.inr ha) hStIn)
           · set Aa := K.arity a
@@ -896,7 +898,8 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
           have hd := hch d (by simp [DagNode.children])
           by_cases hkA : k ≤ K.arity c ∨ AG.getD c false = true
           · simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, ite_eq_left hkA]
-            exact tail_step (by simp [predMachineStep, par, ite_eq_right hbase, hx, ite_eq_left hkA])
+            exact tail_step
+              (by simp [predMachineStep, par, ite_eq_right hbase, hx, ite_eq_left hkA])
               (ih c steps target lo hi (min k (K.arity c)) frames (by omega) (Or.inr hc) hStIn)
           · set Ac := K.arity c
             set sup := D.childSupportImage K c lo hi

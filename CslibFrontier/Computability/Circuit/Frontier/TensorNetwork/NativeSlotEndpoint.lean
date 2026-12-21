@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryS
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePlacementOwner
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.PreservesMask
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Native endpoint lookup on the emitted six-word child slot records
@@ -98,26 +99,19 @@ private theorem pad_exec {w V tagsN lanesN word : ℕ} (outgoing : Bool) (x : Da
     let s := word % lanesN
     have hp : p < V * tagsN := (Nat.div_lt_iff_lt_mul hl).mpr valid
     have hg : g < V := (Nat.div_lt_iff_lt_mul ht).mpr hp
-    have htag : t < tagsN := Nat.mod_lt _ ht
-    have hs : s < lanesN := Nat.mod_lt _ hl
     have hb : g * tagsN + t < V * tagsN := by
-      simpa only [Nat.mul_comm tagsN] using Nat.mul_add_lt_mul_of_lt_of_lt hg htag
+      simpa only [Nat.mul_comm tagsN] using Nat.mul_add_lt_mul_of_lt_of_lt hg (Nat.mod_lt _ ht)
     have full : (g * tagsN + t) * lanesN + s < V * tagsN * lanesN := by
-      simpa only [Nat.mul_comm lanesN] using Nat.mul_add_lt_mul_of_lt_of_lt hb hs
+      simpa only [Nat.mul_comm lanesN] using Nat.mul_add_lt_mul_of_lt_of_lt hb (Nat.mod_lt _ hl)
     have scale := Nat.le_mul_of_pos_right (V * tagsN) hl
-    have pf := wordFit.of_le (Nat.div_le_self word lanesN)
-    have gf := pf.of_le (Nat.div_le_self p tagsN)
-    have inc := space.of_le (hp.trans_le scale)
-    have sf := wordFit.of_le (Nat.mod_le word lanesN)
-    have tf := inc.of_le (Nat.mod_le (p + 1) tagsN)
-    have baseFit := space.of_le ((Nat.le_add_right (g * tagsN) t).trans (hb.le.trans scale))
-    have packFit := space.of_le (hb.le.trans scale)
-    have prodFit := space.of_le ((Nat.le_add_right _ s).trans full.le)
-    have finalFit := space.of_le full.le
+    have pLe := Nat.div_le_self word lanesN
+    have gLe := Nat.div_le_self p tagsN
+    have sLe := Nat.mod_le word lanesN
+    have tLe := Nat.mod_le (p + 1) tagsN
     simp only [pad, Bool.false_eq_true, ↓reduceIte]
-    wram_exec [read, rl, rt, ro, ht, hl, pf, gf, sf, inc, tf, baseFit, packFit, prodFit,
-      finalFit, p, t, g, s]
-    exact ⟨rfl, rfl⟩
+    wram_exec [read, rl, rt, ro, ht, hl, p, t, g, s]
+    · exact ⟨rfl, rfl⟩
+    all_goals fits
 
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
     {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (T : Tables) (step : ShrinkVertexStep A B)
@@ -144,16 +138,12 @@ theorem exec {w limit descriptors rowBase : ℕ} (outgoing : Bool)
         step.layout outgoing a)).val := by
   let f := NativeSlotRecord.fields step width a
   have flagRead : x.mem rowBase = f 0 := by simpa only [Fin.val_zero, Nat.add_zero] using stored 0
-  have ownRead : x.mem (rowBase + 1) = f 1 := stored 1
-  have colRead : x.mem (rowBase + 2) = f 2 := stored 2
-  have unit := rowSpace.of_le (show 1 ≤ rowBase + 6 by omega)
-  have twoFit := rowSpace.of_le (show 2 ≤ rowBase + 6 by omega)
   obtain ⟨z, initRun, zm, flag, own, z0, z1⟩ : ∃ z, ExecWithin w start x z 5 ∧
       z.mem = x.mem ∧ z.regs kind = f 0 ∧ z.regs owner = f 1 ∧ z.regs zero = 0 ∧
       z.regs one = 1 := by
-    have ptrFit := rowSpace.of_le (show rowBase + 1 ≤ rowBase + 6 by omega)
-    wram_exec [start, rs, ptrFit, unit, flagRead, ownRead]
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    wram_exec [start, rs, flagRead, stored 1]
+    · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    all_goals fits
   have stable (k : Fin 33) (hk : k.val ≤ 19 ∨ k = slotPtr) : z.regs k = x.regs k :=
     initRun.regs_eq (Code.preserves_of_preservesAllPred (P := fun k => k.val ≤ 19 ∨ k = slotPtr)
       (by decide) k hk)
@@ -163,62 +153,50 @@ theorem exec {w limit descriptors rowBase : ℕ} (outgoing : Bool)
     let i := step.motifAt.symm m
     let p := descriptors + i.val * 4
     have atCol : z.mem (rowBase + 2) = c.val := (congrFun zm _).trans (by
-      simpa [f, NativeSlotRecord.fields] using colRead)
-    have atOwner : z.regs owner = i.val := own
-    have pFit := descSpace.of_le (show p + 2 ≤ descriptors + M * 4 by
-      dsimp [p]; have := i.isLt; omega)
-    have mulFit := pFit.of_le (show i.val * 4 ≤ p + 2 by dsimp [p]; omega)
+      simpa [f, NativeSlotRecord.fields] using stored 2)
+    have hiLt := i.isLt
+    have pFit : Fits w (p + 2) := by fits
     obtain ⟨b, prep, bm, pc, vc, t3⟩ : ∃ b, ExecWithin w retained z b 7 ∧ b.mem = z.mem ∧
         b.regs desc = p ∧ b.regs col = c.val % 4 ∧ b.regs three = 3 := by
-      have ptrFit := rowSpace.of_le (show rowBase + 2 ≤ rowBase + 6 by omega)
-      have modFit := rowSpace.of_le (show c.val % 4 ≤ rowBase + 6 by omega)
       wram_exec [retained, (stable slotPtr (.inr rfl)).trans rs,
         (stable two (.inl (by decide))).trans r2,
-        (stable desc (.inl (by decide))).trans rd, atOwner, atCol, mulFit, ptrFit, modFit,
-        pFit.of_le (Nat.le_add_right ..), rowSpace.of_le (show 4 ≤ rowBase + 6 by omega),
-        rowSpace.of_le (show 3 ≤ rowBase + 6 by omega)]
-      exact ⟨rfl, rfl, rfl, rfl⟩
+        (stable desc (.inl (by decide))).trans rd, own, atCol, p]
+      · exact ⟨rfl, rfl, rfl, rfl⟩
+      all_goals fits
     have held (k : Fin 33) (hk : k.val < 18 ∨ k = zero) : b.regs k = z.regs k :=
       prep.regs_eq (Code.preserves_of_preservesAllPred
         (P := fun k => k.val < 18 ∨ k = zero) (by decide) k hk)
     obtain ⟨u, roles, um, rr⟩ := label_exec outgoing c b vc
       ((held two (.inl (by decide))).trans ((stable two (.inl (by decide))).trans r2))
-      ((held zero (.inr rfl)).trans z0) t3 twoFit
+      ((held zero (.inr rfl)).trans z0) t3 (by fits)
     have keep (k : Fin 33) (hk : k ≠ role) : u.regs k = b.regs k :=
       roles.regs_eq (Code.preserves_of_preservesAllPred (P := fun k => k ≠ role)
         (by cases outgoing <;> decide) k hk)
     have memory : u.mem = x.mem := um.trans (bm.trans zm)
-    have ready' : NativeOwner.QueryReady T j r step.layout 0 (u.comap (Fin.castAdd 15)) := by
-      intro h hh
-      have bound : (Fin.castAdd 15 h).val < 18 := h.isLt
-      apply (keep _ (fun he => by
-        have := congrArg Fin.val he; change h.val = 19 at this; omega)).trans
-      exact (held _ (.inl bound)).trans ((stable _ (.inl (by omega))).trans (ready h hh))
+    have ready' : NativeOwner.QueryReady T j r step.layout 0 (u.comap (Fin.castAdd 15)) :=
+      fun h hh => (keep _ (Fin.ne_of_val_ne (by dsimp [role]; omega))).trans
+        ((held _ (.inl h.isLt)).trans ((stable _ (.inl (by omega))).trans (ready h hh)))
     have ident : u.mem (p + 2) = (arcNumber n _ _ (step.motifArc m)).val := by
       rw [memory]
       simpa only [i, Equiv.apply_symm_apply] using motifs i
     obtain ⟨y, inner, mem, addr⟩ := NativeRoleAddress.exec T step u m (retainedRole outgoing c.val)
       ((keep desc (by decide)).trans pc) rr ident ready' alloc (memory.symm ▸ graph) fits pFit
       srcSpace oldSpace childSpace
-    have yes : (Cond.eq kind zero).Holds z := by
-      change z.regs kind = z.regs zero; rw [flag, z0]; rfl
-    have branch := (prep.seq (roles.seq inner)).branch_pos (neg := pad outgoing) yes
-    exact ⟨y, (initRun.seq branch).mono (by decide), mem.trans memory,
-      addr.trans (congrArg (fun v => (step.slotPositionNumber v).val)
+    exact ⟨y, (initRun.seq ((prep.seq (roles.seq inner)).branch_pos (neg := pad outgoing)
+        (by change z.regs kind = z.regs zero; rw [flag, z0]; rfl))).mono (by decide),
+      mem.trans memory, addr.trans (congrArg (fun v => (step.slotPositionNumber v).val)
         (step.retainedEndpoint outgoing c m s)).symm⟩
-  · have rt : z.regs tags = 2 ^ tagBits (2 ^ j) :=
-      (stable _ (.inl (by decide))).trans (ready 9 (by decide))
-    have rl : z.regs lanes = 2 ^ r := (stable _ (.inl (by decide))).trans (ready 10 (by decide))
-    let id := step.slotPositionNumber v
-    obtain ⟨y, run, mem, addr⟩ := pad_exec outgoing z (word := id.val) own rt rl z1
-      (Nat.two_pow_pos _) (Nat.two_pow_pos _) id.isLt childSpace
+  · let id := step.slotPositionNumber v
+    obtain ⟨y, run, mem, addr⟩ := pad_exec outgoing z (word := id.val) own
+      ((stable _ (.inl (by decide))).trans (ready 9 (by decide)))
+      ((stable _ (.inl (by decide))).trans (ready 10 (by decide)))
+      z1 (Nat.two_pow_pos _) (Nat.two_pow_pos _) id.isLt childSpace
     have no : ¬ (Cond.eq kind zero).Holds z := by
       change ¬ z.regs kind = z.regs zero
       change z.regs kind = 1 at flag
       omega
-    have branch := run.branch_neg
-      (pos := .seq retained (.seq (label outgoing) NativeRoleAddress.code)) no
-    exact ⟨y, (initRun.seq branch).mono (by decide), mem.trans zm,
-      addr.trans (step.paddingEndpoint outgoing v s).symm⟩
+    exact ⟨y, (initRun.seq (run.branch_neg
+        (pos := .seq retained (.seq (label outgoing) NativeRoleAddress.code)) no)).mono (by decide),
+      mem.trans zm, addr.trans (step.paddingEndpoint outgoing v s).symm⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeSlotEndpoint

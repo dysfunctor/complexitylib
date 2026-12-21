@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRe
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRetainedOldFactors
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyRelayScan
 import CslibFrontier.Computability.WordRAM.Turing.Overhead
+import CslibFrontier.Tactic.Fits
 
 /-! # The public border bounds pay for the retained original relay checks -/
 
@@ -39,43 +40,14 @@ private theorem relayWords_fit {h low r k w W : ℕ} (pos : Position h)
     Nat.le_mul_of_pos_left _ (by omega : 0 < SlotDirection.cells h low + h)
   have gridLe : 2 ^ low ≤ SlotDirection.cells h low :=
     Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-  have zeroFit := fits_zero W
-  have oneFit : Fits W 1 := room.of_le (by omega)
-  have widthFit : Fits W L.width := room.of_le (widthLe.trans (by omega))
-  have sizeFit : Fits W L.size := room.of_le (gridLe.trans (cellsLe.trans (by omega)))
-  have depthFit : Fits W L.depth := room.of_le (by change h + low ≤ _; omega)
-  have cellsFit : Fits W L.ordinary := room.of_le (cellsLe.trans (by omega))
-  have currentFit : Fits W L.cursor := room.of_le (by change pos.1.val ≤ _; omega)
-  have prevFit : Fits W L.previous := room.of_le (by
-    change ((finRotate _).symm pos.1).val ≤ _
-    omega)
-  have lowFit : Fits W L.low := room.of_le (by change low ≤ _; omega)
-  have portFit : Fits W L.slots := room.of_le (by change port ≤ _; omega)
-  have outFit (b : Bool) : Fits W (L.outBase b) := by
-    apply room.of_le
-    change relayBase + b.toNat * port ≤ _
-    cases b <;> simp only [Bool.toNat_false, Bool.toNat_true, Nat.zero_mul, Nat.one_mul] <;> omega
-  have incFit (b : Bool) : Fits W (L.incBase b) := by
-    apply room.of_le
-    change relayBase + (2 + b.toNat) * port ≤ _
-    cases b <;> simp only [Bool.toNat_false, Bool.toNat_true, Nat.add_zero] <;> omega
   have register (j : Fin 25) : Fits W ((RelayScan.initial L (fun _ => 0)).regs j) := by
-    fin_cases j <;> first
-    | exact zeroFit
-    | exact oneFit
-    | exact widthFit
-    | exact sizeFit
-    | exact depthFit
-    | exact cellsFit
-    | exact currentFit
-    | exact prevFit
-    | exact lowFit
-    | exact portFit
-    | exact outFit _
-    | exact incFit _
+    fin_cases j <;>
+      dsimp [RelayScan.initial, L, RelayScan.physical, relayBase] <;>
+      fits
   constructor
   · rw [relayWords_length]
-    exact room.of_le (by change 25 + 4 * port ≤ 26 + 8 * port + 2 * (h + low); omega)
+    dsimp only [relayBase] at room
+    fits
   · intro word present
     unfold relayWords at present
     rcases List.mem_append.mp present with initial | payload
@@ -83,7 +55,7 @@ private theorem relayWords_fit {h low r k w W : ℕ} (pos : Position h)
       exact register j
     · obtain ⟨i, _, atPort⟩ := List.mem_flatMap.mp payload
       obtain ⟨j, rfl⟩ := List.mem_ofFn.mp atPort
-      cases ports i j <;> first | exact zeroFit | exact oneFit
+      cases ports i j <;> fits
 
 /-- The same public border profile as the original bucket verifier pays for every retained
 relay request, independently of the four port words it receives. -/

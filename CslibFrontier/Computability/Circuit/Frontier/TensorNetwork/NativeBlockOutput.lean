@@ -63,22 +63,21 @@ private theorem tape_bounds (hist : ShrinkVertexHistory port suffix js A Z)
     obtain ⟨term, _, _, grid, head, tail⟩ := matched
     let W := (R + 1) * S.fieldFactor
     have grow : W + 1 ≤ (S.fieldFactor + 1) * (R + 1) := by
-      rw [Nat.succ_mul, Nat.mul_comm S.fieldFactor]
-      exact Nat.add_le_add_left (Nat.succ_pos R) _
+      dsimp only [W]
+      nlinarith
     obtain ⟨surviving, guesses⟩ := ih _ M _ tail W
       (ShrinkVertexStep.selected_output_le step N term grid bounded)
     have later := Nat.mul_le_mul_left ((S.fieldFactor + 1) ^ js.length) grow
     rw [List.length_cons, pow_succ, Nat.mul_assoc]
-    refine ⟨fun e => (surviving e).trans later, fun a => ?_⟩
-    refine Fin.addCases (fun b c => ?_) (fun b c => (guesses b c).trans later) a
-    have eq := head b (supplyOrder c)
-    rw [Equiv.symm_apply_apply] at eq
+    refine ⟨fun e => (surviving e).trans later,
+      Fin.addCases (fun b c => ?_) fun b c => (guesses b c).trans later⟩
     have cap := ShrinkVertexStep.selected_supply_le step N term grid bounded
       (step.motifAt b) (supplyOrder c)
     rw [grid.width_eq] at cap
-    have one := Nat.pow_pos (Nat.succ_pos S.fieldFactor) (n := js.length)
-    have room := ((Nat.le_succ W).trans grow).trans (Nat.le_mul_of_pos_left _ one)
-    exact eq.symm.le.trans ((Nat.le_add_left ..).trans (cap.trans room))
+    have room := ((Nat.le_succ W).trans grow).trans
+      (Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos S.fieldFactor) (n := js.length)))
+    exact (by simpa only [Equiv.symm_apply_apply] using head b (supplyOrder c)).symm.le.trans
+      ((Nat.le_add_left ..).trans (cap.trans room))
 
 /-- Every word of a matching shrinking tape fits the bound propagated along the history. -/
 theorem guessWord_le (hist : ShrinkVertexHistory port suffix js A Z)
@@ -107,11 +106,9 @@ theorem retained_of_frame {K : Type} [Field K] (S : ShrinkGrid K) (port suffix :
     | nil =>
       obtain ⟨term, order, layout, selected, widths, graph, rows, childTapes, same⟩ := retained
       have low := base_before_routes n j (port + suffix) (2 ^ port) c.base
-      exact ⟨term, order, layout, selected.of_frame (fun k hk => frame k
-        (hk.trans_le (low.trans (Nat.le_add_right ..)))), widths,
-        graph.of_frame (fun k hk => frame k
-        (hk.trans_le (low.trans (Nat.le_add_right ..)))), rows.of_tape_frame frame,
-        childTapes.of_frame rfl le_rfl frame, same⟩
+      have prior (k) (hk : k < c.base) := frame k (hk.trans_le (low.trans (Nat.le_add_right ..)))
+      exact ⟨term, order, layout, selected.of_frame prior, widths, graph.of_frame prior,
+        rows.of_tape_frame frame, childTapes.of_frame rfl le_rfl frame, same⟩
   | cons next js ih =>
     intro n j A B Z step after N M c old newMem a frame retained
     cases after with
@@ -119,15 +116,13 @@ theorem retained_of_frame {K : Type} [Field K] (S : ShrinkGrid K) (port suffix :
       let tail := laneBits port suffix js
       let d := advance S c n j next tail
       obtain ⟨_, _, low⟩ := final_layout S port suffix js (n * 2 ^ tagBits (2 ^ j)) next d
-      change d.base ≤ a.routes at low
-      have mid := tapes_before_advance S c n j next tail
       obtain ⟨term, order, layout, selected, widths, graph, rows, childTapes, hist⟩ := retained
-      have head := base_before_routes n j (shrinkBits next (laneBits port suffix js))
-        (2 ^ next) c.base
-      have tapes := mid.trans (low.trans (Nat.le_add_right a.routes a.count))
-      have old := head.trans ((Nat.le_add_right ..).trans tapes)
+      have tapes := (tapes_before_advance S c n j next tail).trans
+        (low.trans (Nat.le_add_right a.routes a.count))
+      have prior (k) (hk : k < c.base) := frame k
+        (hk.trans_le ((base_before_routes n j (shrinkBits next tail) (2 ^ next) c.base).trans
+          ((Nat.le_add_right ..).trans tapes)))
       have keep (k) (hk : k < _) := frame k (hk.trans_le tapes)
-      have prior (k) (hk : k < c.base) := frame k (hk.trans_le old)
       exact ⟨term, order, layout, selected.of_frame prior, widths, graph.of_frame prior,
         rows.of_tape_frame keep, childTapes.of_frame rfl le_rfl keep,
         ih nextStep later _ M d frame hist⟩

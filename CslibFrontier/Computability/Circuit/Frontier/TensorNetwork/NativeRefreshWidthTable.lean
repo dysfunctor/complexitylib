@@ -17,6 +17,7 @@ import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Emit all dense widths of the actual restored term
@@ -120,11 +121,9 @@ theorem readBundle {n p r w src base : ℕ} {mem mem' : ℕ → ℕ}
   rw [Nat.succ_mul, Nat.mul_assoc (n * 2 ^ p), Nat.mul_comm (2 ^ r) (2 ^ p), ← pow_add] at last
   have bound : addr + 2 ^ p ≤ base :=
     (Nat.add_assoc src first _).le.trans ((Nat.add_le_add_left last src).trans before)
-  have endFit := room.of_le bound
-  have addrFit := endFit.of_le (Nat.le_add_right addr _)
-  have firstFit := addrFit.of_le (Nat.le_add_left first _)
-  have rowFit := firstFit.of_le (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos p))
-  refine ⟨rowFit.of_le (Nat.le_add_right ..), rowFit, firstFit, addrFit, endFit, fun k => ?_⟩
+  have rowLe : (finProdFinEquiv a).val * 2 ^ r + (equivFin r g).val ≤ first :=
+    Nat.le_mul_of_pos_right _ (Nat.two_pow_pos p)
+  refine ⟨by fits, by fits, by fits, by fits, by fits, fun k => ?_⟩
   rw [below _ ((Nat.add_lt_add_left k.isLt addr).trans_le bound), ← old, oldDart_word]
   exact congrArg mem (Nat.add_assoc ..)
 
@@ -142,12 +141,10 @@ theorem readTemplate {D : Type} {d restored pad w src base tag : ℕ} {mem mem' 
   intro loc off
   have small := (Nat.add_lt_add_left (NativeWidths.rowIndex port (slots (.inr s))) src).trans_le
     before
-  have addrFit := room.of_le small.le
-  have offFit := addrFit.of_le (Nat.le_add_left off src)
-  have mulFit := offFit.of_le (Nat.le_add_right (port.val * restored) loc)
+  have portLe : port.val ≤ port.val * restored :=
+    Nat.le_mul_of_pos_right _ (Nat.zero_lt_of_lt (slots (.inr s)).isLt)
   refine ⟨fun h => Sum.inr_ne_inl (slots.injective (Fin.ext h)),
-    mulFit.of_le (Nat.le_mul_of_pos_right _ (Nat.zero_lt_of_lt (slots (.inr s)).isLt)),
-    mulFit, offFit, addrFit, (below _ small).trans entry⟩
+    by fits, by fits, by fits, by fits, (below _ small).trans entry⟩
 
 end NativeDartScan
 
@@ -356,14 +353,7 @@ theorem exec {w : ℕ} (edgeNumbers : D ≃ Fin edges) (T : Arrays) (mem : ℕ �
           have headerLt : T.header + (region + region) + 1 < T.width := by
             have : T.header + 2 * (n * h) ≤ T.width := before.header
             omega
-          have rawFit := baseFit.of_le payloadLt.le
-          have headNext := baseFit.of_le headerLt.le
-          have headFit := baseFit.of_le (Nat.lt_of_succ_lt headerLt).le
-          have sumIdx := headFit.of_le (Nat.le_add_left (region + region) T.header)
-          have regFit := sumIdx.of_le (Nat.le_add_right region region)
-          have regMul := regFit.of_le (Nat.le_add_right (v.val * h) ng)
-          have vFit := regMul.of_le (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos r))
-          have idxFit := rawFit.of_le (Nat.le_add_left (region * (d * edges) + key) T.payload)
+          have vLe : v.val ≤ v.val * h := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos r)
           have ⟨aHeader, aPayload, aSpan⟩ : a.regs headers = T.header ∧ a.regs payload = T.payload ∧
               a.regs localSpan = d * edges := ⟨arg headers, arg payload, arg localSpan⟩
           have copyRead : a.mem (T.header + (region + region)) = copies := by
@@ -382,10 +372,7 @@ theorem exec {w : ℕ} (edgeNumbers : D ≃ Fin edges) (T : Arrays) (mem : ℕ �
             wram_exec [localWidth, lookupTag, internalWidth, aSlot, aNode, aSuffix, aD, aOut,
               aZero, aOne, aTable, aH, aHeader, aPayload, aSpan, readPort, readV, off, portFit,
               mulPort, offFit, tmplFit, rawAt, Nat.succ_ne_zero key, region, key,
-              (Nat.two_pow_pos p).ne', vFit, regFit, regMul, sumIdx, headFit, headNext,
-              (idxFit.of_le (Nat.le_add_right ..) : Fits w (region * (d * edges))), idxFit,
-              (idxFit.of_le (Nat.le_add_left ..) : Fits w key), rawFit, copyRead, headerRead,
-              payloadRead, finalFits, finalFits.of_le (Nat.le_add_right ..), valueEq]
+              (Nat.two_pow_pos p).ne', copyRead, headerRead, payloadRead, finalFits, valueEq]
             exact ⟨rfl, valueEq.symm⟩
           exact ⟨b, (ExecWithin.branch_neg negative run).mono (by omega), bmem, res⟩
     have keep (k : Fin 28) (hk : k.val ≤ 13 := by decide) : b.regs k = a.regs k :=

@@ -76,13 +76,11 @@ def ScalarBank.lower (bank : (a.append b earlierKey decode).ScalarBank v scalar)
 theorem ScalarBank.append_upper_lower
     (bank : (a.append b earlierKey decode).ScalarBank v scalar) :
     ScalarBank.append earlierKey decode bank.upper bank.lower = bank := by
-  obtain ⟨number, value_eq⟩ := bank
-  have : (ScalarBank.append earlierKey decode (ScalarBank.upper ⟨number, value_eq⟩)
-      (ScalarBank.lower ⟨number, value_eq⟩)).number = number := by
-    funext m
-    rcases m with m | ⟨mid, m⟩ <;> rfl
-  change (⟨_, _⟩ : (a.append b earlierKey decode).ScalarBank v scalar) = ⟨number, value_eq⟩
+  cases bank
+  dsimp only [ScalarBank.append, ScalarBank.upper, ScalarBank.lower]
   congr
+  funext m
+  rcases m with m | ⟨mid, m⟩ <;> rfl
 
 end PreparedContraction
 
@@ -161,21 +159,14 @@ def Represents.rekey {R : LocalRecipe} {order : A v ≃ Fin R.fields.length}
   field z bits a' := by
     have hget : (R.rekey route).fields[order' a'] =
         ((decode v a').map fun a => (order a : ℕ)).elim [] (R.fields.getD · []) := by
-      have h : (R.rekey route).fields[(order' a' : ℕ)]? = some
-          (((decode v a').map fun a => (order a : ℕ)).elim [] (R.fields.getD · [])) := by
-        change (route.map _)[(order' a' : ℕ)]? = _
-        rw [List.getElem?_map, hroute]
-        rfl
-      rw [List.getElem?_eq_getElem (order' a').isLt] at h
-      exact Option.some.inj h
+      apply Option.some.inj
+      rw [Fin.getElem_fin, ← List.getElem?_eq_getElem (order' a').isLt]
+      change (route.map _)[(order' a' : ℕ)]? = _
+      rw [List.getElem?_map, hroute]
+      rfl
     rw [hget]
     cases hd : decode v a' with
-    | none =>
-      have hw : (eval.rekey key decode).sourceWord v z bits a' = ⟨0, Fin.elim0⟩ := by
-        simp only [sourceWord, PreparedContraction.rekey, hd, Option.bind_none,
-          Option.getD_none]
-      rw [hw]
-      rfl
+    | none => simp [sourceWord, PreparedContraction.rekey, hd, Src.readAll]
     | some a =>
       have hw : (eval.rekey key decode).sourceWord v z bits a' = eval.sourceWord v z bits a := by
         simp only [sourceWord, PreparedContraction.rekey, hd, Option.bind_some]
@@ -200,36 +191,22 @@ def Represents.identity (A : V → Type) (v : V)
     Represents (LocalRecipe.identity fields width) (PreparedContraction.identity N A) v bank
       recOf lowerRec order owners where
   word := Equiv.ofUnique Unit (BitString 0)
-  field z bits a := by
-    have hget : (LocalRecipe.identity fields width).fields[order a] = [] := by
-      simp [LocalRecipe.identity]
-    rw [hget]
-    rfl
-  «admit» z bits := by
-    simp only [LocalRecipe.admit, LocalRecipe.identity, List.all_nil, true_iff]
-    intro m
-    exact m.elim
-  count z bits _ j := by
+  field _ _ a := by
+    simp [LocalRecipe.identity, Src.readAll, PreparedContraction.sourceWord,
+      PreparedContraction.identity]
+  «admit» _ _ := by
+    simp [LocalRecipe.admit, LocalRecipe.identity, PreparedContraction.identity]
+  count _ _ _ _ := by
     simp only [LocalRecipe.labels, LocalRecipe.identity, List.flatMap_nil, List.count_nil,
       PreparedContraction.claim]
-    have : IsEmpty ((PreparedContraction.identity N A).Map v) := inferInstanceAs (IsEmpty Empty)
-    exact (Finset.sum_of_isEmpty _).symm
-  old z bits u := by
-    have hget : ∀ i : Fin (LocalRecipe.identity fields width).oldOut.length,
-        (LocalRecipe.identity fields width).oldOut[i] = (List.range width).map .recv := by
-      rintro ⟨i, hi⟩
-      obtain rfl : i = 0 := by
-        simp only [LocalRecipe.length_identity_oldOut] at hi
-        omega
-      rfl
-    rw [hget (owners u)]
+    exact (Finset.sum_of_isEmpty (ι := Empty) _).symm
+  old _ bits u := by
     rw [hrec]
     change recOf bits = Src.readAll _ _
     apply List.ext_getElem
-    · simp [hlen]
-    · intro i h1 h2
-      simp only [Src.readAll, List.getElem_map, List.getElem_range, Src.read,
-        List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h1, Option.getD_some]
+    · simp [LocalRecipe.identity, Src.readAll, hlen]
+    · intro i h1 _
+      simp [LocalRecipe.identity, Src.readAll, Src.read, List.getD_eq_getElem?_getD, h1]
 
 end Transport
 

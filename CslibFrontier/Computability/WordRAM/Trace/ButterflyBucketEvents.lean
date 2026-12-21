@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketCopies
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyWeightedBucket
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Native layer-zero event verification
@@ -157,74 +158,40 @@ private theorem step {L : Layout} {w : ℕ} (ready : Ready L w) (x : Data 22) (h
   have hpos : 0 < L.suffix := by unfold Layout.suffix; omega
   have hil := (Nat.div_lt_iff_lt_mul hpos).mpr hi
   have hbl := Nat.mod_lt (x.regs index) hpos
-  have hWidth : L.suffix ≤ L.width := Nat.le_add_left ..
-  have hLimit := ready.sourceEnd.of_le
-    ((Nat.mul_le_mul_left L.rows hWidth).trans (Nat.le_add_left ..))
-  have hStep := hLimit.of_le hi
-  have hFitsRow : Fits w i := hLimit.of_le
-    (by exact (Nat.div_le_self _ _).trans hi.le)
-  have hFitsBit := ready.wordWidth.of_le (hbl.le.trans hWidth)
-  have hNext : (i + 1) * L.width ≤ L.rows * L.width := Nat.mul_le_mul_right _ hil
-  have hEnd : L.row i + L.width ≤ L.source + L.rows * L.width := by
-    rw [Layout.row, Nat.add_assoc, ← Nat.succ_mul]
-    exact Nat.add_le_add_left hNext _
-  have fitsAddr (j : ℕ) (hj : j ≤ L.width) : Fits w (L.row i + j) :=
-    ready.sourceEnd.of_le ((Nat.add_le_add_left hj _).trans hEnd)
-  have hStride := ready.sourceEnd.of_le ((Nat.mul_le_mul_right L.width hil.le).trans
-    (Nat.le_add_left ..))
-  have hStart := fitsAddr 0 (Nat.zero_le _)
-  rw [Nat.add_zero] at hStart
-  have hChron := fitsAddr L.chron (Nat.le_add_right ..)
-  have hDst : Fits w (L.row i + L.chron + b) := by
-    rw [Nat.add_assoc]
-    exact fitsAddr _ (Nat.add_le_add_left hbl.le _)
-  have hRaw := fitsAddr L.raw (by have := ready.rawSpan; unfold Layout.width; omega)
-  have hOne := ready.wordWidth.of_le (hpos.trans_le hWidth : 1 ≤ L.width)
+  have hRowMul : L.rows * L.suffix ≤ L.rows * L.width :=
+    Nat.mul_le_mul_left L.rows (Nat.le_add_left ..)
+  have hNext : i * L.width + L.width ≤ L.rows * L.width :=
+    (Nat.succ_mul ..) ▸ Nat.mul_le_mul_right _ hil
+  have hDivLe : i ≤ x.regs index := Nat.div_le_self _ _
+  have ⟨hRawSpan, _, _, _⟩ := ready
+  have hW : L.width = L.chron + L.suffix := rfl
+  have hS : L.suffix = L.key + ((L.address + (L.word + L.word)) + 1) := rfl
+  have hK : L.key = L.address + L.depth := rfl
+  have hB : L.blank = L.key + (L.address + L.word + 1) := rfl
   unfold Fixed at hx
-  simp only [Layout.row, i, b] at hStart hChron hDst hRaw
   apply WP.exists_execWithin
   unfold body
   wram_exec [loadCode, hx, initial, Matrix.cons_val, suffix, width, source, time, chron, raw,
-    address, key, blank, one, hpos, hFitsRow, hFitsBit, hStride, hStart, hChron, hDst, i, b]
+    address, key, blank, one, hpos, i, b]
   -- The four branches classify a key address, timestamp, probe body, or blank cell.
   by_cases ha : b < L.address
-  · have ht := ready.wordWidth.of_le (by unfold Layout.width Layout.suffix Layout.key; omega :
-      b + 1 ≤ L.width)
-    have fs : Fits w (L.source + i * L.width + L.raw + (b + 1)) := by
-      rw [Nat.add_assoc]
-      exact fitsAddr _ (by have := ready.rawSpan; unfold Layout.width; omega)
-    wram_exec [sourceBit, readCode, hx, initial, Matrix.cons_val, address, one, raw, ha, ht, fs,
-      hRaw, hStep, fits_zero w, i, b] <;>
+  · wram_exec [sourceBit, readCode, hx, initial, Matrix.cons_val, address, one, raw, ha, i, b] <;>
       wram_simp [expected, ha, hc, i, b, Layout.row]
   · by_cases hk : b < L.key
-    · have ht := ready.timeEnd.of_le (Nat.add_le_add_left hil.le _)
-      have hb := ready.wordWidth.of_le
-        (by unfold Layout.width Layout.suffix; omega : L.key ≤ L.width)
-      have ht1 := hb.of_le (Nat.sub_le _ 1)
-      have ht2 := ht1.of_le (Nat.sub_le _ b)
-      have hshift := ht.of_le (Nat.shiftRight_le (L.time + i) (L.key - 1 - b))
-      have eqBit : ((L.time + i) >>> (L.key - 1 - b)) &&& 1 =
+    · have eqBit : ((L.time + i) >>> (L.key - 1 - b)) &&& 1 =
           ((L.time + i).testBit (L.key - (b + 1))).toNat := by
         rw [show L.key - 1 - b = L.key - (b + 1) by omega, Nat.and_one_is_mod,
           Nat.toNat_testBit, Nat.shiftRight_eq_div_pow]
-      have hfBit : Fits w (((L.time + i) >>> (L.key - 1 - b)) &&& 1) :=
-        eqBit ▸ hOne.of_le (Bool.toNat_le _)
-      wram_exec [sourceBit, hx, initial, Matrix.cons_val, address, key, time, one, ha, hk,
-        ht, ht1, ht2, hshift, hfBit, hStep, fits_zero w, i, b] <;>
+      have _ := Nat.shiftRight_le (L.time + i) (L.key - 1 - b)
+      have _ : ((L.time + i) >>> (L.key - 1 - b)) &&& 1 ≤ 1 := eqBit ▸ Bool.toNat_le _
+      wram_exec [sourceBit, hx, initial, Matrix.cons_val, address, key, time, one, ha, hk, i, b] <;>
         wram_simp [expected, ha, hk, hc, ← eqBit, i, b, Layout.row]
     · by_cases hp : b < L.blank
-      · have ft := hFitsBit.of_le (Nat.sub_le b L.key)
-        have hkle : L.key ≤ b := Nat.le_of_not_gt hk
-        have hProbe : b - L.key ≤ L.address + L.word + 1 := by unfold Layout.blank at hp; omega
-        have fs : Fits w (L.source + i * L.width + L.raw + (b - L.key)) := by
-          rw [Nat.add_assoc]
-          exact fitsAddr _ ((Nat.add_le_add_left hProbe _).trans
-            (ready.rawSpan.trans (Nat.le_add_right ..)))
-        wram_exec [sourceBit, readCode, hx, initial, Matrix.cons_val, address, key, blank, raw,
-          one, ha, hk, hp, hkle, ft, fs, hRaw, hStep, fits_zero w, i, b] <;>
+      · wram_exec [sourceBit, readCode, hx, initial, Matrix.cons_val, address, key, blank, raw,
+          one, ha, hk, hp, i, b] <;>
           wram_simp [expected, ha, hk, hp, hc, i, b, Layout.row]
       · wram_exec [sourceBit, hx, initial, Matrix.cons_val, address, key, blank, one,
-          ha, hk, hp, hStep, fits_zero w, i, b] <;>
+          ha, hk, hp, i, b] <;>
           wram_simp [expected, ha, hk, hp, hc, i, b, Layout.row]
 
 /-- Scan a rectangle in row order. Each read-only step either retains the verdict or

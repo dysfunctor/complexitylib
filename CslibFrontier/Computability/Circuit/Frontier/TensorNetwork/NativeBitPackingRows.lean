@@ -12,6 +12,7 @@ import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrde
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeIterationBitInput
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectionWords
 import CslibFrontier.Computability.WordRAM.ExactNotation
+import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -74,28 +75,13 @@ private theorem advance_exec {w : ℕ}
       (R + V / block * ur) dst f d k mem
     Exec w advance fromRow toRow 14 := by
   intro x y
-  let m' := V / block * ug
-  let z' := V / block * ur
-  have addr : S + m' * B + z' * B = S + (m' + z') * B := by ring
-  have whole : Fits w (S + m' * B + z' * B) := addr ▸ srcRoom
-  have part := whole.of_le (Nat.le_add_left ..)
-  have mul := nextQ.of_le (Nat.le_succ _)
-  have vol := volRoom.of_le (Nat.div_le_self V d)
+  have addr : S + V / block * ug * B + V / block * ur * B =
+      S + (V / block * ug + V / block * ur) * B := by ring
+  have volLe := Nat.div_le_self V d
   apply WP.Exact.exec
   wram_exec [advance]
-  · refine Data.ext (funext fun i => ?_) rfl
-    fin_cases i <;> first | rfl | exact addr
-  all_goals first
-    | exact pos.ne'
-    | exact mul
-    | exact nextQ
-    | exact whole
-    | exact part
-    | exact gRoom
-    | exact rRoom
-    | exact vol
-    | exact countRoom
-    | exact Nat.le_add_left 1 k
+  · exact Data.ext (funext fun i => by fin_cases i <;> first | rfl | exact addr) rfl
+  all_goals first | exact pos.ne' | exact Nat.le_add_left 1 k | fits [addr]
 
 variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {T : BlockTables K D}
 
@@ -162,54 +148,43 @@ theorem exec (v : T.Valid) {w r depth n W S A R dst ceiling : ℕ} (mem : ℕ �
       omega
     let f := T.fieldGrowth
     have posPow (j : ℕ) : 0 < (f + 1) ^ j := by positivity
-    have seed : Fits w (W + 1 + 1) := seedRoom.of_le (Nat.le_mul_of_pos_right _ (posPow _))
-    have nextSeed : Fits w ((W' + 2) * (f + 1) ^ k) := by
-      have step : W' + 2 ≤ (W + 2) * (f + 1) := by dsimp [W', f]; nlinarith
-      apply seedRoom.of_le
-      exact (Nat.mul_le_mul_right ((f + 1) ^ k) step).trans_eq (by rw [pow_succ]; ring)
-    have nextQ : Fits w (W' + 1) :=
-      nextSeed.of_le ((Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (posPow _)))
+    have nextSeed : Fits w ((W' + 2) * (f + 1) ^ k) :=
+      seedRoom.of_le ((Nat.mul_le_mul_right ((f + 1) ^ k)
+        (show W' + 2 ≤ (W + 2) * (f + 1) by dsimp [W', f]; nlinarith)).trans_eq
+        (by rw [pow_succ]; ring))
     change Fits w (S + (H + guessBitCharge T r k n' W')) at srcRoom
     change Fits w (A + (m' + guessSize T r k n')) at gRoom
     change Fits w (R + (z' + indexSize T r k n')) at rRoom
     rw [← Nat.add_assoc] at srcRoom gRoom rRoom
-    have srcHead := srcRoom.of_le (Nat.le_add_right ..)
-    have gHead := gRoom.of_le (Nat.le_add_right ..)
-    have rHead := rRoom.of_le (Nat.le_add_right ..)
     have rowEnd : dst + 28 * (k + 1) = (dst + 28) + 28 * k := by ring
     rw [rowEnd] at rowRoom
     obtain ⟨a, head, contents, _, _, _, _, regs, frame⟩ :=
-      PackingRow.stage_exec T suffix n W S A R dst mem seed (ceilingFits.of_le wBound) volRoom
-        (gHead.of_le (Nat.le_add_left ..)) (rHead.of_le (Nat.le_add_left ..))
-        (srcHead.of_le (Nat.add_le_add_left (Nat.mul_le_mul_right b' (Nat.le_add_right ..)) S))
-        (rowRoom.of_le (Nat.le_add_right ..))
+      PackingRow.stage_exec T suffix n W S A R dst mem
+        (seedRoom.of_le (Nat.le_mul_of_pos_right _ (posPow _))) (by fits) volRoom
+        (by fits) (by fits)
+        (srcRoom.of_le ((Nat.add_le_add_left (Nat.mul_le_mul_right b' (Nat.le_add_right ..))
+          S).trans (Nat.le_add_right ..)))
+        (by fits)
     obtain ⟨gm, iz⟩ := PackingRow.counts T suffix n
     change V / block * guessUnit T = m' at gm
     change V / block * indexUnit T = z' at iz
-    have hp := NativeOrdered.banks_exec head (controls (W + 1) (growthBits T) f d (k + 1))
-    have startEq : a = PackingRow.computed 1 b' V block (guessUnit T) (indexUnit T)
-        S A R (dst + 28) a.mem := Data.ext regs rfl
     have next := advance_exec (W + 1) b' (growthBits T) V block (guessUnit T) (indexUnit T)
-      S A R (dst + 28) f d k a.mem dp nextQ volRoom (by simpa only [gm, iz] using srcHead)
-      (by simpa only [gm] using gHead) (by simpa only [iz] using rHead)
-      (countRoom.of_le (Nat.le_succ _))
-    rw [← startEq] at next
-    rw [gm, iz, smaller] at next
-    have tailVol : Fits w V' := volRoom.of_le (smaller ▸ Nat.div_le_self V d)
+      S A R (dst + 28) f d k a.mem dp
+      (nextSeed.of_le ((Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (posPow _))))
+      volRoom (by rw [gm, iz]; fits) (by rw [gm]; fits) (by rw [iz]; fits) (by fits)
+    rw [← (Data.ext regs rfl : a = _), gm, iz, smaller] at next
     obtain ⟨last, later, tail, outside⟩ :=
-      ih a.mem tailWidth nextSeed tailVol srcRoom gRoom rRoom rowRoom
-        (countRoom.of_le (Nat.le_succ _))
-    have active : (Cond.lt zero left).Holds x := by change 0 < k + 1; omega
-    have run := ExecWithin.loop_iter active (hp.seq next.within) later
-    refine ⟨last, run.mono ?_, InputWords.append_of_at ?_ tail, ?_⟩
-    · have small : Nat.clog 2 (W + 1) ≤ ceiling := (Nat.le_add_left ..).trans wBound
-      rw [Nat.mul_succ]
-      omega
-    · intro j
-      have lt : j.val < 28 := j.isLt
-      exact (outside _ (.inl (Nat.add_lt_add_left lt dst))).trans (contents j)
-    · intro i hi
-      rw [outside i (by omega)]
-      exact frame i (by omega)
+      ih a.mem tailWidth nextSeed (volRoom.of_le (smaller ▸ Nat.div_le_self V d))
+        srcRoom gRoom rRoom rowRoom (by fits)
+    have run := ExecWithin.loop_iter (by change 0 < k + 1; omega : (Cond.lt zero left).Holds x)
+      ((NativeOrdered.banks_exec head (controls (W + 1) (growthBits T) f d (k + 1))).seq
+        next.within) later
+    refine ⟨last, run.mono ?_,
+      InputWords.append_of_at (fun j => (outside _ (.inl (Nat.add_lt_add_left j.isLt dst))).trans
+        (contents j)) tail,
+      fun i hi => (outside i (by omega)).trans (frame i (by omega))⟩
+    have small : Nat.clog 2 (W + 1) ≤ ceiling := (Nat.le_add_left ..).trans wBound
+    rw [Nat.mul_succ]
+    omega
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.PackingRows

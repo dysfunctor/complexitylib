@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Tactic.Fits
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePlacementOwner
 
 /-!
@@ -94,65 +95,55 @@ private theorem fetch_exec {w limit p : ℕ} (x : Data 33)
   let d := 2 ^ j
   let S := 2 ^ shrinkBits j r
   let g := (BitString.equivFin _ b).val
-  let y := (A.base (v,i)).1
-  let mask := (BitString.equivFin _ (A.shift (v,i))).val
+  let y := (A.base (v, i)).1
+  let mask := (BitString.equivFin _ (A.shift (v, i))).val
   let q := v.val * d + i.val
-  let old := (arcNumber n _ _ ((v,i), b)).val
+  let old := (arcNumber n _ _ ((v, i), b)).val
   have gLt : g < S := (BitString.equivFin _ b).isLt
+  have sLt : mask < S := (BitString.equivFin _ (A.shift (v, i))).isLt
   obtain ⟨quo, rem, vx, _, arcLt⟩ : old / S = q ∧ old % S = g ∧ q / d = v.val ∧
       q % d = i.val ∧ q < n * d := Tables.arcNumber_coordinates (v, i) b
-  have Sfit := all.of_le (Nat.le_mul_of_pos_left S v.pos)
-  have raw := sourceFit.of_le (arcNumber n _ _ ((v,i),b)).isLt.le
-  have qfit := sourceFit.of_le (show q ≤ arcCount n j r from
-    arcLt.le.trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)))
-  have cfit := qfit.of_le (show v.val ≤ q by rw [← vx]; exact Nat.div_le_self ..)
-  have ca := fits.of_le ((Nat.add_lt_add_left v.isLt T.colors).le.trans alloc.colors)
-  have ta := fits.of_le ((Nat.add_lt_add_left arcLt T.targets).le.trans alloc.targets)
-  have sa := fits.of_le ((Nat.add_lt_add_left arcLt T.shifts).le.trans alloc.shifts)
-  have rg : x.regs span = S := ready 1 (by decide)
-  have rd : x.regs degree = d := ready 13 (by decide)
-  have rt : x.regs targets = T.targets := ready 4 (by decide)
-  have rs : x.regs shifts = T.shifts := ready 5 (by decide)
-  have rc : x.regs colors = T.colors := ready 2 (by decide)
-  have r2 : x.regs two = 2 := ready 11 (by decide)
-  have valT : x.mem (T.targets + q) = y.val := graph.target v i
-  have valS : x.mem (T.shifts + q) = mask := graph.shift v i
-  have valC := graph.color v
-  have gf := Sfit.of_le gLt.le
-  have shiftFit := Sfit.of_le (BitString.equivFin _ (A.shift (v,i))).isLt.le
-  have colorLt := (step.geometry.color v).isLt
-  have colorFit := Sfit.of_le (show (step.geometry.color v).val ≤ S by
-    apply colorLt.le.trans
-    apply Nat.le_trans (Nat.le_of_lt Nat.lt_two_pow_self)
-    exact Nat.pow_le_pow_right (by decide) (show 2 * 2 ^ j + 1 ≤ shrinkBits j r by
-      unfold shrinkBits; omega))
-  have sourceWord : (positionNumber _ _ (site ((v,i),b))).val = v.val * S + g := by
-    change g + S * v.val = v.val * S + g; ac_rfl
-  have destWord : (positionNumber _ _ (site (A.route ((v,i),b)))).val =
+  have Sle : S ≤ n * S := Nat.le_mul_of_pos_left S v.pos
+  have oldLt : old < arcCount n j r := (arcNumber n _ _ ((v, i), b)).isLt
+  have qLe : q ≤ arcCount n j r := arcLt.le.trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
+  have vLe : v.val ≤ q := vx ▸ Nat.div_le_self ..
+  have yLe : y.val ≤ n * S := y.isLt.le.trans (Nat.le_mul_of_pos_right n (Nat.two_pow_pos _))
+  have colorLe : (step.geometry.color v).val ≤ S :=
+    (step.geometry.color v).isLt.le.trans (Nat.lt_two_pow_self.le.trans
+      (Nat.pow_le_pow_right (by decide) (by unfold shrinkBits; omega)))
+  have sourceWord : (positionNumber _ _ (site ((v, i), b))).val = v.val * S + g := by
+    change g + S * v.val = v.val * S + g
+    ac_rfl
+  have destWord : (positionNumber _ _ (site (A.route ((v, i), b)))).val =
       y.val * S + (g ^^^ mask) := by
-    change (BitString.equivFin _ (b + A.shift (v,i))).val + S * y.val = _
-    rw [BitString.val_equivFin_add]; ac_rfl
-  have sf := all.of_le (positionNumber _ _ (site ((v,i),b))).isLt.le
-  have df := all.of_le (positionNumber _ _ (site (A.route ((v,i),b)))).isLt.le
-  rw [sourceWord] at sf
-  rw [destWord] at df
-  have sc := sf.of_le (Nat.le_add_right ..)
-  have dc := df.of_le (Nat.le_add_right ..)
-  have xf := df.of_le (Nat.le_add_left ..)
-  have yy := all.of_le (y.isLt.le.trans (Nat.le_mul_of_pos_right n (Nat.two_pow_pos _)))
-  have sh := gf.of_le (Nat.shiftRight_le g (step.geometry.color v).val)
+    change (BitString.equivFin _ (b + A.shift (v, i))).val + S * y.val = _
+    rw [BitString.val_equivFin_add]
+    ac_rfl
+  have sB : v.val * S + g ≤ n * S := sourceWord ▸ (positionNumber _ _ (site ((v, i), b))).isLt.le
+  have dBound : y.val * S + (g ^^^ mask) ≤ n * S :=
+    destWord ▸ (positionNumber _ _ (site (A.route ((v, i), b)))).isLt.le
+  have shLe : g >>> (step.geometry.color v).val ≤ g := Nat.shiftRight_le ..
+  have modLe : (g >>> (step.geometry.color v).val) % 2 ≤ 2 :=
+    (Nat.mod_lt _ (by decide : 0 < 2)).le
   have bitVal : (g >>> (step.geometry.color v).val) % 2 =
-      (step.geometry.thick ((v,i), readShrinkLane j r b)).toNat := by
+      (step.geometry.thick ((v, i), readShrinkLane j r b)).toNat := by
     have h := (bundle_coordinates b (step.geometry.color v)).1
     change _ = ((readShrinkLane j r b).1 (step.geometry.color v)).toNat
     change ((readShrinkLane j r b).1 (step.geometry.color v)) = g.testBit _ at h
     rw [h, Nat.toNat_testBit, Nat.shiftRight_eq_div_pow]
-  have twoFits := pFit.of_le (Nat.le_add_left 2 p)
-  have small := twoFits.of_le (by decide : 1 ≤ 2)
-  have bf := twoFits.of_le (Nat.mod_lt (g >>> (step.geometry.color v).val) (by decide : 0 < 2)).le
-  wram_exec [fetch, atDesc, r2, rg, rd, rt, rs, rc, idAt, quo, rem, vx, valT, valS, valC,
-    pFit, raw, qfit, gf, cfit, yy, ta, sa, ca, shiftFit, colorFit, sh, bf, sc, sf, dc, xf, df,
-    small, S, g, q, d, old, y, mask]
+  have xLt : g ^^^ mask < S := Nat.xor_lt_two_pow gLt sLt
+  have ⟨hcol, _, htar, hsh⟩ := alloc
+  have hvLt := v.isLt
+  wram_exec [fetch, atDesc, show x.regs two = 2 from ready 11 (by decide),
+    show x.regs span = S from ready 1 (by decide),
+    show x.regs degree = d from ready 13 (by decide),
+    show x.regs targets = T.targets from ready 4 (by decide),
+    show x.regs shifts = T.shifts from ready 5 (by decide),
+    show x.regs colors = T.colors from ready 2 (by decide), idAt, quo, rem, vx,
+    show x.mem (T.targets + q) = y.val from graph.target v i,
+    show x.mem (T.shifts + q) = mask from graph.shift v i,
+    show x.mem (T.colors + v.val) = (step.geometry.color v).val from graph.color v,
+    S, g, q, d, old, y, mask]
   exact ⟨rfl, rfl, sourceWord.symm, destWord.symm, bitVal⟩
 
 private theorem select_exec {w src dst : ℕ} (x : Data 33) (l t : Bool) (siteLabel : Site)
@@ -193,32 +184,27 @@ theorem exec {w limit p : ℕ} (x : Data 33) (m : step.geometry.Motif) (siteLabe
   have static (i : Fin 33) (small : i.val < 18 ∨ i = role) : z.regs i = x.regs i :=
     fetchRun.regs_eq (Code.preserves_of_preservesAllPred
       (P := fun i => i.val < 18 ∨ i = role) (by decide) i small)
-  have firstVal : x.regs first = step.layout.toNat := ready 6 (by decide)
-  have twoVal : x.regs two = 2 := ready 11 (by decide)
-  obtain ⟨u, choose, um, layoutAt, positionAt⟩ := select_exec z step.layout
-    (step.geometry.thick m.val) siteLabel ((static first (.inl (by decide))).trans firstVal) thickAt
-    ((static role (.inr rfl)).trans atRole) unit ((static two (.inl (by decide))).trans twoVal)
-    old dest (pFit.of_le (by omega))
+  obtain ⟨u, choose, um, layoutAt, positionAt⟩ := select_exec (w := w) z step.layout
+    (step.geometry.thick m.val) siteLabel
+    ((static first (.inl (by decide))).trans (ready 6 (by decide))) thickAt
+    ((static role (.inr rfl)).trans atRole) unit
+    ((static two (.inl (by decide))).trans (ready 11 (by decide)))
+    old dest (by fits)
   have arg0 : u.regs source = pos.val := by
     rw [positionAt]
     dsimp only [pos, numbered]
     split <;> rfl
-  have fresh : NativeOwner.QueryReady T j r rLayout pos.val (u.comap bank) := by
-    apply ready.retarget arg0 layoutAt
-    intro h low is0 is6
-    have neq0 : (bank h).val ≠ 0 := fun eq => is0 (Fin.ext eq)
-    have neq6 : (bank h).val ≠ 6 := fun eq => is6 (Fin.ext eq)
-    have inside : (bank h).val < 18 := h.isLt
-    have kept := choose.regs_eq (Code.preserves_of_preservesAllPred
-      (P := fun k => k.val < 18 ∧ k.val ≠ 0 ∧ k.val ≠ 6) (by decide) (bank h)
-      ⟨inside, neq0, neq6⟩)
-    exact kept.trans (static _ (.inl inside))
+  have fresh : NativeOwner.QueryReady T j r rLayout pos.val (u.comap bank) :=
+    ready.retarget arg0 layoutAt fun h _ is0 is6 =>
+      (choose.regs_eq (Code.preserves_of_preservesAllPred
+        (P := fun k => k.val < 18 ∧ k.val ≠ 0 ∧ k.val ≠ 6) (by decide) (bank h)
+        ⟨h.isLt, fun eq => is0 (Fin.ext eq), fun eq => is6 (Fin.ext eq)⟩)).trans
+        (static _ (.inl h.isLt))
   have argMem : u.mem = x.mem := um.trans zm
-  have tables : T.Holds step (u.comap bank).mem := argMem.symm ▸ graph
   obtain ⟨y, native, ⟨same, owner⟩, _⟩ := ExecWithin.rename_post (Fin.castAdd_injective 18 15)
     (NativeOwner.lookup_layout_exec T step rLayout (u.comap bank) (site numbered) fresh
-      alloc tables fits oldFit)
-  have address := congrArg Fin.val (step.roleSite_owner m siteLabel)
-  exact ⟨y, fetchRun.seq (choose.seq native), same.trans argMem, owner.trans address.symm⟩
+      alloc (argMem.symm ▸ graph) fits oldFit)
+  exact ⟨y, fetchRun.seq (choose.seq native), same.trans argMem,
+    owner.trans (congrArg Fin.val (step.roleSite_owner m siteLabel)).symm⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeRoleAddress

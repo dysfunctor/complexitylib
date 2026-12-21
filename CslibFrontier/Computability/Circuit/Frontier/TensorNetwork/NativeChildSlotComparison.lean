@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeA
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryShrinkSlotComparison
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Fixed native arithmetic for lane-zero child slot keys
@@ -77,16 +78,13 @@ private theorem exec_real {w n j r out arc goal column sub : ℕ} (x : Data 16)
   have residual := PlacementTable.NativeComparison.replaceResidual_steps arc goal hArc hSpan
   let moved := replaceResidual j r arc goal
   let c := column * arcCount n j r
-  have upper : Fits w ((c + moved) * out) := hKey.of_le (Nat.le_add_right ..)
-  have joined := upper.of_le (Nat.le_mul_of_pos_right _ hOut)
-  have part := joined.of_le (Nat.le_add_right c moved)
-  have smaller := joined.of_le (Nat.le_add_left moved c)
+  have _ : c + moved ≤ (c + moved) * out := Nat.le_mul_of_pos_right _ hOut
   unfold Ready at ready
+  dsimp only [realSlotWord] at hKey
   wram_exec [code, ready, initial, Matrix.cons_val,
     kind, source, endpoint, supply, index, lanes, span, high, darts, degree, zero,
-    residual, part, smaller, joined, upper, hKey, realSlotWord, c, moved]
-  · exact ⟨rfl, rfl⟩
-  · exact hKey
+    residual, realSlotWord, c, moved]
+  exact ⟨rfl, rfl⟩
 
 private theorem exec_padding {w n j r out src goal sub : ℕ} (x : Data 16)
     (ready : Ready n j r out 1 src goal 0 sub x)
@@ -98,22 +96,16 @@ private theorem exec_padding {w n j r out src goal sub : ℕ} (x : Data 16)
   let t := goal % 2 ^ r
   let moved := src - a + (a ^^^ t)
   let base := 8 * arcCount n j r * out
-  have aa : a < 2 ^ r := Nat.mod_lt _ (Nat.two_pow_pos _)
-  have ta : t < 2 ^ r := Nat.mod_lt _ (Nat.two_pow_pos _)
-  have aaFit := hLanes.of_le aa.le
-  have taFit := hLanes.of_le ta.le
-  have xorFit := hLanes.of_le (Nat.xor_lt_two_pow aa ta).le
-  have removed := hSrc.of_le (Nat.sub_le src a)
-  have joined : Fits w (base + moved * out) := hKey.of_le (Nat.le_add_right ..)
-  have scaled := joined.of_le (Nat.le_add_left (moved * out) base)
-  have deltaFit := scaled.of_le (Nat.le_mul_of_pos_right moved hOut)
+  have _ := Nat.xor_lt_two_pow (Nat.mod_lt src (Nat.two_pow_pos r))
+    (Nat.mod_lt goal (Nat.two_pow_pos r))
+  have _ : moved ≤ moved * out := Nat.le_mul_of_pos_right moved hOut
   unfold Ready at ready
+  dsimp only [paddingSlotWord] at hKey
   wram_exec (disch := first | decide | fits | omega) [code, ready, initial, Matrix.cons_val,
-    kind, source, endpoint, index, lanes, degree, paddingBase, zero, aaFit, taFit, xorFit,
-    removed, deltaFit, scaled, joined, hKey, a, t, moved, base, paddingSlotWord]
+    kind, source, endpoint, index, lanes, degree, paddingBase, zero, a, t, moved, base,
+    paddingSlotWord]
   · exact ⟨rfl, rfl⟩
   · exact Nat.mod_le _ _
-  · exact hKey
 
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)

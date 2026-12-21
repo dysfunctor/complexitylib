@@ -17,6 +17,7 @@ import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSpli
 import CslibFrontier.Computability.WordRAM.ExactLog
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.ExactNotation
+import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Foundations.Data.List.Lookup
 
@@ -92,61 +93,35 @@ theorem exec {w : ℕ} (q growth volume block ug ur src g raw dst : ℕ) (mem : 
   let x := initial q growth volume block ug ur src g raw dst mem
   let q' := if q = 0 then 0 else 1
   let after := initial q' b volume block ug ur src g raw dst mem
-  have log := ExactLog.clog2Loop_exec q (x := x.comap bank) (acc := growth) rfl rfl rfl qRoom bRoom
-  let small := ExactLog.clog2LoopData q growth (x.comap bank)
-  have mapped := log.rename (Fin.castAdd_injective 3 15)
-  have same : small.extend bank x = after := by
-    refine Data.ext ?_ ?_
-    swap
-    · rw [Data.extend_mem]
-      rfl
-    funext i
-    by_cases hi : i.val < 3
-    · let j : Fin 3 := ⟨i.val, hi⟩
-      have eq : i = bank j := Fin.ext rfl
-      rw [eq, Data.extend_regs_of_eq (Fin.castAdd_injective 3 15) small x j _ rfl]
-      exact (show ∀ k : Fin 3, small.regs k = after.regs (bank k) by
-        intro k; fin_cases k <;> rfl) j
-    · rw [Data.extend_regs_of_forall_ne small x i (fun j eq => by
-        have v := congrArg Fin.val eq
-        change j.val = i.val at v
-        omega)]
-      fin_cases i <;> first | rfl | exact (hi (by decide)).elim
-  change Exec w _ x (small.extend bank x) _ at mapped
+  have mapped := (ExactLog.clog2Loop_exec q (x := x.comap bank) (acc := growth)
+    rfl rfl rfl qRoom bRoom).rename (Fin.castAdd_injective 3 15)
+  have same : (ExactLog.clog2LoopData q growth (x.comap bank)).extend bank x = after :=
+    Data.ext (funext fun i => by
+      fin_cases i
+      all_goals first
+        | exact Data.extend_regs_of_eq (Fin.castAdd_injective 3 15) _ _ _ _ rfl
+        | exact Data.extend_regs_of_forall_ne _ _ _ fun j eq => by
+            have := congrArg Fin.val eq; dsimp [bank] at this; omega) rfl
   rw [same] at mapped
   let y := computed q' b volume block ug ur src g raw dst mem
-  have mass := volRoom.of_le (Nat.div_le_self volume block)
-  have bits := bitRoom.of_le (Nat.le_add_left ..)
+  have massLe := Nat.div_le_self volume block
   have prep : Exec w setup after y 5 := by
     apply WP.Exact.exec
-    wram_exec [setup, after, initial, blockPos, mass, gRoom, rRoom, bits, bitRoom, b]
-    · refine Data.ext (funext fun i => ?_) rfl
-      fin_cases i <;> rfl
-    · exact blockPos.ne'
-    · exact mass
-    · exact gRoom
-    · exact rRoom
-    · exact bits
-    · exact bitRoom
+    wram_exec [setup, after, initial, b]
+    · exact Data.ext (funext fun i => by fin_cases i <;> rfl) rfl
+    all_goals first | exact blockPos.ne' | fits
   obtain ⟨endState, store, bytes, sameRegs, lastDst, lastOne⟩ :=
     RegisterRow.exec cols y rfl rowRoom
-  have entries : RegisterRow.words y cols = List.ofFn row := by rfl
+  have entries : RegisterRow.words y cols = List.ofFn row := rfl
   rw [entries] at bytes
   change endState.mem = ScratchInput.installPrefix mem ((List.ofFn row).getD · 0) dst 28 at bytes
   refine ⟨endState, (mapped.within.seq (prep.within.seq store)).mono (by
-    change _ + (5 + (2 * 28 + 1)) ≤ _; omega), ?_, sameRegs 1, sameRegs 8, sameRegs 9,
-    sameRegs 13, ?_, ?_⟩
-  · intro i
-    rw [bytes, ScratchInput.installPrefix_read i.isLt]
-    exact List.getD_ofFn row i 0
-  · funext i
-    refine Fin.addCases (m := 16) (n := 2) (fun j => ?_) (fun j => ?_) i
-    · exact (sameRegs j).trans (computed_prefix ..)
-    · fin_cases j
-      · exact lastDst
-      · exact lastOne
-  · intro a ha
-    rw [bytes, ScratchInput.installPrefix_outside ha]
+    change _ + (5 + (2 * 28 + 1)) ≤ _; omega),
+    fun i => by rw [bytes, ScratchInput.installPrefix_read i.isLt]; exact List.getD_ofFn row i 0,
+    sameRegs 1, sameRegs 8, sameRegs 9, sameRegs 13,
+    funext (Fin.addCases (m := 16) (n := 2) (fun j => (sameRegs j).trans (computed_prefix ..))
+      (fun j => by fin_cases j <;> assumption)),
+    fun a ha => by rw [bytes, ScratchInput.installPrefix_outside ha]⟩
 
 variable {K D : Type} [Fintype D] (T : BlockTables K D)
 

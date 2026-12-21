@@ -83,18 +83,12 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
       let rest := args S i t port suffix shapes js nodes next d
       have init : x = NativeOrdered.banks head rest := by
         dsimp only [head]
-        rw [interior_state S i c n j next tail shapes mem]
-        dsimp only [x, args, NativeOrdered.banks, rest, nodes, d, tail]
+        rw [interior_state]
         rfl
       have allFit : (NativeOrdered.banks head rest).Bounded w := init ▸ fit
-      have headFit : head.Bounded w := bounded_left allFit
-      have witness (k : I) : ∃ ch : NativeDecidingSlots.Child N place idx k,
-          net k = (place k).outputNumbering.network ch.term.network := by
-        obtain ⟨term, same, ord, lay, gridTerm, rows⟩ := terms k
-        exact ⟨⟨term, gridTerm, ord, lay, rows⟩, same⟩
-      let ch := fun k => (witness k).choose
-      have same (k : I) : net k = (place k).outputNumbering.network (ch k).term.network :=
-        (witness k).choose_spec
+      choose term same ord lay gridTerm rows using terms
+      let ch (k : I) : NativeDecidingSlots.Child N place idx k :=
+        ⟨term k, gridTerm k, ord k, lay k, rows k⟩
       choose D step using fun k => source_exists (out := 2 ^ js.headD port) (B k)
       let chosen := fun k => (step k).some
       let P (v : Sigma J) (m : ℕ → ℕ) :=
@@ -103,11 +97,10 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
           (arcNumber _ _ _ ((F v.1 v.2).route e)).val) ∧
         Retained S (paths v.1 v.2) (net v.1) (M v.1 v.2) d m
       obtain ⟨arith, space, tag, room'⟩ := room
-      have lim := tapes_before_advance S c n j next tail
       let front := arena n j (shrinkBits next tail) (2 ^ next) c.base
-      change front.routes + front.count ≤ d.base at lim
-      have low := base_before_routes n j (shrinkBits next tail) (2 ^ next) c.base
-      change c.base ≤ front.routes at low
+      have lim : front.routes + front.count ≤ d.base := tapes_before_advance S c n j next tail
+      have low : c.base ≤ front.routes :=
+        base_before_routes n j (shrinkBits next tail) (2 ^ next) c.base
       have tailEnd : d.guesses + guessRows port suffix (next :: js) nodes * 8 ≤ d.base := by
         change c.guesses + front.motifs * 8 + _ ≤ _
         change c.guesses + (front.motifs + guessRows port suffix (next :: js) nodes) * 8 ≤
@@ -116,15 +109,12 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
       obtain ⟨z, run, bit, frame, success⟩ := Interior.with_suffix interior
         (q := code inside finish port js next) (zero i t js) (flag i t js) rest
         (args_zero ..) S c canonical N place chosen idx ch codecs mem demands
-        {input with holds := holds_other canonical input.holds} grid P arith space tag headFit
-        (fun k e => by
-          change ((place k).outputNumbering.network (ch k).term.network).width e ≤ d.widthBound
-          exact (place k).selected_output_le N _ (ch k).grid input.bounded e)
-        (Nat.le_add_right ..) tapeEnd (by
-          intro k m graph bounded
-          have childInput : Inputs S d (chosen k) (net k) shapes m := (same k).symm ▸ graph
-          exact ih S w port suffix shapes d (chosen k) (net k) (br k) m childInput grid room'
-            tailEnd (bounded_right allFit bounded))
+        {input with holds := holds_other canonical input.holds} grid P arith space tag
+        (bounded_left allFit)
+        (fun k e => (place k).selected_output_le N _ (ch k).grid input.bounded e)
+        (Nat.le_add_right ..) tapeEnd (fun k m graph bounded =>
+          ih S w port suffix shapes d (chosen k) (net k) (br k) m ((same k).symm ▸ graph)
+            grid room' tailEnd (bounded_right allFit bounded))
       refine ⟨z, ?_, bit, frame, ?_⟩
       · rw [init]
         apply run.mono
@@ -136,16 +126,10 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
       · rintro ⟨k, v⟩ yes
         obtain ⟨rows, childTapes, ws, rs, retained⟩ := success ⟨k, v⟩ yes
         have allRows := (((PayloadCodec.ofIndex idx).append codecs).correct ⟨k, v⟩ _).mp yes
-        have exactRows (row : Fin (bundleCount n j (laneBits port suffix (next :: js)) *
-            (3 * quarter (2 ^ j)))) : (idx.rows k row).val =
-            NativeCheckedTape.words front.motifs c.guesses mem row := by
-          have h := congrFun allRows (Fin.castAdd _ row)
-          change Fin.append _ _ (Fin.castAdd _ row) = _ at h
-          rw [Fin.append_left] at h
-          exact h
         have stored : StoredGrid S (place k) N (ch k).term c mem :=
           ⟨input.guessesEnd, (ch k).grid, fun row e => ((ch k).physical row).2 e |>.trans
-            (congrFun (exactRows row) (supplyOrder.symm e))⟩
+            (congrFun (by simpa only [Fin.append_left] using congrFun allRows (Fin.castAdd _ row))
+              (supplyOrder.symm e))⟩
         have graph : GraphInput c (place k) N mem :=
           ⟨input.allocated, holds_other _ input.holds, input.widthEnd, input.widthAt⟩
         exact ⟨ws, rs, (ch k).term, (ch k).ordered, (ch k).selected, stored.of_frame frame,

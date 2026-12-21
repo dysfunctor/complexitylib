@@ -110,21 +110,15 @@ theorem restore {K D I : Type} [Field K] [Fintype D] {J : I → Type} (S : Shrin
         Restored S (paths v.1) N (M v.1) ports hp nl slots (term v.1 v.2) e c work last.mem := by
   intro nodes a work regs tape words choice bit frame image rawEnd den bounded room fields
   obtain ⟨count, sep, lower⟩ := final_layout S p r js n j c
-  change a.count = nodes * 2 ^ p * 2 ^ (p + r) at count
-  change a.widths + a.count = a.routes at sep
-  change c.base ≤ a.routes at lower
   have before : c.base ≤ a.routes + a.count := lower.trans (Nat.le_add_right ..)
-  have base : work.arrays.widths.template = a.routes + a.count := by
-    change a.routes + (nodes * 2 ^ p * 2 ^ (p + r)) = _
-    rw [count]
+  have base : work.arrays.widths.template = a.routes + a.count := congrArg (a.routes + ·) count.symm
   obtain ⟨inputs, shape, layout⟩ := workspace_layout a count sep (rawEnd.trans before)
   let P (v : Sigma J) (m : ℕ → ℕ) :=
     Restored S (paths v.1) N (M v.1) ports hp nl slots (term v.1 v.2) e c work m ∧
     ∀ b < c.base, m b = x.mem b
   have ref : regs writerZero = 0 := by
-    simp only [regs, writerZero, NativePortTables.handoffInitial, NativePortTables.initial,
-      NativeOrdered.banks, Fin.append_left]
-    rfl
+    simp [regs, writerZero, NativePortTables.handoffInitial, NativePortTables.initial,
+      NativeOrdered.banks]
   obtain ⟨z, both, verdict, skipped, success⟩ := NativeCheckedWriter.exec flag writerZero regs
     run ref choice bit P (by
       rintro ⟨v, z⟩ hit
@@ -138,20 +132,16 @@ theorem restore {K D I : Type} [Field K] [Fintype D] {J : I → Type} (S : Shrin
             intro baseVertex g port edge
             let region := regionIndex nodes r (baseVertex, g)
             let arc := arcOrder e (port, edge)
-            have bound := Nat.mul_le_mul_right (2 ^ p * Fintype.card D) region.isLt
-            rw [Nat.succ_mul] at bound
-            have col := arc.isLt
-            have addr : raw + region.val * (2 ^ p * Fintype.card D) + arc.val < c.base := by omega
+            have bound := (Nat.succ_mul ..) ▸
+              Nat.mul_le_mul_right (2 ^ p * Fintype.card D) region.isLt
+            have addr : raw + region.val * (2 ^ p * Fintype.card D) + arc.val < c.base := by
+              have := arc.isLt
+              omega
             have cell := (frame _ addr).trans
               ((congrFun (congrFun rawEq (baseVertex, g)) (port, edge)).symm.trans
                 (rows v z (baseVertex, g) (port, edge)).symm)
-            have arcVal : arc.val = port.val * Fintype.card D + (e edge).val := by
-              change (finProdFinEquiv (port, e edge)).val = _
-              simp only [finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm]
-            rw [arcVal, show region.val = NativeIndexedPayload.regionNumber baseVertex g from
-              regionIndex_val ..] at cell
-            rw [show work.inputs.indices = raw from rfl]
-            simpa only [Nat.add_assoc] using cell)
+            simpa only [arc, arcOrder, finProdFinEquiv_apply_val, Nat.mul_comm (Fintype.card D),
+              Nat.add_comm (e edge).val, regionIndex_val, Nat.add_assoc] using cell)
           original.widths original.routes den (bounded v) room (fields v z)
       refine ⟨last, written, ⟨templates, selected, ws, rs, keep_image S (paths v) N (M v) c
         original (fun addr ha => kept addr (base.symm ▸ ha))⟩, fun b hb =>

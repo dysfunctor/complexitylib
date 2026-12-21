@@ -15,6 +15,7 @@ import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChil
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Emit normalized keys in the native endpoint gather's row order
@@ -125,27 +126,20 @@ theorem exec {w slotBase descBase ordBase dst : ℕ} (outgoing : Bool)
       congrArg Fin.val (step.groupedSlots_group outgoing q.1 q.2).symm
     have ix := i.isLt
     have ux := u.isLt
-    have groupFits : Fits w (i.val / out) :=
-      hPos.of_le (eqPos ▸ (step.slotGroup outgoing a).isLt.le)
-    have offsetFit : Fits w (i.val * 2) := space.of_le (by omega)
-    have ordFit : Fits w (ordBase + i.val * 2) := space.of_le (by omega)
-    have scratchFit : Fits w (u.val * 6) := space.of_le (by omega)
-    have rowFit : Fits w (slotBase + u.val * 6 + 3) := space.of_le (by omega)
-    have rowBaseFit := rowFit.of_le (Nat.le_add_right ..)
+    have _ := (step.slotGroup outgoing a).isLt
     have ordAt : z.mem (ordBase + i.val * 2) = u.val := by
       rw [Nat.mul_comm i.val, frame _ (by omega)]
       exact gathered i
     have twoAt : z.regs two = 2 := cfg two (by decide)
-    have sixAt : z.regs six = 6 := cfg six (by decide)
-    have degAt : z.regs degree = out := cfg degree (by decide)
-    have gatherAt : z.regs gather = ordBase := cfg gather (by decide)
-    have slotsAt : z.regs slots = slotBase := cfg slots (by decide)
     obtain ⟨s, run, sMem, ep, src⟩ :
         ∃ s, ExecWithin w setup z s 6 ∧ s.mem = z.mem ∧
         s.regs endpoint = (step.slotGroup outgoing a).val ∧
         s.regs rowAddr = slotBase + u.val * 6 := by
-      wram_exec [setup, atRow, twoAt, sixAt, degAt, gatherAt, slotsAt, ordAt, offsetFit, ordFit,
-        scratchFit, rowBaseFit, groupFits, Nat.ne_of_gt hOut, eqPos]
+      wram_exec [setup, atRow, twoAt, show z.regs six = 6 from cfg six (by decide),
+        show z.regs degree = out from cfg degree (by decide),
+        show z.regs gather = ordBase from cfg gather (by decide),
+        show z.regs slots = slotBase from cfg slots (by decide),
+        ordAt, Nat.ne_of_gt hOut, eqPos]
       exact ⟨rfl, rfl, rfl⟩
     have keep (k : Fin 30) (hk : static k) : s.regs k = x.regs k :=
       (run.regs_eq (Code.preserves_of_preservesAllPred (P := static) (by decide) k hk)).trans
@@ -180,35 +174,26 @@ theorem exec {w slotBase descBase ordBase dst : ℕ} (outgoing : Bool)
     obtain ⟨b, bRun, ⟨bMem, bKey⟩, _⟩ :=
       ExecWithin.rename_post (Fin.castAdd_injective 23 7)
         (NativeChildSlotKeyRow.exec step outgoing width a (s.comap localBank) ready scratch descs
-          hOut rowFit (space.of_le (by omega)) hArc hPos hSpan hLanes hKey)
+          hOut (by fits) (by fits) hArc hPos hSpan hLanes hKey)
     have config (k : Fin 30) (hk : static k ∨ k = cursor) : b.regs k = z.regs k :=
       (run.seq bRun).regs_eq (Code.preserves_of_preservesAllPred
         (P := fun l => static l ∨ l = cursor) (by decide) k hk)
-    have bIdx := (config cursor (.inr rfl)).trans atRow
-    have bTwo := (config two (.inl (by decide))).trans twoAt
-    have bOne : b.regs one = 1 := (config one (.inl (by decide))).trans (cfg one (by decide))
-    have bTarget : b.regs target = dst :=
-      (config target (.inl (by decide))).trans (cfg target (by decide))
-    have bKey' : b.regs key = (keyOf i).val := bKey
-    have bStore : Fits w (dst + i.val * 2) := space.of_le (by omega)
-    have bNext : Fits w (dst + i.val * 2 + 1) := space.of_le (by omega)
-    have bInc : Fits w (i.val + 1) := space.of_le (by omega)
     have bOld := bMem.trans sMem
     obtain ⟨y, write, idx, mem'⟩ : ∃ y, ExecWithin w finish b y 6 ∧
         y.regs cursor = i.val + 1 ∧
         y.mem = Function.update (Function.update z.mem (dst + 2 * i.val) (keyOf i).val)
           (dst + 2 * i.val + 1) i.val := by
-      wram_exec [finish, bIdx, bTwo, bOne, bTarget, bKey', bStore, bNext, bInc, offsetFit, bOld]
+      wram_exec [finish, (config cursor (.inr rfl)).trans atRow,
+        (config two (.inl (by decide))).trans twoAt,
+        show b.regs one = 1 from (config one (.inl (by decide))).trans (cfg one (by decide)),
+        show b.regs target = dst from
+          (config target (.inl (by decide))).trans (cfg target (by decide)),
+        show b.regs key = (keyOf i).val from bKey, bOld]
       refine ⟨rfl, ?_⟩
-      rw [Nat.mul_comm i.val 2]
-      change Function.update (Function.update b.mem (dst + 2 * i.val) (keyOf i).val)
-        (dst + 2 * i.val + 1) i.val = _
-      rw [show b.mem = z.mem from bOld]
+      rw [Nat.mul_comm i.val 2, show b.mem = z.mem from bOld]
     have all := run.seq (bRun.seq write)
-    refine ⟨y, all, idx, ?_, mem'⟩
-    intro k hk
-    exact (all.regs_eq (Code.preserves_of_preservesAllPred (P := static) (by decide) k hk)).trans
-      (cfg k hk)
+    exact ⟨y, all, idx, fun k hk => (all.regs_eq (Code.preserves_of_preservesAllPred
+      (P := static) (by decide) k hk)).trans (cfg k hk), mem'⟩
   obtain ⟨y, run, _, records, preserved⟩ :=
     scanPairs cursor stop emit (fun i => (keyOf i).val) Fin.val C x rfl
       (fun _ _ => rfl) (fun z hz => hz stop (by decide)) visit

@@ -72,47 +72,31 @@ theorem exec (link last : Code .exact r) (flag : Fin r) {base count cost used : 
     simp [hp, hs]
   | @reject base more cost mem y head no =>
     intro x hm hp hs ho _
-    have go : (Cond.lt ptr stop).Holds x := by
-      change x.regs ptr < x.regs stop
-      rw [hp, hs]
-      exact Nat.lt_add_of_pos_right (Nat.mul_pos hr (Nat.zero_lt_succ _))
+    have go : (Cond.lt ptr stop).Holds x :=
+      hp.symm ▸ hs.symm ▸ Nat.lt_add_of_pos_right (Nat.mul_pos hr (Nat.zero_lt_succ _))
     obtain ⟨z, block, zm, _, _, zo, bankAt⟩ :=
       Loop.visit_exec link last x base more cost hr hp hs ho fit (hm.symm ▸ head)
     have bit := (bankAt flag).trans no
-    have rejected : (Cond.lt (bank flag) one).Holds z := by
-      change z.regs (bank flag) < z.regs one
-      rw [bit, zo]
-      decide
+    have rejected : (Cond.lt (bank flag) one).Holds z := bit.symm ▸ zo.symm ▸ Nat.zero_lt_one
     let halted := z.set ptr (z.regs stop)
-    have jump : ExecWithin (B := .exact) w (.op (.copy ptr stop)) z halted 1 := ExecWithin.copy
     have done : ¬(Cond.lt ptr stop).Holds halted := by
-      change ¬Function.update z.regs ptr _ ptr < Function.update z.regs ptr _ stop
-      rw [Function.update_self, Function.update_of_ne (show (stop : Fin (r + 3)) ≠ ptr by
-        exact fun h => (by decide : (1 : Fin 3) ≠ 0) (Fin.natAdd_injective _ _ h))]
-      exact Nat.lt_irrefl _
-    refine ⟨halted, (ExecWithin.loop_iter go (block.seq (ExecWithin.branch_pos rejected jump))
-      (ExecWithin.loop_exit done)).mono (by simp; omega), zm, ?_⟩
-    change Function.update z.regs ptr _ (bank flag) = 0
-    rw [Function.update_of_ne (show bank flag ≠ ptr by
-      intro eq
-      have val := congrArg Fin.val eq
-      change flag.val = r + 0 at val
-      omega)]
-    exact bit
+      simp only [Cond.Holds, halted, Data.set, Function.update_self,
+        Function.update_of_ne (Fin.ne_of_val_ne (by dsimp [stop, ptr]; omega)), lt_self_iff_false,
+        not_false_eq_true]
+    refine ⟨halted, (ExecWithin.loop_iter go (block.seq (ExecWithin.branch_pos rejected
+      (ExecWithin.copy (B := .exact)))) (ExecWithin.loop_exit done)).mono (by simp; omega), zm, ?_⟩
+    simpa only [halted, Data.set,
+      Function.update_of_ne (Fin.ne_of_val_ne (by dsimp [bank, ptr]; have := flag.isLt; omega))]
+      using bit
   | @accept base more cost tail used mem final y answer head yes rest ih =>
     intro x hm hp hs ho _
     have range : base + r * (more + 1) = base + r + r * more := by ring
-    have go : (Cond.lt ptr stop).Holds x := by
-      change x.regs ptr < x.regs stop
-      rw [hp, hs]
-      exact Nat.lt_add_of_pos_right (Nat.mul_pos hr (Nat.zero_lt_succ _))
+    have go : (Cond.lt ptr stop).Holds x :=
+      hp.symm ▸ hs.symm ▸ Nat.lt_add_of_pos_right (Nat.mul_pos hr (Nat.zero_lt_succ _))
     obtain ⟨z, block, zm, zp, zs, zo, bankAt⟩ :=
       Loop.visit_exec link last x base more cost hr hp hs ho fit (hm.symm ▸ head)
     have bit := (bankAt flag).trans yes
-    have admitted : ¬(Cond.lt (bank flag) one).Holds z := by
-      change ¬z.regs (bank flag) < z.regs one
-      rw [bit, zo]
-      decide
+    have admitted : ¬(Cond.lt (bank flag) one).Holds z := bit.symm ▸ zo.symm ▸ Nat.lt_irrefl 1
     obtain ⟨u, later, image, verdict⟩ := ih (range ▸ fit) z zm zp (zs.trans (hs.trans range)) zo bit
     refine ⟨u, (ExecWithin.loop_iter go (block.seq (ExecWithin.branch_neg admitted
       (ExecWithin.copy_self (d := ptr)))) later).mono ?_, image, verdict⟩

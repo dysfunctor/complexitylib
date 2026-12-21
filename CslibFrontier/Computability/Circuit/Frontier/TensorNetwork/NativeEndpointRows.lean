@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.RegisterCopy
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.Fits
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePlacementOwner
 
 /-!
@@ -118,23 +119,19 @@ theorem scan_exec {w slotBase descBase base : ℕ} (T : Tables) (outgoing : Bool
   intro v i idx cfg frame
   have before (k) (h : k < base) : v.mem k = mem k := frame _ h
   obtain ⟨a, cp, am, lowArgs, untouched⟩ := copyBank_exec (B := .exact) saved low ptr
-    (Fin.castAdd_injective 15 42) (fun h k he => by
-      have v := congrArg Fin.val he; change 33 + h.val = k.val at v; omega) w v
+    (Fin.castAdd_injective 15 42)
+    (fun h k he => absurd (congrArg Fin.val he) (by change 33 + h.val ≠ k.val; omega)) w v
   have cpHigh (k : Fin 57) (h : 33 ≤ k.val) : a.regs k = v.regs k :=
-    untouched _ (fun l he => by have v := congrArg Fin.val he; change l.val = k.val at v; omega)
-  have arg (k : Fin 57) (h : 33 ≤ k.val) (ne : k.val ≠ 48) (lt : k.val < 56) :=
-    (cpHigh k h).trans (cfg k h ne lt)
-  have sixAt : a.regs six = 6 := arg _ (by decide) (by decide) (by decide)
-  have slotsAt : a.regs slots = slotBase := arg _ (by decide) (by decide) (by decide)
-  have descAt : a.regs descriptors = descBase := arg _ (by decide) (by decide) (by decide)
+    untouched _ fun l he => absurd (congrArg Fin.val he) (by omega)
+  have arg (k : Fin 57) (h : 33 ≤ k.val := by decide) (ne : k.val ≠ 48 := by decide)
+      (lt : k.val < 56 := by decide) := (cpHigh k h).trans (cfg k h ne lt)
   let p := slotBase + i.val * 6
-  have rowSpace := space.of_le (show p + 6 ≤ base + 2 * S by
-    dsimp [p]; have := i.isLt; omega)
-  have offsetFit := rowSpace.of_le (show i.val * 6 ≤ p + 6 by dsimp [p]; omega)
-  have rowFit := rowSpace.of_le (Nat.le_add_right p 6)
+  have _ := i.isLt
   obtain ⟨b, setupRun, bm, rowAt, descriptorAt⟩ : ∃ b, ExecWithin w setup a b 3 ∧
       b.mem = a.mem ∧ b.regs slotPtr = p ∧ b.regs desc = descBase := by
-    wram_exec [setup, (cpHigh ix (by decide)).trans idx, sixAt, slotsAt, descAt, offsetFit, rowFit]
+    wram_exec [setup, (cpHigh ix (by decide)).trans idx,
+      show a.regs six = 6 from arg six, show a.regs slots = slotBase from arg slots,
+      show a.regs descriptors = descBase from arg descriptors]
     exact ⟨rfl, rfl, rfl⟩
   have below (z) (h : z < base) : b.mem z = mem z :=
     (congrFun bm _).trans ((congrFun am _).trans (before _ h))
@@ -159,37 +156,31 @@ theorem scan_exec {w slotBase descBase base : ℕ} (T : Tables) (outgoing : Bool
     (by have := j.isLt; omega)).trans (motifs j)
   have vg := graph.of_agree alloc below
   have query := NativeSlotEndpoint.exec T step outgoing width (step.slotRow i) (b.comap bank)
-    rowAt descriptorAt ready vrows vdesc alloc vg (space.of_le (Nat.le_add_right ..)) rowSpace
-    (space.of_le (descEnd.trans (Nat.le_add_right ..))) oldArcs oldNodes childNodes
+    rowAt descriptorAt ready vrows vdesc alloc vg (by fits) (by fits) (by fits)
+    oldArcs oldNodes childNodes
   obtain ⟨u, called, ⟨um, keyWord⟩, leave⟩ :=
     ExecWithin.rename_post (Fin.castAdd_injective 33 24) query
   have stable (k : Fin 57) (h : 33 ≤ k.val) : u.regs k = v.regs k :=
-    (leave k (fun j he => by have v := congrArg Fin.val he; change j.val = k.val at v; omega)).trans
+    (leave k fun j he => absurd (congrArg Fin.val he) (by omega)).trans
       ((setupRun.regs_eq (Code.preserves_of_preservesAllPred (P := fun q => 33 ≤ q.val)
         (by decide) k h)).trans (cpHigh k h))
-  have baseAt : u.regs dest = base := (stable _ (by decide)).trans
-    (cfg _ (by decide) (by decide) (by decide))
-  have oneAt : u.regs one = 1 :=
-    (stable _ (by decide)).trans (cfg _ (by decide) (by decide) (by decide))
-  have twoAt : u.regs two = 2 :=
-    (stable _ (by decide)).trans (cfg _ (by decide) (by decide) (by decide))
-  have cur := (stable ix (by decide)).trans idx
-  have doubled := space.of_le (show 2 * i.val ≤ base + 2 * S by have := i.isLt; omega)
-  have loc := space.of_le (show base + 2 * i.val ≤ base + 2 * S by have := i.isLt; omega)
-  have nxt := space.of_le (show base + 2 * i.val + 1 ≤ base + 2 * S by have := i.isLt; omega)
-  have inc := space.of_le (show i.val + 1 ≤ base + 2 * S by have := i.isLt; omega)
-  change u.regs answer = (key step outgoing i).val at keyWord
   obtain ⟨y, run, idx', write⟩ : ∃ y, ExecWithin w store u y 6 ∧ y.regs ix = i.val + 1 ∧
       y.mem = Function.update (Function.update u.mem (base + 2 * i.val) (key step outgoing i).val)
         (base + 2 * i.val + 1) i.val := by
-    wram_exec [store, cur, oneAt, twoAt, baseAt, keyWord, doubled, loc, nxt, inc]
+    wram_exec [store, (stable ix (by decide)).trans idx,
+      show u.regs one = 1 from
+        (stable _ (by decide)).trans (cfg _ (by decide) (by decide) (by decide)),
+      show u.regs two = 2 from
+        (stable _ (by decide)).trans (cfg _ (by decide) (by decide) (by decide)),
+      show u.regs dest = base from
+        (stable _ (by decide)).trans (cfg _ (by decide) (by decide) (by decide)),
+      show u.regs answer = (key step outgoing i).val from keyWord]
     exact ⟨rfl, rfl⟩
-  refine ⟨y, cp.seq (setupRun.seq (called.seq run)), idx', ?_, ?_⟩
-  · intro k hk hne hlt
-    exact (run.regs_eq (Code.preserves_of_preservesAllPred
-      (P := fun k => 33 ≤ k.val ∧ k.val ≠ 48 ∧ k.val < 56) (by decide) k ⟨hk,hne,hlt⟩)).trans
-      ((stable k hk).trans (cfg k hk hne hlt))
-  · rw [write, show u.mem = v.mem from um.trans (bm.trans am)]
+  refine ⟨y, cp.seq (setupRun.seq (called.seq run)), idx', fun k hk hne hlt =>
+    (run.regs_eq (Code.preserves_of_preservesAllPred
+      (P := fun k => 33 ≤ k.val ∧ k.val ≠ 48 ∧ k.val < 56) (by decide) k ⟨hk, hne, hlt⟩)).trans
+      ((stable k hk).trans (cfg k hk hne hlt)), ?_⟩
+  rw [write, show u.mem = v.mem from um.trans (bm.trans am)]
 
 /-- The gather also retains each scratch arc's physical endpoint for the full dart address pass. -/
 theorem exists_gather_with_keys (outgoing : Bool) :

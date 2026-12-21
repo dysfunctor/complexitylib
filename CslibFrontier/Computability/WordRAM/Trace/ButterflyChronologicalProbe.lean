@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.Call
 import Mathlib.Tactic.FinCases
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Native formatting of chronological memory probes
@@ -218,28 +219,21 @@ private theorem step {m w atProbe n addr payload : ℕ} {tag : Bool} (x : Data 1
       fixed a (by decide) (by decide), fixed data (by decide) (by decide),
       fixed zero (by decide) (by decide), fixed one (by decide) (by decide)⟩
   have width_eq : EventOutput.probeWidth w = w + 1 + w + 1 := rfl
-  have hfit (i : ℕ) (hi : i ≤ EventOutput.probeWidth w) : Fits m i := hr.of_le (by omega)
-  have hAdr := hr.of_le (Nat.add_le_add_left hn.le atProbe)
-  have hN := hfit (n + 1) (by omega)
-  have hShift (word t : ℕ) (h : Fits m word) : Fits m (word >>> t) :=
-    h.of_le (Nat.shiftRight_eq_div_pow .. ▸ Nat.div_le_self ..)
   have low (word t : ℕ) : (word >>> t) &&& 1 = (word.testBit t).toNat := by
     rw [Nat.and_one_is_mod, Nat.toNat_testBit, Nat.shiftRight_eq_div_pow]
-  have hTest (word t : ℕ) : Fits m (word.testBit t).toNat :=
-    hfit _ ((Bool.toNat_le _).trans (by omega))
+  have _ := Nat.shiftRight_le addr (w + 1 - n)
+  have _ := Nat.shiftRight_le payload (w + 1 + w - n)
+  have _ := Bool.toNat_le (addr.testBit (w + 1 - n))
+  have _ := Bool.toNat_le (payload.testBit (w + 1 + w - n))
   by_cases h0 : n = 0
-  · wram_exec [body, reference, show x.regs index = 0 from hx.trans h0, aBase, aW, aZero, aOne,
-      hr.of_le (Nat.le_add_right ..), hfit 1 (by omega), fits_zero m] <;>
+  · wram_exec [body, reference, show x.regs index = 0 from hx.trans h0, aBase, aW, aZero, aOne] <;>
       wram_simp [expectedBit, h0, Nat.add_zero, hc]
   · by_cases hb : n < w + 2
-    · wram_exec [body, reference, digit, hx, aAft, aBase, aA, aZero, aOne, hAdr, hN, h0, hb,
-        show n ≤ w + 1 by omega, show w + 2 - 1 = w + 1 by omega, hfit (w + 1) (by omega),
-        hfit (w + 1 - n) (by omega), hShift addr (w + 1 - n) ha, hTest, low, fits_zero m] <;>
+    · wram_exec [body, reference, digit, hx, aAft, aBase, aA, aZero, aOne, h0, hb,
+        show w + 2 - 1 = w + 1 by omega, low] <;>
         wram_simp [expectedBit, h0, hb, hc]
-    · wram_exec [body, reference, digit, hx, aLim, aAft, aBase, aData, aZero, aOne, hAdr, hN, h0,
-        hb, show n ≤ w + 1 + w by omega, hfit (w + 1 + w) (by omega),
-        hfit (w + 1 + w - n) (by omega), hShift payload (w + 1 + w - n) hv, hTest, low,
-        fits_zero m] <;>
+    · wram_exec [body, reference, digit, hx, aLim, aAft, aBase, aData, aZero, aOne, h0,
+        hb, low] <;>
         wram_simp [expectedBit, h0, hb, hc]
 
 /-- The scan checks an entire occupied probe field in linear time. It leaves the
@@ -328,17 +322,17 @@ theorem exec {m w : ℕ} (atProbe status : ℕ) (packet : Packet) (mem : ℕ →
         simp only [WordRAM.Probe.isWrite, Bool.toNat_true, Bool.toNat_false]
         omega⟩
   let b := a.extend formatter x
-  have ba : b.regs (formatter address) = p.address :=
-    (Data.extend_regs_of_eq hi a x _ _ rfl).trans hA
-  have bv : b.regs (formatter value) = p.value :=
-    (Data.extend_regs_of_eq hi a x _ _ rfl).trans hV
-  have bt : b.regs (formatter writeFlag) = p.isWrite.toNat :=
-    (Data.extend_regs_of_eq hi a x _ _ rfl).trans hT
   let c := ((b.set (scanner Check.isWrite) p.isWrite.toNat).set
     (scanner Check.a) p.address).set (scanner Check.data) p.value
   have runC : ExecWithin m pass b c 3 := by
     apply WP.execWithin
-    wram_exec [pass, ba, bv, bt]
+    wram_exec [pass,
+      show b.regs (formatter address) = p.address from
+        (Data.extend_regs_of_eq hi a x _ _ rfl).trans hA,
+      show b.regs (formatter value) = p.value from
+        (Data.extend_regs_of_eq hi a x _ _ rfl).trans hV,
+      show b.regs (formatter writeFlag) = p.isWrite.toNat from
+        (Data.extend_regs_of_eq hi a x _ _ rfl).trans hT]
     rfl
   have readback : c.comap scanner = Check.initial w atProbe p.isWrite p.address p.value mem := by
     simp only [c, Data.comap_set hj, Check.initial]

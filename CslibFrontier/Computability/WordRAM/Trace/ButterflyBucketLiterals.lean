@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketEvents
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Read the compact literal prefix of a physical clock bucket
@@ -124,27 +125,19 @@ theorem exec_from {w i b : ℕ} (L : Layout) (ready : Ready L i w) (x : Data 14)
     ∃ y, ExecWithin w code x y 17 ∧ y.mem = x.mem ∧
       y.regs result = expected L x.mem i b := by
   unfold Arguments at args
-  have prefixFit (h : b < L.fixedBits) := ready.startEnd.of_le (Nat.add_le_add_left h.le L.start)
-  have bitFit (j : ℕ) (hj : j ≤ L.commandStart + 3) := ready.bitEnd.of_le hj
-  have timeFit (j : ℕ) (hj : j ≤ i) := ready.time.of_le hj
-  have valueLe : L.valueStart ≤ L.commandStart := Nat.le_add_right ..
+  have ⟨_, _, _, hFirst, hLit⟩ := ready
   have command : L.commandStart = L.valueStart + L.word := rfl
   have literalFit (j : ℕ) (hi : L.pad ≤ i)
       (hj : j ≤ L.literals + ((i - L.first) * L.word + L.word)) : Fits w j :=
-    (ready.literalEnd hi).of_le (by rwa [Nat.succ_mul])
-  have shiftFit : Fits w ((i - L.pad) >>> (L.valueStart - 1 - b)) := by
-    rw [Nat.shiftRight_eq_div_pow]
-    exact ready.time.of_le ((Nat.div_le_self ..).trans (Nat.sub_le ..))
+    (hLit hi).of_le (by rwa [Nat.succ_mul])
+  have _ := Nat.shiftRight_le (i - L.pad) (L.valueStart - 1 - b)
   have readBit : ((i - L.pad) >>> (L.valueStart - 1 - b)) &&& 1 =
       ((i - L.pad).testBit (L.valueStart - (b + 1))).toNat := by
     rw [show L.valueStart - 1 - b = L.valueStart - (b + 1) by omega,
       Nat.and_one_is_mod, Nat.toNat_testBit, Nat.shiftRight_eq_div_pow]
-  have fitsBit : Fits w (((i - L.pad) >>> (L.valueStart - 1 - b)) &&& 1) := by
-    rw [readBit]
-    exact bitFit _ ((Bool.toNat_le _).trans (by omega))
+  have _ : ((i - L.pad) >>> (L.valueStart - 1 - b)) &&& 1 ≤ 1 := readBit ▸ Bool.toNat_le _
   wram_exec [code, args, initial, Matrix.cons_val, bit, time, start, fixedBits, pad, valueStart,
-    commandStart, first, word, literals, one, prefixFit, bitFit, timeFit, literalFit, shiftFit,
-    fitsBit, ready.literalFirst]
+    commandStart, first, word, literals, one, literalFit, hFirst]
   all_goals
     wram_simp
     clear args
@@ -339,25 +332,17 @@ private theorem read_exec {w : ℕ} (G : Geometry) (L : Layout) (ready : Ready G
   have hpos : 0 < G.chron := Nat.pos_of_ne_zero fun h => by simp [h] at hi
   have hil : i < G.rows := (Nat.div_lt_iff_lt_mul hpos).mpr hi
   have hjl : j < G.chron := Nat.mod_lt _ hpos
-  have ht := (ready.rows i hil).time
+  have ⟨hChron, hSrc, hRows⟩ := ready
+  have ht := (hRows i hil).time
   have hmul : i * G.stride + G.stride ≤ G.rows * G.stride :=
     (Nat.succ_mul i G.stride).symm ▸ Nat.mul_le_mul_right _ hil
-  have hfitAddr := ready.sourceEnd.of_le (Nat.add_le_add_left hmul _)
-  have hBound := (Nat.mul_le_mul_left G.rows ready.chron).trans (Nat.le_add_left _ G.source)
-  have hi1 := ready.sourceEnd.of_le ((Nat.div_le_self (x.regs index) G.chron).trans
-    (hi.le.trans hBound))
-  have hj1 := ready.sourceEnd.of_le ((Nat.mod_le (x.regs index) G.chron).trans
-    (hi.le.trans hBound))
-  have hMul := ready.sourceEnd.of_le ((Nat.le_add_right _ G.stride).trans
-    (hmul.trans (Nat.le_add_left ..)))
-  have hStart := hfitAddr.of_le (Nat.le_add_right ..)
-  have hAddr : Fits w (G.source + i * G.stride + j) := hfitAddr.of_le
-    ((Nat.add_assoc ..).symm ▸ Nat.add_le_add_left
-      (Nat.add_le_add_left (hjl.le.trans ready.chron) _) _)
+  have _ : G.rows * G.chron ≤ G.rows * G.stride := Nat.mul_le_mul_left G.rows hChron
+  have _ := Nat.div_le_self (x.regs index) G.chron
+  have _ := Nat.mod_le (x.regs index) G.chron
   have ⟨a0, a1, a2, a3⟩ : x.regs chron = G.chron ∧ x.regs stride = G.stride ∧
       x.regs source = G.source ∧ x.regs baseTime = G.time :=
     ⟨fixed_reg F chron, fixed_reg F stride, fixed_reg F source, fixed_reg F baseTime⟩
-  wram_exec [readCode, a0, a1, a2, a3, ht, hi1, hj1, hMul, hStart, hAddr, hpos, i, j]
+  wram_exec [readCode, a0, a1, a2, a3, ht, hpos, i, j]
   wram_simp [i, j]
 
 private theorem read_preserves_args : ∀ (k : Fin 14), 2 ≤ k.val →

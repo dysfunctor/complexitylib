@@ -1886,7 +1886,8 @@ theorem exec
           rw [hRegs.2.2.2.2.2.2.2.1, hRegs.2.2.1]
           omega,
         by omega, ?_⟩
-      obtain ⟨z1, hRO, hRegs1, hStRow, hFr1⟩ := outerBody_exec spec b0 arCur z hRegs hArGe hBel hFitAr
+      obtain ⟨z1, hRO, hRegs1, hStRow, hFr1⟩ :=
+        outerBody_exec spec b0 arCur z hRegs hArGe hBel hFitAr
       refine ⟨z1, hRO.mono (by omega), hRegs1, hFr1, fun arEnd mem' hArLe hFrR hPRest b s hle => ?_⟩
       by_cases heq : b.val = bIdx
       · obtain rfl : b = b0 := Fin.ext heq
