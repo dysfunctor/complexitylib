@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDirectoryReceivedTape
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeLayoutScore
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Fixed-before-`n` WordRAM primitives for directory validation and layout scanning (`D2a`)
@@ -85,37 +85,6 @@ def code : Code .exact 6 :=
 /-- Tick budget for copying `len` words. -/
 def ticks (len : ℕ) : ℕ := 7 * len + 4
 
-private theorem loop_exec {w : ℕ} (s d n : ℕ) (x : Data 6)
-    (hs : x.regs src = s) (hd : x.regs dst = d) (hr : x.regs rem = n)
-    (ho : x.regs one = 1) (hz : x.regs zero = 0)
-    (hS : Fits w (s + n)) (hD : Fits w (d + n)) (disj : s + n ≤ d ∨ d + n ≤ s) :
-    ∃ y, ExecWithin w (.loop (.lt zero rem) body) x y (7 * n + 2) ∧ y.regs dst = d + n ∧
-      (∀ i < n, y.mem (d + i) = x.mem (s + i)) ∧
-      ∀ j, j < d ∨ d + n ≤ j → y.mem j = x.mem j := by
-  induction n generalizing s d x with
-  | zero =>
-    refine ⟨x, (ExecWithin.loop_exit ?_).mono (by decide), hd, fun i hi => by omega, fun _ _ => rfl⟩
-    change ¬x.regs zero < x.regs rem
-    omega
-  | succ n ih =>
-    have go : (Cond.lt zero rem).Holds x := by change x.regs zero < x.regs rem; omega
-    apply WP.exists_execWithin
-    apply WP.loop_iter go
-    wram_exec [body, hs, hd, hr, ho]
-    wram_call (ih (s + 1) (d + 1))
-      [ho, hz, hS.of_le (by omega : s + 1 + n ≤ s + (n + 1)),
-        hD.of_le (by omega : d + 1 + n ≤ d + (n + 1))]
-      with y ⟨dst', copy, keep⟩
-    refine ⟨by omega, by omega, ?_, fun j hj => by
-      simpa only [Data.write, Data.set, Function.update_of_ne (by omega : j ≠ d)] using
-        keep j (by omega)⟩
-    rintro (_ | i) hi
-    · simpa only [Data.write, Data.set, Nat.add_zero, Function.update_self] using
-        keep d (by omega)
-    · have eq := copy i (by omega)
-      simp only [Data.write, Data.set, Function.update_of_ne (by omega : s + 1 + i ≠ d)] at eq
-      simpa only [Nat.add_assoc, Nat.add_comm 1] using eq
-
 theorem exec_dst {w : ℕ} (src0 dst0 len : ℕ) (x : Data 6)
     (hSrc : x.regs src = src0) (hDst : x.regs dst = dst0) (hRem : x.regs rem = len)
     (hFitSrc : Fits w (src0 + len)) (hFitDst : Fits w (dst0 + len))
@@ -126,8 +95,29 @@ theorem exec_dst {w : ℕ} (src0 dst0 len : ℕ) (x : Data 6)
       (∀ i < len, y.mem (dst0 + i) = x.mem (src0 + i)) ∧
       (∀ a, a < dst0 ∨ dst0 + len ≤ a → y.mem a = x.mem a) := by
   wram_exec [code, init]
-  wram_call (loop_exec src0 dst0 len) [hSrc, hDst, hRem] with y ⟨next, copy, frame⟩
-  exact ⟨by unfold ticks; omega, next, copy, frame⟩
+  let I (z : Data 6) : Prop :=
+    let k := len - z.regs rem
+    z.regs rem ≤ len ∧ z.regs src = src0 + k ∧ z.regs dst = dst0 + k ∧
+      (∀ i < k, z.mem (dst0 + i) = x.mem (src0 + i)) ∧
+      (∀ a, a < dst0 ∨ dst0 + k ≤ a → z.mem a = x.mem a)
+  wram_loop_invariant I measure (fun z => z.regs rem) cost 5 [hSrc, hDst, hRem]
+  · rintro v m ⟨hle, hs, hd, hcp, hfr⟩ hlt
+    have hmem : m (src0 + (len - v rem)) = x.mem (src0 + (len - v rem)) := hfr _ (by omega)
+    wram_exec [body, hs, hd, hmem]
+    wram_simp
+    refine ⟨⟨by omega, by omega, by omega, fun i hi => ?_, fun a ha => ?_⟩, by omega⟩
+    · rcases (show i < len - v rem ∨ i = len - v rem by omega) with hi' | rfl
+      · simpa [Data.write, Data.set, Data.havoc_mem,
+          Function.update_of_ne (by omega : dst0 + i ≠ dst0 + (len - v rem))] using hcp i hi'
+      · simp [Function.update_self]
+    · simpa [Data.write, Data.set, Data.havoc_mem,
+        Function.update_of_ne (by omega : a ≠ dst0 + (len - v rem))] using hfr a (by omega)
+  · rintro v m ⟨hle, _, hd, hcp, hfr⟩ hstop
+    have hz : v rem = 0 := by omega
+    simp only [hz, Nat.sub_zero] at hd hcp hfr
+    refine ⟨?_, hd, hcp, hfr⟩
+    simp only [ticks]
+    omega
 
 theorem exec {w : ℕ} (src0 dst0 len : ℕ) (x : Data 6)
     (hSrc : x.regs src = src0) (hDst : x.regs dst = dst0) (hRem : x.regs rem = len)
@@ -187,14 +177,10 @@ private def setFail : Code .exact 16 :=
 private def tailPrep : Code .exact 16 :=
   ram_exact[jIdx ← total; payPtr ← payPtr + total]
 
-private def tailLoad : Code .exact 16 :=
-  ram_exact[tmp ← *payPtr]
-
-private def tailInc : Code .exact 16 :=
-  ram_exact[payPtr ← payPtr + one; jIdx ← jIdx + one]
-
 private def tailBody : Code .exact 16 :=
-  .seq tailLoad (.seq (.branch (.lt zero tmp) setFail (.op (.copy ok ok))) tailInc)
+  .seq ram_exact[tmp ← *payPtr]
+    (.seq (.branch (.lt zero tmp) setFail (.op (.copy ok ok)))
+      ram_exact[payPtr ← payPtr + one; jIdx ← jIdx + one])
 
 private def tailCheck : Code .exact 16 :=
   .branch (.lt rcReg total) setFail (.seq tailPrep (.loop (.lt jIdx rcReg) tailBody))
@@ -217,36 +203,20 @@ private theorem inner_exec {w qDir : ℕ} (f : BitString qDir) (dirBase : ℕ) (
       y.mem = x.mem ∧
       y.regs dirPtr = dirBase + qDir ∧
       y.regs val = BitString.lsbValue (List.ofFn f) := by
-  suffices hLoop : ∀ k ≤ qDir, ∀ z : Data 16,
-      z.mem = x.mem → z.regs dirPtr = dirBase + k → z.regs qReg = qDir →
-      z.regs one = 1 → z.regs jIdx = k →
-      z.regs val = BitString.lsbValue ((List.ofFn f).take k) →
-      z.regs pow2 = 2 ^ k →
-      ∃ y, ExecWithin w (.loop (.lt jIdx qReg) innerBody) z y (8 * (qDir - k) + 2) ∧
-        y.mem = x.mem ∧ y.regs dirPtr = dirBase + qDir ∧
-        y.regs val = BitString.lsbValue (List.ofFn f) by
-    simpa only [Nat.sub_zero] using hLoop 0 (Nat.zero_le _) x rfl (by simpa using hDir) hQ hOne
-      hJ0 (by simpa [BitString.lsbValue] using hVal0) (by simpa using hPow0)
-  intro k hk
-  induction hdiff : qDir - k generalizing k with
-  | zero =>
-    intro z hm hd hq _ hj hv _
-    obtain rfl : k = qDir := by omega
-    exact ⟨z, (ExecWithin.loop_exit (by change ¬z.regs jIdx < z.regs qReg; omega)).mono (by omega),
-      hm, hd, by simpa only [List.take_of_length_le (List.length_ofFn.le)] using hv⟩
-  | succ d ih =>
-    intro z hm hd hq ho hj hv hp
-    have hklt : k < qDir := by omega
-    have hgo : (Cond.lt jIdx qReg).Holds z := by change z.regs jIdx < z.regs qReg; omega
-    have hbit : z.mem (dirBase + k) = (f ⟨k, hklt⟩).toNat := by rw [hm]; exact hBits ⟨k, hklt⟩
-    obtain ⟨next, sumFit, powFit⟩ := read_bit f k hklt hFitPow
-    apply WP.exists_execWithin
-    apply WP.loop_iter hgo
-    wram_exec [innerBody, hd, ho, hj, hv, hp, hbit]
-    wram_call (ih (k + 1) (by omega) (by omega))
-      [hm, hq, ho, next, Nat.add_assoc, pow_succ, Nat.mul_two]
-      with y ⟨hmy, hdy, hvy⟩
-    exact ⟨by omega, hmy, hdy, hvy⟩
+  let I (k : ℕ) (z : Data 16) : Prop :=
+    z.mem = x.mem ∧ z.regs dirPtr = dirBase + k ∧
+      z.regs val = BitString.lsbValue ((List.ofFn f).take k) ∧ z.regs pow2 = 2 ^ k
+  wram_loop_count I limit qDir cost 6
+    [hDir, hQ, hOne, hJ0, hVal0, hPow0, List.take_zero, BitString.lsbValue, pow_zero]
+  · rintro k hk v m hj ⟨hm, hd, hv, hp⟩
+    have hbit : m (dirBase + k) = (f ⟨k, hk⟩).toNat := hm ▸ hBits ⟨k, hk⟩
+    obtain ⟨next, sumFit, powFit⟩ := read_bit f k hk hFitPow
+    wram_exec [innerBody, hj, hd, hv, hp, hOne, hbit]
+    wram_simp
+    exact ⟨hm, by omega, next.symm, by rw [← Nat.mul_two, ← pow_succ]⟩
+  · rintro v m _ ⟨hm, hd, hv, _⟩
+    exact ⟨by omega, hm, hd, by
+      simpa only [List.take_of_length_le (List.length_ofFn.le)] using hv⟩
 
 /-- Decode one width, store it and the current offset, then advance both output cursors. -/
 private theorem entry_exec {w q : ℕ} (f : BitString q) (p u s k a : ℕ) (x : Data 16)
@@ -268,101 +238,28 @@ private theorem entry_exec {w q : ℕ} (f : BitString q) (p u s k a : ℕ) (x : 
   wram_exec * [outerPost, width]
   wram_simp * [next, mem]
 
-/-- The unwritten suffix of each output array is filled in lockstep. Summing over
-`Fin k` makes the running total exactly the offset of entry `k`. -/
-private theorem scan_loop {w q E : ℕ} (words : Fin E → BitString q) (lens : Fin E → ℕ)
-    (hlen : ∀ i, BitString.lsbValue (List.ofFn (words i)) = lens i)
-    (p u s : ℕ) (hDir : Fits w (p + E * q)) (hPow : Fits w (2 ^ q))
-    (hU : Fits w (u + E)) (hS : Fits w (s + E)) (hA : Fits w (∑ i, lens i))
-    (dp : p + E * q ≤ u ∨ u + E ≤ p) (ds : p + E * q ≤ s ∨ s + E ≤ p)
-    (du : u + E ≤ s ∨ s + E ≤ u)
-    (k : ℕ) (hk : k ≤ E) (x : Data 16)
-    (hp : x.regs dirPtr = p + k * q) (hu : x.regs wPtr = u + k) (hs : x.regs sPtr = s + k)
-    (hi : x.regs eIdx = k) (he : x.regs eCnt = E) (hq : x.regs qReg = q)
-    (ho : x.regs one = 1) (ha : x.regs total = ∑ i : Fin k, lens (Fin.castLE hk i))
-    (bits : ∀ i : Fin E, ∀ j : Fin q, x.mem (p + (i.val * q + j.val)) = (words i j).toNat) :
-    ∃ y, ExecWithin w (.loop (.lt eIdx eCnt) outerBody) x y ((E - k) * (8 * q + 13) + 2) ∧
-      y.regs total = ∑ i, lens i ∧
-      (∀ i : Fin E, k ≤ i.val → y.mem (u + i.val) = lens i ∧
-        y.mem (s + i.val) = Packing.offset lens id i) ∧
-      ∀ a, (a < u + k ∨ u + E ≤ a) → (a < s + k ∨ s + E ≤ a) → y.mem a = x.mem a := by
-  induction rem : E - k generalizing k x with
-  | zero =>
-    obtain rfl : k = E := by omega
-    exact ⟨x, (ExecWithin.loop_exit (by change ¬x.regs eIdx < x.regs eCnt; omega)).mono (by simp),
-      ha, fun _ h => by omega, fun _ _ _ => rfl⟩
-  | succ d ih =>
-    have lt : k < E := by omega
-    let i : Fin E := ⟨k, lt⟩
-    have space : k * q + q ≤ E * q := by simpa [Nat.succ_mul] using Nat.mul_le_mul_right q lt
-    have room : Fits w (x.regs total + BitString.lsbValue (List.ofFn (words i))) := by
-      have hoff := Packing.offset_id_eq_sum lens i
-      dsimp only [i] at hoff
-      rw [ha, hlen, ← hoff]
-      exact hA.of_le (Packing.offset_add_le_sum lens id i)
-    obtain ⟨z, run, hd, hw, hstart, hidx, hsum, mem⟩ :=
-      entry_exec (words i) _ _ _ k _ x hp hu hs hi rfl hq ho
-        (fun j => by rw [Nat.add_assoc]; exact bits i j)
-        (hDir.of_le (by omega)) hPow (hU.of_le (by omega)) (hS.of_le (by omega))
-        (hU.of_le (by omega)) room
-    rw [hlen] at hsum mem
-    have read (j : Fin E) (b : Fin q) : z.mem (p + (j.val * q + b.val)) = (words j b).toNat := by
-      have bound : j.val * q + q ≤ E * q := by
-        simpa [Nat.succ_mul] using Nat.mul_le_mul_right q j.isLt
-      rw [mem, Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-      exact bits j b
-    obtain ⟨y, rest, final, cells, keep⟩ :=
-      ih (k + 1) lt z (by rw [hd, Nat.succ_mul, Nat.add_assoc]) (hw.trans (Nat.add_assoc ..))
-        (hstart.trans (Nat.add_assoc ..)) hidx (by regs_frame) (by regs_frame) (by regs_frame)
-        (by rw [hsum, ha, Fin.sum_univ_castSucc]; rfl) read (by omega)
-    refine ⟨y, (ExecWithin.loop_iter (by change x.regs eIdx < x.regs eCnt; omega) run rest).mono
-        (by rw [Nat.succ_mul d]; omega), final, fun j hj => ?_, fun a hu hs => ?_⟩
-    · rcases hj.eq_or_lt with eq | later
-      · obtain rfl : j = i := Fin.ext eq.symm
-        exact ⟨by rw [keep _ (by omega) (by omega), mem, Function.update_of_ne (by omega),
-            Function.update_self],
-          by rw [keep _ (by omega) (by omega), mem, Function.update_self, ha,
-            Packing.offset_id_eq_sum]⟩
-      · exact cells j later
-    · rw [keep _ (by omega) (by omega), mem, Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega)]
-
-/-- The tail scan preserves the incoming flag if all remaining bits are zero.
-A nonzero bit clears it permanently. -/
-private theorem tail_loop {w n : ℕ} (bs : BitString n) (base k : ℕ) (x : Data 16)
-    (hp : x.regs payPtr = base + k) (hj : x.regs jIdx = k) (hr : x.regs rcReg = n)
-    (ho : x.regs one = 1) (hz : x.regs zero = 0)
-    (bits : ∀ i : Fin n, x.mem (base + i.val) = (bs i).toNat)
+private theorem tail_loop {w n : ℕ} (bs : BitString n) (base k0 : ℕ) (x : Data 16)
+    (hk0 : k0 ≤ n) (hp : x.regs payPtr = base + k0) (hj : x.regs jIdx = k0)
+    (hr : x.regs rcReg = n) (ho : x.regs one = 1) (hz : x.regs zero = 0)
+    (hok : x.regs ok = 1) (bits : ∀ i : Fin n, x.mem (base + i.val) = (bs i).toNat)
     (fits : Fits w (base + n)) (hN : Fits w n) :
-    ∃ y, ExecWithin w (.loop (.lt jIdx rcReg) tailBody) x y (8 * (n - k) + 2) ∧
-      y.mem = x.mem ∧
-      y.regs ok = if ∀ i : Fin n, k ≤ i.val → bs i = false then x.regs ok else 0 := by
-  induction hdiff : n - k generalizing k x with
-  | zero =>
-    exact ⟨x, (ExecWithin.loop_exit (by change ¬x.regs jIdx < x.regs rcReg; omega)).mono
-      (by decide), rfl, by rw [ite_eq_left (fun i hi => by omega)]⟩
-  | succ d ih =>
-    have hkn : k < n := by omega
-    have hbit : x.mem (base + k) = (bs ⟨k, hkn⟩).toNat := bits ⟨k, hkn⟩
-    have step : ∃ z, ExecWithin w tailBody x z 6 ∧ z.mem = x.mem ∧
-        z.regs payPtr = base + (k + 1) ∧ z.regs jIdx = k + 1 ∧
-        z.regs ok = if bs ⟨k, hkn⟩ then 0 else x.regs ok := by
-      cases hb : bs ⟨k, hkn⟩ <;>
-        wram_exec [tailBody, tailLoad, tailInc, setFail, hp, hj, ho, hz, hbit, hb] <;>
-        wram_simp [Nat.add_assoc]
-      simp
-    obtain ⟨z, run, mem, p, j, flag⟩ := step
-    obtain ⟨y, rest, keep, result⟩ :=
-      ih (k + 1) z p j (by regs_frame) (by regs_frame) (by regs_frame)
-        (by rwa [mem]) (by omega)
-    refine ⟨y, (ExecWithin.loop_iter (by change x.regs jIdx < x.regs rcReg; omega) run rest).mono
-        (by omega), keep.trans mem, ?_⟩
-    have splitAt : (∀ i : Fin n, k ≤ i.val → bs i = false) ↔
-        bs ⟨k, hkn⟩ = false ∧ ∀ i : Fin n, k + 1 ≤ i.val → bs i = false :=
-      ⟨fun h => ⟨h _ le_rfl, fun i hi => h i (by omega)⟩, fun h i hi =>
-        hi.eq_or_lt.elim (fun he => (Fin.ext he.symm : i = ⟨k, hkn⟩) ▸ h.1) (h.2 i)⟩
-    simp only [result, flag, splitAt]
-    cases bs ⟨k, hkn⟩ <;> simp
+    ∃ y, ExecWithin w (.loop (.lt jIdx rcReg) tailBody) x y (8 * (n - k0) + 2) ∧
+      y.mem = x.mem ∧ y.regs ok = if ∀ i : Fin n, k0 ≤ i.val → bs i = false then 1 else 0 := by
+  let I (k : ℕ) (z : Data 16) : Prop := k0 ≤ k ∧ z.mem = x.mem ∧ z.regs payPtr = base + k ∧
+    z.regs ok = if ∀ i : Fin n, k0 ≤ i.val → i.val < k → bs i = false then 1 else 0
+  wram_loop_count I limit n cost 6 [hp, hj, hr, ho, hz, hok]
+  · exact ⟨le_rfl, (ite_eq_left fun _ h1 h2 => by omega).symm⟩
+  · rintro k hk v m hj' ⟨hge, hm, hp', hflag⟩
+    cases hb : bs ⟨k, hk⟩ <;>
+      wram_exec [tailBody, setFail, hj', hp', ho, hz, hm ▸ bits ⟨k, hk⟩, hb] <;> wram_simp
+    · exact ⟨by omega, hm, by omega, hflag.trans (if_congr ⟨fun h i h1 h2 =>
+        (show i.val < k ∨ i.val = k by omega).elim (h i h1)
+          (fun e => (Fin.ext e : i = ⟨k, hk⟩) ▸ hb), fun h i h1 h2 => h i h1 (by omega)⟩ rfl rfl)⟩
+    · exact ⟨by omega, hm, by omega,
+        (ite_eq_right fun h => by simpa [hb] using h ⟨k, hk⟩ hge (Nat.lt_succ_self k)).symm⟩
+  · rintro v m _ ⟨_, hm, _, hflag⟩
+    exact ⟨by omega, hm, hflag.trans (if_congr
+      ⟨fun h i hi => h i hi i.isLt, fun h i hi _ => h i hi⟩ rfl rfl)⟩
 
 private theorem tail_exec {w outB deg r q n : ℕ} (dir : DirectoryTape.Rec outB deg r q n)
     (base : ℕ) (x : Data 16)
@@ -375,13 +272,12 @@ private theorem tail_exec {w outB deg r q n : ℕ} (dir : DirectoryTape.Rec outB
   wram_exec [tailCheck, setFail, tailPrep, hr, ht, hp]
   · have h : ¬DirectoryTape.PubOK dir := fun h => by have := h.1; omega
     wram_simp [decide_eq_false h, Bool.toNat_false]
-  · have h : DirectoryTape.total dir ≤ n := by omega
-    wram_call (tail_loop dir.2 base (DirectoryTape.total dir)) [hr, ho, hz, bits] with y ⟨m, res⟩
-    refine ⟨by omega, m, ?_⟩
-    rw [res]
+  · have hle : DirectoryTape.total dir ≤ n := by omega
+    wram_call (tail_loop dir.2 base (DirectoryTape.total dir)) [hr, ho, hz, hok, bits] with y ⟨m, r⟩
+    refine ⟨by omega, m, r.trans ?_⟩
     split_ifs with hall
-    · rw [decide_eq_true (show DirectoryTape.PubOK dir from ⟨h, hall⟩)]; exact hok
-    · rw [decide_eq_false (show ¬DirectoryTape.PubOK dir from fun h => hall h.2)]; rfl
+    · exact (decide_eq_true (show DirectoryTape.PubOK dir from ⟨hle, hall⟩)).symm ▸ rfl
+    · exact (decide_eq_false (show ¬DirectoryTape.PubOK dir from fun h => hall h.2)).symm ▸ rfl
 
 theorem exec {w outB deg r qDir Rc : ℕ} (dir : DirectoryTape.Rec outB deg r qDir Rc)
     (dirBase payBase widthBase startBase : ℕ) (x : Data 16)
@@ -417,29 +313,65 @@ theorem exec {w outB deg r qDir Rc : ℕ} (dir : DirectoryTape.Rec outB deg r qD
       (∀ a, (a < widthBase ∨ widthBase + E ≤ a) →
         (a < startBase ∨ startBase + E ≤ a) → y.mem a = x.mem a) := by
   intro E
-  let words := fun i : Fin E => dir.1 ((arcNumber outB deg r).symm i)
-  have totalFit : Fits w (∑ i, DirectoryTape.lengths dir i) :=
-    hFitTot.of_le <| (Finset.sum_le_sum fun i _ =>
-      (DirectoryTape.width_lt dir ((arcNumber _ _ _).symm i)).le).trans (by simp)
+  have hE : E = outB * deg * 2 ^ r := rfl
+  let words (i : Fin E) := dir.1 ((arcNumber outB deg r).symm i)
+  let lens := DirectoryTape.lengths dir
+  have totalFit : Fits w (∑ i, lens i) := hFitTot.of_le <|
+    (Finset.sum_le_sum fun i _ => (DirectoryTape.width_lt dir _).le).trans (by simp)
   have read (i : Fin E) (j : Fin qDir) :
       x.mem (dirBase + (i.val * qDir + j.val)) = (words i j).toNat := by
     simpa only [Equiv.apply_symm_apply] using hDirBits ((arcNumber _ _ _).symm i) j
   wram_exec [code, init]
-  wram_call (scan_loop words (DirectoryTape.lengths dir) (fun _ => rfl)
-    dirBase widthBase startBase hFitDir hFitPow hFitW hFitS totalFit hDisjDirW hDisjDirS
-    hDisjWS 0 (Nat.zero_le E)) [hDirPtr, hWPtr, hSPtr, hECnt, hQ, read]
-    with z ⟨sum, cells, frame⟩
-  simp only [Nat.add_zero] at frame
-  rw [← DirectoryTape.total_eq_sum_lengths] at sum
-  have pay (i : Fin Rc) : z.mem (payBase + i.val) = (dir.2 i).toNat := by
-    rw [frame _ (by dsimp only [E]; omega) (by dsimp only [E]; omega)]; exact hPayBits i
-  wram_call (tail_exec dir payBase) [hPayPtr, hRc, sum, pay, hFitPay, hFitRc] with y ⟨mem, flag⟩
-  simp only [Nat.sub_zero, ticks]
-  exact ⟨by omega, flag, fun i => mem ▸ (cells i (Nat.zero_le _)).1,
-    fun i => by
-      rw [mem, DirectoryTape.start, Equiv.apply_symm_apply]
-      exact (cells i (Nat.zero_le _)).2,
-    fun a h1 h2 => (mem ▸ frame a h1 h2)⟩
+  let I (k : ℕ) (z : Data 16) : Prop :=
+    z.regs dirPtr = dirBase + k * qDir ∧ z.regs wPtr = widthBase + k ∧
+      z.regs sPtr = startBase + k ∧
+      (∃ hk : k ≤ E, z.regs total = ∑ i : Fin k, lens (Fin.castLE hk i)) ∧
+      (∀ i : Fin E, i.val < k → z.mem (widthBase + i.val) = lens i ∧
+        z.mem (startBase + i.val) = Packing.offset lens id i) ∧
+      ∀ a, (a < widthBase ∨ widthBase + k ≤ a) → (a < startBase ∨ startBase + k ≤ a) →
+        z.mem a = x.mem a
+  wram_loop_count I limit E cost (8 * qDir + 11) [hDirPtr, hWPtr, hSPtr, hECnt, hQ]
+  · exact ⟨by simp, ⟨Nat.zero_le _, by simp⟩⟩
+  · rintro k hk v m hi ⟨hp, hu, hs, ⟨_, ha⟩, hcells, hframe⟩
+    let i : Fin E := ⟨k, hk⟩
+    have space : k * qDir + qDir ≤ outB * deg * 2 ^ r * qDir := by
+      simpa [Nat.succ_mul] using Nat.mul_le_mul_right qDir hk
+    have room : Fits w (v total + BitString.lsbValue (List.ofFn (words i))) := by
+      rw [ha, show BitString.lsbValue (List.ofFn (words i)) = lens i from rfl,
+        ← Packing.offset_id_eq_sum lens ⟨k, hk⟩]
+      exact totalFit.of_le (Packing.offset_add_le_sum lens id i)
+    have read' (j : Fin qDir) : m (dirBase + k * qDir + j.val) = (words i j).toNat := by
+      have := j.isLt
+      exact (hframe _ (by omega) (by omega)).trans (Nat.add_assoc .. ▸ read i j)
+    wram_call (entry_exec (words i) (dirBase + k * qDir) (widthBase + k) (startBase + k) k
+      (v total) ..) framed [hp, hu, hs, hi, hQ, read', hFitPow, room]
+      with v' m' ⟨hd, hw, hst, hidx, hsum, hmem⟩
+    · have hlen : BitString.lsbValue (List.ofFn (words i)) = lens i := rfl
+      rw [hlen] at hsum hmem
+      have hupd (a) (h1 : a ≠ startBase + k) (h2 : a ≠ widthBase + k) : m' a = m a := by
+        rw [hmem, Function.update_of_ne h1, Function.update_of_ne h2]
+      refine ⟨le_rfl, hidx, by rw [hd, Nat.succ_mul, Nat.add_assoc], by omega, by omega,
+        ⟨hk, hsum.trans (ha ▸ (Fin.sum_univ_castSucc (fun j : Fin (k + 1) =>
+          lens (Fin.castLE hk j))).symm)⟩, fun j hj => ?_, fun a _ _ =>
+        (hupd a (by omega) (by omega)).trans (hframe a (by omega) (by omega))⟩
+      rcases (show j.val < k ∨ j.val = k by omega) with hlt | heq
+      · exact ⟨(hupd _ (by omega) (by omega)).trans (hcells j hlt).1,
+          (hupd _ (by omega) (by omega)).trans (hcells j hlt).2⟩
+      · obtain rfl : j = i := Fin.ext heq
+        exact ⟨by simp [hmem, i, Function.update_of_ne (by omega : widthBase + k ≠ startBase + k)],
+          by rw [hmem, Function.update_self, ha, Packing.offset_id_eq_sum]⟩
+    · exact fun _ => trivial
+  · rintro v m _ ⟨_, _, _, ⟨_, hsum⟩, hcells, hframe⟩
+    have hsum' : v total = DirectoryTape.total dir :=
+      hsum.trans (DirectoryTape.total_eq_sum_lengths dir).symm
+    have pay (i : Fin Rc) : m (payBase + i.val) = (dir.2 i).toNat :=
+      (hframe _ (by omega) (by omega)).trans (hPayBits i)
+    wram_call (tail_exec dir payBase) [hPayPtr, hRc, hsum', pay, hFitPay, hFitRc] with y ⟨mem, flag⟩
+    rw [Data.havoc_mem] at mem
+    simp only [ticks, Nat.add_assoc, Nat.reduceAdd]
+    exact ⟨by omega, flag, fun i => mem ▸ (hcells i i.isLt).1,
+      fun i => mem ▸ by simpa [DirectoryTape.start] using (hcells i i.isLt).2,
+      fun a h1 h2 => mem ▸ hframe a h1 h2⟩
 
 end DirectoryPrefix
 
@@ -501,50 +433,51 @@ theorem exec {w : ℕ} (tabBase : ℕ) (stages : List (ℕ × ℕ))
     ∃ y, ExecWithin w code x y (ticks (stages.map Prod.snd)) ∧
       y.mem = x.mem ∧ y.regs lamAcc = BitString.lsbValue layouts := by
   intro layouts
-  suffices hLoop : ∀ k ≤ stages.length, ∀ z : Data 17,
-      z.mem = x.mem → z.regs tabPtr = tabBase + 2 * k → z.regs idx = k →
-      z.regs count = stages.length → z.regs one = 1 →
-      z.regs lamAcc = BitString.lsbValue (layouts.take k) → z.regs lamPow = 2 ^ k →
-      ∃ y, ExecWithin w (.loop (.lt idx count) stepBody) z y
-          (((stages.drop k).map fun p => 51 * p.2 + 19).sum + 2) ∧
-        y.mem = x.mem ∧ y.regs lamAcc = BitString.lsbValue layouts by
-    wram_exec [code, init]
-    wram_call (hLoop 0 (Nat.zero_le _)) [hTab, hCnt, BitString.lsbValue] with y ⟨m, val⟩
-    refine ⟨?_, m, val⟩
-    simp only [ticks, List.drop_zero, List.map_map, Function.comp_def]
-    omega
-  intro k hk
-  induction hdiff : stages.length - k generalizing k with
-  | zero =>
-    intro z hm _ hi hc _ ha _
-    obtain rfl : k = stages.length := by omega
-    exact ⟨z, (ExecWithin.loop_exit (by change ¬z.regs idx < z.regs count; omega)).mono (by simp),
-      hm, by
-        rwa [List.take_of_length_le (show layouts.length ≤ stages.length from List.length_ofFn.le)]
-          at ha⟩
-  | succ d ih =>
-    intro z hm ht hi hc ho ha hp
-    have hklt : k < stages.length := by omega
-    have hgo : (Cond.lt idx count).Holds z := by change z.regs idx < z.regs count; omega
-    let kFin : Fin stages.length := ⟨k, hklt⟩
-    obtain ⟨next, sumFit, powFit⟩ := read_bit (fun i => cheaperLayout (widths i)) k hklt hFitPow
-    obtain ⟨left, right⟩ : x.mem (tabBase + 2 * k) = stages[k].1 ∧
-        x.mem (tabBase + 2 * k + 1) = stages[k].2 := hTable kFin
-    apply WP.exists_execWithin
-    apply WP.loop_iter hgo
-    wram_exec [stepBody, stepLoad, ht, ho, hm, left, right]
-    wram_call (NativeLayout.exec (W := W) (base := stages[k].1) (widths kFin)) renamed
+  let I (z : Data 17) : Prop :=
+    let k := z.regs idx
+    k ≤ stages.length ∧ z.mem = x.mem ∧ z.regs tabPtr = tabBase + 2 * k ∧
+      z.regs lamAcc = BitString.lsbValue (layouts.take k) ∧ z.regs lamPow = 2 ^ k
+  let Φ (z : Data 17) : ℕ :=
+    ((stages.drop (z.regs idx)).map fun p => 51 * p.2 + 19).sum
+  have hCntP : stepBody.Preserves count :=
+    ⟨by decide, NativeLayout.code.preserves_rename_of_forall_ne _ _ (by decide), by decide⟩
+  have hOneP : stepBody.Preserves one :=
+    ⟨by decide, NativeLayout.code.preserves_rename_of_forall_ne _ _ (by decide), by decide⟩
+  have hNIdx : ¬stepBody.Preserves idx := fun h => absurd h.2.2 (by decide)
+  have hNTab : ¬stepBody.Preserves tabPtr := fun h => absurd h.1 (by decide)
+  have hNAcc : ¬stepBody.Preserves lamAcc := fun h => absurd h.2.2 (by decide)
+  have hNPow : ¬stepBody.Preserves lamPow := fun h => absurd h.2.2 (by decide)
+  wram_exec [code, init]
+  wram_loop_potential I potential Φ
+    [hCntP, hOneP, hNIdx, hNTab, hNAcc, hNPow, hTab, hCnt,
+      List.take_zero, BitString.lsbValue, pow_zero]
+  · rintro v m ⟨_, hm, ht, ha, hp⟩ hlt
+    have hklt : v idx < stages.length := by omega
+    let kFin : Fin stages.length := ⟨v idx, hklt⟩
+    obtain ⟨next, sumFit, powFit⟩ :=
+      read_bit (fun i => cheaperLayout (widths i)) (v idx) hklt hFitPow
+    obtain ⟨left, right⟩ : x.mem (tabBase + 2 * v idx) = stages[v idx].1 ∧
+        x.mem (tabBase + 2 * v idx + 1) = stages[v idx].2 := hTable kFin
+    change WP w (.seq stepLoad (.seq (NativeLayout.code.rename lowBank) stepUpd)) _ _
+    wram_exec [stepLoad, hOneP, hNIdx, hNTab, hNAcc, hNPow, ht, hm, left, right]
+    wram_call (NativeLayout.exec (W := W) (base := stages[v idx].1) (widths kFin)) renamed
       (Fin.castAdd_injective 10 7)
       [hRows kFin, hBounded kFin, (hFitStages kFin).1, (hFitStages kFin).2, hm]
       with y ⟨⟨mem, result⟩, frame⟩
     wram_exec * [stepUpd, result]
-    wram_call (ih (k + 1) (by omega) (by omega))
-      [mem.trans hm, next, layouts, kFin, pow_succ, Nat.mul_two]
-      with y' ⟨hmy, hay⟩
-    refine ⟨?_, hmy, hay⟩
+    have hyt := frame tabPtr (by decide)
+    wram_simp [Φ, hNIdx, hyt] at *
+    refine ⟨⟨by omega, mem.trans hm, by omega, next.symm, by rw [← Nat.mul_two, ← pow_succ]⟩, ?_⟩
     rw [List.drop_eq_getElem_cons hklt]
     simp only [List.map_cons, List.sum_cons, kFin]
     omega
+  · rintro v m ⟨hle, hm, _, ha, _⟩ hstop
+    have hend : v idx = stages.length := by omega
+    refine ⟨?_, hm, ?_⟩
+    · wram_simp [Φ, ticks, List.drop_zero, List.map_map, Function.comp_def]
+      omega
+    · rwa [hend, List.take_of_length_le
+        (show layouts.length ≤ stages.length from List.length_ofFn.le)] at ha
 
 end LayoutScan
 
