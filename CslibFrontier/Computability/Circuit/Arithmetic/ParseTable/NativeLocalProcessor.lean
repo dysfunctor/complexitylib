@@ -216,10 +216,6 @@ def localJobLen (j : LocalJob) : ℕ :=
   let ((base, _), _) := j
   cappedValue 10 base.root base.capBin
 
-theorem computableInPolyTime_localJobLen :
-    ComputableInPolyTime localJobLen eLocalJob encUnary :=
-  cappedValue_polyTime 10 (by fun_prop) (by fun_prop)
-
 /-- Check that the first `d` parsed directory blocks carry the departure widths computed in the
 final `d` registers of `runCompactRegs`. -/
 def departureWidthsOK (d progLen : ℕ) (regs : List ℕ)
@@ -332,7 +328,7 @@ theorem exists_localProcessor (cat : CompactCatalog) (d : ℕ) (bucket relay : D
             localJobVerdict cat d bucket relay emit addr sel cmp family alu p dst
               (j, List.ofFn g) = true} : ℤ) := by
   obtain ⟨c, d', P, h⟩ := exists_privateWeight_eq_card_of_polyTime eLocalJob localJobLen
-    computableInPolyTime_localJobLen
+    (cappedValue_polyTime 10 (by fun_prop) (by fun_prop))
     (localJobVerdict cat d bucket relay emit addr sel cmp family alu p dst)
     ((computableInPolyTime_localJobVerdict cat d bucket relay emit addr sel cmp family alu p
       dst).comp (ComputableInPolyTime.of_eq fun _ => rfl))

@@ -64,12 +64,6 @@ theorem extend_natAdd_lt {k m : ℕ} (y : Data m) (x : Data (k + m)) (j : Fin (k
   have hval : k + i.val = j.val := congrArg Fin.val hi
   omega
 
-/-- Reading a callee register `Fin.natAdd k i` after `Data.extend (Fin.natAdd k)` returns
-`y.regs i`. -/
-theorem extend_natAdd_apply {k m : ℕ} (y : Data m) (x : Data (k + m)) (i : Fin m) :
-    (y.extend (Fin.natAdd k) x).regs (Fin.natAdd k i) = y.regs i :=
-  Data.extend_regs_of_eq (Fin.natAdd_injective m k) y x i _ rfl
-
 /-- Convenience wrapper for `CopyBits.exec_dst` producing `MemBits`. -/
 theorem copyBits_exec_bits {w : ℕ} (src0 dst0 : ℕ) (bits : List Bool) (x : Data 6)
     (hSrc : x.regs CopyBits.src = src0) (hDst : x.regs CopyBits.dst = dst0)
@@ -927,7 +921,7 @@ private theorem findLeafSub_exec {w : ℕ} (base g : ℕ) (tbl : List (ℕ × �
     hTab hRem hPow hG hMem hFit hFitPow hSums hFit2
   refine ⟨y.extend (Fin.natAdd 10 : Fin 11 → Fin 21) x, run.rename (Fin.natAdd_injective 11 10),
     mem, extend_natAdd_lt (k := 10) y x,
-    (extend_natAdd_apply (k := 10) y x FindLeafLoop.acc).trans acc⟩
+    (Data.extend_regs_of_eq (Fin.natAdd_injective 11 10) y x FindLeafLoop.acc _ rfl).trans acc⟩
 
 section StepExec
 

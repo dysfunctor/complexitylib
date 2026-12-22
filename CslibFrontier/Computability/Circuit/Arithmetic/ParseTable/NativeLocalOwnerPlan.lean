@@ -138,17 +138,12 @@ noncomputable def ownerLeads (c : OwnerConsts) (seeds : List (ℕ × List Bool))
     (lits : List (List Bool)) : List (Bool × List Bool) :=
   seeds.zipIdx.map fun p => ownerLead c shift p.1 (lits.getD p.2 [])
 
-/-- There is one lead per seed. -/
-theorem length_ownerLeads (c : OwnerConsts) (seeds : List (ℕ × List Bool)) (shift : List Bool)
-    (lits : List (List Bool)) : (ownerLeads c seeds shift lits).length = seeds.length := by
-  simp [ownerLeads]
-
 /-- The lead of owner `i` is the lead of its seed and literal bits. -/
 theorem getD_ownerLeads (c : OwnerConsts) (seeds : List (ℕ × List Bool)) (shift : List Bool)
     (lits : List (List Bool)) {i : ℕ} (hi : i < seeds.length) :
     (ownerLeads c seeds shift lits).getD i (false, []) =
       ownerLead c shift (seeds.getD i (0, [])) (lits.getD i []) := by
-  rw [List.getD_eq_getElem _ _ (by rw [length_ownerLeads]; exact hi),
+  rw [List.getD_eq_getElem _ _ (by simpa [ownerLeads] using hi),
     List.getD_eq_getElem _ _ hi]
   simp [ownerLeads]
 

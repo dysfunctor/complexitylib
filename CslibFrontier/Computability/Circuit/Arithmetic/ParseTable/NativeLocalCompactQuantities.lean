@@ -944,10 +944,6 @@ theorem VertexIteration.emitQuantity_lt :
       (history.emitQuantity v e N Wd x q qMap prog).2.length :=
   (history.emitQuantity_spec v e N Wd x q qMap prog).index_lt
 
-theorem VertexIteration.emitQuantity_length_le :
-    (history.emitQuantity v e N Wd x q qMap prog).2.length ≤ prog.length + 5 :=
-  (history.emitQuantity_spec v e N Wd x q qMap prog).length_le
-
 end Quantity
 
 open Classical in
@@ -983,7 +979,7 @@ theorem VertexIteration.compileQuantityList_length_le (qs : List (T.HaloQuantity
   | nil => simp [compileQuantityList]
   | cons q qs ih =>
     classical
-    have h1 := history.emitQuantity_length_le v e N Wd x q qMap prog
+    have h1 := (history.emitQuantity_spec v e N Wd x q qMap prog).length_le
     have h2 := ih (history.emitQuantity v e N Wd x q qMap prog).2
       (fun p => if p = q then (history.emitQuantity v e N Wd x q qMap prog).1 else qMap p)
     simp only [compileQuantityList, List.length_cons] at h2 ⊢
