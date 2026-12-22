@@ -90,13 +90,10 @@ theorem exec_tick {m r k w : ℕ} (control : PublicControl.Family) (alu : ExactA
   obtain ⟨c, hc, hcm, hcf, hcc, hcv⟩ :=
     Arithmetic.Clocked.exec_tick control alu p before now mem wide
   have retained := Action.Clocked.retained_inputs ha
-  have hPost : (⟨Fin.addCases a.regs c.regs, c.mem⟩ : Data (26 + 25)).comap actionBank = a :=
-    Data.ext (funext fun _ => by simp only [Data.comap_regs, Fin.addCases_left])
-      (hcm.trans ham.symm)
   refine ⟨_, BucketLaunch.seq_exec ha hc ((Arithmetic.Clocked.initial_mem ..).trans ham.symm),
     hcm, ?_, by simpa only [Fin.addCases_right] using hcf, hcc, ?_, ?_⟩
-  · change Action.Clocked.output (Data.comap actionBank _) = _
-    rw [hPost, hav]
+  · exact (congrArg Action.Clocked.output (Data.ext (funext fun _ => by
+      simp only [Data.comap_regs, Fin.addCases_left]) (hcm.trans ham.symm))).trans hav
   · simpa only [Fin.addCases_right] using hcv
   · simpa only [Fin.addCases_left] using retained
 
@@ -149,12 +146,8 @@ private theorem away_from_destination {w : ℕ} (state ret : ℕ) (f : Uniform.R
     (slot : BinaryChoice.Slot w) (mem : ℕ → ℕ) (j : Fin 51)
     (hj : ∀ i, destination i ≠ j) :
     (initial w state ret f a b c slot mem).regs j = (template w mem).regs j := by
-  refine Fin.addCases (m := 26) (n := 25)
-    (motive := fun j => (∀ i, destination i ≠ j) →
-      (initial w state ret f a b c slot mem).regs j = (template w mem).regs j)
-    (fun i hi => ?_) (fun i hi => ?_) j hj
-  · have hz : (0 : Fin (2 ^ w)).val = 0 := Fin.val_zero (2 ^ w)
-    simpa only [initial, template, BucketLaunch.pair, Fin.addCases_left, hz] using
+  refine Fin.addCases (m := 26) (n := 25) (fun i hi => ?_) (fun i hi => ?_) j hj
+  · simpa only [initial, template, BucketLaunch.pair, Fin.addCases_left, Fin.val_zero] using
       away_left state ret f a b slot mem i hi
   · simpa only [initial, template, BucketLaunch.pair, Fin.addCases_right] using
       away_right w state f b c mem i hi
