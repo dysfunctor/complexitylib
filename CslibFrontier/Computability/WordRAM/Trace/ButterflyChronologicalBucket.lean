@@ -71,18 +71,10 @@ theorem clock_iff {h low r k w base : ℕ} (cmp : Family)
     have h : L.origin + o.val = (Batcher.row v.2 o).val := Nat.add_comm ..
     change (pre ≤ _ ∧ _ < pre + ticks) ↔ _
     rw [h]
-  constructor
-  · intro h o
-    dsimp only
-    split
-    · rename_i ho
-      simpa only [predecessorTick, edge] using h o ((window o).mpr ho)
-    · trivial
-  · intro h o ho
-    have hn := h o
-    dsimp only at hn
-    rw [dite_eq_left ((window o).mp ho)] at hn
-    simpa only [predecessorTick, edge] using hn
+  refine forall_congr' fun o => ?_
+  simp only [dite_true_right]
+  exact ⟨fun h ho => by simpa only [predecessorTick, edge] using h ((window o).mpr ho),
+    fun h ho => by simpa only [predecessorTick, edge] using h ((window o).mp ho)⟩
 
 /-- Execute the native chronological bucket on its physical memory, preserving all cells. -/
 theorem exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend) (cmp : Family)
@@ -128,10 +120,7 @@ theorem exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend) (cmp : F
       ha hb (rightMem.trans leftMem.symm) (ham.trans leftMem.symm) (hbm.trans rightMem.symm)
       hab hbb
   refine ⟨y, hy, hmem.trans leftMem, hbit, hval.trans ?_⟩
-  refine (and_congr hav hbv).trans (Iff.trans ?_ (clock_iff (base := base) cmp control alu p v
-    fixedAt pre ticks start out inc))
-  constructor
-  · exact fun ⟨hd, he⟩ o ho' => ⟨hd o ho', he o ho'⟩
-  · exact fun h => ⟨fun o ho' => (h o ho').1, fun o ho' => (h o ho').2⟩
+  exact (and_congr hav hbv).trans (forall₂_and.symm.trans (clock_iff (base := base) cmp control
+    alu p v fixedAt pre ticks start out inc))
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Bucket
