@@ -102,9 +102,7 @@ theorem check_all {r w count ticks : ℕ} {index limit verdict : Fin r}
       rw [hmem] at result
       refine ⟨t, ht, ⟨keep hs ht, htm.trans hmem, ?_, ?_⟩, inc⟩
       · rw [result]
-        split_ifs
-        · exact bound
-        · exact Nat.zero_le _
+        split_ifs <;> omega
       · rw [result, Nat.forall_lt_succ_right]
         split_ifs with bit <;> simp [bit, checked])
     (by simp [start]) ⟨init, rfl, accept.le, by simp [start, accept]⟩
