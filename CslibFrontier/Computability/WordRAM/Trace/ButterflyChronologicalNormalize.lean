@@ -57,46 +57,6 @@ def initial (r k atWord : ℕ) (raw : Fin 9 → ℕ) (mem : ℕ → ℕ) : Data 
 def normalized (k : ℕ) (raw : Fin 9 → ℕ) : Fin 10 → ℕ :=
   Fin.snoc (fun i => raw i % 2 ^ k) 0
 
-private theorem normalize_bank {m k : ℕ} (raw : Fin 9 → ℕ) (a : Data 40)
-    (hSrc : ∀ i, a.regs (src i) = raw i) (hTop : a.regs modulus = 2 ^ k)
-    (wide : Fits m (2 ^ k)) :
-    ∃ b, ExecWithin m code a b 9 ∧ b.mem = a.mem ∧
-      (∀ i, b.regs (dst i) = raw i % 2 ^ k) ∧
-      (∀ j, (∀ i, dst i ≠ j) → b.regs j = a.regs j) := by
-  have hp := Nat.two_pow_pos k
-  have hFits (i : Fin 9) : Fits m (raw i % 2 ^ k) := (Nat.mod_lt _ hp).trans wide
-  wram_exec [code, reduce, hSrc, hTop, hp, hFits]
-  wram_simp
-  refine ⟨?_, ?_⟩
-  · intro i
-    fin_cases i <;> wram_simp <;> rfl
-  · intro j hj
-    simp only [Data.set_regs, Function.update_of_ne (hj _).symm]
-
-private theorem normalize_image (r k atWord : ℕ) (raw : Fin 9 → ℕ) (mem : ℕ → ℕ)
-    (i : Fin 9) :
-    (Successor.FromRow.initial r k atWord (normalized k raw) mem).regs
-      (Fin.natAdd 8 (Fin.castAdd 13 i)) = raw i % 2 ^ k := by
-  have he : (Fin.castAdd 13 i : Fin 22) = Fin.castAdd 12 (Fin.castAdd 1 i) := Fin.ext rfl
-  rw [he]
-  simp only [Successor.FromRow.initial, Successor.initial, BucketLaunch.pair, Fin.addCases_right,
-    Fin.addCases_left, normalized]
-  exact Fin.snoc_castSucc _ _ _
-
-private theorem normalize_frame (r k atWord : ℕ) (raw : Fin 9 → ℕ) (mem : ℕ → ℕ)
-    (j : Fin 30) (hj : ∀ i : Fin 9, Fin.natAdd 8 (Fin.castAdd 13 i) ≠ j) :
-    (Successor.FromRow.initial r k atWord (normalized k raw) mem).regs j =
-      (Successor.FromRow.initial r k atWord (fun _ => 0) mem).regs j := by
-  revert hj
-  refine Fin.addCases (m := 8) (n := 22) (fun _ _ => ?_) (fun j => ?_) j
-  · simp only [Successor.FromRow.initial, BucketLaunch.pair, Fin.addCases_left]
-  · refine Fin.addCases (m := 10) (n := 12) (fun j => ?_) (fun _ _ => ?_) j
-    · refine Fin.lastCases (fun _ => ?_) (fun i hj => False.elim (hj i (Fin.ext rfl))) j
-      simp only [Successor.FromRow.initial, Successor.initial, BucketLaunch.pair,
-        Fin.addCases_right, Fin.addCases_left, normalized, Fin.snoc_last]
-    · simp only [Successor.FromRow.initial, Successor.initial, BucketLaunch.pair,
-        Fin.addCases_right]
-
 /-- The runtime normalization installs the comparator's exact register view.
 All physical row and payload cells are preserved. -/
 theorem exec {m k : ℕ} (r atWord : ℕ) (raw : Fin 9 → ℕ) (mem : ℕ → ℕ)
@@ -104,23 +64,18 @@ theorem exec {m k : ℕ} (r atWord : ℕ) (raw : Fin 9 → ℕ) (mem : ℕ → �
     ∃ y, ExecWithin m code (initial r k atWord raw mem) y 9 ∧ y.mem = mem ∧
       y.comap (Fin.natAdd 10) =
         Successor.FromRow.initial r k atWord (normalized k raw) mem := by
-  let a := initial r k atWord raw mem
-  have hSrc (i : Fin 9) : a.regs (src i) = raw i := by
-    simp only [a, initial, input, BucketLaunch.pair, Fin.addCases_left]
+  have hSrc (i : Fin 9) : (initial r k atWord raw mem).regs (src i) = raw i := by
+    simp only [initial, input, BucketLaunch.pair, Fin.addCases_left]
     exact Fin.snoc_castSucc _ _ _
-  have hTop : a.regs modulus = 2 ^ k := by
-    simp only [a, initial, input, BucketLaunch.pair, Fin.addCases_left]
+  have hTop : (initial r k atWord raw mem).regs modulus = 2 ^ k := by
+    simp only [initial, input, BucketLaunch.pair, Fin.addCases_left]
     exact Fin.snoc_last _ _
-  obtain ⟨y, hy, hm, hNew, hOld⟩ := normalize_bank raw a hSrc hTop wide
-  refine ⟨y, hy, hm, Data.ext ?_ hm⟩
-  funext j
-  by_cases h : ∃ i : Fin 9, Fin.natAdd 8 (Fin.castAdd 13 i) = j
-  · obtain ⟨i, rfl⟩ := h
-    change y.regs (dst i) = _
-    rw [hNew, normalize_image]
-  · rw [Data.comap_regs, hOld _ fun i he => h ⟨i, Fin.natAdd_injective _ _ he⟩]
-    simp only [a, initial, BucketLaunch.pair, Fin.addCases_right]
-    exact (normalize_frame r k atWord raw mem j (fun i he => h ⟨i, he⟩)).symm
+  have hp := Nat.two_pow_pos k
+  have hFits (i : Fin 9) : Fits m (raw i % 2 ^ k) := (Nat.mod_lt _ hp).trans wide
+  apply WP.exists_execWithin
+  wram_exec [code, reduce, hSrc, hTop, hp, hFits]
+  refine ⟨rfl, Data.ext (funext fun j => ?_) rfl⟩
+  fin_cases j <;> rfl
 
 /-- The unnormalized buses of one successor column. The claimed column is left unread here. -/
 def buses {r : ℕ} (z : Signals r) (c : Column r) : Fin 9 → ℕ :=
