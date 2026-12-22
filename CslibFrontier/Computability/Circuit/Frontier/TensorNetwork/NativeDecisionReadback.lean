@@ -41,8 +41,6 @@ theorem read_stored (r shapes depth n : ℕ) (c : Cursor) (raw : ℕ) (mem : ℕ
   induction depth generalizing n c raw with
   | zero =>
     intro _ _ _
-    change () = (candidate : Unit)
-    cases candidate
     rfl
   | succ k ih =>
     intro flat gs rs
@@ -75,11 +73,7 @@ theorem read_stored (r shapes depth n : ℕ) (c : Cursor) (raw : ℕ) (mem : ℕ
       let edge := finProdFinEquiv (a, e d)
       let atCell := finProdFinEquiv (region, edge)
       have val := (rHead atCell).trans (rawIndexWords_read e _ _ _ candidate.1.2 b g a d)
-      change mem (raw + (regionIndex _ _ (b, g)).val * (2 ^ T.port * Fintype.card D) +
-        (arcOrder e (a, d)).val) = _
-      have regio : regionIndex _ _ (b, g) = region := rfl
-      have order : arcOrder e (a, d) = edge := rfl
-      rw [regio, order]
+      change mem (raw + region.val * (2 ^ T.port * Fintype.card D) + edge.val) = _
       simpa only [atCell, finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_assoc, Nat.add_comm,
         Nat.add_left_comm] using val
     · change (InputWords.mk _ tail.2).At
