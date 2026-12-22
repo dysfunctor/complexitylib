@@ -79,15 +79,9 @@ theorem historyRawFrame_congr {r k w e e' : ℕ} (h low : ℕ) (head : Fin 1936 
       (historyRawFrame h low head start slice p c').cuts := by
     funext i
     fin_cases i
-    · change (⟨true, (c 0).start, _, 0⟩ : RawCut) = ⟨true, (c' 0).start, _, 0⟩
-      rw [hs]
-    · change (⟨true, (c 1).start, _, 0⟩ : RawCut) = ⟨true, (c' 1).start, _, 0⟩
-      rw [hs]
-    · change (⟨true, (c 2).start, _, 0⟩ : RawCut) = ⟨true, (c' 2).start, _, 0⟩
-      rw [hs]
-    · change (⟨true, (c 3).start, _, 0⟩ : RawCut) = ⟨true, (c' 3).start, _, 0⟩
-      rw [hs]
-    all_goals rfl
+    all_goals first
+      | rfl
+      | exact congrArg (fun s => (⟨true, s, _, 0⟩ : RawCut)) (hs _)
   unfold historyRawFrame at cuts ⊢
   simp only [rawFrame] at cuts ⊢
   rw [cuts]
