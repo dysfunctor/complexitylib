@@ -98,15 +98,10 @@ private theorem loadAux_exec {w R : ℕ} (base : ℕ) (x : Data (R + 2))
     apply WP.exists_execWithin
     wram_call hRun
     wram_exec [hm, hp, ho, hFit.of_le (by omega : base + k + 1 ≤ base + R)]
-    refine ⟨hm, by simp only [Data.set, Function.update_self]; omega,
-      by simp [Data.set, ho, show one R ≠ ptr R by simp [one, ptr],
-        show one R ≠ ⟨k, by omega⟩ by simp [one, Fin.ext_iff]; omega], fun j hj => ?_⟩
-    simp only [Data.set,
-      Function.update_of_ne (show j.castAdd 2 ≠ ptr R by simp [ptr, Fin.ext_iff]; omega)]
-    by_cases hjk : j.val = k
-    · simp [show j.castAdd 2 = ⟨k, by omega⟩ from Fin.ext (by simpa using hjk), hjk]
-    · rw [Function.update_of_ne (by simp [Fin.ext_iff, hjk])]
-      exact hregs j (by omega)
+    refine ⟨hm, by wram_simp; omega, by wram_simp [ho], fun j hj => ?_⟩
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hjk | rfl
+    · wram_simp [hregs j hjk]
+    · wram_simp [hm]
 
 theorem exec {w R : ℕ} (base : ℕ) (x : Data (R + 2))
     (hPtr : x.regs (ptr R) = base) (hFit : Fits w (base + R)) (h1 : Fits w 1) :
