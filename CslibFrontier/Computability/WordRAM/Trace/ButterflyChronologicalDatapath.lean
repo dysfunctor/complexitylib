@@ -89,13 +89,12 @@ theorem exec_tick {m r k w : ℕ} (control : PublicControl.Family) (alu : ExactA
   obtain ⟨a, ha, ham, hav⟩ := Action.Clocked.exec_tick control alu p before now mem h12
   obtain ⟨c, hc, hcm, hcf, hcc, hcv⟩ :=
     Arithmetic.Clocked.exec_tick control alu p before now mem wide
-  have retained := Action.Clocked.retained_inputs ha
   refine ⟨_, BucketLaunch.seq_exec ha hc ((Arithmetic.Clocked.initial_mem ..).trans ham.symm),
     hcm, ?_, by simpa only [Fin.addCases_right] using hcf, hcc, ?_, ?_⟩
   · exact (congrArg Action.Clocked.output (Data.ext (funext fun _ => by
       simp only [Data.comap_regs, Fin.addCases_left]) (hcm.trans ham.symm))).trans hav
   · simpa only [Fin.addCases_right] using hcv
-  · simpa only [Fin.addCases_left] using retained
+  · simpa only [Fin.addCases_left] using Action.Clocked.retained_inputs ha
 
 namespace Install
 

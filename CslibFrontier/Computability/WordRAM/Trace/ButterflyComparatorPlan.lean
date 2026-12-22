@@ -352,7 +352,6 @@ theorem exec {h low r k w base m : ℕ} {v : Position h} (x : Data 48)
     (by regs_frame : z.regs own = u.regs own) ▸ cap hue
   have hfitP : Fits m (z.regs peer + tickWidth r k w) :=
     (by regs_frame : z.regs peer = s.regs peer) ▸ cap hse
-  have hfitD : Fits m (z.regs destination + tickWidth r k w) := cap hze
   have hChron : z.regs chronWidth = tickWidth r k w := arg zReady chronWidth
   have hZero : z.regs zero = 0 := arg zReady zero
   have zHigh : z.regs upper = ((Batcher.row v.2 o).val.testBit
@@ -360,7 +359,7 @@ theorem exec {h low r k w base m : ℕ} {v : Position h} (x : Data 48)
   cases hFlag : (Batcher.row v.2 o).val.testBit (t.val / (h + low) - t.val % (h + low))
   all_goals
     rw [hFlag] at zHigh
-    wram_exec [finish, hChron, hZero, zHigh, hfitO, hfitP, hfitD]
+    wram_exec [finish, hChron, hZero, zHigh, hfitO, hfitP, cap hze]
     refine ⟨hzm.trans (hsm.trans (hum.trans (hbm.trans ham))),
       by wram_simp *, by wram_simp *,
       fun j hj hk => by

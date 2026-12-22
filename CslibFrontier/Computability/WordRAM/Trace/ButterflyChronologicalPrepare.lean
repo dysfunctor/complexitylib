@@ -48,14 +48,13 @@ theorem run_left {m r s T : ℕ} {p : Code .exact r} {x y : Data r}
     ExecWithin m (p.rename (Fin.castAdd s))
       (BucketLaunch.pair x q) (BucketLaunch.pair y q) T := by
   have inj : (Fin.castAdd s : Fin r → Fin (r + s)).Injective := Fin.castAdd_injective _ _
-  have ha : (BucketLaunch.pair x q).comap (Fin.castAdd s) = x := BucketLaunch.comap_pair_left x q
   have hb : y.extend (Fin.castAdd s) (BucketLaunch.pair x q) = BucketLaunch.pair y q :=
     Data.ext (funext <| Fin.addCases
       (fun i => by simpa [BucketLaunch.pair] using Data.extend_regs_of_eq inj y _ i _ rfl)
       (fun i => by
         rw [Data.extend_regs_of_forall_ne y _ _ (fun l => Fin.castAdd_ne_natAdd l i)]
         simp [BucketLaunch.pair])) rfl
-  exact hb ▸ (ha.symm ▸ h).rename inj
+  exact hb ▸ ((BucketLaunch.comap_pair_left x q).symm ▸ h).rename inj
 
 /-- The paired read-only routines preserve the other bank across each call. -/
 theorem pair_exec {m r s T U : ℕ} {p : Code .exact r} {q : Code .exact s}
@@ -146,8 +145,7 @@ private theorem operand_frame (dispatch : Fetch.Backend) (a b r k w : ℕ) (mem 
       (fun _ h' => scan_frame (a + k) (b + k) k mem _ (step_ne 0 h' (step_ne 0 h h₀)))
       (fun _ _ => rfl))
     (fun j h => by
-      have hj : j ≠ 0 := step_ne 0 h h₁₅
-      fin_cases j <;> first | rfl | exact False.elim (hj rfl))
+      fin_cases j <;> first | rfl | exact False.elim (step_ne 0 h h₁₅ rfl))
 
 private theorem slot_frame (a b w : ℕ) (mem : ℕ → ℕ) (i : Fin 11) (h₀ : i ≠ 0) :
     (Operand.Slot.initial w a mem).regs i = (Operand.Slot.initial w b mem).regs i :=

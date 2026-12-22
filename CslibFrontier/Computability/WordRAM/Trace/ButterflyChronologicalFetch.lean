@@ -130,13 +130,12 @@ theorem exec_readback_with {r m k : ℕ} (b : Backend) (p : List (Jobs.Instructi
     rw [Data.comap_regs, Data.set_regs_of_ne (hj.ne hne),
       Data.extend_regs_of_forall_ne a x _ fun i => Fin.castAdd_ne_natAdd i j]
     simp only [x, initialWith, BucketLaunch.pair, Fin.addCases_right]
-  have hCmem : (c.comap fetchBank).mem = mem := ham
   have hCpc : (c.comap fetchBank).regs 0 = pc := by
     change c.regs (fetchBank position) = pc
     exact Data.set_regs_self ..
   have hf : Fits m pc := (BitString.equivFin k (PackedFieldScan.bits mem atPc k)).isLt.trans_le
     (Nat.pow_le_pow_right (by decide) wide)
-  obtain ⟨d, hd, hdm, htag, hval⟩ := sound pc (c.comap fetchBank) hCmem hCpc
+  obtain ⟨d, hd, hdm, htag, hval⟩ := sound pc (c.comap fetchBank) ham hCpc
     (hKept zero (by decide)) (hKept one (by decide)) hf
   let y := d.extend fetchBank c
   refine ⟨y, (runB.seq (runC.seq (hd.rename hj))).mono (by omega), hdm, ?_, ?_⟩

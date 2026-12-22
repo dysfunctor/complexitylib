@@ -111,8 +111,7 @@ private theorem mem_exec {w left right length : ℕ} (mem : ℕ → ℕ)
          wram_simp [i, he, ht, less_step _ _ _ _ _ hi, show i + 1 = v remaining by omega]
          exact ⟨⟨by omega, by simp⟩, by omega⟩)
   · rintro v m ⟨_, hm, hv, hless⟩ hstop
-    have he : v remaining = 0 := by omega
-    exact ⟨by omega, hm, hv, he ▸ hless⟩
+    exact ⟨by omega, hm, hv, (show v remaining = 0 by omega) ▸ hless⟩
 
 private theorem mem_eq_iff_bitString_eq {n : ℕ} {f g : ℕ → ℕ} {u v : BitString n}
     (hu : ∀ i : Fin n, f i.val = (u i).toNat) (hv : ∀ i : Fin n, g i.val = (v i).toNat) :

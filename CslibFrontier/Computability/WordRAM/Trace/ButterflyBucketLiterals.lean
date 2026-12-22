@@ -334,7 +334,6 @@ private theorem read_exec {w : ℕ} (G : Geometry) (L : Layout) (ready : Ready G
   have hil : i < G.rows := (Nat.div_lt_iff_lt_mul hpos).mpr hi
   have hjl : j < G.chron := Nat.mod_lt _ hpos
   have ⟨hChron, hSrc, hRows⟩ := ready
-  have ht := (hRows i hil).time
   have hmul : i * G.stride + G.stride ≤ G.rows * G.stride :=
     (Nat.succ_mul i G.stride).symm ▸ Nat.mul_le_mul_right _ hil
   have _ : G.rows * G.chron ≤ G.rows * G.stride := Nat.mul_le_mul_left G.rows hChron
@@ -343,7 +342,7 @@ private theorem read_exec {w : ℕ} (G : Geometry) (L : Layout) (ready : Ready G
   have ⟨a0, a1, a2, a3⟩ : x.regs chron = G.chron ∧ x.regs stride = G.stride ∧
       x.regs source = G.source ∧ x.regs baseTime = G.time :=
     ⟨fixed_reg F chron, fixed_reg F stride, fixed_reg F source, fixed_reg F baseTime⟩
-  wram_exec [readCode, a0, a1, a2, a3, ht, hpos, i, j]
+  wram_exec [readCode, a0, a1, a2, a3, (hRows i hil).time, hpos, i, j]
   wram_simp [i, j]
 
 private theorem read_preserves_args : ∀ (k : Fin 14), 2 ≤ k.val →
