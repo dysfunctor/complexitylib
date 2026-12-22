@@ -1234,11 +1234,12 @@ private theorem augmentedDagSlice_decomp
     (DagWires.probePinsExpr (t * ((r + 2) * 1)) W)
     (Circuit.wiring signature (EventOutput.probePins (t * ((r + 2) * 1)) t W))
     (Dag.realizes_probePins (DagState.push_getElem?_self s2 _)); rw [hr3] at hv3
-  have hv4 := DagState.push_subst hv3.1 expr (fun o =>
+  have pushSubst {s : DagState} (hv : s.Valid) := DagState.push_subst hv expr (fun o =>
     match he : expr.eval o.val with
     | .inl p' => .inl ⟨p', DagWires.adviceSubstSliceExpr_inl_lt (W + 1) W adviceLen t base
         addrs vals o.val o.isLt p' he⟩
     | .inr b' => .inr b') (fun o => by split <;> simp_all)
+  have hv4 := pushSubst hv3.1
   rw [hr4] at hv4
   have h5Spec := DagState.buildTraceCheck_spec hv4.1 d (W + 1) W
   rw [hr5] at h5Spec; dsimp only at h5Spec
@@ -1308,13 +1309,7 @@ private theorem augmentedDagSlice_decomp
             (fun Catc => Catc.code = Circuit.compCode inpA S.trace (S.subst expr))
             fun {sA} hvA => by
               dsimp only [DagState.buildAdviceTraceCheckSlice]
-              obtain ⟨e1, v1', hsub⟩ := DagState.push_with_extension <|
-                DagState.push_subst hvA
-                  (DagWires.adviceSubstSliceExpr (W + 1) W adviceLen t base addrs vals) (fun o =>
-                    match he : expr.eval o.val with
-                    | .inl p' => .inl ⟨p', DagWires.adviceSubstSliceExpr_inl_lt (W + 1) W adviceLen
-                        t base addrs vals o.val o.isLt p' he⟩
-                    | .inr b' => .inr b') (fun o => by split <;> simp_all [expr])
+              obtain ⟨e1, v1', hsub⟩ := DagState.push_with_extension <| pushSubst hvA
               obtain ⟨e2, v2', htc', hlen2⟩ :=
                 DagState.buildTraceCheck_spec v1' (Nat.clog 2 (adviceLen + t)) (W + 1) W
               obtain ⟨e3, v3', hatc'⟩ :=
