@@ -2299,8 +2299,7 @@ theorem wCandRun_polyTime :
 
 theorem wireFanout_pos (f : WireExpr) : 1 ≤ f.fanout := by
   induction f with
-  | affine _ _ => simp [WireExpr.fanout]
-  | table _ => simp [WireExpr.fanout]
+  | affine | table => simp [WireExpr.fanout]
   | digits R hi lo ihHi ihLo =>
     simp only [WireExpr.fanout]
     split_ifs with hR
