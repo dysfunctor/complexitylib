@@ -859,8 +859,7 @@ private theorem localGuard_branch_weight
       (hEntryLaw.rename (bankEntry rAdm rCartier).injective)
       (hEntryLaw.execRandWithin.atDepth_rename (bankEntry rAdm rCartier).injective hEntryDepth)
       hEntryMass ht
-    rw [nsmul_eq_mul] at h
-    exact h
+    rwa [nsmul_eq_mul] at h
   · rw [ite_eq_right hAd]
     have hBrEm : Emission w program ⟨pc3b, y3⟩ ⟨rejectPc, y3⟩ 1 [] := by
       simpa only [Cond.Holds, hOk3, hAd, hZ3, decide_false, Bool.toNat_false, ↓reduceIte] using hBr

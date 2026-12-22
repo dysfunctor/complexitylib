@@ -518,8 +518,7 @@ theorem readAll_oldOut
   rw [← rep.old z bits u]
   have read := levelRec_paddedButterfly hh hd (D := inputPortSize h low 115 k w)
     (eval.oldAssignment v z bits u) ((numberedButterflyPosition h).symm u.val)
-  rw [Equiv.apply_symm_apply] at read
-  exact read
+  rwa [Equiv.apply_symm_apply] at read
 
 /-- **The owner verdict of the port plan checks the old factors.** For a recipe representing the
 prepared contraction with received bits `levelRec`, with the public border profile at clock `n`

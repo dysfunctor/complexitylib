@@ -137,8 +137,7 @@ theorem NativeOwnerSchedule.SelectedBlocks.widthAt_add_one_le {K D : Type} [Fiel
         Nat.le_sub_one_of_lt (choice.growth W hW arc)
       have ih := widthAt_add_one_le later hW1 b s a
       rw [Nat.sub_add_cancel (Nat.mul_pos B.fieldGrowth_pos (Nat.succ_pos W))] at ih
-      rw [pow_succ, Nat.mul_assoc]
-      exact ih
+      rwa [pow_succ, Nat.mul_assoc]
 
 theorem NativeOwnerSchedule.SelectedBlocks.widthAt_le {K D : Type} [Field K] [Fintype D]
     [DecidableEq D] {B : BlockTables K D} {valid : B.Valid} {r k n : ℕ}

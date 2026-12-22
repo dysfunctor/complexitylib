@@ -313,8 +313,7 @@ theorem recv_window (s : Fin d₀ ⊕ Fin d₀) :
         (levelRecWidth (next) v (restoredWidth L N ports hn nl slots term) (finSumFinEquiv s)) =
       List.ofFn (bits ((next).halfArc v s)) := by
   have := readAll_recvPiece L N ports hn nl slots v term bits z s
-  rw [recvPiece, Piece.readAll_recv _ (levelRec_end (next) v bits s)] at this
-  exact this
+  rwa [recvPiece, Piece.readAll_recv _ (levelRec_end (next) v bits s)] at this
 
 /-- An outgoing bundle segment, read as a window of the received bits. -/
 theorem readAll_outSegment (j : Fin (2 ^ p)) :
@@ -345,8 +344,7 @@ theorem readAll_incSegment (j : Fin (2 ^ p)) :
   have := drop_take_ofFn_sliceFields_symm_block ((P).width ((P).base.symm (here)))
     (sliceFields ((P).width ((P).base.symm (here))) (args bits).inc)
     (((P).arrival ((P).base.symm (here))).symm j)
-  rw [Equiv.symm_apply_apply] at this
-  exact this
+  rwa [Equiv.symm_apply_apply] at this
 
 /-- The field of a tie end reads its exterior word. -/
 theorem readAll_tiePiece (q : TieEnd (finProdFinEquiv.symm v.1).2) :

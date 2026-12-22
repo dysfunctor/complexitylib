@@ -276,8 +276,7 @@ theorem drop_take_ofFn_sliceFields_symm {u : ℕ} (w : Fin u → ℕ)
   have := drop_take_flatten_ofFn (fun j => List.ofFn (x j)) i (a := a) (b := b)
     (by rw [List.length_ofFn]; exact h)
   rw [hw] at this
-  rw [ofFn_sliceFields_symm]
-  exact this
+  rwa [ofFn_sliceFields_symm]
 
 /-- One whole slice of an inverse slicing. -/
 theorem drop_take_ofFn_sliceFields_symm_block {u : ℕ} (w : Fin u → ℕ)

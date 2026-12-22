@@ -178,8 +178,7 @@ theorem card_wiringRecords_freeWord {p n links free s : ℕ} (F : FreeDiagram p 
     simp only [wiringRecords, checkedRecords, Finset.mem_filter, Finset.mem_univ, true_and]
       at hx ⊢
     simp only [eProd, Equiv.prodCongr_apply, Prod.map_apply, Equiv.refl_apply]
-    rw [← heq (e.symm bits), Equiv.apply_symm_apply]
-    exact hx
+    rwa [← heq (e.symm bits), Equiv.apply_symm_apply]
   · intro x _ y _ h
     exact eProd.injective h
   · intro ⟨a, rows⟩ ha

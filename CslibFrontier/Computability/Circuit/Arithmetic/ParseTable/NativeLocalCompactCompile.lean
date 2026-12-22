@@ -1185,8 +1185,7 @@ theorem compileBlocksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Fintyp
         have hleaf_sh : (shrinking'.bundle (laneOrders canonicalOrders) old ord y
             (shrinking'.indexBank _ y)).data.leafAt pq' = some ℓ :=
           hmid_val ▸ by
-            rw [ScalarIndex.bank_unique (shrinking'.indexBank old mid_pt.val) (bk.lower mid_pt)]
-            exact hleaf
+            rwa [ScalarIndex.bank_unique (shrinking'.indexBank old mid_pt.val) (bk.lower mid_pt)]
         exact compileShrinksLeafAt_sound T shrinking shrinking' old ord y
           (fun s a => qMap (shrinkQuantity v (.inl (s, a))))
           (fun row c => qMap (shrinkQuantity v (.inr (row, c))))

@@ -67,12 +67,10 @@ theorem haloDart_ownerHalfArc (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
   cases finSumFinEquiv.symm i with
   | inl s =>
     refine Or.inl (Or.inl ?_)
-    rw [← Geometry.relocate_oldPosition]
-    exact hrel
+    rwa [← Geometry.relocate_oldPosition]
   | inr s =>
     refine Or.inl (Or.inr ?_)
-    rw [Equiv.apply_symm_apply, ← Geometry.relocate_oldPosition]
-    exact hrel
+    rwa [Equiv.apply_symm_apply, ← Geometry.relocate_oldPosition]
 
 /-- Network-free version of `step.abHalfKey`, using `relativeBundleOrder step.geometry`. -/
 def canonicalAbHalfKey (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
@@ -839,8 +837,7 @@ theorem emitShrinkAbOffRegs_sound {K : Type} [Field K] (N : A.Network K)
       rw [hrs _ h.1, h.2, Equiv.symm_apply_apply])
       (fun k => (Nat.le_add_right ..).trans ((pieceOffset_add_le _ _).trans
         ((htot k).2.2.trans hbd)))
-  intro k
-  exact (hr4 k).regVal hpref |>.trans (by rw [hextent k, horder])
+  exact fun k => (hr4 k).regVal hpref |>.trans (by rw [hextent k, horder])
 
 def shrinkMapDirRegCount (mc j : ℕ) : ℕ :=
   3 * mc + mc + mc + mc * (3 * quarter (2 ^ j)) + mc
