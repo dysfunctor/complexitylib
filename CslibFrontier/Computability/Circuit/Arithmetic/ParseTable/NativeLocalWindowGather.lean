@@ -1130,9 +1130,9 @@ theorem exec {w cfg0 out0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl : List (�
     hFr1 a (by omega) (by omega)
   obtain ⟨hCfg1M, hArg1M⟩ :=
     tables_of_frame hFr1' hDisjCfg hDisjArg hCfgMem hArgMem le_rfl le_rfl
-  have hR2 : ∃ y2, ExecWithin w stepBaseL y1 y2 (17 * cfg.dSub1 + 51) ∧
-      y2.regs cfgBase = cfg0 ∧ y2.regs outFrame = out0 ∧
-      y2.regs rFirst = first ∧ y2.regs rCount = count ∧
+  obtain ⟨y2, hR2, hCfg2, hOut2, hF2, hC2, hm2, hFr2⟩ : ∃ y2,
+      ExecWithin w stepBaseL y1 y2 (17 * cfg.dSub1 + 51) ∧ y2.regs cfgBase = cfg0 ∧
+      y2.regs outFrame = out0 ∧ y2.regs rFirst = first ∧ y2.regs rCount = count ∧
       y2.mem (out0 + 2) = baseL ∧ ∀ a, a ≠ out0 + 2 → y2.mem a = y1.mem a := by
     have hOff : y1.mem (cfg0 + 11) = cfg.kOff := hCfg1M 11
     wram_exec [stepBaseL, hCfg1, hF1, hOff]
@@ -1141,14 +1141,13 @@ theorem exec {w cfg0 out0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl : List (�
       [hCfg1, hOut1, hCfg1M, hCfg1M 16, hTwoPow, hArgLen, hArg1M, hFit.fitArgTab, hFit.fitArgSums]
       with y2 ⟨hCfg2, hOut2, hF2, hC2, _, hm2, hFr2⟩
     exact ⟨by omega, hCfg2, hOut2, hF2.trans hF1, hC2.trans hC1, hm2, hFr2⟩
-  obtain ⟨y2, hR2, hCfg2, hOut2, hF2, hC2, hm2, hFr2⟩ := hR2
   have hFr2' (a) (ha : a < out0 ∨ out0 + 8 ≤ a) : y2.mem a = x.mem a :=
     (hFr2 a (by omega)).trans (hFr1' a ha)
   obtain ⟨hCfg2M, hArg2M⟩ :=
     tables_of_frame hFr2' hDisjCfg hDisjArg hCfgMem hArgMem le_rfl le_rfl
-  have hR3 : ∃ y3, ExecWithin w stepLenL y2 y3 (17 * cfg.dSub1 + 62) ∧
-      y3.regs cfgBase = cfg0 ∧ y3.regs outFrame = out0 ∧
-      y3.regs rFirst = first ∧ y3.regs rCount = count ∧
+  obtain ⟨y3, hR3, hCfg3, hOut3, hF3, hC3, hm3, hFr3⟩ : ∃ y3,
+      ExecWithin w stepLenL y2 y3 (17 * cfg.dSub1 + 62) ∧ y3.regs cfgBase = cfg0 ∧
+      y3.regs outFrame = out0 ∧ y3.regs rFirst = first ∧ y3.regs rCount = count ∧
       y3.mem (out0 + 3) = lenL ∧ ∀ a, a ≠ out0 + 3 → y3.mem a = y2.mem a := by
     have hOff : y2.mem (cfg0 + 11) = cfg.kOff := hCfg2M 11
     wram_exec [stepLenL, hF2, hC2]
@@ -1159,7 +1158,6 @@ theorem exec {w cfg0 out0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl : List (�
       [hCfg2, hOut2, hm2, hCfg2M, hCfg2M 16, hTwoPow, hArgLen, hArg2M,
         hFit.fitArgTab, hFit.fitArgSums] with y3 ⟨hCfg3, hOut3, hF3, hC3, _, hm3, hFr3⟩
     exact ⟨by omega, hCfg3, hOut3, hF3.trans hF2, hC3.trans hC2, hm3, hFr3⟩
-  obtain ⟨y3, hR3, hCfg3, hOut3, hF3, hC3, hm3, hFr3⟩ := hR3
   have hFr3' (a) (ha : a < out0 ∨ out0 + 8 ≤ a) : y3.mem a = x.mem a :=
     (hFr3 a (by omega)).trans (hFr2' a ha)
   obtain ⟨hCfg3M, hGate3M⟩ :=
@@ -1171,9 +1169,9 @@ theorem exec {w cfg0 out0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl : List (�
   have hGate4M : PairTblMem y4.mem cfg.gateTblPtr gateTbl := hm4.symm ▸ hGate3M
   set baseG := min cfg.adviceLen (2 * (findLeafRec gateTbl
     (vertBound cfg.litBase cfg.nVal cfg.headLen first - cfg.inputs - cfg.gOff + 1) - 1) - cfg.zPad)
-  have hR5 : ∃ y5, ExecWithin w stepBaseG y4 y5 (17 * cfg.dSub1 + 49) ∧
-      y5.regs cfgBase = cfg0 ∧ y5.regs outFrame = out0 ∧
-      y5.regs rFirst = first ∧ y5.regs rCount = count ∧
+  obtain ⟨y5, hR5, hCfg5, hOut5, hF5, hC5, hE5, hm4', hFr5⟩ : ∃ y5,
+      ExecWithin w stepBaseG y4 y5 (17 * cfg.dSub1 + 49) ∧ y5.regs cfgBase = cfg0 ∧
+      y5.regs outFrame = out0 ∧ y5.regs rFirst = first ∧ y5.regs rCount = count ∧
       y5.regs e = vertBound cfg.litBase cfg.nVal cfg.headLen first - cfg.inputs ∧
       y5.mem (out0 + 4) = baseG ∧ ∀ a, a ≠ out0 + 4 → y5.mem a = y4.mem a := by
     have hOff : y4.mem (cfg0 + 10) = cfg.gOff := hCfg4M 10
@@ -1184,14 +1182,13 @@ theorem exec {w cfg0 out0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl : List (�
         hFit.fitGateTab, hFit.fitGateSums] with y5 ⟨hCfg5, hOut5, hF5, hC5, hE5, hm4', hFr5⟩
     exact ⟨by omega, hCfg5, hOut5, hF5.trans hF4, hC5.trans (hC4.trans hC3), hE5.trans hE4,
       hm4', hFr5⟩
-  obtain ⟨y5, hR5, hCfg5, hOut5, hF5, hC5, hE5, hm4', hFr5⟩ := hR5
   have hFr5' (a) (ha : a < out0 ∨ out0 + 8 ≤ a) : y5.mem a = x.mem a :=
     (hFr5 a (by omega)).trans ((congrFun hm4 a).trans (hFr3' a ha))
   obtain ⟨hCfg5M, hGate5M⟩ :=
     tables_of_frame hFr5' hDisjCfg hDisjGate hCfgMem hGateMem le_rfl le_rfl
-  have hR6 : ∃ y6, ExecWithin w stepLenG y5 y6 (17 * cfg.dSub1 + 57) ∧
-      y6.regs cfgBase = cfg0 ∧ y6.regs outFrame = out0 ∧
-      y6.regs rFirst = first ∧ y6.regs rCount = count ∧
+  obtain ⟨y6, hR6, hCfg6, hOut6, hF6, hC6, hm5, hFr6⟩ : ∃ y6,
+      ExecWithin w stepLenG y5 y6 (17 * cfg.dSub1 + 57) ∧ y6.regs cfgBase = cfg0 ∧
+      y6.regs outFrame = out0 ∧ y6.regs rFirst = first ∧ y6.regs rCount = count ∧
       y6.mem (out0 + 5) = min cfg.adviceLen (2 * findLeafRec gateTbl
         (vertBound cfg.litBase cfg.nVal cfg.headLen first - cfg.inputs + (count + 1) - cfg.gOff) -
         cfg.zPad) - baseG ∧
@@ -1203,7 +1200,6 @@ theorem exec {w cfg0 out0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl : List (�
       [hCfg5, hOut5, hm4', hCfg5M, hCfg5M 15, hTwoPow, hGateLen, hGate5M,
         hFit.fitGateTab, hFit.fitGateSums] with y6 ⟨hCfg6, hOut6, hF6, hC6, _, hm5, hFr6⟩
     exact ⟨by omega, hCfg6, hOut6, hF6.trans hF5, hC6.trans hC5, hm5, hFr6⟩
-  obtain ⟨y6, hR6, hCfg6, hOut6, hF6, hC6, hm5, hFr6⟩ := hR6
   have hFr6' (a) (ha : a < out0 ∨ out0 + 8 ≤ a) : y6.mem a = x.mem a :=
     (hFr6 a (by omega)).trans (hFr5' a ha)
   obtain ⟨hCfg6M, _⟩ :=
@@ -1437,7 +1433,7 @@ theorem exec {w cfg0 out0 inp0 dst0 qOff : ℕ} {cfg : WindowCfg} {prefBits : Li
   have hLenTot := congrArg List.length hBinEq
   simp only [List.length_append] at hLenTot
   have hFit0 : Fits w (dst0 + prefBits.length) := hFitDst.of_le (by omega)
-  have hS0 : ∃ z0, ExecWithin w step0Prefix x z0 (CopyBits.ticks prefBits.length + 5) ∧
+  obtain ⟨z0, hR0, hE0⟩ : ∃ z0, ExecWithin w step0Prefix x z0 (CopyBits.ticks prefBits.length + 5) ∧
       EmitState cfg0 out0 inp0 dst0 x.mem prefBits z0 := by
     unfold step0Prefix copySub
     wram_exec [hCfg, hDst, hCfg0, hCfg1]
@@ -1445,7 +1441,6 @@ theorem exec {w cfg0 out0 inp0 dst0 qOff : ℕ} {cfg : WindowCfg} {prefBits : Li
       renamed [hPrefMem, hFitPref, hFit0] with z0 ⟨⟨hd, bits, frame⟩, regs⟩
     exact ⟨le_rfl, by wram_simp [regs, hCfg], by wram_simp [regs, hOut], by wram_simp [regs, hInp],
       hd, bits, frame⟩
-  obtain ⟨z0, hR0, hE0⟩ := hS0
   obtain ⟨z1, hR1, hE1⟩ := emitNatStep 0 (by decide) z0 hE0 hOut0 hBelowOut hFit20 hFitOut
     hFitFirst (hFit _ _ (by omega))
   obtain ⟨z2, hR2, hE2⟩ := emitNatStep 1 (by decide) z1 hE1 hOut1 hBelowOut hFit20 hFitOut
@@ -1476,9 +1471,7 @@ theorem exec {w cfg0 out0 inp0 dst0 qOff : ℕ} {cfg : WindowCfg} {prefBits : Li
       (hBelow _ (Nat.lt_of_lt_of_le (Nat.add_lt_add_left i.isLt _) hBelowQ)).trans (hQuery i)
     have hFit9 : Fits w (z8.regs subDst + (encList encNat win.querySlice).length) := by
       rw [hD8]
-      exact hFitDst.of_le (by
-        simp only [hLenTot, List.length_append, Nat.add_assoc]
-        exact le_rfl)
+      exact hFitDst.of_le (by simp only [hLenTot, List.length_append, Nat.add_assoc, le_refl])
     have hCfg19' : z8.mem (cfg0 + 19) = cfg.mBase :=
       (hBelow _ (Nat.lt_of_lt_of_le (Nat.add_lt_add_left (by decide : 19 < 20) cfg0)
         hBelowCfg)).trans hCfg19
