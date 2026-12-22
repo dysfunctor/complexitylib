@@ -458,47 +458,6 @@ private theorem offsetPositions_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (binary_add' (hoff.comp (fst encIn encNat)) (snd encIn encNat))
 
 @[local fun_prop]
-private theorem shiftedOutputPositions_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {n off w : γ → ℕ} {outs : γ → List ℕ}
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hoff : ComputableInPolyTime off encIn encNat)
-    (hw : ComputableInPolyTime w encIn encNat)
-    (houts : ComputableInPolyTime outs encIn (encList encNat)) :
-    ComputableInPolyTime
-      (fun x => (List.range (outs x).length).filter fun r =>
-        (outs x)[r]?.map (Circuit.shiftCodeWire (n x) (off x)) == some (w x))
-      encIn (encList encNat) := by
-  have hshift := mapWithInput (f := fun x o => Circuit.shiftCodeWire (n x) (off x) o)
-    houts (Circuit.computableInPolyTime_shiftCodeWire (hn.comp (fst encIn encNat))
-      (hoff.comp (fst encIn encNat)) (snd encIn encNat))
-  exact (outputPositions_polyTime hshift hw).of_enc_eq fun x => by
-    simp only [List.length_map, List.getElem?_map]
-
-@[local fun_prop]
-private theorem piInputMembers_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {fam : γ → AugFamily} {n k w : γ → ℕ}
-    (hfam : ComputableInPolyTime fam encIn eAugFamily)
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hk : ComputableInPolyTime k encIn encNat)
-    (hw : ComputableInPolyTime w encIn encNat) :
-    ComputableInPolyTime
-      (fun x =>
-        ((augFamilyInputMembersBounded (fam x) (n x) (k x) (w x)).filter (· < k x)).flatMap
-          fun t =>
-            let outOff := memberOutputSum (fam x) t
-            let outs := (DagCodeFamily.member (fam x) t).2
-            ((List.range outs.length).filter fun r => outs[r]? == some (w x)).map (outOff + ·))
-      encIn (encList encNat) := by
-  have hts := filterWithInput (test := fun x t => decide (t < k x))
-    (augFamily_inputMembersBounded_polyTime hfam hn hk hw)
-    (binary_lt' (snd encIn encNat) (hk.comp (fst encIn encNat)))
-  refine flatMapWithInput hts ?_
-  poly_fields ⟨hx, ht⟩ from encProd encIn encNat
-  exact offsetPositions_polyTime (augFamily_outputSum_polyTime (hfam.comp hx) ht)
-    (outputPositions_polyTime (snd' (augFamily_memberCode_polyTime (hfam.comp hx) ht))
-      (hw.comp hx))
-
-@[local fun_prop]
 private theorem balancedPreimages_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → AugDag} {K : γ → DagCache} {outSteps cap fuel i outs w : γ → ℕ}
     (hD : ComputableInPolyTime D encIn eAugDag)
