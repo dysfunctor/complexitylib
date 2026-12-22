@@ -59,11 +59,9 @@ theorem diagonal_exponent_margins {ε b : ℝ} {d : ℕ} (hε : 0 < ε) (hd : 0 
     rw [mul_div_assoc]
     linarith only [hb]
   constructor
-  · apply h.trans_lt
-    rw [div_lt_div_iff₀ (by positivity) hd']
-    nlinarith only [hε, hd']
-  · apply h.trans_lt
-    rw [div_lt_div_iff₀ (by positivity) (by norm_num)]
+  all_goals
+    apply h.trans_lt
+    rw [div_lt_div_iff₀ (by positivity) (by positivity)]
     nlinarith only [hε, hd']
 
 /-- Any binary exponent whose power fits in the input rectangle fits the word width. -/

@@ -77,17 +77,14 @@ theorem field_valid (w : ℕ) (enc : K ≃ Fin (Fintype.card K)) (φ : K → ZMo
       out.tallyCfg.powPtr + 2 * (Fintype.card K * Fintype.card K) := rfl
   have hP : Fits w (Fintype.card K + out.tallyCfg.phiPtr) :=
     hEnd.of_le (data.field_end (CompressorFieldTally.length_tableWords enc φ).ge)
-  refine ⟨h.tallyStored, rfl, rfl, fun i => ?_, ?_, ?_, ?_, ?_, hP, hCA, ?_⟩
+  refine ⟨h.tallyStored, rfl, rfl, fun i => ?_, ?_, ?_, hP.of_le (by omega),
+    hP.of_le (by omega), hP, hCA, ?_⟩
   · have hr := h.scalarsMem ⟨i.val, by rw [hSc, List.length_ofFn]; exact i.isLt⟩
     change mem (out.tallyCfg.scalarsPtr + i.val) = _
     exact hr.trans (by simp only [hSc, List.getElem_ofFn])
   · rw [hMul, hPhi]
     exact CompressorFieldTally.tablesAt_of_read enc φ mem out.tallyCfg.powPtr h.fieldTblMem
   · exact hEnd.of_le (le_trans (show inp.topPtr + 68 + 8 ≤ inp.topPtr + 95 by omega) h.hdrEnd)
-  · apply hP.of_le
-    omega
-  · apply hP.of_le
-    omega
   · have hs := h.scalarsEnd
     rw [hSc, List.length_ofFn] at hs
     exact hEnd.of_le hs
