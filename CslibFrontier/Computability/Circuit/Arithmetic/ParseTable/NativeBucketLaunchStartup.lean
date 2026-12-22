@@ -189,24 +189,15 @@ include zero in
 theorem bucketLaunchScalars_head (i : Fin 177) :
     Scalars (bucketLaunchSources i) = retainedBucketHead t k v advice low (Fin.castAdd 1759 i) := by
   refine Fin.addCases (m := 163) (n := 14) (fun j => ?_) (fun j => ?_) i
-  · have eq : Scalars ∘ Fin.append
-        (Fin.append (Fin.append relaySources copiesSources)
-          (Fin.append eventsSources literalSources)) comparatorSources = (BucketLaunch.pair
-          (BucketLaunch.initial P (h * Stride)
-            ((P).outBase true + SlotDirection.cells h low * Stride)
-            ((P).outBase false + (SlotDirection.cells h low - 1) * Stride)
-            E G LiteralLayout (fun _ => 0))
-          (ComparatorLoop.initial v low 115 k w Base (fun _ => 0))).regs := by
-      simp only [append_comp, scalarRelay _ zero, scalarCopies, scalarEvents, scalarLiterals,
-        scalarComparator _ zero]
-      rfl
-    change (Scalars ∘ bucketLaunchSources) (Fin.castAdd 14 j) = _
+  · change (Scalars ∘ bucketLaunchSources) (Fin.castAdd 14 j) = _
     rw [bucketLaunchSources, append_comp, Fin.append_left]
-    refine (congrFun eq j).trans ?_
+    simp only [append_comp, scalarRelay _ zero, scalarCopies, scalarEvents, scalarLiterals,
+      scalarComparator _ zero]
     rw [show Fin.castAdd 1759 (Fin.castAdd 14 j) = Fin.castAdd 201 (Fin.castAdd 1572 j) from
       Fin.ext rfl]
     simp only [retainedBucketHead, NativeWeightedBucket.initialWith, BucketReplay.initialWith,
       BucketLaunch.pair, Fin.addCases_left]
+    rfl
   · rw [show Fin.castAdd 1759 (Fin.natAdd 163 j) = Fin.castAdd 201 (Fin.natAdd 163
       (Fin.castAdd 480 (Fin.castAdd 544 (Fin.castAdd 534 j)))) from Fin.ext rfl]
     rw [bucketLaunchSources, Fin.append_right]
