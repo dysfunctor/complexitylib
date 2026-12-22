@@ -1322,8 +1322,7 @@ private theorem size_dagBal_le {D : AugDag} {K : DagCache} {balNode n op unit m 
     (dagBalSize (K.size op) fam lo len).size ≤ lo.size + len.size + B0 ∧
     (dagBalOutputs (K.outputCount op) fam lo len).size ≤ lo.size + len.size + B0 ∧
     (dagBalArity (K.arity op) fam lo len).size ≤ lo.size + len.size + B0 := by
-  have hfields := (payload_le_length_eAugNode _).trans
-    (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hbal))
+  have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hbal)
   dsimp only at hfields
   have hsums := size_augFamily_sums_le fam (lo + len)
   -- Size and arity both accumulate the family contribution over the interval
@@ -1493,8 +1492,7 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
       · cases hx : D.nodes[i]? with
         | none => exact miss
         | some node =>
-          have hfields := (payload_le_length_eAugNode _).trans
-            (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hx))
+          have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hx)
           cases node with
           | wire _ _ _ | subst _ _ _ => exact miss
           | leaf _ _ | gen _ _ _ =>
@@ -1662,8 +1660,7 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
       · cases hbal : D.nodes[balNode]? with
         | none => exact unknown
         | some node =>
-          have hfields := (payload_le_length_eAugNode _).trans
-            (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hbal))
+          have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hbal)
           cases node with
           | balanced n op unit m fam =>
             dsimp only at hfields
