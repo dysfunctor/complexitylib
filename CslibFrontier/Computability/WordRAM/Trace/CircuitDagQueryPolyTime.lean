@@ -1421,6 +1421,10 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
     have hloL : 1 ≤ len / 2 := by omega
     have hloR : 1 ≤ len - len / 2 := by omega
     have hhalves := two_mul_halves_le_two_pow hlen hpow
+    generalize hnext : outRunStep ((D, K), wireCap)
+      (.ret (some w) (.bal f balNode (bf' + 1) lo len :: ks)) = next
+    have step := hnext.symm
+    simp only [outRunStep, Function.comp_apply, hbal] at step
     set sop := K.size op
     set oop := K.outputCount op
     set h := len / 2
@@ -1477,25 +1481,20 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
         rfl
     have hcost : (bf' + 1) * (dagOutSteps D op + 3) =
         bf' * (dagOutSteps D op + 3) + (dagOutSteps D op + 3) := Nat.succ_mul _ _
-    by_cases htot : w < oL + oR
-    · by_cases hL : w < oL
+    by_cases htot : w < oL + oR <;> simp only [htot, ↓reduceIte] at step
+    · by_cases hL : w < oL <;> simp only [hL, ↓reduceIte] at step
       · obtain ⟨v, lookup, hv, run⟩ := descend lo h w ks hloL (by omega) hhalves.1 (by omega)
         rw [hwire_unfold, ite_eq_left htot, ite_eq_left hL, lookup, Option.getD_some]
         have hvLt : v < n + dagBalSize sop fam lo len := by omega
-        by_cases hh : h ≤ 1
+        by_cases hh : h ≤ 1 <;> simp only [hh, ↓reduceIte] at step
         · rw [dagBalOut, ite_eq_left hh] at lookup
           refine ⟨1, by omega, ?_, hvLt⟩
-          simp only [Function.iterate_one, outRunStep, Function.comp_apply, hbal]
-          rw [ite_eq_left htot, ite_eq_left hL, ite_eq_left hh, lookup, Option.getD_some,
-            outRetWire, ite_eq_left (hvLt.le.trans hnAddSize)]
+          rw [Function.iterate_one, hnext, step, lookup, Option.getD_some, outRetWire,
+            ite_eq_left (hvLt.le.trans hnAddSize)]
         · obtain ⟨s, hs, finish⟩ := run hh
           refine ⟨s + 1, by omega, ?_, hvLt⟩
-          rw [Function.iterate_succ_apply, show outRunStep ((D, K), wireCap)
-              (.ret (some w) (.bal f balNode (bf' + 1) lo len :: ks)) =
-              .call f op w (.bal f balNode bf' lo h :: ks) by
-            simp only [outRunStep, Function.comp_apply, hbal]
-            rw [ite_eq_left htot, ite_eq_left hL, ite_eq_right hh,
-              ite_eq_left (by omega : w ≤ wireCap)], finish]
+          rw [Function.iterate_succ_apply, hnext, step, ite_eq_left (by omega : w ≤ wireCap),
+            finish]
       · obtain ⟨v, lookup, hv, run⟩ := descend (lo + h) (len - h) (w - oL) (.shift n sL :: ks)
           hloR (by omega) hhalves.2 (by omega)
         rw [hwire_unfold, ite_eq_left htot, ite_eq_right hL, lookup, Option.map_some,
@@ -1503,27 +1502,20 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
         have hvLt : Circuit.shiftCodeWire n sL v < n + dagBalSize sop fam lo len := by
           unfold Circuit.shiftCodeWire
           split_ifs <;> omega
-        by_cases hh : len - h ≤ 1
+        by_cases hh : len - h ≤ 1 <;> simp only [hh, ↓reduceIte] at step
         · rw [dagBalOut, ite_eq_left hh] at lookup
           refine ⟨1, by omega, ?_, hvLt⟩
-          simp only [Function.iterate_one, outRunStep, Function.comp_apply, hbal]
-          rw [ite_eq_left htot, ite_eq_right hL, ite_eq_left hh, lookup, Option.map_some,
-            Option.getD_some, outRetWire, ite_eq_left (hvLt.le.trans hnAddSize)]
+          rw [Function.iterate_one, hnext, step, lookup, Option.map_some, Option.getD_some,
+            outRetWire, ite_eq_left (hvLt.le.trans hnAddSize)]
         · obtain ⟨s, hs, finish⟩ := run hh
           refine ⟨s + 1 + 1, by omega, ?_, hvLt⟩
-          rw [Function.iterate_succ_apply', Function.iterate_succ_apply,
-            show outRunStep ((D, K), wireCap)
-                (.ret (some w) (.bal f balNode (bf' + 1) lo len :: ks)) =
-                .call f op (w - oL) (.bal f balNode bf' (lo + h) (len - h) :: .shift n sL :: ks) by
-              simp only [outRunStep, Function.comp_apply, hbal]
-              rw [ite_eq_left htot, ite_eq_right hL, ite_eq_right hh,
-                ite_eq_left (by omega : sL ≤ wireCap ∧ w - oL ≤ wireCap)], finish]
+          rw [Function.iterate_succ_apply', Function.iterate_succ_apply, hnext, step,
+            ite_eq_left (by omega : sL ≤ wireCap ∧ w - oL ≤ wireCap), finish]
           simp only [outRunStep, outRetWire, ite_eq_left (hvLt.le.trans hnAddSize)]
     · rw [hwire_unfold, ite_eq_right htot]
       have hsopEq : sop = (D.code op).1.length := (hK op).1
       refine ⟨1, by omega, ?_, by omega⟩
-      simp only [Function.iterate_one, outRunStep, Function.comp_apply, hbal, sop, oop, h, sL, sR,
-        oL, oR, htot, ↓reduceIte, outRetWire,
+      rw [Function.iterate_one, hnext, step, outRetWire,
         ite_eq_left (show n + (sL + sR) + (w - (oL + oR)) ≤ wireCap by omega)]
 
 /-- Missing outputs clear the stack. A successful lookup returns to its caller. -/
