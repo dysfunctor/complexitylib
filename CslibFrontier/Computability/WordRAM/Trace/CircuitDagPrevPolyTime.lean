@@ -829,15 +829,8 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
               | t + 1 => D.argPrevPredDesc K AG outFuel f t left steps target lo stop off)
             frames := by
       subst hfr
-      by_cases h : skip
-      · cases value <;> simp [predMachineStep, PrevResult.shift, h]
-      rw [ite_eq_right h]
-      cases value with
-      | hit | unknown => rfl
-      | miss =>
-        simp only [predMachineStep, h, ↓reduceIte]
-        exact congrArg (PredState.unwind · frames) (hlp f left steps target lo stop off
-          (by omega) hl hStIn)
+      by_cases h : skip <;> cases value <;> simp [predMachineStep, PrevResult.shift, h,
+        hlp f left steps target lo stop off (by omega) hl hStIn]
     have tail_step {child : PredState} {r : PrevResult}
         (hStep : predMachineStep lp lr par (.desc (f + 1) i steps target lo hi k frames) = child)
         (hRun : ∃ s ≤ 2 * f + 1, (predMachineStep lp lr par)^[s] child = .unwind r frames) :
@@ -859,9 +852,7 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
       simp only [hx] at step ⊢
       exact ⟨1, by omega, hnext.trans step⟩
     | some node =>
-      have hch : ∀ j ∈ node.children, j < f := fun j hj => by
-        have := hD.lt hx hj
-        omega
+      have hch : ∀ j ∈ node.children, j < f := fun j hj => (hD.lt hx hj).trans_le (by omega)
       cases node <;> simp only [hx] at step ⊢
       case wire | subst | pi | balanced | propagate => exact ⟨1, by omega, hnext.trans step⟩
       case leaf | gen =>
@@ -933,18 +924,10 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
         unfold Dag.replicatePrevLoop
         dsimp only
         cases D.argPrevPredDesc K AG outFuel f b c (.shift (qMax * n) :: steps) target
-            lo' hi' lim with
-        | hit _ | unknown =>
-          by_cases hqle : qMax ≤ qLo <;>
-            simp only [fr, hqle, ↓reduceIte, predMachineStep, PrevResult.shift,
-              qMax, qLo, qHi, Ac]
-        | miss =>
-          by_cases hqle : qMax ≤ qLo
-          · simp only [fr, hqle, ↓reduceIte, predMachineStep, PrevResult.shift,
-              qMax, qLo, qHi, Ac]
-          · simp only [fr, hqle, ↓reduceIte, predMachineStep, qMax, qLo, qHi, Ac]
-            exact congrArg (PredState.unwind · frames)
-              (hlr n Ac lo hi qLo f c steps target (qMax - 1) (by omega) hc hStIn)
+            lo' hi' lim <;> by_cases hqle : qMax ≤ qLo <;>
+          simp only [fr, hqle, ↓reduceIte, predMachineStep, PrevResult.shift, qMax, qLo, qHi, Ac]
+        exact congrArg (PredState.unwind · frames)
+          (hlr n Ac lo hi qLo f c steps target (qMax - 1) (by omega) hc hStIn)
 
 private theorem argPrevPredPair_step_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {AG : List Bool} {outSteps outFuel : ℕ}
@@ -1213,16 +1196,7 @@ private theorem predStepOk.mono {U B₁ B₂ : ℕ} {st : PredStep}
 private theorem predFrameOk_mono {S₁ S₂ U B₁ B₂ : ℕ}
     (hS : S₁ ≤ S₂) (hB : B₁ ≤ B₂)
     {fr : PredFrame} (h : predFrameOk S₁ U B₁ fr) : predFrameOk S₂ U B₂ fr := by
-  cases fr with
-  | shift => exact h.trans hB
-  | fallback =>
-    rcases h with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
-    exact ⟨h1.trans hB, h2, h3, h4.trans hS, fun x hx => (h5 x hx).mono hB,
-      h6.trans hB, h7.trans hB, h8.trans hB, h9.trans hB⟩
-  | repFallback =>
-    rcases h with ⟨h1, h2, h3, h4, h5, h6, h6m, h7, h8, h9, h10, h11⟩
-    exact ⟨h1.trans hB, h2.trans hB, h3.trans hB, h4.trans hB, h5.trans hB, h6.trans hB,
-      h6m.trans hB, h7, h8, h9.trans hS, fun x hx => (h10 x hx).mono hB, h11.trans hB⟩
+  cases fr <;> simp only [predFrameOk] at h ⊢ <;> grind only [→ predStepOk.mono]
 
 /-- Frames and descent states both encode the list of predicate steps in a pair. -/
 private theorem length_encPredSteps_le {S U B : ℕ} {steps : List PredStep}
@@ -1406,8 +1380,7 @@ private theorem predRunWith_hit_lt
   dsimp only at hj
   split at hj
   · rename_i heq
-    rw [heq, hj] at hfin
-    exact hfin
+    rwa [heq, hj] at hfin
   · cases hj
 
 private theorem predMachineStep_ok
@@ -1474,9 +1447,8 @@ private theorem predMachineStep_ok
           obtain ⟨_, hAc, _, _, _, _, hqMaxAc, _⟩ := top
           refine unwind _ fun j hj => ?_
           have hlt := hlr ((D, K), AG, os, ofuel) _ j hj
-          have hle : (qMax - 1 + 1) * Ac ≤ qMax * Ac + Ac := by
-            rw [← Nat.succ_mul]
-            exact Nat.mul_le_mul_right _ (Nat.succ_le_succ (Nat.sub_le _ _))
+          have hle : (qMax - 1 + 1) * Ac ≤ qMax * Ac + Ac :=
+            (Nat.mul_le_mul_right Ac (Nat.succ_le_succ (Nat.sub_le _ _))).trans_eq (Nat.succ_mul ..)
           have := Nat.size_add_le_max (qMax * Ac) Ac
           exact (Nat.size_le_size (hlt.le.trans hle)).trans (by omega)
   | desc fuel i steps target lo hi k frs =>
