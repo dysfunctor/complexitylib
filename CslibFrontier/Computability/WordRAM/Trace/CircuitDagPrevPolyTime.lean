@@ -1339,131 +1339,120 @@ private theorem predRunWith_hit_lt
   let valid : PredState → Prop
     | .desc _ _ _ _ _ _ k frs => predFramesHitOk kTop k frs
     | .unwind res frs => predFramesHitOk kTop (needed res) frs
-  have hstep : ∀ s st, valid st → valid ((predMachineStep lp lr par)^[s] st) := by
-    intro s
-    induction s with
-    | zero => intro _ h; exact h
-    | succ s ih =>
-      intro st h
-      refine ih _ ?_
-      cases st with
-      | unwind res frs =>
-        cases frs with
-        | nil => exact h
-        | cons fr tl =>
-          change predFramesHitOk kTop (needed res) (fr :: tl) at h
-          cases fr with
-          | shift off =>
-            refine predFramesHitOk_mono ?_ (show predFramesHitOk kTop (off + needed res) tl from h)
-            cases res <;> simp [needed, PrevResult.shift, Nat.add_assoc]
-          | fallback off fuel c steps target lo hi kFb =>
-            obtain ⟨hkFb, tail⟩ := h
-            cases res with
-            | hit => exact tail
-            | unknown => exact predFramesHitOk_mono (Nat.zero_le _) tail
-            | miss =>
-              refine predFramesHitOk_mono ?_ tail
-              cases hfn : predFallback lp par ((fuel, c), (steps, (target, lo, hi, kFb))) with
-              | hit idx =>
-                have hlt := hlp par _ idx hfn
-                dsimp only [needed] at hlt ⊢
-                omega
-              | miss | unknown => exact Nat.zero_le _
-          | repFallback n Ac lo hi qLo qMax fuel c steps target =>
-            obtain ⟨hq, tail⟩ := h
-            cases res with
-            | hit => exact tail
-            | unknown => exact predFramesHitOk_mono (Nat.zero_le _) tail
-            | miss =>
-              refine predFramesHitOk_mono ?_ tail
-              cases hfn : predFallback lr par ((n, Ac, lo, hi, qLo),
-                  ((fuel, c), (steps, (target, qMax - 1)))) with
-              | hit idx =>
-                have hlt := hlr par _ idx hfn
-                dsimp only [needed] at hlt ⊢
-                rw [Nat.sub_add_cancel hq] at hlt
-                omega
-              | miss | unknown => exact Nat.zero_le _
-      | desc fuel i steps target lo hi k frs =>
-        obtain ⟨⟨D, K⟩, AG, os, ofuel⟩ := par
-        change predFramesHitOk kTop k frs at h
-        have empty := predFramesHitOk_mono (Nat.zero_le _) h
-        cases fuel with
-        | zero => exact empty
-        | succ f =>
-          dsimp only [predMachineStep, Function.comp_apply]
-          split
-          · exact empty
-          · cases hx : D.nodes[i]? with
-            | none => exact empty
-            | some node =>
-              have lookup (ws : List ℕ) (test : ℕ → Bool) :
-                  valid (.unwind (PrevResult.ofOption (listPrevIdx? ws test k)) frs) := by
-                cases hget : listPrevIdx? ws test k with
-                | none => exact empty
-                | some idx => exact predFramesHitOk_mono (listPrevIdx_lt hget) h
-              have push (c : ℕ) (hc : K.arity c ≤ k) :
-                  predFramesHitOk kTop (k - K.arity c)
-                    ((if K.arity c = 0 then PredFrame.shift 0
-                      else .fallback (K.arity c) f c steps target lo hi
-                        (K.arity c)) :: frs) := by
-                split_ifs
-                · dsimp only [predFramesHitOk]
+  have hstep : ∀ st, valid st → valid (predMachineStep lp lr par st) := by
+    intro st h
+    cases st with
+    | unwind res frs =>
+      cases frs with
+      | nil => exact h
+      | cons fr tl =>
+        change predFramesHitOk kTop (needed res) (fr :: tl) at h
+        cases fr with
+        | shift off =>
+          refine predFramesHitOk_mono ?_ (show predFramesHitOk kTop (off + needed res) tl from h)
+          cases res <;> simp [needed, PrevResult.shift, Nat.add_assoc]
+        | fallback off fuel c steps target lo hi kFb =>
+          obtain ⟨hkFb, tail⟩ := h
+          cases res with
+          | hit => exact tail
+          | unknown => exact predFramesHitOk_mono (Nat.zero_le _) tail
+          | miss =>
+            refine predFramesHitOk_mono ?_ tail
+            cases hfn : predFallback lp par ((fuel, c), (steps, (target, lo, hi, kFb))) with
+            | hit idx =>
+              have hlt := hlp par _ idx hfn
+              dsimp only [needed] at hlt ⊢
+              omega
+            | miss | unknown => exact Nat.zero_le _
+        | repFallback n Ac lo hi qLo qMax fuel c steps target =>
+          obtain ⟨hq, tail⟩ := h
+          cases res with
+          | hit => exact tail
+          | unknown => exact predFramesHitOk_mono (Nat.zero_le _) tail
+          | miss =>
+            refine predFramesHitOk_mono ?_ tail
+            cases hfn : predFallback lr par ((n, Ac, lo, hi, qLo),
+                ((fuel, c), (steps, (target, qMax - 1)))) with
+            | hit idx =>
+              have hlt := hlr par _ idx hfn
+              dsimp only [needed] at hlt ⊢
+              rw [Nat.sub_add_cancel hq] at hlt
+              omega
+            | miss | unknown => exact Nat.zero_le _
+    | desc fuel i steps target lo hi k frs =>
+      obtain ⟨⟨D, K⟩, AG, os, ofuel⟩ := par
+      change predFramesHitOk kTop k frs at h
+      have empty := predFramesHitOk_mono (Nat.zero_le _) h
+      cases fuel with
+      | zero => exact empty
+      | succ f =>
+        dsimp only [predMachineStep, Function.comp_apply]
+        split
+        · exact empty
+        · cases hx : D.nodes[i]? with
+          | none => exact empty
+          | some node =>
+            have lookup (ws : List ℕ) (test : ℕ → Bool) :
+                valid (.unwind (PrevResult.ofOption (listPrevIdx? ws test k)) frs) := by
+              cases hget : listPrevIdx? ws test k with
+              | none => exact empty
+              | some idx => exact predFramesHitOk_mono (listPrevIdx_lt hget) h
+            have push (c : ℕ) (hc : K.arity c ≤ k) :
+                predFramesHitOk kTop (k - K.arity c)
+                  ((if K.arity c = 0 then PredFrame.shift 0
+                    else .fallback (K.arity c) f c steps target lo hi
+                      (K.arity c)) :: frs) := by
+              split_ifs
+              · dsimp only [predFramesHitOk]
+                exact predFramesHitOk_mono (by omega) h
+              · exact ⟨le_rfl, predFramesHitOk_mono (by omega) h⟩
+            cases node with dsimp only
+            | wire | subst | pi | balanced | propagate => exact empty
+            | leaf | gen => exact lookup _ _
+            | append _ c d =>
+              split
+              · exact h
+              · exact push c (by omega)
+            | parallel n _ a bNode =>
+              split
+              · exact predFramesHitOk_mono (Nat.min_le_left _ _) h
+              · split
+                · dsimp only [valid, predFramesHitOk]
                   exact predFramesHitOk_mono (by omega) h
                 · exact ⟨le_rfl, predFramesHitOk_mono (by omega) h⟩
-              cases node with dsimp only
-              | wire | subst | pi | balanced | propagate => exact empty
-              | leaf | gen => exact lookup _ _
-              | append _ c d =>
+            | comp n d c =>
+              split
+              · exact predFramesHitOk_mono (Nat.min_le_left _ _) h
+              · have tail := push c (by omega)
                 split
-                · exact h
-                · exact push c (by omega)
-              | parallel n _ a bNode =>
+                · split <;> exact predFramesHitOk_mono (Nat.zero_le _) tail
+                · exact tail
+            | replicate n m c =>
+              iterate 3
                 split
-                · exact predFramesHitOk_mono (Nat.min_le_left _ _) h
-                · split
-                  · dsimp only [valid, predFramesHitOk]
-                    exact predFramesHitOk_mono (by omega) h
-                  · exact ⟨le_rfl, predFramesHitOk_mono (by omega) h⟩
-              | comp n d c =>
-                split
-                · exact predFramesHitOk_mono (Nat.min_le_left _ _) h
-                · have tail := push c (by omega)
-                  split
-                  · split <;> exact predFramesHitOk_mono (Nat.zero_le _) tail
-                  · exact tail
-              | replicate n m c =>
-                iterate 3
-                  split
-                  · exact empty
-                set Ac := K.arity c
-                set qLo := lo / n
-                set qHi := min m ((hi + n - 1) / n)
-                set qMax := min (qHi - 1) ((k - 1) / Ac)
-                have hqMul : qMax * Ac ≤ k - 1 :=
-                  (Nat.mul_le_mul_right Ac (Nat.min_le_right _ _)).trans (Nat.div_mul_le_self _ _)
-                have hsum : qMax * Ac + min Ac (k - qMax * Ac) ≤ k := by omega
-                by_cases hqle : qMax ≤ qLo
-                · rw [ite_eq_left hqle]; dsimp only [valid, predFramesHitOk]
-                  exact predFramesHitOk_mono hsum h
-                · rw [ite_eq_right hqle]; dsimp only [valid, predFramesHitOk]
-                  exact ⟨Nat.zero_lt_of_lt (Nat.lt_of_not_le hqle), predFramesHitOk_mono hsum h⟩
-  have hfin := hstep (2 * q.1.1 + 1)
-    (.desc q.1.1 q.1.2 q.2.1 q.2.2.1 q.2.2.2.1 q.2.2.2.2.1 q.2.2.2.2.2 [])
-    (le_rfl : predFramesHitOk kTop kTop [])
+                · exact empty
+              set Ac := K.arity c
+              set qLo := lo / n
+              set qHi := min m ((hi + n - 1) / n)
+              set qMax := min (qHi - 1) ((k - 1) / Ac)
+              have hqMul : qMax * Ac ≤ k - 1 :=
+                (Nat.mul_le_mul_right Ac (Nat.min_le_right _ _)).trans (Nat.div_mul_le_self _ _)
+              have hsum : qMax * Ac + min Ac (k - qMax * Ac) ≤ k := by omega
+              by_cases hqle : qMax ≤ qLo
+              · rw [ite_eq_left hqle]; dsimp only [valid, predFramesHitOk]
+                exact predFramesHitOk_mono hsum h
+              · rw [ite_eq_right hqle]; dsimp only [valid, predFramesHitOk]
+                exact ⟨Nat.zero_lt_of_lt (Nat.lt_of_not_le hqle), predFramesHitOk_mono hsum h⟩
+  have hfin := Function.Iterate.rec valid
+    (a := .desc q.1.1 q.1.2 q.2.1 q.2.2.1 q.2.2.2.1 q.2.2.2.2.1 q.2.2.2.2.2 [])
+    (le_rfl : predFramesHitOk kTop kTop []) hstep (2 * q.1.1 + 1)
   unfold predRunWith at hj
   dsimp only at hj
-  cases hst : (predMachineStep lp lr par)^[2 * q.1.1 + 1]
-      (.desc q.1.1 q.1.2 q.2.1 q.2.2.1 q.2.2.2.1 q.2.2.2.2.1 q.2.2.2.2.2 []) with
-  | desc _ _ _ _ _ _ _ _ => rw [hst] at hj; cases hj
-  | unwind res frs =>
-    rw [hst] at hj hfin
-    cases frs with
-    | cons _ _ => cases hj
-    | nil =>
-      dsimp only at hj
-      rw [hj] at hfin
-      exact hfin
+  split at hj
+  · rename_i heq
+    rw [heq, hj] at hfin
+    exact hfin
+  · cases hj
 
 private theorem predMachineStep_ok
     {lp : Option (PredPar → PredQuery → PrevResult)}
