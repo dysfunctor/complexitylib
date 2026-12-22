@@ -126,10 +126,8 @@ theorem sum_emitted {R : Type*} [AddCommMonoid R] {r k w : ℕ}
     hw p start ys xs j
   rw [Finset.sum_eq_single canonical]
   · exact ite_eq_left (fun j => spec j)
-  · intro es _ hne
-    apply ite_eq_right
-    intro h
-    exact hne (funext fun j => List.ofFn_injective ((h j).trans (spec j).symm))
+  · exact fun es _ hne => ite_eq_right fun h =>
+      hne (funext fun j => List.ofFn_injective ((h j).trans (spec j).symm))
   · simp
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Clock
