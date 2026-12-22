@@ -130,25 +130,8 @@ theorem exists_cartier_poly_budget
   let entB (M : ℕ) := 17 * bitB M + 14 + (14 * nGB M + 17 + (3 + cost M))
   let budget (M : ℕ) := max (IB M) <| max M <| max (aB M) <| max (bB M) <|
     max (bitB M) <| max (nGB M) <| max (cost M) (entB M)
-  have hhB : PolynomiallyBounded hB := polynomiallyBounded_columnParameterBudget
-  have haB : PolynomiallyBounded aB := polynomiallyBounded_columnGridWidth
-  have hSB : PolynomiallyBounded SB := by
-    dsimp only [SB]
-    fun_prop
-  have hIB : PolynomiallyBounded IB := by
-    dsimp only [IB]
-    fun_prop
-  have hVB : PolynomiallyBounded VB := by
-    dsimp only [VB]
-    fun_prop
-  have hbB : PolynomiallyBounded bB := by
-    dsimp only [bB]
-    fun_prop
-  have hnGB : PolynomiallyBounded nGB := by
-    dsimp only [nGB, codeB, boxB, boxWidth]
-    fun_prop
   refine ⟨budget, by
-    dsimp only [budget, entB, cost, bitB]
+    dsimp only [budget, entB, cost, bitB, nGB, codeB, boxB, boxWidth, bB, VB, IB, SB, aB, hB]
     fun_prop, ?_⟩
   intro n s wc limit hlimit p _ R h a u S b_e F_e _ _ _ _ B_e axes V_e seed circuit
     M D colL H I_e M_e W_e K_col V_col hn hh hRwc hS hp ha hu hb hwE hCode
