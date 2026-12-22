@@ -139,8 +139,7 @@ theorem exec_readback_with {r m k : ℕ} (b : Backend) (p : List (Jobs.Instructi
   obtain ⟨d, hd, hdm, htag, hval⟩ := sound pc (c.comap fetchBank) hCmem hCpc
     (hKept zero (by decide)) (hKept one (by decide)) hf
   let y := d.extend fetchBank c
-  have runY : ExecWithin m (b.program.rename fetchBank) c y b.ticks := hd.rename hj
-  refine ⟨y, (runB.seq (runC.seq runY)).mono (by omega), hdm, ?_, ?_⟩
+  refine ⟨y, (runB.seq (runC.seq (hd.rename hj))).mono (by omega), hdm, ?_, ?_⟩
   · change Fetch.output (y.comap fetchBank) = _
     rw [Data.comap_extend hj d c, hval]
   · exact (Data.extend_regs_of_eq hj d c _ _ rfl).trans htag

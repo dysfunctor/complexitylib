@@ -435,8 +435,7 @@ private theorem linkAgree_iff (ι : PortAssignment C) :
           ι.raw C (pairWords rLayout rMem i.val (finProdFinEquiv (pair, (1 : Fin 2)))) := by
       let u := (rawCoordinates 2 (rLayout).count).symm (i, pair)
       have hq := h (Fin.castAdd _ u) _ _ (endpoint_castAdd u 0) (endpoint_castAdd u 1)
-      have ends := (hval _).symm.trans (hq.trans (hval _))
-      simpa only [u, endpointOrder_pair] using ends
+      simpa only [u, endpointOrder_pair] using (hval _).symm.trans (hq.trans (hval _))
     exact ⟨key 0, key 1⟩
   · intro h u q q' hq hq'
     induction u using Fin.addCases with

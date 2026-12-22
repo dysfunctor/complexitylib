@@ -193,8 +193,7 @@ private theorem advance_exec {m n r s : ℕ} (x : Data 81)
     ∃ y, ExecWithin m advance x y 2 ∧ y.mem = x.mem ∧
       y.regs (plan ComparatorPlan.cursor) = n + 1 ∧
       y.regs verdict = r * s := by
-  have hfit : Fits m (r * s) := hOne.of_le (Nat.mul_le_mul hr hb)
-  wram_exec [advance, ht, ho, hv, hs, hfit, hf]
+  wram_exec [advance, ht, ho, hv, hs, hOne.of_le (Nat.mul_le_mul hr hb), hf]
   wram_simp
 
 /-- A layer-major index ranges over all comparator layers and all bucket offsets. -/
