@@ -2031,8 +2031,7 @@ private theorem LeafHits.right {D : AugDag} {K : DagCache} {r : ℕ} {stps : Lis
   have startEq : 2 * (mid + q) * r = n + 2 * q * r := by dsimp only [n]; ring
   have endEq : (2 * (mid + q) + 2) * r = n + (2 * q + 2) * r := by dsimp only [n]; ring
   refine ⟨u - n, by omega, by omega, by omega, by omega, ?_⟩
-  rw [evalPred_shift, Nat.add_sub_of_le (show n ≤ u by omega)]
-  exact hev
+  rwa [evalPred_shift, Nat.add_sub_of_le (show n ≤ u by omega)]
 
 /-- The bound that survives composition allows an arbitrary truncation of the search. -/
 abbrev SearchComplete (D : AugDag) (K : DagCache) (idx r leaves : ℕ) : Prop :=

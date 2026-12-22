@@ -544,8 +544,7 @@ private theorem recordExpr_inputImage_bounds (d a w m lo hi : ℕ) :
     have hne : ¬ (RW = 0 ∨ raw = 0) := by omega
     simp only [ImageBounds, WireExpr.inputImage, hne, ↓reduceIte]
     split_ifs <;> try omega
-    intro _
-    exact ⟨by omega, Nat.mul_le_mul_right RW (Nat.div_le_div_right (by omega)),
+    exact fun _ => ⟨by omega, Nat.mul_le_mul_right RW (Nat.div_le_div_right (by omega)),
       (Nat.min_le_right _ _).trans (Nat.mul_le_mul_right RW (Nat.div_le_div_right (by omega)))⟩
   have addr (m : ℕ) := hdig m 1 idE (by omega) (by simp [WireExpr.rangeBound])
   have flag (m : ℕ) := hdig m 0 (affine 0 0) (by omega) (by simp [WireExpr.rangeBound])
@@ -1541,9 +1540,8 @@ theorem augmentedDag_pairWords_eq (emit : EventOutput.Family) (addr : PublicWiri
   have hK := D.cache_valid
   have hInv := buildAugmentedGraphRaw_invariants hr ht hfit hV.1 hV.2.1 hK (D := D) rfl
   have hk' : k < D.cache.arity D.root + D.cache.outputCount D.root := by
-    rw [cacheArity hK D.root, (hK D.root).2.1, ← consumerCount_eq D,
+    rwa [cacheArity hK D.root, (hK D.root).2.1, ← consumerCount_eq D,
       consumerCount_eq_length_orderedConsumers hR.code, ← hcount]
-    exact hk
   rcases Option.isSome_iff_exists.1 (pairWordsWith_isSome hV.1 hK hR hV.2.2.1 hInv.1 hInv.2 hrem
     (wireCount := L.wireCount) hk') with ⟨vec, hvec⟩
   rw [hvec, pairWordsWith_eq hV.1 hV.2.1 hK hR hV.2.2.1 hcount rest hk hvec]

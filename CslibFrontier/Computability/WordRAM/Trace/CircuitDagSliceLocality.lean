@@ -2143,9 +2143,8 @@ theorem augmentedDag_terminalPort_eq_empty_slice
     (wireCount := L.wireCount) (wire := wire) hrem
   dsimp only at h1
   rw [augmentedDagSlice_full_eq] at h1
-  rw [h1]
-  exact augmentedDag_terminalPort_eq emit addr sel cmp family alu w n t p s advice dst
-    hr ht hfit hcount rest hrem
+  exact h1.trans (augmentedDag_terminalPort_eq emit addr sel cmp family alu w n t p s advice dst
+    hr ht hfit hcount rest hrem)
 
 /-- `pairWordsWith` on the `adviceLinkSliceRange` slice equals `PairSweep.pairWords` for every
 `k ∈ [kLo, kLo + cnt)` with `k < L.count`! -/
@@ -2181,9 +2180,8 @@ theorem augmentedDag_pairWords_eq_slice
     (inp := inp) (wireCount := L.wireCount) hk1 hk2 hrem
   dsimp only at h1
   rw [augmentedDagSlice_full_eq] at h1
-  rw [h1]
-  exact augmentedDag_pairWords_eq emit addr sel cmp family alu w n t p s advice dst
-    hr ht hfit hcount rest hk hrem
+  exact h1.trans (augmentedDag_pairWords_eq emit addr sel cmp family alu w n t p s advice dst
+    hr ht hfit hcount rest hk hrem)
 
 end FullDagCorollaries
 
