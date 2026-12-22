@@ -67,6 +67,7 @@ theorem visit_exec (link last : Code .exact r) (x : Data (r + 3)) (base more cos
     (fit : Fits w (base + r * (more + 1)))
     (head : ExecWithin w (if more = 0 then last else link)
       ⟨fun i => x.mem (base + i.val), x.mem⟩ y cost) :
+    (Cond.lt ptr stop).Holds x ∧
     ∃ z, ExecWithin w (visit link last) x z (2 * r + 1 + (cost + 2)) ∧ z.mem = y.mem ∧
       z.regs ptr = base + r ∧ z.regs stop = x.regs stop ∧ z.regs one = 1 ∧
       ∀ i, z.regs (Fin.castAdd 3 i) = y.regs i := by
@@ -88,16 +89,16 @@ theorem visit_exec (link last : Code .exact r) (x : Data (r + 3)) (base more cos
   have oneEq : u.regs one = x.regs one :=
     keep one (ne 2 0 (by decide)) (fun i => disjoint i 2)
   rw [hp] at advance
-  refine ⟨z, load.seq ?_, rfl, (save 0).trans advance, (save 1).trans stopEq,
+  refine ⟨show x.regs ptr < x.regs stop from hp.symm ▸ hs.symm ▸
+      Nat.lt_add_of_pos_right (Nat.mul_pos hr (Nat.zero_lt_succ _)),
+    z, load.seq ?_, rfl, (save 0).trans advance, (save 1).trans stopEq,
     (save 2).trans (oneEq.trans ho), fun i =>
       Data.extend_regs_of_eq inj y u i _ rfl⟩
-  by_cases h : more = 0
-  · simp only [h, ↓reduceIte] at step
-    apply ExecWithin.branch_neg _ step
+  by_cases h : more = 0 <;> simp only [h, ↓reduceIte] at step
+  · apply ExecWithin.branch_neg _ step
     change ¬u.regs ptr < u.regs stop
     simp [advance, stopEq, hs, h]
-  · simp only [h, ↓reduceIte] at step
-    apply (ExecWithin.branch_pos _ step).mono (by omega)
+  · apply (ExecWithin.branch_pos _ step).mono (by omega)
     change u.regs ptr < u.regs stop
     rw [advance, stopEq, hs, endEq]
     exact Nat.lt_add_of_pos_right (Nat.mul_pos hr (Nat.pos_of_ne_zero h))
@@ -123,11 +124,7 @@ theorem exec (link last : Code .exact r) {base count cost : ℕ} {mem final : �
   | @cons base more cost tail mem final y head rest ih =>
     intro x hm hp hs ho
     have hrange : base + r * (more + 1) = base + r + r * more := by ring
-    have go : (Cond.lt ptr stop).Holds x := by
-      change x.regs ptr < x.regs stop
-      rw [hp, hs]
-      exact Nat.lt_add_of_pos_right (Nat.mul_pos hr (Nat.zero_lt_succ _))
-    obtain ⟨z, run, zm, zp, zs, zo, _⟩ :=
+    obtain ⟨go, z, run, zm, zp, zs, zo, _⟩ :=
       visit_exec link last x base more cost hr hp hs ho fit (hm.symm ▸ head)
     obtain ⟨u, later, um⟩ := ih (hrange ▸ fit) z zm zp (zs.trans (hs.trans hrange)) zo
     refine ⟨u, (ExecWithin.loop_iter go run later).mono ?_, um⟩
