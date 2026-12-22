@@ -473,11 +473,9 @@ private theorem argResultBound.mono {G A G' A' : ℕ} {res : Option (ℕ × ℕ)
 private theorem argResultBound.shifted {G A : ℕ} (xs : List (ℕ × ℕ)) (j off : ℕ)
     (hoff : off.size < G) (mem : ∀ g a, (g, a) ∈ xs → g.size < G ∧ a.size ≤ A) :
     argResultBound G A ((xs[j]?).map (dagSlotShift off)) := by
-  cases hslot : xs[j]? with
-  | none => trivial
-  | some ga =>
-    rcases ga with ⟨g, a⟩
-    obtain ⟨hg, ha⟩ := mem g a (List.mem_of_getElem? hslot)
+  rcases hslot : xs[j]? with _ | ⟨g, a⟩
+  · trivial
+  · obtain ⟨hg, ha⟩ := mem g a (List.mem_of_getElem? hslot)
     exact ⟨(Nat.size_add_le_max g off).trans (max_lt hg hoff), ha⟩
 
 -- One invariant controls the encoding during the loop and the size of its
@@ -1534,10 +1532,7 @@ private theorem OutReturns.done {D : AugDag} {K : DagCache} {wireCap budget : �
     OutReturns D K wireCap budget start ks answer := by
   cases answer with
   | none => exact ⟨1, room, step⟩
-  | some w =>
-    refine ⟨1, room, ?_⟩
-    rw [Function.iterate_one, step]
-    simp [outRetOpt, outRetWire, bound w rfl]
+  | some w => exact ⟨1, room, by simp [step, outRetOpt, outRetWire, bound w rfl]⟩
 
 /-- Enter a child and run the continuation only if the child found an output. -/
 private theorem OutReturns.map {D : AugDag} {K : DagCache} {wireCap budget cost extra : ℕ}
