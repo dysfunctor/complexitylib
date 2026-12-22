@@ -488,7 +488,6 @@ private theorem argResultBound.shifted {G A : ℕ} (xs : List (ℕ × ℕ)) (j o
   | none => trivial
   | some ga =>
     rcases ga with ⟨g, a⟩
-    simp only [Option.map_some, dagSlotShift_apply, argResultBound]
     obtain ⟨hg, ha⟩ := mem g a (List.mem_of_getElem? hslot)
     exact ⟨(Nat.size_add_le_max g off).trans (max_lt hg hoff), ha⟩
 
@@ -515,7 +514,6 @@ private theorem balArgBound.step {fam : AugFamily} {sop lo len i gOff s : ℕ}
     cases d with
     | inl res => exact argResultBound.mono h (by omega) le_rfl
     | inr ig =>
-      simp only [balArgStep]
       exact ⟨h.1, by omega⟩
   | inl q =>
     rcases q with ⟨lo', len', i', gOff'⟩
@@ -1632,7 +1630,6 @@ private theorem run_comp_frame {D : AugDag} (hD : D.ChildrenEarlier)
     rw [hcv] at child
     obtain ⟨steps, time, result⟩ := child
     refine ⟨steps + 1, Nat.succ_le_succ time, ?_⟩
-    rw [Function.iterate_succ_apply]
     simp [outRunStep, hwm, hwCap, result, dagCompWire, hcv]
   · refine ⟨1, by omega, ?_⟩
     simp only [dagCompWire, hwm, ↓reduceIte] at hw ⊢
@@ -2138,7 +2135,6 @@ theorem outRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
           (wireCap x).size + 4 ≤ B x := by
         dsimp only [B]
         omega
-      rw [Nat.mul_succ, ← Nat.add_assoc]
       exact outStateInv_size.mp (outRunStep_ok (D x) (K x) (wireCap x)
         (by dsimp only [U]; omega) room
         (fun _ hw => (Nat.size_le_size hw).trans (by omega)) (outStateInv_size.mpr hok)))
