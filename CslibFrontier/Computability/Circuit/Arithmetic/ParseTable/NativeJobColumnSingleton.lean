@@ -74,12 +74,6 @@ private theorem read_seed {q w h b H L base targetBase seedBase : ℕ}
     simp only [initial, caller, Data.comap_regs, compareBank, Function.comp_apply,
       Fin.append_right, Fin.append_left]) rfl
 
-private theorem read_flag {q w h b H L base targetBase seedBase : ℕ}
-    (P : DescriptionCopy.Append.Layout) (x : Data q) :
-    (initial w h b H L base P (caller h targetBase seedBase x)).regs (flag q) = 1 := by
-  simp only [initial, caller, flag, Fin.append_right]
-  rfl
-
 /-- Adding the singleton comparison and its flag preserves the register bound. -/
 theorem caller_bounded {w q h targetBase seedBase : ℕ} (x : Data q)
     (hx : x.Bounded w) (hTarget : Fits w (targetBase + (h + 2)))
@@ -235,8 +229,9 @@ theorem completed_job_column_with_singleton {reserved clock U cap : ℕ}
   have hCount := native_job_column_count (clock := clock - 2) D param target src base dest high
     (prologue q) tail privateWeight weight hH hb hL valid hBound.2 hOld hDesc
     (by dsimp only [P] at hClock; omega) hTail
-  have hSteps := run_dispatch (T := clock - 2) tail start hOne (read_flag P x)
-    (hTargetFit.of_le (by omega))
+  have hSteps := run_dispatch (T := clock - 2) tail start hOne (by
+      simp only [start, high, initial, caller, flag, Fin.append_right]
+      rfl) (hTargetFit.of_le (by omega))
   rw [show clock - 2 + 2 = clock by omega] at hSteps
   rw [show ({ pc := 0, regs := start.regs } : Registers _).attach start.mem = ⟨0, start⟩ from rfl,
     hSteps]
