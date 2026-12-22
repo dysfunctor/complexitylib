@@ -803,20 +803,15 @@ theorem exec [Field K] [DecidableEq D] (T : BlockTables K D) (v : T.Valid) (enc 
     | some idx =>
       have hLenStages : stages.length = (k + 1) * T.degrees.length :=
         length_iterationLayoutStages T r _ (k + 1) _ _ _
-      have hHi6 (j : Fin 16) (hj : j ≠ pZero) :
-          (z5.set (hi T i t extra pZero) 0).regs (hi T i t extra j) =
-            x.regs (hi T i t extra j) := by
-        rw [Data.set_regs_of_ne (hi_ne_of_ne hj) _, hHi5 j]
+      have hHi6 {j : Fin 16} {v : ℕ} (h : x.regs (hi T i t extra j) = v)
+          (hj : j ≠ pZero := by decide) :
+          (z5.set (hi T i t extra pZero) 0).regs (hi T i t extra j) = v := by
+        rw [Data.set_regs_of_ne (hi_ne_of_ne hj) _, hHi5 j, h]
       wram_call (admitBranch_exec stages Wmax (BlockTables.layoutBits (paths idx).layouts) dir
           cBBase G stageTab widthBase startBase workBase w (z5.set (hi T i t extra pZero) 0)
-          ((hHi6 pStageTab (by decide)).trans hStageTab)
-          ((hHi6 pStageCnt (by decide)).trans (hStageCnt.trans hLenStages.symm))
-          ((hHi6 pDirBase (by decide)).trans hDirBase)
-          ((hHi6 pPayBase (by decide)).trans hPayBase)
-          ((hHi6 pWidthBase (by decide)).trans hWidthBase)
-          ((hHi6 pStartBase (by decide)).trans hStartBase)
-          ((hHi6 pECnt (by decide)).trans hECnt) ((hHi6 pQReg (by decide)).trans hQReg)
-          ((hHi6 pRcReg (by decide)).trans hRcReg) (hDecRows idx hRead)
+          (hHi6 hStageTab) (hHi6 (hStageCnt.trans hLenStages.symm)) (hHi6 hDirBase)
+          (hHi6 hPayBase) (hHi6 hWidthBase) (hHi6 hStartBase) (hHi6 hECnt) (hHi6 hQReg)
+          (hHi6 hRcReg) (hDecRows idx hRead)
           (fun m => ⟨(hMem5Low _ (by have := m.isLt; omega)).trans (hStageMem m).1,
             (hMem5Low _ (by have := m.isLt; omega)).trans (hStageMem m).2⟩)
           (fun a j => (hMem5Low _
