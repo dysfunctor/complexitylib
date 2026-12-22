@@ -40,28 +40,22 @@ private theorem clockPorts_le (r w k t p advice z : ℕ)
     change ((w + 1) + w) + 1 + 3 ≤ z
     omega
   have hrow : rowWidth r k ≤ z ^ 2 := (Nat.mul_le_mul (by omega) (by omega)).trans_eq (sq z).symm
-  calc
-    _ = (t + 1) * rowWidth r k + t * (w + 1) + t * (r + 2) + t * outputWidth w + 1 := by
-      change (r + 2) * k + t * ((r + 2) * k) + t * (w + 1) +
-        (t * ((r + 2) * 1) + t * outputWidth w + 1) = _
-      unfold rowWidth
-      ring
-    _ ≤ (t + 1) * z ^ 2 + (t + 1) * z + (t + 1) * z + (t + 1) * z + (t + 1) := by
-      gcongr <;> omega
-    _ = _ := by ring
+  have h1 := Nat.mul_le_mul_left (t + 1) hrow
+  have h2 := Nat.mul_le_mul_left t he
+  have h3 := Nat.mul_le_mul_left t (show w + 1 + (r + 2) ≤ 2 * z by omega)
+  unfold clockWidth
+  linarith
 
 private theorem sorter_le (rows a w z : ℕ) (hrows : 1 ≤ rows)
     (hz : 64 * (a + w + Nat.clog 2 rows + 1) ≤ z) :
     (traceCheck (Nat.clog 2 rows) a w).size ≤ rows * (4 * z ^ 3 + 16 * z + 8) := by
   let d := Nat.clog 2 rows
-  let v := (traceCheck d a w).size
   have hd : 2 ^ d ≤ 2 * rows := Nat.pow_clog_le_mul (by decide : 1 < 2) (by omega)
-  calc
-    v ≤ 8 * v := by omega
-    _ ≤ 2 * (d * (d + 1) * 2 ^ d * (6 * (a + d) + 6 * (a + d + (a + (w + w) + 1)) + 2)) +
-      8 * (2 ^ d * (12 * (a + w) + 10)) + 8 := eight_mul_size_traceCheck_le d a w
-    _ ≤ 2 * (z * z * (2 * rows) * z) + 8 * (2 * rows * z) + rows * 8 := by gcongr <;> omega
-    _ = _ := by ring
+  have h : 8 * (traceCheck d a w).size ≤
+      2 * (z * z * (2 * rows) * z) + 8 * (2 * rows * z) + rows * 8 := by
+    refine (eight_mul_size_traceCheck_le d a w).trans ?_
+    gcongr <;> omega
+  linarith
 
 private theorem writerClock_le_checked (emit : EventOutput.Family) (addr : AddressFamily)
     (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
