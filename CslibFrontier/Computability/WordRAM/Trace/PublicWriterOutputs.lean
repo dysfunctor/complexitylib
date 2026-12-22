@@ -90,12 +90,10 @@ private theorem writerAccepts_iff (emit : EventOutput.Family) (addr : AddressFam
     rw [ite_eq_left hc, show readRow _ = some (.halt 1) from hl, Option.map_eq_some_iff]
     exact ⟨a, ha, rfl⟩
   · rintro ⟨a, ha, hbits⟩
+    split_ifs at ha with hc
     split at ha
-    · split at ha
-      · obtain ⟨_, hm, he⟩ := Option.map_eq_some_iff.mp ha
-        cases he
-        exact ⟨‹_›, ‹_›, a, hm, hbits⟩
-      · contradiction
+    · obtain ⟨_, hm, ⟨⟩⟩ := Option.map_eq_some_iff.mp ha
+      exact ⟨hc, ‹_›, a, hm, hbits⟩
     · contradiction
 
 private theorem writerEmit (dst : Fin 23) (s : Registers 40) :
@@ -228,10 +226,7 @@ theorem augmentedOutputCount_eq {M : Type*} [AddCommMonoid M]
     simp only [Option.some.injEq, Option.elim_some, exists_eq_left']
     by_cases hz : z.result = .halt 1
     · rw [ite_eq_left hz, JobPath.accepted, hz]
-      have hsum := sum_augmented_writer emit addr sel cmp family alu w n t p s advice dst h
-        hp hs xs y f
-      dsimp only at hsum
-      rw [hsum]
+      rw [sum_augmented_writer emit addr sel cmp family alu w n t p s advice dst h hp hs xs y f]
       unfold paths
       cases hd : Jobs.decode n.sqrt z.commands with
       | none =>
@@ -249,8 +244,8 @@ theorem augmentedOutputCount_eq {M : Type*} [AddCommMonoid M]
         have hmatch (bs : BitString (StreamPipeline.bitCount (w + 1) n t)) :
             (∀ i : Fin (StreamPipeline.bitCount (w + 1) n t),
               result.mem (writerBase r (w + 1) t + i.val) = (bs i).toNat) ↔
-                bs = writer (w + 1) n t js := by
-          exact ⟨fun hb => funext fun i => Bool.toNat_inj.mp ((hb i).symm.trans (hread i)),
+                bs = writer (w + 1) n t js :=
+          ⟨fun hb => funext fun i => Bool.toNat_inj.mp ((hb i).symm.trans (hread i)),
             fun h => h ▸ hread⟩
         simp [hmatch]
     · rw [ite_eq_right hz]
