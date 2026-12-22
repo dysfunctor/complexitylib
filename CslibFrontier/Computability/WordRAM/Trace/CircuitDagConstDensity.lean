@@ -1003,7 +1003,6 @@ theorem comparator_props {k r : ℕ} (key : Fin k → Fin r) (ascending : Bool) 
     rw [Circuit.code_comp, Circuit.code_append, Circuit.code_wiring]
     set base := ((compareSwapCircuit.flagPair.comp flag).append (Circuit.id signature (r + r))).code
     have hbaseLen : base.2.length = 2 + (r + r) := by simp [base, hbaseCode.2]; omega
-    have hbaseSize : base.1.length = flag.code.1.length + 1 := hbaseCode.1
     have hcomp (v : ℕ) : Circuit.compCodeWire (r + r) base v =
         if v = 0 then fout else if v = 1 then r + r + flag.code.1.length
         else if v < 2 + (r + r) then v - 2
@@ -1067,9 +1066,7 @@ theorem comparator_props {k r : ℕ} (key : Fin k → Fin r) (ascending : Bool) 
     have hwire (i : Fin (2 + (r + r))) :
         Circuit.compCodeWire (r + r) (compareSwapCircuit.record flag).code (perm i).val =
           (compareSwapCircuit.record flag).code.2[(perm i).val]'(hrcLen.symm ▸ (perm i).isLt) := by
-      have hi : (perm i).val < (compareSwapCircuit.record flag).code.2.length :=
-        hrcLen.symm ▸ (perm i).isLt
-      simp [Circuit.compCodeWire, hi, List.getD_eq_getElem?_getD]
+      simp [Circuit.compCodeWire, hrcLen, List.getD_eq_getElem?_getD]
     refine ⟨?_, ?_, fun u hu => by
       rw [argWires_compCode, List.mem_append]; exact Or.inl (hrecCode.2.2 u hu)⟩
     · intro w hw
