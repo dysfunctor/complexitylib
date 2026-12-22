@@ -1804,8 +1804,7 @@ theorem exec
         wps claims dirBits payBits x.mem := by simp [arDone, totalArena, rowAr]
     simp only [hz, Nat.sub_zero, hArAll] at hst hfr
     refine ⟨?_, fun b s => ?_, hfr.1, hfr.2.2.2⟩
-    · dsimp only [Φ]
-      simp only [totalTicks, h0BR, Nat.sub_self, List.drop_zero, rowTk]
+    · simp only [Φ, totalTicks, h0BR, Nat.sub_self, List.drop_zero, rowTk]
       omega
     · rw [show (positionNumber gcfg.outB gcfg.rVal (b, s)).val =
           b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val by

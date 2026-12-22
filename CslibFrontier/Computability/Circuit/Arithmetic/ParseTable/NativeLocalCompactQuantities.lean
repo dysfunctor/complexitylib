@@ -528,8 +528,7 @@ theorem emitRegionCopies_sound {K : Type} {n p r : ℕ} (L : Level n (2 ^ p) (p 
       ((tieEnum p).map fun a => midReg (planTieArc L y a)) (power * res)).evalRaw input
       (runCompactRegs bound input prog) =
       WireEnergyGrid.copies (Finset.univ.sup ((plan L N).blockWidth y)) res power := by
-    dsimp only [CompactReg.evalRaw, WireEnergyGrid.copies]
-    rw [List.map_map]
+    simp only [CompactReg.evalRaw, WireEnergyGrid.copies, List.map_map]
     have hcongr : (tieEnum p).map ((fun r => (runCompactRegs bound input prog).getD r 0) ∘
         fun a => midReg (planTieArc L y a)) = (tieEnum p).map ((plan L N).blockWidth y) :=
       List.map_congr_left fun a _ => (hmid a).2.1.trans (blockWidth_eq_planTieArc L N y a).symm

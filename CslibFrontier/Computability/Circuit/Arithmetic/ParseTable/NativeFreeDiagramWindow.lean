@@ -495,9 +495,7 @@ private theorem checkerLiteral_eq_closed {a o : ℕ} (C : Cslib.Circuits.Circuit
     rwa [vertexBatches_length, checkerRecords_length]
   rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem hrow',
     vertexBatches_getElem, Nat.mul_comm (n / 24) row]
-  simp only [Option.map_some, Option.bind_some]
-  rw [checkerSlots_literal_getElem?]
-  dsimp only
+  simp only [Option.map_some, Option.bind_some, checkerSlots_literal_getElem?]
   by_cases h1 : col < (Encoding.delimit (eDesc checker)).length
   · rw [ite_eq_left h1, ite_eq_left h1]
   · rw [ite_eq_right h1, ite_eq_right h1]
