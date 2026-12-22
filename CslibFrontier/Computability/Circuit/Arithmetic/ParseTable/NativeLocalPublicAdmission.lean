@@ -189,9 +189,8 @@ def StageRows (stages : List (ℕ × ℕ)) (W : ℕ) (expected : List Bool) (mem
 
 private theorem stageRows_mono_W {stages : List (ℕ × ℕ)} {W₁ W₂ : ℕ} {expected : List Bool}
     {mem : ℕ → ℕ} (h : StageRows stages W₁ expected mem) (hle : W₁ ≤ W₂) :
-    StageRows stages W₂ expected mem := by
-  obtain ⟨widths, hMem, hBnd, hLay⟩ := h
-  exact ⟨widths, hMem, fun m i e => (hBnd m i e).trans hle, hLay⟩
+    StageRows stages W₂ expected mem :=
+  h.imp fun _ ⟨hMem, hBnd, hLay⟩ => ⟨hMem, fun m i e => (hBnd m i e).trans hle, hLay⟩
 
 private theorem stageRows_nil (W : ℕ) (mem : ℕ → ℕ) : StageRows [] W [] mem :=
   ⟨fun m => (Nat.not_lt_zero _ m.isLt).elim, fun m => (Nat.not_lt_zero _ m.isLt).elim,
@@ -216,19 +215,14 @@ private theorem stageRows_append {s₁ s₂ : List (ℕ × ℕ)} {W : ℕ} {e₁
     StageRows (s₁ ++ s₂) W (e₁ ++ e₂) mem := by
   induction s₁ generalizing e₁ with
   | nil =>
-    obtain ⟨_, _, _, hLay⟩ := h₁
-    simp only [List.ofFn_zero] at hLay
-    subst hLay
+    obtain ⟨_, _, _, rfl⟩ := h₁
     simpa using h₂
   | cons p s₁ ih =>
-    obtain ⟨w, hMem, hBnd, hLay⟩ := h₁
-    rcases e₁ with _ | ⟨b, bs⟩
-    · simp at hLay
-    · simp only [List.ofFn_succ, List.cons.injEq] at hLay
-      have hTail : StageRows s₁ W bs mem :=
-        ⟨fun m => w m.succ, fun m => hMem m.succ, fun m => hBnd m.succ, hLay.2⟩
-      exact stageRows_cons (w ⟨0, Nat.zero_lt_succ _⟩)
-        (hMem ⟨0, Nat.zero_lt_succ _⟩) (hBnd ⟨0, Nat.zero_lt_succ _⟩) hLay.1 (ih hTail)
+    obtain ⟨w, hMem, hBnd, rfl⟩ := h₁
+    simp only [List.ofFn_succ, List.cons_append]
+    exact stageRows_cons (w ⟨0, Nat.zero_lt_succ _⟩) (hMem ⟨0, Nat.zero_lt_succ _⟩)
+      (hBnd ⟨0, Nat.zero_lt_succ _⟩) rfl
+      (ih ⟨fun m => w m.succ, fun m => hMem m.succ, fun m => hBnd m.succ, rfl⟩)
 
 private theorem retained_stageRows [Field K] (S : ShrinkGrid K) (port suffix : ℕ) :
     ∀ {js : List ℕ} {n : ℕ} {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
@@ -781,11 +775,9 @@ theorem exec [Field K] [DecidableEq D] (T : BlockTables K D) (v : T.Valid) (enc 
     (hCopied q.val q.isLt).trans (hAdmitMem q)
   have hMem2Fit (a : ℕ) : Fits w (z2.mem a) := by
     by_cases hIn : shiftedSource workBase (k + 1) ≤ a ∧ a < shiftedSource workBase (k + 1) + G
-    · rw [← show shiftedSource workBase (k + 1) + (a - shiftedSource workBase (k + 1)) = a by omega,
-        hMem2Tape ⟨a - shiftedSource workBase (k + 1), by omega⟩]
-      exact h1.of_le (Bool.toNat_le _)
-    · rw [hCFrame a (by omega)]
-      exact hMemFit a
+    · obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hIn.1
+      exact hCopied d (by omega) ▸ hMemFit _
+    · exact hCFrame a (by omega) ▸ hMemFit a
   wram_exec * [loadSetup, hHi2, hInitTab]
   wram_call (LoadBank.exec initTab _ (by simp only [Data.comap_regs, Data.set_regs_self])
       (hFitWork.of_le hInitEnd) h1)
