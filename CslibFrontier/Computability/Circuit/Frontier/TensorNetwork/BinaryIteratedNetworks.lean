@@ -136,9 +136,12 @@ omit [Field K] [DecidableEq D] in
 many occurrences of original vertex tensors. -/
 theorem card_fiber : ∀ v, Nat.card {u // history.place u = v} = divisor B.degrees ^ t := by
   induction history with
-  | nil L => exact VertexPlacement.card_equiv (Equiv.refl _)
+  | nil L =>
+    intro v
+    exact VertexPlacement.card_equiv (Equiv.refl _) v
   | cons block rest ih =>
-    exact fun v => (VertexPlacement.card_comp block.card_fiber ih v).trans
+    intro v
+    exact (VertexPlacement.card_comp block.card_fiber ih v).trans
       (by rw [pow_succ, Nat.mul_comm])
 
 end VertexIteration
@@ -295,7 +298,8 @@ theorem exists_widthIteration_selects (v : B.Valid) (r t : ℕ) {n : ℕ} (hn : 
   induction t generalizing n with
   | zero =>
     refine ⟨⟨Unit, inferInstance, fun _ => L, fun _ => .nil L, emptyDecoder, fun _ => w⟩,
-      fun _ u => VertexPlacement.card_equiv (Equiv.refl _) u, ⟨()⟩, fun N hN => ?_⟩
+      fun _ u => VertexPlacement.card_equiv (Equiv.refl _) u, ⟨()⟩, ?_⟩
+    intro N hN
     refine ⟨fun _ => N, fun _ => hN, .nil L N, fun _ => rfl, ?_,
       fun _ => ⟨KernelWidthHistory.identity N.width⟩,
       fun _ old => ⟨PreparedContraction.identity N old.Address,
@@ -305,7 +309,8 @@ theorem exists_widthIteration_selects (v : B.Valid) (r t : ℕ) {n : ℕ} (hn : 
         ⟨PreparedContraction.boundsFieldWidths_identity N old.Address⟩⟩, ?_, ?_⟩
     · change N.value = ∑ _ : Unit, N.value
       simp
-    · exact fun _ => .nil (Nat.cast_nonneg _) (by unfold WidthNetwork.energy; positivity)
+    · intro _
+      exact .nil (Nat.cast_nonneg _) (by unfold WidthNetwork.energy; positivity)
     · intro W hw _ e
       simpa using Nat.add_le_add_right (hw e) 1
   | succ t ih =>
@@ -317,20 +322,25 @@ theorem exists_widthIteration_selects (v : B.Valid) (r t : ℕ) {n : ℕ} (hn : 
     refine ⟨⟨(j : J) × (later j).Index, inferInstance, fun k => (later k.1).final k.2, joined,
       first.pair fun j => (later j).decoder, fun k => (later k.1).finalWidth k.2⟩,
       fun i => (joined i).card_fiber,
-      ⟨⟨origin, Classical.choice (selects origin).nonempty⟩⟩, fun N hN => ?_⟩
+      ⟨⟨origin, Classical.choice (selects origin).nonempty⟩⟩, ?_⟩
+    intro N hN
     obtain ⟨H, hH, decision, choices, value, fields, firstEvaluations, energy, widths⟩ :=
       spec N hN
     choose M hM decisions chosen vals kernels finalEvaluations paths ws using
       fun j => (selects j).expand (H j) (hH j)
     refine ⟨fun k => M k.1 k.2, fun k => hM k.1 k.2, .cons decision decisions, ?_, ?_, ?_, ?_,
       ?_, ?_⟩
-    · exact fun ⟨i, j⟩ => (choices i).elim fun sel h => ⟨H i, sel, h.1, fun _ => h.2, chosen i j⟩
+    · rintro ⟨i, j⟩
+      obtain ⟨sel, words, grid⟩ := choices i
+      exact ⟨H i, sel, words, fun _ => grid, chosen i j⟩
     · apply value.trans
       rw [Fintype.sum_sigma]
       exact sum_congr rfl fun j _ => vals j
-    · rw [pow_succ]
-      exact fun ⟨j, k⟩ => (fields j).elim fun before => (kernels j k).elim fun after =>
-        ⟨before.append after⟩
+    · rintro ⟨j, k⟩
+      obtain ⟨before⟩ := fields j
+      obtain ⟨after⟩ := kernels j k
+      rw [pow_succ]
+      exact ⟨before.append after⟩
     · rintro ⟨j, k⟩ old
       obtain ⟨preparedBefore, before, beforeCover, originalPorts, beforeWidths⟩ :=
         firstEvaluations j old

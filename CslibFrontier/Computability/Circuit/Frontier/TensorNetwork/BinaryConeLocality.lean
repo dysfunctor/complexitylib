@@ -39,8 +39,9 @@ theorem Level.eq_of_route {n degree bits : ℕ} {A B : Level n degree bits}
   have at_zero (a : Fin n × Fin degree) := congrArg (fun f => f (a, 0)) h
   simp only [Level.route, Equiv.prodShear_apply, Equiv.coe_addRight, zero_add,
     Prod.mk.injEq] at at_zero
-  obtain rfl : baseA = baseB := Equiv.ext fun a => (at_zero a).1
-  obtain rfl : shiftA = shiftB := funext fun a => (at_zero a).2
+  have hb : baseA = baseB := Equiv.ext fun a => (at_zero a).1
+  have hs : shiftA = shiftB := funext fun a => (at_zero a).2
+  subst hb hs
   rfl
 
 namespace ShrinkVertexStep
@@ -52,9 +53,11 @@ the same layout reach the same level and are equal. -/
 theorem eq_of_layout {B₁ B₂ : Level (n * 2 ^ tagBits (2 ^ j)) out r}
     (s₁ : ShrinkVertexStep A B₁) (s₂ : ShrinkVertexStep A B₂) (h : s₁.layout = s₂.layout) :
     B₁ = B₂ ∧ HEq s₁ s₂ := by
-  obtain ⟨g₁, rfl, l₁, or₁⟩ := s₁
-  obtain ⟨g₂, rfl, l₂, or₂⟩ := s₂
-  obtain rfl : l₁ = l₂ := h
+  obtain ⟨g₁, c₁, l₁, or₁⟩ := s₁
+  obtain ⟨g₂, c₂, l₂, or₂⟩ := s₂
+  subst c₁ c₂
+  change l₁ = l₂ at h
+  subst h
   have route : B₁.route = B₂.route := by
     let k := tagBits (2 ^ j)
     let := (A.shrinkGeometry).compactIdentifierOrder supplyOrder l₁ out
@@ -63,7 +66,8 @@ theorem eq_of_layout {B₁ B₂ : Level (n * 2 ^ tagBits (2 ^ j)) out r}
     refine Equiv.ext fun x => ?_
     obtain ⟨dart, rfl⟩ := ids.surjective x
     exact (or₁ dart).trans (or₂ dart).symm
-  obtain rfl := Level.eq_of_route route
+  have same := Level.eq_of_route route
+  subst same
   exact ⟨rfl, HEq.rfl⟩
 
 end ShrinkVertexStep
@@ -93,8 +97,12 @@ theorem eq_of_layouts {js : List ℕ} {n : ℕ}
     cases h₂ with
     | cons step' rest' =>
       simp only [layouts, List.cons.injEq] at h
-      obtain ⟨rfl, ⟨⟩⟩ := step.eq_of_layout step' h.1
-      obtain ⟨rfl, ⟨⟩⟩ := ih rest' h.2
+      obtain ⟨same, steps⟩ := step.eq_of_layout step' h.1
+      subst same
+      cases eq_of_heq steps
+      obtain ⟨last, tails⟩ := ih rest' h.2
+      subst last
+      cases eq_of_heq tails
       exact ⟨rfl, HEq.rfl⟩
 
 end ShrinkVertexHistory
@@ -117,9 +125,12 @@ theorem eq_of_layouts {F₁ F₂ : Level (beforeRefresh js n * 2 ^ port) d₀ su
     (b₁ : BlockVertexHistory ports hn nl slots js A F₁)
     (b₂ : BlockVertexHistory ports hn nl slots js A F₂) (h : b₁.layouts = b₂.layouts) :
     F₁ = F₂ ∧ HEq b₁ b₂ := by
-  obtain ⟨m₁, s₁, rfl⟩ := b₁
-  obtain ⟨m₂, s₂, rfl⟩ := b₂
-  obtain ⟨rfl, ⟨⟩⟩ := ShrinkVertexHistory.eq_of_layouts s₁ s₂ h
+  obtain ⟨m₁, s₁, r₁⟩ := b₁
+  obtain ⟨m₂, s₂, r₂⟩ := b₂
+  obtain ⟨same, shrinks⟩ := ShrinkVertexHistory.eq_of_layouts s₁ s₂ h
+  subst same
+  cases eq_of_heq shrinks
+  subst r₁ r₂
   exact ⟨rfl, HEq.rfl⟩
 
 end BlockVertexHistory
@@ -152,8 +163,12 @@ theorem eq_of_layouts {r t n : ℕ} {L : Level n B.degree (B.inputLanes r t)}
     cases h₂ with
     | cons block' rest' =>
       simp only [layouts, List.cons.injEq] at h
-      obtain ⟨rfl, ⟨⟩⟩ := BlockVertexHistory.eq_of_layouts block block' h.1
-      obtain ⟨rfl, ⟨⟩⟩ := ih rest' h.2
+      obtain ⟨same, blocks⟩ := BlockVertexHistory.eq_of_layouts block block' h.1
+      subst same
+      cases eq_of_heq blocks
+      obtain ⟨last, tails⟩ := ih rest' h.2
+      subst last
+      cases eq_of_heq tails
       exact ⟨rfl, HEq.rfl⟩
 
 end VertexIteration

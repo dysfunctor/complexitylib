@@ -94,10 +94,17 @@ theorem exec {w : ℕ} (q growth volume block ug ur src g raw dst : ℕ) (mem : 
   let after := initial q' b volume block ug ur src g raw dst mem
   have mapped := (ExactLog.clog2Loop_exec q (x := x.comap bank) (acc := growth)
     rfl rfl rfl qRoom bRoom).rename (Fin.castAdd_injective 3 15)
-  have same : (ExactLog.clog2LoopData q growth (x.comap bank)).extend bank x = after := by
-    rw [ExactLog.clog2LoopData, Data.extend_set (Fin.castAdd_injective 3 15),
-      Data.extend_set (Fin.castAdd_injective 3 15), Data.extend_comap (Fin.castAdd_injective 3 15)]
-    exact Data.ext (funext fun i => by fin_cases i <;> rfl) rfl
+  have same : (ExactLog.clog2LoopData q growth (x.comap bank)).extend bank x = after :=
+    Data.ext (funext fun i => by
+      by_cases hi : i.val < 3
+      · rw [show i = bank ⟨i.val, hi⟩ from Fin.ext rfl,
+          Data.extend_regs_of_eq (Fin.castAdd_injective 3 15) _ _ ⟨i.val, hi⟩ _ rfl]
+        exact (show ∀ k : Fin 3,
+            (ExactLog.clog2LoopData q growth (x.comap bank)).regs k = after.regs (bank k) from
+          fun k => by fin_cases k <;> rfl) ⟨i.val, hi⟩
+      · rw [Data.extend_regs_of_forall_ne (f := bank) _ _ i fun j eq =>
+          hi ((congrArg Fin.val eq).symm ▸ j.isLt)]
+        fin_cases i <;> first | rfl | exact (hi (by decide)).elim) rfl
   rw [same] at mapped
   let y := computed q' b volume block ug ur src g raw dst mem
   have prep : Exec w setup after y 5 := by
@@ -113,6 +120,8 @@ theorem exec {w : ℕ} (q growth volume block ug ur src g raw dst : ℕ) (mem : 
       | exact bitRoom
   obtain ⟨endState, store, bytes, sameRegs, lastDst, lastOne⟩ :=
     RegisterRow.exec cols y rfl rowRoom
+  have entries : RegisterRow.words y cols = List.ofFn row := rfl
+  rw [entries] at bytes
   change endState.mem = ScratchInput.installPrefix mem ((List.ofFn row).getD · 0) dst 28 at bytes
   refine ⟨endState, (mapped.within.seq (prep.within.seq store)).mono (by
     change _ + (5 + (2 * 28 + 1)) ≤ _; omega),

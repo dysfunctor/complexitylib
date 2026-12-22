@@ -42,7 +42,9 @@ def nextBases (n : ℕ) := beforeRefresh B.degrees n * 2 ^ B.port
 omit [Field K] [DecidableEq D] in
 /-- The number of bases scales linearly with the initial count. -/
 theorem nextBases_eq_mul_one (n : ℕ) : B.nextBases n = n * B.nextBases 1 := by
-  rw [nextBases, nextBases, ← Nat.mul_assoc, ← beforeRefresh_scale, Nat.mul_one]
+  have h := beforeRefresh_scale B.degrees n 1
+  rw [Nat.mul_one] at h
+  rw [nextBases, h, Nat.mul_assoc, nextBases]
 
 omit [Field K] [DecidableEq D] in
 /-- Shrinking and port refresh can only increase the number of bases. -/
@@ -224,13 +226,16 @@ theorem weighted_block_widthOnly (v : B.Valid) {n r : ℕ} (hn : 0 < n)
   · apply sum.trans
     rw [Fintype.sum_sigma]
     exact sum_congr rfl fun i _ => eq i
-  · exact fun ⟨i, t⟩ => (fields i).elim fun before => (kernels i t).elim fun after =>
-      ⟨before.append after⟩
+  · rintro ⟨i, t⟩
+    obtain ⟨before⟩ := fields i
+    obtain ⟨after⟩ := kernels i t
+    exact ⟨before.append after⟩
   · rintro ⟨i, t⟩ old
     obtain ⟨before, preparedBefore, ports, beforeWidths⟩ := evaluations i old
     obtain ⟨beforeKernel⟩ := fields i
     obtain ⟨afterKernel⟩ := kernels i t
     let term := selected i t
+    have same : out i t = _ := agrees i t
     let after := RefreshNumbering.addressedTerm (hn := v.portOrder) (nl := v.loopless)
       (slots := B.slots) term
     let preparedAfter := (history i).refreshEvaluator old (M i) term
@@ -245,11 +250,12 @@ theorem weighted_block_widthOnly (v : B.Valid) {n r : ℕ} (hn : 0 < n)
       RefreshNumbering.Coverage (degree := B.degree) (graph := B.graph) p
         ((history i).recordTransfer old) (fun _ => Unit) × OriginalPortRecords p ×
       PLift (p.BoundsFieldWidths B.kernelGrowth))
-    rw [agrees i t] at afterKernel ⊢
+    rw [same] at afterKernel ⊢
     have afterWidths : preparedAfter.BoundsFieldWidths (BundlePlan.kernelFactor B.table) := by
       dsimp only [preparedAfter, BlockVertexHistory.refreshEvaluator]
-      exact .rekey (RefreshNumbering.preparedTerm_boundsFieldWidths (F i) (M i) v.portOrder
-        v.loopless B.slots term afterKernel) _ _
+      apply PreparedContraction.BoundsFieldWidths.rekey
+      exact RefreshNumbering.preparedTerm_boundsFieldWidths (F i) (M i) v.portOrder v.loopless
+        B.slots term afterKernel
     exact ⟨eval, before.append after transfer.embedAt (fun _ => Sum.inl),
       covered.reindex (fun _ => Function.Embedding.inl),
       (ports v.degrees_ne_nil).append preparedAfter transfer,
