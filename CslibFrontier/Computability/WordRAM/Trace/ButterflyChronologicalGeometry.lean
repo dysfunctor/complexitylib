@@ -186,8 +186,7 @@ theorem selectInput_set_offset_with (dispatch : Fetch.Backend) (L : Layout) (old
     (selectInputWith dispatch L old r k w mem).set 0 o =
       selectInputWith dispatch L o r k w mem := by
   have hc : (Chronological.initial L old mem).set 0 o = Chronological.initial L o mem :=
-    Data.ext (funext <| Fin.cases (by rw [Data.set_regs_self]; rfl)
-      (fun j => by rw [Data.set_regs, Function.update_of_ne (Fin.succ_ne_zero j)]; rfl)) rfl
+    Data.ext (funext fun i => by fin_cases i <;> rfl) rfl
   change (selectInputWith dispatch L old r k w mem).set
     (Fin.castAdd 177 (Fin.castAdd 5 (0 : Fin 13))) o = _
   simp only [selectInputWith, initialWith, BucketLaunch.pair_set_left, hc]
