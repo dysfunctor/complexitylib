@@ -66,8 +66,7 @@ theorem extract_shift_of_layouts (s : BitString r) {k n : ℕ}
       (ScalarIndex.scalar (K := K))) :
     (sel₂.extract (laneOrders base) (shiftNum s x) bank₂).recipe =
       (sel₁.extract (laneOrders base) x bank₁).recipe := by
-  obtain ⟨rfl, same⟩ := VertexIteration.eq_of_layouts h₁ h₂ hl
-  cases eq_of_heq same
+  obtain ⟨rfl, ⟨⟩⟩ := VertexIteration.eq_of_layouts h₁ h₂ hl
   obtain ⟨hagree, hM⟩ := sel₁.shiftAgree_of_tapeShift s sel₂ htape hg₁ hg₂ hN
   exact SelectedBlocks.extract_shift_laneOrders s base sel₁ sel₂ x (hagree x)
     (levelRecWidth_shiftNum _ s x _ _ fun _ => hM _) bank₁ bank₂

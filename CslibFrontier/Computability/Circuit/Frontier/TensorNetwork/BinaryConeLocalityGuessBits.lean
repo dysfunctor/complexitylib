@@ -230,8 +230,7 @@ theorem haloGuessBits_eq_of_layouts {k n : ℕ} {L : Level n T.degree (T.inputLa
     (h₂ : VertexIteration T r k L F₂) (hl : h₁.layouts = h₂.layouts) (Wd : ℕ)
     (x : Fin (T.outputBases k n) × BitString r) :
     h₁.haloGuessBits v e Wd x = h₂.haloGuessBits v e Wd x := by
-  obtain ⟨rfl, same⟩ := eq_of_layouts h₁ h₂ hl
-  cases eq_of_heq same
+  obtain ⟨rfl, ⟨⟩⟩ := eq_of_layouts h₁ h₂ hl
   rfl
 
 /-- **The size of the halo guess bits.** A terminal position reads at most

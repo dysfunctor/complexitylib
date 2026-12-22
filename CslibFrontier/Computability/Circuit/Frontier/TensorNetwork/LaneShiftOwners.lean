@@ -213,8 +213,7 @@ theorem shift_of_layouts (hinv : orders.LaneInvariant) (s : BitString r)
       sel₂.extract orders (shiftNum s x) bank₂ = sel₁.extract orders x bank₁) ∧
     sel₂.ownerList orders hg₂ (shiftNum s x) =
       (sel₁.ownerList orders hg₁ x).map (shiftNum (T.iterationLaneEmbed r k s)) := by
-  obtain ⟨rfl, same⟩ := VertexIteration.eq_of_layouts h₁ h₂ hl
-  cases eq_of_heq same
+  obtain ⟨rfl, ⟨⟩⟩ := VertexIteration.eq_of_layouts h₁ h₂ hl
   exact ⟨fun bank₁ bank₂ => (SelectedBlocks.bundle_shiftMatch_of_tapeShift orders hinv s sel₁
       sel₂ htape hg₁ hg₂ hN x bank₁ bank₂).data,
     SelectedBlocks.ownerList_tapeShift orders hinv s sel₁ sel₂ htape hg₁ hg₂ hN x⟩
@@ -239,8 +238,7 @@ theorem ownerList_eq_of_layouts {N N' : L.Network K} (hl : h₁.layouts = h₂.l
     (hg₁ : sel₁.AllFollowGrid) (hg₂ : sel₂.AllFollowGrid)
     (x : NumberedPosition (T.outputBases k n) r) :
     sel₁.ownerList orders hg₁ x = sel₂.ownerList orders hg₂ x := by
-  obtain ⟨rfl, same⟩ := VertexIteration.eq_of_layouts h₁ h₂ hl
-  cases eq_of_heq same
+  obtain ⟨rfl, ⟨⟩⟩ := VertexIteration.eq_of_layouts h₁ h₂ hl
   exact SelectedBlocks.ownerList_pair orders sel₁ sel₂ hg₁ hg₂ x
 
 end Layouts
