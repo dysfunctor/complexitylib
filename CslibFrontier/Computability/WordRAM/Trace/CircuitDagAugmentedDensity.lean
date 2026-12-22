@@ -31,21 +31,12 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler
 open Circuits Circuits.Boolean Circuits.Boolean.WireExpr Circuits.Boolean.Dag
 open BitonicSort (arity sortTraceSize)
 open Jobs PublicCount
+open scoped DagState
 
 private theorem allGates_subst {D : AugDag} (hD : D.ChildrenEarlier) {i n m : ℕ} {ρ : SubstExpr}
     (hx : D.nodes[i]? = some (.subst n m ρ)) (hm : 0 < m) :
     D.allGates.getD i false = false := by
   rw [hD.allGates_eq hx]; simp [DagNode.allGatesStep]; omega
-
-local syntax "peel_pushes " ident " => " "[" ident,* "]" : tactic
-local macro_rules
-  | `(tactic| peel_pushes $h => [$x]) =>
-    `(tactic| (have $x := DagState.inDag_push_getElem? $h
-               replace $h := DagState.inDag_push_prev $h))
-  | `(tactic| peel_pushes $h => [$x, $xs,*]) =>
-    `(tactic| (peel_pushes $h => [$xs,*]
-               have $x := DagState.inDag_push_getElem? $h
-               replace $h := DagState.inDag_push_prev $h))
 
 private theorem mul_add_lt_mul {j col width stop : ℕ} (hj : j < stop) (hc : col < width) :
     j * width + col < stop * width := by

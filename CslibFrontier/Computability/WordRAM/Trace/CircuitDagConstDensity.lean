@@ -34,6 +34,7 @@ open Circuits Circuits.Boolean Circuits.Boolean.WireExpr Circuits.Boolean.Dag
 open BitonicSort (arity mergeTraceSize sortTraceSize)
 open Jobs PublicCount
 open bitonicSortTraceCircuit (comparator)
+open scoped DagState
 
 /-- A valid cache records the sum of argument counts of the gates at each node. -/
 theorem cacheArity {D : AugDag} {K : DagCache} (h : K.Valid D) (j : ℕ) :
@@ -1173,16 +1174,6 @@ theorem layerScatterExpr_inj (n r : ℕ) :
   wire_inj_of_eval (DagSort.eval_layerScatterExpr n r)
     ((Finite.injective_iff_surjective_of_equiv (finCongr (by ring))).2
       (layerScatter_unlayerGather n r).surjective)
-
-local syntax "peel_pushes " ident " => " "[" ident,* "]" : tactic
-local macro_rules
-  | `(tactic| peel_pushes $h => [$x]) =>
-    `(tactic| (have $x := DagState.inDag_push_getElem? $h
-               replace $h := DagState.inDag_push_prev $h))
-  | `(tactic| peel_pushes $h => [$x, $xs,*]) =>
-    `(tactic| (peel_pushes $h => [$xs,*]
-               have $x := DagState.inDag_push_getElem? $h
-               replace $h := DagState.inDag_push_prev $h))
 
 private theorem outPreBound_idE {D : AugDag} {K : DagCache} {i n m : ℕ}
     (hx : D.nodes[i]? = some (.wire n m idE)) : OutPreBound D K i 1 := by

@@ -45,6 +45,7 @@ open BitonicSort (arity arity_eq_two_pow sortTraceSize)
 open Jobs PublicCount
 open Circuit (argSlots shiftCodeWire)
 open bitonicSortTraceCircuit (comparator)
+open scoped DagState
 
 private theorem code_comp_wire_fst {D : AugDag} (hD : D.ChildrenEarlier) {i n w inner a b : ℕ}
     {e : WireExpr} (hi : D.nodes[i]? = some (.comp n w inner))
@@ -395,16 +396,6 @@ private theorem LeafCountSpec.step {D : AugDag} {w : ℕ → ℕ} {d node l r : 
     have h₂ := hr.lip (min (a - w l) (w r)) (min (b - w l) (w r)) (by omega)
     dsimp only [count]
     omega
-
-local syntax "peel_pushes " ident " => " "[" ident,* "]" : tactic
-local macro_rules
-  | `(tactic| peel_pushes $h => [$x]) =>
-    `(tactic| (have $x := DagState.inDag_push_getElem? $h
-               replace $h := DagState.inDag_push_prev $h))
-  | `(tactic| peel_pushes $h => [$x, $xs,*]) =>
-    `(tactic| (peel_pushes $h => [$xs,*]
-               have $x := DagState.inDag_push_getElem? $h
-               replace $h := DagState.inDag_push_prev $h))
 
 private theorem compCodeWire_ge_of_allGates {D : AugDag} (hD : D.ChildrenEarlier)
     (hB : D.WiresBounded) {i n : ℕ} (hAG : AllGatesTrue D i) (hin : D.inputs i = n) (w : ℕ) :

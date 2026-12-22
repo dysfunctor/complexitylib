@@ -72,6 +72,23 @@ macro_rules
   | `(dag_pushes $h [$p]) => `(DagState.InDag.of_push $h $p)
   | `(dag_pushes $h [$p, $ps,*]) => `(DagState.InDag.unpush $p (dag_pushes $h [$ps,*]))
 
+namespace DagState
+
+/-- `peel_pushes h => [x₁, ..., xₙ]` removes the last `n` pushes from the membership `h`,
+naming their node lookups `x₁`, ..., `xₙ` in push order. -/
+scoped syntax "peel_pushes " ident " => " "[" ident,* "]" : tactic
+
+macro_rules
+  | `(tactic| peel_pushes $h => [$x]) =>
+    `(tactic| (have $x := DagState.inDag_push_getElem? $h
+               replace $h := DagState.inDag_push_prev $h))
+  | `(tactic| peel_pushes $h => [$x, $xs,*]) =>
+    `(tactic| (peel_pushes $h => [$xs,*]
+               have $x := DagState.inDag_push_getElem? $h
+               replace $h := DagState.inDag_push_prev $h))
+
+end DagState
+
 /-! ### Pure `DagState` builders (`PureBuilder`) -/
 
 /-- A builder appends a suffix and returns indices determined solely by the length
