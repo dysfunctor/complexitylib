@@ -689,11 +689,9 @@ private theorem argDescStep_polyTime :
   unfold_matches
   repeat' (first | apply balArgRun_polyTime | dag_poly_core)
 
-theorem dagBalFuel_le_size_add_two (k : ℕ) : dagBalFuel k ≤ k.size + 2 := by
-  apply Nat.add_le_add_right
-  refine (Nat.log_le_clog 2 k).trans ?_
-  rw [Nat.clog_le_iff_le_pow (by decide)]
-  exact (Nat.lt_size_self k).le
+theorem dagBalFuel_le_size_add_two (k : ℕ) : dagBalFuel k ≤ k.size + 2 :=
+  Nat.add_le_add_right ((Nat.log_le_clog 2 k).trans
+    ((Nat.clog_le_iff_le_pow (by decide)).2 (Nat.lt_size_self k).le)) 2
 
 private theorem size_getD_zero_le (l : List ℕ) (j : ℕ) :
     (l.getD j 0).size ≤ (encList encNat l).length :=
@@ -1006,9 +1004,8 @@ private theorem outSupDescStep_growth (D : AugDag) (K : DagCache) (w : ℕ) (st 
       cases nd with dsimp only at hfields ⊢
       | subst n m ρ =>
         have hconst (b : Bool) :
-            (ρ.constSupport m b).1.size ≤ m.size ∧ (ρ.constSupport m b).2.size ≤ m.size := by
-          obtain ⟨hlo, hhi⟩ := substConstSupport_le_m ρ m b
-          exact ⟨Nat.size_le_size hlo, Nat.size_le_size hhi⟩
+            (ρ.constSupport m b).1.size ≤ m.size ∧ (ρ.constSupport m b).2.size ≤ m.size :=
+          (substConstSupport_le_m ρ m b).imp Nat.size_le_size Nat.size_le_size
         have hfalse := hconst false
         have htrue := hconst true
         split_ifs <;> enc_len [eOutSupState, length_encNat_eq_size, Nat.size_zero]
