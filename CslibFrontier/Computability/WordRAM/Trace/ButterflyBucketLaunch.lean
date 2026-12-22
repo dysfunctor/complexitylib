@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketLiterals
 import CslibFrontier.Computability.WordRAM.RegisterFrame
+import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -37,6 +38,33 @@ private abbrev right (r : ℕ) {s : ℕ} : Fin s → Fin (r + s) := Fin.natAdd r
 @[expose] def pair {r s : ℕ} (x : Data r) (y : Data s) : Data (r + s) :=
   ⟨fun i => Fin.addCases x.regs y.regs i, x.mem⟩
 
+/-- The left bank of a pair. -/
+theorem comap_pair_left {r s : ℕ} (x : Data r) (y : Data s) :
+    (pair x y).comap (Fin.castAdd s) = x :=
+  Data.ext (funext fun _ => by simp only [pair, Data.comap_regs, Fin.addCases_left]) rfl
+
+/-- Run the left bank and then the right bank, which starts on the memory the left bank leaves.
+The final registers are those of both banks. -/
+theorem seq_exec {w r s T U : ℕ} {p : Code .exact r} {q : Code .exact s}
+    {x₁ y₁ : Data r} {x₂ y₂ : Data s} (h₁ : ExecWithin w p x₁ y₁ T)
+    (h₂ : ExecWithin w q x₂ y₂ U) (hm : x₂.mem = y₁.mem) :
+    ExecWithin w (.seq (p.rename (Fin.castAdd s)) (q.rename (Fin.natAdd r))) (pair x₁ x₂)
+      ⟨Fin.addCases y₁.regs y₂.regs, y₂.mem⟩ (T + U) := by
+  let u := y₁.extend (left s) (pair x₁ x₂)
+  have hu : u.comap (right r) = x₂ := Data.ext (funext fun i => by
+    rw [Data.comap_regs, Data.extend_regs_of_forall_ne y₁ _ _ fun j => Fin.castAdd_ne_natAdd j i]
+    simp only [pair, Fin.addCases_right]) hm.symm
+  have hz : y₂.extend (right r) u = ⟨Fin.addCases y₁.regs y₂.regs, y₂.mem⟩ := by
+    refine Data.ext (funext <| Fin.addCases (fun i => ?_) (fun i => ?_)) rfl
+    · rw [Data.extend_regs_of_forall_ne y₂ u _ fun j => (Fin.castAdd_ne_natAdd i j).symm,
+        Data.extend_regs_of_eq (Fin.castAdd_injective r s) y₁ _ i _ rfl]
+      simp only [Fin.addCases_left]
+    · rw [Data.extend_regs_of_eq (Fin.natAdd_injective s r) y₂ u i _ rfl]
+      simp only [Fin.addCases_right]
+  rw [← hz]
+  exact (((comap_pair_left x₁ x₂).symm ▸ h₁).rename (Fin.castAdd_injective r s)).seq
+    ((hu.symm ▸ h₂).rename (Fin.natAdd_injective s r))
+
 private def mulVerdict {r s : ℕ} (a : Fin r) (b : Fin s) : Code .exact (r + s) :=
   .op (.exactBin .mul (right r b) (left s a) (right r b))
 
@@ -54,35 +82,9 @@ theorem both_exec {w r s T U : ℕ} {p : Code .exact r} {q : Code .exact s}
     ∃ y, ExecWithin w (both p q a b) (pair x₁ x₂) y (T + U + 1) ∧
       y.mem = x₁.mem ∧ y.regs (Fin.natAdd r b) ≤ 1 ∧
       (y.regs (Fin.natAdd r b) = 1 ↔ y₁.regs a = 1 ∧ y₂.regs b = 1) := by
-  let x := pair x₁ x₂
-  let u := y₁.extend (left s) x
-  let z := y₂.extend (right r) u
-  have hL : (left s : Fin r → Fin (r + s)).Injective := Fin.castAdd_injective _ _
-  have hR : (right r : Fin s → Fin (r + s)).Injective := Fin.natAdd_injective _ _
-  have hSep (i : Fin r) (j : Fin s) : left s i ≠ right r j := by
-    intro he
-    have h := congrArg Fin.val he
-    change i.val = r + j.val at h
-    have := i.isLt
-    omega
-  have hx : x.comap (left s) = x₁ := by
-    apply Data.ext
-    · funext i
-      simp only [x, pair, Data.comap_regs, Fin.addCases_left]
-    · rfl
-  have hu : u.comap (right r) = x₂ := by
-    apply Data.ext
-    · funext i
-      rw [Data.comap_regs, Data.extend_regs_of_forall_ne y₁ x _ (fun j => hSep j i)]
-      simp only [x, pair, Fin.addCases_right]
-    · exact hm₁.trans hm.symm
-  have ra : ExecWithin w (p.rename (left s)) x u T := (hx.symm ▸ h₁).rename hL
-  have rb : ExecWithin w (q.rename (right r)) u z U := (hu.symm ▸ h₂).rename hR
-  have hz₁ : z.regs (left s a) = y₁.regs a := by
-    rw [Data.extend_regs_of_forall_ne y₂ u _ (fun j => (hSep a j).symm)]
-    exact congrArg (fun d : Data r => d.regs a) (Data.comap_extend hL y₁ x)
-  have hz₂ : z.regs (right r b) = y₂.regs b :=
-    congrArg (fun d : Data s => d.regs b) (Data.comap_extend hR y₂ u)
+  let z : Data (r + s) := ⟨Fin.addCases y₁.regs y₂.regs, y₂.mem⟩
+  have hz₁ : z.regs (left s a) = y₁.regs a := by simp only [z, Fin.addCases_left]
+  have hz₂ : z.regs (right r b) = y₂.regs b := by simp only [z, Fin.addCases_right]
   have prodBit : y₁.regs a * y₂.regs b ≤ 1 := Nat.mul_le_mul hbit₁ hbit₂
   let y := z.set (right r b) (y₁.regs a * y₂.regs b)
   have rc : ExecWithin w (mulVerdict a b) z y 1 := by
@@ -90,12 +92,10 @@ theorem both_exec {w r s T U : ℕ} {p : Code .exact r} {q : Code .exact s}
     have h := hone.of_le prodBit
     wram_exec [mulVerdict, hz₁, hz₂, h]
     rfl
-  refine ⟨y, (ra.seq (rb.seq rc)).mono (by omega), hm₂.trans hm, ?_, ?_⟩
+  refine ⟨y, ExecWithin.seq_assoc.mp ((seq_exec h₁ h₂ (hm.trans hm₁.symm)).seq rc), hm₂.trans hm,
+    ?_, ?_⟩
   · simpa only [y, Data.set_regs, Function.update_self] using prodBit
-  · simp only [y, Data.set_regs, Function.update_self]
-    have ha : y₁.regs a = 0 ∨ y₁.regs a = 1 := by omega
-    have hb : y₂.regs b = 0 ∨ y₂.regs b = 1 := by omega
-    rcases ha with ha | ha <;> rcases hb with hb | hb <;> simp [ha, hb]
+  · simp only [y, Data.set_regs, Function.update_self, mul_eq_one]
 
 /-- A fixed program on 82 registers checks all native launch conditions proved here. -/
 def code : Code .exact 82 :=

@@ -52,40 +52,12 @@ theorem exec {m k : ℕ} (base : ℕ) (mem : ℕ → ℕ)
     ∃ y, ExecWithin m code (initial base k mem) y (22 * k + 4) ∧ y.mem = mem ∧
       y.regs status = (BitString.equivFin k (PackedFieldScan.bits mem base k)).val ∧
       y.regs value = (BitString.equivFin k (PackedFieldScan.bits mem (base + k) k)).val := by
-  let x := initial base k mem
-  have hA : aBank.Injective := Fin.castAdd_injective _ _
-  have hB : bBank.Injective := Fin.natAdd_injective _ _
-  have sep (i : Fin 8) (j : Fin 8) : aBank i ≠ bBank j := by
-    intro he
-    have hv := congrArg Fin.val he
-    change i.val = 8 + j.val at hv
-    have := i.isLt
-    omega
-  have hView : x.comap aBank = PackedFieldScan.initial base k mem := by
-    apply Data.ext
-    · funext i
-      simp only [x, initial, BucketLaunch.pair, Data.comap_regs, Fin.addCases_left]
-    · rfl
   obtain ⟨a, ha, hm, hs, _, _⟩ := PackedFieldScan.exec base k mem
     (room.of_le (Nat.le_add_right ..)) width
-  let b := a.extend aBank x
-  have runA : ExecWithin m (PackedFieldScan.code.rename aBank) x b (11 * k + 2) :=
-    (hView.symm ▸ ha).rename hA
-  have hView' : b.comap bBank = PackedFieldScan.initial (base + k) k mem := by
-    apply Data.ext
-    · funext j
-      rw [Data.comap_regs, Data.extend_regs_of_forall_ne a x _ (fun i => sep i j)]
-      simp only [x, initial, BucketLaunch.pair, Fin.addCases_right]
-    · exact hm
   obtain ⟨c, hc, hcm, hv, _, _⟩ := PackedFieldScan.exec (base + k) k mem room width
-  let y := c.extend bBank b
-  have runB : ExecWithin m (PackedFieldScan.code.rename bBank) b y (11 * k + 2) :=
-    (hView'.symm ▸ hc).rename hB
-  refine ⟨y, (runA.seq runB).mono (by omega), hcm, ?_, ?_⟩
-  · change y.regs (aBank PackedFieldScan.value) = _
-    rw [Data.extend_regs_of_forall_ne c b _ (fun j => (sep PackedFieldScan.value j).symm)]
-    exact (Data.extend_regs_of_eq hA a x _ _ rfl).trans hs
-  · exact (Data.extend_regs_of_eq hB c b _ _ rfl).trans hv
+  refine ⟨_, (BucketLaunch.seq_exec ha hc hm.symm).mono (by omega), hcm, ?_, ?_⟩
+  · simpa only [Fin.addCases_left] using hs
+  · simpa only [Fin.addCases_right] using hv
 
 /-- A column of the chronological prefix is the corresponding addressed physical word. -/
 theorem block_read {r k w base : ℕ} (mem : ℕ → ℕ) (before : BitString (tickWidth r k w))
