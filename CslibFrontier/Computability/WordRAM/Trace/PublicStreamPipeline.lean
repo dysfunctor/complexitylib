@@ -87,22 +87,14 @@ private theorem initial_install (w n source stride input base t : ℕ) (m : ℕ 
 private theorem initial_write (w n source stride input base t : ℕ) (m : ℕ → ℕ) :
     (initial w n source stride input base t m).comap writeBank = initialTape n base input t m := by
   ext i : 2
-  · change Fin.append (SlotInstaller.initial source input t stride m).regs
-      (Fin.append (initialTape n base input t m).regs
-        (FinalRead.initial base (bitCount w n t) m).regs)
-      (Fin.natAdd 12 (Fin.castAdd 5 i)) = (initialTape n base input t m).regs i
-    rw [Fin.append_right, Fin.append_left]
+  · exact (Fin.append_right _ _ _).trans (Fin.append_left _ _ _)
   · rfl
 
 private theorem initial_read (w n source stride input base t : ℕ) (m : ℕ → ℕ) :
     (initial w n source stride input base t m).comap readBank =
       FinalRead.initial base (bitCount w n t) m := by
   ext i : 2
-  · change Fin.append (SlotInstaller.initial source input t stride m).regs
-      (Fin.append (initialTape n base input t m).regs
-        (FinalRead.initial base (bitCount w n t) m).regs)
-      (Fin.natAdd 12 (Fin.natAdd 23 i)) = (FinalRead.initial base (bitCount w n t) m).regs i
-    rw [Fin.append_right, Fin.append_right]
+  · exact (Fin.append_right _ _ _).trans (Fin.append_right _ _ _)
   · rfl
 
 private theorem frame {a b : ℕ} (f : Fin a ↪ Fin 40) (g : Fin b ↪ Fin 40)
@@ -112,23 +104,14 @@ private theorem frame {a b : ℕ} (f : Fin a ↪ Fin 40) (g : Fin b ↪ Fin 40)
   · exact Function.extend_apply' _ _ _ (fun ⟨i, he⟩ => h i j he)
   · rfl
 
-private theorem install_write (i : Fin 12) (j : Fin 23) : installBank i ≠ writeBank j := by
-  intro he
-  have hv := congrArg Fin.val he
-  change i.val = 12 + j.val at hv
-  omega
+private theorem install_write : ∀ (i : Fin 12) (j : Fin 23), installBank i ≠ writeBank j := by
+  decide
 
-private theorem install_read (i : Fin 12) (j : Fin 5) : installBank i ≠ readBank j := by
-  intro he
-  have hv := congrArg Fin.val he
-  change i.val = 12 + (23 + j.val) at hv
-  omega
+private theorem install_read : ∀ (i : Fin 12) (j : Fin 5), installBank i ≠ readBank j := by
+  decide
 
-private theorem write_read (i : Fin 23) (j : Fin 5) : writeBank i ≠ readBank j := by
-  intro he
-  have hv := congrArg Fin.val he
-  change 12 + i.val = 12 + (23 + j.val) at hv
-  omega
+private theorem write_read : ∀ (i : Fin 23) (j : Fin 5), writeBank i ≠ readBank j := by
+  decide
 
 /-- Independently verified installation and writing run as one native program. The final loop
 uses exactly five ticks per output bit and two to finish, retaining the verdict and all memory. -/
@@ -162,10 +145,8 @@ theorem exec_of_phases (w n source stride input base t : ℕ) (m : ℕ → ℕ) 
       ((6 * headerWidth n + 23) * t + 6) :=
     ExecWithin.rename writeBank.injective (by rwa [ha])
   have h₂ : ExecWithin w (FinalRead.code.rename readBank) b result (5 * bitCount w n t + 2) :=
-    ExecWithin.rename readBank.injective (by
-      rw [hb]
-      exact (FinalRead.loop_exec w (bitCount w n t)
-        (FinalRead.initial base (bitCount w n t) written.mem) rfl rfl rfl hfit).within)
+    ExecWithin.rename readBank.injective (hb ▸ (FinalRead.loop_exec w (bitCount w n t)
+      (FinalRead.initial base (bitCount w n t) written.mem) rfl rfl rfl hfit).within)
   refine ⟨result, h₀.seq (h₁.seq h₂), ?_, FinalRead.afterReads_mem _ _ _⟩
   have hf := frame readBank writeBank (fun i j => Ne.symm (write_read j i)) b read
   have hw : b.comap writeBank = written := Data.comap_extend writeBank.injective _ _
@@ -208,14 +189,10 @@ theorem observed_pipeline (emit : EventOutput.Family) (addr : AddressFamily) (se
               result.mem)) loaded 1 ∧
           loaded.regs FinalRead.ReadReg.word = (writer w n t js i).toNat := by
   have hthree : Fits w 3 := hwidth.of_le (Nat.le_sqrt.mpr (by omega))
-  have hw : w ≠ 0 := by
-    rintro rfl
-    exact (by decide : ¬ Fits 0 3) hthree
+  have hw : w ≠ 0 := fun h => (by decide : ¬ Fits 0 3) (h ▸ hthree)
   obtain ⟨tape, htape, hlit, hframe⟩ := observed_install emit addr sel cmp family alu
     w p t s advice xs y output input m hthree hsep (hfit.of_le (by omega)) hbits
-  have hwriter : Fits w (base + (t + 2) * (n / 8) + 1) := hfit.of_le (by
-    rw [Nat.add_assoc]
-    exact Nat.add_le_add_left (le_max_left ..) _)
+  have hwriter : Fits w (base + (t + 2) * (n / 8) + 1) := hfit.of_le (by omega)
   obtain ⟨written, hwrite, hyes, hout⟩ := observed_writer emit addr sel cmp family alu
     w p t s advice xs y z hz n base input tape.mem dst js hn hw hsep' hwriter hlit
     (fun a h => (hframe a (Or.inr (hsep'.trans h))).trans (hzero a h)) ha
@@ -223,15 +200,10 @@ theorem observed_pipeline (emit : EventOutput.Family) (addr : AddressFamily) (se
     (commandSource r w t output) (outputWidth w) input base t m dst tape written htape hwrite
     (hfit.of_le (Nat.add_le_add_left (le_max_right ..) _))
   refine ⟨result, hr.mono (StreamPipeline.clock_le w n t hwidth), hregs.trans hyes, fun i => ?_⟩
-  have hbit : result.mem (base + i.val) = (writer w n t js i).toNat := by
-    rw [hmem]
-    exact hout i
-  have hc : Fits w (base + StreamPipeline.bitCount w n t) :=
-    hfit.of_le (Nat.add_le_add_left (le_max_right ..) _)
+  have hbit : result.mem (base + i.val) = (writer w n t js i).toNat := hmem ▸ hout i
   obtain ⟨loaded, hload, hval, _⟩ := FinalRead.load_at w base _ result.mem i
-    (hc.of_le (by omega)) (hc.of_le (by omega)) (by
-      rw [hbit]
-      exact hthree.of_le (by cases writer w n t js i <;> decide))
+    (hfit.of_le (by omega)) (hfit.of_le (by omega))
+    (hbit ▸ hthree.of_le (by cases writer w n t js i <;> decide))
   exact ⟨hbit, loaded, hload, hval.trans hbit⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
