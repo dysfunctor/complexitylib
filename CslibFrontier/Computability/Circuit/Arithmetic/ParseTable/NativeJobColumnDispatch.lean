@@ -221,21 +221,18 @@ theorem native_job_column_count {reserved clock U cap : ℕ}
   obtain ⟨hTime, hVerdict, hZero, hRegs, hPrepared⟩ := hState raw
   let left := (state raw).2
   let y := (state raw).1
+  change ((OracleComp.interpret (spec := unifSpec) answers
+    (nativeJobs w program (clock - left) (.running ⟨front.length + (code q).size, y⟩))).map
+      (fun o => o.elim 0 observe)).sum = _
   by_cases good : RawValid b H L raw
   · have hOne : y.regs (accept q) = 1 := by
       simpa only [y, good, decide_true, Bool.toNat_true] using hVerdict
     have hRemain : clock - left = (clock - left - 1) + 1 := by omega
-    change ((OracleComp.interpret (spec := unifSpec) answers
-      (nativeJobs w program (clock - left) (.running ⟨front.length + (code q).size, y⟩))).map
-        (fun o => o.elim 0 observe)).sum = _
     rw [hRemain, dispatch_on_valid front tail y hOne hZero, contribution, dite_eq_left good]
     exact hTail raw good y _ (hPrepared good) hRegs (by omega)
   · have hOut : y.regs (accept q) = 0 := by
       simpa only [y, good, decide_false, Bool.toNat_false] using hVerdict
     have hRemain : clock - left = (clock - left - 2) + 2 := by omega
-    change ((OracleComp.interpret (spec := unifSpec) answers
-      (nativeJobs w program (clock - left) (.running ⟨front.length + (code q).size, y⟩))).map
-        (fun o => o.elim 0 observe)).sum = _
     rw [hRemain, dispatch_on_invalid front tail y hOut hZero, contribution, dite_eq_right good,
       OracleComp.interpret_pure]
     change (0 : M) + 0 = 0
