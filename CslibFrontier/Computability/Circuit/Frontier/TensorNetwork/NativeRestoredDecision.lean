@@ -136,7 +136,6 @@ theorem restore {K D I : Type} [Field K] [Fintype D] {J : I → Type} (S : Shrin
             have bound := (Nat.succ_mul ..) ▸
               Nat.mul_le_mul_right (2 ^ p * Fintype.card D) region.isLt
             have addr : raw + region.val * (2 ^ p * Fintype.card D) + arc.val < c.base := by
-              have := arc.isLt
               omega
             have cell := (frame _ addr).trans
               ((congrFun (congrFun rawEq (baseVertex, g)) (port, edge)).symm.trans

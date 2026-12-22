@@ -77,7 +77,6 @@ theorem TapeLayout.after_prepare {i t : Params} {s : Visit.State} {W cfg src : �
   · intro z hz
     exact ⟨.inr (by omega), .inr hz⟩
   · intro j
-    have hj := j.isLt
     exact (frame _ (.inr (by omega)) (.inl (by omega))).trans (bits j)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block

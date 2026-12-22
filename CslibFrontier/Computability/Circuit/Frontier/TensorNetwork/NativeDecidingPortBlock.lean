@@ -123,10 +123,8 @@ theorem decide_refresh {i t : Params}
     tape (flag i t js) run bit (fun v hv => (images v hv).1) (fun v hv => (images v hv).2.1)
     (by
       intro region edge
-      have hr := (regionIndex nodes r region).isLt
-      have he := (arcOrder e edge).isLt
-      have stop := Nat.mul_le_mul_right (2 ^ p * Fintype.card D) hr
-      rw [Nat.succ_mul] at stop
+      have stop := (Nat.succ_mul ..) ▸
+        Nat.mul_le_mul_right (2 ^ p * Fintype.card D) (regionIndex nodes r region).isLt
       apply old
       omega)
     ⟨by change a.widths + _ ≤ a.routes + a.count; omega,

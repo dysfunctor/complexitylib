@@ -88,10 +88,7 @@ theorem link {K I : Type} (S : ShrinkGrid K) {n j r out k w t : ℕ}
         exact (frame _ ((Nat.add_lt_add_left (arcNumber _ _ _ a).isLt _).trans_le widthEnd)).trans
           (values i hi a)
       · intro dir
-        have h := (dir .ab).isLt
-        have h' := (dir .cd).isLt
-        have stop := Nat.mul_le_mul_right (S.resolution + 1) h
-        rw [Nat.succ_mul] at stop
+        have stop := (Nat.succ_mul ..) ▸ Nat.mul_le_mul_right (S.resolution + 1) (dir .ab).isLt
         exact (frame _ (by omega)).trans (shape dir))
   refine ⟨z, both.mono (by split <;> omega), verdict, ?_, fun i hi => (ready i hi).1⟩
   cases h : choice with

@@ -104,17 +104,13 @@ include row frame in
 theorem tape (e : D ≃ Fin (Fintype.card D)) : tapeAt T e f mem = tapeAt T e f initial := by
   refine Prod.ext (funext fun j => funext fun col => ?_) (funext fun x => funext fun edge => ?_)
   · apply frame
-    have h := j.isLt
-    have hc := col.isLt
     have endAt := row.guesses
     omega
   · apply frame
     let v := regionIndex (beforeRefresh T.degrees f.n) f.suffix x
     let a := BundlePlan.NativeRegionAdmission.arcOrder e edge
     have endAt := row.indices
-    have bound := Nat.mul_le_mul_right (2 ^ T.port * Fintype.card D) v.isLt
-    rw [Nat.succ_mul] at bound
-    have col := a.isLt
+    have bound := (Nat.succ_mul ..) ▸ Nat.mul_le_mul_right (2 ^ T.port * Fintype.card D) v.isLt
     change f.raw + v.val * (2 ^ T.port * Fintype.card D) + a.val < low
     omega
 

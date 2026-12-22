@@ -137,9 +137,7 @@ theorem linked_run (v : T.Valid) {i t : Params}
           intro dir
           have top : shapes + (grid.resolution + 1) * (grid.resolution + 1) ≤ c.base :=
             input.shapesEnd
-          have lim := Nat.mul_le_mul_right (grid.resolution + 1) (dir .ab).isLt
-          rw [Nat.succ_mul] at lim
-          have off := (dir .cd).isLt
+          have lim := (Nat.succ_mul ..) ▸ Nat.mul_le_mul_right (grid.resolution + 1) (dir .ab).isLt
           exact (frame _ (by change _ < c.base; omega)).trans (input.shapesAt dir))
         (by rw [count]; exact le_rfl) (by rw [count]; exact Nat.le_add_right ..)
         (by omega) (input.shapesEnd.trans prior) space.frontier space.lanes space.tag

@@ -72,8 +72,7 @@ theorem schedule_of_frame {i t : Params} {mem mem' : ℕ → ℕ} {r shapes w lo
     rw [Nat.mul_succ] at eq
     refine ⟨{ row with row := fun a => (eq _ (Nat.le_add_right ..) ?_).trans (row.row a) },
       next, ih tail ?_⟩
-    · have h := a.isLt
-      omega
+    · omega
     · intro a lo hi
       apply eq <;> omega
 
