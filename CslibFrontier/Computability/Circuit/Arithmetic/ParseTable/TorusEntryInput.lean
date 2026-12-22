@@ -350,18 +350,13 @@ theorem boxed_ready {r : ℕ} (param : ι ≃ Fin h) (axes : Option ι ≃ Fin c
   refine ready base x f axis fixed b (Nat.clog 2 p) (reads base f axis fixed ?_ ?_ ?_ ?_ ?_)
   · exact congrArg (lowBits _) (hx.source 1).symm
   · exact congrArg (lowBits _) (hx.target 1).symm
-  · intro l
+  all_goals
+    intro l
     simp only [axis, torusEntryAxis, publicTorusAxisOfBits, entryCoordinateOfIndices, f,
-      Fields.load, addresses, Option.elim_some, hx.source, indexWords_axis]
-  · intro l
-    simp only [axis, torusEntryAxis, publicTorusAxisOfBits, entryCoordinateOfIndices, f,
-      Fields.load, addresses, Option.elim_some, hx.target, indexWords_axis]
-  · intro l
-    simp only [axis, torusEntryAxis, publicTorusAxisOfBits, entryCoordinateOfIndices, f,
-      Fields.load, addresses, μ]
-    cases axes.symm l with
-    | none => rfl
-    | some t => simp only [Option.elim_some, Option.map_some, hx.exponent]
+      Fields.load, addresses, Option.elim_some, hx.source, hx.target, indexWords_axis, μ]
+  cases axes.symm l with
+  | none => rfl
+  | some t => simp only [Option.elim_some, Option.map_some, hx.exponent]
 
 end Boxed
 

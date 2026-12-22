@@ -301,12 +301,7 @@ theorem diagonal_schedule_time_le
   have ht0 := diagonal_issue_bound (Kcard := ScalarIndex.size K) (adm := C_adm) (E := E) hnR0
     (by omega : h ≤ wc + 6) hd hqDir_le h2h_m20 hM_400_ge hUnionR
     (hBaseR.trans (mul_le_mul_of_nonneg_right hbase (by positivity))) hJ_le
-    (by
-      have hE : E = J * T.degree := by
-        dsimp only [E, J]
-        ring
-      rw [hE]
-      exact Nat.mul_le_mul_right T.degree hJ_le) hG_le
+    ((Nat.mul_right_comm ..).trans_le (Nat.mul_le_mul_right T.degree hJ_le)) hG_le
     ((hTpp W0).trans (Nat.mul_le_mul_left C_tpp (by omega))) hRc
   have ht := hissue _ (ht0.trans (mul_le_mul_of_nonneg_right
     (le_add_of_nonneg_right (Nat.cast_nonneg R)) (Nat.cast_nonneg _)))
