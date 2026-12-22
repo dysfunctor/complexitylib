@@ -108,8 +108,7 @@ private theorem chain (machine : ∀ js, Decides i t shrink js) {n r depth : ℕ
       have before : c.base ≤ d.base := (f.base_le_frontier T).trans room
       refine ⟨ticks + cost, used + 1, final, .accept run bit trace, Nat.add_le_add_left clock ticks,
         Nat.succ_le_succ visited, fun a ha => (earlier a (ha.trans_le before)).trans (saved a ha),
-        preserved, ?_⟩
-      intro idx hidx
+        preserved, fun idx hidx => ?_⟩
       obtain ⟨l, hl, rfl⟩ := Option.map_eq_some_iff.mp hidx
       obtain ⟨_, _, _, chosen, _, _, _, _, rows⟩ := output
       exact ⟨H j, chosen, retained_below_frontier rows fun a ha =>

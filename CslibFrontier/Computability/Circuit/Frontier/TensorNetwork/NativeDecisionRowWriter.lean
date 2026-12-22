@@ -95,8 +95,7 @@ theorem row_writer (i t : Params) (link : Bool) :
           (InputWords.mk _ (visitWords T i t link s)).At dst y.mem ∧
           ∀ a, a < dst ∨ dst + rowSize T i t ≤ a → y.mem a = mem a := by
   obtain ⟨scratch, ticks, p, build⟩ := (visit_forms T i t link).writer_for_outputs
-  refine ⟨scratch, ticks, p, ?_⟩
-  intro s dst mem w fit cap
+  refine ⟨scratch, ticks, p, fun s dst mem w fit cap => ?_⟩
   obtain ⟨y, run, image⟩ := build s dst mem w fit cap
   refine ⟨y, run, ?_, ?_⟩
   · intro j

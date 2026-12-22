@@ -86,8 +86,7 @@ theorem with_suffix {k l h C H s u : ℕ} {p : ℕ → ℕ → Code .exact (Size
     answer regs zeroAt run bit (fun addr _ lt => old addr (lt.trans_le endGuess))
     (fun m => ∀ b < c.base, m b = mem b) old
     (fun v m => Rows (place v.1) a (children v.1).term.width N m ∧
-      ChildTapes (place v.1) a (child v.1).width m ∧ accepted v m) ?_
-  intro i hit
+      ChildTapes (place v.1) a (child v.1).width m ∧ accepted v m) fun i hit => ?_
   obtain ⟨rows, graph, routes, departures⟩ := ready i hit
   obtain ⟨z, suffixRun, suffixBit, frame, success⟩ := suffix i y.mem graph bound
   refine ⟨z, suffixRun, suffixBit, fun b hb => (frame b (by omega)).trans (old b hb), ?_⟩

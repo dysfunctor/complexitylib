@@ -131,8 +131,7 @@ theorem decide_refresh {i t : Params}
       by change a.routes + _ ≤ a.routes + a.count; omega⟩
     (rawEnd.trans below) (le_refl _) (le_refl _) bounds pos den cap.1 cap.2
   refine ⟨z, both, verdict, fun addr ha => (kept addr (.inl (ha.trans_le below))).trans
-    (old addr ha), ?_⟩
-  intro v hv
+    (old addr ha), fun v hv => ?_⟩
   have first := (codec.pair_read_some
     (fun k => SelectionDecoder.refresh (idx k)) tape words v).mp hv
   obtain ⟨ws, rs, rows⟩ := images v.1 first.1

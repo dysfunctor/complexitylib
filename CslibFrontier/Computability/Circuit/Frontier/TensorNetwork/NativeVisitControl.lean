@@ -84,8 +84,7 @@ theorem embed_phase {need ticks : ℕ} {body : Code .exact (14 + need)} {bound :
     ∃ p : Code .exact (regs e), ∀ s x w, Live s x → Fits w (bound s) →
       ∃ y, ExecWithin w p x y ticks ∧ image s x.mem y.mem ∧ Live (next s) y := by
   let inc := (Fin.castLEEmb (Nat.add_le_add_left room 14)).trans (Fin.castAddEmb 2)
-  refine ⟨body.rename inc, ?_⟩
-  intro s x w live fit
+  refine ⟨body.rename inc, fun s x w live fit => ?_⟩
   have eq (a : Fin 14) : inc (a.castAdd need) = low e a := Fin.ext rfl
   obtain ⟨y, go, image, state⟩ := run s (x.comap inc) w
     (fun a => (congrArg x.regs (eq a)).trans (live.words a)) fit

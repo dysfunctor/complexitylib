@@ -295,8 +295,7 @@ theorem exists_widthIteration_selects (v : B.Valid) (r t : ℕ) {n : ℕ} (hn : 
   induction t generalizing n with
   | zero =>
     refine ⟨⟨Unit, inferInstance, fun _ => L, fun _ => .nil L, emptyDecoder, fun _ => w⟩,
-      fun _ u => VertexPlacement.card_equiv (Equiv.refl _) u, ⟨()⟩, ?_⟩
-    intro N hN
+      fun _ u => VertexPlacement.card_equiv (Equiv.refl _) u, ⟨()⟩, fun N hN => ?_⟩
     refine ⟨fun _ => N, fun _ => hN, .nil L N, fun _ => rfl, ?_,
       fun _ => ⟨KernelWidthHistory.identity N.width⟩,
       fun _ old => ⟨PreparedContraction.identity N old.Address,
@@ -318,8 +317,7 @@ theorem exists_widthIteration_selects (v : B.Valid) (r t : ℕ) {n : ℕ} (hn : 
     refine ⟨⟨(j : J) × (later j).Index, inferInstance, fun k => (later k.1).final k.2, joined,
       first.pair fun j => (later j).decoder, fun k => (later k.1).finalWidth k.2⟩,
       fun i => (joined i).card_fiber,
-      ⟨⟨origin, Classical.choice (selects origin).nonempty⟩⟩, ?_⟩
-    intro N hN
+      ⟨⟨origin, Classical.choice (selects origin).nonempty⟩⟩, fun N hN => ?_⟩
     obtain ⟨H, hH, decision, choices, value, fields, firstEvaluations, energy, widths⟩ :=
       spec N hN
     choose M hM decisions chosen vals kernels finalEvaluations paths ws using
