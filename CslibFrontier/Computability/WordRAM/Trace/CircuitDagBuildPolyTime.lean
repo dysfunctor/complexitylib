@@ -94,7 +94,6 @@ theorem busWidth_polyTime {r w pc t : γ → ℕ}
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun x => busWidth (r x) (w x) (pc x) (t x)) encIn encUnary := by
   unfold busWidth
-  have hpow := binary_two_pow.comp (unary_add' hw (const 1))
   have hrB := unary_to_binary.comp hr
   exact unary_add' (binary_log2_polyTime.comp (by fun_prop)) (const 1)
 
@@ -379,7 +378,6 @@ private theorem scansWireExpr_polyTime {count width : γ → ℕ}
     poly_fields ⟨⟨hcP, hwP⟩, hrem, hacc⟩ from
       encProd (encProd encNat encUnary) (encProd encUnary eWireExpr)
     have hbit := unary_to_binary.comp (unary_sub' hwP (unary_add' hrem (const 1)))
-    have hwB := unary_to_binary.comp hwP
     dsimp only [scansStep]; fun_prop
   have hiter := iterateWith_of_bounded_growth (step := scansStep) (hc.prod hw) hw
     ((const (encOut := encUnary) 0).prod wireExpr_idE_polyTime) hstep (by growth_poly)
@@ -523,7 +521,6 @@ private theorem length_buildLayer_enc (s : DagState) (r n cmp : ℕ)
   refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
   simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
   set B := s.nodes.length + r.size + n.size + 20
-  have h1s : (1 : ℕ).size = 1 := by decide
   have h2s : (2 : ℕ).size = 2 := by decide
   obtain ⟨hrr, h2r, h2rr, hn2, hnr, hnnr, hnrr, hn2rr, hleft, hright⟩ := layer_sizes n r
   have hgE : (eWireExpr (DagSort.gatherExpr n r)).length ≤ 14 * (12 * B) := by
@@ -622,7 +619,6 @@ private theorem length_eWireExpr_selectExpr_le (a t r α β : ℕ) :
     (eWireExpr (DagSort.selectExpr a t r α β)).length ≤
       24 * (a.size + t.size + r.size + α.size + β.size + 15) := by
   set B := a.size + t.size + r.size + α.size + β.size + 15
-  have h1s : (1 : ℕ).size = 1 := by decide
   have h2s : (2 : ℕ).size = 2 := by decide
   have ha2 := Nat.size_mul_le a 2
   have hα2 := Nat.size_mul_le α 2
@@ -1555,8 +1551,6 @@ theorem augOutPreBound_polyTime {origL writL : γ → ClockLeaves} {r w n t pc :
       (fun z => augOutPreBound (origL z) (writL z) (r z) (w z) (n z) (t z) (pc z))
       encIn encUnary := by
   dsimp only [augOutPreBound]
-  have hWB : ComputableInPolyTime (fun z => w z + 1) encIn encNat :=
-    unary_to_binary.comp (unary_add' hw (const 1))
   fun_prop
 
 /-- Unary `augRemBound` (polynomial in `|ClockLeaves|, r, w, log(adviceLen + t + n)`). -/

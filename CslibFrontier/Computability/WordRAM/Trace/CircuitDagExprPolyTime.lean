@@ -2403,7 +2403,6 @@ private theorem wCandStep_run (toks : List WireTok) (pos cap : ℕ) (f : WireExp
             ((WireExpr.digits R hi lo).length_cands_le hnd y n).trans (by rw [hfanEq]; exact hcap))
       refine ⟨sL + 1, ?_, ?_⟩
       · rw [List.length_range] at hsL
-        have := wireToFlat_pos lo
         simp only [wireToFlat, List.length_cons, List.length_append, hfanEq]
         nlinarith
       · rw [Function.iterate_add_apply, Function.iterate_one]
@@ -2460,9 +2459,7 @@ private theorem wCandStep_run (toks : List WireTok) (pos cap : ℕ) (f : WireExp
       cs [] vs (by
         simpa [WireExpr.cands, zs] using ((WireExpr.comp f g).length_cands_le hnd y n).trans hcap)
     refine ⟨s2 + (1 + (s1 + 1)), ?_, ?_⟩
-    · have := wireToFlat_pos f
-      have := wireToFlat_pos g
-      have hs2' := hs2.trans (Nat.mul_le_mul_right _ hzsLen)
+    · have hs2' := hs2.trans (Nat.mul_le_mul_right _ hzsLen)
       have := Nat.mul_le_mul_left (4 * (wireToFlat f).length)
         (Nat.le_mul_of_pos_right f.fanout hgFan)
       have := Nat.le_mul_of_pos_right f.fanout hgFan

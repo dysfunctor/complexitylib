@@ -323,7 +323,7 @@ private theorem sEvalStep_ok (toks : List SubstTok) {C V P B : ℕ}
 -- Substitution steps may invoke the nested wire machine.
 private theorem substCost_bound (overhead : ℕ) :
     PolyBounded id (fun L => 3 * L * (L + overhead) + 6) := by
-  have : PolyBounded id id := .self; growth_poly
+  growth_poly
 
 /-- Encoding of `((toks, pos), j)` inputs to substitution-expression stack runs. -/
 abbrev encSubstRunPar : (List SubstTok × ℕ) × ℕ ↪ List Bool :=
@@ -1356,14 +1356,7 @@ theorem equalBitsCodeAffine_polyTime {frontier a0 b0 k : γ → ℕ}
   unfold equalBitsCodeAffine EqualBitsCode.bitTest
   have hrng : ComputableInPolyTime (fun x => List.range (k x)) encIn (encList encUnary) := by
     fun_prop
-  refine listAppend' (listAppend' (flatMapWithInput hrng ?_) (const _)) (mapWithInput hrng ?_)
-  · have : ComputableInPolyTime (fun p : γ × ℕ => p.2) (encProd encIn encUnary) encNat :=
-      unary_to_binary.comp (snd encIn encUnary)
-    polytime
-  · have : ComputableInPolyTime (fun p : γ × ℕ => p.2) (encProd encIn encUnary) encNat :=
-      unary_to_binary.comp (snd encIn encUnary)
-    have : ComputableInPolyTime (fun p : γ × ℕ => k p.1) (encProd encIn encUnary) encNat :=
-      unary_to_binary.comp (hk.comp (fst encIn encUnary))
+  refine listAppend' (listAppend' (flatMapWithInput hrng ?_) (const _)) (mapWithInput hrng ?_) <;>
     polytime
 
 /-- Explicit binary/unary formula for `(Probe.AdjacentCode.row a w t frontier).gates`. -/

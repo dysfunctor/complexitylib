@@ -2422,9 +2422,7 @@ private theorem balGateRun_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
         split_ifs <;> omega
       | inr _ =>
         obtain _ | bf'' := bf'
-        · have := hhalves.2
-          simp only [pow_zero] at this
-          omega
+        · omega
         · simp only [balGateCost, Sum.elim_inr, Nat.add_sub_cancel, Nat.succ_mul]
           omega
     rw [dagBalGate, ite_eq_right h1, dagCompGate]

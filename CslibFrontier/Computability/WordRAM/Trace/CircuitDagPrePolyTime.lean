@@ -3374,7 +3374,6 @@ theorem augMaxDepth_polyTime :
       (fun z => augMaxDepth (origL z) (writL z) (w z) (n z) (t z) (adviceLen z))
       encIn encUnary := by
   dsimp only [augMaxDepth]
-  have hwB := unary_to_binary.comp (unary_add' hw (const 1))
   fun_prop
 
 /-- Unary `augOutSteps` is computable in polynomial time. -/
