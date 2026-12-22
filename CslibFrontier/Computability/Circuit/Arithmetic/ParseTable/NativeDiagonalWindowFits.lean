@@ -72,9 +72,8 @@ theorem diagonal_clog_fits {wc t len : ℕ} (ht : 2 ≤ t) (hf : Fits wc (4 * (l
       omega
     exact (Nat.pow_lt_of_lt_clog
       (show d - 1 < Nat.clog 2 (len + t) from Nat.sub_lt (Nat.pos_of_ne_zero h0) (by decide))).le
-  have h₂ : 2 ^ d ≤ 2 * 2 ^ (d - 1) := by
-    rw [← pow_succ']
-    exact Nat.pow_le_pow_right (by decide) (by omega)
+  have h₂ : 2 ^ d ≤ 2 * 2 ^ (d - 1) :=
+    pow_succ' 2 (d - 1) ▸ Nat.pow_le_pow_right (by decide) (by omega)
   exact ⟨hd, hf.of_le (by omega), hf.of_le (by omega)⟩
 
 /-- All words of the concrete window configuration fit, including the offsets into the
@@ -111,9 +110,8 @@ theorem diagonal_window_tables
   refine ⟨?_, fun q hq => hf.of_le (har q hq), fun q hq => hf.of_le (hg q hq),
     la.le.trans ((Nat.sub_le ..).trans hd), lg.le.trans ((Nat.sub_le ..).trans hd), hd₂⟩
   have hz : Fits wc 0 := Nat.two_pow_pos _
-  have hpad : Fits wc (2 ^ (h + low) - (mLit + clock)) := by
-    rw [pow_add]
-    exact hpow.of_le ((Nat.sub_le ..).trans (Nat.le_add_right ..))
+  have hpad : Fits wc (2 ^ (h + low) - (mLit + clock)) :=
+    pow_add 2 h low ▸ hpow.of_le ((Nat.sub_le ..).trans (Nat.le_add_right ..))
   have hdf : Fits wc (Nat.clog 2 (advice.length + t) - 1) :=
     ((Nat.sub_le ..).trans hd).trans_lt Nat.lt_two_pow_self
   simp only [cfg, mkWindowCfg, WindowCfg.toList, List.forall_mem_cons]

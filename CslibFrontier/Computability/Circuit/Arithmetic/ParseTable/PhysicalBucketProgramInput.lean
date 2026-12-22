@@ -188,9 +188,8 @@ theorem serialized_exec {h low t r k w m : ℕ} (v : Position h) (hv : v.1.val =
     budget twoFit smallFit
   have payloadEnd : payload.length + 1 = tape + slice.length * w :=
     inputWords_length head v arcs covers start slice bits
-  have clipEnd : Fits m (tape + slice.length * w) := by
-    rw [← payloadEnd]
-    exact packet.of_le (by simp only [words, List.length_append]; omega)
+  have clipEnd : Fits m (tape + slice.length * w) :=
+    payloadEnd ▸ packet.of_le (by simp only [words, List.length_append]; omega)
   have fixedEnd : Fits m (fixedAt + ((r + 2) * k + (w + 1))) :=
     clipEnd.of_le (Nat.le_add_right ..)
   have hPorts := room.of_le (Nat.le_add_right fixedAt (2 * (h + low)))

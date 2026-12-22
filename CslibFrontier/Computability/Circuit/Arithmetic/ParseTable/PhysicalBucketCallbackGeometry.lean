@@ -46,9 +46,8 @@ theorem exists_butterfly_lane_suffix (valid : B.Valid) {h depth : ℕ} (positive
     omega
   | cons j tail =>
     let suffix := h - depth * laneBits B.port 0 B.degrees
-    have hSuffix : B.inputLanes suffix depth = h := by
-      rw [B.inputLanes_eq]
-      exact Nat.add_sub_of_le budget
+    have hSuffix : B.inputLanes suffix depth = h :=
+      (B.inputLanes_eq suffix depth).trans (Nat.add_sub_of_le budget)
     have hFirst : h = shrinkBits j (laneBits B.port (B.inputLanes suffix (depth - 1)) tail) := by
       cases depth with
       | zero => omega
@@ -66,9 +65,8 @@ theorem exists_butterfly_lane_suffix (valid : B.Valid) {h depth : ℕ} (positive
 /-- Positive-depth iteration of a valid block has room for both butterfly cursors. -/
 theorem inputLanes_two_le (valid : B.Valid) (suffix depth : ℕ) (positive : 0 < depth) :
     2 ≤ B.inputLanes suffix depth := by
-  have budget : depth * laneBits B.port 0 B.degrees ≤ B.inputLanes suffix depth := by
-    rw [B.inputLanes_eq]
-    exact Nat.le_add_right _ _
+  have budget : depth * laneBits B.port 0 B.degrees ≤ B.inputLanes suffix depth :=
+    (Nat.le_add_right _ _).trans_eq (B.inputLanes_eq suffix depth).symm
   obtain ⟨_, _, _, _, _, _, _, size⟩ := exists_butterfly_lane_suffix valid positive budget
   exact size
 

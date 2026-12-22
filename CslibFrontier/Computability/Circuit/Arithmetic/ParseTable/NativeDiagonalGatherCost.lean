@@ -67,10 +67,9 @@ theorem diagonal_gather_ticks_le (inp : StaticRegionInput) (lam : Fin inp.numLay
         diagonalGatherBudget inp.outB inp.rVal inp.prefZeros deg inp.qDir inp.Rc
           baseMax haloMax windows := by
   intro wFn
-  have hTag : ∀ b, ((packStaticRegion inp).baseEntries lam b).baseTagLen ≤ 4 * baseMax + 2 := by
-    intro b
-    rw [diagonal_base_tag_length]
-    exact Nat.add_le_add_right (Nat.mul_le_mul_left _ (hBase b)) _
+  have hTag : ∀ b, ((packStaticRegion inp).baseEntries lam b).baseTagLen ≤ 4 * baseMax + 2 :=
+    fun b => (diagonal_base_tag_length inp lam b).trans_le
+      (Nat.add_le_add_right (Nat.mul_le_mul_left _ (hBase b)) _)
   have hLen : ∀ b, (inp.recvs lam b).length ≤ deg + deg := by grind
   refine (localDirectoryGather_totalTicks_le (packStaticRegion inp).gcfg
     (packStaticRegion inp).wcfg inp.prefBits.length hpow _ _ _ wps wFn _ _ _

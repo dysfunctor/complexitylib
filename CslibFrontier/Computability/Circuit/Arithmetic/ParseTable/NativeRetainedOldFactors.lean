@@ -138,9 +138,8 @@ theorem exists_relayChecksOld :
   have len : 25 ≤ words.length := by
     rw [show words.length = _ from relayWords_length v ports]
     omega
-  have endFit : Fits W (words.length + 1) := by
-    rw [show words.length = _ from relayWords_length v ports]
-    exact room.of_le (by unfold relayBase; omega)
+  have endFit : Fits W (words.length + 1) :=
+    (show words.length = _ from relayWords_length v ports) ▸ room.of_le (by unfold relayBase; omega)
   obtain ⟨halt, exactCheck⟩ := relay _ n W h low (tickWidth r k w) (memoryWidth h low w)
     relayBase key v (fun b => bits (v, b)) (fun b => bits (incoming v b)) words
     hN (relay_width_pos h low r k w) room fit len endFit (relayWords_reg v ports) out inc

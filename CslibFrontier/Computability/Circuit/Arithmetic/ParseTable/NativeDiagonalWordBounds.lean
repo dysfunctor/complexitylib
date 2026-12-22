@@ -66,9 +66,8 @@ theorem diagonal_suffix_fits {K D : Type} [Field K] [Fintype D]
   have hdl : m.log2 ≤ m := Nat.log2_le_self _
   let size := h + depth + Capacity.width T depth W0 + outB + 10
   have hS : size ≤ 5 * n := by unfold size; omega
-  have hColSpan : counterSpan (n * 2) s n ≤ columnParameterBudget M := by
-    rw [counterSpan_eq_card]
-    exact card_signedColumnParam_le (by unfold M; omega) (by unfold M; omega)
+  have hColSpan : counterSpan (n * 2) s n ≤ columnParameterBudget M := counterSpan_eq_card .. ▸
+    card_signedColumnParam_le (by unfold M; omega) (by unfold M; omega)
   have hn1 : 1 ≤ n := by omega
   have hsq := Nat.le_self_pow (by decide : 2 ≠ 0) (n * R)
   have h2q : 2 ^ qDir ≤ n * 2 := by
@@ -81,12 +80,9 @@ theorem diagonal_suffix_fits {K D : Type} [Field K] [Fintype D]
     calc R * (2 * n - 1) ≤ R * (2 * n) := Nat.mul_le_mul_left R (by omega)
       _ = 2 * (n * R) := by ring
   have hJ := hParts.2.trans hClk_le_nR
-  have hJobs : J * 2 ^ digits ≤ (n * R) ^ 2 := by
-    rw [sq]
-    exact Nat.mul_le_mul hJ (h2d.trans hnr1)
-  have hDirectory : E * 2 ^ qDir ≤ 2 * (n * R) ^ 2 := by
-    rw [hE]
-    exact (Nat.mul_le_mul (Nat.mul_le_mul hJ hDeg_R) h2q).trans_eq (by ring)
+  have hJobs : J * 2 ^ digits ≤ (n * R) ^ 2 := sq (n * R) ▸ Nat.mul_le_mul hJ (h2d.trans hnr1)
+  have hDirectory : E * 2 ^ qDir ≤ 2 * (n * R) ^ 2 :=
+    hE ▸ (Nat.mul_le_mul (Nat.mul_le_mul hJ hDeg_R) h2q).trans_eq (by ring)
   have hRn := Nat.mul_comm R n
   have hSpace : NativeVerifier.space s n (2 * n - 1) R ≤
       100 * (n * R) + 10 * columnParameterBudget M + 100 := by

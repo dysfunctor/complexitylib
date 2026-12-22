@@ -77,9 +77,8 @@ private theorem local_processor_time {n m c d : ℕ} (hm : 1 ≤ m) (hc : c ≤ 
 private theorem growth_and_offset {A m : ℕ} (hm : 1 ≤ m) (hA : A ^ 40 ≤ 2 ^ (m.log2 / 20)) :
     ((2 ^ (m.log2 / 20) : ℕ) : ℝ) ≤ (m : ℝ) ^ (1 / 20 : ℝ) ∧
     (A : ℝ) ≤ (m : ℝ) ^ (1 / 800 : ℝ) := by
-  have hpow : (2 ^ (m.log2 / 20) : ℕ) ^ 20 ≤ m := by
-    rw [← pow_mul]
-    exact (Nat.pow_le_pow_right (by decide) (Nat.div_mul_le_self _ 20)).trans
+  have hpow : (2 ^ (m.log2 / 20) : ℕ) ^ 20 ≤ m := pow_mul 2 (m.log2 / 20) 20 ▸
+    (Nat.pow_le_pow_right (by decide) (Nat.div_mul_le_self _ 20)).trans
       (Nat.log2_self_le (Nat.ne_of_gt hm))
   have le_inv {x k : ℕ} (hk : 0 < k) (h : x ^ k ≤ m) :
       (x : ℝ) ≤ (m : ℝ) ^ (1 / (k : ℝ)) := by

@@ -72,9 +72,8 @@ theorem diagonal_prepare_at_scale {C e hdrBound c_loc d_loc budget : ℕ}
     (Nat.le_mul_of_pos_left budget (by decide : 0 < 2)).trans
       ((Nat.le_add_right ..).trans s.layout.time)
   have hf : Fits X.wc (4 * X.clock) := hfour.of_le (Nat.mul_le_mul_left _ (Nat.le_add_left ..))
-  have htime : X.entryTime + X.tally.extra ≤ 2 * budget := by
-    rw [two_mul]
-    exact Nat.add_le_add entry.time room.time
+  have htime : X.entryTime + X.tally.extra ≤ 2 * budget :=
+    (Nat.add_le_add entry.time room.time).trans_eq (two_mul budget).symm
   have run := diagonal_run_bounds X s hadm hf htime (hadvice _ hlen)
   have hbud : Fits X.wc (budget + 1) := hf.of_le (by have := s.clockMin; omega)
   exact diagonal_prepared X room s entry run hwriter

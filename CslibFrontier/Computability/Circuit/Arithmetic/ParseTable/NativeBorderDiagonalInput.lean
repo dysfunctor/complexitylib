@@ -265,9 +265,8 @@ theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (
   let S := ∑ i, (g i).totalDegree
   let L := Fintype.card (Fin R) * (2 * n - 1)
   let H := 4 * (L + S + 2)
-  have hParam : h ≤ columnParameterBudget M := by
-    have hCard := (Fintype.card_congr param).trans (Fintype.card_fin h)
-    exact hCard ▸ card_signedColumnParam_le hnM hsM
+  have hParam : h ≤ columnParameterBudget M :=
+    (Fintype.card_congr param).trans (Fintype.card_fin h) ▸ card_signedColumnParam_le hnM hsM
   have hS : S ≤ R := by
     change S ≤ h * (2 * n) at hDegree
     have h := Nat.mul_le_mul hParam (Nat.mul_le_mul_left 2 hnM)

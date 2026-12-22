@@ -1032,9 +1032,8 @@ theorem packOneLayout_spec {outB : ℕ} (baseTbl0 : ℕ) (mem : ℕ → ℕ)
   rw [hEnd]
   refine ⟨?_, ?_, Nat.le_add_right _ _, ?_⟩
   · intro b i
-    have hk : 7 * b.val + i.val < hdr.length := by
-      rw [hHdrLen, Nat.mul_comm 7 outB]
-      exact Nat.mul_add_lt_mul_of_lt_of_lt b.isLt i.isLt
+    have hk : 7 * b.val + i.val < hdr.length :=
+      hHdrLen ▸ Nat.mul_comm 7 outB ▸ Nat.mul_add_lt_mul_of_lt_of_lt b.isLt i.isLt
     rw [Nat.add_assoc, hHead.get _ hk,
       flatMap_fixed_getElem (c := 7) (fun b => (entries b).toList) (fun _ => rfl) b i,
       List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [BaseEntry.toList]),

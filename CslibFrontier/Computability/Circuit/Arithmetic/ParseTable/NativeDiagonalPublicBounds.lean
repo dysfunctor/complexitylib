@@ -62,9 +62,8 @@ structure DiagonalInstance.Literals : Prop where
 /-- Specialize the public numerical reservation once, before selecting any query. -/
 theorem diagonal_literal_bounds {C e hdrBound c_loc d_loc budget : ℕ}
     (s : X.AtScale C e hdrBound c_loc d_loc budget) : X.Literals := by
-  have hfit : Fits X.wc (X.mLit + 2 ^ X.low + 7) := by
-    rw [X.mLit_eq]
-    exact s.first.of_le (Nat.add_le_add_right (Nat.add_le_add_right
+  have hfit : Fits X.wc (X.mLit + 2 ^ X.low + 7) :=
+    X.mLit_eq ▸ s.first.of_le (Nat.add_le_add_right (Nat.add_le_add_right
       (Nat.add_le_add_left (diagonal_counter_span X.n X.sz X.wc) _) _) _)
   have htape := s.tape
   rw [pow_add] at htape

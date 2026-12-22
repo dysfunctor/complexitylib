@@ -162,9 +162,8 @@ theorem diagonal_freeDiagram_fits {n R links free sz wc U high low : ℕ}
         ∃ hb : ∀ a, Fits wc (freeDiagramInput (2 * n - 1) F ν a),
           (literalAdvice _ hlen (freeDiagramInput (2 * n - 1) F ν) (fun a _ => hb a)).length + U ≤
             2 ^ (high + low) := by
-  have hspan : counterSpan (n * 2) sz n ≤ columnParameterBudget (sz + n + wc) := by
-    rw [counterSpan_eq_card]
-    exact card_signedColumnParam_le (by omega) (by omega)
+  have hspan : counterSpan (n * 2) sz n ≤ columnParameterBudget (sz + n + wc) :=
+    counterSpan_eq_card (n * 2) sz n ▸ card_signedColumnParam_le (by omega) (by omega)
   have hlen := (adviceLength_bounds wc sz n (2 * n - 1) R (links + free)).1
   refine ⟨F.endpoint_tape_le, (free_pathTicks_le F wc sz hn).trans (by omega),
     (hspace.of_le (hlen.trans (by omega))).le, ?_⟩
