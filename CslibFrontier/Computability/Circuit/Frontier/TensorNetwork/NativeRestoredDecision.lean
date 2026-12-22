@@ -116,16 +116,12 @@ theorem restore {K D I : Type} [Field K] [Fintype D] {J : I → Type} (S : Shrin
   let P (v : Sigma J) (m : ℕ → ℕ) :=
     Restored S (paths v.1) N (M v.1) ports hp nl slots (term v.1 v.2) e c work m ∧
     ∀ b < c.base, m b = x.mem b
-  have ref : regs writerZero = 0 := by
-    simp only [regs, writerZero, NativePortTables.handoffInitial, NativePortTables.initial,
-      NativeOrdered.banks, Fin.append_left]
-    rfl
+  have ref : regs writerZero = 0 := rfl
   obtain ⟨z, both, verdict, skipped, success⟩ := NativeCheckedWriter.exec flag writerZero regs
     run ref choice bit P (by
       rintro ⟨v, z⟩ hit
-      have pair := (codec.pair_read_some
-        (fun i => SelectionDecoder.refresh (idx i)) tape words ⟨v, z⟩).mp hit
-      have rawEq := ((SelectionDecoder.refresh (idx v)).correct z words).mp pair.2
+      have rawEq := ((SelectionDecoder.refresh (idx v)).correct z words).mp ((codec.pair_read_some
+        (fun i => SelectionDecoder.refresh (idx i)) tape words ⟨v, z⟩).mp hit).2
       have original := image ⟨v, z⟩ hit
       obtain ⟨last, written, templates, selected, ws, rs, kept⟩ :=
         NativePortTables.handoff_exec (F v) (M v) ports hp nl slots (term v z) (indexed v z) e
