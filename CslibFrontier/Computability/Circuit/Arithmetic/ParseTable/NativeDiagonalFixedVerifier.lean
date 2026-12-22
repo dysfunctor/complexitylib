@@ -906,8 +906,7 @@ theorem packBlocks_ptr_add_le (cur : ℕ) (bs : List (List ℕ)) {i : ℕ} (hi :
     (packBlocks cur bs).1[i]'(by rw [packBlocks_ptrs_length]; exact hi) + bs[i].length ≤
       cur + (packBlocks cur bs).2.length := by
   have h := packLayouts_ptr_add_le cur (bs.map fun b _ => b) (i := i) (by simpa using hi)
-  rw [List.getElem_map] at h
-  exact h
+  rwa [List.getElem_map] at h
 
 theorem packBlocks_read (mem : ℕ → ℕ) (cur : ℕ) (bs : List (List ℕ))
     (hRead : ∀ k (hk : k < (packBlocks cur bs).2.length),
@@ -917,8 +916,7 @@ theorem packBlocks_read (mem : ℕ → ℕ) (cur : ℕ) (bs : List (List ℕ))
   intro i hi j
   have h := packLayouts_read mem cur (bs.map fun b _ => b) hRead
     (i := i) (by simpa using hi) (j := j)
-  rw [List.getElem_map] at h
-  exact h
+  rwa [List.getElem_map] at h
 
 /-! ### Per-layout `BaseEntry` and blob serializer -/
 

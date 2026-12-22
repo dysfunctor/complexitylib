@@ -171,7 +171,6 @@ theorem observed_writer (emit : EventOutput.Family) (addr : AddressFamily) (sel 
   have h := writeTapeCode_readback w n base input slots m dst js hn
     (by simpa only [hlen] using hsep) (by simpa only [hlen] using hfit)
     (by simpa only [hlen] using hmem) hzero hd
-  rw [hlen] at h
-  exact h
+  rwa [hlen] at h
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount

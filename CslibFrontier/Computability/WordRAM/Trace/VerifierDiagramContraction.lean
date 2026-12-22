@@ -601,8 +601,7 @@ private theorem fixed_iff (spec : ExteriorSpec a o) (ι : PortAssignment C) :
         · simp at he
         · simp at he
       have eq := h (output j) hl hs
-      rw [pin] at eq
-      exact eq
+      rwa [pin] at eq
     · intro h v hl hs
       rw [pin, Option.getD_none]
       obtain ⟨w, hw, _⟩ :=

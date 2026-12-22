@@ -82,8 +82,7 @@ theorem rawIndexWords_read (e : D ≃ Fin (Fintype.card D)) (n r p : ℕ) (w)
     (v : Fin n) (g : BitString r) (a : Fin (2 ^ p)) (d : D) :
     rawIndexWords e n r p w (finProdFinEquiv
       (finProdFinEquiv (v, BitString.equivFin r g), finProdFinEquiv (a, e d))) =
-        w (v, g) (a, d) := by
-  exact matrixWords_read _ _ w (v, g) (a, d)
+        w (v, g) (a, d) := matrixWords_read _ _ w (v, g) (a, d)
 
 end
 

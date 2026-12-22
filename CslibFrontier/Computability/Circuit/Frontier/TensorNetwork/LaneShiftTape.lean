@@ -291,8 +291,7 @@ theorem visitOrder_selectionShift {r n : ℕ} (t : BitString r) (w : T.Selection
     (matrixPerm R (Equiv.refl _)
       (rowsPerm T.port r T.degrees n (RefreshNumbering.refreshLaneEmbed T.port r t)) (Equiv.refl _))
     (matrixPerm Rw Cw (lanePerm _ t) (Equiv.refl _)) i
-  rw [← matrixWords_reindex, ← matrixWords_reindex] at h
-  exact h
+  rwa [← matrixWords_reindex, ← matrixWords_reindex] at h
 
 /-- **Translation of the bits of a block**: every word keeps its run of bits, moved to the run of
 its translate. -/

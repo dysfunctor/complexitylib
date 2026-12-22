@@ -287,8 +287,7 @@ private theorem parseBlocks_ofFn {k : ℕ} (header : Fin k → BitString q)
       intro b hb
       obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hb
       exact ⟨List.length_ofFn, size i⟩) []
-  rw [List.length_ofFn, List.append_nil, List.map_ofFn] at h
-  exact h
+  rwa [List.length_ofFn, List.append_nil, List.map_ofFn] at h
 
 private theorem getD_departure {α : Type} (f : Fin (d + d) → α) (k : Fin d) (fallback : α) :
     (List.ofFn f).getD k.val fallback = f (Fin.castAdd d k) := by

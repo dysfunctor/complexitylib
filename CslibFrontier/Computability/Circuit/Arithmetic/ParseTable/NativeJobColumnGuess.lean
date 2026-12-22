@@ -146,8 +146,7 @@ theorem exact_prefix {reserved : ℕ} (D : Stored r dw) (param : ι ≃ Fin h)
       ((fun raw => (fetched raw, PackedWords.ticks w (words h))) <$> draw) := by
     have hRenamed := (hGuessStart.symm ▸ wordsLoop_exec (words h) s0 le_rfl rfl hFit).rename
       (Fin.natAdd_injective 8 53)
-    rw [Functor.map_map] at hRenamed
-    exact hRenamed
+    rwa [Functor.map_map] at hRenamed
   have hChecked := ExecRand.seq (m₂ := tail) hGuessExec fun z hz => by
     obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
     rw [hTail]

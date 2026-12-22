@@ -93,8 +93,7 @@ theorem exists_builder (outgoing : Bool) :
   have atRank (i : Fin s) : x.mem (rankStart + i.val) =
       (step.rankedEndpoint outgoing (step.slotRow i)).2.val := by
     have h := ports (step.slotRow i)
-    rw [Equiv.symm_apply_apply] at h
-    exact h
+    rwa [Equiv.symm_apply_apply] at h
   obtain ⟨z, number, data, frame⟩ := NativeRankedAddresses.exec step outgoing x.mem keys atRank
     (show base + 2 * s ≤ addr by omega) rankEnd.le room
   let nums := NativeRankedAddresses.initial s base rankStart (2 ^ r) out addr mem

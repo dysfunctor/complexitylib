@@ -163,8 +163,7 @@ theorem exists_builder : ∃ (k C : ℕ) (p : ℕ → ℕ → Code .exact (Regis
           ((place i).inputNetwork N).width ((place i).motifAt t) := by
       funext t
       have read := ((children i).physical t).1.symm
-      rw [(children i).ordered] at read
-      exact read
+      rwa [(children i).ordered] at read
     exact agree ▸ retained
   · exact (pieceImage.congr_prefix (fun k hk => below k (hk.trans_le tableLe))).of_other (place i)
 

@@ -85,8 +85,7 @@ private theorem apply_column {h low k w : ℕ} (v : Position h)
       Bool.toNat_false, Nat.zero_mul, Nat.add_zero, terminalAddress]
   have _basics : L.origin = 2 ^ low * v.2.val ∧
       L.stride = tickWidth 115 k w + memoryWidth h low w ∧ L.start = L.terminal ∧
-      L.first = 0 ∧ L.stop = 2 ^ (h + low) := by
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      L.first = 0 ∧ L.stop = 2 ^ (h + low) := ⟨rfl, rfl, rfl, rfl, rfl⟩
   have loadedReg : loaded.regs (j.castAdd 89) =
       (BucketLaunch.pair (⟨![0, 2 ^ low, 1, 1], mem⟩ : Data 4)
         (SortedMemoryBucket.stepInitial L h low 115 k w 0 mem)).regs j := by

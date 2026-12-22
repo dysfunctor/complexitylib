@@ -108,8 +108,7 @@ theorem clockHaltMemory_eq (emit : EventOutput.Family) (addr : AddressFamily)
         have hh := eval_circuitry_event_state emit addr sel cmp family alu
           (word_le_busWidth r w s.pc t) p start ys xs j
         dsimp only at hh
-        rw [show (rowBits r k t).symm ys = y from (rowBits r k t).symm_apply_apply y] at hh
-        exact hh
+        rwa [show (rowBits r k t).symm ys = y from (rowBits r k t).symm_apply_apply y] at hh
       have hfit := (generateRows_log_bound cmp family alu w p hp t xs s ys hs hrow hz).2
       obtain ⟨hlog, _, hpad⟩ := decode_generated family alu p xs start ys _ z events
         hstart hformats hz hfit
