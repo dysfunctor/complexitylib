@@ -87,11 +87,6 @@ theorem caller_bounded {w q h targetBase seedBase : ℕ} (x : Data q)
       (fun j => by simpa only [caller, Fin.append_right, Fin.append_left] using hcmp.1 j)
       fun _ => by simpa only [caller, Fin.append_right] using hone), hx.2⟩
 
-private theorem erase_native {q : ℕ} {p : List (Jobs.Instruction .exact q)} {pc : ℕ}
-    {ins : Instr .exact q} (h : p[pc]? = some (.native ins)) :
-    (Jobs.erase p)[pc]? = some ins := by
-  simp only [Jobs.getElem?_erase, h, Option.map_some, Jobs.Instruction.erase_native]
-
 private theorem fetch_halt {q : ℕ} (tail : List (Jobs.Instruction .exact (61 + (q + 9)))) :
     (program tail)[2 + (singletonCode q).size]? = some (.native (.halt (verdict q))) := by
   have h := (dispatchAfter_contains_front (prologue q) tail).append_right.head
@@ -111,14 +106,14 @@ private theorem run_dispatch {q w T : ℕ}
       some (.native (.branch (.eq (flag q) (one q)) (prologue q).length)) :=
     prologue_length q ▸ hfront.cons_tail.head
   rw [show T + 2 = (T + 1) + 1 from rfl, nativeJobs_native_bind hr,
-    stepRand_rand_of_fits (s := ⟨0, x⟩) (erase_native hr) (hOne.symm ▸ hFit), hOne]
+    stepRand_rand_of_fits (s := ⟨0, x⟩) (getElem?_erase_native hr) (hOne.symm ▸ hFit), hOne]
   simp only [bind_assoc, pure_bind]
   refine congrArg (ProbComp.unifFin 1 >>= ·) (funext fun b => ?_)
   have hB : nativeJobs w (program tail) (T + 1) (.running ⟨1, x.set (flag q) b.val⟩) =
       nativeJobs w (program tail) T (.running ⟨if b.val = 1 then (prologue q).length else 2,
         x.set (flag q) b.val⟩) := by
     refine nativeJobs_native_pure hb ?_
-    rw [stepRand_branch (s := ⟨1, x.set (flag q) b.val⟩) (erase_native hb)]
+    rw [stepRand_branch (s := ⟨1, x.set (flag q) b.val⟩) (getElem?_erase_native hb)]
     simp only [Cond.Holds, Data.set, Function.update_self, Function.update_of_ne (separate q 4),
       hOne]
   rw [hB]
@@ -166,7 +161,7 @@ private theorem run_singleton {T : ℕ} (param : ι ≃ Fin h) (target seed : In
   change nativeJobs w (program tail) (T - time) (.running ⟨2 + (singletonCode q).size, y⟩) = _
   rw [show T - time = (T - time - 1) + 1 by omega,
     nativeJobs_native_pure hh (stepRand_halt (s := ⟨2 + (singletonCode q).size, y⟩)
-      (erase_native hh)), nativeJobs_halted_empty]
+      (getElem?_erase_native hh)), nativeJobs_halted_empty]
   have hv : y.regs (verdict q) = (decide (target = seed)).toNat := by
     rw [Data.extend_regs_of_eq hinj result _ _ _ rfl]
     by_cases h : target = seed

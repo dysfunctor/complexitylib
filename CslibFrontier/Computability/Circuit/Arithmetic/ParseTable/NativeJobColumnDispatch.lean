@@ -84,9 +84,7 @@ private theorem dispatch_on_valid {q w T : ℕ}
     nativeJobs w (dispatchAfter front tail) (T + 1) (.running ⟨front.length + (code q).size, x⟩) =
       nativeJobs w (dispatchAfter front tail) T (.running ⟨entryAt q front.length, x⟩) := by
   have hi := dispatch_branch front tail
-  have he : (Jobs.erase (dispatchAfter front tail))[front.length + (code q).size]? =
-      some (.branch (.eq (accept q) (zero q)) (entryAt q front.length + tail.length)) := by
-    simp only [Jobs.getElem?_erase, hi, Option.map_some, Jobs.Instruction.erase_native]
+  have he := getElem?_erase_native hi
   apply nativeJobs_native_pure hi
   rw [stepRand_branch (s := ⟨front.length + (code q).size, x⟩) he]
   have hc : ¬(Cond.eq (accept q) (zero q)).Holds x := by
@@ -101,9 +99,7 @@ private theorem dispatch_on_invalid {q w T : ℕ}
     nativeJobs w (dispatchAfter front tail) (T + 2) (.running ⟨front.length + (code q).size, x⟩) =
       pure (some ⟨.halt 0, []⟩) := by
   have hi := dispatch_branch front tail
-  have he : (Jobs.erase (dispatchAfter front tail))[front.length + (code q).size]? =
-      some (.branch (.eq (accept q) (zero q)) (entryAt q front.length + tail.length)) := by
-    simp only [Jobs.getElem?_erase, hi, Option.map_some, Jobs.Instruction.erase_native]
+  have he := getElem?_erase_native hi
   have hb : stepRand w (Jobs.erase (dispatchAfter front tail))
       (.running ⟨front.length + (code q).size, x⟩) =
         pure (.running ⟨entryAt q front.length + tail.length, x⟩) := by
@@ -111,9 +107,7 @@ private theorem dispatch_on_invalid {q w T : ℕ}
     have hc : (Cond.eq (accept q) (zero q)).Holds x := hOut.trans hZero.symm
     rw [ite_eq_left hc]
   have hh := dispatch_reject front tail
-  have hj : (Jobs.erase (dispatchAfter front tail))[entryAt q front.length + tail.length]? =
-      some (.halt (accept q)) := by
-    simp only [Jobs.getElem?_erase, hh, Option.map_some, Jobs.Instruction.erase_native]
+  have hj := getElem?_erase_native hh
   have hs : stepRand w (Jobs.erase (dispatchAfter front tail))
       (.running ⟨entryAt q front.length + tail.length, x⟩) = pure (.halted 0 x) := by
     rw [stepRand_halt (s := ⟨entryAt q front.length + tail.length, x⟩) hj, hOut]
