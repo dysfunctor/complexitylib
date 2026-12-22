@@ -288,11 +288,11 @@ private theorem incidenceCells_mem_range_sites_iff (spec : ExteriorSpec a o)
   · rintro ⟨w | i | j, hx⟩
     · exact .inl ⟨w, by rwa [rectangleExteriorSites, ExteriorSpec.sites_terminal] at hx⟩
     · rw [rectangleExteriorSites, ExteriorSpec.sites_input, rectangleInputCell_eq] at hx
-      have hq := P.injective hx
-      exact .inr (.inl ⟨i.val, i.property, by rw [← hq]; rfl, by rw [← hq]⟩)
+      obtain rfl := P.injective hx
+      exact .inr (.inl ⟨i.val, i.property, rfl, rfl⟩)
     · rw [rectangleExteriorSites, ExteriorSpec.sites_output, rectangleOutputCell_eq] at hx
-      have hq := P.injective hx
-      exact .inr (.inr ⟨j.val, j.property, by rw [← hq]; rfl, by rw [← hq]⟩)
+      obtain rfl := P.injective hx
+      exact .inr (.inr ⟨j.val, j.property, rfl, rfl⟩)
   · rintro (⟨w, hw⟩ | ⟨i, hi, h2, h1⟩ | ⟨j, hj, h2, h1⟩)
     · exact ⟨.inl w, by rwa [rectangleExteriorSites, ExteriorSpec.sites_terminal]⟩
     · exact ⟨.inr (.inl ⟨i, hi⟩), by
@@ -302,18 +302,6 @@ private theorem incidenceCells_mem_range_sites_iff (spec : ExteriorSpec a o)
         rw [rectangleExteriorSites, ExteriorSpec.sites_output, rectangleOutputCell_eq]
         exact congrArg P (Prod.ext (Fin.ext h1.symm) (Fin.ext h2.symm))⟩
 
-private theorem rectanglePin_input (spec : ExteriorSpec a o) (i : Fin a) :
-    rectanglePin spec hn hh hR (incidenceCells hn hh hR (⟨i.val, by have := i.isLt; omega⟩, 0)) =
-      spec.input i :=
-  spec.pin_input _ (rectangleInputCell C checker processor src n R hn hh hR).injective i
-
-private theorem rectanglePin_output (spec : ExteriorSpec a o) (j : Fin o) :
-    rectanglePin spec hn hh hR
-        (incidenceCells hn hh hR (⟨a + C.size + j.val, by have := j.isLt; omega⟩, 1)) =
-      spec.output j :=
-  spec.pin_output (rectangleOutputCell C checker processor src n R hn hh hR).injective
-    j (fun i => rectangleInputCell_ne_outputCell hn hh hR i j)
-
 private theorem rectanglePin_none (spec : ExteriorSpec a o)
     (q : Fin (a + C.size + o + (orderedConsumers C).length) × Fin 3)
     (h0 : q.2.val = 0 → a ≤ q.1.val)
@@ -322,15 +310,12 @@ private theorem rectanglePin_none (spec : ExteriorSpec a o)
   apply ExteriorSpec.pin_of_not_mem
   · rintro ⟨i, hi⟩
     rw [rectangleInputCell_eq] at hi
-    have hq := (incidenceCells hn hh hR).injective hi
-    have := h0 (by rw [← hq]; rfl)
-    rw [← hq] at this
-    exact absurd i.isLt (by simp only at this; omega)
+    obtain rfl := (incidenceCells hn hh hR).injective hi
+    exact i.isLt.not_ge (h0 rfl)
   · rintro ⟨j, hj⟩
     rw [rectangleOutputCell_eq] at hj
-    have hq := (incidenceCells hn hh hR).injective hj
-    have hv := h1 (by rw [← hq]; rfl)
-    rw [← hq] at hv
+    obtain rfl := (incidenceCells hn hh hR).injective hj
+    have hv := h1 rfl
     have := j.isLt
     simp only at hv
     omega
@@ -492,10 +477,9 @@ private theorem fixed_iff (spec : ExteriorSpec a o) (ι : PortAssignment C) :
   have howner (c : CircuitConsumer C) (q : rV × Fin 3)
       (hq : circuitOwner C c = 3 * q.1.val + q.2.val) : rCells q ∈ Set.range (rDiag).endpoint := by
     refine (incidenceCells_mem_range_endpoint_iff q).mpr (.inl ⟨((consumerOrder C).symm c, 3), ?_⟩)
-    rw [← hq]
-    exact (circuitConsumerMemory_pair C rLayout (consumerOrder C) _
+    exact ((circuitConsumerMemory_pair C rLayout (consumerOrder C) _
       ((consumerOrder C).symm c)).2.trans
-      (congrArg (circuitOwner C) ((consumerOrder C).apply_symm_apply c))
+      (congrArg (circuitOwner C) ((consumerOrder C).apply_symm_apply c))).trans hq
   let input (i : Fin a) : rV := ⟨i.val, by have := i.isLt; omega⟩
   let gate (g : Fin C.size) : rV := ⟨a + g.val, by have := g.isLt; omega⟩
   let output (j : Fin o) : rV := ⟨a + C.size + j.val, by have := j.isLt; omega⟩
@@ -569,7 +553,8 @@ private theorem fixed_iff (spec : ExteriorSpec a o) (ι : PortAssignment C) :
   have inputPin (i : Fin a) :
       check (input i) 0 ↔ (spec.input i).getD (ι.raw C (3 * i.val)) = ι.raw C (3 * i.val) :=
     boundaryPin (rectangleInputCell_not_linked hn hh hp pins hpin description hcap i)
-      (by rw [sites _ _ (by decide)]; simp [input, ← Fin.ext_iff]) (rectanglePin_input spec i)
+      (by rw [sites _ _ (by decide)]; simp [input, ← Fin.ext_iff])
+      (spec.pin_input _ (rectangleInputCell C checker processor src n R hn24M hh hRM).injective i)
   have outputPin (j : Fin o) :
       check (output j) 1 ↔ ((∀ i, pins i ≠ j) →
         (spec.output j).getD (exteriorValues C (ι.raw C) j) = exteriorValues C (ι.raw C) j) := by
@@ -582,7 +567,9 @@ private theorem fixed_iff (spec : ExteriorSpec a o) (ι : PortAssignment C) :
     rw [imp_iff_right hst]
     exact boundaryPin
       (rectangleOutputCell_not_linked hn hh hp pins hpin description hcap j (by simpa using hst))
-      (by rw [sites _ _ (by decide)]; simp [output, ← Fin.ext_iff]) (rectanglePin_output spec j)
+      (by rw [sites _ _ (by decide)]; simp [output, ← Fin.ext_iff])
+      (spec.pin_output (rectangleOutputCell C checker processor src n R hn24M hh hRM).injective
+        j fun i => rectangleInputCell_ne_outputCell hn24M hh hRM i j)
   have third : (∀ v, check v 2) ↔ ∀ j : Fin o, ι.raw C (3 * (a + C.size + j.val) + 2) = false := by
     have hterm (j : Fin o) : terminals (Fin.natAdd (a + C.size) j) = rCells (output j, 2) :=
       congrArg (liftSlots hRM) (congrArg (packedIncidenceSlot checker n _ hn24M hh)
@@ -598,8 +585,7 @@ private theorem fixed_iff (spec : ExteriorSpec a o) (ι : PortAssignment C) :
         rw [incidenceCells_mem_range_sites_iff]
         rintro (⟨w, hw⟩ | ⟨_, _, he, _⟩ | ⟨_, _, he, _⟩)
         · exact Fin.castAdd_ne_natAdd w j (terminals.injective (hw.trans (hterm j).symm))
-        · simp at he
-        · simp at he
+        all_goals simp at he
       have eq := h (output j) hl hs
       rwa [pin] at eq
     · intro h v hl hs
@@ -612,8 +598,7 @@ private theorem fixed_iff (spec : ExteriorSpec a o) (ι : PortAssignment C) :
         exact (hs ((incidenceCells_mem_range_sites_iff spec (v, 2)).mpr (.inl ⟨w, hw⟩))).elim
       | right j =>
         have hv : output j = v := congrArg Prod.fst ((rCells).injective ((hterm j).symm.trans hw))
-        rw [← hv]
-        exact h j
+        exact hv ▸ h j
   suffices (∀ v k, check v k) ↔ RectangleFixed C spec pins (ι.raw C) by
     rw [← this, Prod.forall]
     refine forall_congr' fun v => forall_congr' fun k => ?_
@@ -623,11 +608,9 @@ private theorem fixed_iff (spec : ExteriorSpec a o) (ι : PortAssignment C) :
     rw [show (rDiag).literal (rCells (v, k)) = false from rectangleLiteral_incidence (v, k)]
     unfold check
     rw [PortAssignment.raw_port]
-  constructor
-  · intro h
-    exact ⟨⟨fun _ => rfl, fun i => (inputUnused i).mp (h _ _),
+  refine ⟨fun h => ⟨⟨fun _ => rfl, fun i => (inputUnused i).mp (h _ _),
       fun g j => (gateCheck g j).mp (h _ _), third.mp (fun v => h v 2)⟩,
-      fun i => (inputPin i).mp (h _ _), fun j => (outputPin j).mp (h _ _)⟩
+      fun i => (inputPin i).mp (h _ _), fun j => (outputPin j).mp (h _ _)⟩, ?_⟩
   · rintro ⟨⟨_, h1, h2, h3⟩, h4, h5⟩ v k
     refine Fin.lastCases (third.mpr h3 v) (fun j => ?_) k
     induction v using Fin.addCases with
@@ -666,9 +649,8 @@ private theorem sum_verifierPorts (spec : ExteriorSpec a o)
     induction u using Fin.addCases with
     | left u => exact ⟨_, (endpoint_castAdd u 0).symm⟩
     | right i => exact ⟨_, (rectangleDiagram_source hn hh hp pins hpin description hcap i).symm⟩
-  have hsite (x) : sites x ∈ Set.range rCells := by
-    obtain ⟨q, hq⟩ := rectangleExteriorSites_incidence spec hn24M hh description hRM _
-    exact ⟨q, hq.symm⟩
+  have hsite (x) : sites x ∈ Set.range rCells :=
+    (rectangleExteriorSites_incidence spec hn24M hh description hRM _).imp fun _ hq => hq.symm
   have hfree' (x) : sites x ∉ Set.range (rDiag).endpoint :=
     rectangleExteriorSites_not_linked spec hn hh hp pins hpin description hcap hfree _
   refine (sum_assignedCellBits rDiag (rectanglePin spec hn24M hh hRM) sites rCells
