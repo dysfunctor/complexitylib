@@ -264,8 +264,7 @@ private theorem mem_argWires_row_lt (a w t frontier x : ℕ)
   have hPlan : PlanWiresIn P (Probe.AdjacentCode.row a w t) := by
     unfold Probe.AdjacentCode.row
     dsimp only
-    have hR : a + (w + w) + 1 = R := rfl
-    simp only [hR]
+    simp only [show a + (w + w) + 1 = R from rfl]
     split_ifs with ht
     · exact planWiresIn_join (hIn _ (Or.inl (by omega)))
         (planWiresIn_compare (hcur (by omega)) (hcur (by omega)))

@@ -71,8 +71,7 @@ theorem upstream_circuitConsumerMemory_eq_listPrevIdx {n m : ℕ} (C : Circuit s
       (argWires C.code ++ C.code.2)[j]? = some (circuitWire C (order ⟨j, hj⟩)) := by
     intro j hj
     have hj' : j < (orderedConsumers C).length := hcount ▸ hj
-    have hord : order ⟨j, hj⟩ = consumerOrder C ⟨j, hj'⟩ := rfl
-    rw [hord]
+    rw [show order ⟨j, hj⟩ = consumerOrder C ⟨j, hj'⟩ from rfl]
     have hslot : ((argSlots C.code.1).map Sum.inl ++ (List.range m).map Sum.inr)[j]? =
         some (rawConsumer C (consumerOrder C ⟨j, hj'⟩)) := by
       rw [← map_rawConsumer_orderedConsumers, List.getElem?_map, List.getElem?_eq_getElem hj']
