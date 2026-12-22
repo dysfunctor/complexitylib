@@ -2436,8 +2436,6 @@ private theorem wCandStep_run (toks : List WireTok) (pos cap : ℕ) (f : WireExp
         simpa [WireExpr.cands, zs] using ((WireExpr.comp f g).length_cands_le hnd y n).trans hcap)
     refine ⟨s2 + (1 + (s1 + 1)), ?_, ?_⟩
     · have hs2' := hs2.trans (Nat.mul_le_mul_right _ hzsLen)
-      have := Nat.mul_le_mul_left (4 * (wireToFlat f).length)
-        (Nat.le_mul_of_pos_right f.fanout hgFan)
       simp only [wireToFlat, List.length_cons, List.length_append, WireExpr.fanout]
       nlinarith
     · simp only [Function.iterate_add_apply, Function.iterate_one, wCandStep, sub_head hsub,
