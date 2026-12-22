@@ -1033,15 +1033,7 @@ enc_inductive eWEvalCmd : WEvalCmd where
 
 attribute [nolint defsWithUnderscore] eWEvalCmd_toSum eWEvalCmd_elim
 
-private theorem list_getD_self_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {l : γ → List ℕ} {j : γ → ℕ}
-    (hl : ComputableInPolyTime l encIn (encList encNat))
-    (hj : ComputableInPolyTime j encIn encNat) :
-    ComputableInPolyTime (fun x => (l x).getD (j x) (j x)) encIn encNat :=
-  (optionGetDWithInput (listGetElem?_binary_with hl hj) hj).of_enc_eq fun x => by
-    simp [List.getD_eq_getElem?_getD]
-
-attribute [local fun_prop] list_getD_self_polyTime binary_beq' listSum_binary
+attribute [local fun_prop] binary_beq' listSum_binary
   listTakeWithInput optionGetDWithInput shiftInterval_polyTime intervalUnion_polyTime
   decide_and_polyTime decide_or_polyTime decide_eq_binary_polyTime unary_add' unary_sub'
   binary_add' binary_sub' binary_mul' binary_div' binary_mod' binary_lt' binary_le' binary_min'
