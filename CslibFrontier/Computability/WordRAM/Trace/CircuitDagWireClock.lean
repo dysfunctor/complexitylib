@@ -297,9 +297,8 @@ theorem realizes_readSubstitution {D : Dag WireExpr SubstExpr F} {a w u n base :
     Equiv.symm_apply_apply, finProdFinEquiv_apply_val, readTraceExpr]
   refine Fin.addCases (fun p => ?_) (fun p => ?_) p
   · simp only [Fin.append_left, Fin.val_castAdd]
-    have hpk := (finProdFinEquiv (p, k)).isLt
-    rw [finProdFinEquiv_apply_val] at hpk
-    rw [SubstExpr.eval_cond_zero_of_lt hpk]
+    rw [SubstExpr.eval_cond_zero_of_lt
+      ((Nat.add_mul_lt_mul_of_lt_of_lt k.isLt p.isLt).trans_eq (Nat.mul_comm ..))]
     simp
   rw [Fin.append_right, Fin.val_natAdd, show (k : ℕ) + (a + (w + 1) + 1) * (u + p) =
     u * (a + (w + 1) + 1) + (k + (a + (w + 1) + 1) * p) by ring, SubstExpr.eval_cond_zero_add]
@@ -333,9 +332,8 @@ theorem realizes_commandSubstitution {D : Dag WireExpr SubstExpr F} {a w d u n :
     simp only [SubstExpr.eval_inp, eval_affine, Sum.map_inl, Fin.val_natAdd, Fin.val_castAdd,
       finProdFinEquiv_apply_val, Sum.inl.injEq]
     ring
-  have hpk := (finProdFinEquiv (p, k)).isLt
-  rw [finProdFinEquiv_apply_val] at hpk
-  rw [Fin.append_left, Fin.val_castAdd, SubstExpr.eval_cond_zero_of_lt hpk]
+  rw [Fin.append_left, Fin.val_castAdd, SubstExpr.eval_cond_zero_of_lt
+    ((Nat.add_mul_lt_mul_of_lt_of_lt k.isLt p.isLt).trans_eq (Nat.mul_comm ..))]
   refine eval_claimRow true (src p) (Fin.castAdd _ p) p _ 0 k ?_ rfl
   intro s
   rw [eval_comp, eval_digits_add_mul (by omega)]
