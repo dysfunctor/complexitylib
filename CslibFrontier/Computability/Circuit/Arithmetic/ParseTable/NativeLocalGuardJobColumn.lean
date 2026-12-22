@@ -275,17 +275,6 @@ private def loadOff {r : ℕ} (baseReg tmp dst : Fin r) (off : ℕ) : Code .exac
   .seq (.op (.const tmp off))
     (.seq (.op (.exactBin .add tmp baseReg tmp)) (.op (.load dst tmp)))
 
-private theorem exec_loadOff {r w : ℕ} (x : Data r) (baseReg tmp dst : Fin r) (off : ℕ)
-    (hne : baseReg ≠ tmp) (hof : Fits w off) (hsum : Fits w (x.regs baseReg + off)) :
-    ∃ y, ExecWithin w (loadOff baseReg tmp dst off) x y 3 ∧
-      y.regs dst = x.mem (x.regs baseReg + off) ∧
-      (∀ i, i ≠ tmp → i ≠ dst → y.regs i = x.regs i) ∧
-      y.mem = x.mem := by
-  wram_exec [loadOff, hne]
-  wram_simp
-  intro i hit hid
-  wram_simp
-
 /-- Set `dst_k ← mem[baseReg + k]` for `k = 0 .. m - 1`. -/
 private def loadArray {r : ℕ} (baseReg tmp : Fin r) : (m : ℕ) → (Fin m → Fin r) → Code .exact r
   | 0, _ => .op (.copy baseReg baseReg)
@@ -311,19 +300,15 @@ private theorem exec_loadArray {r w : ℕ} (baseReg tmp : Fin r) (hbt : baseReg 
         (hFitM.of_le (by omega)) (hFitSum.of_le (by omega))
     have hy1Base : y1.regs baseReg = x.regs baseReg :=
       hy1Pres baseReg hbt (fun i => (hdB _).symm)
-    obtain ⟨y2, eLast, hLastDst, hLastPres, hLastMem⟩ :=
-      exec_loadOff y1 baseReg tmp (dsts (Fin.last m)) m hbt
-        (hFitM.of_le (by omega)) (hy1Base ▸ hFitSum.of_le (by omega))
-    refine ⟨y2, (hy1.seq eLast).mono (by omega), hLastMem.trans hy1Mem, fun i => ?_,
-      fun q hqt hqd => ?_⟩
-    · refine Fin.lastCases ?_ ?_ i
-      · rw [Fin.val_last, hLastDst, hy1Base, hy1Mem]
-      · intro j
-        have hne : dsts j.castSucc ≠ dsts (Fin.last m) :=
-          fun h => (Fin.castSucc_ne_last j) (hdInj h)
-        rw [Fin.val_castSucc, hLastPres _ (hdT _) hne, hy1Arr j]
-    · exact (hLastPres q hqt (hqd (Fin.last m))).trans
-        (hy1Pres q hqt (fun j => hqd j.castSucc))
+    apply WP.exists_execWithin
+    rw [loadArray]
+    wram_call hy1
+    wram_exec [loadOff, hy1Base, hy1Mem, hFitM.of_le (by omega : m ≤ m + 1),
+      hFitSum.of_le (by omega : x.regs baseReg + m ≤ x.regs baseReg + (m + 1))]
+    refine ⟨by wram_simp [hy1Mem], Fin.lastCases (by wram_simp [Fin.val_last]) fun j => ?_,
+      fun q hqt hqd => by wram_simp [hy1Pres q hqt fun j => hqd j.castSucc]⟩
+    have hne : dsts j.castSucc ≠ dsts (Fin.last m) := fun h => Fin.castSucc_ne_last j (hdInj h)
+    wram_simp [hy1Arr j, Fin.val_castSucc]
 
 /-! ### Stage preparation blocks -/
 
