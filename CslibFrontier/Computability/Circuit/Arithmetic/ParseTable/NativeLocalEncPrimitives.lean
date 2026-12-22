@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.Nat.Bits.Halving
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -43,22 +44,6 @@ namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 open Cslib.WordRAM Cslib.Encoding
 
 /-! ### Helper lemmas on `Nat.bits`, `delimit`, and `encList` -/
-
-theorem nat_bits_pos {n : ℕ} (hn : 0 < n) :
-    n.bits = decide (n % 2 = 1) :: (n / 2).bits := by
-  induction n using Nat.binaryRec' with
-  | zero => omega
-  | bit b n h =>
-    rw [Nat.bits_append_bit _ _ h, Nat.mod_two_of_bodd, Nat.bodd_bit,
-      ← Nat.div2_val, Nat.div2_bit]
-    cases b <;> rfl
-
-theorem nat_bits_length_pos {n : ℕ} (hn : 0 < n) :
-    n.bits.length = (n / 2).bits.length + 1 := by
-  rw [nat_bits_pos hn, List.length_cons]
-
-theorem delimit_eq_flatMap_append (bs : List Bool) :
-    delimit bs = bs.flatMap (fun b => [true, b]) ++ [false] := rfl
 
 theorem delimit_encList_encNat (xs : List ℕ) :
     delimit (encList encNat xs) =
@@ -233,8 +218,8 @@ theorem exec {w : ℕ} (src0 dst0 : ℕ) (bs : List Bool) (x : Data 8)
       (hDis := fun _ => by rw [length_tag]; omega))
       [hSrc, hDst, hRem, hBits]
     with z' ⟨next, hzero, hone, written, frame⟩
-  wram_call (finish_write dst zero one dst0 x.mem (delimit_eq_flatMap_append bs) z' next hzero hone
-      written frame (by rwa [length_delimit]))
+  wram_call (finish_write dst zero one dst0 x.mem (Turing.MultiTapeTM.delimit_eq bs) z' next hzero
+      hone written frame (by rwa [length_delimit]))
     with y ⟨hDst', hBits', hFrame⟩
   rw [List.map_const', List.sum_replicate_nat]
   exact ⟨by unfold ticks; omega, hDst', hBits', hFrame⟩
@@ -264,8 +249,8 @@ private theorem write_bits {r w : ℕ} (val dst zero : Fin r) (body : Code .exac
       exact ⟨z, (ExecWithin.loop_exit (by simp [Cond.holds_lt, hz, hv])).mono (by simp),
         by simpa using hd, hz, hP, by simpa using memBits_nil z.mem cur, fun _ _ => rfl⟩
     have hpos := Nat.pos_of_ne_zero hu
-    have hlen' := nat_bits_length_pos hpos
-    simp only [hlen', Nat.mul_succ] at hFit ⊢
+    rw [ForMathlib.Nat.bits_of_pos hpos] at hFit ⊢
+    simp only [List.length_cons, Nat.mul_succ, List.flatMap_cons] at hFit ⊢
     obtain ⟨x, run, vx, dx, zx, px, bits, frame⟩ :=
       step u cur z hv hd hz hP hFitV (hFit.of_le (by omega))
     obtain ⟨y, rest, dy, zy, py, tail, keep⟩ :=
@@ -274,7 +259,6 @@ private theorem write_bits {r w : ℕ} (val dst zero : Fin r) (body : Code .exac
     refine ⟨y, (ExecWithin.loop_iter (by simp [Cond.holds_lt, hz, hv, hpos]) run rest).mono
         (by omega), by omega, zy, py, ?_,
       fun a ha => (keep a (by omega)).trans (frame a (by omega))⟩
-    rw [nat_bits_pos hpos, List.flatMap_cons]
     exact memBits_append
       (memBits_congr bits fun a _ hi => keep a (Or.inl (by rwa [hlen] at hi))) (hlen _ ▸ tail)
 
@@ -327,7 +311,7 @@ theorem exec {w : ℕ} (v dst0 : ℕ) (x : Data 8)
         exact ⟨fun i => by fin_cases i <;> simp [← mod_two_toNat], fun a hout => by wram_simp⟩)
     with z1 ⟨hD1, hZ1, ⟨hO1, _⟩, hTag1, hFr1⟩
   rw [encNat_apply]
-  wram_call (finish_write dst zero one dst0 x.mem (delimit_eq_flatMap_append v.bits) z1
+  wram_call (finish_write dst zero one dst0 x.mem (Turing.MultiTapeTM.delimit_eq v.bits) z1
       (by rwa [length_tag]) hZ1 hO1 hTag1 (by rwa [length_tag]) (by rwa [length_delimit]))
     with y ⟨hDst', hBits', hFrame⟩
   exact ⟨by unfold ticks; omega, hDst', hBits', hFrame⟩
@@ -396,7 +380,7 @@ theorem exec {w : ℕ} (arrBase dst0 : ℕ) (xs : List ℕ) (x : Data 10)
                 fun a hout => by wram_simp⟩))
             [hd, hz, ho, ht]
           with z1 ⟨hD, hZ, ⟨hO, hT, hA, hR⟩, bits, frame⟩
-        wram_call (finish_write dst zero one pos z.mem (delimit_eq_flatMap_append v.bits) z1
+        wram_call (finish_write dst zero one pos z.mem (Turing.MultiTapeTM.delimit_eq v.bits) z1
             (by rwa [length_tag]) hZ hO bits (by rwa [length_tag]) (by rwa [length_delimit]))
           with y ⟨hDst', hBits', hFrame⟩
         exact ⟨by omega, by regs_frame, hDst', by regs_frame, by regs_frame,

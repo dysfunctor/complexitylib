@@ -651,7 +651,7 @@ theorem exec {w : ℕ} (pref r : ℕ) (s : BitString r) (dst0 : ℕ) (x : Data 1
         simp [length_delimit]
       unfold finish
       wram_call (finish_write dst zero one dst0 x.mem
-          (delimit_eq_flatMap_append (List.replicate pref false ++ List.ofFn s)) ..)
+          (delimit_eq (List.replicate pref false ++ List.ofFn s)) ..)
         [hd2, hLen, hBits2, by simpa [hLen] using hFr2, hDelLen.symm ▸ hFitDst]
         with y ⟨hDy, hBitsY, hFrY⟩
       refine ⟨?_, hDy, hBitsY, hFrY⟩
