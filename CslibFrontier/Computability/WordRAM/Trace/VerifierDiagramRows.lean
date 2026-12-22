@@ -110,8 +110,7 @@ theorem rectangleTerminalSites_ne_inputCell (hn : 24 ≤ n)
   obtain ⟨v, hv⟩ := rectangleTerminalSites_third hn hh description hR w
   obtain ⟨v', hv'⟩ := rectangleInputCell_zero hn hh hR i
   rw [hv, hv']
-  intro h
-  exact absurd (lift_incidence_port n _ hR h) (by decide)
+  exact fun h => absurd (lift_incidence_port n _ hR h) (by decide)
 
 theorem rectangleTerminalSites_ne_outputCell (hn : 24 ≤ n)
     (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n) (description : ℕ → ℕ)
@@ -122,8 +121,7 @@ theorem rectangleTerminalSites_ne_outputCell (hn : 24 ≤ n)
   obtain ⟨v, hv⟩ := rectangleTerminalSites_third hn hh description hR w
   obtain ⟨v', hv'⟩ := rectangleOutputCell_one hn hh hR j
   rw [hv, hv']
-  intro h
-  exact absurd (lift_incidence_port n _ hR h) (by decide)
+  exact fun h => absurd (lift_incidence_port n _ hR h) (by decide)
 
 theorem rectangleInputCell_ne_outputCell (hn : 24 ≤ n)
     (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
@@ -133,8 +131,7 @@ theorem rectangleInputCell_ne_outputCell (hn : 24 ≤ n)
   obtain ⟨v, hv⟩ := rectangleInputCell_zero hn hh hR i
   obtain ⟨v', hv'⟩ := rectangleOutputCell_one hn hh hR j
   rw [hv, hv']
-  intro h
-  exact absurd (lift_incidence_port n _ hR h) (by decide)
+  exact fun h => absurd (lift_incidence_port n _ hR h) (by decide)
 
 /-- A boundary cell is linked in the full rectangle only if it is the source of a stream
 link, that is, the exterior cell of a stream output. -/
