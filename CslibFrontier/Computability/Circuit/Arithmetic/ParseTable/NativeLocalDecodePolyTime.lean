@@ -586,7 +586,6 @@ theorem computableInPolyTime_evalOps :
   · refine ((PolyBounded.const 753).mul ((PolyBounded.self.add (.const 1)).pow 5)).mono
       fun p => Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right ?_ 1) 5)
     exact length_le_encProd_right _ _ p
-  · intro p c st hpre h
-    exact h.length_le hpre
+  · exact fun _ _ _ hpre h => h.length_le hpre
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Recipe
