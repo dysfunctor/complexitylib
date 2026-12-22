@@ -105,14 +105,10 @@ theorem eval_rowPinsExpr (q n ticks : ℕ) (j : Fin (ticks * (q + n))) :
     (rowPinsExpr q n ticks).eval j = (Circuit.rowPins q n ticks j).val := by
   obtain ⟨⟨p, b⟩, rfl⟩ := finProdFinEquiv.surjective j
   simp only [Circuit.rowPins, Equiv.symm_apply_apply, finProdFinEquiv_apply_val, rowPinsExpr]
-  refine Fin.addCases (fun i => ?_) (fun i => ?_) b
-  · simp only [Fin.addCases_left, Fin.val_castAdd, finProdFinEquiv_apply_val]
-    rw [eval_cond_of_lt i.isLt, eval_digits_add_mul (by omega)]
-    simp only [eval_affine]
-    ring
-  · simp only [Fin.addCases_right, Fin.val_natAdd, finProdFinEquiv_apply_val]
-    rw [eval_cond_add (by omega), eval_digits_add_mul (by omega)]
-    simp only [eval_affine]
+  refine Fin.addCases (fun i => ?_) (fun i => ?_) b <;>
+    simp (disch := omega) only [Fin.addCases_left, Fin.addCases_right, Fin.val_castAdd,
+      Fin.val_natAdd, finProdFinEquiv_apply_val, eval_cond_of_lt, eval_cond_add,
+      eval_digits_add_mul, eval_affine] <;>
     ring
 
 private theorem eval_regPinsExpr {r w k : ℕ} (h : w ≤ k) (u : Fin (r * w)) :
