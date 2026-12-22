@@ -65,30 +65,5 @@ network at every boundary. -/
     (choice.prepared shrinking old).append (prepared later prior) transfer.embedAt transfer.recover
 termination_by structural selection => selection
 
-
-section Cons
-
-variable {t n : ℕ} {L : Level n B.degree (B.inputLanes r (t + 1))}
-  {A : Level (B.nextBases n) B.degree (B.inputLanes r t)}
-  {F : Level (B.outputBases t (B.nextBases n)) B.degree r}
-  {block : BlockVertexHistory B.graph valid.portOrder valid.loopless B.slots B.degrees L A}
-  {rest : VertexIteration B r t A F}
-  {input : L.Network K} {mid : A.Network K} {output : F.Network K}
-  {tape : B.IterationTape r (t + 1) n}
-  (choice : B.BlockSelection valid block input mid)
-  (words : choice.words B = tape.1)
-  (shrinking : SelectedShrinks B.grid B.port (B.inputLanes r t)
-    block.shrinking input choice.middle choice.tape)
-  (later : SelectedBlocks valid r rest mid output tape.2)
-  (old : RecordFamily (NumberedPosition n (B.inputLanes r (t + 1))))
-  (rows : ℕ → ℕ) (offset : ℕ) (v : NumberedPosition (B.outputBases t (B.nextBases n)) r)
-
-local notation "Selection" => SelectedBlocks.cons (tape := tape) choice words shrinking later
-local notation "Head" => choice.prepared shrinking old
-local notation "Later" => later.prepared (block.terminalRecords old)
-local notation "Ordinal" => positionNumber (B.outputBases t (B.nextBases n)) r v
-
-end Cons
-
 end SelectedBlocks
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.NativeOwnerSchedule
