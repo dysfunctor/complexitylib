@@ -1046,20 +1046,13 @@ private theorem gates (S : SliceSpine) (e : SubstExpr) :
       fun _ => by simp]
   rfl
 
-private theorem lift_wire (S : SliceSpine) (hp : S.pins.length = S.probeWidth)
-    (ho : S.orig.2.length = S.outputs) (v : ℕ) :
-    S.shift (Circuit.compCodeWire S.x S.orig
-      (Circuit.compCodeWire S.outputs (([], S.pins) : SliceCode) (S.probeWidth + v))) =
-        S.inputs + S.orig.1.length + v := by
-  simp only [shift, Circuit.compCodeWire, hp, ho, List.length_nil, List.length_range]
-  split_ifs <;> omega
-
 private theorem mapWire_inr (S : SliceSpine) (hp : S.pins.length = S.probeWidth)
     (ho : S.orig.2.length = S.outputs) (e : SubstExpr) (i : ℕ) (c : Bool)
     (hi : i < S.traceWidth) (he : e.eval i = .inr c) :
     S.mapWire e i = S.inputs + S.orig.1.length + if c then 1 else 0 := by
   simp only [mapWire, S.subst_wire, hi, ↓reduceIte, he, dagSubstWire, Sum.elim_inr]
-  exact S.lift_wire hp ho _
+  simp only [shift, Circuit.compCodeWire, hp, ho, List.length_nil, List.length_range]
+  split_ifs <;> omega
 
 private theorem mapWire_congr (S : SliceSpine) (e f : SubstExpr) (i : ℕ)
     (h : i < S.traceWidth → e.eval i = f.eval i) : S.mapWire e i = S.mapWire f i := by
