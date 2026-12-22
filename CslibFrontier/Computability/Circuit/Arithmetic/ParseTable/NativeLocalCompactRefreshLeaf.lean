@@ -10,6 +10,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLo
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeRefreshCongr
 import Mathlib.Data.List.GetD
 
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.RowMajor
 
 /-!
@@ -792,7 +793,7 @@ theorem compileRefreshLeafAt_sound {K D : Type} [Field K] [Fintype D] [Decidable
     · refine ⟨by simp only [List.length_ofFn]; rfl, fun q => ?_⟩
       dsimp only
       have hq : q.val < O.tieCount := q.isLt
-      rw [getD_ofFn _ _ hq, blockWidth_eq_planTieArc]
+      rw [List.getD_ofFn_of_lt _ hq, blockWidth_eq_planTieArc]
       exact hmid_val _ (planTieArc_incident L_lvl here.1 (O.ties q).1)
   · exact congrArg (fun x => [[x]]) (congrArg₂ Piece.hid hzero_eq hhid_eq)
 

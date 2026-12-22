@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalCompactDecode
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
 
@@ -158,10 +159,6 @@ theorem emitReg_prefix (prog : List CompactReg) (g : CompactReg) :
 theorem emitReg_lt (prog : List CompactReg) (g : CompactReg) :
     (emitReg prog g).1 < (emitReg prog g).2.length := by
   simp [emitReg]
-
-theorem getD_ofFn {α : Type*} {n i : ℕ} (f : Fin n → α) (d : α) (h : i < n) :
-    (List.ofFn f).getD i d = f ⟨i, h⟩ := by
-  rw [List.getD_eq_getElem _ _ (by rw [List.length_ofFn]; exact h), List.getElem_ofFn]
 
 /-- Register `r` is in bounds in `prog` and holds value `v` under `runCompactRegs`. -/
 def RegHolds (bound : ℕ) (input : List Bool) (prog : List CompactReg) (r v : ℕ) : Prop :=
@@ -545,7 +542,7 @@ theorem compactCopyMapSpec_materialize_eq {K D : Type} [Field K] [Fintype D]
     rw [List.length_map, List.length_range] at hi
     let p : Fin (2 ^ T.port * Nat.card D) := ⟨i, hi⟩
     let ad := finProdFinEquiv.symm p
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, getD_ofFn _ _ hi]
+    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, List.getD_ofFn_of_lt _ hi]
     refine Prod.ext (hwidthRow (ad.1, (canonicalDirs D).symm ad.2)) ?_
     have hidx : ad.1.val * Nat.card D + ad.2.val = i := by
       simpa only [finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm] using
@@ -561,8 +558,8 @@ theorem compactCopyMapSpec_materialize_eq {K D : Type} [Field K] [Fintype D]
       fun q hq _ => ?_
     rw [List.length_map, List.length_range] at hq
     simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-    rw [getD_ofFn _ _ hq, getD_ofFn (n := Nat.card _) _ _ hq, htieWidths.2 ⟨q, hq⟩,
-      congrFun hbase (O.ties ⟨q, hq⟩).1]
+    rw [List.getD_ofFn_of_lt _ hq, List.getD_ofFn_of_lt (n := Nat.card _) _ hq,
+      htieWidths.2 ⟨q, hq⟩, congrFun hbase (O.ties ⟨q, hq⟩).1]
     rfl
 
 end BinaryLane

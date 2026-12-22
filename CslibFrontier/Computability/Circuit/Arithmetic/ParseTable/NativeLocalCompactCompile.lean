@@ -48,12 +48,6 @@ open Recipe
 
 namespace Recipe
 
-theorem regVal_runCompactRegs_eq_getD (bound : ℕ) (input : List Bool) (prog : List CompactReg)
-    (r : ℕ) :
-    regVal bound (runCompactRegs bound input prog) r =
-      (runCompactRegs bound input prog).getD r 0 :=
-  regVal_runCompactRegs bound input prog r
-
 section Append
 
 variable {V E W F U H K : Type} [Finite V] [Finite W] [CommSemiring K]
@@ -1120,7 +1114,7 @@ theorem compileBlocksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Fintyp
               choice'.term)
             x _ _ hpref
             (fun s => ⟨RefreshNumbering.emitRefreshRecvRegs_restoredW_lt ..,
-              (regVal_runCompactRegs_eq_getD bound halo _ _).symm.trans (hrcvS.2.2.1 s)⟩)
+              (regVal_runCompactRegs bound halo _ _).symm.trans (hrcvS.2.2.1 s)⟩)
             (record_bound x _ hmidW)
         · cases hleaf
       | succ k' =>
