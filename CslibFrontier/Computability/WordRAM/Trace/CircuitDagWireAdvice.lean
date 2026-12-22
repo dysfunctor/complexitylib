@@ -188,20 +188,15 @@ private theorem eval_advicePrefixExpr {a w : ℕ} (advice : List (Fin (2 ^ a) ×
   rw [show (b : ℕ) + (a + w + 1) * i₀ = Z * (a + w + 1) + (b + (a + w + 1) * q) by
     rw [hq']; ring, SubstExpr.eval_cond_zero_add]
   replace hq : q < advice.length := by omega
-  refine Fin.cases ?_ (fun b => ?_) b
-  · rw [Fin.val_zero, SubstExpr.eval_cond_of_lt (by omega)]
-    rfl
-  rw [Fin.val_succ, show (b : ℕ) + 1 + (a + w + 1) * q = 1 + b + (a + w + 1) * q by ring,
-    SubstExpr.eval_cond_add (by omega), Probe.probeBits, Fin.cons_succ]
-  refine Fin.addCases (fun s => ?_) (fun s => ?_) b
-  · rw [Fin.val_castAdd, SubstExpr.eval_cond_of_lt s.isLt, Fin.append_left,
-      SubstExpr.eval_adv, eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
-    simp [eval_affine, BitString.highBits_apply_testBit advice[q].1.isLt, Fin.val_rev,
-      Nat.sub_sub, Nat.add_comm, List.getD_eq_getElem?_getD, hq]
-  · rw [Fin.val_natAdd, SubstExpr.eval_cond_add (by omega), Fin.append_right,
-      SubstExpr.eval_adv, eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
-    simp [eval_affine, BitString.highBits_apply_testBit advice[q].2.isLt, Fin.val_rev,
-      Nat.sub_sub, Nat.add_comm, List.getD_eq_getElem?_getD, hq]
+  refine Fin.cases ?_ (fun b => Fin.addCases (fun s => ?_) (fun s => ?_) b) b
+  all_goals
+    simp (disch := omega) only [SubstExpr.eval_cond_add_mul, ite_eq_left, ite_eq_right,
+      Fin.val_zero, Fin.val_succ, Fin.val_castAdd, Fin.val_natAdd, Probe.probeBits,
+      Fin.cons_zero, Fin.cons_succ, Fin.append_left, Fin.append_right, SubstExpr.eval_const,
+      SubstExpr.eval_adv, eval_digits_add_mul, Sum.map_inr, id_eq]
+  all_goals simp [eval_affine, BitString.highBits_apply_testBit advice[q].1.isLt,
+    BitString.highBits_apply_testBit advice[q].2.isLt, Fin.val_rev, Nat.sub_sub, Nat.add_comm,
+    List.getD_eq_getElem?_getD, hq]
 
 private theorem eval_adviceSubstExpr {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
     (n : ℕ) (j : Fin (BitonicSort.arity (Probe.depth advice.length n) *
