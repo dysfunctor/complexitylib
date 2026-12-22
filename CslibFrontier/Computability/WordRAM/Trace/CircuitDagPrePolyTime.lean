@@ -389,8 +389,7 @@ private theorem preRetList_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   have hres := hcond.ite
     (ePreState_ret_polyTime ((optionSome (encList encNat)).comp hxs) hks)
     (const (encOut := ePreState) .fail)
-  refine hres.of_enc_eq fun x => ?_
-  apply congrArg ePreState
+  refine hres.of_enc_eq fun x => congrArg ePreState ?_
   simp only [Function.comp_apply, Bool.and_eq_true, decide_eq_true_eq]
 
 /-- Test whether an optional binary number is a specified value. -/
@@ -401,8 +400,7 @@ theorem optionNat_beq_some_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => opt x == some (w x)) encIn encBool := by
   have h := optionElimPair hopt (const false)
     (binary_beq' (snd encIn encNat) (hw.comp (fst encIn encNat)))
-  refine h.of_enc_eq fun x => ?_
-  apply congrArg encBool
+  refine h.of_enc_eq fun x => congrArg encBool ?_
   cases opt x <;> simp
 
 private theorem optionOptionNat_beq_some_some_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -413,8 +411,7 @@ private theorem optionOptionNat_beq_some_some_polyTime {γ : Type} {encIn : γ �
   have h := optionElimPair hopt (const false)
     (optionNat_beq_some_polyTime (snd encIn (encOption encNat))
       (hw.comp (fst encIn (encOption encNat))))
-  refine h.of_enc_eq fun x => ?_
-  apply congrArg encBool
+  refine h.of_enc_eq fun x => congrArg encBool ?_
   cases opt x with
   | none => simp
   | some inner => cases inner <;> simp
@@ -541,9 +538,7 @@ private theorem preRunStep_polyTime :
       (encProd ePrePar ePreState) ePreState := by
   have h := ePreState_elim_polyTime preRunStep_call_polyTime preRunStep_ret_polyTime
     (const (encOut := ePreState) .fail)
-  exact h.of_enc_eq fun q => by
-    apply congrArg ePreState
-    rcases q with ⟨par, st⟩
+  exact h.of_enc_eq fun ⟨_, st⟩ => congrArg ePreState <| by
     cases st <;> simp [ePreState_elim, ePreState_toSum]
     rfl
 

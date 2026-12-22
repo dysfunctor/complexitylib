@@ -1161,9 +1161,7 @@ private theorem predMachineStep_polyTime
   have h := ePredState_elim_polyTime
     (predMachineStep_desc_polyTime (lp := lp) (lr := lr))
     (predMachineStep_unwind_polyTime hlp hlr)
-  exact h.of_enc_eq fun p => by
-    apply congrArg ePredState
-    rcases p with ⟨par, st⟩
+  exact h.of_enc_eq fun ⟨_, st⟩ => congrArg ePredState <| by
     cases st <;> simp [ePredState_elim, ePredState_toSum]
 
 /-- Size bound invariant for `PredStep`. -/

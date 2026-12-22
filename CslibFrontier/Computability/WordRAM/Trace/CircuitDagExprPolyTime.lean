@@ -258,8 +258,7 @@ theorem locateBlock_polyTime {π : Type} {encP : π ↪ List Bool}
     (fun a _ st _ ⟨h1, h2⟩ => by
       simp only [length_encProd, length_encNat_eq_size]
       have := Nat.size_le_size h1; have := Nat.size_le_size h2; omega)).1
-  refine ((fst encNat encNat).comp hiter).of_enc_eq fun a => ?_
-  congr 1
+  refine ((fst encNat encNat).comp hiter).of_enc_eq fun a => congrArg encNat ?_
   simpa only [locateBlock, Function.comp_apply] using
     lowerBound_eq_iterate (S (par a)) (x a) (Nat.log 2 (k a) + 1) 0 (k a - 1) (by
       have := Nat.lt_pow_succ_log_self Nat.one_lt_two (k a); omega)
@@ -402,8 +401,7 @@ theorem argSlots_polyTime {l : γ → List (Circuits.Boolean.Op × List ℕ)}
       · refine List.map_congr_left fun ⟨i, j⟩ _ => ?_
         change (i + (off + 1), j) = (i + 1 + off, j)
         exact Prod.ext (by dsimp; omega) rfl
-  refine hflat.of_enc_eq fun x => ?_
-  congr 1
+  refine hflat.of_enc_eq fun x => congrArg (encList (encProd encNat encNat)) ?_
   have h := heq (l x) 0
   have hmap : (argSlots (l x)).map (dagSlotShift 0) = argSlots (l x) := by
     rw [show dagSlotShift 0 = _root_.id from rfl, List.map_id]

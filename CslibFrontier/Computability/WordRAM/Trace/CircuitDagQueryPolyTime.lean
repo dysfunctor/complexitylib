@@ -1800,9 +1800,7 @@ private theorem outRunStep_polyTime :
       (encProd (encProd (encProd eAugDag eDagCache) encNat) eOutState) eOutState := by
   have h := eOutState_elim_polyTime outRunStep_call_polyTime outRunStep_ret_polyTime
     (const (encOut := eOutState) .fail)
-  exact h.of_enc_eq fun q => by
-    apply congrArg eOutState
-    rcases q with ⟨par, st⟩
+  exact h.of_enc_eq fun ⟨_, st⟩ => congrArg eOutState <| by
     cases st <;> simp [eOutState_elim, eOutState_toSum]
     rfl
 

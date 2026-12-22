@@ -1150,10 +1150,7 @@ private theorem argPrevStep_polyTime :
       (encProd eArgPrevPar eArgPrevState) eArgPrevState := by
   have hall := eArgPrevState_elim_polyTime argPrevStep_call_polyTime
     argPrevStep_balCall_polyTime argPrevStep_ret_polyTime
-  exact hall.of_enc_eq fun p => by
-    apply congrArg eArgPrevState
-    rcases p with ⟨par, st⟩
-    cases st <;> rfl
+  exact hall.of_enc_eq fun ⟨_, st⟩ => congrArg eArgPrevState (by cases st <;> rfl)
 
 /-- Only a successful predecessor search carries a binary payload. -/
 private abbrev ResultBound (B : ℕ) (val : PrevResult) : Prop :=
