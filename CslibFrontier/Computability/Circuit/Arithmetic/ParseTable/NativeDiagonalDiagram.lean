@@ -81,8 +81,7 @@ theorem diagonal_parser_capacity {n R wc M U : ℕ} (low : ℕ) {b : ℝ}
     exact (mul_le_mul_of_nonneg_left hw (by positivity)).trans hu
   have heq : R * n * (84 * wc + 419) = R * n * (84 * wc + 418) + R * n := by ring
   refine ⟨?_, ?_, ?_⟩
-  · rw [Nat.add_assoc]
-    exact (Nat.add_le_add_left hfixed _).trans (heq.ge.trans htime)
+  · exact Nat.add_assoc .. ▸ (Nat.add_le_add_left hfixed _).trans (heq.ge.trans htime)
   · have h14 : R * n * 14 ≤ U := by grind
     have h2n : R * (2 * n - 1) ≤ 2 * (R * n) :=
       (Nat.mul_le_mul_left R (Nat.sub_le _ _)).trans_eq (by ring)

@@ -102,8 +102,7 @@ theorem paddedButterfly_oldProduct_eq_indicator {h d low t r k w : ℕ} {R W F :
   intro N accepts
   let : Fintype {u // place u = v} := Fintype.ofFinite _
   by_cases good : ∀ u, accepts u
-  · rw [ite_eq_left good]
-    exact Finset.prod_eq_one (fun u _ => good u)
+  · exact ite_eq_left good ▸ Finset.prod_eq_one (fun u _ => good u)
   · rw [ite_eq_right good]
     obtain ⟨u, bad⟩ := not_forall.mp good
     apply Finset.prod_eq_zero (Finset.mem_univ u)

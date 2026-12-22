@@ -83,8 +83,7 @@ theorem contiguousAdvice_memory (v start : ℕ) (input : List ℕ)
         rintro ⟨j, hj'⟩
         dsimp only [address] at hj'
         omega)
-  · rw [ite_eq_right hs]
-    exact Function.extend_apply' _ _ _ (by
+  · exact ite_eq_right hs ▸ Function.extend_apply' _ _ _ (by
       rintro ⟨j, hj⟩
       dsimp only [address] at hj
       omega)

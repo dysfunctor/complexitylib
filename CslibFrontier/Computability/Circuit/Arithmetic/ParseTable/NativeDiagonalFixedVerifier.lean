@@ -504,8 +504,7 @@ theorem orbitSeedSpec {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [Decida
       split
       · exact hFitNu ⟨_, ‹_›⟩
       · exact hFit2H.of_le (Nat.zero_le _)
-  · rw [ite_eq_right hCur]
-    exact WriteLocalJobLane.SeedSpec.mkNone (Nat.pos_of_ne_zero hCur)
+  · exact ite_eq_right hCur ▸ WriteLocalJobLane.SeedSpec.mkNone (Nat.pos_of_ne_zero hCur)
 
 /-- `LocalDirectoryGather.jobSeg` produces the exact `orbitLocalJobSegments` record when fed the
 halo entries from `orbitHaloEntry`, half-arc entries from `levelArcEntry`, and directory/payload
