@@ -36,10 +36,8 @@ private abbrev one (q : ℕ) : Fin (61 + (q + 9)) := compareBank q 4
 private abbrev verdict (q : ℕ) : Fin (61 + (q + 9)) :=
   compareBank q ArrayCompare.verdict
 
-private theorem separate (q : ℕ) (j : Fin 8) : compareBank q j ≠ flag q := by
-  intro h
-  have he : 61 + (q + j.val) = 61 + (q + 8) := congrArg Fin.val h
-  omega
+private theorem separate (q : ℕ) (j : Fin 8) : compareBank q j ≠ flag q :=
+  Fin.ne_of_val_ne (show 61 + (q + j.val) ≠ 61 + (q + 8) by omega)
 
 private def singletonCode (q : ℕ) : Code .exact (61 + (q + 9)) :=
   ArrayCompare.code.rename (compareBank q)
