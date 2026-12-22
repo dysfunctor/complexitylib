@@ -55,18 +55,13 @@ theorem code_halves_append_eq_parallel {a b n r : ℕ}
       (left.parallel right).code := by
   have hL : (Circuit.wiring signature (bitonicMergeCircuit.firstHalf n r)).code =
       ([], List.range (n * r)) := by
-    rw [Circuit.code_wiring_eq_map (g := id)
-      (bitonicMergeCircuit.firstHalf_val n r),
-      List.map_id]
+    rw [Circuit.code_wiring_eq_map (g := id) (bitonicMergeCircuit.firstHalf_val n r), List.map_id]
   have hR : (Circuit.wiring signature (bitonicMergeCircuit.secondHalf n r)).code =
-      ([], (List.range (n * r)).map (n * r + ·)) := by
-    rw [Circuit.code_wiring_eq_map (g := (n * r + ·))
-      (bitonicMergeCircuit.secondHalf_val n r)]
-  have hmul : (n + n) * r = n * r + n * r := Nat.add_mul n n r
-  rw [Circuit.code_append, Circuit.code_comp, Circuit.code_comp, hL, hR,
-    ← parallelCode_code]
+      ([], (List.range (n * r)).map (n * r + ·)) :=
+    Circuit.code_wiring_eq_map (g := (n * r + ·)) (bitonicMergeCircuit.secondHalf_val n r)
+  rw [Circuit.code_append, Circuit.code_comp, Circuit.code_comp, hL, hR, ← parallelCode_code]
   simp only [Circuit.appendCode, Circuit.compCode, parallelCode, List.nil_append,
-    List.map_map, Function.comp_def, hmul]
+    List.map_map, Function.comp_def, Nat.add_mul]
 
 /-! ### Wire and substitution expressions for broadcast, routing, and compact ROM lookup -/
 
@@ -125,23 +120,23 @@ theorem eval_scansWireExpr (count width : ℕ) (i : Fin (width * (count + count)
   obtain ⟨⟨b, f⟩, rfl⟩ := e.surjective i
   rw [show (((Equiv.refl _).prodCongr finSumFinEquiv).trans finProdFinEquiv).symm (e (b, f)) =
       (b, f) from e.symm_apply_apply (b, f)]
+  have step (off : ℕ) (hoff : off < 2 * count) :
+      (scansWireExpr count width width).eval (off + (count + count) * b.val) =
+        if off < count then b.val * count + off else width * count + (off - count) := by
+    rw [show off + (count + count) * b.val = b.val * (2 * count) + off by ring,
+      eval_scansWireExpr_aux count width width le_rfl b.val off b.isLt hoff,
+      Nat.sub_self, Nat.zero_add]
   cases f with
   | inl r =>
     simp only [e, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply, Prod.map_apply,
       finProdFinEquiv_apply_val, finSumFinEquiv_apply_left, Fin.val_castAdd,
-      Equiv.sumCongr_apply, Sum.map_inl, Sum.elim_inl]
-    rw [show r.val + (count + count) * b.val = b.val * (2 * count) + r.val by ring,
-      eval_scansWireExpr_aux count width width le_rfl b.val r.val b.isLt (by omega),
-      Nat.sub_self, Nat.zero_add, ite_eq_left r.isLt]
+      Equiv.sumCongr_apply, Sum.map_inl, Sum.elim_inl, step r.val (by omega), ite_eq_left r.isLt]
     ring
   | inr r =>
     simp only [e, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply, Prod.map_apply,
       finProdFinEquiv_apply_val, finSumFinEquiv_apply_right, Fin.val_natAdd,
-      Equiv.sumCongr_apply, Sum.map_inr, Sum.elim_inr]
-    rw [show count + r.val + (count + count) * b.val =
-          b.val * (2 * count) + (count + r.val) by ring,
-      eval_scansWireExpr_aux count width width le_rfl b.val (count + r.val) b.isLt (by omega),
-      ite_eq_right (by omega), Nat.add_sub_cancel_left]
+      Equiv.sumCongr_apply, Sum.map_inr, Sum.elim_inr, step (count + r.val) (by omega),
+      ite_eq_right (by omega : ¬count + r.val < count), Nat.add_sub_cancel_left]
 
 /-- Wire expression for `broadcastCircuit.outputWire`. -/
 def broadcastOutputExpr (count headerWidth width : ℕ) : WireExpr :=
@@ -166,12 +161,9 @@ theorem eval_broadcastOutputExpr (count headerWidth width : ℕ)
   simp only [broadcastOutputExpr, ite_eq_right hc, broadcastCircuit.outputWire,
     Equiv.symm_apply_apply, finProdFinEquiv_apply_val]
   refine Fin.addCases (fun bit => ?_) (fun bit => ?_) b
-  · simp only [Fin.addCases_left, Fin.val_castAdd, finProdFinEquiv_apply_val]
-    rw [WireExpr.eval_cond_of_lt bit.isLt]
-    simp
+  · simp [WireExpr.eval_cond_of_lt bit.isLt]
   · simp only [Fin.addCases_right, Fin.val_natAdd, finProdFinEquiv_apply_val]
-    have hlt : headerWidth + bit.val < headerWidth + width := by omega
-    rw [WireExpr.eval_cond_add hlt, WireExpr.eval_digits_add_mul (by omega)]
+    rw [WireExpr.eval_cond_add (by omega), WireExpr.eval_digits_add_mul (by omega)]
     simp only [WireExpr.eval_affine]
     ring
 
@@ -234,10 +226,6 @@ def compactLookupSubstExpr {r : ℕ} (w ticks : ℕ) (p : List (Instruction .exa
     .cond R k (.const false) (.cond R 1 (.const true) (.const false))
   .cond 0 (ticks * R) queryRow (.cond 0 (sources * R) sourceRow padRow)
 
-private theorem getD_map_range (n : ℕ) (f : ℕ → ℕ) (s : ℕ) (hs : s < n) :
-    ((List.range n).map f).getD s 0 = f s := by
-  simp [List.getD_eq_getElem?_getD, hs]
-
 theorem eval_compactLookupSubstExpr {r : ℕ} (w ticks : ℕ) (p : List (Instruction .exact r))
     (i : Fin (arity (batchLookupCircuit.depth ticks (pcBits p.length)) *
       (pcBits p.length + 1 + (5 + (w + (w + w)))))) :
@@ -265,7 +253,7 @@ theorem eval_compactLookupSubstExpr {r : ℕ} (w ticks : ℕ) (p : List (Instruc
   have inside {count : ℕ} (j : Fin count) : col.val + R * j.val < count * R := by
     have h := Nat.mul_le_mul_right R (show j.val + 1 ≤ count from j.isLt)
     rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm j.val] at h
-    have hc : col.val < R := col.isLt; omega
+    omega
   have rowTemplate (key value : SubstExpr) (b : Bool) (j : ℕ)
       {α : Type} (kf : Fin k → α ⊕ Bool) (vf : Fin v → α ⊕ Bool) {g : α → ℕ}
       (c : Fin (k + 1 + v))
@@ -278,7 +266,8 @@ theorem eval_compactLookupSubstExpr {r : ℕ} (w ticks : ℕ) (p : List (Instruc
       · simp only [Fin.val_castAdd, Fin.val_last, Fin.append_left, Fin.snoc_last, Sum.map_inr,
           id_eq]
         rw [show k + R * j = k + 0 + R * j from rfl, SubstExpr.eval_cond_add (by omega),
-          SubstExpr.eval_cond_of_lt (by omega)]; rfl
+          SubstExpr.eval_cond_of_lt (by omega)]
+        rfl
       · simp only [Fin.val_castAdd, Fin.val_castSucc, Fin.append_left, Fin.snoc_castSucc]
         rw [SubstExpr.eval_cond_of_lt kb.isLt, hk kb]
     · simp only [Fin.val_natAdd, Fin.append_right]
@@ -289,9 +278,11 @@ theorem eval_compactLookupSubstExpr {r : ℕ} (w ticks : ℕ) (p : List (Instruc
     rw [SubstExpr.eval_cond_zero_of_lt (inside req)]
     refine rowTemplate _ _ true req.val _ _ col (fun kb => ?_) (fun _ => rfl)
     simp only [Sum.map_inl, finProdFinEquiv_apply_val]
-    rw [ite_eq_right (by have := kb.isLt; omega), SubstExpr.eval_inp,
-      WireExpr.eval_digits_add_mul (by omega)]
-    simp only [WireExpr.eval_affine]; congr 1; ring
+    rw [ite_eq_right (Nat.ne_of_gt (Nat.zero_lt_of_lt kb.isLt)), SubstExpr.eval_inp,
+      WireExpr.eval_digits_add_mul (by omega : kb.val < R)]
+    simp only [WireExpr.eval_affine]
+    congr 1
+    ring
   · simp only [Fin.val_natAdd, Fin.val_castAdd, batchOrCircuit.rows, Fin.append_right,
       Fin.append_left]
     rw [show col.val + R * (ticks + src.val) = ticks * R + (col.val + R * src.val) by ring,
@@ -299,26 +290,23 @@ theorem eval_compactLookupSubstExpr {r : ℕ} (w ticks : ℕ) (p : List (Instruc
     refine rowTemplate _ _ false src.val _ _ col (fun kb => ?_) (fun vb => ?_)
     · simp only [Function.comp_apply, Sum.map_inr, id_eq, SubstExpr.eval_bitLsb]
       rw [WireExpr.eval_digits_add_mul (by omega), WireExpr.eval_digits_add_mul (by omega)]
-      simp only [WireExpr.eval_affine, Nat.one_mul, Nat.zero_mul, Nat.add_zero, Nat.zero_add,
-        BitString.equivFin_symm_apply]
+      simp [BitString.equivFin_symm_apply]
     · simp only [Function.comp_apply, Equiv.apply_symm_apply, Sum.map_inr, id_eq]
       have field (f : ℕ → ℕ) {j : ℕ} (hj : j < R) :
           (SubstExpr.advLsb 0 ((List.range (2 ^ k)).map f) (divE R) (modE R)).eval
             (j + R * src.val) = .inr ((f src.val).testBit j) := by
-        simp only [SubstExpr.eval_advLsb]
-        rw [WireExpr.eval_digits_add_mul hj, WireExpr.eval_digits_add_mul hj]
-        simp only [WireExpr.eval_affine, Nat.one_mul, Nat.zero_mul, Nat.add_zero, Nat.zero_add,
-          Nat.sub_zero, getD_map_range (2 ^ k) f src.val src.isLt]
+        simp [SubstExpr.eval_advLsb, divE, modE, WireExpr.eval_digits_add_mul hj,
+          List.getD_eq_getElem?_getD, show src.val < 2 ^ k from src.isLt]
       have step {m j : ℕ} {e₁ e₂ : SubstExpr} {b₁ b₂ : Bool}
           (h₁ : j < m → e₁.eval (j + R * src.val) = .inr b₁)
           (h₂ : ¬ j < m → e₂.eval (j - m + R * src.val) = .inr b₂) (hj : j < R) :
           (SubstExpr.cond R m e₁ e₂).eval (j + R * src.val) = .inr (if j < m then b₁ else b₂) := by
         by_cases hlt : j < m
-        · rw [ite_eq_left hlt, SubstExpr.eval_cond_of_lt hlt]; exact h₁ hlt
+        · rw [ite_eq_left hlt, SubstExpr.eval_cond_of_lt hlt]
+          exact h₁ hlt
         · rw [ite_eq_right hlt, show j + R * src.val = m + (j - m) + R * src.val by omega,
             SubstExpr.eval_cond_add (by omega)]
           exact h₂ hlt
-      unfold instructionBit
       exact step (fun _ => field _ (by omega)) (fun _ =>
         step (fun _ => field _ (by omega)) (fun _ =>
           step (fun _ => field _ (by omega)) (fun _ => field _ (by omega)) (by omega))
@@ -342,6 +330,9 @@ local macro_rules
   | `(chain_ext [$e]) => `($e)
   | `(chain_ext [$e, $es,*]) => `(DagState.Extends.trans $e (chain_ext [$es,*]))
 
+local macro "dag_push " e:ident v:ident h:ident " := " pf:term : tactic =>
+  `(tactic| obtain ⟨$e, $v, $h⟩ := push_with_extension ($pf))
+
 /-- Build a traced comparison layer `layer key n ascending` given a node for its comparator. -/
 def buildLayer (s : DagState) (r n cmp : ℕ) : DagState × ℕ :=
   let (s, g) := s.push (.wire ((n + n) * r) (n * (r + r)) (DagSort.gatherExpr n r))
@@ -357,13 +348,12 @@ theorem buildLayer_spec {s : DagState} (hV : s.Valid) {k r : ℕ} (key : Fin k �
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (layer key n ascending) ∧
       res.1.nodes.length = s.nodes.length + 5 := by
   dsimp only [buildLayer]
-  obtain ⟨e1, v1, hg⟩ := push_with_extension <|
-    push_wire hV (DagSort.gatherExpr n r) _ (DagSort.eval_gatherExpr n r)
-  obtain ⟨e2, v2, hrep⟩ := push_with_extension (push_replicate v1 n (e1.has hV.1 hcmp))
-  obtain ⟨e3, v3, hinner⟩ := push_with_extension (push_comp v2 (e2.has v1.1 hg) hrep)
-  obtain ⟨e4, v4, hw⟩ := push_with_extension <|
+  dag_push e1 v1 hg := push_wire hV (DagSort.gatherExpr n r) _ (DagSort.eval_gatherExpr n r)
+  dag_push e2 v2 hrep := push_replicate v1 n (e1.has hV.1 hcmp)
+  dag_push e3 v3 hinner := push_comp v2 (e2.has v1.1 hg) hrep
+  dag_push e4 v4 hw :=
     push_wire v3 (DagSort.layerScatterExpr n r) _ (DagSort.eval_layerScatterExpr n r)
-  obtain ⟨e5, v5, hres⟩ := push_with_extension (push_comp v4 (e4.has v3.1 hinner) hw)
+  dag_push e5 v5 hres := push_comp v4 (e4.has v3.1 hinner) hw
   exact ⟨chain_ext [e1, e2, e3, e4, e5], v5, hres, by simp only [push_length]⟩
 
 /-- Build `halves left right` using `.parallel` followed by `collectWiring`. -/
@@ -381,13 +371,12 @@ theorem buildHalves_spec {s : DagState} (hV : s.Valid) {a b n r l rt : ℕ}
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (halves left right) ∧
       res.1.nodes.length = s.nodes.length + 3 := by
   dsimp only [buildHalves]
-  obtain ⟨e1, v1, hpar⟩ := push_with_extension (push_parallel hV hl hr)
+  dag_push e1 v1 hpar := push_parallel hV hl hr
   have hpar' :=
     hpar.congr_inputs (Nat.add_mul n n r).symm (code_halves_append_eq_parallel left right).symm
-  obtain ⟨e2, v2, hw⟩ := push_with_extension <|
-    push_wire_of_realizes v1 (DagSort.collectExpr a b n r) _
-      (Dag.realizes_collectWiring (push_getElem?_self _ _))
-  obtain ⟨e3, v3, hres⟩ := push_with_extension (push_comp v2 (e2.has v1.1 hpar') hw)
+  dag_push e2 v2 hw := push_wire_of_realizes v1 (DagSort.collectExpr a b n r) _
+    (Dag.realizes_collectWiring (push_getElem?_self _ _))
+  dag_push e3 v3 hres := push_comp v2 (e2.has v1.1 hpar') hw
   exact ⟨chain_ext [e1, e2, e3], v3, hres, by simp only [push_length]⟩
 
 /-- Build `chain first second` given nodes for `first` and `second`. -/
@@ -406,13 +395,12 @@ theorem buildChain_spec {s : DagState} (hV : s.Valid) {input a b n m r fst snd :
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (bitonicSortTraceCircuit.chain first second) ∧
       res.1.nodes.length = s.nodes.length + 5 := by
   dsimp only [buildChain]
-  obtain ⟨e1, v1, hid⟩ := push_with_extension (push_id hV (a * 2))
-  obtain ⟨e2, v2, hpar⟩ := push_with_extension (push_parallel v1 hid (e1.has hV.1 hs))
-  obtain ⟨e3, v3, hinner⟩ :=
-    push_with_extension (push_comp v2 ((chain_ext [e1, e2]).has hV.1 hf) hpar)
-  obtain ⟨e4, v4, hw⟩ := push_with_extension <|
+  dag_push e1 v1 hid := push_id hV (a * 2)
+  dag_push e2 v2 hpar := push_parallel v1 hid (e1.has hV.1 hs)
+  dag_push e3 v3 hinner := push_comp v2 ((chain_ext [e1, e2]).has hV.1 hf) hpar
+  dag_push e4 v4 hw :=
     push_wire_of_realizes v3 idE _ (Dag.realizes_chainWiring (push_getElem?_self _ _))
-  obtain ⟨e5, v5, hres⟩ := push_with_extension (push_comp v4 (e4.has v3.1 hinner) hw)
+  dag_push e5 v5 hres := push_comp v4 (e4.has v3.1 hinner) hw
   exact ⟨chain_ext [e1, e2, e3, e4, e5], v5, hres, by simp only [push_length]⟩
 
 /-- Recursive builder returning `(s', mergeT, mergeF, sortT, sortF)` for depth `d`. -/
@@ -451,7 +439,7 @@ theorem buildSortTraceAux_spec {k r : ℕ} (key : Fin k → Fin r) {cmpT cmpF : 
         next.nodes.length = s.nodes.length + 1 + 39 * d
   | 0, s, hV, _, _ => by
     dsimp only [buildSortTraceAux]
-    obtain ⟨e1, v1, hid⟩ := push_with_extension (push_id hV r)
+    dag_push e1 v1 hid := push_id hV r
     exact ⟨e1, v1,
       ⟨hid.1, by simp [hid.2.1, arity], Dag.realizes_mergeTrace_zero key true hid.2.2⟩,
       ⟨hid.1, by simp [hid.2.1, arity], Dag.realizes_mergeTrace_zero key false hid.2.2⟩,
@@ -497,8 +485,8 @@ theorem buildSortTrace_spec {s : DagState} (hV : s.Valid) {k r : ℕ} (key : Fin
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (bitonicSortTraceCircuit key d true) ∧
       res.1.nodes.length = s.nodes.length + 3 + 39 * d := by
   dsimp only [buildSortTrace]
-  obtain ⟨e1, v1, hcT⟩ := push_with_extension (push_leaf hV (comparator key true))
-  obtain ⟨e2, v2, hcF⟩ := push_with_extension (push_leaf v1 (comparator key false))
+  dag_push e1 v1 hcT := push_leaf hV (comparator key true)
+  dag_push e2 v2 hcF := push_leaf v1 (comparator key false)
   obtain ⟨e3, v3, _, _, hsT, _, hlen⟩ := buildSortTraceAux_spec key d _ v2 (e2.has v1.1 hcT) hcF
   exact ⟨chain_ext [e1, e2, e3], v3, hsT, by simp only [push_length] at hlen; omega⟩
 
@@ -516,11 +504,9 @@ theorem buildBitonicSort_spec {s : DagState} (hV : s.Valid) {k r : ℕ} (key : F
       res.1.nodes.length = s.nodes.length + 5 + 39 * d := by
   dsimp only [buildBitonicSort]
   obtain ⟨e1, v1, hst, hlen1⟩ := buildSortTrace_spec hV key d
-  obtain ⟨e2, v2, hw⟩ := push_with_extension <|
-    push_wire v1 (shiftE (sortTraceSize d * 2))
-      (Fin.natAdd (sortTraceSize d * 2) : Fin (arity d * r) → Fin _)
-      (fun i => by simp [Nat.add_comm])
-  obtain ⟨e3, v3, hres⟩ := push_with_extension (push_comp v2 (e2.has v1.1 hst) hw)
+  dag_push e2 v2 hw := push_wire v1 (shiftE (sortTraceSize d * 2))
+    (Fin.natAdd (sortTraceSize d * 2) : Fin (arity d * r) → Fin _) (fun _ => by simp [Nat.add_comm])
+  dag_push e3 v3 hres := push_comp v2 (e2.has v1.1 hst) hw
   exact ⟨chain_ext [e1, e2, e3], v3, by simpa only [bitonicSortCircuit, ite_eq_right hr] using hres,
     by simp only [push_length]; omega⟩
 
@@ -539,13 +525,12 @@ theorem buildUnlayer_spec {s : DagState} (hV : s.Valid) (r n : ℕ) {sw : ℕ}
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (unlayer n r) ∧
       res.1.nodes.length = s.nodes.length + 5 := by
   dsimp only [buildUnlayer]
-  obtain ⟨e1, v1, hg⟩ := push_with_extension <|
+  dag_push e1 v1 hg :=
     push_wire hV (DagSort.unlayerGatherExpr n r) _ (DagSort.eval_unlayerGatherExpr n r)
-  obtain ⟨e2, v2, hrep⟩ := push_with_extension (push_replicate v1 n (e1.has hV.1 hsw))
-  obtain ⟨e3, v3, hinner⟩ := push_with_extension (push_comp v2 (e2.has v1.1 hg) hrep)
-  obtain ⟨e4, v4, hw⟩ := push_with_extension <|
-    push_wire v3 (DagSort.scatterExpr n r) _ (DagSort.eval_scatterExpr n r)
-  obtain ⟨e5, v5, hres⟩ := push_with_extension (push_comp v4 (e4.has v3.1 hinner) hw)
+  dag_push e2 v2 hrep := push_replicate v1 n (e1.has hV.1 hsw)
+  dag_push e3 v3 hinner := push_comp v2 (e2.has v1.1 hg) hrep
+  dag_push e4 v4 hw := push_wire v3 (DagSort.scatterExpr n r) _ (DagSort.eval_scatterExpr n r)
+  dag_push e5 v5 hres := push_comp v4 (e4.has v3.1 hinner) hw
   exact ⟨chain_ext [e1, e2, e3, e4, e5], v5, hres, by simp only [push_length]⟩
 
 /-- Build `unhalves left right` given nodes for `left` and `right`. -/
@@ -567,22 +552,18 @@ theorem buildUnhalves_spec {s : DagState} (hV : s.Valid) {a b n r l rt : ℕ}
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (unhalves left right) ∧
       res.1.nodes.length = s.nodes.length + 7 := by
   dsimp only [buildUnhalves]
-  obtain ⟨e1, v1, hsl⟩ := push_with_extension <|
-    push_wire_of_realizes hV (DagSort.selectExpr a (a + b) r 0 0) _
-      (Dag.realizes_select (Fin.castAdd b) (Fin.castAdd n) (fun _ => by simp) (fun _ => by simp)
-        (push_getElem?_self s _))
-  obtain ⟨e2, v2, hsr⟩ := push_with_extension <|
-    push_wire_of_realizes v1 (DagSort.selectExpr b (a + b) r a n) _
-      (Dag.realizes_select (Fin.natAdd a) (Fin.natAdd n) (fun _ => by simp)
-        (fun _ => by simp) (push_getElem?_self _ _))
-  obtain ⟨e3, v3, hlc⟩ :=
-    push_with_extension (push_comp v2 (e2.has v1.1 hsl) ((chain_ext [e1, e2]).has hV.1 hl))
-  obtain ⟨e4, v4, hrc⟩ :=
-    push_with_extension (push_comp v3 (e3.has v2.1 hsr) ((chain_ext [e1, e2, e3]).has hV.1 hr))
-  obtain ⟨e5, v5, happ⟩ := push_with_extension (push_append v4 (e4.has v3.1 hlc) hrc)
-  obtain ⟨e6, v6, hw⟩ := push_with_extension <|
+  dag_push e1 v1 hsl := push_wire_of_realizes hV (DagSort.selectExpr a (a + b) r 0 0) _
+    (Dag.realizes_select (Fin.castAdd b) (Fin.castAdd n) (fun _ => by simp) (fun _ => by simp)
+      (push_getElem?_self s _))
+  dag_push e2 v2 hsr := push_wire_of_realizes v1 (DagSort.selectExpr b (a + b) r a n) _
+    (Dag.realizes_select (Fin.natAdd a) (Fin.natAdd n) (fun _ => by simp) (fun _ => by simp)
+      (push_getElem?_self _ _))
+  dag_push e3 v3 hlc := push_comp v2 (e2.has v1.1 hsl) ((chain_ext [e1, e2]).has hV.1 hl)
+  dag_push e4 v4 hrc := push_comp v3 (e3.has v2.1 hsr) ((chain_ext [e1, e2, e3]).has hV.1 hr)
+  dag_push e5 v5 happ := push_append v4 (e4.has v3.1 hlc) hrc
+  dag_push e6 v6 hw :=
     push_wire_of_realizes v5 idE _ (Dag.realizes_unhalvesWiring (push_getElem?_self _ _))
-  obtain ⟨e7, v7, hres⟩ := push_with_extension (push_comp v6 (e6.has v5.1 happ) hw)
+  dag_push e7 v7 hres := push_comp v6 (e6.has v5.1 happ) hw
   exact ⟨chain_ext [e1, e2, e3, e4, e5, e6, e7], v7, hres, by simp only [push_length]⟩
 
 /-- Build `unchain first second` given nodes for `first` and `second`. -/
@@ -602,17 +583,14 @@ theorem buildUnchain_spec {s : DagState} (hV : s.Valid) {a b n r fst snd : ℕ}
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (bitonicSortTraceCircuit.unchain first second) ∧
       res.1.nodes.length = s.nodes.length + 5 := by
   dsimp only [buildUnchain]
-  obtain ⟨e1, v1, hw⟩ := push_with_extension <|
+  dag_push e1 v1 hw :=
     push_wire_of_realizes hV idE _ (Dag.realizes_unchainWiring (push_getElem?_self s _))
-  obtain ⟨e2, v2, hsel⟩ := push_with_extension <|
-    push_wire_of_realizes v1 (DagSort.selectExpr b (a + b) r a 0) _
-      (Dag.realizes_select (Fin.natAdd a) (id : Fin n → Fin n) (fun _ => by simp)
-        (fun _ => by simp) (push_getElem?_self _ _))
-  obtain ⟨e3, v3, hsc⟩ := push_with_extension (push_comp v2 hsel ((chain_ext [e1, e2]).has hV.1 hs))
-  obtain ⟨e4, v4, happ⟩ :=
-    push_with_extension (push_append v3 ((chain_ext [e2, e3]).has v1.1 hw) hsc)
-  obtain ⟨e5, v5, hres⟩ :=
-    push_with_extension (push_comp v4 happ ((chain_ext [e1, e2, e3, e4]).has hV.1 hf))
+  dag_push e2 v2 hsel := push_wire_of_realizes v1 (DagSort.selectExpr b (a + b) r a 0) _
+    (Dag.realizes_select (Fin.natAdd a) (id : Fin n → Fin n) (fun _ => by simp) (fun _ => by simp)
+      (push_getElem?_self _ _))
+  dag_push e3 v3 hsc := push_comp v2 hsel ((chain_ext [e1, e2]).has hV.1 hs)
+  dag_push e4 v4 happ := push_append v3 ((chain_ext [e2, e3]).has v1.1 hw) hsc
+  dag_push e5 v5 hres := push_comp v4 happ ((chain_ext [e1, e2, e3, e4]).has hV.1 hf)
   exact ⟨chain_ext [e1, e2, e3, e4, e5], v5, hres, by simp only [push_length]⟩
 
 /-- Recursive builder returning `(s', unmerge, unsort)` for depth `d`. -/
@@ -641,7 +619,7 @@ theorem buildUnsortAux_spec (r sw : ℕ) :
         next.nodes.length = s.nodes.length + 1 + 29 * d
   | 0, s, hV, _ => by
     dsimp only [buildUnsortAux]
-    obtain ⟨e1, v1, hid⟩ := push_with_extension (push_id hV r)
+    dag_push e1 v1 hid := push_id hV r
     exact ⟨e1, v1,
       ⟨hid.1, by simp [hid.2.1, arity, mergeTraceSize], Dag.realizes_unmerge_zero r hid.2.2⟩,
       ⟨hid.1, by simp [hid.2.1, arity, sortTraceSize], Dag.realizes_unsort_zero r hid.2.2⟩,
@@ -669,7 +647,7 @@ theorem buildUnsort_spec {s : DagState} (hV : s.Valid) (width d : ℕ) :
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (bitonicUnsortCircuit width d) ∧
       res.1.nodes.length = s.nodes.length + 2 + 29 * d := by
   dsimp only [buildUnsort]
-  obtain ⟨e1, v1, hsw⟩ := push_with_extension (push_leaf hV (compareSwapCircuit.switch width))
+  dag_push e1 v1 hsw := push_leaf hV (compareSwapCircuit.switch width)
   obtain ⟨e2, v2, _, hus, hlen⟩ := buildUnsortAux_spec width _ d _ v1 hsw
   exact ⟨e1.trans e2, v2, hus, by simp only [push_length] at hlen; omega⟩
 
@@ -699,26 +677,22 @@ theorem buildBroadcast_spec {s : DagState} (hV : s.Valid) (count k width : ℕ) 
         count width) ∧
       res.1.nodes.length = s.nodes.length + 12 := by
   dsimp only [buildBroadcast]
-  obtain ⟨e1, v1, hsrcs⟩ := push_with_extension <|
-    push_pi hV (.broadcastSources count k width) _
-      (AugFamily.member_broadcastSources_eq count k width)
-  obtain ⟨e2, v2, hlnks⟩ := push_with_extension <|
-    push_pi v1 (.broadcastLinks count k width) _
-      (AugFamily.member_broadcastLinks_eq count k width)
-  obtain ⟨e3, v3, happ1⟩ := push_with_extension (push_append v2 (e2.has v1.1 hsrcs) hlnks)
-  obtain ⟨e4, v4, hprop⟩ := push_with_extension (push_propagate v3 count)
-  obtain ⟨e5, v5, hrep⟩ := push_with_extension (push_replicate v4 width hprop)
-  obtain ⟨e6, v6, hscw⟩ := push_with_extension <|
+  dag_push e1 v1 hsrcs := push_pi hV (.broadcastSources count k width) _
+    (AugFamily.member_broadcastSources_eq count k width)
+  dag_push e2 v2 hlnks :=
+    push_pi v1 (.broadcastLinks count k width) _ (AugFamily.member_broadcastLinks_eq count k width)
+  dag_push e3 v3 happ1 := push_append v2 (e2.has v1.1 hsrcs) hlnks
+  dag_push e4 v4 hprop := push_propagate v3 count
+  dag_push e5 v5 hrep := push_replicate v4 width hprop
+  dag_push e6 v6 hscw :=
     push_wire v5 (scansWireExpr count width width) _ (eval_scansWireExpr count width)
-  obtain ⟨e7, v7, hscans⟩ := push_with_extension (push_comp v6 hscw (e6.has v5.1 hrep))
-  obtain ⟨e8, v8, hvals⟩ :=
-    push_with_extension (push_comp v7 ((chain_ext [e4, e5, e6, e7]).has v3.1 happ1) hscans)
-  obtain ⟨e9, v9, hidn⟩ := push_with_extension (push_id v8 (count * (k + 1 + width)))
-  obtain ⟨e10, v10, happ2⟩ := push_with_extension (push_append v9 hidn (e9.has v8.1 hvals))
-  obtain ⟨e11, v11, houtw⟩ := push_with_extension <|
-    push_wire v10 (broadcastOutputExpr count (k + 1) width) _
-      (eval_broadcastOutputExpr count (k + 1) width)
-  obtain ⟨e12, v12, hres⟩ := push_with_extension (push_comp v11 (e11.has v10.1 happ2) houtw)
+  dag_push e7 v7 hscans := push_comp v6 hscw (e6.has v5.1 hrep)
+  dag_push e8 v8 hvals := push_comp v7 ((chain_ext [e4, e5, e6, e7]).has v3.1 happ1) hscans
+  dag_push e9 v9 hidn := push_id v8 (count * (k + 1 + width))
+  dag_push e10 v10 happ2 := push_append v9 hidn (e9.has v8.1 hvals)
+  dag_push e11 v11 houtw := push_wire v10 (broadcastOutputExpr count (k + 1) width) _
+    (eval_broadcastOutputExpr count (k + 1) width)
+  dag_push e12 v12 hres := push_comp v11 (e11.has v10.1 happ2) houtw
   exact ⟨chain_ext [e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12], v12, hres,
     by simp only [push_length]⟩
 
@@ -745,19 +719,19 @@ theorem buildRouteValues_spec {s : DagState} (hV : s.Valid) (k d width : ℕ) :
         d width) ∧
       res.1.nodes.length = s.nodes.length + 23 + 68 * d := by
   dsimp only [buildRouteValues]
-  set h := k + 1; set n := arity d; set tr := sortTraceSize d * 2
+  set h := k + 1
+  set n := arity d
+  set tr := sortTraceSize d * 2
   set key := routeValuesCircuit.matchingSelector (Fin.castSucc : Fin k → Fin h) (Fin.last k) width
   obtain ⟨e1, v1, hst, hlen1⟩ := buildSortTrace_spec hV key d
   obtain ⟨e2, v2, hbc, hlen2⟩ := buildBroadcast_spec v1 n k width
-  obtain ⟨e3, v3, haw⟩ := push_with_extension <|
-    push_wire v2 (answerWiringExpr h width) _ (eval_answerWiringExpr n h width)
-  obtain ⟨e4, v4, hans⟩ := push_with_extension (push_comp v3 (e3.has v2.1 hbc) haw)
-  obtain ⟨e5, v5, hidn⟩ := push_with_extension (push_id v4 tr)
-  obtain ⟨e6, v6, hpar⟩ := push_with_extension (push_parallel v5 hidn (e5.has v4.1 hans))
-  obtain ⟨e7, v7, hmid⟩ :=
-    push_with_extension (push_comp v6 ((chain_ext [e2, e3, e4, e5, e6]).has v1.1 hst) hpar)
+  dag_push e3 v3 haw := push_wire v2 (answerWiringExpr h width) _ (eval_answerWiringExpr n h width)
+  dag_push e4 v4 hans := push_comp v3 (e3.has v2.1 hbc) haw
+  dag_push e5 v5 hidn := push_id v4 tr
+  dag_push e6 v6 hpar := push_parallel v5 hidn (e5.has v4.1 hans)
+  dag_push e7 v7 hmid := push_comp v6 ((chain_ext [e2, e3, e4, e5, e6]).has v1.1 hst) hpar
   obtain ⟨e8, v8, hus, hlen8⟩ := buildUnsort_spec v7 width d
-  obtain ⟨e9, v9, hres⟩ := push_with_extension (push_comp v8 (e8.has v7.1 hmid) hus)
+  dag_push e9 v9 hres := push_comp v8 (e8.has v7.1 hmid) hus
   exact ⟨chain_ext [e1, e2, e3, e4, e5, e6, e7, e8, e9], v9,
     by simpa only [routeValuesCircuit, routeValuesCircuit.answerWiring] using hres,
     by rw [push_length, hlen8]; simp only [push_length, hlen2, hlen1]; omega⟩
@@ -782,20 +756,21 @@ theorem buildCompactLookup_spec {r : ℕ} {s : DagState} (hV : s.Valid) (w ticks
       res.1.nodes.length = s.nodes.length + 27 +
         68 * batchLookupCircuit.depth ticks (pcBits p.length) := by
   dsimp only [buildCompactLookup]
-  set k := pcBits p.length; set v := 5 + (w + (w + w)); set d := batchLookupCircuit.depth ticks k
+  set k := pcBits p.length
+  set v := 5 + (w + (w + w))
+  set d := batchLookupCircuit.depth ticks k
   have hpad := batchLookupCircuit.add_padding_eq_arity ticks k
-  obtain ⟨e1, v1, hsub⟩ := push_with_extension <|
+  dag_push e1 v1 hsub :=
     push_subst hV (compactLookupSubstExpr w ticks p) _ (eval_compactLookupSubstExpr w ticks p)
   obtain ⟨e2, v2, hrt, hlen2⟩ := buildRouteValues_spec v1 k d v
-  obtain ⟨e3, v3, hinner⟩ := push_with_extension (push_comp v2 (e2.has v1.1 hsub) hrt)
-  obtain ⟨e4, v4, houtw⟩ := push_with_extension <|
-    push_wire v3 idE (fun i : Fin (ticks * v) =>
-        let jb := finProdFinEquiv.symm i
-        finProdFinEquiv (batchOrCircuit.requestIndex hpad jb.1, jb.2))
-      (fun i => by
-        obtain ⟨⟨req, b⟩, rfl⟩ := finProdFinEquiv.surjective i
-        simp [batchOrCircuit.requestIndex, finProdFinEquiv_apply_val])
-  obtain ⟨e5, v5, hres⟩ := push_with_extension (push_comp v4 (e4.has v3.1 hinner) houtw)
+  dag_push e3 v3 hinner := push_comp v2 (e2.has v1.1 hsub) hrt
+  dag_push e4 v4 houtw := push_wire v3 idE (fun i : Fin (ticks * v) =>
+      let jb := finProdFinEquiv.symm i
+      finProdFinEquiv (batchOrCircuit.requestIndex hpad jb.1, jb.2))
+    fun i => by
+      obtain ⟨⟨req, b⟩, rfl⟩ := finProdFinEquiv.surjective i
+      simp [batchOrCircuit.requestIndex, finProdFinEquiv_apply_val]
+  dag_push e5 v5 hres := push_comp v4 (e4.has v3.1 hinner) houtw
   refine ⟨chain_ext [e1, e2, e3, e4, e5], v5, ?_,
     by rw [push_length, push_length, push_length, hlen2, push_length]; omega⟩
   rw [compactLookup_eq_bits]
