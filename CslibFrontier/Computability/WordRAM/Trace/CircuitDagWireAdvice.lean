@@ -106,8 +106,7 @@ private theorem eval_recordExpr (d a w : ℕ) (j : Fin (BitonicSort.arity d *
     · rw [Fin.val_castAdd, SubstExpr.eval_cond_of_lt s.isLt, Fin.append_left,
         SubstExpr.eval_inp, eval_digits_add_mul (by omega)]
       simp only [eval_affine, Sum.map_inl, finProdFinEquiv_apply_val, Fin.val_succ,
-        Fin.val_castAdd, hI]
-      congr 1
+        Fin.val_castAdd, hI, Sum.inl.injEq]
       ring
     · rw [Fin.val_natAdd, SubstExpr.eval_cond_add (by omega),
         SubstExpr.eval_cond_of_lt s.isLt, Fin.append_right, SubstExpr.eval_bit,
@@ -120,8 +119,7 @@ private theorem eval_recordExpr (d a w : ℕ) (j : Fin (BitonicSort.arity d *
   refine Fin.cases ?_ (fun k => ?_) k
   · rw [Fin.val_zero, SubstExpr.eval_cond_of_lt (by omega), Fin.cons_zero,
       SubstExpr.eval_inp, eval_digits_add_mul (by omega)]
-    simp only [eval_affine, Sum.map_inl, finProdFinEquiv_apply_val, Fin.val_zero, hI]
-    congr 1
+    simp only [eval_affine, Sum.map_inl, finProdFinEquiv_apply_val, Fin.val_zero, hI, Sum.inl.injEq]
     ring
   rw [Fin.val_succ, show (k : ℕ) + 1 + (a + d + (a + (w + w) + 1)) * i =
     1 + k + (a + d + (a + (w + w) + 1)) * i by ring, SubstExpr.eval_cond_add (by omega),
@@ -130,16 +128,14 @@ private theorem eval_recordExpr (d a w : ℕ) (j : Fin (BitonicSort.arity d *
   · rw [Fin.val_castAdd, SubstExpr.eval_cond_of_lt s.isLt, Fin.append_left,
       SubstExpr.eval_inp, eval_digits_add_mul (by omega)]
     simp only [eval_affine, Sum.map_inl, finProdFinEquiv_apply_val, Fin.val_succ,
-      Fin.val_castAdd, hI]
-    congr 1
+      Fin.val_castAdd, hI, Sum.inl.injEq]
     ring
   rw [Fin.val_natAdd, SubstExpr.eval_cond_add (by omega), Fin.append_right]
   refine Fin.addCases (fun s => ?_) (fun s => ?_) t
   · rw [Fin.val_castAdd, SubstExpr.eval_cond_of_lt s.isLt, Fin.append_left,
       SubstExpr.eval_inp, eval_digits_add_mul (by omega)]
     simp only [eval_affine, Sum.map_inl, finProdFinEquiv_apply_val, Fin.val_succ,
-      Fin.val_natAdd, hI]
-    congr 1
+      Fin.val_natAdd, hI, Sum.inl.injEq]
     ring
   · rw [Fin.val_natAdd, SubstExpr.eval_cond_add (by omega), Fin.append_right]
     rfl
