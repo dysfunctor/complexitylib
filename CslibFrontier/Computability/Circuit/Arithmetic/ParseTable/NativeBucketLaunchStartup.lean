@@ -267,21 +267,6 @@ local notation "Fetch" => ProgramTape.backend (instructionArea h low 115 k w Cli
 local notation "Keys" => bucketGeometryScalars h low t k w (List.length advice)
   (Fin.val (Prod.snd v)) (Chronological.Layout.edge L) (List.length Program)
 
-private theorem geometryRows_eq :
-    Keys ∘ rowGeometrySources =
-      (BucketLaunch.pair (Chronological.initial L 0 (fun _ => 0))
-        (Geometry.arguments 115 k w (fun _ => 0))).regs := by
-  funext i
-  fin_cases i <;> simp [rowGeometrySources, bucketGeometryScalars, Chronological.initial,
-    Chronological.physical, Geometry.arguments, RelayScan.physical, Bool.toNat, Clock.literals,
-    Fin.append, BucketLaunch.pair, Fin.addCases]
-
-private theorem geometryHeader_eq :
-    Keys ∘ headerSources = (Chronological.Header.initial 0 k (fun _ => 0)).regs := by
-  funext i
-  fin_cases i <;> simp [headerSources, bucketGeometryScalars, Chronological.Header.initial,
-    PackedFieldScan.initial, BucketLaunch.pair, Fin.append, Fin.addCases]
-
 private theorem geometryOperand_eq :
     Keys ∘ operandSources = (Operand.Fetched.initialWith Fetch 0 115 k w (fun _ => 0)).regs := by
   funext i
@@ -290,24 +275,6 @@ private theorem geometryOperand_eq :
       Operand.initial, Fetch.FromRow.initialWith, ProgramTape.backend, Backend.initial,
       instructionArea, Clock.bucketAdvice_length, PackedFieldScan.initial, BucketLaunch.pair,
       Data.set, Fin.append, Fin.addCases]
-
-private theorem geometrySlot_eq :
-    Keys ∘ slotSources = (Operand.Slot.initial w 0 (fun _ => 0)).regs := by
-  funext i
-  fin_cases i <;> simp [slotSources, bucketGeometryScalars, Operand.Slot.initial,
-    PackedFieldScan.initial, BucketLaunch.pair, Fin.append, Fin.addCases]
-
-private theorem geometryAction_eq :
-    Keys ∘ actionSources = (Action.Clocked.initial 0 0 ⟨0, 0, 0, 0⟩ 0 0 false 0
-      (fun _ => 0)).regs := by
-  funext i
-  fin_cases i <;> rfl
-
-private theorem geometryArithmetic_eq :
-    Keys ∘ arithmeticSources =
-      (Arithmetic.Clocked.initial w 0 0 0 0 0 (fun _ => 0)).regs := by
-  funext i
-  fin_cases i <;> rfl
 
 -- Reduce the nested geometry, fetch, and arithmetic register images in one comparison.
 /-- The column and event checks share these exact first 195 chronological words. -/
@@ -318,11 +285,21 @@ theorem bucketGeometryScalars_exact :
     (Fin.append (Fin.append headerSources (Fin.append operandSources
       (Fin.append operandSources (Fin.append operandSources slotSources))))
       (Fin.append actionSources arithmeticSources)) = _
-  simp only [append_comp, geometryRows_eq, geometryHeader_eq, geometryOperand_eq,
-    geometrySlot_eq, geometryAction_eq, geometryArithmetic_eq, Geometry.selectInputWith,
-    Geometry.initialWith, Prepare.initialWith, Prepare.gatherInputWith, Prepare.gathered,
-    Datapath.Install.template, Datapath.initial, pair_regs]
-  rfl
+  simp only [append_comp, geometryOperand_eq, Geometry.selectInputWith, Geometry.initialWith,
+    Prepare.initialWith, Prepare.gatherInputWith, Prepare.gathered, Datapath.Install.template,
+    Datapath.initial, pair_regs]
+  refine congrArg₂ Fin.append ?_ (congrArg₂ Fin.append (congrArg₂ Fin.append ?_
+    (congrArg₂ Fin.append rfl (congrArg₂ Fin.append rfl (congrArg₂ Fin.append rfl ?_))))
+    (congrArg₂ Fin.append ?_ ?_))
+  all_goals funext i
+  · fin_cases i <;> simp [rowGeometrySources, bucketGeometryScalars, Chronological.initial,
+      Chronological.physical, Geometry.arguments, RelayScan.physical, Bool.toNat, Clock.literals,
+      Fin.append, Fin.addCases]
+  · fin_cases i <;> simp [headerSources, bucketGeometryScalars, Chronological.Header.initial,
+      PackedFieldScan.initial, BucketLaunch.pair, Fin.append, Fin.addCases]
+  · fin_cases i <;> simp [slotSources, bucketGeometryScalars, Operand.Slot.initial,
+      PackedFieldScan.initial, BucketLaunch.pair, Fin.append, Fin.addCases]
+  all_goals fin_cases i <;> rfl
 
 open WordRAM.RegisterTrace.Compiler.RowAdjacency
 
