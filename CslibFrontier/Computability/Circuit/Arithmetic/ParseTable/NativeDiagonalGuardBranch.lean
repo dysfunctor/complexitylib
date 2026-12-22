@@ -84,8 +84,7 @@ private theorem r_le_lanes : X.r ≤ X.lanes := by
 
 private theorem cell_lt {a b i j : ℕ} (hi : i < a) (hj : j < b) :
     i * b + j < a * b :=
-  (Nat.add_lt_add_left hj _).trans_le
-    (Nat.succ_mul i b ▸ Nat.mul_le_mul_right b (Nat.succ_le_of_lt hi))
+  Nat.mul_comm b i ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hj
 
 /-- Read the gather tables at the chosen layout directly from the static region.
 Only the directory, payload, and claims depend on the guessed bits. -/

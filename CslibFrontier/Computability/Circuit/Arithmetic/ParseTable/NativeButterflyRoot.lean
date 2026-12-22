@@ -61,9 +61,8 @@ def code : Code .exact 17 := .loop (.lt ix count) visit
   ⟨![0, h * d * 2 ^ h, 2 ^ h, d, h, wb, rb, port, 1, 2, 0, 0, 0, 0, 0, 0, 0], mem⟩
 
 private theorem row_lt {a b n m : ℕ} (ha : a < n) (hb : b < m) :
-    b + m * a < n * m := by
-  rw [Nat.add_comm]
-  simpa only [Nat.mul_comm m] using Nat.mul_add_lt_mul_of_lt_of_lt ha hb
+    b + m * a < n * m :=
+  (Nat.add_mul_lt_mul_of_lt_of_lt hb ha).trans_eq (Nat.mul_comm m n)
 
 /-- Write all dense arrays from public scalars in time linear in the padded arc count. -/
 theorem exec {h d w : ℕ} (hh : 2 ≤ h) (hd : 0 < d) (port wb rb : ℕ) (mem : ℕ → ℕ)
