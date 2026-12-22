@@ -135,10 +135,9 @@ private theorem circuit_arity_add_outputs {a o : ℕ}
     (C : Cslib.Circuits.Circuit signature a o) :
     (C.code.1.map (fun g => g.2.length)).sum + C.code.2.length =
       (PairSweep.orderedConsumers C).length := by
-  unfold PairSweep.orderedConsumers PairSweep.gateConsumers
   simp only [Cslib.Circuits.Circuit.code, Cslib.Circuits.Program.code_eq_ofFn_lines,
     Cslib.Circuits.Line.code, List.length_append, List.length_flatMap, List.length_ofFn,
-    List.map_ofFn, Function.comp_def]
+    List.map_ofFn, Function.comp_def, PairSweep.orderedConsumers, PairSweep.gateConsumers]
   congr 1
   rw [List.ofFn_eq_map]
 
@@ -421,9 +420,8 @@ private theorem recordSlots_getElem? {α : Type} (k : Kind) (p : Fin 3 → α) (
       some (if f = 0 then true
             else if f ≤ 8 then k.mask.testBit (f - 1)
             else false) := by
-  unfold recordSlots
-  simp only [List.map_cons, List.map_append, List.map_ofFn, Sum.elim_inl, id_eq, Function.comp_def,
-    Sum.elim_inr]
+  simp only [recordSlots, List.map_cons, List.map_append, List.map_ofFn, Sum.elim_inl, id_eq,
+    Function.comp_def, Sum.elim_inr]
   cases f with
   | zero => simp
   | succ f' =>

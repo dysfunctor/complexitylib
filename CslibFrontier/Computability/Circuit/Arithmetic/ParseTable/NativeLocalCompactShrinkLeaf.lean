@@ -394,9 +394,8 @@ theorem emitShrinkPrivRegs_prefix :
 theorem emitShrinkPrivRegs_length :
     (step.emitShrinkPrivRegs res power v privOrder inReg payReg fiberWReg prog).prog.length =
       prog.length + shrinkPrivRegCount pc := by
-  unfold emitShrinkPrivRegs shrinkPrivRegCount
-  simp only [emitFinRegs_length, emitReg, List.length_append, List.length_singleton,
-    step.emitMotifBatch_length]; ring
+  simp only [emitShrinkPrivRegs, shrinkPrivRegCount, emitFinRegs_length, emitReg,
+    List.length_append, List.length_singleton, step.emitMotifBatch_length]; ring
 
 theorem emitShrinkPrivRegs_bounded {M L B_bits : ℕ}
     (hp : ∀ g ∈ prog, g.Bounded M L B_bits)
