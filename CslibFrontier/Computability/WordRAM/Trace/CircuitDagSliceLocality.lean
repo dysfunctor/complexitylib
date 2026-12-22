@@ -1795,34 +1795,6 @@ private theorem adviceSliceRange_eq (weight : DagCache → ℕ → ℕ) (off : D
   obtain ⟨hroot, hchildren⟩ := sortTrace_eq_of_subst_diff h₁.2.2.1 h₁.2.2.2.2.2 h₂.2.2.2.2.2
   unfold adviceSliceRange; dsimp only; rw [h₁.2.2.2.1, hroot, hchildren]
 
-/-- `adviceGateSliceRange` is invariant across slices (hence can be computed on the empty slice). -/
-theorem adviceGateSliceRange_eq
-    (adviceLen base₁ base₂ : ℕ) (addrs₁ vals₁ addrs₂ vals₂ : List ℕ) (gLo cnt : ℕ) :
-    let D₁ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base₁ addrs₁ vals₁
-    let D₂ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base₂ addrs₂ vals₂
-    let subIdx := augmentedDagAdviceSubIdx t p
-    adviceGateSliceRange D₁ D₁.cache subIdx adviceLen t gLo cnt =
-      adviceGateSliceRange D₂ D₂.cache subIdx adviceLen t gLo cnt :=
-  adviceSliceRange_eq emit addr sel cmp family alu w n t p pc dst
-    DagCache.size (fun K => K.size (augmentedDagAdviceSubIdx t p - 3) + 2) 1
-    adviceLen base₁ base₂ addrs₁ vals₁ addrs₂ vals₂ gLo cnt
-
-/-- `adviceLinkSliceRange` is invariant across slices (hence can be computed on the empty slice). -/
-theorem adviceLinkSliceRange_eq
-    (adviceLen base₁ base₂ : ℕ) (addrs₁ vals₁ addrs₂ vals₂ : List ℕ) (kLo cnt : ℕ) :
-    let D₁ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base₁ addrs₁ vals₁
-    let D₂ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base₂ addrs₂ vals₂
-    let subIdx := augmentedDagAdviceSubIdx t p
-    adviceLinkSliceRange D₁ D₁.cache subIdx adviceLen t kLo cnt =
-      adviceLinkSliceRange D₂ D₂.cache subIdx adviceLen t kLo cnt :=
-  adviceSliceRange_eq emit addr sel cmp family alu w n t p pc dst
-    DagCache.arity (fun K => K.arity (augmentedDagAdviceSubIdx t p - 3)) 2
-    adviceLen base₁ base₂ addrs₁ vals₁ addrs₂ vals₂ kLo cnt
-
 /-- The advice slice computed by `adviceGateSliceRange` has length at most `2 * cnt + 2`. -/
 theorem adviceGateSliceRange_len_le
     (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
@@ -1883,9 +1855,9 @@ theorem augmentedDagSlice_gateDesc_eq
   · have hgIn1 : S_orig + 2 ≤ g := by omega
     have hgIn2 : g - (S_orig + 2) < D₁.cache.size st := by omega
     have hrangeEq : range = adviceGateSliceRange D₁ D₁.cache subIdx adviceLen t gLo cnt := by
-      have h := adviceGateSliceRange_eq emit addr sel cmp family alu w n t p pc dst adviceLen 0
-        range.1 [] [] ((addrsFull.drop range.1).take range.2) ((valsFull.drop range.1).take range.2)
-        gLo cnt
+      have h := adviceSliceRange_eq emit addr sel cmp family alu w n t p pc dst DagCache.size
+        (fun K => K.size (subIdx - 3) + 2) 1 adviceLen 0 range.1 [] []
+        ((addrsFull.drop range.1).take range.2) ((valsFull.drop range.1).take range.2) gLo cnt
       dsimp only at h
       rwa [hD0eq, hD₁eq] at h
     have hEq := h.gate_in (g - (S_orig + 2)) hgIn2 ?_
@@ -2014,9 +1986,9 @@ theorem augmentedDagSlice_pairWordsWith_eq
   set L₁ := argWires (D₁.code D₁.root) ++ (D₁.code D₁.root).2
   set L₂ := argWires (D₂.code D₂.root) ++ (D₂.code D₂.root).2
   have hrangeEq : range = adviceLinkSliceRange D₁ D₁.cache subIdx adviceLen t kLo cnt := by
-    have h := adviceLinkSliceRange_eq emit addr sel cmp family alu w n t p pc dst adviceLen 0
-      range.1 [] [] ((addrsFull.drop range.1).take range.2) ((valsFull.drop range.1).take range.2)
-      kLo cnt
+    have h := adviceSliceRange_eq emit addr sel cmp family alu w n t p pc dst DagCache.arity
+      (fun K => K.arity (subIdx - 3)) 2 adviceLen 0 range.1 [] []
+      ((addrsFull.drop range.1).take range.2) ((valsFull.drop range.1).take range.2) kLo cnt
     dsimp only at h
     rwa [hD0eq, hD₁eq] at h
   set kLo' := kLo - A_orig
