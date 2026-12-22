@@ -309,14 +309,7 @@ private theorem branchSome_exec {w cfg0 out0 inp0 sNum pref winBuf0 dCur laneBas
   all_goals
     intro i
     wram_simp [Data.comap_mem]
-    first
-    | exact hCfgMem i
-    | exact hArgMem i
-    | exact hGateMem i
-    | exact hPrefMem i
-    | exact hValsL i
-    | exact hValsG i
-    | exact hQuery i
+    solve_by_elim
 
 private theorem body_exec {w cfg0 out0 inp0 tCur remN sNum pref winBuf0 dCur cursor laneBase : ℕ}
     {cfg : WindowCfg} {argTbl gateTbl : List (ℕ × ℕ)} {prefBits : List Bool}
@@ -460,10 +453,9 @@ theorem exec {w cfg0 out0 inp0 tbl0 pref r winBuf0 dst0 : ℕ}
       simp only [done, List.take_succ_eq_append_getElem hk, List.flatMap_append,
         List.flatMap_singleton, List.append_assoc]
     have hlenLe : (done k).length + (encode wps[k]).length ≤ (eLocalJobLane ⟨sh, wps⟩).length := by
-      rw [← List.length_append, ← hdone, hLaneEq, List.length_append, List.length_append]
-      have hsub := congrArg (List.length ∘ List.flatMap encode) (List.take_append_drop (k + 1) wps)
-      simp only [Function.comp_def, List.flatMap_append, List.length_append] at hsub
-      omega
+      rw [← List.length_append, ← hdone, hLaneEq, ← List.take_append_drop (k + 1) wps,
+        List.flatMap_append, ← List.append_assoc]
+      exact (List.prefix_append _ _).length_le
     have hFitT : Fits w (tbl0 + 2 * k + 2) := hFitTbl.of_le (by omega)
     have hFitD : Fits w (dst0 + (done k).length + (encode wps[k]).length) :=
       hFitDst.of_le (by omega)
@@ -1608,13 +1600,6 @@ private theorem sum_range_take_succ (f : ℕ → ℕ) {k n : ℕ} (hk : k < n) :
   simp only [List.take_succ_eq_append_getElem (show k < (List.range n).length by simp [hk]),
     List.getElem_range, List.map_append, List.map_singleton, List.sum_append, List.sum_singleton]
 
-private theorem sum_range_take_le (f : ℕ → ℕ) (k n : ℕ) :
-    (((List.range n).take k).map f).sum ≤ ((List.range n).map f).sum := by
-  have h : (((List.range n).take k).map f).sum + (((List.range n).drop k).map f).sum =
-      ((List.range n).map f).sum := by
-    rw [← List.sum_append, ← List.map_append, List.take_append_drop]
-  omega
-
 private theorem sum_range_drop_eq (f : ℕ → ℕ) {k n : ℕ} (hk : k < n) :
     (((List.range n).drop k).map f).sum = f k + (((List.range n).drop (k + 1)).map f).sum := by
   rw [List.drop_eq_getElem_cons (show k < (List.range n).length by simp [hk]),
@@ -1686,7 +1671,8 @@ private theorem outerBody_exec {mem0 : ℕ → ℕ}
       simpa only [arF, slotArena, dite_eq_left hk, s0, job] using sum_range_take_succ arF hk
     have hFitJob : Fits w (arCur + arDone (v sCur) + jobArena (job s0)) :=
       hFitAr.of_le ((Nat.add_assoc arCur _ _).symm ▸ Nat.add_le_add_left
-        (hArStep.symm.le.trans (sum_range_take_le arF (v sCur + 1) gcfg.twoPowR)) arCur)
+        (hArStep.symm.le.trans (((List.take_sublist _ _).map arF).sum_le_sum
+          fun _ _ => Nat.zero_le _)) arCur)
     wram_call (innerBody_exec spec b s0 (arCur := arCur + arDone (v sCur)) ..) framed
       [idx0, jobRec, jobIdx, hH, hB, hcr, hi, ha, hO, hs0Val, hFitJob]
       with v1 m1 ⟨hs1, hcr1, hi1, ha1, hst0, hfr1⟩
@@ -1784,7 +1770,8 @@ theorem exec
         spec.twoPow baseObjs haloEntries recvEntries wps claims dirBits payBits x.mem b0)).sum :=
       (sum_range_take_succ rowAr hk).trans (by rw [hRowAr])
     have hArLe : arDone (k + 1) ≤ totalArena gcfg spec.twoPow baseObjs haloEntries recvEntries
-        wps claims dirBits payBits x.mem := sum_range_take_le rowAr (k + 1) gcfg.outB
+        wps claims dirBits payBits x.mem :=
+      ((List.take_sublist _ _).map rowAr).sum_le_sum fun _ _ => Nat.zero_le _
     have hFitRow : Fits w (gcfg.arenaBase + arDone k + ((List.range gcfg.twoPowR).map
         (slotArena gcfg spec.twoPow baseObjs haloEntries recvEntries wps claims
           dirBits payBits x.mem b0)).sum) := hFitEnd.of_le (by omega)
