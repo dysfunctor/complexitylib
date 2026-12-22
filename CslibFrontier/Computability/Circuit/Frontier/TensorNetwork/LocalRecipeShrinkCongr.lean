@@ -153,12 +153,10 @@ theorem mapSpec_eq_mapSpecOf (copies : ℕ) (z : Demand → Fin (S.resolution + 
       S.resolution S.power = copies)
     (hz : grid.direction m.motif = z) (hpay : ∀ e, ((grid.choice m.motif).val e).val = pay e) :
     step.mapSpec N term S grid v O bank m = step.mapSpecOf S v O m copies z pay idx := by
-  have ht := step.table_mapSpec_eq_catalog S v O m N term grid idx hidx bank
   subst hcopies hz
   obtain rfl : (fun e => ((grid.choice m.motif).val e).val) = pay := funext hpay
   change MapSpec.mk _ _ _ _ _ _ _ _ _ (step.mapSpec N term S grid v O bank m).table = _
-  rw [ht]
-  rfl
+  exact congrArg _ (step.table_mapSpec_eq_catalog S v O m N term grid idx hidx bank)
 
 end MapSpec
 

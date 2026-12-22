@@ -174,10 +174,8 @@ include hidx in
 theorem mapSpec_eq_refreshMapSpecOf :
     mapSpec L N ports hn nl slots v term O bank =
       refreshMapSpecOf v O (term.template (here).1) idx := by
-  have ht := table_mapSpec_eq_refreshCatalog L N ports hn nl slots v term O idx hidx bank
   change CopyMapSpec.mk _ _ _ _ _ _ _ _ (mapSpec L N ports hn nl slots v term O bank).table = _
-  rw [ht]
-  rfl
+  exact congrArg _ (table_mapSpec_eq_refreshCatalog L N ports hn nl slots v term O idx hidx bank)
 
 end Table
 
