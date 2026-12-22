@@ -100,45 +100,23 @@ private theorem eval_recordExpr (d a w : ℕ) (j : Fin (BitonicSort.arity d *
     Function.comp_apply, Probe.rowSources, Probe.rowFields, finProdFinEquiv_apply_val, recordExpr]
   have hI : ((BitonicSort.finArityEquiv d i : Fin (2 ^ d)) : ℕ) = i := rfl
   have hlt : (i : ℕ) < 2 ^ d := hI ▸ (BitonicSort.finArityEquiv d i).isLt
-  refine Fin.addCases (fun k => ?_) (fun k => ?_) k
-  · rw [Fin.val_castAdd, Fin.append_left]
-    refine Fin.addCases (fun s => ?_) (fun s => ?_) k
-    · rw [Fin.val_castAdd, SubstExpr.eval_cond_of_lt s.isLt, Fin.append_left,
-        SubstExpr.eval_inp, eval_digits_add_mul (by omega)]
-      simp only [eval_affine, Sum.map_inl, finProdFinEquiv_apply_val, Fin.val_succ,
-        Fin.val_castAdd, hI, Sum.inl.injEq]
-      ring
-    · rw [Fin.val_natAdd, SubstExpr.eval_cond_add (by omega),
-        SubstExpr.eval_cond_of_lt s.isLt, Fin.append_right, SubstExpr.eval_bit,
-        eval_digits_add_mul (by omega), eval_digits_add_mul (by omega), hI]
-      simp [eval_affine, BitString.highBits_apply_testBit hlt, Fin.val_rev, Nat.sub_sub,
-        Nat.add_comm]
-  rw [Fin.val_natAdd, Fin.append_right, show a + d + (k : ℕ) + (a + d + (a + (w + w) + 1)) * i =
-    a + (d + k) + (a + d + (a + (w + w) + 1)) * i by ring, SubstExpr.eval_cond_add (by omega),
-    SubstExpr.eval_cond_add (by omega)]
-  refine Fin.cases ?_ (fun k => ?_) k
-  · rw [Fin.val_zero, SubstExpr.eval_cond_of_lt (by omega), Fin.cons_zero,
-      SubstExpr.eval_inp, eval_digits_add_mul (by omega)]
-    simp only [eval_affine, Sum.map_inl, finProdFinEquiv_apply_val, Fin.val_zero, hI, Sum.inl.injEq]
-    ring
-  rw [Fin.val_succ, show (k : ℕ) + 1 + (a + d + (a + (w + w) + 1)) * i =
-    1 + k + (a + d + (a + (w + w) + 1)) * i by ring, SubstExpr.eval_cond_add (by omega),
-    Fin.cons_succ]
-  refine Fin.addCases (fun s => ?_) (fun t => ?_) k
-  · rw [Fin.val_castAdd, SubstExpr.eval_cond_of_lt s.isLt, Fin.append_left,
-      SubstExpr.eval_inp, eval_digits_add_mul (by omega)]
-    simp only [eval_affine, Sum.map_inl, finProdFinEquiv_apply_val, Fin.val_succ,
-      Fin.val_castAdd, hI, Sum.inl.injEq]
-    ring
-  rw [Fin.val_natAdd, SubstExpr.eval_cond_add (by omega), Fin.append_right]
-  refine Fin.addCases (fun s => ?_) (fun s => ?_) t
-  · rw [Fin.val_castAdd, SubstExpr.eval_cond_of_lt s.isLt, Fin.append_left,
-      SubstExpr.eval_inp, eval_digits_add_mul (by omega)]
-    simp only [eval_affine, Sum.map_inl, finProdFinEquiv_apply_val, Fin.val_succ,
-      Fin.val_natAdd, hI, Sum.inl.injEq]
-    ring
-  · rw [Fin.val_natAdd, SubstExpr.eval_cond_add (by omega), Fin.append_right]
-    rfl
+  -- Split into the six fields of a record; all but the row number copy a raw pin or a constant.
+  refine Fin.addCases (fun k => Fin.addCases (fun s => ?_) (fun s => ?bit) k)
+    (fun k => Fin.cases ?_ (fun k => Fin.addCases (fun s => ?_)
+      (fun k => Fin.addCases (fun s => ?_) (fun s => ?_) k) k) k) k
+  case bit =>
+    rw [Fin.val_castAdd, Fin.append_left, Fin.val_natAdd, SubstExpr.eval_cond_add (by omega),
+      SubstExpr.eval_cond_of_lt s.isLt, Fin.append_right, SubstExpr.eval_bit,
+      eval_digits_add_mul (by omega), eval_digits_add_mul (by omega), hI]
+    simp [eval_affine, BitString.highBits_apply_testBit hlt, Fin.val_rev, Nat.sub_sub,
+      Nat.add_comm]
+  all_goals
+    simp (disch := omega) only [SubstExpr.eval_cond_add_mul, ite_eq_left, ite_eq_right,
+      Fin.val_castAdd, Fin.val_natAdd, Fin.val_succ, Fin.val_zero, Fin.append_left,
+      Fin.append_right, Fin.cons_zero, Fin.cons_succ, SubstExpr.eval_inp, SubstExpr.eval_const,
+      eval_digits_add_mul, eval_affine, Sum.map_inl, Sum.map_inr, id_eq,
+      finProdFinEquiv_apply_val, Probe.rawWidth, hI, Sum.inl.injEq]
+  all_goals omega
 
 private theorem probeBits_blank {a w : ℕ} (b : Fin ((a + w) + 1)) :
     Probe.probeBits (a := a) (w := w) false 0 0 b = false := by
