@@ -1227,9 +1227,8 @@ private theorem wEvalStep_ok (toks : List WireTok) {C V P B : ℕ}
   set M := (encList eWireTok toks).length + 4
   stack_ok_step h, wEvalStep toks, wEvalCmdOk, (fun _ h => h.trans (Nat.le_add_right ..))
   intro cmd rest vs hcmd hC hV hrest hvs hvs' _ push
-  cases cmd with
+  cases cmd with simp only [wEvalCmdOk] at hcmd
   | eval pos j =>
-    simp only [wEvalCmdOk] at hcmd
     simp only [wEvalStep]
     cases htok : toks[pos]? with
     | none => exact push 0 (by simp)
@@ -1253,7 +1252,6 @@ private theorem wEvalStep_ok (toks : List WireTok) {C V P B : ℕ}
       | comp fSz =>
         push_cmds [_, _] : wEvalCmdOk by exact ⟨⟨by omega, by omega⟩, by omega⟩
   | apply pos =>
-    simp only [wEvalCmdOk] at hcmd
     exact StackBounds.applyTop (WEvalCmd.eval pos)
       (fun l => wEvalStep toks (.apply pos :: rest, l)) hC (Nat.le_add_right ..) hV
       hrest hvs hvs' fun v hv => ⟨by omega, by omega⟩
@@ -1541,9 +1539,8 @@ private theorem wRangeStep_ok (toks : List WireTok) {C V P B : ℕ}
   set M := (encList eWireTok toks).length + 6
   stack_ok_step h, wRangeStep toks, wRangeCmdOk, (fun _ h => h.trans (Nat.le_add_right ..))
   intro cmd rest vs hcmd hC hV hrest hvs hvs' _ push
-  cases cmd with
+  cases cmd with simp only [wRangeCmdOk] at hcmd
   | eval pos j =>
-    simp only [wRangeCmdOk] at hcmd
     simp only [wRangeStep]
     cases htok : toks[pos]? with
     | none => exact push 0 (by simp)
@@ -1567,7 +1564,6 @@ private theorem wRangeStep_ok (toks : List WireTok) {C V P B : ℕ}
       | comp fSz =>
         push_cmds [_, _] : wRangeCmdOk by exact ⟨⟨by omega, by omega⟩, by omega⟩
   | apply pos =>
-    simp only [wRangeCmdOk] at hcmd
     exact StackBounds.applyTop (WRangeCmd.eval pos)
       (fun l => wRangeStep toks (.apply pos :: rest, l)) hC (Nat.le_add_right ..) hV
       hrest hvs hvs' fun v hv => ⟨by omega, by omega⟩
@@ -2069,9 +2065,8 @@ private theorem wCandBound.step (toks : List WireTok) (cap : ℕ) {C V P Y N : �
       (fun xs hxs => ⟨by simp, fun v hv => by
         obtain ⟨u, hu, rfl⟩ := List.mem_map.mp (List.mem_of_mem_take hv)
         exact hf u (hxs.2 u hu)⟩) hstep
-  cases cmd with
+  cases cmd with simp only [wCandCmdBound] at hcmd
   | cands pos y n =>
-    simp only [wCandCmdBound] at hcmd
     simp only [wCandStep]
     cases htok : toks[pos]? with
     | none => exact push [] (by simp)
@@ -2124,12 +2119,10 @@ private theorem wCandBound.step (toks : List WireTok) (cap : ℕ) {C V P Y N : �
         push_cmds [_, _] : wCandCmdBound by
           exact ⟨⟨by omega, by omega, by omega⟩, ⟨by omega, by omega⟩⟩
   | mapMulAdd R s =>
-    simp only [wCandCmdBound] at hcmd
     exact mapTop (.mapMulAdd R s) (· * R + s) (fun u hu => by
       have := Nat.size_mul_le u R; exact (Nat.size_add_le_max (u * R) s).trans (by omega))
       (by rintro (_ | _) <;> rfl)
   | mapAdd c =>
-    simp only [wCandCmdBound] at hcmd
     exact mapTop (.mapAdd c) (· + c) (fun u hu => (Nat.size_add_le_max u c).trans (by omega))
       (by rintro (_ | _) <;> rfl)
   | append =>
@@ -2139,7 +2132,6 @@ private theorem wCandBound.step (toks : List WireTok) (cap : ℕ) {C V P Y N : �
         ((List.mem_append.mp (List.mem_of_mem_take hv)).elim (hl.2 v) (hr.2 v)).trans
           (Nat.le_add_right ..)⟩
   | flatMap pos n =>
-    simp only [wCandCmdBound] at hcmd
     cases vs with
     | nil => exact pop
     | cons zs vs' =>

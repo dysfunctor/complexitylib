@@ -239,9 +239,8 @@ private theorem sEvalStep_ok (toks : List SubstTok) {C V P B : ℕ}
   stack_ok_step h, sEvalStep toks, sEvalCmdOk,
     (fun v hv => by cases v with | inl _ => exact hv.trans (Nat.le_add_right ..) | inr _ => trivial)
   intro cmd rest vs hcmd hC hV hrest hvs hvs' pop push
-  cases cmd with
+  cases cmd with simp only [sEvalCmdOk] at hcmd
   | eval pos j =>
-    simp only [sEvalCmdOk] at hcmd
     simp only [sEvalStep]
     cases htok : toks[pos]? with
     | none => exact push _ trivial
@@ -263,7 +262,6 @@ private theorem sEvalStep_ok (toks : List SubstTok) {C V P B : ℕ}
       | bind sSz =>
         push_cmds [_, _] : sEvalCmdOk by exact ⟨⟨by omega, by omega⟩, by omega⟩
   | bindRight pos =>
-    simp only [sEvalCmdOk] at hcmd
     rcases vs with _ | ⟨p | b, vs⟩
     · exact pop
     · rw [List.length_cons] at hV
@@ -414,9 +412,8 @@ private theorem sRangeStep_ok (toks : List SubstTok) {C V P B : ℕ}
   set M := 3 * L * (L + 6) + 6
   stack_ok_step h, sRangeStep toks, sRangeCmdOk, (fun _ h => h.trans (Nat.le_add_right ..))
   intro cmd rest vs hcmd hC hV hrest hvs hvs' pop push
-  cases cmd with
+  cases cmd with simp only [sRangeCmdOk] at hcmd
   | eval pos j =>
-    simp only [sRangeCmdOk] at hcmd
     simp only [sRangeStep]
     cases htok : toks[pos]? with
     | none => exact push 0 (by simp)
@@ -436,7 +433,6 @@ private theorem sRangeStep_ok (toks : List SubstTok) {C V P B : ℕ}
       | bind sSz =>
         push_cmds [_, _] : sRangeCmdOk by exact ⟨⟨by omega, by omega⟩, by omega⟩
   | apply pos =>
-    simp only [sRangeCmdOk] at hcmd
     exact StackBounds.applyTop (SRangeCmd.eval pos)
       (fun l => sRangeStep toks (.apply pos :: rest, l)) hC (Nat.le_add_right ..) hV
       hrest hvs hvs' fun v hv => ⟨by omega, by omega⟩
@@ -1035,9 +1031,8 @@ private theorem sCandStep_ok (toks : List SubstTok) (cap : ℕ) {C V P By Bn : �
   stack_ok_step h, sCandStep toks cap, sCandCmdOk,
     (fun _ h => ⟨h.1, fun v hv => (h.2 v hv).trans (Nat.le_add_right ..)⟩)
   intro cmd rest vs hcmd hC hV hrest hvs hvs' pop push
-  cases cmd with
+  cases cmd with simp only [sCandCmdOk] at hcmd
   | cands pos y n =>
-    simp only [sCandCmdOk] at hcmd
     simp only [sCandStep]
     cases htok : toks[pos]? with
     | none => exact push [] (by simp)
@@ -1068,7 +1063,6 @@ private theorem sCandStep_ok (toks : List SubstTok) (cap : ℕ) {C V P By Bn : �
         push_cmds [_, _] : sCandCmdOk by
           exact ⟨⟨by omega, by omega, by omega⟩, by omega, by omega⟩
   | mapAdd c =>
-    simp only [sCandCmdOk] at hcmd
     exact StackBounds.unVal (fun xs => (xs.map (· + c)).take cap)
       (fun l => sCandStep toks cap (.mapAdd c :: rest, l))
       hC (Nat.le_add_right ..) hV hrest hvs hvs' fun xs hxs => ⟨by simp, fun v hv => by
@@ -1083,7 +1077,6 @@ private theorem sCandStep_ok (toks : List SubstTok) (cap : ℕ) {C V P By Bn : �
         ((List.mem_append.mp (List.mem_of_mem_take hv)).elim (hl.2 v) (hr.2 v)).trans
           (Nat.le_add_right ..)⟩
   | flatMap pos n =>
-    simp only [sCandCmdOk] at hcmd
     cases vs with
     | nil => exact pop
     | cons zs vs' =>
