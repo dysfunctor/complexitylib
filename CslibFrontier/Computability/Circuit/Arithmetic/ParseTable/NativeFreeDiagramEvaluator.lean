@@ -185,14 +185,6 @@ end Evaluation
 
 section Butterfly
 
-theorem freeDiagram_start_bounded {w s n p links free : ℕ} (F : FreeDiagram p n links free)
-    (ν : Param (n * 2) s n →₀ ℕ)
-    (hf : Fits w (space s n (2 * n - 1) p + p * (2 * n - 1) + p +
-      6 * ((2 * n - 1) + 1) + s + 2 * n + 2)) (hq : ∀ a, Fits w (ν a)) :
-    (start w s n (2 * n - 1) p (links + free) 0
-      (freeDiagramInput (2 * n - 1) F ν)).Bounded w :=
-  diagramImage.start_bounded F.endpointSlot F.diagram.literal ν (F.endpoint_tape_le) hf hq
-
 /-- The padded butterfly physical network of the unchanged 115-register program for a
 `FreeDiagram`. -/
 noncomputable def freeCoefficientClock {w s n p links free high low degree : ℕ} {R : Type}
@@ -230,7 +222,8 @@ theorem free_coeff_cast_eq_coefficientClock {w s n p links free high low degree 
   let addr := Classical.choice PublicWiring.exists_address
   let sel := Classical.choice PublicWiring.exists_select
   have hhigh : 0 < high := (by decide : 0 < 2).trans_le hh
-  have hb := freeDiagram_start_bounded F ν hf hq
+  have hb : x.Bounded w :=
+    diagramImage.start_bounded F.endpointSlot F.diagram.literal ν F.endpoint_tape_le hf hq
   have live : clock ≤ 2 ^ (high + low) := by omega
   have hcount : (wiringPolynomial s F.word).coeff ν =
       ((∑ xs : Fin clock → BinaryChoice.Slot w, Butterfly.Memory.pathWeight high low w clock
