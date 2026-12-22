@@ -50,15 +50,8 @@ private def stepInitial (L : Chronological.Layout) (h low r k w o : ℕ) (mem : 
 private theorem stepInitial_set_offset (L : Chronological.Layout) (h low r k w old o : ℕ)
     (mem : ℕ → ℕ) :
     (stepInitial L h low r k w old mem).set 0 o = stepInitial L h low r k w o mem := by
-  have hh : (Chronological.initial L old mem).set 0 o = Chronological.initial L o mem := by
-    apply Data.ext
-    · funext i
-      refine Fin.cases ?_ (fun i => ?_) i
-      · rw [Data.set_regs_self]
-        rfl
-      · rw [Data.set_regs, Function.update_of_ne (Fin.succ_ne_zero i)]
-        rfl
-    · rfl
+  have hh : (Chronological.initial L old mem).set 0 o = Chronological.initial L o mem :=
+    Data.ext (funext fun i => by fin_cases i <;> rfl) rfl
   change (stepInitial L h low r k w old mem).set
     (Fin.castAdd 58 (Fin.castAdd 18 (0 : Fin 13))) o = _
   simp only [stepInitial, SortedMemoryLocate.initial, BucketLaunch.pair_set_left, hh]
@@ -194,11 +187,8 @@ theorem exec {h low r k w base m : ℕ} (v : Position h) (mem : ℕ → ℕ) (sc
       b.mem = template.mem ∧ b.regs stepVerdict ≤ 1 ∧ (b.regs stepVerdict = 1 ↔ accept i) := by
     let o : Offset low := ⟨i, hi'⟩
     obtain ⟨b, hb, hbm, hbb, hbv⟩ := step_exec (base := base) v o mem out inc hTime hPacket hw ho hi
-    refine ⟨b, ?_, hbm.trans hMem.symm, hbb, hbv.trans ?_⟩
-    · dsimp only [template]
-      rw [stepInitial_set_offset]
-      exact hb
-    · exact ⟨fun h _ => h, fun h => h hi'⟩
+    refine ⟨b, ?_, hbm.trans hMem.symm, hbb, hbv.trans ⟨fun h _ => h, fun h => h hi'⟩⟩
+    rwa [stepInitial_set_offset]
   obtain ⟨y, hy, hm, hbit, hv⟩ := Chronological.OffsetSweep.exec step (0 : Fin 89)
     stepVerdict accept template scratch hN (hTime.of_le (Nat.two_pow_pos _)) hStep
   refine ⟨y, hy, hm.trans hMem, hbit, hv.trans ?_⟩
