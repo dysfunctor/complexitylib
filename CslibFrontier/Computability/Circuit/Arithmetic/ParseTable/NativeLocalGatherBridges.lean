@@ -137,21 +137,6 @@ theorem buildSortTraceAux_symm {D : AugDag} {r cmpT cmpF : ℕ} :
     exact ⟨⟨_, _, hT.children, same, hl, hr⟩, ⟨_, _, hF.children, same, hl, hr⟩,
       Or.inr (hT.children.trans hF.children.symm)⟩
 
-/-- `buildTraceCheck` embeds a symmetric sort-trace root reachable via `sortTraceOfAtc`. -/
-theorem buildTraceCheck_symm {D : AugDag} {s4 : DagState} {d W : ℕ}
-    {s5 : DagState} {tcN subN atcN : ℕ} {inpA : ℕ}
-    (hr5 : s4.buildTraceCheck d (W + 1) W = (s5, tcN))
-    (hAtc : D.nodes[atcN]? = some (.comp inpA tcN subN))
-    (hIn5 : s5.InDag D) :
-    ∃ stN, sortTraceOfAtc D atcN = some stN ∧ SortTraceSymm D d stN := by
-  obtain ⟨st2, _, _, _, _, _, stN, _, _, _, _, _, _, ht3, hInSt3, -, -,
-    hxTc, hxMid, -, hxSrt, -⟩ := buildTraceCheck_sort hr5 hIn5
-  have hSym := buildSortTraceAux_symm d st2 (by
-    rw [ht3]
-    exact hInSt3)
-  rw [ht3] at hSym
-  exact ⟨stN, by simp [sortTraceOfAtc, compChild?, hAtc, hxTc, hxMid, hxSrt], hSym.1⟩
-
 section WindowTables
 
 variable (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
@@ -169,7 +154,13 @@ theorem augmentedDagSlice_sortTraceSymm
   obtain ⟨_, _, _, hr5, hAtc, hIn5⟩ :=
     augmentedDagSlice_traceCheck emit addr sel cmp family alu w n t p pc dst _hfit
       adviceLen 0 [] []
-  exact buildTraceCheck_symm hr5 hAtc hIn5
+  obtain ⟨st2, _, _, _, _, _, stN, _, _, _, _, _, _, ht3, hInSt3, -, -,
+    hxTc, hxMid, -, hxSrt, -⟩ := buildTraceCheck_sort hr5 hIn5
+  have hSym := buildSortTraceAux_symm (Nat.clog 2 (adviceLen + t)) st2 (by
+    rw [ht3]
+    exact hInSt3)
+  rw [ht3] at hSym
+  exact ⟨stN, by simp [sortTraceOfAtc, compChild?, hAtc, hxTc, hxMid, hxSrt], hSym.1⟩
 
 /-- Static `(d - 1)`-entry size table for `windowGateRange`. -/
 def windowGateTable (adviceLen : ℕ) : List (ℕ × ℕ) :=
