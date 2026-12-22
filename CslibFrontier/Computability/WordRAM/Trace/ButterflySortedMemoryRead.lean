@@ -83,10 +83,6 @@ private theorem initial_image {a w base : ℕ} (mem : ℕ → ℕ) (row : BitStr
     Nat.add_left_comm 1 a, Nat.add_left_comm 1 w, Nat.add_comm 1 j.val] using
       image (Fin.succ (Fin.natAdd a (Fin.natAdd w j)))
 
-private theorem decode_tag (b : Bool) :
-    ((BitString.equivFin 1 (fun _ : Fin 1 => b)) : ℕ) = b.toNat := by
-  cases b <;> decide
-
 private theorem gather_exec {m a w cur prev : ℕ} (current previous : BitString (Memory.fields a w))
     (mem : ℕ → ℕ) (hCur : Fits m (cur + Memory.fields a w))
     (hPrev : Fits m (prev + Memory.fields a w))
@@ -97,11 +93,8 @@ private theorem gather_exec {m a w cur prev : ℕ} (current previous : BitString
       y.mem = mem ∧ ∀ i, y.regs (outputs i) = decoded a w current previous i := by
   have hCur' : Fits m (cur + (a + (w + w) + 1)) := hCur
   have hPrev' : Fits m (prev + (a + (w + w) + 1)) := hPrev
-  have hTag : ∀ j : Fin 1, mem (cur + j.val) = (current 0).toNat := by
-    intro j
-    have h : j.val = 0 := by omega
-    rw [h]
-    exact hCurrent 0
+  have hTag (j : Fin 1) : mem (cur + j.val) = (current 0).toNat := by
+    simpa [Fin.fin_one_eq_zero j] using hCurrent 0
   obtain ⟨x₀, run₀, mem₀, val₀, _⟩ := PackedFieldScan.exec_encoded (length := 1) cur mem
     (fun _ => current 0) (hCur'.of_le (by omega)) tagWidth hTag
   obtain ⟨x₁, run₁, mem₁, val₁, _⟩ := PackedFieldScan.exec_encoded (cur + 1) mem
@@ -126,12 +119,8 @@ private theorem gather_exec {m a w cur prev : ℕ} (current previous : BitString
   have run := pair_exec run₀ run₁₅ rfl mem₀ mem₁
   exact ⟨y, run.mono (by omega), mem₀, fun j => by
     fin_cases j
-    · exact val₀.trans (decode_tag _)
-    · exact val₁
-    · exact val₂
-    · exact val₃
-    · exact val₄
-    · exact val₅⟩
+    exacts [val₀.trans (show _ = (current 0).toNat by cases current 0 <;> decide), val₁, val₂,
+      val₃, val₄, val₅]⟩
 
 private abbrev sourceBank : Fin 48 → Fin 58 := Fin.castAdd 10
 private abbrev checkBank : Fin 10 → Fin 58 := Fin.natAdd 48
