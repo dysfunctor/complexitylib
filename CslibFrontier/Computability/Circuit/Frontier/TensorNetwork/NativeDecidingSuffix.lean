@@ -80,10 +80,8 @@ theorem with_suffix {k l h C H s u : ℕ} {p : ℕ → ℕ → Code .exact (Size
       rw [ptr]
       omega)
   have bound := (run.bounded small).2
-  have lim := tapes_before_advance S c n j next tail
-  change a.routes + a.count ≤ d.base at lim
-  have low := base_before_routes n j r out c.base
-  change c.base ≤ a.routes at low
+  have lim : a.routes + a.count ≤ d.base := tapes_before_advance S c n j next tail
+  have low : c.base ≤ a.routes := base_before_routes n j r out c.base
   refine NativeCheckedTape.exec (q := q) (u := u) (PayloadCodec.ofIndex idx) codec flag zero
     answer regs zeroAt run bit (fun addr _ lt => old addr (lt.trans_le endGuess))
     (fun m => ∀ b < c.base, m b = mem b) old

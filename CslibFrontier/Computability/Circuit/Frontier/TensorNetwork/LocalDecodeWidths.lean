@@ -356,8 +356,7 @@ theorem regionWidthsAgree_of_keys
     PortRefresh.BundlePlan.RegionWidthsAgree (plan block.middle choice.middle)
       (plan block.middle choice'.middle) (refreshPort block v).1 := by
   refine block.regionWidthsAgree_of_regionArcs fun a ha => ?_
-  have hq := ((forall_refreshKeys valid e).mp hk).1 a ha
-  rwa [hwid, hwid', widthNum_arcNumber, widthNum_arcNumber] at hq
+  simpa only [hwid, hwid', widthNum_arcNumber] using ((forall_refreshKeys valid e).mp hk).1 a ha
 
 theorem refreshWords_eq_of_keys
     (hword : ∀ y p d, val (.word (Sum.inl (refreshWord e (B.inputLanes r k) n y p d))) =
@@ -368,8 +367,7 @@ theorem refreshWords_eq_of_keys
     (hk : ∀ q ∈ refreshKeys valid e block v, val q = val' q) :
     (choice.words B).2 (refreshPort block v).1 = (choice'.words B).2 (refreshPort block v).1 := by
   funext ⟨p, d⟩
-  have hq := ((forall_refreshKeys valid e).mp hk).2 p d
-  rwa [hword, hword'] at hq
+  simpa only [hword, hword'] using ((forall_refreshKeys valid e).mp hk).2 p d
 
 end Refresh
 

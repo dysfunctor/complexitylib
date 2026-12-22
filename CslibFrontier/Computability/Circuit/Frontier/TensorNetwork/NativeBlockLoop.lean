@@ -56,9 +56,7 @@ inductive Chain (w : ℕ) (link last : Code .exact r) :
 
 private theorem disjoint (i : Fin r) (j : Fin 3) : bank i ≠ Fin.natAdd r j := by
   intro eq
-  have h := congrArg Fin.val eq
-  change i.val = r + j.val at h
-  have := i.isLt
+  have h : i.val = r + j.val := congrArg Fin.val eq
   omega
 
 theorem visit_exec (link last : Code .exact r) (x : Data (r + 3)) (base more cost : ℕ)

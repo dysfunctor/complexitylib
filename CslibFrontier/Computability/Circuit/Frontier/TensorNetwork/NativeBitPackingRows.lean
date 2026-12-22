@@ -152,8 +152,7 @@ theorem exec (v : T.Valid) {w r depth n W S A R dst ceiling : ℕ} (mem : ℕ �
       rw [T.positions_eq n suffix, Nat.mul_div_cancel _ dp]
     have wBound : b' ≤ ceiling := (Nat.le_add_right ..).trans width
     have tailWidth : stageBits T W' + k * growthBits T ≤ ceiling := by
-      have h := stageBits_next T W
-      change stageBits T W' ≤ b' + growthBits T at h
+      have h : stageBits T W' ≤ b' + growthBits T := stageBits_next T W
       rw [Nat.succ_mul] at width
       omega
     let f := T.fieldGrowth
@@ -166,8 +165,7 @@ theorem exec (v : T.Valid) {w r depth n W S A R dst ceiling : ℕ} (mem : ℕ �
     change Fits w (A + (m' + guessSize T r k n')) at gRoom
     change Fits w (R + (z' + indexSize T r k n')) at rRoom
     rw [← Nat.add_assoc] at srcRoom gRoom rRoom
-    have rowEnd : dst + 28 * (k + 1) = (dst + 28) + 28 * k := by ring
-    rw [rowEnd] at rowRoom
+    rw [show dst + 28 * (k + 1) = (dst + 28) + 28 * k by ring] at rowRoom
     obtain ⟨a, head, contents, _, _, _, _, regs, frame⟩ :=
       PackingRow.stage_exec T suffix n W S A R dst mem
         (seedRoom.of_le (Nat.le_mul_of_pos_right _ (posPow _))) (by fits) volRoom

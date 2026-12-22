@@ -129,8 +129,7 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
         have allRows := (((PayloadCodec.ofIndex idx).append codecs).correct ⟨k, v⟩ _).mp yes
         have stored : StoredGrid S (place k) N (ch k).term c mem :=
           ⟨input.guessesEnd, (ch k).grid, fun row e => by
-            have h := congrFun allRows (Fin.castAdd _ row)
-            change Fin.append _ _ (Fin.castAdd _ row) = _ at h
+            have h : Fin.append _ _ (Fin.castAdd _ row) = _ := congrFun allRows (Fin.castAdd _ row)
             rw [Fin.append_left] at h
             exact ((ch k).physical row).2 e |>.trans (congrFun h (supplyOrder.symm e))⟩
         have graph : GraphInput c (place k) N mem :=

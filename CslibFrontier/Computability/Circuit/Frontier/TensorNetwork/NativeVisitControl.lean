@@ -45,8 +45,7 @@ theorem positive_iff {e : ℕ} {s : State} {x : Data (regs e)} (h : Live s x) :
 
 private theorem apart {e : ℕ} (a : Fin (14 + e)) (i : Fin 2) : a.castAdd 2 ≠ flag e i := by
   intro eq
-  have v := congrArg Fin.val eq
-  change a.val = 14 + e + i.val at v
+  have v : a.val = 14 + e + i.val := congrArg Fin.val eq
   omega
 
 def decrement (e : ℕ) : Code .exact (regs e) :=
