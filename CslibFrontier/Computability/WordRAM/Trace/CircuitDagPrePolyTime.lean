@@ -1700,13 +1700,10 @@ private theorem nodeOk_parallel {i n p a b osA osB Ba Bb psA psB : ℕ}
     | zero => omega
     | succ f =>
       simp only [Dag.outPreimagesDesc, hx] at he
-      split_ifs at he
-      · exact (hA.preB f w osL (by omega) (by omega) he).trans (le_max_left _ _)
-      · obtain ⟨xs, hv, rfl⟩ := Option.map_eq_some_iff.mp he
-        simpa using (hB'.preB f (w - n) xs (by omega) (by omega) hv).trans (le_max_right _ _)
-      · exact (hA.preB f (w - p) osL (by omega) (by omega) he).trans (le_max_left _ _)
-      · obtain ⟨xs, hv, rfl⟩ := Option.map_eq_some_iff.mp he
-        simpa using (hB'.preB f _ xs (by omega) (by omega) hv).trans (le_max_right _ _)
+      split_ifs at he <;> first
+        | exact (hA.preB f _ osL (by omega) (by omega) he).trans (le_max_left _ _)
+        | (obtain ⟨xs, hv, rfl⟩ := Option.map_eq_some_iff.mp he
+           simpa using (hB'.preB f _ xs (by omega) (by omega) hv).trans (le_max_right _ _))
 
 private theorem nodeOk_replicate {i n k c osC Bc psC : ℕ}
     (hx : D.nodes[i]? = some (.replicate n k c))
@@ -1720,12 +1717,10 @@ private theorem nodeOk_replicate {i n k c osC Bc psC : ℕ}
     | zero => omega
     | succ f =>
       simp only [Dag.outPreimagesDesc, hx] at he
-      split_ifs at he
-      · obtain ⟨xs, hv, rfl⟩ := Option.map_eq_some_iff.mp he
-        simpa using hC.preB f (w % n) xs (by omega) (by omega) hv
-      · obtain ⟨xs, hv, rfl⟩ := Option.map_eq_some_iff.mp he
-        simpa using hC.preB f _ xs (by omega) (by omega) hv
-      · cases he; simp
+      split_ifs at he <;> first
+        | (obtain ⟨xs, hv, rfl⟩ := Option.map_eq_some_iff.mp he
+           simpa using hC.preB f _ xs (by omega) (by omega) hv)
+        | (cases he; simp)
 
 private theorem nodeOk_append {i n c d osC osD Bc Bd psC psD : ℕ}
     (hx : D.nodes[i]? = some (.append n c d))
@@ -1749,10 +1744,8 @@ private theorem nodeOk_append {i n c d osC osD Bc Bd psC psD : ℕ}
           · exact hC.preB f w left (by omega) (by omega) hleft
           · cases hleft; simp
         have hLd : right.length ≤ Bd := by
-          split_ifs at hright
-          · exact hD'.preB f _ right (by omega) (by omega) hright
-          · cases hright; simp
-          · exact hD'.preB f _ right (by omega) (by omega) hright
+          split_ifs at hright <;>
+            first | exact hD'.preB f _ right (by omega) (by omega) hright | (cases hright; simp)
         rw [List.length_append, List.length_map]; exact Nat.add_le_add hLc hLd
       · cases he
   refine ⟨?_, hLen, preExecBound_append hD hB hK hx hC.exec hD'.exec hLen hBcap⟩
