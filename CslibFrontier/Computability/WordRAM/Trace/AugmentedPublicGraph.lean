@@ -233,8 +233,7 @@ theorem writer_address_le (r w n t : ℕ) :
   have hc : StreamPipeline.bitCount w n t ≤ 2 * (w + 1) * t + n / 8 := by
     unfold StreamPipeline.bitCount processorCount
     exact Nat.div_mul_le_self _ _
-  apply Nat.add_le_add_left
-  exact max_le (by omega) (by omega)
+  exact Nat.add_le_add_left (max_le (by omega) (by omega)) _
 
 private theorem writerMemory_command (emit : EventOutput.Family) (addr : AddressFamily)
     (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
