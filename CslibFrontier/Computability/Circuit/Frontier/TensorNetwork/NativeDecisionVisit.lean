@@ -143,9 +143,8 @@ theorem linked_run (v : T.Valid) {i t : Params}
         (by omega) (input.shapesEnd.trans prior) space.frontier space.lanes space.tag
       have budget : (if choice.isSome then nextGraphTime g.n j + 2 else 3) ≤
           nextGraphTime g.n j + 3 := by split <;> omega
-      refine ⟨z, built.mono (Nat.add_le_add_left budget _), verdict,
-        fun b hb => (kept b (hb.trans_le prior)).trans (frame b hb), ?_⟩
-      intro k hk
-      exact ⟨⟨next k, src k, ready k hk⟩, y.mem, image k hk, kept⟩
+      exact ⟨z, built.mono (Nat.add_le_add_left budget _), verdict,
+        fun b hb => (kept b (hb.trans_le prior)).trans (frame b hb),
+        fun k hk => ⟨⟨next k, src k, ready k hk⟩, y.mem, image k hk, kept⟩⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block
