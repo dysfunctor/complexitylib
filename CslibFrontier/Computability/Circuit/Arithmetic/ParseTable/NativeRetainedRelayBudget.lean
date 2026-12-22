@@ -34,8 +34,7 @@ private theorem relayWords_fit {h low r k w W : ℕ} (pos : Position h)
   have widthPos : 0 < width := relay_width_pos h low r k w
   have cursor := pos.1.isLt
   have previous := ((finRotate _).symm pos.1).isLt
-  have cellsLe : SlotDirection.cells h low ≤ port :=
-    (Nat.le_add_right ..).trans (Nat.le_mul_of_pos_right _ widthPos)
+  have cellsLe : SlotDirection.cells h low ≤ port := by grind
   have widthLe : width ≤ port :=
     Nat.le_mul_of_pos_left _ (by omega : 0 < SlotDirection.cells h low + h)
   have gridLe : 2 ^ low ≤ SlotDirection.cells h low :=
@@ -91,8 +90,7 @@ theorem relayBudget_of_border {n R h low t k w recordCap fieldGain : ℕ}
   have nativeClock := length_encNat_le_self ticks
   have enough : 16 ≤ n := profile.ambient
   have leSquare : n ≤ n ^ 2 := by nlinarith
-  have squareLeCube : n ^ 2 ≤ n ^ 3 :=
-    Nat.pow_le_pow_right (by omega) (by decide : 2 ≤ 3)
+  have squareLeCube : n ^ 2 ≤ n ^ 3 := by nlinarith
   have body : (encList encNat words).length ≤ 3 * n ^ 3 := calc
     _ ≤ words.length * (2 * W + 1) := argc
     _ ≤ n ^ 2 * (3 * n) := Nat.mul_le_mul cells (by omega)

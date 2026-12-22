@@ -120,8 +120,7 @@ theorem exists_local_border_bucket_bounds_mul (amplification lanes kernelGain th
   obtain ⟨⟨hDepth, hAmplification, hLanes, hSaving⟩, hmBig⟩ := hM₀ m hmM
   have hThreshold : threshold ≤ m := (le_max_left ..).trans hmBig
   have hm355 : 355000 ≤ m := ((le_max_left ..).trans (le_max_right ..)).trans hmBig
-  have hmTable : 1937 + 4 * p.length ≤ m :=
-    ((le_max_right ..).trans (le_max_right ..)).trans hmBig
+  have hmTable : 1937 + 4 * p.length ≤ m := by omega
   have hm1 : 1 ≤ m := by omega
   have hmR : (0 : ℝ) < m := by exact_mod_cast hm1
   have hn1 : 1 ≤ n := by omega

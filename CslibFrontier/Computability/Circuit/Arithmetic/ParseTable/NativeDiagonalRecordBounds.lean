@@ -80,8 +80,7 @@ theorem diagonal_record_sizes {K D : Type} [Field K] [Fintype D] [DecidableEq D]
         (Nat.one_le_cast.mpr (Nat.succ_pos m.log2)) (by decide : 5 ≠ 0)).trans hLog5)
         (by norm_num)))), ?_⟩
   have hSize : S ^ 4 * ((W0.size + 1 : ℕ) : ℝ) ≤ 243 * (m : ℝ) ^ (1 / 80 : ℝ) := by
-    have hWord : ((W0.size + 1 : ℕ) : ℝ) ≤ 3 * L :=
-      (Nat.cast_le.mpr (by omega : W0.size + 1 ≤ W0.size + depth + 1)).trans hS
+    have hWord : ((W0.size + 1 : ℕ) : ℝ) ≤ 3 * L := by grind
     calc _ ≤ (3 * L) ^ 4 * (3 * L) := by gcongr
       _ = 243 * L ^ 5 := by ring
       _ ≤ _ := mul_le_mul_of_nonneg_left hLog5 (by norm_num)

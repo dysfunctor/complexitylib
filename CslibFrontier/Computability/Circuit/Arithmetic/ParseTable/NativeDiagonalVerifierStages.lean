@@ -226,8 +226,7 @@ theorem DiagonalInstance.verifier_admission {C e budget hdrBound c_loc d_loc : â
     dsimp only [DiagonalInstance.input, diagonalStaticInput]
   have hStageLen : X.input.stages.length = (X.k + 1) * T.degrees.length :=
     hStages.symm â–¸ length_iterationLayoutStages T X.r _ (X.k + 1) _ _ _
-  have hInitLen : X.input.initTab.length = decisionRegs T P.iDec P.tDec P.extraDec := by
-    rw [hInit, List.length_ofFn]
+  have hInitLen : X.input.initTab.length = decisionRegs T P.iDec P.tDec P.extraDec := by grind
   have hDirEnd := L.dirBase_add_le_widthBase le_rfl
   have hPayEnd := L.payBase_add_le_widthBase le_rfl
   let cfg := (packStaticRegion X.input).acfg

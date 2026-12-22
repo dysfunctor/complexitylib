@@ -83,8 +83,7 @@ theorem diagonal_parser_capacity {n R wc M U : ℕ} (low : ℕ) {b : ℝ}
   refine ⟨?_, ?_, ?_⟩
   · rw [Nat.add_assoc]
     exact (Nat.add_le_add_left hfixed _).trans (heq.ge.trans htime)
-  · have h14 : R * n * 14 ≤ U :=
-      (Nat.mul_le_mul_left _ (by omega : 14 ≤ 84 * wc + 419)).trans htime
+  · have h14 : R * n * 14 ≤ U := by grind
     have h2n : R * (2 * n - 1) ≤ 2 * (R * n) :=
       (Nat.mul_le_mul_left R (Nat.sub_le _ _)).trans_eq (by ring)
     exact le_trans (by omega) (capacity_laneBits (2 * U) low).1

@@ -471,8 +471,7 @@ theorem localDirectoryGather_totalTicks_le (gcfg : GatherCfg) (wcfg : WindowCfg)
     refine Finset.sum_le_sum fun k _ => ?_
     have hk : (BitString.equivFin gcfg.rVal (e k)).val = k.val := by
       simp only [e, Equiv.trans_apply, Equiv.apply_symm_apply, finCongr_apply, Fin.val_cast]
-    have hs : (BitString.equivFin gcfg.rVal).symm ⟨k.val, hTwoPow ▸ k.isLt⟩ = e k :=
-      ((BitString.equivFin gcfg.rVal).eq_symm_apply.mpr (Fin.ext hk)).symm
+    have hs : (BitString.equivFin gcfg.rVal).symm ⟨k.val, hTwoPow ▸ k.isLt⟩ = e k := by grind
     dsimp only [cost]
     rw [hk]
     simp only [LocalDirectoryGather.slotTicks, dite_eq_left k.isLt, LocalDirectoryGather.jobTicks,

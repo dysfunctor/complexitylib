@@ -122,15 +122,13 @@ private theorem prefix_registers_le {h low t r k w : ℕ} (v : Position h)
     have := Bool.toNat_le (decide (low = 0))
     change inputBase + (decide (low = 0)).toNat * D ≤ _
     simpa only [Nat.one_mul] using Nat.add_le_add_left (Nat.mul_le_mul_right D this) inputBase
-  have hRaw : plen + 1 + (w + 1) + w ≤ W := by
-    dsimp only [plen, W, Clock.tickWidth, EventOutput.outputWidth, EventOutput.probeWidth]; omega
+  have hRaw : plen + 1 + (w + 1) + w ≤ W := by grind
   have hBlank : E.blank ≤ E.suffix := by
     dsimp only [E, BucketEvents.physical, BucketEvents.Layout.blank, BucketEvents.Layout.suffix]
     omega
   have hKey : E.key ≤ E.blank := Nat.le_add_right ..
   have hLast : (C - 1) * W ≤ D := (Nat.mul_le_mul_right W (Nat.sub_le C 1)).trans hCW
-  have hClip : inputClip h low r k w ≤ inputBase + 5 * D := by
-    change inputBase + 4 * D + plen ≤ _; omega
+  have hClip : inputClip h low r k w ≤ inputBase + 5 * D := by grind
   have hSlotWord : (C + h) * W = D := rfl
   have hG : G.source = E.source ∧ G.time = v.2.val * S ∧ G.rows ≤ S ∧ G.chron ≤ W ∧
       G.stride = W := ⟨rfl, rfl, Nat.min_le_left .., Nat.le_add_right .., rfl⟩
