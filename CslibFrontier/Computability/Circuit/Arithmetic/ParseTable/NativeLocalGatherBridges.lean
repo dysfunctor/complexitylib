@@ -156,9 +156,7 @@ theorem augmentedDagSlice_sortTraceSymm
       adviceLen 0 [] []
   obtain ⟨st2, _, _, _, _, _, stN, _, _, _, _, _, _, ht3, hInSt3, -, -,
     hxTc, hxMid, -, hxSrt, -⟩ := buildTraceCheck_sort hr5 hIn5
-  have hSym := buildSortTraceAux_symm (Nat.clog 2 (adviceLen + t)) st2 (by
-    rw [ht3]
-    exact hInSt3)
+  have hSym := buildSortTraceAux_symm (Nat.clog 2 (adviceLen + t)) st2 (by rwa [ht3])
   rw [ht3] at hSym
   exact ⟨stN, by simp [sortTraceOfAtc, compChild?, hAtc, hxTc, hxMid, hxSrt], hSym.1⟩
 
