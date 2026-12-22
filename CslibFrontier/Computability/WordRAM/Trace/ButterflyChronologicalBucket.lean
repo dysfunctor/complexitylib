@@ -68,9 +68,8 @@ theorem clock_iff {h low r k w base : ℕ} (cmp : Family)
   have window (o : Offset low) :
       (L.first ≤ L.origin + o.val ∧ L.origin + o.val < L.stop) ↔
         pre ≤ (Batcher.row v.2 o).val ∧ (Batcher.row v.2 o).val < pre + ticks := by
-    have h : L.origin + o.val = (Batcher.row v.2 o).val := Nat.add_comm ..
     change (pre ≤ _ ∧ _ < pre + ticks) ↔ _
-    rw [h]
+    rw [show L.origin + o.val = (Batcher.row v.2 o).val from Nat.add_comm ..]
   refine forall_congr' fun o => ?_
   simp only [dite_true_right]
   exact ⟨fun h ho => by simpa only [predecessorTick, edge] using h ((window o).mpr ho),
