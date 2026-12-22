@@ -55,7 +55,6 @@ theorem arithmetic_le (S : ShrinkGrid K) (n j r out R base : ℕ) (pos : 0 < n) 
   have square : (R + 1) ^ 2 ≤ M := Nat.le_mul_of_pos_left _ vpos
   have linear : R + 1 ≤ M := (Nat.le_mul_of_pos_right (R + 1) (Nat.zero_lt_succ R)).trans
     (by simpa only [sq] using square)
-  have w : W ≤ M * f := Nat.mul_le_mul_right _ linear
   have w2 : W ^ 2 ≤ M * f ^ 2 := by
     simpa only [W, mul_pow] using Nat.mul_le_mul_right (f ^ 2) square
   have d : D ≤ M * 4 := by
@@ -77,7 +76,7 @@ theorem arithmetic_le (S : ShrinkGrid K) (n j r out R base : ℕ) (pos : 0 < n) 
     · exact (fixed _).trans (Nat.le_add_left ..)
     · exact (pairedDartEnvelope_le n j r out base pos).trans
         (Nat.add_le_add_left (Nat.mul_le_mul_right _ vM) _)
-    · exact w.trans (Nat.le_add_left ..)
+    · exact (Nat.mul_le_mul_right f linear).trans (Nat.le_add_left ..)
     · exact d.trans (Nat.le_add_left ..)
     · change 31 * S.rate.den * (82 * W ^ 2) + 80 * (-S.rate.num).toNat * D ≤ _
       calc
@@ -92,12 +91,10 @@ theorem arithmetic_le (S : ShrinkGrid K) (n j r out R base : ℕ) (pos : 0 < n) 
         _ ≤ _ := Nat.le_add_left ..
     · change (arena n j r out base).motifs * (41 * W ^ 2) ≤ _
       rw [← ArenaSetup.layout_eq]
-      apply le_trans (b := M * ((ArenaSetup.scales j out).motifs * (41 * f ^ 2))) _
-        (Nat.le_add_left ..)
-      change V * (ArenaSetup.scales j out).motifs * (41 * ((R + 1) * f) ^ 2) ≤
-        M * ((ArenaSetup.scales j out).motifs * (41 * f ^ 2))
+      refine (le_of_eq ?_).trans (Nat.le_add_left ..)
+      change V * (ArenaSetup.scales j out).motifs * (41 * ((R + 1) * f) ^ 2) = _
       dsimp only [M]
-      exact le_of_eq (by ring)
+      ring
   exact Finset.sup_le (fun i _ => (point i).trans (Nat.add_le_add_left
     (Nat.mul_le_mul_left M (Finset.le_sup (f := arithmeticRates S j out) (Finset.mem_univ i))) _))
 
