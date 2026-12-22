@@ -1986,11 +1986,10 @@ theorem augmentedDagSlice_terminalPortWith_eq
   have hkEq : D₂.cache.arity D₂.root + D₂.cache.outputCount D₂.root = k := by
     rw [← hC.1, ← hC.2.2.2.1]
   obtain ⟨st, h⟩ := augmentedDagSlice_code_structure ht hfit hD₁eq hD₂eq
-  have hprev' := h.prev_eq ht wire (k := k) (h.bound.trans (Nat.le_add_right _ _))
   unfold terminalPortWith
   rw [hkEq, upstreamWith_eq_listPrevIdx emit addr sel cmp family alu w n t p pc dst
     hr ht hfit hrem hD₁eq, upstreamWith_eq_listPrevIdx emit addr sel cmp family alu w n t p pc dst
-    hr ht hfit hrem hD₂eq, hprev']
+    hr ht hfit hrem hD₂eq, h.prev_eq ht wire (k := k) (h.bound.trans (Nat.le_add_right _ _))]
 
 /-- `pairWordsWith` at the root agrees on `[kLo, kLo + cnt)` between the slice given by
 `adviceLinkSliceRange` and the full advice, at `budget = 4` and `rem ≥ augRemBound`. -/

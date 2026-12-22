@@ -236,14 +236,12 @@ private theorem eval_adviceSubstExpr {a w : ℕ} (advice : List (Fin (2 ^ a) × 
       ((Probe.recordSources (Probe.depth advice.length n) a w j).elim
         (Probe.prefixSources (Probe.adviceRows advice n) (Probe.prefix_length advice n))
         Sum.inr).map Fin.val id := by
-  have hr := eval_recordExpr (Probe.depth advice.length n) a w j
-  have hp := eval_advicePrefixExpr advice n
   change Sum.elim (advicePrefixExpr a w (2 ^ Probe.depth advice.length n -
     (advice.length + n)) (advice.map (·.1.val)) (advice.map (·.2.val))).eval Sum.inr
       ((recordExpr (Probe.depth advice.length n) a w).eval j) = _
-  rw [hr]
+  rw [eval_recordExpr (Probe.depth advice.length n) a w j]
   rcases Probe.recordSources (Probe.depth advice.length n) a w j with p | b
-  · exact hp p
+  · exact eval_advicePrefixExpr advice n p
   · rfl
 
 end Cslib.WordRAM.RegisterTrace.Compiler.DagWires

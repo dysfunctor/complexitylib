@@ -185,8 +185,7 @@ theorem push_wf {s : DagState} (hWF : s.WF) {x : AugNode}
 private theorem push_code_self {s : DagState} (hWF : s.WF) {x : AugNode}
     (hch : ∀ j ∈ x.children, j < s.nodes.length) :
     ((s.push x).1.toDag 0).code (s.push x).2 = x.eval (s.toDag 0).code := by
-  have hWF' := push_wf hWF hch
-  rw [hWF'.code_eq (push_getElem?_self s x)]
+  rw [(push_wf hWF hch).code_eq (push_getElem?_self s x)]
   exact DagNode.eval_congr x fun j hj => (push_extends s x).code_eq hWF j (hch j hj)
 
 private theorem push_inputs_self (s : DagState) (x : AugNode) :

@@ -395,8 +395,7 @@ theorem buildCompactLookupRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (
   have hRV := buildRouteValues_invariants hD hB hK (budget := budget) hIn
   have hRVpred := buildRouteValues_argPrevPred hD hB hK hd hIn
   replace hIn := ((PureBuilder.buildRouteValues ..).extends _).inDag hIn
-  have h1x := DagState.inDag_push_getElem? hIn
-  have hIn' := subst_comp_all_hits hD hB hK (B := R) h3x h1x
+  have hIn' := subst_comp_all_hits hD hB hK (B := R) h3x (DagState.inDag_push_getElem? hIn)
     (nondeg_compactLookupSubstExprRaw w ticks L.progLen L.opcodes L.argsA L.argsB L.argsC)
     hAGrt hRV.1 hRV.2
     (fanout_compactLookupSubstExprRaw w ticks L.progLen L.opcodes L.argsA L.argsB L.argsC)
@@ -470,15 +469,13 @@ theorem buildAdviceTraceCheckSlice_invariants {D : AugDag}
       ArgPrevOk D K budget idx (4 * RW * (49 * d + 80) + 2) := by
   dsimp only [DagState.buildAdviceTraceCheckSlice] at hIn ⊢
   peel_pushes hIn => [h3x]
-  have hAGtc := buildTraceCheck_allGates hD hB hK hd hIn
   have hTC := buildTraceCheck_invariants hD hB hK (budget := budget) hIn
-  have hTCpred := buildTraceCheck_argPrevPred hD hB hK hd hIn
   have h1x := DagState.inDag_push_getElem? (((PureBuilder.buildTraceCheck ..).extends _).inDag hIn)
   refine subst_comp_all_hits hD hB hK h3x h1x
     (DagWires.nondeg_adviceSubstSliceExpr a w adviceLen n base addrsSlice valsSlice)
-    hAGtc hTC.1 hTC.2
+    (buildTraceCheck_allGates hD hB hK hd hIn) hTC.1 hTC.2
     (fanout_adviceSubstSliceExpr a w adviceLen n base addrsSlice valsSlice)
-    (by omega) hd hbg hTCpred fun b q _ => ?_
+    (by omega) hd hbg (buildTraceCheck_argPrevPred hD hB hK hd hIn) fun b q _ => ?_
   obtain ⟨u, hu1, hu2, hev⟩ := adviceSubstSliceExpr_leaf_const (a := a) (w := w) hd b q
   exact ⟨u, hu1, hu2, hev base addrsSlice valsSlice⟩
 
@@ -1443,10 +1440,9 @@ theorem upstreamWith_isSome {wireCount w k : ℕ}
     (hi : i < D.nodes.length) (hPre : OutPreBound D K i B) (hArg : ArgPrevOk D K budget i C)
     (hrem : C ≤ rem) :
     (D.upstreamWith K D.allGates budget rem i wireCount w k).1.isSome := by
-  have hne := prevConsumerWith_ne_unknown hi hPre hArg hrem (w := w) (k := k)
   unfold upstreamWith; dsimp only
   cases h : (D.prevConsumerWith K D.allGates budget rem i w k).1 with
-  | unknown => exact absurd h hne
+  | unknown => exact absurd h (prevConsumerWith_ne_unknown hi hPre hArg hrem (w := w) (k := k))
   | hit _ | miss => rfl
 
 theorem terminalPortWith_isSome {wireCount w : ℕ}

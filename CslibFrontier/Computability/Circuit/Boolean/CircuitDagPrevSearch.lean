@@ -791,9 +791,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
               have hwb := hsup w hP.1 hP.2
               exact childSupportImage_spec hD hK (hdn ▸ ho) hco (hcn.symm ▸ hP.1) hwb.1 hwb.2
         | replicate n m c =>
-          have hc := hlt c (by simp [DagNode.children])
           have hcn : D.inputs c = n := hRep i n m c hx
-          have hAc := arity_eq_argWires_length hK c
           dsimp +instances only [DagNode.inputs] at hsup ⊢
           simp only [DagNode.eval, argWires_replicateCode]
           set Q : ℕ → Bool := fun u => decide (u < m * n) && D.evalPred K outFuel steps target u
@@ -801,7 +799,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
             (argWires (D.code c)).map (replicateWire n (D.code c).1.length m q)
           change (if K.arity c = 0 ∨ m = 0 ∨ n = 0 then PrevResult.miss else _).Sound
             (listPrevIdx? ((List.range m).flatMap B) Q k)
-          have hBlen (q) : (B q).length = K.arity c := by simp [B, hAc]
+          have hBlen (q) : (B q).length = K.arity c := by simp [B, arity_eq_argWires_length hK c]
           have input_lt {q u : ℕ} (hq : q < m) (hu : u < n) : q * n + u < m * n :=
             (Nat.add_lt_add_left hu _).trans_le
               (by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right n hq)
@@ -866,7 +864,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
             le_rfl (by omega) (Nat.min_le_left _ _)
           have hqm : q < m := by omega
           rw [hBmap q hqm]
-          refine ih b c hc (.shift (q * n) :: steps) target
+          refine ih b c (hlt c (by simp [DagNode.children])) (.shift (q * n) :: steps) target
             (if q = qLo then lo - q * n else 0) (min n (hiB - q * n)) lim' fun u hu hP => ?_
           rw [hcn] at hu; rw [evalPred_shift] at hP
           have hw := hsup _ (input_lt hqm hu) hP; split <;> omega
@@ -1404,8 +1402,6 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
             rw [listPrevIdx_rename (fun _ _ => shiftCodeWire_input (show w < n by omega))]
             exact ih rem d hd w _
         | parallel n p a b =>
-          have ha := hlt a (by simp [DagNode.children])
-          have hb := hlt b (by simp [DagNode.children])
           have hBa : CodeBounded n (D.code a) := (hPar i n p a b hx).1 ▸ hBound a
           simp only [DagNode.eval, argWires_parallelCode, arity_eq_argWires_length hK a, (hK a).1]
           let right := shiftCodeWire (n + p) (D.code a).1.length ∘ shiftCodeWire 0 n
@@ -1416,7 +1412,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
               (listPrevIdx? ((argWires (D.code a)).map (shiftCodeWire n p) ++
                 (argWires (D.code b)).map right) (· == w) k) := by
             rw [listPrevIdx?_append_left, List.length_map, listPrevIdx_rename (u := u)]
-            · exact ih rem a ha u _
+            · exact ih rem a (hlt a (by simp [DagNode.children])) u _
             · exact fun _ _ => by rw [shiftCodeWire_eq_iff]; omega
             · intro hm; obtain ⟨x, _, he⟩ := List.mem_map.mp hm
               simp only [right, Function.comp_apply, shiftCodeWire_parallelRight_eq_iff] at he
@@ -1430,7 +1426,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
                 have := hBa.1 x hmem; rw [shiftCodeWire_eq_iff] at he; omega)
               (fun _ _ => by
                 simp only [right, Function.comp_apply, shiftCodeWire_parallelRight_eq_iff]; omega)
-              (ih rem b hb v _)
+              (ih rem b (hlt b (by simp [DagNode.children])) v _)
           by_cases hw : w < n
           · rw [ite_eq_left hw]; exact leftSearch w (.inl ⟨hw, rfl⟩)
           rw [ite_eq_right hw]

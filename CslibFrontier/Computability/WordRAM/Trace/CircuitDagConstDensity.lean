@@ -2034,7 +2034,6 @@ private theorem peel_sort_chain {D : AugDag} (hD : D.ChildrenEarlier)
     congrArg Prod.snd chain] at hNx
   have hAGpar := allGates_parallel hD hparx hAGsT hAGsF
   have hAGhs := allGates_comp_right hD hhsx hAGpar
-  have hAGin := allGates_comp_right hD hinx hAGhs
   have hApar := cacheArity_parallel hD hK hparx
   have hAhs : K.arity hs = K.arity sT + K.arity sF := by
     rw [cacheArity_comp hD hK hhsx, cacheArity_wire hD hK hwHx, hApar, Nat.add_zero]
@@ -2046,7 +2045,7 @@ private theorem peel_sort_chain {D : AugDag} (hD : D.ChildrenEarlier)
   refine ⟨by omega, _, hparx, hApar, fun fl bg stps tgt lo hi lim hfl hfln => ?_⟩
   obtain ⟨fl3, rfl⟩ : ∃ fl3, fl = fl3 + 3 := ⟨fl - 3, by omega⟩
   refine ⟨fl3, by omega, by omega, ?_⟩
-  rw [argPrevPredDesc_comp_allGates hNx hAGin]
+  rw [argPrevPredDesc_comp_allGates hNx (allGates_comp_right hD hinx hAGhs)]
   split_ifs with htriv
   · rfl
   · rw [argPrevPredDesc_comp_allGates hinx hAGhs, ite_eq_right (by omega),
@@ -2682,7 +2681,6 @@ theorem buildBroadcast_invariants {budget count k width : ℕ} {st : DagState}
   have hAGlnks := allGates_pi hD h2x (by simp [DagCodeFamilyGates.outputsAllGates])
   have hAGrep := allGates_replicate hD h5x (allGates_propagate hD h4x)
   have hAGscans := allGates_comp_left hD h7x hAGrep
-  have hAGvals := allGates_comp_left hD h8x hAGscans
   have hPreSrcs := outPreBound_pi_allGates_one (K := K) h1x
     (by simp [DagCodeFamilyGates.outputsAllGates])
     (fun t => by simp [DagCodeFamily.member, AugFamily.memberCode])
@@ -2697,7 +2695,7 @@ theorem buildBroadcast_invariants {budget count k width : ℕ} {st : DagState}
     (outPreBound_comp_allGates hD h7x hAGrep
       (outPreBound_replicate hD h5x (outPreBound_propagate h4x)))
   have hPreApp2 := (outPreBound_append_disj hD hB hK h10x (outPreBound_idE h9x) hPreVals
-    fun wire hw => Or.inr (allGates_no_input_out hD hB hAGvals
+    fun wire hw => Or.inr (allGates_no_input_out hD hB (allGates_comp_left hD h8x hAGscans)
       (by rwa [D.inputs_of_getElem? h8x]))).mono (show max 1 1 ≤ 1 by omega)
   have hArgRep := argPrevOk_replicate hD h5x (argPrevOk_propagate (K := K) (budget := budget) h4x)
   have hArgScans := argPrevOk_comp_outPre hD hB hK h7x hPreScw (argPrevOk_wire h6x) hArgRep
@@ -2716,17 +2714,15 @@ private theorem buildRouteValues_spec {budget k d width : ℕ} {st : DagState}
   dsimp only [DagState.buildRouteValues] at hIn ⊢
   peel_pushes hIn => [h9x]
   have hIn7 := ((PureBuilder.buildUnsort width d).extends _).inDag hIn
-  have hUS := buildUnsort_invariants hD hB hK (budget := budget) hIn
   peel_pushes hIn7 => [h3x, h4x, h5x, h6x, h7x]
   have hIn1 := ((PureBuilder.buildBroadcast (arity d) k width).extends _).inDag hIn7
-  have hBC := buildBroadcast_invariants hD hB hK (budget := budget) hIn7
   have hST := buildSortTrace_spec hD hB hK (budget := budget) hIn1
   have hMid := pa1_comp hD hB hK h7x ⟨hST.2.1, hST.2.2.1⟩
     (pa1_parallel hD h6x (pa1_idE h5x)
-      (pa1_comp hD hB hK h4x hBC
+      (pa1_comp hD hB hK h4x (buildBroadcast_invariants hD hB hK (budget := budget) hIn7)
         (pa1_wire_inj h3x fun _ _ _ _ heq => (strictMono_answerWiringExpr (k + 1) width).injective
           heq)))
-  have hRes := pa1_comp hD hB hK h9x hMid hUS
+  have hRes := pa1_comp hD hB hK h9x hMid (buildUnsort_invariants hD hB hK (budget := budget) hIn)
   exact ⟨fun hd => ((hST.1 hd).comp_right hD h7x).comp_right hD h9x, hRes.1, hRes.2.mono (by omega)⟩
 
 theorem buildRouteValues_invariants {budget k d width : ℕ} {st : DagState}

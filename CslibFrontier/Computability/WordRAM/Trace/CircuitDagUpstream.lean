@@ -253,13 +253,12 @@ theorem pairWordsWith_eq {D : Dag WireExpr SubstExpr F}
   dsimp only [Option.bind_eq_bind, Option.bind_some] at hvec
   obtain ⟨u, hup, hvec⟩ := Option.bind_eq_some_iff.mp hvec
   rw [← Option.some.inj hvec]
-  have huEq := upstreamWith_eq hD hB hK hC hcount rest (le_of_lt hk) hup
   have hpair := circuitConsumerMemory_pair C L order rest ⟨k, hk⟩
   have hord : order ⟨k, hk⟩ = consumerOrder C ⟨k, hk'⟩ := rfl
   have hown : dagConsumerOwner n (K.size i) (rawConsumer C (consumerOrder C ⟨k, hk'⟩)) =
       circuitOwner C (consumerOrder C ⟨k, hk'⟩) := by
     rw [circuitOwner_eq_dagConsumerOwner, (hK i).1, hC.code, Circuit.length_code_fst]
   unfold Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.pairWords
-  rw [hpair.1, hpair.2, hord, ← huEq, ← hown]
+  rw [hpair.1, hpair.2, hord, ← upstreamWith_eq hD hB hK hC hcount rest (le_of_lt hk) hup, ← hown]
 
 end Cslib.Circuits.Boolean.Dag
