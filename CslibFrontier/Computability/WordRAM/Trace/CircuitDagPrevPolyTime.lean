@@ -1356,7 +1356,6 @@ private theorem predRunWith_hit_lt
     | zero => intro _ h; exact h
     | succ s ih =>
       intro st h
-      rw [Function.iterate_succ_apply]
       refine ih _ ?_
       cases st with
       | unwind res frs =>
