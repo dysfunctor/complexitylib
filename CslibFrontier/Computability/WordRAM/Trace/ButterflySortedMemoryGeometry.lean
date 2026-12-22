@@ -81,13 +81,8 @@ theorem previous_eq {h low r k w : ℕ} (v : Position h)
     (out inc : Bool → Port h low r k w → Bool) (o : Offset low) :
     previous v out inc o = if present v o then some (previousRead v out inc o) else none := by
   unfold previousRead previous present Memory.nearby
-  by_cases off : 0 < o.val
-  · simp only [off, dite_eq_left, or_true, decide_true, Option.getD_some, ite_true]
-  · by_cases lane : 0 < v.2.val
-    · simp only [off, lane, ↓reduceDIte, true_or, decide_true, ite_true, edge,
-        Neighbors.predecessor, Option.map_some, Option.getD_some]
-    · simp only [off, lane, ↓reduceDIte, false_or, decide_false, Bool.false_eq_true,
-        ite_false, edge, Neighbors.predecessor, Option.map_none]
+  by_cases off : 0 < o.val <;> by_cases lane : 0 < v.2.val <;>
+    simp [off, lane, edge, Neighbors.predecessor]
 
 /-- Read the current and preceding payload cells directly from the selected physical ports. -/
 theorem images {h low r k w base : ℕ} (v : Position h) (mem : ℕ → ℕ)
