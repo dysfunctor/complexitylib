@@ -112,7 +112,6 @@ theorem sum_computeRanges_lenL_le (c : WindowCfg) (argTbl gateTbl : List (ℕ ×
     min c.adviceLen (2 * (findLeafRec argTbl (start i) - 2) - c.zPad)
   let cost (i : ℕ) :=
     min c.adviceLen (2 * findLeafRec argTbl (stop i) - c.zPad) - cursor i
-  change (∑ i : Fin N, cost i.val) ≤ _
   refine (sum_lane_cost_le cursor c.adviceLen 1 N 4 cost (fun _ => min_le_left ..) ?_).trans_eq
     (by rw [one_mul])
   intro i
@@ -164,7 +163,6 @@ theorem sum_computeRanges_lenG_le (c : WindowCfg) (argTbl gateTbl : List (ℕ ×
   have countLe (i : ℕ) : count i ≤ c.twoLow := by
     dsimp only [count, laneCount, laneFirst]
     omega
-  change (∑ i : Fin N, (stop i.val - base i.val)) ≤ _
   refine (sum_lane_cost_le cursor c.adviceLen c.nVal N 2 (fun i => stop i - base i)
     (fun i => by unfold cursor base; split_ifs <;> omega) ?_).trans
       (Nat.add_le_add_right (Nat.mul_le_mul_right _ (by omega)) _)

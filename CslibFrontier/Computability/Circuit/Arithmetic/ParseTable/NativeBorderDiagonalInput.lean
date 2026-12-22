@@ -118,11 +118,9 @@ private theorem diagonalStore_inputs
   have hOne : Fits v 1 :=
     (by decide : 1 < 2 ^ 5).trans_le (Nat.pow_le_pow_right (by decide) hSmall)
   have hf : ∀ x ∈ store.fixed, Fits v x := by
-    change ∀ x ∈ fixed ++ graphColumnAdviceWords B e, Fits v x
     refine List.forall_mem_append.mpr
       ⟨?_, graphColumnAdviceWords_fits B e (hRfit.of_le (by omega)) hOne⟩
-    simp only [fixed, seedWords, List.forall_mem_append, List.forall_mem_map,
-      List.forall_mem_ofFn_iff]
+    simp only [List.forall_mem_append, List.forall_mem_map, List.forall_mem_ofFn_iff]
     exact ⟨List.forall_mem_append.mpr
         ⟨hSizes, List.forall_mem_singleton.mpr (hRfit.of_le (by omega))⟩,
       fun i _ => i.isLt, indexWords_fits param (Equiv.refl _) seed v hH hA⟩

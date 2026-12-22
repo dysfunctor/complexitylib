@@ -80,7 +80,6 @@ theorem field_valid (w : ℕ) (enc : K ≃ Fin (Fintype.card K)) (φ : K → ZMo
   refine ⟨h.tallyStored, rfl, rfl, fun i => ?_, ?_, ?_, hP.of_le (by omega),
     hP.of_le (by omega), hP, hCA, ?_⟩
   · have hr := h.scalarsMem ⟨i.val, by rw [hSc, List.length_ofFn]; exact i.isLt⟩
-    change mem (out.tallyCfg.scalarsPtr + i.val) = _
     exact hr.trans (by simp only [hSc, List.getElem_ofFn])
   · rw [hMul, hPhi]
     exact CompressorFieldTally.tablesAt_of_read enc φ mem out.tallyCfg.powPtr h.fieldTblMem
