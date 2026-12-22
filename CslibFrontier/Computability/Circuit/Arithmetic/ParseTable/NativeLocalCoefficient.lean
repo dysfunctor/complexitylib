@@ -58,9 +58,8 @@ open Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked
 (and hence `(m : K) ↦ (m : ZMod q)` for every natural `m`). -/
 theorem exists_zmod_linear_one (q : ℕ) [Fact q.Prime] (K : Type) [Field K] [Algebra (ZMod q) K] :
     ∃ φ : K →ₗ[ZMod q] ZMod q, φ 1 = 1 := by
-  have hinj : LinearMap.ker (Algebra.linearMap (ZMod q) K) = ⊥ :=
-    LinearMap.ker_eq_bot.mpr (RingHom.injective (algebraMap (ZMod q) K))
-  obtain ⟨φ, hφ⟩ := LinearMap.exists_leftInverse_of_injective (Algebra.linearMap (ZMod q) K) hinj
+  obtain ⟨φ, hφ⟩ := LinearMap.exists_leftInverse_of_injective (Algebra.linearMap (ZMod q) K)
+    (LinearMap.ker_eq_bot.mpr (RingHom.injective (algebraMap (ZMod q) K)))
   refine ⟨φ, ?_⟩
   simpa using LinearMap.congr_fun hφ (1 : ZMod q)
 
