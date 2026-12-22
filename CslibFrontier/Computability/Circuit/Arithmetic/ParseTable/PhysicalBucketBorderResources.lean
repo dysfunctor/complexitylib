@@ -126,9 +126,8 @@ theorem exists_local_border_bucket_bounds_mul (amplification lanes kernelGain th
   have hmR : (0 : ℝ) < m := by exact_mod_cast hm1
   have hn1 : 1 ≤ n := by omega
   have hR : 0 < R := Nat.two_pow_pos _
-  have hnPow : (n : ℝ) ≤ (n : ℝ) ^ (1 + b) := calc
-    _ = (n : ℝ) ^ (1 : ℝ) := (rpow_one _).symm
-    _ ≤ _ := rpow_le_rpow_of_exponent_le (by exact_mod_cast hn1) (by linarith)
+  have hnPow : (n : ℝ) ≤ (n : ℝ) ^ (1 + b) :=
+    self_le_rpow_of_one_le (by exact_mod_cast hn1) (by linarith)
   have hnU : n ≤ U := by
     exact_mod_cast (hnPow.trans (le_mul_of_one_le_left (by positivity)
       (by exact_mod_cast hR : (1 : ℝ) ≤ R))).trans (Nat.le_ceil _)
@@ -175,14 +174,11 @@ theorem exists_local_border_bucket_bounds_mul (amplification lanes kernelGain th
     _ ≤ (m : ℝ) ^ (20 : ℝ)⁻¹ * (m : ℝ) ^ (3 / 40 : ℝ) :=
       mul_le_mul (bucket_le_rpow (by omega)) hCostLocal (by positivity) (by positivity)
     _ = _ := by rw [← rpow_add hmR]; norm_num
-  have hRoot : (m : ℝ) ^ (8 : ℝ)⁻¹ ≤ m := by
-    simpa only [rpow_one] using rpow_le_rpow_of_exponent_le
-      (show (1 : ℝ) ≤ m by exact_mod_cast hm1) (by norm_num : (8 : ℝ)⁻¹ ≤ 1)
+  have hRoot : (m : ℝ) ^ (8 : ℝ)⁻¹ ≤ m :=
+    rpow_le_self_of_one_le (by exact_mod_cast hm1) (by norm_num)
   have hDm : D + 1 ≤ m := by exact_mod_cast hPort.trans hRoot
   have hWordWidth : 2 * w + 17 ≤ m := by
-    have hw := hWordCost
-    change ((2 * w + 17 : ℕ) : ℝ) ≤ (n : ℝ) ^ (ε / 2) at hw
-    exact_mod_cast hw.trans hxm
+    exact_mod_cast (show ((2 * w + 17 : ℕ) : ℝ) ≤ (n : ℝ) ^ (ε / 2) from hWordCost).trans hxm
   have hTape : tape ≤ 2 ^ low * (D + 1) := by
     change amplification ^ depth * (kernelGain ^ depth * (D + 1)) ≤ _
     rw [← Nat.mul_assoc]
@@ -203,24 +199,19 @@ theorem exists_local_border_bucket_bounds_mul (amplification lanes kernelGain th
     _ ≤ (m : ℝ) ^ (20 : ℝ)⁻¹ * (m : ℝ) ^ (8 : ℝ)⁻¹ :=
       mul_le_mul (bucket_le_rpow (by omega)) hPort (by positivity) (by positivity)
     _ = _ := by rw [← rpow_add hmR]; norm_num
-  have hTapeBudget : tape ≤ m ^ 2 := by
-    have leTwo : (m : ℝ) ^ (7 / 40 : ℝ) ≤ (m : ℝ) ^ (2 : ℕ) := by
-      rw [← rpow_natCast]
-      exact rpow_le_rpow_of_exponent_le (by exact_mod_cast hm1) (by norm_num)
-    exact_mod_cast hTapeReal.trans leTwo
+  have hTapeBudget : tape ≤ m ^ 2 := hTape.trans <| sq m ▸ Nat.mul_le_mul
+    ((Nat.pow_le_pow_right (by decide) (Nat.div_le_self ..)).trans
+      (Nat.log2_self_le (by omega))) hDm
   have hnFit : n < 2 ^ w := hnU.trans_lt hFit
   have hSquare : 355000 * m ≤ m ^ 2 := by
     rw [sq]; exact Nat.mul_le_mul_right _ hm355
   refine ⟨hThreshold, hDepth, hLanes, hLaneFit, hAmplification, hSaving, hPort, hTapeReal,
-    ⟨(by omega : R + t ≤ 2 * U).trans capacity, by omega, hGeometry, hClockWidth, ?_,
-      ?_, ?_, hProgram.trans hnFit.le, ?_, ?_, ?_, hWordWidth, hTapeBudget⟩⟩
-  · exact PublicCount.busWidth_le_word 115 w 0 t hWord (fits_zero _) (hFit.of_le (Nat.sub_le ..))
-  · exact (by decide : inputBase ≤ 2 ^ 115).trans (Nat.pow_le_pow_right (by decide) hWord)
-  · exact (by decide : 117 ≤ 2 ^ 115).trans (Nat.pow_le_pow_right (by decide) hWord)
-  · exact fixedInstructionFields_fit (by omega)
-      ((show Fits w operandBound from hOperand.trans_lt hnFit).mono (by omega))
-  · change 1937 + 6 * D + 4 * p.length ≤ m ^ 2
-    omega
-  · omega
+    ⟨(by omega : R + t ≤ 2 * U).trans capacity, by omega, hGeometry, hClockWidth,
+      PublicCount.busWidth_le_word 115 w 0 t hWord (fits_zero _) (hFit.of_le (Nat.sub_le ..)),
+      (by decide : inputBase ≤ 2 ^ 115).trans (Nat.pow_le_pow_right (by decide) hWord),
+      (by decide : 117 ≤ 2 ^ 115).trans (Nat.pow_le_pow_right (by decide) hWord),
+      hProgram.trans hnFit.le, fixedInstructionFields_fit (by omega)
+        ((show Fits w operandBound from hOperand.trans_lt hnFit).mono (by omega)),
+      (by omega : 1937 + 6 * D + 4 * p.length ≤ m ^ 2), by omega, hWordWidth, hTapeBudget⟩⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked
