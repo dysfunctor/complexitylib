@@ -85,12 +85,9 @@ theorem physical_ready {h low t r k w m base : ℕ} (v : Position h)
     have hAddress : pad + (i - pad) = i := Nat.add_sub_of_le hp
     have hIn : first ≤ i - pad ∧ i - pad < first + slice.length := by
       rw [hLen]
-      apply LiteralSlices.mem_iff.mpr
-      exact ⟨by omega, hAddress.symm ▸ hInto, hAddress.symm ▸ hBefore⟩
+      exact LiteralSlices.mem_iff.mpr ⟨by omega, hAddress.symm ▸ hInto, hAddress.symm ▸ hBefore⟩
     apply tapeEnd.of_le
     change tape + (i - (pad + first) + 1) * w ≤ tape + slice.length * w
-    apply Nat.add_le_add_left
-    apply Nat.mul_le_mul_right
-    omega
+    exact Nat.add_le_add_left (Nat.mul_le_mul_right w (by omega)) tape
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketLiterals.Scan
