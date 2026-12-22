@@ -322,12 +322,14 @@ theorem eval_compactLookupSubstExpr {r : ℕ} (w ticks : ℕ) (p : List (Instruc
 
 namespace DagState
 
-local syntax "chain_ext" "[" term,+ "]" : term
-local macro_rules
+/-- `chain_ext [e₁, ..., eₙ]` composes the extensions `e₁`, ..., `eₙ` in order. -/
+scoped syntax "chain_ext" "[" term,+ "]" : term
+macro_rules
   | `(chain_ext [$e]) => `($e)
   | `(chain_ext [$e, $es,*]) => `(DagState.Extends.trans $e (chain_ext [$es,*]))
 
-local macro "dag_push " e:ident v:ident h:ident " := " pf:term : tactic =>
+/-- `dag_push e v h := pf` names the extension, validity and node facts of a push. -/
+scoped macro "dag_push " e:ident v:ident h:ident " := " pf:term : tactic =>
   `(tactic| obtain ⟨$e, $v, $h⟩ := push_with_extension ($pf))
 
 /-- Build a traced comparison layer `layer key n ascending` given a node for its comparator. -/

@@ -127,14 +127,12 @@ theorem buildTraceCheck_spec {s : DagState} (hV : s.Valid) (d a w : ℕ) :
   set r := (a + (w + w)) + 1
   obtain ⟨e1, v1, hsrt, hlen1⟩ := buildBitonicSort_spec hV (Fin.castAdd r : Fin k → Fin (k + r))
     (by omega) d
-  obtain ⟨e2, v2, hpin⟩ := push_with_extension <|
+  dag_push e2 v2 hpin :=
     push_wire v1 (payloadPinExpr k r) (Probe.payloadPin d k r) (eval_payloadPinExpr d k r)
-  obtain ⟨e3, v3, hmid⟩ := push_with_extension (push_comp v2 (e2.has v1.1 hsrt) hpin)
-  obtain ⟨e4, v4, hop⟩ := push_with_extension <|
-    push_leaf v3 (Circuit.oneGate (σ := signature) .and id)
-  obtain ⟨e5, v5, hunit⟩ := push_with_extension <|
-    push_leaf v4 (Formula.const (n := 2 ^ d * r) true).toCircuit
-  obtain ⟨e6, v6, hadj⟩ := push_with_extension <|
+  dag_push e3 v3 hmid := push_comp v2 (e2.has v1.1 hsrt) hpin
+  dag_push e4 v4 hop := push_leaf v3 (Circuit.oneGate (σ := signature) .and id)
+  dag_push e5 v5 hunit := push_leaf v4 (Formula.const (n := 2 ^ d * r) true).toCircuit
+  dag_push e6 v6 hadj :=
     push_balanced v5 (.adjacentRow (2 ^ d) a w)
       (fun t : Fin (2 ^ d) => (Probe.rowCheck a w t).toCircuit)
       (e5.has v4.1 hop) hunit (AugFamily.member_adjacentRow_eq (2 ^ d) a w)
@@ -142,9 +140,8 @@ theorem buildTraceCheck_spec {s : DagState} (hV : s.Valid) (d a w : ℕ) :
     ⟨hadj.1, hadj.2.1, AugFamily.realizes_adjacentCheck (push_getElem?_self _ _)
       (lt_of_lt_of_le (e5.has v4.1 hop).1 le_rfl) hunit.1
       ((e5.trans e6).has v4.1 hop).2.2 (e6.has v5.1 hunit).2.2⟩
-  obtain ⟨e7, v7, hres⟩ := push_with_extension <|
-    push_comp v6 ((e4.trans (e5.trans e6)).has v3.1 hmid) hadj'
-  refine ⟨e1.trans (e2.trans (e3.trans (e4.trans (e5.trans (e6.trans e7))))), v7, hres, ?_⟩
+  dag_push e7 v7 hres := push_comp v6 ((chain_ext [e4, e5, e6]).has v3.1 hmid) hadj'
+  refine ⟨chain_ext [e1, e2, e3, e4, e5, e6, e7], v7, hres, ?_⟩
   simp only [push_length]
   dsimp only [r] at hlen1
   omega
@@ -165,11 +162,11 @@ theorem buildAdviceTraceCheck_spec {s : DagState} (hV : s.Valid) {a w : ℕ} (n 
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (Probe.adviceTraceCheck a w n advice) ∧
       res.1.nodes.length = s.nodes.length + 13 + 39 * Nat.clog 2 (advice.length + n) := by
   dsimp only [buildAdviceTraceCheck]
-  obtain ⟨e1, v1, hsub⟩ := push_with_extension <|
+  dag_push e1 v1 hsub :=
     push_subst hV (DagWires.adviceSubstExpr n advice) _ (DagWires.eval_adviceSubstExpr advice n)
   obtain ⟨e2, v2, htc, hlen2⟩ := buildTraceCheck_spec v1 (Nat.clog 2 (advice.length + n)) a w
-  obtain ⟨e3, v3, hres⟩ := push_with_extension (push_comp v2 (e2.has v1.1 hsub) htc)
-  refine ⟨e1.trans (e2.trans e3), v3, hres, ?_⟩
+  dag_push e3 v3 hres := push_comp v2 (e2.has v1.1 hsub) htc
+  refine ⟨chain_ext [e1, e2, e3], v3, hres, ?_⟩
   simp only [push_length, Probe.depth] at hlen2 ⊢
   omega
 
@@ -190,14 +187,14 @@ theorem buildAugmentedReadCheck_spec {s : DagState} (hV : s.Valid) {a w : ℕ} (
       res.1.Has res.2 (Jobs.augmentedReadCheck a w u n advice addr) ∧
       res.1.nodes.length = s.nodes.length + 15 + 39 * Nat.clog 2 (advice.length + (u + n)) := by
   dsimp only [buildAugmentedReadCheck]
-  obtain ⟨e1, v1, hsub⟩ := push_with_extension <|
+  dag_push e1 v1 hsub :=
     push_subst_of_realizes hV (DagWires.readTraceExpr a w u base)
       (substituteCircuit (Jobs.readTracePins addr))
       (Dag.realizes_readSubstitution addr haddr (push_getElem?_self s _))
       (readTraceExpr_inl_lt a w u n base)
   obtain ⟨e2, v2, hatc, hlen2⟩ := buildAdviceTraceCheck_spec v1 (u + n) advice
-  obtain ⟨e3, v3, hres⟩ := push_with_extension (push_comp v2 (e2.has v1.1 hsub) hatc)
-  refine ⟨e1.trans (e2.trans e3), v3, hres, ?_⟩
+  dag_push e3 v3 hres := push_comp v2 (e2.has v1.1 hsub) hatc
+  refine ⟨chain_ext [e1, e2, e3], v3, hres, ?_⟩
   simp only [push_length] at hlen2 ⊢
   omega
 
@@ -222,14 +219,14 @@ theorem buildAugmentedWriterCheck_spec {s : DagState} (hV : s.Valid) {a w : ℕ}
       res.1.nodes.length =
         s.nodes.length + 17 + 39 * Nat.clog 2 (advice.length + ((d + u) + n)) := by
   dsimp only [buildAugmentedWriterCheck]
-  obtain ⟨e1, v1, hsub⟩ := push_with_extension <|
+  dag_push e1 v1 hsub :=
     push_subst_of_realizes hV (DagWires.commandExpr a w d u srcE)
       (substituteCircuit (Jobs.commandPins src))
       (Dag.realizes_commandSubstitution src hsrc (push_getElem?_self s _))
       (commandExpr_inl_lt a w d u n srcE)
   obtain ⟨e2, v2, hrc, hlen2⟩ := buildAugmentedReadCheck_spec v1 (d + u) n advice dst base hdst
-  obtain ⟨e3, v3, hres⟩ := push_with_extension (push_comp v2 (e2.has v1.1 hsub) hrc)
-  refine ⟨e1.trans (e2.trans e3), v3, hres, ?_⟩
+  dag_push e3 v3 hres := push_comp v2 (e2.has v1.1 hsub) hrc
+  refine ⟨chain_ext [e1, e2, e3], v3, hres, ?_⟩
   simp only [push_length] at hlen2 ⊢
   omega
 

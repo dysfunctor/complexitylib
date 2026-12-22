@@ -216,14 +216,6 @@ theorem nondeg_compactLookupSubstExprRaw (w ticks progLen : ℕ)
 
 namespace DagState
 
-local syntax "chain_ext" "[" term,+ "]" : term
-local macro_rules
-  | `(chain_ext [$e]) => `($e)
-  | `(chain_ext [$e, $es,*]) => `(DagState.Extends.trans $e (chain_ext [$es,*]))
-
-local macro "dag_push " e:ident v:ident h:ident " := " pf:term : tactic =>
-  `(tactic| obtain ⟨$e, $v, $h⟩ := push_with_extension ($pf))
-
 private theorem push_wire_castAdd {s : DagState} (hV : s.Valid) (m n : ℕ) :
     let res := s.push (.wire (m + n) m idE)
     s.Extends res.1 ∧ res.1.Valid ∧
