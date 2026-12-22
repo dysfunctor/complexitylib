@@ -719,6 +719,8 @@ private theorem dagBalArgPrev_ok {n sOp aOp : ℕ} {fam : AugFamily}
     set cost := balBudget n w cnt (balFuel + 1) Cop
     have hcostPos : 1 ≤ cost := balBudget_pos n w cnt (balFuel + 1) Cop
     have hsucc := Nat.add_one_mul (balFuel + 1) (2 * Cop + 2)
+    have ih := dagBalArgPrev_ok (n := n) (sOp := sOp) (aOp := aOp) (outOp := outOp)
+      hPrev hMemOut ts balFuel
     unfold dagBalArgPrev
     by_cases hk0 : k = 0; · rw [ite_eq_left hk0]; exact ⟨by simp, by omega⟩
     rw [ite_eq_right hk0]
@@ -770,9 +772,8 @@ private theorem dagBalArgPrev_ok {n sOp aOp : ℕ} {fam : AugFamily}
       by_cases hkL : k ≤ aL; · rw [ite_eq_left hkL]; exact ⟨by simp, by omega⟩
       rw [ite_eq_right hkL]
       have hnw' : n ≤ w - sL := by omega
-      have hrec := dagBalArgPrev_ok (n := n) (sOp := sOp) (aOp := aOp) (outOp := outOp)
-        hPrev hMemOut ts balFuel rem1 (lo + mid) lenR (w - sL) (min aR (k - aL))
-        (by omega) hhalves.2 (by simp only [balBudget, ite_eq_left hnw']; omega)
+      have hrec := ih rem1 (lo + mid) lenR (w - sL) (min aR (k - aL)) (by omega) hhalves.2
+        (by simp only [balBudget, ite_eq_left hnw']; omega)
       simp only [balBudget, ite_eq_left hnw'] at hrec
       exact ⟨prevResult_shift_ne_unknown _ hrec.1, le_trans (by omega) hrec.2⟩
     rw [ite_eq_right h2]
@@ -783,8 +784,7 @@ private theorem dagBalArgPrev_ok {n sOp aOp : ℕ} {fam : AugFamily}
         (by simp only [cost, balBudget, ite_eq_left h3]; omega)
         (by simp only [cost, balBudget, ite_eq_left h3] at hrem; omega) _ fun rem1 hrem1 => ?_
       simp only [cost, balBudget, ite_eq_left h3] at hrem ⊢
-      have hrec := dagBalArgPrev_ok (n := n) (sOp := sOp) (aOp := aOp) (outOp := outOp)
-        hPrev hMemOut ts balFuel rem1 lo mid w (min k aL) (by omega) hhalves.1
+      have hrec := ih rem1 lo mid w (min k aL) (by omega) hhalves.1
         (by simp only [balBudget, ite_eq_left h3]; omega)
       simp only [balBudget, ite_eq_left h3] at hrec
       exact ⟨hrec.1, le_trans (by omega) hrec.2⟩
@@ -827,9 +827,7 @@ private theorem dagBalArgPrev_ok {n sOp aOp : ℕ} {fam : AugFamily}
     have hRec (rem' lo' len' k' : ℕ) (hl : 0 < len') (hp : 2 * len' ≤ 2 ^ balFuel)
         (hr' : balCost (countIn ts lo' len') balFuel Cop ≤ rem') := by
       simpa only [balBudget, ite_eq_right h3] using
-        dagBalArgPrev_ok (n := n) (sOp := sOp) (aOp := aOp) (outOp := outOp)
-          hPrev hMemOut ts balFuel rem' lo' len' w k' hl hp
-          (by simp only [balBudget, ite_eq_right h3]; exact hr')
+        ih rem' lo' len' w k' hl hp (by simp only [balBudget, ite_eq_right h3]; exact hr')
     by_cases hkL : k ≤ aL
     · rw [ite_eq_left hkL]
       exact (hRec rem1 lo mid k (by omega) hhalves.1 (by omega)).imp_right fun _ => by omega
@@ -1453,24 +1451,14 @@ private theorem buildHalves_id_props {D : AugDag} (hD : D.ChildrenEarlier)
     K.arity h = 0 ∧ K.outputCount h = (1 + 1) * r ∧ D.allGates.getD h false = false ∧
     ∀ u < r + r, D.outDesc K D.nodes.length h u = some u := by
   have hcode := buildHalves_id_code hD hid0x hHIn
-  have hid0_AG : D.allGates.getD id0 false = false := by
-    rw [allGates_wire_eq hD hid0x]; simp only [beq_eq_false_iff_ne]; omega
   dsimp only [DagState.buildHalves] at hHIn hcode ⊢
-  rcases hr1 : sc.push (.parallel (1 * r) (1 * r) id0 id0) with ⟨sc1, par⟩
-  rcases hr2 : sc1.push (.wire (0 * 2 + 1 * r + (0 * 2 + 1 * r)) ((0 + 0) * 2 + (1 + 1) * r)
-    (DagSort.collectExpr 0 0 1 r)) with ⟨sc2, w⟩
-  simp only [hr1, hr2] at hHIn hcode ⊢
   have h3lt := DagState.inDag_push_lt hHIn
-  obtain ⟨-, h1x, h2x⟩ := dag_pushes (DagState.inDag_push_prev hHIn) [hr1, hr2]
-  have h3x := DagState.inDag_push_getElem? hHIn
-  have hpar_AG : D.allGates.getD par false = false := by
-    rw [hD.allGates_eq h1x]; simp only [DagNode.allGatesStep, hid0_AG, Bool.and_self]
-  have hw_AG : D.allGates.getD w false = false := by
-    rw [allGates_wire_eq hD h2x]; simp only [beq_eq_false_iff_ne]; omega
-  have hres_AG := (hD.allGates_eq h3x).trans (show _ = false by
-    simp only [DagNode.allGatesStep, hw_AG, hpar_AG, Bool.or_self])
-  refine ⟨⟨w, par, h3x⟩, (cacheArity hK _).trans (by rw [hcode]; rfl),
-    by rw [(hK _).2.1, hcode, List.length_range], hres_AG, fun u hu => ?_⟩
+  peel_pushes hHIn => [h1x, h2x, h3x]
+  refine ⟨⟨_, _, h3x⟩, (cacheArity hK _).trans (by rw [hcode]; rfl),
+    by rw [(hK _).2.1, hcode, List.length_range], (hD.allGates_eq h3x).trans ?_, fun u hu => ?_⟩
+  · simp only [DagNode.allGatesStep, hD.allGates_eq h1x, allGates_wire_eq hD h2x,
+      allGates_wire_eq hD hid0x]
+    simp [hr.ne']
   rw [D.outDesc_eq hD hK D.nodes.length _ h3lt u, hcode, List.getElem?_range (by omega)]
 
 private theorem buildLayer_one_argPrevPred {D : AugDag} (hD : D.ChildrenEarlier)
