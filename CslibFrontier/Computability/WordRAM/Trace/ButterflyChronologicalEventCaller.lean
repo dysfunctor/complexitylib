@@ -304,28 +304,22 @@ theorem step_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
         (88 * k + 3 * dispatch.ticks + 11 * (w + 1) + 180) := by
       rwa [geometry_view]
     exact ha'.rename geometryBank_injective
-  let mid := geometryInitial r k w a
-  have hActive : mid.regs (geometryBank Geometry.active) = a.regs Geometry.active :=
-    congrArg (·.regs Geometry.active) (geometry_view r k w a)
-  have hZero : mid.regs guard = 0 := rfl
-  by_cases hc : a.regs Geometry.active = 1
-  · obtain ⟨hPacket, _, _, _, hStatus, _, _, _, hCurrent⟩ := haReady hc
-    have hGuard : ¬ (Cond.eq (geometryBank Geometry.active) guard).Holds mid := by
-      rw [Cond.Holds, hActive, hZero, hc]
-      exact Nat.one_ne_zero
+  have hActive : (geometryInitial r k w a).regs (geometryBank Geometry.active) =
+      a.regs Geometry.active := congrArg (·.regs Geometry.active) (geometry_view r k w a)
+  have hZero : (geometryInitial r k w a).regs guard = 0 := rfl
+  refine WP.exists_execWithin (WP.seq (WP.of_execWithin runA
+    (WP.branch_eq hActive hZero (fun hc => ?_) fun hc => ?_)))
+  · wram_exec
+    wram_simp
+    exact ⟨ham, iff_of_true trivial fun h => absurd (haOk.mpr h) (by omega)⟩
+  · have hc : a.regs Geometry.active = 1 := by omega
+    obtain ⟨hPacket, _, _, _, hStatus, _, _, _, hCurrent⟩ := haReady hc
     obtain ⟨y, hy, hym, _, hyb, hyv⟩ := geometry_exec (base := base)
       v o fixedAt pre ticks (row .status).val z.action a out
       (hBudget.of_le (by unfold Arithmetic.budget; omega)) h13 hRow (ham.symm ▸ ho)
       hCurrent hStatus hPacket
-    exact ⟨y, (runA.seq (ExecWithin.branch_neg hGuard hy)).mono (by omega), hym.trans ham, hyb,
+    exact WP.of_execWithin hy ⟨by omega, hym.trans ham, hyb,
       hyv.trans ⟨fun he _ => he, fun h => h (haOk.mp hc)⟩⟩
-  · have hGuard : (Cond.eq (geometryBank Geometry.active) guard).Holds mid := by
-      rw [Cond.Holds, hActive, hZero]
-      omega
-    exact ⟨mid.set (verdict 196) 1, (runA.seq (ExecWithin.branch_pos hGuard
-      (ExecWithin.const (h13.of_le (by decide : 1 ≤ 13))))).mono (by omega), ham,
-      (Data.set_regs_self ..).le,
-      ⟨fun _ h => (hc (haOk.mpr h)).elim, fun _ => Data.set_regs_self ..⟩⟩
 
 /-- Event scratch initialization retains the source memory. -/
 @[simp] theorem stepInitial_mem_with (dispatch : Fetch.Backend) (L : Layout) (o r k w : ℕ)
