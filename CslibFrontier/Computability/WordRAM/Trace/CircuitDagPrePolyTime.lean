@@ -1444,7 +1444,6 @@ theorem preExecBound_comp {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBou
               omega
             cases os with
             | nil =>
-              simp only [outPreimagesCollect, Option.map_some, List.dedup_nil]
               refine ⟨Nat.zero_le _, s1 + 2, by omega, ?_⟩
               rw [Function.iterate_succ_apply', Function.iterate_succ_apply, hStep1, hr1]
               rfl
@@ -2244,9 +2243,6 @@ private theorem buildUnsortAux_ok {r sw : ℕ} (hr : 0 < r) (hcap : 6 * r + 6 �
       dagNoSubst_wire hD h1x, hN1, hN1⟩
   | d + 1, st, hOS, hPS, hIn, hAll => by
     dsimp only [DagState.buildUnsortAux] at hIn ⊢
-    set n := arity d
-    set mt := mergeTraceSize d
-    set stz := sortTraceSize d
     have hIn4 := ((PureBuilder.buildUnchain ..).extends _).inDag hIn
     have hIn3 := ((PureBuilder.buildUnhalves ..).extends _).inDag hIn4
     have hIn2 := ((PureBuilder.buildUnchain ..).extends _).inDag hIn3
