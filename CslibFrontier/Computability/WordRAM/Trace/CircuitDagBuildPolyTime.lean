@@ -305,25 +305,13 @@ theorem wireExpr_idE_polyTime :
     ComputableInPolyTime (fun _ : γ => WireExpr.idE) encIn eWireExpr :=
   const _
 
-theorem wireExpr_shiftE_polyTime {c : γ → ℕ} (hc : ComputableInPolyTime c encIn encNat) :
-    ComputableInPolyTime (fun x => WireExpr.shiftE (c x)) encIn eWireExpr :=
-  wireExpr_affine_polyTime (const 1) hc
-
-theorem wireExpr_divE_polyTime {R : γ → ℕ} (hR : ComputableInPolyTime R encIn encNat) :
-    ComputableInPolyTime (fun x => WireExpr.divE (R x)) encIn eWireExpr :=
-  wireExpr_digits_polyTime hR wireExpr_idE_polyTime (wireExpr_affine_polyTime (const 0) (const 0))
-
-theorem wireExpr_modE_polyTime {R : γ → ℕ} (hR : ComputableInPolyTime R encIn encNat) :
-    ComputableInPolyTime (fun x => WireExpr.modE (R x)) encIn eWireExpr :=
-  wireExpr_digits_polyTime hR (wireExpr_affine_polyTime (const 0) (const 0)) wireExpr_idE_polyTime
-
 end DagStatePrimitives
 
 /-! #### Wire/Subst expressions used by `buildAugmentedGraphRaw` -/
 
 attribute [local fun_prop] wireExpr_idE_polyTime wireExpr_affine_polyTime wireExpr_digits_polyTime
-  wireExpr_cond_polyTime wireExpr_comp_polyTime wireExpr_shiftE_polyTime
-  wireExpr_divE_polyTime wireExpr_modE_polyTime substExpr_inp_polyTime
+  wireExpr_cond_polyTime wireExpr_comp_polyTime
+  substExpr_inp_polyTime
   substExpr_const_polyTime substExpr_bit_polyTime substExpr_adv_polyTime
   substExpr_bitLsb_polyTime substExpr_advLsb_polyTime substExpr_cond_polyTime
   substExpr_bind_polyTime pcBits_polyTime
@@ -1366,20 +1354,6 @@ attribute [local fun_prop]
   augFamily_aritySum_polyTime augFamily_outputsAllGates_polyTime
 
 @[local fun_prop]
-private theorem list_getD_const_polyTime {α : Type} {encA : α ↪ List Bool}
-    {l : γ → List α} {i : γ → ℕ} {d : α}
-    (hl : ComputableInPolyTime l encIn (encList encA))
-    (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => (l x).getD (i x) d) encIn encA :=
-  listGetDWithInput hl hi d
-
-@[local fun_prop]
-private theorem code_outs_len_polyTime {cd : γ → RawCode}
-    (hcd : ComputableInPolyTime cd encIn encCode) :
-    ComputableInPolyTime (fun x => (cd x).2.length) encIn encNat :=
-  unary_to_binary.comp ((length_list encNat).comp (snd' hcd))
-
-@[local fun_prop]
 private theorem code_arity_polyTime {cd : γ → RawCode}
     (hcd : ComputableInPolyTime cd encIn encCode) :
     ComputableInPolyTime (fun x => dagArity (cd x).1) encIn encNat :=
@@ -1467,12 +1441,6 @@ section BoundQueries
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
 attribute [local fun_prop] busWidth_polyTime writerTicks_polyTime bitCount_polyTime
-
-@[local fun_prop]
-private theorem rawCodeOutputs_length_polyTime {cd : γ → RawCode}
-    (hcd : ComputableInPolyTime cd encIn encCode) :
-    ComputableInPolyTime (fun x => (cd x).2.length) encIn encUnary :=
-  (length_list encNat).comp (snd' hcd)
 
 @[local fun_prop]
 private theorem binary_clog_two_polyTime {f : γ → ℕ}
