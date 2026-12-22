@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Tactic.FinCases
 
@@ -260,30 +261,22 @@ private theorem write_bits {r w : ℕ} (val dst zero : Fin r) (body : Code .exac
   | ind u ih =>
     by_cases hu : u = 0
     · subst hu
-      refine ⟨z, (ExecWithin.loop_exit ?_).mono (by simp), by simpa using hd,
-        hz, hP, by simpa using memBits_nil z.mem cur, fun _ _ => rfl⟩
-      change ¬z.regs zero < z.regs val
-      simp [hz, hv]
+      exact ⟨z, (ExecWithin.loop_exit (by simp [Cond.holds_lt, hz, hv])).mono (by simp),
+        by simpa using hd, hz, hP, by simpa using memBits_nil z.mem cur, fun _ _ => rfl⟩
     have hpos := Nat.pos_of_ne_zero hu
-    have hgo : (Cond.lt zero val).Holds z := by
-      change z.regs zero < z.regs val
-      rwa [hz, hv]
     have hlen' := nat_bits_length_pos hpos
-    rw [hlen', Nat.mul_succ] at hFit
+    simp only [hlen', Nat.mul_succ] at hFit ⊢
     obtain ⟨x, run, vx, dx, zx, px, bits, frame⟩ :=
       step u cur z hv hd hz hP hFitV (hFit.of_le (by omega))
     obtain ⟨y, rest, dy, zy, py, tail, keep⟩ :=
       ih (u / 2) (Nat.div_lt_self hpos (by decide)) (cur + width) x vx dx zx px
         (hFitV.of_le (Nat.div_le_self ..)) (hFit.of_le (by omega))
-    refine ⟨y, (ExecWithin.loop_iter hgo run rest).mono (by rw [hlen', Nat.mul_succ]; omega),
-      by rw [hlen', Nat.mul_succ]; omega, zy, py, ?_, ?_⟩
-    · rw [nat_bits_pos hpos, List.flatMap_cons]
-      exact memBits_append
-        (memBits_congr bits fun a _ hi => keep a (Or.inl (by rwa [hlen] at hi)))
-        (by rw [hlen]; exact tail)
-    · intro a ha
-      rw [hlen', Nat.mul_succ] at ha
-      exact (keep a (by omega)).trans (frame a (by omega))
+    refine ⟨y, (ExecWithin.loop_iter (by simp [Cond.holds_lt, hz, hv, hpos]) run rest).mono
+        (by omega), by omega, zy, py, ?_,
+      fun a ha => (keep a (by omega)).trans (frame a (by omega))⟩
+    rw [nat_bits_pos hpos, List.flatMap_cons]
+    exact memBits_append
+      (memBits_congr bits fun a _ hi => keep a (Or.inl (by rwa [hlen] at hi))) (hlen _ ▸ tail)
 
 private theorem mod_two_toNat (u : ℕ) : u % 2 = (decide (u % 2 = 1)).toNat := by
   rw [Nat.mod_two_of_bodd]
@@ -373,37 +366,6 @@ def code : Code .exact 10 :=
 def ticks (xs : List ℕ) : ℕ :=
   (xs.map fun v => 8 * v.bits.length + 9).sum + 5
 
-private theorem outer_exec {w : ℕ} (hFit2 : Fits w 2)
-    (v n src pos : ℕ) (x : Data 10)
-    (ha : x.regs arrPtr = src) (hd : x.regs dst = pos) (hr : x.regs rem = n + 1)
-    (hz : x.regs zero = 0) (ho : x.regs one = 1) (ht : x.regs two = 2)
-    (hHead : x.mem src = v) (hV : Fits w v) (hN : Fits w n)
-    (hSrc : Fits w (src + 1))
-    (hDst : Fits w (pos + 2 * v.bits.length + 1)) :
-    let bs := delimit (encNat v)
-    ∃ y, ExecWithin w outerBody x y (8 * v.bits.length + 7) ∧
-      y.regs arrPtr = src + 1 ∧ y.regs dst = pos + bs.length ∧ y.regs rem = n ∧
-      y.regs zero = 0 ∧ (y.regs one = 1 ∧ y.regs two = 2) ∧
-      MemBits y.mem pos bs ∧ ∀ a, a < pos ∨ pos + bs.length ≤ a → y.mem a = x.mem a := by
-  dsimp only
-  wram_exec [outerBody, ha, hr, ho, hHead]
-  wram_call (write_bits val dst zero innerBody (fun b => [true, b]) 2 6 (fun _ => rfl)
-      (fun z => z.regs one = 1 ∧ z.regs two = 2 ∧
-        z.regs arrPtr = src + 1 ∧ z.regs rem = n) v pos
-      (step := fun u pos' z hval hdst hzero ⟨ho', ht', ha', hr'⟩ hvalFit hdstFit => by
-        wram_exec [innerBody, hval, hdst, ho', ht', hFit2.of_le (by omega : u % 2 ≤ 2)]
-        wram_simp [hzero, ho', ht', ha', hr', Nat.add_assoc]
-        exact ⟨fun i => by fin_cases i <;> simp [← mod_two_toNat], fun a hout => by wram_simp⟩))
-      [hd, hz, ho, ht]
-    with z ⟨hD, hZ, ⟨hO, hT, hA, hR⟩, bits, frame⟩
-  rw [encNat_apply]
-  wram_call (finish_write dst zero one pos x.mem (delimit_eq_flatMap_append v.bits) z
-      (by rwa [length_tag]) hZ hO bits (by rwa [length_tag])
-      (by rw [length_delimit]; exact hDst.of_le (by omega)))
-    with y ⟨hDst', hBits', hFrame⟩
-  exact ⟨by omega, by regs_frame, hDst', by regs_frame, by regs_frame,
-    ⟨by regs_frame, by regs_frame⟩, hBits', hFrame⟩
-
 theorem exec {w : ℕ} (arrBase dst0 : ℕ) (xs : List ℕ) (x : Data 10)
     (hArr : x.regs arrPtr = arrBase) (hDst : x.regs dst = dst0) (hRem : x.regs rem = xs.length)
     (hVals : ∀ i : Fin xs.length, x.mem (arrBase + i.val) = xs[i.val])
@@ -419,15 +381,33 @@ theorem exec {w : ℕ} (arrBase dst0 : ℕ) (xs : List ℕ) (x : Data 10)
   wram_exec [code, init]
   wram_call (write_list arrPtr dst rem zero (fun z => z.regs one = 1 ∧ z.regs two = 2)
       outerBody true id (delimit ∘ encNat) (fun v => 8 * v.bits.length + 7)
-      (fun v n a p z ha hd hr hz consts head hv hn hSrc hDst =>
-        outer_exec hFit2 v n a p z ha hd hr hz consts.1 consts.2 head hv hn hSrc
-          (by simpa [length_delimit, encNat_apply, Nat.add_assoc] using hDst))
+      (fun v n src pos z ha hd hr hz ⟨ho, ht⟩ head hV hN hSrc hDst => by
+        change z.mem src = v at head
+        change Fits w v at hV
+        simp only [Function.comp_apply, length_delimit, encNat_apply] at hDst
+        wram_exec [outerBody, ha, hr, ho, head]
+        wram_call (write_bits val dst zero innerBody (fun b => [true, b]) 2 6 (fun _ => rfl)
+            (fun z => z.regs one = 1 ∧ z.regs two = 2 ∧
+              z.regs arrPtr = src + 1 ∧ z.regs rem = n) v pos
+            (step := fun u pos' z hval hdst hzero ⟨ho', ht', ha', hr'⟩ hvalFit hdstFit => by
+              wram_exec [innerBody, hval, hdst, ho', ht', hFit2.of_le (by omega : u % 2 ≤ 2)]
+              wram_simp [hzero, ho', ht', ha', hr', Nat.add_assoc]
+              exact ⟨fun i => by fin_cases i <;> simp [← mod_two_toNat],
+                fun a hout => by wram_simp⟩))
+            [hd, hz, ho, ht]
+          with z1 ⟨hD, hZ, ⟨hO, hT, hA, hR⟩, bits, frame⟩
+        wram_call (finish_write dst zero one pos z.mem (delimit_eq_flatMap_append v.bits) z1
+            (by rwa [length_tag]) hZ hO bits (by rwa [length_tag]) (by rwa [length_delimit]))
+          with y ⟨hDst', hBits', hFrame⟩
+        exact ⟨by omega, by regs_frame, hDst', by regs_frame, by regs_frame,
+          ⟨by regs_frame, by regs_frame⟩, hBits', hFrame⟩)
       xs arrBase dst0 _ hArr hDst hRem rfl ⟨rfl, rfl⟩ hVals hFitVals hFitArr hFitDst
       (fun _ => hDisj))
     with y ⟨dy, _, _, bits, keep⟩
   exact ⟨by
     change ((xs.map fun v => 8 * v.bits.length + 9).sum + 2) + 3 ≤ ticks xs
-    unfold ticks; omega, dy, bits, keep⟩
+    unfold ticks
+    omega, dy, bits, keep⟩
 
 end WriteEncListNatMem
 
@@ -493,40 +473,6 @@ private theorem len_quad_flatMap (xs : List ℕ) :
   rw [length_delimit, List.length_append, List.length_singleton] at h
   omega
 
-private theorem outer_exec (indirect : Bool) {w : ℕ} (hFit2 : Fits w 2)
-    (v n src pos : ℕ) (x : Data 11)
-    (ha : x.regs arrPtr = src) (hd : x.regs dst = pos) (hr : x.regs rem = n + 1)
-    (hz : x.regs zero = 0) (ho : x.regs one = 1) (ht : x.regs two = 2)
-    (hHead : (if indirect then x.mem src else src) = v) (hV : Fits w v) (hN : Fits w n)
-    (hSrc : Fits w (src + 1))
-    (hDst : Fits w (pos + 4 * v.bits.length + 2)) :
-    let bs := (v.bits.flatMap fun b => [true, true, true, b]) ++ [true, false]
-    ∃ y, ExecWithin w (outerBody indirect) x y (12 * v.bits.length + 9) ∧
-      y.regs arrPtr = src + 1 ∧ y.regs dst = pos + bs.length ∧ y.regs rem = n ∧
-      y.regs zero = 0 ∧ (y.regs one = 1 ∧ y.regs two = 2) ∧
-      MemBits y.mem pos bs ∧ ∀ a, a < pos ∨ pos + bs.length ≤ a → y.mem a = x.mem a := by
-  have hLen := length_quad_tag v.bits
-  dsimp only
-  rw [List.length_append, hLen]
-  wram_exec [outerBody]
-  refine WP.of_execWithin (loadHead_exec indirect hHead ha) ?_
-  wram_exec [ha, hr, ho]
-  wram_call (write_bits val dst zero innerBody (fun b => [true, true, true, b]) 4 10
-      (fun _ => rfl) (fun z => z.regs one = 1 ∧ z.regs two = 2 ∧
-        z.regs arrPtr = src + 1 ∧ z.regs rem = n) v pos
-      (step := fun u pos' z hval hdst hzero ⟨ho', ht', ha', hr'⟩ hvalFit hdstFit => by
-        wram_exec [innerBody, hval, hdst, ho', ht', hFit2.of_le (by omega : u % 2 ≤ 2)]
-        wram_simp [hzero, ho', ht', ha', hr', Nat.add_assoc]
-        exact ⟨fun i => by fin_cases i <;> simp [← mod_two_toNat], fun a hout => by wram_simp⟩))
-      [hd, hz, ho, ht]
-    with y ⟨hD, hZ, ⟨hO, hT, hA, hR⟩, bits, frame⟩
-  wram_exec [hD, hZ, hO]
-  wram_simp [hA, hR, hZ, hO, hT, Nat.add_assoc, List.length_cons, List.length_nil]
-  exact ⟨memBits_append (memBits_congr bits fun a _ h => by
-      rw [hLen] at h; repeat' rw [Function.update_of_ne (by omega)])
-      (by rw [hLen]; apply memBits_pair <;> simp [← Nat.add_assoc]),
-    fun a h => by have hFrame := frame a (by omega); wram_simp [hFrame]⟩
-
 private theorem writer_exec (indirect : Bool) {w : ℕ} (arrBase dst0 : ℕ) (xs : List ℕ) (x : Data 11)
     (hArr : x.regs arrPtr = arrBase) (hDst : x.regs dst = dst0) (hRem : x.regs rem = xs.length)
     (hVals : ∀ i : Fin xs.length,
@@ -547,9 +493,35 @@ private theorem writer_exec (indirect : Bool) {w : ℕ} (arrBase dst0 : ℕ) (xs
       (outerBody indirect) indirect id
       (fun v => v.bits.flatMap (fun b => [true, true, true, b]) ++ [true, false])
       (fun v => 12 * v.bits.length + 9)
-      (fun v n a p z ha hd hr hz consts head hv hn hSrc hDst =>
-        outer_exec indirect hFit2 v n a p z ha hd hr hz consts.1 consts.2 head hv hn hSrc
-          (hDst.of_le (by rw [List.length_append, length_quad_tag]; simp; omega)))
+      (fun v n src pos z ha hd hr hz ⟨ho, ht⟩ head hV hN hSrc hDst => by
+        change Fits w v at hV
+        have hLen := length_quad_tag v.bits
+        rw [List.length_append, hLen] at hDst ⊢
+        simp only [List.length_cons, List.length_nil] at hDst
+        wram_exec [outerBody]
+        refine WP.of_execWithin (loadHead_exec indirect head ha) ?_
+        wram_exec [ha, hr, ho]
+        wram_call (write_bits val dst zero innerBody (fun b => [true, true, true, b]) 4 10
+            (fun _ => rfl) (fun z => z.regs one = 1 ∧ z.regs two = 2 ∧
+              z.regs arrPtr = src + 1 ∧ z.regs rem = n) v pos
+            (step := fun u pos' z hval hdst hzero ⟨ho', ht', ha', hr'⟩ hvalFit hdstFit => by
+              wram_exec [innerBody, hval, hdst, ho', ht', hFit2.of_le (by omega : u % 2 ≤ 2)]
+              wram_simp [hzero, ho', ht', ha', hr', Nat.add_assoc]
+              exact ⟨fun i => by fin_cases i <;> simp [← mod_two_toNat],
+                fun a hout => by wram_simp⟩))
+            [hd, hz, ho, ht]
+          with y ⟨hD, hZ, ⟨hO, hT, hA, hR⟩, bits, frame⟩
+        wram_exec [hD, hZ, hO]
+        wram_simp [hA, hR, hZ, hO, hT, Nat.add_assoc, List.length_cons, List.length_nil]
+        exact ⟨memBits_append (memBits_congr bits fun a _ h => by
+            rw [hLen] at h
+            repeat' rw [Function.update_of_ne (by omega)])
+            (by
+              rw [hLen]
+              apply memBits_pair <;> simp [← Nat.add_assoc]),
+          fun a h => by
+            have hFrame := frame a (by omega)
+            wram_simp [hFrame]⟩)
       xs arrBase dst0 _ hArr hDst hRem rfl ⟨rfl, rfl⟩ hVals hFitVals hFitArr
       (hFitDst.of_le (by rw [len_quad_flatMap]; omega))
       (by intro h; rw [len_quad_flatMap]; specialize hDisj h; omega))
@@ -559,7 +531,8 @@ private theorem writer_exec (indirect : Bool) {w : ℕ} (arrBase dst0 : ℕ) (xs
     with y ⟨hDst', hBits', hFrame⟩
   exact ⟨by
     change 2 + ((xs.map fun v => 12 * v.bits.length + 11).sum + 2) + 3 ≤ ticks xs
-    unfold ticks; omega, hDst', hBits', hFrame⟩
+    unfold ticks
+    omega, hDst', hBits', hFrame⟩
 
 theorem exec {w : ℕ} (arrBase dst0 : ℕ) (xs : List ℕ) (x : Data 11)
     (hArr : x.regs arrPtr = arrBase) (hDst : x.regs dst = dst0) (hRem : x.regs rem = xs.length)
@@ -602,13 +575,11 @@ theorem exec {w : ℕ} (startVal len dst0 : ℕ) (x : Data 11)
     ∃ y, ExecWithin w code x y (ticks startVal len) ∧
       y.regs dst = dst0 + (delimit (encList encNat xs)).length ∧
       MemBits y.mem dst0 (delimit (encList encNat xs)) ∧
-      (∀ a, a < dst0 ∨ dst0 + (delimit (encList encNat xs)).length ≤ a → y.mem a = x.mem a) := by
-  refine WriteDelimitListNatMem.writer_exec false startVal dst0 (List.range' startVal len) x
-    hCur hDst (by simpa using hRem) ?_ ?_ (by simpa using hFitVal) hFitDst (by simp) hFit2
-  · intro i
-    simp
-  · intro v hv
-    exact hFitVal.of_le (List.mem_range'_1.mp hv).2.le
+      (∀ a, a < dst0 ∨ dst0 + (delimit (encList encNat xs)).length ≤ a → y.mem a = x.mem a) :=
+  WriteDelimitListNatMem.writer_exec false startVal dst0 (List.range' startVal len) x
+    hCur hDst (by simpa using hRem) (fun _ => by simp)
+    (fun v hv => hFitVal.of_le (List.mem_range'_1.mp hv).2.le)
+    (by simpa using hFitVal) hFitDst (by simp) hFit2
 
 end WriteDelimitListNatProg
 
@@ -626,17 +597,13 @@ def findLeafRec : List (ℕ × ℕ) → ℕ → ℕ
 theorem findLeafRec_le (tbl : List (ℕ × ℕ)) (g : ℕ) :
     findLeafRec tbl g ≤ 2 ^ tbl.length := by
   induction tbl generalizing g with
-  | nil => unfold findLeafRec; split <;> simp
+  | nil => simp [findLeafRec]; split <;> omega
   | cons p rest ih =>
     rcases p with ⟨wL, wR⟩
-    unfold findLeafRec
-    split
-    · exact (ih g).trans (Nat.pow_le_pow_right (by decide) (Nat.le_succ _))
-    · split
-      · have h := ih (g - wL)
-        simp only [List.length_cons, pow_succ]
-        omega
-      · simp [List.length_cons]
+    have h := ih g
+    have h' := ih (g - wL)
+    simp only [findLeafRec, List.length_cons, pow_succ]
+    split_ifs <;> omega
 
 namespace FindLeafLoop
 
@@ -678,57 +645,6 @@ def code : Code .exact 11 :=
 /-- Tick budget for `FindLeafLoop.code` on a table of length `len`. -/
 def ticks (len : ℕ) : ℕ := 17 * len + 10
 
-/-- The accumulator records the skipped leaves. The last comparison in `finish` accounts
-for one more leaf exactly when the residual query is nonzero. -/
-private theorem loop_exec {w : ℕ} (tbl : List (ℕ × ℕ)) (t g a : ℕ) (x : Data 11)
-    (ht : x.regs tabPtr = t) (hr : x.regs rem = tbl.length) (hp : x.regs pow2 = 2 ^ tbl.length)
-    (hg : x.regs gReg = g) (ha : x.regs acc = a)
-    (hz : x.regs zero = 0) (ho : x.regs one = 1) (h2 : x.regs two = 2)
-    (table : ∀ i : Fin tbl.length, x.mem (t + 2 * i.val) = tbl[i.val].1 ∧
-      x.mem (t + 2 * i.val + 1) = tbl[i.val].2)
-    (hT : Fits w (t + 2 * tbl.length)) (hA : Fits w (a + 2 ^ tbl.length))
-    (hS : ∀ p ∈ tbl, Fits w (p.1 + p.2)) :
-    ∃ y, ExecWithin w (.loop (.lt zero rem) stepBody) x y (17 * tbl.length + 2) ∧
-      y.mem = x.mem ∧ y.regs zero = 0 ∧ y.regs one = 1 ∧
-      y.regs acc + (if y.regs gReg = 0 then 0 else 1) = a + findLeafRec tbl g := by
-  induction tbl generalizing t g a x with
-  | nil =>
-    exact ⟨x, (ExecWithin.loop_exit (by change ¬x.regs zero < x.regs rem; simp [hz, hr])).mono
-      (by simp), rfl, hz, ho, by simp [ha, hg, findLeafRec]⟩
-  | cons p rest ih =>
-    obtain ⟨l, r⟩ := p
-    obtain ⟨hL, hR⟩ : x.mem t = l ∧ x.mem (t + 1) = r := by
-      simpa using table ⟨0, Nat.zero_lt_succ _⟩
-    have tail (i : Fin rest.length) :
-        x.mem (t + 2 + 2 * i.val) = rest[i.val].1 ∧
-        x.mem (t + 2 + 2 * i.val + 1) = rest[i.val].2 := by
-      rw [show t + 2 + 2 * i.val = t + 2 * (i.val + 1) by omega]
-      exact table ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩
-    have hSum : Fits w (l + r) := hS (l, r) (by simp)
-    have hRest (q) (hq : q ∈ rest) := hS q (List.mem_cons_of_mem _ hq)
-    simp only [List.length_cons] at hr hp hT hA ⊢
-    have hHalf : 2 ^ (rest.length + 1) / 2 = 2 ^ rest.length := by
-      rw [pow_succ, Nat.mul_div_cancel _ (by decide)]
-    rw [pow_succ] at hA
-    have hTail := hT.of_le (by omega : t + 2 + 2 * rest.length ≤ t + 2 * (rest.length + 1))
-    apply WP.exists_execWithin
-    refine WP.loop_iter (by change x.regs zero < x.regs rem; simp [hz, hr]) ?_
-    wram_exec [stepBody, stepPre, stepRight, ht, hr, hp, hg, ha, ho, h2, hL, hR, hHalf]
-    · exact WP.loop_exit (by change ¬_ < _; wram_simp [hz]) (by
-        wram_simp [hz, ho, findLeafRec, show ¬g ≤ l by omega, show ¬g ≤ l + r by omega, pow_succ]
-        omega)
-    · wram_call (ih (t + 2) (g - l) (a + 2 ^ rest.length))
-        [hz, ho, h2, tail, hTail, hA.of_le (by omega :
-          a + 2 ^ rest.length + 2 ^ rest.length ≤ a + 2 ^ rest.length * 2), hRest]
-        with y ⟨mem, zero', one', val⟩
-      exact ⟨by omega, mem, zero', one', by
-        rw [val, findLeafRec, ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_assoc]⟩
-    · wram_call (ih (t + 2) g a)
-        [hg, ha, hz, ho, h2, tail, hTail,
-          hA.of_le (by omega : a + 2 ^ rest.length ≤ a + 2 ^ rest.length * 2), hRest]
-        with y ⟨mem, zero', one', val⟩
-      exact ⟨by omega, mem, zero', one', by rw [val, findLeafRec, ite_eq_left (by omega)]⟩
-
 theorem exec {w : ℕ} (tabBase g0 : ℕ) (tbl : List (ℕ × ℕ)) (x : Data 11)
     (hTab : x.regs tabPtr = tabBase) (hRem : x.regs rem = tbl.length)
     (hPow : x.regs pow2 = 2 ^ tbl.length) (hG : x.regs gReg = g0)
@@ -742,16 +658,52 @@ theorem exec {w : ℕ} (tabBase g0 : ℕ) (tbl : List (ℕ × ℕ)) (x : Data 11
     ∃ y, ExecWithin w code x y (ticks tbl.length) ∧
       y.mem = x.mem ∧ y.regs acc = findLeafRec tbl g0 := by
   have bound : Fits w (findLeafRec tbl g0) := hFitPow.of_le (findLeafRec_le tbl g0)
+  let I (z : Data 11) : Prop :=
+    z.mem = x.mem ∧ z.regs rem ≤ tbl.length ∧
+      (0 < z.regs rem → z.regs tabPtr = tabBase + 2 * (tbl.length - z.regs rem) ∧
+        z.regs pow2 = 2 ^ z.regs rem ∧ z.regs acc + 2 ^ z.regs rem ≤ 2 ^ tbl.length) ∧
+      z.regs acc + findLeafRec (tbl.drop (tbl.length - z.regs rem)) (z.regs gReg) =
+        findLeafRec tbl g0
   wram_exec [code, init]
-  wram_call (loop_exec tbl tabBase g0 0) [hTab, hRem, hPow, hG, hTable, hFitTab, hFitPow,
-    hFitSums] with z ⟨mem, hz, ho, val⟩
-  rw [Nat.zero_add] at val
-  wram_exec [finish, ho, hz, ticks]
-  · rw [ite_eq_right (by omega)] at val
-    wram_simp [mem, val]
-  · rw [ite_eq_left (by omega), Nat.add_zero] at val
-    wram_simp [mem, val]
-  · exact bound.of_le (by split at val <;> omega)
+  wram_loop_invariant I measure (·.regs rem) cost 15
+    [hTab, hRem, hPow, hG, Nat.sub_self, List.drop_zero, le_rfl]
+  · rintro v m ⟨hm, hle, hpos, heq⟩ hlt
+    obtain ⟨ht, hp, ha⟩ := hpos hlt
+    have hk : tbl.length - v rem < tbl.length := by omega
+    obtain ⟨hL, hR⟩ := hTable ⟨tbl.length - v rem, hk⟩
+    have hdrop : tbl.drop (tbl.length - v rem) =
+        tbl[tbl.length - v rem] :: tbl.drop (tbl.length - v rem + 1) :=
+      List.drop_eq_getElem_cons hk
+    have hDropLen : (tbl.drop (tbl.length - v rem + 1)).length = v rem - 1 := by
+      simp only [List.length_drop]
+      omega
+    have hPowEq : 2 ^ v rem = 2 ^ (v rem - 1) + 2 ^ (v rem - 1) := by
+      simpa [Nat.sub_add_cancel hlt] using (pow_succ 2 (v rem - 1)).trans (Nat.mul_two _)
+    have hHalf : 2 ^ v rem / 2 = 2 ^ (v rem - 1) := by omega
+    have hSum : Fits w (tbl[tbl.length - v rem].1 + tbl[tbl.length - v rem].2) :=
+      hFitSums _ (List.getElem_mem hk)
+    wram_exec [stepBody, stepPre, stepRight, hm, ht, hp, hL, hR, hHalf]
+    · wram_simp [hdrop, findLeafRec, hDropLen, Nat.sub_add_cancel hlt, List.drop_length,
+        show ¬v gReg ≤ tbl[tbl.length - v rem].1 by omega,
+        show ¬v gReg ≤ tbl[tbl.length - v rem].1 + tbl[tbl.length - v rem].2 by omega] at heq ⊢
+      exact ⟨⟨hm, Nat.zero_le _, False.elim, by omega⟩, hlt⟩
+    · wram_simp [hdrop, findLeafRec, hDropLen,
+        show ¬v gReg ≤ tbl[tbl.length - v rem].1 by omega,
+        show v gReg ≤ tbl[tbl.length - v rem].1 + tbl[tbl.length - v rem].2 by omega] at heq ⊢
+      rw [show tbl.length - (v rem - 1) = tbl.length - v rem + 1 by omega]
+      exact ⟨⟨hm, by omega, fun _ => by omega, by omega⟩, by omega⟩
+    · wram_simp [hdrop, findLeafRec, show v gReg ≤ tbl[tbl.length - v rem].1 by omega] at heq ⊢
+      rw [show tbl.length - (v rem - 1) = tbl.length - v rem + 1 by omega]
+      exact ⟨⟨hm, by omega, fun _ => by omega, by omega⟩, by omega⟩
+  · rintro v m ⟨hm, hle, _, heq⟩ hstop
+    have hz : v rem = 0 := by omega
+    simp only [hz, Nat.sub_zero, List.drop_length, findLeafRec] at heq
+    wram_exec [finish, ticks]
+    · rw [ite_eq_right (by omega)] at heq
+      wram_simp [hm, heq]
+    · rw [ite_eq_left (by omega), Nat.add_zero] at heq
+      wram_simp [hm, heq]
+    · exact bound.of_le (by split at heq <;> omega)
 
 end FindLeafLoop
 
