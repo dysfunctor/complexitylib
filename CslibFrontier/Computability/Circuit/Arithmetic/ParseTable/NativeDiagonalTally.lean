@@ -81,8 +81,7 @@ theorem field_valid (w : ℕ) (enc : K ≃ Fin (Fintype.card K)) (φ : K → ZMo
     hP.of_le (by omega), hP, hCA, ?_⟩
   · have hr := h.scalarsMem ⟨i.val, by rw [hSc, List.length_ofFn]; exact i.isLt⟩
     exact hr.trans (by simp only [hSc, List.getElem_ofFn])
-  · rw [hMul, hPhi]
-    exact CompressorFieldTally.tablesAt_of_read enc φ mem out.tallyCfg.powPtr h.fieldTblMem
+  · exact CompressorFieldTally.tablesAt_of_read enc φ mem out.tallyCfg.powPtr h.fieldTblMem
   · exact hEnd.of_le (le_trans (show inp.topPtr + 68 + 8 ≤ inp.topPtr + 95 by omega) h.hdrEnd)
   · have hs := h.scalarsEnd
     rw [hSc, List.length_ofFn] at hs
