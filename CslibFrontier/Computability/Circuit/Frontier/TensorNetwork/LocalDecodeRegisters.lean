@@ -50,9 +50,7 @@ namespace VertexIteration
 theorem deps_word {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
     {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F)
     (q : T.IterationWord r k n) : history.deps v e (.word q) = [] := by
-  cases history with
-  | nil => rfl
-  | cons => rfl
+  cases history <;> rfl
 
 end VertexIteration
 
