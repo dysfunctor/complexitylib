@@ -402,11 +402,9 @@ theorem argSlots_polyTime {l : γ → List (Circuits.Boolean.Op × List ℕ)}
         change (i + (off + 1), j) = (i + 1 + off, j)
         exact Prod.ext (by dsimp; omega) rfl
   refine hflat.of_enc_eq fun x => congrArg (encList (encProd encNat encNat)) ?_
-  have h := heq (l x) 0
   have hmap : (argSlots (l x)).map (dagSlotShift 0) = argSlots (l x) := by
     rw [show dagSlotShift 0 = _root_.id from rfl, List.map_id]
-  rw [hmap] at h
-  exact h.symm
+  exact ((heq (l x) 0).trans hmap).symm
 
 /-- Pair-uncurried `optionElimWithInput` avoiding higher-order unification issues. -/
 theorem optionElimPair {opt : γ → Option α} {noneCase : γ → β} {someCase : γ × α → β}
