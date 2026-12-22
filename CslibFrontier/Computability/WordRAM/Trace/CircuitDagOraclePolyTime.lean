@@ -416,9 +416,8 @@ private theorem Returns.done {v : PrevResult} (step : argPrevStep par start = .r
   ⟨Nat.le_succ _, 1, Nat.le_add_left _ _, step⟩
 
 private theorem Returns.weaken {e₁ e₂ : ℕ} (h : Returns par S r ks start answer e₁)
-    (he : e₁ ≤ e₂) : Returns par S r ks start answer e₂ := by
-  obtain ⟨le, s, time, eq⟩ := h
-  exact ⟨le, s, time.trans (Nat.add_le_add_left he _), eq⟩
+    (he : e₁ ≤ e₂) : Returns par S r ks start answer e₂ :=
+  ⟨h.1, h.2.imp fun _ ⟨time, eq⟩ => ⟨time.trans (Nat.add_le_add_left he _), eq⟩⟩
 
 private theorem Returns.call {cost : ℕ} (run : Returns par S r ks child answer cost)
     (room : cost ≤ S)

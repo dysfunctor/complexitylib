@@ -1366,16 +1366,14 @@ private theorem preRun_compNext_eval {D : AugDag}
         rw [hrv] at hRest
         obtain ⟨s2, hs2, hr2⟩ := hRest
         exact ⟨s2 + 1 + s1, by omega, by
-          rw [show s2 + 1 + s1 + 1 = (s2 + 1) + (s1 + 1) by omega,
-            Function.iterate_add_apply, Function.iterate_succ_apply (n := s1), hStep1, hr1, hr2]⟩
+          rw [Function.iterate_succ_apply, Function.iterate_add_apply, hStep1, hr1, hr2]⟩
       | some ys =>
         rw [hrv] at hRest
         intro hlen hall
         rw [← List.append_assoc (acc ++ xs) xs1 ys] at hlen hall ⊢
         obtain ⟨s2, hs2, hr2⟩ := hRest hlen hall
         exact ⟨s2 + 1 + s1, by omega, by
-          rw [show s2 + 1 + s1 + 1 = (s2 + 1) + (s1 + 1) by omega,
-            Function.iterate_add_apply, Function.iterate_succ_apply (n := s1), hStep1, hr1, hr2]⟩
+          rw [Function.iterate_succ_apply, Function.iterate_add_apply, hStep1, hr1, hr2]⟩
 
 theorem preExecBound_comp {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i n d c sc sd Bc B : ℕ}
