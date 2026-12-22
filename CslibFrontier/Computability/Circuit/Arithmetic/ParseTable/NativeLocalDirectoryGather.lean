@@ -1339,11 +1339,8 @@ private theorem stepEmitRecv_exec {arCur : ℕ} (b : Fin gcfg.outB) (s : BitStri
     with y ⟨⟨hd, bits, frame⟩, regs⟩
   wram_exec * [storeRecvAdvance, hd]
   wram_simp *
-  set recCur := gcfg.recsBase + 12 * (b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val)
-  refine ⟨by omega, fun i => ?_, fun a h10 h11 ha => by wram_simp [frame a ha]⟩
-  simp only [Function.update_of_ne (by omega : arCur + i.val ≠ recCur + 11),
-    Function.update_of_ne (by omega : arCur + i.val ≠ recCur + 10)]
-  exact bits i
+  refine ⟨by omega, fun i => by simpa (disch := omega) only [Function.update_of_ne] using bits i,
+    fun a h10 h11 ha => by wram_simp [frame a ha]⟩
 
 private theorem mkStoredBounded {arCur : ℕ} {mem : ℕ → ℕ}
     (b : Fin gcfg.outB) (s : BitString gcfg.rVal)
