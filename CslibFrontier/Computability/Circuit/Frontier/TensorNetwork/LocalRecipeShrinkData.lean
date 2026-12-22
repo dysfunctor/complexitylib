@@ -172,9 +172,6 @@ def shrinkFields : List (List Piece) :=
 /-- All supply wires. -/
 def allSupplies : List Supply := [.ac, .am, .cm, .dn, .bc, .bn, .cn, .dm]
 
-theorem mem_allSupplies (e : Supply) : e ∈ allSupplies := by
-  cases e <;> simp [allSupplies]
-
 variable {k : ℕ} {scalar : Fin k → K}
 
 /-- The width of a key of selector `sel` at a local map: its payload slices on the incident

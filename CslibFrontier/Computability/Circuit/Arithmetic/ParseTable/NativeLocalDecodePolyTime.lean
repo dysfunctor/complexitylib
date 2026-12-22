@@ -96,9 +96,6 @@ def Src.idx : Src → ℕ
   | .recv i => i
   | .const _ => 0
 
-theorem length_eSrc_le (s : Src) : (eSrc s).length ≤ s.idx + 3 := by
-  cases s <;> simp [eSrc_apply, eSrc_toSum, Src.idx]
-
 /-- A list of at most `S` sources, each of index at most `S`. -/
 def SrcsSmall (S : ℕ) (l : List Src) : Prop :=
   l.length ≤ S ∧ ∀ s ∈ l, s.idx ≤ S
@@ -124,7 +121,7 @@ theorem length_encList_srcs_le {S : ℕ} {ls : List (List Src)} (hl : ls.length 
     (h : ∀ l ∈ ls, SrcsSmall S l) : (encList (encList eSrc) ls).length ≤ 15 * (S + 1) ^ 3 :=
   length_encList_le_pow (encList eSrc) (c := 7) (k := 2) hl fun l hl =>
     length_encList_le_pow eSrc (c := 3) (k := 1) (h l hl).1 fun s hs => by
-      have := length_eSrc_le s
+      have : (eSrc s).length ≤ s.idx + 3 := by cases s <;> simp [eSrc_apply, eSrc_toSum, Src.idx]
       have := (h l hl).2 s hs
       rw [pow_one]
       omega

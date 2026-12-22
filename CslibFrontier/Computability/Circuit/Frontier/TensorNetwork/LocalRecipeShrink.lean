@@ -112,7 +112,7 @@ theorem encodes_mapSpec (z : step.PreparedHidden N term v)
     · rintro ⟨e, -, rfl⟩
       exact ⟨e, rfl⟩
     · rintro ⟨e, rfl⟩
-      exact ⟨e, mem_allSupplies e, rfl⟩
+      exact ⟨e, by cases e <;> simp [allSupplies], rfl⟩
   · intro i
     simp only [MapSpec.toSelectorMap, mapSpec]
     rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range i.isLt,
