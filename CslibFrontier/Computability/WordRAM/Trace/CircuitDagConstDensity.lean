@@ -1353,26 +1353,19 @@ private theorem leafOverlapCount_zero_of_disj {r lo hi loQ hiQ : ℕ}
   unfold leafOverlapCount
   rw [List.length_eq_zero_iff, List.filter_eq_nil_iff]
   intro q hq
-  rw [List.mem_range'] at hq
+  rw [List.mem_range'_1] at hq
+  have := Nat.mul_le_mul_right r (show 2 * loQ ≤ 2 * q by omega)
+  have := Nat.mul_le_mul_right r (show 2 * q + 2 ≤ 2 * hiQ by omega)
   simp only [decide_eq_true_eq]
-  rcases h with h1 | h2
-  · have : 2 * loQ * r ≤ 2 * q * r := Nat.mul_le_mul_right r (by omega)
-    omega
-  · have : (2 * q + 2) * r ≤ 2 * hiQ * r := Nat.mul_le_mul_right r (by omega)
-    omega
+  omega
 
 private theorem leafOverlapCount_split {r lo hi loQ mid hiQ : ℕ}
     (h1 : loQ ≤ mid) (h2 : mid ≤ hiQ) :
     leafOverlapCount r lo hi loQ hiQ =
       leafOverlapCount r lo hi loQ mid + leafOverlapCount r lo hi mid hiQ := by
   unfold leafOverlapCount
-  have hrange : List.range' loQ (hiQ - loQ) =
-      List.range' loQ (mid - loQ) ++ List.range' mid (hiQ - mid) := by
-    have h := List.range'_append (s := loQ) (m := mid - loQ) (n := hiQ - mid) (step := 1)
-    simp only [Nat.one_mul, show loQ + (mid - loQ) = mid by omega,
-      show mid - loQ + (hiQ - mid) = hiQ - loQ by omega] at h
-    exact h.symm
-  rw [hrange, List.filter_append, List.length_append]
+  rw [show hiQ - loQ = (mid - loQ) + (hiQ - mid) by omega, ← List.range'_append_1,
+    Nat.add_sub_of_le h1, List.filter_append, List.length_append]
 
 private theorem leafOverlapCount_shift {r lo hi loQ hiQ off : ℕ} :
     leafOverlapCount r (lo - 2 * off * r) (hi - 2 * off * r) loQ hiQ =
@@ -2223,16 +2216,14 @@ private theorem SortSearch.of_peel {D : AugDag} {K : DagCache} {n r sT sF sN lea
   refine ⟨fun fl bg stps tgt lo hi lim hfl hfln hbg => ?_,
     fun fl bg stps tgt lo hi lim qHitLo qHitHi hfl hfln hqlt hqle hlim hhit hbg => ?_,
     fun fl bg stps tgt lo hi lim qHitLo qHitHi hfl hfln hqlt hqle hhit hbg => ?_⟩
-  · obtain ⟨fl', hparfl, hfl'n, heq⟩ := hp fl bg stps tgt lo hi lim hfl hfln
-    rw [heq]; split_ifs
+  all_goals obtain ⟨fl', hparfl, hfl'n, heq⟩ := hp fl bg stps tgt lo hi lim hfl hfln
+  · rw [heq]; split_ifs
     · simp
     · exact step.unrestricted fl' bg stps tgt lo hi _ hparfl hfl'n hbg
-  · obtain ⟨fl', hparfl, hfl'n, heq⟩ := hp fl bg stps tgt lo hi lim hfl hfln
-    obtain ⟨u, _, _, hlo, hhi, _⟩ := hhit qHitLo le_rfl hqlt
+  · obtain ⟨u, _, _, hlo, hhi, _⟩ := hhit qHitLo le_rfl hqlt
     rw [heq, ite_eq_right (by omega)]
     exact step.full fl' bg stps tgt lo hi _ qHitLo qHitHi hparfl hfl'n hqlt hqle (by omega) hhit hbg
-  · obtain ⟨fl', hparfl, hfl'n, heq⟩ := hp fl bg stps tgt lo hi lim hfl hfln
-    rw [heq]; split_ifs
+  · rw [heq]; split_ifs
     · simp
     · exact step.truncated fl' bg stps tgt lo hi _ qHitLo qHitHi hparfl hfl'n hqlt hqle hhit hbg
 
@@ -2690,16 +2681,7 @@ theorem buildRouteValues_allGates {k d width : ℕ} {st : DagState} (hd : 1 ≤ 
 
 theorem buildRouteValues_argPrevPred {k d width : ℕ} {st : DagState} (hd : 1 ≤ d)
     (hIn : (st.buildRouteValues k d width).1.InDag D) :
-    let idx := (st.buildRouteValues k d width).2
-    let R := k + 1 + width
-    ∀ fl bg stps tgt lo hi lim qHitLo qHitHi, idx < fl → fl ≤ D.nodes.length →
-      qHitLo < qHitHi → qHitHi ≤ 2 ^ (d - 1) →
-      (∀ q, qHitLo ≤ q → q < qHitHi →
-        ∃ u, 2 * q * R ≤ u ∧ u < (2 * q + 2) * R ∧ lo ≤ u ∧ u < hi ∧
-          D.evalPred K D.nodes.length stps tgt u = true) →
-      max 1 (max (leafOverlapCount R lo hi 0 qHitLo)
-        (leafOverlapCount R lo hi qHitHi (2 ^ (d - 1)))) ≤ bg →
-      D.argPrevPredDesc K D.allGates D.nodes.length fl bg idx stps tgt lo hi lim ≠ .unknown :=
+    SearchComplete D K (st.buildRouteValues k d width).2 (k + 1 + width) (2 ^ (d - 1)) :=
   ((buildRouteValues_spec hD hB hK (budget := 0) hIn).1 hd).complete (by omega)
 
 private theorem buildTraceCheck_spec {budget d a w : ℕ} {st : DagState}
@@ -2746,16 +2728,8 @@ theorem buildTraceCheck_allGates {d a w : ℕ} {st : DagState} (hd : 1 ≤ d)
 
 theorem buildTraceCheck_argPrevPred {d a w : ℕ} {st : DagState} (hd : 1 ≤ d)
     (hIn : (st.buildTraceCheck d a w).1.InDag D) :
-    let idx := (st.buildTraceCheck d a w).2
-    let R := (a + d) + ((a + (w + w)) + 1)
-    ∀ fl bg stps tgt lo hi lim qHitLo qHitHi, idx < fl → fl ≤ D.nodes.length →
-      qHitLo < qHitHi → qHitHi ≤ 2 ^ (d - 1) →
-      (∀ q, qHitLo ≤ q → q < qHitHi →
-        ∃ u, 2 * q * R ≤ u ∧ u < (2 * q + 2) * R ∧ lo ≤ u ∧ u < hi ∧
-          D.evalPred K D.nodes.length stps tgt u = true) →
-      max 1 (max (leafOverlapCount R lo hi 0 qHitLo)
-        (leafOverlapCount R lo hi qHitHi (2 ^ (d - 1)))) ≤ bg →
-      D.argPrevPredDesc K D.allGates D.nodes.length fl bg idx stps tgt lo hi lim ≠ .unknown :=
+    SearchComplete D K (st.buildTraceCheck d a w).2 ((a + d) + ((a + (w + w)) + 1))
+      (2 ^ (d - 1)) :=
   ((buildTraceCheck_spec hD hB hK (budget := 0) hIn).1 hd).complete (by omega)
 
 end UnsortBuilders
