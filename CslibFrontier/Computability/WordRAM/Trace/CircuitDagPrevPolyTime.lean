@@ -194,7 +194,6 @@ private theorem evalPredStepBounded_polyTime {γ : Type} {encIn : γ ↪ List Bo
     | poly_cases ePredStep_elim_polyTime
     | apply option_cases_polyTime
     | apply ite_decide
-    | apply binary_lt'
     | polytime)
 
 private abbrev EvalPredPar := (AugDag × DagCache) × (ℕ × ℕ)
@@ -378,7 +377,6 @@ theorem dagBalOutBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     | apply outState_cases_polyTime
     | apply list_cases_polyTime
     | apply ite_decide
-    | apply binary_le'
     | polytime)
 
 theorem dagBalOutBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
@@ -1180,7 +1178,6 @@ private theorem predMachineStep_desc_polyTime
     | apply ePredState_desc_polyTime
     | apply ePredState_unwind_polyTime
     | apply ePredFrame_shift_polyTime
-    | apply ePredFrame_fallback_polyTime
     | apply ePredFrame_repFallback_polyTime
     | apply ePredStep_shift_polyTime
     | apply codePrevPred_polyTime
