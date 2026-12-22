@@ -1048,23 +1048,13 @@ section Helpers
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
+attribute [local fun_prop] bitsLength_bin_polyTime succ_unary_to_bin_polyTime
+
 @[local fun_prop]
 private theorem boolToNat_polyTime {b : γ → Bool} (hb : ComputableInPolyTime b encIn encBool) :
     ComputableInPolyTime (fun x => (b x).toNat) encIn encNat :=
   (hb.ite (const (encOut := encNat) 1) (const 0)).of_enc_eq fun x => by
     apply congrArg encNat; cases b x <;> rfl
-
-@[local fun_prop]
-private theorem bitsLength_bin_polyTime {b : γ → List Bool}
-    (hb : ComputableInPolyTime b encIn encBits) :
-    ComputableInPolyTime (fun x => (b x).length) encIn encNat :=
-  unary_to_binary.comp (length_bits.comp hb)
-
-@[local fun_prop]
-private theorem succ_unary_to_bin_polyTime {f : γ → ℕ}
-    (hf : ComputableInPolyTime f encIn encUnary) :
-    ComputableInPolyTime (fun x => f x + 1) encIn encNat :=
-  unary_to_binary.comp (unary_add' hf (const 1))
 
 @[local fun_prop]
 private theorem optionGetD_bool_polyTime {o : γ → Option Bool}

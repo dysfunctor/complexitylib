@@ -687,7 +687,7 @@ attribute [local fun_prop] headerWidth_polyTime natSqrt_polyTime
   listGetD_binary
 
 @[local fun_prop]
-private theorem bitsLength_bin_polyTime {γ : Type} {encIn : γ ↪ List Bool} {l : γ → List Bool}
+theorem bitsLength_bin_polyTime {γ : Type} {encIn : γ ↪ List Bool} {l : γ → List Bool}
     (hl : ComputableInPolyTime l encIn encBits) :
     ComputableInPolyTime (fun x => (l x).length) encIn encNat :=
   unary_to_binary.comp (length_bits.comp hl)
@@ -941,7 +941,7 @@ attribute [local fun_prop] writerTicks_polyTime bitCount_polyTime
   outputWidth_polyTime writerStartRow_polyTime
 
 @[local fun_prop]
-private theorem succ_unary_to_bin_polyTime {γ : Type} {encIn : γ ↪ List Bool} {w : γ → ℕ}
+theorem succ_unary_to_bin_polyTime {γ : Type} {encIn : γ ↪ List Bool} {w : γ → ℕ}
     (hw : ComputableInPolyTime w encIn encUnary) :
     ComputableInPolyTime (fun x => w x + 1) encIn encNat :=
   unary_to_binary.comp (unary_add' hw (const 1))
