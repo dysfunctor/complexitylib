@@ -36,25 +36,18 @@ private theorem clockPorts_le (r w k t p advice z : ℕ)
       (t + 1) * (z ^ 2 + 3 * z + 1) := by
   unfold sizeWidth at hz
   dsimp only at hz
-  have hr : r + 2 ≤ z := by omega
-  have hw : w + 1 ≤ z := by omega
-  have hk : k ≤ z := by omega
   have he : outputWidth w ≤ z := by
     change ((w + 1) + w) + 1 + 3 ≤ z
     omega
-  have hrow : rowWidth r k ≤ z ^ 2 := by
-    rw [pow_two]
-    exact Nat.mul_le_mul hr hk
+  have hrow : rowWidth r k ≤ z ^ 2 := (Nat.mul_le_mul (by omega) (by omega)).trans_eq (sq z).symm
   calc
     _ = (t + 1) * rowWidth r k + t * (w + 1) + t * (r + 2) + t * outputWidth w + 1 := by
       change (r + 2) * k + t * ((r + 2) * k) + t * (w + 1) +
         (t * ((r + 2) * 1) + t * outputWidth w + 1) = _
       unfold rowWidth
       ring
-    _ ≤ (t + 1) * z ^ 2 + (t + 1) * z + (t + 1) * z + (t + 1) * z + (t + 1) :=
-      Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add
-        (Nat.mul_le_mul_left _ hrow) (Nat.mul_le_mul (by omega) hw))
-        (Nat.mul_le_mul (by omega) hr)) (Nat.mul_le_mul (by omega) he)) (by omega)
+    _ ≤ (t + 1) * z ^ 2 + (t + 1) * z + (t + 1) * z + (t + 1) * z + (t + 1) := by
+      gcongr <;> omega
     _ = _ := by ring
 
 private theorem sorter_le (rows a w z : ℕ) (hrows : 1 ≤ rows)
@@ -63,20 +56,11 @@ private theorem sorter_le (rows a w z : ℕ) (hrows : 1 ≤ rows)
   let d := Nat.clog 2 rows
   let v := (traceCheck d a w).size
   have hd : 2 ^ d ≤ 2 * rows := Nat.pow_clog_le_mul (by decide : 1 < 2) (by omega)
-  have hD : d ≤ z := by omega
-  have hD' : d + 1 ≤ z := by omega
-  have hsortCoef : 6 * (a + d) + 6 * (a + d + (a + (w + w) + 1)) + 2 ≤ z := by omega
-  have hadjCoef : 12 * (a + w) + 10 ≤ z := by omega
   calc
     v ≤ 8 * v := by omega
     _ ≤ 2 * (d * (d + 1) * 2 ^ d * (6 * (a + d) + 6 * (a + d + (a + (w + w) + 1)) + 2)) +
       8 * (2 ^ d * (12 * (a + w) + 10)) + 8 := eight_mul_size_traceCheck_le d a w
-    _ ≤ 2 * (z * z * (2 * rows) * z) + 8 * (2 * rows * z) + rows * 8 :=
-      Nat.add_le_add (Nat.add_le_add
-        (Nat.mul_le_mul_left 2 (Nat.mul_le_mul
-          (Nat.mul_le_mul (Nat.mul_le_mul hD hD') hd) hsortCoef))
-        (Nat.mul_le_mul_left 8 (Nat.mul_le_mul hd hadjCoef)))
-        (by omega)
+    _ ≤ 2 * (z * z * (2 * rows) * z) + 8 * (2 * rows * z) + rows * 8 := by gcongr <;> omega
     _ = _ := by ring
 
 private theorem writerClock_le_checked (emit : EventOutput.Family) (addr : AddressFamily)
@@ -180,10 +164,8 @@ theorem exists_augmentedAllocation_poly (emit : EventOutput.Family) (addr : Addr
     rw [hg]
     nlinarith only [hA, hB, hca, hcb, hC, hL, hpos]
   refine (Nat.add_le_add_right (Nat.add_le_add (Nat.mul_le_mul_left 141 hG)
-    (show 30 * (W + 1) * t ≤ rows * (30 * z) from by
-      calc
-        _ ≤ (30 * z) * rows := Nat.mul_le_mul (Nat.mul_le_mul_left _ hW) (by omega)
-        _ = _ := Nat.mul_comm ..)) _).trans_eq ?_
+    ((Nat.mul_le_mul (Nat.mul_le_mul_left 30 hW) (by omega : t ≤ rows)).trans_eq
+      (Nat.mul_comm ..))) _).trans_eq ?_
   simp only [eval_add, eval_mul, eval_C, eval_X, eval_pow]
   ring
 
