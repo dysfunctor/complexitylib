@@ -48,8 +48,7 @@ theorem run_left {m r s T : ℕ} {p : Code .exact r} {x y : Data r}
     ExecWithin m (p.rename (Fin.castAdd s))
       (BucketLaunch.pair x q) (BucketLaunch.pair y q) T := by
   have inj : (Fin.castAdd s : Fin r → Fin (r + s)).Injective := Fin.castAdd_injective _ _
-  have ha : (BucketLaunch.pair x q).comap (Fin.castAdd s) = x :=
-    Data.ext (funext fun _ => by simp [BucketLaunch.pair]) rfl
+  have ha : (BucketLaunch.pair x q).comap (Fin.castAdd s) = x := BucketLaunch.comap_pair_left x q
   have hb : y.extend (Fin.castAdd s) (BucketLaunch.pair x q) = BucketLaunch.pair y q :=
     Data.ext (funext <| Fin.addCases
       (fun i => by simpa [BucketLaunch.pair] using Data.extend_regs_of_eq inj y _ i _ rfl)
@@ -64,17 +63,8 @@ theorem pair_exec {m r s T U : ℕ} {p : Code .exact r} {q : Code .exact s}
     (ha : ExecWithin m p a a' T) (hb : ExecWithin m q b b' U)
     (hm : a.mem = b.mem) (hma : a'.mem = a.mem) (hmb : b'.mem = b.mem) :
     ExecWithin m (pairCode p q) (BucketLaunch.pair a b) (BucketLaunch.pair a' b') (T + U) := by
-  have hr : (Fin.natAdd r : Fin s → Fin (r + s)).Injective := Fin.natAdd_injective _ _
-  have next : (BucketLaunch.pair a' b).comap (Fin.natAdd r) = b :=
-    Data.ext (funext fun _ => by simp [BucketLaunch.pair]) (hma.trans hm)
-  have he : b'.extend (Fin.natAdd r) (BucketLaunch.pair a' b) = BucketLaunch.pair a' b' :=
-    Data.ext (funext <| Fin.addCases
-      (fun j => by
-        rw [Data.extend_regs_of_forall_ne b' _ _ (fun l => (Fin.castAdd_ne_natAdd j l).symm)]
-        simp [BucketLaunch.pair])
-      (fun j => by simpa [BucketLaunch.pair] using Data.extend_regs_of_eq hr b' _ j _ rfl))
-      (hmb.trans (hm.symm.trans hma.symm))
-  exact he ▸ (run_left b ha).seq ((next.symm ▸ hb).rename hr)
+  have h := BucketLaunch.seq_exec ha hb (hm.symm.trans hma.symm)
+  rwa [hmb, ← hm, ← hma] at h
 
 private def gatherWith (lookup : Code .exact 7) : Code .exact 126 :=
   pairCode Header.code (pairCode (Operand.Fetched.codeWith lookup 0)
