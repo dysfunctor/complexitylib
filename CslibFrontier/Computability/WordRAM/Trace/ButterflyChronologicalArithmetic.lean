@@ -281,9 +281,7 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
   · have hr := fits_register (w := w) pred (fun _ => Nat.mod_lt _ (Nat.two_pow_pos w))
     let arg := Arithmetic.initial w f.opcode f.second (register pred f.second)
       (register pred f.third) mem
-    have hView : x.comap bank = arg :=
-      Data.ext (funext fun _ => by simp only [arg, x, initial, BucketLaunch.pair, Data.comap_regs,
-        Fin.addCases_left]) rfl
+    have hView : x.comap bank = arg := BucketLaunch.comap_pair_left _ _
     obtain ⟨y, run, ⟨ham, hvalue, hfault⟩, _⟩ := ExecWithin.rename_post (Fin.castAdd_injective 24 1)
       (hView.symm ▸ exec_from f.opcode arg (fun _ _ => rfl) (hr f.second) (hr f.third) wide)
     have hs : z = RowAdjacency.signals control alu w p s slot := by

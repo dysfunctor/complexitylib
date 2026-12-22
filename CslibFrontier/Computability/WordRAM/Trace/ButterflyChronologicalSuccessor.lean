@@ -244,8 +244,7 @@ theorem exec {m r k : ℕ} (f : RowAdjacency.Family) (z : Signals r) (column : C
   intro v claim
   let x := initial r k atWord v mem
   have hx : x.comap reader = PackedFieldScan.initial atWord k mem :=
-    Data.ext (funext fun _ => by simp only [x, initial, BucketLaunch.pair, Data.comap_regs,
-      Fin.addCases_left]) rfl
+    BucketLaunch.comap_pair_left _ _
   obtain ⟨b, runB, ⟨ham, hVal, _⟩, hFrameB⟩ := ExecWithin.rename_post (Fin.castAdd_injective 8 22)
     (hx.symm ▸ PackedFieldScan.exec_encoded atWord mem field address width image)
   let c := b.set (validate guess) (b.regs (reader PackedFieldScan.value))

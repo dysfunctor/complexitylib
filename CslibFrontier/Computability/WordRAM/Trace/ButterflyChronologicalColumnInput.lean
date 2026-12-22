@@ -135,8 +135,7 @@ theorem exec_row {m r k w base : ℕ} (state pc dest result i : ℕ)
   intro row s old
   let x := initial r k w base state pc dest result i mem
   have hReader : x.comap reader = Operand.initial base i r k k mem :=
-    Data.ext (funext fun _ => by simp only [x, initial, BucketLaunch.pair, Data.comap_regs,
-      Fin.addCases_left]) rfl
+    BucketLaunch.comap_pair_left _ _
   have hOld : PublicControl.register
       (⟨(row .value).val, fun j => (row (.reg j)).val % 2 ^ k⟩ : Registers r) i = old :=
     congrArg (fun rs : Fin r → ℕ => PublicControl.register ⟨(row .value).val, rs⟩ i)

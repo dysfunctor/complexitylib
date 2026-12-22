@@ -311,8 +311,7 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
   by_cases h : (row .status).val = 0
   · have hView : x.comap route =
         Action.initial f (register s f.first) (register s f.second) slot.1 slot.2.val mem :=
-      Data.ext (funext fun _ => by simp only [x, initial, BucketLaunch.pair, Data.comap_regs,
-        Fin.addCases_left]) rfl
+      BucketLaunch.comap_pair_left _ _
     have ha := Action.exec_tick control alu p before now h mem wide
     dsimp only at ha
     obtain ⟨y, run, ⟨ham, hav⟩, _⟩ := ExecWithin.rename_post (Fin.castAdd_injective 23 3)

@@ -200,8 +200,7 @@ theorem exec {m w : ℕ} (atSlot : ℕ) (mem : ℕ → ℕ) (field : BitString (
   let lo := (BitString.equivFin w (field ∘ Fin.castAdd 1)).val
   let hi := (field (Fin.last w)).toNat
   have hr : x.comap reader = PackedFieldScan.initial atSlot (w + 1) mem :=
-    Data.ext (funext fun _ => by simp only [x, initial, BucketLaunch.pair, Data.comap_regs,
-      Fin.addCases_left]) rfl
+    BucketLaunch.comap_pair_left _ _
   apply WP.exists_execWithin
   unfold code
   wram_call (hr.symm ▸ PackedFieldScan.exec_encoded atSlot mem field room width image)
@@ -303,8 +302,7 @@ theorem exec_readback_with {m base r k w : ℕ} (dispatch : Fetch.Backend)
         bits_block before mem image (0 : Fin (r + 1)).succ]
     rfl
   have hStart : x.comap fetch = Fetch.FromRow.initialWith dispatch (base + k) k mem :=
-    Data.ext (funext fun _ => by simp only [x, initialWith, BucketLaunch.pair, Data.comap_regs,
-      Fin.addCases_left]) rfl
+    BucketLaunch.comap_pair_left _ _
   have hPcFit : Fits m (base + k + k) := by
     simpa only [Nat.one_mul] using fits_block room 1 (by omega)
   apply WP.exists_execWithin
