@@ -551,10 +551,7 @@ private theorem Returns.search {par : ArgPrevPar} {S r off : ℕ} {ks : List Arg
     rcases first with step | step
     · exact ⟨s + 1, by omega, by rw [Function.iterate_succ_apply, step, hrun]⟩
     · cases s with
-      | zero =>
-        simp only [Function.iterate_zero_apply, ArgPrevState.ret.injEq] at hrun
-        have := congrArg List.length hrun.2.2
-        simp at this
+      | zero => simp at hrun
       | succ s =>
         refine ⟨s + 1, by omega, ?_⟩
         rw [Function.iterate_succ_apply] at hrun ⊢
@@ -1796,10 +1793,8 @@ theorem argPrevBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun x s st _ hok => by
         cases st with
         | ret => exact hok.ret_step
-        | call =>
-          exact argStateOk.call_step (by dsimp only [U]; omega) (by dsimp only [B]; omega) hok
-        | balCall =>
-          exact argStateOk.balCall_step (by dsimp only [U]; omega) (by dsimp only [B]; omega) hok)
+        | call => exact hok.call_step (by dsimp only [U]; omega) (by dsimp only [B]; omega)
+        | balCall => exact hok.balCall_step (by dsimp only [U]; omega) (by dsimp only [B]; omega))
       (size := fun x =>
         32 * U x + 32 * (B x + 2 * T x) + 4 * U x * (B x + 2 * T x + 1) +
           T x * (128 * U x + 128 * (B x + 2 * T x) + 16 * U x * (B x + 2 * T x + 1) +
