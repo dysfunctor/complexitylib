@@ -233,8 +233,7 @@ private theorem initial_frame (r k w prev state pc dest writeback i : ℕ)
     (mem : ℕ → ℕ) (j : Fin 30) (keep : ∀ t, argumentRegister t ≠ j) :
     (initial r k w prev state pc dest writeback i mem).regs j =
       (initial r k w 0 0 0 0 0 i mem).regs j := by
-  fin_cases j <;> first | rfl | exact False.elim (keep 0 rfl) | exact False.elim (keep 1 rfl) |
-    exact False.elim (keep 2 rfl) | exact False.elim (keep 3 rfl) | exact False.elim (keep 4 rfl)
+  fin_cases j <;> first | rfl | exact absurd keep (by decide)
 
 /-- Prepare the active physical column from the five runtime words, preserving the full caller. -/
 theorem load_exec {m s r k w i prev state pc dest writeback : ℕ} (source : Fin 5 → Fin s)

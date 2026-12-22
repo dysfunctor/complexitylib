@@ -82,10 +82,8 @@ private theorem template_frame (w atProbe status : ℕ) (p : PublicControl.Packe
     (mem : ℕ → ℕ) (j : Fin 42) (hArg : ∀ i, argument i ≠ j)
     (hProbe : j ≠ probeAt) (hEnd : j ≠ commandEnd) :
     (EventReplay.initial w atProbe status p mem).regs j = (template w mem).regs j := by
-  fin_cases j <;> first | rfl | exact False.elim (hArg 0 rfl) | exact False.elim (hArg 1 rfl) |
-    exact False.elim (hArg 2 rfl) | exact False.elim (hArg 3 rfl) | exact False.elim (hArg 4 rfl) |
-    exact False.elim (hArg 5 rfl) | exact False.elim (hArg 6 rfl) | exact False.elim (hProbe rfl) |
-    exact False.elim (hEnd rfl)
+  fin_cases j <;> first | rfl | exact absurd hArg (by decide) | exact (hProbe rfl).elim |
+    exact (hEnd rfl).elim
 
 /-- Install the native arguments and preserve the caller registers and all memory. -/
 theorem load_exec {m s w atProbe status : ℕ} (p : PublicControl.Packet)
