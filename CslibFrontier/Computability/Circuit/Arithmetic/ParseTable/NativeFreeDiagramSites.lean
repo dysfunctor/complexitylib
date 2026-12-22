@@ -115,12 +115,6 @@ def clockFreeInputRank (r k T i : ℕ) : ℕ :=
   if i < T * rowW then i - rowW
   else (T - 1) * rowW + (i - (T * rowW + 2 * k))
 
-private theorem equivFin_symm_apply_testBit {k : ℕ} (v : Fin (2 ^ k)) (b : Fin k) :
-    (BitString.equivFin k).symm v b = v.val.testBit b.val := by
-  have h := BitString.testBit_equivFin ((BitString.equivFin k).symm v) b
-  rw [Equiv.apply_symm_apply] at h
-  exact h.symm
-
 private theorem haltRowPins_eq {r k T : ℕ} (hk : 1 ≤ k) (i : Fin (T * rowWidth r k)) :
     haltRowPins r k T i =
       let rowW := (r + 2) * k
@@ -128,7 +122,7 @@ private theorem haltRowPins_eq {r k T : ℕ} (hk : 1 ≤ k) (i : Fin (T * rowWid
         some (decide (i.val % rowW % k = 0)) else none := by
   rw [haltRowPins, BitString.blocksEquiv_symm_apply, BitString.blocksEquiv_symm_apply]
   dsimp only
-  rw [equivFin_symm_apply_testBit,
+  rw [BitString.equivFin_symm_apply,
     show (1 : Fin (2 ^ k)).val = 1 from
       Nat.mod_eq_of_lt ((by decide : 1 < 2 ^ 1).trans_le (Nat.pow_le_pow_right (by decide) hk))]
   have one (v : ℕ) : Nat.testBit 1 v = decide (v = 0) := by
@@ -828,7 +822,7 @@ theorem evalClockInputPin_eq {r k S T : ℕ} (hk : 1 ≤ k) (s : Registers r)
   · refine Fin.addCases (fun i0 => ?_) (fun i1 => ?_) i1
     · have hlt : i0.val < (r + 2) * k := i0.isLt
       simp only [Fin.append_left, Fin.val_castAdd, hlt, ↓reduceIte, packedRow,
-        BitString.blocksEquiv_symm_apply, equivFin_symm_apply_testBit]
+        BitString.blocksEquiv_symm_apply, BitString.equivFin_symm_apply]
       let c := (finProdFinEquiv.symm i0).1; let b := (finProdFinEquiv.symm i0).2
       change some ((startRow.getD c.val 0).testBit b.val) =
         some (((initialRow k s) (columnAt c)).val.testBit b.val)
