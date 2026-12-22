@@ -1392,10 +1392,7 @@ private theorem getElem?_mappedBlock {α β : Type} {pre : List β} {l ys : List
     {off len j : ℕ} (hp : pre.length = off) (ht : l.take len = ys) (hl : ys.length = len)
     (hj : j < len) (f : α → β) (post : List β) :
     (pre ++ l.map f ++ post)[off + j]? = ys[j]?.map f := by
-  have h : j < l.length := by
-    rw [← hl, ← ht] at hj
-    rw [List.length_take] at hj
-    exact hj.trans_le (min_le_right ..)
+  have h : min len l.length = len := by rw [← List.length_take, ht, hl]
   rw [List.getElem?_append_left (by rw [List.length_append, hp, List.length_map]; omega),
     List.getElem?_append_right (by omega), hp, Nat.add_sub_cancel_left,
     List.getElem?_map, ← ht, List.getElem?_take_of_lt hj]
