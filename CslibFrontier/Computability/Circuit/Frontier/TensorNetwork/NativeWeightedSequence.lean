@@ -150,22 +150,14 @@ theorem encode_iteration_annotated_words {requireGrid : Prop} {t n r : ℕ}
         have next : u.cursor = s.nextCursor u.n := nodes.symm ▸ uc
         have follows : s.Follows u := by
           refine ⟨?_, lanes.trans first.suffix.symm, graph.trans first.outputGraph.symm,
-            network.trans first.outputNetwork.symm, ?_⟩
-          · rw [← s.nextBases, first.nodes, nodes]
-          · rw [next]
-            rfl
+            network.trans first.outputNetwork.symm, next ▸ rfl⟩
+          rw [← s.nextBases, first.nodes, nodes]
         exact ⟨⟨follows, adjacent⟩, ⟨next, sr ▸ ur, ush.trans sh.symm, packed⟩⟩
-    refine ⟨s :: xs, .cons choice first enc, linked.1, linked.2, ?_, ?_, ?_⟩
-    · exact ⟨first.nodes, first.suffix,
-        first.guesses.trans (heq_of_eq (congrArg Prod.fst exactWords)),
-        first.rawWords.trans (heq_of_eq (congrArg Prod.snd exactWords)), trace⟩
-    · intro yes u belongs
-      rcases List.mem_cons.mp belongs with rfl | later
-      · exact retainsGrid (grid yes)
-      · exact fixed yes u later
-    · intro u us same
-      cases same
-      exact ⟨sc, sr, sh⟩
+    exact ⟨s :: xs, .cons choice first enc, linked.1, linked.2, ⟨first.nodes, first.suffix,
+      first.guesses.trans (heq_of_eq (congrArg Prod.fst exactWords)),
+      first.rawWords.trans (heq_of_eq (congrArg Prod.snd exactWords)), trace⟩,
+      fun yes => List.forall_mem_cons.mpr ⟨retainsGrid (grid yes), fixed yes⟩,
+      fun _ _ same => (List.cons.inj same).1 ▸ ⟨sc, sr, sh⟩⟩
 
 /-- Materialize the very words accepted by the weighted decoder at each stage. -/
 theorem encode_iteration_words {t n r : ℕ} {L : Level n T.degree (T.inputLanes r t)}
@@ -207,14 +199,12 @@ theorem Encodes.widths {t n r : ℕ} {L : Level n T.degree (T.inputLanes r t)}
     rcases List.mem_cons.mp hu with eq | inTail
     · subst u
       rw [current]
-      refine ⟨width_transport first.nodes ?_ first.inputGraph first.inputNetwork W old,
-        width_transport ?_ first.suffix first.outputGraph first.outputNetwork next bound⟩
-      · rw [Stage.inputBits _ v, first.suffix]
-        rfl
-      · exact s.nextBases.symm.trans (congrArg T.nextBases first.nodes)
+      exact ⟨width_transport first.nodes (Encodes.cons choice first later).first.2.2.1
+        first.inputGraph first.inputNetwork W old,
+        width_transport (s.nextBases.symm.trans (congrArg T.nextBases first.nodes)) first.suffix
+          first.outputGraph first.outputNetwork next bound⟩
     · obtain ⟨step, more⟩ := PackedInputs.cons_iff.mp packed
-      apply ih next bound more _ u inTail
-      intro a as eq
+      refine ih next bound more (fun a as eq => ?_) u inTail
       rw [(step a as eq).1]
       exact congrArg (fun W => T.fieldGrowth * (W + 1)) current
 
