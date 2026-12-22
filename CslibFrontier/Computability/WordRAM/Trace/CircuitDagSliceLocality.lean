@@ -883,17 +883,12 @@ theorem buildAugmentedGraphRaw_sameExcept (origL writL : ClockLeaves)
   have hlen : D₁.nodes.length = D₂.nodes.length := by simp [D₁, D₂]
   have hne : ∀ i, i ≠ subIdx → D₁.nodes[i]? = D₂.nodes[i]? := by
     intro i hi
-    dsimp only [D₁, D₂]
-    by_cases hlt1 : i < subIdx
-    · simp only [List.append_assoc, List.getElem?_append_left hlt1]
-    · rw [List.getElem?_append_right (by simp; omega),
-          List.getElem?_append_right (by simp; omega)]
-      simp only [List.length_append, List.length_cons, List.length_nil]
+    simp only [D₁, D₂, List.append_assoc, List.singleton_append, List.getElem?_append,
+      List.getElem?_cons]
+    split_ifs <;> first | rfl | omega
   have subAt (e : SubstExpr) :
       (s3.nodes ++ [.subst inpA midA e] ++ tail)[subIdx]? = some (.subst inpA midA e) := by
-    rw [List.getElem?_append_left (by simp [subIdx]),
-      List.getElem?_append_right (show s3.nodes.length ≤ subIdx from le_rfl), Nat.sub_self]
-    rfl
+    simp [subIdx]
   have hca := cache_allGates_eq_of_subst_diff hlen hne (subAt expr₁) (subAt expr₂)
   exact ⟨trivial, trivial, trivial, hne, hca.1, hca.2, subAt expr₁⟩
 
