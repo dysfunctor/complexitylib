@@ -216,6 +216,17 @@ private theorem max_le_qtyCeiling {K D : Type} [Field K] [Fintype D] [DecidableE
 
 /-! ### Shrinking motif & arc-width compact emitters -/
 
+/-- Every halo lookup extends the current program by at most five registers and
+returns a valid index in the resulting program. -/
+private structure WidthEmission (prog : List CompactReg) (out : ℕ × List CompactReg) : Prop where
+  isPrefix : prog <+: out.2
+  index_lt : out.1 < out.2.length
+  length_le : out.2.length ≤ prog.length + 5
+
+private theorem WidthEmission.single (prog : List CompactReg) (reg : CompactReg) :
+    WidthEmission prog (emitReg prog reg) :=
+  ⟨emitReg_prefix .., emitReg_lt .., by simp [emitReg]⟩
+
 namespace ShrinkVertexStep
 
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
@@ -404,25 +415,15 @@ def emitArcWidth : ℕ × List CompactReg :=
     let (rSup, p1) := emitReg d.prog (.linear d.copiesReg power (payReg m e))
     emitReg p1 (.balanced rSup (keptCount (2 ^ j) out step.layout e) idx.val)
 
-theorem emitArcWidth_prefix : prog <+: (step.emitArcWidth res power arc inReg payReg prog).2 := by
+private theorem emitArcWidth_spec :
+    WidthEmission prog (step.emitArcWidth res power arc inReg payReg prog) := by
   unfold emitArcWidth
   rcases step.outputNumbering.edges.symm arc with ⟨e, m, idx⟩ | _
-  · exact (step.emitMotifDemand_prefix ..).trans ((emitReg_prefix ..).trans (emitReg_prefix ..))
-  · exact emitReg_prefix ..
-
-theorem emitArcWidth_lt :
-    (step.emitArcWidth res power arc inReg payReg prog).1 <
-      (step.emitArcWidth res power arc inReg payReg prog).2.length := by
-  unfold emitArcWidth
-  rcases step.outputNumbering.edges.symm arc with ⟨e, m, idx⟩ | _ <;> exact emitReg_lt ..
-
-theorem emitArcWidth_length_le :
-    (step.emitArcWidth res power arc inReg payReg prog).2.length ≤ prog.length + 5 := by
-  unfold emitArcWidth
-  rcases step.outputNumbering.edges.symm arc with ⟨e, m, idx⟩ | _
-  · simp only [emitReg, List.length_append, List.length_singleton, step.emitMotifDemand_length]
+  · refine ⟨(step.emitMotifDemand_prefix ..).trans ((emitReg_prefix ..).trans (emitReg_prefix ..)),
+      emitReg_lt .., ?_⟩
+    simp only [emitReg, List.length_append, List.length_singleton, step.emitMotifDemand_length]
     omega
-  · simp [emitReg]
+  · exact WidthEmission.single ..
 
 end ArcWidth
 
@@ -564,26 +565,14 @@ def emitRestoredArcWidth : ℕ × List CompactReg :=
   | (_, .inr (.inr _)) =>
     emitReg prog (.const 0)
 
-theorem emitRestoredArcWidth_prefix :
-    prog <+: (emitRestoredArcWidth L ports hn nl slots res power arc midReg refWordReg prog).2 := by
+private theorem emitRestoredArcWidth_spec : WidthEmission prog
+    (emitRestoredArcWidth L ports hn nl slots res power arc midReg refWordReg prog) := by
   unfold emitRestoredArcWidth
   rcases (output L ports hn nl slots).edges.symm arc with ⟨_, ⟨⟩ | _ | _⟩
-  · exact emitReg_prefix ..
-  · exact (emitReg_prefix ..).trans (emitReg_prefix ..)
-  · exact emitReg_prefix ..
-
-theorem emitRestoredArcWidth_lt :
-    (emitRestoredArcWidth L ports hn nl slots res power arc midReg refWordReg prog).1 <
-      (emitRestoredArcWidth L ports hn nl slots res power arc midReg refWordReg prog).2.length := by
-  unfold emitRestoredArcWidth
-  rcases (output L ports hn nl slots).edges.symm arc with ⟨_, ⟨⟩ | _ | _⟩ <;> exact emitReg_lt ..
-
-theorem emitRestoredArcWidth_length_le :
-    (emitRestoredArcWidth L ports hn nl slots res power arc midReg refWordReg prog).2.length ≤
-      prog.length + 2 := by
-  unfold emitRestoredArcWidth
-  rcases (output L ports hn nl slots).edges.symm arc with ⟨_, ⟨⟩ | _ | _⟩ <;>
-    simp [emitRegionCopies, emitReg]
+  · exact WidthEmission.single ..
+  · exact ⟨(emitReg_prefix ..).trans (emitReg_prefix ..), emitReg_lt .., by
+      simp [emitRegionCopies, emitReg]⟩
+  · exact WidthEmission.single ..
 
 end RestoredArcWidth
 
@@ -686,17 +675,6 @@ noncomputable def emitShrinkHistoryWidth {port suffix : ℕ} :
         (3 * quarter (2 ^ j))) i) c)
       prog
 
-/-- Every halo lookup extends the current program by at most five registers and
-returns a valid index in the resulting program. -/
-private structure WidthEmission (prog : List CompactReg) (out : ℕ × List CompactReg) : Prop where
-  isPrefix : prog <+: out.2
-  index_lt : out.1 < out.2.length
-  length_le : out.2.length ≤ prog.length + 5
-
-private theorem WidthEmission.single (prog : List CompactReg) (reg : CompactReg) :
-    WidthEmission prog (emitReg prog reg) :=
-  ⟨emitReg_prefix .., emitReg_lt .., by simp [emitReg]⟩
-
 private theorem emitShrinkHistoryWidth_spec {port suffix : ℕ} :
     ∀ {js : List ℕ} {n : ℕ}
       {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
@@ -712,8 +690,7 @@ private theorem emitShrinkHistoryWidth_spec {port suffix : ℕ} :
       | some arc => step.emitArcWidth _ _ arc _ _ prog)
     cases decodeArc _ _ _ a with
     | none => exact WidthEmission.single ..
-    | some arc =>
-      exact ⟨step.emitArcWidth_prefix .., step.emitArcWidth_lt .., step.emitArcWidth_length_le ..⟩
+    | some arc => exact step.emitArcWidth_spec ..
   | _ :: _, _, _, _, .cons _ rest, _, _, s + 1, a, _, _, _ =>
     emitShrinkHistoryWidth_spec rest ..
 
@@ -831,10 +808,7 @@ private theorem VertexIteration.emitPosWidth_spec :
     split
     · cases decodeArc _ _ _ a with
       | none => exact WidthEmission.single ..
-      | some arc =>
-        exact ⟨RefreshNumbering.emitRestoredArcWidth_prefix ..,
-          RefreshNumbering.emitRestoredArcWidth_lt ..,
-          (RefreshNumbering.emitRestoredArcWidth_length_le ..).trans (by omega)⟩
+      | some arc => exact RefreshNumbering.emitRestoredArcWidth_spec ..
     · exact emitPosWidth_spec rest ..
 
 theorem VertexIteration.emitPosWidth_sound :
