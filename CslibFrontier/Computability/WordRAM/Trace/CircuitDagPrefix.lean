@@ -52,9 +52,7 @@ theorem DagState.inDag_push_prev {s : DagState} {x : AugNode} {D : AugDag}
 theorem DagState.InDag.of_push {s s' : DagState} {x : AugNode} {D : AugDag} {i : ℕ}
     (h : s'.InDag D) (hp : s.push x = (s', i)) :
     s.InDag D ∧ D.nodes[i]? = some x := by
-  have h' : (s.push x).1.InDag D := by
-    rw [hp]
-    exact h
+  have h' : (s.push x).1.InDag D := hp ▸ h
   refine ⟨inDag_push_prev h', ?_⟩
   simpa only [hp] using inDag_push_getElem? h'
 
@@ -62,9 +60,8 @@ theorem DagState.InDag.of_push {s s' : DagState} {x : AugNode} {D : AugDag} {i :
 Applying `unpush` in program order yields the lookups in the same order. -/
 theorem DagState.InDag.unpush {s s' : DagState} {x : AugNode} {D : AugDag} {i : ℕ} {P : Prop}
     (hp : s.push x = (s', i)) (rest : s'.InDag D ∧ P) :
-    s.InDag D ∧ D.nodes[i]? = some x ∧ P := by
-  obtain ⟨prev, node⟩ := rest.1.of_push hp
-  exact ⟨prev, node, rest.2⟩
+    s.InDag D ∧ D.nodes[i]? = some x ∧ P :=
+  ⟨(rest.1.of_push hp).1, (rest.1.of_push hp).2, rest.2⟩
 
 /-- `dag_pushes h [p₁, ..., pₙ]` combines consecutive push equations in builder order.
 From membership `h` of the final state, it yields membership of the original state
@@ -105,13 +102,9 @@ theorem PureBuilder.of_eq {α : Type} {F : DagState → DagState × α}
   let dummy (m : ℕ) : DagState := ⟨List.replicate m (.wire 0 0 idE)⟩
   ⟨fun m => (F (dummy m)).1.nodes.drop m, fun m => (F (dummy m)).2, h⟩
 
-private theorem drop_replicate_append (m : ℕ) (x : AugNode) (l : List AugNode) :
-    (List.replicate m x ++ l).drop m = l :=
-  List.drop_left' (List.length_replicate ..)
-
 section
 
-attribute [local simp] DagState.push drop_replicate_append
+attribute [local simp] DagState.push
 
 theorem PureBuilder.buildLayer (r n cmp : ℕ) : PureBuilder (fun s => s.buildLayer r n cmp) :=
   PureBuilder.of_eq fun _ => by simp [DagState.buildLayer]
