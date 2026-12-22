@@ -160,14 +160,7 @@ theorem exists_local_border_bucket_bounds_mul (amplification lanes kernelGain th
       (by norm_num : (0 : ℝ) ≤ 3 / 40)))
     rw [← rpow_mul (Nat.cast_nonneg n)]
     ring_nf
-  have hPortNat : D + 1 ≤ 2 ^ low * (16448 * (w + 6) ^ 3 * (w + 1)) := by
-    have hA : 1 ≤ 2 ^ low * (w + 6) ^ 3 := Nat.one_le_iff_ne_zero.mpr (by positivity)
-    calc
-      D + 1 ≤ 257 * (2 ^ low * (w + 6) ^ 3) := by rw [Nat.mul_assoc] at hD; omega
-      _ ≤ 16448 * (2 ^ low * (w + 6) ^ 3) * (w + 1) :=
-        (Nat.mul_le_mul_right _ (by decide : 257 ≤ 16448)).trans
-          (Nat.le_mul_of_pos_right _ (Nat.succ_pos w))
-      _ = _ := by ring
+  have hPortNat : D + 1 ≤ 2 ^ low * (16448 * (w + 6) ^ 3 * (w + 1)) := by grind
   have hPort : ((D + 1 : ℕ) : ℝ) ≤ (m : ℝ) ^ (8 : ℝ)⁻¹ := calc
     _ ≤ ((2 ^ low : ℕ) : ℝ) * ((16448 * (w + 6) ^ 3 * (w + 1) : ℕ) : ℝ) := by
       exact_mod_cast hPortNat

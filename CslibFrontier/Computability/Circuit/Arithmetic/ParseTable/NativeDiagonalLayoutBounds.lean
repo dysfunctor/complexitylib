@@ -53,15 +53,10 @@ theorem diagonal_layout_bounds (L : DiagonalLayout)
     have hd : L.deg + 1 ≤ (L.deg + 1) * (L.qDir + 1) :=
       Nat.le_mul_of_pos_right _ (by omega)
     exact (Nat.mul_le_mul_left L.J (show L.deg ≤ B by unfold B; omega)).trans hB
-  have hK : L.Kcard * L.J ≤ W := by
-    rw [Nat.mul_comm]
-    have hk : L.Kcard ≤ L.Kcard * (digits + 1) := Nat.le_mul_of_pos_right _ (by omega)
-    exact (Nat.mul_le_mul_left L.J (show L.Kcard ≤ B by unfold B; omega)).trans hB
+  have hK : L.Kcard * L.J ≤ W := by grind
   have hW : 1000 * W ≤ clock / 4 :=
     le_trans (Nat.mul_le_mul_right W (Nat.le_mul_of_pos_right _ (by positivity))) hwork
-  have ha : L.adviceLen ≤ clock / 16 := by
-    have h₁ := Nat.le_mul_of_pos_left L.adviceLen (show 0 < 6 * n + 144 by omega)
-    exact h₁.trans ((Nat.le_mul_of_pos_left _ (by positivity)).trans hadvice)
+  have ha : L.adviceLen ≤ clock / 16 := by grind
   have hq : L.h + 2 ≤ L.adviceLen := Nat.le_add_left ..
   have htier : L.tier3Base + V * (wc + 1) + 12 * L.J + 8 ≤ clock := by
     have hg : L.guardBits = L.G + L.E * L.qDir + L.Rc := rfl

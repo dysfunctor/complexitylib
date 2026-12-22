@@ -133,9 +133,7 @@ theorem exists_augmented_reservation_below {b limit : ℝ} (hb : 0 < b) (hb' : b
   have hlen : (writerInstructions dst).length ≤ writerLength :=
     Finset.single_le_sum (fun j _ => Nat.zero_le (writerInstructions j).length)
       (Finset.mem_univ dst)
-  have hdesc : prog.length + advice.length + (writerInstructions dst).length ≤ X := by
-    unfold budget at hbase
-    omega
+  have hdesc : prog.length + advice.length + (writerInstructions dst).length ≤ X := by grind
   let g := augmentedGraphCircuit emit addr sel cmp family alu w n t prog reg advice dst hactual
   let p := packedProcessorCount g (w + 1) n t
   rw [← hwsize] at hrows
@@ -148,10 +146,7 @@ theorem exists_augmented_reservation_below {b limit : ℝ} (hb : 0 < b) (hb' : b
   rw [hwsize] at v
   dsimp only [charge] at v
   have hf : 11 * (n / 8) + prog.length + advice.length + (writerInstructions dst).length + 25 ≤
-      budget M := by
-    have he₁ := Nat.mul_le_mul_left 11 ((Nat.div_le_self n 8).trans harg)
-    unfold budget
-    omega
+      budget M := by grind
   have hcharge : p * n ≤ (t + budget M + 1) * cost W + 49 * n := by
     apply v.trans
     apply Nat.add_le_add_right

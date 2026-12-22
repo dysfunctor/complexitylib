@@ -40,8 +40,7 @@ theorem exists_diagonal_padding (rV card degree stages : ℕ)
   refine ⟨pad, ?_, fun M => ⟨?_, ?_⟩⟩
   · unfold pad header diagonalPrefixBudget
     fun_prop
-  · unfold pad
-    omega
+  · grind
   · intro depth wc hd hw
     have h : header depth wc M ≤ header (M + 1) M M := by
       unfold header diagonalPrefixBudget

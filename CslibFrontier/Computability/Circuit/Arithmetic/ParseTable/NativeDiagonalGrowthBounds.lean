@@ -108,10 +108,7 @@ private theorem inputPortSize_le_twoLow_cube (h low kBus wc : ℕ)
     rw [← Nat.add_mul]
     exact Nat.mul_le_mul_right _ hsq
   have hwid : Butterfly.Clock.tickWidth 115 kBus wc + Butterfly.Clock.memoryWidth h low wc ≤
-      256 * (wc + 6) := by
-    simp only [Butterfly.Clock.tickWidth, Butterfly.Clock.memoryWidth,
-      EventOutput.outputWidth, EventOutput.probeWidth, Butterfly.Memory.fields]
-    omega
+      256 * (wc + 6) := by linarith
   refine (Nat.add_le_add (Nat.mul_le_mul hcells hwid)
     (show 0 < 2 ^ low * (wc + 6) ^ 3 by positivity)).trans_eq ?_
   ring

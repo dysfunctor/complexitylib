@@ -212,9 +212,7 @@ theorem exists_cartier_poly_budget
     have h5 := lePow hMeM hM
     have hArg : p ^ u + (p ^ u - 1) * S +
         Nat.card (EvaluationField F_e p ((p ^ u - 1) * S))ˣ + 2 * H + colL ≤
-        (SB M + 4) * 2 ^ E_exp := by
-      rw [Nat.add_mul]
-      omega
+        (SB M + 4) * 2 ^ E_exp := by linarith
     exact Nat.add_le_add_right
       (Nat.mul_le_mul_left _ (Nat.succ_le_succ (clog_two_le_add_of_le_mul_pow hArg))) _
   have hNG_le : nGuess ≤ nGB M := by

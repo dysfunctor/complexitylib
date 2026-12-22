@@ -117,9 +117,7 @@ theorem serializedTicks_le_portSize {h : ℕ} (v : Position h)
     omega)
   have hw : w + 1 ≤ W := by dsimp only [W, Clock.tickWidth]; omega
   have hDepth : h + low ≤ W := by dsimp only [W, Clock.memoryWidth]; omega
-  have hProbe : EventOutput.probeWidth w ≤ W := by
-    dsimp only [W, Clock.tickWidth, EventOutput.outputWidth]
-    omega
+  have hProbe : EventOutput.probeWidth w ≤ W := by grind
   have hEventRows : E.rows * E.suffix ≤ D :=
     (Nat.mul_le_mul_left S (by
       change (w + 1 + (h + low)) + ((w + 1 + (w + w)) + 1) ≤ W

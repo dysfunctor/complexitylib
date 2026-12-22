@@ -70,14 +70,8 @@ theorem exists_border_compressor_depth_mul (amplification lanes mult : ℕ) (hMu
       rw [Nat.add_mul, Nat.one_mul]
       exact Nat.add_le_add_right (Nat.div_mul_le_self ..) _
     _ ≤ _ := by omega
-  have half : 20 * mult * (scale * depth) ≤ n.log2 := by
-    have : 2 * (20 * mult * (scale * depth)) = 40 * mult * (scale * depth) := by ring
-    omega
-  have exponent : scale * (mult * depth) ≤ low := by
-    apply (Nat.le_div_iff_mul_le (by decide : 0 < 20)).mpr
-    calc
-      _ = 20 * mult * (scale * depth) := by ring
-      _ ≤ _ := half
+  have half : 20 * mult * (scale * depth) ≤ n.log2 := by linarith
+  have exponent : scale * (mult * depth) ≤ low := by grind
   have hBase : amplification ≤ 2 ^ scale :=
     (Nat.le_pow_clog (b := 2) (by decide) amplification).trans
       (Nat.pow_le_pow_right (by decide) ((le_max_left ..).trans (le_max_right ..)))

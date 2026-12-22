@@ -101,8 +101,7 @@ theorem packet_preparation_of_footprint {ports f c hidden r m n T : ℕ}
     refine ⟨hEnd.of_le ?_, fun a ha => ?_⟩
     · rw [List.length_ofFn]
       omega
-    · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ha
-      exact hRegs i
+    · grind
   have hClaim := ProgramTape.words_fit p (hEnd.of_le (by omega)) hFields
   let cap := m + (f + c) + hidden
   have hRequest : (requestEncoding (m, T, frame)).length ≤

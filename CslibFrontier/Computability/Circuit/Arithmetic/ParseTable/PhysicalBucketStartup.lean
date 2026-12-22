@@ -149,9 +149,7 @@ theorem serializedInputCode_exec {h low t r k w m : ℕ} (v : Position h) (hv : 
     unfold payload
     rw [inputWords, rawFrame_words, List.length_append, List.length_ofFn]
     exact Nat.le_add_right ..
-  have hLength : 1936 ≤ words.length := by
-    rw [List.length_append]
-    exact hLengthPayload.trans (Nat.le_add_right ..)
+  have hLength : 1936 ≤ words.length := by grind
   have regs (i : Fin 1936) : x.regs i = words.getD i.val 0 := by
     rw [List.getD_append _ _ _ _ (i.isLt.trans_le hLengthPayload), inputWords_header]
     exact congrFun (initial_regs_with dispatch v low t r k inputBase fixedAt tape advice

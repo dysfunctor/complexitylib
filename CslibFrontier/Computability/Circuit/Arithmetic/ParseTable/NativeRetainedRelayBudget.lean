@@ -51,8 +51,7 @@ private theorem relayWords_fit {h low r k w W : ℕ} (pos : Position h)
   · intro word present
     unfold relayWords at present
     rcases List.mem_append.mp present with initial | payload
-    · obtain ⟨j, rfl⟩ := List.mem_ofFn.mp initial
-      exact register j
+    · grind
     · obtain ⟨i, _, atPort⟩ := List.mem_flatMap.mp payload
       obtain ⟨j, rfl⟩ := List.mem_ofFn.mp atPort
       cases ports i j <;> fits
@@ -99,9 +98,7 @@ theorem relayBudget_of_border {n R h low t k w recordCap fieldGain : ℕ}
     _ ≤ words.length * (2 * W + 1) := argc
     _ ≤ n ^ 2 * (3 * n) := Nat.mul_le_mul cells (by omega)
     _ = _ := by ring
-  have header : 2 * W + 1 + (2 * (encNat ticks).length + 1) ≤ 6 * n ^ 3 := by
-    have small : 2 * W + 1 + (2 * (encNat ticks).length + 1) ≤ 6 * n ^ 2 := by omega
-    exact small.trans (Nat.mul_le_mul_left _ squareLeCube)
+  have header : 2 * W + 1 + (2 * (encNat ticks).length + 1) ≤ 6 * n ^ 3 := by omega
   have enc : (RelayScan.requestEncoding (W, ticks, words)).length ≤ 9 * n ^ 3 := by
     simp only [RelayScan.requestEncoding, length_encProd, encUnary_apply, List.length_replicate]
     omega

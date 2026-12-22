@@ -67,9 +67,7 @@ theorem contiguousAdvice_memory (v start : ℕ) (input : List ℕ)
   change (List.ofFn emit).foldl (fun m e => Function.update m e.1.val e.2.val)
     (fun _ => 0) = _
   have hRows : List.ofFn emit =
-      (List.ofFn (id : Fin input.length → Fin input.length)).map emit := by
-    rw [List.map_ofFn]
-    rfl
+      (List.ofFn (id : Fin input.length → Fin input.length)).map emit := by simp
   rw [hRows, List.foldl_map]
   change (List.ofFn (id : Fin input.length → Fin input.length)).foldl
     (fun m j => Function.update m (address j) (value j)) (fun _ => 0) = _
@@ -122,8 +120,7 @@ theorem Stored.description_fits {r v h a H : ℕ} {ι : Type*} [Fintype ι] [Dec
     intro x hx
     obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
     rcases hSome : D.advice[i.val / 2]? with _ | e
-    · simp only [Option.map_none, Option.getD_none]
-      exact Nat.two_pow_pos _
+    · simp
     · simp only [Option.map_some, Option.getD_some]
       split
       · exact hAdvice e (List.mem_of_getElem? hSome)

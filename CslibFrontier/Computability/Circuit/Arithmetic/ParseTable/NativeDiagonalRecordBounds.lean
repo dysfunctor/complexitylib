@@ -180,10 +180,7 @@ theorem DiagonalRecordBounds.static_bounds {K D : Type} [Field K] [Fintype D] [D
   have hX : layouts * outB * base + layouts * outB * halo ≤ X :=
     Nat.mul_add (layouts * outB) base halo ▸ ht.trans
       ((Nat.mul_le_mul (Nat.succ_le_succ hw) (Nat.le.step hn)).trans_eq (sq (M + 1)).symm)
-  have h1 : layouts * outB ≤ X :=
-    (Nat.le_mul_of_pos_right _ (by
-      unfold base diagonalBaseLength
-      omega)).trans ((Nat.le_add_right ..).trans hX)
+  have h1 : layouts * outB ≤ X := by grind
   have h2 : layouts ≤ X := (Nat.le_mul_of_pos_right _ ho).trans h1
   have h3 : layouts * outB * BinaryLane.divisor T.degrees ^ depth ≤ X :=
     (Nat.mul_le_mul_left _ ((Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans
@@ -193,11 +190,7 @@ theorem DiagonalRecordBounds.static_bounds {K D : Type} [Field K] [Fintype D] [D
         2 * (layouts * outB * BinaryLane.divisor T.degrees ^ depth) +
         3 * (layouts * outB * halo) + (4 * T.degree + 10) * (layouts * outB) := by ring
     _ ≤ X + 4 * X + 2 * X + 3 * X + (4 * T.degree + 10) * X := by omega
-    _ ≤ _ := by
-      rw [show X + 4 * X + 2 * X + 3 * X + (4 * T.degree + 10) * X =
-            (4 * T.degree + 20) * X by ring,
-        show 4 * ((T.degree + 20) * X) = (4 * T.degree + 80) * X by ring]
-      exact Nat.mul_le_mul_right X (by omega)
+    _ ≤ _ := by grind
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
