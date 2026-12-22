@@ -42,9 +42,7 @@ theorem programRawFrame_length_le {h low r k w t : ℕ} (head : Fin 1936 → ℕ
     (frameWords frame).length + 1 ≤
       inputBase + 6 * inputPortSize h low r k w + 4 * p.length := by
   intro slice frame
-  have hSlice : slice.length ≤ 2 ^ low := by
-    rw [Clock.bucketAdvice_length]
-    exact LiteralSlices.count_le ..
+  have hSlice : slice.length ≤ 2 ^ low := Clock.bucketAdvice_length .. ▸ LiteralSlices.count_le ..
   let W := Clock.tickWidth r k w + Clock.memoryWidth h low w
   let S := 2 ^ low
   let D := inputPortSize h low r k w

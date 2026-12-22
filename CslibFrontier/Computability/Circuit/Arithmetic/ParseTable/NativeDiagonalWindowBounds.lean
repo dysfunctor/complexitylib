@@ -523,9 +523,8 @@ private theorem tagged_length (bs : List Bool) :
 /-- Every `SegmentIssuer.Segments` record uses at most `s.bits.length` arena words. -/
 theorem jobArena_le_bits_length (s : Segments) :
     LocalDirectoryGather.jobArena s ≤ s.bits.length := by
-  have hAdm : s.adm.length ≤ (SegmentIssuer.numbersBits s.adm).length := by
-    rw [numbersBits_length]
-    exact (by simp : s.adm.length = (s.adm.map fun _ => 1).sum).trans_le
+  have hAdm : s.adm.length ≤ (SegmentIssuer.numbersBits s.adm).length :=
+    numbersBits_length .. ▸ (by simp : s.adm.length = (s.adm.map fun _ => 1).sum).trans_le
       (List.sum_le_sum fun _ _ => by omega)
   have hTag := tagged_length s.recv
   simp only [LocalDirectoryGather.jobArena, Segments.bits, List.length_append, hTag,

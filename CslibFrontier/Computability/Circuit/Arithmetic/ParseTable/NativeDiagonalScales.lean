@@ -261,9 +261,7 @@ theorem exists_diagonal_scales
     · exact ⟨hStageWc, hfadm, hlam, hq, htot, htotals, hrc⟩
   · intro hh N hN
     have hcopy : localCopyBound T (k + 1) (inputPortSize (T.inputLanes r (k + 1)) low
-        115 kBus wc) < 2 ^ digits := by
-      rw [← hk, hr]
-      exact records.copies
+        115 kBus wc) < 2 ^ digits := hk ▸ hr ▸ records.copies
     simpa only [Rc, W0, ← hk, hr] using hexp hh N hN hcopy
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob

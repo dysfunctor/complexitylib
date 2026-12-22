@@ -124,9 +124,8 @@ theorem width_eq_equivFin (rec : Rec n d r q Rc) (e : Arc n d r) :
     width rec e = equivFin q (rec.1 e) :=
   lsbValue_ofFn _
 
-theorem width_lt (rec : Rec n d r q Rc) (e : Arc n d r) : width rec e < 2 ^ q := by
-  rw [width_eq_equivFin]
-  exact Fin.isLt _
+theorem width_lt (rec : Rec n d r q Rc) (e : Arc n d r) : width rec e < 2 ^ q :=
+  width_eq_equivFin .. ▸ Fin.isLt _
 
 /-- A directory word is the word of its width. -/
 theorem dirWord_width (rec : Rec n d r q Rc) (e : Arc n d r) :

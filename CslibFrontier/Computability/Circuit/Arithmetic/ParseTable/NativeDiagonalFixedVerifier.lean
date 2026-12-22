@@ -563,9 +563,8 @@ theorem jobSeg_eq_orbitLocalJobSegments
   intro outB E baseObj haloEntries recvEntries wps dirBits payBits
   unfold LocalDirectoryGather.jobSeg orbitLocalJobSegments
   have shift : List.replicate gcfg.prefZeros false ++ List.ofFn s =
-      List.ofFn (T.iterationLaneEmbed gcfg.rVal depth s) := by
-    rw [hPrefEq]
-    exact ((isPrefixZeroEmbed_iterationLaneEmbed T gcfg.rVal depth).2 s).symm
+      List.ofFn (T.iterationLaneEmbed gcfg.rVal depth s) :=
+    hPrefEq ▸ ((isPrefixZeroEmbed_iterationLaneEmbed T gcfg.rVal depth).2 s).symm
   rw [shift]
   refine congrArg₂ (localJobSegments _ _) ?_ ?_
   · unfold orbitHaloWords
@@ -975,9 +974,7 @@ private theorem packedRow_end {n c : ℕ} (cur : ℕ) (f : Fin n → List (List 
     (hc : ∀ b, (f b).length = c) (b : Fin n) (k : Fin c) :
     let blocks := packBlocks cur ((List.finRange n).flatMap f)
     blocks.1[c * b.val + k.val]?.getD 0 + ((f b)[k.val]'(by rw [hc]; exact k.isLt)).length ≤
-      cur + blocks.2.length := by
-  rw [← flatMap_fixed_getElem f hc b k]
-  exact packBlocks_end cur _ _
+      cur + blocks.2.length := flatMap_fixed_getElem f hc b k ▸ packBlocks_end cur _ _
 
 /-- Read-back and separation guarantees for `packOneLayout`. -/
 theorem packOneLayout_spec {outB : ℕ} (baseTbl0 : ℕ) (mem : ℕ → ℕ)
@@ -1026,9 +1023,8 @@ theorem packOneLayout_spec {outB : ℕ} (baseTbl0 : ℕ) (mem : ℕ → ℕ)
   have hc (b) : (row b).length = 4 := rfl
   have hBlob (b : Fin outB) (k : Fin 4) :
       WordRAM.Block.HoldsList (packed.1[4 * b.val + k.val]?.getD 0)
-        ((row b)[k.val]'(by rw [hc]; exact k.isLt)) mem := by
-    rw [← flatMap_fixed_getElem row hc b k]
-    exact packBlocks_holdsList hBody _
+        ((row b)[k.val]'(by rw [hc]; exact k.isLt)) mem :=
+    flatMap_fixed_getElem row hc b k ▸ packBlocks_holdsList hBody _
   rw [hEnd]
   refine ⟨?_, ?_, Nat.le_add_right _ _, ?_⟩
   · intro b i
@@ -1381,9 +1377,8 @@ private theorem StaticRegionInput.end_eq (inp : StaticRegionInput) :
 
 private theorem StaticRegionInput.leaf_end (inp : StaticRegionInput) (i : Fin 9) :
     inp.leafPacked.1[i.val]?.getD 0 + (inp.leafBlocks[i.val]'i.isLt).length ≤
-      inp.topPtr + inp.rawWords.length := by
-  rw [inp.end_eq]
-  exact (packBlocks_end (inp.topPtr + 95) inp.leafBlocks (i := i.val) i.isLt).trans
+      inp.topPtr + inp.rawWords.length :=
+  inp.end_eq .. ▸ (packBlocks_end (inp.topPtr + 95) inp.leafBlocks (i := i.val) i.isLt).trans
     ((Nat.le_add_right inp.layoutTblPtr inp.numLayouts).trans (Nat.le_add_right ..))
 
 /-- The table immediately after the scalar block fits in the packed region. -/

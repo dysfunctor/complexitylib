@@ -66,9 +66,8 @@ theorem exists_border_compressor_depth_mul (amplification lanes mult : ℕ) (hMu
   have hProduct : 40 * mult * (scale * depth) ≤ 2 * n.log2 := calc
     _ = depth * divisor := by dsimp [divisor]; ring
     _ ≤ (n.log2 / divisor + 1) * divisor := Nat.mul_le_mul_right _ hDepth
-    _ ≤ n.log2 + divisor := by
-      rw [Nat.add_mul, Nat.one_mul]
-      exact Nat.add_le_add_right (Nat.div_mul_le_self ..) _
+    _ ≤ n.log2 + divisor :=
+      Nat.add_mul .. ▸ Nat.one_mul .. ▸ Nat.add_le_add_right (Nat.div_mul_le_self ..) _
     _ ≤ _ := by omega
   have exponent : scale * (mult * depth) ≤ low := by grind
   have hBase : amplification ≤ 2 ^ scale :=

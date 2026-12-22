@@ -34,9 +34,8 @@ abbrev DiagonalInstance.AtScale (C e hdrBound c_loc d_loc budget : ℕ) : Prop :
     X.sz X.wc X.clock X.clockC X.m X.r X.k X.Rc X.pad budget
 
 private theorem diagonal_counter_span (n sz wc : ℕ) :
-    counterSpan (n * 2) sz n ≤ columnParameterBudget (sz + n + wc) := by
-  rw [counterSpan_eq_card]
-  exact card_signedColumnParam_le (by omega) (by omega)
+    counterSpan (n * 2) sz n ≤ columnParameterBudget (sz + n + wc) :=
+  counterSpan_eq_card .. ▸ card_signedColumnParam_le (by omega) (by omega)
 
 /-- Each serialized instruction occupies four words in addition to its public copy. -/
 theorem diagonal_advice_budget (pad : ℕ → ℕ) (hw : X.pad = pad (X.sz + X.n + X.wc))
