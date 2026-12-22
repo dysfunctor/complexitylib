@@ -310,8 +310,7 @@ end DagStatePrimitives
 /-! #### Wire/Subst expressions used by `buildAugmentedGraphRaw` -/
 
 attribute [local fun_prop] wireExpr_idE_polyTime wireExpr_affine_polyTime wireExpr_digits_polyTime
-  wireExpr_cond_polyTime wireExpr_comp_polyTime
-  substExpr_inp_polyTime
+  wireExpr_cond_polyTime wireExpr_comp_polyTime substExpr_inp_polyTime
   substExpr_const_polyTime substExpr_bit_polyTime substExpr_adv_polyTime
   substExpr_bitLsb_polyTime substExpr_advLsb_polyTime substExpr_cond_polyTime
   substExpr_bind_polyTime pcBits_polyTime
@@ -1412,8 +1411,7 @@ theorem dag_allGates_polyTime {D : γ → AugDag} (hD : ComputableInPolyTime D e
   unfold_matches
   apply augNode_cases_polyTime (snd _ _)
   all_goals try dsimp only [AugFamily.instDagCodeFamily]
-  all_goals repeat' (first
-    | apply bool_or')
+  all_goals repeat' apply bool_or'
   all_goals first
     | exact augFamily_outputsAllGates_polyTime (m := fun p => p.2.2.1) (by fun_prop) (by fun_prop)
     | fun_prop

@@ -2161,8 +2161,7 @@ theorem pairWordsBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       encIn (encOption ePairWords4) := by
   unfold pairWordsBounded ePairWords4
   unfold_matches
-  repeat' (first
-    | oracle_poly_core)
+  repeat' oracle_poly_core
   all_goals polytime
 
 /-! #### End-to-end polynomial-time sliced oracles on `augmentedDagSlice` -/
