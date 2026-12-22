@@ -110,17 +110,13 @@ theorem diagonal_run_bounds {C e hdrBound c_loc d_loc budget : ℕ}
     P.perDec L.tier3Base X.r X.k X.Wd X.wc C e X.n X.R adm s.directory.stage
     (htier.trans s.clockMax) s.directory.decision
   refine ⟨hd, hs, hstages, hi, hwds, (Nat.le_add_right ..).trans htier, hf.of_le ha, ?_⟩
-  have hrl : X.r ≤ X.lanes := by
-    unfold DiagonalInstance.lanes
-    rw [T.inputLanes_eq]
-    exact Nat.le_add_left ..
   have hreg :=
     (decision_le_diagonal_regs T P.iDec P.tDec P.extraDec P.rCartier).trans s.registers
   obtain ⟨_, hticks, hsum, _⟩ := adm
   have hat := diagonal_admission_ticks T P.iDec P.tDec P.extraDec P.perDec L.tier3Base
     X.r X.k X.Wd L.E L.qDir L.Rc C X.wc hreg hst hticks hsum
   exact diagonal_verifier_clock L X.wc X.lanes (X.baseLength hdrBound) halo X.m.log2 step C _
-    (X.entryTime + X.tally.extra) X.clock X.n s.layout.outputs hrl
+    (X.entryTime + X.tally.extra) X.clock X.n s.layout.outputs X.r_le_lanes
     ((Nat.le_add_right ..).trans s.profile.clockWidth) s.lanes s.word hat
     ((Nat.add_le_add htime le_rfl).trans s.layout.time) hadv
 

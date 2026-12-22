@@ -79,9 +79,6 @@ variable {p₀ : ℕ} [Fact p₀.Prime]
   {T : BlockTables K D_tab} [IndexedTables T] {P : DiagonalMachines T}
   (X : DiagonalInstance (p₀ := p₀) P F_e) {C e budget hdrBound c_loc d_loc : ℕ}
 
-private theorem r_le_lanes : X.r ≤ X.lanes := by
-  rw [DiagonalInstance.lanes, T.inputLanes_eq]; exact Nat.le_add_left _ _
-
 private theorem cell_lt {a b i j : ℕ} (hi : i < a) (hj : j < b) :
     i * b + j < a * b :=
   Nat.mul_comm b i ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hj
@@ -178,7 +175,7 @@ private theorem verifier_gather_spec
       (i : Fin (CompressorClaimRow.words (guessedClaims cA (pos (b, s)))).length) :
       i.val * J + (pos (b, s)).val < ScalarIndex.size K * J :=
     cell_lt (by simpa only [CompressorClaimRow.words_length] using i.isLt) (pos (b, s)).isLt
-  have hFitTwoR := ready.literals.lanes.of_le (Nat.pow_le_pow_right (by decide) (r_le_lanes X))
+  have hFitTwoR := ready.literals.lanes.of_le (Nat.pow_le_pow_right (by decide) X.r_le_lanes)
   refine
     { twoPow := rfl
       gcfgMem := rd.gcfgMem
@@ -451,7 +448,7 @@ theorem DiagonalInstance.verifier_gather
     (fun b s i => by
       have hshift : (BitString.equivFin X.r s).val <<< (X.lanes - X.r) ≤ 2 ^ X.lanes :=
         (Nat.shiftLeft_eq .. ▸ Nat.mul_le_mul_right _ (BitString.equivFin X.r s).isLt.le).trans_eq
-          (by rw [← Nat.pow_add, Nat.add_sub_cancel' (r_le_lanes X)])
+          (by rw [← Nat.pow_add, Nat.add_sub_cancel' X.r_le_lanes])
       have h := orbitSeedSpec P.v X.expansion.fixed P.emit P.addr P.sel P.cmp P.family P.alu
         X.w X.n X.clock P.program 0 X.row advice P.dst X.checker X.R X.wc X.sz X.low X.clockC
         X.mLit (codedExponent m_e) lam b s X.wc (L.topPtr + 48) L.tier3Base L.dest L.winBuf

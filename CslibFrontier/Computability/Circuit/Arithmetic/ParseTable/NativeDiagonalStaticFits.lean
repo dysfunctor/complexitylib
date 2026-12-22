@@ -81,16 +81,11 @@ theorem diagonal_static_fits {budget : ℕ} (room : X.tally.Room X.wc budget)
       Fits X.wc (GuessFrame.Loop.pinTag p) ∧ Fits X.wc (GuessFrame.Loop.pinArg p) := by
     dsimp only [inp, DiagonalInstance.input, diagonalStaticInput]
     exact pins.2
-  refine packStaticRegion_mem_fits inp hlenfit (hbud.of_le (by omega)) room.field_end ?_
+  refine packStaticRegion_mem_fits inp hlenfit (hbud.of_le (by omega)) room.field_end
+    (diagonal_header_fits X.layout X.wc (X.k + 1) X.lanes X.m.log2 inp.oneCode inp.q
+      inp.pinsBit.length inp.pinsGuess.length inp.sdN inp.uN inp.seU ho X.r_le_lanes hd
+      room.one_lt room.q_le hq hh hsrc har hend)
     hw hi hst hscalar htable ?_ ?_ pins.1 hpins dir.seedFits dir.haloFits dir.recvFits
-  · have hr : X.layout.r ≤ X.lanes := by
-      change X.r ≤ T.inputLanes X.r (X.k + 1)
-      rw [T.inputLanes_eq]
-      omega
-    exact diagonal_header_fits X.layout X.wc (X.k + 1) X.lanes X.m.log2
-      inp.oneCode inp.q inp.pinsBit.length
-      inp.pinsGuess.length inp.sdN inp.uN inp.seU ho hr hd room.one_lt room.q_le hq hh
-      hsrc har hend
   · exact fun e he => ⟨(harg e he).of_le (Nat.le_add_right ..),
       (harg e he).of_le (Nat.le_add_left ..)⟩
   · exact fun e he => ⟨(hgate e he).of_le (Nat.le_add_right ..),

@@ -223,6 +223,10 @@ theorem mLit_eq :
     X.mLit = X.R * (2 * X.n - 1) * 6 + X.R * X.n + counterSpan (X.n * 2) X.sz X.n := by
   rfl
 
+/-- The suffix bits are among the input lanes. -/
+theorem r_le_lanes : X.r ≤ X.lanes :=
+  (Nat.le_add_left ..).trans (T.inputLanes_eq X.r (X.k + 1)).ge
+
 /-- Space and time of the entry machine at the actual number of guesses. -/
 noncomputable abbrev entrySpace :=
   let ng := X.input.pinsGuess.length
