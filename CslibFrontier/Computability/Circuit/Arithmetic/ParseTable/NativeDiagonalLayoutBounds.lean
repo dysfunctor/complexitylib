@@ -93,9 +93,8 @@ theorem diagonal_admission_data_fits {K D : Type} [Field K] [Fintype D]
   constructor
   · have low : s.shapes ≤ s.cursor.base :=
       ButterflyRoot.DecisionRoot.shapes_le_cursor T.grid _ _ _ _ _
-    have room := (show Fits wc s.cursor.base from part 4).of_le low
-    exact room.of_le ((Nat.le_add_right ..).trans
-      ((Nat.le_add_right ..).trans (Nat.le_add_right ..)))
+    exact ((show Fits wc s.cursor.base from part 4).of_le low).of_le
+      ((Nat.le_add_right ..).trans ((Nat.le_add_right ..).trans (Nat.le_add_right ..)))
   · simp only [List.forall_mem_ofFn_iff, shiftedInitRegs, shiftedBodyState, NativeOrdered.banks,
       decisionRegs]
     rw [Fin.forall_fin_add]
