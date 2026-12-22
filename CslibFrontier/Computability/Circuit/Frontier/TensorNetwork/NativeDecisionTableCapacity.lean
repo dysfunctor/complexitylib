@@ -64,20 +64,6 @@ def tableBound (i t : Params) (r shapes : ℕ) : (depth n : ℕ) → Cursor → 
     max (Capacity.largest (frameBounds T i t f)) (tableBound i t r shapes k (T.nextBases n)
       (f.nextCursor T (T.nextBases n)) (raw + f.indexWords T))
 
-private theorem space_grows (f : FrameLayout) :
-    f.cursor.base ≤ f.frontier T ∧ f.frontier T ≤ (f.nextCursor T (T.nextBases f.n)).base := by
-  have low : f.cursor.base ≤ (f.arena T).routes := (final_layout T.grid T.port f.suffix
-    T.degrees.tail f.n (T.degrees.headD T.port) f.cursor).2.2
-  constructor
-  · dsimp only [FrameLayout.frontier, FrameLayout.work, workspace]
-    omega
-  · let base := f.frontier T
-    let n := T.nextBases f.n
-    let j := T.degrees.headD T.port
-    change base ≤ (base + n * 2 ^ j + n * 2 ^ j + n * 2 ^ j) + 2 * (n * 2 ^ j) +
-      n + n + ForbiddenRows.length (2 ^ j)
-    omega
-
 variable [Field K] [DecidableEq D]
 
 -- Each head and tail uses the full schedule-dependent register count.
@@ -94,7 +80,7 @@ theorem table_limits (v : T.Valid) (enc : T.Encoding) (i t : Params)
     let next := f.nextCursor T (T.nextBases n)
     have head := Capacity.entry (f := frameBounds T i t f) (fit.of_le (le_max_left ..))
     have old := Capacity.stage_fits T enc i t f (head 0)
-    have grow := space_grows T f
+    have grow := f.base_le_frontier T
     have nodes : f.nodes T = beforeRefresh T.degrees n := by rw [degrees_cons v]; rfl
     have guessed : f.guessWords T = guessRows T.port f.suffix T.degrees n * 8 := by
       change guessRows _ _ (_ :: _) n * 8 = _
@@ -122,7 +108,7 @@ theorem table_limits (v : T.Valid) (enc : T.Encoding) (i t : Params)
         simpa only [middleBound, len] using old.envelope, head 2⟩
     refine ⟨⟨fields, allocated, rowHead, gEnd, nodes ▸ rEnd⟩, ?_, ih (T.nextBases n)
       (base + rowSize T i t) (raw + f.indexWords T) next rowTail ?_ (by omega)
-      (allocated.trans (grow.1.trans grow.2)) (fit.of_le (le_max_right ..))⟩
+      (allocated.trans (grow.trans (Capacity.frontier_le_next T f))) (fit.of_le (le_max_right ..))⟩
     · intro suffix h
       cases k with
       | zero => cases h
@@ -135,7 +121,7 @@ theorem table_limits (v : T.Valid) (enc : T.Encoding) (i t : Params)
             (T.degrees.headD T.port :: T.degrees.tail) (T.nextBases n) * 8 + _)) ≤ low at guesses
           conv_lhs => rw [degrees_cons v]
           omega
-        exact ⟨bytes.trans (allocated.trans grow.1), head 3, head 4, old.tagFit⟩
+        exact ⟨bytes.trans (allocated.trans grow), head 3, head 4, old.tagFit⟩
     · change c.guesses + f.guessWords T + _ ≤ _
       omega
 
