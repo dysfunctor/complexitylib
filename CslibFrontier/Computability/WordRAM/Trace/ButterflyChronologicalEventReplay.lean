@@ -64,23 +64,17 @@ theorem physical_exec {h low r k w base m : ℕ} (v : Position h) (o : Offset lo
   intro L P mask exit tick probeAt wide constants room ho
   have probeRoom : Fits m (probeAt + EventOutput.probeWidth w) :=
     room.of_le (Nat.add_le_add_left (Nat.le_add_right ..) _)
-  have commandRoom : Fits m (probeAt + EventOutput.probeWidth w + 3) := by
-    simpa only [Nat.add_assoc, EventOutput.outputWidth] using room
   obtain ⟨a, ha, hma, hba, hva⟩ :=
     Probe.Verify.physical_exec (base := base) v o fixedAt pre ticks status packet mem out
       wide probeRoom ho
   obtain ⟨b, hb, hmb, hbb, hvb⟩ :=
     Command.physical_exec (base := base) v o fixedAt pre ticks status packet mem out
-      constants (by simpa only [probeAt, Nat.add_assoc] using commandRoom) ho
-  have ha' : ExecWithin m Probe.Verify.code (Probe.Verify.initial w probeAt status packet mem) a
-      (16 * EventOutput.probeWidth w + 15) := ha
-  have hb' : ExecWithin m Command.code
-      (Command.initial (probeAt + EventOutput.probeWidth w) status packet.mode mem) b 50 := by
-    simpa only [probeAt, Nat.add_assoc] using hb
+      constants (by simpa only [probeAt, Nat.add_assoc, EventOutput.outputWidth] using room) ho
   have hInitA := Probe.Verify.initial_mem w probeAt status packet mem
   have hInitB := Command.initial_mem (probeAt + EventOutput.probeWidth w) status packet.mode mem
   obtain ⟨y, hy, hm, hbit, hv⟩ := BucketLaunch.both_exec Probe.Verify.verdict Command.verdict
-    (wide.of_le (Nat.two_pow_pos w)) ha' hb' (hInitB.trans hInitA.symm)
+    (wide.of_le (Nat.two_pow_pos w)) ha (by simpa only [probeAt, Nat.add_assoc] using hb)
+    (hInitB.trans hInitA.symm)
     (hma.trans hInitA.symm) (hmb.trans hInitB.symm) hba hbb
   refine ⟨y, hy.mono (by omega), hm.trans hInitA, hbit, ?_⟩
   refine hv.trans ((and_congr hva hvb).trans ⟨fun ⟨hProbe, hCommand⟩ => ?_,
