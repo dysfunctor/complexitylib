@@ -543,9 +543,6 @@ end BlockTables
 
 /-! ### Part 3: Stage order and record family cardinality bounds -/
 
-private theorem card_fin_of_equiv {α : Type*} {m : ℕ} (e : α ≃ Fin m) : m = Nat.card α := by
-  rw [← Nat.card_fin m, ← Nat.card_congr e]
-
 -- Private wires, local maps and tie ends all restrict pairs of indices by an incidence condition.
 private theorem card_sigma_subtype_le {α β : Type} [Finite α] [Finite β] (P : α → β → Prop) :
     Nat.card ((a : α) × {b : β // P a b}) ≤ Nat.card α * Nat.card β := by
@@ -585,13 +582,13 @@ theorem shrinkOrders_bounds (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
   have hbound {β : Type} [Finite β] {P : S → β → Prop} {c m : ℕ}
       (e : ((a : S) × {b : β // P a b}) ≃ Fin m) (hc : Nat.card β = c) :
       m ≤ c * (3 * roleCount j) := by
-    rw [card_fin_of_equiv e]
+    rw [← Nat.card_eq_of_equiv_fin e]
     exact (card_sigma_subtype_le _).trans (by
       rw [Nat.mul_comm, hc]; exact Nat.mul_le_mul_left _ hsite)
-  refine ⟨(card_fin_of_equiv O.owners).trans (step.card_fiber v),
+  refine ⟨(Nat.card_eq_of_equiv_fin O.owners).symm.trans (step.card_fiber v),
     hbound O.privOrder hsup, hbound O.mapOrder hpar, fun p => ?_,
-    (card_fin_of_equiv O.order).trans_le ((step.card_records v).le)⟩
-  rw [card_fin_of_equiv (O.inc p).symm, ← hsup]
+    (Nat.card_eq_of_equiv_fin O.order).symm.trans_le ((step.card_records v).le)⟩
+  rw [← Nat.card_eq_of_equiv_fin (O.inc p).symm, ← hsup]
   exact Nat.card_le_card_of_injective Subtype.val Subtype.val_injective
 
 end ShrinkVertexStep
@@ -609,11 +606,11 @@ theorem refreshOrders_bounds {K D : Type} [Field K] [Fintype D] [DecidableEq D]
     O.tieCount ≤ 4 * (2 ^ T.port) ^ 2 := by
   refine ⟨Fin.equiv_iff_eq.mp ⟨O.order.symm.trans
       (T.graph.refreshRecordOrder _ (v_valid.loopless _) T.slots (Fintype.equivFin D))⟩,
-    by rw [card_fin_of_equiv O.dirs, Nat.card_eq_fintype_card], ?_, ?_⟩
-  · rw [card_fin_of_equiv O.inc.symm]
+    by rw [← Nat.card_eq_of_equiv_fin O.dirs, Nat.card_eq_fintype_card], ?_, ?_⟩
+  · rw [← Nat.card_eq_of_equiv_fin O.inc.symm]
     refine (Nat.card_le_card_of_injective Subtype.val Subtype.val_injective).trans ?_
     rw [Nat.card_prod, Nat.card_fin, Nat.card_eq_fintype_card]
-  · rw [card_fin_of_equiv O.ties.symm]
+  · rw [← Nat.card_eq_of_equiv_fin O.ties.symm]
     refine (card_sigma_subtype_le _).trans (le_of_eq ?_)
     simp only [RefreshTie, Nat.card_prod, Nat.card_fin]
     ring
@@ -793,15 +790,15 @@ private theorem Bundle.append_bounds {M_bd L_bd n m ul uo ll lo : ℕ}
     (Bundle.append bank ub lb).data.leafCount ≤ n * ll + ul ∧
     (Bundle.append bank ub lb).data.opsCount ≤ n * lo + uo + 1 ∧
     (Bundle.append bank ub lb).data.RoutesBounded M_bd L_bd := by
-  have upper := (card_fin_of_equiv ub.owners).trans hn
-  have lower (mid) := (card_fin_of_equiv (lb mid).owners).trans (hm mid)
+  have upper := (Nat.card_eq_of_equiv_fin ub.owners).symm.trans hn
+  have lower (mid) := (Nat.card_eq_of_equiv_fin (lb mid).owners).symm.trans (hm mid)
   have counts := Bundle.append_counts bank ub lb upper hu.1 hu.2.1
     (ll := ll) (lo := lo) fun mid => ⟨(hl mid).1, (hl mid).2.1⟩
   have size := htot.trans (min_le_left ..)
   refine ⟨counts.1, counts.2, Bundle.append_routesBounded bank ub lb hu.2.2
-    (fun mid => (hl mid).2.2) ((card_fin_of_equiv ub.order).le.trans huF)
+    (fun mid => (hl mid).2.2) ((Nat.card_eq_of_equiv_fin ub.order).symm.le.trans huF)
     (upper.le.trans ((Nat.le_mul_of_pos_right _ hmpos).trans size))
-    (fun mid => (card_fin_of_equiv (lb mid).order).le.trans (hlF mid))
+    (fun mid => (Nat.card_eq_of_equiv_fin (lb mid).order).symm.le.trans (hlF mid))
     (fun mid => (lower mid).le.trans ((Nat.le_mul_of_pos_left _ hnpos).trans size)) ?_⟩
   rw [Bundle.sum_lowerCounts bank ub lb upper lower]
   exact htot.trans (min_le_right ..)
@@ -880,9 +877,9 @@ theorem NativeOwnerSchedule.SelectedShrinks.bundle_bounds {K : Type} [Field K] {
       Recipe.Bundle.rekey _ _ (earlier.order mid.val) (inner mid)
     have routes (mid) : (lb mid).data.RoutesBounded M_bd L_bd :=
       Recipe.Bundle.rekey_routesBounded _ _ _ _ trivial
-        ((card_fin_of_equiv (earlier.order mid.val)).trans_le
+        ((Nat.card_eq_of_equiv_fin (earlier.order mid.val)).symm.trans_le
           ((hnext_card mid.val).trans (hstep.trans (min_le_right ..))))
-        ((card_fin_of_equiv (inner mid).order).trans_le
+        ((Nat.card_eq_of_equiv_fin (inner mid).order).symm.trans_le
           (Nat.le_of_add_right_le ((step.recordCost_le old.card ha hold mid.val).trans
             (hstep.trans (min_le_left ..)))))
     have bounds := Recipe.Bundle.append_bounds bank ub lb (rest.card_fiber v)
@@ -946,8 +943,8 @@ theorem BlockTables.BlockSelection.bundle_bounds {K D : Type} [Field K] [Fintype
     have hub_fld := (hist.card_terminalRecords old v).le.trans cost
     have hub_rt : ub.data.RoutesBounded M_bd L_bd :=
       Recipe.Bundle.rekey_routesBounded _ _ _ _ trivial
-        ((card_fin_of_equiv order).trans_le (hub_fld.trans (min_le_right ..)))
-        ((card_fin_of_equiv inner.order).trans_le
+        ((Nat.card_eq_of_equiv_fin order).symm.trans_le (hub_fld.trans (min_le_right ..)))
+        ((Nat.card_eq_of_equiv_fin inner.order).symm.trans_le
           (Nat.le_of_add_right_le (cost.trans (min_le_left ..))))
     have bounds := Recipe.Bundle.append_bounds bank ub
       (fun mid => shrinking.bundle orders old ord mid.val (bank.lower mid)) hub_own
