@@ -88,9 +88,8 @@ private theorem loadAux_exec {w R : ℕ} (base : ℕ) (x : Data (R + 2))
   intro k hk
   induction k with
   | zero =>
-    refine ⟨x.set (one R) 1, ExecWithin.const h1, rfl,
-      by simp [Data.set, show ptr R ≠ one R by simp [ptr, one], hPtr],
-      by simp [Data.set], fun _ h => (Nat.not_lt_zero _ h).elim⟩
+    exact ⟨x.set (one R) 1, ExecWithin.const h1, rfl, by wram_simp [hPtr], by wram_simp,
+      fun _ h => (Nat.not_lt_zero _ h).elim⟩
   | succ k ih =>
     have hklt : k < R := by omega
     obtain ⟨z, hRun, hm, hp, ho, hregs⟩ := ih (by omega)
