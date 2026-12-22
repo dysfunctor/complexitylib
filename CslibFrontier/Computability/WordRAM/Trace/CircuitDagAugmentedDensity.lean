@@ -337,8 +337,7 @@ private theorem compactLookupSubstExprRaw_row_hit (w ticks progLen : ℕ)
   | false =>
     by_cases hq : 2 * q < ticks
     · refine ⟨2 * q, k + 1, le_rfl, by omega, by omega, ?_⟩
-      rw [SubstExpr.eval_cond_zero_of_lt (before hq (by omega))]
-      exact evalPad _ _
+      rw [SubstExpr.eval_cond_zero_of_lt (before hq (by omega)), evalPad]
     by_cases hs : 2 * q < ticks + 2 ^ k
     · refine ⟨2 * q, k + 0, le_rfl, by omega, by omega, ?_⟩
       rw [skip ticks _ _ (by omega), SubstExpr.eval_cond_zero_add,
@@ -347,18 +346,15 @@ private theorem compactLookupSubstExprRaw_row_hit (w ticks progLen : ℕ)
       rfl
     · refine ⟨2 * q, k + 1, le_rfl, by omega, by omega, ?_⟩
       rw [skip ticks _ _ (by omega), SubstExpr.eval_cond_zero_add,
-        skip (2 ^ k) _ _ (by omega), SubstExpr.eval_cond_zero_add]
-      exact evalPad _ _
+        skip (2 ^ k) _ _ (by omega), SubstExpr.eval_cond_zero_add, evalPad]
   | true =>
     by_cases hq : 2 * q < ticks
     · refine ⟨2 * q, k + 0, le_rfl, by omega, by omega, ?_⟩
-      rw [SubstExpr.eval_cond_zero_of_lt (before hq (by omega))]
-      exact evalTag _ _
+      rw [SubstExpr.eval_cond_zero_of_lt (before hq (by omega)), evalTag]
     by_cases hp : ticks + 2 ^ k ≤ 2 * q + 1
     · refine ⟨2 * q + 1, k + 0, by omega, by omega, by omega, ?_⟩
       rw [skip ticks _ _ (by omega), SubstExpr.eval_cond_zero_add,
-        skip (2 ^ k) _ _ (by omega), SubstExpr.eval_cond_zero_add]
-      exact evalTag _ _
+        skip (2 ^ k) _ _ (by omega), SubstExpr.eval_cond_zero_add, evalTag]
     · obtain ⟨bit, hbitLt, htest⟩ :=
         exists_testBit_true (x := 2 * q + 1 - ticks) (k := k) (by omega) (by omega)
       refine ⟨2 * q + 1, bit, by omega, by omega, by omega, ?_⟩

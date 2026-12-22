@@ -332,8 +332,7 @@ theorem realizes_commandSubstitution {D : Dag WireExpr SubstExpr F} {a w d u n :
   refine Fin.addCases (fun j => ?_) (fun j => ?_) j
   swap
   · rw [Fin.addCases_right, Fin.val_natAdd, SubstExpr.eval_cond_zero_add]
-    simp only [SubstExpr.eval_inp, eval_affine, Sum.map_inl, Fin.val_natAdd]
-    congr 1
+    simp only [SubstExpr.eval_inp, eval_affine, Sum.map_inl, Fin.val_natAdd, Sum.inl.injEq]
     ring
   rw [Fin.addCases_left, Fin.val_castAdd, SubstExpr.eval_cond_zero_of_lt j.isLt]
   obtain ⟨⟨p, k⟩, rfl⟩ := finProdFinEquiv.surjective j
@@ -343,8 +342,7 @@ theorem realizes_commandSubstitution {D : Dag WireExpr SubstExpr F} {a w d u n :
   · rw [Fin.append_right, Fin.val_natAdd, show (k : ℕ) + (a + (w + 1) + 1) * (d + p) =
       d * (a + (w + 1) + 1) + (k + (a + (w + 1) + 1) * p) by ring, SubstExpr.eval_cond_zero_add]
     simp only [SubstExpr.eval_inp, eval_affine, Sum.map_inl, Fin.val_natAdd, Fin.val_castAdd,
-      finProdFinEquiv_apply_val]
-    congr 1
+      finProdFinEquiv_apply_val, Sum.inl.injEq]
     ring
   have hpk := (finProdFinEquiv (p, k)).isLt
   rw [finProdFinEquiv_apply_val] at hpk

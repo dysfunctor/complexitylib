@@ -280,8 +280,7 @@ theorem eval_compactLookupSubstExpr {r : ℕ} (w ticks : ℕ) (p : List (Instruc
     simp only [Sum.map_inl, finProdFinEquiv_apply_val]
     rw [ite_eq_right (Nat.ne_of_gt (Nat.zero_lt_of_lt kb.isLt)), SubstExpr.eval_inp,
       WireExpr.eval_digits_add_mul (by omega : kb.val < R)]
-    simp only [WireExpr.eval_affine]
-    congr 1
+    simp only [WireExpr.eval_affine, Sum.inl.injEq]
     ring
   · simp only [Fin.val_natAdd, Fin.val_castAdd, batchOrCircuit.rows, Fin.append_right,
       Fin.append_left]
@@ -302,11 +301,9 @@ theorem eval_compactLookupSubstExpr {r : ℕ} (w ticks : ℕ) (p : List (Instruc
           (h₂ : ¬ j < m → e₂.eval (j - m + R * src.val) = .inr b₂) (hj : j < R) :
           (SubstExpr.cond R m e₁ e₂).eval (j + R * src.val) = .inr (if j < m then b₁ else b₂) := by
         by_cases hlt : j < m
-        · rw [ite_eq_left hlt, SubstExpr.eval_cond_of_lt hlt]
-          exact h₁ hlt
+        · rw [ite_eq_left hlt, SubstExpr.eval_cond_of_lt hlt, h₁ hlt]
         · rw [ite_eq_right hlt, show j + R * src.val = m + (j - m) + R * src.val by omega,
-            SubstExpr.eval_cond_add (by omega)]
-          exact h₂ hlt
+            SubstExpr.eval_cond_add (by omega), h₂ hlt]
       exact step (fun _ => field _ (by omega)) (fun _ =>
         step (fun _ => field _ (by omega)) (fun _ =>
           step (fun _ => field _ (by omega)) (fun _ => field _ (by omega)) (by omega))
