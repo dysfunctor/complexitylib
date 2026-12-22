@@ -271,16 +271,6 @@ theorem outPreBound_append_disj {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
   · obtain ⟨osR, hR, hlR⟩ := hd f (w - K.size c) hdlt (by omega)
     rw [hR]; exact ⟨_, rfl, by simp; omega⟩
 
-theorem outPreBound_append_allGates {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) {i n c d Bc Bd : ℕ}
-    (hx : D.nodes[i]? = some (.append n c d))
-    (hAGc : AllGatesTrue D c) (hAGd : AllGatesTrue D d)
-    (hc : OutPreBound D K c Bc) (hd : OutPreBound D K d Bd) :
-    OutPreBound D K i (max Bc Bd) :=
-  have _ := hAGd
-  outPreBound_append_disj hD hB hK hx hc hd fun _ hw =>
-    Or.inl (allGates_no_input_out hD hB hAGc ((hB.append i n c d hx).1.symm ▸ hw))
-
 theorem outPreBound_append {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache} {i n c d Bc Bd : ℕ}
     (hx : D.nodes[i]? = some (.append n c d))
     (hc : OutPreBound D K c Bc) (hd : OutPreBound D K d Bd) :
@@ -2645,7 +2635,6 @@ theorem buildBroadcast_invariants {budget count k width : ℕ} {st : DagState}
   dsimp only [DagState.buildBroadcast] at hIn ⊢
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x, h6x, h7x, h8x, h9x, h10x, h11x, h12x]
   have hAGsrcs := allGates_pi hD h1x (by simp [DagCodeFamilyGates.outputsAllGates])
-  have hAGlnks := allGates_pi hD h2x (by simp [DagCodeFamilyGates.outputsAllGates])
   have hAGrep := allGates_replicate hD h5x (allGates_propagate hD h4x)
   have hAGscans := allGates_comp_left hD h7x hAGrep
   have hPreSrcs := outPreBound_pi_allGates_one (K := K) h1x
@@ -2654,8 +2643,9 @@ theorem buildBroadcast_invariants {budget count k width : ℕ} {st : DagState}
   have hPreLnks := outPreBound_pi_allGates_one (K := K) h2x
     (by simp [DagCodeFamilyGates.outputsAllGates])
     (fun t => by simp [DagCodeFamily.member, AugFamily.memberCode]; split_ifs <;> simp)
-  have hPreApp1 := (outPreBound_append_allGates hD hB hK h3x hAGsrcs hAGlnks hPreSrcs
-    hPreLnks).mono (show max 1 1 ≤ 1 by omega)
+  have hPreApp1 := (outPreBound_append_disj hD hB hK h3x hPreSrcs hPreLnks fun _ hw =>
+    Or.inl (allGates_no_input_out hD hB hAGsrcs ((hB.append _ _ _ _ h3x).1.symm ▸ hw))).mono
+      (show max 1 1 ≤ 1 by omega)
   have hPreScw := (outPreBound_wire (K := K) h6x (nondeg_scansWireExpr count width width)).mono
     (fanout_scansWireExpr count width width)
   have hPreVals := outPreBound_comp_allGates (K := K) hD h8x hAGscans
