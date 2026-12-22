@@ -323,10 +323,6 @@ end LocalRecipe
 
 section Leaves
 
-theorem length_resolve_le (fields : List (List Piece)) (p : Piece) :
-    (p.resolve fields).length ≤ (ePiece p).length := by
-  cases p <;> simp [Piece.resolve, Piece.direct, ePiece_apply, ePiece_toSum] <;> omega
-
 theorem idx_le_of_mem_direct {p : Piece} {s : Src} (h : s ∈ p.direct) :
     s.idx ≤ (ePiece p).length := by
   cases p <;> simp only [Piece.direct, List.mem_map, List.mem_range, List.mem_replicate,
@@ -337,30 +333,6 @@ theorem idx_le_of_mem_direct {p : Piece} {s : Src} (h : s ∈ p.direct) :
     simp [Src.idx, ePiece_apply, ePiece_toSum]
     omega
 
-theorem length_fieldSrc_le (fields : List (List Piece)) (pieces : List Piece) :
-    (fieldSrc fields pieces).length ≤ (encList ePiece pieces).length := by
-  unfold fieldSrc
-  rw [List.length_flatMap]
-  exact (List.sum_le_sum fun p _ => length_resolve_le fields p).trans
-    (sum_length_le_length_encList ePiece pieces)
-
-/-- The sources of field pieces have small indices, when the pieces and the pieces of the direct
-fields are short. -/
-theorem idx_le_of_mem_fieldSrc {fields : List (List Piece)} {pieces : List Piece} {B : ℕ}
-    (hp : ∀ p ∈ pieces, (ePiece p).length ≤ B)
-    (hf : ∀ f ∈ fields, ∀ p ∈ f, (ePiece p).length ≤ B) {s : Src}
-    (hs : s ∈ fieldSrc fields pieces) : s.idx ≤ B := by
-  obtain ⟨p, hp', hs⟩ := List.mem_flatMap.mp hs
-  cases p with
-  | slice ks off w =>
-    have hs := List.mem_of_mem_drop (List.mem_of_mem_take hs)
-    simp only [List.mem_flatMap, baseField] at hs
-    obtain ⟨k, -, p', hp'', hs⟩ := hs
-    rcases List.getD_mem_or fields k [] with hk | hk
-    · exact (idx_le_of_mem_direct hs).trans (hf _ hk p' hp'')
-    · rw [hk] at hp''; simp at hp''
-  | _ => exact (idx_le_of_mem_direct hs).trans (hp _ hp')
-
 /-- The pieces of an entry of field pieces read with the empty default. -/
 theorem length_getD_le (fields : List (List Piece)) (k : ℕ) :
     (encList ePiece (fields.getD k [])).length ≤ (eFieldPieces fields).length :=
@@ -370,11 +342,24 @@ theorem length_getD_le (fields : List (List Piece)) (k : ℕ) :
 theorem srcsSmall_fieldSrc {fields : List (List Piece)} {pieces : List Piece} {P : ℕ}
     (hlen : (encList ePiece pieces).length ≤ P)
     (hF : (eFieldPieces fields).length ≤ P) :
-    SrcsSmall P (fieldSrc fields pieces) :=
-  ⟨(length_fieldSrc_le _ _).trans hlen, fun _ hs => idx_le_of_mem_fieldSrc
-    (fun _ hp => (length_le_encList_of_mem _ hp).trans hlen)
-    (fun _ hf _ hp => ((length_le_encList_of_mem _ hp).trans
-      (length_le_encList_of_mem _ hf)).trans hF) hs⟩
+    SrcsSmall P (fieldSrc fields pieces) := by
+  refine ⟨?_, fun s hs => ?_⟩
+  · unfold fieldSrc
+    rw [List.length_flatMap]
+    refine (List.sum_le_sum fun p _ => ?_).trans
+      ((sum_length_le_length_encList ePiece pieces).trans hlen)
+    cases p <;> simp [Piece.resolve, Piece.direct, ePiece_apply, ePiece_toSum] <;> omega
+  obtain ⟨p, hp, hs⟩ := List.mem_flatMap.mp hs
+  cases p with
+  | slice ks off w =>
+    have hs := List.mem_of_mem_drop (List.mem_of_mem_take hs)
+    simp only [List.mem_flatMap, baseField] at hs
+    obtain ⟨k, -, p', hp', hs⟩ := hs
+    rcases List.getD_mem_or fields k [] with hk | hk
+    · exact (idx_le_of_mem_direct hs).trans (((length_le_encList_of_mem _ hp').trans
+        (length_le_encList_of_mem _ hk)).trans hF)
+    · simp only [hk, List.not_mem_nil] at hp'
+  | _ => exact (idx_le_of_mem_direct hs).trans ((length_le_encList_of_mem _ hp).trans hlen)
 
 private theorem small_supply {fields : List (List Piece)} {P : ℕ}
     (hF : (eFieldPieces fields).length ≤ P) (supply : List ℕ) :
