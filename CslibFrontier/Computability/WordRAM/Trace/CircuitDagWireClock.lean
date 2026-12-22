@@ -164,16 +164,14 @@ theorem fanout_rowPinsExpr (q n t : ℕ) :
 
 theorem nondeg_rowPinsExpr {q n : ℕ} (ticks : ℕ) (hq : 0 < q) (hn : 0 < n) :
     (rowPinsExpr q n ticks).Nondeg := by
-  simp [rowPinsExpr, Nondeg]
-  omega
+  simp [rowPinsExpr, Nondeg, *]
 
 theorem fanout_regPinsExpr (w k : ℕ) : (regPinsExpr w k).fanout ≤ w + 1 := by
   simp only [regPinsExpr, WireExpr.fanout]
   split_ifs <;> omega
 
 theorem nondeg_regPinsExpr {w k : ℕ} (hk : 0 < k) : (regPinsExpr w k).Nondeg := by
-  simp [regPinsExpr, Nondeg]
-  omega
+  simp [regPinsExpr, Nondeg, *]
 
 theorem fanout_probePinsExpr (checks w : ℕ) :
     (probePinsExpr checks w).fanout = EventOutput.probeWidth w := by
