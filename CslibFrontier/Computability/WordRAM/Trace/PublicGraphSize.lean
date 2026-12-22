@@ -95,19 +95,10 @@ theorem exists_graphCircuit_size_le (emit : EventOutput.Family) (addr : AddressF
   obtain ⟨A, B, hAB⟩ := exists_rowOutput_size_le emit sel cmp
   refine ⟨A, B, fun {r} w p t s advice => ?_⟩
   rw [size_graphCircuit, Probe.size_adviceTraceCheck]
-  dsimp only
-  let k := busWidth r w s.pc t
-  let f := pcBits p.length
-  rw [show t * (addr.bound.eval (2 * (encNat p.length).length + 1 + k) +
-      family.bound.eval (2 * r + 1 + w) + alu.bound.eval (2 * r + 1 + w) +
-      (2 + (r + 2) * A.eval (2 * r + 1 + k) + B.eval (2 * w + 1 + k))) =
-      t * (addr.bound.eval (2 * (encNat p.length).length + 1 + k) +
-        (family.bound.eval (2 * r + 1 + w) + alu.bound.eval (2 * r + 1 + w))) +
-      t * (2 + (r + 2) * A.eval (2 * r + 1 + k) + B.eval (2 * w + 1 + k)) by ring]
-  have hp := size_fetchActions addr family alu w k t p
+  have hp := size_fetchActions addr family alu w (busWidth r w s.pc t) t p
   have hfetch := size_fetch w t p
-  have hrow := Nat.mul_le_mul_left t (hAB r w k)
-  dsimp only [k] at hp hrow ⊢
-  omega
+  have hrow := Nat.mul_le_mul_left t (hAB r w (busWidth r w s.pc t))
+  dsimp only at hp hrow ⊢
+  linarith
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
