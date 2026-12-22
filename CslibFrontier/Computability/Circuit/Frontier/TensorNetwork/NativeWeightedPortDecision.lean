@@ -54,15 +54,13 @@ theorem run_decision {K D : Type} [Field K] [Fintype D] [DecidableEq D] (T : Blo
         intro choice
         obtain ⟨_, source, input⟩ := entry.root
         let W := middleBound T f
-        let ecount := Fintype.card D
         let decode := codec.pair fun k =>
           SelectionDecoder.refresh (raw k)
         have mid (k b) : (M k).width b ≤ W :=
           (Nat.le_succ _).trans (widths f.cursor.widthBound input.bounded k b)
-        have degreePos : 0 < 2 ^ j := Nat.two_pow_pos _
         obtain ⟨y, checked, bit, frame, images⟩ := decide_refresh (machine js) grid f.cursor
           source N tree raw e mem input entry.grid entry.room entry.guessesEnd entry.bounded
-          entry.rawEnd mid degreePos entry.denominator entry.scan
+          entry.rawEnd mid (Nat.two_pow_pos _) entry.denominator entry.scan
         have fields k z b : Fits w ((termNetwork (F k) (M k) v.portOrder v.loopless slots
             (term k z)).width b) := by
           rw [← agrees k z]
@@ -73,12 +71,12 @@ theorem run_decision {K D : Type} [Field K] [Fintype D] [DecidableEq D] (T : Blo
         let a := f.arena T
         let x : Data (size i t js) := ⟨args grid i t port f.suffix f.shapes js f.n j f.cursor, mem⟩
         let scan := RefreshNumbering.NativeGraphAdmission.initial (refreshArrays a) (f.nodes T)
-          port f.suffix resolution power (2 ^ j) portCharge ecount W f.raw
+          port f.suffix resolution power (2 ^ j) portCharge (Fintype.card D) W f.raw
           (refreshCopies a (f.nodes T) f.suffix) (refreshDemands a (f.nodes T) f.suffix)
           portRate mem
         let work := f.work T
         let regs := (NativePortTables.handoffInitial work.arrays work.maxima work.inputs (f.nodes T)
-          port f.suffix (2 ^ j) ecount resolution power (slots (.inl ())).val mem).regs
+          port f.suffix (2 ^ j) (Fintype.card D) resolution power (slots (.inl ())).val mem).regs
         have state : NativeOrdered.banks (NativeOrdered.banks x scan.regs) regs =
             initialState T i t f mem := by
           dsimp only [regs]
