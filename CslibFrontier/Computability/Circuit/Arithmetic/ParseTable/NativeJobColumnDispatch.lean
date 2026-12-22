@@ -116,8 +116,7 @@ private theorem dispatch_on_invalid {q w T : ℕ}
     simp only [Jobs.getElem?_erase, hh, Option.map_some, Jobs.Instruction.erase_native]
   have hs : stepRand w (Jobs.erase (dispatchAfter front tail))
       (.running ⟨entryAt q front.length + tail.length, x⟩) = pure (.halted 0 x) := by
-    rw [stepRand_halt (s := ⟨entryAt q front.length + tail.length, x⟩) hj]
-    rw [hOut]
+    rw [stepRand_halt (s := ⟨entryAt q front.length + tail.length, x⟩) hj, hOut]
   rw [nativeJobs_native_pure hi hb, nativeJobs_native_pure hh hs, nativeJobs_halted_empty]
 
 section Count

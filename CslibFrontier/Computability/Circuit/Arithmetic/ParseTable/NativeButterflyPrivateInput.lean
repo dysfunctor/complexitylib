@@ -34,9 +34,8 @@ theorem depth_le_inputLanes (T : BlockTables K D) (v : T.Valid) (suffix k : ℕ)
     rw [degrees_cons v]
     simp only [laneBits]
     omega
-  have le := Nat.le_mul_of_pos_right (k + 1) bits
-  have eq := T.inputLanes_eq suffix (k + 1)
-  exact le.trans ((Nat.le_add_right _ suffix).trans_eq eq.symm)
+  exact (Nat.le_mul_of_pos_right (k + 1) bits).trans
+    ((Nat.le_add_right _ suffix).trans_eq (T.inputLanes_eq suffix (k + 1)).symm)
 
 theorem depth_le_volume (T : BlockTables K D) (v : T.Valid) (suffix k : ℕ) :
     let h := T.inputLanes suffix (k + 1)

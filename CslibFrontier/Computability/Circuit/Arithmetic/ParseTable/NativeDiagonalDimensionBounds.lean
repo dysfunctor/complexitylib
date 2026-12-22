@@ -211,8 +211,7 @@ theorem exists_local_structural_bounds {K D : Type} [Field K] [Fintype D] [Decid
     geom _ _ (by simp [iterOpsCountBound, C_ops]) fun k => by
       have h := Nat.mul_le_mul_right (blockOpsCountBound T.degrees) (Nat.pow_le_pow_left hdivB k)
       have := Nat.one_le_pow k B hBpos
-      rw [iterOpsCountBound]
-      rw [Nat.mul_add]
+      rw [iterOpsCountBound, Nat.mul_add]
       omega
   have hMap' : blocksMapCountBound T.degrees depth ≤ C_map * A ^ 2 :=
     geom _ _ (by simp [blocksMapCountBound]) fun k => by
