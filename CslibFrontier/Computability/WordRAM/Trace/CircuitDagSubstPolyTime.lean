@@ -855,7 +855,6 @@ private theorem sImgStep_ok (toks : List SubstTok) {C V P B : ℕ}
       (fun l => sImgStep toks (.bindLeft pos m :: rest, l))
       hC (Nat.le_add_right ..) hV hrest hvs hvs'
       fun r hr => by
-        simp only [sImgCmdOk]
         exact ⟨by omega, by omega, by omega, by omega⟩
 
 theorem sImgRun_polyTime :
@@ -937,7 +936,6 @@ theorem substInputImage_size_le (s : SubstExpr) (m lo hi : ℕ) :
     (s.inputImage m lo hi).2.size ≤ m.size + (eSubstExpr s).length := by
   induction s generalizing m lo hi with
   | inp f =>
-    simp only [SubstExpr.inputImage]
     obtain ⟨hlo, hhi⟩ := wireInputImage_endpoints_le f m lo hi
     have hlen := substTokBits_mem_le (t := .inp f) (toks := [.inp f]) List.mem_cons_self
     exact ⟨hlo.trans (Nat.add_le_add_left (Nat.le_of_add_le_add_right hlen) _),
@@ -989,7 +987,6 @@ theorem substFanoutPos_pos (s : SubstExpr) : 1 ≤ substFanoutPos s := by
   | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ => simp [substFanoutPos]
   | cond _ _ _ _ ih1 ih2 => simp only [substFanoutPos]; omega
   | bind _ _ ih1 ih2 =>
-    simp only [substFanoutPos]
     exact Nat.mul_pos ih2 ih1
 
 theorem fanout_le_substFanoutPos (s : SubstExpr) : s.fanout ≤ substFanoutPos s := by
@@ -999,7 +996,6 @@ theorem fanout_le_substFanoutPos (s : SubstExpr) : s.fanout ≤ substFanoutPos s
     simp [SubstExpr.fanout, substFanoutPos]
   | cond _ _ _ _ ih1 ih2 => simp only [SubstExpr.fanout, substFanoutPos]; omega
   | bind _ _ ih1 ih2 =>
-    simp only [SubstExpr.fanout, substFanoutPos]
     exact Nat.mul_le_mul ih2 ih1
 
 /-- Control command for capped `SubstExpr.cands`. -/
