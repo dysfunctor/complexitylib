@@ -1414,12 +1414,11 @@ private theorem wEvalStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     (j : ℕ) (cs : List WEvalCmd) (vs : List ℕ) :
     ∃ steps ≤ 3 * (wireToFlat f).length,
       (wEvalStep toks)^[steps] (.eval pos j :: cs, vs) = (cs, f.eval j :: vs) := by
-  induction f generalizing pos j cs vs with
+  induction f generalizing pos j cs vs with have h0 := sub_head hsub
   | affine _ _ | table _ =>
     refine ⟨1, by simp [wireToFlat], ?_⟩
-    simp [wEvalStep, sub_head hsub, WireExpr.eval]
+    simp [wEvalStep, h0, WireExpr.eval]
   | digits R hi lo ihHi ihLo =>
-    have h0 := sub_head hsub
     obtain ⟨s1, hs1, hr1⟩ := ihHi (pos + 1) (sub_left hsub) (j / R)
       (.eval (pos + 1 + (wireToFlat hi).length) (j % R) :: .add :: cs) vs
     obtain ⟨s2, hs2, hr2⟩ := ihLo (pos + 1 + (wireToFlat hi).length) (sub_right hsub) (j % R)
@@ -1429,7 +1428,6 @@ private theorem wEvalStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     rw [hr1, hr2]
     simp [WireExpr.eval]
   | cond R c lo hi ihLo ihHi =>
-    have h0 := sub_head hsub
     by_cases hc : j % R < c
     · obtain ⟨s1, hs1, hr1⟩ := ihLo (pos + 1) (sub_left hsub) j cs vs
       refine ⟨s1 + 1, by simp [wireToFlat]; omega, ?_⟩
@@ -1443,7 +1441,6 @@ private theorem wEvalStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
       simp only [wEvalStep, h0, ite_eq_right hc, WireExpr.eval]
       exact hr2
   | comp f g ihF ihG =>
-    have h0 := sub_head hsub
     obtain ⟨s1, hs1, hr1⟩ := ihG (pos + 1 + (wireToFlat f).length) (sub_right hsub) j
       (.apply (pos + 1) :: cs) vs
     obtain ⟨s2, hs2, hr2⟩ := ihF (pos + 1) (sub_left hsub) (g.eval j) cs vs
@@ -1612,12 +1609,11 @@ private theorem wRangeStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     (n : ℕ) (cs : List WRangeCmd) (vs : List ℕ) :
     ∃ steps ≤ 3 * (wireToFlat f).length,
       (wRangeStep toks)^[steps] (.eval pos n :: cs, vs) = (cs, f.rangeBound n :: vs) := by
-  induction f generalizing pos n cs vs with
+  induction f generalizing pos n cs vs with have h0 := sub_head hsub
   | affine _ _ | table _ =>
     refine ⟨1, by simp [wireToFlat], ?_⟩
-    simp [wRangeStep, sub_head hsub, WireExpr.rangeBound]
+    simp [wRangeStep, h0, WireExpr.rangeBound]
   | digits R hi lo ihHi ihLo =>
-    have h0 := sub_head hsub
     obtain ⟨s1, hs1, hr1⟩ := ihHi (pos + 1) (sub_left hsub) n
       (.eval (pos + 1 + (wireToFlat hi).length) (max R n) :: .add :: cs) vs
     obtain ⟨s2, hs2, hr2⟩ := ihLo (pos + 1 + (wireToFlat hi).length) (sub_right hsub) (max R n)
@@ -1627,7 +1623,6 @@ private theorem wRangeStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     rw [hr1, hr2]
     simp [WireExpr.rangeBound]
   | cond R c lo hi ihLo ihHi =>
-    have h0 := sub_head hsub
     obtain ⟨s1, hs1, hr1⟩ := ihLo (pos + 1) (sub_left hsub) n
       (.eval (pos + 1 + (wireToFlat lo).length) n :: .maxOp :: cs) vs
     obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (wireToFlat lo).length) (sub_right hsub) n
@@ -1637,7 +1632,6 @@ private theorem wRangeStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     rw [hr1, hr2]
     simp [WireExpr.rangeBound]
   | comp f g ihF ihG =>
-    have h0 := sub_head hsub
     obtain ⟨s1, hs1, hr1⟩ := ihG (pos + 1 + (wireToFlat f).length) (sub_right hsub) n
       (.apply (pos + 1) :: cs) vs
     obtain ⟨s2, hs2, hr2⟩ := ihF (pos + 1) (sub_left hsub) (g.rangeBound n) cs vs
@@ -1871,20 +1865,18 @@ private theorem wImgStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     (cs : List WImgCmd) (vs : List (ℕ × ℕ)) :
     ∃ steps ≤ 3 * (wireToFlat f).length,
       (wImgStep toks lo hi)^[steps] (.eval pos m :: cs, vs) = (cs, f.inputImage m lo hi :: vs) := by
-  induction f generalizing pos m cs vs with
+  induction f generalizing pos m cs vs with have h0 := sub_head hsub
   | affine _ _ | table _ =>
     refine ⟨1, by simp [wireToFlat], ?_⟩
-    simp [wImgStep, sub_head hsub, WireExpr.inputImage]
+    simp [wImgStep, h0, WireExpr.inputImage]
   | comp f g _ _ =>
     refine ⟨1, by simp [wireToFlat]; omega, ?_⟩
-    simp [wImgStep, sub_head hsub, WireExpr.inputImage]
+    simp [wImgStep, h0, WireExpr.inputImage]
   | digits R hiE loE _ _ =>
     refine ⟨1, by simp [wireToFlat]; omega, ?_⟩
-    have h0 := sub_head hsub
     have h1 := sub_left hsub 0 (wireToFlat_pos hiE)
-    cases hiE with
+    cases hiE with simp only [wireToFlat, List.getElem?_cons_zero] at h1
     | affine a b =>
-      simp only [wireToFlat, List.getElem?_cons_zero] at h1
       have hloSub := sub_right hsub
       have hloLen : (wireToFlat loE).length ≤ toks.length := by
         simp only [wireToFlat, List.length_cons, List.length_append] at hlen; omega
@@ -1892,10 +1884,8 @@ private theorem wImgStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
         hloSub hloLen R
       simp only [Function.iterate_one, wImgStep, h0, h1, hrb, WireExpr.inputImage]
     | digits _ _ _ | cond _ _ _ _ | comp _ _ | table _ =>
-      simp only [wireToFlat, List.getElem?_cons_zero] at h1
       simp [wImgStep, h0, h1, WireExpr.inputImage]
   | cond R c loE hiE ihLo ihHi =>
-    have h0 := sub_head hsub
     cases R with
     | zero =>
       simp only [wireToFlat, List.length_cons, List.length_append] at hlen
