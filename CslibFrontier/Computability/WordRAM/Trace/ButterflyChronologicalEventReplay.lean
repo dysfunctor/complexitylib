@@ -83,13 +83,9 @@ theorem physical_exec {h low r k w base m : ℕ} (v : Position h) (o : Offset lo
     (wide.of_le (Nat.two_pow_pos w)) ha' hb' (hInitB.trans hInitA.symm)
     (hma.trans hInitA.symm) (hmb.trans hInitB.symm) hba hbb
   refine ⟨y, hy.mono (by omega), hm.trans hInitA, hbit, ?_⟩
-  refine hv.trans ((and_congr hva hvb).trans ?_)
-  constructor
-  · rintro ⟨hProbe, hCommand⟩
-    exact (List.take_append_drop (EventOutput.probeWidth w) (List.ofFn (eventPart tick))).symm.trans
-      ((congrArg₂ List.append hProbe hCommand).trans (List.take_append_drop ..))
-  · rintro h
-    exact ⟨congrArg (List.take (EventOutput.probeWidth w)) h,
-      congrArg (List.drop (EventOutput.probeWidth w)) h⟩
+  refine hv.trans ((and_congr hva hvb).trans ⟨fun ⟨hProbe, hCommand⟩ => ?_,
+    fun h => ⟨congrArg (List.take _) h, congrArg (List.drop _) h⟩⟩)
+  exact (List.take_append_drop (EventOutput.probeWidth w) (List.ofFn (eventPart tick))).symm.trans
+    ((congrArg₂ List.append hProbe hCommand).trans (List.take_append_drop ..))
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.EventReplay
