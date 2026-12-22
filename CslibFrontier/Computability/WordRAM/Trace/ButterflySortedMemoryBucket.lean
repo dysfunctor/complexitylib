@@ -121,15 +121,8 @@ private theorem step_exec {h low r k w base m : ℕ} (v : Position h) (o : Offse
   obtain ⟨a, ha, ham, hArgs⟩ := SortedMemoryLocate.exec (skip := s) (w := w) L mem hActive
     hAbs hOne hCur hPrev
   have hPresent : decide (0 < L.origin ∨ 0 < o.val) = present v o := by
-    have h : (0 < L.origin) = (0 < v.2.val) := by
-      apply propext
-      constructor
-      · intro hn
-        by_contra! hl
-        change 0 < 2 ^ low * v.2.val at hn
-        rw [Nat.eq_zero_of_le_zero hl, Nat.mul_zero] at hn
-        omega
-      · exact Nat.mul_pos (Nat.two_pow_pos low)
+    have h : (0 < L.origin) = (0 < v.2.val) :=
+      propext (Nat.mul_pos_iff_of_pos_left (Nat.two_pow_pos low))
     simp only [h, present]
   have runA : ExecWithin m (pairCode SortedMemoryLocate.code
       (.op (.copy SortedMemoryRead.verdict SortedMemoryRead.verdict)))
