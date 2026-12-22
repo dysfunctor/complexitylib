@@ -869,10 +869,7 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   have hfin := sumElimPair hiter (const (encOut := encR) none) (snd encIn encR)
   refine hfin.of_enc_eq fun x => congrArg encR ?_
   have heq := argDesc_eq_iterate (D x) (K x) (fuel x) (i x) (k x) 0
-  rw [show ((D x).argDesc (K x) (fuel x) (i x) (k x)).map (dagSlotShift 0) =
-      (D x).argDesc (K x) (fuel x) (i x) (k x) by
-    rcases (D x).argDesc (K x) (fuel x) (i x) (k x) with _ | ⟨g, a⟩ <;>
-      simp [dagSlotShift_apply]] at heq
+  rw [show dagSlotShift 0 = _root_.id from rfl, Option.map_id_apply] at heq
   rw [heq]
   cases (argDescStep (D x, K x))^[fuel x] (.inl (i x, k x, 0)) <;> rfl
 
