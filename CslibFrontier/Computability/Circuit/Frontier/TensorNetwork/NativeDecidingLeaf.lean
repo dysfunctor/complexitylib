@@ -63,13 +63,9 @@ theorem decide_leaf {k l h C H : ℕ} {p : ℕ → ℕ → Code .exact (Size k l
   cases decision with
   | @cons _ _ _ _ _ I B net place idx _ canonical demands terms J F M paths codecs branches =>
     intro r out a whole room small
-    have witness (i : I) : ∃ child : NativeDecidingSlots.Child N place idx i,
-        net i = (place i).outputNumbering.network child.term.network := by
-      obtain ⟨term, same, ord, lay, gridTerm, rows⟩ := terms i
-      exact ⟨⟨term, gridTerm, ord, lay, rows⟩, same⟩
-    let ch := fun i => (witness i).choose
-    have same (i : I) : net i = (place i).outputNumbering.network (ch i).term.network :=
-      (witness i).choose_spec
+    choose term same ord lay gridTerm rows using terms
+    let ch (i : I) : NativeDecidingSlots.Child N place idx i :=
+      ⟨term i, gridTerm i, ord i, lay i, rows i⟩
     let head := (PayloadCodec.ofIndex idx).read (NativeCheckedTape.words a.motifs c.guesses mem)
     let t := NativeCheckedTape.words 0 (c.guesses + a.motifs * 8) mem
     have parse : whole = head.bind fun i => ((codecs i).read t).map (Sigma.mk i) :=
@@ -87,30 +83,24 @@ theorem decide_leaf {k l h C H : ℕ} {p : ℕ → ℕ → Code .exact (Size k l
     rintro ⟨i, v⟩ hit
     have first : head = some i := by
       rw [parse] at hit
-      cases hi : head with
-      | none => rw [hi] at hit; cases hit
-      | some k =>
-        rw [hi, Option.bind_some] at hit
-        cases hk : (codecs k).read t with
-        | none => rw [hk] at hit; cases hit
-        | some u => rw [hk] at hit; exact congrArg (fun o => o.map Sigma.fst) hit
-    have exactRows := (PayloadCodec.ofIndex_read_eq_some idx _ i).mp first
+      obtain ⟨k, hk, hm⟩ := Option.bind_eq_some_iff.mp hit
+      obtain ⟨u, -, ⟨⟩⟩ := Option.map_eq_some_iff.mp hm
+      exact hk
     have stored : StoredGrid S (place i) N (ch i).term c mem :=
       ⟨input.guessesEnd, (ch i).grid, fun row e => ((ch i).physical row).2 e |>.trans
-        (congrFun (exactRows row) (supplyOrder.symm e))⟩
+        (congrFun ((PayloadCodec.ofIndex_read_eq_some idx _ i).mp first row) (supplyOrder.symm e))⟩
     have data := ready i first
     obtain ⟨widths, routes⟩ := ((branches i).empty_output t).2 v
     have tail := retained_nil (branches i) (advance S c n j port (port + suffix)) z.mem v
     rw [same i] at widths tail
     have graph : GraphInput c (place i) N mem :=
       ⟨input.allocated, holds_other _ input.holds, input.widthEnd, input.widthAt⟩
-    refine ⟨fun e => (data.widths e).trans (widths e).symm, ?_, (ch i).term, (ch i).ordered,
-      (ch i).selected, stored.of_frame frame,
+    exact ⟨fun e => (data.widths e).trans (widths e).symm,
+      fun e => (data.routes e).trans (congrArg (fun a => (arcNumber _ _ _ a).val) (routes e).symm),
+      (ch i).term, (ch i).ordered, (ch i).selected, stored.of_frame frame,
       ShrinkVertexStep.selected_supply_le _ N _ (ch i).grid input.bounded,
       graph.of_frame frame, data.rows,
       ⟨data.widths, data.routes, departure_before_widths .., data.departures⟩, tail⟩
-    intro e
-    exact (data.routes e).trans (congrArg (fun a => (arcNumber _ _ _ a).val) (routes e).symm)
 
 end Terminal
 
