@@ -319,17 +319,6 @@ private def columnTailSources : Fin 72 → Fin 41 :=
 def bucketColumnTemplateSources : Fin 267 → Fin 41 :=
   Fin.append bucketGeometrySources columnTailSources
 
-private theorem columnReader_eq (mem : ℕ → ℕ) :
-    Keys ∘ columnReaderSources =
-      (ColumnInput.FromRow.initial 115 k w 0 0 0 0 0 115 mem).regs := by
-  funext i; fin_cases i <;> rfl
-
--- Each comparison word reduces through its nested successor and word-reader register banks.
-private theorem columnComparison_eq (mem : ℕ → ℕ) :
-    Keys ∘ columnComparisonSources =
-      (Normalize.initial 115 k 0 (fun _ => 0) mem).regs := by
-  funext i; fin_cases i <;> first | rfl | exact (Nat.zero_add k).symm
-
 /-- Reassociate a four-block `Fin.append` for concrete sizes `195, 2, 30, 40`. -/
 private theorem append_reassoc4 {α : Type} (f : Fin 195 → α) (g : Fin 2 → α)
     (h : Fin 30 → α) (l : Fin 40 → α) :
@@ -345,13 +334,17 @@ column-specific comparison and reader banks. -/
 theorem bucketColumnTemplateScalars_exact :
     Keys ∘ bucketColumnTemplateSources =
       (ColumnReplay.stepInitialWith Fetch L 0 k w (.status : Column 115) (fun _ => 0)).regs := by
-  have h2 : Keys ∘ (![0, 31] : Fin 2 → Fin 41) = (![0, k] : Fin 2 → ℕ) :=
-    funext fun q => by fin_cases q <;> simp [bucketGeometryScalars, Fin.append, Fin.addCases]
   simp only [ColumnReplay.stepInitialWith, ColumnReplay.initial, ColumnReplay.geometry,
     ColumnReplay.colTemplate, ColumnReplay.cmpTemplate, ColumnInput.FromRow.registerIndex,
     Column.index, pair_regs, Nat.zero_add, Nat.one_mul]
   rw [bucketColumnTemplateSources, columnTailSources, append_comp, append_comp, append_comp,
-    append_reassoc4, bucketGeometryScalars_exact, columnReader_eq, columnComparison_eq, h2]
+    append_reassoc4, bucketGeometryScalars_exact]
+  refine congrArg₂ Fin.append (congrArg₂ Fin.append (congrArg₂ Fin.append rfl ?_) ?_) ?_
+  all_goals funext i
+  · fin_cases i <;> simp [bucketGeometryScalars, Fin.append, Fin.addCases]
+  · fin_cases i <;> rfl
+  -- Each comparison word reduces through its nested successor and word-reader register banks.
+  · fin_cases i <;> first | rfl | exact (Nat.zero_add k).symm
 
 /-- Read the complete chronological column template at its actual startup offsets. -/
 theorem bucketColumnTemplateScalars_head (i : Fin 267) :
