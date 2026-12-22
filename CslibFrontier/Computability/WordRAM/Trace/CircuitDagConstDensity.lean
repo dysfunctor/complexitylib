@@ -1673,39 +1673,20 @@ theorem buildSortTraceAux_succ_cases {D : AugDag} {r cmpT cmpF d : ℕ} {st : Da
         hs mF' = (s₉, sF') → s₉.InDag D →
       DagState.buildSortTraceAux r cmpT cmpF (d + 1) st = (s₉, mT', mF', sT', sF') → P) : P := by
   dsimp only [DagState.buildSortTraceAux] at hIn
-  rcases hr0 : DagState.buildSortTraceAux r cmpT cmpF d st with ⟨s0, mT, mF, sT, sF⟩
-  rw [hr0] at hIn
-  dsimp only at hIn
-  set n := arity d
-  set mt := mergeTraceSize d
-  set stz := sortTraceSize d
-  rcases hr1 : s0.buildLayer r n cmpT with ⟨s1, lT⟩
-  rcases hr2 : s1.buildLayer r n cmpF with ⟨s2, lF⟩
-  rcases hr3 : s2.buildHalves mt mt n r mT mT with ⟨s3, hmT⟩
-  rcases hr4 : s3.buildHalves mt mt n r mF mF with ⟨s4, hmF⟩
-  rcases hr5 : s4.buildChain ((n + n) * r) n (mt + mt) (n + n) (n + n) r lT hmT with ⟨s5, mT'⟩
-  rcases hr6 : s5.buildChain ((n + n) * r) n (mt + mt) (n + n) (n + n) r lF hmF with ⟨s6, mF'⟩
-  rcases hr7 : s6.buildHalves stz stz n r sT sF with ⟨s7, hs⟩
-  rcases hr8 : s7.buildChain ((n + n) * r) (stz + stz) (mergeTraceSize (d + 1)) (n + n) (n + n) r
-    hs mT' with ⟨s8, sT'⟩
-  rcases hr9 : s8.buildChain ((n + n) * r) (stz + stz) (mergeTraceSize (d + 1)) (n + n) (n + n) r
-    hs mF' with ⟨s9, sF'⟩
-  simp only [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9] at hIn
-  have hIn8 : s8.InDag D := (PureBuilder.buildChain ..).inDag hr9 hIn
-  have hIn7 : s7.InDag D := (PureBuilder.buildChain ..).inDag hr8 hIn8
-  have hIn6 : s6.InDag D := (PureBuilder.buildHalves ..).inDag hr7 hIn7
-  have hIn5 : s5.InDag D := (PureBuilder.buildChain ..).inDag hr6 hIn6
-  have hIn4 : s4.InDag D := (PureBuilder.buildChain ..).inDag hr5 hIn5
-  have hIn3 : s3.InDag D := (PureBuilder.buildHalves ..).inDag hr4 hIn4
-  have hIn2 : s2.InDag D := (PureBuilder.buildHalves ..).inDag hr3 hIn3
-  have hIn1 : s1.InDag D := (PureBuilder.buildLayer ..).inDag hr2 hIn2
-  have hIn0 : s0.InDag D := (PureBuilder.buildLayer ..).inDag hr1 hIn1
-  refine step s0 mT mF sT sF hr0 hIn0 s1 lT hr1 hIn1 s2 lF hr2 hIn2
-    s3 hmT hr3 hIn3 s4 hmF hr4 hIn4 s5 mT' hr5 hIn5 s6 mF' hr6 hIn6
-    s7 hs hr7 hIn7 s8 sT' hr8 hIn8 s9 sF' hr9 hIn ?_
-  rw [DagState.buildSortTraceAux, hr0]
-  simp only [n, mt, stz] at hr1 hr2 hr3 hr4 hr5 hr6 hr7 hr8 hr9
-  simp only [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9]
+  have hIn8 := ((PureBuilder.buildChain ..).extends _).inDag hIn
+  have hIn7 := ((PureBuilder.buildChain ..).extends _).inDag hIn8
+  have hIn6 := ((PureBuilder.buildHalves ..).extends _).inDag hIn7
+  have hIn5 := ((PureBuilder.buildChain ..).extends _).inDag hIn6
+  have hIn4 := ((PureBuilder.buildChain ..).extends _).inDag hIn5
+  have hIn3 := ((PureBuilder.buildHalves ..).extends _).inDag hIn4
+  have hIn2 := ((PureBuilder.buildHalves ..).extends _).inDag hIn3
+  have hIn1 := ((PureBuilder.buildLayer ..).extends _).inDag hIn2
+  have hIn0 := ((PureBuilder.buildLayer ..).extends _).inDag hIn1
+  refine step _ _ _ _ _ rfl hIn0 _ _ Prod.mk.eta.symm hIn1 _ _ Prod.mk.eta.symm hIn2
+    _ _ Prod.mk.eta.symm hIn3 _ _ Prod.mk.eta.symm hIn4 _ _ Prod.mk.eta.symm hIn5
+    _ _ Prod.mk.eta.symm hIn6 _ _ Prod.mk.eta.symm hIn7 _ _ Prod.mk.eta.symm hIn8
+    _ _ Prod.mk.eta.symm hIn ?_
+  dsimp only [DagState.buildSortTraceAux]
 
 private theorem buildSortTraceAux_one_argPrevPred {D : AugDag} (hD : D.ChildrenEarlier)
     {K : DagCache} (hK : K.Valid D) {k r cmpT cmpF : ℕ} {key : Fin k → Fin r}
