@@ -825,8 +825,7 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
     -- Append, parallel and composition differ only in when the left child can be skipped.
     have pop (left off stop : ℕ) (hl : left < f) (skip : Prop) [Decidable skip]
         (fr : PredFrame) (value : PrevResult)
-        (shift : skip → fr = .shift off)
-        (visit : ¬skip → fr = .fallback off f left steps target lo stop off) :
+        (hfr : fr = if skip then .shift off else .fallback off f left steps target lo stop off) :
         predMachineStep lp lr par (.unwind value (fr :: frames)) =
           .unwind (match value with
             | .hit j => .hit (off + j)
@@ -835,10 +834,10 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
               | 0 => .unknown
               | t + 1 => D.argPrevPredDesc K AG outFuel f t left steps target lo stop off)
             frames := by
+      subst hfr
       by_cases h : skip
-      · rw [shift h]
-        cases value <;> simp [predMachineStep, PrevResult.shift, h]
-      rw [visit h]
+      · cases value <;> simp [predMachineStep, PrevResult.shift, h]
+      rw [ite_eq_right h]
       cases value with
       | hit | unknown => rfl
       | miss =>
@@ -889,8 +888,7 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
               (by omega) (Or.inr hd) hStIn) ?_ ?_
             · simp [predMachineStep, par, ite_eq_right hbase, hx, ite_eq_right hkA, Ac, fr]
             · simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, Ac, ite_eq_right hkA]
-              exact pop c Ac hi hc (Ac = 0) fr _ (fun h => by simp [fr, h])
-                (fun h => by simp [fr, h])
+              exact pop c Ac hi hc (Ac = 0) fr _ (by split_ifs with h <;> simp [fr, h])
         | parallel n p a bNode =>
           have ha := hch a (by simp [DagNode.children])
           have hb := hch bNode (by simp [DagNode.children])
@@ -908,8 +906,7 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
               (predStepsIn_cons_shift hStIn)) ?_ ?_
             · simp [predMachineStep, par, ite_eq_right hbase, hx, ite_eq_right hkA, Aa, fr]
             · simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, Aa, ite_eq_right hkA]
-              exact pop a Aa (min hi n) ha (n ≤ lo) fr _ (fun h => by simp [fr, h])
-                (fun h => by simp [fr, h])
+              exact pop a Aa (min hi n) ha (n ≤ lo) fr _ rfl
         | comp n d c =>
           have hc := hch c (by simp [DagNode.children])
           have hd := hch d (by simp [DagNode.children])
@@ -950,8 +947,7 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
             refine ⟨s + 1, by omega, ?_⟩
             rw [Function.iterate_succ_apply', run]
             simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, Ac, ite_eq_right hkA]
-            exact pop c Ac hi hc (Ac = 0) fr _ (fun h => by simp [fr, h])
-              (fun h => by simp [fr, h])
+            exact pop c Ac hi hc (Ac = 0) fr _ (by split_ifs with h <;> simp [fr, h])
         | replicate n m c =>
           have hc := hch c (by simp [DagNode.children])
           set Ac := K.arity c
