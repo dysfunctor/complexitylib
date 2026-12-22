@@ -40,23 +40,6 @@ theorem cacheArity {D : AugDag} {K : DagCache} (h : K.Valid D) (j : ℕ) :
     K.arity j = dagArity (D.code j).1 :=
   (h j).2.2.trans (Circuit.length_argSlots _)
 
-private theorem dagArity_compCode (n : ℕ) (d c : List (Circuits.Boolean.Op × List ℕ) × List ℕ) :
-    dagArity (Circuit.compCode n d c).1 = dagArity c.1 + dagArity d.1 := by
-  rw [← length_argWires, argWires_compCode]
-  simp
-
-private theorem dagArity_replicateCode (n k : ℕ)
-    (code : List (Circuits.Boolean.Op × List ℕ) × List ℕ) :
-    dagArity (Circuit.replicateCode n k code).1 = k * dagArity code.1 := by
-  rw [← length_argWires, argWires_replicateCode]
-  simp [List.length_flatMap]
-
-private theorem dagArity_dagParallelCode (n p : ℕ)
-    (a b : List (Circuits.Boolean.Op × List ℕ) × List ℕ) :
-    dagArity (parallelCode n p a b).1 = dagArity a.1 + dagArity b.1 := by
-  rw [← length_argWires, argWires_parallelCode]
-  simp
-
 private theorem cacheArity_wire {D : AugDag} {K : DagCache} (hD : D.ChildrenEarlier)
     (hK : K.Valid D) {i n m : ℕ} {f : WireExpr} (hx : D.nodes[i]? = some (.wire n m f)) :
     K.arity i = 0 := by
@@ -66,19 +49,20 @@ private theorem cacheArity_wire {D : AugDag} {K : DagCache} (hD : D.ChildrenEarl
 private theorem cacheArity_comp {D : AugDag} {K : DagCache} (hD : D.ChildrenEarlier)
     (hK : K.Valid D) {i n d c : ℕ} (hx : D.nodes[i]? = some (.comp n d c)) :
     K.arity i = K.arity c + K.arity d := by
-  rw [cacheArity hK i, hD.code_eq hx, DagNode.eval, dagArity_compCode,
-    cacheArity hK c, cacheArity hK d]
+  rw [cacheArity hK i, hD.code_eq hx, DagNode.eval, ← length_argWires, argWires_compCode]
+  simp [cacheArity hK]
 
 private theorem cacheArity_parallel {D : AugDag} {K : DagCache} (hD : D.ChildrenEarlier)
     (hK : K.Valid D) {i n p a b : ℕ} (hx : D.nodes[i]? = some (.parallel n p a b)) :
     K.arity i = K.arity a + K.arity b := by
-  rw [cacheArity hK i, hD.code_eq hx, DagNode.eval, dagArity_dagParallelCode,
-    cacheArity hK a, cacheArity hK b]
+  rw [cacheArity hK i, hD.code_eq hx, DagNode.eval, ← length_argWires, argWires_parallelCode]
+  simp [cacheArity hK]
 
 private theorem cacheArity_replicate {D : AugDag} {K : DagCache} (hD : D.ChildrenEarlier)
     (hK : K.Valid D) {i n k c : ℕ} (hx : D.nodes[i]? = some (.replicate n k c)) :
     K.arity i = k * K.arity c := by
-  rw [cacheArity hK i, hD.code_eq hx, DagNode.eval, dagArity_replicateCode, cacheArity hK c]
+  rw [cacheArity hK i, hD.code_eq hx, DagNode.eval, ← length_argWires, argWires_replicateCode]
+  simp [List.length_flatMap, cacheArity hK]
 
 private theorem child_lt {D : AugDag} (hD : D.ChildrenEarlier) {i j f : ℕ} {nd}
     (hx : D.nodes[i]? = some nd) (hf : i ≤ f)
@@ -93,24 +77,6 @@ private theorem comp_right_lt {D : AugDag} (hD : D.ChildrenEarlier) {i n d c : �
 
 private theorem rep_child_lt {D : AugDag} (hD : D.ChildrenEarlier) {i n k c : ℕ}
     (hx : D.nodes[i]? = some (.replicate n k c)) : c < i := child_lt hD hx le_rfl
-
-private theorem outputCount_leaf {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
-    (hK : K.Valid D) {i n : ℕ} {cd : RawCode} (hx : D.nodes[i]? = some (.leaf n cd)) :
-    K.outputCount i = cd.2.length := by
-  rw [(hK i).2.1, hD.code_eq hx]; rfl
-
-private theorem outputCount_balanced_one {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
-    (hK : K.Valid D) {i n op unit m : ℕ} {fam : AugFamily}
-    (hx : D.nodes[i]? = some (.balanced n op unit m fam)) (hm : 0 < m)
-    (hop : K.outputCount op = 1)
-    (h1 : m = 1 → (DagCodeFamilySums.memberOutputSum fam (0 + 1) -
-      DagCodeFamilySums.memberOutputSum fam 0) = 1) :
-    K.outputCount i = 1 := by
-  rw [(hK i).2.1, hD.code_eq hx, DagNode.eval, List.range_eq_range',
-    ← dagBalancedRange, ← dagBalOutputs_eq (h := hm)]
-  unfold dagBalOutputs; split_ifs with h
-  · exact h1 h
-  · rw [← (hK op).2.1, hop]
 
 /-! ### Compositional invariants on a fixed well-formed `AugDag` -/
 
@@ -879,13 +845,10 @@ private theorem dagBalArgPrev_ok {n sOp aOp : ℕ} {fam : AugFamily}
         ((List.range oR).filter fun o =>
           dagBalOut n fam sOp 1 outOp balFuel (lo + mid) lenR o == some w).map (oL + ·)).length ≤
         2 := by
-      have hL := (List.length_filter_le (l := List.range oL)
-        (p := fun o => dagBalOut n fam sOp 1 outOp balFuel lo mid o == some w)).trans
-        (by rw [List.length_range, hoL])
-      have hR := (List.length_filter_le (l := List.range oR)
-        (p := fun o => dagBalOut n fam sOp 1 outOp balFuel (lo + mid) lenR o == some w)).trans
-        (by rw [List.length_range, hoR])
-      rw [List.length_append, List.length_map]; omega
+      rw [List.length_append, List.length_map]
+      exact Nat.add_le_add
+        ((List.length_filter_le (l := List.range oL) _).trans (by rw [List.length_range, hoL]))
+        ((List.length_filter_le (l := List.range oR) _).trans (by rw [List.length_range, hoR]))
     have hsplit : cnt = countIn ts lo mid + countIn ts (lo + mid) lenR := countIn_split ts lo len
     have hsumBound : balCost (countIn ts lo mid) balFuel Cop +
         balCost (countIn ts (lo + mid) lenR) balFuel Cop + (2 * Cop + 1) ≤
@@ -1157,16 +1120,12 @@ theorem comparator_props {k r : ℕ} (key : Fin k → Fin r) (ascending : Bool) 
     let perm : Fin (2 + (r + r)) → Fin (2 + (r + r)) :=
       Fin.addCases (Fin.castAdd (r + r) ∘ Fin.rev) (Fin.natAdd 2 ∘ compareSwapCircuit.swapInput r)
     have hperm : Function.Injective perm :=
-      Function.Involutive.injective fun x =>
-        Fin.addCases
-          (fun _ => by simp only [perm, Function.comp_apply, Fin.addCases_left, Fin.rev_rev])
-          (fun a => Fin.addCases
-            (fun _ => by
-              simp only [perm, compareSwapCircuit.swapInput, Function.comp_apply,
-                Fin.addCases_left, Fin.addCases_right])
-            (fun _ => by
-              simp only [perm, compareSwapCircuit.swapInput, Function.comp_apply,
-                Fin.addCases_left, Fin.addCases_right]) a) x
+      Function.Involutive.injective fun x => by
+        refine Fin.addCases (fun _ => by simp only [perm, Function.comp_apply, Fin.addCases_left,
+          Fin.rev_rev]) (fun a => ?_) x
+        refine Fin.addCases (fun _ => ?_) (fun _ => ?_) a <;>
+          simp only [perm, compareSwapCircuit.swapInput, Function.comp_apply,
+            Fin.addCases_left, Fin.addCases_right]
     have hrcLen : (compareSwapCircuit.record flag).code.2.length = 2 + (r + r) := by
       simp [Circuit.code]
     have hwire (i : Fin (2 + (r + r))) :
@@ -1196,12 +1155,9 @@ theorem outPreBound_wire_inj {D : AugDag} {K : DagCache} {i n m : ℕ}
     {f : WireExpr} (hx : D.nodes[i]? = some (.wire n m f))
     (hinj : ∀ a < m, ∀ b < m, f.eval a = f.eval b → a = b) :
     OutPreBound D K i 1 := by
-  intro fuel w hf _
-  cases fuel with
-  | zero => omega
-  | succ fl =>
-    exact ⟨f.preimages w m, by simp [outPreimagesDesc, hx],
-      WireExpr.length_preimages_le_one hinj w⟩
+  rintro (_ | fl) w hf _
+  · omega
+  exact ⟨f.preimages w m, by simp [outPreimagesDesc, hx], WireExpr.length_preimages_le_one hinj w⟩
 
 -- Restrict a wire expression to its declared outputs and use the finite wiring there.
 private theorem wire_inj_of_eval {m n : ℕ} {f : WireExpr} {wire : Fin m → Fin n}
@@ -1262,10 +1218,6 @@ private theorem outPreBound_idE {D : AugDag} {K : DagCache} {i n m : ℕ}
     (hx : D.nodes[i]? = some (.wire n m idE)) : OutPreBound D K i 1 := by
   simpa [WireExpr.fanout] using outPreBound_wire (K := K) hx (by simp [WireExpr.Nondeg])
 
-private theorem outPreBound_shiftE {D : AugDag} {K : DagCache} {i n m s : ℕ}
-    (hx : D.nodes[i]? = some (.wire n m (shiftE s))) : OutPreBound D K i 1 := by
-  simpa [WireExpr.fanout] using outPreBound_wire (K := K) hx (by simp [WireExpr.Nondeg])
-
 private theorem outPreBound_comp_one {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
     {i n d c : ℕ} (hx : D.nodes[i]? = some (.comp n d c))
     (hc : OutPreBound D K c 1) (hd : OutPreBound D K d 1) : OutPreBound D K i 1 := by
@@ -1299,10 +1251,6 @@ private theorem pa1_wire_inj {D : AugDag} {K : DagCache} {budget i n m : ℕ} {f
 private theorem pa1_idE {D : AugDag} {K : DagCache} {budget i n m : ℕ}
     (hx : D.nodes[i]? = some (.wire n m idE)) : PreArg1 D K budget i 1 :=
   ⟨outPreBound_idE hx, argPrevOk_wire hx⟩
-
-private theorem pa1_shiftE {D : AugDag} {K : DagCache} {budget i n m s : ℕ}
-    (hx : D.nodes[i]? = some (.wire n m (shiftE s))) : PreArg1 D K budget i 1 :=
-  ⟨outPreBound_shiftE hx, argPrevOk_wire hx⟩
 
 private theorem pa1_comp {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget i n d c Cc Cd : ℕ}
@@ -1785,12 +1733,12 @@ private theorem buildChain_sort_one {D : AugDag}
   | miss =>
     simp only [le_rfl, ↓reduceIte]
     refine ⟨by simp, fun hge ⟨u, hu, _, _, hev⟩ => ?_⟩
-    have hge' : K.arity cmp ≤ lim' := by
-      have hAsN' := hAsN; simp only [Nat.zero_add, Nat.zero_mul] at hAsN'; omega
+    simp only [Nat.zero_add, Nat.zero_mul] at hAsN
     obtain ⟨j, hj⟩ := hMres.2 (by rw [hAm, hAinner]; omega) ⟨u, hu, by
       simp only [evalPred_shift, Nat.zero_add, evalPred_out_some, hhsOut u hu,
         decide_eq_true (show u < (1 + 1) * r by omega), Bool.true_and, hev]⟩
-    rw [hmr] at hj; cases hj
+    rw [hmr] at hj
+    cases hj
 
 /-- The two sorting roots, for the true and false comparator directions respectively.
 The preceding two indices in the builder result are the merge roots. -/
@@ -2219,13 +2167,14 @@ private theorem SortSearch.parallel {D : AugDag} (hD : D.ChildrenEarlier) {K : D
     · simp [min_eq_right h, leafOverlapCount]
     · rw [suffixCount lo hi last (by omega), Nat.sub_eq_zero_of_le h] at hbg
       have := rightPos lo hi hlo hhi; omega
-  have rightFallback {fl bg tgt lo hi lim : ℕ} {stps : List PredStep}
+  have rightFallback {P : PrevResult → Prop} {fl bg tgt lo hi lim : ℕ} {stps : List PredStep}
+      (hHit : ∀ j, P (.hit j)) (hMiss : n ≤ lo → P .miss)
       (hFne : D.argPrevPredDesc K D.allGates D.nodes.length fl bg sF
         (.shift n :: stps) tgt (lo - n) (hi - n) (lim - K.arity sT) ≠ .unknown)
       (onMiss : lo < n → ∃ b, bg = b + 1 ∧
-        D.argPrevPredDesc K D.allGates D.nodes.length fl b sT stps tgt lo (min hi n) (K.arity sT) ≠
-          .unknown) :
-      ((match (generalizing := false) D.argPrevPredDesc K D.allGates D.nodes.length fl bg sF
+        P (D.argPrevPredDesc K D.allGates D.nodes.length fl b sT stps tgt lo (min hi n)
+          (K.arity sT))) :
+      P (match (generalizing := false) D.argPrevPredDesc K D.allGates D.nodes.length fl bg sF
           (.shift n :: stps) tgt (lo - n) (hi - n) (lim - K.arity sT) with
         | .hit j => PrevResult.hit (K.arity sT + j)
         | .unknown => .unknown
@@ -2234,16 +2183,17 @@ private theorem SortSearch.parallel {D : AugDag} (hD : D.ChildrenEarlier) {K : D
             else match (generalizing := false) bg with
               | 0 => .unknown
               | b' + 1 => D.argPrevPredDesc K D.allGates D.nodes.length fl b' sT
-                  stps tgt lo (min hi n) (K.arity sT)) : PrevResult) ≠ .unknown := by
+                  stps tgt lo (min hi n) (K.arity sT)) := by
     cases hres : D.argPrevPredDesc K D.allGates D.nodes.length fl bg sF
         (.shift n :: stps) tgt (lo - n) (hi - n) (lim - K.arity sT) with
-    | hit _ => simp
+    | hit _ => exact hHit _
     | unknown => exact absurd hres hFne
     | miss =>
       dsimp only
       split
-      · simp
-      · obtain ⟨b, rfl, hok⟩ := onMiss (by omega); exact hok
+      · exact hMiss (by assumption)
+      · obtain ⟨b, rfl, hok⟩ := onMiss (by omega)
+        exact hok
   refine ⟨?_, ?_, ?_⟩
   · intro fl bg stps tgt lo hi lim hfl hfln hbg
     obtain _ | fl := fl; · omega
@@ -2253,8 +2203,9 @@ private theorem SortSearch.parallel {D : AugDag} (hD : D.ChildrenEarlier) {K : D
     simp only [argPrevPredDesc, htriv, ↓reduceIte, hparx]
     split
     · exact left.unrestricted fl bg stps tgt lo (min hi n) (min lim (K.arity sT)) hT hn (by omega)
-    · refine rightFallback (right.unrestricted fl bg (.shift n :: stps) tgt (lo - n) (hi - n)
-        (lim - K.arity sT) hF hn (by omega)) fun hlo => ?_
+    · refine rightFallback (P := (· ≠ .unknown)) (fun _ => by simp) (fun _ => by simp)
+        (right.unrestricted fl bg (.shift n :: stps) tgt (lo - n) (hi - n)
+          (lim - K.arity sT) hF hn (by omega)) fun hlo => ?_
       have hR := rightPos lo hi hlo (by omega)
       have hL : 1 ≤ leafOverlapCount r lo (min hi n) 0 midQ := by
         rw [min_eq_right (by omega : n ≤ hi)]
@@ -2283,17 +2234,14 @@ private theorem SortSearch.parallel {D : AugDag} (hD : D.ChildrenEarlier) {K : D
       · have hlo : lo < n := hlu.trans_lt (hu'.trans_le (Nat.mul_le_mul_right r (by omega)))
         rw [Nat.sub_eq_zero_of_le (le_of_not_gt hlast)] at hsplit
         have hR := rightPos lo hi hlo (by omega)
-        have hFne := right.unrestricted fl bg (.shift n :: stps) tgt (lo - n) (hi - n)
-          (lim - K.arity sT) hF hn (by omega)
-        cases hres : D.argPrevPredDesc K D.allGates D.nodes.length fl bg sF
-            (.shift n :: stps) tgt (lo - n) (hi - n) (lim - K.arity sT) with
-        | hit j => exact ⟨K.arity sT + j, rfl⟩
-        | unknown => exact absurd hres hFne
-        | miss =>
-          dsimp only; rw [ite_eq_right (not_le.mpr hlo)]
-          obtain _ | b := bg; · omega
-          exact left.full fl b stps tgt lo (min hi n) (K.arity sT) _ _
-            hT hn (by omega) (min_le_right ..) le_rfl (hits.left midQ) (by omega)
+        refine rightFallback (P := fun r => ∃ j, r = .hit j) (fun j => ⟨j, rfl⟩)
+          (fun h => absurd h (not_le.mpr hlo))
+          (right.unrestricted fl bg (.shift n :: stps) tgt (lo - n) (hi - n)
+            (lim - K.arity sT) hF hn (by omega)) fun _ => ?_
+        obtain _ | b := bg
+        · omega
+        exact ⟨b, rfl, left.full fl b stps tgt lo (min hi n) (K.arity sT) _ _
+          hT hn (by omega) (min_le_right ..) le_rfl (hits.left midQ) (by omega)⟩
   · intro fl bg stps tgt lo hi lim first last hfl hfln hlt hle hits hbg
     obtain _ | fl := fl; · omega
     obtain ⟨hT, hF, hn⟩ := descend hfl hfln
@@ -2306,9 +2254,10 @@ private theorem SortSearch.parallel {D : AugDag} (hD : D.ChildrenEarlier) {K : D
     split
     · exact left.clipped fl bg _ (hits.left midQ) hT hn (by omega) (min_le_right ..) hbudget
         (Nat.le_of_add_right_le hp) (Nat.le_of_add_right_le hs)
-    · refine rightFallback (right.clipped fl bg (lim - K.arity sT) (lo := lo - n) (hi := hi - n)
-        (hits.right midQ) hF hn (by omega) (by omega) hbudget
-        (Nat.le_of_add_left_le hp) (Nat.le_of_add_left_le hs)) fun hlo => ?_
+    · refine rightFallback (P := (· ≠ .unknown)) (fun _ => by simp) (fun _ => by simp)
+        (right.clipped fl bg (lim - K.arity sT) (lo := lo - n) (hi := hi - n)
+          (hits.right midQ) hF hn (by omega) (by omega) hbudget
+          (Nat.le_of_add_left_le hp) (Nat.le_of_add_left_le hs)) fun hlo => ?_
       obtain _ | b := bg; · omega
       refine ⟨b, rfl, ?_⟩
       by_cases hfirst : first < midQ
@@ -2492,7 +2441,9 @@ private theorem buildBitonicSort_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB 
   dsimp only [DagState.buildBitonicSort] at hIn ⊢
   peel_pushes hIn => [h2x, h3x]
   obtain ⟨search, hPres, hArgs, _⟩ := buildSortTrace_spec hD hB hK (budget := budget) hIn
-  have hRes := pa1_comp hD hB hK h3x ⟨hPres, hArgs⟩ (pa1_shiftE h2x)
+  have hRes := pa1_comp hD hB hK h3x ⟨hPres, hArgs⟩
+    ⟨by simpa [WireExpr.fanout] using outPreBound_wire (K := K) h2x (by simp [WireExpr.Nondeg]),
+     argPrevOk_wire h2x⟩
   exact ⟨fun hd => (search hd).comp_right hD h3x, hRes.1, hRes.2.mono (by omega)⟩
 
 /-! ### Predecessor search on disjoint images -/
@@ -2854,9 +2805,16 @@ private theorem buildTraceCheck_spec {budget d a w : ℕ} {st : DagState}
   have hMid := pa1_comp hD hB hK h3x hBS.2
     (pa1_wire_inj h2x fun _ _ _ _ heq =>
       (strictMono_answerWiringExpr (a + d) ((a + (w + w)) + 1)).injective heq)
-  have hOpOut := (outputCount_leaf hD hK h4x).trans (show _ = 1 by simp [Circuit.code_oneGate])
-  have hAdjOut := outputCount_balanced_one hD hK h6x (Nat.two_pow_pos d) hOpOut fun _ => by
-    simp [DagCodeFamilySums.memberOutputSum, AugFamily.outputSum]
+  have hOpOut := ((hK _).2.1.trans (congrArg (fun c : RawCode => c.2.length)
+    (hD.code_eq h4x))).trans (show _ = 1 by simp [DagNode.eval, Circuit.code_oneGate])
+  have hAdjOut := ((hK _).2.1.trans (congrArg (fun c : RawCode => c.2.length)
+    (hD.code_eq h6x))).trans (show _ = 1 by
+      rw [DagNode.eval, List.range_eq_range', ← dagBalancedRange,
+        ← dagBalOutputs_eq (h := Nat.two_pow_pos d)]
+      unfold dagBalOutputs
+      split_ifs
+      · simp [DagCodeFamilySums.memberOutputSum, AugFamily.outputSum]
+      · exact (hK _).2.1.symm.trans hOpOut)
   have hAdj : PreArg1 D K budget _ _ :=
     ⟨outPreBound_balanced_pos h6x (Nat.two_pow_pos d) hAdjOut,
      argPrevOk_balanced_one (B := 2) hD h6x (Nat.two_pow_pos d) hOpOut

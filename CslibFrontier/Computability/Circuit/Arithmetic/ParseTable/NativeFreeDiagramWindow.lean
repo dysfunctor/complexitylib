@@ -1185,23 +1185,9 @@ private theorem evalAugBand3_polyTime {chkLen : γ → ℕ} {x : γ → FreeWind
     (eFreeWindowParams_adviceLen_polyTime hx) (const 0)
     (const (encOut := encList encNat) []) (const (encOut := encList encNat) []) hwc
     (binary_sub' (binary_div' ha (const 4)) hlinks)) (const 0)
-  have hslot : ComputableInPolyTime
-      (fun z => if a z / 4 - links z < inputs z + Csize z then
-          PackedAddress.endpoint (x z).n (chkLen z)
-            ((augSliceTerminalPort emit addr sel cmp family alu (x z).w (x z).n (x z).t p
-              (x z).pc dst (x z).adviceLen 0 [] [] (wireCount z) (a z / 4 - links z)).getD 0)
-        else if a z / 4 - links z < inputs z + Csize z + freeIn z then
-          PackedAddress.address (x z).n (chkLen z)
-            (augFreeInputAt r ((x z).w + 1) (x z).n (x z).t (x z).pc
-              (a z / 4 - links z - (inputs z + Csize z))) 9
-        else
-          PackedAddress.address (x z).n (chkLen z)
-            (inputs z + Csize z + augFreeOutputAt r ((x z).w + 1) (x z).n (x z).t
-              (a z / 4 - links z - (inputs z + Csize z + freeIn z))) 10)
-      encIn (encProd encNat encNat) := by
-    repeat' apply ite_decide
-    all_goals fun_prop
-  fun_prop
+  simp only [apply_ite Prod.fst, apply_ite Prod.snd]
+  repeat' apply ite_decide
+  all_goals fun_prop
 
 @[local fun_prop]
 private theorem evalAugBand5_polyTime {chkHdr procHdr : γ → List Bool} {x : γ → FreeWindowParams}
@@ -1254,7 +1240,8 @@ theorem evalAugFreeInput_polyTime (emit : EventOutput.Family) (addr : PublicWiri
       (fun q : (List Bool × List Bool) × (FreeWindowParams × ℕ) =>
         evalAugFreeInput emit addr sel cmp family alu p dst q.1.1 q.1.2 q.2.1 q.2.2)
       (encProd (encProd encBits encBits) (encProd eFreeWindowParams encNat)) encNat := by
-  dsimp only [evalAugFreeInput, counterSpan]
+  dsimp only [evalAugFreeInput, DagCache.size, DagCache.arity, DagCache.outputCount]
+  let enc := encProd (encProd encBits encBits) (encProd eFreeWindowParams encNat)
   have hx := (snd (encProd encBits encBits) (encProd eFreeWindowParams encNat)).fst'
   have ha := (snd (encProd encBits encBits) (encProd eFreeWindowParams encNat)).snd'
   have hchkHdr := (fst (encProd encBits encBits) (encProd eFreeWindowParams encNat)).fst'
@@ -1276,37 +1263,32 @@ theorem evalAugFreeInput_polyTime (emit : EventOutput.Family) (addr : PublicWiri
   have ht := eFreeWindowParams_t_polyTime hx
   have hpc := eFreeWindowParams_pc_polyTime hx
   have hinp := augInputCount_polyTime r hw hn ht hpc
-  have hout := augOutputCount_polyTime r hw hn ht
-  have hwc := binary_add' (binary_add' hinp hCsize) hout
+  have hwc := binary_add' (binary_add' hinp hCsize) (augOutputCount_polyTime r hw hn ht)
   have hV := binary_add' hwc hLcount
   have hcap := binary_div' hn (const 24)
   have hChk := binary_div' (binary_sub' (binary_add' hV hcap) (const 1)) hcap
   have hlinks := binary_add' (binary_mul' (const 2) hLcount)
     (bitCount_polyTime (succ_unary_to_bin_polyTime hw) hn ht)
-  have hfreeIn := augFreeInputCount_polyTime r hw hn ht hpc
   have hfree := augFreeSiteCount_polyTime r hw hn ht hpc hCsize
-  have hlit := binary_mul' (binary_mul' (eFreeWindowParams_R_polyTime hx)
-    (binary_sub' (binary_mul' (const 2) hn) (const 1))) (const 6)
-  have hqBase := binary_add' hlit (binary_mul' (eFreeWindowParams_R_polyTime hx) hn)
+  have hlit : ComputableInPolyTime
+      (fun q : (List Bool × List Bool) × (FreeWindowParams × ℕ) =>
+        q.2.1.R * (2 * q.2.1.n - 1) * 6) enc encNat := by fun_prop
+  have hqBase : ComputableInPolyTime
+      (fun q : (List Bool × List Bool) × (FreeWindowParams × ℕ) =>
+        q.2.1.R * (2 * q.2.1.n - 1) * 6 + q.2.1.R * q.2.1.n) enc encNat := by fun_prop
   refine ite_decide (binary_lt' ha (binary_mul' (const 8) hLcount))
-    (evalAugBand1_polyTime emit addr sel cmp family alu p dst
-      (bitsLength_bin_polyTime hchkHdr) hx hinp hwc ha)
+    (evalAugBand1_polyTime emit addr sel cmp family alu p dst (by fun_prop) hx hinp hwc ha)
     (ite_decide (binary_lt' ha (binary_mul' (const 4) hlinks))
-      (evalAugBand2_polyTime r (bitsLength_bin_polyTime hchkHdr) (bitsLength_bin_polyTime hprocHdr)
-        hx hinp hCsize hLcount hChk ha)
+      (evalAugBand2_polyTime r (by fun_prop) (by fun_prop) hx hinp hCsize hLcount hChk ha)
       (ite_decide (binary_lt' ha (binary_mul' (const 4) (binary_add' hlinks hfree)))
-        (evalAugBand3_polyTime emit addr sel cmp family alu p dst
-          (bitsLength_bin_polyTime hchkHdr) hx hinp hCsize hwc hlinks hfreeIn ha)
+        (evalAugBand3_polyTime emit addr sel cmp family alu p dst (by fun_prop) hx hinp hCsize hwc
+          hlinks (by fun_prop) ha)
         (ite_decide (binary_lt' ha hlit) (const 0)
           (ite_decide (binary_lt' ha hqBase)
             (evalAugBand5_polyTime emit addr sel cmp family alu p dst hchkHdr hprocHdr hx hinp
               hCsize hwc hV hChk hlit ha)
-            (ite_decide (binary_lt' ha (binary_add' hqBase
-                (counterSpan_polyTime (binary_mul' hn (const 2))
-                  (eFreeWindowParams_sz_polyTime hx) hn)))
-              (natListGetD_polyTime (eFreeWindowParams_querySlice_polyTime hx)
-                (binary_sub' ha (DagPolyTime.binary_max' (eFreeWindowParams_first_polyTime hx)
-                  hqBase)))
+            (ite_decide (by fun_prop)
+              (natListGetD_polyTime (eFreeWindowParams_querySlice_polyTime hx) (by fun_prop))
               (const 0))))))
 
 /-- Polynomial-time emission of `WordEmitter.digits v bits` (high-bit-first). -/
