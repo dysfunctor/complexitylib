@@ -357,19 +357,14 @@ theorem length_eCompactOp_le {M L : ℕ} {op : CompactOp} (hop : op.Bounded M L)
       Function.Embedding.coeFn_mk, Sum.elim_inl, Sum.elim_inr, List.length_cons,
       eCompactStageSpec_apply, eCompactCopyStageSpec_apply, eRoute_apply, LocalRecipe.Route.tuple,
       length_encProd, encUnary_apply, List.length_replicate] at hop ⊢
-  case shrink s =>
+  case shrink s | refresh s =>
     rcases hop with ⟨hhid, hfL, hfm, hmL, hmm, hoL, hom⟩
     have hf := length_encList_pieces_le hfL hfm
     have ho := length_encList_pieces_le hoL hom
-    have hm := listBound eCompactMapSpec 300 hmL
-      (fun m hm => length_eCompactMapSpec_le (hmm m hm)) (by nlinarith)
-    nlinarith
-  case refresh s =>
-    rcases hop with ⟨hhid, hfL, hfm, hmL, hmm, hoL, hom⟩
-    have hf := length_encList_pieces_le hfL hfm
-    have ho := length_encList_pieces_le hoL hom
-    have hm := listBound eCompactCopyMapSpec 300 hmL
-      (fun m hm => length_eCompactCopyMapSpec_le (hmm m hm)) (by nlinarith)
+    have hm := listBound _ 300 hmL (fun m hm => by
+      first
+        | exact length_eCompactMapSpec_le (hmm m hm)
+        | exact length_eCompactCopyMapSpec_le (hmm m hm)) (by nlinarith)
     nlinarith
   case identity f w => nlinarith
   case rekey r =>
