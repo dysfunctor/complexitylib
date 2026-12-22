@@ -59,7 +59,6 @@ theorem exists_publicSize_poly (emit : EventOutput.Family) (addr : AddressFamily
   let z := sizeWidth r w k t p.length advice.length
   have heq : z = 64 * (r + w + k + f + e + d + (encNat p.length).length + 1) := rfl
   have hrowsEq : rows = t + p.length + advice.length + 1 := rfl
-  have hpos : 1 ≤ rows := by omega
   have hfrows : t + 2 ^ f ≤ 2 * rows := by
     have h := (pc_table_bounds p.length).2
     change 2 ^ f ≤ 2 * (p.length + 1) at h
@@ -67,12 +66,9 @@ theorem exists_publicSize_poly (emit : EventOutput.Family) (addr : AddressFamily
   have hdrows : 2 ^ d ≤ 2 * rows :=
     (Nat.pow_le_pow_right two_pos (Nat.clog_mono_right 2 (by omega))).trans
       (Nat.pow_clog_le_mul (by decide) (by omega))
-  have hfetch :
-      t * 125 + 48 * (t + 2 ^ f) * (e + 1) ^ 2 * (f + (5 + (w + (w + w))) + 1) ≤
-        rows * (125 + 96 * z ^ 3) := by
-    calc
-      _ ≤ rows * 125 + 48 * (2 * rows) * z ^ 2 * z := by gcongr <;> omega
-      _ = _ := by ring
+  have hfetch : t * 125 + 48 * (t + 2 ^ f) * (e + 1) ^ 2 * (f + (5 + (w + (w + w))) + 1) ≤
+      rows * 125 + 48 * (2 * rows) * z ^ 2 * z := by
+    gcongr <;> omega
   have hrow :
       t * (addr.bound.eval (2 * (encNat p.length).length + 1 + k) +
         family.bound.eval (2 * r + 1 + w) + alu.bound.eval (2 * r + 1 + w) +
@@ -81,25 +77,14 @@ theorem exists_publicSize_poly (emit : EventOutput.Family) (addr : AddressFamily
           (2 + z * A.eval z + B.eval z)) := by
     gcongr <;> omega
   let M := (Probe.traceCheck d (w + 1) w).size
-  have hmem : M ≤ rows * (4 * z ^ 3 + 16 * z + 8) := by
-    have h := Probe.eight_mul_size_traceCheck_le d (w + 1) w
-    dsimp only at h
-    calc
-      M ≤ 8 * M := by omega
-      _ ≤ _ := h
-      _ ≤ 2 * (z * z * (2 * rows) * z) + 8 * (2 * rows * z) + rows * 8 := by gcongr <;> omega
-      _ = _ := by ring
+  have hmem : 8 * M ≤ 2 * (z * z * (2 * rows) * z) + 8 * (2 * rows * z) + rows * 8 := by
+    refine (Probe.eight_mul_size_traceCheck_le d (w + 1) w).trans ?_
+    gcongr <;> omega
   have h := hAB w p t s advice
-  change (graphCircuit emit addr sel cmp family alu w p t s advice).size ≤
-    t * 125 + 48 * (t + 2 ^ f) * (e + 1) ^ 2 * (f + (5 + (w + (w + w))) + 1) +
-      t * (addr.bound.eval (2 * (encNat p.length).length + 1 + k) +
-        family.bound.eval (2 * r + 1 + w) + alu.bound.eval (2 * r + 1 + w) +
-        (2 + (r + 2) * A.eval (2 * r + 1 + k) + B.eval (2 * w + 1 + k))) + M + 2 at h
-  refine h.trans ((Nat.add_le_add (Nat.add_le_add (Nat.add_le_add hfetch hrow) hmem)
-    (Nat.mul_le_mul_right 2 hpos)).trans_eq ?_)
-  change _ = rows * (C 137 + C 100 * X ^ 3 + C 16 * X + addr.bound + family.bound +
+  dsimp only at h
+  change _ ≤ rows * (C 137 + C 100 * X ^ 3 + C 16 * X + addr.bound + family.bound +
     alu.bound + X * A + B).eval z
   simp only [eval_add, eval_mul, eval_pow, eval_C, eval_X]
-  ring
+  linarith
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
