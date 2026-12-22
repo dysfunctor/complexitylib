@@ -321,8 +321,7 @@ theorem maxOptList_polyTime {l : γ → List (Option ℕ)}
 private theorem prev_eq_last (l : List ℕ) (P : ℕ → Bool) (k : ℕ) :
     listPrevIdx? l P k =
       ((List.range (min k l.length)).filter fun j => (l[j]?).any P).getLast? := by
-  apply eq_of_exists_mem_ge_iff
-  intro a
+  refine eq_of_exists_mem_ge_iff fun a => ?_
   rw [exists_mem_listPrevIdx?_iff]
   let xs := (List.range (min k l.length)).filter fun m => (l[m]?).any P
   have mem (j : ℕ) : j ∈ xs ↔ j < min k l.length ∧ ∃ w, l[j]? = some w ∧ P w = true := by
@@ -2189,8 +2188,7 @@ theorem candidateStack_spec {α Par Cmd : Type} {encIn : α ↪ List Bool}
         have hl := length_encList_le encNat xs (b := y q + steps q * My q)
           (fun v hv => by rw [length_encNat_eq_size]; exact (hmem v hv).trans hval)
         exact hl.trans (Nat.mul_le_mul_right _ hlen))
-  refine ⟨(headD (encA := encLN) (encL := encList encLN) []).comp (snd' hiter.1), ?_⟩
-  intro q
+  refine ⟨(headD (encA := encLN) (encL := encList encLN) []).comp (snd' hiter.1), fun q => ?_⟩
   dsimp only
   cases h : ((step (par q))^[steps q] ([start q], [])).2 with
   | nil => simp

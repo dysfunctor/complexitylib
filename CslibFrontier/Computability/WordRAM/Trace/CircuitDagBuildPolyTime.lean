@@ -1308,8 +1308,7 @@ private theorem dagTable_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
         rw [← ht, encList_append, List.length_append]
         exact Nat.le_add_right _ _
       have hcount := hlen.le.trans ((length_le_length_encList eAugNode consumed).trans hpre)
-      refine le_trans (length_encList_le encNat acc ?_) (Nat.mul_le_mul_right _ hcount)
-      intro v hv
+      refine (length_encList_le encNat acc fun v hv => ?_).trans (Nat.mul_le_mul_right _ hcount)
       rw [length_encNat_eq_size]
       exact (hacc v hv).trans (Nat.mul_le_mul_left 15 hpre))).1
 

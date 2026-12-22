@@ -2606,8 +2606,7 @@ theorem gateDescBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBo
     | some gate =>
       simp only [hg, Option.map_some, dagRelabel, Option.some.injEq, Prod.map, id_eq,
         Prod.mk.injEq, true_and]
-      apply List.map_congr_left
-      intro w hw
+      refine List.map_congr_left fun w hw => ?_
       obtain ⟨s, hs, hrun, _⟩ := hRun gate hg w hw
       unfold outRun
       rw [iterate_add_of_fixed _ hrun rfl (show s ≤ steps by omega)]

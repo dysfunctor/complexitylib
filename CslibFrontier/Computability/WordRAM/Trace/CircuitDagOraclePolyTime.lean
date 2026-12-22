@@ -1656,8 +1656,7 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
                   let os := balOutPreList D K outSteps cap D.nodes.length
                     balNode bf base length target count offset
                   os.length ≤ cap ∧ ∀ o ∈ os, o.size ≤ B + 2 * (s + 1) := by
-                refine ⟨balOutPreList_length_le .., ?_⟩
-                intro o ho
+                refine ⟨balOutPreList_length_le .., fun o ho => ?_⟩
                 have := balOutPreList_mem_lt ho
                 have hcap : cap.size ≤ B + 2 * s := (Nat.size_le_self cap).trans (by omega)
                 exact (Nat.size_le_size (show o ≤ oL + cap by omega)).trans

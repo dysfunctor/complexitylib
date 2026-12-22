@@ -136,10 +136,7 @@ theorem outPreimagesDesc_eq_nil_of_ge {D : AugDag} (hD : D.ChildrenEarlier) (hB 
   have hsome :=
     outPreimagesDesc_isSome_of_noSubst hD (K := K) (AG := D.allGates) fuel i hi hiN hns w
   obtain ⟨os, hres⟩ := Option.isSome_iff_exists.mp hsome
-  rw [hres]
-  congr 1
-  apply List.eq_nil_iff_forall_not_mem.mpr
-  intro o ho
+  refine hres.trans (congrArg some (List.eq_nil_iff_forall_not_mem.mpr fun o ho => ?_))
   have hspec := (D.outPreimagesDesc_spec hD hB hK fuel i hi w os hres o).1 ho
   have hlt := (hB.code i).2 w (List.mem_of_getElem? hspec.2)
   rw [← (hK i).1] at hlt
