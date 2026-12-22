@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagExprPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import all CslibFrontier.Computability.WordRAM.Trace.BroadcastSourceCode
@@ -53,19 +55,6 @@ theorem sumElimPair {v : γ → α ⊕ β} {l : γ × α → δ} {r : γ × β �
       encIn encOut :=
   sumElimWithInput (left := fun x a => l (x, a)) (right := fun x b => r (x, b)) hv hl hr
 
-/-- Boolean equality of computed Booleans. -/
-theorem bool_beq' {a b : γ → Bool}
-    (ha : ComputableInPolyTime a encIn encBool)
-    (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun x => a x == b x) encIn encBool :=
-  ha.beq hb
-
-/-- Constant De Morgan gate constructor `(op, wires)`. -/
-theorem gate_mk_polyTime (op : Circuits.Boolean.Op) {ws : γ → List ℕ}
-    (hws : ComputableInPolyTime ws encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => (op, ws x)) encIn encGate :=
-  (const (encOut := encOp) op).prod hws
-
 private theorem list_getD_zero_polyTime {l : γ → List ℕ} {i : γ → ℕ}
     (hl : ComputableInPolyTime l encIn (encList encNat))
     (hi : ComputableInPolyTime i encIn encNat) :
@@ -74,10 +63,10 @@ private theorem list_getD_zero_polyTime {l : γ → List ℕ} {i : γ → ℕ}
 
 end Helpers
 
-attribute [local fun_prop] list_getD_zero_polyTime bool_beq' binary_beq' binary_testBit_binary
+attribute [local fun_prop] list_getD_zero_polyTime binary_beq' binary_testBit_binary
   wireExpr_eval_polyTime wireExpr_rangeBound_polyTime wireExpr_inputImage_polyTime
   wireCandsBounded_polyTime shiftInterval_polyTime intervalUnion_polyTime listTakeWithInput
-  decide_and_polyTime decide_or_polyTime decide_eq_binary_polyTime gate_mk_polyTime
+  decide_and_polyTime decide_or_polyTime decide_eq_binary_polyTime
   binary_lt' binary_le' binary_min' binary_max' binary_sub' binary_mod' unary_add'
 
 section SubstExprCtors
@@ -134,14 +123,14 @@ theorem substExpr_cond_polyTime {R c : γ → ℕ} {lo hi : γ → SubstExpr}
     ComputableInPolyTime (fun x => SubstExpr.cond (R x) (c x) (lo x) (hi x)) encIn eSubstExpr :=
   of_substToFlat_polyTime (cons' (eSubstTok_cond_polyTime hR hc
     (length_list' (substToFlat_polyTime hlo)))
-    (append' (substToFlat_polyTime hlo) (substToFlat_polyTime hhi)))
+    (listAppend' (substToFlat_polyTime hlo) (substToFlat_polyTime hhi)))
 
 theorem substExpr_bind_polyTime {s t : γ → SubstExpr}
     (hs : ComputableInPolyTime s encIn eSubstExpr)
     (ht : ComputableInPolyTime t encIn eSubstExpr) :
     ComputableInPolyTime (fun x => SubstExpr.bind (s x) (t x)) encIn eSubstExpr :=
   of_substToFlat_polyTime (cons' (eSubstTok_bind_polyTime (length_list' (substToFlat_polyTime hs)))
-    (append' (substToFlat_polyTime hs) (substToFlat_polyTime ht)))
+    (listAppend' (substToFlat_polyTime hs) (substToFlat_polyTime ht)))
 
 end SubstExprCtors
 
@@ -857,7 +846,7 @@ private theorem sImgStep_ok (toks : List SubstTok) {C V P B : ℕ}
         have hr : (sRangeRun toks (pos + 1) m).size ≤
             m.size + 3 * toks.length * (3 * L * (L + 6) + 6) :=
           sRangeRun_size_le toks (pos + 1) m
-        have hlen : toks.length ≤ L := (list_length_le_encList eSubstTok toks).trans (by omega)
+        have hlen : toks.length ≤ L := (length_le_length_encList eSubstTok toks).trans (by omega)
         have hmul : 3 * toks.length * (3 * L * (L + 6) + 6) ≤
             3 * L * (3 * L * (L + 6) + 6) := by gcongr
         push_cmds [_, _] : sImgCmdOk by
@@ -1140,7 +1129,7 @@ private theorem sCandStep_ok (toks : List SubstTok) (cap : ℕ) {C V P By Bn : �
         simp only [substTokBits] at htb
         have hr := sRangeRun_size_le toks (pos + 1) n
         dsimp only at hr
-        have hlen : toks.length ≤ L := (list_length_le_encList eSubstTok toks).trans (by omega)
+        have hlen : toks.length ≤ L := (length_le_length_encList eSubstTok toks).trans (by omega)
         have hL0 : (encList eSubstTok toks).length + 4 ≤ L := by omega
         have hmul : 3 * toks.length * (3 * ((encList eSubstTok toks).length + 4) *
             (((encList eSubstTok toks).length + 4) + 6) + 6) ≤
@@ -1154,7 +1143,7 @@ private theorem sCandStep_ok (toks : List SubstTok) (cap : ℕ) {C V P By Bn : �
       hC (Nat.le_add_right ..) hV hrest hvs hvs' fun xs hxs => ⟨by simp, fun v hv => by
         obtain ⟨u, hu, rfl⟩ := List.mem_map.mp (List.mem_of_mem_take hv)
         have := hxs.2 u hu
-        have := size_add_le_max u c
+        have := Nat.size_add_le_max u c
         omega⟩
   | append =>
     exact StackBounds.binVal (fun l r => (l ++ r).take cap)
@@ -1325,7 +1314,7 @@ theorem substPreimagesBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => substPreimagesBounded (s x) (cap x) (y x) (n x))
       encIn (encList encNat) := by
   unfold substPreimagesBounded
-  refine listDedup_polyTime (filterWithInput (substCandsBounded_polyTime hs hcap hy hn) ?_)
+  refine (filterWithInput (substCandsBounded_polyTime hs hcap hy hn) ?_).dedup
   poly_fields ⟨h1, hj⟩ from encProd encIn encNat
   have hlt := binary_lt' hj (hn.comp h1)
   have heq : ComputableInPolyTime
@@ -1341,30 +1330,6 @@ theorem substPreimagesBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
 section AugFamilyPolyTime
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
-
-theorem augFamily_broadcastSources_polyTime {count k width : γ → ℕ}
-    (hcount : ComputableInPolyTime count encIn encNat)
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (hwidth : ComputableInPolyTime width encIn encUnary) :
-    ComputableInPolyTime (fun x => AugFamily.broadcastSources (count x) (k x) (width x))
-      encIn eAugFamily :=
-  eAugFamily_broadcastSources_polyTime hcount hk hwidth
-
-theorem augFamily_broadcastLinks_polyTime {count k width : γ → ℕ}
-    (hcount : ComputableInPolyTime count encIn encNat)
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (hwidth : ComputableInPolyTime width encIn encUnary) :
-    ComputableInPolyTime (fun x => AugFamily.broadcastLinks (count x) (k x) (width x))
-      encIn eAugFamily :=
-  eAugFamily_broadcastLinks_polyTime hcount hk hwidth
-
-theorem augFamily_adjacentRow_polyTime {n a w : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encNat)
-    (ha : ComputableInPolyTime a encIn encUnary)
-    (hw : ComputableInPolyTime w encIn encUnary) :
-    ComputableInPolyTime (fun x => AugFamily.adjacentRow (n x) (a x) (w x))
-      encIn eAugFamily :=
-  eAugFamily_adjacentRow_polyTime hn ha hw
 
 /-- `EqualBitsCode.gates` for affine input wire slices `a0 + j` and `b0 + j`. -/
 def equalBitsCodeAffine (frontier a0 b0 k : ℕ) : List (Circuits.Boolean.Op × List ℕ) :=
@@ -1391,7 +1356,7 @@ theorem equalBitsCodeAffine_polyTime {frontier a0 b0 k : γ → ℕ}
   unfold equalBitsCodeAffine EqualBitsCode.bitTest
   have hrng : ComputableInPolyTime (fun x => List.range (k x)) encIn (encList encUnary) := by
     fun_prop
-  refine append' (append' (flatMapWithInput hrng ?_) (const _)) (mapWithInput hrng ?_)
+  refine listAppend' (listAppend' (flatMapWithInput hrng ?_) (const _)) (mapWithInput hrng ?_)
   · have : ComputableInPolyTime (fun p : γ × ℕ => p.2) (encProd encIn encUnary) encNat :=
       unary_to_binary.comp (snd encIn encUnary)
     polytime
@@ -1453,8 +1418,8 @@ private theorem adjacentRowCodeAux_polyTime {a w t frontier : γ → ℕ}
   have hwB : ComputableInPolyTime w encIn encNat := unary_to_binary.comp hw
   unfold adjacentRowCodeAux
   refine ite_decide (by polytime) (by polytime) ?_
-  repeat' (first | apply prod | apply equalBitsCodeAffine_polyTime | apply append' | apply cons' |
-    apply binary_add' | polytime)
+  repeat' (first | apply prod | apply equalBitsCodeAffine_polyTime | apply listAppend' |
+      apply cons' | apply binary_add' | polytime)
 
 @[local fun_prop]
 private theorem augPayload_a_nat :

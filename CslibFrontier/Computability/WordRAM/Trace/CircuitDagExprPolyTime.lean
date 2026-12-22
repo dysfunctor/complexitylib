@@ -44,8 +44,8 @@ This module defines compact binary/unary encodings for `WireExpr`, `SubstExpr`, 
 `AugNode`, `AugDag`, `DagCache`, `ClockLeaves`, `PrevResult`, and `PredStep`, together with
 polynomial-time helpers and `WireExpr` evaluators:
 
-* binary arithmetic, list deduplication, binary indexing, `listSum_binary`, `locateBlock`,
-  `maxOptList`, `listPrevIdx?`, `argWires`, `dagArity`, and `argSlots`;
+* binary equality, `listSum_binary`, `locateBlock`, `maxOptList`, `listPrevIdx?`, `argWires`,
+  `dagArity`, and `argSlots`;
 * `WireExpr` constructors, `WireExpr.eval`, `WireExpr.rangeBound`, `WireExpr.inputImage`, and
   capped `wireCandsBounded` / `wirePreimagesBounded`.
 
@@ -198,25 +198,6 @@ theorem binary_beq' {a b : γ → ℕ} (ha : ComputableInPolyTime a encIn encNat
     (hb : ComputableInPolyTime b encIn encNat) :
     ComputableInPolyTime (fun x => a x == b x) encIn encBool :=
   ha.beq hb
-
-/-- Exact `Nat.testBit` with both arguments in binary: returns `false` when `k ≥ n.size`. -/
-theorem binary_testBit_binary {n k : γ → ℕ} (hn : ComputableInPolyTime n encIn encNat)
-    (hk : ComputableInPolyTime k encIn encNat) :
-    ComputableInPolyTime (fun x => (n x).testBit (k x)) encIn encBool :=
-  ComputableInPolyTime.binary_testBit_binary hn hk
-
-/-- Optional lookup `l[i]?` in a framed list at a binary index `i`. -/
-theorem listGetElem?_binary {l : γ → List α} {i : γ → ℕ}
-    (hl : ComputableInPolyTime l encIn (encList encA))
-    (hi : ComputableInPolyTime i encIn encNat) :
-    ComputableInPolyTime (fun x => (l x)[i x]?) encIn (encOption encA) :=
-  listGetElem?_binary_with hl hi
-
-/-- Deduplicate a list of binary naturals in polynomial time. -/
-theorem listDedup_polyTime {l : γ → List ℕ}
-    (hl : ComputableInPolyTime l encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => (l x).dedup) encIn (encList encNat) :=
-  hl.dedup
 
 /-- One step of `lowerBound` for segment lookup on the closed interval `[lo, hi]`. -/
 private def dagSegStep (S : ℕ → ℕ) (x : ℕ) (lh : ℕ × ℕ) : ℕ × ℕ :=
@@ -501,20 +482,6 @@ theorem decide_eq_binary_polyTime {a b : γ → ℕ}
     (ha : ComputableInPolyTime a encIn encNat) (hb : ComputableInPolyTime b encIn encNat) :
     ComputableInPolyTime (fun x => decide (a x = b x)) encIn encBool :=
   (ha.beq hb).of_enc_eq fun x => by congr 1
-
-/-- Pair-uncurried `filterWithInput`. -/
-theorem filterPair {xs : γ → List α} {p : γ × α → Bool}
-    (hxs : ComputableInPolyTime xs encIn (encList encA))
-    (hp : ComputableInPolyTime p (encProd encIn encA) encBool) :
-    ComputableInPolyTime (fun x => (xs x).filter fun a => p (x, a)) encIn (encList encA) :=
-  filterWithInput hxs hp
-
-/-- Concatenate two computed framed lists in polynomial time. -/
-theorem append' {a b : γ → List α}
-    (ha : ComputableInPolyTime a encIn (encList encA))
-    (hb : ComputableInPolyTime b encIn (encList encA)) :
-    ComputableInPolyTime (fun x => a x ++ b x) encIn (encList encA) :=
-  ha.listAppend' hb
 
 /-- Binary sum of a list of binary naturals in polynomial time. -/
 theorem listSum_binary {l : γ → List ℕ}
@@ -903,11 +870,6 @@ end Transport
 
 /-! ### Bit-length and flat-sublist utilities -/
 
-theorem length_encList_le_of_forall {α : Type} (enc : α ↪ List Bool) (l : List α)
-    (B : ℕ) (h : ∀ a ∈ l, (enc a).length ≤ B) :
-    (encList enc l).length ≤ l.length * (2 * B + 1) :=
-  length_encList_le enc l h
-
 /-- Encoding of a `(commands, values)` stack-machine state. -/
 abbrev encStackPair {Cmd Val : Type} (encCmd : Cmd ↪ List Bool) (encVal : Val ↪ List Bool) :
     List Cmd × List Val ↪ List Bool :=
@@ -920,8 +882,8 @@ theorem length_encStacks_le {Cmd Val : Type} (encCmd : Cmd ↪ List Bool) (encVa
     (hc : ∀ c ∈ st.1, (encCmd c).length ≤ P) (hv : ∀ v ∈ st.2, (encVal v).length ≤ B) :
     (encStackPair encCmd encVal st).length ≤
       2 * (C * (2 * P + 1)) + V * (2 * B + 1) + 1 := by
-  have hcs := length_encList_le_of_forall encCmd st.1 P hc
-  have hvs := length_encList_le_of_forall encVal st.2 B hv
+  have hcs := length_encList_le encCmd st.1 hc
+  have hvs := length_encList_le encVal st.2 hv
   rw [length_encProd, Nat.add_right_comm _ 1]
   exact Nat.add_le_add_right
     (Nat.add_le_add (Nat.mul_le_mul_left 2 (hcs.trans (Nat.mul_le_mul_right _ hC)))
@@ -934,12 +896,6 @@ theorem polyBounded_encStacks {α : Type} {size C V P B : α → ℕ}
     (hP : PolyBounded size P) (hB : PolyBounded size B) :
     PolyBounded size fun x => 2 * (C x * (2 * P x + 1)) + V x * (2 * B x + 1) + 1 := by
   growth_poly
-
-theorem size_add_le_max (a b : ℕ) : (a + b).size ≤ max a.size b.size + 1 :=
-  Nat.size_add_le_max a b
-
-theorem size_mul_le (a b : ℕ) : (a * b).size ≤ a.size + b.size :=
-  Nat.size_mul_le a b
 
 theorem size_div_le (a b : ℕ) : (a / b).size ≤ a.size :=
   Nat.size_le_size (Nat.div_le_self a b)
@@ -996,14 +952,10 @@ theorem sub_right {α : Type} {toks l₁ l₂ : List α} {t : α} {pos : ℕ}
   rw [h1, show 1 + l₁.length + k = (l₁.length + k) + 1 by omega, List.getElem?_cons_succ,
     List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
 
-theorem iterate_fixed {α : Type*} (f : α → α) {x : α} (hf : f x = x) :
-    ∀ k, f^[k] x = x :=
-  Function.iterate_fixed hf
-
 theorem iterate_add_of_fixed {α : Type*} (f : α → α) {x y : α} {k n : ℕ}
     (hk : f^[k] x = y) (hy : f y = y) (hle : k ≤ n) : f^[n] x = y := by
   rw [← Nat.sub_add_cancel hle, Function.iterate_add_apply, hk]
-  exact iterate_fixed f hy (n - k)
+  exact Function.iterate_fixed hy (n - k)
 
 theorem wireToFlat_pos (f : WireExpr) : 0 < (wireToFlat f).length := by
   cases f <;> simp [wireToFlat]
@@ -1026,7 +978,7 @@ theorem wireExpr_digits_polyTime {R : γ → ℕ} {hi lo : γ → WireExpr}
     ComputableInPolyTime (fun x => WireExpr.digits (R x) (hi x) (lo x)) encIn eWireExpr :=
   of_wireToFlat_polyTime (cons'
     (eWireTok_digits_polyTime hR (length_list' (wireToFlat_polyTime hhi)))
-    (append' (wireToFlat_polyTime hhi) (wireToFlat_polyTime hlo)))
+    (listAppend' (wireToFlat_polyTime hhi) (wireToFlat_polyTime hlo)))
 
 theorem wireExpr_cond_polyTime {R c : γ → ℕ} {lo hi : γ → WireExpr}
     (hR : ComputableInPolyTime R encIn encNat)
@@ -1036,14 +988,14 @@ theorem wireExpr_cond_polyTime {R c : γ → ℕ} {lo hi : γ → WireExpr}
     ComputableInPolyTime (fun x => WireExpr.cond (R x) (c x) (lo x) (hi x)) encIn eWireExpr :=
   of_wireToFlat_polyTime (cons' (eWireTok_cond_polyTime hR hc
     (length_list' (wireToFlat_polyTime hlo)))
-    (append' (wireToFlat_polyTime hlo) (wireToFlat_polyTime hhi)))
+    (listAppend' (wireToFlat_polyTime hlo) (wireToFlat_polyTime hhi)))
 
 theorem wireExpr_comp_polyTime {f g : γ → WireExpr}
     (hf : ComputableInPolyTime f encIn eWireExpr)
     (hg : ComputableInPolyTime g encIn eWireExpr) :
     ComputableInPolyTime (fun x => WireExpr.comp (f x) (g x)) encIn eWireExpr :=
   of_wireToFlat_polyTime (cons' (eWireTok_comp_polyTime (length_list' (wireToFlat_polyTime hf)))
-    (append' (wireToFlat_polyTime hf) (wireToFlat_polyTime hg)))
+    (listAppend' (wireToFlat_polyTime hf) (wireToFlat_polyTime hg)))
 
 end WireExprCtors
 
@@ -1068,10 +1020,6 @@ private theorem wireTokBits_mem_le {toks : List WireTok} {t : WireTok} (ht : t �
     wireTokBits t ≤ (encList eWireTok toks).length + 3 :=
   (wireTokBits_le_len t).trans (Nat.add_le_add_right (length_le_encList_of_mem eWireTok ht) 3)
 
-theorem list_length_le_encList {α : Type} (enc : α ↪ List Bool) (l : List α) :
-    l.length ≤ (encList enc l).length :=
-  length_le_length_encList enc l
-
 /-! #### `WireExpr.eval` stack evaluator -/
 
 /-- Control command for stack evaluation of a flattened `WireExpr`. -/
@@ -1088,21 +1036,16 @@ enc_inductive eWEvalCmd : WEvalCmd where
 
 attribute [nolint defsWithUnderscore] eWEvalCmd_toSum eWEvalCmd_elim
 
-private theorem list_tail_polyTime {γ α : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool}
-    {l : γ → List α} (hl : ComputableInPolyTime l encIn (encList encA)) :
-    ComputableInPolyTime (fun x => (l x).tail) encIn (encList encA) :=
-  (listTail encA).comp hl
-
 private theorem list_getD_self_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {l : γ → List ℕ} {j : γ → ℕ}
     (hl : ComputableInPolyTime l encIn (encList encNat))
     (hj : ComputableInPolyTime j encIn encNat) :
     ComputableInPolyTime (fun x => (l x).getD (j x) (j x)) encIn encNat :=
-  (optionGetDWithInput (listGetElem?_binary hl hj) hj).of_enc_eq fun x => by
+  (optionGetDWithInput (listGetElem?_binary_with hl hj) hj).of_enc_eq fun x => by
     simp [List.getD_eq_getElem?_getD]
 
-attribute [local fun_prop] list_tail_polyTime list_getD_self_polyTime binary_beq' listSum_binary
-  listTakeWithInput optionGetDWithInput shiftInterval_polyTime intervalUnion_polyTime append'
+attribute [local fun_prop] list_getD_self_polyTime binary_beq' listSum_binary
+  listTakeWithInput optionGetDWithInput shiftInterval_polyTime intervalUnion_polyTime
   decide_and_polyTime decide_or_polyTime decide_eq_binary_polyTime unary_add' unary_sub'
   binary_add' binary_sub' binary_mul' binary_div' binary_mod' binary_lt' binary_le' binary_min'
   binary_max' eWEvalCmd_add_polyTime
@@ -1289,7 +1232,7 @@ private theorem wEvalStep_ok (toks : List WireTok) {C V P B : ℕ}
         cases tok with
         | affine a b =>
           simp only [wireTokBits] at htb
-          have := size_add_le_max (a * j) b; have := size_mul_le a j
+          have := Nat.size_add_le_max (a * j) b; have := Nat.size_mul_le a j
           exact push _ (by omega)
         | table l =>
           simp only [wireTokBits] at htb; have := size_getD_le l j
@@ -1315,7 +1258,7 @@ private theorem wEvalStep_ok (toks : List WireTok) {C V P B : ℕ}
     | add =>
       exact StackBounds.binVal (· + ·) (fun l => wEvalStep toks (.add :: rest, l))
         hC (Nat.le_add_right ..) hV hrest hvs hvs'
-        fun a b ha hb => by have := size_add_le_max a b; omega
+        fun a b ha hb => by have := Nat.size_add_le_max a b; omega
 
 /-- The natural-valued result grows by at most the per-step width allowance. -/
 theorem StackBounds.headD_size_le {Cmd : Type} (cmd : ℕ → ℕ → Cmd → Prop)
@@ -1616,12 +1559,12 @@ private theorem wRangeStep_ok (toks : List WireTok) {C V P B : ℕ}
         cases tok with
         | affine a b =>
           simp only [wireTokBits] at htb
-          have := size_add_le_max (a * j + b) 1; have := size_add_le_max (a * j) b
-          have := size_mul_le a j; have : (1 : ℕ).size = 1 := by decide
+          have := Nat.size_add_le_max (a * j + b) 1; have := Nat.size_add_le_max (a * j) b
+          have := Nat.size_mul_le a j; have : (1 : ℕ).size = 1 := by decide
           exact push _ (by omega)
         | table l =>
           simp only [wireTokBits] at htb
-          have := size_add_le_max (l.sum + j) 1; have := size_add_le_max l.sum j
+          have := Nat.size_add_le_max (l.sum + j) 1; have := Nat.size_add_le_max l.sum j
           have := size_sum_le l; have : (1 : ℕ).size = 1 := by decide
           exact push _ (by omega)
         | digits R hiSz =>
@@ -1643,12 +1586,12 @@ private theorem wRangeStep_ok (toks : List WireTok) {C V P B : ℕ}
     | add =>
       exact StackBounds.binVal (· + ·) (fun l => wRangeStep toks (.add :: rest, l))
         hC (Nat.le_add_right ..) hV hrest hvs hvs'
-        fun a b ha hb => by have := size_add_le_max a b; omega
+        fun a b ha hb => by have := Nat.size_add_le_max a b; omega
     | maxOp =>
       exact StackBounds.binVal max (fun l => wRangeStep toks (.maxOp :: rest, l))
         hC (Nat.le_add_right ..) hV hrest hvs hvs'
         fun a b ha hb => by
-          have := size_add_le_max a b
+          have := Nat.size_add_le_max a b
           have := Nat.size_le_size (show max a b ≤ a + b by omega); omega
 
 private theorem wRangeRun_size_le (toks : List WireTok) (pos n : ℕ) :
@@ -1824,7 +1767,7 @@ theorem size_shiftInterval_le (c : ℕ) (r : ℕ × ℕ) :
   unfold shiftInterval
   split
   · simp
-  · exact ⟨size_add_le_max _ _, size_add_le_max _ _⟩
+  · exact ⟨Nat.size_add_le_max _ _, Nat.size_add_le_max _ _⟩
 
 /-- Each endpoint of the enclosing interval fits in the larger of the two
 corresponding input widths, including when one input is empty. -/
@@ -1881,7 +1824,7 @@ private theorem wImgStep_ok (toks : List WireTok) (lo hi : ℕ) {C V P B : ℕ}
               | exact ⟨by simp only [Nat.size_zero]; omega, by simp only [Nat.size_zero]; omega⟩
               | (have := (size_div_le (lo - (b + wRangeRun toks (pos + 1 + hiSz) R)) a).trans
                    (size_sub_le lo _)
-                 have := size_mul_le ((lo - (b + wRangeRun toks (pos + 1 + hiSz) R)) / a) R
+                 have := Nat.size_mul_le ((lo - (b + wRangeRun toks (pos + 1 + hiSz) R)) / a) R
                  exact ⟨by dsimp only; omega, (size_min_le_left _ _).trans (by omega)⟩)
             | _ => exact htriv
         | cond R c loSz =>
@@ -2118,7 +2061,7 @@ private theorem wCandBound.step (toks : List WireTok) (cap : ℕ) {C V P Y N : �
   set L := (encList eWireTok toks).length + 6
   set My := L + cap + 4
   set Mn := 3 * L * L + cap + 4
-  have hlenToks : toks.length ≤ L := (list_length_le_encList eWireTok toks).trans (by omega)
+  have hlenToks : toks.length ≤ L := (length_le_length_encList eWireTok toks).trans (by omega)
   refine StackBounds.step (step := wCandStep toks cap) h (Nat.le_add_right ..) ?_
     (fun _ h => ⟨h.1, fun v hv => (h.2 v hv).trans (Nat.le_add_right ..)⟩) (fun _ => rfl) ?_
   · intro c hc; cases c <;> simp only [wCandCmdBound] at hc ⊢ <;> omega
@@ -2196,11 +2139,11 @@ private theorem wCandBound.step (toks : List WireTok) (cap : ℕ) {C V P Y N : �
     | mapMulAdd R s =>
       simp only [wCandCmdBound] at hcmd
       exact mapTop (.mapMulAdd R s) (· * R + s) (fun u hu => by
-        have := size_mul_le u R; exact (size_add_le_max (u * R) s).trans (by omega))
+        have := Nat.size_mul_le u R; exact (Nat.size_add_le_max (u * R) s).trans (by omega))
         (by rintro (_ | _) <;> rfl)
     | mapAdd c =>
       simp only [wCandCmdBound] at hcmd
-      exact mapTop (.mapAdd c) (· + c) (fun u hu => (size_add_le_max u c).trans (by omega))
+      exact mapTop (.mapAdd c) (· + c) (fun u hu => (Nat.size_add_le_max u c).trans (by omega))
         (by rintro (_ | _) <;> rfl)
     | append =>
       exact StackBounds.binVal (fun l r => (l ++ r).take cap)
@@ -2244,7 +2187,7 @@ private theorem wCandStep_polyTime :
     | apply prod
     | apply cons'
     | apply listTakeWithInput
-    | apply append'
+    | apply listAppend'
     | apply filterWithInput (encA := encNat)
     | exact range_binary' (length_list' (by polytime)))
 
@@ -2310,7 +2253,7 @@ theorem candidateStack_spec {α Par Cmd : Type} {encIn : α ↪ List Bool}
       · exact fun c hc => (length q (hok.2.2.1 c hc)).trans (by omega)
       · intro xs hxs
         obtain ⟨hlen, hmem⟩ := hok.2.2.2 xs hxs
-        have hl := length_encList_le_of_forall encNat xs (y q + steps q * My q)
+        have hl := length_encList_le encNat xs (b := y q + steps q * My q)
           (fun v hv => by rw [length_encNat_eq_size]; exact (hmem v hv).trans hval)
         exact hl.trans (Nat.mul_le_mul_right _ hlen))
   refine ⟨(headD (encA := encLN) (encL := encList encLN) []).comp (snd' hiter.1), ?_⟩
@@ -2570,7 +2513,7 @@ theorem wirePreimagesBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => wirePreimagesBounded (f x) (cap x) (y x) (n x))
       encIn (encList encNat) := by
   unfold wirePreimagesBounded
-  refine listDedup_polyTime (filterWithInput (wireCandsBounded_polyTime hf hcap hy hn) ?_)
+  refine (filterWithInput (wireCandsBounded_polyTime hf hcap hy hn) ?_).dedup
   poly_fields ⟨h1, hj⟩ from encProd encIn encNat
   exact (bool_and' (binary_lt' hj (hn.comp h1))
     (binary_beq' (wireExpr_eval_polyTime (hf.comp h1) hj) (hy.comp h1))).of_enc_eq fun _ => by
@@ -2582,7 +2525,7 @@ theorem wireEval_size_le (f : WireExpr) (j : ℕ) :
   have h := StackBounds.headD_size_le wEvalCmdOk (wEvalStep (wireToFlat f)) 2 _ _
     (show wEvalCmdOk 0 j.size (.eval 0 j) from ⟨le_rfl, le_rfl⟩)
     (wEvalStep_ok (wireToFlat f)) (3 * (wireToFlat f).length)
-  have hlen := list_length_le_encList eWireTok (wireToFlat f)
+  have hlen := length_le_length_encList eWireTok (wireToFlat f)
   dsimp only [eWireExpr, Function.Embedding.coeFn_mk]
   exact h.trans (by gcongr)
 
@@ -2590,7 +2533,7 @@ theorem wireRangeBound_size_le (f : WireExpr) (n : ℕ) :
     (f.rangeBound n).size ≤ n.size + 3 * (eWireExpr f).length * ((eWireExpr f).length + 6) := by
   rw [← wRangeRun_eq (wireToFlat f) 0 f (fun k _ => by simp) le_rfl n]
   have h := wRangeRun_size_le (wireToFlat f) 0 n
-  have hlen := list_length_le_encList eWireTok (wireToFlat f)
+  have hlen := length_le_length_encList eWireTok (wireToFlat f)
   dsimp only [eWireExpr, Function.Embedding.coeFn_mk]
   exact h.trans (by gcongr)
 
@@ -2613,7 +2556,7 @@ theorem wireInputImage_endpoints_le (f : WireExpr) (m lo hi : ℕ) :
       split_ifs <;> first
       | exact ⟨by simp only [Nat.size_zero]; omega, by omega⟩
       | (have := (size_div_le (lo - (b + loE.rangeBound R)) a).trans (size_sub_le lo _)
-         have := size_mul_le ((lo - (b + loE.rangeBound R)) / a) R
+         have := Nat.size_mul_le ((lo - (b + loE.rangeBound R)) / a) R
          have htb := wireTokBits_mem_le (toks := wireToFlat (WireExpr.digits R (.affine a b) loE))
            (t := .digits R (wireToFlat (.affine a b)).length) (by simp [wireToFlat])
          simp only [wireTokBits] at htb
@@ -2646,7 +2589,7 @@ theorem wireCandsBounded_ok (f : WireExpr) (cap y n : ℕ) :
     ∀ v ∈ wireCandsBounded f cap y n,
       v.size ≤ y.size + 4 * (eWireExpr f).length * (cap + 1) * My := by
   obtain ⟨hcap, hmem⟩ := wCandRun_spec.2 (wireToFlat f) 0 cap y n
-  have hlen := list_length_le_encList eWireTok (wireToFlat f)
+  have hlen := length_le_length_encList eWireTok (wireToFlat f)
   have hsteps := Nat.mul_le_mul_right (cap + 1) (Nat.mul_le_mul_left 4 hlen)
   exact ⟨hcap, fun v hv => (hmem v hv).trans
     (Nat.add_le_add_left (Nat.mul_le_mul_right _ hsteps) _)⟩

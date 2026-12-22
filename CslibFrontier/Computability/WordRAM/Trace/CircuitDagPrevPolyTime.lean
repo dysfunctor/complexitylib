@@ -1293,7 +1293,7 @@ private theorem predFrameOk_mono {S₁ S₂ U B₁ B₂ : ℕ}
 private theorem length_encPredSteps_le {S U B : ℕ} {steps : List PredStep}
     (hlen : steps.length ≤ S) (hall : ∀ st ∈ steps, predStepOk U B st) :
     2 * (encList ePredStep steps).length ≤ 8 * S * (U + B + 5) := by
-  have h := length_encList_le_of_forall ePredStep steps (2 * U + 2 * B + 8)
+  have h := length_encList_le ePredStep steps (b := 2 * U + 2 * B + 8)
     (fun x hx => length_ePredStep_le (hall x hx))
   have bound : (encList ePredStep steps).length ≤ S * (4 * (U + B + 5)) :=
     h.trans (Nat.mul_le_mul hlen (by omega))
@@ -1544,7 +1544,7 @@ private theorem predMachineStep_ok
             predStateOk L0 (s + 1) U B (.unwind (.hit (off + j)) tl) := by
           refine ⟨?_, htlLen, htlOk⟩
           dsimp only
-          have := size_add_le_max off j
+          have := Nat.size_add_le_max off j
           omega
         cases fr with
         | shift off => exact shifted off top
@@ -1570,7 +1570,7 @@ private theorem predMachineStep_ok
           have hle : (qMax - 1 + 1) * Ac ≤ qMax * Ac + Ac := by
             rw [← Nat.succ_mul]
             exact Nat.mul_le_mul_right _ (Nat.succ_le_succ (Nat.sub_le _ _))
-          have := size_add_le_max (qMax * Ac) Ac
+          have := Nat.size_add_le_max (qMax * Ac) Ac
           exact (Nat.size_le_size (hlt.le.trans hle)).trans (by omega)
   | desc fuel i steps target lo hi k frs =>
     rcases hok with ⟨hfl, hiU, hsl, hstOk, htg, hlo, hhi, hk, hfrLen, hfrs⟩
@@ -1692,9 +1692,9 @@ private theorem predMachineStep_ok
                     (size_min_le_left (qHi - 1) _).trans
                       ((size_sub_le qHi 1).trans (size_min_le_left m _))
                   have hqMaxNSz : (qMax * n).size ≤ B + 2 * (s + 1) := by
-                    have := size_mul_le qMax n; omega
+                    have := Nat.size_mul_le qMax n; omega
                   have hqMaxAcSz : (qMax * Ac).size ≤ B + 2 * (s + 1) := by
-                    have := size_mul_le qMax Ac
+                    have := Nat.size_mul_le qMax Ac
                     have hAcLen : Ac.size ≤ (eDagCache K).length :=
                       size_dagCache_arity_le K c
                     omega
@@ -1722,8 +1722,8 @@ private theorem length_ePredState_le {L0 s U B : ℕ} {st : PredState}
       (encList ePredFrame frs).length ≤
         s * (40 * U + 128 * (B + 2 * s) + 16 * (L0 + s) * (U + (B + 2 * s) + 5) + 82) := by
     intro frs hlen hall
-    have h1 := length_encList_le_of_forall ePredFrame frs
-      (20 * U + 64 * (B + 2 * s) + 8 * (L0 + s) * (U + (B + 2 * s) + 5) + 40)
+    have h1 := length_encList_le ePredFrame frs
+      (b := 20 * U + 64 * (B + 2 * s) + 8 * (L0 + s) * (U + (B + 2 * s) + 5) + 40)
       (fun x hx => length_ePredFrame_le (hall x hx))
     refine h1.trans (Nat.mul_le_mul hlen ?_)
     ring_nf

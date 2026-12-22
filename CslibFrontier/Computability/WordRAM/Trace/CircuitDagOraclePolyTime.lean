@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagBuildPolyTime
 import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagQueryPolyTime
 import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagPrevPolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -1173,7 +1174,7 @@ private theorem argPrevStep_balCall_polyTime :
     | apply nat_cases_unary_polyTime | apply option_cases_polyTime (encA := eAugNode)
     | apply augNode_cases_polyTime | apply ite_decide | apply list_cases_polyTime (encA := encNat)
     | apply decide_and_polyTime | apply tsNotAnyInRange_polyTime | apply binary_eq'
-    | apply append' | apply balOutPreList_polyTime | apply eArgPrevState_call_polyTime
+    | apply listAppend' | apply balOutPreList_polyTime | apply eArgPrevState_call_polyTime
     | apply eArgPrevState_ret_polyTime | apply cons' | apply eArgPrevCont_balOpList_polyTime
     | apply eArgPrevCont_shift_polyTime)
   all_goals first
@@ -1277,7 +1278,7 @@ private theorem ResultBound.length {B : ℕ} {r : PrevResult} (hr : ResultBound 
 private theorem length_argList_le {xs : List ℕ} {M B : ℕ} (r : ℕ) (hl : xs.length ≤ M)
     (hall : ∀ x ∈ xs, x.size ≤ B) :
     r * (encList encNat xs).length ≤ 2 * r * M * (B + 1) := by
-  have h := length_encList_le_of_forall encNat xs B (fun x hx => by
+  have h := length_encList_le encNat xs (b := B) (fun x hx => by
     simpa only [length_encNat_eq_size] using hall x hx)
   have bound : (encList encNat xs).length ≤ M * (2 * (B + 1)) :=
     h.trans (Nat.mul_le_mul hl (by omega))
@@ -1366,11 +1367,11 @@ private theorem size_dagBal_le {D : AugDag} {K : DagCache} {balNode n op unit m 
       (hz : z.size ≤ (eDagCache K).length) :
       (x - y + (len - 1) * z).size ≤ lo.size + len.size +
         ((encList eAugNode D.nodes).length + (eDagCache K).length + 20) := by
-    have := size_add_le_max lo len
+    have := Nat.size_add_le_max lo len
     have := size_sub_le x y
     have := size_sub_le len 1
-    have := size_mul_le (len - 1) z
-    have := size_add_le_max (x - y) ((len - 1) * z)
+    have := Nat.size_mul_le (len - 1) z
+    have := Nat.size_add_le_max (x - y) ((len - 1) * z)
     omega
   refine ⟨total _ hsums.1 (size_dagCache_size_le K op), ?_,
     total _ hsums.2.2 (size_dagCache_arity_le K op)⟩
@@ -1379,7 +1380,7 @@ private theorem size_dagBal_le {D : AugDag} {K : DagCache} {balNode n op unit m 
   split_ifs
   · have := size_sub_le (fam.outputSum (lo + 1)) (fam.outputSum lo)
     have := (size_augFamily_sums_le fam (lo + 1)).2.1
-    have := size_add_le_max lo 1
+    have := Nat.size_add_le_max lo 1
     have := Nat.size_one
     omega
   · have := size_dagCache_outputCount_le K op
@@ -1410,7 +1411,7 @@ private theorem argStateOk.ret_step {val : PrevResult} {rem : ℕ} {ks : List Ar
       refine ⟨?_, hrem, rest.next⟩
       cases v with
       | hit j =>
-        refine (size_add_le_max off j).trans ?_
+        refine (Nat.size_add_le_max off j).trans ?_
         rw [Nat.mul_succ, ← Nat.add_assoc]
         exact Nat.succ_le_succ (max_le hoff (Nat.le_succ_of_le hv))
       | miss | unknown => trivial
@@ -1454,7 +1455,7 @@ private theorem argStateOk.ret_step {val : PrevResult} {rem : ℕ} {ks : List Ar
           (Nat.le_succ _).trans hosLen,
           fun o ho => (hosSz o (List.mem_cons_of_mem _ ho)).trans grow⟩
       | nil =>
-        refine resume hacc' ((size_add_le_max aL aR).trans
+        refine resume hacc' ((Nat.size_add_le_max aL aR).trans
           (Nat.succ_le_succ (max_le haLSz haRSz))) ?_
         have hL : (lo + len / 2).size ≤ U :=
           (Nat.size_le_size (Nat.add_le_add_left (Nat.div_le_self _ _) _)).trans hloLenU
@@ -1575,7 +1576,7 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
             · exact shifted hc ((size_mod_le w n).trans hw) (min_le_right _ _) hlim
             · exact miss
             · exact miss
-            · have := size_add_le_max n ((w - m * n) % K.size c)
+            · have := Nat.size_add_le_max n ((w - m * n) % K.size c)
               have := (size_mod_le (w - m * n) (K.size c)).trans (size_sub_le w (m * n))
               exact shifted hc (by omega) (min_le_right _ _) (not_or.mp hgate).2
           | pi n m fam =>
@@ -1610,7 +1611,7 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
             split
             · split
               · exact miss
-              · have := size_add_le_max (K.outputCount c) (w - (n + K.size c))
+              · have := Nat.size_add_le_max (K.outputCount c) (w - (n + K.size c))
                 have := size_sub_le w (n + K.size c)
                 exact shifted hdU (by omega) le_rfl (by assumption)
             · split
@@ -1640,10 +1641,10 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
                       have hmaxOut : (K.outputs.foldl max 0).size ≤ (eDagCache K).length := by
                         refine (size_foldl_max_le K.outputs).trans ?_
                         enc_len [eDagCache_apply]
-                      have hmul := size_mul_le f (K.outputs.foldl max 0)
+                      have hmul := Nat.size_mul_le f (K.outputs.foldl max 0)
                       have hfSz := (Nat.size_le_self f).trans fuelBound
-                      have hadd1 := size_add_le_max (dagWireCap D K) w
-                      have hadd2 := size_add_le_max (dagWireCap D K + w)
+                      have hadd1 := Nat.size_add_le_max (dagWireCap D K) w
+                      have hadd2 := Nat.size_add_le_max (dagWireCap D K + w)
                         (f * K.outputs.foldl max 0)
                       omega
                     have hallSz : ∀ o ∈ o0 :: os', o.size ≤ B + 2 * (s + 1) := fun o ho =>
@@ -1740,7 +1741,7 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
               obtain ⟨_, hoRSz, haRSz⟩ := halfBound (lo + mid) lenR (by omega)
               have sum {x y : ℕ} (hx : x.size ≤ B + 2 * s) (hy : y.size ≤ B + 2 * s) :
                   (x + y).size ≤ B + 2 * s + 1 :=
-                (size_add_le_max x y).trans (Nat.succ_le_succ (max_le hx hy))
+                (Nat.size_add_le_max x y).trans (Nat.succ_le_succ (max_le hx hy))
               have addOne : B + 2 * s + 1 ≤ B + 2 * (s + 1) := by omega
               have haLRSz : (aL + aR).size ≤ B + 2 * (s + 1) :=
                 (sum haLSz haRSz).trans addOne
@@ -1791,7 +1792,7 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
                 · exact miss
                 · have hu := (size_sub_le w (n + sL + sR)).trans hwSz
                   have hw' : (oL + oR + (w - (n + sL + sR))).size ≤ B + 2 * (s + 1) := by
-                    refine (size_add_le_max _ _).trans ?_
+                    refine (Nat.size_add_le_max _ _).trans ?_
                     rw [Nat.mul_succ, ← Nat.add_assoc]
                     exact Nat.succ_le_succ (max_le (sum hoLSz hoRSz) (Nat.le_succ_of_le hu))
                   exact ⟨hfU, remBound, hopU, hw', (size_sub_le k _).trans hk, stack.push haLRSz⟩
@@ -1825,8 +1826,8 @@ private theorem length_eArgPrevState_le {s U B cap : ℕ} {st : ArgPrevState}
       (encList eArgPrevCont ks).length ≤
         s * (128 * U + 128 * (B + 2 * s) + 16 * U * (B + 2 * s + 1) +
           32 * cap * (B + 2 * s + 1) + 162) := by
-    have h1 := length_encList_le_of_forall eArgPrevCont ks
-      (64 * U + 64 * (B + 2 * s) + 8 * U * (B + 2 * s + 1) + 16 * cap * (B + 2 * s + 1) + 80)
+    have h1 := length_encList_le eArgPrevCont ks
+      (b := 64 * U + 64 * (B + 2 * s) + 8 * U * (B + 2 * s + 1) + 16 * cap * (B + 2 * s + 1) + 80)
       (fun k0 hk0 => length_eArgPrevCont_le (h.frame k0 hk0))
     exact h1.trans (Nat.mul_le_mul h.depth (by ring_nf; omega))
   cases st <;> dsimp only [argStateOk] at hok
@@ -2157,7 +2158,7 @@ private theorem gateWireBind_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (ha : ComputableInPolyTime a encIn encNat) :
     ComputableInPolyTime (fun x => (g x).bind fun y => y.2[a x]?) encIn (encOption encNat) :=
   (optionElimPair hg (const (encOut := encOption encNat) none)
-    (listGetElem?_binary (snd' (snd encIn encGate)) (ha.comp (fst encIn encGate)))).of_enc_eq
+    (listGetElem?_binary_with (snd' (snd encIn encGate)) (ha.comp (fst encIn encGate)))).of_enc_eq
     fun x => by cases g x <;> rfl
 
 theorem pairWordsBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}

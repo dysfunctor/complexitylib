@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagQueryPolyTime
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmentedDensity
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
@@ -441,9 +444,9 @@ private theorem outputPositions_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun x => (List.range (outs x).length).filter fun i => (outs x)[i]? == some (w x))
       encIn (encList encNat) :=
   filterWithInput (test := fun x i => (outs x)[i]? == some (w x))
-    (listRange_unary ((length_list encNat).comp houts))
+    (range_binary' ((length_list encNat).comp houts))
     (optionNat_beq_some_polyTime
-      (listGetElem?_binary (houts.comp (fst encIn encNat)) (snd encIn encNat))
+      (listGetElem?_binary_with (houts.comp (fst encIn encNat)) (snd encIn encNat))
       (hw.comp (fst encIn encNat)))
 
 @[local fun_prop]
@@ -467,7 +470,7 @@ private theorem shiftedOutputPositions_polyTime {γ : Type} {encIn : γ ↪ List
         (outs x)[r]?.map (Circuit.shiftCodeWire (n x) (off x)) == some (w x))
       encIn (encList encNat) := by
   have hshift := mapWithInput (f := fun x o => Circuit.shiftCodeWire (n x) (off x) o)
-    houts (shiftCodeWire_polyTime (hn.comp (fst encIn encNat))
+    houts (Circuit.computableInPolyTime_shiftCodeWire (hn.comp (fst encIn encNat))
       (hoff.comp (fst encIn encNat)) (snd encIn encNat))
   exact (outputPositions_polyTime hshift hw).of_enc_eq fun x => by
     simp only [List.length_map, List.getElem?_map]
@@ -513,7 +516,7 @@ private theorem balancedPreimages_polyTime {γ : Type} {encIn : γ ↪ List Bool
           decide (o < outs x) &&
             (outDescBounded (D x) (K x) (outSteps x) (fuel x) (i x) o == some (some (w x))))
       encIn (encList encNat) := by
-  refine filterWithInput (listRange_unary hcap) ?_
+  refine filterWithInput (range_binary' hcap) ?_
   poly_fields ⟨hx, ho⟩ from encProd encIn encNat
   exact bool_and' (binary_lt' ho (houts.comp hx))
     (optionOptionNat_beq_some_some_polyTime
@@ -523,7 +526,7 @@ private theorem balancedPreimages_polyTime {γ : Type} {encIn : γ ↪ List Bool
 
 attribute [local fun_prop]
   binary_eq' binary_lt' binary_le' binary_add' binary_sub' binary_mul' binary_div' binary_mod'
-  unary_add' unary_sub' bool_and' list_getD_false_polyTime append'
+  unary_add' unary_sub' bool_and' list_getD_false_polyTime
   sum_inl_polyTime sum_inr_polyTime option_some_polyTime
   encCode_fst_polyTime encCode_snd_polyTime
   dagCodeFamily_member_polyTime memberSizeSum_polyTime memberOutputSum_polyTime
@@ -531,7 +534,7 @@ attribute [local fun_prop]
   dagCache_size_polyTime dagCache_outputCount_polyTime
   augDag_nodes_polyTime augNode_inputs_polyTime
   wirePreimagesBounded_polyTime substPreimagesBounded_polyTime
-  augFamily_inputMembersBounded_polyTime listDedup_polyTime
+  augFamily_inputMembersBounded_polyTime
   decide_and_polyTime decide_or_polyTime decide_eq_binary_polyTime
   ePreCont_mapAdd_polyTime ePreCont_appSecond_polyTime ePreCont_appJoin_polyTime
   ePreCont_compCollect_polyTime ePreCont_compNext_polyTime
@@ -610,7 +613,7 @@ private def preContOk (U B C : ℕ) : PreCont → Prop
 
 private theorem length_preList_le {xs : List ℕ} {M B : ℕ} (hl : xs.length ≤ M)
     (hm : ∀ v ∈ xs, v.size ≤ B) : (encList encNat xs).length ≤ M * (2 * B + 1) := by
-  have h := length_encList_le_of_forall encNat xs B (fun v hv => by
+  have h := length_encList_le encNat xs (b := B) (fun v hv => by
     simpa only [length_encNat_eq_size] using hm v hv)
   exact h.trans (Nat.mul_le_mul_right _ hl)
 
@@ -760,7 +763,7 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
               dsimp only at hfields ⊢
               have hoc := size_dagCache_outputCount_le K c
               have hmulB : ∀ u ≤ w, (u * K.outputCount c).size ≤ B := fun u hu => by
-                have := size_mul_le u (K.outputCount c)
+                have := Nat.size_mul_le u (K.outputCount c)
                 have := (Nat.size_le_size hu).trans hwS
                 omega
               split_ifs with h1 h2 h4
@@ -787,7 +790,7 @@ private theorem length_ePreState_le {L U B C : ℕ} {st : PreState} (hok : preSt
   have stack {ks : List PreCont} (hl : ks.length ≤ L) (hm : ∀ k ∈ ks, preContOk U B C k) :
       (encList ePreCont ks).length ≤
         L * (20 * U + 20 * B + 4 * (C * C + C) * (2 * B + 1) + 57) := by
-    have h := length_encList_le_of_forall ePreCont ks _ (fun k hk => length_ePreCont_le (hm k hk))
+    have h := length_encList_le ePreCont ks (fun k hk => length_ePreCont_le (hm k hk))
     exact h.trans (Nat.mul_le_mul hl (le_of_eq (by ring)))
   rcases st with ⟨f, i, w, ks⟩ | ⟨_ | xs, ks⟩ | _ <;>
     simp only [preStateOk, ePreState_apply, ePreState_toSum, encSum_inl, encSum_inr,

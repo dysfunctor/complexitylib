@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagBuildPolyTime
 import all CslibFrontier.Computability.WordRAM.Trace.BroadcastSourceCode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
@@ -37,15 +38,6 @@ open Circuits Circuits.Boolean
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 open Cslib.WordRAM.RegisterTrace.Compiler
 open Circuit (argSlots shiftCodeWire length_balancedCode balancedCode_eq_balancedFold)
-
-/-- Read the block containing a slot, output or gate by the same prefix-sum search. -/
-private theorem lookup_eq_locate {α : Type*} (pref : ℕ → ℕ) (k i : ℕ)
-    (read : ℕ → ℕ → Option α) :
-    DagCodeFamily.lookup pref k i read =
-      if i < pref k then
-        let j := locateBlock pref k i
-        read j (i - pref j)
-      else none := rfl
 
 /-- A sum over a range splits at any point into a prefix and an interval. -/
 private theorem dag_sum_range_add (f : ℕ → ℕ) (lo len : ℕ) :
@@ -125,27 +117,6 @@ theorem dagBalArity_polyTime {aop : γ → ℕ} {fam : γ → AugFamily} {lo len
       (augFamily_aritySum_polyTime hfam hlo))
     (binary_mul' (binary_sub' hlen (const 1)) haop)
 
-theorem shiftCodeWire_polyTime {n off w : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hoff : ComputableInPolyTime off encIn encNat)
-    (hw : ComputableInPolyTime w encIn encNat) :
-    ComputableInPolyTime (fun x => Circuit.shiftCodeWire (n x) (off x) (w x)) encIn encNat := by
-  unfold Circuit.shiftCodeWire
-  exact ite_decide (binary_lt' hw hn) hw (binary_add' hw hoff)
-
-theorem replicateWire_polyTime {n sc k q w : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hsc : ComputableInPolyTime sc encIn encNat)
-    (hk : ComputableInPolyTime k encIn encNat)
-    (hq : ComputableInPolyTime q encIn encNat)
-    (hw : ComputableInPolyTime w encIn encNat) :
-    ComputableInPolyTime (fun x => Circuit.replicateWire (n x) (sc x) (k x) (q x) (w x))
-      encIn encNat := by
-  unfold Circuit.replicateWire
-  exact ite_decide (binary_lt' hw hn)
-    (binary_add' (binary_mul' hq hn) hw)
-    (binary_add' (binary_add' (binary_mul' hk hn) (binary_mul' hq hsc)) (binary_sub' hw hn))
-
 private theorem dagSlotShift_apply (s g a : ℕ) : dagSlotShift s (g, a) = (g + s, a) := rfl
 
 theorem dagSlotShift_polyTime {off : γ → ℕ} {p : γ → ℕ × ℕ}
@@ -169,7 +140,7 @@ private theorem shiftedSlot_polyTime
     (hoff : ComputableInPolyTime off encIn encNat) :
     ComputableInPolyTime (fun x => ((argSlots (cd x).1)[k x]?).map (dagSlotShift (off x)))
       encIn (encOption (encProd encNat encNat)) :=
-  optionMapPair (listGetElem?_binary (argSlots_polyTime (fst' hcd)) hk)
+  optionMapPair (listGetElem?_binary_with (argSlots_polyTime (fst' hcd)) hk)
     (dagSlotShift_polyTime (hoff.comp (fst encIn (encProd encNat encNat)))
       (snd encIn (encProd encNat encNat)))
 
@@ -201,11 +172,6 @@ theorem listMax_binary {l : γ → List ℕ}
   foldlChoice_polyTime (step := max) hl (const 0) (binary_max' (fst _ _) (snd _ _))
     max_choice
 
-theorem listRange_unary {n : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encUnary) :
-    ComputableInPolyTime (fun x => List.range (n x)) encIn (encList encNat) :=
-  range_binary' hn
-
 end BasicHelpers
 
 attribute [local fun_prop]
@@ -213,7 +179,7 @@ attribute [local fun_prop]
   unary_add' unary_sub'
   dagCache_size_polyTime dagCache_outputCount_polyTime dagCache_arity_polyTime
   dagBalFuel_polyTime dagBalSize_polyTime dagBalOutputs_polyTime dagBalArity_polyTime
-  shiftCodeWire_polyTime replicateWire_polyTime dagSlotShift_polyTime shiftedSlot_polyTime
+  dagSlotShift_polyTime shiftedSlot_polyTime
   augFamily_memberCode_polyTime augFamily_aritySum_polyTime
   augFamily_sizeSum_polyTime augFamily_outputSum_polyTime
   augDag_nodes_polyTime wireExpr_eval_polyTime substExpr_eval_polyTime
@@ -334,7 +300,7 @@ private theorem option_map_shiftCodeWire_polyTime {γ : Type} {encIn : γ ↪ Li
     (hoff : ComputableInPolyTime off encIn encNat) :
     ComputableInPolyTime (fun x => (o x).map (Circuit.shiftCodeWire (n x) (off x)))
       encIn (encOption encNat) :=
-  optionMapPair ho (shiftCodeWire_polyTime (hn.comp (fst encIn encNat))
+  optionMapPair ho (Circuit.computableInPolyTime_shiftCodeWire (hn.comp (fst encIn encNat))
     (hoff.comp (fst encIn encNat)) (snd encIn encNat))
 
 @[local fun_prop]
@@ -359,7 +325,7 @@ theorem list_getElem?_binary_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hl : ComputableInPolyTime l encIn (encList encNat))
     (hi : ComputableInPolyTime i encIn encNat) :
     ComputableInPolyTime (fun x => (l x)[i x]?) encIn (encOption encNat) :=
-  listGetElem?_binary hl hi
+  listGetElem?_binary_with hl hi
 
 @[local fun_prop]
 private theorem list_getElem?_binary_gate_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -367,7 +333,7 @@ private theorem list_getElem?_binary_gate_polyTime {γ : Type} {encIn : γ ↪ L
     (hl : ComputableInPolyTime l encIn (encList encGate))
     (hi : ComputableInPolyTime i encIn encNat) :
     ComputableInPolyTime (fun x => (l x)[i x]?) encIn (encOption encGate) :=
-  listGetElem?_binary hl hi
+  listGetElem?_binary_with hl hi
 
 local macro "dag_poly_core" : tactic =>
   `(tactic| (first
@@ -453,8 +419,8 @@ private theorem size_dagBalSize_le (sop : ℕ) (fam : AugFamily) (lo len : ℕ) 
   have hfam := size_memberSizeSum_le fam (lo + len)
   have hsub := Nat.size_le_size (Nat.sub_le (memberSizeSum fam (lo + len)) (memberSizeSum fam lo))
   have hlen := Nat.size_le_size (Nat.sub_le len 1)
-  have hmul := size_mul_le (len - 1) sop
-  have hadd := size_add_le_max (memberSizeSum fam (lo + len) - memberSizeSum fam lo)
+  have hmul := Nat.size_mul_le (len - 1) sop
+  have hadd := Nat.size_add_le_max (memberSizeSum fam (lo + len) - memberSizeSum fam lo)
     ((len - 1) * sop)
   omega
 
@@ -507,8 +473,8 @@ private theorem member_argSlot_size {fam : AugFamily} {t g a : ℕ}
     g.size ≤ (eAugFamily fam).length + 10 ∧ a.size ≤ (eAugFamily fam).length + 10 := by
   have bound {j : ℕ} (hj : j ≤ (eAugFamily fam).length * 20 + 20) :
       j.size ≤ (eAugFamily fam).length + 10 := by
-    have := (Nat.size_le_size hj).trans (size_add_le_max _ 20)
-    have := size_mul_le (eAugFamily fam).length 20
+    have := (Nat.size_le_size hj).trans (Nat.size_add_le_max _ 20)
+    have := Nat.size_mul_le (eAugFamily fam).length 20
     have := Nat.size_le_self (eAugFamily fam).length
     have : (20 : ℕ).size = 5 := by decide
     omega
@@ -536,7 +502,7 @@ private theorem argResultBound.shifted {G A : ℕ} (xs : List (ℕ × ℕ)) (j o
     rcases ga with ⟨g, a⟩
     simp only [Option.map_some, dagSlotShift_apply, argResultBound]
     obtain ⟨hg, ha⟩ := mem g a (List.mem_of_getElem? hslot)
-    exact ⟨(size_add_le_max g off).trans (max_lt hg hoff), ha⟩
+    exact ⟨(Nat.size_add_le_max g off).trans (max_lt hg hoff), ha⟩
 
 -- One invariant controls the encoding during the loop and the size of its
 -- final result. Only the accumulated gate offset can grow between steps.
@@ -579,13 +545,13 @@ private theorem balArgBound.step {fam : AugFamily} {sop lo len i gOff s : ℕ}
       omega
     · exact ⟨by omega, by omega, hi', by omega⟩
     · have := hsz lo' (len' / 2) (by omega) (by omega)
-      have := size_add_le_max gOff' (dagBalSize sop fam lo' (len' / 2))
+      have := Nat.size_add_le_max gOff' (dagBalSize sop fam lo' (len' / 2))
       exact ⟨by omega, by omega, by omega, by omega⟩
     · have := hsz lo' (len' / 2) (by omega) (by omega)
       have := hsz (lo' + len' / 2) (len' - len' / 2) (by omega) (by omega)
-      have := size_add_le_max (dagBalSize sop fam lo' (len' / 2))
+      have := Nat.size_add_le_max (dagBalSize sop fam lo' (len' / 2))
         (dagBalSize sop fam (lo' + len' / 2) (len' - len' / 2))
-      have := size_add_le_max gOff'
+      have := Nat.size_add_le_max gOff'
         (dagBalSize sop fam lo' (len' / 2) +
           dagBalSize sop fam (lo' + len' / 2) (len' - len' / 2))
       exact ⟨by omega, by omega⟩
@@ -724,7 +690,7 @@ private theorem argDesc_eq_iterate (D : AugDag) (K : DagCache) :
         · simp [argDescStep_inr, argStateExtract]
       | pi _ m fam =>
         dsimp only
-        simp only [DagCodeFamily.argAt, lookup_eq_locate]
+        simp only [DagCodeFamily.argAt, DagCodeFamily.lookup]
         split_ifs with h
         · rw [argDescStep_inr, Option.map_map, ← dagSlotShift, dagSlotShift_comp]
           rfl
@@ -871,7 +837,7 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
             split_ifs
             · exact ⟨hMax (by omega), hk', hg⟩
             · have := size_dagCache_size_le (K x) c
-              have := size_add_le_max gOff' ((K x).size c)
+              have := Nat.size_add_le_max gOff' ((K x).size c)
               dsimp only [N] at hsbGe ⊢
               exact ⟨hMax (by omega), by omega, by omega⟩
           | replicate n m c =>
@@ -879,8 +845,8 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
             split_ifs with hrep
             · have := size_dagCache_size_le (K x) c
               have := (size_div_le k' ((K x).arity c)).trans (Nat.size_le_size hk')
-              have := size_mul_le (k' / (K x).arity c) ((K x).size c)
-              have := size_add_le_max gOff' (k' / (K x).arity c * (K x).size c)
+              have := Nat.size_mul_le (k' / (K x).arity c) ((K x).size c)
+              have := Nat.size_add_le_max gOff' (k' / (K x).arity c * (K x).size c)
               dsimp only [N] at hsbGe ⊢
               exact ⟨hMax (by omega), (Nat.mod_le _ _).trans hk', by omega⟩
             · trivial
@@ -894,7 +860,7 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
                   (max_le (Nat.zero_le _) (Nat.sub_le ..))
               have := Nat.size_le_size htle
               have := size_memberSizeSum_le fam t
-              have := size_add_le_max gOff' (memberSizeSum fam t)
+              have := Nat.size_add_le_max gOff' (memberSizeSum fam t)
               exact argResultBound.shifted _ (k' - memberAritySum fam t)
                 (gOff' + memberSizeSum fam t) (by dsimp only [N] at hsbGe ⊢; omega)
                 (member fam t (by dsimp only [N]; omega))
@@ -923,9 +889,9 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
             dsimp only
             split_ifs with hpr
             · have := (Nat.size_le_size (show 2 * (k' / 4) + 1 + k' % 4 / 2 ≤ k x + 1 by
-                omega)).trans (size_add_le_max (k x) 1)
+                omega)).trans (Nat.size_add_le_max (k x) 1)
               rw [Nat.size_one] at this
-              have := size_add_le_max gOff' (2 * (k' / 4) + 1 + k' % 4 / 2)
+              have := Nat.size_add_le_max gOff' (2 * (k' / 4) + 1 + k' % 4 / 2)
               have : (k' % 4 % 2).size ≤ 1 := Nat.size_le.2 (by omega)
               exact ⟨by omega, by omega⟩
             · trivial)
@@ -1722,7 +1688,7 @@ theorem outRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
       split <;> rfl
     | pi n k fam =>
       refine OutReturns.done hOutLt (by rw [hSteps]; exact le_rfl) ?_
-      simp only [Dag.outDesc, DagCodeFamily.outAt, lookup_eq_locate, outRunStep,
+      simp only [Dag.outDesc, DagCodeFamily.outAt, DagCodeFamily.lookup, outRunStep,
         Function.comp_apply, ho, hx, ↓reduceIte]
       split <;> rfl
     | append n c d =>
@@ -2115,7 +2081,7 @@ private theorem outContOk_of_enc (k : OutCont) :
     simp only [outContOk, eOutCont_apply, eOutCont_toSum, encSum_inl, encSum_inr,
       List.length_cons, length_encProd, length_encNat_eq_size, encUnary_apply,
       List.length_replicate]
-  case' bal f bn bf lo len => have := size_add_le_max lo len
+  case' bal f bn bf lo len => have := Nat.size_add_le_max lo len
   all_goals omega
 
 private theorem outStateOk_of_enc {U B : ℕ} (st : OutState)
@@ -2123,7 +2089,7 @@ private theorem outStateOk_of_enc {U B : ℕ} (st : OutState)
     outStateOk (eOutState st).length U B st := by
   have stack (ks : List OutCont) {L : ℕ} (hl : (encList eOutCont ks).length ≤ L)
       (hu : L ≤ U) (hb : L + 1 ≤ B) : ks.length ≤ L ∧ ∀ k ∈ ks, outContOk U B k := by
-    refine ⟨(list_length_le_encList eOutCont ks).trans hl, fun k hk => ?_⟩
+    refine ⟨(length_le_length_encList eOutCont ks).trans hl, fun k hk => ?_⟩
     have hkl := (length_le_encList_of_mem eOutCont hk).trans hl
     exact outContOk_mono (hkl.trans hu) (by omega) (outContOk_of_enc k)
   cases st with
@@ -2143,7 +2109,7 @@ private theorem outStateOk_of_enc {U B : ℕ} (st : OutState)
 private theorem length_outConts_le {ks : List OutCont} {L U B : ℕ}
     (hlen : ks.length ≤ L) (hmem : ∀ k ∈ ks, outContOk U B k) :
     (encList eOutCont ks).length ≤ L * (20 * U + 40 * B + 41) := by
-  have h := length_encList_le_of_forall eOutCont ks (10 * U + 20 * B + 20)
+  have h := length_encList_le eOutCont ks (b := 10 * U + 20 * B + 20)
     (fun k hk => length_eOutCont_le (hmem k hk))
   exact h.trans (Nat.mul_le_mul hlen (by omega))
 
@@ -2623,11 +2589,11 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
         refine GateDescResult.returned hD hB hK hi hInpSizeCap
           (Circuit.shiftCodeWire n (memberSizeSum fam t)) ?_ fun _ _ w _ hw =>
             ⟨1, by rw [hSteps]; exact le_rfl, by simp [outRunStep, outRetWire, hw, t]⟩
-        simp only [Dag.gateDesc, gateLeafLookup, hx, DagCodeFamily.gateAt, lookup_eq_locate,
+        simp only [Dag.gateDesc, gateLeafLookup, hx, DagCodeFamily.gateAt, DagCodeFamily.lookup,
           hpi, ↓reduceIte, t]
         rfl
       · simp only [gateDescStep, hx, hpi, ↓reduceIte, gateDescStep_inr, Dag.gateDesc,
-          DagCodeFamily.gateAt, lookup_eq_locate]
+          DagCodeFamily.gateAt, DagCodeFamily.lookup]
     | append n c d =>
       by_cases hgc : g < K.size c
       · simp only [gateDescStep, hx, hgc, ↓reduceIte]
@@ -2854,8 +2820,8 @@ private theorem balGateRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (step := fun p st => balGateStep p st) hpar hbf hst0 balGateStep_polyTime
     (fun x s => balGateBound (L0 x + s) (U x) (B x) (B0 x))
     (fun x => by
-      have hadd := size_add_le_max (lo x) (len x)
-      have hksl := list_length_le_encList eOutCont (ks x)
+      have hadd := Nat.size_add_le_max (lo x) (len x)
+      have hksl := length_le_length_encList eOutCont (ks x)
       refine ⟨by dsimp only [U]; omega, by dsimp only [B0]; omega, by dsimp only [B, B0]; omega,
         by dsimp only [L0]; omega, fun k hk => ?_⟩
       have hkl := length_le_encList_of_mem eOutCont hk

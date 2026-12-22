@@ -196,10 +196,6 @@ theorem comparator_matching_code_polyTime (up : Bool) {k width : γ → ℕ}
   congr 1
   refine Fin.lastCases ?_ (fun i => ?_) j <;> simp [routeValuesCircuit.matchingSelector]
 
-theorem switch_code_polyTime {r : γ → ℕ} (hr : ComputableInPolyTime r encIn encUnary) :
-    ComputableInPolyTime (fun x => (compareSwapCircuit.switch (r x)).code) encIn encCode :=
-  bitonicSortTraceCircuit.switch_uniform hr
-
 private theorem formula_const_true_code (m : ℕ) :
     (Formula.const (n := m) true).toCircuit.code = ([(.const true, [])], [m]) := by
   simp [Formula.const, Formula.toCircuit, Circuit.code_comp, Circuit.code_pi,
@@ -235,7 +231,7 @@ theorem dagState_push_polyTime {s : γ → DagState} {nd : γ → AugNode}
     (hnd : ComputableInPolyTime nd encIn eAugNode) :
     ComputableInPolyTime (fun x => (s x).push (nd x)) encIn (encProd eDagState encUnary) :=
   have hns := dagState_nodes_polyTime hs
-  (of_dagState_nodes_polyTime (append' hns (cons' hnd (const [])))).prod
+  (of_dagState_nodes_polyTime (listAppend' hns (cons' hnd (const [])))).prod
     ((length_list eAugNode).comp hns)
 
 theorem augNode_leaf_polyTime {n : γ → ℕ} {cd : γ → RawCode}
@@ -436,7 +432,7 @@ private theorem length_arithmeticWire_le (f : WireExpr) (B : ℕ)
       | .cond R c lo => 2 * R.size + 2 * c.size + lo + 7 ≤ B
       | _ => False) :
     (eWireExpr f).length ≤ (wireToFlat f).length * (2 * B + 1) :=
-  length_encList_le_of_forall eWireTok (wireToFlat f) B fun t ht => by
+  length_encList_le eWireTok (wireToFlat f) (b := B) fun t ht => by
     specialize h t ht
     cases t with
     | affine a b | digits R hi | cond R c lo =>
@@ -462,7 +458,7 @@ private theorem length_eDagState_push (s : DagState) (x : AugNode) :
 private theorem size_mergeTraceSize_le (d : ℕ) : (mergeTraceSize d).size ≤ 2 * d + 2 := by
   have hm := two_mul_mergeTraceSize d
   have hle : mergeTraceSize d ≤ d * 2 ^ d := by omega
-  have h1 := (Nat.size_le_size hle).trans (size_mul_le d (2 ^ d))
+  have h1 := (Nat.size_le_size hle).trans (Nat.size_mul_le d (2 ^ d))
   have h2 : d.size ≤ d := Nat.size_le.2 Nat.lt_two_pow_self
   rw [Nat.size_pow] at h1
   omega
@@ -470,8 +466,8 @@ private theorem size_mergeTraceSize_le (d : ℕ) : (mergeTraceSize d).size ≤ 2
 private theorem size_sortTraceSize_le (d : ℕ) : (sortTraceSize d).size ≤ 3 * d + 4 := by
   have hs := four_mul_sortTraceSize d
   have hle : sortTraceSize d ≤ d * (d + 1) * 2 ^ d := by omega
-  have h1 := (Nat.size_le_size hle).trans (size_mul_le (d * (d + 1)) (2 ^ d))
-  have h2 := size_mul_le d (d + 1)
+  have h1 := (Nat.size_le_size hle).trans (Nat.size_mul_le (d * (d + 1)) (2 ^ d))
+  have h2 := Nat.size_mul_le d (d + 1)
   have hd1 : d.size ≤ d := Nat.size_le.2 Nat.lt_two_pow_self
   have hd2 : (d + 1).size ≤ d + 1 := Nat.size_le.2 Nat.lt_two_pow_self
   rw [Nat.size_pow] at h1
@@ -489,9 +485,9 @@ private theorem traceLevel_sizes (d : ℕ) :
   have hm := size_mergeTraceSize_le d
   have hs := size_sortTraceSize_le d
   have hm' := size_mergeTraceSize_le (d + 1)
-  have h2n := size_add_le_max (arity d) (arity d)
-  have h2m := size_add_le_max (mergeTraceSize d) (mergeTraceSize d)
-  have h2s := size_add_le_max (sortTraceSize d) (sortTraceSize d)
+  have h2n := Nat.size_add_le_max (arity d) (arity d)
+  have h2m := Nat.size_add_le_max (mergeTraceSize d) (mergeTraceSize d)
+  have h2s := Nat.size_add_le_max (sortTraceSize d) (sortTraceSize d)
   dsimp only
   omega
 
@@ -503,17 +499,17 @@ private theorem layer_sizes (n r : ℕ) :
     (n * (r + r)).size ≤ B ∧ (n * (2 + (r + r))).size ≤ B ∧
     (n * 2 + n * r).size ≤ B ∧ (n * 2 + (n + n) * r).size ≤ B := by
   have h2 : (2 : ℕ).size = 2 := by decide
-  have hrr := size_add_le_max r r
-  have h2r := size_add_le_max 2 r
-  have h2rr := size_add_le_max 2 (r + r)
-  have hnn := size_add_le_max n n
-  have hn2 := size_mul_le n 2
-  have hnr := size_mul_le n r
-  have hnnr := size_mul_le (n + n) r
-  have hnrr := size_mul_le n (r + r)
-  have hn2rr := size_mul_le n (2 + (r + r))
-  have hleft := size_add_le_max (n * 2) (n * r)
-  have hright := size_add_le_max (n * 2) ((n + n) * r)
+  have hrr := Nat.size_add_le_max r r
+  have h2r := Nat.size_add_le_max 2 r
+  have h2rr := Nat.size_add_le_max 2 (r + r)
+  have hnn := Nat.size_add_le_max n n
+  have hn2 := Nat.size_mul_le n 2
+  have hnr := Nat.size_mul_le n r
+  have hnnr := Nat.size_mul_le (n + n) r
+  have hnrr := Nat.size_mul_le n (r + r)
+  have hn2rr := Nat.size_mul_le n (2 + (r + r))
+  have hleft := Nat.size_add_le_max (n * 2) (n * r)
+  have hright := Nat.size_add_le_max (n * 2) ((n + n) * r)
   dsimp only
   omega
 
@@ -545,17 +541,17 @@ private theorem routing_sizes (a b n r : ℕ) :
     (a + b).size ≤ a.size + b.size + 1 ∧ (a * 2).size ≤ B ∧
     ((a + b) * 2 + n * r).size ≤ B := by
   have h2 : (2 : ℕ).size = 2 := by decide
-  have ha := size_mul_le a 2
-  have hb := size_mul_le b 2
-  have hab := size_add_le_max a b
-  have hab2 := size_mul_le (a + b) 2
-  have hnr := size_mul_le n r
-  have hnn := size_add_le_max n n
-  have hnnr := size_mul_le (n + n) r
-  have hleft := size_add_le_max (a * 2) (n * r)
-  have hright := size_add_le_max (b * 2) (n * r)
-  have hchain := size_add_le_max ((a + b) * 2) (n * r)
-  have hout := size_add_le_max ((a + b) * 2) ((n + n) * r)
+  have ha := Nat.size_mul_le a 2
+  have hb := Nat.size_mul_le b 2
+  have hab := Nat.size_add_le_max a b
+  have hab2 := Nat.size_mul_le (a + b) 2
+  have hnr := Nat.size_mul_le n r
+  have hnn := Nat.size_add_le_max n n
+  have hnnr := Nat.size_mul_le (n + n) r
+  have hleft := Nat.size_add_le_max (a * 2) (n * r)
+  have hright := Nat.size_add_le_max (b * 2) (n * r)
+  have hchain := Nat.size_add_le_max ((a + b) * 2) (n * r)
+  have hout := Nat.size_add_le_max ((a + b) * 2) ((n + n) * r)
   dsimp only
   omega
 
@@ -572,11 +568,11 @@ private theorem length_buildHalves_enc (s : DagState) (a b n r l rt : ℕ)
   have h2s : (2 : ℕ).size = 2 := by decide
   have h1s : (1 : ℕ).size = 1 := by decide
   obtain ⟨hleft, hright, hnnr, hout, -⟩ := routing_sizes a b n r
-  have ha2 := size_mul_le a 2
-  have hb2 := size_mul_le b 2
-  have hnr := size_mul_le n r
-  have hin := size_add_le_max (a * 2 + n * r) (b * 2 + n * r)
-  have hoff := size_add_le_max (a * 2 + n * r) (b * 2)
+  have ha2 := Nat.size_mul_le a 2
+  have hb2 := Nat.size_mul_le b 2
+  have hnr := Nat.size_mul_le n r
+  have hin := Nat.size_add_le_max (a * 2 + n * r) (b * 2 + n * r)
+  have hoff := Nat.size_add_le_max (a * 2 + n * r) (b * 2)
   have hcE : (eWireExpr (DagSort.collectExpr a b n r)).length ≤ 14 * (12 * B) := by
     refine (length_arithmeticWire_le (DagSort.collectExpr a b n r) (5 * B) ?_).trans ?_ <;>
       simp [DagSort.collectExpr, wireToFlat] <;> omega
@@ -597,8 +593,8 @@ private theorem length_buildChain_enc (s : DagState) (input a b n m r fst snd : 
   simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
   obtain ⟨-, hright, -, -, -, ha2, hout⟩ := routing_sizes a b m r
   have hidE := length_idWire_le
-  have hnr := size_mul_le n r
-  have hin := size_add_le_max (a * 2) (b * 2 + m * r)
+  have hnr := Nat.size_mul_le n r
+  have hin := Nat.size_add_le_max (a * 2) (b * 2 + m * r)
   enc_aug_len
 
 private theorem length_buildUnlayer_enc (s : DagState) (r n sw : ℕ)
@@ -628,11 +624,11 @@ private theorem length_eWireExpr_selectExpr_le (a t r α β : ℕ) :
   set B := a.size + t.size + r.size + α.size + β.size + 15
   have h1s : (1 : ℕ).size = 1 := by decide
   have h2s : (2 : ℕ).size = 2 := by decide
-  have ha2 := size_mul_le a 2
-  have hα2 := size_mul_le α 2
-  have ht2 := size_mul_le t 2
-  have hβr := size_mul_le β r
-  have hsum := size_add_le_max (t * 2) (β * r)
+  have ha2 := Nat.size_mul_le a 2
+  have hα2 := Nat.size_mul_le α 2
+  have ht2 := Nat.size_mul_le t 2
+  have hβr := Nat.size_mul_le β r
+  have hsum := Nat.size_add_le_max (t * 2) (β * r)
   refine (length_arithmeticWire_le (DagSort.selectExpr a t r α β) (3 * B) ?_).trans ?_ <;>
     simp [DagSort.selectExpr, wireToFlat] <;> omega
 
@@ -647,8 +643,8 @@ private theorem length_buildUnhalves_enc (s : DagState) (a b n r l rt : ℕ)
   simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
   obtain ⟨hleft, hright, hnnr, hin, hab, -⟩ := routing_sizes a b n r
   have hidE := length_idWire_le
-  have hnr := size_mul_le n r
-  have hout := size_add_le_max (n * r) (n * r)
+  have hnr := Nat.size_mul_le n r
+  have hout := Nat.size_add_le_max (n * r) (n * r)
   have hs1 := length_eWireExpr_selectExpr_le a (a + b) r 0 0
   have hs2 := length_eWireExpr_selectExpr_le b (a + b) r a n
   simp only [Nat.size_zero] at hs1
@@ -679,7 +675,7 @@ variable {γ : Type} {encIn : γ ↪ List Bool}
 attribute [local fun_prop] dagState_push_polyTime augNode_leaf_polyTime augNode_comp_polyTime
   augNode_append_polyTime augNode_replicate_polyTime augNode_parallel_polyTime augNode_wire_polyTime
   augNode_subst_polyTime augNode_pi_polyTime augNode_balanced_polyTime augNode_propagate_polyTime
-  augFamily_adjacentRow_polyTime
+  eAugFamily_adjacentRow_polyTime
 
 -- Both bitonic builders append a fixed number of nodes per level. Keep their different
 -- root tuples and encoding bounds, and charge each new level against the final depth.
@@ -735,7 +731,7 @@ private theorem iterateTraceLevels {π ι : Type} {encPar : π ↪ List Bool}
   · rintro x k ⟨j, cur, roots⟩ hk h
     obtain ⟨rfl, hlen, hfit, henc⟩ := h
     have hn : (s x).nodes.length ≤ (eDagState (s x)).length :=
-      list_length_le_encList eAugNode (s x).nodes
+      length_le_length_encList eAugNode (s x).nodes
     have hidx := hroots _ _ hfit
     have hcnt := Nat.mul_le_mul_left nodes hk
     have hw := Nat.mul_le_mul_left weight (show cur.nodes.length ≤
@@ -825,7 +821,7 @@ private theorem buildSortTraceAux_polyTime {s : γ → DagState} {r cmpT cmpF d 
       have sizes := traceLevel_sizes depth
       generalize arity depth = n, mergeTraceSize depth = mt, sortTraceSize depth = stz,
         mergeTraceSize (depth + 1) = mt1 at sizes ⊢
-      have hinp := size_mul_le (n + n) (r x)
+      have hinp := Nat.size_mul_le (n + n) (r x)
       step_layer lT := s0 (r x) n (cmpT x)
       step_layer lF := lT.1 (r x) n (cmpF x)
       step_halves halfT := lF.1 mt mt n (r x) mT mT
@@ -943,13 +939,13 @@ private theorem buildUnsort_polyTime {s : γ → DagState} {width d : γ → ℕ
       encIn (encProd eDagState encUnary) := by
   unfold DagState.buildUnsort
   have hwB := unary_to_binary.comp hw
-  have h1 := dagState_push_polyTime hs
-    (augNode_leaf_polyTime (binary_add' (const 2) (binary_add' hwB hwB)) (switch_code_polyTime hw))
+  have h1 := dagState_push_polyTime hs (augNode_leaf_polyTime
+    (binary_add' (const 2) (binary_add' hwB hwB)) (bitonicSortTraceCircuit.switch_uniform hw))
   have haux := buildUnsortAux_polyTime (fst' h1) hwB (snd' h1) hd (fun x => by
     simp [DagState.push_length, DagState.push_index])
   exact (fst' haux).prod (snd' (snd' haux))
 
-attribute [local fun_prop] augFamily_broadcastSources_polyTime augFamily_broadcastLinks_polyTime
+attribute [local fun_prop] eAugFamily_broadcastSources_polyTime eAugFamily_broadcastLinks_polyTime
   scansWireExpr_polyTime
 
 @[local fun_prop]
@@ -1157,9 +1153,9 @@ private theorem broadcastLink_widths (count k width : ℕ) :
   simp only [encSum_inr, encSum_inl, List.length_cons, length_encProd,
     encUnary_apply, List.length_replicate]
   have := Nat.size_le_self k
-  have := size_add_le_max (6 * k) 1
-  have := size_mul_le 6 k
-  have := size_mul_le 10 k
+  have := Nat.size_add_le_max (6 * k) 1
+  have := Nat.size_mul_le 6 k
+  have := Nat.size_mul_le 10 k
   have : (1 : ℕ).size = 1 := by decide
   have : (6 : ℕ).size = 3 := by decide
   have : (10 : ℕ).size = 4 := by decide
@@ -1174,15 +1170,15 @@ private theorem adjacentRow_widths (n a w : ℕ) :
   have := Nat.size_le_self a
   have := Nat.size_le_self w
   have small (r : ℕ) (hr : r.size ≤ 4) : (r * w + 2).size ≤ w + 5 := by
-    have := size_mul_le r w
+    have := Nat.size_mul_le r w
     have : (2 : ℕ).size = 2 := by decide
-    exact (size_add_le_max _ _).trans (by omega)
+    exact (Nat.size_add_le_max _ _).trans (by omega)
   have large (r : ℕ) (hr : r.size ≤ 5) : (r * a + r * w + 9).size ≤ a + w + 7 := by
-    have := size_mul_le r a
-    have := size_mul_le r w
-    have := size_add_le_max (r * a) (r * w)
+    have := Nat.size_mul_le r a
+    have := Nat.size_mul_le r w
+    have := Nat.size_add_le_max (r * a) (r * w)
     have : (9 : ℕ).size = 4 := by decide
-    exact (size_add_le_max _ _).trans (by omega)
+    exact (Nat.size_add_le_max _ _).trans (by omega)
   have := small 6 (by decide)
   have := small 10 (by decide)
   have := large 12 (by decide)
@@ -1201,22 +1197,22 @@ private theorem size_augFamily_sums_le (fam : AugFamily) (k : ℕ) :
     simp only [AugFamily.sizeSum, AugFamily.outputSum, AugFamily.aritySum]
     have h2s : (2 : ℕ).size = 2 := by decide
     have h3s : (3 : ℕ).size = 2 := by decide
-    have := size_mul_le 2 k
-    have := size_mul_le 3 k
+    have := Nat.size_mul_le 2 k
+    have := Nat.size_mul_le 3 k
     omega
   | broadcastLinks count kf width =>
     have := broadcastLink_widths count kf width
-    have := size_add_le_max 1 ((k - 1) * (6 * kf + 1))
-    have := size_mul_le (k - 1) (6 * kf + 1)
-    have := size_mul_le (k - 1) (10 * kf)
+    have := Nat.size_add_le_max 1 ((k - 1) * (6 * kf + 1))
+    have := Nat.size_mul_le (k - 1) (6 * kf + 1)
+    have := Nat.size_mul_le (k - 1) (10 * kf)
     simp only [AugFamily.sizeSum, AugFamily.outputSum, AugFamily.aritySum]
     split_ifs <;> omega
   | adjacentRow n a w =>
     have := adjacentRow_widths n a w
-    have := size_add_le_max (6 * w + 2) ((k - 1) * (12 * a + 12 * w + 9))
-    have := size_add_le_max (10 * w + 2) ((k - 1) * (20 * a + 20 * w + 9))
-    have := size_mul_le (k - 1) (12 * a + 12 * w + 9)
-    have := size_mul_le (k - 1) (20 * a + 20 * w + 9)
+    have := Nat.size_add_le_max (6 * w + 2) ((k - 1) * (12 * a + 12 * w + 9))
+    have := Nat.size_add_le_max (10 * w + 2) ((k - 1) * (20 * a + 20 * w + 9))
+    have := Nat.size_mul_le (k - 1) (12 * a + 12 * w + 9)
+    have := Nat.size_mul_le (k - 1) (20 * a + 20 * w + 9)
     simp only [AugFamily.sizeSum, AugFamily.outputSum, AugFamily.aritySum]
     split_ifs <;> omega
 
@@ -1279,8 +1275,8 @@ theorem payload_le_length_eAugNode (node : AugNode) :
 theorem dagArity_le_encCode (cd : RawCode) :
     cd.1.length ≤ (encCode cd).length ∧ cd.2.length ≤ (encCode cd).length ∧
     dagArity cd.1 ≤ (encCode cd).length := by
-  have h1 : cd.1.length ≤ (encList encGate cd.1).length := list_length_le_encList encGate cd.1
-  have h2 : cd.2.length ≤ (encList encNat cd.2).length := list_length_le_encList encNat cd.2
+  have h1 : cd.1.length ≤ (encList encGate cd.1).length := length_le_length_encList encGate cd.1
+  have h2 : cd.2.length ≤ (encList encNat cd.2).length := length_le_length_encList encNat cd.2
   have h3 : dagArity cd.1 ≤ (encList encGate cd.1).length := by
     unfold dagArity
     have hsum : (cd.1.map fun g => g.2.length).sum ≤
@@ -1290,7 +1286,7 @@ theorem dagArity_le_encCode (cd : RawCode) :
       | cons g tl ih =>
         simp only [List.map_cons, List.sum_cons]
         have hg : g.2.length ≤ (encGate g).length := by
-          have hl := list_length_le_encList encNat g.2
+          have hl := length_le_length_encList encNat g.2
           enc_len
         omega
     exact hsum.trans (sum_length_le_length_encList encGate cd.1)
@@ -1325,25 +1321,25 @@ private theorem stepFast_size_le (x : AugNode) (acc : List ℕ) (B : ℕ)
   case' comp n d c | append n c d | parallel n p c d =>
     have hc := hget c
     have hd := hget d
-    have ha := size_add_le_max (acc.getD c 0) (acc.getD d 0)
+    have ha := Nat.size_add_le_max (acc.getD c 0) (acc.getD d 0)
   case' replicate n k c =>
     have hc := hget c
-    have hm := size_mul_le k (acc.getD c 0)
+    have hm := Nat.size_mul_le k (acc.getD c 0)
   case' pi n k fam => have hsum := size_augFamily_sums_le fam k
   case balanced n op unit k fam =>
     have hsum := size_augFamily_sums_le fam k
     have hop := hget op
     have hunit := hget unit
     have hk1 := Nat.size_le_size (Nat.sub_le k 1)
-    have hm1 := size_mul_le (k - 1) (acc.getD op 0)
-    have hsize := size_add_le_max (fam.sizeSum k) ((k - 1) * acc.getD op 0)
-    have harity := size_add_le_max (fam.aritySum k) ((k - 1) * acc.getD op 0)
+    have hm1 := Nat.size_mul_le (k - 1) (acc.getD op 0)
+    have hsize := Nat.size_add_le_max (fam.sizeSum k) ((k - 1) * acc.getD op 0)
+    have harity := Nat.size_add_le_max (fam.aritySum k) ((k - 1) * acc.getD op 0)
     have hout : (fam.outputSum 1).size ≤ 2 := by simp [AugFamily.outputSum]
     refine ⟨?_, ?_, ?_⟩ <;> split_ifs <;> omega
   case' propagate count =>
-    have h2 := size_mul_le 2 count
-    have h4 := size_mul_le 4 count
-    have hadd := size_add_le_max 1 (2 * count)
+    have h2 := Nat.size_mul_le 2 count
+    have h4 := Nat.size_mul_le 4 count
+    have hadd := Nat.size_add_le_max 1 (2 * count)
     have h1s : (1 : ℕ).size = 1 := by decide
     have h4s : (4 : ℕ).size = 3 := by decide
   all_goals omega
@@ -1362,7 +1358,7 @@ private theorem dagTable_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   have hfoldStep : ComputableInPolyTime
       (fun p : List ℕ × AugNode => p.1 ++ [step p.2 (fun j => p.1.getD j 0)])
       (encProd (encList encNat) eAugNode) (encList encNat) :=
-    append' (fst (encList encNat) eAugNode) (cons' hstep (const []))
+    listAppend' (fst (encList encNat) eAugNode) (cons' hstep (const []))
   -- Each framed node contributes enough bits to pay for one step's additive growth.
   exact (foldl_spec (step := fun acc x => acc ++ [step x fun j => acc.getD j 0])
     hns (const []) hfoldStep
@@ -1386,8 +1382,8 @@ private theorem dagTable_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
         obtain ⟨tail, ht⟩ := hpref
         rw [← ht, encList_append, List.length_append]
         exact Nat.le_add_right _ _
-      have hcount := hlen.le.trans ((list_length_le_encList eAugNode consumed).trans hpre)
-      refine le_trans (length_encList_le_of_forall encNat acc _ ?_) (Nat.mul_le_mul_right _ hcount)
+      have hcount := hlen.le.trans ((length_le_length_encList eAugNode consumed).trans hpre)
+      refine le_trans (length_encList_le encNat acc ?_) (Nat.mul_le_mul_right _ hcount)
       intro v hv
       rw [length_encNat_eq_size]
       exact (hacc v hv).trans (Nat.mul_le_mul_left 15 hpre))).1
@@ -1477,7 +1473,7 @@ theorem dagTable_bool_polyTime {D : γ → AugDag} (hD : ComputableInPolyTime D 
   exact foldl_of_bounded_growth (growth := 3)
     (step := fun acc x => acc ++ [step x fun j => acc.getD j false])
     (augDag_nodes_polyTime hD) (const [])
-    (append' (fst (encList encBool) eAugNode) (cons' hstep (const [])))
+    (listAppend' (fst (encList encBool) eAugNode) (cons' hstep (const [])))
     (fun acc x => by enc_len [encList_append])
 
 theorem dag_allGates_polyTime {D : γ → AugDag} (hD : ComputableInPolyTime D encIn eAugDag) :
