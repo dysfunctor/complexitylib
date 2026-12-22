@@ -1932,20 +1932,21 @@ private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B
           cases nd with dsimp only at hfields ⊢
           | leaf | gen => exact hRetOptOk _ ks hkl hks
           | wire | subst | propagate | pi =>
-            split_ifs
-            · first | exact hRetOk _ ks hkl hks | exact hRetOptOk _ ks hkl hks
-            · exact hNone
+            split_ifs <;>
+              first | exact hRetOk _ ks hkl hks | exact hRetOptOk _ ks hkl hks | exact hNone
           | comp n d c =>
             have := size_dagCache_size_le K c
             have := size_dagCache_outputCount_le K c
             exact ⟨by omega, by omega, ho,
               outContOk.cons (by omega) hks ⟨by omega, by omega, by omega, by omega, by omega⟩⟩
-          | append n c d =>
+          | append _ c _ | parallel _ _ c _ =>
             have := size_dagCache_size_le K c
-            split_ifs
-            · exact ⟨by omega, by omega, ho, hkl, hks⟩
-            · exact ⟨by omega, by omega, (size_sub_le ..).trans ho,
-                outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
+            split_ifs <;>
+              first | exact ⟨by omega, by omega, ho, hkl, hks⟩
+                    | exact ⟨by omega, by omega, ho,
+                        outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
+                    | exact ⟨by omega, by omega, (size_sub_le ..).trans ho,
+                        outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
           | replicate n k c =>
             have := size_dagCache_size_le K c
             split_ifs
@@ -1953,12 +1954,6 @@ private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B
                 outContOk.cons (by omega) hks
                   ⟨by omega, by omega, by omega, (size_div_le ..).trans ho⟩⟩
             · exact hNone
-          | parallel n p a b =>
-            have := size_dagCache_size_le K a
-            split_ifs
-            · exact ⟨by omega, by omega, ho, outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
-            · exact ⟨by omega, by omega, (size_sub_le ..).trans ho,
-                outContOk.cons (by omega) hks ⟨by omega, by omega, by omega⟩⟩
           | balanced n op unit k fam =>
             have := dagBalFuel_le_size_add_two k
             split_ifs
