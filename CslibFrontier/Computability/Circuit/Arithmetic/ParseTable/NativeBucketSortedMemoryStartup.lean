@@ -83,12 +83,8 @@ private theorem apply_column {h low k w : ℕ} (v : Position h)
   have term : L.terminal = terminalAddress h low k w := by
     simp only [L, SortedMemoryGeometry.layout, Chronological.physical, RelayScan.physical,
       Bool.toNat_false, Nat.zero_mul, Nat.add_zero, terminalAddress]
-  have loadedReg : loaded.regs (j.castAdd 89) =
-      (BucketLaunch.pair (⟨![0, 2 ^ low, 1, 1], mem⟩ : Data 4)
-        (SortedMemoryBucket.stepInitial L h low 115 k w 0 mem)).regs j := by
-    simp only [loaded, SortedMemoryBucket.initial, Chronological.OffsetSweep.initial,
-      BucketLaunch.pair, Fin.addCases_left]
-  rw [loadedReg]
+  simp only [loaded, SortedMemoryBucket.initial, Chronological.OffsetSweep.initial,
+    BucketLaunch.pair, Fin.addCases_left]
   fin_cases j <;> first
     | exact (away rfl).elim
     | rfl
