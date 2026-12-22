@@ -126,17 +126,13 @@ theorem eval_scansWireExpr (count width : ℕ) (i : Fin (width * (count + count)
     rw [show off + (count + count) * b.val = b.val * (2 * count) + off by ring,
       eval_scansWireExpr_aux count width width le_rfl b.val off b.isLt hoff,
       Nat.sub_self, Nat.zero_add]
-  cases f with
-  | inl r =>
-    simp only [e, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply, Prod.map_apply,
-      finProdFinEquiv_apply_val, finSumFinEquiv_apply_left, Fin.val_castAdd,
-      Equiv.sumCongr_apply, Sum.map_inl, Sum.elim_inl, step r.val (by omega), ite_eq_left r.isLt]
-    ring
-  | inr r =>
-    simp only [e, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply, Prod.map_apply,
-      finProdFinEquiv_apply_val, finSumFinEquiv_apply_right, Fin.val_natAdd,
-      Equiv.sumCongr_apply, Sum.map_inr, Sum.elim_inr, step (count + r.val) (by omega),
-      ite_eq_right (by omega : ¬count + r.val < count), Nat.add_sub_cancel_left]
+  cases f <;>
+    simp (disch := omega) only [e, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply,
+      Prod.map_apply, finProdFinEquiv_apply_val, finSumFinEquiv_apply_left,
+      finSumFinEquiv_apply_right, Fin.val_castAdd, Fin.val_natAdd, Equiv.sumCongr_apply,
+      Sum.map_inl, Sum.map_inr, Sum.elim_inl, Sum.elim_inr, step, ite_eq_left, ite_eq_right,
+      Nat.add_sub_cancel_left]
+  ring
 
 /-- Wire expression for `broadcastCircuit.outputWire`. -/
 def broadcastOutputExpr (count headerWidth width : ℕ) : WireExpr :=
