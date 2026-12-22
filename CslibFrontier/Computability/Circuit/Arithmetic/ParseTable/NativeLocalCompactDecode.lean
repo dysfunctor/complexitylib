@@ -562,9 +562,8 @@ private theorem materializeChecks_polyTime {γ : Type} {encIn : γ ↪ List Bool
     ComputableInPolyTime (fun x => (List.range (widths x).length).map fun i =>
       ((widths x).getD i [], regVal (bound x) (regs x) ((ids x).getD i 0)))
       encIn (encList (encProd (encList encUnary) encUnary)) := by
-  refine mapWithInput (range.comp ((length (encList encUnary)).comp hcw)) ?_
-  exact (listGetDWithInput (hcw.comp (fst encIn encUnary)) (snd encIn encUnary) []).prod
-    (by fun_prop)
+  exact mapWithInput (range.comp ((length (encList encUnary)).comp hcw))
+    ((listGetDWithInput (hcw.comp (fst encIn encUnary)) (snd encIn encUnary) []).prod (by fun_prop))
 
 theorem computableInPolyTime_compactMapSpec_materialize (cat : CompactCatalog) :
     ComputableInPolyTime
