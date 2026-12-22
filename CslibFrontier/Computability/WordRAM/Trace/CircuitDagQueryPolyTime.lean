@@ -2816,19 +2816,15 @@ private theorem gateDescStep_ok (D : AugDag) (K : DagCache) {L U B : ℕ}
               (size_sub_le ..).trans hg,
               outContOk.cons (by omega) hks ⟨by omega, (Nat.size_le_size hloc.2.1).trans hg⟩⟩
           · exact hNil
-        | comp n d c =>
+        | comp _ _ c | append _ c _ | parallel _ _ c _ =>
           have := size_dagCache_size_le K c
           have := size_dagCache_outputCount_le K c
-          split_ifs
-          · exact ⟨by omega, by omega, hg, by omega, hks⟩
-          · exact ⟨by omega, by omega, (size_sub_le ..).trans hg,
-              outContOk.cons (by omega) hks ⟨by omega, by omega, by omega, by omega, by omega⟩⟩
-        | append n c d =>
-          have := size_dagCache_size_le K c
-          split_ifs
-          · exact ⟨by omega, by omega, hg, by omega, hks⟩
-          · exact ⟨by omega, by omega, (size_sub_le ..).trans hg,
-              outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
+          split_ifs <;>
+            first | exact ⟨by omega, by omega, hg, by omega, hks⟩
+                  | exact ⟨by omega, by omega, hg,
+                      outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
+                  | exact ⟨by omega, by omega, (size_sub_le ..).trans hg,
+                      outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
         | replicate n k c =>
           have := size_dagCache_size_le K c
           split_ifs
@@ -2836,12 +2832,6 @@ private theorem gateDescStep_ok (D : AugDag) (K : DagCache) {L U B : ℕ}
               outContOk.cons (by omega) hks
                 ⟨by omega, by omega, by omega, (size_div_le ..).trans hg⟩⟩
           · exact hNil
-        | parallel n p a b =>
-          have := size_dagCache_size_le K a
-          split_ifs
-          · exact ⟨by omega, by omega, hg, outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
-          · exact ⟨by omega, by omega, (size_sub_le ..).trans hg,
-              outContOk.cons (by omega) hks ⟨by omega, by omega, by omega⟩⟩
         | balanced n op unit k fam =>
           have := dagBalFuel_le_size_add_two k
           have := size_dagCache_size_le K op
