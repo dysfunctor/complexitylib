@@ -357,41 +357,6 @@ private def prepGuess (rAdm rCartier baseOff countOff : ℕ)
           ((Code.op (.const (bg 5) 0)).seq
             ((Code.op (.const (bg 6) 0)).seq (Code.op (.const (bg 7) 0)))))))
 
-private theorem exec_prepGuess {w rAdm rCartier topPtr baseOff countOff digVal digTicks : ℕ}
-    {digCode : Code .exact (totalRegs rAdm rCartier)} (x : Data (totalRegs rAdm rCartier))
-    (hTop : x.regs (rTopHdr rAdm rCartier) = topPtr) (hFit1 : Fits w 1)
-    (hBaseOff : Fits w baseOff) (hCountOff : Fits w countOff)
-    (hFitBase : Fits w (topPtr + baseOff)) (hFitCount : Fits w (topPtr + countOff))
-    (hDig : ∀ z : Data (totalRegs rAdm rCartier),
-      z.mem = x.mem → z.regs (rTopHdr rAdm rCartier) = topPtr →
-      ∃ y, ExecWithin w digCode z y digTicks ∧ y.mem = z.mem ∧
-        y.regs (bankGuess rAdm rCartier 2) = digVal ∧
-        ∀ q, q ≠ rTmp rAdm rCartier → q ≠ bankGuess rAdm rCartier 2 → y.regs q = z.regs q) :
-    ∃ y, ExecWithin w (prepGuess rAdm rCartier baseOff countOff digCode) x y (11 + digTicks) ∧
-      y.mem = x.mem ∧
-      y.comap (bankGuess rAdm rCartier) =
-        PackedWords.initial digVal (x.mem (topPtr + baseOff)) (x.mem (topPtr + countOff)) x.mem ∧
-      ∀ q, q ≠ rTmp rAdm rCartier → (∀ i, q ≠ bankGuess rAdm rCartier i) → y.regs q = x.regs q := by
-  obtain ⟨ht, hb, htmp⟩ := load_disjoint (bankGuess rAdm rCartier)
-    (fun i => by simp [Fin.lt_def]; omega)
-  have inj := (bankGuess rAdm rCartier).injective
-  wram_exec [prepGuess, loadOff, hTop]
-  wram_call (hDig _ rfl (by wram_simp [hTop])) with y ⟨hm, h2, hfr⟩
-  wram_exec
-  refine ⟨hm, ?_, fun q hqt hqb => ?_⟩
-  · apply Data.ext
-    · funext i
-      fin_cases i
-      · wram_simp [Data.comap_regs, PackedWords.initial]
-        exact (hfr _ (htmp 0) (by simp)).trans (by wram_simp; rfl)
-      · wram_simp [Data.comap_regs, PackedWords.initial]
-        exact (hfr _ (htmp 1) (by simp)).trans (by wram_simp; rfl)
-      · wram_simp [Data.comap_regs, PackedWords.initial]
-        exact h2
-      all_goals wram_simp [Data.comap_regs, PackedWords.initial]; rfl
-    · exact hm
-  · wram_simp [hfr q hqt (hqb 2), hqb]
-
 private def prepA (rAdm rCartier : ℕ) : Code .exact (totalRegs rAdm rCartier) :=
   prepGuess rAdm rCartier 0 1
     (loadOff (rTopHdr rAdm rCartier) (rTmp rAdm rCartier) (bankGuess rAdm rCartier 2) 2)
@@ -409,14 +374,13 @@ private theorem exec_prepA {w rAdm rCartier topPtr : ℕ} (tcfg : TailCfg)
         PackedWords.initial tcfg.digits tcfg.cABase tcfg.kTimesJ x.mem ∧
       ∀ q, q ≠ rTmp rAdm rCartier → (∀ i, q ≠ bankGuess rAdm rCartier i) → y.regs q = x.regs q := by
   obtain ⟨base, count, digits, _⟩ := hStored
-  simpa only [prepA, Nat.add_zero, base, count] using
-    exec_prepGuess (baseOff := 0) (countOff := 1) (digVal := tcfg.digits) (digTicks := 3)
-      x hTop (hFit12.of_le (by decide)) (hFit12.of_le (by decide)) (hFit12.of_le (by decide))
-      (hFitTop.of_le (by omega)) (hFitTop.of_le (by omega)) fun z hm hzt => by
-    obtain ⟨y, he, h2, hfr, hym⟩ := exec_loadOff z (rTopHdr rAdm rCartier) (rTmp rAdm rCartier)
-      (bankGuess rAdm rCartier 2) 2 (by simp [Fin.ext_iff]) (hFit12.of_le (by decide))
-      (hzt ▸ hFitTop.of_le (by omega))
-    exact ⟨y, he, hym, by rw [h2, hm, hzt, digits], hfr⟩
+  obtain ⟨ht, hb, htmp⟩ := load_disjoint (bankGuess rAdm rCartier)
+    (fun i => by simp [Fin.lt_def])
+  have inj := (bankGuess rAdm rCartier).injective
+  wram_exec [prepA, prepGuess, loadOff, hTop, base, count, digits]
+  refine ⟨rfl, Data.ext (funext fun i => ?_) rfl, fun q hqt hqb => by wram_simp [hqb]⟩
+  fin_cases i <;>
+    exact (by wram_simp [Data.comap_regs, PackedWords.initial])
 
 private theorem exec_prepB {w rAdm rCartier topPtr : ℕ} (tcfg : TailCfg)
     (x : Data (totalRegs rAdm rCartier))
@@ -428,12 +392,13 @@ private theorem exec_prepB {w rAdm rCartier topPtr : ℕ} (tcfg : TailCfg)
         PackedWords.initial 1 tcfg.cBBase tcfg.guardBits x.mem ∧
       ∀ q, q ≠ rTmp rAdm rCartier → (∀ i, q ≠ bankGuess rAdm rCartier i) → y.regs q = x.regs q := by
   obtain ⟨_, _, _, base, count, _⟩ := hStored
-  simpa only [prepB, base, count] using
-    exec_prepGuess (baseOff := 3) (countOff := 4) (digVal := 1) (digTicks := 1)
-      x hTop (hFit12.of_le (by decide)) (hFit12.of_le (by decide)) (hFit12.of_le (by decide))
-      (hFitTop.of_le (by omega)) (hFitTop.of_le (by omega)) fun z _ _ => by
-    wram_exec
-    exact ⟨rfl, by wram_simp, fun q _ hq2 => by wram_simp⟩
+  obtain ⟨ht, hb, htmp⟩ := load_disjoint (bankGuess rAdm rCartier)
+    (fun i => by simp [Fin.lt_def])
+  have inj := (bankGuess rAdm rCartier).injective
+  wram_exec [prepB, prepGuess, loadOff, hTop, base, count]
+  refine ⟨rfl, Data.ext (funext fun i => ?_) rfl, fun q hqt hqb => by wram_simp [hqb]⟩
+  fin_cases i <;>
+    exact (by wram_simp [Data.comap_regs, PackedWords.initial])
 
 private def prepAdm {rAdm rCartier : ℕ} (admIn : Fin 13 → Fin rAdm) :
     Code .exact (totalRegs rAdm rCartier) :=
@@ -770,64 +735,51 @@ private theorem localGuard_branch_weight
   unfold tailSuffix at hPlaced3
   extract_lets admStage s3a pc3b gatherStage pc4 s4 pc5a s5a pc5b s5b pc6a s6a pc6b
     entryPc s6b s7a rejectPc s3b s7b at hPlaced3
-  obtain ⟨hS3a, hRest3b⟩ := splitPlaced hPlaced3
-  obtain ⟨hS3b, hRest4⟩ := splitPlaced hRest3b
-  have hBranchInstr := hS3b.head
-  obtain ⟨hS4, hRest5a⟩ := splitPlaced hRest4
-  obtain ⟨hS5a, hRest5b⟩ := splitPlaced hRest5a
-  obtain ⟨hS5b, hRest6a⟩ := splitPlaced hRest5b
-  obtain ⟨hS6a, hRest6b⟩ := splitPlaced hRest6a
-  obtain ⟨hS6b, hRest7a⟩ := splitPlaced hRest6b
-  rw [code.length pc6b entryPc] at hRest7a
-  change Cslib.Program.Contains program entryPc (s7a ++ s7b) at hRest7a
-  obtain ⟨hS7a, hS7b⟩ := splitPlaced hRest7a
-  have hHaltEntry : program[entryPc + (cartierCode.rename (bankEntry rAdm rCartier)).size]? =
-      some (.native (.halt (bankEntry rAdm rCartier cartierOut))) := by
-    simpa only [s7a, List.length_map, Code.length_assemble] using hS7b.head
-  have hHaltReject : program[rejectPc]? = some (.native (.halt (rZero rAdm rCartier))) :=
-    hS7b.cons_tail.head
+  obtain ⟨hS3a, hR1⟩ := splitPlaced hPlaced3
+  obtain ⟨hS3b, hR2⟩ := splitPlaced hR1
+  obtain ⟨hS4, hR3⟩ := splitPlaced hR2
+  obtain ⟨hS5a, hR4⟩ := splitPlaced hR3
+  obtain ⟨hS5b, hR5⟩ := splitPlaced hR4
+  obtain ⟨hS6a, hR6⟩ := splitPlaced hR5
+  obtain ⟨hS6b, hR7⟩ := splitPlaced hR6
+  rw [code.length pc6b entryPc] at hR7
+  obtain ⟨hS7a, hS7b⟩ :=
+    splitPlaced (show Cslib.Program.Contains program entryPc (s7a ++ s7b) from hR7)
   -- Stage 3: prepAdm + admCode
   obtain ⟨y2a, hPrepAdm, hm2a, hZ2a, hIn2a, hFrAdm⟩ :=
     exec_prepAdm admIn hAdmInInj tcfg acfg y2 hTop hTailStored hAdmStored hFit13 hFitTop hFitAdmCfg
   have hTop2a : y2a.regs (rTopHdr rAdm rCartier) = topPtr :=
     (hFrAdm _ (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff])
-      (fun _ => by simp [Fin.ext_iff]; omega)).trans hTop
+      (fun _ => by simp [Fin.ext_iff])).trans hTop
   obtain ⟨y3Low, hAdmLow, hOk3Low, hLam3Low, hTail3Low⟩ :=
     hAdmExec (y2a.comap (bankAdm rAdm rCartier)) hm2a hIn2a
   let y3 := y3Low.extend (bankAdm rAdm rCartier) y2a
   obtain ⟨t3, ht3Le, hExec3⟩ := hPrepAdm.seq (hAdmLow.rename (bankAdm rAdm rCartier).injective)
   have hTop3 : y3.regs (rTopHdr rAdm rCartier) = topPtr :=
-    (Data.extend_regs_of_forall_ne y3Low y2a _ fun _ h => by
-      have := congrArg Fin.val h; simp at this; omega).trans hTop2a
+    (Data.extend_regs_of_forall_ne y3Low y2a _ fun _ => by simp [Fin.ext_iff]).trans hTop2a
   have hZ3 : y3.regs (rZero rAdm rCartier) = 0 :=
-    (Data.extend_regs_of_forall_ne y3Low y2a _ fun _ h => by
-      have := congrArg Fin.val h; simp at this; omega).trans hZ2a
+    (Data.extend_regs_of_forall_ne y3Low y2a _ fun _ => by simp [Fin.ext_iff]).trans hZ2a
   have hOk3 : y3.regs (bankAdm rAdm rCartier admOk) = (decide admit).toNat :=
     (Data.extend_regs_of_eq (bankAdm rAdm rCartier).injective y3Low y2a _ _ rfl).trans hOk3Low
   have hAdmEm := emitStage hExec3 hS3a
-  -- Split on admit
+  have hBr := Emission.branch (w := w) y3
+    (.eq (bankAdm rAdm rCartier admOk) (rZero rAdm rCartier)) hS3b.head
   by_cases hAd : admit
   · rw [ite_eq_left hAd]
-    -- Guard branch falls through from pc3b to pc4
-    have hNoJump : ¬ (Cond.eq (bankAdm rAdm rCartier admOk) (rZero rAdm rCartier)).Holds y3 := by
-      change ¬ y3.regs (bankAdm rAdm rCartier admOk) = y3.regs (rZero rAdm rCartier)
-      simp [hOk3, hAd, hZ3]
     have hBrEm : Emission w program ⟨pc3b, y3⟩ ⟨pc4, y3⟩ 1 [] := by
-      simpa only [ite_eq_right hNoJump, pc4] using
-        Emission.branch (w := w) y3 (.eq (bankAdm rAdm rCartier admOk) (rZero rAdm rCartier))
-          hBranchInstr
+      simpa only [Cond.Holds, hOk3, hAd, hZ3, decide_true, Bool.toNat_true, Nat.one_ne_zero,
+        ↓reduceIte, pc4] using hBr
     -- Stage 4: prepGather + LocalDirectoryGather
-    have hLam3 : y3.regs (bankAdm rAdm rCartier admLam) = lamIdx :=
-      (Data.extend_regs_of_eq (bankAdm rAdm rCartier).injective y3Low y2a _ _ rfl).trans
-        (hLam3Low hAd)
     obtain ⟨y3a, hPrepG, hm3a, hG0, hG1, hFrG⟩ :=
-      exec_prepGather admLam tcfg y3 hTop3 hLam3 (hTail3Low hAd) (hFit13.of_le (by decide)) hFitTop
+      exec_prepGather admLam tcfg y3 hTop3
+        ((Data.extend_regs_of_eq (bankAdm rAdm rCartier).injective y3Low y2a _ _ rfl).trans
+          (hLam3Low hAd))
+        (hTail3Low hAd) (hFit13.of_le (by decide)) hFitTop
     have hTop3a : y3a.regs (rTopHdr rAdm rCartier) = topPtr :=
       (hFrG _ (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff])).trans hTop3
     have hY3aAdm : y3a.comap (bankAdm rAdm rCartier) = y3Low :=
       Data.ext (funext fun j =>
-        (hFrG _ (by simp [Fin.ext_iff]; omega) (gather_ne_adm _ j).symm
-          (gather_ne_adm _ j).symm).trans
+        (hFrG _ (by simp [Fin.ext_iff]) (gather_ne_adm _ j).symm (gather_ne_adm _ j).symm).trans
         (Data.extend_regs_of_eq (bankAdm rAdm rCartier).injective y3Low y2a _ _ rfl)) hm3a
     obtain ⟨y4Low, hGathLow, hSegLen, hStoredSegs, hIssTicks, hSegCap, hTail4, hReady,
       hFitSum, hCAKeep4, hEntrySpec⟩ :=
@@ -836,47 +788,39 @@ private theorem localGuard_branch_weight
     let y4 := y4Low.extend (bankGather rAdm rCartier) y3a
     obtain ⟨t4, ht4Le, hExec4⟩ := hPrepG.seq (hGathLow.rename (bankGather rAdm rCartier).injective)
     have hTop4 : y4.regs (rTopHdr rAdm rCartier) = topPtr :=
-      (Data.extend_regs_of_forall_ne y4Low y3a _ fun _ h => by
-        have := congrArg Fin.val h; simp at this; omega).trans hTop3a
-    have hGathEm := emitStage hExec4 hS4
+      (Data.extend_regs_of_forall_ne y4Low y3a _ fun _ => by simp [Fin.ext_iff]).trans hTop3a
     -- Stage 5: prepIssue + SegmentIssuer
     obtain ⟨y4a, ⟨t5a, ht5aLe, hExec5a⟩, _, hTop4a, hInv4a⟩ :=
       exec_prepIssue tcfg y4 hTop4 hTail4 hRecsEnd (hFit13.of_le (by decide)) hFitTop
-    have hPrepIEm := emitStage hExec5a hS5a
     obtain ⟨y5, hIssEm0, hm5, hPres5⟩ :=
       SegmentIssuer.emit_jobs_at (w := w) (pc := pc5b) (bank := bankIssue rAdm rCartier) hS5b segs
-        hJPos y4a (by rw [hJEq] at hInv4a; rw [hSegLen]; exact hInv4a)
-        (by rw [hSegLen]; exact hFitRecsEnd) (hFit13.of_le (by decide)) hStoredSegs
+        hJPos y4a (hSegLen.symm ▸ hJEq ▸ hInv4a) (hSegLen.symm ▸ hFitRecsEnd)
+        (hFit13.of_le (by decide)) hStoredSegs
     have hIssEm : Emission w program ⟨pc5b, y4a⟩ ⟨pc6a, y5⟩
         ((segs.map fun sg => sg.ticks + 1).sum + 2) (Jobs.encode (segs.map Segments.bits)) := by
       simpa only [pc6a, s5b, List.length_map, SegmentIssuer.length_code] using hIssEm0
     have hTop5 : y5.regs (rTopHdr rAdm rCartier) = topPtr :=
-      (hPres5 (rTopHdr rAdm rCartier) fun _ h => by
-        have := congrArg Fin.val h; simp at this; omega).trans hTop4a
+      (hPres5 (rTopHdr rAdm rCartier) fun _ => by simp [Fin.ext_iff]).trans hTop4a
     -- Stage 6a: prepTC
     obtain ⟨y6, ⟨t6a, ht6aLe, hExec6a⟩, hm6, hTallyReg6, hEntryReg6⟩ :=
       exec_prepTC cartierCfgReg tcfg y5 hTop5 (hm5.symm ▸ hTail4)
         (hFit13.of_le (by decide)) hFitTop
-    have hPrepTCEm : Emission w program ⟨pc6a, y5⟩ ⟨pc6b, y6⟩ t6a [] := emitStage hExec6a hS6a
     have hm6Eq : y6.mem = y4.mem := hm6.trans hm5
     -- Combine all emissions from pc3a to pc6b
     let issued := t3 + 1 + t4 + t5a + ((segs.map fun sg => sg.ticks + 1).sum + 2) + t6a
     have hAllIssue : Emission w program ⟨pc3a, y2⟩ ⟨pc6b, y6⟩ issued
         (Jobs.encode (segs.map Segments.bits)) := by
       simpa only [issued, List.nil_append, List.append_nil, Nat.add_assoc] using
-        (((((hAdmEm.seq hBrEm).seq hGathEm).seq hPrepIEm).seq hIssEm).seq hPrepTCEm)
-    have hY2aAdmBound : (y2a.comap (bankAdm rAdm rCartier)).Bounded w := by
-      refine ⟨fun q => ?_, fun t => by rw [Data.comap_mem, hm2a]; exact hMemFit2 t⟩
+        (((((hAdmEm.seq hBrEm).seq (emitStage hExec4 hS4)).seq
+          (emitStage hExec5a hS5a)).seq hIssEm).seq (emitStage hExec6a hS6a))
+    have hY3LowBound : y3Low.Bounded w := hAdmLow.bounded ⟨fun q => by
       by_cases hq : ∃ i : Fin 13, admIn i = q
       · obtain ⟨i, rfl⟩ := hq
         simpa only [Data.comap_regs, hIn2a i, ← hAdmStored i] using hMemFit2 _
-      · rw [Data.comap_regs, hFrAdm _ (by simp [Fin.ext_iff]; omega) (by simp [Fin.ext_iff]; omega)
-          (by simp [Fin.ext_iff]; omega)
-          (fun i h => hq ⟨i, ((bankAdm rAdm rCartier).injective h).symm⟩)]
-        exact hAdmFit2 q
-    have hY3LowBound : y3Low.Bounded w := hAdmLow.bounded hY2aAdmBound
-    have hY3aGathBound : (y3a.comap (bankGather rAdm rCartier)).Bounded w := by
-      refine ⟨fun q => ?_, fun t => by rw [Data.comap_mem, hm3a]; exact hY3LowBound.2 t⟩
+      · rw [Data.comap_regs, hFrAdm _ (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff])
+          (by simp [Fin.ext_iff]) (fun i h => hq ⟨i, ((bankAdm rAdm rCartier).injective h).symm⟩)]
+        exact hAdmFit2 q, fun t => hm2a.symm ▸ hMemFit2 t⟩
+    have hY4LowBound : y4Low.Bounded w := hGathLow.bounded ⟨fun q => by
       by_cases h0 : q = LocalDirectoryGather.hdrBase
       · subst h0
         simpa only [Data.comap_regs, hG0, ← (hTail3Low hAd).2.2.2.2.2.2.1] using hY3LowBound.2 _
@@ -884,59 +828,43 @@ private theorem localGuard_branch_weight
         · subst h1
           simpa only [Data.comap_regs, hG1, ← hLam3Low hAd] using hY3LowBound.1 admLam
         · rw [Data.comap_regs,
-            hFrG _ (by simp [Fin.ext_iff]; omega)
+            hFrG _ (by simp [Fin.ext_iff])
               (fun h => h0 ((bankGather rAdm rCartier).injective h))
               (fun h => h1 ((bankGather rAdm rCartier).injective h)),
             Data.extend_regs_of_forall_ne y3Low y2a _ (fun j => (gather_ne_adm q j).symm),
-            hFrAdm _ (by simp [Fin.ext_iff]; omega) (by simp [Fin.ext_iff]; omega)
-              (by simp [Fin.ext_iff]; omega) (fun i => gather_ne_adm q (admIn i))]
-          exact hGathFit2 q
-    have hY4LowBound : y4Low.Bounded w := hGathLow.bounded hY3aGathBound
+            hFrAdm _ (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff])
+              (by simp [Fin.ext_iff]) (fun i => gather_ne_adm q (admIn i))]
+          exact hGathFit2 q, fun t => hm3a.symm ▸ hY3LowBound.2 t⟩
     -- Stage 6b + Stage 7 via the fixed tally specification
     obtain ⟨hEntryLaw, hEntryDepth, hEntryMass⟩ :=
       hEntrySpec (y6.comap (bankEntry rAdm rCartier)) hm6Eq hEntryReg6
-        (fun t => by rw [Data.comap_mem, hm6Eq]; exact hY4LowBound.2 t)
-    have hSumEq (i : Fin Kcard) :
-        ∑ j : Fin J, y6.mem (tcfg.cABase + i.val * J + j.val) =
-          totals (guessedClaims cA) i :=
-      Finset.sum_congr rfl fun j _ => by
-        rw [hm6Eq]
-        exact (hCAKeep4 i j).trans (hCARead i j)
-    -- Count the already-issued jobs once. Both implementations of stage 6b
-    -- leave the input to stage 7 unchanged, so the same entry law applies.
+        (fun t => hm6Eq.symm ▸ hY4LowBound.2 t)
     unfold branchClock at hFuel
-    obtain ⟨rest, rfl⟩ := Nat.exists_eq_add_of_le (show issued ≤ fuel by unfold issued; omega)
+    obtain ⟨rest, rfl⟩ := Nat.exists_eq_add_of_le (show issued ≤ fuel by dsimp only [issued]; omega)
     rw [hAllIssue.nativeJobs_eq, OracleComp.interpret_map, List.map_eq_map, List.map_map]
     refine spec.weight (budget := entryT + 1) program y6 (totals (guessedClaims cA)) _ _
-      hS6b hTallyReg6 (by rw [hm6Eq]; exact hReady) hJPos hFitSum hSumEq
-      (by unfold issued at *; omega) (pathWeight_halt_zero _ _ _) ?_
-    intro y t ht hy
+      hS6b hTallyReg6 (hm6Eq.symm ▸ hReady) hJPos hFitSum
+      (fun i => Finset.sum_congr rfl fun j _ => hm6Eq.symm ▸ (hCAKeep4 i j).trans (hCARead i j))
+      (by dsimp only [issued] at *; omega) (pathWeight_halt_zero _ _ _) fun y t ht hy => ?_
     rw [← hy] at hEntryLaw hEntryDepth
-    have h := jobMass_with_issued (y := y) (cap := n.sqrt) (segs.map Segments.bits)
-      (privateWeight n d) (fun job hjob => by
-        obtain ⟨sg, hsg, rfl⟩ := List.mem_map.mp hjob
-        exact hSegCap sg hsg)
-      hS7a hHaltEntry (hEntryLaw.rename (bankEntry rAdm rCartier).injective)
+    simpa only [nsmul_eq_mul] using jobMass_with_issued (y := y) (cap := n.sqrt)
+      (segs.map Segments.bits) (privateWeight n d)
+      (fun _ hjob => by obtain ⟨sg, hsg, rfl⟩ := List.mem_map.mp hjob; exact hSegCap sg hsg)
+      hS7a (by simpa only [s7a, List.length_map, Code.length_assemble] using hS7b.head)
+      (hEntryLaw.rename (bankEntry rAdm rCartier).injective)
       (hEntryLaw.execRandWithin.atDepth_rename (bankEntry rAdm rCartier).injective hEntryDepth)
       hEntryMass ht
-    rw [nsmul_eq_mul] at h
-    exact h
   · rw [ite_eq_right hAd]
-    -- Guard branch jumps to rejectPc and halts with 0
-    have hJumpCond : (Cond.eq (bankAdm rAdm rCartier admOk) (rZero rAdm rCartier)).Holds y3 := by
-      change y3.regs (bankAdm rAdm rCartier admOk) = y3.regs (rZero rAdm rCartier)
-      simp [hOk3, hAd, hZ3]
     have hBrEm : Emission w program ⟨pc3b, y3⟩ ⟨rejectPc, y3⟩ 1 [] := by
-      simpa only [ite_eq_left hJumpCond] using
-        Emission.branch (w := w) y3 (.eq (bankAdm rAdm rCartier admOk) (rZero rAdm rCartier))
-          hBranchInstr
+      simpa only [Cond.Holds, hOk3, hAd, hZ3, decide_false, Bool.toNat_false, ↓reduceIte] using hBr
     have hFuelSplit : fuel = (t3 + 1) + ((fuel - (t3 + 1) - 1) + 1) := by
-      unfold branchClock at hFuel; omega
+      unfold branchClock at hFuel
+      omega
     rw [hFuelSplit, (by simpa only [List.nil_append] using hAdmEm.seq hBrEm :
       Emission w program ⟨pc3a, y2⟩ ⟨rejectPc, y3⟩ (t3 + 1) []).nativeJobs_eq_of_nil]
-    refine (jobMass.halt (w := w) (pathWeight n.sqrt (privateWeight n d)) y3
-      (fuel - (t3 + 1) - 1) hHaltReject).trans ?_
-    rw [hZ3, pathWeight_halt_zero]
+    simpa only [hZ3, pathWeight_halt_zero] using
+      jobMass.halt (w := w) (pathWeight n.sqrt (privateWeight n d)) y3
+        (fuel - (t3 + 1) - 1) hS7b.cons_tail.head
 
 /-- One prep + `PackedWords` random-draw stage, summing over all drawn bit-word arrays. -/
 private theorem step_draw_packedWords
@@ -1064,64 +992,56 @@ theorem localGuard_tail_sum
   obtain ⟨hS1b, hR2a⟩ := splitPlaced hR1b
   obtain ⟨hS2a, hR2b⟩ := splitPlaced hR2a
   obtain ⟨hS2b, hR3a⟩ := splitPlaced hR2b
-  -- Stage 1: prepA + PackedWords for cA
+  have hTailClk := hFuel
+  unfold tailClock at hTailClk
   refine step_draw_packedWords (pcNext := pc2a) (prepT := 14) hS1a hS1b rfl
-    (by simp only [pc2a, s1b, List.length_map, Code.length_assemble]; rfl) hDigW hFitCAEnd
-    (by unfold tailClock at hFuel; omega)
+    (by simp only [pc2a, s1b, List.length_map, Code.length_assemble]) hDigW hFitCAEnd (by omega)
     (by simpa only [hDig, hKJ] using
       exec_prepA tcfg y0 hTop hTailStored (hFit13.of_le (by decide)) hFitTop)
     fun cA stA t1a ht1a hMemA hFrA => ?_
   have hTopA : stA.regs (rTopHdr rAdm rCartier) = topPtr :=
-    (hFrA _ (by simp [Fin.ext_iff]) (fun _ => by simp [Fin.ext_iff]; omega)).trans hTop
-  have hTailA : tcfg.Stored stA.mem topPtr :=
-    hTailStored.of_agree fun q _ h2 =>
-      hMemA ▸ PackedWords.install_outside _ _ _ (Or.inl (by omega))
-  -- Stage 2: prepB + PackedWords for cB
+    (hFrA _ (by simp [Fin.ext_iff]) (fun _ => by simp [Fin.ext_iff])).trans hTop
   refine step_draw_packedWords (pcNext := pc3a) (prepT := 12) hS2a hS2b rfl
-    (by simp only [pc3a, s2b, List.length_map, Code.length_assemble]; rfl) h1W hFitCBEnd
-    (by unfold tailClock at hFuel; omega)
-    (by simpa only [hGB] using
-      exec_prepB tcfg stA hTopA hTailA (hFit13.of_le (by decide)) hFitTop)
+    (by simp only [pc3a, s2b, List.length_map, Code.length_assemble]) h1W hFitCBEnd (by omega)
+    (by simpa only [hGB] using exec_prepB tcfg stA hTopA
+      (hTailStored.of_agree fun q _ h2 =>
+        hMemA ▸ PackedWords.install_outside _ _ _ (Or.inl (by omega)))
+      (hFit13.of_le (by decide)) hFitTop)
     fun cB stB t2a ht2a hMemB0 hFrB => ?_
   have hMemB : stB.mem =
       PackedWords.install (PackedWords.install y0.mem tcfg.cABase cA) tcfg.cBBase cB :=
     hMemB0.trans (hMemA ▸ rfl)
-  have hTopB : stB.regs (rTopHdr rAdm rCartier) = topPtr :=
-    (hFrB _ (by simp [Fin.ext_iff]) (fun _ => by simp [Fin.ext_iff]; omega)).trans hTopA
   have low (q : ℕ) (hq : q < tcfg.cABase) : stB.mem q = y0.mem q := by
     rw [hMemB, PackedWords.install_outside _ _ _ (Or.inl (by omega)),
       PackedWords.install_outside _ _ _ (Or.inl hq)]
-  have hTailB : tcfg.Stored stB.mem topPtr :=
-    hTailStored.of_agree fun q _ h => low q (h.trans_le hTopBelowA)
-  have hAdmB : acfg.Stored stB.mem tcfg.admCfgPtr :=
-    hAdmStored.of_agree fun q _ h => low q (h.trans_le hAdmBelowA)
   have hCAReadB (i : Fin Kcard) (j : Fin J) :
       stB.mem (tcfg.cABase + i.val * J + j.val) = (guessedClaims cA j i).val := by
     have hidx : i.val * J + j.val < Kcard * J := by
       have := Nat.mul_le_mul_right J (Nat.succ_le_of_lt i.isLt)
-      rw [Nat.succ_mul] at this; omega
+      rw [Nat.succ_mul] at this
+      omega
     rw [hMemB, PackedWords.install_outside _ _ _ (Or.inl (by omega)),
       Nat.add_assoc tcfg.cABase (i.val * J) j.val,
       PackedWords.install_read (i := ⟨i.val * J + j.val, hidx⟩)]
     rfl
-  have preserved (q : Fin (totalRegs rAdm rCartier)) (hqt : q ≠ rTmp rAdm rCartier)
-      (hqb : ∀ i, q ≠ bankGuess rAdm rCartier i) : stB.regs q = y0.regs q :=
-    (hFrB q hqt hqb).trans (hFrA q hqt hqb)
-  have hAdmFitB : ∀ q, Fits w (stB.regs (bankAdm rAdm rCartier q)) := fun q =>
-    (preserved (bankAdm rAdm rCartier q) (by simp [Fin.ext_iff]; omega)
-      (fun i => by have := i.isLt; simp [Fin.ext_iff]; omega)).symm ▸ hAdmFit0 q
-  have hGathFitB : ∀ q, Fits w (stB.regs (bankGather rAdm rCartier q)) := fun q =>
-    (preserved (bankGather rAdm rCartier q) (by simp [Fin.ext_iff]; omega)
-      (fun i => by have := i.isLt; simp [Fin.ext_iff]; omega)).symm ▸ hGathFit0 q
-  have hMemFitB : ∀ t, Fits w (stB.mem t) :=
-    hMemB ▸ PackedWords.install_fits h1W _ _ cB (PackedWords.install_fits hDigW _ _ cA hMemFit0)
+  have hBankPres {m : ℕ} (b : Fin m ↪ Fin (totalRegs rAdm rCartier))
+      (h : ∀ q, 99 ≤ (b q).val) (q : Fin m) : stB.regs (b q) = y0.regs (b q) :=
+    (hFrB (b q) (by have := h q; simp [Fin.ext_iff]; omega)
+      (fun i => by have := h q; have := i.isLt; simp [Fin.ext_iff]; omega)).trans
+      (hFrA (b q) (by have := h q; simp [Fin.ext_iff]; omega)
+        (fun i => by have := h q; have := i.isLt; simp [Fin.ext_iff]; omega))
   obtain ⟨hAdmBr, hGathBr⟩ := hBranch cA cB
   exact localGuard_branch_weight admCode admIn admOk admLam hAdmInInj
     cartierCode cartierCfgReg cartierOut program d tcfg acfg spec cA
-    (admit cB) (lamIdx cB) (segs cA cB) P law stB hR3a hTopB hTailB hAdmB
+    (admit cB) (lamIdx cB) (segs cA cB) P law stB hR3a
+    ((hFrB _ (by simp [Fin.ext_iff]) (fun _ => by simp [Fin.ext_iff])).trans hTopA)
+    (hTailStored.of_agree fun q _ h => low q (h.trans_le hTopBelowA))
+    (hAdmStored.of_agree fun q _ h => low q (h.trans_le hAdmBelowA))
     hRecsEnd hJEq hJPos hFit13 hFitTop hFitAdmCfg hFitRecsEnd
-    hAdmFitB hGathFitB hMemFitB hCAReadB (hMemB ▸ hAdmBr) (hMemB ▸ hGathBr)
-    (by unfold tailClock at hFuel; omega)
+    (fun q => (hBankPres (bankAdm rAdm rCartier) (fun q => by simp) q).symm ▸ hAdmFit0 q)
+    (fun q => (hBankPres (bankGather rAdm rCartier) (fun q => by simp) q).symm ▸ hGathFit0 q)
+    (hMemB ▸ PackedWords.install_fits h1W _ _ cB (PackedWords.install_fits hDigW _ _ cA hMemFit0))
+    hCAReadB (hMemB ▸ hAdmBr) (hMemB ▸ hGathBr) (by omega)
 
 /-- **End-to-end fixed-before-`n` local guard job column theorem (`D5b`).**
 Wraps `tailCodeWith` in `NativeJobColumnSingleton.program` and evaluates the complete public
@@ -1249,29 +1169,25 @@ theorem completed_local_guard_job_column {ι : Type*} [Fintype ι] [DecidableEq 
     (by
       intro raw good y fuel chosen m hPrep hHigh hFuel
       obtain ⟨hTSt, hASt, Pl, lawl, hBr⟩ := hSuffix raw good y hPrep
-      have hTopY : y.regs (rTopHdr rAdm rCartier) = topPtr := by
-        have h := hHigh (Fin.castAdd 9 ⟨0, by dsimp only [qRegs]; omega⟩)
-        simpa only [rTopHdr, callerReg, high, caller, x, initialCaller, Fin.append_left,
-          ite_true] using h
       have hCallerZero (j : Fin (qRegs rAdm rCartier)) (hj : j.val ≠ 0) :
-          Fits w (y.regs (callerReg rAdm rCartier j)) := by
-        have h0 : y.regs (callerReg rAdm rCartier j) = 0 := by
+          Fits w (y.regs (callerReg rAdm rCartier j)) :=
+        (show y.regs (callerReg rAdm rCartier j) = 0 by
           simpa only [callerReg, high, caller, x, initialCaller, Fin.append_left, hj, ite_false]
-            using hHigh (Fin.castAdd 9 j)
-        exact h0.symm ▸ hFit13.of_le (Nat.zero_le _)
-      have hAdmFitY : ∀ q, Fits w (y.regs (bankAdm rAdm rCartier q)) := fun q =>
-        hCallerZero ⟨86 + q.val, by have := q.isLt; dsimp only [qRegs]; omega⟩ (by dsimp; omega)
-      have hGathFitY : ∀ q, Fits w (y.regs (bankGather rAdm rCartier q)) := fun q =>
-        hCallerZero ⟨38 + q.val, by have := q.isLt; dsimp only [qRegs]; omega⟩ (by dsimp; omega)
-      have hMemFitY : ∀ t, Fits w (y.mem t) :=
-        hPrep.image.fits (NativeColumnGuessCopy.loaded_bounded mem base raw hMemFit)
+            using hHigh (Fin.castAdd 9 j)).symm ▸ hFit13.of_le (Nat.zero_le _)
       rw [localGuard_tail_sum admCode admIn admOk admLam hAdmInInj
         cartierCode cartierCfgReg cartierOut (dispatchAfter (prologue (qRegs rAdm rCartier)) tail)
         d tcfg acfg spec admit lamIdx (segs chosen.1 m) Pl lawl y
-        (dispatchAfter_contains_tail (prologue _) tail) hTopY hTSt hASt hKJ hDig hDigW hGB
-        h1W hRecsEnd hJEq hJPos
+        (dispatchAfter_contains_tail (prologue _) tail)
+        (by simpa only [rTopHdr, callerReg, high, caller, x, initialCaller, Fin.append_left,
+          ite_true] using hHigh (Fin.castAdd 9 ⟨0, by dsimp only [qRegs]; omega⟩))
+        hTSt hASt hKJ hDig hDigW hGB h1W hRecsEnd hJEq hJPos
         hTopBelowA hAdmBelowA hABelowB hFit13 hFitTop hFitAdmCfg
-        hFitCAEnd hFitCBEnd hFitRecsEnd hAdmFitY hGathFitY hMemFitY hBr hFuel]
+        hFitCAEnd hFitCBEnd hFitRecsEnd
+        (fun q => hCallerZero ⟨86 + q.val, by have := q.isLt; dsimp only [qRegs]; omega⟩
+          (by dsimp; omega))
+        (fun q => hCallerZero ⟨38 + q.val, by have := q.isLt; dsimp only [qRegs]; omega⟩
+          (by dsimp; omega))
+        (hPrep.image.fits (NativeColumnGuessCopy.loaded_bounded mem base raw hMemFit)) hBr hFuel]
       simp only [innerSum, Finset.mul_sum, mul_ite, mul_zero]
       exact Finset.sum_congr rfl fun cA _ => Finset.sum_congr rfl fun cB _ => by
         split_ifs <;> ring)

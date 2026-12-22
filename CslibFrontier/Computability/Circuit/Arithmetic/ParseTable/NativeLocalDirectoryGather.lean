@@ -15,7 +15,7 @@ import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocal
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalDirectoryCheck
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalGatherBridges
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalCoefficient
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Native WordRAM Local Directory Gather (`D4b`)
@@ -199,26 +199,14 @@ private theorem SeedSpec.of_agree {w cfg0 out0 inp0 winBuf0 sNum pref cursor lan
       (fun i => (agree _ (by omega)).trans (hQ i))
       hBVL hBVG hBQ hFS hFE hFC hFBL hFBG hFVL hFVG hFQ hFAL hFAG hFAQ hFWB
 
-private abbrev LaneRegs (z : Data 34) (cfg0 out0 inp0 tPtr rem sNum pref r winBuf0 dCur : ℕ) :
-    Prop :=
-  z.regs winCfgBase = cfg0 ∧ z.regs outFrame = out0 ∧ z.regs inputBase = inp0 ∧
-  z.regs seedTblPtr = tPtr ∧ z.regs seedRem = rem ∧ z.regs sVal = sNum ∧
-  z.regs prefZeros = pref ∧ z.regs rVal = r ∧ z.regs winBuf = winBuf0 ∧
-  z.regs dst = dCur ∧ z.regs zero = 0
-
-private theorem stepShift_exec {w cfg0 out0 inp0 tbl0 rem0 pref r winBuf0 dst0 : ℕ}
-    {s : BitString r} (x : Data 34)
-    (hCfg : x.regs winCfgBase = cfg0) (hOut : x.regs outFrame = out0)
-    (hInp : x.regs inputBase = inp0) (hTbl : x.regs seedTblPtr = tbl0)
-    (hRem : x.regs seedRem = rem0) (hS : x.regs sVal = (BitString.equivFin r s).val)
-    (hPref : x.regs prefZeros = pref) (hR : x.regs rVal = r)
-    (hWBuf : x.regs winBuf = winBuf0) (hDst : x.regs dst = dst0)
+private theorem stepShift_exec {w pref r dst0 : ℕ} {s : BitString r} (x : Data 34)
+    (hS : x.regs sVal = (BitString.equivFin r s).val)
+    (hPref : x.regs prefZeros = pref) (hR : x.regs rVal = r) (hDst : x.regs dst = dst0)
     (hFitS : Fits w (BitString.equivFin r s).val)
     (hFitDst : Fits w (dst0 + (2 * (pref + r) + 1))) (hFit2 : Fits w 2) :
     let sh := List.replicate pref false ++ List.ofFn s
     ∃ y, ExecWithin w stepShift x y (WriteShiftDelim.ticks pref r + 6) ∧
-      LaneRegs y cfg0 out0 inp0 tbl0 rem0 (BitString.equivFin r s).val pref r winBuf0
-        (dst0 + (Cslib.Encoding.delimit sh).length) ∧
+      y.regs zero = 0 ∧ y.regs dst = dst0 + (Cslib.Encoding.delimit sh).length ∧
       MemBits y.mem dst0 (Cslib.Encoding.delimit sh) ∧
       (∀ a, a < dst0 ∨ dst0 + (Cslib.Encoding.delimit sh).length ≤ a → y.mem a = x.mem a) := by
   dsimp only
@@ -227,7 +215,6 @@ private theorem stepShift_exec {w cfg0 out0 inp0 tbl0 rem0 pref r winBuf0 dst0 :
   wram_call (WriteShiftDelim.exec pref r s dst0) renamed
     [hFitS, hFitDst, hFit2] with y ⟨⟨hd, bits, frame⟩, regs⟩
   wram_exec [hd]
-  dsimp only [LaneRegs]
   wram_simp *
   exact ⟨bits, frame⟩
 
@@ -266,11 +253,13 @@ private theorem LaneEnv.of_agree {w cfg0 out0 winBuf0 : ℕ} {cfg : WindowCfg}
    h.prefLen, memBits_congr h.prefMem fun a _ ha => agree a (by have := h.belowPref; omega),
    h.belowCfg, h.belowArg, h.belowGate, h.belowPref, h.outWin, h.fitN, h.fitPref, h.fit1⟩
 
-private theorem branchSome_exec {w cfg0 out0 inp0 tNext remN sNum pref r winBuf0 dCur laneBase : ℕ}
+private theorem branchSome_exec {w cfg0 out0 inp0 sNum pref winBuf0 dCur laneBase : ℕ}
     {cfg : WindowCfg} {argTbl gateTbl : List (ℕ × ℕ)} {prefBits : List Bool}
     {win : FreeWindowParams} (z : Data 34)
-    (hRegs : LaneRegs z cfg0 out0 inp0 tNext remN sNum pref r winBuf0 dCur)
-    (hs1 : z.regs s1 = 1) (hs2 : z.regs s2 = laneBase)
+    (hCfg : z.regs winCfgBase = cfg0) (hOut : z.regs outFrame = out0)
+    (hInp : z.regs inputBase = inp0) (hS : z.regs sVal = sNum)
+    (hPref : z.regs prefZeros = pref) (hWBuf : z.regs winBuf = winBuf0)
+    (hDst : z.regs dst = dCur) (hs1 : z.regs s1 = 1) (hs2 : z.regs s2 = laneBase)
     (hEnv : LaneEnv w cfg0 out0 winBuf0 cfg argTbl gateTbl prefBits z.mem)
     (hWinDst : winBuf0 + (eFreeWindowParamsBin win).length ≤ dCur)
     (hFitDst : Fits w (dCur + 2 + (Cslib.Encoding.delimit (eFreeWindowParamsBin win)).length))
@@ -280,12 +269,10 @@ private theorem branchSome_exec {w cfg0 out0 inp0 tNext remN sNum pref r winBuf0
     ∃ y, ExecWithin w branchSome z y
         (WriteFreeWindow.ticks cfg.dSub1 prefBits.length win +
           CopyDelimitedBits.ticks (eFreeWindowParamsBin win).length + 14) ∧
-      LaneRegs y cfg0 out0 inp0 tNext remN sNum pref r winBuf0 (dCur + outBits.length) ∧
-      MemBits y.mem dCur outBits ∧
+      y.regs dst = dCur + outBits.length ∧ MemBits y.mem dCur outBits ∧
       (∀ a, a < out0 ∨ (out0 + 8 ≤ a ∧ a < winBuf0) ∨
         (winBuf0 + (eFreeWindowParamsBin win).length ≤ a ∧ a < dCur) ∨
         dCur + outBits.length ≤ a → y.mem a = z.mem a) := by
-  obtain ⟨hCfg, hOut, hInp, hTbl, hRem, hS, hPref, hR, hWBuf, hDst, hZ⟩ := hRegs
   obtain ⟨hCfgMem, hTwoPow, hNPos, hArgLen, hGateLen, hArgMem, hGateMem, hPrefLen, hPrefMem,
     hBelowCfg, hBelowArg, hBelowGate, hBelowPref, hOutWin, hFitN, hFitPref, hFit1⟩ := hEnv
   cases hSpec with
@@ -295,7 +282,6 @@ private theorem branchSome_exec {w cfg0 out0 inp0 tNext remN sNum pref r winBuf0
   dsimp only
   have hFitDel : Fits w (dCur + 2 + (2 * (eFreeWindowParamsBin win).length + 1)) := by
     simpa [length_delimit] using hFitDst
-  -- The two tag writes are above the entire read-only prefix.
   unfold branchSome winSub branchSomeFinish delSub
   wram_exec [branchSomePrep, hCfg, hOut, hInp, hS, hPref, hWBuf, hDst, hs1, hs2,
     hFitShift, hFitEll]
@@ -311,7 +297,6 @@ private theorem branchSome_exec {w cfg0 out0 inp0 tNext remN sNum pref r winBuf0
       (hDisj := Or.inl (hWinDst.trans (Nat.le_add_right ..))))
       renamed with v ⟨⟨hd', bits, frame⟩, regs'⟩
     wram_exec [hd']
-    dsimp only [LaneRegs]
     wram_simp *
     refine ⟨by rw [List.length_append, ← Nat.add_assoc]; rfl, ?_, ?_⟩
     · refine memBits_append (memBits_pair ?_ ?_) bits
@@ -333,10 +318,14 @@ private theorem branchSome_exec {w cfg0 out0 inp0 tNext remN sNum pref r winBuf0
     | exact hValsG i
     | exact hQuery i
 
-private theorem body_exec {w cfg0 out0 inp0 tCur remN sNum pref r winBuf0 dCur cursor laneBase : ℕ}
+private theorem body_exec {w cfg0 out0 inp0 tCur remN sNum pref winBuf0 dCur cursor laneBase : ℕ}
     {cfg : WindowCfg} {argTbl gateTbl : List (ℕ × ℕ)} {prefBits : List Bool}
     {ow : Option FreeWindowParams} (z : Data 34)
-    (hRegs : LaneRegs z cfg0 out0 inp0 tCur (remN + 1) sNum pref r winBuf0 dCur)
+    (hCfg : z.regs winCfgBase = cfg0) (hOut : z.regs outFrame = out0)
+    (hInp : z.regs inputBase = inp0) (hTbl : z.regs seedTblPtr = tCur)
+    (hRem : z.regs seedRem = remN + 1) (hS : z.regs sVal = sNum)
+    (hPref : z.regs prefZeros = pref) (hWBuf : z.regs winBuf = winBuf0)
+    (hDst : z.regs dst = dCur) (hZ : z.regs zero = 0)
     (hCurMem : z.mem tCur = cursor) (hBaseMem : z.mem (tCur + 1) = laneBase)
     (hEnv : LaneEnv w cfg0 out0 winBuf0 cfg argTbl gateTbl prefBits z.mem)
     (hWinCap : ∀ win, ow = some win → winBuf0 + (eFreeWindowParamsBin win).length ≤ dCur)
@@ -350,14 +339,12 @@ private theorem body_exec {w cfg0 out0 inp0 tCur remN sNum pref r winBuf0 dCur c
       | none => [false]
       | some win => [true, true] ++ Cslib.Encoding.delimit (eFreeWindowParamsBin win)
     ∃ y, ExecWithin w loopBody z y (seedTicks cfg.dSub1 prefBits.length ow - 2) ∧
-      LaneRegs y cfg0 out0 inp0 (tCur + 2) remN sNum pref r winBuf0 (dCur + segBits.length) ∧
+      y.regs seedTblPtr = tCur + 2 ∧ y.regs seedRem = remN ∧ y.regs dst = dCur + segBits.length ∧
       MemBits y.mem dCur segBits ∧
-      (∀ a, a < out0 → y.mem a = z.mem a) ∧
-      (∀ a, dCur + segBits.length ≤ a → y.mem a = z.mem a) ∧
+      (∀ a, a < out0 ∨ dCur + segBits.length ≤ a → y.mem a = z.mem a) ∧
       (∀ a, winBuf0 ≤ a → a < dCur →
         (∀ win, ow = some win → winBuf0 + (eFreeWindowParamsBin win).length ≤ a) →
         y.mem a = z.mem a) := by
-  obtain ⟨hCfg, hOut, hInp, hTbl, hRem, hS, hPref, hR, hWBuf, hDst, hZ⟩ := hRegs
   have hFit1 := hEnv.fit1
   cases ow with
   | none =>
@@ -365,25 +352,24 @@ private theorem body_exec {w cfg0 out0 inp0 tCur remN sNum pref r winBuf0 dCur c
     simp only [List.length_singleton] at hFitDst
     wram_exec [loopBody, stepLoadSeed, branchNone, hTbl, hRem, hCurMem, hBaseMem,
       hZ, hDst, hCur, seedTicks]
-    dsimp only [LaneRegs]
     wram_simp * [List.length_singleton]
-    refine ⟨memBits_singleton ?_, fun _ _ => by wram_simp, fun _ _ => by wram_simp,
-      fun _ _ _ _ => by wram_simp⟩
-    wram_simp [Bool.toNat_false, Function.update_self]
+    refine ⟨memBits_singleton (by wram_simp [Bool.toNat_false, Function.update_self]),
+      fun _ _ => by wram_simp, fun _ _ _ _ => by wram_simp⟩
   | some win =>
     have hCur : cursor = 0 := by cases hSpec; assumption
     subst hCur
     rw [List.length_append, ← Nat.add_assoc] at hFitDst
     wram_exec [loopBody, stepLoadSeed, hTbl, hRem, hCurMem, hBaseMem, hZ]
-    wram_call (branchSome_exec (cfg0 := cfg0) (out0 := out0) (inp0 := inp0)
-      (tNext := tCur + 2) (remN := remN) (sNum := sNum) (pref := pref) (r := r)
-      (winBuf0 := winBuf0) (dCur := dCur) (laneBase := laneBase) (cfg := cfg)
+    wram_call (branchSome_exec (cfg0 := cfg0) (out0 := out0) (inp0 := inp0) (sNum := sNum)
+      (pref := pref) (winBuf0 := winBuf0) (dCur := dCur) (laneBase := laneBase) (cfg := cfg)
       (argTbl := argTbl) (gateTbl := gateTbl) (prefBits := prefBits) (win := win)
-      (hWinDst := hWinCap win rfl))
-      with y ⟨regs', bits, frame⟩
-    refine ⟨by simp only [seedTicks]; omega, regs', bits, fun a ha => frame a (Or.inl ha),
-      fun a ha => frame a (Or.inr (Or.inr (Or.inr ha))),
+      (hWinDst := hWinCap win rfl) ..) framed [hCfg, hOut, hInp, hS, hPref, hWBuf, hDst]
+      with v m ⟨hd, bits, frame⟩
+    refine ⟨?_, hd, bits,
+      fun a ha => frame a (ha.elim Or.inl (Or.inr ∘ Or.inr ∘ Or.inr)),
       fun a _ ha cap => frame a (Or.inr (Or.inr (Or.inl ⟨cap win rfl, ha⟩)))⟩
+    simp only [seedTicks]
+    omega
 
 /-- Full specification of `WriteLocalJobLane.code`: writes `eLocalJobLane lane` into `dst0`
 (using scratch `outFrame[0..7]` and `winBuf`), leaving `< out0` and `[dst0 + len, ∞)` intact. -/
@@ -434,7 +420,6 @@ theorem exec {w cfg0 out0 inp0 tbl0 pref r winBuf0 dst0 : ℕ}
       (∀ a, a < out0 ∨ dst0 + (eLocalJobLane lane).length ≤ a → y.mem a = x.mem a) := by
   dsimp only
   set sh := List.replicate pref false ++ List.ofFn s
-  have h1 : Fits w 1 := hFit2.of_le (by decide)
   let encode : Option FreeWindowParams → List Bool := fun ow =>
     match ow with
     | none => [false]
@@ -444,104 +429,78 @@ theorem exec {w cfg0 out0 inp0 tbl0 pref r winBuf0 dst0 : ℕ}
   have hLenSh : (Cslib.Encoding.delimit sh).length = 2 * (pref + r) + 1 := by
     rw [length_delimit, List.length_append, List.length_replicate, List.length_ofFn]
   have hFitShDst : Fits w (dst0 + (2 * (pref + r) + 1)) := by
-    rw [← hLenSh]; exact hFitDst.of_le (by rw [hLaneEq, List.length_append]; omega)
-  obtain ⟨z0, hR0, hRegs0, hBits0, hFr0⟩ :=
-    stepShift_exec x hCfg hOut hInp hTbl hRem hS hPref hR hWBuf hDst hFitS hFitShDst hFit2
-  set d0 := dst0 + (Cslib.Encoding.delimit sh).length
+    rw [← hLenSh]
+    exact hFitDst.of_le (by rw [hLaneEq, List.length_append]; omega)
   have hEnv0 : LaneEnv w cfg0 out0 winBuf0 cfg argTbl gateTbl prefBits x.mem :=
     ⟨hCfgMem, hTwoPow, hNPos, hArgLen, hGateLen, hArgMem, hGateMem, hPrefLen, hPrefMem,
-     hBelowCfg, hBelowArg, hBelowGate, hBelowPref, hOutWin, hFitN, hFitPref, h1⟩
-  -- Index seeds by the remaining windows. Tails then use the successor index directly.
-  suffices hLoop : ∀ (ws : List (Option FreeWindowParams)) (sd : Fin ws.length → ℕ × ℕ)
-      (tCur dCur : ℕ) (z : Data 34),
-      LaneRegs z cfg0 out0 inp0 tCur ws.length (BitString.equivFin r s).val pref r winBuf0 dCur →
-      dst0 ≤ dCur →
-      (∀ a < out0, z.mem a = x.mem a) →
-      (∀ i, x.mem (tCur + 2 * i.val) = (sd i).1 ∧
-        x.mem (tCur + 2 * i.val + 1) = (sd i).2) →
-      (∀ i, SeedSpec w cfg0 out0 inp0 winBuf0 cfg argTbl gateTbl prefBits
-        (BitString.equivFin r s).val pref x.mem (sd i).1 (sd i).2 ws[i.val]) →
-      tCur + 2 * ws.length ≤ out0 →
-      (∀ win, some win ∈ ws → winBuf0 + (eFreeWindowParamsBin win).length ≤ dst0) →
-      Fits w (tCur + 2 * ws.length) →
-      Fits w (dCur + (ws.flatMap encode).length) →
-      ∃ y, ExecWithin w (.loop (.lt zero seedRem) loopBody) z y
-          ((ws.map (seedTicks cfg.dSub1 prefBits.length)).sum + 2) ∧
-        y.regs dst = dCur + (ws.flatMap encode).length ∧
-        MemBits y.mem dCur (ws.flatMap encode) ∧
-        (∀ a, a < out0 → y.mem a = z.mem a) ∧
-        (∀ a, dCur + (ws.flatMap encode).length ≤ a → y.mem a = z.mem a) ∧
-        (∀ a, dst0 ≤ a → a < dCur → y.mem a = z.mem a) by
-    simp (disch := omega) only [getElem!_pos] at hSeedsMem hSeedsSpec
-    obtain ⟨y, hRL, hDy, hBitsL, hFrLBelow, hFrLAbove, hFrLMid⟩ :=
-      hLoop wps (fun i => seeds[i.val]'(i.isLt.trans_eq hSeedsLen.symm)) tbl0 d0 z0 hRegs0
-        (by dsimp [d0]; omega) (fun a ha => hFr0 a (Or.inl (by omega)))
-        hSeedsMem hSeedsSpec hBelowTbl hWinCap hFitTbl
-        (by
-          rw [hLaneEq, List.length_append] at hFitDst
-          dsimp [d0]; simpa [Nat.add_assoc] using hFitDst)
-    refine ⟨y, (hR0.seq hRL).mono (by unfold ticks; omega),
-      by rw [hDy, hLaneEq, List.length_append]; dsimp [d0]; omega, ?_, ?_⟩
-    · rw [hLaneEq]
-      exact memBits_append (memBits_congr hBits0 fun a ha1 ha2 => hFrLMid a ha1 ha2) hBitsL
-    · intro a ha
-      rcases ha with hlt | hge
-      · exact (hFrLBelow a hlt).trans (hFr0 a (Or.inl (by omega)))
-      · rw [hLaneEq, List.length_append, ← Nat.add_assoc] at hge
-        exact (hFrLAbove a hge).trans (hFr0 a (Or.inr (by omega)))
-  intro ws
-  induction ws with
-  | nil =>
-    intro sd tCur dCur z hRz _ _ _ _ _ _ _ _
-    obtain ⟨_, _, _, _, hRem, _, _, _, _, hDst, hZ⟩ := hRz
-    refine ⟨z, (ExecWithin.loop_exit ?_).mono (by simp), by simpa using hDst,
-      memBits_nil z.mem dCur, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl⟩
-    change ¬z.regs zero < z.regs seedRem; rw [hZ, hRem]; simp
-  | cons ow rest ih =>
-    intro sd tCur dCur z hRz hdGe hBel hMemSd hSpecSd hTB hWCap hFT hFD
-    have hgo : (Cond.lt zero seedRem).Holds z := by
-      change z.regs zero < z.regs seedRem
-      rw [hRz.2.2.2.2.2.2.2.2.2.2, hRz.2.2.2.2.1]; simp
-    have hRestLen : ((ow :: rest).flatMap encode).length =
-        (encode ow).length + (rest.flatMap encode).length := by
-      rw [List.flatMap_cons, List.length_append]
-    let first : Fin (ow :: rest).length := ⟨0, Nat.zero_lt_succ _⟩
-    have hSd0Mem : z.mem tCur = (sd first).1 ∧ z.mem (tCur + 1) = (sd first).2 := by
-      have h := hMemSd first
-      simp only [first, Nat.mul_zero, Nat.add_zero] at h
-      simp only [List.length_cons] at hTB
-      exact ⟨(hBel _ (by omega)).trans h.1, (hBel _ (by omega)).trans h.2⟩
-    obtain ⟨z1, hRB, hR1, hBits1, hFr1Bel, hFr1Abv, hFr1Mid⟩ :=
-      body_exec z hRz hSd0Mem.1 hSd0Mem.2 (hEnv0.of_agree hBel)
-        (fun win hw => by have := hWCap win (hw ▸ List.mem_cons_self ..); omega) (by omega)
-        (hFT.of_le (by simp only [List.length_cons]; omega))
-        (hFT.of_le (by simp only [List.length_cons]; omega))
-        (hFD.of_le (by rw [hRestLen]; dsimp only [encode]; omega))
-        (by simpa only [first, List.getElem_cons_zero] using (hSpecSd first).of_agree hBel)
-    obtain ⟨y, hRRest, hDy, hBitsRest, hFrRBel, hFrRAbv, hFrRMid⟩ :=
-      ih (fun i => sd i.succ) (tCur + 2) (dCur + (encode ow).length) z1 hR1
-        (by omega) (fun a ha => (hFr1Bel a ha).trans (hBel a ha))
-        (fun i => by
-          rw [show tCur + 2 + 2 * i.val = tCur + 2 * i.succ.val by simp [Nat.mul_add]; omega]
-          exact hMemSd i.succ)
-        (fun i => hSpecSd i.succ)
-        (by simp only [List.length_cons] at hTB; omega)
-        (fun win hw => hWCap win (List.mem_cons_of_mem _ hw))
-        (hFT.of_le (by simp only [List.length_cons]; omega))
-        (hFD.of_le (by rw [hRestLen]; omega))
-    refine ⟨y, (ExecWithin.loop_iter hgo hRB hRRest).mono (by
-        simp only [List.map_cons, List.sum_cons]
-        cases ow <;> dsimp only [seedTicks] at hRB ⊢ <;> omega),
-      by rw [hDy, hRestLen]; omega,
-      by rw [List.flatMap_cons]
-         exact memBits_append (memBits_congr hBits1 fun a ha1 ha2 => hFrRMid a (by omega) ha2)
-           hBitsRest,
-      fun a ha => (hFrRBel a ha).trans (hFr1Bel a ha),
-      fun a ha => by
-        rw [hRestLen] at ha
-        exact (hFrRAbv a (by omega)).trans (hFr1Abv a (by dsimp only [encode] at ha; omega)),
-      fun a ha1 ha2 => (hFrRMid a ha1 (by omega)).trans (hFr1Mid a (by omega) ha2 fun win hw => by
-        have := hWCap win (hw ▸ List.mem_cons_self ..); omega)⟩
+     hBelowCfg, hBelowArg, hBelowGate, hBelowPref, hOutWin, hFitN, hFitPref,
+     hFit2.of_le (by decide)⟩
+  let done (k : ℕ) : List Bool := Cslib.Encoding.delimit sh ++ (wps.take k).flatMap encode
+  let I (z : Data 34) : Prop :=
+    let k := wps.length - z.regs seedRem
+    z.regs seedRem ≤ wps.length ∧ z.regs seedTblPtr = tbl0 + 2 * k ∧
+      z.regs dst = dst0 + (done k).length ∧ MemBits z.mem dst0 (done k) ∧
+      ∀ a, a < out0 ∨ dst0 + (done k).length ≤ a → z.mem a = x.mem a
+  let Φ (z : Data 34) : ℕ :=
+    ((wps.drop (wps.length - z.regs seedRem)).map (seedTicks cfg.dSub1 prefBits.length)).sum
+  have hDone0 : done 0 = Cslib.Encoding.delimit sh := by simp [done]
+  apply WP.exists_execWithin
+  unfold code
+  wram_call (stepShift_exec (pref := pref) (r := r) (dst0 := dst0) (s := s) ..) framed
+    [hS, hPref, hR, hDst, hFitS, hFitShDst, hFit2] with v0 m0 ⟨hz0, hdst0, hbits0, hfr0⟩
+  wram_loop_potential I potential Φ [hCfg, hOut, hInp, hTbl, hRem, hS, hPref, hWBuf, hz0, hdst0,
+    Nat.sub_self, Nat.mul_zero, Nat.add_zero, le_rfl, hDone0]
+  · exact ⟨rfl, hbits0, fun a ha => hfr0 a (ha.imp (by omega) id)⟩
+  · rintro v m ⟨hle, htbl, hdst, hbits, hfr⟩ hlt
+    let k := wps.length - v seedRem
+    have hk : k < wps.length := by omega
+    have hbel (a) (ha : a < out0) : m a = x.mem a := hfr a (Or.inl ha)
+    have hsd := hSeedsMem ⟨k, hk⟩
+    have hdone : done (k + 1) = done k ++ encode wps[k] := by
+      simp only [done, List.take_succ_eq_append_getElem hk, List.flatMap_append,
+        List.flatMap_singleton, List.append_assoc]
+    have hlenLe : (done k).length + (encode wps[k]).length ≤ (eLocalJobLane ⟨sh, wps⟩).length := by
+      rw [← List.length_append, ← hdone, hLaneEq, List.length_append, List.length_append]
+      have hsub := congrArg (List.length ∘ List.flatMap encode) (List.take_append_drop (k + 1) wps)
+      simp only [Function.comp_def, List.flatMap_append, List.length_append] at hsub
+      omega
+    have hFitT : Fits w (tbl0 + 2 * k + 2) := hFitTbl.of_le (by omega)
+    have hFitD : Fits w (dst0 + (done k).length + (encode wps[k]).length) :=
+      hFitDst.of_le (by omega)
+    wram_call (body_exec (cfg0 := cfg0) (out0 := out0) (inp0 := inp0) (tCur := tbl0 + 2 * k)
+      (remN := v seedRem - 1) (sNum := (BitString.equivFin r s).val) (pref := pref)
+      (winBuf0 := winBuf0) (dCur := dst0 + (done k).length) (cursor := (seeds[k]!).1)
+      (laneBase := (seeds[k]!).2) (cfg := cfg) (argTbl := argTbl) (gateTbl := gateTbl)
+      (prefBits := prefBits) (ow := wps[k])
+      (hWinCap := fun win hw => by have := hWinCap win (hw ▸ List.getElem_mem hk); omega) ..) framed
+      [k, hCfg, hOut, hInp, htbl, Nat.sub_add_cancel (by omega : 1 ≤ v seedRem), hS, hPref, hWBuf,
+        hdst, hz0, (hbel _ (by omega)).trans hsd.1, (hbel _ (by omega)).trans hsd.2,
+        hEnv0.of_agree hbel, hFitT, hFitD, (hSeedsSpec ⟨k, hk⟩).of_agree hbel]
+      with v1 m1 ⟨htbl1, hrem1, hdst1, hbits1, hfr1, hmid1⟩
+    · have hk1 : wps.length - v1 seedRem = k + 1 := by omega
+      refine ⟨⟨by omega, by omega, by rw [hk1, hdone, List.length_append, hdst1, Nat.add_assoc],
+          ?_, ?_⟩, ?_⟩
+      · rw [hk1, hdone]
+        exact memBits_append (memBits_congr hbits fun a ha1 ha2 =>
+          hmid1 a (by omega) ha2 fun win hw => by
+            have := hWinCap win (hw ▸ List.getElem_mem hk)
+            omega) hbits1
+      · intro a ha
+        rw [hk1, hdone, List.length_append] at ha
+        dsimp only [k, encode] at ha
+        exact (hfr1 a (by omega)).trans (hfr a (by omega))
+      · wram_simp [Φ]
+        dsimp only [k] at hk1
+        rw [List.drop_eq_getElem_cons (by omega : wps.length - v seedRem < wps.length),
+          List.map_cons, List.sum_cons, hk1]
+        cases wps[wps.length - v seedRem] <;> simp only [seedTicks] <;> omega
+  · rintro v m ⟨hle, _, hdst, hbits, hfr⟩ hstop
+    have hz : v seedRem = 0 := by omega
+    have hdone : done wps.length = eLocalJobLane ⟨sh, wps⟩ := by simp [done, hLaneEq]
+    simp only [hz, Nat.sub_zero, hdone] at hdst hbits hfr
+    refine ⟨?_, hdst, hbits, hfr⟩
+    wram_simp [Φ, ticks, hRem, Nat.sub_self, List.drop_zero]
+    omega
 
 end WriteLocalJobLane
 
@@ -874,11 +833,19 @@ theorem StoredBounded.mono {w out0 recsBase recBound recBound' arenaBase arenaBo
       BitsAt w mem₂ (cell + slot) bs := by
     simp (disch := omega) only [BitsAt, hRec]
     exact ⟨hAt.1, hAt.2.1, memBits_congr hAt.2.2 hEq⟩
+  have hCell {k : ℕ} (hk : k < 12) : mem₂ (cell + k) = mem₁ (cell + k) :=
+    hRec _ (by omega) (by omega)
   refine ⟨⟨bitsAt (slot := 0) (by decide) h.stored.pre (inArena h.preLo h.preHi), ?_,
       bitsAt (slot := 4) (by decide) h.stored.mid (fun _ _ ha => hOut _ (ha.trans_le h.midHi)), ?_,
       bitsAt (slot := 8) (by decide) h.stored.post (fun _ _ ha => hOut _ (ha.trans_le h.postHi)),
       bitsAt (slot := 10) (by decide) h.stored.recv (inArena h.recvLo h.recvHi)⟩,
-    lo, hi.trans hRecLe, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    lo, hi.trans hRecLe,
+    by simpa only [Nat.add_zero] using hCell (k := 0) (by decide) ▸ h.preLo,
+    by simpa only [Nat.add_zero] using (hCell (k := 0) (by decide) ▸ h.preHi).trans hArLe,
+    hCell (k := 2) (by decide) ▸ h.claimsHi, hCell (k := 4) (by decide) ▸ h.midHi,
+    hCell (k := 6) (by decide) ▸ h.admLo, (hCell (k := 6) (by decide) ▸ h.admHi).trans hArLe,
+    hCell (k := 8) (by decide) ▸ h.postHi, hCell (k := 10) (by decide) ▸ h.recvLo,
+    (hCell (k := 10) (by decide) ▸ h.recvHi).trans hArLe⟩
   · simp (disch := omega) only [WordsAt, hRec]
     exact ⟨h.stored.claims.1, h.stored.claims.2.1,
       fun i => (hOut _ (h.claimsHi i)).trans (h.stored.claims.2.2.1 i), h.stored.claims.2.2.2⟩
@@ -886,24 +853,11 @@ theorem StoredBounded.mono {w out0 recsBase recBound recBound' arenaBase arenaBo
     exact ⟨h.stored.adm.1, h.stored.adm.2.1,
       fun i => (inArena h.admLo h.admHi _ (Nat.le_add_right ..) (by simp)).trans
         (h.stored.adm.2.2.1 i), h.stored.adm.2.2.2⟩
-  all_goals simp (disch := omega) only [hRec]
-  · exact h.preLo
-  · exact h.preHi.trans hArLe
-  · exact h.claimsHi
-  · exact h.midHi
-  · exact h.admLo
-  · exact h.admHi.trans hArLe
-  · exact h.postHi
-  · exact h.recvLo
-  · exact h.recvHi.trans hArLe
 
 private abbrev OuterRegs (z : Data 48) (hdr0 bPtr bRemV twoPowV recCur idxV arCur : ℕ) : Prop :=
   z.regs hdrBase = hdr0 ∧ z.regs basePtr = bPtr ∧ z.regs bRem = bRemV ∧
   z.regs twoPowR = twoPowV ∧ z.regs curRec = recCur ∧ z.regs idxCur = idxV ∧
   z.regs arenaPtr = arCur ∧ z.regs zero = 0 ∧ z.regs one = 1
-
-private abbrev LoopRegs (z : Data 48) (hdr0 bPtr bRemV sV twoPowV recCur idxV arCur : ℕ) : Prop :=
-  OuterRegs z hdr0 bPtr bRemV twoPowV recCur idxV arCur ∧ z.regs sCur = sV
 
 private abbrev MemFrame (gcfg : GatherCfg) (recLo arLo arHi : ℕ) (m₁ m₀ : ℕ → ℕ) : Prop :=
   (∀ a, a < gcfg.outFrame → m₁ a = m₀ a) ∧
@@ -931,12 +885,12 @@ private theorem stepInit_exec {w hdr0 lamIdx baseTbl0 : ℕ} {gcfg : GatherCfg} 
     (hFitHdr : Fits w (hdr0 + 23)) (hFitLam : Fits w (gcfg.layoutTblPtr + lamIdx)) :
     ∃ z, ExecWithin w stepInit x z 20 ∧ z.mem = x.mem ∧
       OuterRegs z hdr0 baseTbl0 gcfg.outB gcfg.twoPowR gcfg.recsBase 0 gcfg.arenaBase := by
-  have hRec : x.mem (hdr0 + 13) = gcfg.recsBase := hGcfg 13
-  have hAr : x.mem (hdr0 + 14) = gcfg.arenaBase := hGcfg 14
-  have hTbl : x.mem (hdr0 + 15) = gcfg.layoutTblPtr := hGcfg 15
-  have hCount : x.mem (hdr0 + 16) = gcfg.outB := hGcfg 16
-  have hPow : x.mem (hdr0 + 17) = gcfg.twoPowR := hGcfg 17
-  wram_exec [stepInit, stepInit1, stepInit2, hHdr, hLam, hRec, hAr, hTbl, hLayout, hCount, hPow]
+  wram_exec [stepInit, stepInit1, stepInit2, hHdr, hLam,
+    show x.mem (hdr0 + 13) = gcfg.recsBase from hGcfg 13,
+    show x.mem (hdr0 + 14) = gcfg.arenaBase from hGcfg 14,
+    show x.mem (hdr0 + 15) = gcfg.layoutTblPtr from hGcfg 15, hLayout,
+    show x.mem (hdr0 + 16) = gcfg.outB from hGcfg 16,
+    show x.mem (hdr0 + 17) = gcfg.twoPowR from hGcfg 17]
   dsimp only [OuterRegs]
   wram_simp [hHdr]
 
@@ -1122,11 +1076,6 @@ private abbrev jobRecvBits (gcfg : GatherCfg) (recv : List (ℕ × ℕ))
     let a := e.1 + (e.2 ^^^ (BitString.equivFin gcfg.rVal s).val)
     dirBits a ++ payBits a
 
-private abbrev JobRegs (z : Data 48) (hdr0 baseTbl0 : ℕ) (gcfg : GatherCfg) (b : Fin gcfg.outB)
-    (bRemV : ℕ) (s : BitString gcfg.rVal) (arCur : ℕ) : Prop :=
-  LoopRegs z hdr0 (baseTbl0 + 7 * b.val) bRemV (BitString.equivFin gcfg.rVal s).val gcfg.twoPowR
-    (jobRec gcfg b s) (jobIdx gcfg b s) arCur
-
 section GatherSteps
 
 variable {mem0 : ℕ → ℕ}
@@ -1142,60 +1091,64 @@ private theorem outFrame_le_arena : gcfg.outFrame + 8 ≤ gcfg.arenaBase :=
   (outFrame_le_recs spec).trans ((Nat.le_add_right ..).trans spec.recsAr)
 
 private theorem belowBase (b : Fin gcfg.outB) : baseTbl0 + 7 * b.val + 7 ≤ gcfg.outFrame := by
-  have := spec.belowBaseTbl; have := b.isLt; omega
+  have := spec.belowBaseTbl
+  have := b.isLt
+  omega
 
-private theorem stepEmitLane_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : BitString gcfg.rVal)
-    (z : Data 48) (hRegs : JobRegs z hdr0 baseTbl0 gcfg b bRemV s arCur)
+private theorem readGcfg {mem : ℕ → ℕ} (hBel : ∀ a, a < gcfg.outFrame → mem a = mem0 a)
+    (k v : ℕ) (hk : k < 23 := by decide) (hv : gcfg.toList[k]! = v := by rfl) :
+    mem (hdr0 + k) = v :=
+  hv ▸ readTable_of_agree spec.gcfgMem spec.belowHdr hBel ⟨k, hk⟩
+
+private theorem readBase {mem : ℕ → ℕ} (hBel : ∀ a, a < gcfg.outFrame → mem a = mem0 a)
+    (b : Fin gcfg.outB) (k v : ℕ) (hk : k < 7 := by decide)
+    (hv : (baseEntries b).toList[k]! = v := by rfl) :
+    mem (baseTbl0 + 7 * b.val + k) = v :=
+  hv ▸ readTable_of_agree (spec.baseMem b) (belowBase spec b) hBel ⟨k, hk⟩
+
+private theorem stepFits {n : ℕ} (b : Fin gcfg.outB) (hn : gcfg.outFrame ≤ n) (hFit : Fits w n) :
+    Fits w gcfg.outFrame ∧ Fits w (hdr0 + 23) ∧ Fits w (baseTbl0 + 7 * b.val + 7) ∧ Fits w 2 :=
+  have hOut := hFit.of_le hn
+  have hHdr := hOut.of_le spec.belowHdr
+  ⟨hOut, hHdr, hOut.of_le (belowBase spec b), hHdr.of_le (by omega)⟩
+
+private theorem stepEmitLane_exec (b : Fin gcfg.outB) (s : BitString gcfg.rVal) (z : Data 48)
+    (hH : z.regs hdrBase = hdr0) (hB : z.regs basePtr = baseTbl0 + 7 * b.val)
+    (hS : z.regs sCur = (BitString.equivFin gcfg.rVal s).val)
     (hBel : ∀ a, a < gcfg.outFrame → z.mem a = mem0 a)
     (hFitLaneBuf : Fits w (gcfg.laneBuf + (eLocalJobLane (jobLane gcfg (wps b s) s)).length)) :
     let lane := jobLane gcfg (wps b s) s
     ∃ y, ExecWithin w stepEmitLane z y
         (WriteLocalJobLane.ticks gcfg.prefZeros gcfg.rVal wcfg.dSub1 prefBits.length (wps b s) +
           28) ∧
-      JobRegs y hdr0 baseTbl0 gcfg b bRemV s arCur ∧
       y.regs c9 = gcfg.laneBuf + (eLocalJobLane lane).length ∧
       MemBits y.mem gcfg.laneBuf (eLocalJobLane lane) ∧
       (∀ a, a < gcfg.outFrame ∨ gcfg.laneBuf + (eLocalJobLane lane).length ≤ a →
         y.mem a = z.mem a) := by
-  obtain ⟨⟨hH, hB, hBR, hTR, hCR, hI, hA, hZ, hO⟩, hS⟩ := hRegs
   have hOutLane := spec.outWin.trans spec.winLane0
-  have hBelBase := belowBase spec b
-  have hdr := readTable_of_agree spec.gcfgMem spec.belowHdr hBel
-  have base := readTable_of_agree (spec.baseMem b) hBelBase hBel
   have hBe3 : z.mem (baseTbl0 + 7 * b.val + 3) = (wps b s).length :=
-    (base 3).trans (spec.seedCnt b s).symm
-  have hBelowSeeds : (baseEntries b).seedTblPtr + 2 * (wps b s).length ≤ gcfg.outFrame := by
-    have := spec.belowSeeds b; rwa [spec.seedsLen b s] at this
-  have hFitOut : Fits w gcfg.outFrame := hFitLaneBuf.of_le (by omega)
-  have hFitHdr := hFitOut.of_le spec.belowHdr
-  have hFitBase := hFitOut.of_le hBelBase
-  have hFit2 : Fits w 2 := hFitHdr.of_le (by omega)
-  have hG6 : z.mem (hdr0 + 6) = gcfg.inputBase := hdr 6
-  have hG7 : z.mem (hdr0 + 7) = gcfg.winCfgBase := hdr 7
-  have hG8 : z.mem (hdr0 + 8) = gcfg.outFrame := hdr 8
-  have hG9 : z.mem (hdr0 + 9) = gcfg.winBuf := hdr 9
-  have hG10 : z.mem (hdr0 + 10) = gcfg.laneBuf := hdr 10
-  have hG18 : z.mem (hdr0 + 18) = gcfg.rVal := hdr 18
-  have hG19 : z.mem (hdr0 + 19) = gcfg.prefZeros := hdr 19
-  have hBe2 : z.mem (baseTbl0 + 7 * b.val + 2) = (baseEntries b).seedTblPtr := base 2
-  have hSeedsMem : ∀ i : Fin (wps b s).length,
+    (readBase spec hBel b 3 (baseEntries b).seedCount).trans (spec.seedCnt b s).symm
+  have hBelowSeeds : (baseEntries b).seedTblPtr + 2 * (wps b s).length ≤ gcfg.outFrame :=
+    spec.seedsLen b s ▸ spec.belowSeeds b
+  obtain ⟨hFitOut, hFitHdr, hFitBase, hFit2⟩ := stepFits spec b (by omega) hFitLaneBuf
+  have hSeedsMem (i : Fin (wps b s).length) :
       z.mem ((baseEntries b).seedTblPtr + 2 * i.val) = (seeds b)[i.val]!.1 ∧
-      z.mem ((baseEntries b).seedTblPtr + 2 * i.val + 1) = (seeds b)[i.val]!.2 := fun i => by
-    have hi : i.val < (seeds b).length := (spec.seedsLen b s).symm ▸ i.isLt
-    have hm := spec.seedsMem b ⟨i.val, hi⟩
-    dsimp only at hm
-    simpa only [getElem!_pos (seeds b) i.val hi] using
-      And.intro ((hBel _ (by have := i.isLt; omega)).trans hm.1)
-        ((hBel _ (by have := i.isLt; omega)).trans hm.2)
+      z.mem ((baseEntries b).seedTblPtr + 2 * i.val + 1) = (seeds b)[i.val]!.2 := by
+    have hm := spec.seedsMem b ⟨i.val, (spec.seedsLen b s).symm ▸ i.isLt⟩
+    have hi := i.isLt
+    exact ⟨(hBel _ (by omega)).trans hm.1, (hBel _ (by omega)).trans hm.2⟩
   unfold stepEmitLane
-  wram_exec [prepLane1, prepLane2, hH, hB, hS, hG6, hG7, hG8, hG9, hG10, hG18, hG19, hBe2, hBe3]
+  wram_exec [prepLane1, prepLane2, hH, hB, hS, readGcfg spec hBel 6 gcfg.inputBase,
+    readGcfg spec hBel 7 gcfg.winCfgBase, readGcfg spec hBel 8 gcfg.outFrame,
+    readGcfg spec hBel 9 gcfg.winBuf, readGcfg spec hBel 10 gcfg.laneBuf,
+    readGcfg spec hBel 18 gcfg.rVal, readGcfg spec hBel 19 gcfg.prefZeros,
+    readBase spec hBel b 2 (baseEntries b).seedTblPtr, hBe3]
   wram_call (WriteLocalJobLane.exec (cfg0 := gcfg.winCfgBase) (out0 := gcfg.outFrame)
     (inp0 := gcfg.inputBase) (tbl0 := (baseEntries b).seedTblPtr) (pref := gcfg.prefZeros)
     (winBuf0 := gcfg.winBuf) (dst0 := gcfg.laneBuf) (cfg := wcfg)
     (argTbl := argTbl) (gateTbl := gateTbl) (prefBits := prefBits) (s := s)
     (seeds := seeds b) (wps := wps b s)) renamed
-    [spec.seedsLen b s, hSeedsMem,
-      fun i => (spec.seedsSpec b s i).of_agree hBel,
+    [spec.seedsLen b s, hSeedsMem, fun i => (spec.seedsSpec b s i).of_agree hBel,
       readTable_of_agree spec.wcfgMem spec.belowWcfg hBel, spec.twoPowD, spec.nPos, spec.argLen,
       spec.gateLen, readPair_of_agree spec.argMem spec.belowArg hBel,
       readPair_of_agree spec.gateMem spec.belowGate hBel, spec.prefLen,
@@ -1204,13 +1157,12 @@ private theorem stepEmitLane_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : B
       spec.winLane0, spec.winCap b s,
       spec.fitTwoPow.of_le (record_bounds spec.twoPow spec.recsAr b s).1.le,
       hFitOut.of_le hBelowSeeds, spec.fitN, hFitOut.of_le spec.belowPref, hFit2,
-      hFitLaneBuf] with y ⟨⟨hd, bits, frame⟩, regs⟩
-  dsimp only [JobRegs, LoopRegs, OuterRegs]
-  wram_simp *
-  exact ⟨le_rfl, bits, frame⟩
+      hFitLaneBuf] with y ⟨⟨hd, bits, frame⟩, _⟩
+  exact ⟨le_rfl, hd, bits, frame⟩
 
-private theorem stepCopyPre_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : BitString gcfg.rVal)
-    (z3 : Data 48) (hRegs : JobRegs z3 hdr0 baseTbl0 gcfg b bRemV s arCur)
+private theorem stepCopyPre_exec {arCur : ℕ} (b : Fin gcfg.outB) (s : BitString gcfg.rVal)
+    (z3 : Data 48) (hH3 : z3.regs hdrBase = hdr0) (hB3 : z3.regs basePtr = baseTbl0 + 7 * b.val)
+    (hA3 : z3.regs arenaPtr = arCur) (hO3 : z3.regs one = 1)
     (hc9_3 : z3.regs c9 = gcfg.laneBuf + (eLocalJobLane (jobLane gcfg (wps b s) s)).length)
     (hLaneMem : MemBits z3.mem gcfg.laneBuf (eLocalJobLane (jobLane gcfg (wps b s) s)))
     (hArGe : gcfg.arenaBase ≤ arCur) (hBel : ∀ a, a < gcfg.outFrame → z3.mem a = mem0 a)
@@ -1221,34 +1173,28 @@ private theorem stepCopyPre_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : Bi
     ∃ y, ExecWithin w stepCopyPre z3 y
         (CopyBits.ticks (baseEntries b).baseTagLen +
           CopyDelimitedBits.ticks (eLocalJobLane lane).length + 13) ∧
-      JobRegs y hdr0 baseTbl0 gcfg b bRemV s arCur ∧
       y.regs t0 = arCur ∧ y.regs c1 = arCur + preBits.length ∧
       MemBits y.mem arCur preBits ∧
       (∀ a, a < arCur ∨ arCur + preBits.length ≤ a → y.mem a = z3.mem a) := by
-  obtain ⟨⟨hH3, hB3, hBR3, hTR3, hCR3, hI3, hA3, hZ3, hO3⟩, hS3⟩ := hRegs
   dsimp only [jobLane] at *
   set lane : LocalJobLane := ⟨List.replicate gcfg.prefZeros false ++ List.ofFn s, wps b s⟩
   have hBaseTagLen := spec.baseTagLen b
   rw [delimit_eLocalJobStatic, List.length_append, ← hBaseTagLen, ← Nat.add_assoc] at hFitAr ⊢
   rw [length_delimit] at hFitAr
   have hOutAr := outFrame_le_arena spec
-  have hBelBase := belowBase spec b
-  have hG10 : z3.mem (hdr0 + 10) = gcfg.laneBuf :=
-    readTable_of_agree spec.gcfgMem spec.belowHdr hBel 10
-  have base := readTable_of_agree (spec.baseMem b) hBelBase hBel
-  have hFitOut : Fits w gcfg.outFrame := hFitAr.of_le (by omega)
-  have hFitHdr := hFitOut.of_le spec.belowHdr
-  have hFitBase := hFitOut.of_le hBelBase
-  have hFit1 : Fits w 1 := hFitHdr.of_le (by omega)
+  have hG10 := readGcfg spec hBel 10 gcfg.laneBuf
+  obtain ⟨hFitOut, hFitHdr, hFitBase, hFit2⟩ := stepFits spec b (by omega) hFitAr
+  have hFit1 : Fits w 1 := hFit2.of_le (by decide)
   have hFitBaseTag := hFitOut.of_le (spec.belowBaseTag b)
   have hLaneAr : gcfg.laneBuf + (eLocalJobLane lane).length ≤ arCur :=
     (spec.laneRecs b s).trans ((Nat.le_add_right ..).trans (spec.recsAr.trans hArGe))
   have hFitLaneBuf : Fits w (gcfg.laneBuf + (eLocalJobLane lane).length) := hFitAr.of_le (by omega)
   have hFitL := hFitLaneBuf.of_le (Nat.le_add_left ..)
-  have hBe0 : z3.mem (baseTbl0 + 7 * b.val) = (baseEntries b).baseTagPtr := base 0
-  have hBe1 : z3.mem (baseTbl0 + 7 * b.val + 1) = (baseEntries b).baseTagLen := base 1
+  have hB0 : z3.mem (baseTbl0 + 7 * b.val) = (baseEntries b).baseTagPtr := by
+    simpa using readBase spec hBel b 0 (baseEntries b).baseTagPtr
   unfold stepCopyPre
-  wram_exec [prepCopyBase, hH3, hB3, hA3, hO3, hc9_3, hG10, hBe0, hBe1]
+  wram_exec [prepCopyBase, hH3, hB3, hA3, hO3, hc9_3, hG10, hB0,
+    readBase spec hBel b 1 (baseEntries b).baseTagLen]
   wram_call (CopyBits.exec_dst (baseEntries b).baseTagPtr arCur (baseEntries b).baseTagLen
     (hDisj := Or.inl (by have := spec.belowBaseTag b; omega)))
     renamed with y ⟨⟨hd, copied, hFr⟩, regs⟩
@@ -1260,7 +1206,6 @@ private theorem stepCopyPre_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : Bi
     (eLocalJobLane lane) (hDisj := Or.inl (hLaneAr.trans (Nat.le_add_right ..))))
     renamed with z ⟨⟨hd', bits, frame⟩, regs'⟩
   refine ⟨by omega, ?_⟩
-  dsimp only [JobRegs, LoopRegs, OuterRegs]
   wram_simp *
   refine ⟨memBits_append (fun i => ?_) (by rw [← hBaseTagLen]; exact bits),
     fun a ha => (frame a (by omega)).trans (hFr a (by omega))⟩
@@ -1268,14 +1213,15 @@ private theorem stepCopyPre_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : Bi
   exact (frame _ (Or.inl (by omega))).trans ((copied i.val hi).trans
     ((hBel _ (by have := spec.belowBaseTag b; omega)).trans (spec.baseTagMem b i)))
 
-private theorem stepEmitPreRec_exec {bRemV arOld arCur arEnd : ℕ} (b : Fin gcfg.outB)
-    (s : BitString gcfg.rVal) (z : Data 48) (hRegs : JobRegs z hdr0 baseTbl0 gcfg b bRemV s arOld)
+private theorem stepEmitPreRec_exec {arCur arEnd : ℕ} (b : Fin gcfg.outB)
+    (s : BitString gcfg.rVal) (z : Data 48)
+    (hH : z.regs hdrBase = hdr0) (hCR : z.regs curRec = jobRec gcfg b s)
+    (hI : z.regs idxCur = jobIdx gcfg b s) (hO : z.regs one = 1)
     (ht0 : z.regs t0 = arCur) (hc1 : z.regs c1 = arEnd)
     (hBel : ∀ a, a < gcfg.outFrame → z.mem a = mem0 a)
     (hFitRec : Fits w (jobRec gcfg b s + 12)) :
     let idx := jobIdx gcfg b s; let recCur := jobRec gcfg b s
-    ∃ y, ExecWithin w stepEmitPreRec z y 34 ∧
-      JobRegs y hdr0 baseTbl0 gcfg b bRemV s arEnd ∧
+    ∃ y, ExecWithin w stepEmitPreRec z y 34 ∧ y.regs arenaPtr = arEnd ∧
       y.mem recCur = arCur ∧ y.mem (recCur + 1) = arEnd ∧
       y.mem (recCur + 2) = gcfg.cABase + idx ∧
       y.mem (recCur + 3) = gcfg.cABase + idx + gcfg.claimsSpan ∧
@@ -1283,61 +1229,50 @@ private theorem stepEmitPreRec_exec {bRemV arOld arCur arEnd : ℕ} (b : Fin gcf
       y.mem (recCur + 8) = gcfg.postPtr ∧ y.mem (recCur + 9) = gcfg.postPtr + 3 ∧
       ∀ a, a < recCur ∨ a = recCur + 6 ∨ a = recCur + 7 ∨ recCur + 10 ≤ a →
         y.mem a = z.mem a := by
-  obtain ⟨⟨hH, hB, hBR, hTR, hCR, hI, _, hZ, hO⟩, hS⟩ := hRegs
   dsimp only [jobRec, jobIdx] at *
   have hOutRec := outFrame_le_recs spec
-  have hdr := readTable_of_agree spec.gcfgMem spec.belowHdr hBel
-  have hFitOut : Fits w gcfg.outFrame := hFitRec.of_le (by omega)
-  have hFitHdr := hFitOut.of_le spec.belowHdr
+  obtain ⟨hFitOut, hFitHdr, _, _⟩ := stepFits spec b (by omega) hFitRec
   have hFitMid := hFitOut.of_le spec.belowMid
   have hFitPost := hFitOut.of_le spec.belowPost
   have hFitClaims := spec.fitClaimsEnd b s
   have hBelowHdr : hdr0 + 23 ≤ gcfg.recsBase + 12 * (b.val * gcfg.twoPowR +
     (BitString.equivFin gcfg.rVal s).val) := by have := spec.belowHdr; omega
-  have hG0 : z.mem hdr0 = gcfg.cABase := hdr 0
-  have hG11 : z.mem (hdr0 + 11) = gcfg.midPtr := hdr 11
-  have hG12 : z.mem (hdr0 + 12) = gcfg.postPtr := hdr 12
-  have hG22 : z.mem (hdr0 + 22) = gcfg.claimsSpan := hdr 22
+  have hG0 : z.mem hdr0 = gcfg.cABase := by simpa using readGcfg spec hBel 0 gcfg.cABase
   wram_exec [stepEmitPreRec, storePreClaims, storeMid, storePost, hH, hCR, hI, hO, ht0, hc1,
-    hG0, hG11, hG12, hG22]
-  dsimp only [JobRegs, LoopRegs, OuterRegs, jobRec, jobIdx]
+    hG0, readGcfg spec hBel 11 gcfg.midPtr, readGcfg spec hBel 12 gcfg.postPtr,
+    readGcfg spec hBel 22 gcfg.claimsSpan]
   wram_simp *
   intro a ha
   wram_simp
 
-private theorem stepEmitHalo_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : BitString gcfg.rVal)
-    (z : Data 48) (hRegs : JobRegs z hdr0 baseTbl0 gcfg b bRemV s arCur)
+private theorem stepEmitHalo_exec {arCur : ℕ} (b : Fin gcfg.outB) (s : BitString gcfg.rVal)
+    (z : Data 48) (hH : z.regs hdrBase = hdr0) (hB : z.regs basePtr = baseTbl0 + 7 * b.val)
+    (hCR : z.regs curRec = jobRec gcfg b s) (hA : z.regs arenaPtr = arCur)
+    (hO : z.regs one = 1) (hS : z.regs sCur = (BitString.equivFin gcfg.rVal s).val)
     (hArGe : gcfg.arenaBase ≤ arCur) (hBel : ∀ a, a < gcfg.outFrame → z.mem a = mem0 a)
     (hFitAr : Fits w (arCur + (haloEntries b).length)) :
     let sNum := (BitString.equivFin gcfg.rVal s).val; let recCur := jobRec gcfg b s
     ∃ y, ExecWithin w stepEmitHalo z y (GatherHalo.ticks (haloEntries b).length + 17) ∧
-      JobRegs y hdr0 baseTbl0 gcfg b bRemV s (arCur + (haloEntries b).length) ∧
+      y.regs arenaPtr = arCur + (haloEntries b).length ∧
       y.mem (recCur + 6) = arCur ∧ y.mem (recCur + 7) = arCur + (haloEntries b).length ∧
       (∀ i : Fin (haloEntries b).length,
         y.mem (arCur + i.val) =
           mem0 (GatherHalo.address gcfg.cBBase sNum (haloEntries b)[i.val])) ∧
       (∀ a, a ≠ recCur + 6 → a ≠ recCur + 7 →
         (a < arCur ∨ arCur + (haloEntries b).length ≤ a) → y.mem a = z.mem a) := by
-  obtain ⟨⟨hH, hB, hBR, hTR, hCR, hI, hA, hZ, hO⟩, hS⟩ := hRegs
   dsimp only [jobRec, jobIdx] at *
   have hOutAr := outFrame_le_arena spec
   have hRecAr := (record_bounds spec.twoPow spec.recsAr b s).2.2
-  have hBelBase := belowBase spec b
-  have hGcfg1 : z.mem (hdr0 + 1) = gcfg.cBBase :=
-    readTable_of_agree spec.gcfgMem spec.belowHdr hBel 1
-  have base := readTable_of_agree (spec.baseMem b) hBelBase hBel
-  have hBe4 : z.mem (baseTbl0 + 7 * b.val + 4) = (baseEntries b).haloTblPtr := base 4
   have hBe5 : z.mem (baseTbl0 + 7 * b.val + 5) = (haloEntries b).length :=
-    (base 5).trans (spec.haloLen b).symm
+    (readBase spec hBel b 5 (baseEntries b).haloLen).trans (spec.haloLen b).symm
   have hOutLe : gcfg.outFrame ≤ arCur := by omega
-  have hFitOut : Fits w gcfg.outFrame := hFitAr.of_le (by omega)
-  have hFitHdr := hFitOut.of_le spec.belowHdr
-  have hFitBase := hFitOut.of_le hBelBase
+  obtain ⟨hFitOut, hFitHdr, hFitBase, hFit2⟩ := stepFits spec b (by omega) hFitAr
   have hFitRec : Fits w (gcfg.recsBase + 12 * (b.val * gcfg.twoPowR +
     (BitString.equivFin gcfg.rVal s).val) + 12) := hFitAr.of_le (by omega)
-  have hFit1 : Fits w 1 := hFitHdr.of_le (by omega)
+  have hFit1 : Fits w 1 := hFit2.of_le (by decide)
   unfold stepEmitHalo
-  wram_exec [prepHalo, hH, hB, hS, hA, hO, hGcfg1, hBe4, hBe5]
+  wram_exec [prepHalo, hH, hB, hS, hA, hO, readGcfg spec hBel 1 gcfg.cBBase,
+    readBase spec hBel b 4 (baseEntries b).haloTblPtr, hBe5]
   wram_call (GatherHalo.exec (baseEntries b).haloTblPtr gcfg.cBBase
     (BitString.equivFin gcfg.rVal s).val arCur (haloEntries b)
     (hDisjTbl := Or.inl ((spec.belowHalo b).trans hOutLe))
@@ -1350,14 +1285,16 @@ private theorem stepEmitHalo_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : B
       fun e he => hFitOut.of_le (spec.belowCB b s e he).le, hFit1]
     with y ⟨⟨hd, out, frame⟩, regs⟩
   wram_exec * [storeHalo, hd]
-  dsimp only [JobRegs, LoopRegs, OuterRegs]
   wram_simp *
   exact ⟨fun i => by
     wram_simp [out i, hBel _ (spec.belowCB b s _ (List.getElem_mem i.isLt))],
     fun a h6 h7 ha => by wram_simp [frame a ha]⟩
 
-private theorem stepEmitRecv_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : BitString gcfg.rVal)
-    (z : Data 48) (hRegs : JobRegs z hdr0 baseTbl0 gcfg b bRemV s arCur)
+private theorem stepEmitRecv_exec {arCur : ℕ} (b : Fin gcfg.outB) (s : BitString gcfg.rVal)
+    (z : Data 48) (hH : z.regs hdrBase = hdr0) (hB : z.regs basePtr = baseTbl0 + 7 * b.val)
+    (hCR : z.regs curRec = jobRec gcfg b s) (hI : z.regs idxCur = jobIdx gcfg b s)
+    (hA : z.regs arenaPtr = arCur) (hO : z.regs one = 1)
+    (hS : z.regs sCur = (BitString.equivFin gcfg.rVal s).val)
     (hArGe : gcfg.arenaBase ≤ arCur) (hBel : ∀ a, a < gcfg.outFrame → z.mem a = mem0 a)
     (hFitAr : Fits w (arCur + (jobRecvBits gcfg (recvEntries b) dirBits payBits s).length)) :
     let sNum := (BitString.equivFin gcfg.rVal s).val; let idx := jobIdx gcfg b s
@@ -1365,38 +1302,29 @@ private theorem stepEmitRecv_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : B
     let outBits := jobRecvBits gcfg (recvEntries b) dirBits payBits s
     let ws := (recvEntries b).map fun e => wFn (e.1 + (e.2 ^^^ sNum))
     ∃ y, ExecWithin w stepEmitRecv z y (GatherRecv.ticks gcfg.qDir ws + 34) ∧
-      LoopRegs y hdr0 (baseTbl0 + 7 * b.val) bRemV (sNum + 1) gcfg.twoPowR
-        (gcfg.recsBase + 12 * (idx + 1)) (idx + 1) (arCur + outBits.length) ∧
+      y.regs sCur = sNum + 1 ∧ y.regs curRec = gcfg.recsBase + 12 * (idx + 1) ∧
+      y.regs idxCur = idx + 1 ∧ y.regs arenaPtr = arCur + outBits.length ∧
       y.mem (recCur + 10) = arCur ∧ y.mem (recCur + 11) = arCur + outBits.length ∧
       MemBits y.mem arCur outBits ∧
       (∀ a, a ≠ recCur + 10 → a ≠ recCur + 11 →
         (a < arCur ∨ arCur + outBits.length ≤ a) → y.mem a = z.mem a) := by
-  obtain ⟨⟨hH, hB, hBR, hTR, hCR, hI, hA, hZ, hO⟩, hS⟩ := hRegs
   dsimp only [jobRec, jobIdx] at *
   obtain ⟨hsLt, hIdxLt, hRecAr⟩ := record_bounds spec.twoPow spec.recsAr b s
   have hOutAr := outFrame_le_arena spec
-  have hBelBase := belowBase spec b
-  have hdr := readTable_of_agree spec.gcfgMem spec.belowHdr hBel
   have hGcfg21 : z.mem (hdr0 + 21) = (recvEntries b).length :=
-    (hdr 21).trans (spec.recvLen b).symm
-  have hBe6 : z.mem (baseTbl0 + 7 * b.val + 6) = (baseEntries b).recvTblPtr :=
-    readTable_of_agree (spec.baseMem b) hBelBase hBel 6
+    (readGcfg spec hBel 21 gcfg.recvCount).trans (spec.recvLen b).symm
   have hOutLe : gcfg.outFrame ≤ arCur := by omega
-  have hFitOut : Fits w gcfg.outFrame := hFitAr.of_le (by omega)
-  have hFitHdr := hFitOut.of_le spec.belowHdr
-  have hFitBase := hFitOut.of_le hBelBase
+  obtain ⟨hFitOut, hFitHdr, hFitBase, hFit2⟩ := stepFits spec b (by omega) hFitAr
   have hFitRec : Fits w (gcfg.recsBase + 12 * (b.val * gcfg.twoPowR +
     (BitString.equivFin gcfg.rVal s).val) + 12) := hFitAr.of_le (by omega)
   have hFitIdx := spec.fitJ.of_le hIdxLt
   have hFitS := spec.fitTwoPow.of_le hsLt
-  have hFit1 : Fits w 1 := hFitHdr.of_le (by omega)
-  have hG2 : z.mem (hdr0 + 2) = gcfg.dirBase := hdr 2
-  have hG3 : z.mem (hdr0 + 3) = gcfg.payBase := hdr 3
-  have hG4 : z.mem (hdr0 + 4) = gcfg.widthArr := hdr 4
-  have hG5 : z.mem (hdr0 + 5) = gcfg.startArr := hdr 5
-  have hG20 : z.mem (hdr0 + 20) = gcfg.qDir := hdr 20
+  have hFit1 : Fits w 1 := hFit2.of_le (by decide)
   unfold stepEmitRecv
-  wram_exec [prepRecv1, prepRecv2, hH, hB, hS, hA, hG2, hG3, hG4, hG5, hG20, hGcfg21, hBe6]
+  wram_exec [prepRecv1, prepRecv2, hH, hB, hS, hA, readGcfg spec hBel 2 gcfg.dirBase,
+    readGcfg spec hBel 3 gcfg.payBase, readGcfg spec hBel 4 gcfg.widthArr,
+    readGcfg spec hBel 5 gcfg.startArr, readGcfg spec hBel 20 gcfg.qDir, hGcfg21,
+    readBase spec hBel b 6 (baseEntries b).recvTblPtr]
   wram_call (GatherRecv.exec (baseEntries b).recvTblPtr gcfg.dirBase gcfg.payBase gcfg.widthArr
     gcfg.startArr gcfg.qDir (BitString.equivFin gcfg.rVal s).val arCur (recvEntries b) dirBits
     payBits wFn stFn) renamed
@@ -1418,7 +1346,6 @@ private theorem stepEmitRecv_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : B
         ((spec.belowArr b s e he).2.trans_le hOutLe)]
     with y ⟨⟨hd, bits, frame⟩, regs⟩
   wram_exec * [storeRecvAdvance, hd]
-  dsimp only [LoopRegs, OuterRegs, jobRec, jobIdx]
   wram_simp *
   set recCur := gcfg.recsBase + 12 * (b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val)
   refine ⟨by omega, fun i => ?_, fun a h10 h11 ha => by wram_simp [frame a ha]⟩
@@ -1460,25 +1387,32 @@ private theorem mkStoredBounded {arCur : ℕ} {mem : ℕ → ℕ}
   set recvBits := jobRecvBits gcfg (recvEntries b) dirBits payBits s
   set seg := jobSeg gcfg (baseObjs b) (haloEntries b) (recvEntries b) (wps b s) (claims b s)
     dirBits payBits mem0 s
-  have hHaloLen : seg.adm.length = (haloEntries b).length := List.length_map ..
   have hPreLen : seg.pre.length = preBits.length := rfl
+  have hHaloLen : seg.adm.length = (haloEntries b).length := List.length_map ..
   have hRecvLen : seg.recv.length = recvBits.length := rfl
   have hArLen : jobArena seg = preBits.length + (haloEntries b).length + recvBits.length := by
-    simp only [jobArena, seg, jobSeg, localJobSegments, List.length_map,
-      preBits, jobLane, recvBits, jobRecvBits]
+    simp only [jobArena, hPreLen, hHaloLen, hRecvLen]
   have hOutAr := outFrame_le_arena spec
   have hFitOut : Fits w gcfg.outFrame := hFitEnd.of_le (by omega)
-  refine ⟨⟨⟨by rw [hy1, hy0]; rfl, by rw [hy0]; exact hFitEnd.of_le (by rw [hArLen]; omega),
-      fun i => by rw [hy0]; exact hPreBits i⟩,
-    ⟨by rw [hy3, hy2]; exact congrArg (_ + ·) (spec.claimsSpan b s).symm,
-      by rw [hy2]; change Fits w (_ + (claims b s).length * _); rw [spec.claimsSpan b s]
-         exact spec.fitClaimsEnd b s,
-      fun i => by rw [hy2]; exact (hBely _ (spec.belowClaims b s i)).trans (spec.claimsMem b s i),
-      spec.claimsFit b s⟩,
-    ⟨by rw [hy5, hy4]; rfl, by rw [hy4]; exact hFitOut.of_le spec.belowMid, fun i => by
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, by omega, by omega, hy0 ▸ hArGe,
+    by rw [hy0, hPreLen, hArLen]; omega,
+    fun i => hy2 ▸ spec.belowClaims b s i, hy4 ▸ spec.belowMid, by rw [hy6]; omega,
+    by rw [hy6, hArLen, hHaloLen]; omega, hy8 ▸ spec.belowPost, by rw [hy10]; omega,
+    by rw [hy10, hRecvLen, hArLen]; omega⟩
+  · exact ⟨by rw [hy1, hy0]; rfl, hy0 ▸ hFitEnd.of_le (by rw [hPreLen, hArLen]; omega),
+      fun i => hy0 ▸ hPreBits i⟩
+  · exact ⟨by rw [hy3, hy2, show seg.claims.length = (claims b s).length from rfl,
+        spec.claimsSpan b s], by
+      rw [hy2]
+      change Fits w (_ + (claims b s).length * _)
+      rw [spec.claimsSpan b s]
+      exact spec.fitClaimsEnd b s,
+      fun i => hy2 ▸ (hBely _ (spec.belowClaims b s i)).trans (spec.claimsMem b s i),
+      spec.claimsFit b s⟩
+  · exact ⟨by rw [hy5, hy4]; rfl, hy4 ▸ hFitOut.of_le spec.belowMid, fun i => by
       have hi : i.val < 2 := i.isLt
-      rw [hy4]; exact (hBely _ (by have := spec.belowMid; omega)).trans (spec.midMem i)⟩,
-    ⟨by rw [hy7, hy6, hHaloLen, Nat.mul_one],
+      exact hy4 ▸ (hBely _ (by have := spec.belowMid; omega)).trans (spec.midMem i)⟩
+  · exact ⟨by rw [hy7, hy6, hHaloLen, Nat.mul_one],
       by rw [hy6, hHaloLen, Nat.mul_one]; exact hFitEnd.of_le (by rw [hArLen]; omega),
       fun i => by
         rw [hy6, Nat.mul_one]
@@ -1486,20 +1420,18 @@ private theorem mkStoredBounded {arCur : ℕ} {mem : ℕ → ℕ}
           hHaloOut ⟨i.val, hHaloLen ▸ i.isLt⟩,
       fun i => by
         simpa only [seg, jobSeg, localJobSegments, List.getElem_map] using
-          spec.haloValFit b s _ (List.getElem_mem (hHaloLen ▸ i.isLt))⟩,
-    ⟨by rw [hy9, hy8]; rfl, by rw [hy8]; exact hFitOut.of_le spec.belowPost, fun i => by
+          spec.haloValFit b s _ (List.getElem_mem (hHaloLen ▸ i.isLt))⟩
+  · exact ⟨by rw [hy9, hy8]; rfl, hy8 ▸ hFitOut.of_le spec.belowPost, fun i => by
       have hi : i.val < 3 := i.isLt
-      rw [hy8]; exact (hBely _ (by have := spec.belowPost; omega)).trans (spec.postMem i)⟩,
-    ⟨by rw [hy11, hy10]; rfl, by rw [hy10]; exact hFitEnd.of_le (by rw [hArLen]; omega),
-      fun i => by rw [hy10]; exact hRecvBits i⟩⟩,
-    by omega, by omega, by rw [hy0]; exact hArGe, by rw [hy0, hArLen]; omega,
-    fun i => by rw [hy2]; exact spec.belowClaims b s i,
-    by rw [hy4]; exact spec.belowMid, by rw [hy6]; omega,
-    by rw [hy6, hArLen, hHaloLen]; omega, by rw [hy8]; exact spec.belowPost,
-    by rw [hy10]; omega, by rw [hy10, hArLen]; omega⟩
+      exact hy8 ▸ (hBely _ (by have := spec.belowPost; omega)).trans (spec.postMem i)⟩
+  · exact ⟨by rw [hy11, hy10]; rfl, hy10 ▸ hFitEnd.of_le (by rw [hRecvLen, hArLen]; omega),
+      fun i => hy10 ▸ hRecvBits i⟩
 
-private theorem innerBody_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : BitString gcfg.rVal)
-    (z : Data 48) (hRegs : JobRegs z hdr0 baseTbl0 gcfg b bRemV s arCur)
+private theorem innerBody_exec {arCur : ℕ} (b : Fin gcfg.outB) (s : BitString gcfg.rVal)
+    (z : Data 48) (hH : z.regs hdrBase = hdr0) (hB : z.regs basePtr = baseTbl0 + 7 * b.val)
+    (hCR : z.regs curRec = jobRec gcfg b s) (hI : z.regs idxCur = jobIdx gcfg b s)
+    (hA : z.regs arenaPtr = arCur) (hO : z.regs one = 1)
+    (hS : z.regs sCur = (BitString.equivFin gcfg.rVal s).val)
     (hArGe : gcfg.arenaBase ≤ arCur) (hBel : ∀ a, a < gcfg.outFrame → z.mem a = mem0 a)
     (hFitArEnd : Fits w (arCur + jobArena (jobSeg gcfg (baseObjs b) (haloEntries b)
       (recvEntries b) (wps b s) (claims b s) dirBits payBits mem0 s))) :
@@ -1513,13 +1445,13 @@ private theorem innerBody_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : BitS
         (jobTicks gcfg.prefZeros gcfg.rVal wcfg.dSub1 prefBits.length gcfg.qDir
           (baseEntries b).baseTagLen (eLocalJobLane lane).length (haloEntries b).length
           (wps b s) recvWs - 2) ∧
-      LoopRegs y hdr0 (baseTbl0 + 7 * b.val) bRemV (sNum + 1) gcfg.twoPowR
-        (gcfg.recsBase + 12 * (idx + 1)) (idx + 1) (arCur + jobArena seg) ∧
+      y.regs sCur = sNum + 1 ∧ y.regs curRec = gcfg.recsBase + 12 * (idx + 1) ∧
+      y.regs idxCur = idx + 1 ∧ y.regs arenaPtr = arCur + jobArena seg ∧
       StoredBounded w gcfg.outFrame gcfg.recsBase (gcfg.recsBase + 12 * (idx + 1))
         gcfg.arenaBase (arCur + jobArena seg) (gcfg.outB * gcfg.twoPowR)
         (gcfg.recsBase + 12 * idx) y.mem seg ∧
       MemFrame gcfg (gcfg.recsBase + 12 * idx) arCur (arCur + jobArena seg) y.mem z.mem := by
-  dsimp only
+  dsimp only [jobRec, jobIdx] at *
   set idx := b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val
   set recCur := gcfg.recsBase + 12 * idx
   set preBits := Cslib.Encoding.delimit (eLocalJobStatic (baseObjs b, jobLane gcfg (wps b s) s))
@@ -1531,72 +1463,82 @@ private theorem innerBody_exec {bRemV arCur : ℕ} (b : Fin gcfg.outB) (s : BitS
       preBits, jobLane, recvBits, jobRecvBits]
   have hRecAr : recCur + 12 ≤ gcfg.arenaBase := (record_bounds spec.twoPow spec.recsAr b s).2.2
   have hOutRec := outFrame_le_recs spec
-  have hLaneRec :
-      gcfg.laneBuf + (eLocalJobLane (jobLane gcfg (wps b s) s)).length ≤ gcfg.recsBase :=
-    spec.laneRecs b s
+  have hLaneRec : gcfg.laneBuf + (eLocalJobLane (jobLane gcfg (wps b s) s)).length ≤
+      gcfg.recsBase := spec.laneRecs b s
   have hFitArPre : Fits w (arCur + preBits.length) := hFitArEnd.of_le (by rw [hArLen]; omega)
-  obtain ⟨z1, hR1, hRegs1, hc9_1, hLaneBits1, hFr1⟩ :=
-    stepEmitLane_exec spec b s z hRegs hBel (hFitArPre.of_le (by omega))
-  have hBel1 (a) (ha : a < gcfg.outFrame) : z1.mem a = mem0 a :=
-    (hFr1 a (Or.inl ha)).trans (hBel a ha)
-  obtain ⟨z2, hR2, hRegs2, ht0_2, hc1_2, hPreBits2, hFr2⟩ :=
-    stepCopyPre_exec spec b s z1 hRegs1 hc9_1 hLaneBits1 hArGe hBel1 hFitArPre
-  have hc1_2 : z2.regs c1 = arCur + preBits.length := hc1_2
-  obtain ⟨z3, hR3, hRegs3, hm3_0, hm3_1, hm3_2, hm3_3, hm3_4, hm3_5, hm3_8, hm3_9, hFr3⟩ :=
-    stepEmitPreRec_exec spec b s z2 hRegs2 ht0_2 hc1_2
-      (fun a ha => (hFr2 a (Or.inl (by omega))).trans (hBel1 a ha))
-      (hFitArPre.of_le (by dsimp only [jobRec, jobIdx]; omega))
-  dsimp only [jobRec, jobIdx] at hRegs3 hm3_0 hm3_1 hm3_2 hm3_3 hm3_4 hm3_5 hm3_8 hm3_9 hFr3
-  have hRunPre : ExecWithin w stepEmitPre z z3 _ := hR1.seq (hR2.seq hR3)
-  have hPreBits3 : MemBits z3.mem arCur preBits :=
-    memBits_congr hPreBits2 fun a ha1 _ => hFr3 a (Or.inr (Or.inr (Or.inr (by omega))))
-  have hFrPre : MemFrame gcfg recCur arCur (arCur + preBits.length) z3.mem z.mem :=
-    ⟨fun a ha => (hFr3 a (Or.inl (by omega))).trans
-      ((hFr2 a (Or.inl (by omega))).trans (hFr1 a (Or.inl ha))),
-     fun a _ ha2 => (hFr3 a (Or.inl ha2)).trans
-      ((hFr2 a (Or.inl (by omega))).trans (hFr1 a (Or.inr (by omega)))),
-     fun a ha1 ha2 => (hFr3 a (Or.inr (Or.inr (Or.inr (by omega))))).trans
-      ((hFr2 a (Or.inl ha2)).trans (hFr1 a (Or.inr (by omega)))),
-     fun a ha => (hFr3 a (Or.inr (Or.inr (Or.inr (by omega))))).trans
-      ((hFr2 a (Or.inr ha)).trans (hFr1 a (Or.inr (by omega))))⟩
-  clear hR1 hR2 hR3 hRegs1 hRegs2 hc9_1 hLaneBits1 ht0_2 hc1_2 hPreBits2 hBel1 hFr1 hFr2 hFr3
-  have hBel3 (a) (ha : a < gcfg.outFrame) : z3.mem a = mem0 a :=
-    (hFrPre.1 a ha).trans (hBel a ha)
-  obtain ⟨z4, hR4, hRegs4, hm4_6, hm4_7, hHalo4, hFr4⟩ :=
-    stepEmitHalo_exec spec b s z3 hRegs3 (by omega) hBel3 (hFitArEnd.of_le (by rw [hArLen]; omega))
-  dsimp only [jobRec, jobIdx] at hm4_6 hm4_7 hFr4
-  obtain ⟨y, hR5, hRegsy, hy10, hy11, hRecvBits, hFr5⟩ :=
-    stepEmitRecv_exec spec b s z4 hRegs4 (by omega)
-      (fun a ha => (hFr4 a (by omega) (by omega) (Or.inl (by omega))).trans (hBel3 a ha))
-      (by rw [hArLen, ← Nat.add_assoc, ← Nat.add_assoc] at hFitArEnd; exact hFitArEnd)
-  dsimp only [jobRec, jobIdx] at hRegsy hy10 hy11 hFr5
-  have hFrHR (a : ℕ) (h6 : a ≠ recCur + 6) (h7 : a ≠ recCur + 7)
-      (h10 : a ≠ recCur + 10) (h11 : a ≠ recCur + 11)
-      (ha : a < arCur + preBits.length ∨ arCur + jobArena seg ≤ a) : y.mem a = z3.mem a :=
-    (hFr5 a h10 h11 (by rw [hArLen] at ha; dsimp only [recvBits] at ha; omega)).trans
-      (hFr4 a h6 h7 (by rw [hArLen] at ha; omega))
-  have hFrHR_frame : MemFrame gcfg recCur (arCur + preBits.length) (arCur + jobArena seg)
-      y.mem z3.mem :=
-    ⟨fun a ha => hFrHR a (by omega) (by omega) (by omega) (by omega) (Or.inl (by omega)),
-     fun a _ ha2 => hFrHR a (by omega) (by omega) (by omega) (by omega) (Or.inl (by omega)),
-     fun a _ ha2 => hFrHR a (by omega) (by omega) (by omega) (by omega) (Or.inl ha2),
-     fun a ha => hFrHR a (by omega) (by omega) (by omega) (by omega) (Or.inr ha)⟩
-  have keep (i : ℕ) (hi : i < 6 ∨ i = 8 ∨ i = 9) : y.mem (recCur + i) = z3.mem (recCur + i) :=
-    hFrHR _ (by omega) (by omega) (by omega) (by omega) (Or.inl (by omega))
-  refine ⟨y, (hRunPre.seq (hR4.seq hR5)).mono (by dsimp only [jobTicks, jobLane]; omega),
-    by rwa [show arCur + preBits.length + (haloEntries b).length + recvBits.length =
-        arCur + jobArena seg by rw [hArLen]; omega] at hRegsy,
-    mkStoredBounded spec b s hArGe (fun a ha => (hFrHR_frame.1 a ha).trans (hBel3 a ha)) hFitArEnd
-      ⟨(keep 0 (by decide)).trans hm3_0, (keep 1 (by decide)).trans hm3_1,
-       (keep 2 (by decide)).trans hm3_2, (keep 3 (by decide)).trans hm3_3,
-       (keep 4 (by decide)).trans hm3_4, (keep 5 (by decide)).trans hm3_5,
-       (hFr5 (recCur + 6) (by omega) (by omega) (Or.inl (by omega))).trans hm4_6,
-       (hFr5 (recCur + 7) (by omega) (by omega) (Or.inl (by omega))).trans hm4_7,
-       (keep 8 (by decide)).trans hm3_8, (keep 9 (by decide)).trans hm3_9, hy10, hy11,
-       memBits_congr hPreBits3 fun a ha1 ha2 => hFrHR_frame.2.2.1 a (by omega) ha2,
-       fun i => (hFr5 (arCur + preBits.length + i.val) (by omega) (by omega)
-         (Or.inl (by have := i.isLt; omega))).trans (hHalo4 i), hRecvBits⟩,
-    hFrHR_frame.trans hFrPre le_rfl (Nat.le_add_right ..) (by rw [hArLen]; omega)⟩
+  have hFitLane : Fits w (gcfg.laneBuf + (eLocalJobLane (jobLane gcfg (wps b s) s)).length) :=
+    hFitArPre.of_le (by omega)
+  have hFitRec : Fits w (jobRec gcfg b s + 12) :=
+    hFitArPre.of_le (by dsimp only [jobRec, jobIdx]; omega)
+  have hFitHalo : Fits w (arCur + preBits.length + (haloEntries b).length) :=
+    hFitArEnd.of_le (by rw [hArLen]; omega)
+  have hFitRecv : Fits w (arCur + preBits.length + (haloEntries b).length + recvBits.length) := by
+    simpa only [hArLen, ← Nat.add_assoc] using hFitArEnd
+  apply WP.exists_execWithin
+  unfold innerBody stepEmitPre
+  wram_call (stepEmitLane_exec spec b s ..) framed [hH, hB, hS, hBel, hFitLane]
+    with v1 m1 ⟨hc9, hLaneBits, hFr1⟩
+  have hBel1 (a) (ha : a < gcfg.outFrame) : m1 a = mem0 a := (hFr1 a (Or.inl ha)).trans (hBel a ha)
+  wram_call (stepCopyPre_exec (arCur := arCur) spec b s ..) framed
+    [hH, hB, hA, hO, hc9, hLaneBits, hArGe, fun a ha => hBel1 a ha, hFitArPre]
+    with v2 m2 ⟨ht0, hc1, hPreBits2, hFr2⟩
+  wram_call (stepEmitPreRec_exec (arCur := arCur) (arEnd := arCur + preBits.length) spec b s ..)
+    framed [recCur, idx, jobRec, jobIdx, preBits, hH, hCR, hI, hO, ht0, hc1, hFitRec]
+    with v3 m3 ⟨ha3, hm3_0, hm3_1, hm3_2, hm3_3, hm3_4, hm3_5, hm3_8, hm3_9, hFr3⟩
+  · have hPreBits3 := memBits_congr hPreBits2 fun a ha1 _ =>
+      hFr3 a (Or.inr (Or.inr (Or.inr (by omega))))
+    have hFrPre : MemFrame gcfg recCur arCur (arCur + preBits.length) m3 z.mem :=
+      ⟨fun a ha => (hFr3 a (Or.inl (by omega))).trans
+          ((hFr2 a (Or.inl (by omega))).trans (hFr1 a (Or.inl ha))),
+       fun a _ ha2 => (hFr3 a (Or.inl ha2)).trans
+          ((hFr2 a (Or.inl (by omega))).trans (hFr1 a (Or.inr (by omega)))),
+       fun a _ ha2 => (hFr3 a (Or.inr (Or.inr (Or.inr (by omega))))).trans
+          ((hFr2 a (Or.inl ha2)).trans (hFr1 a (Or.inr (by omega)))),
+       fun a ha => (hFr3 a (Or.inr (Or.inr (Or.inr (by omega))))).trans
+          ((hFr2 a (Or.inr ha)).trans (hFr1 a (Or.inr (by omega))))⟩
+    have hBel3 (a) (ha : a < gcfg.outFrame) : m3 a = mem0 a := (hFrPre.1 a ha).trans (hBel a ha)
+    wram_call (stepEmitHalo_exec (arCur := arCur + preBits.length) spec b s ..) framed
+      [recCur, idx, jobRec, jobIdx, preBits, hH, hB, hCR, ha3, hO, hS, hFitHalo]
+      with v4 m4 ⟨ha4, hm4_6, hm4_7, hHalo4, hFr4⟩
+    · wram_call (stepEmitRecv_exec (arCur := arCur + preBits.length + (haloEntries b).length)
+          spec b s ..)
+        framed [recCur, idx, jobRec, jobIdx, preBits, hH, hB, hCR, hI, ha4, hO, hS, hFitRecv]
+        with v5 m5 ⟨hs5, hcr5, hi5, ha5, hy10, hy11, hRecvBits, hFr5⟩
+      · have hFrHR (a : ℕ)
+            (h67 : a ≠ recCur + 6 ∧ a ≠ recCur + 7 ∧ a ≠ recCur + 10 ∧ a ≠ recCur + 11)
+            (ha : a < arCur + preBits.length ∨ arCur + jobArena seg ≤ a) : m5 a = m3 a :=
+          (hFr5 a h67.2.2.1 h67.2.2.2
+              (by rw [hArLen] at ha; dsimp only [preBits, recvBits] at ha; omega)).trans
+            (hFr4 a h67.1 h67.2.1 (by rw [hArLen] at ha; dsimp only [preBits] at ha; omega))
+        have hFrHR_frame :
+            MemFrame gcfg recCur (arCur + preBits.length) (arCur + jobArena seg) m5 m3 :=
+          ⟨fun a ha => hFrHR a (by omega) (Or.inl (by omega)),
+           fun a _ ha2 => hFrHR a (by omega) (Or.inl (by omega)),
+           fun a _ ha2 => hFrHR a (by omega) (Or.inl ha2),
+           fun a ha => hFrHR a (by omega) (Or.inr ha)⟩
+        have keep (i : ℕ) (hi : i < 6 ∨ i = 8 ∨ i = 9) : m5 (recCur + i) = m3 (recCur + i) :=
+          hFrHR _ (by omega) (Or.inl (by omega))
+        refine ⟨by dsimp only [jobTicks, jobLane]; omega, hs5, hcr5, hi5,
+          by
+            simp only [ha5, hArLen, preBits, recvBits]
+            omega,
+          mkStoredBounded spec b s hArGe
+            (fun a ha => (hFrHR_frame.1 a ha).trans (hBel3 a ha)) hFitArEnd
+            ⟨(keep 0 (by decide)).trans hm3_0, (keep 1 (by decide)).trans hm3_1,
+             (keep 2 (by decide)).trans hm3_2, (keep 3 (by decide)).trans hm3_3,
+             (keep 4 (by decide)).trans hm3_4, (keep 5 (by decide)).trans hm3_5,
+             (hFr5 (recCur + 6) (by omega) (by omega) (Or.inl (by omega))).trans hm4_6,
+             (hFr5 (recCur + 7) (by omega) (by omega) (Or.inl (by omega))).trans hm4_7,
+             (keep 8 (by decide)).trans hm3_8, (keep 9 (by decide)).trans hm3_9, hy10, hy11,
+             memBits_congr hPreBits3 fun a ha1 ha2 => hFrHR_frame.2.2.1 a (by omega) ha2,
+             fun i => (hFr5 (arCur + preBits.length + i.val) (by omega) (by omega)
+               (Or.inl (by
+                 have := i.isLt
+                 dsimp only [preBits]
+                 omega))).trans (hHalo4 i), hRecvBits⟩,
+          hFrHR_frame.trans hFrPre le_rfl (Nat.le_add_right ..) (by rw [hArLen]; omega)⟩
+      · exact fun a ha => (hFr4 a (by omega) (by omega) (Or.inl (by omega))).trans (hBel3 a ha)
+  · exact fun a ha => (hFr2 a (Or.inl (by omega))).trans (hBel1 a ha)
 
 end GatherSteps
 
@@ -1661,93 +1603,32 @@ def totalTicks (gcfg : GatherCfg) (wcfg : WindowCfg) (prefLen : ℕ)
           ⟨bIdx, hb⟩)).sum
     else 0).sum
 
-private theorem innerLoop_exec {bRemV : ℕ} {mem0 : ℕ → ℕ}
-    (spec : GatherSpec w hdr0 baseTbl0 gcfg wcfg argTbl gateTbl prefBits baseEntries baseObjs
-      seeds haloEntries recvEntries wps claims dirBits payBits wFn stFn mem0)
-    (b : Fin gcfg.outB) :
-    ∀ d k, k + d = gcfg.twoPowR → ∀ (arCur : ℕ) (z : Data 48),
-      let arRem := ((List.range' k d).map
-        (slotArena gcfg spec.twoPow baseObjs haloEntries recvEntries wps claims
-          dirBits payBits mem0 b)).sum
-      let tkRem := ((List.range' k d).map
-        (slotTicks gcfg wcfg prefBits.length spec.twoPow baseEntries haloEntries recvEntries
-          wps wFn b)).sum
-      LoopRegs z hdr0 (baseTbl0 + 7 * b.val) bRemV k gcfg.twoPowR
-        (gcfg.recsBase + 12 * (b.val * gcfg.twoPowR + k)) (b.val * gcfg.twoPowR + k) arCur →
-      gcfg.arenaBase ≤ arCur →
-      (∀ a, a < gcfg.outFrame → z.mem a = mem0 a) →
-      Fits w (arCur + arRem) →
-      ∃ y, ExecWithin w (.loop (.lt sCur twoPowR) innerBody) z y (tkRem + 2) ∧
-        LoopRegs y hdr0 (baseTbl0 + 7 * b.val) bRemV gcfg.twoPowR gcfg.twoPowR
-          (gcfg.recsBase + 12 * ((b.val + 1) * gcfg.twoPowR)) ((b.val + 1) * gcfg.twoPowR)
-          (arCur + arRem) ∧
-        (∀ s : BitString gcfg.rVal, k ≤ (BitString.equivFin gcfg.rVal s).val →
-          StoredBounded w gcfg.outFrame gcfg.recsBase
-            (gcfg.recsBase + 12 * ((b.val + 1) * gcfg.twoPowR))
-            gcfg.arenaBase (arCur + arRem) (gcfg.outB * gcfg.twoPowR)
-            (gcfg.recsBase + 12 * (b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val))
-            y.mem (jobSeg gcfg (baseObjs b) (haloEntries b) (recvEntries b) (wps b s)
-              (claims b s) dirBits payBits mem0 s)) ∧
-        MemFrame gcfg (gcfg.recsBase + 12 * (b.val * gcfg.twoPowR + k)) arCur (arCur + arRem)
-          y.mem z.mem := by
-  intro d
-  induction d with
-  | zero =>
-    intro k hk arCur z arRem tkRem hRegs _ _ _
-    have hkEq : k = gcfg.twoPowR := by omega
-    have hMul : b.val * gcfg.twoPowR + k = (b.val + 1) * gcfg.twoPowR := by
-      rw [hkEq, Nat.add_mul, Nat.one_mul]
-    refine ⟨z, (ExecWithin.loop_exit ?_).mono (by simp [tkRem]),
-      by rw [hMul, hkEq] at hRegs
-         simpa only [arRem, List.range'_zero, List.map_nil, List.sum_nil, Nat.add_zero] using hRegs,
-      fun s hs => by
-        have hlt : (BitString.equivFin gcfg.rVal s).val < 2 ^ gcfg.rVal :=
-          (BitString.equivFin gcfg.rVal s).isLt
-        have htp := spec.twoPow; omega, MemFrame.refl⟩
-    change ¬z.regs sCur < z.regs twoPowR; rw [hRegs.2, hRegs.1.2.2.2.1, hkEq]; simp
-  | succ d ih =>
-    intro k hk arCur z arRem tkRem hRegs hArGe hBel hFitAr
-    have hkLt : k < gcfg.twoPowR := by omega
-    -- Expose the current slot in both sums before running the body and the suffix.
-    simp only [arRem, tkRem, List.range', List.map_cons, List.sum_cons, slotArena, slotTicks,
-      dite_eq_left hkLt] at hFitAr ⊢
-    set s0 : BitString gcfg.rVal :=
-      (BitString.equivFin gcfg.rVal).symm ⟨k, by rw [← spec.twoPow]; exact hkLt⟩
-    have hs0Val : (BitString.equivFin gcfg.rVal s0).val = k := by simp [s0]
-    set ar0 := jobArena (jobSeg gcfg (baseObjs b) (haloEntries b) (recvEntries b) (wps b s0)
-      (claims b s0) dirBits payBits mem0 s0)
-    have hgo : (Cond.lt sCur twoPowR).Holds z := by
-      change z.regs sCur < z.regs twoPowR; rw [hRegs.2, hRegs.1.2.2.2.1]; exact hkLt
-    obtain ⟨z1, hRB, hRegs1, hSt0, hFr1⟩ :=
-      innerBody_exec spec b s0 z (by simpa only [JobRegs, jobRec, jobIdx, hs0Val] using hRegs)
-        hArGe hBel (hFitAr.of_le (by omega))
-    obtain ⟨y, hRRest, hRegsy, hStRest, hFrR⟩ :=
-      ih (k + 1) (by omega) (arCur + ar0) z1
-        (by simpa only [hs0Val, ← Nat.add_assoc] using hRegs1)
-        (by omega) (fun a ha => (hFr1.1 a ha).trans (hBel a ha))
-        (by rw [Nat.add_assoc]; exact hFitAr)
-    rw [hs0Val] at hRB
-    refine ⟨y, (ExecWithin.loop_iter hgo hRB hRRest).mono (by unfold jobTicks; omega),
-      by simpa only [Nat.add_assoc] using hRegsy, ?_,
-      (by simpa only [Nat.add_assoc] using hFrR : MemFrame ..).trans
-        (by simpa only [hs0Val] using hFr1) (by omega) (by omega) (by omega)⟩
-    intro s hs
-    by_cases heq : (BitString.equivFin gcfg.rVal s).val = k
-    · obtain rfl : s = s0 :=
-        (BitString.equivFin gcfg.rVal).injective (Fin.ext (heq.trans hs0Val.symm))
-      have hIdxLe : b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s0).val + 1 ≤
-          (b.val + 1) * gcfg.twoPowR := by
-        rw [hs0Val, Nat.add_mul, Nat.one_mul]; omega
-      exact hSt0.mono (by omega) (by omega)
-        hFrR.1 (fun a ha1 ha2 => hFrR.2.1 a ha1 (by rw [hs0Val] at ha2; omega)) hFrR.2.2.1
-    · simpa only [Nat.add_assoc] using hStRest s (by omega)
+private theorem sum_range_take_succ (f : ℕ → ℕ) {k n : ℕ} (hk : k < n) :
+    (((List.range n).take (k + 1)).map f).sum = (((List.range n).take k).map f).sum + f k := by
+  simp only [List.take_succ_eq_append_getElem (show k < (List.range n).length by simp [hk]),
+    List.getElem_range, List.map_append, List.map_singleton, List.sum_append, List.sum_singleton]
+
+private theorem sum_range_take_le (f : ℕ → ℕ) (k n : ℕ) :
+    (((List.range n).take k).map f).sum ≤ ((List.range n).map f).sum := by
+  have h : (((List.range n).take k).map f).sum + (((List.range n).drop k).map f).sum =
+      ((List.range n).map f).sum := by
+    rw [← List.sum_append, ← List.map_append, List.take_append_drop]
+  omega
+
+private theorem sum_range_drop_eq (f : ℕ → ℕ) {k n : ℕ} (hk : k < n) :
+    (((List.range n).drop k).map f).sum = f k + (((List.range n).drop (k + 1)).map f).sum := by
+  rw [List.drop_eq_getElem_cons (show k < (List.range n).length by simp [hk]),
+    List.getElem_range, List.map_cons, List.sum_cons]
 
 private theorem outerBody_exec {mem0 : ℕ → ℕ}
     (spec : GatherSpec w hdr0 baseTbl0 gcfg wcfg argTbl gateTbl prefBits baseEntries baseObjs
       seeds haloEntries recvEntries wps claims dirBits payBits wFn stFn mem0)
     (b : Fin gcfg.outB) (arCur : ℕ) (z : Data 48)
-    (hRegs : OuterRegs z hdr0 (baseTbl0 + 7 * b.val) (gcfg.outB - b.val) gcfg.twoPowR
-      (gcfg.recsBase + 12 * (b.val * gcfg.twoPowR)) (b.val * gcfg.twoPowR) arCur)
+    (hH : z.regs hdrBase = hdr0) (hB : z.regs basePtr = baseTbl0 + 7 * b.val)
+    (hBR : z.regs bRem = gcfg.outB - b.val) (hTR : z.regs twoPowR = gcfg.twoPowR)
+    (hCR : z.regs curRec = gcfg.recsBase + 12 * (b.val * gcfg.twoPowR))
+    (hI : z.regs idxCur = b.val * gcfg.twoPowR) (hA : z.regs arenaPtr = arCur)
+    (hZ : z.regs zero = 0) (hO : z.regs one = 1)
     (hArGe : gcfg.arenaBase ≤ arCur)
     (hBel : ∀ a, a < gcfg.outFrame → z.mem a = mem0 a)
     (hFitAr : Fits w (arCur + ((List.range gcfg.twoPowR).map
@@ -1760,9 +1641,9 @@ private theorem outerBody_exec {mem0 : ℕ → ℕ}
       (slotTicks gcfg wcfg prefBits.length spec.twoPow baseEntries haloEntries recvEntries
         wps wFn b)).sum
     ∃ y, ExecWithin w outerBody z y (tkRow + 6) ∧
-      OuterRegs y hdr0 (baseTbl0 + 7 * (b.val + 1)) (gcfg.outB - (b.val + 1)) gcfg.twoPowR
-        (gcfg.recsBase + 12 * ((b.val + 1) * gcfg.twoPowR)) ((b.val + 1) * gcfg.twoPowR)
-        (arCur + arRow) ∧
+      y.regs basePtr = baseTbl0 + 7 * (b.val + 1) ∧ y.regs bRem = gcfg.outB - (b.val + 1) ∧
+      y.regs curRec = gcfg.recsBase + 12 * ((b.val + 1) * gcfg.twoPowR) ∧
+      y.regs idxCur = (b.val + 1) * gcfg.twoPowR ∧ y.regs arenaPtr = arCur + arRow ∧
       (∀ s : BitString gcfg.rVal,
         StoredBounded w gcfg.outFrame gcfg.recsBase
           (gcfg.recsBase + 12 * ((b.val + 1) * gcfg.twoPowR))
@@ -1772,27 +1653,66 @@ private theorem outerBody_exec {mem0 : ℕ → ℕ}
             (claims b s) dirBits payBits mem0 s)) ∧
       MemFrame gcfg (gcfg.recsBase + 12 * (b.val * gcfg.twoPowR)) arCur (arCur + arRow)
         y.mem z.mem := by
-  obtain ⟨hH, hB, hBR, hTR, hCR, hI, hA, hZ, hO⟩ := hRegs
   dsimp only
-  have hRange : List.range' 0 gcfg.twoPowR = List.range gcfg.twoPowR := by
-    simp [List.range'_eq_map_range]
-  rw [← hRange] at hFitAr ⊢
-  have tableFits : Fits w (baseTbl0 + 7 * gcfg.outB) :=
-    hFitAr.of_le (by have := spec.belowBaseTbl; have := outFrame_le_arena spec; omega)
-  have hb := b.isLt
-  have hRowRegs : LoopRegs (z.set sCur 0) hdr0 (baseTbl0 + 7 * b.val) (gcfg.outB - b.val) 0
-      gcfg.twoPowR (gcfg.recsBase + 12 * (b.val * gcfg.twoPowR)) (b.val * gcfg.twoPowR) arCur := by
-    dsimp only [LoopRegs, OuterRegs]
-    wram_simp [hH, hB, hBR, hTR, hCR, hI, hA, hZ, hO]
-  have row := innerLoop_exec (bRemV := gcfg.outB - b.val) spec b gcfg.twoPowR 0
-    (Nat.zero_add _) arCur (z.set sCur 0) (by simpa using hRowRegs)
+  let job (s : BitString gcfg.rVal) := jobSeg gcfg (baseObjs b) (haloEntries b) (recvEntries b)
+    (wps b s) (claims b s) dirBits payBits mem0 s
+  let arF := slotArena gcfg spec.twoPow baseObjs haloEntries recvEntries wps claims
+    dirBits payBits mem0 b
+  let tkF := slotTicks gcfg wcfg prefBits.length spec.twoPow baseEntries haloEntries recvEntries
+    wps wFn b
+  let arDone (k : ℕ) := (((List.range gcfg.twoPowR).take k).map arF).sum
+  let idx0 := b.val * gcfg.twoPowR
+  have tableFits : Fits w (baseTbl0 + 7 * gcfg.outB) := hFitAr.of_le <|
+    spec.belowBaseTbl.trans ((outFrame_le_arena spec).trans' (Nat.le_add_right _ 8) |>.trans
+      (by omega))
+  let I (y : Data 48) : Prop :=
+    y.regs sCur ≤ gcfg.twoPowR ∧ y.regs curRec = gcfg.recsBase + 12 * (idx0 + y.regs sCur) ∧
+      y.regs idxCur = idx0 + y.regs sCur ∧ y.regs arenaPtr = arCur + arDone (y.regs sCur) ∧
+      (∀ s : BitString gcfg.rVal, (BitString.equivFin gcfg.rVal s).val < y.regs sCur →
+        StoredBounded w gcfg.outFrame gcfg.recsBase (gcfg.recsBase + 12 * (idx0 + y.regs sCur))
+          gcfg.arenaBase (arCur + arDone (y.regs sCur)) (gcfg.outB * gcfg.twoPowR)
+          (gcfg.recsBase + 12 * (idx0 + (BitString.equivFin gcfg.rVal s).val)) y.mem (job s)) ∧
+      MemFrame gcfg (gcfg.recsBase + 12 * idx0) arCur (arCur + arDone (y.regs sCur)) y.mem z.mem
+  let Φ (y : Data 48) : ℕ := (((List.range gcfg.twoPowR).drop (y.regs sCur)).map tkF).sum
   wram_exec [outerBody, resetS, hZ]
-  wram_call row [hFitAr] with y ⟨regs', stored, hFr⟩
-  obtain ⟨⟨hHy, hBy, hBRy, hTRy, hCRy, hIy, hAy, hZy, hOy⟩, _⟩ := regs'
-  wram_exec * [stepNextBase]
-  dsimp only [OuterRegs]
-  wram_simp *
-  exact ⟨by omega, fun s => stored s (Nat.zero_le _), hFr⟩
+  wram_loop_potential I potential Φ [hH, hB, hBR, hTR, hCR, hI, hA, hZ, hO,
+    Nat.add_zero, Nat.zero_le, show arDone 0 = 0 from by simp [arDone], idx0]
+  · exact MemFrame.refl
+  · rintro v m ⟨hle, hcr, hi, ha, hst, hfr⟩ hlt
+    have hk : v sCur < gcfg.twoPowR := by omega
+    set s0 : BitString gcfg.rVal := (BitString.equivFin gcfg.rVal).symm ⟨v sCur, spec.twoPow ▸ hk⟩
+    have hs0Val : (BitString.equivFin gcfg.rVal s0).val = v sCur := by simp [s0]
+    have hArStep : arDone (v sCur + 1) = arDone (v sCur) + jobArena (job s0) := by
+      simpa only [arF, slotArena, dite_eq_left hk, s0, job] using sum_range_take_succ arF hk
+    have hFitJob : Fits w (arCur + arDone (v sCur) + jobArena (job s0)) :=
+      hFitAr.of_le ((Nat.add_assoc arCur _ _).symm ▸ Nat.add_le_add_left
+        (hArStep.symm.le.trans (sum_range_take_le arF (v sCur + 1) gcfg.twoPowR)) arCur)
+    wram_call (innerBody_exec spec b s0 (arCur := arCur + arDone (v sCur)) ..) framed
+      [idx0, jobRec, jobIdx, hH, hB, hcr, hi, ha, hO, hs0Val, hFitJob]
+      with v1 m1 ⟨hs1, hcr1, hi1, ha1, hst0, hfr1⟩
+    · have hAr1 : arDone (v1 sCur) = arDone (v sCur) + jobArena (job s0) := hs1 ▸ hArStep
+      dsimp only [job] at hAr1
+      refine ⟨⟨by omega, by omega, by omega, by omega, fun s hlt' => ?_, ?_⟩, ?_⟩
+      · rcases lt_or_eq_of_le (Nat.le_of_lt_succ (hs1 ▸ hlt')) with hprev | heq
+        · exact (hst s hprev).mono (by omega) (by omega)
+            hfr1.1 (fun a h1 h2 => hfr1.2.1 a h1 (by omega)) hfr1.2.2.1
+        · obtain rfl := (BitString.equivFin gcfg.rVal).injective (Fin.ext (heq.trans hs0Val.symm))
+          rw [hs0Val]
+          refine hst0.mono ?_ ?_ (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) <;> omega
+      · exact hAr1 ▸ Nat.add_assoc arCur _ _ ▸ hfr1.trans hfr (by omega) (by omega) (by omega)
+      · wram_simp [Φ]
+        simp only [sum_range_drop_eq tkF hk, hs1, tkF, slotTicks, dite_eq_left hk, s0, jobTicks]
+        omega
+    · exact fun a ha' => (hfr.1 a ha').trans (hBel a ha')
+  · rintro v m ⟨hle, hcr, hi, ha, hst, hfr⟩ hstop
+    have := b.isLt
+    simp only [show v sCur = gcfg.twoPowR by omega, ← Nat.succ_mul,
+      show arDone gcfg.twoPowR = ((List.range gcfg.twoPowR).map arF).sum from by simp [arDone]]
+      at hcr hi ha hst hfr
+    wram_exec [stepNextBase, hB, hBR, hO]
+    wram_simp [Φ, tkF, List.drop_zero]
+    exact ⟨by omega, by omega, by omega, hcr, hi, ha,
+      fun s => hst s (spec.twoPow.symm ▸ (BitString.equivFin gcfg.rVal s).isLt), hfr⟩
 
 /-- Full specification of `LocalDirectoryGather.code`: given only `hdrBase` (reg 0) and `lamIdx`
 (reg 1) with `mem[gcfg.layoutTblPtr + lamIdx] = baseTbl0` and `GatherSpec`, running
@@ -1824,99 +1744,91 @@ theorem exec
   dsimp only
   have hFitHdr : Fits w (hdr0 + 23) :=
     hFitEnd.of_le (by have := spec.belowHdr; have := outFrame_le_arena spec; omega)
-  obtain ⟨z0, hR0, hm0, hRegs0⟩ :=
-    stepInit_exec (w := w) (hdr0 := hdr0) (lamIdx := lamIdx) (baseTbl0 := baseTbl0)
-      (gcfg := gcfg) x hHdr hLam spec.gcfgMem hLayout hFitHdr hFitLam
-  set rowAr : ℕ → ℕ := fun bIdx =>
-    if hb : bIdx < gcfg.outB then
-      ((List.range gcfg.twoPowR).map
+  let rowAr (bIdx : ℕ) := if hb : bIdx < gcfg.outB then ((List.range gcfg.twoPowR).map
+    (slotArena gcfg spec.twoPow baseObjs haloEntries recvEntries wps claims
+      dirBits payBits x.mem ⟨bIdx, hb⟩)).sum else 0
+  let rowTk (bIdx : ℕ) := if hb : bIdx < gcfg.outB then 8 + ((List.range gcfg.twoPowR).map
+    (slotTicks gcfg wcfg prefBits.length spec.twoPow baseEntries haloEntries recvEntries
+      wps wFn ⟨bIdx, hb⟩)).sum else 0
+  let arDone (k : ℕ) := (((List.range gcfg.outB).take k).map rowAr).sum
+  let I (z : Data 48) : Prop :=
+    let k := gcfg.outB - z.regs bRem
+    z.regs bRem ≤ gcfg.outB ∧ z.regs basePtr = baseTbl0 + 7 * k ∧
+      z.regs curRec = gcfg.recsBase + 12 * (k * gcfg.twoPowR) ∧
+      z.regs idxCur = k * gcfg.twoPowR ∧ z.regs arenaPtr = gcfg.arenaBase + arDone k ∧
+      (∀ (b : Fin gcfg.outB) (s : BitString gcfg.rVal), b.val < k →
+        StoredBounded w gcfg.outFrame gcfg.recsBase (gcfg.recsBase + 12 * (k * gcfg.twoPowR))
+          gcfg.arenaBase (gcfg.arenaBase + arDone k) (gcfg.outB * gcfg.twoPowR)
+          (gcfg.recsBase + 12 * (b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val))
+          z.mem (jobSeg gcfg (baseObjs b) (haloEntries b) (recvEntries b) (wps b s)
+            (claims b s) dirBits payBits x.mem s)) ∧
+      MemFrame gcfg gcfg.recsBase gcfg.arenaBase (gcfg.arenaBase + arDone k) z.mem x.mem
+  let Φ (z : Data 48) : ℕ := (((List.range gcfg.outB).drop (gcfg.outB - z.regs bRem)).map rowTk).sum
+  have hAr0 : arDone 0 = 0 := by simp [arDone]
+  apply WP.exists_execWithin
+  unfold code
+  wram_call (stepInit_exec (w := w) (hdr0 := hdr0) (lamIdx := lamIdx) (baseTbl0 := baseTbl0)
+    (gcfg := gcfg) ..) framed [hHdr, hLam, spec.gcfgMem, hLayout, hFitHdr, hFitLam]
+    with v0 m0 ⟨hm0, h0H, h0B, h0BR, h0TR, h0CR, h0I, h0A, h0Z, h0O⟩
+  wram_loop_potential I potential Φ [h0H, h0B, h0BR, h0TR, h0CR, h0I, h0A, h0Z, h0O,
+    Nat.sub_self, Nat.zero_mul, Nat.mul_zero, Nat.add_zero, le_rfl, hAr0]
+  · exact hm0 ▸ MemFrame.refl
+  · rintro v m ⟨hle, hb, hcr, hi, ha, hst, hfr⟩ hlt
+    let k := gcfg.outB - v bRem
+    have hk : k < gcfg.outB := by omega
+    let b0 : Fin gcfg.outB := ⟨k, hk⟩
+    have hRowAr : rowAr k = ((List.range gcfg.twoPowR).map (slotArena gcfg spec.twoPow baseObjs
+        haloEntries recvEntries wps claims dirBits payBits x.mem b0)).sum := by
+      simp only [rowAr, dite_eq_left hk, b0]
+    have hArStep : arDone (k + 1) = arDone k + ((List.range gcfg.twoPowR).map (slotArena gcfg
+        spec.twoPow baseObjs haloEntries recvEntries wps claims dirBits payBits x.mem b0)).sum :=
+      (sum_range_take_succ rowAr hk).trans (by rw [hRowAr])
+    have hArLe : arDone (k + 1) ≤ totalArena gcfg spec.twoPow baseObjs haloEntries recvEntries
+        wps claims dirBits payBits x.mem := sum_range_take_le rowAr (k + 1) gcfg.outB
+    have hFitRow : Fits w (gcfg.arenaBase + arDone k + ((List.range gcfg.twoPowR).map
         (slotArena gcfg spec.twoPow baseObjs haloEntries recvEntries wps claims
-          dirBits payBits x.mem ⟨bIdx, hb⟩)).sum
-    else 0
-  set rowTk : ℕ → ℕ := fun bIdx =>
-    if hb : bIdx < gcfg.outB then
-      8 + ((List.range gcfg.twoPowR).map
-        (slotTicks gcfg wcfg prefBits.length spec.twoPow baseEntries haloEntries recvEntries
-          wps wFn ⟨bIdx, hb⟩)).sum
-    else 0
-  suffices hOuter : ∀ d bIdx, bIdx + d = gcfg.outB → ∀ (arCur : ℕ) (z : Data 48),
-      let arRem := ((List.range' bIdx d).map rowAr).sum
-      let tkRem := ((List.range' bIdx d).map rowTk).sum
-      OuterRegs z hdr0 (baseTbl0 + 7 * bIdx) d gcfg.twoPowR
-        (gcfg.recsBase + 12 * (bIdx * gcfg.twoPowR)) (bIdx * gcfg.twoPowR) arCur →
-      gcfg.arenaBase ≤ arCur →
-      (∀ a, a < gcfg.outFrame → z.mem a = x.mem a) →
-      Fits w (arCur + arRem) →
-      ∃ y, ExecWithin w (.loop (.lt zero bRem) outerBody) z y (tkRem + 2) ∧
-        (∀ (b : Fin gcfg.outB) (s : BitString gcfg.rVal), bIdx ≤ b.val →
-          StoredBounded w gcfg.outFrame gcfg.recsBase
-            (gcfg.recsBase + 12 * (gcfg.outB * gcfg.twoPowR))
-            gcfg.arenaBase (arCur + arRem) (gcfg.outB * gcfg.twoPowR)
-            (gcfg.recsBase + 12 * (b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val))
-            y.mem (jobSeg gcfg (baseObjs b) (haloEntries b) (recvEntries b) (wps b s)
-              (claims b s) dirBits payBits x.mem s)) ∧
-        MemFrame gcfg (gcfg.recsBase + 12 * (bIdx * gcfg.twoPowR)) arCur (arCur + arRem)
-          y.mem z.mem by
-    have hRangeB : List.range' 0 gcfg.outB = List.range gcfg.outB := by
-      simp [List.range'_eq_map_range]
-    have hArTotEq : ((List.range' 0 gcfg.outB).map rowAr).sum =
-        totalArena gcfg spec.twoPow baseObjs haloEntries recvEntries wps claims
-          dirBits payBits x.mem := by rw [hRangeB]; rfl
-    have hTkTotEq : ((List.range' 0 gcfg.outB).map rowTk).sum + 22 =
-        totalTicks gcfg wcfg prefBits.length spec.twoPow baseEntries haloEntries
-          recvEntries wps wFn := by
-      rw [hRangeB]; dsimp only [totalTicks, rowTk]; omega
-    obtain ⟨y, hRL, hStAll, hFr⟩ :=
-      hOuter gcfg.outB 0 (Nat.zero_add _) gcfg.arenaBase z0 (by simpa using hRegs0)
-        (le_refl _) (fun a _ => congrFun hm0 a) (by rw [hArTotEq]; exact hFitEnd)
-    refine ⟨y, (hR0.seq hRL).mono (by rw [← hTkTotEq]; omega), fun b s => ?_,
-      fun a ha => (hFr.1 a ha).trans (congrFun hm0 a),
-      fun a ha => (hFr.2.2.2 a (by rw [hArTotEq]; exact ha)).trans (congrFun hm0 a)⟩
-    rw [show (positionNumber gcfg.outB gcfg.rVal (b, s)).val =
-        b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val by
-      simp only [positionNumber, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply,
-        Prod.map_apply, finProdFinEquiv_apply_val, spec.twoPow]; ring]
-    exact (hStAll b s (Nat.zero_le _)).stored
-  intro d
-  induction d with
-  | zero =>
-    intro bIdx hb arCur z arRem tkRem hRegs _ _ _
-    refine ⟨z, (ExecWithin.loop_exit ?_).mono (by simp [tkRem]),
-      fun b _ hle => by have := b.isLt; omega, MemFrame.refl⟩
-    change ¬z.regs zero < z.regs bRem; rw [hRegs.2.2.2.2.2.2.2.1, hRegs.2.2.1]; simp
-  | succ d ih =>
-    intro bIdx hb arCur z arRem tkRem hRegs hArGe hBel hFitAr
-    have hbLt : bIdx < gcfg.outB := by omega
-    simp only [arRem, tkRem, List.range', List.map_cons, List.sum_cons, rowAr, rowTk,
-      dite_eq_left hbLt] at hFitAr ⊢
-    set b0 : Fin gcfg.outB := ⟨bIdx, hbLt⟩
-    set ar0 := ((List.range gcfg.twoPowR).map
-      (slotArena gcfg spec.twoPow baseObjs haloEntries recvEntries wps claims
-        dirBits payBits x.mem b0)).sum
-    have hgo : (Cond.lt zero bRem).Holds z := by
-      change z.regs zero < z.regs bRem
-      rw [hRegs.2.2.2.2.2.2.2.1, hRegs.2.2.1]; exact Nat.succ_pos d
-    obtain ⟨z1, hRO, hRegs1, hStRow, hFr1⟩ :=
-      outerBody_exec spec b0 arCur z
-        (by simpa only [b0, show gcfg.outB - bIdx = d + 1 by omega] using hRegs)
-        hArGe hBel (hFitAr.of_le (by omega))
-    obtain ⟨y, hRRest, hStRest, hFrR⟩ :=
-      ih (bIdx + 1) (by omega) (arCur + ar0) z1
-        (by simpa only [b0, show gcfg.outB - (bIdx + 1) = d by omega] using hRegs1)
-        (by omega) (fun a ha => (hFr1.1 a ha).trans (hBel a ha))
-        (by rw [Nat.add_assoc]; exact hFitAr)
-    dsimp only [rowTk] at hRRest
-    have hMulLe : bIdx * gcfg.twoPowR ≤ (bIdx + 1) * gcfg.twoPowR :=
-      Nat.mul_le_mul_right gcfg.twoPowR (Nat.le_succ bIdx)
-    refine ⟨y, (ExecWithin.loop_iter hgo hRO hRRest).mono (by omega), fun b s hle => ?_,
-      (by simpa only [Nat.add_assoc] using hFrR : MemFrame ..).trans hFr1
-        (by omega) (by omega) (by omega)⟩
-    by_cases heq : b.val = bIdx
-    · obtain rfl : b = b0 := Fin.ext heq
-      have hMulLe' : (b0.val + 1) * gcfg.twoPowR ≤ gcfg.outB * gcfg.twoPowR :=
-        Nat.mul_le_mul_right gcfg.twoPowR b0.isLt
-      exact (hStRow s).mono (by omega) (by omega) hFrR.1 hFrR.2.1 hFrR.2.2.1
-    · simpa only [Nat.add_assoc] using hStRest b s (by omega)
+          dirBits payBits x.mem b0)).sum) := hFitEnd.of_le (by omega)
+    wram_call (outerBody_exec spec b0 (gcfg.arenaBase + arDone k) ..) framed
+      [b0, k, h0H, hb, Nat.sub_sub_self hle, h0TR, hcr, hi, ha, h0Z, h0O, hFitRow]
+      with v1 m1 ⟨hb1, hbr1, hcr1, hi1, ha1, hstRow, hfr1⟩
+    · have hk1 : gcfg.outB - v1 bRem = k + 1 := by omega
+      have hAr1 : gcfg.arenaBase + arDone (gcfg.outB - v1 bRem) =
+          gcfg.arenaBase + arDone k + ((List.range gcfg.twoPowR).map (slotArena gcfg spec.twoPow
+            baseObjs haloEntries recvEntries wps claims dirBits payBits x.mem b0)).sum := by
+        rw [hk1, hArStep]
+        omega
+      dsimp only [k, b0] at hk1 hAr1 hArLe
+      refine ⟨⟨by omega, by rw [hk1, hb1], by rw [hk1, hcr1], by rw [hk1, hi1], by omega,
+          fun b s hlt' => ?_, ?_⟩, ?_⟩
+      · rcases (show b.val < k ∨ b.val = k by omega) with hprev | heq
+        · have hMulLe : (gcfg.outB - v bRem) * gcfg.twoPowR ≤
+              (gcfg.outB - v bRem + 1) * gcfg.twoPowR := Nat.mul_le_mul_right _ (Nat.le_succ _)
+          exact (hst b s hprev).mono (by rw [hk1]; omega) (by omega) hfr1.1 hfr1.2.1 hfr1.2.2.1
+        · obtain rfl : b = b0 := Fin.ext heq
+          exact (hstRow s).mono (by rw [hk1]) (by omega)
+            (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl)
+      · rw [hAr1]
+        exact hfr1.trans hfr (by omega) (by omega) (by omega)
+      · wram_simp [Φ]
+        rw [sum_range_drop_eq rowTk (by omega : gcfg.outB - v bRem < gcfg.outB), hk1]
+        simp only [rowTk, dite_eq_left (by omega : gcfg.outB - v bRem < gcfg.outB)]
+        omega
+    · exact hfr.1
+  · rintro v m ⟨hle, _, _, _, _, hst, hfr⟩ hstop
+    have hz : v bRem = 0 := by omega
+    have hArAll : arDone gcfg.outB = totalArena gcfg spec.twoPow baseObjs haloEntries recvEntries
+        wps claims dirBits payBits x.mem := by simp [arDone, totalArena, rowAr]
+    simp only [hz, Nat.sub_zero, hArAll] at hst hfr
+    refine ⟨?_, fun b s => ?_, hfr.1, hfr.2.2.2⟩
+    · dsimp only [Φ]
+      simp only [totalTicks, h0BR, Nat.sub_self, List.drop_zero, rowTk]
+      omega
+    · rw [show (positionNumber gcfg.outB gcfg.rVal (b, s)).val =
+          b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val by
+        simp only [positionNumber, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply,
+          Prod.map_apply, finProdFinEquiv_apply_val, spec.twoPow]
+        ring]
+      exact (hst b s b.isLt).stored
 
 end LocalDirectoryGather
 

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketLaunch
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.RegisterFrame
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Native lexicographic comparison of physical Batcher keys
@@ -80,65 +80,45 @@ private theorem less_step (mem : ℕ → ℕ) (left right i length : ℕ) (hi : 
       · exact eq
       · exact same k hik' hkj
 
-private theorem step {w left right i : ℕ} (x : Data 8)
-    (a : x.regs lhs = left) (b : x.regs rhs = right)
-    (n : x.regs remaining = i + 1) (hone : x.regs one = 1) (hzero : x.regs zero = 0)
-    (hi : Fits w i) (ha : Fits w (left + i)) (hb : Fits w (right + i)) :
-    ∃ y, ExecWithin w body x y 12 ∧ y.mem = x.mem ∧ y.regs remaining = i ∧
-      y.regs verdict =
-        if x.mem (left + i) = x.mem (right + i) then x.regs verdict
-        else (decide (x.mem (left + i) < x.mem (right + i))).toNat := by
-  apply WP.exists_execWithin
-  have hsub : 1 ≤ i + 1 := Nat.le_add_left ..
-  by_cases he : x.mem (left + i) = x.mem (right + i)
-  · wram_exec [body, loadCode, compareCode, a, b, n, hone, hzero, hi, ha, hb, he, hsub]
-    wram_simp [he]
-  · by_cases ht : x.mem (left + i) < x.mem (right + i) <;>
-      (wram_exec [body, loadCode, compareCode, a, b, n, hone, hzero, hi, ha, hb, he, ht, hsub];
-       wram_simp [he, ht]; decide)
-
 private theorem mem_exec {w left right length : ℕ} (mem : ℕ → ℕ)
     (ha : Fits w (left + length)) (hb : Fits w (right + length)) :
     ∃ y, ExecWithin w code (initial left right length mem) y (14 * length + 2) ∧
       y.mem = mem ∧ y.regs verdict ≤ 1 ∧
       (y.regs verdict = 1 ↔ LessFrom mem left right 0 length) := by
-  let I (z : Data 8) := z.regs lhs = left ∧ z.regs rhs = right ∧ z.regs remaining ≤ length ∧
-    z.regs one = 1 ∧ z.regs zero = 0 ∧ z.mem = mem ∧ z.regs verdict ≤ 1 ∧
-      (z.regs verdict = 1 ↔ LessFrom mem left right (z.regs remaining) length)
-  obtain ⟨y, run, ⟨_, _, _, _, hz, hm, hy, hv⟩, stop⟩ := ExecWithin.loop_invariant
-    (cond := .lt zero remaining) (body := body) (T := 12) I (fun z => z.regs remaining)
-    (fun z ⟨za, zb, zn, zo, zz, zm, zv, zLess⟩ enter => by
-      have hz : 0 < z.regs remaining := by simpa only [Cond.holds_lt, zz] using enter
-      let i := z.regs remaining - 1
-      have hs : z.regs remaining = i + 1 := by omega
-      have hi : i < length := by omega
-      obtain ⟨u, hu, um, ur, uv⟩ := step z za zb hs zo zz (ha.of_le (by omega))
-        (ha.of_le (by omega)) (hb.of_le (by omega))
-      rw [zm] at uv
-      refine ⟨u, hu, ⟨(hu.regs_eq (by decide)).trans za, (hu.regs_eq (by decide)).trans zb,
-        ur ▸ hi.le, (hu.regs_eq (by decide)).trans zo, (hu.regs_eq (by decide)).trans zz,
-        um.trans zm, ?_, ?_⟩, by omega⟩
-      · rw [uv]; split <;> [exact zv; exact Bool.toNat_le _]
-      · rw [ur, less_step _ _ _ _ _ hi, ← hs, ← zLess, uv]
-        by_cases he : mem (left + i) = mem (right + i) <;>
-          simp only [he, ↓reduceIte, lt_self_iff_false, false_or, true_and, false_and, or_false,
-            Bool.toNat_eq_one, decide_eq_true_eq])
-    (x := initial left right length mem)
-    ⟨rfl, rfl, le_rfl, rfl, rfl, rfl, Nat.zero_le 1,
-      ⟨fun h => absurd h Nat.zero_ne_one, fun ⟨_, h₁, h₂, _⟩ => by
-        change length ≤ _ at h₁; omega⟩⟩
-  have he : y.regs remaining = 0 := by simp only [Cond.holds_lt, hz] at stop; omega
-  exact ⟨y, by
-    simpa only [code, initial, remaining, Matrix.cons_val, Nat.mul_comm length] using run,
-    hm, hy, he ▸ hv⟩
-
-private theorem bool_toNat_iff {a b : Bool} : a.toNat = b.toNat ↔ a = b := by
-  cases a <;> cases b <;> decide
+  let x0 := initial left right length mem
+  have hx0 : x0.regs lhs = left ∧ x0.regs rhs = right ∧ x0.regs remaining = length ∧
+      x0.regs one = 1 ∧ x0.regs zero = 0 ∧ x0.regs verdict = 0 := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  let I (z : Data 8) := z.regs remaining ≤ length ∧ z.mem = mem ∧ z.regs verdict ≤ 1 ∧
+    (z.regs verdict = 1 ↔ LessFrom mem left right (z.regs remaining) length)
+  change ∃ y, ExecWithin w (.loop (.lt zero remaining) body) x0 y (14 * length + 2) ∧ _
+  wram_loop_invariant I measure (fun z => z.regs remaining) cost 12 [hx0]
+  · exact ⟨le_rfl, rfl, False.elim, fun ⟨_, h₁, h₂, _⟩ => by omega⟩
+  · rintro v m ⟨hn, hm, hv, hless⟩ hpos
+    subst hm
+    let i := v remaining - 1
+    have hi : i < length := by omega
+    have hsub : 1 ≤ v remaining := by omega
+    have fi : Fits w i := ha.of_le (by omega)
+    have fla : Fits w (left + i) := ha.of_le (by omega)
+    have frb : Fits w (right + i) := hb.of_le (by omega)
+    by_cases he : m (left + i) = m (right + i)
+    · wram_exec [body, loadCode, compareCode, hx0, he, hsub, fi, fla, frb]
+      wram_simp [i, he, less_step _ _ _ _ _ hi, show i + 1 = v remaining by omega, hless]
+      exact ⟨⟨by omega, hv, by simp⟩, by omega⟩
+    · by_cases ht : m (left + i) < m (right + i) <;>
+        (wram_exec [body, loadCode, compareCode, hx0, he, ht, hsub, fi, fla, frb]
+         wram_simp [i, he, ht, less_step _ _ _ _ _ hi, show i + 1 = v remaining by omega]
+         exact ⟨⟨by omega, by simp⟩, by omega⟩)
+  · rintro v m ⟨_, hm, hv, hless⟩ hstop
+    have he : v remaining = 0 := by omega
+    exact ⟨by omega, hm, hv, he ▸ hless⟩
 
 private theorem mem_eq_iff_bitString_eq {n : ℕ} {f g : ℕ → ℕ} {u v : BitString n}
     (hu : ∀ i : Fin n, f i.val = (u i).toNat) (hv : ∀ i : Fin n, g i.val = (v i).toNat) :
     (∀ i < n, f i = g i) ↔ u = v :=
-  ⟨fun h => funext fun i => bool_toNat_iff.mp ((hu i).symm.trans ((h i.val i.isLt).trans (hv i))),
+  ⟨fun h => funext fun i => by
+      have hi := (hu i).symm.trans ((h i.val i.isLt).trans (hv i))
+      cases h1 : u i <;> cases h2 : v i <;> simp_all,
    fun h i hi => (hu ⟨i, hi⟩).trans ((congrArg Bool.toNat (congrFun h ⟨i, hi⟩)).trans (hv _).symm)⟩
 
 /-- Read-only comparison of two physically addressed bit strings. The exact Lean
@@ -153,13 +133,15 @@ theorem exec {w left right length : ℕ} (mem : ℕ → ℕ) (u v : BitString le
   refine ⟨y, run, frame, bit, h.trans ?_⟩
   have lt (a b : Bool) : a.toNat < b.toNat ↔ a < b := by cases a <;> cases b <;> decide
   exact ⟨fun ⟨i, _, hi, same, smaller⟩ =>
-      ⟨⟨i, hi⟩, fun k hk => bool_toNat_iff.mp (hu k ▸ hv k ▸ same k.val (Nat.zero_le _) hk),
+      ⟨⟨i, hi⟩, fun k hk => by
+          have hk' : (u k).toNat = (v k).toNat := hu k ▸ hv k ▸ same k.val (Nat.zero_le _) hk
+          cases h1 : u k <;> cases h2 : v k <;> simp_all,
         (lt _ _).mp (hu ⟨i, hi⟩ ▸ hv ⟨i, hi⟩ ▸ smaller)⟩,
     fun ⟨j, same, smaller⟩ =>
       ⟨j.val, Nat.zero_le _, j.isLt, fun i _ hi => by
         rw [hu ⟨i, hi.trans j.isLt⟩, hv ⟨i, hi.trans j.isLt⟩]
         exact congrArg Bool.toNat (same ⟨i, hi.trans j.isLt⟩ hi),
-      by rw [hu j, hv j]; exact (lt _ _).mpr smaller⟩⟩
+      (hu j).symm ▸ (hv j).symm ▸ (lt _ _).mpr smaller⟩⟩
 
 /-- First address of an ordinary word in its selected physical port. -/
 @[expose] def wordBase {h low width : ℕ}
@@ -185,17 +167,12 @@ private theorem wordBase_le {h low width : ℕ}
     (base : Bool → ℕ) (layer : Fin ((h + low) * (h + low) + 1)) (o : Offset low)
     (endWrite : ℕ) (room : ∀ b, base b + (SlotDirection.cells h low + h) * width ≤ endWrite) :
     wordBase p c base layer o + width ≤ endWrite := by
-  have ho := o.isLt
-  have hl := layer.isLt
-  have hRow : layer.val * 2 ^ low + o.val < SlotDirection.cells h low := calc
-    _ < layer.val * 2 ^ low + 2 ^ low := Nat.add_lt_add_left ho _
-    _ = (layer.val + 1) * 2 ^ low := (Nat.succ_mul ..).symm
-    _ ≤ _ := Nat.mul_le_mul_right _ hl
-  have hMul : (layer.val * 2 ^ low + o.val + 1) * width ≤
-      (SlotDirection.cells h low + h) * width := Nat.mul_le_mul_right _ (by omega)
+  have hRow : layer.val * 2 ^ low + o.val < SlotDirection.cells h low :=
+    (Nat.add_lt_add_left o.isLt _).trans_le
+      ((Nat.succ_mul ..).symm ▸ Nat.mul_le_mul_right _ layer.isLt)
   unfold wordBase
   rw [Nat.add_assoc, ← Nat.succ_mul]
-  exact (Nat.add_le_add_left hMul _).trans (room _)
+  exact (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) _).trans (room _)
 
 private theorem fits_wordBase {h low width m base : ℕ}
     (p : Schedule h low width ((h + low) * (h + low))) (c c' : Fin h)
@@ -311,8 +288,10 @@ def code : Code .exact 13 := .seq (BucketCompare.code.rename bank) chooseCode
 private theorem verdict_eq {p : Prop} [Decidable p] {n : ℕ} (bit : n ≤ 1)
     (correct : n = 1 ↔ p) : n = (decide p).toNat := by
   by_cases h : p
-  · simp only [h, decide_true, Bool.toNat_true]; exact correct.mpr h
-  · simp only [h, decide_false, Bool.toNat_false]; have := mt correct.mp h; omega
+  · simpa [h] using correct.mpr h
+  · have := mt correct.mp h
+    simp [h]
+    omega
 
 private theorem exec_from {m left right keyWidth own other : ℕ} (mem : ℕ → ℕ)
     (run up inv : Bool) (a : Data 8)
@@ -322,25 +301,27 @@ private theorem exec_from {m left right keyWidth own other : ℕ} (mem : ℕ →
     ∃ y, ExecWithin m code (initial left right keyWidth own other run up mem) y
         (14 * keyWidth + 8) ∧ y.mem = mem ∧
       y.regs source = if run && (up == inv) then other else own := by
-  let x := initial left right keyWidth own other run up mem
-  have hData : x.comap bank = BucketCompare.initial left right keyWidth mem :=
-    Data.ext (funext fun j => by simp only [x, initial, Data.comap_regs, Fin.addCases_left]) rfl
+  have hData : (initial left right keyWidth own other run up mem).comap bank =
+      BucketCompare.initial left right keyWidth mem :=
+    Data.ext (funext fun j => by simp only [initial, Data.comap_regs, Fin.addCases_left]) rfl
   apply WP.exists_execWithin
   unfold code
-  have hZeroA : a.regs zero = 0 := ha.regs_eq (by decide)
-  wram_call (show ∃ u, ExecWithin m BucketCompare.code (x.comap bank) u (14 * keyWidth + 2) ∧
-      u.mem = mem ∧ u.regs zero = 0 ∧ u.regs verdict = inv.toNat from
-      ⟨a, hData.symm ▸ ha, ham, hZeroA, haVerdict⟩)
-    renamed (Fin.castAdd_injective _ _) with z ⟨⟨hzm, hZero, hInv⟩, hFrame⟩
-  have f (j : Fin 13) (hj : 8 ≤ j.val) : z.regs j = x.regs j :=
-    hFrame j fun i hi => by have := congrArg Fin.val hi; simp only [Fin.val_castAdd] at this; omega
-  have hRun : z.regs active = run.toNat := f _ (by decide)
-  have hUp : z.regs ascent = up.toNat := f _ (by decide)
-  have hOwn : z.regs ownReg = own := f _ (by decide)
-  have hPeer : z.regs peer = other := f _ (by decide)
+  have hx : (initial left right keyWidth own other run up mem).regs active = run.toNat ∧
+      (initial left right keyWidth own other run up mem).regs ascent = up.toNat ∧
+      (initial left right keyWidth own other run up mem).regs ownReg = own ∧
+      (initial left right keyWidth own other run up mem).regs peer = other ∧
+      (initial left right keyWidth own other run up mem).regs (bank zero) = 0 :=
+    ⟨rfl, rfl, rfl, rfl, rfl⟩
+  wram_call (ExecWithin.rename_post (Fin.castAdd_injective 8 5)
+      (show ∃ u, ExecWithin m BucketCompare.code
+          ((initial left right keyWidth own other run up mem).comap bank) u (14 * keyWidth + 2) ∧
+          u.mem = mem ∧ u.regs verdict = inv.toNat from ⟨a, hData.symm ▸ ha, ham, haVerdict⟩))
+    framed [BucketCompare.code, body, loadCode, compareCode, Data.comap_mem, Data.comap_regs]
+    with v m' ⟨⟨hzm, hInv⟩, _⟩
   cases run <;> cases up <;> cases inv <;>
-    wram_exec [chooseCode, hRun, hUp, hOwn, hPeer, hZero, hInv] <;>
-    (wram_simp [hzm]; rfl)
+    (wram_exec [chooseCode, hx, hInv]
+     wram_simp [hzm, hx]
+     rfl)
 
 /-- The paper's comparison routine selects the same word as its single addressed
 source computation. Idle layers keep the current suffix. -/
@@ -405,27 +386,26 @@ theorem physical_exec {h low r k w m base : ℕ} (v : Position h)
   let key := Memory.sortKey d (w + 1) w
   let inv := decide (key (if high then words.own else words.other) <
     key (if high then words.other else words.own))
-  have hInv : a.regs BucketCompare.verdict = inv.toNat := verdict_eq hbit hval
-  obtain ⟨y, he, hy, hsource⟩ := exec_from mem run up inv a ha ham hInv
-  have hFit : Fits m (y.regs source + Clock.memoryWidth h low w) := by
-    rw [hsource]; split
+  obtain ⟨y, he, hy, hsource⟩ := exec_from mem run up inv a ha ham (verdict_eq hbit hval)
+  refine ⟨y, he, hy, ?_, fun b => ?_⟩
+  · rw [hsource]
+    split
     · exact (fits_wordBase p v.1 ((finRotate _).symm v.1) layer.castSucc
         (p.offset layer o) room).2.of_le (Nat.le_of_eq (Nat.add_assoc ..))
     · exact (fits_wordBase p v.1 v.1 layer.castSucc o room).1.of_le
         (Nat.le_of_eq (Nat.add_assoc ..))
-  refine ⟨y, he, hy, hFit, fun b => ?_⟩
-  have hUpdate : p.update layer v.2 o ownWord otherWord (Fin.natAdd c b) =
-      (if run && (up == inv) then words.other else words.own) b := by
-    change Fin.append (ownWord ∘ Fin.castAdd (Clock.memoryWidth h low w)) _ (Fin.natAdd c b) = _
-    rw [Fin.append_right]
-    dsimp only [Batcher.schedule, Schedule.update]
-    convert congrFun (choose_eq key d layer.val time words.own words.other).symm b
-    all_goals first | rfl | exact decide_eq_decide.mpr Iff.rfl
-  rw [hUpdate, hsource]
-  split
-  · exact wordBase_add_read p ((finRotate _).symm v.1) P.incBase layer.castSucc (p.offset layer o)
-      mem inc hi b
-  · exact wordBase_add_read p v.1 P.outBase layer.castSucc o mem out ho b
+  · have hUpdate : p.update layer v.2 o ownWord otherWord (Fin.natAdd c b) =
+        (if run && (up == inv) then words.other else words.own) b := by
+      change Fin.append (ownWord ∘ Fin.castAdd (Clock.memoryWidth h low w)) _ (Fin.natAdd c b) = _
+      rw [Fin.append_right]
+      dsimp only [Batcher.schedule, Schedule.update]
+      convert congrFun (choose_eq key d layer.val time words.own words.other).symm b
+      all_goals first | rfl | exact decide_eq_decide.mpr Iff.rfl
+    rw [hUpdate, hsource]
+    split
+    · exact wordBase_add_read p ((finRotate _).symm v.1) P.incBase layer.castSucc (p.offset layer o)
+        mem inc hi b
+    · exact wordBase_add_read p v.1 P.outBase layer.castSucc o mem out ho b
 
 end Update
 
@@ -464,7 +444,7 @@ private theorem exec_from {m T dst length : ℕ} {x y : Data 13}
   unfold code
   wram_call (show ∃ u, ExecWithin m Update.code (a.comap comparatorBank) u T ∧
       u.mem = x.mem ∧ u.regs Update.source = y.regs Update.source from ⟨y, ax.symm ▸ h, hm, rfl⟩)
-    renamed (Fin.castAdd_injective _ _) with b ⟨⟨hbm, hbSrc⟩, hbFrame⟩
+    renamed with b ⟨⟨hbm, hbSrc⟩, hbFrame⟩
   wram_exec [install]
   have hSet : (b.set (checkBank BucketCopies.finalRow)
         (b.regs (comparatorBank Update.source))).comap checkBank =
@@ -475,15 +455,13 @@ private theorem exec_from {m T dst length : ℕ} {x y : Data 13}
       (Fin.natAdd_injective 10 13).eq_iff]
     split
     · exact hbSrc
-    · rw [hbFrame _ fun i hi => by
-        have := congrArg Fin.val hi
-        simp only [checkBank, Fin.val_castAdd, Fin.val_natAdd] at this; omega]
-      simp only [a, initial, Fin.addCases_right]
+    · rw [hbFrame _ fun i => Fin.castAdd_ne_natAdd i j]
+      simp only [initial, Fin.addCases_right]
   have hCopy := BucketCopies.exec x.mem hwidth hdst hsrc
   rw [← hSet] at hCopy
-  wram_call hCopy renamed (Fin.natAdd_injective _ _) with z ⟨⟨hzm, hbit, hval⟩, _⟩
-  refine ⟨by omega, hzm, hbit, hval.trans ?_⟩
-  exact forall_congr' fun i => imp_congr_right fun hi => by rw [Nat.mod_eq_of_lt hi]
+  wram_call hCopy renamed with z ⟨⟨hzm, hbit, hval⟩, _⟩
+  exact ⟨by omega, hzm, hbit, hval.trans
+    (forall_congr' fun i => imp_congr_right fun hi => by rw [Nat.mod_eq_of_lt hi])⟩
 
 open Classical in
 /-- At one actual stage and row offset, the emitted physical suffix equals the
