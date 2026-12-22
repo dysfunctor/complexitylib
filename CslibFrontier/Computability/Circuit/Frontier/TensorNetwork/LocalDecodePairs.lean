@@ -152,14 +152,11 @@ theorem lowerKeys_congr
   have hlen := Bundle.Match.oldOut_length
     (b := later.bundle orders _ ord' v b) (later'.bundle orders _ ord' v b')
   by_cases hi : i < (later.bundle orders _ ord' v b).data.recipe.oldOut.length
-  · have hi' := hi.trans_eq hlen
-    refine (dite_eq_left hi).trans (Eq.trans ?_ (dite_eq_left hi').symm)
+  · rw [dite_eq_left hi, dite_eq_left (hi.trans_eq hlen)]
     exact (congrArg (fun m' : {z // rest.place z = v} =>
-      blockKeys valid e orders shrinking old ord m'.val q) (h.owners_symm i hi hi')).trans
+      blockKeys valid e orders shrinking old ord m'.val q) (h.owners_symm i hi _)).trans
       (congrFun (blockKeys_congr valid e orders shrinking shrinking' old ord _ (hk _)) q)
-  · have hi' : ¬i < (later'.bundle orders _ ord' v b').data.recipe.oldOut.length :=
-      fun h' => hi (h'.trans_eq hlen.symm)
-    exact (dite_eq_right (e := fun _ => []) hi).trans (dite_eq_right (e := fun _ => []) hi').symm
+  · rw [dite_eq_right hi, dite_eq_right fun h' => hi (h'.trans_eq hlen.symm)]
 
 /-- **The upper stage after the last block**: the identity stage at a restored position, keyed
 by the refresh keys of the last block. -/
