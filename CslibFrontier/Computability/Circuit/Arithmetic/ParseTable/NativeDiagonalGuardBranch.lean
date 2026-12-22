@@ -243,12 +243,8 @@ private theorem verifier_gather_spec
         refine (hY3AgreeW _ (L.payBase_add_lt_widthBase hjRc)).trans ?_
         simpa only [DirectoryTape.slice, List.getElem_take, List.getElem_drop,
           List.getElem_ofFn] using hPayMemAB ⟨_, hjRc⟩
-      wMem := fun b s e he => by
-        rw [dite_eq_left (hRecvArcLt b s e he)]
-        exact hWMem3 ⟨_, _⟩
-      stMem := fun b s e he => by
-        rw [dite_eq_left (hRecvArcLt b s e he)]
-        exact hStMem3 ⟨_, _⟩
+      wMem := fun b s e he => dite_eq_left (hRecvArcLt b s e he) ▸ hWMem3 ⟨_, _⟩
+      stMem := fun b s e he => dite_eq_left (hRecvArcLt b s e he) ▸ hStMem3 ⟨_, _⟩
       belowHdr := below (a := 25) (b := 23) (by decide)
       belowBaseTbl := hl.1.trans hend
       belowBaseTag := fun b => (hl.2 b).1.trans hend

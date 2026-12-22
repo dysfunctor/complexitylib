@@ -161,9 +161,8 @@ theorem exists_cartier_poly_budget
   have hArgV : max 1 ((h + 2) * H + S) ≤ ((hB M + 2) * (4 * (SB M + 3)) + SB M + 1) * 2 ^ wc :=
     max_le (Nat.mul_pos (Nat.succ_pos _) (Nat.two_pow_pos _)) <|
       (Nat.add_le_add (Nat.mul_le_mul (Nat.add_le_add_right hh_le 2) (Nat.le_of_succ_le hH_le))
-        hS_pow).trans <| by
-        rw [← Nat.mul_assoc, ← Nat.add_mul]
-        exact Nat.mul_le_mul_right _ (Nat.le_succ _)
+        hS_pow).trans <|
+        Nat.mul_assoc .. ▸ Nat.add_mul .. ▸ Nat.mul_le_mul_right _ (Nat.le_succ _)
   have hV_le : V_col ≤ VB M := Nat.add_le_add (Nat.add_le_add hK_le
     (Nat.mul_le_mul (Nat.succ_le_succ hh_le)
       ((Nat.clog_le_self 2 _).trans (Nat.succ_le_succ (Nat.mul_le_mul_left 2 hnM)))))

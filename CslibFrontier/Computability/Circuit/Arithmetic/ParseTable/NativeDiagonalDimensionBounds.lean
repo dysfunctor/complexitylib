@@ -289,9 +289,8 @@ theorem exists_local_structural_bounds {K D : Type} [Field K] [Fintype D] [Decid
         dsimp [C_copy]
         ring)
   refine ⟨hLeaf'.trans ?_, hOps'.trans ?_, hMap'.trans ?_, hUnion'.trans ?_, hHead'.trans ?_,
-    hCeil'.trans ?_, hPad'.trans ?_, hCopy'.trans ?_, hfgA, hdivA, hlayA, fun n => by
-      rw [T.outputBases_eq_mul_pow]
-      exact Nat.mul_le_mul_left n hnbA⟩
+    hCeil'.trans ?_, hPad'.trans ?_, hCopy'.trans ?_, hfgA, hdivA, hlayA, fun n =>
+      T.outputBases_eq_mul_pow .. ▸ Nat.mul_le_mul_left n hnbA⟩
   all_goals gcongr
 
 /-- One scaled-width bound controls the initial and final widths and the number of
