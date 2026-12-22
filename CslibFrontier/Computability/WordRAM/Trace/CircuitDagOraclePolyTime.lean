@@ -508,8 +508,7 @@ private theorem Returns.candidates {par : ArgPrevPar}
       obtain ⟨le, s, time, run⟩ := miss rem ks
       change Returns _ _ _ _ _ (fallback rem) _
       refine ⟨le, s + 1, by omega, ?_⟩
-      rw [Function.iterate_succ_apply, finish, h]
-      exact run
+      rwa [Function.iterate_succ_apply, finish, h]
   | cons o os ih =>
     obtain ⟨le, s, time, run⟩ := call rem o (frame (acc.max val) os :: ks)
     have rest := ih (acc.max val) (query rem o).1 (query rem o).2 ks
@@ -686,14 +685,10 @@ private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
               (fun r1 o ks1 => hOpCall r1 o (k - (aL + aR)) ks1) hFall os .miss .miss r ks
             refine Returns.search (frame := frame) run (by omega) ?_
             rw [first]
-            cases os with
-            | nil => exact Or.inl rfl
-            | cons => exact Or.inr rfl
+            cases os <;> first | exact Or.inl rfl | exact Or.inr rfl
           have preLen {l : List ℕ} (hl : l.length ≤ 2 * cap) :
               (if k ≤ aL + aR then [] else l).length ≤ 2 * cap := by
-            split_ifs
-            · exact Nat.zero_le _
-            · exact hl
+            split_ifs <;> simp [hl]
           simp only [show dagBalOutputs (K.outputCount op) fam lo (len / 2) ≤ cap from hoLCap,
             show dagBalOutputs (K.outputCount op) fam (lo + len / 2) (len - len / 2) ≤ cap from
               hoRCap, and_self, ↓reduceIte] at step
@@ -786,9 +781,7 @@ private theorem argPrevStep_call_exact {D : AugDag} (hD : D.ChildrenEarlier) (hB
           simp only [Dag.argPrevDesc, ite_eq_right hk0, hx]
           exact Returns.done (by simp [argPrevStep, par, hk0, hx])
         | some node =>
-          have hch : ∀ j ∈ node.children, j < f := fun j hj => by
-            have := hD.lt hx hj
-            omega
+          have hch : ∀ j ∈ node.children, j < f := fun j hj => (hD.lt hx hj).trans_le (by omega)
           have callCh {j u lim : ℕ} (hj : j ∈ node.children)
               (hs : argPrevStep par (.call (f + 1) (r + 1) i w k ks) = .call f r j u lim ks) :
               Returns par S (r + 1) ks (.call (f + 1) (r + 1) i w k ks)
@@ -1411,8 +1404,7 @@ private theorem argStateOk.ret_step {val : PrevResult} {rem : ℕ} {ks : List Ar
         have hL : (lo + len / 2).size ≤ U :=
           (Nat.size_le_size (Nat.add_le_add_left (Nat.div_le_self _ _) _)).trans hloLenU
         have hR : (lo + len / 2 + (len - len / 2)).size ≤ U := by
-          rw [Nat.add_assoc, Nat.add_sub_of_le (Nat.div_le_self _ _)]
-          exact hloLenU
+          rwa [Nat.add_assoc, Nat.add_sub_of_le (Nat.div_le_self _ _)]
         have left {lim : ℕ} (hl : lim ≤ k) :
             argStateOk (s + 1) U B cap
               (.balCall balNode fuel balFuel rem lo (len / 2) w lim ts ks') :=
