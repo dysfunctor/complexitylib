@@ -174,7 +174,6 @@ theorem paddedButterflyPhysicalNetwork_local {h d low t r k w : ℕ} {R : Type}
       rw [paddedButterfly_route_arc]
       exact (congrArg (numberedButterflyPosition h) target).trans (Equiv.apply_symm_apply _ _)
   have same := agrees _ slotAgree
-  unfold readPaddedButterflyBits readPaddedButterflyWord
   exact congrArg (fun z =>
     (fun s => (paddedButterflyWidth_numbered hd (inputPortSize h low r k w) (origin, side) ▸
       z : BitString (inputPortSize h low r k w)) (portIndex s))) same

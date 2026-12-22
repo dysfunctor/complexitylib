@@ -129,7 +129,6 @@ theorem ready {c I M A r : ℕ} (base : ℕ) (x : Data r) (f : Fields c ℕ)
     (hr : (TorusEntryAddresses.packed c I M A base).Reads axis fixed (read base I M A f)) :
     (TorusEntryAddresses.packed c I M A base).Ready axis fixed b k
       (⟨x.regs, install x.mem base I M A f⟩ : Data r) := by
-  unfold TorusEntryAddresses.Ready
   refine ⟨read base I M A f, hr, ?_⟩
   intro z hz
   obtain ⟨hl, hu⟩ := TorusEntryAddresses.packed_read_bounds base z axis fixed hz

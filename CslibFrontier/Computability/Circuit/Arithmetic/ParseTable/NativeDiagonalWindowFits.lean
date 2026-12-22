@@ -118,8 +118,7 @@ theorem diagonal_window_tables
     exact hpow.of_le ((Nat.sub_le ..).trans (Nat.le_add_right ..))
   have hdf : Fits wc (Nat.clog 2 (advice.length + t) - 1) :=
     ((Nat.sub_le ..).trans hd).trans_lt Nat.lt_two_pow_self
-  dsimp only [cfg, mkWindowCfg]
-  simp only [WindowCfg.toList, List.forall_mem_cons]
+  simp only [cfg, mkWindowCfg, WindowCfg.toList, List.forall_mem_cons]
   exact ⟨hz, hpref, hmf, hpad, hpow.of_le (Nat.le_add_left ..), ha.of_le (by omega),
     hmf.of_le (by omega), hnf, hnf.of_le hhead, hf.of_le hi, hRn.of_le hgo, hf.of_le hko,
     hd₁.of_le (Nat.sub_le ..), hdf, hd₂.of_le (Nat.le_mul_of_pos_left _ (by decide)),

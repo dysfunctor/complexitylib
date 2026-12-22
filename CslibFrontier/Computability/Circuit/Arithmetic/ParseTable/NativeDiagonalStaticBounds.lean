@@ -115,9 +115,7 @@ theorem diagonal_static_length {C e hdrBound c_loc d_loc budget : ℕ}
     omega
   have hst : inp.stages.length ≤ stages :=
     (length_iterationLayoutStages T X.r _ (X.k + 1) _ _ _).le
-  have hsc : inp.scalars.length ≤ card + budget := by
-    simp only [inp, diagonalStaticInput]
-    exact room.scalar_length _ _ _
+  have hsc : inp.scalars.length ≤ card + budget := room.scalar_length _ _ _
   have hfield : inp.fieldTbl.length ≤ 2 * card * card + card + budget := room.table_length
   refine (packStaticRegion_length_le inp hinit hst hsc hfield harg hgate hpref hbit hguess
     dir.base dir.seeds dir.halos dir.recvs s.layout.tables).trans (le_trans ?_ s.layout.header)

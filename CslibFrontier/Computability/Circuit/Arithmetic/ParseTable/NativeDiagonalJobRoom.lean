@@ -399,7 +399,6 @@ theorem diagonal_job_room
   intro job
   obtain ⟨hbase, hseeds, _⟩ := diagonal_base_bounds v e fixed checker innerProcessor Wd root m
     padded qDir low clock kBus wc m_lit hdrBound startRow hW hh hlow hk hclk hadv hc hp lam x.1
-  unfold job orbitLocalJob
   refine hb _ _ _ _ _ rfl rfl hbase
     (by simpa only [orbitLocalJobLane, List.length_ofFn] using hh)
     (by simp only [orbitLocalJobLane, List.length_map]; exact hseeds)
