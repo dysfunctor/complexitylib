@@ -62,12 +62,10 @@ theorem layout_allocated (suffix shapes depth n : ℕ) (c : Cursor) (raw : ℕ)
       rw [Visit.Address.step_eq]
       change c.base ≤ c.base + _ + _ + _
       omega
-    intro y hy
-    rcases List.mem_cons.mp hy with rfl | tail
-    · exact ⟨hc, le_rfl, pos⟩
-    · obtain ⟨safe, base, hn⟩ := ih (T.nextBases n) _ _ (next_allocated T x _)
-        (Visit.Schedule.positive_next T pos) y tail
-      exact ⟨safe, mono.trans base, hn⟩
+    refine List.forall_mem_cons.mpr ⟨⟨hc, le_rfl, pos⟩, fun y tail => ?_⟩
+    obtain ⟨safe, base, hn⟩ := ih (T.nextBases n) _ _ (next_allocated T x _)
+      (Visit.Schedule.positive_next T pos) y tail
+    exact ⟨safe, mono.trans base, hn⟩
 
 /-- This scale depends only on the root reservations and physical dimensions. -/
 def visitScale (T : BlockTables K D) (suffix depth n : ℕ) (c : Cursor) :=

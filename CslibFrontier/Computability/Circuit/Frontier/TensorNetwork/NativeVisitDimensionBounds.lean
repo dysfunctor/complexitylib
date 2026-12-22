@@ -54,17 +54,14 @@ theorem layout_ranges (v : T.Valid) (suffix shapes depth n : ℕ) (c : Cursor) (
     have child : next * 2 ^ r ≤ n * 2 ^ T.inputLanes suffix (k + 1) :=
       (Nat.le_mul_of_pos_right _ (Nat.zero_lt_two.trans v.positions)).trans_eq
         (T.positions_eq n r).symm
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | tail
-    · rw [gs, ix]
-      exact ⟨le_rfl, le_rfl, Nat.add_le_add_left (Nat.le_add_right ..) _,
-        le_rfl, Nat.add_le_add_left (Nat.le_add_right ..) _, rfl⟩
-    · obtain ⟨vol, gl, gh, rl, rh, sh⟩ := ih next (s.nextCursor T next)
-        (raw + s.indexWords T) x tail
-      change c.guesses + s.guessWords T ≤ _ at gl
-      change _ ≤ c.guesses + s.guessWords T + _ at gh
-      rw [gs, ix]
-      exact ⟨vol.trans child, (Nat.le_add_right ..).trans gl, gh.trans_eq (Nat.add_assoc ..),
-        (Nat.le_add_right ..).trans rl, rh.trans_eq (Nat.add_assoc ..), sh⟩
+    rw [gs, ix]
+    refine List.forall_mem_cons.mpr ⟨⟨le_rfl, le_rfl, Nat.add_le_add_left (Nat.le_add_right ..) _,
+      le_rfl, Nat.add_le_add_left (Nat.le_add_right ..) _, rfl⟩, fun x tail => ?_⟩
+    obtain ⟨vol, gl, gh, rl, rh, sh⟩ := ih next (s.nextCursor T next)
+      (raw + s.indexWords T) x tail
+    change c.guesses + s.guessWords T ≤ _ at gl
+    change _ ≤ c.guesses + s.guessWords T + _ at gh
+    exact ⟨vol.trans child, (Nat.le_add_right ..).trans gl, gh.trans_eq (Nat.add_assoc ..),
+      (Nat.le_add_right ..).trans rl, rh.trans_eq (Nat.add_assoc ..), sh⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.Visit.Address

@@ -101,18 +101,12 @@ theorem widths_le (T : BlockTables K D) (suffix shapes depth n : ℕ) (c : Curso
   induction depth generalizing n c raw with
   | zero => simp [publicLayouts]
   | succ k ih =>
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | tail
-    · have factor : T.fieldGrowth ≤ (T.fieldGrowth + 1) ^ (k + 1) := by
-        rw [pow_succ]
-        exact (Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (by positivity))
-      exact Nat.mul_le_mul_right _ factor
-    · apply (ih _ _ _ _ tail).trans
-      change (T.fieldGrowth + 1) ^ k * (T.fieldGrowth * (c.widthBound + 1) + 1) ≤ _
-      dsimp only [width]
-      rw [pow_succ, Nat.mul_assoc]
-      apply Nat.mul_le_mul_left
-      rw [Nat.add_mul, Nat.one_mul]
-      omega
+    refine List.forall_mem_cons.mpr ⟨Nat.mul_le_mul_right _
+      ((Nat.le_succ _).trans (Nat.le_self_pow k.succ_ne_zero _)), fun x tail => ?_⟩
+    apply (ih _ _ _ _ tail).trans
+    change (T.fieldGrowth + 1) ^ k * (T.fieldGrowth * (c.widthBound + 1) + 1) ≤ _
+    dsimp only [width]
+    rw [pow_succ, Nat.mul_assoc]
+    exact Nat.mul_le_mul_left _ (by linarith)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.Capacity
