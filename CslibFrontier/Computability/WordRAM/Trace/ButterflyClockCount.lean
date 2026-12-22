@@ -71,8 +71,7 @@ private theorem count_events {R : Type*} [AddCommMonoid R] (emit : EventOutput.F
   let canonical := BitString.block (run.eval interpretation x ∘ Fin.natAdd (t * ((r + 2) * 1)))
   trans f canonical
   · rw [← sum_emitted emit addr sel cmp family alu (word_le_busWidth _ _ _ _) p start ys xs f]
-    apply Finset.sum_congr rfl
-    intro es _
+    refine Finset.sum_congr rfl fun es _ => ?_
     let emitted := ∀ j, let y := PublicBuses.previous start ys j
       List.ofFn (es j) = EventOutput.format w (y .status).val
         (clockSignals family alu w p (readRow y) (xs j)).action
@@ -125,11 +124,9 @@ theorem sum_valid {R : Type*} [AddCommMonoid R] (emit : EventOutput.Family) (add
           (fun o => o.elim 0 (fun z => g z.result))).sum := by
   intro k start
   rw [← PublicCount.sum_observed emit addr sel cmp family alu w p hp t s hs advice ha]
-  apply Finset.sum_congr rfl
-  intro xs _
+  refine Finset.sum_congr rfl fun xs _ => ?_
   rw [← (rowBits r k t).symm.sum_comp]
-  apply Finset.sum_congr rfl
-  intro ys _
-  exact count_events emit addr sel cmp family alu w p t s advice xs ys g
+  exact Finset.sum_congr rfl fun ys _ =>
+    count_events emit addr sel cmp family alu w p t s advice xs ys g
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Clock
