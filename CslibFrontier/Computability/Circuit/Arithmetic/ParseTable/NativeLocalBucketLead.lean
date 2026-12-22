@@ -136,11 +136,9 @@ theorem ofFn_publicTape {r k w : ℕ} (start : PublicWiring.Row r k)
   refine congrArg (_ ++ ·) <| congrArg List.flatten
     (congrArg List.ofFn (funext fun i => congrArg List.ofFn (funext fun j => ?_)))
   have key : finProdFinEquiv.symm (⟨i.val * w + j.val, by
-      have := i.isLt; have := j.isLt; nlinarith⟩ : Fin (slice.length * w)) = (i, j) := by
-    rw [Equiv.symm_apply_eq]
-    apply Fin.ext
-    simp only [finProdFinEquiv_apply_val]
-    ring
+      have := i.isLt; have := j.isLt; nlinarith⟩ : Fin (slice.length * w)) = (i, j) :=
+    finProdFinEquiv.symm_apply_eq.mpr
+      (Fin.ext (Eq.trans (by ring) (finProdFinEquiv_apply_val _).symm))
   simp only [BitString.blocksEquiv_symm_apply, key]
 
 /-- **The bucket lead at cursor zero is `bucketLeadC`** on the constants of the public
@@ -154,9 +152,7 @@ theorem bucketLead_eq_bucketLeadC {h low t k w : ℕ}
   let slice := Clock.bucketAdvice h low t advice pos.2
   let c := bucketConsts h low t k w advice.length start
   have hlen : (retainedBucketLiterals slice).length = slice.length * w := by
-    have hl := congrArg List.length (ofFn_publicTape (r := 0) (k := 0) (fun _ => 0) slice)
-    simp only [List.length_ofFn, List.length_append] at hl
-    omega
+    simp [retainedBucketLiterals, Function.comp_def]
   have hhead := ofFn_retainedBucketHead t k low pos zero advice
   have hticks := bucketTicksExpr_eval h low k w t advice.length pos.2.val pos rfl
   have hframe : historyRawFrame h low (retainedBucketHead t k pos advice low) start slice
