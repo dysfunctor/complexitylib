@@ -853,9 +853,8 @@ private theorem localGuard_branch_weight
       omega
     rw [hFuelSplit, (by simpa only [List.nil_append] using hAdmEm.seq hBrEm :
       Emission w program ⟨pc3a, y2⟩ ⟨rejectPc, y3⟩ (t3 + 1) []).nativeJobs_eq_of_nil]
-    refine (jobMass.halt (w := w) (pathWeight n.sqrt (privateWeight n d)) y3
-      (fuel - (t3 + 1) - 1) hS7b.cons_tail.head).trans ?_
-    rw [hZ3, pathWeight_halt_zero]
+    exact (jobMass.halt (w := w) (pathWeight n.sqrt (privateWeight n d)) y3
+      (fuel - (t3 + 1) - 1) hS7b.cons_tail.head).trans (by rw [hZ3, pathWeight_halt_zero])
 
 /-- One prep + `PackedWords` random-draw stage, summing over all drawn bit-word arrays. -/
 private theorem step_draw_packedWords
