@@ -164,7 +164,8 @@ theorem levelRec_paddedButterfly
   let g (s : Fin d ⊕ Fin d) : List Bool := List.ofFn (words (L.halfArc u s))
   have empty (s : Fin d ⊕ Fin d) (slot : 2 ≤ (s.elim id id).val) : g s = [] := by
     apply List.eq_nil_of_length_eq_zero
-    rw [List.length_ofFn]; refine ite_eq_right (Nat.not_lt_of_ge ?_)
+    rw [List.length_ofFn]
+    refine ite_eq_right (Nat.not_lt_of_ge ?_)
     cases s with
     | inl i => exact slot
     | inr i =>
