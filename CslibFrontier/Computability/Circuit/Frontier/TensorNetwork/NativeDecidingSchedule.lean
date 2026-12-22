@@ -71,14 +71,9 @@ def args {K : Type} (S : ShrinkGrid K) (i t : Params) (port suffix shapes : ℕ)
 theorem args_zero {K : Type} (S : ShrinkGrid K) (i t : Params) (port suffix shapes : ℕ)
     (js : List ℕ) (n j : ℕ) (c : Cursor) :
     args S i t port suffix shapes js n j c (zero i t js) = 0 := by
-  cases js with
-  | nil =>
-    simp only [args, zero, Terminal.state, initial, zeroSlot, NativeOrdered.banks,
-      Fin.append_left, Fin.append_right]
-    rfl
-  | cons next js =>
-    simp only [args, zero, Interior.state, initial, zeroSlot, NativeOrdered.banks,
-      Fin.append_left, Fin.append_right]
+  cases js <;>
+    simp only [args, zero, Terminal.state, Interior.state, initial, zeroSlot, NativeOrdered.banks,
+      Fin.append_left, Fin.append_right] <;>
     rfl
 
 -- The register banks depend only on the public parameters.
@@ -87,9 +82,7 @@ theorem terminal_state {K : Type} (S : ShrinkGrid K) (p : Params) (c : Cursor)
       mem = ⟨(Terminal.state p.k p.left p.right S c n j r out shapes (fun _ => 0)).regs, mem⟩ := by
   apply Data.ext
   · dsimp only [Terminal.state, NativeOrdered.banks]
-    apply congrArg₂ Fin.append
-    · rfl
-    · apply congrArg₂ Fin.append <;> rfl
+    exact congrArg₂ Fin.append rfl (congrArg₂ Fin.append rfl rfl)
   · rfl
 
 -- The bank projections are the same for the two labeled graph programs.
@@ -99,9 +92,7 @@ theorem interior_state {K : Type} (S : ShrinkGrid K) (p : Params) (c : Cursor)
       ⟨(Interior.state p.k p.left p.right S c n j next tail shapes (fun _ => 0)).regs, mem⟩ := by
   apply Data.ext
   · dsimp only [Interior.state, NativeOrdered.banks]
-    apply congrArg₂ Fin.append
-    · rfl
-    · apply congrArg₂ Fin.append <;> rfl
+    exact congrArg₂ Fin.append rfl (congrArg₂ Fin.append rfl rfl)
   · rfl
 
 def ticks (i t : Params) (port suffix : ℕ) : List ℕ → ℕ → ℕ → ℕ
