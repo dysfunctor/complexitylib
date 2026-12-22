@@ -26,6 +26,8 @@ import CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
 import all CslibFrontier.Computability.WordRAM.Trace.VerifierExteriorSpec
 import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramRows
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
@@ -508,17 +510,11 @@ theorem natSqrt_polyTime {γ : Type} {encIn : γ ↪ List Bool} {f : γ → ℕ}
     (Nat.zero_le (f x + 1 - 1)) (Nat.zero_le _) (by rw [Nat.add_sub_cancel]; nlinarith)
   exact (Nat.eq_sqrt.mpr ⟨hlo, lt_of_not_ge hhi⟩).symm
 
-/-- `Nat.clog 2` in binary from binary `ℕ`. -/
-theorem binary_clog_two' {γ : Type} {encIn : γ ↪ List Bool} {f : γ → ℕ}
-    (hf : ComputableInPolyTime f encIn encNat) :
-    ComputableInPolyTime (fun x => Nat.clog 2 (f x)) encIn encNat :=
-  unary_to_binary.comp (binary_clog_two.comp hf)
-
 /-- `Jobs.headerWidth` is polynomial-time on binary `n`. -/
 theorem headerWidth_polyTime {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ}
     (hn : ComputableInPolyTime n encIn encNat) :
     ComputableInPolyTime (fun x => Jobs.headerWidth (n x)) encIn encNat :=
-  binary_clog_two' (binary_add' (natSqrt_polyTime hn) (const 1))
+  binary_clog_two_nat' (binary_add' (natSqrt_polyTime hn) (const 1))
 
 /-- Exact O(1) formula for `(processorSlotPrefix program n).length`. -/
 def processorSlotPrefixLen (program : Desc) (n : ℕ) : ℕ :=
@@ -917,13 +913,7 @@ theorem evalAugOutputPin_eq {r : ℕ} (w n t : ℕ) (s : Registers r)
     simp only [Fin.append_left, Fin.append_right, Fin.val_castAdd, Fin.val_natAdd]
     split_ifs <;> first | rfl | omega
 
-/-- Binary bit test `Nat.testBit` for two binary naturals. -/
-@[local fun_prop]
-theorem binary_testBit_bin {γ : Type} {encIn : γ ↪ List Bool} {v i : γ → ℕ}
-    (hv : ComputableInPolyTime v encIn encNat) (hi : ComputableInPolyTime i encIn encNat) :
-    ComputableInPolyTime (fun x => (v x).testBit (i x)) encIn encBool :=
-  (binary_beq' (binary_and' (binary_shiftRight' hv hi) (const 1)) (const 1)).of_enc_eq fun x =>
-    congrArg encBool (by simp [Nat.testBit])
+attribute [local fun_prop] ComputableInPolyTime.binary_testBit_binary
 
 /-- Polynomial-time `evalClockInputPin`. -/
 @[local fun_prop]

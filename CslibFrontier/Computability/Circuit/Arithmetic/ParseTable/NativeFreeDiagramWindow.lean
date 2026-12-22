@@ -33,6 +33,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.PairSweepMatching
 import all CslibFrontier.Computability.WordRAM.Trace.TerminalFanoutPorts
 import all CslibFrontier.Computability.WordRAM.Trace.VerifierExteriorSpec
 import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramRows
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 
 /-!
 # Polynomial-time local bucket literal window for the augmented `FreeDiagram`
@@ -1026,7 +1027,8 @@ end Evaluator
 
 section BucketLiterals
 
-attribute [local fun_prop] binary_testBit_bin bitsGetD_polyTime processorRowLiteralBits_polyTime
+attribute [local fun_prop] ComputableInPolyTime.binary_testBit_binary bitsGetD_polyTime
+  processorRowLiteralBits_polyTime
   processorSlotAddrFastBits_polyTime augFreeInputAt_polyTime augFreeOutputAt_polyTime
   augFreeInputCount_polyTime augFreeSiteCount_polyTime augInputCount_polyTime
   augOutputCount_polyTime evalAugInputPin_polyTime evalAugOutputPin_polyTime opMask_polyTime
@@ -1293,7 +1295,7 @@ theorem wordDigits_polyTime {γ : Type} {encIn : γ ↪ List Bool} {v bits : γ 
       (fun x => (List.range (bits x)).map fun j => (v x).testBit (bits x - 1 - j))
       encIn encBits :=
     mapToBitsWithInput (range_binary.comp hbits)
-      (binary_testBit_bin (hv.comp (fst encIn encNat))
+      (ComputableInPolyTime.binary_testBit_binary (hv.comp (fst encIn encNat))
         (binary_sub' (binary_sub' ((unary_to_binary.comp hbits).comp (fst encIn encNat)) (const 1))
           (snd encIn encNat)))
   refine hmap.of_enc_eq fun x => ?_
