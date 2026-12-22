@@ -545,10 +545,6 @@ private theorem getElem?_doubled (xs : List Bool) (i : ℕ) :
     rcases Nat.mod_two_eq_zero_or_one i with hi | hi <;> simp [hi]
   · rw [dite_eq_right h, ite_eq_right h]
 
-private theorem length_delimit_replicate (m : ℕ) :
-    (Encoding.delimit (List.replicate m true)).length = 2 * m + 1 := by
-  rw [Encoding.length_delimit, List.length_replicate]
-
 private theorem getElem?_append_getD {α : Type} (xs ys : List α) (d : α) (i : ℕ) :
     (xs ++ ys)[i]?.getD d = if i < xs.length then xs[i]?.getD d else ys[i - xs.length]?.getD d := by
   split_ifs with h
@@ -596,7 +592,7 @@ theorem chunkInputPrefixBit_eq (n j : ℕ) :
           Encoding.delimit (List.replicate (n / 8) true)) := by
     simp [eChunkInput_apply, encProd_apply, encUnary_apply, encBits_apply]
   rw [h1, getElem?_append_getD, getElem?_append_getD]
-  simp only [length_delimit_replicate, getElem?_delimit_replicate_getD]
+  simp only [Encoding.length_delimit, List.length_replicate, getElem?_delimit_replicate_getD]
   split_ifs <;> simp_all <;> omega
 
 /-- Closed-form bit lookup for `(processorSlotPrefix program n)[col]?.getD false`. -/
