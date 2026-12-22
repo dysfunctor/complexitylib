@@ -237,9 +237,8 @@ theorem exec {wordSize reserved : ℕ} (D : Stored r w) (param : ι ≃ Fin h)
         change mem (exponent + k.val) = _
         rw [input.exponents k, compressorWords, ← hk, list_word_suffix, list_word_ofFn,
           Option.getD_some]
-    · rw [ite_eq_right hj, List.getElem?_eq_none (by
-        rw [compressorWords_length D param i m src guess exponent dest]
-        exact Nat.le_of_not_gt hj)]
+    · rw [ite_eq_right hj, List.getElem?_eq_none
+        (compressorWords_length D param i m src guess exponent dest ▸ Nat.le_of_not_gt hj)]
       rfl
   · constructor
     · intro j

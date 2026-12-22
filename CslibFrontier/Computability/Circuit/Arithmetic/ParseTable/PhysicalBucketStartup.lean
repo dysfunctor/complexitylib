@@ -55,10 +55,8 @@ theorem inputWords_header {h low r k w : ℕ} (head : Fin 1936 → ℕ)
     (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool) (i : Fin 1936) :
     (inputWords head v arcs covers start slice bits).getD i.val 0 = head i := by
-  rw [inputWords, rawFrame_words, List.getD_append _ _ _ _ (by
-    rw [List.length_ofFn]
-    exact i.isLt), List.getD_eq_getElem _ _ (by rw [List.length_ofFn]; exact i.isLt),
-    List.getElem_ofFn]
+  rw [inputWords, rawFrame_words, List.getD_append _ _ _ _ (List.length_ofFn ▸ i.isLt),
+    List.getD_eq_getElem _ _ (List.length_ofFn ▸ i.isLt), List.getElem_ofFn]
 
 /-- A word width for the header and the packet length also supports every physical payload. -/
 theorem inputWords_fits {h low r k w m : ℕ} (head : Fin 1936 → ℕ)
