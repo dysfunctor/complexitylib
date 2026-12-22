@@ -426,6 +426,14 @@ private theorem length_eDagState_push (s : DagState) (x : AugNode) :
   change (encList eAugNode (s.nodes ++ [x])).length = (encList eAugNode s.nodes).length + _
   enc_len [encList_append]
 
+/-- Unfold the builder `b` into its pushes and bound the encodings of the pushed nodes. -/
+local macro "build_enc " b:ident : tactic =>
+  `(tactic| (
+    dsimp only [$b:ident]
+    refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
+    simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
+    enc_aug_len))
+
 private theorem size_mergeTraceSize_le (d : ℕ) : (mergeTraceSize d).size ≤ 2 * d + 2 := by
   have hm := two_mul_mergeTraceSize d
   have hle : mergeTraceSize d ≤ d * 2 ^ d := by omega
@@ -488,9 +496,6 @@ private theorem length_buildLayer_enc (s : DagState) (r n cmp : ℕ)
     root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 5 ∧
       (eDagState next).length ≤
         (eDagState s).length + 800 * (s.nodes.length + r.size + n.size + 20) := by
-  dsimp only [DagState.buildLayer]
-  refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
-  simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
   set B := s.nodes.length + r.size + n.size + 20
   have h2s : (2 : ℕ).size = 2 := by decide
   obtain ⟨hrr, h2r, h2rr, hn2, hnr, hnnr, hnrr, hn2rr, hleft, hright⟩ := layer_sizes n r
@@ -500,7 +505,7 @@ private theorem length_buildLayer_enc (s : DagState) (r n cmp : ℕ)
   have hsE : (eWireExpr (DagSort.layerScatterExpr n r)).length ≤ 18 * (12 * B) := by
     refine (length_arithmeticWire_le (DagSort.layerScatterExpr n r) (5 * B) ?_).trans ?_ <;>
       simp [DagSort.layerScatterExpr, wireToFlat] <;> omega
-  enc_aug_len
+  build_enc DagState.buildLayer
 
 private theorem routing_sizes (a b n r : ℕ) :
     let B := a.size + b.size + n.size + r.size + 4
@@ -528,9 +533,6 @@ private theorem length_buildHalves_enc (s : DagState) (a b n r l rt : ℕ)
     root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 3 ∧
       (eDagState next).length ≤
         (eDagState s).length + 400 * (s.nodes.length + a.size + b.size + n.size + r.size + 20) := by
-  dsimp only [DagState.buildHalves]
-  refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
-  simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
   set B := s.nodes.length + a.size + b.size + n.size + r.size + 20
   have h2s : (2 : ℕ).size = 2 := by decide
   obtain ⟨hleft, hright, hnnr, hout, -⟩ := routing_sizes a b n r
@@ -542,7 +544,7 @@ private theorem length_buildHalves_enc (s : DagState) (a b n r l rt : ℕ)
   have hcE : (eWireExpr (DagSort.collectExpr a b n r)).length ≤ 14 * (12 * B) := by
     refine (length_arithmeticWire_le (DagSort.collectExpr a b n r) (5 * B) ?_).trans ?_ <;>
       simp [DagSort.collectExpr, wireToFlat] <;> omega
-  enc_aug_len
+  build_enc DagState.buildHalves
 
 private theorem length_idWire_le : (eWireExpr WireExpr.idE).length ≤ 15 :=
   length_arithmeticWire_le WireExpr.idE 7 (by simp [wireToFlat])
@@ -554,14 +556,11 @@ private theorem length_buildChain_enc (s : DagState) (input a b n m r fst snd : 
       (eDagState next).length ≤
         (eDagState s).length + 200 *
           (s.nodes.length + input.size + a.size + b.size + n.size + m.size + r.size + 20) := by
-  dsimp only [DagState.buildChain]
-  refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
-  simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
   obtain ⟨-, hright, -, -, -, ha2, hout⟩ := routing_sizes a b m r
   have hidE := length_idWire_le
   have hnr := Nat.size_mul_le n r
   have hin := Nat.size_add_le_max (a * 2) (b * 2 + m * r)
-  enc_aug_len
+  build_enc DagState.buildChain
 
 private theorem length_buildUnlayer_enc (s : DagState) (r n sw : ℕ)
     (hsw : sw ≤ s.nodes.length) :
@@ -569,9 +568,6 @@ private theorem length_buildUnlayer_enc (s : DagState) (r n sw : ℕ)
     root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 5 ∧
       (eDagState next).length ≤
         (eDagState s).length + 800 * (s.nodes.length + r.size + n.size + 20) := by
-  dsimp only [DagState.buildUnlayer]
-  refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
-  simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
   set B := s.nodes.length + r.size + n.size + 20
   have h2s : (2 : ℕ).size = 2 := by decide
   obtain ⟨hrr, h2r, h2rr, hn2, hnr, hnnr, hnrr, hn2rr, hleft, hright⟩ := layer_sizes n r
@@ -581,7 +577,7 @@ private theorem length_buildUnlayer_enc (s : DagState) (r n sw : ℕ)
   have hscE : (eWireExpr (DagSort.scatterExpr n r)).length ≤ 10 * (12 * B) := by
     refine (length_arithmeticWire_le (DagSort.scatterExpr n r) (5 * B) ?_).trans ?_ <;>
       simp [DagSort.scatterExpr, wireToFlat] <;> omega
-  enc_aug_len
+  build_enc DagState.buildUnlayer
 
 private theorem length_eWireExpr_selectExpr_le (a t r α β : ℕ) :
     (eWireExpr (DagSort.selectExpr a t r α β)).length ≤
@@ -602,9 +598,6 @@ private theorem length_buildUnhalves_enc (s : DagState) (a b n r l rt : ℕ)
     root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 7 ∧
       (eDagState next).length ≤
         (eDagState s).length + 300 * (s.nodes.length + a.size + b.size + n.size + r.size + 20) := by
-  dsimp only [DagState.buildUnhalves]
-  refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
-  simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
   obtain ⟨hleft, hright, hnnr, hin, hab, -⟩ := routing_sizes a b n r
   have hidE := length_idWire_le
   have hnr := Nat.size_mul_le n r
@@ -612,7 +605,7 @@ private theorem length_buildUnhalves_enc (s : DagState) (a b n r l rt : ℕ)
   have hs1 := length_eWireExpr_selectExpr_le a (a + b) r 0 0
   have hs2 := length_eWireExpr_selectExpr_le b (a + b) r a n
   simp only [Nat.size_zero] at hs1
-  enc_aug_len
+  build_enc DagState.buildUnhalves
 
 private theorem length_buildUnchain_enc (s : DagState) (a b n r fst snd : ℕ)
     (hfst : fst ≤ s.nodes.length) (hsnd : snd ≤ s.nodes.length) :
@@ -620,14 +613,11 @@ private theorem length_buildUnchain_enc (s : DagState) (a b n r fst snd : ℕ)
     root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 5 ∧
       (eDagState next).length ≤
         (eDagState s).length + 250 * (s.nodes.length + a.size + b.size + n.size + r.size + 20) := by
-  dsimp only [DagState.buildUnchain]
-  refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
-  simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
   obtain ⟨-, hright, -, -, hab, ha2, hin⟩ := routing_sizes a b n r
   have hidE := length_idWire_le
   have hs1 := length_eWireExpr_selectExpr_le b (a + b) r a 0
   simp only [Nat.size_zero] at hs1
-  enc_aug_len
+  build_enc DagState.buildUnchain
 
 attribute [local fun_prop] arity_polyTime mergeTraceSize_polyTime sortTraceSize_polyTime
   batchLookupDepth_polyTime answerWiringExpr_polyTime compactLookupSubstExprRaw_polyTime
