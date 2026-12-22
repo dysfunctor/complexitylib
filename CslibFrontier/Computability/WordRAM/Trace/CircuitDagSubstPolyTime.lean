@@ -227,26 +227,6 @@ local macro "subst_step_poly" e:ident : tactic =>
       | apply sum_cases_polyTime
       | polytime)))
 
-local macro "interval_shift " stp:term " , " ok:term " , " c:term " , "
-    rest:term " , " hcmd:term " , " hC:term " , " hV:term " , "
-    hrest:term " , " hvs:term " , " hvs':term : tactic =>
-  `(tactic| (
-    have hcmd' := $hcmd
-    simp only [$ok:term] at hcmd'
-    exact StackBounds.unVal (shiftInterval $c) (fun l => $stp (.shift $c :: $rest, l))
-      $hC (Nat.le_add_right ..) $hV $hrest $hvs $hvs' fun r hr => by
-        have := size_shiftInterval_le $c r
-        exact ⟨by omega, by omega⟩))
-
-local macro "interval_union " stp:term " , "
-    rest:term " , " hC:term " , " hV:term " , "
-    hrest:term " , " hvs:term " , " hvs':term : tactic =>
-  `(tactic|
-    exact StackBounds.binVal intervalUnion (fun l => $stp (.union :: $rest, l))
-      $hC (Nat.le_add_right ..) $hV $hrest $hvs $hvs' fun a b ha hb => by
-        have := size_intervalUnion_le a b
-        exact ⟨by omega, by omega⟩)
-
 private theorem sEvalStep_ok (toks : List SubstTok) {C V P B : ℕ}
     {st : List SEvalCmd × List (ℕ ⊕ Bool)}
     (h : StackBounds C V (sEvalCmdOk P B) (sEvalValOk B) st) :

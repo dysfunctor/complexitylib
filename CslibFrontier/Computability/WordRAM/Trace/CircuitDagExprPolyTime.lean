@@ -1774,6 +1774,28 @@ theorem size_intervalUnion_le (a b : ℕ × ℕ) :
   · exact ⟨(Nat.size_le_size (min_le_left _ _)).trans (le_max_left _ _),
       (Monotone.map_max (f := Nat.size) fun _ _ => Nat.size_le_size).le⟩
 
+/-- Bound a `.shift c` step of an interval machine, whose command predicate `ok` bounds `c`. -/
+scoped macro "interval_shift " stp:term " , " ok:term " , " c:term " , "
+    rest:term " , " hcmd:term " , " hC:term " , " hV:term " , "
+    hrest:term " , " hvs:term " , " hvs':term : tactic =>
+  `(tactic| (
+    have hcmd' := $hcmd
+    simp only [$ok:term] at hcmd'
+    exact StackBounds.unVal (shiftInterval $c) (fun l => $stp (.shift $c :: $rest, l))
+      $hC (Nat.le_add_right ..) $hV $hrest $hvs $hvs' fun r hr => by
+        have := size_shiftInterval_le $c r
+        exact ⟨by omega, by omega⟩))
+
+/-- Bound a `.union` step of an interval machine. -/
+scoped macro "interval_union " stp:term " , "
+    rest:term " , " hC:term " , " hV:term " , "
+    hrest:term " , " hvs:term " , " hvs':term : tactic =>
+  `(tactic|
+    exact StackBounds.binVal intervalUnion (fun l => $stp (.union :: $rest, l))
+      $hC (Nat.le_add_right ..) $hV $hrest $hvs $hvs' fun a b ha hb => by
+        have := size_intervalUnion_le a b
+        exact ⟨by omega, by omega⟩)
+
 private def wImgStateOk (C V P B : ℕ) (st : List WImgCmd × List (ℕ × ℕ)) : Prop :=
   StackBounds C V (wImgCmdOk P B) (fun r => r.1.size ≤ B ∧ r.2.size ≤ B) st
 
@@ -1828,14 +1850,8 @@ private theorem wImgStep_ok (toks : List WireTok) (lo hi : ℕ) {C V P B : ℕ}
         · exact htriv
       | comp _ | table _ => exact htriv
   | shift c =>
-    simp only [wImgCmdOk] at hcmd
-    exact StackBounds.unVal (shiftInterval c) (fun l => wImgStep toks lo hi (.shift c :: rest, l))
-      hC (Nat.le_add_right ..) hV hrest hvs hvs'
-      fun r hr => by have := size_shiftInterval_le c r; exact ⟨by omega, by omega⟩
-  | union =>
-    exact StackBounds.binVal intervalUnion (fun l => wImgStep toks lo hi (.union :: rest, l))
-      hC (Nat.le_add_right ..) hV hrest hvs hvs'
-      fun a b ha hb => by have := size_intervalUnion_le a b; exact ⟨by omega, by omega⟩
+    interval_shift wImgStep toks lo hi, wImgCmdOk, c, rest, hcmd, hC, hV, hrest, hvs, hvs'
+  | union => interval_union wImgStep toks lo hi, rest, hC, hV, hrest, hvs, hvs'
 
 theorem wImgRun_polyTime :
     ComputableInPolyTime
