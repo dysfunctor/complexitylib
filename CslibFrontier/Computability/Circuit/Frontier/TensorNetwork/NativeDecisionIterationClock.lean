@@ -40,7 +40,7 @@ theorem iterationClock_le (i t : Params) (r shapes depth n : ℕ) (hn : 0 < n)
       n * 2 ^ T.inputLanes r depth * visitUnit T i t by
     have pos := Nat.mul_pos hn (Nat.two_pow_pos (T.inputLanes r depth))
     rw [Nat.mul_add _ (visitUnit T i t) 2]
-    exact Nat.add_le_add main (by simpa only [Nat.one_mul] using Nat.mul_le_mul_right 2 pos)
+    exact Nat.add_le_add main (Nat.le_mul_of_pos_left 2 pos)
   induction depth generalizing n c raw with
   | zero => exact Nat.zero_le _
   | succ k ih =>
@@ -51,8 +51,7 @@ theorem iterationClock_le (i t : Params) (r shapes depth n : ℕ) (hn : 0 < n)
     have grow : n ≤ nodes := T.le_nextBases n
     have pos := hn.trans_le grow
     have small : nodes ≤ count := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos f.suffix)
-    have fixed (a : ℕ) : a ≤ count * a := by
-      simpa only [Nat.one_mul] using Nat.mul_le_mul_right a (pos.trans_le small)
+    have fixed (a : ℕ) : a ≤ count * a := Nat.le_mul_of_pos_left a (pos.trans_le small)
     have block : fullClock T i t f ≤ count * unitClock T i t :=
       (fullClock_le T i t f hn).trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ grow))
     have labels : (if k = 0 then 0 else nextGraphTime nodes j + 3) ≤

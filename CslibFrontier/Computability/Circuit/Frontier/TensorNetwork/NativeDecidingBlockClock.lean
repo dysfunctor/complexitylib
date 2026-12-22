@@ -54,8 +54,7 @@ theorem ticks_le (i t : Params) (port suffix : ℕ) (js : List ℕ) (n j : ℕ) 
   have scaled := time_scale i t port suffix n hn js 1 j
   rw [Nat.mul_one] at scaled
   have positive := Nat.mul_pos hn (Nat.two_pow_pos suffix)
-  have fixed (v : ℕ) : v ≤ n * 2 ^ suffix * v := by
-    simpa only [Nat.one_mul] using Nat.mul_le_mul_right v positive
-  exact Nat.add_le_add (Nat.add_le_add scaled (fixed _)) (fixed _)
+  exact Nat.add_le_add (Nat.add_le_add scaled (Nat.le_mul_of_pos_left _ positive))
+    (Nat.le_mul_of_pos_left _ positive)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block

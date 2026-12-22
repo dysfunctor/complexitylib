@@ -29,7 +29,7 @@ private theorem scan_scale (n p r B edges u : ℕ) (hu : 0 < u) :
       RefreshNumbering.NativeGraphAdmission.time n p 0 B edges := by
   let m := u * 2 ^ r
   have pos := Nat.mul_pos hu (Nat.two_pow_pos r)
-  have fixed : 10 ≤ m * 10 := by simpa only [Nat.one_mul] using Nat.mul_le_mul_right 10 pos
+  have fixed : 10 ≤ m * 10 := Nat.le_mul_of_pos_left 10 pos
   have eq : RefreshNumbering.NativeGraphAdmission.time (u * n) p r B edges + m * 10 =
       m * RefreshNumbering.NativeGraphAdmission.time n p 0 B edges + 10 := by
     simp only [RefreshNumbering.NativeGraphAdmission.time, NativeShape.time, m, pow_add,
@@ -56,8 +56,7 @@ theorem fullClock_le {K D : Type} [Field K] [Fintype D] [DecidableEq D] (T : Blo
   have h₁ := ticks_le i t T.port f.suffix js f.n j hn
   have h₂ := scan_scale n T.port f.suffix T.resolution (Fintype.card D) f.n hn
   have h₃ := refresh_scale T.port T.degree (Fintype.card D) n f.n f.suffix hn
-  have fixed : 3 ≤ m * 3 := by
-    simpa only [Nat.one_mul] using Nat.mul_le_mul_right 3 (Nat.mul_pos hn (Nat.two_pow_pos _))
+  have fixed : 3 ≤ m * 3 := Nat.le_mul_of_pos_left 3 (Nat.mul_pos hn (Nat.two_pow_pos _))
   rw [unitClock, fullClock, fullClock, nodes]
   change _ ≤ m * (ticks i t T.port 0 js 1 j +
     (RefreshNumbering.NativeGraphAdmission.time (beforeRefresh js (1 * 2 ^ tagBits T.degree))
