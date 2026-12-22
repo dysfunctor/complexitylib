@@ -116,10 +116,8 @@ private theorem run_dispatch {q w T : ℕ}
   have hb : (program tail)[1]? =
       some (.native (.branch (.eq (flag q) (one q)) (prologue q).length)) :=
     prologue_length q ▸ hfront.cons_tail.head
-  have hRand : stepRand w (Jobs.erase (program tail)) (.running ⟨0, x⟩) =
-      (ProbComp.unifFin 1 >>= fun b => pure (.running ⟨1, x.set (flag q) b.val⟩)) := by
-    rw [stepRand_rand_of_fits (s := ⟨0, x⟩) (erase_native hr) (hOne.symm ▸ hFit), hOne]
-  rw [show T + 2 = (T + 1) + 1 from rfl, nativeJobs_native_bind hr, hRand]
+  rw [show T + 2 = (T + 1) + 1 from rfl, nativeJobs_native_bind hr,
+    stepRand_rand_of_fits (s := ⟨0, x⟩) (erase_native hr) (hOne.symm ▸ hFit), hOne]
   simp only [bind_assoc, pure_bind]
   refine congrArg (ProbComp.unifFin 1 >>= ·) (funext fun b => ?_)
   have hB : nativeJobs w (program tail) (T + 1) (.running ⟨1, x.set (flag q) b.val⟩) =
