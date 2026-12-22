@@ -216,9 +216,7 @@ private theorem verifier_gather_spec
       haloValFit := fun b s e he => (hY3AgreeW _ (hHalo b s e he)) ▸ hMemABFit _
       recvLen := fun b => (hRecvsEq b ▸ List.length_ofFn).trans (Nat.two_mul T.degree).symm
       recvMem := rd.layoutRecvsMem lamFin
-      dirLen := fun b s e he => by
-        rw [dite_eq_left (hRecvArcLt b s e he), List.length_ofFn]
-        rfl
+      dirLen := fun b s e he => dite_eq_left (hRecvArcLt b s e he) ▸ List.length_ofFn ▸ rfl
       payLen := fun b s e he => by
         simp only [dite_eq_left (hRecvArcLt b s e he)]
         exact DirectoryTape.length_slice dir hPubOK _

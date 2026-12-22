@@ -174,8 +174,7 @@ theorem diagonal_all_windows_le
     computeRangesSpec_eq_freeWindowForLane emit addr sel cmp family alu w n t p pc dst origStartRow
       adviceV checker R wc sz h low clock m_lit ν ℓ 0 0 0 0 0 ht hfit
   apply (diagonal_window_cost_le (pref := pref) (hwin ℓ) hr hd rfl ha rfl hbl hbg _ _).trans_eq
-  · rw [hL, hG, hQ]
-    rfl
+  · exact hL ▸ hG ▸ hQ ▸ rfl
   all_goals
     simp only [freeWindowForLane, List.length_take, List.length_drop, List.length_map, le_refl]
 

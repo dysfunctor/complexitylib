@@ -66,9 +66,8 @@ private theorem buffers_fit {D w low d : ℕ} (hw : 115 ≤ w) (hl : 2 * low ≤
 theorem clock_slot_count (h low r k w : ℕ) :
     Fintype.card (Clock.Port h low r k w) =
       (SlotDirection.cells h low + h) * (Clock.tickWidth r k w +
-        ((w + 1 + (h + low)) + Memory.fields (w + 1) w)) := by
-  rw [Neighbors.card_slot]
-  rfl
+        ((w + 1 + (h + low)) + Memory.fields (w + 1) w)) :=
+  Neighbors.card_slot .. ▸ rfl
 
 private theorem bucket_le_rpow {n : ℕ} (hn : 0 < n) :
     ((2 ^ (n.log2 / 20) : ℕ) : ℝ) ≤ (n : ℝ) ^ (20 : ℝ)⁻¹ := by

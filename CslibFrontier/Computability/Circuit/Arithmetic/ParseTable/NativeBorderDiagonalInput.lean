@@ -67,8 +67,7 @@ theorem diagonalStore_split {r v h a H : ℕ} {ι F : Type} [Fintype ι] [Decida
   obtain ⟨front, size, split⟩ :=
     (diagonalStore n R s L program words param seed B e).serialize_split
   refine ⟨front ++ [n, R, s, v, H, a, L, words.length], ?_, ?_⟩
-  · rw [List.length_append, size]
-    rfl
+  · exact List.length_append .. ▸ size ▸ rfl
   · rw [split]
     simp only [diagonalStore, Stored.appendColumnAdvice, List.append_assoc]
 

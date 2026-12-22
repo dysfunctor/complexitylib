@@ -307,9 +307,8 @@ theorem parseBlocks_recvList (L : Level n d r) (x : NumberedPosition n r) (rec :
 theorem lsbValue_parseBlocks_departure (L : Level n d r) (x : NumberedPosition n r)
     (rec : Rec n d r q Rc) (pub : PubOK rec) (k : Fin d) :
     lsbValue ((parseBlocks q (d + d) (recvList L x rec)).getD k.val ([], [])).1 =
-      width rec ((x.1, k), x.2) := by
-  rw [parseBlocks_recvList L x rec pub, getD_departure, finSumFinEquiv_symm_apply_castAdd]
-  rfl
+      width rec ((x.1, k), x.2) :=
+  parseBlocks_recvList L x rec pub ▸ getD_departure .. ▸ finSumFinEquiv_symm_apply_castAdd .. ▸ rfl
 
 /-- **A job parses a clean list into its blocks**, when every width is below `2 ^ q`. -/
 theorem parseBlocks_cleanList (L : Level n d r) {w : Arc n d r → ℕ} (hq : ∀ e, w e < 2 ^ q)
@@ -337,9 +336,8 @@ theorem flatten_parseBlocks_cleanList (L : Level n d r) {w : Arc n d r → ℕ}
     (hq : ∀ e, w e < 2 ^ q) (x : NumberedPosition n r)
     (words : (e : Arc n d r) → BitString (w e)) :
     ((parseBlocks q (d + d) (cleanList q L w x words)).map Prod.snd).flatten =
-      levelRec L x words := by
-  rw [parseBlocks_cleanList L hq, List.map_ofFn]
-  rfl
+      levelRec L x words :=
+  parseBlocks_cleanList L hq .. ▸ List.map_ofFn .. ▸ rfl
 
 end DirectoryTape
 
