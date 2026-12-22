@@ -112,9 +112,7 @@ theorem serializedTicks_le_portSize {h : ℕ} (v : Position h)
   have hW : 1 ≤ W := by dsimp only [W, Clock.tickWidth]; omega
   have hD : 1 ≤ D :=
     hW.trans ((Nat.le_mul_of_pos_left _ (Nat.two_pow_pos low)).trans hRow)
-  have hK : k ≤ W := (Nat.le_mul_of_pos_left k (show 0 < r + 2 by omega)).trans (by
-    dsimp only [W, Clock.tickWidth]
-    omega)
+  have hK : k ≤ W := (Nat.le_mul_of_pos_left k (show 0 < r + 2 by omega)).trans (by grind)
   have hw : w + 1 ≤ W := by dsimp only [W, Clock.tickWidth]; omega
   have hDepth : h + low ≤ W := by dsimp only [W, Clock.memoryWidth]; omega
   have hProbe : EventOutput.probeWidth w ≤ W := by grind

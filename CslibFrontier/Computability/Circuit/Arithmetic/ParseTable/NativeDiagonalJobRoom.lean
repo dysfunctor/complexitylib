@@ -73,9 +73,7 @@ theorem diagonal_window_bounds
         R (w + 1) sz h low clock m_lit ν ℓ) := by
   let x := freeWindowForLane emit addr sel cmp family alu w n t p pc origStartRow adviceV dst
     checker R (w + 1) sz h low clock m_lit ν ℓ
-  have small (z : ℕ) (hz : z ≤ 2 ^ (w + 1)) : z.size ≤ w + 1 + 1 := Nat.size_le.mpr (by
-    rw [pow_succ]; have : 0 < 2 ^ (w + 1) := by positivity
-    omega)
+  have small (z : ℕ) (hz : z ≤ 2 ^ (w + 1)) : z.size ≤ w + 1 + 1 := Nat.size_le.mpr (by grind)
   have fits (z : ℕ) (hz : Fits (w + 1) z) : z.size ≤ w + 1 + 1 := small z (Nat.le_of_lt hz)
   have hc : x.count ≤ 2 ^ low := freeWindowForLane_count_le ..
   obtain ⟨_, _, _, _, _, _, _, hL, hG, _, _⟩ :=
