@@ -141,8 +141,7 @@ private theorem prod_lastWeight {R : Type*} [CommSemiring R] (pre : ℕ)
         omega
       rw [eqn, atRow_field]
       simp [terminalRow, Tick.row]
-  · intro l _ hl
-    exact ite_eq_right hl
+  · exact fun l _ hl => ite_eq_right hl
   · simp
 
 /-- Bit indices of the actual vector carried by each physical arc of the clock. -/
