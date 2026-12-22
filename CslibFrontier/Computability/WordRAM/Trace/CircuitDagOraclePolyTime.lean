@@ -1508,9 +1508,8 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
             have hc : c ≤ U := by omega
             have hd : d ≤ U := by omega
             dsimp only
-            split_ifs with _ _ hlim hfallback
+            split_ifs with _ _ hlim hfallback <;> try exact miss
             · exact child hc le_rfl (min_le_left _ _)
-            · exact miss
             · exact shifted hd ((size_sub_le w _).trans hw) le_rfl hlim
             · exact child hc le_rfl le_rfl
             · exact ⟨fuelBound, remBound, hd, hw, (size_sub_le k _).trans hk,
@@ -1521,25 +1520,18 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
             have ha : a ≤ U := by omega
             have hb : b ≤ U := by omega
             dsimp only
-            split_ifs with _ _ hlim _ hright
+            split_ifs with _ _ hlim _ hright <;> try exact miss
             · exact child ha le_rfl (min_le_left _ _)
-            · exact miss
             · exact shifted hb ((size_sub_le w _).trans hw) le_rfl hlim
             · exact child ha (Nat.sub_le _ _) (min_le_left _ _)
-            · exact miss
             · exact shifted hb ((size_sub_le _ _).trans ((size_sub_le w _).trans hw))
                 le_rfl hright
           | replicate n m c =>
             dsimp only at hfields
             have hc : c ≤ U := by omega
             dsimp only
-            split_ifs with _ _ _ hlim _ hgate
-            · exact miss
-            · exact miss
-            · exact miss
+            split_ifs with _ _ _ hlim _ hgate <;> try exact miss
             · exact shifted hc ((size_mod_le w n).trans hw) (min_le_right _ _) hlim
-            · exact miss
-            · exact miss
             · have := Nat.size_add_le_max n ((w - m * n) % K.size c)
               have := (size_mod_le (w - m * n) (K.size c)).trans (size_sub_le w (m * n))
               exact shifted hc (by omega) (min_le_right _ _) (not_or.mp hgate).2
@@ -1551,15 +1543,12 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
               have := (listPrevIdx_lt hit).trans_le (Nat.min_le_right _ _)
               omega
             dsimp only
-            split_ifs
-            · exact miss
-            · refine ⟨?_, remBound, stack.next⟩
-              cases hit : Option.map _ _ with
+            split_ifs <;> try exact miss
+            all_goals refine ⟨?_, remBound, stack.next⟩
+            · cases hit : Option.map _ _ with
               | none => trivial
               | some v => exact (Nat.size_le_size (below hit).le).trans hk
-            · exact miss
-            · refine ⟨?_, remBound, stack.next⟩
-              cases hmx : maxOptList _ with
+            · cases hmx : maxOptList _ with
               | none => trivial
               | some v =>
                 obtain ⟨t, _, hv⟩ := List.mem_map.mp (maxOptList_mem hmx)

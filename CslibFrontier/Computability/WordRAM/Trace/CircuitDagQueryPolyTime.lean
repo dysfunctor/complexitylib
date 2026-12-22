@@ -1930,25 +1930,21 @@ private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B
               · cases bf with
                 | zero => split <;> exact ⟨hret 0 (Nat.zero_le _), hrl, hrest⟩
                 | succ bf' =>
-                  split
-                  · dsimp only
-                    split_ifs with h3 h4
-                    · exact hRetOk _ rest hrl hrest
-                    · exact ⟨hf', by omega, (Nat.size_le_size h4).trans (by omega),
-                        outContOk.cons (by omega) hrest ⟨hf', hbn', by omega,
-                          (Nat.size_le_size (Nat.add_le_add_left (Nat.div_le_self len 2) lo)).trans
-                            hll'⟩⟩
-                    · trivial
-                  · dsimp only
-                    split_ifs with h3 h4
-                    · exact hRetOk _ rest hrl hrest
-                    · exact ⟨hf', by omega, (Nat.size_le_size h4.2).trans (by omega),
-                        outContOk.cons (by simp; omega)
-                          (List.forall_mem_cons.mpr ⟨⟨by omega,
-                            (Nat.size_le_size h4.1).trans (by omega)⟩, hrest⟩)
-                          ⟨hf', hbn', by omega, by
-                            rwa [show lo + len / 2 + (len - len / 2) = lo + len by omega]⟩⟩
-                    · trivial
+                  split <;> dsimp only <;> split_ifs with h3 h4
+                  · exact hRetOk _ rest hrl hrest
+                  · exact ⟨hf', by omega, (Nat.size_le_size h4).trans (by omega),
+                      outContOk.cons (by omega) hrest ⟨hf', hbn', by omega,
+                        (Nat.size_le_size (Nat.add_le_add_left (Nat.div_le_self len 2) lo)).trans
+                          hll'⟩⟩
+                  · trivial
+                  · exact hRetOk _ rest hrl hrest
+                  · exact ⟨hf', by omega, (Nat.size_le_size h4.2).trans (by omega),
+                      outContOk.cons (by simp; omega)
+                        (List.forall_mem_cons.mpr ⟨⟨by omega,
+                          (Nat.size_le_size h4.1).trans (by omega)⟩, hrest⟩)
+                        ⟨hf', hbn', by omega, by
+                          rwa [show lo + len / 2 + (len - len / 2) = lo + len by omega]⟩⟩
+                  · trivial
               · exact hRetOk _ rest hrl hrest
             | _ => trivial
   | call fuel i o ks =>
