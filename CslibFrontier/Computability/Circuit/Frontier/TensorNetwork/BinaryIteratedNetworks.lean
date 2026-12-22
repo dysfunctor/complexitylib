@@ -136,12 +136,9 @@ omit [Field K] [DecidableEq D] in
 many occurrences of original vertex tensors. -/
 theorem card_fiber : ∀ v, Nat.card {u // history.place u = v} = divisor B.degrees ^ t := by
   induction history with
-  | nil L =>
-    intro v
-    exact VertexPlacement.card_equiv (Equiv.refl _) v
+  | nil L => exact VertexPlacement.card_equiv (Equiv.refl _)
   | cons block rest ih =>
-    intro v
-    exact (VertexPlacement.card_comp block.card_fiber ih v).trans
+    exact fun v => (VertexPlacement.card_comp block.card_fiber ih v).trans
       (by rw [pow_succ, Nat.mul_comm])
 
 end VertexIteration
@@ -309,8 +306,7 @@ theorem exists_widthIteration_selects (v : B.Valid) (r t : ℕ) {n : ℕ} (hn : 
         ⟨PreparedContraction.boundsFieldWidths_identity N old.Address⟩⟩, ?_, ?_⟩
     · change N.value = ∑ _ : Unit, N.value
       simp
-    · intro _
-      exact .nil (Nat.cast_nonneg _) (by unfold WidthNetwork.energy; positivity)
+    · exact fun _ => .nil (Nat.cast_nonneg _) (by unfold WidthNetwork.energy; positivity)
     · intro W hw _ e
       simpa using Nat.add_le_add_right (hw e) 1
   | succ t ih =>
@@ -330,17 +326,13 @@ theorem exists_widthIteration_selects (v : B.Valid) (r t : ℕ) {n : ℕ} (hn : 
       fun j => (selects j).expand (H j) (hH j)
     refine ⟨fun k => M k.1 k.2, fun k => hM k.1 k.2, .cons decision decisions, ?_, ?_, ?_, ?_,
       ?_, ?_⟩
-    · rintro ⟨i, j⟩
-      obtain ⟨sel, words, grid⟩ := choices i
-      exact ⟨H i, sel, words, fun _ => grid, chosen i j⟩
+    · exact fun ⟨i, j⟩ => (choices i).elim fun sel h => ⟨H i, sel, h.1, fun _ => h.2, chosen i j⟩
     · apply value.trans
       rw [Fintype.sum_sigma]
       exact sum_congr rfl fun j _ => vals j
-    · rintro ⟨j, k⟩
-      obtain ⟨before⟩ := fields j
-      obtain ⟨after⟩ := kernels j k
-      rw [pow_succ]
-      exact ⟨before.append after⟩
+    · rw [pow_succ]
+      exact fun ⟨j, k⟩ => (fields j).elim fun before => (kernels j k).elim fun after =>
+        ⟨before.append after⟩
     · rintro ⟨j, k⟩ old
       obtain ⟨preparedBefore, before, beforeCover, originalPorts, beforeWidths⟩ :=
         firstEvaluations j old
