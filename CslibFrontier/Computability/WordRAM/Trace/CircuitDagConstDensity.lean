@@ -540,12 +540,11 @@ theorem inputArgPrevOk_parallel {D : AugDag}
       have halt : a < fl := child_lt hD hx hf
       have hblt : b < fl := child_lt hD hx hf
       simp only [argPrevDesc, hk0, ↓reduceIte, hx]
-      split_ifs
-      · obtain ⟨hne, hge⟩ := ha fl r w (min k (K.arity a)) halt hfn' (by omega) (by omega)
-        exact ⟨hne, by omega⟩
-      · exact ⟨by simp, by omega⟩
-      · obtain ⟨hne, hge⟩ := hb fl r (w - n) (k - K.arity a) hblt hfn' (by omega) (by omega)
-        exact ⟨prevResult_shift_ne_unknown _ hne, by omega⟩
+      split_ifs <;> first
+        | exact ⟨by simp, by omega⟩
+        | exact (ha fl r _ _ halt hfn' (by omega) (by omega)).imp_right fun _ => by omega
+        | exact (hb fl r _ _ hblt hfn' (by omega) (by omega)).imp (prevResult_shift_ne_unknown _)
+            fun _ => by omega
 
 theorem argPrevOk_replicate {D : AugDag}
     (hD : D.ChildrenEarlier) {K : DagCache} {budget i n m c Cc : ℕ}
@@ -557,8 +556,8 @@ theorem argPrevOk_replicate {D : AugDag}
       simp only [argPrevDesc, hk0, ↓reduceIte, hx]
       split_ifs <;> first
         | exact ⟨by simp, by omega⟩
-        | (obtain ⟨hne, hge⟩ := hc fl r _ _ hclt hfn' (by omega)
-           exact ⟨prevResult_shift_ne_unknown _ hne, by omega⟩)
+        | exact (hc fl r _ _ hclt hfn' (by omega)).imp (prevResult_shift_ne_unknown _)
+            fun _ => by omega
 
 -- The search step only needs to be correct on the wires it visits.
 private theorem argPrevList_ok_of_mem {step : ℕ → ℕ → PrevResult × ℕ} {C : ℕ}
@@ -1375,10 +1374,6 @@ private theorem leafOverlapCount_split {r lo hi loQ mid hiQ : ℕ}
     exact h.symm
   rw [hrange, List.filter_append, List.length_append]
 
-private theorem range'_add_left (off loQ len : ℕ) :
-    List.range' (off + loQ) len = (List.range' loQ len).map (off + ·) := by
-  simp only [List.range'_eq_map_range, List.map_map, Function.comp_def, Nat.add_assoc]
-
 private theorem leafOverlapCount_shift {r lo hi loQ hiQ off : ℕ} :
     leafOverlapCount r (lo - 2 * off * r) (hi - 2 * off * r) loQ hiQ =
       leafOverlapCount r lo hi (off + loQ) (off + hiQ) := by
@@ -1386,7 +1381,7 @@ private theorem leafOverlapCount_shift {r lo hi loQ hiQ off : ℕ} :
   · rw [leafOverlapCount_zero_of_disj (Or.inr (by simp [hr0])),
       leafOverlapCount_zero_of_disj (Or.inr (by simp [hr0]))]
   unfold leafOverlapCount
-  rw [Nat.add_sub_add_left, range'_add_left, List.filter_map, List.length_map]
+  rw [Nat.add_sub_add_left, ← List.map_add_range', List.filter_map, List.length_map]
   congr 1
   refine List.filter_congr fun q _ => ?_
   have hpos : 0 < (2 * q + 2) * r := Nat.mul_pos (by omega) (by omega)
