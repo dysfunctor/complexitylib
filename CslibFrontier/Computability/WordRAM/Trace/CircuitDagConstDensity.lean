@@ -408,10 +408,8 @@ private theorem argPrevDesc_of_pos {D : AugDag} {K : DagCache}
       res.1 ≠ .unknown ∧ r + 1 - cost ≤ res.2) :
     let res := D.argPrevDesc K D.allGates D.nodes.length budget fuel rem i w k
     res.1 ≠ .unknown ∧ rem - cost ≤ res.2 := by
-  obtain _ | fl := fuel
-  · omega
-  obtain _ | r := rem
-  · omega
+  obtain ⟨fl, rfl⟩ : ∃ fl, fuel = fl + 1 := ⟨fuel - 1, by omega⟩
+  obtain ⟨r, rfl⟩ : ∃ r, rem = r + 1 := ⟨rem - 1, by omega⟩
   by_cases hk : k = 0
   · simp only [argPrevDesc, hk, ↓reduceIte]
     exact ⟨by simp, by omega⟩
@@ -733,11 +731,7 @@ private theorem dagBalArgPrev_ok {n sOp aOp : ℕ} {fam : AugFamily}
     set cnt := countIn ts lo len
     set cost := balBudget n w cnt (balFuel + 1) Cop
     have hcostPos : 1 ≤ cost := balBudget_pos n w cnt (balFuel + 1) Cop
-    have hmulNw : 2 * Cop + 2 ≤ (balFuel + 1 + 1) * (2 * Cop + 2) :=
-      Nat.le_mul_of_pos_left _ (by omega)
-    have hstepNw :
-        (balFuel + 1) * (2 * Cop + 2) + (Cop + 1) ≤ (balFuel + 1 + 1) * (2 * Cop + 2) := by
-      have := Nat.add_mul (balFuel + 1) 1 (2 * Cop + 2); simp only [Nat.one_mul] at this; omega
+    have hsucc := Nat.add_one_mul (balFuel + 1) (2 * Cop + 2)
     unfold dagBalArgPrev
     by_cases hk0 : k = 0; · rw [ite_eq_left hk0]; exact ⟨by simp, by omega⟩
     rw [ite_eq_right hk0]
@@ -1830,32 +1824,26 @@ theorem buildSortTraceAux_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB :
     have_build hIH := hr0 hIn0
       (buildSortTraceAux_invariants hD hB hK hAGcT hAGcF hPrecT hPrecF hArgcT hArgcF d st)
     refine ⟨fun h => by omega, fun _ => ?_⟩
-    have mkMerge {sa sb sc sd se sf : DagState} {cmp l m hm m' cM cMI : ℕ}
+    have mkMerge {sa sb sc sd se sf : DagState} {cmp l m hm m' cM : ℕ}
         (hAGc : AllGatesTrue D cmp) (hPrec : OutPreBound D K cmp 1)
         (hArgc : ArgPrevOk D K budget cmp 1)
         (hPm : OutPreBound D K m 1) (hAm : ArgPrevOk D K budget m cM)
         (hL : sa.buildLayer r n cmp = (sb, l)) (hLIn : sb.InDag D)
         (hH : sc.buildHalves mt mt n r m m = (sd, hm)) (hHIn : sd.InDag D)
         (hC : se.buildChain ((n + n) * r) n (mt + mt) (n + n) (n + n) r l hm = (sf, m'))
-        (hCIn : sf.InDag D)
-        (hInHM : InputArgPrevOk D K budget hm cMI)
-        (hbnd : 4 + max (1 + max 1 (3 + cM)) (1 + max 1 cMI + 8) ≤ 17 * (d + 1)) :
+        (hCIn : sf.InDag D) (hbnd : 16 + cM ≤ 17 * (d + 1)) :
         AllGatesTrue D m' ∧ OutPreBound D K m' 1 ∧
           ArgPrevOk D K budget m' (17 * (d + 1)) ∧ InputArgPrevOk D K budget m' 7 := by
       have_build hLv := hL hLIn (fun h => buildLayer_invariants hD hB hK h hAGc hPrec hArgc)
       have_build hHv := hH hHIn (fun h => buildHalves_bounds hD hB hK h hPm hPm hAm hAm)
       have_build hCv := hC hCIn (fun h => buildChain_bounds hD hB hK h (.inl hLv.1)
-        hLv.2.1 hHv.1 hLv.2.2.1 hHv.2.1 hInHM)
+        hLv.2.1 hHv.1 hLv.2.2.1 hHv.2.1 hHv.2.1.toInput)
       exact ⟨hCv.1, hCv.2.1, hCv.2.2.1.mono (by omega), (hCv.2.2.2 hLv.1 hLv.2.2.2).mono (by omega)⟩
     cases d with
     | zero =>
       obtain ⟨hPmT, hPmF, hPsT, hPsF, hAmT, hAmF, hAsT, hAsF⟩ := hIH.1 rfl
-      have_build hHMT := hr3 hIn3 (fun h => buildHalves_bounds hD hB hK h hPmT hPmT hAmT hAmT)
-      have_build hHMF := hr4 hIn4 (fun h => buildHalves_bounds hD hB hK h hPmF hPmF hAmF hAmF)
-      have hMT' := mkMerge hAGcT hPrecT hArgcT hPmT hAmT hr1 hIn1 hr3 hIn3 hr5 hIn5
-        hHMT.2.1.toInput (by omega)
-      have hMF' := mkMerge hAGcF hPrecF hArgcF hPmF hAmF hr2 hIn2 hr4 hIn4 hr6 hIn6
-        hHMF.2.1.toInput (by omega)
+      have hMT' := mkMerge hAGcT hPrecT hArgcT hPmT hAmT hr1 hIn1 hr3 hIn3 hr5 hIn5 (by omega)
+      have hMF' := mkMerge hAGcF hPrecF hArgcF hPmF hAmF hr2 hIn2 hr4 hIn4 hr6 hIn6 (by omega)
       have_build hHS := hr7 hIn7 (fun h => buildHalves_bounds hD hB hK h hPsT hPsF hAsT hAsF)
       have hstz0 : stz + stz = 0 := by simp [stz, sortTraceSize]
       have_build hST' := hr8 hIn8 (fun h => buildChain_bounds hD hB hK h (.inr ⟨hstz0, hMT'.1⟩)
@@ -1867,14 +1855,10 @@ theorem buildSortTraceAux_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB :
         hST'.2.2.1.mono (by omega), hSF'.2.2.1.mono (by omega),
         hST'.2.2.1.toInput.mono (by omega), hSF'.2.2.1.toInput.mono (by omega)⟩
     | succ d' =>
-      obtain ⟨hAGmT, hAGmF, hAGsT, hAGsF, hPmT, hPmF, hPsT, hPsF,
-        hAmT, hAmF, hImT, hImF, hAsT, hAsF, hIsT, hIsF⟩ := hIH.2 (by omega)
-      have_build hHMT := hr3 hIn3 (fun h => buildHalves_bounds hD hB hK h hPmT hPmT hAmT hAmT)
-      have_build hHMF := hr4 hIn4 (fun h => buildHalves_bounds hD hB hK h hPmF hPmF hAmF hAmF)
-      have hMT' := mkMerge hAGcT hPrecT hArgcT hPmT hAmT hr1 hIn1 hr3 hIn3 hr5 hIn5
-        (hHMT.2.2 hAGmT hAGmT hImT hImT).2 (by omega)
-      have hMF' := mkMerge hAGcF hPrecF hArgcF hPmF hAmF hr2 hIn2 hr4 hIn4 hr6 hIn6
-        (hHMF.2.2 hAGmF hAGmF hImF hImF).2 (by omega)
+      obtain ⟨-, -, hAGsT, hAGsF, hPmT, hPmF, hPsT, hPsF,
+        hAmT, hAmF, -, -, hAsT, hAsF, hIsT, hIsF⟩ := hIH.2 (by omega)
+      have hMT' := mkMerge hAGcT hPrecT hArgcT hPmT hAmT hr1 hIn1 hr3 hIn3 hr5 hIn5 (by omega)
+      have hMF' := mkMerge hAGcF hPrecF hArgcF hPmF hAmF hr2 hIn2 hr4 hIn4 hr6 hIn6 (by omega)
       have_build hHS := hr7 hIn7 (fun h => buildHalves_bounds hD hB hK h hPsT hPsF hAsT hAsF)
       have hHSi := hHS.2.2 hAGsT hAGsF hIsT hIsF
       have_build hST' := hr8 hIn8 (fun h => buildChain_bounds hD hB hK h (.inl hHSi.1)
@@ -2154,8 +2138,7 @@ private theorem SortSearch.parallel {D : AugDag} (hD : D.ChildrenEarlier) {K : D
           (fun h => absurd h (not_le.mpr hlo))
           (right.unrestricted fl bg (.shift n :: stps) tgt (lo - n) (hi - n)
             (lim - K.arity sT) hF hn (by omega)) fun _ => ?_
-        obtain _ | b := bg
-        · omega
+        obtain ⟨b, rfl⟩ : ∃ b, bg = b + 1 := ⟨bg - 1, by omega⟩
         exact ⟨b, rfl, left.full fl b stps tgt lo (min hi n) (K.arity sT) _ _
           hT hn (by omega) (min_le_right ..) le_rfl (hits.left midQ) (by omega)⟩
   · intro fl bg stps tgt lo hi lim first last hfl hfln hlt hle hits hbg
@@ -2340,10 +2323,8 @@ private theorem argPrevDesc_comp_wire_miss {D : AugDag}
   intro fuel rem k hi hlen hcost
   refine argPrevDesc_of_pos (by omega) hi hlen hcost ?_
   intro fl r hf _ _ hr hk0
-  obtain _ | fl := fl
-  · omega
-  obtain _ | r := r
-  · omega
+  obtain ⟨fl, rfl⟩ : ∃ fl', fl = fl' + 1 := ⟨fl - 1, by omega⟩
+  obtain ⟨r, rfl⟩ : ∃ r', r = r' + 1 := ⟨r - 1, by omega⟩
   simp [argPrevDesc, hk0, hx, hSc, Nat.not_le_of_gt hwn, hAc, outPreimagesDesc, hcx, hpre]
 
 theorem argPrevOk_append_wireComp_disj {D : AugDag}
