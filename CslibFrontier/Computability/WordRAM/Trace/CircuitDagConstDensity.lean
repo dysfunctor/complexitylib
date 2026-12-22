@@ -1388,6 +1388,14 @@ private abbrev FullHitPred (D : AugDag) (K : DagCache) (r idx : ℕ) : Prop :=
       ∃ j, D.argPrevPredDesc K D.allGates D.nodes.length fl bg idx stps tgt 0 ((1 + 1) * r) lim' =
         .hit j)
 
+private abbrev OneSortSearch (D : AugDag) (K : DagCache) (r idx : ℕ) : Prop :=
+  0 < K.arity idx ∧
+  ∀ fl bg stps tgt lo hi lim, idx < fl → fl ≤ D.nodes.length →
+    D.argPrevPredDesc K D.allGates D.nodes.length fl bg idx stps tgt lo hi lim ≠ .unknown ∧
+    (K.arity idx ≤ lim →
+      (∃ u < r + r, lo ≤ u ∧ u < hi ∧ D.evalPred K D.nodes.length stps tgt u = true) →
+      ∃ j, D.argPrevPredDesc K D.allGates D.nodes.length fl bg idx stps tgt lo hi lim = .hit j)
+
 private theorem argPrevPredDesc_comp_allGates {D : AugDag} {K : DagCache}
     {fl bg i n d c tgt lo hi lim : ℕ} {stps : List PredStep}
     (hx : D.nodes[i]? = some (.comp n d c)) (hAG : AllGatesTrue D c) :
@@ -1620,14 +1628,7 @@ private theorem buildChain_sort_one {D : AugDag}
     (hhsOut : ∀ u < r + r, D.outDesc K D.nodes.length hs u = some u)
     (hAGm : AllGatesTrue D m) (hAm : K.arity m = K.arity cmp) (hAcPos : 0 < K.arity cmp)
     (hMP : FullHitPred D K r m) :
-    let sN := (sc.buildChain ((1 + 1) * r) (0 + 0) 1 (1 + 1) (1 + 1) r hs m).2
-    0 < K.arity sN ∧
-    ∀ fl bg stps tgt lo' hi' lim', sN < fl → fl ≤ D.nodes.length →
-      D.argPrevPredDesc K D.allGates D.nodes.length fl bg sN stps tgt lo' hi' lim' ≠ .unknown ∧
-      (K.arity sN ≤ lim' →
-        (∃ u < r + r, lo' ≤ u ∧ u < hi' ∧ D.evalPred K D.nodes.length stps tgt u = true) →
-        ∃ j, D.argPrevPredDesc K D.allGates D.nodes.length fl bg sN stps tgt lo' hi' lim' =
-          .hit j) := by
+    OneSortSearch D K r (sc.buildChain ((1 + 1) * r) (0 + 0) 1 (1 + 1) (1 + 1) r hs m).2 := by
   dsimp only [DagState.buildChain] at hSIn ⊢
   peel_pushes hSIn => [h1x, h2x, h3x, h4x, h5x]
   have hAGidn : AllGatesTrue D _ := (allGates_wire_eq hD h1x).trans (by rfl)
@@ -1744,18 +1745,7 @@ private theorem buildSortTraceAux_one_argPrevPred {D : AugDag} (hD : D.ChildrenE
     (hcmpT : D.nodes[cmpT]? = some (.leaf (r + r) (comparator key true).code))
     (hcmpF : D.nodes[cmpF]? = some (.leaf (r + r) (comparator key false).code)) :
     let roots := sortTraceRoots (DagState.buildSortTraceAux r cmpT cmpF 1 st)
-    ∀ (b : Bool),
-      let idx := if b then roots.1 else roots.2
-      0 < K.arity idx ∧
-      ∀ fuel budget steps target lo hi lim,
-        idx < fuel → fuel ≤ D.nodes.length →
-        D.argPrevPredDesc K D.allGates D.nodes.length fuel budget idx steps target lo hi lim ≠
-          .unknown ∧
-        (K.arity idx ≤ lim →
-          (∃ u < r + r, lo ≤ u ∧ u < hi ∧
-            D.evalPred K D.nodes.length steps target u = true) →
-          ∃ j, D.argPrevPredDesc K D.allGates D.nodes.length fuel budget idx
-            steps target lo hi lim = .hit j) := by
+    ∀ (b : Bool), OneSortSearch D K r (if b then roots.1 else roots.2) := by
   refine buildSortTraceAux_succ_cases hIn ?_
   clear hIn
   intro n mt stz s0 mT mF sT sF hr0 hIn0 s1 lT hr1 hIn1 s2 lF hr2 hIn2
@@ -2066,10 +2056,9 @@ private theorem SortSearch.parallel {D : AugDag} (hD : D.ChildrenEarlier) {K : D
     (hTsPos : 0 < K.arity sT) (hFsPos : 0 < K.arity sF)
     (left : SortSearch D K sT r midQ) (right : SortSearch D K sF r midQ) :
     SortSearch D K par r (2 * midQ) := by
-  have descend {fl : ℕ} (h : par < fl + 1) (hn : fl + 1 ≤ D.nodes.length) :
-      sT < fl ∧ sF < fl ∧ fl ≤ D.nodes.length :=
-    ⟨child_lt hD hparx (Nat.le_of_lt_succ h), child_lt hD hparx (Nat.le_of_lt_succ h),
-     Nat.le_of_succ_le hn⟩
+  have descend {fl : ℕ} (h : par < fl) (hn : fl ≤ D.nodes.length) :
+      ∃ fl', fl = fl' + 1 ∧ sT < fl' ∧ sF < fl' ∧ fl' ≤ D.nodes.length :=
+    ⟨fl - 1, by omega, child_lt hD hparx (by omega), child_lt hD hparx (by omega), by omega⟩
   set n := 2 * midQ * r
   have cutL : min (2 * midQ) midQ = midQ := by omega
   have cutR : 2 * midQ - midQ = midQ := by omega
@@ -2125,8 +2114,7 @@ private theorem SortSearch.parallel {D : AugDag} (hD : D.ChildrenEarlier) {K : D
         exact hok
   refine ⟨?_, ?_, ?_⟩
   · intro fl bg stps tgt lo hi lim hfl hfln hbg
-    obtain _ | fl := fl; · omega
-    obtain ⟨hT, hF, hn⟩ := descend hfl hfln
+    obtain ⟨fl, rfl, hT, hF, hn⟩ := descend hfl hfln
     rw [prefixCount lo hi (2 * midQ), cutL, cutR] at hbg
     by_cases htriv : lim = 0 ∨ hi ≤ lo; · simp [argPrevPredDesc, htriv]
     simp only [argPrevPredDesc, htriv, ↓reduceIte, hparx]
@@ -2145,8 +2133,7 @@ private theorem SortSearch.parallel {D : AugDag} (hD : D.ChildrenEarlier) {K : D
       exact ⟨b, rfl, left.unrestricted fl b stps tgt lo (min hi n) (K.arity sT) hT hn (by omega)⟩
   · intro fl bg stps tgt lo hi lim first last hfl hfln hlt hle hlim hits hbg
     rw [arity] at hlim
-    obtain _ | fl := fl; · omega
-    obtain ⟨hT, hF, hn⟩ := descend hfl hfln
+    obtain ⟨fl, rfl, hT, hF, hn⟩ := descend hfl hfln
     obtain ⟨u, _, hu', hlu, hhu, _⟩ := hits first le_rfl hlt
     simp only [argPrevPredDesc, show ¬ (lim = 0 ∨ hi ≤ lo) by omega, ↓reduceIte, hparx]
     have hsplit := suffixCount lo hi last hle
@@ -2172,8 +2159,7 @@ private theorem SortSearch.parallel {D : AugDag} (hD : D.ChildrenEarlier) {K : D
         exact ⟨b, rfl, left.full fl b stps tgt lo (min hi n) (K.arity sT) _ _
           hT hn (by omega) (min_le_right ..) le_rfl (hits.left midQ) (by omega)⟩
   · intro fl bg stps tgt lo hi lim first last hfl hfln hlt hle hits hbg
-    obtain _ | fl := fl; · omega
-    obtain ⟨hT, hF, hn⟩ := descend hfl hfln
+    obtain ⟨fl, rfl, hT, hF, hn⟩ := descend hfl hfln
     by_cases htriv : lim = 0 ∨ hi ≤ lo; · simp [argPrevPredDesc, htriv]
     simp only [argPrevPredDesc, htriv, ↓reduceIte, hparx]
     rw [max_le_iff, max_le_iff] at hbg
