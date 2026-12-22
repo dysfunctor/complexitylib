@@ -54,19 +54,11 @@ theorem writer_fields_fit {w : ℕ} (dst : Fin 23) (hw : Fits w writerOperandBou
 
 private theorem event_width_fit (w n : ℕ) (hn : 4096 ≤ n) (hwidth : Fits w n.sqrt) :
     Fits w (outputWidth w) := by
-  have h64 : 64 < 2 ^ w := (Nat.le_sqrt.mpr hn).trans_lt hwidth
-  have hw : 7 ≤ w := by
-    by_contra! hsmall
-    have hbig : 2 ^ w ≤ 2 ^ 6 := Nat.pow_le_pow_right (by decide : (0 : ℕ) < 2) (by omega)
-    omega
+  have hw : 6 < w :=
+    (Nat.pow_lt_pow_iff_right (by decide)).mp ((Nat.le_sqrt.mpr hn).trans_lt hwidth)
+  have hp : 2 ^ (w - 2) * 2 ^ 2 = 2 ^ w := by rw [← Nat.pow_add, Nat.sub_add_cancel (by omega)]
   have hsmall : w - 2 < 2 ^ (w - 2) := Nat.lt_two_pow_self
-  have hp := Nat.mul_lt_mul_of_pos_left hsmall
-    (by decide : 0 < 4)
-  have he : w = w - 2 + 2 := by omega
   change ((w + 1) + w) + 1 + 3 < 2 ^ w
-  conv_rhs => rw [he, pow_add]
-  rw [Nat.mul_comm _ (2 ^ 2)]
-  change _ < 4 * 2 ^ (w - 2)
   omega
 
 /-- Every initial register of the actual native writer fits the chosen word width. -/
@@ -95,9 +87,6 @@ theorem writer_initial_fit {r w n t : ℕ} (hn : 4096 ≤ n) (hwidth : Fits w n.
   intro i
   simp only [StreamPipeline.initial, SlotInstaller.initial, initialTape,
     initialWriter, FinalRead.initial]
-  fin_cases i <;>
-    first | exact hb | exact hchunk | exact hreserve | exact hout | exact hsource |
-      exact hin | exact ht | exact hconst | exact hzero | exact hone | exact htwo |
-      exact hcap | exact hlength | exact hheader | exact hwidth
+  fin_cases i <;> assumption
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
