@@ -592,18 +592,16 @@ end Stack
 
 /-! ### The decoder -/
 
-/-- The run of a postfix recipe program is polynomial-time, and every reachable stack satisfies
-the invariant. -/
-theorem evalOps_fold_spec :
-    ComputableInPolyTime (fun p : List ℕ × List TOp => p.2.foldl (TOp.step p.1) [])
-      (encProd (encList encNat) (encList eTOp)) eStack ∧
-    ∀ p : List ℕ × List TOp,
-      StackInv (encList eTOp p.2).length p.2 (p.2.foldl (TOp.step p.1) []) := by
-  refine foldlWith_spec (par := fun p : List ℕ × List TOp => p.1) (list := fun p => p.2)
-    (init := fun _ => []) (step := TOp.step) (fst _ _) (snd _ _) (const [])
+/-- **A postfix recipe program is polynomial-time**, on binary registers and the program. -/
+theorem computableInPolyTime_evalOps :
+    ComputableInPolyTime (fun p : List ℕ × List TOp => evalOps p.1 p.2)
+      (encProd (encList encNat) (encList eTOp)) eLocalRecipe := by
+  unfold evalOps
+  refine listHeadDWithInput (foldlWith_spec (par := fun p : List ℕ × List TOp => p.1)
+    (list := fun p => p.2) (init := fun _ => []) (step := TOp.step) (fst _ _) (snd _ _) (const [])
     computableInPolyTime_step
     (fun p c st => StackInv (encList eTOp p.2).length c st) (fun _ => StackInv.nil _) ?_
-    (size := fun p => 753 * ((encList eTOp p.2).length + 1) ^ 5) ?_ ?_
+    (size := fun p => 753 * ((encList eTOp p.2).length + 1) ^ 5) ?_ ?_).1 (const _)
   · intro p c st o hpre h
     have hc := opsWeight_le_of_prefix hpre
     rw [opsWeight_append_singleton] at hc
@@ -613,12 +611,5 @@ theorem evalOps_fold_spec :
     exact length_le_encProd_right _ _ p
   · intro p c st hpre h
     exact h.length_le hpre
-
-/-- **A postfix recipe program is polynomial-time**, on binary registers and the program. -/
-theorem computableInPolyTime_evalOps :
-    ComputableInPolyTime (fun p : List ℕ × List TOp => evalOps p.1 p.2)
-      (encProd (encList encNat) (encList eTOp)) eLocalRecipe := by
-  unfold evalOps
-  exact listHeadDWithInput evalOps_fold_spec.1 (const _)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Recipe
