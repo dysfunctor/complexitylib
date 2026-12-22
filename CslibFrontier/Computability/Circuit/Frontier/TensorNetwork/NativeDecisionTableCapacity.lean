@@ -66,9 +66,8 @@ def tableBound (i t : Params) (r shapes : ℕ) : (depth n : ℕ) → Cursor → 
 
 private theorem space_grows (f : FrameLayout) :
     f.cursor.base ≤ f.frontier T ∧ f.frontier T ≤ (f.nextCursor T (T.nextBases f.n)).base := by
-  have low := (final_layout T.grid T.port f.suffix T.degrees.tail f.n
-    (T.degrees.headD T.port) f.cursor).2.2
-  change f.cursor.base ≤ (f.arena T).routes at low
+  have low : f.cursor.base ≤ (f.arena T).routes := (final_layout T.grid T.port f.suffix
+    T.degrees.tail f.n (T.degrees.headD T.port) f.cursor).2.2
   constructor
   · dsimp only [FrameLayout.frontier, FrameLayout.work, workspace]
     omega
@@ -118,10 +117,9 @@ theorem table_limits (v : T.Valid) (enc : T.Encoding) (i t : Params)
       show raw + f.indexWords T ≤ low by omega
     have len : T.degrees.length = T.degrees.tail.length + 1 :=
       congrArg List.length (degrees_cons v)
-    have writer := old.envelope
     have fields : FrameLimits T w f := ⟨old.grid, old.room, gEnd.trans allocated,
       rEnd.trans allocated, old.denominator, scan_fits T f (head 1), by
-        simpa only [middleBound, len] using writer, head 2⟩
+        simpa only [middleBound, len] using old.envelope, head 2⟩
     refine ⟨⟨fields, allocated, rowHead, gEnd, nodes ▸ rEnd⟩, ?_, ih (T.nextBases n)
       (base + rowSize T i t) (raw + f.indexWords T) next rowTail ?_ (by omega)
       (allocated.trans (grow.1.trans grow.2)) (fit.of_le (le_max_right ..))⟩
