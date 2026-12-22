@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflySlotDirection
 public import CslibFrontier.Computability.WordRAM.Call
 public import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 
 /-!
 # Native scan of the four physical butterfly ports
@@ -205,9 +206,7 @@ private theorem compare_exec {w k : ℕ} (x : Data 25) (a pad emitted incoming :
   apply WP.exists_execWithin
   cases pad <;> by_cases hk' : k = 0 <;> by_cases h : emitted = incoming
   all_goals
-    have eqn : emitted.toNat = incoming.toNat ↔ emitted = incoming := by
-      cases emitted <;> cases incoming <;> decide
-    wram_exec [compare, h22, h21, h23, hk, hz, hk', eqn, h, h19, fits_zero w]
+    wram_exec [compare, h22, h21, h23, hk, hz, hk', Bool.toNat_inj, h, h19, fits_zero w]
     cases emitted <;> cases incoming <;> simp_all [ok]
 
 /-- A single loop iteration computes both sides, checks the ports and advances the index. -/

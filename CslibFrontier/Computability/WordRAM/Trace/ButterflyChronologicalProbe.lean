@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.Call
 import Mathlib.Tactic.FinCases
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Tactic.Fits
 
 /-!
@@ -391,8 +392,7 @@ theorem physical_exec {h low r k w base m : ℕ} (v : Position h) (o : Offset lo
           simp only [List.getElem_take, List.getElem_ofFn, raw, Function.comp_apply,
             Fin.castAdd_mk],
     format_prefix, List.ofFn_inj]
-  have inj : Function.Injective Bool.toNat := fun a b => by cases a <;> cases b <;> decide
-  simp only [read, inj.eq_iff, funext_iff]
+  simp only [read, Bool.toNat_inj, funext_iff]
 
 end Verify
 

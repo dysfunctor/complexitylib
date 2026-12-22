@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketEvents
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Tactic.Fits
 
 /-!
@@ -448,8 +449,7 @@ theorem physical_exec {h low t r k w m base : ℕ} (v : Position h) (hv : v.1.va
         BucketEvents.source_read v hv mem out o (Fin.castAdd (Clock.memoryWidth h low w) b) ports,
       show expected L mem (Batcher.row v.2 o).val b.val = _ from
         expected_issued (t := t) advice dense v.2 start fixedAt tape mem fixed image o ho b]
-    exact (show ∀ a b : Bool, a.toNat = b.toNat ↔ a = b from fun a b => by
-      cases a <;> cases b <;> decide) _ _
+    exact Bool.toNat_inj
   obtain ⟨y, he, hm, hb, hv⟩ := exec G L ready mem
   exact ⟨y, he, hm, hb, hv.trans
     ⟨fun h o ho => funext fun b => (hCompare o ho b).mp (h o.val ((hRow o).mpr ho) b.val b.isLt),
