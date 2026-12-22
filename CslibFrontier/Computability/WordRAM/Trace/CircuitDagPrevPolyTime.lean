@@ -151,7 +151,6 @@ theorem evalPredStepBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
   cases s with
   | shift off => rfl
   | out c lim =>
-    dsimp only at hs
     have hc : c < outFuel := hOF ▸ hs
     have hOut := outDescBounded_eq (o := u) hD hB hK hc hs (hOS c hs)
     simp only [evalPredStepBounded, Dag.evalPredStep, hOut]
@@ -1171,7 +1170,6 @@ private theorem predMachineStep_desc_polyTime
         (encProd encNat (encProd encNat (encProd encNat (encProd encNat
           (encList ePredFrame))))))))) ePredState := by
   unfold predMachineStep ePredPar
-  dsimp only [Function.comp_apply]
   unfold_matches
   repeat' (first
     | apply nat_cases_unary_polyTime
@@ -1385,7 +1383,6 @@ private theorem predRunWith_hit_lt
             | hit => exact tail
             | unknown => exact predFramesHitOk_mono (Nat.zero_le _) tail
             | miss =>
-              dsimp only [predMachineStep, Function.comp_apply, valid]
               refine predFramesHitOk_mono ?_ tail
               cases hfn : predFallback lp par ((fuel, c), (steps, (target, lo, hi, kFb))) with
               | hit idx =>
@@ -1399,7 +1396,6 @@ private theorem predRunWith_hit_lt
             | hit => exact tail
             | unknown => exact predFramesHitOk_mono (Nat.zero_le _) tail
             | miss =>
-              dsimp only [predMachineStep, Function.comp_apply, valid]
               refine predFramesHitOk_mono ?_ tail
               cases hfn : predFallback lr par ((n, Ac, lo, hi, qLo),
                   ((fuel, c), (steps, (target, qMax - 1)))) with
@@ -1539,11 +1535,9 @@ private theorem predMachineStep_ok
         | miss | unknown => trivial
       cases res with
       | hit j =>
-        dsimp only at hres
         have shifted (off : ℕ) (hoff : off.size ≤ B + 2 * s) :
             predStateOk L0 (s + 1) U B (.unwind (.hit (off + j)) tl) := by
           refine ⟨?_, htlLen, htlOk⟩
-          dsimp only
           have := Nat.size_add_le_max off j
           omega
         cases fr with
@@ -1566,7 +1560,6 @@ private theorem predMachineStep_ok
           obtain ⟨_, hAc, _, _, _, _, hqMaxAc, _⟩ := top
           refine unwind _ fun j hj => ?_
           have hlt := hlr ((D, K), AG, os, ofuel) _ j hj
-          dsimp only at hlt
           have hle : (qMax - 1 + 1) * Ac ≤ qMax * Ac + Ac := by
             rw [← Nat.succ_mul]
             exact Nat.mul_le_mul_right _ (Nat.succ_le_succ (Nat.sub_le _ _))
@@ -1806,7 +1799,6 @@ private theorem predRunWith_bound
     (by
       have := augDag_nodes_polyTime (fst' (fst' hpar))
       have := snd' (fst' hpar)
-      have : ComputableInPolyTime L0 enc0 encUnary := by fun_prop
       growth_poly)
     (fun p s st hs hok =>
       (length_ePredState_le hok).trans (by gcongr))).1
