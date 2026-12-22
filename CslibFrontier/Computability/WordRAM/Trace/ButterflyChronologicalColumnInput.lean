@@ -241,10 +241,7 @@ theorem load_exec {m s r k w i prev state pc dest writeback : ℕ} (source : Fin
         (BucketLaunch.pair x (initial r k w 0 0 0 0 0 i x.mem)) y 6 ∧
       y.mem = x.mem ∧ y.comap (Fin.castAdd 30) = x ∧
       y.comap (Fin.natAdd s) = initial r k w prev state pc dest writeback i x.mem := by
-  have hArg : argumentRegister.Injective := by
-    change ∀ (x y : Fin 5), argumentRegister x = argumentRegister y → x = y
-    decide
-  exact BucketLaunch.copy_exec pcWord hArg rfl
+  exact BucketLaunch.copy_exec pcWord (by decide) rfl
     (fun j => (initial_argument r k w prev state pc dest writeback i x.mem j).trans (hInput j).symm)
     (initial_frame r k w prev state pc dest writeback i x.mem)
 

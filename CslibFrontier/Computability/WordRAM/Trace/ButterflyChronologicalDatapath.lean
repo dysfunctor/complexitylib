@@ -159,11 +159,8 @@ theorem exec {m s w : ℕ} (source : Fin 11 → Fin s) (x : Data s)
     ∃ y, ExecWithin m (code source) (BucketLaunch.pair x (template w x.mem)) y 15 ∧
       y.comap (Fin.castAdd 51) = x ∧
       y.comap (Fin.natAdd s) = initial w state ret f a b c slot x.mem := by
-  have hdest : destination.Injective := by
-    change ∀ (i j : Fin 14), destination i = destination j → i = j
-    decide
-  obtain ⟨y, hy, -, hx, hz⟩ := BucketLaunch.copy_exec (m := m) (src := source ∘ argument) 0 hdest
-    (t := template w x.mem) (z := initial w state ret f a b c slot x.mem) rfl
+  obtain ⟨y, hy, -, hx, hz⟩ := BucketLaunch.copy_exec (m := m) (src := source ∘ argument)
+    0 (by decide) (t := template w x.mem) (z := initial w state ret f a b c slot x.mem) rfl
     (fun i => (at_destination state ret f a b c slot x.mem i).trans (values _).symm)
     (away_from_destination state ret f a b c slot x.mem)
   exact ⟨y, hy, hx, hz⟩

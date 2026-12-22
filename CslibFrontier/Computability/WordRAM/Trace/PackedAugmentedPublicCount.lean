@@ -174,8 +174,7 @@ theorem exists_packedAugmented_with_processor (d : Desc) :
   let head := (delimit (eDesc checker)).length
   refine ⟨checker, processor, max 4096 (max (2 * (head + 1)) P), hc, hp, ?_, ?_⟩
   · intro n hn
-    have hP : P ≤ n := (le_max_right ..).trans ((le_max_right ..).trans hn)
-    exact ⟨(le_max_left ..).trans hn, fun bits hb => (hprivate n hP bits hb).2⟩
+    exact ⟨(le_max_left ..).trans hn, fun bits hb => (hprivate n (by omega) bits hb).2⟩
   intro emit addr sel cmp family alu r w n t p s advice dst h hn hw hwfields hpfields hs ha
     base rest
   let W := w + 1
