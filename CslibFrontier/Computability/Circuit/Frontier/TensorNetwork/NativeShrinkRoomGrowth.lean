@@ -70,9 +70,8 @@ theorem room_le (S : ShrinkGrid K) (port suffix : ℕ) (js : List ℕ) (n j : �
   have start : c.base ≤ endArena.routes := (final_layout S port suffix js n j c).2.2
   induction js generalizing n j c with
   | nil =>
-    have head := head_le S port suffix [] n j (2 ^ port) c.widthBound c.base pos
-    apply max_le _ (Nat.le_add_right ..)
-    exact head.trans (Nat.add_le_add_right (start.trans (Nat.le_add_right ..)) _)
+    refine max_le ((head_le S port suffix [] n j (2 ^ port) c.widthBound c.base pos).trans
+      (Nat.add_le_add_right (start.trans (Nat.le_add_right ..)) _)) (Nat.le_add_right ..)
   | cons next js ih =>
     let tail := laneBits port suffix js
     let d := advance S c n j next tail
@@ -82,24 +81,19 @@ theorem room_le (S : ShrinkGrid K) (port suffix : ℕ) (js : List ℕ) (n j : �
     let unit := roomRate S port js next
     let first := headRate S port (next :: js) j (2 ^ next)
     let tags := 2 ^ tagBits (2 ^ next)
-    have pos' : 0 < count := Nat.mul_pos pos (Nat.two_pow_pos _)
     have dm : kernelMass count suffix d.widthBound ≤ M * factor :=
       mass_child S n j suffix c.widthBound
     have low : d.base ≤ endArena.routes := (final_layout S port suffix js count next d).2.2
-    have head := head_le S port suffix (next :: js) n j (2 ^ next) c.widthBound c.base pos
-    have stages := ih count next d pos' low
+    have head : _ ≤ c.base + M * first :=
+      head_le S port suffix (next :: js) n j (2 ^ next) c.widthBound c.base pos
+    have stages := ih count next d (Nat.mul_pos pos (Nat.two_pow_pos _)) low
     have rest : room S port suffix js count next d ≤
-        endArena.routes + endArena.count + M * (factor * unit) := by
-      calc
-        _ ≤ endArena.routes + endArena.count + kernelMass count suffix d.widthBound * unit := stages
-        _ ≤ endArena.routes + endArena.count + (M * factor) * unit :=
-          Nat.add_le_add_left (Nat.mul_le_mul_right unit dm) _
-        _ = _ := by rw [Nat.mul_assoc]
+        endArena.routes + endArena.count + M * (factor * unit) :=
+      stages.trans (Nat.add_le_add_left ((Nat.mul_le_mul_right _ dm).trans_eq (Nat.mul_assoc ..)) _)
     have tagBound : tags ≤ M * tags :=
       Nat.le_mul_of_pos_left _ (Nat.mul_pos (Nat.mul_pos pos (Nat.two_pow_pos _)) (by positivity))
     change max _ (max d.base (max tags _)) ≤ endArena.routes + endArena.count +
       M * (first + tags + factor * unit)
-    change _ ≤ c.base + M * first at head
     simp only [Nat.mul_add]
     exact max_le (head.trans (by omega))
       (max_le (by omega) (max_le (by omega) (rest.trans (by omega))))
