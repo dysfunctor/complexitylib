@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalCompactQuantities
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryConeLocalityHaloSize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 
 /-!
 # Batch compact register emission, encoding bounds, and identity leaf compiler
@@ -303,26 +304,26 @@ theorem length_eCompactPiece_le {M L : ℕ} {p : CompactPiece} (hp : p.Bounded M
     simp only [CompactPiece.Bounded, eCompactPiece_apply, eCompactPiece_toSum, encSum,
       Function.Embedding.coeFn_mk, Sum.elim_inl, Sum.elim_inr, List.length_cons,
       length_encProd, encUnary_apply, List.length_replicate] at hp ⊢
-  case' slice => have := length_encList_encUnary_le hp.1 hp.2.1
+  case' slice => have := length_encList_unary_le hp.1 hp.2.1
   all_goals omega
 
 theorem length_eCompactMapSpec_le {M L : ℕ} {m : CompactMapSpec} (hm : m.Bounded M L) :
     (eCompactMapSpec m).length ≤ 100 * (L + 1) * (M + 1) := by
   rcases hm with ⟨hp, hc, hdL, hdM, ha, hsL, hsM, hckL, hckM, hdem⟩
-  have h1 := length_encList_encUnary_le hdL hdM
-  have h2 := length_encList_encUnary_le hsL hsM
-  have h3 := length_encList_encUnary_le hckL hckM
+  have h1 := length_encList_unary_le hdL hdM
+  have h2 := length_encList_unary_le hsL hsM
+  have h3 := length_encList_unary_le hckL hckM
   simp only [eCompactMapSpec_apply, length_encProd, encUnary_apply, List.length_replicate]
   nlinarith
 
 theorem length_eCompactCopyMapSpec_le {M L : ℕ} {m : CompactCopyMapSpec} (hm : m.Bounded M L) :
     (eCompactCopyMapSpec m).length ≤ 100 * (L + 1) * (M + 1) := by
   rcases hm with ⟨hp, hc, hdL, hdM, ha, hsL, hsM, hpayL, hpayM, htfL, htfM, htwL, htwM⟩
-  have h1 := length_encList_encUnary_le hdL hdM
-  have h2 := length_encList_encUnary_le hsL hsM
-  have h3 := length_encList_encUnary_le hpayL hpayM
-  have h4 := length_encList_encUnary_le htfL htfM
-  have h5 := length_encList_encUnary_le htwL htwM
+  have h1 := length_encList_unary_le hdL hdM
+  have h2 := length_encList_unary_le hsL hsM
+  have h3 := length_encList_unary_le hpayL hpayM
+  have h4 := length_encList_unary_le htfL htfM
+  have h5 := length_encList_unary_le htwL htwM
   simp only [eCompactCopyMapSpec_apply, length_encProd, encUnary_apply, List.length_replicate]
   nlinarith
 

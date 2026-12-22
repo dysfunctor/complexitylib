@@ -512,11 +512,6 @@ theorem computableInPolyTime_step :
 
 /-! ### Register programs -/
 
-/-- An element of a framed list is no longer than the list. -/
-theorem length_le_encList_of_mem {α : Type} (enc : α ↪ List Bool) {l : List α} {a : α}
-    (h : a ∈ l) : (enc a).length ≤ (encList enc l).length :=
-  SizedListEncoding.length_elem_le (encA := enc) (encL := encList enc) l a h
-
 /-- A looked-up value is in the association list. -/
 theorem exists_mem_of_lookup {κ β : Type} [BEq κ] {t : List (κ × β)} {k : κ} {v : β}
     (h : t.lookup k = some v) : ∃ k', (k', v) ∈ t := by

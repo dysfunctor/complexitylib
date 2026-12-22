@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalDecodePolyTime
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalOwnersRoot
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 
@@ -59,38 +60,17 @@ def listMax (xs : List ℕ) : ℕ :=
 theorem listMax_le_of_forall {xs : List ℕ} {b : ℕ} (h : ∀ x ∈ xs, x ≤ b) : listMax xs ≤ b :=
   (List.max_le_iff (List.cons_ne_nil 0 xs)).mpr (List.forall_mem_cons.mpr ⟨Nat.zero_le b, h⟩)
 
-/-- Polynomial-time binary maximum of two naturals. -/
-theorem binary_max : ComputableInPolyTime (fun p : ℕ × ℕ => max p.1 p.2)
-    (encProd encNat encNat) encNat :=
-  ComputableInPolyTime.binary_max' (fst encNat encNat) (snd encNat encNat)
-
-/-- Polynomial-time binary minimum of two naturals. -/
-theorem binary_min : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2)
-    (encProd encNat encNat) encNat :=
-  ComputableInPolyTime.binary_min' (fst encNat encNat) (snd encNat encNat)
-
-/-- Binary minimum of two computed binary naturals. -/
-theorem binary_min' {γ : Type} {encIn : γ ↪ List Bool} {f g : γ → ℕ}
-    (hf : ComputableInPolyTime f encIn encNat) (hg : ComputableInPolyTime g encIn encNat) :
-    ComputableInPolyTime (fun x => min (f x) (g x)) encIn encNat :=
-  binary_min.comp (hf.prod hg)
-
 /-- Maximum of a list of binary naturals is polynomial-time. -/
 theorem computableInPolyTime_listMax :
     ComputableInPolyTime listMax (encList encNat) encNat :=
   foldl' (encA := encNat) (encL := encList encNat) (encB := encNat)
-    (list := id) (init := fun _ => 0) (step := max) id' (const 0) binary_max
+    (list := id) (init := fun _ => 0) (step := max) id' (const 0)
+    (binary_max' (fst encNat encNat) (snd encNat encNat))
     (B := fun l => (encList encNat l).length) .self (fun l i _ => by
       have mem : (l.take i).foldl max 0 ∈ 0 :: l.take i := List.max_mem (List.cons_ne_nil _ _)
       rcases List.mem_cons.mp mem with zero | inside
       · simp [zero]
       · exact length_le_encList_of_mem encNat (List.mem_of_mem_take inside))
-
-/-- Deduplicating a framed list of elements with an injective encoding is polynomial-time. -/
-theorem computableInPolyTime_dedup {α : Type} [BEq α] [LawfulBEq α] [DecidableEq α]
-    (enc : α ↪ List Bool) :
-    ComputableInPolyTime (List.dedup : List α → List α) (encList enc) (encList enc) :=
-  ComputableInPolyTime.dedup id'
 
 /-! ### Compact register programs -/
 
@@ -525,7 +505,6 @@ private theorem listGetD_unary_polyTime {γ : Type} {encIn : γ ↪ List Bool}
 attribute [local fun_prop] ePiece_hid_polyTime ePiece_recv_polyTime ePiece_slice_polyTime
   ePiece_zero_polyTime eMapSpec_mk_polyTime eCopyMapSpec_mk_polyTime eTOp_shrink_polyTime
   eTOp_refresh_polyTime eTOp_identity_polyTime eTOp_rekey_polyTime eTOp_append_polyTime
-  computableInPolyTime_dedup
 
 /-- Encoding of the materialization environment `(bound, regs)` (unary cap and register table). -/
 abbrev eCompactMatEnv : (ℕ × List ℕ) ↪ List Bool :=
@@ -653,7 +632,7 @@ theorem computableInPolyTime_compactCopyMapSpec_materialize (cat : CompactCatalo
   exact eCopyMapSpec_mk_polyTime (by fun_prop) (eRefreshCatalogEntry_headerBits_polyTime hentry)
     (eRefreshCatalogEntry_selectors_polyTime hentry) (by fun_prop) (by fun_prop)
     (eRefreshCatalogEntry_widths_polyTime hentry)
-    ((computableInPolyTime_dedup _).comp (materializeChecks_polyTime (by fun_prop) (by fun_prop)
+    (ComputableInPolyTime.dedup (materializeChecks_polyTime (by fun_prop) (by fun_prop)
       (eRefreshCatalogEntry_checkWidths_polyTime hentry) (by fun_prop)))
     hdemand (eRefreshCatalogEntry_table_polyTime hentry)
 
@@ -763,12 +742,6 @@ def CompactReg.Bounded (M L B : ℕ) : CompactReg → Prop
   | .mul a b => a ≤ M ∧ b ≤ M
   | .sub a b => a ≤ M ∧ b ≤ M
 
-theorem length_encList_encUnary_le {M L : ℕ} {l : List ℕ}
-    (hl : l.length ≤ L) (hm : ∀ x ∈ l, x ≤ M) :
-    (encList encUnary l).length ≤ L * (2 * M + 1) :=
-  (length_encList_le_mul encUnary l (b := M) (by simpa [encUnary_apply] using hm)).trans
-    (Nat.mul_le_mul_right _ hl)
-
 /-- A bounded compact register instruction has encoding length linear in `L * M + B` (logarithmic
 in `W`, with zero unary `W` dependence). -/
 theorem length_eCompactReg_le {M L B : ℕ} {g : CompactReg} (hg : g.Bounded M L B) :
@@ -778,8 +751,8 @@ theorem length_eCompactReg_le {M L B : ℕ} {g : CompactReg} (hg : g.Bounded M L
       Function.Embedding.coeFn_mk, Sum.elim_inl, Sum.elim_inr, List.length_cons,
       length_encProd, encUnary_apply, List.length_replicate, encNat_apply,
       Nat.size_eq_bits_len] at hg ⊢
-  case' word | sum => have := length_encList_encUnary_le hg.1 hg.2
-  case' gridCopies => have := length_encList_encUnary_le hg.1 hg.2.1
+  case' word | sum => have := length_encList_unary_le hg.1 hg.2
+  case' gridCopies => have := length_encList_unary_le hg.1 hg.2.1
   all_goals omega
 
 /-- A compact head whose register program is bounded by `(M, L, B)` and whose ops each encode

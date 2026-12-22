@@ -56,11 +56,8 @@ section Lists
 
 /-- A framed list of entries at most `b` long. -/
 theorem length_encList_le_mul {α : Type} (enc : α ↪ List Bool) (l : List α) {b : ℕ}
-    (h : ∀ a ∈ l, (enc a).length ≤ b) : (encList enc l).length ≤ l.length * (2 * b + 1) := by
-  rw [Cslib.Encoding.length_encList]
-  have := List.sum_le_length_nsmul (l.map fun a => (enc a).length) b (by simpa using h)
-  simp only [List.length_map, smul_eq_mul] at this
-  nlinarith
+    (h : ∀ a ∈ l, (enc a).length ≤ b) : (encList enc l).length ≤ l.length * (2 * b + 1) :=
+  length_encList_le enc l h
 
 /-- A framed list of at most `S` entries, each at most `c * (S + 1) ^ k` long. -/
 theorem length_encList_le_pow {α : Type} (enc : α ↪ List Bool) {l : List α} {S c k : ℕ}
