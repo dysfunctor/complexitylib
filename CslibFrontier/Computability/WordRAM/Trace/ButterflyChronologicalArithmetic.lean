@@ -159,20 +159,6 @@ private theorem high_exec {m w imm a b : ℕ} (opcode : ℕ) (x : Data 24)
     clear H hm
     simp_all [ExactArithmetic.result, Nat.shiftLeft_eq, Nat.min_def]
 
-private theorem eval_exec {m w imm a b : ℕ} (opcode : ℕ) (x : Data 24)
-    (H : Ready w opcode imm a b x) (ha : Fits w a) (hb : Fits w b) (wide : Fits m (budget w)) :
-    ∃ y, ExecWithin m evaluate x y 22 ∧ y.mem = x.mem ∧
-      y.regs raw = ExactArithmetic.result w opcode imm a b := by
-  have rt : x.regs tag = opcode := H tag (by decide)
-  have r9 : x.regs nine = 9 := H nine (by decide)
-  by_cases ht : opcode < 9
-  · obtain ⟨y, hy, hm, hv⟩ := low_exec opcode x H ht ha hb wide
-    exact ⟨y, (ExecWithin.branch_pos (by simpa only [Cond.Holds, rt, r9] using ht) hy).mono
-      (by decide), hm, hv⟩
-  · obtain ⟨y, hy, hm, hv⟩ := high_exec opcode x H (Nat.le_of_not_gt ht) ha hb wide
-    exact ⟨y, (ExecWithin.branch_neg (by simpa only [Cond.Holds, rt, r9] using ht) hy).mono
-      (by decide), hm, hv⟩
-
 /-- The native writeback returns the same low bits and overflow test used in the
 public arithmetic circuit, including an undefined operation's canonical fault. -/
 theorem exec_from {m w imm a b : ℕ} (opcode : ℕ) (x : Data 24)
@@ -181,17 +167,22 @@ theorem exec_from {m w imm a b : ℕ} (opcode : ℕ) (x : Data 24)
     ∃ y, ExecWithin m code x y 26 ∧ y.mem = x.mem ∧
       y.regs value = n % 2 ^ w ∧ y.regs fault = (decide (2 ^ w ≤ n)).toNat := by
   intro n
-  obtain ⟨t, ht, htm, hraw⟩ := eval_exec opcode x H ha hb wide
+  obtain ⟨t, ht, htm, hraw⟩ : ∃ y, ExecWithin m evaluate x y 22 ∧ y.mem = x.mem ∧
+      y.regs raw = n := by
+    apply WP.exists_execWithin
+    refine WP.branch_lt (H tag (by decide)) (H nine (by decide)) (fun h => ?_) fun h => ?_
+    · obtain ⟨y, hy, hm, hv⟩ := low_exec opcode x H h ha hb wide
+      exact WP.of_execWithin hy ⟨by omega, hm, hv⟩
+    · obtain ⟨y, hy, hm, hv⟩ := high_exec opcode x H (Nat.le_of_not_gt h) ha hb wide
+      exact WP.of_execWithin hy ⟨by omega, hm, hv⟩
   have hTop : t.regs top = 2 ^ w := (ht.regs_eq (by decide)).trans (H top (by decide))
   have hp := Nat.two_pow_pos w
   have wf : Fits m (n % 2 ^ w) := wide.of_le (by have := Nat.mod_lt n hp; unfold budget; omega)
   have w1 : Fits m 1 := wide.of_le (by unfold budget; omega)
-  obtain ⟨y, hy, hym, hv, hf⟩ : ∃ y, ExecWithin m reduce t y 4 ∧ y.mem = t.mem ∧
-      y.regs value = n % 2 ^ w ∧ y.regs fault = (decide (2 ^ w ≤ n)).toNat := by
-    wram_exec [reduce, hTop, show t.regs raw = n from hraw, wf, hp, w1, fits_zero m]
-    · wram_simp [Nat.not_le_of_gt hc]; rfl
-    · wram_simp [Nat.le_of_not_gt hc]; rfl
-  exact ⟨y, ht.seq hy, hym.trans htm, hv, hf⟩
+  refine WP.exists_execWithin (WP.seq (WP.of_execWithin ht ?_))
+  wram_exec [reduce, hTop, hraw, wf, hp, w1, fits_zero m]
+  · wram_simp [htm, Nat.not_le_of_gt hc]; rfl
+  · wram_simp [htm, Nat.le_of_not_gt hc]; rfl
 
 /-- Each running arithmetic column either keeps its old truncated word or reads
 the native writeback, and the shared fault wire is its overflow comparison. -/
@@ -296,14 +287,8 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
     refine ⟨(x.set value 0).set fault 0, (ExecWithin.branch_neg
         (by simpa only [Cond.Holds, hStatus, hZero] using h)
         ((ExecWithin.const (fits_zero m)).seq (ExecWithin.const (fits_zero m)))).mono (by decide),
-      rfl, ?_, ?_, ?_⟩
-    · rw [hf]
-      wram_simp [Bool.toNat_false]
-    · rw [ite_eq_right h]
-      exact hc
-    · intro j
-      rw [ite_eq_right h]
-      exact har j
+      rfl, by wram_simp [z, hf, Bool.toNat_false], by rw [ite_eq_right h, hc],
+      fun j => by rw [ite_eq_right h, har j]⟩
 
 end Clocked
 
