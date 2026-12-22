@@ -246,13 +246,11 @@ theorem demandAt_ab_eq {K : Type} [Field K] (N : A.Network K) (m : step.geometry
     (relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m .ab =
       balancedBlockSize
         (∑ i : Fin (quarter (2 ^ j)), N.width (step.motifAbArc m i))
-        (3 * quarter (2 ^ j)) ((relativeBundleOrder step.geometry).motifOrder.symm m).2 := by
-  rfl
+        (3 * quarter (2 ^ j)) ((relativeBundleOrder step.geometry).motifOrder.symm m).2 := rfl
 
 theorem demandAt_cd_eq {K : Type} [Field K] (N : A.Network K) (m : step.geometry.Motif) :
     (relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m .cd =
-      N.width (step.motifCdArc m) := by
-  rfl
+      N.width (step.motifCdArc m) := rfl
 
 theorem demandDart_motifAbArc (m : step.geometry.Motif) (i : Fin (quarter (2 ^ j))) :
     (relativeBundleOrder step.geometry).DemandDart m
