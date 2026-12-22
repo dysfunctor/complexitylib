@@ -896,8 +896,7 @@ theorem compileBlocksLeafAt_prefix :
       case isFalse => exact List.prefix_refl prog
       dsimp only
       split_ifs
-      · exact compileBlockLowerLeaf_prefix T v e shrinking ..
-      · exact List.prefix_refl prog
+      exacts [compileBlockLowerLeaf_prefix T v e shrinking .., List.prefix_refl prog]
 
 theorem compileBlocksLeafAt_length_le :
     (compileBlocksLeafAt T v e sel old ord x qMap p prog).2.length ≤
@@ -925,8 +924,7 @@ theorem compileBlocksLeafAt_length_le :
       case isFalse => exact Nat.le_add_right ..
       dsimp only
       split_ifs
-      · exact compileBlockLowerLeaf_length_le T v e shrinking ..
-      · exact Nat.le_add_right ..
+      exacts [compileBlockLowerLeaf_length_le T v e shrinking .., Nat.le_add_right ..]
 
 theorem compileBlocksLeafAt_bounded {W a M_bd L_bd B_bits : ℕ}
     (hW0 : t = 0 → ∀ arc, input.width arc ≤ W) (hB : W.size ≤ B_bits)
@@ -992,9 +990,8 @@ theorem compileBlocksLeafAt_bounded {W a M_bd L_bd B_bits : ℕ}
       case isFalse => exact ⟨hp, Nat.zero_le _, Nat.zero_le _⟩
       dsimp only
       split_ifs
-      · exact compileBlockLowerLeaf_bounded T v e shrinking old ord _ qMap q prog ha hold
-          hrec_blk hp hq hL hMprog hMconst
-      · exact ⟨hp, Nat.zero_le _, Nat.zero_le _⟩
+      exacts [compileBlockLowerLeaf_bounded T v e shrinking old ord _ qMap q prog ha hold
+        hrec_blk hp hq hL hMprog hMconst, ⟨hp, Nat.zero_le _, Nat.zero_le _⟩]
 
 end BlocksLeaf
 
