@@ -688,20 +688,6 @@ def augNodeToData : AugNode → AugNodeData
   | .balanced n op unit k fam => .balanced n op unit k fam
   | .propagate count => .propagate count
 
-/-- Convert `AugNodeData` back to `AugNode`. -/
-def augNodeOfData : AugNodeData → AugNode
-  | .leaf n cd => .leaf n cd
-  | .gen n fam t => .gen n fam t
-  | .comp n d c => .comp n d c
-  | .append n c d => .append n c d
-  | .replicate n k c => .replicate n k c
-  | .parallel n p a b => .parallel n p a b
-  | .wire n m f => .wire n m f
-  | .subst n m ρ => .subst n m ρ
-  | .pi n k fam => .pi n k fam
-  | .balanced n op unit k fam => .balanced n op unit k fam
-  | .propagate count => .propagate count
-
 theorem augNodeToData_injective : Function.Injective augNodeToData := by
   intro x y h; cases x <;> cases y <;> simp_all [augNodeToData]
 
