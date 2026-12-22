@@ -211,14 +211,7 @@ private theorem step {m w atProbe n addr payload : ℕ} {tag : Bool} (x : Data 1
     ∃ y, ExecWithin m body x y 14 ∧ y.mem = x.mem ∧ y.regs index = n + 1 ∧
       y.regs verdict = if x.mem (atProbe + n) = expectedBit w tag addr payload n then
         x.regs verdict else 0 := by
-  have ⟨aLim, aAft, aBase, aW, aA, aData, aZero, aOne⟩ :
-      x.regs limit = EventOutput.probeWidth w ∧ x.regs afterAddress = w + 2 ∧
-      x.regs base = atProbe ∧ x.regs isWrite = tag.toNat ∧ x.regs a = addr ∧
-      x.regs data = payload ∧ x.regs zero = 0 ∧ x.regs one = 1 :=
-    ⟨fixed limit (by decide) (by decide), fixed afterAddress (by decide) (by decide),
-      fixed base (by decide) (by decide), fixed isWrite (by decide) (by decide),
-      fixed a (by decide) (by decide), fixed data (by decide) (by decide),
-      fixed zero (by decide) (by decide), fixed one (by decide) (by decide)⟩
+  unfold Fixed at fixed
   have width_eq : EventOutput.probeWidth w = w + 1 + w + 1 := rfl
   have low (word t : ℕ) : (word >>> t) &&& 1 = (word.testBit t).toNat := by
     rw [Nat.and_one_is_mod, Nat.toNat_testBit, Nat.shiftRight_eq_div_pow]
@@ -227,14 +220,15 @@ private theorem step {m w atProbe n addr payload : ℕ} {tag : Bool} (x : Data 1
   have _ := Bool.toNat_le (addr.testBit (w + 1 - n))
   have _ := Bool.toNat_le (payload.testBit (w + 1 + w - n))
   by_cases h0 : n = 0
-  · wram_exec [body, reference, show x.regs index = 0 from hx.trans h0, aBase, aW, aZero, aOne] <;>
+  · wram_exec [body, reference, show x.regs index = 0 from hx.trans h0, fixed, initial, geometry,
+      Matrix.cons_val, base, isWrite, zero, one] <;>
       wram_simp [expectedBit, h0, Nat.add_zero, hc]
   · by_cases hb : n < w + 2
-    · wram_exec [body, reference, digit, hx, aAft, aBase, aA, aZero, aOne, h0, hb,
-        show w + 2 - 1 = w + 1 by omega, low] <;>
+    · wram_exec [body, reference, digit, hx, fixed, initial, geometry, Matrix.cons_val,
+        afterAddress, base, a, zero, one, h0, hb, show w + 2 - 1 = w + 1 by omega, low] <;>
         wram_simp [expectedBit, h0, hb, hc]
-    · wram_exec [body, reference, digit, hx, aLim, aAft, aBase, aData, aZero, aOne, h0,
-        hb, low] <;>
+    · wram_exec [body, reference, digit, hx, fixed, initial, geometry, Matrix.cons_val, limit,
+        afterAddress, base, data, zero, one, h0, hb, low] <;>
         wram_simp [expectedBit, h0, hb, hc]
 
 /-- The scan checks an entire occupied probe field in linear time. It leaves the
