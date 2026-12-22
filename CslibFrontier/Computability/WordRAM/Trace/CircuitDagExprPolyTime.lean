@@ -385,10 +385,9 @@ theorem argSlots_polyTime {l : γ → List (Circuits.Boolean.Op × List ℕ)}
     poly_fields ⟨_, ⟨_, hwires⟩, hg⟩ from encProd encIn (encProd encGate encUnary)
     refine mapWithInput (range_binary' (length_list' hwires)) ?_
     exact ((unary_to_binary.comp hg).comp (fst _ _)).prod (snd _ _)
-  have heq : ∀ (xs : List (Circuits.Boolean.Op × List ℕ)) (off : ℕ),
+  have heq (xs : List (Circuits.Boolean.Op × List ℕ)) : ∀ off : ℕ,
       (xs.zipIdx off).flatMap (fun p => (List.range p.1.2.length).map fun a => (p.2, a)) =
         (argSlots xs).map (dagSlotShift off) := by
-    intro xs
     induction xs with
     | nil => intro off; simp [argSlots]
     | cons x xs ih =>

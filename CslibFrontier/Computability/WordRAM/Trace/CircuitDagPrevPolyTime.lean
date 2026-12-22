@@ -1264,8 +1264,7 @@ private theorem predRunWith_hit_lt
   let valid : PredState → Prop
     | .desc _ _ _ _ _ _ k frs => predFramesHitOk kTop k frs
     | .unwind res frs => predFramesHitOk kTop (needed res) frs
-  have hstep : ∀ st, valid st → valid (predMachineStep lp lr par st) := by
-    intro st h
+  have hstep (st : PredState) (h : valid st) : valid (predMachineStep lp lr par st) := by
     cases st with
     | unwind res frs =>
       cases frs with
@@ -1573,11 +1572,10 @@ private theorem length_ePredState_le {L0 s U B : ℕ} {st : PredState}
     (ePredState st).length ≤
       8 * U + 16 * (B + 2 * s) + 8 * (L0 + s) * (U + (B + 2 * s) + 5) +
         s * (40 * U + 128 * (B + 2 * s) + 16 * (L0 + s) * (U + (B + 2 * s) + 5) + 82) + 40 := by
-  have hFrsL : ∀ frs : List PredFrame, frs.length ≤ s →
-      (∀ fr ∈ frs, predFrameOk (L0 + s) U (B + 2 * s) fr) →
+  have hFrsL (frs : List PredFrame) (hlen : frs.length ≤ s)
+      (hall : ∀ fr ∈ frs, predFrameOk (L0 + s) U (B + 2 * s) fr) :
       (encList ePredFrame frs).length ≤
         s * (40 * U + 128 * (B + 2 * s) + 16 * (L0 + s) * (U + (B + 2 * s) + 5) + 82) := by
-    intro frs hlen hall
     have h1 := length_encList_le ePredFrame frs
       (b := 20 * U + 64 * (B + 2 * s) + 8 * (L0 + s) * (U + (B + 2 * s) + 5) + 40)
       (fun x hx => length_ePredFrame_le (hall x hx))

@@ -853,8 +853,7 @@ private theorem argPrevStep_call_exact {D : AugDag} (hD : D.ChildrenEarlier) (hB
                     (by unfold preWireCap; omega) (by unfold preWireCap; omega)
                   rw [hpre] at h
                   exact h.1
-                have hosCap : ∀ o ∈ os, o ≤ preWireCap D K f w := by
-                  intro o ho
+                have hosCap (o : ℕ) (ho : o ∈ os) : o ≤ preWireCap D K f w := by
                   have hlt := ((outPreimagesDesc_spec hD hB hK f c hc w os hpre o).1 ho).1
                   rw [← (hK c).2.1] at hlt
                   have cap := dagWireCap_outputCount_lt (D := D) (K := K) (j := c)
@@ -1663,9 +1662,8 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
                   ((sum hoLSz hcap).trans addOne)
               have left := half lo mid w oL 0 (Nat.zero_le _)
               have right (target : ℕ) := half (lo + mid) lenR target oR oL le_rfl
-              have mkDispOk : ∀ (mVal : ℕ) (os : List ℕ),
-                  mVal ≤ 2 → os.length ≤ 2 * cap →
-                  (∀ o ∈ os, o.size ≤ B + 2 * (s + 1)) →
+              have mkDispOk (mVal : ℕ) (os : List ℕ) (hmVal : mVal ≤ 2)
+                  (hosLen : os.length ≤ 2 * cap) (hosSz : ∀ o ∈ os, o.size ≤ B + 2 * (s + 1)) :
                   argStateOk (s + 1) U B cap
                     (match (if k ≤ aL + aR then [] else os) with
                     | [] => .ret .miss r
@@ -1673,7 +1671,6 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
                     | o0 :: os' => .call fuel r op o0 (k - (aL + aR))
                         (.balOpList balNode fuel bf lo len w k ts mVal aL aR sL op .miss os' ::
                           ks)) := by
-                intro mVal os hmVal hosLen hosSz
                 generalize he : (if k ≤ aL + aR then [] else os) = active
                 have hsub : List.Sublist active os := by
                   rw [← he]
