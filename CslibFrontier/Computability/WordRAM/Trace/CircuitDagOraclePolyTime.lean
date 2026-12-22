@@ -870,11 +870,7 @@ private theorem argPrevStep_call_exact {D : AugDag} (hD : D.ChildrenEarlier) (hB
                   exact h.1
                 have hosCap : ∀ o ∈ os, o ≤ preWireCap D K f w := by
                   intro o ho
-                  have hspec := (outPreimagesDesc_spec hD hB hK f c hc w os hpre o).1 ho
-                  have hlt : o < (D.code c).2.length := by
-                    by_contra hge
-                    rw [List.getElem?_eq_none (by omega)] at hspec
-                    exact hge hspec.1
+                  have hlt := ((outPreimagesDesc_spec hD hB hK f c hc w os hpre o).1 ho).1
                   rw [← (hK c).2.1] at hlt
                   have cap := dagWireCap_outputCount_lt (D := D) (K := K) (j := c)
                   unfold preWireCap
