@@ -273,8 +273,7 @@ theorem packedAugmentedOutputCount_eq_sum_pinned (emit : EventOutput.Family)
     Finset.sum_congr rfl fun bs _ => ?_
   have hiff := augmented_inputPinned_iff w n t s xs y slots ys bs
   split_ifs with hpin
-  · congr 1
-    funext out
+  · congr 1 with out
     rw [exteriorWeight_eq w n t s ht, ite_eq_left (hiff.mp hpin)]
   · have hzero : exteriorWeight s y (writerInitial r (w + 1) n t) ys f = fun _ => 0 :=
       funext fun out => by rw [exteriorWeight_eq w n t s ht, ite_eq_right (mt hiff.mpr hpin)]
@@ -286,9 +285,10 @@ private theorem exists_append {α : Type*} {m k : ℕ} (x : Fin (m + k) → α) 
   ⟨_, _, Fin.append_castAdd_natAdd⟩
 
 /-- Concatenation is injective in both parts. -/
-private theorem append_inj {α : Type*} {m k : ℕ} {u u' : Fin m → α} {v v' : Fin k → α}
-    (h : Fin.append u v = Fin.append u' v') : u = u' ∧ v = v' :=
-  Prod.mk.inj ((Fin.appendEquiv m k).injective (a₁ := (u, v)) (a₂ := (u', v')) h)
+private theorem append_inj {α : Type*} {m k : ℕ} {u u' : Fin m → α} {v v' : Fin k → α} :
+    Fin.append u v = Fin.append u' v' ↔ u = u' ∧ v = v' :=
+  ⟨fun h => Prod.mk.inj ((Fin.appendEquiv m k).injective (a₁ := (u, v)) (a₂ := (u', v')) h),
+    fun ⟨hu, hv⟩ => hu ▸ hv ▸ rfl⟩
 
 /-- The bits of the slots are a bijection. -/
 private theorem slotBits_bijective (w t : ℕ) :
@@ -297,7 +297,7 @@ private theorem slotBits_bijective (w t : ℕ) :
   refine ⟨fun xs xs' hx => funext fun j => ?_, ?_⟩
   · have hj := congrArg (fun z => BitString.block z j) hx
     simp only [slotBits, BitString.block_blocksEquiv_symm] at hj
-    obtain ⟨h2, h1⟩ := append_inj hj
+    obtain ⟨h2, h1⟩ := append_inj.mp hj
     exact Prod.ext (congrFun h1 0) ((BitString.equivFin w).symm.injective h2)
   · simp only [Fintype.card_fun, Fintype.card_prod, Fintype.card_bool, Fintype.card_fin]
     rw [← pow_succ', ← pow_mul, mul_comm]
@@ -328,14 +328,8 @@ theorem sum_augmented_inputPinned {r : ℕ} (w n t : ℕ) (s : Registers r)
       q.2.2.2.2
   have hE : Function.Injective E := by
     rintro ⟨xs, y, slots, ys, bs⟩ ⟨xs', y', slots', ys', bs'⟩ he
-    obtain ⟨h12, rfl⟩ := append_inj he
-    obtain ⟨h1, h2⟩ := append_inj h12
-    obtain ⟨h1, hx⟩ := append_inj h1
-    obtain ⟨-, rfl⟩ := append_inj h1
-    obtain ⟨h2, hs⟩ := append_inj h2
-    obtain ⟨-, rfl⟩ := append_inj h2
-    obtain rfl : xs = xs' := (slotBits_bijective _ _).1 hx
-    obtain rfl : slots = slots' := (slotBits_bijective _ _).1 hs
+    simp only [E, graphInput, append_inj, (slotBits_bijective _ _).1.eq_iff, true_and] at he
+    obtain ⟨⟨⟨rfl, rfl⟩, rfl, rfl⟩, rfl⟩ := he
     rfl
   let g (x : BitString _) : ℤ := if spec.InputPinned x then F x else 0
   have hzero (x) (hx : x ∉ Set.range E) : g x = 0 := by
