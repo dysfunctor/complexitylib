@@ -59,16 +59,11 @@ theorem physical_dimensions {w U clock low : ℕ} (hw : 115 ≤ w) (hu : Fits w 
       exact Nat.add_le_add (Nat.mul_le_mul_right S
         (Nat.add_le_add_right (Nat.mul_le_mul hd hd) 1)) hh
     have hbits : Clock.tickWidth 115 k w + (w + 1 + (h + low) + Memory.fields (w + 1) w) ≤
-        128 * (w + 6) := by
-      unfold Clock.tickWidth EventOutput.outputWidth EventOutput.probeWidth Memory.fields
-      omega
+        128 * (w + 6) := by linarith
     calc
       _ ≤ (((w + 1) * (w + 1) + 1 + (w + 1)) * S) * (128 * (w + 6)) :=
         Nat.mul_le_mul hslots hbits
-      _ ≤ (2 * (w + 6) ^ 2 * S) * (128 * (w + 6)) := by
-        apply Nat.mul_le_mul_right
-        apply Nat.mul_le_mul_right
-        nlinarith
+      _ ≤ (2 * (w + 6) ^ 2 * S) * (128 * (w + 6)) := by grind
       _ = _ := by dsimp [S]; ring
 
 open Real in

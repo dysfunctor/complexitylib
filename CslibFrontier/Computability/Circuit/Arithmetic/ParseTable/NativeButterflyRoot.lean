@@ -163,16 +163,8 @@ theorem exec {h d w : ℕ} (hh : 2 ≤ h) (hd : 0 < d) (port wb rb : ℕ) (mem :
       · subst j
         simp only [row, data, update, Function.update_self, Function.update_of_ne
           (show wb + i.val ≠ rb + i.val by have := sep i; omega), and_self]
-      · have ne : j.val ≠ i.val := fun h => eq (Fin.ext h)
-        have old := saved j (Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hj) ne)
-        change y.mem _ = _ ∧ y.mem _ = _
-        rw [other _ (by omega) (by have := sep j; omega),
-          other (rb + j.val) (by have := sep i; omega) (by omega)]
-        exact old
-    · intro a ha
-      change a < wb ∨ rb + m ≤ a at ha
-      exact (other _ (by have := sep i; have := i.isLt; omega) (by have := i.isLt; omega)).trans
-        (framed _ ha)
+      · grind
+    · grind
   obtain ⟨y, exec, ⟨_, records, frame⟩, _⟩ := ExecWithin.loop_count
     (index := ix) (limit := count) (N := m) (x := x) inv
     (fun _ h => h.1 count (by decide)) step (Nat.zero_le _) start

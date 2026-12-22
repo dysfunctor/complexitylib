@@ -71,10 +71,7 @@ theorem diagonal_gather_ticks_le (inp : StaticRegionInput) (lam : Fin inp.numLay
     intro b
     rw [diagonal_base_tag_length]
     exact Nat.add_le_add_right (Nat.mul_le_mul_left _ (hBase b)) _
-  have hLen : ∀ b, (inp.recvs lam b).length ≤ deg + deg := by
-    intro b
-    rw [hRecv]
-    exact List.length_ofFn.le
+  have hLen : ∀ b, (inp.recvs lam b).length ≤ deg + deg := by grind
   refine (localDirectoryGather_totalTicks_le (packStaticRegion inp).gcfg
     (packStaticRegion inp).wcfg inp.prefBits.length hpow _ _ _ wps wFn _ _ _
     hTag hHalo hLen).trans ?_

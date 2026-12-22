@@ -84,9 +84,7 @@ theorem diagonal_query_eq {P_loc : Desc} {C e budget hdrBound c_loc d_loc : ℕ}
     P.program st advice P.dst ready.writer
   let _ := P.bucketStates
   let _ := P.relayStates
-  have hrV : 1 ≤ P.registerCount := by
-    unfold DiagonalMachines.registerCount LocalGuardTail.totalRegs
-    omega
+  have hrV : 1 ≤ P.registerCount := by linarith
   let F := augmentedFreeDiagramComputable P.emit P.addr P.sel P.cmp P.family P.alu
     X.w X.n X.clock P.program st advice P.dst (Nat.le_trans (by decide) hscale.clockMin)
     ready.writer X.checker X.innerProcessor
