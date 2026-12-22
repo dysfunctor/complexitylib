@@ -53,25 +53,21 @@ open bitonicSortTraceCircuit (comparator)
 
 /-! ### Section 1: Arithmetic and BitonicSort size helpers -/
 
-theorem binary_log2_polyTime : ComputableInPolyTime Nat.log2 encNat encUnary := by
-  refine binary_log_two.of_enc_eq fun n => ?_
-  congr 1
-  exact Nat.log2_eq_log_two
+theorem binary_log2_polyTime : ComputableInPolyTime Nat.log2 encNat encUnary :=
+  binary_log_two.of_enc_eq fun _ => congrArg encUnary Nat.log2_eq_log_two
 
 section ArithPolyTime
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
 theorem arity_polyTime {d : γ → ℕ} (hd : ComputableInPolyTime d encIn encUnary) :
-    ComputableInPolyTime (fun x => arity (d x)) encIn encNat := by
-  refine (binary_two_pow.comp hd).of_enc_eq fun x => ?_
-  congr 1; exact arity_eq_two_pow (d x)
+    ComputableInPolyTime (fun x => arity (d x)) encIn encNat :=
+  (binary_two_pow.comp hd).of_enc_eq fun x => congrArg encNat (arity_eq_two_pow (d x))
 
 theorem mergeTraceSize_polyTime {d : γ → ℕ} (hd : ComputableInPolyTime d encIn encUnary) :
     ComputableInPolyTime (fun x => mergeTraceSize (d x)) encIn encNat := by
   have h := binary_div' (binary_mul' (unary_to_binary.comp hd) (binary_two_pow.comp hd)) (const 2)
-  refine h.of_enc_eq fun x => ?_
-  congr 1
+  refine h.of_enc_eq fun x => congrArg encNat ?_
   dsimp only [Function.comp_apply]
   have hm := two_mul_mergeTraceSize (d x)
   omega
@@ -81,8 +77,7 @@ theorem sortTraceSize_polyTime {d : γ → ℕ} (hd : ComputableInPolyTime d enc
   have hdB := unary_to_binary.comp hd
   have h := binary_div'
     (binary_mul' (binary_mul' hdB (binary_add' hdB (const 1))) (binary_two_pow.comp hd)) (const 4)
-  refine h.of_enc_eq fun x => ?_
-  congr 1
+  refine h.of_enc_eq fun x => congrArg encNat ?_
   dsimp only [Function.comp_apply]
   have hs := four_mul_sortTraceSize (d x)
   omega
@@ -186,8 +181,7 @@ theorem comparator_matching_code_polyTime (up : Bool) {k width : γ → ℕ}
       (Fin.last (k x)) (width x)) up (unary_add' hk1 hw) hk1 ?_
   let ekey := Circuit.encWithFinUnary encIn (fun x => k x + 1)
   refine (Circuit.computableInPolyTime_withFinUnary_val_binary
-    (id' (encIn := ekey))).of_enc_eq fun ⟨x, j⟩ => ?_
-  congr 1
+    (id' (encIn := ekey))).of_enc_eq fun ⟨x, j⟩ => congrArg _ ?_
   refine Fin.lastCases ?_ (fun i => ?_) j <;> simp [routeValuesCircuit.matchingSelector]
 
 private theorem formula_const_true_code (m : ℕ) :
@@ -854,8 +848,7 @@ private theorem buildUnsortAux_polyTime {s : γ → DagState} {r sw d : γ → �
   have hres := iterateTraceLevels (step := unsortAuxStep) hs hr hd (hr.prod hsw)
     hinit0 hstep (nodes := 29) (rate := 25000) (weight := 6)
     (fun n ⟨um, us⟩ => um ≤ n ∧ us ≤ n)
-    (by
-      rintro n ⟨um, us⟩ h
+    (fun n ⟨um, us⟩ h => by
       enc_len)
     (fun x => by
       simp [DagState.buildUnsortAux, DagState.push_length, DagState.push_index])
