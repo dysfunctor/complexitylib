@@ -119,10 +119,6 @@ theorem push_with_extension {s : DagState} {x : AugNode} {n m : ℕ}
     s.Extends (s.push x).1 ∧ (s.push x).1.Valid ∧ (s.push x).1.Has (s.push x).2 C :=
   ⟨push_extends s x, step⟩
 
-theorem Extends.getElem?_eq {s₁ s₂ : DagState} (h : s₁.Extends s₂) {i : ℕ}
-    (hi : i < s₁.nodes.length) : s₂.nodes[i]? = s₁.nodes[i]? :=
-  h.2 i hi
-
 theorem Extends.inputs_eq {s₁ s₂ : DagState} (h : s₁.Extends s₂) {i : ℕ}
     (hi : i < s₁.nodes.length) : (s₂.toDag 0).inputs i = (s₁.toDag 0).inputs i := by
   simp only [Dag.inputs, toDag, h.2 i hi]
@@ -147,7 +143,7 @@ theorem Extends.has {s₁ s₂ : DagState} (hWF : s₁.WF) (h : s₁.Extends s�
   ⟨lt_of_lt_of_le hC.1 h.1, (h.inputs_eq hC.1).trans hC.2.1,
     ⟨by
       change s₂.nodes[i]?.map DagNode.inputs = some n
-      rw [h.getElem?_eq hC.1]
+      rw [h.2 i hC.1]
       exact hC.2.2.inputs, (h.code_eq hWF i hC.1).trans hC.2.2.code⟩⟩
 
 theorem code_toDag_congr (s : DagState) (r₁ r₂ i : ℕ) :
