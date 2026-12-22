@@ -135,35 +135,9 @@ def fetch (choice on off dst : Fin 25) : Code .exact 25 :=
   .seq (.branch (.eq choice 24) (.op (.copy dst off)) (.op (.copy dst on))) <|
     .seq (.op (.exactBin .add dst dst 0)) (.op (.load dst dst))
 
-private theorem fetch_exec {w : ℕ} (choice on off dst : Fin 25) (x : Data 25) (b : Bool)
-    (hd : dst ≠ 0) (hz : x.regs 24 = 0) (hb : x.regs choice = b.toNat)
-    (fit : Fits w (x.regs (if b then on else off) + x.regs 0))
-    (word : Fits w (x.mem (x.regs (if b then on else off) + x.regs 0))) :
-    let addr := x.regs (if b then on else off) + x.regs 0
-    ExecWithin w (fetch choice on off dst) x (x.set dst (x.mem addr)) 5 := by
-  intro addr
-  cases b <;> apply WP.execWithin <;>
-    wram_exec [fetch, hz, hb, hd, Ne.symm hd, fit, word] <;>
-    first | exact fit | simp [addr, Data.set, Function.update_idem]
-
 /-- Fetch the selected outgoing bit, the unused outgoing bit, and the selected incoming bit. -/
 def reads : Code .exact 25 :=
   .seq (fetch 11 16 15 21) (.seq (fetch 11 15 16 22) (fetch 13 18 17 23))
-
-private theorem fetch_bit {w i : ℕ} {L : Layout} (V : Valid L w) (choice on off dst : Fin 25)
-    (x : Data 25) (h24 : x.regs 24 = 0) (base : Bool → ℕ) (bits : Bool → Bool) (b : Bool)
-    (hd : dst ≠ 0 := by decide) (hb : x.regs choice = b.toNat) (h0 : x.regs 0 = i)
-    (hn : x.regs on = base true) (hf : x.regs off = base false)
-    (hm : ∀ a, x.mem (base a + i) = (bits a).toNat) (ha : ∀ a, Fits w (base a + i)) :
-    ExecWithin w (fetch choice on off dst) x (x.set dst (bits b).toNat) 5 := by
-  have addr : x.regs (if b then on else off) + x.regs 0 = base b + i := by
-    cases b <;> simp [hn, hf, h0]
-  have hbit : Fits w (bits b).toNat :=
-    (V.offset false).of_le (by
-      have := V.depth
-      cases bits b <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega)
-  simpa only [addr, hm] using fetch_exec choice on off dst x b hd h24 hb
-    (addr ▸ ha b) ((addr ▸ hm b).symm ▸ hbit)
 
 private theorem reads_exec {w i : ℕ} {L : Layout} (V : Valid L w) (x : Data 25)
     (H : Ready L x) (h0 : x.regs 0 = i) (hi : i < L.slots)
@@ -172,22 +146,19 @@ private theorem reads_exec {w i : ℕ} {L : Layout} (V : Valid L w) (x : Data 25
     (h11 : x.regs 11 = c.toNat) (h13 : x.regs 13 = p.toNat) :
     let y := ((x.set 21 (out c).toNat).set 22 (out (!c)).toNat).set 23 (inc p).toNat
     ExecWithin w reads x y 15 := by
+  intro y
   have ao (b) := (V.outAddr b).of_le (Nat.add_le_add_left hi.le _)
   have ai (b) := (V.incAddr b).of_le (Nat.add_le_add_left hi.le _)
-  have ry (k : Fin 25) (hk : k ≠ 21 := by decide) : (x.set 21 (out c).toNat).regs k = x.regs k :=
-    Function.update_of_ne hk ..
-  have rz (k : Fin 25) (hk : k ≠ 22 := by decide) (hk' : k ≠ 21 := by decide) :
-      ((x.set 21 (out c).toNat).set 22 (out (!c)).toNat).regs k = x.regs k :=
-    (Function.update_of_ne hk ..).trans (ry k hk')
-  exact (fetch_bit V 11 16 15 21 x (ready_reg H 24) L.outBase out c (by decide) h11 h0
-      (ready_reg H 16) (ready_reg H 15) ho ao).seq <|
-    (fetch_bit V 11 15 16 22 _ ((ry 24).trans (ready_reg H 24)) (fun b => L.outBase (!b))
-      (fun b => out (!b)) c (by decide) ((ry 11).trans h11) ((ry 0).trans h0)
-      ((ry 15).trans (ready_reg H 15)) ((ry 16).trans (ready_reg H 16))
-      (fun b => ho (!b)) (fun b => ao (!b))).seq
-    (fetch_bit V 13 18 17 23 _ ((rz 24).trans (ready_reg H 24)) L.incBase inc p (by decide)
-      ((rz 13).trans h13) ((rz 0).trans h0) ((rz 18).trans (ready_reg H 18))
-      ((rz 17).trans (ready_reg H 17)) hin ai)
+  have r24 : x.regs 24 = 0 := ready_reg H 24
+  have r15 : x.regs 15 = L.outBase false := ready_reg H 15
+  have r16 : x.regs 16 = L.outBase true := ready_reg H 16
+  have r17 : x.regs 17 = L.incBase false := ready_reg H 17
+  have r18 : x.regs 18 = L.incBase true := ready_reg H 18
+  apply WP.execWithin
+  cases c <;> cases p <;>
+    wram_exec [reads, fetch, h0, h11, h13, r24, r15, r16, r17, r18, ho, hin, ao, ai,
+      Bool.toNat_false, Bool.toNat_true] <;>
+    simp [y, Data.set, Function.update_idem]
 
 /-- Clear the accumulated verdict for an occupied padding slot or a failed relay equality. -/
 def compare : Code .exact 25 :=
