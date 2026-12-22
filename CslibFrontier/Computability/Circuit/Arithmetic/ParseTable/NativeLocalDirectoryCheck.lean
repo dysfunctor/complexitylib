@@ -51,9 +51,7 @@ private theorem read_bit {w n : ℕ} (bits : BitString n) (k : ℕ) (hk : k < n)
   have eq : BitString.lsbValue ((List.ofFn bits).take (k + 1)) =
       BitString.lsbValue ((List.ofFn bits).take k) + (bits ⟨k, hk⟩).toNat * 2 ^ k := by
     rw [List.take_succ_eq_append_getElem h, BitString.lsbValue_append,
-      List.length_take_of_le h.le, List.getElem_ofFn]
-    simp only [BitString.lsbValue_singleton, Nat.add_left_cancel_iff]
-    exact Nat.mul_comm _ _
+      List.length_take_of_le h.le, List.getElem_ofFn, BitString.lsbValue_singleton, Nat.mul_comm]
   have pow := bound.of_le (Nat.pow_le_pow_right Nat.zero_lt_two hk)
   refine ⟨eq, ?_, by rwa [← Nat.mul_two, ← pow_succ]⟩
   rw [← eq]
@@ -107,11 +105,9 @@ theorem exec_dst {w : ℕ} (src0 dst0 len : ℕ) (x : Data 6)
     wram_simp
     refine ⟨⟨by omega, by omega, by omega, fun i hi => ?_, fun a ha => ?_⟩, by omega⟩
     · rcases (show i < len - v rem ∨ i = len - v rem by omega) with hi' | rfl
-      · simpa [Data.write, Data.set, Data.havoc_mem,
-          Function.update_of_ne (by omega : dst0 + i ≠ dst0 + (len - v rem))] using hcp i hi'
-      · simp [Function.update_self]
-    · simpa [Data.write, Data.set, Data.havoc_mem,
-        Function.update_of_ne (by omega : a ≠ dst0 + (len - v rem))] using hfr a (by omega)
+      · wram_simp [hcp i hi']
+      · wram_simp
+    · wram_simp [hfr a (by omega)]
   · rintro v m ⟨hle, _, hd, hcp, hfr⟩ hstop
     have hz : v rem = 0 := by omega
     simp only [hz, Nat.sub_zero] at hd hcp hfr
@@ -126,10 +122,8 @@ theorem exec {w : ℕ} (src0 dst0 len : ℕ) (x : Data 6)
     (h1 : Fits w 1) :
     ∃ y, ExecWithin w code x y (ticks len) ∧
       (∀ i < len, y.mem (dst0 + i) = x.mem (src0 + i)) ∧
-      (∀ a, a < dst0 ∨ dst0 + len ≤ a → y.mem a = x.mem a) := by
-  obtain ⟨y, hRun, _, hCopy, hFrame⟩ := exec_dst src0 dst0 len x hSrc hDst hRem hFitSrc hFitDst
-    hDisj h1
-  exact ⟨y, hRun, hCopy, hFrame⟩
+      (∀ a, a < dst0 ∨ dst0 + len ≤ a → y.mem a = x.mem a) :=
+  (exec_dst src0 dst0 len x hSrc hDst hRem hFitSrc hFitDst hDisj h1).imp fun _ h => ⟨h.1, h.2.2⟩
 
 end CopyBits
 
