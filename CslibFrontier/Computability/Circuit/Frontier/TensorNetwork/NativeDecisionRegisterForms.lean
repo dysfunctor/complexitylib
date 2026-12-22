@@ -37,12 +37,11 @@ private theorem admissionBank (S : ShrinkGrid K) {m desc guesses shapes widths :
     Columns A (fun x => NativeGraphAdmission.regs S (m x)
       ⟨desc x, guesses x, shapes x, widths x⟩) := by
   intro i
-  by_cases inside : i.val - 38 < 11
-  · simp only [NativeGraphAdmission.regs, inside, ↓reduceDIte, NativePayloadLevel.arguments]
-    layout_column
+  by_cases inside : i.val - 38 < 11 <;>
+    simp only [NativeGraphAdmission.regs, inside, ↓reduceDIte, NativePayloadLevel.arguments]
+  · layout_column
     layout_arithmetic
-  · simp only [NativeGraphAdmission.regs, inside, ↓reduceDIte]
-    layout_arithmetic
+  · layout_arithmetic
 
 private theorem slotBank (j out : ℕ) (first : Bool) {n r wb table dst : α → ℕ}
     (hn : Word A n) (hr : Dimension A r) (hw : Word A wb) (ht : Word A table)
@@ -50,13 +49,11 @@ private theorem slotBank (j out : ℕ) (first : Bool) {n r wb table dst : α →
     Columns A (fun x => NativeSlotTable.arguments (n x) j (r x) out first (wb x) (table x)
       (dst x)) := by
   intro i
-  by_cases inside : i.val - 29 < 9
-  · simp only [NativeSlotTable.arguments, inside, ↓reduceDIte]
-    layout_column
+  by_cases inside : i.val - 29 < 9 <;> simp only [NativeSlotTable.arguments, inside, ↓reduceDIte]
+  · layout_column
     dsimp only [bundleCount]
     layout_arithmetic
-  · simp only [NativeSlotTable.arguments, inside, ↓reduceDIte]
-    layout_arithmetic
+  · layout_arithmetic
 
 private theorem prefix_forms (S : ShrinkGrid K) (k j out : ℕ) {c : α → Cursor}
     {n r shapes : α → ℕ} (hc : CursorData (A := A) c) (hn : Word A n)
