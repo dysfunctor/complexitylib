@@ -54,9 +54,8 @@ theorem diagonal_window_certificate {C e hdrBound c_loc d_loc budget : ℕ}
   have hRn : Fits X.wc (X.R * X.n + 2) := lit.first.of_le (Nat.add_le_add
     ((((Nat.le_add_left ..).trans (Nat.le_add_right ..)).trans X.mLit_eq.ge).trans
       (Nat.le_add_right ..)) (by decide))
-  have hpre : inp.prefBits.length ≤ diagonalPrefixBudget P.registerCount X.wc := by
-    dsimp only [inp, DiagonalInstance.input, diagonalStaticInput]
-    exact diagonal_prefix_length X.R X.colL X.w X.clock X.layout
+  have hpre : inp.prefBits.length ≤ diagonalPrefixBudget P.registerCount X.wc :=
+    diagonal_prefix_length X.R X.colL X.w X.clock X.layout
       (AdmissionAndDirectory.regs T P.iDec P.tDec P.extraDec) P.rCartier
       lit.input ht' hadv lit.processors lit.size hreg
   have hpre' : Fits X.wc inp.prefBits.length := hadv.of_le

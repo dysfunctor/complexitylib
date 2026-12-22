@@ -235,7 +235,6 @@ theorem native_job_column_count {reserved clock U cap : ℕ}
     have hRemain : clock - left = (clock - left - 2) + 2 := by omega
     rw [hRemain, dispatch_on_invalid front tail y hOut hZero, contribution, dite_eq_right good,
       OracleComp.interpret_pure]
-    change (0 : M) + 0 = 0
     exact add_zero _
 
 end Dispatch

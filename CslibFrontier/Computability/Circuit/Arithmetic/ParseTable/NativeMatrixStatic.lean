@@ -101,8 +101,7 @@ theorem matrix_valid
   have ht : Fits w (inp.scanBase + 9 + (tableWords rows b width).length) :=
     hEnd.of_le data.table_end
   refine ⟨?_, h.tallyStored.2.2.2.1, ht.of_le (by omega), ?_, ht, hCA, h.fieldTblMem⟩
-  · change Fits w (inp.topPtr + 68 + 3)
-    exact hEnd.of_le ((Nat.add_le_add_left (by decide : 68 + 3 ≤ 95) inp.topPtr).trans h.hdrEnd)
+  · exact hEnd.of_le ((Nat.add_le_add_left (by decide : 68 + 3 ≤ 95) inp.topPtr).trans h.hdrEnd)
   · intro k hk
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem
       (show k < (scanHeader s inp.J out.tcfg.cABase (inp.scanBase + 9) b width j).length from hk)]

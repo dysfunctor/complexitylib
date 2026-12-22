@@ -119,9 +119,8 @@ theorem exists_localRoom_schedule {K D : Type} [Field K] [ScalarIndex K] [Fintyp
           DiagonalRecordBounds T C_T n wc m depth h W0 hdrBound := by
   intro ε
   have hε : 0 < ε := by dsimp only [ε]; positivity
-  have hε1 : ε ≤ 1 := by
-    dsimp only [ε]
-    exact div_le_one_of_le₀ (by exact_mod_cast Nat.succ_pos d_loc) (by positivity)
+  have hε1 : ε ≤ 1 :=
+    div_le_one_of_le₀ (by exact_mod_cast Nat.succ_pos d_loc) (by positivity)
   have hMult : 4 ≤ localScheduleMult T := le_max_left ..
   obtain ⟨divisor, hDiv, η₀, hη₀, hSched⟩ :=
     T.exists_local_border_bucket_schedule_mul v threshold (localScheduleMult T) hMult hε
