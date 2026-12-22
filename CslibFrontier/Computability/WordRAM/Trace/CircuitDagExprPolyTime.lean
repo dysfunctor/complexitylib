@@ -2400,9 +2400,7 @@ private theorem wCandStep_run (toks : List WireTok) (pos cap : ℕ) (f : WireExp
     · simp only [Function.iterate_add_apply, Function.iterate_one, wCandStep, sub_head hsub,
         wRangeRun_eq toks (pos + 1 + (wireToFlat f).length) g (sub_right hsub) (by omega) n]
       rw [hr1]
-      simp only [List.take_of_length_le (hzsLen.trans hfCap)]
-      rw [hr2]
-      simp [WireExpr.cands, zs]
+      simpa [WireExpr.cands, zs, List.take_of_length_le (hzsLen.trans hfCap)] using hr2
 
 theorem wCandRun_eq (toks : List WireTok) (pos cap : ℕ) (f : WireExpr)
     (hsub : ∀ k < (wireToFlat f).length, toks[pos + k]? = (wireToFlat f)[k]?)
