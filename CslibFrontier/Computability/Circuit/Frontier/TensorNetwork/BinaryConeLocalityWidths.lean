@@ -33,10 +33,6 @@ theorem place_incidentDart (first : Bool) (u : OldPosition X T L d) (i : Fin d) 
   obtain ⟨x, lane⟩ := u
   rfl
 
-variable [DecidableEq X] [DecidableEq T] [DecidableEq L]
-
-variable [Fintype X] [Fintype T] [Fintype L] {R : Type} [CommSemiring R]
-
 end Geometry
 
 namespace ShrinkGrid
@@ -54,9 +50,6 @@ theorem admittedWidth_eq {old old' : Demand → ℕ} (ho : old = old') {u u' : �
   subst ho hu hb
   cases hc
   rfl
-
-variable {X T L : Type} [AddGroup T] {d : ℕ} {G : Geometry X T L d}
-    [Fintype X] [Fintype T] [Fintype L] [DecidableEq X] [DecidableEq T] [DecidableEq L]
 
 end ShrinkGrid
 

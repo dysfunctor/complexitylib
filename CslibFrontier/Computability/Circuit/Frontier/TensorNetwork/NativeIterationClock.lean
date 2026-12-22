@@ -34,6 +34,4 @@ private theorem graphTime_le (n j : ℕ) (hn : 0 < n) :
   have h : 8 ≤ n * 8 := by simpa using Nat.mul_le_mul_right 8 hn
   omega
 
-variable {K D : Type} [Fintype D] (B : BlockTables K D)
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

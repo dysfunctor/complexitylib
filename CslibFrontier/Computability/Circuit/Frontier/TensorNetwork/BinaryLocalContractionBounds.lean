@@ -28,8 +28,4 @@ variable {K D : Type} [Fintype D] (B : BlockTables K D)
 /-- Common block amplification for vertex records and widths. -/
 def contractionGrowth := max B.recordGrowth B.kernelGrowth
 
-variable [Field K]
-
-variable [DecidableEq D]
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockTables

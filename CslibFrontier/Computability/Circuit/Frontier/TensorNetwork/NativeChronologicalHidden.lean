@@ -86,8 +86,6 @@ local notation "Transfer" => history.refreshTransfer old
       history.place (history.terminalRecords old).Address :=
   (selected.prepared old).append Refresh (Transfer).embedAt (Transfer).recover
 
-variable (vertex : NumberedPosition (beforeRefresh js n * 2 ^ port) suffix)
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockVertexHistory
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockTables.BlockSelection
