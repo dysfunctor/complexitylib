@@ -178,10 +178,7 @@ theorem choice_val_eq_of_row {N N' : A.Network K}
     (m : step.geometry.Motif) (hrow : words (row (step.motifAt.symm m)) =
       words' (row (step.motifAt.symm m))) (p : Supply) :
     ((data.choice m).val p).val = ((data'.choice m).val p).val := by
-  have h₁ := stored (step.motifAt.symm m) p
-  have h₂ := stored' (step.motifAt.symm m) p
-  rw [Equiv.apply_symm_apply] at h₁ h₂
-  rw [h₁, h₂, hrow]
+  rw [← Equiv.apply_symm_apply step.motifAt m, stored, stored', hrow]
 
 end BinaryLane.ShrinkVertexStep
 
@@ -234,9 +231,7 @@ theorem template_heq_of_indexed {t : P.PortTerm (G := G) (K := K)}
     (funext fun e => (ip.payload_eq x e).symm.trans ((hidx e).trans (ip'.payload_eq x e)))
   · rw [← ip.copies_eq x, ← ip'.copies_eq x, hblock]
   · rw [fg.base x, fg'.base x, hdir]
-  · refine (fg.table_eq x).trans ?_
-    rw [hdir]
-    exact (fg'.table_eq x).symm
+  · exact (fg.table_eq x).trans (hdir ▸ (fg'.table_eq x).symm)
 
 end Cslib.Circuits.Frontier.PortRefresh.BundlePlan.PortTerm
 
