@@ -70,8 +70,7 @@ theorem exists_stage_with_grid (chosen : T.BlockSelection v h N M) (c : Cursor) 
   | cons step after =>
     let s : Stage _ v := ⟨n, r, c, raw, shapes, L, _, middle, step, after, N,
       chosen.middle, chosen.tape, chosen.matched, chosen.term, chosen.indexed⟩
-    refine ⟨s, rfl, rfl, rfl, ⟨rfl, rfl, HEq.rfl, HEq.rfl, heq_of_eq restored,
-      chosen.output.symm, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl⟩, ?_⟩
-    exact fun grid => grid
+    exact ⟨s, rfl, rfl, rfl, ⟨rfl, rfl, HEq.rfl, HEq.rfl, heq_of_eq restored,
+      chosen.output.symm, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl⟩, id⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

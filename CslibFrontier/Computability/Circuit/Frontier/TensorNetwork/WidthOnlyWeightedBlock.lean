@@ -248,9 +248,8 @@ theorem weighted_block_widthOnly (v : B.Valid) {n r : ℕ} (hn : 0 < n)
     rw [agrees i t] at afterKernel ⊢
     have afterWidths : preparedAfter.BoundsFieldWidths (BundlePlan.kernelFactor B.table) := by
       dsimp only [preparedAfter, BlockVertexHistory.refreshEvaluator]
-      apply PreparedContraction.BoundsFieldWidths.rekey
-      exact RefreshNumbering.preparedTerm_boundsFieldWidths (F i) (M i) v.portOrder v.loopless
-        B.slots term afterKernel
+      exact .rekey (RefreshNumbering.preparedTerm_boundsFieldWidths (F i) (M i) v.portOrder
+        v.loopless B.slots term afterKernel) _ _
     exact ⟨eval, before.append after transfer.embedAt (fun _ => Sum.inl),
       covered.reindex (fun _ => Function.Embedding.inl),
       (ports v.degrees_ne_nil).append preparedAfter transfer,
