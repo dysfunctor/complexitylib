@@ -672,11 +672,10 @@ private theorem argDesc_eq_iterate (D : AugDag) (K : DagCache) :
         split_ifs with hm
         · exact argDesc_eq_iterate D K fuel unit k gOff
         · rw [balArgRun_eq]
-          cases hbal : balArgRun fam (K.size op) (K.arity op) (dagBalFuel m) 0 m k gOff with
-          | inl res => rw [argDescStep_inr]; rfl
-          | inr kg =>
-            rcases kg with ⟨k', gOff'⟩
-            exact argDesc_eq_iterate D K fuel op k' gOff'
+          rcases hbal : balArgRun fam (K.size op) (K.arity op) (dagBalFuel m) 0 m k gOff with
+            res | ⟨k', gOff'⟩
+          · rw [argDescStep_inr]; rfl
+          · exact argDesc_eq_iterate D K fuel op k' gOff'
       | propagate count =>
         dsimp only
         split_ifs with h
@@ -2772,10 +2771,7 @@ private theorem balGateRun_ok (n sop : ℕ) (fam : AugFamily) (f bn bf lo len g 
   | inl _ => exact ⟨by simp, by simp, by simp, by simp⟩
   | inr r =>
     rw [hst] at hfin
-    rcases r with ⟨res, ks'⟩
-    cases res with
-    | inl p => exact hfin
-    | inr g' => exact hfin
+    rcases r with ⟨_ | _, _⟩ <;> exact hfin
 
 private theorem gateDescStep_ok (D : AugDag) (K : DagCache) {L U B : ℕ}
     (hU : (encList eAugNode D.nodes).length + 4 ≤ U)
