@@ -100,9 +100,8 @@ private theorem compileCeiling_combine_le
     rw [show C_ceil * A ^ 2 * (W0 + 1) = K_c * ((2 * (2 * (fg + 1)) + 3) * (A ^ 2 * (W0 + 1)))
       from by dsimp only [C_ceil]; ring]
     exact Nat.mul_le_mul_left _ hX
-  refine le_trans (max_le (Nat.mul_le_mul_right X (by unfold K_c; omega)) (max_le ?_ ?_)) htotal
-  · grind
-  · grind
+  refine le_trans (max_le (Nat.mul_le_mul_right X (by unfold K_c; omega)) (max_le ?_ ?_))
+    htotal <;> grind
 
 /-- A counter starting at most at `c` and adding at most `c * b ^ k` at step `k`
 stays within the same geometric bound when `b ≥ 2`. -/
