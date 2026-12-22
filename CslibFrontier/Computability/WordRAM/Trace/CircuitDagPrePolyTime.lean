@@ -832,11 +832,9 @@ theorem PreExecBound.mono {D : AugDag} {K : DagCache} {outSteps cap i s₁ s₂ 
     (h : PreExecBound D K outSteps cap i s₁) (hle : s₁ ≤ s₂) :
     PreExecBound D K outSteps cap i s₂ := fun fuel w wireCap ks hf hfn hwc hw => by
   have h1 := h fuel w wireCap ks hf hfn hwc hw
-  cases hv : D.outPreimagesDesc K D.allGates fuel i w with
-  | none =>
-    rw [hv] at h1; obtain ⟨s, hs, hr⟩ := h1; exact ⟨s, hs.trans hle, hr⟩
-  | some os =>
-    rw [hv] at h1; obtain ⟨hL, s, hs, hr⟩ := h1; exact ⟨hL, s, hs.trans hle, hr⟩
+  rcases hv : D.outPreimagesDesc K D.allGates fuel i w with _ | os <;> rw [hv] at h1
+  · exact h1.imp fun s ⟨hs, hr⟩ => ⟨hs.trans hle, hr⟩
+  · exact ⟨h1.1, h1.2.imp fun s ⟨hs, hr⟩ => ⟨hs.trans hle, hr⟩⟩
 
 /-- Exact agreement of `outPreimagesBounded` with `Dag.outPreimagesDesc` under `PreExecBound`. -/
 theorem outPreimagesBounded_eq {D : AugDag} {K : DagCache} {outSteps cap steps fuel i w : ℕ}
@@ -848,14 +846,10 @@ theorem outPreimagesBounded_eq {D : AugDag} {K : DagCache} {outSteps cap steps f
   dsimp only
   have h := hExec fuel w (preWireCap D K fuel w) [] hi hfn
     (by unfold preWireCap; omega) (by unfold preWireCap; omega)
-  cases hv : D.outPreimagesDesc K D.allGates fuel i w with
-  | none =>
-    rw [hv] at h
-    obtain ⟨_, hs, hrun⟩ := h
+  rcases hv : D.outPreimagesDesc K D.allGates fuel i w with _ | os <;> rw [hv] at h
+  · obtain ⟨_, hs, hrun⟩ := h
     rw [iterate_add_of_fixed _ hrun rfl hs]
-  | some os =>
-    rw [hv] at h
-    obtain ⟨_, _, hs, hrun⟩ := h
+  · obtain ⟨_, _, hs, hrun⟩ := h
     rw [iterate_add_of_fixed _ hrun rfl hs]
 
 private theorem all_le_wireCap_of_outPre {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
@@ -925,14 +919,10 @@ private theorem PreExecBound.tailCall {D : AugDag} {K : DagCache}
     PreCallResult (((D, K), (D.allGates, dagNoSubst D)), (outSteps, cap, wireCap))
       cap budget start ks (D.outPreimagesDesc K D.allGates f c u) := by
   have run := hC f u wireCap ks hc hf hwc hu
-  cases hv : D.outPreimagesDesc K D.allGates f c u with
-  | none =>
-    rw [hv] at run
-    obtain ⟨s, ht, hr⟩ := run
+  rcases hv : D.outPreimagesDesc K D.allGates f c u with _ | os <;> rw [hv] at run
+  · obtain ⟨s, ht, hr⟩ := run
     exact ⟨s + 1, by omega, by rw [Function.iterate_succ_apply, hStep, hr]⟩
-  | some os =>
-    rw [hv] at run
-    obtain ⟨hlen, s, ht, hr⟩ := run
+  · obtain ⟨hlen, s, ht, hr⟩ := run
     exact ⟨hlen, s + 1, by omega, by rw [Function.iterate_succ_apply, hStep, hr]⟩
 
 private theorem PreExecBound.mapAdd {D : AugDag} (hD : D.ChildrenEarlier)
@@ -949,14 +939,10 @@ private theorem PreExecBound.mapAdd {D : AugDag} (hD : D.ChildrenEarlier)
       cap budget (.call (f + 1) i w ks) ks (D.outPreimagesDesc K D.allGates (f + 1) i w) := by
   have run := hC.tailCall hStep hc hf hwc hu le_rfl
   rw [hEq]
-  cases hv : D.outPreimagesDesc K D.allGates f c u with
-  | none =>
-    rw [hv] at run
-    obtain ⟨s, ht, hr⟩ := run
+  rcases hv : D.outPreimagesDesc K D.allGates f c u with _ | os <;> rw [hv] at run
+  · obtain ⟨s, ht, hr⟩ := run
     exact ⟨s, by omega, hr⟩
-  | some os =>
-    rw [hv] at run
-    obtain ⟨hlen, s, ht, hr⟩ := run
+  · obtain ⟨hlen, s, ht, hr⟩ := run
     have hlen' : (os.map (off + ·)).length ≤ cap := by simpa only [List.length_map] using hlen
     refine ⟨hlen', s + 1, by omega, ?_⟩
     rw [Function.iterate_succ_apply', hr]
@@ -1349,25 +1335,18 @@ private theorem preRun_compNext_eval {D : AugDag}
         and_self, ↓reduceIte]
     have hDo := hD' f o wireCap (.compNext f d (acc ++ xs) rest :: ks) hdLt hfN hwc hoCap
     simp only [outPreimagesCollect, List.length_cons, Nat.succ_mul]
-    cases hdv : D.outPreimagesDesc K D.allGates f d o with
-    | none =>
-      rw [hdv] at hDo
-      obtain ⟨s1, hs1, hr1⟩ := hDo
+    rcases hdv : D.outPreimagesDesc K D.allGates f d o with _ | xs1 <;> rw [hdv] at hDo
+    · obtain ⟨s1, hs1, hr1⟩ := hDo
       exact ⟨s1, by omega, by rw [Function.iterate_succ_apply, hStep1, hr1]⟩
-    | some xs1 =>
-      rw [hdv] at hDo
-      obtain ⟨hxs1L, s1, hs1, hr1⟩ := hDo
+    · obtain ⟨hxs1L, s1, hs1, hr1⟩ := hDo
       have hRest := ih (acc ++ xs) xs1 ks
         (fun o' ho' => hremCap o' (List.mem_cons_of_mem _ ho')) (by omega) hxs1L
-      cases hrv : outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) rest with
-      | none =>
-        rw [hrv] at hRest
-        obtain ⟨s2, hs2, hr2⟩ := hRest
+      rcases hrv : outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) rest with
+          _ | ys <;> rw [hrv] at hRest
+      · obtain ⟨s2, hs2, hr2⟩ := hRest
         exact ⟨s2 + 1 + s1, by omega, by
           rw [Function.iterate_succ_apply, Function.iterate_add_apply, hStep1, hr1, hr2]⟩
-      | some ys =>
-        rw [hrv] at hRest
-        intro hlen hall
+      · intro hlen hall
         rw [← List.append_assoc (acc ++ xs) xs1 ys] at hlen hall ⊢
         obtain ⟨s2, hs2, hr2⟩ := hRest hlen hall
         exact ⟨s2 + 1 + s1, by omega, by
@@ -1425,14 +1404,10 @@ theorem preExecBound_comp {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBou
             simp only [Dag.outPreimagesDesc, hx, h1, hAGf, Bool.false_eq_true, ↓reduceIte]
             rfl
           rw [hEq]
-          cases hcv : D.outPreimagesDesc K D.allGates f c w with
-          | none =>
-            rw [hcv] at hC'
-            obtain ⟨s1, hs1, hr1⟩ := hC'
+          rcases hcv : D.outPreimagesDesc K D.allGates f c w with _ | os <;> rw [hcv] at hC'
+          · obtain ⟨s1, hs1, hr1⟩ := hC'
             exact ⟨s1 + 1, by omega, by rw [Function.iterate_succ_apply, hStep1, hr1]⟩
-          | some os =>
-            rw [hcv] at hC'
-            obtain ⟨_, s1, hs1, hr1⟩ := hC'
+          · obtain ⟨_, s1, hs1, hr1⟩ := hC'
             have hosBc : os.length ≤ Bc := hLenC f w os (by omega) (by omega) hcv
             have hosCap : ∀ o ∈ os, o + f * K.outputs.foldl max 0 ≤ wireCap := fun o ho => by
               have hlt := ((D.outPreimagesDesc_spec hD hB hK f c (by omega) w os hcv o).1 ho).1
