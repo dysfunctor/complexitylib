@@ -18,8 +18,8 @@ This module proves bounds for `Dag.outPreimagesDesc`, `Dag.argPrevPredDesc` and
 `Dag.argPrevDesc` through the sorting, routing, broadcast and trace-checking builders.
 
 * Comparators and switches have distinct gate outputs and read every input wire.
-* `buildSortTraceAux_argPrevPred` bounds the search budget by counting the comparator
-  leaves that can intersect the support outside a contiguous interval of hits.
+* A sorting stage bounds the search budget by counting the comparator leaves that can
+  intersect the support outside a contiguous interval of hits.
 * `HitSearch` combines this guarantee with the gate-output invariant. Composition passes
   search through a right child whose outputs are all gates. The same argument covers
   bitonic sort, routing and trace checks without inspecting their gates again.
@@ -2352,40 +2352,6 @@ private theorem buildSortTraceAux_sortSearch {D : AugDag} (hD : D.ChildrenEarlie
     rw [hneq] at hparx
     simpa only [← hpow] using
       SortSearch.parallel hD hr (Nat.two_pow_pos d') hparx arity hTsPos hFsPos hSearchT hSearchF
-
-/-- For each sort direction, bound the search on the whole tree, on a full range
-with guaranteed hits, and on a truncated range with the same hits. -/
-theorem buildSortTraceAux_argPrevPred {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) {k r cmpT cmpF : ℕ} {key : Fin k → Fin r} (hr : 0 < r)
-    (hcmpT : D.nodes[cmpT]? = some (.leaf (r + r) (comparator key true).code))
-    (hcmpF : D.nodes[cmpF]? = some (.leaf (r + r) (comparator key false).code)) :
-    ∀ d' (st : DagState), (DagState.buildSortTraceAux r cmpT cmpF (d' + 1) st).1.InDag D →
-      ∀ (b : Bool),
-        let roots := sortTraceRoots (DagState.buildSortTraceAux r cmpT cmpF (d' + 1) st)
-        let idx := if b then roots.1 else roots.2
-        0 < K.arity idx ∧
-        (∀ fl bg stps tgt lo hi lim, idx < fl → fl ≤ D.nodes.length →
-          leafOverlapCount r lo hi 0 (2 ^ d') - 1 ≤ bg →
-          D.argPrevPredDesc K D.allGates D.nodes.length fl bg idx stps tgt lo hi lim ≠ .unknown) ∧
-        (∀ fl bg stps tgt lo hi lim qHitLo qHitHi, idx < fl → fl ≤ D.nodes.length →
-          qHitLo < qHitHi → qHitHi ≤ 2 ^ d' → K.arity idx ≤ lim →
-          (∀ q, qHitLo ≤ q → q < qHitHi →
-            ∃ u, 2 * q * r ≤ u ∧ u < (2 * q + 2) * r ∧ lo ≤ u ∧ u < hi ∧
-              D.evalPred K D.nodes.length stps tgt u = true) →
-          leafOverlapCount r lo hi qHitHi (2 ^ d') ≤ bg →
-          ∃ j, D.argPrevPredDesc K D.allGates D.nodes.length fl bg idx stps tgt lo hi lim =
-            .hit j) ∧
-        (∀ fl bg stps tgt lo hi lim qHitLo qHitHi, idx < fl → fl ≤ D.nodes.length →
-          qHitLo < qHitHi → qHitHi ≤ 2 ^ d' →
-          (∀ q, qHitLo ≤ q → q < qHitHi →
-            ∃ u, 2 * q * r ≤ u ∧ u < (2 * q + 2) * r ∧ lo ≤ u ∧ u < hi ∧
-              D.evalPred K D.nodes.length stps tgt u = true) →
-          max 1 (max (leafOverlapCount r lo hi 0 qHitLo)
-            (leafOverlapCount r lo hi qHitHi (2 ^ d'))) ≤ bg →
-          D.argPrevPredDesc K D.allGates D.nodes.length fl bg idx stps tgt lo hi lim ≠ .unknown) :=
-  fun d' st hIn b =>
-    let ⟨hPos, hS⟩ := buildSortTraceAux_sortSearch hD hB hK hr hcmpT hcmpF d' st hIn b
-    ⟨hPos, hS.unrestricted, hS.full, hS.truncated⟩
 
 /-- A sorting stage produces gates and its predecessor search succeeds whenever
 the budget covers the leaves outside a contiguous interval of hits. -/

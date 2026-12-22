@@ -502,20 +502,6 @@ theorem decide_eq_binary_polyTime {a b : γ → ℕ}
     ComputableInPolyTime (fun x => decide (a x = b x)) encIn encBool :=
   (ha.beq hb).of_enc_eq fun x => by congr 1
 
-/-- Pair-uncurried `mapWithInput`. -/
-theorem mapPair {xs : γ → List α} {f : γ × α → β}
-    (hxs : ComputableInPolyTime xs encIn (encList encA))
-    (hf : ComputableInPolyTime f (encProd encIn encA) encB) :
-    ComputableInPolyTime (fun x => (xs x).map fun a => f (x, a)) encIn (encList encB) :=
-  mapWithInput hxs hf
-
-/-- Pair-uncurried `flatMapWithInput`. -/
-theorem flatMapPair {xs : γ → List α} {f : γ × α → List β}
-    (hxs : ComputableInPolyTime xs encIn (encList encA))
-    (hf : ComputableInPolyTime f (encProd encIn encA) (encList encB)) :
-    ComputableInPolyTime (fun x => (xs x).flatMap fun a => f (x, a)) encIn (encList encB) :=
-  flatMapWithInput hxs hf
-
 /-- Pair-uncurried `filterWithInput`. -/
 theorem filterPair {xs : γ → List α} {p : γ × α → Bool}
     (hxs : ComputableInPolyTime xs encIn (encList encA))

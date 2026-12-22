@@ -237,9 +237,6 @@ abbrev rDraw (rAdm rCartier : ℕ) : Fin (totalRegs rAdm rCartier) :=
 @[local simp] private theorem rTopHdr_val (rAdm rCartier : ℕ) :
     (rTopHdr rAdm rCartier).val = 61 := rfl
 @[local simp] private theorem rTmp_val (rAdm rCartier : ℕ) : (rTmp rAdm rCartier).val = 62 := rfl
-@[local simp] private theorem rZero_val (rAdm rCartier : ℕ) : (rZero rAdm rCartier).val = 63 := rfl
-@[local simp] private theorem rPtr_val (rAdm rCartier : ℕ) : (rPtr rAdm rCartier).val = 64 := rfl
-@[local simp] private theorem rDraw_val (rAdm rCartier : ℕ) : (rDraw rAdm rCartier).val = 65 := rfl
 @[local simp] private theorem bankGuess_val (rAdm rCartier : ℕ) (j : Fin 8) :
     (bankGuess rAdm rCartier j).val = 66 + j.val := by
   simp [bankGuess, callerReg]; omega

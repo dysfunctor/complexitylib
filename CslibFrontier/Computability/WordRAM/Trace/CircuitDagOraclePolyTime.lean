@@ -1121,12 +1121,6 @@ private theorem tsNotAnyInRange_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (decide_and_polyTime (binary_le' (hlo.comp (fst _ _)) (snd _ _))
       (binary_lt' (snd _ _) (binary_add' (hlo.comp (fst _ _)) (hlen.comp (fst _ _))))))
 
-@[local fun_prop]
-private theorem binary_le_unary_polyTime {γ : Type} {encIn : γ ↪ List Bool} {a b : γ → ℕ}
-    (ha : ComputableInPolyTime a encIn encNat) (hb : ComputableInPolyTime b encIn encUnary) :
-    ComputableInPolyTime (fun x => decide (a x ≤ b x)) encIn encBool :=
-  binary_le' ha (unary_to_binary.comp hb)
-
 private abbrev encArgCall :=
   encProd eArgPrevPar (encProd encUnary (encProd encUnary (encProd encUnary
     (encProd encNat (encProd encNat (encList eArgPrevCont))))))

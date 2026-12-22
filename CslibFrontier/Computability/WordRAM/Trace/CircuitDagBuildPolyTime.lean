@@ -1409,12 +1409,6 @@ private theorem list_getD_const_polyTime {α : Type} {encA : α ↪ List Bool}
   listGetDWithInput hl hi d
 
 @[local fun_prop]
-private theorem code_gates_len_polyTime {cd : γ → RawCode}
-    (hcd : ComputableInPolyTime cd encIn encCode) :
-    ComputableInPolyTime (fun x => (cd x).1.length) encIn encNat :=
-  unary_to_binary.comp ((length_list encGate).comp (fst' hcd))
-
-@[local fun_prop]
 private theorem code_outs_len_polyTime {cd : γ → RawCode}
     (hcd : ComputableInPolyTime cd encIn encCode) :
     ComputableInPolyTime (fun x => (cd x).2.length) encIn encNat :=

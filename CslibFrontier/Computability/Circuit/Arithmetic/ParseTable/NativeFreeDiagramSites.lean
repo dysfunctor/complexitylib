@@ -245,28 +245,6 @@ def augFreeSiteCount (r W n t pc Csize : ℕ) : ℕ :=
 theorem writerTicks_pos (W n t : ℕ) : 1 ≤ writerTicks W n t := by
   unfold writerTicks; omega
 
-/-- Characterization of free input indices of `augmentedExteriorSpec`. -/
-theorem augExterior_input_none_iff {r : ℕ} (w n t : ℕ) (s : Registers r)
-    (x : Fin ((clockWidth (rowWidth r (busWidth r (w + 1) s.pc t)) ((w + 1) + 1) t +
-      clockWidth (rowWidth 40 (busWidth 40 (w + 1) 0 (writerTicks (w + 1) n t))) ((w + 1) + 1)
-        (writerTicks (w + 1) n t)) + StreamPipeline.bitCount (w + 1) n t)) :
-    (augmentedExteriorSpec w n t s).input x = none ↔
-      (∃ i, x = Fin.castAdd _ (Fin.castAdd _ i) ∧
-        clockInputPins ((w + 1) + 1) t (initialRow (busWidth r (w + 1) s.pc t) s) i = none) ∨
-      (∃ i, x = Fin.castAdd _ (Fin.natAdd _ i) ∧
-        clockInputPins ((w + 1) + 1) (writerTicks (w + 1) n t)
-          (initialRow (busWidth 40 (w + 1) 0 (writerTicks (w + 1) n t))
-            (writerInitial r (w + 1) n t)) i = none) ∨
-      (∃ i, x = Fin.natAdd _ i) := by
-  unfold augmentedExteriorSpec; dsimp only
-  refine ⟨Fin.addCases (Fin.addCases (fun i h => Or.inl ⟨i, rfl, by simpa using h⟩)
-      (fun i h => Or.inr (Or.inl ⟨i, rfl, by simpa using h⟩)))
-      (fun i _ => Or.inr (Or.inr ⟨i, rfl⟩)) x, ?_⟩
-  rintro (⟨i, rfl, h⟩ | ⟨i, rfl, h⟩ | ⟨i, rfl⟩)
-  · rwa [Fin.append_left, Fin.append_left]
-  · rwa [Fin.append_left, Fin.append_right]
-  · rw [Fin.append_right]
-
 /-- Characterization of free output indices of `augmentedExteriorSpec`. -/
 theorem augExterior_output_none_iff {r : ℕ} (w n t : ℕ) (s : Registers r)
     (y : Fin ((((t * ((r + 2) * 1) + t * outputWidth (w + 1) + 1) +

@@ -327,18 +327,6 @@ theorem locateBlock_memberSizeSum_polyTime {γ : Type} {encIn : γ ↪ List Bool
     (augFamily_sizeSum_polyTime (fst eAugFamily encNat) (snd eAugFamily encNat))
 
 @[local fun_prop]
-private theorem dagSubstWire_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {n : γ → ℕ} {v : γ → ℕ ⊕ Bool}
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hv : ComputableInPolyTime v encIn (encSum encNat encBool)) :
-    ComputableInPolyTime (fun x => dagSubstWire (n x) (v x)) encIn encNat := by
-  have h := sumElimPair hv (snd encIn encNat)
-    ((snd encIn encBool).ite (binary_add' (hn.comp (fst encIn encBool)) (const 1))
-      (hn.comp (fst encIn encBool)))
-  exact h.of_enc_eq fun x => by
-    unfold dagSubstWire; cases v x with | inl p => rfl | inr b => cases b <;> rfl
-
-@[local fun_prop]
 private theorem option_map_shiftCodeWire_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {o : γ → Option ℕ} {n off : γ → ℕ}
     (ho : ComputableInPolyTime o encIn (encOption encNat))

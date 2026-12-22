@@ -221,14 +221,6 @@ theorem nondeg_compactLookupSubstExprRaw (w ticks progLen : ℕ)
   · simp [hk, SubstExpr.Nondeg]
   · simp [hk, SubstExpr.Nondeg, WireExpr.Nondeg]; omega
 
-theorem compactLookupSubstExprRaw_ofFamilies (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w k ticks : ℕ)
-    (p : List (Instruction .exact r)) :
-    let L := ClockLeaves.ofFamilies emit addr sel cmp family alu w k p
-    compactLookupSubstExprRaw w ticks L.progLen L.opcodes L.argsA L.argsB L.argsC =
-      compactLookupSubstExpr w ticks p := rfl
-
 namespace DagState
 
 local syntax "chain_ext" "[" term,+ "]" : term

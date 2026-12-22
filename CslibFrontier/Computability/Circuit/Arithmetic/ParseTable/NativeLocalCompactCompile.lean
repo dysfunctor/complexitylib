@@ -121,14 +121,6 @@ theorem Bundle.leafAt_rekey_zero (p : List ℕ) :
     (Bundle.rekey key decode order' inner).data.leafAt (0 :: p) = inner.data.leafAt p :=
   rfl
 
-theorem Bundle.leafAt_rekey_nil :
-    (Bundle.rekey key decode order' inner).data.leafAt [] = none :=
-  rfl
-
-theorem Bundle.leafAt_rekey_succ (i : ℕ) (p : List ℕ) :
-    (Bundle.rekey key decode order' inner).data.leafAt ((i + 1) :: p) = none :=
-  rfl
-
 -- Looking up a rekeyed single leaf can return only the original leaf.
 private theorem Bundle.leafAt_rekey_leaf {p : List ℕ} {ℓ : LocalData}
     (h : (Bundle.rekey key decode order' inner).data.leafAt p = some ℓ)

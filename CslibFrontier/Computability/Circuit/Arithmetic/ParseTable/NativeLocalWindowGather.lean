@@ -70,14 +70,6 @@ theorem extend_natAdd_apply {k m : ℕ} (y : Data m) (x : Data (k + m)) (i : Fin
     (y.extend (Fin.natAdd k) x).regs (Fin.natAdd k i) = y.regs i :=
   Data.extend_regs_of_eq (Fin.natAdd_injective m k) y x i _ rfl
 
-theorem extend_castLE_apply {m n : ℕ} (h : m ≤ n) (y : Data m) (x : Data n) (i : Fin m) :
-    (y.extend (Fin.castLE h) x).regs (Fin.castLE h i) = y.regs i :=
-  Data.extend_regs_of_eq (Fin.castLE_injective h) y x i _ rfl
-
-theorem extend_castLE_ge {m n : ℕ} (h : m ≤ n) (y : Data m) (x : Data n) (j : Fin n)
-    (hj : m ≤ j.val) : (y.extend (Fin.castLE h) x).regs j = x.regs j :=
-  Data.extend_castLE_regs_of_le y x j hj
-
 /-- Convenience wrapper for `CopyBits.exec_dst` producing `MemBits`. -/
 theorem copyBits_exec_bits {w : ℕ} (src0 dst0 : ℕ) (bits : List Bool) (x : Data 6)
     (hSrc : x.regs CopyBits.src = src0) (hDst : x.regs CopyBits.dst = dst0)

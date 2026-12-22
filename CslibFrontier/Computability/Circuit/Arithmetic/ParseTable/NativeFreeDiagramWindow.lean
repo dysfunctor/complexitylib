@@ -1094,14 +1094,6 @@ private theorem packedEndpoint_polyTime {n head raw : γ → ℕ}
   fun_prop
 
 @[local fun_prop]
-private theorem counterSpan_polyTime {m s n : γ → ℕ}
-    (hm : ComputableInPolyTime m encIn encNat) (hs : ComputableInPolyTime s encIn encNat)
-    (hn : ComputableInPolyTime n encIn encNat) :
-    ComputableInPolyTime (fun x => counterSpan (m x) (s x) (n x)) encIn encNat := by
-  unfold counterSpan
-  fun_prop
-
-@[local fun_prop]
 private theorem natListGetD_polyTime {l : γ → List ℕ} {idx : γ → ℕ}
     (hl : ComputableInPolyTime l encIn (encList encNat))
     (hidx : ComputableInPolyTime idx encIn encNat) :
