@@ -78,43 +78,27 @@ private theorem boundary_not_pair {n o : ℕ} (C : Circuit signature n o)
   have ho := (circuitConsumerMemory_pair C G (consumerOrder C) rest i).2
   change upstream G m (m (G.useBase + 2 * i.val)) i.val % 3 = 2 at hu
   change m (G.useBase + 2 * i.val + 1) = circuitOwner C (consumerOrder C i) at ho
-  have hi : c.1.val < G.wireCount := by
+  have hW : G.wireCount = n + C.size + o := rfl
+  have hc : c.2.val = 0 ∧ c.1.val < n ∨
+      c.2.val = 1 ∧ n + C.size ≤ c.1.val ∧ c.1.val < n + C.size + o := by
     rcases q with q | q
-    · have hq := q.isLt
-      change q.val < n + C.size + o
-      omega
-    · have hq := q.isLt
-      change n + C.size + q.val < n + C.size + o
-      omega
-  have hf := c.2.isLt
+    · exact .inl ⟨rfl, q.isLt⟩
+    · exact .inr ⟨rfl, Nat.le_add_right .., Nat.add_lt_add_left q.isLt _⟩
   fin_cases j
   · change upstream G m (m (G.useBase + 2 * i.val)) i.val ≠ 3 * c.1.val + c.2.val
-    rcases q with q | q
-    · change _ ≠ 3 * q.val
-      omega
-    · change _ ≠ 3 * (n + C.size + q.val) + 1
-      omega
+    omega
   · change 3 * (G.wireCount + i.val) ≠ 3 * c.1.val + c.2.val
     omega
   · change 3 * (G.wireCount + i.val) + 1 ≠ 3 * c.1.val + c.2.val
     omega
   · change m (G.useBase + 2 * i.val + 1) ≠ 3 * c.1.val + c.2.val
     rw [ho]
-    rcases he : consumerOrder C i with ⟨g, a⟩ | z
-    · have hg := g.isLt
-      have ha := a.isLt.trans_le (arity_le_two (C.program.lines g).op)
-      rcases q with q | q
-      · have hq := q.isLt
-        change 3 * (n + g.val) + a.val ≠ 3 * q.val
-        omega
-      · change 3 * (n + g.val) + a.val ≠ 3 * (n + C.size + q.val) + 1
-        omega
-    · rcases q with q | q
-      · have hq := q.isLt
-        change 3 * (n + C.size + z.val) ≠ 3 * q.val
-        omega
-      · change 3 * (n + C.size + z.val) ≠ 3 * (n + C.size + q.val) + 1
-        omega
+    obtain ⟨g, a⟩ | z := consumerOrder C i
+    · have := a.isLt.trans_le (arity_le_two (C.program.lines g).op)
+      change 3 * (n + g.val) + a.val ≠ _
+      omega
+    · change 3 * (n + C.size + z.val) ≠ _
+      omega
 
 /-- None of the designated exterior ports is an endpoint of an internal pair emitted by
 the compiler. Thus exterior input, witness and stream values can be set independently. -/
@@ -126,10 +110,8 @@ theorem checkerBoundary_not_linked {n o : ℕ} (C : Circuit signature n o)
       Set.range (writtenCheckerDiagram C checker processor src width R hn hh
         description).endpoint := by
   rintro ⟨u, hu⟩
-  unfold writtenCheckerDiagram at hu
+  unfold writtenCheckerDiagram checkerBoundary at hu
   dsimp only [LinkerWords.packedDiagram, Function.Embedding.trans_apply] at hu
-  unfold checkerBoundary at hu
-  dsimp only [Function.Embedding.trans_apply] at hu
   apply (packedIncidenceSlot checker width _ hn hh).injective at hu
   have hr := congrArg (fun v => 3 * v.1.val + v.2.val) hu
   simp only [Equiv.toEmbedding_apply, rawCoordinates_val] at hr
