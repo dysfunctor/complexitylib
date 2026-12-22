@@ -107,10 +107,8 @@ theorem eval_attachWriter_verdict {x y o c u w n d base : ℕ} (original : Circu
   intro dst
   rw [attachWriter, Circuit.eval_comp, Circuit.eval_append,
     show Fin.last ((o + (c + u * outputWidth (w + 1))) + n) = Fin.natAdd _ 0 from rfl,
-    Fin.append_right, Circuit.eval_comp, Circuit.eval_wiring, eval_clockOutputs, eval_writerInputs]
-  have h := eval_augmentedWriterCheck advice dst src (original.eval interpretation xs ∘ source)
-    (writer.eval interpretation ys ∘ probePins c u (w + 1)) bs
-  rw [h]
+    Fin.append_right, Circuit.eval_comp, Circuit.eval_wiring, eval_clockOutputs, eval_writerInputs,
+    eval_augmentedWriterCheck]
   have hprobes :
       Probe.readProbe ((w + 1) + 1) (w + 1) ∘
         BitString.block (writer.eval interpretation ys ∘ probePins c u (w + 1)) =
