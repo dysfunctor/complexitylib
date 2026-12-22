@@ -83,9 +83,6 @@ private theorem apply_column {h low k w : ℕ} (v : Position h)
   have term : L.terminal = terminalAddress h low k w := by
     simp only [L, SortedMemoryGeometry.layout, Chronological.physical, RelayScan.physical,
       Bool.toNat_false, Nat.zero_mul, Nat.add_zero, terminalAddress]
-  have _basics : L.origin = 2 ^ low * v.2.val ∧
-      L.stride = tickWidth 115 k w + memoryWidth h low w ∧ L.start = L.terminal ∧
-      L.first = 0 ∧ L.stop = 2 ^ (h + low) := ⟨rfl, rfl, rfl, rfl, rfl⟩
   have loadedReg : loaded.regs (j.castAdd 89) =
       (BucketLaunch.pair (⟨![0, 2 ^ low, 1, 1], mem⟩ : Data 4)
         (SortedMemoryBucket.stepInitial L h low 115 k w 0 mem)).regs j := by
@@ -129,9 +126,7 @@ private theorem retainedSortedWord {h w : ℕ} (t k low : ℕ) (v : Position h)
   intro L
   simp only [retainedBucketHead, NativeWeightedBucket.initialWith, BucketLaunch.pair,
     Fin.addCases_right, Fin.addCases_left]
-  rw [show (SortedMemoryBucket.initial L h low 115 k w mem ⟨fun _ => 0, mem⟩).regs =
-    (SortedMemoryBucket.initial L h low 115 k w (fun _ => 0)
-      ⟨fun _ => 0, fun _ => 0⟩).regs by rfl]
+  rfl
 
 /-- The sorted and chronological passes use the same incoming carry on a
 positive lane. The sorted pass places zero in the unused edge cell at lane zero. -/
