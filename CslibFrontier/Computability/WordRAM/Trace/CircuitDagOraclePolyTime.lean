@@ -877,7 +877,6 @@ private theorem argPrevStep_call_exact {D : AugDag} (hD : D.ChildrenEarlier) (hB
                   (steps := [.out c none]) hD hB hK (fun j hj => (hAll j hj).1) rfl (by omega)
                   (Or.inr hd) (by intro s hs; rw [List.mem_singleton] at hs; subst hs; exact hcLtD)]
                   at step
-                dsimp only
                 cases hpd : D.argPrevPredDesc K D.allGates D.nodes.length f 4 d [.out c none] w
                     (D.outSupportDesc K f c w).1 (D.outSupportDesc K f c w).2 (k - Ac) <;>
                   rw [hpd] at step <;> first
@@ -1126,7 +1125,6 @@ private theorem argPrevStep_call_polyTime :
       argPrevStep p.1 (.call f r i w k ks))
       encArgCall eArgPrevState := by
   unfold argPrevStep encArgCall eArgPrevPar
-  dsimp only [Function.comp_apply]
   unfold_matches
   repeat' (first
     | apply outPreimagesBounded_polyTime | apply nat_cases_unary_polyTime
@@ -1159,7 +1157,6 @@ private theorem argPrevStep_balCall_polyTime :
       argPrevStep p.1 (.balCall bn f bf r lo len w k ts ks))
       encArgBal eArgPrevState := by
   unfold argPrevStep encArgBal eArgPrevPar
-  dsimp only [Function.comp_apply]
   unfold_matches
   repeat' (first
     | apply dagBalOutputs_polyTime | apply dagBalSize_polyTime | apply dagBalArity_polyTime
@@ -1183,7 +1180,6 @@ private theorem argPrevStep_ret_polyTime :
       argPrevStep p.1 (.ret val rem ks))
       encArgRet eArgPrevState := by
   unfold argPrevStep encArgRet eArgPrevPar
-  dsimp only [Function.comp_apply]
   unfold_matches
   repeat' (first
     | poly_cases eArgPrevCont_elim_polyTime | apply resume_polyTime
