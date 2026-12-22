@@ -367,24 +367,10 @@ private theorem append_reassoc4 {α : Type} (f : Fin 195 → α) (g : Fin 2 → 
     (h : Fin 30 → α) (l : Fin 40 → α) :
     Fin.append f (Fin.append (Fin.append g h) l) =
       Fin.append (Fin.append (Fin.append f g) h) l := by
+  rw [Fin.append_assoc (Fin.append f g), Fin.append_assoc f g, Fin.append_assoc g h]
   funext i
-  refine Fin.addCases (m := 195) (n := 72) (fun j => ?_) (fun j => ?_) i
-  · rw [Fin.append_left, show Fin.castAdd 72 j = Fin.castAdd 40 (Fin.castAdd 30 (Fin.castAdd 2 j))
-      from Fin.ext rfl]
-    simp only [Fin.append_left]
-  · refine Fin.addCases (m := 32) (n := 40) (fun x => ?_) (fun x => ?_) j
-    · refine Fin.addCases (m := 2) (n := 30) (fun q => ?_) (fun q => ?_) x
-      · rw [Fin.append_right, Fin.append_left, Fin.append_left,
-          show Fin.natAdd 195 (Fin.castAdd 40 (Fin.castAdd 30 q)) =
-            Fin.castAdd 40 (Fin.castAdd 30 (Fin.natAdd 195 q)) from Fin.ext rfl]
-        simp only [Fin.append_left, Fin.append_right]
-      · rw [Fin.append_right, Fin.append_left, Fin.append_right,
-          show Fin.natAdd 195 (Fin.castAdd 40 (Fin.natAdd 2 q)) =
-            Fin.castAdd 40 (Fin.natAdd 197 q) from Fin.ext (by dsimp; omega)]
-        simp only [Fin.append_left, Fin.append_right]
-    · rw [Fin.append_right, Fin.append_right,
-        show Fin.natAdd 195 (Fin.natAdd 32 x) = Fin.natAdd 227 x from Fin.ext (by dsimp; omega),
-        Fin.append_right]
+  simp only [Function.comp_apply, Fin.cast_cast]
+  congr 1
 
 /-- The 267-word template includes the exact 195-word shared geometry and the original
 column-specific comparison and reader banks. -/
