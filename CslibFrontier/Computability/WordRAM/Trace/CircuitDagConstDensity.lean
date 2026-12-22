@@ -887,8 +887,7 @@ theorem argPrevOk_balanced_one {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCac
       have hcostLe : balBudget n w (countIn ts 0 m) (dagBalFuel m) Cop ≤
           max 1 (3 * B) * (dagBalFuel m + 1) * (2 * Cop + 2) := by
         unfold balBudget balCost; split_ifs
-        · simpa only [Nat.one_mul, Nat.mul_assoc] using
-            Nat.mul_le_mul_right ((dagBalFuel m + 1) * (2 * Cop + 2)) (le_max_left 1 (3 * B))
+        · simp_all
         · exact Nat.mul_le_mul
             (Nat.mul_le_mul (le_max_left 1 (3 * B)) (show 1 ≤ dagBalFuel m + 1 by omega))
             (show 1 ≤ 2 * Cop + 2 by omega)
@@ -1058,8 +1057,7 @@ theorem comparator_props {k r : ℕ} (key : Fin k → Fin r) (ascending : Bool) 
       · simp [show 1 < 2 + (r + r) by omega]
       · simp only [show v + 2 ≠ 0 by omega, show v + 2 ≠ 1 by omega, ↓reduceIte]
         split_ifs with hlt
-        · rw [List.getElem?_append_right (by simp)]
-          simp [List.getElem?_range (show v < r + r by omega)]
+        · simp_all
         · rfl
     have hswAll := switch_allGates r
     set top := Circuit.appendCode (2 + (r + r))
