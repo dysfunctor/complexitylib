@@ -243,26 +243,12 @@ theorem load_exec {m s r k w i prev state pc dest writeback : ℕ} (source : Fin
         (BucketLaunch.pair x (initial r k w 0 0 0 0 0 i x.mem)) y 6 ∧
       y.mem = x.mem ∧ y.comap (Fin.castAdd 30) = x ∧
       y.comap (Fin.natAdd s) = initial r k w prev state pc dest writeback i x.mem := by
-  let a := BucketLaunch.pair x (initial r k w 0 0 0 0 0 i x.mem)
-  have inj : (right : Fin 30 → Fin (s + 30)).Injective := Fin.natAdd_injective _ _
   have hArg : argumentRegister.Injective := by
     change ∀ (x y : Fin 5), argumentRegister x = argumentRegister y → x = y
     decide
-  obtain ⟨y, hy, hMem, hyRead, hyFrame⟩ := copyBank_exec (B := .exact)
-    (left ∘ source) (right ∘ argumentRegister) (right pcWord) (inj.comp hArg)
-    (fun i j => Fin.castAdd_ne_natAdd (source i) (argumentRegister j)) m a
-  refine ⟨y, hy, hMem, Data.ext (funext fun j => ?_) hMem, Data.ext (funext fun j => ?_) hMem⟩
-  · rw [Data.comap_regs, hyFrame _ (fun i => (Fin.castAdd_ne_natAdd j (argumentRegister i)).symm)]
-    simp only [a, BucketLaunch.pair, Fin.addCases_left]
-  · by_cases h : ∃ i, argumentRegister i = j
-    · obtain ⟨i, rfl⟩ := h
-      change y.regs ((right ∘ argumentRegister) i) = _
-      rw [hyRead, Function.comp_apply, initial_argument]
-      simpa only [a, BucketLaunch.pair, Fin.addCases_left] using hInput i
-    · have hn (i : Fin 5) : argumentRegister i ≠ j := fun he => h ⟨i, he⟩
-      rw [Data.comap_regs, hyFrame _ (fun i he => hn i (inj he))]
-      simpa only [a, BucketLaunch.pair, Fin.addCases_right] using
-        (initial_frame r k w prev state pc dest writeback i x.mem j hn).symm
+  exact BucketLaunch.copy_exec pcWord hArg rfl
+    (fun j => (initial_argument r k w prev state pc dest writeback i x.mem j).trans (hInput j).symm)
+    (initial_frame r k w prev state pc dest writeback i x.mem)
 
 /-- Prepare a column's input register bank and run its physical predecessor read. -/
 def read {s : ℕ} (source : Fin 5 → Fin s) : Code .exact (s + 30) :=

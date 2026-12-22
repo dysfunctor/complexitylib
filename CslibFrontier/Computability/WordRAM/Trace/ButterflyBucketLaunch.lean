@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketLiterals
+public import CslibFrontier.Computability.WordRAM.RegisterCopy
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -64,6 +65,29 @@ theorem seq_exec {w r s T U : ℕ} {p : Code .exact r} {q : Code .exact s}
   rw [← hz]
   exact (((comap_pair_left x₁ x₂).symm ▸ h₁).rename (Fin.castAdd_injective r s)).seq
     ((hu.symm ▸ h₂).rename (Fin.natAdd_injective s r))
+
+/-- Copying caller registers into the right bank of a pair keeps the caller bank and memory. The
+right bank becomes `z` when `z` holds the copies and agrees with the template `t` elsewhere. -/
+theorem copy_exec {m s r k : ℕ} {src : Fin k → Fin s} {dst : Fin k → Fin r} (idle : Fin r)
+    (hd : dst.Injective) {x : Data s} {t z : Data r} (hm : z.mem = x.mem)
+    (hz : ∀ i, z.regs (dst i) = x.regs (src i))
+    (ht : ∀ j, (∀ i, dst i ≠ j) → z.regs j = t.regs j) :
+    ∃ y, ExecWithin m (copyBank (B := .exact) (Fin.castAdd r ∘ src) (Fin.natAdd s ∘ dst)
+        (Fin.natAdd s idle)) (pair x t) y (k + 1) ∧
+      y.mem = x.mem ∧ y.comap (Fin.castAdd r) = x ∧ y.comap (Fin.natAdd s) = z := by
+  have inj : (right s : Fin r → Fin (s + r)).Injective := Fin.natAdd_injective r s
+  obtain ⟨y, hy, hym, hRead, hFrame⟩ := copyBank_exec (B := .exact) _ _ (Fin.natAdd s idle)
+    (inj.comp hd) (fun i j => Fin.castAdd_ne_natAdd (src i) (dst j)) m (pair x t)
+  refine ⟨y, hy, hym, Data.ext (funext fun j => ?_) hym,
+    Data.ext (funext fun j => ?_) (hym.trans hm.symm)⟩
+  · rw [Data.comap_regs, hFrame _ fun i => (Fin.castAdd_ne_natAdd j (dst i)).symm]
+    simp only [pair, Fin.addCases_left]
+  · by_cases h : ∃ i, dst i = j
+    · obtain ⟨i, rfl⟩ := h
+      rw [Data.comap_regs, hz]
+      exact (hRead i).trans (by simp only [pair, Fin.addCases_left])
+    · rw [Data.comap_regs, hFrame _ fun i he => h ⟨i, inj he⟩, ht j fun i he => h ⟨i, he⟩]
+      simp only [pair, Fin.addCases_right]
 
 private def mulVerdict {r s : ℕ} (a : Fin r) (b : Fin s) : Code .exact (r + s) :=
   .op (.exactBin .mul (right r b) (left s a) (right r b))

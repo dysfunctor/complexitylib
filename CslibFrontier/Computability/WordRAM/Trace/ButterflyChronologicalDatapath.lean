@@ -167,39 +167,14 @@ theorem exec {m s w : ℕ} (source : Fin 11 → Fin s) (x : Data s)
     ∃ y, ExecWithin m (code source) (BucketLaunch.pair x (template w x.mem)) y 15 ∧
       y.comap (Fin.castAdd 51) = x ∧
       y.comap (Fin.natAdd s) = initial w state ret f a b c slot x.mem := by
-  let begin := BucketLaunch.pair x (template w x.mem)
-  let src := Fin.castAdd 51 ∘ source ∘ argument
-  let dst := Fin.natAdd s ∘ destination
   have hdest : destination.Injective := by
     change ∀ (i j : Fin 14), destination i = destination j → i = j
     decide
-  have shift : (Fin.natAdd s : Fin 51 → Fin (s + 51)).Injective :=
-    Fin.natAdd_injective _ _
-  have hi : dst.Injective := shift.comp hdest
-  have hsep (i j : Fin 14) : src i ≠ dst j :=
-    Fin.castAdd_ne_natAdd (source (argument i)) (destination j)
-  obtain ⟨y, hy, hm, hgot, hkeep⟩ :=
-    copyBank_exec (B := .exact) src dst (Fin.natAdd s (0 : Fin 51)) hi hsep m begin
-  refine ⟨y, hy, ?_, ?_⟩
-  · apply Data.ext
-    · funext j
-      rw [Data.comap_regs, hkeep _ (fun i =>
-        (Fin.castAdd_ne_natAdd j (destination i)).symm)]
-      simp only [begin, BucketLaunch.pair, Fin.addCases_left]
-    · exact hm
-  · apply Data.ext
-    · funext j
-      by_cases h : ∃ i, destination i = j
-      · obtain ⟨i, rfl⟩ := h
-        rw [Data.comap_regs, show Fin.natAdd s (destination i) = dst i from rfl, hgot]
-        rw [at_destination]
-        simpa only [begin, src, Function.comp_apply, BucketLaunch.pair, Fin.addCases_left] using
-          values (argument i)
-      · have hne (i : Fin 14) : destination i ≠ j := fun he => h ⟨i, he⟩
-        rw [Data.comap_regs, hkeep _ (fun i e => hne i (shift e))]
-        have hj := away_from_destination state ret f a b c slot x.mem j hne
-        simpa only [begin, BucketLaunch.pair, Fin.addCases_right] using hj.symm
-    · exact hm
+  obtain ⟨y, hy, -, hx, hz⟩ := BucketLaunch.copy_exec (m := m) (src := source ∘ argument) 0 hdest
+    (t := template w x.mem) (z := initial w state ret f a b c slot x.mem) rfl
+    (fun i => (at_destination state ret f a b c slot x.mem i).trans (values _).symm)
+    (away_from_destination state ret f a b c slot x.mem)
+  exact ⟨y, hy, hx, hz⟩
 
 end Install
 

@@ -277,26 +277,12 @@ theorem load_exec {m s cur prev a w : ℕ} (args : Fin 7 → Fin s) (x : Data s)
     ∃ y, ExecWithin m (load args)
         (BucketLaunch.pair x (initial 0 0 a w false x.mem)) y 8 ∧
       y.mem = x.mem ∧ y.comap (Fin.natAdd s) = initial cur prev a w hasPrevious x.mem := by
-  let x₀ := BucketLaunch.pair x (initial 0 0 a w false x.mem)
-  let left : Fin s → Fin (s + 58) := Fin.castAdd 58
-  let right : Fin 58 → Fin (s + 58) := Fin.natAdd s
-  have inj : right.Injective := Fin.natAdd_injective _ _
   have hPtr : pointer.Injective := by
     change ∀ (i j : Fin 7), pointer i = pointer j → i = j
     decide
-  obtain ⟨y, hy, hm, hv, hf⟩ := copyBank_exec (B := .exact) (left ∘ args) (right ∘ pointer)
-    (right verdict) (inj.comp hPtr) (fun i j => Fin.castAdd_ne_natAdd (args i) (pointer j)) m x₀
-  refine ⟨y, hy, hm, Data.ext ?_ hm⟩
-  funext j
-  by_cases h : ∃ i, pointer i = j
-  · obtain ⟨i, rfl⟩ := h
-    change y.regs ((right ∘ pointer) i) = _
-    rw [hv, Function.comp_apply, pointer_regs]
-    simpa only [x₀, left, BucketLaunch.pair, Fin.addCases_left] using H i
-  · have hn (i : Fin 7) : pointer i ≠ j := fun he => h ⟨i, he⟩
-    change y.regs (right j) = _
-    rw [hf _ (fun i e => hn i (inj e))]
-    simpa only [x₀, right, BucketLaunch.pair, Fin.addCases_right] using
-      (pointer_frame cur prev a w hasPrevious x.mem j hn).symm
+  obtain ⟨y, hy, hm, -, hz⟩ := BucketLaunch.copy_exec (m := m) verdict hPtr (initial_mem ..)
+    (fun i => (pointer_regs cur prev a w hasPrevious x.mem i).trans (H i).symm)
+    (pointer_frame cur prev a w hasPrevious x.mem)
+  exact ⟨y, hy, hm, hz⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.SortedMemoryRead
