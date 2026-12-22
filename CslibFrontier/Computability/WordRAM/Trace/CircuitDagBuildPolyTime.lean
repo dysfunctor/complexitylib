@@ -414,6 +414,11 @@ local macro "enc_aug_len" : tactic =>
   `(tactic| enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
     eAugNodeData_toSum, length_encNat_eq_size])
 
+local macro "step_enc " v:ident " := " t:term " by " e:term : tactic =>
+  `(tactic| (
+    have h := $e
+    generalize $t = $v at h ⊢))
+
 /-- General push bound: if `push` appends one node of length `≤ B`, list encoding grows by
 `2 * B + 1`. -/
 private theorem length_eDagState_push (s : DagState) (x : AugNode) :
@@ -486,7 +491,7 @@ private theorem layer_sizes (n r : ℕ) :
   omega
 
 private theorem length_buildLayer_enc (s : DagState) (r n cmp : ℕ)
-    (hcmp : cmp ≤ s.nodes.length := by omega) :
+    (hcmp : cmp ≤ s.nodes.length) :
     let (next, root) := s.buildLayer r n cmp
     root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 5 ∧
       (eDagState next).length ≤
@@ -523,7 +528,7 @@ private theorem routing_sizes (a b n r : ℕ) :
   omega
 
 private theorem length_buildHalves_enc (s : DagState) (a b n r l rt : ℕ)
-    (hl : l ≤ s.nodes.length := by omega) (hrt : rt ≤ s.nodes.length := by omega) :
+    (hl : l ≤ s.nodes.length) (hrt : rt ≤ s.nodes.length) :
     let (next, root) := s.buildHalves a b n r l rt
     root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 3 ∧
       (eDagState next).length ≤
@@ -545,7 +550,7 @@ private theorem length_idWire_le : (eWireExpr WireExpr.idE).length ≤ 15 :=
   length_arithmeticWire_le WireExpr.idE 7 (by simp [wireToFlat])
 
 private theorem length_buildChain_enc (s : DagState) (input a b n m r fst snd : ℕ)
-    (hfst : fst ≤ s.nodes.length := by omega) (hsnd : snd ≤ s.nodes.length := by omega) :
+    (hfst : fst ≤ s.nodes.length) (hsnd : snd ≤ s.nodes.length) :
     let (next, root) := s.buildChain input a b n m r fst snd
     root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 5 ∧
       (eDagState next).length ≤
@@ -558,7 +563,7 @@ private theorem length_buildChain_enc (s : DagState) (input a b n m r fst snd : 
   build_enc DagState.buildChain
 
 private theorem length_buildUnlayer_enc (s : DagState) (r n sw : ℕ)
-    (hsw : sw ≤ s.nodes.length := by omega) :
+    (hsw : sw ≤ s.nodes.length) :
     let (next, root) := s.buildUnlayer r n sw
     root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 5 ∧
       (eDagState next).length ≤
@@ -588,7 +593,7 @@ private theorem length_eWireExpr_selectExpr_le (a t r α β : ℕ) :
     simp [DagSort.selectExpr, wireToFlat] <;> omega
 
 private theorem length_buildUnhalves_enc (s : DagState) (a b n r l rt : ℕ)
-    (hl : l ≤ s.nodes.length := by omega) (hrt : rt ≤ s.nodes.length := by omega) :
+    (hl : l ≤ s.nodes.length) (hrt : rt ≤ s.nodes.length) :
     let (next, root) := s.buildUnhalves a b n r l rt
     root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 7 ∧
       (eDagState next).length ≤
@@ -603,7 +608,7 @@ private theorem length_buildUnhalves_enc (s : DagState) (a b n r l rt : ℕ)
   build_enc DagState.buildUnhalves
 
 private theorem length_buildUnchain_enc (s : DagState) (a b n r fst snd : ℕ)
-    (hfst : fst ≤ s.nodes.length := by omega) (hsnd : snd ≤ s.nodes.length := by omega) :
+    (hfst : fst ≤ s.nodes.length) (hsnd : snd ≤ s.nodes.length) :
     let (next, root) := s.buildUnchain a b n r fst snd
     root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 5 ∧
       (eDagState next).length ≤
@@ -718,14 +723,18 @@ private theorem sortTraceAuxStep_iter (r cmpT cmpF : ℕ) (s : DagState) :
     rw [Function.iterate_succ_apply', sortTraceAuxStep_iter r cmpT cmpF s d]
     dsimp only [DagState.buildSortTraceAux, sortTraceAuxStep]
 
-/-- Name the state and root that `DagState.b` builds from `args`, and keep the length bound
-`length_b_enc` of that call. -/
-local macro "step_build " v:ident " := " b:ident args:(colGt term:max)* : tactic => do
-  let build := Lean.mkIdent (`DagState ++ b.getId)
-  let bound := Lean.mkIdent (.mkSimple s!"length_{b.getId}_enc")
-  `(tactic| (
-    have h := $bound $args*
-    generalize $build $args* = $v at h ⊢))
+local macro "step_layer " v:ident " := " s:term:max r:term:max n:term:max c:term:max : tactic =>
+  `(tactic| step_enc $v := ($s).buildLayer $r $n $c by length_buildLayer_enc $s $r $n $c (by omega))
+
+local macro "step_halves " v:ident " := " s:term:max a:term:max b:term:max n:term:max r:term:max
+    l:term:max ri:term:max : tactic =>
+  `(tactic| step_enc $v := ($s).buildHalves $a $b $n $r $l $ri by
+    length_buildHalves_enc $s $a $b $n $r $l $ri (by omega) (by omega))
+
+local macro "step_chain " v:ident " := " s:term:max inp:term:max a:term:max b:term:max
+    n1:term:max n2:term:max r:term:max l:term:max ri:term:max : tactic =>
+  `(tactic| step_enc $v := ($s).buildChain $inp $a $b $n1 $n2 $r $l $ri by
+    length_buildChain_enc $s $inp $a $b $n1 $n2 $r $l $ri (by omega) (by omega))
 
 private theorem buildSortTraceAux_polyTime {s : γ → DagState} {r cmpT cmpF d : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -765,19 +774,17 @@ private theorem buildSortTraceAux_polyTime {s : γ → DagState} {r cmpT cmpF d 
       generalize arity depth = n, mergeTraceSize depth = mt, sortTraceSize depth = stz,
         mergeTraceSize (depth + 1) = mt1 at sizes ⊢
       have hinp := Nat.size_mul_le (n + n) (r x)
-      step_build lT := buildLayer s0 (r x) n (cmpT x)
-      step_build lF := buildLayer lT.1 (r x) n (cmpF x)
-      step_build halfT := buildHalves lF.1 mt mt n (r x) mT mT
-      step_build halfF := buildHalves halfT.1 mt mt n (r x) mF mF
-      step_build mergeT := buildChain halfF.1 ((n + n) * r x) n (mt + mt) (n + n) (n + n) (r x)
-        lT.2 halfT.2
-      step_build mergeF := buildChain mergeT.1 ((n + n) * r x) n (mt + mt) (n + n) (n + n) (r x)
-        lF.2 halfF.2
-      step_build halves := buildHalves mergeF.1 stz stz n (r x) sT sF
-      step_build sortT := buildChain halves.1 ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n)
-        (r x) halves.2 mergeT.2
-      step_build sortF := buildChain sortT.1 ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n)
-        (r x) halves.2 mergeF.2
+      step_layer lT := s0 (r x) n (cmpT x)
+      step_layer lF := lT.1 (r x) n (cmpF x)
+      step_halves halfT := lF.1 mt mt n (r x) mT mT
+      step_halves halfF := halfT.1 mt mt n (r x) mF mF
+      step_chain mergeT := halfF.1 ((n + n) * r x) n (mt + mt) (n + n) (n + n) (r x) lT.2 halfT.2
+      step_chain mergeF := mergeT.1 ((n + n) * r x) n (mt + mt) (n + n) (n + n) (r x) lF.2 halfF.2
+      step_halves halves := mergeF.1 stz stz n (r x) sT sF
+      step_chain sortT := halves.1 ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n) (r x)
+        halves.2 mergeT.2
+      step_chain sortF := sortT.1 ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n) (r x)
+        halves.2 mergeF.2
       omega)
   refine hres.of_enc_eq fun x => ?_
   simp only [sortTraceAuxStep_iter, encIdx4]
@@ -858,11 +865,18 @@ private theorem buildUnsortAux_polyTime {s : γ → DagState} {r sw d : γ → �
       have sizes := traceLevel_sizes depth
       generalize arity depth = n, mergeTraceSize depth = mt, sortTraceSize depth = stz,
         mergeTraceSize (depth + 1) = mt1 at sizes ⊢
-      step_build layer := buildUnlayer s0 (r x) n (sw x)
-      step_build halves := buildUnhalves layer.1 mt mt n (r x) um um
-      step_build unmerge := buildUnchain halves.1 n (mt + mt) (n + n) (r x) layer.2 halves.2
-      step_build both := buildUnhalves unmerge.1 stz stz n (r x) us us
-      step_build unsort := buildUnchain both.1 (stz + stz) mt1 (n + n) (r x) both.2 unmerge.2
+      step_enc layer := s0.buildUnlayer (r x) n (sw x) by
+        length_buildUnlayer_enc s0 (r x) n (sw x) (by omega)
+      step_enc halves := layer.1.buildUnhalves mt mt n (r x) um um by
+        length_buildUnhalves_enc layer.1 mt mt n (r x) um um (by omega) (by omega)
+      step_enc unmerge := halves.1.buildUnchain n (mt + mt) (n + n) (r x) layer.2 halves.2 by
+        length_buildUnchain_enc halves.1 n (mt + mt) (n + n) (r x) layer.2 halves.2
+          (by omega) (by omega)
+      step_enc both := unmerge.1.buildUnhalves stz stz n (r x) us us by
+        length_buildUnhalves_enc unmerge.1 stz stz n (r x) us us (by omega) (by omega)
+      step_enc unsort := both.1.buildUnchain (stz + stz) mt1 (n + n) (r x) both.2 unmerge.2 by
+        length_buildUnchain_enc both.1 (stz + stz) mt1 (n + n) (r x) both.2 unmerge.2
+          (by omega) (by omega)
       omega)
   refine hres.of_enc_eq fun x => ?_
   simp only [unsortAuxStep_iter]
