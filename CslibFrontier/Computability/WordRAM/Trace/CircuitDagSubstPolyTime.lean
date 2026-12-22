@@ -783,8 +783,7 @@ private theorem sImgStep_ok (toks : List SubstTok) {C V P B : ℕ}
     exact StackBounds.applyTop (fun r => SImgCmd.eval pos m r.1 r.2)
       (fun l => sImgStep toks (.bindLeft pos m :: rest, l))
       hC (Nat.le_add_right ..) hV hrest hvs hvs'
-      fun r hr => by
-        exact ⟨by omega, by omega, by omega, by omega⟩
+      fun r hr => ⟨by omega, by omega, by omega, by omega⟩
 
 theorem sImgRun_polyTime :
     ComputableInPolyTime
