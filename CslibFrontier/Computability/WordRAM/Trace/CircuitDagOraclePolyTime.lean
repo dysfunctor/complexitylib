@@ -415,6 +415,11 @@ private theorem Returns.done {v : PrevResult} (step : argPrevStep par start = .r
     Returns par S (r + 1) ks start (v, r) :=
   ⟨Nat.le_succ _, 1, Nat.le_add_left _ _, step⟩
 
+private theorem Returns.weaken {e₁ e₂ : ℕ} (h : Returns par S r ks start answer e₁)
+    (he : e₁ ≤ e₂) : Returns par S r ks start answer e₂ := by
+  obtain ⟨le, s, time, eq⟩ := h
+  exact ⟨le, s, time.trans (Nat.add_le_add_left he _), eq⟩
+
 private theorem Returns.call {cost : ℕ} (run : Returns par S r ks child answer cost)
     (room : cost ≤ S)
     (step : argPrevStep par start = child) : Returns par S (r + 1) ks start answer := by
@@ -642,14 +647,10 @@ private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
           have hmidPos : 1 ≤ mid := by omega
           have hlenRPos : 1 ≤ lenR := by omega
           obtain ⟨hpowL, hpowR⟩ := two_mul_halves_le_two_pow (by omega : 2 ≤ len) hpow
-          have hoLCap : oL ≤ cap := by
-            dsimp only [oL]
-            rw [bal_dagBalOutputs_eq hB hK hbal hmidPos (by omega)]
-            exact hOopCap
-          have hoRCap : oR ≤ cap := by
-            dsimp only [oR]
-            rw [bal_dagBalOutputs_eq hB hK hbal hlenRPos (by omega)]
-            exact hOopCap
+          have hoLCap : dagBalOutputs (K.outputCount op) fam lo mid ≤ cap :=
+            (bal_dagBalOutputs_eq (lo := lo) hB hK hbal hmidPos (by omega)).symm ▸ hOopCap
+          have hoRCap : dagBalOutputs (K.outputCount op) fam (lo + mid) lenR ≤ cap :=
+            (bal_dagBalOutputs_eq (lo := lo + mid) hB hK hbal hlenRPos (by omega)).symm ▸ hOopCap
           have pre (start size count off : ℕ) (positive : 1 ≤ size)
               (fits : start + size ≤ m) (small : 2 * size ≤ 2 ^ bf) (bounded : count ≤ cap)
               (tg : ℕ) :
@@ -708,57 +709,48 @@ private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
             cases os with
             | nil => exact Or.inl rfl
             | cons => exact Or.inr rfl
-          by_cases h1 : n + sL + sR ≤ w
-          · rw [ite_eq_left h1] at step ⊢
-            by_cases hkA : k ≤ aL + aR
-            · rw [ite_eq_left hkA] at step ⊢
-              exact Returns.done (hnext.trans step)
-            · rw [ite_eq_right hkA] at step ⊢
-              exact Returns.shift (by omega) (hOpCall r _ _ _) (hnext.trans step)
-          · rw [ite_eq_right h1] at step ⊢
-            by_cases h2 : n + sL ≤ w
-            · rw [ite_eq_left h2] at step ⊢
-              rw [← hPreR (w - sL), argPrevList_skip]
+          have preLen {l : List ℕ} (hl : l.length ≤ 2 * cap) :
+              (if k ≤ aL + aR then [] else l).length ≤ 2 * cap := by
+            split_ifs
+            · exact Nat.zero_le _
+            · exact hl
+          simp only [show dagBalOutputs (K.outputCount op) fam lo (len / 2) ≤ cap from hoLCap,
+            show dagBalOutputs (K.outputCount op) fam (lo + len / 2) (len - len / 2) ≤ cap from
+              hoRCap, and_self, ↓reduceIte] at step
+          by_cases h1 : n + sL + sR ≤ w <;>
+            (first | rw [ite_eq_left h1] at step ⊢ | rw [ite_eq_right h1] at step ⊢)
+          · by_cases hkA : k ≤ aL + aR <;>
+              (first | rw [ite_eq_left hkA] at step ⊢ | rw [ite_eq_right hkA] at step ⊢)
+            · exact Returns.done (hnext.trans step)
+            · exact Returns.shift (by omega) (hOpCall r _ _ _) (hnext.trans step)
+          · by_cases h2 : n + sL ≤ w <;>
+              (first | rw [ite_eq_left h2] at step ⊢ | rw [ite_eq_right h2] at step ⊢)
+            · rw [← hPreR (w - sL), argPrevList_skip]
               refine dispatch (mode := 0) _
                 (fun rem => if k ≤ aL then (.miss, rem) else
                   let ans := child rem (lo + mid) lenR (w - sL) (min aR (k - aL))
                   (ans.1.shift aL, ans.2))
                 (fun rem stk => by
-                  by_cases hkL : k ≤ aL
-                  · rw [ite_eq_left hkL]
-                    exact ⟨le_rfl, 0, Nat.zero_le _, by
+                  split_ifs with hkL
+                  · exact ⟨le_rfl, 0, Nat.zero_le _, by
                       simp [resume, argPrevStep, ArgPrevState.resume, PrevResult.max, hkL]⟩
-                  · rw [ite_eq_right hkL]
-                    obtain ⟨le, steps, time, run⟩ := right rem (w - sL) (.shift aL :: stk)
+                  · obtain ⟨le, steps, time, run⟩ := right rem (w - sL) (.shift aL :: stk)
                     refine ⟨le, steps + 1, by dsimp only [child]; omega, ?_⟩
                     rw [Function.iterate_succ_apply']
                     simp only [resume, argPrevStep, ArgPrevState.resume, prevResult_max_miss_left,
                       hkL, ↓reduceIte, mid, lenR] at run ⊢
                     rw [run])
-                (by rw [ite_eq_left hoRCap] at step; exact hnext.trans step)
-                (by
-                  split_ifs
-                  · simp
-                  · exact (balOutPreList_length_le ..).trans (by omega))
-            · rw [ite_eq_right h2] at step ⊢
-              by_cases h3 : n ≤ w
-              · rw [ite_eq_left h3] at step ⊢
-                rw [← hPreL w, argPrevList_skip]
+                (hnext.trans step) (preLen ((balOutPreList_length_le ..).trans (by omega)))
+            · by_cases h3 : n ≤ w <;>
+                (first | rw [ite_eq_left h3] at step ⊢ | rw [ite_eq_right h3] at step ⊢)
+              · rw [← hPreL w, argPrevList_skip]
                 refine dispatch (mode := 1) _ (fun rem => child rem lo mid w (min k aL))
-                  (fun rem stk => by
-                    obtain ⟨le, steps, time, run⟩ := left rem (min k aL) stk
-                    exact ⟨le, steps, time.trans (Nat.add_le_add_left (by decide : 1 ≤ 4) _), run⟩)
-                  (by rw [ite_eq_left hoLCap] at step; exact hnext.trans step)
-                  (by
-                    split_ifs
-                    · simp
-                    · exact (balOutPreList_length_le ..).trans (by omega))
-              · rw [ite_eq_right h3] at step ⊢
-                by_cases hts : (!(ts.any fun t => decide (lo ≤ t ∧ t < lo + len))) = true
-                · rw [ite_eq_left hts] at step ⊢
-                  exact Returns.done (hnext.trans step)
-                · rw [ite_eq_right hts] at step ⊢
-                  rw [← hPreL w, ← hPreR w, argPrevList_skip]
+                  (fun rem stk => (left rem (min k aL) stk).weaken (by decide))
+                  (hnext.trans step) (preLen ((balOutPreList_length_le ..).trans (by omega)))
+              · by_cases hts : (!(ts.any fun t => decide (lo ≤ t ∧ t < lo + len))) = true <;>
+                  (first | rw [ite_eq_left hts] at step ⊢ | rw [ite_eq_right hts] at step ⊢)
+                · exact Returns.done (hnext.trans step)
+                · rw [← hPreL w, ← hPreR w, argPrevList_skip]
                   refine dispatch (mode := 2) _
                     (fun rem => if k ≤ aL then child rem lo mid w k else
                       match child rem (lo + mid) lenR w (min aR (k - aL)) with
@@ -766,26 +758,19 @@ private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
                       | (.unknown, rem2) => (.unknown, rem2)
                       | (.miss, rem2) => child rem2 lo mid w aL)
                     (fun rem stk => by
-                      by_cases hkL : k ≤ aL
-                      · rw [ite_eq_left hkL]
-                        obtain ⟨le, steps, time, run⟩ := left rem k stk
-                        refine ⟨le, steps, time.trans (Nat.add_le_add_left (by decide : 1 ≤ 4) _),
-                          ?_⟩
-                        simpa [resume, argPrevStep, ArgPrevState.resume, prevResult_max_miss_left,
-                          hkL, mid] using run
-                      · rw [ite_eq_right hkL]
-                        have search := Returns.fallback (off := aL)
+                      split_ifs with hkL
+                      · simpa [resume, argPrevStep, ArgPrevState.resume, prevResult_max_miss_left,
+                          hkL, mid] using (left rem k stk).weaken (by decide)
+                      · have search := Returns.fallback (off := aL)
                           (right rem w (.balLeftFallback balNode fuel bf lo mid w aL ts :: stk))
                           (fun rem => left rem aL stk) (by intros; rfl)
                         simpa only [resume, argPrevStep, ArgPrevState.resume, Nat.reduceEqDiff,
                           prevResult_max_miss_left, ↓reduceIte, hkL, mid, lenR] using search)
-                    (by rw [ite_eq_left (And.intro hoLCap hoRCap)] at step; exact hnext.trans step)
-                    (by
-                      split_ifs
-                      · simp
-                      · rw [List.length_append, two_mul]
-                        exact Nat.add_le_add (balOutPreList_length_le ..)
-                          (balOutPreList_length_le ..))
+                    (hnext.trans step)
+                    (preLen (by
+                      rw [List.length_append, two_mul]
+                      exact Nat.add_le_add (balOutPreList_length_le ..)
+                        (balOutPreList_length_le ..)))
 
 private theorem argPrevStep_call_exact {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap preSteps : ℕ}
@@ -806,28 +791,37 @@ private theorem argPrevStep_call_exact {D : AugDag} (hD : D.ChildrenEarlier) (hB
   induction fuel with
   | zero =>
     intro rem i w k ks _ _
-    refine ⟨le_rfl, 1, by omega, ?_⟩
-    rw [Function.iterate_one]; rfl
+    exact ⟨le_rfl, 1, by omega, rfl⟩
   | succ f ih =>
     intro rem i w k ks hfLen hif
     have hiD : i < D.nodes.length := by omega
     cases rem with
-    | zero =>
-      refine ⟨le_rfl, 1, by omega, ?_⟩
-      rw [Function.iterate_one]; rfl
+    | zero => exact ⟨le_rfl, 1, by omega, rfl⟩
     | succ r =>
       by_cases hk0 : k = 0
       · simp only [Dag.argPrevDesc, ite_eq_left hk0]
-        refine Returns.done ?_
-        simp [argPrevStep, hk0]
+        exact Returns.done (by simp [argPrevStep, hk0])
       · cases hx : D.nodes[i]? with
         | none =>
           simp only [Dag.argPrevDesc, ite_eq_right hk0, hx]
-          refine Returns.done ?_
-          simp [argPrevStep, par, hk0, hx]
+          exact Returns.done (by simp [argPrevStep, par, hk0, hx])
         | some node =>
           have hch : ∀ j ∈ node.children, j < f := fun j hj => by
-            have := hD.lt hx hj; omega
+            have := hD.lt hx hj
+            omega
+          have callCh {j u lim : ℕ} (hj : j ∈ node.children)
+              (hs : argPrevStep par (.call (f + 1) (r + 1) i w k ks) = .call f r j u lim ks) :
+              Returns par S (r + 1) ks (.call (f + 1) (r + 1) i w k ks)
+                (D.argPrevDesc K D.allGates D.nodes.length 4 f r j u lim) :=
+            Returns.call (ih r j u lim ks (by omega) (Or.inr (hch j hj))) (by omega) hs
+          have shiftCh {j u lim off : ℕ} (hj : j ∈ node.children)
+              (hs : argPrevStep par (.call (f + 1) (r + 1) i w k ks) =
+                .call f r j u lim (.shift off :: ks)) :
+              Returns par S (r + 1) ks (.call (f + 1) (r + 1) i w k ks)
+                ((D.argPrevDesc K D.allGates D.nodes.length 4 f r j u lim).1.shift off,
+                 (D.argPrevDesc K D.allGates D.nodes.length 4 f r j u lim).2) :=
+            Returns.shift room
+              (ih r j u lim (.shift off :: ks) (by omega) (Or.inr (hch j hj))) hs
           -- Keep the step equation so we can split the machine and its specification together.
           generalize hnext : argPrevStep par (.call (f + 1) (r + 1) i w k ks) = next
           have step := hnext.symm
@@ -842,42 +836,34 @@ private theorem argPrevStep_call_exact {D : AugDag} (hD : D.ChildrenEarlier) (hB
               DagCodeFamilySums.memberSizeSum, DagCodeFamilySums.memberAritySum] at step ⊢
             split_ifs at step ⊢ <;> exact Returns.done (hnext.trans step)
           case append n c d =>
-            have hc := hch c (by simp [DagNode.children])
-            have hd := hch d (by simp [DagNode.children])
-            split_ifs at step ⊢
-            · exact Returns.call (ih r c _ _ ks (by omega) (Or.inr hc)) (by omega)
-                (hnext.trans step)
-            · exact Returns.done (hnext.trans step)
-            · exact Returns.shift room (ih r d _ _ _ (by omega) (Or.inr hd)) (hnext.trans step)
-            · exact Returns.call (ih r c _ _ ks (by omega) (Or.inr hc)) (by omega)
-                (hnext.trans step)
-            · have right := ih r d w (k - K.arity c) (.appFallback f c w (K.arity c) :: ks)
-                (by omega) (Or.inr hd)
-              have left := fun rem => ih rem c w (K.arity c) ks (by omega) (Or.inr hc)
-              have search := Returns.fallback (off := K.arity c) right left (by intros; rfl)
-              exact Returns.call search (by omega) (hnext.trans step)
+            split_ifs at step ⊢ <;> first
+              | exact Returns.done (hnext.trans step)
+              | exact callCh (by simp [DagNode.children]) (hnext.trans step)
+              | exact shiftCh (by simp [DagNode.children]) (hnext.trans step)
+              | (have right := ih r d w (k - K.arity c) (.appFallback f c w (K.arity c) :: ks)
+                   (by omega) (Or.inr (hch d (by simp [DagNode.children])))
+                 have left := fun rem => ih rem c w (K.arity c) ks (by omega)
+                   (Or.inr (hch c (by simp [DagNode.children])))
+                 exact Returns.call
+                   (Returns.fallback (off := K.arity c) right left (by intros; rfl))
+                   (by omega) (hnext.trans step))
           case parallel n p a b =>
-            have ha := hch a (by simp [DagNode.children])
-            have hb := hch b (by simp [DagNode.children])
             split_ifs at step ⊢ <;> first
               | exact Returns.done (hnext.trans step)
-              | exact Returns.call (ih r a _ _ ks (by omega) (Or.inr ha)) (by omega)
-                  (hnext.trans step)
-              | exact Returns.shift room (ih r b _ _ _ (by omega) (Or.inr hb)) (hnext.trans step)
+              | exact callCh (by simp [DagNode.children]) (hnext.trans step)
+              | exact shiftCh (by simp [DagNode.children]) (hnext.trans step)
           case replicate n m c =>
-            have hc := hch c (by simp [DagNode.children])
             split_ifs at step ⊢ <;> first
               | exact Returns.done (hnext.trans step)
-              | exact Returns.shift room (ih r c _ _ _ (by omega) (Or.inr hc)) (hnext.trans step)
+              | exact shiftCh (by simp [DagNode.children]) (hnext.trans step)
           case comp n d c =>
             have hc := hch c (by simp [DagNode.children])
             have hd := hch d (by simp [DagNode.children])
             set Ac := K.arity c
             split_ifs at step ⊢
             · exact Returns.done (hnext.trans step)
-            · exact Returns.shift room (ih r d _ _ _ (by omega) (Or.inr hd)) (hnext.trans step)
-            · exact Returns.call (ih r c _ _ ks (by omega) (Or.inr hc)) (by omega)
-                (hnext.trans step)
+            · exact shiftCh (by simp [DagNode.children]) (hnext.trans step)
+            · exact callCh (by simp [DagNode.children]) (hnext.trans step)
             · have hcLtD : c < D.nodes.length := by omega
               have hExecC := (hAll c hcLtD).2
               have hPreEq : outPreimagesBounded D K D.allGates outSteps cap preSteps f c w =
@@ -903,19 +889,20 @@ private theorem argPrevStep_call_exact {D : AugDag} (hD : D.ChildrenEarlier) (hB
                   exact Returns.done (hnext.trans step)
                 | miss =>
                   rw [hpd] at step
-                  exact Returns.call (ih r c w Ac ks (by omega) (Or.inr hc)) (by omega)
-                    (hnext.trans step)
+                  exact callCh (by simp [DagNode.children]) (hnext.trans step)
               | some os =>
                 have hosLen : os.length ≤ cap := by
                   have h := hExecC f w (preWireCap D K f w) [] hc (by omega)
                     (by unfold preWireCap; omega) (by unfold preWireCap; omega)
-                  rw [hpre] at h; exact h.1
+                  rw [hpre] at h
+                  exact h.1
                 have hosCap : ∀ o ∈ os, o ≤ preWireCap D K f w := by
                   intro o ho
                   have hspec := (outPreimagesDesc_spec hD hB hK f c hc w os hpre o).1 ho
                   have hlt : o < (D.code c).2.length := by
                     by_contra hge
-                    rw [List.getElem?_eq_none (by omega)] at hspec; exact hge hspec.1
+                    rw [List.getElem?_eq_none (by omega)] at hspec
+                    exact hge hspec.1
                   rw [← (hK c).2.1] at hlt
                   have cap := dagWireCap_outputCount_lt (D := D) (K := K) (j := c)
                   unfold preWireCap
@@ -925,16 +912,12 @@ private theorem argPrevStep_call_exact {D : AugDag} (hD : D.ChildrenEarlier) (hB
                   r1 d o (k - Ac)
                 let fallback := fun r1 =>
                   D.argPrevDesc K D.allGates D.nodes.length 4 f r1 c w Ac
-                have miss : ∀ rem ks, Returns par S rem ks
-                    (argPrevStep par (.ret .miss rem (frame .miss [] :: ks)))
-                    (fallback rem) 4 := by
-                  intro rem stk
-                  obtain ⟨le, s, time, run⟩ := ih rem c w Ac stk (by omega) (Or.inr hc)
-                  exact ⟨le, s, time.trans (Nat.add_le_add_left (by decide : 1 ≤ 4) _), run⟩
                 have run := Returns.candidates (par := par) (S := S)
                   (query := query) (fallback := fallback) (off := Ac) (lim := k - Ac)
                   (fuel := f) (node := d) frame (by intros; rfl) (by intros; rfl)
-                  (fun r o stk => ih r d o (k - Ac) stk (by omega) (Or.inr hd)) miss
+                  (fun r o stk => ih r d o (k - Ac) stk (by omega) (Or.inr hd))
+                  (fun rem stk =>
+                    Returns.weaken (ih rem c w Ac stk (by omega) (Or.inr hc)) (by decide))
                   os .miss .miss r ks
                 have hguard : os.length ≤ cap ∧ os.all (fun o =>
                     decide (o ≤ preWireCap D K f w)) = true :=
@@ -948,14 +931,11 @@ private theorem argPrevStep_call_exact {D : AugDag} (hD : D.ChildrenEarlier) (hB
                 have search := Returns.search (frame := frame) run (by omega) (Or.inr first)
                 cases os <;> exact search
           case balanced n op unit m fam =>
-            have hop := hch op (by simp [DagNode.children])
-            have hunit := hch unit (by simp [DagNode.children])
-            by_cases hm0 : m = 0
-            · simp only [ite_eq_left hm0] at step ⊢
-              exact Returns.call (ih r unit w k ks (by omega) (Or.inr hunit)) (by omega)
-                (hnext.trans step)
-            · have hvb : augFamilyValidBounds fam n m := (hFam i hiD _ hx).1
-              simp only [ite_eq_right hm0, augFamilyInputMembersBounded_eq hvb] at step ⊢
+            by_cases hm0 : m = 0 <;> simp only [hm0, ↓reduceIte] at step ⊢
+            · exact callCh (by simp [DagNode.children]) (hnext.trans step)
+            · have hop := hch op (by simp [DagNode.children])
+              have hvb : augFamilyValidBounds fam n m := (hFam i hiD _ hx).1
+              simp only [augFamilyInputMembersBounded_eq hvb] at step ⊢
               exact Returns.call
                 (argPrevStep_balCall_exact hD hB hK hAll hFam hx hiD
                   hop (by omega) (by omega)
@@ -1549,11 +1529,9 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
         ⟨fuelBound, remBound, hj, hu, (Nat.size_le_size (hl.trans (Nat.sub_le _ _))).trans hk,
           stack.push ((Nat.size_le_size (Nat.le_of_not_ge hoff)).trans hk)⟩
       dsimp only [argPrevStep, Function.comp_apply]
-      by_cases hk0 : k = 0
-      · rw [ite_eq_left hk0]
-        exact miss
-      · rw [ite_eq_right hk0]
-        cases hx : D.nodes[i]? with
+      split
+      · exact miss
+      · cases hx : D.nodes[i]? with
         | none => exact miss
         | some node =>
           have hfields := (payload_le_length_eAugNode _).trans
@@ -1635,78 +1613,61 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
             have hcU : c ≤ U := by omega
             have hocSz := size_dagCache_outputCount_le K c
             dsimp only
-            by_cases h1 : n + K.size c ≤ w
-            · rw [ite_eq_left h1]
-              split
+            split
+            · split
               · exact miss
               · have := size_add_le_max (K.outputCount c) (w - (n + K.size c))
                 have := size_sub_le w (n + K.size c)
                 exact shifted hdU (by omega) le_rfl (by assumption)
-            · rw [ite_eq_right h1]
-              by_cases hkA : k ≤ K.arity c
-              · rw [ite_eq_left hkA]
-                exact child hcU le_rfl le_rfl
-              · rw [ite_eq_right hkA]
+            · split
+              · exact child hcU le_rfl le_rfl
+              · rename_i hkA
                 have hAc : K.arity c ≤ k := Nat.le_of_not_ge hkA
                 have fallback := child hcU le_rfl hAc
-                cases outPreimagesBounded D K AG outSteps cap preSteps f c w with
-                | none => exact unknown
-                | some v =>
-                  cases v with
-                  | none =>
-                    dsimp only
-                    cases hpd : argPrevPredBounded 4 D K AG outSteps
-                        D.nodes.length f d [.out c none] w
-                        (D.outSupportDesc K f c w).1
-                        (D.outSupportDesc K f c w).2 (k - K.arity c) with
-                    | hit j =>
-                      have hlt := argPrevPredBounded_hit_lt hpd
-                      have hsz := Nat.size_le_size (show K.arity c + j ≤ k by omega)
-                      exact ⟨hsz.trans hk, remBound, stack.next⟩
-                    | unknown => exact unknown
-                    | miss => exact fallback
-                  | some os =>
-                    cases os with
-                    | nil => exact fallback
-                    | cons o0 os' =>
-                      dsimp only
-                      by_cases hg : (o0 :: os').length ≤ cap ∧
-                          (o0 :: os').all (fun o =>
-                            decide (o ≤ preWireCap D K f w)) = true
-                      · rw [ite_eq_left hg]
-                        have hwcSz :
-                            (preWireCap D K f w).size ≤ B + 2 * (s + 1) := by
-                          unfold preWireCap
-                          have hmaxOut : (K.outputs.foldl max 0).size ≤
-                              (eDagCache K).length := by
-                            refine (size_foldl_max_le K.outputs).trans ?_
-                            enc_len [eDagCache_apply]
-                          have hmul := size_mul_le f (K.outputs.foldl max 0)
-                          have hfSz := (Nat.size_le_self f).trans fuelBound
-                          have hadd1 := size_add_le_max (dagWireCap D K) w
-                          have hadd2 := size_add_le_max (dagWireCap D K + w)
-                            (f * K.outputs.foldl max 0)
-                          omega
-                        have hallSz : ∀ o ∈ o0 :: os', o.size ≤ B + 2 * (s + 1) := by
-                          intro o ho
-                          have hle := of_decide_eq_true (List.all_eq_true.1 hg.2 o ho)
-                          exact (Nat.size_le_size hle).trans hwcSz
-                        have hlim := (size_sub_le k (K.arity c)).trans hk
-                        refine ⟨fuelBound, remBound, hdU, hallSz o0 List.mem_cons_self,
-                          hlim, stack.push ?_⟩
-                        exact ⟨fuelBound, hcU, hdU, hw, (Nat.size_le_size hAc).trans hk, hlim,
-                          trivial, by simp at hg; omega,
-                          fun o ho => hallSz o (List.mem_cons_of_mem _ ho)⟩
-                      · rw [ite_eq_right hg]; exact unknown
+                rcases outPreimagesBounded D K AG outSteps cap preSteps f c w with
+                  _ | _ | _ | ⟨o0, os'⟩
+                · exact unknown
+                · dsimp only
+                  cases hpd : argPrevPredBounded 4 D K AG outSteps
+                      D.nodes.length f d [.out c none] w
+                      (D.outSupportDesc K f c w).1
+                      (D.outSupportDesc K f c w).2 (k - K.arity c) with
+                  | hit j =>
+                    have hlt := argPrevPredBounded_hit_lt hpd
+                    have hsz := Nat.size_le_size (show K.arity c + j ≤ k by omega)
+                    exact ⟨hsz.trans hk, remBound, stack.next⟩
+                  | unknown => exact unknown
+                  | miss => exact fallback
+                · exact fallback
+                · dsimp only
+                  split_ifs with hg
+                  · have hwcSz : (preWireCap D K f w).size ≤ B + 2 * (s + 1) := by
+                      unfold preWireCap
+                      have hmaxOut : (K.outputs.foldl max 0).size ≤ (eDagCache K).length := by
+                        refine (size_foldl_max_le K.outputs).trans ?_
+                        enc_len [eDagCache_apply]
+                      have hmul := size_mul_le f (K.outputs.foldl max 0)
+                      have hfSz := (Nat.size_le_self f).trans fuelBound
+                      have hadd1 := size_add_le_max (dagWireCap D K) w
+                      have hadd2 := size_add_le_max (dagWireCap D K + w)
+                        (f * K.outputs.foldl max 0)
+                      omega
+                    have hallSz : ∀ o ∈ o0 :: os', o.size ≤ B + 2 * (s + 1) := fun o ho =>
+                      (Nat.size_le_size (of_decide_eq_true (List.all_eq_true.1 hg.2 o ho))).trans
+                        hwcSz
+                    have hlim := (size_sub_le k (K.arity c)).trans hk
+                    exact ⟨fuelBound, remBound, hdU, hallSz o0 List.mem_cons_self, hlim,
+                      stack.push ⟨fuelBound, hcU, hdU, hw, (Nat.size_le_size hAc).trans hk, hlim,
+                        trivial, by simp at hg; omega,
+                        fun o ho => hallSz o (List.mem_cons_of_mem _ ho)⟩⟩
+                  · exact unknown
           | balanced n op unit m fam =>
             dsimp only at hfields
             have hunitU : unit ≤ U := by omega
             dsimp only
-            by_cases hm0 : m = 0
-            · rw [ite_eq_left hm0]
-              exact child hunitU le_rfl le_rfl
-            · rw [ite_eq_right hm0]
-              have hbfU := (dagBalFuel_le_size_add_two m).trans (show m.size + 2 ≤ U by omega)
+            split
+            · exact child hunitU le_rfl le_rfl
+            · have hbfU := (dagBalFuel_le_size_add_two m).trans (show m.size + 2 ≤ U by omega)
               have htsLen : (if w < n then
                   (augFamilyInputMembersBounded fam n m w).filter (· < m) else []).length ≤ U
                   := by
@@ -1748,10 +1709,9 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
       have miss : argStateOk (s + 1) U B cap (.ret .miss r ks) :=
         ⟨trivial, remBound, stack.next⟩
       dsimp only [argPrevStep, Function.comp_apply]
-      by_cases hk0 : k = 0
-      · rw [ite_eq_left hk0]; exact miss
-      · rw [ite_eq_right hk0]
-        cases hbal : D.nodes[balNode]? with
+      split
+      · exact miss
+      · cases hbal : D.nodes[balNode]? with
         | none => exact unknown
         | some node =>
           have hfields := (payload_le_length_eAugNode _).trans
@@ -1760,11 +1720,9 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
           | balanced n op unit m fam =>
             dsimp only at hfields
             dsimp only
-            by_cases hlen1 : len ≤ 1
-            · rw [ite_eq_left hlen1]
-              exact ⟨ResultBound.lookup hk, remBound, stack.next⟩
-            · rw [ite_eq_right hlen1]
-              have hopU : op ≤ U := by omega
+            split
+            · exact ⟨ResultBound.lookup hk, remBound, stack.next⟩
+            · have hopU : op ≤ U := by omega
               set mid := len / 2
               set lenR := len - mid
               set sL := dagBalSize (K.size op) fam lo mid
@@ -1829,45 +1787,35 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
                     ht.length_le.trans hosLen,
                     fun o ho => hosSz o (ht.subset ho)⟩
                 cases active with
-                | nil =>
-                  exact ⟨trivial, remBound, stack.push (frame hsub)⟩
+                | nil => exact ⟨trivial, remBound, stack.push (frame hsub)⟩
                 | cons o os' =>
-                  have htail := (List.sublist_cons_self o os').trans hsub
                   exact ⟨hfU, remBound, hopU, hosSz o (hsub.subset List.mem_cons_self),
-                    (size_sub_le k _).trans hk, stack.push (frame htail)⟩
-              by_cases h1 : n + sL + sR ≤ w
-              · rw [ite_eq_left h1]
-                by_cases hkA : k ≤ aL + aR
-                · rw [ite_eq_left hkA]; exact miss
-                · rw [ite_eq_right hkA]
-                  have hu := (size_sub_le w (n + sL + sR)).trans hwSz
+                    (size_sub_le k _).trans hk,
+                    stack.push (frame ((List.sublist_cons_self o os').trans hsub))⟩
+              split
+              · split
+                · exact miss
+                · have hu := (size_sub_le w (n + sL + sR)).trans hwSz
                   have hw' : (oL + oR + (w - (n + sL + sR))).size ≤ B + 2 * (s + 1) := by
                     refine (size_add_le_max _ _).trans ?_
                     rw [Nat.mul_succ, ← Nat.add_assoc]
                     exact Nat.succ_le_succ (max_le (sum hoLSz hoRSz) (Nat.le_succ_of_le hu))
-                  exact ⟨hfU, remBound, hopU, hw', (size_sub_le k _).trans hk,
-                    stack.push haLRSz⟩
-              · rw [ite_eq_right h1]
-                by_cases h2 : n + sL ≤ w
-                · rw [ite_eq_left h2]
-                  split
-                  · obtain ⟨hlen, hsize⟩ := right (w - sL)
-                    exact mkDispOk 0 _ (by omega) (hlen.trans (by omega)) hsize
+                  exact ⟨hfU, remBound, hopU, hw', (size_sub_le k _).trans hk, stack.push haLRSz⟩
+              · split
+                · split
+                  · exact mkDispOk 0 _ (by omega) ((right _).1.trans (by omega)) (right _).2
                   · exact unknown
-                · rw [ite_eq_right h2]
-                  by_cases h3 : n ≤ w
-                  · rw [ite_eq_left h3]
-                    split
+                · split
+                  · split
                     · exact mkDispOk 1 _ (by omega) (left.1.trans (by omega)) left.2
                     · exact unknown
-                  · rw [ite_eq_right h3]
-                    split
+                  · split
                     · exact miss
                     · split
-                      · refine mkDispOk 2 _ (by omega) ?_ ?_
-                        · rw [List.length_append, two_mul]
-                          exact Nat.add_le_add left.1 (right w).1
-                        · exact List.forall_mem_append.mpr ⟨left.2, (right w).2⟩
+                      · refine mkDispOk 2 _ (by omega) ?_
+                          (List.forall_mem_append.mpr ⟨left.2, (right w).2⟩)
+                        rw [List.length_append, two_mul]
+                        exact Nat.add_le_add left.1 (right w).1
                       · exact unknown
           | _ => exact unknown
 
@@ -2012,14 +1960,13 @@ theorem prevConsumerBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
   · exact argPrevBounded_eq hD hB hK hAll hFam le_rfl (Or.inr hi)
   · exact argPrevBounded_eq hD hB hK hAll hFam le_rfl (Or.inr hi)
   · rw [outPreimagesBounded_eq (hAll i hi).2 hi le_rfl]
-    cases D.outPreimagesDesc K D.allGates D.nodes.length i w with
-    | none => rfl
-    | some os =>
-      dsimp only
+    rcases D.outPreimagesDesc K D.allGates D.nodes.length i w with _ | os
+    · rfl
+    · dsimp only
       cases maxOptList ((os.filter fun o =>
-          decide (o < min (k - K.arity i) (K.outputCount i))).map some) with
-      | some o => rfl
-      | none => exact argPrevBounded_eq hD hB hK hAll hFam le_rfl (Or.inr hi)
+          decide (o < min (k - K.arity i) (K.outputCount i))).map some)
+      · exact argPrevBounded_eq hD hB hK hAll hFam le_rfl (Or.inr hi)
+      · rfl
 
 attribute [local fun_prop]
   binary_eq' binary_lt' binary_le' binary_add' binary_sub' binary_mul' binary_min'
@@ -2186,34 +2133,26 @@ theorem pairWordsBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresB
   unfold pairWordsBounded Dag.pairWordsWith dagCat
   dsimp only
   have hOS : dagOutSteps D i ≤ outSteps := (hAll i hi).1
-  by_cases hkA : k < K.arity i
-  case' pos =>
-    rw [ite_eq_left hkA, ite_eq_left hkA]
-    rcases D.argDesc K D.nodes.length i k with _ | ⟨g, a⟩
+  split_ifs
+  · rcases D.argDesc K D.nodes.length i k with _ | ⟨g, a⟩
     · rfl
     dsimp only [Option.map_some]
     rw [gateDescBounded_eq hD hB hK hi hi hOS]
-    cases (D.gateDesc K D.nodes.length i g).bind fun x => x.2[a]?
+    rcases (D.gateDesc K D.nodes.length i g).bind fun x => x.2[a]? with _ | w
     · rfl
-  case' neg =>
-    rw [ite_eq_right hkA, ite_eq_right hkA]
-    by_cases hkO : k - K.arity i < K.outputCount i
-    case neg =>
-      rw [ite_eq_right hkO, ite_eq_right hkO]
-      rfl
-    rw [ite_eq_left hkO, ite_eq_left hkO]
-    dsimp only
+    · dsimp only
+      rw [upstreamBounded_eq hD hB hK hAll hFam hi]
+      cases (D.upstreamWith K D.allGates 4 rem i wireCount w k).1 <;>
+        simp [PairSweep.dagConsumerOwner]
+  · dsimp only
     rw [outDescBounded_eq hD hB hK hi hi hOS]
-    cases D.outDesc K D.nodes.length i (k - K.arity i)
+    rcases D.outDesc K D.nodes.length i (k - K.arity i) with _ | w
     · rfl
-  -- Both queries now have a wire and use the same upstream search.
-  all_goals
-    rename_i w
-    dsimp only
-    rw [upstreamBounded_eq hD hB hK hAll hFam hi]
-    cases (D.upstreamWith K D.allGates 4 rem i wireCount w k).1 with
-    | none => rfl
-    | some u => simp [PairSweep.dagConsumerOwner]
+    · dsimp only
+      rw [upstreamBounded_eq hD hB hK hAll hFam hi]
+      cases (D.upstreamWith K D.allGates 4 rem i wireCount w k).1 <;>
+        simp [PairSweep.dagConsumerOwner]
+  · rfl
 
 attribute [local fun_prop] upstreamBounded_polyTime
 
@@ -2295,10 +2234,9 @@ theorem augSliceGateDesc_polyTime (emit : EventOutput.Family) (addr : PublicWiri
     augmentedClockLeaves_polyTime emit addr sel cmp family alu p dst hw hn ht hpc
   have hD := augmentedDagSlice_polyTime emit addr sel cmp family alu p dst hw hn ht hpc hadv hbase
     haddrs hvals
-  have hK := dag_cache_polyTime hD
-  have hOS := augOutSteps_polyTime horig hwrit hw hn ht hadv
-  have hlen := augDag_nodeCount_polyTime hD
-  exact gateDescBounded_polyTime hD hK hOS hlen (augDag_root_polyTime hD) hg
+  exact gateDescBounded_polyTime hD (dag_cache_polyTime hD)
+    (augOutSteps_polyTime horig hwrit hw hn ht hadv) (augDag_nodeCount_polyTime hD)
+    (augDag_root_polyTime hD) hg
 
 theorem augSliceGateDesc_eq_slice (emit : EventOutput.Family)
     (addr : PublicWiring.AddressFamily) (sel : PublicWiring.SelectFamily)
