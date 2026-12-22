@@ -148,9 +148,7 @@ def broadcastOutputExpr (count headerWidth width : ℕ) : WireExpr :=
 theorem nondeg_broadcastOutputExpr (count headerWidth width : ℕ) :
     (broadcastOutputExpr count headerWidth width).Nondeg := by
   unfold broadcastOutputExpr
-  split_ifs with hc
-  · simp [WireExpr.Nondeg]
-  · simp [WireExpr.Nondeg]; omega
+  split_ifs <;> simp [WireExpr.Nondeg, Nat.pos_iff_ne_zero, *]
 
 theorem eval_broadcastOutputExpr (count headerWidth width : ℕ)
     (i : Fin (count * (headerWidth + width))) :
@@ -173,9 +171,7 @@ def answerWiringExpr (h width : ℕ) : WireExpr :=
 
 theorem nondeg_answerWiringExpr (h width : ℕ) : (answerWiringExpr h width).Nondeg := by
   unfold answerWiringExpr
-  split_ifs with hw
-  · simp [WireExpr.Nondeg]
-  · simp [WireExpr.Nondeg]; omega
+  split_ifs <;> simp [WireExpr.Nondeg, Nat.pos_iff_ne_zero, *]
 
 theorem eval_answerWiringExpr (n h width : ℕ) (i : Fin (n * width)) :
     (answerWiringExpr h width).eval i.val =
@@ -250,10 +246,8 @@ theorem eval_compactLookupSubstExpr {r : ℕ} (w ticks : ℕ) (p : List (Instruc
   let k := pcBits p.length
   let v := 5 + (w + (w + w))
   let R := k + 1 + v
-  have inside {count : ℕ} (j : Fin count) : col.val + R * j.val < count * R := by
-    have h := Nat.mul_le_mul_right R (show j.val + 1 ≤ count from j.isLt)
-    rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm j.val] at h
-    omega
+  have inside {count : ℕ} (j : Fin count) : col.val + R * j.val < count * R :=
+    (Nat.add_mul_lt_mul_of_lt_of_lt col.isLt j.isLt).trans_eq (Nat.mul_comm ..)
   have rowTemplate (key value : SubstExpr) (b : Bool) (j : ℕ)
       {α : Type} (kf : Fin k → α ⊕ Bool) (vf : Fin v → α ⊕ Bool) {g : α → ℕ}
       (c : Fin (k + 1 + v))
