@@ -168,11 +168,9 @@ theorem getD_runCompactRegs (bound : ℕ) (input : List Bool) (prog : List Compa
     {i : ℕ} (h : i < prog.length) :
     (runCompactRegs bound input prog).getD i 0 =
       min bound (prog[i].evalRaw input (runCompactRegs bound input (prog.take i))) := by
-  have hsplit : prog.take (i + 1) = prog.take i ++ [prog[i]] :=
-    List.take_succ_eq_append_getElem h
   have hlen : (runCompactRegs bound input (prog.take i)).length = i := by simp; omega
-  rw [← getD_runCompactRegs_take bound input prog (Nat.lt_succ_self i), hsplit,
-    runCompactRegs_concat]
+  rw [← getD_runCompactRegs_take bound input prog (Nat.lt_succ_self i),
+    List.take_succ_eq_append_getElem h, runCompactRegs_concat]
   simp [List.getD_eq_getElem?_getD, hlen]
 
 /-- Evaluating a single compact register instruction is polynomial-time. -/
