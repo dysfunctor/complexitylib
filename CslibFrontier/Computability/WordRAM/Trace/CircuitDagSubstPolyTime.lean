@@ -355,9 +355,8 @@ private theorem sEvalStep_run (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
 theorem sEvalRun_eq (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
     (hsub : ∀ k < (substToFlat s).length, toks[pos + k]? = (substToFlat s)[k]?)
     (hlen : (substToFlat s).length ≤ toks.length) (j : ℕ) :
-    sEvalRun toks pos j = s.eval j := by
-  obtain ⟨k, hk, hr⟩ := sEvalStep_run toks pos s hsub j [] []
-  exact headD_iterate_of_run (sEvalStep toks) ⟨k, by omega, hr⟩ rfl
+    sEvalRun toks pos j = s.eval j :=
+  headD_iterate_of_run (sEvalStep toks) (sEvalStep_run toks pos s hsub j [] []) (by omega) rfl
 
 theorem substExpr_eval_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {s : γ → SubstExpr} {j : γ → ℕ}
@@ -532,9 +531,8 @@ private theorem sRangeStep_run (toks : List SubstTok) (pos : ℕ) (s : SubstExpr
 theorem sRangeRun_eq (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
     (hsub : ∀ k < (substToFlat s).length, toks[pos + k]? = (substToFlat s)[k]?)
     (hlen : (substToFlat s).length ≤ toks.length) (n : ℕ) :
-    sRangeRun toks pos n = s.rangeBound n := by
-  obtain ⟨k, hk, hr⟩ := sRangeStep_run toks pos s hsub n [] []
-  exact headD_iterate_of_run (sRangeStep toks) ⟨k, by omega, hr⟩ rfl
+    sRangeRun toks pos n = s.rangeBound n :=
+  headD_iterate_of_run (sRangeStep toks) (sRangeStep_run toks pos s hsub n [] []) (by omega) rfl
 
 /-! #### `SubstExpr.constSupport` stack evaluator -/
 
@@ -704,7 +702,7 @@ theorem substExpr_constSupport_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       congrArg (encProd encNat encNat)
         (headD_iterate_of_run (sConstStep (substToFlat (s x), b x))
           (sConstStep_run (substToFlat (s x)) (b x) 0 (s x) (fun _ _ => by simp) (m x) [] [])
-          rfl).symm
+          le_rfl rfl).symm
 
 /-! #### `SubstExpr.inputImage` stack evaluator -/
 
@@ -902,7 +900,7 @@ theorem substExpr_inputImage_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       congrArg (encProd encNat encNat)
         (headD_iterate_of_run (sImgStep (substToFlat (s x)))
           (sImgStep_run (substToFlat (s x)) 0 (s x) (fun _ _ => by simp) le_rfl (m x) (lo x) (hi x)
-            [] []) rfl).symm
+            [] []) le_rfl rfl).symm
 
 /-- Bound the widths of the returned endpoints separately by the widths of the lower
 endpoint and domain, plus the substitution length. At a bind the lower width estimate
@@ -1240,9 +1238,8 @@ theorem substCandsBounded_eq {s : SubstExpr} {cap y n : ℕ}
     (hs : s.Nondeg) (hcap : substFanoutPos s ≤ cap) :
     substCandsBounded s cap y n = s.cands y n :=
   headD_iterate_of_run (sCandStep (substToFlat s) cap)
-    (let ⟨k, hk, hr⟩ := sCandStep_run (substToFlat s) cap 0 s hs hcap (fun _ _ => by simp) le_rfl
-       y n [] []
-     ⟨k, hk.trans (Nat.mul_le_mul_left _ (by omega)), hr⟩) rfl
+    (sCandStep_run (substToFlat s) cap 0 s hs hcap (fun _ _ => by simp) le_rfl y n [] [])
+    (Nat.mul_le_mul_left _ (by omega)) rfl
 
 theorem substPreimagesBounded_eq {s : SubstExpr} {cap y n : ℕ}
     (hs : s.Nondeg) (hcap : substFanoutPos s ≤ cap) :

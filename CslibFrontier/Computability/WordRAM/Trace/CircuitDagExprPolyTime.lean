@@ -954,15 +954,16 @@ theorem iterate_add_of_fixed {α : Type*} (f : α → α) {x y : α} {k n : ℕ}
   rw [← Nat.sub_add_cancel hle, Function.iterate_add_apply, hk]
   exact Function.iterate_fixed hy (n - k)
 
-/-- A stack run that halts within `bound` steps with one value leaves that value on top. -/
+/-- A stack run that halts within `b` steps with one value leaves that value on top after
+any `bound ≥ b` steps. -/
 theorem headD_iterate_of_run {Cmd Val : Type}
     (step : List Cmd × List Val → List Cmd × List Val)
-    {start : Cmd} {res d : Val} {bound : ℕ}
-    (hrun : ∃ s ≤ bound, step^[s] ([start], []) = ([], [res]))
+    {start : Cmd} {res d : Val} {b bound : ℕ}
+    (hrun : ∃ s ≤ b, step^[s] ([start], []) = ([], [res])) (hb : b ≤ bound)
     (hfix : step ([], [res]) = ([], [res])) :
     ((step^[bound] ([start], [])).2).headD d = res := by
   obtain ⟨s, hs, h⟩ := hrun
-  rw [iterate_add_of_fixed step h hfix hs]
+  rw [iterate_add_of_fixed step h hfix (hs.trans hb)]
   rfl
 
 theorem wireToFlat_pos (f : WireExpr) : 0 < (wireToFlat f).length := by
@@ -1460,9 +1461,8 @@ private theorem wEvalStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
 theorem wEvalRun_eq (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     (hsub : ∀ k < (wireToFlat f).length, toks[pos + k]? = (wireToFlat f)[k]?)
     (hlen : (wireToFlat f).length ≤ toks.length) (j : ℕ) :
-    wEvalRun toks pos j = f.eval j := by
-  obtain ⟨steps, hsteps, hrun⟩ := wEvalStep_run toks pos f hsub j [] []
-  exact headD_iterate_of_run (wEvalStep toks) ⟨steps, by omega, hrun⟩ rfl
+    wEvalRun toks pos j = f.eval j :=
+  headD_iterate_of_run (wEvalStep toks) (wEvalStep_run toks pos f hsub j [] []) (by omega) rfl
 
 theorem wireExpr_eval_polyTime {γ : Type} {encIn : γ ↪ List Bool} {f : γ → WireExpr} {j : γ → ℕ}
     (hf : ComputableInPolyTime f encIn eWireExpr)
@@ -1662,9 +1662,8 @@ private theorem wRangeStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
 theorem wRangeRun_eq (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     (hsub : ∀ k < (wireToFlat f).length, toks[pos + k]? = (wireToFlat f)[k]?)
     (hlen : (wireToFlat f).length ≤ toks.length) (n : ℕ) :
-    wRangeRun toks pos n = f.rangeBound n := by
-  obtain ⟨steps, hsteps, hrun⟩ := wRangeStep_run toks pos f hsub n [] []
-  exact headD_iterate_of_run (wRangeStep toks) ⟨steps, by omega, hrun⟩ rfl
+    wRangeRun toks pos n = f.rangeBound n :=
+  headD_iterate_of_run (wRangeStep toks) (wRangeStep_run toks pos f hsub n [] []) (by omega) rfl
 
 theorem wireExpr_rangeBound_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → WireExpr} {n : γ → ℕ}
@@ -1912,9 +1911,9 @@ private theorem wImgStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
 theorem wImgRun_eq (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     (hsub : ∀ k < (wireToFlat f).length, toks[pos + k]? = (wireToFlat f)[k]?)
     (hlen : (wireToFlat f).length ≤ toks.length) (m lo hi : ℕ) :
-    wImgRun toks pos m lo hi = f.inputImage m lo hi := by
-  obtain ⟨steps, hsteps, hrun⟩ := wImgStep_run toks pos f hsub hlen m lo hi [] []
-  exact headD_iterate_of_run (wImgStep toks lo hi) ⟨steps, by omega, hrun⟩ rfl
+    wImgRun toks pos m lo hi = f.inputImage m lo hi :=
+  headD_iterate_of_run (wImgStep toks lo hi) (wImgStep_run toks pos f hsub hlen m lo hi [] [])
+    (by omega) rfl
 
 theorem wireExpr_inputImage_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → WireExpr} {m lo hi : γ → ℕ}
@@ -2453,10 +2452,10 @@ theorem wCandRun_eq (toks : List WireTok) (pos cap : ℕ) (f : WireExpr)
     (hsub : ∀ k < (wireToFlat f).length, toks[pos + k]? = (wireToFlat f)[k]?)
     (hlen : (wireToFlat f).length ≤ toks.length)
     (hnd : f.Nondeg) (hcap : f.fanout ≤ cap) (y n : ℕ) :
-    wCandRun toks pos cap y n = f.cands y n := by
-  obtain ⟨steps, hsteps, hrun⟩ := wCandStep_run toks pos cap f hsub hlen hnd hcap y n [] []
-  exact headD_iterate_of_run (wCandStep toks cap)
-    ⟨steps, hsteps.trans (Nat.mul_le_mul (Nat.mul_le_mul_left 4 hlen) (by omega)), hrun⟩ rfl
+    wCandRun toks pos cap y n = f.cands y n :=
+  headD_iterate_of_run (wCandStep toks cap)
+    (wCandStep_run toks pos cap f hsub hlen hnd hcap y n [] [])
+    (Nat.mul_le_mul (Nat.mul_le_mul_left 4 hlen) (by omega)) rfl
 
 theorem wireCandsBounded_eq {f : WireExpr} (hnd : f.Nondeg) {cap : ℕ} (hcap : f.fanout ≤ cap)
     (y n : ℕ) : wireCandsBounded f cap y n = f.cands y n :=
