@@ -1711,9 +1711,7 @@ theorem outRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
       · exact OutReturns.tail hOutLt (ih unit (by simp [DagNode.children]) o ks ho)
           (by simp [Dag.outDesc, hx, hk0]) (by rw [ite_eq_left hk0])
           (by simp [outRunStep, ho, hx, hk0])
-      · have hbfPos : dagBalFuel k = (dagBalFuel k - 1) + 1 := by
-          unfold dagBalFuel
-          omega
+      · have hbfPos : dagBalFuel k = (dagBalFuel k - 1) + 1 := rfl
         by_cases hk1 : k ≤ 1
         · simp only [hk0, hk1, ↓reduceIte]
           refine OutReturns.done hOutLt le_rfl ?_
@@ -2631,12 +2629,8 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
             (codeBounded_gate_arg (hWB.2 lo' (by omega)).1 (List.mem_of_getElem? hg) hw)
           refine ⟨s, ?_, hrun⟩
           rw [hSteps, dagOutStepsStep]
-          by_cases hk1 : k ≤ 1
-          · simp only [hk0, hk1, ↓reduceIte] at hs ⊢
-            omega
-          · simp only [hk0, hk1, ↓reduceIte] at hs ⊢
-            have := Nat.le_mul_of_pos_right (dagBalFuel k) (by omega : 0 < dagOutSteps D op + 3)
-            omega
+          have := Nat.le_mul_of_pos_right (dagBalFuel k) (by omega : 0 < dagOutSteps D op + 3)
+          by_cases hk1 : k ≤ 1 <;> simp only [hk0, hk1, ↓reduceIte] at hs ⊢ <;> omega
         · simp only [Sum.elim_inr, balGateCost] at hBalSpec
           obtain ⟨hlarge, fW, hfEq, hRun⟩ := hBalSpec
           simp only [gateDescStep, hx, hk0, ↓reduceIte, hbr]
