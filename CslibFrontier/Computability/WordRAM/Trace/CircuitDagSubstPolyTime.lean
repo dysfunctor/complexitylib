@@ -1400,18 +1400,6 @@ private theorem adjacentRowCodeAux_polyTime {a w t frontier : γ → ℕ}
   repeat' (first | apply prod | apply equalBitsCodeAffine_polyTime | apply listAppend' |
       apply cons' | apply binary_add' | polytime)
 
-@[local fun_prop]
-private theorem augPayload_a_nat :
-    ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => p.2.2.1)
-      (encProd encIn (encProd encNat (encProd encUnary encUnary))) encNat :=
-  unary_to_binary.comp (by polytime)
-
-@[local fun_prop]
-private theorem augPayload_w_nat :
-    ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => p.2.2.2)
-      (encProd encIn (encProd encNat (encProd encUnary encUnary))) encNat :=
-  unary_to_binary.comp (by polytime)
-
 theorem augFamily_memberCode_polyTime {fam : γ → AugFamily} {t : γ → ℕ}
     (hfam : ComputableInPolyTime fam encIn eAugFamily)
     (ht : ComputableInPolyTime t encIn encNat) :
