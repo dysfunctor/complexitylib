@@ -205,19 +205,13 @@ theorem pointer_regs (cur prev a w : ℕ) (hasPrevious : Bool) (mem : ℕ → �
   fin_cases i <;> rfl
 
 private theorem field_set (old base n : ℕ) (mem : ℕ → ℕ) :
-    (PackedFieldScan.initial old n mem).set 0 (base + n) = PackedFieldScan.initial base n mem := by
-  apply Data.ext
-  · funext i
-    fin_cases i <;> rfl
-  · rfl
+    (PackedFieldScan.initial old n mem).set 0 (base + n) = PackedFieldScan.initial base n mem :=
+  Data.ext (funext fun i => by fin_cases i <;> rfl) rfl
 
 private theorem flag_set (bit : Bool) (mem : ℕ → ℕ) :
     (SortedMemoryCheck.initial false false 0 0 0 0 0 mem).set 1 bit.toNat =
-      SortedMemoryCheck.initial false bit 0 0 0 0 0 mem := by
-  apply Data.ext
-  · funext i
-    fin_cases i <;> rfl
-  · rfl
+      SortedMemoryCheck.initial false bit 0 0 0 0 0 mem :=
+  Data.ext (funext fun i => by fin_cases i <;> rfl) rfl
 
 private theorem initial_updates (cur prev a w : ℕ) (hasPrevious : Bool) (mem : ℕ → ℕ) :
     (((((((initial 0 0 a w false mem).set (pointer 0) (cur + 1)).set

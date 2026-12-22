@@ -60,10 +60,7 @@ theorem words_fit {r m : ℕ} (p : List (Jobs.Instruction .exact r))
   obtain ⟨i, j, rfl⟩ := hn
   obtain ⟨ho, ha, hb, hc⟩ := hFields p[i] (List.getElem_mem i.isLt)
   fin_cases j
-  · exact ho
-  · exact ha
-  · exact hb
-  · exact hc
+  exacts [ho, ha, hb, hc]
 
 /-- Each addressed row is the underlying public instruction record. -/
 @[expose] def Image {r : ℕ} (L : Layout) (p : List (Jobs.Instruction .exact r))
