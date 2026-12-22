@@ -1327,8 +1327,7 @@ private theorem predFramesHitOk_mono {kTop k1 k2 : ℕ} {frs : List PredFrame}
   | cons fr tl ih =>
     cases fr with
     | shift off => exact ih (by omega) h
-    | fallback off _ _ _ _ _ _ kFb => exact ⟨h.1, ih (by omega) h.2⟩
-    | repFallback _ Ac _ _ _ qMax _ _ _ _ => exact ⟨h.1, ih (by omega) h.2⟩
+    | fallback | repFallback => exact ⟨h.1, ih (by omega) h.2⟩
 
 private theorem predRunWith_hit_lt
     {lp : Option (PredPar → PredQuery → PrevResult)}
