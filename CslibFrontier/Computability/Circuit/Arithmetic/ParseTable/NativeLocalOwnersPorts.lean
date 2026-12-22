@@ -127,8 +127,7 @@ theorem paddedPorts_apply {low r k w : ℕ}
     (pos : Butterfly.Position h) (i : Fin 4) (j : Fin (inputPortSize h low r k w)) :
     paddedPorts hd words pos i j =
       readPaddedButterflyBits hd words (packetArc pos i) (portIndex.symm j) := by
-  unfold paddedPorts readPaddedButterflyBits
-  rw [Equiv.apply_symm_apply]
+  rw [paddedPorts, readPaddedButterflyBits, Equiv.apply_symm_apply]
 
 private theorem ofFn_cast {a b : ℕ} (eq : a = b) (x : BitString a) :
     List.ofFn (eq ▸ x : BitString b) = List.ofFn x := by cases eq; rfl
@@ -170,8 +169,7 @@ theorem levelRec_paddedButterfly
         (congrArg BinaryLane.Arc.slot (L.route.apply_symm_apply ((u.1, i), u.2))).symm)
   have split : levelRec L u words = (List.ofFn fun i => g (.inl i)).flatten ++
       (List.ofFn fun i => g (.inr i)).flatten := by
-    unfold levelRec
-    rw [List.ofFn_add, List.flatten_append]
+    rw [levelRec, List.ofFn_add, List.flatten_append]
     congr 1
     · exact congrArg List.flatten (congrArg List.ofFn (funext fun i =>
         ofFn_words_congr words (congrArg (L.halfArc u) (finSumFinEquiv_symm_apply_castAdd i))))
@@ -300,8 +298,7 @@ theorem bucketLead_append {h low t k w e : ℕ} (advice : List (Fin (2 ^ (w + 1)
   have same := congrArg Prod.snd (bucketRequest_eq_template (t := t) advice start pos starts
     ((List.ofFn tape).map Src.const) ([], []) cut tape hs (readAll_map_const _ _).symm)
   refine same.trans ?_
-  unfold bucketTemplate OwnerTemplate.request
-  rw [expand_singletons, readAll_map_const]
+  rw [bucketTemplate, OwnerTemplate.request, expand_singletons, readAll_map_const]
 
 /-- **The history bucket runs on the port tape.** At the public border profile, the history
 machine halts on the bucket lead followed by the four ports of a cursor-zero original bucket,
@@ -388,8 +385,7 @@ theorem portTemplate_true (lead : List Bool) (reads : List Src) :
 /-- The bucket request is the lead followed by the read old output. -/
 theorem request_portBucketTemplate (lead : List Bool) (reads : List Src) (env : Env) :
     (portBucketTemplate lead reads).request env = (false, lead ++ Src.readAll env reads) := by
-  unfold portBucketTemplate OwnerTemplate.request
-  rw [expand_singletons]
+  rw [portBucketTemplate, OwnerTemplate.request, expand_singletons]
 
 /-- The relay request is the lead followed by the read old output, each bit framed. -/
 theorem request_portRelayTemplate (lead : List Bool) (reads : List Src) (env : Env) :
@@ -549,8 +545,7 @@ theorem ownerVerdict_portPlan_iff {bucketTapes relayTapes : ℕ} {BQ RQ : Type}
       simpa only [back] using portRelay_accepts (K := K) hh hd cmp control alu advice cover start
         eRelay relayMachine bucketDesc relay profile relayReady pos cursor
         (eval.oldAssignment v z bits u)
-  unfold ownerVerdict batchAccepts portPlan
-  rw [List.map_ofFn]
+  rw [ownerVerdict, batchAccepts, portPlan, List.map_ofFn]
   change (List.ofFn fun i : Fin R.oldOut.length =>
       (portTemplate (leads.getD i (false, [])) R.oldOut[i]).request env).all
     (requestAccepts bucketDesc relayDesc (n ^ 20)) = true ↔ _

@@ -79,8 +79,7 @@ theorem ownerVerdictRoot_eq (bucket relay : Desc) {clock root : ℕ} (h : clock 
     (plan : List OwnerTemplate) (env : Env) :
     ownerVerdictRoot bucket relay clock root plan env =
       ownerVerdict bucket relay clock plan env := by
-  unfold ownerVerdictRoot
-  rw [cappedValue_eq h]
+  rw [ownerVerdictRoot, cappedValue_eq h]
 
 /-- The root-clock owner verdict of computed binary clock, unary root, plan and environment. -/
 theorem ownerVerdictRoot_polyTime (bucket relay : Desc) {γ : Type} {encIn : γ ↪ List Bool}

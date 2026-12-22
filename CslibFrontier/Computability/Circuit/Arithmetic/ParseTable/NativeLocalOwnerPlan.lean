@@ -170,8 +170,7 @@ theorem ownerLead_eq_portLead {h low t k w : ℕ} (advice : List (Fin (2 ^ (w + 
       lsbValue_ofFn_numbered, hlits zero]
     rfl
   · rw [ite_eq_right (hcursor ▸ zero)]
-    unfold portLead
-    rw [ite_eq_right zero, relayLead_eq_relayLeadC advice.length start, hcursor]
+    rw [portLead, ite_eq_right zero, relayLead_eq_relayLeadC advice.length start, hcursor]
     rfl
 
 /-- **The owner leads are the port leads.** For owners numbered by `owners` at numbered

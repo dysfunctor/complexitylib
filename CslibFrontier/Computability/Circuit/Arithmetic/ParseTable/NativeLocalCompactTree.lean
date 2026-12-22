@@ -744,8 +744,7 @@ theorem Bundle.sum_lowerCounts {n m : ℕ} (hn : ub.data.recipe.oldOut.length = 
     (hm : ∀ mid, (lb mid).data.recipe.oldOut.length = m) :
     (∑ i, Bundle.lowerCounts bank ub lb i) = n * m := by
   have hcnt (i : Fin ub.data.recipe.oldOut.length) : Bundle.lowerCounts bank ub lb i = m := by
-    unfold Bundle.lowerCounts Bundle.lowers
-    rw [lowerAt_recipes_ofFn, hm]
+    rw [Bundle.lowerCounts, Bundle.lowers, lowerAt_recipes_ofFn, hm]
   simp [hcnt, hn]
 
 theorem Bundle.append_routesBounded

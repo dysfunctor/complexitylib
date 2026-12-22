@@ -145,8 +145,7 @@ theorem bucketRequest_eq_template {h low t k w e : ℕ}
   have hframe : historyRawFrame h low head start slice P cut =
       historyRawFrame h low head start slice P (startCuts (inputPortSize h low 115 k w) starts) :=
     historyRawFrame_congr h low head start slice P _ _ hs
-  unfold bucketTemplate OwnerTemplate.request
-  rw [expand_singletons, ← htape]
+  rw [bucketTemplate, OwnerTemplate.request, expand_singletons, ← htape]
   simp only [frame, hframe, bucketLead, encProd_apply, framedInput, List.append_assoc]
   rfl
 

@@ -131,8 +131,7 @@ theorem ofFn_publicTape {r k w : ℕ} (start : PublicWiring.Row r k)
     (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) :
     List.ofFn (publicTape start slice) =
       List.ofFn (BucketLiterals.fixedWord w start) ++ retainedBucketLiterals slice := by
-  unfold publicTape retainedBucketLiterals
-  rw [List.ofFn_fin_append, List.ofFn_mul]
+  rw [publicTape, retainedBucketLiterals, List.ofFn_fin_append, List.ofFn_mul]
   refine congrArg (_ ++ ·) <| congrArg List.flatten
     (congrArg List.ofFn (funext fun i => congrArg List.ofFn (funext fun j => ?_)))
   have key : finProdFinEquiv.symm (⟨i.val * w + j.val, by
@@ -157,8 +156,7 @@ theorem bucketLead_eq_bucketLeadC {h low t k w : ℕ}
       (program.map Jobs.Instruction.native)
       (startCuts (inputPortSize h low 115 k w) (portStarts (inputPortSize h low 115 k w))) =
       bucketFrameC c pos.2.val (retainedBucketLiterals slice) := by
-    unfold bucketFrameC
-    rw [hlen]
+    rw [bucketFrameC, hlen]
     unfold historyRawFrame rawFrame
     simp only [ofFn_retainedBucketHead t k low pos zero advice, ofFn_publicTape]
     congr 1
@@ -175,8 +173,7 @@ theorem portLead_eq_bucketLeadC {h low t k w : ℕ}
         ((numberedButterflyPosition h).symm u).2.val
         (retainedBucketLiterals
           (Clock.bucketAdvice h low t advice ((numberedButterflyPosition h).symm u).2))) := by
-  unfold portLead
-  rw [ite_eq_left zero]
+  rw [portLead, ite_eq_left zero]
   exact congrArg _ (bucketLead_eq_bucketLeadC advice start _ zero)
 
 end Equation

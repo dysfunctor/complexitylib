@@ -341,8 +341,7 @@ theorem srcsSmall_fieldSrc {fields : List (List Piece)} {pieces : List Piece} {P
     (hF : (eFieldPieces fields).length ≤ P) :
     SrcsSmall P (fieldSrc fields pieces) := by
   refine ⟨?_, fun s hs => ?_⟩
-  · unfold fieldSrc
-    rw [List.length_flatMap]
+  · rw [fieldSrc, List.length_flatMap]
     refine (List.sum_le_sum fun p _ => ?_).trans
       ((sum_length_le_length_encList ePiece pieces).trans hlen)
     cases p <;> simp [Piece.resolve, Piece.direct, ePiece_apply, ePiece_toSum] <;> omega

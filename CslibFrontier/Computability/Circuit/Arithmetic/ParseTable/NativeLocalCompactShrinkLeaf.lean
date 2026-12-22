@@ -60,8 +60,7 @@ theorem haloDart_ownerHalfArc (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
     (o : Fin oc) (i : Fin (2 ^ j + 2 ^ j)) :
     step.HaloDart (relativeBundleOrder step.geometry) v
       (step.inputNumbering.edges (step.ownerHalfArc v owners o i)) := by
-  unfold ownerHalfArc
-  rw [Equiv.apply_symm_apply]
+  rw [ownerHalfArc, Equiv.apply_symm_apply]
   have hrel : step.geometry.relocate step.layout (step.ownerAt v owners o).val =
       step.outputNumbering.nodes.symm v := (step.ownerAt v owners o).property
   cases finSumFinEquiv.symm i with
@@ -1505,8 +1504,7 @@ theorem compileShrinkLeaf_sound {K D : Type} [Field K] [Fintype D]
   change regVal bound regs' priv.hiddenR =
     step.fiberWidth N v O.owners + step.privateWidth N term v O.privOrder at hhidden
   congr 1
-  · unfold shrinkFields
-    rw [List.map_ofFn]
+  · rw [shrinkFields, List.map_ofFn]
     refine congrArg List.ofFn (funext fun i => ?_)
     suffices ∀ item : step.Records v,
         (step.shrinkRecPieces v O inReg fib priv outR dirR padR item).map

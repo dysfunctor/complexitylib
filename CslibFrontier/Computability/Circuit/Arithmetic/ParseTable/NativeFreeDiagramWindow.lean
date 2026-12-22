@@ -722,8 +722,7 @@ private theorem evalAugBand5_eq (emit : EventOutput.Family) (addr : PublicWiring
       (by omega) hh hR (⟨row, hrowLt⟩, ⟨col, hcolLt⟩)]
     change _ = (Option.getD _ (rectangleLiteral checker processor J.checkerCount
       C (⟨row, hrowLt⟩, ⟨col, hcolLt⟩))).toNat
-    unfold rectangleLiteral
-    rw [ite_eq_left hRowChk, checkerLiteral_eq_closed C checker n row col hRowChk]
+    rw [rectangleLiteral, ite_eq_left hRowChk, checkerLiteral_eq_closed C checker n row col hRowChk]
     by_cases hH : col < headLen
     · rw [ite_eq_left hH, ite_eq_left hH, ite_eq_left hH, Option.getD_none]
     · rw [ite_eq_right hH, ite_eq_right hH, ite_eq_right hH]; dsimp only
@@ -1371,8 +1370,7 @@ theorem augmentedBucketLiterals_eq (emit : EventOutput.Family) (addr : PublicWir
           (literalAdvice m hm (freeDiagramInput (2 * n - 1) F ν) (fun a _ => hb a)) ℓ) := by
   intro C J N G hcap hlinks F hb pad base first count rL rG x hquery
   rw [retainedBucketLiterals_literalAdvice hm (freeDiagramInput (2 * n - 1) F ν) hb ℓ]
-  unfold augmentedBucketLiterals WordEmitter.payload
-  rw [List.flatMap_def]
+  rw [augmentedBucketLiterals, WordEmitter.payload, List.flatMap_def]
   congr 1
   apply List.ext_getElem
   · simp only [List.length_map, List.length_range, List.length_ofFn]; rfl

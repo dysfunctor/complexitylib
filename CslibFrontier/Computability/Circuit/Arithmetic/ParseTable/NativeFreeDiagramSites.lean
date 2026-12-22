@@ -667,8 +667,7 @@ def processorSlotAddrFast (program : Desc) (n idx : ℕ) : ℕ :=
 
 theorem processorSlotAddrFast_eq (program : Desc) (n : ℕ) (i : Fin (n / 8)) :
     processorSlotAddrFast program n i.val = processorSlotAddress program n i := by
-  unfold processorSlotAddrFast processorSlotAddress
-  rw [processorSlotPrefixLen_eq]
+  rw [processorSlotAddrFast, processorSlotAddress, processorSlotPrefixLen_eq]
 
 attribute [local fun_prop] headerWidth_polyTime natSqrt_polyTime
   binary_add' binary_sub' binary_mul' binary_div' binary_mod' binary_lt' binary_le' binary_eq'
