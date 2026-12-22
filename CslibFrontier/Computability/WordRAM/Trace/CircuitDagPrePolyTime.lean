@@ -665,9 +665,8 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
     have hNone : preStateOk (L + 1) U B cap (.ret none []) := ⟨by simp, by simp⟩
     have hsub : ∀ m, (w - m).size ≤ B := fun m => (Nat.size_le_size (Nat.sub_le w m)).trans hw
     dsimp only [preRunStep, Function.comp_apply]
-    by_cases hwCap : w ≤ wireCap
-    · simp only [hwCap, ↓reduceIte]
-      have hwS : w.size ≤ wireCap.size := Nat.size_le_size hwCap
+    by_cases hwCap : w ≤ wireCap <;> simp only [hwCap, ↓reduceIte]
+    · have hwS : w.size ≤ wireCap.size := Nat.size_le_size hwCap
       cases fuel with
       | zero => exact hNone
       | succ f =>
@@ -729,8 +728,7 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
               · trivial
               · exact hNil
               · exact ⟨by omega, by omega, hw, preContOk.cons hlen hks ⟨by omega, by omega⟩⟩
-    · simp only [hwCap, ↓reduceIte]
-      trivial
+    · trivial
 
 private theorem length_ePreState_le {L U B C : ℕ} {st : PreState} (hok : preStateOk L U B C st) :
     (ePreState st).length ≤

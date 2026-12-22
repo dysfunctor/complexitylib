@@ -1712,14 +1712,12 @@ theorem outRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
           (by simp [Dag.outDesc, hx, hk0]) (by rw [ite_eq_left hk0])
           (by simp [outRunStep, ho, hx, hk0])
       · have hbfPos : dagBalFuel k = (dagBalFuel k - 1) + 1 := rfl
-        by_cases hk1 : k ≤ 1
-        · simp only [hk0, hk1, ↓reduceIte]
-          refine OutReturns.done hOutLt le_rfl ?_
+        by_cases hk1 : k ≤ 1 <;> simp only [hk0, hk1, ↓reduceIte]
+        · refine OutReturns.done hOutLt le_rfl ?_
           simp only [Dag.outDesc, outRunStep, Function.comp_apply, ho, hx, hk0, hk1, ↓reduceIte]
           conv_rhs => rw [hbfPos]
           rw [dagBalOut, ite_eq_left hk1]
-        · simp only [hk0, hk1, ↓reduceIte]
-          refine OutReturns.map hOutLt
+        · refine OutReturns.map hOutLt
             (ih op hopMem o (.bal fuel i (dagBalFuel k - 1) 0 k :: ks) ho)
             (dagBalWire n fam (K.size op) (K.outputCount op) (D.outDesc K fuel op)
               (dagBalFuel k - 1) 0 k) ?_
@@ -2543,27 +2541,23 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
       · simp only [gateDescStep, hx, hpi, ↓reduceIte, gateDescStep_inr, Dag.gateDesc,
           DagCodeFamily.gateAt, DagCodeFamily.lookup]
     | append n c d =>
-      by_cases hgc : g < K.size c
-      · simp only [gateDescStep, hx, hgc, ↓reduceIte]
-        exact GateDescResult.relabelId hD hB hK hi hInpSizeCap
+      by_cases hgc : g < K.size c <;> simp only [gateDescStep, hx, hgc, ↓reduceIte]
+      · exact GateDescResult.relabelId hD hB hK hi hInpSizeCap
           (ih c (by simp [DagNode.children]) g ks)
           (by simp only [Dag.gateDesc, hx, dagAppendGate, hgc, ↓reduceIte])
           (by rw [hSteps, dagOutStepsStep]; omega)
-      · simp only [gateDescStep, hx, hgc, ↓reduceIte]
-        exact GateDescResult.relabel1 hD hB hK hi hInpSizeCap
+      · exact GateDescResult.relabel1 hD hB hK hi hInpSizeCap
           (ih d (by simp [DagNode.children]) (g - K.size c) (.shift n (K.size c) :: ks))
           (Circuit.shiftCodeWire n (K.size c))
           (by simp only [Dag.gateDesc, hx, dagAppendGate, hgc, ↓reduceIte]; rfl)
           (by rw [hSteps, dagOutStepsStep]; omega)
     | parallel n p a b =>
-      by_cases hga : g < K.size a
-      · simp only [gateDescStep, hx, hga, ↓reduceIte]
-        exact GateDescResult.relabel1 hD hB hK hi hInpSizeCap
+      by_cases hga : g < K.size a <;> simp only [gateDescStep, hx, hga, ↓reduceIte]
+      · exact GateDescResult.relabel1 hD hB hK hi hInpSizeCap
           (ih a (by simp [DagNode.children]) g (.parL n p :: ks)) (shiftCodeWire n p)
           (by simp only [Dag.gateDesc, hx, dagAppendGate, hga, ↓reduceIte])
           (by rw [hSteps, dagOutStepsStep]; omega)
-      · simp only [gateDescStep, hx, hga, ↓reduceIte]
-        exact GateDescResult.relabel1 hD hB hK hi hInpSizeCap
+      · exact GateDescResult.relabel1 hD hB hK hi hInpSizeCap
           (ih b (by simp [DagNode.children]) (g - K.size a) (.parR n p (K.size a) :: ks))
           (fun w => Circuit.shiftCodeWire (n + p) (K.size a) (shiftCodeWire 0 n w))
           (by
@@ -2582,14 +2576,12 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
           (by rw [hSteps, dagOutStepsStep]; omega)
       · simp only [gateDescStep, hx, hrep, ↓reduceIte, gateDescStep_inr, Dag.gateDesc]
     | comp n d c =>
-      by_cases hgc : g < K.size c
-      · simp only [gateDescStep, hx, hgc, ↓reduceIte]
-        exact GateDescResult.relabelId hD hB hK hi hInpSizeCap
+      by_cases hgc : g < K.size c <;> simp only [gateDescStep, hx, hgc, ↓reduceIte]
+      · exact GateDescResult.relabelId hD hB hK hi hInpSizeCap
           (ih c (by simp [DagNode.children]) g ks)
           (by simp only [Dag.gateDesc, hx, dagCompGate, hgc, ↓reduceIte])
           (by rw [hSteps, dagOutStepsStep]; omega)
-      · simp only [gateDescStep, hx, hgc, ↓reduceIte]
-        have hc := hch c (by simp [DagNode.children])
+      · have hc := hch c (by simp [DagNode.children])
         exact GateDescResult.relabel hD hB hK hi hInpSizeCap
           (ih d (by simp [DagNode.children]) (g - K.size c)
             (.compC fuel c n (K.size c) (K.outputCount c) :: ks))
