@@ -496,9 +496,8 @@ private theorem Returns.candidates {par : ArgPrevPar}
       Returns par S rem ks (.ret val rem (frame acc os :: ks))
         (finishCandidates off fallback ((acc.max val).max res.1) res.2) (2 * os.length + 5) := by
   intro os
-  induction os with
+  induction os with intro acc val rem ks
   | nil =>
-    intro acc val rem ks
     dsimp only [argPrevList, List.length_nil]
     cases h : acc.max val with
     | hit j | unknown =>
@@ -512,7 +511,6 @@ private theorem Returns.candidates {par : ArgPrevPar}
       rw [Function.iterate_succ_apply, finish, h]
       exact run
   | cons o os ih =>
-    intro acc val rem ks
     obtain ⟨le, s, time, run⟩ := call rem o (frame (acc.max val) os :: ks)
     have rest := ih (acc.max val) (query rem o).1 (query rem o).2 ks
     dsimp only at rest

@@ -983,14 +983,12 @@ private theorem outSupDescStep_polyTime :
 
 private theorem substConstSupport_le_m (s : SubstExpr) :
     ∀ m b, (s.constSupport m b).1 ≤ m ∧ (s.constSupport m b).2 ≤ m := by
-  induction s with
+  induction s with intro m b
   | inp _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ | bind _ _ =>
-    intro m _; simp [SubstExpr.constSupport]
+    simp [SubstExpr.constSupport]
   | const c =>
-    intro m b
     by_cases h : c = b <;> simp [SubstExpr.constSupport, h]
   | cond R c loE hiE ih1 ih2 =>
-    intro m b
     cases R with
     | succ R' => simp [SubstExpr.constSupport]
     | zero =>
@@ -1569,13 +1567,11 @@ private theorem OutReturns.map {D : AugDag} {K : DagCache} {wireCap budget cost 
       (outRunStep ((D, K), wireCap))^[t] (.ret (some w) stk) = .ret (some (f w)) ks) :
     OutReturns D K wireCap budget start ks answer := by
   subst answer
-  cases value with
+  cases value with obtain ⟨s, hs, result⟩ := run
   | none =>
-    obtain ⟨s, hs, result⟩ := run
     refine ⟨s + 1, by omega, ?_⟩
     rw [Function.iterate_succ_apply, step, result]
   | some w =>
-    obtain ⟨s, hs, result⟩ := run
     obtain ⟨t, ht, finish⟩ := resume w rfl (bound (f w) rfl)
     refine ⟨t + (s + 1), by omega, ?_⟩
     rw [Function.iterate_add_apply, Function.iterate_succ_apply, step, result, finish]
