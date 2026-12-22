@@ -235,16 +235,6 @@ local macro "subst_step_poly" e:ident : tactic =>
       | apply sum_cases_polyTime
       | polytime)))
 
-private theorem headD_iterate_of_run {Cmd Val : Type}
-    (step : List Cmd × List Val → List Cmd × List Val)
-    {start : Cmd} {res d : Val} {bound : ℕ}
-    (hrun : ∃ s ≤ bound, step^[s] ([start], []) = ([], [res]))
-    (hfix : step ([], [res]) = ([], [res])) :
-    ((step^[bound] ([start], [])).2).headD d = res := by
-  obtain ⟨s, hs, h⟩ := hrun
-  rw [iterate_add_of_fixed step h hfix hs]
-  rfl
-
 local macro "subst_ok_step " h:term " , " stp:term " , " ok:term " , " vmono:term : tactic =>
   `(tactic| (
     refine StackBounds.step (step := $stp) $h (Nat.le_add_right ..) ?_ $vmono (fun _ => rfl) ?_

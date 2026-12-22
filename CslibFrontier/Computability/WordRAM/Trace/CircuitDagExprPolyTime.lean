@@ -954,6 +954,17 @@ theorem iterate_add_of_fixed {α : Type*} (f : α → α) {x y : α} {k n : ℕ}
   rw [← Nat.sub_add_cancel hle, Function.iterate_add_apply, hk]
   exact Function.iterate_fixed hy (n - k)
 
+/-- A stack run that halts within `bound` steps with one value leaves that value on top. -/
+theorem headD_iterate_of_run {Cmd Val : Type}
+    (step : List Cmd × List Val → List Cmd × List Val)
+    {start : Cmd} {res d : Val} {bound : ℕ}
+    (hrun : ∃ s ≤ bound, step^[s] ([start], []) = ([], [res]))
+    (hfix : step ([], [res]) = ([], [res])) :
+    ((step^[bound] ([start], [])).2).headD d = res := by
+  obtain ⟨s, hs, h⟩ := hrun
+  rw [iterate_add_of_fixed step h hfix hs]
+  rfl
+
 theorem wireToFlat_pos (f : WireExpr) : 0 < (wireToFlat f).length := by
   cases f <;> simp [wireToFlat]
 
@@ -1444,17 +1455,14 @@ theorem wEvalRun_eq (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     (hlen : (wireToFlat f).length ≤ toks.length) (j : ℕ) :
     wEvalRun toks pos j = f.eval j := by
   obtain ⟨steps, hsteps, hrun⟩ := wEvalStep_run toks pos f hsub j [] []
-  have hfin := iterate_add_of_fixed (wEvalStep toks) hrun rfl (by omega : steps ≤ 3 * toks.length)
-  simp [wEvalRun, hfin]
+  exact headD_iterate_of_run (wEvalStep toks) ⟨steps, by omega, hrun⟩ rfl
 
 theorem wireExpr_eval_polyTime {γ : Type} {encIn : γ ↪ List Bool} {f : γ → WireExpr} {j : γ → ℕ}
     (hf : ComputableInPolyTime f encIn eWireExpr)
     (hj : ComputableInPolyTime j encIn encNat) :
-    ComputableInPolyTime (fun x => (f x).eval (j x)) encIn encNat := by
-  have h := wEvalRun_polyTime.comp (((wireToFlat_polyTime hf).prod (const 0)).prod hj)
-  refine h.of_enc_eq fun x => ?_
-  congr 1
-  exact (wEvalRun_eq (wireToFlat (f x)) 0 (f x) (fun k _ => by simp) le_rfl (j x)).symm
+    ComputableInPolyTime (fun x => (f x).eval (j x)) encIn encNat :=
+  (wEvalRun_polyTime.comp (((wireToFlat_polyTime hf).prod (const 0)).prod hj)).of_enc_eq fun x =>
+    congrArg encNat (wEvalRun_eq (wireToFlat (f x)) 0 (f x) (fun _ _ => by simp) le_rfl (j x)).symm
 
 /-! #### `WireExpr.rangeBound` stack evaluator -/
 
@@ -1651,18 +1659,15 @@ theorem wRangeRun_eq (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     (hlen : (wireToFlat f).length ≤ toks.length) (n : ℕ) :
     wRangeRun toks pos n = f.rangeBound n := by
   obtain ⟨steps, hsteps, hrun⟩ := wRangeStep_run toks pos f hsub n [] []
-  have hfin := iterate_add_of_fixed (wRangeStep toks) hrun rfl (by omega : steps ≤ 3 * toks.length)
-  simp [wRangeRun, hfin]
+  exact headD_iterate_of_run (wRangeStep toks) ⟨steps, by omega, hrun⟩ rfl
 
 theorem wireExpr_rangeBound_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → WireExpr} {n : γ → ℕ}
     (hf : ComputableInPolyTime f encIn eWireExpr)
     (hn : ComputableInPolyTime n encIn encNat) :
-    ComputableInPolyTime (fun x => (f x).rangeBound (n x)) encIn encNat := by
-  have h := wRangeRun_polyTime.comp (((wireToFlat_polyTime hf).prod (const 0)).prod hn)
-  refine h.of_enc_eq fun x => ?_
-  congr 1
-  exact (wRangeRun_eq (wireToFlat (f x)) 0 (f x) (fun k _ => by simp) le_rfl (n x)).symm
+    ComputableInPolyTime (fun x => (f x).rangeBound (n x)) encIn encNat :=
+  (wRangeRun_polyTime.comp (((wireToFlat_polyTime hf).prod (const 0)).prod hn)).of_enc_eq fun x =>
+    congrArg encNat (wRangeRun_eq (wireToFlat (f x)) 0 (f x) (fun _ _ => by simp) le_rfl (n x)).symm
 
 /-! #### `WireExpr.inputImage` stack evaluator -/
 
@@ -1906,9 +1911,7 @@ theorem wImgRun_eq (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     (hlen : (wireToFlat f).length ≤ toks.length) (m lo hi : ℕ) :
     wImgRun toks pos m lo hi = f.inputImage m lo hi := by
   obtain ⟨steps, hsteps, hrun⟩ := wImgStep_run toks pos f hsub hlen m lo hi [] []
-  have hfin := iterate_add_of_fixed (wImgStep toks lo hi) hrun rfl
-    (by omega : steps ≤ 3 * toks.length)
-  simp [wImgRun, hfin]
+  exact headD_iterate_of_run (wImgStep toks lo hi) ⟨steps, by omega, hrun⟩ rfl
 
 theorem wireExpr_inputImage_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → WireExpr} {m lo hi : γ → ℕ}
@@ -1917,12 +1920,11 @@ theorem wireExpr_inputImage_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hlo : ComputableInPolyTime lo encIn encNat)
     (hhi : ComputableInPolyTime hi encIn encNat) :
     ComputableInPolyTime (fun x => (f x).inputImage (m x) (lo x) (hi x))
-      encIn (encProd encNat encNat) := by
-  have h := wImgRun_polyTime.comp
-    ((((wireToFlat_polyTime hf).prod (const 0)).prod hm).prod (hlo.prod hhi))
-  refine h.of_enc_eq fun x => ?_
-  congr 1
-  exact (wImgRun_eq (wireToFlat (f x)) 0 (f x) (fun k _ => by simp) le_rfl (m x) (lo x) (hi x)).symm
+      encIn (encProd encNat encNat) :=
+  (wImgRun_polyTime.comp
+    ((((wireToFlat_polyTime hf).prod (const 0)).prod hm).prod (hlo.prod hhi))).of_enc_eq fun x =>
+      congrArg (encProd encNat encNat)
+        (wImgRun_eq (wireToFlat (f x)) 0 (f x) (fun _ _ => by simp) le_rfl (m x) (lo x) (hi x)).symm
 
 /-! #### `WireExpr.candsBounded` and `WireExpr.preimagesBounded` -/
 
@@ -2451,10 +2453,8 @@ theorem wCandRun_eq (toks : List WireTok) (pos cap : ℕ) (f : WireExpr)
     (hnd : f.Nondeg) (hcap : f.fanout ≤ cap) (y n : ℕ) :
     wCandRun toks pos cap y n = f.cands y n := by
   obtain ⟨steps, hsteps, hrun⟩ := wCandStep_run toks pos cap f hsub hlen hnd hcap y n [] []
-  have hle : steps ≤ 4 * toks.length * (cap + 1) :=
-    hsteps.trans (Nat.mul_le_mul (Nat.mul_le_mul_left 4 hlen) (by omega))
-  have hfin := iterate_add_of_fixed (wCandStep toks cap) hrun rfl hle
-  simp [wCandRun, hfin]
+  exact headD_iterate_of_run (wCandStep toks cap)
+    ⟨steps, hsteps.trans (Nat.mul_le_mul (Nat.mul_le_mul_left 4 hlen) (by omega)), hrun⟩ rfl
 
 theorem wireCandsBounded_eq {f : WireExpr} (hnd : f.Nondeg) {cap : ℕ} (hcap : f.fanout ≤ cap)
     (y n : ℕ) : wireCandsBounded f cap y n = f.cands y n :=
