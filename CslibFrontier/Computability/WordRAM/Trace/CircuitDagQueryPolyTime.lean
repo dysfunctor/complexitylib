@@ -289,17 +289,6 @@ theorem locateBlock_memberSizeSum_polyTime {γ : Type} {encIn : γ ↪ List Bool
     (augFamily_sizeSum_polyTime (fst eAugFamily encNat) (snd eAugFamily encNat))
 
 @[local fun_prop]
-private theorem option_map_shiftCodeWire_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {o : γ → Option ℕ} {n off : γ → ℕ}
-    (ho : ComputableInPolyTime o encIn (encOption encNat))
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hoff : ComputableInPolyTime off encIn encNat) :
-    ComputableInPolyTime (fun x => (o x).map (Circuit.shiftCodeWire (n x) (off x)))
-      encIn (encOption encNat) :=
-  optionMapPair ho (Circuit.computableInPolyTime_shiftCodeWire (hn.comp (fst encIn encNat))
-    (hoff.comp (fst encIn encNat)) (snd encIn encNat))
-
-@[local fun_prop]
 private theorem option_getD_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {o : γ → Option ℕ} {d : γ → ℕ}
     (ho : ComputableInPolyTime o encIn (encOption encNat))
