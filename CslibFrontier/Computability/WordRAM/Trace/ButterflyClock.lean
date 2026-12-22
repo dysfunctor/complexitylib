@@ -82,16 +82,14 @@ theorem checks_iff (pre : ℕ) (cap : pre + t ≤ 2 ^ (h + low)) (start : BitStr
     simpa [i, position] using hc
   · intro all l o
     dsimp only
-    rw [Memory.nearby_row]
-    split
-    · rename_i hi
-      rw [global _ hi]
-      convert all ⟨(Batcher.row l o).val - pre, by omega⟩ using 1
-      congr 2
-      apply Fin.ext
-      change _ = pre + (_ - pre)
-      omega
-    · trivial
+    rw [Memory.nearby_row, dite_true_right]
+    intro hi
+    rw [global _ hi]
+    convert all ⟨(Batcher.row l o).val - pre, by omega⟩ using 1
+    congr 2
+    apply Fin.ext
+    change _ = pre + (_ - pre)
+    omega
 
 /-- Chronological field containing the state after the tick, the public guess
 and the raw probe and command emitted at that tick. -/
