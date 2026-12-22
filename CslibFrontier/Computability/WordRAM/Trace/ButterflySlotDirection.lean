@@ -56,10 +56,7 @@ private theorem row_lt {h low : ℕ} (t : Fin ((h + low) * (h + low) + 1)) (o : 
 
 private theorem block_inj {q p i j W : ℕ} (hi : i < W) (hj : j < W)
     (he : q * W + i = p * W + j) : q = p ∧ i = j := by
-  have eqn := congrArg (fun z => z / W) he
-  change (q * W + i) / W = (p * W + j) / W at eqn
-  rw [group_div _ hi, group_div _ hj] at eqn
-  subst p
+  obtain rfl : q = p := by rw [← group_div q hi, ← group_div p hj, he]
   exact ⟨rfl, Nat.add_left_cancel he⟩
 
 /-- The scalar scan visits every physical bit slot exactly once, including the carry copies. -/
@@ -106,9 +103,7 @@ theorem direction_eq {h low side width : ℕ} {κ : Type*} [LinearOrder κ]
     simp only [direction, ordinal, group_div _ hb, hq, ↓reduceIte, group_div _ ho, mask,
       Stationary.schedule, Batcher.schedule, lane, Nat.testBit_div_two_pow, Batcher.displacement]
     split_ifs with ha
-    · rw [Nat.testBit_two_pow]
-      apply Bool.eq_iff_iff.mpr
-      simp only [decide_eq_true_eq]
+    · simp only [Nat.testBit_two_pow, decide_eq_decide]
       omega
     · simp
       omega
