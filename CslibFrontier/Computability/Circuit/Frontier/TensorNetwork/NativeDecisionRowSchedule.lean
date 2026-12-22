@@ -32,12 +32,9 @@ def writerRegs (extra : ℕ) (s : Visit.State) : Fin (regs extra) → ℕ :=
 
 theorem writer_live (e : ℕ) (s : Visit.State) (mem : ℕ → ℕ) :
     Live s (⟨writerRegs e s, mem⟩ : Data _) := by
-  constructor
-  · intro j
-    change Fin.append _ _ ((j.castAdd e).castAdd 2) = _
-    simp only [Fin.append_left]
-  · exact Fin.append_right ..
-  · exact Fin.append_right ..
+  refine ⟨fun j => ?_, Fin.append_right .., Fin.append_right ..⟩
+  change Fin.append _ _ ((j.castAdd e).castAdd 2) = _
+  simp only [Fin.append_left]
 
 /-- Public rows in the order of the deciding loop. -/
 def decisionRows (i t : Params) (r shapes : ℕ) : (depth n : ℕ) → Cursor → ℕ → InputWords
