@@ -235,9 +235,8 @@ theorem augOutputCount_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
   have hW := unary_to_binary.comp (unary_add' hw (const 1))
   obtain ⟨ho1, hf1⟩ := clockOutputWidths_polyTime r hW ht
   obtain ⟨ho2, hf2⟩ := clockOutputWidths_polyTime 40 hW (writerTicks_polyTime hW hn ht)
-  have hb := bitCount_polyTime hW hn ht
   exact binary_add' (binary_add' (binary_add' (binary_add' (binary_add' ho1 hf1) (const 1))
-    (binary_add' ho2 hf2)) hb) (const 1)
+    (binary_add' ho2 hf2)) (bitCount_polyTime hW hn ht)) (const 1)
 
 end WindowRanges
 

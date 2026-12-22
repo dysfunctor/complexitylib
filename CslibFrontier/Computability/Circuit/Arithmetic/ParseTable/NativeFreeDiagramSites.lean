@@ -479,11 +479,10 @@ theorem card_wiringRecords_diagramWords_eq_freeCoefficientClock {R₀ : Type} [C
       simp only [F, F₀, σ, C, augmentedFreeDiagramComputable, augmentedFreeDiagram,
         Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.trans_apply,
         Equiv.symm_apply_apply]) sz ν
-  have hrec0 := card_wiringRecords_freeWord F₀ ν
   rw [← free_coeff_cast_eq_coefficientClock (R := R₀) F ν (by omega) hhigh hdeg hop hf hq
     clock ht adviceC ha cap hmem cmpC controlC aluC, wiringPolynomial,
     coeff_contraction_eq_card_records, Int.cast_natCast,
-    hcard, hrec0]
+    hcard, card_wiringRecords_freeWord F₀ ν]
   rfl
 
 end ComputableSites
@@ -816,8 +815,7 @@ theorem evalClockInputPin_eq {r k S T : ℕ} (hk : 1 ≤ k) (s : Registers r)
   unfold evalClockInputPin clockInputPins
   refine Fin.addCases (fun i1 => ?_) (fun i2 => ?_) i
   · refine Fin.addCases (fun i0 => ?_) (fun i1 => ?_) i1
-    · have hlt : i0.val < (r + 2) * k := i0.isLt
-      simp only [Fin.append_left, Fin.val_castAdd, hlt, ↓reduceIte, packedRow,
+    · simp only [Fin.append_left, Fin.val_castAdd, i0.isLt, ↓reduceIte, packedRow,
         BitString.blocksEquiv_symm_apply, BitString.equivFin_symm_apply]
       let c := (finProdFinEquiv.symm i0).1; let b := (finProdFinEquiv.symm i0).2
       change some ((startRow.getD c.val 0).testBit b.val) =

@@ -418,14 +418,13 @@ theorem length_widthList_le {port suffix : ℕ} :
     exact Nat.le_add_right _ _
   | j :: js, _, _, _, .cons step rest, W, X => by
     simp only [widthList, List.length_append, List.length_map, length_arcNums, List.length_cons]
-    have h1 := (ShrinkVertexHistory.cons step rest).ncard_need W X
     have hsf : shrinkFactor js ≤ shrinkFactor (j :: js) := by
       rw [shrinkFactor_cons]
       exact (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans (Nat.le_add_left _ _)
     have htail := (rest.length_widthList_le W X).trans
       (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left (js.length + 1) hsf))
     rw [Nat.succ_mul (js.length + 1), Nat.add_mul _ (shrinkFactor (j :: js)), Nat.add_comm]
-    exact Nat.add_le_add htail h1
+    exact Nat.add_le_add htail ((ShrinkVertexHistory.cons step rest).ncard_need W X)
 
 end ShrinkVertexHistory
 
@@ -574,7 +573,6 @@ theorem shrinkOrders_bounds (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
     O.mapCount ≤ 6 * (3 * roleCount j) ∧
     (∀ p, O.incCount p ≤ 8) ∧
     O.count ≤ shrinkRecordBound (2 ^ j) out := by
-  have hsite := step.card_localSite_le v
   have hsup : Nat.card Supply = 8 := by rw [Nat.card_eq_fintype_card]; decide
   have hpar : Nat.card Party = 6 := by rw [Nat.card_eq_fintype_card]; decide
   let S := step.geometry.LocalSite step.layout (step.outputNumbering.nodes.symm v)
@@ -583,7 +581,7 @@ theorem shrinkOrders_bounds (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
       m ≤ c * (3 * roleCount j) := by
     rw [← Nat.card_eq_of_equiv_fin e]
     exact (card_sigma_subtype_le _).trans (by
-      rw [Nat.mul_comm, hc]; exact Nat.mul_le_mul_left _ hsite)
+      rw [Nat.mul_comm, hc]; exact Nat.mul_le_mul_left _ (step.card_localSite_le v))
   refine ⟨(Nat.card_eq_of_equiv_fin O.owners).symm.trans (step.card_fiber v),
     hbound O.privOrder hsup, hbound O.mapOrder hpar, fun p => ?_,
     (Nat.card_eq_of_equiv_fin O.order).symm.trans_le ((step.card_records v).le)⟩

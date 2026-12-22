@@ -1243,10 +1243,9 @@ theorem VertexIteration.runCompactRegs_appendDepartureWidths {k n W Wd : ℕ}
   let WordMax := 2 ^ (stageBits T Wd + k * growthBits T)
   have hwMax := sel.widthAt_le hW
   have hwordMax (w) : tapeWord v e tape w ≤ WordMax := (tapeWord_lt_of_tapeFits hfits w).le
-  have hmax : max Wmax WordMax ≤ bound := (max_le_qtyCeiling T k W Wd).trans hbound
   have hMle (d : Fin T.degree) : M.width ((x.1, d), x.2) ≤ bound :=
     ((SelectedBlocks.widthAt_terminal v sel ((x.1, d), x.2) ▸ hwMax k 0 _).trans
-      (le_max_left ..)).trans hmax
+      (le_max_left ..)).trans ((max_le_qtyCeiling T k W Wd).trans hbound)
   have hemit (d : Fin T.degree) (p : List CompactReg) (hp : prog <+: p) :
       let r := history.emitDepartureArc v e N x qMap d p
       (runCompactRegs bound input r.2).getD r.1 0 = M.width ((x.1, d), x.2) := by

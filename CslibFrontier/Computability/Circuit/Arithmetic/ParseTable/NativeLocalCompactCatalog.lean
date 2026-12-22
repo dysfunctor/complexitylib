@@ -521,14 +521,13 @@ theorem compactCopyMapSpec_materialize_eq {K D : Type} [Field K] [Fintype D]
     rw [hport, hdirs]; rfl
   simp only [hkey, lookup_numberedCatalog_refresh, Option.getD_some, refreshCatalogEntry]
   have hheader : T.power = (term.template here.1).headerWidth := indexed.header_eq here.1
-  have hanc : (term.template here.1).anchor = T.slot₀ := fg.anchor here.1
   have hbase : (term.template here.1).base = fun a => T.power * (z a).val := fg.base here.1
   have htable_heq : HEq (term.template here.1).table (T.table z) := fg.table_eq here.1
   obtain ⟨hcount, hwidthRow⟩ := refreshTable_count_widthRow_of_heq hbase.symm htable_heq.symm
   congr 1
   case e_anchor =>
     exact hanchor.trans (congrArg (fun x => (O.inc.symm x).val)
-      (Subtype.ext (Prod.ext rfl hanc.symm)))
+      (Subtype.ext (Prod.ext rfl (fg.anchor here.1).symm)))
   case e_widths => exact congrArg List.ofFn (funext fun i => hwidthRow (O.inc i).val)
   case e_table => exact RefreshNumbering.refreshCatalog_heq _ _ _ hbase.symm htable_heq.symm _
   case e_checks =>

@@ -153,8 +153,6 @@ theorem bucketLead_eq_bucketLeadC {h low t k w : ℕ}
   let c := bucketConsts h low t k w advice.length start
   have hlen : (retainedBucketLiterals slice).length = slice.length * w := by
     simp [retainedBucketLiterals, Function.comp_def]
-  have hhead := ofFn_retainedBucketHead t k low pos zero advice
-  have hticks := bucketTicksExpr_eval h low k w t advice.length pos.2.val pos rfl
   have hframe : historyRawFrame h low (retainedBucketHead t k pos advice low) start slice
       (program.map Jobs.Instruction.native)
       (startCuts (inputPortSize h low 115 k w) (portStarts (inputPortSize h low 115 k w))) =
@@ -162,10 +160,10 @@ theorem bucketLead_eq_bucketLeadC {h low t k w : ℕ}
     unfold bucketFrameC
     rw [hlen]
     unfold historyRawFrame rawFrame
-    simp only [hhead, ofFn_publicTape]
+    simp only [ofFn_retainedBucketHead t k low pos zero advice, ofFn_publicTape]
     congr 1
   unfold bucketLead bucketLeadC
-  rw [← hframe, ← hticks]
+  rw [← hframe, ← bucketTicksExpr_eval h low k w t advice.length pos.2.val pos rfl]
   rfl
 
 /-- **The lead of a cursor-zero owner is `bucketLeadC`**, tagged for the bucket verifier. -/

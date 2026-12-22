@@ -1032,9 +1032,8 @@ theorem emitShrinkMapPadRegs_bounded {M L B_bits : ℕ}
   iterate 4 refine emitFinRegs_bounded _ _ ?_ ?_
   · exact hp
   · intro k
-    have hpw := le_of_max_le_right hM
     cases (mapOrder.symm k).party <;>
-      simp [shrinkChunkReg, CompactReg.Bounded, hdirAb, hdirCd, hzero, hpw]
+      simp [shrinkChunkReg, CompactReg.Bounded, hdirAb, hdirCd, hzero, le_of_max_le_right hM]
   · exact fun k => ⟨hcop k, h1_le k⟩
   · intro k
     refine ⟨h2_le k, ?_⟩
