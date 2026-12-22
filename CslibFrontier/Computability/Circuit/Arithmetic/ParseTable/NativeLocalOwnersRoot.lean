@@ -98,17 +98,15 @@ theorem ownerVerdictRoot_polyTime (bucket relay : Desc) {γ : Type} {encIn : γ 
 noncomputable def clockRoot (m : ℕ) : ℕ :=
   ⌈(m : ℝ) ^ (1 / 40 : ℝ)⌉₊
 
+/-- `(m : ℝ) ^ e ≤ (clockRoot m) ^ k` whenever `e = k / 40`. -/
+private theorem rpow_le_clockRoot_pow (m k : ℕ) (e : ℝ) (he : 1 / 40 * k = e) :
+    (m : ℝ) ^ e ≤ (clockRoot m : ℝ) ^ k := by
+  rw [← he, Real.rpow_mul_natCast (Nat.cast_nonneg m)]
+  exact pow_le_pow_left₀ (by positivity) (Nat.le_ceil _) k
+
 /-- `m ≤ (clockRoot m) ^ 40` for every natural `m`. -/
 theorem le_clockRoot_pow (m : ℕ) : m ≤ clockRoot m ^ 40 := by
-  have hm : (0 : ℝ) ≤ m := Nat.cast_nonneg m
-  have h1 : (m : ℝ) ^ (1 / 40 : ℝ) ≤ (clockRoot m : ℝ) := Nat.le_ceil _
-  have h2 : ((m : ℝ) ^ (1 / 40 : ℝ)) ^ (40 : ℕ) ≤ (clockRoot m : ℝ) ^ (40 : ℕ) :=
-    pow_le_pow_left₀ (by positivity) h1 40
-  have h3 : ((m : ℝ) ^ (1 / 40 : ℝ)) ^ (40 : ℕ) = (m : ℝ) := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hm]
-    norm_num
-  rw [h3] at h2
-  exact_mod_cast h2
+  exact_mod_cast (Real.rpow_one (m : ℝ)).symm.trans_le (rpow_le_clockRoot_pow m 40 1 (by norm_num))
 
 /-- `(clockRoot m : ℝ) ≤ m ^ (1 / 40) + 1` for every natural `m`. -/
 theorem clockRoot_le (m : ℕ) : (clockRoot m : ℝ) ≤ (m : ℝ) ^ (1 / 40 : ℝ) + 1 :=
@@ -117,15 +115,7 @@ theorem clockRoot_le (m : ℕ) : (clockRoot m : ℝ) ≤ (m : ℝ) ^ (1 / 40 : �
 /-- Any `cap ≤ m ^ (1 / 4)` fits below `(clockRoot m) ^ 10`. -/
 theorem le_clockRoot_pow_ten {m cap : ℕ} (h : (cap : ℝ) ≤ (m : ℝ) ^ (1 / 4 : ℝ)) :
     cap ≤ clockRoot m ^ 10 := by
-  have hm : (0 : ℝ) ≤ m := Nat.cast_nonneg m
-  have h1 : (m : ℝ) ^ (1 / 40 : ℝ) ≤ (clockRoot m : ℝ) := Nat.le_ceil _
-  have h2 : ((m : ℝ) ^ (1 / 40 : ℝ)) ^ (10 : ℕ) ≤ (clockRoot m : ℝ) ^ (10 : ℕ) :=
-    pow_le_pow_left₀ (by positivity) h1 10
-  have h3 : ((m : ℝ) ^ (1 / 40 : ℝ)) ^ (10 : ℕ) = (m : ℝ) ^ (1 / 4 : ℝ) := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hm]
-    norm_num
-  rw [h3] at h2
-  exact_mod_cast h.trans h2
+  exact_mod_cast h.trans (rpow_le_clockRoot_pow m 10 _ (by norm_num))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Recipe
 
