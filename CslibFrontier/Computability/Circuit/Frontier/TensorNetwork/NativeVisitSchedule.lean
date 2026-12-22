@@ -31,13 +31,10 @@ structure Writes (img : InputWords) (base : ℕ) (before after : ℕ → ℕ) : 
 
 theorem Writes.append {a b : InputWords} {addr : ℕ} {x y z : ℕ → ℕ}
     (h : a.Writes addr x y) (k : b.Writes (addr + a.size) y z) : (a.append b).Writes addr x z := by
-  constructor
-  · apply append_of_at _ k.contents
-    intro j
-    exact (k.outside _ (Or.inl (Nat.add_lt_add_left j.isLt _))).trans (h.contents j)
-  · intro p loc
-    change p < addr ∨ addr + (a.size + b.size) ≤ p at loc
-    exact (k.outside p (by omega)).trans (h.outside p (by omega))
+  refine ⟨append_of_at (fun j => (k.outside _ (Or.inl (Nat.add_lt_add_left j.isLt _))).trans
+    (h.contents j)) k.contents, fun p loc => ?_⟩
+  change p < addr ∨ addr + (a.size + b.size) ≤ p at loc
+  exact (k.outside p (by omega)).trans (h.outside p (by omega))
 
 theorem writes_empty (addr : ℕ) (mem : ℕ → ℕ) : empty.Writes addr mem mem :=
   ⟨fun i => Fin.elim0 i, fun _ _ => rfl⟩

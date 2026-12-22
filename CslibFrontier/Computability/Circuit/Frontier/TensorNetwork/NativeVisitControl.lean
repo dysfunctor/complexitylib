@@ -93,12 +93,8 @@ theorem embed_phase {need ticks : ℕ} {body : Code .exact (14 + need)} {bound :
   have view := Data.comap_extend inc.injective y x
   have keep (j : Fin 2) : out.regs (flag e j) = x.regs (flag e j) :=
     Data.extend_regs_of_forall_ne y x _ (fun _ => apart _ j)
-  refine ⟨out, go.rename inc.injective, image, ?_⟩
-  constructor
-  · intro a
-    rw [← eq a]
-    exact (congrFun (congrArg Data.regs view) (a.castAdd need)).trans (state a)
-  · exact (keep 0).trans live.zero
-  · exact (keep 1).trans live.one
+  exact ⟨out, go.rename inc.injective, image, ⟨fun a => eq a ▸
+    (congrFun (congrArg Data.regs view) (a.castAdd need)).trans (state a),
+    (keep 0).trans live.zero, (keep 1).trans live.one⟩⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.Visit.Control
