@@ -220,16 +220,14 @@ private theorem search_comp_subst {K : DagCache} (hK : K.Valid D)
   have hd := hD.lt hx (j := d) (by simp [DagNode.children])
   have hc0 : K.arity c = 0 := by
     rw [cacheArity hK c, hD.code_eq hc]; simp [DagNode.eval, dagArity]
-  cases fuel with
-  | zero => omega
-  | succ fuel =>
-    by_cases he : lim = 0 ∨ hi ≤ lo
-    · simp [argPrevPredDesc, he]
-    have hlim : ¬ (lim ≤ 0 ∨ false = true) := by simp; omega
-    have h := next (by omega) (by omega)
-    simp only [argPrevPredDesc, he, ↓reduceIte, hx, hc0, allGates_subst hD hc hm, hlim,
-      Nat.sub_zero]
-    split <;> simp_all
+  obtain ⟨fuel, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
+  by_cases he : lim = 0 ∨ hi ≤ lo
+  · simp [argPrevPredDesc, he]
+  have hlim : ¬ (lim ≤ 0 ∨ false = true) := by simp; omega
+  have h := next (by omega) (by omega)
+  simp only [argPrevPredDesc, he, ↓reduceIte, hx, hc0, allGates_subst hD hc hm, hlim,
+    Nat.sub_zero]
+  split <;> simp_all
 
 /-- An argument bound and a fanout bound suffice for substitution. The constant
 gates still need a search guarantee for their output supports. -/
@@ -661,10 +659,8 @@ private theorem subst_const_support {D : AugDag} {K : DagCache} {i n m wire fuel
     {ρ : SubstExpr} (hx : D.nodes[i]? = some (.subst n m ρ))
     (hf : 0 < fuel) (hw : n ≤ wire) (hw' : wire < n + 2) :
     D.outSupportDesc K fuel i wire = ρ.constSupport m (decide (wire = n + 1)) := by
-  cases fuel with
-  | zero => omega
-  | succ fuel =>
-    rcases (show wire = n ∨ wire = n + 1 by omega) with rfl | rfl <;> simp [outSupportDesc, hx]
+  obtain ⟨fuel, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
+  rcases (show wire = n ∨ wire = n + 1 by omega) with rfl | rfl <;> simp [outSupportDesc, hx]
 
 /-- For a contiguous range of raw rows, it suffices to hit one address or
 flag column per row. The empty advice prefix only shifts the live records.
@@ -696,9 +692,8 @@ by
   refine search_comp_subst hD hK hcomp hsub (Nat.mul_pos (by simp) (by omega)) hf ?_
   intro hne htc img
   by_cases hemp : img.2 ≤ img.1
-  · rcases h : fuel - 1 with _ | f
-    · omega
-    · simp [argPrevPredDesc, hemp]
+  · obtain ⟨f, hf'⟩ : ∃ f, fuel - 1 = f + 1 := ⟨fuel - 2, by omega⟩
+    simp [argPrevPredDesc, hemp, hf']
   obtain ⟨hlo, hhi⟩ := bounds hne
   have hlt : start < stop := Nat.lt_of_mul_lt_mul_right ((hlo.trans_lt hne).trans_le hhi)
   set first := (Z + start) / 2; set last := (Z + stop + 1) / 2
