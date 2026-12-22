@@ -108,15 +108,13 @@ def InputArgPrevOk (D : AugDag) (K : DagCache) (budget i cost : ℕ) : Prop :=
     res.1 ≠ .unknown ∧ rem - cost ≤ res.2
 
 theorem OutPreBound.mono {D : AugDag} {K : DagCache} {i B₁ B₂ : ℕ}
-    (h : OutPreBound D K i B₁) (hle : B₁ ≤ B₂) : OutPreBound D K i B₂ := fun fuel w hf hfn => by
-  obtain ⟨os, hos, hlen⟩ := h fuel w hf hfn
-  exact ⟨os, hos, le_trans hlen hle⟩
+    (h : OutPreBound D K i B₁) (hle : B₁ ≤ B₂) : OutPreBound D K i B₂ := fun fuel w hf hfn =>
+  (h fuel w hf hfn).imp fun _ h => ⟨h.1, h.2.trans hle⟩
 
 theorem ArgPrevOk.mono {D : AugDag} {K : DagCache} {budget i c₁ c₂ : ℕ}
     (h : ArgPrevOk D K budget i c₁) (hle : c₁ ≤ c₂) : ArgPrevOk D K budget i c₂ :=
-  fun fuel rem w k hf hfn hrem => by
-    obtain ⟨hne, hge⟩ := h fuel rem w k hf hfn (le_trans hle hrem)
-    exact ⟨hne, by omega⟩
+  fun fuel rem w k hf hfn hrem =>
+    (h fuel rem w k hf hfn (le_trans hle hrem)).imp_right fun _ => by omega
 
 theorem ArgPrevOk.toInput {D : AugDag} {K : DagCache} {budget i c : ℕ}
     (h : ArgPrevOk D K budget i c) : InputArgPrevOk D K budget i c :=
@@ -124,9 +122,8 @@ theorem ArgPrevOk.toInput {D : AugDag} {K : DagCache} {budget i c : ℕ}
 
 theorem InputArgPrevOk.mono {D : AugDag} {K : DagCache} {budget i c₁ c₂ : ℕ}
     (h : InputArgPrevOk D K budget i c₁) (hle : c₁ ≤ c₂) : InputArgPrevOk D K budget i c₂ :=
-  fun fuel rem w k hf hfn hw hrem => by
-    obtain ⟨hne, hge⟩ := h fuel rem w k hf hfn hw (le_trans hle hrem)
-    exact ⟨hne, by omega⟩
+  fun fuel rem w k hf hfn hw hrem =>
+    (h fuel rem w k hf hfn hw (le_trans hle hrem)).imp_right fun _ => by omega
 
 /-! ### `AllGatesTrue` constructor lemmas -/
 
@@ -150,11 +147,6 @@ theorem allGates_comp_right {i n d c : ℕ} (hx : D.nodes[i]? = some (.comp n d 
     (hc : AllGatesTrue D c) : AllGatesTrue D i :=
   (hD.allGates_eq hx).trans
     (by simp only [DagNode.allGatesStep, show _ = true from hc, Bool.or_true])
-
-theorem allGates_append {i n c d : ℕ} (hx : D.nodes[i]? = some (.append n c d))
-    (hc : AllGatesTrue D c) (hd : AllGatesTrue D d) : AllGatesTrue D i :=
-  (hD.allGates_eq hx).trans (by
-    simp only [DagNode.allGatesStep, show _ = true from hc, show _ = true from hd, Bool.and_self])
 
 theorem allGates_parallel {i n p a b : ℕ} (hx : D.nodes[i]? = some (.parallel n p a b))
     (ha : AllGatesTrue D a) (hb : AllGatesTrue D b) : AllGatesTrue D i :=
@@ -512,18 +504,15 @@ private theorem argPrevOk_append_of_cost {D : AugDag}
       have hdlt : d < fl := child_lt hD hx hf
       simp only [argPrevDesc, hk0, ↓reduceIte, hx]
       split_ifs
-      · obtain ⟨hne, hge⟩ := hc fl r w (min k (K.arity c)) hclt hfn' (by omega)
-        exact ⟨hne, by omega⟩
+      · exact (hc fl r w (min k (K.arity c)) hclt hfn' (by omega)).imp_right fun _ => by omega
       · exact ⟨by simp, by omega⟩
-      · obtain ⟨hne, hge⟩ := hd fl r (w - K.size c) (k - K.arity c) hdlt hfn' (by omega)
-        exact ⟨prevResult_shift_ne_unknown _ hne, by omega⟩
-      · obtain ⟨hne, hge⟩ := hc fl r w k hclt hfn' (by omega)
-        exact ⟨hne, by omega⟩
+      · exact (hd fl r (w - K.size c) (k - K.arity c) hdlt hfn' (by omega)).imp
+          (prevResult_shift_ne_unknown _) fun _ => by omega
+      · exact (hc fl r w k hclt hfn' (by omega)).imp_right fun _ => by omega
       · obtain ⟨left, right, hsum, hleft, hright⟩ := hpair w (by omega)
         refine prevMatch_ok (r := r - right) (target := r + 1 - C)
           (hright fl r (k - K.arity c) hdlt hfn' (by omega)) (by omega) fun rem1 hrem1 => ?_
-        obtain ⟨hneC, hgeC⟩ := hleft fl rem1 (K.arity c) hclt hfn' (by omega)
-        exact ⟨hneC, by omega⟩
+        exact (hleft fl rem1 (K.arity c) hclt hfn' (by omega)).imp_right fun _ => by omega
 
 theorem argPrevOk_append {D : AugDag}
     (hD : D.ChildrenEarlier) {K : DagCache} {budget i n c d Cc Cd : ℕ}
@@ -545,9 +534,9 @@ theorem argPrevOk_parallel {D : AugDag}
       simp only [argPrevDesc, hk0, ↓reduceIte, hx]
       split_ifs <;> first
         | exact ⟨by simp, by omega⟩
-        | (obtain ⟨hne, hge⟩ := ha fl r _ _ halt hfn' (by omega); exact ⟨hne, by omega⟩)
-        | (obtain ⟨hne, hge⟩ := hb fl r _ _ hblt hfn' (by omega)
-           exact ⟨prevResult_shift_ne_unknown _ hne, by omega⟩)
+        | exact (ha fl r _ _ halt hfn' (by omega)).imp_right fun _ => by omega
+        | exact (hb fl r _ _ hblt hfn' (by omega)).imp (prevResult_shift_ne_unknown _)
+            fun _ => by omega
 
 theorem inputArgPrevOk_parallel {D : AugDag}
     (hD : D.ChildrenEarlier) {K : DagCache} {budget i n p a b Ca Cb : ℕ}
@@ -622,15 +611,14 @@ private theorem argPrevOk_comp_of_candidates {D : AugDag}
       have hdInputs : D.inputs d = (D.code c).2.length := (hB.comp i n d c hx).2
       have hRetry (r' : ℕ) (hr' : Cc ≤ r') (ht : r + 1 - (1 + max Cd (Bc * CdIn + Cc)) ≤ r' - Cc) :
           let res := D.argPrevDesc K D.allGates D.nodes.length budget fl r' c w (K.arity c)
-          res.1 ≠ .unknown ∧ r + 1 - (1 + max Cd (Bc * CdIn + Cc)) ≤ res.2 := by
-        obtain ⟨hne, hge⟩ := hc fl r' w (K.arity c) hclt hfn' hr'; exact ⟨hne, by omega⟩
+          res.1 ≠ .unknown ∧ r + 1 - (1 + max Cd (Bc * CdIn + Cc)) ≤ res.2 :=
+        (hc fl r' w (K.arity c) hclt hfn' hr').imp_right fun _ => by omega
       simp only [argPrevDesc, hk0, ↓reduceIte, hx]
       split_ifs
       · exact ⟨by simp, by omega⟩
-      · obtain ⟨hne, hge⟩ := hd fl r (K.outputCount c + (w - (n + K.size c))) (k - K.arity c)
-          hdlt hfn' (by omega)
-        exact ⟨prevResult_shift_ne_unknown _ hne, by omega⟩
-      · obtain ⟨hne, hge⟩ := hc fl r w k hclt hfn' (by omega); exact ⟨hne, by omega⟩
+      · exact (hd fl r (K.outputCount c + (w - (n + K.size c))) (k - K.arity c) hdlt hfn'
+          (by omega)).imp (prevResult_shift_ne_unknown _) fun _ => by omega
+      · exact (hc fl r w k hclt hfn' (by omega)).imp_right fun _ => by omega
       · rcases hcandidates fl w hf hfn (by omega) with ⟨os, hos, hlen⟩ | ⟨hnone, hpred⟩
         · rw [hos]
           cases os with
@@ -680,15 +668,14 @@ theorem inputArgPrevOk_comp_allGates {D : AugDag} (hD : D.ChildrenEarlier) (hB :
       simp only [argPrevDesc, hk0, ↓reduceIte, hx, ite_eq_right (show ¬ n + K.size c ≤ w by omega)]
       by_cases hk : k ≤ K.arity c
       · rw [ite_eq_left hk]
-        obtain ⟨hne, hge⟩ := hcIn fl r w k hclt hfn' (hcn ▸ hw) (by omega); exact ⟨hne, by omega⟩
+        exact (hcIn fl r w k hclt hfn' (hcn ▸ hw) (by omega)).imp_right fun _ => by omega
       · rw [ite_eq_right hk]
         obtain ⟨os, hos, _⟩ := hPreC fl w hclt hfn'
         have hnil : os = [] := List.eq_nil_iff_forall_not_mem.mpr fun o ho =>
           allGates_no_input_out hD hB hAGc (hcn ▸ hw) o
             ((outPreimagesDesc_spec hD hB hK fl c hclt w os hos o).1 ho).2
         rw [hos, hnil]; dsimp only
-        obtain ⟨hne, hge⟩ := hcIn fl r w (K.arity c) hclt hfn' (hcn ▸ hw) (by omega)
-        exact ⟨hne, by omega⟩
+        exact (hcIn fl r w (K.arity c) hclt hfn' (hcn ▸ hw) (by omega)).imp_right fun _ => by omega
 
 theorem argPrevOk_comp_subst {D : AugDag}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded) {K : DagCache}
@@ -789,9 +776,8 @@ private theorem dagBalArgPrev_ok {n sOp aOp : ℕ} {fam : AugFamily}
           split_ifs
           · simp
           · have hmul := Nat.mul_le_mul_right Cop hos
-            obtain ⟨hne, hge⟩ := argPrevList_ok_of_mem os rem
-              (fun r u _ => hPrev r u (k - (aL + aR))) (hmul.trans hr)
-            exact ⟨hne, le_trans (Nat.sub_le_sub_left hmul rem) hge⟩)
+            exact (argPrevList_ok_of_mem os rem (fun r u _ => hPrev r u (k - (aL + aR)))
+              (hmul.trans hr)).imp_right (le_trans (Nat.sub_le_sub_left hmul rem)))
         (by omega) hmiss
     by_cases h1 : n + sL + sR ≤ w
     · have hnw : n ≤ w := by omega
@@ -875,13 +861,11 @@ private theorem dagBalArgPrev_ok {n sOp aOp : ℕ} {fam : AugFamily}
           (by simp only [balBudget, ite_eq_right h3]; exact hr')
     by_cases hkL : k ≤ aL
     · rw [ite_eq_left hkL]
-      have hrecL := hRec rem1 lo mid k (by omega) hhalves.1 (by omega)
-      exact ⟨hrecL.1, le_trans (by omega) hrecL.2⟩
+      exact (hRec rem1 lo mid k (by omega) hhalves.1 (by omega)).imp_right fun _ => by omega
     · rw [ite_eq_right hkL]
       refine prevMatch_ok (hRec rem1 (lo + mid) lenR (min aR (k - aL)) (by omega) hhalves.2
           (by omega)) (by omega) fun rem2 hrem2 => ?_
-      have hrecL := hRec rem2 lo mid aL (by omega) hhalves.1 (by omega)
-      exact ⟨hrecL.1, le_trans (by omega) hrecL.2⟩
+      exact (hRec rem2 lo mid aL (by omega) hhalves.1 (by omega)).imp_right (le_trans (by omega))
 
 theorem argPrevOk_balanced_one {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
     {budget i n op unit m B Cop : ℕ} {fam : AugFamily}
@@ -910,12 +894,11 @@ theorem argPrevOk_balanced_one {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCac
             (show 1 ≤ 2 * Cop + 2 by omega)
         · exact Nat.mul_le_mul_right (2 * Cop + 2)
             (Nat.mul_le_mul_right (dagBalFuel m + 1) (by omega))
-      have hres := dagBalArgPrev_ok (n := n) (sOp := K.size op) (aOp := K.arity op)
+      exact (dagBalArgPrev_ok (n := n) (sOp := K.size op) (aOp := K.arity op)
         (fam := fam) (outOp := D.outDesc K D.nodes.length op)
         (prevOp := fun r u lim => D.argPrevDesc K D.allGates D.nodes.length budget fl r op u lim)
-        (fun r' u lim hr' => hop fl r' u lim hoplt hfn' hr')
-        hMemOut ts (dagBalFuel m) r 0 m w k (by omega) (two_mul_le_two_pow_dagBalFuel m) (by omega)
-      exact ⟨hres.1, le_trans (by omega) hres.2⟩
+        (fun r' u lim hr' => hop fl r' u lim hoplt hfn' hr') hMemOut ts (dagBalFuel m) r 0 m w k
+        (by omega) (two_mul_le_two_pow_dagBalFuel m) (by omega)).imp_right fun _ => by omega
 
 /-! ### Comparator and switch structural lemmas -/
 
@@ -1495,6 +1478,47 @@ private theorem argPrevPredDesc_comp_zeroArity {D : AugDag} {K : DagCache}
   cases D.argPrevPredDesc K D.allGates D.nodes.length fl bg d (.out c (some n) :: stps) tgt
       (D.childSupportImage K c lo hi).1 (D.childSupportImage K c lo hi).2 lim <;> simp
 
+theorem shiftCodeWire_zero (n : ℕ) : Circuit.shiftCodeWire n 0 = id :=
+  funext fun u => by simp [Circuit.shiftCodeWire]
+
+theorem compCodeWire_range_self (n : ℕ) :
+    Circuit.compCodeWire (Op := Circuits.Boolean.Op) n ([], List.range n) = id := by
+  funext u
+  simp only [Circuit.compCodeWire, List.length_range, List.length_nil, Nat.add_zero, id_eq]
+  split_ifs with hlt
+  · simp [List.getElem?_range hlt]
+  · omega
+
+/-- Halving two identity wirings with the trivial collection gives the identity code again. -/
+theorem buildHalves_id_code {D : AugDag} (hD : D.ChildrenEarlier) {r id0 : ℕ}
+    (hid0x : D.nodes[id0]? = some (.wire r r idE)) {sc : DagState}
+    (hIn : (sc.buildHalves 0 0 1 r id0 id0).1.InDag D) :
+    D.code (sc.buildHalves 0 0 1 r id0 id0).2 = ([], List.range ((1 + 1) * r)) := by
+  have hIdCode : D.code id0 = ([], List.range r) := by
+    rw [hD.code_eq hid0x]
+    have hidEval : idE.eval = id := funext fun x => by simp [idE, WireExpr.eval_affine]
+    simp [DagNode.eval, DagWireMap.wire, hidEval]
+  dsimp only [DagState.buildHalves] at hIn ⊢
+  peel_pushes hIn => [h1x, h2x, h3x]
+  have hpar : D.code (sc.push (.parallel (1 * r) (1 * r) id0 id0)).2 =
+      ([], List.range ((1 + 1) * r)) := by
+    rw [hD.code_eq h1x]
+    simp only [DagNode.eval, hIdCode, parallelCode, Circuit.compCode, Circuit.appendCode,
+      List.nil_append, List.map_nil, List.length_nil, Nat.one_mul, shiftCodeWire_zero,
+      List.map_id]
+    congr 1
+    rw [show (1 + 1) * r = r + r by omega, List.range_add]
+    refine congrArg₂ List.append ?_ (List.map_congr_left fun j hj => by
+      simp [Circuit.compCodeWire, List.mem_range.mp hj])
+    conv_rhs => rw [← List.map_id (List.range r)]
+    exact List.map_congr_left fun j hj => by simp [Circuit.compCodeWire, List.mem_range.mp hj]
+  have collectId : (DagSort.collectExpr 0 0 1 r).eval = id :=
+    funext fun j => by
+      simp only [DagSort.collectExpr, WireExpr.eval, Nat.mod_zero, id_eq]
+      split_ifs <;> omega
+  rw [hD.code_eq h3x, DagNode.eval, hD.code_eq h2x, hpar]
+  simp [DagNode.eval, Circuit.compCode, DagWireMap.wire, collectId, compCodeWire_range_self]
+
 private theorem buildHalves_id_props {D : AugDag} (hD : D.ChildrenEarlier)
     {K : DagCache} (hK : K.Valid D) {r id0 : ℕ} (hr : 0 < r)
     (hid0x : D.nodes[id0]? = some (.wire r r idE))
@@ -1503,53 +1527,26 @@ private theorem buildHalves_id_props {D : AugDag} (hD : D.ChildrenEarlier)
     (∃ a b, D.nodes[h]? = some (.comp ((1 + 1) * r) a b)) ∧
     K.arity h = 0 ∧ K.outputCount h = (1 + 1) * r ∧ D.allGates.getD h false = false ∧
     ∀ u < r + r, D.outDesc K D.nodes.length h u = some u := by
+  have hcode := buildHalves_id_code hD hid0x hHIn
   have hid0_AG : D.allGates.getD id0 false = false := by
     rw [allGates_wire_eq hD hid0x]; simp only [beq_eq_false_iff_ne]; omega
-  dsimp only [DagState.buildHalves] at hHIn ⊢
+  dsimp only [DagState.buildHalves] at hHIn hcode ⊢
   rcases hr1 : sc.push (.parallel (1 * r) (1 * r) id0 id0) with ⟨sc1, par⟩
   rcases hr2 : sc1.push (.wire (0 * 2 + 1 * r + (0 * 2 + 1 * r)) ((0 + 0) * 2 + (1 + 1) * r)
     (DagSort.collectExpr 0 0 1 r)) with ⟨sc2, w⟩
-  simp only [hr1, hr2] at hHIn ⊢
+  simp only [hr1, hr2] at hHIn hcode ⊢
   have h3lt := DagState.inDag_push_lt hHIn
   obtain ⟨-, h1x, h2x⟩ := dag_pushes (DagState.inDag_push_prev hHIn) [hr1, hr2]
   have h3x := DagState.inDag_push_getElem? hHIn
-  have hid0Code : D.code id0 = ([], List.range r) := by
-    rw [hD.code_eq hid0x]; simp only [DagNode.eval, Prod.mk.injEq, true_and]
-    exact List.ext_getElem (by simp) fun _ _ _ => by
-      simp [WireExpr.wire_eq_eval, idE, WireExpr.eval]
-  have hparCode : D.code par = ([], List.range (r + r)) := by
-    rw [hD.code_eq h1x]; dsimp only [DagNode.eval]; rw [hid0Code]
-    simp only [parallelCode, Circuit.appendCode, Circuit.compCode, List.nil_append, List.map_nil,
-      List.length_nil, Nat.one_mul, Prod.mk.injEq, true_and]
-    rw [List.range_add]
-    refine congrArg₂ (· ++ ·) (List.ext_getElem (by simp) fun i _ hi2 => by
-      have hir : i < r := by simpa using hi2
-      simp only [List.getElem_map, List.getElem_range, Circuit.compCodeWire, List.length_range,
-        hir, ↓reduceIte, List.getD_eq_getElem?_getD, List.getElem?_range hir, Option.getD_some])
-      (List.ext_getElem (by simp) fun i _ hi2 => by
-        have hir : i < r := by simpa using hi2
-        simp [Circuit.compCodeWire, Circuit.shiftCodeWire, hir, show r + i < r + r by omega])
-  have hres_A := (cacheArity_comp hD hK h3x).trans (show _ = 0 by
-    rw [cacheArity_parallel hD hK h1x, cacheArity_wire hD hK h2x, cacheArity_wire hD hK hid0x])
-  have hres_O : K.outputCount (sc2.push (.comp ((1 + 1) * r) w par)).2 = (1 + 1) * r := by
-    rw [(hK _).2.1, hD.code_eq h3x, DagNode.eval, length_compCode_outputs, hD.code_eq h2x]
-    simp [DagNode.eval]
   have hpar_AG : D.allGates.getD par false = false := by
     rw [hD.allGates_eq h1x]; simp only [DagNode.allGatesStep, hid0_AG, Bool.and_self]
   have hw_AG : D.allGates.getD w false = false := by
     rw [allGates_wire_eq hD h2x]; simp only [beq_eq_false_iff_ne]; omega
   have hres_AG := (hD.allGates_eq h3x).trans (show _ = false by
     simp only [DagNode.allGatesStep, hw_AG, hpar_AG, Bool.or_self])
-  refine ⟨⟨w, par, h3x⟩, hres_A, hres_O, hres_AG, fun u hu => ?_⟩
-  rw [D.outDesc_eq hD hK D.nodes.length _ h3lt u, hD.code_eq h3x]
-  have hwEval : (DagSort.collectExpr 0 0 1 r).eval u = u := by
-    simp only [DagSort.collectExpr, Nat.zero_add, Nat.zero_mul, Nat.add_zero, Nat.one_mul,
-      WireExpr.eval, Nat.not_lt_zero, ↓reduceIte, Nat.sub_zero]
-    split_ifs <;> omega
-  simp only [DagNode.eval, Circuit.getElem?_compCode_snd, hD.code_eq h2x, getElem?_map_range,
-    show u < (0 + 0) * 2 + (1 + 1) * r by omega, ↓reduceIte, WireExpr.wire_eq_eval,
-    hwEval, Option.map_some, hparCode, Circuit.compCodeWire, List.length_range, hu,
-    List.getD_eq_getElem?_getD, List.getElem?_range hu, Option.getD_some]
+  refine ⟨⟨w, par, h3x⟩, (cacheArity hK _).trans (by rw [hcode]; rfl),
+    by rw [(hK _).2.1, hcode, List.length_range], hres_AG, fun u hu => ?_⟩
+  rw [D.outDesc_eq hD hK D.nodes.length _ h3lt u, hcode, List.getElem?_range (by omega)]
 
 private theorem buildLayer_one_argPrevPred {D : AugDag} (hD : D.ChildrenEarlier)
     {K : DagCache} (hK : K.Valid D) {k r cmp : ℕ} {key : Fin k → Fin r} {asc : Bool}
