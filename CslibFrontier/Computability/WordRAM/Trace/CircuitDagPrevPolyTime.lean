@@ -1695,11 +1695,8 @@ private theorem repRunWith_bound {search : PredPar → PredQuery → PrevResult}
       (shifted.prod (target.prod (hlo'.prod (hhi'.prod hAc))))))
     have hrec := hr.time.comp (hpar.prod
       (block.prod (child.prod (steps.prod (target.prod (binary_sub' hq (const 1)))))))
-    have h := prevResult_fallback_polyTime hcall (binary_mul' hq hAc)
-      (ite_decide (binary_le' hq hqLo) (const .miss) hrec)
-    refine h.of_enc_eq ?_
-    rintro ⟨par, ⟨n, Ac, lo, hi, qLo⟩, child, steps, target, q⟩
-    rfl
+    exact (prevResult_fallback_polyTime hcall (binary_mul' hq hAc)
+      (ite_decide (binary_le' hq hqLo) (const .miss) hrec)).of_enc_eq fun _ => rfl
   · rintro par ⟨⟨n, Ac, lo, hi, qLo⟩, child, steps, target, q⟩ j hj
     dsimp only [repRunWith, Function.comp_apply] at hj ⊢
     split at hj
