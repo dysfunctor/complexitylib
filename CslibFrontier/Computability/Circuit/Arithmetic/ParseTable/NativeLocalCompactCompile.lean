@@ -1411,9 +1411,7 @@ theorem length_eCompactHead_orbitCompactHead_le {W : ℕ}
     let L_bd := compactHeadL T k Wd
     have hdeg_pos : 0 < T.degree + T.degree := Nat.add_pos_left Nat.one_le_two_pow _
     have horig (u) : (RecordFamily.original (NumberedPosition n (T.inputLanes r k))).card u ≤
-        T.degree + T.degree := by
-      simp only [RecordFamily.card, RecordFamily.original, Nat.card_unique]
-      exact hdeg_pos
+        T.degree + T.degree := (Nat.card_unique (α := Unit)).trans_le hdeg_pos
     have sizes : compactHeadM T k Wd ≤ M_bd := le_rfl
     have lengths : compactHeadL T k Wd ≤ L_bd := le_rfl
     simp only [compactHeadM, compactHeadL, max_le_iff] at sizes lengths
