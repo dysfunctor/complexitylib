@@ -303,14 +303,12 @@ private theorem sEvalStep_run (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
   | cond R c lo hi ihLo ihHi =>
     by_cases hc : j % R < c
     · obtain ⟨s1, hs1, hr1⟩ := ihLo (pos + 1) (sub_left hsub) j cs vs
-      exact ⟨s1 + 1, by simp [substToFlat]; omega, by
-        rw [Function.iterate_add_apply, Function.iterate_one]
-        simpa only [sEvalStep, sub_head hsub, ite_eq_left hc, SubstExpr.eval] using hr1⟩
+      exact ⟨s1 + 1, by simp [substToFlat]; omega,
+        by simp [sEvalStep, sub_head hsub, hc, hr1, SubstExpr.eval]⟩
     · obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (substToFlat lo).length) (sub_right hsub) (j - c)
         cs vs
-      exact ⟨s2 + 1, by simp [substToFlat]; omega, by
-        rw [Function.iterate_add_apply, Function.iterate_one]
-        simpa only [sEvalStep, sub_head hsub, ite_eq_right hc, SubstExpr.eval] using hr2⟩
+      exact ⟨s2 + 1, by simp [substToFlat]; omega,
+        by simp [sEvalStep, sub_head hsub, hc, hr2, SubstExpr.eval]⟩
   | bind s t ihS ihT =>
     obtain ⟨s1, hs1, hr1⟩ := ihS (pos + 1) (sub_left hsub) j
       (.bindRight (pos + 1 + (substToFlat s).length) :: cs) vs
@@ -318,14 +316,10 @@ private theorem sEvalStep_run (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
     | inl p =>
       obtain ⟨s2, hs2, hr2⟩ := ihT (pos + 1 + (substToFlat s).length) (sub_right hsub) p cs vs
       refine ⟨s2 + (1 + (s1 + 1)), by simp [substToFlat]; omega, ?_⟩
-      simp only [Function.iterate_add_apply, Function.iterate_one, sEvalStep, sub_head hsub]
-      rw [hr1, hsv]
-      simpa [sEvalStep, SubstExpr.eval, hsv] using hr2
+      simp [Function.iterate_add_apply, sEvalStep, sub_head hsub, hr1, hsv, hr2, SubstExpr.eval]
     | inr b =>
       refine ⟨1 + (s1 + 1), by simp [substToFlat]; omega, ?_⟩
-      simp only [Function.iterate_add_apply, Function.iterate_one, sEvalStep, sub_head hsub]
-      rw [hr1, hsv]
-      simp [SubstExpr.eval, hsv]
+      simp [Function.iterate_add_apply, sEvalStep, sub_head hsub, hr1, hsv, SubstExpr.eval]
 
 theorem sEvalRun_eq (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
     (hsub : ∀ k < (substToFlat s).length, toks[pos + k]? = (substToFlat s)[k]?)
@@ -485,18 +479,14 @@ private theorem sRangeStep_run (toks : List SubstTok) (pos : ℕ) (s : SubstExpr
     obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (substToFlat lo).length) (sub_right hsub) n
       (.maxOp :: cs) (lo.rangeBound n :: vs)
     refine ⟨1 + (s2 + (s1 + 1)), by simp [substToFlat]; omega, ?_⟩
-    simp only [Function.iterate_add_apply, Function.iterate_one, sRangeStep, sub_head hsub]
-    rw [hr1, hr2]
-    simp [SubstExpr.rangeBound]
+    simp [Function.iterate_add_apply, sRangeStep, sub_head hsub, hr1, hr2, SubstExpr.rangeBound]
   | bind s t ihS ihT =>
     obtain ⟨s1, hs1, hr1⟩ := ihS (pos + 1) (sub_left hsub) n
       (.apply (pos + 1 + (substToFlat s).length) :: cs) vs
     obtain ⟨s2, hs2, hr2⟩ := ihT (pos + 1 + (substToFlat s).length) (sub_right hsub)
       (s.rangeBound n) cs vs
     refine ⟨s2 + (1 + (s1 + 1)), by simp [substToFlat]; omega, ?_⟩
-    simp only [Function.iterate_add_apply, Function.iterate_one, sRangeStep, sub_head hsub]
-    rw [hr1]
-    exact hr2
+    simp [Function.iterate_add_apply, sRangeStep, sub_head hsub, hr1, hr2, SubstExpr.rangeBound]
 
 theorem sRangeRun_eq (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
     (hsub : ∀ k < (substToFlat s).length, toks[pos + k]? = (substToFlat s)[k]?)
@@ -652,10 +642,8 @@ private theorem sConstStep_run (toks : List SubstTok) (b : Bool) (pos : ℕ) (s 
       obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (substToFlat lo).length) (sub_right hsub) (m - c)
         (.shift c :: .union :: cs) (lo.constSupport (min c m) b :: vs)
       refine ⟨1 + (1 + (s2 + (s1 + 1))), by simp [substToFlat]; omega, ?_⟩
-      simp only [Function.iterate_add_apply, Function.iterate_one, sConstStep, sub_head hsub,
-        ↓reduceIte]
-      rw [hr1, hr2]
-      simp [SubstExpr.constSupport]
+      simp [Function.iterate_add_apply, sConstStep, sub_head hsub, hr1, hr2,
+        SubstExpr.constSupport]
     | succ R =>
       exact ⟨1, by simp [substToFlat]; omega,
         by simp [sConstStep, sub_head hsub, SubstExpr.constSupport]⟩
@@ -1153,11 +1141,10 @@ private theorem sCandStep_run (toks : List SubstTok) (cap pos : ℕ) (s : SubstE
     · have := substFanoutPos_pos lo
       simp only [substToFlat, List.length_cons, List.length_append, substFanoutPos]
       nlinarith
-    · simp only [Function.iterate_add_apply, Function.iterate_one, sCandStep, sub_head hsub]
-      rw [hr1, hr2]
-      simp [List.take_of_length_le (show ((hi.cands y n).map (· + c)).length ≤ cap by simp; omega),
+    · simp [Function.iterate_add_apply, sCandStep, sub_head hsub, hr1, hr2, SubstExpr.cands,
+        List.take_of_length_le (show ((hi.cands y n).map (· + c)).length ≤ cap by simp; omega),
         List.take_of_length_le (show (lo.cands y n ++ (hi.cands y n).map (· + c)).length ≤ cap by
-          simp; omega), SubstExpr.cands]
+          simp; omega)]
   | bind s t ihS ihT =>
     simp only [substToFlat, List.length_cons, List.length_append] at hlen
     have hcapS : substFanoutPos s ≤ cap :=
@@ -1175,10 +1162,7 @@ private theorem sCandStep_run (toks : List SubstTok) (cap pos : ℕ) (s : SubstE
         obtain ⟨sg, hsg, hrg⟩ := ihS (pos + 1) hs.1 hcapS (sub_left hsub) (by omega) z n
           (.append :: cs') (acc :: vs')
         refine ⟨1 + sg, by omega, ?_⟩
-        rw [Function.iterate_add_apply]
-        simp only [List.cons_append, List.nil_append]
-        rw [hrg]
-        simp only [Function.iterate_one, sCandStep, List.take_of_length_le hacc])
+        simp [Function.iterate_add_apply, hrg, sCandStep, List.take_of_length_le hacc])
       cs [] vs (by
         simpa only [List.nil_append, SubstExpr.cands, zs] using
           ((SubstExpr.bind s t).length_cands_le hs y n).trans

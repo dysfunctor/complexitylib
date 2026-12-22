@@ -1424,30 +1424,22 @@ private theorem wEvalStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     obtain ⟨s2, hs2, hr2⟩ := ihLo (pos + 1 + (wireToFlat hi).length) (sub_right hsub) (j % R)
       (.add :: cs) (hi.eval (j / R) :: vs)
     refine ⟨1 + (s2 + (s1 + 1)), by simp [wireToFlat]; omega, ?_⟩
-    simp only [Function.iterate_add_apply, Function.iterate_one, wEvalStep, h0]
-    rw [hr1, hr2]
-    simp [WireExpr.eval]
+    simp [Function.iterate_add_apply, wEvalStep, h0, hr1, hr2, WireExpr.eval]
   | cond R c lo hi ihLo ihHi =>
     by_cases hc : j % R < c
     · obtain ⟨s1, hs1, hr1⟩ := ihLo (pos + 1) (sub_left hsub) j cs vs
       refine ⟨s1 + 1, by simp [wireToFlat]; omega, ?_⟩
-      rw [Function.iterate_add_apply, Function.iterate_one]
-      simp only [wEvalStep, h0, ite_eq_left hc, WireExpr.eval]
-      exact hr1
+      simp [wEvalStep, h0, hc, hr1, WireExpr.eval]
     · obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (wireToFlat lo).length) (sub_right hsub) (j - c)
         cs vs
       refine ⟨s2 + 1, by simp [wireToFlat]; omega, ?_⟩
-      rw [Function.iterate_add_apply, Function.iterate_one]
-      simp only [wEvalStep, h0, ite_eq_right hc, WireExpr.eval]
-      exact hr2
+      simp [wEvalStep, h0, hc, hr2, WireExpr.eval]
   | comp f g ihF ihG =>
     obtain ⟨s1, hs1, hr1⟩ := ihG (pos + 1 + (wireToFlat f).length) (sub_right hsub) j
       (.apply (pos + 1) :: cs) vs
     obtain ⟨s2, hs2, hr2⟩ := ihF (pos + 1) (sub_left hsub) (g.eval j) cs vs
     refine ⟨s2 + (1 + (s1 + 1)), by simp [wireToFlat]; omega, ?_⟩
-    simp only [Function.iterate_add_apply, Function.iterate_one, wEvalStep, h0]
-    rw [hr1]
-    exact hr2
+    simp [Function.iterate_add_apply, wEvalStep, h0, hr1, hr2, WireExpr.eval]
 
 theorem wEvalRun_eq (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     (hsub : ∀ k < (wireToFlat f).length, toks[pos + k]? = (wireToFlat f)[k]?)
@@ -1619,26 +1611,20 @@ private theorem wRangeStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     obtain ⟨s2, hs2, hr2⟩ := ihLo (pos + 1 + (wireToFlat hi).length) (sub_right hsub) (max R n)
       (.add :: cs) (hi.rangeBound n :: vs)
     refine ⟨1 + (s2 + (s1 + 1)), by simp [wireToFlat]; omega, ?_⟩
-    simp only [Function.iterate_add_apply, Function.iterate_one, wRangeStep, h0]
-    rw [hr1, hr2]
-    simp [WireExpr.rangeBound]
+    simp [Function.iterate_add_apply, wRangeStep, h0, hr1, hr2, WireExpr.rangeBound]
   | cond R c lo hi ihLo ihHi =>
     obtain ⟨s1, hs1, hr1⟩ := ihLo (pos + 1) (sub_left hsub) n
       (.eval (pos + 1 + (wireToFlat lo).length) n :: .maxOp :: cs) vs
     obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (wireToFlat lo).length) (sub_right hsub) n
       (.maxOp :: cs) (lo.rangeBound n :: vs)
     refine ⟨1 + (s2 + (s1 + 1)), by simp [wireToFlat]; omega, ?_⟩
-    simp only [Function.iterate_add_apply, Function.iterate_one, wRangeStep, h0]
-    rw [hr1, hr2]
-    simp [WireExpr.rangeBound]
+    simp [Function.iterate_add_apply, wRangeStep, h0, hr1, hr2, WireExpr.rangeBound]
   | comp f g ihF ihG =>
     obtain ⟨s1, hs1, hr1⟩ := ihG (pos + 1 + (wireToFlat f).length) (sub_right hsub) n
       (.apply (pos + 1) :: cs) vs
     obtain ⟨s2, hs2, hr2⟩ := ihF (pos + 1) (sub_left hsub) (g.rangeBound n) cs vs
     refine ⟨s2 + (1 + (s1 + 1)), by simp [wireToFlat]; omega, ?_⟩
-    simp only [Function.iterate_add_apply, Function.iterate_one, wRangeStep, h0]
-    rw [hr1]
-    exact hr2
+    simp [Function.iterate_add_apply, wRangeStep, h0, hr1, hr2, WireExpr.rangeBound]
 
 theorem wRangeRun_eq (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     (hsub : ∀ k < (wireToFlat f).length, toks[pos + k]? = (wireToFlat f)[k]?)
@@ -1894,9 +1880,7 @@ private theorem wImgStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
       obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (wireToFlat loE).length) (sub_right hsub) (by omega)
         (m - c) (.shift c :: .union :: cs) (loE.inputImage (min c m) lo hi :: vs)
       refine ⟨1 + (1 + (s2 + (s1 + 1))), by simp [wireToFlat]; omega, ?_⟩
-      simp only [Function.iterate_add_apply, Function.iterate_one, wImgStep, h0, ↓reduceIte]
-      rw [hr1, hr2]
-      simp [WireExpr.inputImage]
+      simp [Function.iterate_add_apply, wImgStep, h0, hr1, hr2, WireExpr.inputImage]
     | succ R =>
       refine ⟨1, by simp [wireToFlat]; omega, ?_⟩
       simp [wImgStep, h0, WireExpr.inputImage]
@@ -2337,9 +2321,8 @@ private theorem wCandStep_run (toks : List WireTok) (pos cap : ℕ) (f : WireExp
         have := wireFanout_pos lo
         simp only [wireToFlat, List.length_cons, List.length_append, WireExpr.fanout, ↓reduceIte]
         nlinarith, ?_⟩
-      rw [Function.iterate_add_apply, Function.iterate_one]
-      simpa only [wCandStep, h0, ↓reduceIte, wEvalRun_eq toks (pos + 1) hi (sub_left hsub)
-        (by omega) 0, WireExpr.cands] using hr1
+      simp [wCandStep, h0, wEvalRun_eq toks (pos + 1) hi (sub_left hsub) (by omega) 0, hr1,
+        WireExpr.cands]
     · have hhiFan := wireFanout_pos hi
       have hRpos : 1 ≤ R := Nat.pos_of_ne_zero hR
       have hfanEq : (WireExpr.digits R hi lo).fanout = R * hi.fanout := by
@@ -2356,13 +2339,11 @@ private theorem wCandStep_run (toks : List WireTok) (pos cap : ℕ) (f : WireExp
           obtain ⟨s1, hs1, hr1⟩ := ihHi (pos + 1) (sub_left hsub) (by omega) (hnd.2 hR) hhiCap
             (y - lo.eval s) n (.mapMulAdd R s :: .append :: cs') (acc :: vs')
           refine ⟨1 + (1 + s1), by omega, ?_⟩
-          simp only [Function.iterate_add_apply, List.cons_append, List.nil_append,
-            wEvalRun_eq toks (pos + 1 + (wireToFlat hi).length) lo (sub_right hsub) (by omega) s]
-          rw [hr1]
           have hlen1 : ((hi.cands (y - lo.eval s) n).map (· * R + s)).length ≤ cap := by
             simp only [List.length_append] at hacc
             omega
-          simp only [Function.iterate_one, wCandStep, List.take_of_length_le hlen1,
+          simp [Function.iterate_add_apply, wEvalRun_eq toks (pos + 1 + (wireToFlat hi).length) lo
+            (sub_right hsub) (by omega) s, hr1, wCandStep, List.take_of_length_le hlen1,
             List.take_of_length_le hacc])
         cs [] vs (by
           simpa [WireExpr.cands, WireExpr.fanout, hR] using
@@ -2371,11 +2352,8 @@ private theorem wCandStep_run (toks : List WireTok) (pos cap : ℕ) (f : WireExp
       · rw [List.length_range] at hsL
         simp only [wireToFlat, List.length_cons, List.length_append, hfanEq]
         nlinarith
-      · rw [Function.iterate_add_apply, Function.iterate_one]
-        simp only [wCandStep, h0, ite_eq_right hR, ite_eq_right (show ¬ cap < R by omega),
-          Nat.min_eq_right hRle]
-        rw [hrL]
-        simp [WireExpr.cands, hR]
+      · simp [wCandStep, h0, hR, show ¬ cap < R by omega, Nat.min_eq_right hRle, hrL,
+          WireExpr.cands]
   | cond R c lo hi ihLo ihHi =>
     simp only [wireToFlat, List.length_cons, List.length_append] at hlen
     have hhiCap : hi.fanout ≤ cap := by simp only [WireExpr.fanout] at hcap; omega
@@ -2393,9 +2371,8 @@ private theorem wCandStep_run (toks : List WireTok) (pos cap : ℕ) (f : WireExp
     · have := wireFanout_pos lo
       simp only [wireToFlat, List.length_cons, List.length_append, WireExpr.fanout]
       nlinarith
-    · simp only [Function.iterate_add_apply, Function.iterate_one, wCandStep, sub_head hsub]
-      rw [hr1, hr2]
-      simp only [List.take_of_length_le hlenHi, List.take_of_length_le hlenBoth, WireExpr.cands]
+    · simp [Function.iterate_add_apply, wCandStep, sub_head hsub, hr1, hr2,
+        List.take_of_length_le hlenHi, List.take_of_length_le hlenBoth, WireExpr.cands]
   | comp f g ihF ihG =>
     simp only [wireToFlat, List.length_cons, List.length_append] at hlen
     have hfFan := wireFanout_pos f
@@ -2415,10 +2392,7 @@ private theorem wCandStep_run (toks : List WireTok) (pos cap : ℕ) (f : WireExp
         obtain ⟨sg, hsg, hrg⟩ := ihG (pos + 1 + (wireToFlat f).length) (sub_right hsub) (by omega)
           hnd.2 hgCap z n (.append :: cs') (acc :: vs')
         refine ⟨1 + sg, by omega, ?_⟩
-        rw [Function.iterate_add_apply]
-        simp only [List.cons_append, List.nil_append]
-        rw [hrg]
-        simp only [Function.iterate_one, wCandStep, List.take_of_length_le hacc])
+        simp [Function.iterate_add_apply, hrg, wCandStep, List.take_of_length_le hacc])
       cs [] vs (by
         simpa [WireExpr.cands, zs] using ((WireExpr.comp f g).length_cands_le hnd y n).trans hcap)
     refine ⟨s2 + (1 + (s1 + 1)), ?_, ?_⟩
