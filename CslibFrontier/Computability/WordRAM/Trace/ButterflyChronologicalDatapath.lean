@@ -85,62 +85,20 @@ theorem exec_tick {m r k w : ℕ} (control : PublicControl.Family) (alu : ExactA
       y.regs status = (row .status).val ∧ y.regs pcWord = (row .value).val ∧
       y.regs destination = f.first := by
   intro row s pred f slot z
-  let x := initial w (row .status).val (row .value).val f
-    (register pred f.first) (register pred f.second) (register pred f.third) slot mem
   have h12 : Fits m 12 := wide.of_le (by unfold Arithmetic.budget; omega)
-  have hA : actionBank.Injective := Fin.castAdd_injective _ _
-  have hB : arithmeticBank.Injective := Fin.natAdd_injective _ _
-  have sep (i : Fin 26) (j : Fin 25) : actionBank i ≠ arithmeticBank j :=
-    Fin.castAdd_ne_natAdd i j
-  let left := Action.Clocked.initial (row .status).val (row .value).val f
-    (register pred f.first) (register pred f.second) slot.1 slot.2.val mem
-  let right := Arithmetic.Clocked.initial w (row .status).val f.opcode f.second
-    (register pred f.second) (register pred f.third) mem
-  have haView : x.comap actionBank = left := by
-    apply Data.ext
-    · funext j
-      simp only [x, left, initial, BucketLaunch.pair, Data.comap_regs, Fin.addCases_left]
-    · rfl
   obtain ⟨a, ha, ham, hav⟩ := Action.Clocked.exec_tick control alu p before now mem h12
-  have ha' : ExecWithin m Action.Clocked.code left a 36 := ha
-  let b := a.extend actionBank x
-  have runA : ExecWithin m (Action.Clocked.code.rename actionBank) x b 36 :=
-    (haView.symm ▸ ha').rename hA
-  have hbView : b.comap arithmeticBank = right := by
-    apply Data.ext
-    · funext j
-      rw [Data.comap_regs, Data.extend_regs_of_forall_ne a x _ (fun i => sep i j)]
-      simp only [x, right, initial, BucketLaunch.pair, Fin.addCases_right]
-    · exact ham.trans (Arithmetic.Clocked.initial_mem w (row .status).val f.opcode f.second
-        (register pred f.second) (register pred f.third) mem).symm
   obtain ⟨c, hc, hcm, hcf, hcc, hcv⟩ :=
     Arithmetic.Clocked.exec_tick control alu p before now mem wide
-  have hc' : ExecWithin m Arithmetic.Clocked.code right c 27 := hc
-  let y := c.extend arithmeticBank b
-  have runB : ExecWithin m (Arithmetic.Clocked.code.rename arithmeticBank) b y 27 :=
-    (hbView.symm ▸ hc').rename hB
-  have haPost : y.comap actionBank = a := by
-    apply Data.ext
-    · funext j
-      rw [Data.comap_regs, Data.extend_regs_of_forall_ne c b _ (fun i => (sep j i).symm)]
-      exact Data.extend_regs_of_eq hA a x _ _ rfl
-    · exact hcm.trans ham.symm
-  have hValue : y.regs value = c.regs Arithmetic.Clocked.value :=
-    Data.extend_regs_of_eq hB c b _ _ rfl
-  have hFault : y.regs fault = c.regs Arithmetic.Clocked.fault :=
-    Data.extend_regs_of_eq hB c b _ _ rfl
   have retained := Action.Clocked.retained_inputs ha
-  refine ⟨y, runA.seq runB, hcm, ?_, hFault.trans hcf, hcc, ?_, ?_⟩
-  · change Action.Clocked.output (y.comap actionBank) = _
-    rw [haPost, hav]
-  · intro j
-    rw [hValue]
-    exact hcv j
-  · change (y.comap actionBank).regs Action.Clocked.status = _ ∧
-      (y.comap actionBank).regs Action.Clocked.returned = _ ∧
-      (y.comap actionBank).regs Action.Clocked.destination = _
-    rw [haPost]
-    exact retained
+  have hPost : (⟨Fin.addCases a.regs c.regs, c.mem⟩ : Data (26 + 25)).comap actionBank = a :=
+    Data.ext (funext fun _ => by simp only [Data.comap_regs, Fin.addCases_left])
+      (hcm.trans ham.symm)
+  refine ⟨_, BucketLaunch.seq_exec ha hc ((Arithmetic.Clocked.initial_mem ..).trans ham.symm),
+    hcm, ?_, by simpa only [Fin.addCases_right] using hcf, hcc, ?_, ?_⟩
+  · change Action.Clocked.output (Data.comap actionBank _) = _
+    rw [hPost, hav]
+  · simpa only [Fin.addCases_right] using hcv
+  · simpa only [Fin.addCases_left] using retained
 
 namespace Install
 
