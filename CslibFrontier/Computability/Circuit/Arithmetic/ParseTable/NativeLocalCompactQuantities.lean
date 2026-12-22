@@ -926,10 +926,7 @@ variable (q : T.HaloQuantity r k n) (qMap : T.HaloQuantity r k n → ℕ) (prog 
 private theorem VertexIteration.emitQuantity_spec :
     WidthEmission prog (history.emitQuantity v e N Wd x q qMap prog) := by
   unfold emitQuantity
-  split
-  · exact WidthEmission.single ..
-  · exact WidthEmission.single ..
-  · exact history.emitPosWidth_spec ..
+  split <;> first | exact WidthEmission.single .. | exact history.emitPosWidth_spec ..
 
 theorem VertexIteration.emitQuantity_prefix :
     prog <+: (history.emitQuantity v e N Wd x q qMap prog).2 :=
