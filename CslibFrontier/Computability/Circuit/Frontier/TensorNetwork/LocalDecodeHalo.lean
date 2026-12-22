@@ -93,13 +93,6 @@ variable {n j : ℕ} {js : List ℕ}
   {W : Set (Arc (beforeRefresh js (n * 2 ^ tagBits (2 ^ j))) (2 ^ port) (port + suffix))}
   {X : Set (Fin (beforeRefresh js (n * 2 ^ tagBits (2 ^ j))) × BitString (port + suffix))}
 
-/-- A listed quantity of the remaining levels lifts to a listed quantity. -/
-theorem haloListed_lift {q : StageQuantity port suffix js (n * 2 ^ tagBits (2 ^ j))}
-    (h : rest.HaloListed W X q) : (ShrinkVertexHistory.cons step rest).HaloListed W X q.lift := by
-  rcases q with ⟨s, a⟩ | ⟨i, c⟩
-  · exact List.mem_append_right _ (List.mem_map_of_mem (f := fun p => (p.1 + 1, p.2)) h)
-  · exact Or.inr ⟨i, h, rfl⟩
-
 /-- The step keys at a position placed into `X` are listed. -/
 theorem haloListed_stepKeys
     {u : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString (laneBits port suffix js)}
@@ -145,7 +138,10 @@ theorem keysAt_listed (orders : StageOrders) (sel : SelectedShrinks S port suffi
     rcases p with _ | ⟨_ | i, p⟩
     · exact absurd hq List.not_mem_nil
     · obtain ⟨q', hq', rfl⟩ := List.mem_map.mp hq
-      exact haloListed_lift (ih (step.terminalRecords old) _ hW hv p hq')
+      have h := ih (step.terminalRecords old) _ hW hv p hq'
+      rcases q' with ⟨s, a⟩ | ⟨i, c⟩
+      · exact List.mem_append_right _ (List.mem_map_of_mem (f := fun p => (p.1 + 1, p.2)) h)
+      · exact Or.inr ⟨i, h, rfl⟩
     · rw [keysAt_cons_succ] at hq
       split at hq
       · rename_i h
