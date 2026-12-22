@@ -58,8 +58,7 @@ theorem value_eq_pubCleanTally {R V E Rec : Type} [CommSemiring R] [Fintype V] [
     else 0 := by
   classical
   let : Fintype E := Fintype.ofFinite E
-  rw [value_eq_evaluate, evaluate]
-  rw [← Equiv.sum_comp (Equiv.ofBijective _ onto)]
+  rw [value_eq_evaluate, evaluate, ← Equiv.sum_comp (Equiv.ofBijective _ onto)]
   refine Fintype.sum_of_injective Subtype.val Subtype.val_injective _ _ ?_ ?_
   · -- Outside the clean tapes, a failed local check kills the whole product.
     intro rec hbad

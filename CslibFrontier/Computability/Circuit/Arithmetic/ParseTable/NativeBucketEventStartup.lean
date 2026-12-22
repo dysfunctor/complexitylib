@@ -89,8 +89,7 @@ private theorem retainedBucketHead_event_geometry {h w : ℕ} (t k low : ℕ) (v
         (Fin.natAdd 6 (Fin.castAdd 267 (Fin.natAdd 4
           (Fin.castAdd 40 (Fin.castAdd 30 (i.castAdd 2)))))))))) :=
     Fin.ext (by change 177 + i.val = 163 + (4 + (6 + (4 + i.val))); omega)
-  rw [event_bank, ix]
-  rw [show i.castAdd 43 = Fin.castAdd 42 (i.castAdd 1) from Fin.ext rfl]
+  rw [event_bank, ix, show i.castAdd 43 = Fin.castAdd 42 (i.castAdd 1) from Fin.ext rfl]
   simp only [retainedBucketHead, NativeWeightedBucket.initialWith, BucketReplay.initialWith,
     Bucket.initialWith, AllColumns.initialWith, AllColumns.seedWith, OffsetSweep.columnInitialWith,
     OffsetSweep.eventInitialWith, OffsetSweep.initial, ColumnReplay.stepInitialWith,

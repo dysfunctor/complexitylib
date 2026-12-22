@@ -107,18 +107,15 @@ theorem exists_diagonal_agreement (d : Desc) :
     have hdiag : signedContraction (word target) =
         ∑ τ, signedContraction (LinkerWords.word (diagrams target τ)) :=
       signedContraction_diagramFamily (diagrams target)
-    rw [hdiag, hsigned]
-    rw [sum_verifyJobs (w + 1) p t s (mem target) hbounded]
-    congr 1
-    congr 1
+    rw [hdiag, hsigned, sum_verifyJobs (w + 1) p t s (mem target) hbounded]
+    congr 2
     exact List.map_congr_left fun o _ => observe_bind_eq_elim n.sqrt n d o
   -- The empty job contributes the seed indicator. Each other summand uses the
   -- coefficient of the source's diagram, multiplied by its Cartier entry.
   rw [hMod, hdecomp target, privateWeight_nil,
     cast_card_binaryProcessorColumn (R := ZMod q) (s := sz) param (Equiv.refl _) word hH ha hL
       (fun m => MatrixEntryChoices B u S H (polynomialAmbient (∏ i, g i)) (ambientExponent m))
-      seed target]
-  rw [Int.cast_add, Int.cast_sum]
+      seed target, Int.cast_add, Int.cast_sum]
   congr 1
   · by_cases hts : target = seed <;> simp [hts]
   · refine Finset.sum_congr rfl fun pair _ => ?_
