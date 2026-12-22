@@ -119,20 +119,15 @@ theorem SrcsSmall.getD {S : ℕ} {ls : List (List Src)} (h : ∀ l ∈ ls, SrcsS
     SrcsSmall S (ls.getD i []) :=
   (List.getD_mem_or ls i []).elim (h _) (·.symm ▸ SrcsSmall.nil S)
 
-/-- A small list of sources is at most `7 * (S + 1) ^ 2` long. -/
-theorem length_encList_eSrc_le {S : ℕ} {l : List Src} (h : SrcsSmall S l) :
-    (encList eSrc l).length ≤ 7 * (S + 1) ^ 2 :=
-  length_encList_le_pow eSrc (c := 3) (k := 1) h.1 fun s hs => by
-    have := length_eSrc_le s
-    have := h.2 s hs
-    rw [pow_one]
-    omega
-
 /-- At most `S` small lists of sources are at most `15 * (S + 1) ^ 3` long. -/
 theorem length_encList_srcs_le {S : ℕ} {ls : List (List Src)} (hl : ls.length ≤ S)
     (h : ∀ l ∈ ls, SrcsSmall S l) : (encList (encList eSrc) ls).length ≤ 15 * (S + 1) ^ 3 :=
   length_encList_le_pow (encList eSrc) (c := 7) (k := 2) hl fun l hl =>
-    length_encList_eSrc_le (h l hl)
+    length_encList_le_pow eSrc (c := 3) (k := 1) (h l hl).1 fun s hs => by
+      have := length_eSrc_le s
+      have := (h l hl).2 s hs
+      rw [pow_one]
+      omega
 
 /-- A selector map whose numbers, tables and source lists are bounded by `S`. -/
 structure SelectorMap.Small (S : ℕ) (d : SelectorMap) : Prop where

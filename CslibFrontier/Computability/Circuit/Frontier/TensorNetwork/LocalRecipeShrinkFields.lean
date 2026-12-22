@@ -160,26 +160,13 @@ theorem sourceWord_half (u : {u // step.place u = v}) (s : Fin (2 ^ j) ⊕ Fin (
       ⟨_, step.geometry.oldSlot wide _ (z.1 (step.fiberEquiv v u)) s⟩ := by
   cases s <;> rfl
 
-/-- A received record read through a slice. -/
-theorem read_baseRecv (s : Fin out ⊕ Fin out) :
-    Src.readAll env (baseField fields (O.order (.inl s)).val) =
-      List.ofFn ((eval).sourceWord v z bits (.inl s)).2 := by
-  rw [baseField, shrinkFields_getD, sourceWord_recv, recordPieces_inl, List.flatMap_cons,
-    List.flatMap_nil, List.append_nil, readAll_recvPiece]
-
-/-- An old half-wire record read through a slice. -/
-theorem read_baseHalf (u : {u // step.place u = v}) (s : Fin (2 ^ j) ⊕ Fin (2 ^ j)) :
-    Src.readAll env (baseField fields (O.order (.inr (.inl (u, s)))).val) =
-      List.ofFn ((eval).sourceWord v z bits (.inr (.inl (u, s)))).2 := by
-  rw [baseField, shrinkFields_getD, sourceWord_half, recordPieces_half, List.flatMap_cons,
-    List.flatMap_nil, List.append_nil, readAll_halfPiece]
-
 /-- A received record read through a slice, at any key of that form. -/
 theorem read_baseRecv' (key : step.Records v) (s : Fin out ⊕ Fin out) (hk : key = .inl s) :
     Src.readAll env (baseField fields (O.order key).val) =
       List.ofFn ((eval).sourceWord v z bits key).2 := by
   subst hk
-  exact step.read_baseRecv N term S grid v O z bits s
+  rw [baseField, shrinkFields_getD, sourceWord_recv, recordPieces_inl, List.flatMap_cons,
+    List.flatMap_nil, List.append_nil, readAll_recvPiece]
 
 /-- An old half-wire record read through a slice, at any key of that form. -/
 theorem read_baseHalf' (key : step.Records v) (u : {u // step.place u = v})
@@ -187,7 +174,8 @@ theorem read_baseHalf' (key : step.Records v) (u : {u // step.place u = v})
     Src.readAll env (baseField fields (O.order key).val) =
       List.ofFn ((eval).sourceWord v z bits key).2 := by
   subst hk
-  exact step.read_baseHalf N term S grid v O z bits u s
+  rw [baseField, shrinkFields_getD, sourceWord_half, recordPieces_half, List.flatMap_cons,
+    List.flatMap_nil, List.append_nil, readAll_halfPiece]
 
 /-- A prepared word present at a key is its source word. -/
 theorem sourceWord_of_record {key : step.Records v} {w : PreparedWord}

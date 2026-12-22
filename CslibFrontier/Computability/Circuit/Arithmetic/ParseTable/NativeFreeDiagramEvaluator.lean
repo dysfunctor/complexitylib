@@ -73,16 +73,9 @@ theorem freeDiagramInput_of_div_site (a : ℕ) (hlo : links ≤ a / 4) (hhi : a 
   simp only [freeDiagramInput, diagramImage, hhi, ↓reduceDIte, hnat,
     FreeDiagram.endpointSlot_natAdd]
 
-theorem freeDiagramInput_rest (a : ℕ) (ha : 4 * (links + free) ≤ a) :
-    freeDiagramInput k F ν a =
-      inputMemory k
-        (fun i j => F.diagram.literal (i, j)) ν a :=
-  diagramImage.rest k F.endpointSlot F.diagram.literal ν a ha
-
 theorem freeDiagramInput_blank (a : ℕ) (ha : 4 * (links + free) ≤ a) (hb : a < p * k * 6) :
-    freeDiagramInput k F ν a = 0 := by
-  rw [freeDiagramInput_rest k F ν a ha]
-  exact inputMemory_blank _ _ _ a hb
+    freeDiagramInput k F ν a = 0 :=
+  (diagramImage.rest k F.endpointSlot F.diagram.literal ν a ha).trans (inputMemory_blank _ _ _ a hb)
 
 theorem freeDiagramInput_literal (hk : 4 * (links + free) ≤ p * k * 6) (i : Fin p) (j : Fin n) :
     freeDiagramInput k F ν (p * k * 6 + i.val * n + j.val) =
