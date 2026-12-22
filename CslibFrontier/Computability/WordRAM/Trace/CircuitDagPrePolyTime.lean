@@ -678,18 +678,15 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
           | some nd =>
             have hfields := (payload_le_length_eAugNode _).trans
               (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hnd))
-            cases nd with
+            cases nd with dsimp only at hfields ⊢
             | leaf | gen | wire => exact hRetOk _ ks hkl hks
             | subst | propagate | pi =>
-              dsimp only
               split_ifs <;> first | exact hRetOk _ ks hkl hks | exact hNil | exact hNone
             | balanced n op unit k fam =>
-              dsimp only at hfields ⊢
               split_ifs <;>
                 first | exact hRetOk _ ks hkl hks | exact ⟨by omega, by omega, hw, hkl, hks⟩
                       | trivial
             | append n c d =>
-              dsimp only at hfields ⊢
               have hoc := size_dagCache_outputCount_le K c
               split_ifs
               · exact ⟨by omega, by omega, hw,
@@ -698,7 +695,6 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
               · exact ⟨by omega, by omega, hsub _,
                   preContOk.cons hlen hks (by dsimp only [preContOk]; omega)⟩
             | parallel n p a b =>
-              dsimp only at hfields ⊢
               have hoa := size_dagCache_outputCount_le K a
               split_ifs
               · exact ⟨by omega, by omega, hw, hkl, hks⟩
@@ -708,7 +704,6 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
               · exact ⟨by omega, by omega, hsub _,
                   preContOk.cons hlen hks (by dsimp [preContOk]; omega)⟩
             | replicate n k c =>
-              dsimp only at hfields ⊢
               have hoc := size_dagCache_outputCount_le K c
               have hmulB : ∀ u ≤ w, (u * K.outputCount c).size ≤ B := fun u hu => by
                 have := Nat.size_mul_le u (K.outputCount c)
@@ -722,7 +717,6 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
               · trivial
               · exact hNil
             | comp n d c =>
-              dsimp only at hfields ⊢
               split_ifs with h1 h2 h3
               · exact ⟨by omega, by omega, hCapB h2, hkl, hks⟩
               · trivial

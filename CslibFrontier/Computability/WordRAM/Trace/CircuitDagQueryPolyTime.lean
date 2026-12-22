@@ -789,9 +789,8 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
             have := member_argSlot_size h
             omega
           have hg := hg'.trans (Nat.le_add_right _ (stepB x))
-          cases nd with
+          cases nd with dsimp only at hfields ⊢
           | leaf n cd =>
-            dsimp only at hfields
             refine argResultBound.shifted (argSlots cd.1) k' gOff' (by omega) fun g a ha => ?_
             have := mem_argSlots_lt ha
             have := dagArity_le_encCode cd
@@ -800,11 +799,9 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
             dsimp only [N]
             omega
           | gen n fam t =>
-            dsimp only at hfields
             exact argResultBound.shifted _ k' gOff' (by omega)
               (member fam t (by dsimp only [N]; omega))
           | comp _ d c | append _ c d | parallel _ _ c d =>
-            dsimp only at hfields ⊢
             split_ifs
             · exact ⟨hMax (by omega), hk', hg⟩
             · have := size_dagCache_size_le (K x) c
@@ -812,7 +809,6 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
               dsimp only [N] at hsbGe ⊢
               exact ⟨hMax (by omega), by omega, by omega⟩
           | replicate n m c =>
-            dsimp only at hfields ⊢
             split_ifs with hrep
             · have := size_dagCache_size_le (K x) c
               have := (size_div_le k' ((K x).arity c)).trans (Nat.size_le_size hk')
@@ -823,7 +819,6 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
             · trivial
           | wire _ _ _ | subst _ _ _ => trivial
           | pi n m fam =>
-            dsimp only at hfields ⊢
             split_ifs with hpi
             · set t := locateBlock (memberAritySum fam) m k'
               have htle : t ≤ m :=
@@ -837,7 +832,6 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
                 (member fam t (by dsimp only [N]; omega))
             · trivial
           | balanced n op unit m fam =>
-            dsimp only at hfields ⊢
             split_ifs with hm0
             · exact ⟨hMax (by omega), hk', hg⟩
             · have hb := balArgRun_size_le fam ((K x).size op) ((K x).arity op)
@@ -857,7 +851,6 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
                 rw [hr] at hb
                 exact ⟨hMax (by omega), hb.1.trans hk', by omega⟩
           | propagate count =>
-            dsimp only
             split_ifs with hpr
             · have := (Nat.size_le_size (show 2 * (k' / 4) + 1 + k' % 4 / 2 ≤ k x + 1 by
                 omega)).trans (Nat.size_add_le_max (k x) 1)
@@ -1948,28 +1941,24 @@ private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B
         | none => exact hNone
         | some nd =>
           have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hnd)
-          cases nd with
+          cases nd with dsimp only at hfields ⊢
           | leaf | gen => exact hRetOptOk _ ks hkl hks
           | wire | subst | propagate | pi =>
-            dsimp only
             split_ifs
             · first | exact hRetOk _ ks hkl hks | exact hRetOptOk _ ks hkl hks
             · exact hNone
           | comp n d c =>
-            dsimp only at hfields
             have := size_dagCache_size_le K c
             have := size_dagCache_outputCount_le K c
             exact ⟨by omega, by omega, ho,
               outContOk.cons (by omega) hks ⟨by omega, by omega, by omega, by omega, by omega⟩⟩
           | append n c d =>
-            dsimp only at hfields ⊢
             have := size_dagCache_size_le K c
             split_ifs
             · exact ⟨by omega, by omega, ho, hkl, hks⟩
             · exact ⟨by omega, by omega, (size_sub_le ..).trans ho,
                 outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
           | replicate n k c =>
-            dsimp only at hfields ⊢
             have := size_dagCache_size_le K c
             split_ifs
             · exact ⟨by omega, by omega, (size_mod_le ..).trans ho,
@@ -1977,14 +1966,12 @@ private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B
                   ⟨by omega, by omega, by omega, (size_div_le ..).trans ho⟩⟩
             · exact hNone
           | parallel n p a b =>
-            dsimp only at hfields ⊢
             have := size_dagCache_size_le K a
             split_ifs
             · exact ⟨by omega, by omega, ho, outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
             · exact ⟨by omega, by omega, (size_sub_le ..).trans ho,
                 outContOk.cons (by omega) hks ⟨by omega, by omega, by omega⟩⟩
           | balanced n op unit k fam =>
-            dsimp only at hfields ⊢
             have := dagBalFuel_le_size_add_two k
             split_ifs
             · exact ⟨by omega, by omega, ho, hkl, hks⟩
@@ -2830,11 +2817,10 @@ private theorem gateDescStep_ok (D : AugDag) (K : DagCache) {L U B : ℕ}
       | none => exact hNil
       | some nd =>
         have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hnd)
-        cases nd with
+        cases nd with dsimp only at hfields ⊢
         | leaf | gen | subst | propagate => exact ⟨hi, by simp, hg, by omega, hks⟩
         | wire => exact hNil
         | pi n k fam =>
-          dsimp only at hfields ⊢
           split_ifs with hpi
           · have hmsEq : memberSizeSum fam =
                 dagPrefix (fun c => c.1.length) (DagCodeFamily.member fam) :=
@@ -2848,7 +2834,6 @@ private theorem gateDescStep_ok (D : AugDag) (K : DagCache) {L U B : ℕ}
               outContOk.cons (by omega) hks ⟨by omega, (Nat.size_le_size hloc.2.1).trans hg⟩⟩
           · exact hNil
         | comp n d c =>
-          dsimp only at hfields ⊢
           have := size_dagCache_size_le K c
           have := size_dagCache_outputCount_le K c
           split_ifs
@@ -2856,14 +2841,12 @@ private theorem gateDescStep_ok (D : AugDag) (K : DagCache) {L U B : ℕ}
           · exact ⟨by omega, by omega, (size_sub_le ..).trans hg,
               outContOk.cons (by omega) hks ⟨by omega, by omega, by omega, by omega, by omega⟩⟩
         | append n c d =>
-          dsimp only at hfields ⊢
           have := size_dagCache_size_le K c
           split_ifs
           · exact ⟨by omega, by omega, hg, by omega, hks⟩
           · exact ⟨by omega, by omega, (size_sub_le ..).trans hg,
               outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
         | replicate n k c =>
-          dsimp only at hfields ⊢
           have := size_dagCache_size_le K c
           split_ifs
           · exact ⟨by omega, by omega, (size_mod_le ..).trans hg,
@@ -2871,14 +2854,12 @@ private theorem gateDescStep_ok (D : AugDag) (K : DagCache) {L U B : ℕ}
                 ⟨by omega, by omega, by omega, (size_div_le ..).trans hg⟩⟩
           · exact hNil
         | parallel n p a b =>
-          dsimp only at hfields ⊢
           have := size_dagCache_size_le K a
           split_ifs
           · exact ⟨by omega, by omega, hg, outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
           · exact ⟨by omega, by omega, (size_sub_le ..).trans hg,
               outContOk.cons (by omega) hks ⟨by omega, by omega, by omega⟩⟩
         | balanced n op unit k fam =>
-          dsimp only at hfields ⊢
           have := dagBalFuel_le_size_add_two k
           have := size_dagCache_size_le K op
           split_ifs
