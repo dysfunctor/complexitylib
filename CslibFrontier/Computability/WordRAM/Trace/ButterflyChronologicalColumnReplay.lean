@@ -265,20 +265,19 @@ theorem step_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
     have hView : ExecWithin m (Geometry.evaluateWith dispatch.program)
         ((initial k w c g).comap geometryBank) b
         (88 * k + 3 * dispatch.ticks + 11 * (w + 1) + 180) := by
-      rw [geometry_view]
-      exact hb
+      rwa [geometry_view]
     rw [stepInitialWith, ← geometry_replace k w c g b (hbm.trans (by rfl : g.mem = mem).symm)]
     exact hView.rename geometryBank_injective
-  let mid := initial k w c b
-  have hActive : mid.regs (geometryBank Geometry.active) = b.regs Geometry.active := by
-    change ((initial k w c b).comap geometryBank).regs Geometry.active = _
-    rw [geometry_view]
-  have hZero : mid.regs guard = 0 := rfl
-  by_cases hc : b.regs Geometry.active = 1
-  · obtain ⟨hPacket, hFault, hCurrent, hArithmetic, hState, hPC, hDest, hPrev', hCur'⟩ := hbReady hc
-    have hGuard : ¬ (Cond.eq (geometryBank Geometry.active) guard).Holds mid := by
-      rw [Cond.Holds, hActive, hZero, hc]
-      exact Nat.one_ne_zero
+  have hActive : (initial k w c b).regs (geometryBank Geometry.active) = b.regs Geometry.active :=
+    congrArg (·.regs Geometry.active) (geometry_view k w c b)
+  have hZero : (initial k w c b).regs guard = 0 := rfl
+  refine WP.exists_execWithin (WP.seq (WP.of_execWithin runA
+    (WP.branch_eq hActive hZero (fun hc => ?_) fun hc => ?_)))
+  · wram_exec
+    wram_simp
+    exact ⟨hbm, iff_of_true trivial fun h => absurd (hbOk.mpr h) (by omega)⟩
+  · have hc : b.regs Geometry.active = 1 := by omega
+    obtain ⟨hPacket, hFault, hCurrent, hArithmetic, hState, hPC, hDest, hPrev', hCur'⟩ := hbReady hc
     have hj : c.index + 1 ≤ r + 2 := by
       cases c <;> simp [Column.index]
     have hbnd : c.index * k + k ≤ (r + 2) * k := by
@@ -288,15 +287,7 @@ theorem step_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
       (hBudget.of_le (by unfold Arithmetic.budget; omega)) h13
       (hRow.of_le (by dsimp only [L, tickWidth]; omega)) (hbm.symm ▸ ho) (hbm.symm ▸ hi)
       (hbm.symm ▸ hf) hPrev' hCur' hState hPC hDest hPacket hFault hCurrent hArithmetic
-    exact ⟨y, (runA.seq (ExecWithin.branch_neg hGuard hy)).mono (by omega), hym.trans hbm,
-      hyb, hyv.trans ⟨fun he _ => he, fun he => he (hbOk.mp hc)⟩⟩
-  · have hOff : b.regs Geometry.active = 0 := by omega
-    have hGuard : (Cond.eq (geometryBank Geometry.active) guard).Holds mid := by
-      rw [Cond.Holds, hActive, hZero, hOff]
-    let y := mid.set verdict 1
-    have hy : y.regs verdict = 1 := Data.set_regs_self _ _ _
-    exact ⟨y, (runA.seq (ExecWithin.branch_pos hGuard
-      (ExecWithin.const (h13.of_le (by decide : 1 ≤ 13))))).mono (by omega), hbm, hy.le,
-      ⟨fun _ h => (hc (hbOk.mpr h)).elim, fun _ => hy⟩⟩
+    exact WP.of_execWithin hy ⟨by omega, hym.trans hbm, hyb,
+      hyv.trans ⟨fun he _ => he, fun he => he (hbOk.mp hc)⟩⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.ColumnReplay
