@@ -39,9 +39,8 @@ theorem Level.eq_of_route {n degree bits : ℕ} {A B : Level n degree bits}
   have at_zero (a : Fin n × Fin degree) := congrArg (fun f => f (a, 0)) h
   simp only [Level.route, Equiv.prodShear_apply, Equiv.coe_addRight, zero_add,
     Prod.mk.injEq] at at_zero
-  have hb : baseA = baseB := Equiv.ext fun a => (at_zero a).1
-  have hs : shiftA = shiftB := funext fun a => (at_zero a).2
-  subst hb hs
+  obtain rfl : baseA = baseB := Equiv.ext fun a => (at_zero a).1
+  obtain rfl : shiftA = shiftB := funext fun a => (at_zero a).2
   rfl
 
 namespace ShrinkVertexStep
@@ -66,8 +65,7 @@ theorem eq_of_layout {B₁ B₂ : Level (n * 2 ^ tagBits (2 ^ j)) out r}
     refine Equiv.ext fun x => ?_
     obtain ⟨dart, rfl⟩ := ids.surjective x
     exact (or₁ dart).trans (or₂ dart).symm
-  have same := Level.eq_of_route route
-  subst same
+  obtain rfl := Level.eq_of_route route
   exact ⟨rfl, HEq.rfl⟩
 
 end ShrinkVertexStep
@@ -97,11 +95,9 @@ theorem eq_of_layouts {js : List ℕ} {n : ℕ}
     cases h₂ with
     | cons step' rest' =>
       simp only [layouts, List.cons.injEq] at h
-      obtain ⟨same, steps⟩ := step.eq_of_layout step' h.1
-      subst same
+      obtain ⟨rfl, steps⟩ := step.eq_of_layout step' h.1
       cases eq_of_heq steps
-      obtain ⟨last, tails⟩ := ih rest' h.2
-      subst last
+      obtain ⟨rfl, tails⟩ := ih rest' h.2
       cases eq_of_heq tails
       exact ⟨rfl, HEq.rfl⟩
 
@@ -127,8 +123,7 @@ theorem eq_of_layouts {F₁ F₂ : Level (beforeRefresh js n * 2 ^ port) d₀ su
     F₁ = F₂ ∧ HEq b₁ b₂ := by
   obtain ⟨m₁, s₁, r₁⟩ := b₁
   obtain ⟨m₂, s₂, r₂⟩ := b₂
-  obtain ⟨same, shrinks⟩ := ShrinkVertexHistory.eq_of_layouts s₁ s₂ h
-  subst same
+  obtain ⟨rfl, shrinks⟩ := ShrinkVertexHistory.eq_of_layouts s₁ s₂ h
   cases eq_of_heq shrinks
   subst r₁ r₂
   exact ⟨rfl, HEq.rfl⟩
@@ -163,11 +158,9 @@ theorem eq_of_layouts {r t n : ℕ} {L : Level n B.degree (B.inputLanes r t)}
     cases h₂ with
     | cons block' rest' =>
       simp only [layouts, List.cons.injEq] at h
-      obtain ⟨same, blocks⟩ := BlockVertexHistory.eq_of_layouts block block' h.1
-      subst same
+      obtain ⟨rfl, blocks⟩ := BlockVertexHistory.eq_of_layouts block block' h.1
       cases eq_of_heq blocks
-      obtain ⟨last, tails⟩ := ih rest' h.2
-      subst last
+      obtain ⟨rfl, tails⟩ := ih rest' h.2
       cases eq_of_heq tails
       exact ⟨rfl, HEq.rfl⟩
 
