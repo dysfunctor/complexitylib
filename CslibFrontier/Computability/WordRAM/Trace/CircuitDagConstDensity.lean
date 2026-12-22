@@ -1316,22 +1316,6 @@ private theorem buildHalves_bounds {D : AugDag}
     (inputArgPrevOk_comp_allGates hD hB hK h3x hAGpar hPar.1
       (inputArgPrevOk_parallel hD h1x hlIn hrIn hInl hInr)).mono (by omega)⟩
 
-theorem buildHalves_invariants {D : AugDag}
-    (hD : D.ChildrenEarlier) (hB : D.WiresBounded) {K : DagCache}
-    (hK : K.Valid D) {budget a b n r l rt Cl Crt ClIn CrtIn : ℕ} {st : DagState}
-    (hIn : (st.buildHalves a b n r l rt).1.InDag D)
-    (hAGl : AllGatesTrue D l) (hAGr : AllGatesTrue D rt)
-    (hPrel : OutPreBound D K l 1) (hPrer : OutPreBound D K rt 1)
-    (hArgl : ArgPrevOk D K budget l Cl) (hArgr : ArgPrevOk D K budget rt Crt)
-    (hInl : InputArgPrevOk D K budget l ClIn) (hInr : InputArgPrevOk D K budget rt CrtIn) :
-    let idx := (st.buildHalves a b n r l rt).2
-    AllGatesTrue D idx ∧ OutPreBound D K idx 1 ∧
-      ArgPrevOk D K budget idx (3 + max Cl Crt) ∧
-      InputArgPrevOk D K budget idx (2 + max ClIn CrtIn) := by
-  obtain ⟨hPre, hArg, hAG⟩ := buildHalves_bounds hD hB hK hIn hPrel hPrer hArgl hArgr
-  obtain ⟨hAGi, hInI⟩ := hAG hAGl hAGr hInl hInr
-  exact ⟨hAGi, hPre, hArg, hInI⟩
-
 /-- Both chains have the same preimage and predecessor budgets. A nonempty left
 block needs the gate guarantee from the first circuit. With an empty block the
 second circuit can supply it instead. The input bound uses the first guarantee. -/
@@ -1366,21 +1350,6 @@ private theorem buildChain_bounds {D : AugDag}
       (by simp only [Nat.one_mul]; omega),
     fun hAGf _ hInf => (inputArgPrevOk_comp_allGates hD hB hK h5x hAGinner hPreInner
       (inputArgPrevOk_comp_allGates hD hB hK h3x hAGf hPref hInf)).mono (by omega)⟩
-
-theorem buildChain_invariants {D : AugDag}
-    (hD : D.ChildrenEarlier) (hB : D.WiresBounded) {K : DagCache}
-    (hK : K.Valid D) {budget input a b n m r fst snd Cf Cs CfIn CsIn : ℕ} {st : DagState}
-    (hIn : (st.buildChain input a b n m r fst snd).1.InDag D)
-    (hAGf : AllGatesTrue D fst) (hPref : OutPreBound D K fst 1) (hPres : OutPreBound D K snd 1)
-    (hArgf : ArgPrevOk D K budget fst Cf) (hArgs : ArgPrevOk D K budget snd Cs)
-    (hInf : InputArgPrevOk D K budget fst CfIn) (hIns : InputArgPrevOk D K budget snd CsIn) :
-    let idx := (st.buildChain input a b n m r fst snd).2
-    AllGatesTrue D idx ∧ OutPreBound D K idx 1 ∧
-      ArgPrevOk D K budget idx (4 + max (1 + max 1 Cs) (1 + max 1 CsIn + Cf)) ∧
-      InputArgPrevOk D K budget idx (2 + CfIn) := by
-  obtain ⟨hAG, hPre, hArg, hInput⟩ :=
-    buildChain_bounds hD hB hK hIn (.inl hAGf) hPref hPres hArgf hArgs hIns
-  exact ⟨hAG, hPre, hArg, hInput hAGf hInf⟩
 
 /-! ### Exact binary-tree `argPrevPredDesc` budget theorem on `buildSortTraceAux` -/
 
@@ -1941,24 +1910,22 @@ theorem buildSortTraceAux_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB :
     | succ d' =>
       obtain ⟨hAGmT, hAGmF, hAGsT, hAGsF, hPmT, hPmF, hPsT, hPsF,
         hAmT, hAmF, hImT, hImF, hAsT, hAsF, hIsT, hIsF⟩ := hIH.2 (by omega)
-      have_build hHMT := hr3 hIn3 (fun h =>
-        buildHalves_invariants hD hB hK h hAGmT hAGmT hPmT hPmT hAmT hAmT hImT hImT)
-      have_build hHMF := hr4 hIn4 (fun h =>
-        buildHalves_invariants hD hB hK h hAGmF hAGmF hPmF hPmF hAmF hAmF hImF hImF)
+      have_build hHMT := hr3 hIn3 (fun h => buildHalves_bounds hD hB hK h hPmT hPmT hAmT hAmT)
+      have_build hHMF := hr4 hIn4 (fun h => buildHalves_bounds hD hB hK h hPmF hPmF hAmF hAmF)
       have hMT' := mkMerge hAGcT hPrecT hArgcT hPmT hAmT hr1 hIn1 hr3 hIn3 hr5 hIn5
-        hHMT.2.2.2 (by omega)
+        (hHMT.2.2 hAGmT hAGmT hImT hImT).2 (by omega)
       have hMF' := mkMerge hAGcF hPrecF hArgcF hPmF hAmF hr2 hIn2 hr4 hIn4 hr6 hIn6
-        hHMF.2.2.2 (by omega)
-      have_build hHS := hr7 hIn7 (fun h =>
-        buildHalves_invariants hD hB hK h hAGsT hAGsF hPsT hPsF hAsT hAsF hIsT hIsF)
-      have_build hST' := hr8 hIn8 (fun h => buildChain_invariants hD hB hK h
-        hHS.1 hHS.2.1 hMT'.2.1 hHS.2.2.1 hMT'.2.2.1 hHS.2.2.2 hMT'.2.2.2)
-      have_build hSF' := hr9 hIn (fun h => buildChain_invariants hD hB hK h
-        hHS.1 hHS.2.1 hMF'.2.1 hHS.2.2.1 hMF'.2.2.1 hHS.2.2.2 hMF'.2.2.2)
+        (hHMF.2.2 hAGmF hAGmF hImF hImF).2 (by omega)
+      have_build hHS := hr7 hIn7 (fun h => buildHalves_bounds hD hB hK h hPsT hPsF hAsT hAsF)
+      have hHSi := hHS.2.2 hAGsT hAGsF hIsT hIsF
+      have_build hST' := hr8 hIn8 (fun h => buildChain_bounds hD hB hK h (.inl hHSi.1)
+        hHS.1 hMT'.2.1 hHS.2.1 hMT'.2.2.1 hMT'.2.2.2)
+      have_build hSF' := hr9 hIn (fun h => buildChain_bounds hD hB hK h (.inl hHSi.1)
+        hHS.1 hMF'.2.1 hHS.2.1 hMF'.2.2.1 hMF'.2.2.2)
       exact ⟨hMT'.1, hMF'.1, hST'.1, hSF'.1, hMT'.2.1, hMF'.2.1, hST'.2.1, hSF'.2.1,
         hMT'.2.2.1, hMF'.2.2.1, hMT'.2.2.2, hMF'.2.2.2,
         hST'.2.2.1.mono (by omega), hSF'.2.2.1.mono (by omega),
-        hST'.2.2.2.mono (by omega), hSF'.2.2.2.mono (by omega)⟩
+        (hST'.2.2.2 hHSi.1 hHSi.2).mono (by omega), (hSF'.2.2.2 hHSi.1 hHSi.2).mono (by omega)⟩
 
 private theorem leafOverlapCount_min_hi {r lo hi loQ hiQ off : ℕ} (h : hiQ ≤ off) :
     leafOverlapCount r lo (min hi (2 * off * r)) loQ hiQ = leafOverlapCount r lo hi loQ hiQ := by
