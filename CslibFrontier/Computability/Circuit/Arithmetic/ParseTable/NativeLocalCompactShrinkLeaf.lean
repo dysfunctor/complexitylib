@@ -65,11 +65,9 @@ theorem haloDart_ownerHalfArc (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
       step.outputNumbering.nodes.symm v := (step.ownerAt v owners o).property
   cases finSumFinEquiv.symm i with
   | inl s =>
-    refine Or.inl (Or.inl ?_)
-    rwa [← Geometry.relocate_oldPosition]
+    exact Or.inl (Or.inl (by rwa [← Geometry.relocate_oldPosition]))
   | inr s =>
-    refine Or.inl (Or.inr ?_)
-    rwa [Equiv.apply_symm_apply, ← Geometry.relocate_oldPosition]
+    exact Or.inl (Or.inr (by rwa [Equiv.apply_symm_apply, ← Geometry.relocate_oldPosition]))
 
 /-- Network-free version of `step.abHalfKey`, using `relativeBundleOrder step.geometry`. -/
 def canonicalAbHalfKey (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)

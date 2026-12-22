@@ -951,8 +951,7 @@ private theorem leafToAdvice_exec {tblPtr g : ℕ} {tbl : List (ℕ × ℕ)}
   wram_call satSub_exec
   wram_exec [regs, hCfg, hm, hAdvice]
   wram_call minInPlace_exec
-  refine ⟨by unfold FindLeafLoop.ticks; omega, ?_⟩
-  wram_simp [hm, regs, hCfg]
+  exact ⟨by unfold FindLeafLoop.ticks; omega, by wram_simp [hm, regs, hCfg]⟩
 
 private theorem leafBaseTail_exec {tblPtr g : ℕ} {tbl : List (ℕ × ℕ)}
     (tblSlot subK outSlot : ℕ) (hSlot : tblSlot < 20) (hSubK : subK ≤ 2) (hOutS : outSlot < 8)
