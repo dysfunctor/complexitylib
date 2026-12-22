@@ -52,11 +52,9 @@ the same layout reach the same level and are equal. -/
 theorem eq_of_layout {B₁ B₂ : Level (n * 2 ^ tagBits (2 ^ j)) out r}
     (s₁ : ShrinkVertexStep A B₁) (s₂ : ShrinkVertexStep A B₂) (h : s₁.layout = s₂.layout) :
     B₁ = B₂ ∧ HEq s₁ s₂ := by
-  obtain ⟨g₁, c₁, l₁, or₁⟩ := s₁
-  obtain ⟨g₂, c₂, l₂, or₂⟩ := s₂
-  subst c₁ c₂
-  change l₁ = l₂ at h
-  subst h
+  obtain ⟨g₁, rfl, l₁, or₁⟩ := s₁
+  obtain ⟨g₂, rfl, l₂, or₂⟩ := s₂
+  obtain rfl : l₁ = l₂ := h
   have route : B₁.route = B₂.route := by
     let k := tagBits (2 ^ j)
     let := (A.shrinkGeometry).compactIdentifierOrder supplyOrder l₁ out
@@ -95,10 +93,8 @@ theorem eq_of_layouts {js : List ℕ} {n : ℕ}
     cases h₂ with
     | cons step' rest' =>
       simp only [layouts, List.cons.injEq] at h
-      obtain ⟨rfl, steps⟩ := step.eq_of_layout step' h.1
-      cases eq_of_heq steps
-      obtain ⟨rfl, tails⟩ := ih rest' h.2
-      cases eq_of_heq tails
+      obtain ⟨rfl, ⟨⟩⟩ := step.eq_of_layout step' h.1
+      obtain ⟨rfl, ⟨⟩⟩ := ih rest' h.2
       exact ⟨rfl, HEq.rfl⟩
 
 end ShrinkVertexHistory
@@ -121,11 +117,9 @@ theorem eq_of_layouts {F₁ F₂ : Level (beforeRefresh js n * 2 ^ port) d₀ su
     (b₁ : BlockVertexHistory ports hn nl slots js A F₁)
     (b₂ : BlockVertexHistory ports hn nl slots js A F₂) (h : b₁.layouts = b₂.layouts) :
     F₁ = F₂ ∧ HEq b₁ b₂ := by
-  obtain ⟨m₁, s₁, r₁⟩ := b₁
-  obtain ⟨m₂, s₂, r₂⟩ := b₂
-  obtain ⟨rfl, shrinks⟩ := ShrinkVertexHistory.eq_of_layouts s₁ s₂ h
-  cases eq_of_heq shrinks
-  subst r₁ r₂
+  obtain ⟨m₁, s₁, rfl⟩ := b₁
+  obtain ⟨m₂, s₂, rfl⟩ := b₂
+  obtain ⟨rfl, ⟨⟩⟩ := ShrinkVertexHistory.eq_of_layouts s₁ s₂ h
   exact ⟨rfl, HEq.rfl⟩
 
 end BlockVertexHistory
@@ -158,10 +152,8 @@ theorem eq_of_layouts {r t n : ℕ} {L : Level n B.degree (B.inputLanes r t)}
     cases h₂ with
     | cons block' rest' =>
       simp only [layouts, List.cons.injEq] at h
-      obtain ⟨rfl, blocks⟩ := BlockVertexHistory.eq_of_layouts block block' h.1
-      cases eq_of_heq blocks
-      obtain ⟨rfl, tails⟩ := ih rest' h.2
-      cases eq_of_heq tails
+      obtain ⟨rfl, ⟨⟩⟩ := BlockVertexHistory.eq_of_layouts block block' h.1
+      obtain ⟨rfl, ⟨⟩⟩ := ih rest' h.2
       exact ⟨rfl, HEq.rfl⟩
 
 end VertexIteration
