@@ -1270,10 +1270,9 @@ theorem buildShrinkOp_bounded {M L : ℕ}
           simp [shrinkRecPieces, ha, h1, hidx, hkept, hprivOff, hprivW, hzero, hsupW]
       · simp [shrinkRecPieces, h1, hprivOff, hprivW]
   · intro k
-    refine ⟨(partyIdx_le _).trans (by omega), hcop k, by simp [h2], ?_,
+    refine ⟨(partyIdx_le _).trans (by omega), hcop k, by simp [h2], by simp [hdirAb, hdirCd],
       (Fin.isLt _).le.trans (hM_inc _), hL_inc _, fun _ => hidx _,
       by simp [allSupplies]; omega, ?_, hidx _⟩
-    · simp [hdirAb, hdirCd]
     · intro c hc; obtain ⟨e, _, rfl⟩ := List.mem_map.mp hc; exact hpay _ e
   · exact fun _ => ⟨hL_deg, fun _ => ⟨hhalfOff _, hin _⟩⟩
 

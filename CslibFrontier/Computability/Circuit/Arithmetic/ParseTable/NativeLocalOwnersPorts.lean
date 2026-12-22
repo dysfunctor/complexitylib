@@ -76,9 +76,8 @@ def portTape (fields : Fin 4 → BitString D) : BitString (4 * D) :=
 theorem portTape_apply (fields : Fin 4 → BitString D) (i : Fin 4) (j : Fin D)
     (lt : i.val * D + j.val < 4 * D) : portTape fields ⟨i.val * D + j.val, lt⟩ = fields i j := by
   have pos : 0 < D := Nat.pos_of_ne_zero fun zero => by subst zero; exact j.elim0
-  refine congrArg₂ fields (Fin.ext ?_) (Fin.ext ?_)
-  · simp [Nat.add_comm _ j.val, Nat.add_mul_div_right _ _ pos, Nat.div_eq_of_lt j.isLt]
-  · simp [Nat.mod_eq_of_lt j.isLt]
+  refine congrArg₂ fields (Fin.ext ?_) (Fin.ext (by simp [Nat.mod_eq_of_lt j.isLt]))
+  simp [Nat.add_comm _ j.val, Nat.add_mul_div_right _ _ pos, Nat.div_eq_of_lt j.isLt]
 
 /-- The listed port tape is the four listed ports in order. -/
 theorem ofFn_portTape (fields : Fin 4 → BitString D) :
