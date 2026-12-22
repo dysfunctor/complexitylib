@@ -91,14 +91,9 @@ private theorem prepare_exec {m r low k w : ℕ} (dispatch : Fetch.Backend) (L :
   have hTwo : a.regs two = 2 := ar 4 (by decide)
   have hSelect : ExecWithin m select a b 3 := by
     have hej : j = if i.val < 2 then r else i.val - 2 := register_index i
-    by_cases hi : i.val < 2
-    · exact (ExecWithin.branch_pos (by simpa [Cond.Holds, hArg, hTwo] using hi)
-        (by simpa only [b, hej, ite_eq_left hi, ← hArity] using
-          (ExecWithin.copy : ExecWithin m (.op (.copy selected arity)) a _ 1))).mono (by decide)
-    · refine ExecWithin.branch_neg (by simpa [Cond.Holds, hArg, hTwo] using hi) (WP.execWithin ?_)
-      have hFit : Fits m (i.val - 2) := indices.of_le (by have := i.isLt; omega)
-      wram_exec [hArg, hTwo, show 2 ≤ i.val by omega, hFit]
-      simp only [b, hej, ite_eq_right hi]
+    have hFit : Fits m (i.val - 2) := indices.of_le (by have := i.isLt; omega)
+    apply WP.execWithin
+    wram_exec [select, hArg, hTwo, hArity, hFit] <;> simp only [b, hej, hc, ↓reduceIte]
   let y := ((((b.set (dst 0) i.val).set (dst 1) ((i.val + 1) * k)).set (dst 2) j).set (dst 3) j)
   have hPlace : ExecWithin m place b y 5 := by
     apply WP.execWithin
