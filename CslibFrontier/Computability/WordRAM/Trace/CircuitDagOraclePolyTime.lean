@@ -1182,9 +1182,7 @@ private theorem ResultBound.max {B : ℕ} {a b : PrevResult}
   have pick : a.max b = a ∨ a.max b = b := by
     cases a <;> cases b <;> simp [PrevResult.max]
     omega
-  rcases pick with h | h
-  · exact h.symm ▸ ha
-  · exact h.symm ▸ hb
+  rcases pick with h | h <;> rwa [h]
 
 private theorem ResultBound.lookup {B k : ℕ} {l : List ℕ} {P : ℕ → Bool}
     (h : k.size ≤ B) : ResultBound B (PrevResult.ofOption (listPrevIdx? l P k)) := by
@@ -1459,10 +1457,8 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
     | succ r =>
       have fuelBound := Nat.le_of_succ_le hfl
       have remBound := Nat.le_of_succ_le hrem
-      have miss : argStateOk (s + 1) U B cap (.ret .miss r ks) :=
-        ⟨trivial, remBound, stack.next⟩
-      have unknown : argStateOk (s + 1) U B cap (.ret .unknown r ks) :=
-        ⟨trivial, remBound, stack.next⟩
+      have ret {v : PrevResult} (hv : ResultBound (B + 2 * (s + 1)) v) :
+          argStateOk (s + 1) U B cap (.ret v r ks) := ⟨hv, remBound, stack.next⟩
       have grow : B + 2 * s ≤ B + 2 * (s + 1) := by omega
       have hw := hwSz.trans grow
       have hk := hkSz.trans grow
@@ -1478,24 +1474,24 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
           stack.push ((Nat.size_le_size (Nat.le_of_not_ge hoff)).trans hk)⟩
       dsimp only [argPrevStep, Function.comp_apply]
       split
-      · exact miss
+      · exact ret trivial
       · cases hx : D.nodes[i]? with
-        | none => exact miss
+        | none => exact ret trivial
         | some node =>
           have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hx)
           cases node with dsimp only at hfields
-          | wire _ _ _ | subst _ _ _ => exact miss
+          | wire _ _ _ | subst _ _ _ => exact ret trivial
           | leaf _ _ | gen _ _ _ =>
-            exact ⟨ResultBound.lookup hk, remBound, stack.next⟩
+            exact ret (ResultBound.lookup hk)
           | propagate count =>
             dsimp only
             rw [← listPrevIdx_dagPropagateCode]
-            exact ⟨ResultBound.lookup hk, remBound, stack.next⟩
+            exact ret (ResultBound.lookup hk)
           | append n c d =>
             have hc : c ≤ U := by omega
             have hd : d ≤ U := by omega
             dsimp only
-            split_ifs with _ _ hlim hfallback <;> try exact miss
+            split_ifs with _ _ hlim hfallback <;> try exact ret trivial
             · exact child hc le_rfl (min_le_left _ _)
             · exact shifted hd ((size_sub_le w _).trans hw) le_rfl hlim
             · exact child hc le_rfl le_rfl
@@ -1506,7 +1502,7 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
             have ha : a ≤ U := by omega
             have hb : b ≤ U := by omega
             dsimp only
-            split_ifs with _ _ hlim _ hright <;> try exact miss
+            split_ifs with _ _ hlim _ hright <;> try exact ret trivial
             · exact child ha le_rfl (min_le_left _ _)
             · exact shifted hb ((size_sub_le w _).trans hw) le_rfl hlim
             · exact child ha (Nat.sub_le _ _) (min_le_left _ _)
@@ -1515,7 +1511,7 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
           | replicate n m c =>
             have hc : c ≤ U := by omega
             dsimp only
-            split_ifs with _ _ _ hlim _ hgate <;> try exact miss
+            split_ifs with _ _ _ hlim _ hgate <;> try exact ret trivial
             · exact shifted hc ((size_mod_le w n).trans hw) (min_le_right _ _) hlim
             · have := Nat.size_add_le_max n ((w - m * n) % K.size c)
               have := (size_mod_le (w - m * n) (K.size c)).trans (size_sub_le w (m * n))
@@ -1528,7 +1524,7 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
               have := (listPrevIdx_lt hit).trans_le (Nat.min_le_right _ _)
               omega
             dsimp only
-            split_ifs <;> try exact miss
+            split_ifs <;> try exact ret trivial
             all_goals refine ⟨?_, remBound, stack.next⟩
             · cases hit : Option.map _ _ with
               | none => trivial
@@ -1547,7 +1543,7 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
             dsimp only
             split
             · split
-              · exact miss
+              · exact ret trivial
               · have := Nat.size_add_le_max (K.outputCount c) (w - (n + K.size c))
                 have := size_sub_le w (n + K.size c)
                 exact shifted hdU (by omega) le_rfl (by assumption)
@@ -1558,7 +1554,7 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
                 have fallback := child hcU le_rfl hAc
                 rcases outPreimagesBounded D K AG outSteps cap preSteps f c w with
                   _ | _ | _ | ⟨o0, os'⟩
-                · exact unknown
+                · exact ret trivial
                 · dsimp only
                   cases hpd : argPrevPredBounded 4 D K AG outSteps
                       D.nodes.length f d [.out c none] w
@@ -1567,8 +1563,8 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
                   | hit j =>
                     have hlt := argPrevPredBounded_hit_lt hpd
                     have hsz := Nat.size_le_size (show K.arity c + j ≤ k by omega)
-                    exact ⟨hsz.trans hk, remBound, stack.next⟩
-                  | unknown => exact unknown
+                    exact ret (hsz.trans hk)
+                  | unknown => exact ret trivial
                   | miss => exact fallback
                 · exact fallback
                 · dsimp only
@@ -1591,30 +1587,23 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
                       stack.push ⟨fuelBound, hcU, hdU, hw, (Nat.size_le_size hAc).trans hk, hlim,
                         trivial, by simp at hg; omega,
                         fun o ho => hallSz o (List.mem_cons_of_mem _ ho)⟩⟩
-                  · exact unknown
+                  · exact ret trivial
           | balanced n op unit m fam =>
             have hunitU : unit ≤ U := by omega
             dsimp only
             split
             · exact child hunitU le_rfl le_rfl
             · have hbfU := (dagBalFuel_le_size_add_two m).trans (show m.size + 2 ≤ U by omega)
-              have htsLen : (if w < n then
-                  (augFamilyInputMembersBounded fam n m w).filter (· < m) else []).length ≤ U
-                  := by
-                  split_ifs
-                  · exact (List.length_filter_le _ _).trans
-                      ((length_augFamilyInputMembersBounded_le fam n m w).trans (by omega))
-                  · simp
-              have htsSz : ∀ t ∈ (if w < n then
-                  (augFamilyInputMembersBounded fam n m w).filter (· < m) else []),
-                  t.size ≤ B + 2 * (s + 1) := by
-                intro t ht
-                split_ifs at ht
+              refine ⟨hiU, fuelBound, hbfU, remBound, by simp; omega, hw, hk, ?_, fun t ht => ?_,
+                stack.next⟩
+              · split_ifs
+                · exact (List.length_filter_le _ _).trans
+                    ((length_augFamilyInputMembersBounded_le fam n m w).trans (by omega))
+                · simp
+              · split_ifs at ht
                 · rw [List.mem_filter, decide_eq_true_eq] at ht
                   exact (Nat.size_le_size ht.2.le).trans (by omega)
                 · simp at ht
-              exact ⟨hiU, fuelBound, hbfU, remBound, by simp; omega, hw, hk, htsLen, htsSz,
-                stack.next⟩
 
 private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : ℕ}
     {ts : List ℕ} {ks : List ArgPrevCont}
@@ -1634,15 +1623,13 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
     | zero => exact ⟨trivial, Nat.zero_le _, stack.next⟩
     | succ r =>
       have remBound := Nat.le_of_succ_le hrem
-      have unknown : argStateOk (s + 1) U B cap (.ret .unknown r ks) :=
-        ⟨trivial, remBound, stack.next⟩
-      have miss : argStateOk (s + 1) U B cap (.ret .miss r ks) :=
-        ⟨trivial, remBound, stack.next⟩
+      have ret {v : PrevResult} (hv : ResultBound (B + 2 * (s + 1)) v) :
+          argStateOk (s + 1) U B cap (.ret v r ks) := ⟨hv, remBound, stack.next⟩
       dsimp only [argPrevStep, Function.comp_apply]
       split
-      · exact miss
+      · exact ret trivial
       · cases hbal : D.nodes[balNode]? with
-        | none => exact unknown
+        | none => exact ret trivial
         | some node =>
           have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hbal)
           cases node with
@@ -1650,7 +1637,7 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
             dsimp only at hfields
             dsimp only
             split
-            · exact ⟨ResultBound.lookup hk, remBound, stack.next⟩
+            · exact ret (ResultBound.lookup hk)
             · have hopU : op ≤ U := by omega
               set mid := len / 2
               set lenR := len - mid
@@ -1667,10 +1654,8 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
                 have start := (Nat.size_le_size ((Nat.le_add_right _ _).trans hle)).trans hloLenU
                 have count := (Nat.size_le_size ((Nat.le_add_left _ _).trans hle)).trans hloLenU
                 have bounds := size_dagBal_le (K := K) hbal (lo := base) (len := length)
-                have cost : base.size + length.size +
-                    ((encList eAugNode D.nodes).length + (eDagCache K).length + 20) ≤ B + 2 * s :=
-                  by omega
-                exact ⟨bounds.1.trans cost, bounds.2.1.trans cost, bounds.2.2.trans cost⟩
+                dsimp only at bounds
+                omega
               obtain ⟨hsLSz, hoLSz, haLSz⟩ := halfBound lo mid (by omega)
               obtain ⟨_, hoRSz, haRSz⟩ := halfBound (lo + mid) lenR (by omega)
               have sum {x y : ℕ} (hx : x.size ≤ B + 2 * s) (hy : y.size ≤ B + 2 * s) :
@@ -1723,7 +1708,7 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
                     stack.push (frame ((List.sublist_cons_self o os').trans hsub))⟩
               split
               · split
-                · exact miss
+                · exact ret trivial
                 · have hu := (size_sub_le w (n + sL + sR)).trans hwSz
                   have hw' : (oL + oR + (w - (n + sL + sR))).size ≤ B + 2 * (s + 1) := by
                     refine (Nat.size_add_le_max _ _).trans ?_
@@ -1732,20 +1717,20 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
               · split
                 · split
                   · exact mkDispOk 0 _ (by omega) ((right _).1.trans (by omega)) (right _).2
-                  · exact unknown
+                  · exact ret trivial
                 · split
                   · split
                     · exact mkDispOk 1 _ (by omega) (left.1.trans (by omega)) left.2
-                    · exact unknown
+                    · exact ret trivial
                   · split
-                    · exact miss
+                    · exact ret trivial
                     · split
                       · refine mkDispOk 2 _ (by omega) ?_
                           (List.forall_mem_append.mpr ⟨left.2, (right w).2⟩)
                         rw [List.length_append, two_mul]
                         exact Nat.add_le_add left.1 (right w).1
-                      · exact unknown
-          | _ => exact unknown
+                      · exact ret trivial
+          | _ => exact ret trivial
 
 end StepBounds
 
