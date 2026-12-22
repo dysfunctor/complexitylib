@@ -1403,10 +1403,9 @@ private theorem predRunWith_hit_lt
         | zero => exact empty
         | succ f =>
           dsimp only [predMachineStep, Function.comp_apply]
-          by_cases hbase : k = 0 ∨ hi ≤ lo
-          · rw [ite_eq_left hbase]; exact empty
-          · rw [ite_eq_right hbase]
-            cases hx : D.nodes[i]? with
+          split
+          · exact empty
+          · cases hx : D.nodes[i]? with
             | none => exact empty
             | some node =>
               have lookup (ws : List ℕ) (test : ℕ → Bool) :
@@ -1449,26 +1448,21 @@ private theorem predRunWith_hit_lt
                   · exact tail
               | replicate n m c =>
                 dsimp only
-                split
-                · exact empty
-                · split
+                iterate 3
+                  split
                   · exact empty
-                  · split
-                    · exact empty
-                    · set Ac := K.arity c
-                      set qLo := lo / n
-                      set qHi := min m ((hi + n - 1) / n)
-                      set qMax := min (qHi - 1) ((k - 1) / Ac)
-                      have hqMul : qMax * Ac ≤ k - 1 := by
-                        have hle : qMax ≤ (k - 1) / Ac := Nat.min_le_right _ _
-                        exact (Nat.mul_le_mul_right Ac hle).trans (Nat.div_mul_le_self (k - 1) Ac)
-                      have hsum : qMax * Ac + min Ac (k - qMax * Ac) ≤ k := by omega
-                      by_cases hqle : qMax ≤ qLo
-                      · rw [ite_eq_left hqle]; dsimp only [valid, predFramesHitOk]
-                        exact predFramesHitOk_mono hsum h
-                      · rw [ite_eq_right hqle]; dsimp only [valid, predFramesHitOk]
-                        have hqPos : 1 ≤ qMax := Nat.zero_lt_of_lt (Nat.lt_of_not_le hqle)
-                        exact ⟨hqPos, predFramesHitOk_mono hsum h⟩
+                set Ac := K.arity c
+                set qLo := lo / n
+                set qHi := min m ((hi + n - 1) / n)
+                set qMax := min (qHi - 1) ((k - 1) / Ac)
+                have hqMul : qMax * Ac ≤ k - 1 :=
+                  (Nat.mul_le_mul_right Ac (Nat.min_le_right _ _)).trans (Nat.div_mul_le_self _ _)
+                have hsum : qMax * Ac + min Ac (k - qMax * Ac) ≤ k := by omega
+                by_cases hqle : qMax ≤ qLo
+                · rw [ite_eq_left hqle]; dsimp only [valid, predFramesHitOk]
+                  exact predFramesHitOk_mono hsum h
+                · rw [ite_eq_right hqle]; dsimp only [valid, predFramesHitOk]
+                  exact ⟨Nat.zero_lt_of_lt (Nat.lt_of_not_le hqle), predFramesHitOk_mono hsum h⟩
   have hfin := hstep (2 * q.1.1 + 1)
     (.desc q.1.1 q.1.2 q.2.1 q.2.2.1 q.2.2.2.1 q.2.2.2.2.1 q.2.2.2.2.2 [])
     (le_rfl : predFramesHitOk kTop kTop [])
@@ -1564,10 +1558,9 @@ private theorem predMachineStep_ok
     | zero => exact ⟨trivial, by omega, hfrs'⟩
     | succ f =>
       dsimp only [predMachineStep, Function.comp_apply]
-      by_cases hbase : k = 0 ∨ hi ≤ lo
-      · rw [ite_eq_left hbase]; exact ⟨trivial, by omega, hfrs'⟩
-      · rw [ite_eq_right hbase]
-        cases hx : D.nodes[i]? with
+      split
+      · exact ⟨trivial, by omega, hfrs'⟩
+      · cases hx : D.nodes[i]? with
         | none => exact ⟨trivial, by omega, hfrs'⟩
         | some node =>
           have hfields := (payload_le_length_eAugNode _).trans
@@ -1602,12 +1595,10 @@ private theorem predMachineStep_ok
             have hcU : c ≤ U := by omega
             have hdU : d ≤ U := by omega
             dsimp only
-            by_cases hkA : k ≤ K.arity c
-            · rw [ite_eq_left hkA]
-              exact ⟨by omega, hcU, by omega, hstOk', by omega, by omega, by omega, by omega,
+            split
+            · exact ⟨by omega, hcU, by omega, hstOk', by omega, by omega, by omega, by omega,
                 by omega, hfrs'⟩
-            · rw [ite_eq_right hkA]
-              exact ⟨by omega, hdU, by omega, hstOk', by omega, by omega, by omega,
+            · exact ⟨by omega, hdU, by omega, hstOk', by omega, by omega, by omega,
                 (size_sub_le k _).trans (by omega), by simp; omega, push c hcU⟩
           | parallel n p a bNode =>
             dsimp only at hfields
@@ -1616,13 +1607,11 @@ private theorem predMachineStep_ok
             have hbU : bNode ≤ U := by omega
             have hAaSz := hAritySz a
             dsimp only
-            by_cases hkA : k ≤ K.arity a ∨ hi ≤ n
-            · rw [ite_eq_left hkA]
-              exact ⟨by omega, haU, by omega, hstOk', by omega, by omega,
+            split
+            · exact ⟨by omega, haU, by omega, hstOk', by omega, by omega,
                 (size_min_le_left hi n).trans (by omega),
                 (size_min_le_left k _).trans (by omega), by omega, hfrs'⟩
-            · rw [ite_eq_right hkA]
-              refine ⟨by omega, hbU, by simp; omega, ?_, by omega,
+            · refine ⟨by omega, hbU, by simp; omega, ?_, by omega,
                 (size_sub_le lo n).trans (by omega), (size_sub_le hi n).trans (by omega),
                 (size_sub_le k _).trans (by omega), by simp; omega, ?_⟩
               · exact List.forall_mem_cons.mpr ⟨hnSz.trans (by omega), hstOk'⟩
@@ -1637,17 +1626,12 @@ private theorem predMachineStep_ok
             have hdU : d ≤ U := by omega
             have hcU : c ≤ U := by omega
             dsimp only
-            by_cases hkA : k ≤ K.arity c ∨ AG.getD c false = true
-            · rw [ite_eq_left hkA]
-              exact ⟨by omega, hcU, by omega, hstOk', by omega, by omega, by omega,
+            split
+            · exact ⟨by omega, hcU, by omega, hstOk', by omega, by omega, by omega,
                 (size_min_le_left k _).trans (by omega), by omega, hfrs'⟩
-            · rw [ite_eq_right hkA]
-              by_cases hsup : (D.childSupportImage K c lo hi).2 ≤
-                  (D.childSupportImage K c lo hi).1
-              · rw [ite_eq_left hsup]
-                split <;> exact ⟨trivial, by simp; omega, push c hcU⟩
-              · rw [ite_eq_right hsup]
-                have hsup2 := size_childSupportImage_snd_le D K c lo hi
+            · split
+              · split <;> exact ⟨trivial, by simp; omega, push c hcU⟩
+              · have hsup2 := size_childSupportImage_snd_le D K c lo hi
                 have hsup1 : (D.childSupportImage K c lo hi).1.size ≤
                     (D.childSupportImage K c lo hi).2.size :=
                   Nat.size_le_size (by omega)
@@ -1660,40 +1644,36 @@ private theorem predMachineStep_ok
             have hcU : c ≤ U := by omega
             have hAcSz := hAritySz c
             dsimp only
-            split
-            · exact ⟨trivial, by omega, hfrs'⟩
-            · split
+            iterate 3
+              split
               · exact ⟨trivial, by omega, hfrs'⟩
-              · split
-                · exact ⟨trivial, by omega, hfrs'⟩
-                · set Ac := K.arity c
-                  set qLo := lo / n
-                  set qHi := min m ((hi + n - 1) / n)
-                  set qMax := min (qHi - 1) ((k - 1) / Ac)
-                  have hqLoSz : qLo.size ≤ B + 2 * s := (size_div_le lo n).trans hlo
-                  have hqMaxM : qMax.size ≤ m.size :=
-                    (size_min_le_left (qHi - 1) _).trans
-                      ((size_sub_le qHi 1).trans (size_min_le_left m _))
-                  have hqMaxNSz : (qMax * n).size ≤ B + 2 * (s + 1) := by
-                    have := Nat.size_mul_le qMax n; omega
-                  have hqMaxAcSz : (qMax * Ac).size ≤ B + 2 * (s + 1) := by
-                    have := Nat.size_mul_le qMax Ac
-                    have hAcLen : Ac.size ≤ (eDagCache K).length :=
-                      size_dagCache_arity_le K c
-                    omega
-                  refine ⟨by omega, hcU, by simp; omega, ?_, by omega, ?_, ?_, ?_,
-                    by simp; omega, ?_⟩
-                  · exact List.forall_mem_cons.mpr ⟨hqMaxNSz, hstOk'⟩
-                  · split_ifs
-                    · exact (size_sub_le lo _).trans (by omega)
-                    · simp
-                  · exact (size_min_le_left n _).trans (by omega)
-                  · exact (size_min_le_left Ac _).trans (by omega)
-                  · refine List.forall_mem_cons.mpr ⟨?_, hfrs'⟩
-                    split_ifs
-                    · exact hqMaxAcSz
-                    · exact ⟨by omega, by omega, by omega, by omega, by omega, by omega,
-                        hqMaxAcSz, by omega, hcU, by omega, hstOk', by omega⟩
+            set Ac := K.arity c
+            set qLo := lo / n
+            set qHi := min m ((hi + n - 1) / n)
+            set qMax := min (qHi - 1) ((k - 1) / Ac)
+            have hqLoSz : qLo.size ≤ B + 2 * s := (size_div_le lo n).trans hlo
+            have hqMaxM : qMax.size ≤ m.size :=
+              (size_min_le_left (qHi - 1) _).trans
+                ((size_sub_le qHi 1).trans (size_min_le_left m _))
+            have hqMaxNSz : (qMax * n).size ≤ B + 2 * (s + 1) := by
+              have := Nat.size_mul_le qMax n; omega
+            have hqMaxAcSz : (qMax * Ac).size ≤ B + 2 * (s + 1) := by
+              have := Nat.size_mul_le qMax Ac
+              have hAcLen : Ac.size ≤ (eDagCache K).length :=
+                size_dagCache_arity_le K c
+              omega
+            refine ⟨by omega, hcU, by simp; omega, ?_, by omega, ?_, ?_, ?_, by simp; omega, ?_⟩
+            · exact List.forall_mem_cons.mpr ⟨hqMaxNSz, hstOk'⟩
+            · split_ifs
+              · exact (size_sub_le lo _).trans (by omega)
+              · simp
+            · exact (size_min_le_left n _).trans (by omega)
+            · exact (size_min_le_left Ac _).trans (by omega)
+            · refine List.forall_mem_cons.mpr ⟨?_, hfrs'⟩
+              split_ifs
+              · exact hqMaxAcSz
+              · exact ⟨by omega, by omega, by omega, by omega, by omega, by omega,
+                  hqMaxAcSz, by omega, hcU, by omega, hstOk', by omega⟩
 
 private theorem length_ePredState_le {L0 s U B : ℕ} {st : PredState}
     (hok : predStateOk L0 s U B st) :
