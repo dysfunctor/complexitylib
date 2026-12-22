@@ -1006,9 +1006,8 @@ private theorem outSupDescStep_growth (D : AugDag) (K : DagCache) (w : ℕ) (st 
     | none => exact hfall
     | some nd =>
       have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hnd)
-      cases nd with
+      cases nd with dsimp only at hfields ⊢
       | subst n m ρ =>
-        dsimp only at hfields ⊢
         have hconst (b : Bool) :
             (ρ.constSupport m b).1.size ≤ m.size ∧ (ρ.constSupport m b).2.size ≤ m.size := by
           obtain ⟨hlo, hhi⟩ := substConstSupport_le_m ρ m b
@@ -1017,7 +1016,6 @@ private theorem outSupDescStep_growth (D : AugDag) (K : DagCache) (w : ℕ) (st 
         have htrue := hconst true
         split_ifs <;> enc_len [eOutSupState, length_encNat_eq_size, Nat.size_zero]
       | comp n d c =>
-        dsimp only at hfields ⊢
         cases D.nodes[d]? with
         | none => exact hfall
         | some child =>
@@ -1890,16 +1888,14 @@ private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B
         obtain ⟨hk, hrest⟩ := List.forall_mem_cons.mp hks
         rw [List.length_cons] at hlen
         have hrl : rest.length ≤ L + 2 := by omega
-        cases k with
+        cases k with dsimp only [outRunStep, Function.comp_apply]
         | shift | rep | parL | parR => exact hRetOk _ rest hrl hrest
         | compC f c n sc mc =>
-          dsimp only [outRunStep, Function.comp_apply]
           split_ifs with h1 h2
           · exact ⟨hk.1, hk.2.1, (Nat.size_le_size h2).trans (by omega), hrl, hrest⟩
           · trivial
           · exact hRetOk _ rest hrl hrest
         | bal f bn bf lo len =>
-          dsimp only [outRunStep, Function.comp_apply]
           cases hnd : D.nodes[bn]? with
           | none => trivial
           | some nd =>

@@ -320,13 +320,11 @@ theorem size_childSupportImage_snd_le (D : AugDag) (K : DagCache) (c lo hi : ℕ
   | some node =>
     have hfields := (payload_le_length_eAugNode _).trans
       (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hx))
-    cases node with
+    cases node with dsimp only at hfields
     | wire n m f =>
-      dsimp only at hfields
       have hle := Nat.size_le_size (wireInputImage_endpoints_le f m lo hi).2
       dsimp only; omega
     | subst n m ρ =>
-      dsimp only at hfields
       have hle := (substInputImage_size_le ρ m lo hi).2
       dsimp only; omega
     | _ => exact hOutSz.trans (by omega)
