@@ -61,10 +61,8 @@ theorem prepare_program [Field K] [DecidableEq D] (v : T.Valid) (i t : Params) :
     ∃ (e per : ℕ) (p : Code .exact (24 + regs e)), PrepProgram T i t e per p := by
   obtain ⟨e, per, writer, run⟩ := rows_program T i t
   refine ⟨e, per, NativeOrdered.followedBy PackingRows.code writer, ?_⟩
-  intro s W cfg src mem w layout width room cap small
-  obtain ⟨cfgEnd, srcEnd, rowsEnd, gEnd⟩ := layout
-  have fits := bounded_left small
-  have volume : Fits w (s.n * 2 ^ T.inputLanes s.suffix s.remaining) := fits.1 3
+  rintro s W cfg src mem w ⟨cfgEnd, srcEnd, rowsEnd, gEnd⟩ width room cap small
+  have volume : Fits w (s.n * 2 ^ T.inputLanes s.suffix s.remaining) := (bounded_left small).1 3
   let ceiling := stageBits T W + s.remaining * growthBits T
   have bits : ceiling ≤ w := by dsimp only [ceiling]; omega
   obtain ⟨a, pack, config, keep⟩ := PackingRows.exec v mem (le_refl ceiling)
@@ -78,11 +76,9 @@ theorem prepare_program [Field K] [DecidableEq D] (v : T.Valid) (i t : Params) :
   refine ⟨y, exec, ?_, ym.symm ▸ image.contents, ?_⟩
   · intro j
     have top := j.isLt.trans_eq (BitInput.rows_size T ..)
-    rw [ym]
-    exact (image.outside _ (.inl (by omega))).trans (config j)
+    exact (congrFun ym _).trans ((image.outside _ (.inl (by omega))).trans (config j))
   · intro z hc hs
-    rw [ym]
     rw [← decisionRows_size T i t s.suffix s.shapes s.remaining s.n s.cursor s.raw] at hs
-    exact (image.outside z hs).trans (keep z hc)
+    exact (congrFun ym z).trans ((image.outside z hs).trans (keep z hc))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block

@@ -77,9 +77,8 @@ theorem loaded_visit_with_output :
       shapes w N decision mem entry (space _ rfl)
     change y.regs (rowFlag T i t) = (decoder.read (tapeAt T e f mem)).isSome.toNat at bit
     rw [tape] at bit
-    refine ⟨y, ?_, bit, old, kept old, (run.bounded small).2, ?_⟩
-    · simpa only [Nat.succ_ne_zero, ↓reduceIte] using load.symm ▸ run
-    · intro j hit
-      exact ready j ((congrArg decoder.read tape).trans hit)
+    refine ⟨y, ?_, bit, old, kept old, (run.bounded small).2,
+      fun j hit => ready j ((congrArg decoder.read tape).trans hit)⟩
+    simpa only [Nat.succ_ne_zero, ↓reduceIte] using load.symm ▸ run
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block

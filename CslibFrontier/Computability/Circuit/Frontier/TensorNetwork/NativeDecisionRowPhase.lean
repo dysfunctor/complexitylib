@@ -74,8 +74,7 @@ private theorem phase_exec (i t : Params) (link : Bool) :
     layout_forms
   obtain ⟨extra, overhead, p, work⟩ := Assignments.phase_for_outputs
     (Bank.append (next_forms T i t link) regs) body
-  refine ⟨extra, overhead + time, p, ?_⟩
-  intro s x w reads fit
+  refine ⟨extra, overhead + time, p, fun s x w reads fit => ?_⟩
   unfold rowBound at fit
   have small {m : ℕ} {f : Fin m → ℕ} (h : Fits w (Finset.univ.sup f)) (a : Fin m) :
       Fits w (f a) := h.of_le (Finset.le_sup (f := f) (Finset.mem_univ a))
