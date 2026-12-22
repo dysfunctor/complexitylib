@@ -251,13 +251,9 @@ private def Prefix {h low r k w : ℕ} (v : Position h)
 private theorem prefix_succ {h low r k w : ℕ} (v : Position h)
     (out inc : Bool → Clock.Port h low r k w → Bool) (i : Fin (Count h low)) :
     Prefix v out inc (i.val + 1) ↔
-      Prefix v out inc i.val ∧ ChecksAt v out inc (layerAt i) (offsetAt i) := by
-  constructor
-  · exact fun h => ⟨fun j hj => h j (by omega), h i (by omega)⟩
-  · intro ⟨h, tail⟩ j hj
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hj with lt | eq
-    · exact h j lt
-    · exact Fin.ext eq ▸ tail
+      Prefix v out inc i.val ∧ ChecksAt v out inc (layerAt i) (offsetAt i) :=
+  ⟨fun h => ⟨fun j hj => h j (by omega), h i (by omega)⟩, fun ⟨h, tail⟩ j hj =>
+    (Nat.lt_succ_iff_lt_or_eq.mp hj).elim (h j) fun eq => Fin.ext eq ▸ tail⟩
 
 /-- The fixed rectangular comparator loop checks every physical update with one verdict.
 The bound includes all scalar address generation, register copies and comparator execution. -/

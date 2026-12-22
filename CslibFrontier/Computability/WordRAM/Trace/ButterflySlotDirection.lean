@@ -134,12 +134,8 @@ theorem checks_iff {h low side width : ℕ} {κ : Type*} [LinearOrder κ]
   have eqn (k : Fin h) (s : Neighbors.Slot h low (side + width) ((h + low) * (h + low))) :
       select k.val s = ((mask p s).val).testBit k.val := direction_eq key k s
   let c := fun s => ((mask p s).val).testBit v.1.val
-  have off : (∀ s b, b ≠ c s → out b s = false) ↔ ∀ s, out (!(c s)) s = false := by
-    constructor
-    · exact fun H s => H s _ (by cases c s <;> decide)
-    · intro H s b hb
-      have h : b = !(c s) := Bool.eq_not.mpr hb
-      exact h ▸ H s
+  have off : (∀ s b, b ≠ c s → out b s = false) ↔ ∀ s, out (!(c s)) s = false :=
+    ⟨fun H s => H s _ (by cases c s <;> decide), fun H s b hb => Bool.eq_not.mpr hb ▸ H s⟩
   simp only [Butterfly.checks, eqn, acceptsBit]
   change ((∀ s b, b ≠ c s → out b s = false) ∧ _) ↔ _
   rw [off]
