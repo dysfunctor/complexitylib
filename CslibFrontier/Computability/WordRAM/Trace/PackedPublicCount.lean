@@ -100,9 +100,8 @@ theorem sum_observed_chunks (d : Desc) (emit : EventOutput.Family) (addr : Addre
         obtain ⟨hshape, hbits⟩ := reserved_shape_of_cost w n t hn hw js hlen
           (Nat.le_of_add_right_le (hcost.le.trans hz))
         rw [Option.elim_some, Option.elim_some, writer_blocks w n t js hshape hbits]
-        have same := List.map_congr_left (l := reservedStream w n t js)
-          (fun bits hb => correct bits (hbits bits hb))
-        rw [same]
+        rw [List.map_congr_left (l := reservedStream w n t js)
+          (fun bits hb => correct bits (hbits bits hb))]
         simpa only [privateWeight] using reserved_count_of_lengths w n t hn js hlen d
   · congr 1
     exact List.map_congr_left fun o _ => by cases o <;> rfl
@@ -120,27 +119,13 @@ theorem packedProcessorCount_volume {inputs outputs : ℕ}
     packedProcessorCount c w width t * width ≤
       141 * (inputs + c.size + outputs) + 30 * (w + 1) * t + 49 * width := by
   have hcheck := checkerWordCount_volume c width hw
-  let cap := width / 8
-  let charge := 2 * (w + 1) * t
-  have hmul : processorCount w width t * cap ≤ charge + cap :=
+  have hmul : processorCount w width t * (width / 8) ≤ 2 * (w + 1) * t + width / 8 :=
     Nat.div_mul_le_self _ _
-  have hcap : width ≤ 15 * cap := by
-    dsimp [cap]
-    omega
-  have hcap' : 15 * cap ≤ 2 * width := by
-    dsimp [cap]
-    omega
-  have hprivate : processorCount w width t * width ≤ 30 * (w + 1) * t + 2 * width := by
-    calc
-      _ ≤ processorCount w width t * (15 * cap) := Nat.mul_le_mul_left _ hcap
-      _ = 15 * (processorCount w width t * cap) := by ac_rfl
-      _ ≤ 15 * (charge + cap) := Nat.mul_le_mul_left _ hmul
-      _ ≤ _ := by
-        have he : 15 * charge = 30 * (w + 1) * t := by dsimp only [charge]; ring
-        rw [Nat.mul_add, he]
-        omega
+  have hcap := Nat.mul_le_mul_left (processorCount w width t)
+    (show width ≤ 15 * (width / 8) by omega)
+  have hcap' : 15 * (width / 8) ≤ 2 * width := by omega
   unfold packedProcessorCount
   rw [Nat.add_mul]
-  omega
+  linarith
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
