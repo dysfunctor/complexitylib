@@ -2485,30 +2485,17 @@ theorem buildUnsortAux_invariants {budget r sw : ℕ}
     exact ⟨h0.1, h0.1, h0.2, h0.2⟩
   | d + 1, st, hIn => by
     dsimp only [DagState.buildUnsortAux] at hIn ⊢
-    rcases hr0 : DagState.buildUnsortAux r sw d st with ⟨s0, um, us⟩
-    rw [hr0] at hIn; dsimp only at hIn ⊢
-    set n := arity d; set mt := mergeTraceSize d; set stz := sortTraceSize d
-    rcases hr1 : s0.buildUnlayer r n sw with ⟨s1, ul⟩
-    rcases hr2 : s1.buildUnhalves mt mt n r um um with ⟨s2, uhm⟩
-    rcases hr3 : s2.buildUnchain n (mt + mt) (n + n) r ul uhm with ⟨s3, um'⟩
-    rcases hr4 : s3.buildUnhalves stz stz n r us us with ⟨s4, uhs⟩
-    rcases hr5 : s4.buildUnchain (stz + stz) (mergeTraceSize (d + 1)) (n + n) r uhs um' with
-      ⟨s5, us'⟩
-    simp only [hr1, hr2, hr3, hr4, hr5] at hIn ⊢
-    have hIn4 := (PureBuilder.buildUnchain ..).inDag hr5 hIn
-    have hIn3 := (PureBuilder.buildUnhalves ..).inDag hr4 hIn4
-    have hIn2 := (PureBuilder.buildUnchain ..).inDag hr3 hIn3
-    have hIn1 := (PureBuilder.buildUnhalves ..).inDag hr2 hIn2
-    have hIn0 := (PureBuilder.buildUnlayer ..).inDag hr1 hIn1
-    have_build hIH := hr0 hIn0 (buildUnsortAux_invariants hAGsw hPreSw hArgSw d st)
-    obtain ⟨hPum, hPus, hAum, hAus⟩ := hIH
-    have_build hUL := hr1 hIn1 (fun h => buildUnlayer_invariants hD hB hK h hAGsw hPreSw hArgSw)
-    have_build hUHM := hr2 hIn2 (fun h => buildUnhalves_invariants hD hB hK h hPum hPum hAum hAum)
-    have_build hUM' := hr3 hIn3 (fun h =>
-      buildUnchain_invariants hD hB hK h hUL.2.1 hUHM.1 hUL.2.2 hUHM.2)
-    have_build hUHS := hr4 hIn4 (fun h => buildUnhalves_invariants hD hB hK h hPus hPus hAus hAus)
-    have_build hUS' := hr5 hIn (fun h =>
-      buildUnchain_invariants hD hB hK h hUHS.1 hUM'.1 hUHS.2 hUM'.2)
+    have hIn4 := ((PureBuilder.buildUnchain ..).extends _).inDag hIn
+    have hIn3 := ((PureBuilder.buildUnhalves ..).extends _).inDag hIn4
+    have hIn2 := ((PureBuilder.buildUnchain ..).extends _).inDag hIn3
+    have hIn1 := ((PureBuilder.buildUnhalves ..).extends _).inDag hIn2
+    have hIn0 := ((PureBuilder.buildUnlayer ..).extends _).inDag hIn1
+    obtain ⟨hPum, hPus, hAum, hAus⟩ := buildUnsortAux_invariants hAGsw hPreSw hArgSw d st hIn0
+    have hUL := buildUnlayer_invariants hD hB hK hIn1 hAGsw hPreSw hArgSw
+    have hUHM := buildUnhalves_invariants hD hB hK hIn2 hPum hPum hAum hAum
+    have hUM' := buildUnchain_invariants hD hB hK hIn3 hUL.2.1 hUHM.1 hUL.2.2 hUHM.2
+    have hUHS := buildUnhalves_invariants hD hB hK hIn4 hPus hPus hAus hAus
+    have hUS' := buildUnchain_invariants hD hB hK hIn hUHS.1 hUM'.1 hUHS.2 hUM'.2
     refine ⟨hUM'.1, hUS'.1, hUM'.2.mono (by omega), hUS'.2.mono ?_⟩
     have hsq : 10 * (d + 1) * (d + 1) = 10 * d * d + 20 * d + 10 := by ring
     omega
