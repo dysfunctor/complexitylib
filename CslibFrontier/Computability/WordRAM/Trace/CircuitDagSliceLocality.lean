@@ -2114,8 +2114,17 @@ theorem augmentedDag_terminalPort_eq_empty_slice
     (wireCount := L.wireCount) (wire := wire) hrem
   dsimp only at h1
   rw [augmentedDagSlice_full_eq] at h1
-  exact h1.trans (augmentedDag_terminalPort_eq emit addr sel cmp family alu w n t p s advice dst
-    hr ht hfit hcount rest hrem)
+  rw [h1]
+  set D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
+  have hV := augmentedDagSlice_valid emit addr sel cmp family alu w n t p s.pc dst hfit
+    advice.length 0 (advice.map (·.1.val)) (advice.map (·.2.val))
+  change D.ChildrenEarlier ∧ D.WiresBounded ∧ D.root < D.nodes.length ∧ _ at hV
+  have hR := augmentedDag_realizes emit addr sel cmp family alu w n t p s advice dst hfit
+  have hK := D.cache_valid
+  have hInv := buildAugmentedGraphRaw_invariants hr ht hfit hV.1 hV.2.1 hK (D := D) rfl
+  rcases Option.isSome_iff_exists.1 (terminalPortWith_isSome hV.2.2.1 hInv.1 hInv.2 hrem
+    (wireCount := L.wireCount) (w := wire)) with ⟨u, hu⟩
+  rw [hu, terminalPortWith_eq hV.1 hV.2.1 hK hR hcount rest hu]
 
 /-- `pairWordsWith` on the `adviceLinkSliceRange` slice equals `PairSweep.pairWords` for every
 `k ∈ [kLo, kLo + cnt)` with `k < L.count`! -/
@@ -2151,8 +2160,20 @@ theorem augmentedDag_pairWords_eq_slice
     (inp := inp) (wireCount := L.wireCount) hk1 hk2 hrem
   dsimp only at h1
   rw [augmentedDagSlice_full_eq] at h1
-  exact h1.trans (augmentedDag_pairWords_eq emit addr sel cmp family alu w n t p s advice dst
-    hr ht hfit hcount rest hk hrem)
+  rw [h1]
+  set D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
+  have hV := augmentedDagSlice_valid emit addr sel cmp family alu w n t p s.pc dst hfit
+    advice.length 0 (advice.map (·.1.val)) (advice.map (·.2.val))
+  change D.ChildrenEarlier ∧ D.WiresBounded ∧ D.root < D.nodes.length ∧ _ at hV
+  have hR := augmentedDag_realizes emit addr sel cmp family alu w n t p s advice dst hfit
+  have hK := D.cache_valid
+  have hInv := buildAugmentedGraphRaw_invariants hr ht hfit hV.1 hV.2.1 hK (D := D) rfl
+  have hk' : k < D.cache.arity D.root + D.cache.outputCount D.root := by
+    rwa [cacheArity hK D.root, (hK D.root).2.1, ← consumerCount_eq D,
+      consumerCount_eq_length_orderedConsumers hR.code, ← hcount]
+  rcases Option.isSome_iff_exists.1 (pairWordsWith_isSome hV.1 hK hR hV.2.2.1 hInv.1 hInv.2 hrem
+    (wireCount := L.wireCount) hk') with ⟨vec, hvec⟩
+  rw [hvec, pairWordsWith_eq hV.1 hV.2.1 hK hR hV.2.2.1 hcount rest hk hvec]
 
 end FullDagCorollaries
 

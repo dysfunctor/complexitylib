@@ -20,7 +20,8 @@ This module discharges `Dag.argPrevPredDesc ≠ .unknown` at constant `budget = 
 `.subst` sites of `augmentedDagSlice` and composes `OutPreBound` and `ArgPrevOk` across every
 component of `DagState.buildAugmentedGraphRaw`, yielding an explicit polynomial step bound
 `augRemBound` such that `Dag.prevConsumerWith`, `Dag.upstreamWith`, `Dag.terminalPortWith`, and
-`Dag.pairWordsWith` never return `.unknown` / `none` and agree identically with `PairSweep`.
+`Dag.pairWordsWith` never return `.unknown` / `none`. `CircuitDagSliceLocality` combines this with
+`terminalPortWith_eq` and `pairWordsWith_eq` to show that they agree identically with `PairSweep`.
 -/
 
 @[expose] public section
@@ -1464,82 +1465,5 @@ theorem pairWordsWith_isSome {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache
     (wireCount := wireCount) (w := PairSweep.circuitWire Ct (PairSweep.consumerOrder Ct ⟨k, hk'⟩))
     (k := k))
   simp [hu]
-
-/-- Exact agreement of `terminalPortWith` on `augmentedDag` with `PairSweep.upstream` at `L.count`,
-at `budget = 4` and polynomial `rem = augRemBound`. -/
-theorem augmentedDag_terminalPort_eq (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ)
-    (p : List (Instruction .exact r)) (s : Registers r)
-    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (hr : 1 ≤ r) (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
-    {L : PairSweep.Layout}
-    (hcount : L.count = (PairSweep.orderedConsumers
-      (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst hfit)).length)
-    (rest : ℕ → ℕ) {rem wire : ℕ}
-    (hrem : augRemBound
-      (ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1)
-        (RowAdjacency.busWidth r (w + 1) s.pc t) p)
-      (ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1)
-        (RowAdjacency.busWidth 40 (w + 1) 0 (writerTicks (w + 1) n t)) (writerInstructions dst))
-      r w n t s.pc advice.length ≤ rem) :
-    let D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
-    (D.terminalPortWith D.cache D.allGates 4 rem D.root L.wireCount wire).1 =
-      some (PairSweep.upstream L (PairSweep.circuitConsumerMemory
-        (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst hfit) L
-        ((finCongr hcount).trans (PairSweep.consumerOrder _)) rest) wire L.count) := by
-  dsimp only
-  set D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
-  have hV := augmentedDagSlice_valid emit addr sel cmp family alu w n t p s.pc dst hfit
-    advice.length 0 (advice.map (·.1.val)) (advice.map (·.2.val))
-  change D.ChildrenEarlier ∧ D.WiresBounded ∧ D.root < D.nodes.length ∧ _ at hV
-  have hR := augmentedDag_realizes emit addr sel cmp family alu w n t p s advice dst hfit
-  have hK := D.cache_valid
-  have hInv := buildAugmentedGraphRaw_invariants hr ht hfit hV.1 hV.2.1 hK (D := D) rfl
-  rcases Option.isSome_iff_exists.1 (terminalPortWith_isSome hV.2.2.1 hInv.1 hInv.2 hrem
-    (wireCount := L.wireCount) (w := wire)) with ⟨u, hu⟩
-  rw [hu, terminalPortWith_eq hV.1 hV.2.1 hK hR hcount rest hu]
-
-/-- Exact agreement of `pairWordsWith` on `augmentedDag` with `PairSweep.pairWords` at `budget = 4`
-and polynomial `rem = augRemBound`. -/
-theorem augmentedDag_pairWords_eq (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ)
-    (p : List (Instruction .exact r)) (s : Registers r)
-    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (hr : 1 ≤ r) (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
-    {L : PairSweep.Layout}
-    (hcount : L.count = (PairSweep.orderedConsumers
-      (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst hfit)).length)
-    (rest : ℕ → ℕ) {rem k : ℕ} (hk : k < L.count)
-    (hrem : augRemBound
-      (ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1)
-        (RowAdjacency.busWidth r (w + 1) s.pc t) p)
-      (ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1)
-        (RowAdjacency.busWidth 40 (w + 1) 0 (writerTicks (w + 1) n t)) (writerInstructions dst))
-      r w n t s.pc advice.length ≤ rem) :
-    let D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
-    let inp := (PublicClock.clockWidth (OutputBuses.rowWidth r (RowAdjacency.busWidth r (w + 1)
-      s.pc t)) ((w + 1) + 1) t + PublicClock.clockWidth (OutputBuses.rowWidth 40
-      (RowAdjacency.busWidth 40 (w + 1) 0 (writerTicks (w + 1) n t))) ((w + 1) + 1)
-      (writerTicks (w + 1) n t)) + Jobs.Writer.StreamPipeline.bitCount (w + 1) n t
-    (D.pairWordsWith D.cache D.allGates 4 rem inp D.root L.wireCount k).1 =
-      some (PairSweep.pairWords L (PairSweep.circuitConsumerMemory
-        (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst hfit) L
-        ((finCongr hcount).trans (PairSweep.consumerOrder _)) rest) k) := by
-  dsimp only
-  set D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
-  have hV := augmentedDagSlice_valid emit addr sel cmp family alu w n t p s.pc dst hfit
-    advice.length 0 (advice.map (·.1.val)) (advice.map (·.2.val))
-  change D.ChildrenEarlier ∧ D.WiresBounded ∧ D.root < D.nodes.length ∧ _ at hV
-  have hR := augmentedDag_realizes emit addr sel cmp family alu w n t p s advice dst hfit
-  have hK := D.cache_valid
-  have hInv := buildAugmentedGraphRaw_invariants hr ht hfit hV.1 hV.2.1 hK (D := D) rfl
-  have hk' : k < D.cache.arity D.root + D.cache.outputCount D.root := by
-    rwa [cacheArity hK D.root, (hK D.root).2.1, ← consumerCount_eq D,
-      consumerCount_eq_length_orderedConsumers hR.code, ← hcount]
-  rcases Option.isSome_iff_exists.1 (pairWordsWith_isSome hV.1 hK hR hV.2.2.1 hInv.1 hInv.2 hrem
-    (wireCount := L.wireCount) hk') with ⟨vec, hvec⟩
-  rw [hvec, pairWordsWith_eq hV.1 hV.2.1 hK hR hV.2.2.1 hcount rest hk hvec]
 
 end Cslib.WordRAM.RegisterTrace.Compiler
