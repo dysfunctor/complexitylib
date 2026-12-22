@@ -71,11 +71,7 @@ private theorem normalize_bank {m k : ℕ} (raw : Fin 9 → ℕ) (a : Data 40)
   · intro i
     fin_cases i <;> wram_simp <;> rfl
   · intro j hj
-    have all : ∀ i, j ≠ dst i := fun i h => hj i h.symm
-    simp only [Data.set_regs, Function.update_of_ne (all 0), Function.update_of_ne (all 1),
-      Function.update_of_ne (all 2), Function.update_of_ne (all 3), Function.update_of_ne (all 4),
-      Function.update_of_ne (all 5), Function.update_of_ne (all 6), Function.update_of_ne (all 7),
-      Function.update_of_ne (all 8)]
+    simp only [Data.set_regs, Function.update_of_ne (hj _).symm]
 
 private theorem normalize_image (r k atWord : ℕ) (raw : Fin 9 → ℕ) (mem : ℕ → ℕ)
     (i : Fin 9) :
@@ -122,11 +118,7 @@ theorem exec {m k : ℕ} (r atWord : ℕ) (raw : Fin 9 → ℕ) (mem : ℕ → �
   · obtain ⟨i, rfl⟩ := h
     change y.regs (dst i) = _
     rw [hNew, normalize_image]
-  · have hinj : (Fin.natAdd 10 : Fin 30 → Fin 40).Injective := Fin.natAdd_injective _ _
-    have hne (i : Fin 9) : dst i ≠ Fin.natAdd 10 j := by
-      intro he
-      exact h ⟨i, hinj he⟩
-    rw [Data.comap_regs, hOld _ hne]
+  · rw [Data.comap_regs, hOld _ fun i he => h ⟨i, Fin.natAdd_injective _ _ he⟩]
     simp only [a, initial, BucketLaunch.pair, Fin.addCases_right]
     exact (normalize_frame r k atWord raw mem j (fun i he => h ⟨i, he⟩)).symm
 
@@ -214,49 +206,31 @@ theorem load_exec {m s r k atWord : ℕ} (source : Fin 9 → Fin s) (row endOffs
         (BucketLaunch.pair x (initial r k 0 (fun _ => 0) x.mem)) y 11 ∧
       y.mem = x.mem ∧ y.comap (Fin.castAdd 40) = x ∧
       y.comap (Fin.natAdd s) = initial r k atWord raw x.mem := by
-  let tmp := initial r k 0 (fun _ => 0) x.mem
-  let a := BucketLaunch.pair x tmp
-  let b := a.set (right wordEnd) (atWord + k)
+  let a := BucketLaunch.pair x (initial r k 0 (fun _ => 0) x.mem)
   have hRow : a.regs (left row) = x.regs row := by
     simp only [a, BucketLaunch.pair, Fin.addCases_left]
   have hWidth : a.regs (left endOffset) = x.regs endOffset := by
     simp only [a, BucketLaunch.pair, Fin.addCases_left]
-  have runA : ExecWithin m (locate row endOffset) a b 1 := by
+  have runA : ExecWithin m (locate row endOffset) a (a.set (right wordEnd) (atWord + k)) 1 := by
     wram_exec [locate, hRow, hWidth, hEnd, address]
-  have hRight : (right : Fin 40 → Fin (s + 40)).Injective := Fin.natAdd_injective _ _
-  have hSlots : (slot : Fin 9 → Fin (s + 40)).Injective := fun _ _ h =>
-    Fin.ext (congrArg (fun i : Fin 40 => i.val) (hRight h))
-  obtain ⟨y, hy, hm, hRaw, hFrame⟩ := copyBank_exec (B := .exact) (left ∘ source) slot
-    (right wordEnd) hSlots (fun i j => Fin.castAdd_ne_natAdd (source i) (src j)) m b
-  have hSource (i : Fin s) : b.regs (left i) = x.regs i := by
-    simp only [b, Data.set_regs, Function.update_of_ne (Fin.castAdd_ne_natAdd i wordEnd), a,
-      BucketLaunch.pair, Fin.addCases_left]
-  have hbView : b.comap right = initial r k atWord (fun _ => 0) x.mem := by
-    rw [show b.comap right = tmp.set wordEnd (atWord + k) from by
-      rw [show b = a.set (right wordEnd) (atWord + k) from rfl, Data.comap_set hRight]
-      congr 1
-      exact Data.ext (funext fun _ => by
-        simp only [a, BucketLaunch.pair, Data.comap_regs, Fin.addCases_right]) rfl]
-    exact scanEnd_frame r k atWord x.mem
-  refine ⟨y, runA.seq hy, hm, Data.ext ?_ hm, Data.ext ?_ hm⟩
-  · funext i
-    rw [Data.comap_regs, hFrame _ (fun j => (Fin.castAdd_ne_natAdd i (src j)).symm), hSource]
-  · funext i
-    by_cases hi : ∃ j, src j = i
-    · obtain ⟨j, rfl⟩ := hi
-      change y.regs (slot j) = _
-      rw [hRaw, Function.comp_apply, hSource, hInput]
+  have hb : a.set (right wordEnd) (atWord + k) =
+      BucketLaunch.pair x (initial r k atWord (fun _ => 0) x.mem) := by
+    rw [← scanEnd_frame]
+    refine Data.ext (funext <| Fin.addCases (fun i => ?_) (fun i => ?_)) rfl
+    · simp only [a, Data.set_regs, Function.update_of_ne (Fin.castAdd_ne_natAdd i wordEnd),
+        BucketLaunch.pair, Fin.addCases_left]
+    · simp only [a, Data.set_regs, Function.update_apply, (Fin.natAdd_injective 40 s).eq_iff,
+        BucketLaunch.pair, Fin.addCases_right]
+  obtain ⟨y, hy, hm, hl, hr⟩ := BucketLaunch.copy_exec (m := m) (src := source) (dst := src)
+    (t := initial r k atWord (fun _ => 0) x.mem) (z := initial r k atWord raw x.mem) wordEnd
+    ((Fin.castAdd_injective _ _).comp (Fin.castAdd_injective _ _)) rfl (fun i => by
       simp only [initial, input, BucketLaunch.pair, Fin.addCases_left]
-      symm
-      exact Fin.snoc_castSucc _ _ _
-    · rw [Data.comap_regs, hFrame _ (fun j he => hi ⟨j, hRight he⟩)]
-      change (b.comap right).regs i = _
-      rw [hbView]
-      revert hi
-      refine Fin.addCases (m := 10) (n := 30) (fun j => ?_) (fun _ _ => ?_) i
-      · refine Fin.lastCases (fun _ => ?_) (fun l hi => False.elim (hi ⟨l, Fin.ext rfl⟩)) j
-        simp only [initial, input, BucketLaunch.pair, Fin.addCases_left, Fin.snoc_last]
-      · simp only [initial, BucketLaunch.pair, Fin.addCases_right]
+      exact (Fin.snoc_castSucc _ _ _).trans (hInput i).symm) fun j => by
+    refine Fin.addCases (m := 10) (n := 30) (fun j => ?_) (fun _ _ => ?_) j
+    · refine Fin.lastCases (fun _ => ?_) (fun l hi => False.elim (hi l (Fin.ext rfl))) j
+      simp only [initial, input, BucketLaunch.pair, Fin.addCases_left, Fin.snoc_last]
+    · simp only [initial, BucketLaunch.pair, Fin.addCases_right]
+  exact ⟨y, (hb ▸ runA).seq hy, hm, hl, hr⟩
 
 /-- Load the live buses and run the native comparison against the physical claim. -/
 def check {s : ℕ} (source : Fin 9 → Fin s) (row endOffset : Fin s) : Code .exact (s + 40) :=
