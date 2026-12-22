@@ -113,8 +113,7 @@ theorem both_exec {w r s T U : ℕ} {p : Code .exact r} {q : Code .exact s}
   let y := z.set (right r b) (y₁.regs a * y₂.regs b)
   have rc : ExecWithin w (mulVerdict a b) z y 1 := by
     apply WP.execWithin
-    have h := hone.of_le prodBit
-    wram_exec [mulVerdict, hz₁, hz₂, h]
+    wram_exec [mulVerdict, hz₁, hz₂, hone.of_le prodBit]
     rfl
   refine ⟨y, ExecWithin.seq_assoc.mp ((seq_exec h₁ h₂ (hm.trans hm₁.symm)).seq rc), hm₂.trans hm,
     ?_, ?_⟩
@@ -190,9 +189,7 @@ theorem exec {h low t r k w m base : ℕ} (v : Position h) (hv : v.1.val = 0)
     room timeFit literalReady ho hi fixed image
   let key := Memory.sortKey (h + low) (w + 1) w
   have hPos : 0 < h + low := by have := v.1.isLt; omega
-  have hWidth : 0 < width := by
-    change 0 < ((r + 2) * k + (w + 1) + (w + 1 + w + 1 + 3)) + Clock.memoryWidth h low w
-    omega
+  have hWidth : 0 < width := Nat.lt_add_right _ (Nat.lt_add_left _ (Nat.succ_pos _))
   have hOne : Fits m 1 := room.of_le (by omega)
   have evtReady : BucketEvents.Ready E m := BucketEvents.physical_ready v timeFit
     (room.of_le (by change base + 2 * P.slots ≤ _; omega))
@@ -211,9 +208,8 @@ theorem exec {h low t r k w m base : ℕ} (v : Position h) (hv : v.1.val = 0)
         ((23 * (E.rows * E.suffix) + 2) + (31 * (G.rows * G.chron) + 2) + 1) + 1) := he
   refine ⟨e, run.mono (by omega), hme, hbe, ?_⟩
   have hBoth := hvd.trans (and_congr hvb hvc)
-  have hLaunch := BucketEvents.launch_iff pre cap start v.2 issued src
-  have hChron := BucketEvents.chronological_iff pre cap start v.2 issued src
-  have hSource := hLaunch.trans (and_congr hChron Iff.rfl)
+  have hSource := (BucketEvents.launch_iff pre cap start v.2 issued src).trans
+    (and_congr_left' (BucketEvents.chronological_iff pre cap start v.2 issued src))
   exact hve.trans ((and_congr hva (hBoth.trans (and_comm.trans hSource.symm))).trans and_assoc)
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketLaunch
