@@ -74,11 +74,7 @@ theorem field_at_local {C B : Type*} (read : C → B)
   change field pre cap read literal q.1 z q.2 = _
   unfold field
   rw [dite_eq_left hi]
-  apply congrArg read
-  apply congrArg z
-  apply Subtype.ext
-  apply Fin.ext
-  simp [hrow, i, position]
+  exact congrArg (fun x => read (z x)) (Subtype.ext (Fin.ext (by simp [hrow, i, position])))
 
 /-- At an active address the physical source returns exactly its chronological witness. -/
 theorem atRow_field {C B : Type*} (read : C → B) (literal : Fin (2 ^ (h + low)) → B)
@@ -96,17 +92,14 @@ theorem atRow_field_inactive {C B : Type*} (read : C → B)
   have he : Batcher.row q.1 q.2 = i := (Batcher.coordinates h low).symm_apply_apply i
   change field pre cap read literal q.1 (z q.1) q.2 = _
   dsimp only [field]
-  split
-  · rename_i hpos
-    exact (hi (he ▸ hpos)).elim
-  · exact congrArg literal he
+  exact (dite_eq_right fun hpos => hi (he ▸ hpos)).trans (congrArg literal he)
 
 /-- Summing one independent bucket witness per active tick gives the chronological
 witness sum with multiplicity one for every assignment. -/
 theorem sum_histories {C R : Type*} [Fintype C] [AddCommMonoid R]
     (f : (Fin t → C) → R) :
-    (∑ z : ∀ l, Local pre cap C l, f (histories pre cap C z)) = ∑ u, f u := by
-  exact (histories pre cap C).sum_comp f
+    (∑ z : ∀ l, Local pre cap C l, f (histories pre cap C z)) = ∑ u, f u :=
+  (histories pre cap C).sum_comp f
 
 open Circuits Circuits.Boolean Jobs PublicWiring PublicBuses
 
