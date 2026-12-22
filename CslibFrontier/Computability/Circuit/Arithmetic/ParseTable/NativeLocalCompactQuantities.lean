@@ -93,8 +93,7 @@ theorem NativeOwnerSchedule.SelectedShrinks.widthAt_add_one_le {K : Type} [Field
     simp only [SelectedShrinks.widthAt, List.length_nil, pow_zero, one_mul]
     apply Nat.succ_le_succ
     split
-    · exact widthNum_le hW a
-    · exact Nat.zero_le _
+    exacts [widthNum_le hW a, Nat.zero_le _]
   | j :: js, n, A, C, _, N, M, words,
       .cons (step := step) term order layout grid stored later, W, hW, s, a => by
     rcases s with _ | s
@@ -123,8 +122,7 @@ theorem NativeOwnerSchedule.SelectedBlocks.widthAt_add_one_le {K D : Type} [Fiel
     simp only [SelectedBlocks.widthAt, pow_zero, one_mul]
     apply Nat.succ_le_succ
     split
-    · exact widthNum_le hW a
-    · exact Nat.zero_le _
+    exacts [widthNum_le hW a, Nat.zero_le _]
   | k + 1, n, A, F, _, input, output, tape,
       .cons (mid := mid) choice words shrinking later, W, hW, b, s, a => by
     rcases b with _ | b
