@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketCopies
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyWeightedBucket
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Tactic.Fits
 
 /-!
@@ -213,15 +214,8 @@ theorem scan_exec {r w rows width ticks : ℕ} {index limit verdict : Fin r}
     (body := body) (count := rows * width) fixed
     (fun m i => test m (i / width) (i % width)) x init start accept size keep advance
   refine ⟨y, run, hm, hb, hv.trans ⟨fun all i hi b hb => ?_, fun all k hk => ?_⟩⟩
-  · have hlt : i * width + b < rows * width := calc
-      _ < i * width + width := Nat.add_lt_add_left hb _
-      _ = (i + 1) * width := (Nat.succ_mul ..).symm
-      _ ≤ rows * width := Nat.mul_le_mul_right _ hi
-    have hq : (i * width + b) / width = i := by
-      rw [Nat.mul_comm, Nat.mul_add_div (Nat.zero_lt_of_lt hb), Nat.div_eq_of_lt hb, Nat.add_zero]
-    have hr : (i * width + b) % width = b := by
-      rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hb]
-    simpa only [hq, hr] using all (i * width + b) hlt
+  · simpa [Nat.add_mul_div_left _ _ (Nat.zero_lt_of_lt hb), Nat.div_eq_of_lt hb,
+      Nat.mod_eq_of_lt hb] using all _ (finProdFinEquiv (⟨i, hi⟩, ⟨b, hb⟩)).isLt
   · exact all _ (finProdFinEquiv.symm ⟨k, hk⟩).1.isLt _ (finProdFinEquiv.symm ⟨k, hk⟩).2.isLt
 
 /-- The native scan compares all event fields of every physical source row.
@@ -362,12 +356,8 @@ theorem physical_exec {h low r k w m base : ℕ} (v : Position h) (hv : v.1.val 
     · rfl
   obtain ⟨y, he, hm, hb, hTest⟩ := exec L ready mem
   refine ⟨y, he, hm, hb, hTest.trans ⟨fun pass o => funext fun j => ?_, fun pass i hi j hj => ?_⟩⟩
-  · have heq := (suffixBit o j).symm.trans ((pass o.val o.isLt j.val j.isLt).trans (field o j))
-    dsimp only [Function.comp_apply]
-    revert heq
-    cases src o (Fin.natAdd (Clock.tickWidth r k w) j) <;>
-      cases routedProbe (h + low) (w + 1) w (Batcher.row v.2 o) (sourceProbe src o) j <;>
-      decide
+  · exact Bool.toNat_inj.mp
+      ((suffixBit o j).symm.trans ((pass o.val o.isLt j.val j.isLt).trans (field o j)))
   · exact (suffixBit ⟨i, hi⟩ ⟨j, hj⟩).trans
       ((congrArg Bool.toNat (congrFun (pass ⟨i, hi⟩) ⟨j, hj⟩)).trans (field ⟨i, hi⟩ ⟨j, hj⟩).symm)
 
