@@ -931,9 +931,8 @@ theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.Add
       split_ifs <;> [exact hfld.1.symm; exact hfld.2.1.symm]
     · rw [ite_eq_right hep, show u.2 = 1 from Fin.ext (by change (a / 2) % 2 = 1; omega)]
       split_ifs
-      · exact hfld.2.2.1.symm
-      · exact (processorSlotAddrFast_eq processor n (finProdFinEquiv.symm iFin).2).trans
-          hfld.2.2.2.symm
+      exacts [hfld.2.2.1.symm,
+        (processorSlotAddrFast_eq processor n (finProdFinEquiv.symm iFin).2).trans hfld.2.2.2.symm]
   · -- Band 3: free exterior self-links
     unfold evalAugBand3; dsimp only
     rw [freeDiagramInput_of_div_site (2 * n - 1) F ν a (show links ≤ a / 4 by omega)

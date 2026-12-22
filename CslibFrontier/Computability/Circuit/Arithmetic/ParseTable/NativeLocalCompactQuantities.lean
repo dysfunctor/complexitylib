@@ -563,10 +563,8 @@ private theorem emitRestoredArcWidth_spec : WidthEmission prog
     (emitRestoredArcWidth L ports hn nl slots res power arc midReg refWordReg prog) := by
   unfold emitRestoredArcWidth
   rcases (output L ports hn nl slots).edges.symm arc with ⟨_, ⟨⟩ | _ | _⟩
-  · exact WidthEmission.single ..
-  · exact ⟨(emitReg_prefix ..).trans (emitReg_prefix ..), emitReg_lt .., by
-      simp [emitRegionCopies, emitReg]⟩
-  · exact WidthEmission.single ..
+  exacts [WidthEmission.single .., ⟨(emitReg_prefix ..).trans (emitReg_prefix ..), emitReg_lt ..,
+    by simp [emitRegionCopies, emitReg]⟩, WidthEmission.single ..]
 
 end RestoredArcWidth
 

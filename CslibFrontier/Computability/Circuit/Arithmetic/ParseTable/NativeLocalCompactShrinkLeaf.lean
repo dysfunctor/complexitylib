@@ -173,11 +173,9 @@ theorem emitMotifBatch_bounded {M L B_bits : ℕ}
   obtain ⟨_, hq, hpr⟩ := hM
   refine ⟨?_, h1_le, h2_le, h3_le⟩
   iterate 3 refine emitFinRegs_bounded _ _ ?_ ?_
-  · exact hp
-  · exact fun _ => .sum_ofFn hL.1 fun _ => hin _
-  · exact fun i => ⟨h1_le i, hq,
-      ((relativeBundleOrder step.geometry).motifOrder.symm (motif i)).2.isLt.le.trans hq⟩
-  · exact fun i => ⟨by simpa using hL.2, by simpa [hin] using h2_le i, hpr⟩
+  exacts [hp, fun _ => .sum_ofFn hL.1 fun _ => hin _, fun i => ⟨h1_le i, hq,
+    ((relativeBundleOrder step.geometry).motifOrder.symm (motif i)).2.isLt.le.trans hq⟩,
+    fun i => ⟨by simpa using hL.2, by simpa [hin] using h2_le i, hpr⟩]
 
 end MotifBatch
 

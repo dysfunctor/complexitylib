@@ -596,10 +596,9 @@ theorem orbitHaloEntry_bounds {T : BlockTables K D} (v : T.Valid)
     | nil => intro _ _; simp [rowsPermAffine]
     | cons _ js ihj =>
       intro _ _; dsimp only [rowsPermAffine]; split_ifs
-      · exact mod_div_lt (isPrefixZeroEmbed_comp (isPrefixZeroEmbed_iterationLaneEmbed T r d)
-          (isPrefixZeroEmbed_comp (isPrefixZeroEmbed_refreshLaneEmbed T.port _)
-            (isPrefixZeroEmbed_historyLaneEmbed T.port _ js))).1
-      · exact ihj _ _
+      exacts [mod_div_lt (isPrefixZeroEmbed_comp (isPrefixZeroEmbed_iterationLaneEmbed T r d)
+        (isPrefixZeroEmbed_comp (isPrefixZeroEmbed_refreshLaneEmbed T.port _)
+          (isPrefixZeroEmbed_historyLaneEmbed T.port _ js))).1, ihj _ _]
   have hXorLt (d : ℕ) : ∀ (n W : ℕ) (j : Fin (guessBitCharge T r d n W)),
       (bitShiftEntry T r d n W j).2.1 < 2 ^ r := by
     induction d with
