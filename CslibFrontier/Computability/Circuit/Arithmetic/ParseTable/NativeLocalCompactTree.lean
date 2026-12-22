@@ -533,8 +533,7 @@ theorem unionLength_le (v : T.Valid) (e : D ≃ Fin (Fintype.card D)) {r k n Wd 
   refine Finset.card_biUnion_le.trans <|
     (Finset.sum_le_card_nsmul Finset.univ _ _ fun f _ => by
       unfold haloOfLayouts; split
-      · exact VertexIteration.card_haloGuessBits_le v e _ Wd x
-      · exact Nat.zero_le _).trans_eq ?_
+      exacts [VertexIteration.card_haloGuessBits_le v e _ Wd x, Nat.zero_le _]).trans_eq ?_
   rw [Finset.card_univ, smul_eq_mul, Fintype.card_pi]
   simp only [Fintype.card_pi, Fintype.card_bool, Finset.prod_const, Finset.card_univ,
     Fintype.card_fin, ← pow_mul, Nat.mul_comm]

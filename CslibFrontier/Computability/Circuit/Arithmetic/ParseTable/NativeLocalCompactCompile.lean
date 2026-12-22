@@ -394,8 +394,7 @@ theorem compileShrinksLeafAt_prefix :
     · rw [compileShrinksLeafAt_cons_zero]; exact ih ..
     · rw [compileShrinksLeafAt_cons_succ]; dsimp only
       split_ifs
-      · exact ShrinkVertexStep.compileShrinkLeaf_prefix ..
-      · exact List.prefix_refl prog
+      exacts [ShrinkVertexStep.compileShrinkLeaf_prefix .., List.prefix_refl prog]
 
 theorem compileShrinksLeafAt_length_le :
     (compileShrinksLeafAt T sel old ord v wMap rMap p prog).2.length ≤
@@ -667,9 +666,8 @@ noncomputable def compileBlockLowerLeaf : CompactOp × List CompactReg :=
 theorem compileBlockLowerLeaf_prefix :
     prog <+: (compileBlockLowerLeaf T v e shrinking old ord u qMap pq prog).2 := by
   rcases pq with _ | ⟨_ | _, q'⟩
-  · exact List.prefix_refl prog
-  · exact RefreshNumbering.compileRefreshLeafAt_prefix ..
-  · exact compileShrinksLeafAt_prefix T shrinking ..
+  exacts [List.prefix_refl prog, RefreshNumbering.compileRefreshLeafAt_prefix ..,
+    compileShrinksLeafAt_prefix T shrinking ..]
 
 theorem compileBlockLowerLeaf_length_le :
     (compileBlockLowerLeaf T v e shrinking old ord u qMap pq prog).2.length ≤

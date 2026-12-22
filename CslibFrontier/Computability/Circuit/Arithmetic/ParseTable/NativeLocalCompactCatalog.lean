@@ -294,8 +294,7 @@ theorem shrinkCatalogKey_injective {res : ℕ} :
   obtain ⟨hp, hab, hcd⟩ := h
   refine Prod.ext (partyIdx_injective hp) (funext fun e => ?_)
   cases e
-  · exact Fin.ext hab
-  · exact Fin.ext hcd
+  exacts [Fin.ext hab, Fin.ext hcd]
 
 /-- Fixed catalog entry for a shrinking map at `(p, z)`. -/
 noncomputable def shrinkCatalogEntry {K : Type} (label : K → ℕ)

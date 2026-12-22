@@ -425,8 +425,7 @@ private theorem loadHead_exec (indirect : Bool) {x : Data 11} {src v w : ℕ}
     ExecWithin w (loadHead indirect) x (x.set val v) 1 := by
   subst src v
   cases indirect
-  · exact ExecWithin.copy
-  · exact ExecWithin.load
+  exacts [ExecWithin.copy, ExecWithin.load]
 
 private def outerBody (indirect : Bool) : Code .exact 11 :=
   .seq (.seq (loadHead indirect) (ram_exact[arrPtr ← arrPtr + one; rem ← rem - one]))
