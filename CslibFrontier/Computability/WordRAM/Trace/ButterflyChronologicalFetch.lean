@@ -110,19 +110,10 @@ theorem exec_readback_with {r m k : ℕ} (b : Backend) (p : List (Jobs.Instructi
         y.regs opcode = (fields p[pc]?).opcode := by
   intro pc
   let x := initialWith b atPc k mem
-  have hread : x.comap readBank = PackedFieldScan.initial atPc k mem := by
-    apply Data.ext
-    · funext j
-      simp only [x, initialWith, BucketLaunch.pair, Data.comap_regs, Fin.addCases_left]
-    · rfl
+  have hread : x.comap readBank = PackedFieldScan.initial atPc k mem :=
+    BucketLaunch.comap_pair_left _ _
   have hi : readBank.Injective := Fin.castAdd_injective _ _
   have hj : fetchBank.Injective := Fin.natAdd_injective _ _
-  have disj (i : Fin 8) (j : Fin 7) : readBank i ≠ fetchBank j := by
-    intro h
-    have he := congrArg Fin.val h
-    change i.val = 8 + j.val at he
-    have := i.isLt
-    omega
   obtain ⟨a, ha, ham, hap, _, _⟩ := PackedFieldScan.exec atPc k mem room wide
   let u := a.extend readBank x
   have runB : ExecWithin m (PackedFieldScan.code.rename readBank) x u (11 * k + 2) :=
@@ -134,26 +125,19 @@ theorem exec_readback_with {r m k : ℕ} (b : Backend) (p : List (Jobs.Instructi
     apply WP.execWithin
     wram_exec [move, hPC]
     rfl
-  have hKept (j : Fin 7) : u.regs (fetchBank j) = (b.initial 0 mem).regs j := by
-    rw [Data.extend_regs_of_forall_ne a x _ (fun i => disj i j)]
+  have hKept (j : Fin 7) (hne : j ≠ position) :
+      (c.comap fetchBank).regs j = (b.initial 0 mem).regs j := by
+    rw [Data.comap_regs, Data.set_regs_of_ne (hj.ne hne),
+      Data.extend_regs_of_forall_ne a x _ fun i => Fin.castAdd_ne_natAdd i j]
     simp only [x, initialWith, BucketLaunch.pair, Fin.addCases_right]
   have hCmem : (c.comap fetchBank).mem = mem := ham
   have hCpc : (c.comap fetchBank).regs 0 = pc := by
     change c.regs (fetchBank position) = pc
     exact Data.set_regs_self ..
-  have hCa : (c.comap fetchBank).regs 1 = b.argA := by
-    change c.regs (fetchBank zero) = b.argA
-    have ha := hKept zero
-    change u.regs (fetchBank zero) = b.argA at ha
-    wram_simp [c, ha]
-  have hCb : (c.comap fetchBank).regs 2 = b.argB := by
-    change c.regs (fetchBank one) = b.argB
-    have hb := hKept one
-    change u.regs (fetchBank one) = b.argB at hb
-    wram_simp [c, hb]
   have hf : Fits m pc := (BitString.equivFin k (PackedFieldScan.bits mem atPc k)).isLt.trans_le
     (Nat.pow_le_pow_right (by decide) wide)
-  obtain ⟨d, hd, hdm, htag, hval⟩ := sound pc (c.comap fetchBank) hCmem hCpc hCa hCb hf
+  obtain ⟨d, hd, hdm, htag, hval⟩ := sound pc (c.comap fetchBank) hCmem hCpc
+    (hKept zero (by decide)) (hKept one (by decide)) hf
   let y := d.extend fetchBank c
   have runY : ExecWithin m (b.program.rename fetchBank) c y b.ticks := hd.rename hj
   refine ⟨y, (runB.seq (runC.seq runY)).mono (by omega), hdm, ?_, ?_⟩
