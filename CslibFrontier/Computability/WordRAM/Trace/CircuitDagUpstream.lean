@@ -24,8 +24,8 @@ and past the last consumer the final one. This module connects these queries dir
 
 ## Main definitions
 
-* `Dag.upstreamWith`, `Dag.upstream`: `PairSweep.upstream` read from a `Dag` without materializing
-  the consumer table.
+* `Dag.upstreamWith`: `PairSweep.upstream` read from a `Dag` without materializing the consumer
+  table.
 * `Dag.terminalPortWith`: final upstream port of wire `w` after all consumers.
 * `Dag.pairWordsWith`: the four words of `PairSweep.pairWords` at consumer `k`.
 
@@ -128,10 +128,6 @@ def upstreamWith (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
   | .miss => (some (3 * w + 2), res.2)
   | .unknown => (none, res.2)
 
-/-- Compute `PairSweep.upstream` for wire `w` strictly before consumer `k`. -/
-def upstream (D : Dag WireExpr SubstExpr F) (budget rem i wireCount w k : ℕ) : Option ℕ × ℕ :=
-  D.upstreamWith D.cache D.allGates budget rem i wireCount w k
-
 /-- Compute the terminal port of wire `w` after all consumers of node `i`. -/
 def terminalPortWith (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
     (budget rem i wireCount w : ℕ) : Option ℕ × ℕ :=
@@ -178,12 +174,7 @@ theorem upstreamWith_eq {D : Dag WireExpr SubstExpr F}
   dsimp only at hu
   cases hr : (D.prevConsumerWith K D.allGates budget rem i w k).1 with
   | unknown => rw [hr] at hu; cases hu
-  | hit j =>
-    rw [hr] at hu hsound
-    simp only [PrevResult.Sound] at hsound
-    rw [hsound]
-    exact (Option.some.inj hu).symm
-  | miss =>
+  | hit _ | miss =>
     rw [hr] at hu hsound
     simp only [PrevResult.Sound] at hsound
     rw [hsound]
