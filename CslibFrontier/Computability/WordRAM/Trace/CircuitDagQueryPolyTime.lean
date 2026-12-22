@@ -323,14 +323,6 @@ theorem list_getElem?_binary_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => (l x)[i x]?) encIn (encOption encNat) :=
   listGetElem?_binary_with hl hi
 
-@[local fun_prop]
-private theorem list_getElem?_binary_gate_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {l : γ → List (Circuits.Boolean.Op × List ℕ)} {i : γ → ℕ}
-    (hl : ComputableInPolyTime l encIn (encList encGate))
-    (hi : ComputableInPolyTime i encIn encNat) :
-    ComputableInPolyTime (fun x => (l x)[i x]?) encIn (encOption encGate) :=
-  listGetElem?_binary_with hl hi
-
 local macro "dag_poly_core" : tactic =>
   `(tactic| (first
     | apply sum_cases_polyTime | apply option_cases_polyTime | apply list_cases_polyTime
