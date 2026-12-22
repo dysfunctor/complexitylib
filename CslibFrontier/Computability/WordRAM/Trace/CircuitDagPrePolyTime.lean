@@ -89,12 +89,11 @@ theorem outPreimagesDesc_isSome_of_noSubst {D : AugDag} (hD : D.ChildrenEarlier)
         (by have := hD.lt hx hj; omega) hnsj
     rw [Dag.outPreimagesDesc, hx]
     generalize D.nodes[i] = node at hns' ih ⊢
-    cases node with
-    | subst => simp [dagNodeNoSubst] at hns'
+    cases node with simp only [dagNodeNoSubst, Bool.and_eq_true] at hns'
+    | subst => simp at hns'
     | leaf | gen | wire => rfl
     | propagate | pi => dsimp only; split_ifs <;> rfl
     | balanced _ op unit k fam =>
-      simp only [dagNodeNoSubst, Bool.and_eq_true] at hns'
       dsimp only; split_ifs
       · exact ih unit (by simp [DagNode.children]) hns'.2 w
       · rfl
@@ -102,12 +101,10 @@ theorem outPreimagesDesc_isSome_of_noSubst {D : AugDag} (hD : D.ChildrenEarlier)
       have hc := ih c (by simp [DagNode.children]) hns'
       dsimp only; split_ifs <;> simp only [Option.isSome_some, Option.isSome_map, hc]
     | parallel n p a b =>
-      simp only [dagNodeNoSubst, Bool.and_eq_true] at hns'
       have ha := ih a (by simp [DagNode.children]) hns'.1
       have hb := ih b (by simp [DagNode.children]) hns'.2
       dsimp only; split_ifs <;> simp only [Option.isSome_map, ha, hb]
     | append n c d =>
-      simp only [dagNodeNoSubst, Bool.and_eq_true] at hns'
       obtain ⟨_, hc⟩ := Option.isSome_iff_exists.mp (ih c (by simp [DagNode.children]) hns'.1 w)
       have hd := ih d (by simp [DagNode.children]) hns'.2
       dsimp only
@@ -116,7 +113,6 @@ theorem outPreimagesDesc_isSome_of_noSubst {D : AugDag} (hD : D.ChildrenEarlier)
       rw [hc, hw, hs]
       split_ifs <;> rfl
     | comp n d c =>
-      simp only [dagNodeNoSubst, Bool.and_eq_true] at hns'
       have hd := ih d (by simp [DagNode.children]) hns'.1
       dsimp only; split_ifs
       · exact hd _
