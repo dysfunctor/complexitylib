@@ -102,13 +102,6 @@ theorem nondeg_adviceSubstSliceExpr (a w adviceLen n base : ℕ)
     (adviceSubstSliceExpr a w adviceLen n base addrsSlice valsSlice).Nondeg := by
   simp [adviceSubstSliceExpr, recordExpr, advicePrefixSliceExpr, SubstExpr.Nondeg, Nondeg]
 
-theorem adviceSubstSliceExpr_full {a w : ℕ} (n : ℕ)
-    (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) :
-    adviceSubstSliceExpr a w advice.length n 0
-        (advice.map (·.1.val)) (advice.map (·.2.val)) =
-      adviceSubstExpr n advice := by
-  simp [adviceSubstSliceExpr, advicePrefixSliceExpr, adviceSubstExpr, advicePrefixExpr]
-
 theorem adviceSubstSliceExpr_inl_lt (a w adviceLen n base : ℕ)
     (addrsSlice valsSlice : List ℕ) (o : ℕ)
     (ho : o < BitonicSort.arity (Nat.clog 2 (adviceLen + n)) *
@@ -676,8 +669,8 @@ theorem buildAdviceTraceCheckSlice_full {s : DagState} {a w : ℕ} (n : ℕ)
     (s.buildAdviceTraceCheckSlice a w n advice.length 0
         (advice.map (·.1.val)) (advice.map (·.2.val))).1 =
       s.buildAdviceTraceCheck n advice := by
-  simp only [buildAdviceTraceCheckSlice, buildAdviceTraceCheck,
-    DagWires.adviceSubstSliceExpr_full]
+  simp [buildAdviceTraceCheckSlice, buildAdviceTraceCheck, DagWires.adviceSubstSliceExpr,
+    DagWires.advicePrefixSliceExpr, DagWires.adviceSubstExpr, DagWires.advicePrefixExpr]
 
 /-- Build `EventOutput.checkMemory` with a sliced advice table, returning
 `((nextState, rootIdx), adviceSubIdx)`. -/
