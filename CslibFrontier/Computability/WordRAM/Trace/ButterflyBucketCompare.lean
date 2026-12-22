@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketLaunch
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 
 /-!
 # Native lexicographic comparison of physical Batcher keys
@@ -116,9 +117,7 @@ private theorem mem_exec {w left right length : ℕ} (mem : ℕ → ℕ)
 private theorem mem_eq_iff_bitString_eq {n : ℕ} {f g : ℕ → ℕ} {u v : BitString n}
     (hu : ∀ i : Fin n, f i.val = (u i).toNat) (hv : ∀ i : Fin n, g i.val = (v i).toNat) :
     (∀ i < n, f i = g i) ↔ u = v :=
-  ⟨fun h => funext fun i => by
-      have hi := (hu i).symm.trans ((h i.val i.isLt).trans (hv i))
-      cases h1 : u i <;> cases h2 : v i <;> simp_all,
+  ⟨fun h => funext fun i => Bool.toNat_inj.mp ((hu i).symm.trans ((h i.val i.isLt).trans (hv i))),
    fun h i hi => (hu ⟨i, hi⟩).trans ((congrArg Bool.toNat (congrFun h ⟨i, hi⟩)).trans (hv _).symm)⟩
 
 /-- Read-only comparison of two physically addressed bit strings. The exact Lean
@@ -133,9 +132,8 @@ theorem exec {w left right length : ℕ} (mem : ℕ → ℕ) (u v : BitString le
   refine ⟨y, run, frame, bit, h.trans ?_⟩
   have lt (a b : Bool) : a.toNat < b.toNat ↔ a < b := by cases a <;> cases b <;> decide
   exact ⟨fun ⟨i, _, hi, same, smaller⟩ =>
-      ⟨⟨i, hi⟩, fun k hk => by
-          have hk' : (u k).toNat = (v k).toNat := hu k ▸ hv k ▸ same k.val (Nat.zero_le _) hk
-          cases h1 : u k <;> cases h2 : v k <;> simp_all,
+      ⟨⟨i, hi⟩, fun k hk => Bool.toNat_inj.mp
+          ((hu k).symm.trans ((same k.val (Nat.zero_le _) hk).trans (hv k))),
         (lt _ _).mp (hu ⟨i, hi⟩ ▸ hv ⟨i, hi⟩ ▸ smaller)⟩,
     fun ⟨j, same, smaller⟩ =>
       ⟨j.val, Nat.zero_le _, j.isLt, fun i _ hi => by
@@ -287,11 +285,7 @@ def code : Code .exact 13 := .seq (BucketCompare.code.rename bank) chooseCode
 
 private theorem verdict_eq {p : Prop} [Decidable p] {n : ℕ} (bit : n ≤ 1)
     (correct : n = 1 ↔ p) : n = (decide p).toNat := by
-  by_cases h : p
-  · simpa [h] using correct.mpr h
-  · have := mt correct.mp h
-    simp [h]
-    omega
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp bit with rfl | rfl <;> simp [← correct]
 
 private theorem exec_from {m left right keyWidth own other : ℕ} (mem : ℕ → ℕ)
     (run up inv : Bool) (a : Data 8)
