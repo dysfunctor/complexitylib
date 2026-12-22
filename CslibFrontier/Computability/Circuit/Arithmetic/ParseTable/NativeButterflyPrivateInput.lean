@@ -39,8 +39,7 @@ theorem depth_le_inputLanes (T : BlockTables K D) (v : T.Valid) (suffix k : ℕ)
 
 theorem depth_le_volume (T : BlockTables K D) (v : T.Valid) (suffix k : ℕ) :
     let h := T.inputLanes suffix (k + 1)
-    k + 1 ≤ h * 2 ^ h := by
-  intro h
-  exact (depth_le_inputLanes T v suffix k).trans (Nat.le_mul_of_pos_right h (Nat.two_pow_pos h))
+    k + 1 ≤ h * 2 ^ h :=
+  (depth_le_inputLanes T v suffix k).trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ButterflyRoot
