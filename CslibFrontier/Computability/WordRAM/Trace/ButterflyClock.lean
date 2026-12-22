@@ -183,8 +183,8 @@ def atRow {A : Lane h → Type*} {B : Type*} (field : ∀ l, A l → Offset low 
 
 private theorem atRow_row {A : Lane h → Type*} {B : Type*} (field : ∀ l, A l → Offset low → B)
     (z : ∀ l, A l) (l : Lane h) (o : Offset low) :
-    atRow field z (Batcher.row l o) = field l (z l) o := by
-  exact congrArg (fun q : Lane h × Offset low => field q.1 (z q.1) q.2)
+    atRow field z (Batcher.row l o) = field l (z l) o :=
+  congrArg (fun q : Lane h × Offset low => field q.1 (z q.1) q.2)
     (Batcher.coordinates_row l o)
 
 open Classical in

@@ -223,8 +223,8 @@ The padding and the chronological register fields are left untouched. -/
 theorem exec {w : ℕ} (L : Layout) (ready : Ready L w) (mem : ℕ → ℕ) :
     ∃ y, ExecWithin w code (initial L mem) y (23 * (L.rows * L.suffix) + 2) ∧ y.mem = mem ∧
       y.regs verdict ≤ 1 ∧ (y.regs verdict = 1 ↔ ∀ i < L.rows, ∀ b < L.suffix,
-        mem (L.row i + L.chron + b) = expected L mem i b) := by
-  exact scan_exec (index := index) (limit := limit) (verdict := verdict)
+        mem (L.row i + L.chron + b) = expected L mem i b) :=
+  scan_exec (index := index) (limit := limit) (verdict := verdict)
     (rows := L.rows) (width := L.suffix) (body := body) (ticks := 21) (Fixed L)
     (fun m i b => m (L.row i + L.chron + b) = expected L m i b)
     (initial L mem) (fun _ _ _ => rfl) rfl rfl (fun _ h => fixed_reg h limit)

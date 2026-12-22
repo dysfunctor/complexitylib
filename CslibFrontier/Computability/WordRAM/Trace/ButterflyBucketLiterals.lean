@@ -390,8 +390,8 @@ private theorem step {w : ℕ} (G : Geometry) (L : Layout) (ready : Ready G L w)
 theorem exec {w : ℕ} (G : Geometry) (L : Layout) (ready : Ready G L w) (mem : ℕ → ℕ) :
     ∃ y, ExecWithin w code (initial G L mem) y (31 * (G.rows * G.chron) + 2) ∧ y.mem = mem ∧
       y.regs verdict ≤ 1 ∧ (y.regs verdict = 1 ↔ ∀ i < G.rows, ∀ b < G.chron,
-        mem (G.source + i * G.stride + b) = expected L mem (G.time + i) b) := by
-  exact BucketEvents.scan_exec (index := index) (limit := limit) (verdict := verdict)
+        mem (G.source + i * G.stride + b) = expected L mem (G.time + i) b) :=
+  BucketEvents.scan_exec (index := index) (limit := limit) (verdict := verdict)
     (rows := G.rows) (width := G.chron) (body := body) (ticks := 29) (Fixed G L)
     (fun m i b => m (G.source + i * G.stride + b) = expected L m (G.time + i) b)
     (initial G L mem) (fun _ _ => rfl) rfl rfl (fun _ h => fixed_reg h limit)
