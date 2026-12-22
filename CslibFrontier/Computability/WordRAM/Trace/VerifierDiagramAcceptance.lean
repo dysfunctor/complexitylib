@@ -346,10 +346,9 @@ theorem sum_augmented_inputPinned {r : ℕ} (w n t : ℕ) (s : Registers r)
     obtain ⟨xs, rfl⟩ := (slotBits_bijective _ _).2 sx
     obtain ⟨slots, rfl⟩ := (slotBits_bijective _ _).2 sy
     exact ⟨(xs, y, slots, ys, bs), rfl⟩
-  calc
-    _ = ∑ x, g x := rfl
-    _ = ∑ q, g (E q) := (Fintype.sum_of_injective E hE _ g hzero fun _ => rfl).symm
-    _ = _ := by simp only [Fintype.sum_prod_type]; rfl
+  refine (Fintype.sum_of_injective E hE _ g hzero fun _ => rfl).symm.trans ?_
+  simp only [Fintype.sum_prod_type]
+  rfl
 
 /-- **The left side of `exists_packedAugmented_with_processor` with the verifier pins.** For
 `0 < t`, summing `packedAugmentedOutputCount` over the main clock's slots and rows is summing
