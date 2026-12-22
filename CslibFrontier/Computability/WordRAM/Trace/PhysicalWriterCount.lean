@@ -72,54 +72,48 @@ theorem clockHaltMemory_eq (emit : EventOutput.Family) (addr : AddressFamily)
       interpretation (graphInput s xs y) ∘ Fin.natAdd (t * ((r + 2) * 1)))
   classical
   unfold clockHaltMemory
-  by_cases hc : PublicClock.Accepts addr sel cmp family alu w p t s xs y
-  · simp only [ite_eq_left hc]
-    have hstart : readRow start = some (.next s) := read_initialRow w t s hs
-    have hcheck := all_circuitry_iff addr sel cmp family alu (pc := s.pc) p start ys xs
-    dsimp only at hcheck
-    rw [show (rowBits r k t).symm ys = y from (rowBits r k t).symm_apply_apply y] at hcheck
-    have hrows := (bankAccepts_iff cmp (clockSignals family alu w p) t xs _ ys).mp (hcheck.mp hc)
-    have hrow := hstart ▸ hrows
-    have hfits := clock_fits family alu w p t s xs hs
-    let path := generateRows family alu w p t xs (.next s) ys
-    have hg : path = generate w p t xs (.next s) := by
-      rw [show path = _ from generateRows_eq cmp family alu w p t xs (.next s) ys hfits hrow,
-        generateWith_eq w p _ (fun st x h => compiledEvent_eq family alu w p st x h
-          (hp st.pc).1 (hp st.pc).2.1 (hp st.pc).2.2) t xs s hs]
-    have htrajectory : ∀ j,
-        (trajectory (clockSignals family alu w p) t xs (readRow start) j).FitsBus k := by
-      rw [hstart]
-      exact hfits
-    have hresult : path.map (fun z => z.result) = readRow (terminalRow start ys) := by
-      simpa only [hstart, Option.bind_some] using
-        generateRows_terminal cmp family alu w p t xs start ys htrajectory hrows
-    change (match readRow (terminalRow start ys) with
-      | some (.halt v) => (replayMemory (List.ofFn (EventOutput.readProbe w ∘ events)) m).map
-          (fun m' => (v, m'))
-      | _ => none) = _
-    rw [← haltMemory_generate_eq_replay w p (fun s => ⟨[], hcmd s⟩) t xs s m,
-      ← hg, ← hresult]
-    cases hz : path with
-    | none => simp [haltMemory]
-    | some z =>
-      have hformats (j : Fin t) : List.ofFn (events j) =
-          format w ((previous start ys j) .status).val
-            (clockSignals family alu w p (readRow (previous start ys j)) (xs j)).action := by
-        have hh := eval_circuitry_event_state emit addr sel cmp family alu
-          (word_le_busWidth r w s.pc t) p start ys xs j
-        dsimp only at hh
-        rwa [show (rowBits r k t).symm ys = y from (rowBits r k t).symm_apply_apply y] at hh
-      have hfit := (generateRows_log_bound cmp family alu w p hp t xs s ys hs hrow hz).2
-      obtain ⟨hlog, _, hpad⟩ := decode_generated family alu p xs start ys _ z events
-        hstart hformats hz hfit
-      cases hh : z.result with
-      | next | fault => simp [haltMemory, hh]
-      | halt v =>
-        simp only [Option.map_some, hh, haltMemory, Option.bind_some]
-        change (replayMemory (List.ofFn fun j => EventOutput.readProbe w (events j)) m).map
-          (fun m' => (v, m')) = _
-        rw [← replay_accesses events _ hblank hpad, hlog]
-  · simp only [ite_eq_right hc]
+  refine if_ctx_congr Iff.rfl (fun hc => ?_) fun _ => rfl
+  have hstart : readRow start = some (.next s) := read_initialRow w t s hs
+  have hcheck := all_circuitry_iff addr sel cmp family alu (pc := s.pc) p start ys xs
+  dsimp only at hcheck
+  rw [show (rowBits r k t).symm ys = y from (rowBits r k t).symm_apply_apply y] at hcheck
+  have hrows := (bankAccepts_iff cmp (clockSignals family alu w p) t xs _ ys).mp (hcheck.mp hc)
+  have hrow := hstart ▸ hrows
+  have hfits := clock_fits family alu w p t s xs hs
+  let path := generateRows family alu w p t xs (.next s) ys
+  have hg : path = generate w p t xs (.next s) := by
+    rw [show path = _ from generateRows_eq cmp family alu w p t xs (.next s) ys hfits hrow,
+      generateWith_eq w p _ (fun st x h => compiledEvent_eq family alu w p st x h
+        (hp st.pc).1 (hp st.pc).2.1 (hp st.pc).2.2) t xs s hs]
+  have hresult : path.map (fun z => z.result) = readRow (terminalRow start ys) := by
+    simpa only [hstart, Option.bind_some] using
+      generateRows_terminal cmp family alu w p t xs start ys (hstart.symm ▸ hfits) hrows
+  change (match readRow (terminalRow start ys) with
+    | some (.halt v) => (replayMemory (List.ofFn (EventOutput.readProbe w ∘ events)) m).map
+        (fun m' => (v, m'))
+    | _ => none) = _
+  rw [← haltMemory_generate_eq_replay w p (fun s => ⟨[], hcmd s⟩) t xs s m,
+    ← hg, ← hresult]
+  cases hz : path with
+  | none => simp [haltMemory]
+  | some z =>
+    have hformats (j : Fin t) : List.ofFn (events j) =
+        format w ((previous start ys j) .status).val
+          (clockSignals family alu w p (readRow (previous start ys j)) (xs j)).action := by
+      have hh := eval_circuitry_event_state emit addr sel cmp family alu
+        (word_le_busWidth r w s.pc t) p start ys xs j
+      dsimp only at hh
+      rwa [show (rowBits r k t).symm ys = y from (rowBits r k t).symm_apply_apply y] at hh
+    have hfit := (generateRows_log_bound cmp family alu w p hp t xs s ys hs hrow hz).2
+    obtain ⟨hlog, _, hpad⟩ := decode_generated family alu p xs start ys _ z events
+      hstart hformats hz hfit
+    cases hh : z.result with
+    | next | fault => simp [haltMemory, hh]
+    | halt v =>
+      simp only [Option.map_some, hh, haltMemory, Option.bind_some]
+      change (replayMemory (List.ofFn fun j => EventOutput.readProbe w (events j)) m).map
+        (fun m' => (v, m')) = _
+      rw [← replay_accesses events _ hblank hpad, hlog]
 
 /-- Summing the physical clock's witness rows and slots transfers every halt-memory weight to
 the native clock with exactly its binary multiplicity. -/
