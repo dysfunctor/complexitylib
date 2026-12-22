@@ -53,10 +53,7 @@ theorem recoverTicks_localRows (pre : ℕ) (cap : pre + t = 2 ^ (h + low)) (star
       pack (z j).row (z j).1 (z j).event := by
     simp only [localRows, Function.comp_def, Fin.append_left]
     rw [hrow, hslot, hevent]
-  unfold recoverTicks
-  change (slotPart (localRows pre cap start l literal z o ∘ Fin.castAdd (memoryWidth h low w)),
-    rowPart (localRows pre cap start l literal z o ∘ Fin.castAdd (memoryWidth h low w)),
-    eventPart (localRows pre cap start l literal z o ∘ Fin.castAdd (memoryWidth h low w))) = z j
+  dsimp only [recoverTicks]
   rw [ha, row_pack, slot_pack, event_pack]
   rfl
 
@@ -200,16 +197,13 @@ theorem issuedLiteral_eq (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (l :
     Fin.append (probeBits true e.1 e.2) (fun _ => false)
   change (if i < pad then _ else
     (((advice.drop first).take count)[j - first]?).elim (fun _ => false) emit) =
-      (((literals h low t advice)[(Batcher.row l o).val]?).getD (fun _ => false))
+      (((List.replicate pad _ ++ advice.map emit)[(Batcher.row l o).val]?).getD fun _ => false)
   rw [hrow]
   by_cases hpad : i < pad
-  · rw [ite_eq_left hpad]
-    change _ = ((List.replicate pad _ ++ advice.map emit)[i]?).getD _
-    rw [List.getElem?_append_left (by simpa only [List.length_replicate] using hpad),
-      List.getElem?_replicate_of_lt hpad]
+  · rw [ite_eq_left hpad, List.getElem?_append_left
+      (by simpa only [List.length_replicate] using hpad), List.getElem?_replicate_of_lt hpad]
     rfl
-  · rw [ite_eq_right hpad]
-    have hj : pad + j = i := Nat.add_sub_of_le (Nat.le_of_not_gt hpad)
+  · have hj : pad + j = i := Nat.add_sub_of_le (Nat.le_of_not_gt hpad)
     have hfirst : first ≤ j := (Nat.min_le_right _ _).trans (Nat.sub_le_sub_right hlo pad)
     have hcut : first + (j - first) = j := Nat.add_sub_of_le hfirst
     have hmem : j - first < count ↔ j < advice.length := by
@@ -218,8 +212,7 @@ theorem issuedLiteral_eq (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (l :
       change first ≤ j ∧ j < first + count ↔ _ at he
       rw [hj] at he
       omega
-    change _ = ((List.replicate pad _ ++ advice.map emit)[i]?).getD _
-    rw [List.getElem?_append_right (by rw [List.length_replicate]; exact Nat.le_of_not_gt hpad),
+    rw [ite_eq_right hpad, List.getElem?_append_right (by simpa using Nat.le_of_not_gt hpad),
       List.length_replicate, List.getElem?_map]
     by_cases hin : j < advice.length
     · rw [List.getElem?_take_of_lt (hmem.mpr hin), List.getElem?_drop, hcut,
@@ -254,9 +247,7 @@ theorem tensor_eq_issuedBucket {R : Type*} [CommSemiring R]
           (selected mask v.1 out) (selected mask ((finRotate _).symm v.1) inc)
       else 0 := by
   intro cap pre mask out inc pad base literal
-  have hl : literal = literalAt (literals h low t advice) ∘ Batcher.row v.2 :=
-    issuedLiteral_eq advice v.2
-  rw [hl]
+  rw [show literal = _ from issuedLiteral_eq advice v.2]
   exact tensor_eq_weightedBucket _ cap cmp family alu p start g v hv bits
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Clock
