@@ -48,9 +48,8 @@ theorem blockWidth_eq {P P' : BundlePlan X n} (hbase : P.base = P'.base)
     P.blockWidth x = P'.blockWidth x := by
   obtain ⟨b, a, w⟩ := P
   obtain ⟨b', a', w'⟩ := P'
-  change b = b' at hbase
-  change a = a' at harr
-  subst hbase harr
+  obtain rfl : b = b' := hbase
+  obtain rfl : a = a' := harr
   funext e
   obtain ⟨s, j, k⟩ := e
   simp only [blockWidth]
