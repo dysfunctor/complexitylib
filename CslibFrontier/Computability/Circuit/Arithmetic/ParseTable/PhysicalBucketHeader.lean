@@ -176,8 +176,6 @@ private theorem operand_le {cap : ℕ} (r k w i : ℕ) (mem : ℕ → ℕ)
     ∀ j, (Operand.initial 0 i r k w mem).regs j ≤ cap := by
   rw [Operand.initial]
   apply set_le hIndex
-  change ∀ j, (![0, 0, r, k, 2 ^ w, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] :
-    Fin 18 → ℕ) j ≤ cap
   bound_vector
 
 private theorem sweep_le {r cap : ℕ} (N : ℕ) (seed : Data r)
@@ -186,7 +184,6 @@ private theorem sweep_le {r cap : ℕ} (N : ℕ) (seed : Data r)
   rw [OffsetSweep.initial]
   refine pair_le (r := 4 + r) (s := r) (pair_le (r := 4) (s := r) ?_ hSeed)
     (fun _ => Nat.zero_le _)
-  change ∀ j, (![0, N, 1, 1] : Fin 4 → ℕ) j ≤ cap
   bound_vector
 
 private theorem datapath_template_le {w cap : ℕ} (mem : ℕ → ℕ)
@@ -359,7 +356,6 @@ theorem serialized_registers_le {h low t r k w : ℕ} (v : Position h) (programL
   have hK : 2 * k ≤ (r + 2) * k := Nat.mul_le_mul_right _ (by omega)
   have hRow : (r + 2) * k + (w + 1) ≤ W := by dsimp only [W, Clock.tickWidth]; omega
   have hSlice : slice.length ≤ S := by
-    change (Clock.bucketAdvice h low t advice v.2).length ≤ _
     rw [Clock.bucketAdvice_length]; exact LiteralSlices.count_le ..
   have hClip : slice.length * w ≤ D := (Nat.mul_le_mul hSlice (by omega)).trans hRows
   have hBudget : 3 * w + 32 ≤ Chronological.Arithmetic.budget w := by
@@ -377,7 +373,6 @@ theorem serialized_registers_le {h low t r k w : ℕ} (v : Position h) (programL
     have : M.start = (Chronological.physical v low r k w inputBase 0 0 0).terminal ∧
       M.first = 0 ∧ M.stop = 2 ^ (h + low) := ⟨rfl, rfl, rfl⟩
     dsimp only [Chronological.initial, M, SortedMemoryGeometry.layout]; bound_vector
-  change ∀ i, header.regs i ≤ cap
   simp only [header, initialWith, BucketReplay.initialWith]
   refine pair_le (r := 1735) (s := 201)
     (pair_le (r := 163) (s := 1572)

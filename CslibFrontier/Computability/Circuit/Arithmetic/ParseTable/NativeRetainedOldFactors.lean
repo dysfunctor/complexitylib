@@ -131,7 +131,6 @@ theorem exists_relayChecksOld :
       VerifiesOldRelay threshold tm := by
   obtain ⟨threshold, tapes, Q, finite, tm, relay⟩ := RelayScan.exists_physical_machine
   refine ⟨threshold, tapes, Q, finite, tm, ?_⟩
-  unfold VerifiesOldRelay
   intro h low t r k w W K field n pre cap cmp control alu p start v hv bits ports reads
     port words ticks last hN room fit cells clock width encoded
   let key := Memory.sortKey (h + low) (w + 1) w

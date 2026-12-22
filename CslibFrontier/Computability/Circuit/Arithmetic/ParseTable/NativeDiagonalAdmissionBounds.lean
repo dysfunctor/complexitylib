@@ -271,7 +271,6 @@ private theorem lin_lanes (port : ℕ) (js : List ℕ) {r : α → ℕ} (hr : Li
 
 private theorem lin_shrinkBits (j : ℕ) {r : α → ℕ} (hr : LinDim B S r) :
     LinDim B S (fun x => shrinkBits j (r x)) := by
-  dsimp only [shrinkBits]
   lin_arith
 
 private theorem lin_nodes {K D : Type} [Fintype D] (T : BlockTables K D) {f : α → FrameLayout}
@@ -310,7 +309,6 @@ private theorem lin_sortBank (k : ℕ) {R : ℕ} {src dst base : α → ℕ} {st
     (hs : LinBig B S src) (hd : LinBig B S dst) (hb : LinBig B S base)
     (args : LinCols B S (fun x => (start x).regs)) :
     LinCols B S (fun x => (NativeKeySort.initial k (src x) (dst x) (base x) (start x)).regs) := by
-  dsimp only [NativeKeySort.initial]
   refine LinCols.append args (LinCols.append (LinCols.snoc (fun i => by
     fin_cases i <;> first | exact hd | exact hs | exact hb | exact .literal _) hb)
     (LinCols.constant _))
@@ -321,12 +319,9 @@ private theorem lin_pieceBank (k j : ℕ) {G : α → Tables} {n r base wb : α 
     LinCols B S (fun x => (NativePieceTable.initial k (G x) (n x) j (r x) (base x) (wb x)
       (fun _ => 0)).regs) := by
   have hSrc : LinBig B S (fun x => arcCount (n x) j (r x)) := by
-    dsimp only [arcCount, shrinkBits]
     lin_arith
   have hDst : LinBig B S (fun x => bundleCount (n x) j (r x)) := by
-    dsimp only [bundleCount, shrinkBits]
     lin_arith
-  dsimp only [NativePieceTable.initial, NativeOrdered.initial, NativeOrdered.banks]
   refine LinCols.append (LinCols.append
     (LinCols.append (lin_sortBank k hSrc hDst hb (lin_arcBank j hg hr hSrc hb))
       (lin_arcBank j hg hr hSrc (by lin_arith)))
@@ -371,10 +366,8 @@ private theorem lin_child (k₁ k₂ j out : ℕ) (flag : Bool)
       Fin.append (bank k₁ (base x)) (bank k₂ (src x + arcs x))) := by
   intro nodes positions arcs src
   have hPos : LinBig B S positions := by
-    dsimp only [positions, nodes]
     lin_arith
   have hArcs : LinBig B S arcs := by
-    dsimp only [arcs, nodes]
     lin_arith
   exact LinCols.append (lin_dartBank k₁ j out flag hg hn hr hPos hArcs hs hd hb)
     (lin_dartBank k₂ j out flag hg hn hr hPos hArcs hs hd ((hb.dartBase hPos hArcs).add hArcs))

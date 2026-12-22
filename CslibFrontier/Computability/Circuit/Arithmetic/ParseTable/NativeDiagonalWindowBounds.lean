@@ -500,7 +500,6 @@ theorem localDirectoryGather_totalTicks_le (gcfg : GatherCfg) (wcfg : WindowCfg)
     have := Nat.mul_le_mul_right (7 * gcfg.qDir + 36) (hRecvL b)
     have := hBase b
     have := hHalo b
-    dsimp only [C]
     omega
   simp only [LocalDirectoryGather.totalTicks, List.sum_map_range gcfg.outB,
     Fin.isLt, dite_true, Fin.eta]
@@ -676,7 +675,6 @@ theorem windowTables_bounds
       let rows := sortTraceTable D0 f d
         ((sortTraceOfAtc D0 (augmentedDagAdviceSubIdx t p + 12 + 39 * d)).getD 0)
       rows.length = d - 1 ∧ ∀ q ∈ rows, q.1 + q.2 ≤ R * n := by
-    dsimp only
     rw [hStSym, Option.getD_some]
     exact ⟨sortTraceTable_length d (Nat.clog_pos (by decide) (ht.trans (Nat.le_add_left ..))) hSym,
       fun q hq => (sortTraceTable_sum_le hV.1 hf d stSym q hq).trans

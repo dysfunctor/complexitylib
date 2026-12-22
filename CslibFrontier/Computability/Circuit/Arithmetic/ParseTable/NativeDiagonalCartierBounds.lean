@@ -101,7 +101,6 @@ theorem exists_cartier_poly_budget
   -- before replacing the actual input length by its public ceiling.
   obtain ⟨c, d, hbound⟩ := exists_timeSpace_bound hT
     (S := fun n => entryReservation n (sd n) (U_c n) (se (U_c n))) (by
-      unfold entryReservation
       fun_prop)
   let hB (M : ℕ) := columnParameterBudget M
   let aB (M : ℕ) := columnGridWidth M
@@ -149,7 +148,6 @@ theorem exists_cartier_poly_budget
   have hMeM : M_e ≤ M := (Nat.clog_le_of_le_pow hColL_lt).trans hwcM
   have hS_pow := hS_le.trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos wc))
   have hH_le : H + 1 ≤ 4 * (SB M + 3) * 2 ^ wc := by
-    dsimp only [H]
     rw [Nat.mul_assoc, Nat.add_mul]
     omega
   have hIe_le : I_e ≤ IB M :=

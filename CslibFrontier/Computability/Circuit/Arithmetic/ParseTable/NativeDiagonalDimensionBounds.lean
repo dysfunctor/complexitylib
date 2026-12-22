@@ -223,7 +223,6 @@ theorem exists_local_structural_bounds {K D : Type} [Field K] [Fintype D] [Decid
       have h := Nat.mul_le_mul_right (blockOpsCountBound T.degrees) (Nat.pow_le_pow_left hdivB k)
       have := Nat.one_le_pow k B hBpos
       rw [iterOpsCountBound]
-      dsimp only [C_ops]
       rw [Nat.mul_add]
       omega
   have hMap' : blocksMapCountBound T.degrees depth ≤ C_map * A ^ 2 :=
@@ -256,7 +255,6 @@ theorem exists_local_structural_bounds {K D : Type} [Field K] [Fintype D] [Decid
       unfold compactHeadRegLenBound
       gcongr ?_ + 5 * ?_ + ?_ * _ + ?_ + ?_ <;> exact Nat.le_mul_of_pos_right _ hpos).trans_eq
       (by
-        unfold C_reg
         ring)
   have hHead' : compactHeadSizeBound T depth W0 ≤ C_head * A ^ 16 * (W0.size + depth + 1) ^ 4 := by
     let S := W0.size + depth + 1
@@ -285,7 +283,6 @@ theorem exists_local_structural_bounds {K D : Type} [Field K] [Fintype D] [Decid
           (Nat.mul_le_mul hgrowth (Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ hA1))),
           hlist.trans hcy, hmax.trans hcy, hb, hd, hc.trans hcy⟩)).trans ?_
     exact (show 65000 * X * Y ^ 4 = C_head * A ^ 14 * S ^ 4 by
-      dsimp only [X, Y, C_head]
       ring).le.trans (Nat.mul_le_mul_right _
         (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hA1 (by decide : 14 ≤ 16))))
   have hCeil' : compileCeiling T depth W0 W0 ≤ C_ceil * A ^ 2 * (W0 + 1) := by
@@ -298,7 +295,6 @@ theorem exists_local_structural_bounds {K D : Type} [Field K] [Fintype D] [Decid
         (C_ops * A ^ 2) * (1024 * ((C_ceil + 1) * (A ^ 2 * (W0 + 1)))) by
       unfold localPadded
       gcongr).trans_eq (by
-        dsimp only [C_pad]
         ring)
   have hCopy' : localCopyBound T depth W0 ≤ C_copy * A ^ 3 * (W0 + 1) := by
     have h1 : T.fieldGrowth ^ depth * (W0 + 1) + 1 ≤ 2 * (A * (W0 + 1)) := by

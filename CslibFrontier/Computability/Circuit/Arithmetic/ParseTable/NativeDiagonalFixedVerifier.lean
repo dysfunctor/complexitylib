@@ -433,7 +433,6 @@ theorem orbitSeedSpec {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [Decida
       else none := by
     simp only [wps, orbitLocalJobLane, rawSeeds, List.getElem_map]
   rw [hSP, hWP]
-  dsimp only
   by_cases hCur : rawSeeds[i.val].1 = 0
   · rw [ite_eq_left hCur]
     have hSeedLen := orbitSeedBits_snd_length v fixed b _ _ (List.getElem_mem hiRaw)
@@ -567,7 +566,6 @@ theorem jobSeg_eq_orbitLocalJobSegments
   subst hrEq
   intro outB E baseObj haloEntries recvEntries wps dirBits payBits
   unfold LocalDirectoryGather.jobSeg orbitLocalJobSegments
-  dsimp only
   have shift : List.replicate gcfg.prefZeros false ++ List.ofFn s =
       List.ofFn (T.iterationLaneEmbed gcfg.rVal depth s) := by
     rw [hPrefEq]
@@ -717,7 +715,6 @@ private theorem compileBlocksLeafAt_eq_of_pair {K D : Type} [Field K] [ScalarInd
     rw [compileBlocksLeafAt_cons_succ, compileBlocksLeafAt_cons_succ,
       ScalarIndex.withBank_eq (later₁.indexBank (block.terminalRecords old) hg₁.2 x),
       ScalarIndex.withBank_eq (later₂.indexBank (block.terminalRecords old) hg₂.2 x)]
-    dsimp only
     have hM := (later₁.bundle_pair eD (laneOrders canonicalOrders) later₂ hg₁.2 hg₂.2
       (block.terminalRecords old) (block.addrOrder (laneOrders canonicalOrders) ord) x
       (later₁.indexBank _ hg₁.2 x) (later₂.indexBank _ hg₂.2 x)).1
@@ -769,7 +766,6 @@ theorem orbitCompactHead_and_seedBits_eq_of_width_eq
       set x₀ : Fin (T.outputBases depth (T.inputLanes r depth)) × BitString r := (b, 0)
       have hQ : (paths j₀).compileQuantities v eD N₁ Wd x₀ =
           (paths j₀).compileQuantities v eD N₂ Wd x₀ := by
-        unfold VertexIteration.compileQuantities
         suffices ∀ qs prog qMap,
             (paths j₀).compileQuantityList v eD N₁ Wd x₀ qs prog qMap =
               (paths j₀).compileQuantityList v eD N₂ Wd x₀ qs prog qMap from this _ _ _

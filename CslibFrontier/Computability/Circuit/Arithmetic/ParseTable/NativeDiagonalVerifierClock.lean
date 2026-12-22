@@ -109,21 +109,17 @@ theorem diagonal_tail_clock_le
     dsimp only [W, diagonalWork]
     omega
   have hJ : J ≤ W := (Nat.le_mul_of_pos_right J (by
-      dsimp only [B]
       omega)).trans hB
   have hout : outB ≤ J := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)
   have hEW : E ≤ W := by
     have h1 : deg ≤ B := (Nat.le_add_right deg 1).trans
       ((Nat.le_mul_of_pos_right _ (by omega : 0 < qDir + 1)).trans (by
-        dsimp only [B]
         omega))
     have h2 := (Nat.mul_le_mul_left J h1).trans hB
     rwa [show J * deg = E by
-      dsimp only [J, E]
       ring] at h2
   have hK : card * J * (digits + 1) ≤ W := Nat.mul_comm card J ▸ Nat.mul_assoc J card _ ▸
     (Nat.mul_le_mul_left J (by
-      dsimp only [B]
       omega)).trans hB
   have hK' : card ≤ card * J := Nat.le_mul_of_pos_right _ (ho.trans_le hout)
   have hVpos : 0 < V := Nat.mul_pos (by omega) (Nat.two_pow_pos _)

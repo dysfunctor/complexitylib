@@ -217,16 +217,13 @@ private theorem verifier_gather_spec
       recvLen := fun b => (hRecvsEq b ▸ List.length_ofFn).trans (Nat.two_mul T.degree).symm
       recvMem := rd.layoutRecvsMem lamFin
       dirLen := fun b s e he => by
-        dsimp only
         rw [dite_eq_left (hRecvArcLt b s e he), List.length_ofFn]
         rfl
       payLen := fun b s e he => by
-        dsimp only
         simp only [dite_eq_left (hRecvArcLt b s e he)]
         exact DirectoryTape.length_slice dir hPubOK _
       dirMem := fun b s e he => by
         have hlt := hRecvArcLt b s e he
-        dsimp only
         rw [dite_eq_left hlt]
         intro j
         have hq : j.val < L.qDir := by simpa only [List.length_ofFn] using j.isLt
@@ -236,7 +233,6 @@ private theorem verifier_gather_spec
         exact (hY3AgreeW _ (L.dirBase_add_lt_widthBase (cell_lt hlt hq))).trans hmem
       payMem := fun b s e he => by
         have hlt := hRecvArcLt b s e he
-        dsimp only
         simp only [dite_eq_left hlt]
         intro j
         have hjRc : DirectoryTape.start dir ((arcNumber outB T.degree X.r).symm ⟨_, hlt⟩) + j.val <
@@ -248,11 +244,9 @@ private theorem verifier_gather_spec
         simpa only [DirectoryTape.slice, List.getElem_take, List.getElem_drop,
           List.getElem_ofFn] using hPayMemAB ⟨_, hjRc⟩
       wMem := fun b s e he => by
-        dsimp only
         rw [dite_eq_left (hRecvArcLt b s e he)]
         exact hWMem3 ⟨_, _⟩
       stMem := fun b s e he => by
-        dsimp only
         rw [dite_eq_left (hRecvArcLt b s e he)]
         exact hStMem3 ⟨_, _⟩
       belowHdr := below (a := 25) (b := 23) (by decide)
@@ -279,7 +273,6 @@ private theorem verifier_gather_spec
           Nat.mul_le_mul_right L.qDir (Nat.succ_le_of_lt (hRecvArcLt b s e he)))).trans
           L.widthBase_le_tier3Base
       belowPay := fun b s e he => by
-        dsimp only
         simp only [dite_eq_left (hRecvArcLt b s e he)]
         exact (Nat.add_assoc ..).symm ▸
           (L.payBase_add_le_widthBase (DirectoryTape.start_add_width_le dir hPubOK _)).trans
