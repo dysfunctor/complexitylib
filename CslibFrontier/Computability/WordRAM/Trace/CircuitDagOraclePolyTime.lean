@@ -107,9 +107,6 @@ private theorem prevResult_max_assoc (a b c : PrevResult) :
 private theorem prevResult_max_miss_left (a : PrevResult) : PrevResult.miss.max a = a := by
   cases a <;> rfl
 
-private theorem prevResult_max_miss_right (a : PrevResult) : a.max PrevResult.miss = a := by
-  cases a <;> rfl
-
 /-- Bounded helper for `dagBalArgPrev` output-preimage list `os` on `[lo, lo + len)`. -/
 def balOutPreList (D : AugDag) (K : DagCache) (outSteps cap f balNode bf lo len target : ℕ)
     (oLen off : ℕ) : List ℕ :=
@@ -1584,9 +1581,8 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
                   split_ifs with hg
                   · have hwcSz : (preWireCap D K f w).size ≤ B + 2 * (s + 1) := by
                       unfold preWireCap
-                      have hmaxOut : (K.outputs.foldl max 0).size ≤ (eDagCache K).length := by
-                        refine (size_foldl_max_le K.outputs).trans ?_
-                        enc_len [eDagCache_apply]
+                      have hmaxOut : (K.outputs.foldl max 0).size ≤ (eDagCache K).length :=
+                        (size_foldl_max_le K.outputs).trans (by enc_len [eDagCache_apply])
                       have hmul := Nat.size_mul_le f (K.outputs.foldl max 0)
                       have hfSz := (Nat.size_le_self f).trans fuelBound
                       have hadd1 := Nat.size_add_le_max (dagWireCap D K) w

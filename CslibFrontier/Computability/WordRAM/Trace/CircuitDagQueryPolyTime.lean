@@ -2644,9 +2644,7 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
             fW (hEqBal.trans hfEq) (cost := (dagBalFuel k - 1) * (dagOutSteps D op + 3) + 1) ?_
             fun w hw _ => ?_
           · rw [hSteps, dagOutStepsStep, ite_eq_right hk0, ite_eq_right (not_le.mpr hlarge)]
-            have hbfPos : dagBalFuel k = (dagBalFuel k - 1) + 1 := by
-              unfold dagBalFuel
-              omega
+            have hbfPos : dagBalFuel k = (dagBalFuel k - 1) + 1 := rfl
             conv_rhs => rw [hbfPos, Nat.add_mul, Nat.one_mul]
             omega
           · obtain ⟨steps, time, result, _⟩ := hRun w (hWB.1 ▸ hw)
