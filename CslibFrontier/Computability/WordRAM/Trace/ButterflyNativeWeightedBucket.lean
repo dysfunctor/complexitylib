@@ -134,17 +134,15 @@ theorem exec_with {h low t r k w m base : ℕ} (dispatch : Chronological.Fetch.B
   let enabled := route ∧ localOK
   let weight := Clock.lastWeight pre cap start BucketTerminal.haltOne v.2
     (Clock.recoverTicks pre cap.le v.2 src)
-  let tensor := (Clock.physicalNetwork (Clock.literals h low t advice)
-    cap cmp control alu p start BucketTerminal.haltOne).tensor v bits
   have hTests :
       (a.regs BucketReplay.verdict = 1 ∧ b.regs SortedMemoryBucket.verdict = 1) ↔ enabled := by
     rw [hav, hbv]
     simp only [enabled, route, localOK, Clock.BucketChecks, literal, outs, ins, mask,
       Chronological.Bucket.edge, SortedMemoryGeometry.edge, Function.comp_def]
     tauto
-  have hTensor : tensor = if enabled then weight else 0 := by
-    change (Clock.physicalNetwork (Clock.literals h low t advice)
-      cap cmp control alu p start BucketTerminal.haltOne).tensor v bits = _
+  have hTensor : (Clock.physicalNetwork (Clock.literals h low t advice)
+      cap cmp control alu p start BucketTerminal.haltOne).tensor v bits =
+      if enabled then weight else 0 := by
     rw [Clock.tensor_eq_issuedBucket advice cover cmp control alu p start BucketTerminal.haltOne
       v hv bits, Clock.weightedBucket_eq_checks]
     simp only [enabled, route, localOK, weight, ite_and]
@@ -165,7 +163,6 @@ theorem exec_with {h low t r k w m base : ℕ} (dispatch : Chronological.Fetch.B
   have hWB : weight ≤ 1 := hcv.symm.le.trans hcb
   have hyBound : y.regs verdict ≤ 1 := hbit
   refine ⟨y, hy, hm.trans hInitA, hyBound, ?_⟩
-  change y.regs verdict = tensor
   rw [hTensor]
   split_ifs with he
   · have := ht.trans (and_iff_right he)
