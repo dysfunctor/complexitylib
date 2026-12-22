@@ -504,7 +504,6 @@ private theorem Returns.candidates {par : ArgPrevPar}
   | nil =>
     intro acc val rem ks
     dsimp only [argPrevList, List.length_nil]
-    rw [prevResult_max_miss_right]
     cases h : acc.max val with
     | hit j | unknown =>
       refine ⟨le_rfl, 1, by omega, ?_⟩
@@ -1395,7 +1394,6 @@ private theorem argStateOk.ret_step {val : PrevResult} {rem : ℕ} {ks : List Ar
       cases v with
       | hit j =>
         refine (Nat.size_add_le_max off j).trans ?_
-        rw [Nat.mul_succ, ← Nat.add_assoc]
         exact Nat.succ_le_succ (max_le hoff (Nat.le_succ_of_le hv))
       | miss | unknown => trivial
     have resume {v : PrevResult} {off : ℕ} {retry : ArgPrevState}
@@ -1776,7 +1774,6 @@ private theorem argStateOk.balCall_step {balNode fuel balFuel rem lo len w k : �
                 · have hu := (size_sub_le w (n + sL + sR)).trans hwSz
                   have hw' : (oL + oR + (w - (n + sL + sR))).size ≤ B + 2 * (s + 1) := by
                     refine (Nat.size_add_le_max _ _).trans ?_
-                    rw [Nat.mul_succ, ← Nat.add_assoc]
                     exact Nat.succ_le_succ (max_le (sum hoLSz hoRSz) (Nat.le_succ_of_le hu))
                   exact ⟨hfU, remBound, hopU, hw', (size_sub_le k _).trans hk, stack.push haLRSz⟩
               · split
