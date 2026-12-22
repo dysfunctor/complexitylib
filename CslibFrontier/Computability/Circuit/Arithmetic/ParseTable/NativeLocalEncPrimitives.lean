@@ -503,8 +503,7 @@ private theorem writer_exec (indirect : Bool) {w : ℕ} (arrBase dst0 : ℕ) (xs
               rw [hLen]
               apply memBits_pair <;> simp [← Nat.add_assoc]),
           fun a h => by
-            have hFrame := frame a (by omega)
-            wram_simp [hFrame]⟩)
+            wram_simp [frame a (by omega)]⟩)
       xs arrBase dst0 _ hArr hDst hRem rfl ⟨rfl, rfl⟩ hVals hFitVals hFitArr
       (hFitDst.of_le (by rw [len_quad_flatMap]; omega))
       (by intro h; rw [len_quad_flatMap]; specialize hDisj h; omega))

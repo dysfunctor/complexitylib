@@ -225,9 +225,8 @@ theorem relayLeadC_polyTime {c : γ → BucketConsts} {cursor : γ → ℕ}
       (encList encNat) :=
     ComputableInPolyTime.ofFn fun j => BucketExpr.eval_polyTime hb (relayHeadE j)
   have hw := eBucketConsts_w_polyTime hc
-  have ht := BucketExpr.eval_polyTime hb relayTicksE
   exact bitsAppend (bitsAppend ((bitsFrame encUnary).comp (by polytime))
-    ((bitsFrame encNat).comp ht))
+    ((bitsFrame encNat).comp (BucketExpr.eval_polyTime hb relayTicksE)))
     ((of_eq (f := encList encNat) (encOut := encBits) fun _ => rfl).comp hhead)
 
 /-- The lane `laneBase ⊕ shift` read in binary is polynomial-time on computed raw words. -/

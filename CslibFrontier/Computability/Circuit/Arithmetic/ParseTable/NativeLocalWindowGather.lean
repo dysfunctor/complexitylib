@@ -532,9 +532,7 @@ private theorem lsb_bits_tail (r : ℕ) (s : BitString (r + 1)) :
     (BitString.equivFin (r + 1) s).val / 2 =
       (BitString.equivFin r (fun i : Fin r => s i.succ)).val := by
   have h1 := BitString.lsbValue_ofFn s
-  rw [List.ofFn_succ, BitString.lsbValue] at h1
-  have htail := BitString.lsbValue_ofFn (fun i : Fin r => s i.succ)
-  rw [htail] at h1
+  rw [List.ofFn_succ, BitString.lsbValue, BitString.lsbValue_ofFn] at h1
   have hval : (BitString.equivFin (r + 1) s).val =
       (s 0).toNat + 2 * (BitString.equivFin r (fun i : Fin r => s i.succ)).val := h1.symm
   cases hs0 : s 0 <;> simp [hs0] at hval ⊢ <;> omega
