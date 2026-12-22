@@ -1413,16 +1413,14 @@ private theorem predRunWith_hit_lt
                 · dsimp only [predFramesHitOk]
                   exact predFramesHitOk_mono (by omega) h
                 · exact ⟨le_rfl, predFramesHitOk_mono (by omega) h⟩
-              cases node with
+              cases node with dsimp only
               | wire | subst | pi | balanced | propagate => exact empty
               | leaf | gen => exact lookup _ _
               | append _ c d =>
-                dsimp only
                 split
                 · exact h
                 · exact push c (by omega)
               | parallel n _ a bNode =>
-                dsimp only
                 split
                 · exact predFramesHitOk_mono (Nat.min_le_left _ _) h
                 · split
@@ -1430,7 +1428,6 @@ private theorem predRunWith_hit_lt
                     exact predFramesHitOk_mono (by omega) h
                   · exact ⟨le_rfl, predFramesHitOk_mono (by omega) h⟩
               | comp n d c =>
-                dsimp only
                 split
                 · exact predFramesHitOk_mono (Nat.min_le_left _ _) h
                 · have tail := push c (by omega)
@@ -1438,7 +1435,6 @@ private theorem predRunWith_hit_lt
                   · split <;> exact predFramesHitOk_mono (Nat.zero_le _) tail
                   · exact tail
               | replicate n m c =>
-                dsimp only
                 iterate 3
                   split
                   · exact empty
@@ -1576,13 +1572,12 @@ private theorem predMachineStep_ok
             · have := hAritySz c
               exact ⟨by omega, by omega, hc, by omega, hstOk', by omega, by omega, by omega,
                 by omega⟩
-          cases node with
+          cases node with dsimp only at hfields
           | wire _ _ _ | subst _ _ _ | pi _ _ _ | balanced _ _ _ _ _ | propagate _ =>
             exact ⟨trivial, by omega, hfrs'⟩
           | leaf | gen =>
             exact lookup _ _
           | append n c d =>
-            dsimp only at hfields
             have hcU : c ≤ U := by omega
             have hdU : d ≤ U := by omega
             dsimp only
@@ -1592,7 +1587,6 @@ private theorem predMachineStep_ok
             · exact ⟨by omega, hdU, by omega, hstOk', by omega, by omega, by omega,
                 (size_sub_le k _).trans (by omega), by simp; omega, push c hcU⟩
           | parallel n p a bNode =>
-            dsimp only at hfields
             have hnSz : n.size ≤ B := by omega
             have haU : a ≤ U := by omega
             have hbU : bNode ≤ U := by omega
@@ -1612,7 +1606,6 @@ private theorem predMachineStep_ok
                 · exact ⟨by omega, by omega, haU, by omega, hstOk', by omega, by omega,
                     (size_min_le_left hi n).trans (by omega), by omega⟩
           | comp n d c =>
-            dsimp only at hfields
             have hnSz : n.size ≤ B := by omega
             have hdU : d ≤ U := by omega
             have hcU : c ≤ U := by omega
@@ -1631,7 +1624,6 @@ private theorem predMachineStep_ok
                 · exact List.forall_mem_cons.mpr ⟨⟨hcU, by omega⟩, hstOk'⟩
                 · exact push c hcU
           | replicate n m c =>
-            dsimp only at hfields
             have hcU : c ≤ U := by omega
             have hAcSz := hAritySz c
             dsimp only

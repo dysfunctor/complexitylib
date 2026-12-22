@@ -1483,7 +1483,7 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
         | none => exact miss
         | some node =>
           have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hx)
-          cases node with
+          cases node with dsimp only at hfields
           | wire _ _ _ | subst _ _ _ => exact miss
           | leaf _ _ | gen _ _ _ =>
             exact ⟨ResultBound.lookup hk, remBound, stack.next⟩
@@ -1492,7 +1492,6 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
             rw [← listPrevIdx_dagPropagateCode]
             exact ⟨ResultBound.lookup hk, remBound, stack.next⟩
           | append n c d =>
-            dsimp only at hfields
             have hc : c ≤ U := by omega
             have hd : d ≤ U := by omega
             dsimp only
@@ -1504,7 +1503,6 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
                 stack.push ⟨fuelBound, hc, hw,
                   (Nat.size_le_size (Nat.le_of_not_ge hfallback)).trans hk⟩⟩
           | parallel n p a b =>
-            dsimp only at hfields
             have ha : a ≤ U := by omega
             have hb : b ≤ U := by omega
             dsimp only
@@ -1515,7 +1513,6 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
             · exact shifted hb ((size_sub_le _ _).trans ((size_sub_le w _).trans hw))
                 le_rfl hright
           | replicate n m c =>
-            dsimp only at hfields
             have hc : c ≤ U := by omega
             dsimp only
             split_ifs with _ _ _ hlim _ hgate <;> try exact miss
@@ -1544,7 +1541,6 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
                 · cases hv
                 · exact (Nat.size_le_size (below hv).le).trans hk
           | comp n d c =>
-            dsimp only at hfields
             have hdU : d ≤ U := by omega
             have hcU : c ≤ U := by omega
             have hocSz := size_dagCache_outputCount_le K c
@@ -1597,7 +1593,6 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
                         fun o ho => hallSz o (List.mem_cons_of_mem _ ho)⟩⟩
                   · exact unknown
           | balanced n op unit m fam =>
-            dsimp only at hfields
             have hunitU : unit ≤ U := by omega
             dsimp only
             split
