@@ -96,16 +96,14 @@ theorem charged_exec_retained :
   have rows := schedule_of_frame T schedule (mem' := packed.mem) (fun a _ hi =>
     frame a (.inl (hi.trans_le rowsEnd)) (.inl (by omega)))
   have read := read_stored T v e r shapes depth n c raw packed.mem candidate gs rs
-  have capacity : Fits w (base + rowSize T i t * depth) := room.of_le (by omega)
   have small := pack_bounded mem fit (room.of_le (show cfg + 28 * depth ≤ _ by omega)) two
   obtain ⟨result, check, flag, kept, retained⟩ :=
     iteration_exec_retained T v e machine decision c shapes w low raw base packed.mem rows source
-      (unpack.bounded small).2 capacity
+      (unpack.bounded small).2 (room.of_le (by omega))
   obtain ⟨z, run, readReg, sameMem⟩ :=
     NativeOrdered.followedBy_exec_right (regs := regs) unpack check
   rw [read] at flag retained
-  refine ⟨z, run, (readReg _).trans flag, ?_, sameMem.symm ▸ retained⟩
-  intro a ha h
-  exact (congrFun sameMem a).trans ((kept a ha).trans (outside a h))
+  exact ⟨z, run, (readReg _).trans flag, fun a ha h =>
+    (congrFun sameMem a).trans ((kept a ha).trans (outside a h)), sameMem.symm ▸ retained⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block
