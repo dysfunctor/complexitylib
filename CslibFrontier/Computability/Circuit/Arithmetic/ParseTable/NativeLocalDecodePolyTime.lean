@@ -409,11 +409,10 @@ private theorem small_stage {α : Type} (enc : α ↪ List Bool)
       { hidden, fields := fields.map (fieldSrc fields), maps := maps.map resolve,
         oldOut := oldOut.map (fieldSrc fields) } := by
   intro bits
-  have parts : hidden ≤ bits.length ∧ (eFieldPieces fields).length ≤ bits.length ∧
+  obtain ⟨hH, hF, hM, hO⟩ : hidden ≤ bits.length ∧ (eFieldPieces fields).length ≤ bits.length ∧
       (encList enc maps).length ≤ bits.length ∧ (eFieldPieces oldOut).length ≤ bits.length := by
     simp only [bits, length_encProd, encUnary_apply, List.length_replicate]
     omega
-  obtain ⟨hH, hF, hM, hO⟩ := parts
   refine ⟨hH,
     by simpa using (length_le_length_encList (encList ePiece) fields).trans hF,
     by simpa using (length_le_length_encList (encList ePiece) oldOut).trans hO,

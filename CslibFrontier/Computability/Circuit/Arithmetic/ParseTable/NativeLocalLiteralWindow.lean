@@ -74,8 +74,7 @@ theorem retainedBucketLiterals_literalAdvice {h low t w m : ℕ} (hm : m ≤ 2 ^
   let count := LiteralSlices.count pad m base (2 ^ low)
   let slice := Clock.bucketAdvice h low t advice ℓ
   have len : slice.length = count := by
-    have := Clock.bucketAdvice_length h low t advice ℓ
-    simpa only [hlen] using this
+    simpa only [hlen] using Clock.bucketAdvice_length h low t advice ℓ
   have endLe : first + count ≤ m := LiteralSlices.end_le ..
   unfold retainedBucketLiterals RegisterTrace.Jobs.WordEmitter.payload
   congr 1
