@@ -14,6 +14,7 @@ import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChro
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedRefresh
 import CslibFrontier.Foundations.Data.List.SortedAssoc
+import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
 /-!
 # Hidden input and copy counts for the local compressor
@@ -78,9 +79,8 @@ private theorem evalOps_hidden_sum_le (regs : List ℕ) (ops : List TOp) (H : �
       have htop := top st
       cases op <;>
         simp only [TOp.step, List.map_cons, List.sum_cons, LocalRecipe.identity, LocalRecipe.rekey]
-      case' shrink key tbl => have := lookup StageData.recipe (keyOfRegs regs key) (tbl := tbl) hop
-      case' refresh key tbl =>
-        have := lookup CopyStageData.recipe (keyOfRegs regs key) (tbl := tbl) hop
+      case' shrink key tbl | refresh key tbl =>
+        have := lookup _ (keyOfRegs regs key) (tbl := tbl) hop
       case' append lower route =>
         have hcomp := LocalRecipe.compose_hidden_le (st.headD .empty)
           (st.tail.take lower).reverse route
@@ -157,30 +157,13 @@ theorem selected_recipe_hidden_le {K D : Type} [Field K] [ScalarIndex K] [Fintyp
     ((decodedSelection v fixed i).extract (laneOrders canonicalOrders) x
         (decodedBank v fixed i x)).recipe.hidden ≤ localPadded T depth W0 := by
   let c := compileCeiling T depth W0 W0
-  let r₀ := ⌈(c : ℝ) ^ (1 / 10 : ℝ)⌉₊
-  have hc_rpow : ((c : ℝ) ^ (1 / 10 : ℝ)) ^ (10 : ℕ) = (c : ℝ) := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg c)]
-    norm_num
-  have hc_le : c ≤ r₀ ^ 10 := by
-    have hpow := pow_le_pow_left₀ (by positivity) (Nat.le_ceil ((c : ℝ) ^ (1 / 10 : ℝ))) 10
-    rw [hc_rpow] at hpow
-    exact_mod_cast hpow
-  have hr₀_le : r₀ ^ 10 ≤ 1024 * (c + 1) := by
-    have hmax10 : (max ((c : ℝ) ^ (1 / 10 : ℝ)) 1) ^ (10 : ℕ) ≤ (c : ℝ) + 1 := by
-      rcases le_total ((c : ℝ) ^ (1 / 10 : ℝ)) 1 with hle | hle
-      · rw [max_eq_right hle, one_pow]
-        linarith [Nat.cast_nonneg (α := ℝ) c]
-      · rw [max_eq_left hle, hc_rpow]
-        linarith
-    have hr1 : (r₀ : ℝ) ≤ 2 * max ((c : ℝ) ^ (1 / 10 : ℝ)) 1 := by
-      linarith [(Nat.ceil_lt_add_one (a := (c : ℝ) ^ (1 / 10 : ℝ)) (by positivity)).le,
-        le_max_left ((c : ℝ) ^ (1 / 10 : ℝ)) 1, le_max_right ((c : ℝ) ^ (1 / 10 : ℝ)) 1]
-    have hpow : (r₀ : ℝ) ^ (10 : ℕ) ≤ 1024 * ((c : ℝ) + 1) :=
-      (pow_le_pow_left₀ (Nat.cast_nonneg r₀) hr1 10).trans <| by
-        rw [mul_pow, show (2 : ℝ) ^ (10 : ℕ) = 1024 by norm_num]
-        exact mul_le_mul_of_nonneg_left hmax10 (by positivity)
-    exact_mod_cast hpow
-  rw [← decodeCompactRecipe_orbitCompactHead v e fixed bound hd hN hW hc_le
+  obtain ⟨q, hq, hc_lt⟩ : ∃ q, q ^ 10 ≤ c ∧ c < (q + 1) ^ 10 :=
+    ⟨_, Nat.pow_nthRoot_le (.inl (by decide)), Nat.lt_pow_nthRoot_add_one (by decide) c⟩
+  have hr₀_le : (q + 1) ^ 10 ≤ 1024 * (c + 1) := by
+    have := add_pow_le (Nat.zero_le q) (Nat.zero_le 1) 10
+    norm_num at this
+    omega
+  rw [← decodeCompactRecipe_orbitCompactHead v e fixed bound hd hN hW hc_lt.le
     (((chargedDecoder v e dec bound).correct i _).mpr rfl) x (decodedBank v fixed i x)]
   exact (hidden_decodeCompactRecipe_le ..).trans
     (Nat.mul_le_mul (ops_length_orbitCompactHead_le v e fixed W0 (paths i).layouts x.1) hr₀_le)
