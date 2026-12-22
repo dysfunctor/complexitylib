@@ -704,21 +704,18 @@ private theorem size_getD_zero_le (l : List ℕ) (j : ℕ) :
 
 /-- Each node size fits in the encoding of the whole cache, even at a missing index. -/
 theorem size_dagCache_size_le (K : DagCache) (j : ℕ) :
-    (K.size j).size ≤ (eDagCache K).length := by
-  refine (size_getD_zero_le K.sizes j).trans ?_
-  enc_len [eDagCache_apply]
+    (K.size j).size ≤ (eDagCache K).length :=
+  (size_getD_zero_le K.sizes j).trans (by enc_len [eDagCache_apply])
 
 /-- Each output count fits in the encoding of the whole cache. -/
 theorem size_dagCache_outputCount_le (K : DagCache) (j : ℕ) :
-    (K.outputCount j).size ≤ (eDagCache K).length := by
-  refine (size_getD_zero_le K.outputs j).trans ?_
-  enc_len [eDagCache_apply]
+    (K.outputCount j).size ≤ (eDagCache K).length :=
+  (size_getD_zero_le K.outputs j).trans (by enc_len [eDagCache_apply])
 
 /-- Each arity fits in the encoding of the whole cache. -/
 theorem size_dagCache_arity_le (K : DagCache) (j : ℕ) :
-    (K.arity j).size ≤ (eDagCache K).length := by
-  refine (size_getD_zero_le K.arities j).trans ?_
-  enc_len [eDagCache_apply]
+    (K.arity j).size ≤ (eDagCache K).length :=
+  (size_getD_zero_le K.arities j).trans (by enc_len [eDagCache_apply])
 
 private theorem balArgRun_size_le (fam : AugFamily) (sop aop : ℕ) :
     ∀ fuel lo len i gOff,
@@ -2370,6 +2367,11 @@ private theorem balGateRun_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
     set sR := dagBalSize sop fam (lo + h) (len - h)
     have hsEq : sL + sR + sop = dagBalSize sop fam lo len :=
       dagBalSize_halves sop fam lo hlen2
+    -- A child's source check carries over, since a split interval has length at least two.
+    have keep {m : ℕ} : ∀ source : (ℕ × ℕ) ⊕ ℕ, source.elim (fun p => p.1 < k) (fun _ => 1 < m) →
+        source.elim (fun p => p.1 < k) (fun _ => 1 < len)
+      | .inl _, valid => valid
+      | .inr _, _ => hlen2
     -- Both children can afford the extra step used to shift the right child.
     have grow (source : (ℕ × ℕ) ⊕ ℕ) (m : ℕ) :
         balGateCost (dagOutSteps D op) bf' m source + 1 ≤
@@ -2392,10 +2394,7 @@ private theorem balGateRun_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
           simp only [balGateRun, Function.iterate_succ_apply, Function.comp_apply, balGateStep,
             h1, hgt, hgL, ↓reduceIte, h, sL, sR]]
         obtain ⟨valid, label, eq, run⟩ := ih lo h (by omega) (by omega) hhalves.1 g ks
-        refine ⟨by
-            cases hsrc : (balGateRun n sop fam f balNode bf' lo h g ks).1 with
-            | inl _ => simpa [hsrc] using valid
-            | inr _ => exact hlen2, label, eq, fun w hw => ?_⟩
+        refine ⟨keep _ valid, label, eq, fun w hw => ?_⟩
         obtain ⟨s, hs, finish, bound⟩ := run w hw
         exact ⟨s, hs.trans ((Nat.le_succ _).trans (grow _ h)), finish, by omega⟩
       · rw [ite_eq_right hgL, show balGateRun n sop fam f balNode (bf' + 1) lo len g ks =
@@ -2404,12 +2403,7 @@ private theorem balGateRun_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
             h1, hgt, hgL, ↓reduceIte, h, sL, sR]]
         obtain ⟨valid, label, eq, run⟩ := ih (lo + h) (len - h) (by omega) (by omega) hhalves.2
           (g - sL) (.shift n sL :: ks)
-        refine ⟨by
-            cases hsrc : (balGateRun n sop fam f balNode bf' (lo + h) (len - h) (g - sL)
-                (.shift n sL :: ks)).1 with
-            | inl _ => simpa [hsrc] using valid
-            | inr _ => exact hlen2,
-          fun w => Circuit.shiftCodeWire n sL (label w), ?_, fun w hw => ?_⟩
+        refine ⟨keep _ valid, fun w => Circuit.shiftCodeWire n sL (label w), ?_, fun w hw => ?_⟩
         · rw [eq, Option.map_map]
           congr 1
           exact dagRelabel_comp _ _
