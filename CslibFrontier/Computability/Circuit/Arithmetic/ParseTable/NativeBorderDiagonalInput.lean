@@ -222,7 +222,6 @@ theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (
   have hBudget : PolynomiallyBounded budget :=
     polynomiallyBounded_diagonalVerifierBudget program.length hExtra
   have hSpace : PolynomiallyBounded space := by
-    unfold space
     fun_prop
   filter_upwards [eventually_border_resource_le hσ hσρ
     (polynomiallyBounded_border_wordWidth hρ) hSpace 10,

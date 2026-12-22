@@ -38,7 +38,6 @@ theorem rootTime_le (h j : ℕ) (pos : 0 < h) :
   have graph := (graphTime_le h j pos).trans (Nat.mul_le_mul_right (nextGraphTime 1 j) le)
   have two : 2 ≤ (h * 2 ^ h) * 2 := by
     simpa using Nat.mul_le_mul_right 2 (pos.trans_le le)
-  unfold rootTime
   calc
     _ ≤ (26 * (h * 2 ^ j * 2 ^ h) + ((h * 2 ^ h) * 2)) +
         (h * 2 ^ h) * nextGraphTime 1 j := Nat.add_le_add (Nat.add_le_add_left two _) graph

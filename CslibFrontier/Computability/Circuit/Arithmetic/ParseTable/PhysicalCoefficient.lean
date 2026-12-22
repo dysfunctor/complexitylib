@@ -39,7 +39,6 @@ def operandBound : ℕ :=
 private theorem operands_fit {w : ℕ} (hw : Fits w operandBound) (pc : ℕ) :
     let f := fields (program.map Jobs.Instruction.native)[pc]?
     Fits w f.first ∧ Fits w f.second ∧ Fits w f.third := by
-  dsimp only
   cases hi : (program.map Jobs.Instruction.native)[pc]? with
   | none => simp [fields, Fits]
   | some i =>

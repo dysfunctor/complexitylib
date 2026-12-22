@@ -101,7 +101,6 @@ theorem diagonal_query_eq {P_loc : Desc} {C e budget hdrBound c_loc d_loc : ℕ}
     P.cmp P.family P.alu
   have hw : ∀ a, N.width a = paddedButterflyWidth X.Wd a := by
     intro a
-    unfold N
     rw [freeCoefficientClock_width]
     rfl
   obtain ⟨expansion⟩ := hexp X.hhigh N hw

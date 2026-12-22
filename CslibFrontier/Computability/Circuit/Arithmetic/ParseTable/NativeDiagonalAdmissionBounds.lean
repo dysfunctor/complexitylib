@@ -1003,7 +1003,6 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
   -- Take the maximum over the two possible row types before composing their bounds.
   let gScale (p : ShiftIn) := vs p + (s p).address + rowSize T i t * d p + d p
   have hGScale : LinBig B S gScale := by
-    dsimp only [gScale]
     lin_arith
   have hRows : LinBig B S (fun p => writerCapacity T i t (s p)) := by
     obtain ⟨Cf, ef, hf⟩ := rowBound_linBig T i t false

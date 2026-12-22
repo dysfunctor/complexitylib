@@ -85,7 +85,6 @@ theorem relayBudget_of_border {n R h low t k w recordCap fieldGain : ℕ}
   have clock : ticks ≤ n ^ 2 := by
     have budget := profile.ticks
     change 3878 + 3000 * (117 * port) ≤ n ^ 2 at budget
-    dsimp only [ticks]
     omega
   have wordWidth : W + 1 ≤ n := profile.wordWidth
   have argc := length_encList_le_of_inputFits input

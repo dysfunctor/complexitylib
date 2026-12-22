@@ -172,7 +172,6 @@ theorem diagonal_freeDiagram_fits {n R links free sz wc U high low : ℕ}
   intro L hL m ν
   have hq : ∀ a, Fits wc (ν a) := by
     intro a
-    dsimp only [ν]
     rw [codedExponent_apply]
     exact hspace.of_le ((Nat.le_of_lt_succ (m a).isLt).trans (by omega))
   refine ⟨hq, freeDiagramInput_fits wc _ F ν (hspace.of_le (by omega))

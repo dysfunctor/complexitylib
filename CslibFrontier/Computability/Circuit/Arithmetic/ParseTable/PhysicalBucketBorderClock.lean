@@ -43,7 +43,6 @@ theorem programRawFrame_length_le {h low r k w t : ℕ} (head : Fin 1936 → ℕ
       inputBase + 6 * inputPortSize h low r k w + 4 * p.length := by
   intro slice frame
   have hSlice : slice.length ≤ 2 ^ low := by
-    change (Clock.bucketAdvice h low t advice v.2).length ≤ _
     rw [Clock.bucketAdvice_length]
     exact LiteralSlices.count_le ..
   let W := Clock.tickWidth r k w + Clock.memoryWidth h low w
@@ -142,7 +141,6 @@ theorem arithmetic_budget_fits_privateWidth (w : ℕ) :
     _ < 2 ^ 16 * (z * z) := Nat.mul_lt_mul_of_pos_right (by decide) hOne
     _ = 2 ^ (2 * w + 16) := by
       rw [show 2 * w + 16 = w + w + 16 by omega, Nat.pow_add, Nat.pow_add]
-      dsimp only [z]
       ring
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.NativeWeightedBucket

@@ -105,7 +105,6 @@ theorem exists_diagonal_scales
     budget M + desc M + columnParameterBudget M + M + T.degree +
       1000 * (C_adm + 1) * 5 ^ e_adm * (M + 1) ^ (e_adm + 6)
   have hPolyM : PolynomiallyBounded polyMaster := by
-    unfold polyMaster
     fun_prop
   have hMasterR := eventually_border_resource_le hσ0 hσρ
     (polynomiallyBounded_border_wordWidth hρ1) hPolyM 1

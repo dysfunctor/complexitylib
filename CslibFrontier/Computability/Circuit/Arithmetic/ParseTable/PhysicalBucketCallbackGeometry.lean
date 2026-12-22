@@ -28,7 +28,6 @@ variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {B : BlockTables K D
 
 /-- A valid block with at least one expander slot accommodates both initial butterfly ports. -/
 theorem butterfly_input_degree [Nonempty D] (valid : B.Valid) : 2 ≤ B.degree := by
-  change 2 ≤ 2 ^ B.degrees.headD B.port
   have card : 0 < Fintype.card D := Fintype.card_pos
   exact (show 2 ≤ 1 + Fintype.card D by omega).trans valid.slotsFit
 

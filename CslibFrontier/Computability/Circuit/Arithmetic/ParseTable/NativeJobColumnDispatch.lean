@@ -117,9 +117,7 @@ private theorem dispatch_on_invalid {q w T : ℕ}
   have hs : stepRand w (Jobs.erase (dispatchAfter front tail))
       (.running ⟨entryAt q front.length + tail.length, x⟩) = pure (.halted 0 x) := by
     rw [stepRand_halt (s := ⟨entryAt q front.length + tail.length, x⟩) hj]
-    change pure (RandCfg.halted (x.regs (accept q)) x) = _
     rw [hOut]
-  change nativeJobs w (dispatchAfter front tail) ((T + 1) + 1) _ = _
   rw [nativeJobs_native_pure hi hb, nativeJobs_native_pure hh hs, nativeJobs_halted_empty]
 
 section Count

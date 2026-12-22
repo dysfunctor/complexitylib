@@ -149,7 +149,6 @@ theorem exists_augmented_reservation_below {b limit : ℝ} (hb : 0 < b) (hb' : b
   have hcharge : p * n ≤ (t + budget M + 1) * cost W + 49 * n := by
     apply v.trans
     apply Nat.add_le_add_right
-    unfold cost
     rw [← Nat.mul_assoc]
     apply Nat.mul_le_mul_right
     have hm := Nat.le_mul_of_pos_right (budget M) (show 0 < 34 * W + 114 by omega)

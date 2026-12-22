@@ -50,7 +50,6 @@ theorem diagonal_output
   have hlen : ∀ src, (adv src).length = X.layout.adviceLen := by
     intro src
     rw [halen]
-    change (description ready.store param src).length = X.layout.adviceLen
     simp only [description, List.length_append, List.length_ofFn, ready.store_length,
       DiagonalLayout.adviceLen]
   refine ⟨adv, fun src => X.queryWeight P_loc (adv src), haddr, ?_⟩

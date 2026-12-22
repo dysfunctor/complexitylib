@@ -132,7 +132,6 @@ private theorem add_unused_windows {wc h n adviceLen qSpan total : ℕ} (hh : 2 
     omega
   have h3 := Nat.mul_le_mul h1 h2
   have h4 := Nat.le_mul_of_pos_left (2 ^ h) (show 0 < h by omega)
-  unfold diagonalWindowBudget
   refine (Nat.add_le_add ht h3).trans ?_
   rw [mul_comm (h * 2 ^ h), ← mul_add]
   exact Nat.mul_le_mul_left _ (by omega)

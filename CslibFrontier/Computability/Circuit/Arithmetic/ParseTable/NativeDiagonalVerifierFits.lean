@@ -60,7 +60,6 @@ theorem diagonal_verifier_fits {C e hdrBound c_loc d_loc budget : ℕ}
     dsimp only [inp, DiagonalInstance.input, diagonalStaticInput]
     exact run.initWords
   have hstage : ∀ p ∈ inp.stages, Fits X.wc p.1 ∧ Fits X.wc p.2 := by
-    dsimp only [inp, DiagonalInstance.input, diagonalStaticInput]
     exact run.stageWords
   have hrawEnd : Fits X.wc (inp.topPtr + (packStaticRegion inp).rawWords.length) := by
     have h := ((Nat.add_le_add_left hlen X.layout.topPtr).trans

@@ -69,8 +69,6 @@ theorem contiguousAdvice_memory (v start : ℕ) (input : List ℕ)
   have hRows : List.ofFn emit =
       (List.ofFn (id : Fin input.length → Fin input.length)).map emit := by simp
   rw [hRows, List.foldl_map]
-  change (List.ofFn (id : Fin input.length → Fin input.length)).foldl
-    (fun m j => Function.update m (address j) (value j)) (fun _ => 0) = _
   refine (Cslib.ForMathlib.Function.foldl_update_eq_extend hi value (s := List.ofFn id)
     (fun j => List.mem_ofFn.mpr ⟨j, rfl⟩) (fun _ => 0)).trans ?_
   funext i
@@ -110,7 +108,6 @@ theorem Stored.description_fits {r v h a H : ℕ} {ι : Type*} [Fintype ι] [Dec
     let f := fields D.program[i.val / 4]?
     obtain ⟨ha, hb, hc⟩ := fields_fit_of_maxOperand hOperands (i.val / 4)
     let j : Fin 4 := ⟨i.val % 4, Nat.mod_lt _ (by decide)⟩
-    change Fits v (fieldWord f j)
     have ho : Fits v f.opcode :=
       (fields_opcode_lt _).trans_le (Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) hSmall)
     have hWord (k : Fin 4) : Fits v (fieldWord f k) := by

@@ -76,7 +76,6 @@ private theorem sum_segments {outB deg r qDir Rc n overhead windows : ℕ}
       ∀ s ∈ segs, s.bits.length ≤ n.sqrt := by
   intro J arena segs
   have hb : (segs.map fun s => s.bits.length).sum ≤ arena := by
-    dsimp only [segs]
     rw [List.map_ofFn, List.sum_ofFn]
     refine (Finset.sum_le_sum (fun i _ => (hs i).2)).trans ?_
     rw [Finset.sum_add_distrib, Finset.sum_add_distrib, ← Finset.mul_sum,
