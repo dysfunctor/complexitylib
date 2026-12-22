@@ -169,11 +169,10 @@ private theorem listPrevIdx_eq_of_common_hits {xs ys outs₁ outs₂ : List ℕ}
       · simpa [hy'] using hy : w = w₀ ∨ w = w₀ + 1) with rfl | rfl
     · simpa using hit j hj h false
     · simpa using hit j hj h true
-  refine ⟨fun ⟨j, haj, hj, hw⟩ => ?_, fun ⟨j, haj, hj, hw⟩ => ?_⟩
-  · obtain ⟨i, hji, hi, _, hy⟩ := common j hj (.inl hw)
-    exact ⟨i, haj.trans hji, hi, hy⟩
-  · obtain ⟨i, hji, hi, hx, _⟩ := common j hj (.inr hw)
-    exact ⟨i, haj.trans hji, hi, hx⟩
+  exact ⟨fun ⟨j, haj, hj, hw⟩ => (common j hj (.inl hw)).imp fun _ ⟨hji, hi, _, hy⟩ =>
+      ⟨haj.trans hji, hi, hy⟩,
+    fun ⟨j, haj, hj, hw⟩ => (common j hj (.inr hw)).imp fun _ ⟨hji, hi, hx, _⟩ =>
+      ⟨haj.trans hji, hi, hx⟩⟩
 
 private theorem table_eq_of_subst_diff {α : Type} {D₁ D₂ : AugDag}
     (step : AugNode → (ℕ → α) → α) (junk : α)
@@ -445,14 +444,7 @@ private theorem buildSortTraceAux_one_code_eq {D : AugDag} (hD : D.ChildrenEarli
       simp only [DagNode.eval, Nat.one_mul]
       congr 1
       conv_rhs => rw [← List.map_id (List.range (r + r))]
-      refine List.map_congr_left fun j hj => ?_
-      have hj' := List.mem_range.mp hj
-      change (DagSort.gatherExpr 1 r).eval j = j
-      simp only [DagSort.gatherExpr, WireExpr.eval_cond, Nat.mod_eq_of_lt hj']
-      split_ifs <;> simp [WireExpr.eval_digits, WireExpr.eval_affine, Nat.div_eq_of_lt hj',
-        Nat.mod_eq_of_lt hj', Nat.div_eq_of_lt (show j - r < r + r by omega),
-        Nat.mod_eq_of_lt (show j - r < r + r by omega)]
-      omega
+      exact List.map_congr_left fun j hj => eval_gatherExpr_one (List.mem_range.mp hj)
     rw [code_comp_wire_fst hD h5x h4x, hD.code_eq h3x, DagNode.eval, hgat, Boolean.compCode,
       Circuit.compCode, List.nil_append, hD.code_eq h2x]
     simp [DagNode.eval, Circuit.replicateCode, List.range_one, replicateId,
@@ -694,12 +686,10 @@ private theorem buildSortTraceAux_chains {D : AugDag} {r cmpT cmpF d : ℕ} {st 
     s7 hs hHs hIn7 s8 sT' hS1 hIn8 s9 sF' hS2 hIn hres
   rw [hres, hPrev]
   dsimp only
-  have hHs' : (s6.buildHalves sts sts n r sT sF).1.InDag D := by rwa [hHs]
-  dsimp only [DagState.buildHalves] at hHs'
-  peel_pushes hHs' => [hxParH, hxW2, hxHs]
-  have hHs2 : (s6.buildHalves sts sts n r sT sF).2 = hs := congrArg Prod.snd hHs
-  dsimp only [DagState.buildHalves] at hHs2
-  rw [hHs2] at hxHs
+  obtain ⟨rfl, hhs⟩ := Prod.ext_iff.mp hHs
+  dsimp only [DagState.buildHalves] at hIn7 hhs
+  peel_pushes hIn7 => [hxParH, hxW2, hxHs]
+  rw [hhs] at hxHs
   have mkStep : ∀ (sx sy : DagState) (mX sX : ℕ),
       sx.buildChain ((n + n) * r) (sts + sts) (BitonicSort.mergeTraceSize (d + 2))
         (n + n) (n + n) r hs mX = (sy, sX) → sy.InDag D →
@@ -709,7 +699,7 @@ private theorem buildSortTraceAux_chains {D : AugDag} {r cmpT cmpF d : ℕ} {st 
     dsimp only [DagState.buildChain] at hInY ⊢
     peel_pushes hInY => [hxIdn, hxPar, hxIn, hxW1, hxSX]
     exact ⟨_, _, _, _, _, _, _, _, hxSX, hxW1, hxIn, hxPar, hxIdn, hxHs, hxW2, hxParH⟩
-  exact ⟨hIn0, mkStep s7 s8 mT' sT' hS1 hIn8, mkStep s8 s9 mF' sF' hS2 hIn⟩
+  exact ⟨hIn0, mkStep _ s8 mT' sT' hS1 hIn8, mkStep s8 s9 mF' sF' hS2 hIn⟩
 
 /-- Every `buildSortTraceAux` at depth `d ≥ 1` satisfies `SortLeafSpec` and `AllGatesTrue`. -/
 theorem buildSortTraceAux_leafSpec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
@@ -1291,12 +1281,11 @@ private theorem augmentedDagSlice_decomp
             (fun Catc => Catc.code = Circuit.compCode inpA S.trace (S.subst expr))
             fun {sA} hvA => by
               dsimp only [DagState.buildAdviceTraceCheckSlice]
-              obtain ⟨e1, v1', hsub⟩ := DagState.push_with_extension <| pushSubst hvA
+              dag_push e1 v1' hsub := pushSubst hvA
               obtain ⟨e2, v2', htc', hlen2⟩ :=
                 DagState.buildTraceCheck_spec v1' (Nat.clog 2 (adviceLen + t)) (W + 1) W
-              obtain ⟨e3, v3', hatc'⟩ :=
-                DagState.push_with_extension (DagState.push_comp v2' (e2.has v1'.1 hsub) htc')
-              refine ⟨e1.trans (e2.trans e3), v3', ⟨_, hatc', ?_⟩, rfl,
+              dag_push e3 v3' hatc' := DagState.push_comp v2' (e2.has v1'.1 hsub) htc'
+              refine ⟨chain_ext [e1, e2, e3], v3', ⟨_, hatc', ?_⟩, rfl,
                 by rw [DagState.push_length, hlen2, DagState.push_length]; omega⟩
               rw [Circuit.code_comp, ← (DagState.toDag_realizes hsub 0).code,
                 (DagState.toDag_wf v1' 0).code_eq (DagState.push_getElem?_self _ _)]
@@ -2088,8 +2077,7 @@ theorem augmentedDag_terminalPort_eq_empty_slice
   have h1 := augmentedDagSlice_terminalPortWith_eq emit addr sel cmp family alu w n t p s.pc dst
     hr ht hfit advice.length 0 0 [] [] (advice.map (·.1.val)) (advice.map (·.2.val))
     (wireCount := L.wireCount) (wire := wire) hrem
-  dsimp only at h1
-  rw [augmentedDagSlice_full_eq] at h1
+  simp only [augmentedDagSlice_full_eq] at h1
   rw [h1]
   set D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
   have hV := augmentedDagSlice_valid emit addr sel cmp family alu w n t p s.pc dst hfit
@@ -2134,8 +2122,7 @@ theorem augmentedDag_pairWords_eq_slice
   have h1 := augmentedDagSlice_pairWordsWith_eq emit addr sel cmp family alu w n t p s.pc dst
     hr ht hfit advice.length (advice.map (·.1.val)) (advice.map (·.2.val))
     (inp := inp) (wireCount := L.wireCount) hk1 hk2 hrem
-  dsimp only at h1
-  rw [augmentedDagSlice_full_eq] at h1
+  simp only [augmentedDagSlice_full_eq] at h1
   rw [h1]
   set D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
   have hV := augmentedDagSlice_valid emit addr sel cmp family alu w n t p s.pc dst hfit

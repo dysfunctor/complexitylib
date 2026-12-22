@@ -840,6 +840,7 @@ theorem augmentedDagSlice_full_eq (s : Registers r)
 
 -- Track any specification of the memory-checked clock through the writer construction.
 -- Slices need only a circuit witness, while the full table fixes the circuit exactly.
+open scoped DagState in
 private theorem augmentedDagSlice_spec (pc : ℕ) (dst : Fin 23) (h : WriterFits r (w + 1) n t)
     (adviceLen base : ℕ) (addrsSlice valsSlice : List ℕ) :
     let W := w + 1
@@ -887,10 +888,8 @@ private theorem augmentedDagSlice_spec (pc : ℕ) (dst : Fin 23) (h : WriterFits
   have h4 := DagState.buildClockOutputs_spec (n := nReads) v3 (e3.has v2.1 horig) hwrit
   generalize writerEvent.1.buildClockOutputs _ _ nReads _ writerEvent.2 = outputs at h4 ⊢
   obtain ⟨_, v4, hclkOut, hlen4⟩ := h4
-  obtain ⟨e5, v5, hidOut⟩ := DagState.push_with_extension <|
-    DagState.push_id v4 ((o + (c + u * outputWidth W)) + nReads)
-  obtain ⟨e6, v6, hwIn⟩ := DagState.push_with_extension <|
-    DagState.push_wire v5
+  dag_push e5 v5 hidOut := DagState.push_id v4 ((o + (c + u * outputWidth W)) + nReads)
+  dag_push e6 v6 hwIn := DagState.push_wire v5
       (DagWires.writerInputsExpr (t * 3) o c u w (DagWires.writerSourceExpr r W t)) _
       (DagWires.eval_writerInputsExpr (writerSourceIndex r W t)
         (DagWires.eval_writerSourceExpr r W t))
@@ -900,12 +899,10 @@ private theorem augmentedDagSlice_spec (pc : ℕ) (dst : Fin 23) (h : WriterFits
     (writerReadAddress r W n t h) (writerBase r W t) (fun _ => rfl)
   generalize DagState.buildAugmentedWriterCheck (w := w) _ _ u nReads [] _ _ = check at h7 ⊢
   obtain ⟨e7, v7, hwChk, hlen7⟩ := h7
-  obtain ⟨e8, v8, hchk⟩ :=
-    DagState.push_with_extension (DagState.push_comp v7 (e7.has v6.1 hwIn) hwChk)
-  obtain ⟨e9, v9, happ⟩ := DagState.push_with_extension <|
-    DagState.push_append v8 ((e6.trans (e7.trans e8)).has v5.1 hidOut) hchk
+  dag_push e8 v8 hchk := DagState.push_comp v7 (e7.has v6.1 hwIn) hwChk
+  dag_push e9 v9 happ := DagState.push_append v8 ((chain_ext [e6, e7, e8]).has v5.1 hidOut) hchk
   obtain ⟨v10, hroot⟩ := DagState.push_comp v9
-    ((e5.trans (e6.trans (e7.trans (e8.trans e9)))).has v4.1 hclkOut) happ
+    ((chain_ext [e5, e6, e7, e8, e9]).has v4.1 hclkOut) happ
   refine ⟨⟨DagState.toDag_wf v10 _, DagState.toDag_wiresBounded v10 _, hroot.1, ?_⟩,
     Corig, hP, DagState.toDag_realizes hroot _⟩
   simp only [DagState.toDag, DagState.push_length, List.length_nil, Nat.zero_add,

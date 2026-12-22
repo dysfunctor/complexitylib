@@ -1461,6 +1461,14 @@ private theorem buildHalves_id_props {D : AugDag} (hD : D.ChildrenEarlier)
     simp [hr.ne']
   rw [D.outDesc_eq hD hK D.nodes.length _ h3lt u, hcode, List.getElem?_range (by omega)]
 
+/-- With a single comparator pair the gather wiring is the identity. -/
+theorem eval_gatherExpr_one {r u : ℕ} (hu : u < r + r) : (DagSort.gatherExpr 1 r).eval u = u := by
+  simp only [DagSort.gatherExpr, WireExpr.eval_cond, Nat.mod_eq_of_lt hu]
+  split_ifs <;> simp [WireExpr.eval_digits, WireExpr.eval_affine, Nat.div_eq_of_lt hu,
+    Nat.mod_eq_of_lt hu, Nat.div_eq_of_lt (show u - r < r + r by omega),
+    Nat.mod_eq_of_lt (show u - r < r + r by omega)]
+  omega
+
 private theorem buildLayer_one_argPrevPred {D : AugDag} (hD : D.ChildrenEarlier)
     {K : DagCache} (hK : K.Valid D) {k r cmp : ℕ} {key : Fin k → Fin r} {asc : Bool}
     (hr : 0 < r) {sc : DagState}
@@ -1486,20 +1494,8 @@ private theorem buildLayer_one_argPrevPred {D : AugDag} (hD : D.ChildrenEarlier)
     (by rw [cacheArity_wire hD hK h4x, hAinner, Nat.add_zero])
   have hgOut (u : ℕ) (hu : u < r + r) : D.outDesc K D.nodes.length g u = some u := by
     rw [D.outDesc_eq hD hK D.nodes.length g h1lt u, hD.code_eq h1x]
-    have hsym : finProdFinEquiv.symm (⟨u, by omega⟩ : Fin (1 * (r + r))) =
-        ((0 : Fin 1), (⟨u, hu⟩ : Fin (r + r))) :=
-      finProdFinEquiv.injective (by rw [Equiv.apply_symm_apply]; exact Fin.ext (by simp))
-    have hga : (bitonicLayerCircuit.gather 1 r ⟨u, by omega⟩).val = u := by
-      rw [bitonicLayerCircuit.gather, hsym]
-      by_cases hur : u < r
-      · rw [show (⟨u, hu⟩ : Fin (r + r)) = Fin.castAdd r ⟨u, hur⟩ from rfl,
-          bitonicLayerCircuit.pairInput, Fin.addCases_left]; simp
-      · rw [show (⟨u, hu⟩ : Fin (r + r)) = Fin.natAdd r ⟨u - r, by omega⟩ from
-          Fin.ext (by simp; omega), bitonicLayerCircuit.pairInput, Fin.addCases_right]
-        simp; omega
     simp only [DagNode.eval, getElem?_map_range, show u < 1 * (r + r) by omega, ↓reduceIte,
-      WireExpr.wire_eq_eval, Option.some.injEq]
-    exact (DagSort.eval_gatherExpr 1 r ⟨u, by omega⟩).trans hga
+      WireExpr.wire_eq_eval, eval_gatherExpr_one hu]
   have hsupG : (D.childSupportImage K g 0 ((1 + 1) * r)).1 = 0 ∧
       0 < (D.childSupportImage K g 0 ((1 + 1) * r)).2 := by
     have h0 : (D.code g).2[0]? = some 0 := by
