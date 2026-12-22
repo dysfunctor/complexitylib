@@ -682,23 +682,15 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
               split_ifs <;>
                 first | exact hRetOk _ ks hkl hks | exact ⟨by omega, by omega, hw, hkl, hks⟩
                       | trivial
-            | append n c d =>
+            | append _ c _ | parallel _ _ c _ =>
               have hoc := size_dagCache_outputCount_le K c
-              split_ifs
-              · exact ⟨by omega, by omega, hw,
-                  preContOk.cons hlen hks ⟨by omega, by omega, hw, by omega⟩⟩
-              · exact ⟨by omega, by omega, hw, hkl, hks⟩
-              · exact ⟨by omega, by omega, hsub _,
-                  preContOk.cons hlen hks (by dsimp only [preContOk]; omega)⟩
-            | parallel n p a b =>
-              have hoa := size_dagCache_outputCount_le K a
-              split_ifs
-              · exact ⟨by omega, by omega, hw, hkl, hks⟩
-              · exact ⟨by omega, by omega, hsub _,
-                  preContOk.cons hlen hks (by dsimp [preContOk]; omega)⟩
-              · exact ⟨by omega, by omega, hsub _, hkl, hks⟩
-              · exact ⟨by omega, by omega, hsub _,
-                  preContOk.cons hlen hks (by dsimp [preContOk]; omega)⟩
+              split_ifs <;>
+                first | exact ⟨by omega, by omega, hw, hkl, hks⟩
+                      | exact ⟨by omega, by omega, hsub _, hkl, hks⟩
+                      | exact ⟨by omega, by omega, hw,
+                          preContOk.cons hlen hks ⟨by omega, by omega, hw, by omega⟩⟩
+                      | exact ⟨by omega, by omega, hsub _,
+                          preContOk.cons hlen hks (by dsimp only [preContOk]; omega)⟩
             | replicate n k c =>
               have hoc := size_dagCache_outputCount_le K c
               have hmulB : ∀ u ≤ w, (u * K.outputCount c).size ≤ B := fun u hu => by
@@ -3159,8 +3151,7 @@ theorem buildAugmentedGraphRaw_all_bounds {origL writL : ClockLeaves}
   obtain ⟨hA1, hN1⟩ := event hr (by simp [kOrig, RowAdjacency.busWidth]) (Nat.le_of_succ_le ht)
     hdOrig (le_max_left _ _) (by change BorigClk ≤ Ball; omega) hr1 hIn1
     (allNodesOk_zero D K outSteps cap preSteps)
-  have hdAdv : 1 ≤ dAdv :=
-    le_trans (by decide : 1 ≤ Nat.clog 2 2) (Nat.clog_mono_right 2 (by omega))
+  have hdAdv : 1 ≤ dAdv := Nat.clog_pos (by decide) (by omega)
   have hMemCost : BorigClk * (Q + 150) + 160 + BorigClk * 10 + 4 = BorigClk * (Q + 160) + 164 := by
     rw [Nat.add_right_comm _ 160, Nat.add_assoc _ 160, ← Nat.mul_add]
   have hMemOut : 50 * dMax * dMax + 100 * dMax + 109 + 25 * dAdv * dAdv + 54 * dAdv + 30 ≤
@@ -3194,8 +3185,7 @@ theorem buildAugmentedGraphRaw_all_bounds {origL writL : ClockLeaves}
       rw [show W = w + 1 from rfl, DagWires.fanout_writerInputsExpr]
       simp only [EventOutput.probeWidth]
       omega)
-  have hdWchk : 1 ≤ dWchk :=
-    le_trans (by decide : 1 ≤ Nat.clog 2 2) (Nat.clog_mono_right 2 (by omega))
+  have hdWchk : 1 ≤ dWchk := Nat.clog_pos (by decide) (by omega)
   have hWriterOut : 25 * dMax * dMax + 54 * dMax + 34 ≤ outSteps := by omega
   have hA6 := (hA4.push hr5 hN5 (by omega) (by omega)).push hr6 hN6 (by omega) (by omega)
   step_ok3 hA7 hAGwChk hNwChk := hr7 hIn7 hA6 (buildAugmentedWriterCheck_ok hD hB hK (a := W + 1)
