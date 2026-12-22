@@ -171,25 +171,15 @@ theorem exec {m a w cur prev : ℕ} (current previous : BitString (Memory.fields
   let b := x.extend sourceBank a₀
   have hReadInj : sourceBank.Injective := Fin.castAdd_injective _ _
   have hCheckInj : checkBank.Injective := Fin.natAdd_injective _ _
-  have ha : a₀.comap sourceBank = scanInput cur prev a w mem := by
-    apply Data.ext
-    · funext j
-      simp only [a₀, initial, BucketLaunch.pair, Data.comap_regs, Fin.addCases_left]
-    · rfl
+  have ha : a₀.comap sourceBank = scanInput cur prev a w mem := BucketLaunch.comap_pair_left _ _
   have runB : ExecWithin m (scanFields.rename sourceBank) a₀ b (22 * a + 33 * w + 23) :=
     (ha.symm ▸ hx).rename hReadInj
-  have sep (i : Fin 48) (j : Fin 10) : sourceBank i ≠ checkBank j := by
-    intro he
-    have h := congrArg Fin.val he
-    change i.val = 48 + j.val at h
-    have := i.isLt
-    omega
   have hd : destination.Injective := by
     change ∀ (i j : Fin 6), destination i = destination j → i = j
     decide
   obtain ⟨c, hc, hcm, hTransfer, hFrame⟩ := copyBank_exec (B := .exact)
     source destination (checkBank SortedMemoryCheck.verdict) hd
-    (fun i j => sep (outputs i) (argument j)) m b
+    (fun i j => Fin.castAdd_ne_natAdd (outputs i) (argument j)) m b
   have ready : c.comap checkBank = payloadInitial a w current previous hasPrevious mem := by
     apply Data.ext
     · funext j
@@ -199,12 +189,9 @@ theorem exec {m a w cur prev : ℕ} (current previous : BitString (Memory.fields
         rw [hTransfer, source, Data.extend_regs_of_eq hReadInj x a₀ _ _ rfl, hRead]
         fin_cases i <;> rfl
       · rw [Data.comap_regs, hFrame _ (fun i he => hj ⟨i, hCheckInj he⟩),
-          Data.extend_regs_of_forall_ne x a₀ _ (fun i => sep i j)]
+          Data.extend_regs_of_forall_ne x a₀ _ fun i => Fin.castAdd_ne_natAdd i j]
         simp only [a₀, initial, BucketLaunch.pair, Fin.addCases_right]
-        fin_cases j <;> first | rfl | exact False.elim (hj ⟨0, rfl⟩) |
-          exact False.elim (hj ⟨1, rfl⟩) | exact False.elim (hj ⟨2, rfl⟩) |
-          exact False.elim (hj ⟨3, rfl⟩) | exact False.elim (hj ⟨4, rfl⟩) |
-          exact False.elim (hj ⟨5, rfl⟩)
+        fin_cases j <;> first | rfl | exact (hj (by decide)).elim
     · exact hcm.trans hxm
   obtain ⟨d, hdRun, hdm, hdb, hdv⟩ := payload_exec current previous hasPrevious mem hOne
   let y := d.extend checkBank c
@@ -297,14 +284,8 @@ theorem load_exec {m s cur prev a w : ℕ} (args : Fin 7 → Fin s) (x : Data s)
   have hPtr : pointer.Injective := by
     change ∀ (i j : Fin 7), pointer i = pointer j → i = j
     decide
-  have sep (i : Fin s) (j : Fin 58) : left i ≠ right j := by
-    intro he
-    have h := congrArg Fin.val he
-    change i.val = s + j.val at h
-    have := i.isLt
-    omega
   obtain ⟨y, hy, hm, hv, hf⟩ := copyBank_exec (B := .exact) (left ∘ args) (right ∘ pointer)
-    (right verdict) (inj.comp hPtr) (fun i j => sep (args i) (pointer j)) m x₀
+    (right verdict) (inj.comp hPtr) (fun i j => Fin.castAdd_ne_natAdd (args i) (pointer j)) m x₀
   refine ⟨y, hy, hm, Data.ext ?_ hm⟩
   funext j
   by_cases h : ∃ i, pointer i = j
