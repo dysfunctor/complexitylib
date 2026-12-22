@@ -2322,10 +2322,9 @@ by
       · rw [hD.code_eq h4x]
         simp [DagNode.eval, Circuit.code_oneGate])
   have hOutAdj := (dagOutSteps_of_getElem? hD h6x).le.trans (show _ ≤ 4 * d + 10 by
-    simp only [dagOutStepsStep]
     have hne0 : 2 ^ d ≠ 0 := Nat.ne_of_gt (Nat.two_pow_pos d)
-    split_ifs with h0 h1
-    · exact absurd h0 hne0
+    simp only [dagOutStepsStep, hne0, ↓reduceIte]
+    split_ifs with h1
     · omega
     · have hmul := Nat.mul_le_mul (show dagBalFuel (2 ^ d) ≤ d + 2 by simp [dagBalFuel])
         (Nat.add_le_add_right hN4.outS 3)
@@ -3068,10 +3067,8 @@ theorem buildAugmentedGraphRaw_all_bounds {origL writL : ClockLeaves}
   set Q := 85 * dMax * dMax + 170 * dMax
   have scaledSquare (r : ℕ) {d : ℕ} (hd : d ≤ dMax) : r * d * d ≤ r * dMax * dMax :=
     Nat.mul_le_mul (Nat.mul_le_mul_left r hd) hd
-  have hSumOS75 : 50 * dMax * dMax + 25 * dMax * dMax = 75 * dMax * dMax := by
-    rw [← Nat.add_mul, ← Nat.add_mul]
-  have hSumOS : 75 * dMax * dMax + 25 * dMax * dMax = 100 * dMax * dMax := by
-    rw [← Nat.add_mul, ← Nat.add_mul]
+  have hSumOS75 : 50 * dMax * dMax + 25 * dMax * dMax = 75 * dMax * dMax := by ring
+  have hSumOS : 75 * dMax * dMax + 25 * dMax * dMax = 100 * dMax * dMax := by ring
   have hFullCap : Ball ≤ cap := by omega
   have hClockCap := hBclkBall.trans hFullCap
   have hsmall : 2 ≤ cap := (Nat.le_mul_of_pos_left _ hBclkPos).trans hFullCap
@@ -3166,8 +3163,7 @@ theorem buildAugmentedGraphRaw_all_bounds {origL writL : ClockLeaves}
     hN3_0.mono le_rfl le_rfl (Nat.add_le_add_right
       (Nat.mul_le_mul_left Bw (Nat.add_le_add_left (by decide : 150 ≤ 160) Q)) _)
   have hClockCost : BorigClk * (Q + 160) + 164 + (Bw * (Q + 160) + 160) + 27 =
-      (BorigClk + Bw) * (Q + 160) + 351 := by
-    rw [Nat.add_mul, Nat.add_add_add_comm, Nat.add_assoc _ (164 + 160)]
+      (BorigClk + Bw) * (Q + 160) + 351 := by ring
   have hClocks : BorigClk + Bw ≤ Bclk := by omega
   step_ok hA4 hN4_0 := hr4 hIn4 hA3 (buildClockOutputs_ok hD hB hK hN2 hN3 hClockCap (by omega)
     (hClockCost.le.trans (budget (hClocks.trans hBclkBall) (by decide) (by decide))))
