@@ -1194,9 +1194,8 @@ private theorem augmentedDagSlice_decomp
   have hDraw : D = (DagState.buildAugmentedGraphRaw origL writL r w n t pc adviceLen base
       addrs vals).1 := hDeq.trans (augmentedDagSlice_eq_raw emit addr sel cmp family alu
         w n t p pc dst adviceLen base addrs vals)
-  have hV := augmentedDagSlice_valid emit addr sel cmp family alu w n t p pc dst hfit
+  have hV := hDeq ▸ augmentedDagSlice_valid emit addr sel cmp family alu w n t p pc dst hfit
     adviceLen base addrs vals
-  dsimp only at hV; rw [← hDeq] at hV
   have hKD : K.Valid D := D.cache_valid
   rcases hr1 : DagState.empty.buildEventCircuitryRaw r W kOrig t origL with ⟨s1, origClockN⟩
   have h1Spec := DagState.buildEventCircuitryRaw_spec DagState.empty_valid emit addr sel cmp
@@ -1515,14 +1514,10 @@ private theorem augmentedDagSlice_code_structure
   set subIdx := augmentedDagAdviceSubIdx t p
   set expr₁ := DagWires.adviceSubstSliceExpr (W + 1) W adviceLen t base₁ addrs₁ vals₁
   set expr₂ := DagWires.adviceSubstSliceExpr (W + 1) W adviceLen t base₂ addrs₂ vals₂
-  have hV₁ := augmentedDagSlice_valid emit addr sel cmp family alu w n t p pc dst hfit
+  have hV₁ := hD₁eq ▸ augmentedDagSlice_valid emit addr sel cmp family alu w n t p pc dst hfit
     adviceLen base₁ addrs₁ vals₁
-  dsimp only at hV₁
-  rw [hD₁eq] at hV₁
-  have hV₂ := augmentedDagSlice_valid emit addr sel cmp family alu w n t p pc dst hfit
+  have hV₂ := hD₂eq ▸ augmentedDagSlice_valid emit addr sel cmp family alu w n t p pc dst hfit
     adviceLen base₂ addrs₂ vals₂
-  dsimp only at hV₂
-  rw [hD₂eq] at hV₂
   have hK₁ : D₁.cache.Valid D₁ := D₁.cache_valid
   set S_orig := D₁.cache.size (subIdx - 3)
   set A_orig := D₁.cache.arity (subIdx - 3)
@@ -1629,18 +1624,10 @@ private theorem sortTrace_eq_of_subst_diff {D₁ D₂ : AugDag}
     (hs₁ : D₁.nodes[subIdx]? = some (.subst inp mid ρ₁))
     (hs₂ : D₂.nodes[subIdx]? = some (.subst inp mid ρ₂)) :
     sortTraceOfAtc D₁ = sortTraceOfAtc D₂ ∧ sortTraceChildren D₁ = sortTraceChildren D₂ := by
-  have comp : compChild? D₁ = compChild? D₂ := by
-    funext pick i
-    unfold compChild?
-    by_cases hi : i = subIdx
-    · subst i; rw [hs₁, hs₂]
-    · rw [hne i hi]
-  have par : parallelChildren? D₁ = parallelChildren? D₂ := by
-    funext i
-    unfold parallelChildren?
-    by_cases hi : i = subIdx
-    · subst i; rw [hs₁, hs₂]
-    · rw [hne i hi]
+  have comp : compChild? D₁ = compChild? D₂ ∧ parallelChildren? D₁ = parallelChildren? D₂ := by
+    refine ⟨funext fun pick => ?_, ?_⟩ <;> funext i <;> by_cases hi : i = subIdx <;>
+      simp [compChild?, parallelChildren?, hi, hs₁, hs₂, hne]
+  obtain ⟨comp, par⟩ := comp
   constructor <;> funext i
   · unfold sortTraceOfAtc; rw [comp]
   · unfold sortTraceChildren; rw [comp, par]
@@ -1896,10 +1883,8 @@ private theorem upstreamWith_eq_listPrevIdx
       some (match listPrevIdx? (argWires (D.code D.root) ++ (D.code D.root).2) (· == wire) k with
         | some j => 3 * (wireCount + j) + 2
         | none => 3 * wire + 2) := by
-  have valid := augmentedDagSlice_valid emit addr sel cmp family alu w n t p pc dst hfit
+  have valid := h ▸ augmentedDagSlice_valid emit addr sel cmp family alu w n t p pc dst hfit
     adviceLen base addrs vals
-  dsimp only at valid
-  rw [h] at valid
   have inv := buildAugmentedGraphRaw_invariants hr ht hfit valid.1 valid.2.1 D.cache_valid (D := D)
     (h.symm.trans (augmentedDagSlice_eq_raw emit addr sel cmp family alu w n t p pc dst
       adviceLen base addrs vals))
