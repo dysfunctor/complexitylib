@@ -118,10 +118,8 @@ private theorem prefix_registers_le {h low t r k w : ℕ} (v : Position h)
   have hEvent : E.rows * E.suffix ≤ D := (Nat.mul_le_mul_left S hSuffix).trans hRow
   have hLit : G.rows * G.chron ≤ D :=
     (Nat.mul_le_mul (Nat.min_le_left ..) (Nat.le_add_right E.chron E.suffix)).trans hRow
-  have hSrc : E.source ≤ inputBase + D := by
-    have := Bool.toNat_le (decide (low = 0))
-    change inputBase + (decide (low = 0)).toNat * D ≤ _
-    simpa only [Nat.one_mul] using Nat.add_le_add_left (Nat.mul_le_mul_right D this) inputBase
+  have hSrc : E.source ≤ inputBase + D :=
+    Nat.add_le_add_left ((Nat.mul_le_mul_right D (Bool.toNat_le _)).trans_eq (Nat.one_mul D)) _
   have hRaw : plen + 1 + (w + 1) + w ≤ W := by grind
   have hBlank : E.blank ≤ E.suffix := by
     dsimp only [E, BucketEvents.physical, BucketEvents.Layout.blank, BucketEvents.Layout.suffix]
@@ -387,10 +385,8 @@ theorem serialized_registers_le {h low t r k w : ℕ} (v : Position h) (programL
     rw [BucketTerminal.address]
     split
     · exact hFixed.le
-    · have hSrc : (BucketEvents.physical v.1 v.2 low r k w inputBase).source ≤ inputBase + D := by
-        have := Bool.toNat_le (decide (low = 0))
-        change inputBase + (decide (low = 0)).toNat * D ≤ _
-        simpa only [Nat.one_mul] using Nat.add_le_add_left (Nat.mul_le_mul_right D this) inputBase
+    · have hSrc : (BucketEvents.physical v.1 v.2 low r k w inputBase).source ≤ inputBase + D :=
+        Nat.add_le_add_left ((Nat.mul_le_mul_right D (Bool.toNat_le _)).trans_eq (Nat.one_mul D)) _
       have hP := (Nat.mul_le_mul_right W (BucketTerminal.last h low).2.isLt.le).trans hRows
       change (BucketEvents.physical v.1 v.2 low r k w inputBase).source +
         (BucketTerminal.last h low).2.val * W ≤ _

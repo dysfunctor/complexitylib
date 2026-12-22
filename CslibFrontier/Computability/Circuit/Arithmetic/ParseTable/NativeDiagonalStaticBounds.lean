@@ -48,10 +48,8 @@ theorem diagonal_prefix_length {n a H sz : ℕ} (R colL w clock : ℕ) (L : Diag
     (freeWindowConstPrefix w n clock 0 (diagonalOrigStartRow rAdm rCartier (w + 1) a H colL L)
       L.adviceLen R sz (w + 1)).length ≤
       diagonalPrefixBudget (LocalGuardTail.totalRegs rAdm rCartier) (w + 1) := by
-  have hb : ∀ {x}, Fits (w + 1) x → x.bits.length ≤ (w + 1) + 1 := by
-    intro x hx
-    rw [Nat.size_eq_bits_len]
-    exact Nat.le.step (Nat.size_le.mpr hx)
+  have hb : ∀ {x}, Fits (w + 1) x → x.bits.length ≤ (w + 1) + 1 := fun hx =>
+    (Nat.size_eq_bits_len _).le.trans (Nat.le.step (Nat.size_le.mpr hx))
   have hrow := diagonalOrigStartRow_bits hreg
   have hlen : (diagonalOrigStartRow rAdm rCartier (w + 1) a H colL L).length =
       LocalGuardTail.totalRegs rAdm rCartier + 2 := List.length_ofFn

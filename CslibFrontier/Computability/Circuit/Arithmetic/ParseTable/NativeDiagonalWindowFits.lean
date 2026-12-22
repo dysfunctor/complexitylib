@@ -45,9 +45,7 @@ theorem diagonal_range_fits (inp : StaticRegionInput) (wc h : ℕ)
       (packStaticRegion inp).wcfg inp.argTbl inp.gateTbl := by
   intro ℓ hl
   have rd := diagonal_region_read inp
-  have bound : ∀ {x}, Fits wc x → x ≤ 2 ^ wc - 1 := by
-    intro x hx
-    exact Nat.le_sub_one_of_lt hx
+  have bound : ∀ {x}, Fits wc x → x ≤ 2 ^ wc - 1 := fun hx => Nat.le_sub_one_of_lt hx
   have hc : Fits wc (2 ^ wc - 1) := Nat.sub_lt (Nat.two_pow_pos _) (by decide)
   refine computeWindowRanges_fitsSpec_of_bounds hc ?_ ?_ (bound hout) ?_
     (bound hfirst) (bound (hend.of_le rd.argTblEnd)) (bound (hend.of_le rd.gateTblEnd))

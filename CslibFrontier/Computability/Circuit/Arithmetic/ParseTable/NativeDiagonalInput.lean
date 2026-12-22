@@ -58,9 +58,7 @@ theorem contiguousAdvice_memory (v start : ℕ) (input : List ℕ)
       fun i => if start ≤ i then input[i - start]?.getD 0 else 0 := by
   let address : Fin input.length → ℕ := fun j => start + j.val
   let value : Fin input.length → ℕ := fun j => input[j.val]
-  have hi : Function.Injective address := by
-    intro i j h
-    exact Fin.ext (Nat.add_left_cancel h)
+  have hi : Function.Injective address := fun i j h => Fin.ext (Nat.add_left_cancel h)
   let emit (j : Fin input.length) : Fin (2 ^ (v + 1)) × Fin (2 ^ v) :=
     (⟨address j, (hEnd.of_le (Nat.add_le_add_left j.isLt.le start)).mono (Nat.le_succ v)⟩,
       ⟨value j, hInput _ (List.getElem_mem j.isLt)⟩)
