@@ -63,12 +63,8 @@ private theorem appendEndpoints_mem {a b : ℕ} {β : Type*}
   constructor
   · rintro ⟨⟨i, j⟩, he⟩
     induction i using Fin.addCases with
-    | left i =>
-      rw [appendEndpoints_left] at he
-      exact .inl ⟨(i, j), he⟩
-    | right i =>
-      rw [appendEndpoints_right] at he
-      exact .inr ⟨(i, j), he⟩
+    | left i => exact .inl ⟨(i, j), (appendEndpoints_left _ _ h i j).symm.trans he⟩
+    | right i => exact .inr ⟨(i, j), (appendEndpoints_right _ _ h i j).symm.trans he⟩
   · rintro (⟨⟨i, j⟩, he⟩ | ⟨⟨i, j⟩, he⟩)
     · exact ⟨(Fin.castAdd b i, j), (appendEndpoints_left _ _ h i j).trans he⟩
     · exact ⟨(Fin.natAdd a i, j), (appendEndpoints_right _ _ h i j).trans he⟩
@@ -108,10 +104,7 @@ theorem rectangleDiagram_unmatched_third_iff {a o : ℕ} (C : Circuit signature 
         apply Prod.ext <;> apply Fin.ext <;> rfl
       change right (i, 0) = x at hj
       rw [he, hx] at hj
-      have hf := congrArg Prod.snd (place.injective ((liftSlots hR).injective hj))
-      have hv := congrArg Fin.val hf
-      change 1 = 2 at hv
-      omega
+      exact absurd (congrArg Prod.snd (place.injective ((liftSlots hR).injective hj))) (by simp)
     · have hrow := (place (v, 2)).1.isLt
       have hb := (finalStreamLink_bounds C checker processor n count hn hh hp pins i).2.1
       have hpos := congrArg (fun s : LinkerWords.Slot R n => s.1.val) hj
@@ -128,15 +121,9 @@ theorem rectangleDiagram_unmatched_third_iff {a o : ℕ} (C : Circuit signature 
   let table := circuitConsumerMemory_valid C G (consumerOrder C) after le_rfl
   let E := matchedPackedPorts G m table checker n (by omega) hh
   let e := LinkerWords.endpointOrder G.count
-  have hleft : liftSlots hR (place (v, 2)) ∈ Set.range left ↔ place (v, 2) ∈ Set.range E := by
-    constructor
-    · rintro ⟨z, hz⟩
-      change liftSlots hR (E (e z)) = liftSlots hR (place (v, 2)) at hz
-      exact ⟨e z, (liftSlots hR).injective hz⟩
-    · rintro ⟨z, hz⟩
-      refine ⟨e.symm z, ?_⟩
-      change liftSlots hR (E (e (e.symm z))) = liftSlots hR (place (v, 2))
-      rw [e.apply_symm_apply, hz]
+  have hleft : liftSlots hR (place (v, 2)) ∈ Set.range left ↔ place (v, 2) ∈ Set.range E :=
+    ⟨fun ⟨z, hz⟩ => ⟨e z, (liftSlots hR).injective hz⟩, fun ⟨z, hz⟩ =>
+      ⟨e.symm z, congrArg (liftSlots hR) ((congrArg E (e.apply_symm_apply z)).trans hz)⟩⟩
   rw [hleft, packed_unmatched_third_port_iff G m table checker n (by omega) hh v]
   constructor
   · rintro ⟨w, hw⟩
