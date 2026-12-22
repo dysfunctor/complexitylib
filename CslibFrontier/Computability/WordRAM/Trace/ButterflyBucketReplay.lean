@@ -131,9 +131,8 @@ theorem exec_with {h low t r k w m base : ℕ} (dispatch : Chronological.Fetch.B
     eventCost hRoom hTime hLiteral hFixed hR hk hw hBudget hK h13 sound ho hi hf hTape
   obtain ⟨a, ha, ham, hab, hav⟩ := BucketPrefix.exec v hv advice cover dense start fixedAt tape
     mem out inc hRoom hTime hLiteral ho hi hf hTape
-  have hRow : ∀ j : Fin ((r + 2) * k),
+  have hRow (j : Fin ((r + 2) * k)) :
       mem (fixedAt + j.val) = (RowAdjacency.packedRow start j).toNat := by
-    intro j
     simpa only [BucketLiterals.fixedWord, Fin.append_left, Fin.val_castAdd] using
       (hf (Fin.castAdd (w + 1) j))
   have hPacket : Fits m (base + 4 * P.slots) := hRoom.of_le (Nat.le_add_right ..)
@@ -146,13 +145,9 @@ theorem exec_with {h low t r k w m base : ℕ} (dispatch : Chronological.Fetch.B
   let copies := P.outBase true + SlotDirection.cells h low * width
   let last := P.outBase false + (SlotDirection.cells h low - 1) * width
   have hLaunch := BucketLaunch.initial_mem P (h * width) copies last E G L mem
-  have hRight : (Chronological.Bucket.initialWith dispatch
-      (Chronological.physical v low r k w base fixedAt pre t)
-      low r k w mem offsetScratch columnScratch eventScratch).mem = mem := rfl
   obtain ⟨y, hy, hm, hbit, hval⟩ := BucketLaunch.both_exec
     BucketPrefix.verdict Chronological.Bucket.verdict (h13.of_le (by decide : 1 ≤ 13))
-      ha hb (hRight.trans hLaunch.symm) (ham.trans hLaunch.symm) (hbm.trans hRight.symm)
-      hab hbb
+      ha hb hLaunch.symm (ham.trans hLaunch.symm) hbm hab hbb
   exact ⟨y, hy, hm.trans hLaunch, hbit, hval.trans (and_congr hav hbv)⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketReplay
