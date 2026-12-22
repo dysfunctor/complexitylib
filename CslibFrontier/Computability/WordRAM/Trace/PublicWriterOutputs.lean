@@ -14,6 +14,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.PhysicalWriterCount
 import all CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
 import all CslibFrontier.Computability.WordRAM.Trace.BinaryChoice
 import CslibFrontier.Computability.WordRAM.Trace.WriterTraceReplay
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 
 /-!
 # The augmented public graph counts through its fixed read outputs
@@ -249,9 +250,8 @@ theorem augmentedOutputCount_eq {M : Type*} [AddCommMonoid M]
             (∀ i : Fin (StreamPipeline.bitCount (w + 1) n t),
               result.mem (writerBase r (w + 1) t + i.val) = (bs i).toNat) ↔
                 bs = writer (w + 1) n t js := by
-          refine ⟨fun hb => funext fun i => ?_, fun h => h ▸ hread⟩
-          have he := (hb i).symm.trans (hread i)
-          cases hi : bs i <;> cases hj : writer (w + 1) n t js i <;> simp [hi, hj] at he ⊢
+          exact ⟨fun hb => funext fun i => Bool.toNat_inj.mp ((hb i).symm.trans (hread i)),
+            fun h => h ▸ hread⟩
         simp [hmatch]
     · rw [ite_eq_right hz]
       have hf : z.accepted n.sqrt = none := by
