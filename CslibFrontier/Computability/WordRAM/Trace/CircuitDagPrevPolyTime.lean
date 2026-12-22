@@ -846,149 +846,105 @@ private theorem predRunWith_steps_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB :
             .unwind r frames := by
       obtain ⟨s, hs, hr⟩ := hRun
       exact ⟨s + 1, by omega, by rw [Function.iterate_succ_apply, hStep, hr]⟩
-    by_cases hbase : k = 0 ∨ hi ≤ lo
-    · exact ⟨1, by omega, by simp [predMachineStep, Dag.argPrevPredDesc, ite_eq_left hbase]⟩
-    · cases hx : D.nodes[i]? with
-      | none =>
-        exact ⟨1, by omega, by
-          simp only [Function.iterate_one, predMachineStep, Function.comp_apply, par,
-            Dag.argPrevPredDesc, ite_eq_right hbase, hx]⟩
-      | some node =>
-        have hch : ∀ j ∈ node.children, j < f := fun j hj => by
-          have := hD.lt hx hj
-          omega
-        cases node with
-        | wire _ _ _ | subst _ _ _ | pi _ _ _ | balanced _ _ _ _ _ | propagate _ =>
-          exact ⟨1, by omega, by
-            simp [predMachineStep, par, Dag.argPrevPredDesc, ite_eq_right hbase, hx]⟩
-        | leaf n _ | gen n _ _ =>
-          refine ⟨1, by omega, ?_⟩
-          simp only [Function.iterate_one, predMachineStep, Function.comp_apply, par,
-            Dag.argPrevPredDesc, ite_eq_right hbase, hx]
-          congr 2
-          exact listPrevIdx_congr fun u _ => by
-            rw [evalPredBounded_eq hD hB hK hOS hOF steps hStIn target u]
-        | append n c d =>
-          have hc := hch c (by simp [DagNode.children])
-          have hd := hch d (by simp [DagNode.children])
-          by_cases hkA : k ≤ K.arity c
-          · simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, ite_eq_left hkA]
-            exact tail_step
-              (by simp [predMachineStep, par, ite_eq_right hbase, hx, ite_eq_left hkA])
-              (ih c steps target lo hi k frames (by omega) (Or.inr hc) hStIn)
-          · set Ac := K.arity c
-            set fr := if Ac = 0 then PredFrame.shift 0 else .fallback Ac f c steps target lo hi Ac
-            refine pred_push_pop (ih d steps target lo hi (k - Ac) (fr :: frames)
-              (by omega) (Or.inr hd) hStIn) ?_ ?_
-            · simp [predMachineStep, par, ite_eq_right hbase, hx, ite_eq_right hkA, Ac, fr]
-            · simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, Ac, ite_eq_right hkA]
-              exact pop c Ac hi hc (Ac = 0) fr _ (by split_ifs with h <;> simp [fr, h])
-        | parallel n p a bNode =>
-          have ha := hch a (by simp [DagNode.children])
-          have hb := hch bNode (by simp [DagNode.children])
-          by_cases hkA : k ≤ K.arity a ∨ hi ≤ n
-          · simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, ite_eq_left hkA]
-            exact tail_step
-              (by simp [predMachineStep, par, ite_eq_right hbase, hx, ite_eq_left hkA])
-              (ih a steps target lo (min hi n) (min k (K.arity a)) frames
-                (by omega) (Or.inr ha) hStIn)
-          · set Aa := K.arity a
-            set fr := if n ≤ lo then PredFrame.shift Aa
-              else .fallback Aa f a steps target lo (min hi n) Aa
-            refine pred_push_pop (ih bNode (.shift n :: steps) target (lo - n) (hi - n)
-              (k - Aa) (fr :: frames) (by omega) (Or.inr hb)
-              (predStepsIn_cons_shift hStIn)) ?_ ?_
-            · simp [predMachineStep, par, ite_eq_right hbase, hx, ite_eq_right hkA, Aa, fr]
-            · simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, Aa, ite_eq_right hkA]
-              exact pop a Aa (min hi n) ha (n ≤ lo) fr _ rfl
-        | comp n d c =>
-          have hc := hch c (by simp [DagNode.children])
-          have hd := hch d (by simp [DagNode.children])
-          by_cases hkA : k ≤ K.arity c ∨ AG.getD c false = true
-          · simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, ite_eq_left hkA]
-            exact tail_step
-              (by simp only [predMachineStep, Function.comp_apply, par, ite_eq_right hbase, hx,
-                ite_eq_left hkA])
-              (ih c steps target lo hi (min k (K.arity c)) frames (by omega) (Or.inr hc) hStIn)
-          · set Ac := K.arity c
-            set sup := D.childSupportImage K c lo hi
-            set fr := if Ac = 0 then PredFrame.shift 0 else .fallback Ac f c steps target lo hi Ac
-            have hrunD : ∃ s1 ≤ 2 * f + 2,
-                (predMachineStep lp lr par)^[s1] (.desc (f + 1) i steps target lo hi k frames) =
-                  .unwind (D.argPrevPredDesc K AG outFuel f b d (.out c (some n) :: steps) target
-                    sup.1 sup.2 (k - Ac)) (fr :: frames) := by
-              by_cases hsup : sup.2 ≤ sup.1
-              · refine ⟨1, by omega, ?_⟩
-                rw [Function.iterate_one]
-                simp only [predMachineStep, Function.comp_apply, par, ite_eq_right hbase, hx,
-                  ite_eq_right hkA, Ac, sup, fr, ite_eq_left hsup]
-                cases f with
-                | zero => simp [Dag.argPrevPredDesc]
-                | succ f' =>
-                  rw [Dag.argPrevPredDesc,
-                    ite_eq_left (Or.inr (show (D.childSupportImage K c lo hi).2 ≤
-                      (D.childSupportImage K c lo hi).1 from hsup)),
-                    ite_eq_right (Nat.succ_ne_zero f')]
-              · obtain ⟨s0, hs0, hrun0⟩ := ih d (.out c (some n) :: steps) target sup.1 sup.2
-                  (k - Ac) (fr :: frames) (by omega) (Or.inr hd)
-                  (predStepsIn_cons_out (by omega) hStIn)
-                refine ⟨s0 + 1, by omega, ?_⟩
-                rw [Function.iterate_succ_apply]
-                simp only [predMachineStep, Function.comp_apply, par, ite_eq_right hbase, hx,
-                  ite_eq_right hkA, Ac, sup, fr, ite_eq_right hsup]
-                exact hrun0
-            obtain ⟨s, hs, run⟩ := hrunD
-            refine ⟨s + 1, by omega, ?_⟩
-            rw [Function.iterate_succ_apply', run]
-            simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, Ac, ite_eq_right hkA]
-            exact pop c Ac hi hc (Ac = 0) fr _ (by split_ifs with h <;> simp [fr, h])
-        | replicate n m c =>
-          have hc := hch c (by simp [DagNode.children])
-          set Ac := K.arity c
-          by_cases hzero : Ac = 0 ∨ m = 0 ∨ n = 0
-          · exact ⟨1, by omega, by
-              simp only [Function.iterate_one, predMachineStep, Function.comp_apply, par,
-                Dag.argPrevPredDesc, ite_eq_right hbase, hx, Ac, ite_eq_left hzero]⟩
-          · set qLo := lo / n
-            set qHi := min m ((hi + n - 1) / n)
-            by_cases hq1 : qHi ≤ qLo
-            · exact ⟨1, by omega, by
-                simp only [Function.iterate_one, predMachineStep, Function.comp_apply, par,
-                  Dag.argPrevPredDesc, ite_eq_right hbase, hx, Ac, ite_eq_right hzero,
-                  qLo, qHi, ite_eq_left hq1]⟩
-            · set qMax := min (qHi - 1) ((k - 1) / Ac)
-              by_cases hq2 : qMax < qLo
-              · exact ⟨1, by omega, by
-                  simp only [Function.iterate_one, predMachineStep, Function.comp_apply, par,
-                    Dag.argPrevPredDesc, ite_eq_right hbase, hx, Ac, ite_eq_right hzero,
-                    qLo, qHi, ite_eq_right hq1, qMax, ite_eq_left hq2]⟩
-              · set lim := min Ac (k - qMax * Ac)
-                set lo' := if qMax = qLo then lo - qMax * n else 0
-                set hi' := min n (hi - qMax * n)
-                set fr := if qMax ≤ qLo then PredFrame.shift (qMax * Ac)
-                  else .repFallback n Ac lo hi qLo qMax f c steps target
-                refine pred_push_pop (ih c (.shift (qMax * n) :: steps) target lo' hi' lim
-                  (fr :: frames) (by omega) (Or.inr hc) (predStepsIn_cons_shift hStIn)) ?_ ?_
-                · simp only [predMachineStep, Function.comp_apply, par, ite_eq_right hbase, hx, Ac,
-                    ite_eq_right hzero, qLo, qHi, ite_eq_right hq1, qMax, ite_eq_right hq2,
-                    lim, lo', hi', fr]
-                simp only [Dag.argPrevPredDesc, ite_eq_right hbase, hx, ite_eq_right hzero,
-                  ite_eq_right hq1, ite_eq_right hq2, Ac, qLo, qHi, qMax, lim]
-                unfold Dag.replicatePrevLoop
-                dsimp only
-                cases D.argPrevPredDesc K AG outFuel f b c (.shift (qMax * n) :: steps) target
-                    lo' hi' lim with
-                | hit _ | unknown =>
-                  by_cases hqle : qMax ≤ qLo <;>
-                    simp only [fr, hqle, ↓reduceIte, predMachineStep, PrevResult.shift,
-                      qMax, qLo, qHi, Ac]
-                | miss =>
-                  by_cases hqle : qMax ≤ qLo
-                  · simp only [fr, hqle, ↓reduceIte, predMachineStep, PrevResult.shift,
-                      qMax, qLo, qHi, Ac]
-                  · simp only [fr, hqle, ↓reduceIte, predMachineStep, qMax, qLo, qHi, Ac]
-                    exact congrArg (PredState.unwind · frames)
-                      (hlr n Ac lo hi qLo f c steps target (qMax - 1) (by omega) hc hStIn)
+    -- Keep the step equation so we can split the machine and its specification together.
+    generalize hnext : predMachineStep lp lr par (.desc (f + 1) i steps target lo hi k frames) =
+      next
+    have step := hnext.symm
+    rw [Dag.argPrevPredDesc]
+    simp only [predMachineStep, Function.comp_apply, par] at step
+    by_cases hbase : k = 0 ∨ hi ≤ lo <;> simp only [hbase, ↓reduceIte] at step ⊢
+    · exact ⟨1, by omega, hnext.trans step⟩
+    cases hx : D.nodes[i]? with
+    | none =>
+      simp only [hx] at step ⊢
+      exact ⟨1, by omega, hnext.trans step⟩
+    | some node =>
+      have hch : ∀ j ∈ node.children, j < f := fun j hj => by
+        have := hD.lt hx hj
+        omega
+      cases node <;> simp only [hx] at step ⊢
+      case wire | subst | pi | balanced | propagate => exact ⟨1, by omega, hnext.trans step⟩
+      case leaf | gen =>
+        refine ⟨1, by omega, hnext.trans (step.trans ?_)⟩
+        congr 2
+        exact listPrevIdx_congr fun u _ => by
+          rw [evalPredBounded_eq hD hB hK hOS hOF steps hStIn target u]
+      case append n c d =>
+        have hc := hch c (by simp [DagNode.children])
+        have hd := hch d (by simp [DagNode.children])
+        by_cases hkA : k ≤ K.arity c <;> simp only [hkA, ↓reduceIte] at step ⊢
+        · exact tail_step (hnext.trans step)
+            (ih c steps target lo hi k frames (by omega) (Or.inr hc) hStIn)
+        · exact pred_push_pop (ih d steps target lo hi (k - K.arity c) _ (by omega) (Or.inr hd)
+            hStIn) (hnext.trans step)
+            (pop c (K.arity c) hi hc (K.arity c = 0) _ _ (by split_ifs with h <;> simp [h]))
+      case parallel n p a bNode =>
+        have ha := hch a (by simp [DagNode.children])
+        have hb := hch bNode (by simp [DagNode.children])
+        by_cases hkA : k ≤ K.arity a ∨ hi ≤ n <;> simp only [hkA, ↓reduceIte] at step ⊢
+        · exact tail_step (hnext.trans step) (ih a steps target lo (min hi n) (min k (K.arity a))
+            frames (by omega) (Or.inr ha) hStIn)
+        · exact pred_push_pop (ih bNode (.shift n :: steps) target (lo - n) (hi - n)
+            (k - K.arity a) _ (by omega) (Or.inr hb) (predStepsIn_cons_shift hStIn))
+            (hnext.trans step) (pop a (K.arity a) (min hi n) ha (n ≤ lo) _ _ rfl)
+      case comp n d c =>
+        have hc := hch c (by simp [DagNode.children])
+        have hd := hch d (by simp [DagNode.children])
+        by_cases hkA : k ≤ K.arity c ∨ AG.getD c false = true <;>
+          simp only [hkA, ↓reduceIte] at step ⊢
+        · exact tail_step (hnext.trans step)
+            (ih c steps target lo hi (min k (K.arity c)) frames (by omega) (Or.inr hc) hStIn)
+        set sup := D.childSupportImage K c lo hi
+        set fr := if K.arity c = 0 then PredFrame.shift 0
+          else .fallback (K.arity c) f c steps target lo hi (K.arity c)
+        refine pred_push_pop (child := next) (result := .unwind (D.argPrevPredDesc K AG outFuel f
+          b d (.out c (some n) :: steps) target sup.1 sup.2 (k - K.arity c)) (fr :: frames)) ?_
+          hnext (pop c (K.arity c) hi hc (K.arity c = 0) fr _
+            (by split_ifs with h <;> simp [fr, h]))
+        by_cases hsup : sup.2 ≤ sup.1 <;> simp only [hsup, ↓reduceIte] at step <;> rw [step]
+        · refine ⟨0, Nat.zero_le _, ?_⟩
+          cases f with
+          | zero => rfl
+          | succ f' =>
+            rw [Dag.argPrevPredDesc, ite_eq_left (Or.inr hsup)]
+            rfl
+        · exact ih d (.out c (some n) :: steps) target sup.1 sup.2 (k - K.arity c) (fr :: frames)
+            (by omega) (Or.inr hd) (predStepsIn_cons_out (by omega) hStIn)
+      case replicate n m c =>
+        have hc := hch c (by simp [DagNode.children])
+        set Ac := K.arity c
+        set qLo := lo / n
+        set qHi := min m ((hi + n - 1) / n)
+        set qMax := min (qHi - 1) ((k - 1) / Ac)
+        by_cases hzero : Ac = 0 ∨ m = 0 ∨ n = 0 <;> simp only [hzero, ↓reduceIte] at step ⊢
+        · exact ⟨1, by omega, hnext.trans step⟩
+        by_cases hq1 : qHi ≤ qLo <;> simp only [hq1, ↓reduceIte] at step ⊢
+        · exact ⟨1, by omega, hnext.trans step⟩
+        by_cases hq2 : qMax < qLo <;> simp only [hq2, ↓reduceIte] at step ⊢
+        · exact ⟨1, by omega, hnext.trans step⟩
+        set lim := min Ac (k - qMax * Ac)
+        set lo' := if qMax = qLo then lo - qMax * n else 0
+        set hi' := min n (hi - qMax * n)
+        set fr := if qMax ≤ qLo then PredFrame.shift (qMax * Ac)
+          else .repFallback n Ac lo hi qLo qMax f c steps target
+        refine pred_push_pop (ih c (.shift (qMax * n) :: steps) target lo' hi' lim
+          (fr :: frames) (by omega) (Or.inr hc) (predStepsIn_cons_shift hStIn))
+          (hnext.trans step) ?_
+        unfold Dag.replicatePrevLoop
+        dsimp only
+        cases D.argPrevPredDesc K AG outFuel f b c (.shift (qMax * n) :: steps) target
+            lo' hi' lim with
+        | hit _ | unknown =>
+          by_cases hqle : qMax ≤ qLo <;>
+            simp only [fr, hqle, ↓reduceIte, predMachineStep, PrevResult.shift,
+              qMax, qLo, qHi, Ac]
+        | miss =>
+          by_cases hqle : qMax ≤ qLo
+          · simp only [fr, hqle, ↓reduceIte, predMachineStep, PrevResult.shift,
+              qMax, qLo, qHi, Ac]
+          · simp only [fr, hqle, ↓reduceIte, predMachineStep, qMax, qLo, qHi, Ac]
+            exact congrArg (PredState.unwind · frames)
+              (hlr n Ac lo hi qLo f c steps target (qMax - 1) (by omega) hc hStIn)
 
 private theorem argPrevPredPair_step_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {AG : List Bool} {outSteps outFuel : ℕ}
