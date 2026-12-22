@@ -247,23 +247,66 @@ def code : Code .exact 13 :=
 @[expose] def Ready (L : Layout) (o : ℕ) (x : Data 13) : Prop :=
   ∀ j : Fin 13, j.val ≤ 8 → x.regs j = (initial L o x.mem).regs j
 
-/-- Select the chronological addresses within fourteen native ticks, without writing memory. -/
-theorem exec_from {m o : ℕ} {L : Layout} (x : Data 13) (H : Ready L o x)
-    (hAbs : Fits m (L.origin + o)) (hCurrent : Fits m (L.current o)) (hOne : Fits m 1) :
-    ∃ y, ExecWithin m code x y 14 ∧ y.mem = x.mem ∧ y.regs active ≤ 1 ∧
-      (y.regs active = 1 ↔ L.first ≤ L.origin + o ∧ L.origin + o < L.stop) ∧
-      (y.regs active = 1 → y.regs current = L.current o ∧ y.regs previous = L.previous o) := by
+private theorem addresses_exec {m o : ℕ} {L : Layout} (x : Data 13) (H : Ready L o x)
+    (hAbs : x.regs absolute = L.origin + o) (hCurrent : Fits m (L.current o)) :
+    ∃ y, ExecWithin m addresses x y 8 ∧ y.mem = x.mem ∧
+      y.regs current = L.current o ∧ y.regs previous = L.previous o := by
   unfold Ready at H
   have hProd := hCurrent.of_le (Nat.le_add_left (o * L.stride) L.terminal)
   have hPrev := hCurrent.of_le (Nat.sub_le (L.current o) L.stride)
   unfold Layout.current at hCurrent hPrev
   have hSub (ho : o ≠ 0) : L.stride ≤ L.terminal + o * L.stride :=
     (Nat.le_mul_of_pos_left _ (Nat.pos_of_ne_zero ho)).trans (Nat.le_add_left ..)
-  wram_exec [code, idle, addresses, H, initial, Matrix.cons_val, off, origin, stride, terminal,
-    edge, start, first, stop, zero, hProd, hCurrent, hPrev, hAbs, hSub, hOne, fits_zero m]
+  wram_exec [addresses, H, initial, Matrix.cons_val, off, stride, terminal, edge, start, first,
+    zero, hProd, hCurrent, hPrev, hAbs, hSub, Layout.current]
   all_goals
     wram_simp
     clear H
     simp_all [Layout.current, Layout.previous]
+
+/-- Select the chronological addresses within fourteen native ticks, without writing memory. -/
+theorem exec_from {m o : ℕ} {L : Layout} (x : Data 13) (H : Ready L o x)
+    (hAbs : Fits m (L.origin + o)) (hCurrent : Fits m (L.current o)) (hOne : Fits m 1) :
+    ∃ y, ExecWithin m code x y 14 ∧ y.mem = x.mem ∧ y.regs active ≤ 1 ∧
+      (y.regs active = 1 ↔ L.first ≤ L.origin + o ∧ L.origin + o < L.stop) ∧
+      (y.regs active = 1 → y.regs current = L.current o ∧ y.regs previous = L.previous o) := by
+  let a := x.set absolute (L.origin + o)
+  have runA : ExecWithin m (.op (.exactBin .add absolute origin off)) x a 1 :=
+    WP.execWithin (by
+      wram_exec [a, (H off (by decide) : x.regs off = _),
+        (H origin (by decide) : x.regs origin = _), initial, Matrix.cons_val, hAbs]
+      rfl)
+  have hAbsA : a.regs absolute = L.origin + o := by wram_simp [a]
+  have hFirst : a.regs first = L.first := by wram_simp [a, H first (by decide), initial]; rfl
+  have hStop : a.regs stop = L.stop := by wram_simp [a, H stop (by decide), initial]; rfl
+  obtain ⟨z, runZ, hz, hzv⟩ : ∃ z, ExecWithin m idle a z 3 ∧ z.mem = x.mem ∧
+      z.regs active = 0 := by
+    wram_exec [idle, fits_zero m]
+    wram_simp [a]
+  have idleOut (hrun : ExecWithin m code x z 14)
+      (hfail : ¬ (L.first ≤ L.origin + o ∧ L.origin + o < L.stop)) :
+      ∃ y, ExecWithin m code x y 14 ∧ y.mem = x.mem ∧ y.regs active ≤ 1 ∧
+        (y.regs active = 1 ↔ L.first ≤ L.origin + o ∧ L.origin + o < L.stop) ∧
+        (y.regs active = 1 → y.regs current = L.current o ∧ y.regs previous = L.previous o) :=
+    ⟨z, hrun, hz, by omega, by omega, by omega⟩
+  by_cases h : L.origin + o < L.first
+  · exact idleOut ((runA.seq (ExecWithin.branch_pos (by simpa [Cond.Holds, hAbsA, hFirst] using h)
+      runZ)).mono (by decide)) (by omega)
+  · have hc : ¬ (Cond.lt absolute first).Holds a := by simpa [Cond.Holds, hAbsA, hFirst] using h
+    by_cases he : L.origin + o < L.stop
+    · let b := a.set active 1
+      have bh : Ready L o b := fun j hj => by
+        have hja : j ≠ absolute := fun e => absurd (e ▸ hj) (by decide)
+        have hjb : j ≠ active := fun e => absurd (e ▸ hj) (by decide)
+        simpa only [b, a, Data.set_regs, Data.set_mem, Function.update_of_ne hja,
+          Function.update_of_ne hjb] using H j hj
+      obtain ⟨y, runY, hm, hyc, hyp⟩ := addresses_exec b bh (by wram_simp [b, hAbsA]) hCurrent
+      have hAct : y.regs active = 1 := (runY.regs_eq (by decide)).trans (by wram_simp [b])
+      exact ⟨y, (runA.seq (ExecWithin.branch_neg hc (ExecWithin.branch_pos
+          (by simpa [Cond.Holds, hAbsA, hStop] using he)
+          ((ExecWithin.const hOne).seq runY)))).mono (by decide),
+        hm, by omega, by omega, fun _ => ⟨hyc, hyp⟩⟩
+    · exact idleOut ((runA.seq (ExecWithin.branch_neg hc (ExecWithin.branch_neg
+        (by simpa [Cond.Holds, hAbsA, hStop] using he) runZ))).mono (by decide)) (by omega)
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological

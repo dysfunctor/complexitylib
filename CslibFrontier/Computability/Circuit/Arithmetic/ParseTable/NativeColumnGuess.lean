@@ -156,6 +156,10 @@ private theorem finish_exec {w : ℕ} (x : Data 32) (a b c d : Bool) (h1 : Fits 
   wram_exec [finish, ha, hb, hc, hd, bool_and, fit]
   wram_simp
 
+private theorem decide_conj (a b : Prop) [Decidable a] [Decidable b] [Decidable (a ∧ b)] :
+    decide (a ∧ b) = (decide a && decide b) := by
+  by_cases ha : a <;> by_cases hb : b <;> simp [ha, hb]
+
 open Classical in
 /-- The native verifier completes even for invalid raw words, changes no memory, and
 returns exactly the physical validity predicate. -/
@@ -202,9 +206,13 @@ theorem exec {w h b H L base : ℕ} (mem : ℕ → ℕ) (hFit : Fits w (base + w
   refine ⟨y, (he₀.seq (he₁.seq (he₂.seq (he₃.seq hy)))).mono
     (by unfold ticks; simp only [Bool.toNat_false, Bool.toNat_true]; omega),
     hm.trans (hm₃.trans hm₂'), ?_⟩
-  rw [hv]
-  simp only [Valid, ValidIndexWords, Fin.val_zero, Nat.add_zero, Fin.val_succ, Nat.add_comm,
-    Nat.add_left_comm, Bool.decide_and, Bool.and_assoc]
+  have hValid : Valid h b H L base mem ↔
+      (mem base ≤ 2 * H ∧ mem (base + 1) < b ∧ ∀ j : Fin h, mem (base + 2 + j.val) ≤ H) ∧
+        wordSum mem (base + (h + 2)) h ≤ L := by
+    simp only [Valid, ValidIndexWords, Fin.val_zero, Nat.add_zero, Fin.val_succ,
+      Nat.add_comm, Nat.add_left_comm]
+  rw [hv, hValid]
+  simp only [decide_conj, Bool.and_assoc]
 
 /-- The guessed words are materialized in one physical interval. -/
 abbrev Raw (w h : ℕ) := Fin (words h) → Cslib.BitString w

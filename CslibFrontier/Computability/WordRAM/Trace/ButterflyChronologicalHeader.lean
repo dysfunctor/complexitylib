@@ -85,7 +85,10 @@ theorem exec_row {m r k w : ℕ} (base : ℕ) (mem : ℕ → ℕ)
   have h₁ := block_read mem before image (0 : Fin (r + 1)).succ
   simp only [Fin.val_zero, Nat.zero_mul, Nat.add_zero] at h₀
   simp only [Fin.val_succ, Fin.val_zero, Nat.zero_add, Nat.one_mul] at h₁
-  exact ⟨y, hy, hm, hs.trans (congrArg (fun b => (BitString.equivFin k b).val) h₀),
-    hv.trans (congrArg (fun b => (BitString.equivFin k b).val) h₁)⟩
+  refine ⟨y, hy, hm, ?_, ?_⟩
+  · rw [hs, h₀]
+    rfl
+  · rw [hv, h₁]
+    rfl
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Header
