@@ -73,28 +73,14 @@ theorem Bundle.leafAt_append_succ (i : ℕ) (p : List ℕ) :
   LocalData.leafAtList_ofFn (fun idx : Fin ub.data.recipe.oldOut.length =>
     (lb (ub.owners.symm idx)).data) i p
 
-theorem Bundle.leafAt_append_succ_of_lt
-    {i : ℕ} (hi : i < ub.data.recipe.oldOut.length) (p : List ℕ) :
-    (Bundle.append bank ub lb).data.leafAt ((i + 1) :: p) =
-      (lb (ub.owners.symm ⟨i, hi⟩)).data.leafAt p :=
-  (Bundle.leafAt_append_succ bank ub lb i p).trans (dite_eq_left hi)
-
-theorem Bundle.leafAt_append_succ_of_ge
-    {i : ℕ} (hi : ¬ i < ub.data.recipe.oldOut.length) (p : List ℕ) :
-    (Bundle.append bank ub lb).data.leafAt ((i + 1) :: p) = none :=
-  (Bundle.leafAt_append_succ bank ub lb i p).trans (dite_eq_right hi)
-
 -- A successful lookup in the lower list determines an actual owner. Work with that
 -- owner from here on so that matching bundles can compare ordinals directly.
 private theorem Bundle.owner_of_leafAt_append {i : ℕ} {p : List ℕ} {ℓ : LocalData}
     (h : (Bundle.append bank ub lb).data.leafAt ((i + 1) :: p) = some ℓ) :
     ∃ mid, i = (ub.owners mid).val ∧ (lb mid).data.leafAt p = some ℓ := by
-  by_cases hi : i < ub.data.recipe.oldOut.length
-  · refine ⟨ub.owners.symm ⟨i, hi⟩, ?_,
-      (Bundle.leafAt_append_succ_of_lt bank ub lb hi p).symm.trans h⟩
-    rw [Equiv.apply_symm_apply]
-  · rw [Bundle.leafAt_append_succ_of_ge bank ub lb hi p] at h
-    contradiction
+  rw [Bundle.leafAt_append_succ] at h
+  split_ifs at h with hi
+  exact ⟨ub.owners.symm ⟨i, hi⟩, by rw [Equiv.apply_symm_apply], h⟩
 
 end Append
 

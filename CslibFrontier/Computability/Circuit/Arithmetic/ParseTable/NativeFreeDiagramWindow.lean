@@ -111,24 +111,13 @@ private theorem vertBound_succ (litBase n headLen a : ℕ) (hn : 4096 ≤ n)
     rw [div, mod, Nat.succ_mul]
     omega
 
-theorem vertBound_step (litBase n headLen a : ℕ) (hn : 4096 ≤ n)
-    (hh : 2 * (headLen + 1) ≤ n) :
-    vertBound litBase n headLen (a + 1) ≤ vertBound litBase n headLen a + 1 := by
-  exact (vertBound_succ litBase n headLen a hn hh).2
-
-theorem vertBound_mono (litBase n headLen : ℕ) (hn : 4096 ≤ n) (hh : 2 * (headLen + 1) ≤ n)
-    {a b : ℕ} (hab : a ≤ b) :
-    vertBound litBase n headLen a ≤ vertBound litBase n headLen b := by
-  exact monotone_nat_of_le_succ (f := vertBound litBase n headLen)
-    (fun i => (vertBound_succ litBase n headLen i hn hh).1) hab
-
 theorem vertBound_add_le (litBase n headLen first j : ℕ) (hn : 4096 ≤ n)
     (hh : 2 * (headLen + 1) ≤ n) :
     vertBound litBase n headLen (first + j) ≤ vertBound litBase n headLen first + j := by
   induction j with
   | zero => simp
   | succ j ih =>
-    exact (vertBound_step litBase n headLen (first + j) hn hh).trans (Nat.succ_le_succ ih)
+    exact (vertBound_succ litBase n headLen (first + j) hn hh).2.trans (Nat.succ_le_succ ih)
 
 theorem vertBound_at_cell (litBase n headLen row col : ℕ)
     (hcol1 : headLen ≤ col) (hcol2 : col < n) (hloc : (col - headLen) / 12 < n / 24) :
@@ -784,7 +773,8 @@ private theorem evalAugBand5_eq (emit : EventOutput.Family) (addr : PublicWiring
             · have hvb : vertBound litBase n headLen a = v := by
                 rw [haEq]
                 exact vertBound_at_cell litBase n headLen row col (le_of_not_gt hH) hcolLt hOk.1
-              have hloB := (vertBound_mono litBase n headLen hn hh hlo).trans_eq hvb
+              have hloB := (monotone_nat_of_le_succ (f := vertBound litBase n headLen)
+                (fun i => (vertBound_succ litBase n headLen i hn hh).1) hlo).trans_eq hvb
               have hhiB := vertBound_add_le litBase n headLen first (a - first) hn hh
               rw [Nat.add_sub_of_le hlo, hvb] at hhiB
               have hgd := augSliceGateDesc_eq_slice emit addr sel cmp family alu w n t p s
