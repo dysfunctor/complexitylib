@@ -994,11 +994,8 @@ private theorem argPrevPredPair_step_eq {D : AugDag} (hD : D.ChildrenEarlier) (h
   rw [h1]
   cases D.argPrevPredDesc K AG outFuel fuel b c (.shift (q * n) :: steps) target _ _ Ac
   · rfl
-  · cases b <;> split_ifs
-    · rfl
-    · exact hretry n Ac lo hi qLo fuel c steps target (q - 1) hfl hcf hSt
-    · rfl
-    · exact hretry n Ac lo hi qLo fuel c steps target (q - 1) hfl hcf hSt
+  · cases b <;> split_ifs <;>
+      first | rfl | exact hretry n Ac lo hi qLo fuel c steps target (q - 1) hfl hcf hSt
   · rfl
 
 private theorem argPrevPredPair_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
