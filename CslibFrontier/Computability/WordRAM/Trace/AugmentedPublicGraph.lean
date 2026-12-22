@@ -77,9 +77,7 @@ private theorem writerSourceIndex_injective (r w t : ℕ) :
   apply finProdFinEquiv.symm.injective
   simp only [writerSourceIndex, physicalCommandIndex] at h
   have hp := finProdFinEquiv.injective (Fin.natAdd_injective _ _ (Fin.castSucc_injective _ h))
-  have hi := congrArg Prod.fst hp
-  have hj := congrArg Prod.snd hp
-  exact Prod.ext hi (Fin.natAdd_injective _ _ hj)
+  exact Prod.ext (Prod.mk.inj hp).1 (Fin.natAdd_injective _ _ (Prod.mk.inj hp).2)
 
 private theorem writerSourceIndex_lt_input (r w t : ℕ) (i : Fin (t * 3)) :
     (writerSourceIndex r w t i).val < writerInput r w t := by
@@ -101,9 +99,8 @@ def writerSource (r w t : ℕ) (h : Fits w (writerBase r w t)) :
     (le_trans (Nat.le_add_right _ _) (h.le.trans (by rw [pow_succ]; omega)))⟩
 
 private theorem writerSource_val_injective (r w t : ℕ) (h : Fits w (writerBase r w t)) :
-    Function.Injective (Fin.val ∘ writerSource r w t h) := by
-  intro i j hij
-  exact writerSourceIndex_injective r w t (Fin.ext hij)
+    Function.Injective (Fin.val ∘ writerSource r w t h) :=
+  fun _ _ hij => writerSourceIndex_injective r w t (Fin.ext hij)
 
 /-- The source tape starts from blank memory and uses the actual public command wires. -/
 def writerMemory (r w t : ℕ) (h : Fits w (writerBase r w t)) (commands : BitString (t * 3)) :
