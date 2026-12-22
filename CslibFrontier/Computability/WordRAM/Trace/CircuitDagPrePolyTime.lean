@@ -234,7 +234,6 @@ theorem preWireCap_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hfuel : ComputableInPolyTime fuel encIn encUnary)
     (hw0 : ComputableInPolyTime w0 encIn encNat) :
     ComputableInPolyTime (fun x => preWireCap (D x) (K x) (fuel x) (w0 x)) encIn encNat := by
-  unfold preWireCap
   exact binary_add' (binary_add' (dagWireCap_polyTime hD hK) hw0)
     (binary_mul' (unary_to_binary.comp hfuel) (listMax_binary (eDagCache_outputs_polyTime hK)))
 
@@ -551,21 +550,16 @@ private theorem preRunStep_call_polyTime :
       preRunStep q.1 (.call fuel i w ks))
       encPreCall ePreState := by
   unfold preRunStep encPreCall ePrePar
-  dsimp only [Function.comp_apply]
   unfold_matches
   repeat' (first
     | apply option_cases_polyTime
     | apply nat_cases_unary_polyTime
     | apply augNode_cases_polyTime
     | apply preRetList_polyTime
-    | apply balancedPreimages_polyTime
     | apply ite_decide
     | apply decide_and_polyTime
     | apply ePreState_call_polyTime
-    | apply binary_lt'
     | apply binary_le'
-    | apply binary_eq'
-    | apply binary_add'
     | polytime)
 
 private abbrev encPreRet :=
@@ -579,16 +573,12 @@ private theorem preRunStep_ret_polyTime :
       preRunStep q.1 (.ret val ks))
       encPreRet ePreState := by
   unfold preRunStep encPreRet ePrePar
-  dsimp only [Function.comp_apply]
   unfold_matches
   repeat' (first
     | poly_cases ePreCont_elim_polyTime
     | apply option_cases_polyTime
     | apply list_cases_polyTime
-    | apply preRetList_polyTime
     | apply ite_decide
-    | apply decide_and_polyTime
-    | apply binary_le'
     | polytime)
 
 private theorem preRunStep_polyTime :
@@ -1215,7 +1205,6 @@ theorem preExecBound_replicate {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
       · have hkn : n ≤ k * n := Nat.le_mul_of_pos_left n
           (Nat.pos_of_ne_zero fun hk0 => by simp [hk0] at h2)
         have hmod := Nat.mod_le (w - k * n) (K.size c)
-        have huLeW : n + (w - k * n) % K.size c ≤ w := by omega
         exact PreExecBound.mapAdd hD hB hK hC
           (by simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
             ↓reduceIte, hx, h1, h2.1, h2.2, and_self,
@@ -1578,7 +1567,6 @@ private theorem preRun_comp_wire_nil {D : AugDag} (hD : D.ChildrenEarlier) (hB :
     (hw : w + fuel * K.outputs.foldl max 0 ≤ wireCap) (hwn : w < n) (heNil : e.preimages w m = []) :
     let par : PrePar := (((D, K), (D.allGates, dagNoSubst D)), (outSteps, cap, wireCap))
     PreCallResult par cap 3 (.call fuel i w ks) ks (D.outPreimagesDesc K D.allGates fuel i w) := by
-  dsimp only
   have hcLt : c < i := hD.lt hx (by simp [DagNode.children])
   have hwCap : w ≤ wireCap := by omega
   set par : PrePar := (((D, K), (D.allGates, dagNoSubst D)), (outSteps, cap, wireCap))
@@ -2055,7 +2043,6 @@ private theorem buildLayer_ok {r n cmp : ℕ} {st : DagState}
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps)
     (hAGcmp : AllGatesTrue D cmp) (hCmp : NodeOk D K outSteps cap cmp 1 1 1) :
     BuildOk D K outSteps cap preSteps (st.buildLayer r n cmp) 9 1 10 := by
-  dsimp only [DagState.buildLayer] at hIn ⊢
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
   have hN1 := nodeOk_wire hD hB hK outSteps cap h1x (DagSort.nondeg_gatherExpr n r)
     ((fanout_gatherExpr n r).trans (by omega))
@@ -2073,7 +2060,6 @@ private theorem buildHalves_ok {a b n r l rt osL osR psL psR : ℕ} {st : DagSta
     (hL : NodeOk D K outSteps cap l osL 1 psL) (hR : NodeOk D K outSteps cap rt osR 1 psR) :
     BuildOk D K outSteps cap preSteps (st.buildHalves a b n r l rt)
       (max osL osR + 5) 1 (max psL psR + 8) := by
-  dsimp only [DagState.buildHalves] at hIn ⊢
   peel_pushes hIn => [h1x, h2x, h3x]
   have hN1 := nodeOk_parallel hD hB hK h1x hL hR
   have hN2 := nodeOk_wire_inj hD hB hK outSteps cap h2x (DagSort.nondeg_collectExpr a b n r)
@@ -2088,7 +2074,6 @@ private theorem buildChain_ok {input a b n m r fst snd osF osS psF psS : ℕ} {s
     (hF : NodeOk D K outSteps cap fst osF 1 psF) (hS : NodeOk D K outSteps cap snd osS 1 psS) :
     BuildOk D K outSteps cap preSteps (st.buildChain input a b n m r fst snd)
       (osF + osS + 8) 1 (psF + psS + 14) := by
-  dsimp only [DagState.buildChain] at hIn ⊢
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
   have hN1 := nodeOk_idE hD hB hK outSteps cap h1x hcap
   have hN2 := nodeOk_parallel hD hB hK h2x hN1 hS
@@ -2114,7 +2099,6 @@ private theorem buildSortTraceAux_ok {r cmpT cmpF : ℕ} (hcap : 4 * r + 4 ≤ c
         NodeOk D K outSteps cap res.2.2.2.2 (25 * d * d + 50 * d + 1) 1
           (35 * d * d + 70 * d + 1)
   | 0, st, hOS, hPS, hIn, hAll => by
-    dsimp only [DagState.buildSortTraceAux] at hIn ⊢
     peel_pushes hIn => [h1x]
     have hN1 := nodeOk_idE hD hB hK outSteps cap h1x (by omega)
     exact ⟨hAll.push_self hN1 (by omega) (by omega), hN1, hN1, hN1, hN1⟩
@@ -2126,7 +2110,6 @@ private theorem buildSortTraceAux_ok {r cmpT cmpF : ℕ} (hcap : 4 * r + 4 ≤ c
       s7 hs hr7 hIn7 s8 sT' hr8 hIn8 s9 sF' hr9 hIn hres
     rw [hres]
     clear hres
-    dsimp only
     have hOSstep : 25 * (d + 1) * (d + 1) + 50 * (d + 1) + 1 = 25 * d * d + 100 * d + 76 := by ring
     have hPSstep : 35 * (d + 1) * (d + 1) + 70 * (d + 1) + 1 = 35 * d * d + 140 * d + 106 := by ring
     obtain ⟨hA0, hNmT, hNmF, hNsT, hNsF⟩ := buildSortTraceAux_ok hcap
@@ -2160,7 +2143,6 @@ private theorem buildSortTrace_ok {k r d : ℕ} {key : Fin k → Fin r} {st : Da
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     BuildOk D K outSteps cap preSteps (st.buildSortTrace key d)
       (25 * d * d + 50 * d + 1) 1 (35 * d * d + 70 * d + 1) := by
-  dsimp only [DagState.buildSortTrace] at hIn ⊢
   have hIn2 := ((PureBuilder.buildSortTraceAux ..).extends _).inDag hIn
   peel_pushes hIn2 => [h1x, h2x]
   have hPT := comparator_props key true
@@ -2179,7 +2161,6 @@ private theorem buildBitonicSort_ok {k r d : ℕ} {key : Fin k → Fin r} {st : 
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     BuildOk D K outSteps cap preSteps (st.buildBitonicSort key d)
       (25 * d * d + 50 * d + 4) 1 (35 * d * d + 70 * d + 7) := by
-  dsimp only [DagState.buildBitonicSort] at hIn ⊢
   peel_pushes hIn => [h2x, h3x]
   obtain ⟨hA1, hNsrt⟩ := buildSortTrace_ok hD hB hK (d := d) hcap (by omega) (by omega) hIn hAll
   have hN2 := nodeOk_shiftE hD hB hK outSteps cap h2x (by omega)
@@ -2195,7 +2176,6 @@ private theorem buildUnlayer_ok {r n sw : ℕ} {st : DagState}
     (hNSsw : (dagNoSubst D).getD sw false = true) (hAGsw : AllGatesTrue D sw)
     (hSw : NodeOk D K outSteps cap sw 1 1 1) :
     BuildOkNS D K outSteps cap preSteps (st.buildUnlayer r n sw) 9 1 10 := by
-  dsimp only [DagState.buildUnlayer] at hIn ⊢
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
   have hN1 := nodeOk_wire hD hB hK outSteps cap h1x (DagSort.nondeg_unlayerGatherExpr (n := n) hr)
     ((fanout_unlayerGatherExpr n r).trans (by omega))
@@ -2299,7 +2279,6 @@ private theorem buildUnsortAux_ok {r sw : ℕ} (hr : 0 < r) (hcap : 6 * r + 6 �
         NodeOk D K outSteps cap res.2.2 (25 * d * d + 50 * d + 1) 1
           (50 * d * d + 100 * d + 1)
   | 0, st, hOS, hPS, hIn, hAll => by
-    dsimp only [DagState.buildUnsortAux] at hIn ⊢
     peel_pushes hIn => [h1x]
     have hN1 := nodeOk_idE hD hB hK outSteps cap h1x (by omega)
     exact ⟨hAll.push_self hN1 (by omega) (by omega), dagNoSubst_wire hD h1x,
@@ -2339,7 +2318,6 @@ private theorem buildUnsort_ok {width d : ℕ} {st : DagState}
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     BuildOk D K outSteps cap preSteps (st.buildUnsort width d)
       (25 * d * d + 50 * d + 1) 1 (50 * d * d + 100 * d + 1) := by
-  dsimp only [DagState.buildUnsort] at hIn ⊢
   have hIn1 := ((PureBuilder.buildUnsortAux ..).extends _).inDag hIn
   peel_pushes hIn1 => [h1x]
   have hN1 := nodeOk_leaf_nodup hD hB hK outSteps cap h1x (switch_outputs_nodup width)
@@ -2358,7 +2336,6 @@ private theorem buildBroadcast_ok {count k width : ℕ} {st : DagState}
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     BuildOk D K outSteps cap preSteps (st.buildBroadcast count k width) 16 1 18 := by
   have hInv := buildBroadcast_invariants hD hB hK (budget := 0) hIn
-  dsimp only [DagState.buildBroadcast] at hIn hInv ⊢
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x, h6x, h7x, h8x, h9x, h10x, h11x, h12x]
   have hN1 := nodeOk_pi hD hB hK outSteps cap h1x ⟨by omega, le_rfl, le_rfl⟩
     (outPreBound_pi_allGates_one h1x (by simp [DagCodeFamilyGates.outputsAllGates])
@@ -2377,7 +2354,6 @@ private theorem buildBroadcast_ok {count k width : ℕ} {st : DagState}
   have hN8 := nodeOk_comp_allGates hD hB hK h8x (allGates_comp_left hD h7x hAGrep) hN7 hN3
   have hN9 := nodeOk_idE hD hB hK outSteps cap h9x (by omega)
   have hN10 := nodeOk_append hD hB hK h10x hN9 hN8 (by omega)
-  have hcap2 : k + width + 4 ≤ cap := le_trans (le_max_right _ _) hcap
   have hN11 := nodeOk_wire hD hB hK outSteps cap h11x
     (nondeg_broadcastOutputExpr count (k + 1) width)
     ((fanout_broadcastOutputExpr count (k + 1) width).trans (by omega))
@@ -2583,7 +2559,6 @@ private theorem buildAdviceTraceCheckSlice_ok {a w n adviceLen base : ℕ}
     BuildOkAG D K outSteps cap preSteps
       (st.buildAdviceTraceCheckSlice a w n adviceLen base addrsSlice valsSlice).1
       (25 * d * d + 54 * d + 23) 1 3 := by
-  dsimp only [DagState.buildAdviceTraceCheckSlice] at hIn hOS hPS ⊢
   set d := Nat.clog 2 (adviceLen + n)
   have hIn2 := DagState.inDag_push_prev hIn
   have hIn1 := ((PureBuilder.buildTraceCheck ..).extends _).inDag hIn2
@@ -2630,7 +2605,6 @@ private theorem buildShiftRows_ok {width S t : ℕ} {st : DagState}
     (hIn : (st.buildShiftRows width S t).1.InDag D)
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     BuildOk D K outSteps cap preSteps (st.buildShiftRows width S t) 6 2 12 := by
-  dsimp only [DagState.buildShiftRows] at hIn ⊢
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
   have hN1 := nodeOk_idE hD hB hK outSteps cap h1x (by omega)
   have hN2 := nodeOk_idE hD hB hK outSteps cap h2x (by omega)
@@ -2647,9 +2621,7 @@ private theorem buildPrepare_ok {r w k t : ℕ} {st : DagState}
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     BuildOk D K outSteps cap preSteps (st.buildPrepare r w k t)
       13 (1 + (w + 2) * (2 * (r * w + (w + 1)) + 2)) (2 * w + 35) := by
-  dsimp only [DagState.buildPrepare] at hIn ⊢
   set fRP := 2 * (r * w + (w + 1)) + 2
-  have hw2le : w + 2 ≤ (w + 2) * fRP := Nat.le_mul_of_pos_right _ (by omega)
   have hfRPle : fRP ≤ (w + 2) * fRP := Nat.le_mul_of_pos_left _ (by omega)
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x, h6x, h7x, h8x, h9x, h10x, h11x, h12x]
   have hN1 := nodeOk_idE hD hB hK outSteps cap h1x (by omega)
@@ -2676,7 +2648,6 @@ private theorem buildInstructionDecoder_ok {w : ℕ} {st : DagState}
     (hIn : (st.buildInstructionDecoder w).1.InDag D)
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     BuildOk D K outSteps cap preSteps (st.buildInstructionDecoder w) 6 33 12 := by
-  dsimp only [DagState.buildInstructionDecoder] at hIn ⊢
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
   have hN1 : NodeOk D K outSteps cap _ 1 32 1 :=
     (nodeOk_leaf hD hB hK outSteps cap h1x (by simp [Circuit.code]; omega)).mono
@@ -2733,8 +2704,6 @@ private theorem buildFetchRowsRaw_ok {w k ticks : ℕ} {L : ClockLeaves} {st : D
   set Bad := max 1 L.addrCode.2.length
   set d := batchLookupCircuit.depth ticks (pcBits L.progLen)
   have hBad : 1 ≤ Bad := le_max_left _ _
-  have h33le : 33 ≤ Bad * 33 := Nat.le_mul_of_pos_left _ hBad
-  have hBadle : Bad ≤ Bad * 33 := Nat.le_mul_of_pos_right _ (by decide)
   have hPS1 : 85 * d * d + 170 * d + 65 ≤ Bad * (85 * d * d + 170 * d + 65) :=
     Nat.le_mul_of_pos_left _ hBad
   peel_pushes hIn => [h4x]
@@ -2759,7 +2728,6 @@ private theorem buildJointRaw_ok {r w : ℕ} {L : ClockLeaves} {st : DagState}
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     BuildOk D K outSteps cap preSteps (st.buildJointRaw r w L)
       6 (max 1 L.familyCode.2.length + max 1 L.aluCode.2.length) 12 := by
-  dsimp only [DagState.buildJointRaw] at hIn ⊢
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
   have hN1 := nodeOk_leaf_max1 hD hB hK outSteps cap h1x (by omega)
   have hN2 := nodeOk_leaf_max1 hD hB hK outSteps cap h2x (by omega)
@@ -2779,12 +2747,10 @@ private theorem buildAfterFetch_ok {a q n t rom c osR Br psR osC Bc psC : ℕ}
     BuildOk D K outSteps cap preSteps (st.buildAfterFetch a q n t rom c)
       (osC + osR + 12) (((Br + 1) * (2 * (q + n) + 2)) * Bc)
       (psR + 2 * Br + ((Br + 1) * (2 * (q + n) + 2)) * (psC + 3) + 21) := by
-  dsimp only [DagState.buildAfterFetch] at hIn ⊢
   set fRP := 2 * (q + n) + 2
   set Bmid := (Br + 1) * fRP
   have hBmidPos : 1 ≤ Bmid := Nat.mul_pos (by omega) (by omega)
   have hBmidle : Bmid ≤ Bmid * Bc := Nat.le_mul_of_pos_right _ hBc
-  have hBcle : Bc ≤ Bmid * Bc := Nat.le_mul_of_pos_left _ hBmidPos
   have hBr1le : Br + 1 ≤ Bmid := Nat.le_mul_of_pos_right (Br + 1) (by omega)
   have hfRPle : fRP ≤ Bmid := Nat.le_mul_of_pos_left _ (by omega)
   have hpsC3 : psC + 3 ≤ Bmid * (psC + 3) := Nat.le_mul_of_pos_left _ hBmidPos
@@ -2881,7 +2847,6 @@ private theorem buildJoin_ok {n t a b l r osL Bl psL osR Br psR : ℕ}
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     BuildOk D K outSteps cap preSteps (st.buildJoin n t a b l r)
       (max osL osR + 5) ((Bl + Br) * (2 * (a + b) + 2)) (psL + psR + 2 * (Bl + Br) + 8) := by
-  dsimp only [DagState.buildJoin] at hIn ⊢
   set fRP := 2 * (a + b) + 2
   have h1le : Bl + Br ≤ (Bl + Br) * fRP := Nat.le_mul_of_pos_right _ (by omega)
   have hfRPle : fRP ≤ (Bl + Br) * fRP := Nat.le_mul_of_pos_left _ hBlPos
@@ -2900,7 +2865,6 @@ private theorem buildRowAux_ok {Dw S t : ℕ} {st : DagState} (hDw : 0 < Dw) (hS
     BuildOk D K outSteps cap preSteps (st.buildRowAux Dw S t)
       14 ((2 + 2 * (2 * (Dw + S) + 2)) * (2 * (Dw + (Dw + S)) + 2))
       (2 * (2 * (2 * (Dw + S) + 2)) + 52) := by
-  dsimp only [DagState.buildRowAux] at hIn ⊢
   set Bns := 2 * (2 * (Dw + S) + 2)
   have hBnsLe : Bns ≤ (2 + Bns) * (2 * (Dw + (Dw + S)) + 2) :=
     le_trans (Nat.le_add_left Bns 2) (Nat.le_mul_of_pos_right _ (by omega))
@@ -2934,7 +2898,6 @@ private theorem buildComparisonBankRaw_ok {r w k : ℕ} {L : ClockLeaves} {st : 
       9 (max 1 L.allInputsCode.2.length * (max 1 L.selCode.2.length * max 1 L.cmpCode.2.length))
       (10 * (max 1 L.allInputsCode.2.length *
         (max 1 L.selCode.2.length * max 1 L.cmpCode.2.length)) + 5) := by
-  dsimp only [DagState.buildComparisonBankRaw] at hIn ⊢
   set Ball := max 1 L.allInputsCode.2.length
   set Bsel := max 1 L.selCode.2.length
   set Bcmp := max 1 L.cmpCode.2.length
@@ -2969,7 +2932,6 @@ private theorem buildEmitRowRaw_ok {r w k : ℕ} {L : ClockLeaves} {st : DagStat
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     BuildOk D K outSteps cap preSteps (st.buildEmitRowRaw r w k L)
       4 (2 * max 1 L.emitCode.2.length) 9 := by
-  dsimp only [DagState.buildEmitRowRaw] at hIn ⊢
   peel_pushes hIn => [h1x, h2x, h3x]
   have hN1 := nodeOk_wire_le hD hB hK outSteps cap h1x
     (DagWires.nondeg_emitterPinsExpr r w k) (DagWires.fanout_emitterPinsExpr r w k).le (by omega)
@@ -3087,7 +3049,6 @@ private theorem buildCheckMemorySlice_ok
     BuildOk D K outSteps cap preSteps
       (st.buildCheckMemorySlice n checks t w adviceLen base addrsSlice valsSlice out).1
       (osOut + 25 * d * d + 54 * d + 30) (Bout * 2) (psOut + Bout * 10 + 4) := by
-  dsimp only [DagState.buildCheckMemorySlice] at hcap hOS hPS hIn ⊢
   set d := Nat.clog 2 (adviceLen + t)
   peel_pushes hIn => [h4x, h5x, h6x]
   have hIn2 := (buildAdviceTraceCheckSlice_extends ..).inDag hIn
@@ -3114,7 +3075,6 @@ private theorem buildClockOutputs_ok {x y n orig writ osO Bo psO osW Bw psW : �
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     BuildOk D K outSteps cap preSteps (st.buildClockOutputs x y n orig writ)
       (max osO osW + 10) (Bo + Bw + 1) (psO + psW + 27) := by
-  dsimp only [DagState.buildClockOutputs] at hIn ⊢
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x, h6x, h7x, h8x, h9x]
   have hN1 := nodeOk_idE hD hB hK outSteps cap h1x (by omega)
   have hN2 := nodeOk_comp_one hD hB hK h2x hO hN1 (by omega)
@@ -3212,7 +3172,6 @@ theorem buildAugmentedGraphRaw_all_bounds {origL writL : ClockLeaves}
   have hFullCap : Ball ≤ cap := by omega
   have hClockCap := hBclkBall.trans hFullCap
   have hsmall : 2 ≤ cap := (Nat.le_mul_of_pos_left _ hBclkPos).trans hFullCap
-  have hPreEleven : 11 ≤ preSteps := by omega
   have budget {A δ c : ℕ} (hA : A ≤ Ball) (hδ : δ ≤ 172) (hc : c ≤ 355) :
       A * (Q + δ) + c ≤ preSteps :=
     Nat.add_le_add (Nat.mul_le_mul hA (Nat.add_le_add_left hδ Q)) hc
@@ -3245,7 +3204,6 @@ theorem buildAugmentedGraphRaw_all_bounds {origL writL : ClockLeaves}
   rcases hr9 : s8.push (.append outW idOut chk) with ⟨s9, app⟩
   rcases hr10 : s9.push (.comp ((x + y) + nReads) app clkOut) with ⟨s10, root⟩
   rw [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9, hr10] at hD hB hK
-  dsimp only at hD hB hK ⊢
   set D := s10.toDag root
   have peel {s s' : DagState} {nd : AugNode} {id : ℕ}
       (hr : s.push nd = (s', id)) (h : s'.InDag D) : s.InDag D ∧ D.nodes[id]? = some nd := by
