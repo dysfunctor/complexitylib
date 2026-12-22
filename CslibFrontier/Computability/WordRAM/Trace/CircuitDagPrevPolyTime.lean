@@ -1708,9 +1708,8 @@ private theorem repRunWith_bound {search : PredPar → PredQuery → PrevResult}
     split at hj
     · rename_i i h
       cases hj
-      have hi : i < Ac := hs.hit_lt par _ i h
       rw [Nat.succ_mul]
-      exact Nat.add_lt_add_left hi _
+      exact Nat.add_lt_add_left (hs.hit_lt par _ i h) _
     · contradiction
     · split at hj
       · contradiction
