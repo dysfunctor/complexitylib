@@ -216,14 +216,6 @@ private def sEvalValOk (B : ℕ) : ℕ ⊕ Bool → Prop
   | .inl p => p.size ≤ B
   | .inr _ => True
 
-local macro "push_cmds " cs:term " : " p:term " by " t:tacticSeq : tactic =>
-  `(tactic| (
-    refine StackBounds.pushCmds (cmds := $cs) (by assumption) (by simp) (by assumption) ?_
-      (by assumption) (by assumption)
-    simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true,
-      $p:term]
-    ($t)))
-
 local macro "subst_step_poly" e:ident : tactic =>
   `(tactic| (
     unfold_matches
@@ -234,12 +226,6 @@ local macro "subst_step_poly" e:ident : tactic =>
       | apply substTok_cases_polyTime
       | apply sum_cases_polyTime
       | polytime)))
-
-local macro "subst_ok_step " h:term " , " stp:term " , " ok:term " , " vmono:term : tactic =>
-  `(tactic| (
-    refine StackBounds.step (step := $stp) $h (Nat.le_add_right ..) ?_ $vmono (fun _ => rfl) ?_
-    · intro c hc
-      cases c <;> simp only [$ok:term] at hc ⊢ <;> omega))
 
 local macro "interval_shift " stp:term " , " ok:term " , " c:term " , "
     rest:term " , " hcmd:term " , " hC:term " , " hV:term " , "
@@ -270,7 +256,7 @@ private theorem sEvalStep_ok (toks : List SubstTok) {C V P B : ℕ}
       (sEvalStep toks st) := by
   set L := (encList eSubstTok toks).length + 4
   set M := 3 * L * (L + 4) + 6
-  subst_ok_step h, sEvalStep toks, sEvalCmdOk,
+  stack_ok_step h, sEvalStep toks, sEvalCmdOk,
     (fun v hv => by cases v with | inl _ => exact hv.trans (Nat.le_add_right ..) | inr _ => trivial)
   intro cmd rest vs hcmd hC hV hrest hvs hvs' pop push
   cases cmd with
@@ -450,7 +436,7 @@ private theorem sRangeStep_ok (toks : List SubstTok) {C V P B : ℕ}
       (sRangeStep toks st) := by
   set L := (encList eSubstTok toks).length + 4
   set M := 3 * L * (L + 6) + 6
-  subst_ok_step h, sRangeStep toks, sRangeCmdOk, (fun _ h => h.trans (Nat.le_add_right ..))
+  stack_ok_step h, sRangeStep toks, sRangeCmdOk, (fun _ h => h.trans (Nat.le_add_right ..))
   intro cmd rest vs hcmd hC hV hrest hvs hvs' pop push
   cases cmd with
   | eval pos j =>
@@ -621,7 +607,7 @@ private theorem sConstStep_ok (par : List SubstTok × Bool) {C V P B : ℕ}
     StackBounds (C + 3) (V + 1) (sConstCmdOk L (P + L) (B + (L + 1)))
       (fun r => r.1.size ≤ B + (L + 1) ∧ r.2.size ≤ B + (L + 1)) (sConstStep par st) := by
   set L := (encList eSubstTok par.1).length + 4
-  subst_ok_step h, sConstStep par, sConstCmdOk,
+  stack_ok_step h, sConstStep par, sConstCmdOk,
     (fun _ h => ⟨h.1.trans (Nat.le_add_right ..), h.2.trans (Nat.le_add_right ..)⟩)
   intro cmd rest vs hcmd hC hV hrest hvs hvs' pop push
   cases cmd with
@@ -800,7 +786,7 @@ private theorem sImgStep_ok (toks : List SubstTok) {C V P B : ℕ}
       (fun r => r.1.size ≤ B + M ∧ r.2.size ≤ B + M) (sImgStep toks st) := by
   set L := (encList eSubstTok toks).length + 4
   set M := 3 * L * (3 * L * (L + 6) + 6) + L + 6
-  subst_ok_step h, sImgStep toks, sImgCmdOk,
+  stack_ok_step h, sImgStep toks, sImgCmdOk,
     (fun _ h => ⟨h.1.trans (Nat.le_add_right ..), h.2.trans (Nat.le_add_right ..)⟩)
   intro cmd rest vs hcmd hC hV hrest hvs hvs' pop push
   cases cmd with
@@ -1077,7 +1063,7 @@ private theorem sCandStep_ok (toks : List SubstTok) (cap : ℕ) {C V P By Bn : �
   set L := (encList eSubstTok toks).length + 6
   set My := 4 * L * (cap + 1) * (L + cap + 10) + L + 2
   set Mn := 3 * L * (3 * L * (L + 6) + 6) + 6
-  subst_ok_step h, sCandStep toks cap, sCandCmdOk,
+  stack_ok_step h, sCandStep toks cap, sCandCmdOk,
     (fun _ h => ⟨h.1, fun v hv => (h.2 v hv).trans (Nat.le_add_right ..)⟩)
   intro cmd rest vs hcmd hC hV hrest hvs hvs' pop push
   cases cmd with

@@ -1192,13 +1192,22 @@ theorem StackBounds.binVal {Cmd Val : Type} {C C' V : ℕ} {cmd' : Cmd → Prop}
 private def wEvalStateOk (C V P B : ℕ) (st : List WEvalCmd × List ℕ) : Prop :=
   StackBounds C V (wEvalCmdOk P B) (fun v => v.size ≤ B) st
 
-local macro "push_cmds " cs:term " : " p:term " by " t:tacticSeq : tactic =>
+/-- Bound a step that pushes the commands `cs`, proving them admissible for `p` with `t`. -/
+scoped macro "push_cmds " cs:term " : " p:term " by " t:tacticSeq : tactic =>
   `(tactic| (
     refine StackBounds.pushCmds (cmds := $cs) (by assumption) (by simp) (by assumption) ?_
       (by assumption) (by assumption)
     simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true,
       $p:term]
     ($t)))
+
+/-- Reduce a stack step bound to its top command. The command predicate `ok` must be monotone
+in its bounds, and `vmono` enlarges the value bound. -/
+scoped macro "stack_ok_step " h:term " , " stp:term " , " ok:term " , " vmono:term : tactic =>
+  `(tactic| (
+    refine StackBounds.step (step := $stp) $h (Nat.le_add_right ..) ?_ $vmono (fun _ => rfl) ?_
+    · intro c hc
+      cases c <;> simp only [$ok:term] at hc ⊢ <;> omega))
 
 local macro "wire_step_poly" e:ident : tactic =>
   `(tactic| (
@@ -1215,48 +1224,46 @@ private theorem wEvalStep_ok (toks : List WireTok) {C V P B : ℕ}
     let M := (encList eWireTok toks).length + 4
     wEvalStateOk (C + 2) (V + 1) (P + M) (B + M) (wEvalStep toks st) := by
   set M := (encList eWireTok toks).length + 4
-  refine StackBounds.step (step := wEvalStep toks) h (Nat.le_add_right ..) ?_
-    (fun _ h => h.trans (Nat.le_add_right ..)) (fun _ => rfl) ?_
-  · intro c hc; cases c <;> simp only [wEvalCmdOk] at hc ⊢ <;> omega
-  · intro cmd rest vs hcmd hC hV hrest hvs hvs' _ push
-    cases cmd with
-    | eval pos j =>
-      simp only [wEvalCmdOk] at hcmd
-      simp only [wEvalStep]
-      cases htok : toks[pos]? with
-      | none => exact push 0 (by simp)
-      | some tok =>
-        have htb := wireTokBits_mem_le (List.mem_of_getElem? htok)
-        cases tok with
-        | affine a b =>
-          simp only [wireTokBits] at htb
-          have := Nat.size_add_le_max (a * j) b; have := Nat.size_mul_le a j
-          exact push _ (by omega)
-        | table l =>
-          simp only [wireTokBits] at htb; have := size_getD_le l j
-          exact push _ (by omega)
-        | digits R hiSz =>
-          simp only [wireTokBits] at htb
-          have := size_div_le j R
-          have := size_mod_le j R
-          push_cmds [_, _, _] : wEvalCmdOk by exact ⟨⟨by omega, by omega⟩, by omega, by omega⟩
-        | cond R c loSz =>
-          simp only [wireTokBits] at htb
-          have := size_sub_le j c
-          dsimp only
-          split_ifs <;> push_cmds [_] : wEvalCmdOk by exact ⟨by omega, by omega⟩
-        | comp fSz =>
-          simp only [wireTokBits] at htb
-          push_cmds [_, _] : wEvalCmdOk by exact ⟨⟨by omega, by omega⟩, by omega⟩
-    | apply pos =>
-      simp only [wEvalCmdOk] at hcmd
-      exact StackBounds.applyTop (WEvalCmd.eval pos)
-        (fun l => wEvalStep toks (.apply pos :: rest, l)) hC (Nat.le_add_right ..) hV
-        hrest hvs hvs' fun v hv => ⟨by omega, by omega⟩
-    | add =>
-      exact StackBounds.binVal (· + ·) (fun l => wEvalStep toks (.add :: rest, l))
-        hC (Nat.le_add_right ..) hV hrest hvs hvs'
-        fun a b ha hb => by have := Nat.size_add_le_max a b; omega
+  stack_ok_step h, wEvalStep toks, wEvalCmdOk, (fun _ h => h.trans (Nat.le_add_right ..))
+  intro cmd rest vs hcmd hC hV hrest hvs hvs' _ push
+  cases cmd with
+  | eval pos j =>
+    simp only [wEvalCmdOk] at hcmd
+    simp only [wEvalStep]
+    cases htok : toks[pos]? with
+    | none => exact push 0 (by simp)
+    | some tok =>
+      have htb := wireTokBits_mem_le (List.mem_of_getElem? htok)
+      cases tok with
+      | affine a b =>
+        simp only [wireTokBits] at htb
+        have := Nat.size_add_le_max (a * j) b; have := Nat.size_mul_le a j
+        exact push _ (by omega)
+      | table l =>
+        simp only [wireTokBits] at htb; have := size_getD_le l j
+        exact push _ (by omega)
+      | digits R hiSz =>
+        simp only [wireTokBits] at htb
+        have := size_div_le j R
+        have := size_mod_le j R
+        push_cmds [_, _, _] : wEvalCmdOk by exact ⟨⟨by omega, by omega⟩, by omega, by omega⟩
+      | cond R c loSz =>
+        simp only [wireTokBits] at htb
+        have := size_sub_le j c
+        dsimp only
+        split_ifs <;> push_cmds [_] : wEvalCmdOk by exact ⟨by omega, by omega⟩
+      | comp fSz =>
+        simp only [wireTokBits] at htb
+        push_cmds [_, _] : wEvalCmdOk by exact ⟨⟨by omega, by omega⟩, by omega⟩
+  | apply pos =>
+    simp only [wEvalCmdOk] at hcmd
+    exact StackBounds.applyTop (WEvalCmd.eval pos)
+      (fun l => wEvalStep toks (.apply pos :: rest, l)) hC (Nat.le_add_right ..) hV
+      hrest hvs hvs' fun v hv => ⟨by omega, by omega⟩
+  | add =>
+    exact StackBounds.binVal (· + ·) (fun l => wEvalStep toks (.add :: rest, l))
+      hC (Nat.le_add_right ..) hV hrest hvs hvs'
+      fun a b ha hb => by have := Nat.size_add_le_max a b; omega
 
 /-- The natural-valued result grows by at most the per-step width allowance. -/
 theorem StackBounds.headD_size_le {Cmd : Type} (cmd : ℕ → ℕ → Cmd → Prop)
@@ -1536,55 +1543,53 @@ private theorem wRangeStep_ok (toks : List WireTok) {C V P B : ℕ}
     let M := (encList eWireTok toks).length + 6
     wRangeStateOk (C + 2) (V + 1) (P + M) (B + M) (wRangeStep toks st) := by
   set M := (encList eWireTok toks).length + 6
-  refine StackBounds.step (step := wRangeStep toks) h (Nat.le_add_right ..) ?_
-    (fun _ h => h.trans (Nat.le_add_right ..)) (fun _ => rfl) ?_
-  · intro c hc; cases c <;> simp only [wRangeCmdOk] at hc ⊢ <;> omega
-  · intro cmd rest vs hcmd hC hV hrest hvs hvs' _ push
-    cases cmd with
-    | eval pos j =>
-      simp only [wRangeCmdOk] at hcmd
-      simp only [wRangeStep]
-      cases htok : toks[pos]? with
-      | none => exact push 0 (by simp)
-      | some tok =>
-        have htb := wireTokBits_mem_le (List.mem_of_getElem? htok)
-        cases tok with
-        | affine a b =>
-          simp only [wireTokBits] at htb
-          have := Nat.size_add_le_max (a * j + b) 1; have := Nat.size_add_le_max (a * j) b
-          have := Nat.size_mul_le a j; have : (1 : ℕ).size = 1 := by decide
-          exact push _ (by omega)
-        | table l =>
-          simp only [wireTokBits] at htb
-          have := Nat.size_add_le_max (l.sum + j) 1; have := Nat.size_add_le_max l.sum j
-          have := size_sum_le l; have : (1 : ℕ).size = 1 := by decide
-          exact push _ (by omega)
-        | digits R hiSz =>
-          simp only [wireTokBits] at htb
-          have hmax : (max R j).size ≤ B + M := by
-            rcases max_cases R j with ⟨hm, _⟩ | ⟨hm, _⟩ <;> rw [hm] <;> omega
-          push_cmds [_, _, _] : wRangeCmdOk by exact ⟨⟨by omega, by omega⟩, by omega, hmax⟩
-        | cond _ _ loSz =>
-          simp only [wireTokBits] at htb
-          push_cmds [_, _, _] : wRangeCmdOk by exact ⟨⟨by omega, by omega⟩, by omega, by omega⟩
-        | comp fSz =>
-          simp only [wireTokBits] at htb
-          push_cmds [_, _] : wRangeCmdOk by exact ⟨⟨by omega, by omega⟩, by omega⟩
-    | apply pos =>
-      simp only [wRangeCmdOk] at hcmd
-      exact StackBounds.applyTop (WRangeCmd.eval pos)
-        (fun l => wRangeStep toks (.apply pos :: rest, l)) hC (Nat.le_add_right ..) hV
-        hrest hvs hvs' fun v hv => ⟨by omega, by omega⟩
-    | add =>
-      exact StackBounds.binVal (· + ·) (fun l => wRangeStep toks (.add :: rest, l))
-        hC (Nat.le_add_right ..) hV hrest hvs hvs'
-        fun a b ha hb => by have := Nat.size_add_le_max a b; omega
-    | maxOp =>
-      exact StackBounds.binVal max (fun l => wRangeStep toks (.maxOp :: rest, l))
-        hC (Nat.le_add_right ..) hV hrest hvs hvs'
-        fun a b ha hb => by
-          have := Nat.size_add_le_max a b
-          have := Nat.size_le_size (show max a b ≤ a + b by omega); omega
+  stack_ok_step h, wRangeStep toks, wRangeCmdOk, (fun _ h => h.trans (Nat.le_add_right ..))
+  intro cmd rest vs hcmd hC hV hrest hvs hvs' _ push
+  cases cmd with
+  | eval pos j =>
+    simp only [wRangeCmdOk] at hcmd
+    simp only [wRangeStep]
+    cases htok : toks[pos]? with
+    | none => exact push 0 (by simp)
+    | some tok =>
+      have htb := wireTokBits_mem_le (List.mem_of_getElem? htok)
+      cases tok with
+      | affine a b =>
+        simp only [wireTokBits] at htb
+        have := Nat.size_add_le_max (a * j + b) 1; have := Nat.size_add_le_max (a * j) b
+        have := Nat.size_mul_le a j; have : (1 : ℕ).size = 1 := by decide
+        exact push _ (by omega)
+      | table l =>
+        simp only [wireTokBits] at htb
+        have := Nat.size_add_le_max (l.sum + j) 1; have := Nat.size_add_le_max l.sum j
+        have := size_sum_le l; have : (1 : ℕ).size = 1 := by decide
+        exact push _ (by omega)
+      | digits R hiSz =>
+        simp only [wireTokBits] at htb
+        have hmax : (max R j).size ≤ B + M := by
+          rcases max_cases R j with ⟨hm, _⟩ | ⟨hm, _⟩ <;> rw [hm] <;> omega
+        push_cmds [_, _, _] : wRangeCmdOk by exact ⟨⟨by omega, by omega⟩, by omega, hmax⟩
+      | cond _ _ loSz =>
+        simp only [wireTokBits] at htb
+        push_cmds [_, _, _] : wRangeCmdOk by exact ⟨⟨by omega, by omega⟩, by omega, by omega⟩
+      | comp fSz =>
+        simp only [wireTokBits] at htb
+        push_cmds [_, _] : wRangeCmdOk by exact ⟨⟨by omega, by omega⟩, by omega⟩
+  | apply pos =>
+    simp only [wRangeCmdOk] at hcmd
+    exact StackBounds.applyTop (WRangeCmd.eval pos)
+      (fun l => wRangeStep toks (.apply pos :: rest, l)) hC (Nat.le_add_right ..) hV
+      hrest hvs hvs' fun v hv => ⟨by omega, by omega⟩
+  | add =>
+    exact StackBounds.binVal (· + ·) (fun l => wRangeStep toks (.add :: rest, l))
+      hC (Nat.le_add_right ..) hV hrest hvs hvs'
+      fun a b ha hb => by have := Nat.size_add_le_max a b; omega
+  | maxOp =>
+    exact StackBounds.binVal max (fun l => wRangeStep toks (.maxOp :: rest, l))
+      hC (Nat.le_add_right ..) hV hrest hvs hvs'
+      fun a b ha hb => by
+        have := Nat.size_add_le_max a b
+        have := Nat.size_le_size (show max a b ≤ a + b by omega); omega
 
 private theorem wRangeRun_size_le (toks : List WireTok) (pos n : ℕ) :
     (wRangeRun toks pos n).size ≤
@@ -1778,62 +1783,60 @@ private theorem wImgStep_ok (toks : List WireTok) (lo hi : ℕ) {C V P B : ℕ}
     let M := (encList eWireTok toks).length + lo.size + hi.size + 6
     wImgStateOk (C + 3) (V + 1) (P + M) (B + M) (wImgStep toks lo hi st) := by
   set M := (encList eWireTok toks).length + lo.size + hi.size + 6
-  refine StackBounds.step (step := wImgStep toks lo hi) h (Nat.le_add_right ..) ?_
+  stack_ok_step h, wImgStep toks lo hi, wImgCmdOk,
     (fun _ h => ⟨h.1.trans (Nat.le_add_right ..), h.2.trans (Nat.le_add_right ..)⟩)
-    (fun _ => rfl) ?_
-  · intro c hc; cases c <;> simp only [wImgCmdOk] at hc ⊢ <;> omega
-  · intro cmd rest vs hcmd hC hV hrest hvs hvs' _ push
-    cases cmd with
-    | eval pos m =>
-      simp only [wImgCmdOk] at hcmd
-      simp only [wImgStep]
-      have htriv := push (if hi ≤ lo then (0, 0) else (0, m))
-        (by split <;> simp only [Nat.size_zero] <;> omega)
-      cases htok : toks[pos]? with
-      | none => exact htriv
-      | some tok =>
-        have htb := wireTokBits_mem_le (List.mem_of_getElem? htok)
-        cases tok with
-        | affine a b =>
-          dsimp only; apply push
-          split_ifs <;> first
-          | exact ⟨by simp only [Nat.size_zero]; omega, by simp only [Nat.size_zero]; omega⟩
-          | exact ⟨((size_div_le _ _).trans (size_sub_le _ _)).trans (by omega),
-              (size_min_le_left _ _).trans (by omega)⟩
-        | digits R hiSz =>
-          simp only [wireTokBits] at htb; dsimp only
-          cases htok1 : toks[pos + 1]? with
-          | none => exact htriv
-          | some tok1 =>
-            cases tok1 with
-            | affine a b =>
-              dsimp only; apply push
-              split_ifs <;> first
-              | exact ⟨by simp only [Nat.size_zero]; omega, by simp only [Nat.size_zero]; omega⟩
-              | (have := (size_div_le (lo - (b + wRangeRun toks (pos + 1 + hiSz) R)) a).trans
-                   (size_sub_le lo _)
-                 have := Nat.size_mul_le ((lo - (b + wRangeRun toks (pos + 1 + hiSz) R)) / a) R
-                 exact ⟨by dsimp only; omega, (size_min_le_left _ _).trans (by omega)⟩)
-            | _ => exact htriv
-        | cond R c loSz =>
-          simp only [wireTokBits] at htb
-          dsimp only
-          split
-          · have := size_min_le_right c m
-            have := size_sub_le m c
-            push_cmds [_, _, _, _] : wImgCmdOk by
-              exact ⟨⟨by omega, by omega⟩, ⟨by omega, by omega⟩, by omega⟩
-          · exact htriv
-        | comp _ | table _ => exact htriv
-    | shift c =>
-      simp only [wImgCmdOk] at hcmd
-      exact StackBounds.unVal (shiftInterval c) (fun l => wImgStep toks lo hi (.shift c :: rest, l))
-        hC (Nat.le_add_right ..) hV hrest hvs hvs'
-        fun r hr => by have := size_shiftInterval_le c r; exact ⟨by omega, by omega⟩
-    | union =>
-      exact StackBounds.binVal intervalUnion (fun l => wImgStep toks lo hi (.union :: rest, l))
-        hC (Nat.le_add_right ..) hV hrest hvs hvs'
-        fun a b ha hb => by have := size_intervalUnion_le a b; exact ⟨by omega, by omega⟩
+  intro cmd rest vs hcmd hC hV hrest hvs hvs' _ push
+  cases cmd with
+  | eval pos m =>
+    simp only [wImgCmdOk] at hcmd
+    simp only [wImgStep]
+    have htriv := push (if hi ≤ lo then (0, 0) else (0, m))
+      (by split <;> simp only [Nat.size_zero] <;> omega)
+    cases htok : toks[pos]? with
+    | none => exact htriv
+    | some tok =>
+      have htb := wireTokBits_mem_le (List.mem_of_getElem? htok)
+      cases tok with
+      | affine a b =>
+        dsimp only; apply push
+        split_ifs <;> first
+        | exact ⟨by simp only [Nat.size_zero]; omega, by simp only [Nat.size_zero]; omega⟩
+        | exact ⟨((size_div_le _ _).trans (size_sub_le _ _)).trans (by omega),
+            (size_min_le_left _ _).trans (by omega)⟩
+      | digits R hiSz =>
+        simp only [wireTokBits] at htb; dsimp only
+        cases htok1 : toks[pos + 1]? with
+        | none => exact htriv
+        | some tok1 =>
+          cases tok1 with
+          | affine a b =>
+            dsimp only; apply push
+            split_ifs <;> first
+            | exact ⟨by simp only [Nat.size_zero]; omega, by simp only [Nat.size_zero]; omega⟩
+            | (have := (size_div_le (lo - (b + wRangeRun toks (pos + 1 + hiSz) R)) a).trans
+                 (size_sub_le lo _)
+               have := Nat.size_mul_le ((lo - (b + wRangeRun toks (pos + 1 + hiSz) R)) / a) R
+               exact ⟨by dsimp only; omega, (size_min_le_left _ _).trans (by omega)⟩)
+          | _ => exact htriv
+      | cond R c loSz =>
+        simp only [wireTokBits] at htb
+        dsimp only
+        split
+        · have := size_min_le_right c m
+          have := size_sub_le m c
+          push_cmds [_, _, _, _] : wImgCmdOk by
+            exact ⟨⟨by omega, by omega⟩, ⟨by omega, by omega⟩, by omega⟩
+        · exact htriv
+      | comp _ | table _ => exact htriv
+  | shift c =>
+    simp only [wImgCmdOk] at hcmd
+    exact StackBounds.unVal (shiftInterval c) (fun l => wImgStep toks lo hi (.shift c :: rest, l))
+      hC (Nat.le_add_right ..) hV hrest hvs hvs'
+      fun r hr => by have := size_shiftInterval_le c r; exact ⟨by omega, by omega⟩
+  | union =>
+    exact StackBounds.binVal intervalUnion (fun l => wImgStep toks lo hi (.union :: rest, l))
+      hC (Nat.le_add_right ..) hV hrest hvs hvs'
+      fun a b ha hb => by have := size_intervalUnion_le a b; exact ⟨by omega, by omega⟩
 
 theorem wImgRun_polyTime :
     ComputableInPolyTime
@@ -2045,113 +2048,112 @@ private theorem wCandBound.step (toks : List WireTok) (cap : ℕ) {C V P Y N : �
   set My := L + cap + 4
   set Mn := 3 * L * L + cap + 4
   have hlenToks : toks.length ≤ L := (length_le_length_encList eWireTok toks).trans (by omega)
-  refine StackBounds.step (step := wCandStep toks cap) h (Nat.le_add_right ..) ?_
-    (fun _ h => ⟨h.1, fun v hv => (h.2 v hv).trans (Nat.le_add_right ..)⟩) (fun _ => rfl) ?_
-  · intro c hc; cases c <;> simp only [wCandCmdBound] at hc ⊢ <;> omega
-  · intro cmd rest vs hcmd hC hV hrest hvs hvs' pop push
-    have mapTop (cmd0 : WCandCmd) (f : ℕ → ℕ)
-        (hf : ∀ u : ℕ, u.size ≤ Y → (f u).size ≤ Y + My)
-        (hstep : ∀ l, wCandStep toks cap (cmd0 :: rest, l) =
-          List.casesOn l (rest, []) fun xs l' => (rest, (xs.map f).take cap :: l')) :
-        wCandBound L cap (C + (3 * cap + 3)) (V + 1) (P + L) (Y + My) (N + Mn)
-          (wCandStep toks cap (cmd0 :: rest, vs)) :=
-      StackBounds.unVal (fun xs => (xs.map f).take cap)
-        (fun l => wCandStep toks cap (cmd0 :: rest, l)) hC (Nat.le_add_right ..) hV
-        hrest hvs hvs'
-        (fun xs hxs => ⟨by simp, fun v hv => by
-          obtain ⟨u, hu, rfl⟩ := List.mem_map.mp (List.mem_of_mem_take hv)
-          exact hf u (hxs.2 u hu)⟩) hstep
-    cases cmd with
-    | cands pos y n =>
-      simp only [wCandCmdBound] at hcmd
-      simp only [wCandStep]
-      cases htok : toks[pos]? with
-      | none => exact push [] (by simp)
-      | some tok =>
-        have htb := wireTokBits_mem_le (List.mem_of_getElem? htok)
-        cases tok with
-        | affine a b =>
-          dsimp only; split_ifs
-          · exact push [] (by simp)
-          · refine push _ ⟨by simp, fun v hv => ?_⟩
-            obtain rfl := List.mem_singleton.mp (List.mem_of_mem_take hv)
-            exact ((size_div_le _ _).trans (size_sub_le _ _)).trans (by omega)
-          · exact push [] (by simp)
-        | table l =>
-          simp only [wireTokBits] at htb
-          refine push _ ⟨by simp, fun v hv => ?_⟩
-          have hv' := List.mem_of_mem_take hv
-          simp only [List.mem_append, List.mem_filter, List.mem_range, List.mem_singleton] at hv'
-          rcases hv' with ⟨hlt, _⟩ | rfl
-          · exact (Nat.size_le_self v).trans (by omega)
-          · omega
-        | digits R hiSz =>
-          simp only [wireTokBits] at htb
-          dsimp only
-          split_ifs
-          · have := size_sub_le y (wEvalRun toks (pos + 1) 0)
-            push_cmds [_] : wCandCmdBound by exact ⟨by omega, by omega, by omega⟩
-          · exact push [] (by simp)
-          · refine ⟨?_, by simp only [List.length_cons]; omega,
-              List.forall_mem_append.mpr ⟨?_, hrest⟩, List.forall_mem_cons.mpr ⟨by simp, hvs'⟩⟩
-            · simp only [List.length_append, List.length_flatMap, List.length_cons,
-                List.length_nil, List.map_const', List.sum_replicate, smul_eq_mul,
-                List.length_range]
-              omega
-            · intro cm hcm
-              obtain ⟨s, hs, hcm⟩ := List.mem_flatMap.mp hcm
-              have := List.mem_range.mp hs
-              have := Nat.size_le_self s
-              simp only [List.mem_cons, List.not_mem_nil, or_false] at hcm
-              rcases hcm with rfl | rfl | rfl
-              · exact ⟨by omega, (size_sub_le _ _).trans (by omega), by omega⟩
-              · exact ⟨by omega, by omega⟩
-              · trivial
-        | cond _ c loSz =>
-          simp only [wireTokBits] at htb
-          push_cmds [_, _, _, _] : wCandCmdBound by
-            exact ⟨⟨by omega, by omega, by omega⟩, ⟨by omega, by omega, by omega⟩, by omega⟩
-        | comp fSz =>
-          simp only [wireTokBits] at htb
-          have hrb : (wRangeRun toks (pos + 1 + fSz) n).size ≤ n.size + 3 * toks.length * L :=
-            wRangeRun_size_le toks (pos + 1 + fSz) n
-          have hmul : 3 * toks.length * L ≤ 3 * L * L :=
-            Nat.mul_le_mul_right L (Nat.mul_le_mul_left 3 hlenToks)
-          push_cmds [_, _] : wCandCmdBound by
-            exact ⟨⟨by omega, by omega, by omega⟩, ⟨by omega, by omega⟩⟩
-    | mapMulAdd R s =>
-      simp only [wCandCmdBound] at hcmd
-      exact mapTop (.mapMulAdd R s) (· * R + s) (fun u hu => by
-        have := Nat.size_mul_le u R; exact (Nat.size_add_le_max (u * R) s).trans (by omega))
-        (by rintro (_ | _) <;> rfl)
-    | mapAdd c =>
-      simp only [wCandCmdBound] at hcmd
-      exact mapTop (.mapAdd c) (· + c) (fun u hu => (Nat.size_add_le_max u c).trans (by omega))
-        (by rintro (_ | _) <;> rfl)
-    | append =>
-      exact StackBounds.binVal (fun l r => (l ++ r).take cap)
-        (fun l => wCandStep toks cap (.append :: rest, l)) hC (Nat.le_add_right ..) hV
-        hrest hvs hvs' fun l r hl hr => ⟨by simp, fun v hv =>
-          ((List.mem_append.mp (List.mem_of_mem_take hv)).elim (hl.2 v) (hr.2 v)).trans
-            (Nat.le_add_right ..)⟩
-    | flatMap pos n =>
-      simp only [wCandCmdBound] at hcmd
-      cases vs with
-      | nil => exact pop
-      | cons zs vs' =>
-        rw [List.length_cons] at hV; simp only [wCandStep]
-        refine ⟨?_, by simp only [List.length_cons]; omega,
-          List.forall_mem_append.mpr ⟨?_, hrest⟩,
-          List.forall_mem_cons.mpr ⟨by simp, (List.forall_mem_cons.mp hvs').2⟩⟩
-        · simp only [List.length_append, List.length_flatMap, List.length_cons, List.length_nil,
-            List.map_const', List.sum_replicate, smul_eq_mul, List.length_take]; omega
-        · intro cm hcm
-          obtain ⟨z, hz, hcm⟩ := List.mem_flatMap.mp hcm
-          have := (hvs zs List.mem_cons_self).2 z (List.mem_of_mem_take hz)
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hcm
-          rcases hcm with rfl | rfl
-          · exact ⟨by omega, by omega, by omega⟩
-          · trivial
+  stack_ok_step h, wCandStep toks cap, wCandCmdBound,
+    (fun _ h => ⟨h.1, fun v hv => (h.2 v hv).trans (Nat.le_add_right ..)⟩)
+  intro cmd rest vs hcmd hC hV hrest hvs hvs' pop push
+  have mapTop (cmd0 : WCandCmd) (f : ℕ → ℕ)
+      (hf : ∀ u : ℕ, u.size ≤ Y → (f u).size ≤ Y + My)
+      (hstep : ∀ l, wCandStep toks cap (cmd0 :: rest, l) =
+        List.casesOn l (rest, []) fun xs l' => (rest, (xs.map f).take cap :: l')) :
+      wCandBound L cap (C + (3 * cap + 3)) (V + 1) (P + L) (Y + My) (N + Mn)
+        (wCandStep toks cap (cmd0 :: rest, vs)) :=
+    StackBounds.unVal (fun xs => (xs.map f).take cap)
+      (fun l => wCandStep toks cap (cmd0 :: rest, l)) hC (Nat.le_add_right ..) hV
+      hrest hvs hvs'
+      (fun xs hxs => ⟨by simp, fun v hv => by
+        obtain ⟨u, hu, rfl⟩ := List.mem_map.mp (List.mem_of_mem_take hv)
+        exact hf u (hxs.2 u hu)⟩) hstep
+  cases cmd with
+  | cands pos y n =>
+    simp only [wCandCmdBound] at hcmd
+    simp only [wCandStep]
+    cases htok : toks[pos]? with
+    | none => exact push [] (by simp)
+    | some tok =>
+      have htb := wireTokBits_mem_le (List.mem_of_getElem? htok)
+      cases tok with
+      | affine a b =>
+        dsimp only; split_ifs
+        · exact push [] (by simp)
+        · refine push _ ⟨by simp, fun v hv => ?_⟩
+          obtain rfl := List.mem_singleton.mp (List.mem_of_mem_take hv)
+          exact ((size_div_le _ _).trans (size_sub_le _ _)).trans (by omega)
+        · exact push [] (by simp)
+      | table l =>
+        simp only [wireTokBits] at htb
+        refine push _ ⟨by simp, fun v hv => ?_⟩
+        have hv' := List.mem_of_mem_take hv
+        simp only [List.mem_append, List.mem_filter, List.mem_range, List.mem_singleton] at hv'
+        rcases hv' with ⟨hlt, _⟩ | rfl
+        · exact (Nat.size_le_self v).trans (by omega)
+        · omega
+      | digits R hiSz =>
+        simp only [wireTokBits] at htb
+        dsimp only
+        split_ifs
+        · have := size_sub_le y (wEvalRun toks (pos + 1) 0)
+          push_cmds [_] : wCandCmdBound by exact ⟨by omega, by omega, by omega⟩
+        · exact push [] (by simp)
+        · refine ⟨?_, by simp only [List.length_cons]; omega,
+            List.forall_mem_append.mpr ⟨?_, hrest⟩, List.forall_mem_cons.mpr ⟨by simp, hvs'⟩⟩
+          · simp only [List.length_append, List.length_flatMap, List.length_cons,
+              List.length_nil, List.map_const', List.sum_replicate, smul_eq_mul,
+              List.length_range]
+            omega
+          · intro cm hcm
+            obtain ⟨s, hs, hcm⟩ := List.mem_flatMap.mp hcm
+            have := List.mem_range.mp hs
+            have := Nat.size_le_self s
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hcm
+            rcases hcm with rfl | rfl | rfl
+            · exact ⟨by omega, (size_sub_le _ _).trans (by omega), by omega⟩
+            · exact ⟨by omega, by omega⟩
+            · trivial
+      | cond _ c loSz =>
+        simp only [wireTokBits] at htb
+        push_cmds [_, _, _, _] : wCandCmdBound by
+          exact ⟨⟨by omega, by omega, by omega⟩, ⟨by omega, by omega, by omega⟩, by omega⟩
+      | comp fSz =>
+        simp only [wireTokBits] at htb
+        have hrb : (wRangeRun toks (pos + 1 + fSz) n).size ≤ n.size + 3 * toks.length * L :=
+          wRangeRun_size_le toks (pos + 1 + fSz) n
+        have hmul : 3 * toks.length * L ≤ 3 * L * L :=
+          Nat.mul_le_mul_right L (Nat.mul_le_mul_left 3 hlenToks)
+        push_cmds [_, _] : wCandCmdBound by
+          exact ⟨⟨by omega, by omega, by omega⟩, ⟨by omega, by omega⟩⟩
+  | mapMulAdd R s =>
+    simp only [wCandCmdBound] at hcmd
+    exact mapTop (.mapMulAdd R s) (· * R + s) (fun u hu => by
+      have := Nat.size_mul_le u R; exact (Nat.size_add_le_max (u * R) s).trans (by omega))
+      (by rintro (_ | _) <;> rfl)
+  | mapAdd c =>
+    simp only [wCandCmdBound] at hcmd
+    exact mapTop (.mapAdd c) (· + c) (fun u hu => (Nat.size_add_le_max u c).trans (by omega))
+      (by rintro (_ | _) <;> rfl)
+  | append =>
+    exact StackBounds.binVal (fun l r => (l ++ r).take cap)
+      (fun l => wCandStep toks cap (.append :: rest, l)) hC (Nat.le_add_right ..) hV
+      hrest hvs hvs' fun l r hl hr => ⟨by simp, fun v hv =>
+        ((List.mem_append.mp (List.mem_of_mem_take hv)).elim (hl.2 v) (hr.2 v)).trans
+          (Nat.le_add_right ..)⟩
+  | flatMap pos n =>
+    simp only [wCandCmdBound] at hcmd
+    cases vs with
+    | nil => exact pop
+    | cons zs vs' =>
+      rw [List.length_cons] at hV; simp only [wCandStep]
+      refine ⟨?_, by simp only [List.length_cons]; omega,
+        List.forall_mem_append.mpr ⟨?_, hrest⟩,
+        List.forall_mem_cons.mpr ⟨by simp, (List.forall_mem_cons.mp hvs').2⟩⟩
+      · simp only [List.length_append, List.length_flatMap, List.length_cons, List.length_nil,
+          List.map_const', List.sum_replicate, smul_eq_mul, List.length_take]; omega
+      · intro cm hcm
+        obtain ⟨z, hz, hcm⟩ := List.mem_flatMap.mp hcm
+        have := (hvs zs List.mem_cons_self).2 z (List.mem_of_mem_take hz)
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hcm
+        rcases hcm with rfl | rfl
+        · exact ⟨by omega, by omega, by omega⟩
+        · trivial
 
 private theorem wCandStep_polyTime :
     ComputableInPolyTime
