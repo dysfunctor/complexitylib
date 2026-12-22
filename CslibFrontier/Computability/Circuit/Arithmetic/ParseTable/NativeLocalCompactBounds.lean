@@ -329,21 +329,11 @@ theorem length_eCompactCopyMapSpec_le {M L : ℕ} {m : CompactCopyMapSpec} (hm :
 
 private theorem length_encList_pieces_le {M L : ℕ} {pss : List (List CompactPiece)}
     (hL : pss.length ≤ L) (hmem : ∀ ps ∈ pss, ps.length ≤ L ∧ ∀ p ∈ ps, p.Bounded M L) :
-    (encList (encList eCompactPiece) pss).length ≤ 100 * (L + 1) ^ 3 * (M + 1) := by
-  have h1 : 1 ≤ (L + 1) * (M + 1) := Nat.mul_pos (Nat.succ_pos L) (Nat.succ_pos M)
-  have hinner : ∀ ps ∈ pss, (encList eCompactPiece ps).length ≤ 30 * (L + 1) ^ 2 * (M + 1) :=
-    fun ps hps =>
-      ((length_encList_le_mul eCompactPiece ps (b := 10 * (L + 1) * (M + 1)) fun p hp =>
-        (length_eCompactPiece_le ((hmem ps hps).2 p hp)).trans (by nlinarith)).trans
-        (Nat.mul_le_mul_right _ (hmem ps hps).1)).trans
-        ((Nat.mul_le_mul (Nat.le_add_right L 1) (by nlinarith :
-          2 * (10 * (L + 1) * (M + 1)) + 1 ≤ 30 * (L + 1) * (M + 1))).trans_eq (by ring))
-  have hsq : 1 ≤ (L + 1) ^ 2 * (M + 1) :=
-    Nat.mul_pos (pow_pos (Nat.succ_pos L) 2) (Nat.succ_pos M)
-  exact ((length_encList_le_mul (encList eCompactPiece) pss hinner).trans
-    (Nat.mul_le_mul_right _ hL)).trans
-    ((Nat.mul_le_mul (Nat.le_add_right L 1) (by nlinarith :
-      2 * (30 * (L + 1) ^ 2 * (M + 1)) + 1 ≤ 100 * (L + 1) ^ 2 * (M + 1))).trans_eq (by ring))
+    (encList (encList eCompactPiece) pss).length ≤ 100 * (L + 1) ^ 3 * (M + 1) :=
+  (length_encList_le_pow (encList eCompactPiece) (k := 2) hL fun ps hps =>
+    length_encList_le_pow eCompactPiece (c := 10 * (M + 1)) (k := 1) (hmem ps hps).1 fun p hp =>
+      (length_eCompactPiece_le ((hmem ps hps).2 p hp)).trans (by nlinarith)).trans
+    ((Nat.mul_le_mul_right _ (by omega : _ ≤ 100 * (M + 1))).trans_eq (by ring))
 
 /-- Uniform polynomial upper bound on `(eCompactOp op).length` for any `(M, L)`-bounded
 `CompactOp`. -/
