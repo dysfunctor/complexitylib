@@ -71,11 +71,6 @@ private def controlInput (isFinal : Bool) (mem : ℕ → ℕ) : Data 3 :=
 private def headerInput (atWord k : ℕ) (isFinal : Bool) (mem : ℕ → ℕ) : Data 19 :=
   BucketLaunch.pair (Chronological.Header.initial atWord k mem) (controlInput isFinal mem)
 
-private theorem compare_exec {m : ℕ} (x : Data 19) (hOne : Fits m 1) (hConst : x.regs one = 1) :
-    ExecWithin m compare x (x.set verdict
-      (if x.regs status = 1 ∧ x.regs value = 1 then 1 else 0)) 4 := by
-  wram_exec [compare, yes, no, hConst, hOne] <;> simp_all
-
 private theorem row_weight {r k : ℕ} (row : PublicWiring.Row r k) :
     (readRow row).elim 0 haltOne =
       if (row .status).val = 1 ∧ (row .value).val = 1 then 1 else 0 := by
@@ -90,25 +85,27 @@ private theorem read_exec {m r k w : ℕ} (atWord : ℕ) (isFinal : Bool) (mem :
     ∃ y, ExecWithin m code (headerInput atWord k isFinal mem) y (22 * k + 10) ∧
       y.mem = mem ∧ y.regs verdict ≤ 1 ∧ (y.regs verdict =
         if isFinal then (readRow (rowPart before)).elim 0 haltOne else 1) := by
-  let x := headerInput atWord k isFinal mem
+  apply WP.exists_execWithin
   cases isFinal
-  · have hGuard : ¬ (Cond.eq final one).Holds x := by
-      change ¬ (0 : ℕ) = 1
-      decide
-    exact ⟨x.set verdict 1, (ExecWithin.branch_neg hGuard (ExecWithin.const hOne)).mono (by omega),
-      rfl, by simp, by simp⟩
+  · have h0 : (headerInput atWord k false mem).regs final = 0 := rfl
+    have h1 : (headerInput atWord k false mem).regs one = 1 := rfl
+    wram_exec [code, yes, hOne, h0, h1]
+    exact ⟨rfl, by simp, by simp⟩
   · obtain ⟨a, ha, ham, hs, hv⟩ := Chronological.Header.exec_row atWord mem before room width image
     let b := BucketLaunch.pair a (controlInput true mem)
     have runA : ExecWithin m (pairCode Chronological.Header.code (.op (.copy (1 : Fin 3) 1)))
-        x b (22 * k + 5) :=
+        (headerInput atWord k true mem) b (22 * k + 5) :=
       pair_exec (T := 22 * k + 4) (U := 1) ha (ExecWithin.copy_self (d := (1 : Fin 3)))
         rfl ham rfl
-    refine ⟨_, (ExecWithin.branch_pos (show (Cond.eq final one).Holds x from rfl)
-      (runA.seq (compare_exec b hOne rfl))).mono (by omega), ham, ?_, ?_⟩
-    · simp only [Data.set_regs_self]
-      split <;> decide
-    · simp only [Data.set_regs_self, b, BucketLaunch.pair, Fin.addCases_left, hs, hv, row_weight,
-        ite_true]
+    refine WP.branch_eq (show (headerInput atWord k true mem).regs final = 1 from rfl)
+      (show (headerInput atWord k true mem).regs one = 1 from rfl)
+      (fun _ => WP.seq (WP.of_execWithin runA ?_)) fun h => absurd rfl h
+    have hbs : b.regs status = (rowPart before .status).val := by
+      simp only [b, BucketLaunch.pair, Fin.addCases_left, hs]
+    have hbv : b.regs value = (rowPart before .value).val := by
+      simp only [b, BucketLaunch.pair, Fin.addCases_left, hv]
+    wram_exec [compare, yes, no, hOne, hbs, hbv, show b.regs one = 1 from rfl] <;>
+      simp_all [row_weight, show b.mem = mem from ham]
 
 private theorem recovered_row {h low t r k w : ℕ} (pre : ℕ) (cap : pre + t ≤ 2 ^ (h + low))
     (start : PublicWiring.Row r k) (l : Lane h)
