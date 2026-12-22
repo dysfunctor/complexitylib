@@ -277,10 +277,8 @@ local notation "P" => program.map Jobs.Instruction.native
 
 /-- Constant sources read their constants. -/
 theorem readAll_map_const (env : Env) (bits : List Bool) :
-    Src.readAll env (bits.map Src.const) = bits := by
-  unfold Src.readAll
-  rw [List.map_map]
-  exact List.map_id' bits
+    Src.readAll env (bits.map Src.const) = bits :=
+  (List.map_map ..).trans (List.map_id' bits)
 
 /-- The bucket lead followed by a listed tape is the serialized history request whose four
 port slices start at `starts`. -/
