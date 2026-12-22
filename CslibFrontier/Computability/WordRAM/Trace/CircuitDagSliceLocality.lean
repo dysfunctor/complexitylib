@@ -356,8 +356,7 @@ private theorem countSortLeaves_zero (children : ℕ → Option (ℕ × ℕ)) (w
     cases children node with
     | none => rfl
     | some p =>
-      simp only [Nat.zero_le, ↓reduceIte]
-      exact countSortLeaves_zero children w (d + 1) p.1
+      simpa only [Nat.zero_le, ↓reduceIte] using countSortLeaves_zero children w (d + 1) p.1
 
 private theorem LeafCountSpec.one {D : AugDag} {w : ℕ → ℕ} {node : ℕ}
     (h : 1 ≤ w node) : LeafCountSpec 1 (w node) (countSortLeaves (sortTraceChildren D) w 1 node) :=

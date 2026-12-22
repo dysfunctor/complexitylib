@@ -171,8 +171,7 @@ theorem mem_argWires_equalBitsCode_gates {k : ℕ} {frontier : ℕ} {a b : Fin k
     · exact Or.inl ⟨j, hxg⟩
     · exact Or.inl ⟨j, Or.inl hxg⟩
     · exact Or.inl ⟨j, Or.inr hxg⟩
-    · rcases hxg with rfl | rfl <;> exact Or.inr ⟨by omega, by have := j.isLt; omega⟩
-    · rcases hxg with rfl | rfl <;> exact Or.inr ⟨by omega, by have := j.isLt; omega⟩
+    all_goals rcases hxg with rfl | rfl <;> exact Or.inr ⟨by omega, by have := j.isLt; omega⟩
   · simp at hxg
   · rw [EqualBitsCode.joins, List.mem_ofFn] at hJ
     obtain ⟨j, rfl⟩ := hJ
