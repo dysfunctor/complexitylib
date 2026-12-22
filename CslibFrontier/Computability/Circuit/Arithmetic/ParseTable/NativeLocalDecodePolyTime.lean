@@ -450,11 +450,6 @@ theorem opsWeight_append_singleton (c : List TOp) (o : TOp) :
     opsWeight (c ++ [o]) = opsWeight c + (eTOp o).length := by
   simp [opsWeight]
 
-theorem opsWeight_le_of_prefix {c ops : List TOp} (h : c <+: ops) :
-    opsWeight c ≤ (encList eTOp ops).length :=
-  ((h.sublist.map _).sum_le_sum fun _ _ => Nat.zero_le _).trans
-    (sum_length_le_length_encList eTOp ops)
-
 /-- The invariant of the stack after the prefix `consumed` of a postfix program: it has at most
 one recipe per operation, its hidden widths and its numbers of maps add up to at most the
 encoded length of the prefix, and each of its recipes is small for `S`. -/
@@ -585,7 +580,8 @@ theorem computableInPolyTime_evalOps :
     (fun p c st => StackInv (encList eTOp p.2).length c st) (fun _ => StackInv.nil _) ?_
     (size := fun p => 753 * ((encList eTOp p.2).length + 1) ^ 5) ?_ ?_).1 (const _)
   · intro p c st o hpre h
-    have hc := opsWeight_le_of_prefix hpre
+    have hc : opsWeight (c ++ [o]) ≤ _ := ((hpre.sublist.map _).sum_le_sum fun _ _ =>
+      Nat.zero_le _).trans (sum_length_le_length_encList eTOp _)
     rw [opsWeight_append_singleton] at hc
     exact h.step p.1 o (by omega) (by omega)
   · refine ((PolyBounded.const 753).mul ((PolyBounded.self.add (.const 1)).pow 5)).mono

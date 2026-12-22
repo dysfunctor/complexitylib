@@ -143,13 +143,6 @@ theorem ofFn_publicTape {r k w : ℕ} (start : PublicWiring.Row r k)
     ring
   simp only [BitString.blocksEquiv_symm_apply, key]
 
-/-- The literal bits of a slice have `w` bits per word. -/
-theorem length_retainedBucketLiterals {w : ℕ} (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) :
-    (retainedBucketLiterals slice).length = slice.length * w := by
-  have h := congrArg List.length (ofFn_publicTape (r := 0) (k := 0) (fun _ => 0) slice)
-  simp only [List.length_ofFn, List.length_append] at h
-  omega
-
 /-- **The bucket lead at cursor zero is `bucketLeadC`** on the constants of the public
 parameters, the lane, and the literal bits of the advice slice of the lane. -/
 theorem bucketLead_eq_bucketLeadC {h low t k w : ℕ}
@@ -160,7 +153,10 @@ theorem bucketLead_eq_bucketLeadC {h low t k w : ℕ}
         (retainedBucketLiterals (Clock.bucketAdvice h low t advice pos.2)) := by
   let slice := Clock.bucketAdvice h low t advice pos.2
   let c := bucketConsts h low t k w advice.length start
-  have hlen := length_retainedBucketLiterals slice
+  have hlen : (retainedBucketLiterals slice).length = slice.length * w := by
+    have hl := congrArg List.length (ofFn_publicTape (r := 0) (k := 0) (fun _ => 0) slice)
+    simp only [List.length_ofFn, List.length_append] at hl
+    omega
   have hhead := ofFn_retainedBucketHead t k low pos zero advice
   have hticks := bucketTicksExpr_eval h low k w t advice.length pos.2.val pos rfl
   have hframe : historyRawFrame h low (retainedBucketHead t k pos advice low) start slice
