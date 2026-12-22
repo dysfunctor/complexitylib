@@ -1151,12 +1151,6 @@ attribute [local fun_prop]
   ePredState_desc_polyTime ePredState_unwind_polyTime
   decide_and_polyTime decide_or_polyTime decide_eq_binary_polyTime
 
-@[local fun_prop]
-private theorem decide_bool_eq_true_polyTime {γ : Type} {encIn : γ ↪ List Bool} {b : γ → Bool}
-    (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun x => decide (b x = true)) encIn encBool :=
-  hb.of_enc_eq fun x => by simp
-
 private theorem predMachineStep_desc_polyTime
     {lp : Option (PredPar → PredQuery → PrevResult)}
     {lr : Option (PredPar → RepQuery → PrevResult)} :
