@@ -159,14 +159,8 @@ theorem exec_from {m r : ℕ} (v : Fin 10 → ℕ) (x : Data 22) (H : Ready r v 
     · obtain ⟨y, hy, hmem, hw⟩ := high_exec v x H (Nat.le_of_not_gt h) hp room wide
       exact ⟨y, ExecWithin.branch_neg (by simpa only [Cond.Holds, hm, h6] using h) hy, hmem, hw⟩
   have hg : a.regs guess = v 9 := (ha.regs_eq (by decide)).trans (H guess (by decide))
-  have hOne := wide.of_le (by decide : 1 ≤ 13)
-  by_cases h : expected r v = v 9
-  · refine ⟨a.set verdict 1, (ha.seq (ExecWithin.branch_pos
-      (by simpa only [Cond.Holds, hav, hg] using h) (ExecWithin.const hOne))).mono (by decide),
-      ham, by wram_simp, by wram_simp [h]⟩
-  · refine ⟨a.set verdict 0, ha.seq (ExecWithin.branch_neg
-      (by simpa only [Cond.Holds, hav, hg] using h) (ExecWithin.const (fits_zero m))),
-      ham, by wram_simp, by wram_simp [h]⟩
+  refine WP.exists_execWithin (WP.seq (WP.of_execWithin ha ?_))
+  wram_exec [compare, hav, hg, wide.of_le (by decide : 1 ≤ 13), fits_zero m] <;> simp_all
 
 /-- On the same truncated ten words as the Boolean comparator, the native
 verdict equals the comparator output on any guessed column. -/
