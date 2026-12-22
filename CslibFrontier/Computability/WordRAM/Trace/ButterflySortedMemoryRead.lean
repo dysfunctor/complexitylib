@@ -39,10 +39,6 @@ private def scanFields : Code .exact 48 :=
     pairCode PackedFieldScan.code <| pairCode PackedFieldScan.code <|
       pairCode PackedFieldScan.code PackedFieldScan.code
 
-private def gathered (x : Fin 6 → Data 8) : Data 48 :=
-  BucketLaunch.pair (x 0) <| BucketLaunch.pair (x 1) <| BucketLaunch.pair (x 2) <|
-    BucketLaunch.pair (x 3) <| BucketLaunch.pair (x 4) (x 5)
-
 private def scanInput (cur prev a w : ℕ) (mem : ℕ → ℕ) : Data 48 :=
   BucketLaunch.pair (PackedFieldScan.initial cur 1 mem) <|
     BucketLaunch.pair (PackedFieldScan.initial (cur + 1) a mem) <|
@@ -111,13 +107,9 @@ private theorem gather_exec {m a w cur prev : ℕ} (current previous : BitString
   obtain ⟨x₅, run₅, mem₅, val₅, _⟩ := PackedFieldScan.exec_encoded (prev + 1 + a) mem
     (Memory.value a w previous) (hPrev'.of_le (by omega)) wordWidth
       (value_image mem previous hPrevious)
-  let y := gathered ![x₀, x₁, x₂, x₃, x₄, x₅]
-  have run₄₅ := pair_exec run₄ run₅ rfl mem₄ mem₅
-  have run₃₅ := pair_exec run₃ run₄₅ rfl mem₃ mem₄
-  have run₂₅ := pair_exec run₂ run₃₅ rfl mem₂ mem₃
-  have run₁₅ := pair_exec run₁ run₂₅ rfl mem₁ mem₂
-  have run := pair_exec run₀ run₁₅ rfl mem₀ mem₁
-  exact ⟨y, run.mono (by omega), mem₀, fun j => by
+  have run := pair_exec run₀ (pair_exec run₁ (pair_exec run₂ (pair_exec run₃
+    (pair_exec run₄ run₅ rfl mem₄ mem₅) rfl mem₃ mem₄) rfl mem₂ mem₃) rfl mem₁ mem₂) rfl mem₀ mem₁
+  exact ⟨_, run.mono (by omega), mem₀, fun j => by
     fin_cases j
     exacts [val₀.trans (show _ = (current 0).toNat by cases current 0 <;> decide), val₁, val₂,
       val₃, val₄, val₅]⟩
