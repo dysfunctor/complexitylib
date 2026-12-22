@@ -74,13 +74,9 @@ theorem historyRawFrame_words {h low r k w hidden : ℕ} (head : Fin 1936 → �
     have read := packetRef_port v arcs covers pub bits i (portIndex.symm j)
     rw [Equiv.apply_symm_apply] at read
     exact read.symm
-  have hFixed : FieldRef.read pub tape localRefs.fixed =
-      FieldRef.read pub (arcTape arcs bits) originalRefs.fixed := rfl
-  have hClip : FieldRef.read pub tape localRefs.clipped =
-      FieldRef.read pub (arcTape arcs bits) originalRefs.clipped := rfl
   change List.ofFn head ++ packetWords localRefs pub tape ++ ProgramTape.words p =
     List.ofFn head ++ packetWords originalRefs pub (arcTape arcs bits) ++ ProgramTape.words p
-  simp only [packetWords, hRefs, hFixed, hClip]
+  simp only [packetWords, hRefs]
   rfl
 
 /-- The expanded native input has the same length as its four-port image. The
