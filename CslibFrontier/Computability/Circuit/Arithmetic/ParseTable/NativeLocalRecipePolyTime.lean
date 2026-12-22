@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Tactic.PolyTime
 
@@ -71,24 +72,12 @@ section Primitives
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
-/-- The sum of a list of unary naturals, in unary. -/
-theorem computableInPolyTime_unarySum :
-    ComputableInPolyTime List.sum (encList encUnary) encUnary := by
-  have h := foldl' (encA := encUnary) (encL := encList encUnary) (encB := encUnary)
-    (list := id) (init := fun _ => 0) (step := fun acc a => acc + a) id' (const 0)
-    unary_add (B := fun l => (encList encUnary l).length) .self (fun l i _ => by
-      simp only [id_eq, encUnary_apply, List.length_replicate, ← List.sum_eq_foldl,
-        Cslib.Encoding.length_encList, List.map_id']
-      have := List.sum_take_add_sum_drop l i
-      omega)
-  simpa only [id_eq, ← List.sum_eq_foldl] using h
-
 /-- The sum of a computed list of unary naturals, in unary. -/
 @[fun_prop]
 theorem unarySum_polyTime {l : γ → List ℕ}
     (hl : ComputableInPolyTime l encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => (l x).sum) encIn encUnary :=
-  computableInPolyTime_unarySum.comp hl
+  unary_sum.comp hl
 
 /-- The value of a computed word, least significant bit first, in binary. -/
 @[fun_prop]
