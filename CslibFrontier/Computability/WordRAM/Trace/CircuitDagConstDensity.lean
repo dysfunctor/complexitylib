@@ -192,22 +192,6 @@ end AllGates
 
 /-! ### `OutPreBound` constructor lemmas -/
 
-private theorem length_filter_range_le_one_of_nodup {l : List ℕ} (hnd : l.Nodup) (w : ℕ) :
-    ((List.range l.length).filter fun o => l[o]? == some w).length ≤ 1 := by
-  match h : (List.range l.length).filter (fun o => l[o]? == some w) with
-  | [] | [_] => simp
-  | a :: b :: _ =>
-    exfalso
-    have hnodup : ((List.range l.length).filter (fun o => l[o]? == some w)).Nodup :=
-      List.nodup_range.filter _
-    rw [h, List.nodup_cons] at hnodup
-    have ha : a ∈ (List.range l.length).filter (fun o => l[o]? == some w) := by simp [h]
-    have hb : b ∈ (List.range l.length).filter (fun o => l[o]? == some w) := by simp [h]
-    simp only [List.mem_filter, List.mem_range, beq_iff_eq] at ha hb
-    have hae : l[a]'ha.1 = w := by simpa [List.getElem?_eq_getElem ha.1] using ha.2
-    have hbe : l[b]'hb.1 = w := by simpa [List.getElem?_eq_getElem hb.1] using hb.2
-    exact hnodup.1 (by simp [(List.Nodup.getElem_inj_iff hnd).1 (hae.trans hbe.symm)])
-
 theorem outPreBound_leaf {D : AugDag} {K : DagCache} {i n : ℕ} {cd : RawCode}
     (hx : D.nodes[i]? = some (.leaf n cd)) : OutPreBound D K i cd.2.length := by
   rintro (_ | f) w hf _
@@ -219,8 +203,11 @@ theorem outPreBound_leaf_nodup {D : AugDag} {K : DagCache} {i n : ℕ} {cd : Raw
     (hx : D.nodes[i]? = some (.leaf n cd)) (hnd : cd.2.Nodup) : OutPreBound D K i 1 := by
   rintro (_ | f) w hf _
   · omega
-  exact ⟨(List.range cd.2.length).filter fun o => cd.2[o]? == some w,
-    by simp [outPreimagesDesc, hx], length_filter_range_le_one_of_nodup hnd w⟩
+  refine ⟨(List.range cd.2.length).filter fun o => cd.2[o]? == some w,
+    by simp [outPreimagesDesc, hx], ?_⟩
+  rw [← List.toFinset_card_of_nodup (List.nodup_range.filter _), Finset.card_le_one]
+  simp only [List.mem_toFinset, List.mem_filter, List.mem_range, beq_iff_eq]
+  exact fun a ha b hb => (hnd.getElem?_inj ha.1).1 (ha.2.trans hb.2.symm)
 
 theorem outPreBound_wire {D : AugDag} {K : DagCache} {i n m : ℕ} {f : WireExpr}
     (hx : D.nodes[i]? = some (.wire n m f)) (hnd : f.Nondeg) : OutPreBound D K i f.fanout := by
