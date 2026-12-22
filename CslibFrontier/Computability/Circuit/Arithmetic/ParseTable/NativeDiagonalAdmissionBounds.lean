@@ -1065,7 +1065,6 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
     exact LinCols.append (by lin_arith) hHigh
   have hShifted : LinBig B S (fun p =>
       shiftedBound T i t extra p.workBase p.suffix p.k p.port) := by
-    unfold shiftedBound DecisionRoot.boundAt
     exact LinCols.largest (LinCols.cons (.literal _) (LinCols.cons (.literal _)
       (LinCols.cons hLanes (LinCols.cons (.literal _) (LinCols.cons hCB (LinCols.cons hRows
         (LinCols.cons hTables (LinCols.cons hRoot (LinCols.cons hPrep

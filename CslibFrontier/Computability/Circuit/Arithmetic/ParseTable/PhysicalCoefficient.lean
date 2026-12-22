@@ -44,9 +44,8 @@ private theorem operands_fit {w : ℕ} (hw : Fits w operandBound) (pc : ℕ) :
   | none => simp [fields, Fits]
   | some i =>
     let f := fields (some i)
-    have le : max f.first (max f.second f.third) ≤ operandBound := by
-      apply List.le_sum_of_mem
-      exact List.mem_map.mpr ⟨i, List.mem_of_getElem? hi, rfl⟩
+    have le : max f.first (max f.second f.third) ≤ operandBound :=
+      List.le_sum_of_mem (List.mem_map.mpr ⟨i, List.mem_of_getElem? hi, rfl⟩)
     have bound := hw.of_le le
     exact ⟨bound.of_le (le_max_left ..), bound.of_le ((le_max_left ..).trans (le_max_right ..)),
       bound.of_le ((le_max_right ..).trans (le_max_right ..))⟩

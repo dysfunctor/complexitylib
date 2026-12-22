@@ -137,10 +137,9 @@ theorem diagonal_admission_fits {K D : Type} [Field K] [Fintype D] [DecidableEq 
     (Nat.add_le_add_left (Nat.mul_le_mul_left V (by omega)) workBase).trans
       (hbase.trans (Nat.le_mul_of_pos_right _ (by positivity)))
   have hf' : Fits wc (C * (workBase + V * (stageBits T W + growthBits T + 1) + 1) *
-      (h + (k + 1) + Capacity.width T (k + 1) W + T.outputBases (k + 1) h + 2 + 1) ^ e) := by
-    apply hf.of_le
-    exact Nat.mul_le_mul (Nat.mul_le_mul_left C (Nat.add_le_add_right hB 1))
-      (Nat.pow_le_pow_left (by omega) e)
+      (h + (k + 1) + Capacity.width T (k + 1) W + T.outputBases (k + 1) h + 2 + 1) ^ e) :=
+    hf.of_le (Nat.mul_le_mul (Nat.mul_le_mul_left C (Nat.add_le_add_right hB 1))
+      (Nat.pow_le_pow_left (by omega) e))
   have hb' := hf'.of_le hb
   obtain ⟨hs, hi⟩ := diagonal_admission_data_fits T i t extra workBase r k W wc hb'
   refine ⟨hb', hs, ?_, hi, ?_⟩

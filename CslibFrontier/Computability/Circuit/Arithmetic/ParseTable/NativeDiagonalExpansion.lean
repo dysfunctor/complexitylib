@@ -38,9 +38,8 @@ open Real Cslib.Circuits.Frontier.Compressor Cslib.Circuits.Frontier.ShrinkPacki
 
 /-- The extent of `NativeChildSiteTape.tape M` equals `∑ e, M.width e`. -/
 theorem extent_childSiteTape_eq_sum {n d r : ℕ} {K : Type} {L : Level n d r} (M : L.Network K) :
-    (ShrinkVertexStep.NativeChildSiteTape.tape M).extent = ∑ e, M.width e := by
-  change ∑ i : Fin (n * d * 2 ^ r), M.width ((ShrinkVertexStep.arcNumber n d r).symm i) = _
-  exact Equiv.sum_comp (ShrinkVertexStep.arcNumber n d r).symm M.width
+    (ShrinkVertexStep.NativeChildSiteTape.tape M).extent = ∑ e, M.width e :=
+  Equiv.sum_comp (ShrinkVertexStep.arcNumber n d r).symm M.width
 
 /-- **Energy-path bound on terminal tape extent**: from `EnergyPath` on a network whose initial
 widths are at most `W0`, the terminal packed tape extent is at most

@@ -168,7 +168,6 @@ private theorem clock_arithmetic (wc h n a q W entryT tail front clock : ℕ)
   have hA : a ≤ A := Nat.le_mul_of_pos_left _ (by omega)
   have hwin : diagonalWindowBudget wc h n a q ≤
       40000 * (wc + 1) ^ 2 * W + 15000 * (wc + 1) ^ 2 * A := by
-    unfold diagonalWindowBudget
     exact (Nat.mul_le_mul_left _ (by omega : 8 * (h * 2 ^ h) + 2 * A + q ≤ 8 * W + 3 * A)).trans_eq
       (by ring)
   have hscaled : (1000 + 240000 * (wc + 1) ^ 2) * W ≤ 1000 * (wc + 1) ^ 4 * W :=

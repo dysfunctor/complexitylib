@@ -83,7 +83,6 @@ theorem starts_at (v : T.Valid) (r k W w g shapes : ℕ)
       let T : BlockTables K D := ⟨j :: js, port, graph, slot₀, slots, grid, resolution, power,
         table, rate, charge, portRate, portCharge⟩
       intro h _ _ _ lower room
-      change g + (guessRows port (T.inputLanes r k) (j :: js) h * 8 + _) ≤ shapes at lower
       exact exec grid port (T.inputLanes r k) j js (T.inputLanes_two_le v r (k + 1)
         (Nat.zero_lt_succ k)) N W shapes g w mem widths gridFits
         ((Nat.add_le_add_left (Nat.le_add_right ..) g).trans lower) lanes tags room

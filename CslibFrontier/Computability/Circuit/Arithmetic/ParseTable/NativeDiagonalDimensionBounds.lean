@@ -289,7 +289,6 @@ theorem exists_local_structural_bounds {K D : Type} [Field K] [Fintype D] [Decid
       ring).le.trans (Nat.mul_le_mul_right _
         (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hA1 (by decide : 14 ≤ 16))))
   have hCeil' : compileCeiling T depth W0 W0 ≤ C_ceil * A ^ 2 * (W0 + 1) := by
-    unfold compileCeiling qtyCeiling refreshLeafCeiling shrinkLeafCeiling
     exact compileCeiling_combine_le hA1 (Nat.mul_le_mul_right _ hfgA) (hWordMax depth W0)
   have hPad' : localPadded T depth W0 ≤ C_pad * A ^ 4 * (W0 + 1) := by
     have h1 : compileCeiling T depth W0 W0 + 1 ≤ (C_ceil + 1) * (A ^ 2 * (W0 + 1)) := by
