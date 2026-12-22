@@ -873,24 +873,16 @@ private theorem argPrevStep_call_exact {D : AugDag} (hD : D.ChildrenEarlier) (hB
               rw [hPreEq] at step
               cases hpre : D.outPreimagesDesc K D.allGates f c w with
               | none =>
-                have hPredEq : argPrevPredBounded 4 D K D.allGates outSteps D.nodes.length f d
-                    [.out c none] w (D.outSupportDesc K f c w).1 (D.outSupportDesc K f c w).2
-                    (k - Ac) =
-                    D.argPrevPredDesc K D.allGates D.nodes.length f 4 d [.out c none] w
-                      (D.outSupportDesc K f c w).1 (D.outSupportDesc K f c w).2 (k - Ac) :=
-                  argPrevPredBounded_eq hD hB hK (fun j hj => (hAll j hj).1) rfl (by omega)
-                    (Or.inr hd)
-                    (by intro s hs; rw [List.mem_singleton] at hs; subst hs; exact hcLtD)
-                simp only [hpre, hPredEq] at step
+                simp only [hpre, argPrevPredBounded_eq (fuel := f) (i := d)
+                  (steps := [.out c none]) hD hB hK (fun j hj => (hAll j hj).1) rfl (by omega)
+                  (Or.inr hd) (by intro s hs; rw [List.mem_singleton] at hs; subst hs; exact hcLtD)]
+                  at step
                 dsimp only
                 cases hpd : D.argPrevPredDesc K D.allGates D.nodes.length f 4 d [.out c none] w
-                    (D.outSupportDesc K f c w).1 (D.outSupportDesc K f c w).2 (k - Ac) with
-                | hit j | unknown =>
-                  rw [hpd] at step
-                  exact Returns.done (hnext.trans step)
-                | miss =>
-                  rw [hpd] at step
-                  exact callCh (by simp [DagNode.children]) (hnext.trans step)
+                    (D.outSupportDesc K f c w).1 (D.outSupportDesc K f c w).2 (k - Ac) <;>
+                  rw [hpd] at step <;> first
+                  | exact Returns.done (hnext.trans step)
+                  | exact callCh (by simp [DagNode.children]) (hnext.trans step)
               | some os =>
                 have hosLen : os.length ≤ cap := by
                   have h := hExecC f w (preWireCap D K f w) [] hc (by omega)
@@ -2248,19 +2240,14 @@ theorem augSliceGateDesc_eq_slice (emit : EventOutput.Family)
         (((advice.map (·.1.val)).drop range.1).take range.2)
         (((advice.map (·.2.val)).drop range.1).take range.2) g =
       D.gateDesc D.cache D.nodes.length D.root g := by
-  dsimp only [augSliceGateDesc]
-  set D0 := augmentedDagSlice emit addr sel cmp family alu w n t p s.pc dst advice.length 0 [] []
-  set range :=
-    adviceGateSliceRange D0 D0.cache (augmentedDagAdviceSubIdx t p) advice.length t gLo cnt
-  set D1 := augmentedDagSlice emit addr sel cmp family alu w n t p s.pc dst advice.length range.1
-    (((advice.map (·.1.val)).drop range.1).take range.2)
-    (((advice.map (·.2.val)).drop range.1).take range.2)
+  intro D0 range D
   have hV := augmentedDagSlice_valid emit addr sel cmp family alu w n t p s.pc dst hfit
     advice.length range.1 (((advice.map (·.1.val)).drop range.1).take range.2)
     (((advice.map (·.2.val)).drop range.1).take range.2)
   have hAll := buildAugmentedGraphRaw_all_bounds hr ht hV.1 hV.2.1 (Dag.cache_valid _) rfl
+  dsimp only [augSliceGateDesc]
   rw [gateDescBounded_eq hV.1 hV.2.1 (Dag.cache_valid _) hV.2.2.1 hV.2.2.1
-    (hAll D1.root hV.2.2.1).1]
+    (hAll _ hV.2.2.1).1]
   exact augmentedDag_gateDesc_eq_slice emit addr sel cmp family alu w n t p s advice dst ht hfit
     gLo cnt g hg1 hg2
 
@@ -2423,13 +2410,8 @@ theorem augSlicePairWords_eq_slice (emit : EventOutput.Family)
         (((advice.map (·.1.val)).drop range.1).take range.2)
         (((advice.map (·.2.val)).drop range.1).take range.2) inp L.wireCount k =
       some (vec 0, vec 1, vec 2, vec 3) := by
+  intro D0 range inp vec
   dsimp only [augSlicePairWords]
-  set D0 := augmentedDagSlice emit addr sel cmp family alu w n t p s.pc dst advice.length 0 [] []
-  set range :=
-    adviceLinkSliceRange D0 D0.cache (augmentedDagAdviceSubIdx t p) advice.length t kLo cnt
-  set D1 := augmentedDagSlice emit addr sel cmp family alu w n t p s.pc dst advice.length range.1
-    (((advice.map (·.1.val)).drop range.1).take range.2)
-    (((advice.map (·.2.val)).drop range.1).take range.2)
   have hV := augmentedDagSlice_valid emit addr sel cmp family alu w n t p s.pc dst hfit
     advice.length range.1 (((advice.map (·.1.val)).drop range.1).take range.2)
     (((advice.map (·.2.val)).drop range.1).take range.2)
