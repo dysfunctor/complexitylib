@@ -173,7 +173,6 @@ variable {N N' : A.Network K}
   (grid' : S.SelectedGridTerm (step.inputNetwork N') term')
   (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
 
-
 /-- The numbers read by the stage data of two selected grid terms at one position agree: the
 bundle order, the input widths of the half-wires of the fiber, and at every motif with a site at
 the position its demand, thick widths, supply widths, grid direction and payload, and the output
@@ -310,13 +309,11 @@ theorem cdPieces_eq (atC : Bool) (partyEq : m.party = cdParty atC) :
 
 theorem demandPieces_eq :
     step.demandPieces N term S grid v O m = step.demandPieces N' term' S grid' v O m := by
-  obtain ⟨a, p, hp⟩ := m
-  cases p
-  · exact h.abPieces_eq O _ true _
-  · exact h.abPieces_eq O _ false _
-  · exact h.cdPieces_eq O _ true _
-  · exact h.cdPieces_eq O _ false _
-  all_goals exact congrArg (fun w => [Piece.zero w]) (h.demandPad_eq _)
+  obtain ⟨_, p, _⟩ := m
+  cases p <;> first
+    | exact h.abPieces_eq O _ _ _
+    | exact h.cdPieces_eq O _ _ _
+    | exact congrArg (fun w => [Piece.zero w]) (h.demandPad_eq _)
 
 theorem supplyPieces_eq (e : Incident m.party) :
     step.supplyPieces N term v O m e = step.supplyPieces N' term' v O m e := by
@@ -441,8 +438,6 @@ theorem shrinkData_congr_of_index
     step.shrinkData N term S grid v O bank = step.shrinkData N' term' S grid' v O bank' :=
   (ShrinkDataAgree.of_halo step (horder.trans horder'.symm) (fun e he => hw e (horder ▸ he))
     hc hout).shrinkData_eq O idx hidx bank bank'
-
-/-! ### The halo of a terminal position lies in `need` -/
 
 end BinaryLane.ShrinkVertexStep
 
