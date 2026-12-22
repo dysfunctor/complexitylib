@@ -117,9 +117,8 @@ theorem computableInPolyTime_ownerVerdict (bucket relay : Desc) :
   have hplan : ComputableInPolyTime
       (fun p : (ℕ × List OwnerTemplate) × Env => p.1.2.map (·.request p.2))
       enc (encList (encProd encBool encBits)) := by
-    refine mapWithInput (fst _ _).snd' ?_
-    exact OwnerTemplate.request_polyTime (snd enc eOwnerTemplate)
-      ((snd _ _).comp (fst enc eOwnerTemplate))
+    exact mapWithInput (fst _ _).snd' (OwnerTemplate.request_polyTime (snd enc eOwnerTemplate)
+      ((snd _ _).comp (fst enc eOwnerTemplate)))
   exact (BinaryLane.NativeRetainedOldFactors.computableInPolyTime_batchAccepts bucket
     relay).comp (hclock.prod hplan)
 
@@ -130,9 +129,8 @@ theorem ownerVerdict_polyTime (bucket relay : Desc) {clock : γ → ℕ}
     (hplan : ComputableInPolyTime plan encIn (encList eOwnerTemplate))
     (henv : ComputableInPolyTime env encIn encEnv) :
     ComputableInPolyTime (fun x => ownerVerdict bucket relay (clock x) (plan x) (env x)) encIn
-      encBool := by
-  have h := (computableInPolyTime_ownerVerdict bucket relay).comp ((hclock.prod hplan).prod henv)
-  exact h
+      encBool :=
+  ((computableInPolyTime_ownerVerdict bucket relay).comp ((hclock.prod hplan).prod henv) :)
 
 end PolyTime
 
