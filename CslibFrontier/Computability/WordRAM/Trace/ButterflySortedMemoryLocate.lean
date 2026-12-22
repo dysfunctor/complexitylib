@@ -81,46 +81,6 @@ def code : Code .exact 31 :=
 def initial (L : Chronological.Layout) (o skip w : ℕ) (mem : ℕ → ℕ) : Data 31 :=
   BucketLaunch.pair (Chronological.initial L o mem) (work skip w mem)
 
-private def endValue (cur prev w : ℕ) (i : Fin 6) : ℕ :=
-  (if i.val < 4 then cur else prev) + span w i
-
-private theorem addresses_exec {m cur prev skip w : ℕ} (x : Data 31)
-    (hc : x.regs curRow = cur) (hp : x.regs prevRow = prev) (hs : x.regs payloadSkip = skip)
-    (hWidths : ∀ i, x.regs (offsets i) = span w i)
-    (curRoom : Fits m (cur + skip + Memory.fields (w + 1) w))
-    (prevRoom : Fits m (prev + skip + Memory.fields (w + 1) w)) :
-    ∃ y, ExecWithin m addresses x y 8 ∧ y.mem = x.mem ∧
-      (∀ i, y.regs (ends i) = endValue (cur + skip) (prev + skip) w i) := by
-  have hCur := curRoom.of_le (Nat.le_add_right ..)
-  have hPrev := prevRoom.of_le (Nat.le_add_right ..)
-  have hcRoom : Fits m (cur + skip + ((w + 1) + (w + w) + 1)) := curRoom
-  have hpRoom : Fits m (prev + skip + ((w + 1) + (w + w) + 1)) := prevRoom
-  have hSpan (i : Fin 6) : span w i ≤ (w + 1 + (w + w) + 1) := by
-    fin_cases i <;> simp [span] <;> omega
-  have hf (i : Fin 6) : Fits m (endValue (cur + skip) (prev + skip) w i) := by
-    by_cases h : i.val < 4
-    · rw [endValue, ite_eq_left h]
-      exact hcRoom.of_le (Nat.add_le_add_left (hSpan i) _)
-    · rw [endValue, ite_eq_right h]
-      exact hpRoom.of_le (Nat.add_le_add_left (hSpan i) _)
-  wram_exec [addresses, endWord, hc, hp, hs, hWidths, hCur, hPrev, bases, ends]
-  case hfit => exact hf 0
-  case hfit => exact hf 1
-  case hfit => exact hf 2
-  case hfit => exact hf 3
-  case hfit => exact hf 4
-  case hfit => exact hf 5
-  wram_simp
-  intro i
-  fin_cases i <;> wram_simp [ends, endValue, hWidths] <;> rfl
-
-private theorem presence_exec {m i lane : ℕ} (x : Data 31)
-    (ho : x.regs off = i) (hl : x.regs origin = lane) (hz : x.regs zero = 0)
-    (hOne : Fits m 1) :
-    ExecWithin m presence x (x.set flag (decide (0 < lane ∨ 0 < i)).toNat) 4 := by
-  wram_exec [presence, zeroFlag, oneFlag, ho, hl, hz, hOne] <;>
-    simp_all [Nat.pos_iff_ne_zero]
-
 /-- Runtime geometry checks one occupied offset and supplies all seven reader inputs. -/
 theorem exec {m o skip w : ℕ} (L : Chronological.Layout) (mem : ℕ → ℕ)
     (active : L.first ≤ L.origin + o ∧ L.origin + o < L.stop)
@@ -141,23 +101,17 @@ theorem exec {m o skip w : ℕ} (L : Chronological.Layout) (mem : ℕ → ℕ)
   have hX (i : Fin 13) : x.regs (geo i) = a.regs i := by
     simp only [x, BucketLaunch.pair, Fin.addCases_left]
   have hWidth (i : Fin 6) : x.regs (offsets i) = span w i := by fin_cases i <;> rfl
-  obtain ⟨b, hb, hbm, hbOut⟩ := addresses_exec (skip := skip) x
-    ((hX _).trans hc) ((hX _).trans hp) rfl hWidth curRoom prevRoom
-  have hOff : b.regs off = o :=
-    (hb.regs_eq (by decide)).trans ((hX _).trans ((ha.regs_eq (by decide)).trans rfl))
-  have hOrigin : b.regs origin = L.origin :=
-    (hb.regs_eq (by decide)).trans ((hX _).trans ((ha.regs_eq (by decide)).trans rfl))
-  have hZero : b.regs zero = 0 := (hb.regs_eq (by decide)).trans rfl
-  let y := b.set flag (decide (0 < L.origin ∨ 0 < o)).toNat
-  have hEnds (i : Fin 6) : y.regs (ends i) = endValue (L.current o + skip)
-      (L.previous o + skip) w i := by
-    have hne : ends i ≠ flag := by fin_cases i <;> decide
-    exact (Function.update_of_ne hne _ _).trans (hbOut i)
-  refine ⟨y, runA.seq (hb.seq (presence_exec b hOff hOrigin hZero hOne)),
-    hbm.trans ham, fun i => ?_⟩
-  refine Fin.lastCases (Data.set_regs_self _ _ _) (fun j => ?_) i
-  have h := hEnds j
-  fin_cases j <;>
-    simpa [output, ends, endValue, span, SortedMemoryRead.pointerValue, Nat.add_assoc] using h
+  have hOff : a.regs 0 = o := (ha.regs_eq (by decide)).trans rfl
+  have hOrigin : a.regs 1 = L.origin := (ha.regs_eq (by decide)).trans rfl
+  have hcRoom : Fits m (L.current o + skip + ((w + 1) + (w + w) + 1)) := curRoom
+  have hpRoom : Fits m (L.previous o + skip + ((w + 1) + (w + w) + 1)) := prevRoom
+  refine WP.exists_execWithin (WP.seq (WP.of_execWithin runA ?_))
+  wram_exec [addresses, endWord, presence, zeroFlag, oneFlag, hX, hc, hp, hOff, hOrigin, hWidth,
+    show x.regs payloadSkip = skip from rfl, show x.regs zero = 0 from rfl, bases, ends, span,
+    Matrix.cons_val, hOne, fits_zero m]
+  all_goals
+    refine ⟨ham, fun i => ?_⟩
+    fin_cases i <;> wram_simp [output, ends, SortedMemoryRead.pointerValue, Matrix.cons_val] <;>
+      simp_all [Nat.pos_iff_ne_zero, Nat.add_assoc]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.SortedMemoryLocate
