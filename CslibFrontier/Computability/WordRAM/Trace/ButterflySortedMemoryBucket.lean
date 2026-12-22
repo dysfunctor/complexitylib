@@ -87,11 +87,8 @@ private theorem address_room {h low r k w base m : ℕ} (v : Position h) (o : Of
     · rename_i hNZ
       split
       · rename_i ho
-        have hLane : 0 < v.2.val := by
-          by_contra! hl
-          apply hNZ
-          change 2 ^ low * v.2.val + o.val = 0
-          rw [Nat.eq_zero_of_le_zero hl, ho, Nat.mul_zero, Nat.add_zero]
+        have hLane : 0 < v.2.val := Nat.pos_of_ne_zero fun hl =>
+          hNZ (show 2 ^ low * v.2.val + o.val = 0 by rw [hl, ho, Nat.mul_zero, Nat.add_zero])
         exact Chronological.carry_room (low := low) (r := r) (k := k) (w := w) (base := base)
           v 0 0 0 hLane hPacket
       · exact hCurrent.of_le (Nat.add_le_add_right (Nat.sub_le ..) _)
