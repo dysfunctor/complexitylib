@@ -94,36 +94,21 @@ theorem exec {m w : ℕ} (atCommand status : ℕ) (packet : PublicControl.Packet
           (EventOutput.format w status packet).drop (EventOutput.probeWidth w)) := by
   let x := initial atCommand status packet.mode mem
   have hj : reader.Injective := Fin.castAdd_injective _ _
-  have hPacked : x.comap reader = PackedFieldScan.initial atCommand 3 mem := by
-    apply Data.ext
-    · funext i
-      simp only [x, initial, BucketLaunch.pair, Data.comap_regs, Fin.addCases_left]
-    · rfl
+  have hPacked : x.comap reader = PackedFieldScan.initial atCommand 3 mem :=
+    BucketLaunch.comap_pair_left _ _
   obtain ⟨a, runA, hma, hva, _⟩ := PackedFieldScan.exec_encoded atCommand mem command room
-    (by
-      by_contra! h
-      interval_cases m <;> contradiction) image
+    (wide.lt_of_pow_le (k := 2) (by decide)) image
   let b := a.extend reader x
   have runB : ExecWithin m (PackedFieldScan.code.rename reader) x b 35 :=
     (hPacked.symm ▸ runA).rename hj
-  have ar (i : Fin 8) : b.regs (Fin.natAdd 8 i) = x.regs (Fin.natAdd 8 i) := by
-    apply Data.extend_regs_of_forall_ne
-    intro j e
-    have he := congrArg Fin.val e
-    change j.val = 8 + i.val at he
-    have := j.isLt
-    omega
+  have ar (i : Fin 8) : b.regs (Fin.natAdd 8 i) = x.regs (Fin.natAdd 8 i) :=
+    Data.extend_regs_of_forall_ne a x _ fun j => Fin.castAdd_ne_natAdd j i
   have hValue : b.regs (reader PackedFieldScan.value) = (BitString.equivFin 3 command).val :=
     (Data.extend_regs_of_eq hj _ _ _ _ rfl).trans hva
   let c := b.set required (expected status packet.mode)
   have runC : ExecWithin m resolve b c 10 := by
     apply resolve_exec b <;> try exact wide
-    · exact ar (0 : Fin 8)
-    · exact ar (1 : Fin 8)
-    · exact ar (2 : Fin 8)
-    · exact ar (3 : Fin 8)
-    · exact ar (4 : Fin 8)
-    · exact ar (5 : Fin 8)
+    exacts [ar 0, ar 1, ar 2, ar 3, ar 4, ar 5]
   have hReq : c.regs required = expected status packet.mode := by wram_simp [c]
   have hGot : c.regs (reader PackedFieldScan.value) = (BitString.equivFin 3 command).val := by
     wram_simp [c, hValue]
@@ -143,18 +128,8 @@ theorem exec {m w : ℕ} (atCommand status : ℕ) (packet : PublicControl.Packet
     let ref : Fin (2 ^ 3) := ⟨expected status packet.mode, hExpected⟩
     rw [show expected status packet.mode = ref.val from rfl,
       BitString.lowBits_eq_ofFn_equivFin_symm, List.ofFn_inj]
-    constructor
-    · intro h
-      have he : expected status packet.mode = (BitString.equivFin 3 command).val := by
-        simpa only [good, Bool.toNat_eq_one, decide_eq_true_eq] using h
-      apply (BitString.equivFin 3).injective
-      rw [Equiv.apply_symm_apply, Fin.ext_iff]
-      exact he.symm
-    · intro h
-      apply Bool.toNat_eq_one.mpr
-      apply decide_eq_true
-      have hp := congrArg (fun b => (BitString.equivFin 3 b).val) h
-      simpa only [Equiv.apply_symm_apply] using hp.symm
+    simp only [good, Bool.toNat_eq_one, decide_eq_true_eq, Equiv.eq_symm_apply, Fin.ext_iff]
+    exact eq_comm
 
 /-- The same command test reads the suffix of the actual occupied terminal bit
 buffer and checks the command clause of the chronological event format. -/
