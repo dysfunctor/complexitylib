@@ -122,44 +122,20 @@ theorem exists_packedAugmentedOutputCount :
         (writerSource r W t (h.of_le (Nat.le_add_right _ _))) (writerReadAddress r W n t h)
         (graphInput s xs y) (graphInput start slots ys) bs
     have hmain := exteriorPath_eq_observed emit addr sel cmp family alu W p t s advice xs y
-    have hclock := eval_circuitry_checks emit addr sel cmp family alu
-      (word_le_busWidth 40 W 0 u) (writerInstructions dst) (graphInput start slots ys)
-    have hclock' : aux.eval interpretation (graphInput start slots ys) ∘
+    have hclock : aux.eval interpretation (graphInput start slots ys) ∘
         Fin.castAdd (u * outputWidth W) =
       (PublicClock.circuitry addr sel cmp family alu W (busWidth 40 W 0 u) u
         (word_le_busWidth 40 W 0 u) (writerInstructions dst)).eval interpretation
-          (graphInput start slots ys) := hclock
+          (graphInput start slots ys) := eval_circuitry_checks emit addr sel cmp family alu
+      (word_le_busWidth 40 W 0 u) (writerInstructions dst) (graphInput start slots ys)
     unfold exteriorWeight
     dsimp only
     refine if_congr ?_ rfl rfl
-    rw [← Function.comp_assoc, hkeep]
-    have hA :
-        ((Fin.append (Fin.append (original.eval interpretation (graphInput s xs y))
-          (aux.eval interpretation (graphInput start slots ys))) bs) ∘ Fin.castAdd L) ∘
-          Fin.castAdd _ = original.eval interpretation (graphInput s xs y) := by
-      funext i
-      simp
-    have hB :
-        (((Fin.append (Fin.append (original.eval interpretation (graphInput s xs y))
-          (aux.eval interpretation (graphInput start slots ys))) bs) ∘ Fin.castAdd L) ∘
-          Fin.natAdd _) ∘ Fin.castAdd (u * outputWidth W) =
-        aux.eval interpretation (graphInput start slots ys) ∘
-          Fin.castAdd (u * outputWidth W) := by
-      funext i
-      simp
-    rw [hA, hmain, hB, hclock']
+    rw [← Function.comp_assoc, hkeep, Fin.append_comp_castAdd, Fin.append_comp_castAdd, hmain,
+      Fin.append_comp_natAdd, hclock]
     rfl
-  by_cases hm : ∃ z, observed emit addr sel cmp family alu W p t s advice xs y = some z ∧
-      z.result = .halt 1
-  · rw [ite_eq_left hm]
-    refine Finset.sum_congr rfl fun slots _ => Finset.sum_congr rfl fun ys _ =>
-      Finset.sum_congr rfl fun bs _ => ?_
-    rw [hpoint]
-    exact if_congr (and_iff_right hm) rfl rfl
-  · rw [ite_eq_right hm]
-    refine Finset.sum_eq_zero fun slots _ => Finset.sum_eq_zero fun ys _ =>
-      Finset.sum_eq_zero fun bs _ => ?_
-    rw [hpoint, ite_eq_right (fun hv => hm hv.1)]
+  simp only [G, W, u, start, L] at hpoint
+  simp only [hpoint, ite_and, Finset.sum_ite_irrel, Finset.sum_const_zero]
 
 /-- Evaluate all reserved chunk processors from the fixed stream copy wires. -/
 def streamProcessorWeight (processor : Desc) (w n t : ℕ)
