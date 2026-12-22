@@ -159,25 +159,18 @@ def packetWords {ports f c ext hid : ℕ} (D : PacketRefs ports f c ext hid)
     List.ofFn (fun j => (FieldRef.read pub guess D.fixed j).toNat) ++
     List.ofFn (fun j => (FieldRef.read pub guess D.clipped j).toNat)
 
-private theorem cut_words {ports f c ext hid : ℕ} (head suffix : List ℕ)
-    (D : PacketRefs ports f c ext hid) (pub : BitString ext) (guess : BitString hid) :
-    frameFields ({ rawFrame head D pub with claim := suffix }, List.ofFn guess) (List.finRange 9) =
-      packetWords D pub guess := by
-  simp only [frameFields, List.finRange_succ, List.finRange_zero, List.map_cons, List.map_nil,
-    List.flatMap_cons, List.flatMap_nil, RawFrame.cutInput, rawFrame, cut, readCutInput,
-    Fin.val_zero, Fin.val_succ, Nat.reduceAdd, Nat.reduceLT, ↓reduceDIte, Nat.reduceEqDiff,
-    ↓reduceIte, readCut_rawCut, List.replicate_zero, List.append_nil, List.map_ofFn,
-    List.append_assoc, packetWords, Function.comp_def]
-  simp only [readCut, List.take_zero, List.replicate_zero, List.append_nil, List.map_nil]
-  rfl
-
 /-- Adding literal metadata after the six fields retains their exact packed word order. -/
 theorem rawFrame_words_suffix {ports f c ext hid : ℕ} (head suffix : List ℕ)
     (D : PacketRefs ports f c ext hid) (pub : BitString ext) (guess : BitString hid) :
     frameWords ({ rawFrame head D pub with claim := suffix }, List.ofFn guess) =
       head ++ packetWords D pub guess ++ suffix := by
-  rw [frameWords, cut_words head suffix]
-  simp only [rawFrame, List.replicate_zero, List.append_nil]
+  simp only [frameWords, frameFields, List.finRange_succ, List.finRange_zero, List.map_cons,
+    List.map_nil, List.flatMap_cons, List.flatMap_nil, RawFrame.cutInput, rawFrame, cut,
+    readCutInput, Fin.val_zero, Fin.val_succ, Nat.reduceAdd, Nat.reduceLT, ↓reduceDIte,
+    Nat.reduceEqDiff, ↓reduceIte, readCut_rawCut, List.replicate_zero, List.append_nil,
+    List.map_ofFn, List.append_assoc, packetWords, Function.comp_def]
+  simp only [readCut, List.take_zero, List.replicate_zero, List.append_nil, List.map_nil]
+  rfl
 
 /-- The shared raw-cut assembler writes the exact physical packet after the header words. -/
 theorem rawFrame_words {ports f c ext hid : ℕ} (head : List ℕ) (D : PacketRefs ports f c ext hid)
