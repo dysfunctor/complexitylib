@@ -250,25 +250,6 @@ private def padding (state result : ℕ) (bit : Bool) (value : ℕ) : Packet :=
     if state = 1 then ⟨4, result, 0, 0⟩ else if state = 2 then ⟨2, 0, 0, 0⟩ else ⟨0, 0, 0, 0⟩
   else ⟨0, 0, 0, 0⟩
 
-private theorem terminal_exec {m state result left right value : ℕ} {f : Uniform.Record}
-    {bit : Bool} (mem : ℕ → ℕ) (wide : Fits m 12) :
-    ∃ y, ExecWithin m terminal (initial state result f left right bit value mem) y 15 ∧
-      y.mem = mem ∧ output y = padding state result bit value := by
-  let x := initial state result f left right bit value mem
-  have rState : x.regs status = state := rfl
-  have rRet : x.regs returned = result := rfl
-  have rTwo : x.regs two = 2 := rfl
-  have rZero : x.regs (route zero) = 0 := rfl
-  have rOne : x.regs (route one) = 1 := rfl
-  have rBit : x.regs (route chosen) = bit.toNat := rfl
-  have rValue : x.regs (route claim) = value := rfl
-  have hfits (n : ℕ) (hn : n ≤ 12) : Fits m n := wide.of_le hn
-  change ∃ y, ExecWithin m terminal x y 15 ∧ y.mem = mem ∧ output y = padding state result bit value
-  wram_exec [terminal, idle, paddingCode, rState, rRet, rTwo, rZero, rOne, rBit, rValue, hfits]
-  all_goals
-    wram_simp [output, Action.output, Data.comap_regs]
-    simp_all [padding, Bool.toNat_eq_zero, show x.mem = mem from rfl]
-
 private theorem padding_eq_clock {r k w : ℕ} (control : Family) (alu : ExactArithmetic.Family)
     (p : List (Jobs.Instruction .exact r)) (row : PublicWiring.Row r k) (x : BinaryChoice.Slot w)
     (hs : (row .status).val ≠ 0) :
@@ -318,12 +299,16 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
       (hView.symm ▸ ha)
     exact ⟨y, ExecWithin.branch_pos (by simpa only [Cond.Holds, hStatus, hZero] using h) run,
       ham, hav⟩
-  · obtain ⟨y, hy, hm, hv⟩ := terminal_exec (state := (row .status).val)
-      (result := (row .value).val) (f := f) (left := register s f.first)
-      (right := register s f.second) (bit := slot.1) (value := slot.2.val) mem wide
-    change ExecWithin m terminal x y 15 at hy
-    exact ⟨y, (ExecWithin.branch_neg (by simpa only [Cond.Holds, hStatus, hZero] using h) hy).mono
-      (by decide), hm, hv.trans (padding_eq_clock control alu p row slot h)⟩
+  · rw [← padding_eq_clock control alu p row slot h]
+    have hfits (n : ℕ) (hn : n ≤ 12) : Fits m n := wide.of_le hn
+    apply WP.exists_execWithin
+    wram_exec [code, terminal, idle, paddingCode, hStatus, hZero, h, hfits,
+      show x.regs returned = (row .value).val from rfl, show x.regs two = 2 from rfl,
+      show x.regs (route one) = 1 from rfl, show x.regs (route chosen) = slot.1.toNat from rfl,
+      show x.regs (route claim) = slot.2.val from rfl]
+    all_goals
+      wram_simp [output, Action.output, Data.comap_regs]
+      simp_all [padding, Bool.toNat_eq_zero, show x.mem = mem from rfl]
 
 end Clocked
 
