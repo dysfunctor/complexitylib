@@ -216,9 +216,7 @@ theorem physical_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
           (PublicControl.register pred f.third) slot mem := by
   intro L P prev atSlot row pred f slot hR hPrev hSlot hk hw span sound ho hi hf
   let before := predecessorTick v pre start out inc o
-  have hHeader := hPrev.of_le (show prev + k + k ≤ prev + (r + 2) * k by
-    rw [Nat.add_assoc, ← Nat.two_mul]
-    exact Nat.add_le_add_left (Nat.mul_le_mul_right k (by omega : 2 ≤ r + 2)) _)
+  have hHeader := hPrev.of_le (show prev + k + k ≤ prev + (r + 2) * k by nlinarith)
   obtain ⟨_, hp⟩ := fields_read (base := base) v fixedAt pre ticks start mem out inc ho hi hf o
   obtain ⟨d, hd, hdm, hds, hdv⟩ := Header.exec_row prev mem before hHeader hk hp
   obtain ⟨a, ha, ham, hav, hao, hai⟩ :=
