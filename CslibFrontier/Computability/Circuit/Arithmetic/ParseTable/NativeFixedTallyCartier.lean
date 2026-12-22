@@ -210,8 +210,7 @@ private theorem exec_reduce {w q t : ℕ} (x : Data 16) (hq : 2 ≤ q) (he : x.r
   have hq1Pos : q - 1 ≠ 0 := by omega
   wram_exec [reduceCode, he, hz, hu, hq1, hq1Pos, hFit.of_le (Nat.sub_le _ _),
     hFit.of_le ((Nat.mod_le _ _).trans (Nat.sub_le _ _)), hFit.of_le (redExp_le_self q t)]
-  · wram_simp [redExp, *]
-  · wram_simp [redExp, *]
+  all_goals wram_simp [redExp, *]
 
 /-- **Fixed-before-`n` native field-claim tally execution.** Reads `cfg` from `cfgPtr` with zero
 memory writes and computes `(φ (∏ i, s i ^ ∑ j, x.mem (cfg.cABase + i * J + j))).val` in `result`,

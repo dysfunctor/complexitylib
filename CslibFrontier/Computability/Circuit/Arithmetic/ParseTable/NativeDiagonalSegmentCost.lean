@@ -156,9 +156,7 @@ theorem diagonal_single_segment
   have hlane : (eLocalJobLane lane).length ≤ n :=
     (lane_le_job _ _ _ _ _).trans (hjob.trans (Nat.sqrt_le_self n))
   refine ⟨fun win hw => (window_le_lane lane win hw).trans hlane, hlane, ?_, ?_⟩
-  · unfold sg
-    rw [orbitLocalJobSegments_bits]
-    exact hjob
+  · simpa only [sg, orbitLocalJobSegments_bits] using hjob
   have hbase := (diagonal_base_bounds v e fixed checker innerProcessor Wd root m padded qDir
     low clock kBus wc m_lit hdrBound startRow hW hh hlow hk hclk hadv hc hp lam x.1).1
   have hshift : lane.shift.length ≤ wc + 1 := List.length_ofFn.le.trans hh

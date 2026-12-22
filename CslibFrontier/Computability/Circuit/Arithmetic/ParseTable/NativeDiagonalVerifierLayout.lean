@@ -104,9 +104,8 @@ theorem copyLayout_activeWords (L : DiagonalLayout) :
     DescriptionCopy.Append.Layout.descriptionWords, adviceLen]
 
 theorem copyLayout_end (L : DiagonalLayout) :
-    L.dest + L.copyLayout.activeWords = L.cABase := by
-  rw [copyLayout_activeWords]
-  exact (Nat.add_assoc ..).symm
+    L.dest + L.copyLayout.activeWords = L.cABase :=
+  (congrArg (L.dest + ·) L.copyLayout_activeWords).trans (Nat.add_assoc ..).symm
 
 theorem entrySrc_below_cABase (L : DiagonalLayout) :
     L.entrySrc.source + (L.h + 2) ≤ L.cABase ∧
@@ -120,9 +119,8 @@ theorem entrySrc_below_cABase (L : DiagonalLayout) :
 theorem copyLayout_valid (L : DiagonalLayout) (w : ℕ) (hFitCA : Fits w L.cABase) :
     L.copyLayout.Valid w L.copyLayout.activeWords := by
   refine ⟨(Nat.zero_add _).trans_le ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)),
-    ?_, ?_, le_rfl, L.copyLayout_end.symm ▸ hFitCA⟩
-  · simp only [copyLayout, dest, NativeColumnGuess.words]; omega
-  · simp only [copyLayout, dest, NativeColumnGuess.words]; omega
+    ?_, ?_, le_rfl, L.copyLayout_end.symm ▸ hFitCA⟩ <;>
+    simp only [copyLayout, dest, NativeColumnGuess.words] <;> omega
 
 theorem topPtr_add_W_pad_le_storeLen (L : DiagonalLayout) :
     L.topPtr + L.W_pad ≤ L.storeLen :=

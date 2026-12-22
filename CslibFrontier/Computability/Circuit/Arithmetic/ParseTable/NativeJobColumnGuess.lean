@@ -163,8 +163,7 @@ theorem exact_prefix {reserved : ℕ} (D : Stored r dw) (param : ι ≃ Fin h)
   refine ⟨draw, fun raw => ((copied raw).extend bank start, (counted raw).2),
     by
       have hRename := (hStart.symm ▸ hSmall).rename (Fin.castAdd_injective 61 q)
-      rw [Functor.map_map] at hRename
-      exact hRename,
+      rwa [Functor.map_map] at hRename,
     replicateFin_depth (orderedBits_depth w) _, replicateFin_eval (orderedBits_eval w) _,
     fun raw => ⟨Nat.add_le_add_left (hUsed raw) _,
       (Data.extend_regs_of_eq (Fin.castAdd_injective 61 q) _ _ _ _ rfl).trans
