@@ -255,10 +255,8 @@ theorem contraction_paths {R : Type*} [CommSemiring R] (hh : 0 < h) (emit : Even
       get (@Tick.row r k w) (fun _ => start),
       get (@Tick.event r k w) (literalAt pre)]
     split
-    · rename_i ok
-      exact (ite_eq_left ok).symm
-    · rename_i bad
-      exact (ite_eq_right bad).symm
+    next ok => exact (ite_eq_left ok).symm
+    next bad => exact (ite_eq_right bad).symm
   · rw [← sum_valid emit addr sel cmp family alu w p hp t s hs advice ha g]
     let e := Equiv.arrowProdEquivProdArrow (Fin t) (fun _ => BinaryChoice.Slot w)
       (fun _ => Row r k × BitString (EventOutput.outputWidth w))
