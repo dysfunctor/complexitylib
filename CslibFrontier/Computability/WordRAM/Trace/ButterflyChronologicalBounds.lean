@@ -97,8 +97,7 @@ theorem address_bounds {h low r k w base m : ℕ} (v : Position h) (fixedAt pre 
     · exact (carry_room (low := low) (r := r) (k := k) (w := w) (base := base) v fixedAt pre ticks
         hLane hPacket).of_le (Nat.add_le_add_left (hRow.trans hStride) _)
     · have he : L.edge = fixedAt := by simp only [L, physical, hLane, ↓reduceDIte]
-      rw [he]
-      exact hStart
+      rwa [he]
   refine ⟨hTime.of_le (Nat.pow_le_pow_right (by decide : 0 < 2) (by omega)), ?_⟩
   intro o
   have hAbs : L.origin + o.val = (Batcher.row v.2 o).val := Nat.add_comm ..

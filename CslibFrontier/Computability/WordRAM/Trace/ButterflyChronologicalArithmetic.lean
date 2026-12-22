@@ -281,8 +281,7 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
     refine ⟨y, ExecWithin.branch_pos (by simpa only [Cond.Holds, hStatus, hZero] using h) run,
       ham, ?_, by rw [hs, RowAdjacency.signals_current, ite_eq_left h],
       fun j => by rw [hs, hwrite.2, ite_eq_left h, show y.regs value = _ from hvalue]⟩
-    rw [hs, hwrite.1]
-    exact hfault
+    rwa [hs, hwrite.1]
   · obtain ⟨hf, hc, har⟩ := idleSignals control alu p row slot h
     refine ⟨(x.set value 0).set fault 0, (ExecWithin.branch_neg
         (by simpa only [Cond.Holds, hStatus, hZero] using h)

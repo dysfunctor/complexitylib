@@ -225,8 +225,7 @@ private theorem rectangleExteriorSites_incidence (spec : ExteriorSpec a o) (hn :
   rcases x with w | i | j
   · obtain ⟨v, hv⟩ := rectangleTerminalSites_third hn hh description hR w
     refine ⟨(v, 2), ?_⟩
-    rw [rectangleExteriorSites, ExteriorSpec.sites_terminal]
-    exact hv
+    rwa [rectangleExteriorSites, ExteriorSpec.sites_terminal]
   · rw [rectangleExteriorSites, ExteriorSpec.sites_input]
     exact ⟨_, rfl⟩
   · rw [rectangleExteriorSites, ExteriorSpec.sites_output]

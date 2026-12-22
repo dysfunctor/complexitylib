@@ -87,10 +87,8 @@ private theorem address_room {h low r k w base m : ℕ} (v : Position h) (o : Of
       · exact hCurrent.of_le (Nat.add_le_add_right (Nat.sub_le ..) _)
   refine ⟨⟨Nat.zero_le _, hAbs ▸ (Batcher.row v.2 o).isLt⟩,
     hAbs ▸ hTime.of_le (Batcher.row v.2 o).isLt.le, ?_, ?_⟩
-  · rw [Nat.add_assoc (L.current o.val), hWidth]
-    exact hCurrent
-  · rw [Nat.add_assoc (L.previous o.val), hWidth]
-    exact hPrevious
+  · rwa [Nat.add_assoc (L.current o.val), hWidth]
+  · rwa [Nat.add_assoc (L.previous o.val), hWidth]
 
 private theorem step_exec {h low r k w base m : ℕ} (v : Position h) (o : Offset low)
     (mem : ℕ → ℕ) (out inc : Bool → Port h low r k w → Bool) :
@@ -137,13 +135,11 @@ private theorem step_exec {h low r k w base m : ℕ} (v : Position h) (o : Offse
   let y := c.extend f b
   have runC : ExecWithin m SortedMemoryRead.code (b.comap f) c (22 * (w + 1) + 33 * w + 39) := by
     change ExecWithin m SortedMemoryRead.code (b.comap (Fin.natAdd 31)) c _
-    rw [hReady, ham]
-    exact hc
+    rwa [hReady, ham]
   have hRead : y.regs stepVerdict = c.regs SortedMemoryRead.verdict :=
     Data.extend_regs_of_eq inj c b _ _ rfl
   refine ⟨y, (runA.seq (runB.seq (runC.rename inj))).mono (by omega), hcm, hRead ▸ hcb, ?_⟩
-  rw [hRead, previous_eq]
-  exact hcv
+  rwa [hRead, previous_eq]
 
 /-- Fixed native sorted-memory loop with a reusable payload reader. -/
 def code : Code .exact 182 := Chronological.OffsetSweep.code step (0 : Fin 89) stepVerdict

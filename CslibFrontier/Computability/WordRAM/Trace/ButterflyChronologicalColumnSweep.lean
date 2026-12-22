@@ -91,8 +91,7 @@ theorem column_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend) (
         hBudget hK h13 ho hi hf sound
     refine ⟨b, ?_, hbm.trans hMem.symm, hbb, hbv.trans ?_⟩
     · dsimp only [template]
-      rw [ColumnReplay.stepInitial_set_offset_with]
-      exact hb
+      rwa [ColumnReplay.stepInitial_set_offset_with]
     · change valid o ↔ accept i
       exact ⟨fun h _ => h, fun h => h hi'⟩
   obtain ⟨y, hy, hm, hb, hv⟩ := exec (ColumnReplay.stepWith dispatch.program) (0 : Fin 267)
