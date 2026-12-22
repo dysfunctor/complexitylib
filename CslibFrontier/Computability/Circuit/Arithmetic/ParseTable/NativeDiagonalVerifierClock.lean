@@ -111,13 +111,7 @@ theorem diagonal_tail_clock_le
   have hJ : J ≤ W := (Nat.le_mul_of_pos_right J (by
       omega)).trans hB
   have hout : outB ≤ J := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)
-  have hEW : E ≤ W := by
-    have h1 : deg ≤ B := (Nat.le_add_right deg 1).trans
-      ((Nat.le_mul_of_pos_right _ (by omega : 0 < qDir + 1)).trans (by
-        omega))
-    have h2 := (Nat.mul_le_mul_left J h1).trans hB
-    rwa [show J * deg = E by
-      ring] at h2
+  have hEW : E ≤ W := by grind
   have hK : card * J * (digits + 1) ≤ W := Nat.mul_comm card J ▸ Nat.mul_assoc J card _ ▸
     (Nat.mul_le_mul_left J (by
       omega)).trans hB
@@ -142,12 +136,8 @@ theorem diagonal_tail_clock_le
     rw [Nat.mul_assoc 2 E]
     omega
   rw [Nat.mul_succ] at hK
-  have hk₁ : (7 * digits + 9) * (card * J) ≤ 9 * W := by
-    rw [Nat.add_mul, Nat.mul_assoc, Nat.mul_comm digits]
-    omega
-  have hk₂ : card * (6 * J + 22) ≤ 28 * W := by
-    rw [Nat.mul_add, Nat.mul_left_comm, Nat.mul_comm card 22]
-    omega
+  have hk₁ : (7 * digits + 9) * (card * J) ≤ 9 * W := by grind
+  have hk₂ : card * (6 * J + 22) ≤ 28 * W := by grind
   simp only [LocalGuardTail.tailClock, LocalGuardTail.branchClock, PackedWords.ticks,
     FixedClaimFieldTally.ticks, diagonalIssueBudget, guardBitCount]
   dsimp only [E] at hadm hAll hEW ⊢
@@ -172,12 +162,8 @@ private theorem clock_arithmetic (wc h n a q W entryT tail front clock : ℕ)
       have := Nat.mul_le_mul_right ((wc + 1) ^ 2) (Nat.pow_le_pow_left (by omega : 40 ≤ wc + 1) 2)
       rw [show (wc + 1) ^ 4 = (wc + 1) ^ 2 * (wc + 1) ^ 2 by ring]
       omega
-  have hscaled' : (90000 * (wc + 1) ^ 2 + 200 * (wc + 1)) * A ≤ 100000 * (wc + 1) ^ 4 * A :=
-    Nat.mul_le_mul_right A <| by
-      have h2 := Nat.pow_le_pow_right (by omega : 0 < wc + 1) (by decide : 2 ≤ 4)
-      have h1 : wc + 1 ≤ (wc + 1) ^ 4 := by
-        simpa using Nat.pow_le_pow_right (by omega : 0 < wc + 1) (by decide : 1 ≤ 4)
-      omega
+  have hscaled' : (90000 * (wc + 1) ^ 2 + 200 * (wc + 1)) * A ≤ 100000 * (wc + 1) ^ 4 * A := by
+    grind
   have hfa := hfront.trans (Nat.mul_le_mul_left _ hA)
   have hmin := Nat.le_mul_of_pos_left A (show 0 < 200 * (wc + 1) by omega)
   rw [Nat.add_mul, Nat.mul_assoc 240000] at hscaled

@@ -103,16 +103,8 @@ private theorem compileCeiling_combine_le
   have scale {c v a : ℕ} (h : c * a ≤ K_c) (hv : v ≤ a * X) : c * v ≤ K_c * X :=
     (Nat.mul_le_mul_left c hv).trans ((Nat.mul_assoc ..).symm.trans_le (Nat.mul_le_mul_right X h))
   refine le_trans (max_le (Nat.mul_le_mul_right X (by unfold K_c; omega)) (max_le ?_ ?_)) htotal
-  · apply scale (a := (2 ^ port + 1) + (pow + 1) + res + 2) (by unfold K_c; omega)
-    linarith only [Nat.mul_le_mul_left (2 ^ port + 1) (show wmax ≤ X by unfold X; omega),
-      Nat.mul_le_mul_right (pow + 1) (show wmax + 1 ≤ X by unfold X; omega),
-      Nat.le_mul_of_pos_right (res + 1) (show 1 ≤ X by unfold X; omega),
-      show wpow ≤ X by unfold X; omega]
-  · apply scale (a := (mD + 2) * ((gRes + 1) * (gPow + 1)) + 1) (by unfold K_c; omega)
-    have hmd : mD * wmax + wmax + 1 ≤ (mD + 2) * X := by
-      nlinarith only [show wmax + 1 ≤ X by unfold X; omega]
-    linarith only [Nat.mul_le_mul_right ((gRes + 1) * (gPow + 1)) hmd,
-      show wpow ≤ X by unfold X; omega]
+  · grind
+  · grind
 
 /-- A counter starting at most at `c` and adding at most `c * b ^ k` at step `k`
 stays within the same geometric bound when `b ≥ 2`. -/
@@ -237,17 +229,13 @@ theorem exists_local_structural_bounds {K D : Type} [Field K] [Fintype D] [Decid
             (8 + 2 ^ T.port * Fintype.card D) * ((growthBits T + 2) * (W0.size + depth + 1))) := by
           gcongr
           exact Nat.le_succ _
-      _ = C_union * A ^ 3 * (W0.size + depth + 1) := by
-        dsimp [C_union]
-        ring
+      _ = C_union * A ^ 3 * (W0.size + depth + 1) := by grind
   have hQtyLen : qtyListLenBound T depth ≤ C_qty * A ^ 2 := by
     unfold qtyListLenBound
     calc
       _ ≤ (8 + 2 ^ T.port * Fintype.card D) * (A * blockRowFactor T.port T.degrees * A) +
           A * (T.degrees.length + 1) * A := by gcongr
-      _ = C_qty * A ^ 2 := by
-        dsimp [C_qty]
-        ring
+      _ = C_qty * A ^ 2 := by grind
   have hRegLen : compactHeadRegLenBound T depth + 7 ≤ C_reg * A ^ 2 := by
     have hpos : 1 ≤ A ^ 2 := hA1.trans hA2
     refine (show compactHeadRegLenBound T depth + 7 ≤ A ^ 2 + 5 * (C_qty * A ^ 2) +
@@ -288,9 +276,7 @@ theorem exists_local_structural_bounds {K D : Type} [Field K] [Fintype D] [Decid
   have hCeil' : compileCeiling T depth W0 W0 ≤ C_ceil * A ^ 2 * (W0 + 1) := by
     exact compileCeiling_combine_le hA1 (Nat.mul_le_mul_right _ hfgA) (hWordMax depth W0)
   have hPad' : localPadded T depth W0 ≤ C_pad * A ^ 4 * (W0 + 1) := by
-    have h1 : compileCeiling T depth W0 W0 + 1 ≤ (C_ceil + 1) * (A ^ 2 * (W0 + 1)) := by
-      rw [Nat.succ_mul, ← Nat.mul_assoc]
-      exact Nat.add_le_add hCeil' (Nat.mul_pos (Nat.one_le_pow 2 A hA1) (Nat.succ_pos W0))
+    have h1 : compileCeiling T depth W0 W0 + 1 ≤ (C_ceil + 1) * (A ^ 2 * (W0 + 1)) := by grind
     exact (show localPadded T depth W0 ≤
         (C_ops * A ^ 2) * (1024 * ((C_ceil + 1) * (A ^ 2 * (W0 + 1)))) by
       unfold localPadded

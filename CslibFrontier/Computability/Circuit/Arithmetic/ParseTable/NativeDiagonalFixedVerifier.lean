@@ -321,9 +321,7 @@ theorem computeRangesSpec_eq_freeWindowForLane
     dsimp only [res, computeRangesSpec, cfg, mkWindowCfg]
     omega
   have hSlice {rng : ℕ × ℕ} {a b : ℕ} (h : rng = (a, b)) (hb : a + b ≤ adviceV.length) :
-      (((adviceV.map (·.1.val)).drop rng.1).take rng.2).length = b := by
-    rw [h, List.length_take, List.length_drop, List.length_map]
-    omega
+      (((adviceV.map (·.1.val)).drop rng.1).take rng.2).length = b := by grind
   have hBaseL : win.baseL = res.2.2.1 := congrArg Prod.fst hL
   have hBaseG : win.baseG = res.2.2.2.2.1 := congrArg Prod.fst hG
   have hAddrsLLen : win.addrsL.length = res.2.2.2.1 := hSlice hL hBound.1
@@ -421,9 +419,7 @@ theorem orbitSeedSpec {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [Decida
   have hiRaw : i.val < rawSeeds.length := by
     simpa only [wps, orbitLocalJobLane, rawSeeds, List.length_map] using i.isLt
   have hSP : seedPairs[i.val]! = (rawSeeds[i.val].1, BitString.lsbValue rawSeeds[i.val].2) := by
-    rw [List.getElem!_eq_getElem?_getD,
-      List.getElem?_eq_getElem (by simpa only [seedPairs, List.length_map] using hiRaw)]
-    simp only [seedPairs, List.getElem_map, Option.getD_some]
+    grind
   have hWP : wps[i.val] =
       if rawSeeds[i.val].1 = 0 then
         some (freeWindowForLane emit addr sel cmp family alu w n t p pc origStartRow adviceV dst

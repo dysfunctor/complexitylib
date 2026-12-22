@@ -179,9 +179,7 @@ theorem sum_computeRanges_lenG_le (c : WindowCfg) (argTbl gateTbl : List (ℕ ×
   · have := countLe i
     simp [cursor, done, hg, stop, show count i + 1 - c.gOff = 0 by omega, findLeafRec_zero]
   by_cases hl : first (i + c.nVal) = c.mLit
-  · simp only [cursor, done, hg, hl, ↓reduceIte]
-    dsimp only [stop, base]
-    omega
+  · grind
   -- Moving by nVal lanes advances exactly twoLow rows; every full row supplies a vertex.
   have step : gate i + count i ≤ gate (i + c.nVal) := by
     have firstPos : c.litBase < first i := by

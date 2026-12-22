@@ -554,10 +554,7 @@ private theorem exec_cartierStage1 {ι : Type*} {h c rPipe w : ℕ}
     [hx1Base, hx1Tbl, hx1Len, hx1Mem, hPinsLen, hFit6.of_le (by decide : 1 ≤ 6), hFitBase,
       hBitTblSep, hBitTbl]
     with y1 ⟨⟨hy1Mem, -, -⟩, hy1Frame⟩
-  · refine ⟨by rw [hPinsLen],
-      (hy1Frame _ fun q => (Fin.castAdd_ne_natAdd _ _).symm).trans hx1Cfg, ?_⟩
-    rw [hPinsLen] at hy1Mem
-    simpa only [Data.comap_mem, Data.comap_regs, hx1Base, hx1Mem] using hy1Mem
+  · grind
   · exact fun addrBit _ hmemPin => by
       simpa only [Data.comap_regs, Data.comap_mem, hx1Base, hx1Mem] using
         And.intro (TorusEntryInput.bit_mem_pins hBelow hmemPin).1 (hMem addrBit)
