@@ -1619,9 +1619,7 @@ theorem packStaticRegion_read (inp : StaticRegionInput) (mem : ℕ → ℕ)
   refine
     { tcfgStored := LocalGuardTail.TailCfg.Stored.of_read (readD tail)
       acfgStored := fun i => by
-        have h := adm.get i.val (by
-          rw [LocalGuardTail.AdmCfg.words, List.length_ofFn]
-          exact i.isLt)
+        have h := adm.get i.val (List.length_ofFn ▸ i.isLt)
         simp only [LocalGuardTail.AdmCfg.words, List.getElem_ofFn] at h
         exact h
       gcfgMem := fun i => readBang gather i.val i.isLt
