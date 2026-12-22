@@ -86,13 +86,13 @@ theorem lsbValue_polyTime {w : γ → List Bool} (hw : ComputableInPolyTime w en
   simpa only [Function.comp_def, ofBits_eq_lsbValue] using bitsToNat.comp hw
 
 /-- A framed list of bits as a raw word. -/
-private theorem bits_of_list {w : γ → List Bool}
+theorem bits_of_list {w : γ → List Bool}
     (hw : ComputableInPolyTime w encIn (encList encBool)) :
     ComputableInPolyTime w encIn encBits :=
   (bits_encList_polyTime encBool).2.comp hw
 
 /-- A raw word as a framed list of bits. -/
-private theorem list_of_bits {w : γ → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
+theorem list_of_bits {w : γ → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime w encIn (encList encBool) :=
   (bits_encList_polyTime encBool).1.comp hw
 

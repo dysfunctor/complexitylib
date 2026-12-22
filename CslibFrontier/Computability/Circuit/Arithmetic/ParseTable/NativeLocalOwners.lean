@@ -89,15 +89,6 @@ section PolyTime
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
-private theorem bitsOfList {w : γ → List Bool}
-    (hw : ComputableInPolyTime w encIn (encList encBool)) :
-    ComputableInPolyTime w encIn encBits :=
-  (bits_encList_polyTime encBool).2.comp hw
-
-private theorem listOfBits {w : γ → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime w encIn (encList encBool) :=
-  (bits_encList_polyTime encBool).1.comp hw
-
 /-- The request of a computed template in a computed environment. -/
 theorem OwnerTemplate.request_polyTime {o : γ → OwnerTemplate} {env : γ → Env}
     (ho : ComputableInPolyTime o encIn eOwnerTemplate)
@@ -111,8 +102,8 @@ theorem OwnerTemplate.request_polyTime {o : γ → OwnerTemplate} {env : γ → 
       (encProd encIn encBool) encBits :=
     ite' (snd encIn encBool) (eOwnerTemplate_one_polyTime ho')
       (eOwnerTemplate_zero_polyTime ho')
-  have hexp := bitsOfList (flatMapWithInput (f := fun x b => if b then (o x).one else (o x).zero)
-    (listOfBits hread) (listOfBits hbit))
+  have hexp := bits_of_list (flatMapWithInput (f := fun x b => if b then (o x).one else (o x).zero)
+    (list_of_bits hread) (list_of_bits hbit))
   exact (eOwnerTemplate_tag_polyTime ho).prod (bitsAppend (eOwnerTemplate_lead_polyTime ho) hexp)
 
 /-- **The owner verdict is polynomial-time** in the unary clock, the plan and the environment. -/
