@@ -1387,6 +1387,18 @@ private theorem dagBalSize_le_cap {D : AugDag} (hD : D.ChildrenEarlier) {K : Dag
   simp only [dagBalSize, Nat.zero_add, hz, Nat.sub_zero] at hb ⊢
   omega
 
+-- A singleton block outputs one family member, which has as many outputs as the operator.
+private theorem bal_dagBalOutputs_eq {D : AugDag} (hB : D.WiresBounded)
+    {K : DagCache} (hK : K.Valid D) {balNode n op unit m lo len : ℕ} {fam : AugFamily}
+    (hbal : D.nodes[balNode]? = some (.balanced n op unit m fam)) (hlo : lo + len ≤ m) :
+    dagBalOutputs (K.outputCount op) fam lo len = K.outputCount op := by
+  unfold dagBalOutputs
+  split_ifs
+  · rw [DagCodeFamilySums.memberOutputSum_eq, DagCodeFamilySums.memberOutputSum_eq,
+      dagPrefix_succ, Nat.add_sub_cancel_left,
+      ((hB.balanced_pos hbal (by omega)).2 lo (by omega)).2, (hK op).2.1]
+  · rfl
+
 /-- Unwinding a balanced continuation computes its wire and keeps it within the block.
 The caller supplies the operator evaluation, either inductively or from a completed run. -/
 theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
@@ -1432,15 +1444,10 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
     set oR := dagBalOutputs oop fam (lo + h) (len - h)
     have hsEq : sL + sR + sop = dagBalSize sop fam lo len :=
       dagBalSize_halves sop fam lo hlen
-    have outputs (start size : ℕ) (fits : start + size ≤ k) :
-        dagBalOutputs oop fam start size = (D.code op).2.length := by
-      unfold dagBalOutputs
-      split_ifs
-      · rw [DagCodeFamilySums.memberOutputSum_eq, DagCodeFamilySums.memberOutputSum_eq,
-          dagPrefix_succ, Nat.add_sub_cancel_left, ((hWB (by omega)).2 start (by omega)).2]
-      · exact (hK op).2.1
-    have hoL_eq : oL = (D.code op).2.length := outputs lo h (by omega)
-    have hoR_eq : oR = (D.code op).2.length := outputs (lo + h) (len - h) (by omega)
+    have hoL_eq : oL = (D.code op).2.length :=
+      (bal_dagBalOutputs_eq hB hK hbal (by omega)).trans (hK op).2.1
+    have hoR_eq : oR = (D.code op).2.length :=
+      (bal_dagBalOutputs_eq hB hK hbal (by omega)).trans (hK op).2.1
     have hnAddSize : n + dagBalSize sop fam lo len ≤ wireCap :=
       dagBalSize_le_cap hD hK hcap hbal hbalLt (by omega) hlo
     have hopCap : (D.code op).2.length ≤ wireCap := by
@@ -1653,11 +1660,7 @@ theorem outRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     | leaf | gen =>
       refine OutReturns.done hOutLt (by rw [hSteps]; exact le_rfl) ?_
       simp [Dag.outDesc, outRunStep, ho, hx]
-    | wire | subst | propagate =>
-      refine OutReturns.done hOutLt (by rw [hSteps]; exact le_rfl) ?_
-      simp only [Dag.outDesc, outRunStep, Function.comp_apply, ho, hx, ↓reduceIte]
-      split <;> rfl
-    | pi n k fam =>
+    | wire | subst | propagate | pi =>
       refine OutReturns.done hOutLt (by rw [hSteps]; exact le_rfl) ?_
       simp only [Dag.outDesc, DagCodeFamily.outAt, DagCodeFamily.lookup, outRunStep,
         Function.comp_apply, ho, hx, ↓reduceIte]
@@ -1962,15 +1965,10 @@ private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B
           have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hnd)
           cases nd with
           | leaf | gen => exact hRetOptOk _ ks hkl hks
-          | wire | subst | propagate =>
+          | wire | subst | propagate | pi =>
             dsimp only
             split_ifs
-            · exact hRetOk _ ks hkl hks
-            · exact hNone
-          | pi n k fam =>
-            dsimp only
-            split_ifs
-            · exact hRetOptOk _ ks hkl hks
+            · first | exact hRetOk _ ks hkl hks | exact hRetOptOk _ ks hkl hks
             · exact hNone
           | comp n d c =>
             dsimp only at hfields

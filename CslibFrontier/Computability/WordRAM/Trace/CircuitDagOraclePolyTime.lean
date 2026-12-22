@@ -570,20 +570,6 @@ private theorem Returns.search {par : ArgPrevPar} {S r off : ℕ} {ks : List Arg
   generalize argPrevList query r os = ans at h ⊢
   rcases ans with ⟨_ | _ | _, _⟩ <;> exact h
 
-private theorem bal_dagBalOutputs_eq {D : AugDag} (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) {balNode n op unit m lo len : ℕ} {fam : AugFamily}
-    (hbal : D.nodes[balNode]? = some (.balanced n op unit m fam))
-    (_hlen : 1 ≤ len) (hlo : lo + len ≤ m) :
-    dagBalOutputs (K.outputCount op) fam lo len = K.outputCount op := by
-  have hfamB := (hB.balanced_pos hbal (by omega)).2
-  unfold dagBalOutputs
-  by_cases h1 : len = 1
-  · simp only [h1, ↓reduceIte]
-    have hlt : lo < m := by omega
-    rw [DagCodeFamilySums.memberOutputSum_eq, DagCodeFamilySums.memberOutputSum_eq,
-      dagPrefix_succ, Nat.add_sub_cancel_left, (hfamB lo hlt).2, (hK op).2.1]
-  · simp only [h1, ↓reduceIte]
-
 private theorem argPrevList_skip (skip : Prop) [Decidable skip]
     (f : ℕ → ℕ → PrevResult × ℕ) (r : ℕ) (os : List ℕ) :
     (if skip then (.miss, r) else argPrevList f r os) =
@@ -647,9 +633,10 @@ private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
           have hlenRPos : 1 ≤ lenR := by omega
           obtain ⟨hpowL, hpowR⟩ := two_mul_halves_le_two_pow (by omega : 2 ≤ len) hpow
           have hoLCap : dagBalOutputs (K.outputCount op) fam lo mid ≤ cap :=
-            (bal_dagBalOutputs_eq (lo := lo) hB hK hbal hmidPos (by omega)).symm ▸ hOopCap
+            (bal_dagBalOutputs_eq (lo := lo) (len := mid) hB hK hbal (by omega)).symm ▸ hOopCap
           have hoRCap : dagBalOutputs (K.outputCount op) fam (lo + mid) lenR ≤ cap :=
-            (bal_dagBalOutputs_eq (lo := lo + mid) hB hK hbal hlenRPos (by omega)).symm ▸ hOopCap
+            (bal_dagBalOutputs_eq (lo := lo + mid) (len := lenR) hB hK hbal (by omega)).symm ▸
+              hOopCap
           have pre (start size count off : ℕ) (positive : 1 ≤ size)
               (fits : start + size ≤ m) (small : 2 * size ≤ 2 ^ bf) (bounded : count ≤ cap)
               (tg : ℕ) :
@@ -846,14 +833,10 @@ private theorem argPrevStep_call_exact {D : AugDag} (hD : D.ChildrenEarlier) (hB
                  exact Returns.call
                    (Returns.fallback (off := K.arity c) right left (by intros; rfl))
                    (by omega) (hnext.trans step))
-          case parallel n p a b =>
+          case parallel | replicate =>
             split_ifs at step ⊢ <;> first
               | exact Returns.done (hnext.trans step)
               | exact callCh (by simp [DagNode.children]) (hnext.trans step)
-              | exact shiftCh (by simp [DagNode.children]) (hnext.trans step)
-          case replicate n m c =>
-            split_ifs at step ⊢ <;> first
-              | exact Returns.done (hnext.trans step)
               | exact shiftCh (by simp [DagNode.children]) (hnext.trans step)
           case comp n d c =>
             have hc := hch c (by simp [DagNode.children])
