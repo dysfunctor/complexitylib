@@ -84,22 +84,8 @@ theorem field_at_local {C B : Type*} (read : C → B)
 theorem atRow_field {C B : Type*} (read : C → B) (literal : Fin (2 ^ (h + low)) → B)
     (z : ∀ l, Local pre cap C l) (j : Fin t) :
     atRow (field pre cap read literal) z (position pre cap j) =
-      read (histories pre cap C z j) := by
-  let i := position pre cap j
-  let q := Batcher.coordinates h low i
-  have he : Batcher.row q.1 q.2 = i := (Batcher.coordinates h low).symm_apply_apply i
-  have hi : pre ≤ (Batcher.row q.1 q.2).val ∧ (Batcher.row q.1 q.2).val < pre + t := by
-    rw [he]
-    dsimp [i, position]
-    omega
-  change field pre cap read literal q.1 (z q.1) q.2 = _
-  unfold field
-  rw [dite_eq_left hi]
-  apply congrArg read
-  apply congrArg (z q.1)
-  apply Subtype.ext
-  apply Fin.ext
-  simp [he, i, position]
+      read (histories pre cap C z j) :=
+  field_at_local pre cap read literal _ (z _) ⟨j, rfl⟩
 
 /-- Inactive addresses have no guessed witness or free emitted fields. -/
 theorem atRow_field_inactive {C B : Type*} (read : C → B)
