@@ -65,10 +65,7 @@ theorem checks_iff (pre : ℕ) (cap : pre + t ≤ 2 ^ (h + low)) (start : BitStr
     · have hp : 0 < i.val := by omega
       have hn : i.val - pre ≠ 0 := by omega
       simp only [he, hn, Memory.before, hp, ↓reduceIte, ↓reduceDIte, Option.getD_some]
-      apply congrArg v
-      apply Fin.ext
-      change i.val - 1 = pre + (i.val - pre - 1)
-      omega
+      exact congrArg v (Fin.ext (show i.val - 1 = pre + (i.val - pre - 1) by omega))
   constructor
   · intro all j
     let i := position pre cap j
