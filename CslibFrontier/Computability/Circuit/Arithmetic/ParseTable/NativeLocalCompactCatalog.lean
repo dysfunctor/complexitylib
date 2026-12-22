@@ -70,8 +70,7 @@ theorem listMax_map_eq_sup {α : Type*} [Fintype α] {l : List α} (hl : ∀ a :
   · refine listMax_le_of_forall fun y hy => ?_
     obtain ⟨a, _, rfl⟩ := List.mem_map.mp hy
     exact Finset.le_sup (f := f) (Finset.mem_univ a)
-  · refine Finset.sup_le fun a _ => ?_
-    exact le_listMax_of_mem (List.mem_map_of_mem (hl a))
+  · exact Finset.sup_le fun a _ => le_listMax_of_mem (List.mem_map_of_mem (hl a))
 
 /-- A sum instruction over a finite vector of registers adds their represented values. -/
 theorem CompactReg.evalRaw_sum_ofFn {n : ℕ} {input : List Bool} {rs : List ℕ}

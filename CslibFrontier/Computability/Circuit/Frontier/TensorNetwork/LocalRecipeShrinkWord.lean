@@ -126,8 +126,7 @@ theorem read_levelRec (s : Fin d ⊕ Fin d) :
     (fun i => List.ofFn (bits (L.halfArc u (finSumFinEquiv.symm i)))) (finSumFinEquiv s)
   rw [hw, List.length_ofFn] at this
   unfold levelRec
-  refine Eq.trans this ?_
-  exact ofFn_congr_dep (fun t => bits (L.halfArc u t)) (Equiv.symm_apply_apply _ _)
+  exact this.trans (ofFn_congr_dep (fun t => bits (L.halfArc u t)) (Equiv.symm_apply_apply _ _))
 
 /-- The received bits of one oriented half-wire end within the received bits. -/
 theorem levelRec_end (s : Fin d ⊕ Fin d) :

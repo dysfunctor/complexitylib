@@ -62,8 +62,7 @@ theorem exists_zmod_linear_one (q : ℕ) [Fact q.Prime] (K : Type) [Field K] [Al
     LinearMap.ker_eq_bot.mpr (RingHom.injective (algebraMap (ZMod q) K))
   obtain ⟨φ, hφ⟩ := LinearMap.exists_leftInverse_of_injective (Algebra.linearMap (ZMod q) K) hinj
   refine ⟨φ, ?_⟩
-  have h1 := LinearMap.congr_fun hφ (1 : ZMod q)
-  simpa using h1
+  simpa using LinearMap.congr_fun hφ (1 : ZMod q)
 
 /-- In positive characteristic the residue is obtained by projecting each monomial
 onto a coordinate that fixes the prime field. -/

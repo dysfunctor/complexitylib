@@ -100,8 +100,7 @@ theorem NativeOwnerSchedule.SelectedShrinks.widthAt_add_one_le {K : Type} [Field
     rcases s with _ | s
     · exact (Nat.succ_le_succ (widthNum_le hW a)).trans
         (Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos _)))
-    have hstep := step.selected_output_le N term grid hW
-    refine (widthAt_add_one_le later hstep s a).trans ?_
+    refine (widthAt_add_one_le later (step.selected_output_le N term grid hW) s a).trans ?_
     rw [List.length_cons, pow_succ, Nat.mul_assoc]
     apply Nat.mul_le_mul_left
     rw [Nat.add_mul S.fieldFactor 1, Nat.one_mul, Nat.mul_comm S.fieldFactor]
