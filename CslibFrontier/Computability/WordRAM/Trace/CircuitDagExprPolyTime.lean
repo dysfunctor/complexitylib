@@ -1235,26 +1235,22 @@ private theorem wEvalStep_ok (toks : List WireTok) {C V P B : ℕ}
     | none => exact push 0 (by simp)
     | some tok =>
       have htb := wireTokBits_mem_le (List.mem_of_getElem? htok)
-      cases tok with
+      cases tok with simp only [wireTokBits] at htb
       | affine a b =>
-        simp only [wireTokBits] at htb
         have := Nat.size_add_le_max (a * j) b; have := Nat.size_mul_le a j
         exact push _ (by omega)
       | table l =>
-        simp only [wireTokBits] at htb; have := size_getD_le l j
+        have := size_getD_le l j
         exact push _ (by omega)
       | digits R hiSz =>
-        simp only [wireTokBits] at htb
         have := size_div_le j R
         have := size_mod_le j R
         push_cmds [_, _, _] : wEvalCmdOk by exact ⟨⟨by omega, by omega⟩, by omega, by omega⟩
       | cond R c loSz =>
-        simp only [wireTokBits] at htb
         have := size_sub_le j c
         dsimp only
         split_ifs <;> push_cmds [_] : wEvalCmdOk by exact ⟨by omega, by omega⟩
       | comp fSz =>
-        simp only [wireTokBits] at htb
         push_cmds [_, _] : wEvalCmdOk by exact ⟨⟨by omega, by omega⟩, by omega⟩
   | apply pos =>
     simp only [wEvalCmdOk] at hcmd
@@ -1553,27 +1549,22 @@ private theorem wRangeStep_ok (toks : List WireTok) {C V P B : ℕ}
     | none => exact push 0 (by simp)
     | some tok =>
       have htb := wireTokBits_mem_le (List.mem_of_getElem? htok)
-      cases tok with
+      cases tok with simp only [wireTokBits] at htb
       | affine a b =>
-        simp only [wireTokBits] at htb
         have := Nat.size_add_le_max (a * j + b) 1; have := Nat.size_add_le_max (a * j) b
         have := Nat.size_mul_le a j; have : (1 : ℕ).size = 1 := by decide
         exact push _ (by omega)
       | table l =>
-        simp only [wireTokBits] at htb
         have := Nat.size_add_le_max (l.sum + j) 1; have := Nat.size_add_le_max l.sum j
         have := size_sum_le l; have : (1 : ℕ).size = 1 := by decide
         exact push _ (by omega)
       | digits R hiSz =>
-        simp only [wireTokBits] at htb
         have hmax : (max R j).size ≤ B + M := by
           rcases max_cases R j with ⟨hm, _⟩ | ⟨hm, _⟩ <;> rw [hm] <;> omega
         push_cmds [_, _, _] : wRangeCmdOk by exact ⟨⟨by omega, by omega⟩, by omega, hmax⟩
       | cond _ _ loSz =>
-        simp only [wireTokBits] at htb
         push_cmds [_, _, _] : wRangeCmdOk by exact ⟨⟨by omega, by omega⟩, by omega, by omega⟩
       | comp fSz =>
-        simp only [wireTokBits] at htb
         push_cmds [_, _] : wRangeCmdOk by exact ⟨⟨by omega, by omega⟩, by omega⟩
   | apply pos =>
     simp only [wRangeCmdOk] at hcmd
@@ -2086,7 +2077,7 @@ private theorem wCandBound.step (toks : List WireTok) (cap : ℕ) {C V P Y N : �
     | none => exact push [] (by simp)
     | some tok =>
       have htb := wireTokBits_mem_le (List.mem_of_getElem? htok)
-      cases tok with
+      cases tok with simp only [wireTokBits] at htb
       | affine a b =>
         dsimp only; split_ifs
         · exact push [] (by simp)
@@ -2095,7 +2086,6 @@ private theorem wCandBound.step (toks : List WireTok) (cap : ℕ) {C V P Y N : �
           exact ((size_div_le _ _).trans (size_sub_le _ _)).trans (by omega)
         · exact push [] (by simp)
       | table l =>
-        simp only [wireTokBits] at htb
         refine push _ ⟨by simp, fun v hv => ?_⟩
         have hv' := List.mem_of_mem_take hv
         simp only [List.mem_append, List.mem_filter, List.mem_range, List.mem_singleton] at hv'
@@ -2103,7 +2093,6 @@ private theorem wCandBound.step (toks : List WireTok) (cap : ℕ) {C V P Y N : �
         · exact (Nat.size_le_self v).trans (by omega)
         · omega
       | digits R hiSz =>
-        simp only [wireTokBits] at htb
         dsimp only
         split_ifs
         · have := size_sub_le y (wEvalRun toks (pos + 1) 0)
@@ -2125,11 +2114,9 @@ private theorem wCandBound.step (toks : List WireTok) (cap : ℕ) {C V P Y N : �
             · exact ⟨by omega, by omega⟩
             · trivial
       | cond _ c loSz =>
-        simp only [wireTokBits] at htb
         push_cmds [_, _, _, _] : wCandCmdBound by
           exact ⟨⟨by omega, by omega, by omega⟩, ⟨by omega, by omega, by omega⟩, by omega⟩
       | comp fSz =>
-        simp only [wireTokBits] at htb
         have hrb : (wRangeRun toks (pos + 1 + fSz) n).size ≤ n.size + 3 * toks.length * L :=
           wRangeRun_size_le toks (pos + 1 + fSz) n
         have hmul : 3 * toks.length * L ≤ 3 * L * L :=

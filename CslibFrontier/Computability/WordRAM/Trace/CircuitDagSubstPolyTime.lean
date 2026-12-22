@@ -247,9 +247,8 @@ private theorem sEvalStep_ok (toks : List SubstTok) {C V P B : ℕ}
     | none => exact push _ trivial
     | some tok =>
       have htb := substTokBits_mem_le (List.mem_of_getElem? htok)
-      cases tok with
+      cases tok with simp only [substTokBits] at htb
       | inp f =>
-        simp only [substTokBits] at htb
         have hwf := wireEval_size_le f j
         have hfL : (eWireExpr f).length ≤ L := by omega
         have hmul : 3 * (eWireExpr f).length * ((eWireExpr f).length + 4) ≤ 3 * L * (L + 4) := by
@@ -258,12 +257,10 @@ private theorem sEvalStep_ok (toks : List SubstTok) {C V P B : ℕ}
       | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ =>
         exact push _ trivial
       | cond R c loSz =>
-        simp only [substTokBits] at htb
         have := size_sub_le j c
         dsimp only
         split_ifs <;> push_cmds [_] : sEvalCmdOk by exact ⟨by omega, by omega⟩
       | bind sSz =>
-        simp only [substTokBits] at htb
         push_cmds [_, _] : sEvalCmdOk by exact ⟨⟨by omega, by omega⟩, by omega⟩
   | bindRight pos =>
     simp only [sEvalCmdOk] at hcmd
@@ -425,9 +422,8 @@ private theorem sRangeStep_ok (toks : List SubstTok) {C V P B : ℕ}
     | none => exact push 0 (by simp)
     | some tok =>
       have htb := substTokBits_mem_le (List.mem_of_getElem? htok)
-      cases tok with
+      cases tok with simp only [substTokBits] at htb
       | inp f =>
-        simp only [substTokBits] at htb
         have hwf := wireRangeBound_size_le f j
         have hfL : (eWireExpr f).length ≤ L := by omega
         have hmul : 3 * (eWireExpr f).length * ((eWireExpr f).length + 6) ≤ 3 * L * (L + 6) := by
@@ -436,10 +432,8 @@ private theorem sRangeStep_ok (toks : List SubstTok) {C V P B : ℕ}
       | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ =>
         exact push 0 (by simp)
       | cond _ _ loSz =>
-        simp only [substTokBits] at htb
         push_cmds [_, _, _] : sRangeCmdOk by exact ⟨⟨by omega, by omega⟩, by omega, by omega⟩
       | bind sSz =>
-        simp only [substTokBits] at htb
         push_cmds [_, _] : sRangeCmdOk by exact ⟨⟨by omega, by omega⟩, by omega⟩
   | apply pos =>
     simp only [sRangeCmdOk] at hcmd
@@ -775,16 +769,14 @@ private theorem sImgStep_ok (toks : List SubstTok) {C V P B : ℕ}
     | none => exact push (0, 0) (by simp)
     | some tok =>
       have htb := substTokBits_mem_le (List.mem_of_getElem? htok)
-      cases tok with
+      cases tok with simp only [substTokBits] at htb
       | inp f =>
-        simp only [substTokBits] at htb
         obtain ⟨h1, h2⟩ := wireInputImage_endpoints_le f m lo hi
         have := Nat.size_le_size h2
         exact push (f.inputImage m lo hi) (by omega)
       | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ =>
         exact push (0, 0) (by simp)
       | cond R c loSz =>
-        simp only [substTokBits] at htb
         have := size_min_le_right c m
         have := size_sub_le m c
         dsimp only
@@ -792,7 +784,6 @@ private theorem sImgStep_ok (toks : List SubstTok) {C V P B : ℕ}
           exact ⟨⟨by omega, by omega, by omega, by omega⟩,
             ⟨by omega, by omega, by omega, by omega⟩, by omega⟩
       | bind sSz =>
-        simp only [substTokBits] at htb
         have hr : (sRangeRun toks (pos + 1) m).size ≤
             m.size + 3 * toks.length * (3 * L * (L + 6) + 6) :=
           sRangeRun_size_le toks (pos + 1) m
@@ -1052,9 +1043,8 @@ private theorem sCandStep_ok (toks : List SubstTok) (cap : ℕ) {C V P By Bn : �
     | none => exact push [] (by simp)
     | some tok =>
       have htb := substTokBits_mem_le (List.mem_of_getElem? htok)
-      cases tok with
+      cases tok with simp only [substTokBits] at htb
       | inp f =>
-        simp only [substTokBits] at htb
         obtain ⟨hlen, hmem⟩ := wireCandsBounded_ok f cap y n
         refine push _ ⟨hlen, fun v hv => ?_⟩
         have hvf := hmem v hv
@@ -1066,11 +1056,9 @@ private theorem sCandStep_ok (toks : List SubstTok) (cap : ℕ) {C V P By Bn : �
       | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ =>
         exact push [] (by simp)
       | cond _ c loSz =>
-        simp only [substTokBits] at htb
         push_cmds [_, _, _, _] : sCandCmdOk by
           exact ⟨⟨by omega, by omega, by omega⟩, ⟨by omega, by omega, by omega⟩, by omega⟩
       | bind sSz =>
-        simp only [substTokBits] at htb
         have hr := sRangeRun_size_le toks (pos + 1) n
         have hlen : toks.length ≤ L := (length_le_length_encList eSubstTok toks).trans (by omega)
         have hL0 : (encList eSubstTok toks).length + 4 ≤ L := by omega
