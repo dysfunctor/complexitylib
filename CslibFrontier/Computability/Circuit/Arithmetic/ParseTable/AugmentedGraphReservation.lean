@@ -120,7 +120,6 @@ theorem exists_augmented_reservation_below {b limit : ℝ} (hb : 0 < b) (hb' : b
   change ∀ t ≤ small, t + budget M + 1 ≤ 2 * small at rows
   have hsmall : small ≤ X := short_clock_le (by omega) hb.le
   have hbase : budget M ≤ X := by have := rows small le_rfl; omega
-  have harg : n ≤ M := by dsimp [M]; omega
   have hconst : writerOperandBound ≤ X := by unfold budget at hbase; omega
   have hXfit : Fits W X := hbits.of_le
     ((Nat.le_self_pow (by decide : 2 ≠ 0) X).trans (Nat.le_mul_of_pos_left _ (by decide)))

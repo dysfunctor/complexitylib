@@ -100,8 +100,6 @@ private theorem compileCeiling_combine_le
     rw [show C_ceil * A ^ 2 * (W0 + 1) = K_c * ((2 * (2 * (fg + 1)) + 3) * (A ^ 2 * (W0 + 1)))
       from by dsimp only [C_ceil]; ring]
     exact Nat.mul_le_mul_left _ hX
-  have scale {c v a : ℕ} (h : c * a ≤ K_c) (hv : v ≤ a * X) : c * v ≤ K_c * X :=
-    (Nat.mul_le_mul_left c hv).trans ((Nat.mul_assoc ..).symm.trans_le (Nat.mul_le_mul_right X h))
   refine le_trans (max_le (Nat.mul_le_mul_right X (by unfold K_c; omega)) (max_le ?_ ?_)) htotal
   · grind
   · grind
