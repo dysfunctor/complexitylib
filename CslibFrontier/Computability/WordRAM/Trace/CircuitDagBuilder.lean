@@ -235,32 +235,27 @@ private theorem push_of_realizes {s : DagState} (hV : s.Valid) {x : AugNode} {m 
     push_lt s _, push_inputs_self s _, hR⟩
   · intro i n d c hx
     obtain ⟨hlt, h⟩ := lookup hx
-    have hc := hlt c (by simp [DagNode.children])
-    have hd := hlt d (by simp [DagNode.children])
-    rw [hext.inputs_eq hc, hext.inputs_eq hd, hext.code_eq hWF c hc]
+    simp (disch := exact hlt _ (by simp [DagNode.children])) only [hext.inputs_eq, hext.code_eq hWF]
     exact h.elim (oldComp i n d c) fun e => by subst e; exact hcompat
   · intro i n c d hx
     obtain ⟨hlt, h⟩ := lookup hx
-    rw [hext.inputs_eq (hlt c (by simp [DagNode.children])),
-      hext.inputs_eq (hlt d (by simp [DagNode.children]))]
+    simp (disch := exact hlt _ (by simp [DagNode.children])) only [hext.inputs_eq]
     exact h.elim (oldApp i n c d) fun e => by subst e; exact hcompat
   · intro i n k c hx
     obtain ⟨hlt, h⟩ := lookup hx
-    rw [hext.inputs_eq (hlt c (by simp [DagNode.children]))]
+    simp (disch := exact hlt _ (by simp [DagNode.children])) only [hext.inputs_eq]
     exact h.elim (oldRep i n k c) fun e => by subst e; exact hcompat
   · intro i n p a b hx
     obtain ⟨hlt, h⟩ := lookup hx
-    rw [hext.inputs_eq (hlt a (by simp [DagNode.children])),
-      hext.inputs_eq (hlt b (by simp [DagNode.children]))]
+    simp (disch := exact hlt _ (by simp [DagNode.children])) only [hext.inputs_eq]
     exact h.elim (oldPar i n p a b) fun e => by subst e; exact hcompat
   · intro i n op unit fam hx
     obtain ⟨hlt, h⟩ := lookup hx
-    rw [hext.inputs_eq (hlt unit (by simp [DagNode.children]))]
+    simp (disch := exact hlt _ (by simp [DagNode.children])) only [hext.inputs_eq]
     exact h.elim (oldEmpty i n op unit fam) fun e => by subst e; exact hcompat.1
   · intro i n op unit k fam hx hk
     obtain ⟨hlt, h⟩ := lookup hx
-    have hop := hlt op (by simp [DagNode.children])
-    rw [hext.inputs_eq hop, hext.code_eq hWF op hop]
+    simp (disch := exact hlt _ (by simp [DagNode.children])) only [hext.inputs_eq, hext.code_eq hWF]
     exact h.elim (fun e => oldJoin i n op unit k fam e hk) fun e => by
       subst e; exact ⟨hcompat.2.1, fun t ht => (hcompat.2.2 t ht).2⟩
   · intro i
@@ -274,8 +269,7 @@ private theorem push_of_realizes {s : DagState} (hV : s.Valid) {x : AugNode} {m 
       subst e; exact fun t ht => (hcompat.2.2 t ht).1
   · intro i n op unit fam hx
     obtain ⟨hlt, h⟩ := lookup hx
-    have hop := hlt op (by simp [DagNode.children])
-    rw [hext.inputs_eq hop, hext.code_eq hWF op hop]
+    simp (disch := exact hlt _ (by simp [DagNode.children])) only [hext.inputs_eq, hext.code_eq hWF]
     exact h.elim (oldSingle i n op unit fam) fun e => by
       subst e; exact ⟨hcompat.2.1, (hcompat.2.2 0 Nat.one_pos).2⟩
   · intro i n k fam hx
