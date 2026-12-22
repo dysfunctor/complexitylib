@@ -206,8 +206,8 @@ noncomputable def ownerPlan (c : OwnerConsts) (R : LocalRecipe) (seeds : List (â
 /-- The port plan as a map over the numbered old outputs. -/
 theorem portPlan_eq_map (leads : List (Bool Ã— List Bool)) (R : LocalRecipe) :
     portPlan leads R =
-      R.oldOut.zipIdx.map fun p => portTemplate (leads.getD p.2 (false, [])) p.1 := by
-  exact List.ext_getElem (by simp [portPlan]) fun i hi hi' => by simp [portPlan]
+      R.oldOut.zipIdx.map fun p => portTemplate (leads.getD p.2 (false, [])) p.1 :=
+  List.ext_getElem (by simp [portPlan]) fun i hi hi' => by simp [portPlan]
 
 section PolyTime
 

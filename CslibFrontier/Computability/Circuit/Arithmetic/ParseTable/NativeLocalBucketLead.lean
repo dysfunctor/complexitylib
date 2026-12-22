@@ -206,8 +206,8 @@ private theorem rawCut_polyTime (b : Bool) {s l : α → ℕ}
 theorem bucketLeadCuts_polyTime {D F L : α → ℕ} (hD : ComputableInPolyTime D input encNat)
     (hF : ComputableInPolyTime F input encNat) (hL : ComputableInPolyTime L input encNat) :
     ComputableInPolyTime (fun a => bucketLeadCuts (D a) (F a) (L a)) input
-      (encPi RawCut.encoding) := by
-  exact pi fun i => by fin_cases i <;> exact rawCut_polyTime _ (by fun_prop) (by fun_prop)
+      (encPi RawCut.encoding) :=
+  pi fun i => by fin_cases i <;> exact rawCut_polyTime _ (by fun_prop) (by fun_prop)
 
 /-- The thirteen scalars of computed constants and a computed binary lane. -/
 theorem BucketConsts.base_polyTime {c : α → BucketConsts} {ℓ : α → ℕ}
