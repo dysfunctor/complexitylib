@@ -60,14 +60,9 @@ private theorem appendEndpoints_mem {a b : ℕ} {β : Type*}
     (h : ∀ l r, left l ≠ right r) (x : β) :
     x ∈ Set.range (appendEndpoints left right h) ↔
       x ∈ Set.range left ∨ x ∈ Set.range right := by
-  constructor
-  · rintro ⟨⟨i, j⟩, he⟩
-    induction i using Fin.addCases with
-    | left i => exact .inl ⟨(i, j), (appendEndpoints_left _ _ h i j).symm.trans he⟩
-    | right i => exact .inr ⟨(i, j), (appendEndpoints_right _ _ h i j).symm.trans he⟩
-  · rintro (⟨⟨i, j⟩, he⟩ | ⟨⟨i, j⟩, he⟩)
-    · exact ⟨(Fin.castAdd b i, j), (appendEndpoints_left _ _ h i j).trans he⟩
-    · exact ⟨(Fin.natAdd a i, j), (appendEndpoints_right _ _ h i j).trans he⟩
+  change x ∈ Set.range (Sum.elim left right ∘ _) ↔ _
+  rw [Equiv.coe_toEmbedding, EquivLike.range_comp, Set.Sum.elim_range]
+  rfl
 
 /-- A checker third port is free in the actual full matching precisely when it
 comes from the terminal upstream table. Stream links use only the second port
@@ -102,9 +97,8 @@ theorem rectangleDiagram_unmatched_third_iff {a o : ℕ} (C : Circuit signature 
     fin_cases j
     · have he : right (i, 0) = liftSlots hR (place (outputVertex C (pins i), 1)) := by
         apply Prod.ext <;> apply Fin.ext <;> rfl
-      change right (i, 0) = x at hj
-      rw [he, hx] at hj
-      exact absurd (congrArg Prod.snd (place.injective ((liftSlots hR).injective hj))) (by simp)
+      exact absurd (congrArg Prod.snd (place.injective ((liftSlots hR).injective
+        (he.symm.trans hj)))) (by simp)
     · have hrow := (place (v, 2)).1.isLt
       have hb := (finalStreamLink_bounds C checker processor n count hn hh hp pins i).2.1
       have hpos := congrArg (fun s : LinkerWords.Slot R n => s.1.val) hj
@@ -114,8 +108,7 @@ theorem rectangleDiagram_unmatched_third_iff {a o : ℕ} (C : Circuit signature 
   have hsplit : x ∈ Set.range D.endpoint ↔ x ∈ Set.range left ∨ x ∈ Set.range right := by
     dsimp only [D, rectangleDiagram, id_eq]
     rw [appendEndpoints_mem]
-  rw [hsplit, or_iff_left hright]
-  rw [hx]
+  rw [hsplit, or_iff_left hright, hx]
   let after := consumersAfterRows C N description
   let m := circuitConsumerMemory C G (consumerOrder C) after
   let table := circuitConsumerMemory_valid C G (consumerOrder C) after le_rfl
@@ -125,13 +118,10 @@ theorem rectangleDiagram_unmatched_third_iff {a o : ℕ} (C : Circuit signature 
     ⟨fun ⟨z, hz⟩ => ⟨e z, (liftSlots hR).injective hz⟩, fun ⟨z, hz⟩ =>
       ⟨e.symm z, congrArg (liftSlots hR) ((congrArg E (e.apply_symm_apply z)).trans hz)⟩⟩
   rw [hleft, packed_unmatched_third_port_iff G m table checker n (by omega) hh v]
-  constructor
-  · rintro ⟨w, hw⟩
-    let T := rectangleTerminalPorts C checker processor src n R (by omega) hh description hR
-    have he : T w = liftSlots hR (place (v, 2)) := congrArg (liftSlots hR) hw
-    exact ⟨w, he, fun y hy => T.injective (hy.trans he.symm)⟩
-  · rintro ⟨w, hw, _⟩
-    exact ⟨w, (liftSlots hR).injective hw⟩
+  let T := rectangleTerminalPorts C checker processor src n R (by omega) hh description hR
+  exact ⟨fun ⟨w, hw⟩ => ⟨w, congrArg (liftSlots hR) hw,
+    fun y hy => T.injective (hy.trans (congrArg (liftSlots hR) hw).symm)⟩,
+    fun ⟨w, hw, _⟩ => ⟨w, (liftSlots hR).injective hw⟩⟩
 
 /-- The actual linker over the full rectangle never changes a terminal fan-out slot. -/
 theorem rectangleTerminalPorts_not_linked {a o : ℕ} (C : Circuit signature a o)
@@ -157,11 +147,8 @@ theorem rectangleTerminalPorts_not_linked {a o : ℕ} (C : Circuit signature a o
   let T := rectangleTerminalPorts C checker processor src n R (by omega) hh description hR
   have he : T w = rectangleThirdPort C checker processor src n R (by omega) hh hR v :=
     congrArg (liftSlots hR) hv
-  change T w ∉ _
-  rw [he]
-  apply (rectangleDiagram_unmatched_third_iff C checker processor src n R count hn hh hp pins
-    hpin description hcap v).mpr
-  exact ⟨w, he, fun z hz => T.injective (hz.trans he.symm)⟩
+  exact he ▸ (rectangleDiagram_unmatched_third_iff C checker processor src n R count hn hh hp pins
+    hpin description hcap v).mpr ⟨w, he, fun z hz => T.injective (hz.trans he.symm)⟩
 
 end Cslib.WordRAM.Probe.NativeTraceCheck
 
