@@ -90,12 +90,11 @@ theorem layouts_eq_of_lsbValue {k n : ℕ} {L : Level n T.degree (T.inputLanes r
 
 section Family
 
-variable {k n Wd : ℕ} {L : Level n T.degree (T.inputLanes r k)} {N : L.Network K} {I : Type}
+variable {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)} {N : L.Network K} {I : Type}
   {F : I → Level (T.outputBases k n) T.degree r} {M : (i : I) → (F i).Network K}
   {paths : (i : I) → VertexIteration T r k L (F i)}
   {dec : SelectionDecoder (T.IterationTape r k n) I}
   (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
-  (bound : ∀ i, TapeFits v e r k n Wd (dec.write i))
 
 /-- The scalar bank of a decoded iteration at one terminal position. -/
 noncomputable abbrev decodedBank (j : I) (x : NumberedPosition (T.outputBases k n) r) :=

@@ -24,8 +24,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.Native
 
 open WordRAM Geometry ShrinkVertexStep Control
 
-variable {K D : Type} [Fintype D] {T : BlockTables K D} {i t : Params}
-variable {e l f w : ℕ} {link last : Code .exact (regs e)} {lb fb : State → ℕ}
+variable {e : ℕ}
 
 def loop (p : Code .exact (regs e)) : Code .exact (regs e) :=
   .loop (positive e) (.seq (decrement e) p)

@@ -25,7 +25,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.Native
 open WordRAM Geometry ShrinkVertexStep NativeBlock Visit.Control
 
 variable {K D : Type} [Fintype D] (T : BlockTables K D)
-  (e : D ≃ Fin (Fintype.card D))
 
 theorem RootTables.mono {P Q : ℕ → Prop} {c : Cursor} {shapes n d lanes res : ℕ}
     (tables : RootTables P c shapes n d lanes res) (h : ∀ a, P a → Q a) :

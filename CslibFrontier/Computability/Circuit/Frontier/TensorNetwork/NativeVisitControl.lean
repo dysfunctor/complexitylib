@@ -21,8 +21,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.Native
 
 open WordRAM Geometry ShrinkVertexStep
 
-variable {K D : Type} [Fintype D]
-
 abbrev regs (e : ℕ) := (14 + e) + 2
 
 def low (e : ℕ) : Fin 14 ↪ Fin (regs e) := (Fin.castAddEmb e).trans (Fin.castAddEmb 2)

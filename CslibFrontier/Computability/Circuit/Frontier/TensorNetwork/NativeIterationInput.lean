@@ -24,7 +24,7 @@ open WordRAM Geometry SixPartyLayout ShrinkVertexStep PortRefresh RefreshNumberi
 open NativeIndexedPayload (index_lt)
 open NativeWidths (rowIndex)
 
-variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {T : BlockTables K D} {v : T.Valid}
+variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {T : BlockTables K D}
 
 /-- Arithmetic and register capacity requirements for a single shrinking block. -/
 structure FrameLayout.WordLimits (s : FrameLayout) (T : BlockTables K D) (i t : Params)

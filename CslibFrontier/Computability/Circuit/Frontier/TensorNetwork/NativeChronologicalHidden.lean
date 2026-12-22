@@ -63,7 +63,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockVertexHistory
 
 open NativeOwnerSchedule RefreshNumbering PortRefresh RotationMap PartyTensor
 
-variable {K D : Type} [Field K] [Fintype D] {port d₀ pad suffix n final : ℕ}
+variable {K D : Type} [Field K] [Fintype D] {port d₀ pad suffix n : ℕ}
   {ports : RotationMap (Fin (2 ^ port)) D} {hn : 2 ≤ 2 ^ port}
   {nl : ∀ v i, ports.neighbor v i ≠ v} {slots : Slot D pad ≃ Fin d₀} {js : List ℕ}
   {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
@@ -74,8 +74,6 @@ variable {K D : Type} [Field K] [Fintype D] {port d₀ pad suffix n final : ℕ}
   (term : (RefreshNumbering.plan history.middle middle).PortTerm (G := ports) (K := K))
   {S : ShrinkGrid K} {words : PayloadTape (guessRows port suffix js n)}
   (selected : SelectedShrinks S port suffix history.shrinking input middle words)
-  (rows : ℕ → ℕ) (offset : ℕ)
-  (terminal : Fin final)
 
 local notation "Refresh" => history.refreshEvaluator old middle term
 local notation "Transfer" => history.refreshTransfer old
@@ -93,7 +91,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockTables.BlockSele
 open Geometry SixPartyLayout NativeOwnerSchedule PortRefresh RefreshNumbering
 
 variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {B : BlockTables K D}
-  {valid : B.Valid} {n suffix final : ℕ}
+  {valid : B.Valid} {n suffix : ℕ}
   {A : Level n B.degree (laneBits B.port suffix B.degrees)}
   {F : Level (B.nextBases n) B.degree suffix}
   {history : BlockVertexHistory B.graph valid.portOrder valid.loopless B.slots B.degrees A F}

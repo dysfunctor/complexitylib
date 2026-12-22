@@ -39,8 +39,6 @@ def RegionWidthsAgree (P P' : BundlePlan X n) (x : X) : Prop :=
 
 variable [DecidableEq X]
 
-variable {D K : Type} [Field K] {pad : ℕ} {G : RotationMap (Fin n) D}
-
 omit [DecidableEq X] in
 /-- The old block widths of a region read only the widths of its region. -/
 theorem blockWidth_eq {P P' : BundlePlan X n} (hbase : P.base = P'.base)

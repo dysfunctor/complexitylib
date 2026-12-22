@@ -58,12 +58,11 @@ open VertexIteration
 
 section Family
 
-variable {k n Wd : ℕ} {L : Level n T.degree (T.inputLanes r k)} {N : L.Network K} {I : Type}
+variable {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)} {N : L.Network K} {I : Type}
   {F : I → Level (T.outputBases k n) T.degree r} {M : (i : I) → (F i).Network K}
   {paths : (i : I) → VertexIteration T r k L (F i)}
   {dec : SelectionDecoder (T.IterationTape r k n) I}
   (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
-  (bound : ∀ i, TapeFits v e r k n Wd (dec.write i))
 
 /-- **The selection of a summand** of a family with fixed-grid certificates. -/
 noncomputable def decodedSelection (i : I) : SelectedBlocks v r (paths i) N (M i) (dec.write i) :=
