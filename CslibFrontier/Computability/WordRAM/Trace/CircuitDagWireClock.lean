@@ -139,17 +139,12 @@ private theorem eval_writerInputsExpr {d o c u w n : ℕ} (source : Fin d → Fi
     (hsrc : ∀ i : Fin d, src.eval i = (source i).val) (j : Fin (d + (u * probeWidth (w + 1) + n))) :
     (writerInputsExpr d o c u w src).eval j = (writerInputs d o c u w n source j).val := by
   simp only [writerInputsExpr, writerInputs]
-  refine Fin.addCases (fun i => ?_) (fun j => ?_) j
-  · rw [Fin.addCases_left, Fin.val_castAdd, eval_cond_zero_of_lt i.isLt, hsrc]
-    simp
-  · rw [Fin.addCases_right, Fin.val_natAdd, eval_cond_zero_add]
-    refine Fin.addCases (fun i => ?_) (fun i => ?_) j
-    · rw [Fin.addCases_left, Fin.val_castAdd, eval_cond_zero_of_lt i.isLt]
-      simp only [Fin.val_castAdd, Fin.val_natAdd, probePins_val, eval_digits, eval_affine]
-      ring
-    · rw [Fin.addCases_right, Fin.val_natAdd, eval_cond_zero_add]
-      simp only [Fin.val_natAdd, eval_affine]
-      ring
+  refine Fin.addCases (fun i => ?_) (fun j => Fin.addCases (fun i => ?_) (fun i => ?_) j) j
+  all_goals
+    simp (disch := omega) only [Fin.addCases_left, Fin.addCases_right, Fin.val_castAdd,
+      Fin.val_natAdd, eval_cond_zero_of_lt, eval_cond_zero_add, hsrc, probePins_val, eval_digits,
+      eval_affine]
+  all_goals ring
 
 /-! #### Fanout and non-degeneracy of the wiring expressions -/
 
