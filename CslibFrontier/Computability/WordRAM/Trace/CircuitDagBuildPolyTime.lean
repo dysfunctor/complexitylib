@@ -389,13 +389,6 @@ private theorem compactLookupSubstExprRaw_polyTime {w ticks progLen : γ → ℕ
   have hkU := pcBits_polyTime hpl
   have hk : ComputableInPolyTime (fun x => pcBits (progLen x)) encIn encNat :=
     unary_to_binary.comp hkU
-  have hsrc : ComputableInPolyTime (fun x => 2 ^ pcBits (progLen x)) encIn encNat :=
-    binary_two_pow.comp hkU
-  have hqk : ComputableInPolyTime (fun x => if pcBits (progLen x) = 0 then SubstExpr.const false
-      else SubstExpr.inp (WireExpr.digits ((pcBits (progLen x) + 1) + (5 + (w x + (w x + w x))))
-        (WireExpr.affine (pcBits (progLen x)) 0) WireExpr.idE)) encIn eSubstExpr :=
-    ite_decide (decide_eq_binary_polyTime hk (const 0)) (substExpr_const_polyTime (const false))
-      (by fun_prop)
   fun_prop
 
 end ConcreteExprs
@@ -951,8 +944,6 @@ private theorem buildEventCircuitryRaw_polyTime {s : γ → DagState} {r w k t :
     DagState.buildComparisonBankRaw, DagState.buildEmitRowRaw, DagWires.regPinsExpr,
     DagWires.rowPinsExpr, DagWires.emitterPinsExpr, aluWidth, rowWidth, clockWidth, actionWidth,
     packetWidth]
-  have hpc : ComputableInPolyTime (fun x => pcBits (L x).progLen) encIn encNat :=
-    unary_to_binary.comp (pcBits_polyTime (eClockLeaves_progLen_polyTime hL))
   fun_prop
 
 @[local fun_prop]
@@ -1049,12 +1040,7 @@ theorem buildAugmentedGraphRaw_polyTime {origL writL : γ → ClockLeaves}
     DagWires.writerInputsExpr, clockWidth, rowWidth, outputWidth, probeWidth, DagState.toDag]
   have hWU := unary_add' hw (const 1)
   have hWB : ComputableInPolyTime (fun z => w z + 1) encIn encNat := unary_to_binary.comp hWU
-  have hkOrig : ComputableInPolyTime (fun z => busWidth (r z) (w z + 1) (pc z) (t z))
-      encIn encNat := unary_to_binary.comp (busWidth_polyTime hr hWU hpc ht)
   have hu := writerTicks_polyTime hWB hn ht
-  have hkWriter : ComputableInPolyTime
-      (fun z => busWidth 40 (w z + 1) 0 (writerTicks (w z + 1) (n z) (t z))) encIn encNat :=
-    unary_to_binary.comp (busWidth_polyTime (const (encOut := encUnary) 40) hWU (const 0) hu)
   fun_prop
 
 private theorem augmentedClockLeaves_polyTime (emit : EventOutput.Family) (addr : AddressFamily)
