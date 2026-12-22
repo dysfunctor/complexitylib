@@ -1159,12 +1159,6 @@ private def wEvalCmdOk (P B : ℕ) : WEvalCmd → Prop
   | .apply pos => pos ≤ P
   | .add => True
 
-private theorem length_eWEvalCmd_le {P B : ℕ} {c : WEvalCmd} (hc : wEvalCmdOk P B c) :
-    (eWEvalCmd c).length ≤ 2 * P + B + 4 := by
-  cases c <;>
-    enc_len [wEvalCmdOk, eWEvalCmd_apply, eWEvalCmd_toSum, encUnit_apply,
-      length_encNat_eq_size] at hc ⊢
-
 /-- Bounds for a machine with separate command and value stacks. -/
 abbrev StackBounds {Cmd Val : Type} (C V : ℕ) (cmd : Cmd → Prop) (val : Val → Prop)
     (st : List Cmd × List Val) : Prop :=
@@ -1337,13 +1331,6 @@ private theorem wEvalStep_ok (toks : List WireTok) {C V P B : ℕ}
         hC (Nat.le_add_right ..) hV hrest hvs hvs'
         fun a b ha hb => by have := size_add_le_max a b; omega
 
-private theorem wEvalStep_polyTime :
-    ComputableInPolyTime (fun q : List WireTok × (List WEvalCmd × List ℕ) => wEvalStep q.1 q.2)
-      (encProd (encList eWireTok) (encProd (encList eWEvalCmd) (encList encNat)))
-      (encProd (encList eWEvalCmd) (encList encNat)) := by
-  unfold wEvalStep
-  wire_step_poly eWEvalCmd_elim_polyTime
-
 /-- The natural-valued result grows by at most the per-step width allowance. -/
 theorem StackBounds.headD_size_le {Cmd : Type} (cmd : ℕ → ℕ → Cmd → Prop)
     (step : List Cmd × List ℕ → List Cmd × List ℕ) (growth L M : ℕ)
@@ -1475,10 +1462,16 @@ abbrev encWireRunPar : (List WireTok × ℕ) × ℕ ↪ List Bool :=
 theorem wEvalRun_polyTime :
     ComputableInPolyTime (fun q : (List WireTok × ℕ) × ℕ => wEvalRun q.1.1 q.1.2 q.2)
       encWireRunPar encNat := by
-  exact stackRun_polyTime eWireTok eWEvalCmd encNat 0 WEvalCmd.eval wEvalStep wEvalCmdOk
+  refine stackRun_polyTime eWireTok eWEvalCmd encNat 0 WEvalCmd.eval wEvalStep wEvalCmdOk
     (fun B v => v.size ≤ B) 2 4 4 id .self (fun _ _ => ⟨le_rfl, le_rfl⟩)
-    length_eWEvalCmd_le (by intros; rw [length_encNat_eq_size]; omega) wEvalStep_ok
-    (eWEvalCmd_eval_polyTime (fst _ _) (snd _ _)) wEvalStep_polyTime
+    (fun {P B c} hc => by
+      cases c <;>
+        enc_len [wEvalCmdOk, eWEvalCmd_apply, eWEvalCmd_toSum, encUnit_apply,
+          length_encNat_eq_size] at hc ⊢)
+    (by intros; rw [length_encNat_eq_size]; omega) wEvalStep_ok
+    (eWEvalCmd_eval_polyTime (fst _ _) (snd _ _)) ?_
+  unfold wEvalStep
+  wire_step_poly eWEvalCmd_elim_polyTime
 
 @[local fun_prop]
 private theorem wEvalRun_polyTime' {γ : Type} {encIn : γ ↪ List Bool}
@@ -1613,12 +1606,6 @@ private def wRangeCmdOk (P B : ℕ) : WRangeCmd → Prop
   | .apply pos => pos ≤ P
   | .add | .maxOp => True
 
-private theorem length_eWRangeCmd_le {P B : ℕ} {c : WRangeCmd} (hc : wRangeCmdOk P B c) :
-    (eWRangeCmd c).length ≤ 2 * P + B + 5 := by
-  cases c <;>
-    enc_len [wRangeCmdOk, eWRangeCmd_apply, eWRangeCmd_toSum, encUnit_apply,
-      length_encNat_eq_size] at hc ⊢
-
 private def wRangeStateOk (C V P B : ℕ) (st : List WRangeCmd × List ℕ) : Prop :=
   StackBounds C V (wRangeCmdOk P B) (fun v => v.size ≤ B) st
 
@@ -1684,20 +1671,19 @@ private theorem wRangeRun_size_le (toks : List WireTok) (pos n : ℕ) :
   StackBounds.headD_size_le wRangeCmdOk (wRangeStep toks) 2 _ _
     (show wRangeCmdOk pos n.size (.eval pos n) from ⟨le_rfl, le_rfl⟩) (wRangeStep_ok toks) _
 
-private theorem wRangeStep_polyTime :
-    ComputableInPolyTime (fun q : List WireTok × (List WRangeCmd × List ℕ) => wRangeStep q.1 q.2)
-      (encProd (encList eWireTok) (encProd (encList eWRangeCmd) (encList encNat)))
-      (encProd (encList eWRangeCmd) (encList encNat)) := by
-  unfold wRangeStep
-  wire_step_poly eWRangeCmd_elim_polyTime
-
 theorem wRangeRun_polyTime :
     ComputableInPolyTime (fun q : (List WireTok × ℕ) × ℕ => wRangeRun q.1.1 q.1.2 q.2)
       encWireRunPar encNat := by
-  exact stackRun_polyTime eWireTok eWRangeCmd encNat 0 WRangeCmd.eval wRangeStep wRangeCmdOk
+  refine stackRun_polyTime eWireTok eWRangeCmd encNat 0 WRangeCmd.eval wRangeStep wRangeCmdOk
     (fun B v => v.size ≤ B) 2 6 5 id .self (fun _ _ => ⟨le_rfl, le_rfl⟩)
-    length_eWRangeCmd_le (by intros; rw [length_encNat_eq_size]; omega) wRangeStep_ok
-    (eWRangeCmd_eval_polyTime (fst _ _) (snd _ _)) wRangeStep_polyTime
+    (fun {P B c} hc => by
+      cases c <;>
+        enc_len [wRangeCmdOk, eWRangeCmd_apply, eWRangeCmd_toSum, encUnit_apply,
+          length_encNat_eq_size] at hc ⊢)
+    (by intros; rw [length_encNat_eq_size]; omega) wRangeStep_ok
+    (eWRangeCmd_eval_polyTime (fst _ _) (snd _ _)) ?_
+  unfold wRangeStep
+  wire_step_poly eWRangeCmd_elim_polyTime
 
 @[local fun_prop]
 private theorem wRangeRun_polyTime' {γ : Type} {encIn : γ ↪ List Bool}
@@ -1844,12 +1830,6 @@ private def wImgCmdOk (P B : ℕ) : WImgCmd → Prop
   | .shift c => c.size ≤ B
   | .union => True
 
-private theorem length_eWImgCmd_le {P B : ℕ} {c : WImgCmd} (hc : wImgCmdOk P B c) :
-    (eWImgCmd c).length ≤ 2 * P + B + 5 := by
-  cases c <;>
-    enc_len [wImgCmdOk, eWImgCmd_apply, eWImgCmd_toSum, encUnit_apply,
-      length_encNat_eq_size] at hc ⊢
-
 /-- Shifting a nonempty interval adds at most one bit to the larger operand width.
 Empty intervals are sent to zero. -/
 theorem size_shiftInterval_le (c : ℕ) (r : ℕ × ℕ) :
@@ -1938,16 +1918,6 @@ private theorem wImgStep_ok (toks : List WireTok) (lo hi : ℕ) {C V P B : ℕ}
         hC (Nat.le_add_right ..) hV hrest hvs hvs'
         fun a b ha hb => by have := size_intervalUnion_le a b; exact ⟨by omega, by omega⟩
 
-private theorem wImgStep_polyTime :
-    ComputableInPolyTime
-      (fun q : (List WireTok × (ℕ × ℕ)) × (List WImgCmd × List (ℕ × ℕ)) =>
-        wImgStep q.1.1 q.1.2.1 q.1.2.2 q.2)
-      (encProd (encProd (encList eWireTok) (encProd encNat encNat))
-        (encProd (encList eWImgCmd) (encList (encProd encNat encNat))))
-      (encProd (encList eWImgCmd) (encList (encProd encNat encNat))) := by
-  unfold wImgStep
-  wire_step_poly eWImgCmd_elim_polyTime
-
 theorem wImgRun_polyTime :
     ComputableInPolyTime
       (fun q : ((List WireTok × ℕ) × ℕ) × (ℕ × ℕ) =>
@@ -1961,13 +1931,17 @@ theorem wImgRun_polyTime :
   have hL := ((htoks.polyBounded_length.add (polyBounded_natSize hlo)).add
     (polyBounded_natSize hhi)).add (.const 6)
   refine boundedStackRun_polyTime (fun p : List WireTok × ℕ × ℕ => wImgStep p.1 p.2.1 p.2.2)
-    (htoks.prod (snd _ _)) hsteps (eWImgCmd_eval_polyTime hpos hm) wImgStep_polyTime
+    (htoks.prod (snd _ _)) hsteps (eWImgCmd_eval_polyTime hpos hm) ?_
     (fun _ => wImgCmdOk)
     (fun B v => v.1.size ≤ B ∧ v.2.size ≤ B) (0, 0) 3 1
     hpos.polyBounded (polyBounded_natSize hm) hL hL (.const 5)
     (fun _ => ⟨le_rfl, le_rfl⟩) ?_ intervalValueLength (fun q => wImgStep_ok q.1.1.1 q.2.1 q.2.2)
-  intro _ P B c hc
-  simpa only [one_mul] using length_eWImgCmd_le hc
+  · unfold wImgStep
+    wire_step_poly eWImgCmd_elim_polyTime
+  · intro _ P B c hc
+    cases c <;>
+      enc_len [wImgCmdOk, eWImgCmd_apply, eWImgCmd_toSum, encUnit_apply,
+        length_encNat_eq_size] at hc ⊢
 
 private theorem wImgStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     (hsub : ∀ k < (wireToFlat f).length, toks[pos + k]? = (wireToFlat f)[k]?)
