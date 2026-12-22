@@ -71,12 +71,8 @@ theorem TapeLayout.after_prepare {i t : Params} {s : Visit.State} {W cfg src : �
         (T.inputLanes s.suffix s.remaining) T.grid.resolution ∧
     ∀ j, prepared (src + j.val) = (tape j).toNat := by
   obtain ⟨cfgEnd, srcEnd, rowsEnd, gEnd⟩ := layout
-  refine ⟨starts_of_frame T root ?_ tables, tables.mono ?_, ?_⟩
-  · intro z hz
-    exact frame z (.inr (by omega)) (.inr (by omega))
-  · intro z hz
-    exact ⟨.inr (by omega), .inr hz⟩
-  · intro j
-    exact (frame _ (.inr (by omega)) (.inl (by omega))).trans (bits j)
+  exact ⟨starts_of_frame T root (fun z hz => frame z (.inr (by omega)) (.inr (by omega))) tables,
+    tables.mono fun z hz => ⟨.inr (by omega), .inr hz⟩,
+    fun j => (frame _ (.inr (by omega)) (.inl (by omega))).trans (bits j)⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block
