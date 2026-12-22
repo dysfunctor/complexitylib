@@ -359,9 +359,8 @@ private theorem compactLookupSubstExprRaw_row_hit (w ticks progLen : ℕ)
 theorem buildCompactLookupRaw_extends (s : DagState) (w ticks : ℕ) (L : ClockLeaves) :
     s.Extends (s.buildCompactLookupRaw w ticks L).1 := by
   dsimp only [DagState.buildCompactLookupRaw]
-  exact (DagState.push_extends ..).trans (((PureBuilder.buildRouteValues ..).extends _).trans
-    ((DagState.push_extends ..).trans
-      ((DagState.push_extends ..).trans (DagState.push_extends ..))))
+  exact chain_ext [DagState.push_extends .., (PureBuilder.buildRouteValues ..).extends _,
+    DagState.push_extends .., DagState.push_extends .., DagState.push_extends ..]
 
 theorem buildCompactLookupRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget w ticks : ℕ} {L : ClockLeaves} {st : DagState}

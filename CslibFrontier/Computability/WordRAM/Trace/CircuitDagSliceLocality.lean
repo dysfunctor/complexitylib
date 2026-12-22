@@ -744,15 +744,12 @@ theorem buildSortTraceAux_leafSpec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D
           exact List.length_pos_iff_exists_mem.2 ⟨0, hmem 0 (by omega)⟩
         have hSpos : 1 ≤ K.size node := by
           rw [(hK node).1]
-          cases hg : (D.code node).1 with
-          | nil => have := hmem 0 (by omega); simp [argWires, hg] at this
-          | cons _ _ => simp
+          exact List.length_pos_of_ne_nil fun h => by simpa [argWires, h] using hmem 0 (by omega)
         refine ⟨.one hSpos, .one hApos,
           fun _ _ _ _ _ _ _ => by unfold findLeafForGate countSortLeaves; simp; omega,
           fun _ _ _ _ => by unfold findLeafForArg countSortLeaves; simp; omega,
           fun q hq u _ hu2 => by
-            have hq0 : q = 0 := by simp at hq; omega
-            subst hq0
+            obtain rfl : q = 0 := by simp at hq; omega
             obtain ⟨idx, hidxLt, hidxEq⟩ := List.mem_iff_getElem.1 (hmem u (by omega))
             refine ⟨idx, by rw [cacheArity hK node, ← length_argWires]; exact hidxLt,
               by rw [List.getElem?_eq_getElem hidxLt, hidxEq], ?_⟩

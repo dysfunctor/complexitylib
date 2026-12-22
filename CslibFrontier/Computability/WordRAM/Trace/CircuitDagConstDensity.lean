@@ -1047,9 +1047,7 @@ theorem comparator_props {k r : ℕ} (key : Fin k → Fin r) (ascending : Bool) 
     · intro u hu
       rw [argWires_compCode, List.mem_append]; right; rw [List.mem_map]
       refine ⟨2 + u, ?_, by rw [hcomp]; split_ifs <;> omega⟩
-      rw [show top = Circuit.appendCode (2 + (r + r))
-            ([], List.ofFn fun i : Fin 2 => (Fin.castAdd (r + r) i).val)
-            (compareSwapCircuit.switch r).code from rfl, argWires_appendCode]
+      rw [argWires_appendCode]
       simp only [argWires, List.flatMap_nil, List.nil_append, List.length_nil, List.mem_map]
       exact ⟨2 + u, switch_reads_data r hu, by unfold Circuit.shiftCodeWire; split_ifs <;> omega⟩
   unfold comparator bitonicSortTraceCircuit.pair
