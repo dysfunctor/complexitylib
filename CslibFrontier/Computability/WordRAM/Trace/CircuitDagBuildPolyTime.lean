@@ -994,18 +994,6 @@ private theorem buildEventCircuitryRaw_polyTime {s : γ → DagState} {r w k t :
   have hv := unary_to_binary.comp (unary_add' (const 5) (unary_add' hw (unary_add' hw hw)))
   fun_prop
 
-private theorem buildBitonicSort_polyTime {s : γ → DagState} {k r : γ → ℕ}
-    {key : (x : γ) → Fin (k x) → Fin (r x)} {d : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn eDagState) (hr : ComputableInPolyTime r encIn encNat)
-    (hcT : ComputableInPolyTime (fun x => (comparator (key x) true).code) encIn encCode)
-    (hcF : ComputableInPolyTime (fun x => (comparator (key x) false).code) encIn encCode)
-    (hd : ComputableInPolyTime d encIn encUnary) :
-    ComputableInPolyTime (fun x => (s x).buildBitonicSort (key x) (d x))
-      encIn (encProd eDagState encUnary) := by
-  dsimp only [DagState.buildBitonicSort]
-  have h1 := buildSortTrace_polyTime hs hr hcT hcF hd
-  fun_prop
-
 @[local fun_prop]
 private theorem buildTraceCheck_polyTime {s : γ → DagState} {d a w : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -1014,13 +1002,13 @@ private theorem buildTraceCheck_polyTime {s : γ → DagState} {d a w : γ → �
     (hw : ComputableInPolyTime w encIn encUnary) :
     ComputableInPolyTime (fun x => (s x).buildTraceCheck (d x) (a x) (w x))
       encIn (encProd eDagState encUnary) := by
-  dsimp only [DagState.buildTraceCheck]
+  dsimp only [DagState.buildTraceCheck, DagState.buildBitonicSort, payloadPinExpr]
   have hkU := unary_add' ha hd
   have hrU := unary_add' (unary_add' ha (unary_add' hw hw)) (const 1)
   have hkrB := binary_add' (unary_to_binary.comp hkU) (unary_to_binary.comp hrU)
   have h2d := binary_two_pow.comp hd
   have h2dr := binary_mul' h2d (unary_to_binary.comp hrU)
-  have h1 := buildBitonicSort_polyTime hs hkrB
+  have h1 := buildSortTrace_polyTime hs hkrB
     (comparator_prefix_code_polyTime true hkU hrU)
     (comparator_prefix_code_polyTime false hkU hrU) hd
   have hunitCode : ComputableInPolyTime
@@ -1028,17 +1016,6 @@ private theorem buildTraceCheck_polyTime {s : γ → DagState} {d a w : γ → �
       encIn encCode :=
     ((const (encOut := encList encGate) [(Circuits.Boolean.Op.const true, ([] : List ℕ))]).prod
       (cons' h2dr (const []))).of_enc_eq fun _ => congrArg encCode (formula_const_true_code _).symm
-  have h3 : ComputableInPolyTime (fun x =>
-      let (s, sort) := (s x).buildBitonicSort (Fin.castAdd ((a x + (w x + w x)) + 1) :
-        Fin (a x + d x) → Fin ((a x + d x) + ((a x + (w x + w x)) + 1))) (d x)
-      let (s, drop) := s.push (.wire (arity (d x) * ((a x + d x) + ((a x + (w x + w x)) + 1)))
-        (2 ^ d x * ((a x + (w x + w x)) + 1))
-        (answerWiringExpr (a x + d x) ((a x + (w x + w x)) + 1)))
-      s.push (.comp (arity (d x) * ((a x + d x) + ((a x + (w x + w x)) + 1))) drop sort))
-      encIn (encProd eDagState encUnary) := by
-    dsimp only
-    fun_prop
-  have hfam := augFamily_adjacentRow_polyTime h2d ha hw
   fun_prop
 
 @[local fun_prop]
@@ -1424,18 +1401,12 @@ attribute [local fun_prop]
   augFamily_aritySum_polyTime augFamily_outputsAllGates_polyTime
 
 @[local fun_prop]
-private theorem list_getD_0_polyTime {l : γ → List ℕ} {i : γ → ℕ}
-    (hl : ComputableInPolyTime l encIn (encList encNat))
+private theorem list_getD_const_polyTime {α : Type} {encA : α ↪ List Bool}
+    {l : γ → List α} {i : γ → ℕ} {d : α}
+    (hl : ComputableInPolyTime l encIn (encList encA))
     (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => (l x).getD (i x) 0) encIn encNat :=
-  listGetDWithInput hl hi 0
-
-@[local fun_prop]
-private theorem list_getD_bool_polyTime {l : γ → List Bool} {i : γ → ℕ}
-    (hl : ComputableInPolyTime l encIn (encList encBool))
-    (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => (l x).getD (i x) false) encIn encBool :=
-  listGetDWithInput hl hi false
+    ComputableInPolyTime (fun x => (l x).getD (i x) d) encIn encA :=
+  listGetDWithInput hl hi d
 
 @[local fun_prop]
 private theorem code_gates_len_polyTime {cd : γ → RawCode}
@@ -1562,15 +1533,6 @@ private theorem actionClockOutPreBound_polyTime {L : γ → ClockLeaves} {r w : 
   fun_prop
 
 @[local fun_prop]
-private theorem actionClockArgPrevBound_polyTime {L : γ → ClockLeaves} {r w t : γ → ℕ}
-    (hL : ComputableInPolyTime L encIn eClockLeaves) (hr : ComputableInPolyTime r encIn encUnary)
-    (hw : ComputableInPolyTime w encIn encUnary) (ht : ComputableInPolyTime t encIn encNat) :
-    ComputableInPolyTime (fun z => actionClockArgPrevBound (L z) (r z) (w z) (t z))
-      encIn encUnary := by
-  dsimp only [actionClockArgPrevBound, aluWidth]
-  fun_prop
-
-@[local fun_prop]
 private theorem eventCircuitryOutPreBound_polyTime {L : γ → ClockLeaves} {r w k : γ → ℕ}
     (hL : ComputableInPolyTime L encIn eClockLeaves) (hr : ComputableInPolyTime r encIn encUnary)
     (hw : ComputableInPolyTime w encIn encUnary) (hk : ComputableInPolyTime k encIn encUnary) :
@@ -1586,7 +1548,8 @@ private theorem eventCircuitryArgPrevBound_polyTime {L : γ → ClockLeaves} {r 
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun z => eventCircuitryArgPrevBound (L z) (r z) (w z) (k z) (t z))
       encIn encUnary := by
-  dsimp only [eventCircuitryArgPrevBound, rowWidth, actionWidth, packetWidth]
+  dsimp only [eventCircuitryArgPrevBound, actionClockArgPrevBound, rowWidth, actionWidth,
+    packetWidth, aluWidth]
   fun_prop
 
 /-- Unary `augOutPreBound` (polynomial in `|ClockLeaves|, r, w, log t`). -/

@@ -556,20 +556,17 @@ theorem compileShrinksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Finty
   | @nil n A N words =>
     cases sel' with | nil N' words' =>
     rcases p with _ | ⟨_, _⟩
-    · change some (LocalData.identity (ord.count v) (∑ i, levelRecWidth A v N'.width i)) = some ℓ
-        at hleaf
-      injection hleaf with hℓ; subst hℓ
+    · rcases Option.some.inj hleaf with rfl
       have hread (i : Fin (2 ^ port + 2 ^ port)) :=
         hw 0 (ShrinkVertexStep.arcNumber _ _ _ (A.halfArc v (finSumFinEquiv.symm i)))
           (List.mem_map_of_mem (List.mem_finRange i))
-      have hsum_bd : ∑ i, levelRecWidth A v N'.width i ≤ bound := by
-        refine le_trans (b := (2 ^ port + 2 ^ port) * Wmax) ?_ (le_trans ?_ hbd)
-        · calc _ ≤ ∑ _ : Fin (2 ^ port + 2 ^ port), Wmax := Finset.sum_le_sum fun i _ =>
-              (widthNum_arcNumber N' _).symm.le.trans (hread i).2.2
-            _ = _ := by simp
-        · exact Nat.mul_le_mul (Nat.le_add_right ..)
+      have hsum_bd : ∑ i, levelRecWidth A v N'.width i ≤ bound :=
+        ((Finset.sum_le_sum fun i _ =>
+          (widthNum_arcNumber N' _).symm.le.trans (hread i).2.2).trans_eq (by simp)).trans
+          ((Nat.mul_le_mul (Nat.le_add_right ..)
             (((Nat.le_add_left ..).trans ((Nat.le_succ _).trans (Nat.le_mul_of_pos_right _
-              (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))))).trans (Nat.le_add_right ..))
+              (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))))).trans (Nat.le_add_right ..))).trans
+            hbd)
       exact compileIdentityLeaf_sound (compactCatalog T) A N' v (ord.count v) _ hpref
         (fun i =>
           let hk := readKey_of_prefix hq (hread i) (widthNum_arcNumber N' _); ⟨hk.1, hk.2.1⟩)
@@ -584,10 +581,7 @@ theorem compileShrinksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Finty
         (fun s a => wMap (s + 1) a) (fun row c => rMap (Fin.natAdd _ row) c) p' hleaf hpref
         (fun s a ha => hw (s + 1) a (List.mem_map_of_mem ha))
         (fun row c hc => hr (Fin.natAdd _ row) c (List.mem_map_of_mem hc))
-        (le_trans (by
-          gcongr
-          · exact le_max_right ..
-          · exact maxStageDeg_tail_le port j js) hbd)
+        (le_trans (by gcongr; exacts [le_max_right .., maxStageDeg_tail_le port j js]) hbd)
     · let bk' := (SelectedShrinks.cons term' order' layout' grid' stored' later').indexBank old v
       let ub := later.bundle (laneOrders canonicalOrders) (step.terminalRecords old) earlier v
         (later.indexBank _ v)
@@ -628,10 +622,11 @@ theorem compileShrinksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Finty
             ⟨s, by rwa [Equiv.apply_symm_apply]⟩ (supplyOrder.symm sup))) hst.symm) ?_
       obtain ⟨owners, privateCount, _⟩ := step.shrinkOrders_bounds mid.val
         ((laneOrders canonicalOrders).shrink step mid.val)
-      dsimp only; rw [owners]
-      refine le_trans ?_ hbd; unfold shrinksMaxValFactor
-      refine Nat.mul_le_mul (le_trans (by gcongr) (le_max_left ..)) ?_
-      have := quarter_head_le_maxStageDeg port j js; gcongr
+      dsimp only
+      rw [owners]
+      refine le_trans (Nat.mul_le_mul (le_trans (by gcongr) (le_max_left ..)) ?_) hbd
+      have := quarter_head_le_maxStageDeg port j js
+      gcongr
 
 /-! ### Part 4: Recursive iterated-block leaf compiler `compileBlocksLeafAt` -/
 
@@ -945,11 +940,9 @@ theorem compileBlocksLeafAt_length_le :
     · rw [compileBlocksLeafAt_cons_nil]; exact Nat.le_add_right ..
     · cases k with
       | zero =>
-        have h2 : RefreshNumbering.refreshRecvRegCount T.port T.degree + 1 ≤
-            RefreshNumbering.refreshLeafRegCount T.port T.degree + 1 :=
-          Nat.succ_le_succ (Nat.le_add_left ..)
-        have h3 : RefreshNumbering.refreshLeafRegCount T.port T.degree + 1 ≤
-            blocksMaxRegCount T := (le_max_right ..).trans (le_max_left ..)
+        rw [compileBlocksLeafAt_cons_zero_zero]
+        have h3 : RefreshNumbering.refreshRecvRegCount T.port T.degree + 1 ≤ blocksMaxRegCount T :=
+          (Nat.succ_le_succ (Nat.le_add_left ..)).trans ((le_max_right ..).trans (le_max_left ..))
         exact ((compileIdentityLeaf_length ..).trans
           (congrArg (· + 1) (RefreshNumbering.emitRefreshRecvRegs_length ..))).le.trans (by
             change prog.length + RefreshNumbering.refreshRecvRegCount T.port T.degree + 1 ≤ _
@@ -1078,19 +1071,15 @@ theorem compileBlocksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Fintyp
   have record_bound {n r : ℕ} {L : Level n T.degree r} (x : NumberedPosition n r)
       (N : L.Network K) (hw : ∀ a, N.width a ≤ Wmax) :
       ∑ i, levelRecWidth L x N.width i ≤ bound := by
-    refine le_trans (b := (T.degree + T.degree) * Wmax) ?_ (le_trans ?_ hbd_ref)
-    · calc _ ≤ ∑ _ : Fin (T.degree + T.degree), Wmax := Finset.sum_le_sum fun _ _ => hw _
-        _ = _ := by simp
-    · refine Nat.mul_le_mul (by omega) ?_
-      have : Wmax ≤ (2 ^ T.port + 1) * Wmax := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-      omega
+    have hsum : ∑ i, levelRecWidth L x N.width i ≤ (T.degree + T.degree) * Wmax :=
+      (Finset.sum_le_sum fun _ _ => hw _).trans_eq (by simp)
+    have hmul : Wmax ≤ (2 ^ T.port + 1) * Wmax := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+    exact hsum.trans ((Nat.mul_le_mul (by omega) (by omega)).trans hbd_ref)
   induction sel generalizing p with
   | @nil n A input tape =>
     cases sel' with | nil input' tape' =>
     rcases p with _ | ⟨_, _⟩
-    · change some (LocalData.identity (ord.count x) (∑ i, levelRecWidth A x input'.width i)) =
-        some ℓ at hleaf
-      injection hleaf with hℓ; subst hℓ
+    · rcases Option.some.inj hleaf with rfl
       have hsum_bd := record_bound x input' fun a =>
         SelectedBlocks.widthAt_terminal v (SelectedBlocks.nil (valid := v) input' tape') a ▸
           hW_sel 0 0 _
@@ -1115,9 +1104,7 @@ theorem compileBlocksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Fintyp
         cases later with | nil _ _ =>
         cases later' with | nil _ _ =>
         rcases pq with _ | ⟨_, _⟩
-        · change some (LocalData.identity ((block.addrOrder (laneOrders canonicalOrders)
-            ord).count x) (∑ i, levelRecWidth A x mid'.width i)) = some ℓ at hleaf
-          injection hleaf with hℓ; subst hℓ
+        · rcases Option.some.inj hleaf with rfl
           have hmidW (a) : mid'.width a ≤ Wmax :=
             SelectedBlocks.widthAt_terminal v (SelectedBlocks.cons (tape := tape') choice' words'
               shrinking' (.nil mid' tape'.2)) a ▸ hW_sel 1 0 _
@@ -1206,11 +1193,9 @@ theorem compileBlocksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Fintyp
             (SelectedBlocks.value_refreshWord e _ _ _))
           hbd_ref
       · obtain ⟨mid_pt, -, hleaf⟩ := Recipe.Bundle.owner_of_leafAt_append _ _ _ hleaf
-        have hmid_val : mid_pt.val =
-            (RefreshNumbering.vertices (beforeRefresh T.degrees n) T.port
-              (T.inputLanes r k)).symm mid_v.val := (Equiv.eq_symm_apply _).mpr mid_pt.property
         set y := (RefreshNumbering.vertices (beforeRefresh T.degrees n) T.port
           (T.inputLanes r k)).symm mid_v.val
+        have hmid_val : mid_pt.val = y := (Equiv.eq_symm_apply _).mpr mid_pt.property
         have hleaf_sh : (shrinking'.bundle (laneOrders canonicalOrders) old ord y
             (shrinking'.indexBank _ y)).data.leafAt pq' = some ℓ :=
           hmid_val ▸ by
@@ -1456,7 +1441,8 @@ theorem length_eCompactHead_orbitCompactHead_le {W : ℕ}
     have hdeg_pos : 0 < T.degree + T.degree := Nat.add_pos_left Nat.one_le_two_pow _
     have horig (u) : (RecordFamily.original (NumberedPosition n (T.inputLanes r k))).card u ≤
         T.degree + T.degree := by
-      change Nat.card Unit ≤ _; rw [Nat.card_unique]; exact hdeg_pos
+      simp only [RecordFamily.card, RecordFamily.original, Nat.card_unique]
+      exact hdeg_pos
     have sizes : compactHeadM T k Wd ≤ M_bd := le_rfl
     have lengths : compactHeadL T k Wd ≤ L_bd := le_rfl
     simp only [compactHeadM, compactHeadL, max_le_iff] at sizes lengths
@@ -1499,28 +1485,22 @@ theorem length_eCompactHead_orbitCompactHead_le {W : ℕ}
     refine (length_eCompactHead_le (M := M_bd) (L := L_bd) (B := W.size)
       (O_bound := compactOpEncBound M_bd L_bd) (progFinal, resL.1) hF_bd
       (fun op hop => length_eCompactOp_le (hL_bd.2 op hop))).trans ?_
-    set R := compactHeadRegLenBound T k
-    set O := iterOpsCountBound T.degrees k
+    dsimp only [compactHeadSizeBound]
     set X := 2 * (L_bd * (2 * M_bd + 1)) + 5 * M_bd
-    have hword : 2 * (X + W.size + 16) + 1 ≤ (2 * (X + 17) + 1) * (W.size + 1) := by
-      rw [Nat.mul_succ _ W.size]
-      have := Nat.mul_le_mul_right W.size (show 2 ≤ 2 * (X + 17) + 1 by omega); omega
-    have hterm1 : 2 * (progFinal.length * (2 * (X + W.size + 16) + 1)) ≤
-        2 * (R * (2 * (X + 17) + 1)) * (W.size + 1) := by
-      rw [Nat.mul_assoc 2 _ (W.size + 1), Nat.mul_assoc R]
-      exact Nat.mul_le_mul_left 2 (Nat.mul_le_mul hF_len hword)
-    have hterm2 : 1 + resL.1.length * (2 * compactOpEncBound M_bd L_bd + 1) ≤
-        (1 + O * (2 * compactOpEncBound M_bd L_bd + 1)) * (W.size + 1) :=
-      (Nat.add_le_add_left (Nat.mul_le_mul_right _ (hL_lens.1 ▸ hbund.2.1)) 1).trans
-        (Nat.le_mul_of_pos_right _ (Nat.succ_pos W.size))
-    have total := Nat.add_le_add hterm1 hterm2
-    rw [← Nat.add_mul] at total
-    simpa only [compactHeadSizeBound, X, Nat.add_assoc] using total
-  · have hnil := length_eCompactHead_le (M := 0) (L := 0) (B := 0) (O_bound := 0) ([], [])
-      (fun _ h => nomatch h) (fun _ h => nomatch h)
-    simp only [List.length_nil, Nat.zero_mul, Nat.mul_zero, Nat.zero_add, Nat.add_zero] at hnil
-    exact hnil.trans (Nat.mul_pos ((Nat.le_add_left 1 _).trans (Nat.le_add_right ..))
-      (Nat.succ_pos W.size))
+    set C := 2 * compactOpEncBound M_bd L_bd + 1
+    have h1 : progFinal.length * (2 * (X + W.size + 16) + 1) ≤
+        T.compactHeadRegLenBound k * (2 * (X + 17) + 1) * (W.size + 1) := by
+      rw [Nat.mul_assoc]
+      exact Nat.mul_le_mul hF_len (by nlinarith)
+    have h2 : resL.1.length * C ≤ iterOpsCountBound T.degrees k * C :=
+      Nat.mul_le_mul_right C (hL_lens.1 ▸ hbund.2.1)
+    rw [Nat.add_mul, Nat.add_mul, Nat.mul_assoc 2]
+    have h3 := Nat.le_mul_of_pos_right (iterOpsCountBound T.degrees k * C)
+      (by omega : 0 < W.size + 1)
+    omega
+  · exact ((length_eCompactHead_le (M := 0) (L := 0) (B := 0) (O_bound := 0) ([], [])
+      (fun _ h => nomatch h) (fun _ h => nomatch h)).trans_eq (by simp)).trans
+      (Nat.mul_pos ((Nat.le_add_left 1 _).trans (Nat.le_add_right ..)) (Nat.succ_pos W.size))
 
 end OrbitCompact
 

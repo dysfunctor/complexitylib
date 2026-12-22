@@ -126,17 +126,13 @@ private theorem haltRowPins_eq {r k T : ℕ} (hk : 1 ≤ k) (i : Fin (T * rowWid
         some (decide (i.val % rowW % k = 0)) else none := by
   rw [haltRowPins, BitString.blocksEquiv_symm_apply, BitString.blocksEquiv_symm_apply]
   dsimp only
-  let b := (finProdFinEquiv.symm (finProdFinEquiv.symm i).2).2
-  change (if i.val / ((r + 2) * k) + 1 = T ∧ i.val % ((r + 2) * k) / k < 2 then
-    some ((BitString.equivFin k).symm 1 b) else none) = _
-  rw [equivFin_symm_apply_testBit]
-  have hv : (1 : Fin (2 ^ k)).val = 1 :=
-    Nat.mod_eq_of_lt ((by decide : 1 < 2 ^ 1).trans_le (Nat.pow_le_pow_right (by decide) hk))
-  rw [hv]
-  have one : Nat.testBit 1 b.val = decide (b.val = 0) := by
-    cases b.val with
+  rw [equivFin_symm_apply_testBit,
+    show (1 : Fin (2 ^ k)).val = 1 from
+      Nat.mod_eq_of_lt ((by decide : 1 < 2 ^ 1).trans_le (Nat.pow_le_pow_right (by decide) hk))]
+  have one (v : ℕ) : Nat.testBit 1 v = decide (v = 0) := by
+    cases v with
     | zero => simp
-    | succ v => simp [Nat.testBit_succ]
+    | succ _ => simp [Nat.testBit_succ]
   rw [one]
   rfl
 
@@ -148,30 +144,30 @@ theorem clockInputPins_eq_none_iff {r k S T : ℕ} (hT : 1 ≤ T) (hk : 1 ≤ k)
       (rowW ≤ i.val ∧ i.val < T * rowW) ∨ T * rowW + 2 * k ≤ i.val := by
   let rowW := (r + 2) * k
   have hrowW : rowWidth r k = rowW := rfl
-  have hrowLeT : rowW ≤ T * rowW := Nat.le_mul_of_pos_left rowW hT
+  have hrowLeT : (r + 2) * k ≤ T * ((r + 2) * k) := Nat.le_mul_of_pos_left _ hT
   unfold clockInputPins
   refine Fin.addCases (fun i1 => ?_) (fun i2 => ?_) i
   · refine Fin.addCases (fun i0 => ?_) (fun i1 => ?_) i1
-    · have h1 : i0.val < (r + 2) * k := i0.isLt
-      have h2 : (r + 2) * k ≤ T * ((r + 2) * k) := hrowLeT
-      simp only [Fin.append_left, Fin.val_castAdd, Option.some_ne_none, false_iff]
+    · simp only [Fin.append_left, Fin.val_castAdd, Option.some_ne_none, false_iff]
+      have : i0.val < rowW := i0.isLt
       omega
     · simp only [Fin.append_left, Fin.append_right, haltRowPins_eq hk, Fin.val_castAdd,
         Fin.val_natAdd, hrowW, Nat.div_lt_iff_lt_mul hk]
       have pos : 0 < rowW := Nat.mul_pos (by omega) hk
       have lt : i1.val / rowW < T := (Nat.div_lt_iff_lt_mul pos).mpr i1.isLt
       by_cases last : i1.val / rowW + 1 = T
-      · have atEnd : rowW + i1.val = T * rowW + i1.val % rowW := by
-          have mul := congrArg (· * rowW) last
-          rw [Nat.succ_mul, Nat.mul_comm (i1.val / rowW)] at mul
-          have := Nat.div_add_mod i1.val rowW; omega
-        rw [atEnd]; simp only [last, true_and]; split <;> simp <;> omega
-      · have before : i1.val < (T - 1) * rowW := (Nat.div_lt_iff_lt_mul pos).mp (by omega)
-        have eq := congrArg (· * rowW) (Nat.sub_add_cancel hT)
-        rw [Nat.add_mul, Nat.one_mul] at eq
-        simp only [last, false_and, ↓reduceIte, true_iff]; omega
+      · rw [show rowW + i1.val = T * rowW + i1.val % rowW by
+          nlinarith [Nat.div_add_mod i1.val rowW]]
+        simp only [last, true_and]
+        split <;> simp <;> omega
+      · have : rowW + i1.val < T * rowW := by
+          have : i1.val / rowW + 2 ≤ T := by omega
+          nlinarith [Nat.div_add_mod i1.val rowW, Nat.mod_lt i1.val pos]
+        simp only [last, false_and, ↓reduceIte, true_iff]
+        omega
   · have h2 : 2 * k ≤ rowW := Nat.mul_le_mul_right k (by omega)
-    simp only [Fin.append_right, Fin.val_natAdd, hrowW, true_iff]; right; omega
+    simp only [Fin.append_right, Fin.val_natAdd, hrowW, true_iff]
+    exact Or.inr (by omega)
 
 /-- Computable bijection from `Fin (clockFreeInputCount r k S T)` to one clock's free inputs. -/
 def clockFreeInputEquiv {r k S T : ℕ} (hT : 1 ≤ T) (hk : 1 ≤ k) (start : Row r k) :
@@ -342,41 +338,23 @@ theorem augmentedFreeInputEquiv_val {r : ℕ} (w n t : ℕ) (s : Registers r) (h
     (idx : Fin (augFreeInputCount r (w + 1) n t s.pc)) :
     (augmentedFreeInputEquiv w n t s ht idx).val.val =
       augFreeInputAt r (w + 1) n t s.pc idx.val := by
-  let W := w + 1
-  let k1 := busWidth r W s.pc t
-  let u := writerTicks W n t
-  let k2 := busWidth 40 W 0 u
-  let c1 := clockFreeInputCount r k1 (W + 1) t
-  let c2 := clockFreeInputCount 40 k2 (W + 1) u
-  let b := StreamPipeline.bitCount W n t
+  let c1 := clockFreeInputCount r (busWidth r (w + 1) s.pc t) (w + 1 + 1) t
+  let c2 := clockFreeInputCount 40 (busWidth 40 (w + 1) 0 (writerTicks (w + 1) n t))
+    (w + 1 + 1) (writerTicks (w + 1) n t)
+  let b := StreamPipeline.bitCount (w + 1) n t
   let e : Fin (c1 + c2 + b) ≃ (augmentedExteriorSpec w n t s).FreeInput :=
     augmentedFreeInputEquiv w n t s ht
-  rcases idx with ⟨v, hv⟩
-  change (e ⟨v, hv⟩).val.val = augFreeInputAt r W n t s.pc v
-  dsimp only [e, augmentedFreeInputEquiv, augFreeInputAt]
-  simp only [Equiv.trans_apply, Equiv.subtypeEquivRight_apply_coe]
-  split_ifs with h1 h2
-  · rw [show (⟨v, hv⟩ : Fin (c1 + c2 + b)) = Fin.castAdd b (Fin.castAdd c2 ⟨v, h1⟩) from
-        Fin.ext rfl, finSumFinEquiv_symm_apply_castAdd]
-    dsimp only [W, k1, u, k2, c1, c2]
-    simp only [Equiv.sumCongr_apply, Sum.map_inl, Equiv.trans_apply, Equiv.coe_fn_mk,
-      finSumFinEquiv_symm_apply_castAdd, Fin.val_castAdd, clockFreeInputEquiv]
-  · rw [show (⟨v, hv⟩ : Fin (c1 + c2 + b)) = Fin.castAdd b (Fin.natAdd c1 ⟨v - c1, by
-          dsimp only [W, k1, u, k2, c1, c2] at h1 h2 ⊢
-          omega⟩) from
-        Fin.ext (by
-          dsimp only [Fin.val_castAdd, Fin.val_natAdd, W, k1, u, k2, c1, c2] at h1 ⊢
-          omega),
-      finSumFinEquiv_symm_apply_castAdd]
-    dsimp only [W, k1, u, k2, c1, c2]
-    simp only [Equiv.sumCongr_apply, Sum.map_inl, Sum.map_inr, Equiv.trans_apply, Equiv.coe_fn_mk,
-      finSumFinEquiv_symm_apply_natAdd, Fin.val_castAdd, Fin.val_natAdd, clockFreeInputEquiv]
-  · rw [show (⟨v, hv⟩ : Fin (c1 + c2 + b)) = Fin.natAdd (c1 + c2) ⟨v - (c1 + c2),
-          Nat.sub_lt_left_of_lt_add (Nat.le_of_not_lt h2) hv⟩ from
-        Fin.ext (Nat.add_sub_of_le (Nat.le_of_not_lt h2)).symm,
-      finSumFinEquiv_symm_apply_natAdd]
-    simp only [Equiv.sumCongr_apply, Sum.map_inr, Equiv.coe_fn_mk, Fin.val_natAdd]
-    rfl
+  change (e idx).val.val = augFreeInputAt r (w + 1) n t s.pc idx.val
+  refine Fin.addCases (Fin.addCases (fun pos => ?_) (fun pos => ?_)) (fun pos => ?_)
+    (idx : Fin (c1 + c2 + b))
+  all_goals
+    have := pos.isLt
+    dsimp only [e, augmentedFreeInputEquiv, augFreeInputAt, c1, c2, b]
+    simp only [Equiv.trans_apply, Equiv.subtypeEquivRight_apply_coe, Equiv.sumCongr_apply,
+      finSumFinEquiv_symm_apply_castAdd, finSumFinEquiv_symm_apply_natAdd,
+      Sum.map_inl, Sum.map_inr, Equiv.coe_fn_mk, Fin.val_castAdd, Fin.val_natAdd,
+      clockFreeInputEquiv]
+    split_ifs <;> first | rfl | omega | simp only [Nat.add_sub_cancel_left]
 
 /-- Computable bijection from `Fin (augFreeOutputCount ...)` to the free outputs of the augmented
 exterior spec. -/
@@ -599,24 +577,6 @@ private theorem getElem?_doubled (xs : List Bool) (i : ℕ) :
     rcases Nat.mod_two_eq_zero_or_one i with hi | hi <;> simp [hi]
   · rw [dite_eq_right h, ite_eq_right h]
 
-private theorem getElem?_delimit_replicate (m i : ℕ) :
-    (Encoding.delimit (List.replicate m true))[i]? =
-      if i < 2 * m then some true
-      else if i = 2 * m then some false
-      else none := by
-  rw [Turing.MultiTapeTM.delimit_eq_doubled]
-  have hlen : (Turing.MultiTapeTM.doubled (List.replicate m true)).length = 2 * m := by
-    rw [length_doubled, List.length_replicate]
-  by_cases h : i < 2 * m
-  · rw [ite_eq_left h, List.getElem?_append_left (by omega), getElem?_doubled,
-      List.length_replicate, ite_eq_left (by omega)]
-    split_ifs <;> simp [show i / 2 < m by omega]
-  · rw [ite_eq_right h, List.getElem?_append_right (by omega), hlen]
-    by_cases he : i = 2 * m
-    · simp [he]
-    · rw [ite_eq_right he]
-      exact List.getElem?_eq_none (by simp only [List.length_singleton]; omega)
-
 private theorem length_delimit_replicate (m : ℕ) :
     (Encoding.delimit (List.replicate m true)).length = 2 * m + 1 := by
   rw [Encoding.length_delimit, List.length_replicate]
@@ -648,9 +608,16 @@ def chunkInputPrefixBit (n j : ℕ) : Bool :=
 private theorem getElem?_delimit_replicate_getD (m i : ℕ) :
     (Encoding.delimit (List.replicate m true))[i]?.getD false =
       if i < 2 * m + 1 then decide (i + 1 < 2 * m + 1) else false := by
-  rw [getElem?_delimit_replicate]
-  split_ifs <;> simp_all
-  omega
+  rw [Turing.MultiTapeTM.delimit_eq_doubled, getElem?_append_getD, length_doubled,
+    List.length_replicate, getElem?_doubled, List.length_replicate]
+  by_cases h : i < 2 * m
+  · simp only [h, ↓reduceIte, show i / 2 < m by omega, List.getElem?_replicate, ite_self,
+      Option.getD_some, show i < 2 * m + 1 by omega, show i + 1 < 2 * m + 1 by omega,
+      decide_true]
+  · rw [ite_eq_right h, show ([false][i - 2 * m]?).getD false = false by cases i - 2 * m <;> rfl]
+    split_ifs
+    · exact (decide_eq_false (by omega)).symm
+    · rfl
 
 theorem chunkInputPrefixBit_eq (n j : ℕ) :
     chunkInputPrefixBit n j = (eChunkInput (processorChunkInput n []))[j]?.getD false := by

@@ -227,15 +227,6 @@ private def sEvalValOk (B : ℕ) : ℕ ⊕ Bool → Prop
   | .inl p => p.size ≤ B
   | .inr _ => True
 
-private theorem length_eSEvalCmd_le {P B : ℕ} {c : SEvalCmd} (hc : sEvalCmdOk P B c) :
-    (eSEvalCmd c).length ≤ 2 * P + B + 4 := by
-  cases c <;>
-    enc_len [sEvalCmdOk, eSEvalCmd_apply, eSEvalCmd_toSum, length_encNat_eq_size] at hc ⊢
-
-private theorem length_encSum_evalVal_le {B : ℕ} {v : ℕ ⊕ Bool} (hv : sEvalValOk B v) :
-    (encSum encNat encBool v).length ≤ B + 2 := by
-  cases v <;> enc_len [sEvalValOk, length_encNat_eq_size] at hv ⊢
-
 local macro "push_cmds " cs:term " : " p:term " by " t:tacticSeq : tactic =>
   `(tactic| (
     refine StackBounds.pushCmds (cmds := $cs) (by assumption) (by simp) (by assumption) ?_
@@ -340,14 +331,6 @@ private theorem sEvalStep_ok (toks : List SubstTok) {C V P B : ℕ}
       exact ⟨by omega, by omega, ⟨⟨by omega, hvs'.1⟩, hrest⟩, hvs'.2⟩
     · exact pop
 
-private theorem sEvalStep_polyTime :
-    ComputableInPolyTime
-      (fun q : List SubstTok × (List SEvalCmd × List (ℕ ⊕ Bool)) => sEvalStep q.1 q.2)
-      (encProd (encList eSubstTok) (encProd (encList eSEvalCmd) (encList (encSum encNat encBool))))
-      (encProd (encList eSEvalCmd) (encList (encSum encNat encBool))) := by
-  unfold sEvalStep
-  subst_step_poly eSEvalCmd_elim_polyTime
-
 -- Substitution steps may invoke the nested wire machine.
 private theorem substCost_bound (overhead : ℕ) :
     PolyBounded id (fun L => 3 * L * (L + overhead) + 6) := by
@@ -360,10 +343,15 @@ abbrev encSubstRunPar : (List SubstTok × ℕ) × ℕ ↪ List Bool :=
 theorem sEvalRun_polyTime :
     ComputableInPolyTime (fun q : (List SubstTok × ℕ) × ℕ => sEvalRun q.1.1 q.1.2 q.2)
       encSubstRunPar (encSum encNat encBool) := by
-  exact stackRun_polyTime eSubstTok eSEvalCmd (encSum encNat encBool) (.inr false) SEvalCmd.eval
+  refine stackRun_polyTime eSubstTok eSEvalCmd (encSum encNat encBool) (.inr false) SEvalCmd.eval
     sEvalStep sEvalCmdOk sEvalValOk 1 4 4 _ (substCost_bound 4) (fun _ _ => ⟨le_rfl, le_rfl⟩)
-    length_eSEvalCmd_le length_encSum_evalVal_le sEvalStep_ok
-    (eSEvalCmd_eval_polyTime (fst _ _) (snd _ _)) sEvalStep_polyTime
+    (fun {P B c} hc => by
+      cases c <;>
+        enc_len [sEvalCmdOk, eSEvalCmd_apply, eSEvalCmd_toSum, length_encNat_eq_size] at hc ⊢)
+    (fun {B v} hv => by cases v <;> enc_len [sEvalValOk, length_encNat_eq_size] at hv ⊢)
+    sEvalStep_ok (eSEvalCmd_eval_polyTime (fst _ _) (snd _ _)) ?_
+  unfold sEvalStep
+  subst_step_poly eSEvalCmd_elim_polyTime
 
 private theorem sEvalStep_run (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
     (hsub : ∀ k < (substToFlat s).length, toks[pos + k]? = (substToFlat s)[k]?)
@@ -475,12 +463,6 @@ private def sRangeCmdOk (P B : ℕ) : SRangeCmd → Prop
   | .apply pos => pos ≤ P
   | .maxOp => True
 
-private theorem length_eSRangeCmd_le {P B : ℕ} {c : SRangeCmd} (hc : sRangeCmdOk P B c) :
-    (eSRangeCmd c).length ≤ 2 * P + B + 4 := by
-  cases c <;>
-    enc_len [sRangeCmdOk, eSRangeCmd_apply, eSRangeCmd_toSum, encUnit_apply,
-      length_encNat_eq_size] at hc ⊢
-
 private theorem sRangeStep_ok (toks : List SubstTok) {C V P B : ℕ}
     {st : List SRangeCmd × List ℕ}
     (h : StackBounds C V (sRangeCmdOk P B) (fun v => v.size ≤ B) st) :
@@ -533,21 +515,20 @@ theorem sRangeRun_size_le (toks : List SubstTok) (pos n : ℕ) :
   StackBounds.headD_size_le sRangeCmdOk (sRangeStep toks) 2 _ _
     (show sRangeCmdOk pos n.size (.eval pos n) from ⟨le_rfl, le_rfl⟩) (sRangeStep_ok toks) _
 
-private theorem sRangeStep_polyTime :
-    ComputableInPolyTime (fun q : List SubstTok × (List SRangeCmd × List ℕ) => sRangeStep q.1 q.2)
-      (encProd (encList eSubstTok) (encProd (encList eSRangeCmd) (encList encNat)))
-      (encProd (encList eSRangeCmd) (encList encNat)) := by
-  unfold sRangeStep
-  subst_step_poly eSRangeCmd_elim_polyTime
-
 theorem sRangeRun_polyTime :
     ComputableInPolyTime (fun q : (List SubstTok × ℕ) × ℕ => sRangeRun q.1.1 q.1.2 q.2)
       encSubstRunPar encNat := by
-  exact stackRun_polyTime eSubstTok eSRangeCmd encNat 0 SRangeCmd.eval sRangeStep sRangeCmdOk
+  refine stackRun_polyTime eSubstTok eSRangeCmd encNat 0 SRangeCmd.eval sRangeStep sRangeCmdOk
     (fun B v => v.size ≤ B) 2 4 4 _ (substCost_bound 6)
-    (fun _ _ => ⟨le_rfl, le_rfl⟩) length_eSRangeCmd_le
+    (fun _ _ => ⟨le_rfl, le_rfl⟩)
+    (fun {P B c} hc => by
+      cases c <;>
+        enc_len [sRangeCmdOk, eSRangeCmd_apply, eSRangeCmd_toSum, encUnit_apply,
+          length_encNat_eq_size] at hc ⊢)
     (by intros; rw [length_encNat_eq_size]; omega) sRangeStep_ok
-    (eSRangeCmd_eval_polyTime (fst _ _) (snd _ _)) sRangeStep_polyTime
+    (eSRangeCmd_eval_polyTime (fst _ _) (snd _ _)) ?_
+  unfold sRangeStep
+  subst_step_poly eSRangeCmd_elim_polyTime
 
 @[local fun_prop]
 private theorem sRangeRun_polyTime' {γ : Type} {encIn : γ ↪ List Bool}
@@ -655,12 +636,6 @@ private def sConstCmdOk (L P B : ℕ) : SConstCmd → Prop
   | .shift c => c.size ≤ L
   | .union => True
 
-private theorem length_eSConstCmd_le {L P B : ℕ} {c : SConstCmd} (hc : sConstCmdOk L P B c) :
-    (eSConstCmd c).length ≤ 2 * P + B + L + 4 := by
-  cases c <;>
-    enc_len [sConstCmdOk, eSConstCmd_apply, eSConstCmd_toSum, encUnit_apply,
-      length_encNat_eq_size] at hc ⊢
-
 private theorem sConstStep_ok (par : List SubstTok × Bool) {C V P B : ℕ}
     {st : List SConstCmd × List (ℕ × ℕ)}
     (h : StackBounds C V (sConstCmdOk ((encList eSubstTok par.1).length + 4) P B)
@@ -701,15 +676,6 @@ private theorem sConstStep_ok (par : List SubstTok × Bool) {C V P B : ℕ}
   | shift c => interval_shift sConstStep par, sConstCmdOk, c, rest, hcmd, hC, hV, hrest, hvs, hvs'
   | union => interval_union sConstStep par, rest, hC, hV, hrest, hvs, hvs'
 
-private theorem sConstStep_polyTime :
-    ComputableInPolyTime
-      (fun q : (List SubstTok × Bool) × (List SConstCmd × List (ℕ × ℕ)) => sConstStep q.1 q.2)
-      (encProd (encProd (encList eSubstTok) encBool)
-        (encProd (encList eSConstCmd) (encList (encProd encNat encNat))))
-      (encProd (encList eSConstCmd) (encList (encProd encNat encNat))) := by
-  unfold sConstStep
-  subst_step_poly eSConstCmd_elim_polyTime
-
 theorem sConstRun_polyTime :
     ComputableInPolyTime
       (fun q : ((List SubstTok × Bool) × ℕ) × ℕ => sConstRun q.1.1.1 q.1.1.2 q.1.2 q.2)
@@ -722,13 +688,17 @@ theorem sConstRun_polyTime :
   have htoks := fst' hpar
   have hsteps := unary_mul.comp ((const 4).prod ((length_list eSubstTok).comp htoks))
   have hL := htoks.polyBounded_length.add (.const 4)
-  refine boundedStackRun_polyTime sConstStep hpar hsteps (eSConstCmd_eval_polyTime hpos hm)
-    sConstStep_polyTime (fun q => sConstCmdOk ((encList eSubstTok q.1.1.1).length + 4))
+  refine boundedStackRun_polyTime sConstStep hpar hsteps (eSConstCmd_eval_polyTime hpos hm) ?_
+    (fun q => sConstCmdOk ((encList eSubstTok q.1.1.1).length + 4))
     (fun B v => v.1.size ≤ B ∧ v.2.size ≤ B) (0, 0) 3 1
     hpos.polyBounded (polyBounded_natSize hm) hL (hL.add (.const 1)) (hL.add (.const 4))
     (fun _ => ⟨le_rfl, le_rfl⟩) ?_ intervalValueLength (fun q => sConstStep_ok q.1.1)
-  intro _ P B c hc
-  simpa only [one_mul, Nat.add_assoc] using length_eSConstCmd_le hc
+  · unfold sConstStep
+    subst_step_poly eSConstCmd_elim_polyTime
+  · intro _ P B c hc
+    cases c <;>
+      enc_len [sConstCmdOk, eSConstCmd_apply, eSConstCmd_toSum, encUnit_apply,
+        length_encNat_eq_size] at hc ⊢
 
 private theorem sConstStep_run (toks : List SubstTok) (b : Bool) (pos : ℕ) (s : SubstExpr)
     (hsub : ∀ k < (substToFlat s).length, toks[pos + k]? = (substToFlat s)[k]?)
@@ -844,12 +814,6 @@ private def sImgCmdOk (L P B : ℕ) : SImgCmd → Prop
   | .union => True
   | .bindLeft pos m => pos ≤ P ∧ m.size ≤ B
 
-private theorem length_eSImgCmd_le {L P B : ℕ} {c : SImgCmd} (hc : sImgCmdOk L P B c) :
-    (eSImgCmd c).length ≤ 2 * P + 7 * B + L + 8 := by
-  cases c <;>
-    enc_len [sImgCmdOk, eSImgCmd_apply, eSImgCmd_toSum, encUnit_apply,
-      length_encNat_eq_size] at hc ⊢
-
 private theorem sImgStep_ok (toks : List SubstTok) {C V P B : ℕ}
     {st : List SImgCmd × List (ℕ × ℕ)}
     (h : StackBounds C V (sImgCmdOk ((encList eSubstTok toks).length + 4) P B)
@@ -909,14 +873,6 @@ private theorem sImgStep_ok (toks : List SubstTok) {C V P B : ℕ}
         simp only [sImgCmdOk]
         exact ⟨by omega, by omega, by omega, by omega⟩
 
-private theorem sImgStep_polyTime :
-    ComputableInPolyTime
-      (fun q : List SubstTok × (List SImgCmd × List (ℕ × ℕ)) => sImgStep q.1 q.2)
-      (encProd (encList eSubstTok) (encProd (encList eSImgCmd) (encList (encProd encNat encNat))))
-      (encProd (encList eSImgCmd) (encList (encProd encNat encNat))) := by
-  unfold sImgStep
-  subst_step_poly eSImgCmd_elim_polyTime
-
 theorem sImgRun_polyTime :
     ComputableInPolyTime
       (fun q : ((List SubstTok × ℕ) × ℕ) × (ℕ × ℕ) =>
@@ -929,13 +885,17 @@ theorem sImgRun_polyTime :
   have hsteps := unary_mul.comp ((const 4).prod ((length_list eSubstTok).comp htoks))
   have hL := htoks.polyBounded_length.add (.const 4)
   have hB := ((polyBounded_natSize hm).add (polyBounded_natSize hlo)).add (polyBounded_natSize hhi)
-  refine boundedStackRun_polyTime sImgStep htoks hsteps (eSImgCmd_eval_polyTime hpos hm hlo hhi)
-    sImgStep_polyTime (fun q => sImgCmdOk ((encList eSubstTok q.1.1.1).length + 4))
+  refine boundedStackRun_polyTime sImgStep htoks hsteps (eSImgCmd_eval_polyTime hpos hm hlo hhi) ?_
+    (fun q => sImgCmdOk ((encList eSubstTok q.1.1.1).length + 4))
     (fun B v => v.1.size ≤ B ∧ v.2.size ≤ B) (0, 0) 3 7
     hpos.polyBounded hB hL (by growth_poly) (hL.add (.const 8))
-    (fun _ => by simp only [sImgCmdOk]; omega)
-    (fun _ _ _ _ hc => by simpa only [Nat.add_assoc] using length_eSImgCmd_le hc)
-    intervalValueLength (fun q => sImgStep_ok q.1.1.1)
+    (fun _ => by simp only [sImgCmdOk]; omega) ?_ intervalValueLength (fun q => sImgStep_ok q.1.1.1)
+  · unfold sImgStep
+    subst_step_poly eSImgCmd_elim_polyTime
+  · intro _ _ _ c hc
+    cases c <;>
+      enc_len [sImgCmdOk, eSImgCmd_apply, eSImgCmd_toSum, encUnit_apply,
+        length_encNat_eq_size] at hc ⊢
 
 private theorem sImgStep_run (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
     (hsub : ∀ k < (substToFlat s).length, toks[pos + k]? = (substToFlat s)[k]?)
@@ -1134,13 +1094,6 @@ private def sCandCmdOk (L P By Bn : ℕ) : SCandCmd → Prop
   | .append => True
   | .flatMap pos n => pos ≤ P ∧ n.size ≤ Bn
 
-private theorem length_eSCandCmd_le {L P By Bn : ℕ} {c : SCandCmd}
-    (hc : sCandCmdOk L P By Bn c) :
-    (eSCandCmd c).length ≤ 2 * P + 2 * By + Bn + L + 8 := by
-  cases c <;>
-    enc_len [sCandCmdOk, eSCandCmd_apply, eSCandCmd_toSum, encUnit_apply,
-      length_encNat_eq_size] at hc ⊢
-
 private theorem sCandStep_ok (toks : List SubstTok) (cap : ℕ) {C V P By Bn : ℕ}
     {st : List SCandCmd × List (List ℕ)}
     (h : StackBounds C V (sCandCmdOk ((encList eSubstTok toks).length + 6) P By Bn)
@@ -1230,16 +1183,6 @@ private theorem sCandStep_ok (toks : List SubstTok) (cap : ℕ) {C V P By Bn : �
         · exact ⟨by omega, by omega, by omega⟩
         · trivial
 
-private theorem sCandStep_polyTime :
-    ComputableInPolyTime
-      (fun q : (List SubstTok × ℕ) × (List SCandCmd × List (List ℕ)) =>
-        sCandStep q.1.1 q.1.2 q.2)
-      (encProd (encProd (encList eSubstTok) encUnary)
-        (encProd (encList eSCandCmd) (encList (encList encNat))))
-      (encProd (encList eSCandCmd) (encList (encList encNat))) := by
-  unfold sCandStep
-  subst_step_poly eSCandCmd_elim_polyTime
-
 theorem sCandRun_polyTime :
     ComputableInPolyTime
       (fun q : ((List SubstTok × ℕ) × ℕ) × (ℕ × ℕ) =>
@@ -1256,13 +1199,17 @@ theorem sCandRun_polyTime :
   have hL := htoks.polyBounded_length.add (.const 6)
   have hK := hcap.polyBounded
   refine (candidateStack_spec (fun p : List SubstTok × ℕ => sCandStep p.1 p.2)
-    hpar hsteps (eSCandCmd_cands_polyTime hpos hy hn) sCandStep_polyTime
+    hpar hsteps (eSCandCmd_cands_polyTime hpos hy hn) ?_
     (fun q => sCandCmdOk ((encList eSubstTok q.1.1.1).length + 6))
     hpos.polyBounded (polyBounded_natSize hy) (polyBounded_natSize hn) hK hL
     (by growth_poly) (by growth_poly) (by growth_poly) (hL.add (.const 8))
-    (fun _ => ⟨le_rfl, le_rfl, le_rfl⟩)
-    (fun _ _ _ _ _ hc => by simpa only [Nat.add_assoc] using length_eSCandCmd_le hc)
-    (fun q => sCandStep_ok q.1.1.1 q.1.1.2)).1
+    (fun _ => ⟨le_rfl, le_rfl, le_rfl⟩) ?_ (fun q => sCandStep_ok q.1.1.1 q.1.1.2)).1
+  · unfold sCandStep
+    subst_step_poly eSCandCmd_elim_polyTime
+  · intro _ _ _ _ c hc
+    cases c <;>
+      enc_len [sCandCmdOk, eSCandCmd_apply, eSCandCmd_toSum, encUnit_apply,
+        length_encNat_eq_size] at hc ⊢
 
 private theorem sCandStep_run (toks : List SubstTok) (cap pos : ℕ) (s : SubstExpr)
     (hs : s.Nondeg) (hcap : substFanoutPos s ≤ cap)
