@@ -894,6 +894,15 @@ private theorem code_selectBit_props {n : ℕ} (left right : Fin n) :
   rw [hcode]
   refine ⟨rfl, rfl, ?_, ?_⟩ <;> simp [argWires]
 
+private theorem switch_code_eq (r : ℕ) :
+    (compareSwapCircuit.switch r).code = Circuit.appendCodes (2 + (r + r))
+      ((List.range (r + r)).map fun j =>
+        if h : j < r + r then (compareSwapCircuit.selectBit ⟨j, h⟩
+          (compareSwapCircuit.swapInput r ⟨j, h⟩)).toCircuit.code else ([], [])) := by
+  simp only [compareSwapCircuit.switch, Circuit.code_pi]
+  congr 1; apply List.ext_getElem (by simp); intro i _ hi
+  simp only [List.length_map, List.length_range] at hi; simp [hi]
+
 private theorem switch_outputs_eq (r : ℕ) :
     (compareSwapCircuit.switch r).code.2 =
       (List.range (r + r)).map fun j => 2 + (r + r) + 3 * j + 2 := by
@@ -914,13 +923,7 @@ private theorem switch_outputs_eq (r : ℕ) :
         Circuit.shiftCodeWire]
       rw [ite_eq_right (by omega)]
       exact ⟨by omega, by congr 2; omega⟩
-  rw [show (compareSwapCircuit.switch r).code = Circuit.appendCodes (2 + (r + r))
-      ((List.range (r + r)).map fun j =>
-        if h : j < r + r then (compareSwapCircuit.selectBit ⟨j, h⟩
-          (compareSwapCircuit.swapInput r ⟨j, h⟩)).toCircuit.code else ([], [])) by
-    simp only [compareSwapCircuit.switch, Circuit.code_pi]
-    congr 1; apply List.ext_getElem (by simp); intro i _ hi
-    simp only [List.length_map, List.length_range] at hi; simp [hi]]
+  rw [switch_code_eq]
   exact (haux (r + r) _ fun j hj => by
     rw [dite_eq_left hj]; exact ⟨(code_selectBit_props ⟨j, hj⟩ _).1,
       (code_selectBit_props ⟨j, hj⟩ _).2.1⟩).2
@@ -938,26 +941,11 @@ theorem switch_outputs_nodup (r : ℕ) : (compareSwapCircuit.switch r).code.2.No
 
 private theorem switch_reads_data (r : ℕ) {u : ℕ} (hu : u < r + r) :
     (2 + u) ∈ argWires (compareSwapCircuit.switch r).code := by
-  have hmem : ∀ (n : ℕ) (cs : List RawCode) (i : ℕ) (hi : i < cs.length) {v : ℕ},
-      v < n → v ∈ argWires cs[i] → v ∈ argWires (Circuit.appendCodes n cs) := by
-    intro n cs
-    induction cs using List.reverseRecOn with
-    | nil => intro _ hi; simp at hi
-    | append_singleton cs c ih =>
-      intro i hi v hvn hv
-      rw [Circuit.appendCodes_append_singleton, argWires_appendCode, List.mem_append, List.mem_map]
-      by_cases hlt : i < cs.length
-      · rw [List.getElem_append_left hlt] at hv; exact Or.inl (ih i hlt hvn hv)
-      · obtain rfl : i = cs.length := by simp at hi; omega
-        rw [List.getElem_append_right le_rfl] at hv
-        simp only [Nat.sub_self, List.getElem_singleton] at hv
-        exact Or.inr ⟨v, hv, by simp [Circuit.shiftCodeWire, hvn]⟩
-  rw [show (compareSwapCircuit.switch r).code = Circuit.appendCodes (2 + (r + r))
-      (List.ofFn fun j : Fin (r + r) =>
-        (compareSwapCircuit.selectBit j (compareSwapCircuit.swapInput r j)).toCircuit.code) by
-    simp [compareSwapCircuit.switch, Circuit.code_pi]]
-  refine hmem (2 + (r + r)) _ u (by simpa using hu) (by omega) ?_
-  rw [List.getElem_ofFn]; exact (code_selectBit_props ⟨u, hu⟩ _).2.2.1
+  rw [switch_code_eq, argWires_appendCodes, List.mem_flatMap]
+  refine ⟨u, List.mem_range.2 hu, List.mem_map.2 ⟨2 + u, ?_, ?_⟩⟩
+  · simp only [dite_eq_left hu]
+    exact (code_selectBit_props ⟨u, hu⟩ _).2.2.1
+  · simp [Circuit.shiftCodeWire, show 2 + u < 2 + (r + r) by omega]
 
 private theorem gate_toCircuit_output_ge {n : ℕ} (op : signature.Op)
     (args : Fin (signature.Arity op) → Formula signature n) :
@@ -1884,16 +1872,14 @@ private theorem peel_sort_chain {D : AugDag} (hD : D.ChildrenEarlier)
     (chain : before.buildChain ((n + n) * r) (stz + stz) mt' (n + n) (n + n) r hs m' =
       (finish, sN))
     (hIn : finish.InDag D) : SortPeel D K n r sT sF sN := by
-  have hHIn : (start.buildHalves stz stz n r sT sF).1.InDag D := by rw [halves]; exact halvesIn
-  have hCIn : (before.buildChain ((n + n) * r) (stz + stz) mt' (n + n) (n + n) r hs m').1.InDag D :=
-    by rw [chain]; exact hIn
-  dsimp only [DagState.buildHalves] at halves hHIn
-  peel_pushes hHIn => [hparx, hwHx, hhsx]
-  rw [show (start.push _ |>.1.push _ |>.1.push _).2 = hs from congrArg Prod.snd halves] at hhsx
-  dsimp only [DagState.buildChain] at chain hCIn
-  peel_pushes hCIn => [_h1x, _h2x, hinx, _h4x, hNx]
-  rw [show (before.push _ |>.1.push _ |>.1.push _ |>.1.push _ |>.1.push _).2 = sN from
-    congrArg Prod.snd chain] at hNx
+  obtain ⟨rfl, hhs⟩ := Prod.ext_iff.mp halves
+  obtain ⟨rfl, hsN⟩ := Prod.ext_iff.mp chain
+  dsimp only [DagState.buildHalves] at halvesIn hhs
+  peel_pushes halvesIn => [hparx, hwHx, hhsx]
+  rw [hhs] at hhsx
+  dsimp only [DagState.buildChain] at hIn hsN
+  peel_pushes hIn => [_h1x, _h2x, hinx, _h4x, hNx]
+  rw [hsN] at hNx
   have hAGpar := allGates_parallel hD hparx hAGsT hAGsF
   have hAGhs := allGates_comp_right hD hhsx hAGpar
   have hApar := cacheArity_parallel hD hK hparx
