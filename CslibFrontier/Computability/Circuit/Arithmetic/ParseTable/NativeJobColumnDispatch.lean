@@ -221,8 +221,6 @@ theorem native_job_column_count {reserved clock U cap : ℕ}
   obtain ⟨hTime, hVerdict, hZero, hRegs, hPrepared⟩ := hState raw
   let left := (state raw).2
   let y := (state raw).1
-  have hLeft : left ≤ PackedWords.ticks w (words h) +
-      NativeColumnGuessCopy.ticks h (NativeColumnGuessCopy.layout D h src base dest) := hTime
   by_cases good : RawValid b H L raw
   · have hOne : y.regs (accept q) = 1 := by
       simpa only [y, good, decide_true, Bool.toNat_true] using hVerdict

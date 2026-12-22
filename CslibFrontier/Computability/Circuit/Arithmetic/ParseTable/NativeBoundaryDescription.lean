@@ -182,7 +182,6 @@ theorem exec {wordSize reserved : ℕ} (D : Stored r w) (param : ι ≃ Fin h)
     ∃ y, ExecWithin wordSize code (initial P mem) y (ticks P) ∧
       y.Bounded wordSize ∧ Prepared D param target i m P mem y.mem := by
   intro P
-  have ha : D.serialize.length + (h + 2) + h ≤ reserved := valid.active_le
   have h1 : Fits wordSize 1 := valid.end_fits.of_le (by
     change 1 ≤ dest + reserved
     omega)

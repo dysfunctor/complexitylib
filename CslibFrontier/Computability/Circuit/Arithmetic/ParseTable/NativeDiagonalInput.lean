@@ -87,7 +87,6 @@ theorem contiguousAdvice_memory (v start : ℕ) (input : List ℕ)
     · rw [ite_eq_left hs, List.getElem?_eq_none (Nat.le_of_not_gt hj)]
       exact Function.extend_apply' _ _ _ (by
         rintro ⟨j, hj'⟩
-        have hval := j.isLt
         dsimp only [address] at hj'
         omega)
   · rw [ite_eq_right hs]

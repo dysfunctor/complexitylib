@@ -62,7 +62,6 @@ private theorem word_stride_le {T : BlockTables K D} (v : T.Valid) (r rB n : ℕ
   · rename_i h
     dsimp only [addAffine, scaleAffine]
     have hpos : 0 < beforeRefresh T.degrees n * 2 ^ rB * (2 ^ T.port * Fintype.card D) := by
-      have hi := i.isLt.trans_eq hc
       omega
     rw [hc]
     exact (Nat.mul_le_mul_right _ (stride_le r (Nat.pos_of_mul_pos_right hpos))).trans

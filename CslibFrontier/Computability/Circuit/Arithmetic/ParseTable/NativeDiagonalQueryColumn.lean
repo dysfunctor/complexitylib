@@ -218,7 +218,6 @@ theorem diagonal_column_queries (P_loc : Desc) {C e budget hdrBound c_loc d_loc 
         (hAdmRun.choose_spec.2.unique hRun3'.choose_spec.2).1
       change ∀ q < L.widthBase, y3.mem q = memAB q at hY3AgreeW
       obtain ⟨idx, hidx⟩ := Option.isSome_iff_exists.mp hAd.1
-      let lamFin := planLayoutFin T P.v X.hhigh X.template.width idx
       have hY3AgreeCA := hAgreeCA hY3AgreeW
       obtain ⟨hAdvMemY3, hMBaseY3⟩ := hsource _ hY3AgreeCA
       have hClaimsMemY3 : ∀ q : Fin (ScalarIndex.size K * L.J),

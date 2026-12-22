@@ -124,7 +124,6 @@ private theorem prefix_registers_le {h low t r k w : ℕ} (v : Position h)
     simpa only [Nat.one_mul] using Nat.add_le_add_left (Nat.mul_le_mul_right D this) inputBase
   have hRaw : plen + 1 + (w + 1) + w ≤ W := by
     dsimp only [plen, W, Clock.tickWidth, EventOutput.outputWidth, EventOutput.probeWidth]; omega
-  have hDepth : w + 1 + d ≤ W := by dsimp only [d, W, Clock.memoryWidth]; omega
   have hBlank : E.blank ≤ E.suffix := by
     dsimp only [E, BucketEvents.physical, BucketEvents.Layout.blank, BucketEvents.Layout.suffix]
     omega

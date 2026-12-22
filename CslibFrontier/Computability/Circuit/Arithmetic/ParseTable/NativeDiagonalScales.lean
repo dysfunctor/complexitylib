@@ -64,7 +64,7 @@ theorem exists_diagonal_scales
           DiagonalScale T iDec tDec perDec C_adm e_adm rV hdrBound c_loc d_loc n R sz wc
             clock clockC m r k Rc (pad M) (budget M) ∧
           DiagonalExpands v eD r k m wc clockC Rc := by
-  obtain ⟨C_en, hCen, hexp⟩ := exists_diagonal_expansion T v eD
+  obtain ⟨C_en, -, hexp⟩ := exists_diagonal_expansion T v eD
   let ε : ℝ := 1 / ((d_loc + 1 : ℕ) : ℝ)
   have hε : 0 < ε := by dsimp only [ε]; positivity
   obtain ⟨C_T, divSched, hDiv, η_room, hη_room, hRoomSched⟩ :=
@@ -132,7 +132,6 @@ theorem exists_diagonal_scales
   let h := Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.laneBits (2 * U) low
   let kBus := RowAdjacency.busWidth 115 wc 0 U
   let W0 := inputPortSize h low 115 kBus wc
-  let qDir := Nat.clog 2 (T.fieldGrowth ^ depth * (W0 + 1) + 1)
   let digits := m.log2
   let Rc := ⌈(((h * 2 ^ h : ℕ) : ℝ) * ((T.degree : ℝ) * W0 + C_en)) / (2 : ℝ) ^ depth⌉₊
   obtain ⟨hmTh, hDepthPos, hh2, hDeg2, hSuf, hSav, hProf, jobs, records⟩ := by

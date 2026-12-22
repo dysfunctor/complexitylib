@@ -285,7 +285,7 @@ private theorem lin_advance {K : Type} (Sgrid : ShrinkGrid K) (j next : ℕ)
     {c : α → Cursor} {n tail : α → ℕ}
     (hc : LinCursor B S c) (hn : PolyBounded S n) (ht : LinDim B S tail) :
     LinCursor B S (fun x => advance Sgrid (c x) (n x) j next (tail x)) := by
-  obtain ⟨_, base, width, guesses, bound⟩ := hc
+  obtain ⟨_, base, _, guesses, bound⟩ := hc
   obtain ⟨motifs, _, _, count, _, widths, routes⟩ := lin_arena j (2 ^ next) hn
     (lin_shrinkBits next ht) base
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, widths, ?_, ?_⟩
@@ -760,8 +760,6 @@ private theorem frameBounds_linBig {K D : Type} [Fintype D] (T : BlockTables K D
     hfront.of_le fun q => Capacity.arenaEnd_le_frontier T q.x
   have hWorkRoute : LinBig B S (fun q => (q.x.work T).arrays.routes.route) :=
     hfront.of_le fun _ => Nat.le_add_right ..
-  have hArR := hArenaEnd.of_le fun _ => Nat.le_add_right ..
-  have hArC := hArenaEnd.of_le fun _ => Nat.le_add_left ..
   change LinBig B S (fun q => Capacity.largest (frameBounds T i t q.x))
   dsimp only [frameBounds, Capacity.stage, scanBounds, middleBound, NativeShape.wordEnvelope,
     List.sum_cons, List.sum_nil, sq, refreshDemands, refreshCopies, refreshArrays]
