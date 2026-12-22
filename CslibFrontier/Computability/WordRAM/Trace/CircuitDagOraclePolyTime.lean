@@ -152,7 +152,6 @@ private theorem balOutPreList_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun x => balOutPreList (D x) (K x) (outSteps x) (cap x) (f x) (balNode x) (bf x)
         (lo x) (len x) (target x) (oLen x) (off x))
       encIn (encList encNat) := by
-  unfold balOutPreList
   refine mapWithInput (filterWithInput (range_binary.comp (binary_min_unary' hcap hoLen)) ?_)
     (binary_add' (hoff.comp (fst encIn encNat)) (snd encIn encNat))
   poly_fields ⟨hp, ho⟩ from encProd encIn encNat
@@ -1027,10 +1026,6 @@ private theorem dagPropagatePrev_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     | apply option_cases_polyTime
     | apply ite_decide
     | apply option_some_polyTime
-    | apply binary_lt'
-    | apply binary_eq'
-    | apply binary_add'
-    | apply binary_mul'
     | polytime)
 
 @[local fun_prop]
@@ -2170,8 +2165,6 @@ theorem pairWordsBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   unfold pairWordsBounded ePairWords4
   unfold_matches
   repeat' (first
-    | apply argDesc_polyTime | apply gateWireBind_polyTime
-    | apply upstreamBounded_polyTime | apply outDescBounded_polyTime | apply option_some_polyTime
     | oracle_poly_core)
   all_goals polytime
 
@@ -2287,7 +2280,6 @@ theorem augSliceTerminalPort_polyTime (emit : EventOutput.Family)
       (fun x => augSliceTerminalPort emit addr sel cmp family alu (w x) (n x) (t x) p (pc x) dst
         (adviceLen x) (base x) (addrs x) (vals x) (wireCount x) (wire x))
       encIn (encOption encNat) := by
-  unfold augSliceTerminalPort
   obtain ⟨horig, hwrit⟩ :=
     augmentedClockLeaves_polyTime emit addr sel cmp family alu p dst hw hn ht hpc
   have hD := augmentedDagSlice_polyTime emit addr sel cmp family alu p dst hw hn ht hpc hadv hbase
