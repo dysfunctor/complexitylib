@@ -212,9 +212,7 @@ private theorem flatGuard_sum_cast {q : ℕ} [Fact q.Prime] {scalars : ℕ}
 
 private theorem decode_bool_words (bits : List Bool) :
     (bits.map Bool.toNat).map (fun w => decide (w ≠ 0)) = bits := by
-  induction bits with
-  | nil => rfl
-  | cons b bs ih => cases b <;> exact congrArg _ ih
+  simp [Function.comp_def]
 
 /-- **Flat `SegmentIssuer` local guard coefficient identity (`D1`)**: modulo `q`, the
 wiring-record count of `diagramWords` equals the flat `(cA, cB)` sum over admitted,
