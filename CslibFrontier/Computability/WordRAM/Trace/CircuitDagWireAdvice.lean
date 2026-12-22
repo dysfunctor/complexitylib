@@ -122,9 +122,8 @@ private theorem probeBits_blank {a w : ℕ} (b : Fin ((a + w) + 1)) :
     Probe.probeBits (a := a) (w := w) false 0 0 b = false := by
   refine Fin.cases rfl (fun b => ?_) b
   rw [Probe.probeBits, Fin.cons_succ]
-  refine Fin.addCases (fun s => ?_) (fun s => ?_) b
-  · rw [Fin.append_left, Fin.val_zero, Probe.highBits_zero]
-  · rw [Fin.append_right, Fin.val_zero, Probe.highBits_zero]
+  refine Fin.addCases (fun s => ?_) (fun s => ?_) b <;>
+    simp only [Fin.append_left, Fin.append_right, Fin.val_zero, Probe.highBits_zero]
 
 private theorem adviceRows_get_of_lt {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
     (n : ℕ) (i : Fin (Probe.adviceRows advice n).length)

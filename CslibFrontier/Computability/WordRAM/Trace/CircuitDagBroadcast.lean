@@ -160,9 +160,8 @@ theorem eval_broadcastOutputExpr (count headerWidth width : ℕ)
     Equiv.symm_apply_apply, finProdFinEquiv_apply_val]
   refine Fin.addCases (fun bit => ?_) (fun bit => ?_) b
   · simp [WireExpr.eval_cond_of_lt bit.isLt]
-  · simp only [Fin.addCases_right, Fin.val_natAdd, finProdFinEquiv_apply_val]
-    rw [WireExpr.eval_cond_add (by omega), WireExpr.eval_digits_add_mul (by omega)]
-    simp only [WireExpr.eval_affine]
+  · simp (disch := omega) only [Fin.addCases_right, Fin.val_natAdd, finProdFinEquiv_apply_val,
+      WireExpr.eval_cond_add, WireExpr.eval_digits_add_mul, WireExpr.eval_affine]
     ring
 
 /-- Wire expression for `routeValuesCircuit.answerWiring`. -/

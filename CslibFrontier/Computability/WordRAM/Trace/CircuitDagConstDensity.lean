@@ -1117,12 +1117,9 @@ private theorem layerScatter_unlayerGather (n r : ℕ) :
       (bitonicSortTraceCircuit.unlayerGather n r) := by
   intro i
   obtain ⟨⟨j, b⟩, rfl⟩ := finProdFinEquiv.surjective i
-  refine Fin.addCases (fun b => ?_) (fun b => ?_) b
-  · simp only [bitonicSortTraceCircuit.layerScatter, bitonicSortTraceCircuit.unlayerGather,
-      Equiv.symm_apply_apply, Fin.addCases_left]
-  · refine Fin.addCases (fun b => ?_) (fun b => ?_) b <;>
-      simp only [bitonicSortTraceCircuit.layerScatter, bitonicSortTraceCircuit.unlayerGather,
-        Equiv.symm_apply_apply, Fin.addCases_left, Fin.addCases_right]
+  refine Fin.addCases (fun b => ?_) (fun b => Fin.addCases (fun b => ?_) (fun b => ?_) b) b <;>
+    simp only [bitonicSortTraceCircuit.layerScatter, bitonicSortTraceCircuit.unlayerGather,
+      Equiv.symm_apply_apply, Fin.addCases_left, Fin.addCases_right]
 
 /-- Scattering is injective on its declared outputs since gathering is its inverse. -/
 theorem scatterExpr_inj (n r : ℕ) :
