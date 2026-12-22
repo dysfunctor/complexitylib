@@ -142,20 +142,13 @@ theorem exec_with {h low t r k w m base : ℕ} (dispatch : Chronological.Fetch.B
     simp only [enabled, route, localOK, Clock.BucketChecks, literal, outs, ins, mask,
       Chronological.Bucket.edge, SortedMemoryGeometry.edge, Function.comp_def]
     tauto
-  have hWeight : c.regs BucketTerminal.verdict = weight := hcv
   have hTensor : tensor = if enabled then weight else 0 := by
     change (Clock.physicalNetwork (Clock.literals h low t advice)
       cap cmp control alu p start BucketTerminal.haltOne).tensor v bits = _
     rw [Clock.tensor_eq_issuedBucket advice cover cmp control alu p start BucketTerminal.haltOne
       v hv bits, Clock.weightedBucket_eq_checks]
-    by_cases hr : route
-    · have hr' : Butterfly.checks mask (fun _ _ => true) v out inc := hr
-      rw [ite_eq_left hr']
-      change (if localOK then weight else 0) = _
-      simp only [enabled, hr, true_and]
-    · have hr' : ¬ Butterfly.checks mask (fun _ _ => true) v out inc := hr
-      rw [ite_eq_right hr']
-      simp only [enabled, hr, false_and, ite_false]
+    simp only [enabled, route, localOK, weight, ite_and]
+    rfl
   have hInitB := SortedMemoryBucket.initial_mem (SortedMemoryGeometry.layout v low r k w base)
     h low r k w mem memoryScratch
   have hInitC := BucketTerminal.initial_mem v low r k w base fixedAt t mem
@@ -166,26 +159,18 @@ theorem exec_with {h low t r k w m base : ℕ} (dispatch : Chronological.Fetch.B
     offsetScratch columnScratch eventScratch
   obtain ⟨y, hy, hm, hbit, hval⟩ := BucketLaunch.both_exec BucketReplay.verdict memoryVerdict
     hOne ha hd (hInitB.trans hInitA.symm) (ham.trans hInitA.symm) hdm hab hdb
-  have ht : y.regs verdict = 1 ↔ enabled ∧ weight = 1 := by
-    exact hval.trans <| (and_congr Iff.rfl hdv).trans <|
-      and_assoc.symm.trans (and_congr hTests (congrArg (· = 1) hWeight).to_iff)
+  have ht : y.regs verdict = 1 ↔ enabled ∧ weight = 1 :=
+    hval.trans <| (and_congr Iff.rfl hdv).trans <|
+      and_assoc.symm.trans (and_congr hTests (congrArg (· = 1) hcv).to_iff)
+  have hWB : weight ≤ 1 := hcv.symm.le.trans hcb
   have hyBound : y.regs verdict ≤ 1 := hbit
   refine ⟨y, hy, hm.trans hInitA, hyBound, ?_⟩
   change y.regs verdict = tensor
   rw [hTensor]
-  by_cases he : enabled
-  · rw [ite_eq_left he]
-    by_cases hw' : weight = 1
-    · rw [hw']
-      exact ht.mpr ⟨he, hw'⟩
-    · have hY : y.regs verdict ≠ 1 := fun h => hw' (ht.mp h).2
-      have hWB : weight ≤ 1 := hWeight ▸ hcb
-      have hyZero : y.regs verdict = 0 := by omega
-      have hWeightZero : weight = 0 := by omega
-      exact hyZero.trans hWeightZero.symm
-  · rw [ite_eq_right he]
-    have hY : y.regs verdict ≠ 1 := fun h => he (ht.mp h).1
-    have hyZero : y.regs verdict = 0 := by omega
-    exact hyZero
+  split_ifs with he
+  · have := ht.trans (and_iff_right he)
+    omega
+  · have : y.regs verdict ≠ 1 := fun h => he (ht.mp h).1
+    omega
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.NativeWeightedBucket
