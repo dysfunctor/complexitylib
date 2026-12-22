@@ -58,30 +58,20 @@ theorem exists_publicSize_poly (emit : EventOutput.Family) (addr : AddressFamily
   let rows := t + p.length + advice.length + 1
   let z := sizeWidth r w k t p.length advice.length
   have heq : z = 64 * (r + w + k + f + e + d + (encNat p.length).length + 1) := rfl
-  have hrows : t ≤ rows := by dsimp only [rows]; omega
-  have hpos : 1 ≤ rows := by dsimp only [rows]; omega
+  have hrowsEq : rows = t + p.length + advice.length + 1 := rfl
+  have hpos : 1 ≤ rows := by omega
   have hfrows : t + 2 ^ f ≤ 2 * rows := by
     have h := (pc_table_bounds p.length).2
     change 2 ^ f ≤ 2 * (p.length + 1) at h
-    dsimp only [rows]
     omega
-  have hdrows : 2 ^ d ≤ 2 * rows := by
-    by_cases h : advice.length + t = 0
-    · simp only [d, h, Nat.clog_zero_right, pow_zero]
-      omega
-    · have h' := Nat.pow_clog_le_mul (by decide : 1 < 2) h
-      change 2 ^ d ≤ 2 * (advice.length + t) at h'
-      dsimp only [rows]
-      omega
+  have hdrows : 2 ^ d ≤ 2 * rows :=
+    (Nat.pow_le_pow_right two_pos (Nat.clog_mono_right 2 (by omega))).trans
+      (Nat.pow_clog_le_mul (by decide) (by omega))
   have hfetch :
       t * 125 + 48 * (t + 2 ^ f) * (e + 1) ^ 2 * (f + (5 + (w + (w + w))) + 1) ≤
         rows * (125 + 96 * z ^ 3) := by
-    have he : (e + 1) ^ 2 ≤ z ^ 2 := Nat.pow_le_pow_left (by omega) _
-    have hf : f + (5 + (w + (w + w))) + 1 ≤ z := by omega
     calc
-      _ ≤ rows * 125 + 48 * (2 * rows) * z ^ 2 * z :=
-        Nat.add_le_add (Nat.mul_le_mul_right _ hrows)
-          (Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left 48 hfrows) he) hf)
+      _ ≤ rows * 125 + 48 * (2 * rows) * z ^ 2 * z := by gcongr <;> omega
       _ = _ := by ring
   have hrow :
       t * (addr.bound.eval (2 * (encNat p.length).length + 1 + k) +
@@ -89,34 +79,15 @@ theorem exists_publicSize_poly (emit : EventOutput.Family) (addr : AddressFamily
         (2 + (r + 2) * A.eval (2 * r + 1 + k) + B.eval (2 * w + 1 + k))) ≤
         rows * (addr.bound.eval z + family.bound.eval z + alu.bound.eval z +
           (2 + z * A.eval z + B.eval z)) := by
-    apply Nat.mul_le_mul hrows
-    have hAddr := addr.bound.monotone_eval (a := 2 * (encNat p.length).length + 1 + k)
-      (b := z) (by omega)
-    have hFamily := family.bound.monotone_eval (a := 2 * r + 1 + w) (b := z) (by omega)
-    have hAlu := alu.bound.monotone_eval (a := 2 * r + 1 + w) (b := z) (by omega)
-    have hA := A.monotone_eval (a := 2 * r + 1 + k) (b := z) (by omega)
-    have hB := B.monotone_eval (a := 2 * w + 1 + k) (b := z) (by omega)
-    exact Nat.add_le_add (Nat.add_le_add (Nat.add_le_add hAddr hFamily) hAlu)
-      (Nat.add_le_add (Nat.add_le_add_left (Nat.mul_le_mul (by omega) hA) 2) hB)
+    gcongr <;> omega
   let M := (Probe.traceCheck d (w + 1) w).size
   have hmem : M ≤ rows * (4 * z ^ 3 + 16 * z + 8) := by
     have h := Probe.eight_mul_size_traceCheck_le d (w + 1) w
     dsimp only at h
-    have hfac₁ : d ≤ z := by omega
-    have hfac₂ : d + 1 ≤ z := by omega
-    have hfac₃ : 6 * (w + 1 + d) + 6 * (w + 1 + d + (w + 1 + (w + w) + 1)) + 2 ≤ z :=
-      by omega
-    have hfac₄ : 12 * (w + 1 + w) + 10 ≤ z := by omega
     calc
       M ≤ 8 * M := by omega
       _ ≤ _ := h
-      _ ≤ 2 * (z * z * (2 * rows) * z) + 8 * (2 * rows * z) + rows * 8 := by
-        exact Nat.add_le_add
-          (Nat.add_le_add
-            (Nat.mul_le_mul_left 2 (Nat.mul_le_mul
-              (Nat.mul_le_mul (Nat.mul_le_mul hfac₁ hfac₂) hdrows) hfac₃))
-            (Nat.mul_le_mul_left 8 (Nat.mul_le_mul hdrows hfac₄)))
-          (Nat.mul_le_mul_right 8 hpos)
+      _ ≤ 2 * (z * z * (2 * rows) * z) + 8 * (2 * rows * z) + rows * 8 := by gcongr <;> omega
       _ = _ := by ring
   have h := hAB w p t s advice
   change (graphCircuit emit addr sel cmp family alu w p t s advice).size ≤
