@@ -363,7 +363,6 @@ theorem listPrevIdx_polyTime {l : γ → List ℕ} {P : γ → ℕ → Bool} {k 
 theorem argWires_polyTime {c : γ → RawCode}
     (hc : ComputableInPolyTime c encIn encCode) :
     ComputableInPolyTime (fun x => argWires (c x)) encIn (encList encNat) := by
-  unfold argWires
   have hgates : ComputableInPolyTime (fun x => (c x).1) encIn (encList encGate) :=
     (fst _ _).comp hc
   exact flatMapWithInput hgates ((snd encOp (encList encNat)).comp (snd encIn encGate))
@@ -494,7 +493,6 @@ theorem intervalUnion_polyTime {a b : γ → ℕ × ℕ}
     (ha : ComputableInPolyTime a encIn (encProd encNat encNat))
     (hb : ComputableInPolyTime b encIn (encProd encNat encNat)) :
     ComputableInPolyTime (fun x => intervalUnion (a x) (b x)) encIn (encProd encNat encNat) := by
-  unfold intervalUnion
   exact ite_decide (binary_le' ha.snd' ha.fst') hb
     (ite_decide (binary_le' hb.snd' hb.fst') ha
       ((binary_min' ha.fst' hb.fst').prod (binary_max' ha.snd' hb.snd')))
@@ -504,7 +502,6 @@ theorem shiftInterval_polyTime {c : γ → ℕ} {r : γ → ℕ × ℕ}
     (hc : ComputableInPolyTime c encIn encNat)
     (hr : ComputableInPolyTime r encIn (encProd encNat encNat)) :
     ComputableInPolyTime (fun x => shiftInterval (c x) (r x)) encIn (encProd encNat encNat) := by
-  unfold shiftInterval
   exact ite_decide (binary_le' hr.snd' hr.fst') (const (0, 0))
     ((binary_add' hc hr.fst').prod (binary_add' hc hr.snd'))
 
@@ -1110,7 +1107,6 @@ theorem StackBounds.step {Cmd Val : Type} {C V C' : ℕ}
     StackBounds C' (V + 1) cmd' val' (step st) := by
   rcases st with ⟨cs, vs⟩
   obtain ⟨hC, hV, hcs, hvs⟩ := h
-  dsimp only at hC hV hcs hvs
   have hvs' : ∀ v ∈ vs, val' v := fun v h => hv v (hvs v h)
   cases cs with
   | nil =>
@@ -1215,7 +1211,6 @@ private theorem wEvalStep_ok (toks : List WireTok) {C V P B : ℕ}
     {st : List WEvalCmd × List ℕ} (h : wEvalStateOk C V P B st) :
     let M := (encList eWireTok toks).length + 4
     wEvalStateOk (C + 2) (V + 1) (P + M) (B + M) (wEvalStep toks st) := by
-  dsimp only
   set M := (encList eWireTok toks).length + 4
   refine StackBounds.step (step := wEvalStep toks) h (Nat.le_add_right ..) ?_
     (fun _ h => h.trans (Nat.le_add_right ..)) (fun _ => rfl) ?_
@@ -1325,13 +1320,11 @@ theorem boundedStackRun_polyTime {α Par Cmd Val : Type} {encIn : α ↪ List Bo
       StackBounds (1 + growth * s) s (cmd q (p q + s * L q) B) (val B) st)
     (fun q => by simp [StackBounds, init])
     (fun q s st _ hok => by
-      dsimp only at hok ⊢
       simpa only [Nat.mul_succ, Nat.succ_mul, Nat.add_assoc] using preserve q hok)
     (polyBounded_encStacks (.add (.const 1) (.mul (.const growth) hT)) hT
       (.add (.add (.mul (.const 2) hP) (.mul (.const cmdWidth) hB)) he)
       (.add (.mul (.const valWidth) hB) (.const valOverhead)))
     (fun q s st hs hok => by
-      dsimp only at hok ⊢
       have hpos := Nat.add_le_add_left (Nat.mul_le_mul_right (L q) hs) (p q)
       have hval := Nat.add_le_add_left (Nat.mul_le_mul_right (M q) hs) (b q)
       have hC := hok.1.trans (Nat.add_le_add_left (Nat.mul_le_mul_left growth hs) 1)
@@ -1542,7 +1535,6 @@ private theorem wRangeStep_ok (toks : List WireTok) {C V P B : ℕ}
     {st : List WRangeCmd × List ℕ} (h : wRangeStateOk C V P B st) :
     let M := (encList eWireTok toks).length + 6
     wRangeStateOk (C + 2) (V + 1) (P + M) (B + M) (wRangeStep toks st) := by
-  dsimp only
   set M := (encList eWireTok toks).length + 6
   refine StackBounds.step (step := wRangeStep toks) h (Nat.le_add_right ..) ?_
     (fun _ h => h.trans (Nat.le_add_right ..)) (fun _ => rfl) ?_
@@ -1788,7 +1780,6 @@ private theorem wImgStep_ok (toks : List WireTok) (lo hi : ℕ) {C V P B : ℕ}
     {st : List WImgCmd × List (ℕ × ℕ)} (h : wImgStateOk C V P B st) :
     let M := (encList eWireTok toks).length + lo.size + hi.size + 6
     wImgStateOk (C + 3) (V + 1) (P + M) (B + M) (wImgStep toks lo hi st) := by
-  dsimp only
   set M := (encList eWireTok toks).length + lo.size + hi.size + 6
   refine StackBounds.step (step := wImgStep toks lo hi) h (Nat.le_add_right ..) ?_
     (fun _ h => ⟨h.1.trans (Nat.le_add_right ..), h.2.trans (Nat.le_add_right ..)⟩)
@@ -1889,7 +1880,6 @@ private theorem wImgStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
     refine ⟨1, by simp [wireToFlat]; omega, ?_⟩
     have h0 := sub_head hsub
     have h1 := sub_left hsub 0 (wireToFlat_pos hiE)
-    simp only [Nat.add_zero] at h1
     cases hiE with
     | affine a b =>
       simp only [wireToFlat, List.getElem?_cons_zero] at h1
@@ -2057,7 +2047,6 @@ private theorem wCandBound.step (toks : List WireTok) (cap : ℕ) {C V P Y N : �
     let Mn := 3 * L * L + cap + 4
     wCandBound L cap (C + (3 * cap + 3)) (V + 1) (P + L) (Y + My) (N + Mn)
       (wCandStep toks cap st) := by
-  dsimp only
   set L := (encList eWireTok toks).length + 6
   set My := L + cap + 4
   set Mn := 3 * L * L + cap + 4
@@ -2238,13 +2227,11 @@ theorem candidateStack_spec {α Par Cmd : Type} {encIn : α ↪ List Bool}
         (fun xs => xs.length ≤ cap q ∧ ∀ v ∈ xs, v.size ≤ Y) st)
     (fun q => by simp [StackBounds, init])
     (fun q s st _ hok => by
-      dsimp only at hok ⊢
       simpa only [Nat.succ_mul, Nat.add_assoc] using preserve q hok)
     (polyBounded_encStacks (.add (.const 1) (hT.mul hg)) hT
       (.add (.add (.add (.mul (.const 2) hP) (.mul (.const 2) hY)) hN) he)
       (hcap.mul (.add (.mul (.const 2) hY) (.const 1))))
     (fun q s st hs hok => by
-      dsimp only at hok ⊢
       have hpos := Nat.add_le_add_left (Nat.mul_le_mul_right (L q) hs) (p q)
       have hval := Nat.add_le_add_left (Nat.mul_le_mul_right (My q) hs) (y q)
       have hlast := Nat.add_le_add_left (Nat.mul_le_mul_right (Mn q) hs) (n q)
@@ -2425,9 +2412,6 @@ private theorem wCandStep_run (toks : List WireTok) (pos cap : ℕ) (f : WireExp
       simpa [WireExpr.cands] using ((WireExpr.cond R c lo hi).length_cands_le hnd y n).trans hcap
     refine ⟨1 + (1 + (s2 + (s1 + 1))), ?_, ?_⟩
     · have := wireFanout_pos lo
-      have := wireFanout_pos hi
-      have := wireToFlat_pos lo
-      have := wireToFlat_pos hi
       simp only [wireToFlat, List.length_cons, List.length_append, WireExpr.fanout]
       nlinarith
     · simp only [Function.iterate_add_apply, Function.iterate_one, wCandStep, sub_head hsub]
@@ -2462,7 +2446,6 @@ private theorem wCandStep_run (toks : List WireTok) (pos cap : ℕ) (f : WireExp
     · have hs2' := hs2.trans (Nat.mul_le_mul_right _ hzsLen)
       have := Nat.mul_le_mul_left (4 * (wireToFlat f).length)
         (Nat.le_mul_of_pos_right f.fanout hgFan)
-      have := Nat.le_mul_of_pos_right f.fanout hgFan
       simp only [wireToFlat, List.length_cons, List.length_append, WireExpr.fanout]
       nlinarith
     · simp only [Function.iterate_add_apply, Function.iterate_one, wCandStep, sub_head hsub,
@@ -2509,7 +2492,6 @@ theorem wirePreimagesBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hn : ComputableInPolyTime n encIn encNat) :
     ComputableInPolyTime (fun x => wirePreimagesBounded (f x) (cap x) (y x) (n x))
       encIn (encList encNat) := by
-  unfold wirePreimagesBounded
   refine (filterWithInput (wireCandsBounded_polyTime hf hcap hy hn) ?_).dedup
   poly_fields ⟨h1, hj⟩ from encProd encIn encNat
   exact (bool_and' (binary_lt' hj (hn.comp h1))
