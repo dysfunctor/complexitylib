@@ -243,7 +243,7 @@ theorem bucketLeadC_polyTime {c : α → BucketConsts} {ℓ : α → ℕ} {lits 
       (bitsAppend (eBucketConsts_fixedRow_polyTime hc) hlits))))
   exact (bitsAppend (bitsAppend ((bitsFrame encUnary).comp
       (unary_add' (unary_mul' (const 2) (eBucketConsts_w_polyTime hc)) (const 16)))
-      ((bitsFrame encNat).comp (bucketTicksExpr_polyTime hb)))
+      ((bitsFrame encNat).comp (BucketExpr.eval_polyTime hb bucketTicksExpr)))
       ((bitsFrame rawFrameTupleEncoding).comp htuple)).of_enc_eq fun a => by
     apply congrArg encBits
     simp only [bucketLeadC, rawFrame_encoding_eq, bucketFrameC, Function.comp_apply]

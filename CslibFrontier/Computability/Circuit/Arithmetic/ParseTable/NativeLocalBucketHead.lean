@@ -444,12 +444,6 @@ theorem bucketHeadList_polyTime {b : α → Fin 13 → ℕ}
     ComputableInPolyTime (fun a => bucketHeadList (b a)) input (encList encNat) :=
   ComputableInPolyTime.ofFn fun j => BucketExpr.eval_polyTime hb (bucketHeadExpr j)
 
-/-- The serialized clock is polynomial-time on any bank whose entries are, in binary. -/
-theorem bucketTicksExpr_polyTime {b : α → Fin 13 → ℕ}
-    (hb : ∀ i, ComputableInPolyTime (fun a => b a i) input encNat) :
-    ComputableInPolyTime (fun a => bucketTicksExpr.eval (b a)) input encNat :=
-  BucketExpr.eval_polyTime hb bucketTicksExpr
-
 end PolyTime
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Recipe
