@@ -641,11 +641,8 @@ private theorem owner_cases {α : Type} {m n : ℕ} {p : α ≃ Fin m} {q : α �
     (same : ∀ x, (p x).val = (q x).val) (i : ℕ) :
     (∃ (hi : i < m) (hj : i < n), p.symm ⟨i, hi⟩ = q.symm ⟨i, hj⟩) ∨
       (¬ i < m ∧ ¬ i < n) := by
-  have len : m = n := by
-    simpa only [Fintype.card_fin] using Fintype.card_congr (p.symm.trans q)
-  subst n
-  have eq : p = q := Equiv.ext fun x => Fin.ext (same x)
-  subst q
+  obtain rfl : m = n := Fin.equiv_iff_eq.mp ⟨p.symm.trans q⟩
+  obtain rfl : p = q := Equiv.ext fun x => Fin.ext (same x)
   by_cases hi : i < m
   · exact .inl ⟨hi, hi, rfl⟩
   · exact .inr ⟨hi, hi⟩
