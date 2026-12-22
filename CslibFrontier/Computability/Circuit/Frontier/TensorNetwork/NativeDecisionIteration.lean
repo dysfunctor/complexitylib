@@ -94,32 +94,27 @@ private theorem chain (machine : ∀ js, Decides i t shrink js) {n r depth : ℕ
     change y.regs _ = firstChoice.isSome.toNat at bit
     cases h : firstChoice with
     | none =>
-      have stop : choice = none := by rw [decode, h]; rfl
       rw [h] at bit
-      rw [stop]
+      rw [decode, h]
       exact ⟨ticks, 1, y.mem, .reject run bit, Nat.le_add_right .., by omega, saved, old,
         fun _ hnone => by cases hnone⟩
     | some j =>
-      have same : choice.isSome = ((remaining j).read later).isSome := by
-        rw [decode, h, Option.bind_some, Option.isSome_map]
       obtain ⟨startNext, prior, output, kept⟩ := next j h
       obtain ⟨cost, used, final, trace, clock, visited, earlier, preserved, retained⟩ :=
         ih j d nextRaw (base + rowSize T i t) y.mem tail startNext bounded old
       rw [h] at bit
-      rw [same]
+      rw [decode, h, Option.bind_some, Option.isSome_map]
       have room : f.frontier T ≤ d.base := Capacity.frontier_le_next T f
       have before : c.base ≤ d.base := (f.base_le_frontier T).trans room
       refine ⟨ticks + cost, used + 1, final, .accept run bit trace, Nat.add_le_add_left clock ticks,
         Nat.succ_le_succ visited, fun a ha => (earlier a (ha.trans_le before)).trans (saved a ha),
         preserved, ?_⟩
       intro idx hidx
-      rw [decode, h, Option.bind_some] at hidx
       obtain ⟨l, hl, rfl⟩ := Option.map_eq_some_iff.mp hidx
       obtain ⟨_, _, _, chosen, _, _, _, _, rows⟩ := output
-      refine ⟨H j, chosen, retained_below_frontier rows ?_, retained l hl⟩
-      intro a ha
-      have bound : a < f.frontier T := ha.trans_le (Capacity.arenaEnd_le_frontier T f)
-      exact (earlier a (bound.trans_le room)).trans (kept a bound)
+      exact ⟨H j, chosen, retained_below_frontier rows fun a ha =>
+        have bound := ha.trans_le (Capacity.arenaEnd_le_frontier T f)
+        (earlier a (bound.trans_le room)).trans (kept a bound), retained l hl⟩
 
 variable (machine : ∀ js, Decides i t shrink js) {n r depth : ℕ}
     {L : Level n T.degree (T.inputLanes r depth)} {N : L.Network K} {I : Type}
