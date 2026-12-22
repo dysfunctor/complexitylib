@@ -57,10 +57,6 @@ private def place : Code .exact 544 :=
 
 private def prepare : Code .exact 544 := .seq select place
 
-private def seed (L : Layout) (low r k w : ℕ) (mem : ℕ → ℕ) (scratch : Data 267) : Data 544 :=
-  BucketLaunch.pair (⟨![0, k, r, 1, 2, 0], mem⟩ : Data 6)
-    (OffsetSweep.columnInitial L low k w (.status : Column r) mem scratch)
-
 private def seedWith (dispatch : Fetch.Backend) (L : Layout) (low r k w : ℕ)
     (mem : ℕ → ℕ) (scratch : Data 267) : Data 544 :=
   BucketLaunch.pair (⟨![0, k, r, 1, 2, 0], mem⟩ : Data 6)
@@ -128,11 +124,6 @@ private theorem prepare_exec {m r low k w : ℕ} (dispatch : Fetch.Backend) (L :
     ColumnReplay.stepInitial_set_column_with, ColumnReplay.stepInitial_mem_with]
 
 private abbrev stepVerdict : Fin 544 := columnBank (OffsetSweep.verdict 267)
-
-/-- Initialize the reusable column template and both scratch banks. -/
-def initial (L : Layout) (low r k w : ℕ) (mem : ℕ → ℕ) (offsetScratch : Data 267)
-    (columnScratch : Data 544) : Data (4 + 544 + 544) :=
-  OffsetSweep.initial (r + 2) (seed L low r k w mem offsetScratch) columnScratch
 
 private def stepWith (lookup : Code .exact 7) : Code .exact 544 :=
   .seq prepare ((OffsetSweep.columnCodeWith lookup).rename columnBank)

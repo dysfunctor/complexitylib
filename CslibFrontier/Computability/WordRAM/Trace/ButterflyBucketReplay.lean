@@ -63,34 +63,6 @@ noncomputable def initialWith {h w : ℕ} (dispatch : Chronological.Fetch.Backen
       (Chronological.physical v low r k w base fixedAt pre t)
       low r k w mem offsetScratch columnScratch eventScratch)
 
-/-- Initialize the physical packet geometry, clipped literal accessor and chronological banks. -/
-noncomputable def initial {h w : ℕ} (v : Position h) (low t r k base fixedAt tape : ℕ)
-    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (mem : ℕ → ℕ)
-    (offsetScratch : Data 267) (columnScratch : Data 544) (eventScratch : Data 238) : Data 1735 :=
-  let pre := (Clock.literals h low t advice).length
-  let width := Clock.tickWidth r k w + Clock.memoryWidth h low w
-  let P := RelayScan.physical v.1 low width base
-  let E := BucketEvents.physical v.1 v.2 low r k w base
-  let G := BucketLiterals.Scan.physical v low r k w base pre
-  let pad := 2 ^ (h + low) - (advice.length + t)
-  let first := LiteralSlices.cut pad advice.length E.time
-  let plen := (r + 2) * k + (w + 1)
-  let L : BucketLiterals.Layout := ⟨fixedAt, plen, pad, plen + 1 + (w + 1), w, pad + first, tape⟩
-  let copies := P.outBase true + SlotDirection.cells h low * width
-  let last := P.outBase false + (SlotDirection.cells h low - 1) * width
-  BucketLaunch.pair (BucketLaunch.pair (BucketLaunch.initial P (h * width) copies last E G L mem)
-      (ComparatorLoop.initial v low r k w base mem))
-    (Chronological.Bucket.initial (Chronological.physical v low r k w base fixedAt pre t)
-      low r k w mem offsetScratch columnScratch eventScratch)
-
-/-- Ready bucket registers leave all physical input memory in place. -/
-@[simp] theorem initial_mem {h w : ℕ} (v : Position h) (low t r k base fixedAt tape : ℕ)
-    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (mem : ℕ → ℕ)
-    (offsetScratch : Data 267) (columnScratch : Data 544) (eventScratch : Data 238) :
-    (initial v low t r k base fixedAt tape advice mem
-      offsetScratch columnScratch eventScratch).mem = mem := by
-  simp only [initial, BucketLaunch.pair, BucketLaunch.initial_mem]
-
 /-- The physical replay template with runtime fetch retains memory. -/
 theorem initial_mem_with {h w : ℕ} (dispatch : Chronological.Fetch.Backend) (v : Position h)
     (low t r k base fixedAt tape : ℕ)

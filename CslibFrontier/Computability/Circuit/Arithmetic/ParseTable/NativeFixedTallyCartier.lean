@@ -457,10 +457,6 @@ private abbrev cartierBankGuess (rPipe : ℕ) (q : Fin 11) : Fin (cartierR rPipe
 private abbrev cartierBankPipe (rPipe : ℕ) (q : Fin rPipe) : Fin (cartierR rPipe) :=
   Fin.natAdd 2 (Fin.natAdd 10 (Fin.natAdd 11 q))
 
-private theorem cartierCfg_ne_tmp {rPipe : ℕ} :
-    cartierCfgReg rPipe ≠ cartierTmpReg rPipe :=
-  (Fin.castAdd_injective 2 _).ne (by decide)
-
 private theorem cartierBankGuess_inj {rPipe : ℕ} : Function.Injective (cartierBankGuess rPipe) :=
   (Fin.natAdd_injective _ 2).comp
     ((Fin.natAdd_injective (11 + rPipe) 10).comp (Fin.castAdd_injective 11 rPipe))
@@ -483,11 +479,11 @@ private theorem exec_load3_cartier {rPipe w m : ℕ} (x : Data (cartierR rPipe))
     (Fin.natAdd_injective _ 2).comp hInj
   have hcn (q) : cartierCfgReg rPipe ≠ Fin.natAdd 2 (bank q) := Fin.castAdd_ne_natAdd _ _
   have htn (q) : Fin.natAdd 2 (bank q) ≠ cartierTmpReg rPipe := (Fin.castAdd_ne_natAdd _ _).symm
-  wram_exec [load3, loadOffset, hCfgReg, cartierCfg_ne_tmp, hcn, hFit6.of_le ho0,
+  wram_exec [load3, loadOffset, hCfgReg, hcn, hFit6.of_le ho0,
     hFit6.of_le ho1, hFit6.of_le ho2, hFitCfg.of_le (by omega : cfgPtr + off0 ≤ cfgPtr + 6),
     hFitCfg.of_le (by omega : cfgPtr + off1 ≤ cfgPtr + 6),
     hFitCfg.of_le (by omega : cfgPtr + off2 ≤ cfgPtr + 6)]
-  wram_simp [hCfgReg, cartierCfg_ne_tmp, cartierCfg_ne_tmp.symm, hcn r0, hcn r1, hcn r2,
+  wram_simp [hCfgReg, hcn r0, hcn r1, hcn r2,
     (hcn r0).symm, (hcn r1).symm, (hcn r2).symm, htn r0, htn r1, htn r2,
     (htn r0).symm, (htn r1).symm, (htn r2).symm,
     hLift.ne h01, hLift.ne h02, hLift.ne h12,
@@ -705,7 +701,7 @@ private theorem exec_cartierStage23 {rPipe w R : ℕ}
       have pipe : PipeCfgStored y2.mem cfg.pipeCfg cfg.guessBase n (sd n) (U n) (se (U n)) := by
         simpa (disch := omega) only [PipeCfgStored, hy2Below] using hPipeCfg
       rw [← hn'] at pipe
-      wram_exec [cartierStage3, loadOffset, cartierCfg_ne_tmp, hFit6, hy2.2 ▸ hFitCfg]
+      wram_exec [cartierStage3, loadOffset, hFit6, hy2.2 ▸ hFitCfg]
       wram_call (fun z => hPipe (entry (eqvBits bits)) w cfg.guessBase cfg.pipeCfg z
         (hn' ▸ hFitEnd) (hFitEnd.of_le (by dsimp only [res, entryReservation]; omega))) renamed
         ((Fin.natAdd_injective _ 2).comp

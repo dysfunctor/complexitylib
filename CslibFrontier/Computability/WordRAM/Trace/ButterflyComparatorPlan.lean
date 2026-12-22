@@ -138,13 +138,6 @@ private theorem arg {h low r k w base : ℕ} {v : Position h} {x : Data 48}
     (h₁ : 1 ≤ j.val := by decide) (h₂ : j.val ≤ 17 := by decide) :
     x.regs j = (initial v low r k w base 0 true x.mem).regs j := H j h₁ h₂
 
-private theorem preserve : ∀ j : Fin 48, j.val ≤ 18 → code.Preserves j := by decide
-
-/-- The plan does not modify persistent geometry or the outer loop state. -/
-theorem ready_after {h low r k w base m T : ℕ} {v : Position h} {x y : Data 48}
-    (H : Ready v low r k w base x) (run : ExecWithin m code x y T) : Ready v low r k w base y :=
-  fun j hj hk => (run.regs_eq (preserve j (by omega))).trans (H j hj hk)
-
 /-- The register bounding and bit geometry needed by the plan. -/
 structure Bounds (h low r k w base m : ℕ) : Prop where
   /-- The complete absolute row range fits. -/

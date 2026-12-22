@@ -206,12 +206,6 @@ def code : Code .exact 30 := .seq (PackedFieldScan.code.rename reader) <|
 def initial (r k atWord : ℕ) (v : Fin 10 → ℕ) (mem : ℕ → ℕ) : Data 30 :=
   BucketLaunch.pair (PackedFieldScan.initial atWord k mem) (Successor.initial r v mem)
 
-/-- Initializing the verifier registers leaves the physical memory intact. -/
-@[simp] theorem initial_mem (r k atWord : ℕ) (v : Fin 10 → ℕ) (mem : ℕ → ℕ) :
-    (initial r k atWord v mem).mem = mem := by
-  rw [initial]
-  rfl
-
 /-- The resulting comparison finishes in one word-read and a constant number of ticks. -/
 abbrev verdict : Fin 30 := Fin.natAdd 8 Successor.verdict
 

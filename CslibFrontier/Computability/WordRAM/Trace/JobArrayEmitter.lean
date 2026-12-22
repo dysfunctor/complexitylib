@@ -30,12 +30,4 @@ namespace Cslib.WordRAM.RegisterTrace.Jobs.WordEmitter
 def payload (mem : ℕ → ℕ) (src width : ℕ) (words : ℕ) : List Bool :=
   (List.ofFn fun i : Fin words => digits (mem (src + i.val)) width).flatten
 
-private theorem payload_succ (mem : ℕ → ℕ) (src width n : ℕ) :
-    payload mem src width (n + 1) = digits (mem src) width ++ payload mem (src + 1) width n := by
-  simp only [payload, List.ofFn_succ, Fin.val_zero, Nat.add_zero, List.flatten_cons, Fin.val_succ]
-  congr 2
-  apply congrArg List.ofFn
-  funext i
-  rw [show src + (i.val + 1) = src + 1 + i.val by omega]
-
 end Cslib.WordRAM.RegisterTrace.Jobs.WordEmitter

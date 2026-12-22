@@ -260,10 +260,6 @@ def stepWith (lookup : Code .exact 7) : Code .exact 238 :=
     .branch (.eq (geometryBank Geometry.active) guard)
       (.op (.const (verdict 196) 1)) fromGeometry
 
-/-- Scratch and fixed geometry for a single physical offset. -/
-def stepInitial (L : Layout) (o r k w : ℕ) (mem : ℕ → ℕ) : Data 238 :=
-  geometryInitial r k w (Geometry.selectInput L o r k w mem)
-
 /-- An event's row template includes the physical program tape arguments. -/
 def stepInitialWith (dispatch : Fetch.Backend) (L : Layout) (o r k w : ℕ)
     (mem : ℕ → ℕ) : Data 238 :=

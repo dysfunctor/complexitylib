@@ -41,11 +41,6 @@ theorem installed_append {r : ℕ} (pre block post : List (Instruction .exact r)
   rw [List.getElem?_append_left (by simp), List.getElem?_append_right (by omega)]
   simp
 
-/-- Add the delimiter's one-bit tag before every bit of the payload. The caller
-emits the single false terminator after all constituent fields have been sent. -/
-def tagBits (bits : List Bool) : List Bool := bits.flatMap fun b => [true, b]
-
-
 /-- Bits in native issue order, also for a partial word. -/
 def digits (value bits : ℕ) : List Bool := List.ofFn fun j : Fin bits => value.testBit j.rev
 

@@ -180,10 +180,6 @@ def stepWith (lookup : Code .exact 7) : Code .exact 267 :=
   .seq ((Geometry.evaluateWith lookup).rename geometryBank) <|
     .branch (.eq (geometryBank Geometry.active) guard) (.op (.const verdict 1)) code
 
-/-- The immutable geometry and selected column template for a native offset. -/
-def stepInitial {r : ℕ} (L : Layout) (o k w : ℕ) (c : Column r) (mem : ℕ → ℕ) : Data 267 :=
-  initial k w c (Geometry.selectInput L o r k w mem)
-
 /-- A column's row template includes the physical program tape arguments. -/
 def stepInitialWith {r : ℕ} (dispatch : Fetch.Backend) (L : Layout) (o k w : ℕ)
     (c : Column r) (mem : ℕ → ℕ) : Data 267 :=

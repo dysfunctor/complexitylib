@@ -271,10 +271,6 @@ def initialWith (dispatch : Fetch.Backend) (base r k w : ℕ) (mem : ℕ → ℕ
   BucketLaunch.pair (Fetch.FromRow.initialWith dispatch (base + k) k mem)
     (Operand.initial base 0 r k w mem)
 
-/-- The caller supplies a physical predecessor base and its format, with scratch zero. -/
-def initial (base r k w : ℕ) (mem : ℕ → ℕ) : Data 33 :=
-  BucketLaunch.pair (Fetch.FromRow.initial (base + k) k mem) (Operand.initial base 0 r k w mem)
-
 /-- The decoded operand value. -/
 abbrev value : Fin 33 := Fin.natAdd 15 Operand.value
 

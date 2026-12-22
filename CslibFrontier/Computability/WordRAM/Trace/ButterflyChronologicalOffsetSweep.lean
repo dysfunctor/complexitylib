@@ -174,11 +174,6 @@ theorem exec {m r N T : ℕ} (step : Code .exact r) (offset result : Fin r)
 
 open Layers Clock
 
-/-- Start a physical event sweep over every terminal offset in the bucket. -/
-def eventInitial (L : Layout) (low r k w : ℕ) (mem : ℕ → ℕ) (scratch : Data 238) :
-    Data (4 + 238 + 238) :=
-  initial (2 ^ low) (EventReplay.Caller.stepInitial L 0 r k w mem) scratch
-
 /-- Run the complete event sweep using the selected executable instruction fetch. -/
 def eventCodeWith (lookup : Code .exact 7) : Code .exact (4 + 238 + 238) :=
   code (EventReplay.Caller.stepWith lookup) (0 : Fin 238) (EventReplay.Caller.verdict 196)

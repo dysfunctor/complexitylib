@@ -84,10 +84,6 @@ private def gatherWith (lookup : Code .exact 7) : Code .exact 126 :=
 private def gathered (header : Data 16) (a b c : Data 33) (slot : Data 11) : Data 126 :=
   BucketLaunch.pair header (BucketLaunch.pair a (BucketLaunch.pair b (BucketLaunch.pair c slot)))
 
-private def gatherInput (r k w prev atSlot : ℕ) (mem : ℕ → ℕ) : Data 126 :=
-  let operand := Operand.Fetched.initial prev r k w mem
-  gathered (Header.initial prev k mem) operand operand operand (Operand.Slot.initial w atSlot mem)
-
 private def gatherInputWith (dispatch : Fetch.Backend) (r k w prev atSlot : ℕ)
     (mem : ℕ → ℕ) : Data 126 :=
   let operand := Operand.Fetched.initialWith dispatch prev r k w mem
@@ -113,10 +109,6 @@ def codeWith (lookup : Code .exact 7) : Code .exact 177 :=
 def initialWith (dispatch : Fetch.Backend) (r k w prev atSlot : ℕ) (mem : ℕ → ℕ) : Data 177 :=
   BucketLaunch.pair (gatherInputWith dispatch r k w prev atSlot mem)
     (Datapath.Install.template w mem)
-
-/-- Only the two physical addresses, register arity, and word widths are needed initially. -/
-def initial (r k w prev atSlot : ℕ) (mem : ℕ → ℕ) : Data 177 :=
-  BucketLaunch.pair (gatherInput r k w prev atSlot mem) (Datapath.Install.template w mem)
 
 /-- Reader registers whose initial values depend on the selected row addresses. -/
 @[expose] def pointer : Fin 9 → Fin 177 := ![0, 8, 16, 31, 49, 64, 82, 97, 115]
@@ -198,12 +190,6 @@ theorem initial_frame_with (dispatch : Fetch.Backend) (r k w a b s t : ℕ) (mem
               (step_ne 0 h₄ <| step_ne 33 h₃ <| step_ne 66 h'' <| step_ne 99 h' <|
                 step_ne 115 h (away 8).symm))))))
     (fun _ _ => rfl)
-
-/-- The initialized reader bank retains the original memory. -/
-@[simp] theorem initial_mem (r k w prev atSlot : ℕ) (mem : ℕ → ℕ) :
-    (initial r k w prev atSlot mem).mem = mem := by
-  rw [initial, gatherInput, gathered, Header.initial]
-  rfl
 
 /-- Initialization with serialized fetch retains all memory. -/
 @[simp] theorem initial_mem_with (dispatch : Fetch.Backend) (r k w prev atSlot : ℕ)

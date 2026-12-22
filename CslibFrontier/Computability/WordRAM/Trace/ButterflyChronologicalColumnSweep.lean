@@ -29,11 +29,6 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.OffsetSwe
 
 open Layers Clock RowAdjacency Circuits Circuits.Boolean
 
-/-- The physical start image retains the selected column and the original row memory. -/
-def columnInitial {r : ℕ} (L : Layout) (low k w : ℕ) (c : Column r)
-    (mem : ℕ → ℕ) (scratch : Data 267) : Data (4 + 267 + 267) :=
-  initial (2 ^ low) (ColumnReplay.stepInitial L 0 k w c mem) scratch
-
 /-- Run the complete column sweep using the selected executable instruction fetch. -/
 def columnCodeWith (lookup : Code .exact 7) : Code .exact (4 + 267 + 267) :=
   code (ColumnReplay.stepWith lookup) (0 : Fin 267) ColumnReplay.verdict

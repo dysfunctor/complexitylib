@@ -31,12 +31,6 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Bucket
 
 open Layers Clock RowAdjacency
 
-/-- The parsed packet and fixed row are read from the same memory in both traversals. -/
-def initial (L : Layout) (low r k w : ℕ) (mem : ℕ → ℕ)
-    (offsetScratch : Data 267) (columnScratch : Data 544) (eventScratch : Data 238) : Data 1572 :=
-  BucketLaunch.pair (AllColumns.initial L low r k w mem offsetScratch columnScratch)
-    (OffsetSweep.eventInitial L low r k w mem eventScratch)
-
 /-- Check successors and events with the selected executable instruction fetch. -/
 def codeWith (lookup : Code .exact 7) : Code .exact 1572 :=
   BucketLaunch.both (AllColumns.codeWith lookup) (OffsetSweep.eventCodeWith lookup)

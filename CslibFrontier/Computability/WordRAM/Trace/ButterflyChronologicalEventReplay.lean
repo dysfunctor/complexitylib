@@ -42,11 +42,6 @@ def initial (w atProbe status : ℕ) (packet : PublicControl.Packet)
   BucketLaunch.pair (Probe.Verify.initial w atProbe status packet mem)
     (Command.initial (atProbe + EventOutput.probeWidth w) status packet.mode mem)
 
-/-- Initializing the two verifier banks retains their shared memory. -/
-@[simp] theorem initial_mem (w atProbe status : ℕ) (packet : PublicControl.Packet)
-    (mem : ℕ → ℕ) : (initial w atProbe status packet mem).mem = mem := by
-  rw [initial, BucketLaunch.pair, Probe.Verify.initial_mem]
-
 /-- The full event equality of `Clock.native` on the actual occupied terminal row.
 The program reads only that row and preserves all memory. -/
 theorem physical_exec {h low r k w base m : ℕ} (v : Position h) (o : Offset low)

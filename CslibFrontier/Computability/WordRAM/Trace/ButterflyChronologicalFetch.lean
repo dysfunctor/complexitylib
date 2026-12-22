@@ -14,11 +14,11 @@ import CslibFrontier.Computability.WordRAM.RegisterFrame
 /-!
 # Fetching instructions of the fixed public program
 
-The private replay code embeds the instruction list of the fixed public program.
-Runtime addresses come from the predecessor state. Large and one-past-end
-addresses have the same missing-instruction output. This code has no memory
-access, so distributed initialization literals need only reside in their
-assigned buckets.
+A fetch backend is a native lookup in a seven-register bank with two persistent
+argument registers. It is sound for the fixed public program when it returns the
+fields of the instruction at any fitting runtime address and leaves memory unchanged.
+Large and one-past-end addresses have the same missing-instruction output. Runtime
+addresses come from the predecessor state.
 
 ## References
 
@@ -46,21 +46,6 @@ abbrev second : Fin 7 := 5
 /-- The third operand of the selected instruction. -/
 abbrev third : Fin 7 := 6
 
-private def emit (f : Uniform.Record) : Code .exact 7 :=
-  .seq (.op (.const opcode f.opcode)) <|
-    .seq (.op (.const first f.first))
-      (.seq (.op (.const second f.second)) (.op (.const third f.third)))
-
-/-- The program is fixed in the private code. The fetch uses a scratch copy of the PC. -/
-def code {r : ℕ} : List (Jobs.Instruction .exact r) → Code .exact 7
-  | [] => emit (fields (none : Option (Jobs.Instruction .exact r)))
-  | i :: p => .branch (.eq position zero) (emit (fields (some i))) <|
-      .seq (.op (.exactBin .sub position position one)) (code p)
-
-/-- The argument is the decoded PC of the predecessor word. -/
-@[expose] def initial (pc : ℕ) (mem : ℕ → ℕ) : Data 7 :=
-  ⟨![pc, 0, 1, 0, 0, 0, 0], mem⟩
-
 /-- The fetched numeric words, with opcode in the five-bit selector. -/
 @[expose] def output (x : Data 7) : Uniform.Record :=
   ⟨x.regs opcode, x.regs first, x.regs second, x.regs third⟩
@@ -80,7 +65,7 @@ structure Backend where
   /-- Upper bound per lookup. -/
   ticks : ℕ
 
-/-- The common initial register image for either source of instruction fields. -/
+/-- The initial register image of the lookup at address `pc`. -/
 @[expose] def Backend.initial (b : Backend) (pc : ℕ) (mem : ℕ → ℕ) : Data 7 :=
   ⟨![pc, b.argA, b.argB, 0, 0, 0, 0], mem⟩
 
@@ -91,10 +76,6 @@ structure Backend where
     x.regs 1 = b.argA → x.regs 2 = b.argB → Fits m pc →
     ∃ y, ExecWithin m b.program x y b.ticks ∧ y.mem = mem ∧
       y.regs opcode = (fields p[pc]?).opcode ∧ output y = fields p[pc]?
-
-/-- Dispatch from instruction literals embedded in the existing native code. -/
-@[expose] def Backend.embedded {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Backend :=
-  ⟨Fetch.code p, 0, 1, 3 * p.length + 4⟩
 
 namespace FromRow
 
@@ -113,10 +94,6 @@ def codeWith (lookup : Code .exact 7) : Code .exact 15 :=
 /-- Initial image with the selected lookup's persistent arguments. -/
 def initialWith (b : Backend) (atPc k : ℕ) (mem : ℕ → ℕ) : Data 15 :=
   BucketLaunch.pair (PackedFieldScan.initial atPc k mem) (b.initial 0 mem)
-
-/-- The two banks start with just the address and width of the physical PC field. -/
-def initial (atPc k : ℕ) (mem : ℕ → ℕ) : Data 15 :=
-  BucketLaunch.pair (PackedFieldScan.initial atPc k mem) (Fetch.initial 0 mem)
 
 /-- Read back the result of the native instruction lookup. -/
 @[expose] def output (x : Data 15) : Uniform.Record := Fetch.output (x.comap (Fin.natAdd 8))

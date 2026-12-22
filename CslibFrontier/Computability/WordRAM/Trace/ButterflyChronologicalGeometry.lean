@@ -102,10 +102,6 @@ The active row selector supplies the current and previous addresses. -/
 def code : Code .exact 195 :=
   .seq addresses (copyBank source destination slotPtr)
 
-/-- Place the zero-address reader template beside the selected row geometry. -/
-def initial (r k w : ℕ) (x : Data 18) : Data 195 :=
-  BucketLaunch.pair x (Prepare.initial r k w 0 0 x.mem)
-
 /-- Place the selected lookup's reader template beside the physical geometry. -/
 def initialWith (dispatch : Fetch.Backend) (r k w : ℕ) (x : Data 18) : Data 195 :=
   BucketLaunch.pair x (Prepare.initialWith dispatch r k w 0 0 x.mem)
@@ -171,10 +167,6 @@ private def skip : Code .exact 195 := .op (.copy active active)
 /-- Select the row addresses, then fill the pointer bank if the offset is active. -/
 def select : Code .exact 195 :=
   .seq ((Chronological.code.rename cursor).rename control) (.branch (.eq active zero) skip code)
-
-/-- Fixed arguments and a zero-address reader bank, before computing the active row. -/
-def selectInput (L : Layout) (o r k w : ℕ) (mem : ℕ → ℕ) : Data 195 :=
-  initial r k w (BucketLaunch.pair (Chronological.initial L o mem) (arguments r k w mem))
 
 /-- The physical selector seed includes the chosen instruction tape arguments. -/
 def selectInputWith (dispatch : Fetch.Backend) (L : Layout) (o r k w : ℕ)
