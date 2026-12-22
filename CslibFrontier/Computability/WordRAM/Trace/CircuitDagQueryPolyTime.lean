@@ -87,7 +87,6 @@ theorem dagBalSize_polyTime {sop : γ → ℕ} {fam : γ → AugFamily} {lo len 
     (hlo : ComputableInPolyTime lo encIn encNat)
     (hlen : ComputableInPolyTime len encIn encNat) :
     ComputableInPolyTime (fun x => dagBalSize (sop x) (fam x) (lo x) (len x)) encIn encNat := by
-  unfold dagBalSize
   exact binary_add'
     (binary_sub' (augFamily_sizeSum_polyTime hfam (binary_add' hlo hlen))
       (augFamily_sizeSum_polyTime hfam hlo))
@@ -99,7 +98,6 @@ theorem dagBalOutputs_polyTime {oop : γ → ℕ} {fam : γ → AugFamily} {lo l
     (hlo : ComputableInPolyTime lo encIn encNat)
     (hlen : ComputableInPolyTime len encIn encNat) :
     ComputableInPolyTime (fun x => dagBalOutputs (oop x) (fam x) (lo x) (len x)) encIn encNat := by
-  unfold dagBalOutputs
   exact ite_decide (binary_eq' hlen (const 1))
     (binary_sub' (augFamily_outputSum_polyTime hfam (binary_add' hlo (const 1)))
       (augFamily_outputSum_polyTime hfam hlo))
@@ -111,7 +109,6 @@ theorem dagBalArity_polyTime {aop : γ → ℕ} {fam : γ → AugFamily} {lo len
     (hlo : ComputableInPolyTime lo encIn encNat)
     (hlen : ComputableInPolyTime len encIn encNat) :
     ComputableInPolyTime (fun x => dagBalArity (aop x) (fam x) (lo x) (len x)) encIn encNat := by
-  unfold dagBalArity
   exact binary_add'
     (binary_sub' (augFamily_aritySum_polyTime hfam (binary_add' hlo hlen))
       (augFamily_aritySum_polyTime hfam hlo))
@@ -123,7 +120,6 @@ theorem dagSlotShift_polyTime {off : γ → ℕ} {p : γ → ℕ × ℕ}
     (hoff : ComputableInPolyTime off encIn encNat)
     (hp : ComputableInPolyTime p encIn (encProd encNat encNat)) :
     ComputableInPolyTime (fun x => dagSlotShift (off x) (p x)) encIn (encProd encNat encNat) := by
-  unfold dagSlotShift
   exact (binary_add' (fst' hp) hoff).prod (snd' hp)
 
 theorem optionMapPair {opt : γ → Option α} {f : γ × α → β}
@@ -689,7 +685,6 @@ private theorem argDesc_eq_iterate (D : AugDag) (K : DagCache) :
           exact argDesc_eq_iterate D K fuel c (k % K.arity c) (gOff + k / K.arity c * K.size c)
         · simp [argDescStep_inr, argStateExtract]
       | pi _ m fam =>
-        dsimp only
         simp only [DagCodeFamily.argAt, DagCodeFamily.lookup]
         split_ifs with h
         · rw [argDescStep_inr, Option.map_map, ← dagSlotShift, dagSlotShift_comp]
@@ -995,7 +990,6 @@ private theorem outSupportDesc_eq_iter (D : AugDag) (K : DagCache) (w : ℕ) :
         | some xd =>
           cases xd with
           | subst n' m' ρ' =>
-            dsimp only
             split_ifs
             · rw [← outSupUnwind_cons D _ d stk hxd]
               exact outSupportDesc_eq_iter D K w fuel c (d :: stk)
@@ -1155,7 +1149,6 @@ theorem dagWireCap_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hD : ComputableInPolyTime D encIn eAugDag)
     (hK : ComputableInPolyTime K encIn eDagCache) :
     ComputableInPolyTime (fun z => dagWireCap (D z) (K z)) encIn encNat := by
-  unfold dagWireCap
   have hInps : ComputableInPolyTime (fun z => (D z).nodes.map DagNode.inputs)
       encIn (encList encNat) :=
     (map (augNode_inputs_polyTime (encIn := eAugNode) id')).comp (augDag_nodes_polyTime hD)
@@ -1794,7 +1787,6 @@ private theorem outRetWire_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hw : ComputableInPolyTime w encIn encNat)
     (hks : ComputableInPolyTime ks encIn (encList eOutCont)) :
     ComputableInPolyTime (fun z => outRetWire (wireCap z) (w z) (ks z)) encIn eOutState := by
-  unfold outRetWire
   exact ite_decide (binary_le' hw hcap)
     (eOutState_ret_polyTime ((optionSome encNat).comp hw) hks)
     (const (encOut := eOutState) .fail)
@@ -1833,11 +1825,9 @@ private theorem outRunStep_call_polyTime :
       (encProd (encProd (encProd eAugDag eDagCache) encNat)
         (encProd encUnary (encProd encUnary (encProd encNat (encList eOutCont))))) eOutState := by
   unfold outRunStep
-  dsimp only [Function.comp_apply]
   unfold_matches
   repeat' (first
     | apply outRetWire_polyTime | apply outRetOpt_polyTime
-    | apply option_map_shiftCodeWire_polyTime | apply list_getElem?_binary_nat_polyTime
     | dag_poly_core)
 
 private theorem outRunStep_ret_polyTime :
@@ -1846,12 +1836,10 @@ private theorem outRunStep_ret_polyTime :
       (encProd (encProd (encProd eAugDag eDagCache) encNat)
         (encProd (encOption encNat) (encList eOutCont))) eOutState := by
   unfold outRunStep
-  dsimp only [Function.comp_apply]
   unfold_matches
   repeat' (first
     | poly_cases eOutCont_elim_polyTime | apply outRetWire_polyTime | apply dagBalOutputs_polyTime
     | apply dagBalSize_polyTime | apply option_getD_nat_polyTime
-    | apply option_map_shiftCodeWire_polyTime | apply list_getElem?_binary_nat_polyTime
     | dag_poly_core)
 
 private theorem outRunStep_polyTime :
@@ -1990,7 +1978,6 @@ private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B
     · cases fuel with
       | zero => exact hNone
       | succ f =>
-        dsimp only
         cases hnd : D.nodes[i]? with
         | none => exact hNone
         | some nd =>
@@ -2729,7 +2716,6 @@ private theorem balGateStep_polyTime :
     ComputableInPolyTime (fun q : BalGatePar × BalGateState => balGateStep q.1 q.2)
       (encProd eBalGatePar eBalGateState) eBalGateState := by
   unfold balGateStep eBalGatePar eBalGateState
-  dsimp only [Function.comp_apply]
   unfold_matches
   repeat' dag_poly_core
 
