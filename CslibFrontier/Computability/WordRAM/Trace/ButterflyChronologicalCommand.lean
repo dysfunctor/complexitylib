@@ -105,22 +105,31 @@ theorem exec {m w : ℕ} (atCommand status : ℕ) (packet : PublicControl.Packet
     Data.extend_regs_of_forall_ne a x _ fun j => Fin.castAdd_ne_natAdd j i
   have hValue : b.regs (reader PackedFieldScan.value) = (BitString.equivFin 3 command).val :=
     (Data.extend_regs_of_eq hj _ _ _ _ rfl).trans hva
-  have hList : List.ofFn command =
-      (EventOutput.format w status packet).drop (EventOutput.probeWidth w) ↔
-        expected status packet.mode = (BitString.equivFin 3 command).val := by
-    have hExpected : expected status packet.mode < 2 ^ 3 := by unfold expected; split <;> omega
+  let c := b.set required (expected status packet.mode)
+  have runC : ExecWithin m resolve b c 10 := by
+    apply resolve_exec b <;> try exact wide
+    exacts [ar 0, ar 1, ar 2, ar 3, ar 4, ar 5]
+  have hReq : c.regs required = expected status packet.mode := by wram_simp [c]
+  have hGot : c.regs (reader PackedFieldScan.value) = (BitString.equivFin 3 command).val := by
+    wram_simp [c, hValue]
+  let good := decide (expected status packet.mode = (BitString.equivFin 3 command).val)
+  let y := c.set verdict good.toNat
+  have hOne := wide.of_le (by decide : 1 ≤ 13)
+  have runY : ExecWithin m compare c y 3 := by
+    wram_exec [compare, hReq, hGot, hOne, fits_zero m] <;>
+      wram_simp [y, good, hc, decide_true, decide_false, Bool.toNat_true, Bool.toNat_false]
+  refine ⟨y, (runB.seq (runC.seq runY)).mono (by decide), hma, ?_, ?_⟩
+  · change good.toNat ≤ 1
+    exact Bool.toNat_le _
+  · have hExpected : expected status packet.mode < 2 ^ 3 := by unfold expected; split <;> omega
+    change good.toNat = 1 ↔ _
     rw [EventOutput.format_drop_probe, ← show expected status packet.mode =
       (if status = 0 ∧ 9 ≤ packet.mode ∧ packet.mode ≤ 12 then packet.mode - 8 else 0) from rfl]
     let ref : Fin (2 ^ 3) := ⟨expected status packet.mode, hExpected⟩
     rw [show expected status packet.mode = ref.val from rfl,
       BitString.lowBits_eq_ofFn_equivFin_symm, List.ofFn_inj]
-    simp only [Equiv.eq_symm_apply, Fin.ext_iff]
+    simp only [good, Bool.toNat_eq_one, decide_eq_true_eq, Equiv.eq_symm_apply, Fin.ext_iff]
     exact eq_comm
-  refine WP.exists_execWithin (WP.seq (WP.of_execWithin runB (WP.seq (WP.of_execWithin
-    (resolve_exec (status := status) (mode := packet.mode) b (ar 0) (ar 1) (ar 2) (ar 3) (ar 4)
-      (ar 5) wide) ?_))))
-  wram_exec [compare, hValue, wide.of_le (by decide : 1 ≤ 13), fits_zero m] <;>
-    wram_simp [hList, hc, show b.mem = mem from hma]
 
 /-- The same command test reads the suffix of the actual occupied terminal bit
 buffer and checks the command clause of the chronological event format. -/

@@ -117,6 +117,59 @@ theorem partner_eq {h l : ℕ} (t : Fin ((h + l) * (h + l))) (o : Offset l) :
   · rw [dite_eq_right (fun ht => ha ht.1), ite_eq_right (fun ht => ha ht.1)]
     simp only [Nat.zero_mod, Nat.xor_zero]
 
+private theorem phase_exec {m d t : ℕ} (x : Data 16)
+    (r0 : x.regs layer = t) (r1 : x.regs depth = d)
+    (hPos : 0 < d) (hLayer : Fits m t) (hOne : Fits m 1) :
+    ∃ y, ExecWithin m phase x y 8 ∧ y.mem = x.mem ∧
+      y.regs stage = t / d ∧ y.regs exponent = t / d - t % d ∧
+      y.regs active = (decide (t % d ≤ t / d)).toNat := by
+  have fs := hLayer.of_le (Nat.div_le_self t d)
+  have fj := hLayer.of_le (Nat.mod_le t d)
+  have fe := fs.of_le (Nat.sub_le _ (t % d))
+  wram_exec [phase, r0, r1, hPos, fs, fj, fe, hOne, fits_zero m]
+  · wram_simp [Nat.sub_eq_zero_of_le hc.le, Nat.not_le_of_gt hc]
+    rfl
+  · wram_simp [Nat.le_of_not_gt hc]
+    rfl
+
+private theorem testBits_exec {m i e s : ℕ} (x : Data 16)
+    (hi : x.regs row = i) (he : x.regs exponent = e) (hs : x.regs stage = s)
+    (hone : x.regs one = 1) (fRow : Fits m i) (fStage : Fits m (s + 1))
+    (fOne : Fits m 1) :
+    ∃ y, ExecWithin m testBits x y 6 ∧ y.mem = x.mem ∧
+      y.regs upper = (i.testBit e).toNat ∧
+      y.regs ascending = (!(i.testBit (s + 1))).toNat := by
+  have hf (j : ℕ) : Fits m (i >>> j) := fRow.of_le (Nat.shiftRight_le ..)
+  have hBit (j : ℕ) : (i >>> j) &&& 1 = (i.testBit j).toNat := by
+    rw [Nat.and_one_is_mod, Nat.toNat_testBit, Nat.shiftRight_eq_div_pow]
+  have hLe (j : ℕ) : (i >>> j) &&& 1 ≤ 1 := hBit j ▸ Bool.toNat_le _
+  have hCap (j : ℕ) : Fits m ((i >>> j) &&& 1) := fOne.of_le (hLe j)
+  have hSub : Fits m (1 - ((i >>> (s + 1)) &&& 1)) := fOne.of_le (Nat.sub_le ..)
+  wram_exec [testBits, hi, he, hs, hone, hf, fStage, hCap, hLe, hSub]
+  wram_simp [hBit]
+  cases i.testBit (s + 1) <;> rfl
+
+private theorem localPartner_exec {m l e o : ℕ} (x : Data 16)
+    (run : Bool) (hr : x.regs active = run.toNat) (he : x.regs exponent = e)
+    (hl : x.regs low = l) (ho : x.regs offset = o) (hone : x.regs one = 1)
+    (hz : x.regs zero = 0) (hoff : o < 2 ^ l) (hFit : Fits m (2 ^ l)) :
+    ∃ y, ExecWithin m localPartner x y 6 ∧ y.mem = x.mem ∧
+      y.regs partner = if run && decide (e < l) then o ^^^ (1 <<< e) else o := by
+  cases run
+  · wram_exec [localPartner, hr, hz, ho]
+    wram_simp
+    rfl
+  · by_cases h : e < l
+    · have hShift : (1 : ℕ) <<< e < 2 ^ l := by
+        simpa only [Nat.shiftLeft_eq, Nat.one_mul] using Nat.pow_lt_pow_right (by decide) h
+      wram_exec [localPartner, hr, hz, he, hl, ho, hone, h, hFit.of_le hShift.le,
+        hFit.of_le (Nat.xor_lt_two_pow hoff hShift).le]
+      wram_simp [h]
+      rfl
+    · wram_exec [localPartner, hr, hz, he, hl, ho, h]
+      wram_simp [h]
+      rfl
+
 /-- Live initial arguments. All scratch registers may be dirty. -/
 def Args (d l i t o : ℕ) (x : Data 16) : Prop :=
   ∀ j : Fin 16, j.val ≤ 6 → x.regs j = (initial d l i t o x.mem).regs j
@@ -133,34 +186,32 @@ theorem exec_from {m d l : ℕ} (t : Fin (d * d)) (i : Fin (2 ^ d)) (o : Offset 
       y.regs upper = (i.val.testBit e).toNat ∧
       y.regs ascending = (dirFn d true (s + 1) (BitonicSort.low e i.val)).toNat ∧
       y.regs partner = if j ≤ s ∧ e < l then o.val ^^^ (1 <<< e) else o.val := by
-  dsimp only
-  unfold Args at args
+  intro s j e
+  have harg (q : Fin 16) (h : q.val ≤ 6 := by decide) :
+      x.regs q = (initial d l i.val t.val o.val x.mem).regs q := args q h
   have hd : 0 < d := Nat.pos_of_ne_zero fun h => by have := t.isLt; simp [h] at this
-  have hOne : Fits m 1 := hTime.of_le (Nat.two_pow_pos d)
-  have hs : t.val / d < d := (Nat.div_lt_iff_lt_mul hd).mpr t.isLt
-  have fs := hStage.of_le ((Nat.div_le_self t.val d).trans t.isLt.le)
-  have fj := hStage.of_le ((Nat.mod_le t.val d).trans t.isLt.le)
-  have fe := fs.of_le (Nat.sub_le _ (t.val % d))
-  have fStage : Fits m (t.val / d + 1) := hStage.of_le (hs.trans_le (Nat.le_mul_of_pos_left d hd))
-  have hf (n : ℕ) : Fits m (i.val >>> n) := (hTime.of_le i.isLt.le).of_le (Nat.shiftRight_le ..)
-  have hBit (n : ℕ) : (i.val >>> n) &&& 1 = (i.val.testBit n).toNat := by
-    rw [Nat.and_one_is_mod, Nat.toNat_testBit, Nat.shiftRight_eq_div_pow]
-  have hLe (n : ℕ) : (i.val >>> n) &&& 1 ≤ 1 := hBit n ▸ Bool.toNat_le _
-  have hCap (n : ℕ) : Fits m ((i.val >>> n) &&& 1) := hOne.of_le (hLe n)
-  have hSub : Fits m (1 - ((i.val >>> (t.val / d + 1)) &&& 1)) := hOne.of_le (Nat.sub_le ..)
-  have hShift (n : ℕ) (h : n < l) : (1 : ℕ) <<< n < 2 ^ l := by
-    simpa only [Nat.shiftLeft_eq, Nat.one_mul] using Nat.pow_lt_pow_right (by decide) h
-  have hFit := hTime.of_le (Nat.pow_le_pow_right (by decide) hl)
-  have hS (n : ℕ) (h : n < l) : Fits m (1 <<< n) := hFit.of_le (hShift n h).le
-  have hX (n : ℕ) (h : n < l) : Fits m (o.val ^^^ 1 <<< n) :=
-    hFit.of_le (Nat.xor_lt_two_pow o.isLt (hShift n h)).le
-  wram_exec [code, phase, testBits, localPartner, args, initial, Matrix.cons_val, layer, depth,
-    low, row, offset, one, zero, hd, fs, fj, fe, hOne, fits_zero m, hf, fStage, hCap, hLe, hSub,
-    hS, hX]
-  all_goals
-    wram_simp [hBit, ascending_eq (Nat.sub_le _ _) i.isLt, hs]
-    cases i.val.testBit (t.val / d + 1) <;>
-      simp_all [Nat.sub_eq_zero_of_le, Nat.le_of_lt, Nat.not_le_of_gt]
+  have hOne := hTime.of_le (Nat.two_pow_pos d)
+  have hs : s < d := (Nat.div_lt_iff_lt_mul hd).mpr t.isLt
+  apply WP.exists_execWithin
+  unfold code
+  wram_call (phase_exec (d := d) (t := t.val) x (harg layer) (harg depth) hd
+      (hStage.of_le t.isLt.le) hOne)
+    with a ⟨ham, hsa, hea, hva⟩
+  wram_call (testBits_exec a (by regs_frame) hea hsa
+      (by regs_frame) (hTime.of_le i.isLt.le)
+      (hStage.of_le (hs.trans_le (Nat.le_mul_of_pos_left d hd))) hOne)
+    with b ⟨hbm, bh, bd⟩
+  wram_call (localPartner_exec b (decide (j ≤ s)) (by regs_frame) (by regs_frame)
+      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+      o.isLt (hTime.of_le (Nat.pow_le_pow_right (by decide) hl)))
+    with y ⟨hym, hp⟩
+  refine ⟨le_rfl, hym.trans (hbm.trans ham), ?_, by regs_frame, ?_, ?_⟩
+  · rw [show y.regs active = (decide (j ≤ s)).toNat by regs_frame]
+    simp only [hs, and_true]
+  · rw [show y.regs ascending = (!(i.val.testBit (s + 1))).toNat by regs_frame,
+      ascending_eq (Nat.sub_le ..) i.isLt]
+  · simp only [hp, Bool.and_eq_true, decide_eq_true_eq]
+    rfl
 
 namespace Address
 
