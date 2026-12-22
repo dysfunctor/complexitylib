@@ -84,16 +84,8 @@ theorem paddedButterfly_route_arc {h d : ℕ} (hh : 2 ≤ h) (hd : 2 ≤ d)
     (paddedButterflyLevel hh d).route (numberedButterflyArc hd (v, b)) =
       ((dest.1, butterflyPortSlot hd b), dest.2) := by
   obtain ⟨c, lane⟩ := v
-  change ((finRotate h c, butterflyPortSlot hd b),
-      (BitString.equivFin h).symm lane + (paddedButterflyLevel hh d).shift
-        (c, butterflyPortSlot hd b)) =
-    ((finRotate h c, butterflyPortSlot hd b),
-      (BitString.equivFin h).symm (Butterfly.across c lane b))
   cases b
-  · change ((finRotate h c, butterflyPortSlot hd false),
-        (BitString.equivFin h).symm lane + 0) =
-      ((finRotate h c, butterflyPortSlot hd false), (BitString.equivFin h).symm lane)
-    rw [add_zero]
+  · exact Prod.ext rfl (add_zero _)
   · refine Prod.ext rfl ?_
     let mask : Fin (2 ^ h) := ⟨2 ^ c.val, Nat.pow_lt_pow_right Nat.one_lt_two c.isLt⟩
     change (BitString.equivFin h).symm lane + (BitString.equivFin h).symm mask =
@@ -118,8 +110,7 @@ theorem paddedButterfly_arrival_arc {h d : ℕ} (hh : 2 ≤ h) (hd : 2 ≤ d)
     have hSide : side = b := by simpa only [Butterfly.incoming] using
       (congrArg Prod.snd incoming_eq).symm
     subst side
-    rw [paddedButterfly_route_arc]
-    rw [← incoming_eq, Butterfly.target_incoming]
+    rw [paddedButterfly_route_arc, ← incoming_eq, Butterfly.target_incoming]
 
 /-- Select the source dart of a numbered departure or arrival half-wire at
 one original butterfly position. -/
@@ -138,9 +129,7 @@ theorem paddedButterfly_bucket_arcs {h d : ℕ} (hh : 2 ≤ h) (hd : 2 ≤ d)
       numberedButterflyArc hd (packetArc v i) := by
   intro slots
   fin_cases i
-  · rfl
-  · rfl
-  · exact paddedButterfly_arrival_arc hh hd v false
-  · exact paddedButterfly_arrival_arc hh hd v true
+  exacts [rfl, rfl, paddedButterfly_arrival_arc hh hd v false,
+    paddedButterfly_arrival_arc hh hd v true]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
