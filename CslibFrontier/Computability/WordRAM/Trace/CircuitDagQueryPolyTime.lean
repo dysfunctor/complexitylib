@@ -712,16 +712,14 @@ theorem size_dagCache_arity_le (K : DagCache) (j : ℕ) :
     (K.arity j).size ≤ (eDagCache K).length :=
   (size_getD_zero_le K.arities j).trans (by enc_len [eDagCache_apply])
 
-private theorem balArgRun_size_le (fam : AugFamily) (sop aop : ℕ) :
-    ∀ fuel lo len i gOff,
-      match balArgRun fam sop aop fuel lo len i gOff with
-      | .inl res => argResultBound (gOff.size + fuel * ((lo + len).size + len.size + sop.size +
-          (eAugFamily fam).length + 30) + (eAugFamily fam).length + 10)
-        ((eAugFamily fam).length + 10) res
-      | .inr (i', gOff') =>
-        i' ≤ i ∧ gOff'.size ≤ gOff.size + fuel * ((lo + len).size + len.size + sop.size +
-          (eAugFamily fam).length + 30) := by
-  intro fuel lo len i gOff
+private theorem balArgRun_size_le (fam : AugFamily) (sop aop fuel lo len i gOff : ℕ) :
+    match balArgRun fam sop aop fuel lo len i gOff with
+    | .inl res => argResultBound (gOff.size + fuel * ((lo + len).size + len.size + sop.size +
+        (eAugFamily fam).length + 30) + (eAugFamily fam).length + 10)
+      ((eAugFamily fam).length + 10) res
+    | .inr (i', gOff') =>
+      i' ≤ i ∧ gOff'.size ≤ gOff.size + fuel * ((lo + len).size + len.size + sop.size +
+        (eAugFamily fam).length + 30) := by
   have hinv (s : ℕ) : balArgBound fam sop lo len i gOff s
       ((balArgStep (fam, sop, aop))^[s] (.inl (lo, len, i, gOff))) := by
     induction s with
