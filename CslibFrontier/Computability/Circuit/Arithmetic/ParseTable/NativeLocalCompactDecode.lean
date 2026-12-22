@@ -153,9 +153,6 @@ logarithmic in `bound` even on adversarial inputs. -/
 def runCompactRegs (bound : ℕ) (input : List Bool) (prog : List CompactReg) : List ℕ :=
   prog.foldl (fun rs g => rs ++ [min bound (g.evalRaw input rs)]) []
 
-@[simp] theorem runCompactRegs_nil (bound : ℕ) (input : List Bool) :
-    runCompactRegs bound input [] = [] := rfl
-
 theorem runCompactRegs_concat (bound : ℕ) (input : List Bool) (prog : List CompactReg)
     (g : CompactReg) :
     runCompactRegs bound input (prog ++ [g]) =

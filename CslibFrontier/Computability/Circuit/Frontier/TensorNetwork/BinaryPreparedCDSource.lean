@@ -7,7 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedDemandRecord
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifFrame
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRefreshPadding
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedFieldBounds
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRoleOwners
 
 /-!

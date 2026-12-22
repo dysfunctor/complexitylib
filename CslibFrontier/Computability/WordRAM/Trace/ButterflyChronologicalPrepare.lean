@@ -118,14 +118,6 @@ def initialWith (dispatch : Fetch.Backend) (r k w prev atSlot : ℕ) (mem : ℕ 
 def initial (r k w prev atSlot : ℕ) (mem : ℕ → ℕ) : Data 177 :=
   BucketLaunch.pair (gatherInput r k w prev atSlot mem) (Datapath.Install.template w mem)
 
-/-- Embedded dispatch uses the original prepared register layout. -/
-theorem initialWith_embedded {q : ℕ} (p : List (Jobs.Instruction .exact q))
-    (r k w prev atSlot : ℕ) (mem : ℕ → ℕ) :
-    initialWith (Fetch.Backend.embedded p) r k w prev atSlot mem =
-      initial r k w prev atSlot mem := by
-  rw [initialWith, initial]
-  rfl
-
 /-- Reader registers whose initial values depend on the selected row addresses. -/
 @[expose] def pointer : Fin 9 → Fin 177 := ![0, 8, 16, 31, 49, 64, 82, 97, 115]
 

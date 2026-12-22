@@ -153,8 +153,6 @@ def Sound (r : PrevResult) (target : Option ℕ) : Prop :=
   | miss => target = none
   | unknown => True
 
-@[simp] theorem sound_unknown (target : Option ℕ) : Sound unknown target := trivial
-
 theorem sound_ofOption (x : Option ℕ) : Sound (ofOption x) x := by
   cases x <;> rfl
 

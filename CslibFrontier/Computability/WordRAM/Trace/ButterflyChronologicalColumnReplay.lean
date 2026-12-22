@@ -189,12 +189,6 @@ def stepInitialWith {r : ℕ} (dispatch : Fetch.Backend) (L : Layout) (o k w : �
     (c : Column r) (mem : ℕ → ℕ) : Data 267 :=
   initial k w c (Geometry.selectInputWith dispatch L o r k w mem)
 
-/-- Embedded dispatch gives the original step template. -/
-theorem stepInitialWith_embedded {q r : ℕ} (p : List (Jobs.Instruction .exact q))
-    (L : Layout) (o k w : ℕ) (c : Column r) (mem : ℕ → ℕ) :
-    stepInitialWith (Fetch.Backend.embedded p) L o k w c mem = stepInitial L o k w c mem := by
-  simp only [stepInitialWith, stepInitial, Geometry.selectInputWith_embedded]
-
 /-- Changing the physical offset only changes the native offset register. -/
 theorem stepInitial_set_offset_with {r : ℕ} (dispatch : Fetch.Backend) (L : Layout)
     (old o k w : ℕ) (c : Column r) (mem : ℕ → ℕ) :
@@ -232,10 +226,6 @@ theorem stepInitial_set_column_with {r : ℕ} (dispatch : Fetch.Backend) (L : La
     (o k w : ℕ) (c : Column r) (mem : ℕ → ℕ) :
     (stepInitialWith dispatch L o k w c mem).mem = mem :=
   Geometry.selectInput_mem_with dispatch L o r k w mem
-
-@[simp] theorem stepInitial_mem {r : ℕ} (L : Layout) (o k w : ℕ) (c : Column r) (mem : ℕ → ℕ) :
-    (stepInitial L o k w c mem).mem = mem :=
-  Geometry.selectInput_mem L o r k w mem
 
 /-- The physical offset selects its own addresses and instruction. At active offsets the result
 is exactly the Boolean successor comparison for the selected column. -/
@@ -312,6 +302,5 @@ theorem step_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
     exact ⟨y, (runA.seq (ExecWithin.branch_pos hGuard
       (ExecWithin.const (h13.of_le (by decide : 1 ≤ 13))))).mono (by omega), hbm, hy.le,
       ⟨fun _ h => (hc (hbOk.mpr h)).elim, fun _ => hy⟩⟩
-
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.ColumnReplay

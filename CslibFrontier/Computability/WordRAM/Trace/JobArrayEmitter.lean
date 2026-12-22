@@ -38,10 +38,4 @@ private theorem payload_succ (mem : ℕ → ℕ) (src width n : ℕ) :
   funext i
   rw [show src + (i.val + 1) = src + 1 + i.val by omega]
 
-@[simp] theorem length_payload (mem : ℕ → ℕ) (src width words : ℕ) :
-    (payload mem src width words).length = words * width := by
-  induction words generalizing src with
-  | zero => simp [payload]
-  | succ n ih => simp [payload_succ, ih, digits, Nat.succ_mul, Nat.add_comm]
-
 end Cslib.WordRAM.RegisterTrace.Jobs.WordEmitter

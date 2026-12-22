@@ -146,11 +146,6 @@ variable {step t} (O : step.ShrinkOrders v)
     (O.shift step t).privOrder (step.privShift t v x) = O.privOrder x :=
   congrArg O.privOrder ((step.privShift t v).symm_apply_apply x)
 
-@[simp] theorem shift_mapOrder
-    (m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v)) :
-    (O.shift step t).mapOrder (step.localMapShift t v m) = O.mapOrder m :=
-  congrArg O.mapOrder ((step.localMapShift t v).symm_apply_apply m)
-
 theorem shift_owners_symm (o : Fin (O.shift step t).ownerCount) :
     (O.shift step t).owners.symm o = step.fiberShift t v (O.owners.symm o) :=
   rfl

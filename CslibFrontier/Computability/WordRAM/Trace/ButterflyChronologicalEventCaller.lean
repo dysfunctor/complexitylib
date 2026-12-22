@@ -269,12 +269,6 @@ def stepInitialWith (dispatch : Fetch.Backend) (L : Layout) (o r k w : ℕ)
     (mem : ℕ → ℕ) : Data 238 :=
   geometryInitial r k w (Geometry.selectInputWith dispatch L o r k w mem)
 
-/-- Embedded dispatch gives the original step template. -/
-theorem stepInitialWith_embedded {q : ℕ} (p : List (Jobs.Instruction .exact q))
-    (L : Layout) (o r k w : ℕ) (mem : ℕ → ℕ) :
-    stepInitialWith (Fetch.Backend.embedded p) L o r k w mem = stepInitial L o r k w mem := by
-  simp only [stepInitialWith, stepInitial, Geometry.selectInputWith_embedded]
-
 /-- Starting from a physical offset, the native program checks the corresponding event when that
 row is in the chronological window. It leaves the entire packet and fixed image intact. -/
 theorem step_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
@@ -344,10 +338,6 @@ theorem step_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
     (mem : ℕ → ℕ) :
     (stepInitialWith dispatch L o r k w mem).mem = mem :=
   Geometry.selectInput_mem_with dispatch L o r k w mem
-
-@[simp] theorem stepInitial_mem (L : Layout) (o r k w : ℕ) (mem : ℕ → ℕ) :
-    (stepInitial L o r k w mem).mem = mem :=
-  Geometry.selectInput_mem L o r k w mem
 
 /-- The reset template for a chronological event changes only its offset register. -/
 theorem stepInitial_set_offset_with (dispatch : Fetch.Backend) (L : Layout) (old o r k w : ℕ)

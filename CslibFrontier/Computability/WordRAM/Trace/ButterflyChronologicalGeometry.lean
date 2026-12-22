@@ -47,16 +47,6 @@ theorem pair_set_right {r s : ℕ} (a : Data r) (b : Data s) (j : Fin s) (value 
     (fun k => by simp [pair, Function.update_of_ne (Fin.castAdd_ne_natAdd k j)])
     (fun _ => by simp [pair, Function.update_apply, (Fin.natAdd_injective s r).eq_iff])) rfl
 
-/-- Projecting a pair onto its left bank recovers the left data. -/
-theorem pair_comap_left {r s : ℕ} (a : Data r) (b : Data s) :
-    (pair a b).comap (Fin.castAdd s) = a :=
-  Data.ext (funext fun _ => by simp [pair]) rfl
-
-/-- Projecting a pair with shared memory onto its right bank recovers the right data. -/
-theorem pair_comap_right {r s : ℕ} (a : Data r) (b : Data s) (hm : a.mem = b.mem) :
-    (pair a b).comap (Fin.natAdd r) = b :=
-  Data.ext (funext fun _ => by simp [pair]) hm
-
 /-- Extending a pair along an embedding into its left bank leaves the right bank unchanged. -/
 theorem extend_pair_left {r s t : ℕ} {f : Fin r → Fin s} (hf : f.Injective)
     (a : Data r) (b : Data s) (c : Data t) :
@@ -119,11 +109,6 @@ def initial (r k w : ℕ) (x : Data 18) : Data 195 :=
 /-- Place the selected lookup's reader template beside the physical geometry. -/
 def initialWith (dispatch : Fetch.Backend) (r k w : ℕ) (x : Data 18) : Data 195 :=
   BucketLaunch.pair x (Prepare.initialWith dispatch r k w 0 0 x.mem)
-
-private theorem initialWith_embedded {q : ℕ} (p : List (Jobs.Instruction .exact q))
-    (r k w : ℕ) (x : Data 18) :
-    initialWith (Fetch.Backend.embedded p) r k w x = initial r k w x := by
-  simp only [initialWith, initial, Prepare.initialWith_embedded]
 
 /-- The two live addresses and two dimensions used by the placement code. -/
 def Inputs (r k w prev cur : ℕ) (x : Data 18) : Prop :=
@@ -197,22 +182,10 @@ def selectInputWith (dispatch : Fetch.Backend) (L : Layout) (o r k w : ℕ)
   initialWith dispatch r k w
     (BucketLaunch.pair (Chronological.initial L o mem) (arguments r k w mem))
 
-/-- Embedded dispatch gives the original selected register image. -/
-theorem selectInputWith_embedded {q : ℕ} (p : List (Jobs.Instruction .exact q)) (L : Layout)
-    (o r k w : ℕ) (mem : ℕ → ℕ) :
-    selectInputWith (Fetch.Backend.embedded p) L o r k w mem = selectInput L o r k w mem := by
-  simp only [selectInputWith, selectInput, initialWith_embedded]
-
 /-- The chosen fetch backend does not change the selector's memory. -/
 @[simp] theorem selectInput_mem_with (dispatch : Fetch.Backend) (L : Layout) (o r k w : ℕ)
     (mem : ℕ → ℕ) : (selectInputWith dispatch L o r k w mem).mem = mem := by
   rw [selectInputWith, initialWith]
-  rfl
-
-/-- The native selector input contains the original physical memory. -/
-@[simp] theorem selectInput_mem (L : Layout) (o r k w : ℕ) (mem : ℕ → ℕ) :
-    (selectInput L o r k w mem).mem = mem := by
-  rw [selectInput, initial]
   rfl
 
 /-- Only the offset register changes when selecting the next physical row. -/

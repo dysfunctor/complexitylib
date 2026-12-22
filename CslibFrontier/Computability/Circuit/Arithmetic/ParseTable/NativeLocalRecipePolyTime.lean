@@ -330,27 +330,12 @@ theorem labels_polyTime (hR : ComputableInPolyTime R encIn eLocalRecipe)
     ComputableInPolyTime (fun x => (R x).labels (env x)) encIn (encList encUnary) := by
   polytime [labels]
 
-/-- The packed tape of a computed recipe. -/
-@[fun_prop]
-theorem packed_polyTime (hR : ComputableInPolyTime R encIn eLocalRecipe)
-    (henv : ComputableInPolyTime env encIn encEnv) :
-    ComputableInPolyTime (fun x => (R x).packed (env x)) encIn encBits :=
-  bits_of_list (flatMapWithInput (by fun_prop) (list_of_bits (by polytime)))
-
 end LocalRecipe
 
 section Verdict
 
 variable {γ : Type} {encIn : γ ↪ List Bool} {R : γ → LocalRecipe} {cap : γ → ℕ}
   {claim : γ → List ℕ} {rec word : γ → List Bool}
-
-/-- The verdict with old factors `old` is the verdict without them, conjoined with `old` on
-the hidden word. -/
-theorem recipeVerdict_eq_and (R : LocalRecipe) (old : Env → Bool) (cap : ℕ) (claim : List ℕ)
-    (rec word : List Bool) :
-    recipeVerdict R old cap claim rec word =
-      (recipeVerdict R (fun _ => true) cap claim rec word && old (word.take R.hidden, rec)) := by
-  simp only [recipeVerdict, Bool.and_true, Bool.and_assoc]
 
 /-- **The recipe verdict is polynomial-time.** Let the recipe (`eLocalRecipe`), the padded
 width (unary), the claim words (binary), the received word and the guess be computed in
