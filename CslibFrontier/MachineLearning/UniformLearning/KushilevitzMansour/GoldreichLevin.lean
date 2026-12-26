@@ -424,8 +424,8 @@ theorem uniform_abs_coefficientMean_sub_ge_le (hm : 0 < m)
 /-- **Estimating a bucket weight with confidence**, the sample bound in the proof of
 [O'Donnell, Proposition 3.40][ODonnell2014]: from `m ≥ (2 / γ²) log (2 / δ)` samples, the
 empirical bucket weight is within `γ` of `W^{S | J̄}[f]` for `S ⊆ J` (and of `0` otherwise)
-except with probability at most `δ`. The estimate reads `f` at `2 m` points. See `BucketTime` for the
-clocked query algorithm with a cap at the size of the triple space. -/
+except with probability at most `δ`. The estimate reads `f` at `2 m` points. See `BucketTime`
+for the clocked query algorithm with a cap at the size of the triple space. -/
 theorem uniform_abs_bucketEstimate_sub_ge_le_of_log (f : (ι → Bool) → Bool) (J S : Finset ι)
     {γ δ : ℝ} (hγ : 0 < γ) (hδ : 0 < δ) (hm : 2 / γ ^ 2 * Real.log (2 / δ) ≤ m) :
     (PMF.uniformOfFintype (Fin m → KMTriple ι)).toOuterMeasure
