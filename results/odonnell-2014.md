@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 83 | 0 | 30 | 0 | 23 | **61.0%** | 55.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 132 | 4 | 72 | 0 | 92 | **45.3%** | 44.0% |
 | Lemma | 142 | 76 | 53.5% | 66 | 33 | 0 | 14 | 0 | 19 | **50.0%** | 23.2% |
-| Exercise | 440 | 115 | 26.1% | 325 | 75 | 0 | 39 | 0 | 211 | **23.1%** | 17.0% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **323** | **4** | **155** | **0** | **345** | **39.5%** | **31.4%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 76 | 0 | 39 | 0 | 210 | **23.4%** | 17.3% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **324** | **4** | **155** | **0** | **344** | **39.7%** | **31.5%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 34 | 0 | 19 | 22 | **45.3%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 35 | 0 | 19 | 21 | **46.7%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **34 covered** (45.3% of formalizable; 34 direct, 0 source corrected), 19 partial, 22 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **35 covered** (46.7% of formalizable; 35 direct, 0 source corrected), 19 partial, 21 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -323,7 +323,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **34 covered** (45.3% of fo
 | Ex. 3.29, Marginal and conditional density Fourier expansions | Exercise | 88 | **Not located.** Density-function marginal and conditional formulas are not located. |
 | Ex. 3.30, Leaf at depth k implies ‖f̂‖_∞ ≥ abs(b) / 2^k | Exercise | 89 | **Not located.** Lower bound on maximum Fourier coefficient from a shallow leaf is not located. |
 | Ex. 3.31, Prove Fact 3.25 from convolution Theorem 1.27 | Exercise | 89 | **Not reusable.** Alternative-proof exercise for Fact 3.25 (`Cslib.BitString.fourierCoeff_comp_add`) yielding no new theorem. |
-| Ex. 3.32, Granularity bound 2^{1 - floor(log s)} from Fourier sparsity s | Exercise | 89 | **Not located.** Inductive granularity bound from Fourier sparsity is not located. |
+| Ex. 3.32, Granularity bound 2^{1 - floor(log s)} from Fourier sparsity s | Exercise | 89 | **Covered.** `Cslib.BitString.exists_expect_hyperplane_eq_fourierCoeff`, `exists_fourierCoeff_signVal_eq_intCast_div_of_sparsity` and `card_fourierCoeff_signVal_notMem` in [SparseGranularity.lean](../CslibFrontier/Foundations/BooleanAnalysis/SparseGranularity.lean) prove (a)–(c). Part (b) inducts on a support bound using signed translates. |
 | Ex. 3.33, Exact learning arbitrary Boolean functions in O~(2^n) time | Exercise | 89 | **Not reusable.** Coupon-collector baseline exercise (querying/observing the entire `2^n` truth table) with little reusable library value. |
 | Ex. 3.34, Randomized threshold rounding from L^1 approximation | Exercise | 89 | **Not located.** General randomized threshold rounding `E[dist(f, sgn(g - θ))] ≤ ε/2` is not stated in general (only the fiberwise deterministic special case is used in [FriedgutJunta.lean](../CslibFrontier/Foundations/BooleanAnalysis/FriedgutJunta.lean)). |
 | Ex. 3.35, Functions not 1/2-concentrated on fewer than 2^{n-1} sets | Exercise | 89 | **Not located.** Anti-concentration lower bounds for `IP` and random functions are not located. |

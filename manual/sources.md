@@ -10330,6 +10330,11 @@ In [KhintchineKahane](../CslibFrontier/Foundations/BooleanAnalysis/KhintchineKah
 In [PolynomialThresholdWeight](../CslibFrontier/Foundations/BooleanAnalysis/PolynomialThresholdWeight.lean), Theorem 5.2 takes a nonzero form `ℓ` of degree at most one with `0 ≤ f(x) ℓ(x)` for every `x`, so `ℓ` may vanish on the cube and the p. 114 perturbation remark is not needed; the case `IsPTF 1 f` is a corollary.
 §1.7, pp. 35–36, Exercise 1.9 (the multilinear representation of a Boolean function over `{0, 1}`; (c) its coefficients are integers) and p. 36, Exercise 1.11 ((b) a Boolean function with `deg(f) = k ≥ 1` has Fourier coefficients that are integer multiples of `2^{1−k}`).
 [LowDegreeGranularity](../CslibFrontier/Foundations/BooleanAnalysis/LowDegreeGranularity.lean) assumes `deg(f) ≤ k` and also covers `k = 0`, where the coefficients are integers; its integer-valued lemma, coefficients in multiples of `2^{−k}` for degree at most `k`, uses part (c) of Exercise 1.9 through the Möbius coefficients, and the passage to signs is part (d).
+§3.6, p. 89, Exercise 3.32 (arXiv:2105.10386v1).
+[SparseGranularity](../CslibFrontier/Foundations/BooleanAnalysis/SparseGranularity.lean) preserves a coefficient by averaging against the corresponding restricted character on a parity kernel.
+For a Boolean sign function of Fourier sparsity `s > 1`, each coefficient is an integer multiple of `2^(1-floor(log₂ s))`.
+The proof inducts on the logarithmic support bound, using signed translations that cancel at least half the coefficients, in place of the dimension induction requested in part (b).
+Parseval excludes sparsities 2, 3, 5, 6, 7 and 9.
 §3.2, p. 74, Proposition 3.16, fourth item (a function to the integers computed by a decision tree of depth `k` has coefficients in multiples of `2^{−k}`), derived from that lemma in [DecisionTree/Granularity](../CslibFrontier/Computability/DecisionTree/Granularity.lean).
 §3.6, p. 90, Exercise 3.44, finding a mask of absolute Fourier coefficient at least `τ ≥ 1/2 + ε` when one exists (arXiv:2105.10386v1).
 [HeavyParity](../CslibFrontier/MachineLearning/UniformLearning/HeavyParity.lean) gives a polynomial-time oracle machine on unary dimension `n` and inverse margin parameter `d = ⌈1/ε⌉`.
