@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 87 | 0 | 28 | 0 | 21 | **64.0%** | 58.0% |
 | Theorem | 309 | 9 | 2.9% | 300 | 146 | 4 | 61 | 0 | 89 | **50.0%** | 48.5% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 88 | 2 | 36 | 0 | 199 | **27.7%** | 20.5% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **355** | **6** | **139** | **0** | **327** | **43.7%** | **34.7%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 90 | 2 | 36 | 0 | 197 | **28.3%** | 20.9% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **357** | **6** | **139** | **0** | **325** | **43.9%** | **34.9%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 66 | 2 | 3 | 4 | **90.7%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 68 | 2 | 3 | 2 | **93.3%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **68 covered** (90.7% of formalizable; 66 direct, 2 source corrected), 3 partial, 4 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **70 covered** (93.3% of formalizable; 68 direct, 2 source corrected), 3 partial, 2 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -320,12 +320,12 @@ Audited 88 items (75 formalizable, 13 not reusable): **68 covered** (90.7% of fo
 | Ex. 3.26, Subcube partitions and parity decision trees | Exercise | 87 | **Covered.** [ParityPartition.lean](../CslibFrontier/Computability/DecisionTree/ParityPartition.lean) embeds ordinary trees and converts parity trees and partitions by partial assignments to affine partitions. [AffinePartition.lean](../CslibFrontier/Foundations/BooleanAnalysis/AffinePartition.lean) gives the size, sparsity, spectral norm and granularity bounds, with the degree bound for subcubes. A depth-one parity test has degree two. [AffineLearning.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/AffineLearning.lean) proves `kmCode_learns_affinePartition` for s cells with the polynomial budgets of Theorem 3.38 at L = s. |
 | Ex. 3.27, Degree, DT depth, and parity DT depth of 3-bit Equ_3 | Exercise | 88 | **Not reusable.** Concrete 3-variable calculation drill (`Equ_3`) illustrating parity decision trees with no reusable general theorem. |
 | Ex. 3.28, Fourier expansion of coordinate-subset projection f^{⊆J} | Exercise | 88 | **Covered.** `Cslib.BitString.fourierCoeff_expect_piecewise` in [FourierRestriction.lean](../CslibFrontier/Foundations/BooleanAnalysis/FourierRestriction.lean). |
-| Ex. 3.29, Marginal and conditional density Fourier expansions | Exercise | 88 | **Not located.** Density-function marginal and conditional formulas are not located. |
+| Ex. 3.29, Marginal and conditional density Fourier expansions | Exercise | 88 | **Covered.** `Cslib.BitString.expect_coordinateMarginal_mul` and `expect_conditionalDensity_mul` in [ConditionalDensity.lean](../CslibFrontier/Foundations/BooleanAnalysis/ConditionalDensity.lean) verify the marginal and conditional formulas on all real test functions. `coordinateMarginal_eq_sum` and `fourierCoeff_div_projectionAverage` give the Fourier forms. |
 | Ex. 3.30, Leaf at depth k implies ‖f̂‖_∞ ≥ abs(b) / 2^k | Exercise | 89 | **Covered.** `Cslib.DecisionTree.exists_le_abs_fourierCoeff_of_path` in [PathPartition.lean](../CslibFrontier/Computability/DecisionTree/PathPartition.lean) gives the coefficient on a subset of the queried variables. Every leaf is reachable under Definition 3.13. |
 | Ex. 3.31, Prove Fact 3.25 from convolution Theorem 1.27 | Exercise | 89 | **Not reusable.** Alternative-proof exercise for Fact 3.25 (`Cslib.BitString.fourierCoeff_comp_add`) yielding no new theorem. |
 | Ex. 3.32, Granularity bound 2^{1 - floor(log s)} from Fourier sparsity s | Exercise | 89 | **Covered.** `Cslib.BitString.exists_expect_hyperplane_eq_fourierCoeff`, `exists_fourierCoeff_signVal_eq_intCast_div_of_sparsity` and `card_fourierCoeff_signVal_notMem` in [SparseGranularity.lean](../CslibFrontier/Foundations/BooleanAnalysis/SparseGranularity.lean) prove (a)–(c). Part (b) inducts on a support bound using signed translates. |
 | Ex. 3.33, Exact learning arbitrary Boolean functions in O~(2^n) time | Exercise | 89 | **Not reusable.** Coupon-collector baseline exercise (querying/observing the entire `2^n` truth table) with little reusable library value. |
-| Ex. 3.34, Randomized threshold rounding from L^1 approximation | Exercise | 89 | **Not located.** General randomized threshold rounding `E[dist(f, sgn(g - θ))] ≤ ε/2` is not stated in general (only the fiberwise deterministic special case is used in [FriedgutJunta.lean](../CslibFrontier/Foundations/BooleanAnalysis/FriedgutJunta.lean)). |
+| Ex. 3.34, Randomized threshold rounding from L^1 approximation | Exercise | 89 | **Covered.** `Cslib.BitString.integral_hammingDist_signRound_div_le` in [RandomThreshold.lean](../CslibFrontier/Foundations/BooleanAnalysis/RandomThreshold.lean) bounds the mean error over a uniform threshold by half the mean absolute error. |
 | Ex. 3.35, Flat spectra and high-degree weight of random Boolean functions | Exercise | 89 | **Covered (source corrected).** `Cslib.BitString.half_lt_sum_fourierCoeff_sq_innerProduct` proves (a). For (b), `card_large_fourier_tail_two` counts exactly two of sixteen functions at the printed cutoff. `card_le_two_mul_card_large_fourier_tail` proves the half-probability bound for `2t < n`, retaining the printed cutoff in odd dimensions and including the middle level in positive even dimensions. See [SpectralAntiConcentration.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectralAntiConcentration.lean). |
 | Ex. 3.36, Prove Theorem 3.36 via granularity rounding | Exercise | 89 | **Not reusable.** Proof-completion exercise duplicating Theorem 3.36 (sample step in [ExactLowDegree.lean](../CslibFrontier/MachineLearning/UniformLearning/ExactLowDegree.lean)) with no separate reusable statement. |
 | Ex. 3.37, Exact query learning of k-juntas, small-depth DTs, and sparse functions | Exercise | 89 | **Covered.** [CircuitLearning.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/CircuitLearning.lean) proves `kmCode_learns_junta`, `kmCode_learns_depth` and `kmCode_learns_sparse` with exact circuit evaluation except with probability at most 1/10. Take d = 8s² for sparsity s, including s = 4^k for depth k and k-juntas. |

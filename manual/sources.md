@@ -10360,6 +10360,11 @@ The degree bound holds for subcubes and fails for a single query of the parity o
 For a Boolean sign function of Fourier sparsity `s > 1`, each coefficient is an integer multiple of `2^(1-floor(log₂ s))`.
 The proof inducts on the logarithmic support bound, using signed translations that cancel at least half the coefficients, in place of the dimension induction requested in part (b).
 Parseval excludes sparsities 2, 3, 5, 6, 7 and 9.
+§3.6, pp. 88–89, Exercises 3.29 and 3.34 (arXiv:2105.10386v1).
+[ConditionalDensity](../CslibFrontier/Foundations/BooleanAnalysis/ConditionalDensity.lean) verifies the marginal and conditional densities by testing against arbitrary functions.
+The conditional law divides the density restricted to a positive-mass pattern by the average over that pattern's completions.
+[RandomThreshold](../CslibFrontier/Foundations/BooleanAnalysis/RandomThreshold.lean) averages the relative Hamming distance over a single shared threshold, using Lebesgue measure on `(-1,1]` divided by two.
+The mean distance is at most half the mean absolute error for any real score, with ties rounded to the positive sign.
 §3.2, p. 74, Proposition 3.16, fourth item (a function to the integers computed by a decision tree of depth `k` has coefficients in multiples of `2^{−k}`), derived from that lemma in [DecisionTree/Granularity](../CslibFrontier/Computability/DecisionTree/Granularity.lean).
 §3.6, p. 90, Exercise 3.44, finding a mask of absolute Fourier coefficient at least `τ ≥ 1/2 + ε` when one exists (arXiv:2105.10386v1).
 [HeavyParity](../CslibFrontier/MachineLearning/UniformLearning/HeavyParity.lean) gives a polynomial-time oracle machine on unary dimension `n` and inverse margin parameter `d = ⌈1/ε⌉`.

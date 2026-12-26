@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Data.Finset.Expect
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
-import Mathlib.MeasureTheory.Integral.Bochner.Set
-import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+public import Mathlib.MeasureTheory.Integral.Bochner.Set
+public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 
 /-!
 # Threshold cuts and real-valued distances
@@ -47,6 +47,24 @@ private lemma integral_expect_crossing {I : Type*} [Fintype I] (a b : I → ℝ)
     integral_finsetSum univ fun i _ => integrable_crossing (a i) (b i), integral_crossing]
 
 namespace Cslib.ForMathlib.Fintype
+
+/-- Integrating the mean threshold disagreement over any set of thresholds costs at most
+the mean absolute difference. -/
+theorem setIntegral_expect_decide_ne_le {I : Type*} [Fintype I] (a b : I → ℝ) (s : Set ℝ) :
+    IntegrableOn (fun t => 𝔼 i,
+      if decide (a i < t) ≠ decide (b i < t) then (1 : ℝ) else 0) s ∧
+    (∫ t in s, 𝔼 i, if decide (a i < t) ≠ decide (b i < t) then (1 : ℝ) else 0) ≤
+      𝔼 i, |a i - b i| := by
+  have he (i : I) (t : ℝ) :
+      (if decide (a i < t) ≠ decide (b i < t) then (1 : ℝ) else 0) =
+        crossing (a i) (b i) t := by
+    by_cases ha : a i < t <;> by_cases hb : b i < t <;>
+      simp [crossing, mem_uIoc, ← not_lt, ha, hb]
+  simp_rw [he]
+  refine ⟨(integrable_expect_crossing a b).integrableOn, ?_⟩
+  rw [← integral_expect_crossing]
+  refine setIntegral_le_integral (integrable_expect_crossing a b) (.of_forall fun t => ?_)
+  exact expect_nonneg fun i _ => by rw [← he]; split <;> simp
 
 /-- Comparing the mean distances of two finite families of pairs for every placement into
 `X` also compares their mean distances on the real line. Two points of `X` at positive
