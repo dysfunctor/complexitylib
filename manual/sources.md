@@ -10342,6 +10342,14 @@ Both bounds combine with `leafCount_le_two_pow_depth` in [Leaves](../CslibFronti
 An attained value `b` after `d` queries gives a Fourier coefficient of magnitude at least `|b| / 2^d`.
 §3.6, p. 87, Exercise 3.23 (arXiv:2105.10386v1) asks for a linear threshold representation of a decision list.
 [LinearThreshold](../CslibFrontier/Computability/DecisionTree/LinearThreshold.lean) prepends a rule by adding a degree-one term that vanishes when the rule fails and dominates the remaining score when it fires.
+§3.6, pp. 87–88, Exercise 3.26(a)–(c), generalizing Proposition 3.16 (p. 74).
+[ParityPartition](../CslibFrontier/Computability/DecisionTree/ParityPartition.lean) reads linear queries as matrix rows, with independence required along each structural path for parity trees.
+Taking identity rows gives ordinary trees.
+The affine partition uses the simultaneous kernel of the queries on each reachable path, even for repeated or dependent queries.
+Subcube partitions are the coordinate case, with a bridge from partial assignments.
+[AffinePartition](../CslibFrontier/Foundations/BooleanAnalysis/AffinePartition.lean) derives the size bound from the constant Fourier coefficient of the partition of unity, and sparsity, spectral norm and integer granularity from the coset expansion.
+The degree bound holds for subcubes and fails for a single query of the parity of two bits.
+[AffineLearning](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/AffineLearning.lean) specializes the polynomial-time query algorithm of Theorem 3.38 at spectral norm bound s for a partition into at most s Boolean-labeled cells.
 §3.6, p. 89, Exercise 3.32 (arXiv:2105.10386v1).
 [SparseGranularity](../CslibFrontier/Foundations/BooleanAnalysis/SparseGranularity.lean) preserves a coefficient by averaging against the corresponding restricted character on a parity kernel.
 For a Boolean sign function of Fourier sparsity `s > 1`, each coefficient is an integer multiple of `2^(1-floor(log₂ s))`.

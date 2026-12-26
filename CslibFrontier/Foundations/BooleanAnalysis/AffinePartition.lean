@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Subspace
 import CslibFrontier.Foundations.BooleanAnalysis.Subcube
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
-import Mathlib.Tactic.FieldSimp
 
 /-!
 # Affine subspace partitions of the Boolean cube

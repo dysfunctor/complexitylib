@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 86 | 0 | 29 | 0 | 21 | **63.2%** | 57.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 138 | 4 | 69 | 0 | 89 | **47.3%** | 46.0% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 82 | 0 | 37 | 0 | 206 | **25.2%** | 18.6% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **340** | **4** | **149** | **0** | **334** | **41.6%** | **33.0%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 83 | 0 | 37 | 0 | 205 | **25.5%** | 18.9% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **341** | **4** | **149** | **0** | **333** | **41.7%** | **33.1%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 51 | 0 | 13 | 11 | **68.0%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 52 | 0 | 13 | 10 | **69.3%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **51 covered** (68.0% of formalizable; 51 direct, 0 source corrected), 13 partial, 11 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **52 covered** (69.3% of formalizable; 52 direct, 0 source corrected), 13 partial, 10 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -317,7 +317,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **51 covered** (68.0% of fo
 | Ex. 3.23, Decision lists are linear threshold functions | Exercise | 87 | **Covered.** `Cslib.DecisionTree.IsDecisionList.isPTF_one` in [LinearThreshold.lean](../CslibFrontier/Computability/DecisionTree/LinearThreshold.lean) produces a strict linear threshold representation, even allowing repeated queries. |
 | Ex. 3.24, Lower bound 2^k - 1 on relevant variables of degree-k Boolean functions | Exercise | 87 | **Not located.** Read-once decision-tree lower-bound construction for Theorem 3.4 is not located. |
 | Ex. 3.25, Influences of balanced read-once depth-k decision tree | Exercise | 87 | **Not located.** Exact influence computation for balanced read-once trees is not located. |
-| Ex. 3.26, Subcube partitions and parity decision trees | Exercise | 87 | **Not located.** Subcube-partition and parity-decision-tree generalizations are not located. |
+| Ex. 3.26, Subcube partitions and parity decision trees | Exercise | 87 | **Covered.** [ParityPartition.lean](../CslibFrontier/Computability/DecisionTree/ParityPartition.lean) embeds ordinary trees and converts parity trees and partitions by partial assignments to affine partitions. [AffinePartition.lean](../CslibFrontier/Foundations/BooleanAnalysis/AffinePartition.lean) gives the size, sparsity, spectral norm and granularity bounds, with the degree bound for subcubes. A depth-one parity test has degree two. [AffineLearning.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/AffineLearning.lean) proves `kmCode_learns_affinePartition` for s cells with the polynomial budgets of Theorem 3.38 at L = s. |
 | Ex. 3.27, Degree, DT depth, and parity DT depth of 3-bit Equ_3 | Exercise | 88 | **Not reusable.** Concrete 3-variable calculation drill (`Equ_3`) illustrating parity decision trees with no reusable general theorem. |
 | Ex. 3.28, Fourier expansion of coordinate-subset projection f^{⊆J} | Exercise | 88 | **Covered.** `Cslib.BitString.fourierCoeff_expect_piecewise` in [FourierRestriction.lean](../CslibFrontier/Foundations/BooleanAnalysis/FourierRestriction.lean). |
 | Ex. 3.29, Marginal and conditional density Fourier expansions | Exercise | 88 | **Not located.** Density-function marginal and conditional formulas are not located. |

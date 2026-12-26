@@ -26,7 +26,7 @@ import Mathlib.LinearAlgebra.StdBasis
 * `DecisionTree.exists_affinePartition_mulVec` realizes parity trees as affine partitions.
 * `DecisionTree.exists_subcubePartition` specializes this to ordinary trees.
 * `BitString.SubcubePartition.IsPartition.exists_affinePartition` converts an arbitrary
-  monochromatic partition into partial assignments to the same affine representation.
+  monochromatic family of partial assignments to an affine partition.
 
 ## References
 
@@ -171,7 +171,8 @@ theorem IsPartition.exists_affinePartition {C : Finset (PartialAssignment ι)}
   let H (i : ↥C) := rowKernel (1 : Matrix ι ι Bool) i.val.freeᶜ
   have he (i : ↥C) (x : ι → Bool) : x + a i ∈ H i ↔
       ∀ j ∈ i.val.freeᶜ, x j = a i j := by
-    rw [show H i = _ from rfl, mem_rowKernel, one_mulVec, one_mulVec]
+    unfold H
+    rw [mem_rowKernel, one_mulVec, one_mulVec]
   have ha (i : ↥C) (x : ι → Bool) : x + a i ∈ H i ↔ i.val.Agrees x := by
     rw [he]
     constructor
