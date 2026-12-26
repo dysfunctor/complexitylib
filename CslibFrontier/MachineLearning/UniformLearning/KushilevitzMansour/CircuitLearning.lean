@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.UniformLearning.KnownSpectrum
 public import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour
 public import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour.QueryTime
+public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralConcentration
 import CslibFrontier.Foundations.BooleanAnalysis.SparseGranularity
 import CslibFrontier.Computability.DecisionTree.SpectralNorm
@@ -18,7 +19,6 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-public import Mathlib.Logic.Function.DependsOn
 
 /-!
 # Learning circuits by membership queries
@@ -127,12 +127,17 @@ private theorem kmCode_error (f : BooleanFunction n) (hd : 0 < d)
 /-- **Theorem 3.37** [ODonnell2014]. Learn a function concentrated on an unknown
 collection of size at most `M`. Taking `d = ⌈(2+16M)/ε⌉` suffices. -/
 theorem kmCode_learns_concentrated {f : BooleanFunction n} {M : ℕ} {ε : ℝ}
-    (hf : f ∈ concentratedClass (Fin n) M (ε / 4)) (hd : 0 < d)
-    (hε : 1 / (d : ℝ) + ε / 4 + M * (8 / d) ≤ ε)
+    (hf : f ∈ concentratedClass (Fin n) M (ε / 4)) (hε : 0 < ε)
+    (hd : (2 + 16 * (M : ℝ)) / ε ≤ d)
     (hm : 44 * d ^ 2 * (n + 2) ≤ m) :
     (runKM f d m).toOuterMeasure {g | ε < uniformError f g} ≤ ENNReal.ofReal (1 / 10) := by
+  have hd' : 0 < d := Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hd)
+  have hb : 1 / (d : ℝ) + M * (8 / d) ≤ ε / 2 := by
+    rw [div_le_iff₀ hε] at hd
+    field_simp
+    linarith
   obtain ⟨T, hT, htail⟩ := hf
-  apply kmCode_error f hd hm
+  apply kmCode_error f hd' hm
   intro U hu
   have he := sum_fourierCoeff_sq_le_sum_compl_add hu T
   rw [Real.sq_sqrt (by positivity)] at he
@@ -142,14 +147,28 @@ theorem kmCode_learns_concentrated {f : BooleanFunction n} {M : ℕ} {ε : ℝ}
 /-- **Theorem 3.38** [ODonnell2014]. For spectral norm bounded by `L`, the
 choice `d = ⌈2/ε + 32L²/ε²⌉` suffices. -/
 theorem kmCode_learns_spectralNorm {f : BooleanFunction n} {L ε : ℝ}
-    (hf : f ∈ spectralNormClass (Fin n) L) (hd : 0 < d)
-    (hε : 1 / (d : ℝ) + √(8 / d) * L ≤ ε)
+    (hf : f ∈ spectralNormClass (Fin n) L) (hε : 0 < ε)
+    (hd : 2 / ε + 32 * L ^ 2 / ε ^ 2 ≤ d)
     (hm : 44 * d ^ 2 * (n + 2) ≤ m) :
     (runKM f d m).toOuterMeasure {g | ε < uniformError f g} ≤ ENNReal.ofReal (1 / 10) := by
-  apply kmCode_error f hd hm
+  have hd' : 0 < d := Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hd)
+  have he : 1 / (d : ℝ) ≤ ε / 2 := by
+    have hh : 2 / ε ≤ (d : ℝ) := (le_add_of_nonneg_right (by positivity)).trans hd
+    rw [div_le_iff₀ hε] at hh
+    field_simp
+    linarith
+  have hl : √(8 / (d : ℝ)) * L ≤ ε / 2 := by
+    have hh : 32 * L ^ 2 / ε ^ 2 ≤ (d : ℝ) :=
+      (le_add_of_nonneg_left (by positivity)).trans hd
+    rw [div_le_iff₀ (by positivity)] at hh
+    apply le_of_sq_le_sq _ (by positivity)
+    rw [mul_pow, Real.sq_sqrt (by positivity)]
+    field_simp
+    linarith
+  apply kmCode_error f hd' hm
   intro U hu
-  exact (add_le_add le_rfl ((sum_fourierCoeff_sq_le_mul_sum_abs (by positivity) hu).trans
-    (mul_le_mul_of_nonneg_left hf (by positivity)))).trans hε
+  exact (add_le_add he (((sum_fourierCoeff_sq_le_mul_sum_abs (by positivity) hu).trans
+    (mul_le_mul_of_nonneg_left hf (by positivity))).trans hl)).trans_eq (add_halves _)
 
 private theorem le_abs_of_sparse {f : BooleanFunction n} {S : Finset (Fin n)}
     (hS : fourierCoeff (fun x => signVal (f x)) S ≠ 0) {s : ℕ}
