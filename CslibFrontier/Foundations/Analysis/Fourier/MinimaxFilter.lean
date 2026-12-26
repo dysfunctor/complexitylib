@@ -118,12 +118,6 @@ private theorem re_dtft (supp : ∀ n : ℤ, L < |n| → h n = 0) (f : ℝ) :
   congr 2
   ring
 
-private theorem conj_dtft (h : ℤ → ℝ) (f : ℝ) :
-    conj (dtft (fun n => h n) f) = dtft (fun n => h n) (-f) := by
-  rw [dtft, Complex.conj_tsum]
-  refine tsum_congr fun n => ?_
-  rw [map_mul, Complex.conj_ofReal, ← Circle.coe_inv_eq_conj, ← AddChar.map_neg_eq_inv, mul_neg]
-
 private theorem im_dtft (symm : ∀ n, h (-n) = h n) (f : ℝ) :
     (dtft (fun n => h n) f).im = 0 := by
   rw [← Complex.conj_eq_iff_im, conj_dtft, dtft, dtft,

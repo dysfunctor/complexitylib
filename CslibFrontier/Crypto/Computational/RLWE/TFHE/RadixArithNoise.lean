@@ -275,24 +275,6 @@ private theorem eq_div_mod_of_ofDigits_add {B k : ℕ} {s : Fin k → ℕ}
       rw [Nat.add_mul_div_left _ _ (pow_pos hBpos i.val), Nat.add_mul_mod_self_left]
     rw [hd, ← hr, Nat.ofDigits_ofFn_div_mod s hs i]
 
-private theorem budget_of_flat_margin {d q B B_in B_eff B_out W : ℕ}
-    (hBd : B ∣ d) (hB_out : B_out ≤ B_eff)
-    (hflat : 2 * (2 * d * (2 * B_in + B_eff) + (2 * B - 1) * (d / B) * (q % (2 * B))) +
-      q * (1 + W) < q * (d / B)) :
-    2 * (2 * B) * B_out + 2 * (2 * B - 1) * (q % (2 * B)) < q := by
-  have hmul_eq : B * (d / B) = d := Nat.mul_div_cancel' hBd
-  have hstep : (2 * (2 * B) * B_out + 2 * (2 * B - 1) * (q % (2 * B))) * (d / B) ≤
-      2 * (2 * d * (2 * B_in + B_eff) + (2 * B - 1) * (d / B) * (q % (2 * B))) := by
-    have h1 : B_out ≤ 2 * B_in + B_eff := le_trans hB_out (Nat.le_add_left _ _)
-    calc (2 * (2 * B) * B_out + 2 * (2 * B - 1) * (q % (2 * B))) * (d / B)
-        ≤ (2 * (2 * B) * (2 * B_in + B_eff) + 2 * (2 * B - 1) * (q % (2 * B))) * (d / B) := by
-          gcongr
-      _ = 2 * (2 * (B * (d / B)) * (2 * B_in + B_eff) +
-            (2 * B - 1) * (d / B) * (q % (2 * B))) := by ring
-      _ = 2 * (2 * d * (2 * B_in + B_eff) + (2 * B - 1) * (d / B) * (q % (2 * B))) := by
-          rw [hmul_eq]
-  exact Nat.lt_of_mul_lt_mul_right (lt_of_le_of_lt (le_trans hstep (Nat.le_add_right _ _)) hflat)
-
 private theorem margin_of_flat_margin {n d q ℓ_br ℓ_ks ℓ_pf : ℕ}
     {B B_in b_br b_ks b_pf b_out ℓ_out W B_S B_br B_pf B_ks : ℕ}
     (hB2 : 2 ≤ B) (hq_odd : Odd q) (hBd : B ∣ d)
@@ -944,7 +926,7 @@ theorem succProbability_tfheRadixAddDecodeErrorGame_le {n d q ℓ_br ℓ_ks ℓ_
     intro s_in S a_A e_A a_B e_B ct_cin cbk ksk hW hS' he_A he_B hct_cin hcbk hksk
     have hbd : 2 * (2 * B) * fullDomainPBSNoiseBound n d b_br ℓ_br B_br B_S b_ks ℓ_ks B_ks
         b_pf ℓ_pf B_pf b_out ℓ_out + 2 * (2 * B - 1) * (q % (2 * B)) < q :=
-      budget_of_flat_margin (hBd hk) (le_max_right B_c _) (hflat_margin hk)
+      budget_of_flat_margin (by omega) (hflat_margin hk)
     obtain ⟨s, cout, hs_lt, _, hs_dec, hcout_dec, hval⟩ :=
       tfheRadixAdd_decode_correct B B_in B_c b_br b_ks b_pf b_out ℓ_out B_br B_S B_ks B_pf
         (fun _ => hBd hk) s_in cbk ksk
@@ -1093,7 +1075,7 @@ theorem succProbability_tfheRadixAddDecodeErrorGame_shift_eq_one
     rw [PMF.toOuterMeasure_pure_apply, Set.mem_singleton_iff, decide_eq_false_iff_not, not_not,
       hcast, hdec, ite_eq_right (zmod_natCast_ne_of_lt (by omega) (by omega) (by decide))]
   · have hB : 1 ≤ B := Nat.zero_lt_of_lt (ha_lt ⟨0, Nat.pos_of_ne_zero hk⟩)
-    have hbd := budget_of_flat_margin (hBd hk) (le_max_right B_c _) (hflat_margin hk)
+    have hbd := budget_of_flat_margin (le_add_of_le_right (le_max_right B_c _)) (hflat_margin hk)
     simp only [tfheRadixAddDecodeErrorGame, hk, ↓reduceIte]
     let ctCinLaw (s_in : Fin n → Bool) : PMF (LWECiphertext n q) :=
       (PMF.uniformOfFintype _).bind fun a_c =>
@@ -1225,7 +1207,7 @@ theorem succProbability_tfheRadixSubDecodeErrorGame_le {n d q ℓ_br ℓ_ks ℓ_
         (fun i => encryptsLimb_of_lweEncrypt (lt_two_mul_of_lt (hb_lt i)) (not_not.mp he_B i))
     have hbd' : 2 * (2 * B) * fullDomainPBSNoiseBound n d b_br ℓ_br B_br B_S b_ks ℓ_ks B_ks
         b_pf ℓ_pf B_pf b_out ℓ_out + 2 * (2 * B - 1) * (q % (2 * B)) < q :=
-      budget_of_flat_margin (hBd hk) le_rfl (hflat_margin hk)
+      budget_of_flat_margin (Nat.le_add_left _ _) (hflat_margin hk)
     obtain ⟨hd_eq, hc_eq⟩ := eq_div_mod_of_ofDigits_add hdiff_lt (by omega :
       Nat.ofDigits B (List.ofFn diff) + cout * B ^ k =
         Nat.ofDigits B (List.ofFn a) + B ^ k - Nat.ofDigits B (List.ofFn b))
@@ -1346,7 +1328,7 @@ theorem succProbability_tfheRadixSubDecodeErrorGame_shift_eq_one
   intro i0
   have hmargin := margin_of_flat_margin
     (Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_left 1 _) ha0)) hq_odd hBd hflat_margin
-  have hbudget := budget_of_flat_margin hBd le_rfl hflat_margin
+  have hbudget := budget_of_flat_margin (Nat.le_add_left _ _) hflat_margin
   simp only [tfheRadixSubDecodeErrorGame, hk, ↓reduceIte]
   refine succProbability_radixPairErrorGame_shift_eq_one (q := q) (k := k) hk B B_in b_br b_ks
     b_pf W B_S B_br B_pf B_ks sInLaw sRLWELaw aErrLaw bErrLaw bkErrLaw pfksMaskErrLaw
@@ -1440,7 +1422,7 @@ theorem succProbability_tfheRadixLtDecodeErrorGame_le {n d q ℓ_br ℓ_ks ℓ_p
         simp only [ENNReal.coe_add])
     intro s_in S a_A e_A a_B e_B cbk ksk hW hS' he_A he_B hcbk hksk
     have hB : 1 ≤ B := Nat.zero_lt_of_lt (ha_lt ⟨0, Nat.pos_of_ne_zero hk⟩)
-    have hbudget := budget_of_flat_margin (hBd hk) le_rfl (hflat_margin hk)
+    have hbudget := budget_of_flat_margin (Nat.le_add_left _ _) (hflat_margin hk)
     let mk (av : Fin k → Fin n → ZMod q) (ev : Fin k → ℤ) (vals : Fin k → ℕ) :=
       fun i => lweEncrypt (binarySecret q s_in) (av i)
         (((vals i * (q / (2 * B)) : ℕ) : ZMod q) + (ev i : ZMod q))
@@ -1568,7 +1550,7 @@ theorem succProbability_tfheRadixLtDecodeErrorGame_shift_eq_one
   intro i0
   have hmargin := margin_of_flat_margin
     (Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_left 1 _) ha0)) hq_odd hBd hflat_margin
-  have hbudget := budget_of_flat_margin hBd le_rfl hflat_margin
+  have hbudget := budget_of_flat_margin (Nat.le_add_left _ _) hflat_margin
   unfold tfheRadixLtDecodeErrorGame
   dsimp only
   rw [ite_eq_right hk]

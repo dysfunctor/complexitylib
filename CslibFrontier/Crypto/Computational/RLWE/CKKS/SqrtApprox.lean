@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Chebyshev
 public import CslibFrontier.Init
 
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -388,30 +387,6 @@ Wilkes--Goldschmidt loop from level `ℓ + 2 * (s + 1)` to level `ℓ`. -/
 
 /-! ### 3. Phase and Decryption Error-Propagation Proofs -/
 
-private theorem decrypt_real_approx_le {m ℓ : ℕ} (P : LeveledParams m)
-    {s_key : Negacyclic ℤ (2 ^ m)} {ct : Ciphertext (2 ^ m) (P.q ℓ)}
-    {t : Fin (2 ^ m / 2) → ℝ} {target : ℂ} {M E ε : ℝ}
-    (hph : ∃ v' : Negacyclic ℤ (2 ^ m),
-      ct.phase (castPoly (q := P.q ℓ) s_key) = castPoly (q := P.q ℓ) v' ∧
-      ∀ j', ‖embedInt (pow_ne_zero m two_ne_zero) v' j' - (P.Δ ℓ : ℂ) * (t j' : ℂ)‖ ≤ E)
-    (hM : ∀ j', |t j'| ≤ M) (hnowrap : P.Δ ℓ * M + E < (P.q ℓ : ℝ) / 2)
-    (j : Fin (2 ^ m / 2)) (hana : ‖(t j : ℂ) - target‖ ≤ ε) :
-    ‖decrypt (pow_ne_zero m two_ne_zero) (P.Δ ℓ) (castPoly (q := P.q ℓ) s_key) ct j - target‖ ≤
-      E / P.Δ ℓ + ε := by
-  have hm : 1 ≤ m := by
-    by_contra h
-    have hm0 : m = 0 := by omega
-    subst hm0
-    exact absurd j.isLt (Nat.not_lt_zero _)
-  obtain ⟨v', hv'_ph, hv'_err⟩ := hph
-  have hnw i : |(v'.coeffs i : ℝ)| < (P.q ℓ : ℝ) / 2 :=
-    (abs_coeffs_int_le_of_approx hm (P.Δ_pos ℓ).le v' (fun j' => (t j' : ℂ))
-      (fun j' => by simpa only [Complex.norm_real, Real.norm_eq_abs] using hM j')
-      hv'_err i).trans_lt hnowrap
-  exact (norm_sub_le_norm_sub_add_norm_sub _ (t j : ℂ) _).trans (add_le_add
-    (decrypt_approx_error_le (pow_ne_zero m two_ne_zero) (P.Δ_pos ℓ)
-      (castPoly (q := P.q ℓ) s_key) ct v' (fun j' => (t j' : ℂ)) hv'_ph hnw hv'_err j) hana)
-
 private theorem phase_add_err {m ℓ : ℕ} (P : LeveledParams m) {s_key : Negacyclic ℤ (2 ^ m)}
     {ct₁ ct₂ : Ciphertext (2 ^ m) (P.q ℓ)} {v₁ v₂ : Negacyclic ℤ (2 ^ m)}
     {t₁ t₂ : Fin (2 ^ m / 2) → ℝ} {E₁ E₂ : ℝ}
@@ -439,25 +414,6 @@ private theorem phase_sub_err {m ℓ : ℕ} (P : LeveledParams m) {s_key : Negac
   refine ⟨by rw [Ciphertext.phase_sub, hp₁, hp₂, map_sub], fun j => ?_⟩
   rw [map_sub, Pi.sub_apply, Complex.ofReal_sub, mul_sub, sub_sub_sub_comm]
   exact (norm_sub_le _ _).trans (add_le_add (he₁ j) (he₂ j))
-
-private theorem phase_scaleRescale {m ℓ : ℕ} (P : LeveledParams m) {s_key : Negacyclic ℤ (2 ^ m)}
-    (hs : ∀ i, |s_key.coeffs i| ≤ P.secretBound) (α : ℝ)
-    (ct : Ciphertext (2 ^ m) (P.q (ℓ + 1))) (v : Negacyclic ℤ (2 ^ m))
-    (t : Fin (2 ^ m / 2) → ℝ) {M E : ℝ} (hM : ∀ j, |t j| ≤ M)
-    (hph : ct.phase (castPoly (q := P.q (ℓ + 1)) s_key) = castPoly (q := P.q (ℓ + 1)) v)
-    (hE : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v j - (P.Δ (ℓ + 1) : ℂ) * (t j : ℂ)‖ ≤ E) :
-    ∃ v' : Negacyclic ℤ (2 ^ m),
-      (ckksLinCombRescale P ℓ ![α] ![ct]).phase (castPoly (q := P.q ℓ) s_key) =
-        castPoly (q := P.q ℓ) v' ∧
-      ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v' j - (P.Δ ℓ : ℂ) * ((α * t j : ℝ) : ℂ)‖ ≤
-        linCombErr P ℓ ![α] M E := by
-  obtain ⟨v', hp, he⟩ := ckksLinCombRescale_phase_and_error_le P (fun _ => hs) ![α] ![ct]
-    (fun _ => v) (fun _ => t) (fun _ => hM)
-    (fun i => by
-      fin_cases i
-      exact hph)
-    (fun _ => hE)
-  exact ⟨v', hp, fun j => by simpa only [Fin.sum_univ_one, Matrix.cons_val_zero] using he j⟩
 
 private theorem phase_mulReal {m ℓ : ℕ} (P : LeveledParams m) {s_key : Negacyclic ℤ (2 ^ m)}
     {rlk : (k : ℕ) → KeySwitchKey (2 ^ m) (P.q k) (P.ksLen k)}
@@ -506,8 +462,8 @@ private theorem ckksWilkesStepA_phase_and_error_le {m next : ℕ} (P : LeveledPa
   obtain ⟨v_d, hp_d, he_d⟩ := ckksDropLevel_phase_and_error_le P hrlk.secret_le ct_a v_a t_a
     hM_a hph_a hE_a
   obtain ⟨v_1, hp_1, he_1⟩ := ckksScalar_phase_and_error_le P (ℓ := next + 1) s_key 1
-  obtain ⟨v_h, hp_h, he_h⟩ := phase_scaleRescale P hrlk.secret_le (-(1 / 2 : ℝ)) ct_b v_b t_b
-    hM_b hph_b hE_b
+  obtain ⟨v_h, hp_h, he_h⟩ := ckksLinCombRescale_singleton_phase_and_error_le P hrlk.secret_le
+    (-(1 / 2 : ℝ)) ct_b v_b t_b hM_b hph_b hE_b
   obtain ⟨hp_f, he_f⟩ := phase_add_err P hp_1 hp_h he_1 he_h
   rw [← RLWE.materializeCiphertext_eq (ckksDropLevel P (next + 1) ct_a)] at hp_d
   rw [← RLWE.materializeCiphertext_eq
@@ -552,8 +508,8 @@ private theorem ckksWilkesLoop_phase_and_error_le {m : ℕ} (P : LeveledParams m
     obtain ⟨v_a', hp_a', he_a'⟩ := ckksWilkesStepA_phase_and_error_le P (next := next) hrlk
       ct_a ct_b v_a v_b t_a t_b hM_a hM_b hph_a hph_b hE_a hE_b
     obtain ⟨v_b2, hp_b2, he_b2⟩ := phase_mulReal P (ℓ := mid) hrlk hM_b hM_b hph_b hph_b hE_b hE_b
-    obtain ⟨v_q, hp_q, he_q⟩ := phase_scaleRescale P (ℓ := mid) hrlk.secret_le (1 / 4 : ℝ)
-      ct_b v_b t_b hM_b hph_b hE_b
+    obtain ⟨v_q, hp_q, he_q⟩ := ckksLinCombRescale_singleton_phase_and_error_le P (ℓ := mid)
+      hrlk.secret_le (1 / 4 : ℝ) ct_b v_b t_b hM_b hph_b hE_b
     obtain ⟨v_c, hp_c, he_c⟩ := ckksScalar_phase_and_error_le P (ℓ := mid) s_key (3 / 4 : ℝ)
     obtain ⟨hp_b3, he_b3⟩ := phase_sub_err P hp_q hp_c he_q he_c
     rw [← RLWE.materializeCiphertext_eq (mulRescale P rlk mid ct_b ct_b)] at hp_b2
@@ -732,140 +688,9 @@ theorem decrypt_ckksInvSqrt_error_le {m r ℓ : ℕ} (P : LeveledParams m)
 
 /-! ### 4. Witnesses -/
 
-private noncomputable def sqrtParams : LeveledParams 1 where
-  q k := 2 ^ (40 + 30 * k)
-  q_pos _ := by positivity
-  Δ _ := (2 : ℝ) ^ 30
-  Δ_pos _ := by positivity
-  scale_step k := by
-    push_cast
-    rw [show 40 + 30 * (k + 1) = 40 + 30 * k + 30 by ring, pow_add (2 : ℝ) (40 + 30 * k),
-      div_mul_eq_mul_div, eq_div_iff (by positivity)]
-    ring
-  b := 10
-  ksLen k := 4 + 3 * k
-  q_le_gadget k := Nat.pow_le_pow_right (by decide) (by omega)
-  kskBound := 1
-  secretBound := 1
-  freshBound := 4
-
-private noncomputable def sqrtKey : Negacyclic ℤ (2 ^ 1) := Negacyclic.ofCoeffs ![1, -1]
-
-private noncomputable def sqrtNoise : Negacyclic ℤ (2 ^ 1) := Negacyclic.ofCoeffs ![-1, 1]
-
-private noncomputable def sqrtMask (k : ℕ) : Negacyclic (ZMod (sqrtParams.q k)) (2 ^ 1) :=
-  Negacyclic.ofCoeffs ![3, 7]
-
-private theorem abs_sqrtKey_le : ∀ i, |sqrtKey.coeffs i| ≤ (1 : ℕ) := fun i => by
-  fin_cases i <;> decide
-
-private theorem abs_sqrtNoise_le : ∀ i, |sqrtNoise.coeffs i| ≤ (1 : ℕ) := fun i => by
-  fin_cases i <;> decide
-
-private noncomputable def sqrtRlk (k : ℕ) :
-    KeySwitchKey (2 ^ 1) (sqrtParams.q k) (sqrtParams.ksLen k) :=
-  kskEncrypt sqrtParams.b (castPoly sqrtKey) (castPoly sqrtKey ^ 2) (fun _ => sqrtMask k)
-    (fun _ => sqrtNoise)
-
-private theorem sqrtRlk_valid : sqrtParams.ValidRelinKeys sqrtKey sqrtRlk :=
-  ⟨abs_sqrtKey_le, fun _ => ⟨fun _ => sqrtNoise, isKSK_kskEncrypt _ _ _ _ _,
-    fun _ => abs_sqrtNoise_le⟩⟩
-
-private noncomputable def sqrtCt (ℓ : ℕ) (x : ℝ) : Ciphertext (2 ^ 1) (sqrtParams.q ℓ) :=
-  encrypt (castPoly sqrtKey) (sqrtMask ℓ)
-    (encode (m := 1) (by decide) (sqrtParams.Δ ℓ) (fun _ => (x : ℂ))) sqrtNoise
-
-private theorem norm_sqrtCt_err_le (ℓ : ℕ) (x : ℝ) (j : Fin (2 ^ 1 / 2)) :
-    ‖embedInt (pow_ne_zero 1 two_ne_zero)
-        (encode (m := 1) (by decide) (sqrtParams.Δ ℓ) (fun _ => (x : ℂ)) + sqrtNoise) j -
-      (sqrtParams.Δ ℓ : ℂ) * (x : ℂ)‖ ≤ 4 :=
-  (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 1) (by decide) (sqrtParams.Δ ℓ)
-    (fun _ => (x : ℂ)) sqrtNoise (B := 1)
-    (fun i => by exact_mod_cast abs_sqrtNoise_le i) j).trans (by norm_num)
-
-private theorem sqrt_witness_nowrap {M E : ℝ} (hM : M ≤ 2) (hE : E < 2 ^ 15) :
-    sqrtParams.Δ 0 * M + E < (sqrtParams.q 0 : ℝ) / 2 := by
-  simp only [sqrtParams, Nat.cast_pow, Nat.cast_ofNat]
-  norm_num
-  linarith
-
--- Witness 1 (End-to-end `m = 1`, `r = 2`, depth `4` on `x = 3 / 4`): concrete fresh encryption
--- with nonzero ternary secret, mask, noise, and RLK noise witnessing both
--- `decrypt_ckksSqrt_error_le` and `decrypt_ckksInvSqrt_error_le` strictly within `1 / 100`.
-private example :
-    let ct := sqrtCt 4 (3 / 4)
-    let j0 : Fin (2 ^ 1 / 2) := ⟨0, by decide⟩
-    let ys := decrypt (pow_ne_zero 1 two_ne_zero) (sqrtParams.Δ 0)
-      (castPoly (q := sqrtParams.q 0) sqrtKey) (ckksSqrt sqrtParams sqrtRlk 2 0 ct) j0
-    let yi := decrypt (pow_ne_zero 1 two_ne_zero) (sqrtParams.Δ 0)
-      (castPoly (q := sqrtParams.q 0) sqrtKey) (ckksInvSqrt sqrtParams sqrtRlk 2 0 ct) j0
-    ‖ys - (Real.sqrt (3 / 4) : ℂ)‖ < 1 / 100 ∧ ‖yi - ((Real.sqrt (3 / 4))⁻¹ : ℂ)‖ < 1 / 100 := by
-  intro ct j0 ys yi
-  have hEs : ckksSqrtErr sqrtParams (1 / 4) 2 0 4 < 2 ^ 15 := by
-    simp only [ckksSqrtErr, ckksWilkesLoopErr, mulRescaleErr, dropErr, linCombErr, rescaleNoise,
-      rescaleNoiseOfBound, sqrtParams, Fin.sum_univ_one, Matrix.cons_val_zero]
-    norm_num
-  have hEi : ckksInvSqrtErr sqrtParams (1 / 4) 2 0 4 < 2 ^ 15 := by
-    simp only [ckksInvSqrtErr, ckksWilkesLoopErr, mulRescaleErr, dropErr, linCombErr, rescaleNoise,
-      rescaleNoiseOfBound, sqrtParams, Fin.sum_univ_one, Matrix.cons_val_zero]
-    norm_num
-  have hs_le : Real.sqrt (3 / 4) ≤ 1 := by
-    rw [← Real.sqrt_one]
-    exact Real.sqrt_le_sqrt (by norm_num)
-  have hs_inv : (Real.sqrt (3 / 4))⁻¹ ≤ 2 := by
-    have hlo : (1 / 2 : ℝ) ≤ Real.sqrt (3 / 4) :=
-      (Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 2)).symm.trans_le
-        (Real.sqrt_le_sqrt (by norm_num))
-    exact (inv_anti₀ (by norm_num) hlo).trans_eq (by norm_num)
-  have hds := decrypt_ckksSqrt_error_le sqrtParams (fun _ => sqrtRlk_valid) ct _
-    (fun _ => 3 / 4) (M_b := 1 / 4) (fun _ => by norm_num) (by norm_num)
-    (phase_encrypt _ _ _ _) (norm_sqrtCt_err_le 4 _) (sqrt_witness_nowrap (by norm_num) hEs) j0
-  have hdi := decrypt_ckksInvSqrt_error_le (r := 2) (ℓ := 0) sqrtParams (fun _ => sqrtRlk_valid)
-    ct _ (fun _ => 3 / 4) (c_lo := 3 / 4) (M_b := 1 / 4) (fun _ => by norm_num) (fun _ _ => le_rfl)
-    (fun _ _ => by norm_num) (fun _ => by norm_num) (fun _ => phase_encrypt _ _ _ _)
-    (fun _ => norm_sqrtCt_err_le 4 _)
-    (by
-      simp only [show ¬((2 : ℕ) = 0) by decide, ↓reduceIte]
-      exact sqrt_witness_nowrap hs_inv hEi)
-    j0 (fun h => absurd h (by decide))
-  have hpow : |(3 / 4 : ℝ) - 1| ^ (2 ^ 2) = 1 / 256 := by norm_num
-  have hΔ : sqrtParams.Δ 0 = 2 ^ 30 := rfl
-  simp only [hpow, hΔ] at hds hdi
-  exact ⟨hds.trans_lt (by linarith), hdi.trans_lt (by linarith)⟩
-
--- Witness 2 (`r = 0` boundary): universally quantified over arbitrary `rlk` (and, for
--- `ckksInvSqrt`, arbitrary `s_key` and `ct_x` with `x = 9 > 2`), with all `r ≠ 0 →` premises
--- vacuously discharged and no upper bound `x ≤ 2` needed at `r = 0`.
-private example (rlk : (k : ℕ) → KeySwitchKey (2 ^ 1) (sqrtParams.q k) (sqrtParams.ksLen k))
-    (s_key : Negacyclic ℤ (2 ^ 1)) (ct_x : Ciphertext (2 ^ 1) (sqrtParams.q 0))
-    (j : Fin (2 ^ 1 / 2)) :
-    ‖decrypt (pow_ne_zero 1 two_ne_zero) (sqrtParams.Δ 0)
-        (castPoly (q := sqrtParams.q 0) sqrtKey) (ckksSqrt sqrtParams rlk 0 0 (sqrtCt 0 1)) j -
-        (Real.sqrt 1 : ℂ)‖ ≤ 4 / sqrtParams.Δ 0 ∧
-    ‖decrypt (pow_ne_zero 1 two_ne_zero) (sqrtParams.Δ 0) (castPoly (q := sqrtParams.q 0) s_key)
-        (ckksInvSqrt sqrtParams rlk 0 0 ct_x) j - ((Real.sqrt 9)⁻¹ : ℂ)‖ ≤
-      (1 / 2) / sqrtParams.Δ 0 + 8 / 3 := by
-  have hds := decrypt_ckksSqrt_error_le sqrtParams (s_key := sqrtKey) (rlk := rlk)
-    (fun h => absurd rfl h) (sqrtCt 0 1) _ (fun _ => 1) (M_b := 0) (fun _ => by norm_num)
-    (by norm_num) (phase_encrypt _ _ _ _) (norm_sqrtCt_err_le 0 1)
-    (by
-      simp only [ckksSqrtErr, sqrtParams]
-      norm_num) j
-  have hdi := decrypt_ckksInvSqrt_error_le sqrtParams (s_key := s_key) (rlk := rlk)
-    (fun h => absurd rfl h) ct_x 0 (fun _ => 9) (c_lo := 0) (M_b := 0) (E_in := 0)
-    (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h)
-    (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h)
-    (by
-      simp only [ckksInvSqrtErr, sqrtParams]
-      norm_num) j (fun _ => by norm_num)
-  have h9 : Real.sqrt 9 = 3 :=
-    (Real.sqrt_eq_iff_eq_sq (by norm_num) (by norm_num)).mpr (by norm_num)
-  refine ⟨by simpa [ckksSqrtErr] using hds, hdi.trans_eq ?_⟩
-  simp only [ckksInvSqrtErr, h9]
-  norm_num
-
--- Witness 3 (Endpoint, residual-sign, and `x = 4` sharpness witness): `sqrtApprox` and
+-- Witness 1 (Endpoint, residual-sign, and `x = 4` sharpness witness): `sqrtApprox` and
 -- `invSqrtApprox` at `x = 0, 2, 4`, `wilkesB 1 3 = 0`, and `wilkesB 1 1 = -1 / 2 ≤ 0`.
+-- Encrypted `m = 1` witnesses live in `CslibFrontierTests/Crypto/CKKS.lean`.
 private example :
     sqrtApprox 1 0 = 0 ∧ sqrtApprox 1 2 = 1 ∧ invSqrtApprox 1 2 = 1 / 2 ∧
       sqrtApprox 1 4 = -2 ∧ wilkesB 1 3 = 0 ∧ wilkesB 1 1 = -(1 / 2) ∧ wilkesB 1 1 ≤ 0 := by

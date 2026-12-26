@@ -92,6 +92,11 @@ def gmwCapVal (n wIn wOut : ℕ)
 
 attribute [local grind =] gmwZeroBarrier gmwOutBase gmwOutWire gmwCapVal
 
+/-- `gmwOutBase` equals `2 * (n * wIn) + 2 + 3 * C.size`. -/
+theorem gmwOutBase_eq (n wIn : ℕ) {mOut : ℕ}
+    (C : Circuit Boolean.signature (n * wIn) mOut) :
+    gmwOutBase n wIn C = 2 * (n * wIn) + 2 + 3 * C.size := by rfl
+
 /-- `gmwCapVal` equals `gmwOutBase n wIn C + n * wOut`. -/
 theorem gmwCapVal_eq (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :

@@ -10,7 +10,9 @@ module
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.Chebyshev -- shake: keep
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.Concrete
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.InverseApprox -- shake: keep
+import CslibFrontier.Crypto.Computational.RLWE.CKKS.SigmoidApprox
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.Softmax
+import CslibFrontier.Crypto.Computational.RLWE.CKKS.SqrtApprox
 import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.LiMicciancio
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm -- shake: keep
@@ -41,6 +43,10 @@ Exercises the CKKS API on concrete parameters:
    (`section LeveledApproxWitnesses`): exercises `ckksInv`, `ckksDiv`, `ckksChebBSGS` +
    `bootstrap_modReduce_of_chebyshev`, and `ckksSoftmax` (including `r = 0` / `r_inv = 0`
    boundaries) on a single shared fixture.
+6. Shared unit-slot `m = 1` approximate activation and root witnesses
+   (`section UnitSlotApproxWitnesses`): exercises `ckksSqrt`, `ckksInvSqrt`, `ckksSigmoid`,
+   `ckksTanh`, and `ckksSilu` (including `r = 0` / `r_inv = 0` boundaries) on a single
+   parameterized fixture (`unitParams q0 Δs`).
 -/
 
 namespace CslibFrontierTests.Crypto.CKKS
@@ -1192,5 +1198,318 @@ private example
   norm_num [expApprox, x]
 
 end LeveledApproxWitnesses
+
+section UnitSlotApproxWitnesses
+
+private noncomputable def unitParams (q0 Δs : ℕ) : LeveledParams 1 where
+  q k := 2 ^ (q0 + Δs * k)
+  q_pos _ := by positivity
+  Δ _ := (2 : ℝ) ^ Δs
+  Δ_pos _ := by positivity
+  scale_step k := by
+    push_cast
+    rw [show q0 + Δs * (k + 1) = q0 + Δs * k + Δs by ring, pow_add (2 : ℝ) (q0 + Δs * k),
+      div_mul_eq_mul_div, eq_div_iff (by positivity)]
+    ring
+  b := 10
+  ksLen k := (q0 + 9) / 10 + (Δs + 9) / 10 * k
+  q_le_gadget k := Nat.pow_le_pow_right (by decide) (by
+    have h1 : q0 ≤ (q0 + 9) / 10 * 10 := by omega
+    have h2 : Δs * k ≤ (Δs + 9) / 10 * k * 10 := by
+      rw [mul_assoc, mul_comm k 10, ← mul_assoc]
+      exact Nat.mul_le_mul_right k (by omega)
+    nlinarith)
+  kskBound := 1
+  secretBound := 1
+  freshBound := 4
+
+private theorem unitParams_ratio (q0 Δs k : ℕ) :
+    ((unitParams q0 Δs).q k : ℝ) / ((unitParams q0 Δs).q (k + 1) : ℝ) = 1 / 2 ^ Δs := by
+  simp only [unitParams, Nat.cast_pow, Nat.cast_ofNat]
+  rw [show q0 + Δs * (k + 1) = q0 + Δs * k + Δs by ring, pow_add (2 : ℝ) (q0 + Δs * k) Δs]
+  field_simp
+
+private noncomputable def unitKey : Negacyclic ℤ (2 ^ 1) := Negacyclic.ofCoeffs ![1, -1]
+
+private noncomputable def unitNoise : Negacyclic ℤ (2 ^ 1) := Negacyclic.ofCoeffs ![-1, 1]
+
+private noncomputable def unitMask (q0 Δs k : ℕ) :
+    Negacyclic (ZMod ((unitParams q0 Δs).q k)) (2 ^ 1) :=
+  Negacyclic.ofCoeffs ![3, 7]
+
+private theorem abs_unitKey_le : ∀ i, |unitKey.coeffs i| ≤ (1 : ℕ) := fun i => by
+  fin_cases i <;> decide
+
+private theorem abs_unitNoise_le : ∀ i, |unitNoise.coeffs i| ≤ (1 : ℕ) := fun i => by
+  fin_cases i <;> decide
+
+private noncomputable def unitRlk (q0 Δs k : ℕ) :
+    KeySwitchKey (2 ^ 1) ((unitParams q0 Δs).q k) ((unitParams q0 Δs).ksLen k) :=
+  kskEncrypt (unitParams q0 Δs).b (castPoly unitKey) (castPoly unitKey ^ 2)
+    (fun _ => unitMask q0 Δs k) (fun _ => unitNoise)
+
+private theorem unitRlk_valid (q0 Δs : ℕ) :
+    (unitParams q0 Δs).ValidRelinKeys unitKey (unitRlk q0 Δs) :=
+  ⟨abs_unitKey_le, fun _ => ⟨fun _ => unitNoise, isKSK_kskEncrypt _ _ _ _ _,
+    fun _ => abs_unitNoise_le⟩⟩
+
+private noncomputable def unitCt (q0 Δs ℓ : ℕ) (x : ℝ) :
+    Ciphertext (2 ^ 1) ((unitParams q0 Δs).q ℓ) :=
+  encrypt (castPoly unitKey) (unitMask q0 Δs ℓ)
+    (encode (m := 1) (by decide) ((unitParams q0 Δs).Δ ℓ) (fun _ => (x : ℂ))) unitNoise
+
+private theorem norm_unitCt_err_le (q0 Δs ℓ : ℕ) (x : ℝ) (j : Fin (2 ^ 1 / 2)) :
+    ‖embedInt (pow_ne_zero 1 two_ne_zero)
+        (encode (m := 1) (by decide) ((unitParams q0 Δs).Δ ℓ) (fun _ => (x : ℂ)) + unitNoise) j -
+      ((unitParams q0 Δs).Δ ℓ : ℂ) * (x : ℂ)‖ ≤ 4 :=
+  (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 1) (by decide) ((unitParams q0 Δs).Δ ℓ)
+    (fun _ => (x : ℂ)) unitNoise (B := 1)
+    (fun i => by exact_mod_cast abs_unitNoise_le i) j).trans (by norm_num)
+
+private theorem unit_sqrt_nowrap {M E : ℝ} (hM : M ≤ 2) (hE : E < 2 ^ 15) :
+    (unitParams 40 30).Δ 0 * M + E < ((unitParams 40 30).q 0 : ℝ) / 2 := by
+  simp only [unitParams, Nat.cast_pow, Nat.cast_ofNat]
+  norm_num
+  linarith
+
+private theorem unit_sig_nowrap {M E : ℝ} (hM : M ≤ 4) (hE : E < 2 ^ 10) :
+    (unitParams 28 20).Δ 0 * M + E < ((unitParams 28 20).q 0 : ℝ) / 2 := by
+  simp only [unitParams, Nat.cast_pow, Nat.cast_ofNat]
+  norm_num
+  linarith
+
+private theorem dropLevelsErr_sig_le {M : ℝ} (hM : M ≤ 1) :
+    ∀ r ℓ : ℕ, ∀ {E B : ℝ}, 0 ≤ B → E ≤ B →
+      dropLevelsErr (unitParams 28 20) M r ℓ E ≤ B * 2 ^ r + 4 * 2 ^ r
+  | 0, _, _, _, _, hEB => by
+    simp only [dropLevelsErr, pow_zero, mul_one]
+    linarith
+  | r + 1, ℓ, E, B, hB, hEB => by
+    have hd : dropErr (unitParams 28 20) (ℓ + r) M E ≤ 2 * B + 4 := by
+      simp only [dropErr, unitParams_ratio, rescaleNoise, rescaleNoiseOfBound]
+      simp only [unitParams]
+      norm_num
+      linarith
+    have hstep := dropLevelsErr_sig_le hM r ℓ (by linarith) hd
+    rw [dropLevelsErr, pow_succ]
+    have h2 : (0 : ℝ) < 2 ^ r := by positivity
+    linarith
+
+private theorem exp_neg_term_le {u d : ℝ} (hu : 0 ≤ u) (hd : 0 < d) :
+    Real.exp (-u) * u ^ 2 / 4 / (d * (1 + Real.exp (-u))) ≤ u ^ 2 / (8 * d) := by
+  have he : Real.exp (-u) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
+  have hden : 0 < d * (1 + Real.exp (-u)) := mul_pos hd (by positivity)
+  rw [div_le_div_iff₀ hden (by positivity)]
+  have hnonneg : 0 ≤ u ^ 2 * d * (1 - Real.exp (-u)) :=
+    mul_nonneg (mul_nonneg (sq_nonneg u) hd.le) (sub_nonneg.mpr he)
+  linarith
+
+private theorem wit_prod_two : ∏ i : Fin 2, (1 + (1 / 4 : ℝ) ^ (2 ^ i.val)) = 85 / 64 := by
+  rw [Fin.prod_univ_two]
+  norm_num
+
+private theorem wit_sig_err_bounds {ℓ : ℕ} (hℓ : ℓ ≤ 1) :
+    0 ≤ ckksSigmoidErr (unitParams 28 20) 2 2 (1 / 2) (1 / 4) (1 / 4) ℓ 4 ∧
+      ckksSigmoidErr (unitParams 28 20) 2 2 (1 / 2) (1 / 4) (1 / 4) ℓ 4 < 2 ^ 10 := by
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hℓ with rfl | rfl <;>
+  · simp only [ckksSigmoidErr, ckksScaledSigmoidErr, ckksExpErr, repeatSquareErr, expBaseErr,
+      ckksInvErr, ckksInvLoopErr, linCombErr, mulRescaleErr, rescaleNoise, rescaleNoiseOfBound,
+      expApprox, unitParams, Fin.sum_univ_one, Matrix.cons_val_zero]
+    rw [show ∏ i : Fin (1 + 1), (1 + (1 / 4 : ℝ) ^ (2 ^ i.val)) = 85 / 64 from wit_prod_two]
+    norm_num
+
+private theorem wit_silu_err_lt :
+    ckksSiluErr (unitParams 28 20) 2 2 (1 / 2) (1 / 4) (1 / 4) 0 4 < 2 ^ 10 := by
+  have hdrop : dropLevelsErr (unitParams 28 20) (1 / 4) (2 + 2 + 3) (0 + 1) 4 ≤ 1024 :=
+    (dropLevelsErr_sig_le (by norm_num) 7 1 (by norm_num) le_rfl).trans (by norm_num)
+  obtain ⟨hsig0, hsig⟩ := wit_sig_err_bounds (ℓ := 1) le_rfl
+  unfold ckksSiluErr mulRescaleErr rescaleNoise rescaleNoiseOfBound
+  rw [unitParams_ratio 28 20 0, wit_prod_two]
+  set d := dropLevelsErr (unitParams 28 20) (1 / 4) (2 + 2 + 3) (0 + 1) 4
+  set s := ckksSigmoidErr (unitParams 28 20) 2 2 (1 / 2) (1 / 4) (1 / 4) (0 + 1) 4
+  rw [show (unitParams 28 20).Δ (0 + 1) = 2 ^ 20 from rfl,
+    show ((unitParams 28 20).ksLen (0 + 1) : ℝ) = 5 by norm_num [unitParams],
+    show ((2 ^ (unitParams 28 20).b - 1 : ℕ) : ℝ) = 1023 by norm_num [unitParams],
+    show ((unitParams 28 20).kskBound : ℝ) = 1 by norm_num [unitParams],
+    show ((unitParams 28 20).secretBound : ℝ) = 1 by norm_num [unitParams]]
+  norm_num only
+  nlinarith
+
+-- End-to-end `ckksSqrt` and `ckksInvSqrt` (`m = 1`, `r = 2`, depth `4` on `x = 3 / 4`):
+-- nonzero ternary secret, mask, noise, and RLK noise, strictly within `1 / 100`.
+private example :
+    let P := unitParams 40 30
+    let ct := unitCt 40 30 4 (3 / 4)
+    let j0 : Fin (2 ^ 1 / 2) := ⟨0, by decide⟩
+    let ys := decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0)
+      (castPoly (q := P.q 0) unitKey) (ckksSqrt P (unitRlk 40 30) 2 0 ct) j0
+    let yi := decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0)
+      (castPoly (q := P.q 0) unitKey) (ckksInvSqrt P (unitRlk 40 30) 2 0 ct) j0
+    ‖ys - (Real.sqrt (3 / 4) : ℂ)‖ < 1 / 100 ∧ ‖yi - ((Real.sqrt (3 / 4))⁻¹ : ℂ)‖ < 1 / 100 := by
+  intro P ct j0 ys yi
+  have hEs : ckksSqrtErr P (1 / 4) 2 0 4 < 2 ^ 15 := by
+    simp only [P, ckksSqrtErr, ckksWilkesLoopErr, mulRescaleErr, dropErr, linCombErr, rescaleNoise,
+      rescaleNoiseOfBound, unitParams, Fin.sum_univ_one, Matrix.cons_val_zero]
+    norm_num
+  have hEi : ckksInvSqrtErr P (1 / 4) 2 0 4 < 2 ^ 15 := by
+    simp only [P, ckksInvSqrtErr, ckksWilkesLoopErr, mulRescaleErr, dropErr, linCombErr,
+      rescaleNoise, rescaleNoiseOfBound, unitParams, Fin.sum_univ_one, Matrix.cons_val_zero]
+    norm_num
+  have hs_le : Real.sqrt (3 / 4) ≤ 1 := by
+    rw [← Real.sqrt_one]
+    exact Real.sqrt_le_sqrt (by norm_num)
+  have hs_inv : (Real.sqrt (3 / 4))⁻¹ ≤ 2 := by
+    have hlo : (1 / 2 : ℝ) ≤ Real.sqrt (3 / 4) :=
+      (Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 2)).symm.trans_le
+        (Real.sqrt_le_sqrt (by norm_num))
+    exact (inv_anti₀ (by norm_num) hlo).trans_eq (by norm_num)
+  have hds := decrypt_ckksSqrt_error_le P (fun _ => unitRlk_valid 40 30) ct _
+    (fun _ => 3 / 4) (M_b := 1 / 4) (fun _ => by norm_num) (by norm_num)
+    (phase_encrypt _ _ _ _) (norm_unitCt_err_le 40 30 4 _) (unit_sqrt_nowrap (by norm_num) hEs) j0
+  have hdi := decrypt_ckksInvSqrt_error_le (r := 2) (ℓ := 0) P (fun _ => unitRlk_valid 40 30)
+    ct _ (fun _ => 3 / 4) (c_lo := 3 / 4) (M_b := 1 / 4) (fun _ => by norm_num) (fun _ _ => le_rfl)
+    (fun _ _ => by norm_num) (fun _ => by norm_num) (fun _ => phase_encrypt _ _ _ _)
+    (fun _ => norm_unitCt_err_le 40 30 4 _)
+    (by
+      simp only [show ¬((2 : ℕ) = 0) by decide, ↓reduceIte]
+      exact unit_sqrt_nowrap hs_inv hEi)
+    j0 (fun h => absurd h (by decide))
+  have hpow : |(3 / 4 : ℝ) - 1| ^ (2 ^ 2) = 1 / 256 := by norm_num
+  have hΔ : P.Δ 0 = 2 ^ 30 := rfl
+  simp only [hpow, hΔ] at hds hdi
+  exact ⟨hds.trans_lt (by linarith), hdi.trans_lt (by linarith)⟩
+
+-- `ckksSqrt` and `ckksInvSqrt` `r = 0` boundary: universally quantified over arbitrary `rlk`
+-- (and, for `ckksInvSqrt`, arbitrary `s_key` and `ct_x` with `x = 9 > 2`).
+private example (rlk : (k : ℕ) →
+      KeySwitchKey (2 ^ 1) ((unitParams 40 30).q k) ((unitParams 40 30).ksLen k))
+    (s_key : Negacyclic ℤ (2 ^ 1)) (ct_x : Ciphertext (2 ^ 1) ((unitParams 40 30).q 0))
+    (j : Fin (2 ^ 1 / 2)) :
+    let P := unitParams 40 30
+    ‖decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0)
+        (castPoly (q := P.q 0) unitKey) (ckksSqrt P rlk 0 0 (unitCt 40 30 0 1)) j -
+        (Real.sqrt 1 : ℂ)‖ ≤ 4 / P.Δ 0 ∧
+    ‖decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0) (castPoly (q := P.q 0) s_key)
+        (ckksInvSqrt P rlk 0 0 ct_x) j - ((Real.sqrt 9)⁻¹ : ℂ)‖ ≤
+      (1 / 2) / P.Δ 0 + 8 / 3 := by
+  intro P
+  have hds := decrypt_ckksSqrt_error_le P (s_key := unitKey) (rlk := rlk)
+    (fun h => absurd rfl h) (unitCt 40 30 0 1) _ (fun _ => 1) (M_b := 0) (fun _ => by norm_num)
+    (by norm_num) (phase_encrypt _ _ _ _) (norm_unitCt_err_le 40 30 0 1)
+    (by
+      simp only [P, ckksSqrtErr, unitParams]
+      norm_num) j
+  have hdi := decrypt_ckksInvSqrt_error_le P (s_key := s_key) (rlk := rlk)
+    (fun h => absurd rfl h) ct_x 0 (fun _ => 9) (c_lo := 0) (M_b := 0) (E_in := 0)
+    (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h)
+    (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h)
+    (by
+      simp only [P, ckksInvSqrtErr, unitParams]
+      norm_num) j (fun _ => by norm_num)
+  have h9 : Real.sqrt 9 = 3 :=
+    (Real.sqrt_eq_iff_eq_sq (by norm_num) (by norm_num)).mpr (by norm_num)
+  refine ⟨by simpa [ckksSqrtErr] using hds, hdi.trans_eq ?_⟩
+  simp only [ckksInvSqrtErr, h9]
+  norm_num
+
+-- End-to-end `ckksSigmoid`, `ckksTanh`, and `ckksSilu` (`m = 1`, `r_exp = 2`, `r_inv = 2`,
+-- `c = 1 / 2`, `x = 1 / 4`), strictly within `1 / 20`.
+private example :
+    let P := unitParams 28 20
+    let j0 : Fin (2 ^ 1 / 2) := ⟨0, by decide⟩
+    let ys := decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0)
+      (castPoly (q := P.q 0) unitKey)
+      (ckksSigmoid P (unitRlk 28 20) 2 2 (1 / 2) 0 (unitCt 28 20 7 (1 / 4))) j0
+    let yt := decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0)
+      (castPoly (q := P.q 0) unitKey)
+      (ckksTanh P (unitRlk 28 20) 2 2 (1 / 2) 0 (unitCt 28 20 7 (1 / 4))) j0
+    let yu := decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0)
+      (castPoly (q := P.q 0) unitKey)
+      (ckksSilu P (unitRlk 28 20) 2 2 (1 / 2) 0 (unitCt 28 20 8 (1 / 4))) j0
+    ‖ys - (Real.sigmoid (1 / 4) : ℂ)‖ < 1 / 20 ∧ ‖yt - (Real.tanh (1 / 4) : ℂ)‖ < 1 / 20 ∧
+      ‖yu - (silu (1 / 4) : ℂ)‖ < 1 / 20 := by
+  intro P j0 ys yt yu
+  have hEs := (wit_sig_err_bounds (ℓ := 0) (by decide)).2
+  have hEt : ckksTanhErr P 2 2 (1 / 2) (1 / 4) (1 / 4) 0 4 < 2 ^ 10 := by
+    simp only [P, ckksTanhErr, ckksScaledSigmoidErr, ckksExpErr, repeatSquareErr, expBaseErr,
+      ckksInvErr, ckksInvLoopErr, linCombErr, mulRescaleErr, rescaleNoise, rescaleNoiseOfBound,
+      expApprox, unitParams, Fin.sum_univ_one, Matrix.cons_val_zero]
+    rw [show ∏ i : Fin (1 + 1), (1 + (1 / 4 : ℝ) ^ (2 ^ i.val)) = 85 / 64 from wit_prod_two]
+    norm_num
+  have hEu := wit_silu_err_lt
+  have hM_s : |(1 / 2 : ℝ)| * ∏ i : Fin 2, (1 + (1 / 4 : ℝ) ^ (2 ^ i.val)) ≤ 1 := by
+    rw [wit_prod_two]
+    norm_num
+  have hds := decrypt_ckksSigmoid_error_le (r_exp := 2) (r_inv := 2) (ℓ := 0) P
+    (fun _ => unitRlk_valid 28 20) (1 / 2) (unitCt 28 20 7 (1 / 4)) _ (fun _ => 1 / 4)
+    (B := 1 / 4) (M_y := 1 / 4) (fun _ => phase_encrypt _ _ _ _) (fun _ _ => by norm_num)
+    (fun _ => norm_unitCt_err_le 28 20 7 _) (fun _ _ => by norm_num [expApprox])
+    (unit_sig_nowrap (by linarith) hEs) j0 (by norm_num)
+  have hdt := decrypt_ckksTanh_error_le (r_exp := 2) (r_inv := 2) (ℓ := 0) P
+    (fun _ => unitRlk_valid 28 20) (1 / 2) (unitCt 28 20 7 (1 / 4)) _ (fun _ => 1 / 4)
+    (B := 1 / 4) (M_y := 1 / 4) (fun _ => phase_encrypt _ _ _ _) (fun _ _ => by norm_num)
+    (fun _ => norm_unitCt_err_le 28 20 7 _) (fun _ _ => by norm_num [expApprox])
+    (unit_sig_nowrap (by linarith) hEt) j0 (by norm_num)
+  have hdu := decrypt_ckksSilu_error_le (r_exp := 2) (r_inv := 2) (ℓ := 0) P
+    (unitRlk_valid 28 20) (1 / 2) (unitCt 28 20 8 (1 / 4)) _ (fun _ => 1 / 4)
+    (B := 1 / 4) (M_y := 1 / 4) (phase_encrypt _ _ _ _) (fun _ => by norm_num)
+    (norm_unitCt_err_le 28 20 8 _) (fun _ _ => by norm_num [expApprox])
+    (unit_sig_nowrap (by linarith) hEu) j0 (by norm_num)
+  have ht1 : Real.exp (-(1 / 4)) * (1 / 4) ^ 2 / 4 /
+      ((1 + expApprox 2 (-(1 / 4))) * (1 + Real.exp (-(1 / 4)))) < 1 / 100 :=
+    (exp_neg_term_le (u := 1 / 4) (d := 1 + expApprox 2 (-(1 / 4))) (by norm_num)
+      (by norm_num [expApprox])).trans_lt (by norm_num [expApprox])
+  have ht2 : Real.exp (-(2 * (1 / 4))) * (2 * (1 / 4)) ^ 2 / 4 /
+      ((1 + expApprox 2 (-(2 * (1 / 4)))) * (1 + Real.exp (-(2 * (1 / 4))))) < 1 / 45 :=
+    (exp_neg_term_le (u := 2 * (1 / 4)) (d := 1 + expApprox 2 (-(2 * (1 / 4)))) (by norm_num)
+      (by norm_num [expApprox])).trans_lt (by norm_num [expApprox])
+  have ha1 : |1 - (1 / 2) * (1 + expApprox 2 (-(1 / 4)))| ^ (2 ^ 2) /
+      (1 + expApprox 2 (-(1 / 4))) < 1 / 1000 := by norm_num [expApprox]
+  have ha2 : |1 - (1 / 2) * (1 + expApprox 2 (-(2 * (1 / 4))))| ^ (2 ^ 2) /
+      (1 + expApprox 2 (-(2 * (1 / 4)))) < 2 / 1000 := by norm_num [expApprox]
+  have hΔ : P.Δ 0 = 2 ^ 20 := rfl
+  rw [hΔ] at hds hdt hdu
+  exact ⟨hds.trans_lt (by linarith), hdt.trans_lt (by linarith),
+    hdu.trans_lt (by
+      rw [abs_of_pos (by norm_num : (0 : ℝ) < 1 / 4)]
+      linarith)⟩
+
+-- `ckksSigmoid` and `ckksTanh` `r_exp = 0, r_inv = 0` boundary: universally quantified over
+-- arbitrary `rlk`, `s_key`, and `ct_x` (at `c = 1 / 2`, `x = 0`).
+private example (rlk : (k : ℕ) →
+      KeySwitchKey (2 ^ 1) ((unitParams 28 20).q k) ((unitParams 28 20).ksLen k))
+    (s_key : Negacyclic ℤ (2 ^ 1)) (ct_x : Ciphertext (2 ^ 1) ((unitParams 28 20).q 3))
+    (j : Fin (2 ^ 1 / 2)) :
+    let P := unitParams 28 20
+    ‖decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0) (castPoly (q := P.q 0) s_key)
+        (ckksSigmoid P rlk 0 0 (1 / 2) 0 ct_x) j - (Real.sigmoid 0 : ℂ)‖ ≤
+      (1 / 2) / P.Δ 0 ∧
+    ‖decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0) (castPoly (q := P.q 0) s_key)
+        (ckksTanh P rlk 0 0 (1 / 2) 0 ct_x) j - (Real.tanh 0 : ℂ)‖ ≤
+      1 / P.Δ 0 := by
+  intro P
+  have hds := decrypt_ckksSigmoid_error_le (r_exp := 0) (r_inv := 0) (ℓ := 0) P
+    (s_key := s_key) (rlk := rlk) (fun h => absurd rfl h) (1 / 2) ct_x 0 (fun _ => 0)
+    (B := 0) (M_y := 0) (E_in := 0) (fun h => absurd rfl h) (fun h => absurd rfl h)
+    (fun h => absurd rfl h) (fun h => absurd rfl h)
+    (by
+      simp only [P, ckksSigmoidErr, ckksScaledSigmoidErr, Finset.univ_eq_empty, Finset.prod_empty,
+        unitParams]
+      norm_num) j (by norm_num)
+  have hdt := decrypt_ckksTanh_error_le (r_exp := 0) (r_inv := 0) (ℓ := 0) P
+    (s_key := s_key) (rlk := rlk) (fun h => absurd rfl h) (1 / 2) ct_x 0 (fun _ => 0)
+    (B := 0) (M_y := 0) (E_in := 0) (fun h => absurd rfl h) (fun h => absurd rfl h)
+    (fun h => absurd rfl h) (fun h => absurd rfl h)
+    (by
+      simp only [P, ckksTanhErr, ckksScaledSigmoidErr, Finset.univ_eq_empty, Finset.prod_empty,
+        unitParams]
+      norm_num) j (by norm_num)
+  refine ⟨hds.trans_eq ?_, hdt.trans_eq ?_⟩
+  · simp only [ckksSigmoidErr, ckksScaledSigmoidErr, expApprox]
+    norm_num
+  · simp only [ckksTanhErr, ckksScaledSigmoidErr, expApprox]
+    norm_num
+
+end UnitSlotApproxWitnesses
 
 end CslibFrontierTests.Crypto.CKKS

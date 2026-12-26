@@ -164,33 +164,6 @@ theorem abs_reluApprox_sub_max_le {k₁ k₂ : ℕ} {δ x : ℝ}
 
 /-! ### Homomorphic sign, comparison and ReLU -/
 
-private theorem phase_cast_level {m ℓ₁ ℓ₂ : ℕ} (P : LeveledParams m) (s_key : Negacyclic ℤ (2 ^ m))
-    (h : ℓ₁ = ℓ₂) (ct : Ciphertext (2 ^ m) (P.q ℓ₁)) (v : Negacyclic ℤ (2 ^ m))
-    (t : Fin (2 ^ m / 2) → ℝ) {E : ℝ}
-    (hph : ct.phase (castPoly (q := P.q ℓ₁) s_key) = castPoly (q := P.q ℓ₁) v)
-    (hE : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v j - (P.Δ ℓ₁ : ℂ) * (t j : ℂ)‖ ≤ E) :
-    (congrArg P.q h ▸ ct).phase (castPoly (q := P.q ℓ₂) s_key) = castPoly (q := P.q ℓ₂) v ∧
-      ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v j - (P.Δ ℓ₂ : ℂ) * (t j : ℂ)‖ ≤ E := by
-  subst h
-  exact ⟨hph, hE⟩
-
-/-- Decryption of a level-`ℓ` ciphertext whose phase approximates `P.Δ ℓ * t` with `|t| ≤ 1`. -/
-private theorem norm_decrypt_sub_le {m ℓ : ℕ} (P : LeveledParams m)
-    (s_key : Negacyclic ℤ (2 ^ m)) (ct : Ciphertext (2 ^ m) (P.q ℓ)) (v : Negacyclic ℤ (2 ^ m))
-    (t : Fin (2 ^ m / 2) → ℝ) {E : ℝ}
-    (hph : ct.phase (castPoly (q := P.q ℓ) s_key) = castPoly (q := P.q ℓ) v) (ht : ∀ j, |t j| ≤ 1)
-    (hE : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v j - (P.Δ ℓ : ℂ) * (t j : ℂ)‖ ≤ E)
-    (hnowrap : P.Δ ℓ + E < (P.q ℓ : ℝ) / 2) (j : Fin (2 ^ m / 2)) :
-    ‖decrypt (pow_ne_zero m two_ne_zero) (P.Δ ℓ) (castPoly (q := P.q ℓ) s_key) ct j - (t j : ℂ)‖ ≤
-      E / P.Δ ℓ := by
-  have hm : 1 ≤ m := Nat.pos_of_ne_zero (n := m) fun hm0 => (hm0 ▸ j : Fin (2 ^ 0 / 2)).elim0
-  refine decrypt_approx_error_le (pow_ne_zero m two_ne_zero) (P.Δ_pos ℓ) (castPoly s_key) ct v
-    (fun j' => (t j' : ℂ)) hph (fun i => ?_) hE j
-  have h := abs_coeffs_int_le_of_approx hm (P.Δ_pos ℓ).le v (fun j' => (t j' : ℂ)) (M := 1)
-    (fun j' => by simpa only [Complex.norm_real, Real.norm_eq_abs] using ht j') hE i
-  rw [mul_one] at h
-  exact h.trans_lt hnowrap
-
 /-- `k` homomorphic steps of the cubic sign iteration, each a `ckksChebBSGS` evaluation of
 `signStepCoeffs` consuming three levels (from level `ℓ + 3 * k` to level `ℓ`). -/
 noncomputable def ckksIterSign {m : ℕ} (P : LeveledParams m)
@@ -258,11 +231,9 @@ theorem decrypt_ckksIterSign_error_le {m : ℕ} (P : LeveledParams m)
       ckksIterSignErr P (k₁ + k₂) ℓ E_in / P.Δ ℓ + (2 / 3) * (3 / 4) ^ (2 ^ k₂) := by
   obtain ⟨v_out, hp, he⟩ :=
     ckksIterSign_phase_and_error_le P s_key rlk (k₁ + k₂) ℓ hrlk ct v_in x hph hx hE
-  have h₁ := norm_decrypt_sub_le P s_key _ v_out (fun j => cubicSignStep^[k₁ + k₂] (x j)) hp
-    (fun j => abs_cubicSignStep_iter_le_one _ (hx j)) he hnowrap j
-  have h₂ :=
-    norm_ofReal_sub_le_of_abs (abs_cubicSignStep_iter_sub_sign_le (k₂ := k₂) hk₁ hxj (hx j))
-  exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans (add_le_add h₁ h₂)
+  exact decrypt_real_approx_le P ⟨v_out, hp, he⟩
+    (fun j' => abs_cubicSignStep_iter_le_one _ (hx j')) (by rwa [mul_one]) j
+    (norm_ofReal_sub_le_of_abs (abs_cubicSignStep_iter_sub_sign_le (k₂ := k₂) hk₁ hxj (hx j)))
 
 /-- Homomorphic comparison: `k` steps of `signStepCoeffs` followed by one step of
 `compStepCoeffs` on `ct_a - ct_b`, from level `ℓ + 3 * (k + 1)` to level `ℓ`. -/
@@ -306,8 +277,7 @@ theorem ckksCompare_phase_and_error_le {m : ℕ} (P : LeveledParams m)
       (P.Δ (ℓ + 3 * (k + 1)) : ℂ) * ((a j - b j : ℝ) : ℂ)‖ ≤ E_a + E_b := by
     rw [map_sub, Pi.sub_apply, Complex.ofReal_sub, mul_sub, sub_sub_sub_comm]
     exact (norm_sub_le _ _).trans (add_le_add (hE_a j) (hE_b j))
-  obtain ⟨hp₁, he₁⟩ := phase_cast_level P s_key (show ℓ + 3 * (k + 1) = ℓ + 3 + 3 * k by ring)
-    _ _ (fun j => a j - b j) hsub hEd
+  obtain ⟨hp₁, he₁⟩ := phase_cast_level P (show ℓ + 3 * (k + 1) = ℓ + 3 + 3 * k by ring) hsub hEd
   obtain ⟨v₂, hp₂, he₂⟩ := ckksIterSign_phase_and_error_le P s_key rlk k (ℓ + 3) (fun _ => hrlk)
     _ _ (fun j => a j - b j) hp₁ hab he₁
   obtain ⟨v₃, hp₃, he₃⟩ := ckksChebBSGS_phase_and_error_le (ℓ := ℓ) (b := 1) (s := 1) P s_key rlk
@@ -343,8 +313,6 @@ theorem decrypt_ckksCompare_error_le {m : ℕ} (P : LeveledParams m)
       ckksCompareErr P (k₁ + k₂) ℓ (E_a + E_b) / P.Δ ℓ + (1 / 3) * (3 / 4) ^ (2 ^ (k₂ + 1)) := by
   obtain ⟨v_out, hp, he⟩ := ckksCompare_phase_and_error_le P s_key rlk (k₁ + k₂) ℓ hrlk ct_a ct_b
     v_a v_b a b hph_a hph_b hab hE_a hE_b
-  have h₁ := norm_decrypt_sub_le P s_key _ v_out _ hp
-    (fun j' => abs_one_add_cubicSignStep_iter_div_two_le _ (hab j')) he hnowrap j
   have hs := abs_cubicSignStep_iter_sub_sign_le (k₂ := k₂ + 1) hk₁ hj (hab j)
   rw [← add_assoc] at hs
   have h₂ : |(1 + cubicSignStep^[k₁ + k₂ + 1] (a j - b j)) / 2 - (if b j < a j then 1 else 0)| ≤
@@ -356,8 +324,9 @@ theorem decrypt_ckksCompare_error_le {m : ℕ} (P : LeveledParams m)
     · rw [ite_eq_right (by linarith : ¬ 0 < a j - b j)] at hs
       rw [ite_eq_right hlt, abs_le] at *
       constructor <;> linarith [hs.1, hs.2]
-  exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans
-    (add_le_add h₁ (norm_ofReal_sub_le_of_abs h₂))
+  exact decrypt_real_approx_le P ⟨v_out, hp, he⟩
+    (fun j' => abs_one_add_cubicSignStep_iter_div_two_le _ (hab j')) (by rwa [mul_one]) j
+    (norm_ofReal_sub_le_of_abs h₂)
 
 /-- Homomorphic ReLU on `[-1, 1]`: the indicator `(1 + cubicSignStep^[k + 1] x) / 2` computed by
 `ckksCompare` against the zero ciphertext, multiplied (with relinearization and rescaling) by the
@@ -430,11 +399,10 @@ theorem decrypt_ckksRelu_error_le {m : ℕ} (P : LeveledParams m)
     have hy := abs_one_add_cubicSignStep_iter_div_two_le (k₁ + k₂ + 1) (hx j')
     rw [reluApprox, abs_mul]
     nlinarith [abs_nonneg (x j'), abs_nonneg ((1 + cubicSignStep^[k₁ + k₂ + 1] (x j')) / 2), hx j']
-  have h₁ := norm_decrypt_sub_le P s_key _ v_out _ hp hu he hnowrap j
   have h₂ := abs_reluApprox_sub_max_le (k₂ := k₂ + 1) hk₁ (hx j)
   rw [← add_assoc] at h₂
-  exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans
-    (add_le_add h₁ (norm_ofReal_sub_le_of_abs h₂))
+  exact decrypt_real_approx_le P ⟨v_out, hp, he⟩ hu (by rwa [mul_one]) j
+    (norm_ofReal_sub_le_of_abs h₂)
 
 /-! ### Witnesses -/
 

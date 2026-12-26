@@ -216,7 +216,9 @@ theorem advantage_authGMWWord_compSim_le (n : ℕ) (cap : ℕ → ℕ) {Q R : Ty
   rw [exec_eq_exec_dummy (authGMWWordProtocol n cap) A, exec_compSim]
   exact advantage_authGMWWord_dummy_le n cap C (absorbAdversary C A Z) κ z
 
-private theorem corruptErr_le_authGMWWordErr {n : ℕ} (cap : ℕ → ℕ) (C : Finset (Fin n)) (κ : ℕ) :
+/-- The corruption-set-dependent pointwise error of `authGMWWordProtocol n cap` is at most
+`authGMWWordErr n cap κ`. -/
+theorem corruptErr_le_authGMWWordErr {n : ℕ} (cap : ℕ → ℕ) (C : Finset (Fin n)) (κ : ℕ) :
     (cap κ : ℝ≥0) * ((C.card * (n - C.card) * (κ + 5) : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1) ≤
       authGMWWordErr n cap κ := by
   have hpairs : C.card * (n - C.card) ≤ n * (n - 1) := by
@@ -227,7 +229,8 @@ private theorem corruptErr_le_authGMWWordErr {n : ℕ} (cap : ℕ → ℕ) (C : 
   unfold authGMWWordErr
   gcongr
 
-private theorem negligible_authGMWWordErr (n : ℕ) {cap : ℕ → ℕ} (hpoly : PolynomiallyBounded cap) :
+/-- `authGMWWordErr n cap` is negligible whenever `cap` is polynomially bounded. -/
+theorem negligible_authGMWWordErr (n : ℕ) {cap : ℕ → ℕ} (hpoly : PolynomiallyBounded cap) :
     Negligible (authGMWWordErr n cap) := by
   have hnum : PolynomiallyBounded fun κ => cap κ * (n * (n - 1) * (κ + 5)) :=
     hpoly.mul (by fun_prop)

@@ -215,7 +215,7 @@ theorem voicedHarmonic_frameLength (smooth : Prop) [Decidable smooth] (p c : Har
 
 /-! ### All harmonics -/
 
-/-- The parameters of a frame that the voiced synthesis uses. -/
+/-- The parameters of a frame that the synthesis uses. -/
 structure SynthesisFrame where
   /-- The fundamental frequency in radians per sample. -/
   fundamental : ℝ

@@ -15,6 +15,7 @@ public import Mathlib.Data.Nat.Squarefree
 public import Mathlib.Data.Nat.Totient
 public import Mathlib.Data.ZMod.Basic
 
+import CslibFrontier.Foundations.Analysis.Fourier.ZMod
 import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 import CslibFrontier.Foundations.NumberTheory.LargeSieve.Additive
 import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
@@ -99,23 +100,8 @@ private lemma sum_range_fourierChar_norm_sq_eq {q : ℕ} [NeZero q] (a : ℤ →
     (fun r _ => ZMod.natCast_zmod_val r)
     fun r hr => by rw [← hfib (r : ZMod q), ZMod.val_natCast_of_lt (Finset.mem_range.mp hr)]]
   change _ = (q : ℝ) * ∑ c : ZMod q, ‖B c‖ ^ 2
-  refine Complex.ofReal_injective ?_
-  rw [Complex.ofReal_sum, Complex.ofReal_mul, Complex.ofReal_sum]
-  simp_rw [Complex.ofReal_pow, ← Complex.mul_conj', ← Complex.star_def, Finset.sum_mul, star_sum,
-    Finset.mul_sum]
-  rw [Finset.sum_comm]
-  calc ∑ c₁ : ZMod q, ∑ r : ZMod q, ∑ c₂ : ZMod q,
-        B c₁ * ZMod.stdAddChar (r * c₁) * star (B c₂ * ZMod.stdAddChar (r * c₂))
-      = ∑ c₁ : ZMod q, ∑ c₂ : ZMod q,
-          B c₁ * star (B c₂) * ∑ r : ZMod q, ZMod.stdAddChar (r * (c₁ - c₂)) :=
-        Finset.sum_congr rfl fun c₁ _ => Finset.sum_comm.trans <|
-          Finset.sum_congr rfl fun c₂ _ => (Finset.sum_congr rfl fun r _ => by
-            rw [star_mul', Complex.star_def, ← AddChar.map_neg_eq_conj, ← Complex.star_def,
-              mul_mul_mul_comm, ← AddChar.map_add_eq_mul, ← sub_eq_add_neg, ← mul_sub]).trans
-            (Finset.mul_sum ..).symm
-    _ = _ := by
-        simp_rw [AddChar.sum_mulShift _ (ZMod.isPrimitive_stdAddChar q)]
-        simp [sub_eq_zero, ZMod.card, mul_comm]
+  rw [← sum_norm_sq_dft, ← Equiv.sum_comp (Equiv.neg (ZMod q)) fun k => ‖ZMod.dft B k‖ ^ 2]
+  simp only [Equiv.neg_apply, ZMod.dft_apply, mul_neg, neg_neg, smul_eq_mul, mul_comm]
 
 private lemma sum_coprime_fourierChar_sq_ge_of_avoiding {p : ℕ} (hp : p.Prime)
     (Ω : Finset (ZMod p)) (hΩ : Ω.card < p) (a : ℤ → ℂ) (M : ℤ) (N : ℕ)
