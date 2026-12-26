@@ -117,7 +117,7 @@ theorem computableInPolyTime_evalCircuitWord :
   fun_prop
 
 /-- The evaluator `evalCircuitWord` decides the circuit evaluation language. -/
-private theorem mem_circuitEvalLanguage_iff (w : List Bool) :
+theorem mem_circuitEvalLanguage_iff (w : List Bool) :
     w ∈ circuitEvalLanguage ↔ evalCircuitWord w = true :=
   Iff.rfl
 

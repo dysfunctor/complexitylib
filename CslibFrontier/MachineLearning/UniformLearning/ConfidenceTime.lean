@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.UniformLearning.ValidationCircuit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -39,31 +40,46 @@ namespace Cslib.MachineLearning.UniformLearning.Validation
 
 open Turing.MultiTapeTM BitString Cslib.Probability QueryLearner Circuits PACLearning
 
-/-- Random tape followed by the labeled training batch. -/
-abbrev Trial := List Bool × List Row
+/-- One training run. -/
+structure Trial where
+  /-- Private random bits. -/
+  tape : List Bool
+  /-- Labeled training examples. -/
+  samples : List (List Bool × Bool)
 
-/-- The shared batch for validation, the common parameters, and independent training trials. -/
-abbrev Input := List Row × List Bool × List Trial
+/-- Framed random tape followed by the labeled training batch. -/
+enc_structure encTrial : Trial where
+  tape : encBits, samples : encRows
 
-/-- A parameter word and one random tape with its examples. -/
-abbrev encTrialInput := encProd encBits encCoefficientBatch
+/-- Inputs to the confidence amplifier. -/
+structure Input where
+  /-- Independent validation examples. -/
+  validation : List (List Bool × Bool)
+  /-- Parameters of the base learner. -/
+  params : List Bool
+  /-- Independent training trials. -/
+  trials : List Trial
 
-/-- The validation set and the parameter word are framed separately from the trials. -/
-abbrev encInput := encProd encRows (encProd encBits (encList encCoefficientBatch))
+/-- A framed parameter word followed by one trial. -/
+abbrev encTrialInput := encProd encBits encTrial
+
+/-- Framed validation set and parameter word followed by framed trials. -/
+enc_structure encInput : Input where
+  validation : encRows, params : encBits, trials : (encList encTrial)
 
 /-- A base machine operating on parameters, coins, and pre-supplied examples. -/
 abbrev Trainer := List Bool × Trial → List Bool
 
 /-- Write the validation data once and produce one candidate code per training trial. -/
 @[expose] def boost (train : Trainer) (p : Input) : Description :=
-  let (xs, w, ts) := p
-  (xs, ts.map fun a => train (w, a))
+  ⟨p.validation, p.trials.map fun a => train (p.params, a)⟩
 
 /-- The streaming clock with degree depending only on the base machine. -/
 @[expose] def boostTime (d : ℕ) (p : Input) : ℕ :=
-  let (_, w, ts) := p
+  let w := p.params
+  let ts := p.trials
   3 * (encInput p).length + (ts.length + 1) *
-    (w.length + listMax (fun a => (encCoefficientBatch a).length) ts + 1) ^ d
+    (w.length + listMax (fun a => (encTrial a).length) ts + 1) ^ d
 
 open ComputableInOWithOutput in
 /-- The time for generating the description includes writing its entire encoding. -/
@@ -72,11 +88,15 @@ theorem computableInO_boost {train : Trainer}
     ∃ d, ComputableInOWithOutput (boost train) encInput encDescription
       (boostTime d) (boostTime d) := by
   obtain ⟨d, h⟩ := computableInO_streamMapWith train ht
-  let e := encProd encBits (encList encCoefficientBatch)
+  let e := encProd encBits (encList encTrial)
   have hc := (fst encRows e).prod (h.comp (snd encRows e))
-  refine ⟨d, hc.mono 1 ?_ ?_⟩ <;> rintro ⟨xs, w, ts⟩ <;>
+  have hi := hc.of_encIn_eq (encD := encInput)
+    (fun p => (p.validation, p.params, p.trials)) (fun _ => rfl)
+  refine ⟨d, (hi.of_enc_eq (g := boost train) (encC := encDescription)
+    (fun _ => rfl)).mono 1 ?_ ?_⟩ <;> rintro ⟨xs, w, ts⟩ <;>
     have hl := length_le_encProd_right encRows e (xs, w, ts) <;>
-    simp only [boostTime, encInput, encBits_apply, e, one_mul] at * <;>
+    simp only [Function.comp_apply, boostTime, encInput_apply, encInputFields,
+      encBits_apply, e, one_mul] at * <;>
     rw [← add_assoc, ← add_assoc] <;> apply Nat.le_succ_of_le <;>
     apply Nat.add_le_add_right <;> omega
 
@@ -87,25 +107,23 @@ abbrev Seed (n r m : ℕ) := BitString r × (Fin m → BitString n)
 
 /-- Supply the example labels at the sampled points. -/
 @[expose] def trial (f : BooleanFunction n) (s : Seed n r m) : Trial :=
-  (List.ofFn s.1, rows f s.2)
+  ⟨List.ofFn s.1, rows f s.2⟩
 
 /-- Input to the amplified learner, with an independent holdout set. -/
 @[expose] def input (f : BooleanFunction n) (w : List Bool)
     (s : (Fin k → Seed n r m) × (Fin t → BitString n)) : Input :=
-  (rows f s.2, w, List.ofFn fun j => trial f (s.1 j))
+  ⟨rows f s.2, w, List.ofFn fun j => trial f (s.1 j)⟩
 
 private theorem rows_length (f : BooleanFunction n) (x : Fin m → BitString n) :
     (encRows (rows f x)).length = m * (2 * (2 * n + 2) + 1) := by
-  have he (a) (ha : a ∈ rows f x) : (encProd encBits encBool a).length = 2 * n + 2 := by
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp ha
-    enc_len [List.length_ofFn]
+  have he := row_length f x
   rw [encRows, length_encList_of_forall _ _ he, rows, List.length_ofFn]
 
 /-- Encoded size of one training trial. -/
 @[expose] def trialSize (n r m : ℕ) := 2 * r + 1 + m * (2 * (2 * n + 2) + 1)
 
 private theorem trial_length (f : BooleanFunction n) (s : Seed n r m) :
-    (encCoefficientBatch (trial f s)).length = trialSize n r m := by
+    (encTrial (trial f s)).length = trialSize n r m := by
   change (encProd encBits encRows (List.ofFn s.1, rows f s.2)).length = _
   enc_len [rows_length, List.length_ofFn, trialSize]
 
@@ -117,17 +135,17 @@ theorem boostTime_le (d : ℕ) (f : BooleanFunction n) (w : List Bool)
       (2 * w.length + 1 + k * (2 * trialSize n r m + 1))) +
         (k + 1) * (w.length + trialSize n r m + 1) ^ d := by
   let ts := List.ofFn fun j => trial f (s.1 j)
-  have he (a) (ha : a ∈ ts) : (encCoefficientBatch a).length = trialSize n r m := by
+  have he (a) (ha : a ∈ ts) : (encTrial a).length = trialSize n r m := by
     obtain ⟨j, rfl⟩ := List.mem_ofFn.mp ha
     exact trial_length _ _
   have hl := length_encList_of_forall _ _ he
   have ht : ts.length = k := List.length_ofFn
   have hp : (encInput (input f w s)).length = 2 * (t * (2 * (2 * n + 2) + 1)) + 1 +
       (2 * w.length + 1 + k * (2 * trialSize n r m + 1)) := by
-    change (encInput (rows f s.2, w, ts)).length = _
-    enc_len [encInput, rows_length, hl, ht]
+    change (encInput ⟨rows f s.2, w, ts⟩).length = _
+    enc_len [encInput_apply, encInputFields, rows_length, hl, ht]
   change 3 * (encInput (input f w s)).length + (ts.length + 1) *
-      (w.length + listMax (fun a => (encCoefficientBatch a).length) ts + 1) ^ d ≤ _
+      (w.length + listMax (fun a => (encTrial a).length) ts + 1) ^ d ≤ _
   rw [hp, ht]
   gcongr
   exact listMax_le fun a ha => (he a ha).le
@@ -164,16 +182,15 @@ theorem exists_boost_counts {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) (hu : δ
   · change (⌈80 / ε ^ 2 * L⌉₊ : ℝ) ≤ _ * L
     linarith [Nat.ceil_lt_add_one (by positivity : 0 ≤ 80 / ε ^ 2 * L)]
 
-variable (circuit : List Bool → Circuit Boolean.signature n 1) (train : Trainer)
-  (w : List Bool)
+variable (train : Trainer) (w : List Bool)
 
 private def base : QueryLearner (Fin n) (Seed n r m) := fun s =>
-  DecisionTree.queryAll (fun f y => (circuit (train (w, trial f s))).eval
-    Boolean.interpretation y 0) (List.ofFn s.2) fun _ => false
+  DecisionTree.queryAll (fun f y => runCode (train (w, trial f s), List.ofFn y))
+    (List.ofFn s.2) fun _ => false
 
 private theorem eval_base (s : Seed n r m) (f : BooleanFunction n) :
-    (base circuit train w s).eval f =
-      fun y => (circuit (train (w, trial f s))).eval Boolean.interpretation y 0 := by
+    (base train w s).eval f =
+      fun y => runCode (train (w, trial f s), List.ofFn y) := by
   apply DecisionTree.eval_queryAll_of_congr
   intro g g' h
   have : trial g s = trial g' s := by
@@ -183,33 +200,34 @@ private theorem eval_base (s : Seed n r m) (f : BooleanFunction n) :
 /-- **Exercise 3.40(b)** [O'Donnell, pp. 89–90][ODonnell2014]. Given a learner
 with error ε/2 and failure at most 1/10, the description generated from k
 independent trials and t fresh examples learns to error ε with failure at most δ. -/
-theorem boost_failure_le [NeZero k] {eval : List Bool × List Bool → Bool}
-    (he : ∀ h (x : BitString n),
-      eval (h, List.ofFn x) = (circuit h).eval Boolean.interpretation x 0)
+theorem boost_failure_le [NeZero k]
     {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
     (hk : Real.log (2 / δ) ≤ 9 / 10 * k)
     (ht : Real.log (4 * k / δ) ≤ 2 * t * (ε / 4) ^ 2)
     (f : BooleanFunction n)
+    (C : Seed n r m → Circuit Boolean.signature n 1)
+    (hc : ∀ s, train (w, trial f s) = Boolean.evalPrefix (C s))
     (ha : ((PMF.uniformOfFintype (Seed n r m)).toOuterMeasure
       {s | ε / 2 < uniformError f fun y =>
-        (circuit (train (w, trial f s))).eval Boolean.interpretation y 0}).toReal ≤ 1 / 10) :
+        (C s).eval Boolean.interpretation y 0}).toReal ≤ 1 / 10) :
     ((bestOfSeed (PMF.uniformOfFintype (Seed n r m)) k t).toOuterMeasure
-      {s | ε < uniformError f fun y =>
-        (decode eval circuit (boost train (input f w s))).eval Boolean.interpretation y 0}).toReal
+      {s | ¬ ∃ j : Fin k,
+        winner runCode (boost train (input f w s)) = Boolean.evalPrefix (C (s.1 j)) ∧
+          uniformError f (fun y => (C (s.1 j)).eval Boolean.interpretation y 0) ≤ ε}).toReal
       ≤ δ := by
-  have hb : (base circuit train w).Learns (PMF.uniformOfFintype (Seed n r m))
+  have hb : (base train w).Learns (PMF.uniformOfFintype (Seed n r m))
       {f} (ε / 2) (1 - 9 / 10) := by
     rw [QueryLearner.learns_iff]
     rintro g (rfl : g = f)
-    simp_rw [eval_base]
+    simp_rw [eval_base, hc, runCode_evalPrefix]
     exact ha.trans (by norm_num)
   have hh := learns_bestOf_of_success hb (by positivity) hδ hk ht
   rw [show ε / 2 + 2 * (ε / 4) = ε by ring, QueryLearner.learns_iff] at hh
-  specialize hh f rfl
-  refine le_trans (le_of_eq ?_) hh
-  congr 2
-  ext ⟨ω, x⟩
+  refine le_trans (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
+    (MeasureTheory.measure_mono ?_)) (hh f rfl)
+  rintro ⟨ω, x⟩ h
   simp only [Set.mem_ofPred_eq, boost, input, List.map_ofFn, Function.comp_def,
-    decode_eq_selectBest circuit he, eval_bestOf, eval_base]
+    winner_eq_selectBest, eval_bestOf, eval_base, hc, runCode_evalPrefix] at h ⊢
+  exact lt_of_not_ge fun hle => h ⟨_, rfl, hle⟩
 
 end Cslib.MachineLearning.UniformLearning.Validation

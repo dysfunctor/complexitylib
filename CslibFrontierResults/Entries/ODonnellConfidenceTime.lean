@@ -31,14 +31,17 @@ register_result "odonnell-confidence-time" where
     Cslib.MachineLearning.UniformLearning.Validation.checkTime_le,
     Cslib.MachineLearning.UniformLearning.Validation.check_failure_le,
     Cslib.MachineLearning.UniformLearning.Validation.computableInPolyTime_winner,
-    Cslib.MachineLearning.UniformLearning.Validation.decode_eq_selectBest
+    Cslib.MachineLearning.UniformLearning.Validation.computableInPolyTime_runCode,
+    Cslib.MachineLearning.UniformLearning.Validation.runCode_evalPrefix,
+    Cslib.MachineLearning.UniformLearning.Validation.winner_eq_selectBest
   ]
-  scope := "For positive accuracy and 0 < δ ≤ 1/2, supply independent batches, random tapes and \
-    integer budgets. A polynomial-time evaluator checks agreement against the supplied cutoff \
-    ⌈m(1-3ε/4)⌉ using m = ⌈(8/ε²) log(2/δ)⌉. For a polynomial-time trainer on T-padded \
-    inputs, the amplified learner streams candidate circuit codes and a shared validation \
-    table into a description of the first highest-scoring circuit. Generating this description \
-    takes poly(n,T,1/ε) log(1/δ) time. Its polynomial-time decoder is separate from generation. \
-    Part (b) prints ε in the polynomial. We use inverse accuracy as in (a). The analysis \
-    assumes the batch presentation of the base learner and does not time example acquisition, \
-    conversion of a general interactive machine, or expansion to a standalone gate list."
+  scope := "For positive accuracy and 0 < δ ≤ 1/2, supply independent batches, random tapes \
+    and integer budgets. A polynomial-time evaluator checks agreement against the supplied \
+    cutoff ⌈m(1-3ε/4)⌉ using m = ⌈(8/ε²) log(2/δ)⌉. For a trainer writing De Morgan codes in \
+    polynomial time on T-padded inputs, the amplified learner streams the original codes and a \
+    shared validation table into a description of the first highest-scoring circuit. \
+    Generating this description takes poly(n,T,1/ε) log(1/δ) time. A separate polynomial-time \
+    decoder returns the exact original gate list and output wire. Part (b) prints ε in the \
+    polynomial. We use inverse accuracy as in (a). The analysis assumes the batch presentation \
+    of the base learner and does not time example acquisition, conversion of a general \
+    interactive machine, or expansion to a standalone gate list."
