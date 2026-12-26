@@ -36,17 +36,13 @@ namespace Cslib.MachineLearning.UniformLearning
 
 open Turing.MultiTapeTM BitString Finset
 
-private def pad (n k : ℕ) (l : List ℕ) := l ++ List.replicate (k - l.length) n
-
 private def canonical (n k : ℕ) (l : List ℕ) : Bool :=
-  l == pad n k ((List.range n).filter fun i => l.contains i)
-
-private def mask (n : ℕ) (l : List ℕ) : List Bool :=
-  (List.range n).map fun i => l.contains i
+  l == List.rightpad k n ((List.range n).filter fun i => l.contains i)
 
 /-- Enumerate low-degree masks by filtering padded tuples locally. -/
 def exactMasks (n k : ℕ) : List (List Bool) :=
-  ((allBaseTuples k (n + 1)).filter (canonical n k)).map (mask n)
+  ((allBaseTuples k (n + 1)).filter (canonical n k)).map
+    (fun l => List.ofFn (indicatorVector n l.toFinset))
 
 variable {n k : ℕ}
 
@@ -64,33 +60,30 @@ private theorem digits_length (S : Finset (Fin n)) : (digits S).length = #S := b
   rw [← List.toFinset_card_of_nodup hd, h, card_image_of_injective _ Fin.val_injective]
 
 private def decoded (n : ℕ) (l : List ℕ) : Finset (Fin n) :=
-  univ.filter fun i => i.val ∈ l
+  supportOfList n (List.ofFn (indicatorVector n l.toFinset))
 
 private theorem digits_decoded (n : ℕ) (l : List ℕ) :
     digits (decoded n l) = (List.range n).filter fun i => l.contains i := by
   apply List.filter_congr
   intro i hi
-  let j : Fin n := ⟨i, List.mem_range.mp hi⟩
   rw [Bool.eq_iff_iff, decide_eq_true_eq, List.contains_iff_mem]
-  constructor
-  · rintro h
-    obtain ⟨x, hx, rfl⟩ := mem_image.mp h
-    exact (mem_filter.mp hx).2
-  · exact fun h => mem_image.mpr ⟨j, mem_filter.mpr ⟨mem_univ _, h⟩, rfl⟩
+  suffices (∃ j : Fin n, j.val ∈ l ∧ j.val = i) ↔ i ∈ l by simpa [decoded]
+  exact ⟨fun ⟨_, h, he⟩ => he ▸ h, fun h => ⟨⟨i, List.mem_range.mp hi⟩, h, rfl⟩⟩
 
 private theorem decoded_pad (S : Finset (Fin n)) (k : ℕ) :
-    decoded n (pad n k (digits S)) = S := by
+    decoded n (List.rightpad k n (digits S)) = S := by
   ext i
-  simp [decoded, pad, digits, List.mem_replicate, i.isLt.ne, Fin.val_inj]
+  simp [decoded, List.rightpad, digits, List.mem_replicate, i.isLt.ne, Fin.val_inj]
 
 private theorem canonical_iff (n k : ℕ) (l : List ℕ) :
-    canonical n k l = true ↔ l = pad n k (digits (decoded n l)) := by
+    canonical n k l = true ↔ l = List.rightpad k n (digits (decoded n l)) := by
   rw [canonical, beq_iff_eq, digits_decoded]
 
 private theorem canonical_perm (n k : ℕ) :
     ((allBaseTuples k (n + 1)).filter (canonical n k)).Perm
-      ((univ.filter fun S : Finset (Fin n) => #S ≤ k).toList.map fun S => pad n k (digits S)) := by
-  have hinj : Function.Injective (fun S : Finset (Fin n) => pad n k (digits S)) :=
+      ((univ.filter fun S : Finset (Fin n) => #S ≤ k).toList.map fun S =>
+        List.rightpad k n (digits S)) := by
+  have hinj : Function.Injective (fun S : Finset (Fin n) => List.rightpad k n (digits S)) :=
     Function.LeftInverse.injective (g := decoded n) fun S => decoded_pad S k
   refine (List.perm_ext_iff_of_nodup ((nodup_allBaseTuples _ _).filter _)
     ((nodup_toList _).map hinj)).mpr fun l => ?_
@@ -100,11 +93,12 @@ private theorem canonical_perm (n k : ℕ) :
   · rintro ⟨⟨hl, _⟩, he⟩
     refine ⟨decoded n l, ?_, he.symm⟩
     have hv := congrArg List.length he
-    rw [pad, List.length_append, digits_length] at hv
+    rw [List.rightpad, List.length_append, digits_length] at hv
     omega
   · rintro ⟨S, hS, rfl⟩
     refine ⟨⟨?_, ?_⟩, by rw [decoded_pad]⟩
-    · rw [pad, List.length_append, List.length_replicate, digits_length, Nat.add_sub_of_le hS]
+    · rw [List.rightpad, List.length_append, List.length_replicate, digits_length,
+        Nat.add_sub_of_le hS]
     · intro i hi
       rcases List.mem_append.mp hi with h | h
       · exact Nat.lt_succ_of_lt (List.mem_range.mp (List.mem_filter.mp h).1)
@@ -115,18 +109,18 @@ private theorem canonical_perm (n k : ℕ) :
 theorem exactMasks_perm (n k : ℕ) :
     (exactMasks n k).Perm
       ((univ.filter fun S : Finset (Fin n) => #S ≤ k).toList.map indicatorList) := by
-  have hmask (l : List ℕ) : mask n l = indicatorList (decoded n l) := by
-    refine List.ext_getElem (by simp [mask]) fun i hi hj => ?_
-    simp [mask, indicatorList, decoded]
-  refine ((canonical_perm n k).map (mask n)).trans ?_
-  simp [Function.comp_def, hmask, decoded_pad]
+  have hmask (l : List ℕ) :
+      List.ofFn (indicatorVector n l.toFinset) = indicatorList (decoded n l) :=
+    (indicatorList_supportOfList List.length_ofFn).symm
+  refine ((canonical_perm n k).map (fun l => List.ofFn (indicatorVector n l.toFinset))).trans ?_
+  simp only [List.map_map, Function.comp_def, hmask, decoded_pad, List.Perm.refl]
 
 open ComputableInPolyTime
 
 private theorem canonical_poly :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => canonical p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) (encList encNat)) encBool := by
-  unfold canonical pad
+  unfold canonical List.rightpad
   apply ComputableInPolyTime.beq (encB := encList encNat) (snd _ _)
   have h : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1.1)
       (encProd (encProd encUnary encUnary) (encList encNat)) encNat :=
@@ -139,9 +133,13 @@ private theorem canonical_poly :
   polytime
 
 private theorem mask_poly :
-    ComputableInPolyTime (fun p : ℕ × List ℕ => mask p.1 p.2)
+    ComputableInPolyTime (fun p : ℕ × List ℕ => List.ofFn (indicatorVector p.1 p.2.toFinset))
       (encProd encUnary (encList encNat)) encBits := by
-  unfold mask
+  have he (n : ℕ) (l : List ℕ) :
+      List.ofFn (indicatorVector n l.toFinset) = (List.range n).map (fun i => l.contains i) := by
+    refine List.ext_getElem (by simp) fun i hi hj => ?_
+    simp
+  simp_rw [he]
   polytime
 
 /-- Stream a polynomial-time block of output for each low-degree mask. The
@@ -172,7 +170,8 @@ theorem computableInO_exactMasks_flatMap {α β : Type} {input : α ↪ List Boo
   obtain ⟨_, hid⟩ := computableInO_of_polyTime_box (E := fun _ => 0) (N := N)
     (id' (encIn := input)) hi
   have hstep : ComputableInPolyTime (fun p : α × List ℕ =>
-      if canonical (dim p.1) (deg p.1) p.2 then step (p.1, mask (dim p.1) p.2) else [])
+      if canonical (dim p.1) (deg p.1) p.2 then
+        step (p.1, List.ofFn (indicatorVector (dim p.1) p.2.toFinset)) else [])
       (encProd input (encList encNat)) (encList output) := by
     have hn₁ := hn.comp (fst input (encList encNat))
     have hk₁ := hk.comp (fst input (encList encNat))
