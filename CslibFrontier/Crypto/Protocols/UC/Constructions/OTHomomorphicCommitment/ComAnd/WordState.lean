@@ -107,7 +107,8 @@ private theorem len_encSimProverState (st : SimProverState) :
       (encSum encUnit (encProd encBits encBits)) ((idA, idB), .inr (es, tBits))).length = _
     enc_len
 
-private theorem len_encVerifierProofState (st : VerifierProofState) :
+/-- Exact encoded bit length of `ComAndWordInternal.encVerifierProofState`. -/
+theorem ComAndWordInternal.len_encVerifierProofState (st : VerifierProofState) :
     (encVerifierProofState st).length = match st with
       | .idle => 1
       | .aborted => 2

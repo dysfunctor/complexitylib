@@ -30,6 +30,8 @@ The algorithm uses the integer thresholds `⌈log₂ n⌉` in place of `log₂ n
 ## Main results
 
 * `Cslib.Complexity.primes_mem_P`: the primes are in `P`, for the binary encoding `encNat`.
+* `Cslib.Complexity.computableInPolyTime_decide_prime`: `fun x => decide (f x).Prime` is computable
+  in deterministic polynomial time whenever `f` is computable in polynomial time into `encNat`.
 
 ## References
 
@@ -54,5 +56,15 @@ theorem primes_mem_P : {n : ℕ | n.Prime} ∈ P encNat :=
     ((PolyBounded.of_polynomiallyBounded _
       (Algorithms.WordRAM.AKS.polynomiallyBounded_time.add (.const 1))).mono
       fun n => by simp [encNat_apply, Nat.size_eq_bits_len])
+
+/-- Primality of a binary natural (`encNat`) is computable in deterministic polynomial time
+([Agrawal, Kayal, Saxena][AKS2004], via `primes_mem_P`). -/
+@[fun_prop]
+theorem computableInPolyTime_decide_prime {α : Type} {enc : α ↪ List Bool}
+    {f : α → ℕ} (hf : ComputableInPolyTime f enc encNat) :
+    ComputableInPolyTime (fun x => decide (f x).Prime) enc encBool := by
+  obtain ⟨isPrime, hisPrime, hprime⟩ := mem_P.mp primes_mem_P
+  refine (hisPrime.comp hf).of_enc_eq fun x => ?_
+  exact congrArg encBool (Bool.eq_iff_iff.mpr (decide_eq_true_iff.trans (hprime (f x))))
 
 end Cslib.Complexity

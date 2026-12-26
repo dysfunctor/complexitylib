@@ -267,7 +267,8 @@ register_result "qrom-bcs-transform-soundness" where
   ]
   scope := "Lifts standard `IOPRoundByRoundSoundness` (with uniform per-round escape rate `ε`, \
     matching `CMS2019` Definitions 8.3–8.4, pp. 39–40) of an `r`-round, depth-`d` \
-    `PublicCoinIOP` to adaptive two-channel QROM soundness of `bcsVerify` (classical BCS \
+    `PublicCoinIOP` to adaptive two-channel QROM soundness of `bcsVerifyFixedLen` (enforcing \
+    `σ`-bit Merkle roots across all rounds; classical BCS \
     background: Ben-Sasson–Chiesa–Spooner 2016; underlying compressed-oracle technique: Zhandry \
     2019, ePrint 2018/276, Lemma 4 pp. 15–16 and Lemma 5 p. 16), where `chainedFS` hashes \
     `(x, rootPrefix, prefixChallenges)` including prior challenges (matching `CMS2019` §8.2 and \

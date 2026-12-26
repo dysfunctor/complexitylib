@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
+import CslibFrontier.Foundations.Analysis.Softmax
 import CslibFrontier.Foundations.Probability.Gaussian.LipschitzConcentration
 import Mathlib.Analysis.Calculus.ParametricIntegral
 import Mathlib.Probability.Distributions.Gaussian.Fernique
@@ -49,47 +50,35 @@ variable {ι : Type*} [Fintype ι] {f d : ι → ℝ} {M : ℝ}
 
 private noncomputable def lse (f : ι → ℝ) : ℝ := log (∑ i, exp (f i))
 
-private noncomputable def smax (f : ι → ℝ) (i : ι) : ℝ := exp (f i) / ∑ j, exp (f j)
-
 private noncomputable def smean (f : ι → ℝ) : (ι → ℝ) →ₗ[ℝ] ℝ where
-  toFun d := ∑ i, smax f i * d i
+  toFun d := ∑ i, softmax f i * d i
   map_add' _ _ := by simp only [Pi.add_apply, mul_add, Finset.sum_add_distrib]
   map_smul' _ _ := by
     simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum, mul_left_comm]
 
-private theorem smean_apply (f d : ι → ℝ) : smean f d = ∑ i, smax f i * d i := rfl
+private theorem smean_apply (f d : ι → ℝ) : smean f d = ∑ i, softmax f i * d i := rfl
 
 private theorem le_lse (f : ι → ℝ) (i : ι) : f i ≤ lse f := by
   have hle : exp (f i) ≤ ∑ j, exp (f j) :=
     Finset.single_le_sum (fun j _ => (exp_pos (f j)).le) (Finset.mem_univ i)
   simpa only [log_exp, lse] using log_le_log (exp_pos _) hle
 
-private theorem smax_nonneg (f : ι → ℝ) (i : ι) : 0 ≤ smax f i := by
-  unfold smax
-  positivity
-
 private theorem smean_nonneg (h : ∀ i, 0 ≤ d i) : 0 ≤ smean f d :=
-  Finset.sum_nonneg fun i _ => mul_nonneg (smax_nonneg f i) (h i)
+  Finset.sum_nonneg fun i _ => mul_nonneg (softmax_nonneg f i) (h i)
 
 variable [Nonempty ι]
 
 private theorem sum_exp_pos (f : ι → ℝ) : 0 < ∑ i, exp (f i) :=
   Finset.sum_pos (fun _ _ => exp_pos _) Finset.univ_nonempty
 
-private theorem sum_smax (f : ι → ℝ) : ∑ i, smax f i = 1 := by
-  simp only [smax, ← Finset.sum_div, div_self (sum_exp_pos f).ne']
-
-private theorem smax_le_one (f : ι → ℝ) (i : ι) : smax f i ≤ 1 :=
-  (Finset.single_le_sum (fun j _ => smax_nonneg f j) (Finset.mem_univ i)).trans_eq (sum_smax f)
-
 private theorem smean_const (f : ι → ℝ) (c : ℝ) : smean f (fun _ => c) = c := by
-  rw [smean_apply, ← Finset.sum_mul, sum_smax, one_mul]
+  rw [smean_apply, ← Finset.sum_mul, sum_softmax_eq_one, one_mul]
 
 private theorem abs_smean_le (h : ∀ i, |d i| ≤ M) : |smean f d| ≤ M :=
-  calc |smean f d| ≤ ∑ i, |smax f i * d i| := Finset.abs_sum_le_sum_abs ..
-    _ = ∑ i, smax f i * |d i| := by simp only [abs_mul, abs_of_nonneg (smax_nonneg f _)]
-    _ ≤ ∑ i, smax f i * M := Finset.sum_le_sum fun i _ =>
-        mul_le_mul_of_nonneg_left (h i) (smax_nonneg f i)
+  calc |smean f d| ≤ ∑ i, |softmax f i * d i| := Finset.abs_sum_le_sum_abs ..
+    _ = ∑ i, softmax f i * |d i| := by simp only [abs_mul, abs_of_nonneg (softmax_nonneg f _)]
+    _ ≤ ∑ i, softmax f i * M := Finset.sum_le_sum fun i _ =>
+        mul_le_mul_of_nonneg_left (h i) (softmax_nonneg f i)
     _ = M := smean_const f M
 
 private theorem lse_le (h : ∀ i, f i ≤ M) : lse f ≤ M + log (Fintype.card ι) := by
@@ -114,13 +103,13 @@ private theorem hasDerivAt_lse {γ : ℝ → ι → ℝ} {s : ℝ}
     (h : ∀ i, HasDerivAt (γ · i) (d i) s) :
     HasDerivAt (fun s => lse (γ s)) (smean (γ s) d) s := by
   refine ((HasDerivAt.fun_sum fun i _ => (h i).exp).log (sum_exp_pos _).ne').congr_deriv ?_
-  simp only [smean_apply, smax, Finset.sum_div, div_mul_eq_mul_div]
+  simp only [smean_apply, softmax, Finset.sum_div, div_mul_eq_mul_div]
 
 private theorem hasDerivAt_smax {γ : ℝ → ι → ℝ} {s : ℝ}
     (h : ∀ i, HasDerivAt (γ · i) (d i) s) (i : ι) :
-    HasDerivAt (fun s => smax (γ s) i) (smax (γ s) i * (d i - smean (γ s) d)) s := by
-  have heq (g : ι → ℝ) : smax g i = exp (g i - lse g) := by
-    rw [exp_sub, lse, exp_log (sum_exp_pos g), smax]
+    HasDerivAt (fun s => softmax (γ s) i) (softmax (γ s) i * (d i - smean (γ s) d)) s := by
+  have heq (g : ι → ℝ) : softmax g i = exp (g i - lse g) := by
+    rw [exp_sub, lse, exp_log (sum_exp_pos g), softmax]
   simpa only [heq] using ((h i).fun_sub (hasDerivAt_lse h)).exp
 
 end SmoothMax
@@ -154,7 +143,7 @@ private noncomputable def innerMax (z : U → V → ℝ) (u : U) : ℝ := ε * l
 private noncomputable def smoothMax (z : U → V → ℝ) : ℝ := lse (innerMax ε z)
 
 private noncomputable def gweight (z : U → V → ℝ) (u : U) (v : V) : ℝ :=
-  smax (innerMax ε z) u * smax (z u) v
+  softmax (innerMax ε z) u * softmax (z u) v
 
 private noncomputable def gweightMean (z d : U → V → ℝ) : ℝ :=
   smean (innerMax ε z) fun u => smean (z u) (d u)
@@ -168,9 +157,11 @@ private theorem gweightMean_eq_sum (z d : U → V → ℝ) :
 
 variable [Nonempty U] [Nonempty V]
 
+omit [Nonempty U] [Nonempty V] in
 private theorem abs_gweight_le_one (z : U → V → ℝ) (u : U) (v : V) : |gweight ε z u v| ≤ 1 := by
-  rw [gweight, abs_of_nonneg (mul_nonneg (smax_nonneg ..) (smax_nonneg ..))]
-  exact (mul_le_of_le_one_left (smax_nonneg ..) (smax_le_one ..)).trans (smax_le_one ..)
+  rw [gweight, abs_of_nonneg (mul_nonneg (softmax_nonneg ..) (softmax_nonneg ..))]
+  exact (mul_le_of_le_one_left (softmax_nonneg ..) (softmax_apply_le_one ..)).trans
+    (softmax_apply_le_one ..)
 
 private theorem abs_smoothMax_le {z : U → V → ℝ} {M : ℝ} (h : ∀ u v, |z u v| ≤ M) :
     |smoothMax ε z| ≤ |ε| * (M + log (Fintype.card V)) + log (Fintype.card U) :=
@@ -219,11 +210,11 @@ private theorem mul_gweightMean_glogSlope_nonpos (hε : |ε| = 1) (z n : U → V
   · simp only [one_mul, sub_self, zero_mul, zero_sub, neg_nonpos]
     exact smean_nonneg fun u => smean_nonneg fun v => smean_nonneg fun u' => smean_nonneg fun v' =>
       if hu : u = u' then hu ▸ by simpa using hk_row u v v' else hk_off u v u' v' hu
-  · let p := smax (innerMax (-1) z)
+  · let p := softmax (innerMax (-1) z)
     let O (u u' : U) : ℝ := smean (z u) fun v => smean (z u') (k u v u')
     have hD (u : U) : O u u ≤ 0 :=
-      Finset.sum_nonpos fun v _ => mul_nonpos_of_nonneg_of_nonpos (smax_nonneg ..)
-        (Finset.sum_nonpos fun v' _ => mul_nonpos_of_nonneg_of_nonpos (smax_nonneg ..)
+      Finset.sum_nonpos fun v _ => mul_nonpos_of_nonneg_of_nonpos (softmax_nonneg ..)
+        (Finset.sum_nonpos fun v' _ => mul_nonpos_of_nonneg_of_nonpos (softmax_nonneg ..)
           (by linarith [hk_row u v v']))
     have hswap (u : U) :
         smean (z u) (fun v => gweightMean (-1) z (k u v)) = ∑ u', p u' * O u u' := by
@@ -238,13 +229,13 @@ private theorem mul_gweightMean_glogSlope_nonpos (hε : |ε| = 1) (z n : U → V
     refine Finset.sum_nonpos fun u _ => ?_
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ u)]
     have hrest : 0 ≤ ∑ u' ∈ Finset.univ.erase u, p u' * O u u' :=
-      Finset.sum_nonneg fun u' hu' => mul_nonneg (smax_nonneg ..)
+      Finset.sum_nonneg fun u' hu' => mul_nonneg (softmax_nonneg ..)
         (smean_nonneg fun v => smean_nonneg fun v' =>
           hk_off u v u' v' (Finset.ne_of_mem_erase hu').symm)
     have hDu := hD u
     dsimp only [p, O] at hDu hrest ⊢
-    nlinarith [mul_nonpos_of_nonneg_of_nonpos (smax_nonneg (innerMax (-1) z) u) hDu,
-      smax_nonneg (innerMax (-1) z) u, smax_le_one (innerMax (-1) z) u]
+    nlinarith [mul_nonpos_of_nonneg_of_nonpos (softmax_nonneg (innerMax (-1) z) u) hDu,
+      softmax_nonneg (innerMax (-1) z) u, softmax_apply_le_one (innerMax (-1) z) u]
 
 private theorem hasDerivAt_smoothMax {γ : ℝ → U → V → ℝ} {d : U → V → ℝ} {s : ℝ}
     (h : ∀ u v, HasDerivAt (γ · u v) (d u v) s) :
@@ -271,7 +262,7 @@ private theorem continuous_lse_comp {α : Type*} [TopologicalSpace α] {ι : Typ
 @[local fun_prop]
 private theorem continuous_smax_comp {α : Type*} [TopologicalSpace α] {ι : Type*} [Fintype ι]
     [Nonempty ι] {F : α → ι → ℝ} (hF : Continuous F) (i : ι) :
-    Continuous fun a => smax (F a) i :=
+    Continuous fun a => softmax (F a) i :=
   Continuous.div (by fun_prop) (by fun_prop) fun _ => (sum_exp_pos _).ne'
 
 @[local fun_prop]

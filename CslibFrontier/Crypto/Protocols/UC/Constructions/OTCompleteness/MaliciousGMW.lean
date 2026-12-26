@@ -27,12 +27,12 @@ word-port emulation and `Protocol.IsPPT` certificates (`Ports`, `SimStep`, `Cert
 `Realize`).
 
 The OT-hybrid realization of `fAuthGMW` and `κ`-indexed / growing-circuit-family uniformity
-remain open under `#1212`. Here strict-PPT uniformity holds in `(κ, replyBound, Cset, req, state)`
-(and `(1^κ, z)` for closed executions) for *fixed* `(n, wIn, wOut, C)` and fixed `M` (not
-uniformly or `poly(n, wIn, wOut, |C|, M)` across growing circuits, as the `encFinite`/`of_finite`
-witnesses scale with `Nat.card _`), and `Protocol.IsPPT` is proved for the capacity-matched
-`maliciousGMWAuthBoundedProtocol` (rather than `maliciousGMWAuthProtocol` directly). No equivalence
-with polynomial-time ITM UC ([Canetti2020]) is claimed.
+remain open under `#1212` / `#5285`. Here strict-PPT uniformity holds in
+`(κ, replyBound, Cset, req, state)` (and `(1^κ, z)` for closed executions) for *fixed*
+`(n, wIn, wOut, C)` and fixed `M` via computable polynomial-length binary state codecs
+(`*_of_fixedFinite` fixed-instance certificates), and `Protocol.IsPPT` is proved for the
+capacity-matched `maliciousGMWAuthBoundedProtocol` (rather than `maliciousGMWAuthProtocol`
+directly). No equivalence with polynomial-time ITM UC ([Canetti2020]) is claimed.
 
 ## Submodules
 
@@ -49,9 +49,9 @@ with polynomial-time ITM UC ([Canetti2020]) is claimed.
   finite-state `fAuthGMWBounded` and lowered word-step strict-PPT lemmas for the hybrid and
   simulator.
 * `CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Certificates`:
-  uniform strict-PPT certificates (`IdealFunctionality.IsPPT`, `HybridProtocol.IsPPT`,
-  `Protocol.IsPPT`, `Adversary.IsPPT`, and `Machine.IsReplyBounded`) for `fsfe`, `fAuthGMWBounded`,
-  `maliciousGMWAuthBoundedProtocol`, and `maliciousGMWAuthSim`.
+  fixed-instance strict-PPT certificates (`*_of_fixedFinite` for `fsfe`,
+  `maliciousGMWAuthHybrid`, `maliciousGMWAuthBoundedProtocol`, and `maliciousGMWAuthSim`) and
+  `Machine.IsReplyBounded` bounds.
 * `CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Realize`:
   `Computational.Witness` and `Computational.EmulatesOn` for both `maliciousGMWAuthProtocol` and
   `maliciousGMWAuthBoundedProtocol`, plus `ExecCap`-hardened realization and uniform strict-PPT
@@ -65,5 +65,8 @@ with polynomial-time ITM UC ([Canetti2020]) is claimed.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], v0.6, §23.5.3
   (printed pp. 1043–1044): ideal SFE specification adapted by `fsfe`.
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
-  Section 7.5.2.3 (pp. 705–707): multi-party Boolean circuit evaluation.
+  Section 7.5.2.3 (pp. 705-706, Construction 7.5.10): semi-honest multi-party Boolean-circuit
+  evaluation background; Sections 7.5.3-7.5.4 treat malicious security via the GMW zero-knowledge
+  compiler (this construction instead evaluates Boolean circuits via committed authenticated
+  shares).
 -/

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PolyTime.JetArray
 public import CslibFrontier.Computability.PolyTime.ParityFactorEval.Amplifier
 public import Mathlib.Algebra.Field.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Length
 import CslibFrontier.Foundations.Data.Int.Order
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup

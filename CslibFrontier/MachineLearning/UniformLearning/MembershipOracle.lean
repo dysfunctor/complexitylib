@@ -14,6 +14,18 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 # Membership queries on Boolean functions with binary word requests
 
 The same one-bit reply convention is used by learning algorithms and distinguishers.
+All requests from the cube are read exactly. Truncation and padding also specify
+the oracle on arbitrary words.
+
+## Main definitions
+
+* `Cslib.MachineLearning.UniformLearning.membershipOracle`: membership queries as word requests.
+
+## References
+
+* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], §3.4.
+* [I. C. Oliveira, R. Santhanam, *Conspiracies between learning algorithms, circuit lower bounds,
+  and pseudorandomness*][OliveiraSanthanam2017], Definition 1.
 -/
 
 public section

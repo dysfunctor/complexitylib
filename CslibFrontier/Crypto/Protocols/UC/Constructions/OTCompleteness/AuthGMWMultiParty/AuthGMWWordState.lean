@@ -102,9 +102,9 @@ private noncomputable def authGMWHybridWordCert (n : ℕ) [NeZero n] {cap : ℕ 
     (fun κ C => (authGMWHybridWord n cap κ C).handle)
     (fun κ q st =>
       let r := (st.party q.1).stepInput (cap κ) q.1 q.2
-      (r.1, st.updParty q.1 r.2)) (hybridGrowthSlope n) (hybridGrowthConst n)
+      (r.1, st.updParty q.1 r.2)) (hybridGrowthSlope n) (fun _ => hybridGrowthConst n) (.const _)
     (fun _ _ _ _ => rfl) (by have hstep := computable_partyStepInput n; realize_ppt)
-    (oppt_netHandleWord n hcap) (fun κ q st => length_partyStep_hybrid_le (cap κ) q st)
+    (oppt_netHandleWord n hcap) (fun p => length_partyStep_hybrid_le (cap p.secParam))
     (fun p q st y hy =>
       length_netHandleWord_le p.secParam (cap p.secParam) p.replyBound p.corrupted q st y hy)
 

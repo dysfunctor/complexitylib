@@ -107,11 +107,15 @@ theorem length_proverReply1_true {generator : List Bool → List Bool} {m : ℕ}
     length_flatten_naorCommitSplit_true r hseeds hgen]
 
 /-- Any `proverReply1` commitment vector to `bits` passes `verifyCommitments` against any
-`openedBits` that agrees with `bits` at every position opened by `allOpenFlags φ ch bits` together
-with the selected seeds `(naorSelectSeeds s (allOpenFlags φ ch bits) bits seeds).flatten`. -/
+length-`totalLen φ` `openedBits` that agrees with `bits` at every position opened by
+`allOpenFlags φ ch bits` together with the selected seeds
+`(naorSelectSeeds s (allOpenFlags φ ch bits) bits seeds).flatten`, provided `0 < s`, `0 < m`,
+and `r.length = m`. -/
 theorem verifyCommitments_proverReply1_true {generator : List Bool → List Bool} {s m : ℕ}
     {φ : CNF ℕ} {r ch : List Bool} {bits openedBits : List Bool} {seeds : List (List Bool)}
-    (hbits : bits.length = totalLen φ) (hseeds : seeds.length = totalLen φ)
+    (hs : 0 < s) (hm : 0 < m) (hr : r.length = m)
+    (hbits : bits.length = totalLen φ) (hopened : openedBits.length = totalLen φ)
+    (hseeds : seeds.length = totalLen φ)
     (hseed_len : ∀ seed ∈ seeds, seed.length = s)
     (hgen_len : ∀ seed ∈ seeds, (generator seed).length = m)
     (hopen : ∀ i < totalLen φ, (allOpenFlags φ ch bits).getD i false = true →
@@ -120,8 +124,13 @@ theorem verifyCommitments_proverReply1_true {generator : List Bool → List Bool
       (proverReply1 generator m r (List.replicate (totalLen φ) true) bits seeds [])
       openedBits (naorSelectSeeds s (allOpenFlags φ ch bits) bits seeds).flatten = true := by
   let flags := allOpenFlags φ ch bits
-  simp only [verifyCommitments, List.all_eq_true, List.mem_range, Bool.or_eq_true,
-    Bool.not_eq_true', beq_iff_eq]
+  have hcommit_len :
+      (proverReply1 generator m r (List.replicate (totalLen φ) true) bits seeds []).length =
+        totalLen φ * m := by
+    simpa only [hbits] using length_proverReply1_true (r := r) (hseeds.trans hbits.symm) hgen_len
+  simp only [verifyCommitments, hs, hm, hr, length_allOpenFlags, hcommit_len, hopened,
+    length_flatten_naorSelectSeeds, hbits, decide_true, Bool.true_and, List.all_eq_true,
+    List.mem_range, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq]
   intro i hi
   by_cases hfi : flags.getD i false = true
   · right
@@ -153,6 +162,7 @@ private theorem length_proverReply2 (s : ℕ) (φ : CNF ℕ) {ch bits : List Boo
 
 private theorem verifyTranscript_honest {generator : List Bool → List Bool} {s m : ℕ}
     {φ : CNF ℕ} {w m₀ m₁ m₂ r ch : List Bool} {seeds : List (List Bool)}
+    (hs : 0 < s) (hm : 0 < m) (hr : r.length = m) (hch : ch.length = 3)
     (hw : ThreeSAT.verifier (φ, w) = true) (hseeds : seeds.length = totalLen φ)
     (hseed_len : ∀ seed ∈ seeds, seed.length = s)
     (hgen_len : ∀ seed ∈ seeds, (generator seed).length = m) :
@@ -165,6 +175,12 @@ private theorem verifyTranscript_honest {generator : List Bool → List Bool} {s
   have hbits_len : bits.length = K := length_realBits φ w m₀ m₁ m₂
   let flags := allOpenFlags φ ch bits
   have hmask_len : (naorMaskBits flags bits).length = K := by simp [K, bits]
+  have hcommit_len :
+      (proverReply1 generator m r (List.replicate K true) bits seeds []).length = K * m := by
+    simpa only [hbits_len] using length_proverReply1_true (r := r) (hseeds.trans hbits_len.symm)
+      hgen_len
+  have hopen_len : (proverReply2 s φ ch bits seeds).length = K * (s + 1) :=
+    length_proverReply2 s φ seeds hbits_len
   have htake : (proverReply2 s φ ch bits seeds).take K = naorMaskBits flags bits := by
     simp [proverReply2, K, flags, bits, List.take_left' hmask_len]
   have hdrop : (proverReply2 s φ ch bits seeds).drop K =
@@ -173,13 +189,15 @@ private theorem verifyTranscript_honest {generator : List Bool → List Bool} {s
   have hmask_eq := naorMaskBits_realBits (m₀ := m₀) (m₁ := m₁) (m₂ := m₂) ch hw
   have hflags_eq : allOpenFlags φ ch (naorMaskBits flags bits) = flags :=
     hmask_eq ▸ (allOpenFlags_realBits φ ch w m₀ m₁ m₂).symm
-  dsimp only [verifyTranscript, K, bits, flags] at htake hdrop hflags_eq ⊢
+  dsimp only [verifyTranscript, K, bits, flags] at hcommit_len hopen_len htake hdrop hflags_eq ⊢
   rw [htake, hdrop, hflags_eq]
   refine (Bool.and_eq_true _ _).mpr ⟨by
-    simp only [((Bool.and_eq_true _ _).mp hw).1, hmask_eq, gmwCopy0_simBits, gmwCopy1_simBits,
+    simp only [hs, hm, hr, hcommit_len, hch, hopen_len, decide_true,
+      ((Bool.and_eq_true _ _).mp hw).1, hmask_eq, gmwCopy0_simBits, gmwCopy1_simBits,
       gmwCopy2_simBits, verifyCopyBits_simCopyBits, Bool.and_self], ?_⟩
-  exact verifyCommitments_proverReply1_true hbits_len hseeds hseed_len hgen_len fun i _ hfi => by
-    rw [getD_naorMaskBits, hfi, Bool.true_and]
+  exact verifyCommitments_proverReply1_true hs hm hr hbits_len hmask_len hseeds hseed_len
+    hgen_len fun i _ hfi => by
+      rw [getD_naorMaskBits, hfi, Bool.true_and]
 
 private theorem length_mem_support_replicate_sampleList {K s : ℕ} {seeds : List (List Bool)}
     (hseeds : seeds ∈ (ProbComp.eval (OracleComp.replicate K (BitString.sampleList s))).support) :
@@ -195,12 +213,13 @@ private theorem length_mem_support_replicate_sampleList {K s : ℕ} {seeds : Lis
     exact ⟨by simp [hrest_len], List.forall_mem_cons.mpr
       ⟨BitString.length_of_mem_support_uniformList hseed, hrest_mem⟩⟩
 
-/-- **Completeness of the GMW protocol.** When `ThreeSAT.verifier (f a, w) = true`, the honest
-prover `gmwProver` makes `gmwVerifier` accept with probability `1`. -/
+/-- **Completeness of the GMW protocol.** When `ThreeSAT.verifier (f a, w) = true` and the
+commitment output length `length (n + 7)` is positive, the honest prover `gmwProver` makes
+`gmwVerifier` accept with probability `1`. -/
 theorem acceptProb_gmwVerifier_gmwProver {α : Type} {generator : List Bool → List Bool}
     {length : ℕ → ℕ} (hlen : ∀ seed, (generator seed).length = length seed.length)
     (f : α → CNF ℕ) (n : ℕ) (a : α) {w : List Bool}
-    (hw : ThreeSAT.verifier (f a, w) = true) :
+    (hw : ThreeSAT.verifier (f a, w) = true) (hm : 0 < length (n + 7)) :
     acceptProb (gmwVerifier generator length f n a)
       (gmwProver generator (n + 7) (length (n + 7)) (f a) w) = 1 := by
   let φ := f a; let s := n + 7; let m := length s; let K := totalLen φ
@@ -218,11 +237,12 @@ theorem acceptProb_gmwVerifier_gmwProver {α : Type} {generator : List Bool → 
       ⟨m₀, -, m₁, -, m₂, -, seeds, hseeds, rfl⟩
     supp_cases hrun [gmwVerifier, BitString.eval_sampleList, runTwoRound_bind,
       runTwoRound_sample, runTwoRound_map, runTwoRound_query, runTwoRound_pure, Prod.map_apply]
-      with ⟨⟨r, _⟩, ⟨_, -, ⟨⟩⟩, ⟨_, _⟩, ⟨rfl, rfl⟩, ⟨ch, _⟩, ⟨_, hch, ⟨⟩⟩, ⟨_, _⟩, ⟨rfl, rfl⟩,
+      with ⟨⟨r, _⟩, ⟨_, hr, ⟨⟩⟩, ⟨_, _⟩, ⟨rfl, rfl⟩, ⟨ch, _⟩, ⟨_, hch, ⟨⟩⟩, ⟨_, _⟩, ⟨rfl, rfl⟩,
         hfalse_eq, -⟩
     dsimp only [twoRoundStep, TwoRoundState.init, beq_self_eq_true, Nat.reduceBEq, ↓reduceIte,
       id_eq] at hfalse_eq
     obtain ⟨hseeds_len, hseeds_mem⟩ := length_mem_support_replicate_sampleList hseeds
+    have hr_len : r.length = m := BitString.length_of_mem_support_uniformList hr
     have hch_len : ch.length = 3 := BitString.length_of_mem_support_uniformList hch
     have hch_row : BitString.listRow 3 0 ch = ch := by
       simp [BitString.listRow, List.take_left' hch_len]
@@ -237,7 +257,8 @@ theorem acceptProb_gmwVerifier_gmwProver {α : Type} {generator : List Bool → 
       simpa [honestReply2, K] using length_proverReply2 s φ seeds (length_realBits φ w m₀ m₁ m₂)
     rw [hch_row, List.take_of_length_le hr1_len.le, List.take_of_length_le hr2_len.le] at hfalse_eq
     exact Bool.false_ne_true (hfalse_eq.trans (verifyTranscript_honest (m₀ := m₀) (m₁ := m₁)
-      (m₂ := m₂) (r := r) (ch := ch) hw hseeds_len hseeds_mem hgen_len))
+      (m₂ := m₂) (r := r) (ch := ch) (Nat.succ_pos _) hm hr_len hch_len hw hseeds_len hseeds_mem
+      hgen_len))
   simpa [tsum_bool, hfalse] using PMF.tsum_coe (ProbComp.eval prog)
 
 /-! ### Soundness of `gmwVerifier` against arbitrary provers -/
@@ -336,10 +357,10 @@ private theorem verifyCommitments_eq_of_true {generator : List Bool → List Boo
     {idx : ℕ} (hidx : idx < totalLen φ)
     (hf₀ : flags₀.getD idx false = true) (hf₁ : flags₁.getD idx false = true) :
     opened₀.getD idx false = opened₁.getD idx false := by
-  simp only [verifyCommitments, List.all_eq_true, List.mem_range, Bool.or_eq_true,
-    Bool.not_eq_true', beq_iff_eq] at hc₀ hc₁
-  have h₀ := (hc₀ idx hidx).resolve_left (by rw [hf₀]; decide)
-  have h₁ := (hc₁ idx hidx).resolve_left (by rw [hf₁]; decide)
+  simp only [verifyCommitments, Bool.and_eq_true, List.all_eq_true, List.mem_range,
+    Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hc₀ hc₁
+  have h₀ := (hc₀.2 idx hidx).resolve_left (by rw [hf₀]; decide)
+  have h₁ := (hc₁.2 idx hidx).resolve_left (by rw [hf₁]; decide)
   exact hbind.eq_of_naorCommit_eq (BitString.length_listRow s idx seeds₀)
     (BitString.length_listRow s idx seeds₁) (h₀.trans h₁.symm)
 
@@ -358,8 +379,8 @@ private theorem mem_ThreeSAT_of_verifyTranscript_false_true
   let opened₀ := openReply₀.take K
   let opened₁ := openReply₁.take K
   simp only [verifyTranscript, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hv₀ hv₁
-  obtain ⟨⟨⟨⟨hwidth, hv₀_0⟩, hv₀_1⟩, hv₀_2⟩, hc₀⟩ := hv₀
-  obtain ⟨⟨⟨⟨_, hv₁_0⟩, hv₁_1⟩, hv₁_2⟩, hc₁⟩ := hv₁
+  obtain ⟨⟨⟨⟨⟨_, hwidth⟩, hv₀_0⟩, hv₀_1⟩, hv₀_2⟩, hc₀⟩ := hv₀
+  obtain ⟨⟨⟨⟨⟨_, _⟩, hv₁_0⟩, hv₁_1⟩, hv₁_2⟩, hc₁⟩ := hv₁
   refine ⟨hwidth, ?_⟩
   rcases hdiff with ⟨hb₀, hb₁⟩ | ⟨hb₀, hb₁⟩ | ⟨hb₀, hb₁⟩
   · refine satisfiable_of_verifyCopyBits hwidth (hb₀ ▸ hv₀_0) (hb₁ ▸ hv₁_0) fun i hi hf₀ hf₁ => ?_

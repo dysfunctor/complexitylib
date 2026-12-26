@@ -134,9 +134,79 @@ example :
       log ((1 + exp 1) / 2) := by
   intro f
   have h1 : Integrable (fun b => exp (f b)) fairBool := Integrable.of_finite
-  have : IsProbabilityMeasure (fairBool.tilted f) := isProbabilityMeasure_tilted h1
-  rw [← log_integral_exp_eq_sSup h1 Integrable.of_finite, fairBool_integral]
+  rw [← log_integral_exp_eq_sSup h1, fairBool_integral]
   simp [f]
+
+/-- Boundary/negative witness showing `log_integral_exp_eq_sSup` applies without
+`Integrable f (ν.tilted f)`: on `ℕ` with `f n = 2 ^ n` and weights proportional to
+`exp (-f n) * (1 / 2) ^ n`, we have `exp ∘ f ∈ L¹(ν)` and `¬ Integrable f (ν.tilted f)`, while
+`log_integral_exp_eq_sSup` still holds. -/
+example :
+    ∃ (ν : Measure ℕ) (_ : IsProbabilityMeasure ν) (f : ℕ → ℝ),
+      Integrable (fun n => exp (f n)) ν ∧
+      ¬ Integrable f (ν.tilted f) ∧
+      log (∫ n, exp (f n) ∂ν) =
+        sSup { r : ℝ | ∃ μ : Measure ℕ, IsProbabilityMeasure μ ∧ klDiv μ ν ≠ ⊤ ∧
+          Integrable f μ ∧ r = ∫ x, f x ∂μ - (klDiv μ ν).toReal } := by
+  let f : ℕ → ℝ := fun n => (2 : ℝ) ^ n
+  let q : ℕ → ℝ := fun n => (1 / 2 : ℝ) ^ n
+  let u : ℕ → ℝ := fun n => exp (-f n) * q n
+  have hq_sum : Summable q := summable_geometric_two
+  have hu_pos (n : ℕ) : 0 < u n := by positivity
+  have hu_le (n : ℕ) : u n ≤ q n :=
+    mul_le_of_le_one_left (by positivity)
+      (exp_le_one_iff.mpr (neg_nonpos.mpr (pow_nonneg zero_le_two n)))
+  have hu_sum : Summable u := Summable.of_nonneg_of_le (fun n => (hu_pos n).le) hu_le hq_sum
+  set Z : ℝ := ∑' n, u n
+  have hZ_pos : 0 < Z := hu_sum.tsum_pos (fun n => (hu_pos n).le) 0 (hu_pos 0)
+  let p : ℕ → ℝ := fun n => u n / Z
+  have hp_pos (n : ℕ) : 0 < p n := div_pos (hu_pos n) hZ_pos
+  have hp_sum : Summable p := hu_sum.div_const Z
+  have hp_tsum : ∑' n, p n = 1 := by
+    rw [show (∑' n, p n) = (∑' n, u n) / Z from tsum_div_const, div_self hZ_pos.ne']
+  let ν : Measure ℕ := Measure.count.withDensity fun n => ENNReal.ofReal (p n)
+  have hν_prob : IsProbabilityMeasure ν := by
+    refine ⟨?_⟩
+    rw [withDensity_apply _ MeasurableSet.univ, setLIntegral_univ, lintegral_count,
+      ← ENNReal.ofReal_tsum_of_nonneg (fun n => (hp_pos n).le) hp_sum, hp_tsum, ENNReal.ofReal_one]
+  have hfν : Integrable (fun n => exp (f n)) ν := by
+    rw [integrable_withDensity_iff_integrable_smul₀'
+      (measurable_of_countable _).aemeasurable (ae_of_all _ fun _ => ENNReal.ofReal_lt_top)]
+    have hpe : (fun n => (ENNReal.ofReal (p n)).toReal • exp (f n)) = fun n => q n / Z := by
+      ext n
+      rw [ENNReal.toReal_ofReal (hp_pos n).le, smul_eq_mul]
+      dsimp only [p, u]
+      rw [div_mul_eq_mul_div, mul_assoc, mul_comm (q n), ← mul_assoc, ← exp_add, neg_add_cancel,
+        exp_zero, one_mul]
+    rw [hpe]
+    refine ⟨(measurable_of_countable _).aestronglyMeasurable,
+      (hasFiniteIntegral_iff_ofReal (ae_of_all _ fun _ => by positivity)).2 ?_⟩
+    rw [lintegral_count, ← ENNReal.ofReal_tsum_of_nonneg (fun _ => by positivity)
+      (hq_sum.div_const Z)]
+    exact ENNReal.ofReal_lt_top
+  have hnot_int : ¬ Integrable f (ν.tilted f) := by
+    rw [integrable_tilted_iff hfν,
+      integrable_withDensity_iff_integrable_smul₀'
+        (measurable_of_countable _).aemeasurable (ae_of_all _ fun _ => ENNReal.ofReal_lt_top)]
+    have hconst : (fun n => (ENNReal.ofReal (p n)).toReal • (exp (f n) • f n)) =
+        fun _ : ℕ => Z⁻¹ := by
+      ext n
+      rw [ENNReal.toReal_ofReal (hp_pos n).le, smul_eq_mul, smul_eq_mul]
+      dsimp only [p, u, q, f]
+      have hqf : (1 / 2 : ℝ) ^ n * (2 : ℝ) ^ n = 1 := by
+        rw [← mul_pow]
+        norm_num
+      calc exp (-(2 : ℝ) ^ n) * (1 / 2 : ℝ) ^ n / Z * (exp ((2 : ℝ) ^ n) * (2 : ℝ) ^ n)
+          = (exp (-(2 : ℝ) ^ n) * exp ((2 : ℝ) ^ n)) *
+              ((1 / 2 : ℝ) ^ n * (2 : ℝ) ^ n) * Z⁻¹ := by ring
+        _ = Z⁻¹ := by rw [← exp_add, neg_add_cancel, exp_zero, hqf, one_mul, one_mul]
+    rw [hconst, integrable_const_iff]
+    simp only [inv_eq_zero, hZ_pos.ne', false_or]
+    intro hfin
+    have hlt := hfin.measure_univ_lt_top
+    rw [Measure.count_univ, ENat.card_eq_top_of_infinite, ENat.toENNReal_top] at hlt
+    exact lt_irrefl ⊤ hlt
+  exact ⟨ν, hν_prob, f, hfν, hnot_int, log_integral_exp_eq_sSup hfν⟩
 
 private theorem toReal_klDiv_dirac_false_fairBool :
     (klDiv (Measure.dirac false) fairBool).toReal = log 2 := by

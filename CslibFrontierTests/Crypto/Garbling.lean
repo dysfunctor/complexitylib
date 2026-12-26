@@ -515,6 +515,16 @@ example : FreeXOR.phiXor.phi validCircuit₁ = FreeXOR.phiXor.phi validCircuit�
 /-- The two circuits themselves are distinct. -/
 example : validCircuit₁ ≠ validCircuit₂ := by decide
 
+/-- `FreeXOR.isXorTable` accepts only the four-bit XOR table `[false, true, true, false]`, rejecting
+empty, singleton, truncated 3-bit, non-XOR 4-bit, and oversized lists. -/
+example :
+    FreeXOR.isXorTable [false, true, true, false] = true ∧
+      ([[], [false], [true], [false, true, true], [false, false, false, false],
+        [true, false, false, true], [false, true, true, false, false],
+        [false, true, true, false, true, true]].map FreeXOR.isXorTable) =
+        List.replicate 8 false := by
+  decide
+
 /-- A polynomial-time toy hash on words: the label XORed with copies of the tweak. -/
 def toyHash (x t : List Bool) : List Bool := List.zipWith xor x (t ++ t ++ t)
 

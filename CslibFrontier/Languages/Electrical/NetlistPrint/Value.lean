@@ -116,14 +116,26 @@ private theorem intCast_natAbs_sign (a : ℤ) :
     have : (a.natAbs : ℤ) = a := by omega
     rw [← Int.cast_natCast, this]
 
+private theorem value?_mantissa_ite (neg : Bool) (ip fp : List Char) (z : ℤ) :
+    (if (digitsVal ip == 0 && digitsVal fp == 0) = true then some (0 : ℚ)
+     else some ((if neg then -1 else 1) *
+       (((digitsVal ip : ℚ) + (digitsVal fp : ℚ) / 10 ^ fp.length) * (10 : ℚ) ^ z))) =
+    some ((if neg then -1 else 1) *
+      (((digitsVal ip : ℚ) + (digitsVal fp : ℚ) / 10 ^ fp.length) * (10 : ℚ) ^ z)) := by
+  cases hz : digitsVal ip == 0 && digitsVal fp == 0
+  · rfl
+  · simp only [Bool.and_eq_true, beq_iff_eq] at hz
+    simp only [↓reduceIte, hz.1, hz.2, Nat.cast_zero, zero_div, add_zero, zero_mul, mul_zero]
+
 private theorem value?_intToDecimal (a : ℤ) : value? (Int.toDecimal a) = some (a : ℚ) := by
   have h := sign_intToDecimal a []
   rw [List.append_nil] at h
-  simp only [value?, h, List.append_nil]
-  rw [show digits (Nat.toDecimal a.natAbs) = (Nat.toDecimal a.natAbs, []) by
-    simpa using toDecimal_digits a.natAbs [] (by simp)]
-  simp only [fraction, exponent, lower, List.map_nil, suffixExp, digitsVal_toDecimal, digitsVal_nil,
-    List.isEmpty_iff, Nat.toDecimal_ne_nil, ↓reduceIte, List.length_nil,
+  have hd : digits (Nat.toDecimal a.natAbs) = (Nat.toDecimal a.natAbs, []) := by
+    simpa only [List.append_nil] using toDecimal_digits a.natAbs [] (fun _ hc => nomatch hc)
+  simp only [value?, h, List.append_nil, hd, fraction, exponent, lower, List.map_nil, suffixExp,
+    List.isEmpty_iff, Nat.toDecimal_ne_nil, ↓reduceIte]
+  rw [value?_mantissa_ite]
+  simp only [digitsVal_toDecimal, digitsVal_nil, List.length_nil,
     pow_zero, Nat.cast_zero, zero_div, add_zero, zpow_zero, mul_one, intCast_natAbs_sign]
 
 private theorem maxPowDvdDiv_spec {p n e q : ℕ} (hp : 1 < p) (hn : n ≠ 0)
@@ -225,9 +237,10 @@ theorem value?_printValue {q : ℚ} (hq : isDecimal q = true) : value? (printVal
         simpa using toDecimal_digits k [] (by simp)
       simp [exponent, sign, h2, Nat.toDecimal_ne_nil, digitsVal_toDecimal]
     simp only [value?, sign_intToDecimal, hd, fraction_cons (show 'e' ≠ '.' by decide), he,
-      lower, List.map_nil, suffixExp, digitsVal_nil,
-      List.isEmpty_iff, Nat.toDecimal_ne_nil, ↓reduceIte, List.length_nil, pow_zero,
-      Nat.cast_zero, zero_div, add_zero, digitsVal_toDecimal]
+      lower, List.map_nil, suffixExp, List.isEmpty_iff, Nat.toDecimal_ne_nil, ↓reduceIte]
+    rw [value?_mantissa_ite]
+    simp only [digitsVal_nil, List.length_nil, pow_zero, Nat.cast_zero, zero_div, add_zero,
+      digitsVal_toDecimal]
     rw [← mul_assoc, intCast_natAbs_sign]
     obtain ⟨c, hc⟩ := decExp_dvd hk
     have hden : (q.den : ℚ) ≠ 0 := by exact_mod_cast q.den_ne_zero

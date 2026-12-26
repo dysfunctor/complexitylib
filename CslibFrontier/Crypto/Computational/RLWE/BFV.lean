@@ -28,10 +28,11 @@ scale-invariant Ring-LWE FHE scheme over `Negacyclic (ZMod q) d`, stacked on
    `(b₁ b₂, -(a₁ b₂ + a₂ b₁), a₁ a₂)`, rounds each component scaled by `t / q` via Mathlib's
    `round`, and proves the exact integer phase equation together with the closed-form
    Fan–Vercauteren `ℓ_∞` noise bound.
-2. **Unscaled relinearization and multiplication** (`mul`, `mul_phase_and_noise_le`,
-   `decrypt_mul`): applies the shared `Cslib.Crypto.RLWE.relin` to the rounded tensor with an
-   unscaled relinearization key for `s^2 → s` (no `t` factor on KSK errors, since BFV plaintexts
-   sit in the MSBs `Δ • m`), adding at most `ℓ * d * (2^b - 1) * B_ksk` to the `ℓ_∞` noise.
+2. **Unscaled relinearization and multiplication** (`mul`, `mulNoise`, `mul_phase_and_noise_le`,
+   `mul_phaseRel_le`, `decrypt_mul`): applies the shared `Cslib.Crypto.RLWE.relin` to the rounded
+   tensor with an unscaled relinearization key for `s^2 → s` (no `t` factor on KSK errors, since BFV
+   plaintexts sit in the MSBs `Δ • m`), adding at most `ℓ * d * (2^b - 1) * B_ksk` to the `ℓ_∞`
+   noise.
 3. **Unscaled Galois automorphism key-switching** (`automorphKeySwitch_phase_and_noise_le`,
    `decrypt_automorphKeySwitch`): applies `Cslib.Crypto.RLWE.automorphKeySwitch` for odd `k` with
    `Nat.Coprime k d`, tracking both key-switching noise and the modular wrap-around term `+ r_t`.
@@ -74,6 +75,7 @@ inspected for internal theorem or section locators.
   `B_rnd = 1 + d * B_s + d ^ 2 * B_s ^ 2`).
 * `Cslib.Crypto.RLWE.BFV.mul`: full homomorphic multiplication (rounded tensor followed by the
   shared `Cslib.Crypto.RLWE.relin`).
+* `Cslib.Crypto.RLWE.BFV.mulNoise`: worst-case `ℓ_∞` noise bound in `ℕ` for `mul`.
 * `Cslib.Crypto.RLWE.BFV.scalePlain`, `Cslib.Crypto.RLWE.BFV.ciphertextLaw`,
   `Cslib.Crypto.RLWE.BFV.encodedEnsemble`: scaled plaintext, ciphertext law, and encoded ensemble,
   built on the shared rank-1 bridge and body shift `Cslib.Crypto.RLWE.shiftCt`.
@@ -100,8 +102,9 @@ inspected for internal theorem or section locators.
   rounding error, and its instance `tensorNoiseBound` for `tensorMul`.
 * `Cslib.Crypto.RLWE.BFV.add_le_tensorNoiseBound`: for `0 < d` and `0 < t`, `tensorNoiseBound` is at
   least the sum of the operand noise bounds.
-* `Cslib.Crypto.RLWE.BFV.mul_phase_and_noise_le`, `Cslib.Crypto.RLWE.BFV.decrypt_mul`:
-  relinearization and full multiplication phase, noise bound, and decryption correctness.
+* `Cslib.Crypto.RLWE.BFV.mul_phase_and_noise_le`, `Cslib.Crypto.RLWE.BFV.mul_phaseRel_le`,
+  `Cslib.Crypto.RLWE.BFV.decrypt_mul`: relinearization and full multiplication phase, noise bound
+  (including the `PhaseRel` natural-number bound `mulNoise`), and decryption correctness.
 * `Cslib.Crypto.RLWE.BFV.automorphKeySwitch_phase_and_noise_le`,
   `Cslib.Crypto.RLWE.BFV.decrypt_automorphKeySwitch`: unscaled Galois automorphism phase, noise
   bound, and decryption correctness.
@@ -196,14 +199,6 @@ private theorem abs_mul_rat_le {d α β : ℕ} {a b : Negacyclic ℤ d}
     |((a * b).coeffs i : ℚ)| ≤ (d : ℚ) * (α : ℚ) * (β : ℚ) := by
   exact_mod_cast (show |(a * b).coeffs i| ≤ (d : ℤ) * (α : ℤ) * (β : ℤ) by
     simpa only [Negacyclic.coeffs_mul] using abs_negacyclicMul_le ha hb i)
-
-private theorem quot_coeff_eq {d : ℕ} {m : ℕ} {p₁ p₂ K : Negacyclic ℤ d}
-    (h : p₁ = p₂ + (m : ℤ) • K) (i : Fin d) :
-    (m : ℤ) * K.coeffs i = p₁.coeffs i - p₂.coeffs i := by
-  have hi := congrArg (fun p : Negacyclic ℤ d => p.coeffs i) h
-  simp only [Negacyclic.coeffs_add, Negacyclic.coeffs_smul, Pi.add_apply, Pi.smul_apply,
-    smul_eq_mul] at hi
-  linarith
 
 /-- Product rounding-error bound: if `2 * ‖δ‖_∞ ≤ q` and `‖p‖_∞ ≤ B`, then
 `2 * ‖δ * p‖_∞ ≤ q * (d * B)`. -/
@@ -546,6 +541,70 @@ theorem decrypt_mul {d t q : ℕ} [NeZero t] [NeZero q]
     mul_phase_and_noise_le b ℓ B_ksk B_s B₁ B₂ hq s hs rlk e_int hrlk he
       ct₁ ct₂ m₁ m₂ v₁ v₂ hph₁ hph₂ hv₁ hv₂ hB₁ hB₂
   exact decrypt_correct_of_rat_bound (castPoly s) _ (m₁ * m₂) v_mul hph hbd hdec
+
+/-- An integer at most a rational bound `T + k` is at most `⌊T⌋₊ + k`. -/
+private theorem abs_le_floor_add {x : ℤ} {T : ℚ} {k : ℕ} (h : |(x : ℚ)| ≤ T + k) :
+    |x| ≤ ((⌊T⌋₊ + k : ℕ) : ℤ) := by
+  rcases le_or_gt |x| k with hle | hlt
+  · exact hle.trans (by exact_mod_cast Nat.le_add_left k ⌊T⌋₊)
+  · have hcast : (((|x| - k).toNat : ℕ) : ℚ) = |(x : ℚ)| - k := by
+      rw [← Int.cast_abs, ← Int.cast_natCast (R := ℚ), Int.toNat_of_nonneg (by omega)]
+      push_cast
+      ring
+    have hfloor := Nat.le_floor (show (((|x| - k).toNat : ℕ) : ℚ) ≤ T by linarith)
+    omega
+
+/-- A noise bound `N` with `q ≤ 2 * N` holds for every ciphertext: the centered lift of
+`ct.phase s - castPoly (Δ • M)` is a noise representative with coefficients of magnitude at most
+`q / 2`. -/
+private theorem exists_phaseRel_abs_le {d t q N : ℕ} [NeZero q] (hN : q ≤ 2 * N)
+    (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q) (M : Negacyclic ℤ d) :
+    ∃ v : Negacyclic ℤ d, PhaseRel t s ct M v ∧ ∀ i, |v.coeffs i| ≤ N :=
+  ⟨centerLiftPoly (ct.phase s - castPoly ((delta q t : ℤ) • M)), by simp [PhaseRel, map_add],
+    fun i => (abs_centerLiftPoly_le _ i).trans (by exact_mod_cast (by omega : q / 2 ≤ N))⟩
+
+/-- Worst-case `ℓ_∞` noise bound in `ℕ` for one BFV multiplication (`mul`):
+`⌊tensorNoiseBound ...⌋₊` plus relinearization noise `ℓ * d * (2 ^ b - 1) * B_ksk`. -/
+@[expose] def mulNoise (d t q b ℓ B_ksk B_s B₁ B₂ : ℕ) : ℕ :=
+  ⌊tensorNoiseBound d t q B_s B₁ B₂⌋₊ + ℓ * d * (2 ^ b - 1) * B_ksk
+
+/-- BFV multiplication preserves `PhaseRel` with worst-case noise bound `mulNoise`. If
+`q ≤ 2 * mulNoise ...`, the bound holds for every ciphertext via a centered-lift noise
+representative; otherwise both operand bounds lie below `q / 2`, discharging
+`mul_phase_and_noise_le`. -/
+theorem mul_phaseRel_le {d t q : ℕ} [NeZero q]
+    (b ℓ B_ksk B_s B₁ B₂ : ℕ) (hq_decomp : q ≤ 2 ^ (ℓ * b))
+    (s : Negacyclic ℤ d) (hs : ∀ i : Fin d, |s.coeffs i| ≤ B_s)
+    (rlk : KeySwitchKey d q ℓ) (e_rlk : Fin ℓ → Negacyclic ℤ d)
+    (hrlk : IsKSK b (castPoly s) ((castPoly s) ^ 2) rlk e_rlk)
+    (he : ∀ j i, |(e_rlk j).coeffs i| ≤ B_ksk)
+    {ct₁ ct₂ : Ciphertext d q} {m₁ m₂ : Negacyclic (ZMod t) d}
+    (h₁ : ∃ v₁, PhaseRel t (castPoly s) ct₁ (plainLift m₁) v₁ ∧ ∀ i, |v₁.coeffs i| ≤ B₁)
+    (h₂ : ∃ v₂, PhaseRel t (castPoly s) ct₂ (plainLift m₂) v₂ ∧ ∀ i, |v₂.coeffs i| ≤ B₂) :
+    ∃ v, PhaseRel t (castPoly s) (mul t b ℓ rlk ct₁ ct₂) (plainLift (m₁ * m₂)) v ∧
+      ∀ i, |v.coeffs i| ≤ mulNoise d t q b ℓ B_ksk B_s B₁ B₂ := by
+  rcases Nat.eq_zero_or_pos t with rfl | ht
+  · have hrs0 : ∀ p : Negacyclic ℤ d, roundScalePoly 0 q p = 0 := fun p =>
+      Negacyclic.ext (funext fun _ => by simp [coeffs_roundScalePoly])
+    have hmul0 : mul 0 b ℓ rlk ct₁ ct₂ = 0 := by
+      refine Ciphertext.ext ?_ ?_ <;>
+        simp [mul, tensorMul, tensorMulInt, QuadCiphertext.map, relin,
+          keySwitch, keySwitchWith, hrs0, polyDecomp_zero]
+    exact ⟨0, by simp [PhaseRel, hmul0, delta], fun _ => by simp⟩
+  have : NeZero t := ⟨ht.ne'⟩
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · exact ⟨0, Negacyclic.ext (funext fun i => i.elim0), fun i => i.elim0⟩
+  rcases le_or_gt q (2 * mulNoise d t q b ℓ B_ksk B_s B₁ B₂) with hq | hq
+  · exact exists_phaseRel_abs_le hq _ _ _
+  · obtain ⟨v₁, hph₁, hv₁⟩ := h₁
+    obtain ⟨v₂, hph₂, hv₂⟩ := h₂
+    have hfl : B₁ + B₂ ≤ ⌊tensorNoiseBound d t q B_s B₁ B₂⌋₊ := Nat.le_floor (by
+      rw [Nat.cast_add]
+      exact add_le_tensorNoiseBound hd (NeZero.pos t) B_s B₁ B₂)
+    dsimp only [mulNoise] at hq
+    obtain ⟨_, _, v, _, hph, hv⟩ := mul_phase_and_noise_le b ℓ B_ksk B_s B₁ B₂ hq_decomp
+      s hs rlk e_rlk hrlk he ct₁ ct₂ m₁ m₂ v₁ v₂ hph₁ hph₂ hv₁ hv₂ (by omega) (by omega)
+    exact ⟨v, hph, fun i => abs_le_floor_add (hv i)⟩
 
 /-- BFV Galois automorphism key-switching phase identity and noise bound: when `Nat.Coprime k d`,
 `automorphKeySwitch` evaluates `τ_k(m)` with additive noise

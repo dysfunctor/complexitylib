@@ -354,6 +354,15 @@ example : (["1.e2", "1.", ".5", "1e", "1e+", "1mil", "1a", "1kOhm", "1..5", ""].
     fun s => value? s.toList) = List.replicate 10 none := by
   decide +kernel
 
+/-- Values: zero mantissas short-circuit to `some 0` across arbitrarily large exponents after
+validating digits and scale suffixes, while malformed zero-mantissa literals are still rejected. -/
+example :
+    (["0", "-0", "+0.0", "0e0", "0e1", "0e40000000", "-0.000e40000000k", "+0.0e-40000000f"].map
+      fun s => value? s.toList) = List.replicate 8 (some 0) ∧
+    (["0e", "0e+", "0.e40000000", ".0e40000000", "0e40000000bad"].map
+      fun s => value? s.toList) = List.replicate 5 none := by
+  decide +kernel
+
 end CslibFrontierTests.NetlistText
 
 namespace CslibFrontierTests.NetlistPrint

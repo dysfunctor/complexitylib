@@ -30,24 +30,23 @@ items for Pass 2 (`ValPerm.TwoPass`).
    `readNext`, `readPrev`, `readDone`), metadata disjointness (`ValPermMetaDisj`), and frame
    congruence (`valPermMetaLoaded_congr`).
 2. **Atomic value-slot programs (`readOldSlotProg`, `writeNewSlotProg`, `writeNewAndDoneProg`,
-   `copySlotDoneProg`)**: `Realizes .exact` (`work = 0`) and `Memory.FramedTriple` contracts over
-   `SlotDecode.decodeSlotProg` and `Bitstream.{read,write}BitsAtGenProg`, including
+   `copySlotDoneProg`)**: `Memory.FramedTriple` and `RealizesBounded .exact` (`work = 0`) contracts
+   (`realizesBounded_writeNewSlot` is private, while the other three bounded certificates are
+   exported) over `SlotDecode.decodeSlotProg` and `Bitstream.{read,write}BitsAtGenProg`, including
    `freshValLow` sentinel handling (`slotCodeLevel = 0`).
 3. **Pass 1 open-path loop (`openPathStepProg`, `openPathLoopProg`)**: resolves all terminal items
    (`nextFn j = none`) and walks backward along `prev` chains in `2 * len` steps, certified by
-   `realizes_openPathStep`, `realizes_openPathLoop`, and `openPathLoop_spec` (marking done
+   `realizesBounded_openPathLoop` and `openPathLoop_spec` (marking done
    precisely the items satisfying `ReachesSink nextFn`, so every conflict-cycle item stays undone
    with its original value intact).
 
-Note: this module shares the storage-independent `ValPermGraph` and `OpenPathState` declarations
-via `Cslib.DataStructure.Dictionary.WordRAM.ValPerm.Common` (and uses
-`Cslib.ForMathlib.Finset.card_filter_insert_of_off` from `Foundations.Data.Finset.CardFilter`),
-while paralleling the storage-specific routines in `Cslib.DataStructure.Dictionary.WordRAM.ValPerm`
-(`Basic.lean`, `OpenPath.lean`, `Realize.lean`). Unlike word-aligned `ValPermArrays`, every table
-here (`oldCode`, `newCode`, `next`, `prev`, `done`, `LevelDesc`, external slot table, root-pool
-directory, and value slots) lives at arbitrary sub-word bit offsets inside a single shared
-bitstream `e.streamBase`, so separation and framing are stated over bit intervals (`BitSliceDisj`,
-`valPermFramePred`) under `Bitstream`'s `2`-word padded-block contract.
+Note: this module reuses the storage-independent `ValPermGraph` and `OpenPathState` declarations
+from `WordRAM.ValPerm.Common` (and `Cslib.ForMathlib.Finset.card_filter_insert_of_off` from
+`Foundations.Data.Finset.CardFilter`). Every table here (`oldCode`, `newCode`, `next`, `prev`,
+`done`, `LevelDesc`, external slot table, root-pool directory, and value slots) lives at arbitrary
+sub-word bit offsets inside a single shared bitstream `e.streamBase`, so separation and framing are
+stated over bit intervals (`BitSliceDisj`, `valPermFramePred`) under `Bitstream`'s `2`-word
+padded-block contract.
 
 ## Main definitions
 
@@ -70,14 +69,17 @@ bitstream `e.streamBase`, so separation and framing are stated over bit interval
 
 ## Main results
 
-* `readOldSlotVal_lt`, `valPermMetaDisj_of_ge_cut`, `valPermMetaLoaded_congr`: payload width bound,
-  cutpoint disjointness, and frame congruence across `ValPermMemInv`-preserving updates.
-* `realizes_readOldSlot`, `readOldSlot_framedTriple`, `memoryCost_readOldSlotProg_pos`,
-  `realizes_writeNewSlot`, `writeNewSlot_framedTriple`, `memoryCost_writeNewSlotProg_pos`,
-  `realizes_writeNewAndDone`, `writeNewAndDone_spec`, `realizes_copySlotDone`, `copySlotDone_spec`:
-  atomic safety, positive-cost lower bounds, and `Memory.FramedTriple` specs.
-* `realizes_openPathStep`, `realizes_openPathLoop`, `openPathLoop_spec`: Pass 1 loop safety and
-  exact `Memory.FramedTriple` (`cost ≤ 248 * e.len`) postcondition for `ValPerm.TwoPass`.
+* `readOldSlotVal_lt`, `valPermMetaDisj_of_ge_cut`, `validActiveSlotCode_and_decode_congr`,
+  `valPermMetaLoaded_congr`: payload width bound, cutpoint disjointness, and slot-code / metadata
+  congruence across updates preserving the decoder and metadata tables.
+* `realizesBounded_readOldSlot`, `readOldSlot_framedTriple`, `memoryCost_readOldSlotProg_pos`,
+  `writeNewSlot_framedTriple`, `memoryCost_writeNewSlotProg_pos`, `realizesBounded_writeNewAndDone`,
+  `writeNewAndDone_spec`, `realizesBounded_copySlotDone`, `copySlotDone_spec`: atomic
+  frontier-bounded `RealizesBounded .exact` realization, positive-cost lower bounds, and
+  `Memory.FramedTriple` specs.
+* `realizesBounded_openPathLoop`, `openPathLoop_spec`: Pass 1 loop frontier-bounded
+  `RealizesBounded .exact` realization and `Memory.FramedTriple` (`cost ≤ 248 * e.len`)
+  postcondition for `ValPerm.TwoPass`.
 
 ## Implementation notes
 
@@ -403,13 +405,17 @@ structure ValPermMemInv (w : ℕ) (e : ValPermEnv) (newOff : Fin e.len → ℕ)
 
 private theorem poolSlotValid_and_decode_congr {p : RootPoolEnv} {u1 s : ℕ} {mem mem' : ℕ → ℕ}
     (hdir : ∀ idx < poolDirFields p, readDirField p mem' idx = readDirField p mem idx)
-    (hss : 1 ≤ p.slabSize) (hru : u1 < p.numRoots) (hpv : PoolSlotValid p u1 s mem) :
+    (hru : u1 < p.numRoots) (hpv : PoolSlotValid p u1 s mem) :
     PoolSlotValid p u1 s mem' ∧
       decodePoolSlotOff p u1 s mem' = decodePoolSlotOff p u1 s mem := by
   obtain ⟨hs_tc, hsl_tc, hslab, htail⟩ := hpv
   have hj : s / p.slabSize < maxRootSlabs p := by
-    rw [maxRootSlabs, max_eq_left hss]
-    exact Nat.lt_succ_of_le (Nat.div_le_div_right hs_tc)
+    rw [maxRootSlabs]
+    rcases Nat.eq_zero_or_pos p.slabSize with h0 | hss
+    · rw [h0, Nat.div_zero]
+      exact Nat.succ_pos _
+    · rw [max_eq_left hss]
+      exact Nat.lt_succ_of_le (Nat.div_le_div_right hs_tc)
   have hqb := hdir _ (dir_slabCnt_lt_poolDirFields hru)
   have hoff_eq : decodePoolSlotOff p u1 s mem' = decodePoolSlotOff p u1 s mem := by
     dsimp only [decodePoolSlotOff, poolSlotOf]
@@ -468,7 +474,9 @@ private theorem extSlot_eq_of_ext {dec : SlotDecodeCfg} {mem mem' : ℕ → ℕ}
     rw [hm1]
     exact hext (s * 4 + 1) (by omega)
 
-private theorem validActiveSlotCode_and_decode_congr {w totalBits : ℕ} {dec : SlotDecodeCfg}
+/-- Preserve `ValidActiveSlotCode` and `decodeSlotOff` when `mem'` agrees with `mem` on every field
+of the `LevelDesc` table, the external strict-ancestor slot table, and the root-pool directory. -/
+theorem validActiveSlotCode_and_decode_congr {w totalBits : ℕ} {dec : SlotDecodeCfg}
     {mem mem' : ℕ → ℕ} {code : ℕ}
     (hdesc : ∀ k < (dec.depth + 1) * 24,
       readBitsAt dec.streamBase (dec.descBaseOff + k * dec.descFieldBits)
@@ -482,13 +490,13 @@ private theorem validActiveSlotCode_and_decode_congr {w totalBits : ℕ} {dec : 
         dec.descFieldBits dec.w mem)
     (hdir : ∀ idx < poolDirFields dec.pool,
       readDirField dec.pool mem' idx = readDirField dec.pool mem idx)
-    (hss : 1 ≤ dec.pool.slabSize) (hru : dec.rootU1 < dec.pool.numRoots)
+    (hru : dec.rootU1 < dec.pool.numRoots)
     (hv : ValidActiveSlotCode w totalBits dec mem code) :
     ValidActiveSlotCode w totalBits dec mem' code ∧
       decodeSlotOff dec mem' code = decodeSlotOff dec mem code := by
   set ℓ := slotCodeLevel dec.shiftBits code
   by_cases hℓ1 : ℓ ≤ 1
-  · obtain ⟨hpv', hoff_p⟩ := poolSlotValid_and_decode_congr hdir hss hru (hv.lvl1_ok hℓ1)
+  · obtain ⟨hpv', hoff_p⟩ := poolSlotValid_and_decode_congr hdir hru (hv.lvl1_ok hℓ1)
     have hoff_eq : decodeSlotOff dec mem' code = decodeSlotOff dec mem code := by
       dsimp only [decodeSlotOff]
       rw [ite_eq_left hℓ1, ite_eq_left hℓ1]
@@ -521,14 +529,14 @@ private theorem validActiveSlotCode_and_decode_congr {w totalBits : ℕ} {dec : 
             ite_eq_right hℓ1, ite_eq_right hlt_d, ite_eq_right heq_d, hext0, hext1]
           by_cases hj1 : readExtSlotLvl dec mem (slotCodeSlot dec.shiftBits code) ≤ 1
           · rw [ite_eq_left hj1, ite_eq_left hj1]
-            exact (poolSlotValid_and_decode_congr hdir hss hru (hj1_ok hj1)).2
+            exact (poolSlotValid_and_decode_congr hdir hru (hj1_ok hj1)).2
           · rw [ite_eq_right hj1, ite_eq_right hj1,
               levelDescPure_eq_of_desc hdesc (hj2_ok (by omega)).1]
         refine ⟨⟨hoff_eq.symm ▸ hv.off_lt, fun he1 => absurd he1 hℓ1,
           fun _ hlt' => absurd hlt' hlt_d, fun _ hd => absurd hd heq_d, fun _ _ => ?_⟩, hoff_eq⟩
         dsimp only
         rw [hext0, hext1]
-        refine ⟨hs_cap, fun hj1 => (poolSlotValid_and_decode_congr hdir hss hru (hj1_ok hj1)).1,
+        refine ⟨hs_cap, fun hj1 => (poolSlotValid_and_decode_congr hdir hru (hj1_ok hj1)).1,
           fun hj2 => ?_⟩
         rw [levelDescPure_eq_of_desc hdesc (hj2_ok hj2).1]
         exact hj2_ok hj2
@@ -619,11 +627,11 @@ theorem valPermMetaLoaded_congr {w totalBits : ℕ} {e : ValPermEnv}
     fun i => (harr i).2.2.2.trans (hmeta.prev_eq i), fun i hnz => ?_, fun i => ?_⟩
   · obtain ⟨hv, hoff⟩ := hmeta.oldSlot_eq i hnz
     obtain ⟨hv', heq'⟩ := validActiveSlotCode_and_decode_congr hdesc_eq hext_eq hdir_eq
-      hl.decLayout.pool_valid.hslab hl.decLayout.rootU1_lt hv
+      hl.decLayout.rootU1_lt hv
     exact ⟨hv', heq'.trans hoff⟩
   · obtain ⟨hv, hoff⟩ := hmeta.newSlot_eq i
     obtain ⟨hv', heq'⟩ := validActiveSlotCode_and_decode_congr hdesc_eq hext_eq hdir_eq
-      hl.decLayout.pool_valid.hslab hl.decLayout.rootU1_lt hv
+      hl.decLayout.rootU1_lt hv
     exact ⟨hv', heq'.trans hoff⟩
 
 /-! ## Section 3: Atomic Value-Slot Programs -/
@@ -671,11 +679,12 @@ private theorem valPermEnv_coord_fits_left {w : ℕ} {β γ : Type} [WordEncodin
       (WordEncoding.encode (α := γ)) ((e, r1), r2) i ▸
       hwords (Fin.castAdd (WordEncoding.width γ) i)
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `readOldSlotProg`. -/
-theorem realizes_readOldSlot : Realizes .exact readOldSlotProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`readOldSlotProg`. -/
+theorem realizesBounded_readOldSlot : RealizesBounded .exact readOldSlotProg
     (WordEncoding.encode (α := ValPermEnv × ℕ)) (WordEncoding.encode (α := ℕ))
     ReadOldSlotPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_decodeSlot]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_decodeSlot]
   all_goals
     rcases d with ⟨e, idx⟩
     dsimp only at *
@@ -786,8 +795,9 @@ private theorem readOldSlot_state_and_result {w : ℕ} {e : ValPermEnv} {idx : �
   obtain ⟨_, _, hres, hst, -, -, hr, rfl⟩ := (readOldSlot_framedTriple hl hlt hv).exists_eq
   exact ⟨hst, hres.trans hr⟩
 
-/-- Lower bound `2 ≤ memoryCost (readOldSlotProg (e, idx)) s` for `Realizes.iterate₀`
-(used by both Pass 1 `realizes_openPathLoop` and Pass 2 `cycleStepProg` loop realization). -/
+/-- Lower bound `2 ≤ memoryCost (readOldSlotProg (e, idx)) s` for `RealizesBounded.iterate₀`
+(used by both Pass 1 `realizesBounded_openPathLoop` and Pass 2 `cycleStepProg` loop
+realization). -/
 theorem memoryCost_readOldSlotProg_pos (e : ValPermEnv) (idx : ℕ) (s : Memory.State) :
     2 ≤ memoryCost (readOldSlotProg (e, idx)) s := by
   dsimp only [readOldSlotProg]
@@ -808,11 +818,11 @@ theorem memoryCost_readOldSlotProg_pos (e : ValPermEnv) (idx : ℕ) (s : Memory.
     ∃ totalBits, ValPermLayout w totalBits e s ∧ idx < e.len ∧
       ValidActiveSlotCode w totalBits e.dec s.mem (readNewCode e s.mem idx)
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `writeNewSlotProg`. -/
-theorem realizes_writeNewSlot : Realizes .exact writeNewSlotProg
+private theorem realizesBounded_writeNewSlot : RealizesBounded .exact writeNewSlotProg
     (WordEncoding.encode (α := (ValPermEnv × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
     WriteNewSlotPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_decodeSlot, realizes_writeBitsAtGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_decodeSlot,
+    realizesBounded_writeBitsAtGen]
   all_goals
     rcases d with ⟨⟨e, idx⟩, val⟩
     dsimp only at *
@@ -885,7 +895,7 @@ private theorem writeNewSlot_state {w : ℕ} {e : ValPermEnv} {idx val : ℕ} {s
   obtain ⟨_, _, _, hst, -, -, _, rfl⟩ := (writeNewSlot_framedTriple hwf hl hlt hv).exists_eq
   exact hst
 
-/-- Lower bound `2 ≤ memoryCost (writeNewSlotProg ((e, idx), val)) s` for `Realizes.iterate₀`
+/-- Lower bound `2 ≤ memoryCost (writeNewSlotProg ((e, idx), val)) s` for `RealizesBounded.iterate₀`
 (used by Pass 2 `cycleStepProg` loop realization when closing a cycle with
 `writeNewAndDoneProg`). -/
 theorem memoryCost_writeNewSlotProg_pos (e : ValPermEnv) (idx val : ℕ) (s : Memory.State) :
@@ -900,11 +910,12 @@ theorem memoryCost_writeNewSlotProg_pos (e : ValPermEnv) (idx val : ℕ) (s : Me
     writeNewSlotProg ((e, idx), val)
     writeBitsAtGenProg (⟨e.streamBase, e.doneBitOff + idx, 1, e.w⟩, 1)
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `writeNewAndDoneProg`. -/
-theorem realizes_writeNewAndDone : Realizes .exact writeNewAndDoneProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`writeNewAndDoneProg`. -/
+theorem realizesBounded_writeNewAndDone : RealizesBounded .exact writeNewAndDoneProg
     (WordEncoding.encode (α := (ValPermEnv × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
     WriteNewSlotPre (fun _ _ => 0) := by
-  realize [realizes_writeNewSlot, realizes_writeBitsAtGen]
+  realize [realizesBounded_writeNewSlot, realizesBounded_writeBitsAtGen]
   all_goals
     rcases d with ⟨⟨e, idx⟩, val⟩
     dsimp only at *
@@ -1118,11 +1129,12 @@ theorem writeNewAndDone_spec {w totalBits : ℕ} {e : ValPermEnv}
   | (e, idx), s =>
     ReadOldSlotPre w (e, idx) s ∧ WriteNewSlotPre w ((e, idx), 0) s
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `copySlotDoneProg`. -/
-theorem realizes_copySlotDone : Realizes .exact copySlotDoneProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`copySlotDoneProg`. -/
+theorem realizesBounded_copySlotDone : RealizesBounded .exact copySlotDoneProg
     (WordEncoding.encode (α := ValPermEnv × ℕ)) (WordEncoding.encode (α := Unit))
     CopySlotDonePre (fun _ _ => 0) := by
-  realize [realizes_readOldSlot, realizes_writeNewAndDone]
+  realize [realizesBounded_readOldSlot, realizesBounded_writeNewAndDone]
   all_goals
     rcases d with ⟨e, idx⟩
     dsimp only [CopySlotDonePre] at h ⊢
@@ -1245,11 +1257,10 @@ private theorem openPath_prevRead_aux {w tb : ℕ} {e : ValPermEnv}
   have := hl.ptrBits_pos
   omega
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `openPathStepProg`. -/
-theorem realizes_openPathStep : Realizes .exact openPathStepProg
+private theorem realizesBounded_openPathStep : RealizesBounded .exact openPathStepProg
     (WordEncoding.encode (α := ValPermEnv × OpenPathState))
     (WordEncoding.encode (α := OpenPathState)) OpenPathStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_copySlotDone]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_copySlotDone]
   all_goals
     rcases d with ⟨e, st⟩
     dsimp only at *
@@ -1302,14 +1313,15 @@ theorem realizes_openPathStep : Realizes .exact openPathStepProg
 @[expose] def openPathLoopProg : (ValPermEnv × OpenPathState) × ℕ → Memory.Prog OpenPathState :=
   fun ((e, st), fuel) => iterate openPathStepProg e fuel st
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `openPathLoopProg`. -/
-theorem realizes_openPathLoop : Realizes .exact openPathLoopProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`openPathLoopProg`. -/
+theorem realizesBounded_openPathLoop : RealizesBounded .exact openPathLoopProg
     (WordEncoding.encode (α := (ValPermEnv × OpenPathState) × ℕ))
     (WordEncoding.encode (α := OpenPathState))
     (fun w ((e, st), fuel) s => iterationSafe openPathStepProg OpenPathStepPre w e fuel st s)
     (fun _ _ => 0) :=
-  Realizes.iterate₀ (WordEncoding.encode (α := ValPermEnv))
-    (WordEncoding.encode (α := OpenPathState)) realizes_openPathStep fun ⟨e, st⟩ s => by
+  RealizesBounded.iterate₀ (WordEncoding.encode (α := ValPermEnv))
+    (WordEncoding.encode (α := OpenPathState)) realizesBounded_openPathStep fun ⟨e, st⟩ s => by
       dsimp only [openPathStepProg]
       split_ifs
       · rw [memoryCost_bind', memoryCost_readBitsAtGenProg]

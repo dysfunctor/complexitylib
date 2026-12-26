@@ -15,21 +15,23 @@ import CslibFrontier.MachineLearning.UniformLearning.KnownSpectrum
 
 register_result "odonnell-known-spectrum" where
   title := "Polynomial-time learning from a known concentrating collection"
-  topic := "learning theory"
+  topic := "statistical learning"
   sources := [
     { paper := ODonnell2014, theorem := "Theorem 3.29",
       locator := "arXiv:2105.10386v1, §3.4, printed pp. 79–81" }
   ]
   theorems := [
     Cslib.MachineLearning.UniformLearning.computableInPolyTime_spectrumVotes,
+    Cslib.MachineLearning.UniformLearning.learns_spectrumVotes
+  ]
+  corollaries := [
     Cslib.MachineLearning.UniformLearning.length_spectrumInput,
     Cslib.MachineLearning.UniformLearning.length_spectrumVotes,
     Cslib.MachineLearning.UniformLearning.size_spectrumCircuit_le,
-    Cslib.MachineLearning.UniformLearning.eval_spectrumCircuit,
-    Cslib.MachineLearning.UniformLearning.learns_spectrumVotes
+    Cslib.MachineLearning.UniformLearning.eval_spectrumCircuit
   ]
   scope := "Given N distinct n-bit masks in any order with squared Fourier weight outside \
-    them at most ε/2, take a fresh uniform batch of m examples with m ≥ 80 N² / ε, ε > 0. \
+    them at most ε/2, take a fresh uniform batch of m examples with m ≥ 80 N² / ε, 0 < ε ≤ 1/2. \
     A native multi-tape polynomial-time machine on the framed masks and labeled batch emits \
     N m signed parity instructions feeding a strict majority. The expanded De Morgan circuit \
     has size at most 476(N m + 1) + N m (4n + 2) and error at most ε except with probability \

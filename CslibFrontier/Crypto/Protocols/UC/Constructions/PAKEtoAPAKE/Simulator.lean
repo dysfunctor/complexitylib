@@ -342,6 +342,12 @@ local grind_pattern simEnsureServer_isQueryBounded => simEnsureServer saltLen ou
     (nq : PAKEtoAPAKENetQ) (s : PAKEtoAPAKESimState) :
     ProbOracleComp Spec (PAKEtoAPAKENetR × PAKEtoAPAKESimState) :=
   match nq with
+  | .deliverRegister uid =>
+    if s.clientCorrupt then pure (.ack false, s)
+    else do
+      let br ← queryIdealBackdoor lift (.deliverRegister uid)
+      let ok := match br with | some (.regDelivered b) => b | _ => false
+      return (.ack ok, s)
   | .readPwdFile uid =>
     if s.serverCorrupt then do
       let (mf, s₁) ← simEnsureFile saltLen outLen lift uid s

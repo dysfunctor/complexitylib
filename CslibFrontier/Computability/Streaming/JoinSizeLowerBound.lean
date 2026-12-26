@@ -16,9 +16,8 @@ public import Mathlib.Analysis.Real.Sqrt
 
 import CslibFrontier.Computability.Streaming.GapHammingLowerBound
 import CslibFrontier.Foundations.Data.Hamming
-import CslibFrontier.Probability.Minimax
+import CslibFrontier.Probability.Minimax.Counting
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
@@ -140,22 +139,10 @@ private theorem oneWay_index_lower_bound_one_third {r b : ℕ}
     (ν : PMF ((BitString r → BitString b) × (BitString b → Fin r → Bool)))
     (hν : ∀ x i, (ν.toOuterMeasure {p | p.2 (p.1 x) i ≠ x i}).toReal ≤ 1 / 3) :
     r ≤ 50 * b + 130 := by
-  rcases Nat.eq_zero_or_pos r with rfl | hr
-  · exact Nat.zero_le _
-  have : Nonempty (Fin r) := ⟨⟨0, hr⟩⟩
-  obtain ⟨p, -, hp⟩ := Probability.PMF.exists_mem_support_toOuterMeasure_le ν
-    (Probability.PMF.uniformOfFintype (BitString r × Fin r))
-    (fun p y => p.2 (p.1 y.1) y.2 ≠ y.1 y.2) fun y _ => hν y.1 y.2
-  have hcount : #{y : BitString r × Fin r | p.2 (p.1 y.1) y.2 ≠ y.1 y.2} =
-      ∑ x : BitString r, hammingDist x (p.2 (p.1 x)) := by
-    simp only [Finset.card_filter, Fintype.sum_prod_type, hammingDist, ne_comm]
-  have hsum : (∑ x : BitString r, (hammingDist x (p.2 (p.1 x)) : ℝ)) ≤
-      (1 / 2 - 2 * (1 / 12)) * r * 2 ^ r := by
-    rw [Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, div_le_iff₀ (by positivity)] at hp
-    simp only [Set.mem_ofPred_eq, hcount, Fintype.card_prod, Fintype.card_fun, Fintype.card_bool,
-      Fintype.card_fin] at hp
-    cast_linarith
-  have h := oneWay_index_lower_bound_exp (by norm_num) (by norm_num) p.1 p.2 hsum
+  obtain ⟨p, -, hdist⟩ := Probability.PMF.exists_mem_support_sum_hammingDist_le ν
+    (fun x : BitString r => x) (fun p x => p.2 (p.1 x)) hν
+  have h := oneWay_index_lower_bound_exp (η := 1 / 12) (by norm_num) (by norm_num) p.1 p.2
+    (by norm_num [Fintype.card_fun] at hdist ⊢; exact hdist)
   have hlog : (r : ℝ) / 72 ≤ b * Real.log 2 + Real.log 6 := by
     rw [← Real.log_pow, ← Real.log_mul (by positivity) (by norm_num),
       Real.le_log_iff_exp_le (by positivity)]

@@ -67,6 +67,7 @@ instance : Fintype BowTieArc where
   elems := {.in0, .in1, .bridge, .out0, .out1, .bypass0, .bypass1, .extraChord}
   complete e := by cases e <;> decide
 
+/-- Source vertex of each arc in the bow-tie network. -/
 def BowTieArc.src : BowTieArc → Fin 6
   | .in0 => 0
   | .in1 => 1
@@ -77,6 +78,7 @@ def BowTieArc.src : BowTieArc → Fin 6
   | .bypass1 => 1
   | .extraChord => 4
 
+/-- Target vertex of each arc in the bow-tie network. -/
 def BowTieArc.tgt : BowTieArc → Fin 6
   | .in0 => 2
   | .in1 => 2
@@ -87,6 +89,7 @@ def BowTieArc.tgt : BowTieArc → Fin 6
   | .bypass1 => 5
   | .extraChord => 5
 
+/-- Arc costs for the bow-tie network. -/
 noncomputable def bowTieCost : BowTieArc → ℝ
   | .in0 | .in1 | .out0 | .out1 => 1 / 2
   | .bridge => 2
@@ -290,9 +293,14 @@ example :
       potentialGapNetwork.toCostGame.socialCost potentialGapDirect ∧
     potentialGapNetwork.potential potentialGapDirect <
       potentialGapNetwork.potential potentialGapShared ∧
-    ∀ s, potentialGapNetwork.potential potentialGapDirect ≤ potentialGapNetwork.potential s := by
-  obtain ⟨hns, _, hnd, hpot_min, hsc_lt, hpot_lt⟩ :=
+    (∀ s, s ≠ potentialGapDirect →
+      potentialGapNetwork.potential potentialGapDirect < potentialGapNetwork.potential s) ∧
+    ∀ s, (∀ t, potentialGapNetwork.potential s ≤ potentialGapNetwork.potential t) →
+      potentialGapNetwork.toCostGame.socialCost potentialGapShared <
+        potentialGapNetwork.toCostGame.socialCost s := by
+  obtain ⟨hns, _, hnd, hpot_strict, hsc_lt, hpot_lt⟩ :=
     potentialGapNetwork_best_nash_not_min_potential
-  exact ⟨hns, hnd, hsc_lt, hpot_lt, hpot_min⟩
+  exact ⟨hns, hnd, hsc_lt, hpot_lt, hpot_strict,
+    fun _ hmin => potentialGapNetwork_socialCost_lt_of_min_potential hmin⟩
 
 end CslibFrontierTests.NetworkFormationNRTV

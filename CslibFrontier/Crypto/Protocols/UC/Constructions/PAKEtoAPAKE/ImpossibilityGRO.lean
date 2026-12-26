@@ -18,13 +18,13 @@ This module instantiates the parametric global offline-check framework (`Impossi
 the non-programmable bitstring global random oracle `UC.gRO` to prove that `pakeToApakeGROProtocol`
 does not GUC-realize unmodified `fapakeUniform`.
 
-Under static server corruption `C = {0}`, the `4`-call environment `groOfflineCheckEnv` accepts the
+Under static server corruption `C = {0}`, the `5`-call environment `groOfflineCheckEnv` accepts the
 real protocol with probability `1`, whereas every `pS`-bounded ideal simulator passes with
-probability at most `pS.eval κ / 2 ^ κ + 1 / 2 ^ (outLen κ)`.
+probability at most `2 * pS.eval κ / 2 ^ κ + 1 / 2 ^ (outLen κ)`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.groOfflineCheckEnv`: `4`-call global environment separating
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.groOfflineCheckEnv`: `5`-call global environment separating
   `pakeToApakeGROProtocol` from `fapakeUniform` under `UC.gRO`.
 
 ## Main results
@@ -32,7 +32,7 @@ probability at most `pS.eval κ / 2 ^ κ + 1 / 2 ^ (outLen κ)`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_globalExec_pakeToApakeGRO_offlineCheck`: real-world
   acceptance probability is `1`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_globalExec_fapake_gro_offlineCheck_le`: ideal-world
-  acceptance probability is at most `pS.eval κ / 2 ^ κ + 1 / 2 ^ (outLen κ)`.
+  acceptance probability is at most `2 * pS.eval κ / 2 ^ κ + 1 / 2 ^ (outLen κ)`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.gAdvantage_pakeToApakeGRO_offlineCheck_ge`: quantitative
   lower bound on `gAdvantage`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.not_gRealizes_pakeToApakeGRO`: `¬ GRealizes` whenever
@@ -49,7 +49,7 @@ open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
 open scoped NNReal ENNReal
 
-/-- `4`-call global environment separating `pakeToApakeGROProtocol` from `fapakeUniform` under
+/-- `5`-call global environment separating `pakeToApakeGROProtocol` from `fapakeUniform` under
 `UC.gRO`. -/
 abbrev groOfflineCheckEnv :
     GlobalEnvironment 2 APAKEInput (APAKEOutput (List Bool))
@@ -82,7 +82,7 @@ theorem eval_globalExec_pakeToApakeGRO_offlineCheck
 
 /-- Ideal-world upper bound for `groOfflineCheckEnv`: against `(fapakeUniform, UC.gRO)`, every
 `pS`-bounded simulator passes the offline check with probability at most
-`pS.eval κ / 2 ^ κ + 1 / 2 ^ (outLen κ)`. -/
+`2 * pS.eval κ / 2 ^ κ + 1 / 2 ^ (outLen κ)`. -/
 theorem eval_globalExec_fapake_gro_offlineCheck_le
     (outLen keyLen : ℕ → ℕ)
     (S : GlobalExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
@@ -93,7 +93,7 @@ theorem eval_globalExec_fapake_gro_offlineCheck_le
     {pS : Polynomial ℕ} (hS : S.PolyBounded pS) (κ : ℕ) (z : List Bool) :
     (GlobalExec (gRO outLen) (fapakeUniform keyLen).toGlobalProtocol S {0}
       groOfflineCheckEnv κ z).eval true ≤
-      (((pS.eval κ : ℕ) : ℝ≥0∞) / 2 ^ κ) + (1 : ℝ≥0∞) / 2 ^ (outLen κ) := by
+      (((2 * pS.eval κ : ℕ) : ℝ≥0∞) / 2 ^ κ) + (1 : ℝ≥0∞) / 2 ^ (outLen κ) := by
   classical
   let queryPw : List Bool → Option (List Bool) :=
     Function.extend PAKEtoAPAKEHashQuery.encode (fun q => some q.pw) (fun _ => none)
@@ -148,7 +148,7 @@ theorem eval_globalExec_fapake_gro_offlineCheck_le
     exact BitString.uniformList_apply_le (outLen κ) rw
 
 /-- Quantitative lower bound on the `UC.gRO` distinguishing advantage of `groOfflineCheckEnv`:
-`1 ≤ gAdvantage + pS.eval κ / 2 ^ κ + 1 / 2 ^ (outLen κ)`. -/
+`1 ≤ gAdvantage + 2 * pS.eval κ / 2 ^ κ + 1 / 2 ^ (outLen κ)`. -/
 theorem gAdvantage_pakeToApakeGRO_offlineCheck_ge
     (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (S : GlobalExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
@@ -161,7 +161,7 @@ theorem gAdvantage_pakeToApakeGRO_offlineCheck_ge
       gAdvantage (gRO outLen) (pakeToApakeGROProtocol saltLen keyLen kcLen)
         (fapakeUniform keyLen).toGlobalProtocol (gDummyAdversary 2 _ _ _) S {0}
         groOfflineCheckEnv κ z +
-      ((pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ + (1 : ℝ≥0) / (2 : ℝ≥0) ^ (outLen κ) :=
+      ((2 * pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ + (1 : ℝ≥0) / (2 : ℝ≥0) ^ (outLen κ) :=
   gAdvantage_of_offlineCheck_le (gRO outLen) (pakeToApakeGROProtocol saltLen keyLen kcLen)
     keyLen PAKEtoAPAKEHashQuery.encode (fun _ => id) S
     (eval_globalExec_pakeToApakeGRO_offlineCheck saltLen outLen keyLen kcLen κ z)

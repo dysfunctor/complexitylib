@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Init
 import CslibFrontier.Computability.Languages.Code.DependenceDecision
+import CslibFrontier.Computability.Languages.Code.RegularCircular
 import CslibFrontier.Computability.Languages.Code.RegularFinite
 import CslibFrontier.Computability.Languages.Code.RegularIntercode
 import CslibFrontier.Computability.Languages.Code.RegularSemaphore
@@ -17,6 +18,7 @@ import CslibFrontier.Computability.Languages.Code.ImplicationalConditions
 import CslibFrontier.Computability.Languages.Code.MultitapeDecidability
 meta import CslibFrontier.Computability.Languages.Code.DependenceDecision
 meta import CslibFrontier.Computability.Languages.Code.MultitapeDecidability
+meta import CslibFrontier.Computability.Languages.Code.RegularCircular
 meta import CslibFrontier.Computability.Languages.Code.RegularFinite
 meta import CslibFrontier.Computability.Languages.Code.RegularIntercode
 meta import CslibFrontier.Computability.Languages.Code.RegularOutfix
@@ -66,6 +68,11 @@ for the pairs `(x, y)` with `x` a proper prefix of `y` or `x = y = ε`, a relati
 dependence (Table 9.2, finite-state row). Theorem 9.4 accepts the empty language, `0*1` and
 `{01, 10}` as prefix codes and rejects `{0, 01, 10}` (`0` is a prefix of `01`) and `0*` (empty
 word); Theorem 9.3 finds `ω_D ∩ {1} × 0*1` empty and `ω_D ∩ 0⁺ × 0*1` nonempty.
+
+The circular-code procedure (`RegularCircular`) accepts `0*1`, `{1}` and `{01}`, and rejects
+`{01, 10}` (`0 · 10 = 01 · 0`) and `(01)⁺` (`01 · 0101 = 0101 · 01`). The uniformly synchronous
+code procedure for finite languages accepts `{01}` and rejects `{01, 10}`; finiteness comes from
+outfix-freeness (`coe_shortAccepts_of_isOutfixFree`).
 -/
 
 set_option linter.privateModule false
@@ -554,5 +561,16 @@ instance (i : Fin 2) : DecidablePred (· ∈ (![zeroPlus, zeroStarOne] i).accept
   Set.univ.pi (fun i => ((![single, zeroStarOne] i).accepts : Set (List Bool))) = ∅)
 #guard !decide (multitapeAccepts prefixPairNFA ∩
   Set.univ.pi (fun i => ((![zeroPlus, zeroStarOne] i).accepts : Set (List Bool))) = ∅)
+
+#guard decide (IsCircularCode zeroStarOne.accepts)
+#guard decide (IsCircularCode single.accepts)
+#guard decide (IsCircularCode zeroOneOnly.accepts)
+#guard !decide (IsCircularCode oneTen.accepts)
+#guard !decide (IsCircularCode zeroOnePlus.accepts)
+
+#guard (decidableUniformlySynchronousCodeAcceptsOfFinite zeroOneOnly
+  (coe_shortAccepts_of_isOutfixFree zeroOneOnly (by decide) ▸ Finset.finite_toSet _)).decide
+#guard !(decidableUniformlySynchronousCodeAcceptsOfFinite oneTen
+  (coe_shortAccepts_of_isOutfixFree oneTen (by decide) ▸ Finset.finite_toSet _)).decide
 
 end CslibFrontierTests.RegularCodeProperties

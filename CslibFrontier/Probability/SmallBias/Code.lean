@@ -96,7 +96,7 @@ variable [Fintype σ]
 theorem hammingDist_sampleCode (G : σ → ι → Bool) (u v : ι → Bool) :
     hammingDist (sampleCode G u) (sampleCode G v) = #{s | (u + v) ⬝ᵥ G s = true} := by
   rw [hammingDist]
-  refine congrArg card (filter_congr fun s _ => ?_)
+  refine congrArg Finset.card (filter_congr fun s _ => ?_)
   simp only [sampleCode_apply, add_dotProduct]
   cases u ⬝ᵥ G s <;> cases v ⬝ᵥ G s <;> decide
 

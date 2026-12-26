@@ -24,9 +24,10 @@ focused submodules:
 ## Submodule structure
 
 * `MacWilliams`: computable Hamming weight and distance, dot-product orthogonal dual codes
-  (`orthoDualCode`), weight counts (`weightCount`), homogeneous bivariate weight enumerators
+  (`Cslib.BitString.orthogonal`), weight counts (`weightCount`), and homogeneous bivariate
+  weight enumerators
   (`homWeightEnum`), integer `q`-ary Krawtchouk values (`krawtchoukInt`), dimension
-  complementarity and biduality (`finrank_add_finrank_orthoDualCode_and_bidual`), the all-finite-
+  complementarity and biduality for the dot-product orthogonal, the all-finite-
   field homogeneous MacWilliams identity (`macwilliams_homWeightEnum`), and Krawtchouk duality
   (`macwilliams_weightCount_krawtchouk`).
 * `PlessAndDelsarte`: Stirling numbers of the second kind (`stirlingSnd`), Pless binomial and
@@ -34,7 +35,7 @@ focused submodules:
   `ℤ`-positivity (`sum_krawtchoukInt_vecHammingDist_nonneg`), and the rational `q`-ary Delsarte
   linear-programming bound (`card_code_le_delsarte_rat`).
 * `MDS`: Maximum Distance Separable codes (`IsMDSCode`), MDS duality
-  (`isMDSCode_orthoDualCode_iff`), closed-form MDS weight distribution
+  (`isMDSCode_orthogonal_iff`), closed-form MDS weight distribution
   (`weightCount_of_isMDSCode`), and evaluation Reed–Solomon optimality
   (`reedSolomonSubmodule`, `finrank_and_isMDSCode_reedSolomonSubmodule`).
 * `SelfDual`: self-dual (`IsSelfDualCode`) and binary Type II (`IsTypeIICode`) codes, polynomial
@@ -56,14 +57,14 @@ focused submodules:
 
 ## Main results
 
-* `Cslib.Code.MacWilliamsGleason.finrank_add_finrank_orthoDualCode_and_bidual`
+* `Cslib.BitString.finrank_orthogonal_add_finrank` and `Cslib.BitString.orthogonal_orthogonal`
 * `Cslib.Code.MacWilliamsGleason.macwilliams_homWeightEnum`
 * `Cslib.Code.MacWilliamsGleason.macwilliams_weightCount_krawtchouk`
 * `Cslib.Code.MacWilliamsGleason.pless_binomial_moment`
 * `Cslib.Code.MacWilliamsGleason.pless_power_moment`
 * `Cslib.Code.MacWilliamsGleason.sum_krawtchoukInt_vecHammingDist_nonneg`
 * `Cslib.Code.MacWilliamsGleason.card_code_le_delsarte_rat`
-* `Cslib.Code.MacWilliamsGleason.isMDSCode_orthoDualCode_iff`
+* `Cslib.Code.MacWilliamsGleason.isMDSCode_orthogonal_iff`
 * `Cslib.Code.MacWilliamsGleason.weightCount_of_isMDSCode`
 * `Cslib.Code.MacWilliamsGleason.finrank_and_isMDSCode_reedSolomonSubmodule`
 * `Cslib.Code.MacWilliamsGleason.gleason_typeI`

@@ -198,31 +198,32 @@ theorem isQueryBounded_rsaTrapdoorForger (N dPriv digestBits n : ℕ) (input : L
     (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
   exact (hq.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (Nat.add_zero 1).le
 
-/-- For any fixed safe-prime key `desc`, `rsaTrapdoorForger` breaks
+/-- For any fixed safe-prime key `desc` with `1 < desc.e`, `rsaTrapdoorForger` breaks
 `staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure desc)` with exact probability `1`. -/
 theorem succProbability_rsaTrapdoorForger_pure_eq_one
     (parties threshold digestBits n : ℕ) (desc : RSADesc)
-    (hth : 0 < threshold) (hm0 : safePrimeM desc ≠ 0) (hbits : desc.modulus < 2 ^ digestBits) :
+    (he : 1 < desc.e) (hth : 0 < threshold) (hm0 : safePrimeM desc ≠ 0)
+    (hbits : desc.modulus < 2 ^ digestBits) :
     Game.succProbability (staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure desc)
       parties threshold (rsaTrapdoorForger desc.modulus desc.d digestBits) n) = 1 :=
   le_antisymm (Game.succProbability_le_one _) <| by
     simpa using succProbability_rsaTrapdoorForger_ge (fun _ => PMF.pure desc)
-      parties threshold digestBits n desc hth hm0 hbits
+      parties threshold digestBits n desc he hth hm0 hbits
 
 /-- **Concrete `Game.SuccWithin` refutation:** for any concrete admissibility predicate `Within`
 admitting the `1`-query trapdoor witness `rsaTrapdoorForger desc.modulus desc.d desc.modulus.size`
-at `(n, r)`, if `0 < threshold` and `safePrimeM desc ≠ 0`, any `Game.SuccWithin` bound strictly
-below `(gen n desc).toNNReal` at `(n, r)` is refuted. -/
+at `(n, r)`, if `1 < desc.e`, `0 < threshold`, and `safePrimeM desc ≠ 0`, any `Game.SuccWithin`
+bound strictly below `(gen n desc).toNNReal` at `(n, r)` is refuted. -/
 theorem not_threshRSASuccWithin_of_key_mass {Resource : Type*} (gen : RSAGen)
     (parties threshold : ℕ) (desc : RSADesc)
     {Within : ℕ → Resource → ThresholdForger → Prop} {ε : ℕ → Resource → ℝ≥0}
     (n : ℕ) (r : Resource)
-    (hth : 0 < threshold) (hm0 : safePrimeM desc ≠ 0)
+    (he : 1 < desc.e) (hth : 0 < threshold) (hm0 : safePrimeM desc ≠ 0)
     (hadmit : Within n r (rsaTrapdoorForger desc.modulus desc.d desc.modulus.size))
     (hε : ε n r < (gen n desc).toNNReal) :
     ¬ Game.SuccWithin (staticUnverifiedThreshRSAEufCmaGame gen parties threshold) Within ε :=
   Game.SuccWithin.not_of_lt n r (rsaTrapdoorForger desc.modulus desc.d desc.modulus.size) hadmit
     (lt_of_lt_of_le hε (succProbability_rsaTrapdoorForger_ge gen parties threshold
-      desc.modulus.size n desc hth hm0 (Nat.lt_size_self _)))
+      desc.modulus.size n desc he hth hm0 (Nat.lt_size_self _)))
 
 end Cslib.Crypto.ThresholdRSA

@@ -47,4 +47,4 @@ register_result "solid-codes-size-upper-bound" where
     reals) was written for this formalization, and neither [77] nor [84] was consulted. \
     The argument uses only overlap-freeness, so the same bound is also proved for \
     overlap-free sets of words of length `n ≥ 1`. The asymptotic lower bound `μ_solid(n) ≳ \
-    rⁿ ln r / (n r^(r/(r-1)))` of Theorem 11.4 is not formalized."
+    rⁿ ln r / (n r^(r/(r-1)))` of Theorem 11.4 is the entry solid-codes-size-lower-bound."

@@ -884,7 +884,7 @@ theorem emitCoordItem_canonical_spec
   have halt_slot : altSeedRegionOffOf P ≤ itemSlotBitOff buf emitIdx :=
     haw.trans (hwa.trans ((canonical_prePassWorkOrder h).radix_items.trans (Nat.le_add_right _ _)))
   have hsd₂ : SeedsAndDescReady h w base seeds s₂.mem :=
-    hpost₁.ready.congr hU (clmul_of_stream_modifies hU hfr₁ hpost₁.ready.clmulRep hmod₂)
+    hpost₁.ready.congr (clmul_of_stream_modifies hU hfr₁ hpost₁.ready.clmulRep hmod₂)
       fun off wd hhi => hout₂ off wd (Or.inl (hhi.trans halt_slot))
   refine ⟨⟨hcp_pre, ?_⟩, ?_⟩
   · change ReadItemTuplePre w (buf, emitIdx) ((Memory.spec 0).clientState s₀ p_cp)

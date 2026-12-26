@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Sorting.NonDominated.Basic
 public import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Data.Fin.Fold
 import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -124,6 +125,8 @@ public section
 
 namespace Cslib.Algorithms.Sorting.NonDominated
 
+open Cslib.ForMathlib.Fin (foldl_invariant)
+
 /-! ### Ordinal dominance sets and optimal pivot-objective selection -/
 
 /-- Objective-`k` dominance set at provisional `rank`: indices `j` sharing `rank i` with strictly
@@ -231,17 +234,6 @@ theorem argmaxOrdRank_minimizes_successors {N M : ℕ} (hM : 0 < M)
   exact Nat.sub_le_sub_left h (N - 1)
 
 /-! ### Prefix-maximum topological dynamic-programming invariant -/
-
-private theorem fin_foldl_invariant {N : ℕ} {β : Type*} (Inv : ℕ → β → Prop)
-    (step : β → Fin N → β) (init : β) (h0 : Inv 0 init)
-    (hstep : ∀ (t : Fin N) (a : β), Inv t.val a → Inv (t.val + 1) (step a t)) :
-    Inv N (Fin.foldl N step init) := by
-  induction N with
-  | zero => simpa only [Fin.foldl_zero] using h0
-  | succ n ih =>
-    rw [Fin.foldl_succ_last]
-    exact hstep (Fin.last n) _
-      (ih (fun a i => step a i.castSucc) fun t a ht => hstep t.castSucc a ht)
 
 private noncomputable def PrefixMaxInv {α : Type*} [PartialOrder α] {N M : ℕ}
     (S : Fin N → Fin M → α) (ord : Equiv.Perm (Fin N)) (t : ℕ) (rank : Fin N → ℕ) : Prop :=
@@ -557,7 +549,7 @@ theorem rankOrdinal_eq_paretoRank {α : Type*} [PartialOrder α] {N M : ℕ} (hM
     (P : Fin M → Equiv.Perm (Fin N)) (hP : IsValidPermMatrix S P) :
     rankOrdinal hM P = paretoRank S :=
   prefixMaxInv_finish S (P ⟨0, hM⟩) <|
-    fin_foldl_invariant (PrefixMaxInv S (P ⟨0, hM⟩)) (rankOrdStepAux hM P) (fun _ => 0)
+    foldl_invariant (PrefixMaxInv S (P ⟨0, hM⟩)) (rankOrdStepAux hM P) (fun _ => 0)
       (prefixMaxInv_zero S _) fun t _ => rankOrdStepAux_preserves_inv hM S hS P hP t
 
 /-- **Functional correctness of `rankOrdinalDupSafe`:** computes `paretoRank S` for any population
@@ -572,7 +564,7 @@ theorem rankOrdinalDupSafe_eq_paretoRank {α : Type*} [PartialOrder α] [Decidab
       (P ⟨0, hM⟩).symm a < (P ⟨0, hM⟩).symm b := fun _ _ hab =>
     ordRankMatrix_lt_of_paretoDom S P hP hab ⟨0, hM⟩
   refine prefixMaxInv_finish S (P ⟨0, hM⟩) <|
-    fin_foldl_invariant (PrefixMaxInv S (P ⟨0, hM⟩)) _ (fun _ => 0)
+    foldl_invariant (PrefixMaxInv S (P ⟨0, hM⟩)) _ (fun _ => 0)
       (prefixMaxInv_zero S _) fun t rank hinv => ?_
   have hi : P ⟨0, hM⟩ t ∉ rankOrdSuccessors hM P t := by
     rw [mem_rankOrdSuccessors_iff]
@@ -693,7 +685,7 @@ theorem rankIntersect_eq_paretoRank {α : Type*} [PartialOrder α] {N M : ℕ} (
     rankIntersect hM P = paretoRank S :=
   let lastK : Fin M := ⟨M - 1, Nat.sub_lt hM Nat.one_pos⟩
   prefixMaxInv_finish S (P lastK) <|
-    fin_foldl_invariant (PrefixMaxInv S (P lastK)) (rankIntStep hM P) (fun _ => 0)
+    foldl_invariant (PrefixMaxInv S (P lastK)) (rankIntStep hM P) (fun _ => 0)
       (prefixMaxInv_zero S _) fun t _ => rankIntStep_preserves_inv hM S hS P hP t
 
 /-! ### Exact rank-increment accounting and inner-loop iteration bounds -/
@@ -748,7 +740,7 @@ theorem rankOrdTotalUpdates_eq_sum_paretoRank {α : Type*} [PartialOrder α] {N 
     (S : Fin N → Fin M → α) (hS : Function.Injective S)
     (P : Fin M → Equiv.Perm (Fin N)) (hP : IsValidPermMatrix S P) :
     rankOrdTotalUpdates hM P = ∑ j : Fin N, paretoRank S j := by
-  have hinv := fin_foldl_invariant
+  have hinv := foldl_invariant
     (fun k (st : (Fin N → ℕ) × ℕ) =>
       PrefixMaxInv S (P ⟨0, hM⟩) k st.1 ∧ st.2 = ∑ j : Fin N, st.1 j)
     (fun st t =>
@@ -790,7 +782,7 @@ theorem rankOrdTotalUpdates_eq_sum_paretoRank {α : Type*} [PartialOrder α] {N 
 theorem rankOrdTotalUpdates_le_rankOrdTotalIters {N M : ℕ} (hM : 0 < M)
     (P : Fin M → Equiv.Perm (Fin N)) :
     rankOrdTotalUpdates hM P ≤ rankOrdTotalIters hM P := by
-  have hinv := fin_foldl_invariant
+  have hinv := foldl_invariant
     (fun k (st : (Fin N → ℕ) × ℕ) =>
       st.2 ≤ ∑ t ∈ Finset.univ.filter (fun t : Fin N => t.val < k), rankOrdInnerIters hM P t)
     (fun st t =>

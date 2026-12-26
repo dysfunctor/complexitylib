@@ -813,10 +813,10 @@ to `false` if uncomputed. -/
 
 /-- `mkRealSnap` maps the initial ideal state to the initial real snapshot for every `ω`. -/
 theorem mkRealSnap_init (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (ω : Coins n κ c) :
-    mkRealSnap κ c C h₀ (initState n κ c C) { cap := c } ω =
+    mkRealSnap κ c C h₀ (initState n κ c C) { cap := c, canAbort := decide C.Nonempty } ω =
       ⟨{}, (initState n κ c C).mh, (initState n κ c C).hm⟩ := by
   let s0 := initState n κ c C
-  let sF0 : AuthGMWState n := { cap := c }
+  let sF0 : AuthGMWState n := { cap := c, canAbort := decide C.Nonempty }
   refine RealSnap.ext (AuthGMWHybridState.ext (funext fun i => ?_) rfl) ?_ (funext fun e => ?_)
   · dsimp only [mkRealSnap, mkRealParty]
     by_cases hi : i ∈ C

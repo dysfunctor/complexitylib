@@ -994,16 +994,16 @@ theorem seedNode_parent : seedNode.parent = 0 := by decide +kernel
 
 /-- Selected vertical-border orientation in a node's quarter: `false` is west interior,
 `true` is east interior, and `none` means no selected border. -/
-@[expose] def Node.rowInterior (node : Node) (x y : ℕ) : Option Bool :=
+@[expose] def Node.rowInterior (node : Node) (x y : Fin 2) : Option Bool :=
   horizontalInteriorCode <|
     selectedVerticalFor (components node.parent).thick
-      (quadrantAt x y) (node.block.at x y)
+      (quadrantAt x.val y.val) (node.block.at x.val y.val)
 
 /-- Selected horizontal-border orientation in a node's quarter: `false` is south interior,
 `true` is north interior, and `none` means no selected border. -/
-@[expose] def Node.columnInterior (node : Node) (x y : ℕ) : Option Bool :=
+@[expose] def Node.columnInterior (node : Node) (x y : Fin 2) : Option Bool :=
   verticalInteriorCode <|
     selectedHorizontalFor (components node.parent).thick
-      (quadrantAt x y) (node.block.at x y)
+      (quadrantAt x.val y.val) (node.block.at x.val y.val)
 
 end Cslib.WangTile.Robinson.Canonical

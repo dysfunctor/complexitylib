@@ -186,13 +186,22 @@ theorem exists_two_pow_le_density_accepts [Finite α] {x z y₁ y₂ : List α} 
   rwa [hq]
 
 /-- The states reachable from `q` from which an accepting state can be reached. -/
-private def liveFrom (q : σ) : Set σ :=
+@[expose] def liveFrom (q : σ) : Set σ :=
   {r | (∃ y, M.evalFrom q y = r) ∧ ∃ z, M.evalFrom r z ∈ M.accept}
 
-private theorem liveFrom_step_subset (q : σ) (a : α) :
-    liveFrom M (M.step q a) ⊆ liveFrom M q := by
-  rintro r ⟨⟨y, rfl⟩, hz⟩
-  exact ⟨⟨a :: y, rfl⟩, hz⟩
+/-- The states reachable from `M.evalFrom q y` are reachable from `q`. -/
+theorem liveFrom_evalFrom_subset (q : σ) (y : List α) :
+    liveFrom M (M.evalFrom q y) ⊆ liveFrom M q := by
+  rintro r ⟨⟨y', rfl⟩, hz⟩
+  exact ⟨⟨y ++ y', M.evalFrom_of_append _ _ _⟩, hz⟩
+
+/-- Reading `y` from a state `q` with an accepting continuation, to a state from which `q` cannot
+be reached, strictly decreases the number of reachable states with an accepting continuation. -/
+theorem ncard_liveFrom_evalFrom_lt [Finite σ] {q : σ} (hq : ∃ z, M.evalFrom q z ∈ M.accept)
+    {y : List α} (hy : ¬∃ z, M.evalFrom (M.evalFrom q y) z = q) :
+    (liveFrom M (M.evalFrom q y)).ncard < (liveFrom M q).ncard :=
+  Set.ncard_lt_ncard ((Set.ssubset_iff_of_subset (liveFrom_evalFrom_subset M q y)).2
+    ⟨q, ⟨⟨[], rfl⟩, hq⟩, fun h => hy h.1⟩) (Set.toFinite _)
 
 /-- The arithmetic step of the polynomial bound. -/
 private theorem poly_step (c m n : ℕ) :
@@ -257,7 +266,7 @@ private theorem density_acceptsFrom_le [Fintype α] [Finite σ]
         (DFA.eval_append_singleton M x a).symm
       have hterm : ∀ a, density (M.acceptsFrom (M.step q a)) n ≤ (if R a then X else 0) + Y := by
         intro a
-        have hsub := liveFrom_step_subset M q a
+        have hsub : liveFrom M (M.step q a) ⊆ liveFrom M q := liveFrom_evalFrom_subset M q [a]
         by_cases hR : R a
         · simp only [hR, ↓reduceIte]
           rw [hstep]
@@ -267,8 +276,7 @@ private theorem density_acceptsFrom_le [Fintype α] [Finite σ]
           rw [hstep]
           refine ih (x ++ [a]) ?_ n
           have hlt : (liveFrom M (M.step q a)).ncard < (liveFrom M q).ncard :=
-            Set.ncard_lt_ncard ((Set.ssubset_iff_of_subset hsub).2
-              ⟨q, ⟨⟨[], rfl⟩, hco⟩, fun h => hR h.1⟩) (Set.toFinite _)
+            ncard_liveFrom_evalFrom_lt M hco (y := [a]) hR
           rw [← hstep]
           omega
       have hcard : (Finset.univ.filter R).card ≤ 1 := by
@@ -289,7 +297,7 @@ private theorem density_acceptsFrom_le [Fintype α] [Finite σ]
 
 /-- A polynomially bounded density of a DFA language excludes two loops starting with different
 letters at a reachable state from which an accepting state can be reached. -/
-private theorem not_exists_loops_of_polynomiallyBounded [Finite α]
+theorem not_exists_loops_of_polynomiallyBounded [Finite α]
     (h : PolynomiallyBounded (density M.accepts)) :
     ¬∃ (x z y₁ y₂ : List α) (a b : α), a ≠ b ∧ M.evalFrom (M.eval x) z ∈ M.accept ∧
       M.evalFrom (M.eval x) (a :: y₁) = M.eval x ∧ M.evalFrom (M.eval x) (b :: y₂) = M.eval x := by

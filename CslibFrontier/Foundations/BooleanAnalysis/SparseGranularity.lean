@@ -27,7 +27,12 @@ the support while doubling the desired coefficient. For signs the first sum is e
 
 ## References
 
-* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], Exercise 3.32.
+* [P. Gopalan, R. O'Donnell, R. A. Servedio, A. Shpilka and K. Wimmer,
+  *Testing Fourier Dimensionality and Sparsity*][GopalanODonnellServedioShpilkaWimmer2011],
+  §8.1, Theorem 8.1 and the hyperplane restriction argument in its proof. The subsequent
+  Parseval consequence rules out support sizes 2, 3, 5, 6 and 7.
+* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], Exercise 3.32(a)–(c)
+  and the notes on p. 92. Part (c) also asks to exclude support size 9.
 -/
 
 public section

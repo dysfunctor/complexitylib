@@ -251,6 +251,41 @@ private theorem canonicalHonest_not_mem {n : ℕ} (C : Finset (Fin n)) (hC : C �
     canonicalHonest C hC ∉ C :=
   (Finset.mem_sdiff.mp (canonicalHonest_mem_sdiff C hC)).2
 
+/-- Single-coordinate smudging pivot on `piFintype`: shifting coordinate `h` of an i.i.d. uniform
+box draw `e : Fin n → Negacyclic ℤ d` by `-X` (with `|X.coeffs l| ≤ B_X`) yields `CloseTo` distance
+at most `(d * B_X) / (2 * B_sm + 1)` while leaving all other coordinates identical. -/
+theorem piFintype_polyUniformPMF_update_sub_closeTo {d n B_X B_sm : ℕ} (h : Fin n)
+    (X : Negacyclic ℤ d) (hX : ∀ l : Fin d, |X.coeffs l| ≤ (B_X : ℤ)) :
+    CloseTo
+      ((piFintype fun _ : Fin n => polyUniformPMF d B_sm).map fun e =>
+        Function.update e h (e h - X))
+      (piFintype fun _ : Fin n => polyUniformPMF d B_sm)
+      ((((d * B_X : ℕ) : ℝ≥0) / (2 * B_sm + 1 : ℝ≥0) : ℝ≥0)) := by
+  let x₀ : ↥(Finset.univ : Finset (Fin n)) := ⟨h, Finset.mem_univ h⟩
+  let σ : Fin n ≃ ↥(Finset.univ : Finset (Fin n)) := (Equiv.subtypeUnivEquiv Finset.mem_univ).symm
+  have hpi : (piFintype fun _ : Fin n => polyUniformPMF d B_sm) =
+      (piFintype fun _ : ↥(Finset.univ : Finset (Fin n)) => polyUniformPMF d B_sm).map
+        fun f i => f (σ i) := by
+    rw [piFintype_eq_map_piFin _ (Equiv.refl (Fin n)), piFintype_eq_map_piFin _ σ,
+      _root_.PMF.map_comp]
+    rfl
+  rw [hpi, piFintype_finset_eq_bind_erase x₀ (fun _ => polyUniformPMF d B_sm)]
+  simp only [_root_.PMF.map_bind]
+  refine CloseTo.bind_right _ fun e_rem _ => ?_
+  let g : Negacyclic ℤ d → Fin n → Negacyclic ℤ d :=
+    fun z i => combineFinsetElem x₀ z e_rem (σ i)
+  have hupd (z : Negacyclic ℤ d) :
+      Function.update (fun i => combineFinsetElem x₀ z e_rem (σ i)) h
+        (combineFinsetElem x₀ z e_rem (σ h) - X) = g (z - X) := by
+    funext i
+    by_cases hi : i = h
+    · subst hi
+      simp [g, Function.update_self, combineFinsetElem, σ, x₀]
+    · simp [g, combineFinsetElem, σ, x₀, hi]
+  simp only [_root_.PMF.map_comp, Function.comp_def, hupd]
+  simpa only [_root_.PMF.map_comp, Function.comp_def] using
+    (polySmudging_sub_closeTo (B_sm := B_sm) X hX).symm.map g
+
 /-- Combined-smudging pivot lemma: for any proper corrupt coalition `C ≠ Finset.univ` and bounded
 polynomial `e` (`∀ r, |e.coeffs r| ≤ B_e`), pivoting on `canonicalHonest C hC ∉ C` absorbs `e` into
 that honest party's uniform smudging polynomial while keeping `C`'s exposed smudging coins
@@ -264,50 +299,24 @@ theorem polySmudging_sum_sub_closeTo_of_ne_univ {d n B_e B_sm : ℕ}
       ((piFintype fun _ : Fin n => polyUniformPMF d B_sm).map fun e_sm =>
         (-(∑ i : Fin n, e_sm i), fun i : C => e_sm i.val))
       ((((d * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1 : ℝ≥0) : ℝ≥0)) := by
-  let x₀ : ↥(Finset.univ : Finset (Fin n)) := ⟨canonicalHonest C hC, Finset.mem_univ _⟩
-  have hnotC : x₀.val ∉ C := canonicalHonest_not_mem C hC
-  let σ : Fin n ≃ ↥(Finset.univ : Finset (Fin n)) := (Equiv.subtypeUnivEquiv Finset.mem_univ).symm
-  have hpi : (piFintype fun _ : Fin n => polyUniformPMF d B_sm) =
-      (piFintype fun _ : ↥(Finset.univ : Finset (Fin n)) => polyUniformPMF d B_sm).map
-        fun f i => f (σ i) := by
-    rw [piFintype_eq_map_piFin _ (Equiv.refl (Fin n)), piFintype_eq_map_piFin _ σ,
-      _root_.PMF.map_comp]
-    rfl
-  have hsum_comb z (e_rem : ↥((Finset.univ : Finset (Fin n)).erase x₀.val) → Negacyclic ℤ d) :
-      ∑ i : Fin n, combineFinsetElem x₀ z e_rem (σ i) =
-        z + ∑ j : ↥((Finset.univ : Finset (Fin n)).erase x₀.val), e_rem j := by
-    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ x₀.val),
-      ← Finset.sum_coe_sort ((Finset.univ : Finset (Fin n)).erase x₀.val)]
-    refine congrArg₂ (· + ·) (by simp [combineFinsetElem, σ]) (Finset.sum_congr rfl fun j _ => ?_)
-    exact dite_eq_right fun h => (Finset.mem_erase.mp j.property).1 (congrArg Subtype.val h)
-  have hcoins z (e_rem : ↥((Finset.univ : Finset (Fin n)).erase x₀.val) → Negacyclic ℤ d) (i : C) :
-      combineFinsetElem x₀ z e_rem (σ i.val) =
-        e_rem ⟨i.val, Finset.mem_erase.mpr
-          ⟨fun h => hnotC (h ▸ i.property), Finset.mem_univ _⟩⟩ :=
-    dite_eq_right fun h => hnotC (congrArg Subtype.val h ▸ i.property)
-  rw [hpi, piFintype_finset_eq_bind_erase x₀ (fun _ => polyUniformPMF d B_sm)]
-  simp only [_root_.PMF.map_bind]
-  refine CloseTo.bind_right _ fun e_rem _ => ?_
-  let c : (i : C) → Negacyclic ℤ d := fun i =>
-    e_rem ⟨i.val, Finset.mem_erase.mpr ⟨fun h => hnotC (h ▸ i.property), Finset.mem_univ _⟩⟩
-  let g : Negacyclic ℤ d → Negacyclic ℤ d × ((i : C) → Negacyclic ℤ d) := fun x =>
-    (-(∑ j : ↥((Finset.univ : Finset (Fin n)).erase x₀.val), e_rem j) - x, c)
-  have hL : ∀ z, (e - ∑ i : Fin n, combineFinsetElem x₀ z e_rem (σ i),
-      fun i : C => combineFinsetElem x₀ z e_rem (σ i.val)) = g (z - e) := fun z =>
-    Prod.ext (by
-      rw [hsum_comb]
-      dsimp only [g]
-      abel) (funext (hcoins z e_rem))
-  have hR : ∀ z, (-(∑ i : Fin n, combineFinsetElem x₀ z e_rem (σ i)),
-      fun i : C => combineFinsetElem x₀ z e_rem (σ i.val)) = g z := fun z =>
-    Prod.ext (by
-      rw [hsum_comb]
-      exact neg_add_rev _ _ |>.trans (sub_eq_add_neg _ _).symm) (funext (hcoins z e_rem))
-  simp only [_root_.PMF.map_comp, Function.comp_def, hL, hR]
-  rw [show ((polyUniformPMF d B_sm).map fun z => g (z - e)) =
-    ((polyUniformPMF d B_sm).map (· - e)).map g from
-      (_root_.PMF.map_comp (· - e) (polyUniformPMF d B_sm) g).symm]
-  exact (polySmudging_sub_closeTo (B_sm := B_sm) e he).symm.map g
+  let h := canonicalHonest C hC
+  have hnotC : h ∉ C := canonicalHonest_not_mem C hC
+  let F : (Fin n → Negacyclic ℤ d) → Negacyclic ℤ d × ((i : C) → Negacyclic ℤ d) :=
+    fun e_sm => (-(∑ i : Fin n, e_sm i), fun i : C => e_sm i.val)
+  have hcomp : (fun e_sm : Fin n → Negacyclic ℤ d =>
+      (e - ∑ i : Fin n, e_sm i, fun i : C => e_sm i.val)) =
+      fun e_sm => F (Function.update e_sm h (e_sm h - e)) := by
+    funext e_sm
+    refine Prod.ext ?_ (funext fun i => ?_)
+    · dsimp only [F]
+      rw [Finset.sum_update_of_mem (Finset.mem_univ h), Finset.sdiff_singleton_eq_erase,
+        ← Finset.add_sum_erase Finset.univ e_sm (Finset.mem_univ h)]
+      abel
+    · exact (Function.update_of_ne (show i.val ≠ h from fun heq => hnotC (heq ▸ i.property))
+        _ _).symm
+  rw [hcomp]
+  simpa only [_root_.PMF.map_comp, Function.comp_def] using
+    (piFintype_polyUniformPMF_update_sub_closeTo h e he).map F
 
 /-- Real 1-round threshold partial-decryption transcript under uniform additive `n`-of-`n` secret
 sharing: adversary sees corrupt shares `(s_i)_{i ∈ C}` and honest partial decryptions

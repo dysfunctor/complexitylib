@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.Cost
+public import CslibFrontier.Computability.DecisionTree.Prune
 
 /-!
 # The dual of a decision tree
@@ -23,6 +23,7 @@ upper bounds for an OR-rooted formula transfer to the AND-rooted one.
 
 ## Main definitions
 
+* `Cslib.DecisionTree.mapDual`: swap children and relabel leaves, preserving depth and size.
 * `Cslib.DecisionTree.dual`: swap the children of every node and negate every leaf.
 
 ## Main results
@@ -37,10 +38,43 @@ namespace Cslib.DecisionTree
 
 variable {ι : Type*}
 
+variable {β γ : Type*}
+
+/-- Swap the two children at each node and apply `g` at the leaves. For real-valued trees
+`g = Neg.neg` gives the dual in [O'Donnell, Exercise 3.19][ODonnell2014]. -/
+@[expose] def mapDual (g : β → γ) : DecisionTree ι β → DecisionTree ι γ
+  | leaf b => leaf (g b)
+  | node i l r => node i (r.mapDual g) (l.mapDual g)
+
+@[simp] theorem eval_mapDual (g : β → γ) (t : DecisionTree ι β) (x : ι → Bool) :
+    (t.mapDual g).eval x = g (t.eval fun i => !x i) := by
+  induction t with
+  | leaf => rfl
+  | node i l r ihl ihr =>
+    simp only [mapDual, eval_node, ihl, ihr]
+    cases x i <;> rfl
+
+@[simp] theorem depth_mapDual (g : β → γ) (t : DecisionTree ι β) :
+    (t.mapDual g).depth = t.depth := by
+  induction t with
+  | leaf => rfl
+  | node i l r ihl ihr => simp [mapDual, ihl, ihr, max_comm]
+
+@[simp] theorem leafCount_mapDual (g : β → γ) (t : DecisionTree ι β) :
+    (t.mapDual g).leafCount = t.leafCount := by
+  induction t with
+  | leaf => rfl
+  | node i l r ihl ihr => simp [mapDual, leafCount, ihl, ihr, add_comm]
+
+/-- Complementing the input and mapping the output preserves nonrepetition. -/
+theorem QueriesDistinctFrom.mapDual [DecidableEq ι] {A : Finset ι} {t : DecisionTree ι β}
+    (h : t.QueriesDistinctFrom A) (g : β → γ) : (t.mapDual g).QueriesDistinctFrom A := by
+  induction t generalizing A with
+  | leaf => trivial
+  | node i l r ihl ihr => exact ⟨h.1, ihr h.2.2, ihl h.2.1⟩
+
 /-- The dual of a decision tree: swap the two children of every node and negate every leaf. -/
-@[expose] def dual : DecisionTree ι Bool → DecisionTree ι Bool
-  | leaf b => leaf !b
-  | node i t₀ t₁ => node i t₁.dual t₀.dual
+@[expose] def dual : DecisionTree ι Bool → DecisionTree ι Bool := mapDual (!·)
 
 @[simp] theorem dual_leaf (b : Bool) : (leaf b : DecisionTree ι Bool).dual = leaf !b :=
   rfl
@@ -56,17 +90,14 @@ variable {ι : Type*}
 
 /-- On `x`, the dual tree outputs the negation of the original tree's output on `¬ x`. -/
 @[simp] theorem eval_dual (t : DecisionTree ι Bool) (x : ι → Bool) :
-    t.dual.eval x = !t.eval fun i => !x i := by
-  induction t with
-  | leaf b => rfl
-  | node i t₀ t₁ ih₀ ih₁ =>
-    simp only [dual_node, eval_node, ih₀, ih₁]
-    cases x i <;> rfl
+    t.dual.eval x = !t.eval fun i => !x i :=
+  eval_mapDual (!·) t x
 
-@[simp] theorem depth_dual (t : DecisionTree ι Bool) : t.dual.depth = t.depth := by
-  induction t with
-  | leaf b => rfl
-  | node i t₀ t₁ ih₀ ih₁ => simp [ih₀, ih₁, max_comm]
+@[simp] theorem depth_dual (t : DecisionTree ι Bool) : t.dual.depth = t.depth :=
+  depth_mapDual (!·) t
+
+@[simp] theorem leafCount_dual (t : DecisionTree ι Bool) : t.dual.leafCount = t.leafCount :=
+  leafCount_mapDual (!·) t
 
 /-- On `x`, the dual tree pays the original tree's query costs on `¬ x`. -/
 @[simp] theorem weightedCost_dual (t : DecisionTree ι Bool) (w : ι → ℕ) (x : ι → Bool) :

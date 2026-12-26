@@ -105,32 +105,25 @@ private theorem staticIndCpa_example (P : PairingGroupFamily) (setup : ℕ → P
 
 /-! ### Nonvacuity witness: `DecisionBDHEHard` fails under constant setup -/
 
-private def bdheIdentityTest (P : PairingGroupFamily) : BDHEAdversary P :=
-  fun _ inp => return decide (inp.candWord = P.GT.encode inp.desc (0 : P.GT.Carrier inp.desc))
-
-private theorem isPPT_bdheIdentityTest (P : PairingGroupFamily) :
-    (bdheIdentityTest P).IsPPT := by
-  realize_ppt [BDHEAdversary.IsPPT, bdheIdentityTest]
-
 private theorem bdheReal_identityTest_true (P : PairingGroupFamily) (d : P.G₀.Desc) (n : ℕ) :
     Game.succProbability (bdheRealGame P (fun _ => 1) (fun _ => PMF.pure d)
-      (bdheIdentityTest P) n) =
+      (bdheZeroDistinguisher P) n) =
       (2 * (P.G₀.order d : ℝ≥0) - 1) / (P.G₀.order d : ℝ≥0) ^ 2 := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   have hinj : Function.Injective
       (fun z : ZMod (P.G₀.order d) => P.GT.encode d (z • P.GT.generator d)) :=
     (P.GT.encode_injective d).comp (P.GT.toFamily.smul_generator_injective d)
   have htest (α t : ZMod (P.G₀.order d)) :
-      decide (P.GT.encode d (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) 1 α t) =
+      (P.GT.encode d (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) 1 α t) ==
         P.GT.encode d (0 : P.GT.Carrier d)) = decide (t = 0 ∨ α = 0) := by
     have hs : sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) 1 α t =
         (t * α ^ 2) • P.GT.generator d := by
       simp [sessionKey, P.pair_generator]
     have hzero : (0 : P.GT.Carrier d) = (0 : ZMod (P.G₀.order d)) • P.GT.generator d :=
       (zero_smul _ _).symm
-    simp only [hs, hzero, hinj.eq_iff, mul_eq_zero, sq_eq_zero_iff]
+    simp only [Bool.beq_eq_decide_eq, hs, hzero, hinj.eq_iff, mul_eq_zero, sq_eq_zero_iff]
   rw [Game.succProbability]
-  dsimp only [bdheRealGame, bdheIdentityTest, Bind.bind]
+  dsimp only [bdheRealGame, bdheZeroDistinguisher, Bind.bind]
   rw [PMF.pure_bind]
   simp only [ProbComp.eval_pure]
   simp_rw [htest, or_comm]
@@ -140,19 +133,19 @@ private theorem bdheReal_identityTest_true (P : PairingGroupFamily) (d : P.G₀.
 
 private theorem bdheRandom_identityTest_true (P : PairingGroupFamily) (d : P.G₀.Desc) (n : ℕ) :
     Game.succProbability (bdheRandomGame P (fun _ => 1) (fun _ => PMF.pure d)
-      (bdheIdentityTest P) n) = (P.G₀.order d : ℝ≥0)⁻¹ := by
+      (bdheZeroDistinguisher P) n) = (P.G₀.order d : ℝ≥0)⁻¹ := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   have hinj : Function.Injective
       (fun z : ZMod (P.G₀.order d) => P.GT.encode d (z • P.GT.generator d)) :=
     (P.GT.encode_injective d).comp (P.GT.toFamily.smul_generator_injective d)
   have htest (z : ZMod (P.G₀.order d)) :
-      decide (P.GT.encode d (z • P.GT.generator d) = P.GT.encode d (0 : P.GT.Carrier d)) =
+      (P.GT.encode d (z • P.GT.generator d) == P.GT.encode d (0 : P.GT.Carrier d)) =
         decide (0 = z) := by
     have hzero : (0 : P.GT.Carrier d) = (0 : ZMod (P.G₀.order d)) • P.GT.generator d :=
       (zero_smul _ _).symm
-    simp only [hzero, hinj.eq_iff, eq_comm]
+    simp only [Bool.beq_eq_decide_eq, hzero, hinj.eq_iff, eq_comm]
   rw [Game.succProbability]
-  dsimp only [bdheRandomGame, bdheIdentityTest, Bind.bind]
+  dsimp only [bdheRandomGame, bdheZeroDistinguisher, Bind.bind]
   rw [PMF.pure_bind]
   simp only [ProbComp.eval_pure]
   simp_rw [htest]
@@ -167,8 +160,8 @@ private theorem bdheRandom_identityTest_true (P : PairingGroupFamily) (d : P.G�
 
 private theorem advantage_bdheIdentityTest_const (P : PairingGroupFamily) (d : P.G₀.Desc)
     (n : ℕ) :
-    Game.advantage (bdheRealGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheIdentityTest P) n)
-      (bdheRandomGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheIdentityTest P) n) =
+    Game.advantage (bdheRealGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheZeroDistinguisher P) n)
+      (bdheRandomGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheZeroDistinguisher P) n) =
       (((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2) := by
   have hq2 : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
   apply NNReal.eq
@@ -193,10 +186,10 @@ private theorem not_decisionBDHEHard_const (P : PairingGroupFamily) (d : P.G₀.
   intro hbdhe
   have hq2 : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
   have hnegl := hbdhe (fun _ => 1) (by fun_prop) (fun _ => le_rfl)
-    (bdheIdentityTest P) (isPPT_bdheIdentityTest P)
+    (bdheZeroDistinguisher P) (isPPT_bdheZeroDistinguisher P)
   have hconst : ∀ n, Game.advantage (bdheRealGame P (fun _ => 1) (fun _ => PMF.pure d)
-        (bdheIdentityTest P) n)
-      (bdheRandomGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheIdentityTest P) n) =
+        (bdheZeroDistinguisher P) n)
+      (bdheRandomGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheZeroDistinguisher P) n) =
       (((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2) :=
     advantage_bdheIdentityTest_const P d
   simp_rw [hconst] at hnegl
@@ -209,9 +202,9 @@ private theorem not_decisionBDHEHard_const (P : PairingGroupFamily) (d : P.G₀.
 example :
     Game.advantage
         (bdheRealGame primePairing (fun _ => 1) (fun _ => PMF.pure d7)
-          (bdheIdentityTest primePairing) 0)
+          (bdheZeroDistinguisher primePairing) 0)
         (bdheRandomGame primePairing (fun _ => 1) (fun _ => PMF.pure d7)
-          (bdheIdentityTest primePairing) 0) = (6 / 49 : ℝ≥0) ∧
+          (bdheZeroDistinguisher primePairing) 0) = (6 / 49 : ℝ≥0) ∧
       (0 : ℝ≥0) < 6 / 49 ∧ (6 / 49 : ℝ≥0) < 1 := by
   rw [advantage_bdheIdentityTest_const primePairing d7 0]
   have hord : primePairing.G₀.order d7 = 7 := rfl

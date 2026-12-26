@@ -78,6 +78,7 @@ private structure AuthGMWIdealWordState (n : ℕ) : Type where
   openVote : List (ℕ × Fin n × Fin n) := []
   opened : List (ℕ × Fin n) := []
   aborted : Bool := false
+  canAbort : Bool := false
   deriving DecidableEq, Repr
 
 private dec_structure encAuthGMWIdealWordState authGMWIdealWordStateDecoder (m : ℕ) :
@@ -90,7 +91,8 @@ private dec_structure encAuthGMWIdealWordState authGMWIdealWordStateDecoder (m :
   openVote : (Decoder.list
     (Decoder.nat.pair ((WordPort.finDecoder (m + 1)).pair (WordPort.finDecoder (m + 1))))),
   opened : (Decoder.list (Decoder.nat.pair (WordPort.finDecoder (m + 1)))),
-  aborted : Decoder.bool
+  aborted : Decoder.bool,
+  canAbort : Decoder.bool
 
 namespace AuthGMWIdealWordState
 
@@ -102,6 +104,7 @@ private def toState {n : ℕ} (s : AuthGMWIdealWordState n) : AuthGMWState n whe
   openVote w r j := s.openVote.contains (w, r, j)
   opened w r := s.opened.contains (w, r)
   aborted := s.aborted
+  canAbort := s.canAbort
 
 private def evalWireOp {n : ℕ} (s : AuthGMWIdealWordState n) (w : ℕ) :
     AuthGMWWireOp n → Option Bool
@@ -172,7 +175,7 @@ private def stepBackdoor {n : ℕ} (q : AuthGMWBackQ n) (s : AuthGMWIdealWordSta
     if decide (w < s.cap) && !s.aborted && (s.wires.lookup w).isSome && s.allOpenVoted w r then
       (.ack, { s with opened := (w, r) :: s.opened })
     else (.ack, s)
-  | .abort => (.ack, { s with aborted := true })
+  | .abort => if s.canAbort then (.ack, { s with aborted := true }) else (.ack, s)
 
 /-! ### Exact simulation of `fAuthGMW` -/
 
@@ -233,7 +236,9 @@ private theorem stepBackdoor_toState {n : ℕ} (q : AuthGMWBackQ n) (s : AuthGMW
       congr 1
       funext w' r'
       by_cases h : w' = w ∧ r' = r <;> simp_all)
-  | abort => rfl
+  | abort =>
+    dsimp only [stepBackdoor, AuthGMWState.onBackdoor, toState]
+    split_ifs <;> rfl
 
 end AuthGMWIdealWordState
 
@@ -241,7 +246,7 @@ end AuthGMWIdealWordState
 def fAuthGMWWord (n : ℕ) (cap : ℕ → ℕ) :
     IdealFunctionality n (AuthGMWInput n) AuthGMWOutput (AuthGMWBackQ n) (AuthGMWBackR n) where
   State := AuthGMWIdealWordState n
-  init κ _ := pure { cap := cap κ }
+  init κ C := pure { cap := cap κ, canAbort := decide C.Nonempty }
   onInput i x s := pure (s.stepInput i x)
   onBackdoor q s := pure (s.stepBackdoor q)
 
@@ -452,7 +457,7 @@ private def idealBackStep {n : ℕ} (s : AuthGMWIdealWordState n) (q : AuthGMWBa
     (.inl (), if decide (w < s.cap) && !s.aborted && (s.wires.lookup w).isSome &&
         s.allOpenVoted w r then
       { s with opened := (w, r) :: s.opened } else s)
-  | .abort => (.inl (), { s with aborted := true })
+  | .abort => (.inl (), if s.canAbort then { s with aborted := true } else s)
 
 private theorem computable_ideal_stepBackdoor (m : ℕ) :
     ComputableInPolyTime
@@ -487,7 +492,8 @@ private theorem length_encIdeal {m : ℕ} (s : AuthGMWIdealWordState (m + 1)) :
       2 * (encList (encProd encNat (encProd (encFinEnum (Fin (m + 1)))
         (encFinEnum (Fin (m + 1))))) s.openVote).length +
       2 * (encList (encProd encNat (encFinEnum (Fin (m + 1)))) s.opened).length +
-      (encBool s.aborted).length + 6 := by
+      2 * (encBool s.aborted).length +
+      (encBool s.canAbort).length + 7 := by
   enc_len [encAuthGMWIdealWordState_apply, encAuthGMWIdealWordStateFields]
 
 private theorem length_ideal_stepInput_le {m : ℕ} (q : Fin (m + 1) × AuthGMWInput (m + 1))
@@ -546,7 +552,9 @@ private theorem length_ideal_stepBackdoor_le {m : ℕ} (q : AuthGMWBackQ (m + 1)
       (rw [length_encIdeal, length_encIdeal]; dsimp only; enc_len [encList_cons])
   | abort =>
     dsimp only [AuthGMWIdealWordState.stepBackdoor]
-    rw [length_encIdeal, length_encIdeal]; dsimp only; enc_len
+    split_ifs <;> first
+      | (dsimp only; omega)
+      | (rw [length_encIdeal, length_encIdeal]; dsimp only; enc_len)
 
 /-- In the word-port UC model over `(authGMWPartyPort n, authGMWBackPort n)`, `fAuthGMWWord n cap`
 is uniform strict PPT for every fixed `n ≥ 1` whenever `cap` is computable in polynomial time from
@@ -560,11 +568,16 @@ theorem fAuthGMWWord_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     let dec := authGMWIdealWordStateDecoder m
     refine ⟨{
       stateCodec := WordCodec.ofDecoder dec
-      init := (isPPTOn_iff_encoded.mp (by realize_ppt : ComputableInPolyTime
-        (fun p : ℕ × Finset (Fin (m + 1)) => ({ cap := cap p.1 } : AuthGMWIdealWordState (m + 1)))
-        (encProd encUnary (encFinite (Finset (Fin (m + 1)))))
-        (encAuthGMWIdealWordState m)).isPPTOn).congr fun _ => by
-        dsimp only [fAuthGMWWord]; simp only [map_pure]; rfl
+      init :=
+        have _ : ComputableInPolyTime
+            (fun C : Finset (Fin (m + 1)) => decide C.Nonempty)
+            (encFinite (Finset (Fin (m + 1)))) encBool := .of_finite _
+        (isPPTOn_iff_encoded.mp (by realize_ppt : ComputableInPolyTime
+          (fun p : ℕ × Finset (Fin (m + 1)) =>
+            ({ cap := cap p.1, canAbort := decide p.2.Nonempty } : AuthGMWIdealWordState (m + 1)))
+          (encProd encUnary (encFinite (Finset (Fin (m + 1)))))
+          (encAuthGMWIdealWordState m)).isPPTOn).congr fun _ => by
+          dsimp only [fAuthGMWWord]; simp only [map_pure]; rfl
       onInput := IdealFunctionality.wordStep_isPPTOn dec _ _ (fun _ _ => rfl)
         (computable_ideal_stepInput m)
       onBackdoor := IdealFunctionality.wordStep_isPPTOn dec _ _ (fun _ _ => rfl)
@@ -619,9 +632,11 @@ private example {AdvQ AdvR : Type}
 
 /- Three-party word-state trace at capacity `2`: all parties vote for party `1`'s input `true` on
 wire `0` (while out-of-bounds wire `2` is ignored), deliver wire `0`, unanimously open it to party
-`2`, and abort; party `2`'s opening persists while party `0` observes `aborted`. -/
+`2`, and invoke `.abort`. When `canAbort = true` (`C.Nonempty`), party `2`'s opening persists while
+party `0` observes `some .aborted`; when `canAbort = false` (`C = ∅`), `.abort` is a no-op leaving
+`aborted = false` and party `0`'s `queryOpen 0` at `none`. -/
 private example :
-    let s0 : AuthGMWIdealWordState 3 := { cap := 2 }
+    let s0 : AuthGMWIdealWordState 3 := { cap := 2, canAbort := true }
     let s1 := (s0.stepInput 0 (.commitInput 0 1 false)).2
     let s2 := (s1.stepInput 1 (.commitInput 0 1 true)).2
     let s3 := (s2.stepInput 2 (.commitInput 0 1 false)).2
@@ -632,11 +647,15 @@ private example :
     let s8 := (s7.stepInput 2 (.openTo 0 2)).2
     let s9 := (s8.stepBackdoor (.deliverOpen 0 2)).2
     let s10 := (s9.stepBackdoor .abort).2
+    let s9NoAbort : AuthGMWIdealWordState 3 := { s9 with canAbort := false }
+    let s10NoAbort := (s9NoAbort.stepBackdoor .abort).2
     s4.wireCmd.lookup (2, 0) = none ∧
       (s9.stepInput 2 (.queryOpen 0)).1 = some (.opened true) ∧
       (s9.stepInput 0 (.queryOpen 0)).1 = none ∧
       (s10.stepInput 2 (.queryOpen 0)).1 = some (.opened true) ∧
-      (s10.stepInput 0 (.queryOpen 0)).1 = some .aborted := by
+      (s10.stepInput 0 (.queryOpen 0)).1 = some .aborted ∧
+      s10NoAbort.aborted = false ∧
+      (s10NoAbort.stepInput 0 (.queryOpen 0)).1 = none := by
   decide
 
 end Cslib.Crypto.Protocols.UC

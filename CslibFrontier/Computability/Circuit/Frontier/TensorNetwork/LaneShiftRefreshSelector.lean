@@ -35,22 +35,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
 
 open Recipe PortRefresh RotationMap SixPartyLayout
 
-private theorem template_eq {K D : Type} {n : ℕ} {G : RotationMap (Fin n) D}
-    {w w' : RefreshTie (Fin n) → ℕ} {u u' : Fin n × D → ℕ}
-    {T : G.PortTemplate w u K} {T' : G.PortTemplate w' u' K}
-    (hw : w' = w) (hu : u' = u) (ht : HEq T' T) (v : Fin n)
-    {m tc b : ℕ} (inc : Fin m ≃ G.PortArcs v)
-    (ties : Fin tc ≃ RefreshTable.TieEnd v) (dirs : D ≃ Fin b)
-    (number : K → ℕ) :
-    T'.base = T.base ∧ ∀ (supply : List (List Src)) (chunks : ℕ → List Src),
-    SelectorMap.tabulatedPort T' v (fun x => number (T'.parameters.scalar x)) inc ties dirs
-      supply (List.ofFn fun i : Fin T'.copies => chunks i) =
-    SelectorMap.tabulatedPort T v (fun x => number (T.parameters.scalar x)) inc ties dirs
-      supply (List.ofFn fun i : Fin T.copies => chunks i) := by
-  subst w' u'
-  rw [eq_of_heq ht]
-  exact ⟨rfl, fun _ _ => rfl⟩
-
 variable {K D : Type} {n p r d₀ pad : ℕ}
   (L : Level n (2 ^ p) (p + r)) {N N' : L.Network K}
   (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)
@@ -91,7 +75,8 @@ theorem refreshFields_selector_shift (number : K → ℕ)
         (fun x => number ((T).parameters.scalar x)) := by
   have hw : (plan L N').blockWidth (here').1 = (plan L N).blockWidth (here).1 :=
     blockWidth_shift_of_region L t (here).1 region
-  obtain ⟨bases, table⟩ := template_eq hw internal template _ inc ties dirs number
+  obtain ⟨bases, table⟩ :=
+    SelectorMap.base_eq_and_tabulatedPort_eq_of_heq hw internal template _ inc ties dirs number
   obtain ⟨fields, demands⟩ := refreshFields_demand_shift L ports hn nl slots v t
     (term := term) (term' := term') order ties region internal (fun q => congrFun bases _)
   refine ⟨fields, ?_⟩

@@ -468,14 +468,6 @@ private theorem toHybridState_cons_ver {n : ℕ} (st : MultiHComHybridWordState 
   MultiHComHybridState.ext rfl
     (MultiHComPubState.ext rfl rfl rfl (contains_cons_eq_functionUpdate vk st.pub.pubVer))
 
-private theorem map_ite_eq {m : Type → Type} [Functor m] {α β : Type} (f : α → β)
-    {c : Prop} {d₁ d₂ : Decidable c} {t e : m α} {t' e' : m β}
-    (ht : f <$> t = t') (he : f <$> e = e') :
-    f <$> @ite _ c d₁ t e = @ite _ c d₂ t' e' := by
-  by_cases h : c
-  · rw [ite_eq_left h, ite_eq_left h, ht]
-  · rw [ite_eq_right h, ite_eq_right h, he]
-
 private theorem pure_ack_upd_congr {n : ℕ} (s : MultiHComHybridState n) (i : Fin n)
     {p₁ p₂ : MultiHComPartyState n} (h : p₁ = p₂) :
     (pure (MultiHComNetR.ack, s.updParty i p₁) : ProbOracleComp (MultiHComSubSpec n) _) =
@@ -515,7 +507,7 @@ private theorem map_netCommitData {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (s
         MultiHComProtocolWord.netCommitData κ c C sender id st =
       multiHComNetHandle κ c C (.commitData sender id) st.toHybridState := by
   dsimp only [MultiHComProtocolWord.netCommitData, multiHComNetHandle]
-  refine map_ite_eq _ ?_ (map_pure _ _)
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
   change _ <$> (match (st.party sender).localBit.lookup id with | some b => _ | none => _) =
     match (st.party sender).localBit.lookup id with | some b => _ | none => _
   cases (st.party sender).localBit.lookup id with
@@ -533,7 +525,7 @@ private theorem map_netCommitMask {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (c
         MultiHComProtocolWord.netCommitMask κ c C ck st =
       multiHComNetHandle κ c C (.commitMask ck) st.toHybridState := by
   dsimp only [MultiHComProtocolWord.netCommitMask, multiHComNetHandle]
-  refine map_ite_eq _ ?_ (map_pure _ _)
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
   simp only [map_bind, map_pure, Prod.map_apply, id_eq, toHybridState_updParty,
     toPartyState_cons_mask]
   rfl
@@ -546,11 +538,12 @@ private theorem map_netAckMask {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (vk :
   dsimp only [MultiHComProtocolWord.netAckMask, multiHComNetHandle]
   by_cases hne : vk.verifier ≠ vk.check.sender
   · simp only [dite_eq_left hne]
-    refine map_ite_eq _ (map_ite_eq _ ?_ ?_) (map_pure _ _)
+    refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl
+      ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ ?_)) (map_pure _ _))
     · simp only [map_pure, Prod.map_apply, id_eq, toHybridState_cons_ackMask]
     · simp only [map_bind]
       refine congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun _ =>
-        map_ite_eq _ ?_ (map_pure _ _)))
+        (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
       simp only [map_pure, Prod.map_apply, id_eq, toHybridState_cons_ackMask]
   · simp only [dite_eq_right hne, map_pure, Prod.map_apply, id_eq]
 
@@ -560,7 +553,8 @@ private theorem map_netSampleChallenge {n : ℕ} (κ c : ℕ) (C : Finset (Fin n
         MultiHComProtocolWord.netSampleChallenge κ c C ck cCorrupt st =
       multiHComNetHandle κ c C (.sampleChallenge ck cCorrupt) st.toHybridState := by
   dsimp only [MultiHComProtocolWord.netSampleChallenge, multiHComNetHandle]
-  refine map_ite_eq _ (map_ite_eq _ ?_ ?_) (map_pure _ _)
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl
+    ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ ?_)) (map_pure _ _))
   · simp only [map_pure, Prod.map_apply, id_eq, toHybridState_cons_challenge]
   · simp only [map_bind, map_pure, Prod.map_apply, id_eq, toHybridState_cons_challenge]
 
@@ -570,13 +564,14 @@ private theorem map_netRespondCheck {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) 
         MultiHComProtocolWord.netRespondCheck κ c C ck zCorrupt st =
       multiHComNetHandle κ c C (.respondCheck ck zCorrupt) st.toHybridState := by
   dsimp only [MultiHComProtocolWord.netRespondCheck, multiHComNetHandle]
-  refine map_ite_eq _ ?_ (map_pure _ _)
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
   change _ <$> (match st.pub.challenge.lookup ck with | some ch => _ | none => _) =
     match st.pub.challenge.lookup ck with | some ch => _ | none => _
   cases st.pub.challenge.lookup ck with
   | none => exact map_pure _ _
   | some _ =>
-    refine map_ite_eq _ ?_ (map_ite_eq _ ?_ (map_pure _ _))
+    refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_
+      ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
     · simp only [map_pure, Prod.map_apply, id_eq, toHybridState_cons_response]
     · simp only [map_bind, map_pure, Prod.map_apply, id_eq, toHybridState_cons_response]
       rfl
@@ -589,16 +584,18 @@ private theorem map_netVerifyCheck {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (
   dsimp only [MultiHComProtocolWord.netVerifyCheck, multiHComNetHandle]
   by_cases hne : vk.verifier ≠ vk.check.sender
   · simp only [dite_eq_left hne]
-    refine map_ite_eq _ ?_ (map_pure _ _)
+    refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
     change _ <$> (match st.pub.challenge.lookup vk.check, st.pub.response.lookup vk.check with
         | some ch, some z => _ | _, _ => _) =
       match st.pub.challenge.lookup vk.check, st.pub.response.lookup vk.check with
         | some ch, some z => _ | _, _ => _
     cases st.pub.challenge.lookup vk.check <;> cases st.pub.response.lookup vk.check <;> dsimp only
     any_goals exact map_pure _ _
-    refine map_ite_eq _ (by simp only [map_pure, Prod.map_apply, id_eq, toHybridState_cons_ver]) ?_
+    refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl
+      (by simp only [map_pure, Prod.map_apply, id_eq, toHybridState_cons_ver]) ?_)
     simp only [map_bind]
-    refine congrArg (_ >>= ·) (funext fun _ => map_ite_eq _ ?_ (map_pure _ _))
+    refine congrArg (_ >>= ·) (funext fun _ =>
+      (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _)))
     simp only [map_pure, Prod.map_apply, id_eq, toHybridState_cons_ver]
   · simp only [dite_eq_right hne, map_pure, Prod.map_apply, id_eq]
 
@@ -608,7 +605,7 @@ private theorem map_netDeliverCommit {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
         MultiHComProtocolWord.netDeliverCommit κ c C r sender id st =
       multiHComNetHandle κ c C (.deliverCommit r sender id) st.toHybridState := by
   dsimp only [MultiHComProtocolWord.netDeliverCommit, multiHComNetHandle]
-  refine map_ite_eq _ ?_ (map_pure _ _)
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
   simp only [map_pure, Prod.map_apply, id_eq, toHybridState_updParty]
   exact pure_ack_upd_congr _ _ (MultiHComPartyState.ext rfl rfl rfl rfl rfl rfl
     (contains_cons_eq_functionUpdate (sender, id) (st.party r).comDelivered) rfl rfl)
@@ -619,7 +616,7 @@ private theorem map_netExecOpen {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (sen
         MultiHComProtocolWord.netExecOpen κ C sender ids st =
       multiHComNetHandle κ c C (.execOpen sender ids) st.toHybridState := by
   dsimp only [MultiHComProtocolWord.netExecOpen, multiHComNetHandle]
-  refine map_ite_eq _ ?_ (map_pure _ _)
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
   simp only [map_bind, map_pure, Prod.map_apply, id_eq, toHybridState_updParty]
   exact congrArg (_ >>= ·) (funext fun _ => pure_ack_upd_congr _ _
     (MultiHComPartyState.ext rfl rfl rfl rfl rfl
@@ -633,7 +630,7 @@ private theorem map_netDeliverOpen {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (
   dsimp only [MultiHComProtocolWord.netDeliverOpen, multiHComNetHandle]
   by_cases hne : r ≠ sender
   · simp only [dite_eq_left hne]
-    refine map_ite_eq _ ?_ (map_pure _ _)
+    refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
     simp only [map_bind]
     refine congrArg (_ >>= ·) (funext fun res => ?_)
     cases extractPairOpened (ids.map (multiHComDataSlot n κ)) res with

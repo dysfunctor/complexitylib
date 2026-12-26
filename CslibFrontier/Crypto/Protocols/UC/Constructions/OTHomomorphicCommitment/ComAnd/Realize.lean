@@ -58,10 +58,12 @@ interactive Turing machine UC [Canetti2020] is claimed):
   `PolynomiallyBounded cap`). The asymptotic theorems (`comAndDummyWitness`, `comAndWitness`,
   `comAnd_emulatesOn_admissible`, `comAnd_emulatesOn_fHComAndWord_admissible`) additionally require
   `PolynomiallyBounded cap` so that `(cap κ : ℝ≥0) * 2⁻¹ ^ κ` is negligible.
-* This module does not certify `Protocol.IsPPT` for `comAndProtocol cap` itself (whose state
-  `ComAndHybridState × HCom2State` stores uncountable `ℕ`-indexed functions; a separate word-state
-  `comAndHybrid` counterpart and `Computational.Realizes` packaging remain subsequent work under
-  #1212). `fHComAndWord_isPPT`
+* This module does not certify `Protocol.IsPPT` for `comAndProtocol cap` itself, whose state
+  `ComAndHybridState × HCom2State` stores uncountable `ℕ`-indexed functions. The association-list
+  word-state counterpart `comAndWordProtocol cap`, its uniform strict-PPT certificates
+  (`comAndHybridWord_isPPT`, `comAndWordProtocol_isPPT`), and the lifted emulation theorems
+  targeting `fHComAndWord cap` live in `ComAnd.ProtocolWord` and `ComAnd.WordRealize`.
+  `fHComAndWord_isPPT`
   (`CslibFrontier/Crypto/Protocols/UC/Functionality/HomomorphicCommitment/AndWordState.lean`)
   certifies the ideal endpoint of `comAnd_emulatesOn_fHComAndWord_admissible`.
 

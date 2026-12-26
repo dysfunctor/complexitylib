@@ -789,6 +789,15 @@ private theorem fapakeOnBackdoor_apakeFileState {Key : Type} (sampleKey : ℕ �
       (apakeFileState (Key := Key) κ pw).getRecord p sid = none := by
     simp [apakeFileState, APAKEState.getRecord, APAKEState.setFile]
   cases bq with
+  | listPendingRegs =>
+    refine ⟨.pendingRegList [], ?_, ?_⟩ <;>
+      simp [fapakeOnBackdoor, apakeFileState, APAKEState.pendingRegViews, APAKEState.setFile]
+  | readPendingReg uid =>
+    refine ⟨.pendingRegStatus none, ?_, ?_⟩ <;>
+      simp [fapakeOnBackdoor, apakeFileState, APAKEState.getPendingReg, APAKEState.setFile]
+  | deliverRegister uid =>
+    refine ⟨.regDelivered false, ?_, ?_⟩ <;>
+      simp [fapakeOnBackdoor, apakeFileState, APAKEState.getPendingReg, APAKEState.setFile]
   | listFiles =>
     refine ⟨.fileList [(leakUid, false)], ?_, ?_⟩ <;>
       simp [fapakeOnBackdoor, apakeFileState, APAKEState.fileViews, APAKEState.setFile,
@@ -1204,11 +1213,11 @@ example :
   · simp [EagerIdealState.applyImpersonate]
   · simp [EagerIdealState.applyAbort]
 
-/-- Concrete 2-query non-vacuity check under `C = {0}` at `κ = 128`: honest client `1` stores a
-password file for `uid`, then the network reads it via `readPwdFile uid` and checks that a
-non-empty `(salt, rw)` pair is returned. `eval_idealLocal_eq_idealEager` equates the lazy
-`idealLocalStep false` draw at `readPwdFile` with the eager `idealEagerStep` draw at `storePwdFile`,
-and both yield `PMF.pure true`. -/
+/-- Concrete 3-query non-vacuity check under `C = {0}` at `κ = 128`: honest client `1` stages a
+registration for `uid`, the network delivers it via `deliverRegister uid`, and then reads the
+installed file via `readPwdFile uid`. `eval_idealLocal_eq_idealEager` equates the lazy
+`idealLocalStep false` draw at `readPwdFile` with the eager `idealEagerStep` draw at
+`deliverRegister`, and both yield `PMF.pure true`. -/
 example :
     let uid : APAKEUserId := ⟨[true]⟩
     let Z : Environment 2 APAKEInput (APAKEOutput (List Bool))
@@ -1217,7 +1226,10 @@ example :
       fun _ _ => do
         let _ : Option (APAKEOutput (List Bool)) ←
           ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
-            (.inl (1, .storePwdFile uid [false]))
+            (.inl (1, .register uid [false]))
+        let _ : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR ←
+          ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+            (.inr (.inr (.outer (.deliverRegister uid))))
         let r : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR ←
           ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
             (.inr (.inr (.outer (.readPwdFile uid))))
@@ -1338,11 +1350,11 @@ example :
         blindTagSInv := by simp [g, ghostInit]
         blindTagCInv := by simp [g, ghostInit] }⟩
 
-/-- Concrete 2-query non-vacuity check under `C = {0}` at `κ = 128` for `G₂` (`ghostStep`):
-honest client `1` registers a password file for `uid` and the network reads it via
-`readPwdFile uid`. `eval_ghost_eq_idealEager` equates `ghostStep` with `idealEagerStep`, both
-evaluate to `PMF.pure true`, `ghostStep_preserves_ghostInv` preserves `GhostInv {0}` across
-registration (with `saltBad = false`), and `g2Relate_comm_outer` commutes `readPwdFile uid` with
+/-- Concrete 3-query non-vacuity check under `C = {0}` at `κ = 128` for `G₂` (`ghostStep`):
+honest client `1` stages a registration for `uid`, the network delivers it via `deliverRegister`,
+and reads it via `readPwdFile uid`. `eval_ghost_eq_idealEager` equates `ghostStep` with
+`idealEagerStep`, both evaluate to `PMF.pure true`, `ghostStep_preserves_ghostInv` preserves
+`GhostInv {0}` across registration, and `g2Relate_comm_outer` commutes `readPwdFile uid` with
 `midStep false`. -/
 example :
     let uid : APAKEUserId := ⟨[true]⟩
@@ -1352,7 +1364,10 @@ example :
       fun _ _ => do
         let _ : Option (APAKEOutput (List Bool)) ←
           ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
-            (.inl (1, .storePwdFile uid [false]))
+            (.inl (1, .register uid [false]))
+        let _ : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR ←
+          ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+            (.inr (.inr (.outer (.deliverRegister uid))))
         let r : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR ←
           ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
             (.inr (.inr (.outer (.readPwdFile uid))))
@@ -1360,7 +1375,7 @@ example :
     (ProbOracleComp.runWith (ghostStep (fun _ => 128) (fun _ => 128) (fun _ => 128)
         (fun _ => 128) 128 {0}) (Z 128 []) ghostInit).map Prod.fst = PMF.pure true ∧
       (∀ a g', (a, g') ∈ (ghostStep (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128)
-          128 {0} (.inl (1, .storePwdFile uid [false])) ghostInit).support →
+          128 {0} (.inl (1, .register uid [false])) ghostInit).support →
         g'.saltBad = false → GhostInv {0} g') ∧
       (ghostStep (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) 128 {0}
           (.inr (.inr (.outer (.readPwdFile uid)))) ghostInit).bind
@@ -1378,9 +1393,10 @@ example :
       eagerIdealInit, PMF.map_bind, PMF.bind_map, PMF.pure_map, PMF.bind_const]
   refine ⟨hEq.trans hEag,
     ghostStep_preserves_ghostInv (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) 128
-      {0} (.inl (1, .storePwdFile uid [false])) ghostInit (ghostInv_init {0}),
+      {0} (.inl (1, .register uid [false])) ghostInit (ghostInv_init {0}),
     g2Relate_comm_outer (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) 128 {0}
-      (.readPwdFile uid) ghostInit (ghostInv_init {0}) (ghostKeyLenInv_init (fun _ => 128) 128)⟩
+      (.readPwdFile uid) (fun _ h => by cases h) ghostInit (ghostInv_init {0})
+      (ghostKeyLenInv_init (fun _ => 128) 128)⟩
 
 end LocalIdealGhostWitnesses
 
@@ -1414,16 +1430,19 @@ private def realizeWitnessEnv :
   fun _ _ => do
     let _ : Option (APAKEOutput (List Bool)) ←
       ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
-        (.inl (1, .storePwdFile ⟨[true]⟩ [false]))
+        (.inl (1, .register ⟨[true]⟩ [false]))
+    let _ : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR ←
+      ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+        (.inr (.inr (.outer (.deliverRegister ⟨[true]⟩))))
     let r : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR ←
       ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
         (.inr (.inr (.outer (.readPwdFile ⟨[true]⟩))))
     pure (match r with | .inr (.inl (.pwdFile (some _))) => true | _ => false)
 
-/-- Concrete 2-query non-compromise interactive witness at `κ = 128` (128-bit schedules) exercising
-all headline `PAKEtoAPAKE.Realize` theorems from an external `module`: concrete `< 1 / 2 ^ 120`
+/-- Concrete 3-query non-compromise interactive witness at `κ = 128` (128-bit schedules) exercising
+all headline `PAKEtoAPAKE.Realize` theorems from an external `module`: concrete `< 1 / 2 ^ 119`
 `Adv[...]` bounds under static server compromise (`C = {0}`, dummy and general adversary), exact
-`0` advantage under `C = {0, 1}`, concrete `< 1 / 2 ^ 120` bound under `NoCompromiseLocalEnv` on
+`0` advantage under `C = {0, 1}`, concrete `< 1 / 2 ^ 119` bound under `NoCompromiseLocalEnv` on
 `C = {1}`, and asymptotic `Realizes` for linear parameter schedules. -/
 example :
     Adv[exec (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
@@ -1432,7 +1451,7 @@ example :
           {0} realizeWitnessEnv 128 [],
         exec (fapakeUniform (fun _ => 128)).toProtocol
           (pakeToApakeSim (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
-          {0} realizeWitnessEnv 128 []] < (1 : ℝ≥0) / 2 ^ 120 ∧
+          {0} realizeWitnessEnv 128 []] < (1 : ℝ≥0) / 2 ^ 119 ∧
       Adv[exec (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128)
             (fun _ => 128))
             (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
@@ -1442,7 +1461,7 @@ example :
             (compSim (pakeToApakeSim (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
               (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
                 (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR)))
-            {0} realizeWitnessEnv 128 []] < (1 : ℝ≥0) / 2 ^ 120 ∧
+            {0} realizeWitnessEnv 128 []] < (1 : ℝ≥0) / 2 ^ 119 ∧
       Adv[exec (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128)
             (fun _ => 128))
             (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
@@ -1458,58 +1477,61 @@ example :
             {1} realizeWitnessEnv 128 [],
           exec (fapakeUniform (fun _ => 128)).toProtocol
             (pakeToApakeSim (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
-            {1} realizeWitnessEnv 128 []] < (1 : ℝ≥0) / 2 ^ 120 ∧
+            {1} realizeWitnessEnv 128 []] < (1 : ℝ≥0) / 2 ^ 119 ∧
       Realizes (pakeToApakeStaticProtocol id id id id) (fapakeStaticUniform id) ∧
       EmulatesDummyWithin (pakeToApakeStaticProtocol id id id id)
         (fapakeStaticUniform id).toProtocol (Polynomial.C 7)
         (fun pZ κ => pakeToApakeLocalDummyError id id id (pZ.eval κ) κ) := by
-  have hpolyZ : realizeWitnessEnv.PolyBounded (Polynomial.C 2) := fun κ z => by
+  have hpolyZ : realizeWitnessEnv.PolyBounded (Polynomial.C 3) := fun κ z => by
     rw [Polynomial.eval_C]
-    change (realizeWitnessEnv κ z).IsCostBounded (fun _ => 1) (1 + (1 + 0))
+    change (realizeWitnessEnv κ z).IsCostBounded (fun _ => 1) (1 + (1 + (1 + 0)))
     refine (OracleComp.IsCostBounded.query (cost := fun _ => 1)
-      (Sum.inr (Sum.inl ((1 : Fin 2), APAKEInput.storePwdFile ⟨[true]⟩ [false])))).bind
-      fun _ => ?_
+      (Sum.inr (Sum.inl ((1 : Fin 2), APAKEInput.register ⟨[true]⟩ [false])))).bind fun _ => ?_
+    refine (OracleComp.IsCostBounded.query (cost := fun _ => 1)
+      (Sum.inr (Sum.inr (Sum.inr
+        (HetMultiNetQ.outer (PAKEtoAPAKENetQ.deliverRegister ⟨[true]⟩)))))).bind fun _ => ?_
     refine (OracleComp.IsCostBounded.query (cost := fun _ => 1)
       (Sum.inr (Sum.inr (Sum.inr
         (HetMultiNetQ.outer (PAKEtoAPAKENetQ.readPwdFile ⟨[true]⟩)))))).bind fun _ => ?_
     exact OracleComp.IsCostBounded.pure _ 0
-  have hqb : ∀ κ z, (realizeWitnessEnv κ z).IsQueryBounded 2 := fun κ z => by
+  have hqb : ∀ κ z, (realizeWitnessEnv κ z).IsQueryBounded 3 := fun κ z => by
     simpa only [Polynomial.eval_C] using (hpolyZ κ z).of_le fun q => by cases q <;> simp
   have hnc : NoCompromiseLocalEnv realizeWitnessEnv := fun _ _ =>
     OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query trivial) fun _ =>
       OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query trivial) fun _ =>
-        OracleComp.QueriesSatisfy.pure _
-  have hdiv : ∀ (q : ℕ), 7 * (q * (q - 1) / 2) + 3 * q < 256 →
+        OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query trivial) fun _ =>
+          OracleComp.QueriesSatisfy.pure _
+  have hdiv : ∀ (q : ℕ), 7 * (q * (q - 1) / 2) + 3 * q < 512 →
       pakeToApakeLocalDummyError (fun _ => 128) (fun _ => 128) (fun _ => 128) q 128 <
-        (1 : ℝ≥0) / 2 ^ 120 := fun q hq => by
+        (1 : ℝ≥0) / 2 ^ 119 := fun q hq => by
     rw [← NNReal.coe_lt_coe]
     dsimp only [pakeToApakeLocalDummyError]
     rw [Nat.choose_two_right]
     push_cast
-    rw [← add_div, ← add_div, show (128 : ℕ) = 8 + 120 by norm_num, pow_add, ← div_div]
+    rw [← add_div, ← add_div, show (128 : ℕ) = 9 + 119 by norm_num, pow_add, ← div_div]
     refine div_lt_div_of_pos_right ?_ (by positivity)
     rw [div_lt_one (by norm_num)]
-    have hqR : ((7 * (q * (q - 1) / 2) + 3 * q : ℕ) : ℝ) < 256 := by exact_mod_cast hq
+    have hqR : ((7 * (q * (q - 1) / 2) + 3 * q : ℕ) : ℝ) < 512 := by exact_mod_cast hq
     push_cast at hqR
     linarith
-  have herr2 :
-      pakeToApakeLocalDummyError (fun _ => 128) (fun _ => 128) (fun _ => 128) 2 128 <
-        (1 : ℝ≥0) / 2 ^ 120 := hdiv 2 (by norm_num)
+  have herr3 :
+      pakeToApakeLocalDummyError (fun _ => 128) (fun _ => 128) (fun _ => 128) 3 128 <
+        (1 : ℝ≥0) / 2 ^ 119 := hdiv 3 (by norm_num)
   have herrAdv :
-      pakeToApakeLocalError (fun _ => 128) (fun _ => 128) (fun _ => 128) 1 (Polynomial.C 2) 128 <
-        (1 : ℝ≥0) / 2 ^ 120 := by
+      pakeToApakeLocalError (fun _ => 128) (fun _ => 128) (fun _ => 128) 1 (Polynomial.C 3) 128 <
+        (1 : ℝ≥0) / 2 ^ 119 := by
     dsimp only [pakeToApakeLocalError]
-    rw [show (absorbPoly (Polynomial.C 2) 1).eval 128 = 8 by simp [eval_absorbPoly]]
-    exact hdiv 8 (by norm_num)
+    rw [show (absorbPoly (Polynomial.C 3) 1).eval 128 = 11 by simp [eval_absorbPoly]]
+    exact hdiv 11 (by norm_num)
   refine ⟨(advantage_pakeToApakeLocal_fapake_corruptServer (fun _ => 128) (fun _ => 128)
-      (fun _ => 128) (fun _ => 128) realizeWitnessEnv 128 [] (hqb 128 [])).trans_lt herr2,
+      (fun _ => 128) (fun _ => 128) realizeWitnessEnv 128 [] (hqb 128 [])).trans_lt herr3,
     (advantage_pakeToApakeLocal_fapake_corruptServer_adv (fun _ => 128) (fun _ => 128)
       (fun _ => 128) (fun _ => 128) (dummyAdversary 2 _ _)
       (dummyAdversary_polyBounded 2 _ _) realizeWitnessEnv hpolyZ 128 []).trans_lt herrAdv,
     advantage_pakeToApakeLocal_fapake_corruptBoth (fun _ => 128) (fun _ => 128) (fun _ => 128)
       (fun _ => 128) realizeWitnessEnv 128 [],
     (advantage_pakeToApakeLocal_fapake_noCompromise (fun _ => 128) (fun _ => 128) (fun _ => 128)
-      (fun _ => 128) {1} hnc 128 [] (hqb 128 [])).trans_lt herr2,
+      (fun _ => 128) {1} hnc 128 [] (hqb 128 [])).trans_lt herr3,
     realizes_pakeToApakeStatic (Filter.Eventually.of_forall fun _ => le_rfl)
       (Filter.Eventually.of_forall fun _ => le_rfl)
       (Filter.Eventually.of_forall fun _ => le_rfl),
@@ -1529,12 +1551,14 @@ example :
         pake := (realLocalInit 128 {1}).pake.setRecord 0 sid
           { password := [], status := .compromised, key := some b }
         ro := [] }
-    realLocalStepOuterNet keyLen keyLen 128 {1} (.deliverClientConfirm sid []) (stBase bBad) =
+    realLocalStepOuterNet keyLen keyLen keyLen 128 {1} (.deliverClientConfirm sid [])
+        (stBase bBad) =
       PMF.pure (.inr (.inl (.ack true)),
         { stBase bBad with
           proto := (stBase bBad).proto.setServer sid
             { uid := ⟨[]⟩, salt := [], outcome := some .abort } }) ∧
-    realLocalStepOuterNet keyLen keyLen 128 {1} (.deliverClientConfirm sid []) (stBase bGood) =
+    realLocalStepOuterNet keyLen keyLen keyLen 128 {1} (.deliverClientConfirm sid [])
+        (stBase bGood) =
       PMF.pure (.inr (.inl (.ack true)),
         { stBase bGood with
           proto := (stBase bGood).proto.setServer sid
@@ -1548,6 +1572,183 @@ example :
   · simp [realLocalStepOuterNet, h01, stBase, realLocalInit, fpakeOnInput, extractBundle,
       PAKEtoAPAKEState.getServer, PAKEtoAPAKEState.setServer, PAKEState.isCorrupt,
       PAKEState.getRecord, PAKEState.setRecord, bGood, keyLen]
+
+/-- Zero-delivery isolation and staged multi-party registration witnesses for `fapake` and
+`pakeToApakeLocalProtocol` under `C = ∅`:
+1. `(1, .storePwdFile uid pw₁)` is a no-op on both `fapake` and `pakeToApakeLocalProtocol`.
+2. Staging `(1, .register uid pw₁)` with `0` network deliveries leaves `files[uid] = none`, so
+   server `0` can still install a different `pw₂` via `(0, .storePwdFile uid pw₂)`.
+3. Delivering the staged registration via `.deliverRegister uid` installs `pw₁` in `fapake` and
+   lets server `0` and client `1` derive matching keys in `pakeToApakeLocalProtocol` (already
+   certified by `eval_exec_pakeToApakeLocal_honest_complete`). -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let pw₁ : List Bool := [true, false]
+    let pw₂ : List Bool := [false, true]
+    let s0 : APAKEState (List Bool) :=
+      { secParam := 128, serverCorrupt := false, clientCorrupt := false }
+    let sReg := (fapakeOnInput 1 (.register uid pw₁) s0).2
+    let sZeroDel := (fapakeOnInput 0 (.storePwdFile uid pw₂) sReg).2
+    let r0 := realLocalInit 128 ∅
+    (fapakeOnInput 1 (.storePwdFile uid pw₁) s0).2.getFile uid = none ∧
+      sReg.getFile uid = none ∧
+      sZeroDel.getFile uid = some { password := pw₂, compromised := false } ∧
+      (fapakeOnBackdoor (fun _ => pure [true]) (.deliverRegister uid) sReg).eval =
+        PMF.pure (.regDelivered true,
+          (sReg.setPendingReg uid { password := pw₁, delivered := true }).setFile uid
+            { password := pw₁, compromised := false }) ∧
+      realLocalStepParty true (fun _ => 128) (fun _ => 128) 128 ∅ 1
+          (.storePwdFile uid pw₁) r0 = PMF.pure (none, r0) ∧
+      realLocalStepParty true (fun _ => 128) (fun _ => 128) 128 ∅ 1
+          (.register uid pw₁) r0 =
+        PMF.pure (none, { r0 with proto := r0.proto.setPendingReg uid { password := pw₁ } }) := by
+  intro uid pw₁ pw₂ s0 sReg sZeroDel r0
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [s0, fapakeOnInput, APAKEState.isCorrupt, APAKEState.getFile]
+  · simp [sReg, s0, fapakeOnInput, APAKEState.isCorrupt, APAKEState.getPendingReg,
+      APAKEState.getFile, APAKEState.setPendingReg]
+  · simp [sZeroDel, sReg, s0, fapakeOnInput, APAKEState.isCorrupt, APAKEState.getPendingReg,
+      APAKEState.getFile, APAKEState.setPendingReg, APAKEState.setFile,
+      Cslib.ForMathlib.List.lookup_upsertAssoc]
+  · simp [sReg, s0, fapakeOnInput, fapakeOnBackdoor, APAKEState.isCorrupt,
+      APAKEState.getPendingReg, APAKEState.setPendingReg, APAKEState.getFile,
+      Cslib.ForMathlib.List.lookup_upsertAssoc]
+  · simp [realLocalStepParty, r0, realLocalInit]
+  · simp [realLocalStepParty, r0, realLocalInit, PAKEtoAPAKEState.getPendingReg]
+
+/-- External-`module` negative split-key witness for `fapake`: after honest server `0` completes
+`newKey sid 0 none` on a compromised-file fresh session pair, `hasPartnerKey 1 sid = true` blocks
+a subsequent zero-guess `impersonate sid uid` (returning `.testResult false`) and forces
+`newKey sid 1 (some k_adv)` to deliver `k` rather than `k_adv`. -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let sid : PAKESessionId := ⟨[false]⟩
+    let pw : List Bool := [true, false]
+    let k : List Bool := [true, true]
+    let kAdv : List Bool := [false, false]
+    let s0 : APAKEState (List Bool) :=
+      { secParam := 128, serverCorrupt := false, clientCorrupt := false }
+    let s1 := (fapakeOnInput 0 (.storePwdFile uid pw) s0).2
+    let s2 := (fapakeOnInput 0 (.compromiseFile uid) s1).2
+    let s3 := (fapakeOnInput 0 (.serverSession sid uid) s2).2
+    let s4 := (fapakeOnInput 1 (.clientSession sid uid pw) s3).2
+    let s5 := s4.setRecord 0 sid { uid := uid, password := none, outcome := some (.key k) }
+    (fapakeOnBackdoor (fun _ => pure k) (.newKey sid 0 none) s4).eval =
+        PMF.pure (.keyDelivered (some { uid := uid, status := .fresh, completed := true }), s5) ∧
+      (fapakeOnBackdoor (fun _ => pure k) (.impersonate sid uid) s5).eval =
+        PMF.pure (.testResult false, s5) ∧
+      (fapakeOnBackdoor (fun _ => pure k) (.newKey sid 1 (some kAdv)) s5).eval =
+        PMF.pure (.keyDelivered (some { uid := uid, status := .fresh, completed := true }),
+          s5.setRecord 1 sid { uid := uid, password := some pw, outcome := some (.key k) }) := by
+  intro uid sid pw k kAdv s0 s1 s2 s3 s4 s5
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have hfile : s4.getFile uid = some { password := pw, compromised := true } := by
+    simp [s4, s3, s2, s1, s0, fapakeOnInput, APAKEState.isCorrupt, APAKEState.getFile,
+      APAKEState.setFile, APAKEState.getRecord, APAKEState.setRecord,
+      Cslib.ForMathlib.List.lookup_upsertAssoc]
+  have hrec0 : s4.getRecord 0 sid = some { uid := uid, password := none } := by
+    simp [s4, s3, s2, s1, s0, fapakeOnInput, APAKEState.isCorrupt, APAKEState.getFile,
+      APAKEState.setFile, APAKEState.getRecord, APAKEState.setRecord,
+      Cslib.ForMathlib.List.lookup_upsertAssoc, PAKESessionKey.mk.injEq, h10]
+  have hrec1 : s4.getRecord 1 sid = some { uid := uid, password := some pw } := by
+    simp [s4, s3, s2, s1, s0, fapakeOnInput, APAKEState.isCorrupt, APAKEState.getFile,
+      APAKEState.setFile, APAKEState.getRecord, APAKEState.setRecord,
+      Cslib.ForMathlib.List.lookup_upsertAssoc]
+  have hs5_0 : s5.getRecord 0 sid =
+      some { uid := uid, password := none, outcome := some (.key k) } := by
+    simp [s5, APAKEState.getRecord_setRecord]
+  have hs5_1 : s5.getRecord 1 sid = some { uid := uid, password := some pw } := by
+    simpa [s5, APAKEState.getRecord_setRecord, h10] using hrec1
+  have hs5_f : s5.getFile uid = some { password := pw, compromised := true } := by
+    simpa [s5, APAKEState.getFile_setRecord] using hfile
+  have hsc4 : s4.serverCorrupt = false := by
+    simp [s4, s3, s2, s1, s0, fapakeOnInput, APAKEState.isCorrupt, APAKEState.getFile,
+      APAKEState.setFile, APAKEState.getRecord, APAKEState.setRecord]
+  have hcc4 : s4.clientCorrupt = false := by
+    simp [s4, s3, s2, s1, s0, fapakeOnInput, APAKEState.isCorrupt, APAKEState.getFile,
+      APAKEState.setFile, APAKEState.getRecord, APAKEState.setRecord]
+  have hsc5 : s5.serverCorrupt = false := hsc4
+  refine ⟨?_, ?_, ?_⟩
+  · simp [fapakeOnBackdoor, APAKEState.freshPartnerOutcome, APAKEState.sessionPassword,
+      APAKEState.isCorrupt, APAKESessionRecord.toView, hcc4, hfile, hrec0, hrec1, partner, s5]
+  · simp [fapakeOnBackdoor, APAKEState.hasPartnerKey, APAKEState.isCorrupt, hsc5, hs5_f,
+      hs5_0, hs5_1, partner]
+  · simp [fapakeOnBackdoor, APAKEState.freshPartnerOutcome, APAKEState.sessionPassword,
+      APAKEState.isCorrupt, APAKESessionRecord.toView, hsc5, hs5_f, hs5_0, hs5_1, partner]
+
+/-- Direct external-`module` invocation witness for `fapake_honest_partner_key_consistency`: a
+routed `C = ∅` execution containing `compromiseFile`, `newKey 0`, client-side `testPwd 1`,
+`impersonate`, and `newKey 1 (some kAdv)` satisfies `noServerOnlineTestPwd sid`, reaches a
+supported state where both honest parties output `some (.key k)`, and
+`fapake_honest_partner_key_consistency` forces `k₀ = k₁`. -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let sid : PAKESessionId := ⟨[false]⟩
+    let pw : List Bool := [true, false]
+    let k : List Bool := [true, true]
+    let kAdv : List Bool := [false, false]
+    let sampleKey : ℕ → ProbComp (List Bool) := fun _ => pure k
+    let prog : APAKEProg (List Bool) Unit := do
+      let _ ← ProbOracleComp.query (.inl (0, .storePwdFile uid pw))
+      let _ ← ProbOracleComp.query (.inl (0, .compromiseFile uid))
+      let _ ← ProbOracleComp.query (.inl (0, .serverSession sid uid))
+      let _ ← ProbOracleComp.query (.inl (1, .clientSession sid uid pw))
+      let _ ← ProbOracleComp.query (.inr (.inr (.newKey sid 0 none)))
+      let _ ← ProbOracleComp.query (.inr (.inr (.testPwd sid 1 pw)))
+      let _ ← ProbOracleComp.query (.inr (.inr (.impersonate sid uid)))
+      let _ ← ProbOracleComp.query (.inr (.inr (.newKey sid 1 (some kAdv))))
+      pure ()
+    let s0 : APAKEState (List Bool) :=
+      { secParam := 128, serverCorrupt := false, clientCorrupt := false }
+    (∃ s', ((), s') ∈ (Machine.closeEval
+        ((corruptRouter ∅ ((fapake sampleKey).toProtocol 128 ∅)).runFrom prog s0)).support ∧
+      (fapakeOnInput 0 (.poll sid) s').1 = some (.key k) ∧
+      (fapakeOnInput 1 (.poll sid) s').1 = some (.key k)) ∧
+    (∀ s' k₀ k₁,
+      ((), s') ∈ (Machine.closeEval
+        ((corruptRouter ∅ ((fapake sampleKey).toProtocol 128 ∅)).runFrom prog s0)).support →
+      (fapakeOnInput 0 (.poll sid) s').1 = some (.key k₀) →
+      (fapakeOnInput 1 (.poll sid) s').1 = some (.key k₁) →
+      k₀ = k₁) := by
+  intro uid sid pw k kAdv sampleKey prog s0
+  have hprog :
+      OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (noServerOnlineTestPwd sid)) prog :=
+    .bind (.query trivial) fun _ => .bind (.query trivial) fun _ =>
+      .bind (.query trivial) fun _ => .bind (.query trivial) fun _ =>
+        .bind (.query trivial) fun _ => .bind (.query trivial) fun _ =>
+          .bind (.query trivial) fun _ => .bind (.query trivial) fun _ => .pure _
+  have hinit : s0 ∈ ((fapake sampleKey).init 128 ∅).eval.support := by
+    simp only [fapake, ProbComp.eval_pure, PMF.support_pure, Finset.notMem_empty, decide_false, s0]
+    exact Set.mem_singleton _
+  refine ⟨?_, fun s' k₀ k₁ hx h0 h1 =>
+    fapake_honest_partner_key_consistency sampleKey 128 sid prog hprog hinit hx h0 h1⟩
+  let s6 : APAKEState (List Bool) :=
+    { secParam := 128, serverCorrupt := false, clientCorrupt := false
+      files := [(uid, { password := pw, compromised := true })]
+      sessions :=
+        [({ party := 0, sid := sid }, { uid := uid, password := none, outcome := some (.key k) }),
+         ({ party := 1, sid := sid },
+           { uid := uid, password := some pw, outcome := some (.key k) })] }
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have hkey : ({ party := 1, sid := sid } : PAKESessionKey) ≠ { party := 0, sid := sid } :=
+    fun h => h10 (congrArg PAKESessionKey.party h)
+  have hrun : Machine.closeEval
+      ((corruptRouter ∅ ((fapake sampleKey).toProtocol 128 ∅)).runFrom prog s0) =
+      PMF.pure ((), s6) := by
+    dsimp only [prog]
+    uc_norm
+    simp only [corruptRouter, IdealFunctionality.toProtocol, fapake, routeNet, Finset.notMem_empty,
+      ↓reduceIte, Functor.map, StateT.map, StateT.run]
+    uc_norm
+    simp [sampleKey, fapakeOnInput, fapakeOnBackdoor, APAKEState.isCorrupt, APAKEState.getFile,
+      APAKEState.setFile, APAKEState.getRecord, APAKEState.setRecord,
+      APAKEState.freshPartnerOutcome, APAKEState.sessionPassword, APAKEState.hasPartnerKey,
+      APAKESessionRecord.toView, partner, s0, s6, uid, sid, pw, k, kAdv, h10, h10.symm,
+      beq_eq_false_iff_ne.mpr hkey, Cslib.ForMathlib.List.upsertAssoc, List.lookup]
+  refine ⟨s6, hrun ▸ (PMF.mem_support_pure_iff _ _).mpr rfl, ?_, ?_⟩
+  · simp [fapakeOnInput, APAKEState.isCorrupt, APAKEState.getRecord, s6, sid, k]
+  · simp [fapakeOnInput, APAKEState.isCorrupt, APAKEState.getRecord, List.lookup,
+      beq_eq_false_iff_ne.mpr hkey, s6, sid, k, h10]
 
 end PAKEtoAPAKERealizeWitnesses
 

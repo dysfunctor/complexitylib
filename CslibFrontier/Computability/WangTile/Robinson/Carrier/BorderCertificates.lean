@@ -731,8 +731,8 @@ theorem BorderState.seed_admissible : BorderState.seed.Admissible :=
 
 /-- Every certified halo observation is the actual selected shade boundary at that quarter. -/
 theorem BorderState.observations {state : BorderState} (h : state.Admissible) (x y : Fin 2) :
-    state.halo.row x.castSucc y.castSucc = state.node.rowInterior x.val y.val ∧
-    state.halo.column x.castSucc y.castSucc = state.node.columnInterior x.val y.val :=
+    state.halo.row x.castSucc y.castSucc = state.node.rowInterior x y ∧
+    state.halo.column x.castSucc y.castSucc = state.node.columnInterior x y :=
   (border_checked h).1 x y
 
 /-- All sixteen refinements of an admissible halo remain in the concrete invariant. -/

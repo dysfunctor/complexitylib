@@ -172,9 +172,7 @@ theorem computableInPolyTime_validBranchEvalParams :
     ComputableInPolyTime validBranchEvalParams encBranchEvalInput encBool := by
   unfold validBranchEvalParams
   repeat apply bool_and'
-  all_goals first
-    | polytime
-    | exact binary_le' (by fun_prop) (unary_to_binary.comp (by polytime))
+  all_goals polytime
 
 /-- `validDesignShape` is computable in polynomial time when `(n', r_u, m_eq)` are given in unary
 and `data` is encoded via `encReplacementDesignData`. -/

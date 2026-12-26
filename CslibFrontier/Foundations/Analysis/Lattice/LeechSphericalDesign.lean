@@ -110,11 +110,13 @@ private theorem golayOctads_isSteinerSystem :
   exact octads_isSteinerSystem
 
 private theorem card_mem_golayOctads {B : Finset (Fin 24)} (hB : B ∈ golayOctads) : B.card = 8 :=
-  golayOctads_isSteinerSystem.right.left B hB
+  let ⟨_, _, _, hcard, _⟩ := golayOctads_isSteinerSystem.right
+  hcard B hB
 
 private theorem card_golayOctads_superset (T : Finset (Fin 24)) (hT : T.card ≤ 5) :
     (golayOctads.filter fun B => T ⊆ B).card * (8 - T.card).choose (5 - T.card) =
       (24 - T.card).choose (5 - T.card) := by
+  obtain ⟨_, _, _, _, hSuniq⟩ := golayOctads_isSteinerSystem.2
   let Srem := (Finset.univ \ T).powersetCard (5 - T.card)
   let U := (golayOctads.filter fun B => T ⊆ B).biUnion fun B => (B \ T).powersetCard (5 - T.card)
   have hTX5 {X : Finset (Fin 24)} (hdisj : Disjoint T X) (hXc : X.card = 5 - T.card) :
@@ -133,7 +135,7 @@ private theorem card_golayOctads_superset (T : Finset (Fin 24)) (hT : T.card ≤
     have hXB2 := (Finset.mem_powersetCard.mp hX2).1
     have hdisjTX : Disjoint T X :=
       Finset.disjoint_left.mpr fun _ haT haX => (Finset.mem_sdiff.mp (hXB1 haX)).2 haT
-    obtain ⟨_, _, huniq⟩ := golayOctads_isSteinerSystem.2.2 (T ∪ X) (hTX5 hdisjTX hXcard)
+    obtain ⟨_, _, huniq⟩ := hSuniq (T ∪ X) (hTX5 hdisjTX hXcard)
     exact hne <|
       (huniq B₁ ⟨hB1, Finset.union_subset hTB1 (hXB1.trans Finset.sdiff_subset)⟩).trans
         (huniq B₂ ⟨hB2, Finset.union_subset hTB2 (hXB2.trans Finset.sdiff_subset)⟩).symm
@@ -147,7 +149,7 @@ private theorem card_golayOctads_superset (T : Finset (Fin 24)) (hT : T.card ≤
     · rintro ⟨hXuniv, hXc⟩
       have hdisjTX : Disjoint T X :=
         Finset.disjoint_left.mpr fun _ haT haX => (Finset.mem_sdiff.mp (hXuniv haX)).2 haT
-      obtain ⟨B, ⟨hB, hTB⟩, _⟩ := golayOctads_isSteinerSystem.2.2 (T ∪ X) (hTX5 hdisjTX hXc)
+      obtain ⟨B, ⟨hB, hTB⟩, _⟩ := hSuniq (T ∪ X) (hTX5 hdisjTX hXc)
       exact ⟨B, ⟨hB, Finset.subset_union_left.trans hTB⟩, fun _ ha =>
         Finset.mem_sdiff.mpr ⟨hTB (Finset.mem_union_right _ ha),
           (Finset.mem_sdiff.mp (hXuniv ha)).2⟩, hXc⟩

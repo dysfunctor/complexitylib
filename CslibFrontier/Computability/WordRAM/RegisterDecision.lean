@@ -22,7 +22,8 @@ import Cslib.Foundations.Data.Fin.Tuple
 ## Main results
 
 * `exec` charges only the visited prefix. An empty table returns one.
-* `exec_of_budget` uses a public bound on row work and the size of the whole table.
+* `exec_of_budget` uses a public bound on row work and the size of the whole table, asked only
+  when the table is nonempty.
 -/
 
 public section
@@ -128,11 +129,12 @@ theorem exec (link last : Code .exact r) (flag : Fin r) {base count cost used : 
     omega
 
 /-- A public table bound suffices even if the stopping point depends on private data.
-Only the sum of costs of visited rows needs to be bounded by `budget`. -/
+Only the sum of costs of visited rows needs to be bounded by `budget`. The table bound is asked
+only of a nonempty table: an empty one exits at once with the accepting verdict. -/
 theorem exec_of_budget {link last : Code .exact r} {flag : Fin r}
     {base count cost used budget : ℕ} {mem final : ℕ → ℕ} {answer : Bool}
     (chain : Chain w link last flag base count cost used mem final answer)
-    (work : cost ≤ budget) (fit : Fits w (base + r * count)) :
+    (work : cost ≤ budget) (fit : 0 < count → Fits w (base + r * count)) :
     ∃ z, ExecWithin w (code link last flag) (initial base count mem) z
         (budget + (2 * r + 7) * count + 2) ∧
       z.mem = final ∧ z.regs (bank flag) = answer.toNat := by
@@ -142,9 +144,18 @@ theorem exec_of_budget {link last : Code .exact r} {flag : Fin r}
     | nil => exact le_rfl
     | reject => exact Nat.succ_le_succ (Nat.zero_le _)
     | accept _ _ _ ih => exact Nat.succ_le_succ ih
-  have stop := fit.of_le (Nat.add_le_add_left (Nat.mul_le_mul_left r visits) base)
-  obtain ⟨z, run, result⟩ := exec link last flag chain stop
-  have clock := Nat.add_le_add work (Nat.mul_le_mul_left (2 * r + 7) visits)
-  exact ⟨z, run.mono (Nat.add_le_add_right clock 2), result⟩
+  cases count with
+  | zero =>
+    cases chain
+    refine ⟨_, (ExecWithin.loop_exit ?_).mono (Nat.le_add_left 2 _), rfl, ?_⟩
+    · change ¬(initial base 0 mem : Data (r + 3)).regs ptr < (initial base 0 mem).regs stop
+      simp [initial, ptr, stop, Fin.append_right]
+    · simp [initial, bank, Fin.append_left]
+  | succ count =>
+    have stop := (fit (Nat.succ_pos count)).of_le
+      (Nat.add_le_add_left (Nat.mul_le_mul_left r visits) base)
+    obtain ⟨z, run, result⟩ := exec link last flag chain stop
+    have clock := Nat.add_le_add work (Nat.mul_le_mul_left (2 * r + 7) visits)
+    exact ⟨z, run.mono (Nat.add_le_add_right clock 2), result⟩
 
 end Cslib.WordRAM.RegisterLoop.Decision

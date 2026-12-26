@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.Threshold.AccessStructureSignature
 import CslibFrontier.Computability.Circuit.SpanProgram.Elimination
-import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Signatures for a monotone access structure: checked instances
@@ -27,11 +27,13 @@ are valid on both minimal coalitions but not on `{0, 1, 2}`.
    whose share the key shift does change.
 2. **Pairing-level boundary over every `PairingGroupFamily`**: correctness of `lsssScheme` with
    the executable `MonotoneSpanProgram.recombination` weights, rejection of a shifted partial
-   signature, the forgery boundary (coalition `{2}` forges with probability `1` against
-   `AccessStructure.all (Fin 3)` even when the scheme's combiner table is identically `0`, and with
-   probability `0` against the recognized access structure), and Attack Game 22.8 message-level
-   freshness (an adversary querying party `0` on `m₀` has probability `0` of forging on `m₀` even
-   when `{0}` is unauthorized).
+   signature, key-generation support (nonzero signing key `x ≠ 0` with full uniform sharing key `k`,
+   including `k = 0` and the `tailDim = 0` boundary), rejection of degenerate `pk.pk = 0` public
+   keys, the zero-probability bound against the 0-corruption `σ = 0` forgery attack, the forgery
+   boundary (coalition `{2}` forges with probability `1` against `AccessStructure.all (Fin 3)` even
+   when the scheme's combiner table is identically `0`, and with probability `0` against the
+   recognized access structure), and Attack Game 22.8 message-level freshness (an adversary querying
+   party `0` on `m₀` has probability `0` of forging on `m₀` even when `{0}` is unauthorized).
 -/
 
 set_option linter.privateModule false
@@ -150,10 +152,11 @@ example :
 variable (PG : PairingGroupFamily) (d : PG.G₀.Desc) {M : Type} (H : M → PG.G₀.Carrier d)
 
 /-- With the executable recombination weights of `testMsp`, the scheme for the recognized access
-structure is correct, and a partial signature of party `2` shifted by the generator of `G₀` fails
-partial verification. -/
+structure is correct, and for every signing key `x`, a partial signature of party `2` shifted by
+the generator of `G₀` fails partial verification. -/
 private theorem lsssScheme_testMsp_correct_and_rejects
-    (k : LinearKey (testMsp (ZMod (PG.G₀.order d)))) (x : ZMod (PG.G₀.order d)) (m : M) :
+    (k : LinearKey (testMsp (ZMod (PG.G₀.order d)))) (x : ZMod (PG.G₀.order d))
+    (m : M) :
     (lsssScheme PG d (testMsp (ZMod (PG.G₀.order d))).accessStructure
         (testMsp (ZMod (PG.G₀.order d)))
         (fun J i => (testMsp (ZMod (PG.G₀.order d))).recombination J i) H).Correct ∧
@@ -166,9 +169,44 @@ private theorem lsssScheme_testMsp_correct_and_rejects
   rw [Bool.eq_false_iff]
   intro h
   have hgen := congrFun ((lsssVerifyShare_iff (testMsp (ZMod (PG.G₀.order d))) H k x 2 m
-    _).mp h) (row₀ _ 2)
+    _).mp h).2 (row₀ _ 2)
   simp only [Pi.add_apply, add_eq_left] at hgen
   exact PG.G₀.generator_ne_zero d hgen
+
+/-- A trivial 1-of-1 span program (`tailDim = 0`) exercising the `tailDim = 0` boundary of
+`lsssKeyGen`. -/
+private def singletonMsp (F : Type) [Field F] : MonotoneSpanProgram F (Fin 1) where
+  tailDim := 0
+  rowDim _ := 1
+  matrix _ := !![1]
+
+-- Positive and boundary support witness for `lsssKeyGen`: every sharing key `k` (including `k = 0`)
+-- with nonzero `x` lies in the support on `testMsp` (`tailDim = 1`), `k = 0` lies in the support on
+-- `singletonMsp` (`tailDim = 0`), and every supported key pair has `pk.pk ≠ 0`.
+example :
+    (∀ k, (lsssPublicKey (testMsp (ZMod (PG.G₀.order d))) k 1,
+      linearShare (testMsp (ZMod (PG.G₀.order d))) k 1) ∈
+        (Cslib.ProbComp.eval (lsssKeyGen PG d (testMsp (ZMod (PG.G₀.order d))))).support) ∧
+    (lsssPublicKey (singletonMsp (ZMod (PG.G₀.order d))) 0 1,
+      linearShare (singletonMsp (ZMod (PG.G₀.order d))) 0 1) ∈
+        (Cslib.ProbComp.eval (lsssKeyGen PG d (singletonMsp (ZMod (PG.G₀.order d))))).support ∧
+    (∀ keys ∈ (Cslib.ProbComp.eval
+        (lsssKeyGen PG d (testMsp (ZMod (PG.G₀.order d))))).support, keys.1.pk ≠ 0) := by
+  refine ⟨fun k => mem_support_lsssKeyGen_iff.mpr ⟨1, k, one_ne_zero, rfl⟩,
+    mem_support_lsssKeyGen_iff.mpr ⟨1, 0, one_ne_zero, rfl⟩,
+    fun keys hkeys => ?_⟩
+  obtain ⟨x, k, hx, rfl⟩ := mem_support_lsssKeyGen_iff.mp hkeys
+  exact (lsssPublicKey_pk_ne_zero_iff _ k x).mpr hx
+
+-- Both `lsssVerify` and `lsssVerifyShare` unconditionally reject identity master keys `pk.pk = 0`,
+-- even on `σ = 0` and any hash function `H`.
+example (k : LinearKey (testMsp (ZMod (PG.G₀.order d)))) (m : M) :
+    lsssVerify (testMsp (ZMod (PG.G₀.order d))) H
+        (lsssPublicKey (testMsp (ZMod (PG.G₀.order d))) k 0) m 0 = false ∧
+      lsssVerifyShare (testMsp (ZMod (PG.G₀.order d))) H
+        (lsssPublicKey (testMsp (ZMod (PG.G₀.order d))) k 0) 0 m (fun _ => 0) = false := by
+  simp only [lsssVerify, lsssVerifyShare, lsssPublicKey, zero_smul, ne_eq, not_true_eq_false,
+    false_and, decide_false, and_self]
 
 variable [DecidableEq M]
 
@@ -237,6 +275,40 @@ private theorem query_same_message_succProbability_zero (m₀ : M) :
     simp only [List.nil_append, Cslib.ProbComp.eval_map, Cslib.ProbComp.eval_pure, PMF.pure_bind,
       PMF.pure_map]
     simp [AccessSignatureScheme.fresh, AccessSignatureScheme.queriedMessages]
+  simp [Experiment.succProbability, Game.succProbability, heval]
+
+/-- Zero-corruption, zero-query adversary trying the degenerate zero signature `(m₀, 0)`. -/
+private def zeroKeyForger (m₀ : M) :
+    AccessSignatureAdversary (Fin 3) (LsssPublicKey PG d (testMsp (ZMod (PG.G₀.order d))))
+      (LinearShare (testMsp (ZMod (PG.G₀.order d)))) M
+      (fun i => Fin ((testMsp (ZMod (PG.G₀.order d))).rowDim i) → PG.G₀.Carrier d)
+      (PG.G₀.Carrier d) where
+  corrupt := ∅
+  forge _ _ := pure (m₀, 0)
+
+-- Nonzero key generation blocks the 0-corruption `σ = 0` attack: `zeroKeyForger` wins with
+-- probability `0` whenever `H m₀ ≠ 0`.
+example (m₀ : M) (hm₀ : H m₀ ≠ 0) :
+    ((lsssScheme PG d (testMsp (ZMod (PG.G₀.order d))).accessStructure
+        (testMsp (ZMod (PG.G₀.order d))) (ones (ZMod (PG.G₀.order d))) H).experiment
+        (zeroKeyForger PG d m₀)).succProbability = 0 := by
+  have heval : Cslib.ProbComp.eval ((lsssScheme PG d
+      (testMsp (ZMod (PG.G₀.order d))).accessStructure
+      (testMsp (ZMod (PG.G₀.order d))) (ones (ZMod (PG.G₀.order d))) H).experiment
+      (zeroKeyForger PG d m₀)) = PMF.pure false := by
+    rw [AccessSignatureScheme.eval_experiment]
+    refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
+      fun keys hkeys => ?_).trans (_root_.PMF.bind_const _ _)
+    obtain ⟨x, k, hx, rfl⟩ := mem_support_lsssKeyGen_iff.mp hkeys
+    have hfalse : lsssVerify (testMsp (ZMod (PG.G₀.order d))) H
+        (lsssPublicKey (testMsp (ZMod (PG.G₀.order d))) k x) m₀ 0 = false := by
+      rw [Bool.eq_false_iff, ne_eq, lsssVerify_eq_true_iff]
+      rintro ⟨_, hzero⟩
+      have hsmul : x • H m₀ = 0 := hzero.symm
+      exact hm₀ ((inv_smul_smul₀ hx (H m₀)).symm.trans (by rw [hsmul, smul_zero]))
+    simp only [zeroKeyForger, lsssScheme, Cslib.ProbOracleComp.runLog,
+      Cslib.ProbOracleComp.runState_pure, StateT.run_pure, Cslib.ProbComp.eval_pure, PMF.pure_map,
+      hfalse, Bool.false_and]
   simp [Experiment.succProbability, Game.succProbability, heval]
 
 end CslibFrontierTests.Crypto.AccessStructureSignature

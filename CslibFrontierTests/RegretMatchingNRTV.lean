@@ -31,7 +31,8 @@ Non-vacuous checked witnesses for `CslibFrontier.MachineLearning.OnlineLearning.
      separating `0`-CCE from `0`-CE).
    - Anytime horizon-free convergence of `rps.extRegretMatchingDist` (`2 * √(3 / T)`-CCE) and
      `rps.intRegretMatchingDist` (`2 * √(2 / T)` pairwise `ε`-CE and `2 * √(6 / T)` swap `ε`-CE)
-     for every `T > 0`.
+     for every `T > 0`, contrasted with constant play `empiricalDist (fun _ _ => (0 : Fin 3)) 13`
+     failing the `2 * √(3 / 13)`-CCE bound.
 3. **Traffic-Light and Chicken (`traffic`, `chicken`, [HartMasColell2000] §2, p. 1129)**:
    - 2-round `trafficCycle` realizes `trafficLight` as `empiricalDist` with zero swap regret.
    - Aumann's `chicken` game (`(6,6)`, `(7,2)`, `(2,7)`, `(0,0)` in negated cost form): the 3-round
@@ -221,6 +222,31 @@ example {T : ℕ} (hT : 0 < T) :
   · convert rps.intRegretMatching_isApproxCorrelatedEquilibrium zero_le_one hc hT using 1
     ext
     norm_num
+
+/-- Non-degeneracy witness for the `2 * √(3 / T)`-CCE bound on `rps`: constant Rock play over `13`
+rounds has average external regret `1 > 2 * √(3 / 13)`, so
+`empiricalDist (fun _ _ => (0 : Fin 3)) 13` fails the bound. -/
+example :
+    ¬ rps.IsApproxCoarseCorrelatedEquilibrium
+      (fun _ => 2 * √(3 / (13 : ℝ)))
+      (empiricalDist (fun _ _ => (0 : Fin 3)) 13 (by decide)) := by
+  rw [empiricalDist_isApproxCoarseCorrelatedEquilibrium_iff]
+  intro h
+  have h0 := h 0 1
+  have hreg :
+      (∑ _t ∈ range 13,
+        (rps.cost 0 (fun _ => (0 : Fin 3)) -
+          rps.cost 0 (update (fun _ => (0 : Fin 3)) 0 1))) / (13 : ℝ) = 1 := by
+    have hstep : rps.cost 0 (fun _ => (0 : Fin 3)) -
+        rps.cost 0 (update (fun _ => (0 : Fin 3)) 0 1) = 1 := by
+      have hc0 : rpsCostZ 0 (fun _ => (0 : Fin 3)) = 0 := by decide
+      have hc1 : rpsCostZ 0 (update (fun _ => (0 : Fin 3)) 0 1) = -1 := by decide
+      simp only [rps, hc0, hc1]
+      norm_num
+    simp only [hstep, sum_const, card_range, nsmul_eq_mul]
+    norm_num
+  have hsqrt : √(3 / (13 : ℝ)) < 1 / 2 := (Real.sqrt_lt' (by norm_num)).2 (by norm_num)
+  linarith only [h0, hreg, hsqrt]
 
 /-! ### 3. Traffic-Light and Chicken: empirical correlated equilibria outside the Nash hull -/
 

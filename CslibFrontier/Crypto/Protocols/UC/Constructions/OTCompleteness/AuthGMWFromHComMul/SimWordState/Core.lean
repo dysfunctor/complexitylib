@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Sim
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.WordState.NetPPT
-import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Word-State Straight-Line Simulator `authGMW2SimWord`
@@ -23,9 +22,10 @@ truncation.
 
 Every handler branch mirrors `agmwSimNet` with `Bool`-valued guards, reading the shadow
 commitment banks through `HComMulWordState.stepInput` and updating them through
-`agmwSetBankOpenedWord`, `agmwSimCommitWord`, `agmwSimProveAndWord`, and the deterministic
-backdoor step `agmwSimStepBackdoorWord`. The interpretation `AGMWSimWordState.toAGMWSimState` maps
-word states to `AGMWSimState`; this file proves that every shadow-state helper commutes with it.
+`HComMulWordState.setBankOpened`, `agmwSimCommitWord`, `HComMulWordState.simProveAnd`, and the
+deterministic backdoor step `agmwSimStepBackdoorWord`. The interpretation
+`AGMWSimWordState.toAGMWSimState` maps word states to `AGMWSimState`; `agmwSimCommitWord` commutes
+with it here, and `setBankOpened` / `simProveAnd` reuse the shared lemmas in `HComMulWordState`.
 
 ## Main definitions
 
@@ -36,9 +36,8 @@ word states to `AGMWSimState`; this file proves that every shadow-state helper c
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.toHComMulState_agmwSetBankOpenedWord`,
-  `toHComMulState_agmwSimCommitWord`, `toHComMulState_agmwSimProveAndWord`: the shadow
-  `HComMulWordState` helpers commute with `HComMulWordState.toHComMulState`.
+* `Cslib.Crypto.Protocols.UC.toHComMulState_agmwSimCommitWord`: `agmwSimCommitWord` commutes with
+  `HComMulWordState.toHComMulState`.
 
 ## Scope and guarantees
 
@@ -80,31 +79,9 @@ dec_structure encAGMWSimWordState agmwSimWordStateDecoder : AGMWSimWordState whe
 
 /-! ### Shadow `HComMulWordState` helpers -/
 
-/-- Word-state counterpart of `agmwSetBankOpened`. -/
-@[expose] def agmwSetBankOpenedWord (hm : HComMulWordState) (i : Fin 2) (ids : List ℕ)
-    (val : Bool) : HComMulWordState :=
-  { hm with hcomAnd := hm.hcomAnd.setBankOpened i ids val }
-
 /-- Word-state counterpart of `agmwSimCommit`. -/
 @[expose] def agmwSimCommitWord (i : Fin 2) (id : ℕ) (hm : HComMulWordState) : HComMulWordState :=
   (hm.stepInput i (.commit id false)).2
-
-/-- Whether an AND-proof slot is `.idle`. -/
-@[expose] def agmwAndSlotIdle : AndSlotState → Bool
-  | .idle => true
-  | _ => false
-
-/-- Word-state counterpart of `agmwSimProveAnd`. -/
-@[expose] def agmwSimProveAndWord (i : Fin 2) (idA idB idD : ℕ) (hm : HComMulWordState) :
-    HComMulWordState :=
-  let h := hm.hcomAnd
-  if i = 0 then
-    if agmwAndSlotIdle ((h.andSlots0.lookup idD).getD .idle) then
-      { hm with hcomAnd := { h with andSlots0 := (idD, .pending idA idB) :: h.andSlots0 } }
-    else hm
-  else if agmwAndSlotIdle ((h.andSlots1.lookup idD).getD .idle) then
-    { hm with hcomAnd := { h with andSlots1 := (idD, .pending idA idB) :: h.andSlots1 } }
-  else hm
 
 /-- Deterministic word-state `computeMul` step, storing dummy shares `(false, false)` when both
 parties are honest. -/
@@ -181,8 +158,8 @@ parties are honest. -/
   let g := (agmwGateOpen i w op).getD ([], false)
   if (agmwAsAnd op).isSome then
     let hm1 := agmwSimCommitWord i (agmwSlotLocAnd w) sS.hm
-    let hm2 := agmwSimProveAndWord i (agmwSlotShare ws.1) (agmwSlotShare ws.2) (agmwSlotLocAnd w)
-      hm1
+    let hm2 := HComMulWordState.simProveAnd i (agmwSlotShare ws.1) (agmwSlotShare ws.2)
+      (agmwSlotLocAnd w) hm1
     let hm3 := (hm2.stepInput i (.reqMul (agmwMulAB w) (agmwSpecAB w ws.1 ws.2))).2
     let hm4 := (hm3.stepInput i (.reqMul (agmwMulBA w) (agmwSpecBA w ws.1 ws.2))).2
     { parties := sS.parties.setParty i
@@ -195,7 +172,7 @@ parties are honest. -/
           wireCmd := (w, op) :: p.wireCmd
           started := w :: p.started
           shareCommitted := w :: p.shareCommitted }
-      hm := if (agmwGateOpen i w op).isSome then agmwSetBankOpenedWord hm1 i g.1 g.2 else hm1 }
+      hm := if (agmwGateOpen i w op).isSome then hm1.setBankOpened i g.1 g.2 else hm1 }
 
 /-- Word-state `startWire` handler. -/
 @[expose] def agmwSimStartWireWord (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (w : ℕ)
@@ -215,8 +192,7 @@ parties are honest. -/
       (agmwExtractMulShare (sS.hm.stepInput i (.queryMul (agmwMulAB w))).1).isSome &&
       (agmwExtractMulShare (sS.hm.stepInput i (.queryMul (agmwMulBA w))).1).isSome) = true then
     { parties := sS.parties.setParty i { p with shareCommitted := w :: p.shareCommitted }
-      hm := agmwSetBankOpenedWord (agmwSimCommitWord i (agmwSlotShare w) sS.hm) i (agmwLinAnd w)
-        false }
+      hm := (agmwSimCommitWord i (agmwSlotShare w) sS.hm).setBankOpened i (agmwLinAnd w) false }
   else sS
 
 /-- Word-state counterpart of `agmwSubmitCorruptVote`. -/
@@ -265,7 +241,7 @@ parties are honest. -/
   let s : Fin 2 := 1 - r
   let p := sS.parties.partyList s
   { parties := sS.parties.setParty s { p with openSent := (w, r) :: p.openSent }
-    hm := agmwSetBankOpenedWord sS.hm s (agmwLinOpen w r) d }
+    hm := sS.hm.setBankOpened s (agmwLinOpen w r) d }
 
 /-- Opened bit carried by a `queryOpen` reply (`false` otherwise). -/
 @[expose] def agmwOpenedBitOf : Option AuthGMWOutput → Bool
@@ -349,49 +325,10 @@ mirroring `authGMW2Sim cap`. -/
 
 /-! ### Shadow helpers commute with `toHComMulState` -/
 
-private theorem hcomAndState_eq {X Y : HComAndState} (h1 : X.hcom = Y.hcom)
-    (h2 : X.andSlots = Y.andSlots) : X = Y := by
-  cases X
-  cases Y
-  simp_all
-
-/-- `agmwSetBankOpenedWord` interprets to `agmwSetBankOpened`. -/
-theorem toHComMulState_agmwSetBankOpenedWord (hm : HComMulWordState) (i : Fin 2)
-    (ids : List ℕ) (val : Bool) :
-    (agmwSetBankOpenedWord hm i ids val).toHComMulState =
-      agmwSetBankOpened hm.toHComMulState i ids val := by
-  dsimp only [agmwSetBankOpenedWord, agmwSetBankOpened, HComMulWordState.toHComMulState, agmwBank]
-  congr 1
-  rw [HComAndWordState.toHComAndState_setBankOpened]
-
 /-- `agmwSimCommitWord` interprets to `agmwSimCommit`. -/
 theorem toHComMulState_agmwSimCommitWord (i : Fin 2) (id : ℕ) (hm : HComMulWordState) :
     (agmwSimCommitWord i id hm).toHComMulState = agmwSimCommit i id hm.toHComMulState :=
   congrArg Prod.snd (HComMulWordState.stepInput_toHComMulState i (.commit id false) hm)
-
-/-- `agmwSimProveAndWord` interprets to `agmwSimProveAnd`. -/
-theorem toHComMulState_agmwSimProveAndWord (i : Fin 2) (idA idB idD : ℕ)
-    (hm : HComMulWordState) :
-    (agmwSimProveAndWord i idA idB idD hm).toHComMulState =
-      agmwSimProveAnd i idA idB idD hm.toHComMulState := by
-  have hidle : ∀ st : AndSlotState, agmwAndSlotIdle st = decide (st = .idle) := fun st => by
-    cases st <;> simp [agmwAndSlotIdle]
-  rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-  all_goals
-    dsimp only [agmwSimProveAndWord, agmwSimProveAnd]
-    simp only [HComMulWordState.toHComMulState, HComAndWordState.toHComAndState_andSlots, hidle,
-      decide_eq_true_eq, ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide]
-    split_ifs
-    · dsimp only [HComAndState.setAnd]
-      congr 1
-      refine hcomAndState_eq (by simp only [HComAndWordState.toHComAndState_hcom]) ?_
-      funext k d
-      rw [HComAndWordState.toHComAndState_andSlots]
-      rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl <;>
-        by_cases hd : d = idD <;>
-        simp [Function.update, HComAndWordState.toHComAndState_andSlots, List.lookup_cons_eq_ite,
-          hd]
-    · rfl
 
 end Cslib.Crypto.Protocols.UC
 

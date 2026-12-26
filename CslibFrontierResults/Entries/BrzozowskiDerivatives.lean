@@ -15,7 +15,9 @@ register_result "brzozowski-derivatives-residual-automaton" where
   title := "Brzozowski derivatives: finiteness of normalized derivatives and certified residual DFA"
   topic := "automata theory"
   sources := [
-    { paper := Yu1997, theorem := unverified, locator := unverified },
+    { paper := Yu1997,
+      theorem := "Definition of D_xL and Theorem 4.7 (Brzozowski's result is only mentioned)",
+      locator := "Vol. 1, Ch. 2, §4.3, pp. 92–93" },
     { paper := Brzozowski1964, theorem := unverified, locator := unverified }
   ]
   theorems := [
@@ -41,5 +43,9 @@ register_result "brzozowski-derivatives-residual-automaton" where
     (r.derivAtoms.card ≤ r.size + 1) and exponential state bound (≤ 2 ^ r.derivAtoms.card) over \
     any alphabet with [DecidableEq α], and constructs completely computable residual automata \
     (brzozowskiDA over arbitrary [DecidableEq α], and accessible reachableDerivDA via \
-    DFA.finsetClosure over [Fintype α]) accepting r.matches'. Primary texts of Yu1997 (Vol. 1, \
-    Ch. 2, §4.3) and Brzozowski1964 were not inspected locally."
+    DFA.finsetClosure over [Fintype α]) accepting r.matches'. Yu1997 (Vol. 1, Ch. 2, §4.3, \
+    pp. 92–93) defines D_xL and proves Myhill–Nerode, and only mentions Brzozowski's result on \
+    regular expressions; it supports \
+    the corollaries matches'_derivWord and finite_range_leftQuotient_matches' only (checked at \
+    https://github.com/cslib-community/cslib-frontier/pull/22827#issuecomment-8089979261). \
+    The headline theorems rest on Brzozowski1964, which has not been inspected."

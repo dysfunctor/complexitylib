@@ -60,6 +60,28 @@ theorem prod_apply_update_of_notMem {ι M : Type*} {α : ι → Type*} [CommMono
   change (∏ j ∈ s, Pi.map g (Function.update f i b) j) = ∏ j ∈ s, Pi.map g f j
   rw [Pi.map_update, prod_update_of_notMem hi]
 
+/-- Switching to `y` on a subset of the coordinates where `x` and `y` differ produces
+a function whose two disagreement counts partition the original disagreement count. -/
+theorem _root_.Cslib.ForMathlib.Finset.exists_filter_ne_card_split
+    {ι : Type*} [Fintype ι] {α : ι → Type*} [∀ i, DecidableEq (α i)] (x y : ∀ i, α i) {A : Finset ι}
+    (hA : A ⊆ univ.filter fun i => x i ≠ y i) :
+    ∃ z : ∀ i, α i, (univ.filter fun i => z i ≠ x i).card = A.card ∧
+      (univ.filter fun i => z i ≠ y i).card =
+        (univ.filter fun i => x i ≠ y i).card - A.card := by
+  let _ : DecidableEq ι := Classical.decEq ι
+  let z : ∀ i, α i := fun i => if i ∈ A then y i else x i
+  refine ⟨z, ?_, ?_⟩
+  · congr 1
+    ext i
+    by_cases hi : i ∈ A
+    · simpa only [mem_filter, mem_univ, true_and, z, hi, ite_true, ne_comm, iff_true] using
+        (mem_filter.mp (hA hi)).2
+    · simp only [mem_filter, mem_univ, true_and, z, hi, ite_false, ne_self_iff_false]
+  · rw [← card_sdiff_of_subset hA]
+    congr 1
+    ext i
+    by_cases hi : i ∈ A <;> simp [z, hi]
+
 end Finset
 
 namespace Fintype

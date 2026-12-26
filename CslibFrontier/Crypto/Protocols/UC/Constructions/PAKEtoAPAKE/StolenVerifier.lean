@@ -203,8 +203,11 @@ private def blindFapakeC1Step (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Boo
   match q with
   | .inl _ => ((.inl none, st), none)
   | .inr .listFiles => ((.inr (.fileList [(⟨[]⟩, true)]), st), none)
+  | .inr .listPendingRegs => ((.inr (.pendingRegList []), st), none)
   | .inr (.readFile uid) =>
     ((.inr (.fileStatus (if uid = ⟨[]⟩ then some true else none)), st), none)
+  | .inr (.readPendingReg _) => ((.inr (.pendingRegStatus none), st), none)
+  | .inr (.deliverRegister _) => ((.inr (.regDelivered false), st), none)
   | .inr (.stealPwdFile _) => ((.inr (.fileStatus none), st), none)
   | .inr (.offlineTestPwd uid pwGuess) =>
     ((.inr (.testResult false), st), if uid = ⟨[]⟩ then some pwGuess else none)
@@ -288,11 +291,13 @@ private theorem handle_corruptRouter_fapake_C1_match (keyLen : ℕ → ℕ) (κ 
           PMF.pure (.inr r0, fapakeC1StateOf κ pw st') := by
       rw [h, ProbOracleComp.sample_pure, Machine.closeEval_pure, PMF.pure_map]
     cases bq with
-    | listFiles | stealPwdFile _ | listSessions | impersonate _ _ =>
+    | listFiles | listPendingRegs | readPendingReg _ | deliverRegister _ | stealPwdFile _
+    | listSessions | impersonate _ _ =>
       rcases st with _ | ⟨_, _ | _⟩
       all_goals exact hpure (by
-        simp [fapakeOnBackdoor, fapakeC1StateOf, APAKEState.fileViews, APAKEState.sessionViews,
-          APAKESessionRecord.toView, APAKEState.getRecord, List.lookup_cons,
+        simp [fapakeOnBackdoor, fapakeC1StateOf, APAKEState.fileViews, APAKEState.pendingRegViews,
+          APAKEState.getPendingReg, APAKEState.sessionViews, APAKESessionRecord.toView,
+          APAKEState.getRecord, List.lookup_cons,
           beq_false_of_ne (hkeyNe (p := 1) (sid := _) (by simp)), blindFapakeC1Step])
     | readFile uid =>
       rcases st with _ | ⟨_, _⟩ <;> by_cases hu : uid = ⟨[]⟩
@@ -318,8 +323,8 @@ private theorem handle_corruptRouter_fapake_C1_match (keyLen : ℕ → ℕ) (κ 
             exact hpure (by
               simp [fapakeOnBackdoor, fapakeC1StateOf, APAKEState.getView, APAKEState.getRecord,
                 APAKEState.setRecord, APAKESessionRecord.toView, APAKEState.freshPartnerOutcome,
-                APAKEState.sessionPassword, APAKEState.getFile, APAKEState.isCorrupt, partner,
-                upsertAssoc, beq_false_of_ne,
+                APAKEState.hasPartnerKey, APAKEState.sessionPassword, APAKEState.getFile,
+                APAKEState.isCorrupt, partner, upsertAssoc, beq_false_of_ne,
                 show ∀ g : List Bool, some g ≠ some pw → g ≠ pw from fun _ h he => h (by simp [he]),
                 hno])
         · cases i1 <;> cases a1
@@ -705,10 +710,8 @@ theorem not_realizes_pakeToApakeLocal_fapake
   obtain ⟨S, pS, hS, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
   obtain ⟨ν, hν, hadv⟩ := hsim 9
   have hpoly : Negligible (fun κ => ((4 * pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ) := by
-    have h2 : Negligible (fun κ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ κ) :=
-      negligible_inv_two_pow_of_eventually_le (Filter.Eventually.of_forall fun _ => le_rfl)
-    simpa only [Polynomial.eval_mul, Polynomial.eval_ofNat, mul_one_div] using (by negligible :
-      Negligible (fun κ => (((4 * pS).eval κ : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / (2 : ℝ≥0) ^ κ)))
+    simp only [Nat.cast_mul, Nat.cast_ofNat, mul_div_assoc]
+    negligible
   refine not_negligible_of_eventually_ge one_ne_zero (Filter.Eventually.of_forall fun κ =>
     (advantage_pakeToApakeLocal_stolenVerifier_ge saltLen outLen keyLen kcLen S hS κ []).trans
       (add_le_add_left (hadv {1} (stolenVerifierImpersonateEnv keyLen)

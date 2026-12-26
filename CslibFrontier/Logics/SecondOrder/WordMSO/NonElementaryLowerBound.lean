@@ -98,26 +98,20 @@ private theorem exists_elem_lt_twoTower {f : ℕ → ℕ} (hf : IsElementaryBoun
   let g : ℕ → ℕ := fun k => C * (B * (k + 1) ^ 2 + 1) ^ d
   have hpoly : Cslib.PolynomiallyBounded g :=
     Cslib.polynomiallyBounded_iff_le.mpr ⟨C * (B + 1) ^ d, 2 * d, fun k =>
-      calc C * (B * (k + 1) ^ 2 + 1) ^ d
-          ≤ C * ((B + 1) * (k + 1) ^ 2) ^ d :=
-            Nat.mul_le_mul_left C
-              (Nat.pow_le_pow_left (by nlinarith [Nat.one_le_pow 2 (k + 1) (Nat.succ_pos k)]) d)
-        _ = C * (B + 1) ^ d * (k + 1) ^ (2 * d) := by rw [mul_pow, ← pow_mul, mul_assoc]⟩
-  obtain ⟨K₀, hK₀⟩ := Filter.eventually_atTop.mp
-    (Cslib.PolynomiallyBounded.eventually_lt_two_pow hpoly)
+      (Nat.mul_le_mul_left C (Nat.pow_le_pow_left
+        (Nat.add_le_add_left (Nat.one_le_pow 2 (k + 1) (Nat.succ_pos k)) (B * (k + 1) ^ 2))
+        d)).trans_eq (by rw [← add_one_mul, mul_pow, ← pow_mul, mul_assoc])⟩
+  obtain ⟨K₀, hK₀⟩ :=
+    Filter.eventually_atTop.mp (Cslib.PolynomiallyBounded.eventually_lt_two_pow hpoly)
   let n : ℕ := H + K₀ + 1
   let k : ℕ := Nat.twoTower (n + 2)
   have hmono : StrictMono (2 ^ · : ℕ → ℕ)^[H] :=
     StrictMono.iterate (fun _ _ => Nat.pow_lt_pow_right one_lt_two) H
-  have hgk : g k < 2 ^ k := hK₀ k (le_trans (by omega : K₀ ≤ n + 2) (Nat.lt_twoTower (n + 2)).le)
   have hlt1 : f (size k) < (2 ^ ·)^[H + 1] k :=
-    calc f (size k)
-        ≤ (2 ^ ·)^[H] (C * (size k + 1) ^ d) := hfH (size k)
-      _ ≤ (2 ^ ·)^[H] (g k) :=
-        hmono.monotone (Nat.mul_le_mul_left C (Nat.pow_le_pow_left
-          (Nat.add_le_add_right (hsize k) 1) d))
-      _ < (2 ^ ·)^[H] (2 ^ k) := hmono hgk
-      _ = (2 ^ ·)^[H + 1] k := (Function.iterate_succ_apply _ _ _).symm
+    ((hfH (size k)).trans <| hmono.monotone <| Nat.mul_le_mul_left C <| Nat.pow_le_pow_left
+      (Nat.add_le_add_right (hsize k) 1) d).trans_lt <|
+      (hmono <| hK₀ k <| (by omega : K₀ ≤ n + 2).trans (Nat.lt_twoTower (n + 2)).le).trans_eq
+        (Function.iterate_succ_apply _ _ _).symm
   have hle : H + 1 + Nat.logStar k ≤ k := by
     rw [Nat.logStar_twoTower]
     have h1 : 2 ^ (n + 2) ≤ k := Nat.pow_le_pow_right Nat.two_pos (Nat.lt_twoTower (n + 1))
@@ -140,10 +134,10 @@ theorem not_isElementaryBounded_foCounter {f : ℕ → ℕ} (hf : IsElementaryBo
         Cslib.Automata.Acceptor.language na = (foCounterSentence k).language →
           f (foCounterSentence k).size < Fintype.card Q := by
   obtain ⟨k, hk⟩ := exists_elem_lt_twoTower hf (B := 550) fun k =>
-    (foCounterSentence_size_le k).trans (by nlinarith [Nat.one_le_pow 2 (k + 1) (Nat.succ_pos k)])
+    (foCounterSentence_size_le k).trans (by linarith [Nat.one_le_pow 2 (k + 1) (Nat.succ_pos k)])
   obtain ⟨Q₀, _, d, hd⟩ :=
     Cslib.Language.IsRegular.iff_dfa.1 (foDefinable_foCounter k).isStarFree.isRegular
-  exact ⟨k, isFO_foCounterSentence k, ⟨Q₀, Fintype.ofFinite Q₀, d, hd⟩, fun Q _ na hna =>
+  exact ⟨k, isFO_foCounterSentence k, ⟨Q₀, Fintype.ofFinite Q₀, d, hd⟩, fun _ _ na hna =>
     lt_of_lt_of_le hk (foCounterSentence_nfa_card_ge na hna)⟩
 
 /-- **Non-elementary star-free-to-automaton lower bound**: no elementary function of expression AST

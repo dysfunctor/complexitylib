@@ -12,10 +12,8 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 public import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Algorithms.WordRAM.DFS.Programs
 import CslibFrontier.Algorithms.WordRAM.TwoSAT.ClauseCheck
-import CslibFrontier.Algorithms.WordRAM.TwoSAT.EquivDFS
 import CslibFrontier.Algorithms.WordRAM.TwoSAT.Extract
 import CslibFrontier.Algorithms.WordRAM.TwoSAT.ImplCSR
-import CslibFrontier.Algorithms.WordRAM.TwoSAT.Layout
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.UpdateSimp
@@ -72,9 +70,19 @@ theorem decodeAnswer_answerWords (G : Instance) :
   cases h : solveFin G.n G.φ with
   | none => rfl
   | some σ =>
-    simp only [encodeAssignment, decodeAnswer, Option.some.injEq]
+    have hall :
+        (((List.finRange G.n).map fun v => (σ v).toNat).all fun b => b == 0 || b == 1) = true := by
+      rw [List.all_map, List.all_eq_true]
+      intro v _
+      dsimp only [Function.comp]
+      cases σ v <;> rfl
+    simp only [encodeAssignment, decodeAnswer, List.length_map, List.length_finRange,
+      beq_self_eq_true, hall, Bool.and_self, ↓reduceIte, Option.some.injEq]
     funext v
-    rw [List.getD_eq_getElem _ 0 (by simp [v.isLt])]
+    have hv : v.val < ((List.finRange G.n).map fun u => (σ u).toNat).length := by
+      simp only [List.length_map, List.length_finRange]
+      exact v.isLt
+    rw [List.getD_eq_getElem _ 0 hv]
     cases hσ : σ v <;> simp [hσ]
 
 /-- `answerWords G` is empty if and only if `G.φ` is either not width-at-most-`2` or

@@ -100,6 +100,7 @@ decoupling.
 * `Cslib.Electrical.Netlist.check`, `Cslib.Electrical.Probe.check`: well-formedness of a netlist
   and of a probe (1-based nodes, 0-based branch positions).
 * `Cslib.Electrical.Netlist.IsTrajectoryOn`: Kirchhoff semantics.
+* `Cslib.Electrical.Netlist.stored`: the charge of each capacitor and the flux of each inductor.
 * `Cslib.Electrical.Netlist.eRows`, `fRows`, `gRows`, `bList`, `probeRows`: the rational
   modified nodal equations, computed by the kernel; `Netlist.mna` is their real descriptor
   system.
@@ -111,6 +112,7 @@ decoupling.
   `Cslib.Electrical.Netlist.IsTrajectoryOn.isSolutionOn`, holds on every time set.
 * `Cslib.Electrical.Netlist.E_apply`, `F_apply`, `G_apply`, `b_apply`: the entries of `mna` are
   the rational stamps `eEntry`, `fEntry`, `gEntry` and `bEntry`.
+* `Cslib.Electrical.Netlist.mna_E_mulVec_append`: `E z` lists the stored charges and fluxes.
 * `Cslib.Electrical.Netlist.probeRows_mulVec`: the probe rows compute the probed quantities.
 * `Cslib.Electrical.Netlist.isExponentiallyStable_of_decoupling`: exponential stability of every
   trajectory about an operating point, with existence, from any index-one decoupling of the
@@ -306,6 +308,25 @@ private theorem E_mulVec_natAdd (φ : Fin c.nodes → ℝ) (i : Fin c.branches.l
     show ¬ (c.nodes + b.val < c.nodes) by omega, ↓reduceIte, Nat.add_sub_cancel_left, branch_eq,
     Rat.cast_add, Rat.cast_mul, add_mul, Finset.sum_add_distrib, mul_assoc,
     ← Finset.mul_sum, sum_vrow, sum_crow]
+
+variable (c) in
+/-- **The stored charges and fluxes**: `C v` for a capacitor, `L i` for an inductor, and `0` for
+every other branch, at the potentials `φ` and the branch currents `i`. -/
+@[expose] def stored (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ) :
+    Fin c.branches.length → ℝ := fun b =>
+  match (c.branches.get b).elem with
+  | .capacitor C =>
+    C * (potential φ (c.branches.get b).pos - potential φ (c.branches.get b).neg)
+  | .inductor L => L * i b
+  | _ => 0
+
+/-- `E z` lists the stored charges and fluxes, after a zero for each node equation. -/
+theorem mna_E_mulVec_append (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ) :
+    c.mna.E *ᵥ Fin.append φ i = Fin.append 0 (c.stored φ i) := by
+  refine funext ((Fin.forall_fin_add _).2 ⟨fun k => ?_, fun b => ?_⟩)
+  · rw [E_mulVec_castAdd, Fin.append_left, Pi.zero_apply]
+  · rw [E_mulVec_natAdd, Fin.append_right, stored]
+    cases (c.branches.get b).elem <;> simp [Element.stamp]
 
 private theorem F_mulVec_castAdd (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ)
     (k : Fin c.nodes) :

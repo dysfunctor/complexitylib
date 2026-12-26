@@ -21,9 +21,9 @@ codes and maximal suffix codes (`Cslib.Language.IsSInfix`, `Cslib.Language.IsLef
 `Cslib.Language.IsMaximalSuffixCode`).
 
 The source works over alphabets with at least two letters and with languages of nonempty words.
-The Lean statements allow any alphabet; only (i) needs `[Nonempty α]`. For (h) we prove the
-maximal-prefix-code (maximal-suffix-code) conclusion. The source also states there that such a
-code is maximal among right (left) semaphore codes, which is not stated separately here.
+The Lean statements allow any alphabet; only (i) needs `[Nonempty α]`. For (h) we prove both
+clauses: such a code is a maximal prefix (suffix) code, and hence, in the sense of §10 (p. 582),
+maximal among the right (left) semaphore codes (`Maximal IsRightSemaphore K`).
 
 ## Main definitions
 
@@ -35,11 +35,14 @@ code is maximal among right (left) semaphore codes, which is not stated separate
 
 * `Cslib.Language.IsRightSemaphore.isMaximalPrefixCode`: Theorem 10.3(h), every nonempty right
   semaphore code is a maximal prefix code.
+* `Cslib.Language.IsRightSemaphore.maximal`: Theorem 10.3(h), second clause, every nonempty right
+  semaphore code is maximal among the right semaphore codes.
 * `Cslib.Language.isMaximalPInfix_iff`: Theorem 10.3(i), over a nonempty alphabet the maximal
   p-infix codes are exactly the nonempty right semaphore codes.
 * `Cslib.Language.isMaximalPInfix_iff_isPInfix_and_isMaximalPrefixCode`: Theorem 10.3(g), a
   language is a maximal p-infix code iff it is a p-infix code and a maximal prefix code.
-* `Cslib.Language.IsLeftSemaphore.isMaximalSuffixCode`, `Cslib.Language.isMaximalSInfix_iff`,
+* `Cslib.Language.IsLeftSemaphore.isMaximalSuffixCode`,
+  `Cslib.Language.IsLeftSemaphore.maximal`, `Cslib.Language.isMaximalSInfix_iff`,
   `Cslib.Language.isMaximalSInfix_iff_isSInfix_and_isMaximalSuffixCode`: the left-hand versions
   of Theorem 10.3(h), (i) and (g).
 
@@ -71,6 +74,15 @@ theorem IsRightSemaphore.isMaximalPrefixCode (hK : IsRightSemaphore K) (hne : K.
   rcases List.prefix_or_prefix_of_prefix hw' (List.prefix_append k' x) with h | h
   · exact hw (hpf w (Set.mem_insert _ _) k' (Set.mem_insert_of_mem _ hk') h ▸ hk')
   · exact hw (hpf k' (Set.mem_insert_of_mem _ hk') w (Set.mem_insert _ _) h ▸ hk')
+
+/-- Jürgensen–Konstantinidis, Theorem 10.3(h), second clause: every nonempty right semaphore
+code is `𝓛_rsema`-maximal, that is, maximal among the right semaphore codes (§10, p. 582). It is a
+maximal prefix code, and right semaphore codes are prefix codes (Lemma 10.1). -/
+theorem IsRightSemaphore.maximal (hK : IsRightSemaphore K) (hne : K.Nonempty) :
+    Maximal IsRightSemaphore K := by
+  refine ⟨hK, fun K' hK' hKK' w hw => by_contra fun hwK => ?_⟩
+  exact (hK.isMaximalPrefixCode hne).2.2 w hwK (fun h => hK'.1 (h ▸ hw))
+    fun x hx y hy => hK'.2.1 x (Set.insert_subset hw hKK' hx) y (Set.insert_subset hw hKK' hy)
 
 /-- Jürgensen–Konstantinidis, Theorem 10.3(i): over a nonempty alphabet, the maximal p-infix
 codes are exactly the nonempty right semaphore codes. -/
@@ -127,6 +139,14 @@ theorem IsLeftSemaphore.isMaximalSuffixCode (hK : IsLeftSemaphore K) (hne : K.No
   rcases List.suffix_or_suffix_of_suffix hw' (List.suffix_append x k') with h | h
   · exact hw (hsf w (Set.mem_insert _ _) k' (Set.mem_insert_of_mem _ hk') h ▸ hk')
   · exact hw (hsf k' (Set.mem_insert_of_mem _ hk') w (Set.mem_insert _ _) h ▸ hk')
+
+/-- Jürgensen–Konstantinidis, Theorem 10.3(h), second clause, left-hand version: every nonempty
+left semaphore code is `𝓛_lsema`-maximal, that is, maximal among the left semaphore codes. -/
+theorem IsLeftSemaphore.maximal (hK : IsLeftSemaphore K) (hne : K.Nonempty) :
+    Maximal IsLeftSemaphore K := by
+  refine ⟨hK, fun K' hK' hKK' w hw => by_contra fun hwK => ?_⟩
+  exact (hK.isMaximalSuffixCode hne).2.2 w hwK (fun h => hK'.1 (h ▸ hw))
+    fun x hx y hy => hK'.2.1 x (Set.insert_subset hw hKK' hx) y (Set.insert_subset hw hKK' hy)
 
 /-- Jürgensen–Konstantinidis, Theorem 10.3(i), left-hand version: over a nonempty alphabet, the
 maximal s-infix codes are exactly the nonempty left semaphore codes. -/

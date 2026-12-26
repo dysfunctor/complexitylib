@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
+import CslibFrontier.Computability.Program.MapComp
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -131,20 +132,6 @@ theorem extendBitOps_interp_inr_eq {B : Basis} {q w k x : ℕ}
     (caps? : Fin q → Option ℕ := fun _ => none) :
     Basis.Simulates .exact (extendBitOps .standard ops caps?) :=
   (Basis.Simulates.ofHom (baseHomExtendBitOps .standard ops caps?)).comp .exactStandard
-
-private theorem code_map_comp_eq {I₁ I₂ I₃ C : Type} {f : I₁ → I₂} {g : I₂ → I₃}
-    {h : I₁ → I₃} (hfg : ∀ o, g (f o) = h o) :
-    ∀ c : Cslib.Program.Code I₁ C,
-      Cslib.Program.Code.map g id (Cslib.Program.Code.map f id c) =
-        Cslib.Program.Code.map h id c
-  | .op o => congrArg Cslib.Program.Code.op (hfg o)
-  | .skip => rfl
-  | .seq _ _ =>
-    congrArg₂ Cslib.Program.Code.seq (code_map_comp_eq hfg _) (code_map_comp_eq hfg _)
-  | .branch _ _ _ =>
-    congrArg₂ (Cslib.Program.Code.branch _) (code_map_comp_eq hfg _) (code_map_comp_eq hfg _)
-  | .loop _ _ => congrArg (Cslib.Program.Code.loop _) (code_map_comp_eq hfg _)
-  | .loopUntil _ _ => congrArg (Cslib.Program.Code.loopUntil _) (code_map_comp_eq hfg _)
 
 /-- Enforce runtime cap `k ≤ kMax` on all `BitOp` calls of an uncapped structured program without
 changing its instruction structure or size. -/
@@ -402,11 +389,9 @@ private theorem cap_mapOp_eq {q nReg : ℕ} (ops : Fin q → BitOp) (kMax : ℕ)
     (c : Code .standard nReg) :
     capBitOps kMax (c.mapOp (baseHomExtendBitOps .standard ops (fun _ => none))) =
       c.mapOp (baseHomExtendBitOps .standard ops (fun _ => some kMax)) := by
-  dsimp only [capBitOps, Code.mapOp]
-  refine code_map_comp_eq (fun o => ?_) c
-  rcases o with o | _
-  · cases o <;> rfl
-  · rfl
+  dsimp only [capBitOps, Code.mapOp, Code.mapSimulates]
+  exact (Cslib.Program.Code.map_map _ _ _ _ c).trans (congrArg (Cslib.Program.Code.map · id c)
+    (funext (Sum.rec (fun o => by cases o <;> rfl) fun _ => rfl)))
 
 private theorem isRegOnly_mapOp {B₁ B₂ : Basis} {r : ℕ} (h : B₁.Hom B₂) :
     ∀ c : Code B₁ r, IsRegOnlyCode c → IsRegOnlyCode (c.mapOp h)

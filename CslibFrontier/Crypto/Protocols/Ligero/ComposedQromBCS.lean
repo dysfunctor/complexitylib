@@ -12,9 +12,7 @@ public import CslibFrontier.Crypto.Quantum.QROM.BcsQrom
 public import Mathlib.Algebra.Group.TransferInstance
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum.Prime
-import Mathlib.Tactic.Ring
 
 /-!
 # Adaptive QROM soundness and knowledge soundness for composed Sumcheck + Ligero
@@ -58,8 +56,9 @@ the same layout.
   computable straight-line Round-0 decoder `composedIopExtract` and specialize
   `IOPDeterministicRoundByRoundKnowledgeSoundness`; general probabilistic and state-restoration
   knowledge soundness remain open in #6042 and #5293.
-* **Finite oracle domains and constants:** `ι_MT` and `ι_FS` are finite domains with partial
-  left-inverse encodings (`hmt_leaf`, `hmt_node`, `hfs_inv`). Constants are explicit
+* **Finite oracle domains and constants:** `ι_MT` and `ι_FS` are finite domains fixed prior to the
+  adversary with adversary-independent partial left-inverse encodings (`hmt_leaf`, `hmt_node`, and
+  `hfs_inv` over all statements in `stmtSet` and all `σ`-bit roots). Constants are explicit
   compressed-oracle bounds in the style of [CMS2019]; exact theorem-number and constant
   correspondence is not verified (#643).
 
@@ -203,12 +202,122 @@ end Escape
 
 section ComposedQromMain
 
+private noncomputable def composedSubIOP {F : Type} [Field F] [DecidableEq F]
+    {μ dSc m nLin nQuad w n k d rRep t : ℕ} {α : Fin n → F} (hnd : n ≤ 2 ^ d)
+    (masks : LigeroBlinding F n rRep)
+    (stmtSet : Set (ComposedStmt F μ dSc m nLin nQuad w n k α)) :
+    PublicCoinIOP (μ + 3) d {x // x ∈ stmtSet} (Fin m → Fin n → F)
+      (ComposedOracleSym F dSc m n rRep) (ComposedChal F m nLin nQuad n rRep t) :=
+  let iop := composedSumcheckLigeroIOP (μ := μ) (dSc := dSc) (m := m) (nLin := nLin)
+    (nQuad := nQuad) (w := w) (k := k) (rRep := rRep) (t := t) α hnd masks
+  { proveRound := fun j x => iop.proveRound j x.val
+    queries := fun x => iop.queries x.val
+    decide := fun x => iop.decide x.val }
+
+private theorem composedSubIOP_rbr_ks {F : Type} [Field F] [DecidableEq F] [Fintype F]
+    {μ dSc m nLin nQuad w n k d rRep t e : ℕ} {α : Fin n → F}
+    (hα : Function.Injective α) (he : 2 * e + k ≤ n) (hnd : n ≤ 2 ^ d)
+    (masks : LigeroBlinding F n rRep)
+    (stmtSet : Set (ComposedStmt F μ dSc m nLin nQuad w n k α)) :
+    IOPDeterministicRoundByRoundKnowledgeSoundness (composedSubIOP (t := t) hnd masks stmtSet)
+      (fun x wit => composedRel x.val wit) (fun x => composedIopExtract hnd e x.val)
+      (fun x => composedDoomed (t := t) hα he hnd x.val)
+      (fun x => composedGoodStep (t := t) hα he hnd x.val) := by
+  have hks := composedSumcheckLigeroIOP_rbr_knowledgeSoundness (μ := μ) (dSc := dSc) (m := m)
+    (nLin := nLin) (nQuad := nQuad) (w := w) (t := t) hα he hnd masks
+  exact ⟨fun x => hks.init_doomed x.val, fun x => hks.step_doomed x.val,
+    fun x => hks.extract_of_doomed x.val⟩
+
+private theorem bcsVerifyFixedLen_composedSubIOP {F : Type} [Field F] [DecidableEq F]
+    {μ dSc m nLin nQuad w n k d rRep t σ : ℕ} {α : Fin n → F} (hnd : n ≤ 2 ^ d)
+    (masks : LigeroBlinding F n rRep)
+    (stmtSet : Set (ComposedStmt F μ dSc m nLin nQuad w n k α))
+    (H : List Bool → List Bool → List Bool) (key : List Bool)
+    (encSym : ComposedOracleSym F dSc m n rRep → List Bool)
+    {ι_FS : Type*} (H₂ : ι_FS → ComposedChal F m nLin nQuad n rRep t)
+    (fsEnc : BCSFSQuery (ComposedStmt F μ dSc m nLin nQuad w n k α)
+      (ComposedChal F m nLin nQuad n rRep t) → ι_FS)
+    (x : {x // x ∈ stmtSet}) (prf : BCSProof (μ + 3) (ComposedOracleSym F dSc m n rRep)) :
+    bcsVerifyFixedLen (composedSubIOP (t := t) hnd masks stmtSet) H key σ encSym
+        (chainedFS (H₂ ∘ fun q => fsEnc (q.1.val, q.2.1, q.2.2))) x prf =
+      bcsVerifyFixedLen (composedSumcheckLigeroIOP (μ := μ) (dSc := dSc) (m := m) (nLin := nLin)
+          (nQuad := nQuad) (w := w) (k := k) (rRep := rRep) (t := t) α hnd masks)
+        H key σ encSym (chainedFS (H₂ ∘ fsEnc)) x.val prf :=
+  rfl
+
+private theorem bcsVerifyFromAcc_composedSubIOP {F : Type} [Field F] [DecidableEq F]
+    {μ dSc m nLin nQuad w n k d rRep t σ K : ℕ} {α : Fin n → F} (hnd : n ≤ 2 ^ d)
+    (masks : LigeroBlinding F n rRep)
+    (stmtSet : Set (ComposedStmt F μ dSc m nLin nQuad w n k α))
+    {ι_MT ι_FS W : Type*}
+    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
+      {x // x ∈ stmtSet})
+    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
+      BCSProof (μ + 3) (ComposedOracleSym F dSc m n rRep))
+    (a : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W)
+    (chals : Fin (μ + 3) → ComposedChal F m nLin nQuad n rRep t)
+    (mt : Fin (K * (d + 1)) → BitString σ) :
+    bcsVerifyFromAcc (composedSubIOP (t := t) hnd masks stmtSet) stmt prf a chals mt =
+      bcsVerifyFromAcc (composedSumcheckLigeroIOP (μ := μ) (dSc := dSc) (m := m) (nLin := nLin)
+          (nQuad := nQuad) (w := w) (k := k) (rRep := rRep) (t := t) α hnd masks)
+        (fun a => (stmt a).val) prf a chals mt :=
+  rfl
+
+private theorem bcsQromExtractorState_composedSubIOP {F : Type} [Field F] [DecidableEq F]
+    [Fintype F] {μ dSc m nLin nQuad w n k d rRep t σ K : ℕ} [NeZero n] {α : Fin n → F}
+    (hnd : n ≤ 2 ^ d) (masks : LigeroBlinding F n rRep)
+    (stmtSet : Set (ComposedStmt F μ dSc m nLin nQuad w n k α))
+    {ι_MT ι_FS W : Type*} [Fintype ι_MT] [DecidableEq ι_MT] [Fintype ι_FS] [DecidableEq ι_FS]
+    [Fintype W] (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
+    (encSym : ComposedOracleSym F dSc m n rRep → List Bool)
+    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
+      {x // x ∈ stmtSet})
+    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
+      BCSProof (μ + 3) (ComposedOracleSym F dSc m n rRep))
+    (mtEnc : List Bool → ι_MT)
+    (fsEnc : BCSFSQuery (ComposedStmt F μ dSc m nLin nQuad w n k α)
+      (ComposedChal F m nLin nQuad n rRep t) → ι_FS)
+    (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W) :
+    bcsQromExtractorState (K := K) x₁₀ x₂₀ w₀ (composedSubIOP (t := t) hnd masks stmtSet) encSym
+        stmt prf mtEnc (fun q => fsEnc (q.1.val, q.2.1, q.2.2)) A =
+      bcsQromExtractorState (K := K) x₁₀ x₂₀ w₀
+        (composedSumcheckLigeroIOP (μ := μ) (dSc := dSc) (m := m) (nLin := nLin)
+          (nQuad := nQuad) (w := w) (k := k) (rRep := rRep) (t := t) α hnd masks)
+        encSym (fun a => (stmt a).val) prf mtEnc fsEnc A := by
+  dsimp only [bcsQromExtractorState]
+  have haug := bcsVerifyAugment_congr_stmt (K := K) x₁₀ x₂₀ w₀
+    (composedSubIOP (t := t) hnd masks stmtSet)
+    (composedSumcheckLigeroIOP (μ := μ) (dSc := dSc) (m := m) (nLin := nLin)
+      (nQuad := nQuad) (w := w) (k := k) (rRep := rRep) (t := t) α hnd masks)
+    encSym stmt (fun a => (stmt a).val) prf mtEnc
+    (fun q => fsEnc (q.1.val, q.2.1, q.2.2)) fsEnc (fun _ _ _ => rfl) (fun _ _ => rfl) A
+  rw [haug]
+
+open Classical in
+private theorem composedSub_hfs_inv {r σ : ℕ} {Stmt Chal : Type} {ι_FS : Type*}
+    {stmtSet : Set Stmt} (x₀ : {x // x ∈ stmtSet})
+    (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
+    (hfs_inv : ∀ x ∈ stmtSet, ∀ (roots : Fin r → List Bool) (j : Fin r) (chals : Fin r → Chal),
+      (∀ i, (roots i).length = σ) →
+      fsDecode (fsEnc (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j))) =
+        (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j))) :
+    ∀ (x : {x // x ∈ stmtSet}) (roots : Fin r → List Bool) (j : Fin r) (chals : Fin r → Chal),
+      (∀ i, (roots i).length = σ) →
+      (fun z => let q := fsDecode z
+        (if h : q.1 ∈ stmtSet then ⟨q.1, h⟩ else x₀, q.2.1, q.2.2))
+        (fsEnc (x.val, rootPrefix roots j, List.ofFn (prefixChallenges chals j))) =
+        (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j)) := by
+  intro ⟨x, hx⟩ roots j chals hroots
+  dsimp only
+  rw [hfs_inv x hx roots j chals hroots, dite_eq_left hx]
+
 open Classical in
 /-- Explicit-constant adaptive QROM soundness bound (tight form) for the BCS compilation of
-`composedSumcheckLigeroIOP`, after [CMS2019] (locator not verified). For any injective symbol
-encoder `encSym` and any two-channel QROM adversary `A` (`‖A.init‖ ≤ 1`) with fixed
-deterministic channel schedule `A.sched`, discharges `K = μ + 1 + t` and bounds the expected
-probability that `A` produces an accepting `bcsVerify` proof for an unsatisfiable statement. -/
+`composedSumcheckLigeroIOP`, after [CMS2019] (locator not verified). For any fixed statement
+domain `stmtSet`, injective symbol encoder `encSym`, and two-channel QROM adversary `A`
+(`‖A.init‖ ≤ 1`) with fixed deterministic channel schedule `A.sched`, discharges `K = μ + 1 + t`
+and bounds the expected probability that `A` produces an accepting `bcsVerifyFixedLen` proof for an
+unsatisfiable statement in `stmtSet`. -/
 theorem composedSumcheckLigeroIOP_bcs_qrom_soundness
     {F : Type} [Field F] [DecidableEq F] [Fintype F]
     {μ dSc m nLin nQuad w n k d rRep t e σ : ℕ} [NeZero n] {α : Fin n → F}
@@ -219,23 +328,25 @@ theorem composedSumcheckLigeroIOP_bcs_qrom_soundness
     (henc : Function.Injective encSym)
     {ι_MT ι_FS W : Type*} [Fintype ι_MT] [DecidableEq ι_MT] [Fintype ι_FS] [DecidableEq ι_FS]
     [Fintype W]
-    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
-      ComposedStmt F μ dSc m nLin nQuad w n k α)
-    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
-      BCSProof (μ + 3) (ComposedOracleSym F dSc m n rRep))
+    (stmtSet : Set (ComposedStmt F μ dSc m nLin nQuad w n k α))
     (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
     (fsDecode : ι_FS → BCSFSQuery (ComposedStmt F μ dSc m nLin nQuad w n k α)
       (ComposedChal F m nLin nQuad n rRep t))
     (fsEnc : BCSFSQuery (ComposedStmt F μ dSc m nLin nQuad w n k α)
       (ComposedChal F m nLin nQuad n rRep t) → ι_FS)
-    (hfs_inv : ∀ a (j : Fin (μ + 3))
+    (hfs_inv : ∀ x ∈ stmtSet, ∀ (roots : Fin (μ + 3) → List Bool) (j : Fin (μ + 3))
       (chals : Fin (μ + 3) → ComposedChal F m nLin nQuad n rRep t),
-      fsDecode (fsEnc (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j))) =
-        (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j)))
+      (∀ i, (roots i).length = σ) →
+      fsDecode (fsEnc (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j))) =
+        (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j)))
     (hmt_leaf : ∀ val : ComposedOracleSym F dSc m n rRep,
       toBits (mtEnc (encSym val)) = encSym val)
     (hmt_node : d ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
       toBits (mtEnc (encProd encBits encBits (l₁, l₂))) = encProd encBits encBits (l₁, l₂))
+    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
+      {x // x ∈ stmtSet})
+    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
+      BCSProof (μ + 3) (ComposedOracleSym F dSc m n rRep))
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W)
     (hinit : ‖A.init‖ ≤ 1) :
     let K : ℕ := μ + 1 + t
@@ -246,24 +357,37 @@ theorem composedSumcheckLigeroIOP_bcs_qrom_soundness
       (nQuad := nQuad) (w := w) (k := k) (rRep := rRep) (t := t) α hnd masks
     (𝔼 H : (ι_MT → BitString σ) × (ι_FS → ComposedChal F m nLin nQuad n rRep t),
       measureProb (A.runAt H.1 H.2 A.sched.length)
-        (univ.filter fun a => (¬ ∃ wit, composedRel (stmt a) wit) ∧
-          bcsVerify iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] encSym
-            (chainedFS (H.2 ∘ fsEnc)) (stmt a) (prf a) = true)) ≤
+        (univ.filter fun a => (¬ ∃ wit, composedRel (stmt a).val wit) ∧
+          bcsVerifyFixedLen iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] σ encSym
+            (chainedFS (H.2 ∘ fsEnc)) (stmt a).val (prf a) = true)) ≤
       (Q_MT' * Real.sqrt (6 * (3 * Q_MT' + ((μ + 3 : ℕ) : ℝ) * Q_FS') / (2 : ℝ) ^ σ) +
         Q_FS' * Real.sqrt (6 * ε)) ^ 2 +
         2 * ((μ + 3 : ℕ) : ℝ) / (Fintype.card (ComposedChal F m nLin nQuad n rRep t) : ℝ) +
         2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ := by
-  have hb := bcs_qrom_soundness (K := μ + 1 + t) (composedChalQromRange F m nLin nQuad n rRep t)
-    (composedSumcheckLigeroIOP_rbr_knowledgeSoundness hα he hnd masks).toRoundByRoundSoundness
-    (composedEscapeReal_nonneg F dSc n k rRep t e)
-    (fun x _ pref π hdom => composed_rbr_escape_le_real hα hk he hSdeg hnd x pref π hdom.2)
-    encSym (Function.extend encSym id fun _ => .syncSym) (henc.extend_apply id _) .syncSym
-    stmt prf toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node
-    (fun a chals => (composedSumcheckLigeroIOP_queries_length α hnd masks (stmt a) chals).le)
-    A hinit
-  refine (le_of_eq ?_).trans hb
-  exact Finset.expect_congr rfl fun _ _ =>
-    congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter, Set.mem_ofPred_eq])
+  by_cases hne : Nonempty (TwoAdvReg ι_MT (BitString σ) ι_FS
+      (ComposedChal F m nLin nQuad n rRep t) W)
+  · obtain ⟨a₀⟩ := hne
+    have hb := bcs_qrom_soundness (K := μ + 1 + t) (composedChalQromRange F m nLin nQuad n rRep t)
+      (composedSubIOP_rbr_ks hα he hnd masks stmtSet).toRoundByRoundSoundness
+      (composedEscapeReal_nonneg F dSc n k rRep t e)
+      (fun x _ pref π hdom => composed_rbr_escape_le_real hα hk he hSdeg hnd x.val pref π hdom.2)
+      encSym (Function.extend encSym id fun _ => .syncSym) (henc.extend_apply id _) .syncSym
+      toBits mtEnc
+      (fun z => let q := fsDecode z
+        (if h : q.1 ∈ stmtSet then ⟨q.1, h⟩ else stmt a₀, q.2.1, q.2.2))
+      (fun q => fsEnc (q.1.val, q.2.1, q.2.2))
+      (composedSub_hfs_inv (stmt a₀) fsDecode fsEnc hfs_inv) hmt_leaf hmt_node
+      (fun x chals => (composedSumcheckLigeroIOP_queries_length α hnd masks x.val chals).le)
+      stmt prf A hinit
+    refine (le_of_eq ?_).trans hb
+    exact Finset.expect_congr rfl fun _ _ =>
+      congrArg (measureProb _) (Finset.ext fun _ => by
+        simp only [mem_filter, Set.mem_ofPred_eq]
+        rw [bcsVerifyFixedLen_composedSubIOP])
+  · have := not_nonempty_iff.mp hne
+    simp only [measureProb, Finset.univ_eq_empty, Finset.filter_empty, Finset.sum_empty,
+      Finset.expect_const_zero]
+    positivity
 
 open Classical in
 /-- Deterministic-extraction round-by-round specialization of adaptive straight-line online QROM
@@ -284,29 +408,32 @@ theorem composedSumcheckLigeroIOP_bcs_qrom_deterministic_rbr_knowledge_soundness
     (defaultSym : ComposedOracleSym F dSc m n rRep)
     {ι_MT ι_FS W : Type*} [Fintype ι_MT] [DecidableEq ι_MT] [Fintype ι_FS] [DecidableEq ι_FS]
     [Fintype W] (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
-    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
-      ComposedStmt F μ dSc m nLin nQuad w n k α)
-    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
-      BCSProof (μ + 3) (ComposedOracleSym F dSc m n rRep))
+    (stmtSet : Set (ComposedStmt F μ dSc m nLin nQuad w n k α))
     (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
     (fsDecode : ι_FS → BCSFSQuery (ComposedStmt F μ dSc m nLin nQuad w n k α)
       (ComposedChal F m nLin nQuad n rRep t))
     (fsEnc : BCSFSQuery (ComposedStmt F μ dSc m nLin nQuad w n k α)
       (ComposedChal F m nLin nQuad n rRep t) → ι_FS)
-    (hfs_inv : ∀ a (j : Fin (μ + 3))
+    (hfs_inv : ∀ x ∈ stmtSet, ∀ (roots : Fin (μ + 3) → List Bool) (j : Fin (μ + 3))
       (chals : Fin (μ + 3) → ComposedChal F m nLin nQuad n rRep t),
-      fsDecode (fsEnc (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j))) =
-        (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j)))
+      (∀ i, (roots i).length = σ) →
+      fsDecode (fsEnc (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j))) =
+        (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j)))
     (hmt_leaf : ∀ val : ComposedOracleSym F dSc m n rRep,
       toBits (mtEnc (encSym val)) = encSym val)
     (hmt_node : d ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
       toBits (mtEnc (encProd encBits encBits (l₁, l₂))) = encProd encBits encBits (l₁, l₂))
+    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
+      {x // x ∈ stmtSet})
+    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
+      BCSProof (μ + 3) (ComposedOracleSym F dSc m n rRep))
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W)
     (hinit : ‖A.init‖ ≤ 1) :
     let K : ℕ := μ + 1 + t
     let iop := composedSumcheckLigeroIOP (μ := μ) (dSc := dSc) (m := m) (nLin := nLin)
       (nQuad := nQuad) (w := w) (k := k) (rRep := rRep) (t := t) α hnd masks
-    let ψ_ext := bcsQromExtractorState (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
+    let stmtVal := fun a => (stmt a).val
+    let ψ_ext := bcsQromExtractorState (K := K) x₁₀ x₂₀ w₀ iop encSym stmtVal prf mtEnc fsEnc A
     let Q_MT' : ℝ := ((schedCountChan1 A.sched A.sched.length + K * (d + 1) : ℕ) : ℝ)
     let Q_FS' : ℝ := ((schedCountChan2 A.sched A.sched.length + (μ + 3) : ℕ) : ℝ)
     let ε := composedEscapeReal F dSc n k rRep t e
@@ -317,30 +444,51 @@ theorem composedSumcheckLigeroIOP_bcs_qrom_deterministic_rbr_knowledge_soundness
           measureProb (A.runAt H.1 H.2 A.sched.length) (univ.filter P)) ∧
     measureProb ψ_ext
       (univ.filter fun p =>
-        bcsVerifyFromAcc iop stmt prf (bcsAugOrig p.1) (bcsAugChals p.1) (bcsAugMt p.1) = true) =
+        bcsVerifyFromAcc iop stmtVal prf (bcsAugOrig p.1) (bcsAugChals p.1) (bcsAugMt p.1) =
+          true) =
       (𝔼 H : (ι_MT → BitString σ) × (ι_FS → ComposedChal F m nLin nQuad n rRep t),
         measureProb (A.runAt H.1 H.2 A.sched.length)
           (univ.filter fun a =>
-            bcsVerify iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] encSym
-              (chainedFS (H.2 ∘ fsEnc)) (stmt a) (prf a) = true)) ∧
+            bcsVerifyFixedLen iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] σ encSym
+              (chainedFS (H.2 ∘ fsEnc)) (stmtVal a) (prf a) = true)) ∧
     measureProb ψ_ext
       (univ.filter fun ⟨eReg, D_MT, _⟩ =>
-        bcsVerifyFromAcc iop stmt prf (bcsAugOrig eReg) (bcsAugChals eReg) (bcsAugMt eReg) = true ∧
-          ¬ composedRel (stmt (bcsAugOrig eReg))
-            (composedIopExtract hnd e (stmt (bcsAugOrig eReg))
+        bcsVerifyFromAcc iop stmtVal prf (bcsAugOrig eReg) (bcsAugChals eReg) (bcsAugMt eReg) =
+            true ∧
+          ¬ composedRel (stmtVal (bcsAugOrig eReg))
+            (composedIopExtract hnd e (stmtVal (bcsAugOrig eReg))
               (bcsExtractOracles decSym defaultSym (dbToTrace toBits D_MT) d
                 (prf (bcsAugOrig eReg)).roots))) ≤
       (Q_MT' * Real.sqrt (6 * (3 * Q_MT' + ((μ + 3 : ℕ) : ℝ) * Q_FS') / (2 : ℝ) ^ σ) +
         Q_FS' * Real.sqrt (6 * ε)) ^ 2 +
         2 * ((μ + 3 : ℕ) : ℝ) / (Fintype.card (ComposedChal F m nLin nQuad n rRep t) : ℝ) +
-        2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ :=
-  bcs_qrom_deterministic_rbr_knowledge_soundness
+        2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ := by
+  have h := bcs_qrom_deterministic_rbr_knowledge_soundness
     (composedChalQromRange F m nLin nQuad n rRep t) x₁₀ x₂₀ w₀
-    (composedSumcheckLigeroIOP_rbr_knowledgeSoundness hα he hnd masks)
-    (fun x pref π hdom => composed_rbr_escape_le_real hα hk he hSdeg hnd x pref π hdom)
-    encSym decSym hdec defaultSym stmt prf toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node
-    (fun a chals => (composedSumcheckLigeroIOP_queries_length α hnd masks (stmt a) chals).le)
-    A hinit
+    (composedSubIOP_rbr_ks hα he hnd masks stmtSet)
+    (fun x pref π hdom => composed_rbr_escape_le_real hα hk he hSdeg hnd x.val pref π hdom)
+    encSym decSym hdec defaultSym toBits mtEnc
+    (fun z => let q := fsDecode z
+      (if h : q.1 ∈ stmtSet then ⟨q.1, h⟩ else stmt ((x₁₀, 0), (x₂₀, 0), w₀), q.2.1, q.2.2))
+    (fun q => fsEnc (q.1.val, q.2.1, q.2.2))
+    (composedSub_hfs_inv (stmt ((x₁₀, 0), (x₂₀, 0), w₀)) fsDecode fsEnc hfs_inv)
+    hmt_leaf hmt_node
+    (fun x chals => (composedSumcheckLigeroIOP_queries_length α hnd masks x.val chals).le)
+    stmt prf A hinit
+  obtain ⟨h1, h2, h3⟩ := h
+  rw [bcsQromExtractorState_composedSubIOP] at h1 h2 h3
+  refine ⟨h1, ?_, ?_⟩
+  · refine Eq.trans ?_ (h2.trans ?_)
+    · exact congrArg (measureProb _) (Finset.ext fun _ => by
+        simp only [mem_filter]
+        rw [bcsVerifyFromAcc_composedSubIOP])
+    · exact Finset.expect_congr rfl fun _ _ =>
+        congrArg (measureProb _) (Finset.ext fun _ => by
+          simp only [mem_filter]
+          rw [bcsVerifyFixedLen_composedSubIOP])
+  · exact (le_of_eq (congrArg (measureProb _) (Finset.ext fun ⟨_, _, _⟩ => by
+      simp only [mem_filter]
+      rw [bcsVerifyFromAcc_composedSubIOP]))).trans h3
 
 open Classical in
 /-- Expanded polynomial form of
@@ -361,29 +509,32 @@ theorem composedSumcheckLigeroIOP_bcs_qrom_deterministic_rbr_knowledge_soundness
     (defaultSym : ComposedOracleSym F dSc m n rRep)
     {ι_MT ι_FS W : Type*} [Fintype ι_MT] [DecidableEq ι_MT] [Fintype ι_FS] [DecidableEq ι_FS]
     [Fintype W] (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
-    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
-      ComposedStmt F μ dSc m nLin nQuad w n k α)
-    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
-      BCSProof (μ + 3) (ComposedOracleSym F dSc m n rRep))
+    (stmtSet : Set (ComposedStmt F μ dSc m nLin nQuad w n k α))
     (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
     (fsDecode : ι_FS → BCSFSQuery (ComposedStmt F μ dSc m nLin nQuad w n k α)
       (ComposedChal F m nLin nQuad n rRep t))
     (fsEnc : BCSFSQuery (ComposedStmt F μ dSc m nLin nQuad w n k α)
       (ComposedChal F m nLin nQuad n rRep t) → ι_FS)
-    (hfs_inv : ∀ a (j : Fin (μ + 3))
+    (hfs_inv : ∀ x ∈ stmtSet, ∀ (roots : Fin (μ + 3) → List Bool) (j : Fin (μ + 3))
       (chals : Fin (μ + 3) → ComposedChal F m nLin nQuad n rRep t),
-      fsDecode (fsEnc (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j))) =
-        (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j)))
+      (∀ i, (roots i).length = σ) →
+      fsDecode (fsEnc (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j))) =
+        (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j)))
     (hmt_leaf : ∀ val : ComposedOracleSym F dSc m n rRep,
       toBits (mtEnc (encSym val)) = encSym val)
     (hmt_node : d ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
       toBits (mtEnc (encProd encBits encBits (l₁, l₂))) = encProd encBits encBits (l₁, l₂))
+    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
+      {x // x ∈ stmtSet})
+    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
+      BCSProof (μ + 3) (ComposedOracleSym F dSc m n rRep))
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W)
     (hinit : ‖A.init‖ ≤ 1) :
     let K : ℕ := μ + 1 + t
     let iop := composedSumcheckLigeroIOP (μ := μ) (dSc := dSc) (m := m) (nLin := nLin)
       (nQuad := nQuad) (w := w) (k := k) (rRep := rRep) (t := t) α hnd masks
-    let ψ_ext := bcsQromExtractorState (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
+    let stmtVal := fun a => (stmt a).val
+    let ψ_ext := bcsQromExtractorState (K := K) x₁₀ x₂₀ w₀ iop encSym stmtVal prf mtEnc fsEnc A
     let Q_MT' : ℝ := ((schedCountChan1 A.sched A.sched.length + K * (d + 1) : ℕ) : ℝ)
     let Q_FS' : ℝ := ((schedCountChan2 A.sched A.sched.length + (μ + 3) : ℕ) : ℝ)
     let ε := composedEscapeReal F dSc n k rRep t e
@@ -394,30 +545,33 @@ theorem composedSumcheckLigeroIOP_bcs_qrom_deterministic_rbr_knowledge_soundness
           measureProb (A.runAt H.1 H.2 A.sched.length) (univ.filter P)) ∧
     measureProb ψ_ext
       (univ.filter fun p =>
-        bcsVerifyFromAcc iop stmt prf (bcsAugOrig p.1) (bcsAugChals p.1) (bcsAugMt p.1) = true) =
+        bcsVerifyFromAcc iop stmtVal prf (bcsAugOrig p.1) (bcsAugChals p.1) (bcsAugMt p.1) =
+          true) =
       (𝔼 H : (ι_MT → BitString σ) × (ι_FS → ComposedChal F m nLin nQuad n rRep t),
         measureProb (A.runAt H.1 H.2 A.sched.length)
           (univ.filter fun a =>
-            bcsVerify iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] encSym
-              (chainedFS (H.2 ∘ fsEnc)) (stmt a) (prf a) = true)) ∧
+            bcsVerifyFixedLen iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] σ encSym
+              (chainedFS (H.2 ∘ fsEnc)) (stmtVal a) (prf a) = true)) ∧
     measureProb ψ_ext
       (univ.filter fun ⟨eReg, D_MT, _⟩ =>
-        bcsVerifyFromAcc iop stmt prf (bcsAugOrig eReg) (bcsAugChals eReg) (bcsAugMt eReg) = true ∧
-          ¬ composedRel (stmt (bcsAugOrig eReg))
-            (composedIopExtract hnd e (stmt (bcsAugOrig eReg))
+        bcsVerifyFromAcc iop stmtVal prf (bcsAugOrig eReg) (bcsAugChals eReg) (bcsAugMt eReg) =
+            true ∧
+          ¬ composedRel (stmtVal (bcsAugOrig eReg))
+            (composedIopExtract hnd e (stmtVal (bcsAugOrig eReg))
               (bcsExtractOracles decSym defaultSym (dbToTrace toBits D_MT) d
                 (prf (bcsAugOrig eReg)).roots))) ≤
       12 * Q_FS' ^ 2 * ε +
         12 * Q_MT' ^ 2 * (3 * Q_MT' + ((μ + 3 : ℕ) : ℝ) * Q_FS') / (2 : ℝ) ^ σ +
         2 * ((μ + 3 : ℕ) : ℝ) / (Fintype.card (ComposedChal F m nLin nQuad n rRep t) : ℝ) +
-        2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ :=
-  bcs_qrom_deterministic_rbr_knowledge_soundness_expanded
-    (composedChalQromRange F m nLin nQuad n rRep t) x₁₀ x₂₀ w₀
-    (composedSumcheckLigeroIOP_rbr_knowledgeSoundness hα he hnd masks)
-    (fun x pref π hdom => composed_rbr_escape_le_real hα hk he hSdeg hnd x pref π hdom)
-    encSym decSym hdec defaultSym stmt prf toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node
-    (fun a chals => (composedSumcheckLigeroIOP_queries_length α hnd masks (stmt a) chals).le)
-    A hinit
+        2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ := by
+  obtain ⟨h1, h2, h3⟩ := composedSumcheckLigeroIOP_bcs_qrom_deterministic_rbr_knowledge_soundness
+    hα hk he hSdeg hnd masks hdec defaultSym x₁₀ x₂₀ w₀ stmtSet toBits mtEnc fsDecode fsEnc
+    hfs_inv hmt_leaf hmt_node stmt prf A hinit
+  exact ⟨h1, h2, h3.trans <| by
+    linarith [cms_sq_expand (σ := σ)
+      (schedCountChan1 A.sched A.sched.length + (μ + 1 + t) * (d + 1))
+      (schedCountChan2 A.sched A.sched.length + (μ + 3)) (μ + 3)
+      (composedEscapeReal_nonneg F dSc n k rRep t e)]⟩
 
 end ComposedQromMain
 
@@ -505,25 +659,53 @@ private theorem qromWit_hmt_node (_ : (4 : ℕ) ≠ 0) (l₁ l₂ : List Bool)
   Function.invFun_eq ⟨.inr (BitString.ofList 28 l₁, BitString.ofList 28 l₂), by
     simp only [qromWitToBits, BitString.ofFn_ofList h1, BitString.ofFn_ofList h2]⟩
 
-private abbrev QromWitFS : Type := Σ j : Fin 4, Fin j.val → QromWitChal
+private noncomputable def qromWitSatStmt :
+    ComposedStmt (ZMod 1009) 1 1 1 1 0 1 14 2 qromWitEval where
+  scPoly _ := 0
+  hScDeg _ _ _ := by simp only [MvPolynomial.degreeOf_zero, Nat.zero_le]
+  claimedSum := 0
+  baseRel _ := True
+  derivedLigero _ claim :=
+    { A := fun _ _ _ => 0, hA := fun _ _ => Submodule.zero_mem _, b := fun _ => claim,
+      xRow := Fin.elim0, yRow := Fin.elim0, zRow := Fin.elim0,
+      slotEval := fun _ => LinearMap.proj 0 }
+  hBind _ _ _ := fun ⟨_, hlin, _⟩ => ⟨trivial, by
+    simpa [LigeroFullStmt.verTarget] using hlin 0⟩
+  hComplete _ hVrs _ _ _ := ⟨hVrs, fun _ => by simp [LigeroFullStmt.verTarget],
+    fun q => Fin.elim0 q⟩
+
+private noncomputable def qromWitStmtSet :
+    Set (ComposedStmt (ZMod 1009) 1 1 1 1 0 1 14 2 qromWitEval) :=
+  {qromWitStmt, qromWitSatStmt}
+
+private noncomputable local instance : Fintype {x // x ∈ qromWitStmtSet} :=
+  ((Set.finite_singleton qromWitSatStmt).insert qromWitStmt).fintype
+
+private abbrev QromWitFS : Type :=
+  Σ j : Fin 4, ({x // x ∈ qromWitStmtSet} × (Fin (j.val + 1) → BitString 28) ×
+    (Fin j.val → QromWitChal))
 
 private noncomputable def qromWitFsDecode :
     QromWitFS → BCSFSQuery (ComposedStmt (ZMod 1009) 1 1 1 1 0 1 14 2 qromWitEval) QromWitChal
-  | ⟨j, ch⟩ => (qromWitStmt, rootPrefix qromWitPrf.roots j, List.ofFn ch)
+  | ⟨_, x, rts, ch⟩ => (x.val, List.ofFn (fun i => List.ofFn (rts i)), List.ofFn ch)
 
 private noncomputable def qromWitFsEnc :
     BCSFSQuery (ComposedStmt (ZMod 1009) 1 1 1 1 0 1 14 2 qromWitEval) QromWitChal → QromWitFS :=
-  haveI : Nonempty QromWitFS := ⟨⟨0, Fin.elim0⟩⟩
+  haveI : Nonempty QromWitFS := ⟨⟨0, ⟨qromWitStmt, Or.inl rfl⟩, fun _ => 0, Fin.elim0⟩⟩
   Function.invFun qromWitFsDecode
 
 private theorem qromWit_hfs_inv
-    (_a : TwoAdvReg QromWitMT (BitString 28) QromWitFS QromWitChal Unit)
-    (j : Fin 4) (chals : Fin 4 → QromWitChal) :
-    qromWitFsDecode (qromWitFsEnc (qromWitStmt, rootPrefix qromWitPrf.roots j,
+    (x : ComposedStmt (ZMod 1009) 1 1 1 1 0 1 14 2 qromWitEval) (hx : x ∈ qromWitStmtSet)
+    (roots : Fin 4 → List Bool) (j : Fin 4) (chals : Fin 4 → QromWitChal)
+    (hroots : ∀ i, (roots i).length = 28) :
+    qromWitFsDecode (qromWitFsEnc (x, rootPrefix roots j,
         List.ofFn (prefixChallenges chals j))) =
-      (qromWitStmt, rootPrefix qromWitPrf.roots j, List.ofFn (prefixChallenges chals j)) := by
-  have : Nonempty QromWitFS := ⟨⟨0, Fin.elim0⟩⟩
-  exact Function.invFun_eq ⟨⟨j, prefixChallenges chals j⟩, rfl⟩
+      (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j)) := by
+  have : Nonempty QromWitFS := ⟨⟨0, ⟨qromWitStmt, Or.inl rfl⟩, fun _ => 0, Fin.elim0⟩⟩
+  refine Function.invFun_eq ⟨⟨j, ⟨x, hx⟩,
+    fun t => BitString.ofList 28 (roots ⟨t.val, Nat.lt_of_lt_of_le t.isLt j.isLt⟩),
+    prefixChallenges chals j⟩, ?_⟩
+  simp only [qromWitFsDecode, rootPrefix, BitString.ofFn_ofList (hroots _)]
 
 private noncomputable local instance instDecEqQromWitMT : DecidableEq QromWitMT :=
   Classical.decEq _
@@ -533,10 +715,13 @@ private noncomputable local instance instDecEqQromWitFS : DecidableEq QromWitFS 
 private def qromWitZeroChal : QromWitChal :=
   ⟨0, fun _ => ⟨fun _ => 0, fun _ => 0, fun _ => 0⟩, fun _ => ⟨0, by decide⟩⟩
 
+private noncomputable def qromWitFsInit : QromWitFS :=
+  ⟨0, ⟨qromWitStmt, Or.inl rfl⟩, fun _ => 0, Fin.elim0⟩
+
 private noncomputable def qromWitAlg :
     TwoChannelQromAlg QromWitMT (BitString 28) QromWitFS QromWitChal Unit where
   sched := [false, true]
-  init := ket ((.inl .syncSym, 0), (⟨0, Fin.elim0⟩, qromWitZeroChal), ())
+  init := ket ((.inl .syncSym, 0), (qromWitFsInit, qromWitZeroChal), ())
   unitary _ := LinearIsometry.id
 
 private theorem qromWitAlg_norm_init : ‖qromWitAlg.init‖ = 1 := norm_ket _
@@ -544,15 +729,17 @@ private theorem qromWitAlg_norm_init : ‖qromWitAlg.init‖ = 1 := norm_ket _
 private theorem qromWit_hnd : 14 ≤ 2 ^ 4 := by decide
 
 private theorem qromWit_bcsVerify_zero :
-    bcsVerify (composedSumcheckLigeroIOP (μ := 1) (dSc := 1) (m := 1) (nLin := 1) (nQuad := 0)
-        (w := 1) (k := 2) (rRep := 2) (t := 16) qromWitEval qromWit_hnd)
-      (fun _ _ => List.ofFn (0 : BitString 28)) [] qromWitEncSym
+    bcsVerifyFixedLen (composedSumcheckLigeroIOP (μ := 1) (dSc := 1) (m := 1) (nLin := 1)
+        (nQuad := 0) (w := 1) (k := 2) (rRep := 2) (t := 16) qromWitEval qromWit_hnd)
+      (fun _ _ => List.ofFn (0 : BitString 28)) [] 28 qromWitEncSym
       (chainedFS ((fun _ : QromWitFS => qromWitZeroChal) ∘ qromWitFsEnc))
       qromWitStmt qromWitPrf = true := by
   have hch : bcsChallenge (chainedFS ((fun _ : QromWitFS => qromWitZeroChal) ∘ qromWitFsEnc))
       qromWitStmt qromWitPrf.roots = fun _ => qromWitZeroChal := rfl
-  dsimp only [bcsVerify]
-  rw [hch]
+  have hrtlen : (List.finRange 4).all (fun j => (qromWitPrf.roots j).length == 28) = true :=
+    List.all_eq_true.mpr fun _ _ => beq_iff_eq.mpr List.length_ofFn
+  dsimp only [bcsVerifyFixedLen, bcsVerify]
+  rw [hrtlen, Bool.true_and, hch]
   simp only [Bool.and_eq_true, beq_iff_eq]
   refine ⟨⟨by
     rw [composedSumcheckLigeroIOP_queries_length]
@@ -653,7 +840,7 @@ private example :
     let lhs := 𝔼 H : (QromWitMT → BitString 28) × (QromWitFS → QromWitChal),
       measureProb (qromWitAlg.runAt H.1 H.2 qromWitAlg.sched.length)
         (univ.filter fun _ => (¬ ∃ wit, composedRel qromWitStmt wit) ∧
-          bcsVerify iop (fun _ b => List.ofFn (H.1 (qromWitMtEnc b))) [] qromWitEncSym
+          bcsVerifyFixedLen iop (fun _ b => List.ofFn (H.1 (qromWitMtEnc b))) [] 28 qromWitEncSym
             (chainedFS (H.2 ∘ qromWitFsEnc)) qromWitStmt qromWitPrf = true)
     let Q_MT' : ℝ := ((1 + K * (4 + 1) : ℕ) : ℝ)
     let Q_FS' : ℝ := ((1 + (1 + 3) : ℕ) : ℝ)
@@ -666,9 +853,9 @@ private example :
     0 < lhs ∧ lhs ≤ rhs ∧ rhs < 1 := by
   have hb := composedSumcheckLigeroIOP_bcs_qrom_soundness (e := 6) (σ := 28) qromWitEval_inj
     (by decide) (by decide) (by decide) qromWit_hnd (zeroBlinding _ 14 2)
-    qromWitDecSym_leftInv.injective
-    (fun _ => qromWitStmt) (fun _ => qromWitPrf) qromWitToBits qromWitMtEnc
+    qromWitDecSym_leftInv.injective qromWitStmtSet qromWitToBits qromWitMtEnc
     qromWitFsDecode qromWitFsEnc qromWit_hfs_inv qromWit_hmt_leaf qromWit_hmt_node
+    (fun _ => ⟨qromWitStmt, Or.inl rfl⟩) (fun _ => qromWitPrf)
     qromWitAlg qromWitAlg_norm_init.le
   intro K iop lhs Q_MT' Q_FS' ε rhs
   have hunsat : ¬ ∃ wit, composedRel qromWitStmt wit := fun ⟨_, _, _, hf⟩ => hf
@@ -679,7 +866,7 @@ private example :
     have huniv :
         (univ.filter fun _ : TwoAdvReg QromWitMT (BitString 28) QromWitFS QromWitChal Unit =>
           (¬ ∃ wit, composedRel qromWitStmt wit) ∧
-            bcsVerify iop (fun _ _ => List.ofFn (0 : BitString 28)) [] qromWitEncSym
+            bcsVerifyFixedLen iop (fun _ _ => List.ofFn (0 : BitString 28)) [] 28 qromWitEncSym
               (chainedFS ((fun _ : QromWitFS => qromWitZeroChal) ∘ qromWitFsEnc))
               qromWitStmt qromWitPrf = true) = univ :=
       Finset.filter_true_of_mem fun _ _ => ⟨hunsat, qromWit_bcsVerify_zero⟩
@@ -692,22 +879,13 @@ private example :
     refine (le_of_eq ?_).trans hb
     exact Finset.expect_congr (Finset.ext fun _ => by simp only [mem_univ]) fun _ _ =>
       congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter, mem_univ, true_and])
-  · dsimp only [rhs]
-    have hε0 : 0 ≤ ε := composedEscapeReal_nonneg _ 1 14 2 2 16 6
-    set u := Q_MT' * Real.sqrt (6 * (3 * Q_MT' + ((1 + 3 : ℕ) : ℝ) * Q_FS') / (2 : ℝ) ^ (28 : ℕ))
-    set v := Q_FS' * Real.sqrt (6 * ε)
-    have huv : (u + v) ^ 2 ≤ 2 * u ^ 2 + 2 * v ^ 2 := by nlinarith [sq_nonneg (u - v)]
-    have hu2 : u ^ 2 = Q_MT' ^ 2 *
-        (6 * (3 * Q_MT' + ((1 + 3 : ℕ) : ℝ) * Q_FS') / (2 : ℝ) ^ (28 : ℕ)) := by
-      rw [mul_pow, Real.sq_sqrt (by positivity)]
-    have hv2 : v ^ 2 = Q_FS' ^ 2 * (6 * ε) := by rw [mul_pow, Real.sq_sqrt (by linarith)]
-    have hring : 2 * u ^ 2 + 2 * v ^ 2 = 12 * Q_FS' ^ 2 * ε +
-        12 * Q_MT' ^ 2 * (3 * Q_MT' + ((1 + 3 : ℕ) : ℝ) * Q_FS') / (2 : ℝ) ^ (28 : ℕ) := by
-      rw [hu2, hv2]; ring
-    have hexp : 12 * Q_FS' ^ 2 * ε +
+  · have hexp := cms_sq_expand (σ := 28) (1 + K * (4 + 1)) (1 + (1 + 3)) (1 + 3)
+      (composedEscapeReal_nonneg (ZMod 1009) 1 14 2 2 16 6)
+    have hlt : 12 * Q_FS' ^ 2 * ε +
         12 * Q_MT' ^ 2 * (3 * Q_MT' + ((1 + 3 : ℕ) : ℝ) * Q_FS') / (2 : ℝ) ^ (28 : ℕ) +
         2 * ((1 + 3 : ℕ) : ℝ) / (Fintype.card QromWitChal : ℝ) +
         2 * ((K * (4 + 1) : ℕ) : ℝ) / (2 : ℝ) ^ (28 : ℕ) < 1 := qromWit_rhs_lt_one
+    dsimp only [rhs, Q_MT', Q_FS', ε] at hexp hlt ⊢
     linarith
 
 @[instance_reducible]
@@ -734,7 +912,7 @@ private example :
     let iop := composedSumcheckLigeroIOP (μ := 1) (dSc := 1) (m := 1) (nLin := 1) (nQuad := 0)
       (w := 1) (k := 2) (rRep := 2) (t := 16) qromWitEval qromWit_hnd
     let ψ_ext := bcsQromExtractorState (K := K) (Sum.inl .syncSym : QromWitMT)
-      (⟨0, Fin.elim0⟩ : QromWitFS) () iop qromWitEncSym (fun _ => qromWitStmt)
+      qromWitFsInit () iop qromWitEncSym (fun _ => qromWitStmt)
       (fun _ => qromWitPrf) qromWitMtEnc qromWitFsEnc qromWitAlg
     let pAcc := measureProb ψ_ext (univ.filter fun p =>
       bcsVerifyFromAcc iop (fun _ => qromWitStmt) (fun _ => qromWitPrf)
@@ -761,51 +939,40 @@ private example :
     composedSumcheckLigeroIOP_bcs_qrom_deterministic_rbr_knowledge_soundness_expanded
       (e := 6) (σ := 28) qromWitEval_inj (by decide) (by decide) (by decide) qromWit_hnd
       (zeroBlinding _ 14 2) qromWitDecSym_leftInv .syncSym
-      (Sum.inl .syncSym) ⟨0, Fin.elim0⟩ ()
-      (fun _ => qromWitStmt) (fun _ => qromWitPrf) qromWitToBits qromWitMtEnc
+      (Sum.inl .syncSym) qromWitFsInit () qromWitStmtSet qromWitToBits qromWitMtEnc
       qromWitFsDecode qromWitFsEnc qromWit_hfs_inv qromWit_hmt_leaf qromWit_hmt_node
+      (fun _ => ⟨qromWitStmt, Or.inl rfl⟩) (fun _ => qromWitPrf)
       qromWitAlg qromWitAlg_norm_init.le
   intro K iop ψ_ext pAcc pFail Q_MT' Q_FS' ε rhs
   have hsat : ∃ (x : ComposedStmt (ZMod 1009) 1 1 1 1 0 1 14 2 qromWitEval)
       (wit : Fin 1 → Fin 14 → ZMod 1009), composedRel x wit :=
-    ⟨{ scPoly := fun _ => 0, hScDeg := fun _ _ _ => by simp, claimedSum := 0,
-       baseRel := fun _ => True,
-       derivedLigero := fun _ claim =>
-         { A := fun _ _ _ => 0, hA := fun _ _ => Submodule.zero_mem _, b := fun _ => claim,
-           xRow := Fin.elim0, yRow := Fin.elim0, zRow := Fin.elim0,
-           slotEval := fun _ => LinearMap.proj 0 },
-       hBind := fun _ _ _ ⟨_, hlin, _⟩ => ⟨trivial, by
-         simpa [LigeroFullStmt.verTarget] using hlin 0⟩,
-       hComplete := fun _ hVrs _ _ _ => ⟨hVrs, fun _ => by simp [LigeroFullStmt.verTarget],
-         fun q => Fin.elim0 q⟩ },
-     0, fun _ => Submodule.zero_mem _, by simp [Cslib.Interactive.Sumcheck.partialSum], trivial⟩
+    ⟨qromWitSatStmt, 0, fun _ => Submodule.zero_mem _,
+      by simp [qromWitSatStmt, Cslib.Interactive.Sumcheck.partialSum], trivial⟩
   have hreal_pos : 0 < 𝔼 H : (QromWitMT → BitString 28) × (QromWitFS → QromWitChal),
       measureProb (qromWitAlg.runAt H.1 H.2 qromWitAlg.sched.length)
         (univ.filter fun _ =>
-          bcsVerify iop (fun _ b => List.ofFn (H.1 (qromWitMtEnc b))) [] qromWitEncSym
+          bcsVerifyFixedLen iop (fun _ b => List.ofFn (H.1 (qromWitMtEnc b))) [] 28 qromWitEncSym
             (chainedFS (H.2 ∘ qromWitFsEnc)) qromWitStmt qromWitPrf = true) := by
     refine expect_univ_pos_of_pos (fun _ => measureProb_nonneg _ _)
       (fun _ => 0, fun _ => qromWitZeroChal) ?_
     have huniv :
         (univ.filter fun _ : TwoAdvReg QromWitMT (BitString 28) QromWitFS QromWitChal Unit =>
-          bcsVerify iop (fun _ _ => List.ofFn (0 : BitString 28)) [] qromWitEncSym
+          bcsVerifyFixedLen iop (fun _ _ => List.ofFn (0 : BitString 28)) [] 28 qromWitEncSym
             (chainedFS ((fun _ : QromWitFS => qromWitZeroChal) ∘ qromWitFsEnc))
             qromWitStmt qromWitPrf = true) = univ :=
       Finset.filter_true_of_mem fun _ _ => qromWit_bcsVerify_zero
     dsimp only
     rw [huniv, measureProb_univ, qromWitAlg.norm_runAt, qromWitAlg_norm_init, one_pow]
     exact zero_lt_one
-  have hacc_pos : 0 < pAcc := by
-    refine lt_of_lt_of_eq hreal_pos (Eq.trans ?_ (hacc_eq.symm.trans
-      (congrArg (measureProb _) (Finset.ext fun _ => by
-        simp only [mem_filter, mem_univ, true_and, iop]))))
-    exact Finset.expect_congr (Finset.ext fun _ => by simp only [mem_univ]) fun _ _ =>
+  have hacc_pos : 0 < pAcc := lt_of_lt_of_eq hreal_pos (Eq.trans
+    (Finset.expect_congr (Finset.ext fun _ => by simp only [mem_univ]) fun _ _ =>
       congrArg (measureProb _) (Finset.ext fun _ => by
-        simp only [mem_filter, mem_univ, true_and, iop])
-  have hfail_eq : pFail = pAcc :=
-    congrArg (measureProb ψ_ext) (Finset.ext fun ⟨_, _, _⟩ => by
-      simp only [mem_filter, mem_univ, true_and]
-      exact and_iff_left fun ⟨_, _, hf⟩ => hf)
+        simp only [mem_filter, mem_univ, true_and, iop]))
+    (hacc_eq.symm.trans (congrArg (measureProb _) (Finset.ext fun _ => by
+      simp only [mem_filter, mem_univ, true_and, iop]))))
+  have hfail_eq : pFail = pAcc := congrArg (measureProb ψ_ext) (Finset.ext fun ⟨_, _, _⟩ => by
+    simp only [mem_filter, mem_univ, true_and]
+    exact and_iff_left fun ⟨_, _, hf⟩ => hf)
   refine ⟨hsat, hacc_pos, hfail_eq ▸ hacc_pos, ?_, qromWit_rhs_lt_one⟩
   dsimp only [pFail, rhs] at hfail_le ⊢
   simp only [show schedCountChan1 qromWitAlg.sched qromWitAlg.sched.length = 1 from rfl,

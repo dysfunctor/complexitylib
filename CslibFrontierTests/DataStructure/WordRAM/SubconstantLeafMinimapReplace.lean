@@ -375,7 +375,7 @@ private theorem testRepState0_tabRep :
 
 private theorem testRepState0_transRep :
     MinimapTransRep testMmEnv testRepLayout testScheme testRepMem0 :=
-  testRepTabMem_transRep.congr fun _ _ h _ =>
+  testRepTabMem_transRep.congr fun _ _ _ h _ =>
     readBitsAt_writeTestLeaf0_of_ge (by
       dsimp only [mmLookupEndOff, mmSubTabOff, testMmEnv] at h
       omega)
@@ -410,7 +410,7 @@ private theorem replace_tables_congr {mem : ℕ → ℕ}
       (Or.inr (by
         dsimp only [testMmEnv] at h1 ⊢
         omega)),
-   testRepState0_transRep.congr fun off wd h1 _ =>
+   testRepState0_transRep.congr fun off wd _ h1 _ =>
     hbits off wd
       (Or.inr (by
         dsimp only [mmLookupEndOff, mmSubTabOff, testMmEnv] at h1 ⊢

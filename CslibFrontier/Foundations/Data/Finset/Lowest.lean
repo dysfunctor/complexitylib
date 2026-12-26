@@ -46,6 +46,8 @@ are.
   from the enlarged set.
 * `Finset.forall_mem_lowest_iff`: the selected elements all satisfy a downward-closed property
   exactly when at least `k` elements do.
+* `Cslib.ForMathlib.Finset.card_filter_card_lt_le`: under a key injective on a finite set, at
+  most `k` elements have fewer than `k` elements below them.
 -/
 
 public section
@@ -219,5 +221,20 @@ theorem forall_mem_lowest_iff {k : ℕ} {S : Finset α} (hk : k ≤ S.card) (P :
       obtain ⟨hyS, hPy⟩ := mem_filter.1 hy
       exact mem_filter.2 ⟨hyS, lt_of_not_ge fun hxy => hPx (hP x y hxy hPy)⟩
     exact absurd ((card_le_card hsub).trans_lt (mem_lowest.1 hx).2) (not_lt.2 h)
+
+/-- Under a key that is injective on a finite set, at most `k` elements have fewer than `k`
+elements below them: their keys are among the `k` lowest keys. -/
+theorem _root_.Cslib.ForMathlib.Finset.card_filter_card_lt_le {ι : Type*} (s : Finset ι)
+    (key : ι → α) (hkey : Set.InjOn key s) (k : ℕ) :
+    (s.filter fun a => (s.filter fun b => key b < key a).card < k).card ≤ k := by
+  classical
+  have hsub : ((s.filter fun a => (s.filter fun b => key b < key a).card < k : Finset ι) : Set ι) ⊆
+      s := coe_subset.2 (filter_subset _ _)
+  refine (card_le_card_of_injOn key (fun a ha => ?_) (hkey.mono hsub)).trans
+    ((card_lowest k (s.image key)).trans_le (min_le_left _ _))
+  obtain ⟨has, hlt⟩ := mem_filter.1 (mem_coe.1 ha)
+  rw [mem_coe, mem_lowest, filter_image,
+    card_image_of_injOn (hkey.mono (coe_subset.2 (filter_subset _ _)))]
+  exact ⟨mem_image_of_mem key has, hlt⟩
 
 end Finset

@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc
 public import CslibFrontier.Crypto.Computational.DiffieHellman.PowerTable
 public import CslibFrontier.Crypto.Computational.Pairing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Word-level Decision `ℓ`-BDHE assumption for Boneh–Gentry–Waters broadcast encryption
@@ -32,6 +34,15 @@ assumption over a `PairingGroupFamily`. Unpunctured generator power tables
 * `Cslib.Crypto.BGWBroadcastEnc.bdheRealGame`, `Cslib.Crypto.BGWBroadcastEnc.bdheRandomGame`,
   `Cslib.Crypto.BGWBroadcastEnc.DecisionBDHEHard`: real and random Decision `ℓ`-BDHE games and
   hardness assumption.
+* `Cslib.Crypto.BGWBroadcastEnc.bdheZeroDistinguisher`: unconditional uniform strict-PPT
+  distinguisher testing whether the target challenge equals the `G_T` identity element.
+
+## Main results
+
+* `Cslib.Crypto.BGWBroadcastEnc.isPPT_bdheZeroDistinguisher`,
+  `Cslib.Crypto.BGWBroadcastEnc.expected_inv_order_le_two_mul_advantage_bdhe`: uniform strict-PPT
+  certificate for `bdheZeroDistinguisher` and expected inverse prime group-order bound from
+  Decision `ℓ`-BDHE advantage.
 -/
 
 public section
@@ -39,6 +50,7 @@ public section
 namespace Cslib.Crypto.BGWBroadcastEnc
 
 open Probability Turing.MultiTapeTM
+open scoped ENNReal NNReal
 
 /-! ### Decision `ℓ`-BDHE experiment and assumption -/
 
@@ -144,5 +156,72 @@ asymmetric pairing families without algebraic shortcuts (and fails under every c
     ∀ A : BDHEAdversary P, A.IsPPT →
       Negligible fun n => Game.advantage (bdheRealGame P ℓ setup A n)
         (bdheRandomGame P ℓ setup A n)
+
+/-- Unconditional uniform strict-PPT `BDHEAdversary` testing whether the target challenge
+`candWord` equals the `G_T` identity element. -/
+@[expose] def bdheZeroDistinguisher (P : PairingGroupFamily) : BDHEAdversary P :=
+  fun _ inp => pure (inp.candWord == P.GT.encode inp.desc 0)
+
+/-- `bdheZeroDistinguisher P` is uniform strict PPT for every `PairingGroupFamily P`. -/
+theorem isPPT_bdheZeroDistinguisher (P : PairingGroupFamily) :
+    (bdheZeroDistinguisher P).IsPPT := by
+  have hd : ComputableInPolyTime (fun x : ℕ × BDHEInput P => x.2.desc)
+      (encProd encUnary (encBDHEInput P)) P.G₀.encDesc :=
+    encBDHEInput_desc_polyTime P ComputableInPolyTime.id'.snd'
+  exact ((encBDHEInput_candWord_polyTime P ComputableInPolyTime.id'.snd').beq
+    (PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero (C := P.GT) hd)).isPPTOn
+
+/-- For any schedule `ℓ` and setup law `setup`, the expected inverse prime group order
+`(∑' d, setup n d * (P.G₀.order d)⁻¹).toNNReal` is at most twice the Decision `ℓ`-BDHE advantage
+of `bdheZeroDistinguisher P`. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
+theorem expected_inv_order_le_two_mul_advantage_bdhe (P : PairingGroupFamily) (ℓ : ℕ → ℕ)
+    (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) :
+    (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal ≤
+      2 * Game.advantage
+        (bdheRealGame P ℓ setup (bdheZeroDistinguisher P) n)
+        (bdheRandomGame P ℓ setup (bdheZeroDistinguisher P) n) := by
+  change _ ≤ 2 * Game.advantage ((setup n).bind _) ((setup n).bind _)
+  refine P.G₀.expected_inv_order_le_mul_advantage_bind (setup n) _ _ 2 fun d _ => ?_
+  let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  have hgt (z : ZMod (P.G₀.order d)) :
+      (P.GT.encode d (z • P.GT.generator d) == P.GT.encode d 0) = decide (z = 0) := by
+    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, (P.GT.encode_injective d).eq_iff,
+      smul_eq_zero]
+    simp [P.GT.generator_ne_zero d]
+  have hreal : ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
+      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
+        ProbComp.eval (bdheZeroDistinguisher P n
+          ⟨d, bdheG₁Powers P d (ℓ n) α, P.G₁.toFamily.powerTable d (ℓ n) α,
+            P.G₁.encode d (t • P.G₁.generator d),
+            P.GT.encode d (sessionKey (P.pair d) (P.G₀.generator d)
+              (P.G₁.generator d) (ℓ n) α t)⟩)) true =
+      (2 * (P.G₀.order d : ℝ≥0∞) - 1) / (P.G₀.order d : ℝ≥0∞) ^ 2 := by
+    simp only [bdheZeroDistinguisher, ProbComp.eval_pure, sessionKey,
+      P.pair_generator, hgt, mul_eq_zero, pow_eq_zero_iff (Nat.succ_ne_zero (ℓ n)), or_comm]
+    simpa only [ZMod.card] using
+      PMF.uniformOfFintype_bind_decide_or_eq_apply_true (0 : ZMod (P.G₀.order d)) 0
+  have hrand : ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
+      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
+        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun z =>
+          ProbComp.eval (bdheZeroDistinguisher P n
+            ⟨d, bdheG₁Powers P d (ℓ n) α, P.G₁.toFamily.powerTable d (ℓ n) α,
+              P.G₁.encode d (t • P.G₁.generator d), P.GT.encode d (z • P.GT.generator d)⟩)) true =
+      (P.G₀.order d : ℝ≥0∞)⁻¹ := by
+    simp only [bdheZeroDistinguisher, ProbComp.eval_pure, hgt, PMF.bind_const]
+    simpa only [eq_comm, ZMod.card] using
+      PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
+  simp only [PMF.monad_bind_eq_bind, hreal, hrand, ENNReal.coe_ofNat]
+  have hq : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
+  have hq0 : (P.G₀.order d : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  rw [mul_div_assoc', ENNReal.le_div_iff_mul_le (Or.inl (pow_ne_zero 2 hq0))
+      (Or.inl (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _))),
+    add_mul, mul_assoc, sq, ← mul_assoc (P.G₀.order d : ℝ≥0∞)⁻¹,
+    ENNReal.inv_mul_cancel hq0 (ENNReal.natCast_ne_top _), one_mul,
+    show 2 * (P.G₀.order d : ℝ≥0∞) - 1 = ((2 * P.G₀.order d - 1 : ℕ) : ℝ≥0∞) by
+      refine (ENNReal.eq_sub_of_add_eq ENNReal.one_ne_top ?_).symm
+      norm_cast
+      omega]
+  exact_mod_cast (by omega : 2 * P.G₀.order d + P.G₀.order d ≤ 2 * (2 * P.G₀.order d - 1))
 
 end Cslib.Crypto.BGWBroadcastEnc

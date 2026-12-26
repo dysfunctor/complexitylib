@@ -14,8 +14,8 @@ public import CslibFrontier.Foundations.Data.Code.HypergraphProduct.Basic
 # Internal Matrix-Pair and Submatrix Transport Helpers for Hypergraph Products
 
 Internal infrastructure shared privately by the Künneth/distance analysis and the concrete
-Tillich–Zémor family construction: Hamming-weight invariance under equivalences, submatrix
-transport of parity-check codes and row spaces, matrix-pair coordinates `(A, B)`, and factor-swap
+Tillich–Zémor family construction: submatrix transport of parity-check codes and row spaces,
+matrix-pair coordinates `(A, B)`, and factor-swap
 symmetry between `hgpHX` and `hgpHZ`.
 -/
 
@@ -24,12 +24,6 @@ public section
 namespace Cslib.Code.HypergraphProduct.Internal
 
 open Matrix Finset Cslib.Code
-
-/-- Reindexing coordinates by an equivalence preserves Hamming weight. -/
-theorem hammingNorm_comp_equiv {ι ι' α : Type*} [Fintype ι] [Fintype ι']
-    [Zero α] [DecidableEq α] (e : ι' ≃ ι) (v : ι → α) :
-    hammingNorm (v ∘ e) = hammingNorm v :=
-  Finset.card_equiv e (fun _ => by simp)
 
 /-- Transport of `parityCheckCode` across row/column reindexing equivalences. -/
 theorem mem_parityCheckCode_submatrix_equiv {α β α' β' R : Type*}

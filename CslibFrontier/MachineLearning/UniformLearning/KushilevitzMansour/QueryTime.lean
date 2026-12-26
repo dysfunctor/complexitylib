@@ -11,8 +11,6 @@ public import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour.B
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipOracle
 public import CslibFrontier.Computability.Probabilistic.Oracle
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
@@ -28,16 +26,19 @@ The same triples serve all levels. The search uses only integer arithmetic.
 
 ## Main definitions
 
+* `listHeavyAtPrecision` chooses the sample count from the requested precision.
 * `listHeavy` generates the triples, queries the target and emits the mask list.
+* `querySpectrum` also labels the first point of each triple for coefficient estimation.
 
 ## Main results
 
-* `isOraclePPTOn_listHeavy` certifies the worst-case polynomial clock.
-* `listHeavy_failure_le` bounds the probability of an incorrect list.
+* `isOraclePPTOn_listHeavyAtPrecision` certifies the worst-case polynomial clock.
+* `listHeavyAtPrecision_failure_le` bounds the probability of an incorrect list.
 
 ## References
 
-* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], §3.5, pp. 83–85.
+* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], §3.5, pp. 83–85. The attribution to
+  Goldreich and Levin [GoldreichLevin1989] appears on p. 92.
 -/
 
 public section
@@ -45,6 +46,11 @@ public section
 namespace Cslib.MachineLearning.UniformLearning
 
 open BitString Finset Cslib.Probability Turing.MultiTapeTM
+
+/-- Three unary parameters with the first two framed. The list search uses
+dimension, inverse weight parameter and sample count. The circuit learner
+uses dimension, class bound and inverse accuracy before preprocessing. -/
+abbrev encSearchParams := encProd encUnary (encProd encUnary encUnary)
 
 private abbrev Words := List Bool × List Bool × List Bool
 
@@ -70,7 +76,7 @@ private def queryData (n d : ℕ) (ts : List Words) : FunctionOracleComp Unit Bu
   pure ⟨n, d, base, levels⟩
 
 /-- Goldreich–Levin with a specified number of independent triples. Use
-`d = ⌈8/τ²⌉` for threshold `τ` in the unit interval. -/
+`d = ⌈8/τ²⌉` for a positive threshold `τ`. -/
 noncomputable def listHeavy (n d m : ℕ) : FunctionOracleComp Unit (List (List Bool)) := do
   let ts ← ProbOracleComp.sample (OracleComp.replicate m (sampleWords n))
   boundedBuckets <$> queryData n d ts
@@ -97,7 +103,7 @@ private theorem isOraclePPTOn_queryLevel :
   · realize_ppt
 
 private theorem isOraclePPTOn_queryData :
-    IsOraclePPTOn (encProd (encProd encUnary (encProd encUnary encUnary)) (encList encWords))
+    IsOraclePPTOn (encProd encSearchParams (encList encWords))
       encBucketInput (fun p => queryData p.1.1 p.1.2.1 p.2) := by
   unfold queryData
   apply IsOraclePPTOn.bind_with (middle := encBucketRows)
@@ -118,13 +124,29 @@ private theorem isOraclePPTOn_queryData :
 /-- The polynomial clock includes all sampling, query preparation, reply processing
 and the full capped search. All three parameters are given in unary. -/
 theorem isOraclePPTOn_listHeavy :
-    IsOraclePPTOn (encProd encUnary (encProd encUnary encUnary)) (encList encBits)
+    IsOraclePPTOn encSearchParams (encList encBits)
       (fun p => listHeavy p.1 p.2.1 p.2.2) := by
   unfold listHeavy
   apply IsOraclePPTOn.bind_with (middle := encList encWords)
   · unfold encWords
     realize_ppt [sampleWords]
   · exact isOraclePPTOn_queryData.map computableInPolyTime_boundedBuckets
+
+/-- Compute the sample count internally from the dimension and unary precision
+`d = ⌈8/τ²⌉`. Only these two inputs are needed for the list guarantee. -/
+noncomputable def listHeavyAtPrecision (n d : ℕ) : FunctionOracleComp Unit (List (List Bool)) :=
+  listHeavy n d (44 * d ^ 2 * (n + 2))
+
+/-- The clock includes computing the sample count. The dimension is framed
+and the precision follows it, both in unary. -/
+theorem isOraclePPTOn_listHeavyAtPrecision :
+    IsOraclePPTOn (encProd encUnary encUnary) (encList encBits)
+      (fun p => listHeavyAtPrecision p.1 p.2) := by
+  apply isOraclePPTOn_listHeavy.preprocess
+    (prepare := fun p : ℕ × ℕ => (p.1, p.2, 44 * p.2 ^ 2 * (p.1 + 2)))
+  unfold encSearchParams
+  simp only [sq]
+  realize_ppt
 
 variable {n m d : ℕ}
 
@@ -228,7 +250,7 @@ noncomputable def querySpectrum (n d m : ℕ) :
 
 /-- The additional batch of membership queries preserves the polynomial clock. -/
 theorem isOraclePPTOn_querySpectrum :
-    IsOraclePPTOn (encProd encUnary (encProd encUnary encUnary))
+    IsOraclePPTOn encSearchParams
       (encProd (encList encBits) encBucketRows) (fun p => querySpectrum p.1 p.2.1 p.2.2) := by
   have hread : IsOraclePPTOn (Operation := Unit) encBits encBits
       (fun x => List.take 1 <$> ProbOracleComp.query ((), x)) :=
@@ -296,7 +318,7 @@ theorem uniform_not_accurate_prefix_le (f : BooleanFunction n) (hd : 0 < d)
 membership oracle, the machine outputs every mask with coefficient magnitude at
 least `τ`, only masks of magnitude above `τ/2`, and at most `4/τ²` masks, except
 with probability at most `1/10`. -/
-theorem listHeavy_failure_le (f : BooleanFunction n) {τ : ℝ} (hτ : 0 < τ) (hτ' : τ ≤ 1)
+theorem listHeavy_failure_le (f : BooleanFunction n) {τ : ℝ} (hτ : 0 < τ)
     (hd : d = ⌈8 / τ ^ 2⌉₊) (hm : 44 * d ^ 2 * (n + 2) ≤ m) :
     (ProbComp.eval ((listHeavy n d m).run (membershipOracle f))).toOuterMeasure
       {ws | ¬ IsHeavyList f τ ws} ≤ ENNReal.ofReal (1 / 10) := by
@@ -310,12 +332,22 @@ theorem listHeavy_failure_le (f : BooleanFunction n) {τ : ℝ} (hτ : 0 < τ) (
   refine isHeavyList_boundedBuckets (lt_of_lt_of_le (by positivity) hm) f hτ
     ?_ ?_ ω (l := (List.finRange n).reverse) ?_ hω.1
   · rw [mul_comm]
-    exact (div_le_iff₀ (by positivity)).mp (Nat.le_ceil _)
-  · have he := mul_lt_mul_of_pos_left (Nat.ceil_lt_add_one
+    exact le_trans (by norm_num : (5 : ℝ) ≤ 8)
+      ((div_le_iff₀ (by positivity)).mp (Nat.le_ceil _))
+  · intro hlarge
+    have h3 : (3 : ℝ) < ⌈8 / τ ^ 2⌉₊ := by exact_mod_cast hlarge
+    have he := mul_lt_mul_of_pos_left (Nat.ceil_lt_add_one
       (show 0 ≤ 8 / τ ^ 2 by positivity)) (sq_pos_of_pos hτ)
     rw [mul_add, mul_div_cancel₀ _ (ne_of_gt (sq_pos_of_pos hτ))] at he
-    nlinarith
+    linarith [mul_lt_mul_of_pos_left h3 (sq_pos_of_pos hτ)]
   · ext i
     simp
+
+/-- The precision-only learner meets the list guarantee without a sample-count input. -/
+theorem listHeavyAtPrecision_failure_le (f : BooleanFunction n) {τ : ℝ}
+    (hτ : 0 < τ) :
+    (ProbComp.eval ((listHeavyAtPrecision n ⌈8 / τ ^ 2⌉₊).run (membershipOracle f))).toOuterMeasure
+      {ws | ¬ IsHeavyList f τ ws} ≤ ENNReal.ofReal (1 / 10) :=
+  listHeavy_failure_le f hτ rfl le_rfl
 
 end Cslib.MachineLearning.UniformLearning

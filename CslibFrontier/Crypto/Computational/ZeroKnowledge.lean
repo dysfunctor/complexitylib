@@ -887,6 +887,7 @@ noncomputable def PseudorandomGenerator.singleZKProofOfReduction
   efficient_prover := efficientProver_gmwProver hG.polyTime hG.length_eq hf
   complete n a _ hw :=
     GMW.acceptProb_gmwVerifier_gmwProver hG.length_eq f n a ((Bool.and_eq_true _ _).mp hw).2
+      (Nat.lt_of_lt_of_le (Nat.succ_pos _) (hstretch (n + 7)))
   sound n a ha P :=
     GMW.acceptProb_gmwVerifier_le hG.length_eq hstretch f n a (mt (hred a).mpr ha) P
   zero_knowledge Vstar hV :=

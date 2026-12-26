@@ -427,7 +427,7 @@ theorem hgp_distZ (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
       (nf₂.transpose.col_ker (by simpa only [Matrix.rank_transpose] using hi₂)) (htr ▸ hne)
     exact Or.inr ⟨w, hw, hw0, hle.trans <|
       (congrArg hammingNorm (funext fun _ => hgpVecEquiv_apply_snd v _ _)).trans_le <|
-        (hammingNorm_comp_equiv (Equiv.prodComm _ _) _).trans_le
+        (Cslib.ForMathlib.hammingNorm_comp_equiv (Equiv.prodComm _ _) _).trans_le
           (hammingNorm_sum_type v ▸ Nat.le_add_left _ _)⟩
 
 /-- **Tillich–Zémor Theorem 15 (`X`-check / `Z`-logical distance)** ([TillichZemor2014],
@@ -443,7 +443,7 @@ theorem hgp_distX (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
       (∃ w ∈ parityCheckCode H₂ᵀ, w ≠ 0 ∧ hammingNorm w ≤ hammingNorm v) := by
   rw [hgpHX_eq_submatrix_hgpHZ, mem_parityCheckCode_submatrix_equiv] at hv
   rw [hgpHZ_eq_submatrix_hgpHX, mem_range_transpose_submatrix_equiv] at hnt
-  simpa only [hammingNorm_comp_equiv] using hgp_distZ H₂ H₁ hv hnt
+  simpa only [Cslib.ForMathlib.hammingNorm_comp_equiv] using hgp_distZ H₂ H₁ hv hnt
 
 /-- Exact `𝔽₂` Künneth logical dimension formula for the `Fin`-indexed hypergraph product
 ([TillichZemor2014], Proposition 14). -/
@@ -472,7 +472,7 @@ theorem hgpFin_distZ (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
       (∃ w ∈ parityCheckCode H₁ᵀ, w ≠ 0 ∧ hammingNorm w ≤ hammingNorm v) := by
   rw [hgpHZFin, mem_parityCheckCode_submatrix_equiv] at hv
   rw [hgpHXFin, mem_range_transpose_submatrix_equiv] at hnt
-  simpa only [Equiv.symm_symm, hammingNorm_comp_equiv] using hgp_distZ H₁ H₂ hv hnt
+  simpa only [Equiv.symm_symm, Cslib.ForMathlib.hammingNorm_comp_equiv] using hgp_distZ H₁ H₂ hv hnt
 
 /-- **Tillich–Zémor Theorem 15 (`X`-check / `Z`-logical distance, `Fin`-indexed)**
 ([TillichZemor2014], Theorem 15). -/
@@ -485,7 +485,7 @@ theorem hgpFin_distX (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
       (∃ w ∈ parityCheckCode H₂ᵀ, w ≠ 0 ∧ hammingNorm w ≤ hammingNorm v) := by
   rw [hgpHXFin, mem_parityCheckCode_submatrix_equiv] at hv
   rw [hgpHZFin, mem_range_transpose_submatrix_equiv] at hnt
-  simpa only [Equiv.symm_symm, hammingNorm_comp_equiv] using hgp_distX H₁ H₂ hv hnt
+  simpa only [Equiv.symm_symm, Cslib.ForMathlib.hammingNorm_comp_equiv] using hgp_distX H₁ H₂ hv hnt
 
 /-- Full-row-rank self-product `Z`-check (`X`-logical) distance specialization: when
 `parityCheckCode Hᵀ = ⊥` and every nonzero codeword of `parityCheckCode H` has weight at least `d`,

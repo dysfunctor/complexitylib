@@ -103,6 +103,25 @@ example :
       rw [canonicalAddressing_base_tile, scaffold_role, ShadedSite.routeRole_tile]
       decide +kernel)⟩
 
+/-- `Node.rowInterior` and `Node.columnInterior` take `Fin 2` quarter coordinates, so `(2 : Fin 2)`
+agrees with `0` rather than pairing `quadrantAt 2 0` with unreduced `ShadeBlock.at 2 0`. -/
+example :
+    let nRow : Node := ⟨49⟩
+    let nCol : Node := ⟨13⟩
+    nRow.rowInterior 0 0 = some false ∧
+    nRow.rowInterior 1 0 = none ∧
+    nRow.rowInterior 2 0 = nRow.rowInterior 0 0 ∧
+    nRow.rowInterior 2 0 ≠ horizontalInteriorCode
+      (selectedVerticalFor (components nRow.parent).thick
+        (quadrantAt 2 0) (nRow.block.at 2 0)) ∧
+    nCol.columnInterior 0 0 = some false ∧
+    nCol.columnInterior 0 1 = none ∧
+    nCol.columnInterior 0 2 = nCol.columnInterior 0 0 ∧
+    nCol.columnInterior 0 2 ≠ verticalInteriorCode
+      (selectedHorizontalFor (components nCol.parent).thick
+        (quadrantAt 0 2) (nCol.block.at 0 2)) := by
+  decide +kernel
+
 private def crossEdge (x : ℤ) : ℕ := if x ≤ 0 then 2 else 3
 private def crossTile (x y : ℤ) : WangTile :=
   ⟨crossEdge (y + 1), crossEdge y, crossEdge x, crossEdge (x + 1)⟩

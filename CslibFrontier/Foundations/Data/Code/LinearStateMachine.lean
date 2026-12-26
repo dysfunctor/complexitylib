@@ -20,8 +20,19 @@ state specify a path by the update `s ↦ sP + uB` with edge label `sQ + uD`.
 The state dimension may be zero. Over a finite field these are the linear
 finite-state machines of [Roth2006]. The transfer identities hold over any commutative ring.
 
+## Main definitions
+
+* `LinearStateMachine.nextState` and `LinearStateMachine.label`: the end state and the label
+  of one edge.
+* `LinearStateMachine.state` and `LinearStateMachine.output`: the states and the labels
+  along a path.
+
 ## Main results
 
+* `LinearStateMachine.state_shift` continues a path from a later time, and
+  `LinearStateMachine.state_succ'` splits off its first edge.
+* `LinearStateMachine.state_sub` and `LinearStateMachine.output_sub`: over a ring, the states and
+  labels of a difference of paths are the differences.
 * `LinearStateMachine.series_output` computes the generating series of the labels
   for an arbitrary initial state.
 * `LinearStateMachine.range_output` identifies the sequences generated from zero
@@ -61,10 +72,14 @@ section
 
 variable [Semiring F]
 
+/-- The state after the edge with tag `a` out of state `s`, as in [Roth2006], (14.15). -/
+@[expose] def nextState (s : Fin m → F) (a : Fin k → F) : Fin m → F :=
+  s ᵥ* G.P + a ᵥ* G.B
+
 /-- State before reading input `t`, as in [Roth2006], (14.17). -/
 @[expose] def state (s₀ : Fin m → F) (u : ℕ → Fin k → F) : ℕ → Fin m → F
   | 0 => s₀
-  | t + 1 => state s₀ u t ᵥ* G.P + u t ᵥ* G.B
+  | t + 1 => G.nextState (state s₀ u t) (u t)
 
 /-- The terminal state only depends on the tags of the path up to that point. -/
 theorem state_congr {s : Fin m → F} {u v : ℕ → Fin k → F} {l : ℕ}
@@ -74,9 +89,52 @@ theorem state_congr {s : Fin m → F} {u v : ℕ → Fin k → F} {l : ℕ}
   | succ l ih =>
     rw [state, state, ih (fun t ht => h t (Nat.lt_succ_of_lt ht)), h l (Nat.lt_succ_self l)]
 
+/-- A path continued from its state at time `t` is the original path from that time on. -/
+theorem state_shift (s : Fin m → F) (u : ℕ → Fin k → F) (t i : ℕ) :
+    G.state (G.state s u t) (fun j => u (t + j)) i = G.state s u (t + i) := by
+  induction i with
+  | zero => rfl
+  | succ i ih => rw [state, Nat.add_succ, state, ih]
+
+/-- The first edge of a path: the rest of it starts in the state after this edge. -/
+theorem state_succ' (s : Fin m → F) (u : ℕ → Fin k → F) (t : ℕ) :
+    G.state s u (t + 1) = G.state (G.nextState s (u 0)) (fun j => u (j + 1)) t := by
+  rw [add_comm t, ← G.state_shift]
+  congr 1
+  funext j
+  rw [add_comm 1 j]
+
+/-- Two paths in the same state at time `a` with the same tags from then until time `b` are in the
+same state at time `b`. -/
+theorem state_congr_of_le {s s' : Fin m → F} {u v : ℕ → Fin k → F} {a b : ℕ} (hab : a ≤ b)
+    (ha : G.state s u a = G.state s' v a) (h : ∀ t, a ≤ t → t < b → u t = v t) :
+    G.state s u b = G.state s' v b := by
+  obtain ⟨i, rfl⟩ := Nat.exists_eq_add_of_le hab
+  rw [← state_shift, ← state_shift, ha]
+  exact G.state_congr fun t ht => h _ (Nat.le_add_right a t) (Nat.add_lt_add_left ht a)
+
+/-- The state is additive in the initial state and the tags. -/
+theorem state_add (s s' : Fin m → F) (u v : ℕ → Fin k → F) (t : ℕ) :
+    G.state (s + s') (u + v) t = G.state s u t + G.state s' v t := by
+  induction t with
+  | zero => rfl
+  | succ t ih =>
+    simp only [state, nextState, ih, Pi.add_apply, add_vecMul]
+    abel
+
+/-- The label of the edge with tag `a` out of state `s`, as in [Roth2006], (14.16). -/
+@[expose] def label (s : Fin m → F) (a : Fin k → F) : Fin n → F :=
+  s ᵥ* G.Q + a ᵥ* G.D
+
 /-- Sequence of labels along the path starting at `s₀`, as in [Roth2006], (14.18). -/
 @[expose] def output (s₀ : Fin m → F) (u : ℕ → Fin k → F) (t : ℕ) : Fin n → F :=
-  G.state s₀ u t ᵥ* G.Q + u t ᵥ* G.D
+  G.label (G.state s₀ u t) (u t)
+
+/-- The labels are additive in the initial state and the tags. -/
+theorem output_add (s s' : Fin m → F) (u v : ℕ → Fin k → F) (t : ℕ) :
+    G.output (s + s') (u + v) t = G.output s u t + G.output s' v t := by
+  simp only [output, label, state_add, Pi.add_apply, add_vecMul]
+  abel
 
 /-- Generating series of a vector sequence, with time zero as constant term. -/
 noncomputable def series (u : ℕ → Fin k → F) : Fin k → PowerSeries F :=
@@ -95,6 +153,22 @@ theorem series_injective : Function.Injective (series (F := F) (k := k)) := by
 /-- Every vector of formal power series corresponds to an input stream. -/
 theorem series_surjective : Function.Surjective (series (F := F) (k := k)) :=
   fun v => ⟨fun t i => coeff t (v i), funext fun _ => PowerSeries.ext fun _ => coeff_series ..⟩
+
+end
+
+section
+
+variable [Ring F]
+
+/-- The state of a difference of paths. -/
+theorem state_sub (s s' : Fin m → F) (u v : ℕ → Fin k → F) (t : ℕ) :
+    G.state (s - s') (u - v) t = G.state s u t - G.state s' v t :=
+  eq_sub_of_add_eq (by rw [← state_add, sub_add_cancel, sub_add_cancel])
+
+/-- The labels of a difference of paths. -/
+theorem output_sub (s s' : Fin m → F) (u v : ℕ → Fin k → F) (t : ℕ) :
+    G.output (s - s') (u - v) t = G.output s u t - G.output s' v t :=
+  eq_sub_of_add_eq (by rw [← output_add, sub_add_cancel, sub_add_cancel])
 
 end
 
@@ -139,7 +213,7 @@ theorem series_state (s₀ : Fin m → F) (u : ℕ → Fin k → F) :
     cases t with
     | zero => simp [-coeff_zero_eq_constantCoeff, coeff_zero_X_mul, state]
     | succ t =>
-      simp [coeff_succ_X_mul, coeff_vecMul_map_C, state]
+      simp [coeff_succ_X_mul, coeff_vecMul_map_C, state, nextState]
   rw [← h, vecMul_vecMul, mul_nonsing_inv _ G.isUnit_det, vecMul_one]
 
 /-- From any initial state, the output is the sum of the forced and initial-state
@@ -152,7 +226,7 @@ theorem series_output (s₀ : Fin m → F) (u : ℕ → Fin k → F) :
     funext i
     apply PowerSeries.ext
     intro t
-    simp [coeff_vecMul_map_C, output]
+    simp [coeff_vecMul_map_C, output, label]
   rw [h, G.series_state, add_vecMul, add_vecMul, response, vecMul_add,
     ← vecMul_vecMul, ← vecMul_vecMul, add_right_comm]
 
@@ -218,7 +292,7 @@ private example (H : LinearStateMachine F k n 0) : H.response = H.D.map C := by
 private example (s : Fin 1 → F) (u : ℕ → Fin 1 → F) :
     let H : LinearStateMachine F 1 1 1 := ⟨0, 1, 1, 0⟩
     H.output s u 0 = s ∧ ∀ t, H.output s u (t + 1) = u t := by
-  simp [output, state]
+  simp [output, label, state, nextState]
 
 end LinearStateMachine
 

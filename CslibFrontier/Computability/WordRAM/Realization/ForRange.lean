@@ -37,8 +37,10 @@ All constructions and specifications are original Word-RAM realization infrastru
   specification for `forRangeProg` with uniform per-step cost `c` and modifies-region `S`.
 * `Cslib.WordRAM.Realization.forRangeProg_framed_triple`: framed triple specification for
   `forRangeProg` without a realization safety predicate (for stateless loops).
-* `Cslib.WordRAM.Realization.realizes_forRangeProg`: uniform `Realizes .exact` (`work = 0`)
-  certificate for `forRangeProg` over `forRangeSafe`.
+* `Cslib.WordRAM.Realization.realizes_forRangeProg`,
+  `Cslib.WordRAM.Realization.realizesBounded_forRangeProg`: uniform `Realizes .exact` and
+  frontier-bounded `RealizesBounded .exact` (`work = 0`) certificates for `forRangeProg` over
+  `forRangeSafe`.
 * `Cslib.WordRAM.Realization.realizes_forRangeProg_stateless`: one-step `Realizes .exact`
   corollary when the body's safety predicate is independent of mutable memory state.
 -/
@@ -125,6 +127,24 @@ private theorem realizes_forRangeStep {Env : Type} [WordEncoding Env]
   (hbody.bind₀ (Wire.addConst (Wire.snd.comp Wire.fst) 1)).consequence_valid
     fun _ _ _ _ _ _ h => h
 
+private theorem forRangeStep_iterationSafe {Env : Type} [WordEncoding Env]
+    {body : Env × ℕ → Memory.Prog Unit}
+    {bodySafe : ℕ → Env × ℕ → Memory.State → Prop}
+    {w : ℕ} {env : Env} {n : ℕ} {s : Memory.State}
+    (hwords : ∀ i, Fits w (WordEncoding.encode (env, n) i))
+    (hsafe : forRangeSafe body bodySafe w env n s) :
+    iterationSafe (forRangeStep body)
+      (fun w (e, idx) t => bodySafe w (e, idx) t ∧ Fits w (idx + 1)) w env n 0 s := by
+  have hfit : Fits w n := by
+    have := hwords (Wire.snd.ix 0)
+    grind
+  refine iterationSafe_of_stepInv _ _ w _
+    (fun rem idx t => idx + rem = n ∧ iterationSafe (forRangeStep body) bodySafe w env rem idx t)
+    (fun rem idx t ⟨hsum, hbs, hnext⟩ => ?_) ⟨Nat.zero_add n, hsafe⟩
+  have hres : (Memory.spec 0).clientResult t (forRangeStep body (env, idx)) = idx + 1 := by
+    rw [forRangeStep, StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
+  exact ⟨⟨hbs, by fits⟩, by grind, hnext⟩
+
 /-- Uniform `Realizes .exact` certificate (`work = 0`) for `forRangeProg body` over its
 `forRangeSafe` domain. -/
 theorem realizes_forRangeProg {Env : Type} [WordEncoding Env]
@@ -142,17 +162,50 @@ theorem realizes_forRangeProg {Env : Type} [WordEncoding Env]
   have hLoop := (((Wire.fst.comp Wire.fst).prod Wire.snd).prod (Wire.snd.comp Wire.fst)).realizes
     hloop
   have hComb := ((Wire.pureConst 0).bind₀ (hLoop.bind₀ Wire.pureUnit)).congr fun _ => rfl
-  refine hComb.consequence_valid fun w (env, n) s hwords _ _ hsafe =>
-    ⟨fits_zero w, ?_, trivial⟩
-  have hfit : Fits w n := by
-    have := hwords (Wire.snd.ix 0)
-    grind
-  refine iterationSafe_of_stepInv _ _ w _
-    (fun rem idx t => idx + rem = n ∧ iterationSafe (forRangeStep body) bodySafe w env rem idx t)
-    (fun rem idx t ⟨hsum, hbs, hnext⟩ => ?_) ⟨Nat.zero_add n, hsafe⟩
-  have hres : (Memory.spec 0).clientResult t (forRangeStep body (env, idx)) = idx + 1 := by
-    simp [forRangeStep, client_simps]
-  exact ⟨⟨hbs, by fits⟩, by grind, hnext⟩
+  exact hComb.consequence_valid fun w (_, _) _ hwords _ _ hsafe =>
+    ⟨fits_zero w, forRangeStep_iterationSafe hwords hsafe, trivial⟩
+
+private theorem realizesBounded_forRangeStep {Env : Type} [WordEncoding Env]
+    {body : Env × ℕ → Memory.Prog Unit}
+    {bodySafe : ℕ → Env × ℕ → Memory.State → Prop}
+    (hbody : RealizesBounded .exact body WordEncoding.encode WordEncoding.encode
+      bodySafe (fun _ _ => 0)) :
+    RealizesBounded .exact (forRangeStep body) WordEncoding.encode WordEncoding.encode
+      (fun w (e, idx) t => bodySafe w (e, idx) t ∧ Fits w (idx + 1)) (fun _ _ => 0) := by
+  have hinc : RealizesBounded .exact (fun n : ℕ => (pure (n + 1) : Memory.Prog ℕ))
+      WordEncoding.encode WordEncoding.encode (fun w n _ => Fits w (n + 1)) (fun _ _ => 0) :=
+    (RealizesBounded.pure₀ (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := ℕ))
+      (fun n : ℕ => n + 1) (fun _ v => v 0 + 1) (P := fun _ => True) (bound := fun v => v 0 + 1)
+      (fun w v => Fits w (v 0 + 1)) (fun _ _ => rfl)
+      (fun _ => GlueComputable.add
+        (GlueComputable.proj 0 fun v _ => Nat.le_add_right (v 0) 1)
+        (GlueComputable.const 1 fun v _ => Nat.le_add_left 1 (v 0))
+        (fun _ _ => le_rfl))
+      (fun _ _ _ _ h => h)).consequence (fun _ _ _ _ _ h => ⟨trivial, h⟩) (fun _ _ => le_rfl)
+  exact (hbody.bind₀ ((Wire.snd.comp (Wire.fst (α := Env × ℕ) (β := Unit))).realizesBounded
+    hinc)).consequence_valid fun _ _ _ _ _ _ h => h
+
+/-- Uniform frontier-bounded `RealizesBounded .exact` certificate (`work = 0`) for
+`forRangeProg body` over its `forRangeSafe` domain. -/
+theorem realizesBounded_forRangeProg {Env : Type} [WordEncoding Env]
+    {body : Env × ℕ → Memory.Prog Unit}
+    {bodySafe : ℕ → Env × ℕ → Memory.State → Prop}
+    (hbody : RealizesBounded .exact body WordEncoding.encode WordEncoding.encode
+      bodySafe (fun _ _ => 0))
+    (hquery : ∀ x t, 1 ≤ memoryCost (body x) t) :
+    RealizesBounded .exact (fun (env, n) => forRangeProg body env n)
+      WordEncoding.encode WordEncoding.encode
+      (fun w (env, n) s => forRangeSafe body bodySafe w env n s) (fun _ _ => 0) := by
+  have hloop := RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode
+    (realizesBounded_forRangeStep hbody) fun x s => by
+      rw [forRangeStep, memoryCost_bind', memoryCost_pure, Nat.add_zero]
+      exact hquery x s
+  have hLoop := (((Wire.fst.comp Wire.fst).prod Wire.snd).prod
+    (Wire.snd.comp Wire.fst)).realizesBounded hloop
+  have hComb := (Wire.bindConstBounded 0 (hLoop.bind₀ Wire.pureUnitBounded)).congr
+    (p' := fun (env, n) => forRangeProg body env n) fun (_, _) => rfl
+  exact hComb.consequence_valid fun w (_, _) _ hwords _ _ hsafe =>
+    ⟨fits_zero w, forRangeStep_iterationSafe hwords hsafe, trivial⟩
 
 /-- Stateless specialization of `realizes_forRangeProg`: when `bodySafe` holds for all indices
 `k < n` independently of mutable memory state, `forRangeSafe` is discharged once and for all. -/

@@ -70,14 +70,12 @@ two), and the rest. -/
       else none
   | _ => none
 
-/-- A single constraint `∑ aᵢ ℓᵢ >= A`, as in proof steps. -/
+/-- A single constraint `∑ aᵢ ℓᵢ >= A`, as in proof steps (strictly requiring `>=` and rejecting
+`<=` and `=`). -/
 @[expose] def geq (N : Names) (ts : List String) : Option (PBConstr × List String) :=
-  match ts.head? with
-  | none => none
-  | some _ =>
-    match constr N.lit? ts with
-    | some ([c], rest) => some (c, rest)
-    | _ => none
+  match terms N.lit? ts [] 0 with
+  | some (L, k, ">=" :: d :: rest) => (int? d).map fun A => (PBConstr.fromLinear L (A - k), rest)
+  | _ => none
 
 /-! ### Formulas -/
 
@@ -213,6 +211,12 @@ ignored, a line whose first token starts with `%` ends the formula (as in SATLIB
   | _ => none
 
 /-! ### Regression checks -/
+
+private example :
+    (geq ⟨[], 1⟩ ["+1", "x1", ">=", "0", ";"]).isSome = true ∧
+    geq ⟨[], 1⟩ ["+1", "x1", "<=", "0", ";"] = none ∧
+    geq ⟨[], 1⟩ ["+1", "x1", "=", "0", ";"] = none := by
+  decide
 
 private example :
     (parseOPB "+1 x1 +1 x2 >= 1;\n").isSome ∧

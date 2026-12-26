@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
@@ -43,8 +44,9 @@ theorem is claimed as a cited headline.
   party queries, `ε` on honest party queries, `qA * ε` on adversary queries counting external
   queries only), `Cslib.Crypto.Protocols.UC.closeTo_eval_exec_of_protocol`, handle-level adversary
   replacement `Cslib.Crypto.Protocols.UC.closeTo_eval_exec_of_adversary` (specialized to `π`'s
-  routed network oracle, with party queries and private coins free), and unbounded-query `0`-error
-  simulation `Cslib.Crypto.Protocols.UC.eval_exec_eq_of_protocol_represent`, program-level state-map
+  routed network oracle, with party queries and private coins free), unbounded-query `0`-error
+  simulation `Cslib.Crypto.Protocols.UC.eval_exec_eq_of_protocol_represent` and
+  `Cslib.Crypto.Protocols.UC.eval_exec_eq_of_adversary_represent`, program-level state-map
   simulation `Cslib.Crypto.Protocols.UC.exec_eq_of_protocol_map_state`, and dummy-adversary
   `runFrom` / state-game collapse (`Cslib.Crypto.Protocols.UC.execMachine_dummyAdversary_runFrom`,
   `Cslib.Crypto.Protocols.UC.eval_execMachine_dummyAdversary_runFrom`).
@@ -406,6 +408,44 @@ theorem eval_exec_eq_of_protocol_represent
   have h := hcr q s
   simp only [Machine.closeEval, Prod.map_def] at h
   exact h
+
+/-- Exact `0`-error adversary/simulator representation against a fixed ideal functionality `F`,
+without any query bound on `S₁`, `S₂`, or `Z`: if `S₁ κ C` and `S₂ κ C` have identical initial
+state distributions and step distributions against `idealNetOracle F C` along `rep`, then
+`(exec F.toProtocol S₁ C Z κ z).eval = (exec F.toProtocol S₂ C Z κ z).eval` for every `Z`. -/
+theorem eval_exec_eq_of_adversary_represent {BackQ BackR : Type}
+    (F : IdealFunctionality n In Out BackQ BackR)
+    (S₁ S₂ : ExecAdversary n In Out BackQ BackR AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
+    (rep : (S₁ κ C).State → (S₂ κ C).State)
+    (hinit : (S₁ κ C).init.eval.map rep = (S₂ κ C).init.eval)
+    (hstep : ∀ q sS sF,
+      (ProbOracleComp.runWith (idealNetOracle F C) (((S₁ κ C).handle q).run sS) sF).map
+          (Prod.map (Prod.map _root_.id rep) _root_.id) =
+        ProbOracleComp.runWith (idealNetOracle F C) (((S₂ κ C).handle q).run (rep sS)) sF) :
+    (exec F.toProtocol S₁ C Z κ z).eval = (exec F.toProtocol S₂ C Z κ z).eval := by
+  refine SSP.eval_run_eq_of_represent (execMachine F.toProtocol S₁ κ C)
+    (execMachine F.toProtocol S₂ κ C) (Prod.map rep _root_.id) ?_ (fun q s => ?_) (Z κ z)
+  · simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+      ProbComp.eval_bind, ProbComp.eval_pure, ← hinit]
+    refine (PMF.map_bind _ _ _).trans (congrArg _ (funext fun sF => ?_))
+    exact (PMF.map_bind _ _ _).trans ((congrArg _ (funext fun _ => PMF.pure_map _ _)).trans
+      (PMF.bind_map (S₁ κ C).init.eval rep fun sA => PMF.pure (sA, sF)).symm)
+  · rcases s with ⟨sS, sF⟩
+    rcases q with ⟨i, x⟩ | q
+    · by_cases hi : i ∈ C
+      · exact (congrArg _ (closeEval_execMachine_ideal_inl_of_mem F S₁ κ hi x (sS, sF))).trans
+          ((PMF.pure_map _ _).trans
+            (closeEval_execMachine_ideal_inl_of_mem F S₂ κ hi x (rep sS, sF)).symm)
+      · exact (congrArg _ (closeEval_execMachine_ideal_inl_of_notMem F S₁ κ hi x (sS, sF))).trans
+          ((PMF.map_comp _ _ _).trans
+            (closeEval_execMachine_ideal_inl_of_notMem F S₂ κ hi x (rep sS, sF)).symm)
+    · have h := congrArg (PMF.map fun p : (AdvR × (S₂ κ C).State) × F.State =>
+        (p.1.1, (p.1.2, p.2))) (hstep q sS sF)
+      rw [PMF.map_comp] at h
+      exact (congrArg _ (closeEval_execMachine_ideal_inr F S₁ κ C q sS sF)).trans
+        ((PMF.map_comp _ _ _).trans
+          (h.trans (closeEval_execMachine_ideal_inr F S₂ κ C q (rep sS) sF).symm))
 
 /-- Exact program-level protocol simulation along a state projection `rep`: if `π₂ κ C`'s initial
 state and every activation equal the `rep`-image of `π₁ κ C`, then

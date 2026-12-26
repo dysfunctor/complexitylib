@@ -1405,7 +1405,7 @@ private example (cap : ℕ → ℕ) (κ w t : ℕ) :
     let C : Finset (Fin 2) := {1}
     let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
     let s := initState 2 κ (cap κ) C
-    let sF : AuthGMWState 2 := { cap := cap κ }
+    let sF : AuthGMWState 2 := { cap := cap κ, canAbort := true }
     StepOK cap κ C hH (.inr (.inr (.outer (.sacOpenCoin 0 w t)))) s sF ∧
     StepOK cap κ C hH (.inr (.inr (.outer (.sacOpenD 0 w t)))) s sF ∧
     StepOK cap κ C hH (.inr (.inr (.outer (.sacOpenV 0 w t)))) s sF ∧

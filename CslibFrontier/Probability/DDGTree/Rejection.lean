@@ -67,8 +67,9 @@ Instantiating `BlockRejectionSpec` with binary decoding yields:
   `Cslib.Probability.BlockRejectionSpec.runTrials_some_of_singleLaw`: exact single-trial and
   `t`-trial laws.
 * `Cslib.Probability.BlockRejectionSpec.dist_runCapped_le`,
+  `Cslib.Probability.BlockRejectionSpec.closeTo_runTrials_map_some`,
   `Cslib.Probability.BlockRejectionSpec.closeTo_runCapped`: statistical distance of the capped
-  fallback sampler from the target law (with and without `[Fintype α]`).
+  trial and fallback samplers from the target law (with and without `[Fintype α]`).
 * `Cslib.Probability.BlockRejectionSpec.run_toDDGTree`,
   `Cslib.Probability.BlockRejectionSpec.toDDGTree_generates`,
   `Cslib.Probability.BlockRejectionSpec.expectedFlips_toDDGTree`: exact `DDGTree` generation and
@@ -80,10 +81,12 @@ Instantiating `BlockRejectionSpec` with binary decoding yields:
   flip bounds, and exponential trial-failure decay.
 * `Cslib.Probability.subsetDyadicSpec_generates`,
   `Cslib.Probability.expectedFlips_subsetDyadicSpec`: exact subset generation and expected flips.
-* `Cslib.Probability.acceptProb_natPredRejectionSpec`,
+* `Cslib.Probability.pred_of_decodeTrials_natPredRejectionSpec_eq_some`,
+  `Cslib.Probability.acceptProb_natPredRejectionSpec`,
   `Cslib.Probability.singleLaw_natPredRejectionSpec_eq_mul`,
-  `Cslib.Probability.rejectProb_natPredRejectionSpec_le`: acceptance probability, exact
-  target-proportional single-block law, and rejection bound for natural-predicate block samplers.
+  `Cslib.Probability.rejectProb_natPredRejectionSpec_le`: accepted-draw soundness, acceptance
+  probability, exact target-proportional single-block law, and rejection bound for natural-predicate
+  block samplers.
 
 ## References
 
@@ -324,16 +327,28 @@ theorem dist_runCapped_le [Fintype α] {spec : BlockRejectionSpec α} {target : 
   rw [dist_runCapped_eq h fallback t]
   exact mul_le_of_le_one_right ENNReal.toReal_nonneg (sub_le_self _ ENNReal.toReal_nonneg)
 
+/-- Without any `Fintype` assumption, `spec.runTrials t` lies within `CloseTo` statistical
+distance `spec.rejectProb ^ t` of `target.map some`. -/
+theorem closeTo_runTrials_map_some {α : Type} {spec : BlockRejectionSpec α} {target : PMF α}
+    (h : ∀ a, spec.singleLaw (some a) = spec.acceptProb * target a) (t : ℕ) :
+    CloseTo (spec.runTrials t) (target.map some) (spec.rejectProb ^ t) := by
+  refine CloseTo.of_one_sub_mul_le fun o => ?_
+  cases o with
+  | none => simp [PMF.map_apply]
+  | some a =>
+    rw [spec.runTrials_some_of_singleLaw h t a, PMF.map_apply,
+      tsum_eq_single a fun b hb => ite_eq_right fun heq => hb (Option.some.inj heq).symm]
+    simp
+
 /-- Without any `Fintype` assumption, `spec.runCapped fallback t` lies within `CloseTo` statistical
 distance `spec.rejectProb ^ t` of `target`. -/
 theorem closeTo_runCapped {α : Type} {spec : BlockRejectionSpec α} {target : PMF α}
     (h : ∀ a, spec.singleLaw (some a) = spec.acceptProb * target a)
     (fallback : α) (t : ℕ) :
     CloseTo (spec.runCapped fallback t) target (spec.rejectProb ^ t) := by
-  classical
-  refine CloseTo.of_one_sub_mul_le fun a => ?_
-  rw [← spec.runTrials_some_of_singleLaw h t a, runCapped, PMF.map_apply]
-  exact le_trans (by simp) (le_tsum _ (some a))
+  have hmap := (spec.closeTo_runTrials_map_some h t).map (·.getD fallback)
+  rw [PMF.map_comp, show ((·.getD fallback) ∘ some) = id from rfl, PMF.map_id] at hmap
+  exact hmap
 
 /-! ### Unbounded `DDGTree` realization -/
 
@@ -653,6 +668,21 @@ whenever `pred a = true`. -/
   attempt w :=
     let a := BitString.binaryValue w
     if pred a then some a else none
+
+/-- Every value accepted by `(natPredRejectionSpec width pred).decodeTrials trials bits` satisfies
+`pred t = true`. -/
+theorem pred_of_decodeTrials_natPredRejectionSpec_eq_some {width : ℕ} {pred : ℕ → Bool}
+    {trials : ℕ} {bits : List Bool} {t : ℕ}
+    (h : (natPredRejectionSpec width pred).decodeTrials trials bits = some t) :
+    pred t = true := by
+  induction trials generalizing bits with
+  | zero => simp at h
+  | succ k ih =>
+    rw [BlockRejectionSpec.decodeTrials_succ] at h
+    dsimp only [natPredRejectionSpec] at h
+    split_ifs at h with hpred
+    · cases h; exact hpred
+    · exact ih h
 
 private theorem singleLaw_natPredRejectionSpec_some {width : ℕ} {pred : ℕ → Bool}
     (hlt : ∀ a, pred a = true → a < 2 ^ width) (a : ℕ) :

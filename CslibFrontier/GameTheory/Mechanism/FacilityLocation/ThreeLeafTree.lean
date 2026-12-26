@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.PhantomMedian
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Tree
-import Mathlib.Tactic.Linarith
 
 /-!
 # Anonymous 3-agent strategyproof facility location on 3-leaved metric trees
@@ -188,13 +187,16 @@ private lemma mem_branch_inward_iff (hT : W.graph.IsTree) {r : Fin 3} {y : Metri
     rw [mem_interval_iff, _root_.dist_comm y T.center] at hc_yx
     linarith [dist_pos.mpr hyc.symm]
 
+private lemma dist_center_le_leaf {r : Fin 3} {x : MetricGraph W}
+    (hx : x ∈ interval T.center (T.leaf r)) :
+    dist T.center x ≤ dist T.center (T.leaf r) := by
+  linarith [mem_interval_iff.mp hx, dist_nonneg (x := x) (y := T.leaf r)]
+
 private lemma branch_eq_outward_or_inward (hT : W.graph.IsTree) {r : Fin 3} {y q : MetricGraph W}
     (hy : y ∈ interval T.center (T.leaf r)) (hyc : y ≠ T.center) (hqy : q ≠ y) :
     (y ≠ T.leaf r ∧ branch y q = branch y (T.leaf r)) ∨ branch y q = branch y T.center := by
   by_cases h : q ∈ interval T.center (T.leaf r) ∧ dist T.center y < dist T.center q
-  · have hyl : y ≠ T.leaf r := fun e => by
-      linarith [mem_interval_iff.mp h.1, dist_nonneg (x := q) (y := T.leaf r),
-        congrArg (dist T.center) e, h.2]
+  · have hyl : y ≠ T.leaf r := fun e => (e ▸ h.2).not_ge (dist_center_le_leaf h.1)
     exact Or.inl ⟨hyl, branch_eq_of_mem hT ((mem_branch_outward_iff hT hy hyl q).mpr h)⟩
   · exact Or.inr (branch_eq_of_mem hT ((mem_branch_inward_iff hT hy hyc q).mpr ⟨hqy, h⟩))
 
@@ -299,100 +301,66 @@ private theorem toTreeEMVS_univ_true (hT : W.graph.IsTree) (P : ThreeLeafScheme 
     · exact Or.inl ⟨r, hy, hyl, hbr ▸ mem_branch_self hqy, Or.inr (Or.inr (by decide))⟩
     · exact Or.inr ⟨r, hy, hyc, hbr ▸ mem_branch_self hqy, Or.inr (Or.inr (by decide))⟩
 
+private lemma card3_win_mono {p₁ q₁ p₂ q₂ : Prop} {S₁ S₂ : Finset (Fin 3)}
+    (hp : p₁ → p₂) (hq : q₁ → q₂) (hcard : S₁.card ≤ S₂.card)
+    (h : (p₁ ∧ 1 ≤ S₁.card) ∨ (q₁ ∧ 2 ≤ S₁.card) ∨ 3 ≤ S₁.card) :
+    (p₂ ∧ 1 ≤ S₂.card) ∨ (q₂ ∧ 2 ≤ S₂.card) ∨ 3 ≤ S₂.card := by
+  rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩ | h
+  · exact Or.inl ⟨hp h1, h2.trans hcard⟩
+  · exact Or.inr (Or.inl ⟨hq h1, h2.trans hcard⟩)
+  · exact Or.inr (Or.inr (h.trans hcard))
+
 private theorem toTreeEMVS_mono (P : ThreeLeafScheme T)
     {y q : MetricGraph W} {S S' : Finset (Fin 3)} (_ : q ≠ y) (hST : S ⊆ S')
-    (hw : P.toTreeEMVSWin y q S) : P.toTreeEMVSWin y q S' := by
-  have hcard := Finset.card_le_card hST
-  rcases hw with ⟨r, hy, hyl, hq, hw⟩ | ⟨r, hy, hyc, hq, hw⟩
-  · refine Or.inl ⟨r, hy, hyl, hq, ?_⟩
-    rcases hw with ⟨h1, h2⟩ | ⟨h1, h2⟩ | h
-    · exact Or.inl ⟨h1, h2.trans hcard⟩
-    · exact Or.inr (Or.inl ⟨h1, h2.trans hcard⟩)
-    · exact Or.inr (Or.inr (h.trans hcard))
-  · refine Or.inr ⟨r, hy, hyc, hq, ?_⟩
-    rcases hw with ⟨h1, h2⟩ | ⟨h1, h2⟩ | h
-    · exact Or.inl ⟨h1, h2.trans hcard⟩
-    · exact Or.inr (Or.inl ⟨h1, h2.trans hcard⟩)
-    · exact Or.inr (Or.inr (h.trans hcard))
+    (hw : P.toTreeEMVSWin y q S) : P.toTreeEMVSWin y q S' :=
+  hw.imp
+    (fun ⟨r, hy, hyl, hq, h⟩ => ⟨r, hy, hyl, hq, card3_win_mono id id (Finset.card_le_card hST) h⟩)
+    (fun ⟨r, hy, hyc, hq, h⟩ => ⟨r, hy, hyc, hq, card3_win_mono id id (Finset.card_le_card hST) h⟩)
 
 private theorem toTreeEMVS_nesting (hT : W.graph.IsTree) (P : ThreeLeafScheme T)
     {y₁ q₁ y₂ q₂ : MetricGraph W} {S : Finset (Fin 3)}
     (hq1 : q₁ ≠ y₁) (_ : q₂ ≠ y₂) (hsub : branch y₂ q₂ ⊆ branch y₁ q₁)
     (hw : P.toTreeEMVSWin y₂ q₂ S) : P.toTreeEMVSWin y₁ q₁ S := by
   rcases hw with ⟨r₂, hy₂, hyl₂, hq₂_mem, hw₂⟩ | ⟨r₂, hy₂, hyc₂, hq₂_mem, hw₂⟩
-  · have hbr2 : branch y₂ q₂ = branch y₂ (T.leaf r₂) := branch_eq_of_mem hT hq₂_mem
-    rw [hbr2] at hsub
+  · rw [branch_eq_of_mem hT hq₂_mem] at hsub
     have hlr2_mem : T.leaf r₂ ∈ branch y₁ q₁ := hsub (mem_branch_self hyl₂.symm)
     have hbr1 : branch y₁ q₁ = branch y₁ (T.leaf r₂) := (branch_eq_of_mem hT hlr2_mem).symm
-    obtain ⟨r₁, hy₁⟩ := T.cover y₁
-    by_cases hy1_eq : y₁ = T.center
-    · subst hy1_eq
-      refine Or.inl ⟨r₂, left_mem_interval _ _, (T.leaf_ne_center r₂).symm,
-        hbr1 ▸ mem_branch_self hq1, ?_⟩
-      rw [_root_.dist_self]
-      have hd2 : 0 ≤ dist T.center y₂ := dist_nonneg
-      rcases hw₂ with ⟨h1, h2⟩ | ⟨h1, h2⟩ | h
-      · exact Or.inl ⟨hd2.trans_lt h1, h2⟩
-      · exact Or.inr (Or.inl ⟨hd2.trans_lt h1, h2⟩)
-      · exact Or.inr (Or.inr h)
-    · by_cases hr12 : r₁ = r₂
-      · subst hr12
-        have hyl1 : y₁ ≠ T.leaf r₁ := fun h => notMem_branch_self y₁ q₁ (h ▸ hlr2_mem)
-        have hdy : dist T.center y₁ ≤ dist T.center y₂ := by
-          by_contra hgt
-          have hy1_in : y₁ ∈ branch y₂ (T.leaf r₁) :=
-            (mem_branch_outward_iff hT hy₂ hyl₂ y₁).mpr ⟨hy₁, lt_of_not_ge hgt⟩
-          exact notMem_branch_self y₁ q₁ (hsub hy1_in)
-        refine Or.inl ⟨r₁, hy₁, hyl1, hbr1 ▸ mem_branch_self hq1, ?_⟩
-        rcases hw₂ with ⟨h1, h2⟩ | ⟨h1, h2⟩ | h
-        · exact Or.inl ⟨hdy.trans_lt h1, h2⟩
-        · exact Or.inr (Or.inl ⟨hdy.trans_lt h1, h2⟩)
-        · exact Or.inr (Or.inr h)
-      · have hlr2_inward : T.leaf r₂ ∈ branch y₁ T.center := by
-          refine (mem_branch_inward_iff hT hy₁ hy1_eq (T.leaf r₂)).mpr
-            ⟨fun h => T.leaf_ne_center r₂
-              (mem_inter_eq_center hr12 (h ▸ hy₁) (right_mem_interval _ _)), ?_⟩
-          rintro ⟨hlr_on_r1, _⟩
-          exact T.leaf_ne_center r₂ (mem_inter_eq_center hr12 hlr_on_r1 (right_mem_interval _ _))
-        have hbr1_in : branch y₁ q₁ = branch y₁ T.center := by
-          rw [hbr1]
-          exact branch_eq_of_mem hT hlr2_inward
-        have hd1_pos : 0 < dist T.center y₁ := dist_pos.mpr (Ne.symm hy1_eq)
-        have hd2_nonneg : 0 ≤ dist T.center y₂ := dist_nonneg
-        refine Or.inr ⟨r₁, hy₁, hy1_eq, hbr1_in ▸ mem_branch_self hq1, ?_⟩
-        rcases hw₂ with ⟨h1, h2⟩ | ⟨h1, h2⟩ | h
-        · have hhigh1 : P.high r₁ = 0 := P.exclusive_legs (Ne.symm hr12) (hd2_nonneg.trans_lt h1)
-          exact Or.inl ⟨hhigh1 ▸ hd1_pos, h2⟩
-        · have hlow1 : P.low r₁ = 0 :=
-            P.low_eq_zero_of_high_pos (Ne.symm hr12) (hd2_nonneg.trans_lt h1)
-          exact Or.inr (Or.inl ⟨hlow1 ▸ hd1_pos, h2⟩)
-        · exact Or.inr (Or.inr h)
-  · have hbr2 : branch y₂ q₂ = branch y₂ T.center := branch_eq_of_mem hT hq₂_mem
-    rw [hbr2] at hsub
+    by_cases hy1_leg : y₁ ∈ interval T.center (T.leaf r₂)
+    · have hyl1 : y₁ ≠ T.leaf r₂ := fun h => notMem_branch_self y₁ q₁ (h ▸ hlr2_mem)
+      have hdy : dist T.center y₁ ≤ dist T.center y₂ := by_contra fun hgt =>
+        notMem_branch_self y₁ q₁ (hsub ((mem_branch_outward_iff hT hy₂ hyl₂ y₁).mpr
+          ⟨hy1_leg, lt_of_not_ge hgt⟩))
+      exact Or.inl ⟨r₂, hy1_leg, hyl1, hbr1 ▸ mem_branch_self hq1,
+        card3_win_mono hdy.trans_lt hdy.trans_lt le_rfl hw₂⟩
+    · obtain ⟨r₁, hy₁⟩ := T.cover y₁
+      have hr12 : r₁ ≠ r₂ := fun h => hy1_leg (h ▸ hy₁)
+      have hy1_eq : y₁ ≠ T.center := fun h => hy1_leg (h ▸ left_mem_interval _ _)
+      have hlr2_in : T.leaf r₂ ∈ branch y₁ T.center :=
+        (mem_branch_inward_iff hT hy₁ hy1_eq (T.leaf r₂)).mpr
+          ⟨fun h => T.leaf_ne_center r₂
+            (mem_inter_eq_center hr12 (h ▸ hy₁) (right_mem_interval _ _)),
+            fun ⟨h, _⟩ => T.leaf_ne_center r₂ (mem_inter_eq_center hr12 h (right_mem_interval _ _))⟩
+      have hbr1_in : branch y₁ q₁ = branch y₁ T.center := hbr1.trans (branch_eq_of_mem hT hlr2_in)
+      exact Or.inr ⟨r₁, hy₁, hy1_eq, hbr1_in ▸ mem_branch_self hq1, card3_win_mono
+        (fun h => P.exclusive_legs hr12.symm (dist_nonneg (x := T.center) (y := y₂) |>.trans_lt h) ▸
+          dist_pos.mpr hy1_eq.symm)
+        (fun h => P.low_eq_zero_of_high_pos hr12.symm
+          (dist_nonneg (x := T.center) (y := y₂) |>.trans_lt h) ▸
+          dist_pos.mpr hy1_eq.symm) le_rfl hw₂⟩
+  · rw [branch_eq_of_mem hT hq₂_mem] at hsub
     have hc_mem : T.center ∈ branch y₁ q₁ := hsub (mem_branch_self hyc₂.symm)
     have hy1c : y₁ ≠ T.center := fun h => notMem_branch_self y₁ q₁ (h ▸ hc_mem)
     obtain ⟨r₁, hy₁⟩ := T.cover y₁
     have hbr1_in : branch y₁ q₁ = branch y₁ T.center := (branch_eq_of_mem hT hc_mem).symm
-    by_cases hr12 : r₁ = r₂
-    · subst hr12
-      have hdy : dist T.center y₂ ≤ dist T.center y₁ := by
-        by_contra hlt
-        have hy1_in : y₁ ∈ branch y₂ T.center :=
-          (mem_branch_inward_iff hT hy₂ hyc₂ y₁).mpr
-            ⟨fun h => by subst h; exact hlt le_rfl,
-              fun h => not_lt_of_ge (le_of_lt (lt_of_not_ge hlt)) h.2⟩
-        exact notMem_branch_self y₁ q₁ (hsub hy1_in)
-      refine Or.inr ⟨r₁, hy₁, hy1c, hbr1_in ▸ mem_branch_self hq1, ?_⟩
-      rcases hw₂ with ⟨h1, h2⟩ | ⟨h1, h2⟩ | h
-      · exact Or.inl ⟨h1.trans_le hdy, h2⟩
-      · exact Or.inr (Or.inl ⟨h1.trans_le hdy, h2⟩)
-      · exact Or.inr (Or.inr h)
-    · exfalso
-      have hy1_in : y₁ ∈ branch y₂ T.center :=
-        (mem_branch_inward_iff hT hy₂ hyc₂ y₁).mpr
-          ⟨fun h => hy1c (mem_inter_eq_center hr12 hy₁ (h ▸ hy₂)),
-            fun h => hy1c (mem_inter_eq_center hr12 hy₁ h.1)⟩
-      exact notMem_branch_self y₁ q₁ (hsub hy1_in)
+    rcases eq_or_ne r₁ r₂ with rfl | hr12
+    · have hdy : dist T.center y₂ ≤ dist T.center y₁ := by_contra fun hlt =>
+        notMem_branch_self y₁ q₁ (hsub ((mem_branch_inward_iff hT hy₂ hyc₂ y₁).mpr
+          ⟨fun h => hlt (h ▸ le_rfl), fun h => (lt_of_not_ge hlt).not_gt h.2⟩))
+      exact Or.inr ⟨r₁, hy₁, hy1c, hbr1_in ▸ mem_branch_self hq1,
+        card3_win_mono (·.trans_le hdy) (·.trans_le hdy) le_rfl hw₂⟩
+    · exact absurd (hsub ((mem_branch_inward_iff hT hy₂ hyc₂ y₁).mpr
+        ⟨fun h => hy1c (mem_inter_eq_center hr12 hy₁ (h ▸ hy₂)),
+          fun h => hy1c (mem_inter_eq_center hr12 hy₁ h.1)⟩)) (notMem_branch_self y₁ q₁)
 
 private theorem card3_win_compl {p₁ q₁ p₂ q₂ : Prop} {S : Finset (Fin 3)}
     (hp : ¬ p₁ → q₂) (hq : ¬ q₁ → p₂)
@@ -411,68 +379,42 @@ private theorem card3_win_compl {p₁ q₁ p₂ q₂ : Prop} {S : Finset (Fin 3)
 private theorem toTreeEMVS_duality (hT : W.graph.IsTree) (P : ThreeLeafScheme T)
     {y₁ y₂ : MetricGraph W} {S : Finset (Fin 3)}
     (h12 : y₁ ≠ y₂) (hnot : ¬ P.toTreeEMVSWin y₁ y₂ S) : P.toTreeEMVSWin y₂ y₁ Sᶜ := by
-  obtain ⟨r₁, hy₁⟩ := T.cover y₁
-  obtain ⟨r₂, hy₂⟩ := T.cover y₂
-  by_cases hy1c : y₁ = T.center
-  · subst hy1c
-    have hy2c : y₂ ≠ T.center := h12.symm
-    have hy2_br := (mem_branch_center_leaf_iff hT r₂ y₂).mpr ⟨hy₂, hy2c⟩
-    have hnot_out : ¬ P.outwardWin r₂ 0 S := fun hw =>
-      hnot (Or.inl ⟨r₂, left_mem_interval _ _, (T.leaf_ne_center r₂).symm, hy2_br,
-        by simpa only [_root_.dist_self] using hw⟩)
-    exact Or.inr ⟨r₂, hy₂, hy2c, mem_branch_self hy2c.symm,
-      card3_win_compl (fun h => (le_of_not_gt h).trans_lt (dist_pos.mpr hy2c.symm))
-        (fun h => (le_of_not_gt h).trans_lt (dist_pos.mpr hy2c.symm)) hnot_out⟩
-  · by_cases hy2c : y₂ = T.center
-    · subst hy2c
-      have hnot_in : ¬ P.inwardWin r₁ (dist T.center y₁) S := fun hw =>
-        hnot (Or.inr ⟨r₁, hy₁, hy1c, mem_branch_self (Ne.symm hy1c), hw⟩)
-      have hy1_br := (mem_branch_center_leaf_iff hT r₁ y₁).mpr ⟨hy₁, hy1c⟩
-      refine Or.inl ⟨r₁, left_mem_interval _ _, (T.leaf_ne_center r₁).symm, hy1_br, ?_⟩
-      rw [_root_.dist_self]
-      exact card3_win_compl (fun h => (dist_pos.mpr (Ne.symm hy1c)).trans_le (le_of_not_gt h))
-        (fun h => (dist_pos.mpr (Ne.symm hy1c)).trans_le (le_of_not_gt h)) hnot_in
-    · by_cases hr12 : r₁ = r₂
-      · subst hr12
-        rcases lt_or_gt_of_ne (fun h => h12 (eq_of_mem_interval_dist_eq hT hy₁ hy₂ h)) with
-          hlt | hgt
-        · have hyl1 : y₁ ≠ T.leaf r₁ := fun h => by
-            subst h
-            rw [mem_interval_iff] at hy₂
-            linarith [dist_nonneg (x := y₂) (y := T.leaf r₁)]
-          have hy2_out := (mem_branch_outward_iff hT hy₁ hyl1 y₂).mpr ⟨hy₂, hlt⟩
-          have hy1_in := (mem_branch_inward_iff hT hy₂ hy2c y₁).mpr ⟨h12, fun h => hlt.not_gt h.2⟩
-          have hnot_out : ¬ P.outwardWin r₁ (dist T.center y₁) S := fun hw =>
-            hnot (Or.inl ⟨r₁, hy₁, hyl1, hy2_out, hw⟩)
-          exact Or.inr ⟨r₁, hy₂, hy2c, hy1_in,
-            card3_win_compl (fun h => (le_of_not_gt h).trans_lt hlt)
-              (fun h => (le_of_not_gt h).trans_lt hlt) hnot_out⟩
-        · have hyl2 : y₂ ≠ T.leaf r₁ := fun h => by
-            subst h
-            rw [mem_interval_iff] at hy₁
-            linarith [dist_nonneg (x := y₁) (y := T.leaf r₁)]
-          have hy1_out := (mem_branch_outward_iff hT hy₂ hyl2 y₁).mpr ⟨hy₁, hgt⟩
-          have hy2_in :=
-            (mem_branch_inward_iff hT hy₁ hy1c y₂).mpr ⟨h12.symm, fun h => hgt.not_gt h.2⟩
-          have hnot_in : ¬ P.inwardWin r₁ (dist T.center y₁) S := fun hw =>
-            hnot (Or.inr ⟨r₁, hy₁, hy1c, hy2_in, hw⟩)
-          exact Or.inl ⟨r₁, hy₂, hyl2, hy1_out,
-            card3_win_compl (fun h => hgt.trans_le (le_of_not_gt h))
-              (fun h => hgt.trans_le (le_of_not_gt h)) hnot_in⟩
-      · have hy2_in := (mem_branch_inward_iff hT hy₁ hy1c y₂).mpr
-          ⟨h12.symm, fun h => hy2c (mem_inter_eq_center hr12 h.1 hy₂)⟩
-        have hy1_in := (mem_branch_inward_iff hT hy₂ hy2c y₁).mpr
-          ⟨h12, fun h => hy1c (mem_inter_eq_center hr12 hy₁ h.1)⟩
-        have hnot_in : ¬ P.inwardWin r₁ (dist T.center y₁) S := fun hw =>
-          hnot (Or.inr ⟨r₁, hy₁, hy1c, hy2_in, hw⟩)
-        exact Or.inr ⟨r₂, hy₂, hy2c, hy1_in, card3_win_compl
-          (fun h => P.low_eq_zero_of_high_pos hr12
-            ((dist_pos.mpr (Ne.symm hy1c)).trans_le (le_of_not_gt h)) ▸
-            dist_pos.mpr (Ne.symm hy2c))
-          (fun h => P.exclusive_legs hr12
-            ((dist_pos.mpr (Ne.symm hy1c)).trans_le (le_of_not_gt h)) ▸
-            dist_pos.mpr (Ne.symm hy2c))
-          hnot_in⟩
+  by_cases hsame : ∃ r : Fin 3,
+      y₁ ∈ interval T.center (T.leaf r) ∧ y₂ ∈ interval T.center (T.leaf r)
+  · obtain ⟨r, hy₁, hy₂⟩ := hsame
+    rcases lt_or_gt_of_ne (fun h => h12 (eq_of_mem_interval_dist_eq hT hy₁ hy₂ h)) with hlt | hgt
+    · have hyl1 : y₁ ≠ T.leaf r := fun h => hlt.not_ge (h ▸ dist_center_le_leaf hy₂)
+      have hy2c : y₂ ≠ T.center := fun h => (h ▸ hlt).not_ge (by simp)
+      have hnot_out : ¬ P.outwardWin r (dist T.center y₁) S := fun hw =>
+        hnot (Or.inl ⟨r, hy₁, hyl1, (mem_branch_outward_iff hT hy₁ hyl1 y₂).mpr ⟨hy₂, hlt⟩, hw⟩)
+      exact Or.inr ⟨r, hy₂, hy2c,
+        (mem_branch_inward_iff hT hy₂ hy2c y₁).mpr ⟨h12, fun h => hlt.not_gt h.2⟩,
+        card3_win_compl (fun h => (le_of_not_gt h).trans_lt hlt)
+          (fun h => (le_of_not_gt h).trans_lt hlt) hnot_out⟩
+    · have hyl2 : y₂ ≠ T.leaf r := fun h => hgt.not_ge (h ▸ dist_center_le_leaf hy₁)
+      have hy1c : y₁ ≠ T.center := fun h => (h ▸ hgt).not_ge (by simp)
+      have hnot_in : ¬ P.inwardWin r (dist T.center y₁) S := fun hw =>
+        hnot (Or.inr ⟨r, hy₁, hy1c,
+          (mem_branch_inward_iff hT hy₁ hy1c y₂).mpr ⟨h12.symm, fun h => hgt.not_gt h.2⟩, hw⟩)
+      exact Or.inl ⟨r, hy₂, hyl2, (mem_branch_outward_iff hT hy₂ hyl2 y₁).mpr ⟨hy₁, hgt⟩,
+        card3_win_compl (fun h => hgt.trans_le (le_of_not_gt h))
+          (fun h => hgt.trans_le (le_of_not_gt h)) hnot_in⟩
+  · obtain ⟨r₁, hy₁⟩ := T.cover y₁
+    obtain ⟨r₂, hy₂⟩ := T.cover y₂
+    have hr12 : r₁ ≠ r₂ := fun h => hsame ⟨r₁, hy₁, h ▸ hy₂⟩
+    have hy1c : y₁ ≠ T.center := fun h => hsame ⟨r₂, h ▸ left_mem_interval _ _, hy₂⟩
+    have hy2c : y₂ ≠ T.center := fun h => hsame ⟨r₁, hy₁, h ▸ left_mem_interval _ _⟩
+    have hnot_in : ¬ P.inwardWin r₁ (dist T.center y₁) S := fun hw =>
+      hnot (Or.inr ⟨r₁, hy₁, hy1c, (mem_branch_inward_iff hT hy₁ hy1c y₂).mpr
+        ⟨h12.symm, fun h => hy2c (mem_inter_eq_center hr12 h.1 hy₂)⟩, hw⟩)
+    exact Or.inr ⟨r₂, hy₂, hy2c, (mem_branch_inward_iff hT hy₂ hy2c y₁).mpr
+      ⟨h12, fun h => hy1c (mem_inter_eq_center hr12 hy₁ h.1)⟩,
+      card3_win_compl
+        (fun h => P.low_eq_zero_of_high_pos hr12
+          ((dist_pos.mpr hy1c.symm).trans_le (le_of_not_gt h)) ▸ dist_pos.mpr hy2c.symm)
+        (fun h => P.exclusive_legs hr12
+          ((dist_pos.mpr hy1c.symm).trans_le (le_of_not_gt h)) ▸ dist_pos.mpr hy2c.symm)
+        hnot_in⟩
 
 private theorem toTreeEMVS_exclusive (hT : W.graph.IsTree) (P : ThreeLeafScheme T)
     {y q₁ q₂ : MetricGraph W} {S : Finset (Fin 3)}
@@ -483,30 +425,21 @@ private theorem toTreeEMVS_exclusive (hT : W.graph.IsTree) (P : ThreeLeafScheme 
   rintro ⟨hw1, hw2⟩
   rcases hw1 with ⟨r₁, hy₁, hyl₁, hq1_m, h1⟩ | ⟨r₁, hy₁, hyc₁, hq1_m, h1⟩ <;>
   rcases hw2 with ⟨r₂, hy₂, hyl₂, hq2_m, h2⟩ | ⟨r₂, hy₂, hyc₂, hq2_m, h2⟩
-  · have hbr1 : branch y q₁ = branch y (T.leaf r₁) := branch_eq_of_mem hT hq1_m
-    have hbr2 : branch y q₂ = branch y (T.leaf r₂) := branch_eq_of_mem hT hq2_m
-    have hr12 : r₁ ≠ r₂ := fun h => hbr (by rw [hbr1, hbr2, h])
-    have hyc : y = T.center := mem_inter_eq_center hr12 hy₁ hy₂
-    subst hyc
+  · have hr12 : r₁ ≠ r₂ := fun h =>
+      hbr ((branch_eq_of_mem hT hq1_m).trans (h ▸ (branch_eq_of_mem hT hq2_m).symm))
+    obtain rfl : y = T.center := mem_inter_eq_center hr12 hy₁ hy₂
     rw [_root_.dist_self] at h1 h2
     rcases h1 with ⟨hl1, hc1⟩ | ⟨hh1, hc1⟩ | hc1 <;>
-    rcases h2 with ⟨hl2, hc2⟩ | ⟨hh2, hc2⟩ | hc2
-    · linarith [P.exclusive_legs hr12 hl1, P.low_le_high r₂]
-    · linarith [P.exclusive_legs hr12 hl1]
-    · omega
-    · linarith [P.exclusive_legs hr12.symm hl2]
-    · omega
-    · omega
-    · omega
-    · omega
-    · omega
-  · have hr12 : r₁ = r₂ := leg_unique_of_ne_center hyc₂ hy₁ hy₂
-    subst hr12
+    rcases h2 with ⟨hl2, hc2⟩ | ⟨hh2, hc2⟩ | hc2 <;>
+      first
+      | omega
+      | linarith [P.exclusive_legs hr12 hl1, P.low_le_high r₂]
+      | linarith [P.exclusive_legs hr12.symm hl2]
+  · obtain rfl := leg_unique_of_ne_center hyc₂ hy₁ hy₂
     rcases h1 with ⟨hl1, hc1⟩ | ⟨hh1, hc1⟩ | hc1 <;>
     rcases h2 with ⟨hh2, hc2⟩ | ⟨hl2, hc2⟩ | hc2 <;>
       first | omega | linarith [P.low_le_high r₁]
-  · have hr12 : r₁ = r₂ := leg_unique_of_ne_center hyc₁ hy₁ hy₂
-    subst hr12
+  · obtain rfl := leg_unique_of_ne_center hyc₁ hy₁ hy₂
     rcases h1 with ⟨hh1, hc1⟩ | ⟨hl1, hc1⟩ | hc1 <;>
     rcases h2 with ⟨hl2, hc2⟩ | ⟨hh2, hc2⟩ | hc2 <;>
       first | omega | linarith [P.low_le_high r₁]
@@ -519,37 +452,30 @@ private theorem toTreeEMVS_open_interior_outward (hT : W.graph.IsTree) (P : Thre
     ∃ p ∈ interval y q, p ≠ y ∧ p ≠ q ∧ P.toTreeEMVSWin p q S := by
   have hq_info := (mem_branch_outward_iff hT hy hyl q).mp hq_m
   have hdyq : dist T.center y < dist T.center q := hq_info.2
-  have hd_le_l : dist T.center q ≤ dist T.center (T.leaf r) := by
-    have hm := hq_info.1
-    rw [mem_interval_iff] at hm
-    linarith [dist_nonneg (x := q) (y := T.leaf r)]
-  have htarget : ∃ t : ℝ, dist T.center y < t ∧ t < dist T.center q ∧
-      P.outwardWin r t S := by
+  have hd_le_l : dist T.center q ≤ dist T.center (T.leaf r) := dist_center_le_leaf hq_info.1
+  have htarget : ∃ t : ℝ, dist T.center y < t ∧ t < dist T.center q ∧ P.outwardWin r t S := by
     rcases h with ⟨hl, hc⟩ | ⟨hh, hc⟩ | hc
-    · refine ⟨(dist T.center y + min (dist T.center q) (P.low r)) / 2, ?_, ?_, Or.inl ⟨?_, hc⟩⟩
-      · linarith [lt_min hdyq hl]
-      · linarith [min_le_left (dist T.center q) (P.low r), lt_min hdyq hl]
-      · linarith [min_le_right (dist T.center q) (P.low r), lt_min hdyq hl]
-    · refine ⟨(dist T.center y + min (dist T.center q) (P.high r)) / 2, ?_, ?_,
-        Or.inr (Or.inl ⟨?_, hc⟩)⟩
-      · linarith [lt_min hdyq hh]
-      · linarith [min_le_left (dist T.center q) (P.high r), lt_min hdyq hh]
-      · linarith [min_le_right (dist T.center q) (P.high r), lt_min hdyq hh]
+    · exact ⟨(dist T.center y + min (dist T.center q) (P.low r)) / 2, by linarith [lt_min hdyq hl],
+        by linarith [min_le_left (dist T.center q) (P.low r), lt_min hdyq hl],
+        Or.inl ⟨by linarith [min_le_right (dist T.center q) (P.low r), lt_min hdyq hl], hc⟩⟩
+    · exact ⟨(dist T.center y + min (dist T.center q) (P.high r)) / 2, by linarith [lt_min hdyq hh],
+        by linarith [min_le_left (dist T.center q) (P.high r), lt_min hdyq hh],
+        Or.inr (Or.inl ⟨by
+          linarith [min_le_right (dist T.center q) (P.high r), lt_min hdyq hh], hc⟩)⟩
     · exact ⟨(dist T.center y + dist T.center q) / 2, by linarith, by linarith, Or.inr (Or.inr hc)⟩
   obtain ⟨t, hyt, htq, hwt⟩ := htarget
   obtain ⟨p, hp_leg, hdp⟩ := exists_point_on_leg_dist hT r (dist_nonneg.trans hyt.le)
     (htq.le.trans hd_le_l)
-  have hpy : p ≠ y := fun heq => by rw [heq] at hdp; linarith
-  have hpq : p ≠ q := fun heq => by rw [heq] at hdp; linarith
-  have hpl : p ≠ T.leaf r := fun heq => by rw [heq] at hdp; linarith
+  have hpy : p ≠ y := fun h => hyt.ne (h ▸ hdp)
+  have hpq : p ≠ q := fun h => htq.ne' (h ▸ hdp)
+  have hpl : p ≠ T.leaf r := fun h => (htq.trans_le hd_le_l).ne' (h ▸ hdp)
   have hp_int : p ∈ interval y q := by
     rw [mem_interval_iff, interval_dist_eq_abs hT hy hp_leg,
-      interval_dist_eq_abs hT hp_leg hq_info.1, interval_dist_eq_abs hT hy hq_info.1, hdp]
-    rw [abs_of_nonpos (by linarith), abs_of_nonpos (by linarith), abs_of_nonpos (by linarith)]
+      interval_dist_eq_abs hT hp_leg hq_info.1, interval_dist_eq_abs hT hy hq_info.1, hdp,
+      abs_of_nonpos (by linarith), abs_of_nonpos (by linarith), abs_of_nonpos (by linarith)]
     ring
-  have hq_br : q ∈ branch p (T.leaf r) :=
-    (mem_branch_outward_iff hT hp_leg hpl q).mpr ⟨hq_info.1, hdp ▸ htq⟩
-  exact ⟨p, hp_int, hpy, hpq, Or.inl ⟨r, hp_leg, hpl, hq_br, hdp ▸ hwt⟩⟩
+  exact ⟨p, hp_int, hpy, hpq, Or.inl ⟨r, hp_leg, hpl,
+    (mem_branch_outward_iff hT hp_leg hpl q).mpr ⟨hq_info.1, hdp ▸ htq⟩, hdp ▸ hwt⟩⟩
 
 private theorem toTreeEMVS_open_interior_inward (hT : W.graph.IsTree) (P : ThreeLeafScheme T)
     {y q : MetricGraph W} {S : Finset (Fin 3)} {r : Fin 3}
@@ -557,7 +483,6 @@ private theorem toTreeEMVS_open_interior_inward (hT : W.graph.IsTree) (P : Three
     (hq_m : q ∈ branch y T.center) (h : P.inwardWin r (dist T.center y) S) :
     ∃ p ∈ interval y q, p ≠ y ∧ p ≠ q ∧ P.toTreeEMVSWin p q S := by
   classical
-  have hdy_pos : 0 < dist T.center y := dist_pos.mpr (Ne.symm hyc)
   have hq_info := (mem_branch_inward_iff hT hy hyc q).mp hq_m
   let d₀ : ℝ := if q ∈ interval T.center (T.leaf r) then dist T.center q else 0
   have hd0_lt : d₀ < dist T.center y := by
@@ -567,7 +492,7 @@ private theorem toTreeEMVS_open_interior_inward (hT : W.graph.IsTree) (P : Three
       rcases (le_of_not_gt hge).eq_or_lt with heq | hlt
       · exact hq_info.1 (eq_of_mem_interval_dist_eq hT hqr hy heq.symm)
       · exact hq_info.2 ⟨hqr, hlt⟩
-    · exact hdy_pos
+    · exact dist_pos.mpr hyc.symm
   have hd0_nonneg : 0 ≤ d₀ := by
     dsimp only [d₀]
     split_ifs
@@ -575,50 +500,39 @@ private theorem toTreeEMVS_open_interior_inward (hT : W.graph.IsTree) (P : Three
     · exact le_rfl
   have htarget : ∃ t : ℝ, d₀ < t ∧ t < dist T.center y ∧ P.inwardWin r t S := by
     rcases h with ⟨hh, hc⟩ | ⟨hl, hc⟩ | hc
-    · refine ⟨(max d₀ (P.high r) + dist T.center y) / 2, ?_, ?_, Or.inl ⟨?_, hc⟩⟩
-      · linarith [le_max_left d₀ (P.high r), max_lt hd0_lt hh]
-      · linarith [max_lt hd0_lt hh]
-      · linarith [le_max_right d₀ (P.high r), max_lt hd0_lt hh]
-    · refine ⟨(max d₀ (P.low r) + dist T.center y) / 2, ?_, ?_, Or.inr (Or.inl ⟨?_, hc⟩)⟩
-      · linarith [le_max_left d₀ (P.low r), max_lt hd0_lt hl]
-      · linarith [max_lt hd0_lt hl]
-      · linarith [le_max_right d₀ (P.low r), max_lt hd0_lt hl]
+    · exact ⟨(max d₀ (P.high r) + dist T.center y) / 2,
+        by linarith [le_max_left d₀ (P.high r), max_lt hd0_lt hh], by linarith [max_lt hd0_lt hh],
+        Or.inl ⟨by linarith [le_max_right d₀ (P.high r), max_lt hd0_lt hh], hc⟩⟩
+    · exact ⟨(max d₀ (P.low r) + dist T.center y) / 2,
+        by linarith [le_max_left d₀ (P.low r), max_lt hd0_lt hl], by linarith [max_lt hd0_lt hl],
+        Or.inr (Or.inl ⟨by linarith [le_max_right d₀ (P.low r), max_lt hd0_lt hl], hc⟩)⟩
     · exact ⟨(d₀ + dist T.center y) / 2, by linarith, by linarith, Or.inr (Or.inr hc)⟩
   obtain ⟨t, hd0t, hty, hwt⟩ := htarget
-  have hy_le : dist T.center y ≤ dist T.center (T.leaf r) := by
-    rw [mem_interval_iff] at hy
-    linarith [dist_nonneg (x := y) (y := T.leaf r)]
   obtain ⟨p, hp_leg, hdp⟩ := exists_point_on_leg_dist hT r (hd0_nonneg.trans hd0t.le)
-    (hty.le.trans hy_le)
-  have hpy : p ≠ y := fun heq => by
-    rw [heq] at hdp
-    linarith
-  have hpc : p ≠ T.center := fun heq => by
-    rw [heq, _root_.dist_self] at hdp
-    linarith
+    (hty.le.trans (dist_center_le_leaf hy))
+  have hpy : p ≠ y := fun h => hty.ne' (h ▸ hdp)
+  have hpc : p ≠ T.center := fun h =>
+    (hd0_nonneg.trans_lt hd0t).ne ((_root_.dist_self T.center).symm.trans (h ▸ hdp))
   have hpq : p ≠ q := by
     rintro rfl
     simp only [d₀, hp_leg, ↓reduceIte] at hd0t
-    linarith
+    exact hd0t.ne hdp
   have hp_int : p ∈ interval y q := by
     by_cases hqr : q ∈ interval T.center (T.leaf r)
     · simp only [d₀, hqr, ↓reduceIte] at hd0t
       rw [mem_interval_iff, interval_dist_eq_abs hT hy hp_leg,
-        interval_dist_eq_abs hT hp_leg hqr, interval_dist_eq_abs hT hy hqr, hdp]
-      rw [abs_of_nonneg (by linarith), abs_of_nonneg (by linarith), abs_of_nonneg (by linarith)]
+        interval_dist_eq_abs hT hp_leg hqr, interval_dist_eq_abs hT hy hqr, hdp,
+        abs_of_nonneg (by linarith), abs_of_nonneg (by linarith), abs_of_nonneg (by linarith)]
       ring
     · obtain ⟨s, hs⟩ := T.cover q
-      have hrs : r ≠ s := fun h => hqr (h ▸ hs)
-      have hc_yq : T.center ∈ interval y q := center_mem_interval_of_ne_leg hT hrs hy hs
-      have hp_yc : p ∈ interval y T.center := by
-        rw [interval_comm]
-        exact mem_interval_of_mem_interval_dist_le hT hp_leg hy (hdp ▸ hty.le)
-      exact interval_subset_of_mem hT (left_mem_interval _ _) hc_yq hp_yc
-  have hq_br : q ∈ branch p T.center := by
-    refine (mem_branch_inward_iff hT hp_leg hpc q).mpr ⟨hpq.symm, ?_⟩
-    rintro ⟨hqr, hlt⟩
-    simp only [d₀, hqr, ↓reduceIte] at hd0t
-    linarith
+      exact interval_subset_of_mem hT (left_mem_interval _ _)
+        (center_mem_interval_of_ne_leg hT (fun (h : r = s) => hqr (h ▸ hs)) hy hs)
+        (interval_comm T.center y ▸
+          mem_interval_of_mem_interval_dist_le hT hp_leg hy (hdp ▸ hty.le))
+  have hq_br : q ∈ branch p T.center :=
+    (mem_branch_inward_iff hT hp_leg hpc q).mpr ⟨hpq.symm, fun ⟨hqr, hlt⟩ => by
+      simp only [d₀, hqr, ↓reduceIte] at hd0t
+      linarith⟩
   exact ⟨p, hp_int, hpy, hpq, Or.inr ⟨r, hp_leg, hpc, hq_br, hdp ▸ hwt⟩⟩
 
 /-- The `TreeEMVS W (Fin 3)` induced by a `ThreeLeafScheme T`. -/
@@ -776,29 +690,21 @@ theorem ThreeLeafScheme.eval_injective [Nonempty V] (hT : W.graph.IsTree) :
         (by linarith [A.low_le_high r, A.high_le_dist r])
       have hyl : y ≠ T.leaf r := fun h => by
         linarith [congrArg (dist T.center) h, A.low_le_high r, A.high_le_dist r]
-      have hwA : (A.toTreeEMVS hT).win y (T.leaf r) {0} :=
-        (A.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) {0}).mpr
-          (Or.inl ⟨by linarith, by decide⟩)
-      have hwB := (B.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) {0}).mp
-        ((hAB hyl.symm {0}).mp hwA)
-      rcases hwB with ⟨h, _⟩ | ⟨_, h⟩ | h
-      · linarith
-      · simp at h
-      · simp at h
+      have hwB := (B.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) {0}).mp <|
+        (hAB hyl.symm {0}).mp <|
+          (A.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) {0}).mpr
+            (Or.inl ⟨by linarith, by decide⟩)
+      rcases hwB with ⟨h, _⟩ | ⟨_, h⟩ | h <;> first | linarith | simp at h
     · obtain ⟨y, hy, hdy⟩ := exists_point_on_leg_dist (T := T)
         (d := (B.high r + A.high r) / 2) hT r (by linarith [B.high_nonneg r])
         (by linarith [A.high_le_dist r])
       have hyl : y ≠ T.leaf r := fun h => by
         linarith [congrArg (dist T.center) h, A.high_le_dist r]
-      have hwA : (A.toTreeEMVS hT).win y (T.leaf r) {0, 1} :=
-        (A.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) {0, 1}).mpr
-          (Or.inr (Or.inl ⟨by linarith, by decide⟩))
-      have hwB := (B.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) {0, 1}).mp
-        ((hAB hyl.symm {0, 1}).mp hwA)
-      rcases hwB with ⟨h, _⟩ | ⟨h, _⟩ | h
-      · linarith [B.low_le_high r]
-      · linarith
-      · simp at h
+      have hwB := (B.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) {0, 1}).mp <|
+        (hAB hyl.symm {0, 1}).mp <|
+          (A.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) {0, 1}).mpr
+            (Or.inr (Or.inl ⟨by linarith, by decide⟩))
+      rcases hwB with ⟨h, _⟩ | ⟨h, _⟩ | h <;> first | linarith [B.low_le_high r] | simp at h
   ext r
   · exact le_antisymm (hle P Q hwin r).1 (hle Q P (fun hq S => (hwin hq S).symm) r).1
   · exact le_antisymm (hle P Q hwin r).2 (hle Q P (fun hq S => (hwin hq S).symm) r).2
@@ -817,145 +723,65 @@ theorem isStrategyProof_surjective_anonymous_iff_threeLeafScheme [Nonempty V]
     (hT : W.graph.IsTree) (T : Tripod W) (f : (Fin 3 → MetricGraph W) → MetricGraph W) :
     ((Mechanism.deterministic f).IsStrategyProof ∧ Function.Surjective f ∧ IsAnonymous f) ↔
       ∃! P : ThreeLeafScheme T, f = P.eval hT := by
-  refine ⟨?_, fun ⟨P, hP, _⟩ => hP ▸ ⟨P.eval_isStrategyProof hT, P.eval_surjective hT,
-    P.eval_isAnonymous hT⟩⟩
-  rintro ⟨hf_sp, hf_onto, hf_anon⟩
-  obtain ⟨E, rfl⟩ :=
-    (isStrategyProof_and_surjective_iff_exists_treeEMVS hT f).mp ⟨hf_sp, hf_onto⟩
-  let thrSet (S : Finset (Fin 3)) (r : Fin 3) : Set ℝ :=
-    {0} ∪ {d | ∃ y ∈ interval T.center (T.leaf r),
-      y ≠ T.leaf r ∧ dist T.center y = d ∧ E.win y (T.leaf r) S}
-  have hleg_le {r : Fin 3} {y : MetricGraph W} (hy : y ∈ interval T.center (T.leaf r)) :
-      dist T.center y ≤ dist T.center (T.leaf r) := by
-    linarith [mem_interval_iff.mp hy, dist_nonneg (x := y) (y := T.leaf r)]
-  have hthr_bdd (S : Finset (Fin 3)) (r : Fin 3) : BddAbove (thrSet S r) :=
-    ⟨dist T.center (T.leaf r), fun _ h => h.elim (fun e => e ▸ dist_nonneg)
-      fun ⟨_, hy, _, e, _⟩ => e ▸ hleg_le hy⟩
-  have hthr_ne (S : Finset (Fin 3)) (r : Fin 3) : (thrSet S r).Nonempty := ⟨0, Or.inl rfl⟩
-  let low (r : Fin 3) : ℝ := sSup (thrSet {0} r)
-  let high (r : Fin 3) : ℝ := sSup (thrSet {0, 1} r)
-  have hthr_iff (S : Finset (Fin 3)) (r : Fin 3) {y : MetricGraph W}
-      (hy : y ∈ interval T.center (T.leaf r)) (hyl : y ≠ T.leaf r) :
-      E.win y (T.leaf r) S ↔ dist T.center y < sSup (thrSet S r) := by
-    refine ⟨fun hw => ?_, fun hlt => ?_⟩
-    · obtain ⟨p, hp_int, hpy, hpl, hwp⟩ := E.open_interior hyl.symm hw
-      have hp_leg : p ∈ interval T.center (T.leaf r) :=
-        interval_subset_of_mem hT hy (right_mem_interval _ _) hp_int
-      have hlt : dist T.center y < dist T.center p := by
-        linarith [mem_interval_iff.mp hy, mem_interval_iff.mp hp_int,
-          mem_interval_iff.mp hp_leg, dist_pos.mpr hpy.symm]
-      exact hlt.trans_le (le_csSup (hthr_bdd S r) (Or.inr ⟨p, hp_leg, hpl, rfl, hwp⟩))
-    · obtain ⟨d, rfl | ⟨p, hp_leg, hpl, rfl, hwp⟩, hyd⟩ :=
-        (lt_csSup_iff (hthr_bdd S r) (hthr_ne S r)).mp hlt
-      · linarith [dist_nonneg (x := T.center) (y := y)]
-      · refine E.nesting hyl.symm hpl.symm (fun x hx => ?_) hwp
-        obtain ⟨hxr, hlt'⟩ := (mem_branch_outward_iff hT hp_leg hpl x).mp hx
-        exact (mem_branch_outward_iff hT hy hyl x).mpr ⟨hxr, hyd.trans hlt'⟩
-  have hlow_iff (r : Fin 3) {y : MetricGraph W} := hthr_iff {0} r (y := y)
-  have hhigh_iff (r : Fin 3) {y : MetricGraph W} := hthr_iff {0, 1} r (y := y)
-  let P : ThreeLeafScheme T :=
-    { low := low
-      high := high
-      low_nonneg := fun r => le_csSup (hthr_bdd {0} r) (Or.inl rfl)
-      low_le_high := fun r => csSup_le (hthr_ne {0} r) fun _ hd =>
-        le_csSup (hthr_bdd {0, 1} r) (hd.imp id fun ⟨y, hy, hyl, e, hw⟩ =>
-          ⟨y, hy, hyl, e, E.mono hyl.symm (by decide) hw⟩)
-      high_le_dist := fun r => csSup_le (hthr_ne {0, 1} r) fun _ hd =>
-        hd.elim (fun e => e ▸ dist_nonneg) fun ⟨_, hy, _, e, _⟩ => e ▸ hleg_le hy
-      exclusive_legs := fun {r s} hrs hlr => by_contra fun hne => by
-        have hhs : 0 < high s :=
-          lt_of_le_of_ne (le_csSup (hthr_bdd {0, 1} s) (Or.inl rfl)) (Ne.symm hne)
-        have hw1 : E.win T.center (T.leaf r) {0} :=
-          (hlow_iff r (left_mem_interval _ _) (T.leaf_ne_center r).symm).mpr
-            (by simpa only [_root_.dist_self] using hlr)
-        have hw2 : E.win T.center (T.leaf s) ({0}ᶜ : Finset (Fin 3)) :=
-          (win_congr_card_of_isAnonymous hT E hf_anon (T.leaf_ne_center s) (by decide)).mp
-            ((hhigh_iff s (left_mem_interval _ _) (T.leaf_ne_center s).symm).mpr
-              (by simpa only [_root_.dist_self] using hhs))
-        exact E.exclusive (T.leaf_ne_center r) (T.leaf_ne_center s)
-          (branch_center_ne_of_ne hT hrs) ⟨hw1, hw2⟩ }
-  have hin_iff (S S' : Finset (Fin 3)) (thr : Fin 3 → ℝ)
-      (hcard : Sᶜ.card = S'.card) (hthr0 : ∀ r, 0 ≤ thr r)
-      (hout_iff : ∀ r {y : MetricGraph W}, y ∈ interval T.center (T.leaf r) → y ≠ T.leaf r →
-        (E.win y (T.leaf r) S' ↔ dist T.center y < thr r))
-      (r : Fin 3) {y : MetricGraph W} (hy : y ∈ interval T.center (T.leaf r))
-      (hyc : y ≠ T.center) :
-      E.win y T.center S ↔ thr r < dist T.center y := by
-    refine ⟨fun hw => ?_, fun hlt => ?_⟩
-    · obtain ⟨p, hp_int, hpy, hpc, hwp⟩ := E.open_interior hyc.symm hw
-      rw [interval_comm] at hp_int
-      have hp_leg := interval_subset_of_mem hT (left_mem_interval _ _) hy hp_int
-      have hdp_lt : dist T.center p < dist T.center y := by
-        linarith [mem_interval_iff.mp hp_int, dist_pos.mpr hpy]
-      have hpl : p ≠ T.leaf r := fun h => hdp_lt.not_ge (h ▸ hleg_le hy)
-      have hle : thr r ≤ dist T.center p := le_of_not_gt fun hlt =>
-        E.exclusive hpc.symm hpl.symm (branch_outward_ne_inward hT hp_leg hpc hpl).symm
-          ⟨hwp, (win_congr_card_of_isAnonymous hT E hf_anon hpl.symm hcard.symm).mp
-            ((hout_iff r hp_leg hpl).mpr hlt)⟩
-      exact hle.trans_lt hdp_lt
-    · obtain ⟨p, hp_leg, hdp⟩ :=
-        exists_point_on_leg_dist (T := T) (d := (thr r + dist T.center y) / 2) hT r
-          (by linarith [hthr0 r])
-          (by linarith [hleg_le hy])
-      have hpy : p ≠ y := fun h => by linarith [congrArg (dist T.center) h]
-      have hpl : p ≠ T.leaf r := fun h => by linarith [congrArg (dist T.center) h, hleg_le hy]
-      have hbr_py : branch p y = branch p (T.leaf r) :=
-        branch_eq_of_mem hT ((mem_branch_outward_iff hT hp_leg hpl y).mpr ⟨hy, by linarith⟩)
-      have hnot_py : ¬ E.win p y Sᶜ := fun hw => by
-        rw [E.branch_eq hpy.symm hpl.symm hbr_py] at hw
-        linarith [((hout_iff r hp_leg hpl).mp
-          ((win_congr_card_of_isAnonymous hT E hf_anon hpl.symm hcard).mp hw)).le]
-      have hbr_yp : branch y p = branch y T.center :=
-        branch_eq_of_mem hT ((mem_branch_inward_iff hT hy hyc p).mpr
-          ⟨hpy, fun h => by linarith [h.2]⟩)
-      simpa only [compl_compl, ← E.branch_eq hpy hyc.symm hbr_yp] using E.duality hpy hnot_py
-  have hwin_eq (y q : MetricGraph W) (hqy : q ≠ y) (S : Finset (Fin 3)) :
-      E.win y q S ↔ (P.toTreeEMVS hT).win y q S := by
-    have hSle : S.card ≤ 3 := by simpa only [Fintype.card_fin] using Finset.card_le_univ S
-    have hwin_card (q₀ : MetricGraph W) (hq₀ : q₀ ≠ y) {P₁ P₂ : Prop}
-        (h12 : P₁ → P₂) (hP₁ : E.win y q₀ {0} ↔ P₁) (hP₂ : E.win y q₀ {0, 1} ↔ P₂) :
-        E.win y q₀ S ↔ (P₁ ∧ 1 ≤ S.card) ∨ (P₂ ∧ 2 ≤ S.card) ∨ 3 ≤ S.card := by
-      rcases (by omega : S.card = 0 ∨ S.card = 1 ∨ S.card = 2 ∨ S.card = 3) with
-        h0 | h1 | h2 | h3
-      · rw [Finset.card_eq_zero.mp h0]
-        exact iff_of_false (E.empty_false hq₀) (by rintro (⟨_, h⟩ | ⟨_, h⟩ | h) <;> simp at h)
-      · rw [win_congr_card_of_isAnonymous hT E hf_anon hq₀ (S₂ := {0}) (by simp [h1]), hP₁]
-        exact ⟨fun h => .inl ⟨h, by omega⟩, fun h => h.elim And.left fun _ => by omega⟩
-      · rw [win_congr_card_of_isAnonymous hT E hf_anon hq₀ (S₂ := {0, 1}) (by simp [h2]), hP₂]
-        exact ⟨fun h => .inr (.inl ⟨h, by omega⟩),
-          fun h => h.elim (h12 ∘ And.left) fun h => h.elim And.left fun _ => by omega⟩
-      · rw [Finset.eq_univ_of_card S (by simpa using h3)]
-        exact iff_of_true (E.univ_true hq₀) (Or.inr (Or.inr (by decide)))
-    have hwin_out (r : Fin 3) (hy : y ∈ interval T.center (T.leaf r)) (hyl : y ≠ T.leaf r) :
-        E.win y (T.leaf r) S ↔ P.outwardWin r (dist T.center y) S :=
-      hwin_card (T.leaf r) hyl.symm (fun h => h.trans_le (P.low_le_high r))
-        (hlow_iff r hy hyl) (hhigh_iff r hy hyl)
-    have hwin_in (r : Fin 3) (hy : y ∈ interval T.center (T.leaf r)) (hyc : y ≠ T.center) :
-        E.win y T.center S ↔ P.inwardWin r (dist T.center y) S :=
-      hwin_card T.center hyc.symm (fun h => (P.low_le_high r).trans_lt h)
-        (hin_iff {0} {0, 1} high (by decide) P.high_nonneg hhigh_iff r hy hyc)
-        (hin_iff {0, 1} {0} low (by decide) P.low_nonneg hlow_iff r hy hyc)
-    obtain ⟨r, hy⟩ := T.cover y
-    by_cases hyc : y = T.center
-    · subst hyc
-      obtain ⟨s, hbr⟩ := branch_center_eq_leaf hT hqy
-      rw [E.branch_eq hqy (T.leaf_ne_center s) hbr,
-        (P.toTreeEMVS hT).branch_eq hqy (T.leaf_ne_center s) hbr,
-        P.toTreeEMVS_win_outward_iff hT (left_mem_interval _ _)
-          (mem_branch_self (T.leaf_ne_center s)) S]
-      exact hwin_out s (left_mem_interval _ _) (T.leaf_ne_center s).symm
-    · rcases branch_eq_outward_or_inward hT hy hyc hqy with ⟨hyl, hbr⟩ | hbr
-      · rw [E.branch_eq hqy hyl.symm hbr, (P.toTreeEMVS hT).branch_eq hqy hyl.symm hbr,
-          P.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) S]
-        exact hwin_out r hy hyl
-      · rw [E.branch_eq hqy (Ne.symm hyc) hbr, (P.toTreeEMVS hT).branch_eq hqy (Ne.symm hyc) hbr,
-          P.toTreeEMVS_win_inward_iff hT hy (mem_branch_self (Ne.symm hyc)) S]
-        exact hwin_in r hy hyc
-  have hf_eq : E.eval hT = P.eval hT := funext fun x => by
-    rw [ThreeLeafScheme.eval]
-    exact (((P.toTreeEMVS hT).eval_eq_iff hT x (E.eval hT x)).mpr fun q hq S hS hw =>
-      ((E.eval_eq_iff hT x (E.eval hT x)).mp rfl) q hq S hS ((hwin_eq _ q hq S).mpr hw)).symm
-  exact ⟨P, hf_eq, fun Q hQ => ThreeLeafScheme.eval_injective hT (hQ.symm.trans hf_eq)⟩
+  refine ⟨fun ⟨hf_sp, hf_onto, hf_anon⟩ => ?_, fun ⟨P, hP, _⟩ =>
+    hP ▸ ⟨P.eval_isStrategyProof hT, P.eval_surjective hT, P.eval_isAnonymous hT⟩⟩
+  obtain ⟨E, rfl⟩ := (isStrategyProof_and_surjective_iff_exists_treeEMVS hT f).mp ⟨hf_sp, hf_onto⟩
+  let c := T.center
+  let thr (S : Finset (Fin 3)) (r : Fin 3) : Set ℝ :=
+    {0} ∪ {d | ∃ y ∈ interval c (T.leaf r), y ≠ T.leaf r ∧ dist c y = d ∧ E.win y (T.leaf r) S}
+  have hle S r : ∀ d ∈ thr S r, d ≤ dist c (T.leaf r) := fun _ h =>
+    h.elim (· ▸ dist_nonneg) fun ⟨_, hy, _, e, _⟩ => e ▸ dist_center_le_leaf hy
+  have hiff S r {y} (hy : y ∈ interval c (T.leaf r)) (hyl : y ≠ T.leaf r) :
+      E.win y (T.leaf r) S ↔ dist c y < sSup (thr S r) := ⟨fun hw =>
+    let ⟨p, hp_int, hpy, hpl, hwp⟩ := E.open_interior hyl.symm hw
+    have hp := interval_subset_of_mem hT hy (right_mem_interval _ _) hp_int
+    (show dist c y < dist c p by
+      linarith [mem_interval_iff.mp hy, mem_interval_iff.mp hp_int, mem_interval_iff.mp hp,
+        dist_pos.mpr hpy.symm]).trans_le (le_csSup ⟨_, hle S r⟩ (Or.inr ⟨p, hp, hpl, rfl, hwp⟩)),
+    fun hlt => let ⟨_, hd, hyd⟩ := (lt_csSup_iff ⟨_, hle S r⟩ ⟨0, Or.inl rfl⟩).mp hlt
+    hd.elim (fun h => absurd (h ▸ hyd) dist_nonneg.not_gt) fun ⟨p, hp, hpl, e, hwp⟩ =>
+      E.nesting hyl.symm hpl.symm (fun x hx => (mem_branch_outward_iff hT hy hyl x).mpr <|
+        ((mem_branch_outward_iff hT hp hpl x).mp hx).imp_right (e ▸ hyd).trans) hwp⟩
+  let P : ThreeLeafScheme T := {
+    low := fun r => sSup (thr {0} r), high := fun r => sSup (thr {0, 1} r)
+    low_nonneg := fun r => le_csSup ⟨_, hle {0} r⟩ (Or.inl rfl)
+    high_le_dist := fun r => csSup_le ⟨0, Or.inl rfl⟩ (hle {0, 1} r)
+    low_le_high := fun r => csSup_le ⟨0, Or.inl rfl⟩ fun _ hd => le_csSup ⟨_, hle {0, 1} r⟩
+      (hd.imp id fun ⟨y, hy, hyl, e, hw⟩ => ⟨y, hy, hyl, e, E.mono hyl.symm (by decide) hw⟩)
+    exclusive_legs := fun {r s} hrs hlr => by_contra fun hne =>
+      E.exclusive (T.leaf_ne_center r) (T.leaf_ne_center s) (branch_center_ne_of_ne hT hrs)
+        ⟨(hiff {0} r (left_mem_interval _ _) (T.leaf_ne_center r).symm).mpr (by simpa using hlr),
+         (win_congr_card_of_isAnonymous hT E hf_anon (T.leaf_ne_center s) (by decide)).mp <|
+           (hiff {0, 1} s (left_mem_interval _ _) (T.leaf_ne_center s).symm).mpr (by
+             simpa using lt_of_le_of_ne (le_csSup ⟨_, hle _ s⟩ (Or.inl rfl)) (Ne.symm hne))⟩ }
+  have hwin r {y} (hy : y ∈ interval c (T.leaf r)) (hyl : y ≠ T.leaf r) (S : Finset (Fin 3)) :
+      E.win y (T.leaf r) S ↔ P.outwardWin r (dist c y) S := match h : S.card with
+    | 0 => by simp [Finset.card_eq_zero.mp h, E.empty_false hyl.symm, ThreeLeafScheme.outwardWin]
+    | 1 => by simpa [ThreeLeafScheme.outwardWin, h, hiff {0} r hy hyl] using
+        win_congr_card_of_isAnonymous hT E hf_anon hyl.symm (S₁ := S) (S₂ := {0}) (by simp [h])
+    | 2 => by simpa [ThreeLeafScheme.outwardWin, h, hiff {0, 1} r hy hyl,
+        or_iff_right_of_imp fun h' : dist c y < P.low r => h'.trans_le (P.low_le_high r)] using
+        win_congr_card_of_isAnonymous hT E hf_anon hyl.symm (S₁ := S) (S₂ := {0, 1}) (by simp [h])
+    | _ + 3 => Finset.eq_univ_of_card S (by linarith [Finset.card_le_univ S, Fintype.card_fin 3]) ▸
+        iff_of_true (E.univ_true hyl.symm) (Or.inr (Or.inr (by decide)))
+  suffices hf_eq : E.eval hT = P.eval hT from
+    ⟨P, hf_eq, fun Q hQ => ThreeLeafScheme.eval_injective hT (hQ.symm.trans hf_eq)⟩
+  refine funext fun x => (((P.toTreeEMVS hT).eval_eq_iff hT x (E.eval hT x)).mpr
+    fun q hq S hS hw => ((E.eval_eq_iff hT x _).mp rfl) q hq S hS ?_).symm
+  rcases hw with ⟨r, hy, hyl, hm, hw⟩ | ⟨r, hy, hyc, hm, hw⟩
+  · exact E.branch_eq hq hyl.symm (branch_eq_of_mem hT hm) ▸ (hwin r hy hyl S).mpr hw
+  · obtain ⟨p, hp_int, hpy, hpc, hwp⟩ := (P.toTreeEMVS hT).open_interior hyc.symm
+      (Or.inr ⟨r, hy, hyc, mem_branch_self hyc.symm, hw⟩)
+    have hi := interval_comm (E.eval hT x) c ▸ hp_int
+    have hp := interval_subset_of_mem hT (left_mem_interval _ _) hy hi
+    have hdp := (lt_add_of_pos_right _ (dist_pos.mpr hpy)).trans_eq (mem_interval_iff.mp hi)
+    have hpl : p ≠ T.leaf r := fun h => hdp.not_ge (h ▸ dist_center_le_leaf hy)
+    exact E.branch_eq hq hpy ((branch_eq_of_mem hT hm).trans (branch_eq_of_mem hT <|
+      (mem_branch_inward_iff hT hy hyc p).mpr ⟨hpy, fun h => hdp.not_gt h.2⟩).symm) ▸
+      compl_compl S ▸ E.duality hpy fun h => (P.toTreeEMVS hT).exclusive hpc.symm hpl.symm
+        (branch_outward_ne_inward hT hp hpc hpl).symm ⟨hwp, Or.inl ⟨r, hp, hpl,
+          mem_branch_self hpl.symm, (hwin r hp hpl Sᶜ).mp <| E.branch_eq hpy.symm hpl.symm
+            (branch_eq_of_mem hT ((mem_branch_outward_iff hT hp hpl _).mpr ⟨hy, hdp⟩)) ▸ h⟩⟩
 
 end Characterization
 

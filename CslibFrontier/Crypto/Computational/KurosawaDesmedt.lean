@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroProjPair
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
@@ -38,21 +40,33 @@ printed pp. 487–488):
 
 * A secret key is `(x₁, x₂, y₁, y₂)` (`SecretKey`, with natural-number wire representation
   `SecretKeyNat`), and the public key is `(u, c, e) = (u, x₁ • g + x₂ • u, y₁ • g + y₂ • u)`
-  (`publicKey`, via `projHashAux`). Both `kdKEM.keyGen` (exact uniform) and `kdKeyGenProb`
-  (uniform strict PPT via `F.sampleExp`) draw `α` over all of `ZMod (F.order d)` for `u = α • g`,
-  so the degenerate cases `u = 0` (`α = 0`) and `u = g` (`α = 1`) each occur with probability
-  `≈ 1 / q`, whereas `[KurosawaDesmedt2004]` draws two distinct random generators.
-* Encapsulation draws `r` modulo `q`, outputs ciphertext `(u₁, u₂) = (r • g, r • u)` (`encapsCt`),
-  and derives the session key from the raw group element `v = r • (c + t • e)` (`encapsKey`) at a
-  fixed external tag map `t = tagFn u₁ u₂` — either keeping `v` directly (`extract = Prod.snd`) or
-  applying a key-derivation function `extract = H` (`kdEncapsProb`, `kdDecaps`), omitting the random
-  hash key index for a target-collision-resistant hash family.
+  (`publicKey`, via `projHashAux`). The exact-uniform typed model `kdKEM.keyGen` draws `α` and
+  `sk` over all of `ZMod (F.order d)` (allowing `u = 0` and `u = g` each with probability `1 / q`,
+  and `r = 0` in `kdKEM.encaps`, matching the algebraic smoothness proof and finite-order sharpness
+  witnesses). By contrast, the hardened word-level strict-PPT scheme `(kdKeyGenProb, kdEncapsProb,
+  kdDecaps)` adds library-hardening guards beyond `[KurosawaDesmedt2004]`: `kdKeyGenProb` draws
+  nonzero `α` via `F.sampleNonzeroExp` (excluding `u = 0`, while still allowing `u = g` at `α = 1`
+  so all prime orders `q ≥ 2` remain inhabited) and conditions `(x₁, x₂)` and `(y₁, y₂)` via
+  `sampleNonzeroSecretKeyNatProb` so that `sk` is canonical and non-degenerate
+  (`isValidSecretKeyNat`) and all three public-key components `(u, c, e)` are non-identity
+  (`isWellFormedPublicKey`).
+* Encapsulation draws `r` modulo `q` (nonzero via `F.sampleNonzeroExp` in `kdEncapsProb`), outputs
+  ciphertext `(u₁, u₂) = (r • g, r • u)` (`encapsCt`), and derives the session key from the raw
+  group element `v = r • (c + t • e)` (`encapsKey`) at a fixed external tag map
+  `t = tagFn u₁ u₂`, either keeping `v` directly (`extract = Prod.snd`) or applying a
+  key-derivation function `extract = H` (`kdEncapsProb`, `kdDecaps`), omitting the random hash key
+  index for a target-collision-resistant hash family. In `kdEncapsProb`, malformed or degenerate
+  public keys failing `isWellFormedPublicKey` (canonical `encPublicKeyWords` framing and
+  non-identity `(u, c, e)`, without subgroup checks over general `PrimeOrderGroupFamily`) fail
+  closed to `pure ([], [])`, whose empty ciphertext `[]` is rejected by `kdDecaps`.
 * Decapsulation evaluates `(x₁ + t * y₁) • u₁ + (x₂ + t * y₂) • u₂` (`decaps`, via `projHash2`),
   recovering `v` (`decaps_encaps`, `kdKEM_correct`). At the word level over a
-  `DecodablePrimeOrderGroupFamily`, `encodeDecaps` checks canonical subgroup membership `F.isElem`
-  on both ciphertext components and `kdDecaps` additionally checks canonical `encCiphertextWords`
-  wire framing, returning `Option (List Bool)` (`none` on malformed ciphertexts, `some k` on
-  honest ciphertexts; `kdDecaps_eq_some_iff`, `kdDecaps_kdEncapsProb`).
+  `DecodablePrimeOrderGroupFamily`, `encodeDecaps` validates secret-key ranges and non-degeneracy
+  (`isValidSecretKeyNat`), canonical subgroup membership `F.isElem`, and non-identity ciphertext
+  components (`u₁ ≠ encode 0`, `u₂ ≠ encode 0`); `kdDecaps` additionally checks canonical
+  `encCiphertextWords` and `encSecretKeyNat` wire framing, returning `Option (List Bool)` (`none`
+  on malformed or degenerate keys/ciphertexts, `some k` on honest encapsulations;
+  `kdDecaps_eq_some_iff`, `kdDecaps_kdEncapsProb`).
 
 ## Certified PPT Reductions and Asymptotic IND-CPA Steps (`#5293`)
 
@@ -71,7 +85,8 @@ Kurosawa–Desmedt IND-CCA2 security; no `CslibFrontierResults/` registration is
   `F.DDH (fun n => PMF.pure (d n))` and `F.SecureKDF (fun n => PMF.pure (d n)) H keyLen`.
 
 Remaining Kurosawa–Desmedt follow-ups tracked under `#5293`:
-1. sampling two distinct non-identity generators (`u ≠ 0`, `u ≠ g`) rather than `α` over `ZMod q`;
+1. sampling two distinct non-identity generators (`u ≠ 0`, `u ≠ g`) for `q ≥ 3` rather than
+   nonzero `α ∈ {1, ..., q - 1}` (in `kdKeyGenProb`) or `α ∈ ZMod q` (in `kdKEM`);
 2. sampling and publishing a random key index for a target-collision-resistant hash family `tagFn`;
 3. proving full adaptive IND-CCA2 security and composition with an authenticated DEM.
 
@@ -84,16 +99,18 @@ Remaining Kurosawa–Desmedt follow-ups tracked under `#5293`:
   `encCiphertextWords`, `decCiphertextWords`, `encChallengeInput`, `encTagInput`), and adversary
   efficiency.
 * `Cslib.Crypto.KurosawaDesmedt.publicKey`, `encapsCt`, `encapsKey`, `decaps`, `encodePublicKey`,
-  `encodeDecaps`, `sampleSecretKey`, `sampleSecretKeyNatProb`, `sampleSecretKeyProb`, `kdKEM`,
-  `kdKeyGenProb`, `kdEncapsProb`, `kdDecaps`, `kdRawIdealGame`: algebraic and strict-PPT word-level
-  KEM operations.
+  `isValidSecretKeyNat`, `isWellFormedPublicKey`, `encodeDecaps`, `sampleSecretKey`,
+  `sampleSecretKeyNatProb`, `sampleSecretKeyProb`, `sampleNonzeroSecretKeyNatProb`, `kdKEM`,
+  `kdKeyGenProb`, `kdEncapsProb`, `kdDecaps`, `kdRawIdealGame`: algebraic and hardened strict-PPT
+  word-level KEM operations.
 * `Cslib.Crypto.KurosawaDesmedt.kdCPAToDDH`, `kdCPAToDDHRand`, `kdRandToKDF`,
   `wordToChallengeAdv`: uniform strict-PPT DDH and KDF reductions.
 
 ## Main results
 
-* `Cslib.Crypto.KurosawaDesmedt.kdKEM_correct`, `kdDecaps_eq_some_iff`, `kdDecaps_kdEncapsProb`:
-  algebraic and word-level decapsulation correctness and canonical ciphertext validation.
+* `Cslib.Crypto.KurosawaDesmedt.kdKEM_correct`, `isWellFormedPublicKey_of_mem_support_kdKeyGenProb`,
+  `kdDecaps_eq_some_iff`, `kdDecaps_kdEncapsProb`: algebraic and word-level decapsulation
+  correctness, key well-formedness, and canonical validation.
 * `Cslib.Crypto.KurosawaDesmedt.isPPTOn_kdKeyGenProb`, `isPPTOn_kdEncapsProb`,
   `computableInPolyTime_kdDecaps`, `computableInPolyTime_pk_of_ddh`,
   `computableInPolyTime_ct_of_ddh`, `computableInPolyTime_key_of_ddh`,
@@ -383,6 +400,17 @@ distance at most `4 / 2 ^ n` from exact uniform on `(ZMod (F.order d))⁴`). -/
     ProbComp (SecretKey F d) :=
   (SecretKeyNat.toSecretKey d) <$> sampleSecretKeyNatProb F n d
 
+/-- Sample four canonical Kurosawa-Desmedt secret exponents `⟨x₁, x₂, y₁, y₂⟩` modulo `F.order d`
+conditioned on base exponent `α` so that `(x₁ + α * x₂) % q ≠ 0` and `(y₁ + α * y₂) % q ≠ 0` for
+every prime order `q ≥ 2`, ensuring both projected public-key components `c = x₁ • g + x₂ • u` and
+`e = y₁ • g + y₂ • u` are non-identity while remaining within statistical distance
+`2 * q⁻¹ + 4 / 2 ^ n` of exact uniform on `(ZMod q)⁴`. -/
+@[expose] noncomputable def sampleNonzeroSecretKeyNatProb (n : ℕ) (d : F.Desc) (α : ℕ) :
+    ProbComp SecretKeyNat := do
+  let p₁ ← F.sampleNonzeroProjPair n d α
+  let p₂ ← F.sampleNonzeroProjPair n d α
+  return { x₁ := p₁.1, x₂ := p₁.2, y₁ := p₂.1, y₂ := p₂.2 }
+
 /-- Fixed-group raw group-key variant (`[KurosawaDesmedt2004]`, primary-source locator not
 verified) as a `Cslib.Crypto.KEM`: draws `α ← $ᵗ ZMod (F.order d)` for `u = α • g`, fixes external
 `tagFn`, and outputs the raw group element `v`. -/
@@ -415,15 +443,38 @@ variable {d}
   let e := F.add (d, F.smul (d, sk.y₁, g), F.smul (d, sk.y₂, uWord))
   encPublicKeyWords ⟨uWord, c, e⟩
 
+/-- Validate a natural-number Kurosawa-Desmedt secret key `sk` for group `d`: every exponent is a
+canonical residue `< F.order d`, and neither pair `(x₁, x₂)` nor `(y₁, y₂)` is all-zero. -/
+@[expose] def isValidSecretKeyNat (d : F.Desc) (sk : SecretKeyNat) : Bool :=
+  let q := F.order d
+  decide (sk.x₁ < q) && decide (sk.x₂ < q) &&
+    decide (sk.y₁ < q) && decide (sk.y₂ < q) &&
+    ((sk.x₁ != 0) || (sk.x₂ != 0)) &&
+    ((sk.y₁ != 0) || (sk.y₂ != 0))
+
+/-- Validate a word-level Kurosawa-Desmedt public key `pkBits` for group `d`: `pkBits` is
+canonically framed under `encPublicKeyWords` and none of its three components `(u, c, e)` equals
+the group identity `F.encode d 0`. This checks canonical framing and non-identity components only
+(not subgroup membership, as `kdEncapsProb` is parameterized over a general
+`PrimeOrderGroupFamily`). -/
+@[expose] def isWellFormedPublicKey (d : F.Desc) (pkBits : List Bool) : Bool :=
+  let pk := decPublicKeyWords.decode pkBits
+  let zero := F.encode d 0
+  (encPublicKeyWords pk == pkBits) && (pk.u != zero) && (pk.c != zero) && (pk.e != zero)
+
 /-- Word-level raw decapsulation of encoded ciphertext `(u₁, u₂)` under `sk : SecretKeyNat` over a
-`DecodablePrimeOrderGroupFamily`: validates canonical subgroup membership
-`F.isElem (d, u₁) && F.isElem (d, u₂)` before computing
-`(x₁ + t * y₁) • u₁ + (x₂ + t * y₂) • u₂`, returning `none` if either component fails `F.isElem`.
-Canonical identity encodings `F.encode d 0` lie in `F.Carrier d` and remain accepted. -/
+`DecodablePrimeOrderGroupFamily`: validates secret-key ranges and non-degeneracy
+(`isValidSecretKeyNat`), canonical subgroup membership `F.isElem (d, u₁) && F.isElem (d, u₂)`, and
+non-identity ciphertext components `(u₁ != F.encode d 0) && (u₂ != F.encode d 0)` before computing
+`(x₁ + t * y₁) • u₁ + (x₂ + t * y₂) • u₂`, returning `none` if any check fails. Rejecting
+degenerate keys and identity ciphertext components is a library-hardening deviation beyond
+`[KurosawaDesmedt2004]`. -/
 @[expose] def encodeDecaps (F : DecodablePrimeOrderGroupFamily)
     (tagNat : F.Desc × List Bool × List Bool → ℕ) (d : F.Desc)
     (sk : SecretKeyNat) (u₁ u₂ : List Bool) : Option (List Bool) :=
-  if F.isElem (d, u₁) && F.isElem (d, u₂) then
+  let zero := F.encode d 0
+  if isValidSecretKeyNat F.toPrimeOrderGroupFamily d sk &&
+      F.isElem (d, u₁) && F.isElem (d, u₂) && (u₁ != zero) && (u₂ != zero) then
     let t := tagNat (d, u₁, u₂)
     some (F.add (d, F.smul (d, sk.x₁ + t * sk.y₁, u₁), F.smul (d, sk.x₂ + t * sk.y₂, u₂)))
   else
@@ -435,58 +486,95 @@ private theorem encodePublicKey_eq_encode (d : F.Desc) (u : F.Carrier d) (sk : S
   simp only [encodePublicKey, publicKey, PublicKey.toWords, SecretKeyNat.toSecretKey,
     projHashAux, projHash, F.smul_encode, F.add_encode]
 
-/-- `encodeDecaps` agrees with `some ∘ F.encode d ∘ decaps` on encoded ciphertext elements. -/
+/-- `encodeDecaps` agrees with `some ∘ F.encode d ∘ decaps` on valid secret keys and encoded
+non-identity ciphertext elements. -/
 theorem encodeDecaps_eq_encode (F : DecodablePrimeOrderGroupFamily)
     (tagNat : F.Desc × List Bool × List Bool → ℕ) (d : F.Desc)
-    (sk : SecretKeyNat) (u₁ u₂ : F.Carrier d) :
+    (sk : SecretKeyNat) (u₁ u₂ : F.Carrier d)
+    (hsk : isValidSecretKeyNat F.toPrimeOrderGroupFamily d sk = true)
+    (hu₁ : u₁ ≠ 0) (hu₂ : u₂ ≠ 0) :
     encodeDecaps F tagNat d sk (F.encode d u₁) (F.encode d u₂) =
       some (F.encode d (decaps (tagOfNat F.toPrimeOrderGroupFamily tagNat d)
         (sk.toSecretKey d) ⟨u₁, u₂⟩)) := by
-  simp only [encodeDecaps, F.isElem_encode, Bool.and_self, ↓reduceIte, decaps, tagOfNat,
-    SecretKeyNat.toSecretKey, projHash2, F.smul_encode, F.add_encode, Nat.cast_add, Nat.cast_mul]
+  have hne₁ : (F.encode d u₁ != F.encode d 0) = true :=
+    bne_iff_ne.mpr fun h => hu₁ (F.encode_injective d h)
+  have hne₂ : (F.encode d u₂ != F.encode d 0) = true :=
+    bne_iff_ne.mpr fun h => hu₂ (F.encode_injective d h)
+  simp only [encodeDecaps, hsk, F.isElem_encode, hne₁, hne₂, Bool.and_self, ↓reduceIte, decaps,
+    tagOfNat, SecretKeyNat.toSecretKey, projHash2, F.smul_encode, F.add_encode, Nat.cast_add,
+    Nat.cast_mul]
 
-/-- Uniform strict-PPT Kurosawa–Desmedt word-level key generation for a deterministic group
-schedule `d : ℕ → F.Desc`: draws `α` and `(x₁, x₂, y₁, y₂)` via `F.sampleExp n (d n)`. -/
+/-- Hardened uniform strict-PPT Kurosawa-Desmedt word-level key generation for a deterministic
+group schedule `d : ℕ → F.Desc`: draws nonzero `α` via `F.sampleNonzeroExp n (d n)` and conditioned
+canonical exponents via `sampleNonzeroSecretKeyNatProb F n (d n) α` so that all three public-key
+elements `(u, c, e)` are non-identity (`isWellFormedPublicKey`) and `sk` satisfies
+`isValidSecretKeyNat` for every prime order `q ≥ 2`. Conditioning the projected pairs and sampling
+nonzero `α` are library-hardening additions beyond `[KurosawaDesmedt2004]`. -/
 @[expose] noncomputable def kdKeyGenProb (d : ℕ → F.Desc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
-  let α ← F.sampleExp n (d n)
-  let sk ← sampleSecretKeyNatProb F n (d n)
+  let α ← F.sampleNonzeroExp n (d n)
+  let sk ← sampleNonzeroSecretKeyNatProb F n (d n) α
   return (encodePublicKey F (d n) (F.smul (d n, α, F.encode (d n) (F.generator (d n)))) sk,
     encSecretKeyNat sk)
 
-/-- Uniform strict-PPT Kurosawa–Desmedt word-level encapsulation parameterized by a key-extraction
-map `extract` (`Prod.snd` for raw group-element keys, or a KDF `H` for bit-string keys). -/
+/-- Hardened uniform strict-PPT Kurosawa-Desmedt word-level encapsulation parameterized by a
+key-extraction map `extract` (`Prod.snd` for raw group-element keys, or a KDF `H` for bit-string
+keys): validates canonical public-key framing and non-identity components via
+`isWellFormedPublicKey` (failing closed to `pure ([], [])`, whose empty ciphertext `[]` is rejected
+by `kdDecaps`), and samples nonzero randomness `r` via `F.sampleNonzeroExp n (d n)` so both
+ciphertext coordinates are non-identity on honest public keys. -/
 @[expose] noncomputable def kdEncapsProb (tagNat : F.Desc × List Bool × List Bool → ℕ)
     (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
-    (n : ℕ) (pkWord : List Bool) : ProbComp (List Bool × List Bool) := do
-  let r ← F.sampleExp n (d n)
-  let pk := decPublicKeyWords.decode pkWord
-  let u₁ := F.smul (d n, r, F.encode (d n) (F.generator (d n)))
-  let u₂ := F.smul (d n, r, pk.u)
-  let t := tagNat (d n, u₁, u₂)
-  let v := F.smul (d n, r, F.add (d n, pk.c, F.smul (d n, t, pk.e)))
-  return (extract (d n, v), encCiphertextWords ⟨u₁, u₂⟩)
+    (n : ℕ) (pkWord : List Bool) : ProbComp (List Bool × List Bool) :=
+  if isWellFormedPublicKey F (d n) pkWord then do
+    let r ← F.sampleNonzeroExp n (d n)
+    let pk := decPublicKeyWords.decode pkWord
+    let u₁ := F.smul (d n, r, F.encode (d n) (F.generator (d n)))
+    let u₂ := F.smul (d n, r, pk.u)
+    let t := tagNat (d n, u₁, u₂)
+    let v := F.smul (d n, r, F.add (d n, pk.c, F.smul (d n, t, pk.e)))
+    return (extract (d n, v), encCiphertextWords ⟨u₁, u₂⟩)
+  else
+    return ([], [])
 
 /-- Deterministic polynomial-time Kurosawa-Desmedt word-level decapsulation matching `kdEncapsProb`
-over a `DecodablePrimeOrderGroupFamily`: validates canonical `encCiphertextWords` wire framing and
-canonical subgroup membership (`F.isElem`) via `encodeDecaps`, returning `none` on any malformed
-ciphertext word. -/
+over a `DecodablePrimeOrderGroupFamily`: validates canonical `encCiphertextWords` and
+`encSecretKeyNat` wire framing together with secret-key validity (`isValidSecretKeyNat`), canonical
+subgroup membership (`F.isElem`), and non-identity ciphertext components via `encodeDecaps`,
+returning `none` on any malformed or degenerate input. -/
 @[expose] def kdDecaps (F : DecodablePrimeOrderGroupFamily)
     (tagNat : F.Desc × List Bool × List Bool → ℕ)
     (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
     (n : ℕ) (skWord ctWord : List Bool) : Option (List Bool) :=
   let ct := decCiphertextWords.decode ctWord
-  if encCiphertextWords ct == ctWord then
-    let sk := decSecretKeyNat.decode skWord
+  let sk := decSecretKeyNat.decode skWord
+  if (encCiphertextWords ct == ctWord) && (encSecretKeyNat sk == skWord) then
     (encodeDecaps F tagNat (d n) sk ct.u₁ ct.u₂).map fun v => extract (d n, v)
   else
     none
+
+private theorem computableInPolyTime_isValidSecretKeyNat :
+    ComputableInPolyTime (fun p : F.Desc × SecretKeyNat => isValidSecretKeyNat F p.1 p.2)
+      (encProd F.encDesc encSecretKeyNat) encBool := by
+  have _ := F.computableInPolyTime_order.comp
+    (ComputableInPolyTime.id' (encIn := encProd F.encDesc encSecretKeyNat)).fst'
+  realize_ppt [isValidSecretKeyNat]
+
+private theorem computableInPolyTime_isWellFormedPublicKey :
+    ComputableInPolyTime (fun p : F.Desc × List Bool => isWellFormedPublicKey F p.1 p.2)
+      (encProd F.encDesc encBits) encBool := by
+  have _ := decPublicKeyWords.computableInPolyTime
+  have _ : ComputableInPolyTime
+      (fun p : F.Desc × List Bool => encPublicKeyWords (decPublicKeyWords.decode p.2))
+      (encProd F.encDesc encBits) encBits :=
+    ComputableInPolyTime.encoding_comp (by realize_ppt)
+  realize_ppt [isWellFormedPublicKey]
 
 /-- `kdKeyGenProb` is uniform strict PPT whenever `d` is computable in polynomial time. -/
 theorem isPPTOn_kdKeyGenProb {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     IsPPTOn encUnary (encProd encBits encBits) (kdKeyGenProb F d) := by
-  realize_ppt [kdKeyGenProb, sampleSecretKeyNatProb, encodePublicKey]
+  realize_ppt [kdKeyGenProb, sampleNonzeroSecretKeyNatProb, encodePublicKey]
 
 /-- `kdEncapsProb` is uniform strict PPT whenever `tagNat`, `extract`, and `d` are computable in
 polynomial time. -/
@@ -498,6 +586,7 @@ theorem isPPTOn_kdEncapsProb {tagNat : F.Desc × List Bool × List Bool → ℕ}
     IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => kdEncapsProb F tagNat extract d p.1 p.2) := by
   have _ := decPublicKeyWords.computableInPolyTime
+  have _ := computableInPolyTime_isWellFormedPublicKey F
   realize_ppt [kdEncapsProb]
 
 /-- `kdDecaps` is computable in polynomial time whenever `tagNat`, `extract`, and `d` are. -/
@@ -511,53 +600,104 @@ theorem computableInPolyTime_kdDecaps (F : DecodablePrimeOrderGroupFamily)
       (encKeyedInput encBits) (encSilentOption encBits) := by
   have _ := decSecretKeyNat.computableInPolyTime
   have _ := decCiphertextWords.computableInPolyTime
-  let raw : ℕ × List Bool × List Bool → Option (List Bool) := fun ⟨n, skWord, ctWord⟩ =>
-    let ct := decCiphertextWords.decode ctWord
-    if (encCiphertextWords ct == ctWord) &&
-        F.isElem (d n, ct.u₁) && F.isElem (d n, ct.u₂) then
-      let sk := decSecretKeyNat.decode skWord
-      let t := tagNat (d n, ct.u₁, ct.u₂)
-      some (extract (d n, F.add (d n, F.smul (d n, sk.x₁ + t * sk.y₁, ct.u₁),
-        F.smul (d n, sk.x₂ + t * sk.y₂, ct.u₂))))
-    else
-      none
-  have hraw : ComputableInPolyTime raw (encKeyedInput encBits) (encSilentOption encBits) := by
-    have _ : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool =>
-          encCiphertextWords (decCiphertextWords.decode p.2.2))
-        (encKeyedInput encBits) encBits :=
-      ComputableInPolyTime.encoding_comp (by realize_ppt)
-    realize_ppt [raw]
+  have _ := computableInPolyTime_isValidSecretKeyNat F.toPrimeOrderGroupFamily
+  have hctEnc : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool =>
+        encCiphertextWords (decCiphertextWords.decode p.2.2))
+      (encKeyedInput encBits) encBits :=
+    ComputableInPolyTime.encoding_comp (by realize_ppt)
+  have hskEnc : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool =>
+        encSecretKeyNat (decSecretKeyNat.decode p.2.1))
+      (encKeyedInput encBits) encBits :=
+    ComputableInPolyTime.encoding_comp (by realize_ppt)
+  have hframe : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
+      (encCiphertextWords (decCiphertextWords.decode p.2.2) == p.2.2) &&
+        (encSecretKeyNat (decSecretKeyNat.decode p.2.1) == p.2.1) &&
+        isValidSecretKeyNat F.toPrimeOrderGroupFamily (d p.1)
+          (decSecretKeyNat.decode p.2.1))
+      (encKeyedInput encBits) encBool := by
+    realize_ppt
+  have helem : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
+      let ct := decCiphertextWords.decode p.2.2
+      let zero := F.encode (d p.1) 0
+      F.isElem (d p.1, ct.u₁) && F.isElem (d p.1, ct.u₂) &&
+        (ct.u₁ != zero) && (ct.u₂ != zero))
+      (encKeyedInput encBits) encBool := by
+    realize_ppt
+  have hcond := hframe.ite helem (ComputableInPolyTime.const false)
+  have hbody : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
+      let ct := decCiphertextWords.decode p.2.2
+      let sk := decSecretKeyNat.decode p.2.1
+      let t := tagNat (d p.1, ct.u₁, ct.u₂)
+      extract (d p.1, F.add (d p.1, F.smul (d p.1, sk.x₁ + t * sk.y₁, ct.u₁),
+        F.smul (d p.1, sk.x₂ + t * sk.y₂, ct.u₂))))
+      (encKeyedInput encBits) encBits := by
+    realize_ppt
+  have hraw := hcond.ite ((ComputableInPolyTime.optionSome encBits).comp hbody)
+    (ComputableInPolyTime.const none)
   exact hraw.of_enc_eq fun ⟨n, skWord, ctWord⟩ => congrArg (encSilentOption encBits) (by
-    dsimp only [raw, kdDecaps, encodeDecaps]
-    cases (encCiphertextWords (decCiphertextWords.decode ctWord) == ctWord)
-    · rfl
-    · cases F.isElem (d n, (decCiphertextWords.decode ctWord).u₁) <;>
-      cases F.isElem (d n, (decCiphertextWords.decode ctWord).u₂) <;> rfl)
+    dsimp only [Function.comp_def, kdDecaps, encodeDecaps]
+    split_ifs <;> simp_all only [Bool.and_eq_true, Option.map_some,
+      Option.map_none, and_self, not_true_eq_false, true_and])
 
-/-- `kdDecaps` accepts `ctWord` iff `ctWord` is the canonical `encCiphertextWords` encoding of some
-typed ciphertext `ct : Ciphertext F.toPrimeOrderGroupFamily (d n)`, in which case it returns
+/-- Every keypair `(pk, skWord)` in the support of `kdKeyGenProb F d n` has a well-formed public
+key (`isWellFormedPublicKey`) and a canonically framed, valid secret key
+(`isValidSecretKeyNat`). -/
+theorem isWellFormedPublicKey_of_mem_support_kdKeyGenProb (d : ℕ → F.Desc) (n : ℕ)
+    {keys : List Bool × List Bool}
+    (hkeys : keys ∈ (ProbComp.eval (kdKeyGenProb F d n)).support) :
+    isWellFormedPublicKey F (d n) keys.1 = true ∧
+      encSecretKeyNat (decSecretKeyNat.decode keys.2) = keys.2 ∧
+      isValidSecretKeyNat F (d n) (decSecretKeyNat.decode keys.2) = true := by
+  supp_cases hkeys [kdKeyGenProb] with ⟨α, hα, sk, hsk, rfl⟩
+  supp_cases hsk [sampleNonzeroSecretKeyNatProb] with ⟨p₁, hp₁, p₂, hp₂, rfl⟩
+  have hα0 := F.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hα
+  obtain ⟨hx₁, hx₂, hproj₁, hnz₁⟩ := F.mem_support_sampleNonzeroProjPair hp₁
+  obtain ⟨hy₁, hy₂, hproj₂, hnz₂⟩ := F.mem_support_sampleNonzeroProjPair hp₂
+  have hsmul_ne {c : ZMod (F.order (d n))} (hc : c ≠ 0) :
+      F.encode (d n) (c • F.generator (d n)) ≠ F.encode (d n) 0 := fun heq =>
+    hc ((F.smul_generator_bijective (d n)).1 (by
+      simpa only [zero_smul] using F.encode_injective (d n) heq))
+  refine ⟨?_, by simp only [decSecretKeyNat.decode_enc], ?_⟩
+  · simp only [isWellFormedPublicKey, F.smul_encode, encodePublicKey_eq_encode,
+      decPublicKeyWords.decode_enc, beq_self_eq_true, Bool.true_and, PublicKey.toWords, publicKey,
+      SecretKeyNat.toSecretKey, projHashAux_generator_smul, Bool.and_eq_true, bne_iff_ne]
+    exact ⟨⟨hsmul_ne hα0, hsmul_ne hproj₁⟩, hsmul_ne hproj₂⟩
+  · simp only [decSecretKeyNat.decode_enc, isValidSecretKeyNat, Bool.and_eq_true,
+      Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne]
+    exact ⟨⟨⟨⟨⟨hx₁, hx₂⟩, hy₁⟩, hy₂⟩, hnz₁⟩, hnz₂⟩
+
+/-- `kdDecaps` accepts `(skWord, ctWord)` iff `skWord` is the canonical `encSecretKeyNat` encoding
+of a valid secret key (`isValidSecretKeyNat`) and `ctWord` is the canonical `encCiphertextWords`
+encoding of a typed ciphertext `ct : Ciphertext F.toPrimeOrderGroupFamily (d n)` with non-identity
+components `ct.u₁ ≠ 0` and `ct.u₂ ≠ 0`, in which case it returns
 `extract (d n, F.encode (d n) (decaps ...))`. -/
 theorem kdDecaps_eq_some_iff (F : DecodablePrimeOrderGroupFamily)
     (tagNat : F.Desc × List Bool × List Bool → ℕ)
     (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
     (n : ℕ) (skWord ctWord key : List Bool) :
     kdDecaps F tagNat extract d n skWord ctWord = some key ↔
-      ∃ ct : Ciphertext F.toPrimeOrderGroupFamily (d n),
+      ∃ (sk : SecretKeyNat) (ct : Ciphertext F.toPrimeOrderGroupFamily (d n)),
+        skWord = encSecretKeyNat sk ∧
+        isValidSecretKeyNat F.toPrimeOrderGroupFamily (d n) sk = true ∧
         ctWord = encCiphertextWords ct.toWords ∧
+        ct.u₁ ≠ 0 ∧ ct.u₂ ≠ 0 ∧
         key = extract (d n, F.encode (d n)
           (decaps (tagOfNat F.toPrimeOrderGroupFamily tagNat (d n))
-            ((decSecretKeyNat.decode skWord).toSecretKey (d n)) ct)) := by
+            (sk.toSecretKey (d n)) ct)) := by
   constructor
   · intro h
     simp only [kdDecaps, encodeDecaps] at h
-    split_ifs at h with hframe helem
-    · simp only [Bool.and_eq_true] at helem
-      obtain ⟨u₁, -, hu₁⟩ := F.exists_decode_eq_some_of_isElem helem.1
-      obtain ⟨u₂, -, hu₂⟩ := F.exists_decode_eq_some_of_isElem helem.2
-      refine ⟨⟨u₁, u₂⟩, ?_, ?_⟩
-      · have hf := beq_iff_eq.mp hframe
-        rw [← hf]
+    split_ifs at h with hframe hvalid
+    · simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hframe hvalid
+      obtain ⟨⟨⟨⟨hsk, he₁⟩, he₂⟩, hnz₁⟩, hnz₂⟩ := hvalid
+      obtain ⟨u₁, -, hu₁⟩ := F.exists_decode_eq_some_of_isElem he₁
+      obtain ⟨u₂, -, hu₂⟩ := F.exists_decode_eq_some_of_isElem he₂
+      refine ⟨decSecretKeyNat.decode skWord, ⟨u₁, u₂⟩, hframe.2.symm, hsk, ?_,
+        fun h0 => hnz₁ (hu₁.symm.trans (congrArg _ h0)),
+        fun h0 => hnz₂ (hu₂.symm.trans (congrArg _ h0)), ?_⟩
+      · rw [← hframe.1]
         cases hct : decCiphertextWords.decode ctWord
         simp only [hct, Ciphertext.toWords, hu₁, hu₂] at *
       · simp only [Option.map_some, Option.some.injEq] at h
@@ -565,9 +705,10 @@ theorem kdDecaps_eq_some_iff (F : DecodablePrimeOrderGroupFamily)
         simp only [decaps, tagOfNat, SecretKeyNat.toSecretKey, projHash2,
           F.smul_encode, F.add_encode, Nat.cast_add, Nat.cast_mul]
     · simp at h
-  · rintro ⟨ct, rfl, rfl⟩
-    simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, ↓reduceIte,
-      Ciphertext.toWords, encodeDecaps_eq_encode, Option.map_some]
+  · rintro ⟨sk, ct, rfl, hsk, rfl, hu₁, hu₂, rfl⟩
+    simp only [kdDecaps, decCiphertextWords.decode_enc, decSecretKeyNat.decode_enc,
+      beq_self_eq_true, Bool.and_self, ↓reduceIte, Ciphertext.toWords,
+      encodeDecaps_eq_encode F tagNat (d n) sk ct.u₁ ct.u₂ hsk hu₁ hu₂, Option.map_some]
 
 /-- **Word-level decapsulation correctness**: on every `(pk, sk)` in the support of
 `kdKeyGenProb F.toPrimeOrderGroupFamily d n` and every `(k, ct)` in the support of
@@ -582,14 +723,24 @@ theorem kdDecaps_kdEncapsProb (F : DecodablePrimeOrderGroupFamily)
     (hencaps : encapsulated ∈
       (ProbComp.eval (kdEncapsProb F.toPrimeOrderGroupFamily tagNat extract d n keys.1)).support) :
     kdDecaps F tagNat extract d n keys.2 encapsulated.2 = some encapsulated.1 := by
-  supp_cases hkeys [kdKeyGenProb] with ⟨α, _, sk, _, rfl⟩
-  supp_cases hencaps [kdEncapsProb] with ⟨r, _, rfl⟩
+  obtain ⟨hwf, -, hvalid⟩ :=
+    isWellFormedPublicKey_of_mem_support_kdKeyGenProb F.toPrimeOrderGroupFamily d n hkeys
+  supp_cases hkeys [kdKeyGenProb] with ⟨α, hα, sk, hsk, rfl⟩
+  simp only [decSecretKeyNat.decode_enc] at hvalid
+  supp_cases hencaps [kdEncapsProb, hwf, ↓reduceIte] with ⟨r, hr, rfl⟩
+  have hα0 := F.toPrimeOrderGroupFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hα
+  have hr0 := F.toPrimeOrderGroupFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hr
+  have hsmul_ne {c : ZMod (F.order (d n))} (hc : c ≠ 0) : c • F.generator (d n) ≠ 0 :=
+    fun h => hc ((F.smul_generator_bijective (d n)).1 (by simpa only [zero_smul] using h))
   rw [kdDecaps_eq_some_iff]
-  refine ⟨⟨(r : ZMod (F.order (d n))) • F.generator (d n),
-      (r : ZMod (F.order (d n))) • ((α : ZMod (F.order (d n))) • F.generator (d n))⟩, ?_, ?_⟩
+  refine ⟨sk, ⟨(r : ZMod (F.order (d n))) • F.generator (d n),
+      (r : ZMod (F.order (d n))) • ((α : ZMod (F.order (d n))) • F.generator (d n))⟩,
+    rfl, hvalid, ?_, hsmul_ne hr0, ?_, ?_⟩
   · simp only [Ciphertext.toWords, F.smul_encode, encodePublicKey_eq_encode,
       decPublicKeyWords.decode_enc, PublicKey.toWords, publicKey]
-  · simp only [decSecretKeyNat.decode_enc, F.smul_encode, encodePublicKey_eq_encode,
+  · rw [smul_smul]
+    exact hsmul_ne (mul_ne_zero hr0 hα0)
+  · simp only [F.smul_encode, encodePublicKey_eq_encode,
       decPublicKeyWords.decode_enc, PublicKey.toWords, F.add_encode]
     congr 3
     have hcor := decaps_encaps (tagOfNat F.toPrimeOrderGroupFamily tagNat (d n))
@@ -1077,6 +1228,150 @@ independent approximate uniform exponent `ζ ← F.sampleExp n (d n)`. -/
   D n (Encryption.encKEMChallenge
     (keys.1, (extract (d n, F.smul (d n, ζ, F.encode (d n) (F.generator (d n)))), encapsulated.2)))
 
+private theorem advantage_bind_sampleNonzeroSecretKeyNatProb_le (F : PrimeOrderGroupFamily)
+    (n : ℕ) (d : F.Desc) (α : ℕ) (k : SecretKey F d → Game) :
+    Game.advantage
+      ((ProbComp.eval (sampleNonzeroSecretKeyNatProb F n d α)).bind fun sk =>
+        k (sk.toSecretKey d))
+      ((ProbComp.eval (sampleSecretKey F d)).bind k) ≤
+      2 * (F.order d : ℝ≥0)⁻¹ + 4 / 2 ^ n := by
+  let u := PMF.uniformOfFintype (ZMod (F.order d))
+  have hL : (ProbComp.eval (sampleNonzeroSecretKeyNatProb F n d α)).bind
+        (fun sk => k (sk.toSecretKey d)) =
+      (ProbComp.eval (F.sampleNonzeroProjPair n d α)).bind fun p₁ =>
+        (ProbComp.eval (F.sampleNonzeroProjPair n d α)).bind fun p₂ =>
+          k ⟨p₁.1, p₁.2, p₂.1, p₂.2⟩ := by
+    simp only [sampleNonzeroSecretKeyNatProb, SecretKeyNat.toSecretKey, pmf_norm]
+  have hR : (ProbComp.eval (sampleSecretKey F d)).bind k =
+      u.bind fun x₁ => u.bind fun x₂ => u.bind fun y₁ => u.bind fun y₂ =>
+        k ⟨x₁, x₂, y₁, y₂⟩ := by
+    simp only [sampleSecretKey, ProbComp.eval_uniform, pmf_norm, u]
+  rw [hL, hR]
+  let midCont (x₁ x₂ : ZMod (F.order d)) : Game :=
+    (ProbComp.eval (F.sampleNonzeroProjPair n d α)).bind fun p₂ =>
+      k ⟨x₁, x₂, p₂.1, p₂.2⟩
+  game_trans using [F.advantage_bind_sampleNonzeroProjPair_le n d α midCont, by
+    dsimp only [midCont]
+    peel_binds x₁ x₂
+    exact F.advantage_bind_sampleNonzeroProjPair_le n d α fun y₁ y₂ => k ⟨x₁, x₂, y₁, y₂⟩]
+
+private theorem advantage_bind_kdHardenedDraws_le (F : PrimeOrderGroupFamily)
+    (n : ℕ) (d : F.Desc) (k : ZMod (F.order d) → SecretKey F d → ZMod (F.order d) → Game) :
+    Game.advantage
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun α =>
+        (ProbComp.eval (sampleNonzeroSecretKeyNatProb F n d α)).bind fun sk =>
+          (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r =>
+            k (α : ZMod (F.order d)) (sk.toSecretKey d) (r : ZMod (F.order d)))
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+        (ProbComp.eval (sampleSecretKey F d)).bind fun sk =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r => k α sk r) ≤
+      4 * (F.order d : ℝ≥0)⁻¹ + 6 / 2 ^ n := by
+  let u := PMF.uniformOfFintype (ZMod (F.order d))
+  let g₀ : Game := (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun α =>
+    (ProbComp.eval (sampleNonzeroSecretKeyNatProb F n d α)).bind fun sk =>
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r =>
+        k (α : ZMod (F.order d)) (sk.toSecretKey d) (r : ZMod (F.order d))
+  let g₁ : Game := (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun α =>
+    (ProbComp.eval (sampleSecretKey F d)).bind fun sk =>
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r =>
+        k (α : ZMod (F.order d)) sk (r : ZMod (F.order d))
+  let g₂ : Game := u.bind fun α => (ProbComp.eval (sampleSecretKey F d)).bind fun sk =>
+    (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r => k α sk (r : ZMod (F.order d))
+  let g₃ : Game := u.bind fun α => (ProbComp.eval (sampleSecretKey F d)).bind fun sk =>
+    u.bind fun r => k α sk r
+  have h1 : Game.advantage g₀ g₁ ≤ 2 * (F.order d : ℝ≥0)⁻¹ + 4 / 2 ^ n := by
+    dsimp only [g₀, g₁]
+    peel_binds α
+    exact advantage_bind_sampleNonzeroSecretKeyNatProb_le F n d α fun sk =>
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r =>
+        k (α : ZMod (F.order d)) sk (r : ZMod (F.order d))
+  have h2 : Game.advantage g₁ g₂ ≤ (F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n :=
+    F.advantage_bind_sampleNonzeroExp_le n d fun α =>
+      (ProbComp.eval (sampleSecretKey F d)).bind fun sk =>
+        (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r => k α sk (r : ZMod (F.order d))
+  have h3 : Game.advantage g₂ g₃ ≤ (F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n := by
+    dsimp only [g₂, g₃, u]
+    peel_binds α sk
+    exact F.advantage_bind_sampleNonzeroExp_le n d (k α sk)
+  change Game.advantage g₀ g₃ ≤ _
+  game_trans [g₁, g₂] using [h1, h2, h3]
+
+private theorem eval_kdKeyGenProb_bind_kdEncapsProb
+    (tagNat : F.Desc × List Bool × List Bool → ℕ)
+    (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc) (n : ℕ)
+    {β : Type} (f : List Bool → List Bool → List Bool → PMF β) :
+    ((ProbComp.eval (kdKeyGenProb F d n)).bind fun keys =>
+      (ProbComp.eval (kdEncapsProb F tagNat extract d n keys.1)).bind fun enc =>
+        f keys.1 enc.1 enc.2) =
+    (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun α =>
+      (ProbComp.eval (sampleNonzeroSecretKeyNatProb F n (d n) α)).bind fun sk =>
+        (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun r =>
+          let pk := publicKey (sk.toSecretKey (d n))
+            ((α : ZMod (F.order (d n))) • F.generator (d n))
+          let ct : Ciphertext F (d n) :=
+            ⟨(r : ZMod (F.order (d n))) • F.generator (d n),
+              ((α : ZMod (F.order (d n))) * (r : ZMod (F.order (d n)))) • F.generator (d n)⟩
+          f (encPublicKeyWords pk.toWords)
+            (extract (d n, F.encode (d n)
+              (decaps (tagOfNat F tagNat (d n)) (sk.toSecretKey (d n)) ct)))
+            (encCiphertextWords ct.toWords) := by
+  have hcongr :
+      ((ProbComp.eval (kdKeyGenProb F d n)).bind fun keys =>
+        (ProbComp.eval (kdEncapsProb F tagNat extract d n keys.1)).bind fun enc =>
+          f keys.1 enc.1 enc.2) =
+      ((ProbComp.eval (kdKeyGenProb F d n)).bind fun keys =>
+        (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun r =>
+          let pk := decPublicKeyWords.decode keys.1
+          let u₁ := F.smul (d n, r, F.encode (d n) (F.generator (d n)))
+          let u₂ := F.smul (d n, r, pk.u)
+          let t := tagNat (d n, u₁, u₂)
+          let v := F.smul (d n, r, F.add (d n, pk.c, F.smul (d n, t, pk.e)))
+          f keys.1 (extract (d n, v)) (encCiphertextWords ⟨u₁, u₂⟩)) := by
+    refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+    have hwf := (isWellFormedPublicKey_of_mem_support_kdKeyGenProb F d n hkeys).1
+    simp only [kdEncapsProb, hwf, ↓reduceIte, pmf_norm]
+  rw [hcongr]
+  simp only [kdKeyGenProb, pmf_norm]
+  peel_binds α sk r
+  simp only [F.smul_encode, encodePublicKey_eq_encode, decPublicKeyWords.decode_enc,
+    PublicKey.toWords, F.add_encode, smul_smul, mul_comm (r : ZMod (F.order (d n))),
+    Ciphertext.toWords, publicKey]
+  have hkey := (decaps_encaps (tagOfNat F tagNat (d n)) (sk.toSecretKey (d n))
+    ((α : ZMod (F.order (d n))) • F.generator (d n)) (r : ZMod (F.order (d n)))).symm
+  simp only [encapsCt, encapsKey, publicKey, smul_smul, mul_comm (r : ZMod (F.order (d n))),
+    tagOfNat] at hkey
+  rw [hkey]
+
+private theorem advantage_bind_kdHardenedDraws_approx_le (F : PrimeOrderGroupFamily)
+    (n : ℕ) (d : F.Desc) (k : ZMod (F.order d) → SecretKey F d → ZMod (F.order d) → Game) :
+    Game.advantage
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun α =>
+        (ProbComp.eval (sampleNonzeroSecretKeyNatProb F n d α)).bind fun sk =>
+          (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r =>
+            k (α : ZMod (F.order d)) (sk.toSecretKey d) (r : ZMod (F.order d)))
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
+          (ProbComp.eval (sampleSecretKeyProb F n d)).bind fun sk => k α sk β) ≤
+      4 * (F.order d : ℝ≥0)⁻¹ + 10 / 2 ^ n := by
+  let exact : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+    (ProbComp.eval (sampleSecretKey F d)).bind fun sk =>
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => k α sk β
+  have hddh : Game.advantage exact
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
+          (ProbComp.eval (sampleSecretKeyProb F n d)).bind fun sk => k α sk β) ≤
+      4 / 2 ^ n := by
+    rw [Game.advantage_comm]
+    have hswap : exact = (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
+          (ProbComp.eval (sampleSecretKey F d)).bind fun sk => k α sk β := by
+      dsimp only [exact]
+      pmf_swap
+    rw [hswap]
+    peel_binds α β
+    exact advantage_bind_sampleSecretKeyProb_le F n d fun sk => k α sk β
+  game_trans [exact] using [advantage_bind_kdHardenedDraws_le F n d k, hddh]
+
 private theorem advantage_eval_kdKemReal_ddhReal_le
     (tagNat : F.Desc × List Bool × List Bool → ℕ)
     (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
@@ -1086,27 +1381,18 @@ private theorem advantage_eval_kdKemReal_ddhReal_le
         (kdEncapsProb F tagNat extract d) D n))
       (F.ddhRealGame (fun m => PMF.pure (d m))
         (kdCPAToDDH F (tagOfNat F tagNat) (wordToChallengeAdv F extract D)) n) ≤
-      2 / 2 ^ n := by
-  let k (α β : ZMod (F.order (d n))) : Game :=
-    (ProbComp.eval (sampleSecretKeyProb F n (d n))).bind fun sk =>
-      ProbComp.eval (wordToChallengeAdv F extract D n (d n)
-        ⟨publicKey sk (α • F.generator (d n)),
-          ⟨β • F.generator (d n), (α * β) • F.generator (d n)⟩,
-          decaps (tagOfNat F tagNat (d n)) sk
-            ⟨β • F.generator (d n), (α * β) • F.generator (d n)⟩⟩)
+      4 * (F.order (d n) : ℝ≥0)⁻¹ + 10 / 2 ^ n := by
+  let k (α : ZMod (F.order (d n))) (sk : SecretKey F (d n)) (β : ZMod (F.order (d n))) : Game :=
+    ProbComp.eval (wordToChallengeAdv F extract D n (d n)
+      ⟨publicKey sk (α • F.generator (d n)),
+        ⟨β • F.generator (d n), (α * β) • F.generator (d n)⟩,
+        decaps (tagOfNat F tagNat (d n)) sk
+          ⟨β • F.generator (d n), (α * β) • F.generator (d n)⟩⟩)
   refine le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)
-    (F.advantage_bind_sampleExp_pair_le n (d n) k)
-  · simp only [Encryption.kemRealGame, Encryption.kemRealGameWith, kdKeyGenProb, kdEncapsProb,
-      k, sampleSecretKeyProb, wordToChallengeAdv, pmf_norm]
-    pmf_swap with α r sk
-    simp only [F.smul_encode, encodePublicKey_eq_encode, decPublicKeyWords.decode_enc,
-      PublicKey.toWords, F.add_encode, smul_smul, mul_comm (r : ZMod (F.order (d n))),
-      Ciphertext.toWords, publicKey]
-    have hkey := (decaps_encaps (tagOfNat F tagNat (d n)) (sk.toSecretKey (d n))
-      ((α : ZMod (F.order (d n))) • F.generator (d n)) (r : ZMod (F.order (d n)))).symm
-    simp only [encapsCt, encapsKey, publicKey, smul_smul, mul_comm (r : ZMod (F.order (d n))),
-      tagOfNat] at hkey
-    rw [hkey]
+    (advantage_bind_kdHardenedDraws_approx_le F n (d n) k)
+  · simp only [Encryption.kemRealGame, Encryption.kemRealGameWith, ProbComp.eval_bind]
+    exact eval_kdKeyGenProb_bind_kdEncapsProb F tagNat extract d n fun pk key ct =>
+      ProbComp.eval (D n (Encryption.encKEMChallenge (pk, (key, ct))))
   · simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
       kdCPAToDDH, PMF.pure_bind, ProbComp.eval_bind, k]
 
@@ -1118,29 +1404,69 @@ private theorem advantage_ddhReal_eval_kdRawIdeal_le
       (F.ddhRealGame (fun m => PMF.pure (d m))
         (kdCPAToDDHRand F (wordToChallengeAdv F extract D)) n)
       (ProbComp.eval (kdRawIdealGame F tagNat extract d D n)) ≤
-      2 / 2 ^ n := by
-  let k (α β : ZMod (F.order (d n))) : Game :=
-    (ProbComp.eval (sampleSecretKeyProb F n (d n))).bind fun sk =>
-      (ProbComp.eval (F.sampleExp n (d n))).bind fun ζ =>
-        ProbComp.eval (wordToChallengeAdv F extract D n (d n)
-          ⟨publicKey sk (α • F.generator (d n)),
-            ⟨β • F.generator (d n), (α * β) • F.generator (d n)⟩,
-            (ζ : ZMod (F.order (d n))) • F.generator (d n)⟩)
+      4 * (F.order (d n) : ℝ≥0)⁻¹ + 10 / 2 ^ n := by
+  let k (α : ZMod (F.order (d n))) (sk : SecretKey F (d n)) (β : ZMod (F.order (d n))) : Game :=
+    (ProbComp.eval (F.sampleExp n (d n))).bind fun ζ =>
+      ProbComp.eval (wordToChallengeAdv F extract D n (d n)
+        ⟨publicKey sk (α • F.generator (d n)),
+          ⟨β • F.generator (d n), (α * β) • F.generator (d n)⟩,
+          (ζ : ZMod (F.order (d n))) • F.generator (d n)⟩)
   rw [Game.advantage_comm]
   refine le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)
-    (F.advantage_bind_sampleExp_pair_le n (d n) k)
-  · simp only [kdRawIdealGame, kdKeyGenProb, kdEncapsProb, sampleSecretKeyProb, wordToChallengeAdv,
-      k, pmf_norm]
-    pmf_swap with α r sk ζ
-    simp only [F.smul_encode, encodePublicKey_eq_encode, decPublicKeyWords.decode_enc,
-      PublicKey.toWords, Ciphertext.toWords, publicKey, smul_smul,
-      mul_comm (r : ZMod (F.order (d n)))]
+    (advantage_bind_kdHardenedDraws_approx_le F n (d n) k)
+  · simp only [kdRawIdealGame, ProbComp.eval_bind]
+    rw [eval_kdKeyGenProb_bind_kdEncapsProb F tagNat extract d n fun pk _ ct =>
+      (ProbComp.eval (F.sampleExp n (d n))).bind fun ζ =>
+        ProbComp.eval (D n (Encryption.encKEMChallenge
+          (pk, (extract (d n, F.smul (d n, ζ, F.encode (d n) (F.generator (d n)))), ct))))]
+    peel_binds α sk r
+    dsimp only [k]
+    peel_binds ζ
+    simp only [wordToChallengeAdv, F.smul_encode]
   · simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
       kdCPAToDDHRand, PMF.pure_bind, ProbComp.eval_bind, k]
 
+private theorem advantage_kdKemReal_ddhRealRand_le
+    (tagNat : F.Desc × List Bool × List Bool → ℕ)
+    (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
+    (D : Distinguisher) (n : ℕ) :
+    Game.advantage
+        (ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb F d)
+          (kdEncapsProb F tagNat extract d) D n))
+        (F.ddhRealGame (fun m => PMF.pure (d m))
+          (kdCPAToDDHRand F (wordToChallengeAdv F extract D)) n) ≤
+      Game.advantage
+        (F.ddhRealGame (fun m => PMF.pure (d m))
+          (kdCPAToDDH F (tagOfNat F tagNat) (wordToChallengeAdv F extract D)) n)
+        (F.ddhRandomGame (fun m => PMF.pure (d m))
+          (kdCPAToDDH F (tagOfNat F tagNat) (wordToChallengeAdv F extract D)) n) +
+      Game.advantage
+        (F.ddhRealGame (fun m => PMF.pure (d m))
+          (kdCPAToDDHRand F (wordToChallengeAdv F extract D)) n)
+        (F.ddhRandomGame (fun m => PMF.pure (d m))
+          (kdCPAToDDHRand F (wordToChallengeAdv F extract D)) n) +
+      5 * (F.order (d n) : ℝ≥0)⁻¹ + 19 / 2 ^ n := by
+  have hmid : Game.advantage
+      (F.ddhRandomGame (fun m => PMF.pure (d m))
+        (kdCPAToDDH F (tagOfNat F tagNat) (wordToChallengeAdv F extract D)) n)
+      (F.ddhRandomGame (fun m => PMF.pure (d m))
+        (kdCPAToDDHRand F (wordToChallengeAdv F extract D)) n) ≤
+      (F.order (d n) : ℝ≥0)⁻¹ + 9 / 2 ^ n := by
+    simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup, PMF.pure_bind]
+    exact advantage_ddhRandom_kdCPAToDDH_rand_le (tagOfNat F tagNat)
+      (wordToChallengeAdv F extract D) n (d n)
+  game_trans
+    [ F.ddhRealGame (fun m => PMF.pure (d m))
+        (kdCPAToDDH F (tagOfNat F tagNat) (wordToChallengeAdv F extract D)) n
+    , F.ddhRandomGame (fun m => PMF.pure (d m))
+        (kdCPAToDDH F (tagOfNat F tagNat) (wordToChallengeAdv F extract D)) n
+    , F.ddhRandomGame (fun m => PMF.pure (d m))
+        (kdCPAToDDHRand F (wordToChallengeAdv F extract D)) n ]
+    using [advantage_eval_kdKemReal_ddhReal_le F tagNat extract d D n, le_rfl, hmid, le_rfl]
+
 /-- Concrete word-level IND-CPA bound for `(kdKeyGenProb F d, kdEncapsProb F tagNat extract d)`
-against `kdRawIdealGame`, losing at most `(F.order (d n))⁻¹ + 13 / 2 ^ n` beyond the two certified
-DDH reductions `kdCPAToDDH` and `kdCPAToDDHRand`. -/
+against `kdRawIdealGame`, losing at most `9 * (F.order (d n))⁻¹ + 29 / 2 ^ n` beyond the two
+certified DDH reductions `kdCPAToDDH` and `kdCPAToDDHRand`. -/
 theorem advantage_kdRawEncapsProb_le (tagNat : F.Desc × List Bool × List Bool → ℕ)
     (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
     (D : Distinguisher) (n : ℕ) :
@@ -1158,59 +1484,45 @@ theorem advantage_kdRawEncapsProb_le (tagNat : F.Desc × List Bool × List Bool 
           (kdCPAToDDHRand F (wordToChallengeAdv F extract D)) n)
         (F.ddhRandomGame (fun m => PMF.pure (d m))
           (kdCPAToDDHRand F (wordToChallengeAdv F extract D)) n) +
-      (F.order (d n) : ℝ≥0)⁻¹ + 13 / 2 ^ n := by
-  have hmid : Game.advantage
-      (F.ddhRandomGame (fun m => PMF.pure (d m))
-        (kdCPAToDDH F (tagOfNat F tagNat) (wordToChallengeAdv F extract D)) n)
-      (F.ddhRandomGame (fun m => PMF.pure (d m))
-        (kdCPAToDDHRand F (wordToChallengeAdv F extract D)) n) ≤
-      (F.order (d n) : ℝ≥0)⁻¹ + 9 / 2 ^ n := by
-    simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup, PMF.pure_bind]
-    exact advantage_ddhRandom_kdCPAToDDH_rand_le (tagOfNat F tagNat)
-      (wordToChallengeAdv F extract D) n (d n)
+      9 * (F.order (d n) : ℝ≥0)⁻¹ + 29 / 2 ^ n := by
   game_trans
     [ F.ddhRealGame (fun m => PMF.pure (d m))
-        (kdCPAToDDH F (tagOfNat F tagNat) (wordToChallengeAdv F extract D)) n
-    , F.ddhRandomGame (fun m => PMF.pure (d m))
-        (kdCPAToDDH F (tagOfNat F tagNat) (wordToChallengeAdv F extract D)) n
-    , F.ddhRandomGame (fun m => PMF.pure (d m))
-        (kdCPAToDDHRand F (wordToChallengeAdv F extract D)) n
-    , F.ddhRealGame (fun m => PMF.pure (d m))
         (kdCPAToDDHRand F (wordToChallengeAdv F extract D)) n ]
-    using [advantage_eval_kdKemReal_ddhReal_le F tagNat extract d D n, le_rfl, hmid, le_rfl,
+    using [advantage_kdKemReal_ddhRealRand_le F tagNat extract d D n,
       advantage_ddhReal_eval_kdRawIdeal_le F tagNat extract d D n]
 
-private theorem advantage_eval_kdRawIdeal_kdfReal_le
-    (tagNat : F.Desc × List Bool × List Bool → ℕ)
+private theorem advantage_ddhReal_kdCPAToDDHRand_kdfReal_le
     (H : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
     (D : Distinguisher) (n : ℕ) :
     Game.advantage
-      (ProbComp.eval (kdRawIdealGame F tagNat H d D n))
+      (F.ddhRealGame (fun m => PMF.pure (d m))
+        (kdCPAToDDHRand F (wordToChallengeAdv F H D)) n)
       (F.kdfRealGame (fun m => PMF.pure (d m)) H (kdRandToKDF F D) n) ≤
       2 / 2 ^ n := by
-  let k (α ζ : ZMod (F.order (d n))) : Game :=
-    (ProbComp.eval (sampleSecretKeyNatProb F n (d n))).bind fun sk =>
-      (ProbComp.eval (F.sampleExp n (d n))).bind fun r =>
-        ProbComp.eval (D n (Encryption.encKEMChallenge
-          (encodePublicKey F (d n) (F.encode (d n) (α • F.generator (d n))) sk,
-            (H (d n, F.encode (d n) (ζ • F.generator (d n))),
-              encCiphertextWords ⟨F.smul (d n, r, F.encode (d n) (F.generator (d n))),
-                F.smul (d n, r, F.encode (d n) (α • F.generator (d n)))⟩))))
+  let u := PMF.uniformOfFintype (ZMod (F.order (d n)))
+  let s := ProbComp.eval (sampleSecretKeyNatProb F n (d n))
+  let g := F.generator (d n)
+  let body (α : ZMod (F.order (d n))) (sk : SecretKeyNat) (β ζ : ZMod (F.order (d n))) : Game :=
+    ProbComp.eval (wordToChallengeAdv F H D n (d n)
+      ⟨publicKey (sk.toSecretKey (d n)) (α • g), ⟨β • g, (α * β) • g⟩, ζ • g⟩)
   refine le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)
-    (F.advantage_bind_sampleExp_pair_le n (d n) k)
-  · simp only [kdRawIdealGame, kdKeyGenProb, kdEncapsProb, k, pmf_norm]
-    refine congrArg (PMF.bind _) (funext fun α => ?_)
-    conv_lhs =>
-      enter [2, sk]
-      rw [PMF.bind_comm]
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun ζ =>
-      congrArg (PMF.bind _) (funext fun sk =>
-        congrArg (PMF.bind _) (funext fun r => ?_)))
-    simp only [F.smul_encode, encodePublicKey_eq_encode, decPublicKeyWords.decode_enc,
-      PublicKey.toWords, publicKey]
+    (Game.advantage_bind_le_nnreal u _ _ fun α => Game.advantage_bind_le_nnreal s _ _ fun sk =>
+      (Game.advantage_triangle _ (u.bind fun β => u.bind fun ζ => body α sk β ζ) _).trans
+        ((add_le_add (Game.advantage_bind_le_nnreal u _ _ fun β =>
+            F.advantage_bind_sampleExp_le n (d n) (body α sk β))
+          ((Game.advantage_comm _ _).trans_le (le_of_eq_of_le
+            (congrArg (Game.advantage _) (by pmf_swap))
+            (Game.advantage_bind_le_nnreal u _ _ fun ζ =>
+              F.advantage_bind_sampleExp_le n (d n) fun β => body α sk β ζ)))).trans_eq
+          (by ring)))
+  · simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
+      kdCPAToDDHRand, sampleSecretKeyProb, pmf_norm, body, g, s, u]
+    pmf_swap
   · simp only [PrimeOrderGroupFamily.kdfRealGame, kdRandToKDF, PMF.monad_bind_eq_bind,
-      PMF.pure_bind, PMF.bind_const, ProbComp.eval_bind, k]
+      PMF.pure_bind, PMF.bind_const, ProbComp.eval_bind, wordToChallengeAdv, body, g, s, u]
+    pmf_swap with α sk ζ r
+    simp only [encodePublicKey_eq_encode, Ciphertext.toWords, F.smul_encode, smul_smul,
+      mul_comm (r : ZMod (F.order (d n)))]
 
 private theorem advantage_kdfIdeal_eval_kemIdeal_le (keyLen : ℕ → ℕ)
     (tagNat : F.Desc × List Bool × List Bool → ℕ)
@@ -1220,29 +1532,40 @@ private theorem advantage_kdfIdeal_eval_kemIdeal_le (keyLen : ℕ → ℕ)
       (F.kdfIdealGame (fun m => PMF.pure (d m)) keyLen (kdRandToKDF F D) n)
       (ProbComp.eval (Encryption.kemIdealGame keyLen (kdKeyGenProb F d)
         (kdEncapsProb F tagNat H d) D n)) ≤
-      1 / 2 ^ n := by
-  let k (α : ZMod (F.order (d n))) : Game :=
-    (Cslib.BitString.uniformList (keyLen n)).bind fun pad =>
-      (ProbComp.eval (sampleSecretKeyNatProb F n (d n))).bind fun sk =>
-        (ProbComp.eval (F.sampleExp n (d n))).bind fun r =>
-          ProbComp.eval (D n (Encryption.encKEMChallenge
-            (encodePublicKey F (d n) (F.encode (d n) (α • F.generator (d n))) sk,
-              (pad, encCiphertextWords ⟨F.smul (d n, r, F.encode (d n) (F.generator (d n))),
-                F.smul (d n, r, F.encode (d n) (α • F.generator (d n)))⟩))))
-  rw [Game.advantage_comm]
-  refine le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)
-    (F.advantage_bind_sampleExp_le n (d n) k)
+      4 * (F.order (d n) : ℝ≥0)⁻¹ + 11 / 2 ^ n := by
+  let u := PMF.uniformOfFintype (ZMod (F.order (d n)))
+  let p := Cslib.BitString.uniformList (keyLen n)
+  let g := F.generator (d n)
+  let body (α : ZMod (F.order (d n))) (pad : List Bool) (sk : SecretKey F (d n))
+      (β : ZMod (F.order (d n))) : Game :=
+    ProbComp.eval (wordToChallengeAdv F (fun _ => pad) D n (d n)
+      ⟨publicKey sk (α • g), ⟨β • g, (α * β) • g⟩, 0⟩)
+  let exact : Game := u.bind fun α => (ProbComp.eval (sampleSecretKey F (d n))).bind fun sk =>
+    u.bind fun β => p.bind fun pad => body α pad sk β
+  refine (Game.advantage_triangle _ exact _).trans ((add_le_add
+    (le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)
+      (Game.advantage_bind_le_nnreal u _ _ fun α => Game.advantage_bind_le_nnreal p _ _ fun pad =>
+        advantage_bind_sampleSecretKeyProb_key_le F n (d n) (body α pad)))
+    ((Game.advantage_comm _ _).trans_le (le_of_eq_of_le
+      (congrArg (fun x => Game.advantage x exact) ?_)
+      (advantage_bind_kdHardenedDraws_le F n (d n) fun α sk β =>
+        p.bind fun pad => body α pad sk β)))).trans_eq (by ring))
+  · simp only [PrimeOrderGroupFamily.kdfIdealGame, kdRandToKDF, sampleSecretKeyProb,
+      PMF.monad_bind_eq_bind, PMF.pure_bind, PMF.bind_const, pmf_norm, wordToChallengeAdv,
+      body, g, p, u]
+    peel_binds α pad sk r
+    simp only [F.smul_encode, encodePublicKey_eq_encode, Ciphertext.toWords, smul_smul,
+      mul_comm (r : ZMod (F.order (d n)))]
+  · dsimp only [exact]
+    pmf_swap
   · simp only [Encryption.kemIdealGame, Encryption.kemIdealGameWith, Encryption.kemRealGameWith,
-      kdKeyGenProb, kdEncapsProb, Cslib.BitString.eval_sampleList, k, pmf_norm]
-    pmf_swap with α pad sk r
-    simp only [F.smul_encode, encodePublicKey_eq_encode, decPublicKeyWords.decode_enc,
-      PublicKey.toWords, publicKey]
-  · simp only [PrimeOrderGroupFamily.kdfIdealGame, kdRandToKDF, PMF.monad_bind_eq_bind,
-      PMF.pure_bind, PMF.bind_const, ProbComp.eval_bind, k]
+      ProbComp.eval_bind, Cslib.BitString.eval_sampleList, wordToChallengeAdv, body, g, p]
+    exact eval_kdKeyGenProb_bind_kdEncapsProb F tagNat H d n fun pk _ ct =>
+      p.bind fun pad => ProbComp.eval (D n (Encryption.encKEMChallenge (pk, (pad, ct))))
 
 /-- Concrete `Encryption.KEMINDCPA` advantage bound for `(kdKeyGenProb F d,
 kdEncapsProb F tagNat H d)` via the certified reductions `kdCPAToDDH`, `kdCPAToDDHRand`, and
-`kdRandToKDF`, with statistical error `(F.order (d n))⁻¹ + 16 / 2 ^ n`. -/
+`kdRandToKDF`, with statistical error `9 * (F.order (d n))⁻¹ + 32 / 2 ^ n`. -/
 theorem advantage_kemGame_kdEncapsProb_le (keyLen : ℕ → ℕ)
     (tagNat : F.Desc × List Bool × List Bool → ℕ)
     (H : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
@@ -1265,13 +1588,13 @@ theorem advantage_kemGame_kdEncapsProb_le (keyLen : ℕ → ℕ)
       Game.advantage
         (F.kdfRealGame (fun m => PMF.pure (d m)) H (kdRandToKDF F D) n)
         (F.kdfIdealGame (fun m => PMF.pure (d m)) keyLen (kdRandToKDF F D) n) +
-      (F.order (d n) : ℝ≥0)⁻¹ + 16 / 2 ^ n := by
+      9 * (F.order (d n) : ℝ≥0)⁻¹ + 32 / 2 ^ n := by
   game_trans
-    [ ProbComp.eval (kdRawIdealGame F tagNat H d D n)
+    [ F.ddhRealGame (fun m => PMF.pure (d m)) (kdCPAToDDHRand F (wordToChallengeAdv F H D)) n
     , F.kdfRealGame (fun m => PMF.pure (d m)) H (kdRandToKDF F D) n
     , F.kdfIdealGame (fun m => PMF.pure (d m)) keyLen (kdRandToKDF F D) n ]
-    using [advantage_kdRawEncapsProb_le F tagNat H d D n,
-      advantage_eval_kdRawIdeal_kdfReal_le F tagNat H d D n, le_rfl,
+    using [advantage_kdKemReal_ddhRealRand_le F tagNat H d D n,
+      advantage_ddhReal_kdCPAToDDHRand_kdfReal_le F H d D n, le_rfl,
       advantage_kdfIdeal_eval_kemIdeal_le F keyLen tagNat H d D n]
 
 variable {F}
@@ -1283,8 +1606,9 @@ indistinguishable from `kdRawIdealGame` under `F.DDH (fun n => PMF.pure (d n))` 
 negligible `(F.order (d n))⁻¹` via `DDH.negligible_inv_order`).
 
 Deviations from full `[KurosawaDesmedt2004]`: IND-CPA only (no decapsulation oracle or authenticated
-DEM), single base distribution `u = α • g` over all of `ZMod q`, fixed external `tagNat`, and raw
-group-element keys (see `DDH.kemINDCPA_kdEncapsProb` for KDF-derived bit-string keys). -/
+DEM), nonzero base exponent `α ∈ {1, ..., q - 1}` (excluding `u = 0` while allowing `u = g`),
+hardened projected-key conditioning and public-key/randomness validation, fixed external `tagNat`,
+and raw group-element keys (see `DDH.kemINDCPA_kdEncapsProb` for KDF-derived bit-string keys). -/
 theorem DDH.kdRawKEM_indcpa {F : PrimeOrderGroupFamily}
     {tagNat : F.Desc × List Bool × List Bool → ℕ} {d : ℕ → F.Desc}
     (hDDH : F.DDH (fun n => PMF.pure (d n)))
@@ -1310,9 +1634,9 @@ satisfies `Encryption.KEMINDCPA keyLen` under `F.DDH (fun n => PMF.pure (d n))` 
 `F.SecureKDF (fun n => PMF.pure (d n)) H keyLen`.
 
 Deviations from full `[KurosawaDesmedt2004]`: IND-CPA only (no adaptive decapsulation oracle or
-authenticated DEM), single base distribution `u = α • g` over all of `ZMod q` (allowing `u = 0` or
-`u = g` with probability `≈ 1 / q`), and fixed external `tagNat` without a random TCR hash key
-index. -/
+authenticated DEM), nonzero base exponent `α ∈ {1, ..., q - 1}` (excluding `u = 0` while allowing
+`u = g` at `α = 1`), hardened projected-key conditioning and public-key/randomness validation, and
+fixed external `tagNat` without a random TCR hash key index. -/
 theorem DDH.kemINDCPA_kdEncapsProb {F : PrimeOrderGroupFamily} {keyLen : ℕ → ℕ}
     {tagNat : F.Desc × List Bool × List Bool → ℕ}
     {H : F.Desc × List Bool → List Bool} {d : ℕ → F.Desc}

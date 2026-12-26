@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.Spartan.MultilinearPCS
 public import CslibFrontier.Crypto.Protocols.Spartan.NIZK
 public import CslibFrontier.Crypto.Protocols.Spartan.ZKBlinding
-public import CslibFrontier.Crypto.Protocols.Spartan.ZKCore
 public import CslibFrontier.Crypto.Protocols.SpartanSumcheck
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Crypto.Game.Eval
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.NormNum.Prime
 
@@ -21,9 +21,8 @@ import Mathlib.Tactic.NormNum.Prime
 
 External-module tests for `CslibFrontier.Crypto.Protocols.SpartanSumcheck`,
 `CslibFrontier.Crypto.Protocols.Spartan.MultilinearPCS`,
-`CslibFrontier.Crypto.Protocols.Spartan.ZKBlinding`,
-`CslibFrontier.Crypto.Protocols.Spartan.NIZK`, and
-`CslibFrontier.Crypto.Protocols.Spartan.ZKCore` (compiled without `import all`):
+`CslibFrontier.Crypto.Protocols.Spartan.ZKBlinding`, and
+`CslibFrontier.Crypto.Protocols.Spartan.NIZK` (compiled without `import all`):
 
 * `spartanExampleR1CS`, `spartanExampleSatWitness`, `spartanExampleUnsatWitness`: concrete
   4-constraint cubic R1CS instance over `ZMod 17` (`s = 2`) exercising `directMultilinearPCS`
@@ -38,8 +37,10 @@ External-module tests for `CslibFrontier.Crypto.Protocols.SpartanSumcheck`,
 * `spartanNIZKTestR1CS`, `spartanNIZKTestSatInstance`: concrete sparse affine R1CS instance over
   `ZMod 1009` (`s = 1, k = 1`) exercising `spartanNIZK_complete_rom`,
   `spartanNIZK_knowledgeSound_rom` (`< 1 / 2`, unconditional in `prf`), `spartanNIZK_sound_rom`
-  (`< 1 / 2`, unconditional in `prf`), `vectorPedersenCommit_unpredictable` (`≤ 1 / 1009`), and
-  `spartanZKCore_complete` / `spartanZKCore_perfectHVZK`.
+  (`< 1 / 2`, unconditional in `prf`), and `vectorPedersenCommit_unpredictable` (`≤ 1 / 1009`),
+  together with concrete `ZMod 101` Pedersen two-run rewinding (`58 / 101 < 1`) and Pigeonhole /
+  DL-collision witnesses (`spartanSparkPCS_pedersen_test_rewinding_lt_one`,
+  `pedersenMultilinear_test_no_commitOnly_extract_and_dlCollision`).
 -/
 
 public section
@@ -341,7 +342,7 @@ theorem spartanInnerZK_test_sound_lt_one {α : Type}
   rw [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast, ZMod.card 101]
   norm_num
 
-/-! ### External-module witnesses for Spartan BCS ROM NIZK and ZK-blinded core (`ZMod 1009`) -/
+/-! ### External-module witnesses for Spartan BCS ROM NIZK (`ZMod 1009`) -/
 
 local instance : Fact (Nat.Prime 1009) := ⟨by norm_num⟩
 
@@ -488,13 +489,6 @@ def testPedersenWKey1009 : PedersenMultilinearKey (ZMod 1009) (ZMod 1009) 1 wher
   gens b := if b 0 then 3 else 5
   blind := 1
 
-/-- Concrete Pedersen masking key over `G = ZMod 1009` (`n = 2`, degree `d`). -/
-def testPedersenMaskKey1009 (d : ℕ) : PedersenMaskKey (ZMod 1009) (ZMod 1009) 2 d where
-  gens
-    | .inl () => 7
-    | .inr (i, j) => (i.val + 1 : ZMod 1009) * (j.val + 2 : ZMod 1009)
-  blind := 1
-
 /-- External-module unpredictability witness for `vectorPedersenCommit` over `ZMod 1009`. -/
 theorem vectorPedersenCommit_test_unpredictable (v : (Fin 1 → Bool) → ZMod 1009) (c : ZMod 1009) :
     ((ProbComp.eval (ProbComp.uniform (ZMod 1009))).map
@@ -502,33 +496,121 @@ theorem vectorPedersenCommit_test_unpredictable (v : (Fin 1 → Bool) → ZMod 1
   have h := vectorPedersenCommit_unpredictable testPedersenWKey1009 (by decide) v c
   simpa only [ZMod.card 1009, Nat.cast_ofNat] using h
 
-/-- **Composed ZK-blinded Spartan core test**: `spartanZKCore` instantiated with Pedersen witness
-and outer/inner mask commitments achieves exact `0`-error completeness and exact `PerfectHVZK`. -/
-theorem spartanZKCore_test_perfectHVZK :
-    (spartanZKCore (k := 1) (pedersenMultilinearPCS testPedersenWKey1009)
-        (ProbComp.uniform (ZMod 1009))
-        (pedersenMaskPCS (testPedersenMaskKey1009 3)) (ProbComp.uniform (ZMod 1009))
-        (pedersenMaskPCS (testPedersenMaskKey1009 2)) (ProbComp.uniform (ZMod 1009))).Complete
-      World.plain SparseAffineInstance.Sat
-      (zkSumcheckRelOut (pedersenMaskPCS (testPedersenMaskKey1009 2)) 2
-        (fun (x, rx, r) (w, vClaim) => affineInnerShiftedPoly x w rx r vClaim)) 0 ∧
-    (spartanZKCore (k := 1) (pedersenMultilinearPCS testPedersenWKey1009)
-        (ProbComp.uniform (ZMod 1009))
-        (pedersenMaskPCS (testPedersenMaskKey1009 3)) (ProbComp.uniform (ZMod 1009))
-        (pedersenMaskPCS (testPedersenMaskKey1009 2)) (ProbComp.uniform (ZMod 1009))).PerfectHVZK
-      SparseAffineInstance.Sat
-      (spartanZKCoreSim (pedersenMultilinearPCS testPedersenWKey1009) (ProbComp.uniform (ZMod 1009))
-        (pedersenMaskPCS (testPedersenMaskKey1009 3)) (ProbComp.uniform (ZMod 1009))
-        (pedersenMaskPCS (testPedersenMaskKey1009 2)) (ProbComp.uniform (ZMod 1009))) :=
-  ⟨spartanZKCore_complete _ _ _ _ _ _ (by decide) (fun a => ⟨a, rfl⟩),
-    spartanZKCore_perfectHVZK _ _ _ _ _ _ (by decide)
-      (pedersenMultilinearPCS_perfectHiding testPedersenWKey1009 fun b =>
-        ⟨testPedersenWKey1009.gens b, by simp [testPedersenWKey1009]⟩)
-      (pedersenMaskPCS_perfectHiding (testPedersenMaskKey1009 3) fun idx =>
-        ⟨(testPedersenMaskKey1009 3).gens idx, by simp [testPedersenMaskKey1009]⟩)
-      (pedersenMaskPCS_perfectHiding (testPedersenMaskKey1009 2) fun idx =>
-        ⟨(testPedersenMaskKey1009 2).gens idx, by simp [testPedersenMaskKey1009]⟩)
-      (fun w => degreeOf_multilinearExtension_le_one w)
-      (fun a => ⟨a, rfl⟩) (fun a => ⟨a, rfl⟩)⟩
+/-- **Positive non-vacuity witness for Pedersen-compiled Spartan+Spark two-run rewinding**:
+over `ZMod 101` (`s = 1, k = 1`) with `pedersenMultilinearPCS testPedersenMLKey`, the honest
+compiled prover achieves `0`-error completeness, `0` rewound collision / `commitmentBindingGame`
+probability, and a strictly non-vacuous rewinding knowledge-soundness RHS of `58 / 101 < 1`. -/
+theorem spartanSparkPCS_pedersen_test_rewinding_lt_one :
+    let PCS := pedersenMultilinearPCS testPedersenMLKey
+    let P := (spartanSparkPCS 1 testAddrEnc PCS (ProbComp.uniform (ZMod 101))).prover
+      spartanAffineTestSatInstance (fun _ => 2)
+    let rhs := (58 : ℝ) / 101 + Real.sqrt (2 * ((ProbComp.eval
+      (pedersenCollisionToDL <$> pcsRewindCollisionExtractor (spartanSparkVerifier 1 testAddrEnc)
+        PCS id 0 P)).toOuterMeasure {rel | IsMultilinearDLRelation testPedersenMLKey rel}).toReal)
+    (spartanSparkPCS 1 testAddrEnc PCS (ProbComp.uniform (ZMod 101))).Complete
+        World.plain SparseAffineInstance.Sat Accept 0 ∧
+      (open Classical in
+        ((PolyCommitScheme.commitmentBindingGame (PMF.pure testPedersenMLKey) id
+          (fun pk => pedersenMultilinearPCS pk)
+          (fun pk => pcsRewindCollisionExtractor (spartanSparkVerifier 1 testAddrEnc)
+            (pedersenMultilinearPCS pk) id 0
+            ((spartanSparkPCS 1 testAddrEnc (pedersenMultilinearPCS pk)
+              (ProbComp.uniform (ZMod 101))).prover
+              spartanAffineTestSatInstance (fun _ => 2)))).succProbability : ℝ) = 0) ∧
+      ((World.plain.eval ((spartanSparkPCSVerifier 1 testAddrEnc PCS).execute
+          spartanAffineTestSatInstance P)).toOuterMeasure
+        {r | r.output = some () ∧
+          ¬ spartanAffineTestSatInstance.Sat (pcsTranscriptExtract id r.transcript)}).toReal ≤
+        rhs ∧ rhs < 1 := by
+  intro PCS P rhs
+  have hcomp := spartanSparkPCS_complete 1 testAddrEnc PCS (ProbComp.uniform (ZMod 101))
+    (fun _ _ => rfl) (pedersenMultilinearPCS_evalComplete testPedersenMLKey)
+    (fun w => degreeOf_multilinearExtension_le_one w)
+  have hpure : ProbComp.eval (pcsRewindCollisionExtractor (spartanSparkVerifier 1 testAddrEnc)
+      PCS id 0 P) = PMF.pure ⟨0, 0, 0, 0⟩ :=
+    pcsRewindCollisionExtractor_honest_eq_pure (spartanSparkIOP 1 testAddrEnc) PCS
+      (ProbComp.uniform (ZMod 101)) (openExtract := id)
+      (fun w₀ _ _ => tableOfPoly_multilinearExtension w₀) 0 spartanAffineTestSatInstance
+      (fun _ => 2)
+  have hbind : (open Classical in
+      ((PolyCommitScheme.commitmentBindingGame (PMF.pure testPedersenMLKey) id
+        (fun pk => pedersenMultilinearPCS pk)
+        (fun pk => pcsRewindCollisionExtractor (spartanSparkVerifier 1 testAddrEnc)
+          (pedersenMultilinearPCS pk) id 0
+          ((spartanSparkPCS 1 testAddrEnc (pedersenMultilinearPCS pk)
+            (ProbComp.uniform (ZMod 101))).prover
+            spartanAffineTestSatInstance (fun _ => 2)))).succProbability : ℝ)) = 0 := by
+    classical
+    have hgame : PolyCommitScheme.commitmentBindingGame (PMF.pure testPedersenMLKey) id
+        (fun pk => pedersenMultilinearPCS pk)
+        (fun pk => pcsRewindCollisionExtractor (spartanSparkVerifier 1 testAddrEnc)
+          (pedersenMultilinearPCS pk) id 0
+          ((spartanSparkPCS 1 testAddrEnc (pedersenMultilinearPCS pk)
+            (ProbComp.uniform (ZMod 101))).prover
+            spartanAffineTestSatInstance (fun _ => 2))) =
+        (ProbComp.eval (pcsRewindCollisionExtractor (spartanSparkVerifier 1 testAddrEnc)
+          PCS id 0 P)).map (fun col => PCS.isCommitmentCollision col) := by
+      simp only [PolyCommitScheme.commitmentBindingGame, Game.witnessSearch, Game.withSetup,
+        PMF.pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, id_eq]
+      rfl
+    rw [hgame, Game.succProbability_map_eq_toOuterMeasure]
+    have hset : {col | PCS.isCommitmentCollision col = true} =
+        {col | PCS.IsCommitmentCollision col} :=
+      Set.ext fun col => PolyCommitScheme.isCommitmentCollision_eq_true PCS col
+    rw [hset]
+    exact pcsRewindCollisionExtractor_honest_eq_zero (spartanSparkIOP 1 testAddrEnc) PCS
+      (ProbComp.uniform (ZMod 101)) (openExtract := id)
+      (fun w₀ _ _ => tableOfPoly_multilinearExtension w₀) 0 spartanAffineTestSatInstance
+      (fun _ => 2)
+  have hks := spartanSparkPCS_pedersen_rewinding_knowledgeSound_le 1 testAddrEnc testPedersenMLKey
+    testSparkCharBound spartanAffineTestSatInstance P
+  have h58 : (6 * ((1 : ℕ) + 1) + 1 + 3 * (2 * (2 ^ (1 + 1) + 2 ^ 1) + 3 * (1 : ℕ)) : ℝ) /
+      Fintype.card (ZMod 101) = (58 : ℝ) / 101 := by
+    rw [ZMod.card 101]; norm_num
+  have hdl0 : ((ProbComp.eval (pedersenCollisionToDL <$> pcsRewindCollisionExtractor
+      (spartanSparkVerifier 1 testAddrEnc) PCS id 0 P)).toOuterMeasure
+      {rel | IsMultilinearDLRelation testPedersenMLKey rel}).toReal = 0 := by
+    rw [ProbComp.eval_map, hpure, PMF.pure_map, PMF.toOuterMeasure_pure_apply,
+      ite_eq_right (fun h => h.1.elim (fun h1 => h1 (by ext; simp [pedersenCollisionToDL]))
+        (fun h2 => h2 (by simp [pedersenCollisionToDL]))),
+      ENNReal.toReal_zero]
+  refine ⟨hcomp, hbind, ?_, ?_⟩
+  · simpa only [rhs, h58] using hks
+  · dsimp only [rhs]; rw [hdl0]; norm_num
+
+/-- **Negative and boundary witness for `pedersenMultilinearPCS` over `ZMod 101`**:
+(1) by Pigeonhole (`|ZMod 101| = 101 < 101^2 = |(Fin 1 → Bool) → ZMod 101|`), no commitment-only
+extractor `extract : ZMod 101 → (Fin 1 → Bool) → ZMod 101` can satisfy `MultilinearExtractable`;
+(2) an explicit distinct-table collision on `testPedersenMLKey` satisfies `IsCommitmentCollision`
+and maps via `pedersenCollisionToDL` to a nontrivial `IsMultilinearDLRelation`. -/
+theorem pedersenMultilinear_test_no_commitOnly_extract_and_dlCollision :
+    let PCS := pedersenMultilinearPCS testPedersenMLKey
+    let w₁ : (Fin 1 → Bool) → ZMod 101 := fun _ => 2
+    let w₂ : (Fin 1 → Bool) → ZMod 101 := fun _ => 0
+    let col : PolyCommitScheme.CommitmentCollision (MvPolynomial (Fin 1) (ZMod 101)) (ZMod 101) :=
+      ⟨multilinearExtension w₁, -20, multilinearExtension w₂, 0⟩
+    (∀ extract : ZMod 101 → (Fin 1 → Bool) → ZMod 101, ¬ PCS.MultilinearExtractable extract) ∧
+      PCS.IsCommitmentCollision col ∧
+      IsMultilinearDLRelation testPedersenMLKey (pedersenCollisionToDL col) := by
+  intro PCS w₁ w₂ col
+  have hno : ∀ extract : ZMod 101 → (Fin 1 → Bool) → ZMod 101,
+      ¬ PCS.MultilinearExtractable extract := by
+    intro extract hExt
+    have hsurj : Function.Surjective extract := fun w =>
+      ⟨PCS.commit (multilinearExtension w) 0,
+        hExt.extract_commit_eq (pedersenMultilinearPCS_evalComplete testPedersenMLKey)
+          (fun _ _ => rfl) (degreeOf_multilinearExtension_le_one w) 0⟩
+    have hle := Fintype.card_le_of_surjective extract hsurj
+    simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, ZMod.card 101] at hle
+    norm_num at hle
+  have hcol : PCS.IsCommitmentCollision col :=
+    PCS.isCommitmentCollision_of_mle_ne
+      (degreeOf_multilinearExtension_le_one w₁) (degreeOf_multilinearExtension_le_one w₂)
+      (by
+        simp only [PCS, pedersenMultilinearPCS, tableOfPoly_multilinearExtension,
+          pedersenMultilinearCommit, vectorPedersenCommit, testPedersenMLKey, w₁, w₂]
+        decide)
+      (fun h => absurd (congrFun h ![false]) (by decide))
+  exact ⟨hno, hcol, isMultilinearDLRelation_of_collision testPedersenMLKey hcol⟩
 
 end CslibFrontierTests.Crypto.SpartanSumcheck

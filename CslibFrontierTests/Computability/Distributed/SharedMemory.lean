@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.Distributed.SharedMemory.Hierarchy
 import CslibFrontier.Computability.Distributed.SharedMemory.Universal
-import Mathlib.Algebra.Group.Nat.Defs
 
 /-! Wait-free shared-memory consensus hierarchy (`1 < 2 < ∞`) and Herlihy's universal construction
 (checked as a `module` client with ordinary imports):
@@ -212,23 +211,27 @@ theorem bank_universal_execution :
     applyLog bankSpec (slotLog bankSlots (0, bankOps 0) 4) = 30 := by
   decide
 
+/-- Once all four bank invocations have won slots `0, 1, 2, 3`, every slot `k ≥ 4` is inactive. -/
+private theorem bankSlots_not_slotActive_of_ge4 {k : ℕ} (hk : 4 ≤ k) :
+    ¬ SlotActive bankSlots bankOps bankStartSlot k := by
+  rintro (⟨r, hr⟩ | ⟨r, _, hnot⟩)
+  · match r with
+    | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩ =>
+      simp only [bankStartSlot] at hr
+      omega
+    | ⟨_ + 4, _⟩ => omega
+  · match r with
+    | ⟨0, _⟩ => exact hnot 0 (by omega) rfl
+    | ⟨1, _⟩ => exact hnot 2 (by omega) rfl
+    | ⟨2, _⟩ => exact hnot 1 (by omega) rfl
+    | ⟨3, _⟩ => exact hnot 3 (by omega) rfl
+    | ⟨_ + 4, _⟩ => omega
+
 /-- Proof that `bankSlots` satisfies `ValidSlotSchedule`, making
 `universalInvoke_logOrder_of_validSlotSchedule` concrete and non-vacuous on staggered log-prefix
 operations (`0`, `1`, `2` all precede `3`!). -/
 theorem validSlotSchedule_bankSlots :
     ValidSlotSchedule bankSlots bankOps bankStartSlot := by
-  have hno_active_ge4 : ∀ m, ¬ SlotActive bankSlots bankOps bankStartSlot (m + 4) := by
-    intro m hact
-    rcases hact with ⟨r, hr⟩ | ⟨r, _, hnot⟩
-    · match r with
-      | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩ => simp only [bankStartSlot] at hr; omega
-      | ⟨_ + 4, hlt⟩ => omega
-    · match r with
-      | ⟨0, _⟩ => exact hnot 0 (by omega) rfl
-      | ⟨1, _⟩ => exact hnot 2 (by omega) rfl
-      | ⟨2, _⟩ => exact hnot 1 (by omega) rfl
-      | ⟨3, _⟩ => exact hnot 3 (by omega) rfl
-      | ⟨_ + 4, hlt⟩ => omega
   refine ⟨fun _ _ _ => rfl, fun k hact _ => ?_, fun k hact j hjk _ => ?_⟩
   · dsimp only [bankSlots, ConsensusCell.ofWinner]
     match k with
@@ -236,7 +239,7 @@ theorem validSlotSchedule_bankSlots :
     | 1 => decide
     | 2 => decide
     | 3 => decide
-    | m + 4 => exact absurd hact (hno_active_ge4 m)
+    | m + 4 => exact absurd hact (bankSlots_not_slotActive_of_ge4 (Nat.le_add_left 4 m))
   · dsimp only [bankSlots, ConsensusCell.ofWinner]
     match k with
     | 0 => omega
@@ -250,16 +253,47 @@ theorem validSlotSchedule_bankSlots :
     | 3 =>
       have hj : j = 0 ∨ j = 1 ∨ j = 2 := by omega
       rcases hj with rfl | rfl | rfl <;> decide
-    | m + 4 => exact absurd hact (hno_active_ge4 m)
+    | m + 4 => exact absurd hact (bankSlots_not_slotActive_of_ge4 (Nat.le_add_left 4 m))
 
 example :
     ∃ res : Fin 4 → UniversalResult BankResp,
       (∀ p, universalInvoke bankSpec bankSlots p (bankOps p) (bankStartSlot p) = some (res p)) ∧
       Function.Injective (fun p => (res p).slotIdx) ∧
-      (∀ p q, (res p).slotIdx < bankStartSlot q → (res p).slotIdx < (res q).slotIdx) := by
-  obtain ⟨res, hres, hinj, hprec, _⟩ :=
+      (∀ p q, (res p).slotIdx < bankStartSlot q → (res p).slotIdx < (res q).slotIdx) ∧
+      ∀ p, SlotActive bankSlots bankOps bankStartSlot (res p).slotIdx := by
+  obtain ⟨res, hres, hinj, hprec, hspec⟩ :=
     universalInvoke_logOrder_of_validSlotSchedule bankSpec validSlotSchedule_bankSlots
-  exact ⟨res, hres, hinj, hprec⟩
+  refine ⟨res, hres, hinj, hprec, fun p => ?_⟩
+  obtain ⟨_, _, hact, _, _, _⟩ := hspec p (p, bankOps p)
+  exact hact
+
+/-- Direct completion check via `universalInvoke_terminates_of_validSlotSchedule` on `bankSlots`. -/
+example (p : Fin 4) :
+    ∃ res, universalInvoke bankSpec bankSlots p (bankOps p) (bankStartSlot p) = some res :=
+  universalInvoke_terminates_of_validSlotSchedule validSlotSchedule_bankSlots p
+
+/-- Positive `SlotActive` witness on `bankSlots`: `universalInvoke_spec` certifies that each
+winning slot `0, 1, 2, 3` is active under `bankSlots`. -/
+example :
+    SlotActive bankSlots bankOps bankStartSlot 0 ∧
+    SlotActive bankSlots bankOps bankStartSlot 1 ∧
+    SlotActive bankSlots bankOps bankStartSlot 2 ∧
+    SlotActive bankSlots bankOps bankStartSlot 3 := by
+  obtain ⟨he0, he2, he1, he3, _⟩ := bank_universal_execution
+  obtain ⟨_, _, ha0, _, _, _⟩ :=
+    universalInvoke_spec validSlotSchedule_bankSlots he0 (0, bankOps 0)
+  obtain ⟨_, _, ha1, _, _, _⟩ :=
+    universalInvoke_spec validSlotSchedule_bankSlots he2 (2, bankOps 2)
+  obtain ⟨_, _, ha2, _, _, _⟩ :=
+    universalInvoke_spec validSlotSchedule_bankSlots he1 (1, bankOps 1)
+  obtain ⟨_, _, ha3, _, _, _⟩ :=
+    universalInvoke_spec validSlotSchedule_bankSlots he3 (3, bankOps 3)
+  exact ⟨ha0, ha1, ha2, ha3⟩
+
+/-- Negative `SlotActive` witness on `bankSlots`: once all four invocations have won slots
+`0, 1, 2, 3`, slot `4` is inactive. -/
+example : ¬ SlotActive bankSlots bankOps bankStartSlot 4 :=
+  bankSlots_not_slotActive_of_ge4 le_rfl
 
 /-- Concurrent FIFO queue state machine (`enqueue` / `dequeue`) replayed via `universalInvoke`,
 also exercising `universalInvoke_slotIdx_bijective_of_validSlotSchedule` when all 4 operations

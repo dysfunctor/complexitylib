@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.CocksIBE
 public import CslibFrontier.Crypto.Computational.QuadraticResiduosity
 public import CslibFrontier.Languages.Probabilistic.RejectionSampling
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
 import CslibFrontier.Tactic.RealizePPT
@@ -31,10 +32,13 @@ full Cocks IBE tracked in `#5293`:
   (`two_mul_card_jacobiSignSet`).
 * **Capped strict-PPT Jacobi-sign sampler (`isJacobiSign`, `sampleJacobiSign`)**: draws
   `6 * (n + 1)` independent `(encNat N).length`-bit fair-coin blocks via `natPredRejectionSpec`,
-  accepting residues `t < N` with `jacobiSym (t : ℤ) N = expectedSign m` and returning `1` on
-  exhaustion. Each trial accepts with probability at least `1 / 8`, so `sampleJacobiSign` is
-  uniform strict PPT (`isPPTOn_sampleJacobiSign`) and within `1 / 2 ^ (n + 1)` statistical distance
-  (`CloseTo`) of the exact uniform law on `jacobiSignSet d.p d.q m` (`closeTo_sampleJacobiSign`).
+  accepting unit residues `t < N` (`Nat.gcd t N = 1`) with `jacobiSym (t : ℤ) N = expectedSign m`
+  as `some t` and returning `none` on exhaustion (never emitting a wrong-sign fallback such as `1`
+  for `m = true`). Each trial accepts with probability at least `1 / 8`, so `sampleJacobiSign` is
+  uniform strict PPT (`isPPTOn_sampleJacobiSign`), every accepted output satisfies `isJacobiSign`
+  (`isJacobiSign_of_some_mem_support_sampleJacobiSign`), and its law is within `1 / 2 ^ (n + 1)`
+  statistical distance (`CloseTo`) of the exact uniform `some`-embedded law on
+  `jacobiSignSet d.p d.q m` (`closeTo_sampleJacobiSign`).
 * **Blum signed-squaring key law (`uniform_bool_quadResidueSet_eq_jacobiPosSet`,
   `uniform_bool_signedSq_eq_jacobiPosSet`)**: on any Blum modulus `d`, pairing a fair sign flip
   with a uniform quadratic residue gives the uniform law on `jacobiPosSet d.p d.q`, and drawing a
@@ -63,8 +67,9 @@ full Cocks IBE tracked in `#5293`:
   `Cslib.Crypto.CocksIBE.two_mul_card_jacobiSignSet`: membership characterization and exact
   half-totient cardinality of `jacobiSignSet d.p d.q m`.
 * `Cslib.Crypto.CocksIBE.isPPTOn_sampleJacobiSign`,
-  `Cslib.Crypto.CocksIBE.closeTo_sampleJacobiSign`: uniform strict-PPT certificate and `CloseTo`
-  statistical-distance bound for Jacobi-sign sampling.
+  `Cslib.Crypto.CocksIBE.isJacobiSign_of_some_mem_support_sampleJacobiSign`,
+  `Cslib.Crypto.CocksIBE.closeTo_sampleJacobiSign`: uniform strict-PPT certificate, accepted-draw
+  soundness, and `CloseTo` statistical-distance bound for Jacobi-sign sampling.
 * `Cslib.Crypto.CocksIBE.uniform_bool_quadResidueSet_eq_jacobiPosSet`,
   `Cslib.Crypto.CocksIBE.uniform_bool_signedSq_eq_jacobiPosSet`: exact Blum signed-squaring
   uniformity laws on `jacobiPosSet`.
@@ -152,16 +157,18 @@ theorem two_mul_card_jacobiSignSet (d : ModulusDesc) (m : Bool) :
 
 /-! ### Strict-PPT block-rejection sampler for target Jacobi-sign units -/
 
-/-- Acceptance test modulo `N` for target Jacobi symbol `expectedSign m` on residue `t < N`. -/
+/-- Acceptance test modulo `N` for target Jacobi symbol `expectedSign m` on unit residue `t < N`
+(`Nat.gcd t N = 1`). -/
 @[expose] def isJacobiSign (N : ℕ) (m : Bool) (t : ℕ) : Bool :=
-  decide (t < N) && decide (jacobiSym (t : ℤ) N = expectedSign m)
+  decide (t < N) && decide (Nat.gcd t N = 1) && decide (jacobiSym (t : ℤ) N = expectedSign m)
 
 /-- Capped strict-PPT sampler for a unit modulo `N` with Jacobi symbol `expectedSign m`: run
 `6 * (n + 1)` fair-coin blocks of `natPredRejectionSpec (encNat N).length (isJacobiSign N m)`,
-falling back to `1` if all trials reject. -/
-@[expose] noncomputable def sampleJacobiSign (m : Bool) (n N : ℕ) : ProbComp ℕ :=
-  ProbComp.sampleBlockCapped
-    (natPredRejectionSpec (encNat N).length (isJacobiSign N m)) 1 (6 * (n + 1))
+returning `some t` on acceptance and `none` if all trials reject (never emitting a wrong-sign
+fallback such as `1` for `m = true`). -/
+@[expose] noncomputable def sampleJacobiSign (m : Bool) (n N : ℕ) : ProbComp (Option ℕ) :=
+  ProbComp.sampleSeededTrials
+    (natPredRejectionSpec (encNat N).length (isJacobiSign N m)) (6 * (n + 1))
 
 private theorem computableInPolyTime_isJacobiSign {α : Type} {input : α ↪ List Bool}
     {N t : α → ℕ} {m : α → Bool}
@@ -169,6 +176,7 @@ private theorem computableInPolyTime_isJacobiSign {α : Type} {input : α ↪ Li
     (hm : ComputableInPolyTime m input encBool)
     (ht : ComputableInPolyTime t input encNat) :
     ComputableInPolyTime (fun x => isJacobiSign (N x) (m x) (t x)) input encBool := by
+  have _ := @ComputableInPolyTime.binary_gcd'
   have _ : ComputableInPolyTime (fun x => expectedSign (m x)) input encIntBin :=
     hm.ite (.const (-1 : ℤ)) (.const 1)
   have _ : ComputableInPolyTime (fun x => jacobiSym (t x : ℤ) (N x)) input encIntBin :=
@@ -178,55 +186,44 @@ private theorem computableInPolyTime_isJacobiSign {α : Type} {input : α ↪ Li
 attribute [local fun_prop] computableInPolyTime_isJacobiSign
 
 /-- `sampleJacobiSign` is uniformly strict PPT for a Boolean sign bit, unary security parameter,
-and binary modulus. -/
+and binary modulus, returning `Option ℕ` under `encSilentOption encNat`. -/
 @[program_certificate]
 theorem isPPTOn_sampleJacobiSign {α : Type} {input : α ↪ List Bool}
     {m : α → Bool} {n N : α → ℕ}
     (hm : ComputableInPolyTime m input encBool)
     (hn : ComputableInPolyTime n input encUnary)
     (hN : ComputableInPolyTime N input encNat) :
-    IsPPTOn input encNat (fun x => sampleJacobiSign (m x) (n x) (N x)) := by
-  refine isPPTOn_sampleBlockCapped (by realize_ppt) (by realize_ppt [natPredRejectionSpec]) ?_
-    (.const 1)
+    IsPPTOn input (encSilentOption encNat) (fun x => sampleJacobiSign (m x) (n x) (N x)) := by
+  refine isPPTOn_sampleSeededTrials (by realize_ppt) (by realize_ppt [natPredRejectionSpec]) ?_
   exact ComputableInPolyTime.ite (by realize_ppt)
     ((ComputableInPolyTime.optionSome encNat).comp (by realize_ppt)) (.const none)
 
-private theorem coprime_of_isJacobiSign (d : ModulusDesc) {m : Bool} {t : ℕ}
-    (ht : isJacobiSign (d.p * d.q) m t = true) :
-    t.Coprime (d.p * d.q) ∧ t < d.p * d.q := by
-  simp only [isJacobiSign, Bool.and_eq_true, decide_eq_true_eq] at ht
-  have hne0 : jacobiSym (t : ℤ) (d.p * d.q) ≠ 0 := by
-    rw [ht.2]; cases m <;> decide
-  rw [jacobiSym.mul_right' _ d.prime_p.ne_zero d.prime_q.ne_zero,
-    ← jacobiSym.legendreSym.to_jacobiSym, ← jacobiSym.legendreSym.to_jacobiSym] at hne0
-  have hnotp : ¬ d.p ∣ t := by
-    intro hdvd
-    apply hne0
-    rw [(legendreSym.eq_zero_iff d.p _).mpr
-      (by exact_mod_cast (ZMod.natCast_eq_zero_iff t d.p).mpr hdvd), zero_mul]
-  have hnotq : ¬ d.q ∣ t := by
-    intro hdvd
-    apply hne0
-    rw [(legendreSym.eq_zero_iff d.q _).mpr
-      (by exact_mod_cast (ZMod.natCast_eq_zero_iff t d.q).mpr hdvd), mul_zero]
-  exact ⟨Nat.Coprime.mul_right (d.prime_p.coprime_iff_not_dvd.mpr hnotp).symm
-    (d.prime_q.coprime_iff_not_dvd.mpr hnotq).symm, ht.1⟩
+/-- Every accepted draw `some t` in `(ProbComp.eval (sampleJacobiSign m n N)).support` satisfies
+`isJacobiSign N m t = true` (`t < N`, `t.Coprime N`, and `jacobiSym (t : ℤ) N = expectedSign m`). -/
+theorem isJacobiSign_of_some_mem_support_sampleJacobiSign {m : Bool} {n N t : ℕ}
+    (ht : some t ∈ (ProbComp.eval (sampleJacobiSign m n N)).support) :
+    isJacobiSign N m t = true := by
+  rw [sampleJacobiSign, ProbComp.eval_sampleSeededTrials, BlockRejectionSpec.runTrials,
+    PMF.mem_support_map_iff] at ht
+  obtain ⟨bits, _, hbits⟩ := ht
+  exact pred_of_decodeTrials_natPredRejectionSpec_eq_some hbits
 
 private theorem isJacobiSign_eq_true_iff (d : ModulusDesc) (m : Bool) (t : ℕ) :
     isJacobiSign (d.p * d.q) m t = true ↔ ∃ u ∈ jacobiSignSet d.p d.q m, u.val.val = t := by
   constructor
   · intro ht
-    obtain ⟨hcop, hlt⟩ := coprime_of_isJacobiSign d ht
+    simp only [isJacobiSign, Bool.and_eq_true, decide_eq_true_eq] at ht
+    have hcop : t.Coprime (d.p * d.q) := ht.1.2
     let u : (ZMod (d.p * d.q))ˣ := ZMod.unitOfCoprime t hcop
     have hu_val : u.val.val = t := by
       have hcoe : (u : ZMod (d.p * d.q)) = t := ZMod.coe_unitOfCoprime t hcop
-      rw [hcoe, ZMod.val_natCast_of_lt hlt]
+      rw [hcoe, ZMod.val_natCast_of_lt ht.1.1]
     refine ⟨u, (mem_jacobiSignSet_iff d.p d.q m u).mpr ?_, hu_val⟩
     rw [hu_val]
-    exact decide_eq_true_eq.mp (Bool.and_eq_true_iff.mp ht).2
+    exact ht.2
   · rintro ⟨u, hu, rfl⟩
     simp only [isJacobiSign, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨u.val.val_lt, (mem_jacobiSignSet_iff d.p d.q m u).mp hu⟩
+    exact ⟨⟨u.val.val_lt, ZMod.val_coe_unit_coprime u⟩, (mem_jacobiSignSet_iff d.p d.q m u).mp hu⟩
 
 private theorem jacobiSignSet_injOn (d : ModulusDesc) (m : Bool) :
     Set.InjOn (fun u : (ZMod (d.p * d.q))ˣ => u.val.val) (jacobiSignSet d.p d.q m) := by
@@ -267,10 +264,10 @@ private theorem rejectProb_jacobiRejectionSpec_le (d : ModulusDesc) (m : Bool) :
     (jacobiSignSet_lt_two_pow d m) (isJacobiSign_eq_true_iff d m) (k := 8) (by norm_num) height
 
 /-- `sampleJacobiSign m n (d.p * d.q)` lies within `1 / 2 ^ (n + 1)` statistical distance
-(`CloseTo`) of the exact uniform distribution on `jacobiSignSet d.p d.q m`. -/
+(`CloseTo`) of the exact uniform `some`-embedded distribution on `jacobiSignSet d.p d.q m`. -/
 theorem closeTo_sampleJacobiSign (d : ModulusDesc) (m : Bool) (n : ℕ) :
     CloseTo (ProbComp.eval (sampleJacobiSign m n (d.p * d.q)))
-      ((PMF.uniformOfFintype (jacobiSignSet d.p d.q m)).map fun u => u.val.val.val)
+      ((PMF.uniformOfFintype (jacobiSignSet d.p d.q m)).map fun u => some u.val.val.val)
       ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
   have hsix : ((7 / 8 : ℝ≥0) : ℝ≥0∞) ^ 6 ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
     rw [← ENNReal.coe_pow]
@@ -285,12 +282,15 @@ theorem closeTo_sampleJacobiSign (d : ModulusDesc) (m : Bool) (n : ℕ) :
       _ = (((7 / 8 : ℝ≥0) : ℝ≥0∞) ^ 6) ^ (n + 1) := pow_mul _ 6 (n + 1)
       _ ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) ^ (n + 1) := pow_le_pow_left hsix (n + 1)
       _ = ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by rw [← ENNReal.coe_pow, one_div_pow]
-  rw [sampleJacobiSign, ProbComp.eval_sampleBlockCapped]
-  exact ((natPredRejectionSpec (encNat (d.p * d.q)).length
-    (isJacobiSign (d.p * d.q) m)).closeTo_runCapped
+  rw [sampleJacobiSign, ProbComp.eval_sampleSeededTrials,
+    show ((PMF.uniformOfFintype (jacobiSignSet d.p d.q m)).map fun u => some u.val.val.val) =
+      ((PMF.uniformOfFintype (jacobiSignSet d.p d.q m)).map fun u => u.val.val.val).map some by
+        rw [PMF.map_comp]
+        rfl]
+  exact (BlockRejectionSpec.closeTo_runTrials_map_some
     (singleLaw_natPredRejectionSpec_eq_mul (jacobiSignSet_injOn d m)
       (jacobiSignSet_lt_two_pow d m) (isJacobiSign_eq_true_iff d m))
-    1 (6 * (n + 1))).mono hpow
+    (6 * (n + 1))).mono hpow
 
 /-! ### Blum signed-squaring key law -/
 

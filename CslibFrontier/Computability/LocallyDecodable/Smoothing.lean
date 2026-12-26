@@ -85,6 +85,45 @@ open OracleComp ProbOracleComp
 
 variable {ι P Γ α : Type}
 
+/-! ### Zero-query decoders -/
+
+/-- Strip unreachable external query branches from a zero-query program to obtain a closed
+probabilistic computation. -/
+private def stripQueries {α : Type} :
+    (prog : ProbOracleComp (fun _ : P => Γ) α) → prog.IsQueryBounded 0 → ProbComp α
+  | .pure a, _ => pure a
+  | .liftBind (.inl k) cont, hq => do
+    let c ← ProbComp.unifFin k
+    stripQueries (cont c) ((IsCostBounded.liftBind_iff.mp hq).2 c)
+  | .liftBind (.inr _) _, hq =>
+    False.elim (by have h := (IsCostBounded.liftBind_iff.mp hq).1; simp at h)
+
+private theorem decodeTraceLaw_stripQueries {α : Type} (prog : ProbOracleComp (fun _ : P => Γ) α)
+    (hq : prog.IsQueryBounded 0) (y : P → Γ) :
+    decodeTraceLaw prog y = (ProbComp.eval (stripQueries prog hq)).map ([], ·) := by
+  induction prog with
+  | pure a => simp [stripQueries, decodeTraceLaw_pure]
+  | liftBind q' cont ih =>
+    cases q' with
+    | inl k =>
+      change (ProbComp.unifOracle k).bind (fun c => decodeTraceLaw (cont c) y) =
+        (ProbComp.eval (ProbComp.unifFin k >>= fun c => stripQueries (cont c) _)).map ([], ·)
+      rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.map_bind]
+      exact congrArg _ (funext fun c => ih c _)
+    | inr j => exact absurd (IsCostBounded.liftBind_iff.mp hq).1 (by simp)
+
+private theorem eval_stripQueries {α : Type} (prog : ProbOracleComp (fun _ : P => Γ) α)
+    (hq : prog.IsQueryBounded 0) (y : P → Γ) :
+    ProbComp.eval (stripQueries prog hq) = decodeLaw prog y := by
+  rw [← map_snd_decodeTraceLaw, decodeTraceLaw_stripQueries _ hq y, PMF.map_comp]
+  exact (PMF.map_id _).symm
+
+/-- A program making no query has the same output law against every word. -/
+theorem decodeLaw_eq_of_isQueryBounded_zero {program : ProbOracleComp (fun _ : P => Γ) α}
+    (hq : program.IsQueryBounded 0) (y y' : P → Γ) :
+    decodeLaw program y = decodeLaw program y' := by
+  rw [← eval_stripQueries program hq y, ← eval_stripQueries program hq y']
+
 section Oblivious
 
 variable [DecidableEq P]
@@ -126,37 +165,6 @@ theorem isQueryBounded_mask {program : ProbOracleComp (fun _ : P => Γ) α} {q :
     · exact (IsCostBounded.pure _ 0).mono (Nat.zero_le _)
     · exact IsQueryBounded.query j
 
-private theorem evalWith_maskHandler (y : P → Γ) :
-    (fun q' => evalWith (functionOracle y) (maskHandler H z q')) = functionOracle
-    (splice H z y) := by
-  funext q'
-  cases q' with
-  | inl n => exact evalWith_query _ _
-  | inr j =>
-    change evalWith (functionOracle y) (maskAnswer H z j) = PMF.pure (splice H z y j)
-    rw [← decodeLaw_eq, maskAnswer, splice]
-    split_ifs <;> simp
-
-private theorem expectedCost_maskHandler (y : P → Γ) (j : P) (q' : ℕ ⊕ P) :
-    expectedCost (functionOracle y) (readCost j) (maskHandler H z q') =
-      if j ∈ H then 0 else readCost j q' := by
-  cases q' with
-  | inl n =>
-    change expectedCost (functionOracle y) (readCost j) (OracleComp.query (.inl n)) = _
-    rw [expectedCost_query, readCost_inl, ite_self]
-  | inr j' =>
-    change expectedCost (functionOracle y) (readCost j) (maskAnswer H z j') = _
-    rw [readCost_inr, maskAnswer]
-    by_cases hj' : j' ∈ H <;>
-      simp only [hj', ↓reduceIte, ProbOracleComp.query, expectedCost_pure, expectedCost_query,
-        readCost_inr] <;>
-      split_ifs <;> simp_all
-
-/-- The masked program run against `y` is the program run against `y` spliced with `z` on `H`. -/
-theorem decodeLaw_mask (program : ProbOracleComp (fun _ : P => Γ) α) (y : P → Γ) :
-    decodeLaw (mask H z program) y = decodeLaw program (splice H z y) := by
-  rw [decodeLaw_eq, decodeLaw_eq, mask, evalWith_interpret, evalWith_maskHandler]
-
 /-- Running `mask H z program` against `y` runs `program` against `splice H z y` and filters the
 query trace to positions outside `H`. -/
 theorem decodeTraceLaw_mask (program : ProbOracleComp (fun _ : P => Γ) α) (y : P → Γ) :
@@ -196,14 +204,23 @@ theorem decodeTraceLaw_mask (program : ProbOracleComp (fun _ : P => Γ) α) (y :
           List.singleton_append, splice, ih (y j), PMF.map_comp]
         exact congrArg (PMF.map · _) (funext fun p => by simp [hj])
 
+/-- The masked program run against `y` is the program run against `y` spliced with `z` on `H`. -/
+theorem decodeLaw_mask (program : ProbOracleComp (fun _ : P => Γ) α) (y : P → Γ) :
+    decodeLaw (mask H z program) y = decodeLaw program (splice H z y) := by
+  simp only [← map_snd_decodeTraceLaw, decodeTraceLaw_mask, PMF.map_comp, Function.comp_def]
+
 /-- The masked program reads no position of `H`, and reads every other position as often as the
 program run against the spliced word. -/
 theorem expectedReads_mask (program : ProbOracleComp (fun _ : P => Γ) α) (y : P → Γ) (j : P) :
     expectedReads (mask H z program) y j =
       if j ∈ H then 0 else expectedReads program (splice H z y) j := by
-  rw [expectedReads_eq, mask, expectedCost_interpret, evalWith_maskHandler]
-  simp_rw [expectedCost_maskHandler]
-  by_cases hj : j ∈ H <;> simp [hj, ← Pi.zero_def, expectedCost_zero, expectedReads_eq]
+  rw [expectedReads_eq_tsum_decodeTraceLaw, decodeTraceLaw_mask, Probability.PMF.tsum_map_mul,
+    expectedReads_eq_tsum_decodeTraceLaw]
+  by_cases hj : j ∈ H
+  · have hzero (l : List P) : (l.filter (· ∉ H)).count j = 0 :=
+      List.count_eq_zero_of_not_mem (by simp [hj])
+    simp only [hzero, hj, ↓reduceIte, Nat.cast_zero, mul_zero, tsum_zero]
+  · simp [hj]
 
 /-- The spliced word differs from `y` only on `H`. -/
 theorem hammingDist_splice_le [Fintype P] [DecidableEq Γ] (y : P → Γ) :
@@ -294,29 +311,6 @@ theorem querySet_mask {q : ℕ} (H : Finset P) (z : P → Γ)
 
 end NonadaptivePlan
 
-theorem decodeLaw_nonadaptivePlan_mask {q : ℕ} (H : Finset P) (z : P → Γ)
-    (planLaw : ProbComp (NonadaptivePlan P Γ q)) (y : P → Γ) :
-    decodeLaw (nonadaptivePlan (NonadaptivePlan.mask H z <$> planLaw)) y =
-      decodeLaw (nonadaptivePlan planLaw) (splice H z y) := by
-  rw [decodeLaw_nonadaptivePlan, decodeLaw_nonadaptivePlan, ProbComp.eval_map, PMF.map_comp]
-  congr 1 with plan
-  exact NonadaptivePlan.eval_mask H z plan y
-
-theorem expectedReads_nonadaptivePlan_mask {q : ℕ} (H : Finset P) (z : P → Γ)
-    (planLaw : ProbComp (NonadaptivePlan P Γ q)) (y : P → Γ) (j : P) :
-    expectedReads (nonadaptivePlan (NonadaptivePlan.mask H z <$> planLaw)) y j =
-      if j ∈ H then 0 else expectedReads (nonadaptivePlan planLaw) y j := by
-  rw [expectedReads_nonadaptivePlan, expectedReads_nonadaptivePlan, ProbComp.eval_map,
-    Probability.PMF.tsum_map_mul]
-  have hqmask (plan : NonadaptivePlan P Γ q) (k : Fin q) :
-      ((plan.mask H z).queries k = some j) ↔ (j ∉ H ∧ plan.queries k = some j) := by
-    simp only [NonadaptivePlan.mask]
-    cases plan.queries k with
-    | none => simp
-    | some j' => by_cases hj' : j' ∈ H <;> by_cases hjj : j' = j <;> simp_all
-  simp_rw [hqmask]
-  by_cases hj : j ∈ H <;> simp [hj]
-
 private theorem filterMap_ofFn_maskQueries (H : Finset P) {q : ℕ} (Q : Fin q → Option P) :
     (List.ofFn fun k => match Q k with
       | none => none
@@ -336,20 +330,34 @@ private theorem filterMap_ofFn_maskQueries (H : Finset P) {q : ℕ} (Q : Fin q �
 private theorem decodeTraceLaw_nonadaptivePlan_mask {q : ℕ} (H : Finset P) (z : P → Γ)
     (planLaw : ProbComp (NonadaptivePlan P Γ q)) (y : P → Γ) :
     decodeTraceLaw (nonadaptivePlan (NonadaptivePlan.mask H z <$> planLaw)) y =
-      (decodeTraceLaw (nonadaptivePlan planLaw) (splice H z y)).map
-        fun p => (p.1.filter (· ∉ H), p.2) := by
-  rw [decodeTraceLaw_nonadaptivePlan, decodeTraceLaw_nonadaptivePlan, ProbComp.eval_map,
-    PMF.map_comp, PMF.map_comp]
+      decodeTraceLaw (mask H z (nonadaptivePlan planLaw)) y := by
+  rw [decodeTraceLaw_mask, decodeTraceLaw_nonadaptivePlan, decodeTraceLaw_nonadaptivePlan,
+    ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
   refine congrArg (PMF.map · (ProbComp.eval planLaw)) (funext fun plan => ?_)
   exact (Prod.mk.injEq _ _ _ _).mpr ⟨filterMap_ofFn_maskQueries H plan.queries,
     NonadaptivePlan.eval_mask H z plan y⟩
+
+theorem decodeLaw_nonadaptivePlan_mask {q : ℕ} (H : Finset P) (z : P → Γ)
+    (planLaw : ProbComp (NonadaptivePlan P Γ q)) (y : P → Γ) :
+    decodeLaw (nonadaptivePlan (NonadaptivePlan.mask H z <$> planLaw)) y =
+      decodeLaw (nonadaptivePlan planLaw) (splice H z y) := by
+  rw [decodeLaw_eq_of_decodeTraceLaw_eq y (decodeTraceLaw_nonadaptivePlan_mask H z planLaw y),
+    decodeLaw_mask]
+
+theorem expectedReads_nonadaptivePlan_mask {q : ℕ} (H : Finset P) (z : P → Γ)
+    (planLaw : ProbComp (NonadaptivePlan P Γ q)) (y : P → Γ) (j : P) :
+    expectedReads (nonadaptivePlan (NonadaptivePlan.mask H z <$> planLaw)) y j =
+      if j ∈ H then 0 else expectedReads (nonadaptivePlan planLaw) y j := by
+  rw [expectedReads_eq_of_decodeTraceLaw_eq (decodeTraceLaw_nonadaptivePlan_mask H z planLaw y) j,
+    expectedReads_mask, (hasObliviousReads_nonadaptivePlan planLaw).expectedReads_eq _ y j]
 
 theorem IsNonadaptive.mask {q : ℕ} (H : Finset P) (z : P → Γ)
     {program : ProbOracleComp (fun _ : P => Γ) Bool} (h : IsNonadaptive q program) :
     IsNonadaptive q (Code.mask H z program) := by
   obtain ⟨hq, planLaw, hlaw⟩ := h
   refine ⟨isQueryBounded_mask H z hq, NonadaptivePlan.mask H z <$> planLaw, fun y => ?_⟩
-  rw [decodeTraceLaw_mask, hlaw (splice H z y), decodeTraceLaw_nonadaptivePlan_mask]
+  rw [decodeTraceLaw_nonadaptivePlan_mask, decodeTraceLaw_mask, decodeTraceLaw_mask,
+    hlaw (splice H z y)]
 
 section Smoothing
 
@@ -392,27 +400,7 @@ section OneQuery
 /-- A program making no query reads no position. -/
 theorem expectedReads_eq_zero_of_isQueryBounded_zero {program : ProbOracleComp (fun _ : P => Γ) α}
     (hq : program.IsQueryBounded 0) (y : P → Γ) (j : P) : expectedReads program y j = 0 := by
-  rw [expectedReads_eq]
-  exact expectedCost_eq_zero_of_isCostBounded _ _ hq fun q' hq' => by
-    cases q' with
-    | inl n => exact readCost_inl j n
-    | inr j' => simp at hq'
-
-omit [DecidableEq P] in
-/-- A program making no query has the same output law against every word. -/
-theorem decodeLaw_eq_of_isQueryBounded_zero {program : ProbOracleComp (fun _ : P => Γ) α}
-    (hq : program.IsQueryBounded 0) (y y' : P → Γ) :
-    decodeLaw program y = decodeLaw program y' := by
-  induction program using OracleComp.induction with
-  | pure a => rw [decodeLaw_pure, decodeLaw_pure]
-  | query_bind q' cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind]
-    obtain ⟨hle, hcont⟩ := IsCostBounded.liftBind_iff.mp hq
-    cases q' with
-    | inl n =>
-      rw [decodeLaw_bind, decodeLaw_bind, decodeLaw_query_inl, decodeLaw_query_inl]
-      exact congrArg _ (funext fun a => ih a ((hcont a).mono (by omega)))
-    | inr j => simp at hle
+  exact le_antisymm (by simpa using expectedReads_le hq y j) bot_le
 
 /-- **A decoder making one query has oblivious reads**: the position it reads is chosen before it
 reads anything. -/
@@ -447,32 +435,6 @@ end Oblivious
 section Adaptive
 
 open Probability
-
-/-- Strip unreachable external query branches from a zero-query program to obtain a closed
-probabilistic computation. -/
-private def stripQueries {α : Type} :
-    (prog : ProbOracleComp (fun _ : P => Γ) α) → prog.IsQueryBounded 0 → ProbComp α
-  | .pure a, _ => pure a
-  | .liftBind (.inl k) cont, hq => do
-    let c ← ProbComp.unifFin k
-    stripQueries (cont c) ((IsCostBounded.liftBind_iff.mp hq).2 c)
-  | .liftBind (.inr _) _, hq =>
-    False.elim (by have h := (IsCostBounded.liftBind_iff.mp hq).1; simp at h)
-
-private theorem eval_stripQueries {α : Type} (prog : ProbOracleComp (fun _ : P => Γ) α)
-    (hq : prog.IsQueryBounded 0) (y : P → Γ) :
-    ProbComp.eval (stripQueries prog hq) = decodeLaw prog y := by
-  induction prog with
-  | pure a => simp [stripQueries, decodeLaw_pure]
-  | liftBind q' cont ih =>
-    cases q' with
-    | inl k =>
-      change ProbComp.eval (ProbComp.unifFin k >>= fun c => stripQueries (cont c) _) =
-        decodeLaw (OracleComp.query (.inl k) >>= cont) y
-      rw [ProbComp.eval_bind, ProbComp.eval_unifFin, decodeLaw_bind, decodeLaw_query_inl]
-      change (ProbComp.unifOracle k).bind _ = (ProbComp.unifOracle k).bind _
-      exact congrArg _ (funext fun c => ih c _)
-    | inr j => exact absurd (IsCostBounded.liftBind_iff.mp hq).1 (by simp)
 
 /-- Output `b` with probability `|Γ| ^ (-k)` and a uniform bit otherwise. -/
 private noncomputable def attenuate [Fintype Γ] [Nonempty Γ] [DecidableEq Γ]
@@ -684,20 +646,17 @@ theorem isSmoothDecoder_mask_nonadaptivePlan [Fintype P] [DecidableEq P] [Decida
     (hδ : 0 < δ) (z : P → Γ) :
     IsSmoothDecoder C q (q / δ) ε fun i =>
       nonadaptivePlan (NonadaptivePlan.mask
-        (heavyPositions (nonadaptivePlan (planLaw i)) z (q / δ)) z <$> planLaw i) where
-  isQueryBounded i := isQueryBounded_nonadaptivePlan _
-  isNonadaptive i := isNonadaptive_nonadaptivePlan _
-  correct x i := by
-    rw [decodeLaw_nonadaptivePlan_mask]
-    exact hA.correct x _ i ((Nat.cast_le.mpr (hammingDist_splice_le _ z (C x))).trans
-      (card_heavyPositions_le (hA.isQueryBounded i) z hδ))
-  smooth x i j := by
-    rw [expectedReads_nonadaptivePlan_mask]
-    split_ifs with hj
-    · rw [ENNReal.toReal_zero]
-      exact div_nonneg (div_nonneg (Nat.cast_nonneg _) hδ.le) (Nat.cast_nonneg _)
-    · rw [(hasObliviousReads_nonadaptivePlan _).expectedReads_eq _ z]
-      simpa [heavyPositions] using hj
+        (heavyPositions (nonadaptivePlan (planLaw i)) z (q / δ)) z <$> planLaw i) := by
+  have h := isSmoothDecoder_mask_heavyPositions hA
+    (fun i => isNonadaptive_nonadaptivePlan (planLaw i)) hδ z
+  have htrace (i : ι) (y : P → Γ) := decodeTraceLaw_nonadaptivePlan_mask
+    (heavyPositions (nonadaptivePlan (planLaw i)) z (q / δ)) z (planLaw i) y
+  refine ⟨fun _ => isQueryBounded_nonadaptivePlan _, fun _ => isNonadaptive_nonadaptivePlan _,
+    fun x i => ?_, fun x i j => ?_⟩
+  · rw [decodeLaw_eq_of_decodeTraceLaw_eq (C x) (htrace i (C x))]
+    exact h.correct x i
+  · rw [expectedReads_eq_of_decodeTraceLaw_eq (htrace i (C x)) j]
+    exact h.smooth x i j
 
 /-- **Adaptive Katz–Trevisan smoothing**: every `(q, δ, ε)` local decoder (adaptive or not) over a
 finite nonempty alphabet `Γ` yields an explicit non-adaptive `(q, q / δ, ε / |Γ| ^ (q - 1))` smooth
@@ -729,20 +688,6 @@ private theorem isQueryBounded_zero_of_isEmpty [IsEmpty P] {α : Type} :
     ((IsQueryBounded.sample (ProbComp.unifFin k)).bind fun c =>
       isQueryBounded_zero_of_isEmpty (cont c)).mono (Nat.zero_add 0).le
   | .liftBind (.inr j) _ => isEmptyElim j
-
-private theorem decodeTraceLaw_stripQueries {α : Type} (prog : ProbOracleComp (fun _ : P => Γ) α)
-    (hq : prog.IsQueryBounded 0) (y : P → Γ) :
-    decodeTraceLaw prog y = (ProbComp.eval (stripQueries prog hq)).map ([], ·) := by
-  induction prog with
-  | pure a => simp [stripQueries, decodeTraceLaw_pure]
-  | liftBind q' cont ih =>
-    cases q' with
-    | inl k =>
-      change (ProbComp.unifOracle k).bind (fun c => decodeTraceLaw (cont c) y) =
-        (ProbComp.eval (ProbComp.unifFin k >>= fun c => stripQueries (cont c) _)).map ([], ·)
-      rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.map_bind]
-      exact congrArg _ (funext fun c => ih c _)
-    | inr j => exact absurd (IsCostBounded.liftBind_iff.mp hq).1 (by simp)
 
 /-- **One-query locally decodable codes are smooth**, the case `q = 1` of
 [KatzTrevisan2000, Theorem 1]: a `(1, δ, ε)` local decoder, adaptive or not, over a finite

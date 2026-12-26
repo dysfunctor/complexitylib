@@ -549,6 +549,12 @@ composition. -/
       (lowerWith I limit program >>= fun a => lowerWith I limit (next a)) :=
   simulate_bind _ _ _
 
+/-- Library infrastructure (no cited result): lowering commutes with functorial mapping. -/
+theorem lowerWith_map {ι α β : Type} {E : ι → Type} (I : WordInterface E)
+    (limit : ℕ) (f : α → β) (program : ProbOracleComp E α) :
+    lowerWith I limit (f <$> program) = f <$> lowerWith I limit program :=
+  simulate_map _ f program
+
 /-- Library infrastructure (no cited result): lowering distributes over `Option.elim`. -/
 @[simp] theorem lowerWith_option_elim {ι α β : Type} {E : ι → Type} (I : WordInterface E)
     (limit : ℕ) (o : Option α) (n : ProbOracleComp E β)

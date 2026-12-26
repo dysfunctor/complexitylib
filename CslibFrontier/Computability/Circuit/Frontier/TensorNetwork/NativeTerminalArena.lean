@@ -144,13 +144,6 @@ theorem tapes_before_advance (n j next tail base : ℕ) :
     a.routes + a.count ≤ advanceBase n j next tail base := by
   exact graphBase_le_frontier (n * 2 ^ tagBits (2 ^ j)) next _
 
-/-- A frame reaching the terminal widths covers both tapes of the current interior step. -/
-theorem tapes_before_final (port suffix next : ℕ) (js : List ℕ) (n j base : ℕ) :
-    let a := arena n j (shrinkBits next (laneBits port suffix js)) (2 ^ next) base
-    a.routes + a.count ≤ (finalArena port suffix (next :: js) n j base).widths := by
-  rw [finalArena]
-  exact (tapes_before_advance ..).trans (final_layout ..).2.2
-
 end NativeBlock.TerminalArena
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable

@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Ellipsoid.Basic
 public import CslibFrontier.Algorithms.Ellipsoid.Rounded
+public import CslibFrontier.Algorithms.Ellipsoid.Khachiyan
+public import CslibFrontier.Algorithms.Ellipsoid.Khachiyan.FixedPoint
+public import CslibFrontier.Computability.PolyTime.LinearAlgebra.Khachiyan
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FinCases
@@ -31,6 +34,11 @@ With rounding: in the plane, the enlarged cut of the unit disk with normal `(1, 
 with `δ = 0`, so a one-step run from the unit disk meets the hypotheses of the run theorems and
 they are not vacuous. The new ellipsoid contains the left half of the disk and has at most
 `exp (-1 / 10)` times its volume.
+
+Khachiyan's algorithm accepts a system with no inequalities and rejects `0 ≤ -1` in no variables,
+which exercise the two added columns. It rejects the
+infeasible system `x ≤ 0, -x ≤ -1`, and accepts `x ≤ 0, -x ≤ 0`, whose solutions have volume zero,
+and the system `x₀ + x₁ ≤ 3, -x₀ ≤ -2, -x₁ ≤ -1`, whose only solution is `(2, 1)`.
 -/
 
 @[expose] public section
@@ -236,5 +244,99 @@ example : volume (ellipsoid (runShape 1) (runCenter 1)) ≤
   have := isRoundedRun.volume_le (by decide) one_pos (by norm_num) (k := 1) le_rfl
   norm_num [runShape, runCenter] at this ⊢
   exact this
+
+/-! ### Khachiyan's algorithm -/
+
+/-- The run on `x₀ ≥ 1` in two variables, from the ball of radius `4` at precision `10`, cuts
+at the first center `0` and finds a solution at the second center: the search succeeds within
+three steps but not within one. -/
+example : Khachiyan.search 10 3 (m := 1) (k := 2) !![-1, 0] ![-1] 4 = true := by
+  decide +kernel
+
+example : Khachiyan.search 10 1 (m := 1) (k := 2) !![-1, 0] ![-1] 4 = false := by
+  decide +kernel
+
+/-- With no inequalities, the system is feasible. -/
+example : Khachiyan.isFeasible (m := 0) (n := 1) (Matrix.of fun i _ => i.elim0) ![] = true :=
+  (Khachiyan.isFeasible_iff _ _).2 ⟨0, fun i => i.elim0⟩
+
+/-- With no variables, the system `0 ≤ -1` is infeasible. -/
+example : Khachiyan.isFeasible (m := 1) (n := 0) (Matrix.of fun _ j => j.elim0) ![-1] = false := by
+  rw [Bool.eq_false_iff, ne_eq, Khachiyan.isFeasible_iff]
+  rintro ⟨x, hx⟩
+  have := hx 0
+  norm_num [mulVec, dotProduct] at this
+
+/-- The infeasible system `x ≤ 0, -x ≤ -1` is rejected. -/
+example : Khachiyan.isFeasible (m := 2) (n := 1) !![1; -1] ![0, -1] = false := by
+  rw [Bool.eq_false_iff, ne_eq, Khachiyan.isFeasible_iff]
+  rintro ⟨x, hx⟩
+  have h0 := hx 0
+  have h1 := hx 1
+  simp [mulVec, dotProduct] at h0 h1
+  linarith
+
+/-- The system `x ≤ 0, -x ≤ 0`, whose solutions have volume zero, is accepted. -/
+example : Khachiyan.isFeasible (m := 2) (n := 1) !![1; -1] ![0, 0] = true :=
+  (Khachiyan.isFeasible_iff _ _).2 ⟨0, fun i => by fin_cases i <;> simp⟩
+
+/-- The system `x₀ + x₁ ≤ 3, -x₀ ≤ -2, -x₁ ≤ -1`, whose only solution is `(2, 1)`, is accepted. -/
+example : Khachiyan.isFeasible (m := 3) (n := 2) !![1, 1; -1, 0; 0, -1] ![3, -2, -1] = true :=
+  (Khachiyan.isFeasible_iff _ _).2
+    ⟨![2, 1], fun i => by fin_cases i <;> norm_num [mulVec, dotProduct]⟩
+
+/-! ### Khachiyan's algorithm in fixed point -/
+
+/-- The fixed-point run on `x₀ ≥ 1`, written `-x₀ ≤ -1 / 1`, from the ball of radius `4` at
+precision `10`: as in the rational run, the first center is cut and the second solves the system. -/
+example : Khachiyan.intSearch 10 3 (m := 1) (k := 2) !![-1, 0] ![-1] 1 4 = true := by
+  decide +kernel
+
+example : Khachiyan.intSearch 10 1 (m := 1) (k := 2) !![-1, 0] ![-1] 1 4 = false := by
+  decide +kernel
+
+/-- The inequality `0 ≤ -1`, whose cuts are zero, is rejected. -/
+example : Khachiyan.isFeasibleFixed (m := 1) (n := 0) (Matrix.of fun _ j => j.elim0) ![-1] =
+    false := by
+  rw [Bool.eq_false_iff, ne_eq, Khachiyan.isFeasibleFixed_iff]
+  rintro ⟨x, hx⟩
+  have := hx 0
+  norm_num [mulVec, dotProduct] at this
+
+/-- The infeasible system `x ≤ 0, -x ≤ -1` is rejected. -/
+example : Khachiyan.isFeasibleFixed (m := 2) (n := 1) !![1; -1] ![0, -1] = false := by
+  rw [Bool.eq_false_iff, ne_eq, Khachiyan.isFeasibleFixed_iff]
+  rintro ⟨x, hx⟩
+  have h0 := hx 0
+  have h1 := hx 1
+  simp [mulVec, dotProduct] at h0 h1
+  linarith
+
+/-- The system `x ≤ 0, -x ≤ 0`, whose solutions have volume zero, is accepted. -/
+example : Khachiyan.isFeasibleFixed (m := 2) (n := 1) !![1; -1] ![0, 0] = true :=
+  (Khachiyan.isFeasibleFixed_iff _ _).2 ⟨0, fun i => by fin_cases i <;> simp⟩
+
+/-! ### The stored run -/
+
+/-- The stored run on `x₀ ≥ 1` with the row `[-1]`, padded to dimension `2`, at precision `20`:
+the parameters pass `runOk`, so it answers as `intSearch`, which accepts after three steps. The
+kernel cannot unfold `ListMatrix.dotProduct` from a module, so the run is evaluated through
+`runL_eq`. -/
+example : Khachiyan.runL ⟨20, 3, 4, 1, 2, [⟨[-1], -1⟩]⟩ = true := by
+  rw [Khachiyan.runL_eq (by decide +kernel)]
+  decide +kernel
+
+example : Khachiyan.runL ⟨20, 1, 4, 1, 2, [⟨[-1], -1⟩]⟩ = false := by
+  rw [Khachiyan.runL_eq (by decide +kernel)]
+  decide +kernel
+
+/-- At precision `10` the parameters fail `108 d³ 4ᴺ ≤ R² 2ᵖ`, and the stored run takes no step. -/
+example : Khachiyan.runL ⟨10, 3, 4, 1, 2, [⟨[-1], -1⟩]⟩ = false :=
+  Khachiyan.runL_of_runOk_eq_false (by decide +kernel)
+
+/-- In dimension `2` the row `[0, 0, 7]` is zero, so `0 ≤ -1` is never satisfied. -/
+example : Khachiyan.runL ⟨20, 3, 4, 1, 2, [⟨[0, 0, 7], -1⟩]⟩ = false := by
+  rw [Khachiyan.runL_eq (by decide +kernel)]
+  decide +kernel
 
 end Cslib.Algorithms.EllipsoidTests

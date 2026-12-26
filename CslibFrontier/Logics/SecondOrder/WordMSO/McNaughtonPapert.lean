@@ -87,9 +87,9 @@ def pointedRankTypeLanguage (n : ℕ) (τ : FO.RankType (wordLanguage α) n 1) :
 type. -/
 theorem wordRankType_congr {u v : List α} (h : u = v) (n : ℕ) {k : ℕ}
     (a : Fin k → Fin u.length) :
-    wordRankType n u a = wordRankType n v fun i => Fin.cast (congrArg List.length h) (a i) := by
-  subst h
-  rfl
+    wordRankType n u a = wordRankType n v fun i => Fin.cast (congrArg List.length h) (a i) :=
+  match v, h with
+  | _, rfl => rfl
 
 /-- The pointed words `(u₁ · c · u₂, |u₁|)` of a rank-`n` type: the type depends only on the letter
 `c` and the rank-`n` types of `u₁` and `u₂`. -/
@@ -130,28 +130,22 @@ theorem pointedRankTypeLanguage_eq (n : ℕ) (τ : FO.RankType (wordLanguage α)
   ext x
   rw [Language.mem_iSup]
   constructor
-  · rintro ⟨p, hp⟩
+  · rintro ⟨p, rfl⟩
     have hx : x = x.take p ++ x[p] :: x.drop (p + 1) := by
       rw [Fin.getElem_fin, ← List.drop_eq_getElem_cons, List.take_append_drop]
-    refine ⟨⟨(wordRankType n (x.take p) Fin.elim0, x[p],
-      wordRankType n (x.drop (p + 1)) Fin.elim0), x.take p, x.drop (p + 1), rfl, rfl, ?_⟩,
-      Language.mem_mul.2 ⟨x.take p ++ [x[p]], Language.mem_mul.2 ⟨x.take p, rfl, [x[p]], rfl, rfl⟩,
-        x.drop (p + 1), rfl, ?_⟩⟩
-    · rw [← hp, wordRankType_congr hx.symm]
-      congr 1 with i : 1
-      exact Fin.ext (by simp [Matrix.cons_val_fin_one])
-    · rw [List.append_assoc]
-      exact hx.symm
-  · rintro ⟨⟨⟨T₁, c, T₂⟩, u₁, u₂, hu₁, hu₂, hτ⟩, hx⟩
-    obtain ⟨y, hy, y₂, hy₂, rfl⟩ := Language.mem_mul.1 hx
-    obtain ⟨y₁, hy₁, c', hc', rfl⟩ := Language.mem_mul.1 hy
-    obtain rfl : c' = [c] := hc'
-    have hx : y₁ ++ c :: y₂ = y₁ ++ [c] ++ y₂ := by simp
-    refine ⟨⟨y₁.length, by simp⟩, ?_⟩
-    rw [← hτ, wordRankType_congr hx.symm]
-    refine Eq.trans ?_ (wordRankType_append_cons c (hy₁.trans hu₁.symm) (hy₂.trans hu₂.symm))
-    congr 1 with i : 1
-    exact Fin.ext (by simp [Matrix.cons_val_fin_one])
+    refine ⟨⟨(_, x[p], _), x.take p, x.drop (p + 1), rfl, rfl,
+        (wordRankType_congr hx.symm n _).trans <| congrArg _ <|
+          funext fun _ => Fin.ext (by simp [Matrix.cons_val_fin_one])⟩,
+      Language.mem_mul.2 ⟨_, Language.mem_mul.2 ⟨x.take p, rfl, [x[p]], rfl, rfl⟩,
+        x.drop (p + 1), rfl,
+        by simpa only [List.append_assoc, List.singleton_append] using hx.symm⟩⟩
+  · rintro ⟨⟨⟨_, c, _⟩, u₁, u₂, hu₁, hu₂, rfl⟩, hx⟩
+    obtain ⟨_, hy, y₂, hy₂, rfl⟩ := Language.mem_mul.1 hx
+    obtain ⟨y₁, hy₁, _, rfl, rfl⟩ := Language.mem_mul.1 hy
+    refine ⟨⟨y₁.length, by simp⟩,
+      (wordRankType_congr (List.append_assoc y₁ [c] y₂) n _).trans <|
+        (congrArg _ <| funext fun _ => Fin.ext (by simp [Matrix.cons_val_fin_one])).trans <|
+          wordRankType_append_cons c (hy₁.trans hu₁.symm) (hy₂.trans hu₂.symm)⟩
 
 theorem mem_rankTypeLanguage {n : ℕ} {T : FO.RankType (wordLanguage α) n 0} {w : List α} :
     w ∈ rankTypeLanguage n T ↔ wordRankType n w Fin.elim0 = T :=
@@ -177,14 +171,12 @@ languages `pointedRankTypeLanguage n τ`. -/
 theorem wordRankType_succ_eq_iff {n : ℕ} {v w : List α} :
     wordRankType (n + 1) v Fin.elim0 = wordRankType (n + 1) w Fin.elim0 ↔
       ∀ τ, v ∈ pointedRankTypeLanguage n τ ↔ w ∈ pointedRankTypeLanguage n τ := by
-  let types (u : List α) := Set.range fun p => wordRankType n u ![p]
-  have h₀ := (WordDuplicatorWins.zero_iff.1 (wordRankType_eq_iff.1 (wordRankType_zero_eq v w)))
   rw [wordRankType_eq_iff, WordDuplicatorWins.succ_iff]
-  simp only [h₀, true_and, snoc_elim0, ← wordRankType_eq_iff]
-  change _ ↔ ∀ τ, τ ∈ types v ↔ τ ∈ types w
-  rw [← Set.ext_iff, Set.Subset.antisymm_iff]
-  simp only [types, Set.range_subset_iff, Set.mem_range]
-  exact and_congr (forall_congr' fun _ => exists_congr fun _ => eq_comm) Iff.rfl
+  simp only [WordDuplicatorWins.zero_iff.1 (wordRankType_eq_iff.1 (wordRankType_zero_eq v w)),
+    true_and, snoc_elim0, ← wordRankType_eq_iff, mem_pointedRankTypeLanguage]
+  exact ⟨fun ⟨h₁, h₂⟩ _ => ⟨fun ⟨p, hp⟩ => (h₁ p).imp fun _ h => h.symm.trans hp,
+      fun ⟨q, hq⟩ => (h₂ q).imp fun _ h => h.trans hq⟩,
+    fun h => ⟨fun p => ((h _).1 ⟨p, rfl⟩).imp fun _ => Eq.symm, fun q => (h _).2 ⟨q, rfl⟩⟩⟩
 
 variable [Finite α]
 
@@ -207,14 +199,10 @@ theorem isStarFree_rankTypeLanguage (n : ℕ) (T : FO.RankType (wordLanguage α)
   | zero =>
     by_cases hT : ∃ w, w ∈ rankTypeLanguage 0 T
     · obtain ⟨w, hw⟩ := hT
-      have htop : rankTypeLanguage 0 T = ⊤ := by
-        ext v
-        exact iff_of_true ((wordRankType_zero_eq v w).trans hw) trivial
-      exact htop ▸ IsStarFree.top
-    · have hzero : rankTypeLanguage 0 T = 0 := by
-        ext v
-        exact iff_of_false (fun hv => hT ⟨v, hv⟩) (Language.notMem_zero v)
-      exact hzero ▸ IsStarFree.zero
+      exact (Set.ext fun v => iff_of_true ((wordRankType_zero_eq v w).trans hw) trivial :
+        rankTypeLanguage 0 T = ⊤) ▸ IsStarFree.top
+    · exact (Set.ext fun v => iff_of_false (fun hv => hT ⟨v, hv⟩) (Language.notMem_zero v) :
+        rankTypeLanguage 0 T = 0) ▸ IsStarFree.zero
   | succ n ih =>
     by_cases hT : ∃ w, w ∈ rankTypeLanguage (n + 1) T
     · obtain ⟨w, hw⟩ := hT
@@ -224,17 +212,14 @@ theorem isStarFree_rankTypeLanguage (n : ℕ) (T : FO.RankType (wordLanguage α)
         rw [mem_rankTypeLanguage, ← mem_rankTypeLanguage.1 hw, wordRankType_succ_eq_iff]
         refine (forall_congr' fun τ => ?_).trans Set.mem_iInter.symm
         split_ifs with h
-        · exact ⟨fun hv => hv.2 h, fun hv => iff_of_true hv h⟩
-        · exact ⟨fun hv hv' => h (hv.1 hv'), fun hv => iff_of_false hv h⟩
-      rw [hEq]
-      refine IsStarFree.iInf fun τ => ?_
-      split_ifs
-      · exact isStarFree_pointedRankTypeLanguage ih τ
-      · exact (isStarFree_pointedRankTypeLanguage ih τ).compl
-    · have hzero : rankTypeLanguage (n + 1) T = 0 := by
-        ext v
-        exact iff_of_false (fun hv => hT ⟨v, hv⟩) (Language.notMem_zero v)
-      exact hzero ▸ IsStarFree.zero
+        · exact iff_true_right h
+        · exact iff_false_right h
+      exact hEq ▸ IsStarFree.iInf fun τ => by
+        split_ifs
+        · exact isStarFree_pointedRankTypeLanguage ih τ
+        · exact (isStarFree_pointedRankTypeLanguage ih τ).compl
+    · exact (Set.ext fun v => iff_of_false (fun hv => hT ⟨v, hv⟩) (Language.notMem_zero v) :
+        rankTypeLanguage (n + 1) T = 0) ▸ IsStarFree.zero
 
 /-- **First-order definable languages are star-free** over a finite alphabet
 [Libkin, Theorem 7.26][Libkin2004]. The language of a sentence of quantifier rank `n` is the union

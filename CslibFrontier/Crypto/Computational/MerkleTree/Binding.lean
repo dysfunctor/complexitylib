@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.MerkleTree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
@@ -64,9 +63,9 @@ with a fixed number `n` of items; here:
 * the adversary chooses the depth `d`, the length of its first path, and must open both leaves at
   that depth, which makes the game stronger than one with a fixed depth;
 * positions are `0 ≤ i < 2 ^ d`, the padding positions included, rather than `1 ≤ i ≤ n`;
-* the adversary writes its position in unary (`encMerkleBindingOutput`), so the game covers
-  polynomially bounded positions: enough for trees with polynomially many leaves, but not for
-  trees whose leaves are indexed by superpolynomially many positions.
+* the adversary writes its position in binary (`encNat` in `encMerkleBindingOutput`), so the game
+  covers arbitrary positions `0 ≤ i < 2 ^ d` at adversary-chosen depth `d`, including
+  superpolynomial indices with succinct authentication paths.
 
 **Kilian's construction.** Kilian's succinct arguments commit to a PCP proof with a hash tree and
 open the queried positions ([Barak and Goldreich][BarakGoldreich2001], Construction 3.4, steps
@@ -329,7 +328,7 @@ theorem isCollision_merkleHashDomain_of_merkleVerify {leafSpace : ℕ → List B
   exact ⟨hvalid hleaf₁ h₁ hmem₁, hvalid hleaf₂ h₂ hmem₂, hne', hH⟩
 
 /-- Verifying an opening takes polynomial time: the key, the depth in unary, the root, the
-position in unary, the leaf and the path. -/
+position in binary (`encNat`), the leaf and the path. -/
 @[program_certificate]
 theorem computableInPolyTime_merkleVerify
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -339,7 +338,7 @@ theorem computableInPolyTime_merkleVerify
       (fun p : (List Bool × ℕ) × (List Bool × ℕ) × (List Bool × List (List Bool)) =>
         merkleVerify H p.1.1 p.1.2 p.2.1.1 p.2.1.2 p.2.2.1 p.2.2.2)
       (encProd (encProd encBits encUnary)
-        (encProd (encProd encBits encUnary) (encProd encBits (encList encBits)))) encBool := by
+        (encProd (encProd encBits encNat) (encProd encBits (encList encBits)))) encBool := by
   have _ := computableInPolyTime_merkleRootOfPath hH hlen
   realize_ppt [merkleVerify]
 
@@ -362,20 +361,21 @@ structure MerkleBindingOutput where
 
 /-- The encoding of `MerkleBindingOutput`: the root and the position as a pair, then the two
 openings, which is the grouping of the tuple this record replaced. Bit strings are encoded as
-themselves and the position in unary, as in `computableInPolyTime_extractMerkleCollision`, so an
-efficient adversary outputs only polynomially bounded positions. -/
+themselves and the position in binary (`encNat`), as in
+`computableInPolyTime_extractMerkleCollision`, so an efficient adversary can open arbitrary
+positions `0 ≤ i < 2 ^ d` at polynomial depth `d`. -/
 def encMerkleBindingOutput : MerkleBindingOutput ↪ List Bool :=
   encOfEquiv
     { toFun out := ((out.root, out.position), out.first, out.second)
       invFun | ((root, position), first, second) => ⟨root, position, first, second⟩
       left_inv _ := rfl
       right_inv | ((_, _), _, _) => rfl }
-    (encProd (encProd encBits encUnary) (encProd encMerkleOpening encMerkleOpening))
+    (encProd (encProd encBits encNat) (encProd encMerkleOpening encMerkleOpening))
 
 @[simp]
 theorem encMerkleBindingOutput_apply (out : MerkleBindingOutput) :
     encMerkleBindingOutput out =
-      encProd (encProd encBits encUnary) (encProd encMerkleOpening encMerkleOpening)
+      encProd (encProd encBits encNat) (encProd encMerkleOpening encMerkleOpening)
         ((out.root, out.position), out.first, out.second) := rfl
 
 section Fields
@@ -386,7 +386,7 @@ private theorem encMerkleBindingOutput_fields_polyTime :
     ComputableInPolyTime
       (fun out : MerkleBindingOutput => ((out.root, out.position), out.first, out.second))
       encMerkleBindingOutput
-      (encProd (encProd encBits encUnary) (encProd encMerkleOpening encMerkleOpening)) :=
+      (encProd (encProd encBits encNat) (encProd encMerkleOpening encMerkleOpening)) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 @[scoped fun_prop]
@@ -398,7 +398,7 @@ theorem encMerkleBindingOutput_root_polyTime
 @[scoped fun_prop]
 theorem encMerkleBindingOutput_position_polyTime
     (h : ComputableInPolyTime g encIn encMerkleBindingOutput) :
-    ComputableInPolyTime (fun a => (g a).position) encIn encUnary :=
+    ComputableInPolyTime (fun a => (g a).position) encIn encNat :=
   encMerkleBindingOutput_fields_polyTime.fst'.snd'.comp h
 
 @[scoped fun_prop]
@@ -417,7 +417,7 @@ theorem encMerkleBindingOutput_second_polyTime
 @[scoped fun_prop]
 theorem encMerkleBindingOutput_mk_polyTime {r : γ → List Bool} {i : γ → ℕ}
     {o₁ o₂ : γ → MerkleOpening (List Bool)} (hr : ComputableInPolyTime r encIn encBits)
-    (hi : ComputableInPolyTime i encIn encUnary)
+    (hi : ComputableInPolyTime i encIn encNat)
     (ho₁ : ComputableInPolyTime o₁ encIn encMerkleOpening)
     (ho₂ : ComputableInPolyTime o₂ encIn encMerkleOpening) :
     ComputableInPolyTime (fun x => MerkleBindingOutput.mk (r x) (i x) (o₁ x) (o₂ x)) encIn
@@ -459,7 +459,7 @@ space and `merkleVerify` accepts only paths of digests. It is stronger than Defi
 respect: the adversary chooses the depth of the tree, where the source's scheme has a fixed number
 of leaves. It follows from collision resistance of `H` on `merkleHashDomain leafSpace`, the
 assumption of Theorem 8.8 (`CollisionResistantOn.merklePositionBinding`). Adversaries write
-positions in unary, so this covers polynomially bounded positions. -/
+positions in binary (`encNat`), covering arbitrary positions `0 ≤ i < 2 ^ d` at depth `d`. -/
 def MerklePositionBinding : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (merkleBindingGame H leafSpace adversary n))
@@ -549,7 +549,7 @@ This is Theorem 8.8 for keyed hashes and uniform adversaries, with these differe
   recognizable and polynomially bounded leaf spaces (Definition 2.9, p. 30) are instances;
 * the adversary chooses the depth of the tree, which makes the game stronger than the source's,
   whose scheme has a fixed number of leaves; positions are `0 ≤ i < 2 ^ d`, the padding positions
-  included, and written in unary, which covers polynomially bounded positions.
+  included, and written in binary (`encNat`), covering all `2 ^ d` positions at depth `d`.
 
 The reduction is `merkleCollisionFinder`, with no loss (`succProbability_merkleBindingGame_le`),
 and it is strict PPT (`isPPT_merkleCollisionFinder`). -/

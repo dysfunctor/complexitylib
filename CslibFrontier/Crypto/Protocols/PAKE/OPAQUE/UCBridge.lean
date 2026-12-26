@@ -43,11 +43,13 @@ in state-coupling theorems (never stored in server state or read by protocol tra
 * `opaqueUC_unrestricted_net_preserves_uncompromised` and
   `opaqueUC_compromise_isolation_matches_fapake` prove state-flag gating of `stealRecord` and
   `offlineCheck` only (not password secrecy from online `KE1`/`KE2`/`KE3` wire transcripts).
-* Under static server corruption (`0 ∈ C`), `storePwdFile` from honest client `1` currently runs
-  `runRegistration` non-interactively with the fixed `cfg.setup` without exposing corrupt-server
-  setup secrets or interactive `RegistrationResponse` choice; generalizing corrupt-server
-  registration and proving full computational UC emulation of `fapake` in the random-oracle model
-  remain open (`#18437`).
+* Server `0` may provision a file locally via `storePwdFile uid pw` (no-op on client `1`), while
+  client `1` initiates staged registration via `register uid pw` (no-op on server `0`) and the
+  network delivers it into `s.files` via `deliverRegister uid`, matching `fapake`'s party-isolated
+  registration interface. Under static server corruption (`0 ∈ C`), `deliverRegister` runs
+  `runRegistration` with the fixed `cfg.setup` without exposing corrupt-server setup secrets or
+  interactive `RegistrationResponse` choice; generalizing corrupt-server registration and proving
+  full computational UC emulation of `fapake` in the random-oracle model remain open (`#18437`).
 
 ## Main definitions
 
@@ -188,6 +190,9 @@ structure OPAQUEUCState (q : ℕ) (G Nonce Mask Key Tag : Type) : Type where
   clientCorrupt : Bool
   /-- Insertion-ordered per-user cryptographic file table updated in place via `upsertAssoc`. -/
   files : List (APAKEUserId × OPAQUEUCFileRecord q G Nonce Key Tag) := []
+  /-- Insertion-ordered pending client registrations staged by `(1, .register uid pw)` awaiting
+  network delivery via `deliverRegister`. -/
+  pendingRegs : List (APAKEUserId × APAKEPendingReg) := []
   /-- Insertion-ordered per-`(party, sid)` session table updated in place via `upsertAssoc`. -/
   sessions : List (PAKESessionKey × OPAQUEUCSessionRecord q G Nonce Mask Key Tag) := []
   deriving DecidableEq
@@ -211,6 +216,16 @@ variable {q : ℕ} {G Nonce Mask Key Tag : Type}
     (uid : APAKEUserId) (file : OPAQUEUCFileRecord q G Nonce Key Tag) :
     OPAQUEUCState q G Nonce Mask Key Tag :=
   { s with files := upsertAssoc uid file s.files }
+
+/-- Look up the staged client registration record for `uid`. -/
+@[expose] def OPAQUEUCState.getPendingReg (s : OPAQUEUCState q G Nonce Mask Key Tag)
+    (uid : APAKEUserId) : Option APAKEPendingReg :=
+  s.pendingRegs.lookup uid
+
+/-- Update the staged client registration record for `uid` in place via `upsertAssoc`. -/
+@[expose] def OPAQUEUCState.setPendingReg (s : OPAQUEUCState q G Nonce Mask Key Tag)
+    (uid : APAKEUserId) (reg : APAKEPendingReg) : OPAQUEUCState q G Nonce Mask Key Tag :=
+  { s with pendingRegs := upsertAssoc uid reg s.pendingRegs }
 
 /-- Look up the OPAQUE session record of `(p, sid)`. -/
 @[expose] def OPAQUEUCState.getSession (s : OPAQUEUCState q G Nonce Mask Key Tag)
@@ -239,6 +254,11 @@ variable {q : ℕ} {G Nonce Mask Key Tag : Type}
     List (APAKEUserId × Bool) :=
   s.files.map fun e => (e.1, e.2.compromised)
 
+/-- Network-visible metadata snapshot of staged client registrations (never passwords). -/
+@[expose] def OPAQUEUCState.pendingRegViews (s : OPAQUEUCState q G Nonce Mask Key Tag) :
+    List (APAKEUserId × Bool) :=
+  s.pendingRegs.map fun e => (e.1, e.2.delivered)
+
 /-- Network-visible metadata snapshot of active sessions (never passwords or keys). -/
 @[expose] def OPAQUEUCState.sessionViews (s : OPAQUEUCState q G Nonce Mask Key Tag) :
     List (PAKESessionKey × APAKESessionView) :=
@@ -258,6 +278,7 @@ and never read by `opaqueUCOnInput` or `opaqueUCOnNet`). -/
     serverCorrupt := s.serverCorrupt
     clientCorrupt := s.clientCorrupt
     files := s.files.map fun e => (e.1, e.2.toAPAKEFile (pwOf e.1))
+    pendingRegs := s.pendingRegs
     sessions := s.sessions.map fun e => (e.1, e.2.toAPAKESession) }
 
 /-- `setFile` lookup law. -/
@@ -330,6 +351,47 @@ and never read by `opaqueUCOnInput` or `opaqueUCOnNet`). -/
     (r : OPAQUEUCSessionRecord q G Nonce Mask Key Tag) :
     (s.setSession p sid r).secParam = s.secParam := rfl
 
+/-- `setPendingReg` lookup law. -/
+@[simp] theorem OPAQUEUCState.getPendingReg_setPendingReg
+    (s : OPAQUEUCState q G Nonce Mask Key Tag) (uid uid' : APAKEUserId) (reg : APAKEPendingReg) :
+    (s.setPendingReg uid reg).getPendingReg uid' =
+      if uid' = uid then some reg else s.getPendingReg uid' :=
+  lookup_upsertAssoc uid uid' reg s.pendingRegs
+
+/-- `setPendingReg` preserves file lookups. -/
+@[simp] theorem OPAQUEUCState.getFile_setPendingReg
+    (s : OPAQUEUCState q G Nonce Mask Key Tag) (uid uid' : APAKEUserId) (reg : APAKEPendingReg) :
+    (s.setPendingReg uid reg).getFile uid' = s.getFile uid' := rfl
+
+/-- `setPendingReg` preserves session lookups. -/
+@[simp] theorem OPAQUEUCState.getSession_setPendingReg
+    (s : OPAQUEUCState q G Nonce Mask Key Tag) (uid : APAKEUserId) (reg : APAKEPendingReg)
+    (p : Fin 2) (sid : PAKESessionId) :
+    (s.setPendingReg uid reg).getSession p sid = s.getSession p sid := rfl
+
+/-- `setPendingReg` preserves `serverCorrupt`. -/
+@[simp] theorem OPAQUEUCState.setPendingReg_serverCorrupt
+    (s : OPAQUEUCState q G Nonce Mask Key Tag) (uid : APAKEUserId) (reg : APAKEPendingReg) :
+    (s.setPendingReg uid reg).serverCorrupt = s.serverCorrupt := rfl
+
+/-- `setPendingReg` preserves `clientCorrupt`. -/
+@[simp] theorem OPAQUEUCState.setPendingReg_clientCorrupt
+    (s : OPAQUEUCState q G Nonce Mask Key Tag) (uid : APAKEUserId) (reg : APAKEPendingReg) :
+    (s.setPendingReg uid reg).clientCorrupt = s.clientCorrupt := rfl
+
+/-- `toAPAKEState` commutes with `getPendingReg`. -/
+@[simp] theorem OPAQUEUCState.toAPAKEState_getPendingReg
+    (pwOf : APAKEUserId → List Bool) (s : OPAQUEUCState q G Nonce Mask Key Tag)
+    (uid : APAKEUserId) :
+    (s.toAPAKEState pwOf).getPendingReg uid = s.getPendingReg uid := rfl
+
+/-- `toAPAKEState` commutes with `setPendingReg`. -/
+@[simp] theorem OPAQUEUCState.toAPAKEState_setPendingReg
+    (pwOf : APAKEUserId → List Bool) (s : OPAQUEUCState q G Nonce Mask Key Tag)
+    (uid : APAKEUserId) (reg : APAKEPendingReg) :
+    (s.setPendingReg uid reg).toAPAKEState pwOf =
+      (s.toAPAKEState pwOf).setPendingReg uid reg := rfl
+
 /-- `toAPAKEState` preserves `isCorrupt`. -/
 @[simp, scoped grind =] theorem OPAQUEUCState.toAPAKEState_isCorrupt
     (pwOf : APAKEUserId → List Bool) (s : OPAQUEUCState q G Nonce Mask Key Tag) (p : Fin 2) :
@@ -380,10 +442,17 @@ end StateAPI
 inductive OPAQUEUCNetQ (G Nonce Mask Tag : Type) : Type
   /-- Read metadata snapshot of registered files. -/
   | listFiles
+  /-- Read metadata snapshot of staged client registrations. -/
+  | listPendingRegs
   /-- Read metadata snapshot of active sessions. -/
   | listSessions
   /-- Inspect compromise status of `uid` (never password or record). -/
   | readFile (uid : APAKEUserId)
+  /-- Inspect delivery status of a staged client registration for `uid` (never password). -/
+  | readPendingReg (uid : APAKEUserId)
+  /-- Deliver a staged client registration for `uid`, running `runRegistration` and installing
+  `s.files[uid]` write-once when unregistered. -/
+  | deliverRegister (uid : APAKEUserId)
   /-- Inspect metadata view of `(p, sid)` (never password or key). -/
   | readSession (sid : PAKESessionId) (p : Fin 2)
   /-- Read the client's pending `KE1` wire message on session `sid`. -/
@@ -424,10 +493,16 @@ inductive OPAQUEUCNetQ (G Nonce Mask Tag : Type) : Type
 inductive OPAQUEUCNetR (q : ℕ) (G Nonce Mask Key Tag : Type) : Type
   /-- Metadata snapshot of registered files. -/
   | fileList (files : List (APAKEUserId × Bool))
+  /-- Metadata snapshot of staged client registrations. -/
+  | pendingRegList (regs : List (APAKEUserId × Bool))
   /-- Metadata snapshot of active sessions. -/
   | sessionList (views : List (PAKESessionKey × APAKESessionView))
   /-- Compromise status of a user file (`none` if unregistered). -/
   | fileStatus (compromised : Option Bool)
+  /-- Delivery status of a staged client registration (`none` if unstaged). -/
+  | pendingRegStatus (delivered : Option Bool)
+  /-- Whether `deliverRegister` newly installed a server file record for `uid`. -/
+  | regDelivered (installed : Bool)
   /-- Metadata view of a session (`none` if absent). -/
   | sessionView (view : Option APAKESessionView)
   /-- Wire `KE1` message (`none` if not yet generated). -/
@@ -472,17 +547,25 @@ returns `none`, e.g. `oprfH1 pw = 0`); `clientSession` computes `KE1` via `gener
   if s.isCorrupt i then (none, s)
   else match x with
     | .storePwdFile uid pw =>
-      match s.getFile uid with
-      | none =>
-        match runRegistration cfg uid pw with
-        | some regOut =>
-          (none, s.setFile uid {
-            record := regOut.record
-            oprfKey := cfg.params.deriveOprfKey cfg.setup.oprfSeed uid
-            compromised := s.serverCorrupt
-          })
-        | none => (none, s)
-      | some _ => (none, s)
+      if i = 0 then
+        match s.getFile uid with
+        | none =>
+          match runRegistration cfg uid pw with
+          | some regOut =>
+            (none, s.setFile uid {
+              record := regOut.record
+              oprfKey := cfg.params.deriveOprfKey cfg.setup.oprfSeed uid
+              compromised := s.serverCorrupt
+            })
+          | none => (none, s)
+        | some _ => (none, s)
+      else (none, s)
+    | .register uid pw =>
+      if i = 1 then
+        match s.getPendingReg uid with
+        | none => (none, s.setPendingReg uid { password := pw, delivered := false })
+        | some _ => (none, s)
+      else (none, s)
     | .compromiseFile uid =>
       if i = 0 then
         match s.getFile uid with
@@ -551,8 +634,29 @@ cryptographically derived OPAQUE-3DH session keys. -/
     OPAQUEUCNetR q G Nonce Mask Key Tag × OPAQUEUCState q G Nonce Mask Key Tag :=
   match qNet with
   | .listFiles => (.fileList s.fileViews, s)
+  | .listPendingRegs => (.pendingRegList s.pendingRegViews, s)
   | .listSessions => (.sessionList s.sessionViews, s)
   | .readFile uid => (.fileStatus ((s.getFile uid).map OPAQUEUCFileRecord.compromised), s)
+  | .readPendingReg uid =>
+    (.pendingRegStatus ((s.getPendingReg uid).map APAKEPendingReg.delivered), s)
+  | .deliverRegister uid =>
+    match s.getPendingReg uid with
+    | some reg =>
+      if reg.delivered then (.regDelivered false, s)
+      else
+        let s₁ := s.setPendingReg uid { reg with delivered := true }
+        match s₁.getFile uid with
+        | none =>
+          match runRegistration cfg uid reg.password with
+          | some regOut =>
+            (.regDelivered true, s₁.setFile uid {
+              record := regOut.record
+              oprfKey := cfg.params.deriveOprfKey cfg.setup.oprfSeed uid
+              compromised := s₁.serverCorrupt
+            })
+          | none => (.regDelivered false, s₁)
+        | some _ => (.regDelivered false, s₁)
+    | none => (.regDelivered false, s)
   | .readSession sid p => (.sessionView (s.getView p sid), s)
   | .readKE1 sid => (.ke1Msg ((s.getSession 1 sid).bind OPAQUEUCSessionRecord.ke1), s)
   | .deliverKE1 sid ke1? =>
@@ -683,6 +787,7 @@ theorem opaqueUCOnInput_storePwdFile_reject_of_oprfH1_zero [DecidableEq G]
   split_ifs
   · rfl
   · cases s.getFile uid <;> simp [hnone]
+  · rfl
 
 /-- **Ghost party-port commutation:** for any external ghost password map `pwOf`, every party input
 `(i, x)` to `opaqueUCOnInput` commutes with `fapakeOnInput` under `toAPAKEState pwOf` (with the
@@ -704,14 +809,23 @@ theorem opaqueUCOnInput_toAPAKEState [DecidableEq G]
     simp only [Bool.false_eq_true, ↓reduceIte]
     cases x with
     | storePwdFile uid pw =>
-      cases hf : s.getFile uid with
-      | none =>
-        obtain ⟨hpw, hsome⟩ := hreg uid pw rfl hcor hf
-        obtain ⟨regOut, hrun⟩ := Option.isSome_iff_exists.mp hsome
-        simp only [hrun, OPAQUEUCState.toAPAKEState_getFile, hf, Option.map_none,
-          OPAQUEUCState.toAPAKEState_setFile, OPAQUEUCFileRecord.toAPAKEFile, hpw]
-        exact ⟨trivial, rfl⟩
-      | some _ => simp [OPAQUEUCState.toAPAKEState_getFile, hf]
+      by_cases hi : i = 0
+      · simp only [hi, ↓reduceIte]
+        cases hf : s.getFile uid with
+        | none =>
+          obtain ⟨hpw, hsome⟩ := hreg uid pw rfl hcor hf
+          obtain ⟨regOut, hrun⟩ := Option.isSome_iff_exists.mp hsome
+          simp only [hrun, OPAQUEUCState.toAPAKEState_getFile, hf, Option.map_none,
+            OPAQUEUCState.toAPAKEState_setFile, OPAQUEUCFileRecord.toAPAKEFile, hpw]
+          exact ⟨trivial, rfl⟩
+        | some _ => simp [OPAQUEUCState.toAPAKEState_getFile, hf]
+      · simp [hi]
+    | register uid pw =>
+      by_cases hi : i = 1
+      · simp only [hi, ↓reduceIte]
+        cases hp : s.getPendingReg uid <;>
+          simp [OPAQUEUCState.toAPAKEState_getPendingReg, hp]
+      · simp [hi]
     | compromiseFile uid =>
       by_cases hi : i = 0
       · simp only [hi, ↓reduceIte]
@@ -1003,6 +1117,7 @@ theorem opaqueUC_tampered_ke2_aborts [DecidableEq G] [DecidableEq Tag]
 private structure OPAQUEUCInvClosure (allowCompromise : APAKEUserId → Prop)
     (P : OPAQUEUCState q G Nonce Mask Key Tag → Prop) : Prop where
   storeFile : ∀ s u f, f.compromised = s.serverCorrupt → P s → P (s.setFile u f)
+  setPending : ∀ s u r, P s → P (s.setPendingReg u r)
   compromiseFile : ∀ s u (f : OPAQUEUCFileRecord q G Nonce Key Tag),
     allowCompromise u → P s → P (s.setFile u { f with compromised := true })
   stealFile : ∀ s u (f : OPAQUEUCFileRecord q G Nonce Key Tag),
@@ -1030,12 +1145,21 @@ private theorem opaqueUCOnInput_inv [DecidableEq G]
     | poll _ => exact hs
     | storePwdFile uid pw =>
       dsimp only
-      cases s.getFile uid with
-      | none =>
-        cases runRegistration cfg uid pw with
-        | none => exact hs
-        | some _ => exact hP.storeFile s uid _ rfl hs
-      | some _ => exact hs
+      split_ifs
+      · cases s.getFile uid with
+        | none =>
+          cases runRegistration cfg uid pw with
+          | none => exact hs
+          | some _ => exact hP.storeFile s uid _ rfl hs
+        | some _ => exact hs
+      · exact hs
+    | register uid pw =>
+      dsimp only
+      split_ifs
+      · cases s.getPendingReg uid with
+        | none => exact hP.setPending s uid _ hs
+        | some _ => exact hs
+      · exact hs
     | compromiseFile uid =>
       dsimp only
       split_ifs with hi
@@ -1101,8 +1225,25 @@ private theorem opaqueUCOnNet_inv [DecidableEq G] [DecidableEq Tag]
     (s : OPAQUEUCState q G Nonce Mask Key Tag) (hs : P s) :
     P (opaqueUCOnNet cfg qNet s).2 := by
   cases qNet with
-  | listFiles | listSessions | readFile _ | readSession _ _ | readKE1 _ | readKE2 _ | readKE3 _
-  | offlineCheck _ _ => exact hs
+  | listFiles | listPendingRegs | listSessions | readFile _ | readPendingReg _
+  | readSession _ _ | readKE1 _ | readKE2 _ | readKE3 _ | offlineCheck _ _ => exact hs
+  | deliverRegister uid =>
+    dsimp only [opaqueUCOnNet]
+    cases hreg : s.getPendingReg uid with
+    | none => exact hs
+    | some reg =>
+      dsimp only
+      cases reg.delivered with
+      | true => simp [hs]
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        have hs₁ := hP.setPending s uid { reg with delivered := true } hs
+        cases (s.setPendingReg uid { reg with delivered := true }).getFile uid with
+        | some _ => exact hs₁
+        | none =>
+          cases runRegistration cfg uid reg.password with
+          | none => exact hs₁
+          | some _ => exact hP.storeFile _ uid _ rfl hs₁
   | deliverKE1 sid ke1? =>
     dsimp only [opaqueUCOnNet]
     cases hrec : s.getSession 0 sid with
@@ -1210,6 +1351,7 @@ private theorem opaqueUC_uncompromised_closure (pwOf : APAKEUserId → List Bool
     split_ifs at hfile
     · exact Option.some.inj hfile ▸ hcomp.trans hnc
     · exact hu file hfile⟩
+  setPending _ _ _ h := h
   compromiseFile s u f hne := fun ⟨hnc, hu⟩ => ⟨hnc, fun file hfile => by
     simp only [OPAQUEUCState.toAPAKEState_setFile, APAKEState.getFile_setFile,
       hne.symm, ↓reduceIte] at hfile
@@ -1333,6 +1475,7 @@ private theorem opaqueUC_outcome_latched_closure (p : Fin 2) (sid : PAKESessionI
       (fun s : OPAQUEUCState q G Nonce Mask Key Tag =>
         ∃ rec, s.getSession p sid = some rec ∧ rec.outcome = some out) where
   storeFile _ _ _ _ h := h
+  setPending _ _ _ h := h
   compromiseFile _ _ _ _ h := h
   stealFile _ _ _ _ h := h
   updateSession s p' sid' r hcond := fun ⟨rec, hrec, hout⟩ => by
@@ -1425,6 +1568,7 @@ private theorem opaqueUC_deliverKE1_latched_closure (sid : PAKESessionId)
         ∃ rec, s.getSession 0 sid = some rec ∧
           (rec.outcome.isSome ∨ rec.ke2.isSome) ∧ rec.ke2 = targetKe2) where
   storeFile _ _ _ _ h := h
+  setPending _ _ _ h := h
   compromiseFile _ _ _ _ h := h
   stealFile _ _ _ _ h := h
   updateSession s p' sid' r hcond := fun ⟨rec, hrec, hlat, hke2⟩ => by

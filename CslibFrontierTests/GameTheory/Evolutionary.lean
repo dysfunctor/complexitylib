@@ -9,11 +9,7 @@ module
 
 import CslibFrontier.GameTheory.Evolutionary.Basic
 import CslibFrontier.GameTheory.Evolutionary.CournotImitation
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
+import CslibFrontier.GameTheory.Evolutionary.RoutingDynamics
 
 /-!
 # Evolutionarily stable strategies: model-boundary and cited exercise witnesses
@@ -29,6 +25,11 @@ Ordinary `module` client of `CslibFrontier.GameTheory.Evolutionary.Basic` exerci
   linear duopoly (`linDuopoly`, `n = 2`, `q^W = 3 ≠ 2 = q^CN`), relative-profit advantage,
   non-absorbing non-monomorphic dynamics, `mutCount = 1`, almost-sure absorption, and unique
   stochastic stability of `(3, 3)`.
+* Rate-normalized `NonatomicCongestionGame.IsApproxEquilibrium`
+  (`CslibFrontier.GameTheory.Evolutionary.RoutingDynamics`): non-unit traffic rates `r = 1 / 10`
+  (positive Wardrop witness at `ε = 1 / 20` and `ε = 0` boundary) and `r = 100` (negative
+  imbalanced-flow witness at `ε = 1 / 100`), plus zero-cost boundary witnesses (all-zero-latency
+  Wardrop failure at `ε = 1 / 2` and signed-latency zero-cost flow passing at `ε = 3 / 4`).
 -/
 
 set_option linter.privateModule false
@@ -299,5 +300,169 @@ example :
     norm_num at h0
 
 end CournotImitation
+
+/-! ### Rate-normalized approximate equilibria (`RoutingDynamics`) -/
+
+section RoutingDynamics
+
+/-- Single-commodity two-path routing game with constant unit latencies and rate `1 / 10`. -/
+private noncomputable def smallRateRouting : NonatomicCongestionGame Unit (Fin 2) (Fin 2) where
+  commodity _ := ()
+  resources p := {p}
+  rate _ := 1 / 10
+  latency _ _ := 1
+
+/-- Single-commodity two-path routing game with rate `100` and constant latencies `1` and `50`. -/
+private def largeRateRouting : NonatomicCongestionGame Unit (Fin 2) (Fin 2) where
+  commodity _ := ()
+  resources p := {p}
+  rate _ := 100
+  latency e _ := if e = 0 then 1 else 50
+
+/-- At `rate = 1 / 10`, the equal-split Wardrop flow `![1 / 20, 1 / 20]` satisfies
+`IsApproxEquilibrium (1 / 20)` via rate normalization, and fails `IsApproxEquilibrium 0` because
+Definition 29.11 uses a non-strict latency threshold. -/
+example :
+    smallRateRouting.IsWardrop ![1 / 20, 1 / 20] ∧
+      smallRateRouting.IsApproxEquilibrium (1 / 20) ![1 / 20, 1 / 20] ∧
+      ¬ smallRateRouting.IsApproxEquilibrium 0 ![1 / 20, 1 / 20] := by
+  have hfeas : smallRateRouting.IsFeasible ![1 / 20, 1 / 20] := by
+    refine ⟨fun p => by fin_cases p <;> norm_num, fun _ => ?_⟩
+    simp only [smallRateRouting, Finset.filter_true, Fin.sum_univ_two, cons_val_zero, cons_val_one]
+    norm_num
+  have hlat : ∀ p, smallRateRouting.pathLatency ![1 / 20, 1 / 20] p = 1 := fun p => by
+    simp only [NonatomicCongestionGame.pathLatency, smallRateRouting, Finset.sum_singleton]
+  have hward : smallRateRouting.IsWardrop ![1 / 20, 1 / 20] :=
+    ⟨hfeas, fun p q _ _ => by simp only [hlat, le_rfl]⟩
+  have hcost : smallRateRouting.cost ![1 / 20, 1 / 20] = 1 / 10 := by
+    simp only [NonatomicCongestionGame.cost, hlat, mul_one, Fin.sum_univ_two, cons_val_zero,
+      cons_val_one]
+    norm_num
+  have hrate : smallRateRouting.rate () = 1 / 10 := rfl
+  refine ⟨hward, hward.isApproxEquilibrium (by linarith) (by norm_num), ?_⟩
+  rintro ⟨-, hsum⟩
+  have hfilt : (Finset.univ.filter fun p : Fin 2 =>
+      (1 + (0 : ℝ)) * smallRateRouting.cost ![1 / 20, 1 / 20] ≤
+        smallRateRouting.rate () * smallRateRouting.pathLatency ![1 / 20, 1 / 20] p) =
+      Finset.univ := by
+    ext p
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, iff_true]
+    rw [hcost, hrate, hlat]
+    norm_num
+  rw [hfilt, Fin.sum_univ_two, hrate] at hsum
+  simp only [cons_val_zero, cons_val_one, cons_val_fin_one] at hsum
+  norm_num at hsum
+
+/-- At `rate = 100`, the imbalanced flow `![50, 50]` has average latency `25.5` while half the flow
+uses a path of latency `50 > (1 + 1 / 100) * 25.5`, so it is feasible yet fails
+`IsApproxEquilibrium (1 / 100)`. -/
+example :
+    largeRateRouting.IsFeasible ![50, 50] ∧
+      ¬ largeRateRouting.IsApproxEquilibrium (1 / 100) ![50, 50] := by
+  have hfeas : largeRateRouting.IsFeasible ![50, 50] := by
+    refine ⟨fun p => by fin_cases p <;> norm_num, fun _ => ?_⟩
+    simp only [largeRateRouting, Finset.filter_true, Fin.sum_univ_two, cons_val_zero, cons_val_one]
+    norm_num
+  refine ⟨hfeas, ?_⟩
+  rintro ⟨-, hsum⟩
+  have hlat0 : largeRateRouting.pathLatency ![50, 50] 0 = 1 := by
+    simp only [NonatomicCongestionGame.pathLatency, largeRateRouting, Finset.sum_singleton,
+      ↓reduceIte]
+  have hlat1 : largeRateRouting.pathLatency ![50, 50] 1 = 50 := by
+    simp only [NonatomicCongestionGame.pathLatency, largeRateRouting, Finset.sum_singleton,
+      Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, ↓reduceIte]
+  have hcost : largeRateRouting.cost ![50, 50] = 2550 := by
+    simp only [NonatomicCongestionGame.cost, Fin.sum_univ_two, hlat0, hlat1, cons_val_zero,
+      cons_val_one]
+    norm_num
+  have hrate : largeRateRouting.rate () = 100 := rfl
+  have hmem : (1 : Fin 2) ∈ Finset.univ.filter fun p : Fin 2 =>
+      (1 + (1 / 100 : ℝ)) * largeRateRouting.cost ![50, 50] ≤
+        largeRateRouting.rate () * largeRateRouting.pathLatency ![50, 50] p := by
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    rw [hcost, hrate, hlat1]
+    norm_num
+  have hle : (![50, 50] : Fin 2 → ℝ) 1 ≤
+      ∑ p with (1 + (1 / 100 : ℝ)) * largeRateRouting.cost ![50, 50] ≤
+        largeRateRouting.rate () * largeRateRouting.pathLatency ![50, 50] p,
+        (![50, 50] : Fin 2 → ℝ) p :=
+    Finset.single_le_sum (fun p _ => by fin_cases p <;> norm_num) hmem
+  have hval : (![50, 50] : Fin 2 → ℝ) 1 = 50 := rfl
+  have hbad := (hval ▸ hle).trans hsum
+  rw [hrate] at hbad
+  norm_num at hbad
+
+/-- Single-commodity single-path routing game with constant latency `0` and unit rate. -/
+private def zeroLatencyRouting : NonatomicCongestionGame Unit (Fin 1) (Fin 1) where
+  commodity _ := ()
+  resources p := {p}
+  rate _ := 1
+  latency _ _ := 0
+
+/-- An all-zero-latency Wardrop flow of positive rate has `cost = 0` and fails
+`IsApproxEquilibrium (1 / 2)`, showing `0 < G.cost x` is necessary in
+`IsWardrop.isApproxEquilibrium`. -/
+example :
+    zeroLatencyRouting.IsWardrop (fun _ => 1) ∧
+      zeroLatencyRouting.cost (fun _ => 1) = 0 ∧
+      ¬ zeroLatencyRouting.IsApproxEquilibrium (1 / 2) (fun _ => 1) := by
+  have hfeas : zeroLatencyRouting.IsFeasible (fun _ => 1) :=
+    ⟨fun _ => zero_le_one, fun _ => by simp [zeroLatencyRouting]⟩
+  refine ⟨⟨hfeas, fun _ _ _ _ => le_rfl⟩,
+    by simp [NonatomicCongestionGame.cost, NonatomicCongestionGame.pathLatency, zeroLatencyRouting],
+    ?_⟩
+  rintro ⟨-, hsum⟩
+  simp only [NonatomicCongestionGame.cost, NonatomicCongestionGame.pathLatency, zeroLatencyRouting,
+    Finset.sum_singleton, mul_zero, Finset.sum_const_zero, Finset.univ_unique, Fin.default_eq_zero,
+    Finset.filter_true_of_mem (fun _ _ => le_rfl), mul_one] at hsum
+  norm_num at hsum
+
+/-- Single-commodity two-path routing game with unit rate and signed constant latencies `-1` and
+`1`. -/
+private def signedZeroCostRouting : NonatomicCongestionGame Unit (Fin 2) (Fin 2) where
+  commodity _ := ()
+  resources p := {p}
+  rate _ := 1
+  latency e _ := if e = 0 then -1 else 1
+
+/-- With signed latencies `-1` and `1`, the non-Wardrop flow `![1 / 2, 1 / 2]` has `cost = 0`, yet
+only path `1` enters the filter, so it satisfies `IsApproxEquilibrium (3 / 4)`. -/
+example :
+    signedZeroCostRouting.cost ![1 / 2, 1 / 2] = 0 ∧
+      signedZeroCostRouting.IsApproxEquilibrium (3 / 4) ![1 / 2, 1 / 2] := by
+  have hfeas : signedZeroCostRouting.IsFeasible ![1 / 2, 1 / 2] := by
+    refine ⟨fun p => by fin_cases p <;> norm_num, fun _ => ?_⟩
+    simp only [signedZeroCostRouting, Finset.filter_true, Fin.sum_univ_two, cons_val_zero,
+      cons_val_one]
+    norm_num
+  have hlat0 : signedZeroCostRouting.pathLatency ![1 / 2, 1 / 2] 0 = -1 := by
+    simp only [NonatomicCongestionGame.pathLatency, signedZeroCostRouting, Finset.sum_singleton,
+      ↓reduceIte]
+  have hlat1 : signedZeroCostRouting.pathLatency ![1 / 2, 1 / 2] 1 = 1 := by
+    simp only [NonatomicCongestionGame.pathLatency, signedZeroCostRouting, Finset.sum_singleton,
+      Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, ↓reduceIte]
+  have hcost : signedZeroCostRouting.cost ![1 / 2, 1 / 2] = 0 := by
+    simp only [NonatomicCongestionGame.cost, Fin.sum_univ_two, hlat0, hlat1, cons_val_zero,
+      cons_val_one]
+    norm_num
+  have hrate : signedZeroCostRouting.rate () = 1 := rfl
+  refine ⟨hcost, hfeas, ?_⟩
+  have hfilt : (Finset.univ.filter fun p : Fin 2 =>
+      (1 + (3 / 4 : ℝ)) * signedZeroCostRouting.cost ![1 / 2, 1 / 2] ≤
+        signedZeroCostRouting.rate () * signedZeroCostRouting.pathLatency ![1 / 2, 1 / 2] p) =
+      {(1 : Fin 2)} := by
+    ext p
+    fin_cases p
+    · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, hcost, hrate,
+        Fin.zero_eta, hlat0]
+      norm_num
+    · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, hcost, hrate,
+        Fin.mk_one, hlat1]
+      norm_num
+  rw [hfilt, Finset.sum_singleton, hrate]
+  simp only [cons_val_one, cons_val_fin_one]
+  norm_num
+
+end RoutingDynamics
 
 end CslibFrontierTests.GameTheory.Evolutionary

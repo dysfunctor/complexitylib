@@ -31,6 +31,8 @@ computation that may fail as an `Option` and relating results up to `r` uses exa
 * `Option.Rel.bind`: binding related values to related continuations gives related values.
 * `Cslib.ForMathlib.Option.eq_of_exists_mem_ge_iff`: an optional value in a partial order is
   determined by the lower bounds it reaches.
+* `Cslib.ForMathlib.Option.list_mapM_eq_if_all_isSome`: `List.mapM` into `Option` succeeds iff
+  every entry is `isSome`, agreeing with `List.map` reading via `Option.getD`.
 -/
 
 public section
@@ -137,5 +139,21 @@ theorem eq_of_exists_mem_ge_iff {β : Type*} [PartialOrder β] {x y : Option β}
     apply congrArg some
     exact le_antisymm (by simpa using (h i).mp ⟨i, rfl, le_rfl⟩)
       (by simpa using (h j).mpr ⟨j, rfl, le_rfl⟩)
+
+/-- Mapping a list through an `Option`-valued function `f` returns `some` iff every entry returns
+`isSome`, in which case it agrees with `List.map` reading each entry via `Option.getD d`. -/
+theorem list_mapM_eq_if_all_isSome {α β : Type*} (d : β) (f : α → Option β) :
+    ∀ l : List α,
+      l.mapM f =
+        if l.all (fun a => (f a).isSome) then
+          some (l.map fun a => (f a).getD d)
+        else
+          none
+  | [] => rfl
+  | a :: as => by
+    rw [List.mapM_cons, list_mapM_eq_if_all_isSome d f as, List.all_cons, List.map_cons]
+    cases f a with
+    | none => rfl
+    | some _ => cases as.all (fun x => (f x).isSome) <;> rfl
 
 end Cslib.ForMathlib.Option

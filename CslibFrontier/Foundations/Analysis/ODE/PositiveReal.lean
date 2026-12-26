@@ -36,6 +36,11 @@ inequality `d/dt (xᵀ P x) ≤ 2 ⟪u, y⟫`
 With `P ⪰ 0`, integrating from `x(0) = 0` gives `∫₀ᵀ ⟪u, y⟫ ≥ 0`: the system is passive
 (`Cslib.ForMathlib.LTISystem.isPassive_of_positiveReal`). No stability hypothesis is needed.
 
+If the matrix is negative semidefinite with `A + α` in place of `A`, and the input never supplies
+power (`⟪u, y⟫ ≤ 0`, as for a nondecreasing resistive feedback), then `xᵀ P x` decays at the rate
+`2 α` along every solution on `[0, ∞)`
+(`Cslib.ForMathlib.LTISystem.dotProduct_mulVec_le_exp_of_positiveReal`).
+
 ## Frequency domain
 
 At `s = i ω` with `i ω I - A` invertible, adding the dissipation inequality at the real and
@@ -111,6 +116,8 @@ real `P`.
   `Cslib.ForMathlib.LTISystem.storage_rate_le_of_positiveReal`
 * `Cslib.ForMathlib.LTISystem.isPassive_of_positiveReal`: the positive-real lemma, soundness, time
   domain.
+* `Cslib.ForMathlib.LTISystem.dotProduct_mulVec_le_exp_of_positiveReal`: exponential decay of the
+  storage under feedback that never supplies power.
 * `Cslib.ForMathlib.LTISystem.re_star_dotProduct_transferFunction_mulVec_nonneg`,
   `Cslib.ForMathlib.LTISystem.posSemidef_transferFunction_add_conjTranspose_of_isUnit`,
   `Cslib.ForMathlib.LTISystem.posSemidef_transferFunction_add_conjTranspose`: soundness, frequency
@@ -186,6 +193,27 @@ theorem storage_rate_le_of_positiveReal (hM : (-positiveRealMatrix S P).PosSemid
   linarith
 
 /-! ### Time domain -/
+
+/-- **Decay under absorbing feedback.** Suppose the positive-real matrix of `S` with `A` replaced
+by `A + α` is negative semidefinite for the storage matrix `P`. Then along every solution of `S` on
+`[0, ∞)` whose input never supplies power, `⟪u, y⟫ ≤ 0` for `y = C x + D u`, the storage decays at
+the rate `2 α`: `x tᵀ P x t ≤ exp (-2 α t) * x 0ᵀ P x 0`. Nothing is assumed about how `u` depends
+on `x`, nor about the regularity of `u`. -/
+theorem dotProduct_mulVec_le_exp_of_positiveReal [DecidableEq n] {α : ℝ}
+    (hM : (-positiveRealMatrix { S with A := S.A + α • 1 } P).PosSemidef)
+    {u : ℝ → m → ℝ} {x : ℝ → n → ℝ} (hx : S.IsSolutionOn u x (Ici 0))
+    (hu : ∀ t ≥ 0, u t ⬝ᵥ (S.C *ᵥ x t + S.D *ᵥ u t) ≤ 0) {t : ℝ} (ht : 0 ≤ t) :
+    x t ⬝ᵥ P *ᵥ x t ≤ Real.exp (-(2 * α * t)) * (x 0 ⬝ᵥ P *ᵥ x 0) := by
+  have h := le_exp_mul_sub_mul_of_hasDerivWithinAt (K := -(2 * α))
+    (fun τ hτ => hasDerivWithinAt_dotProduct_mulVec_of_hasDerivWithinAt (P := P) (hx τ hτ))
+    (fun τ hτ => ?_) ht
+  · rwa [sub_zero, neg_mul] at h
+  · have h₁ := storage_rate_le_of_positiveReal hM (x τ) (u τ)
+    have h₂ := hu τ hτ
+    simp only [add_mulVec, smul_mulVec, one_mulVec, add_right_comm _ (α • x τ), add_dotProduct,
+      mulVec_add, mulVec_smul, dotProduct_add, smul_dotProduct, dotProduct_smul, smul_eq_mul]
+      at h₁ h₂ ⊢
+    linarith
 
 variable (S) in
 /-- A square system is **passive** if every solution on `[0, T]`, `T ≥ 0`, from the zero initial

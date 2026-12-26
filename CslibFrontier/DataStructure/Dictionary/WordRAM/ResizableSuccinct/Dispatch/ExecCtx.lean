@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
+public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega

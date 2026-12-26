@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.Balanced
 import CslibFrontier.Tactic.PolyTime
@@ -65,7 +64,7 @@ structure BucketInput where
   /-- Coordinate indices and corresponding observations, processed last to first. -/
   levels : List (ℕ × BucketRows)
 
-/-- Frame the words and label bits independently. -/
+/-- Each row contains a framed word followed by a single product bit. Frame each row. -/
 abbrev encBucketRows := encList (encProd encBits encBool)
 
 /-- The dimension, threshold parameter and split indices are unary. -/
@@ -74,7 +73,7 @@ enc_structure encBucketInput : BucketInput where
   levels : (encList (encProd encUnary encBucketRows))
 
 /-- Test whether the mean signed vote is at least `4/d`, using natural arithmetic. -/
-def keepBucket (d : ℕ) (rows : BucketRows) (w : List Bool) : Bool :=
+private def keepBucket (d : ℕ) (rows : BucketRows) (w : List Bool) : Bool :=
   decide (4 * rows.length + 2 * d *
     (rows.map fun r => r.2 ^^ listDot r.1 w).count true ≤ d * rows.length)
 
@@ -136,7 +135,7 @@ private theorem signVal_dot_indicatorList (x : BitString n) (S : Finset (Fin n))
   simp
 
 /-- The integer test on a mask implements the comparison with the real estimator exactly. -/
-theorem keepBucket_iff (hd : 0 < d) (hm : 0 < m) (f : BooleanFunction n)
+private theorem keepBucket_iff (hd : 0 < d) (hm : 0 < m) (f : BooleanFunction n)
     (ω : Fin m → KMTriple (Fin n)) (J S : Finset (Fin n)) :
     keepBucket d (bucketRows f ω J) (indicatorList S) = true ↔
       4 / (d : ℝ) ≤ bucketEstimate f ω J S := by
@@ -245,10 +244,11 @@ the Parseval size bound. -/
     (∀ S ∈ T, τ / 2 < |fourierCoeff (fun x => signVal (f x)) S|) ∧
     τ ^ 2 / 4 * #T ≤ 1
 
-/-- The integer parameter can be rounded up from `8/τ²` for `0 < τ ≤ 1`.
-The slack in the estimates absorbs rounding and preserves the strict lower cutoff. -/
+/-- An estimate within `1/d` of the true weight separates the two cutoffs
+when `5 ≤ τ²d ≤ 12`. For `d ≤ 3`, no singleton can survive an accurate
+estimate, so the upper bound is unnecessary. -/
 theorem isHeavyList_boundedBuckets (hm : 0 < m) (f : BooleanFunction n)
-    {τ : ℝ} (hτ : 0 < τ) (hlo : 8 ≤ τ ^ 2 * d) (hhi : τ ^ 2 * d ≤ 9)
+    {τ : ℝ} (hτ : 0 < τ) (hlo : 5 ≤ τ ^ 2 * d) (hhi : 3 < d → τ ^ 2 * d ≤ 12)
     (ω : Fin m → KMTriple (Fin n)) {l : List (Fin n)} (hl : l.toFinset = univ)
     (hω : ∀ J ∈ searchLevels l, ∀ S,
       |bucketEstimate f ω J S - bucketWeight (fun x => signVal (f x)) J S| < 1 / (d : ℝ)) :
@@ -264,10 +264,15 @@ theorem isHeavyList_boundedBuckets (hm : 0 < m) (f : BooleanFunction n)
     rw [hl] at hb ha
     rw [bucketWeight_univ] at ha
     dsimp only [F]
-    have hbnd : τ ^ 2 / 4 ≤ 4 / (d : ℝ) - 1 / d := by
-      field_simp
+    have hw : 3 / (d : ℝ) < fourierCoeff (fun x => signVal (f x)) S ^ 2 := by
+      rw [show 3 / (d : ℝ) = 4 / d - 1 / d by ring]
       linarith
-    linarith
+    have hlarge : 3 < (d : ℝ) := by
+      simpa using (div_lt_iff₀ (by positivity : 0 < (d : ℝ))).mp
+        (hw.trans_le (fourierCoeff_sq_signVal_le_one f S))
+    refine lt_of_le_of_lt ?_ hw
+    rw [div_le_div_iff₀ (by norm_num) (by positivity)]
+    linarith [hhi (by exact_mod_cast hlarge)]
   refine ⟨T, boundedBuckets_perm hd hm f ω l fun J hJ S =>
     (hω J hJ S).trans (by gcongr; norm_num), ?_, ?_, ?_⟩
   · intro S hS

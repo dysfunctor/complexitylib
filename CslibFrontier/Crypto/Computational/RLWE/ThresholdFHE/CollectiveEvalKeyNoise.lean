@@ -151,13 +151,6 @@ open MeasureTheory ProbabilityTheory
 open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Negacyclic Cslib.Probability
 open scoped NNReal ENNReal
 
-/-! ### Shared Private Helpers -/
-
-private theorem abs_one_coeffs_le {d : ℕ} (i : Fin d) :
-    |(1 : Negacyclic ℤ d).coeffs i| ≤ 1 := by
-  rw [Negacyclic.coeffs_one]
-  split_ifs <;> simp
-
 /-! ### 1. 1-Round Collective Automorphism Key Generation (`RTG`) -/
 
 /-- Probabilistic BGV odd Galois substitution decoding-error game with a 1-round collective
@@ -351,7 +344,7 @@ theorem succProbability_collectiveAutBgvDecodeErrorGame_shift_eq_one
       (toOuterMeasure_shift_le_zero vLaw _ hv_supp)
       fun s a_ksk e_ksk a_in v_in he hv_in => ?_).trans (by simp)
   obtain ⟨hph_s, hmod_s, hbd_s⟩ := BGV.phase_encrypt_add_shift (q := q) (∑ i, s i) a_in
-    (v_in - ((q / t : ℕ) : ℤ) • 1) 1 hv_in abs_one_coeffs_le m
+    (v_in - ((q / t : ℕ) : ℤ) • 1) 1 hv_in Negacyclic.abs_one_coeffs_le m
   have hOK := decrypt_collectiveAut_eq (t := t) (B_e := B_e) (B := t / 2 + t * B_v + q % t) b k hk
     hcop hq s a_ksk e_ksk he (BGV.encrypt t (∑ i, s i) a_in v_in m) _ (m - (q : ZMod t) • 1)
     (by simpa only [sub_add_cancel] using hph_s)
@@ -805,7 +798,7 @@ theorem succProbability_collectiveRkgBgvMulDecodeErrorGame_shift_eq_one
       (toOuterMeasure_shift_le_zero v₁Law _ hv₁_supp) (hzero v₂Law hv₂_supp)
       fun s rlk a₁ a₂ v₁ v₂ hrlk hv₁' hv₂' => ?_).trans (by simp)
   obtain ⟨hph_s, hmod_s, hbd_s⟩ := BGV.phase_encrypt_add_shift (q := q) (castPoly (∑ i, s i)) a₁
-    (v₁ - ((q / t : ℕ) : ℤ) • 1) 1 hv₁' abs_one_coeffs_le m₁
+    (v₁ - ((q / t : ℕ) : ℤ) • 1) 1 hv₁' Negacyclic.abs_one_coeffs_le m₁
   have hOK := decrypt_mulRelin_eq (t := t) (B₁ := t / 2 + t * B₁ + q % t) (B₂ := t / 2 + t * B₂) b
     hq s rlk hrlk (BGV.encrypt t (castPoly (∑ i, s i)) a₁ v₁ m₁)
     (BGV.encrypt t (castPoly (∑ i, s i)) a₂ v₂ m₂)

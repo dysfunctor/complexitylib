@@ -99,34 +99,80 @@ private theorem midEvalAdvRO_bad_monotone (isReal : Bool) (outLen : ℕ → ℕ)
     supp_cases hm
     simp only [hb, Bool.true_or]
 
+private theorem midRegisterFileStep_bad_monotone {α : Type} (isReal : Bool)
+    (saltLen outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserId) (pw : List Bool)
+    (ret : α) (s : MidState) (hb : s.bad = true) (a : α) (s' : MidState)
+    (hm : (a, s') ∈ (midRegisterFileStep isReal saltLen outLen κ C uid pw ret s).support) :
+    s'.bad = true := by
+  rw [midRegisterFileStep, PMF.mem_support_bind_iff] at hm
+  rcases hm with ⟨salt, _, hm⟩
+  dsimp only at hm
+  by_cases hc : (!isReal && decide (salt ∈ s.allROSalts) && decide ((0 : Fin 2) ∈ C)) = true
+  · simp only [hc, ↓reduceIte] at hm
+    supp_cases hm
+    rfl
+  · simp only [hc] at hm
+    cases hlk : s.roLookup { uid := uid, salt := salt, pw := pw } <;>
+      simp only [hlk] at hm <;> supp_cases hm <;> simp only [hb, Bool.true_or]
+
 private theorem midStepParty_bad_monotone (isReal : Bool) (saltLen outLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (inp : APAKEInput)
     (s : MidState) (hb : s.bad = true) (a : Option (APAKEOutput (List Bool))) (s' : MidState)
     (hm : (a, s') ∈ (midStepParty isReal saltLen outLen κ C i inp s).support) :
     s'.bad = true := by
   cases inp with
-  | storePwdFile _ _ =>
+  | storePwdFile uid pw =>
     dsimp only [midStepParty] at hm
     repeat' split at hm
-    all_goals
-      supp_cases hm <;>
-        first
-        | simp only [hb]
-        | rename_i hm
-          split at hm <;> supp_cases hm <;> simp only [hb, Bool.true_or]
-  | compromiseFile _ | serverSession _ _ | clientSession _ _ _ | poll _ =>
+    all_goals first
+      | exact midRegisterFileStep_bad_monotone isReal saltLen outLen κ C uid pw none s hb a s' hm
+      | (supp_cases hm; exact hb)
+  | register _ _ | compromiseFile _ | serverSession _ _ | clientSession _ _ _ | poll _ =>
     dsimp only [midStepParty] at hm
     repeat' split at hm
     all_goals
       supp_cases hm
       exact hb
 
-private theorem midStepOuterNet_bad_monotone (isReal : Bool) (outLen keyLen : ℕ → ℕ)
+private theorem midStepOuterNet_bad_monotone (isReal : Bool) (saltLen outLen keyLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ) (s : MidState) (hb : s.bad = true)
     (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) (s' : MidState)
-    (hm : (a, s') ∈ (midStepOuterNet isReal outLen keyLen κ C nq s).support) : s'.bad = true := by
-  cases nq <;> dsimp only [midStepOuterNet] at hm
-  all_goals
+    (hm : (a, s') ∈ (midStepOuterNet isReal saltLen outLen keyLen κ C nq s).support) :
+    s'.bad = true := by
+  cases nq with
+  | deliverRegister uid =>
+    dsimp only [midStepOuterNet] at hm
+    by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] at hm
+    · supp_cases hm
+      exact hb
+    cases hp : s.pendingRegs uid with
+    | none =>
+      simp only [hp] at hm
+      supp_cases hm
+      exact hb
+    | some reg =>
+      simp only [hp] at hm
+      cases hdel : reg.delivered with
+      | true =>
+        simp only [hdel, ↓reduceIte] at hm
+        supp_cases hm
+        exact hb
+      | false =>
+        simp only [hdel, Bool.false_eq_true, ↓reduceIte] at hm
+        cases hgf : s.files uid with
+        | some _ =>
+          simp only [hgf] at hm
+          supp_cases hm
+          exact hb
+        | none =>
+          simp only [hgf] at hm
+          exact midRegisterFileStep_bad_monotone isReal saltLen outLen κ C uid reg.password _
+            { s with pendingRegs :=
+              (Function.update s.pendingRegs uid (some { reg with delivered := true })) }
+            hb a s' hm
+  | readPwdFile _ | readServerSalt _ | deliverSalt _ _ | readServerConfirm _
+  | readClientConfirm _ | deliverServerConfirm _ _ | deliverClientConfirm _ _ =>
+    dsimp only [midStepOuterNet] at hm
     repeat' split at hm
     all_goals
       supp_cases hm
@@ -168,7 +214,7 @@ private theorem midStep_bad_monotone (isReal : Bool) (saltLen outLen keyLen kcLe
   · exact midStepParty_bad_monotone isReal saltLen outLen κ C i inp s hb x.1 x.2 hm
   · supp_cases hm [midStep]
     exact hb
-  · exact midStepOuterNet_bad_monotone isReal outLen keyLen κ C nq s hb x.1 x.2 hm
+  · exact midStepOuterNet_bad_monotone isReal saltLen outLen keyLen κ C nq s hb x.1 x.2 hm
   · exact midStepSub_bad_monotone isReal outLen keyLen kcLen κ C j sq s hb x.1 x.2 hm
 
 /-! ### 3. `MidInv` preservation for good transitions of `G₁` (`midStep false`) -/
@@ -378,58 +424,48 @@ private theorem midInv_addHonestRO {C : Finset (Fin 2)} {s : MidState}
         simpa [MidState.roLookup, show q' ≠ hq from fun h => by simp [h, hnone] at hlk] using hlk,
     by simp [MidState.roLookup, ha_none]⟩
 
-/-- `storePwdFile` `MidInv C` preservation for `midStepParty false`. -/
-private theorem midStepParty_storePwdFile_false_preserves_midInv (saltLen outLen : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (uid : APAKEUserId) (pw : List Bool)
-    (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
-    (a : Option (APAKEOutput (List Bool))) (s' : MidState)
-    (hm : (a, s') ∈ (midStepParty false saltLen outLen κ C i (.storePwdFile uid pw) s).support)
+/-- Shared `midRegisterFileStep false` `MidInv C` preservation on good-to-good transitions. -/
+private theorem midRegisterFileStep_false_preserves_midInv {α : Type} (saltLen outLen : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserId) (pw : List Bool) (ret : α)
+    (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false) (hgf : s.files uid = none)
+    (a : α) (s' : MidState)
+    (hm : (a, s') ∈ (midRegisterFileStep false saltLen outLen κ C uid pw ret s).support)
     (hgood' : s'.bad = false) : MidInv C s' := by
-  dsimp only [midStepParty] at hm
-  by_cases hi : i ∈ C
-  · supp_cases hm [hi]
-    exact hinv
-  simp only [hi, ↓reduceIte] at hm
-  cases hgf : s.files uid with
-  | some _ =>
-    supp_cases hm [hgf]
-    exact hinv
-  | none =>
-    simp only [hgf] at hm
-    supp_cases hm with ⟨salt, _, ⟨_, _, _, rfl, rfl⟩ | ⟨_, hm⟩⟩
-    · simp at hgood'
-    · by_cases hhit : decide (salt ∈ s.allROSalts) = true
-      · exfalso
-        split at hm
-        all_goals supp_cases hm
-        all_goals simp [hhit] at hgood'
-      · simp only [Bool.eq_false_iff.mpr hhit] at hm
-        have hfinal (s₁ : MidState) (hinv₁ : MidInv C s₁) (hb₁ : s₁.bad = false)
-            (hgf₁ : s₁.files uid = none) {rw : List Bool}
-            (hro₁ : s₁.roLookup { uid := uid, salt := salt, pw := pw } = some rw) :
-            MidInv C { s₁ with
-              files := update s₁.files uid (some (pw, { salt := salt, rw := rw }))
-              bad := false } :=
-          let ⟨h1, h2, h3, h4, h5, hg⟩ := hinv₁
-          let ⟨hndAll, hFileRO, hSvrFile, hClRO⟩ := hg hb₁
-          ⟨h1, h2, h3, h4, h5, fun _ => ⟨hndAll, fun u pw' sf hf => by
-              rcases eq_or_ne u uid with rfl | hu
-              · rcases Prod.mk.inj (Option.some.inj (by simpa using hf)) with ⟨rfl, rfl⟩
-                exact hro₁
-              · exact hFileRO u pw' sf (by simpa [hu] using hf),
-            fun sid sv hsv =>
-              let ⟨pw', sf', hf, hs', hrw'⟩ := hSvrFile sid sv hsv
-              ⟨pw', sf', by simp [show sv.uid ≠ uid from fun h => by simp [h, hgf₁] at hf, hf],
-                hs', hrw'⟩, hClRO⟩⟩
-        cases hlk : s.roLookup { uid := uid, salt := salt, pw := pw } with
-        | some rw =>
-          supp_cases hm [hlk]
-          simpa [hgood] using hfinal s hinv hgood hgf hlk
-        | none =>
-          supp_cases hm [hlk] with ⟨rw, _, _, rfl⟩
-          have hrw_nm : rw ∉ s.allROOutputs := by simpa [hgood] using hgood'
-          obtain ⟨hinv₁, hro₁⟩ := midInv_addHonestRO hinv hgood _ rw hlk hrw_nm
-          simpa [hgood, hrw_nm] using hfinal _ hinv₁ hgood hgf hro₁
+  dsimp only [midRegisterFileStep] at hm
+  supp_cases hm with ⟨salt, _, ⟨_, _, _, rfl, rfl⟩ | ⟨_, hm⟩⟩
+  · simp at hgood'
+  · by_cases hhit : decide (salt ∈ s.allROSalts) = true
+    · exfalso
+      split at hm
+      all_goals supp_cases hm
+      all_goals simp [hhit] at hgood'
+    · simp only [Bool.eq_false_iff.mpr hhit] at hm
+      have hfinal (s₁ : MidState) (hinv₁ : MidInv C s₁) (hb₁ : s₁.bad = false)
+          (hgf₁ : s₁.files uid = none) {rw : List Bool}
+          (hro₁ : s₁.roLookup { uid := uid, salt := salt, pw := pw } = some rw) :
+          MidInv C { s₁ with
+            files := update s₁.files uid (some (pw, { salt := salt, rw := rw }))
+            bad := false } :=
+        let ⟨h1, h2, h3, h4, h5, hg⟩ := hinv₁
+        let ⟨hndAll, hFileRO, hSvrFile, hClRO⟩ := hg hb₁
+        ⟨h1, h2, h3, h4, h5, fun _ => ⟨hndAll, fun u pw' sf hf => by
+            rcases eq_or_ne u uid with rfl | hu
+            · rcases Prod.mk.inj (Option.some.inj (by simpa using hf)) with ⟨rfl, rfl⟩
+              exact hro₁
+            · exact hFileRO u pw' sf (by simpa [hu] using hf),
+          fun sid sv hsv =>
+            let ⟨pw', sf', hf, hs', hrw'⟩ := hSvrFile sid sv hsv
+            ⟨pw', sf', by simp [show sv.uid ≠ uid from fun h => by simp [h, hgf₁] at hf, hf],
+              hs', hrw'⟩, hClRO⟩⟩
+      cases hlk : s.roLookup { uid := uid, salt := salt, pw := pw } with
+      | some rw =>
+        supp_cases hm [hlk]
+        simpa [hgood] using hfinal s hinv hgood hgf hlk
+      | none =>
+        supp_cases hm [hlk] with ⟨rw, _, _, rfl⟩
+        have hrw_nm : rw ∉ s.allROOutputs := by simpa [hgood] using hgood'
+        obtain ⟨hinv₁, hro₁⟩ := midInv_addHonestRO hinv hgood _ rw hlk hrw_nm
+        simpa [hgood, hrw_nm] using hfinal _ hinv₁ hgood hgf hro₁
 
 /-- Party-port `MidInv C` preservation for `midStepParty false`. -/
 private theorem midStepParty_false_preserves_midInv (saltLen outLen : ℕ → ℕ)
@@ -440,9 +476,14 @@ private theorem midStepParty_false_preserves_midInv (saltLen outLen : ℕ → �
     (hgood' : s'.bad = false) : MidInv C s' := by
   cases x with
   | storePwdFile uid pw =>
-    exact midStepParty_storePwdFile_false_preserves_midInv saltLen outLen κ C i uid pw s
-      hinv hgood a s' hm hgood'
-  | compromiseFile _ | poll _ =>
+    dsimp only [midStepParty] at hm
+    repeat' split at hm
+    all_goals first
+      | exact midRegisterFileStep_false_preserves_midInv saltLen outLen κ C uid pw none s hinv
+          hgood ‹_› a s' hm hgood'
+      | (supp_cases hm
+         exact hinv)
+  | register _ _ | compromiseFile _ | poll _ =>
     dsimp only [midStepParty] at hm
     repeat' split at hm
     all_goals
@@ -468,11 +509,12 @@ private theorem midStepParty_false_preserves_midInv (saltLen outLen : ℕ → �
           (fun _ => ⟨rfl, rfl⟩) (fun _ _ h => by cases h)
 
 /-- `deliverSalt` `MidInv C` preservation for `midStepOuterNet false`. -/
-private theorem midStepOuterNet_deliverSalt_false_preserves_midInv (outLen keyLen : ℕ → ℕ)
+private theorem midStepOuterNet_deliverSalt_false_preserves_midInv (saltLen outLen keyLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (salt : List Bool)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
     (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) (s' : MidState)
-    (hm : (a, s') ∈ (midStepOuterNet false outLen keyLen κ C (.deliverSalt sid salt) s).support)
+    (hm : (a, s') ∈ (midStepOuterNet false saltLen outLen keyLen κ C
+      (.deliverSalt sid salt) s).support)
     (hgood' : s'.bad = false) : MidInv C s' := by
   dsimp only [midStepOuterNet] at hm
   by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] at hm
@@ -511,16 +553,47 @@ private theorem midStepOuterNet_deliverSalt_false_preserves_midInv (outLen keyLe
         simpa [hgood, hrw_nm] using hfinal _ hinv₁ hgood hro₁ _
 
 /-- Outer-network `MidInv C` preservation for `midStepOuterNet false`. -/
-private theorem midStepOuterNet_false_preserves_midInv (outLen keyLen : ℕ → ℕ)
+private theorem midStepOuterNet_false_preserves_midInv (saltLen outLen keyLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
     (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) (s' : MidState)
-    (hm : (a, s') ∈ (midStepOuterNet false outLen keyLen κ C nq s).support)
+    (hm : (a, s') ∈ (midStepOuterNet false saltLen outLen keyLen κ C nq s).support)
     (hgood' : s'.bad = false) : MidInv C s' := by
   cases nq with
+  | deliverRegister uid =>
+    dsimp only [midStepOuterNet] at hm
+    by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] at hm
+    · supp_cases hm
+      exact hinv
+    cases hp : s.pendingRegs uid with
+    | none =>
+      simp only [hp] at hm
+      supp_cases hm
+      exact hinv
+    | some reg =>
+      simp only [hp] at hm
+      cases hdel : reg.delivered with
+      | true =>
+        simp only [hdel, ↓reduceIte] at hm
+        supp_cases hm
+        exact hinv
+      | false =>
+        simp only [hdel, Bool.false_eq_true, ↓reduceIte] at hm
+        cases hgf : s.files uid with
+        | some _ =>
+          simp only [hgf] at hm
+          supp_cases hm
+          exact { hinv with }
+        | none =>
+          simp only [hgf] at hm
+          let s₁ : MidState := { s with pendingRegs :=
+            (Function.update s.pendingRegs uid (some { reg with delivered := true })) }
+          have hinv₁ : MidInv C s₁ := { hinv with }
+          exact midRegisterFileStep_false_preserves_midInv saltLen outLen κ C uid reg.password _
+            s₁ hinv₁ hgood hgf a s' hm hgood'
   | deliverSalt sid salt =>
-    exact midStepOuterNet_deliverSalt_false_preserves_midInv outLen keyLen κ C sid salt s hinv
-      hgood a s' hm hgood'
+    exact midStepOuterNet_deliverSalt_false_preserves_midInv saltLen outLen keyLen κ C sid salt s
+      hinv hgood a s' hm hgood'
   | deliverServerConfirm _ _ | deliverClientConfirm _ _
   | readPwdFile _ | readServerSalt _ | readServerConfirm _ | readClientConfirm _ =>
     dsimp only [midStepOuterNet] at hm
@@ -572,7 +645,8 @@ private theorem midStep_false_preserves_midInv (saltLen outLen keyLen kcLen : �
   · exact midStepParty_false_preserves_midInv saltLen outLen κ C i x s hinv hgood a s' hm hgood'
   · supp_cases hm [midStep]
     exact hinv
-  · exact midStepOuterNet_false_preserves_midInv outLen keyLen κ C nq s hinv hgood a s' hm hgood'
+  · exact midStepOuterNet_false_preserves_midInv saltLen outLen keyLen κ C nq s hinv hgood a s' hm
+      hgood'
   · exact midStepSub_false_preserves_midInv outLen keyLen kcLen κ C j sq s hinv hgood a s' hm
       hgood'
 
@@ -597,6 +671,30 @@ private theorem pmf_pure_confirm_agree_good {α : Type} {a b : α} {s' : MidStat
   · have hne : decide (realAcc ≠ idealAcc) = true := decide_eq_true hacc
     rw [hne, pmf_pure_bad_apply_eq_zero hgood' (hbad _), pmf_pure_bad_apply_eq_zero hgood' (hbad _)]
 
+/-- Shared `midRegisterFileStep` pointwise agreement between `isReal = false` and `isReal = true`
+on good-to-good transitions. -/
+private theorem midRegisterFileStep_agree_good {α : Type} (saltLen outLen : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserId) (pw : List Bool) (ret : α)
+    (s : MidState) (a : α) (s' : MidState) (hgood' : s'.bad = false) :
+    midRegisterFileStep false saltLen outLen κ C uid pw ret s (a, s') =
+      midRegisterFileStep true saltLen outLen κ C uid pw ret s (a, s') := by
+  dsimp only [midRegisterFileStep]
+  simp only [PMF.bind_apply]
+  refine tsum_congr fun salt => congrArg (_ * ·) ?_
+  by_cases hhit : decide (salt ∈ s.allROSalts) = true
+  · simp only [hhit, Bool.not_false, Bool.true_and, Bool.not_true, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte]
+    by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, decide_true, decide_false,
+      Bool.false_eq_true, ↓reduceIte]
+    have hzero (μ : PMF (α × MidState)) (h : ∀ y ∈ μ.support, y.2.bad = true) : μ (a, s') = 0 :=
+      (PMF.apply_eq_zero_iff ..).mpr fun hm => absurd (h (a, s') hm) (by simp [hgood'])
+    rw [hzero _ fun _ hm => by
+          supp_cases hm
+          rfl,
+      hzero _ fun _ hm => by split at hm <;> supp_cases hm <;> simp]
+  · simp only [Bool.eq_false_iff.mpr hhit, Bool.and_false, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte]
+
 /-- Party-port pointwise agreement between `midStepParty false` and `midStepParty true` on
 good-to-good transitions. -/
 private theorem midStepParty_agree_good (saltLen outLen : ℕ → ℕ)
@@ -609,37 +707,37 @@ private theorem midStepParty_agree_good (saltLen outLen : ℕ → ℕ)
   | storePwdFile uid pw =>
     dsimp only [midStepParty]
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    cases hgf : s.files uid with
+    by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte]
+    cases s.files uid with
     | some _ => rfl
-    | none =>
-      simp only [PMF.bind_apply]
-      refine tsum_congr fun salt => congrArg (_ * ·) ?_
-      by_cases hhit : decide (salt ∈ s.allROSalts) = true
-      · simp only [hhit, Bool.not_false, Bool.true_and, Bool.not_true, Bool.false_and,
-          Bool.false_eq_true, ↓reduceIte]
-        by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, decide_true, decide_false,
-          Bool.false_eq_true, ↓reduceIte]
-        have hzero (μ : PMF (Option (APAKEOutput (List Bool)) × MidState))
-            (h : ∀ y ∈ μ.support, y.2.bad = true) : μ (a, s') = 0 :=
-          (PMF.apply_eq_zero_iff ..).mpr fun hm => absurd (h (a, s') hm) (by simp [hgood'])
-        rw [hzero _ fun _ hm => by
-              supp_cases hm
-              rfl,
-          hzero _ fun _ hm => by split at hm <;> supp_cases hm <;> simp]
-      · simp only [Bool.eq_false_iff.mpr hhit, Bool.and_false, Bool.false_and, Bool.false_eq_true,
-          ↓reduceIte]
-  | compromiseFile _ | serverSession _ _ | clientSession _ _ _ | poll _ => rfl
+    | none => exact midRegisterFileStep_agree_good saltLen outLen κ C uid pw none s a s' hgood'
+  | register _ _ | compromiseFile _ | serverSession _ _ | clientSession _ _ _ | poll _ => rfl
 
 /-- Outer-network pointwise agreement between `midStepOuterNet false` and `midStepOuterNet true`
 on good-to-good transitions. -/
-private theorem midStepOuterNet_agree_good (outLen keyLen : ℕ → ℕ)
+private theorem midStepOuterNet_agree_good (saltLen outLen keyLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ)
     (s : MidState) (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR)
     (s' : MidState) (hgood' : s'.bad = false) :
-    midStepOuterNet false outLen keyLen κ C nq s (a, s') =
-      midStepOuterNet true outLen keyLen κ C nq s (a, s') := by
+    midStepOuterNet false saltLen outLen keyLen κ C nq s (a, s') =
+      midStepOuterNet true saltLen outLen keyLen κ C nq s (a, s') := by
   let ack : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR := .inr (.inl (.ack true))
   cases nq with
+  | deliverRegister uid =>
+    dsimp only [midStepOuterNet]
+    by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+    cases s.pendingRegs uid with
+    | none => rfl
+    | some reg =>
+      dsimp only
+      cases reg.delivered with
+      | true => rfl
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        cases s.files uid with
+        | some _ => rfl
+        | none =>
+          exact midRegisterFileStep_agree_good saltLen outLen κ C uid reg.password ack _ a s' hgood'
   | readPwdFile _ | readServerSalt _ | deliverSalt _ _
   | readServerConfirm _ | readClientConfirm _ => rfl
   | deliverServerConfirm sid tagS =>
@@ -937,7 +1035,7 @@ private theorem g1_g0_agree_good (saltLen outLen keyLen kcLen : ℕ → ℕ)
   rcases q with ⟨i, x⟩ | ⟨⟨_, _⟩ | ⟨nq | ⟨j, sq⟩⟩⟩
   · exact midStepParty_agree_good saltLen outLen κ C i x s a s' hgood'
   · rfl
-  · exact midStepOuterNet_agree_good outLen keyLen κ C nq s a s' hgood'
+  · exact midStepOuterNet_agree_good saltLen outLen keyLen κ C nq s a s' hgood'
   · exact midStepSub_agree_good outLen keyLen kcLen κ C j sq s hinv hgood a s' hgood'
 
 /-- `CloseTo` distance between `G₀` (`midStep true`) and `G₁` (`midStep false`), bounded by the

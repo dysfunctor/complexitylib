@@ -30,9 +30,13 @@ closure for `absorbDynHybrid`.
   `SSP.dynSessionSpec SID E`.
 * `Cslib.Crypto.Protocols.UC.DynHybridProtocol.IsPPT`: strict-PPT predicate for dynamic-SID
   hybrid protocols.
+* `Cslib.Crypto.Protocols.UC.PPTCertificate.dynHybridWrap`: lift a `PPTCertificate` through
+  `dynHybridWrap` onto `WordInterface.dynSession` and `WordPort.dynNet`.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.dynHybridWrap`: reply-bound preservation for
+  `dynHybridWrap`.
 * `Cslib.Crypto.Protocols.UC.DynHybridProtocol.IsPPT.absorbDynHybrid`: absorbing a reply-bounded
   strict-PPT dynamic-SID hybrid protocol into a strict-PPT environment yields a strict-PPT
   `SSP.Distinguisher` over `WordInterface.dynSession`.
@@ -179,18 +183,21 @@ private theorem support_lowerWith_liftDynParty {SID : Type} {encSID : SID ↪ Li
   adapt_liftDynPartyPortMap dSID subParty subNet prog ▸
     (liftDynPartyPortMap dSID subParty subNet).support_lowerWith_adapt (fun _ _ => rfl) limit prog
 
-private theorem dynHybridWrap_isPPT
+/-- Library construction (no cited definition): lift a `PPTCertificate` for a dynamic-SID hybrid
+protocol through `dynHybridWrap` onto `WordInterface.dynSession` and `WordPort.dynNet`, preserving
+its state codec and adding `cert.growth p w.tail` for tag-stripped outer network requests. -/
+noncomputable def PPTCertificate.dynHybridWrap
     {SID : Type} {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
     {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
     {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
     {subParty : WordPort (Fin n × SubIn) (Option SubOut)} (subNet : WordPort NQ NR)
-    (hρ : ρ.IsPPT dSID party net subParty) :
-    Machine.IsPPTFamily (fun κ C => dynHybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
+    (cert : PPTCertificate ρ (WordInterface.net (WordPort.dynParty dSID subParty))
+      (WordInterface.protocol party net)) :
+    PPTCertificate (fun κ C => UC.dynHybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
       (WordInterface.dynSession dSID (WordInterface.protocol subParty subNet))
       (WordInterface.protocol party (WordPort.dynNet dSID net subNet)) :=
-  let ⟨cert⟩ := hρ
-  ⟨cert.hybridWrapWithEquiv
+  cert.hybridWrapWithEquiv
     (nq := WordPort.ofDecoder (Decoder.pair dSID subNet.queryDecoder) subNet.replyDecoder)
     (WordPort.dynNet dSID net subNet) liftDynParty DynNetQ.split
     (fun p => ProbOracleComp.query
@@ -200,9 +207,23 @@ private theorem dynHybridWrap_isPPT
         Decoder.mapEquiv, Decoder.map, Decoder.sum, Equiv.coe_fn_symm_mk]
       cases w.headD false <;> rfl)
     (fun _ => rfl) (liftDynPartyPortMap dSID subParty subNet) (fun _ _ => rfl)
-    (fun prog => adapt_liftDynPartyPortMap dSID subParty subNet prog) (.inr ()) (fun _ _ => rfl)⟩
+    (fun prog => adapt_liftDynPartyPortMap dSID subParty subNet prog) (.inr ()) (fun _ _ => rfl)
 
-private theorem dynHybridWrap_isReplyBounded
+/-- Explicit additive state-growth equation for `PPTCertificate.dynHybridWrap`. -/
+@[simp] theorem PPTCertificate.dynHybridWrap_growth
+    {SID : Type} {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
+    {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+    {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
+    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
+    {subParty : WordPort (Fin n × SubIn) (Option SubOut)} (subNet : WordPort NQ NR)
+    (cert : PPTCertificate ρ (WordInterface.net (WordPort.dynParty dSID subParty))
+      (WordInterface.protocol party net)) (p : PPTParam n) (w : List Bool) :
+    (cert.dynHybridWrap dSID subNet).growth p w = cert.growth p w + cert.growth p w.tail := by
+  dsimp only [PPTCertificate.dynHybridWrap, PPTCertificate.hybridWrapWithEquiv]
+
+/-- Library infrastructure (no cited result): `dynHybridWrap` preserves `Machine.IsReplyBounded`
+over `WordInterface.dynSession` and `WordPort.dynNet`. -/
+theorem Machine.IsReplyBounded.dynHybridWrap
     {SID : Type} {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
     {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
@@ -210,7 +231,7 @@ private theorem dynHybridWrap_isReplyBounded
     {subParty : WordPort (Fin n × SubIn) (Option SubOut)} (subNet : WordPort NQ NR)
     (hρR : Machine.IsReplyBounded ρ (WordInterface.net (WordPort.dynParty dSID subParty))
       (WordInterface.protocol party net)) :
-    Machine.IsReplyBounded (fun κ C => dynHybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
+    Machine.IsReplyBounded (fun κ C => UC.dynHybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
       (WordInterface.dynSession dSID (WordInterface.protocol subParty subNet))
       (WordInterface.protocol party (WordPort.dynNet dSID net subNet)) :=
   hρR.hybridWrapWithEquiv
@@ -244,9 +265,10 @@ theorem DynHybridProtocol.IsPPT.absorbDynHybrid
       (WordInterface.protocol party net)) :
     SSP.Distinguisher.IsPPT (absorbDynHybrid C ρ Z)
       (WordInterface.dynSession dSID (WordInterface.exec subParty (WordPort.sum subParty nq))) :=
+  let ⟨cert⟩ := hρ
   Machine.isOraclePPTOn_lowerWith_link hZ
-    ((dynHybridWrap_isPPT dSID (WordPort.sum subParty nq) hρ).routeCorrupt hparty)
-    (dynHybridWrap_isReplyBounded dSID (WordPort.sum subParty nq) hρR).routeCorrupt C
+    (Machine.IsPPTFamily.routeCorrupt hparty ⟨cert.dynHybridWrap dSID (WordPort.sum subParty nq)⟩)
+    (hρR.dynHybridWrap dSID (WordPort.sum subParty nq)).routeCorrupt C
 
 end Wrap
 

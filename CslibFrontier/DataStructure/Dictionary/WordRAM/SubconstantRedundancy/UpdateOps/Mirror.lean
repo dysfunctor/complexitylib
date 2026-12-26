@@ -233,7 +233,7 @@ theorem sub3_node_bounds (P : TreeSchedule) {ℓ : ℕ}
   have hrel := sub3RelOff_add_node_le_total P (leafSubBitsOf P) h3 hℓ
     (Nat.mod_lt u.val (Nat.two_pow_pos cb))
   have hsl := sub3_slice_end_le P (h3.trans hℓ) ⟨u.val / 2 ^ cb, hdiv⟩
-  dsimp only [off, sub3NodeOff, cb] at hrel hsl ⊢
+  dsimp only [off, sub3NodeOff, sub3RelNodeOff, cb] at hrel hsl ⊢
   omega
 
 private theorem sub3_inner_geom (P : TreeSchedule) {ℓ : ℕ}
@@ -273,10 +273,9 @@ private theorem sub3_node_in_and_disj (P : TreeSchedule) {ℓ j v_rel off wd : �
     Sub3NodeInDisj P ℓ u.val j off wd := by
   have hj_rel := sub3RelOff_add_node_le_total P (leafSubBitsOf P) h3j hjd hv
   have hsl := sub3_slice_end_le P (h3j.trans hjd) u₃
-  have hlo0 : sub3BaseOffOf P ≤ off :=
-    ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))).trans hlo
+  have hlo0 : sub3BaseOffOf P ≤ off := (Nat.le_add_right _ _).trans hlo
   have hhi0 : off + wd ≤ leafSub2BaseOffOf P := by
-    dsimp only [sub3NodeOff] at hhi
+    dsimp only [sub3NodeOff, sub3RelNodeOff] at hhi
     omega
   refine ⟨(Nat.le_add_left _ _).trans hj_rel, hlo0, hhi0, fun h3ℓ => ?_⟩
   let cb := cumBranchFrom P 3 ℓ
@@ -300,6 +299,7 @@ private theorem sub3_node_in_and_disj (P : TreeSchedule) {ℓ j v_rel off wd : �
         dsimp only [sub3RelOff]
         stride_omega
       rw [hu3] at hlo hhi
+      rw [sub3NodeOff_eq] at hlo hhi hdst_lo hdst_end
       exact (level_slot_disj (baseOf := fun m => b + sub3RelOff P (leafSubBitsOf P) m)
         (strideOf := sub3NodeBits P (leafSubBitsOf P)) (j := j) (ℓ := ℓ)
         (v := v_rel) (u := u.val % 2 ^ cb)
@@ -307,7 +307,7 @@ private theorem sub3_node_in_and_disj (P : TreeSchedule) {ℓ j v_rel off wd : �
         (fun hj hv' => hje ⟨hj, hv'⟩) hlo hhi).imp
         (fun h1 => h1.trans hdst_lo) (fun h2 => hdst_end.le.trans h2)
   · have hu_rel := sub3RelOff_add_node_le_total P (leafSubBitsOf P) h3ℓ hlt.le hu_mod
-    dsimp only [sub3NodeOff, cb] at hlo hhi hdst_lo hdst_end hj_rel hu_rel hu3
+    dsimp only [sub3NodeOff, sub3RelNodeOff, cb] at hlo hhi hdst_lo hdst_end hj_rel hu_rel hu3
     rcases lt_or_gt_of_ne hu3 with hlt3 | hgt3
     · exact Or.inl (by stride_omega)
     · exact Or.inr (by stride_omega)
@@ -328,8 +328,8 @@ private theorem mirrorDstOf_canonical {U V n R p_min q_min p_max q_max w base �
   have h1 : 1 ≤ ℓ := by omega
   dsimp only [mirrorDstOf, nodeSubEnvOf, TreeLayout.leafStageEnv, canonicalTreeLayout,
     mkCanonicalDfsEnv, mkCanonicalLevelDesc, canonicalLayoutOffsets, sub3InnerMetaOff,
-    sub3NodeOff, sub3NodeBits, cumBranchFrom]
-  simp only [ite_eq_left h1, ite_eq_left h3, ite_eq_left hlt]
+    sub3NodeOff, sub3RelNodeOff, sub3NodeBits, cumBranchFrom]
+  simp only [ite_eq_left h1, ite_eq_left h3, ite_eq_left hlt, Nat.add_assoc]
 
 private theorem mirrorSub3_exec_ge3 {w totalBits : ℕ} {a : MirrorSub3Args}
     {dℓ : LevelDesc} {s : Memory.State}
@@ -508,7 +508,7 @@ private theorem sub3Matches_updateInner {U V n R p_min q_min p_max q_max w base 
       (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
       ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
     {st : (canonicalSchedule h).TreeState} {mem₀ mem₁ mem₂ : ℕ → ℕ}
-    (hU : U ≤ 2 ^ w) (hrep0 : TreeMemRep h w base scheme st padCard mem₀)
+    (hrep0 : TreeMemRep h w base scheme st padCard mem₀)
     (h2 : 2 ≤ ℓ) (hlt : ℓ < (canonicalSchedule h).depth)
     (u : Fin ((canonicalSchedule h).numNodes ℓ)) (nd' : (canonicalSchedule h).InnerNode ℓ)
     (hseeds : (st.updateInner ℓ h2 hlt u nd').seeds = st.seeds)
@@ -538,14 +538,15 @@ private theorem sub3Matches_updateInner {U V n R p_min q_min p_max q_max w base 
         (sub3TotalBits (canonicalSchedule h) (leafSubBitsOf (canonicalSchedule h))) w mem₂) := by
   let P := canonicalSchedule h
   let bOff := sub3BaseOffOf P + u₃.val * sub3TotalBits P (leafSubBitsOf P)
-  have hlen := (canonical_sub3_width_bounds h hU h3).1
+  obtain ⟨hlen, _, hsub0⟩ := hrep0.sub3Matches h3 u₃
   refine sub3SubtreeMatches_of_slice (P := canonicalSchedule h) (leafSubBits := leafSubBitsOf P)
     (baseOff := bOff) hlen fun j h3j hjd v_rel hv_rel => ?_
   intro u_j nOff
-  obtain ⟨hs0, hm0⟩ := (hrep0.sub3Matches h3 u₃).2 bOff mem₀ rfl j h3j hjd v_rel hv_rel
+  obtain ⟨hs0, hm0⟩ := hsub0 bOff mem₀ rfl j h3j hjd v_rel hv_rel
   have hread {o wd} hlo hhi hs :=
     let g := sub3_node_in_and_disj P hlt u u₃ h3j hjd hv_rel (off := o) (wd := wd) hlo hhi hs
     And.intro g.bits_le (hsub_r o wd g.lo g.hi g.disj)
+  rw [sub3NodeOff_eq] at hread
   have hns : P.nodeHashSeedBits j ≤ sub3NodeBits P (leafSubBitsOf P) j := Nat.le_add_right _ _
   have g0 := hread (o := nOff) le_rfl (Nat.add_le_add_left hns nOff) fun _ _ _ => le_rfl
   refine ⟨(congrArg (fun g => g.seed j hjd u_j) hseeds).trans (hs0.trans (by
@@ -566,7 +567,8 @@ private theorem sub3Matches_updateInner {U V n R p_min q_min p_max q_max w base 
       exact hmeta_self.congr (e₀ := nodeInnerTableEnv h w sb j u.val) (e₁ := ⟨w, sb,
         nOff + P.nodeHashSeedBits j, 0, P.tableCap j, P.idBits j, 0, 0⟩) le_rfl rfl rfl
         ((congrArg (fun o => readBitsAt sb (o + P.nodeHashSeedBits j) (nodeInnerMetaBits P j) w
-          mem₂) (congrArg₂ (sub3NodeOff P · j ·) hq.symm hr.symm)).trans (hcopied h3j))
+          mem₂) ((sub3NodeOff_eq P u₃.val j v_rel).symm.trans
+            (congrArg₂ (sub3NodeOff P · j ·) hq.symm hr.symm))).trans (hcopied h3j))
     · have hne := not_exists.mp hsame
       rw [st.inner_updateInner_of_ne h2 hlt u nd' (by omega) hj_lt u_j hne]
       exact hm0.congr le_rfl rfl rfl (hread (Nat.le_add_right _ _) (htail (ite_eq_left hj_lt).symm)
@@ -664,7 +666,7 @@ theorem mirrorSub3InnerMeta_canonical_spec
     (hclmul1.congr (Nat.zero_lt_of_lt hrdy.h2bTri_lt) fun a _ ha2 =>
       hmod.2 a (ha2.trans_le hrdy.hfr_cl) fun hs => Nat.not_le.mpr ha2 hs.1)
     (fun _ _ _ => h0 (by omega) (by omega) (by omega))
-    (sub3Matches_updateInner hU hrep0 h2 hlt u nd' hseeds hinner_self.metaRep hp.copied
+    (sub3Matches_updateInner hrep0 h2 hlt u nd' hseeds hinner_self.metaRep hp.copied
       fun _ _ _ _ hd => (hd2 hd).trans (hframe1 _ _ (by omega) (by omega)))
     hrt.1 (fun j h2j hltj v => ?_) (waitRep_congr_all hrep0 (fun j h2j hj v => ?_)
       fun _ _ _ _ => h0 (by omega) (by omega) (by omega)) (fun v => ?_),

@@ -98,8 +98,8 @@ private theorem applyCorruptInputs_wireVote_eq (κ : ℕ) (C : Finset (Fin n)) (
     intro hnd s hw hib hnone
     obtain ⟨hjr, hnd'⟩ := List.nodup_cons.mp hnd
     cases s with
-    | mk cap wires inVal cmd ov opd ab =>
-      let s0 : AuthGMWState n := ⟨cap, wires, inVal, cmd, ov, opd, ab⟩
+    | mk cap wires inVal cmd ov opd ab cab =>
+      let s0 : AuthGMWState n := ⟨cap, wires, inVal, cmd, ov, opd, ab, cab⟩
       let s1 := wireVoteIdeal κ h₀ mh hm w op (fun k => k = j ∧ k ∈ C) s0
       have hs1 : (if j ∈ C then (s0.onInput j (corruptWireVote κ h₀ j mh hm w op)).2 else s0) =
           s1 := by
@@ -609,7 +609,7 @@ private example (cap : ℕ → ℕ) (κ w : ℕ) (op2 : AuthGMWWireOp 2) (op1 : 
     let C : Finset (Fin 2) := {1}
     let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
     StepOK cap κ C hH (.inr (.inr (.outer (.finalizeWire w op2))))
-      (initState 2 κ (cap κ) C) { cap := cap κ } ∧
+      (initState 2 κ (cap κ) C) { cap := cap κ, canAbort := true } ∧
     StepOK cap κ (∅ : Finset (Fin 1)) ⟨0, by decide⟩ (.inr (.inr (.outer (.finalizeWire w op1))))
       (initState 1 κ (cap κ) ∅) { cap := cap κ } :=
   ⟨step_finalizeWire (Inv.init κ (cap κ) ({1} : Finset (Fin 2)) ⟨0, by decide⟩) w op2,

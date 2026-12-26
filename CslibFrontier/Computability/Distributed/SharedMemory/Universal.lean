@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Finset.Card
 
 /-!
 # Finite-batch log-append universal construction over single-use consensus cells
@@ -37,8 +36,8 @@ Within this finite-batch log-append model:
   applied to `applyLog M (slotLog slot (p, op) k)`.
 * Under `ValidSlotSchedule` (consensus validity, start-time causality, and at-most-once winning
   across the finite invocation batch `P`), pigeonhole on `Fintype.card P` proves completion within
-  at most `Fintype.card P` slot attempts (`universalInvoke_terminates`), unique per-invocation
-  winning slots (`universalInvoke_slotIdx_injective`), and a log-order certificate
+  at most `Fintype.card P` slot attempts (`universalInvoke_terminates_of_validSlotSchedule`), unique
+  per-invocation winning slots (`universalInvoke_slotIdx_injective`), and a log-order certificate
   preserving sequential state-machine responses and prefix order (`universalInvoke_spec`,
   `universalInvoke_logOrder_of_validSlotSchedule`).
 
@@ -58,14 +57,16 @@ Within this finite-batch log-append model:
 
 ## Main results
 
-* `Cslib.Distributed.SharedMemory.universalInvoke_terminates`: every invocation `p : P` under a
-  `ValidSlotSchedule` completes within `Fintype.card P` consensus slots from `startSlot p`.
-* `Cslib.Distributed.SharedMemory.universalInvoke_spec`: sequential replay safety —
-  every completed invocation owns its consensus slot `k = res.slotIdx`, returns the exact
-  sequential response `(M.step (applyLog M (slotLog slot probe k)) (ops p)).2`, and advances the
-  replayed sequential state to `applyLog M (slotLog slot probe (k + 1))`.
+* `Cslib.Distributed.SharedMemory.universalInvoke_terminates_of_validSlotSchedule`: under a
+  `ValidSlotSchedule`, every invocation `p : P` in the finite batch completes within
+  `Fintype.card P` consensus slots from `startSlot p`.
+* `Cslib.Distributed.SharedMemory.universalInvoke_spec`: idealized `ValidSlotSchedule` replay
+  safety: every completed invocation owns its active consensus slot `k = res.slotIdx`
+  (`SlotActive slot ops startSlot k`), returns the exact sequential response
+  `(M.step (applyLog M (slotLog slot probe k)) (ops p)).2`, and advances the replayed sequential
+  state to `applyLog M (slotLog slot probe (k + 1))`.
 * `Cslib.Distributed.SharedMemory.universalInvoke_slotIdx_injective`: distinct invocations win
-  distinct consensus log indices (giving a strict total linearization order on `P`).
+  distinct consensus log indices (giving a strict total log order on `P`).
 * `Cslib.Distributed.SharedMemory.universalInvoke_logOrder_of_validSlotSchedule`: finite-batch
   log order under `ValidSlotSchedule` — every invocation completes within `Fintype.card P`
   slots with a unique log slot, exact sequential state-machine response, and prefix order
@@ -161,7 +162,7 @@ theorem applyLog_slotLog_succ {P State Op Resp : Type*} (M : SeqSpec State Op Re
   rw [slotLog_succ, applyLog_append_singleton]
 
 /-- Output of a completed universal-construction invocation: its winning consensus slot `slotIdx`
-(the linearization index in the global log) and its sequential response `resp`. -/
+(the log-slot index in the global log) and its sequential response `resp`. -/
 structure UniversalResult (Resp : Type*) where
   /-- Consensus log index won by this invocation. -/
   slotIdx : ℕ
@@ -221,7 +222,7 @@ structure ValidSlotSchedule {P Op : Type*} (slot : ℕ → ConsensusCell (P × O
   fresh_winner : ∀ k, SlotActive slot ops startSlot k →
     ∀ j < k, ∀ probe, ((slot j).propose probe).1 ≠ ((slot k).propose probe).1
 
-section SafetyAndLinearizability
+section SafetyAndLogOrder
 
 variable {P State Op Resp : Type*} [DecidableEq P]
   {M : SeqSpec State Op Resp} {slot : ℕ → ConsensusCell (P × Op)}
@@ -283,10 +284,11 @@ private theorem ValidSlotSchedule.ne_winner_before_start
   rw [heq] at hle
   omega
 
-/-- **Wait-free bounded termination of `universalInvoke`:** under `ValidSlotSchedule`, every
-invocation `p : P` wins a consensus slot and returns `some res` within at most `Fintype.card P`
-attempts from `startSlot p`. -/
-theorem universalInvoke_terminates [Fintype P]
+/-- **Finite-batch completion of `universalInvoke` under `ValidSlotSchedule`:** in the idealized
+`ValidSlotSchedule` log-append step over a finite invocation batch `P`, every invocation `p : P`
+wins a consensus slot and returns `some res` within at most `Fintype.card P` attempts from
+`startSlot p`. -/
+theorem universalInvoke_terminates_of_validSlotSchedule [Fintype P]
     (hsched : ValidSlotSchedule slot ops startSlot) (p : P) :
     ∃ res, universalInvoke M slot p (ops p) (startSlot p) = some res := by
   apply universalInvokeAux_eq_some_of_exists_win
@@ -310,10 +312,11 @@ theorem universalInvoke_terminates [Fintype P]
     hnowin (s + i.val) (by omega) (by omega) hi
   exact absurd (Fintype.card_lt_of_injective_of_notMem winOf hwin_inj hnotMem) (by simp [n])
 
-/-- **State-machine safety of `universalInvoke`:** when `universalInvoke` returns `some res` for
-invocation `p` under `ValidSlotSchedule`:
+/-- **Idealized `ValidSlotSchedule` replay safety of `universalInvoke`:** when `universalInvoke`
+returns `some res` for invocation `p` under `ValidSlotSchedule`:
 1. `startSlot p ≤ res.slotIdx < startSlot p + Fintype.card P`,
-2. slot `res.slotIdx` is active and its agreed entry is `(p, ops p)` for every probe,
+2. slot `res.slotIdx` is active (`SlotActive slot ops startSlot res.slotIdx`) and its agreed entry
+   is `(p, ops p)` for every probe,
 3. `res.resp` equals the exact sequential transition response of `M.step` after replaying the
    agreed log prefix of length `res.slotIdx`, and
 4. the replayed sequential state after `res.slotIdx + 1` slots equals the post-step state
@@ -323,6 +326,7 @@ theorem universalInvoke_spec [Fintype P]
     (hres : universalInvoke M slot p (ops p) (startSlot p) = some res) (probe : P × Op) :
     startSlot p ≤ res.slotIdx ∧
       res.slotIdx < startSlot p + Fintype.card P ∧
+      SlotActive slot ops startSlot res.slotIdx ∧
       (slot res.slotIdx).propose probe = (p, ops p) ∧
       res.resp = (M.step (applyLog M (slotLog slot probe res.slotIdx)) (ops p)).2 ∧
       applyLog M (slotLog slot probe (res.slotIdx + 1)) =
@@ -336,11 +340,11 @@ theorem universalInvoke_spec [Fintype P]
   have hpair_eq : (slot res.slotIdx).propose probe = (p, ops p) := by
     rw [(slot res.slotIdx).propose_eq probe (p, ops p)]
     exact Prod.ext hwin ((hsched.winner_op res.slotIdx hact (p, ops p)).trans (congrArg ops hwin))
-  refine ⟨hle, hlt, hpair_eq, ?_, ?_⟩
+  refine ⟨hle, hlt, hact, hpair_eq, ?_, ?_⟩
   · rw [hresp, slotLog_eq slot (p, ops p) probe]
   · rw [applyLog_slotLog_succ, hpair_eq]
 
-/-- **Injectivity of linearization slots:** distinct invocations `p ≠ q` never win the same
+/-- **Injectivity of winning log slots:** distinct invocations `p ≠ q` never win the same
 consensus log index `slotIdx`. -/
 theorem universalInvoke_slotIdx_injective [Fintype P]
     (hsched : ValidSlotSchedule slot ops startSlot) {p q : P}
@@ -348,8 +352,8 @@ theorem universalInvoke_slotIdx_injective [Fintype P]
     (hp : universalInvoke M slot p (ops p) (startSlot p) = some res_p)
     (hq : universalInvoke M slot q (ops q) (startSlot q) = some res_q)
     (hidx : res_p.slotIdx = res_q.slotIdx) : p = q := by
-  have hp_win := (universalInvoke_spec hsched hp (p, ops p)).2.2.1
-  have hq_win := (universalInvoke_spec hsched hq (p, ops p)).2.2.1
+  obtain ⟨_, _, _, hp_win, _, _⟩ := universalInvoke_spec hsched hp (p, ops p)
+  obtain ⟨_, _, _, hq_win, _, _⟩ := universalInvoke_spec hsched hq (p, ops p)
   rw [hidx, hq_win] at hp_win
   exact (Prod.mk.inj hp_win).1.symm
 
@@ -364,8 +368,8 @@ Connecting that premise to response-before-invocation events requires a separate
 2. winning log indices `(res p).slotIdx` are injective across `P`,
 3. settled-prefix order is preserved (`(res p).slotIdx < startSlot q → (res p).slotIdx <
    (res q).slotIdx`), and
-4. at `(res p).slotIdx`, the agreed log records `(p, ops p)` and `(res p).resp` equals the exact
-   sequential transition response of `M` on the replayed prefix. -/
+4. slot `(res p).slotIdx` is active (`SlotActive`), the agreed log records `(p, ops p)`, and
+   `(res p).resp` equals the exact sequential transition response of `M` on the replayed prefix. -/
 theorem universalInvoke_logOrder_of_validSlotSchedule [Fintype P]
     (M : SeqSpec State Op Resp) (hsched : ValidSlotSchedule slot ops startSlot) :
     ∃ res : P → UniversalResult Resp,
@@ -375,11 +379,12 @@ theorem universalInvoke_logOrder_of_validSlotSchedule [Fintype P]
       (∀ p probe,
         startSlot p ≤ (res p).slotIdx ∧
         (res p).slotIdx < startSlot p + Fintype.card P ∧
+        SlotActive slot ops startSlot (res p).slotIdx ∧
         (slot (res p).slotIdx).propose probe = (p, ops p) ∧
         (res p).resp = (M.step (applyLog M (slotLog slot probe (res p).slotIdx)) (ops p)).2 ∧
         applyLog M (slotLog slot probe ((res p).slotIdx + 1)) =
           (M.step (applyLog M (slotLog slot probe (res p).slotIdx)) (ops p)).1) := by
-  have hterm := fun p => universalInvoke_terminates (M := M) hsched p
+  have hterm := fun p => universalInvoke_terminates_of_validSlotSchedule (M := M) hsched p
   let res : P → UniversalResult Resp := fun p => Classical.choose (hterm p)
   have hres : ∀ p, universalInvoke M slot p (ops p) (startSlot p) = some (res p) :=
     fun p => Classical.choose_spec (hterm p)
@@ -405,6 +410,6 @@ theorem universalInvoke_slotIdx_bijective_of_validSlotSchedule [Fintype P]
     exact (Fintype.card_lt_of_injective_not_surjective f hinj hns).ne (Fintype.card_fin _).symm
   exact ⟨Equiv.ofBijective f ⟨hinj, hsurj⟩, fun _ => rfl⟩
 
-end SafetyAndLinearizability
+end SafetyAndLogOrder
 
 end Cslib.Distributed.SharedMemory

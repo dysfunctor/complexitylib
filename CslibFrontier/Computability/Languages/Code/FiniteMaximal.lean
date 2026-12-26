@@ -14,23 +14,25 @@ public import Mathlib.Order.Defs.Unbundled
 import CslibFrontier.Foundations.Data.List.Append
 
 /-!
-# Finite maximal circular codes and finite maximal codes with finite deciphering delay
+# Finite and thin maximal circular codes and maximal codes with finite deciphering delay
 
 Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §10, p. 582] call a language `L`
 *`𝓛`-maximal* for a family `𝓛` of languages if `L ∈ 𝓛` and no `L' ∈ 𝓛` strictly contains `L`; this
 is Mathlib's `Maximal (· ∈ 𝓛) L`. Theorem 10.1(e) and (f) say that a thin language is maximal
 among the circular codes (respectively among the codes with finite deciphering delay, the right
 decodable codes `𝓛_rdecodable` of Definition 4.4) if and only if it is such a code and a maximal
-code. This file proves both statements for finite languages over any alphabet.
+code. This file proves both statements for finite languages over any alphabet, and for thin
+languages over a finite alphabet.
 
-One direction is Lemma 10.1 (`IsMaximalCode.maximal`). For the other, a finite code that is not a
-maximal code is not complete (`isMaximalCode_iff_isCompleteLanguage`), so there is a nonempty
-unbordered word `y` that is not a factor of any message (`exists_unbordered_extension`). Every
-occurrence of `y` in a message over `insert y X` is then one of the codewords `y` of its
-factorization. Hence adding `y` keeps a circular code circular (cut both factorizations of the
-circular word at an occurrence of `y`), and turns deciphering delay `d` into deciphering delay
-`d + |y|` (`d + |y|` codewords after the first one reach past any occurrence of `y` that could
-start inside them).
+One direction is Lemma 10.1 (`IsMaximalCode.maximal`). For the other, a finite code, or a thin code
+over a finite alphabet, that is not a maximal code is not complete
+(`isMaximalCode_iff_isCompleteLanguage`, `isMaximalCode_iff_isCompleteLanguage_of_thin`), so
+there is a nonempty unbordered word `y` that is not a factor of any message
+(`exists_unbordered_extension`). Every occurrence of `y` in a message over `insert y X` is then one
+of the codewords `y` of its factorization. Hence adding `y` keeps a circular code circular (cut
+both factorizations of the circular word at an occurrence of `y`), and turns deciphering delay `d`
+into deciphering delay `d + |y|` (`d + |y|` codewords after the first one reach past any
+occurrence of `y` that could start inside them).
 
 ## Main results
 
@@ -40,6 +42,9 @@ start inside them).
   finite languages.
 * `Cslib.Language.maximal_hasDecipheringDelay_iff`: [JurgensenKonstantinidis1997, Theorem 10.1(f)]
   for finite languages.
+* `Cslib.Language.maximal_isCircularCode_iff_of_thin`,
+  `Cslib.Language.maximal_hasDecipheringDelay_iff_of_thin`: [JurgensenKonstantinidis1997,
+  Theorem 10.1(e), (f)] for thin languages over a finite alphabet.
 
 ## References
 
@@ -116,19 +121,20 @@ private theorem exists_eq_append_cons {X : Set (List α)} {y : List α}
       ih M.length (by rw [← hn, List.length_append, List.length_cons]; omega) M hM p q' hq'.symm rfl
     exact ⟨A, B ++ y :: N, by simp, hA⟩
 
-/-- A finite code that is not a maximal code admits a nonempty unbordered word that is not a
-factor of any of its messages. -/
-private theorem exists_unbordered_of_not_isMaximalCode {S : Finset (List α)}
-    (hud : IsUniquelyDecodable (S : Set (List α))) (h : ¬IsMaximalCode (S : Set (List α))) :
+/-- A code that is not a maximal code, and for which completeness would imply maximality,
+admits a nonempty unbordered word that is not a factor of any of its messages. -/
+private theorem exists_unbordered_of_not_isMaximalCode {S : Set (List α)}
+    (hud : IsUniquelyDecodable S) (hcm : IsCompleteLanguage S → IsMaximalCode S)
+    (h : ¬IsMaximalCode S) :
     ∃ y : List α, y ≠ [] ∧
-      (∀ L : List (List α), (∀ z ∈ L, z ∈ (S : Set (List α))) → ¬y <:+: L.flatten) ∧
+      (∀ L : List (List α), (∀ z ∈ L, z ∈ S) → ¬y <:+: L.flatten) ∧
       ∀ p : List α, p ≠ [] → p.length < y.length → p <+: y → ¬p <:+ y := by
   by_cases hnt : Nontrivial α
-  · obtain ⟨z, hz⟩ : ∃ z : List α, ∀ L : List (List α), (∀ w ∈ L, w ∈ (S : Set (List α))) →
+  · obtain ⟨z, hz⟩ : ∃ z : List α, ∀ L : List (List α), (∀ w ∈ L, w ∈ S) →
         ¬z <:+: L.flatten := by
       by_contra hcon
       push Not at hcon
-      refine h ((isMaximalCode_iff_isCompleteLanguage hud).mpr fun z => ?_)
+      refine h (hcm fun z => ?_)
       obtain ⟨L, hL, hinf⟩ := hcon z
       exact ⟨L.flatten, mem_submonoidOfLanguage_iff.mpr ⟨L, rfl, hL⟩, hinf⟩
     obtain ⟨y, hy0, hzy, hub⟩ := exists_unbordered_extension z
@@ -138,9 +144,9 @@ private theorem exists_unbordered_of_not_isMaximalCode {S : Finset (List α)}
   · refine (h ⟨hud, fun w hw hins => ?_⟩).elim
     have := hins [x, w] [w, x] (by simp [hx]) (by simp [hx])
       (List.ext_getElem (by simp [add_comm]) fun _ _ _ => Subsingleton.elim _ _)
-    exact hw (Finset.mem_coe.mpr ((List.cons.inj this).1 ▸ hx))
+    exact hw ((List.cons.inj this).1 ▸ hx)
   rcases isEmpty_or_nonempty α with _ | ⟨⟨a⟩⟩
-  · exact (h ((isMaximalCode_iff_isCompleteLanguage hud).mpr fun
+  · exact (h (hcm fun
       | [] => ⟨[], Submonoid.one_mem _, List.infix_refl []⟩
       | a :: _ => isEmptyElim a)).elim
   refine ⟨[a], List.cons_ne_nil _ _, fun L hL hinf => ?_, fun p hp hlt _ _ => ?_⟩
@@ -303,15 +309,17 @@ private theorem hasDecipheringDelay_insert {d : ℕ} (hX : HasDecipheringDelay X
 end Insertion
 
 /-- A family `P` of codes of nonempty words that is closed under adding a nonempty unbordered
-word that is not a factor of any message: a finite language is maximal in `P` if and only if it
-belongs to `P` and is a maximal code. -/
-private theorem maximal_iff_isMaximalCode {P : Set (List α) → Prop} {S : Finset (List α)}
+word that is not a factor of any message: a language `S` for which completeness implies maximality
+as a code is maximal in `P` if and only if it belongs to `P` and is a maximal code. -/
+private theorem maximal_iff_isMaximalCode {P : Set (List α) → Prop} {S : Set (List α)}
     (hP : ∀ K, P K → IsUniquelyDecodable K)
     (hins : ∀ K y, P K → y ≠ [] → (∀ L : List (List α), (∀ z ∈ L, z ∈ K) → ¬y <:+: L.flatten) →
-      (∀ p : List α, p ≠ [] → p.length < y.length → p <+: y → ¬p <:+ y) → P (insert y K)) :
-    Maximal P (S : Set (List α)) ↔ P S ∧ IsMaximalCode (S : Set (List α)) := by
+      (∀ p : List α, p ≠ [] → p.length < y.length → p <+: y → ¬p <:+ y) → P (insert y K))
+    (hcm : IsUniquelyDecodable S → IsCompleteLanguage S → IsMaximalCode S) :
+    Maximal P S ↔ P S ∧ IsMaximalCode S := by
   refine ⟨fun h => ⟨h.1, by_contra fun hm => ?_⟩, fun ⟨hS, hm⟩ => hm.maximal hS hP⟩
-  obtain ⟨y, hy0, hnf, hub⟩ := exists_unbordered_of_not_isMaximalCode (hP _ h.1) hm
+  obtain ⟨y, hy0, hnf, hub⟩ :=
+    exists_unbordered_of_not_isMaximalCode (hP _ h.1) (hcm (hP _ h.1)) hm
   have hyS := h.2 (hins _ y h.1 hy0 hnf hub) (Set.subset_insert y _) (Set.mem_insert y _)
   exact hnf [y] (by simpa using hyS) (by simp)
 
@@ -319,28 +327,66 @@ private theorem maximal_iff_isMaximalCode {P : Set (List α) → Prop} {S : Fins
 private theorem notMem_insert {K : Set (List α)} {y : List α} (hy0 : y ≠ []) (hK : [] ∉ K) :
     [] ∉ insert y K := fun h0 => (Set.mem_insert_iff.mp h0).elim (fun e => hy0 e.symm) hK
 
+/-- Theorem 10.1(e) for any language `S` whose completeness implies maximality as a code. -/
+private theorem maximal_isCircularCode_iff_of_imp {S : Set (List α)}
+    (hcm : IsUniquelyDecodable S → IsCompleteLanguage S → IsMaximalCode S) :
+    Maximal (fun K : Set (List α) => [] ∉ K ∧ IsCircularCode K) S ↔
+      IsCircularCode S ∧ IsMaximalCode S :=
+  (maximal_iff_isMaximalCode (fun _ hK => hK.2.isUniquelyDecodable hK.1)
+    (fun _ _ hK hy0 hnf hub => ⟨notMem_insert hy0 hK.1, isCircularCode_insert hK.2 hK.1 hnf hub⟩)
+    hcm).trans ⟨fun h => ⟨h.1.2, h.2⟩, fun h => ⟨⟨h.2.1.epsilon_notMem, h.1⟩, h.2⟩⟩
+
+/-- Theorem 10.1(f) for any language `S` whose completeness implies maximality as a code. -/
+private theorem maximal_hasDecipheringDelay_iff_of_imp {S : Set (List α)}
+    (hcm : IsUniquelyDecodable S → IsCompleteLanguage S → IsMaximalCode S) :
+    Maximal (fun K : Set (List α) => [] ∉ K ∧ ∃ d, HasDecipheringDelay K d) S ↔
+      (∃ d, HasDecipheringDelay S d) ∧ IsMaximalCode S :=
+  (maximal_iff_isMaximalCode (fun _ ⟨hK, _, hd⟩ => hd.isUniquelyDecodable hK)
+    (fun _ _ ⟨hK, _, hd⟩ hy0 hnf hub =>
+      ⟨notMem_insert hy0 hK, _, hasDecipheringDelay_insert hd hK hnf hub⟩) hcm).trans
+    ⟨fun h => ⟨h.1.2, h.2⟩, fun h => ⟨⟨h.2.1.epsilon_notMem, h.1⟩, h.2⟩⟩
+
 /-- **[JurgensenKonstantinidis1997, Theorem 10.1(e)]** for finite languages, over any alphabet:
 a finite language is maximal among the circular codes (circular languages of nonempty words) if
 and only if it is a circular code and a maximal code. (The source states this for thin languages
-over an alphabet with at least two letters.) -/
+over an alphabet with at least two letters; `maximal_isCircularCode_iff_of_thin` is the thin
+version over a finite alphabet.) -/
 theorem maximal_isCircularCode_iff {S : Finset (List α)} :
     Maximal (fun K : Set (List α) => [] ∉ K ∧ IsCircularCode K) (S : Set (List α)) ↔
       IsCircularCode (S : Set (List α)) ∧ IsMaximalCode (S : Set (List α)) :=
-  (maximal_iff_isMaximalCode (fun _ hK => hK.2.isUniquelyDecodable hK.1) fun _ _ hK hy0 hnf hub =>
-    ⟨notMem_insert hy0 hK.1, isCircularCode_insert hK.2 hK.1 hnf hub⟩).trans
-    ⟨fun h => ⟨h.1.2, h.2⟩, fun h => ⟨⟨h.2.1.epsilon_notMem, h.1⟩, h.2⟩⟩
+  maximal_isCircularCode_iff_of_imp fun hud => (isMaximalCode_iff_isCompleteLanguage hud).mpr
 
 /-- **[JurgensenKonstantinidis1997, Theorem 10.1(f)]** for finite languages, over any alphabet:
 a finite language is maximal among the right decodable codes (languages of nonempty words with
 finite deciphering delay, `𝓛_rdecodable` of Definition 4.4 for the noiseless channel) if and only
 if it has finite deciphering delay and is a maximal code. (The source states this for thin
-languages over an alphabet with at least two letters.) -/
+languages over an alphabet with at least two letters;
+`maximal_hasDecipheringDelay_iff_of_thin` is the thin version over a finite alphabet.) -/
 theorem maximal_hasDecipheringDelay_iff {S : Finset (List α)} :
     Maximal (fun K : Set (List α) => [] ∉ K ∧ ∃ d, HasDecipheringDelay K d) (S : Set (List α)) ↔
       (∃ d, HasDecipheringDelay (S : Set (List α)) d) ∧ IsMaximalCode (S : Set (List α)) :=
-  (maximal_iff_isMaximalCode (fun _ ⟨hK, _, hd⟩ => hd.isUniquelyDecodable hK)
-    fun _ _ ⟨hK, _, hd⟩ hy0 hnf hub =>
-      ⟨notMem_insert hy0 hK, _, hasDecipheringDelay_insert hd hK hnf hub⟩).trans
-    ⟨fun h => ⟨h.1.2, h.2⟩, fun h => ⟨⟨h.2.1.epsilon_notMem, h.1⟩, h.2⟩⟩
+  maximal_hasDecipheringDelay_iff_of_imp fun hud => (isMaximalCode_iff_isCompleteLanguage hud).mpr
+
+/-- **[JurgensenKonstantinidis1997, Theorem 10.1(e)]**: a thin language over a finite alphabet is
+maximal among the circular codes (circular languages of nonempty words) if and only if it is a
+circular code and a maximal code. (The source assumes an alphabet with at least two letters,
+p. 522.) -/
+theorem maximal_isCircularCode_iff_of_thin [Finite α] {C : Set (List α)}
+    (hthin : ∃ w : List α, ∀ v ∈ C, ¬ w <:+: v) :
+    Maximal (fun K : Set (List α) => [] ∉ K ∧ IsCircularCode K) C ↔
+      IsCircularCode C ∧ IsMaximalCode C :=
+  maximal_isCircularCode_iff_of_imp fun hud =>
+    (isMaximalCode_iff_isCompleteLanguage_of_thin hud hthin).mpr
+
+/-- **[JurgensenKonstantinidis1997, Theorem 10.1(f)]**: a thin language over a finite alphabet is
+maximal among the right decodable codes (languages of nonempty words with finite deciphering
+delay) if and only if it has finite deciphering delay and is a maximal code. (The source assumes
+an alphabet with at least two letters, p. 522.) -/
+theorem maximal_hasDecipheringDelay_iff_of_thin [Finite α] {C : Set (List α)}
+    (hthin : ∃ w : List α, ∀ v ∈ C, ¬ w <:+: v) :
+    Maximal (fun K : Set (List α) => [] ∉ K ∧ ∃ d, HasDecipheringDelay K d) C ↔
+      (∃ d, HasDecipheringDelay C d) ∧ IsMaximalCode C :=
+  maximal_hasDecipheringDelay_iff_of_imp fun hud =>
+    (isMaximalCode_iff_isCompleteLanguage_of_thin hud hthin).mpr
 
 end Cslib.Language

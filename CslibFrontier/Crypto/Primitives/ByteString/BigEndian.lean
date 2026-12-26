@@ -43,9 +43,11 @@ rejects out-of-range inputs (`256 ^ len ≤ n`) with `none` and takes the octet 
 * `Cslib.Crypto.i2osp_injective`, `Cslib.Crypto.i2osp_append_inj`,
   `Cslib.Crypto.os2ip_injective_of_length_eq`: injectivity and prefix-freeness of `i2osp` on
   successful outputs, and injectivity of `os2ip` on equal-length byte lists.
-* `Cslib.Crypto.os2ip_natToFixedBytesBE`, `Cslib.Crypto.i2osp_eq_natToFixedBytesBE`,
+* `Cslib.Crypto.os2ip_natToFixedBytesBE`, `Cslib.Crypto.natToFixedBytesBE_injective`,
+  `Cslib.Crypto.i2osp_eq_natToFixedBytesBE`,
   `Cslib.Crypto.bytesToBitsBE_natToFixedBytesBE_eq_iff`: exact agreement between `i2osp` / `os2ip`,
-  big-endian bits, and `Cslib.Crypto.natToFixedBytesBE`.
+  big-endian bits, and `Cslib.Crypto.natToFixedBytesBE`, and injectivity of `natToFixedBytesBE`
+  below `256 ^ k`.
 
 ## References
 
@@ -243,6 +245,13 @@ private theorem bytesToBitsBE_eq_binaryWord_os2ip (bs : List Byte) :
       (bytesToBitsBE_natToFixedBytesBE len n))
   rw [FixedBytes.length_toList, binaryValue_binaryWord, binaryValue_binaryWord, Nat.pow_mul] at h
   exact h
+
+/-- `natToFixedBytesBE k` is injective on the non-truncating range `i < 256 ^ k`. -/
+theorem natToFixedBytesBE_injective {k i₁ i₂ : ℕ}
+    (h₁ : i₁ < 256 ^ k) (h₂ : i₂ < 256 ^ k)
+    (h : natToFixedBytesBE k i₁ = natToFixedBytesBE k i₂) : i₁ = i₂ := by
+  have hos := congrArg (fun b : FixedBytes k => os2ip b.toList) h
+  simpa only [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt h₁, Nat.mod_eq_of_lt h₂] using hos
 
 /-- On the non-truncating range `n < 256 ^ len`, `i2osp len n` agrees exactly with
 `(natToFixedBytesBE len n).toList`. -/

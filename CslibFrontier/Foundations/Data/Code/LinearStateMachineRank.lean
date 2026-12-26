@@ -132,13 +132,13 @@ private theorem zero_of_delay [Finite F] (h : G.encoder.Lossless) {u : ℕ → F
       | succ i hi =>
         rw [state, hi]
         by_cases hi' : i < d
-        · simp [v, hi', show i - d = 0 by omega, show i + 1 - d = 0 by omega, state]
+        · simp [v, hi', show i - d = 0 by omega, show i + 1 - d = 0 by omega, state, nextState]
         · rw [show i + 1 - d = i - d + 1 by omega, state, show v i = u (i - d) from
             ite_eq_right hi']
     have hw (i : ℕ) : G.output 0 v i = 0 := by
       rw [output, hs]
       by_cases hi : i < d
-      · simp [v, hi, show i - d = 0 by omega, state]
+      · simp [v, hi, show i - d = 0 by omega, state, label]
       rw [show v i = u (i - d) from ite_eq_right hi]
       exact hz _
     have e := G.encoder_lossless_iff.mp h 0 v u b (by rw [hs, show b - d = a by omega, he])
@@ -155,10 +155,8 @@ private theorem lossless_of_injective
   let w := fun i => if i < l then u i else v i
   have before (i : ℕ) (hi : i ≤ l) : G.state s w i = G.state s u i :=
     G.state_congr fun _ ht => ite_eq_left (ht.trans_le hi)
-  have after (i : ℕ) (hi : l ≤ i) : G.state s w i = G.state s v i := by
-    induction i, hi using Nat.le_induction with
-    | base => exact (before l le_rfl).trans hs
-    | succ i hi ih => rw [state, state, ih, show w i = v i from ite_eq_right hi.not_gt]
+  have after (i : ℕ) (hi : l ≤ i) : G.state s w i = G.state s v i :=
+    G.state_congr_of_le hi ((before l le_rfl).trans hs) fun _ ht _ => ite_eq_right ht.not_gt
   have out : G.output s w = G.output s v := by
     funext i
     rcases lt_or_ge i l with hi | hi
@@ -216,8 +214,7 @@ private example [Finite F] :
     simp [delay, rationalResponse, Matrix.map_one _ (map_zero RatFunc.C) (map_one RatFunc.C),
       rank_smul_of_mem_nonZeroDivisors _ hx]
   · intro h
-    have e := h 0 (show 0 ᵥ* delay.Q + (0 : Fin 1 → F) ᵥ* delay.D =
-        0 ᵥ* delay.Q + (1 : Fin 1 → F) ᵥ* delay.D by simp [delay])
+    have e := h 0 (show delay.label 0 0 = delay.label 0 1 by simp [delay, label])
     exact zero_ne_one (congrFun e 0)
 
 -- A one-state machine which erases its input admits distinct parallel edges.

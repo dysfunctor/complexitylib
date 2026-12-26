@@ -146,13 +146,6 @@ open scoped NNReal ENNReal
 
 /-! ### 1. Shared Private Helpers -/
 
-private theorem one_le_of_fin_half {m : ℕ} (r₀ : Fin (2 ^ m / 2)) : 1 ≤ m := by
-  have hr := r₀.isLt
-  by_contra h
-  have : m = 0 := by omega
-  subst this
-  omega
-
 private theorem encrypt_add_shift {d q : ℕ} (s a : Negacyclic (ZMod q) d)
     (msg shift e : Negacyclic ℤ d) :
     CKKS.encrypt s a msg e = CKKS.encrypt s a (msg + shift) (e - shift) := by

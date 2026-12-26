@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulReal
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.MulOTWord
 public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Certified Binary Word Ports for `hComMulSimWord`
@@ -46,10 +47,17 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed.
 * `Cslib.Crypto.Protocols.UC.HComMulSimWord.encMulNetQ`, `mulNetQDecoder`, `mulNetQEquiv`,
   `encMulNetR`, `mulNetRDecoder`, `mulNetREquiv`, `mulNetPort`: binary encodings, total decoders,
   sum equivalences, and word port for `(MulNetQ, MulNetR)`.
+* `Cslib.Crypto.Protocols.UC.HComMulSimWord.encCheckLoopRes`, `checkLoopResDecoder`,
+  `checkLoopResEquiv`: binary encoding, total decoder, and sum equivalence for `CheckLoopRes`.
 * `Cslib.Crypto.Protocols.UC.HComMulSimWord.hcomMulSubPartyPort`, `hcomMulSubBackPort`,
   `hcomMulSubRoutedNetPort`, `hcomMulCompNetPort`, `hcomMulRealNetPort`:
   heterogeneous subroutine, composed network, and statically routed real network word ports for
   `hComMulSimWord` (while `hcomMulIdealNetPort` is imported from `HComMulPorts`).
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.HComMulSimWord.length_encCheckLoopRes`: exact encoded bit length of
+  `encCheckLoopRes`.
 
 ## References
 
@@ -150,6 +158,20 @@ dec_inductive encMulNetR mulNetRDecoder mulNetREquiv : MulNetR where
   | challenge : (Decoder.option Decoder.bits)
   | ack
 
+/-- Binary encoding, total decoder, and sum equivalence for `CheckLoopRes`. -/
+dec_inductive encCheckLoopRes checkLoopResDecoder checkLoopResEquiv : CheckLoopRes where
+  | waiting
+  | passed : Decoder.bits
+  | failed
+
+/-- Exact encoded bit length of `encCheckLoopRes`. -/
+theorem length_encCheckLoopRes (r : CheckLoopRes) :
+    (encCheckLoopRes r).length = match r with
+      | .waiting => 1
+      | .passed ys => ys.length + 2
+      | .failed => 2 := by
+  cases r <;> rw [encCheckLoopRes_apply] <;> enc_len [encCheckLoopRes_toSum, encUnit_apply]
+
 /-! ### Certified `WordPort` interfaces -/
 
 /-- Total word port for the outer scheduling messages `(MulNetQ, MulNetR)` of `hComMulHybrid`. -/
@@ -203,7 +225,9 @@ private example :
       fotBitsIn.query (.choose true) = [true, true, true] ∧
       mulOTPartyPort.reply none = [] ∧
       mulOTPartyPort.reply (some .aborted) = [true] ∧
-      mulOTPartyPort.reply (some (.delivered [true, false])) = [true, true, true, false] := by
+      mulOTPartyPort.reply (some (.delivered [true, false])) = [true, true, true, false] ∧
+      checkLoopResDecoder.decode (encCheckLoopRes (.passed [true, false])) =
+        .passed [true, false] := by
   decide
 
 /- `dummyAdversary` is uniform strict PPT over `hcomMulRealNetPort` and `hcomMulIdealNetPort`. -/

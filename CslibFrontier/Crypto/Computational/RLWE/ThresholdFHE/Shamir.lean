@@ -65,6 +65,8 @@ BonehGennaroGoldfederJainKimRasmussenSahai2018].
 
 ## Main definitions
 
+* `Cslib.Crypto.RLWE.ThresholdFHE.lagrangeAbsSum`: sum `∑ i ∈ S, |lagrangeInt n S i|` of
+  absolute cleared Lagrange weights.
 * `Cslib.Crypto.RLWE.ThresholdFHE.shamirShare`: coefficientwise `(k + 1)`-of-`n` Shamir sharing
   over `Negacyclic (ZMod q) d` at evaluation points `1, …, n`.
 * `Cslib.Crypto.RLWE.ThresholdFHE.shamirPartial`: coalition-independent partial decryption scaling
@@ -225,39 +227,60 @@ theorem shamirCombine_scaled_eq (scale : ℤ) {d q k n : ℕ} [Fact q.Prime] (hk
   rw [mul_smul_comm, ← mul_smul, ← sq, Nat.cast_pow]
   abel
 
+/-- The cleared Lagrange numerator `∏ j ∈ S.erase i, (j.val + 1)` divides `(n! : ℤ)`. -/
+theorem lagrangeNum_dvd_factorial (n : ℕ) (S : Finset (Fin n)) (i : Fin n) :
+    ThresholdRSA.lagrangeNum n S i ∣ (Nat.factorial n : ℤ) := by
+  have h := ThresholdRSA.prod_dvd_factorial_of_injOn (s := S.erase i) (m := n)
+    (fun j : Fin n => j.val + 1) (fun a _ b _ hab => Fin.ext (Nat.add_right_cancel hab))
+    (fun j _ => Finset.mem_Icc.mpr ⟨by omega, j.isLt⟩)
+  simpa only [ThresholdRSA.lagrangeNum, ← Int.natCast_dvd_natCast, Nat.cast_prod, Nat.cast_add,
+    Nat.cast_one] using h
+
+/-- Sum `∑ i ∈ S, |lagrangeInt n S i|` of absolute cleared Lagrange weights. -/
+@[expose] def lagrangeAbsSum (n : ℕ) (S : Finset (Fin n)) : ℕ :=
+  ∑ i ∈ S, (ThresholdRSA.lagrangeInt n S i).natAbs
+
 /-- Upper bound `|ThresholdRSA.lagrangeInt n S i| ≤ (n!) ^ 2` on cleared integer Lagrange
 weights. -/
 theorem abs_lagrangeInt_le (n : ℕ) (S : Finset (Fin n)) (i : Fin n) :
     |ThresholdRSA.lagrangeInt n S i| ≤ ((Nat.factorial n ^ 2 : ℕ) : ℤ) := by
-  have hnum_dvd : (∏ j ∈ S.erase i, (j.val + 1)) ∣ Nat.factorial n :=
-    ThresholdRSA.prod_dvd_factorial_of_injOn (fun j : Fin n => j.val + 1)
-      (fun a _ b _ h => Fin.ext (by dsimp only at h; omega))
-      (fun j _ => Finset.mem_Icc.mpr ⟨by omega, j.isLt⟩)
-  have hnum_le : |ThresholdRSA.lagrangeNum n S i| ≤ (Nat.factorial n : ℤ) := by
-    have hle := Int.ofNat_le.mpr (Nat.le_of_dvd (Nat.factorial_pos n) hnum_dvd)
-    rw [ThresholdRSA.lagrangeNum, abs_of_nonneg (Finset.prod_nonneg fun j _ => by positivity)]
-    simpa only [Nat.cast_prod, Nat.cast_add, Nat.cast_one] using hle
+  have hnum_le : |ThresholdRSA.lagrangeNum n S i| ≤ (Nat.factorial n : ℤ) :=
+    Int.le_of_dvd (Int.natCast_pos.mpr (Nat.factorial_pos n))
+      (by simpa only [Int.abs_eq_natAbs, Int.natAbs_dvd] using lagrangeNum_dvd_factorial n S i)
   have hquo_le : |(Nat.factorial n : ℤ) / ThresholdRSA.lagrangeDenom n S i| ≤
       (Nat.factorial n : ℤ) :=
     (Int.abs_ediv_le_abs _ _).trans (by simp)
   rw [ThresholdRSA.lagrangeInt, abs_mul, Nat.cast_pow, sq]
   exact mul_le_mul hquo_le hnum_le (abs_nonneg _) (Int.natCast_nonneg _)
 
-private theorem abs_sum_lagrangeInt_smul_le {d n B_sm : ℕ} (S : Finset (Fin n))
+/-- Upper bound `lagrangeAbsSum n S ≤ S.card * (n!) ^ 2`. -/
+theorem lagrangeAbsSum_le (n : ℕ) (S : Finset (Fin n)) :
+    lagrangeAbsSum n S ≤ S.card * Nat.factorial n ^ 2 :=
+  (Finset.sum_le_sum fun i _ => Int.ofNat_le.mp
+    ((Int.abs_eq_natAbs _).symm.trans_le (abs_lagrangeInt_le n S i))).trans_eq (by simp)
+
+/-- Coefficientwise bound on a Lagrange-weighted sum of `B_sm`-bounded polynomials. -/
+theorem abs_sum_lagrangeInt_smul_coeffs_le {d n B_sm : ℕ} (S : Finset (Fin n))
+    (e_sm : Fin n → Negacyclic ℤ d)
+    (hsm : ∀ i ∈ S, ∀ j : Fin d, |(e_sm i).coeffs j| ≤ (B_sm : ℤ)) (j : Fin d) :
+    |(∑ i ∈ S, ThresholdRSA.lagrangeInt n S i • e_sm i).coeffs j| ≤
+      (lagrangeAbsSum n S : ℤ) * (B_sm : ℤ) := by
+  rw [lagrangeAbsSum, Nat.cast_sum, Finset.sum_mul]
+  refine Negacyclic.abs_sum_coeffs_le S _ j fun i hi => ?_
+  rw [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul, Int.abs_eq_natAbs]
+  exact mul_le_mul_of_nonneg_left (hsm i hi j) (Nat.cast_nonneg _)
+
+/-- Coefficientwise bound on a Lagrange-weighted sum of `B_sm`-bounded polynomials in terms of
+`S.card * (n!) ^ 2`. -/
+theorem abs_sum_lagrangeInt_smul_le {d n B_sm : ℕ} (S : Finset (Fin n))
     (e_sm : Fin n → Negacyclic ℤ d)
     (hsm : ∀ i ∈ S, ∀ j : Fin d, |(e_sm i).coeffs j| ≤ (B_sm : ℤ)) (j : Fin d) :
     |(∑ i ∈ S, ThresholdRSA.lagrangeInt n S i • e_sm i).coeffs j| ≤
       ((S.card * Nat.factorial n ^ 2 * B_sm : ℕ) : ℤ) := by
-  rw [Negacyclic.coeffs_sum, Finset.sum_apply]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-  calc ∑ i ∈ S, |(ThresholdRSA.lagrangeInt n S i • e_sm i).coeffs j|
-      ≤ ∑ _i ∈ S, ((Nat.factorial n ^ 2 : ℕ) : ℤ) * (B_sm : ℤ) := by
-        refine Finset.sum_le_sum fun i hi => ?_
-        rw [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul]
-        exact mul_le_mul (abs_lagrangeInt_le n S i) (hsm i hi j) (abs_nonneg _)
-          (Int.natCast_nonneg _)
-    _ = ((S.card * Nat.factorial n ^ 2 * B_sm : ℕ) : ℤ) := by
-        simp [mul_assoc]
+  refine (abs_sum_lagrangeInt_smul_coeffs_le S e_sm hsm j).trans ?_
+  rw [Nat.cast_mul]
+  exact mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr (lagrangeAbsSum_le n S))
+    (Int.natCast_nonneg _)
 
 /-- Final threshold BFV decryption: runs `BFV.decrypt` on `shamirCombine S ct partials` and
 multiplies by the inverse of `(n!)^2` modulo `t`. -/
@@ -275,7 +298,8 @@ multiplies by the inverse of `(n!)^2` modulo `t`. -/
   (((ZMod.unitOfCoprime (Nat.factorial n ^ 2) (hcop.pow_left 2))⁻¹ : (ZMod t)ˣ) : ZMod t) •
     BGV.decrypt t 0 ⟨0, shamirCombine S ct partials⟩
 
-private theorem cancel_unit_factorial_sq {d t n : ℕ} (hcop : Nat.Coprime (Nat.factorial n) t)
+/-- Cancels the `((n!) ^ 2)` scalar factor modulo `t` using `ZMod.unitOfCoprime`. -/
+theorem cancel_unit_factorial_sq {d t n : ℕ} (hcop : Nat.Coprime (Nat.factorial n) t)
     (m : Negacyclic (ZMod t) d) :
     (((ZMod.unitOfCoprime (Nat.factorial n ^ 2) (hcop.pow_left 2))⁻¹ : (ZMod t)ˣ) : ZMod t) •
         (((Nat.factorial n ^ 2 : ℕ) : ZMod t) • m) = m := by

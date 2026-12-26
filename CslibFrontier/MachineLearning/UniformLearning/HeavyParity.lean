@@ -11,13 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipOracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.BooleanAnalysis.Affinity
 import CslibFrontier.Foundations.BooleanAnalysis.OddForm
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
@@ -34,6 +30,13 @@ with that coordinate flipped. A strict majority vote recovers the corresponding
 bit of the heavy mask. The same sample is reused across coordinates. Replacing the target by its
 negation leaves all comparisons unchanged, so negative coefficients work as well.
 
+The strict threshold allows two-query self-correction [BlumLubyRubinfeld1993]
+in place of the general list-decoding algorithm [GoldreichLevin1989].
+
+## Main definitions
+
+* `heavyParity` samples uniform points and returns the membership word of the mask.
+
 ## Main results
 
 * `isOraclePPTOn_heavyParity` certifies a polynomial clock on a native oracle machine.
@@ -43,6 +46,9 @@ negation leaves all comparisons unchanged, so negative coefficients work as well
 ## References
 
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], Exercise 3.44.
+* [M. Blum, M. Luby, R. Rubinfeld, *Self-testing/correcting with applications to numerical
+  problems*][BlumLubyRubinfeld1993]
+* [O. Goldreich, L. Levin, *A Hard-Core Predicate for All One-Way Functions*][GoldreichLevin1989]
 -/
 
 public section

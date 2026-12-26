@@ -1324,7 +1324,7 @@ theorem drainWriteAndEmit_spec {w base ℓ₀ m idxExt emitIdx sExt : ℕ}
     hwf₀ (hidx_dl.trans_le (canonical_extBound_le_workMax h h1₀ hℓ₀))
     ⟨m, sExt, 1, if m = 1 then (seeds.idAt m h1m hmd y).val else 0⟩ hm_fb hs_fb h1_fb hid_fb
   obtain ⟨⟨⟩, s₁, _, hs₁, hwe_eq, hmod₁, hp₁⟩ := hwe_ft.exists_eq
-  have hsd₁ := hsd₀.congr hU (clmul_of_stream_modifies hU hfr hsd₀.clmulRep hmod₁)
+  have hsd₁ := hsd₀.congr (clmul_of_stream_modifies hU hfr hsd₀.clmulRep hmod₁)
     fun o wd hb => hp₁.outside_eq o wd (Or.inl (hb.trans (halt_ext.trans (Nat.le_add_right _ _))))
   have hfr₁ := hfr.trans_eq hp₁.frontier_eq.symm
   have hnode_m : (seeds.levelCoordEquiv m h1m hmd y).node.val = (P.ancestorAt hm_lt.le u₀).val :=

@@ -8,37 +8,51 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Ports
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Crypto.Protocols.UC.WordInterface.Finite
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Strict-PPT Word-Step Certificates and Bounded `fAuthGMW` for Malicious GMW
+# Fixed-Instance Word-Step Certificates and Bounded `fAuthGMW` for Malicious GMW
 
 Defines the finite-state bounded ideal functionality `fAuthGMWBounded n M` (bisimilar to
-`fAuthGMW n (fun _ => M)` via `BoundedAuthState.toAuthState`), and the lowered step-PPT
-certificates for `fAuthGMWBounded`, `maliciousGMWAuthHybrid`, and `maliciousGMWAuthSim`.
+`fAuthGMW n (fun _ => M)` via `BoundedAuthState.toAuthState`), the computable polynomial-length
+binary state codec `encBoundedAuthState` / `boundedAuthStateDecoder`, and the intermediate
+fixed-instance lowered step-PPT certificates for `fAuthGMWBounded`, `maliciousGMWAuthHybrid`, and
+`maliciousGMWAuthSim`.
 
 `fAuthGMWBounded` is introduced alongside `fAuthGMW` because `AuthGMWState n` stores uncountable
 `ℕ → Option Bool` wire tables and therefore cannot carry a `WordCodec`; only step-level coupling
-(`toAuthState_empty`, `toAuthState_stepInput`, `toAuthState_stepBackdoor`) is proved here, while
+(`toAuthState_init`, `toAuthState_stepInput`, `toAuthState_stepBackdoor`) is proved here, while
 full `exec` equivalence, `PPTCertificate` packaging, and fixed-circuit UC realization are in
-`MaliciousGMW.Certificates` and `MaliciousGMW.Realize`.
+`MaliciousGMW.Certificates` and `MaliciousGMW.Realize`. For constructive growing-capacity
+`fAuthGMW` certification without fixed finite state tables, see `fAuthGMWWord_isPPT` in
+`CslibFrontier/Crypto/Protocols/UC/Functionality/AuthGMW/WordState.lean`.
 
 ## Model boundary
 
 All constructions belong to this library's static-corruption, fixed-rank (`n ≥ 1`, `[NeZero n]`),
 pull-based, uniform strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`) toward
-`#1212` for *fixed* `(n, wIn, wOut, C)` and fixed `M`. Strict-PPT uniformity holds in
-`(κ, replyBound, Cset, req, state)` at fixed `(n, wIn, wOut, C, M)` — not uniformly or
-`poly(n, wIn, wOut, |C|, M)` across growing circuit families (remaining open under `#1212` /
-`#5285`), as the `encFinite`/`of_finite` witnesses and `noncomputable` unary-rank `Decoder.finite`
-state codecs scale with `Nat.card _`. No equivalence with interactive Turing machine UC
-([Canetti2020]) is claimed.
+`#1212` for *fixed* `(n, wIn, wOut, C)` and fixed `M`. While the state codecs (`Decoder.bitString n`
+of exact length `n` and `boundedAuthStateDecoder n M` of polynomial length
+`boundedAuthStateLenBound n M`) are computable and avoid `Decoder.finite`, all step certificates
+below remain intermediate fixed-instance stand-ins (`*_of_fixedFinite`, `#1212` / `#5285`) because
+`(n, wIn, wOut, C, M)` are fixed outside `Is(Oracle)PPTOn` and transitions are discharged via
+`ComputableInPolyTime.of_finite` / `IsOraclePPTOn.finite_cases` over fixed finite query-state
+tables rather than uniform `poly(n, wIn, wOut, |C|, M)` machines across growing circuit families.
+No equivalence with interactive Turing machine UC ([Canetti2020]) is claimed.
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.encBoundedAuthState`,
+  `Cslib.Crypto.Protocols.UC.boundedAuthStateDecoder`,
+  `Cslib.Crypto.Protocols.UC.boundedAuthStateLenBound`: computable polynomial-length binary state
+  codec and length bound for `BoundedAuthState n M`.
 * `Cslib.Crypto.Protocols.UC.BoundedAuthState.stepInput`,
   `Cslib.Crypto.Protocols.UC.BoundedAuthState.stepBackdoor`,
   `Cslib.Crypto.Protocols.UC.fAuthGMWBounded`: finite-state bounded presentation of
@@ -46,21 +60,26 @@ state codecs scale with `Nat.card _`. No equivalence with interactive Turing mac
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.BoundedAuthState.toAuthState_empty`,
+* `Cslib.Crypto.Protocols.UC.length_encBoundedAuthState_le`: explicit polynomial-in-`(n, M)`
+  encoded-state length bound for `encBoundedAuthState n M`.
+* `Cslib.Crypto.Protocols.UC.BoundedAuthState.toAuthState_init`,
   `Cslib.Crypto.Protocols.UC.BoundedAuthState.toAuthState_stepInput`,
   `Cslib.Crypto.Protocols.UC.BoundedAuthState.toAuthState_stepBackdoor`: exact transition coupling
   between `fAuthGMWBounded n M` and `fAuthGMW n (fun _ => M)`.
-* `Cslib.Crypto.Protocols.UC.fAuthGMWBounded_onInput_isPPT`,
-  `Cslib.Crypto.Protocols.UC.fAuthGMWBounded_onBackdoor_isPPT`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybrid_handle_isOraclePPT`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthSim_handle_isOraclePPT`: lowered word-step strict-PPT
-  certificates.
+* `Cslib.Crypto.Protocols.UC.fAuthGMWBounded_onInput_isPPT_of_fixedFinite`,
+  `Cslib.Crypto.Protocols.UC.fAuthGMWBounded_onBackdoor_isPPT_of_fixedFinite`,
+  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybrid_handle_isOraclePPT_of_fixedFinite`,
+  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthSim_handle_isOraclePPT_of_fixedFinite`: intermediate
+  fixed-instance lowered word-step strict-PPT lemmas (`#1212` / `#5285`).
 
 ## References
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC framework context.
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
-  Section 7.5.2.3 (pp. 705–707): multi-party Boolean circuit evaluation.
+  Section 7.5.2.3 (pp. 705-706, Construction 7.5.10): semi-honest multi-party Boolean-circuit
+  evaluation background; Sections 7.5.3-7.5.4 treat malicious security via the GMW zero-knowledge
+  compiler (this construction instead evaluates Boolean circuits via committed authenticated
+  shares).
 -/
 
 public section
@@ -288,13 +307,13 @@ private theorem computable_narrowRealQ (n wIn wOut M : ℕ) [NeZero n] :
 @[expose] def fAuthGMWBounded (n M : ℕ) :
     IdealFunctionality n (AuthGMWInput n) AuthGMWOutput (AuthGMWBackQ n) (AuthGMWBackR n) where
   State := BoundedAuthState n M
-  init _ _ := pure {}
+  init _ Cset := pure { canAbort := decide Cset.Nonempty }
   onInput i x b := pure (b.stepInput i x)
   onBackdoor q b := pure (b.stepBackdoor q)
 
-/-- The initial bounded state embeds to `{ cap := M }`. -/
-theorem BoundedAuthState.toAuthState_empty (n M : ℕ) :
-    ({} : BoundedAuthState n M).toAuthState = { cap := M } := by
+/-- An initial bounded state with abort capability `ca` embeds to `{ cap := M, canAbort := ca }`. -/
+theorem BoundedAuthState.toAuthState_init (n M : ℕ) (ca : Bool) :
+    ({ canAbort := ca } : BoundedAuthState n M).toAuthState = { cap := M, canAbort := ca } := by
   dsimp only [BoundedAuthState.toAuthState]
   congr 1 <;> funext <;> simp
 
@@ -415,12 +434,187 @@ private theorem onBackdoor_unnarrow_eq {n M : ℕ} {a : AuthGMWState n} (hcap : 
     by_cases hw : w < M <;> simp [hw, evalNarrowNat_of_lt, narrowNat_lt_iff]
   | abort => rfl
 
-/-- Single-activation word-level `onInput` step certificate for `fAuthGMWBounded n M` at fixed
-`(n, M)` (not across growing circuit/capacity families, `#1212` / `#5285`). Uniform strict PPT
-holds over `(req, state)` using the `noncomputable` unary-rank `Decoder.finite` state encoding
-(`< Nat.card (BoundedAuthState n M)`). -/
-theorem fAuthGMWBounded_onInput_isPPT (n M : ℕ) [NeZero n] :
-    let codec := WordCodec.ofDecoder (Decoder.finite (BoundedAuthState n M))
+/-! ### Constructive polynomial-length binary codec for `BoundedAuthState n M` -/
+
+private theorem finGateOp_toGateOp_injective {M : ℕ} :
+    Function.Injective (FinGateOp.toGateOp (M := M)) := by
+  intro a b h
+  cases a <;> cases b <;> simp_all only [FinGateOp.toGateOp, AuthGMWGateOp.const.injEq,
+    AuthGMWGateOp.not.injEq, AuthGMWGateOp.xor.injEq, AuthGMWGateOp.and.injEq, Fin.val_inj,
+    reduceCtorEq]
+
+private theorem finWireOp_toWireOp_injective {n M : ℕ} :
+    Function.Injective (FinWireOp.toWireOp (n := n) (M := M)) := by
+  intro a b h
+  cases a <;> cases b <;> simp_all only [FinWireOp.toWireOp, AuthGMWWireOp.input.injEq,
+    AuthGMWWireOp.gate.injEq, finGateOp_toGateOp_injective.eq_iff, reduceCtorEq]
+
+private theorem finWireOp_ofWireOp?_toWireOp {n M : ℕ} (fop : FinWireOp n M) :
+    FinWireOp.ofWireOp? M fop.toWireOp = some fop :=
+  Option.map_injective finWireOp_toWireOp_injective
+    (by simpa only [Option.map_some] using finWireOp_roundtrip (finWireOp_inBounds fop))
+
+private theorem finWireOp_ofWireOp?_eq_none_of_not_inBounds {n M : ℕ} {op : AuthGMWWireOp n}
+    (h : op.inBounds M = false) : FinWireOp.ofWireOp? M op = none := by
+  cases hwo : FinWireOp.ofWireOp? M op with
+  | none => rfl
+  | some fop =>
+    cases op with
+    | input _ => simp [AuthGMWWireOp.inBounds] at h
+    | gate g =>
+      dsimp only [FinWireOp.ofWireOp?] at hwo
+      obtain ⟨fg, hfg, _⟩ := Option.map_eq_some_iff.mp hwo
+      cases g <;> dsimp only [FinGateOp.ofGateOp?, AuthGMWWireOp.inBounds,
+        AuthGMWGateOp.inBounds] at hfg h <;> (try split_ifs at hfg) <;> simp_all
+
+private def encOptFinWireOp (n M : ℕ) : Option (FinWireOp n M) ↪ List Bool :=
+  ⟨fun o => encSilentOption (encAuthGMWWireOp n) (o.map FinWireOp.toWireOp),
+    fun _ _ h => Option.map_injective finWireOp_toWireOp_injective
+      ((encSilentOption (encAuthGMWWireOp n)).injective h)⟩
+
+private theorem computable_optFinWireOpDecoder (n M : ℕ) [NeZero n] :
+    ComputableInPolyTime
+      (fun w : List Bool =>
+        ((Decoder.option (authGMWWireOpDecoder n)).decode w).bind (FinWireOp.ofWireOp? M))
+      encBits (encOptFinWireOp n M) := by
+  have _ := (Decoder.option (authGMWWireOpDecoder n)).computableInPolyTime
+  have hfilt : ComputableInPolyTime
+      (fun opt : Option (AuthGMWWireOp n) =>
+        opt.bind fun op => if op.inBounds M then some op else none)
+      (encSilentOption (encAuthGMWWireOp n)) (encSilentOption (encAuthGMWWireOp n)) := by
+    realize_ppt
+  refine (hfilt.comp (Decoder.option (authGMWWireOpDecoder n)).computableInPolyTime).of_enc_eq
+    fun w => ?_
+  change encSilentOption (encAuthGMWWireOp n)
+      ((((Decoder.option (authGMWWireOpDecoder n)).decode w).bind
+        (FinWireOp.ofWireOp? M)).map FinWireOp.toWireOp) =
+    encSilentOption (encAuthGMWWireOp n)
+      (((Decoder.option (authGMWWireOpDecoder n)).decode w).bind fun op =>
+        if op.inBounds M then some op else none)
+  congr 1
+  cases (Decoder.option (authGMWWireOpDecoder n)).decode w with
+  | none => rfl
+  | some op =>
+    by_cases hb : op.inBounds M = true
+    · simp only [Option.bind_some, hb, ↓reduceIte, finWireOp_roundtrip hb]
+    · have hf : op.inBounds M = false := Bool.eq_false_iff.mpr hb
+      simp only [Option.bind_some, hf, Bool.false_eq_true, ↓reduceIte,
+        finWireOp_ofWireOp?_eq_none_of_not_inBounds hf, Option.map_none]
+
+private def optFinWireOpDecoder (n M : ℕ) [NeZero n] : Decoder (encOptFinWireOp n M) where
+  decode w := ((Decoder.option (authGMWWireOpDecoder n)).decode w).bind (FinWireOp.ofWireOp? M)
+  decode_enc o := by
+    change ((Decoder.option (authGMWWireOpDecoder n)).decode
+      (encSilentOption (encAuthGMWWireOp n) (o.map FinWireOp.toWireOp))).bind _ = o
+    rw [(Decoder.option (authGMWWireOpDecoder n)).decode_enc]
+    cases o with | none => rfl | some fop => exact finWireOp_ofWireOp?_toWireOp fop
+  computable := (computable_optFinWireOpDecoder n M).exists_degree
+
+private dec_structure encBoundedAuthStateSucc boundedAuthStateSuccDecoder (m : ℕ) (M : ℕ) :
+    BoundedAuthState (m + 1) M where
+  wires : (Decoder.finFn M (Decoder.option Decoder.bool)),
+  inputVal : (Decoder.finFn M (Decoder.finFn (m + 1) (Decoder.option Decoder.bool))),
+  wireCmd : (Decoder.finFn M (Decoder.finFn (m + 1) (optFinWireOpDecoder (m + 1) M))),
+  openVote : (Decoder.finFn M (Decoder.finFn (m + 1) (Decoder.bitString (m + 1)))),
+  opened : (Decoder.finFn M (Decoder.bitString (m + 1))),
+  aborted : Decoder.bool,
+  canAbort : Decoder.bool
+
+/-- Computable binary encoding of `BoundedAuthState n M` (`[NeZero n]`) storing the seven fields
+`(wires, inputVal, wireCmd, openVote, opened, aborted, canAbort)` as framed `encFinFn` tables
+with `encBitString n` Boolean rows and `encAuthGMWWireOp n` wire commands, of total bit length at
+most `boundedAuthStateLenBound n M` (polynomial in `(n, M)`, avoiding `Decoder.finite`). -/
+def encBoundedAuthState : (n M : ℕ) → [NeZero n] → BoundedAuthState n M ↪ List Bool
+  | 0, _, h => absurd rfl h.out
+  | m + 1, M, _ => encBoundedAuthStateSucc m M
+
+/-- Total polynomial-time binary decoder for `encBoundedAuthState n M`. -/
+def boundedAuthStateDecoder : (n M : ℕ) → [NeZero n] → Decoder (encBoundedAuthState n M)
+  | 0, _, h => absurd rfl h.out
+  | m + 1, M, _ => boundedAuthStateSuccDecoder m M
+
+/-- Explicit polynomial upper bound in `(n, M)` on the encoded bit length of any
+`BoundedAuthState n M` under `encBoundedAuthState n M`. -/
+@[expose] def boundedAuthStateLenBound (n M : ℕ) : ℕ :=
+  16 * M * n ^ 2 + 24 * M * n * (Nat.log2 M + 1) + 96 * M * n + 18 * M + 9
+
+private theorem length_encOptFinWireOp_le (n M : ℕ) (o : Option (FinWireOp n M)) :
+    (encOptFinWireOp n M o).length ≤ n + 3 * (Nat.log2 M + 1) + 8 := by
+  rcases o with _ | ⟨owner⟩ | ⟨g⟩
+  · change (encSilentOption (encAuthGMWWireOp n) none).length ≤ _; simp
+  · have ho := ((length_encFinEnum_lt owner).trans_eq (Nat.card_fin n)).le
+    have hlen : (encOptFinWireOp n M (some (.input owner))).length =
+        (encFinEnum (Fin n) owner).length + 2 := by
+      change (encSilentOption (encSum (encFinEnum (Fin n)) encAuthGMWGateOp)
+        (some (.inl owner))).length = _; simp [encSum_inl]
+    enc_len [hlen]
+  · have hgate : (encOptFinWireOp n M (some (.gate g))).length =
+        (encAuthGMWGateOp g.toGateOp).length + 2 := by
+      change (encSilentOption (encSum (encFinEnum (Fin n)) encAuthGMWGateOp)
+        (some (.inr g.toGateOp))).length = _; simp [encSum_inr]
+    let eG :=
+      encSum encBool (encSum encNat (encSum (encProd encNat encNat) (encProd encNat encNat)))
+    have hbin (w₁ w₂ : Fin M) {op : AuthGMWGateOp}
+        (hop : (encAuthGMWGateOp op).length = (encProd encNat encNat (w₁.val, w₂.val)).length + 3) :
+        (encAuthGMWGateOp op).length + 2 ≤ n + 3 * (Nat.log2 M + 1) + 8 := by
+      have := length_encNat_le_log2 w₁.isLt.le; have := length_encNat_le_log2 w₂.isLt.le
+      enc_len [hop]
+    rw [hgate]
+    cases g with
+    | const b =>
+      change (eG (.inl b)).length + 2 ≤ _
+      simp [eG, encSum_inl]
+    | not w =>
+      have := length_encNat_le_log2 w.isLt.le
+      change (eG (.inr (.inl w.val))).length + 2 ≤ _
+      enc_len [eG, encSum_inr, encSum_inl]
+    | xor w₁ w₂ =>
+      exact hbin w₁ w₂ (show (eG (.inr (.inr (.inl (w₁.val, w₂.val))))).length = _ by
+        simp [eG, encSum_inr, encSum_inl])
+    | and w₁ w₂ =>
+      exact hbin w₁ w₂ (show (eG (.inr (.inr (.inr (w₁.val, w₂.val))))).length = _ by
+        simp [eG, encSum_inr])
+
+/-- Every `b : BoundedAuthState n M` encodes in at most `boundedAuthStateLenBound n M` bits
+(`O(M * n * (n + log2 M + 1))`), avoiding exponential unary rank `Nat.card (BoundedAuthState n M)`.
+-/
+theorem length_encBoundedAuthState_le (n M : ℕ) [NeZero n] (b : BoundedAuthState n M) :
+    (encBoundedAuthState n M b).length ≤ boundedAuthStateLenBound n M := by
+  cases n with
+  | zero => exact absurd rfl (NeZero.ne 0)
+  | succ m =>
+    have hoptBool : ∀ x : Option Bool, (encSilentOption encBool x).length ≤ 2 := by
+      rintro (_ | _ | _) <;> decide
+    have h1 : (encFinFn M (encSilentOption encBool) b.wires).length ≤ 5 * M :=
+      (length_encFinFn_le M _ b.wires (bound := 2) fun _ => hoptBool _).trans (by omega)
+    have h2 : (encFinFn M (encFinFn (m + 1) (encSilentOption encBool)) b.inputVal).length ≤
+        M * (10 * (m + 1) + 1) :=
+      (length_encFinFn_le M _ b.inputVal (bound := 5 * (m + 1)) fun _ =>
+        (length_encFinFn_le (m + 1) _ _ (bound := 2) fun _ => hoptBool _).trans
+          (by omega)).trans (by nlinarith)
+    have h3 : (encFinFn M (encFinFn (m + 1) (encOptFinWireOp (m + 1) M)) b.wireCmd).length ≤
+        M * (2 * ((m + 1) * (2 * ((m + 1) + 3 * (Nat.log2 M + 1) + 8) + 1)) + 1) :=
+      length_encFinFn_le M _ b.wireCmd fun _ =>
+        length_encFinFn_le (m + 1) _ _ fun _ => length_encOptFinWireOp_le (m + 1) M _
+    have h4 : (encFinFn M (encFinFn (m + 1) (encBitString (m + 1))) b.openVote).length ≤
+        M * (2 * ((m + 1) * (2 * (m + 1) + 1)) + 1) :=
+      length_encFinFn_le M _ b.openVote fun _ =>
+        length_encFinFn_le (m + 1) _ _ (bound := m + 1) fun _ => by simp
+    have h5 : (encFinFn M (encBitString (m + 1)) b.opened).length ≤ M * (2 * (m + 1) + 1) :=
+      length_encFinFn_le M _ b.opened (bound := m + 1) fun _ => by simp
+    simp only [encBoundedAuthState, encBoundedAuthStateSucc_apply, encBoundedAuthStateSuccFields,
+      boundedAuthStateLenBound, length_encProd, encBool_apply, List.length_singleton]
+    nlinarith
+
+/-- Intermediate fixed-instance step of `#1212` / `#5285` (falls short of constructive `poly(n, M)`
+step computability across growing capacities because `(n, M)` are fixed outside `IsPPTOn` and
+transitions are certified via `ComputableInPolyTime.of_finite` over narrowed finite tags;
+superseded for growing capacities by `fAuthGMWWord_isPPT` in
+`CslibFrontier/Crypto/Protocols/UC/Functionality/AuthGMW/WordState.lean`): single-activation
+word-level `onInput` step certificate for `fAuthGMWBounded n M` at fixed `(n, M)` under the
+computable polynomial-length binary state codec `boundedAuthStateDecoder n M`. -/
+theorem fAuthGMWBounded_onInput_isPPT_of_fixedFinite (n M : ℕ) [NeZero n] :
+    let codec := WordCodec.ofDecoder (boundedAuthStateDecoder n M)
     IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
       (IdealFunctionality.wordStep (authGMWPartyPort n) codec
         fun q => (fAuthGMWBounded n M).onInput q.1 q.2) := by
@@ -429,25 +623,28 @@ theorem fAuthGMWBounded_onInput_isPPT (n M : ℕ) [NeZero n] :
   have _ := WordPort.computable_partyIndex (n := n) (authGMWInputPort n)
   have _ := computable_narrowAuthInput n M
   have _ := (authGMWPartyPort n).queryDecoder.computableInPolyTime
-  refine wordStep_pure_of_narrow_isPPT (S := BoundedAuthState n M) (authGMWPartyPort n)
+  refine wordStep_pure_of_narrow_isPPT (authGMWPartyPort n) (boundedAuthStateDecoder n M)
     (fun q => (q.1, narrowAuthInput n M q.2)) (fun q => (q.1, unnarrowInput q.2))
     (fun q b => b.stepInput q.1 q.2) (by realize_ppt) fun q b => ?_
   dsimp only [BoundedAuthState.stepInput]
   rw [onInput_unnarrow_eq (M := M) (a := b.toAuthState) rfl]
 
-/-- Single-activation word-level `onBackdoor` step certificate for `fAuthGMWBounded n M` at fixed
-`(n, M)` (not across growing circuit/capacity families, `#1212` / `#5285`). Uniform strict PPT
-holds over `(req, state)` using the `noncomputable` unary-rank `Decoder.finite` state encoding
-(`< Nat.card (BoundedAuthState n M)`). -/
-theorem fAuthGMWBounded_onBackdoor_isPPT (n M : ℕ) [NeZero n] :
-    let codec := WordCodec.ofDecoder (Decoder.finite (BoundedAuthState n M))
+/-- Intermediate fixed-instance step of `#1212` / `#5285` (falls short of constructive `poly(n, M)`
+step computability across growing capacities because `(n, M)` are fixed outside `IsPPTOn` and
+transitions are certified via `ComputableInPolyTime.of_finite` over narrowed finite tags;
+superseded for growing capacities by `fAuthGMWWord_isPPT` in
+`CslibFrontier/Crypto/Protocols/UC/Functionality/AuthGMW/WordState.lean`): single-activation
+word-level `onBackdoor` step certificate for `fAuthGMWBounded n M` at fixed `(n, M)` under the
+computable polynomial-length binary state codec `boundedAuthStateDecoder n M`. -/
+theorem fAuthGMWBounded_onBackdoor_isPPT_of_fixedFinite (n M : ℕ) [NeZero n] :
+    let codec := WordCodec.ofDecoder (boundedAuthStateDecoder n M)
     IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
       (IdealFunctionality.wordStep (authGMWBackPort n) codec (fAuthGMWBounded n M).onBackdoor) := by
   intro codec
   dsimp only [codec, fAuthGMWBounded]
   have _ := computable_narrowAuthBackQ n M
   have _ := (authGMWBackPort n).queryDecoder.computableInPolyTime
-  exact wordStep_pure_of_narrow_isPPT (S := BoundedAuthState n M) (authGMWBackPort n)
+  exact wordStep_pure_of_narrow_isPPT (authGMWBackPort n) (boundedAuthStateDecoder n M)
     (narrowAuthBackQ n M) unnarrowBackQ
     (fun q b => b.stepBackdoor q)
     (by realize_ppt)
@@ -461,7 +658,8 @@ private abbrev NoCoins {Q : Type} : ℕ ⊕ Q → Prop := Sum.elim (fun _ => Fal
 
 private theorem wordHandle_isOraclePPT_of_noCoins {n : ℕ} {Chan Tag NQ NR St : Type}
     {AR : Tag → Type} [Finite Chan] [Finite Tag] [Finite NR] [∀ p, Finite (AR p)] [Finite St]
-    {encTag : Tag ↪ List Bool} (subPort : WordPort NQ NR) (outReply : ∀ p, AR p → List Bool)
+    {encTag : Tag ↪ List Bool} {encSt : St ↪ List Bool} (subPort : WordPort NQ NR)
+    (outReply : ∀ p, AR p → List Bool)
     (tag : PPTParam n × (Chan × List Bool) × List Bool → Tag)
     (htag : ComputableInPolyTime tag
       (encHandlerCall (encPPTParam n) (encFinite Chan) encBits) encTag)
@@ -470,25 +668,28 @@ private theorem wordHandle_isOraclePPT_of_noCoins {n : ℕ} {Chan Tag NQ NR St :
     IsOraclePPTOn
       (encHandlerCall (encPPTParam n) (encFinite Chan) encBits) (encProd encBits encBits)
       fun x => (fun res : AR (tag x) × St =>
-          (outReply (tag x) res.1, encFinite St res.2)) <$>
+          (outReply (tag x) res.1, encSt res.2)) <$>
         ProbOracleComp.lowerWith (WordInterface.net subPort) x.1.replyBound (prog (tag x)) :=
   let encH := encHandlerCall (encPPTParam n) (encFinite Chan) encBits
   (IsOraclePPTOn.finite_cases (tag := tag) htag fun p =>
     ((subPort.isOraclePPTOn_lowerWith_of_fairCoins (out := encFinite (AR p × St)) (prog p)
         ((hno p).mono fun q hq => by cases q with | inl _ => cases hq | inr _ => trivial)).map
       (ComputableInPolyTime.of_finite (encOut := encProd encBits encBits)
-        fun res => (outReply p res.1, encFinite St res.2))).preprocess
+        fun res => (outReply p res.1, encSt res.2))).preprocess
       (input := encH) (prepare := fun x => x.1.replyBound)
       (by realize_ppt [encH, encHandlerCall])).congr fun _ _ _ _ => rfl
 
-/-- Single-activation lowered handler step certificate for `maliciousGMWAuthHybrid` at fixed
-`(n, wIn, wOut, C)` (not across growing circuit families, `#1212` / `#5285`). Uniform strict
-oracle PPT holds over `(κ, replyBound, Cset, req, state)` using the `noncomputable` unary-rank
-`Decoder.finite (Fin n → Bool)` state encoding (`< 2 ^ n`). -/
-theorem maliciousGMWAuthHybrid_handle_isOraclePPT (n wIn wOut : ℕ) [NeZero n]
+/-- Intermediate fixed-instance step of `#1212` / `#5285` (falls short of uniform
+`poly(n, wIn, wOut, |C|)` strict oracle PPT across growing circuit families because
+`(n, wIn, wOut, C)` are fixed outside `IsOraclePPTOn` and handlers are certified via
+`IsOraclePPTOn.finite_cases` over fixed finite query-state pairs): single-activation lowered
+handler step certificate for `maliciousGMWAuthHybrid` at fixed `(n, wIn, wOut, C)` under the
+computable `n`-bit binary state codec `Decoder.bitString n` (exact length `n`, avoiding
+`Decoder.finite (Fin n → Bool)`). -/
+theorem maliciousGMWAuthHybrid_handle_isOraclePPT_of_fixedFinite (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     let codec := fun (_ : ℕ) (_ : Finset (Fin n)) =>
-      WordCodec.ofDecoder (Decoder.finite (Fin n → Bool))
+      WordCodec.ofDecoder (Decoder.bitString n)
     let iI := WordInterface.net (authGMWPartyPort n)
     let iE := WordInterface.protocol (sfePartyPort n wIn wOut)
       (WordPort.ofDecoder Decoder.unit Decoder.unit)
@@ -497,7 +698,7 @@ theorem maliciousGMWAuthHybrid_handle_isOraclePPT (n wIn wOut : ℕ) [NeZero n]
       (encProd encBits encBits)
       (fun x => wordHandle (maliciousGMWAuthHybrid n wIn wOut C) iI iE codec x.1 x.2.1 x.2.2) := by
   intro codec iI iE
-  let decSt := Decoder.finite (Fin n → Bool)
+  let decSt := Decoder.bitString n
   let encH := encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits
   let encQ := encFinite ((Fin n × SFEInput (BitString wIn)) ⊕ Unit)
   let tag : PPTParam n × (iE.Channel × List Bool) × List Bool →
@@ -505,7 +706,7 @@ theorem maliciousGMWAuthHybrid_handle_isOraclePPT (n wIn wOut : ℕ) [NeZero n]
     fun x => (iE.decodeQuery x.2.1.1 x.2.1.2, decSt.decode x.2.2)
   have _ := WordInterface.computable_fixedDecodeQuery iE
   have _ := decSt.computableInPolyTime
-  have htag : ComputableInPolyTime tag encH (encProd encQ (encFinite (Fin n → Bool))) := by
+  have htag : ComputableInPolyTime tag encH (encProd encQ (encBitString n)) := by
     realize_ppt [encH, encHandlerCall, tag]
   have hno : ∀ p : ((Fin n × SFEInput (BitString wIn)) ⊕ Unit) × (Fin n → Bool),
       OracleComp.QueriesSatisfy (NoCoins (Q := Fin n × AuthGMWInput n))
@@ -516,7 +717,8 @@ theorem maliciousGMWAuthHybrid_handle_isOraclePPT (n wIn wOut : ℕ) [NeZero n]
   have hfinAR : ∀ p, Finite (AR p) := by
     have := finite_sfeOutput wOut
     rintro ⟨_ | _, _⟩ <;> dsimp [AR, protocolSpec] <;> infer_instance
-  exact (wordHandle_isOraclePPT_of_noCoins (AR := AR) (St := Fin n → Bool) (authGMWPartyPort n)
+  exact (wordHandle_isOraclePPT_of_noCoins (AR := AR) (St := Fin n → Bool)
+    (encSt := encBitString n) (authGMWPartyPort n)
     (fun p r => iE.reply p.1 r) tag htag
     (fun p => ((maliciousGMWAuthHybrid n wIn wOut C 0 ∅).handle p.1).run p.2) hno).congr
     fun _ _ _ _ => by
@@ -550,15 +752,17 @@ private theorem maliciousGMWAuthSim_handle_unnarrow_eq (n wIn wOut : ℕ)
   have hsync_cap (st : SFEStatus n) :
       (gmwSimSyncHonest C Cset st.submitted b.toAuthState).cap = M := rfl
   dsimp only [maliciousGMWAuthSim, StateT.run]
-  split_ifs
-  · rcases q with _ | ⟨⟨⟩ | ⟨⟨i, x⟩ | bq⟩⟩ <;> try rfl
+  by_cases hU : Cset = Finset.univ
+  · simp only [hU, ↓reduceIte]
+    rcases q with _ | ⟨⟨⟩ | ⟨⟨i, x⟩ | bq⟩⟩ <;> try rfl
     · dsimp only [narrowRealQ, unnarrowRealQ]
       rw [onInput_unnarrow_eq (a := b.toAuthState) rfl]
       rfl
     · dsimp only [narrowRealQ, unnarrowRealQ]
       rw [onBackdoor_unnarrow_eq (a := b.toAuthState) rfl]
       rfl
-  · rcases q with _ | ⟨⟨⟩ | ⟨⟨i, x⟩ | bq⟩⟩ <;> try rfl
+  · simp only [hU, ↓reduceIte]
+    rcases q with _ | ⟨⟨⟩ | ⟨⟨i, x⟩ | bq⟩⟩ <;> try rfl
     · dsimp only [narrowRealQ, unnarrowRealQ]
       split_ifs
       · refine congrArg _ (funext fun st => ?_)
@@ -627,9 +831,11 @@ private theorem noCoins_maliciousGMWAuthSim_handle {n wIn wOut : ℕ}
     OracleComp.QueriesSatisfy (NoCoins (Q := GMWAuthIdealQ n wIn))
       (((maliciousGMWAuthSim n wIn wOut C 0 Cset).handle (unnarrowRealQ qt)).run b) := by
   dsimp only [maliciousGMWAuthSim, StateT.run]
-  split_ifs
-  · rcases qt with _ | ⟨⟨⟩ | ⟨⟨_, _⟩ | _⟩⟩ <;> exact .pure _
-  · rcases qt with _ | ⟨⟨⟩ | ⟨⟨i, xi⟩ | qb⟩⟩ <;> try exact .pure _
+  by_cases hU : Cset = Finset.univ
+  · rw [ite_eq_left hU]
+    rcases qt with _ | ⟨⟨⟩ | ⟨⟨_, _⟩ | _⟩⟩ <;> exact .pure _
+  · rw [ite_eq_right hU]
+    rcases qt with _ | ⟨⟨⟩ | ⟨⟨i, xi⟩ | qb⟩⟩ <;> try exact .pure _
     · dsimp only [unnarrowRealQ]
       split_ifs <;> try exact .pure _
       refine noCoins_gmwPollSFEStatus.bind fun _ => ?_
@@ -638,7 +844,10 @@ private theorem noCoins_maliciousGMWAuthSim_handle {n wIn wOut : ℕ}
     · dsimp only [unnarrowRealQ]
       refine noCoins_gmwPollSFEStatus.bind fun _ => ?_
       cases qb with
-      | abort => exact (OracleComp.QueriesSatisfy.query trivial).bind fun _ => .pure _
+      | abort =>
+        split_ifs
+        · exact (OracleComp.QueriesSatisfy.query trivial).bind fun _ => .pure _
+        · exact .pure _
       | deliverOpen _ _ =>
         refine .bind ?_ fun _ => .pure _
         dsimp only [unnarrowBackQ, gmwSimFlushCorrupt]
@@ -649,15 +858,18 @@ private theorem noCoins_maliciousGMWAuthSim_handle {n wIn wOut : ℕ}
         · exact .pure _
       | _ => exact .pure _
 
-/-- Single-activation lowered handler step certificate for `maliciousGMWAuthSim` at fixed
-`(n, wIn, wOut, C)` (not across growing circuit families, `#1212` / `#5285`). Uniform strict
-oracle PPT holds over `(κ, replyBound, Cset, req, state)` using the `noncomputable` unary-rank
-`Decoder.finite` state encoding (`< Nat.card (BoundedAuthState n (gmwCapVal n wIn wOut C))`). -/
-theorem maliciousGMWAuthSim_handle_isOraclePPT (n wIn wOut : ℕ) [NeZero n]
+/-- Intermediate fixed-instance step of `#1212` / `#5285` (falls short of uniform
+`poly(n, wIn, wOut, |C|)` strict oracle PPT across growing circuit families because
+`(n, wIn, wOut, C)` are fixed outside `IsOraclePPTOn` and handlers are certified via
+`IsOraclePPTOn.finite_cases` over narrowed finite query-state pairs): single-activation lowered
+handler step certificate for `maliciousGMWAuthSim` at fixed `(n, wIn, wOut, C)` under the
+computable polynomial-length binary state codec `boundedAuthStateDecoder n M` (avoiding
+`Decoder.finite (BoundedAuthState n M)`). -/
+theorem maliciousGMWAuthSim_handle_isOraclePPT_of_fixedFinite (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     let M := gmwCapVal n wIn wOut C
     let codec := fun (_ : ℕ) (_ : Finset (Fin n)) =>
-      WordCodec.ofDecoder (Decoder.finite (BoundedAuthState n M))
+      WordCodec.ofDecoder (boundedAuthStateDecoder n M)
     let iI := WordInterface.net (gmwAuthIdealNetPort n wIn wOut)
     let iE := WordInterface.net (gmwAuthRealNetPort n wIn wOut)
     IsOraclePPTOn
@@ -666,7 +878,7 @@ theorem maliciousGMWAuthSim_handle_isOraclePPT (n wIn wOut : ℕ) [NeZero n]
       (fun x => wordHandle (maliciousGMWAuthSim n wIn wOut C) iI iE codec x.1 x.2.1 x.2.2) := by
   intro M codec iI iE
   let realPort := gmwAuthRealNetPort n wIn wOut
-  let decSt := Decoder.finite (BoundedAuthState n M)
+  let decSt := boundedAuthStateDecoder n M
   let encH := encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits
   let tag : PPTParam n × (iE.Channel × List Bool) × List Bool →
       Finset (Fin n) × GMWRealQTag n wIn M × BoundedAuthState n M :=
@@ -676,9 +888,10 @@ theorem maliciousGMWAuthSim_handle_isOraclePPT (n wIn wOut : ℕ) [NeZero n]
   have _ := decSt.computableInPolyTime
   have htag : ComputableInPolyTime tag encH
       (encProd (encFinite (Finset (Fin n)))
-        (encProd (encFinite (GMWRealQTag n wIn M)) (encFinite (BoundedAuthState n M)))) := by
+        (encProd (encFinite (GMWRealQTag n wIn M)) (encBoundedAuthState n M))) := by
     realize_ppt [encH, encHandlerCall, tag]
-  refine (wordHandle_isOraclePPT_of_noCoins (gmwAuthIdealNetPort n wIn wOut)
+  refine (wordHandle_isOraclePPT_of_noCoins (encSt := encBoundedAuthState n M)
+    (gmwAuthIdealNetPort n wIn wOut)
     (fun _ => realPort.reply) tag htag
     (fun p => ((maliciousGMWAuthSim n wIn wOut C 0 p.1).handle
       (unnarrowRealQ p.2.1)).run p.2.2)
@@ -687,5 +900,26 @@ theorem maliciousGMWAuthSim_handle_isOraclePPT (n wIn wOut : ℕ) [NeZero n]
       dsimp only [tag, wordHandle, codec, iE, WordInterface.net, realPort, WordCodec.ofDecoder]
       rw [← maliciousGMWAuthSim_handle_unnarrow_eq]
       rfl
+
+/-! ### Checked positive and boundary witnesses -/
+
+-- Positive witness: `boundedAuthStateDecoder` round-trips and encodes within the polynomial bound
+-- `boundedAuthStateLenBound`, and `Decoder.bitString` encodes `Fin n → Bool` in exact length `n`.
+private example (b : BoundedAuthState 2 2) (st : Fin 3 → Bool) :
+    (boundedAuthStateDecoder 2 2).decode (encBoundedAuthState 2 2 b) = b ∧
+      (encBoundedAuthState 2 2 b).length ≤ boundedAuthStateLenBound 2 2 ∧
+      (encBitString 3 st).length = 3 :=
+  ⟨(boundedAuthStateDecoder 2 2).decode_enc b, length_encBoundedAuthState_le 2 2 b, by simp⟩
+
+-- Boundary witnesses: at capacity `M = 0`, `fAuthGMWBounded n 0` ignores every wire command
+-- (`narrowNat 0 w = none`), and at `n = 0` no total party `WordPort (Fin 0 × AuthGMWInput 0) R`
+-- exists (confirming `[NeZero n]` is necessary).
+private example (w : ℕ) (R : Type) :
+    narrowNat 0 w = none ∧
+      ((({} : BoundedAuthState 2 0).stepInput 0 (.commitInput w 0 true)).2.aborted = false) ∧
+      IsEmpty (WordPort (Fin 0 × AuthGMWInput 0) R) :=
+  ⟨by simp [narrowNat], by simp [BoundedAuthState.stepInput, BoundedAuthState.toAuthState,
+      BoundedAuthState.ofAuthState, AuthGMWState.onInput],
+    ⟨fun p => (p.queryDecoder.decode []).1.elim0⟩⟩
 
 end Cslib.Crypto.Protocols.UC

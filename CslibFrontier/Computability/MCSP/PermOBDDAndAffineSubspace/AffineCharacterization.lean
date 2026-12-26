@@ -87,28 +87,20 @@ theorem not_mem_affineSubspaceMCSP_of_empty (x : MCSP.Instance)
     (h : ∀ j (hj : j < 2 ^ x.arity), x.table ⟨j, hj⟩ = false) :
     x ∉ AffineSubspaceMCSP := by
   rintro ⟨A, ⟨a, ha⟩, _, hiff⟩
-  have htrue : x.function a = true := (hiff a).mpr ha
   have hu := (BitString.equivFin x.arity a).isLt
-  have hfalse : x.function a = false := by
-    rw [← decodeBit_equivFin a, function_decodeBit x hu]
-    exact h _ hu
-  rw [htrue] at hfalse
-  exact Bool.noConfusion hfalse
+  have h1 : x.function a = true := (hiff a).mpr ha
+  rw [← decodeBit_equivFin a, function_decodeBit x hu, h _ hu] at h1
+  exact Bool.noConfusion h1
 
 theorem not_mem_affineSubspaceMCSP_of_three_point_fail (x : MCSP.Instance)
     {a b c : BitString x.arity}
     (ha : x.function a = true) (hb : x.function b = true) (hc : x.function c = true)
     (habc : x.function (a + b + c) = false) : x ∉ AffineSubspaceMCSP := by
   rintro ⟨A, _, _, hiff⟩
-  have haA : a ∈ A := (hiff a).mp ha
-  have hbA : b ∈ A := (hiff b).mp hb
-  have hcA : c ∈ A := (hiff c).mp hc
-  have hvsub : a -ᵥ b ∈ A.direction := AffineSubspace.vsub_mem_direction haA hbA
-  have hmem : (a -ᵥ b) +ᵥ c ∈ A := AffineSubspace.vadd_mem_of_mem_direction hvsub hcA
+  have hmem := AffineSubspace.vadd_mem_of_mem_direction
+    (AffineSubspace.vsub_mem_direction ((hiff a).mp ha) ((hiff b).mp hb)) ((hiff c).mp hc)
   rw [vsub_eq_sub, BitString.sub_eq_add, vadd_eq_add] at hmem
-  have htrue : x.function (a + b + c) = true := (hiff _).mpr hmem
-  rw [htrue] at habc
-  exact Bool.noConfusion habc
+  exact Bool.noConfusion (((hiff _).mpr hmem).symm.trans habc)
 
 section SubspaceRank
 
@@ -118,45 +110,34 @@ theorem mem_sup_span_singleton_bool (δ v : BitString n) :
     v ∈ V ⊔ Submodule.span Bool {δ} ↔ v ∈ V ∨ v + δ ∈ V := by
   rw [Submodule.mem_sup]
   constructor
-  · rintro ⟨u, hu, w, hw, rfl⟩
+  · rintro ⟨u, hu, _, hw, rfl⟩
     obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.mp hw
     cases c
-    · left
-      change u + (0 : Bool) • δ ∈ V
-      rwa [zero_smul, add_zero]
-    · right
-      change u + (1 : Bool) • δ + δ ∈ V
-      rwa [one_smul, add_assoc, BitString.add_self, add_zero]
+    · exact Or.inl (by simpa only [← Bool.zero_eq_false, zero_smul, add_zero] using hu)
+    · exact Or.inr (by simpa only [← Bool.one_eq_true, one_smul, add_assoc,
+        BitString.add_self, add_zero] using hu)
   · rintro (hv | hvd)
     · exact ⟨v, hv, 0, Submodule.zero_mem _, add_zero v⟩
-    · refine ⟨v + δ, hvd, δ, Submodule.subset_span (Set.mem_singleton δ), ?_⟩
-      rw [add_assoc, BitString.add_self, add_zero]
+    · exact ⟨v + δ, hvd, δ, Submodule.subset_span (Set.mem_singleton δ),
+        by rw [add_assoc, BitString.add_self, add_zero]⟩
 
 theorem finrank_sup_span_singleton_of_notMem {δ : BitString n} (hδ : δ ∉ V) :
     Module.finrank Bool ↥(V ⊔ Submodule.span Bool {δ}) = Module.finrank Bool V + 1 := by
   have hmod := BitString.finrank_sup_add_finrank_inf_bool V (Submodule.span Bool {δ})
-  have hinf : V ⊓ Submodule.span Bool {δ} = ⊥ := by
-    rw [eq_bot_iff]
-    rintro y ⟨hyV, hyS⟩
+  have hinf : V ⊓ Submodule.span Bool {δ} = ⊥ := eq_bot_iff.mpr fun y ⟨hyV, hyS⟩ => by
     obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.mp hyS
     cases c
-    · change (0 : Bool) • δ ∈ (⊥ : Submodule Bool (BitString n))
-      simpa only [zero_smul] using Submodule.zero_mem (⊥ : Submodule Bool (BitString n))
+    · simpa only [← Bool.zero_eq_false, zero_smul] using Submodule.zero_mem _
     · change (1 : Bool) • δ ∈ V at hyV
-      rw [one_smul] at hyV
-      exact False.elim (hδ hyV)
-  have hinf0 : Module.finrank Bool ↥(V ⊓ Submodule.span Bool {δ}) = 0 := by
-    rw [hinf, finrank_bot]
-  have hne : δ ≠ 0 := fun h0 => hδ (h0 ▸ V.zero_mem)
+      exact absurd (one_smul Bool δ ▸ hyV) hδ
   have hspan1 : Module.finrank Bool (Submodule.span Bool {δ}) = 1 := by
     rw [← BitString.finrank_submoduleZModIso, BitString.submoduleZModIso_span, Set.image_singleton]
-    have hneZ : BitString.toZModSpace (Fin n) δ ≠ 0 :=
-      fun h0 => hne ((BitString.toZModSpace (Fin n)).injective (by rwa [map_zero]))
-    exact finrank_span_singleton hneZ
+    exact finrank_span_singleton fun h0 =>
+      hδ (((BitString.toZModSpace (Fin n)).injective (h0.trans (map_zero _).symm)) ▸ V.zero_mem)
   change Module.finrank Bool ↥(V ⊔ Submodule.span Bool {δ}) +
       Module.finrank Bool ↥(V ⊓ Submodule.span Bool {δ}) =
       Module.finrank Bool V + Module.finrank Bool (Submodule.span Bool {δ}) at hmod
-  rw [hinf0, hspan1, add_zero] at hmod
+  rw [hinf, finrank_bot, hspan1, add_zero] at hmod
   exact hmod
 
 theorem finrank_le_arity_bool : Module.finrank Bool V ≤ n := by
@@ -168,12 +149,9 @@ theorem finrank_le_arity_bool : Module.finrank Bool V ≤ n := by
 
 theorem two_mul_two_pow_finrank_le_of_notMem {δ : BitString n} (hδ : δ ∉ V) :
     2 * 2 ^ Module.finrank Bool V ≤ 2 ^ n := by
-  have hlt : Module.finrank Bool V + 1 ≤ n := by
-    rw [← finrank_sup_span_singleton_of_notMem V hδ]
-    exact finrank_le_arity_bool (V ⊔ Submodule.span Bool {δ})
-  calc 2 * 2 ^ Module.finrank Bool V = 2 ^ (Module.finrank Bool V + 1) := by
-        rw [pow_succ, mul_comm]
-    _ ≤ 2 ^ n := Nat.pow_le_pow_right Nat.two_pos hlt
+  rw [← pow_succ']
+  exact Nat.pow_le_pow_right Nat.two_pos
+    (finrank_sup_span_singleton_of_notMem V hδ ▸ finrank_le_arity_bool _)
 
 end SubspaceRank
 
@@ -182,19 +160,11 @@ theorem affineSubspace_carrier_iff (x : MCSP.Instance) (v₀ : BitString x.arity
     (hcar : ∀ a : BitString x.arity, x.function a = true ↔ a + v₀ ∈ V) :
     x ∈ AffineSubspaceMCSP ↔ x.arity - Module.finrank Bool V ≤ x.threshold := by
   let A : AffineSubspace Bool (BitString x.arity) := AffineSubspace.mk' v₀ V
-  have hAmem : ∀ a : BitString x.arity, x.function a = true ↔ a ∈ A := by
-    intro a
+  have hAmem (a : BitString x.arity) : x.function a = true ↔ a ∈ A := by
     rw [hcar a, AffineSubspace.mem_mk', vsub_eq_sub, BitString.sub_eq_add]
-  have hAne : (A : Set (BitString x.arity)).Nonempty := ⟨v₀, AffineSubspace.self_mem_mk' v₀ V⟩
-  have hAdir : A.direction = V := AffineSubspace.direction_mk' v₀ V
-  constructor
-  · rintro ⟨A', _, hcod, hA'iff⟩
-    have hEq : A' = A := by
-      apply SetLike.ext
-      intro a
-      rw [← hA'iff a, hAmem a]
-    rwa [hEq, hAdir] at hcod
-  · intro hcod
-    exact ⟨A, hAne, hAdir ▸ hcod, hAmem⟩
+  refine ⟨fun ⟨A', _, hcod, hA'iff⟩ => ?_, fun hcod =>
+    ⟨A, ⟨v₀, AffineSubspace.self_mem_mk' v₀ V⟩, AffineSubspace.direction_mk' v₀ V ▸ hcod, hAmem⟩⟩
+  have hEq : A' = A := SetLike.ext fun a => (hA'iff a).symm.trans (hAmem a)
+  rwa [hEq, AffineSubspace.direction_mk'] at hcod
 
 end Cslib.MCSP.PermOBDDAndAffineSubspace

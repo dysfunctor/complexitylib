@@ -83,7 +83,8 @@ The IND-CPA security proof composes two explicit uniform strict-PPT reductions:
   `gen : ℕ → ProbComp BalancedModulus.Desc` whose primes have at least `n` bits (`hsize`), matching
   `Paillier.DCR.indcpaOn_paillier`, and `DCR.indcpaOn_of_closeTo` transfers to any key generator
   whose public-key marginal is negligibly `CloseTo` such a setup law (such as
-  `Paillier.nativeKeyGen` with `Paillier.balancedModulusSetup`).
+  `Encryption.orEmptyKeyGen Paillier.nativeKeyGen` with `Paillier.balancedModulusSetup` via
+  `Paillier.closeTo_orEmptyKeyGen_nativeKeyGen_idealKeyGen`).
 * Encryption randomness uses dyadic `ProbComp.sampleModNat` + `unitOrOne` rather than exact uniform
   sampling from `ℤ_N^*`, which is why `hsize` is needed.
 * Efficiency is certified for `encrypt`, `sdcrDistinguisher`, and `sdcrToDcr` (and `Paillier.keyGen`

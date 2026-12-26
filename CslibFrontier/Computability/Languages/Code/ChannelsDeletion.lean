@@ -39,7 +39,7 @@ positions deleted, where any `l` consecutive positions contain at most `m` posit
 * `exists_eraseFrom_eq_eraseIdxOpt`: if at most one of any `l` consecutive positions is
   deleted, a word of length at most `l` loses at most one letter (`eraseIdxOpt`).
 * `IsDeletion.exists_eraseFrom_take_eq`: deleting letters from a prefix of a right-infinite input
-  gives a prefix of the output.
+  gives a prefix of the output; `eraseFrom_take_eq_take_of_strictMono` also says which prefix.
 * `length_eraseFrom_add_ncard`, `IsWindowed.ncard_inter_Ico_le`: deleting the positions of `D`
   shortens a word by their number, and at most `m q` positions lie in `q l` consecutive ones.
 * `Channel.isStationary_deletion`, `Channel.preservesFiniteness_deletion`,
@@ -242,14 +242,12 @@ theorem exists_eraseFrom_eq_eraseIdxOpt {l : ℕ} {D : Set ℕ} (hD : IsWindowed
   · exact ⟨none, rfl, h, by simp⟩
   · exact ⟨some ⟨i, hi.trans_le hw⟩, by simpa using hi, h, by rintro _ ⟨⟩; exact hiD⟩
 
-/-- Deleting the letters at the positions of `D` from a prefix of an infinite input gives a
-prefix of the output. -/
-theorem IsDeletion.exists_eraseFrom_take_eq {D : Set ℕ} {s s' : ωSequence α}
-    (h : IsDeletion D (.inf s) (.inf s')) (N : ℕ) : ∃ k, eraseFrom D 0 (s.take N) = s'.take k := by
-  obtain ⟨g, hg, hrange, hs⟩ := h
-  suffices ∀ N, ∃ k, eraseFrom D 0 (s.take N) = s'.take k ∧ ∀ j, g j < N ↔ j < k from
-    (this N).imp fun _ => And.left
-  intro N
+/-- If the output `s'` lists the letters of the infinite input `s` at the positions `g 0 < g 1 <
+⋯` outside `D`, then deleting the positions of `D` from the prefix of length `N` of `s` gives the
+prefix of `s'` of the letters at the positions `g j < N`. -/
+theorem eraseFrom_take_eq_take_of_strictMono {D : Set ℕ} {s s' : ωSequence α} {g : ℕ → ℕ}
+    (hg : StrictMono g) (hrange : Set.range g = Dᶜ) (hs : ∀ k, s' k = s (g k)) (N : ℕ) :
+    ∃ k, eraseFrom D 0 (s.take N) = s'.take k ∧ ∀ j, g j < N ↔ j < k := by
   induction N with
   | zero => exact ⟨0, by simp [take_zero], fun j => by simp⟩
   | succ N ih =>
@@ -270,6 +268,13 @@ theorem IsDeletion.exists_eraseFrom_take_eq {D : Set ℕ} {s s' : ωSequence α}
       refine ⟨m + 1, ?_, fun j => ?_⟩
       · rw [eraseFrom_cons_of_notMem _ _ hN, eraseFrom_nil, ← hs m, concat_take_get]
       · rw [Nat.lt_succ_iff, Nat.lt_succ_iff, hg.le_iff_le]
+
+/-- Deleting the letters at the positions of `D` from a prefix of an infinite input gives a
+prefix of the output. -/
+theorem IsDeletion.exists_eraseFrom_take_eq {D : Set ℕ} {s s' : ωSequence α}
+    (h : IsDeletion D (.inf s) (.inf s')) (N : ℕ) : ∃ k, eraseFrom D 0 (s.take N) = s'.take k :=
+  let ⟨_, hg, hrange, hs⟩ := h
+  (eraseFrom_take_eq_take_of_strictMono hg hrange hs N).imp fun _ => And.left
 
 namespace Channel
 

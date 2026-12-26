@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.Code.RootGenerator
 import CslibFrontier.Foundations.Data.Code.BCHBound
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.RingTheory.Polynomial.Cyclotomic.Basic
 
 /-!
@@ -231,6 +232,32 @@ theorem redundancy_bchCode_binary_narrow (hq : Fintype.card F = 2)
   rw [mem_range] at hi
   simpa only [mem_image, mem_range, Function.comp_apply] using
     odd_representative F hq α t (1 + i) (by omega) (by omega)
+
+/-- At length `2^m-1`, a binary linear code can attain minimum distance at least five with
+redundancy at most `2m`. For positive `m`, the proof uses the narrow-sense BCH construction
+from [Roth2006], Example 4.3. At zero length the zero code has infinite minimum distance. -/
+theorem exists_binary_linear_code_distance_five (m : ℕ) :
+    ∃ C : Submodule (ZMod 2) (Fin (2 ^ m - 1) → ZMod 2),
+      5 ≤ minDist (C : Set (Fin (2 ^ m - 1) → ZMod 2)) ∧
+        2 ^ m - 1 ≤ Module.finrank (ZMod 2) C + 2 * m := by
+  classical
+  by_cases hm0 : m = 0
+  · subst m
+    refine ⟨⊥, ?_, by simp⟩
+    rw [Submodule.bot_coe, minDist_singleton]
+    exact le_top
+  let E := GaloisField 2 m
+  obtain ⟨u, hu⟩ := isCyclic_iff_exists_orderOf_eq_natCard.mp (inferInstance : IsCyclic Eˣ)
+  have ho : orderOf (u : E) = 2 ^ m - 1 := by
+    rw [orderOf_units, hu, Nat.card_units, GaloisField.card 2 m hm0]
+  refine ⟨bchCode (ZMod 2) (2 ^ m - 1) (u : E) 1 5,
+    le_minDist_bchCode (F := ZMod 2) ho 1 5, ?_⟩
+  have hr := redundancy_bchCode_binary_narrow (F := ZMod 2)
+    (by rw [ZMod.card]) (2 ^ m - 1) (u : E) 2
+  rw [GaloisField.finrank 2 hm0] at hr
+  have hr' : 2 ^ m - 1 - Module.finrank (ZMod 2) (bchCode (ZMod 2) (2 ^ m - 1) (u : E) 1 5) ≤
+      2 * m := hr
+  omega
 
 /-- The normalized binary bound [Roth2006], (8.7), p. 251. The extra root `1`
 contributes only one degree, regardless of the extension degree. -/

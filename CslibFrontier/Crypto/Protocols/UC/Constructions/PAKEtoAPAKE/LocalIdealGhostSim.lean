@@ -157,7 +157,7 @@ private theorem buildMidState_roMove_eq (C : Finset (Fin 2)) (g : GhostState)
     (fun q => (g.fixedRO q).or (roFn q)) hq v hqK hval
   refine MidState.ext
     (funext fun _ => buildMidState_file_eq_of_roLk_ne hinv rfl fun q _ => hroLk_eq q)
-    rfl hhon_eq rfl
+    rfl rfl hhon_eq rfl
     (funext fun _ => buildMidState_server_eq_of_files_eq rfl rfl rfl rfl rfl fun _ _ =>
       buildMidState_file_eq_of_roLk_ne hinv rfl fun q _ => hroLk_eq q)
     (funext fun _ => buildMidState_client_eq_of_roLk_ne hinv rfl rfl rfl rfl rfl
@@ -179,14 +179,16 @@ private theorem buildMidState_eq_of_maps {C : Finset (Fin 2)} {g g' : GhostState
       ((buildMidState C g roFn extras).servers sid).bind MidServerRec.pakeBundle)
     (hcb : ∀ sid, (cl' sid).bind MidClientRec.pakeBundle =
       ((buildMidState C g roFn extras).clients sid).bind MidClientRec.pakeBundle)
-    (hfi : g'.e.files = g.e.files := by rfl) (hro : g'.e.roCache = g.e.roCache := by rfl)
+    (hfi : g'.e.files = g.e.files := by rfl) (hpr : g'.e.pendingRegs = g.e.pendingRegs := by rfl)
+    (hro : g'.e.roCache = g.e.roCache := by rfl)
     (hfx : g'.fixedRO = g.fixedRO := by rfl) (hhk : g'.honestKeys = g.honestKeys := by rfl)
     (hsb' : g'.saltBad = g.saltBad := by rfl) (hbg : g'.blindGuesses = g.blindGuesses := by rfl)
     (hts : g'.blindTagS = g.blindTagS := by rfl) (htc : g'.blindTagC = g.blindTagC := by rfl) :
     { buildMidState C g roFn extras with
       servers := svr', clients := cl', pakeOrder := g'.e.pakeOrder } =
       buildMidState C g' roFn extras :=
-  Eq.symm (MidState.ext (by simp [buildMidState, hfi, hro, hfx]) (by simp [buildMidState, hro])
+  Eq.symm (MidState.ext (by simp [buildMidState, hfi, hro, hfx]) (by simp [buildMidState, hpr])
+    (by simp [buildMidState, hro])
     (by simp [buildMidState, hfx]) (by simp [buildMidState, hhk]) hsvr hcl rfl (by
       rw [buildMidState_bad_eq C g' hinv' roFn extras, buildMidState_bad_eq C g hinv roFn extras]
       simp only [hsb', hbg, hts, htc, hsvr, hcl, hsb, hcb,
@@ -228,7 +230,8 @@ private theorem buildMidState_eq_of_addRO_upd {C : Finset (Fin 2)} {g g' : Ghost
       by exact fun _ => rfl)
     (hfs1 : ∀ sid,
       g'.e.fSessions (PAKESessionKey.mk 1 sid) = g.e.fSessions (PAKESessionKey.mk 1 sid) :=
-      by exact fun _ => rfl) :
+      by exact fun _ => rfl)
+    (hpr : g'.e.pendingRegs = g.e.pendingRegs := by rfl) :
     buildMidState C g' roFn' extras =
       { buildMidState C g roFn extras with
         files := files', advRO := g'.e.roCache, honestRO := hon', honestROKeys := hk',
@@ -259,7 +262,7 @@ private theorem buildMidState_eq_of_addRO_upd {C : Finset (Fin 2)} {g g' : Ghost
           simp [hall_perm.nodup_iff, List.nodup_cons, h1, h2],
       Bool.or_assoc]
     simp only [Bool.or_left_comm (decide (v ∈ _)), Bool.or_comm (decide (v ∈ _))]
-  exact MidState.ext hfiles rfl hhon hhk hsvr_eq hcl rfl hbad_eq
+  exact MidState.ext hfiles hpr rfl hhon hhk hsvr_eq hcl rfl hbad_eq
 
 private theorem buildMidState_eq_of_addHonestRO {C : Finset (Fin 2)} {g g' : GhostState}
     (hinv : GhostInv C g) (hinv' : GhostInv C g')
@@ -294,7 +297,8 @@ private theorem buildMidState_eq_of_addHonestRO {C : Finset (Fin 2)} {g g' : Gho
       by exact fun _ => rfl)
     (hfs1 : ∀ sid,
       g'.e.fSessions (PAKESessionKey.mk 1 sid) = g.e.fSessions (PAKESessionKey.mk 1 sid) :=
-      by exact fun _ => rfl) :
+      by exact fun _ => rfl)
+    (hpr : g'.e.pendingRegs = g.e.pendingRegs := by rfl) :
     buildMidState C g' roFn' extras =
       { buildMidState C g roFn extras with
         files := files'
@@ -316,7 +320,7 @@ private theorem buildMidState_eq_of_addHonestRO {C : Finset (Fin 2)} {g g' : Gho
           (show x ≠ hq from fun h => hk (h ▸ hx)) (some rwVal)]
     exact List.perm_middle
   rw [buildMidState_eq_of_addRO_upd hinv hinv' (hfiles hroLk_ne) hhon hhk hfm hcb hfile_sv
-    (hcl hroLk_ne) hcl_b hroLk_ne hall_perm hsb hbg hts htc hss hfs0 hfs1, hro]
+    (hcl hroLk_ne) hcl_b hroLk_ne hall_perm hsb hbg hts htc hss hfs0 hfs1 hpr, hro]
   rfl
 
 private theorem g2Relate_comm_noop {α : Type} (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
@@ -493,17 +497,17 @@ theorem g2Relate_comm_evalRO (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C :
 
 /-! ### 3. Step commutation for party inputs (`storePwdFile`, `serverSession`, `clientSession`) -/
 
-/-- Exact single-salt commutation between `ghostStep` and `midStep false` on `storePwdFile`
+/-- Exact single-salt commutation between `ghostRegisterFileStep` and `midRegisterFileStep false`
 when the registered user has no existing file and `salt` avoids `g.allROSalts`. -/
-theorem g2Relate_comm_storePwdFile_fresh (outLen keyLen kcLen : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserId) (pw : List Bool)
+theorem g2Relate_comm_storePwdFile_fresh {α : Type} (outLen keyLen kcLen : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserId) (pw : List Bool) (ret : α)
     (g : GhostState) (hinv : GhostInv C g) (hgf : g.e.files uid = none)
     (salt : List Bool) (hhit : salt ∉ g.allROSalts) :
     let hq : PAKEtoAPAKEHashQuery := { uid := uid, salt := salt, pw := pw }
-    let stepG : PMF (Option (APAKEOutput (List Bool)) × GhostState) :=
+    let stepG : PMF (α × GhostState) :=
       (BitString.uniformList (outLen κ)).map fun rw =>
         let known := (g.e.roCache.lookup hq).isSome || decide (hq ∈ g.honestKeys)
-        (none,
+        (ret,
           { g with
             e := { g.e with files := Function.update g.e.files uid (some (pw, { salt, rw })) }
             fixedRO := if !known && decide ((0 : Fin 2) ∈ C) then
@@ -512,24 +516,24 @@ theorem g2Relate_comm_storePwdFile_fresh (outLen keyLen kcLen : ℕ → ℕ)
             saltBad := g.saltBad || decide (salt ∈ g.allROSalts)
             eagerROColl := g.eagerROColl ||
               (!known && decide ((0 : Fin 2) ∈ C) && decide (rw ∈ g.knownROOutputs)) })
-    let stepM (s : MidState) : PMF (Option (APAKEOutput (List Bool)) × MidState) :=
+    let stepM (s : MidState) : PMF (α × MidState) :=
       let saltHit := decide (salt ∈ s.allROSalts)
       if !false && saltHit && decide ((0 : Fin 2) ∈ C) then
         (BitString.uniformList (outLen κ)).map fun rw =>
           let addH := (s.roLookup hq).isNone
-          (none,
+          (ret,
             { s with
               files := Function.update s.files uid (some (pw, { salt := salt, rw := rw }))
               honestRO := if addH then Function.update s.honestRO hq (some rw) else s.honestRO
               honestROKeys := if addH then hq :: s.honestROKeys else s.honestROKeys
               bad := true })
       else match s.roLookup hq with
-        | some rw => PMF.pure (none,
+        | some rw => PMF.pure (ret,
             { s with
               files := Function.update s.files uid (some (pw, { salt := salt, rw := rw }))
               bad := s.bad || saltHit })
         | none => (BitString.uniformList (outLen κ)).map fun rw =>
-            (none,
+            (ret,
               { s with
                 files := Function.update s.files uid (some (pw, { salt := salt, rw := rw }))
                 honestRO := Function.update s.honestRO hq (some rw)
@@ -580,25 +584,25 @@ theorem g2Relate_comm_storePwdFile_fresh (outLen keyLen kcLen : ℕ → ℕ)
   have hstepM (roFn) (hro : roFn ∈ (samplePendingRO outLen κ g.pendingRO).support) (extras) :
       stepM (buildMidState C g roFn extras) =
         (BitString.uniformList (outLen κ)).map fun rw =>
-          (none, updM (buildMidState C g roFn extras) rw) := by
+          (ret, updM (buildMidState C g roFn extras) rw) := by
     simp [stepM, updM, show (buildMidState C g roFn extras).allROSalts = g.allROSalts from rfl,
       hhit, buildMidState_roLookup_none_of_notMem hinv ha_none hk_nm hro extras]
-  rw [show stepG = (BitString.uniformList (outLen κ)).map fun rw => (none, mkG rw rw) by
+  rw [show stepG = (BitString.uniformList (outLen κ)).map fun rw => (ret, mkG rw rw) by
     simp [stepG, mkG, ha_none, hk_nm, hhit]]
   by_cases h0 : (0 : Fin 2) ∈ C
-  · refine g2Relate_comm_uniform_samePending outLen keyLen kcLen κ C g (fun _ => none)
+  · refine g2Relate_comm_uniform_samePending outLen keyLen kcLen κ C g (fun _ => ret)
       (fun rw => mkG rw rw) stepM (fun rw _ => by
         simp only [GhostState.pendingRO, mkG, h0, ↓reduceIte, List.filter_cons, update_self,
           Option.isNone_some, Bool.false_eq_true]
         exact List.filter_congr fun q hq' => by
           rw [update_of_ne (show q ≠ hq from fun h => hk_nm (h ▸ hq'))])
       (fun _ _ => rfl) fun roFn hro extras _ => (hstepM roFn hro extras).trans
-        (PMF.map_congr_on_support _ _ _ fun rw _ => congrArg (none, ·)
+        (PMF.map_congr_on_support _ _ _ fun rw _ => congrArg (ret, ·)
           (by simpa only [h0, ↓reduceIte] using (hbuild_eq rw rw roFn extras (fun _ => rfl)).symm))
-  · rw [show ((BitString.uniformList (outLen κ)).map fun rw => (none, mkG rw rw)) =
-        ((BitString.uniformList (outLen κ)).map fun rw => mkG rw rw).map (none, ·) by
+  · rw [show ((BitString.uniformList (outLen κ)).map fun rw => (ret, mkG rw rw)) =
+        ((BitString.uniformList (outLen κ)).map fun rw => mkG rw rw).map (ret, ·) by
       simp only [PMF.map_comp, comp_def]]
-    refine g2Relate_comm_pushPendingRO outLen keyLen kcLen κ C g hq none _ stepM
+    refine g2Relate_comm_pushPendingRO outLen keyLen kcLen κ C g hq ret _ stepM
       (fun _ hg' => by
         supp_cases hg'
         simp [GhostState.pendingRO, mkG, h0, hfx_none])
@@ -607,8 +611,37 @@ theorem g2Relate_comm_storePwdFile_fresh (outLen keyLen kcLen : ℕ → ℕ)
         rfl) fun _ hg' roFn hro extras _ => by
         supp_cases hg' with ⟨rw_e, _, rfl⟩
         exact (hstepM roFn hro extras).trans (PMF.map_congr_on_support _ _ _ fun rw _ =>
-          congrArg (none, ·) (by simpa only [mkG, h0, ↓reduceIte, decide_false, Bool.false_and,
+          congrArg (ret, ·) (by simpa only [mkG, h0, ↓reduceIte, decide_false, Bool.false_and,
             Bool.or_false] using (hbuild_eq rw_e rw roFn extras (fun h => absurd h h0)).symm))
+
+/-- Exact commutation between `ghostStep` and `midStep false` on `register`. -/
+theorem g2Relate_comm_register (saltLen outLen keyLen kcLen : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (uid : APAKEUserId) (pw : List Bool)
+    (g : GhostState) :
+    (ghostStep saltLen outLen keyLen kcLen κ C (.inl (i, .register uid pw)) g).bind
+        (fun (a, g') => (g2Relate outLen keyLen kcLen κ C g').map (a, ·)) =
+      (g2Relate outLen keyLen kcLen κ C g).bind
+        (midStep false saltLen outLen keyLen kcLen κ C (.inl (i, .register uid pw))) := by
+  have hnoop := g2Relate_comm_noop outLen keyLen kcLen κ C g none
+    (ghostStep saltLen outLen keyLen kcLen κ C (.inl (i, .register uid pw)) g)
+    (midStep false saltLen outLen keyLen kcLen κ C (.inl (i, .register uid pw)))
+  by_cases hi : i ∈ C
+  · exact hnoop (by simp [ghostStep, hi]) fun _ _ _ _ => by simp [midStep, midStepParty, hi]
+  rcases eq_or_ne i 1 with rfl | hi1
+  · cases hp : g.e.pendingRegs uid with
+    | some _ =>
+      exact hnoop (by simp [ghostStep, hi, hp]) fun _ _ _ _ => by
+        simp [midStep, midStepParty, buildMidState, hi, hp]
+    | none =>
+      let g' : GhostState := { g with e := { g.e with pendingRegs :=
+        (Function.update g.e.pendingRegs uid (some { password := pw })) } }
+      simp only [ghostStep, hi, ↓reduceIte, hp]
+      refine g2Relate_comm_det outLen keyLen kcLen κ C g g' none _ rfl rfl fun roFn _ extras _ => ?_
+      simp only [midStep, midStepParty, hi, ↓reduceIte,
+        show (buildMidState C g roFn extras).pendingRegs uid = none from hp]
+      rfl
+  · exact hnoop (by simp [ghostStep, hi, hi1]) fun _ _ _ _ => by
+      simp [midStep, midStepParty, hi, hi1]
 
 /-- Exact commutation between `ghostStep` and `midStep false` on `serverSession`. -/
 theorem g2Relate_comm_serverSession (saltLen outLen keyLen kcLen : ℕ → ℕ)
@@ -1229,9 +1262,10 @@ private theorem confirm_bad_and_out_eq (len : ℕ) (C : Finset (Fin 2)) (g g' : 
       mb.key = match (generalizing := false) partnerOut with
         | some (.key k) => k | _ => (extras sid).1.key)
     (hunch : g'.e.roCache = g.e.roCache ∧ g'.e.files = g.e.files ∧
+      g'.e.pendingRegs = g.e.pendingRegs ∧
       g'.e.pakeOrder = g.e.pakeOrder ∧ g'.fixedRO = g.fixedRO ∧ g'.honestKeys = g.honestKeys ∧
       g'.saltBad = g.saltBad ∧ g'.blindGuesses = g.blindGuesses :=
-      by exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) :
+      by exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) :
     { buildMidState C g roFn extras with
       servers := svr'
       clients := cl'
@@ -1239,8 +1273,8 @@ private theorem confirm_bad_and_out_eq (len : ℕ) (C : Finset (Fin 2)) (g g' : 
       buildMidState C g' roFn extras ∧
     out = if ia = true ∧ mb.key.length = len then .key mb.key else .abort := by
   rcases hmaps with ⟨hsvr, hcl, hsb, hcb⟩
-  rcases hunch with ⟨hrc, hfi, hpo, hfxr, hhk, hsalt, hbg⟩
-  refine ⟨Eq.symm (MidState.ext (by simp [buildMidState, hrc, hfi, hfxr])
+  rcases hunch with ⟨hrc, hfi, hpr, hpo, hfxr, hhk, hsalt, hbg⟩
+  refine ⟨Eq.symm (MidState.ext (by simp [buildMidState, hrc, hfi, hfxr]) hpr
     (by simp [buildMidState, hrc]) (by simp [buildMidState, hfxr]) (by simp [buildMidState, hhk])
     hsvr hcl (by simp [buildMidState, hpo]) (by
       rw [buildMidState_bad_eq C g' hinv' roFn extras, buildMidState_bad_eq C g hinv roFn extras]

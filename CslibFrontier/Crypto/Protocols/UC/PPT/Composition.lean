@@ -35,15 +35,24 @@ machine-wide reply bound. A non-growing callee has capacity zero in this rule, i
 the stateless relay in `Machine.IsPPTFamily.comp_of_replyBounded_subsingleton`.
 `PPTCertificate.isPPT_comp_of_steady` (and its budget-local generalization
 `PPTCertificate.isPPT_comp_of_steady_budget`) handles a callee whose state grows with requests and
-whose replies are bounded relative to its encoded state, when the caller's growth bound does
-not depend on the reply bound and its per-activation request cost (`WordInterface.requestCost`)
-is polynomially bounded; `PPTCertificate.exists_steady_of_subsingleton` supplies that steady
-growth bound for any caller with subsingleton state. `SteadyAdversaryAdmissible` packages those
-caller premises for a UC adversary over `WordPort`s, and `steadyAdversaryAdmissible_dummy`
-discharges them unconditionally for `dummyAdversary`.
+whose replies are bounded relative to its encoded state, when the caller's growth bound does not
+depend on the reply bound and its per-activation request cost (`WordInterface.requestCost`) is
+polynomially bounded. `PPTCertificate.exists_comp_of_steady_budget` additionally exposes the state
+codec of that composite, and `PPTCertificate.isPPT_comp_of_steady_of_reply_le` takes the state
+growth of the callee from its certificate, so that only its replies need a bound.
+`PPTCertificate.exists_steady_of_subsingleton` supplies that steady growth bound for any caller
+with subsingleton state. `SteadyAdversaryAdmissible` packages those caller premises for a UC
+adversary over `WordPort`s, and `steadyAdversaryAdmissible_dummy` discharges them unconditionally
+for `dummyAdversary`.
 `Machine.IsReplyBounded.comp` transports global bounds on both machines' replies to
 the exported replies of the composite.
 These are original library constructions for strict PPT.
+
+When the callee is globally `Machine.IsReplyBounded`,
+`Machine.IsPPTFamily.comp_of_replyBounded_cost` drops the caller's steady-growth hypothesis and
+requires only a polynomially bounded per-activation `WordInterface.requestCost` budget;
+`AdversaryRequestCostBounded` packages that weaker predicate for UC adversaries (implied by
+`SteadyAdversaryAdmissible` via `SteadyAdversaryAdmissible.requestCostBounded`).
 -/
 
 public section
@@ -458,6 +467,19 @@ theorem isCostBounded_liftRightProgram {ιL ιR α : Type} {L : ιL → Type} {R
     | inl k => exact OracleComp.IsCostBounded.liftBind (Sum.inl k) _ m ih
     | inr r => exact OracleComp.IsCostBounded.liftBind (Sum.inr (Sum.inr r)) _ m ih
 
+/-- Lifting a program over the party port of a subroutine to its full protocol interface preserves
+its request-cost bound, whatever the network port. -/
+theorem isCostBounded_liftParty {In Out NetQ NetR α : Type}
+    {party : WordPort (Fin n × In) (Option Out)} (net : WordPort NetQ NetR)
+    {prog : ProbOracleComp (partySpec n In Out) α} {B : ℕ}
+    (hp : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun q => (party.query q).length + 1)
+      prog B) :
+    OracleComp.IsCostBounded (WordInterface.protocol party net).requestCost
+      (liftParty (NetQ := NetQ) (NetR := NetR) prog) B :=
+  hp.interpret fun
+    | .inl _ => .query _
+    | .inr _ => .query _
+
 /-- Spending `cost ≤ B` units of budget at rate `K` keeps the current step within the total
 budget `M` and pays for callee state growth plus the remaining budget. -/
 private theorem cost_step_bounds {s0 s1 cost B K M : ℕ} (hle : cost ≤ B)
@@ -569,10 +591,10 @@ private theorem initialCap_poly (d : PPTCertificate D iI iJ)
     realize_ppt
   exact hstruct.comp (callEnc_of_handler n)
 
-/-- Budget-local generalization of `PPTCertificate.isPPT_comp_of_steady`: the callee's per-unit
-growth rate `K p w` may depend on the outer request word `w` (e.g., via `budget p w`), and the
-step bound is required only for inner requests whose cost fits within `budget p w`. -/
-theorem PPTCertificate.isPPT_comp_of_steady_budget (a : PPTCertificate A iJ iE)
+/-- Certificate form of `PPTCertificate.isPPT_comp_of_steady_budget`: the composite certificate
+stores the pair of the caller's and callee's encoded states under `a.codec.comp d.codec`, so that
+bounds relative to the encoded state of either machine transfer to the composite. -/
+theorem PPTCertificate.exists_comp_of_steady_budget (a : PPTCertificate A iJ iE)
     (d : PPTCertificate D iI iJ)
     (steady : ∀ (p : PPTParam n) (b : ℕ) (w : List Bool),
       a.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ a.growth p w)
@@ -595,11 +617,13 @@ theorem PPTCertificate.isPPT_comp_of_steady_budget (a : PPTCertificate A iJ iE)
         ((d.codec p.secParam p.corrupted).enc y.2).length ≤
           ((d.codec p.secParam p.corrupted).enc s).length +
             K p w * ((iJ.request q).length + 1)) :
-    Machine.IsPPTFamily (fun κ C => (A κ C).comp (D κ C)) iI iE := by
+    ∃ cert : PPTCertificate (fun κ C => (A κ C).comp (D κ C)) iI iE,
+      cert.codec = a.codec.comp d.codec := by
   let extra (p : PPTParam n) (w : List Bool) : ℕ := K p w * budget p w
   have hcap := initialCap_poly (iE := iE) d extra (by unfold extra; realize_ppt)
   let growth : PPTParam n → List Bool → ℕ := fun p w => 2 * a.growth p w + K p w * budget p w
-  refine ⟨PPTCertificate.compOfReachable a d _ hcap ?_ growth (by growth_poly [a.growth_poly]) ?_⟩
+  refine ⟨PPTCertificate.compOfReachable a d _ hcap ?_ growth (by growth_poly [a.growth_poly]) ?_,
+    rfl⟩
   · rintro ⟨p, ⟨channel, request⟩, stateWord⟩ σ o t
     exact repliesFitOn_of_cost (D p.secParam p.corrupted) iI iJ p.replyBound (K p request)
       (budget p request) _ (fun s => ((d.codec p.secParam p.corrupted).enc s).length)
@@ -626,6 +650,36 @@ theorem PPTCertificate.isPPT_comp_of_steady_budget (a : PPTCertificate A iJ iE)
       (d.codec p.secParam p.corrupted).enc (st.1, st.2)).length + growth p req.2
     generalize K p req.2 * budget p req.2 = kb at callee ⊢
     enc_len [growth]
+
+/-- Budget-local generalization of `PPTCertificate.isPPT_comp_of_steady`: the callee's per-unit
+growth rate `K p w` may depend on the outer request word `w` (e.g., via `budget p w`), and the
+step bound is required only for inner requests whose cost fits within `budget p w`. -/
+theorem PPTCertificate.isPPT_comp_of_steady_budget (a : PPTCertificate A iJ iE)
+    (d : PPTCertificate D iI iJ)
+    (steady : ∀ (p : PPTParam n) (b : ℕ) (w : List Bool),
+      a.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ a.growth p w)
+    (budget K : PPTParam n → List Bool → ℕ)
+    (hbudget : ComputableInPolyTime (fun x : PPTParam n × List Bool => budget x.1 x.2)
+      (encProd (encPPTParam n) encBits) encUnary)
+    (hK : ComputableInPolyTime (fun x : PPTParam n × List Bool => K x.1 x.2)
+      (encProd (encPPTParam n) encBits) encUnary)
+    (sends : ∀ (p : PPTParam n) (req : iE.Channel × List Bool)
+      (s : (A p.secParam p.corrupted).State),
+      OracleComp.IsCostBounded iJ.requestCost
+        (((A p.secParam p.corrupted).handle (iE.decodeQuery req.1 req.2)).run s)
+        (budget p req.2))
+    (step : ∀ (p : PPTParam n) (w : List Bool) q s (y : J q × (D p.secParam p.corrupted).State),
+      (iJ.request q).length + 1 ≤ budget p w →
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith iI p.replyBound
+        (((D p.secParam p.corrupted).handle q).run s)) →
+      (iJ.reply q y.1).length ≤ ((d.codec p.secParam p.corrupted).enc s).length +
+          K p w * ((iJ.request q).length + 1) ∧
+        ((d.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((d.codec p.secParam p.corrupted).enc s).length +
+            K p w * ((iJ.request q).length + 1)) :
+    Machine.IsPPTFamily (fun κ C => (A κ C).comp (D κ C)) iI iE :=
+  let ⟨cert, _⟩ := a.exists_comp_of_steady_budget d steady budget K hbudget hK sends step
+  ⟨cert⟩
 
 /-- A strict polynomial-time certificate for a composite whose callee has no bound on its state.
 The callee `D`, with certificate `d`, answers a request with a reply that exceeds its encoded
@@ -659,6 +713,48 @@ theorem PPTCertificate.isPPT_comp_of_steady (a : PPTCertificate A iJ iE)
     Machine.IsPPTFamily (fun κ C => (A κ C).comp (D κ C)) iI iE :=
   a.isPPT_comp_of_steady_budget d steady budget (fun p _ => K p) hbudget (by realize_ppt) sends
     (fun p _ q s y _ hy => step p q s y hy)
+
+/-- Variant of `PPTCertificate.isPPT_comp_of_steady` that asks only for a bound on the replies of
+the callee `D`: a reply exceeds the encoded state of `D` by at most `K p` per unit of request cost.
+The growth of that state is taken from the certificate `d` itself. -/
+theorem PPTCertificate.isPPT_comp_of_steady_of_reply_le (a : PPTCertificate A iJ iE)
+    (d : PPTCertificate D iI iJ)
+    (steady : ∀ (p : PPTParam n) (b : ℕ) (w : List Bool),
+      a.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ a.growth p w)
+    (budget : PPTParam n → List Bool → ℕ)
+    (hbudget : ComputableInPolyTime (fun x : PPTParam n × List Bool => budget x.1 x.2)
+      (encProd (encPPTParam n) encBits) encUnary)
+    (sends : ∀ (p : PPTParam n) (req : iE.Channel × List Bool)
+      (s : (A p.secParam p.corrupted).State),
+      OracleComp.IsCostBounded iJ.requestCost
+        (((A p.secParam p.corrupted).handle (iE.decodeQuery req.1 req.2)).run s)
+        (budget p req.2))
+    (K : PPTParam n → ℕ) (hK : ComputableInPolyTime K (encPPTParam n) encUnary)
+    (reply : ∀ (p : PPTParam n) q s (y : J q × (D p.secParam p.corrupted).State),
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith iI p.replyBound
+        (((D p.secParam p.corrupted).handle q).run s)) →
+      (iJ.reply q y.1).length ≤ ((d.codec p.secParam p.corrupted).enc s).length +
+        K p * ((iJ.request q).length + 1)) :
+    Machine.IsPPTFamily (fun κ C => (A κ C).comp (D κ C)) iI iE := by
+  obtain ⟨c, e, hG⟩ := d.growth_poly.exists_le
+  let G (p : PPTParam n) (w : List Bool) : ℕ :=
+    c * (2 * (encPPTParam n p).length + budget p w + 1) ^ e
+  refine a.isPPT_comp_of_steady_budget d steady budget (fun p w => K p + G p w) hbudget
+    (by unfold G; realize_ppt) sends fun p w q s y hq hy => ⟨?_, ?_⟩
+  · exact (reply p q s y hy).trans (Nat.add_le_add_left
+      (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)) _)
+  · have hstate := d.preserve p (iJ.channel q, iJ.request q) s
+      (iJ.reply q y.1, (d.codec p.secParam p.corrupted).enc y.2) (by
+        unfold wordHandle
+        rw [WordCodec.decode_enc, WordInterface.decodeQuery_request]
+        exact OracleComp.mem_supportWith_map_iff.mpr ⟨y, hy, rfl⟩)
+    have hgrowth : d.growth p (iJ.request q) ≤ G p w :=
+      (hG (p, iJ.request q)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by
+        rw [length_encProd]
+        change 2 * (encPPTParam n p).length + 1 + (iJ.request q).length + 1 ≤ _
+        omega) e))
+    exact hstate.trans (Nat.add_le_add_left (hgrowth.trans ((Nat.le_add_left _ _).trans
+      (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)))) _)
 
 /-- A certificate of a family with at most one state can be given the growth bound zero, which
 does not depend on the reply bound. -/
@@ -716,6 +812,133 @@ theorem steadyAdversaryAdmissible_dummy (n : ℕ) {NetQ NetR : Type} (net : Word
       (cost := (WordInterface.net net).requestCost)
       (Sum.inr (net.queryDecoder.decode req))).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono (by simp [WordInterface.net])⟩
+
+/-- Cost-budgeted run invariant under a global reply bound `L` and a uniform per-call callee
+state-growth bound `G` on requests of cost at most `B₀`. -/
+private theorem runFrom_replyBounded_cost {α : Type} (m : Machine I J)
+    (iI : WordInterface I) (iJ : WordInterface J) (b L B₀ G : ℕ) (size : m.State → ℕ)
+    (hrep : ∀ q s (y : J q × m.State),
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((m.handle q).run s)) →
+      (iJ.reply q y.1).length ≤ L)
+    (hgrow : ∀ q s (y : J q × m.State), (iJ.request q).length + 1 ≤ B₀ →
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((m.handle q).run s)) →
+      size y.2 ≤ size s + G)
+    (prog : ProbOracleComp J α) (B : ℕ) (hB₀ : B ≤ B₀)
+    (hB : OracleComp.IsCostBounded iJ.requestCost prog B)
+    (s : m.State) (x : α × m.State)
+    (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b (m.runFrom prog s))) :
+    x.1 ∈ OracleComp.support (ProbOracleComp.lowerWith iJ L prog) ∧
+      size x.2 ≤ size s + G * B :=
+  runFrom_support_bounds
+    (fun B p => B ≤ B₀ ∧ OracleComp.IsCostBounded iJ.requestCost p B)
+    (fun _ _ => True) (fun B s s' => size s' ≤ size s + G * B)
+    (fun _ _ _ => Nat.le_add_right _ _)
+    (fun _ _ _ u h => ⟨h.1, (OracleComp.IsCostBounded.liftBind_iff.mp h.2).2 u⟩)
+    (fun B q _ s y h _ hy => by
+      obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h.2
+      have hsz := (hgrow q s y (hle.trans h.1) hy).trans
+        (Nat.add_le_add_left (Nat.le_mul_of_pos_right G (Nat.succ_pos (iJ.request q).length)) _)
+      have hstep := (cost_step_bounds hle le_rfl hsz).2
+      exact ⟨B - ((iJ.request q).length + 1), hrep q s y hy,
+        ⟨(Nat.sub_le _ _).trans h.1, hcont y.1⟩, trivial, fun _ hend => hend.trans hstep⟩)
+    prog B ⟨hB₀, hB⟩ s trivial x hx
+
+/-- Compose a strict-PPT caller `A` with a globally reply-bounded strict-PPT callee `D` whose state
+grows additively (without requiring `A`'s growth bound to ignore `PPTParam.replyBound`), given a
+polynomially bounded per-activation `WordInterface.requestCost` budget on `A`. -/
+theorem Machine.IsPPTFamily.comp_of_replyBounded_cost
+    (hA : Machine.IsPPTFamily A iJ iE) (hD : Machine.IsPPTFamily D iI iJ)
+    (hDR : Machine.IsReplyBounded D iI iJ)
+    (budget : PPTParam n → List Bool → ℕ)
+    (hbudget : PolyBounded (fun x : PPTParam n × List Bool =>
+        (encProd (encPPTParam n) encBits x).length)
+      (fun x => budget x.1 x.2))
+    (sends : ∀ (p : PPTParam n) (req : iE.Channel × List Bool)
+      (s : (A p.secParam p.corrupted).State),
+      OracleComp.IsCostBounded iJ.requestCost
+        (((A p.secParam p.corrupted).handle (iE.decodeQuery req.1 req.2)).run s)
+        (budget p req.2)) :
+    Machine.IsPPTFamily (fun κ C => (A κ C).comp (D κ C)) iI iE := by
+  rcases hA, hD with ⟨⟨a⟩, ⟨d⟩⟩
+  obtain ⟨L, hL, returned⟩ := exists_computable_replyCap hDR
+  obtain ⟨cG, dG, hG⟩ := d.growth_poly.exists_le
+  let inner (p : PPTParam n) : PPTParam n := ⟨p.secParam, L p, p.corrupted⟩
+  let G (p : PPTParam n) (w : List Bool) : ℕ :=
+    cG * (2 * (encPPTParam n p).length + budget p w + 2) ^ dG
+  let growth (p : PPTParam n) (w : List Bool) : ℕ :=
+    2 * a.growth (inner p) w + G p w * budget p w
+  have hgrowth : PolyBounded (fun x : PPTParam n × List Bool =>
+      (encProd (encPPTParam n) encBits x).length) (fun x => growth x.1 x.2) := by
+    have hinner : ComputableInPolyTime (fun x : PPTParam n × List Bool => (inner x.1, x.2))
+        (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) := by
+      dsimp only [inner]
+      realize_ppt
+    have haG := a.growth_poly.comp hinner.polyBounded_length
+    have hpL := (ComputableInPolyTime.fst (encPPTParam n) encBits).polyBounded_length
+    dsimp only [growth, G]
+    growth_poly [haG, hpL, hbudget]
+  refine ⟨PPTCertificate.compOfReachable a d (fun x => L x.1)
+    (hL.comp (ComputableInPolyTime.fst _ _))
+    (fun x _ _ _ => RepliesFitOn.of_global _ _ _ _ _ _ (returned x.1) _ _ _)
+    growth hgrowth fun p req st r hr => ?_⟩
+  obtain ⟨⟨⟨rv, sa'⟩, sd'⟩, hv, rfl⟩ := comp_wordHandle_support a d p req st hr
+  obtain ⟨hout, hcallee⟩ := runFrom_replyBounded_cost (D p.secParam p.corrupted) iI iJ
+    p.replyBound (L p) (budget p req.2) (G p req.2)
+    (fun s => ((d.codec p.secParam p.corrupted).enc s).length) (returned p)
+    (fun j s z hj hz => by
+      have hst := d.preserve p (iJ.channel j, iJ.request j) s
+        (iJ.reply j z.1, (d.codec p.secParam p.corrupted).enc z.2) (by
+          dsimp only [wordHandle]
+          rw [WordCodec.decode_enc, WordInterface.decodeQuery_request]
+          exact OracleComp.mem_supportWith_map_iff.mpr ⟨z, hz, rfl⟩)
+      refine hst.trans (Nat.add_le_add_left ((hG (p, iJ.request j)).trans
+        (Nat.mul_le_mul_left cG (Nat.pow_le_pow_left ?_ dG))) _)
+      enc_len)
+    _ (budget p req.2) le_rfl (sends p req st.1) st.2 ((rv, sa'), sd') hv
+  have hcaller : ((a.codec p.secParam p.corrupted).enc sa').length ≤
+      ((a.codec p.secParam p.corrupted).enc st.1).length + a.growth (inner p) req.2 :=
+    a.preserve (inner p) req st.1
+      (iE.reply (iE.decodeQuery req.1 req.2) rv, (a.codec p.secParam p.corrupted).enc sa') (by
+        dsimp only [wordHandle]
+        rw [WordCodec.decode_enc]
+        exact OracleComp.mem_supportWith_map_iff.mpr ⟨(rv, sa'), hout, rfl⟩)
+  change (encProd (a.codec p.secParam p.corrupted).enc (d.codec p.secParam p.corrupted).enc
+    (sa', sd')).length ≤ (encProd (a.codec p.secParam p.corrupted).enc
+    (d.codec p.secParam p.corrupted).enc (st.1, st.2)).length +
+    (2 * a.growth (inner p) req.2 + G p req.2 * budget p req.2)
+  dsimp only at hcallee
+  generalize G p req.2 * budget p req.2 = gb at hcallee ⊢
+  enc_len
+
+/-- Per-activation `WordInterface.requestCost` bound for a UC adversary `A` relative to imported
+network port `net` and exported control port `control`, packaging the caller cost premise of
+`Machine.IsPPTFamily.comp_of_replyBounded_cost` (#5293).
+
+Unlike `SteadyAdversaryAdmissible`, this drops `steady` (and relaxes the budget from
+`ComputableInPolyTime` to `PolyBounded`), so stateful strict-PPT adversaries that retain replies
+across activations are admitted when composed with a globally reply-bounded callee. It still
+quantifies `OracleComp.IsCostBounded` over all states and untruncated replies of the unlowered
+handler, excluding adversaries whose outgoing request lengths or counts grow with stored state or
+untruncated replies (tracked in #5293). -/
+@[expose] def AdversaryRequestCostBounded {n : ℕ} {NetQ NetR AdvQ AdvR : Type}
+    (net : WordPort NetQ NetR) (control : WordPort AdvQ AdvR)
+    (A : Adversary n AdvQ AdvR NetQ NetR) : Prop :=
+  ∃ budget : PPTParam n → List Bool → ℕ,
+    PolyBounded (fun x : PPTParam n × List Bool => (encProd (encPPTParam n) encBits x).length)
+      (fun x => budget x.1 x.2) ∧
+    ∀ (p : PPTParam n) (req : List Bool) (s : (A p.secParam p.corrupted).State),
+      OracleComp.IsCostBounded (WordInterface.net net).requestCost
+        (((A p.secParam p.corrupted).handle (control.queryDecoder.decode req)).run s)
+        (budget p req)
+
+/-- Every `SteadyAdversaryAdmissible` adversary satisfies `AdversaryRequestCostBounded`. -/
+theorem SteadyAdversaryAdmissible.requestCostBounded {n : ℕ} {NetQ NetR AdvQ AdvR : Type}
+    {net : WordPort NetQ NetR} {control : WordPort AdvQ AdvR}
+    {A : Adversary n AdvQ AdvR NetQ NetR}
+    (h : SteadyAdversaryAdmissible net control A) :
+    AdversaryRequestCostBounded net control A :=
+  let ⟨budget, hbudget, hsends⟩ := h.sends
+  ⟨budget, hbudget.polyBounded, hsends⟩
 
 /-! ### Composition via a reflexive-transitive callee step relation -/
 

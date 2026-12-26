@@ -1207,31 +1207,57 @@ theorem exists_shift_of_position {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ [
         omega
 
 
-/-- Moving the origin of a bi-infinite concatenation of nonempty words to the start of any word
-`φ p` moves it to some position `c`. -/
-theorem exists_position_of_shift {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) (p : ℤ) :
-    ∃ c : ℤ, ∀ m, zetaFlatten (fun i => φ (p + i)) m = zetaFlatten φ (c + m) := by
+/-- Partial sums on `ℤ`: a map `s` with `s 0 = 0` and `s (p + 1) = s p + f p`. -/
+private theorem exists_partialSum (f : ℤ → ℤ) :
+    ∃ s : ℤ → ℤ, s 0 = 0 ∧ ∀ p, s (p + 1) = s p + f p := by
+  let a : ℕ → ℤ := fun n => Nat.rec 0 (fun k r => r + f k) n
+  let b : ℕ → ℤ := fun n => Nat.rec 0 (fun k r => r + f (-(k + 1 : ℕ))) n
+  have ha : ∀ n, a (n + 1) = a n + f n := fun _ => rfl
+  have hb : ∀ n, b (n + 1) = b n + f (-(n + 1 : ℕ)) := fun _ => rfl
+  refine ⟨fun p => a p.toNat - b (-p).toNat, rfl, fun p => ?_⟩
+  rcases le_or_gt 0 p with hp | hp
+  · simp only [show (p + 1).toNat = p.toNat + 1 by omega, show (-(p + 1)).toNat = 0 by omega,
+      show (-p).toNat = 0 by omega, ha, Int.toNat_of_nonneg hp]
+    omega
+  · simp only [show (p + 1).toNat = 0 by omega, show p.toNat = 0 by omega,
+      show (-p).toNat = (-(p + 1)).toNat + 1 by omega, hb,
+      show (((-(p + 1)).toNat + 1 : ℕ) : ℤ) = -p by omega, neg_neg]
+    omega
+
+/-- The start positions `s p` of the words `φ p` in a bi-infinite concatenation `[φ]` of
+nonempty words: `φ 0` starts at `0`, `φ (p + 1)` starts right after `φ p`, and moving the origin
+to the start of `φ p` moves it to the position `s p`. -/
+theorem exists_zetaFlatten_blockStart {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) :
+    ∃ s : ℤ → ℤ, s 0 = 0 ∧ (∀ p, s (p + 1) = s p + (φ p).length) ∧
+      ∀ p m, zetaFlatten (fun i => φ (p + i)) m = zetaFlatten φ (s p + m) := by
+  obtain ⟨s, h0, hs⟩ := exists_partialSum fun p => (φ p).length
+  refine ⟨s, h0, hs, fun p => ?_⟩
   induction p using Int.induction_on with
-  | zero => exact ⟨0, fun m => by simp only [zero_add]⟩
+  | zero => simp [h0]
   | succ p ih =>
-    obtain ⟨c, hc⟩ := ih
-    refine ⟨c + (φ p).length, fun m => ?_⟩
+    intro m
     have := zetaFlatten_one_add (φ := fun i => φ (p + i)) (fun i => hφ _) m
     simp only [add_zero] at this
     rw [show (fun i => φ (p + 1 + i)) = fun i => φ (p + (1 + i)) from
-      funext fun i => by rw [add_assoc], this, hc, add_assoc]
+      funext fun i => by rw [add_assoc], this, ih, hs, add_assoc]
   | pred p ih =>
-    obtain ⟨c, hc⟩ := ih
-    refine ⟨c - (φ (-(p : ℤ) - 1)).length, fun m => ?_⟩
+    intro m
     have := zetaFlatten_one_add (φ := fun i => φ (-(p : ℤ) - 1 + i)) (fun i => hφ _)
       (m - (φ (-(p : ℤ) - 1)).length)
     simp only [add_zero] at this
     rw [show (fun i => φ (-(p : ℤ) - 1 + (1 + i))) = fun i => φ (-(p : ℤ) + i) from
-      funext fun i => by congr 1; omega, hc,
-      show ((φ (-(p : ℤ) - 1)).length : ℤ) + (m - (φ (-(p : ℤ) - 1)).length) = m by omega] at this
-    rw [← this]
+      funext fun i => by congr 1; omega, ih, add_sub_cancel] at this
+    rw [← this, show -(p : ℤ) = -(p : ℤ) - 1 + 1 by omega, hs]
     congr 1
+    simp only [add_sub_cancel_right]
     omega
+
+/-- Moving the origin of a bi-infinite concatenation of nonempty words to the start of any word
+`φ p` moves it to some position `c`. -/
+theorem exists_position_of_shift {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) (p : ℤ) :
+    ∃ c : ℤ, ∀ m, zetaFlatten (fun i => φ (p + i)) m = zetaFlatten φ (c + m) :=
+  let ⟨s, _, _, hs⟩ := exists_zetaFlatten_blockStart hφ
+  ⟨s p, hs p⟩
 
 /-- The symbols of a bi-infinite concatenation at the positions `0, 1, …` start with the word at
 index `0`. -/

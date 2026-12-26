@@ -47,16 +47,17 @@ method of Theorem 12.9, printed pp. 489–493, and Theorem 12.1, printed p. 468)
 collision resistance of $H'$ on its well-formed inputs $\mathbb{G}^3 \times \mathcal{D}$, here with
 $\mathcal{D} = \{[]\}$. Under the hypotheses of `DDH.indcca2On_cramerShoup`, the probabilistic
 polynomial-time scheme
-`(cramerShoupKeyGenProb d keyLen, cramerShoupEncryptProb H d, cramerShoupDecryptOpt H isElem d)`
+`(cramerShoupKeyGenProb d keyLen, cramerShoupEncryptProb H isElem d,
+cramerShoupDecryptOpt H isElem d)`
 satisfies the fully adaptive interleaved-query multi-challenge `Encryption.INDCCA2InterleavedOn`
 notion with respect to `cramerShoupValid isElem d`. Key generation draws a uniform
 `keyLen n`-bit hash key and publishes it in the public key, and the hash assumption is collision
 resistance of `(p, x) ↦ (ofBits (H (p, x)) : ZMod (F.order p.1))` under the keyed setup drawing a
 uniform `keyLen n`-bit key paired with `d n` on the words that `isCramerShoupHashInput false`
 accepts. As in `DDH.indcca2On_cramerShoup`, the scheme is the library's hardened variant (nonzero
-`a`, projected public keys, and `b`, `[]` on malformed or degenerate public keys, and non-identity
-`v`, `w` and `skBits` checks in decryption); see "Hardened non-degenerate sampling and
-non-identity validation" in `CslibFrontier.Crypto.Computational.CramerShoup`. -/
+`a`, projected public keys, and `b`, `[]` on malformed, non-subgroup, or degenerate public keys,
+and non-identity `v`, `w` and `skBits` checks in decryption); see "Hardened non-degenerate
+sampling and non-identity validation" in `CslibFrontier.Crypto.Computational.CramerShoup`. -/
 theorem DDH.indcca2InterleavedOn_cramerShoup
     {F : PrimeOrderGroupFamily}
     {H : (F.Desc × List Bool) × List Bool → List Bool}
@@ -76,12 +77,12 @@ theorem DDH.indcca2InterleavedOn_cramerShoup
     (hm : ∀ n, m n ≤ F.order (d n))
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
     INDCCA2InterleavedOn (F.cramerShoupValid isElem d) encBits encBits
-      (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+      (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
       (F.cramerShoupDecryptOpt H isElem d) :=
   (hDDH.indcca2On_cramerShoup hH hisElem hd hkeyLen hmem hCR hm0 hm hinv).indcca2InterleavedOn
     (F.computableInPolyTime_cramerShoupValid hisElem hd)
     (F.isPPTOn_cramerShoupKeyGenProb hd hkeyLen)
-    (F.isPPTOn_cramerShoupEncryptProb hH hd)
+    (F.isPPTOn_cramerShoupEncryptProb hH hisElem hd)
     (F.computableInPolyTime_cramerShoupDecryptOpt hH hisElem hd)
 
 end Cslib.Crypto.PrimeOrderGroupFamily

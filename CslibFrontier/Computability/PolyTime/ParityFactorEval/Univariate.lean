@@ -16,6 +16,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Blocks
@@ -47,8 +48,7 @@ coefficient lists (`Cslib.polyAdd`, `Cslib.cauchyCoeff`, `Cslib.mulZJet`, `Cslib
   to `Polynomial.ofCoeffList` and monic division by `Polynomial.hPoly = X ^ 2 - X`.
 * `Cslib.polyNorm1_polyAdd_le`, `Cslib.polyNorm1_mulZJet_le`, `Cslib.polyNorm1_polyMul_le`,
   `Cslib.polyNorm1_powZJet_le`, `Cslib.polyNorm1_divModByH_quot_le`: `ℓ₁`-norm bounds.
-* `Cslib.length_encIntBin_le_of_natAbs_le`,
-  `Cslib.length_encList_encIntBin_le_of_natAbs_le`,
+* `Cslib.length_encList_encIntBin_le_of_natAbs_le`,
   `Cslib.length_encList_encIntBin_le_of_polyNorm1_le`,
   `Cslib.polyNorm1_take_reverse_le_two_pow_encList`:
   shared encoding-length bounds reused by `ParityFactorEval` and `SparseMonomialJet`.
@@ -129,14 +129,6 @@ theorem polyNorm1_le_two_pow_encList (l : List ℤ) :
       rw [← pow_add]
       congr 1
       omega
-
-/-- Bounding `z.natAbs ≤ 2 ^ e` bounds `(encIntBin z).length ≤ e + 2`. -/
-theorem length_encIntBin_le_of_natAbs_le {z : ℤ} {e : ℕ} (hz : z.natAbs ≤ 2 ^ e) :
-    (encIntBin z).length ≤ e + 2 := by
-  rw [length_encIntBin]
-  have h := Nat.size_le.mpr
-    (Nat.lt_of_le_of_lt hz (Nat.pow_lt_pow_right (by omega : 1 < 2) (Nat.lt_succ_self e)))
-  omega
 
 /-- Entrywise magnitude bound `z.natAbs ≤ 2 ^ e` bounds `(encList encIntBin l).length`. -/
 theorem length_encList_encIntBin_le_of_natAbs_le {l : List ℤ} {e : ℕ}

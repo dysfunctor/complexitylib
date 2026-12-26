@@ -36,7 +36,7 @@ Resting `spaceBound` and `peakSpaceBound` shift uniformly by `len = 1 + L` (even
 `hdrW qTab = 4 * qTab + 1` environment header, lookup-table words, and transient evaluation scratch)
 enters `wrapInitPeak` only in `.full` mode. The three elimination theorems assert `len ≤ extra`
 (equality `len = extra` in `.fixed` mode holds for the internal witness `1 + tableLen .fixed`, not
-as an exported conjunct). Each operation begins with the 3-step `concatPrologue` loading `L` from
+as an exported conjunct). Each operation begins with the 3-step `packPrologue` loading `L` from
 `.state[0]`, so `C'.charge o = K * C.charge o + 3` while `C'.initPotential = K * C.initPotential`,
 and expected-time bounds hold across all of `ℝ≥0∞` (including `⊤`).
 
@@ -49,11 +49,11 @@ implementation's register count `r`) in `4 * (4 * qTab + 1)` pre-`halt` instruct
 (`bankBase` is the start of the table bank and its active environment header, matching
 `TableBankRep.mem_env`), while `slot.shadowBase` (and thus `slot.shadowBank.env`) is a 0-indexed
 table-bank-local offset, with `slot.shadowBank.Rep` evaluated on `fun a => st.mem (bankBase + a)`.
-In a `concatBank` layout where `.state[0]` stores `L` and the table bank occupies `[1, 1 + L)`,
-callers pass `bankBase = 1` and keep `slot.shadowBase` and `slot.shadowBank.env` unshifted,
-matching `TableBankRep` over `st.slice 1 L` (and preserving `.state[0]` and `dropBank (1 + L) st`
-whenever `4 * qTab + 1 ≤ L`); an unheaded table bank at the front of `.state` uses `bankBase = 0`.
-All results are original library infrastructure.
+In a single-prefix `packBank` layout where `.state[0]` stores `L` and the table bank occupies
+`[1, 1 + L)`, callers pass `bankBase = 1` and keep `slot.shadowBase` and `slot.shadowBank.env`
+unshifted, matching `TableBankRep` over `st.slice 1 L` (and preserving `.state[0]` and
+`dropBank (1 + L) st` whenever `4 * qTab + 1 ≤ L`); an unheaded table bank at the front of `.state`
+uses `bankBase = 0`. All results are original library infrastructure.
 
 ## Main definitions
 
@@ -391,7 +391,7 @@ epoch (with `T_ops` likewise pre-`halt`).
 
 Here `bankBase` and `shadowEnvBase` are 0-indexed backing-`.state` coordinates, while
 `slot.shadowBase` (and the embedded `base` and `tableEnd` entries of `slot.shadowBank.env`) is a
-0-indexed table-bank-local offset relative to `bankBase`. In a `concatBank` prefix (`L` at cell
+0-indexed table-bank-local offset relative to `bankBase`. In a single-prefix `packBank` (`L` at cell
 `0`, table bank `st.slice 1 L` in `[1, 1 + L)`), pass `bankBase = 1` and keep `slot.shadowBase`
 and `slot.shadowBank.env` unshifted: `copyEnvMemCode` writes the unshifted environment to
 `[1, 1 + (4 * qTab + 1))`, `slot.shadowBank.Rep` tracks `[1 + slot.shadowBase, ...)` matching
@@ -754,12 +754,12 @@ private theorem nvSwap_state_rep {st : WordRAM.AddressSpace}
     (henv : ∀ u : Fin 5, st.mem (1 + u.val) = nvSwapSlot.shadowBank.env u)
     (htab : st.mem 12 = 1) (hfit : ∀ a : Fin 12, Fits 8 (st.mem (1 + a.val)))
     (htail : ∀ a, st.mem (a + 13) = nvSwapTail.mem a) :
-    st.Bounded ∧ st.width = 10 ∧ st.frontier = 14 ∧ HasConcatHeader 12 st ∧
+    st.Bounded ∧ st.width = 10 ∧ st.frontier = 14 ∧ HasPackHeader (fun _ : Fin 1 => 12) st ∧
       TableBankRep 8 nvSwapSlot.shadowBank (st.slice 1 12) ∧ dropBank 13 st = nvSwapTail :=
   let hs (a : ℕ) (ha : a < 12) : (st.slice 1 12).mem a = st.mem (1 + a) := by
     simp only [WordRAM.AddressSpace.slice, hfr, ha, show 1 + a < 14 by omega, and_self, ↓reduceIte]
   have hsfr : (st.slice 1 12).frontier = 12 := by simp [WordRAM.AddressSpace.slice, hfr]
-  ⟨hbd, hw, hfr, ⟨hfr ▸ by decide, h0⟩,
+  ⟨hbd, hw, hfr, ⟨hfr ▸ by decide, fun | ⟨0, _⟩ => h0⟩,
     ⟨hbd.slice 1 12, (by decide : hdrW 1 ≤ 12).trans_eq hsfr.symm, by decide,
       (by decide : nvSwapSlot.shadowBank.tableEnd ≤ 12).trans_eq hsfr.symm, nvSwap_bank_ok,
       fun u => (hs u.val (by omega)).trans (henv u),
@@ -841,7 +841,7 @@ private theorem nvSwap_init :
         (Data.init (callStore (zeroAddressSpace 10 14) (WordRAM.AddressSpace.empty 8) 8 0))
         (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak 14 0 0 p) 24 ∧
       let st := y.addressSpaces .state
-      st.Bounded ∧ st.width = 10 ∧ st.frontier = 14 ∧ HasConcatHeader 12 st ∧
+      st.Bounded ∧ st.width = 10 ∧ st.frontier = 14 ∧ HasPackHeader (fun _ : Fin 1 => 12) st ∧
       TableBankRep 8 nvSwapSlot.shadowBank (st.slice 1 12) ∧ dropBank 13 st = nvSwapTail := by
   let x₀ : Data ThreeAddressSpacePort 2 :=
     Data.init (callStore (zeroAddressSpace 10 14) (WordRAM.AddressSpace.empty 8) 8 0)
@@ -944,7 +944,8 @@ private noncomputable def nvSwapImpl :
       initTime := 24
       charge := fun _ _ => 7
       rep := fun _ st => st.Bounded ∧ st.width = 10 ∧ st.frontier = 14 ∧
-        HasConcatHeader 12 st ∧ TableBankRep 8 nvSwapSlot.shadowBank (st.slice 1 12) ∧
+        HasPackHeader (fun _ : Fin 1 => 12) st ∧
+        TableBankRep 8 nvSwapSlot.shadowBank (st.slice 1 12) ∧
         dropBank 13 st = nvSwapTail
       initInput := WordRAM.AddressSpace.empty 8
       encodeOp := fun _ => WordRAM.AddressSpace.empty 8
@@ -963,7 +964,7 @@ private noncomputable def nvSwapImpl :
   D.toRandomized.toObliviousSequenceImpl (fun _ => 14) (fun _ _ => 14) (fun _ => 7)
     (fun _ _ _ => le_rfl) (fun _ _ _ _ _ => le_rfl) (fun _ _ _ => le_rfl)
 
--- `dualBank_execSteps_swap` in a `concatBank` layout (`bankBase = 1`, header `L = 12` at cell `0`,
+-- `dualBank_execSteps_swap` in a `packBank` layout (`bankBase = 1`, header `L = 12` at cell `0`,
 -- `shadowEnvBase = 6`, unshifted table-bank-local `shadowBase = 10`, suffix `[77]` at cell `13`),
 -- establishing `TableBankRep 8 nvSwapSlot.shadowBank (st₁.slice 1 12)` and reading `st₁[12] = 1`.
 private example :
@@ -971,8 +972,8 @@ private example :
       (ν_swap : PMF (LatentState nvSwapImpl.Latent Store))
       (ν_f : PMF (SeqOutcome nvSwapImpl.Latent (fun _ : Unit => ℕ) Store)) (T_ops : ℝ≥0∞),
       ¬(copyEnvMemCode .full 1 6 1).ReadsWidth ∧ (copyEnvMemCode .full 1 6 1).size = 20 ∧
-      HasConcatHeader 12 st₀ ∧ st₀.mem 1 = 99 ∧
-      HasConcatHeader 12 st₁ ∧ st₁.mem 0 = 12 ∧ st₁.mem 1 = 10 ∧ st₁.mem 5 = 12 ∧
+      HasPackHeader (fun _ : Fin 1 => 12) st₀ ∧ st₀.mem 1 = 99 ∧
+      HasPackHeader (fun _ : Fin 1 => 12) st₁ ∧ st₁.mem 0 = 12 ∧ st₁.mem 1 = 10 ∧ st₁.mem 5 = 12 ∧
       nvSwapSlot.shadowBank.env 0 = 10 ∧ nvSwapSlot.shadowBank.env 4 = 12 ∧
       TableBankRep 8 nvSwapSlot.shadowBank (st₁.slice 1 12) ∧ dropBank 13 st₁ = nvSwapTail ∧
       st₁.Bounded ∧ st₁.width = 10 ∧ st₁.frontier = 14 ∧
@@ -987,12 +988,13 @@ private example :
       (nvSwapSpec.toObliviousSequenceSpec ()).Contract [()] (ν_f.map SeqOutcome.transcript) ∧
       (20 : ℝ≥0∞) + T_ops ≤ 27 := by
   let tab₀ := WordRAM.AddressSpace.ofList 10 [99, 99, 99, 99, 99, 10, 2, 2, 8, 12, 0, 1]
-  let st₀ := concatBank tab₀ nvSwapTail
+  let st₀ := packBank (fun _ : Fin 1 => tab₀) nvSwapTail
   have hst₀_fr : st₀.frontier = 14 := rfl
   have hfit₀ : ∀ a : Fin 12, Fits 8 (tab₀.mem a.val) ∧ Fits 8 (st₀.mem (1 + a.val)) := by decide
   have henv₀ : ∀ i : Fin 5, st₀.mem (6 + i.val) = nvSwapSlot.shadowBank.env i := by decide
-  have hst₀ : st₀.Bounded := Bounded.concatBank (by simp [nvSwapTail, Fits])
-    (fun a ha => (hfit₀ ⟨a, ha⟩).1.mono (by decide : 8 ≤ 10)) (by decide)
+  have hst₀ : st₀.Bounded := Bounded.packBank
+    (WordRAM.AddressSpace.bounded_ofList_iff.mpr (by decide))
+    (fun _ a ha => (hfit₀ ⟨a, ha⟩).1.mono (by decide : 8 ≤ 10)) (fun _ => by decide)
   let t₀ : LatentState nvSwapImpl.Latent WordRAM.AddressSpace := ⟨⟨(), (), []⟩, st₀⟩
   let mkPost (st : WordRAM.AddressSpace) (hb : st.Bounded) (hw : st.width = 10)
       (hfr : st.frontier = st₀.frontier)
@@ -1003,7 +1005,8 @@ private example :
         (he ⟨a.val, h5⟩).symm ▸ TableBank.env_bounded nvSwap_bank_ok ⟨a.val, h5⟩
         else (ho (1 + a.val) (by omega)).symm ▸ (hfit₀ a).2)
       (fun a => (ho (a + 13) (by omega)).trans
-        (congrFun (congrArg WordRAM.AddressSpace.mem (dropBank_concatBank tab₀ nvSwapTail)) a))
+        (congrFun (congrArg WordRAM.AddressSpace.mem
+          (dropBank_packBank (fun _ : Fin 1 => tab₀) nvSwapTail)) a))
   obtain ⟨swapState, ν_swap, ν_f, T_ops, hν_swap, hsw, hsteps, hcon, hcost⟩ :=
     dualBank_execSteps_swap (rm := .full) (L_peak := 14) nvSwapBank nvSwapSlot 1 6
       (Or.inl (by decide)) (Or.inl (by decide)) (by decide) (by decide)
@@ -1037,7 +1040,7 @@ private example :
     exact hcost.trans_eq (by norm_num)
   have how : nvSwapImpl.outWidth = 8 := rfl
   exact ⟨st₀, swapState st₀, ν_swap, ν_f, T_ops, copyEnvMemCode_not_readsWidth .full 1 6 1,
-    copyEnvMemCode_size .full 1 6 1, hasConcatHeader_concatBank tab₀ nvSwapTail, rfl,
+    copyEnvMemCode_size .full 1 6 1, hasPackHeader_packBank (fun _ : Fin 1 => tab₀) nvSwapTail, rfl,
     hhdr₁, hout₁ 0 (by decide), (henv₁ 0).trans (by decide), (henv₁ 4).trans (by decide),
     by decide, by decide, hrep₁, hdrop₁, hb₁, hw₁, hfr₁.trans hst₀_fr,
     by simpa only [t₀, how, h20] using hex,

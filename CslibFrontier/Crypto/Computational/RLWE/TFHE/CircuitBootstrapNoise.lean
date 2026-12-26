@@ -124,6 +124,8 @@ No `CslibFrontierResults/` entry is claimed.
   `circuitBootRGSWErrorGame`.
 * `Cslib.Crypto.RLWE.TFHE.succProbability_circuitBootRGSWErrorGame_le_of_subgaussian`: exponential
   key-tail specialization of `succProbability_circuitBootRGSWErrorGame_le`.
+* `Cslib.Crypto.RLWE.TFHE.quarterModulus_add_halfModulus_eq`: half-modulus shift identity
+  flipping the encoded bit in `±(q / 4) + e` modulo `q` with error growth at most `2`.
 * `Cslib.Crypto.RLWE.TFHE.succProbability_circuitBootRGSWErrorGame_halfModulus_eq_one`: exact
   `= 1` failure of `circuitBootRGSWErrorGame` under a `q / 2` input shift.
 * `Cslib.Crypto.RLWE.TFHE.succProbability_circuitBootCMuxTreeDecodeErrorGame_le`: amortized
@@ -447,7 +449,7 @@ theorem toOuterMeasure_circuitBoot_lweKsk_bind_le {n d q ℓ_br ℓ_ks ℓ_pf : 
 
 /-- Adding the half-modulus shift `q / 2` to a quarter-modulus encoding `±(q / 4) + e` flips `bit`
 to `!bit` modulo `q` with shifted integer error `|v'| ≤ |e| + 2`. -/
-private theorem quarterModulus_add_halfModulus_eq (q : ℕ) (bit : Bool) (e : ℤ) :
+theorem quarterModulus_add_halfModulus_eq (q : ℕ) (bit : Bool) (e : ℤ) :
     ∃ v' : ℤ,
       (if bit then ((q / 4 : ℕ) : ZMod q) else -((q / 4 : ℕ) : ZMod q)) +
         ((e + ((q / 2 : ℕ) : ℤ) : ℤ) : ZMod q) =

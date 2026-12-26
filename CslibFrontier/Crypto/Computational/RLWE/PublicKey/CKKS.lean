@@ -387,7 +387,7 @@ private theorem witEncode_bounds :
     (∀ j : Fin (4 / 2), ‖CKKS.embedInt (by decide) m_poly j - (256 : ℂ) * z j‖ ≤ 2) := by
   intro z m_poly
   have herr (j : Fin (4 / 2)) : ‖CKKS.embedInt (by decide) m_poly j - (256 : ℂ) * z j‖ ≤ 2 :=
-    (CKKS.norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num : (0 : ℝ) < 256) z j).trans
+    (CKKS.norm_embedInt_encode_sub_le (m := 2) (by decide) 256 z j).trans
       (by norm_num)
   refine ⟨fun i => Int.cast_le (R := ℝ) |>.mp ?_, herr⟩
   simpa only [Int.cast_abs, Int.cast_ofNat] using

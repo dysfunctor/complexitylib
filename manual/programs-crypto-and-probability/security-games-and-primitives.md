@@ -89,7 +89,7 @@ CI also checks the witness rule on pull requests. After `lake build`, `python3 s
 | One-way functions | [CslibFrontier/Crypto/Computational/OneWay.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Crypto/Computational/OneWay.lean) | Deterministic native polynomial evaluation; uniform seed-length sampling; strict-PPT inverter gets unary length and image; any preimage may win |
 | Pseudorandom generator | [CslibFrontier/Crypto/Computational/PseudorandomGenerator.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Crypto/Computational/PseudorandomGenerator.lean) | Length schedule, expansion, native deterministic evaluation and indistinguishability |
 | Adaptive pseudorandom function | [CslibFrontier/Crypto/Computational/PseudorandomFunction.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Crypto/Computational/PseudorandomFunction.lean) | Oracle-PPT access, consistent ideal random function, explicit input/output widths and malformed-query convention |
-| Collision resistance | [CslibFrontier/Crypto/Computational/CollisionResistant.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Crypto/Computational/CollisionResistant.lean) | Public setup distribution/encoding and input-validity predicate; keyed word specialization; setup need not be efficiently sampleable in the general interface; [DiscreteLog/GroupHash.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/DiscreteLog/GroupHash.lean) instantiates it with the Katz-Lindell discrete-logarithm hash (`DiscreteLog.collisionResistantForOn_groupHash_setupProb`, fair-coin `1 / 2 ^ n` reduction via the ideal-sampling step `succProbability_collisionGameFor_groupHash_le_discreteLogGame` for the encoded outputs, hardened with nonzero second-generator sampling via `sampleNonzeroExp` / `(ZMod (F.order d))ˣ` and strict `validGroupHashInput` length checking returning `Option (List Bool)`; fixed digest width, compression and an efficient group-parameter setup are not established), and [RSAHash.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/RSAHash.lean) with the Boneh-Shoup RSA hash `H_rsa` (`RSAOneWay.collisionResistantForOn_rsaHash`, when `e` is eventually prime on the key support) |
+| Collision resistance | [CslibFrontier/Crypto/Computational/CollisionResistant.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Crypto/Computational/CollisionResistant.lean) | Public setup distribution/encoding and input-validity predicate; keyed word specialization; setup need not be efficiently sampleable in the general interface; [DiscreteLog/GroupHash.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/DiscreteLog/GroupHash.lean) instantiates it with the Katz-Lindell discrete-logarithm hash (`DiscreteLog.collisionResistantForOn_groupHash_setupProb`, fair-coin `1 / 2 ^ n` reduction via the ideal-sampling step `succProbability_collisionGameFor_groupHash_le_discreteLogGame` for the encoded outputs, hardened with nonzero second-generator sampling via `sampleNonzeroExp` / `(ZMod (F.order d))ˣ` and strict `validGroupHashInput` length checking returning `Option (List Bool)`; fixed digest width, compression and an efficient group-parameter setup are not established), and [RSAHash.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/RSAHash.lean) with the Boneh-Shoup RSA hash `H_rsa` (`RSAOneWay.collisionResistantForOn_rsaHashProb` under hardened fair-coin nontrivial-base sampling `rsaHashSetupProb` via ideal-sampling steps `rsaHashNontrivialSetup` and `rsaHashSetup`, with `Option ℕ` domain-validated `rsaHash`, when `e` is eventually prime on the key support) |
 | Second-preimage resistance | [CslibFrontier/Crypto/Game/SecondPreimage.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Game/SecondPreimage.lean), [CslibFrontier/Crypto/Computational/SecondPreimageResistant.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/SecondPreimageResistant.lean), [CslibFrontier/Crypto/Computational/SecondPreimageResistant/Relations.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/SecondPreimageResistant/Relations.lean), [CslibFrontier/Crypto/Computational/SecondPreimageResistant/XorTarget.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/SecondPreimageResistant/XorTarget.lean) | Finite-domain experiment, counting and (8.22) bounds; asymptotic `SecondPreimageResistantOn` (`valid` domain, exact Definition 8.6 on `{0,1}ⁿ`) and any-length `SecondPreimageResistant`; `(8.17)` implications and separations (`ignoreHeadBit`, `plantEasyBranch`); Theorem 8.12 target collision resistance of `H(k ⊕ m)` on `{0,1}ⁿ` (`xorTargetHash`) |
 | Target collision resistance | [CslibFrontier/Crypto/Computational/TargetCollisionResistant.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/TargetCollisionResistant.lean), [CslibFrontier/Crypto/Computational/NaorYungUOWHF.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/NaorYungUOWHF.lean), [CslibFrontier/Crypto/Computational/InaccessibleEntropy/TargetCollision.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/InaccessibleEntropy/TargetCollision.lean) | Two-stage pre-key target choice and post-key second-preimage search; polynomial key/block schedules, fixed-depth `2^n`-capacity tree extension, Naor–Yung UOWHFs from `OneWayPermutation`, and Rompel–HHRVW UOWHFs from `OneWay` |
 | Inaccessible entropy and shrinking collision grids | [CslibFrontier/Crypto/Computational/InaccessibleEntropy/Basic.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/InaccessibleEntropy/Basic.lean), [CslibFrontier/Crypto/Computational/InaccessibleEntropy/Amplify.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/InaccessibleEntropy/Amplify.lean), [CslibFrontier/Crypto/Computational/InaccessibleEntropy/TargetCollision.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/InaccessibleEntropy/TargetCollision.lean) | Fixed-width native polynomial evaluation, accessible preimage subsets with eventual `1 / denom n` entropy gap, polynomial-size grids of `1`-bit shrinking candidates with an existential random-collision-resistant sequence (`exists_good_candidate`), and uniform `gridCount n`-way cascade concatenation |
@@ -1456,11 +1456,20 @@ that `RSAUnitOneWay` fails for a fixed key (`not_rsaUnitOneWay_const`).
 
 For the RSA hash `H_rsa` ([bs23][bs23], §10.6.2, p. 415, and Theorem 10.7 with the bound (10.3),
 pp. 416–417), import [`RSAHash.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/RSAHash.lean). An
-`RSAHashKey` is a public key `(N, e)` with a base `y`, encoded by `encRSAHashKey`, and
-`rsaHashSetup gen n` draws `desc ← gen n` and a uniform unit `y` modulo `N`. `rsaHash k m` reads
-the word `m` as a pair `(a, b)` of binary numbers (`rsaHashDecoder`) and returns
-`a ^ e * y ^ b % N`. `validRSAHashInput n k m` holds when `m` is the encoding of that pair, `a < N`,
-`a` is coprime to `N` and `b < e`. The hash is an instance of `collisionGameFor`, as `groupHash` in
+`RSAHashKey` is a public key `(N, e)` with a base `y`, encoded by `encRSAHashKey`. At the `PMF`
+level, `rsaHashSetup gen n` draws `desc ← gen n` and a uniform unit `y` modulo `N`, while
+`rsaHashNontrivialSetup gen n` draws a uniform nontrivial unit `{u : (ZMod N)ˣ // u ≠ 1}`; for
+fair-coin sampling, `rsaHashSetupProb gen n` runs the certified strict-PPT sampler
+`rsaHashSampleBase` (`RSAHash/ProbComp.lean`, `isPPTOn_rsaHashSampleBase`,
+`isPPTOn_rsaHashKeyGenProb`), which performs `n + 1` independent trials of `N.size + (n + 1)` fair
+bits reduced modulo `N` for `1 < r` coprime to `N` (falling back to `if N ≤ 1 then 1 else N - 1`,
+specifically excluding `y = 1` while `-1` remains an order-2 unit when retries exhaust, within
+total-variation distance `(5 / 6) ^ (n + 1) + (n + 1) / 2 ^ (n + 1)` of
+`rsaHashNontrivialSetup`, `closeTo_rsaHashSampleBase`, `closeTo_rsaHashSetupProb`).
+`validRSAHashInput n k m` holds when `m` is the canonical encoding `encProd encNat encNat (a, b)`
+of the pair `(a, b)` decoded by `rsaHashDecoder`, with `a < N` coprime to `N` and `b < e`;
+`rsaHash k m` returns `Option ℕ`, giving `some (a ^ e * y ^ b % N)` when `validRSAHashInput 0 k m`
+holds and `none` otherwise. The hash is an instance of `collisionGameFor`, as `groupHash` in
 [`DiscreteLog/GroupHash.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/DiscreteLog/GroupHash.lean)
 is. `rsaHashRoot N e y a b a' b'` is Shamir's trick on the pair
 ordered by exponent: `commonRoot N e (b' - b) w y` with `w = a * BinaryGcd.modInv a' N % N` when
@@ -1470,32 +1479,43 @@ ordered by exponent: `commonRoot N e (b' - b) w y` with `w = a * BinaryGcd.modIn
 `a ^ e * y ^ b ≡ a' ^ e * y ^ b' [MOD N]`, `rsaEval_rsaHashRoot` says that
 `rsaEval N e (rsaHashRoot N e y a b a' b') = y`. Here `b.dist b'` is `b' - b` or `b - b'`; a
 prime `e` greater than both `b` and `b'`, with `b ≠ b'`, is coprime to it, and `b = b'` forces
-`e = 1`. `rsaHashToRSA A`, the book's adversary `B'`, runs
-the collision finder `A` on the key `(N, e, y)` and returns `rsaHashRoot` of the two decoded pairs
-without checking that they collide. `isPPT_rsaHashToRSA` shows that `rsaHashToRSA A` is PPT
-whenever `A` is PPT on `(1ⁿ, k)`; `computableInPolyTime_rsaHash` and
-`computableInPolyTime_validRSAHashInput` show that the hash and its domain are computable in
-polynomial time from the encoded key and word. At every security parameter `n` where `e` is prime
+`e = 1`. `rsaHashToRSA A`, the book's adversary `B'`, runs the collision finder `A` on `(N, e, y)`
+and maps over its output, returning `y` when the challenge is `y = 1` and otherwise returning
+`rsaHashRoot` of the two decoded pairs without checking that they collide. `isPPT_rsaHashToRSA`
+shows that
+`rsaHashToRSA A` is PPT whenever `A` is PPT on `(1ⁿ, k)`; `computableInPolyTime_rsaHash` and
+`computableInPolyTime_validRSAHashInput` show that the `Option ℕ` hash and its domain are computable
+in polynomial time from the encoded key and word. At every security parameter `n` where `e` is prime
 for every key in the support of `gen n`,
-`succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame` bounds the success probability
-of `A` in the collision game by that of `rsaHashToRSA A` in `rsaUnitInversionGame`, and
-`succProbability_collisionGameFor_rsaHash_le_rsaInversionGame`, the bound (10.3), by that of
-`unitRSAToRSA (rsaHashToRSA A)` in `rsaInversionGame`. Hence, if for all sufficiently large `n`
-`e` is prime for every key in the support of `gen n`, then `RSAUnitOneWay gen` and `RSAOneWay gen`
-each make `rsaHash` collision resistant on `validRSAHashInput` under `rsaHashSetup gen`
+`succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame` and
+`succProbability_collisionGameFor_rsaHash_le_rsaInversionGame` give the ideal-sampling bound (10.3),
+while `succProbability_collisionGameFor_rsaHashProb_le_rsaUnitInversionGame` and
+`succProbability_collisionGameFor_rsaHashProb_le_rsaInversionGame` add
+`(5 / 6) ^ (n + 1) + (n + 1) / 2 ^ (n + 1)` under `rsaHashSetupProb` (with zero extra reduction loss
+from conditioning on `y ≠ 1`, because `rsaHashToRSA A` wins with probability `1` at `y = 1`).
+Hence, if `e` is eventually prime on `(gen n).support`, `RSAUnitOneWay gen` and `RSAOneWay gen`
+each make `rsaHash` collision resistant on `validRSAHashInput` under both `rsaHashSetupProb gen`
+(`RSAUnitOneWay.collisionResistantForOn_rsaHashProb`,
+`RSAOneWay.collisionResistantForOn_rsaHashProb`) and `rsaHashSetup gen`
 (`RSAUnitOneWay.collisionResistantForOn_rsaHash`, `RSAOneWay.collisionResistantForOn_rsaHash`).
-The statements differ from the book's in four ways. The bound is `≤` where the book's proof gives
-equality, because `rsaHashToRSA` also wins on some words that the game rejects, such as a valid
-word followed by `false`. The domain `ℤₙ* × I_e` is the set of words that `validRSAHashInput`
-accepts. Digests are natural numbers below `N`, not units modulo `N`. The book fixes a prime `e`,
-whereas keys here come from any law on `RSADesc`, with no condition on `ℓ`, and the results assume
-that `e` is prime on its support; `e` coprime to `(p - 1) * (q - 1)` is not enough. The use of
-`H_rsa` as a compression function in the Merkle–Damgård construction (p. 416) is not formalized
-(Exercises 10.25–10.26, §10.11, p. 431, are covered in `RSAUnitInversion/Converse.lean` above).
-The accumulator of §10.9 is in `GUOAccumulator.lean` (below), and its
-security under strong RSA in `GUOAccumulator/Security.lean`. The
-[checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Crypto/RSAHash.lean) cover a collision at `N = 15`,
-`e = 3` and `y = 2` with its root `8`, a word that decodes to a valid pair but is not valid, and, at
+The statements differ from the book's in five ways, including two library-hardening guards. The
+bound is `≤` where the book's proof gives equality, because `rsaHashToRSA` does not test its pair
+(and maps challenge `y = 1` to `1`), so it can win on outputs the game rejects. The domain `ℤₙ* × I_e` is
+the set of words that `validRSAHashInput` accepts. As a library-hardening guard beyond the book's
+typed domain, `rsaHash` validates `validRSAHashInput` directly and returns `Option ℕ` (`none` on
+malformed, unreduced, non-unit, or `b ≥ e` words). As a second library-hardening guard beyond
+uniform `ℤₙ*` sampling, `rsaHashSampleBase`, `rsaHashSetupProb`, and `rsaHashNontrivialSetup`
+exclude the trivial base `y = 1` (with `n + 1 ≥ 1` trials and fallback `N - 1 > 1` on every
+`RSADesc`, excluding `y = 1` specifically while `-1` remains an order-2 unit on retry exhaustion).
+Finally, the book fixes a prime `e`, whereas keys here come from any law on `RSADesc`,
+with no condition on `ℓ`, and the results assume that `e` is prime on its support; `e` coprime to
+`(p - 1) * (q - 1)` is not enough. The use of `H_rsa` as a compression function in the
+Merkle-Damgard construction (p. 416) is not formalized (Exercises 10.25-10.26, §10.11, p. 431, are
+covered in `RSAUnitInversion/Converse.lean` above). The accumulator of §10.9 is in
+`GUOAccumulator.lean` (below), and its security under strong RSA in `GUOAccumulator/Security.lean`.
+The [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Crypto/RSAAttacks.lean) cover a collision at `N = 15`,
+`e = 3` and `y = 2` with its root `8`, `none` rejection of non-canonical and out-of-range inputs,
+universal zero collision probability of `((1, 0), (1, 1))` under `rsaHashSetupProb`, and, at
 `e = 9`, which is coprime to `(3 - 1) * (5 - 1) = 8`, a collision that gives no ninth root of `2`.
 
 For the strong RSA assumption ([bs23][bs23], §10.9, pp. 420–421), import

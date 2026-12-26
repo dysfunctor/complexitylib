@@ -512,14 +512,6 @@ private theorem computable_hcomAndWord_setAndSlots :
   realize_ppt [HComAndWordState.setAndSlots]
 
 @[local fun_prop]
-private theorem computable_hcomAndWord_bank :
-    ComputableInPolyTime (fun p : HComAndWordState × Fin 2 => p.1.hcom.bank p.2)
-      (encProd encHComAndWordState (encFinEnum (Fin 2))) encHComWordState := by
-  have hDec0 : ComputableInPolyTime (fun i : Fin 2 => decide (i = 0))
-      (encFinEnum (Fin 2)) encBool := .of_finite _
-  realize_ppt [HCom2WordState.bank]
-
-@[local fun_prop]
 private theorem computable_hcomAndWord_slot :
     ComputableInPolyTime
       (fun p : HComAndWordState × Fin 2 × ℕ => p.1.slot p.2.1 p.2.2)

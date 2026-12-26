@@ -406,7 +406,7 @@ coprime to `e₀`, `knownOrderEquivocator u` wins with probability at least `(se
 theorem succProbability_positionBindingGame_knownOrderEquivocator_ge
     (setup : ℕ → PMF GUOParams) (primes : ℕ → List ℕ) (u : ℕ → PublicParams → ℕ)
     (n : ℕ) (p₀ : GUOParams) (hpos : 0 < (primes n).length) (he1 : 1 < (primes n)[0]'hpos)
-    (hN : 0 < p₀.modulus)
+    (hN : 1 < p₀.modulus)
     (hag : p₀.base ^ u n (derivePublicParams p₀.modulus p₀.base (primes n)) ≡ 1 [MOD p₀.modulus])
     (hcop :
       Nat.Coprime ((primes n)[0]'hpos) (u n (derivePublicParams p₀.modulus p₀.base (primes n)))) :
@@ -427,12 +427,12 @@ theorem succProbability_positionBindingGame_knownOrderEquivocator_ge
   · exact False.elim (hif (by simpa only [derivePublicParams, List.getD] using hv))
 
 /-- Whenever `0 < (primes n).length`, `1 < (primes n)[0]`, and every supported `(N, a)` has
-`0 < N`, `a ^ u ≡ 1 [MOD N]`, and `Nat.Coprime (primes n)[0] u`, `knownOrderEquivocator u` wins
+`1 < N`, `a ^ u ≡ 1 [MOD N]`, and `Nat.Coprime (primes n)[0] u`, `knownOrderEquivocator u` wins
 `positionBindingGame` with exact probability `1`. -/
 theorem succProbability_positionBindingGame_knownOrderEquivocator_eq_one
     (setup : ℕ → PMF GUOParams) (primes : ℕ → List ℕ) (u : ℕ → PublicParams → ℕ)
     (n : ℕ) (hpos : 0 < (primes n).length) (he1 : 1 < (primes n)[0]'hpos)
-    (hsupp : ∀ p ∈ (setup n).support, 0 < p.modulus ∧
+    (hsupp : ∀ p ∈ (setup n).support, 1 < p.modulus ∧
       p.base ^ u n (derivePublicParams p.modulus p.base (primes n)) ≡ 1 [MOD p.modulus] ∧
       Nat.Coprime ((primes n)[0]'hpos) (u n (derivePublicParams p.modulus p.base (primes n)))) :
     Game.succProbability
@@ -458,7 +458,7 @@ theorem not_positionBindingControlWithin_of_knownOrder {u : ℕ → PublicParams
       (∀ m, WithinPositionBindingControl m B (knownOrderEquivocator u)) ∧
       ∀ (setup : ℕ → PMF GUOParams) (primes : ℕ → List ℕ)
         {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ) (p₀ : GUOParams)
-        (hpos : 0 < (primes n).length), 1 < (primes n)[0]'hpos → 0 < p₀.modulus →
+        (hpos : 0 < (primes n).length), 1 < (primes n)[0]'hpos → 1 < p₀.modulus →
         p₀.base ^ u n (derivePublicParams p₀.modulus p₀.base (primes n)) ≡ 1 [MOD p₀.modulus] →
         Nat.Coprime ((primes n)[0]'hpos) (u n (derivePublicParams p₀.modulus p₀.base (primes n))) →
         ε n B < (setup n p₀).toNNReal →
@@ -481,19 +481,21 @@ whenever the sampled base is `a = 1` (equivalent to `a ≡ 1 [MOD N]` for reduce
 theorem isPPT_trivialOneEquivocator : trivialOneEquivocator.IsPPT := by
   realize_ppt [PositionBindingAdversary.IsPPT, trivialOneEquivocator]
 
-private theorem isValid_trivialOneEquivocator {N : ℕ} (hN : 0 < N) {es : List ℕ}
+private theorem isValid_trivialOneEquivocator {N : ℕ} (hN : 1 < N) {es : List ℕ}
     (hpos : 0 < es.length) (he1 : 1 < es[0]'hpos) :
     Equivocation.isValid (derivePublicParams N 1 es) ⟨1 % N, 0, 0, 1, 1 % N, 1 % N⟩ = true := by
+  have h1lt : 1 % N < N := Nat.mod_lt 1 (zero_lt_one.trans hN)
   have h1c : Nat.Coprime 1 N := Nat.coprime_one_left N
   have hmod1 : Nat.Coprime (1 % N) N := (ZMod.coprime_mod_iff_coprime 1 N).mpr h1c
   have hv₀ : verifyMod (derivePublicParams N 1 es) (1 % N) (1 % N) 0 0 = true := by
     rw [verifyMod_eq_true_iff_verify hN h1c]
-    refine ⟨hpos, hmod1, hmod1, le_rfl, ?_, Units.ext (by simp [ZMod.coe_unitOfCoprime])⟩
+    refine ⟨h1lt, h1lt, hpos, hmod1, hmod1, le_rfl, ?_,
+      Units.ext (by simp [ZMod.coe_unitOfCoprime])⟩
     dsimp only
     omega
   have hv₁ : verifyMod (derivePublicParams N 1 es) (1 % N) (1 % N) 0 1 = true := by
     rw [verifyMod_eq_true_iff_verify hN h1c]
-    refine ⟨hpos, hmod1, hmod1, by omega, ?_, Units.ext ?_⟩
+    refine ⟨h1lt, h1lt, hpos, hmod1, hmod1, by omega, ?_, Units.ext ?_⟩
     · dsimp only
       omega
     · have hu1 : ZMod.unitOfCoprime 1 h1c = (1 : (ZMod N)ˣ) :=
@@ -528,7 +530,7 @@ theorem succProbability_positionBindingGame_trivialOne_ge (gen : RSAGen) (primes
     rw [RSADesc.modulus, Nat.totient_mul ((Nat.coprime_primes desc.hp desc.hq).mpr desc.hpq),
       Nat.totient_prime desc.hp, Nat.totient_prime desc.hq]
   rw [h1]
-  have hv := isValid_trivialOneEquivocator desc.modulus_pos hpos he1
+  have hv := isValid_trivialOneEquivocator desc.modulus_gt_one hpos he1
   simp only [PMF.uniformOfFintype_apply, ZMod.card_units_eq_totient, htot, RSADesc.totient,
     derivePublicParams, eq_comm (a := true)]
   split_ifs with hif

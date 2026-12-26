@@ -688,7 +688,7 @@ example (pred : ℕ × ℕ → Bool)
   polytime
 
 -- Regression: upstream constants such as `BEq.beq`, `Decidable.decide`, and `List.idxOf` stay
--- unfoldable inside `certifiedProgramConstants`, so `List.idxOf` on a product type still unifies
+-- unfoldable inside `Internal.proveMainGoal`, so `List.idxOf` on a product type still unifies
 -- `instBEqProd` with `instBEqOfDecidableEq` alongside `==` and `decide (...)`.
 example :
     ComputableInPolyTime
@@ -753,6 +753,50 @@ example : True := by
       refine ⟨?encOut, ?hcomp⟩
       case hcomp => polytime
   trivial
+
+-- Regression (Blocker 2): `evalPolytime` and `tryResolveDroppedMVar` do not overwrite synthetic-
+-- opaque or sibling-goal metavariables from a unique local candidate of matching type.
+example (_e : ℕ ↪ List Bool) (f : Bool → ℕ) :
+    ∃ encOut : ℕ ↪ List Bool,
+      ComputableInPolyTime f encBool encOut ∧ encOut = encNat := by
+  refine ⟨?encOut, ?hcomp, ?heq⟩
+  case hcomp => polytime
+  case encOut => exact encNat
+  case heq => rfl
+
+set_option linter.style.multiGoal false in
+example (_e : ℕ ↪ List Bool) (f : Bool → ℕ) :
+    ∃ encOut : ℕ ↪ List Bool,
+      ComputableInPolyTime f encBool encOut ∧ encOut = encNat := by
+  apply Exists.intro
+  apply And.intro
+  polytime
+  rfl
+
+-- Regression (Blocker 3): `applyCertWithArg` rejects fresh unassigned metavariables (such as
+-- `?b : Bool → Empty` closed by `of_finite`) so `polytime` backtracks cleanly to `of_finite` or
+-- `const` without leaking metavariables.
+private def encEmptyTest : Empty ↪ List Bool :=
+  ⟨Empty.elim, fun a => Empty.elim a⟩
+
+private theorem blocker3_finite_backtrack (f : Bool → Bool)
+    (_h : ComputableInPolyTime (fun p : Bool × Empty => f p.1)
+      (encProd encBool encEmptyTest) encBool) :
+    ComputableInPolyTime (fun x : Bool => f x) encBool encBool := by
+  polytime
+
+private theorem blocker3_const_backtrack (c : Bool)
+    (_h : ComputableInPolyTime (fun _ : Empty => c) encEmptyTest encBool) :
+    ComputableInPolyTime (fun _ : Bool => c) encBool encBool := by
+  polytime
+
+example (f : Bool → Bool) (c : Bool)
+    (hf : ComputableInPolyTime (fun p : Bool × Empty => f p.1)
+      (encProd encBool encEmptyTest) encBool)
+    (hc : ComputableInPolyTime (fun _ : Empty => c) encEmptyTest encBool) :
+    ComputableInPolyTime (fun x : Bool => f x) encBool encBool ∧
+    ComputableInPolyTime (fun _ : Bool => c) encBool encBool :=
+  ⟨blocker3_finite_backtrack f hf, blocker3_const_backtrack c hc⟩
 
 end
 

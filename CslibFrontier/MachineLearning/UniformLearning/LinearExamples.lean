@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
-public import CslibFrontier.MachineLearning.UniformLearning.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+public import CslibFrontier.MachineLearning.UniformLearning.CircuitLearner
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic.FunProp
+import Mathlib.Data.Finset.Sort
 
 /-!
 # Learning linear functions from uniform examples
@@ -28,6 +27,13 @@ can have that bit set. When the solution is unique the answers are exactly its b
 The machine outputs a circuit description with one instruction per input, to skip it
 or append an XOR gadget. This solves [O'Donnell, Exercise 3.43][ODonnell2014] without
 the optional matrix multiplication exponent refinement.
+
+## Main definitions
+
+* `sampleSystem` encodes the labeled examples as a dense binary linear system.
+* `parityMask` computes one output bit for each input column.
+* `parityCircuit` reads the mask as instructions for a De Morgan circuit.
+* `paritySampleLearner` returns that circuit in the model of Definition 3.27.
 
 ## Main results
 
@@ -56,7 +62,11 @@ variable {n m : ℕ}
 is set exactly when the examples are consistent with a mask having that bit set. -/
 def parityMask (q : Dense.Input) : List Bool :=
   (List.range q.width).map fun i =>
-    Dense.decide ⟨q.width, ⟨(List.range q.width).map fun j => decide (j = i), true⟩ :: q.rows⟩
+    Dense.decide ⟨q.width, ⟨listSingle q.width i, true⟩ :: q.rows⟩
+
+/-- The output always contains one instruction per input, even on ambiguous batches. -/
+theorem length_parityMask (q : Dense.Input) : (parityMask q).length = q.width := by
+  simp [parityMask]
 
 /-- The recovery algorithm takes polynomial time in the unary width and framed rows. -/
 theorem computableInPolyTime_parityMask :
@@ -125,31 +135,23 @@ theorem length_sampleSystem (S : LabeledSample (BitString n) Bool m) :
   rw [Dense.encRow_apply, Encoding.length_encProd]
   simp [encBool_apply, encBits_apply, Nat.add_assoc]
 
-private theorem listDot_column (i : Fin n) (b : BitString n) :
-    listDot ((List.range n).map fun j => decide (j = i.val)) (List.ofFn b) = b i := by
-  have he : ((List.range n).map fun j => decide (j = i.val)) =
-      List.ofFn (Pi.single i (1 : Bool)) := by
-    refine List.ext_getElem (by simp) fun j hj hk => ?_
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, Pi.single_apply,
-      Fin.ext_iff, Bool.one_eq_true, Bool.zero_eq_false]
-    simp
-  rw [he, listDot_ofFn, single_dotProduct, one_mul]
-
 /-- If the batch uniquely specifies the parity, the polynomial-time algorithm returns
 its mask. Each extra equation fixes just one bit of a candidate solution. -/
 theorem parityMask_sampleSystem (a : BitString n) (x : Fin m → BitString n)
     (h : ∀ b : BitString n, (∀ j, x j ⬝ᵥ a = x j ⬝ᵥ b) → b = a) :
     parityMask (sampleSystem (examples (fun y => y ⬝ᵥ a) x)) = List.ofFn a := by
-  refine List.ext_getElem (by simp [parityMask, sampleSystem]) fun i hi hi' => ?_
+  refine List.ext_getElem (by simp [length_parityMask, sampleSystem]) fun i hi hi' => ?_
   have hi₀ : i < n := by simpa using hi'
   let k : Fin n := ⟨i, hi₀⟩
   simp only [parityMask, sampleSystem, List.getElem_map, List.getElem_range,
     List.getElem_ofFn, examples_apply]
-  rw [Bool.eq_iff_iff, Dense.decide_eq_true_iff]
+  rw [Bool.eq_iff_iff, Dense.decide_eq_true_iff,
+    show listSingle n i = List.ofFn (Pi.single k true) from listSingle_eq_ofFn_single k]
   simp only [Dense.Width, Dense.Satisfiable, Dense.Holds, List.forall_mem_cons,
-    List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, List.length_map,
-    List.length_range, List.length_ofFn, implies_true,
-    and_self, true_and]
+    List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, List.length_ofFn,
+    implies_true, and_self, true_and]
+  have hcol : listDot (List.ofFn (Pi.single k true)) (List.ofFn a) = a k := by
+    rw [listDot_ofFn, single_dotProduct, ← Bool.one_eq_true, one_mul]
   constructor
   · rintro ⟨l, hl, hc, hr⟩
     obtain ⟨b, rfl⟩ : ∃ b : BitString n, l = List.ofFn b := by
@@ -157,80 +159,50 @@ theorem parityMask_sampleSystem (a : BitString n) (x : Fin m → BitString n)
       exact ⟨l.get, (List.ofFn_get l).symm⟩
     have hb := h b fun j => by simpa only [listDot_ofFn] using (hr j).symm
     subst b
-    exact (listDot_column k a).symm.trans hc
+    exact hcol.symm.trans hc
   · intro ha
-    exact ⟨List.ofFn a, List.length_ofFn, (listDot_column k a).trans ha, fun j => listDot_ofFn _ _⟩
+    exact ⟨List.ofFn a, List.length_ofFn, hcol.trans ha, fun j => listDot_ofFn _ _⟩
 
 open Circuits
 
--- A bit is an instruction at its column: skip the input or XOR it into the accumulator.
-private def decodePrefix (w : BitString n) : (k : ℕ) → k ≤ n → Circuit Boolean.signature n 1
-  | 0, _ =>
-    ⟨Program.empty.gate ⟨.const false, Fin.elim0⟩, fun _ => .gate (Fin.last 0)⟩
-  | k + 1, hk =>
-    let c := decodePrefix w k (by omega)
-    if w ⟨k, hk⟩ then
-      ⟨c.program.appendXor (c.outputs 0) (.input ⟨k, hk⟩), fun _ => .gate (Fin.last _)⟩
-    else c
-
-private theorem eval_decodePrefix (w x : BitString n) (k : ℕ) (hk : k ≤ n) :
-    (decodePrefix w k hk).eval Boolean.interpretation x 0 =
-      ∑ i : Fin n with i.val < k, x i * w i := by
-  induction k with
-  | zero =>
-    simp only [decodePrefix, Circuit.eval, Function.comp_apply, Program.trace_gateWire,
-      Program.gateFunction_apply, Program.eval_gate_last]
-    simp [Line.eval, Boolean.interpretation, Bool.zero_eq_false]
-  | succ k ih =>
-    have he : ({i : Fin n | i.val < k + 1} : Finset _) =
-        insert (⟨k, hk⟩ : Fin n) ({i : Fin n | i.val < k} : Finset _) := by
-      ext i
-      simp only [mem_filter, mem_univ, true_and, mem_insert, Fin.ext_iff]
-      omega
-    rw [he, sum_insert (by simp), add_comm (_ * _ : Bool), ← ih (by omega), decodePrefix]
-    split
-    · next h =>
-        rw [h, ← Bool.one_eq_true, mul_one, Bool.add_eq_xor]
-        exact Program.trace_appendXor _ _ _ x
-    · next h => rw [Bool.eq_false_iff.mpr h, ← Bool.zero_eq_false, mul_zero, add_zero]
-
-/-- A parity circuit described by one bit per input wire. Start with zero and for each
-set bit append the four-gate exclusive-or gadget to incorporate that input. -/
+/-- Decode a mask as a zero-initialized XOR chain on its selected inputs, in order. -/
 def parityCircuit (n : ℕ) (code : List Bool) : Circuit Boolean.signature n 1 :=
-  decodePrefix (fun i => code.getD i.val false) n le_rfl
+  let s := univ.filter fun i => ofList n code i = true
+  ⟨Boolean.xorChainProgram false #s (s.orderEmbOfFin rfl), fun _ => .gate (Fin.last _)⟩
 
 /-- Decoding an `n`-wire mask produces one constant and at most `n` XOR gadgets. -/
 theorem size_parityCircuit_le (n : ℕ) (code : List Bool) :
     (parityCircuit n code).size ≤ 4 * n + 1 := by
-  suffices ∀ (k : ℕ) (hk : k ≤ n) (w : BitString n), (decodePrefix w k hk).size ≤ 4 * k + 1 from
-    this n le_rfl _
-  intro k hk w
-  induction k with
-  | zero => exact le_rfl
-  | succ k ih =>
-    have h := ih (by omega)
-    rw [decodePrefix]
-    split
-    · change (decodePrefix w k _).size + 4 ≤ _
-      omega
-    · change (decodePrefix w k _).size ≤ _
-      omega
+  change 4 * #{i | ofList n code i = true} + 1 ≤ _
+  gcongr
+  simpa using card_filter_le univ (fun i => ofList n code i = true)
 
 /-- A code word of the right length computes the corresponding parity. -/
 theorem eval_parityCircuit (a x : BitString n) :
     (parityCircuit n (List.ofFn a)).eval Boolean.interpretation x 0 = x ⬝ᵥ a := by
-  rw [parityCircuit, eval_decodePrefix, dotProduct]
-  simp [List.getD_eq_getElem?_getD]
+  conv_rhs => rw [← ofList_ofFn a]
+  simp only [parityCircuit, Circuit.eval, Function.comp_apply,
+    Boolean.trace_xorChainProgram, Bool.false_xor, dotProduct_eq_parityOn, parity,
+    parityOn_eq_sum]
+  let s := univ.filter fun i => ofList n (List.ofFn a) i = true
+  have h := sum_map univ (s.orderEmbOfFin rfl).toEmbedding x
+  rw [map_orderEmbOfFin_univ] at h
+  exact h.symm
+
+/-- A deterministic sample learner that returns the circuit described by the recovered mask.
+It always targets zero error, so the sample budget is independent of the requested accuracy. -/
+@[expose] def paritySampleLearner (n m : ℕ) :
+    SampleCircuitLearner n (fun _ => Unit) (fun _ => m) :=
+  fun _ _ S => parityCircuit n (parityMask (sampleSystem S))
 
 /-- **Exact learning of parities** [O'Donnell, Exercise 3.43(c)][ODonnell2014].
 The native polynomial-time machine outputs code for a De Morgan circuit, on the
 standard dense representation of `m` examples. For `m ≥ n + 4` it computes the
 entire target exactly except with probability at most `1/10`. -/
 theorem learns_parity_of_add_four_le (hm : n + 4 ≤ m) :
-    Learns (fun S => fun y =>
-      (parityCircuit n (parityMask (sampleSystem (m := m) S))).eval Boolean.interpretation y 0)
-      (Set.range fun a : BitString n => fun x => x ⬝ᵥ a) 0 (1 / 10) := by
-  rw [learns_iff]
+    (paritySampleLearner n m).Learns
+      (Set.range fun a : BitString n => fun x => x ⬝ᵥ a) ⟨0, le_rfl, by norm_num⟩ := by
+  rw [SampleCircuitLearner.learns_iff]
   rintro _ ⟨a, rfl⟩
   have hp : (2 : ℝ) ^ n / 2 ^ m ≤ 1 / 10 := by
     rw [div_le_div_iff₀ (by positivity) (by norm_num), one_mul]
@@ -238,15 +210,16 @@ theorem learns_parity_of_add_four_le (hm : n + 4 ≤ m) :
     rw [pow_add]
     gcongr
     norm_num
+  have hamb := uniform_exists_ne_forall_dotProduct_eq_le a m
+  rw [← PMF.uniformOfFintype_prod_map_snd (α := Unit), PMF.toOuterMeasure_map_apply] at hamb
   refine ENNReal.toReal_le_of_le_ofReal (by norm_num)
-    (le_trans ?_ ((uniform_exists_ne_forall_dotProduct_eq_le a m).trans
-      (ENNReal.ofReal_le_ofReal hp)))
+    (le_trans ?_ (hamb.trans (ENNReal.ofReal_le_ofReal hp)))
   apply MeasureTheory.OuterMeasure.mono
-  intro x hx
+  rintro ⟨_, x⟩ hx
   by_contra h
   have ha : ∀ b : BitString n, (∀ j, x j ⬝ᵥ a = x j ⬝ᵥ b) → b = a :=
     fun b hb => Classical.byContradiction fun hba => h ⟨b, hba, hb⟩
-  simp only [Set.mem_ofPred_eq, parityMask_sampleSystem a x ha, eval_parityCircuit,
-    uniformError_self, lt_self_iff_false] at hx
+  simp only [Set.mem_ofPred_eq, paritySampleLearner, parityMask_sampleSystem a x ha,
+    eval_parityCircuit, uniformError_self, lt_self_iff_false] at hx
 
 end Cslib.MachineLearning.UniformLearning

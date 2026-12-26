@@ -11,12 +11,14 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryM
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOwnedShrinking
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkNetworkTerms
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGuessTape
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkExteriorPlacement
 
 /-!
 # Local data determine a shrinking output width
 
 Each motif uses the thick darts of one bundle and its own CD dart.
-Their widths determine the grid direction. The numerical payload then
+Every dart with an end at a position is such a demand dart of a motif placed
+there. Their widths determine the grid direction. The numerical payload then
 fixes the supply widths, even when comparing two different motifs.
 The numbered output reads only its owning motif, or zero for padding.
 -/
@@ -46,6 +48,35 @@ theorem demandAt_congr {w w' : Dart X T L d → ℕ} (m : G.Motif)
     exact congrArg (fun s => Cslib.ForMathlib.Fin.balancedBlockSize s _ _)
       (Finset.sum_congr rfl fun i _ => h _ (Or.inl ⟨i, rfl⟩))
   · exact h _ (Or.inr rfl)
+
+/-- **Every dart at a position is a demand dart there.** A dart with an end at a position is a
+thick dart of the bundle of a motif with a party at that position, or the CD dart of such a
+motif. -/
+theorem exists_localMap_demandDart (first : Bool) (v : Position X T L) (e : Dart X T L d)
+    (touch : G.place first e = v ∨ G.place first (G.move e) = v) :
+    ∃ m : G.LocalMap first v, O.DemandDart m.motif e := by
+  by_cases both : G.thick e = true ∧ G.thick (G.move e) = true
+  · let a : G.Heavy := ⟨e, both⟩
+    let b := G.heavyBundle a
+    obtain ⟨i, hi⟩ := (O.heavy b).surjective ⟨a, rfl⟩
+    have dart : O.abArc b i = e := congrArg (fun x => x.val.val) hi
+    let k : Fin (3 * quarter d) := ⟨i.val, by omega⟩
+    obtain ⟨p, hp⟩ : ∃ p, G.roleSite first (O.motifOrder (b, k))
+        (SixPartyLayout.site first p) = v := by
+      rw [← dart] at touch
+      exact touch.elim (fun h => ⟨.a, (O.place_abArc_eq_roleSite first true b k i).symm.trans h⟩)
+        (fun h => ⟨.b, (O.place_abArc_eq_roleSite first false b k i).symm.trans h⟩)
+    refine ⟨⟨⟨(O.motifOrder (b, k), _), hp⟩, p, rfl⟩, .inl ⟨i, ?_⟩⟩
+    change e = O.abArc (O.motifOrder.symm (O.motifOrder (b, k))).1 i
+    rw [Equiv.symm_apply_apply, dart]
+  · let m : G.Motif := ⟨e, by cases h : G.thick e <;> simp_all⟩
+    have cover : G.place first (G.thinEnd m) = v ∨ G.place first (G.otherEnd m) = v := by
+      unfold thinEnd otherEnd
+      split <;> first | exact touch.symm | exact touch
+    obtain ⟨p, hp⟩ : ∃ p, G.roleSite first m (SixPartyLayout.site first p) = v :=
+      cover.elim (fun h => ⟨.c, (G.place_thinEnd first m).symm.trans h⟩) fun h => ⟨.d, h⟩
+    refine ⟨⟨⟨(m, _), hp⟩, p, rfl⟩, .inr ?_⟩
+    exact (congrArg Subtype.val (O.motifOrder.apply_symm_apply m)).symm
 
 end Geometry.BundleOrder
 

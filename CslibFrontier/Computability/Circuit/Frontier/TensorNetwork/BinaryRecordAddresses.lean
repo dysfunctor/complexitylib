@@ -101,12 +101,9 @@ def terminalRecords : RecordFamily (NumberedPosition (beforeRefresh js n * 2 ^ p
       middle.Address (place.symm v)
     finite := by
       intro v
-      let : Fintype D := Fintype.ofInjective (fun i => slots (.inr (.inl i)))
-        (fun _ _ h => Sum.inl.inj (Sum.inr.inj (slots.injective h)))
-      let := middle.finite (place.symm v)
-      let := Finite.of_injective _
-        (ports.refreshRecordOrder (finProdFinEquiv.symm v.1).2 (nl _) slots
-          (Fintype.equivFin D)).injective
+      have : Finite D := Finite.of_injective (fun i => slots (.inr (.inl i)))
+        fun _ _ h => Sum.inl.inj (Sum.inr.inj (slots.injective h))
+      have := middle.finite (place.symm v)
       infer_instance }
 
 end BlockVertexHistory

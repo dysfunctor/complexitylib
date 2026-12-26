@@ -34,16 +34,18 @@ hash-seed slices toward `#5349` ([LiLiangYuZhou2024], Section 5.5, Algorithm 4).
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.inSubtree_iff_range`:
   arithmetic characterization of `P.InSubtree ℓ₀ u₀ j v` as the contiguous node interval
   `[subtreeBase P ℓ₀ u₀.val j, subtreeBase P ℓ₀ u₀.val j + subtreeCount P ℓ₀ j)`.
-* `extractAllSeeds_eq_of_treeMemRep`: at `useAlt = 0`, `extractAllSeeds` recovers `st.seeds` from
-  `TreeMemRep`.
+* `extractAllSeeds_eq_of_treeMemRep`, `extractAllSeeds_congr_reads`: at `useAlt = 0`,
+  `extractAllSeeds` recovers `st.seeds` from `TreeMemRep`, and `extractAllSeeds` depends only on
+  bitstream reads inside the active seed region at any word width.
 * `seedNodeBitOff_bounds`, `seedNodeBitOff_disjoint`, `seedRegion_le_waitRegion`,
   `workRadixArr_le_forest`, `seedNodeBitOff_add_le_workSubtreeItemsOffOf`,
   `workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf`: offset monotonicity chains, seed-slice
   containment, seed-to-item and bounded item-to-bucket bounds, and pairwise disjointness of node
   hash-seed slices across all `0 ≤ ℓ ≤ depth`.
-* `canonical_idBits_le_descFieldBits`, `canonical_workMax_lt_two_pow_ptrBits`,
-  `nHigh_le_workMax`, `branchFactor_le_workBucketCntLen`, `canonical_descFieldBits_bounds`,
-  `canonical_ptrBits_bounds`: parameter and bit-width bounds across `TreeSchedule` and
+* `canonical_idBits_le_descFieldBits`, `canonical_coord_lt_descFieldBits`,
+  `canonical_workMax_lt_two_pow_ptrBits`, `nHigh_le_workMax`,
+  `branchFactor_le_workBucketCntLen`, `canonical_descFieldBits_bounds`,
+  `canonical_ptrBits_bounds`: parameter, coordinate, and bit-width bounds across `TreeSchedule` and
   `ValidRegime`.
 * `canonical_idBits_depth_le_one`, `canonical_leaf_radix_workspace`: canonical leaf ID-width,
   4-pass radix-digit/bucket-count bounds, and `workRadix{Arr,Tmp,Cnt}OffOf` containment for any
@@ -159,6 +161,23 @@ theorem seedNodeBitOff_bounds (P : TreeSchedule) (useAlt : ℕ) {ℓ : ℕ} (h�
     simp only [ha, ↓reduceIte]
     exact ⟨Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _), hB⟩
 
+/-- `extractAllSeeds` depends only on bitstream reads inside the active seed region selected by
+`useAlt` (`[seedRegionOffOf, altSeedRegionOffOf)` for `useAlt = 0`,
+`[altSeedRegionOffOf, waitRegionOffOf)` otherwise), at any word width. -/
+theorem extractAllSeeds_congr_reads (P : TreeSchedule)
+    {useAlt streamBase n_clmul w : ℕ} {mem mem' : ℕ → ℕ}
+    (heq : ∀ off width,
+      (if useAlt = 0 then seedRegionOffOf P else altSeedRegionOffOf P) ≤ off →
+      off + width ≤ (if useAlt = 0 then altSeedRegionOffOf P else waitRegionOffOf P) →
+      Bitstream.readBitsAt streamBase off width w mem' =
+        Bitstream.readBitsAt streamBase off width w mem) :
+    extractAllSeeds P useAlt streamBase n_clmul w mem' =
+      extractAllSeeds P useAlt streamBase n_clmul w mem := by
+  ext ℓ hℓ u
+  obtain ⟨hlo_b, hhi_b⟩ := seedNodeBitOff_bounds P useAlt hℓ u.val u.isLt
+  exact extractNodeSeed_congr_reads P fun off width hlo hhi =>
+    heq off width (hlo_b.trans hlo) (hhi.trans hhi_b)
+
 /-- Pairwise disjointness of node hash-seed bit intervals for distinct `(ℓ, u)` pairs at
 `0 ≤ ℓ ≤ depth`. -/
 theorem seedNodeBitOff_disjoint (P : TreeSchedule) (useAlt : ℕ)
@@ -264,6 +283,28 @@ theorem canonical_remBits_le_descFieldBits {U V n R p_min q_min p_max q_max ℓ 
     (canonical_idBits_le_descFieldBits h h1 hℓ.le).2
   dsimp only [TreeSchedule.remBits]
   omega
+
+/-- Every component `(id, quot, node)` of a canonical `LevelCoord m` (`1 ≤ m ≤ depth`) fits
+strictly inside a `descFieldBits P`-bit item-buffer field. -/
+theorem canonical_coord_lt_descFieldBits {U V n R p_min q_min p_max q_max m : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max)
+    (h1 : 1 ≤ m) (hm : m ≤ (canonicalSchedule h).depth)
+    (c : (canonicalSchedule h).LevelCoord m) :
+    let fb := descFieldBits (canonicalSchedule h)
+    c.id.val < 2 ^ fb ∧ c.quot.val < 2 ^ fb ∧ c.node.val < 2 ^ fb := by
+  let P := canonicalSchedule h
+  have hU_fb : U ≤ 2 ^ descFieldBits P :=
+    (canonicalSchedule_univ h).symm.trans_le (Nat.le_pow_clog Nat.one_lt_two P.univ)
+  have hq_lt : c.quot.val < U :=
+    (c.quot.isLt.trans_le (Nat.le_mul_of_pos_left _ Nat.two_pos)).trans
+      (Ops.two_mul_quotUniv_lt_univ h h1 hm)
+  have hn_lt : c.node.val < n :=
+    (c.node.isLt.trans_le (P.numNodes_le_cap hm)).trans_eq (canonicalSchedule_cap h)
+  exact ⟨c.id.isLt.trans_le
+      (Nat.pow_le_pow_right Nat.two_pos (canonical_idBits_le_descFieldBits h h1 hm).2),
+    hq_lt.trans_le hU_fb,
+    (hn_lt.trans_le ((Nat.le_mul_of_pos_left n Nat.two_pos).trans
+      h.two_mul_n_le_univ)).trans_le hU_fb⟩
 
 /-- `workMaxSubtreeItems` fits strictly inside `ptrBitsOf`-bit pointers across `ValidRegime`. -/
 theorem canonical_workMax_lt_two_pow_ptrBits {U V n R p_min q_min p_max q_max : ℕ}

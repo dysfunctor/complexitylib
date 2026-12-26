@@ -26,6 +26,8 @@ The number of binary gates is optimal by Schnorr's bound,
 * `Cslib.Circuits.Program.appendXor`: append four De Morgan gates computing the exclusive or of two
   wires.
 * `Cslib.Circuits.Boolean.parityProgram`: a De Morgan program for the parity of the first bits.
+* `Cslib.Circuits.Boolean.xorChainProgram`: a chain of exclusive-or gadgets computing
+  `c ⊕ parity (x ∘ sel)`.
 
 ## Main results
 
@@ -105,6 +107,31 @@ private theorem cost_parityProgram (k : ℕ) (hk : k < n) :
   | succ k ih =>
     rw [parityProgram, Program.cost_appendXor, ih]
     omega
+
+/-- A De Morgan program whose last gate computes `c ⊕ x (sel 0) ⊕ ⋯ ⊕ x (sel (j - 1))`: a constant
+gate followed by `j` exclusive-or gadgets. Unlike `parityProgram`, it reads arbitrary inputs, folds
+in a constant, and handles `j = 0`. -/
+def xorChainProgram {N : ℕ} (c : Bool) : (j : ℕ) → (Fin j → Fin N) →
+    Program signature N (4 * j + 1)
+  | 0, _ => Program.empty.gate ⟨.const c, Fin.elim0⟩
+  | j + 1, sel =>
+    (xorChainProgram c j (sel ∘ Fin.castSucc)).appendXor (.gate (Fin.last _))
+      (.input (sel (Fin.last j)))
+
+/-- The last gate of `xorChainProgram c j sel` computes `c ⊕ parity (x ∘ sel)`. -/
+theorem trace_xorChainProgram {N : ℕ} (c : Bool) (j : ℕ) (sel : Fin j → Fin N)
+    (x : BitString N) :
+    (xorChainProgram c j sel).trace interpretation x (.gate (Fin.last _)) =
+      (c ^^ parity j (x ∘ sel)) := by
+  induction j with
+  | zero =>
+    have h : parity 0 (x ∘ sel) = false := by simp [parity, parityOn]
+    rw [h, Bool.xor_false]
+    exact (Program.eval_gate_last _ _ interpretation x).trans rfl
+  | succ j ih =>
+    refine (Program.trace_appendXor _ _ _ x).trans ?_
+    rw [ih, Program.trace_input, ← Fin.snoc_init_self (x ∘ sel), parity_snoc, Bool.xor_assoc]
+    rfl
 
 /-- **Parity has circuits with `3 n` binary gates.** The parity of `n + 1` bits has a De Morgan
 circuit with `3 n` AND and OR gates, which matches Schnorr's lower bound, and `4 n` gates in all. -/

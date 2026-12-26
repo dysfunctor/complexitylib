@@ -132,7 +132,8 @@ private theorem closeTo_exec_authGMW_someHonest {n : ℕ} (cap : ℕ → ℕ) (�
     dsimp only [authGMWKernel, mkReal]
     simp_rw [mkRealSnap_init]
     exact PMF.bind_const _ (PMF.pure _)
-  · have hst' : st = (initState n κ (cap κ) C, ({ cap := cap κ } : AuthGMWState n)) :=
+  · have hst' : st = (initState n κ (cap κ) C,
+        ({ cap := cap κ, canAbort := decide C.Nonempty } : AuthGMWState n)) :=
       (PMF.mem_support_pure_iff _ _).mp (eval_ideal_init cap κ C ▸ hst)
     subst hst'
     exact ⟨Inv.init κ (cap κ) C hH, totalBudget_init_le κ (cap κ) C hH _⟩

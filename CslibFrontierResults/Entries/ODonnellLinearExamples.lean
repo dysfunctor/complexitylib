@@ -24,11 +24,14 @@ register_result "odonnell-linear-examples" where
     Cslib.MachineLearning.UniformLearning.uniform_dotProduct_eq_dotProduct,
     Cslib.MachineLearning.UniformLearning.uniform_exists_ne_forall_dotProduct_eq_le,
     Cslib.MachineLearning.UniformLearning.computableInPolyTime_parityMask,
+    Cslib.MachineLearning.UniformLearning.learns_parity_of_add_four_le
+  ]
+  corollaries := [
     Cslib.MachineLearning.UniformLearning.length_sampleSystem,
+    Cslib.MachineLearning.UniformLearning.length_parityMask,
     Cslib.MachineLearning.UniformLearning.parityMask_sampleSystem,
     Cslib.MachineLearning.UniformLearning.eval_parityCircuit,
-    Cslib.MachineLearning.UniformLearning.size_parityCircuit_le,
-    Cslib.MachineLearning.UniformLearning.learns_parity_of_add_four_le
+    Cslib.MachineLearning.UniformLearning.size_parityCircuit_le
   ]
   scope := "Distinct parities agree on half the cube. For every target mask the probability \
     of ambiguity after m uniform examples is at most 2^n / 2^m. With m = n + 4, a native \

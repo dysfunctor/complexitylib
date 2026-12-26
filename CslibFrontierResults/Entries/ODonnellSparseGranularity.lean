@@ -22,7 +22,6 @@ register_result "odonnell-sparse-granularity" where
   ]
   theorems := [
     Cslib.BitString.exists_expect_hyperplane_eq_fourierCoeff,
-    Cslib.BitString.exists_fourierCoeff_eq_intCast_of_card_lt,
     Cslib.BitString.exists_fourierCoeff_signVal_eq_intCast_div_of_sparsity,
     Cslib.BitString.card_fourierCoeff_signVal_notMem
   ]

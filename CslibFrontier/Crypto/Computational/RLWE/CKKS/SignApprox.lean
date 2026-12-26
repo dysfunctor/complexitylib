@@ -40,12 +40,12 @@ homomorphic sign, comparison, and ReLU (background: [CheonKimKimSong2017],
 
 All bounds are deterministic worst-case canonical-embedding `ℓ_∞` bounds; slot inputs are real and
 lie in `[-1, 1]` (for comparison, `|a j - b j| ≤ 1`). `ckksIterSign`, `ckksCompare`, and `ckksRelu`
-are kept unexposed (matching `ckksChebBSGS`); the level-dropping helper used by `ckksRelu` is
-`private`, while the error bounds `ckksIterSignErr`, `ckksCompareErr`, `dropLevelsErr`, and
-`ckksReluErr` are `@[expose]` so ordinary `module` clients can unfold them to evaluate concrete
-budgets. The comparison and sign bounds require a gap `δ ≤ |x j|`; ReLU needs no gap. Minimax or
-composite-polynomial sign approximations, adaptive step counts, and lazy rescaling are out of
-scope.
+are kept unexposed (matching `ckksChebBSGS`), while the error bounds `ckksIterSignErr`,
+`ckksCompareErr`, and `ckksReluErr` are `@[expose]` so ordinary `module` clients can unfold them to
+evaluate concrete budgets (`ckksDropLevels` and `dropLevelsErr` are reused from
+`CslibFrontier/Crypto/Computational/RLWE/CKKS/Chebyshev.lean`). The comparison and sign bounds
+require a gap `δ ≤ |x j|`; ReLU needs no gap. Minimax or composite-polynomial sign approximations,
+adaptive step counts, and lazy rescaling are out of scope.
 
 No `CslibFrontierResults/` entry is claimed.
 
@@ -59,9 +59,8 @@ No `CslibFrontierResults/` entry is claimed.
 * `Cslib.Crypto.RLWE.CKKS.ckksCompare`, `Cslib.Crypto.RLWE.CKKS.ckksCompareErr`: homomorphic
   comparison indicator of `ct_a - ct_b` from level `ℓ + 3 * (k + 1)` to level `ℓ`, and its error
   bound.
-* `Cslib.Crypto.RLWE.CKKS.dropLevelsErr`, `Cslib.Crypto.RLWE.CKKS.ckksRelu`,
-  `Cslib.Crypto.RLWE.CKKS.ckksReluErr`: multi-level drop error bound, homomorphic ReLU from level
-  `ℓ + 1 + 3 * (k + 1)` to level `ℓ`, and its tracked error bound.
+* `Cslib.Crypto.RLWE.CKKS.ckksRelu`, `Cslib.Crypto.RLWE.CKKS.ckksReluErr`: homomorphic ReLU from
+  level `ℓ + 1 + 3 * (k + 1)` to level `ℓ`, and its tracked error bound.
 
 ## Main results
 
@@ -165,33 +164,6 @@ theorem abs_reluApprox_sub_max_le {k₁ k₂ : ℕ} {δ x : ℝ}
 
 /-! ### Homomorphic sign, comparison and ReLU -/
 
-private theorem phase_cast_level {m ℓ₁ ℓ₂ : ℕ} (P : LeveledParams m) (s_key : Negacyclic ℤ (2 ^ m))
-    (h : ℓ₁ = ℓ₂) (ct : Ciphertext (2 ^ m) (P.q ℓ₁)) (v : Negacyclic ℤ (2 ^ m))
-    (t : Fin (2 ^ m / 2) → ℝ) {E : ℝ}
-    (hph : ct.phase (castPoly (q := P.q ℓ₁) s_key) = castPoly (q := P.q ℓ₁) v)
-    (hE : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v j - (P.Δ ℓ₁ : ℂ) * (t j : ℂ)‖ ≤ E) :
-    (congrArg P.q h ▸ ct).phase (castPoly (q := P.q ℓ₂) s_key) = castPoly (q := P.q ℓ₂) v ∧
-      ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v j - (P.Δ ℓ₂ : ℂ) * (t j : ℂ)‖ ≤ E := by
-  subst h
-  exact ⟨hph, hE⟩
-
-/-- Decryption of a level-`ℓ` ciphertext whose phase approximates `P.Δ ℓ * t` with `|t| ≤ 1`. -/
-private theorem norm_decrypt_sub_le {m ℓ : ℕ} (P : LeveledParams m)
-    (s_key : Negacyclic ℤ (2 ^ m)) (ct : Ciphertext (2 ^ m) (P.q ℓ)) (v : Negacyclic ℤ (2 ^ m))
-    (t : Fin (2 ^ m / 2) → ℝ) {E : ℝ}
-    (hph : ct.phase (castPoly (q := P.q ℓ) s_key) = castPoly (q := P.q ℓ) v) (ht : ∀ j, |t j| ≤ 1)
-    (hE : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v j - (P.Δ ℓ : ℂ) * (t j : ℂ)‖ ≤ E)
-    (hnowrap : P.Δ ℓ + E < (P.q ℓ : ℝ) / 2) (j : Fin (2 ^ m / 2)) :
-    ‖decrypt (pow_ne_zero m two_ne_zero) (P.Δ ℓ) (castPoly (q := P.q ℓ) s_key) ct j - (t j : ℂ)‖ ≤
-      E / P.Δ ℓ := by
-  have hm : 1 ≤ m := Nat.pos_of_ne_zero (n := m) fun hm0 => (hm0 ▸ j : Fin (2 ^ 0 / 2)).elim0
-  refine decrypt_approx_error_le (pow_ne_zero m two_ne_zero) (P.Δ_pos ℓ) (castPoly s_key) ct v
-    (fun j' => (t j' : ℂ)) hph (fun i => ?_) hE j
-  have h := abs_coeffs_int_le_of_approx hm (P.Δ_pos ℓ).le v (fun j' => (t j' : ℂ)) (M := 1)
-    (fun j' => by simpa only [Complex.norm_real, Real.norm_eq_abs] using ht j') hE i
-  rw [mul_one] at h
-  exact h.trans_lt hnowrap
-
 /-- `k` homomorphic steps of the cubic sign iteration, each a `ckksChebBSGS` evaluation of
 `signStepCoeffs` consuming three levels (from level `ℓ + 3 * k` to level `ℓ`). -/
 noncomputable def ckksIterSign {m : ℕ} (P : LeveledParams m)
@@ -259,11 +231,9 @@ theorem decrypt_ckksIterSign_error_le {m : ℕ} (P : LeveledParams m)
       ckksIterSignErr P (k₁ + k₂) ℓ E_in / P.Δ ℓ + (2 / 3) * (3 / 4) ^ (2 ^ k₂) := by
   obtain ⟨v_out, hp, he⟩ :=
     ckksIterSign_phase_and_error_le P s_key rlk (k₁ + k₂) ℓ hrlk ct v_in x hph hx hE
-  have h₁ := norm_decrypt_sub_le P s_key _ v_out (fun j => cubicSignStep^[k₁ + k₂] (x j)) hp
-    (fun j => abs_cubicSignStep_iter_le_one _ (hx j)) he hnowrap j
-  have h₂ :=
-    norm_ofReal_sub_le_of_abs (abs_cubicSignStep_iter_sub_sign_le (k₂ := k₂) hk₁ hxj (hx j))
-  exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans (add_le_add h₁ h₂)
+  exact decrypt_real_approx_le P ⟨v_out, hp, he⟩
+    (fun j' => abs_cubicSignStep_iter_le_one _ (hx j')) (by rwa [mul_one]) j
+    (norm_ofReal_sub_le_of_abs (abs_cubicSignStep_iter_sub_sign_le (k₂ := k₂) hk₁ hxj (hx j)))
 
 /-- Homomorphic comparison: `k` steps of `signStepCoeffs` followed by one step of
 `compStepCoeffs` on `ct_a - ct_b`, from level `ℓ + 3 * (k + 1)` to level `ℓ`. -/
@@ -307,8 +277,7 @@ theorem ckksCompare_phase_and_error_le {m : ℕ} (P : LeveledParams m)
       (P.Δ (ℓ + 3 * (k + 1)) : ℂ) * ((a j - b j : ℝ) : ℂ)‖ ≤ E_a + E_b := by
     rw [map_sub, Pi.sub_apply, Complex.ofReal_sub, mul_sub, sub_sub_sub_comm]
     exact (norm_sub_le _ _).trans (add_le_add (hE_a j) (hE_b j))
-  obtain ⟨hp₁, he₁⟩ := phase_cast_level P s_key (show ℓ + 3 * (k + 1) = ℓ + 3 + 3 * k by ring)
-    _ _ (fun j => a j - b j) hsub hEd
+  obtain ⟨hp₁, he₁⟩ := phase_cast_level P (show ℓ + 3 * (k + 1) = ℓ + 3 + 3 * k by ring) hsub hEd
   obtain ⟨v₂, hp₂, he₂⟩ := ckksIterSign_phase_and_error_le P s_key rlk k (ℓ + 3) (fun _ => hrlk)
     _ _ (fun j => a j - b j) hp₁ hab he₁
   obtain ⟨v₃, hp₃, he₃⟩ := ckksChebBSGS_phase_and_error_le (ℓ := ℓ) (b := 1) (s := 1) P s_key rlk
@@ -344,8 +313,6 @@ theorem decrypt_ckksCompare_error_le {m : ℕ} (P : LeveledParams m)
       ckksCompareErr P (k₁ + k₂) ℓ (E_a + E_b) / P.Δ ℓ + (1 / 3) * (3 / 4) ^ (2 ^ (k₂ + 1)) := by
   obtain ⟨v_out, hp, he⟩ := ckksCompare_phase_and_error_le P s_key rlk (k₁ + k₂) ℓ hrlk ct_a ct_b
     v_a v_b a b hph_a hph_b hab hE_a hE_b
-  have h₁ := norm_decrypt_sub_le P s_key _ v_out _ hp
-    (fun j' => abs_one_add_cubicSignStep_iter_div_two_le _ (hab j')) he hnowrap j
   have hs := abs_cubicSignStep_iter_sub_sign_le (k₂ := k₂ + 1) hk₁ hj (hab j)
   rw [← add_assoc] at hs
   have h₂ : |(1 + cubicSignStep^[k₁ + k₂ + 1] (a j - b j)) / 2 - (if b j < a j then 1 else 0)| ≤
@@ -357,41 +324,9 @@ theorem decrypt_ckksCompare_error_le {m : ℕ} (P : LeveledParams m)
     · rw [ite_eq_right (by linarith : ¬ 0 < a j - b j)] at hs
       rw [ite_eq_right hlt, abs_le] at *
       constructor <;> linarith [hs.1, hs.2]
-  exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans
-    (add_le_add h₁ (norm_ofReal_sub_le_of_abs h₂))
-
-/-- Drop `r` levels with `ckksDropLevel`, from level `ℓ + r` to level `ℓ`. -/
-private noncomputable def ckksDropLevels {m : ℕ} (P : LeveledParams m) :
-    (r ℓ : ℕ) → Ciphertext (2 ^ m) (P.q (ℓ + r)) → Ciphertext (2 ^ m) (P.q ℓ)
-  | 0, _, ct => ct
-  | r + 1, ℓ, ct => ckksDropLevels P r ℓ (ckksDropLevel P (ℓ + r) ct)
-
-/-- Canonical-embedding error bound after dropping `r` levels from input error `E`, for slot values
-in `[-1, 1]`. -/
-@[expose] noncomputable def dropLevelsErr {m : ℕ} (P : LeveledParams m) : ℕ → ℕ → ℝ → ℝ
-  | 0, _, E => E
-  | r + 1, ℓ, E => dropLevelsErr P r ℓ (dropErr P (ℓ + r) 1 E)
-
-private theorem ckksDropLevels_phase_and_error_le {m : ℕ} (P : LeveledParams m)
-    {s_key : Negacyclic ℤ (2 ^ m)} (hs : ∀ i, |s_key.coeffs i| ≤ P.secretBound) (r ℓ : ℕ)
-    (ct : Ciphertext (2 ^ m) (P.q (ℓ + r))) (v : Negacyclic ℤ (2 ^ m))
-    (x : Fin (2 ^ m / 2) → ℝ) {E : ℝ} (hx : ∀ j, |x j| ≤ 1)
-    (hph : ct.phase (castPoly (q := P.q (ℓ + r)) s_key) = castPoly (q := P.q (ℓ + r)) v)
-    (hE : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v j - (P.Δ (ℓ + r) : ℂ) * (x j : ℂ)‖ ≤ E) :
-    ∃ v' : Negacyclic ℤ (2 ^ m),
-      (ckksDropLevels P r ℓ ct).phase (castPoly (q := P.q ℓ) s_key) = castPoly (q := P.q ℓ) v' ∧
-      ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v' j - (P.Δ ℓ : ℂ) * (x j : ℂ)‖ ≤
-        dropLevelsErr P r ℓ E := by
-  induction r generalizing E v with
-  | zero => exact ⟨v, hph, hE⟩
-  | succ r ih =>
-    obtain ⟨v₁, hp₁, he₁⟩ := ckksDropLevel_phase_and_error_le P hs ct v x hx hph hE
-    obtain ⟨v₂, hp₂, he₂⟩ := ih _ v₁ hp₁ he₁
-    refine ⟨v₂, ?_, fun j => ?_⟩
-    · change (ckksDropLevels P r ℓ (ckksDropLevel P (ℓ + r) ct)).phase _ = _
-      exact hp₂
-    · change _ ≤ dropLevelsErr P r ℓ (dropErr P (ℓ + r) 1 E)
-      exact he₂ j
+  exact decrypt_real_approx_le P ⟨v_out, hp, he⟩
+    (fun j' => abs_one_add_cubicSignStep_iter_div_two_le _ (hab j')) (by rwa [mul_one]) j
+    (norm_ofReal_sub_le_of_abs h₂)
 
 /-- Homomorphic ReLU on `[-1, 1]`: the indicator `(1 + cubicSignStep^[k + 1] x) / 2` computed by
 `ckksCompare` against the zero ciphertext, multiplied (with relinearization and rescaling) by the
@@ -403,7 +338,7 @@ noncomputable def ckksRelu {m : ℕ} (P : LeveledParams m)
 
 /-- Canonical-embedding error bound tracked along `ckksRelu` from input error `E`. -/
 @[expose] noncomputable def ckksReluErr {m : ℕ} (P : LeveledParams m) (k ℓ : ℕ) (E : ℝ) : ℝ :=
-  mulRescaleErr P ℓ 1 1 (dropLevelsErr P (3 * (k + 1)) (ℓ + 1) E) (ckksCompareErr P k (ℓ + 1) E)
+  mulRescaleErr P ℓ 1 1 (dropLevelsErr P 1 (3 * (k + 1)) (ℓ + 1) E) (ckksCompareErr P k (ℓ + 1) E)
 
 /-- Phase and error bound for `ckksRelu`: for slot inputs `x` in `[-1, 1]` with input error at most
 `E_in`, the output phase approximates `P.Δ ℓ * reluApprox (k + 1) x` within
@@ -422,8 +357,8 @@ theorem ckksRelu_phase_and_error_le {m : ℕ} (P : LeveledParams m)
       (ckksRelu P rlk k ℓ ct).phase (castPoly (q := P.q ℓ) s_key) = castPoly (q := P.q ℓ) v_out ∧
       ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v_out j -
         (P.Δ ℓ : ℂ) * (reluApprox (k + 1) (x j) : ℂ)‖ ≤ ckksReluErr P k ℓ E_in := by
-  obtain ⟨v₁, hp₁, he₁⟩ := ckksDropLevels_phase_and_error_le P hrlk.secret_le (3 * (k + 1))
-    (ℓ + 1) ct v_in x hx hph hE
+  obtain ⟨v₁, hp₁, he₁⟩ := ckksDropLevels_phase_and_error_le P (3 * (k + 1)) (ℓ + 1)
+    (fun _ => hrlk.secret_le) ct v_in x (fun _ => hx) hph hE
   obtain ⟨v₂, hp₂, he₂⟩ := ckksCompare_phase_and_error_le (E_b := 0) P s_key rlk k (ℓ + 1) hrlk
     ct 0 v_in 0 x (fun _ => 0) hph (by simp) (fun j => by simpa using hx j) hE (fun j => by simp)
   obtain ⟨v', hp', he'⟩ := mulRescale_phase_and_error_le_of_validRelinKeys P hrlk _ _ v₁ v₂
@@ -464,11 +399,10 @@ theorem decrypt_ckksRelu_error_le {m : ℕ} (P : LeveledParams m)
     have hy := abs_one_add_cubicSignStep_iter_div_two_le (k₁ + k₂ + 1) (hx j')
     rw [reluApprox, abs_mul]
     nlinarith [abs_nonneg (x j'), abs_nonneg ((1 + cubicSignStep^[k₁ + k₂ + 1] (x j')) / 2), hx j']
-  have h₁ := norm_decrypt_sub_le P s_key _ v_out _ hp hu he hnowrap j
   have h₂ := abs_reluApprox_sub_max_le (k₂ := k₂ + 1) hk₁ (hx j)
   rw [← add_assoc] at h₂
-  exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans
-    (add_le_add h₁ (norm_ofReal_sub_le_of_abs h₂))
+  exact decrypt_real_approx_le P ⟨v_out, hp, he⟩ hu (by rwa [mul_one]) j
+    (norm_ofReal_sub_le_of_abs h₂)
 
 /-! ### Witnesses -/
 
@@ -523,15 +457,9 @@ private theorem norm_sgnCt_err_le (ℓ : ℕ) {e : Negacyclic ℤ (2 ^ 2)} (he :
     (x : Fin (2 ^ 2 / 2) → ℝ) (j : Fin (2 ^ 2 / 2)) :
     ‖embedInt (pow_ne_zero 2 two_ne_zero)
         (encode (m := 2) (by decide) (sgnParams.Δ ℓ) (fun i => (x i : ℂ)) + e) j -
-      (sgnParams.Δ ℓ : ℂ) * (x j : ℂ)‖ ≤ 6 := by
-  have henc := norm_embedInt_encode_sub_le (m := 2) (by decide) (sgnParams.Δ_pos ℓ)
-    (fun i => (x i : ℂ)) j
-  have hnoise := norm_embedInt_le (pow_ne_zero 2 two_ne_zero) e (B := 1)
-    (fun i => by exact_mod_cast he i) j
-  rw [map_add, Pi.add_apply, add_sub_right_comm]
-  calc _ ≤ _ := norm_add_le _ _
-    _ ≤ ((2 ^ 2 : ℕ) : ℝ) / 2 + ((2 ^ 2 : ℕ) : ℝ) * 1 := add_le_add henc hnoise
-    _ = 6 := by norm_num
+      (sgnParams.Δ ℓ : ℂ) * (x j : ℂ)‖ ≤ 6 :=
+  (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 2) (by decide) (sgnParams.Δ ℓ) (B := 1)
+    (fun i => (x i : ℂ)) e (fun i => by exact_mod_cast he i) j).trans (by norm_num)
 
 private theorem sgn_nowrap {E : ℝ} (hE : E < 2 ^ 20) :
     sgnParams.Δ 0 + E < (sgnParams.q 0 : ℝ) / 2 := by

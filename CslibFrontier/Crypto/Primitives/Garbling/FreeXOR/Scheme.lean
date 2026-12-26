@@ -96,9 +96,10 @@ open Cslib.Circuits GateGadget
 @[expose] def isXorGate (f : ConventionalCircuit) (g : Fin f.q) : Bool :=
   decide (f.G g = xor)
 
-/-- Whether a four-bit truth table `[G 0 0, G 0 1, G 1 0, G 1 1]` is XOR. -/
+/-- Whether `t` is the four-bit XOR truth table `[false, true, true, false]` (`t.length == 4` with
+entries `[G 0 0, G 0 1, G 1 0, G 1 1] = [false, true, true, false]`). -/
 @[expose] def isXorTable (t : List Bool) : Bool :=
-  !t.getD 0 false && t.getD 1 false && t.getD 2 false && !t.getD 3 false
+  t.length == 4 && !t.getD 0 false && t.getD 1 false && t.getD 2 false && !t.getD 3 false
 
 /-- `isXorTable` on a gate's truth table agrees with `decide (G = xor)`. -/
 theorem isXorTable_eq (G : Bool → Bool → Bool) :
@@ -110,7 +111,8 @@ theorem isXorTable_eq (G : Bool → Bool → Bool) :
     by_contra htrue
     apply h
     funext a b
-    simp only [isXorTable, List.getD_cons_zero, List.getD_cons_succ] at htrue
+    simp only [isXorTable, List.length_cons, List.length_nil, Nat.reduceAdd, beq_self_eq_true,
+      Bool.true_and, List.getD_cons_zero, List.getD_cons_succ] at htrue
     cases a <;> cases b <;> simp_all
 
 /-- Whether each gate of `toCircuit f` is free (computes XOR). -/

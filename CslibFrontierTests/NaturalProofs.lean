@@ -264,4 +264,67 @@ example {G : ∀ k, PRG.Generator (BitString k) (BitString (2 * k))} {d : ℕ}
       2 ^ n / (5 * n) < complexity interpretation (single f)} := fun hC =>
   not_isUseful_PPoly_of_isNatural_of_generator hsize hG hC isUseful_PPoly_setOf_lt_complexity
 
+/-! ### Parity-thinning boundary vs. infinitely-often non-largeness -/
+
+/-- Parity-thinned hard functions: coincides with `hard n` on even `n` and is empty on odd `n`. -/
+abbrev evenHard (n : ℕ) : Set (BooleanFunction n) :=
+  if n % 2 = 0 then hard n else ∅
+
+/-- Boundary separation between `¬ IsLarge` (negation of `∀ᶠ n` density) and infinitely-often
+non-largeness: `evenHard` has density at least `1 / 2` on every even `n ≥ 16`, is infinitely-often
+nonempty and useful against `P/poly`, and satisfies `¬ IsLarge evenHard` and
+`¬ IsNatural PPoly evenHard` without any PRG hypothesis, yet is still infinitely-often large
+(`k = 1`). -/
+example :
+    (∀ n, 16 ≤ n → n % 2 = 0 → 2 ^ 2 ^ n ≤ 2 * (evenHard n).ncard) ∧
+    (∃ᶠ n in atTop, (evenHard n).Nonempty) ∧
+    IsUseful PPoly evenHard ∧
+    ¬ IsLarge evenHard ∧
+    ¬ IsNatural PPoly evenHard ∧
+    (∃ k : ℕ, ∃ᶠ n in atTop, 2 ^ 2 ^ n ≤ 2 ^ (k * n) * (evenHard n).ncard) := by
+  have hhalf : ∀ n, 16 ≤ n → n % 2 = 0 → 2 ^ 2 ^ n ≤ 2 * (evenHard n).ncard := fun n hn hev => by
+    rw [evenHard, ite_eq_left hev]
+    exact two_pow_two_pow_le_two_mul_ncard_setOf_lt_complexity hn
+  have hio_large : ∃ᶠ n in atTop, 2 ^ 2 ^ n ≤ 2 ^ (1 * n) * (evenHard n).ncard :=
+    frequently_atTop.2 fun N => ⟨2 * max N 8, by omega,
+      (hhalf (2 * max N 8) (by omega) (by omega)).trans
+        (Nat.mul_le_mul_right _ (by simpa only [one_mul] using Nat.le_self_pow (by omega) 2))⟩
+  have hnotLarge : ¬ IsLarge evenHard := by
+    rintro ⟨k, hk⟩
+    obtain ⟨N, hN⟩ := eventually_atTop.1 hk
+    have hle := hN (2 * N + 1) (by omega)
+    rw [evenHard, ite_eq_right (by omega), Set.ncard_empty, Nat.mul_zero] at hle
+    exact (Nat.two_pow_pos _).not_ge hle
+  refine ⟨hhalf, frequently_atTop.2 fun N => ⟨2 * max N 8, by omega, ?_⟩,
+    isUseful_PPoly_setOf_lt_complexity.anti le_rfl fun n => by
+      dsimp only [evenHard]
+      split_ifs
+      · exact subset_rfl
+      · exact Set.empty_subset _,
+    hnotLarge, fun ⟨_, hDC, hlarge, _⟩ => hnotLarge (hlarge.mono hDC), ⟨1, hio_large⟩⟩
+  refine Set.nonempty_of_ncard_ne_zero fun h0 => ?_
+  have hle := hhalf (2 * max N 8) (by omega) (by omega)
+  rw [h0, Nat.mul_zero] at hle
+  exact (Nat.two_pow_pos _).not_ge hle
+
+/-- In contrast to `¬ IsLarge` and `¬ IsNatural PPoly` alone, the infinitely-often largeness
+barrier `not_frequently_large_of_isUseful_PPoly_of_generator` rules out `P/poly`-constructivity of
+the parity-thinned `evenHard` property under a subexponentially secure PRG. -/
+example {G : ∀ k, PRG.Generator (BitString k) (BitString (2 * k))} {d : ℕ}
+    (hsize : PolynomiallyBounded fun k => complexity interpretation ⇑(G k))
+    (hG : PRG.IsSubexponentiallySecure G d) :
+    truthTableLanguage evenHard ∉ PPoly := by
+  intro hcons
+  have huseful : IsUseful PPoly evenHard :=
+    isUseful_PPoly_setOf_lt_complexity.anti le_rfl fun n => by
+      dsimp only [evenHard]
+      split_ifs
+      · exact subset_rfl
+      · exact Set.empty_subset _
+  refine not_frequently_large_of_isUseful_PPoly_of_generator hsize hG huseful hcons
+    ⟨1, frequently_atTop.2 fun N => ⟨2 * max N 8, by omega, ?_⟩⟩
+  rw [evenHard, ite_eq_left (by omega)]
+  exact (two_pow_two_pow_le_two_mul_ncard_setOf_lt_complexity (by omega)).trans
+    (Nat.mul_le_mul_right _ (by simpa only [one_mul] using Nat.le_self_pow (by omega) 2))
+
 end CslibFrontierTests.NaturalProofs

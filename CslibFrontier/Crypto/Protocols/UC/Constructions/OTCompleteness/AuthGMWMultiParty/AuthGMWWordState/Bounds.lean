@@ -42,6 +42,8 @@ static-corruption, pull-based word-port UC model; no equivalence with interactiv
   linear state-growth constants.
 * `Cslib.Crypto.Protocols.UC.AuthGMWWordState.slotLenBound`, `singleQueryCostBound`, `netCostBound`:
   state-independent per-slot, per-query, and per-activation request-cost bounds.
+* `Cslib.Crypto.Protocols.UC.AuthGMWWordState.GoodIds`: opening lists of at most `n + 3` IDs that
+  each encode within `slotLenBound n κ c`.
 
 ## Main results
 
@@ -51,6 +53,16 @@ static-corruption, pull-based word-port UC model; no equivalence with interactiv
   encoded-state growth of `netHandleWord`.
 * `Cslib.Crypto.Protocols.UC.AuthGMWWordState.isCostBounded_netHandleWord`: uniform
   `(subIface n).requestCost` bound for `netHandleWord` on every state `st`.
+* `Cslib.Crypto.Protocols.UC.AuthGMWWordState.length_encParty`, `length_encWire`,
+  `length_encSac`, `length_encOpen`, `length_encBoolRow`: exact encoded-length decompositions,
+  shared with the `authGMWSimWord` bounds.
+* `Cslib.Crypto.Protocols.UC.AuthGMWWordState.length_updParty_le`, `length_updWire_le`,
+  `length_updSac_le`, `length_updOpen_le`, `length_updSyncCh_le`, `length_updSyncResp_le`,
+  `length_updOpenReady_le`, `length_setReadyAll_le`, `length_setAbortAll_le`: encoded-length growth
+  of each `HybridState` update.
+* `Cslib.Crypto.Protocols.UC.AuthGMWWordState.len_ms_le`, `len_ps_le`, `len_mid_le`,
+  `len_goodIds_le`, `good_linAnd`, `good_sacIds`, `good_pairLins`, `good_syncIds`: slot, session,
+  and opening-list length bounds.
 
 ## References
 
@@ -75,12 +87,14 @@ abbrev hybridGrowthSlope (n : ℕ) : ℕ := 16 * n + 128
 /-- Additive constant of `authGMWHybridWord`'s per-activation state growth. -/
 abbrev hybridGrowthConst (n : ℕ) : ℕ := 128 * n + 256
 
-private theorem length_encBoolRow {n : ℕ} (f : Fin n → Bool) :
+/-- Encoded length of an `n`-entry Boolean row. -/
+theorem length_encBoolRow {n : ℕ} (f : Fin n → Bool) :
     (encFinFn n encBool f).length = 3 * n := by
   rw [length_encFinFn]
   simp [Nat.mul_comm]
 
-private theorem length_encWire {n : ℕ} (ws : WireState n) :
+/-- Bit-length decomposition of `encWireState`. -/
+theorem length_encWire {n : ℕ} (ws : WireState n) :
     (encWireState n ws).length =
       2 * (encList (encProd encNat (encAuthGMWWireOp n)) ws.wireCmd).length +
       2 * (encList (encProd encNat encBool) ws.inputVal).length +
@@ -92,7 +106,8 @@ private theorem length_encWire {n : ℕ} (ws : WireState n) :
       (encList encNat ws.ready).length + 7 := by
   enc_len [encWireState_apply, encWireStateFields]
 
-private theorem length_encSac (sc : SacState) :
+/-- Bit-length decomposition of `encSacState`. -/
+theorem length_encSac (sc : SacState) :
     (encSacState sc).length =
       2 * (encList (encProd (encProd encNat encNat) encBool) sc.mask).length +
       2 * (encList (encProd (encProd encNat encNat) encBool) sc.prod).length +
@@ -103,7 +118,8 @@ private theorem length_encSac (sc : SacState) :
       (encList (encProd encNat encNat) sc.verified).length + 6 := by
   enc_len [encSacState_apply, encSacStateFields]
 
-private theorem length_encOpen {n : ℕ} (os : OpenState n) :
+/-- Bit-length decomposition of `encOpenState`. -/
+theorem length_encOpen {n : ℕ} (os : OpenState n) :
     (encOpenState n os).length =
       2 * (encList (encProd encNat (encFinEnum (Fin n))) os.openVote).length +
       2 * (encList (encProd encNat (encFinEnum (Fin n))) os.openStarted).length +
@@ -112,7 +128,8 @@ private theorem length_encOpen {n : ℕ} (os : OpenState n) :
       (encBool os.aborted).length + 4 := by
   enc_len [encOpenState_apply, encOpenStateFields]
 
-private theorem length_encParty {n : ℕ} (p : PartyState n) :
+/-- Bit-length decomposition of `encPartyState`. -/
+theorem length_encParty {n : ℕ} (p : PartyState n) :
     (encPartyState n p).length =
       2 * (encWireState n p.wire).length +
       2 * (encList (encProd (encAuthGMWSyncKey n) encBool) p.syncMask).length +
@@ -134,7 +151,8 @@ private theorem length_encHybrid {n : ℕ} (st : HybridState n) :
       2 * (encFinFn n (encPartyState n) st.party).length + (encPubState n st.pub).length + 1 := by
   enc_len [encHybridState_apply, encHybridStateFields]
 
-private theorem length_updParty_le {n : ℕ} (st : HybridState n) (i : Fin n) (p' : PartyState n)
+/-- Encoded-state growth of `HybridState.updParty`. -/
+theorem length_updParty_le {n : ℕ} (st : HybridState n) (i : Fin n) (p' : PartyState n)
     {d : ℕ} (hp : (encPartyState n p').length ≤ (encPartyState n (st.party i)).length + d) :
     (encHybridState n (st.updParty i p')).length ≤ (encHybridState n st).length + 4 * d := by
   have hu := length_encFinFn_update_le (encPartyState n) st.party i p' hp
@@ -142,25 +160,55 @@ private theorem length_updParty_le {n : ℕ} (st : HybridState n) (i : Fin n) (p
   dsimp only [HybridState.updParty]
   omega
 
-private theorem length_updWire_le {n : ℕ} (st : HybridState n) (i : Fin n) (ws : WireState n)
+/-- Encoded-state growth of `HybridState.updWire`. -/
+theorem length_updWire_le {n : ℕ} (st : HybridState n) (i : Fin n) (ws : WireState n)
     {d : ℕ} (hw : (encWireState n ws).length ≤ (encWireState n (st.party i).wire).length + d) :
     (encHybridState n (st.updWire i ws)).length ≤ (encHybridState n st).length + 8 * d := by
   refine (length_updParty_le st i _ (d := 2 * d) ?_).trans (by omega)
   rw [length_encParty, length_encParty]; dsimp only; omega
 
-private theorem length_updSac_le {n : ℕ} (st : HybridState n) (i : Fin n) (sc : SacState)
+/-- Encoded-state growth of `HybridState.updSac`. -/
+theorem length_updSac_le {n : ℕ} (st : HybridState n) (i : Fin n) (sc : SacState)
     {d : ℕ} (hs : (encSacState sc).length ≤ (encSacState (st.party i).sac).length + d) :
     (encHybridState n (st.updSac i sc)).length ≤ (encHybridState n st).length + 8 * d := by
   refine (length_updParty_le st i _ (d := 2 * d) ?_).trans (by omega)
   rw [length_encParty, length_encParty]; dsimp only; omega
 
-private theorem length_updOpen_le {n : ℕ} (st : HybridState n) (i : Fin n) (os : OpenState n)
+/-- Encoded-state growth of `HybridState.updOpen`. -/
+theorem length_updOpen_le {n : ℕ} (st : HybridState n) (i : Fin n) (os : OpenState n)
     {d : ℕ} (ho : (encOpenState n os).length ≤ (encOpenState n (st.party i).openSt).length + d) :
     (encHybridState n (st.updOpen i os)).length ≤ (encHybridState n st).length + 4 * d := by
   refine length_updParty_le st i _ ?_
   rw [length_encParty, length_encParty]; dsimp only; omega
 
-private theorem length_setReadyAll_le {n : ℕ} (C : Finset (Fin n)) (w : ℕ) (st : HybridState n) :
+/-- Encoded-state growth of `HybridState.updSyncCh`. -/
+theorem length_updSyncCh_le {n : ℕ} (st : HybridState n) (sk : AuthGMWSyncKey n) (x : Bool) :
+    (encHybridState n (st.updSyncCh sk x)).length ≤
+      (encHybridState n st).length + (8 * (encAuthGMWSyncKey n sk).length + 10) := by
+  rw [length_encHybrid, length_encHybrid]
+  dsimp only [HybridState.updSyncCh]
+  enc_len [length_encPub, encList_cons]
+
+/-- Encoded-state growth of `HybridState.updSyncResp`. -/
+theorem length_updSyncResp_le {n : ℕ} (st : HybridState n) (sk : AuthGMWSyncKey n) (x : Bool) :
+    (encHybridState n (st.updSyncResp sk x)).length ≤
+      (encHybridState n st).length + (8 * (encAuthGMWSyncKey n sk).length + 10) := by
+  rw [length_encHybrid, length_encHybrid]
+  dsimp only [HybridState.updSyncResp]
+  enc_len [length_encPub, encList_cons]
+
+/-- Encoded-state growth of `HybridState.updOpenReady`. -/
+theorem length_updOpenReady_le {n : ℕ} (st : HybridState n) (i : Fin n) (w : ℕ) (r : Fin n) :
+    (encHybridState n (st.updOpenReady i w r)).length ≤
+      (encHybridState n st).length + (4 * (encNat w).length + 6 * n + 5) := by
+  have hi := ((length_encFinEnum_lt i).trans_eq (Nat.card_fin n)).le
+  have hr := ((length_encFinEnum_lt r).trans_eq (Nat.card_fin n)).le
+  rw [length_encHybrid, length_encHybrid]
+  dsimp only [HybridState.updOpenReady]
+  enc_len [length_encPub, encList_cons]
+
+/-- Encoded-state growth of `HybridState.setReadyAll`. -/
+theorem length_setReadyAll_le {n : ℕ} (C : Finset (Fin n)) (w : ℕ) (st : HybridState n) :
     (encHybridState n (st.setReadyAll C w)).length ≤
       (encHybridState n st).length + (16 * n * (encNat w).length + 8 * n) := by
   have hsum : (encFinFn n (encPartyState n) (st.setReadyAll C w).party).length ≤
@@ -180,7 +228,8 @@ private theorem length_setReadyAll_le {n : ℕ} (C : Finset (Fin n)) (w : ℕ) (
   dsimp only [HybridState.setReadyAll] at hsum ⊢
   nlinarith
 
-private theorem length_setAbortAll_le {n : ℕ} (C : Finset (Fin n)) (st : HybridState n) :
+/-- `HybridState.setAbortAll` does not increase the encoded state length. -/
+theorem length_setAbortAll_le {n : ℕ} (C : Finset (Fin n)) (st : HybridState n) :
     (encHybridState n (st.setAbortAll C)).length ≤ (encHybridState n st).length := by
   dsimp only [HybridState.setAbortAll]
   split_ifs
@@ -421,15 +470,9 @@ private theorem gw_netSync {n : ℕ} [NeZero n] (κ c lim : ℕ) (C : Finset (Fi
     GrowsWithin lim st qlen (netSyncRespond κ c C sk b st) ∧
     GrowsWithin lim st qlen (netSyncVerify κ c C sk st) := by
   have hch (x : Bool) : GrowsWithin lim st qlen (pure (.pubBit (some x), st.updSyncCh sk x)) :=
-    gw_of_le (by
-      rw [length_encHybrid, length_encHybrid]
-      dsimp only [HybridState.updSyncCh]
-      enc_len [length_encPub, encList_cons])
+    gw_of_le ((length_updSyncCh_le st sk x).trans (by omega))
   have hrs (x : Bool) : GrowsWithin lim st qlen (pure (.pubBit (some x), st.updSyncResp sk x)) :=
-    gw_of_le (by
-      rw [length_encHybrid, length_encHybrid]
-      dsimp only [HybridState.updSyncResp]
-      enc_len [length_encPub, encList_cons])
+    gw_of_le ((length_updSyncResp_le st sk x).trans (by omega))
   refine ⟨?_, ?_, ?_, ?_⟩
   · dsimp only [netSyncCommitMask]
     refine gw_dite (fun _ => gw_ite ?_ gw_stay) (fun _ => gw_stay)
@@ -458,25 +501,18 @@ private theorem gw_netOpen {n : ℕ} [NeZero n] (κ c lim : ℕ) (C : Finset (Fi
     GrowsWithin lim st qlen (netStartOpen κ c C i w r st) ∧
     GrowsWithin lim st qlen (netSendOpen κ c C i w r st) ∧
     GrowsWithin lim st qlen (netFinalizeOpen κ c C w r st) := by
-  have hi := ((length_encFinEnum_lt i).trans_eq (Nat.card_fin n)).le
   have hr := ((length_encFinEnum_lt r).trans_eq (Nat.card_fin n)).le
-  have hOr (st' : HybridState n) :
-      (encHybridState n (st'.updOpenReady i w r)).length ≤
-        (encHybridState n st').length + (4 * (encNat w).length + 6 * n + 5) := by
-    rw [length_encHybrid, length_encHybrid]
-    dsimp only [HybridState.updOpenReady]
-    enc_len [length_encPub, encList_cons]
   let os' : OpenState n := { (st.party i).openSt with
     openStarted := (w, r) :: (st.party i).openSt.openStarted }
   have hst' : GrowsWithin lim st qlen (pure (.ack, (st.updOpen i os').updOpenReady i w r)) :=
-    gw_of_le ((hOr _).trans (by
+    gw_of_le ((length_updOpenReady_le _ i w r).trans (by
       have hu := length_updOpen_le st i os' (d := 8 * (encNat w).length + 4 * n + 12)
         (by enc_len [os', length_encOpen, encList_cons])
       omega))
   refine ⟨?_, ?_, ?_⟩
   · dsimp only [netStartOpen]
     split_ifs
-    · exact gw_of_le ((hOr st).trans (by omega))
+    · exact gw_of_le ((length_updOpenReady_le st i w r).trans (by omega))
     · exact gw_stay
     · exact gw_bind fun _ => hst'
     · exact gw_bind fun _ => hst'
@@ -554,25 +590,31 @@ slot or multiplication-session ID at `(n, κ, c)`. -/
 @[expose] def netCostBound (n κ c : ℕ) : ℕ :=
   authGMWHybridBudget n * singleQueryCostBound n κ c
 
-private theorem len_ms_le {n κ c w : ℕ} {sl : AuthGMWMultiSlot n} (hw : w < c)
+/-- Every in-bounds `fMultiHCom` slot ID encodes within `slotLenBound`. -/
+theorem len_ms_le {n κ c w : ℕ} {sl : AuthGMWMultiSlot n} (hw : w < c)
     (hsl : sl.inBounds κ) : (encNat (mpGMWMultiSlot n κ w sl)).length ≤ slotLenBound n κ c :=
   (length_encNat_mono (Nat.le_of_lt (mpGMWMultiSlot_lt hw hsl))).trans (Nat.le_add_right _ _)
 
-private theorem len_ps_le {n κ c w : ℕ} {sl : AuthGMWPairSlot} (hw : w < c)
+/-- Every in-bounds pairwise `fHComMul` slot ID encodes within `slotLenBound`. -/
+theorem len_ps_le {n κ c w : ℕ} {sl : AuthGMWPairSlot} (hw : w < c)
     (hsl : sl.inBounds κ) : (encNat (mpGMWPairSlot κ w sl)).length ≤ slotLenBound n κ c :=
   (length_encNat_mono (Nat.le_of_lt (mpGMWPairSlot_lt hw hsl))).trans (Nat.le_add_left _ _)
 
-private theorem len_mid_le {n κ c w : ℕ} {mid : AuthGMWMulId} (hw : w < c)
+/-- Every in-bounds multiplication-session ID encodes within `slotLenBound`. -/
+theorem len_mid_le {n κ c w : ℕ} {mid : AuthGMWMulId} (hw : w < c)
     (hm : mid.inBounds κ) : (encNat (mpGMWMulId κ w mid)).length ≤ slotLenBound n κ c :=
   (length_encNat_mono (Nat.le_of_lt (mpGMWMulId_lt hw hm))).trans (Nat.le_add_left _ _)
 
-private theorem len_zero_le {n κ c : ℕ} : (encNat mpGMWPairZero).length ≤ slotLenBound n κ c := by
+/-- The reserved pairwise zero slot encodes within `slotLenBound`. -/
+theorem len_zero_le {n κ c : ℕ} : (encNat mpGMWPairZero).length ≤ slotLenBound n κ c := by
   change (encNat 0).length ≤ _; simp [encNat_apply]
 
-private abbrev GoodIds (n κ c : ℕ) (ids : List ℕ) : Prop :=
+/-- Opening lists of length at most `n + 3` whose IDs all encode within `slotLenBound n κ c`. -/
+abbrev GoodIds (n κ c : ℕ) (ids : List ℕ) : Prop :=
   ids.length ≤ n + 3 ∧ ∀ x ∈ ids, (encNat x).length ≤ slotLenBound n κ c
 
-private theorem len_goodIds_le {n κ c : ℕ} {ids : List ℕ} (h : GoodIds n κ c ids) :
+/-- Encoded length of an opening list satisfying `GoodIds`. -/
+theorem len_goodIds_le {n κ c : ℕ} {ids : List ℕ} (h : GoodIds n κ c ids) :
     (encList encNat ids).length ≤ (n + 3) * (2 * slotLenBound n κ c + 1) :=
   (length_encList_le encNat ids h.2).trans (Nat.mul_le_mul_right _ h.1)
 
@@ -701,7 +743,8 @@ private theorem sq_collect {n κ c : ℕ} [NeZero n] (i : Fin n) {ids : List ℕ
     · exact sq_bind (sq_qMH i h) fun _ => .pure _
     · exact .pure _
 
-private theorem good_linAnd {n κ c w : ℕ} (hw : w < c) (i : Fin n) :
+/-- The AND-share consistency opening list satisfies `GoodIds`. -/
+theorem good_linAnd {n κ c w : ℕ} (hw : w < c) (i : Fin n) :
     GoodIds n κ c (mpGMWLinAnd κ w i) := by
   refine ⟨?_, fun x hx => ?_⟩
   · simp only [mpGMWLinAnd, List.length_cons, List.length_map]
@@ -730,7 +773,8 @@ private theorem good_gateOpen {n κ c w : ℕ} {i : Fin n} {op : AuthGMWWireOp n
     rcases hx with rfl | rfl | rfl
     exacts [len_ms_le hw trivial, len_ms_le h1 trivial, len_ms_le h2 trivial]
 
-private theorem good_sacIds {n κ c w w₁ w₂ t : ℕ} (hw : w < c) (ht : t < κ + 1) :
+/-- The sacrifice coin, `d`, and `v` opening lists satisfy `GoodIds`. -/
+theorem good_sacIds {n κ c w w₁ w₂ t : ℕ} (hw : w < c) (ht : t < κ + 1) :
     GoodIds n κ c (mpGMWSacCoinIds n κ w t) ∧
     (∀ e, w₁ < c → GoodIds n κ c (mpGMWSacDIds n κ w w₁ t e)) ∧
     (∀ e d, w₂ < c → GoodIds n κ c (mpGMWSacVIds n κ w w₂ t e d)) := by
@@ -753,7 +797,8 @@ private theorem good_sacIds {n κ c w w₁ w₂ t : ℕ} (hw : w < c) (ht : t < 
       rcases hx with rfl | rfl | rfl
       exacts [len_ms_le hw ht, len_ms_le hw trivial, len_ms_le h2 trivial]
 
-private theorem good_pairLins {n κ c w : ℕ} (hw : w < c) (r : Fin 2) :
+/-- The pairwise input, cross-share, and output-pad opening lists satisfy `GoodIds`. -/
+theorem good_pairLins {n κ c w : ℕ} (hw : w < c) (r : Fin 2) :
     GoodIds n κ c (mpGMWPairLinIn κ w) ∧ GoodIds n κ c (mpGMWPairLinCross κ w) ∧
     GoodIds n κ c (mpGMWPairLinOpen κ w r) := by
   refine ⟨⟨by simp [mpGMWPairLinIn], fun _ hx => ?_⟩,
@@ -766,7 +811,8 @@ private theorem good_pairLins {n κ c w : ℕ} (hw : w < c) (r : Fin 2) :
   · simp only [mpGMWPairLinOpen, List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl <;> exact len_ps_le hw trivial
 
-private theorem syncKey_valid_parts {n κ c : ℕ} {sk : AuthGMWSyncKey n}
+/-- Component bounds implied by `AuthGMWSyncKey.valid`. -/
+theorem syncKey_valid_parts {n κ c : ℕ} {sk : AuthGMWSyncKey n}
     (hv : sk.valid κ c = true) :
     sk.wire < c ∧ sk.round < κ + 1 ∧ sk.kind.inBounds κ ∧
       (sk.kind.multiSlot sk.verifier).inBounds κ ∧ sk.kind.pairSlot.inBounds κ := by
@@ -777,7 +823,8 @@ private theorem syncKey_valid_parts {n κ c : ℕ} {sk : AuthGMWSyncKey n}
   · cases h : sk.kind <;> simp_all [AuthGMWSyncKind.multiSlot, AuthGMWSyncKind.inBounds]
   · cases h : sk.kind <;> simp_all [AuthGMWSyncKind.pairSlot, AuthGMWSyncKind.inBounds]
 
-private theorem good_syncIds {n κ c : ℕ} {sk : AuthGMWSyncKey n} (hv : sk.valid κ c = true)
+/-- The synchronization opening lists of a valid `AuthGMWSyncKey` satisfy `GoodIds`. -/
+theorem good_syncIds {n κ c : ℕ} {sk : AuthGMWSyncKey n} (hv : sk.valid κ c = true)
     (ch : Bool) :
     GoodIds n κ c (mpGMWSyncCheckIds κ sk.wire sk.verifier sk.kind sk.round ch) ∧
     GoodIds n κ c (mpGMWPairCheckIds κ sk.wire sk.kind sk.round ch) := by

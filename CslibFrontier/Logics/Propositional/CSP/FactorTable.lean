@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Explicit
 public import CslibFrontier.Logics.Propositional.CSP.PartitionFunction.Properties
 public import Mathlib.Data.Nat.Digits.Defs
+import CslibFrontier.Foundations.Data.Fintype.Assignment
 import CslibFrontier.Foundations.Data.Nat.Radix
 
 /-!
@@ -188,8 +189,7 @@ private theorem prod_map_evalAt_congr {d : ℕ} [Monoid R] [Zero R]
 /-- The empty factor list contracts to `d ^ declared.card` over `declared`. -/
 theorem contractionOn_nil [Semiring R] [DecidableEq V] (d : ℕ) (declared : Finset V) :
     contractionOn d ([] : List (FactorTable R V)) declared = (d : R) ^ declared.card := by
-  simp only [contractionOn, List.map_nil, List.prod_nil, Finset.sum_const, Finset.card_univ,
-    Fintype.card_fun, Fintype.card_fin, Fintype.card_coe, nsmul_eq_mul, mul_one, Nat.cast_pow]
+  simp [contractionOn, nsmul_eq_mul]
 
 /-- Enlarging the declared universe multiplies `contractionOn` by `d ^ (T \ S).card` whenever
 all factor variables already lie in `S`. -/
@@ -197,29 +197,12 @@ theorem contractionOn_eq_card_pow_mul_of_subset [Semiring R] [DecidableEq V] (d 
     {factors : List (FactorTable R V)} {S T : Finset V}
     (hvars : vars factors ⊆ S) (hST : S ⊆ T) :
     contractionOn d factors T = ((d : R) ^ (T \ S).card) * contractionOn d factors S := by
-  classical
-  let eSplit := sdiffPiEquiv (D := Fin d) hST
-  rw [contractionOn, contractionOn]
-  calc ∑ σ : T → Fin d,
-          (factors.map fun f => f.evalAt d fun v => if h : v ∈ T then (σ ⟨v, h⟩).val else 0).prod
-      = ∑ p : (S → Fin d) × ((T \ S : Finset V) → Fin d),
-          (factors.map fun f =>
-            f.evalAt d fun v => if h : v ∈ T then (eSplit.symm p ⟨v, h⟩).val else 0).prod :=
-        Fintype.sum_equiv eSplit _ (fun p => _) (fun σ => by
-          congr 1; refine List.map_congr_left fun f _ => evalAt_congr fun v _ => ?_
-          by_cases hv : v ∈ T <;> simp [hv, Equiv.symm_apply_apply])
-    _ = ∑ p : (S → Fin d) × ((T \ S : Finset V) → Fin d),
-          (factors.map fun f =>
-            f.evalAt d fun v => if h : v ∈ S then (p.1 ⟨v, h⟩).val else 0).prod := by
-        refine Finset.sum_congr rfl fun p _ => prod_map_evalAt_congr fun f hf v hv => ?_
-        have hvS : v ∈ S := hvars (List.mem_toFinset.mpr (List.mem_flatMap.mpr ⟨f, hf, hv⟩))
-        have hvT : v ∈ T := hST hvS
-        simp [eSplit, hvS, hvT]
-    _ = ∑ _ : (T \ S : Finset V) → Fin d, ∑ σ₁ : S → Fin d,
-          (factors.map fun f =>
-            f.evalAt d fun v => if h : v ∈ S then (σ₁ ⟨v, h⟩).val else 0).prod := by
-        rw [Fintype.sum_prod_type_right]
-    _ = _ := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]; simp [Nat.cast_pow]
+  unfold contractionOn
+  rw [show (d : R) = Fintype.card (Fin d) by simp]
+  refine ForMathlib.Fintype.sum_piFinset_eq_card_pow_mul hST fun σ τ h =>
+    prod_map_evalAt_congr fun f hf v hv => ?_
+  have hvS := hvars (List.mem_toFinset.mpr (List.mem_flatMap.mpr ⟨f, hf, hv⟩))
+  simp [hvS, hST hvS, h v hvS]
 
 /-- Disconnected lists of factor tables multiply over a commutative semiring. -/
 theorem contractionOn_append_of_disjoint [CommSemiring R] [DecidableEq V] (d : ℕ)
@@ -227,36 +210,15 @@ theorem contractionOn_append_of_disjoint [CommSemiring R] [DecidableEq V] (d : �
     (hdisj : Disjoint d₁ d₂) (h₁ : vars fs₁ ⊆ d₁) (h₂ : vars fs₂ ⊆ d₂) :
     contractionOn d (fs₁ ++ fs₂) (d₁ ∪ d₂) =
       contractionOn d fs₁ d₁ * contractionOn d fs₂ d₂ := by
-  let eSplit := (Equiv.piFinsetUnion (fun _ => Fin d) hdisj).symm
-  rw [contractionOn, contractionOn, contractionOn]
-  calc ∑ σ : (d₁ ∪ d₂ : Finset V) → Fin d,
-          ((fs₁ ++ fs₂).map fun f =>
-            f.evalAt d fun v => if h : v ∈ d₁ ∪ d₂ then (σ ⟨v, h⟩).val else 0).prod
-      = ∑ p : (d₁ → Fin d) × (d₂ → Fin d),
-          ((fs₁ ++ fs₂).map fun f =>
-            f.evalAt d fun v =>
-              if h : v ∈ d₁ ∪ d₂ then (eSplit.symm p ⟨v, h⟩).val else 0).prod :=
-        Fintype.sum_equiv eSplit _ (fun p => _) (fun σ => by
-          congr 1; refine List.map_congr_left fun f _ => evalAt_congr fun v _ => ?_
-          by_cases hv : v ∈ d₁ ∪ d₂ <;> simp [hv, Equiv.symm_apply_apply])
-    _ = ∑ p : (d₁ → Fin d) × (d₂ → Fin d),
-          (fs₁.map fun f => f.evalAt d fun v => if h : v ∈ d₁ then (p.1 ⟨v, h⟩).val else 0).prod *
-          (fs₂.map fun f =>
-            f.evalAt d fun v => if h : v ∈ d₂ then (p.2 ⟨v, h⟩).val else 0).prod := by
-        refine Finset.sum_congr rfl fun p _ => ?_
-        rw [List.map_append, List.prod_append]
-        have hmem {fs : List (FactorTable R V)} {f v} (hf : f ∈ fs) (hv : v ∈ f.scope) :
-            v ∈ vars fs := List.mem_toFinset.mpr (List.mem_flatMap.mpr ⟨f, hf, hv⟩)
-        congr 1 <;> refine prod_map_evalAt_congr fun f hf v hv => ?_
-        · have hv₁ := h₁ (hmem hf hv)
-          have hvu := Finset.mem_union_left d₂ hv₁
-          simpa [eSplit, hv₁, hvu] using congrArg Fin.val
-            (Equiv.piFinsetUnion_left (fun _ => Fin d) hdisj (f := p.1) (g := p.2) hv₁ hvu)
-        · have hv₂ := h₂ (hmem hf hv)
-          have hvu := Finset.mem_union_right d₁ hv₂
-          simpa [eSplit, hv₂, hvu] using congrArg Fin.val
-            (Equiv.piFinsetUnion_right (fun _ => Fin d) hdisj (f := p.1) (g := p.2) hv₂ hvu)
-    _ = _ := by rw [Fintype.sum_prod_type, Finset.sum_mul_sum]
+  unfold contractionOn
+  refine ForMathlib.Fintype.sum_piFinsetUnion_mul (fun _ => Fin d) hdisj fun _ _ => ?_
+  rw [List.map_append, List.prod_append]
+  have hmem {fs : List (FactorTable R V)} {f v} (hf : f ∈ fs) (hv : v ∈ f.scope) :
+      v ∈ vars fs := List.mem_toFinset.mpr (List.mem_flatMap.mpr ⟨f, hf, hv⟩)
+  refine congrArg₂ (· * ·) (prod_map_evalAt_congr fun f hf v hv => ?_)
+    (prod_map_evalAt_congr fun f hf v hv => ?_)
+  · simp [h₁ (hmem hf hv), Equiv.piFinsetUnion_left]
+  · simp [h₂ (hmem hf hv), Equiv.piFinsetUnion_right]
 
 /-- Disconnected factor tables multiply over `contraction`. -/
 theorem contraction_append_of_disjoint [CommSemiring R] [DecidableEq V] (d : ℕ)
@@ -283,28 +245,15 @@ theorem contractionOn_relabel_equiv [Semiring R] [DecidableEq V] [DecidableEq W]
     (e : V ≃ W) (factors : List (FactorTable R V)) (declared : Finset V) :
     contractionOn d (factors.map (relabel e)) (declared.map e.toEmbedding) =
       contractionOn d factors declared := by
-  let eDom : declared ≃ declared.map e.toEmbedding :=
-    { toFun := fun v => ⟨e v.val, Finset.mem_map.mpr ⟨v.val, v.property, rfl⟩⟩
-      invFun := fun w => ⟨e.symm w.val, by
-        rcases Finset.mem_map.mp w.property with ⟨v, hv, hvw⟩
-        simpa [← hvw] using hv⟩
-      left_inv := fun v => Subtype.ext (e.symm_apply_apply v.val)
-      right_inv := fun w => Subtype.ext (e.apply_symm_apply w.val) }
-  let eAssign : (declared.map e.toEmbedding → Fin d) ≃ (declared → Fin d) :=
-    Equiv.piCongrLeft' (fun _ => Fin d) eDom.symm
-  rw [contractionOn, contractionOn]
-  refine Fintype.sum_equiv eAssign _ _ fun σ => ?_
+  unfold contractionOn
+  refine Fintype.sum_equiv
+    (Equiv.piCongrLeft' (fun _ => Fin d) (Equiv.subtypeEquiv e fun _ => by simp).symm) _ _
+    fun σ => ?_
   rw [List.map_map]
-  congr 1
-  refine List.map_congr_left fun f _ => ?_
+  refine congrArg List.prod (List.map_congr_left fun f _ => ?_)
   simp only [Function.comp_def, evalAt, relabel, List.map_map]
   congr 2
-  refine List.map_congr_left fun v _ => ?_
-  by_cases hv : v ∈ declared
-  · have hev : e v ∈ declared.map e.toEmbedding := Finset.mem_map.mpr ⟨v, hv, rfl⟩
-    simp only [hv, hev, dite_true, eAssign]
-    simp [eDom]
-  · simp [hv]
+  exact List.map_congr_left fun v _ => by by_cases hv : v ∈ declared <;> simp [hv]
 
 end Evaluation
 
@@ -337,13 +286,7 @@ theorem wellFormed_ofConstraint [Inhabited D] (d : ℕ) (e : D ≃ Fin d) (wt : 
 theorem vars_ofCSP [DecidableEq V] [Inhabited D] (d : ℕ) (e : D ≃ Fin d)
     (wt : Rel → List D → R) (F : CSP Rel V) :
     vars (ofCSP d e wt F) = F.vars.toFinset := by
-  ext v
-  simp only [vars, ofCSP, List.mem_toFinset, List.mem_flatMap, List.mem_map, CSP.vars]
-  constructor
-  · rintro ⟨_, ⟨c, hc, rfl⟩, hv⟩
-    exact ⟨c, hc, hv⟩
-  · rintro ⟨c, hc, hv⟩
-    exact ⟨ofConstraint d e wt c, ⟨c, hc, rfl⟩, hv⟩
+  simp [vars, ofCSP, List.flatMap_map, ofConstraint, CSP.vars]
 
 /-- Evaluating `ofConstraint` at `fun v => (e (σ v)).1` recovers the original constraint weight,
 preserving arbitrary repeated variables and empty scopes. -/

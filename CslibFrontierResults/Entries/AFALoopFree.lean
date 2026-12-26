@@ -31,7 +31,12 @@ register_result "afa-loop-free-star-free" where
     Cslib.Automata.AFA.ofPrefixes_isLoopFree,
     Cslib.Language.isStarFree_of_append_mem_iff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-22620 at commit \
+    87e6545b09 against Yu1997 (first edition, Vol. 1, Ch. 2; scan SHA-256 10c9ada5…a83bab), \
+    printed pp. 54–62 and 78–79 from rendered page images: \
+    https://github.com/cslib-community/cslib-frontier/pull/22620#issuecomment-8078411045; agent \
+    review, not human review."
   scope := "AFA are Frontier's Cslib.Automata.AFA (Yu's §2.3.1 AFA: state q reading a applies \
     the Boolean function g q a to the vector of results of all states on the rest of the input). \
     Yu defines (p. 79) an AFA to be loop-free if there is a total order < on its states such that \

@@ -10,8 +10,11 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 public import CslibFrontier.Crypto.Protocols.UC.PairEmbed
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict-PPT Certificates with Per-Step Growth Bounds
@@ -20,7 +23,8 @@ Library infrastructure (no cited result) for certifying composed word-state UC p
 
 * `PPTCertificate.ofDecoder` certifies a protocol machine whose state has a total `Decoder`, whose
   party step is deterministic and silent on corrupted parties, and whose network step is certified
-  separately, with additive state growth `a * |request| + b`.
+  separately, with additive state growth `a * |request| + b p`, where `b` is polynomially bounded
+  in the activation parameters `p`.
 * `StepPolyBounded cert c d` bounds every reply and next encoded state of one activation by
   `c * (|request| + 1) ^ d` bits above the current encoded state. It holds for reply-bounded ideal
   functionalities, is preserved by `PPTCertificate.embedPair`, `PPTCertificate.routeCorrupt` and
@@ -47,6 +51,9 @@ model; no equivalence with interactive Turing machine UC [Canetti2020] is claime
   corruption routing and finite parallel families.
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded.isPPT_comp`: steady composition with a caller of
   polynomially bounded request cost.
+* `Cslib.Crypto.Protocols.UC.HybridProtocol.IsPPT.compose_of_queryBounded`: strict-PPT composition
+  of a query-bounded hybrid protocol over a constant-reply imported party port with an arbitrary
+  `Protocol.IsPPT` subprotocol.
 
 ## References
 
@@ -57,7 +64,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Turing.MultiTapeTM Cslib.Probability
+open Turing.MultiTapeTM Cslib.Probability Cslib.Probability.ControlTime
 
 private theorem mem_wordHandle_enc_iff {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
@@ -135,8 +142,10 @@ private theorem ofDecoder_handle
 
 /-- Certificate for a protocol machine with a decoder-backed state `S`, a deterministic party step
 that is silent on corrupted parties, and a network step certified by `hnet`. Every activation grows
-the encoded state by at most `a * |request| + b` bits. -/
-@[expose] noncomputable def PPTCertificate.ofDecoder (a b : ℕ)
+the encoded state by at most `a * |request| + b p` bits, where the polynomially bounded `b` may
+depend on the activation parameters `p`. -/
+@[expose] noncomputable def PPTCertificate.ofDecoder (a : ℕ) (b : PPTParam n → ℕ)
+    (hb : PolyBounded (fun p => (encPPTParam n p).length) b)
     (hparty : ∀ κ C q s, (handle κ C (.inl q)).run s =
       if q.1 ∈ C then pure (none, s) else pure (step κ q s))
     (hstep : ComputableInPolyTime
@@ -147,23 +156,24 @@ the encoded state by at most `a * |request| + b` bits. -/
       (encProd net.reply encS) fun x : (PPTParam n × S) × NetQ =>
         ProbOracleComp.lowerWith iI x.1.1.replyBound
           ((handle x.1.1.secParam x.1.1.corrupted (.inr x.2)).run x.1.2))
-    (hstepLen : ∀ κ q s, (encS (step κ q s).2).length ≤
-      (encS s).length + (a * (party.query q).length + b))
+    (hstepLen : ∀ (p : PPTParam n) q s, (encS (step p.secParam q s).2).length ≤
+      (encS s).length + (a * (party.query q).length + b p))
     (hnetLen : ∀ (p : PPTParam n) q s, ∀ y ∈ OracleComp.support
       (ProbOracleComp.lowerWith iI p.replyBound
         ((handle p.secParam p.corrupted (.inr q)).run s)),
-      (encS y.2).length ≤ (encS s).length + (a * (net.query q).length + b)) :
+      (encS y.2).length ≤ (encS s).length + (a * (net.query q).length + b p)) :
     PPTCertificate (fun κ C => ⟨S, pure s₀, handle κ C⟩) iI (WordInterface.protocol party net) where
   codec _ _ := WordCodec.ofDecoder dS
   init := (isPPTOn_iff_encoded.mp (ComputableInPolyTime.const (encIn := encPPTParam n)
     (encOut := encS) s₀).isPPTOn).congr fun _ => rfl
   normalize := WordCodec.computable_normalize_ofDecoder dS
-  growth _ w := a * ((party.query (party.queryDecoder.decode w)).length +
-    (net.query (net.queryDecoder.decode w)).length) + b
+  growth p w := a * ((party.query (party.queryDecoder.decode w)).length +
+    (net.query (net.queryDecoder.decode w)).length) + b p
   growth_poly := ((PolyBounded.const a).mul
     ((party.queryDecoder.computableInPolyTime.polyBounded_length.add
       net.queryDecoder.computableInPolyTime.polyBounded_length).comp (g := Prod.snd)
-      (ComputableInPolyTime.snd (encPPTParam n) encBits).polyBounded_length)).add (.const b)
+      (ComputableInPolyTime.snd (encPPTParam n) encBits).polyBounded_length)).add
+    (hb.comp (g := Prod.fst) (ComputableInPolyTime.fst (encPPTParam n) encBits).polyBounded_length)
   handle := by exact ofDecoder_handle dS party net s₀ handle step hparty hstep hnet
   preserve p req s res hres := by
     obtain ⟨y, hy, rfl⟩ := mem_wordHandle_enc_iff.mp hres
@@ -173,7 +183,7 @@ the encoded state by at most `a * |request| + b` bits. -/
       rw [hparty] at hy
       split_ifs at hy <;> obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
       · exact Nat.le_add_right _ _
-      · exact (hstepLen p.secParam _ s).trans (by rw [Nat.mul_add]; dsimp only; omega)
+      · exact (hstepLen p _ s).trans (by rw [Nat.mul_add]; dsimp only; omega)
     · refine (hnetLen p (net.queryDecoder.decode w) s y hy).trans ?_
       rw [Nat.mul_add]; dsimp only; omega
 
@@ -519,5 +529,307 @@ theorem StepPolyBounded.embedPair {n c d : ℕ} [NeZero n] {In Out NQ NR : Type}
   · obtain ⟨h1, h2⟩ := h (pairParam p0 p1 hne p) (.inr bq) s y hy
     have hle := hscale (Nat.le_add_right (backPort.query bq).length 2)
     exact ⟨h1.trans (Nat.add_le_add_left hle _), h2.trans (Nat.add_le_add_left hle _)⟩
+
+/-! ### Composition of a query-bounded hybrid protocol over a constant-reply party port -/
+
+section ComposeQueryBounded
+
+variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+
+private theorem repliesFitOn_liftParty_of_le {α State NQ' NR' : Type}
+    (subParty : WordPort (Fin n × SubIn) (Option SubOut)) (nq : WordPort NQ' NR')
+    (D : Machine OracleSpec.empty (protocolSpec n SubIn SubOut NQ' NR'))
+    {b cap Rsub : ℕ} (hRsub : ∀ r, (subParty.reply r).length ≤ Rsub) (hcap : Rsub ≤ cap)
+    (o : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
+    (prog : ProbOracleComp (partySpec n SubIn SubOut) α) (sD : D.State) (t : State) :
+    RepliesFitOn D WordInterface.empty (WordInterface.protocol subParty nq) b cap o
+      (liftParty prog) sD t := by
+  induction prog using ProbOracleComp.induction generalizing sD t with
+  | pure a => exact .pure a sD t
+  | sample_bind _ _ ih =>
+    rw [liftParty_bind, liftParty_sample]
+    exact .coin fun u => ih u sD t
+  | query_bind _ _ ih =>
+    rw [liftParty_bind, liftParty_query]
+    exact .query (fun x _ => (hRsub x.1.1).trans hcap) fun x _ => ih x.1.1 x.1.2 x.2
+
+private theorem runFrom_liftParty_bounds {α NQ' NR' : Type}
+    (subParty : WordPort (Fin n × SubIn) (Option SubOut)) (nq : WordPort NQ' NR')
+    (m : Machine OracleSpec.empty (protocolSpec n SubIn SubOut NQ' NR'))
+    (size : m.State → ℕ) (b : ℕ) {Rsub Q_hyb stepGrow : ℕ}
+    (hRsub : ∀ r, (subParty.reply r).length ≤ Rsub)
+    (hstep : ∀ jq s (y : Option SubOut × m.State), (subParty.query jq).length ≤ Q_hyb →
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
+        ((m.handle (.inl jq)).run s)) → size y.2 ≤ size s + stepGrow)
+    (prog : ProbOracleComp (partySpec n SubIn SubOut) α) {K : ℕ}
+    (hk : ProbOracleComp.IsQueryBounded prog K)
+    (hqs : ProbOracleComp.QueriesSatisfy (fun jq => (subParty.query jq).length ≤ Q_hyb) prog)
+    (s : m.State) (v : α × m.State)
+    (hv : v ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
+      (m.runFrom (liftParty prog) s))) :
+    v.1 ∈ OracleComp.support
+        (ProbOracleComp.lowerWith (WordInterface.protocol subParty nq) Rsub (liftParty prog)) ∧
+      size v.2 ≤ size s + K * stepGrow := by
+  rw [support_lowerWith_liftParty]
+  induction prog using ProbOracleComp.induction generalizing K s v with
+  | pure a =>
+    rw [liftParty_pure, Machine.runFrom_pure] at hv
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hv
+    exact ⟨by simp [ProbOracleComp.lowerWith, OracleComp.support], Nat.le_add_right _ _⟩
+  | sample_bind j cont ih =>
+    rw [ProbOracleComp.sample_unifFin] at hk hqs
+    supp_cases hv [liftParty_bind, liftParty_sample, Machine.runFrom_bind, Machine.runFrom_sample,
+      bind_map_left, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_sample] with ⟨u, -, hu⟩
+    obtain ⟨hsup, hlen⟩ := ih u ((OracleComp.IsCostBounded.liftBind_iff.mp hk).2 u)
+      ((OracleComp.QueriesSatisfy.liftBind_iff.mp hqs).2 u) s v hu
+    rw [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample]
+    exact ⟨OracleComp.mem_supportWith_bind_iff.mpr
+      ⟨u, by simp [ProbOracleComp.support_sample], hsup⟩, by simpa using hlen⟩
+  | query_bind jq cont ih =>
+    have hks := OracleComp.IsCostBounded.liftBind_iff.mp hk
+    have hqs' := OracleComp.QueriesSatisfy.liftBind_iff.mp hqs
+    supp_cases hv [liftParty_bind, liftParty_query jq.1 jq.2, Machine.runFrom_bind, queryParty,
+      Machine.runFrom_query, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] with
+      ⟨y, hy, hvy⟩
+    obtain ⟨hsup, h2⟩ := ih y.1 (hks.2 y.1) (hqs'.2 y.1) y.2 v hvy
+    rw [ProbOracleComp.lowerWith_bind]
+    refine ⟨OracleComp.mem_supportWith_bind_iff.mpr
+      ⟨y.1, WordInterface.mem_support_lowerWith_query _ jq y.1 Rsub (hRsub y.1), hsup⟩, ?_⟩
+    have := hstep jq s y hqs'.1 hy
+    simp only [Sum.elim_inr] at hks h2
+    rw [← Nat.sub_add_cancel hks.1, Nat.add_mul, Nat.one_mul]
+    omega
+
+private theorem mem_lowerWith_runFrom_hybridWrap_inr_inr
+    (M : Machine (partySpec n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
+    (P : Machine OracleSpec.empty
+      (protocolSpec n SubIn SubOut (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)))
+    {q : Fin n × In ⊕ (NetQ ⊕ RoutedNetQ n SubIn NQ)}
+    (sq : RoutedNetQ n SubIn NQ) (hq : q = .inr (.inr sq)) (s1 : M.State) (s2 : P.State)
+    (limit : ℕ)
+    {v : (protocolSpec n In Out (NetQ ⊕ RoutedNetQ n SubIn NQ) (NetR ⊕ RoutedNetR SubOut NR)
+      q × (UC.hybridWrap (NQ := RoutedNetQ n SubIn NQ)
+        (NR := RoutedNetR SubOut NR) M).State) × P.State}
+    (hv : v ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty limit
+      (P.runFrom ((UC.hybridWrap (NQ := RoutedNetQ n SubIn NQ)
+        (NR := RoutedNetR SubOut NR) M).handle q s1) s2))) :
+    ∃ y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty limit
+        ((P.handle (.inr sq)).run s2)),
+      v.1.2 = s1 ∧ v.2 = y.2 := by
+  subst hq
+  dsimp only [UC.hybridWrap, UC.hybridWrapWith, protocolSpec] at hv
+  have h1 := hybridWrap_handle_inr_inr (NQ := RoutedNetQ n SubIn NQ)
+    (NR := RoutedNetR SubOut NR) M sq s1
+  dsimp only [UC.hybridWrap, UC.hybridWrapWith, StateT.run] at h1
+  rw [h1, Machine.runFrom_map, Machine.runFrom_query, ProbOracleComp.lowerWith,
+    ProbOracleComp.simulate_map] at hv
+  obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hv
+  exact ⟨y, hy, rfl, rfl⟩
+
+section
+
+variable [NeZero n]
+  {ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut}
+  {D : ℕ → Finset (Fin n) → Machine OracleSpec.empty
+    (protocolSpec n SubIn SubOut (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR))}
+  {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
+  {subInPort : WordPort SubIn SubOut} {subNet : WordPort NQ NR}
+
+private theorem compose_of_queryBounded_fits
+    (d : PPTCertificate D WordInterface.empty
+      (WordInterface.protocol (WordPort.party (n := n) subInPort)
+        (WordPort.sum (WordPort.party (n := n) subInPort) subNet)))
+    {Rsub cD dD : ℕ}
+    (hRsub : ∀ r, ((WordPort.party (n := n) subInPort).reply r).length ≤ Rsub)
+    (hD : ∀ (p : PPTParam n) q s y,
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+        (((D p.secParam p.corrupted).handle q).run s)) →
+      ((WordInterface.protocol (WordPort.party (n := n) subInPort)
+          (WordPort.sum (WordPort.party (n := n) subInPort) subNet)).reply q y.1).length ≤
+        gluePoly cD dD (4 * p.secParam + 2 * Nat.card (Finset (Fin n)) +
+          4 * Nat.card (WordInterface.protocol (WordPort.party (n := n) subInPort)
+            (WordPort.sum (WordPort.party (n := n) subInPort) subNet)).Channel +
+          2 * ((WordInterface.protocol (WordPort.party (n := n) subInPort)
+            (WordPort.sum (WordPort.party (n := n) subInPort) subNet)).request q).length +
+          ((d.codec p.secParam p.corrupted).enc s).length + 8))
+    (x : PPTParam n × ((WordInterface.protocol party
+      (WordPort.sum net (WordPort.sum (WordPort.party (n := n) subInPort) subNet))).Channel ×
+      List Bool) × List Bool)
+    {σ₀ : Type} (o : WordInterface.empty.Channel × List Bool → StateT σ₀ PMF (List Bool))
+    (s1 : (ρ x.1.secParam x.1.corrupted).State) (t : σ₀) :
+    RepliesFitOn (D x.1.secParam x.1.corrupted) WordInterface.empty
+      (WordInterface.protocol (WordPort.party (n := n) subInPort)
+        (WordPort.sum (WordPort.party (n := n) subInPort) subNet))
+      x.1.replyBound
+      (max Rsub (gluePoly cD dD (4 * x.1.secParam + 2 * Nat.card (Finset (Fin n)) +
+        4 * Nat.card (WordInterface.protocol (WordPort.party (n := n) subInPort)
+          (WordPort.sum (WordPort.party (n := n) subInPort) subNet)).Channel +
+        2 * ((WordPort.sum net (WordPort.sum (WordPort.party (n := n) subInPort) subNet)).query
+          ((WordPort.sum net (WordPort.sum (WordPort.party (n := n) subInPort)
+            subNet)).queryDecoder.decode x.2.1.2)).length +
+        ((d.codec x.1.secParam x.1.corrupted).enc
+          ((d.codec x.1.secParam x.1.corrupted).decode (dropDelimited x.2.2))).length + 8)))
+      o (((UC.hybridWrap (ρ x.1.secParam x.1.corrupted)).handle
+        ((WordInterface.protocol party (WordPort.sum net
+          (WordPort.sum (WordPort.party (n := n) subInPort) subNet))).decodeQuery
+          x.2.1.1 x.2.1.2)).run s1)
+      ((d.codec x.1.secParam x.1.corrupted).decode (dropDelimited x.2.2)) t := by
+  rcases x with ⟨p, ⟨⟨⟩ | ⟨⟩, w⟩, sw⟩
+  · exact repliesFitOn_liftParty_of_le _ _ _ hRsub (le_max_left _ _) o _ _ _
+  · dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net,
+      WordInterface.decodeQuery]
+    cases (net.sum ((subInPort.party (n := n)).sum subNet)).queryDecoder.decode w with
+    | inl oq => exact ((hybridWrap_handle_inr_inl _ oq s1).trans (liftParty_map _ _).symm) ▸
+      repliesFitOn_liftParty_of_le _ _ _ hRsub (le_max_left _ _) o _ _ _
+    | inr sq =>
+      rw [hybridWrap_handle_inr_inr, map_eq_bind_pure_comp]
+      refine .query (fun z hz => (hD p (.inr sq) _ z.1
+        (ProbOracleComp.mem_support_of_mem o hz)).trans ((gluePoly_mono_right cD dD ?_).trans
+          (le_max_right _ _))) fun z _ => .pure _ z.1.2 z.2
+      exact Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_left
+        (Nat.mul_le_mul_left 2 (Nat.le_succ _)) _) _) _
+
+private theorem compose_of_queryBounded_liftStep
+    (certρ : PPTCertificate ρ (WordInterface.net (WordPort.party (n := n) subInPort))
+      (WordInterface.protocol party net))
+    (d : PPTCertificate D WordInterface.empty
+      (WordInterface.protocol (WordPort.party (n := n) subInPort)
+        (WordPort.sum (WordPort.party (n := n) subInPort) subNet)))
+    {Rsub cDG dDG : ℕ} (K Q_hyb extra : ℕ)
+    (hRsub : ∀ r, ((WordPort.party (n := n) subInPort).reply r).length ≤ Rsub)
+    (hD : ∀ (p : PPTParam n) (jq : Fin n × SubIn) (s : (D p.secParam p.corrupted).State)
+      (y : Option SubOut × (D p.secParam p.corrupted).State),
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+        (((D p.secParam p.corrupted).handle (.inl jq)).run s)) →
+      ((d.codec p.secParam p.corrupted).enc y.2).length ≤
+        ((d.codec p.secParam p.corrupted).enc s).length + gluePoly cDG dDG
+          (4 * p.secParam + 2 * Nat.card (Finset (Fin n)) +
+            ((WordPort.party (n := n) subInPort).query jq).length + 6))
+    (p : PPTParam n)
+    (req : (WordInterface.protocol party (WordPort.sum net
+      (WordPort.sum (WordPort.party (n := n) subInPort) subNet))).Channel × List Bool)
+    (q : Fin n × In ⊕ (NetQ ⊕ RoutedNetQ n SubIn NQ))
+    (hq_eq : (WordInterface.protocol party (WordPort.sum net
+      (WordPort.sum (WordPort.party (n := n) subInPort) subNet))).decodeQuery req.1 req.2 = q)
+    (s1 : (ρ p.secParam p.corrupted).State) (s2 : (D p.secParam p.corrupted).State)
+    (v : ((protocolSpec n In Out (NetQ ⊕ RoutedNetQ n SubIn NQ) (NetR ⊕ RoutedNetR SubOut NR)
+      ((WordInterface.protocol party (WordPort.sum net
+        (WordPort.sum (WordPort.party (n := n) subInPort) subNet))).decodeQuery req.1 req.2)) ×
+      (ρ p.secParam p.corrupted).State) × (D p.secParam p.corrupted).State)
+    (prog : ProbOracleComp (partySpec n SubIn SubOut)
+      (protocolSpec n In Out (NetQ ⊕ RoutedNetQ n SubIn NQ) (NetR ⊕ RoutedNetR SubOut NR) q ×
+        (ρ p.secParam p.corrupted).State))
+    (hb : ProbOracleComp.IsQueryBounded prog K)
+    (hq : ProbOracleComp.QueriesSatisfy
+      (fun jq => ((WordPort.party (n := n) subInPort).query jq).length ≤ Q_hyb) prog)
+    (heq : (((UC.hybridWrap (ρ p.secParam p.corrupted)).handle q).run s1) =
+      liftParty (NetQ := RoutedNetQ n SubIn NQ) (NetR := RoutedNetR SubOut NR) prog)
+    (hv : v ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+      ((D p.secParam p.corrupted).runFrom
+        (((UC.hybridWrap (ρ p.secParam p.corrupted)).handle
+          ((WordInterface.protocol party (WordPort.sum net
+            (WordPort.sum (WordPort.party (n := n) subInPort) subNet))).decodeQuery
+            req.1 req.2)).run s1) s2))) :
+    (((certρ.hybridWrap (nq := WordPort.sum (WordPort.party (n := n) subInPort) subNet)).codec
+        p.secParam p.corrupted).enc v.1.2).length ≤
+      (((certρ.hybridWrap (nq := WordPort.sum (WordPort.party (n := n) subInPort) subNet)).codec
+        p.secParam p.corrupted).enc s1).length +
+        (certρ.hybridWrap (nq := WordPort.sum (WordPort.party (n := n) subInPort) subNet)).growth
+          ⟨p.secParam, Rsub, p.corrupted⟩ req.2 ∧
+      ((d.codec p.secParam p.corrupted).enc v.2).length ≤
+        ((d.codec p.secParam p.corrupted).enc s2).length +
+          max (K * gluePoly cDG dDG (4 * p.secParam + 2 * Nat.card (Finset (Fin n)) + Q_hyb + 6))
+            extra := by
+  subst hq_eq
+  rw [heq] at hv
+  obtain ⟨hsup, hdLen⟩ := runFrom_liftParty_bounds (WordPort.party (n := n) subInPort)
+    (WordPort.sum (WordPort.party (n := n) subInPort) subNet) (D p.secParam p.corrupted)
+    (fun s => ((d.codec p.secParam p.corrupted).enc s).length) p.replyBound hRsub
+    (fun jq s y hjq hy => (hD p jq s y hy).trans (Nat.add_le_add_left
+      (gluePoly_mono_right cDG dDG (Nat.add_le_add_right (Nat.add_le_add_left hjq _) 6)) _))
+    prog hb hq s2 v hv
+  exact ⟨(certρ.hybridWrap (nq := _)).preserve ⟨p.secParam, Rsub, p.corrupted⟩ req s1 _
+    (mem_wordHandle_enc_iff.mpr ⟨v.1, heq ▸ hsup, rfl⟩),
+    hdLen.trans (Nat.add_le_add_left (le_max_left _ _) _)⟩
+
+/-- Strict-PPT composition theorem for `UC.compose ρ σ`: composes a strict-PPT hybrid protocol
+`ρ` whose activations make at most `K` queries to `WordPort.party subInPort` of query-word length
+at most `Q_hyb` (where `WordPort.party subInPort` replies fit in `Rsub` bits) with any
+`Protocol.IsPPT` subprotocol `σ`. -/
+theorem HybridProtocol.IsPPT.compose_of_queryBounded
+    {σ : Protocol n SubIn SubOut NQ NR}
+    (hρ : ρ.IsPPT party net (WordPort.party subInPort))
+    (hσ : σ.IsPPT (WordPort.party subInPort) subNet)
+    (Rsub : ℕ) (hRsub : ∀ r, ((WordPort.party (n := n) subInPort).reply r).length ≤ Rsub)
+    (K Q_hyb : ℕ)
+    (hK : ∀ κ C q s, ProbOracleComp.IsQueryBounded (((ρ κ C).handle q).run s) K)
+    (hQ : ∀ κ C q s, ProbOracleComp.QueriesSatisfy
+      (fun jq => ((WordPort.party (n := n) subInPort).query jq).length ≤ Q_hyb)
+      (((ρ κ C).handle q).run s)) :
+    (UC.compose ρ σ).IsPPT party
+      (WordPort.sum net (WordPort.sum (WordPort.party subInPort) subNet)) := by
+  rcases hρ, hσ with ⟨⟨certρ⟩, ⟨d₀⟩⟩
+  let subRouted := WordPort.sum (WordPort.party (n := n) subInPort) subNet
+  let compNet := WordPort.sum net subRouted
+  let a := certρ.hybridWrap (nq := subRouted)
+  let d := d₀.routeCorrupt (WordPort.computable_partyIndex subInPort)
+  let reqLen : List Bool → ℕ := fun w => (compNet.query (compNet.queryDecoder.decode w)).length
+  obtain ⟨cD, dD, cDG, dDG, _, _, _, _, hD⟩ := d.exists_empty_handle_bounds
+  have hqLen : ComputableInPolyTime reqLen encBits encUnary :=
+    ComputableInPolyTime.length_bits.comp compNet.queryDecoder.computableInPolyTime.encoding_comp
+  have _ := d.normalize
+  refine ⟨PPTCertificate.compOfReachable a d
+    (fun x => max Rsub (gluePoly cD dD (4 * x.1.secParam + 2 * Nat.card (Finset (Fin n)) +
+      4 * Nat.card (WordInterface.protocol (WordPort.party (n := n) subInPort) subRouted).Channel +
+      2 * reqLen x.2.1.2 + ((d.codec x.1.secParam x.1.corrupted).enc
+        ((d.codec x.1.secParam x.1.corrupted).decode (dropDelimited x.2.2))).length + 8)))
+    (by
+      unfold encHandlerCall gluePoly
+      realize_ppt)
+    (fun x _ o t => compose_of_queryBounded_fits d hRsub
+      (fun p q s y hy => (hD p q s y hy).1) x o _ t)
+    (fun p w => 2 * a.growth ⟨p.secParam, Rsub, p.corrupted⟩ w +
+      max (K * gluePoly cDG dDG (4 * p.secParam + 2 * Nat.card (Finset (Fin n)) + Q_hyb + 6))
+        (gluePoly cDG dDG (4 * p.secParam + 2 * Nat.card (Finset (Fin n)) + reqLen w + 6)))
+    (by growth_poly [a.growth_poly, gluePoly, encPPTParam_apply, encPPTParamFields]) ?_⟩
+  intro p req s codec w r hr
+  simp only [wordHandle, Machine.comp, StateT.run, ProbOracleComp.lowerWith,
+    ProbOracleComp.simulate_map, Functor.map_map] at hr
+  obtain ⟨v, hv, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+  rw [(codec p.secParam p.corrupted).decode_enc s] at hv
+  have ⟨h1, h2⟩ : ((a.codec _ _).enc v.1.2).length ≤ ((a.codec _ _).enc s.1).length +
+      a.growth ⟨p.secParam, Rsub, p.corrupted⟩ req.2 ∧
+      ((d.codec _ _).enc v.2).length ≤ ((d.codec _ _).enc s.2).length +
+      max (K * gluePoly cDG dDG (4 * p.secParam + 2 * Nat.card (Finset (Fin n)) + Q_hyb + 6))
+        (gluePoly cDG dDG (4 * p.secParam + 2 * Nat.card (Finset (Fin n)) + reqLen req.2 + 6)) := by
+    let lift := compose_of_queryBounded_liftStep certρ d K Q_hyb
+      (gluePoly cDG dDG (4 * p.secParam + 2 * Nat.card (Finset (Fin n)) + reqLen req.2 + 6))
+      hRsub (fun p' jq => (hD p' (.inl jq) · · · |>.2)) p req
+    rcases req with ⟨⟨⟩ | ⟨⟩, rw_⟩
+    · exact lift _ rfl s.1 s.2 v _ (hK _ _ _ _) (hQ _ _ _ _) (hybridWrap_handle_inl _ _ _) hv
+    · cases hdec : compNet.queryDecoder.decode rw_ with
+      | inl oq =>
+        exact lift _ (congrArg Sum.inr hdec) s.1 s.2 v _
+          ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hK _ _ _ _))
+          ((OracleComp.queriesSatisfy_map_iff _ _).mpr (hQ _ _ _ _))
+          ((hybridWrap_handle_inr_inl _ oq s.1).trans (liftParty_map _ _).symm) hv
+      | inr sq =>
+        obtain ⟨y', hy', hy1, hy2⟩ := mem_lowerWith_runFrom_hybridWrap_inr_inr
+          (ρ p.secParam p.corrupted) (corruptRouter p.corrupted (σ p.secParam p.corrupted))
+          sq (congrArg Sum.inr hdec) s.1 s.2 p.replyBound hv
+        rw [hy1, hy2]
+        refine ⟨Nat.le_add_right _ _, (hD p (.inr sq) s.2 y' hy').2.trans (Nat.add_le_add_left
+          ((gluePoly_mono_right cDG dDG ?_).trans (le_max_right _ _)) _)⟩
+        dsimp only [reqLen]
+        rw [hdec]
+        exact Nat.add_le_add_right (Nat.add_le_add_left (Nat.le_succ _) _) 6
+  change (encProd (a.codec _ _).enc (d.codec _ _).enc (v.1.2, v.2)).length ≤
+    (encProd (a.codec _ _).enc (d.codec _ _).enc (s.1, s.2)).length + _
+  enc_len
+
+end
+
+end ComposeQueryBounded
 
 end Cslib.Crypto.Protocols.UC

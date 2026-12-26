@@ -179,6 +179,18 @@ example : ∃ steps ≤ 64 * 1 * (1 + 1),
 #guard_msgs in
 #eval runSolver selfLoopInst 16
 
+/-- `BellmanFord.decodeAnswer` accepts exact length-`G.n` distance lists (including `n = 1`) and
+rejects empty, truncated, and oversized word lists. -/
+example :
+    (decodeAnswer selfLoopInst [0]).map (fun d => d 0) = some 0 ∧
+      decodeAnswer selfLoopInst [] = none ∧
+      decodeAnswer selfLoopInst [0, 1] = none ∧
+      decodeAnswer parInst [0] = none ∧
+      decodeAnswer parInst [0, 7, 1] = none ∧
+      ([[], [0], [0, 4, 10], [0, 4, 10, 1, 99]].map fun ws => (decodeAnswer gInst ws).isNone) =
+        List.replicate 4 true := by
+  decide +kernel
+
 /-! ### Executable polynomial-time regression checks (`n = 4, m = 5` and `n = 20, m = 37`) -/
 
 private meta def bellmanDense4 : Fin 4 → List (Fin 4 × ℤ)

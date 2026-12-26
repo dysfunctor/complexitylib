@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Listing
+import CslibFrontier.Foundations.Data.List.Range
 
 /-!
 # The list of a compressed row as a program enumerates it
@@ -114,11 +115,8 @@ open Classical in
 /-- The number of the candidate `c` is the number of smaller candidates with the property. -/
 private theorem nthCand_count {N : ℕ} {p : ℕ → Prop} {c : ℕ} (hc : c < N) (hp : p c) :
     nthCand N p #{c' ∈ range c | p c'} = some c := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_lt hc
-  unfold nthCand
-  rw [show c + k + 1 = c + (k + 1) by omega, List.range_add, List.filter_append,
-    List.range_succ_eq_map, List.map_cons, List.filter_cons, ← length_filter_range]
-  simp [hp]
+  rw [nthCand, ← length_filter_range, ← List.countP_eq_length_filter]
+  exact Cslib.ForMathlib.List.getElem?_filter_range_countP _ hc (decide_eq_true hp)
 
 open Classical in
 /-- **The number of a candidate**: the candidate number `o` is `c` exactly when `c` is below `N`,

@@ -76,15 +76,11 @@ namespace Formula
     {V : Fin 0 → Set (Fin ℓ)} (φ : Formula α m n) :
     (exSets φ).Realize w v V ↔ ∃ W : Fin n → Set (Fin ℓ), φ.Realize w v W := by
   induction n with
-  | zero =>
-    refine ⟨fun h => ⟨V, h⟩, fun ⟨W, h⟩ => ?_⟩
-    rwa [Subsingleton.elim V W]
+  | zero => exact ⟨fun h => ⟨V, h⟩, fun ⟨W, h⟩ => Subsingleton.elim V W ▸ h⟩
   | succ n ih =>
-    rw [exSets, ih]
-    simp only [realize_exSet]
-    rw [exists_comm]
-    simpa only [Prod.exists, Fin.snocEquiv_apply] using
-      (Fin.snocEquiv fun _ => Set (Fin ℓ)).exists_congr_right (q := φ.Realize w v)
+    simpa only [exSets, ih, realize_exSet, Fin.snocEquiv_apply] using
+      exists_comm.trans (Prod.exists.symm.trans
+        ((Fin.snocEquiv fun _ => Set (Fin ℓ)).exists_congr_right (q := φ.Realize w v)))
 
 end Formula
 
@@ -139,48 +135,38 @@ theorem dfaSentence_language : (dfaSentence M).language = M.accepts := by
   rw [DFA.mem_accepts]
   change (dfaSentence M).Realize (fun i : Fin w.length => w[i]) Fin.elim0 Fin.elim0 ↔ _
   let X : σ → Fin (Fintype.card σ) := Fintype.equivFin σ
-  have hX : ∀ q q', X q = X q' ↔ q = q' := fun q q' => (Fintype.equivFin σ).apply_eq_iff_eq
   simp only [dfaSentence, realize_and, realize_imp, realize_not, realize_ex, realize_top,
     realize_exSets, realize_all, realize_iInf, realize_first, realize_succ, realize_last,
     realize_letter, realize_mem, Finset.mem_univ, Finset.mem_filter, true_and, Fin.snoc_last,
     Fin.snoc_castSucc, true_implies]
-  by_cases hw : w.length = 0
-  · have hno : ¬ ∃ _ : Fin w.length, True := fun ⟨i, _⟩ => absurd i.isLt (by omega)
-    have he : M.eval w = M.start := by rw [List.eq_nil_of_length_eq_zero hw, DFA.eval_nil]
-    rw [he, imp_iff_right hno, and_iff_left fun h => absurd h hno]
+  rcases Nat.eq_zero_or_pos w.length with hw | hpos
+  · obtain rfl := List.eq_nil_of_length_eq_zero hw
     split_ifs with hs <;> simp [hs]
-  · have hyes : ∃ _ : Fin w.length, True := ⟨⟨0, by omega⟩, trivial⟩
-    constructor
-    · rintro ⟨-, h⟩
-      obtain ⟨W, hinit, htrans, hfinal⟩ := h hyes
-      -- The sets contain the run: position `i` is in `X_q` for the state `q` after `i + 1`
-      -- letters.
-      have run : ∀ (i : ℕ) (hi : i < w.length),
-          (⟨i, hi⟩ : Fin w.length) ∈ W (X (M.eval (w.take (i + 1)))) := by
-        intro i
-        induction i with
-        | zero => exact fun hi => eval_take_one M w hi ▸ hinit ⟨0, hi⟩ rfl w[0] rfl
-        | succ i ih =>
-          exact fun hi => eval_take_succ_succ M w i hi ▸
-            htrans ⟨i, by omega⟩ ⟨i + 1, hi⟩ rfl _ _ (ih (by omega)) rfl
-      by_contra hacc
-      have hlast := run (w.length - 1) (by omega)
-      rw [Nat.sub_add_cancel (by omega), List.take_length] at hlast
-      exact hfinal ⟨w.length - 1, by omega⟩ (by simp only; omega) _ hacc hlast
-    · intro hacc
-      refine ⟨fun h => absurd hyes h, fun _ => ?_⟩
-      refine ⟨fun c => {i | X (M.eval (w.take (i + 1))) = c}, ?_, ?_, ?_⟩
-      · rintro ⟨i, hi'⟩ hi a rfl
-        obtain rfl : i = 0 := hi
-        exact congrArg X (eval_take_one M w hi')
-      · rintro i ⟨j, hj⟩ hij q a hq rfl
-        obtain rfl : j = i + 1 := hij
-        obtain rfl := (hX _ _).1 hq
-        exact congrArg X (eval_take_succ_succ M w i hj)
-      · intro i hi q hq hmem
-        obtain rfl := (hX _ _).1 hmem
-        rw [hi, List.take_length] at hq
-        exact hq hacc
+  · have hyes : ∃ _ : Fin w.length, True := ⟨⟨0, hpos⟩, trivial⟩
+    refine ⟨fun ⟨_, h⟩ => ?_, fun hacc => ⟨fun h => absurd hyes h, fun _ =>
+      ⟨fun c => {i | X (M.eval (w.take (i + 1))) = c},
+        fun ⟨i, hi'⟩ hi _ h => by
+          obtain rfl : i = 0 := hi
+          exact h ▸ congrArg X (eval_take_one M w hi'),
+        fun i ⟨j, hj⟩ hij _ _ hq h => by
+          obtain rfl : j = i + 1 := hij
+          exact h ▸ (Fintype.equivFin σ).injective hq ▸ congrArg X (eval_take_succ_succ M w i hj),
+        fun i hi _ hq hmem => by
+          obtain rfl := (Fintype.equivFin σ).injective hmem
+          rw [hi, List.take_length] at hq
+          exact hq hacc⟩⟩⟩
+    obtain ⟨W, hinit, htrans, hfinal⟩ := h hyes
+    have run (i : ℕ) (hi : i < w.length) :
+        (⟨i, hi⟩ : Fin w.length) ∈ W (X (M.eval (w.take (i + 1)))) := by
+      induction i with
+      | zero => exact eval_take_one M w hi ▸ hinit ⟨0, hi⟩ rfl w[0] rfl
+      | succ i ih =>
+        exact eval_take_succ_succ M w i hi ▸
+          htrans ⟨i, by omega⟩ ⟨i + 1, hi⟩ rfl _ _ (ih (by omega)) rfl
+    by_contra hacc
+    have hlast := run (w.length - 1) (by omega)
+    rw [Nat.sub_add_cancel hpos, List.take_length] at hlast
+    exact hfinal ⟨w.length - 1, by omega⟩ (Nat.sub_add_cancel hpos) _ hacc hlast
 
 end DFA
 
@@ -216,31 +202,27 @@ theorem evenSentence_language : (evenSentence : Sentence α).language = {w | Eve
     Even w.length
   simp only [evenSentence, realize_exSet, realize_and, realize_all, realize_imp, realize_first,
     realize_mem, realize_succ, realize_not, realize_last, Fin.snoc_last, Fin.snoc_castSucc]
-  constructor
-  · rintro ⟨S, hfirst, hsucc, hlast⟩
-    -- Position `i` is in `S` exactly when `i` is even.
-    have key : ∀ (i : ℕ) (hi : i < w.length), ((⟨i, hi⟩ : Fin w.length) ∈ S ↔ Even i) := by
-      intro i
-      induction i with
-      | zero => exact fun hi => ⟨fun _ => ⟨0, rfl⟩, fun _ => hfirst ⟨0, hi⟩ rfl⟩
-      | succ i ih =>
-        intro hi
-        have h := hsucc ⟨i, by omega⟩ ⟨i + 1, hi⟩ rfl
-        rw [Nat.even_add_one, ← ih (by omega)]
-        exact ⟨fun hs hs' => h.1 hs' hs, fun hs => h.2 hs⟩
-    rcases Nat.eq_zero_or_pos w.length with h0 | hpos
-    · exact h0 ▸ ⟨0, rfl⟩
-    · have hn := hlast ⟨w.length - 1, by omega⟩ (by simp only; omega)
-      rw [key (w.length - 1) (by omega)] at hn
-      rwa [show w.length = w.length - 1 + 1 by omega, Nat.even_add_one]
-  · intro heven
-    refine ⟨{i | Even (i : ℕ)}, fun i hi => ?_, fun i j hij => ?_, fun i hi => ?_⟩
-    · exact show Even (i : ℕ) from hi ▸ ⟨0, rfl⟩
-    · change (Even (i : ℕ) → ¬ Even (j : ℕ)) ∧ (¬ Even (i : ℕ) → Even (j : ℕ))
-      rw [hij, Nat.even_add_one]
-      exact ⟨fun h h' => h' h, fun h => h⟩
-    · change ¬ Even (i : ℕ)
-      rwa [← hi, Nat.even_add_one] at heven
+  refine ⟨fun ⟨S, hfirst, hsucc, hlast⟩ => ?_, fun heven =>
+    ⟨{i | Even (i : ℕ)}, fun _ hi => show Even _ from hi ▸ Even.zero,
+      fun _ _ hij => by
+        change (Even _ → ¬ Even _) ∧ (¬ Even _ → Even _)
+        rw [hij, Nat.even_add_one]
+        tauto,
+      fun _ hi => by
+        change ¬ Even _
+        rwa [← hi, Nat.even_add_one] at heven⟩⟩
+  have key (i : ℕ) (hi : i < w.length) : (⟨i, hi⟩ : Fin w.length) ∈ S ↔ Even i := by
+    induction i with
+    | zero => exact ⟨fun _ => Even.zero, fun _ => hfirst ⟨0, hi⟩ rfl⟩
+    | succ i ih =>
+      have h := hsucc ⟨i, by omega⟩ ⟨i + 1, hi⟩ rfl
+      rw [Nat.even_add_one, ← ih (by omega)]
+      tauto
+  rcases Nat.eq_zero_or_pos w.length with h0 | hpos
+  · exact h0 ▸ Even.zero
+  · have hn := hlast ⟨w.length - 1, by omega⟩ (Nat.sub_add_cancel hpos)
+    rw [key (w.length - 1) (by omega)] at hn
+    rwa [← Nat.sub_add_cancel hpos, Nat.even_add_one]
 
 /-- The words of even length form an MSO-definable language, over any alphabet. -/
 theorem definable_even : Definable {w : List α | Even w.length} :=

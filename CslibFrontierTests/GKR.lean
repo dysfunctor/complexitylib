@@ -23,7 +23,6 @@ meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.RealizePPT
@@ -40,7 +39,8 @@ Consolidated `module`-client executable and boundary witnesses for `Cslib.Intera
 * Exponential-width (`2 ^ 60` gates/layer, depth `65`), non-zero arithmetic, mixed add/mul
   subcube-clause, and small/zero/composite-modulus boundary instances on `IsLogSpaceUniform`
   families (`exists_complete_sound_uniformVerifier`, `exists_isOraclePPTOn_verifierWithLineCheck`,
-  `exists_time_uniformVerifier_of_succinct`, `exists_isInteractiveProof_uniform`, `mem_IP_uniform`,
+  `exists_time_verifier_of_succinct_lineLanguage`, `exists_time_uniformVerifier_of_succinct`,
+  `exists_isInteractiveProof_uniform`, `mem_IP_uniform`,
   and `verifierWithLineCheck_of_lt_minModulus`).
 * Unbounded-depth Boolean-word GKR family (`GKRDepthTime`).
 * Bit-local configuration transition matrices, factored multilinear extensions, and polynomial-time
@@ -407,10 +407,179 @@ example :
   let S := 66 * 2 ^ 60
   obtain ⟨check, t, Q, hm, _, htime, hc, _⟩ := exists_time_uniformVerifier_of_succinct
     isLogSpaceUniform_powerSumCircuit inputs (fun _ => S)
-    (fun _ => by change 2 ^ (powerSumCircuit expPS).width 0 ≤ 66 * 2 ^ 60; decide)
     (PolyBounded.const (expZeroInst.controlLength encPowerSumParams))
   exact ⟨check, t, Q S.log2, hm, htime, hc expZeroInst (by unfold expZeroInst; norm_num)
     (by decide) expZeroInst_correct⟩
+
+private theorem parCircuit_value_zero_eq (d : ℕ) {R : Type*} [CommRing R] :
+    ∀ i : ℕ, (parCircuit d).value (fun _ => (0 : R)) i = fun _ => 0
+  | 0 => rfl
+  | i + 1 => by
+    funext a
+    simp only [LayeredCircuit.value, LayeredCircuit.step, parCircuit_value_zero_eq d i]
+    cases (parCircuit d).gate i a <;> simp
+
+-- Growing-S witness for `exists_time_uniformVerifier_of_succinct` on `powerSumCircuit ⟨1, m, 1⟩`
+-- with exponentially growing `S(m) = 2 ^ (m + 1)`, Bertrand primes, completeness, and
+-- false-output soundness.
+example :
+    ∃ (p : ℕ → ℕ) (check : LineEquation PowerSumParams → FunctionOracleComp Unit Bool)
+      (t : Instance PowerSumParams → ℕ) (Q : ℕ → ℕ),
+      ComputesOracleInTimeOn (encInstance PowerSumParams encPowerSumParams) encBool t
+        (verifierWithLineCheck powerSumCircuit check) ∧
+      Cslib.PolynomiallyBounded Q ∧
+      (∀ m, (p m).Prime ∧ minModulus (powerSumCircuit ⟨1, m, 1⟩) ≤ p m) ∧
+      (∀ m xs, t ⟨⟨1, m, 1⟩, p m, xs, []⟩ ≤ ((encNatList xs).length + 1) * Q (m + 1)) ∧
+      (∀ m, ∃ P, acceptProb
+        (verifierWithLineCheck powerSumCircuit check ⟨⟨1, m, 1⟩, p m, [], []⟩) P = 1) ∧
+      (∀ m P, acceptProb
+        (verifierWithLineCheck powerSumCircuit check ⟨⟨1, m, 1⟩, p m, [], [1]⟩) P ≤
+          (layerCost (powerSumCircuit ⟨1, m, 1⟩) : ℝ≥0∞) / p m + 1 / 100) := by
+  classical
+  let ps (m : ℕ) : PowerSumParams := ⟨1, m, 1⟩
+  have hlc (m : ℕ) : layerCost (powerSumCircuit (ps m)) ≤ 1 + (m + 2) * (5 * (m + 1)) := by
+    unfold layerCost
+    have hwTop : (powerSumCircuit (ps m)).width (powerSumCircuit (ps m)).depth = 0 := by
+      simp [powerSumCircuit, LayeredCircuit.ofClauses, ps, PowerSumParams.depth,
+        PowerSumParams.width]
+    have hdepth : (powerSumCircuit (ps m)).depth = m + 2 := by
+      simp [powerSumCircuit, LayeredCircuit.ofClauses, ps, PowerSumParams.depth]; omega
+    have hsum : ((List.range (m + 2)).map fun i => 5 * (powerSumCircuit (ps m)).width i).sum ≤
+        (m + 2) * (5 * (m + 1)) := by
+      calc _ ≤ ((List.range (m + 2)).map fun _ => 5 * (m + 1)).sum :=
+            List.sum_le_sum fun i _ => Nat.mul_le_mul_left 5 <| by
+              simp only [powerSumCircuit, LayeredCircuit.ofClauses, ps, PowerSumParams.width]
+              split_ifs <;> omega
+        _ = (m + 2) * (5 * (m + 1)) := by simp [List.map_const']
+    rw [hwTop, hdepth]
+    omega
+  let b (m : ℕ) : ℕ := minModulus (powerSumCircuit (ps m)) + 2
+  have hex (m : ℕ) := Nat.exists_prime_lt_and_le_two_mul (b m) (by dsimp only [b]; omega)
+  let p (m : ℕ) : ℕ := Classical.choose (hex m)
+  have hpPrime (m : ℕ) : (p m).Prime := (Classical.choose_spec (hex m)).1
+  have hpMin (m : ℕ) : minModulus (powerSumCircuit (ps m)) ≤ p m := by
+    have hlt := (Classical.choose_spec (hex m)).2.1
+    dsimp only [b, p] at hlt ⊢
+    omega
+  have hpLe (m : ℕ) : p m ≤ 2 * b m := (Classical.choose_spec (hex m)).2.2
+  let inputs (j : ℕ × List ℕ) : Instance PowerSumParams := ⟨ps j.1, p j.1, j.2, []⟩
+  let size (j : ℕ × List ℕ) : ℕ := 2 ^ (j.1 + 1)
+  have hlog (j : ℕ × List ℕ) : (size j).log2 = j.1 + 1 := Nat.log2_two_pow
+  have hctrl : PolyBounded (fun j => (size j).log2)
+      (fun j => (inputs j).controlLength encPowerSumParams) := by
+    refine ⟨fun x => 120 * (x + 1) ^ 2, by fun_prop, fun j => ?_⟩
+    dsimp only
+    rw [hlog]
+    have hpsLen : (encPowerSumParams (ps j.1)).length = 2 * j.1 + 5 := by
+      simp [encPowerSumParams_apply, encPowerSumParamsFields, ps, encUnary_apply]
+    have hpLen : (encNat (p j.1)).length ≤ p j.1 := by
+      rw [length_encNat_eq_size]
+      exact Nat.size_le_self _
+    have hpm : p j.1 ≤ 2 * (3 * (1 + (j.1 + 2) * (5 * (j.1 + 1))) + 2) := by
+      have := hlc j.1
+      have hle := hpLe j.1
+      dsimp only [b, minModulus] at hle
+      omega
+    dsimp only [Instance.controlLength, inputs]
+    rw [hpsLen, encNatList, encList_nil, List.length_nil]
+    nlinarith
+  obtain ⟨check, t, Q, hm, hQ, htime, hc, hs⟩ := exists_time_uniformVerifier_of_succinct
+    isLogSpaceUniform_powerSumCircuit inputs size hctrl
+  refine ⟨p, check, t, Q, hm, hQ, fun m => ⟨hpPrime m, hpMin m⟩,
+    fun m xs => by simpa only [inputs, hlog] using htime (m, xs), fun m => ?_, fun m P => ?_⟩
+  · refine hc ⟨ps m, p m, [], []⟩ (hpPrime m) (hpMin m) ?_
+    rw [Instance.CorrectOutputFor]
+    funext a
+    have hzero : tableFn (p m) ((powerSumCircuit (ps m)).width 0) [] = fun _ => 0 := by
+      funext _; simp [tableFn]
+    rw [hzero, LayeredCircuit.output, powerSumCircuit_value_zero_eq]
+    simp [tableFn]
+  · refine hs ⟨ps m, p m, [], [1]⟩ (hpPrime m) ?_ P
+    intro hcorr
+    have hEval := congrFun hcorr (fun _ => false)
+    have hzero : tableFn (p m) ((powerSumCircuit (ps m)).width 0) [] = fun _ => 0 := by
+      funext _; simp [tableFn]
+    rw [hzero, LayeredCircuit.output, powerSumCircuit_value_zero_eq] at hEval
+    have : Fact (p m).Prime := ⟨hpPrime m⟩
+    simp [tableFn, List.ofFn_const] at hEval
+
+-- Decoupled `PSPACE` line-language witness (`exists_time_verifier_of_succinct_lineLanguage`) using
+-- `O(log S)`-space unary wiring (`parWiring_logSpace`) on `fun n => parCircuit n.size` without
+-- requiring `IsLogSpaceUniform encNat`.
+example :
+    ∃ (p : ℕ → ℕ) (check : LineEquation ℕ → FunctionOracleComp Unit Bool)
+      (t : Instance ℕ → ℕ) (Q : ℕ → ℕ),
+      ComputesOracleInTimeOn (encInstance ℕ encNat) encBool t
+        (verifierWithLineCheck (fun n => parCircuit n.size) check) ∧
+      Cslib.PolynomiallyBounded Q ∧
+      (∀ n, (p n).Prime ∧ minModulus (parCircuit n.size) ≤ p n) ∧
+      (∀ n xs, t ⟨n, p n, xs, []⟩ ≤ ((encNatList xs).length + 1) * Q (n.size + 1)) ∧
+      (∀ n, ∃ P, acceptProb
+        (verifierWithLineCheck (fun n => parCircuit n.size) check ⟨n, p n, [], []⟩) P = 1) ∧
+      (∀ n P, acceptProb
+        (verifierWithLineCheck (fun n => parCircuit n.size) check ⟨n, p n, [], [1]⟩) P ≤
+          (layerCost (parCircuit n.size) : ℝ≥0∞) / p n + 1 / 100) := by
+  classical
+  let C (n : ℕ) : LayeredCircuit := parCircuit n.size
+  have hd : ComputableInPolyTime (fun n => (C n).depth) encNat encUnary :=
+    ComputableInPolyTime.binary_size.unary_add' (.const 1)
+  have hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
+      (encProd encNat encUnary) encUnary :=
+    ComputableInPolyTime.const 1
+  have hline : {q : LineEquation ℕ | q.Correct C} ∈ PSPACE (encLineEquation ℕ encNat) :=
+    lineEquation_mem_PSPACE_of_unaryWiring (ComputableInPolyTime.unary_to_binary.comp hd)
+      (ComputableInPolyTime.const 1) parWiring_logSpace
+      (fun n g i hi a b c => parWiring_eq n.size g i hi a b c)
+  have hlc (n : ℕ) : layerCost (C n) = 5 * n.size + 7 := by
+    simp only [layerCost, C, parCircuit, mul_one, List.map_const', List.length_range,
+      List.sum_replicate, smul_eq_mul]
+    omega
+  let b (n : ℕ) : ℕ := minModulus (C n) + 2
+  have hex (n : ℕ) := Nat.exists_prime_lt_and_le_two_mul (b n) (by dsimp only [b]; omega)
+  let p (n : ℕ) : ℕ := Classical.choose (hex n)
+  have hpPrime (n : ℕ) : (p n).Prime := (Classical.choose_spec (hex n)).1
+  have hpMin (n : ℕ) : minModulus (C n) ≤ p n := by
+    have hlt := (Classical.choose_spec (hex n)).2.1
+    dsimp only [b, p] at hlt ⊢
+    omega
+  have hpLe (n : ℕ) : p n ≤ 2 * b n := (Classical.choose_spec (hex n)).2.2
+  let inputs (j : ℕ × List ℕ) : Instance ℕ := ⟨j.1, p j.1, j.2, []⟩
+  let size (j : ℕ × List ℕ) : ℕ := 2 ^ (j.1.size + 1)
+  have hlog (j : ℕ × List ℕ) : (size j).log2 = j.1.size + 1 := Nat.log2_two_pow
+  have hctrl : PolyBounded (fun j => (size j).log2)
+      (fun j => (inputs j).controlLength encNat) := by
+    refine ⟨fun x => 100 * (x + 1), by fun_prop, fun j => ?_⟩
+    dsimp only
+    rw [hlog]
+    have hpLen : (encNat (p j.1)).length ≤ p j.1 := by
+      rw [length_encNat_eq_size]
+      exact Nat.size_le_self _
+    have hnLen : (encNat j.1).length = j.1.size := length_encNat_eq_size j.1
+    have hpm : p j.1 ≤ 2 * (3 * (5 * j.1.size + 7) + 2) := by
+      have := hlc j.1
+      have hle := hpLe j.1
+      dsimp only [b, minModulus] at hle
+      omega
+    dsimp only [Instance.controlLength, inputs]
+    rw [hnLen, encNatList, encList_nil, List.length_nil]
+    omega
+  obtain ⟨check, t, Q, hm, hQ, htime, hc, hs⟩ := exists_time_verifier_of_succinct_lineLanguage
+    hd hw hline inputs size hctrl
+  refine ⟨p, check, t, Q, hm, hQ, fun n => ⟨hpPrime n, hpMin n⟩,
+    fun n xs => by simpa only [inputs, hlog] using htime (n, xs), fun n => ?_, fun n P => ?_⟩
+  · refine hc ⟨n, p n, [], []⟩ (hpPrime n) (hpMin n) ?_
+    rw [Instance.CorrectOutputFor]
+    funext a
+    have hzero : tableFn (p n) ((C n).width 0) [] = fun _ => 0 := by funext _; simp [tableFn]
+    rw [hzero, LayeredCircuit.output, parCircuit_value_zero_eq]
+    simp [tableFn]
+  · refine hs ⟨n, p n, [], [1]⟩ (hpPrime n) ?_ P
+    intro hcorr
+    have hEval := congrFun hcorr (fun _ => false)
+    have hzero : tableFn (p n) ((C n).width 0) [] = fun _ => 0 := by funext _; simp [tableFn]
+    rw [hzero, LayeredCircuit.output, parCircuit_value_zero_eq] at hEval
+    have : Fact (p n).Prime := ⟨hpPrime n⟩
+    simp [tableFn, List.ofFn_const] at hEval
 
 example :
     expZeroInst ∈

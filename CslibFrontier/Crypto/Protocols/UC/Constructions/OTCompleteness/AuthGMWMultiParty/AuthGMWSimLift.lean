@@ -454,7 +454,7 @@ private example :
     let C : Finset (Fin 2) := {1}
     let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
     let s := initState 2 0 1 C
-    let sF : AuthGMWState 2 := { cap := 1 }
+    let sF : AuthGMWState 2 := { cap := 1, canAbort := true }
     let ω : Coins 2 0 1 := fun _ => false
     let e : Fin (pairCount 2) := ⟨0, by decide⟩
     let hs := s.hm e

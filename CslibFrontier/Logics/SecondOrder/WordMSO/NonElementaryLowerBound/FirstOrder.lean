@@ -157,31 +157,20 @@ private theorem startsBarMarksBit_succ (r : ℕ) {m : ℕ} (x : Fin m) :
 
 private theorem isFO_endsWithBarMarks :
     ∀ (r : ℕ) {m : ℕ} (x : Fin m), (endsWithBarMarks r x).IsFO
-  | 0, _, x => by
-    change (Formula.letter CounterSym.bar x).IsFO
-    simp
-  | r + 1, _, _ => by
-    rw [endsWithBarMarks_succ]
-    simp [isFO_endsWithBarMarks r]
+  | 0, _, x => Formula.isFO_letter CounterSym.bar x
+  | r + 1, _, _ => by simp [endsWithBarMarks_succ, isFO_endsWithBarMarks r]
 
 private theorem isFO_startsBarMarksBit :
     ∀ (r : ℕ) {m : ℕ} (x : Fin m), (startsBarMarksBit r x).IsFO
-  | 0, _, _ => by
-    change (Formula.or _ _).IsFO
-    simp
-  | r + 1, _, _ => by
-    rw [startsBarMarksBit_succ]
-    simp [isFO_startsBarMarksBit r]
+  | 0, _, _ => by simp [startsBarMarksBit]
+  | r + 1, _, _ => by simp [startsBarMarksBit_succ, isFO_startsBarMarksBit r]
 
 private theorem isFO_eqFO :
     ∀ (k : ℕ) {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m), (eqFO k lo₁ hi₁ lo₂ hi₂).IsFO
-  | 0, _, _, _, _, _ => by
-    rw [eqFO_zero]
-    simp [hasBitOne]
+  | 0, _, _, _, _, _ => by simp [eqFO_zero, hasBitOne]
   | h + 1, _, _, _, _, _ => by
-    rw [eqFO_succ]
-    simp [isChildSpan, isHeaderBit, isHeaderBar, isFO_endsWithBarMarks, isFO_startsBarMarksBit,
-      isFO_eqFO h]
+    simp [eqFO_succ, isChildSpan, isHeaderBit, isHeaderBar, isFO_endsWithBarMarks,
+      isFO_startsBarMarksBit, isFO_eqFO h]
 
 /-- `foCounterSentence k` lies in the first-order fragment `FO[<]`. -/
 theorem isFO_foCounterSentence (k : ℕ) : (foCounterSentence k).IsFO := by
@@ -191,34 +180,30 @@ private theorem size_endsWithBarMarks :
     ∀ (r : ℕ) {m : ℕ} (x : Fin m), (endsWithBarMarks r x).size = 1 + 32 * r
   | 0, _, _ => rfl
   | r + 1, _, _ => by
-    rw [endsWithBarMarks_succ]
-    simp only [Formula.and, Formula.not, Formula.all, Formula.succ, Formula.size,
-      size_endsWithBarMarks r]
+    simp only [endsWithBarMarks_succ, Formula.and, Formula.not, Formula.all, Formula.succ,
+      Formula.size, size_endsWithBarMarks r]
     omega
 
 private theorem size_startsBarMarksBit :
     ∀ (r : ℕ) {m : ℕ} (x : Fin m), (startsBarMarksBit r x).size = 5 + 32 * r
   | 0, _, _ => rfl
   | r + 1, _, _ => by
-    rw [startsBarMarksBit_succ]
-    simp only [Formula.and, Formula.not, Formula.all, Formula.succ, Formula.size,
-      size_startsBarMarksBit r]
+    simp only [startsBarMarksBit_succ, Formula.and, Formula.not, Formula.all, Formula.succ,
+      Formula.size, size_startsBarMarksBit r]
     omega
 
 private theorem size_eqFO_le :
     ∀ (k : ℕ) {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m), (eqFO k lo₁ hi₁ lo₂ hi₂).size ≤ 350 * (k + 1) ^ 2
-  | 0, _, _, _, _, _ => by
-    rw [eqFO_zero]
-    simp only [hasBitOne, Formula.and, Formula.not, Formula.size]
-    decide
+  | 0, _, _, _, _, _ => by simp [eqFO_zero, hasBitOne, Formula.and, Formula.not, Formula.size]
   | h + 1, m, _, _, _, _ => by
     have ih := size_eqFO_le h (m := m + 4) (Fin.last m).castSucc.castSucc.castSucc
       (Fin.last (m + 1)).castSucc.castSucc (Fin.last (m + 2)).castSucc (Fin.last (m + 3))
+    have hsq : (h + 1 + 1) ^ 2 = (h + 1) ^ 2 + 2 * h + 3 := by ring
     rw [eqFO_succ]
     simp only [isChildSpan, isHeaderBit, isHeaderBar, Formula.and, Formula.or, Formula.not,
       Formula.all, Formula.eq, Formula.succ, Formula.size, size_endsWithBarMarks,
       size_startsBarMarksBit]
-    nlinarith
+    omega
 
 /-- The `FO[<]` sentence `foCounterSentence k` has quadratic AST size `O(k²)`. -/
 theorem foCounterSentence_size_le (k : ℕ) :
@@ -251,9 +236,7 @@ private theorem extract_eq_middle {α : Type*} {w l m r : List α} {a b : ℕ}
     (hw : w = l ++ m ++ r) (ha : a = l.length) (hb : b = l.length + m.length) :
     w.extract a b = m := by
   subst hw ha hb
-  have h := List.extract_append_left l (m ++ r) 0 m.length
-  rw [Nat.add_zero, ← List.append_assoc] at h
-  rw [h, List.extract_eq_take_drop, List.drop_zero, Nat.sub_zero, List.take_left' rfl]
+  simp [List.extract_eq_take_drop]
 
 private theorem extract_sub_middle {α : Type*} {w l m r : List α} {a b c d : ℕ}
     (h : w.extract a b = l ++ m ++ r)
@@ -288,7 +271,7 @@ private theorem encWord_length_pos :
     ∀ (k : ℕ) (x : Fin (Nat.twoTower (k + 1))), 0 < (encWord k x).length
   | 0, _ => by simp [encWord]
   | k + 1, x => by
-    obtain ⟨xs₁, xs₂, hfr⟩ := List.append_of_mem
+    obtain ⟨_, _, hfr⟩ := List.append_of_mem
       (List.mem_finRange (⟨0, Nat.twoTower_pos (k + 1)⟩ : Fin _))
     rw [encWord_split_at_mem hfr x]
     grind
@@ -299,16 +282,12 @@ private theorem realize_append_step {w pref : List CounterSym} {x : Fin w.length
     {c : CounterSym} :
     (w[x] = c ∧ ∃ y : Fin w.length, (x : ℕ) = (y : ℕ) + 1 ∧
       ∃ s : ℕ, s + r = y ∧ w.extract s ((y : ℕ) + 1) = pref) ↔
-    ∃ s : ℕ, s + (r + 1) = x ∧ w.extract s ((x : ℕ) + 1) = pref ++ [c] := by
-  constructor
-  · rintro ⟨hx, y, hy, s, hs, hex⟩
-    refine ⟨s, by omega, ?_⟩
-    rw [extract_append_singleton_iff (by omega) x.isLt]
-    exact ⟨by simpa only [← hy] using hex, hx⟩
-  · rintro ⟨s, hs, hex⟩
-    rw [extract_append_singleton_iff (by omega) x.isLt] at hex
-    exact ⟨hex.2, ⟨s + r, by omega⟩, by grind, s, rfl,
-      by simpa only [← hs, Nat.add_assoc] using hex.1⟩
+    ∃ s : ℕ, s + (r + 1) = x ∧ w.extract s ((x : ℕ) + 1) = pref ++ [c] :=
+  ⟨fun ⟨hx, _, hy, s, hs, hex⟩ => ⟨s, by omega, (extract_append_singleton_iff (by omega) x.isLt).2
+      ⟨by simpa only [← hy] using hex, hx⟩⟩,
+   fun ⟨s, hs, hex⟩ =>
+    let ⟨h1, h2⟩ := (extract_append_singleton_iff (by omega) x.isLt).1 hex
+    ⟨h2, ⟨s + r, by omega⟩, by grind, s, rfl, by simpa only [← hs, Nat.add_assoc] using h1⟩⟩
 
 private theorem realize_cons_step {w : List CounterSym} {x : Fin w.length} {r : ℕ}
     {c : CounterSym} {tail : Bool → List CounterSym} :
@@ -316,30 +295,27 @@ private theorem realize_cons_step {w : List CounterSym} {x : Fin w.length} {r : 
       ∃ (e : Fin w.length) (b : Bool), (y : ℕ) + r = e ∧
         w.extract y ((e : ℕ) + 1) = tail b) ↔
     ∃ (e : Fin w.length) (b : Bool), (x : ℕ) + (r + 1) = e ∧
-      w.extract x ((e : ℕ) + 1) = c :: tail b := by
-  constructor
-  · rintro ⟨hx, y, hy, e, b, he, hex⟩
-    refine ⟨e, b, by omega, ?_⟩
-    rw [extract_cons_iff (by omega) e.isLt]
-    exact ⟨hx, by simpa only [hy] using hex⟩
-  · rintro ⟨e, b, he, hex⟩
-    rw [extract_cons_iff (by omega) e.isLt] at hex
-    exact ⟨hex.1, ⟨(x : ℕ) + 1, by omega⟩, rfl, e, b, by grind, hex.2⟩
+      w.extract x ((e : ℕ) + 1) = c :: tail b :=
+  ⟨fun ⟨hx, _, hy, e, b, he, hex⟩ => ⟨e, b, by omega, (extract_cons_iff (by omega) e.isLt).2
+      ⟨hx, by simpa only [hy] using hex⟩⟩,
+   fun ⟨e, b, he, hex⟩ =>
+    let ⟨h1, h2⟩ := (extract_cons_iff (by omega) e.isLt).1 hex
+    ⟨h1, ⟨(x : ℕ) + 1, by omega⟩, rfl, e, b, by grind, h2⟩⟩
 
 private theorem realize_endsWithBarMarks (w : List CounterSym) :
     ∀ (r : ℕ) {m : ℕ} (x : Fin m) (xs : Fin m → Fin w.length) (V : Fin 0 → Set (Fin w.length)),
       (endsWithBarMarks r x).Realize (fun i : Fin w.length => w[i]) xs V ↔
         ∃ s : ℕ, s + r = (xs x : ℕ) ∧ w.extract s ((xs x : ℕ) + 1) = delim r
   | 0, _, x, xs, _ => by
-    change w[xs x] = .bar ↔ _
-    simp only [Nat.add_zero, exists_eq_left, delim, List.replicate_zero, List.append_nil,
+    change (Formula.letter CounterSym.bar x).Realize _ _ _ ↔ _
+    simp only [Formula.realize_letter, Fin.getElem_fin, Nat.add_zero, exists_eq_left, delim,
+      List.replicate_zero, List.append_nil,
       List.extract_eq_singleton (List.getElem?_eq_getElem (xs x).isLt), List.singleton_inj]
-    exact Iff.rfl
   | r + 1, _, x, xs, V => by
-    rw [endsWithBarMarks_succ]
-    simp only [Formula.realize_and, Formula.realize_letter, Formula.realize_ex,
-      Formula.realize_succ, Fin.snoc_last, Fin.snoc_castSucc, realize_endsWithBarMarks w r,
-      realize_append_step, delim, List.replicate_succ', List.append_assoc]
+    simp only [endsWithBarMarks_succ, Formula.realize_and, Formula.realize_letter,
+      Formula.realize_ex, Formula.realize_succ, Fin.snoc_last, Fin.snoc_castSucc,
+      realize_endsWithBarMarks w r, realize_append_step, delim, List.replicate_succ',
+      List.append_assoc]
 
 private theorem realize_isHeaderBit (w : List CounterSym) (r : ℕ) {m : ℕ} (x : Fin m)
     (xs : Fin m → Fin w.length) (V : Fin 0 → Set (Fin w.length)) :
@@ -357,18 +333,17 @@ private theorem realize_startsBarMarksBit (w : List CounterSym) :
         ∃ (e : Fin w.length) (b : Bool), (xs x : ℕ) + r = (e : ℕ) ∧
           w.extract (xs x) ((e : ℕ) + 1) = List.replicate r .mark ++ [bitSym b]
   | 0, _, x, xs, _ => by
-    change (Formula.or _ _).Realize _ _ _ ↔ _
-    simp only [Formula.realize_or, Formula.realize_letter, isBit_iff, Nat.add_zero,
-      List.replicate_zero, List.nil_append, ← Fin.ext_iff]
+    change (Formula.or (Formula.letter CounterSym.bit0 x)
+      (Formula.letter CounterSym.bit1 x)).Realize _ _ _ ↔ _
+    simp only [Formula.realize_or, Formula.realize_letter, Fin.getElem_fin, isBit_iff,
+      Nat.add_zero, List.replicate_zero, List.nil_append, ← Fin.ext_iff]
     rw [exists_comm]
     simp only [exists_eq_left',
       List.extract_eq_singleton (List.getElem?_eq_getElem (xs x).isLt), List.singleton_inj]
-    rfl
   | r + 1, _, x, xs, V => by
-    rw [startsBarMarksBit_succ]
-    simp only [Formula.realize_and, Formula.realize_letter, Formula.realize_ex,
-      Formula.realize_succ, Fin.snoc_last, Fin.snoc_castSucc, realize_startsBarMarksBit w r,
-      realize_cons_step, List.replicate_succ, List.cons_append]
+    simp only [startsBarMarksBit_succ, Formula.realize_and, Formula.realize_letter,
+      Formula.realize_ex, Formula.realize_succ, Fin.snoc_last, Fin.snoc_castSucc,
+      realize_startsBarMarksBit w r, realize_cons_step, List.replicate_succ, List.cons_append]
 
 private theorem realize_isHeaderBar (w : List CounterSym) (r : ℕ) {m : ℕ} (x : Fin m)
     (xs : Fin m → Fin w.length) (V : Fin 0 → Set (Fin w.length)) :
@@ -407,27 +382,23 @@ private theorem extract_after_encWord_boundary {h : ℕ} {w : List CounterSym}
   let q₀ : Fin w.length := ⟨a + (encWord h i).length, lt_of_le_of_lt hq₀_le hi.isLt⟩
   have hex_enc : w.extract a q₀ = encWord h i :=
     extract_sub_middle (l := []) hrem (by grind) (by grind)
-  cases xs₂ with
-  | nil =>
-    simp only [encChunks, List.flatMap_nil, List.length_nil, add_zero] at htot
-    have hqhi : q₀ = hi := Fin.ext (by grind)
+  rcases xs₂ with _ | ⟨j, xs₂'⟩
+  · have hqhi : q₀ = hi := Fin.ext <| by
+      simp [encChunks] at htot
+      grind
     exact ⟨q₀, rfl, hq₀_le, hex_enc, hqhi ▸ hhi, .inl ⟨rfl, hqhi⟩⟩
-  | cons j xs₂' =>
-    have hchunk : w.extract q₀ hi =
+  · have hchunk : w.extract q₀ hi =
         header (h + 1) (u.val.testBit j.val) ++ (encWord h j ++ encChunks h u xs₂') := by
       have h1 := List.extract_append_extract w (a := a) (b := q₀) (c := hi) (by grind) hq₀_le
       rw [← h1, hex_enc] at hrem
       simpa only [encChunks, List.flatMap_cons, List.append_assoc] using
         List.append_cancel_left hrem
     have hlt : (q₀ : ℕ) + (h + 2) < hi := by
-      have hc := length_of_extract_eq hchunk hi.isLt.le
+      have := length_of_extract_eq hchunk hi.isLt.le
       grind
-    have hbar : w[q₀] = .bar := ((extract_cons_iff (by omega) hi.isLt.le).1 (by
+    exact ⟨q₀, rfl, hq₀_le, hex_enc, .inr ((extract_cons_iff (by omega) hi.isLt.le).1 (by
       simpa only [header, delim, List.append_assoc, List.cons_append, List.nil_append] using
-        hchunk)).1
-    have hex_hb : w.extract q₀ ((q₀ : ℕ) + (h + 2) + 1) = header (h + 1) (u.val.testBit j.val) :=
-      extract_sub_middle (l := []) hchunk (by grind) (by grind)
-    exact ⟨q₀, rfl, hq₀_le, hex_enc, .inr hbar, .inr ⟨j, hlt, hex_hb⟩⟩
+        hchunk)).1, .inr ⟨j, hlt, extract_sub_middle (l := []) hchunk (by grind) (by grind)⟩⟩
 
 private theorem no_headerBar_in_encWord {h : ℕ} {w : List CounterSym}
     {i : Fin (Nat.twoTower (h + 1))} {a b z e : ℕ} {b' : Bool}
@@ -438,24 +409,18 @@ private theorem no_headerBar_in_encWord {h : ℕ} {w : List CounterSym}
   simp only [List.extract_eq_take_drop, List.length_take, List.length_drop, length_header] at hlen
   have he_lt_b : z + (h + 2) < b := by
     by_contra hge
-    by_cases hbeq : b = z + (h + 2)
-    · have hg := congrArg (·[h + 2]?) hex_z
-      rw [List.getElem?_extract w (by omega), ← hbeq,
-        List.getElem?_eq_getElem hb_lt, header, List.getElem?_append_right (by grind),
-        length_delim, Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hg
-      rcases hb_sym with hh | hh <;> simp [hh, Ne.symm] at hg
-    · have hg := congrArg (·[b - z]?) hex_z
-      rw [List.getElem?_extract w (by omega), Nat.add_sub_cancel' hzb.le,
-        List.getElem?_eq_getElem hb_lt, header, List.getElem?_append_left (by grind),
-        getElem?_delim_mark (by omega) (by omega), Option.some.injEq] at hg
-      rcases hb_sym with hh | hh <;> simp [hh] at hg
+    have hg := congrArg (·[b - z]?) hex_z
+    rw [List.getElem?_extract w (by omega), Nat.add_sub_cancel' hzb.le,
+      List.getElem?_eq_getElem hb_lt] at hg
+    rcases hb_sym with hh | hh
+    · exact hash_notMem_header _ _ (hh ▸ List.mem_of_getElem? hg.symm)
+    · exact getElem?_header_ne_bar (by omega) (hh ▸ hg.symm)
   have hbar_rep : w.extract z (z + (h + 2)) = delim (h + 1) :=
     extract_sub_middle (l := []) (m := delim (h + 1)) (r := [bitSym b']) hex_z (by grind) (by grind)
-  have hsplit : w.extract a b = w.extract a z ++ delim (h + 1) ++ w.extract (z + (h + 2)) b := by
-    rw [← hbar_rep, List.append_assoc,
+  exact (noDelim_encWord le_rfl i).2 ⟨w.extract a z, w.extract (z + (h + 2)) b, by
+    rw [← hex, ← hbar_rep, List.append_assoc,
       List.extract_append_extract w (by omega) (by omega),
-      List.extract_append_extract w haz hzb.le]
-  exact (noDelim_encWord le_rfl i).2 ⟨w.extract a z, w.extract (z + (h + 2)) b, hex ▸ hsplit.symm⟩
+      List.extract_append_extract w haz hzb.le]⟩
 
 private theorem isChildSpan_sound {h : ℕ} {w : List CounterSym} {u : Fin (Nat.twoTower (h + 2))}
     {m : ℕ} {lo hi p q : Fin m} {xs : Fin m → Fin w.length} {V : Fin 0 → Set (Fin w.length)}
@@ -473,37 +438,28 @@ private theorem isChildSpan_sound {h : ℕ} {w : List CounterSym} {u : Fin (Nat.
   rcases hspan with ⟨hlop, hpq, hqhi, ⟨s, b, hsp, hex_p⟩, hqend, hno⟩
   have hsl : (xs lo : ℕ) + 1 ≤ s := by
     by_contra hlt
-    have hmem : w[xs lo] = .bar ∨ w[xs lo] = .mark :=
-      mem_delim_of_lt_header hsp hex_p (by omega) hlop (xs lo).isLt
-    rcases hlo with hh | ⟨c, hh⟩ <;> rcases hmem with hm | hm <;> simp [hh, Ne.symm] at hm
+    have hmem := mem_delim_of_lt_header hsp hex_p (by omega) hlop (xs lo).isLt
+    rcases hlo with hh | ⟨_ | _, hh⟩ <;> rcases hmem with hm | hm <;> cases hh.symm.trans hm
   have hbit_p : w[xs p] = bitSym b :=
     ((extract_append_singleton_iff (by omega) (xs p).isLt).1 hex_p).2
-  have hsplit' : w.extract ((xs lo : ℕ) + 1) s ++ delim (h + 1) ++
-      ([bitSym b] ++ w.extract ((xs p : ℕ) + 1) (xs hi)) =
-      encChunks h u (List.finRange _) := by
+  obtain ⟨_, i, _, _, _, hrem⟩ := encChunks_split h u (List.finRange _) (by
     have h1 : encChunks h u (List.finRange _) =
         w.extract ((xs lo : ℕ) + 1) s ++ header (h + 1) b ++
           w.extract ((xs p : ℕ) + 1) (xs hi) := by
       rw [← encWord_succ, ← hex, ← hex_p, List.append_assoc,
         List.extract_append_extract w (by omega) (by omega),
         List.extract_append_extract w hsl (by omega)]
-    simpa only [header, List.append_assoc] using h1.symm
-  obtain ⟨_, i, xs₂, _, _, hrem⟩ := encChunks_split h u (List.finRange _) hsplit'
+    simpa only [header, List.append_assoc] using h1.symm)
   obtain ⟨hbit_eq, hrem_eq⟩ := List.cons.inj (by simpa only [List.cons_append, List.nil_append]
     using hrem)
   obtain ⟨q₀, hq₀_val, _, hex_pq₀, hwq₀, hbd⟩ := extract_after_encWord_boundary hhi hrem_eq
   have hq_eq : xs q = q₀ := Fin.ext <| le_antisymm
-    (by
-      by_contra hgt
-      rcases hbd with ⟨_, rfl⟩ | ⟨j, hlt_j, hex_hb⟩
-      · omega
-      · exact hno q₀ ⟨by grind, by omega⟩
-          ⟨⟨(q₀ : ℕ) + (h + 2), lt_trans hlt_j (xs hi).isLt⟩, u.val.testBit j.val, rfl, hex_hb⟩)
-    (by
-      by_contra hlt
-      rcases hqend with hq_hi | ⟨_, ⟨_, _, _, hex_q⟩⟩
-      · exact absurd (congrArg Fin.val hq_hi) (by omega)
-      · exact no_headerBar_in_encWord q₀.isLt hwq₀ hex_pq₀ (by omega) (by omega) hex_q)
+    (by_contra fun hgt => hbd.elim (fun ⟨_, h⟩ => by omega) fun ⟨j, hlt_j, hex_hb⟩ =>
+      hno q₀ ⟨by grind, by omega⟩
+        ⟨⟨(q₀ : ℕ) + (h + 2), lt_trans hlt_j (xs hi).isLt⟩, u.val.testBit j.val, rfl, hex_hb⟩)
+    (by_contra fun hlt => hqend.elim (fun hq_hi => absurd (congrArg Fin.val hq_hi) (by omega))
+      fun ⟨_, _, _, _, hex_q⟩ =>
+        no_headerBar_in_encWord q₀.isLt hwq₀ hex_pq₀ (by omega) (by omega) hex_q)
   exact ⟨i, hbit_p.trans hbit_eq, hq_eq ▸ hwq₀, hq_eq ▸ hex_pq₀⟩
 
 private theorem isChildSpan_complete {h : ℕ} {w : List CounterSym} {u : Fin (Nat.twoTower (h + 2))}
@@ -523,32 +479,37 @@ private theorem isChildSpan_complete {h : ℕ} {w : List CounterSym} {u : Fin (N
         (encWord h i ++ encChunks h u xs₂) := by
     rw [hex, encWord_split_at_mem hfr u, List.append_assoc]
   have htot := length_of_extract_eq hex' (xs hi).isLt.le
+  simp only [List.length_append, length_header] at htot
+  have hpos := encWord_length_pos h i
+  have hlen_hdr := length_header (h + 1) (u.val.testBit i.val)
+  have hlen_app :
+      (encChunks h u xs₁ ++ header (h + 1) (u.val.testBit i.val)).length =
+        (encChunks h u xs₁).length + (header (h + 1) (u.val.testBit i.val)).length :=
+    List.length_append
+  have hlen_rem : (encWord h i ++ encChunks h u xs₂).length =
+      (encWord h i).length + (encChunks h u xs₂).length := List.length_append
   let s : ℕ := (xs lo : ℕ) + 1 + (encChunks h u xs₁).length
   let p_nat : ℕ := s + (h + 2)
-  have hp_lt_hi : p_nat < xs hi := by grind
+  have hp_lt_hi : p_nat < xs hi := by omega
   let p : Fin w.length := ⟨p_nat, lt_trans hp_lt_hi (xs hi).isLt⟩
+  have hp_val : (p : ℕ) = p_nat := rfl
   have hex_hdr : w.extract s (p_nat + 1) = header (h + 1) (u.val.testBit i.val) :=
-    extract_sub_middle hex' (by grind) (by grind)
-  have hrem_eq : w.extract (p_nat + 1) (xs hi) = encWord h i ++ encChunks h u xs₂ :=
-    extract_sub_middle (l := encChunks h u xs₁ ++ header (h + 1) (u.val.testBit i.val))
-      (m := encWord h i ++ encChunks h u xs₂) (r := []) (by simpa using hex')
-      (by grind) (by grind)
-  obtain ⟨q, hq_val, hq_le_hi, hex_enc, hwq, hbd⟩ := extract_after_encWord_boundary hhi hrem_eq
-  have hwp : w[p] = bitSym (u.val.testBit i.val) :=
-    ((extract_append_singleton_iff (by grind) p.isLt).1 hex_hdr).2
-  refine ⟨p, q, ?_, hwp, hwq, hex_enc⟩
-  intro m' lo' hi' p' q' xs' hlo' hhi' hp' hq'
+    extract_sub_middle hex' rfl (by omega)
+  obtain ⟨q, hq_val, hq_le_hi, hex_enc, hwq, hbd⟩ := extract_after_encWord_boundary hhi
+    (extract_sub_middle (l := encChunks h u xs₁ ++ header (h + 1) (u.val.testBit i.val))
+      (m := encWord h i ++ encChunks h u xs₂) (r := []) (c := p_nat + 1) (by simpa using hex')
+      (by omega) (by omega))
+  refine ⟨p, q, fun lo' hi' p' q' xs' hlo' hhi' hp' hq' => ?_,
+    ((extract_append_singleton_iff (by omega) p.isLt).1 hex_hdr).2, hwq, hex_enc⟩
   simp only [isChildSpan, Formula.realize_and, Formula.realize_lt, Formula.realize_not,
     Formula.realize_or, Formula.realize_eq, Formula.realize_all, Formula.realize_imp,
     Fin.snoc_last, Fin.snoc_castSucc, Fin.lt_def, realize_isHeaderBit, realize_isHeaderBar,
     hlo', hhi', hp', hq']
-  refine ⟨by grind, by grind, not_lt.2 hq_le_hi, ⟨s, u.val.testBit i.val, rfl, hex_hdr⟩, ?_, ?_⟩
-  · rcases hbd with ⟨_, hqi⟩ | ⟨j, hlt_j, hex_hb⟩
-    · exact .inl hqi
-    · exact .inr ⟨by omega,
-        ⟨⟨(q : ℕ) + (h + 2), lt_trans hlt_j (xs hi).isLt⟩, u.val.testBit j.val, rfl, hex_hb⟩⟩
-  · intro z ⟨hpz, hzq⟩ ⟨_, _, _, hex_z⟩
-    exact no_headerBar_in_encWord q.isLt hwq hex_enc (by grind) hzq hex_z
+  exact ⟨by omega, by omega, not_lt.2 hq_le_hi, ⟨s, u.val.testBit i.val, hp_val.symm, hex_hdr⟩,
+    hbd.imp And.right fun ⟨j, hlt_j, hex_hb⟩ => ⟨by omega,
+      ⟨⟨(q : ℕ) + (h + 2), lt_trans hlt_j (xs hi).isLt⟩, u.val.testBit j.val, rfl, hex_hb⟩⟩,
+    fun z ⟨_, hzq⟩ ⟨_, _, _, hex_z⟩ =>
+      no_headerBar_in_encWord q.isLt hwq hex_enc (by omega) hzq hex_z⟩
 
 /-! ### Exact `eqFO` and `foCounterSentence` semantics and state bounds -/
 
@@ -560,10 +521,10 @@ private theorem exists_bit1_in_encWord_zero {w : List CounterSym} {u : Fin (Nat.
     rw [hex, encWord, List.mem_singleton]
     cases u.val.testBit 0 <;> decide
   rw [← hmem, List.mem_extract_iff_getElem?]
-  refine ⟨fun ⟨k, h1, h2, h3⟩ => ⟨k, by omega, h2, by
-      simpa [List.getElem?_eq_getElem k.isLt] using h3⟩,
-    fun ⟨i, h1, h2, h3⟩ => ⟨⟨i, lt_trans h2 hi.isLt⟩, Nat.lt_of_succ_le h1, h2, ?_⟩⟩
-  simpa [List.getElem?_eq_getElem (lt_trans h2 hi.isLt)] using h3
+  exact ⟨fun ⟨k, h1, h2, h3⟩ =>
+      ⟨k, by omega, h2, by simpa [List.getElem?_eq_getElem k.isLt] using h3⟩,
+    fun ⟨i, h1, h2, h3⟩ => ⟨⟨i, lt_trans h2 hi.isLt⟩, Nat.lt_of_succ_le h1, h2,
+      by simpa [List.getElem?_eq_getElem (lt_trans h2 hi.isLt)] using h3⟩⟩
 
 private theorem realize_eqFO :
     ∀ (k : ℕ) {w : List CounterSym} (u v : Fin (Nat.twoTower (k + 1)))
@@ -611,9 +572,8 @@ private theorem realize_eqFO :
         (by simpa [xs'] using hlo₁) (by simpa [xs'] using hhi₁) (by simpa [xs'] using hex₁) hsp₁
       obtain ⟨j, hwp₂, hwq₂, hexp₂⟩ := isChildSpan_sound
         (by simpa [xs'] using hlo₂) (by simpa [xs'] using hhi₂) (by simpa [xs'] using hex₂) hsp₂
-      have hij : i = j := (realize_eqFO h i j _ _ _ _ xs' V (.inr ⟨_, hwp₁⟩) hwq₁
+      obtain rfl : i = j := (realize_eqFO h i j _ _ _ _ xs' V (.inr ⟨_, hwp₁⟩) hwq₁
         (.inr ⟨_, hwp₂⟩) hwq₂ hexp₁ hexp₂).1 heq_sub
-      subst hij
       simp only [Fin.snoc_castSucc, Fin.snoc_last] at hwp₁ hwp₂ hdiff
       rw [hwp₁, hwp₂] at hdiff
       rcases hdiff with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> exact absurd (h1.symm.trans h2) (by decide)
@@ -645,32 +605,23 @@ theorem mem_foCounterSentence_iff (k : ℕ) (u v : Fin (Nat.twoTower (k + 1))) :
     Formula.realize_last, Formula.realize_lt, Formula.realize_letter, Formula.realize_all,
     Formula.realize_imp, Formula.realize_or, Formula.realize_eq, Fin.snoc_last, Fin.snoc_castSucc,
     Fin.lt_def]
-  constructor
-  · rintro ⟨p₀, p₁, p₂, hp₀, hp₂, -, -, hwp₀, hwp₁, hwp₂, hall, heq⟩
-    have h0 : p₀ = q₀ := Fin.ext hp₀
-    have h2 : p₂ = q₂ := Fin.ext (by grind)
-    have h1 : p₁ = q₁ := by
-      rcases hall q₁ hwq₁ with hm | hm | hm
-      · exact absurd (congrArg Fin.val hm) (by grind)
-      · exact hm.symm
-      · exact absurd (congrArg Fin.val hm) (by grind)
-    subst h0 h1 h2
+  refine ⟨fun ⟨p₀, p₁, p₂, hp₀, hp₂, _, _, hwp₀, hwp₁, hwp₂, hall, heq⟩ => ?_, fun h => ?_⟩
+  · obtain rfl : p₀ = q₀ := Fin.ext hp₀
+    obtain rfl : p₂ = q₂ := Fin.ext (by grind)
+    obtain rfl : p₁ = q₁ := (hall q₁ hwq₁).elim (fun hm => absurd (congrArg Fin.val hm) (by grind))
+      fun h => h.elim Eq.symm fun hm => absurd (congrArg Fin.val hm) (by grind)
     exact (realize_eqFO k u v _ _ _ _ _ Fin.elim0
       (.inl hwp₀) (.inl hwp₁) (.inl hwp₁) (.inl hwp₂) hex₁ hex₂).1 heq
-  · rintro rfl
-    refine ⟨q₀, q₁, q₂, rfl, by grind, by grind, by grind, hwq₀, hwq₁, hwq₂, ?_,
+  · subst h
+    refine ⟨q₀, q₁, q₂, rfl, by grind, by grind, by grind, hwq₀, hwq₁, hwq₂, fun z hzw =>
+      by_contra fun hnot => ?_,
       (realize_eqFO k u u _ _ _ _ _ Fin.elim0
         (.inl hwq₀) (.inl hwq₁) (.inl hwq₁) (.inl hwq₂) hex₁ hex₂).2 rfl⟩
-    intro z hzw
-    by_contra hnot
     have hne : (z : ℕ) ≠ 0 ∧ (z : ℕ) ≠ q₁ ∧ (z : ℕ) ≠ q₂ := by grind [Fin.ext_iff]
-    have hget : w[(z : ℕ)]? = some .hash := by
-      simpa [List.getElem?_eq_getElem z.isLt] using hzw
-    by_cases hzu : (z : ℕ) < q₁
-    · exact hash_notMem_encWord k u
-        (hex₁ ▸ List.mem_extract_iff_getElem?.2 ⟨z, by grind, hzu, hget⟩)
-    · exact hash_notMem_encWord k u
-        (hex₂ ▸ List.mem_extract_iff_getElem?.2 ⟨z, by grind, by grind, hget⟩)
+    have hget : w[(z : ℕ)]? = some .hash := by simpa [List.getElem?_eq_getElem z.isLt] using hzw
+    exact hash_notMem_encWord k u <| if hzu : (z : ℕ) < q₁ then
+      hex₁ ▸ List.mem_extract_iff_getElem?.2 ⟨z, by grind, hzu, hget⟩
+    else hex₂ ▸ List.mem_extract_iff_getElem?.2 ⟨z, by grind, by grind, hget⟩
 
 /-- The language of `foCounterSentence k` is `FO[<]`-definable. -/
 theorem foDefinable_foCounter (k : ℕ) : FODefinable (foCounterSentence k).language :=

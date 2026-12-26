@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Online.Basic
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
+import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Expect
 
 /-!
@@ -44,8 +45,8 @@ Lower bounds use the easy direction of Yao's principle [Yao1977]
 (`RandStrategy.exists_le_mul_expectedCost`): if, under a distribution `ν` on request sequences,
 every deterministic strategy has mean cost at least the **finite** mean of a benchmark `g`,
 then every randomized strategy has a request sequence on which its expected cost is at least `g`.
-The general averaging lemmas of `CslibFrontier.Probability.Minimax` bound some outcome *above*
-by a mean. Here we need a lower bound by a sequence-dependent benchmark.
+The shared Yao averaging lemma fixes a supported strategy. Comparing its mean with the
+benchmark then gives a witness in the support of the sequence distribution.
 
 Adaptive adversaries, which choose each request after seeing the strategy's earlier actions, are
 not modelled.
@@ -172,17 +173,11 @@ theorem exists_le_mul_expectedCost {ι : Type*} (ν : PMF ι) (s₀ : P.State)
     (h : ∀ A : DetStrategy P, ∑' i, ν i * g i ≤ b * ∑' i, ν i * (A.cost s₀ (reqs i) : ℝ≥0∞))
     (μ : RandStrategy P) : ∃ i ∈ ν.support, g i ≤ b * expectedCost μ s₀ (reqs i) := by
   by_contra! hlt
-  -- averaging the hypothesis over `μ` bounds the `ν`-mean of `g` by the mean expected cost
+  obtain ⟨A, -, hA⟩ := Cslib.Probability.PMF.exists_mem_support_tsum_mul_le_tsum_mul μ ν
+    fun A i => (A.cost s₀ (reqs i) : ℝ≥0∞)
   have h1 : ∑' i, ν i * g i ≤ b * ∑' i, ν i * expectedCost μ s₀ (reqs i) :=
-    calc ∑' i, ν i * g i = ∑' A, μ A * ∑' i, ν i * g i := by
-          rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
-      _ ≤ ∑' A, μ A * (b * ∑' i, ν i * (A.cost s₀ (reqs i) : ℝ≥0∞)) :=
-          tsum_le_tsum fun A => by gcongr; exact h A
-      _ = b * ∑' i, ν i * expectedCost μ s₀ (reqs i) := by
-          simp only [expectedCost, ← ENNReal.tsum_mul_left]
-          rw [tsum_comm]
-          exact tsum_congr fun i => tsum_congr fun A => by ring
-  -- while the pointwise failure on the support makes it strictly larger
+    (h A).trans (mul_le_mul_of_nonneg_left hA zero_le)
+  -- Strict failure on the support would give the opposite strict inequality.
   obtain ⟨i₀, hi₀⟩ := ν.support_nonempty
   have hle : ∀ i, ν i * (b * expectedCost μ s₀ (reqs i)) ≤ ν i * g i := fun i => by
     by_cases hi : i ∈ ν.support

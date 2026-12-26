@@ -255,6 +255,32 @@ theorem phase_automorph_scaled_le {m q : ℕ} [NeZero q] (b ℓ η B_ksk : ℕ)
       push_cast
       ring)) hηZ
 
+/-- Exact `η`-scaled phase and `ℓ_∞` noise bound for `rotStep`: returns zero noise at `r = 0`
+(requiring no positivity or modulus-decomposition premise) and delegates to
+`phase_automorph_scaled_le` at `r ≠ 0`. -/
+theorem rotStep_phase_and_noise_le {m q b ℓ η B_ksk : ℕ} (r : ℕ)
+    (hq_pos : r ≠ 0 → 0 < q) (hq : r ≠ 0 → q ≤ 2 ^ (ℓ * b))
+    (s : Negacyclic (ZMod q) (2 ^ m)) (ksk : KeySwitchKey (2 ^ m) q ℓ)
+    (c : Ciphertext (2 ^ m) q) (w : Negacyclic ℤ (2 ^ m)) (hc : c.phase s = castPoly w)
+    (hksk : r ≠ 0 → ∃ e_i : Fin ℓ → Negacyclic ℤ (2 ^ m),
+      IsKSK b s (galoisAutomorph (5 ^ r) (Odd.pow odd_five) s) ksk (fun k => (η : ℤ) • e_i k) ∧
+      ∀ k l, |(e_i k).coeffs l| ≤ B_ksk) :
+    ∃ e : Negacyclic ℤ (2 ^ m),
+      (rotStep b ℓ r ksk c).phase s =
+        castPoly (galoisAutomorph (5 ^ r) (Odd.pow odd_five) w + (η : ℤ) • e) ∧
+      ∀ l, |e.coeffs l| ≤
+        ((if r = 0 then 0 else ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk : ℕ) : ℤ) := by
+  by_cases hr : r = 0
+  · subst hr
+    exact ⟨0, by simp [rotStep, hc, galoisAutomorph_one], fun _ => by simp⟩
+  · have : NeZero q := ⟨(hq_pos hr).ne'⟩
+    obtain ⟨e_i, hi, hei⟩ := hksk hr
+    obtain ⟨e, hp, he⟩ := phase_automorph_scaled_le b ℓ η B_ksk (hq hr) (5 ^ r) (Odd.pow odd_five)
+      s ksk e_i hi hei c
+    refine ⟨-e, ?_, fun l => by simpa [hr] using he l⟩
+    simp only [rotStep_of_ne_zero b ℓ hr, hp, hc, ← mapPoly_galoisAutomorph, smul_neg,
+      ← sub_eq_add_neg, map_sub]
+
 private theorem totalSumsCt_phase_eq_gen {m q : ℕ} (b ℓ η B_ksk k : ℕ)
     (hq_pos : k ≠ 0 → 0 < q) (hq : k ≠ 0 → q ≤ 2 ^ (ℓ * b))
     (s : Negacyclic (ZMod q) (2 ^ m))

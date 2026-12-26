@@ -55,8 +55,8 @@ register_result "finite-maximal-prefix-codes" where
     (`isMaximalPrefixCode_iff_kraft_eq_one`); over an infinite alphabet no \
     finite language is a maximal prefix code. Also records the p. 585 claim (credited there \
     to [109]) that every finite prefix code over a finite alphabet extends to a finite \
-    maximal prefix code (which is also a maximal code). Not covered: (c) for infinite thin \
-    languages."
+    maximal prefix code (which is also a maximal code). (c) for thin languages over a finite \
+    alphabet: entry `thin-maximal-codes`."
 
 register_result "finite-maximal-bifix-codes" where
   title := "A finite language is a maximal bifix code iff it is a bifix code and a maximal code \
@@ -89,9 +89,10 @@ register_result "finite-maximal-bifix-codes" where
     (d1) `IsMaximalBifixCode S`, (d2) `IsBiprefix S ∧ IsMaximalCode S` and (d3) \
     `IsMaximalPrefixCode S ∧ IsMaximalSuffixCode S` are equivalent, with maximality under \
     insertion of a nonempty word as in `maximal-bifix-codes`. (d1) ⇒ (d2) uses Theorem \
-    10.3(j) (a maximal bifix code is a maximal prefix or a maximal suffix code) and the finite \
-    case of Theorem 10.1(c) and its reversal; (d2) ⇒ (d3) is Lemma 10.1. Not covered: (d) \
-    for infinite thin languages."
+    10.3(j) (a maximal bifix code is a maximal prefix or a maximal suffix code), the \
+    completeness of maximal prefix and suffix codes, and the finite case of Theorem 10.1(b); \
+    (d2) ⇒ (d3) is Lemma 10.1. (d) for thin languages over a finite alphabet: entry \
+    `thin-maximal-bifix-codes`."
 
 register_result "finite-maximal-circular-decodable-codes" where
   title := "A finite language is maximal among circular (right decodable) codes iff it is a \
@@ -132,5 +133,5 @@ register_result "finite-maximal-circular-decodable-codes" where
     Lemma 10.1 (`IsMaximalCode.maximal`). The forward directions use Schützenberger's theorem \
     for finite codes: a finite code that is not maximal is not complete, so a nonempty \
     unbordered word `y` that is no factor of a message can be added; this keeps circularity \
-    and turns delay `d` into delay `d + |y|`. Not covered: (e) and (f) for infinite thin \
-    languages."
+    and turns delay `d` into delay `d + |y|`. (e) and (f) for thin languages over a finite \
+    alphabet: entry `thin-maximal-circular-decodable-codes`."

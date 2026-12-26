@@ -156,22 +156,21 @@ register_result "optimal-temporal-decoupling-np-hard" where
     entry."
 
 register_result "optimal-temporal-decoupling-linear-scores" where
-  title := "For linear scores, deciding whether a good enough temporal decoupling exists \
-    reduces to linear programming in polynomial time (after Planken, de Weerdt and \
+  title := "For linear scores, deciding whether a good enough temporal decoupling exists is \
+    in P, by a polynomial-time reduction to linear programming (after Planken, de Weerdt and \
     Witteveen 2010)"
   topic := "combinatorial optimization"
   sources := [
     { paper := PlankenEtAl2010,
-      theorem := "The linear program of Section 7, and Theorem 5 under the hypothesis that the \
-        feasibility of linear programs is in P",
+      theorem := "Theorem 5, through the linear program of Section 7",
       locator := "Section 7, pp. 793-794" }
   ]
   theorems := [
-    Cslib.Complexity.OptimalDecoupling.linearDecoupling_polyTimeReducible_lpFeasibility
+    Cslib.Complexity.OptimalDecoupling.linearDecoupling_mem_P
   ]
   corollaries := [
+    Cslib.Complexity.OptimalDecoupling.linearDecoupling_polyTimeReducible_lpFeasibility,
     Cslib.Complexity.OptimalDecoupling.linearDecoupling_mem_NP_inter_coNP,
-    Cslib.Complexity.OptimalDecoupling.linearDecoupling_mem_P_of_lpFeasibility_mem_P,
     Cslib.Complexity.OptimalDecoupling.linearDecoupling_eq,
     Cslib.Algorithms.TemporalNetworks.IsDecouplingDistance.exists_isDecoupling,
     Cslib.Algorithms.TemporalNetworks.IsDecoupling.exists_isDecouplingDistance
@@ -182,11 +181,15 @@ register_result "optimal-temporal-decoupling-linear-scores" where
     recorded on #22255 \
     (https://github.com/cslib-community/cslib-frontier/pull/22255#issuecomment-8054553586). \
     It compared the statements and definitions with the published paper and followed \
-    the proofs in the new modules, but did not run a full build."
+    the proofs in the new modules, but did not run a full build. When membership in P became \
+    unconditional, Claude (Opus 5.5), 2026-12-26, checked linearDecoupling_mem_P against \
+    Theorem 5 at commit d12534514b, recorded on #22816 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22816#issuecomment-8089394731)."
   scope := "The instances are those of the entry on NP-hardness, with scores of degree at most \
-    one. Theorem 5 of the source says that the problem can be solved in polynomial time. That \
-    linear programs can is not proved here, so membership in P has it as a hypothesis. \
-    Membership in NP and coNP is unconditional and not discussed in the source. As in \
+    one. Theorem 5 of the source says that the problem can be solved in polynomial time, since \
+    linear programs can; here the linear program is decided by Khachiyan's algorithm for \
+    feasibility (LPFeasibility.mem_P, entry korte-vygen-lp-feasibility-in-p), on multitape \
+    Turing machines. Membership in NP and coNP is not discussed in the source. As in \
     Definition 1 of the source, the question is whether a bound can be reached. Its linear \
     program maximizes the score, and how to find the best decoupling is not covered. The \
     reduction is for two agents, as in Definition 1, while Section 7 is for any number. The \

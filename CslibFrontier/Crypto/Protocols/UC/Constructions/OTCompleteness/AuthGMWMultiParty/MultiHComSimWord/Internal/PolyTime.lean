@@ -87,11 +87,6 @@ private enc_structure encSimCtx (n : ℕ) : SimCtx n where
 
 /-! ### Small polynomial-time and oracle-PPT combinators -/
 
-private theorem isPPTOn_unifBool {α : Type} (enc : α ↪ List Bool) :
-    IsPPTOn enc encBool (fun _ => unifBool) :=
-  (isPPTOn_uniform_bool enc).congr fun _ => by
-    rw [ProbComp.eval_uniform, eval_unifBool]
-
 @[local fun_prop]
 private theorem computable_multiHComBack_queryCommit {n : ℕ} {γ : Type} {enc : γ ↪ List Bool}
     {s : γ → Fin n} {slot : γ → ℕ}
@@ -564,7 +559,8 @@ private theorem oppt_sampleChallenge (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
   let port := multiHComIdealNetPort n
   refine port.lowerWith_cond (by realize_ppt) ?_ (port.lowerWith_pure (by realize_ppt))
   refine port.lowerWith_ite (by realize_ppt) (port.lowerWith_pure (by realize_ppt)) ?_
-  exact port.lowerWith_sampleBind (isPPTOn_unifBool _) (port.lowerWith_pure (by realize_ppt))
+  exact (WordInterface.net port).isOraclePPTOn_lowerWith_sampleBool eval_unifBool
+    (port.lowerWith_pure (by realize_ppt))
 
 private theorem oppt_respondCheck (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
@@ -576,7 +572,8 @@ private theorem oppt_respondCheck (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
   refine port.lowerWith_cond (by realize_ppt) ?_ (port.lowerWith_pure (by realize_ppt))
   refine port.lowerWith_ite (by realize_ppt) (port.lowerWith_pure (by realize_ppt)) ?_
   refine port.lowerWith_cond (by realize_ppt) ?_ (port.lowerWith_pure (by realize_ppt))
-  exact port.lowerWith_sampleBind (isPPTOn_unifBool _) (port.lowerWith_pure (by realize_ppt))
+  exact (WordInterface.net port).isOraclePPTOn_lowerWith_sampleBool eval_unifBool
+    (port.lowerWith_pure (by realize_ppt))
 
 private theorem oppt_deliverBranch (n : ℕ) [NeZero n] {α : Type} (ea : α ↪ List Bool)
     {guard : SimCtx n × α → Bool} {sender : SimCtx n × α → Fin n}

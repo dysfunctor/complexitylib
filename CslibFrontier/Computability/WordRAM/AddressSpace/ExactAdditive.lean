@@ -17,7 +17,7 @@ This module lifts exact addition and non-underflowing subtraction from
 `Cslib.WordRAM.RegisterReduce.exactAdditive` to `Cslib.WordRAM.AddressSpace.Op` along any
 `Basis.Simulates` witness, together with their `Op.eval` lemmas. It is shared by
 `CslibFrontier.Computability.WordRAM.AddressSpace.Adapter`,
-`CslibFrontier.Computability.WordRAM.AddressSpace.Concat`, and
+`CslibFrontier.Computability.WordRAM.AddressSpace.Pack`, and
 `CslibFrontier.Computability.WordRAM.AddressSpace.RegisterReduce`.
 
 All declarations are universe-polymorphic in `ι : Type*`. This module is original library

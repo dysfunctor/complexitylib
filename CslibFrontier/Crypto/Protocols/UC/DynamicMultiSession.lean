@@ -218,7 +218,7 @@ instances of `σ` indexed by `SID`. -/
   fun κ C => (dynHybridWrap (ρ κ C)).comp (dynSessionRouter C (σ κ C))
 
 /-- Lift a single-session network program at session `sid` into the composed network interface. -/
-private def liftDynSubNet {SID : Type} {n : ℕ}
+@[expose] def liftDynSubNet {SID : Type} {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ NR α : Type} (sid : SID)
     (program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α) :
     ProbOracleComp
@@ -241,7 +241,7 @@ private def liftDynSubNet {SID : Type} {n : ℕ}
 /-- Lazy parallel machine combining dynamic-SID copies of a single-session simulator `S` on the
 composed network interface, initializing session `sid`'s simulator state on first network query
 `.inr (.sub sid q)`. -/
-def dynHybridSimMachine {SID : Type} [DecidableEq SID] {n : ℕ}
+@[expose] def dynHybridSimMachine {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
     (S : Machine (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂))
       (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁))) :

@@ -830,7 +830,7 @@ private theorem initDfsTabEntry_pack_spec {P : TreeSchedule} {lo : LayoutOffsets
   subst htag_eq hpay_eq
   dsimp only [DfsLookupEntrySpec]
   rw [hv.hvalid3.w_eq, hv.hvalid3.he_lsb]
-  exact ⟨htag_le, hsem⟩
+  exact ⟨hv.hvalid3.he_sub3 ▸ (Nat.le_add_right _ _).trans (hv.idxBits_lt_w h3).le, htag_le, hsem⟩
 
 private theorem initDfsTabEntry_step_preserves {P : TreeSchedule} {lo : LayoutOffsets}
     {w totalBits n_clmul k entry : ℕ} {e : DfsEnv} {h3 : 3 ≤ P.depth}
@@ -946,10 +946,12 @@ private theorem initDfsTabEntry_step_spec {P : TreeSchedule} {lo : LayoutOffsets
           hkeep_s3, hentries_s3⟩)))
 
 private theorem dfsLookupTabRep_of_entries {P : TreeSchedule} {e : DfsEnv} {n_clmul : ℕ}
-    (h3 : 3 ≤ P.depth) {mem : ℕ → ℕ}
+    (h3 : 3 ≤ P.depth) (hsub3 : e.sub3TotalBits = sub3TotalBits P e.leafSubBits)
+    (hlen : sub3TotalBits P e.leafSubBits ≤ e.sc.w) {mem : ℕ → ℕ}
     (hall : ∀ i < 2 ^ (e.sub3TotalBits + P.idBits 3), DfsEntryAtRep P e n_clmul h3 i mem) :
     DfsLookupTabRep P e n_clmul mem := by
-  intro h3' M hM id3
+  intro h3'
+  refine ⟨hsub3, hlen, fun M hM id3 => ?_⟩
   obtain rfl : h3' = h3 := Subsingleton.elim _ _
   obtain ⟨hi_and, hi_shr⟩ := pack_unpack_roundtrip (q := M) id3.isLt
   have h_i := hall ((M <<< P.idBits 3) + id3.val) (Nat.shiftLeft_eq M _ ▸ Nat.pow_add 2 _ _ ▸
@@ -991,7 +993,12 @@ theorem initDfsLookupTab_spec {P : TreeSchedule} {lo : LayoutOffsets}
     rw [ite_eq_left (he_depth.symm ▸ h3), hv0.he_id3, Nat.shiftLeft_eq, one_mul]
     exact (FramedTriple.call hiter_ft Set.Subset.rfl fun _ _
         ⟨_, _, hwf', hfr', hv', hkeep', hall⟩ _ =>
-      FramedTriple.pure ⟨hfr', hwf', fun _ => hv', dfsLookupTabRep_of_entries h3 hall,
+      have hsub3' : e.sub3TotalBits = sub3TotalBits P e.leafSubBits :=
+        hv'.hvalid3.he_sub3.trans (congrArg (sub3TotalBits P) hv'.hvalid3.he_lsb.symm)
+      FramedTriple.pure ⟨hfr', hwf', fun _ => hv',
+        dfsLookupTabRep_of_entries h3 hsub3'
+          (hsub3' ▸ hv'.hvalid3.w_eq.symm ▸ (Nat.le_add_right _ _).trans (hv'.idxBits_lt_w h3).le)
+          hall,
         fun off width hbd hcond => hkeep' off width hbd (hcond h3).1 (hcond h3).2⟩).mono
       (by rw [initDfsTabCostBound, ← hv0.hvalid3.he_sub3, Nat.mul_comm, Nat.add_zero])
       fun _ _ => id

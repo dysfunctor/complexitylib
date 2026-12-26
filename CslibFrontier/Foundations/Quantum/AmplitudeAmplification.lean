@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Quantum.Measurement.Restrict
 public import Mathlib.Analysis.InnerProductSpace.Projection.Reflection
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.MidpointSum
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -24,7 +25,7 @@ import Mathlib.Tactic.Ring
 This module formalizes Brassard–Høyer–Mosca–Tapp ([BrassardHoyerMoscaTapp2002], §2,
 `arXiv:quant-ph/0005055v1`) amplitude amplification directly on an arbitrary vector
 `ψ : EuclideanSpace ℂ κ` and outcome predicate `good : κ → Prop`, together with the
-Boyer–Brassard–Høyer–Tapp ([BoyerBrassardHoyerTapp1998], §4, Lemmas 1–2,
+Boyer–Brassard–Høyer–Tapp ([BoyerBrassardHoyerTapp1998], §4, Lemma 2,
 `arXiv:quant-ph/9605034v1`) trigonometric averages for randomized iteration counts.
 
 This shared geometric layer underlies both the matrix-unitary amplitude amplification and
@@ -54,16 +55,16 @@ circuit synthesis or query-model oracle count is claimed here.
 * `Cslib.Quantum.ampIterate_pow_decomp`, `Cslib.Quantum.measureProb_ampIterate_pow`: exact `k`-step
   rotation and success probability `‖ψ‖² sin²((2k + 1) θ)` ([BrassardHoyerMoscaTapp2002], §2,
   eq. (8)).
-* `Cslib.Quantum.two_mul_sin_mul_sum_cos`, `Cslib.Quantum.sum_sin_sq_div`,
-  `Cslib.Quantum.le_sum_sin_sq`: cosine sum and average `sin²` lower bound
-  ([BoyerBrassardHoyerTapp1998], §4, Lemmas 1–2).
+* `Cslib.Quantum.sum_sin_sq_div`, `Cslib.Quantum.le_sum_sin_sq`: average of `sin²` and its lower
+  bound ([BoyerBrassardHoyerTapp1998], §4, Lemma 2). Both use the supporting identity
+  `Cslib.ForMathlib.Real.two_mul_sin_mul_sum_cos`, a cosine sum without division.
 * `Cslib.Quantum.avg_sin_sq_lower_bound`, `Cslib.Quantum.ampAvgProb_lower_bound`: universal
   randomized-round lower bound `(1/8) min(‖ψ‖², R² measureProb ψ good)` for all `R ≥ 1`.
 
 ## References
 
 * [M. Boyer, G. Brassard, P. Høyer, A. Tapp, *Tight Bounds on Quantum
-  Searching*][BoyerBrassardHoyerTapp1998], §4, Lemmas 1–2 (`arXiv:quant-ph/9605034v1`).
+  Searching*][BoyerBrassardHoyerTapp1998], §4, Lemma 2 (`arXiv:quant-ph/9605034v1`).
 * [G. Brassard, P. Høyer, M. Mosca, A. Tapp, *Quantum Amplitude Amplification and
   Estimation*][BrassardHoyerMoscaTapp2002], §2 (`arXiv:quant-ph/0005055v1`).
 -/
@@ -339,18 +340,6 @@ end Geometry
 
 section RandomRounds
 
-/-- **The cosine sum** of [Boyer, Brassard, Høyer, Tapp][BoyerBrassardHoyerTapp1998] (§4, Lemma 1
-with `α = β`): `2 sin α ∑_{j < m} cos((2j + 1) α) = sin(2mα)`. -/
-theorem two_mul_sin_mul_sum_cos (α : ℝ) (m : ℕ) :
-    2 * Real.sin α * ∑ j ∈ range m, Real.cos ((2 * j + 1) * α) = Real.sin (2 * m * α) := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [sum_range_succ, mul_add, ih, Real.two_mul_sin_mul_cos, Nat.cast_succ,
-      show α - (2 * m + 1) * α = -(2 * m * α) by ring,
-      show α + (2 * m + 1) * α = 2 * ((m : ℝ) + 1) * α by ring, Real.sin_neg]
-    ring
-
 private theorem sum_sin_sq_eq (θ : ℝ) (m : ℕ) :
     ∑ j ∈ range m, Real.sin ((2 * j + 1) * θ) ^ 2 =
       m / 2 - (∑ j ∈ range m, Real.cos ((2 * j + 1) * (2 * θ))) / 2 := by
@@ -365,7 +354,8 @@ theorem sum_sin_sq_div (θ : ℝ) {m : ℕ} (hm : 0 < m) (hθ : Real.sin (2 * θ
     (∑ j ∈ range m, Real.sin ((2 * j + 1) * θ) ^ 2) / m =
       1 / 2 - Real.sin (4 * m * θ) / (4 * m * Real.sin (2 * θ)) := by
   have hm' : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hm.ne'
-  rw [sum_sin_sq_eq, show 4 * (m : ℝ) * θ = 2 * m * (2 * θ) by ring, ← two_mul_sin_mul_sum_cos]
+  rw [sum_sin_sq_eq, show 4 * (m : ℝ) * θ = 2 * m * (2 * θ) by ring,
+    ← ForMathlib.Real.two_mul_sin_mul_sum_cos]
   generalize ∑ j ∈ range m, Real.cos ((2 * j + 1) * (2 * θ)) = σ
   field_simp
   ring
@@ -376,7 +366,7 @@ Tapp][BoyerBrassardHoyerTapp1998] (§4, Lemma 2): if `sin 2θ > 0`, then
 theorem le_sum_sin_sq (θ : ℝ) (m : ℕ) (hθ : 0 < Real.sin (2 * θ)) :
     m / 2 - 1 / (4 * Real.sin (2 * θ)) ≤ ∑ j ∈ range m, Real.sin ((2 * j + 1) * θ) ^ 2 := by
   rw [sum_sin_sq_eq, sub_le_sub_iff_left, div_le_div_iff₀ zero_lt_two (by positivity)]
-  nlinarith [two_mul_sin_mul_sum_cos (2 * θ) m, Real.sin_le_one (2 * m * (2 * θ))]
+  nlinarith [ForMathlib.Real.two_mul_sin_mul_sum_cos (2 * θ) m, Real.sin_le_one (2 * m * (2 * θ))]
 
 private theorem sum_odd_sq_bounds (R : ℕ) :
     (R : ℝ) ^ 3 ≤ ∑ k ∈ range R, (2 * (k : ℝ) + 1) ^ 2 ∧

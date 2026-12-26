@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Basic
 
+import CslibFrontier.Foundations.Data.Code.ProjectiveHamming
 import Mathlib.FieldTheory.Finite.GaloisField
 
 /-!
@@ -42,7 +43,7 @@ Tietäväinen–van Lint–Zinoviev–Leontiev prime-power perfect-code classifi
 ## Implementation notes
 
 * The projective Hamming parity-check construction is factored through normalized projective
-  columns (`projectiveCols`), whose cardinality identity (`card_projectiveCols_mul`) and pairwise
+  columns (`SimplexPoint`), whose cardinality identity (`card_simplexPoint_mul`) and pairwise
   linear independence (`hammingParityCheck_minWeight_ge_three`) give a direct proof of minimum
   weight `≥ 3` and `1`-perfection.
 -/
@@ -113,63 +114,10 @@ lemma exists_binaryRepetition_perfect {α : Type u} [Fintype α] [DecidableEq α
 
 section ProjectiveHamming
 
-/-- Normalized projective column representatives in `Fin r → F`: vectors whose first nonzero
-coordinate equals `1`. -/
-private def projectiveCols (F : Type*) [Field F] [Fintype F] [DecidableEq F] (r : ℕ) :
-    Finset (Fin r → F) :=
-  univ.filter fun v : Fin r → F => ∃ k : Fin r, v k = 1 ∧ ∀ j : Fin r, j < k → v j = 0
-
-/-- Nonzero scalar multiples of normalized projective columns determine both the column and the
-scalar uniquely. -/
-private lemma projectiveCols_smul_eq {F : Type*} [Field F] [Fintype F] [DecidableEq F] {r : ℕ}
-    {v₁ v₂ : Fin r → F} (hv₁ : v₁ ∈ projectiveCols F r) (hv₂ : v₂ ∈ projectiveCols F r)
-    {c₁ c₂ : F} (hc₁ : c₁ ≠ 0) (hc₂ : c₂ ≠ 0) (heq : c₁ • v₁ = c₂ • v₂) :
-    v₁ = v₂ ∧ c₁ = c₂ := by
-  obtain ⟨k₁, hvk₁, hlt₁⟩ := (mem_filter.mp hv₁).2
-  obtain ⟨k₂, hvk₂, hlt₂⟩ := (mem_filter.mp hv₂).2
-  have hk : k₁ = k₂ := by
-    rcases lt_trichotomy k₁ k₂ with h | h | h
-    · exact absurd (by simpa [hvk₁, hlt₂ k₁ h] using congr_fun heq k₁) hc₁
-    · exact h
-    · exact absurd (by simpa [hvk₂, hlt₁ k₂ h] using (congr_fun heq k₂).symm) hc₂
-  subst hk
-  have hc : c₁ = c₂ := by simpa [hvk₁, hvk₂] using congr_fun heq k₁
-  exact ⟨funext fun i => mul_left_cancel₀ hc₁ (by simpa [hc] using congr_fun heq i), hc⟩
-
-/-- Scaling projective representatives by nonzero field elements bijects onto `(Fin r → F) \ {0}`,
-giving `|projectiveCols F r| * (|F| - 1) = |F|^r - 1`. -/
-private lemma card_projectiveCols_mul (F : Type*) [Field F] [Fintype F] [DecidableEq F] (r : ℕ) :
-    (projectiveCols F r).card * (Fintype.card F - 1) = Fintype.card F ^ r - 1 := by
-  have hbij : (projectiveCols F r ×ˢ (univ.erase (0 : F))).card =
-      ((univ : Finset (Fin r → F)).erase 0).card := by
-    refine Finset.card_bij (fun vc _ => vc.2 • vc.1) ?_ ?_ ?_
-    · rintro ⟨v, c⟩ hvc
-      simp only [projectiveCols, mem_product, mem_filter, mem_erase, mem_univ,
-        true_and, and_true] at hvc ⊢
-      obtain ⟨⟨k, hvk, _⟩, hc0⟩ := hvc
-      exact fun h0 => hc0 (by simpa [hvk] using congr_fun h0 k)
-    · rintro ⟨v₁, c₁⟩ h1 ⟨v₂, c₂⟩ h2 heq
-      simp only [mem_product, mem_erase, mem_univ, and_true] at h1 h2
-      obtain ⟨rfl, rfl⟩ := projectiveCols_smul_eq h1.1 h2.1 h1.2 h2.2 heq
-      rfl
-    · intro w hw
-      obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp (mem_erase.mp hw).1
-      have hne : (univ.filter fun i : Fin r => w i ≠ 0).Nonempty :=
-        ⟨i₀, mem_filter.mpr ⟨mem_univ _, hi₀⟩⟩
-      let k := (univ.filter fun i : Fin r => w i ≠ 0).min' hne
-      have hwk : w k ≠ 0 := (mem_filter.mp (min'_mem _ hne)).2
-      refine ⟨((w k)⁻¹ • w, w k), mem_product.mpr ⟨mem_filter.mpr ⟨mem_univ _, k,
-        by simp [inv_mul_cancel₀ hwk], fun j hj => ?_⟩, mem_erase.mpr ⟨hwk, mem_univ _⟩⟩,
-        smul_inv_smul₀ hwk w⟩
-      have hwj : w j = 0 := not_not.mp fun hnz =>
-        not_lt_of_ge (min'_le _ j (mem_filter.mpr ⟨mem_univ j, hnz⟩)) hj
-      simp [hwj]
-  simpa [Finset.card_product, Finset.card_erase_of_mem, Fintype.card_fun] using hbij
-
 /-- Distinct normalized projective columns are pairwise linearly independent, so every nonzero
 vector in the parity-check kernel has Hamming weight at least `3`. -/
-private lemma hammingParityCheck_minWeight_ge_three {F : Type*} [Field F] [Fintype F]
-    [DecidableEq F] {n r : ℕ} (eCol : Fin n ≃ projectiveCols F r)
+private lemma hammingParityCheck_minWeight_ge_three {F : Type*} [Field F]
+    [DecidableEq F] {n r : ℕ} (eCol : Fin n ≃ SimplexPoint F r)
     {c : Fin n → F} (hHc : ∀ i : Fin r, ∑ j : Fin n, c j * (eCol j).val i = 0)
     (hne : c ≠ 0) :
     3 ≤ codeWordWeight c := by
@@ -186,7 +134,7 @@ private lemma hammingParityCheck_minWeight_ge_three {F : Type*} [Field F] [Finty
   · obtain ⟨j₀, hj₀⟩ := Finset.card_eq_one.mp hw1
     have hcj0 : c j₀ ≠ 0 := by simpa [S] using (hj₀ ▸ mem_singleton_self j₀ : j₀ ∈ S)
     rw [hj₀, Finset.sum_singleton] at hsum
-    obtain ⟨k, hvk, _⟩ := (mem_filter.mp (eCol j₀).property).2
+    obtain ⟨k, hvk, _⟩ := (eCol j₀).property
     exact hcj0 (by simpa [hvk] using congr_fun hsum k)
   · obtain ⟨j₁, j₂, hjne, hj12⟩ := Finset.card_eq_two.mp hw2
     have hcj1 : c j₁ ≠ 0 := by simpa [S] using (hj12 ▸ mem_insert_self j₁ {j₂} : j₁ ∈ S)
@@ -196,8 +144,12 @@ private lemma hammingParityCheck_minWeight_ge_three {F : Type*} [Field F] [Finty
     have heq : c j₁ • (eCol j₁).val = (-c j₂) • (eCol j₂).val := by
       rw [neg_smul]
       exact eq_neg_of_add_eq_zero_left hsum
-    exact hjne (eCol.injective (Subtype.ext (projectiveCols_smul_eq
-      (eCol j₁).property (eCol j₂).property hcj1 (neg_ne_zero.mpr hcj2) heq).1))
+    have hp := (simplexPointProdUnitsEquivNeZero F r).injective
+      (show simplexPointProdUnitsEquivNeZero F r
+          (eCol j₁, Units.mk0 (c j₁) hcj1) =
+        simplexPointProdUnitsEquivNeZero F r
+          (eCol j₂, Units.mk0 (-c j₂) (neg_ne_zero.mpr hcj2)) from Subtype.ext heq)
+    exact hjne (eCol.injective (congrArg Prod.fst hp))
 
 /-- Existence of a `1`-perfect `q`-ary Hamming code of length `(q^r - 1) / (q - 1)` over any
 prime-power alphabet `|α| = p^f`. -/
@@ -213,27 +165,26 @@ lemma exists_hamming_perfect {α : Type u} [Fintype α] [DecidableEq α]
     (Nat.card_eq_fintype_card (α := GaloisField p f)).symm.trans (GaloisField.card p f (by omega))
   have hq_ge2 : 2 ≤ p ^ f := hp.two_le.trans (Nat.le_self_pow (by omega) p)
   -- Index the `n = (q^r - 1) / (q - 1)` normalized projective columns of `GF(p^f)^r`.
-  let cols := projectiveCols (GaloisField p f) r
-  have hcols_mul : cols.card * (p ^ f - 1) = p ^ (f * r) - 1 := by
-    simpa [hFcard, ← pow_mul] using card_projectiveCols_mul (GaloisField p f) r
+  let cols := SimplexPoint (GaloisField p f) r
+  have hcols_mul : Fintype.card cols * (p ^ f - 1) = p ^ (f * r) - 1 := by
+    simpa only [cols, hFcard, ← pow_mul] using card_simplexPoint_mul (GaloisField p f) r
   set n := (p ^ (f * r) - 1) / (p ^ f - 1)
-  have hcols_card : cols.card = n := by
+  have hcols_card : Fintype.card cols = n := by
     dsimp only [n]
     rw [← hcols_mul, Nat.mul_div_cancel _ (by omega)]
   -- Build the surjective parity-check map `H` and verify its kernel is `1`-perfect.
-  let eCol : Fin n ≃ cols := (Fintype.equivFinOfCardEq (by rw [Fintype.card_coe, hcols_card])).symm
+  let eCol : Fin n ≃ cols := (Fintype.equivFinOfCardEq hcols_card).symm
   let H : (Fin n → GaloisField p f) →ₗ[GaloisField p f] (Fin r → GaloisField p f) :=
-    { toFun x i := ∑ j : Fin n, x j * (eCol j).val i
-      map_add' _ _ := funext fun _ => by simp [add_mul, Finset.sum_add_distrib]
-      map_smul' _ _ := funext fun _ => by simp [mul_assoc, ← Finset.mul_sum] }
-  have hH_single (j : Fin n) : H (Pi.single j 1) = (eCol j).val :=
-    funext fun i => by simp [H, Pi.single_apply]
+    (projectiveCheckMatrix eCol).mulVecLin
+  have hH_single (j : Fin n) : H (Pi.single j 1) = (eCol j).val := by
+    funext i
+    simp [H, projectiveCheckMatrix, Matrix.mulVec, dotProduct_single]
   have hH_surj : Function.Surjective H := fun y => by
-    have hbasis (s : Fin r) : Pi.single s (1 : GaloisField p f) ∈ cols :=
-      mem_filter.mpr ⟨mem_univ _, s, by simp, fun j hj => Pi.single_eq_of_ne hj.ne _⟩
-    refine ⟨∑ s : Fin r, y s • Pi.single (eCol.symm ⟨Pi.single s 1, hbasis s⟩) 1, ?_⟩
+    let basis (s : Fin r) : cols :=
+      ⟨Pi.single s 1, s, Pi.single_eq_same s 1, fun j hj => Pi.single_eq_of_ne hj.ne _⟩
+    refine ⟨∑ s : Fin r, y s • Pi.single (eCol.symm (basis s)) 1, ?_⟩
     ext i
-    simp [map_sum, hH_single, Pi.single_apply]
+    simp [map_sum, hH_single, basis, Pi.single_apply]
   let C := LinearMap.ker H
   have hrank : r + Module.finrank (GaloisField p f) C = n := by
     have hs := LinearMap.finrank_range_add_finrank_ker H
@@ -246,7 +197,11 @@ lemma exists_hamming_perfect {α : Type u} [Fintype α] [DecidableEq α]
     refine isPerfectCode_of_minDist_of_card (fun c₁ hc₁ c₂ hc₂ hne => ?_) ?_
     · rw [codeWordDist_sub]
       exact hammingParityCheck_minWeight_ge_three eCol
-        (congr_fun (LinearMap.mem_ker.mp (C.sub_mem (mem_filter.mp hc₁).2 (mem_filter.mp hc₂).2)))
+        (fun i => by
+          have hh := congr_fun
+            (LinearMap.mem_ker.mp (C.sub_mem (mem_filter.mp hc₁).2 (mem_filter.mp hc₂).2)) i
+          simpa only [H, projectiveCheckMatrix, Matrix.mulVecLin_apply, Matrix.mulVec,
+            dotProduct_comm, dotProduct, Matrix.of_apply, Pi.zero_apply, mul_comm] using hh)
         (sub_ne_zero.mpr hne)
     · rw [hCcard, hFcard]
       have hvol : ∑ j ∈ range 2, n.choose j * (p ^ f - 1) ^ j = p ^ (f * r) := by

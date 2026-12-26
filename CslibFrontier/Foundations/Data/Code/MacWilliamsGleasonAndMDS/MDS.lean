@@ -36,9 +36,9 @@ import Mathlib.Tactic.Ring
 This module formalizes Singleton's Maximum Distance Separable (MDS) theory over arbitrary fields
 and finite fields without importing `Real`:
 
-1. **MDS duality (`isMDSCode_orthoDualCode_iff`):** A linear code `C ≤ Fin n → F` attains the
+1. **MDS duality (`isMDSCode_orthogonal_iff`):** A linear code `C ≤ Fin n → F` attains the
    Singleton bound `n + 1 ≤ finrank F C + vecHammingWeight c` for all nonzero `c ∈ C` if and only
-   if its orthogonal dual `orthoDualCode C` is MDS ([Singleton1964]).
+   if its orthogonal dual `orthogonal C` is MDS ([Singleton1964]).
 2. **Closed-form MDS weight distribution (`weightCount_of_isMDSCode`):** Every `[n, k, n - k + 1]_q`
    MDS code over a finite field `F` of size `q` has a uniquely determined weight distribution,
    derived via finite binomial inversion of the Pless binomial moments ([MacWilliamsSloane1977]).
@@ -52,7 +52,7 @@ and finite fields without importing `Real`:
 
 ## Main results
 
-* `Cslib.Code.MacWilliamsGleason.isMDSCode_orthoDualCode_iff`: `orthoDualCode C` is MDS iff `C` is.
+* `Cslib.Code.MacWilliamsGleason.isMDSCode_orthogonal_iff`: `orthogonal C` is MDS iff `C` is.
 * `Cslib.Code.MacWilliamsGleason.weightCount_of_isMDSCode`: closed-form weight distribution of
   every `[n, k, n - k + 1]_q` MDS code.
 * `Cslib.Code.MacWilliamsGleason.finrank_and_isMDSCode_reedSolomonSubmodule`: dimension `k` and MDS
@@ -81,6 +81,8 @@ public section
 namespace Cslib.Code.MacWilliamsGleason
 
 open Finset
+open Cslib.BitString (orthogonal mem_orthogonal orthogonal_orthogonal)
+open Cslib.BitString (finrank_orthogonal_add_finrank)
 
 universe u
 
@@ -119,9 +121,9 @@ private theorem exists_nonzero_codeword_vanishing_on (C : Submodule F (Fin n →
 
 variable [DecidableEq F]
 
-private theorem isMDSCode_orthoDualCode_of_isMDSCode {C : Submodule F (Fin n → F)}
-    (hdim : Module.finrank F C + Module.finrank F (orthoDualCode C) = n)
-    (hmds : IsMDSCode C) : IsMDSCode (orthoDualCode C) := by
+private theorem isMDSCode_orthogonal_of_isMDSCode {C : Submodule F (Fin n → F)}
+    (hdim : Module.finrank F C + Module.finrank F (orthogonal C) = n)
+    (hmds : IsMDSCode C) : IsMDSCode (orthogonal C) := by
   classical
   intro y hy hy0
   by_contra hcontra
@@ -147,7 +149,7 @@ private theorem isMDSCode_orthoDualCode_of_isMDSCode {C : Submodule F (Fin n →
     finset_card [vecHammingWeight]
   -- Orthogonality `c ⬝ᵥ y = 0` collapses to `c i₀ * y i₀ = 0`, contradicting `c i₀ ≠ 0, y i₀ ≠ 0`.
   have hdot : c i₀ * y i₀ = 0 := by
-    rw [← hy c hcC]
+    rw [← mem_orthogonal.mp hy c hcC]
     symm
     refine sum_eq_single_of_mem i₀ (mem_univ i₀) fun i _ hii₀ => ?_
     by_cases hyi : y i = 0
@@ -157,11 +159,13 @@ private theorem isMDSCode_orthoDualCode_of_isMDSCode {C : Submodule F (Fin n →
   exact mul_ne_zero hci₀ hyi₀ hdot
 
 /-- The orthogonal dual of a linear code is MDS if and only if the code is MDS. -/
-theorem isMDSCode_orthoDualCode_iff (C : Submodule F (Fin n → F)) :
-    IsMDSCode (orthoDualCode C) ↔ IsMDSCode C := by
-  obtain ⟨hdim, hbidual⟩ := finrank_add_finrank_orthoDualCode_and_bidual C
-  refine ⟨fun hdual => ?_, isMDSCode_orthoDualCode_of_isMDSCode hdim⟩
-  have h := isMDSCode_orthoDualCode_of_isMDSCode (by rwa [hbidual, add_comm]) hdual
+theorem isMDSCode_orthogonal_iff (C : Submodule F (Fin n → F)) :
+    IsMDSCode (orthogonal C) ↔ IsMDSCode C := by
+  have hdim := finrank_orthogonal_add_finrank C
+  rw [Fintype.card_fin, add_comm] at hdim
+  have hbidual := orthogonal_orthogonal C
+  refine ⟨fun hdual => ?_, isMDSCode_orthogonal_of_isMDSCode hdim⟩
+  have h := isMDSCode_orthogonal_of_isMDSCode (by rwa [hbidual, add_comm]) hdual
   rwa [hbidual] at h
 
 end MDSDuality
@@ -257,15 +261,15 @@ private theorem mds_binomial_moment {r : ℕ} (C : Submodule F (Fin n → F))
   classical
   set k := Module.finrank F C
   set q := Fintype.card F
-  have hdim := (finrank_add_finrank_orthoDualCode_and_bidual C).left
-  have hmds_dual : IsMDSCode (orthoDualCode C) := (isMDSCode_orthoDualCode_iff C).mpr hmds
+  have hdim := Fintype.card_fin n ▸ finrank_orthogonal_add_finrank C
+  have hmds_dual : IsMDSCode (orthogonal C) := (isMDSCode_orthogonal_iff C).mpr hmds
   have hpless := pless_binomial_moment (r := r) C
   have hrhs_dual :
-      ∑ j ∈ range (r + 1), weightCount (orthoDualCode C) j * (n - j).choose (r - j) =
+      ∑ j ∈ range (r + 1), weightCount (orthogonal C) j * (n - j).choose (r - j) =
         n.choose r := by
     rw [sum_range_succ', sum_eq_zero fun j hj => by
       have := mem_range.mp hj
-      rw [weightCount_eq_zero_of_isMDSCode (orthoDualCode C) hmds_dual (by omega)
+      rw [weightCount_eq_zero_of_isMDSCode (orthogonal C) hmds_dual (by omega)
         (Or.inl (by omega)), zero_mul]]
     simp [weightCount_zero]
   have hlhs_split :
@@ -304,7 +308,7 @@ theorem weightCount_of_isMDSCode (C : Submodule F (Fin n → F)) [DecidablePred 
   · push Not at hw_out
     set k := Module.finrank F C
     set q := Fintype.card F
-    have hdim := (finrank_add_finrank_orthoDualCode_and_bidual C).left
+    have hdim := Fintype.card_fin n ▸ finrank_orthogonal_add_finrank C
     set t := n - w
     set m := w - (n - k)
     have hnt : n - t = w := by omega

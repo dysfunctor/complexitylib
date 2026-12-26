@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.LowerBound -- shake: keep
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.GraySylvesterProg
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Tactic.Ring
 
 /-!
 # Call Complexity of Clean Powering with Central Coefficients, and the Commutative `4`-Call Program
@@ -50,17 +49,12 @@ namespace Cslib.Catalytic.NoncommPowering
 section CommutativeComparisonAndMainTheorem
 
 private lemma fin_k2_one_ne_add_two (k m : ℕ) (hm : m + 2 < k + 2) :
-    (1 : Fin (k + 2)) ≠ ⟨m + 2, hm⟩ := fun h => by
-  have hv := congrArg Fin.val h
-  rw [Fin.val_one] at hv
-  dsimp only at hv
-  omega
+    (1 : Fin (k + 2)) ≠ ⟨m + 2, hm⟩ :=
+  Fin.ne_of_val_ne (by simp)
 
 private lemma fin_k2_zero_ne_add_two (k m : ℕ) (hm : m + 2 < k + 2) :
-    (0 : Fin (k + 2)) ≠ ⟨m + 2, hm⟩ := fun h => by
-  have hv := congrArg Fin.val h
-  dsimp only [Fin.val_zero] at hv
-  omega
+    (0 : Fin (k + 2)) ≠ ⟨m + 2, hm⟩ :=
+  Fin.ne_of_val_ne (Nat.zero_ne_add_one (m + 1))
 
 /-- Cache/uncache shear sequence for `BCKLS14`: adds `sgn • R_1^(j+1)` to `R_{j+2}` (`j < n`). -/
 private def bckls14CacheProg (k : ℕ) (sgn : ℤ) : (n : ℕ) → (hn : n ≤ k) → RegProg ℤ (k + 1)
@@ -93,14 +87,9 @@ private lemma bckls14CacheProg_props (k : ℕ) (sgn : ℤ) :
       by simp [bckls14CacheProg, RegInstr.isCall, hC], fun x regs => ?_⟩
     · classical
       intro I hI
-      rcases List.mem_singleton.mp hI with rfl
+      obtain rfl := List.mem_singleton.mp hI
       intro u hu v hv
-      have hu_eq : u = w := by
-        by_contra hne
-        rw [MonoidAlgebra.coeff_single, Finsupp.mem_support_iff,
-          Finsupp.single_eq_of_ne hne] at hu
-        exact hu rfl
-      subst hu_eq
+      obtain rfl := Finset.mem_singleton.mp (Finsupp.support_single_subset hu)
       rw [FreeMonoid.toList_ofList] at hv
       rw [List.eq_of_mem_replicate hv]
       exact (Fin.zero_ne_one : (0 : Fin (k + 2)) ≠ 1).symm
@@ -108,22 +97,18 @@ private lemma bckls14CacheProg_props (k : ℕ) (sgn : ℤ) :
       simp only [bckls14CacheProg, evalProgInAlg_append, evalProgInAlg_cons, evalProgInAlg_nil,
         evalInstrInAlg]
       set st := evalProgInAlg x (bckls14CacheProg k sgn n (Nat.le_of_succ_le hn)) regs
-      have hev_shear :
-          evalShearInAlg (MonoidAlgebra.single w sgn) st = sgn • (regs 1) ^ (n + 1) := by
-        simp [evalShearInAlg, w, FreeMonoid.lift_ofList, src_other, h1, zsmul_eq_mul]
-      rw [hev_shear]
+      rw [show evalShearInAlg (MonoidAlgebra.single w sgn) st = sgn • (regs 1) ^ (n + 1) by
+        simp [evalShearInAlg, w, FreeMonoid.lift_ofList, src_other, h1, zsmul_eq_mul]]
       refine ⟨by rw [Function.update_of_ne (fin_k2_zero_ne_add_two k n dst.isLt), h0],
         by rw [Function.update_of_ne (fin_k2_one_ne_add_two k n dst.isLt), h1], fun j => ?_⟩
       by_cases hjn : j.val = n
-      · have hfin : (⟨j.val + 2, by omega⟩ : Fin (k + 2)) = dst := by ext; simp [dst, hjn]
+      · have hfin : (⟨j.val + 2, by omega⟩ : Fin (k + 2)) = dst := Fin.ext (by simp [dst, hjn])
         have hst_dst : st dst = regs ⟨j.val + 2, by omega⟩ := by
-          rw [← hfin, hcache j,
-            ite_eq_right_iff.mpr fun h => (by omega : ¬ j.val < n) h |>.elim]
-        rw [hfin, Function.update_self, hst_dst,
-          ite_eq_left_iff.mpr fun h => (h (by omega : j.val < n + 1)).elim, hfin, ← hjn]
-      · have hne : (⟨j.val + 2, by omega⟩ : Fin (k + 2)) ≠ dst := fun h =>
-          hjn (by have := Fin.mk.inj h; omega)
-        rw [Function.update_of_ne hne, hcache j]
+          rw [← hfin, hcache j]
+          simp [hjn]
+        rw [hfin, Function.update_self, hst_dst, hfin, ← hjn]
+        simp
+      · rw [Function.update_of_ne (fun h => hjn (Nat.add_right_cancel (Fin.mk.inj h))), hcache j]
         simp [show (j.val < n) ↔ (j.val < n + 1) by omega]
 
 /-- Two-call cache/uncache block `[call 1 (-1)] ++ bckls14CacheProg k sgn k ++ [call 1 1]`. -/
@@ -142,21 +127,18 @@ private lemma bckls14CacheBlock_props (k : ℕ) (sgn : ℤ) :
   refine ⟨isPassive_append (isPassive_append (isPassive_call 1 (-1)) hP) (isPassive_call 1 1),
     isUnitCall_append (isUnitCall_append (isUnitCall_call 1 (Or.inr rfl)) hU)
       (isUnitCall_call 1 (Or.inl rfl)),
-    by simp [bckls14CacheBlock, RegInstr.isCall, hC],
-    fun x regs => ?_⟩
+    by simp [bckls14CacheBlock, RegInstr.isCall, hC], fun x regs => ?_⟩
   simp only [bckls14CacheBlock, evalProgInAlg_append, evalProgInAlg_cons, evalProgInAlg_nil]
   set st1 := evalInstrInAlg x (RegInstr.call 1 (-1 : ℤ)) regs
-  have hst1_0 : st1 0 = regs 0 := by
-    simp [st1, evalInstrInAlg]
-  have hst1_1 : st1 1 = regs 1 - x := by
-    simp [st1, evalInstrInAlg, sub_eq_add_neg]
-  have hst1_c : ∀ j : Fin k, st1 ⟨j.val + 2, by omega⟩ = regs ⟨j.val + 2, by omega⟩ := fun j => by
-    simp [st1, evalInstrInAlg]
   rcases hEv x st1 with ⟨h20, h21, h2c⟩
   refine ⟨?_, ?_, fun j => ?_⟩
-  · simp [evalInstrInAlg, h20, hst1_0]
-  · simp [evalInstrInAlg, h21, hst1_1]
-  · simp [evalInstrInAlg, h2c j, j.isLt, hst1_c j, hst1_1]
+  · rw [evalInstrInAlg, Function.update_of_ne (Fin.zero_ne_one : (0 : Fin (k + 2)) ≠ 1), h20]
+    simp [st1, evalInstrInAlg]
+  · rw [evalInstrInAlg, Function.update_self, h21]
+    simp [st1, evalInstrInAlg]
+  · rw [evalInstrInAlg, Function.update_of_ne (fin_k2_one_ne_add_two k j.val (by omega)).symm,
+      h2c j]
+    simp [j.isLt, st1, evalInstrInAlg, sub_eq_add_neg]
 
 /-- Output accumulation/cancellation shear polynomial for the `BCKLS14` `4`-call program. -/
 private def bckls14OutPoly (k : ℕ) (includeZeroTerm : Bool) (sgn : ℤ) : ShearPoly ℤ (k + 1) 0 :=
@@ -186,75 +168,62 @@ private def bckls14Prog (k : ℕ) : RegProg ℤ (k + 1) :=
 private lemma bckls14Prog_cleanlyComputesPowInAlg (k : ℕ) (R : Type*) [CommRing R] :
     CleanlyComputesPowInAlg R (bckls14Prog k) k := by
   intro x tau
-  obtain ⟨-, -, -, hBlk1⟩ := bckls14CacheBlock_props k 1
-  obtain ⟨-, -, -, hBlk2⟩ := bckls14CacheBlock_props k (-1)
-  have heval_out : ∀ (b : Bool) (s : ℤ) (regs : Fin (k + 2) → R),
+  have heval_out (b : Bool) (s : ℤ) (regs : Fin (k + 2) → R) :
       evalShearInAlg (bckls14OutPoly k b s) regs =
         (if b then s • (regs 1) ^ k else 0) +
         ∑ j : Fin k, (s * (-1) ^ (j.val + 1) * (Nat.choose k (j.val + 1) : ℤ)) •
           ((regs 1) ^ (k - (j.val + 1)) * regs ⟨j.val + 2, by omega⟩) := by
-    intro b s regs
     unfold bckls14OutPoly evalShearInAlg
     rw [map_add, map_sum]
     congr 1
-    · cases b
-      · simp
-      · simp only [↓reduceIte, MonoidAlgebra.lift_single, FreeMonoid.lift_ofList,
-          List.map_replicate, List.prod_replicate, zsmul_eq_mul]
-    · refine Finset.sum_congr rfl fun j _ => ?_
-      simp only [MonoidAlgebra.lift_single, FreeMonoid.ofList_append, map_mul,
-        FreeMonoid.lift_ofList, List.map_replicate, List.prod_replicate,
-        FreeMonoid.ofList_singleton, FreeMonoid.lift_eval_of, zsmul_eq_mul]
-  rcases hBlk1 x tau with ⟨hst3_0, hst3_1, hst3_c⟩
+    · cases b <;> simp only [↓reduceIte, Bool.false_eq_true, map_zero, MonoidAlgebra.lift_single,
+        FreeMonoid.lift_ofList, List.map_replicate, List.prod_replicate, zsmul_eq_mul]
+    · exact Finset.sum_congr rfl fun _ _ => by
+        simp only [MonoidAlgebra.lift_single, FreeMonoid.ofList_append, map_mul,
+          FreeMonoid.lift_ofList, List.map_replicate, List.prod_replicate,
+          FreeMonoid.ofList_singleton, FreeMonoid.lift_eval_of, zsmul_eq_mul]
+  rcases (bckls14CacheBlock_props k 1).2.2.2 x tau with ⟨hst3_0, hst3_1, hst3_c⟩
   set st3 := evalProgInAlg x (bckls14CacheBlock k 1) tau
   set st4 := evalInstrInAlg x (bckls14OutShear k true 1) st3
   have hst4_0 : st4 0 = tau 0 + ((tau 1) ^ k +
       ∑ j : Fin k, ((-1 : ℤ) ^ (j.val + 1) * (Nat.choose k (j.val + 1) : ℤ)) •
         ((tau 1) ^ (k - (j.val + 1)) *
           (tau ⟨j.val + 2, by omega⟩ + (tau 1 - x) ^ (j.val + 1)))) := by
-    dsimp only [st4, bckls14OutShear, evalInstrInAlg]
-    rw [Function.update_self, hst3_0, heval_out]
-    simp only [↓reduceIte, hst3_1, hst3_c, one_mul, one_smul]
-  have hst4_1 : st4 1 = tau 1 := by
-    dsimp only [st4, bckls14OutShear, evalInstrInAlg]
-    rw [Function.update_of_ne (Fin.zero_ne_one : (0 : Fin (k + 2)) ≠ 1).symm, hst3_1]
-  have hst4_c : ∀ j : Fin k, st4 ⟨j.val + 2, by omega⟩ =
-      tau ⟨j.val + 2, by omega⟩ + (tau 1 - x) ^ (j.val + 1) := fun j => by
-    dsimp only [st4, bckls14OutShear, evalInstrInAlg]
-    rw [Function.update_of_ne (fin_k2_zero_ne_add_two k j.val (by omega)).symm, hst3_c j, one_smul]
-  rcases hBlk2 x st4 with ⟨hst7_0, hst7_1, hst7_c_raw⟩
+    simp only [st4, bckls14OutShear, evalInstrInAlg, Function.update_self, hst3_0, heval_out,
+      ↓reduceIte, hst3_1, hst3_c, one_mul, one_smul]
+  have hst4_1 : st4 1 = tau 1 :=
+    (Function.update_of_ne (Fin.zero_ne_one : (0 : Fin (k + 2)) ≠ 1).symm _ _).trans hst3_1
+  have hst4_c (j : Fin k) : st4 ⟨j.val + 2, by omega⟩ =
+      tau ⟨j.val + 2, by omega⟩ + (tau 1 - x) ^ (j.val + 1) := by
+    simp only [st4, bckls14OutShear, evalInstrInAlg,
+      Function.update_of_ne (fin_k2_zero_ne_add_two k j.val (by omega)).symm, hst3_c j, one_smul]
+  rcases (bckls14CacheBlock_props k (-1)).2.2.2 x st4 with ⟨hst7_0, hst7_1, hst7_c_raw⟩
   set st7 := evalProgInAlg x (bckls14CacheBlock k (-1)) st4
-  have hst7_c : ∀ j : Fin k, st7 ⟨j.val + 2, by omega⟩ = tau ⟨j.val + 2, by omega⟩ := fun j => by
+  have hst7_c (j : Fin k) : st7 ⟨j.val + 2, by omega⟩ = tau ⟨j.val + 2, by omega⟩ := by
     rw [hst7_c_raw j, hst4_c j, hst4_1, neg_one_smul, add_neg_cancel_right]
-  have htotal : evalProgInAlg x (bckls14Prog k) tau =
-      evalInstrInAlg x (bckls14OutShear k false (-1)) st7 := by
-    simp [bckls14Prog, evalProgInAlg_append, st3, st4, st7]
-  rw [htotal]
+  rw [show evalProgInAlg x (bckls14Prog k) tau =
+      evalInstrInAlg x (bckls14OutShear k false (-1)) st7 by
+      simp only [bckls14Prog, evalProgInAlg_append, evalProgInAlg_cons, evalProgInAlg_nil,
+        st3, st4, st7]]
   refine ⟨?_, fun i => ?_⟩
-  · dsimp only [bckls14OutShear, evalInstrInAlg]
-    rw [Function.update_self, hst7_0, hst4_0, heval_out]
-    simp_rw [hst7_1, hst4_1, hst7_c]
-    simp only [Bool.false_eq_true, ↓reduceIte, zero_add]
+  · simp only [bckls14OutShear, evalInstrInAlg, Function.update_self, hst7_0, hst4_0, heval_out,
+      hst7_1, hst4_1, hst7_c, Bool.false_eq_true, ↓reduceIte, zero_add]
     have hbinom : (tau 1) ^ k +
         ∑ j : Fin k, ((-1 : ℤ) ^ (j.val + 1) * (Nat.choose k (j.val + 1) : ℤ)) •
           ((tau 1) ^ (k - (j.val + 1)) * (tau 1 - x) ^ (j.val + 1)) = x ^ k := by
-      have hsub : x = (-(tau 1 - x)) + tau 1 := by ring
-      conv_rhs => rw [hsub, add_pow]
+      conv_rhs => rw [show x = (-(tau 1 - x)) + tau 1 by ring, add_pow]
       rw [Finset.sum_range_succ', Nat.sub_zero, pow_zero, one_mul, Nat.choose_zero_right,
-        Nat.cast_one, mul_one, add_comm]
+        Nat.cast_one, mul_one, add_comm, ← Fin.sum_univ_eq_sum_range]
       congr 1
-      rw [← Fin.sum_univ_eq_sum_range]
-      refine Finset.sum_congr rfl fun j _ => ?_
+      refine Finset.sum_congr rfl fun _ _ => ?_
       rw [neg_pow (tau 1 - x), zsmul_eq_mul, Int.cast_mul, Int.cast_pow, Int.cast_neg, Int.cast_one,
         Int.cast_natCast]
       ring
     rw [← hbinom]
     sum_ring [zsmul_eq_mul, Int.cast_mul, Int.cast_neg, Int.cast_one]
-  · dsimp only [bckls14OutShear, evalInstrInAlg]
-    rw [Function.update_of_ne (Fin.succ_ne_zero i)]
+  · simp only [bckls14OutShear, evalInstrInAlg, Function.update_of_ne (Fin.succ_ne_zero i)]
     rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨j, rfl⟩
-    · rw [show ((0 : Fin (k + 1)).succ : Fin (k + 2)) = 1 by ext; rw [Fin.val_one]; rfl,
-        hst7_1, hst4_1]
+    · rw [show ((0 : Fin (k + 1)).succ : Fin (k + 2)) = 1 from Fin.ext (by simp), hst7_1, hst4_1]
     · exact hst7_c j
 
 /-- **`BCKLS14` (`STOC 2014, §3` / Mertz 2023, Solution 5 — `4`-Call Commutative `ℤ`-Program):**

@@ -45,6 +45,6 @@ theorem visitOrder_fit {K D : Type} [CommSemiring K] [Fintype D]
     exact (nextWidth_fit growth W).of_le ((Nat.le_succ _).trans
       ((matched.word_le bound cell.1 cell.2).trans (Nat.mul_le_mul_right _ allowance)))
   · rw [Fin.append_right]
-    exact indices (Fin.cast (by unfold BlockTables.nextBases; ac_rfl) i)
+    exact indices (Fin.cast (stageTapes_refresh_size T r n).symm i)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

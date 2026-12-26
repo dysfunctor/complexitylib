@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Realization.Client.MemoryStack
-public import CslibFrontier.Computability.WordRAM.Realization.Backend
 public import CslibFrontier.Computability.WordRAM.Realization.Function
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.FinCases
@@ -35,7 +34,10 @@ No instruction is stepped by hand.
 * `run_eq_link`: `run` is the client linked to the stack's methods.
 * `program_spec`: the answer, the admissible memory history and the memory cost.
 * `realizes_program`: the native certificate.
-* `positive_polytime`: one flat program computes `positive` in constant, hence polynomial, time.
+* `positive_constTime`: one flat program computes `positive` in constant time at every width of at
+  least three bits.
+* `positive_polytime`: the corresponding uniform polynomial-time certificate at constant input
+  size.
 
 ## References
 
@@ -48,7 +50,7 @@ open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Realization.MemorySta
   Cslib.DataStructure.Queue
 
 /-- Push the input and pop it; replace a zero answer by another push and pop of one. -/
-public def client (w n : ℕ) : (Stack.spec w 1).Client ℕ :=
+@[expose] public def client (w n : ℕ) : (Stack.spec w 1).Client ℕ :=
   .liftBind (.push n) fun _ => .liftBind .pop fun
     | none => .pure 0
     | some v => if v = 0 then
@@ -58,7 +60,7 @@ public def client (w n : ℕ) : (Stack.spec w 1).Client ℕ :=
       else .pure v
 
 /-- The client's calls on the stack at `L`. -/
-public def run (L : Stack.Memory.Layout) (n : ℕ) : Memory.Prog ℕ := do
+@[expose] public def run (L : Stack.Memory.Layout) (n : ℕ) : Memory.Prog ℕ := do
   Stack.Memory.push L n
   match ← Stack.Memory.pop L with
   | none => pure 0
@@ -72,7 +74,7 @@ public def run (L : Stack.Memory.Layout) (n : ℕ) : Memory.Prog ℕ := do
     else pure v
 
 /-- Allocate a stack of capacity one and run the client on it. -/
-public def program (n : ℕ) : Memory.Prog ℕ := do
+@[expose] public def program (n : ℕ) : Memory.Prog ℕ := do
   let L ← Stack.Memory.allocLayout 1
   run L n
 
@@ -90,7 +92,7 @@ public theorem run_eq_link (L : Stack.Memory.Layout) (w n : ℕ) :
     · simp only [hv, ↓reduceIte]; rfl
 
 /-- The word-valued function computed by the client. -/
-public def positive (n : ℕ) : ℕ := max n 1
+@[expose] public def positive (n : ℕ) : ℕ := max n 1
 
 local instance : WordEncoding Stack.Memory.Layout := ⟨4, layoutWords⟩
 
@@ -135,7 +137,7 @@ private theorem length_clientHistory_client (w n : ℕ) :
 
 /-- **Correctness through the refinement.** From a memory whose frontier leaves room, `program`
 returns `positive n`, its memory history is admissible, and it costs at most fifteen memory
-units: two for the allocation and three for each of at most four stack calls. -/
+units: three for the allocation and three for each of at most four stack calls. -/
 public theorem program_spec {w n : ℕ} {s : Memory.State} (hf : Fits w (s.frontier + 2))
     (hn : Fits w n) :
     (Memory.spec w).clientResult s (program n) = positive n ∧
@@ -167,19 +169,28 @@ public theorem program_spec {w n : ℕ} {s : Memory.State} (hf : Fits w (s.front
         s.frontier + 1 + 1⟩ (run L n))) ≤ 15
     omega
 
-/-- The client, compiled to one flat word-RAM program, computes `positive` in constant time at
-every width of at least three bits per input bit. -/
+/-- The client, compiled to one flat word-RAM program, computes `positive` in constant time on
+the single-word encoding `[n]` at every fitting word width of at least three bits. -/
+public theorem positive_constTime :
+    UniformComputableInTime .standard positive (fun _ n => [n])
+      (fun _ _ => 7 + realizes_program.factor * 16 + 1) (fun _ w => 3 ≤ w) :=
+  realizes_program.uniformComputableInTime .exactStandard 0 (time := fun _ _ => 15)
+    (inputAdmissible_of_widthIndependent _ _) (fun _ _ j => by
+      fin_cases j
+      rfl) fun n w hw hin => by
+    have h4 : Fits w 4 := (show Fits 3 4 by decide).mono hw
+    have hroom : Fits w ((Memory.State.init [n]).frontier + 2) :=
+      h4.of_le (by simp [Memory.State.init])
+    obtain ⟨hres, hval, hcost⟩ := program_spec hroom (hin.2 n (by simp))
+    refine ⟨le_rfl, h4.of_le (show 2 ≤ 4 by decide), hroom, hval, ?_, by rwa [Nat.add_zero]⟩
+    simpa only [Equiv.coe_toEmbedding, Equiv.funUnique_symm_apply, uniqueElim_const] using hres
+
+/-- The client, compiled to one flat word-RAM program, computes `positive` in constant (hence
+polynomial) time on the single-word encoding `[n]` with unit input size `fun _ => 1`. -/
 @[fun_prop]
 public theorem positive_polytime :
-    UniformComputableInPolyTime .standard positive (fun _ n => [n]) id :=
-  realizes_program.uniformComputableInPolyTime .exactStandard 0 (.const 15) 3 (by decide)
-    (inputAdmissible_of_widthIndependent _ _)
-    (fun _ _ j => by fin_cases j; rfl) fun n w hw hin => by
-      have h4 : Fits w 4 := (show Fits 3 4 by decide).mono (le_trans (by simp [logWidth]) hw)
-      have hroom : Fits w ((Memory.State.init [n]).frontier + 2) :=
-        h4.of_le (by simp [Memory.State.init])
-      have hp := program_spec hroom (hin.2 n (by simp))
-      refine ⟨by simp, h4.of_le (by simp), hroom, hp.2.1, ?_, by have := hp.2.2; omega⟩
-      simpa only [Equiv.coe_toEmbedding, Equiv.funUnique_symm_apply, uniqueElim_const] using hp.1
+    UniformComputableInPolyTime .standard positive (fun _ n => [n]) (fun _ => 1) :=
+  ⟨_, .const _, 3, by decide, by simpa only [logWidth, Nat.log_one_right, zero_add, mul_one] using
+    positive_constTime⟩
 
 end Cslib.DataStructure.Stack.Controller

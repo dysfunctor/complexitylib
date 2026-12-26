@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Languages.StarFree
 public import CslibFrontier.Logics.SecondOrder.WordMSO.FirstOrder
 import CslibFrontier.Foundations.Data.List.Extract
 import CslibFrontier.Logics.SecondOrder.WordMSO.Separation
-import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Star-free languages are first-order definable
@@ -140,11 +139,9 @@ private def upperCut {m : ℕ} (v : Fin m → Fin ℓ) : Option (Fin m) → ℕ
   | none => ℓ
   | some h => v h + 1
 
-private theorem upperCut_le {m : ℕ} (v : Fin m → Fin ℓ) (b : Option (Fin m)) :
-    upperCut v b ≤ ℓ := by
-  cases b with
-  | none => exact le_rfl
-  | some h => exact (v h).isLt
+private theorem upperCut_le {m : ℕ} (v : Fin m → Fin ℓ) : ∀ b : Option (Fin m), upperCut v b ≤ ℓ
+  | none => le_rfl
+  | some h => (v h).isLt
 
 private theorem lowerCut_liftBound {m : ℕ} (v : Fin m → Fin ℓ) (p : Fin ℓ) (b : Option (Fin m)) :
     lowerCut (Fin.snoc v p) (liftBound b) = lowerCut v b := by
@@ -158,10 +155,7 @@ private theorem realize_inWindow (w : Fin ℓ → α) {m n : ℕ} (lo hi : Optio
     (v : Fin m → Fin ℓ) (V : Fin n → Set (Fin ℓ)) :
     (inWindow lo hi x : Formula α m n).Realize w v V ↔
       lowerCut v lo ≤ v x ∧ (v x : ℕ) < upperCut v hi := by
-  simp only [inWindow, Formula.realize_and]
-  refine and_congr ?_ ?_
-  · cases lo <;> simp [afterLo, lowerCut]
-  · cases hi <;> simp [upToHi, upperCut]
+  cases lo <;> cases hi <;> simp [inWindow, afterLo, upToHi, lowerCut, upperCut]
 
 /-! ### Factors of a word -/
 
@@ -174,25 +168,20 @@ private theorem extract_mem_mul {L M : _root_.Language α} (u : List α) {i j : 
       ∃ p : Fin u.length, (i ≤ p ∧ (p : ℕ) < j) ∧
         u.extract i (p + 1) ∈ L ∧ u.extract (p + 1) j ∈ M := by
   rw [Language.mem_mul]
-  constructor
-  · rintro ⟨x, hx, y, hy, hxy⟩
-    cases x with
-    | nil => exact .inl ⟨hx, hxy ▸ hy⟩
-    | cons a xs =>
-      have hlen := congrArg List.length hxy
-      simp only [List.length_append, List.length_cons, List.extract_eq_take_drop,
-        List.length_take, List.length_drop] at hlen
-      have hs : i + (a :: xs).length ≤ j := by simp only [List.length_cons]; omega
-      rw [← u.extract_append_extract (Nat.le_add_right i (a :: xs).length) hs] at hxy
-      have hxl : (a :: xs).length = (u.extract i (i + (a :: xs).length)).length := by
-        simp only [List.length_cons, List.extract_eq_take_drop, List.length_take, List.length_drop]
-        omega
-      obtain ⟨h1, h2⟩ := List.append_inj hxy hxl
-      refine .inr ⟨⟨i + xs.length, by omega⟩, ⟨by simp only; omega, by simp only; omega⟩, ?_⟩
-      simpa only [List.length_cons, Nat.add_assoc] using ⟨h1 ▸ hx, h2 ▸ hy⟩
-  · rintro (⟨hL, hM⟩ | ⟨p, ⟨hip, hpj⟩, hL, hM⟩)
-    · exact ⟨[], hL, _, hM, rfl⟩
-    · exact ⟨_, hL, _, hM, u.extract_append_extract (by omega) (by omega)⟩
+  refine ⟨fun ⟨x, hx, y, hy, hxy⟩ => ?_, fun h => h.elim (fun ⟨hL, hM⟩ => ⟨[], hL, _, hM, rfl⟩)
+    fun ⟨p, ⟨hip, hpj⟩, hL, hM⟩ => ⟨_, hL, _, hM, u.extract_append_extract (by omega) (by omega)⟩⟩
+  cases x with
+  | nil => exact .inl ⟨hx, hxy ▸ hy⟩
+  | cons a xs =>
+    have hlen := congrArg List.length hxy
+    simp only [List.length_append, List.length_cons, List.extract_eq_take_drop,
+      List.length_take, List.length_drop] at hlen
+    rw [← u.extract_append_extract (a := i) (b := i + xs.length + 1) (by omega) (by omega)] at hxy
+    obtain ⟨h1, h2⟩ := List.append_inj hxy (by
+      simp only [List.length_cons, List.extract_eq_take_drop, List.length_take, List.length_drop]
+      omega)
+    exact .inr ⟨⟨i + xs.length, by omega⟩,
+      ⟨Nat.le_add_right _ _, show i + xs.length < j by omega⟩, h1 ▸ hx, h2 ▸ hy⟩
 
 /-- A factor of `u` is the one-letter word `a` iff the window has exactly one position, and `u`
 has the letter `a` there. -/
@@ -204,19 +193,17 @@ private theorem extract_eq_singleton (u : List α) (a : α) {i j : ℕ} (hj : j 
     have hlen := congrArg List.length h
     simp only [List.extract_eq_take_drop, List.length_take, List.length_drop,
       List.length_singleton] at hlen
-    have hji : j = i + 1 := by omega
-    have hi : i < u.length := by omega
-    subst hji
-    rw [List.extract_eq_singleton (List.getElem?_eq_getElem hi), List.singleton_inj] at h
-    exact ⟨⟨i, hi⟩, ⟨le_rfl, Nat.lt_succ_self i⟩, h, fun q hq => by fin_index⟩
+    obtain rfl : j = i + 1 := by omega
+    rw [List.extract_eq_singleton (List.getElem?_eq_getElem (by omega)), List.singleton_inj] at h
+    exact ⟨⟨i, by omega⟩, ⟨le_rfl, Nat.lt_succ_self i⟩, h,
+      fun q hq => Fin.ext (show (q : ℕ) = i by omega)⟩
   · rintro ⟨⟨p, hp⟩, ⟨hip, hpj⟩, hpa, huniq⟩
-    have hji : j = i + 1 := by
-      by_contra hne
-      have h1 := huniq ⟨i, by omega⟩ ⟨le_rfl, by simp only; omega⟩
-      have h2 := huniq ⟨i + 1, by omega⟩ ⟨by simp only; omega, by simp only; omega⟩
-      fin_index
-    subst hji
-    obtain rfl : p = i := by simp only at hip hpj; omega
+    have hip' : i ≤ p := hip
+    have hpj' : p < j := hpj
+    obtain rfl : j = i + 1 := by_contra fun hne =>
+      absurd (congrArg Fin.val ((huniq ⟨i, by omega⟩ ⟨le_rfl, show i < j by omega⟩).trans
+        (huniq ⟨i + 1, by omega⟩ ⟨Nat.le_succ i, show i + 1 < j by omega⟩).symm)) (by simp)
+    obtain rfl : p = i := Nat.eq_of_le_of_lt_succ hip' hpj'
     exact List.extract_eq_singleton (List.getElem?_eq_some_iff.mpr ⟨hp, hpa⟩)
 
 /-- The window formula of `e` holds iff the factor of the word in the window belongs to the
@@ -226,10 +213,8 @@ private theorem realize_window (u : List α) : ∀ (e : StarFreeExpression α) {
     lowerCut v lo ≤ upperCut v hi →
     ((window e lo hi : Formula α m n).Realize (fun i : Fin u.length => u[i]) v V ↔
       u.extract (lowerCut v lo) (upperCut v hi) ∈ e.matches')
-  | .zero, _, _, lo, hi, v, V, _ => by
-    simp only [window, Formula.realize_falsum, StarFreeExpression.matches'_zero, false_iff]
-    exact Language.notMem_zero _
-  | .char a, m, _, lo, hi, v, V, _ => by
+  | .zero, _, _, _, _, _, _, _ => by simp [window]
+  | .char a, _, _, lo, hi, v, _, _ => by
     simp only [window, Formula.realize_ex, Formula.realize_and, realize_inWindow,
       Formula.realize_letter, Formula.realize_all, Formula.realize_imp, Formula.realize_eq,
       Fin.snoc_last, Fin.snoc_castSucc, lowerCut_liftBound, upperCut_liftBound,
@@ -242,7 +227,7 @@ private theorem realize_window (u : List α) : ∀ (e : StarFreeExpression α) {
     simp only [window, Formula.realize_not, StarFreeExpression.matches'_compl,
       realize_window u e lo hi v V h]
     exact Iff.rfl
-  | .comp e f, m, _, lo, hi, v, V, h => by
+  | .comp e f, _, _, lo, hi, v, V, h => by
     rw [StarFreeExpression.matches'_comp, extract_mem_mul u h (upperCut_le v hi)]
     simp only [window, Formula.realize_or, Formula.realize_ex, Formula.realize_and,
       realize_inWindow, Fin.snoc_last, lowerCut_liftBound, upperCut_liftBound]
@@ -251,11 +236,9 @@ private theorem realize_window (u : List α) : ∀ (e : StarFreeExpression α) {
       cases e.matchEpsilon
       · simp
       · simpa only [↓reduceIte, true_and] using realize_window u f lo hi v V h
-    · rw [realize_window u e _ _ _ V
-        (by simp only [lowerCut_liftBound, upperCut, Fin.snoc_last]; omega),
+    · rw [realize_window u e _ _ _ V (by simpa [lowerCut_liftBound, upperCut] using by omega),
         lowerCut_liftBound, upperCut, Fin.snoc_last]
-    · rw [realize_window u f _ _ _ V
-        (by simp only [lowerCut, Fin.snoc_last, upperCut_liftBound]; omega),
+    · rw [realize_window u f _ _ _ V (by simpa [lowerCut, upperCut_liftBound] using by omega),
         lowerCut, Fin.snoc_last, upperCut_liftBound]
 
 /-! ### The translation -/
@@ -272,9 +255,8 @@ theorem isFO_starFreeSentence (e : StarFreeExpression α) : (starFreeSentence e)
 theorem starFreeSentence_language (e : StarFreeExpression α) :
     (starFreeSentence e).language = e.matches' := by
   ext u
-  change (window e none none).Realize (fun i : Fin u.length => u[i]) Fin.elim0 Fin.elim0 ↔ _
-  rw [realize_window u e none none Fin.elim0 Fin.elim0 (by simp [lowerCut, upperCut])]
-  simp [lowerCut, upperCut]
+  exact (realize_window u e none none Fin.elim0 Fin.elim0 (Nat.zero_le _)).trans
+    (by simp [lowerCut, upperCut])
 
 end Cslib.Logic.WordMSO
 
@@ -317,12 +299,13 @@ theorem exists_isRegular_not_isStarFree [Nonempty α] :
 
 /-- `{ε}` is first-order definable, by `¬ ∃ x, ⊤`. -/
 theorem foDefinable_one : FODefinable (1 : _root_.Language α) := by
-  refine ⟨.not (.ex .top), by simp, Set.ext fun w => ?_⟩
+  refine ⟨.not (.ex .top), by simp, ?_⟩
+  ext w
   change (Formula.not (Formula.ex Formula.top) : Sentence α).Realize
     (fun i : Fin w.length => w[i]) Fin.elim0 Fin.elim0 ↔ _
-  simp only [Formula.realize_not, Formula.realize_ex, Formula.realize_top, exists_const_iff,
-    and_true, not_nonempty_iff, Fin.isEmpty_iff]
-  exact List.length_eq_zero_iff.trans (Language.mem_one w).symm
+  simpa only [Formula.realize_not, Formula.realize_ex, Formula.realize_top, exists_const_iff,
+    and_true, not_nonempty_iff, Fin.isEmpty_iff, List.length_eq_zero_iff] using
+    (Language.mem_one w).symm
 
 /-- Over an infinite alphabet, some first-order definable language, `{ε}`, is not star-free, so the
 direction FO ⇒ star-free of [Libkin, Theorem 7.26][Libkin2004] needs a finite alphabet. This is an

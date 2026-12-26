@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -11,17 +11,10 @@ public import CslibFrontier.Computability.Complexity.Classes.Immune.PolyTimeCore
 public import CslibFrontier.Computability.Complexity.Classes.Ladner.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
 import CslibFrontier.Computability.Complexity.Classes.EXP.Decidable
-import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.Immune.DelayedDiagonal
 import CslibFrontier.Computability.Complexity.Classes.Ladner.Stages
-import CslibFrontier.Computability.Complexity.Classes.P.Closure
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Foundations.Data.List.Finset
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import Mathlib.Data.Set.Finite.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Recursive polynomial complexity cores
@@ -43,9 +36,8 @@ range of `enc` be decidable on all bit strings, which a general encoding does no
 
 ## The construction
 
-Fix the description `d` of a decider of `A`, whose clocked runs
-(`Turing.MultiTapeTM.Universal.runBool`) are sound and eventually complete
-(`Turing.MultiTapeTM.IsComputable.exists_runBool`).
+The core is the delayed diagonalization of `Cslib.Complexity.DelayedDiagonal`
+(`Immune.DelayedDiagonal`) for the class `P`.
 
 * **Requirements.** Requirement `e` (`Cslib.Complexity.RecursiveCore.requirement`) is the problem
   of the words `w` that the machine with index `e` (`Cslib.Complexity.Ladner.runIndexed`) accepts
@@ -53,32 +45,11 @@ Fix the description `d` of a decider of `A`, whose clocked runs
   and every problem in `P` is a requirement: the clock of a large enough index exceeds the time
   bound of its decider (`Cslib.Complexity.RecursiveCore.exists_requirement_eq`).
 * **Stages.** Stage `n` decides whether the `n`-th word (`Cslib.Complexity.Ladner.word`) is
-  selected. Everything at stage `n` is clocked by `n`. The decider of `A` is run for `n` steps,
-  and membership in requirement `e` is known at stage `n` only when the clock of `e` is at most
-  `n` (`Cslib.Complexity.RecursiveCore.memReq`). The *count* at stage `n` is the number of earlier
-  selected words that the decider has accepted within `n` steps. Requirement `e` is *refuted* at
-  stage `n` when an earlier word is known to be in requirement `e` and rejected by the decider
-  within `n` steps (`Cslib.Complexity.RecursiveCore.refuted`). The `n`-th word is selected when
-  every requirement below the count is refuted or is not known to contain the word
-  (`Cslib.Complexity.RecursiveCore.selects_eq_true_iff`). The core is `A ∩ selected d`
-  (`Cslib.Complexity.RecursiveCore.core`).
-
-Stage `n` runs at most `n` machines on words with indices below `n` for at most `n` steps, so the
-table of the first `n` stages is polynomial-time in `n` in unary, and `selected d` is in `E`
-(`Cslib.Complexity.RecursiveCore.selected_mem_E`, through
-`Cslib.Complexity.Ladner.setOf_index_mem_E_of_computableInPolyTime`). The core is therefore
-decidable.
-
-**The core is a core** (`Cslib.Complexity.RecursiveCore.isComplexityCore_core`). Let `B ∈ P` lie
-inside `A`, and let `B` be requirement `e`. Every refutation is sound, so `e` is never refuted. If
-the core is infinite, then from some stage on the count exceeds `e`, and from some length on the
-clock of `e` on the `n`-th word is at most `n`. Past both, the core avoids `B`.
-
-**The core is infinite** (`Cslib.Complexity.RecursiveCore.infinite_core`). If it were finite, the
-count would stay below its size `K`. Every requirement below `K` that is not inside `A` is
-eventually refuted, since the decider of `A` eventually rejects a witness. From then on, every
-word of `A` outside the core lies in one of the requirements below `K` inside `A`. So `A` is a
-finite union of problems in `P` and a finite set, and `A` would be in `P`.
+  selected. It runs at most `n` machines on words with indices below `n` for at most `n` steps, so
+  the decisions are polynomial-time in `n` in unary, and `selected d` is in `E`
+  (`Cslib.Complexity.RecursiveCore.selected_mem_E`, through
+  `Cslib.Complexity.Ladner.setOf_index_mem_E_of_computableInPolyTime`). The core `A ∩ selected d`
+  (`Cslib.Complexity.RecursiveCore.core`) is therefore decidable.
 
 ## Main definitions
 
@@ -105,13 +76,13 @@ finite union of problems in `P` and a finite set, and `A` would be in `P`.
 
 public section
 
-namespace Cslib.Complexity.RecursiveCore
+namespace Cslib.Complexity
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Ladner
-open Cslib.ForMathlib.List (courseOfValues courseOfValues_succ courseOfValues_eq
-  length_courseOfValues)
 
-/-! ### The requirements -/
+/-! ### `P` requirements and recursive complexity cores -/
+
+namespace RecursiveCore
 
 /-- **Requirement `e`**: the problem of the words `w` that the machine with index `e` accepts within
 `clock e |w| = (2 |w| + 2) ^ e` steps. -/
@@ -127,10 +98,8 @@ def memReq (e n : ℕ) (w : List Bool) : Bool :=
 
 theorem memReq_iff {e n : ℕ} {w : List Bool} :
     memReq e n w = true ↔ clock e w.length ≤ n ∧ w ∈ requirement e := by
-  simp only [memReq, requirement, Set.mem_ofPred_eq, capPow, clock, Bool.and_eq_true]
-  by_cases hc : (2 * w.length + 2) ^ e ≤ n
-  · simp [Nat.min_eq_left (Nat.le_succ_of_le hc), hc]
-  · simp [hc]
+  rw [memReq, capPow_gate_iff fun t => decide (runIndexed e w t = ([eBit true], true))]
+  simp [requirement]
 
 /-- **Every requirement is in `P`**: its clock is a polynomial. -/
 theorem requirement_mem_P (e : ℕ) : requirement e ∈ P encBits := by
@@ -146,271 +115,68 @@ theorem exists_requirement_eq {B : Set (List Bool)} (hB : B ∈ P encBits) (N : 
   refine ⟨e, he, Set.ext fun w => ?_⟩
   simp [requirement, hrun w, ← hf w, eBit.injective.eq_iff]
 
-/-! ### The stages -/
-
 section Stages
 
 variable (d : Desc)
 
-/-- The decider described by `d` halts on the `m`-th word within `n` steps with answer `b`. -/
-def decAt (n m : ℕ) (b : Bool) : Bool :=
-  decide (runBool d (word m) n = some b)
-
-/-- The count at stage `T.length`, from the table `T` of the earlier stages: the number of earlier
-selected words that the decider accepts within `T.length` steps. -/
-def coreCount (T : List Bool) : ℕ :=
-  (List.range T.length).countP fun m => T.getD m false && decAt d T.length m true
-
-/-- Requirement `e` is refuted at stage `n`: an earlier word is known at stage `n` to be in
-requirement `e`, and the decider rejects it within `n` steps. -/
-def refuted (e n : ℕ) : Bool :=
-  (List.range n).any fun m => memReq e n (word m) && decAt d n m false
-
-/-- The decision of stage `T.length`, from the table `T` of the earlier stages: every requirement
-below the count is refuted or is not known to contain the word. -/
-def stageBit (T : List Bool) : Bool :=
-  (List.range (coreCount d T)).all fun e =>
-    refuted d e T.length || !memReq e T.length (word T.length)
-
-/-- The table of the decisions of the first `n` stages. -/
-def table (n : ℕ) : List Bool := courseOfValues (stageBit d) n
-
-/-- Stage `n` selects the `n`-th word. -/
-def selects (n : ℕ) : Bool := stageBit d (table d n)
-
 /-- The words selected by their stage. -/
-def selected : Set (List Bool) := {w | selects d (index w) = true}
+def selected : Set (List Bool) := DelayedDiagonal.selected memReq d
 
 /-- **The core**: the selected words of `A`. -/
-def core (A : Set (List Bool)) : Set (List Bool) := A ∩ selected d
+def core (A : Set (List Bool)) : Set (List Bool) := DelayedDiagonal.core memReq d A
 
-/-! ### The stages are polynomial-time -/
-
-private theorem computableInPolyTime_decAt :
-    ComputableInPolyTime (fun p : ℕ × ℕ × Bool => decAt d p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encUnary encBool)) encBool := by
-  fun_prop [decAt]
-
-private theorem computableInPolyTime_memReq :
+theorem computableInPolyTime_memReq :
     ComputableInPolyTime (fun p : ℕ × ℕ × List Bool => memReq p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encUnary encBits)) encBool := by
   fun_prop [memReq]
 
-private theorem computableInPolyTime_coreCount :
-    ComputableInPolyTime (coreCount d) encBits encUnary := by
-  have h := computableInPolyTime_decAt d
-  fun_prop [coreCount]
-
-private theorem computableInPolyTime_refuted :
-    ComputableInPolyTime (fun p : ℕ × ℕ => refuted d p.1 p.2)
-      (encProd encUnary encUnary) encBool := by
-  have h₁ := computableInPolyTime_decAt d
-  have h₂ := computableInPolyTime_memReq
-  fun_prop [refuted]
-
-private theorem computableInPolyTime_stageBit :
-    ComputableInPolyTime (stageBit d) encBits encBool := by
-  have h₁ := computableInPolyTime_coreCount d
-  have h₂ := computableInPolyTime_refuted d
-  have h₃ := computableInPolyTime_memReq
-  fun_prop [stageBit]
-
-theorem table_succ (n : ℕ) : table d (n + 1) = table d n ++ [selects d n] := by
-  rw [table, courseOfValues_succ]; rfl
-
-theorem table_eq (n : ℕ) : table d n = (List.range n).map (selects d) :=
-  courseOfValues_eq (stageBit d) n
-
-@[simp]
-theorem length_table (n : ℕ) : (table d n).length = n :=
-  length_courseOfValues (stageBit d) n
-
-/-- **The stage tables are polynomial-time** in their length, in unary. -/
-theorem computableInPolyTime_table : ComputableInPolyTime (table d) encUnary encBits :=
-  .bitsCourseOfValues (computableInPolyTime_stageBit d)
-
-/-- **The stage decisions are polynomial-time** in the stage, in unary. -/
-theorem computableInPolyTime_selects : ComputableInPolyTime (selects d) encUnary encBool := by
-  have h₁ := computableInPolyTime_stageBit d
-  have h₂ := computableInPolyTime_table d
-  fun_prop [selects]
-
 /-- **The selected words form a problem in `E`**: the decision at each stage is polynomial-time in
 the stage (`Cslib.Complexity.Ladner.setOf_index_mem_E_of_computableInPolyTime`). -/
-theorem selected_mem_E : selected d ∈ E encBits :=
-  setOf_index_mem_E_of_computableInPolyTime (computableInPolyTime_selects d)
+theorem selected_mem_E : selected d ∈ E encBits := by
+  rw [selected, DelayedDiagonal.selected_eq]
+  exact setOf_index_mem_E_of_computableInPolyTime
+    (DelayedDiagonal.computableInPolyTime_selects computableInPolyTime_memReq d)
 
 theorem isDecidable_selected : IsDecidable (selected d) encBits :=
   isDecidable_of_mem_E (selected_mem_E d)
 
 /-- **The core of a decidable problem is decidable.** -/
 theorem isDecidable_core {A : Set (List Bool)} (hA : IsDecidable A encBits) :
-    IsDecidable (core d A) encBits :=
-  hA.inter (isDecidable_selected d)
+    IsDecidable (core d A) encBits := by
+  rw [core, DelayedDiagonal.core_eq]
+  exact hA.inter (isDecidable_selected d)
 
-theorem core_subset (A : Set (List Bool)) : core d A ⊆ A := Set.inter_subset_left
+theorem core_subset (A : Set (List Bool)) : core d A ⊆ A :=
+  DelayedDiagonal.core_subset memReq d A
 
 end Stages
-
-/-! ### Correctness -/
 
 section Correctness
 
 variable {d : Desc} {A : Set (List Bool)}
 
-private theorem decAt_eq_true_iff {n m : ℕ} {b : Bool} :
-    decAt d n m b = true ↔ runBool d (word m) n = some b :=
-  decide_eq_true_iff
-
-/-- A halted answer of the decider is correct. -/
-private theorem decAt_sound (hs : ∀ w t b, runBool d w t = some b → b = indicator A w) {n m : ℕ}
-    {b : Bool} (h : decAt d n m b = true) : b = indicator A (word m) :=
-  hs _ _ _ (decAt_eq_true_iff.mp h)
-
-/-- The decider eventually halts with the correct answer. -/
-private theorem decAt_complete
-    (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w)) (m : ℕ) :
-    ∃ T, ∀ n ≥ T, decAt d n m (indicator A (word m)) = true :=
-  let ⟨T, hT⟩ := hc (word m)
-  ⟨T, fun n hn => decAt_eq_true_iff.mpr (hT n hn)⟩
-
-theorem coreCount_table (n : ℕ) : coreCount d (table d n) =
-    ((List.range n).filter fun m => selects d m && decAt d n m true).length := by
-  rw [coreCount, length_table, List.countP_eq_length_filter]
-  congr 1
-  refine List.filter_congr fun m hm => ?_
-  rw [table_eq, List.getD_eq_getElem?_getD, List.getElem?_map,
-    List.getElem?_range (List.mem_range.mp hm)]
-  rfl
-
-/-- **Stage `n` selects its word** exactly when every requirement below the count is refuted or is
-not known to contain the word. -/
-theorem selects_eq_true_iff {n : ℕ} : selects d n = true ↔
-    ∀ e < coreCount d (table d n), refuted d e n = true ∨ memReq e n (word n) = false := by
-  rw [selects, stageBit, List.all_eq_true, length_table]
-  simp only [List.mem_range, Bool.or_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true]
-
-/-- **Refutations are sound**: a refuted requirement is not inside `A`. -/
-private theorem not_subset_of_refuted (hs : ∀ w t b, runBool d w t = some b → b = indicator A w)
-    {e n : ℕ} (h : refuted d e n = true) : ¬ requirement e ⊆ A := by
-  intro hsub
-  obtain ⟨m, -, hm⟩ := List.any_eq_true.mp h
-  obtain ⟨hm₁, hm₂⟩ := Bool.and_eq_true_iff.mp hm
-  exact indicator_eq_false_iff.mp (decAt_sound hs hm₂).symm (hsub (memReq_iff.mp hm₁).2)
-
-/-- **Refutations are complete**: a requirement not inside `A` is refuted from some stage on. -/
-private theorem exists_refuted (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w))
-    {e : ℕ} (h : ¬ requirement e ⊆ A) :
-    ∃ N, ∀ n ≥ N, refuted d e n = true := by
-  obtain ⟨w, hwB, hwA⟩ := Set.not_subset.mp h
-  obtain ⟨T, hT⟩ := decAt_complete hc (index w)
-  refine ⟨T + index w + 1 + clock e w.length, fun n hn => List.any_eq_true.mpr
-    ⟨index w, List.mem_range.mpr (by omega), ?_⟩⟩
-  rw [Bool.and_eq_true, word_index, memReq_iff]
-  refine ⟨⟨by omega, hwB⟩, ?_⟩
-  simpa only [word_index, indicator_eq_false_iff.mpr hwA] using hT n (by omega)
-
-/-- The words counted at any stage are in the core. -/
-private theorem coreCount_le (hs : ∀ w t b, runBool d w t = some b → b = indicator A w)
-    {S : Finset ℕ} (hS : ∀ m, word m ∈ core d A → m ∈ S) (n : ℕ) :
-    coreCount d (table d n) ≤ S.card :=
-  (coreCount_table n).symm ▸ (List.nodup_range.filter _).length_le_card_of_subset fun m hm => by
-    obtain ⟨-, h1, h2⟩ := by simpa only [List.mem_filter, Bool.and_eq_true] using hm
-    exact hS m ⟨indicator_eq_true_iff.mp (decAt_sound hs h2).symm, by simpa [selected] using h1⟩
-
-/-- Finitely many words of the core are all counted from some stage on. -/
-private theorem exists_card_le_coreCount
-    (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w)) (F : Finset ℕ)
-    (hF : ∀ m ∈ F, word m ∈ core d A) :
-    ∃ N, ∀ n ≥ N, F.card ≤ coreCount d (table d n) := by
-  choose T hT using decAt_complete hc
-  refine ⟨F.sup fun m => T m + m + 1, fun n hn => (coreCount_table n).symm ▸
-    Finset.card_le_length_of_subset fun m hm => ?_⟩
-  have hle := (Finset.le_sup (f := fun m => T m + m + 1) hm).trans hn
-  obtain ⟨hA, hY⟩ := hF m hm
-  rw [List.mem_filter, Bool.and_eq_true, List.mem_range]
-  exact ⟨by omega, by simpa [selected] using hY,
-    indicator_eq_true_iff.mpr hA ▸ hT m n (by omega)⟩
-
 /-- **The core is a complexity core of `A` for `P`.** A problem in `P` inside `A` is a requirement
 `e` that is never refuted. If the core is infinite, the count eventually exceeds `e`, so past the
 stages where the clock of `e` has not yet run out, the core avoids the problem. -/
-theorem isComplexityCore_core (hs : ∀ w t b, runBool d w t = some b → b = indicator A w)
+theorem isComplexityCore_core
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w)) :
-    IsComplexityCore (P encBits) A (core d A) := by
-  rw [isComplexityCore_iff]
-  rintro B hB (hBA | hBA)
-  swap
-  · exact Set.finite_empty.subset fun w ⟨hwB, hwA, _⟩ => hBA hwB hwA
-  by_contra hinf
-  rw [Set.not_finite] at hinf
-  obtain ⟨e, -, rfl⟩ := exists_requirement_eq hB 0
-  -- the count eventually exceeds `e`
-  have hcore : {m | word m ∈ core d A}.Infinite := fun hfin' =>
-    (hinf.mono Set.inter_subset_right) ((hfin'.image word).subset fun w hw =>
-      ⟨index w, by simpa using hw, word_index w⟩)
-  obtain ⟨F, hFsub, hFcard⟩ := hcore.exists_subset_card_eq (e + 1)
-  obtain ⟨N, hN⟩ := exists_card_le_coreCount hc F fun m hm => hFsub hm
-  -- from some length on, the clock of `e` is below `2 ^ l`
-  have hclock : PolynomiallyBounded (clock e) := by unfold clock; fun_prop
-  obtain ⟨L, hL⟩ := Filter.eventually_atTop.mp hclock.eventually_lt_two_pow
-  refine hinf (((List.finite_length_lt Bool L).union
-    ((Set.finite_lt_nat N).image word)).subset fun w ⟨hwB, hwA, hwY⟩ => ?_)
-  by_contra hw
-  simp only [Set.mem_union, Set.mem_ofPred_eq, Set.mem_image, not_or, not_lt, not_exists,
-    not_and] at hw
-  have hNi : N ≤ index w := not_lt.mp fun h => hw.2 (index w) h (word_index w)
-  have he : e < coreCount d (table d (index w)) := by have := hN (index w) hNi; omega
-  rcases (selects_eq_true_iff.mp hwY) e he with href | hmem
-  · exact not_subset_of_refuted hs href hBA
-  · have hlt := hL w.length hw.1
-    have hidx' := word_index w ▸ two_pow_length_word_le (index w)
-    rw [word_index, Bool.eq_false_iff, Ne, memReq_iff] at hmem
-    exact hmem ⟨by omega, hwB⟩
+    IsComplexityCore (P encBits) A (core d A) :=
+  DelayedDiagonal.isComplexityCore_core memReq_iff
+    (fun _ hB => let ⟨e, _, he⟩ := exists_requirement_eq hB 0; ⟨e, he⟩) hc
 
 /-- **The core is infinite when `A` is not in `P`.** If the core were finite, the count would stay
 below its size. The requirements below that size that are not inside `A` are refuted from some
 stage on, and from then on every word of `A` outside the core lies in one of the finitely many
 requirements below that size inside `A`. Then `A` would be in `P`. -/
-theorem infinite_core (hs : ∀ w t b, runBool d w t = some b → b = indicator A w)
+theorem infinite_core
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w))
-    (hA : A ∉ P encBits) : (core d A).Infinite := by
-  classical
-  intro hfin
-  set S := (hfin.preimage word_injective.injOn).toFinset
-  have hS : ∀ m, word m ∈ core d A → m ∈ S := fun m hm => by simpa [S] using hm
-  -- the requirements below `S.card` not inside `A` are all refuted from stage `N` on
-  choose! R hR using fun e (h : ¬ requirement e ⊆ A) => exists_refuted hc h
-  let N := (Finset.range S.card).sup R
-  let U := ((Finset.range S.card).filter fun e => requirement e ⊆ A).sup requirement
-  have hUP : U ∈ P encBits :=
-    Finset.sup_mem (P encBits) empty_mem_P (fun _ hx _ hy => union_mem_P hx hy) _ _
-      fun e _ => requirement_mem_P e
-  have hUA : U ⊆ A := Finset.sup_le fun e he => (Finset.mem_filter.mp he).2
-  have hfin' : (A \ U).Finite :=
-    (hfin.union ((Set.finite_lt_nat N).image word)).subset fun w ⟨hwA, hwU⟩ => by
-      by_contra hw
-      simp only [core, Set.mem_union, Set.mem_inter_iff, Set.mem_image, Set.mem_ofPred_eq, not_or,
-        not_and, not_exists] at hw
-      have hNi : N ≤ index w := not_lt.mp fun h => hw.2 (index w) h (word_index w)
-      obtain ⟨e, he, hnref, hmem⟩ : ∃ e < coreCount d (table d (index w)),
-          ¬ refuted d e (index w) = true ∧ memReq e (index w) w = true := by
-        simpa [selected, selects_eq_true_iff, word_index] using hw.1 hwA
-      have heS : e < S.card := he.trans_le (coreCount_le hs hS _)
-      by_cases hsub : requirement e ⊆ A
-      · exact hwU (Finset.le_sup (f := requirement)
-          (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr heS, hsub⟩) (memReq_iff.mp hmem).2)
-      · exact hnref (hR e hsub (index w)
-          ((Finset.le_sup (f := R) (Finset.mem_range.mpr heS)).trans hNi))
-  exact hA (Set.union_sdiff_cancel hUA ▸ union_mem_P hUP hfin'.mem_P)
+    (hA : A ∉ P encBits) : (core d A).Infinite :=
+  DelayedDiagonal.infinite_core memReq_iff requirement_mem_P (fun _ hF => hF.mem_P)
+    (fun _ hx _ hy => union_mem_P hx hy) hc hA
 
 end Correctness
 
-end Cslib.Complexity.RecursiveCore
-
-namespace Cslib.Complexity
-
-open Turing Turing.MultiTapeTM
+end RecursiveCore
 
 /-- **Decidable problems outside `P` have infinite decidable polynomial complexity cores inside
 them** ([Lynch, Lemma 1][Lynch1975], strengthened to a proper core; for problems on bit strings): a
@@ -419,10 +185,10 @@ decidable problem `A` outside `P` has an infinite decidable subset on which ever
 theorem exists_infinite_isDecidable_isPolyTimeCore {A : Set (List Bool)}
     (hdec : IsDecidable A encBits) (hA : A ∉ P encBits) :
     ∃ X ⊆ A, X.Infinite ∧ IsDecidable X encBits ∧ IsPolyTimeCore encBits A X := by
-  obtain ⟨d, hs, hc⟩ := (isDecidable_iff_isComputable_indicator.mp hdec).exists_runBool
+  obtain ⟨d, -, hc⟩ := (isDecidable_iff_isComputable_indicator.mp hdec).exists_runBool
   exact ⟨RecursiveCore.core d A, RecursiveCore.core_subset d A,
-    RecursiveCore.infinite_core hs hc hA, RecursiveCore.isDecidable_core d hdec,
-    (RecursiveCore.isComplexityCore_core hs hc).isPolyTimeCore⟩
+    RecursiveCore.infinite_core hc hA, RecursiveCore.isDecidable_core d hdec,
+    (RecursiveCore.isComplexityCore_core hc).isPolyTimeCore⟩
 
 /-- **A decidable problem is outside `P` exactly when it has an infinite decidable polynomial
 complexity core inside it.** -/

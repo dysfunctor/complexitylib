@@ -397,6 +397,7 @@ theorem run_gmwVerifier_gmwFixedChallengeCheatProver_reset {α : Type}
 
 private theorem verifyTranscript_cheat_true {generator : List Bool → List Bool}
     {s m : ℕ} {φ : CNF ℕ} {r : List Bool}
+    (hs : 0 < s) (hm : 0 < m) (hr : r.length = m)
     (hwidth : (φ.all fun c => decide (c.length ≤ 3)) = true)
     (hgen : (generator (List.replicate s false)).length = m) :
     let ch₀ := [false, false, false]
@@ -408,10 +409,10 @@ private theorem verifyTranscript_cheat_true {generator : List Bool → List Bool
   intro ch₀ coins
   have hbits : coins.bits.length = totalLen φ := length_simBits φ ch₀ [] [] []
   have hseeds : coins.seeds.length = totalLen φ := List.length_replicate
-  have hseed_len : ∀ seed ∈ coins.seeds, seed.length = s := fun seed hs => by
-    rw [List.eq_of_mem_replicate hs, List.length_replicate]
-  have hgen_len : ∀ seed ∈ coins.seeds, (generator seed).length = m := fun seed hs => by
-    rw [List.eq_of_mem_replicate hs]; exact hgen
+  have hseed_len : ∀ seed ∈ coins.seeds, seed.length = s := fun seed hsmem => by
+    rw [List.eq_of_mem_replicate hsmem, List.length_replicate]
+  have hgen_len : ∀ seed ∈ coins.seeds, (generator seed).length = m := fun seed hsmem => by
+    rw [List.eq_of_mem_replicate hsmem]; exact hgen
   have hr1_len : (honestReply1 generator m φ coins r).length = totalLen φ * m := by
     simpa only [honestReply1, hbits] using length_proverReply1_true (r := r)
       (hseeds.trans hbits.symm) hgen_len
@@ -425,19 +426,23 @@ private theorem verifyTranscript_cheat_true {generator : List Bool → List Bool
     rw [honestReply2, proverReply2, List.drop_left' (by simp [hbits])]
   dsimp only [verifyTranscript] at htake hdrop ⊢
   rw [htake, hdrop]
-  refine (Bool.and_eq_true _ _).mpr ⟨by simp [coins, hwidth], ?_⟩
+  refine (Bool.and_eq_true _ _).mpr ⟨by
+    simp only [hs, hm, hr, hr1_len, hr2_len, show ch₀.length = 3 from rfl, decide_true, hwidth,
+      coins, gmwCopy0_simBits, gmwCopy1_simBits, gmwCopy2_simBits, verifyCopyBits_simCopyBits,
+      Bool.and_self], ?_⟩
   simpa only [honestReply1, hbits] using verifyCommitments_proverReply1_true
-    (r := r) (ch := ch₀) (openedBits := coins.bits) hbits hseeds hseed_len hgen_len
+    (r := r) (ch := ch₀) (openedBits := coins.bits) hs hm hr hbits hbits hseeds hseed_len hgen_len
     fun _ _ _ => rfl
 
 /-- Single-session `1 / 8` cheating-prover attack against the 3-copy masked-3SAT protocol
 `gmwVerifier`: for every well-formed 3CNF formula `f a` (including unsatisfiable formulas) and
-every generator mapping `List.replicate (n + 7) false` to length `length (n + 7)`,
+every generator mapping `List.replicate (n + 7) false` to positive length `length (n + 7)`,
 `gmwFixedChallengeCheatProver` makes `gmwVerifier` accept with probability at least `1 / 8`. -/
 theorem acceptProb_gmwVerifier_gmwFixedChallengeCheatProver_ge {α : Type}
     {generator : List Bool → List Bool} {length : ℕ → ℕ}
     (f : α → CNF ℕ) (n : ℕ) (a : α)
     (hgen : (generator (List.replicate (n + 7) false)).length = length (n + 7))
+    (hpos : 0 < length (n + 7))
     (hwidth : ((f a).all fun c => decide (c.length ≤ 3)) = true) :
     (1 / 8 : ℝ≥0∞) ≤
       acceptProb (gmwVerifier generator length f n a)
@@ -464,13 +469,17 @@ theorem acceptProb_gmwVerifier_gmwFixedChallengeCheatProver_ge {α : Type}
               ((honestReply1 generator m φ coins r).take (totalLen φ * m)) ch
               ((honestReply2 s φ coins [false, false, false]).take (totalLen φ * (s + 1))),
               P.init)).map Prod.fst) true := by
-        refine tsum_le_tsum fun r => mul_le_mul_right ?_ _
-        rw [PMF.map_comp, PMF.map_apply]
-        have hvt := verifyTranscript_cheat_true (generator := generator) (s := s) (m := m)
-          (φ := φ) (r := r) hwidth hgen
-        refine le_trans ?_ (le_tsum _ [false, false, false])
-        dsimp only [Function.comp_def, coins]
-        simp [hvt, hch_prob]
+        refine tsum_le_tsum fun r => ?_
+        by_cases hr : r ∈ (BitString.uniformList m).support
+        · refine mul_le_mul_right ?_ _
+          rw [PMF.map_comp, PMF.map_apply]
+          have hvt := verifyTranscript_cheat_true (generator := generator) (s := s) (m := m)
+            (φ := φ) (r := r) (Nat.succ_pos _) hpos
+            (BitString.length_of_mem_support_uniformList hr) hwidth hgen
+          refine le_trans ?_ (le_tsum _ [false, false, false])
+          dsimp only [Function.comp_def, coins]
+          simp [hvt, hch_prob]
+        · simp [(PMF.apply_eq_zero_iff _ _).mpr hr]
 
 /-- Sequential `(1 / 8) ^ (k n)` cheating-prover attack against `gmwSeqVerifier` for every
 well-formed 3CNF formula `f a`. -/
@@ -478,6 +487,7 @@ theorem acceptProb_gmwSeqVerifier_gmwFixedChallengeCheatProver_ge {α : Type}
     {generator : List Bool → List Bool} {length k : ℕ → ℕ}
     (f : α → CNF ℕ) (n : ℕ) (a : α)
     (hgen : (generator (List.replicate (n + 7) false)).length = length (n + 7))
+    (hpos : 0 < length (n + 7))
     (hwidth : ((f a).all fun c => decide (c.length ≤ 3)) = true) :
     (1 / 8 : ℝ≥0∞) ^ (k n) ≤
       acceptProb (gmwSeqVerifier generator length f k n a)
@@ -486,8 +496,8 @@ theorem acceptProb_gmwSeqVerifier_gmwFixedChallengeCheatProver_ge {α : Type}
   rw [gmwSeqVerifier, acceptProb_replicate_all_eq_pow_of_reset P
     (fun st' hmem => run_gmwVerifier_gmwFixedChallengeCheatProver_reset generator length f n a
       true st' hmem) (k n)]
-  exact pow_le_pow_left (acceptProb_gmwVerifier_gmwFixedChallengeCheatProver_ge f n a hgen hwidth)
-    (k n)
+  exact pow_le_pow_left
+    (acceptProb_gmwVerifier_gmwFixedChallengeCheatProver_ge f n a hgen hpos hwidth) (k n)
 
 /-- Unamplified `1 / 8` soundness sharpness for the 3-copy masked-3SAT `gmwVerifier`: over any
 `{Within}` containing `gmwFixedChallengeCheatProver`, `gmwVerifier` cannot satisfy
@@ -497,6 +507,7 @@ theorem not_gmwVerifier_succWithin {Resource : Type*} {α : Type}
     {generator : List Bool → List Bool} {length : ℕ → ℕ}
     (f : α → CNF ℕ) (a : ℕ → α) {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
     (hgen : (generator (List.replicate (n + 7) false)).length = length (n + 7))
+    (hpos : 0 < length (n + 7))
     (hwidth : ((f (a n)).all fun c => decide (c.length ≤ 3)) = true)
     (hw : Within n r (gmwFixedChallengeCheatProver generator (n + 7) (length (n + 7)) (f (a n))))
     (hlt : ε n r < (1 / 8 : ℝ≥0)) :
@@ -505,7 +516,7 @@ theorem not_gmwVerifier_succWithin {Resource : Type*} {α : Type}
     (gmwFixedChallengeCheatProver generator (n + 7) (length (n + 7)) (f (a n)))
     (by simpa only [ENNReal.coe_div (by norm_num : (8 : ℝ≥0) ≠ 0), ENNReal.coe_one,
           ENNReal.coe_ofNat] using
-        acceptProb_gmwVerifier_gmwFixedChallengeCheatProver_ge f n (a n) hgen hwidth)
+        acceptProb_gmwVerifier_gmwFixedChallengeCheatProver_ge f n (a n) hgen hpos hwidth)
     hw hlt
 
 /-- Sequential `(1 / 8) ^ (k n)` soundness sharpness for `gmwSeqVerifier`: over any `{Within}`
@@ -516,6 +527,7 @@ theorem not_gmwSeqVerifier_succWithin {Resource : Type*} {α : Type}
     {generator : List Bool → List Bool} {length k : ℕ → ℕ}
     (f : α → CNF ℕ) (a : ℕ → α) {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
     (hgen : (generator (List.replicate (n + 7) false)).length = length (n + 7))
+    (hpos : 0 < length (n + 7))
     (hwidth : ((f (a n)).all fun c => decide (c.length ≤ 3)) = true)
     (hw : Within n r (gmwFixedChallengeCheatProver generator (n + 7) (length (n + 7)) (f (a n))))
     (hlt : ε n r < (1 / 8 : ℝ≥0) ^ (k n)) :
@@ -527,7 +539,7 @@ theorem not_gmwSeqVerifier_succWithin {Resource : Type*} {α : Type}
       true st' hmem)
     (by simpa only [ENNReal.coe_div (by norm_num : (8 : ℝ≥0) ≠ 0), ENNReal.coe_one,
           ENNReal.coe_ofNat] using
-        acceptProb_gmwVerifier_gmwFixedChallengeCheatProver_ge f n (a n) hgen hwidth)
+        acceptProb_gmwVerifier_gmwFixedChallengeCheatProver_ge f n (a n) hgen hpos hwidth)
     hw hlt
 
 end GMW

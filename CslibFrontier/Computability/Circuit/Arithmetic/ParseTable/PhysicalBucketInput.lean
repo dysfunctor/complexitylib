@@ -143,9 +143,7 @@ private def fixedWords {r k : ℕ} (w : ℕ) (start : PublicWiring.Row r k) : Li
   List.ofFn (fun j => (BucketLiterals.fixedWord w start j).toNat)
 
 private def clipWords {w : ℕ} (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) : List ℕ :=
-  List.ofFn (fun z : Fin (slice.length * w) =>
-    let (i, j) := finProdFinEquiv.symm z
-    (BitString.highBits w (slice[i]).2.val j).toNat)
+  List.ofFn fun z => (clipTape slice z).toNat
 
 private theorem inputWords_eq {h low r k w : ℕ} (head : Fin BucketVerifier.registers → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
@@ -168,12 +166,9 @@ private theorem inputWords_eq {h low r k w : ℕ} (head : Fin BucketVerifier.reg
     rw [read_packetRefs_fixed (BucketLiterals.fixedWord w start) slice, fixedWords]
   have clip : List.ofFn (fun j => (FieldRef.read pub guess D.clipped j).toNat) =
       clipWords slice := by
-    apply congrArg List.ofFn
-    funext z
-    obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective z
-    have h := read_packetRefs_clipped (BucketLiterals.fixedWord w start) slice
-      (arcRefs v arcs covers) guess i j
-    simpa only [clipWords, Equiv.symm_apply_apply] using congrArg Bool.toNat h
+    change List.ofFn (fun j => (BitString.sliceBits
+      (Fin.append (BucketLiterals.fixedWord w start) (clipTape slice)) _ _ j).toNat) = _
+    rw [BitString.sliceBits_append_right, clipWords]
   change List.ofFn head ++ packetWords D pub guess = _
   simp only [packetWords, port, fixed, clip, List.append_assoc]
 
@@ -291,7 +286,8 @@ theorem inputWords_clipped {q h low r k w : ℕ} (head : Fin BucketVerifier.regi
   refine (Data.init_mem_slice _ before (clipWords slice) post (i := (finProdFinEquiv (i, j)).val)
     (List.append_assoc ..)
     (by simp only [clipWords, List.length_ofFn, Fin.isLt]) rfl).trans ?_
-  simp only [clipWords, List.getElem_ofFn, Fin.eta, Equiv.symm_apply_apply]
+  simp only [clipWords, List.getElem_ofFn, Fin.eta, clipTape, BitString.blocksEquiv_symm_apply,
+    Equiv.symm_apply_apply]
 
 /-- A bucket is issued at most one value per row, so its fixed word and issued values take at
 most two port widths. -/

@@ -188,8 +188,8 @@ private theorem eval_exec_pakeToApake_corruptBoth (allowEnvCompromise : Bool)
           fapakeOnBackdoor, APAKEState.getFile, corruptBothRep, hp, Option.map_none, ↓reduceIte,
           runWith_norm, pmf_norm]
         exact corruptBoth_pure_step ⟨hp, hpk⟩
-      | readServerSalt _ | deliverSalt _ _ | readServerConfirm _ | readClientConfirm _
-      | deliverServerConfirm _ _ | deliverClientConfirm _ _ =>
+      | deliverRegister _ | readServerSalt _ | deliverSalt _ _ | readServerConfirm _
+      | readClientConfirm _ | deliverServerConfirm _ _ | deliverClientConfirm _ _ =>
         simp only [realLocalStep, realLocalStepOuterNet, idealLocalStep, pakeToApakeSim,
           simHandleOuterNet, h0, h1, ↓reduceIte, StateT.run, corruptBothRep, runWith_norm, pmf_norm]
         exact corruptBoth_pure_step ⟨hp, hpk⟩
@@ -256,7 +256,7 @@ theorem eval_exec_pakeToApakeLocal_eq_static_of_corruptServer
         · simp only [hi, ↓reduceIte]
         · have hi0 : i ≠ 0 := fun h => hi (h.symm ▸ Finset.mem_singleton_self 0)
           simp only [hi, hi0, ↓reduceIte, decide_false, Bool.and_false]
-      | storePwdFile _ _ | serverSession _ _ | clientSession _ _ _ | poll _ => rfl
+      | storePwdFile _ _ | register _ _ | serverSession _ _ | clientSession _ _ _ | poll _ => rfl
     · rcases nq with _ | ⟨nq | ⟨j, sq⟩⟩ <;> rfl
   rw [hstep]
 
@@ -453,7 +453,7 @@ theorem eval_exec_pakeToApakeLocal_eq_static_of_noCompromise
         exact False.elim hq
       · dsimp only [realLocalStep, realLocalStepParty]
         by_cases hic : i ∈ C <;> simp only [hic, hi, ↓reduceIte, decide_false, Bool.and_false]
-    | storePwdFile _ _ | serverSession _ _ | clientSession _ _ _ | poll _ => rfl
+    | storePwdFile _ _ | register _ _ | serverSession _ _ | clientSession _ _ _ | poll _ => rfl
   · rcases nq with _ | ⟨nq | ⟨j, sq⟩⟩ <;> rfl
 
 /-- On any `NoCompromiseLocalEnv` environment, `fapakeUniform` and `fapakeStaticUniform` paired

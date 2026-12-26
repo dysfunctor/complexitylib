@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.PKE.NaorYung
 public import CslibFrontier.Crypto.Protocols.PKE.NaorYung.Word
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete witnesses for the Naor–Yung transform
@@ -22,7 +22,9 @@ import CslibFrontier.Tactic.RealizePPT
 * Non-vacuity witnesses for `WordCRSNIZK.IsZK` (`not_isZK_leakWitness`, `not_isZK_superPolySim`) and
   `WordCRSNIZK.IsSound` (`not_isSound_alwaysAccept`).
 * A fixed-length `WordPKE` witness (`toyWordPKE`) exercising `wordRel` (both true and false
-  statements) and `word_correct`, showing `malleable_not_indcca2On` applies when `msgLen n ≥ 1`.
+  statements), `word_correct`, canonical tuple-framing acceptance and malformed-framing rejection
+  across `wordDecryptWith`, `wordDecrypt`, `wordValid`, and `wordEncrypt`, and showing
+  `malleable_not_indcca2On` applies when `msgLen n ≥ 1`.
 -/
 
 public section
@@ -277,5 +279,102 @@ theorem not_isSound_alwaysAccept :
       Game.succProbability, pmf_norm, Bool.true_and, hnf, not_false_eq_true, decide_true]
     simp
   exact not_negligible_const one_ne_zero ((hSnd B hB).congr hsucc)
+
+/-! ### Canonical tuple-framing positive and negative witnesses -/
+
+/-- Replace the terminating `false` bit of `delimit w` with `true`, preserving length and total
+`undelimit` / `dropDelimited` unpacking while breaking canonical framing. -/
+@[expose] def delimitMalleated : List Bool → List Bool
+  | [] => [true]
+  | b :: w => true :: b :: delimitMalleated w
+
+/-- Positive and negative framing witnesses on `wordDecryptWith` and `wordDecrypt`:
+1. Every honestly generated `(pk, sk)` and ciphertext `ct` of `toyWordPKE` with empty-proof
+   `alwaysAcceptNIZK` decrypts to `some m`, whereas the same-length second-field malleation
+   `ct' = delimit (undelimit ct) ++ delimitMalleated (undelimit (dropDelimited ct))` (`ct' ≠ ct`,
+   `ct'.length = ct.length`) is rejected with `none`.
+2. Concrete truncated or non-canonically framed ciphertexts (`[]`, `delimit c₀`,
+   `delimitMalleated c₀`, `delimit c₀ ++ [true]`) and malformed secret keys (`[]`, `[true]`,
+   `[false]`, `delimitMalleated [false]`) are rejected with `none`, while canonically framed
+   `(skCanon, ctCanon)` decrypts to `some [true]`. -/
+theorem witness_wordDecrypt_canonical_framing :
+    (∀ n, ∀ keys ∈ (ProbComp.eval (wordKeyGen toyWordPKE alwaysAcceptNIZK n)).support,
+      ∀ ct ∈ (ProbComp.eval (wordEncrypt toyWordPKE alwaysAcceptNIZK n keys.1 [true])).support,
+        let ct' := delimit (undelimit ct) ++ delimitMalleated (undelimit (dropDelimited ct))
+        wordDecrypt toyWordPKE alwaysAcceptNIZK n keys.2 ct = some [true] ∧
+          ct' ≠ ct ∧ ct'.length = ct.length ∧
+          wordDecrypt toyWordPKE alwaysAcceptNIZK n keys.2 ct' = none) ∧
+    (let skCanon := delimit [false] ++ (delimit [] ++ (delimit [] ++ []))
+      let ctCanon := delimit [true, false] ++ (delimit [] ++ [])
+      wordDecrypt toyWordPKE alwaysAcceptNIZK 0 skCanon ctCanon = some [true] ∧
+      wordDecrypt toyWordPKE alwaysAcceptNIZK 0 skCanon [] = none ∧
+      wordDecrypt toyWordPKE alwaysAcceptNIZK 0 skCanon (delimit [true, false]) = none ∧
+      wordDecrypt toyWordPKE alwaysAcceptNIZK 0 skCanon (delimitMalleated [true, false]) = none ∧
+      wordDecrypt toyWordPKE alwaysAcceptNIZK 0 skCanon (delimit [true, false] ++ [true]) = none ∧
+      wordDecrypt toyWordPKE alwaysAcceptNIZK 0 [] ctCanon = none ∧
+      wordDecrypt toyWordPKE alwaysAcceptNIZK 0 [true] ctCanon = none ∧
+      wordDecrypt toyWordPKE alwaysAcceptNIZK 0 [false] ctCanon = none ∧
+      wordDecrypt toyWordPKE alwaysAcceptNIZK 0 (delimitMalleated [false]) ctCanon = none) := by
+  have hmal : ∀ w : List Bool, delimitMalleated w ≠ delimit w ∧
+      (delimitMalleated w).length = (delimit w).length ∧
+      undelimit (delimitMalleated w) = w ∧ dropDelimited (delimitMalleated w) = [] := fun w => by
+    induction w with
+    | nil => decide
+    | cons b w ih =>
+      refine ⟨fun h => ih.1 (by simpa only [delimitMalleated, Encoding.delimit_cons,
+        List.cons.injEq, true_and] using h), ?_⟩
+      simp [delimitMalleated, ih.2.1, ih.2.2.1, ih.2.2.2]
+  refine ⟨fun n keys hkeys ct hct => ?_, by decide⟩
+  have hdec := word_correct toyWordPKE alwaysAcceptNIZK toyWordPKE_correct
+    (fun _ _ _ _ _ _ _ _ => rfl) n keys hkeys [true] rfl ct hct
+  simp only [wordKeyGen, wordEncrypt] at hkeys hct
+  supp_cases hkeys with ⟨k₀, -, k₁, -, crs, -, rfl⟩
+  simp only [undelimit_delimit_append, dropDelimited_delimit_append, beq_self_eq_true,
+    ↓reduceIte] at hct
+  supp_cases hct with ⟨r₀, -, r₁, -, π, hπ, rfl⟩
+  simp only [alwaysAcceptNIZK, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hπ
+  subst hπ
+  set c₀ := toyWordPKE.encDet n k₀.1 [true] r₀
+  set c₁ := toyWordPKE.encDet n k₁.1 [true] r₁
+  obtain ⟨hmal_ne, hmal_len, hmal_undel, hmal_drop⟩ := hmal c₁
+  have hne : delimit c₀ ++ delimitMalleated c₁ ≠ delimit c₀ ++ (delimit c₁ ++ []) := fun h =>
+    hmal_ne (List.append_cancel_left (by simpa only [List.append_nil] using h))
+  have hrej : wordDecrypt toyWordPKE alwaysAcceptNIZK n
+      (delimit k₀.2 ++ (delimit k₀.1 ++ (delimit k₁.1 ++ crs)))
+      (delimit c₀ ++ delimitMalleated c₁) = none := by
+    simp only [wordDecrypt, wordDecryptWith, undelimit_delimit_append, dropDelimited_delimit_append,
+      hmal_undel, hmal_drop, beq_self_eq_true, Bool.true_and,
+      List.append_nil, List.append_cancel_left_eq, beq_iff_eq, Bool.and_eq_true, ite_eq_right_iff]
+    exact fun ⟨h, _⟩ => absurd h.symm hmal_ne
+  simpa only [undelimit_delimit_append, dropDelimited_delimit_append] using
+    ⟨hdec, hne, by simp [hmal_len], hrej⟩
+
+/-- Positive and negative public-key framing witnesses on `wordValid` and `wordEncrypt`:
+canonically framed `pkCanon = delimit [] ++ (delimit [] ++ [])` accepts 1-bit challenge pairs and
+produces non-empty canonically framed ciphertexts, whereas malformed public keys (`[]`, `[true]`,
+`[false]`, `delimitMalleated [false]`) fail `wordValid` and collapse `wordEncrypt` to `pure []`
+(which `wordDecrypt` rejects with `none`). -/
+theorem witness_wordValid_wordEncrypt_canonical_pk_framing (n : ℕ) (m : List Bool) :
+    let pkCanon := delimit [] ++ (delimit [] ++ [])
+    let skCanon := delimit [false] ++ (delimit [] ++ (delimit [] ++ []))
+    wordValid toyWordPKE.IsMessagePair n pkCanon [false] [true] = true ∧
+      [] ∉ (ProbComp.eval (wordEncrypt toyWordPKE alwaysAcceptNIZK n pkCanon [true])).support ∧
+      (∀ pk ∈ ([ [] , [true], [false], delimitMalleated [false] ] : List (List Bool)),
+        wordValid toyWordPKE.IsMessagePair n pk [false] [true] = false ∧
+          wordEncrypt toyWordPKE alwaysAcceptNIZK n pk m = pure [] ∧
+          wordDecrypt toyWordPKE alwaysAcceptNIZK n skCanon [] = none) := by
+  refine ⟨by simp [wordValid, toyWordPKE, FujisakiOkamoto.WordPKE.IsMessagePair], ?_, ?_⟩
+  · intro hnil
+    simp only [wordEncrypt, undelimit_delimit_append, dropDelimited_delimit_append,
+      beq_self_eq_true, ↓reduceIte] at hnil
+    supp_cases hnil with ⟨r₀, -, r₁, -, π, -, h⟩
+    have hlen := congrArg List.length h
+    simp only [List.length_nil, List.length_append, Encoding.length_delimit] at hlen
+    omega
+  · intro pk hpk
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hpk
+    rcases hpk with rfl | rfl | rfl | rfl <;>
+      exact ⟨by simp [wordValid, delimitMalleated], by simp [wordEncrypt, delimitMalleated],
+        by simp [wordDecrypt, wordDecryptWith]⟩
 
 end CslibFrontierTests.Crypto.NaorYung

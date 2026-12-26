@@ -43,8 +43,8 @@ section ProgExecutionHelpers
 
 @[simp] lemma evalProgInAlg_append {K A : Type*} [CommRing K] [Ring A] [Algebra K A] {m : ℕ}
     (x : A) (P₁ P₂ : RegProg K m) (regs : Fin (m + 1) → A) :
-    evalProgInAlg x (P₁ ++ P₂) regs = evalProgInAlg x P₂ (evalProgInAlg x P₁ regs) := by
-  simp [evalProgInAlg, List.foldl_append]
+    evalProgInAlg x (P₁ ++ P₂) regs = evalProgInAlg x P₂ (evalProgInAlg x P₁ regs) :=
+  List.foldl_append
 
 @[simp] lemma numCalls_nil {K : Type*} [CommRing K] {m : ℕ} :
     RegProg.numCalls ([] : RegProg K m) = 0 := rfl
@@ -52,8 +52,7 @@ section ProgExecutionHelpers
 @[simp] lemma numCalls_cons {K : Type*} [CommRing K] {m : ℕ} (I : RegInstr K m)
     (P : RegProg K m) :
     RegProg.numCalls (I :: P) = (if I.isCall then 1 else 0) + RegProg.numCalls P := by
-  unfold RegProg.numCalls
-  cases h : I.isCall <;> simp [h, Nat.add_comm]
+  cases I <;> simp [RegProg.numCalls, RegInstr.isCall, Nat.add_comm]
 
 @[simp] lemma numCalls_append {K : Type*} [CommRing K] {m : ℕ} (P₁ P₂ : RegProg K m) :
     RegProg.numCalls (P₁ ++ P₂) = RegProg.numCalls P₁ + RegProg.numCalls P₂ := by
@@ -108,31 +107,21 @@ lemma linRegShear_isPassive {K : Type*} [CommRing K] {m : ℕ}
     (dst src : Fin (m + 1)) (hne : src ≠ dst) (hsrc0 : src ≠ 0) (c : K) :
     RegProg.IsPassive ([linRegShear dst src hne c] : RegProg K m) := by
   classical
-  intro I hI
+  rintro _ hI
   rcases List.mem_singleton.mp hI with rfl
   intro w hw u hu
-  have hw_eq : w = FreeMonoid.of ⟨src, hne⟩ := by
-    by_contra hne_w
-    rw [MonoidAlgebra.coeff_single, Finsupp.mem_support_iff,
-      Finsupp.single_eq_of_ne hne_w] at hw
-    exact hw rfl
-  subst hw_eq
-  rw [FreeMonoid.toList_of, List.mem_singleton] at hu
-  subst hu
-  exact hsrc0
-
-private lemma algebra_int_eq {A : Type*} [Ring A] (inst1 inst2 : Algebra ℤ A) :
-    inst1 = inst2 :=
-  Algebra.algebra_ext inst1 inst2 fun r => by
-    let f1 : ℤ →+* A := @algebraMap ℤ A _ _ inst1
-    let f2 : ℤ →+* A := @algebraMap ℤ A _ _ inst2
-    exact DFunLike.congr_fun (RingHom.ext_int f1 f2) r
+  rw [Finset.mem_singleton.mp (Finsupp.support_single_subset hw),
+    FreeMonoid.toList_of, List.mem_singleton] at hu
+  exact hu ▸ hsrc0
 
 lemma cleanlyComputesPowInAlg_int_inst {A : Type*} [Ring A] (inst : Algebra ℤ A)
     {m : ℕ} {P : RegProg ℤ m} {k : ℕ}
     (h : @CleanlyComputesPowInAlg ℤ _ A _ (Ring.toIntAlgebra A) m P k) :
     @CleanlyComputesPowInAlg ℤ _ A _ inst m P k :=
-  algebra_int_eq (Ring.toIntAlgebra A) inst ▸ h
+  (Algebra.algebra_ext (Ring.toIntAlgebra A) inst fun r =>
+    DFunLike.congr_fun
+      (RingHom.ext_int (@algebraMap ℤ A _ _ (Ring.toIntAlgebra A)) (@algebraMap ℤ A _ _ inst)) r) ▸
+    h
 
 /-! ### 3. Scalar Transport `mapProgInt` Along `ℤ →+* K` -/
 
@@ -151,21 +140,6 @@ lemma cleanlyComputesPowInAlg_int_inst {A : Type*} [Ring A] (inst : Algebra ℤ 
 @[expose] def mapProgInt (K : Type*) [CommRing K] {m : ℕ} (P : RegProg ℤ m) : RegProg K m :=
   P.map (mapInstrInt K)
 
-private lemma evalShearInAlg_mapShearPolyInt (K A : Type*) [CommRing K] [Ring A] [Algebra K A]
-    {m : ℕ} {dst : Fin (m + 1)} (p : ShearPoly ℤ m dst) (regs : Fin (m + 1) → A) :
-    evalShearInAlg (mapShearPolyInt K p) regs = evalShearInAlg p regs := by
-  unfold evalShearInAlg mapShearPolyInt
-  have hcomp : (MonoidAlgebra.lift K A (FreeMonoid (OtherReg m dst))
-      (FreeMonoid.lift fun u => regs u.val)).toRingHom.comp
-      (MonoidAlgebra.lift ℤ (ShearPoly K m dst) (FreeMonoid (OtherReg m dst))
-        (MonoidAlgebra.of K (FreeMonoid (OtherReg m dst)))).toRingHom =
-      (MonoidAlgebra.lift ℤ A (FreeMonoid (OtherReg m dst))
-        (FreeMonoid.lift fun u => regs u.val)).toRingHom := by
-    refine MonoidAlgebra.ringHom_ext' (RingHom.ext_int _ _) ?_
-    refine FreeMonoid.hom_eq fun u => ?_
-    simp
-  exact DFunLike.congr_fun hcomp p
-
 lemma evalProgInAlg_mapProgInt (K A : Type*) [CommRing K] [Ring A] [Algebra K A]
     {m : ℕ} (x : A) (P : RegProg ℤ m) (regs : Fin (m + 1) → A) :
     evalProgInAlg x (mapProgInt K P) regs = evalProgInAlg x P regs := by
@@ -177,11 +151,18 @@ lemma evalProgInAlg_mapProgInt (K A : Type*) [CommRing K] [Ring A] [Algebra K A]
     have hstep : evalInstrInAlg x (mapInstrInt K I) regs = evalInstrInAlg x I regs := by
       cases I with
       | shear dst poly =>
-        simp [mapInstrInt, evalInstrInAlg, evalShearInAlg_mapShearPolyInt]
+        have hcomp : (MonoidAlgebra.lift K A (FreeMonoid (OtherReg m dst))
+            (FreeMonoid.lift fun u => regs u.val)).toRingHom.comp
+            (MonoidAlgebra.lift ℤ (ShearPoly K m dst) (FreeMonoid (OtherReg m dst))
+              (MonoidAlgebra.of K (FreeMonoid (OtherReg m dst)))).toRingHom =
+            (MonoidAlgebra.lift ℤ A (FreeMonoid (OtherReg m dst))
+              (FreeMonoid.lift fun u => regs u.val)).toRingHom :=
+          MonoidAlgebra.ringHom_ext' (RingHom.ext_int _ _) (FreeMonoid.hom_eq fun _ => by simp)
+        simpa [mapInstrInt, evalInstrInAlg, evalShearInAlg, mapShearPolyInt] using
+          congrArg (fun a => Function.update regs dst (regs dst + a))
+            (DFunLike.congr_fun hcomp poly)
       | call dst lam =>
-        dsimp only [mapInstrInt, evalInstrInAlg]
-        congr 2
-        rw [Algebra.smul_def, Algebra.smul_def, map_intCast, eq_intCast]
+        simp [mapInstrInt, evalInstrInAlg, Algebra.smul_def]
     rw [hstep, ih]
 
 lemma mapProgInt_numCalls (K : Type*) [CommRing K] {m : ℕ} (P : RegProg ℤ m) :
@@ -194,45 +175,30 @@ lemma mapProgInt_numCalls (K : Type*) [CommRing K] {m : ℕ} (P : RegProg ℤ m)
 
 lemma mapProgInt_isUnitCall (K : Type*) [CommRing K] {m : ℕ} {P : RegProg ℤ m}
     (hU : P.IsUnitCall) : (mapProgInt K P).IsUnitCall := by
-  intro I hI
-  rw [mapProgInt, List.mem_map] at hI
-  rcases hI with ⟨J, hJ, rfl⟩
-  have hJU := hU J hJ
+  intro _ hI
+  rcases List.mem_map.mp hI with ⟨J, hJ, rfl⟩
   cases J with
   | shear _ _ => trivial
-  | call dst lam =>
-    rcases hJU with rfl | rfl
-    · exact Or.inl (by simp)
-    · exact Or.inr (by simp)
+  | call _ _ => rcases hU _ hJ with rfl | rfl <;> simp [mapInstrInt]
 
 lemma mapProgInt_isPassive (K : Type*) [CommRing K] {m : ℕ} {P : RegProg ℤ m}
     (hP : P.IsPassive) : (mapProgInt K P).IsPassive := by
   classical
-  intro I hI
-  rw [mapProgInt, List.mem_map] at hI
-  rcases hI with ⟨J, hJ, rfl⟩
-  have hJP := hP J hJ
+  intro _ hI
+  rcases List.mem_map.mp hI with ⟨J, hJ, rfl⟩
   cases J with
   | call _ _ => trivial
   | shear dst poly =>
     intro w hw u hu
-    have hw_mem : w ∈ poly.coeff.support := by
-      by_contra hnot
-      have hmap_eq : mapShearPolyInt K poly =
-          ∑ v ∈ poly.coeff.support, MonoidAlgebra.single v (poly.coeff v : K) := by
-        unfold mapShearPolyInt
-        rw [MonoidAlgebra.lift_apply, Finsupp.sum]
-        refine Finset.sum_congr rfl fun v _ => ?_
+    refine hP _ hJ w (by_contra fun hnot => Finsupp.mem_support_iff.mp hw ?_) u hu
+    have hmap : mapShearPolyInt K poly =
+        ∑ v ∈ poly.coeff.support, MonoidAlgebra.single v (poly.coeff v : K) := by
+      rw [mapShearPolyInt, MonoidAlgebra.lift_apply, Finsupp.sum]
+      exact Finset.sum_congr rfl fun _ _ => by
         rw [MonoidAlgebra.of_apply, MonoidAlgebra.smul_single, zsmul_one]
-      have hcw : (mapShearPolyInt K poly).coeff w = 0 := by
-        rw [hmap_eq, MonoidAlgebra.coeff_sum, sum_apply]
-        refine Finset.sum_eq_zero fun v hv => ?_
-        rw [MonoidAlgebra.coeff_single, Finsupp.single_apply]
-        split_ifs with hvw
-        · exact (hnot (hvw ▸ hv)).elim
-        · rfl
-      exact (Finsupp.mem_support_iff.mp hw) hcw
-    exact hJP w hw_mem u hu
+    rw [hmap, MonoidAlgebra.coeff_sum, sum_apply]
+    exact Finset.sum_eq_zero fun v hv => by
+      simp [MonoidAlgebra.coeff_single, show v ≠ w from fun h => hnot (h ▸ hv)]
 
 end ProgExecutionHelpers
 end Cslib.Catalytic.NoncommPowering

@@ -28,7 +28,11 @@ register_result "extended-fa-state-elimination" where
     Cslib.Automata.ExtendedFA.language_eq_of_forall_eq_start_or,
     Cslib.Automata.ExtendedFA.matches'_toRegex_ofDFA
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent primary-source check by codex-edemaine at commit 5d44a96b3e \
+    against Yu1997 (first edition, Vol. 1, Ch. 2; scan SHA-256 10c9ada5…a83bab): \
+    https://github.com/cslib-community/cslib-frontier/pull/22642#issuecomment-8079548821; agent \
+    review, not human review."
   scope := "Definition 3.1: an EFA (Cslib.Automata.ExtendedFA) labels each ordered pair of states \
     with a Mathlib RegularExpression (0 for an undefined transition); a word is accepted along a \
     state sequence from s to a final state whose factors match the labels. Pivotal step (p. 75): \

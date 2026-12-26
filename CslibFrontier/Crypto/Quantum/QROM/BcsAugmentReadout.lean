@@ -11,13 +11,13 @@ public import CslibFrontier.Crypto.Quantum.QROM.BcsAugment
 import Mathlib.Data.List.GetD
 
 /-!
-# BCS Augmented Verifier Readout and Exact Equivalence with `bcsVerify`
+# BCS Augmented Verifier Readout and Exact Equivalence with `bcsVerifyFixedLen`
 
 This module connects `Cslib.Crypto.QROM.bcsVerifyAugment` to `Cslib.Crypto.QROM.BcsVerifierReadout`
-and `Cslib.Crypto.Protocols.BCS.bcsVerify`, proving exact Boolean agreement between the
-pure-register verifier check `bcsVerifyFromAcc` and `bcsVerify`, unconditional oracle-readout
-consistency `bcsVerifyAugment_hsupp`, and straight-line `iopVerify` acceptance on collision-free
-compressed databases ([CMS2019]; [Zhandry2019]).
+and `Cslib.Crypto.Protocols.BCS.bcsVerifyFixedLen`, proving exact Boolean agreement between the
+pure-register verifier check `bcsVerifyFromAcc` and `bcsVerifyFixedLen`, unconditional
+oracle-readout consistency `bcsVerifyAugment_hsupp`, and straight-line `iopVerify` acceptance on
+collision-free compressed databases ([CMS2019]; [Zhandry2019]).
 
 ## Main definitions
 
@@ -25,8 +25,8 @@ compressed databases ([CMS2019]; [Zhandry2019]).
 
 ## Main results
 
-* `Cslib.Crypto.QROM.bcsVerifyFromAcc_eq_bcsVerify`: exact Boolean agreement between
-  `bcsVerifyFromAcc` and `Cslib.Crypto.Protocols.BCS.bcsVerify`.
+* `Cslib.Crypto.QROM.bcsVerifyFromAcc_eq_bcsVerifyFixedLen`: exact Boolean agreement between
+  `bcsVerifyFromAcc` and `Cslib.Crypto.Protocols.BCS.bcsVerifyFixedLen`.
 * `Cslib.Crypto.QROM.bcsVerifyAugment_hsupp`: unconditional oracle-readout support consistency for
   `bcsVerifyAugment`.
 * `Cslib.Crypto.QROM.bcsAug_opening_valid`: variable-depth (`dp ≤ d`) Merkle opening validity and
@@ -154,8 +154,8 @@ theorem bcsMtStepInput_eq_merkleInputAt
         hprev, (ih (Nat.lt_of_succ_lt hlvl)).2, merkleInputAt]
 
 /-- **Exact Boolean Agreement**: on the accumulated `(bcsTrueChals, bcsTrueMt)` registers,
-`bcsVerifyFromAcc` equals `Cslib.Crypto.Protocols.BCS.bcsVerify`. -/
-theorem bcsVerifyFromAcc_eq_bcsVerify
+`bcsVerifyFromAcc` equals `Cslib.Crypto.Protocols.BCS.bcsVerifyFixedLen`. -/
+theorem bcsVerifyFromAcc_eq_bcsVerifyFixedLen
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
     (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
     (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
@@ -166,10 +166,11 @@ theorem bcsVerifyFromAcc_eq_bcsVerify
     bcsVerifyFromAcc iop stmt prf a
         (bcsTrueChals stmt prf fsEnc H₂ a)
         (bcsTrueMt (K := K) iop encSym stmt prf mtEnc fsEnc H₁ H₂ a) =
-      bcsVerify iop (fun _ b => List.ofFn (H₁ (mtEnc b))) [] encSym
+      bcsVerifyFixedLen iop (fun _ b => List.ofFn (H₁ (mtEnc b))) [] σ encSym
         (chainedFS (H₂ ∘ fsEnc)) (stmt a) (prf a) := by
-  unfold bcsVerifyFromAcc bcsVerify bcsTrueChals
+  unfold bcsVerifyFromAcc bcsVerifyFixedLen bcsVerify bcsTrueChals
   dsimp only
+  congr 1
   congr 2
   rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
   simp only [List.mem_finRange, true_implies, List.forall_mem_iff_getElem, Fin.forall_iff]
@@ -293,7 +294,7 @@ theorem bcsAug_haccept_iop [Fintype ι_MT]
     iopVerify iop (stmt a) chals_acc
       (bcsExtractOracles decSym defaultSym (dbToTrace toBits D_MT) d (prf a).roots) = true := by
   simp only [bcsVerifyFromAcc, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hacc
-  obtain ⟨⟨hlen_eq, hall⟩, hdec_iop⟩ := hacc
+  obtain ⟨_, ⟨hlen_eq, hall⟩, hdec_iop⟩ := hacc
   rw [iopVerify, show iopAnswers iop (stmt a) chals_acc
         (bcsExtractOracles decSym defaultSym (dbToTrace toBits D_MT) d (prf a).roots) =
       (prf a).openings.map MerkleOpening.leaf from
@@ -316,22 +317,25 @@ theorem bcsAug_haccept_iop [Fintype ι_MT]
           bcsExtractTable_eq_of_merkleVerify hdec defaultSym hfree hpath_in hver]
   exact hdec_iop
 
-/-- `BcsVerifierReadout` instance for `bcsVerifyAugment`. -/
+/-- `BcsVerifierReadout` instance for `bcsVerifyAugment`, requiring only adversary-independent
+codec invertibility on `σ`-bit roots (`hfs_inv`, `hmt_leaf`, `hmt_node`) and uniform query cap
+`hK`. -/
 @[expose] def bcsAugReadout [Fintype ι_MT]
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
     (encSym : Sym → List Bool) (decSym : List Bool → Sym)
     (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym)
-    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
-    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
     (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
     (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
-    (hfs_inv : ∀ a (j : Fin r) (chals : Fin r → Chal),
-      fsDecode (fsEnc (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j))) =
-        (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j)))
+    (hfs_inv : ∀ (x : Stmt) (roots : Fin r → List Bool) (j : Fin r) (chals : Fin r → Chal),
+      (∀ i, (roots i).length = σ) →
+      fsDecode (fsEnc (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j))) =
+        (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j)))
     (hmt_leaf : ∀ val : Sym, toBits (mtEnc (encSym val)) = encSym val)
     (hmt_node : d ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
       toBits (mtEnc (encProd encBits encBits (l₁, l₂))) = encProd encBits encBits (l₁, l₂))
-    (hK : ∀ a chals, (iop.queries (stmt a) chals).length ≤ K) :
+    (hK : ∀ x chals, (iop.queries x chals).length ≤ K)
+    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
+    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym) :
     BcsVerifierReadout r d σ (K * (d + 1)) Stmt Wit Sym Chal ι_MT ι_FS
       (BcsAugWork r d σ K ι_MT ι_FS Chal W) iop decSym defaultSym toBits fsDecode where
   stmt e := stmt (bcsAugOrig e)
@@ -343,7 +347,11 @@ theorem bcsAug_haccept_iop [Fintype ι_MT]
     (bcsAugChals e) (bcsAugMt e) m)
   mtVal := bcsAugMt
   accept e := bcsVerifyFromAcc iop stmt prf (bcsAugOrig e) (bcsAugChals e) (bcsAugMt e) = true
-  hfs_decode e j := hfs_inv (bcsAugOrig e) j (bcsAugChals e)
+  hfs_decode e j hacc := by
+    have hroots : ∀ i : Fin r, ((prf (bcsAugOrig e)).roots i).length = σ := by
+      simp only [bcsVerifyFromAcc, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hacc
+      exact fun i => hacc.1 i (List.mem_finRange i)
+    exact hfs_inv (stmt (bcsAugOrig e)) (prf (bcsAugOrig e)).roots j (bcsAugChals e) hroots
   haccept_iop e D_MT hacc hfree hmt :=
     bcsAug_haccept_iop iop encSym decSym hdec defaultSym stmt prf toBits mtEnc hmt_leaf hmt_node
       (bcsAugOrig e) (bcsAugChals e) (bcsAugMt e) (hK _ _) D_MT hacc hfree hmt

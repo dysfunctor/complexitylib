@@ -1021,9 +1021,9 @@ theorem bgvRNSModDownCt_phase_and_error_le {k d : ℕ} (B : RNSBasis (k + 1)) (t
   let v' := b' - a' * s - (B.init.Q : ℤ) • u
   have hsplit (r : Fin d) : (b_int - a_int * s).coeffs r =
       v.coeffs r + (B.init.Q : ℤ) * (q_last : ℤ) * u.coeffs r := by
-    have hZ := congrArg (fun g : Negacyclic ℤ d => g.coeffs r) hu
-    rwa [Negacyclic.coeffs_add, Pi.add_apply, Negacyclic.coeffs_smul, Pi.smul_apply,
-      smul_eq_mul, B.Q_eq_init_mul_last, Nat.cast_mul] at hZ
+    have hZ := quot_coeff_eq hu r
+    rw [B.Q_eq_init_mul_last, Nat.cast_mul] at hZ
+    linarith
   have hmodPoly (f : ∀ l : Fin (k + 1), Negacyclic (ZMod (B.q l)) d)
       (heq : bgvRNSModDownPoly B.init t q_last (fun _ => castPoly (lift f))
           (castPoly (lift f)) =

@@ -52,13 +52,21 @@ least `36 * |encNat idOut|` bits to pay for the at most `32 * |encNat idOut| + 4
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.fHComMulWord`, `HComMulWordState.canComputeMul`: word-state ideal
-  functionality counterpart of `fHComMul` and its `computeMul` eligibility guard.
+* `Cslib.Crypto.Protocols.UC.fHComMulWord`, `HComMulWordState.canComputeMul`,
+  `HComMulWordState.setBankOpened`, `HComMulWordState.andSlotIsIdle`,
+  `HComMulWordState.simProveAnd`: word-state ideal functionality counterpart of `fHComMul`, its
+  `computeMul` eligibility guard, and shared shadow-state simulator updates.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.computable_hcomMulWord_setBankOpened`,
+  `Cslib.Crypto.Protocols.UC.computable_hcomMulWord_simProveAnd`,
+  `Cslib.Crypto.Protocols.UC.computable_hcomMulWord_canComputeMul`: composed polynomial-time
+  certificates for shadow-state updates and `computeMul` eligibility.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fHComMulWord_eq`: exact UC execution equivalence with
   `fHComMul`.
+* `Cslib.Crypto.Protocols.UC.fHComMulWord_polyBounded`: constant per-activation call budget `1`
+  for `fHComMulWord`.
 * `Cslib.Crypto.Protocols.UC.fHComMulWord_isPPT`,
   `Cslib.Crypto.Protocols.UC.fHComMulWord_exists_linear_step_cert`,
   `Cslib.Crypto.Protocols.UC.fHComMulWord_exists_linear_cert`: uniform strict-PPT certificate
@@ -265,6 +273,29 @@ private def HComMulWordState.setBankBit (s : HComMulWordState) (i : Fin 2) (id :
     HComMulWordState :=
   { s with hcomAnd := s.hcomAnd.setBankBit i id b }
 
+/-- Record opened XOR value `val` for `ids` in bank `i` of `s`. -/
+@[expose] def HComMulWordState.setBankOpened (s : HComMulWordState) (i : Fin 2) (ids : List ℕ)
+    (val : Bool) : HComMulWordState :=
+  { s with hcomAnd := s.hcomAnd.setBankOpened i ids val }
+
+/-- Whether an `AndSlotState` is `.idle`. -/
+@[expose] def HComMulWordState.andSlotIsIdle : AndSlotState → Bool
+  | .idle => true
+  | _ => false
+
+/-- Transition an `.idle` AND-proof slot `(i, idD)` to `.pending idA idB` without inspecting
+committed bits (used by straight-line GMW simulators). -/
+@[expose] def HComMulWordState.simProveAnd (i : Fin 2) (idA idB idD : ℕ) (s : HComMulWordState) :
+    HComMulWordState :=
+  let h := s.hcomAnd
+  if i = 0 then
+    if HComMulWordState.andSlotIsIdle ((h.andSlots0.lookup idD).getD .idle) then
+      { s with hcomAnd := { h with andSlots0 := (idD, .pending idA idB) :: h.andSlots0 } }
+    else s
+  else if HComMulWordState.andSlotIsIdle ((h.andSlots1.lookup idD).getD .idle) then
+    { s with hcomAnd := { h with andSlots1 := (idD, .pending idA idB) :: h.andSlots1 } }
+  else s
+
 /-! ### Word-state transitions and `fHComMulWord` -/
 
 private def HComMulWordState.stepHComAnd (i : Fin 2) (x : HComAndInput) (s : HComMulWordState) :
@@ -401,6 +432,23 @@ def fHComMulWord (cap : ℕ → ℕ) :
   init κ C := pure (HComMulWordState.init (cap κ) C)
   onInput i x s := pure (s.stepInput i x)
   onBackdoor q s := s.stepBackdoor q
+
+/-- `fHComMulWord cap` makes at most `1` coin call per activation (`unifBool` on honest
+`computeMul`). -/
+theorem fHComMulWord_polyBounded (cap : ℕ → ℕ) :
+    (fHComMulWord cap).toProtocol.PolyBounded 1 := fun _ _ => by
+  rw [Polynomial.eval_one]
+  refine ⟨OracleComp.IsCostBounded.pure _ 1, fun q s => ?_⟩
+  rcases q with ⟨_, _⟩ | bq
+  · exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 1)
+  · refine Machine.isQueryBounded_sample ?_
+    cases bq <;> dsimp only [fHComMulWord, StateT.run, HComMulWordState.stepBackdoor]
+    all_goals first
+      | exact OracleComp.IsCostBounded.pure _ 1
+      | (split_ifs
+         · exact (unifBool_isQueryBounded.bind (m := 0) fun _ =>
+             OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+         · exact OracleComp.IsCostBounded.pure _ 1)
 
 /-! ### Reachable-state credit invariant and exact simulation -/
 
@@ -559,6 +607,50 @@ private theorem toHComMulState_setBankBit (s : HComMulWordState) (i : Fin 2) (id
     HComMulState.setBankBit]
   congr 1
   rw [HComAndWordState.toHComAndState_setBankBit]
+
+/-- `HComMulWordState.setBankOpened` updates bank `i`'s `opened` table under `toHComMulState`. -/
+theorem HComMulWordState.toHComMulState_setBankOpened (s : HComMulWordState) (i : Fin 2)
+    (ids : List ℕ) (val : Bool) :
+    (s.setBankOpened i ids val).toHComMulState =
+      { s.toHComMulState with
+        hcomAnd := { s.toHComMulState.hcomAnd with
+          hcom := HCom2State.mk (Function.update s.toHComMulState.hcomAnd.hcom.bank i
+            ({ s.toHComMulState.hcomAnd.hcom.bank i with
+              opened := Function.update (s.toHComMulState.hcomAnd.hcom.bank i).opened ids
+                (some val) })) } } := by
+  dsimp only [HComMulWordState.setBankOpened, HComMulWordState.toHComMulState]
+  congr 1
+  exact HComAndWordState.toHComAndState_setBankOpened s.hcomAnd i ids val
+
+/-- `HComMulWordState.simProveAnd` transitions an `.idle` AND-proof slot `(i, idD)` to
+`.pending idA idB` under `toHComMulState`. -/
+theorem HComMulWordState.toHComMulState_simProveAnd (i : Fin 2) (idA idB idD : ℕ)
+    (s : HComMulWordState) :
+    (HComMulWordState.simProveAnd i idA idB idD s).toHComMulState =
+      if s.toHComMulState.hcomAnd.andSlots i idD = .idle then
+        { s.toHComMulState with
+          hcomAnd := s.toHComMulState.hcomAnd.setAnd i idD (.pending idA idB) }
+      else s.toHComMulState := by
+  have hidle : ∀ st : AndSlotState, HComMulWordState.andSlotIsIdle st = decide (st = .idle) :=
+    fun st => by cases st <;> simp [HComMulWordState.andSlotIsIdle]
+  have hAndEq : ∀ {X Y : HComAndState}, X.hcom = Y.hcom → X.andSlots = Y.andSlots → X = Y := by
+    rintro ⟨_, _⟩ ⟨_, _⟩ rfl rfl
+    rfl
+  rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
+  all_goals
+    dsimp only [HComMulWordState.simProveAnd]
+    simp only [HComMulWordState.toHComMulState, HComAndWordState.toHComAndState_andSlots, hidle,
+      decide_eq_true_eq, ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide]
+    split_ifs
+    · dsimp only [HComAndState.setAnd]
+      congr 1
+      refine hAndEq (by simp only [HComAndWordState.toHComAndState_hcom]) (funext fun k =>
+        funext fun d => ?_)
+      rw [HComAndWordState.toHComAndState_andSlots]
+      rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl <;> by_cases hd : d = idD <;>
+        simp [Function.update, HComAndWordState.toHComAndState_andSlots, List.lookup_cons_eq_ite,
+          hd]
+    · rfl
 
 private theorem stepHComAnd_toHComMulState (i : Fin 2) (x : HComAndInput)
     (s : HComMulWordState) :
@@ -825,6 +917,21 @@ private theorem wf_setHComAnd_of_bits_mono (s : HComMulWordState) (hwf : s.WF)
     ({ s with hcomAnd := h' } : HComMulWordState).WF :=
   fun mId sp i hreq hnone => hwf mId sp i hreq (hmono i _ hnone)
 
+/-- `HComMulWordState.setBankOpened` preserves `WF`. -/
+theorem HComMulWordState.wf_setBankOpened {s : HComMulWordState} (hwf : s.WF) (i : Fin 2)
+    (ids : List ℕ) (val : Bool) : (s.setBankOpened i ids val).WF :=
+  wf_setHComAnd_of_bits_mono s hwf _ fun k _ hnone => by
+    rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
+      rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl <;>
+      simpa [HComAndWordState.setBankOpened, HCom2WordState.setBankOpened,
+        HCom2WordState.setBank, HCom2WordState.bank] using hnone
+
+/-- `HComMulWordState.simProveAnd` preserves `WF`. -/
+theorem HComMulWordState.wf_simProveAnd {s : HComMulWordState} (hwf : s.WF) (i : Fin 2)
+    (idA idB idD : ℕ) : (HComMulWordState.simProveAnd i idA idB idD s).WF := by
+  dsimp only [HComMulWordState.simProveAnd]
+  split_ifs <;> exact hwf
+
 private theorem wf_stepHComAnd (s : HComMulWordState) (hwf : s.WF) (i : Fin 2) (x : HComAndInput) :
     (s.stepHComAnd i x).2.WF := by
   refine wf_setHComAnd_of_bits_mono s hwf _ fun k id hnone => ?_
@@ -1045,21 +1152,6 @@ private theorem computable_dropKey_outCredit :
     realize_ppt
   exact ComputableInPolyTime.filterWith htest (.fst _ _) (.snd _ _)
 
-@[local fun_prop]
-private theorem computable_mulSpec_inBounds :
-    ComputableInPolyTime (fun p : ℕ × MulSpec => p.2.inBounds p.1)
-      (encProd encNat encMulSpec) encBool := by
-  have h : ComputableInPolyTime
-      (fun p : ℕ × MulSpec =>
-        decide (p.2.idA < p.1) && decide (p.2.idB < p.1) &&
-        decide (p.2.idU < p.1) && decide (p.2.idV < p.1) &&
-        !decide (p.2.idU = p.2.idA) && !decide (p.2.idV = p.2.idB))
-      (encProd encNat encMulSpec) encBool := by
-    realize_ppt
-  refine h.of_enc_eq fun ⟨c, sp⟩ => congrArg encBool ?_
-  apply Bool.eq_iff_iff.mpr
-  simp [MulSpec.inBounds, and_assoc]
-
 /-- Reading the slot capacity is polynomial-time. -/
 @[fun_prop]
 theorem computable_hcomMulWord_cap :
@@ -1200,6 +1292,64 @@ theorem computable_hcomMulWord_stepInput :
     realize_ppt
   exact helim.comp hperm
 
+/-- `HComMulWordState.setBankOpened` is polynomial-time in composed form. -/
+@[fun_prop]
+theorem computable_hcomMulWord_setBankOpened {γ : Type} {eg : γ ↪ List Bool}
+    {h : γ → HComMulWordState} {i : γ → Fin 2} {ids : γ → List ℕ} {val : γ → Bool}
+    (hh : ComputableInPolyTime h eg encHComMulWordState)
+    (hi : ComputableInPolyTime i eg (encFinEnum (Fin 2)))
+    (hids : ComputableInPolyTime ids eg (encList encNat))
+    (hval : ComputableInPolyTime val eg encBool) :
+    ComputableInPolyTime (fun a => (h a).setBankOpened (i a) (ids a) (val a))
+      eg encHComMulWordState := by
+  have hset : ComputableInPolyTime
+      (fun a => (h a).hcomAnd.setBankOpened (i a) (ids a) (val a))
+      eg encHComAndWordState :=
+    computable_hcomAndWord_setBankOpened (by realize_ppt) hi hids hval
+  realize_ppt [HComMulWordState.setBankOpened]
+
+/-- `HComMulWordState.simProveAnd` is polynomial-time in composed form. -/
+@[fun_prop]
+theorem computable_hcomMulWord_simProveAnd {γ : Type} {eg : γ ↪ List Bool}
+    {i : γ → Fin 2} {idA idB idD : γ → ℕ} {h : γ → HComMulWordState}
+    (hi : ComputableInPolyTime i eg (encFinEnum (Fin 2)))
+    (ha : ComputableInPolyTime idA eg encNat) (hb : ComputableInPolyTime idB eg encNat)
+    (hd : ComputableInPolyTime idD eg encNat)
+    (hh : ComputableInPolyTime h eg encHComMulWordState) :
+    ComputableInPolyTime
+      (fun a => HComMulWordState.simProveAnd (i a) (idA a) (idB a) (idD a) (h a))
+      eg encHComMulWordState := by
+  let encAndSum : (Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit))) ↪ List Bool :=
+    encSum encUnit (encSum (encProd encNat encNat) (encSum (encProd encNat encNat) encUnit))
+  have hIdle : ComputableInPolyTime HComMulWordState.andSlotIsIdle encAndSlotState encBool := by
+    have h1 : ComputableInPolyTime andSlotEquiv encAndSlotState encAndSum :=
+      ComputableInPolyTime.of_eq fun _ => rfl
+    have h2 : ComputableInPolyTime
+        (Sum.elim (fun _ => true) (fun _ => false) :
+          Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit)) → Bool)
+        encAndSum encBool :=
+      ComputableInPolyTime.sumElim (.const true) (.const false)
+    exact (h2.comp h1).of_enc_eq fun st => by cases st <;> rfl
+  have hPend : ComputableInPolyTime (fun a => AndSlotState.pending (idA a) (idB a))
+      eg encAndSlotState :=
+    (ComputableInPolyTime.of_eq (encIn := encAndSum) (encOut := encAndSlotState)
+      (f := andSlotEquiv.symm) fun _ => by simp [encAndSlotState, encAndSum]).comp
+      (by realize_ppt : ComputableInPolyTime
+        (fun a => (Sum.inr (Sum.inr (Sum.inl (idA a, idB a))) :
+          Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit)))) eg encAndSum)
+  have hdec0 : ComputableInPolyTime (fun a => decide (i a = 0)) eg encBool :=
+    (ComputableInPolyTime.of_finite (fun x : Fin 2 => decide (x = 0))).comp hi
+  realize_ppt [HComMulWordState.simProveAnd]
+
+/-- `HComMulWordState.canComputeMul` is polynomial-time in composed form. -/
+@[fun_prop]
+theorem computable_hcomMulWord_canComputeMul {γ : Type} {eg : γ ↪ List Bool}
+    {h : γ → HComMulWordState} {mId : γ → ℕ}
+    (hh : ComputableInPolyTime h eg encHComMulWordState)
+    (hm : ComputableInPolyTime mId eg encNat) :
+    ComputableInPolyTime (fun a => (h a).canComputeMul (mId a)) eg encBool := by
+  realize_ppt [HComMulWordState.canComputeMul]
+
 @[local fun_prop]
 private theorem computable_hcomMulWord_stepComputeMul :
     ComputableInPolyTime
@@ -1207,8 +1357,7 @@ private theorem computable_hcomMulWord_stepComputeMul :
         p.1.1.stepComputeMul p.1.2 p.2.1 p.2.2)
       (encProd (encProd encHComMulWordState encBool) (encProd encNat encBool))
       encHComMulWordState := by
-  realize_ppt [HComMulWordState.stepComputeMul, HComMulWordState.canComputeMul,
-    HComMulWordState.pickMulShares]
+  realize_ppt [HComMulWordState.stepComputeMul, HComMulWordState.pickMulShares]
 
 @[local fun_prop]
 private theorem computable_hcomMulWord_stepCommitMulOut :

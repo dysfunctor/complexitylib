@@ -645,7 +645,7 @@ theorem dfsInnerProbe_mem_iff {P : TreeSchedule} {lo : LayoutOffsets}
           hj_lt.le (st.seeds.nodeAt (3 + k) hj_lt.le x) := by
   have hj_ge : 3 ≤ 3 + k := Nat.le_add_right 3 k
   have hidJ_lt : idJ < 2 ^ P.idBits (3 + k) := hid_x ▸ (st.seeds.idAt _ (by omega) hj_lt.le x).isLt
-  have hm_node := (hmatch.2 e.dfsScratchOff s.mem hM_s (3 + k) hj_ge hj_lt.le vRel hvRel_lt).2
+  have hm_node := (hmatch.2.2 e.dfsScratchOff s.mem hM_s (3 + k) hj_ge hj_lt.le vRel hvRel_lt).2
   rw [dite_eq_left hj_lt] at hm_node
   have hst : P.nodeHashSeedBits (3 + k) + P.tableCap (3 + k) * (P.idBits (3 + k) + 4) =
       sub3NodeBits P lo.leafSubBits (3 + k) :=
@@ -730,9 +730,9 @@ private theorem dfsLevelLoop_inner_miss_sem {P : TreeSchedule} {lo : LayoutOffse
   obtain ⟨_, _, _, h_eq, hq_eq, hft_step⟩ := (stepCoordFwdProg_spec (seeds := st.seeds)
     hv_s.hready hwf_s h1j hj_lt u₃.val hp_bd hc_bd
     (fun v hv _ => by simpa only [Nat.shiftLeft_eq] using
-      (hmatch.2 e.dfsScratchOff s.mem hM_s (3 + k) hj_ge hj_lt.le v hv).1)
+      (hmatch.2.2 e.dfsScratchOff s.mem hM_s (3 + k) hj_ge hj_lt.le v hv).1)
     (fun v' hv' _ => by simpa only [cumBranchFrom_succ P hj_ge, Nat.pow_add, Nat.shiftLeft_eq] using
-      (hmatch.2 e.dfsScratchOff s.mem hM_s (3 + k + 1) (by omega) hj_lt v'
+      (hmatch.2.2 e.dfsScratchOff s.mem hM_s (3 + k + 1) (by omega) hj_lt v'
         (cumBranchFrom_succ P hj_ge ▸ Nat.pow_add 2 _ _ ▸ hv')).1)
     vRel hvRel_lt hu_mul ⟨idJ, hidJ_lt⟩ rqJ (st.seeds.quotAt (3 + k) h1j hj_lt.le x) hq_fit).2
   have hres_eq := LevelCoordWord.mk.inj
@@ -782,7 +782,7 @@ theorem dfsLeafProbe_mem_iff {P : TreeSchedule} {lo : LayoutOffsets}
   let subFin := Cslib.BitString.subsetEquiv (2 ^ P.idBits P.depth) (P.nLow P.depth)
     ⟨(st.leaves (st.seeds.nodeAt P.depth hp1 x)).dom,
       (st.leaves (st.seeds.nodeAt P.depth hp1 x)).card_dom⟩
-  have hm_node := (hmatch.2 e.dfsScratchOff s.mem hM_s P.depth hj_ge le_rfl vRel hvRel_lt).2
+  have hm_node := (hmatch.2.2 e.dfsScratchOff s.mem hM_s P.depth hj_ge le_rfl vRel hvRel_lt).2
   rw [dite_eq_right (lt_irrefl _)] at hm_node
   replace hm_node : readBitsAt e.sc.streamBase (e.dfsScratchOff +
       sub3RelOff P lo.leafSubBits P.depth + vRel * sub3NodeBits P lo.leafSubBits P.depth +

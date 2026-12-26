@@ -67,76 +67,17 @@ private abbrev low {α : Type} (b : ℕ) (p : ProbOracleComp AGMWIdealNetSpec α
     (encProd encHComMulWordState (encProd (encFinEnum (Fin 2)) encHComMulInput))
     (encProd (encProd (encFinEnum (Fin 2)) encHComMulInput) encHComMulWordState))
 
-@[local fun_prop] private theorem computable_agmwSetBankOpenedWord :
-    ComputableInPolyTime (fun p : HComMulWordState × Fin 2 × List ℕ × Bool =>
-        agmwSetBankOpenedWord p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd encHComMulWordState
-        (encProd (encFinEnum (Fin 2)) (encProd (encList encNat) encBool)))
-      encHComMulWordState := by
-  have hset : ComputableInPolyTime
-      (fun p : HComMulWordState × Fin 2 × List ℕ × Bool =>
-        p.1.hcomAnd.setBankOpened p.2.1 p.2.2.1 p.2.2.2)
-      (encProd encHComMulWordState
-        (encProd (encFinEnum (Fin 2)) (encProd (encList encNat) encBool)))
-      encHComAndWordState :=
-    computable_hcomAndWord_setBankOpened
-      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  realize_ppt [agmwSetBankOpenedWord]
-
 @[local fun_prop] private theorem computable_agmwSimCommitWord :
     ComputableInPolyTime (fun p : (Fin 2 × ℕ) × HComMulWordState =>
         agmwSimCommitWord p.1.1 p.1.2 p.2)
       (encProd (encProd (encFinEnum (Fin 2)) encNat) encHComMulWordState) encHComMulWordState := by
   realize_ppt [agmwSimCommitWord]
 
-private abbrev encAndSum : (Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit))) ↪ List Bool :=
-  encSum encUnit (encSum (encProd encNat encNat) (encSum (encProd encNat encNat) encUnit))
-
-@[local fun_prop] private theorem computable_agmwAndSlotIdle :
-    ComputableInPolyTime agmwAndSlotIdle encAndSlotState encBool := by
-  have h1 : ComputableInPolyTime andSlotEquiv encAndSlotState encAndSum :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have h2 : ComputableInPolyTime (Sum.elim (fun _ => true) (fun _ => false) :
-      Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit)) → Bool) encAndSum encBool :=
-    ComputableInPolyTime.sumElim (ComputableInPolyTime.const true)
-      (ComputableInPolyTime.const false)
-  exact (h2.comp h1).of_enc_eq fun st => by cases st <;> rfl
-
-@[local fun_prop] private theorem computable_andSlotPending' :
-    ComputableInPolyTime (fun p : ℕ × ℕ => AndSlotState.pending p.1 p.2) (encProd encNat encNat)
-      encAndSlotState :=
-  (ComputableInPolyTime.of_eq (encIn := encAndSum) (encOut := encAndSlotState)
-    (f := andSlotEquiv.symm) fun _ => by simp [encAndSlotState]).comp
-    (by realize_ppt : ComputableInPolyTime
-      (fun p : ℕ × ℕ => (Sum.inr (Sum.inr (Sum.inl p)) : Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit))))
-      _ encAndSum)
-
-@[local fun_prop] private theorem computable_agmwSimProveAndWord :
-    ComputableInPolyTime (fun p : (Fin 2 × ℕ × ℕ × ℕ) × HComMulWordState =>
-        agmwSimProveAndWord p.1.1 p.1.2.1 p.1.2.2.1 p.1.2.2.2 p.2)
-      (encProd (encProd (encFinEnum (Fin 2)) (encProd encNat (encProd encNat encNat)))
-        encHComMulWordState) encHComMulWordState := by
-  realize_ppt [agmwSimProveAndWord]
-
 @[local fun_prop] private theorem computable_agmwSimComputeMulWord :
     ComputableInPolyTime (fun p : HComMulWordState × ℕ × Bool =>
         agmwSimComputeMulWord p.1 p.2.1 p.2.2)
       (encProd encHComMulWordState (encProd encNat encBool)) encHComMulWordState := by
-  realize_ppt [agmwSimComputeMulWord, HComMulWordState.canComputeMul]
-
-private def cmArgs (q : HComMulBackdoor) : Option (ℕ × Bool) :=
-  match q with
-  | .computeMul mId cs => some (mId, cs)
-  | _ => none
-
-@[local fun_prop] private theorem computable_cmArgs :
-    ComputableInPolyTime cmArgs encHComMulBackdoor (encSilentOption (encProd encNat encBool)) := by
-  refine ((encHComMulBackdoor_elim_polyTime (encP := encUnit)
-    (encE := encSilentOption (encProd encNat encBool))
-    (g0 := fun _ => none) (g1 := fun _ => none) (g2 := fun p => some p.2) (g3 := fun _ => none)
-    (g4 := fun _ => none) (g5 := fun _ => none) ?_ ?_ ?_ ?_ ?_ ?_).comp
-      ((ComputableInPolyTime.const ()).prod .id')).of_enc_eq fun q => by cases q <;> rfl
-  all_goals realize_ppt
+  realize_ppt [agmwSimComputeMulWord]
 
 @[local fun_prop] private theorem computable_stepBackdoorWithW :
     ComputableInPolyTime (fun p : HComMulWordState × HComMulBackdoor =>
@@ -158,9 +99,10 @@ private theorem computable_agmwSimStepBackdoorWord :
       (encProd encHComMulWordState encHComMulBackdoor)
       (encProd encHComMulBackR encHComMulWordState) := by
   have h : ComputableInPolyTime (fun p : HComMulWordState × HComMulBackdoor =>
-      if (cmArgs p.2).isSome then
-        ((.ack : HComMulBackR), agmwSimComputeMulWord p.1 ((cmArgs p.2).getD (0, false)).1
-          ((cmArgs p.2).getD (0, false)).2)
+      if (hcomMulBackdoorComputeMulArgs p.2).isSome then
+        ((.ack : HComMulBackR), agmwSimComputeMulWord p.1
+          ((hcomMulBackdoorComputeMulArgs p.2).getD (0, false)).1
+          ((hcomMulBackdoorComputeMulArgs p.2).getD (0, false)).2)
       else p.1.stepBackdoorWith false p.2)
       (encProd encHComMulWordState encHComMulBackdoor)
       (encProd encHComMulBackR encHComMulWordState) := by
@@ -173,21 +115,16 @@ private theorem computable_agmwSimStepBackdoorWord :
     ComputableInPolyTime (fun p : (HComMulWordState × Fin 2 × ℕ) × AuthGMWWireOp 2 =>
         agmwCorruptVoteWord p.1.1 p.1.2.1 p.1.2.2 p.2)
       (encProd (encProd encHComMulWordState (encProd (encFinEnum (Fin 2)) encNat))
-        (encAuthGMWWireOp 2)) (authGMWInputPort 2).query := by
-  have hsymm : ComputableInPolyTime (authGMWInputEquiv 2).symm
-      (encSum (encProd encNat (encProd (encFinEnum (Fin 2)) encBool))
-        (encSum (encProd encNat encAuthGMWGateOp)
-          (encSum (encProd encNat (encFinEnum (Fin 2))) (encSum encNat encNat))))
-      (authGMWInputPort 2).query :=
-    ComputableInPolyTime.of_eq fun _ => by rw [authGMWInputPort_query_apply, Equiv.apply_symm_apply]
-  refine (authGMWWireOp_elim_poly 2
+        (encAuthGMWWireOp 2)) (authGMWInputPort 2).query :=
+  (authGMWWireOp_elim_poly 2
     (fI := fun (q : HComMulWordState × Fin 2 × ℕ) (o : Fin 2) =>
       (authGMWInputEquiv 2).symm (.inl (q.2.2, o, if q.2.1 = o then
         ((q.1.hcomAnd.hcom.bank q.2.1).bits.lookup (agmwSlotShare q.2.2)).getD false else false)))
     (fG := fun (q : HComMulWordState × Fin 2 × ℕ) (g : AuthGMWGateOp) =>
       (authGMWInputEquiv 2).symm (.inr (.inl (q.2.2, g))))
-    (hsymm.comp (by realize_ppt [HCom2WordState.bank]))
-    (hsymm.comp (by realize_ppt))).of_enc_eq fun ⟨_, op⟩ => by cases op <;> rfl
+    ((computable_authGMWInputEquiv_symm 2).comp (by realize_ppt [HCom2WordState.bank]))
+    ((computable_authGMWInputEquiv_symm 2).comp (by realize_ppt))).of_enc_eq
+    fun ⟨_, op⟩ => by cases op <;> rfl
 
 @[local fun_prop] private theorem computable_agmwCheckPeerWord :
     ComputableInPolyTime (fun p : (Fin 2 × HComMulWordState) × (ℕ × AuthGMWWireOp 2) =>
@@ -229,72 +166,6 @@ private theorem computable_agmwSimStepBackdoorWord :
   realize_ppt [agmwCanFinalizeWord]
 
 /-! ### Ideal-network calls -/
-
-private abbrev encBackQSum := encOption
-  (encSum (encSum (encProd encNat (encAuthGMWWireOp 2)) (encProd encNat (encFinEnum (Fin 2))))
-    (encSum (encProd encNat (encAuthGMWWireOp 2)) (encProd encNat (encFinEnum (Fin 2)))))
-
-private theorem computable_backQ_symm :
-    ComputableInPolyTime (authGMWBackQEquiv 2).symm encBackQSum (authGMWBackPort 2).query :=
-  ComputableInPolyTime.of_eq fun _ => by
-    rw [authGMWBackPort_query_apply]
-    simp
-
-private abbrev encInputSum := encSum (encProd encNat (encProd (encFinEnum (Fin 2)) encBool))
-  (encSum (encProd encNat encAuthGMWGateOp)
-    (encSum (encProd encNat (encFinEnum (Fin 2))) (encSum encNat encNat)))
-
-private theorem computable_inputQ_symm :
-    ComputableInPolyTime (authGMWInputEquiv 2).symm encInputSum (authGMWInputPort 2).query :=
-  ComputableInPolyTime.of_eq fun _ => by rw [authGMWInputPort_query_apply, Equiv.apply_symm_apply]
-
-private abbrev BackQSum : Type :=
-  Option (((ℕ × AuthGMWWireOp 2) ⊕ (ℕ × Fin 2)) ⊕ ((ℕ × AuthGMWWireOp 2) ⊕ (ℕ × Fin 2)))
-
-private abbrev InputSum : Type :=
-  (ℕ × Fin 2 × Bool) ⊕ ((ℕ × AuthGMWGateOp) ⊕ ((ℕ × Fin 2) ⊕ (ℕ ⊕ ℕ)))
-
-@[local fun_prop] private theorem computable_backQ_queryWire :
-    ComputableInPolyTime (fun p : ℕ × AuthGMWWireOp 2 => AuthGMWBackQ.queryWire p.1 p.2)
-      (encProd encNat (encAuthGMWWireOp 2)) (authGMWBackPort 2).query :=
-  (computable_backQ_symm.comp (by realize_ppt : ComputableInPolyTime
-    (fun p : ℕ × AuthGMWWireOp 2 => (some (.inl (.inl p)) : BackQSum)) _ encBackQSum)).of_enc_eq
-    fun _ => rfl
-
-@[local fun_prop] private theorem computable_backQ_deliverWire :
-    ComputableInPolyTime (fun p : ℕ × AuthGMWWireOp 2 => AuthGMWBackQ.deliverWire p.1 p.2)
-      (encProd encNat (encAuthGMWWireOp 2)) (authGMWBackPort 2).query :=
-  (computable_backQ_symm.comp (by realize_ppt : ComputableInPolyTime
-    (fun p : ℕ × AuthGMWWireOp 2 => (some (.inr (.inl p)) : BackQSum)) _ encBackQSum)).of_enc_eq
-    fun _ => rfl
-
-@[local fun_prop] private theorem computable_backQ_queryOpen :
-    ComputableInPolyTime (fun p : ℕ × Fin 2 => AuthGMWBackQ.queryOpen p.1 p.2)
-      (encProd encNat (encFinEnum (Fin 2))) (authGMWBackPort 2).query :=
-  (computable_backQ_symm.comp (by realize_ppt : ComputableInPolyTime
-    (fun p : ℕ × Fin 2 => (some (.inl (.inr p)) : BackQSum)) _ encBackQSum)).of_enc_eq
-    fun _ => rfl
-
-@[local fun_prop] private theorem computable_backQ_deliverOpen :
-    ComputableInPolyTime (fun p : ℕ × Fin 2 => AuthGMWBackQ.deliverOpen p.1 p.2)
-      (encProd encNat (encFinEnum (Fin 2))) (authGMWBackPort 2).query :=
-  (computable_backQ_symm.comp (by realize_ppt : ComputableInPolyTime
-    (fun p : ℕ × Fin 2 => (some (.inr (.inr p)) : BackQSum)) _ encBackQSum)).of_enc_eq
-    fun _ => rfl
-
-@[local fun_prop] private theorem computable_inputQ_openTo :
-    ComputableInPolyTime (fun p : ℕ × Fin 2 => AuthGMWInput.openTo p.1 p.2)
-      (encProd encNat (encFinEnum (Fin 2))) (authGMWInputPort 2).query :=
-  (computable_inputQ_symm.comp (by realize_ppt : ComputableInPolyTime
-    (fun p : ℕ × Fin 2 => (.inr (.inr (.inl p)) : InputSum)) _ encInputSum)).of_enc_eq
-    fun _ => rfl
-
-@[local fun_prop] private theorem computable_inputQ_queryOpen :
-    ComputableInPolyTime (fun w : ℕ => (AuthGMWInput.queryOpen w : AuthGMWInput 2)) encNat
-      (authGMWInputPort 2).query :=
-  (computable_inputQ_symm.comp (by realize_ppt : ComputableInPolyTime
-    (fun w : ℕ => (.inr (.inr (.inr (.inr w))) : InputSum)) _ encInputSum)).of_enc_eq
-    fun _ => rfl
 
 private theorem qAGMWIdealBack_bind {γ : Type} (bq : AuthGMWBackQ 2)
     (k : AuthGMWBackR 2 → ProbOracleComp AGMWIdealNetSpec γ) :

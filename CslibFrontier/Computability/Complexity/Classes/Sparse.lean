@@ -42,6 +42,7 @@ truth-table reductions, unless `P = NP`; see
 * `Cslib.Complexity.exists_card_le_of_mem_SPARSE`: a polynomial bound on every finite set of
   members of bounded encoded length.
 * `Cslib.Complexity.mem_SPARSE_of_subset`: subsets of sparse problems are sparse.
+* `Cslib.Complexity.union_mem_SPARSE`: sparse problems are closed under union.
 * `Cslib.Complexity.image_mem_SPARSE_encBits_iff`: a problem is sparse exactly when the language
   of encodings of its members is.
 * `Set.Finite.mem_SPARSE`: finite problems are sparse.
@@ -97,6 +98,24 @@ theorem mem_SPARSE_of_subset (hTS : T ⊆ S) (h : S ∈ SPARSE enc) : T ∈ SPAR
   obtain ⟨p, hp, hS⟩ := h
   refine ⟨p, hp, fun n => le_trans (Set.encard_le_encard ?_) (hS n)⟩
   exact fun a ha => ⟨hTS ha.1, ha.2⟩
+
+/-- **Sparse problems are closed under union.** -/
+theorem union_mem_SPARSE (hS : S ∈ SPARSE enc) (hT : T ∈ SPARSE enc) : S ∪ T ∈ SPARSE enc := by
+  obtain ⟨p, hp, hSp⟩ := hS
+  obtain ⟨q, hq, hTq⟩ := hT
+  refine ⟨fun n => p n + q n, by fun_prop, fun n => ?_⟩
+  have hsub : {a ∈ S ∪ T | (enc a).length ≤ n} ⊆
+      {a ∈ S | (enc a).length ≤ n} ∪ {a ∈ T | (enc a).length ≤ n} := by
+    rintro a ⟨ha | ha, hn⟩
+    · exact .inl ⟨ha, hn⟩
+    · exact .inr ⟨ha, hn⟩
+  calc {a ∈ S ∪ T | (enc a).length ≤ n}.encard
+      ≤ ({a ∈ S | (enc a).length ≤ n} ∪ {a ∈ T | (enc a).length ≤ n}).encard :=
+        Set.encard_le_encard hsub
+    _ ≤ {a ∈ S | (enc a).length ≤ n}.encard + {a ∈ T | (enc a).length ≤ n}.encard :=
+        Set.encard_union_le _ _
+    _ ≤ (p n : ℕ∞) + (q n : ℕ∞) := add_le_add (hSp n) (hTq n)
+    _ = ((p n + q n : ℕ) : ℕ∞) := by norm_cast
 
 end
 

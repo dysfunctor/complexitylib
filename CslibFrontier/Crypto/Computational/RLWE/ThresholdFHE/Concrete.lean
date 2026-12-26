@@ -266,12 +266,10 @@ theorem bfvThreshold_halfStep_decrypt_ne_zero {d t B_e B_sm : ℕ} [NeZero d]
       (fun i => bfvPartial (BFV.encrypt t s a e 0) (s_share i) (e_sm i)) =
       castPoly (e - ∑ i ∈ S, e_sm i) := by
     have hc := combine_scaled_eq S 1 s s_share hs (BFV.encrypt t s a e 0) e_sm
-    have hplain : BFV.plainLift (0 : Negacyclic (ZMod t) d) = 0 := by
-      ext i; simp [BFV.plainLift]
     have hps : (fun i => partialScaled 1 (BFV.encrypt t s a e 0) (s_share i) (e_sm i)) =
         (fun i => bfvPartial (BFV.encrypt t s a e 0) (s_share i) (e_sm i)) :=
       funext fun i => by simp [partialScaled, bfvPartial]
-    rw [← hps, hc, BFV.phase_encrypt, hplain, smul_zero, zero_add, one_smul, ← map_sub]
+    rw [← hps, hc, BFV.phase_encrypt, BFV.plainLift_zero, smul_zero, zero_add, one_smul, ← map_sub]
   have hcoeff0 : (combine S (BFV.encrypt t s a e 0)
       (fun i => bfvPartial (BFV.encrypt t s a e 0) (s_share i) (e_sm i))).coeffs ⟨0, NeZero.pos d⟩ =
       ((M : ℕ) : ZMod q) := by

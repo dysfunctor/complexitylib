@@ -10,10 +10,14 @@ module
 public import CslibFrontier.Init
 
 /-!
-# Resuming a monadic fold over finite indices
+# Folds over finite indices
 
 `Cslib.ForMathlib.Fin.foldlMFrom` runs the suffix of a finite-index fold from a natural-number
 cursor. Its equations specify initialization, one live step, and completion.
+
+## Main results
+
+* `Cslib.ForMathlib.Fin.foldl_invariant`: index-dependent invariant preserved across `Fin.foldl`.
 -/
 
 public section
@@ -46,5 +50,16 @@ theorem foldlMFrom_step {m : Type u → Type v} [Monad m] {α : Type u} {n : ℕ
   refine congrArg (_ >>= ·) (funext fun a' => congrFun (congrArg (Fin.foldlM _) ?_) a')
   refine funext₂ fun x u => congrArg (f x) (Fin.ext ?_)
   simp only [Fin.val_cast, Fin.val_succ]; omega
+
+/-- An index-dependent invariant preserved at each step holds after `Fin.foldl`. -/
+theorem foldl_invariant {α : Type u} {n : ℕ} (P : ℕ → α → Prop)
+    (f : α → Fin n → α) (init : α) (h0 : P 0 init)
+    (hstep : ∀ (i : Fin n) (a : α), P i.val a → P (i.val + 1) (f a i)) :
+    P n (Fin.foldl n f init) := by
+  induction n with
+  | zero => simpa only [Fin.foldl_zero] using h0
+  | succ n ih =>
+    rw [Fin.foldl_succ_last]
+    exact hstep (Fin.last n) _ (ih (fun a i => f a i.castSucc) fun i a hi => hstep i.castSucc a hi)
 
 end Cslib.ForMathlib.Fin

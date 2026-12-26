@@ -84,6 +84,10 @@ private def recordBanks : G.RefreshRecord pad v ≃
   left_inv := by intro r; cases r <;> rfl
   right_inv := by rintro (_ | _ | _ | _ | _ | _) <;> rfl
 
+/-- With finitely many expander directions, a port has finitely many immediate records. -/
+instance [Finite D] : Finite (G.RefreshRecord pad v) :=
+  Finite.of_equiv _ (G.recordBanks v).symm
+
 variable (loopless : ∀ i, G.neighbor v i ≠ v)
   (slots : Slot D pad ≃ Fin degree) (darts : D ≃ Fin edges)
 

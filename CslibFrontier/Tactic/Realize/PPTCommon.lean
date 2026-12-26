@@ -13,30 +13,35 @@ public import CslibFrontier.Tactic.OptionMatch
 public import CslibFrontier.Tactic.SumMatch
 
 /-!
-# Shared meta-level utilities for `realize_ppt`, `realize_oracle_ppt`, and plain-boundary tactics
+# Shared meta-level utilities for `polytime`, `realize_ppt`, and `realize_oracle_ppt`
 
-Provides the shared lowering and boundary-classification infrastructure used by
-`CslibFrontier.Tactic.PolyTime.PlainBoundary`, `CslibFrontier.Tactic.PPT`,
-`CslibFrontier.Tactic.RealizePPT`, and `CslibFrontier.Tactic.RealizeOraclePPT`: raw-tidy and
-upstream-constant classifiers, judgment descriptors (`PredSpec`), irrefutable product/structure
-match flattening, non-zeta normalization, `let` peeling and `preprocess`/`comp'` sharing,
+Provides the shared syntax-directed lowering and boundary-classification infrastructure used by
+`CslibFrontier.Tactic.PolyTime`, `CslibFrontier.Tactic.PolyTime.PlainBoundary`,
+`CslibFrontier.Tactic.PPT`, `CslibFrontier.Tactic.RealizePPT`, and
+`CslibFrontier.Tactic.RealizeOraclePPT`: raw-tidy and upstream-constant classifiers, encoding-alias
+equality guards, judgment descriptors (`PredSpec`), irrefutable product/structure match flattening,
+program normalization, non-zeta normalization, `let` peeling and `preprocess`/`comp'` sharing,
 path-guided local certificate and `@[fun_prop]` head-constant dispatch, core `ComputableInPolyTime`
 leaf/coercion/combinator/finite-factoring steps, and oracle `Sum.elim` lowering.
 
 ## Main definitions
 
 * `Cslib.Tactic.Realize.PPTCommon.isUpstreamConst`, `rawImportClosureExt`, `mayUseRaw`,
-  `rawTransitionPremise`, `typeHasRawPremise`: shared raw tidy-calculus and upstream-module
-  classifiers enforcing the plain-calculus boundary.
+  `rawTransitionPremise`, `typeHasRawPremise`, `proofUsesGlobalRawTidy`: shared raw tidy-calculus
+  and upstream-module classifiers enforcing the plain-calculus boundary.
+* `Cslib.Tactic.Realize.PPTCommon.isOpaqueEncDef`, `hasUnfoldableEncAlias`, `isEncDefEq`:
+  encoding-alias equality checks that keep `Function.Embedding.trans`/`mk` wrappers folded.
 * `Cslib.Tactic.Realize.PPTCommon.PredSpec`, `oraclePPTSpec`, `pptSpec`, `polyTimeSpec`: judgment
   argument layouts for `IsOraclePPTOn`, `IsPPTOn`, and `ComputableInPolyTime`.
-* `Cslib.Tactic.Realize.PPTCommon.flattenStructMatches`, `normNoZeta`, `prepareAndNormalizeGoal`:
-  goal and hypothesis normalizers preserving `let` bindings for sharing.
-* `Cslib.Tactic.Realize.PPTCommon.mkTupleArgMVar`, `peelAndRefresh`, `applyCertWithArg`,
+* `Cslib.Tactic.Realize.PPTCommon.flattenStructMatches`, `unwrapProgram`, `normCertProg`,
+  `normNoZeta`, `prepareAndNormalizeGoal`: goal, program, and hypothesis normalizers preserving
+  `let` bindings for sharing.
+* `Cslib.Tactic.Realize.PPTCommon.extractProjPath`, `mkTupleArgMVar`, `peelOrShareLet`,
+  `peelAndRefresh`, `collectGoalMVars`, `hasFreshUnassignedMVars`, `applyCertWithArg`,
   `applyThmProgFirst`, `tryApplyOrPreprocess`, `tryLocalCall`, `tryFunPropHead`,
   `tryPolyTimeIdentity`, `tryPolyTimeEncodingComp`, `tryPolyTimeCoercions`,
-  `tryPolyTimePrimHead`, `tryPolyTimeFiniteFactor`, `tryOracleSumElim`: shared syntax-directed
-  lowering steps.
+  `tryPolyTimePrimHead`, `tryPolyTimeFiniteFactor`, `tryOracleSumElim`:
+  shared syntax-directed lowering steps.
 -/
 
 public meta section
@@ -167,10 +172,27 @@ def typeHasRawPremise (type : Expr) : MetaM Bool :=
       let premise ← inferType x
       if ← isProp premise then rawTransitionPremise premise else pure false
 
+/-- Whether a proof term invokes any global constant whose name or reducible `Prop` conclusion
+mentions a raw tidy-calculus predicate (`ComputableTidily*` / `ComputesTidily*`). Local hypotheses
+(`fvar`s) supplying raw evidence and plain transition theorems applied to local evidence remain
+allowed. -/
+def proofUsesGlobalRawTidy (prf : Expr) : MetaM Bool := do
+  let prf ← instantiateMVars prf
+  let env ← getEnv
+  let rawModules := (rawImportClosureExt.getState env).get
+  for c in prf.getUsedConstants do
+    if isRawFamilyName c then return true
+    if mayUseRaw env rawModules c then
+      let some info := env.find? c | return true
+      let rawConcl ← withReducible <| forallTelescopeReducing info.type fun _ concl => do
+        if ← isProp concl then rawTransitionPremise concl else pure false
+      if rawConcl then return true
+  return false
+
 /-- Whether a definition's lambda- and `let`-stripped body directly wraps
 `Function.Embedding.trans` or `Function.Embedding.mk` (such as `enc_structure` encodings that
 should stay folded). -/
-private def isOpaqueEncDef (info : DefinitionVal) : Bool :=
+def isOpaqueEncDef (info : DefinitionVal) : Bool :=
   let rec bodyHead : Expr → Expr
     | .lam _ _ b _ | .letE _ _ _ b _ | .mdata _ b => bodyHead b
     | x => x
@@ -188,7 +210,7 @@ private def hasRawEmbeddingCtor (e : Expr) : Bool :=
 unassigned metavariable, a semireducible non-opaque alias, an already unfolded
 `Function.Embedding.trans` or `Function.Embedding.mk` expression, or a projection whose evaluation
 requires more than `.instances` transparency. -/
-private partial def hasUnfoldableEncAlias (env : Environment) (e : Expr) : MetaM Bool := do
+partial def hasUnfoldableEncAlias (env : Environment) (e : Expr) : MetaM Bool := do
   let e := (← instantiateMVars e).consumeMData
   if e.isLambda then
     return ← lambdaTelescope e fun xs body => do
@@ -262,7 +284,7 @@ private def collectOpaqueEncConsts (env : Environment) (e : Expr)
 and falling back to default transparency only when either side contains an unassigned metavariable,
 non-opaque alias, or projection, keeping `enc_structure` encodings folded unless one side already
 exposes raw `Function.Embedding.trans` or `Function.Embedding.mk`. -/
-private def isEncDefEq (e1 e2 : Expr) : MetaM Bool := do
+def isEncDefEq (e1 e2 : Expr) : MetaM Bool := do
   if ← withTransparency .instances (isDefEq e1 e2) then return true
   let env ← getEnv
   unless (← hasUnfoldableEncAlias env e1) || (← hasUnfoldableEncAlias env e2) do
@@ -439,7 +461,7 @@ private partial def unfoldCompHead (e : Expr) : Expr :=
 
 /-- Ensure a program has one outer input lambda (without over-eta-expanding function-valued
 results) and unfold `Function.comp`/`id` at the head. -/
-private def unwrapProgram (prog : Expr) : MetaM Expr := do
+def unwrapProgram (prog : Expr) : MetaM Expr := do
   let prog := prog.consumeMData
   let prog ← if prog.isLambda then Core.betaReduce prog
     else match ← whnfR (← inferType prog) with
@@ -493,23 +515,26 @@ private partial def reduceProdBeta (e : Expr) : Expr :=
 `unwrapProgram`, optional expression-local `zetaReduce` with `zetaDelta := false`, and
 `reduceProdBeta`) so its true syntactic head is exposed for matching and tuple-argument
 inference. -/
-private def normCertProg (e : Expr) : MetaM Expr := do
+def normCertProg (e : Expr) : MetaM Expr := do
   let p ← unwrapProgram (← flattenStructMatches e)
   let p ← if (p.find? (·.isLet)).isSome then zetaReduce p (zetaDelta := false) else pure p
   return reduceProdBeta p
 
 /-- Extract the `Prod.fst` (`false`) / `Prod.snd` (`true`) projection path rooted at `root`,
 returning `none` when `e` is not a pure `Prod` projection chain of `root`. -/
-private def extractProjPath (root : FVarId) : Expr → Option (List Bool)
-  | .fvar fv => if fv == root then some [] else none
-  | .mdata _ b => extractProjPath root b
-  | .proj ``Prod 0 b => (extractProjPath root b).map (· ++ [false])
-  | .proj ``Prod 1 b => (extractProjPath root b).map (· ++ [true])
-  | .app f a =>
-    if f.isAppOfArity ``Prod.fst 2 then (extractProjPath root a).map (· ++ [false])
-    else if f.isAppOfArity ``Prod.snd 2 then (extractProjPath root a).map (· ++ [true])
-    else none
-  | _ => none
+def extractProjPath (root : FVarId) (e : Expr) : Option (List Bool) :=
+  let rec go (cur : Expr) (acc : List Bool) : Option (List Bool) :=
+    match cur with
+    | .fvar fv => if fv == root then some acc else none
+    | .mdata _ b => go b acc
+    | .proj ``Prod 0 b => go b (false :: acc)
+    | .proj ``Prod 1 b => go b (true :: acc)
+    | .app f a =>
+      if f.isAppOfArity ``Prod.fst 2 then go a (false :: acc)
+      else if f.isAppOfArity ``Prod.snd 2 then go a (true :: acc)
+      else none
+    | _ => none
+  go e []
 
 /-- Collect all distinct `Prod` projection paths of `root` occurring in `e`. -/
 private partial def collectProjPaths (root : FVarId) (e : Expr) (acc : Array (List Bool) := #[]) :
@@ -615,12 +640,44 @@ private partial def headBetaMData (e : Expr) : Expr :=
 def recordFailOn (hint : IO.Ref (Option String)) (t : Expr) : MetaM Unit := do
   if (← hint.get).isNone then hint.set (some (← ppExpr t).pretty)
 
+/-- Collect unassigned non-delayed metavariables in `goal`'s target and non-implementation-detail
+local declarations. -/
+def collectGoalMVars (goal : MVarId) : MetaM (Array MVarId) :=
+  goal.withContext do
+    let mut mvs ← getMVarsNoDelayed (← goal.getType)
+    for decl in ← getLCtx do
+      if decl.isImplementationDetail then continue
+      for mv in ← getMVarsNoDelayed decl.type do
+        unless mvs.contains mv do mvs := mvs.push mv
+      if let some val := decl.value? then
+        for mv in ← getMVarsNoDelayed val do
+          unless mvs.contains mv do mvs := mvs.push mv
+    return mvs
+
+/-- Whether `e` (after `instantiateMVars`) contains any unassigned non-delayed metavariable not
+reachable from `preMVars`. -/
+def hasFreshUnassignedMVars (preMVars : Array MVarId) (e : Expr) : MetaM Bool := do
+  let e ← instantiateMVars e
+  unless e.hasExprMVar do return false
+  let eMVars ← getMVarsNoDelayed e
+  if eMVars.isEmpty then return false
+  let mut allowed : Std.HashSet MVarId := {}
+  for pm in preMVars do
+    for mv in ← getMVarsNoDelayed (mkMVar pm) do
+      allowed := allowed.insert mv
+  for mv in eMVars do
+    if !allowed.contains mv && !(← mv.isAssignedOrDelayedAssigned) then
+      return true
+  return false
+
 /-- Apply certificate `h` to `goal` directly or via `spec.compRule` (`preprocess` / `comp'`) with
 an automatically inferred path-guided argument map `arg : dom → certDom` (splitting only `Prod`
 coordinates actually projected by `h` so opaque tuple aliases stay intact). -/
 def applyCertWithArg (goal : MVarId) (h : Expr) (spec : PredSpec)
     (recSolve : MVarId → MetaM Unit) (unfoldWrappers : Expr → MetaM Expr := pure)
     (checkOut : Bool := false) : MetaM Unit := do
+  let preMVars := (← collectGoalMVars goal) ++ (← getMVarsNoDelayed h) ++
+    (← getMVarsNoDelayed (← inferType h))
   let target := (← whnfR (← instantiateMVars (← goal.getType))).consumeMData
   let hty ← flattenStructMatches
     (← whnfR (← unfoldWrappers (← instantiateMVars (← inferType h)))).consumeMData
@@ -663,6 +720,8 @@ def applyCertWithArg (goal : MVarId) (h : Expr) (spec : PredSpec)
     #[dom, certDom, arg, target.getAppArgs[spec.encInIdx]!, hty.getAppArgs[spec.encInIdx]!]
   if ← withNewMCtxDepth (withReducible (isDefEq argGoalTy target)) then throwError "no progress"
   let argGoal ← solveMVar recSolve argGoalTy
+  if ← hasFreshUnassignedMVars preMVars argGoal then
+    throwError "cert arg proof has unassigned metavariables"
   if checkOut && argGoal.hasExprMVar && !(← instantiateMVars target).hasExprMVar then
     throwError "cert arg proof has unassigned metavariables"
   let prf ← instantiateMVars (← mkAppM spec.compRule #[h, argGoal])
@@ -670,6 +729,8 @@ def applyCertWithArg (goal : MVarId) (h : Expr) (spec : PredSpec)
       !(← instantiateMVars target).hasExprMVar then
     throwError "cert proof has unassigned metavariables"
   unless ← isDefEq (← inferType prf) target do throwError "cert result mismatch"
+  if ← hasFreshUnassignedMVars preMVars prf then
+    throwError "cert proof has unassigned metavariables"
   goal.assign prf
 
 /-- Try to discharge `goal` by matching a local certificate hypothesis with the same program head
@@ -753,6 +814,7 @@ private def tryCertLetVal (dom t vFn encIn : Expr) (recSolve : MVarId → MetaM 
 /-- Tail-recursive helper for `peelOrShareLet` avoiding nested `MProd` loop-state projections. -/
 private partial def peelOrShareLetLoop (goal : MVarId) (spec : PredSpec)
     (recSolve : MVarId → MetaM Unit) (recSpec? : Option (MVarId → MetaM Unit)) (allowShare : Bool)
+    (recSolveNoShare? : Option (MVarId → MetaM Unit)) (unwindOnShareFail : Bool)
     (target : Expr) (args : Array Expr) (dom encIn : Expr) (xs : Array Expr) (x : Expr)
     (cur : Expr) (peeled : Bool) : MetaM (Bool × Option Expr) := do
   let cur := headBetaMData cur
@@ -794,18 +856,37 @@ private partial def peelOrShareLetLoop (goal : MVarId) (spec : PredSpec)
               throwError "let step mismatch"
           goal.assign prf
       then return (true, none)
-    preShare.restore
-  peelOrShareLetLoop goal spec recSolve recSpec? allowShare target args dom encIn xs x
-    (body.instantiate1 v) true
+      preShare.restore
+      if let some recNoShare := recSolveNoShare? then
+        if ← tryMeta do
+            let mut inlineCur := headBetaMData (body.instantiate1 v)
+            while true do
+              inlineCur := headBetaMData inlineCur
+              let .letE _ _ iv ib _ := inlineCur | break
+              inlineCur := headBetaMData (ib.instantiate1 iv)
+            let inlineProg ← mkLambdaFVars xs inlineCur
+            let inlineTarget := mkAppN target.getAppFn (args.set! spec.progIdx inlineProg)
+            recNoShare (← goal.replaceTargetDefEq inlineTarget)
+        then return (true, none)
+        throwError "let-sharing and inline fallback both failed"
+      if unwindOnShareFail then
+        throwError "let-sharing failed"
+    else
+      preShare.restore
+  peelOrShareLetLoop goal spec recSolve recSpec? allowShare recSolveNoShare? unwindOnShareFail
+    target args dom encIn xs x (body.instantiate1 v) true
 
 /-- Peel consecutive ineligible top-level `let` bindings inside `prog` without consuming search
 depth, stopping to share a computed binding once via `comp'`/`preprocess` (preferring stronger
 representations `encUnary` / `encBits` when `recSpec?` is provided) when it passes cheap
-admissibility checks and occurs at least twice. Returns `none` if `goal` was closed by sharing, or
-`some goal'` (with any peeled `let`s already applied) to continue at the same search depth. -/
-private def peelOrShareLet (goal : MVarId) (spec : PredSpec)
+admissibility checks and occurs at least twice. Returns `none` if `goal` was closed by sharing or
+inline fallback, or `some goal'` (with any peeled `let`s already applied) to continue at the same
+search depth. -/
+def peelOrShareLet (goal : MVarId) (spec : PredSpec)
     (recSolve : MVarId → MetaM Unit) (allowShare : Bool := true)
-    (recSpec? : Option (MVarId → MetaM Unit) := none) : MetaM (Option MVarId) :=
+    (recSpec? : Option (MVarId → MetaM Unit) := none)
+    (recSolveNoShare? : Option (MVarId → MetaM Unit) := none)
+    (unwindOnShareFail : Bool := false) : MetaM (Option MVarId) :=
   goal.withContext do
   let target := (← instantiateMVars (← goal.getType)).consumeMData
   unless target.isAppOfArity spec.pred spec.arity do return some goal
@@ -817,8 +898,8 @@ private def peelOrShareLet (goal : MVarId) (spec : PredSpec)
     unless xs.size == 1 do return (false, none)
     let x := xs[0]!
     let cur := headBetaMData b
-    peelOrShareLetLoop goal spec recSolve recSpec? allowShare target args dom
-      encIn xs x cur (cur != b.consumeMData)
+    peelOrShareLetLoop goal spec recSolve recSpec? allowShare recSolveNoShare? unwindOnShareFail
+      target args dom encIn xs x cur (cur != b.consumeMData)
   if closed then return none
   let some newProg := newProg? | return some goal
   let newTarget := mkAppN target.getAppFn (args.set! spec.progIdx newProg)
@@ -898,6 +979,7 @@ def tryApplyOrPreprocess (goal : MVarId) (mkProof : MetaM Expr) (spec : PredSpec
       applyThmProgFirst goal (← mkProof) spec solveSgs unfoldWrappers progFirstOnlyOracleOrPPT
   then return true
   tryMeta do
+    let preMVars ← collectGoalMVars goal
     let proof ← mkProof
     let (mvars, _, concl) ← forallMetaTelescope (← instantiateMVars (← inferType proof))
     let concl ← unfoldWrappers concl
@@ -905,6 +987,8 @@ def tryApplyOrPreprocess (goal : MVarId) (mkProof : MetaM Expr) (spec : PredSpec
       throwError "pred mismatch"
     applyCertWithArg goal (mkAppN proof mvars) spec recSolve unfoldWrappers checkOut
     solveSgs (mvars.toList.map (·.mvarId!))
+    if ← hasFreshUnassignedMVars preMVars (mkMVar goal) then
+      throwError "cert proof has unassigned metavariables"
 
 /-- Apply one registered `@[fun_prop]` theorem for the head constant of `prog` (or its reducible
 WHNF head when no direct theorem is registered), handing all subgoals back to `solveSgs` /
@@ -938,8 +1022,10 @@ def tryFunPropHead (goal : MVarId) (spec : PredSpec) (recSolve : MVarId → Meta
 private def ptRule (s : String) : Name :=
   `Turing.MultiTapeTM.ComputableInPolyTime ++ Name.mkSimple s
 
-/-- Syntax-directed rule table for core `ComputableInPolyTime` combinators. -/
-private def polyTimeCompRuleTable (outTy encOut : Expr) : Array (Name × Array Name) :=
+/-- Syntax-directed rule table for core `ComputableInPolyTime` combinators. Each entry is
+`(headConst, candidateRules, eagerPremiseTags)`. -/
+private def polyTimeCompRuleTable (outTy encOut : Expr) (includeFlatMapToBits : Bool := true) :
+    Array (Name × Array Name × Array Name) :=
   let isListBool := outTy.isAppOfArity ``List 1 && outTy.getAppArgs[0]!.isConstOf ``Bool
   let bits := encOut.isConstOf `Cslib.Encoding.encBits
   let bitsOrMVar := bits || (isListBool && encOut.hasExprMVar)
@@ -949,41 +1035,43 @@ private def polyTimeCompRuleTable (outTy encOut : Expr) : Array (Name × Array N
     (if unaryOrMVar then #[ptRule u] else #[]) ++ (if natOrMVar then #[ptRule b] else #[])
   let bitsOrList (b l : String) :=
     (if bitsOrMVar then #[ptRule b] else #[]) ++ (if !bits then #[ptRule l] else #[])
-  #[ (``Prod.mk, #[ptRule "prod"]),
-     (``Bool.and, #[ptRule "bool_and'"]),
-     (``Bool.or, #[ptRule "bool_or'"]),
-     (``BEq.beq, #[ptRule "beq"]),
-     (``bne, #[ptRule "bne"]),
-     (``HAdd.hAdd, natPair "unary_add'" "binary_add'"),
-     (``HSub.hSub, natPair "unary_sub'" "binary_sub'"),
-     (``HMul.hMul, natPair "unary_mul'" "binary_mul'"),
-     (``HDiv.hDiv, natPair "unary_div'" "binary_div'"),
-     (``HMod.hMod, natPair "unary_mod'" "binary_mod'"),
-     (``Option.elim, #[ptRule "optionElimWithInput"]),
-     (``Option.map, #[ptRule "optionMapWithInput"]),
-     (``Option.getD, #[ptRule "optionGetDWithInput"]),
-     (``Sum.elim, #[ptRule "sumElimWithInput"]),
-     (``List.map, bitsOrList "mapToBitsWithInput" "mapWithInput"),
-     (``List.flatMap, bitsOrList "flatMapToBitsWithInput" "flatMapWithInput"),
-     (``List.filter, if !bits then #[ptRule "filterWithInput"] else #[]),
-     (``List.find?, #[ptRule "findWithInput"]),
-     (``List.reverse, bitsOrList "bitsReverseWithInput" "listReverseWithInput"),
-     (``List.all, #[ptRule "allWithInput"]),
-     (``List.any, #[ptRule "bitsAnyWithInput", ptRule "anyWithInput"]),
-     (``List.countP, #[ptRule "countPWithInput"]),
-     (``List.contains, #[ptRule "contains"]),
-     (``List.idxOf, #[ptRule "idxOfWithInput"]),
-     (``List.count, if unaryOrMVar then #[ptRule "bitsCountWithInput"] else #[]),
+  #[ (``Prod.mk, #[ptRule "prod"], #[]),
+     (``Bool.and, #[ptRule "bool_and'"], #[]),
+     (``Bool.or, #[ptRule "bool_or'"], #[]),
+     (``BEq.beq, #[ptRule "beq"], #[]),
+     (``bne, #[ptRule "bne"], #[]),
+     (``HAdd.hAdd, natPair "unary_add'" "binary_add'", #[]),
+     (``HSub.hSub, natPair "unary_sub'" "binary_sub'", #[]),
+     (``HMul.hMul, natPair "unary_mul'" "binary_mul'", #[]),
+     (``HDiv.hDiv, natPair "unary_div'" "binary_div'", #[]),
+     (``HMod.hMod, natPair "unary_mod'" "binary_mod'", #[]),
+     (``Option.elim, #[ptRule "optionElimWithInput"], #[`hvalue]),
+     (``Option.map, #[ptRule "optionMapWithInput"], #[`hvalue]),
+     (``Option.getD, #[ptRule "optionGetDWithInput"], #[`hvalue]),
+     (``Sum.elim, #[ptRule "sumElimWithInput"], #[]),
+     (``List.map, bitsOrList "mapToBitsWithInput" "mapWithInput", #[`hlist]),
+     (``List.flatMap,
+       if includeFlatMapToBits then bitsOrList "flatMapToBitsWithInput" "flatMapWithInput"
+       else if !bits then #[ptRule "flatMapWithInput"] else #[], #[`hlist]),
+     (``List.filter, if !bits then #[ptRule "filterWithInput"] else #[], #[`hlist]),
+     (``List.find?, #[ptRule "findWithInput"], #[`hlist]),
+     (``List.reverse, bitsOrList "bitsReverseWithInput" "listReverseWithInput", #[]),
+     (``List.all, #[ptRule "allWithInput"], #[`hlist]),
+     (``List.any, #[ptRule "bitsAnyWithInput", ptRule "anyWithInput"], #[`hlist]),
+     (``List.countP, #[ptRule "countPWithInput"], #[`hlist]),
+     (``List.contains, #[ptRule "contains"], #[]),
+     (``List.idxOf, #[ptRule "idxOfWithInput"], #[`hlist]),
+     (``List.count, if unaryOrMVar then #[ptRule "bitsCountWithInput"] else #[], #[`hlist]),
      (``List.getD,
        if outTy.isConstOf ``Bool then
          #[ptRule "bitsGetDWithInput", ptRule "listGetDWithInput", ptRule "listGetD_binary"]
-       else #[ptRule "listGetDWithInput", ptRule "listGetD_binary"]),
-     (``List.take, bitsOrList "bitsTakeWithInput" "listTakeWithInput"),
-     (``List.drop, bitsOrList "bitsDropWithInput" "listDropWithInput"),
-     (``HAppend.hAppend, bitsOrList "bitsAppend" "listAppend'"),
-     (``List.append, bitsOrList "bitsAppend" "listAppend'"),
-     (``List.cons, bitsOrList "bitsCons" "cons'"),
-     (``Function.update, #[ptRule "pi_update'"]) ]
+       else #[ptRule "listGetDWithInput", ptRule "listGetD_binary"], #[`hlist, `hl]),
+     (``List.take, bitsOrList "bitsTakeWithInput" "listTakeWithInput", #[`hlist]),
+     (``List.drop, bitsOrList "bitsDropWithInput" "listDropWithInput", #[`hlist]),
+     (``HAppend.hAppend, bitsOrList "bitsAppend" "listAppend'", #[]),
+     (``List.append, bitsOrList "bitsAppend" "listAppend'", #[]),
+     (``List.cons, bitsOrList "bitsCons" "cons'", #[]),
+     (``Function.update, #[ptRule "pi_update'"], #[`hvalues]) ]
 
 /-- Close a `ComputableInPolyTime` identity leaf via `id'`, `bitsToList`, `listToBits`,
 `unary_to_binary`, or componentwise `encProd` coercion. -/
@@ -1037,10 +1125,12 @@ def tryPolyTimeIdentity (goal : MVarId) (encIn encOut : Expr)
     then return true
   return false
 
-/-- Discharge `enc (f x)` under `encBits` via `ComputableInPolyTime.encoding_comp`. -/
+/-- Discharge `enc (f x)` under `encBits` (or an open output encoding metavariable when
+`allowMVarOut` is true) via `ComputableInPolyTime.encoding_comp`. -/
 def tryPolyTimeEncodingComp (goal : MVarId) (target dom prog encIn encOut : Expr)
-    (recSolve : MVarId → MetaM Unit) : MetaM Bool := do
-  unless encOut.isConstOf `Cslib.Encoding.encBits do return false
+    (recSolve : MVarId → MetaM Unit) (allowMVarOut : Bool := false) : MetaM Bool := do
+  unless encOut.isConstOf `Cslib.Encoding.encBits || (allowMVarOut && encOut.isMVar) do
+    return false
   tryMeta do
     let (encArg, innerTy, innerFn) ← lambdaTelescope prog fun xs b => do
       let b := b.consumeMData
@@ -1051,19 +1141,26 @@ def tryPolyTimeEncodingComp (goal : MVarId) (target dom prog encIn encOut : Expr
       let eTy ← whnfR (← inferType e)
       unless eTy.isAppOfArity ``Function.Embedding 2 do throwError "not emb"
       return (e, eTy.getAppArgs[0]!, ← mkLambdaFVars xs b.getAppArgs[5]!)
+    if encOut.isMVar then
+      unless ← isDefEq encOut (mkConst `Cslib.Encoding.encBits) do throwError "not encBits"
     let hInner ← solveMVar recSolve (← mkAppOptM `Turing.MultiTapeTM.ComputableInPolyTime
       #[dom, innerTy, innerFn, encIn, encArg])
     let prf ← mkAppM (ptRule "encoding_comp") #[hInner]
     unless ← isDefEq (← inferType prf) target do throwError "encoding_comp mismatch"
     goal.assign prf
 
-/-- Apply `ComputableInPolyTime` encoding coercions (`bitsToList` or concrete `unary_to_binary`). -/
+/-- Apply `ComputableInPolyTime` encoding coercions (`bitsToList`, optional `listToBits`, or
+concrete `unary_to_binary`). -/
 def tryPolyTimeCoercions (goal : MVarId) (target dom outTy encIn encOut : Expr)
     (allowBitsToList allowUnaryToBinary : Bool)
-    (recSolve : MVarId → MetaM Unit) : MetaM Bool := do
-  let tryCoerce (convRule : Name) (midEnc : Expr) (reducibleCheck : Bool) : MetaM Bool :=
+    (recSolve : MVarId → MetaM Unit)
+    (allowListToBits : Bool := false)
+    (recNoConv? : Option (MVarId → MetaM Unit) := none) : MetaM Bool := do
+  let recNoConv := recNoConv?.getD recSolve
+  let tryCoerce (convRule : Name) (midEnc : Expr) (solver : MVarId → MetaM Unit)
+      (reducibleCheck : Bool) : MetaM Bool :=
     tryMeta do
-      let hMid ← solveMVar recSolve (← mkAppOptM `Turing.MultiTapeTM.ComputableInPolyTime
+      let hMid ← solveMVar solver (← mkAppOptM `Turing.MultiTapeTM.ComputableInPolyTime
         #[dom, outTy, target.getAppArgs[2]!, encIn, midEnc])
       let prf ← mkAppM (ptRule "comp'") #[mkConst convRule, hMid]
       let ok ← if reducibleCheck then withReducible (isDefEq (← inferType prf) target)
@@ -1074,12 +1171,17 @@ def tryPolyTimeCoercions (goal : MVarId) (target dom outTy encIn encOut : Expr)
   if allowBitsToList && isListBool && encOut.isAppOfArity `Cslib.Encoding.encList 2 then
     if ← tryMeta do
         unless ← isDefEq encOut.getAppArgs[1]! (mkConst `Cslib.Encoding.encBool) do throwError ""
-        unless ← tryCoerce (ptRule "bitsToList") (mkConst `Cslib.Encoding.encBits) true do
+        unless ← tryCoerce (ptRule "bitsToList") (mkConst `Cslib.Encoding.encBits)
+            recNoConv true do
           throwError ""
     then return true
+  if allowListToBits && isListBool && encOut.isConstOf `Cslib.Encoding.encBits then
+    let encLB ← mkAppM `Cslib.Encoding.encList #[mkConst `Cslib.Encoding.encBool]
+    if ← tryCoerce (ptRule "listToBits") encLB recNoConv true then return true
   if allowUnaryToBinary && outTy.isConstOf ``Nat &&
       (← whnfR (← instantiateMVars encOut)).consumeMData.isConstOf `Cslib.Encoding.encNat then
-    if ← tryCoerce (ptRule "unary_to_binary") (mkConst `Turing.MultiTapeTM.encUnary) false then
+    if ← tryCoerce (ptRule "unary_to_binary") (mkConst `Turing.MultiTapeTM.encUnary)
+        recSolve false then
       return true
   return false
 
@@ -1089,15 +1191,24 @@ def tryPolyTimeCoercions (goal : MVarId) (target dom outTy encIn encOut : Expr)
 def tryPolyTimePrimHead (goal : MVarId) (outTy encOut body : Expr) (xFVar? : Option FVarId)
     (recSolve : MVarId → MetaM Unit) (tryRule : Name → MetaM Bool)
     (solveSgs : List MVarId → MetaM Unit)
-    (extraRules : Array (Name × Array Name) := #[]) : MetaM Bool := do
+    (extraRules : Array (Name × Array Name) := #[])
+    (tryRuleEager? : Option (Name → Array Name → MetaM Bool) := none)
+    (includeFlatMapToBits : Bool := true) : MetaM Bool := do
+  let runRule (r : Name) (eager : Array Name := #[]) : MetaM Bool :=
+    match tryRuleEager? with
+    | some f => f r eager
+    | none => tryRule r
   let tryComp1 (mkH : MetaM Expr) : MetaM Bool :=
     tryMeta do applyCertWithArg goal (← mkH) polyTimeSpec recSolve
   let tryCompConst (c : Name) : MetaM Bool :=
     tryMeta do
+      let preMVars ← collectGoalMVars goal
       let e ← mkConstWithFreshMVarLevels c
       let (mvs, _, _) ← forallMetaTelescope (← inferType e)
       applyCertWithArg goal (mkAppN e mvs) polyTimeSpec recSolve
       solveSgs (mvs.toList.map (·.mvarId!))
+      if ← hasFreshUnassignedMVars preMVars (mkMVar goal) then
+        throwError "cert proof has unassigned metavariables"
   if body.isAppOf `Turing.MultiTapeTM.Decoder.decode && body.getAppNumArgs ≥ 3 then
     let dec := body.getAppArgs[2]!
     if !(xFVar?.any (dec.containsFVar ·)) then
@@ -1112,7 +1223,7 @@ def tryPolyTimePrimHead (goal : MVarId) (outTy encOut body : Expr) (xFVar? : Opt
   if body.isAppOf ``List.zip then
     if ← tryCompConst (ptRule "zip") then return true
   if body.isAppOf ``List.length then
-    if ← tryRule (ptRule "length_bits_comp") then return true
+    if ← runRule (ptRule "length_bits_comp") then return true
     if ← tryCompConst (ptRule "length_list") then return true
   if body.isAppOf ``List.tail then
     let bits := encOut.isConstOf `Cslib.Encoding.encBits
@@ -1127,23 +1238,26 @@ def tryPolyTimePrimHead (goal : MVarId) (outTy encOut body : Expr) (xFVar? : Opt
       if ← tryComp1 (mkAppM (ptRule "bitsReplicate") #[bit]) then return true
   if body.isAppOf ``getElem? then
     for r in #[ptRule "bitsGetElem?", ptRule "getElem?"] do
-      if ← tryRule r then return true
+      if ← runRule r #[`hlist] then return true
   if body.isAppOf ``decide && body.getAppNumArgs ≥ 1 then
     let p := body.getAppArgs[0]!.consumeMData
-    for (h, rs) in #[
-        (``And, #[ptRule "decide_and"]),
-        (``Or, #[ptRule "decide_or"]),
-        (``Not, #[ptRule "decide_not"]),
-        (``Eq, #[ptRule "decide_eq'"]),
-        (``Ne, #[ptRule "decide_ne"]),
-        (``Membership.mem, #[ptRule "decide_mem"]),
-        (``LT.lt, #[ptRule "unary_lt'", ptRule "binary_lt'"]),
-        (``LE.le, #[ptRule "unary_le'", ptRule "binary_le'"])] do
+    for (h, rs, eager) in #[
+        (``And, #[ptRule "decide_and"], #[]),
+        (``Or, #[ptRule "decide_or"], #[]),
+        (``Not, #[ptRule "decide_not"], #[]),
+        (``Eq, #[ptRule "decide_eq'"], #[`hleft]),
+        (``Ne, #[ptRule "decide_ne"], #[]),
+        (``Membership.mem, #[ptRule "decide_mem"], #[]),
+        (``LT.lt, #[ptRule "unary_lt'", ptRule "binary_lt'"], #[]),
+        (``LE.le, #[ptRule "unary_le'", ptRule "binary_le'"], #[])] do
       if p.isAppOf h then
-        if ← rs.anyM tryRule then return true
-  for (head, rs) in polyTimeCompRuleTable outTy encOut ++ extraRules do
+        if ← rs.anyM (runRule · eager) then return true
+    if p.isAppOf ``Eq && tryRuleEager?.isSome then
+      if ← runRule (ptRule "decide_eq'") #[`hright] then return true
+  let extraTagged := extraRules.map fun (h, rs) => (h, rs, #[])
+  for (head, rs, eager) in polyTimeCompRuleTable outTy encOut includeFlatMapToBits ++ extraTagged do
     if body.isAppOf head then
-      if ← rs.anyM tryRule then return true
+      if ← rs.anyM (runRule · eager) then return true
   return false
 
 /-- Collect finite-typed non-`Prop` subterms covering all occurrences of `x`, preferring `Prod`
@@ -1160,8 +1274,9 @@ private partial def collectFiniteSubterms (x : FVarId) (inner : Array FVarId) (e
       return false
     if ← isProp ty then return false
     return (← synthInstance? (← mkAppM `Finite #[ty])).isSome
-  if isProdProjOf x e && (← isFin) then
-    return some (if acc.any (· == e) then acc else acc.push e)
+  if isProdProjOf x e then
+    if ← isFin then
+      return some (if acc.any (· == e) then acc else acc.push e)
   if !capturesInner && e == .fvar x then return none
   let descend : MetaM (Option (Array Expr)) := match e with
     | .app f a => do

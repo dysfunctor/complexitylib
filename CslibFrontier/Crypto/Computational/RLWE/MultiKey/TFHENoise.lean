@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.RLWE.MultiKey.TFHE
+public import CslibFrontier.Crypto.Computational.RLWE.MultiKey.TFHEKeyLaw
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.IID.Fintype
@@ -42,10 +43,12 @@ of `CslibFrontier.Crypto.Computational.RLWE.MultiKey.TFHE` (background:
 [BonehGennaroGoldfederJainKimRasmussenSahai2018]):
 
 1. **Evaluation key laws and decoding-error game** (`MKTFHEEvalKey`, `mkPKOfErr`, `mkUniEncOfErr`,
-   `mkTFHEEvalKeyLaw`, `mkPBSDecodeErrorGame`): constructs per-party public keys and uni-encryption
-   bootstrapping keys via `kskEncrypt` relative to uniform shared CRS vectors `(a, a')`, and defines
-   the decoding-failure experiment for `mkPBS` followed by 1-round `mkPartial 1` + `mkCombine` and
-   `ZMod.modulusSwitch p` on coefficient `0`.
+   `mkTFHEEvalKeyLaw`, re-exported from
+   `CslibFrontier.Crypto.Computational.RLWE.MultiKey.TFHEKeyLaw`; `mkPBSDecodeErrorGame`):
+   constructs per-party public keys and uni-encryption bootstrapping keys via `kskEncrypt`
+   relative to uniform shared CRS vectors `(a, a')`, and defines the decoding-failure experiment
+   for `mkPBS` followed by
+   1-round `mkPartial 1` + `mkCombine` and `ZMod.modulusSwitch p` on coefficient `0`.
 2. **Union bounds, sub-Gaussian tails, and half-modulus sharpness**
    (`succProbability_mkPBSDecodeErrorGame_le`,
    `succProbability_mkPBSDecodeErrorGame_le_of_subgaussian`,
@@ -54,8 +57,8 @@ of `CslibFrontier.Crypto.Computational.RLWE.MultiKey.TFHE` (background:
    RLWE secret `ℓ_∞`, input error, uni-encryption randomness, public-key and uni-encryption errors,
    and smudging noise); specializes independent sub-Gaussian key-error coefficients (background:
    [Vershynin2018], [Hoeffding1963]) to exponential `ℓ_∞` union bounds via
-   `PMF.toOuterMeasure_map_pi_le_of_subgaussian`; and proves exact `= 1` failure when `2 * d ∣ q`,
-   the input error is shifted by `q / 2`, and `outMsg ≠ -outMsg`.
+   `toOuterMeasure_ebErr_subgaussian_le` and `toOuterMeasure_bkErr_subgaussian_le`; and proves exact
+   `= 1` failure when `2 * d ∣ q`, the input error is shifted by `q / 2`, and `outMsg ≠ -outMsg`.
 3. **Coefficient-`0` partial-decryption smudging simulation** (`mkPBSPartialCoeff0Real`,
    `mkPBSPartialCoeff0Sim`, `mkPartialCoeff0_closeTo_singleHonest`,
    `mkPBSPartialCoeff0_closeTo_singleHonest`, `mkPBSCombineCoeff0Real`, `mkPBSCombineCoeff0Sim`,
@@ -99,14 +102,10 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.MultiKey.MKTFHEEvalKey`: shared CRS `(crsA, crsA')`, per-party public keys
-  `pk`, and per-party uni-encryption bootstrapping keys `bk`.
-* `Cslib.Crypto.RLWE.MultiKey.mkPKOfErr`, `Cslib.Crypto.RLWE.MultiKey.mkUniEncOfErr`: `kskEncrypt`
-  constructors for per-party public keys and `MKUniEnc` bootstrapping keys.
-* `Cslib.Crypto.RLWE.MultiKey.mkTFHEEvalKeyLaw`: joint sampling law of `MKTFHEEvalKey` over uniform
-  CRS vectors `(a, a')` and caller-supplied randomness and key-error laws.
 * `Cslib.Crypto.RLWE.MultiKey.mkPBSDecodeErrorGame`: decoding-failure experiment for `mkPBS` with
-  1-round smudged `mkPartial 1` + `mkCombine` and `ZMod.modulusSwitch p` on coefficient `0`.
+  1-round smudged `mkPartial 1` + `mkCombine` and `ZMod.modulusSwitch p` on coefficient `0`
+  (evaluation-key definitions `MKTFHEEvalKey`, `mkPKOfErr`, `mkUniEncOfErr`, and `mkTFHEEvalKeyLaw`
+  are re-exported from `CslibFrontier.Crypto.Computational.RLWE.MultiKey.TFHEKeyLaw`).
 * `Cslib.Crypto.RLWE.MultiKey.mkPBSPartialCoeff0Real`,
   `Cslib.Crypto.RLWE.MultiKey.mkPBSPartialCoeff0Sim`: real and simulated single-honest-party
   coefficient-`0` partial-decryption transcripts.
@@ -160,55 +159,7 @@ open MeasureTheory ProbabilityTheory
 open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Probability Cslib.Probability.PMF
 open scoped _root_.Matrix NNReal ENNReal
 
-/-! ### 1. Evaluation Key Laws and Decoding-Error Game -/
-
-/-- Multi-key TFHE evaluation key bundle: shared CRS vectors `(crsA, crsA')`, per-party public keys
-`pk`, and per-party uni-encryption bootstrapping keys `bk`. -/
-structure MKTFHEEvalKey (k d q ℓ n : ℕ) where
-  /-- Shared CRS vector `a` used for public keys and uni-encryption `dVec` components. -/
-  crsA : Fin ℓ → Negacyclic (ZMod q) d
-  /-- Shared CRS vector `a'` used for uni-encryption `fVec` components. -/
-  crsA' : Fin ℓ → Negacyclic (ZMod q) d
-  /-- Per-party public-key body vectors `pk j t = crsA t * s j + eb j t`. -/
-  pk : Fin k → Fin ℓ → Negacyclic (ZMod q) d
-  /-- Per-party uni-encryption bootstrapping keys encrypting each binary LWE secret bit. -/
-  bk : Fin k → Fin n → MKUniEnc d q ℓ
-
-/-- Per-party public-key body vector built via `kskEncrypt` under CRS `a`, secret `s_j`, and
-integer error vector `eb_j`. -/
-@[expose] def mkPKOfErr {d q ℓ : ℕ} (b : ℕ) (a : Fin ℓ → Negacyclic (ZMod q) d)
-    (s_j : Negacyclic (ZMod q) d) (eb_j : Fin ℓ → Negacyclic ℤ d) :
-    Fin ℓ → Negacyclic (ZMod q) d :=
-  fun t => ((kskEncrypt b s_j 0 a eb_j).entries t).body
-
-/-- Multi-key uni-encryption of `μ` under party secret `s_i` and auxiliary randomness `r`, built
-from `kskEncrypt` relative to CRS `(a, a')` and integer error vectors `(ed, ef)`. -/
-@[expose] def mkUniEncOfErr {d q ℓ : ℕ} (b : ℕ) (a a' : Fin ℓ → Negacyclic (ZMod q) d)
-    (s_i r μ : Negacyclic (ZMod q) d) (ed ef : Fin ℓ → Negacyclic ℤ d) : MKUniEnc d q ℓ where
-  dVec := fun t => ((kskEncrypt b r μ a ed).entries t).body
-  fVec := fun t => ((kskEncrypt b s_i r a' ef).entries t).body
-
-/-- Joint sampling distribution of `MKTFHEEvalKey` given per-party RLWE secrets `s` and binary LWE
-secrets `s_in`: draws uniform CRS vectors `(a, a')`, auxiliary randomness `r`, and integer key
-errors `(eb, ed, ef)`, then builds `pk` and `bk` via `mkPKOfErr` and `mkUniEncOfErr`. -/
-@[expose] noncomputable def mkTFHEEvalKeyLaw {k d q ℓ n : ℕ} [NeZero q] (b : ℕ)
-    (s : Fin k → Negacyclic ℤ d) (s_in : Fin k → Fin n → Bool)
-    (rLaw : PMF (Fin k → Fin n → Negacyclic ℤ d))
-    (ebLaw : PMF (Fin k → Fin ℓ → Negacyclic ℤ d))
-    (edLaw efLaw : PMF (Fin k → Fin n → Fin ℓ → Negacyclic ℤ d)) :
-    PMF (MKTFHEEvalKey k d q ℓ n) := do
-  let a ← PMF.uniformOfFintype (Fin ℓ → Negacyclic (ZMod q) d)
-  let a' ← PMF.uniformOfFintype (Fin ℓ → Negacyclic (ZMod q) d)
-  let r ← rLaw
-  let eb ← ebLaw
-  let ed ← edLaw
-  let ef ← efLaw
-  pure
-    { crsA := a
-      crsA' := a'
-      pk := fun j => mkPKOfErr b a (castPoly (s j)) (eb j)
-      bk := fun i j => mkUniEncOfErr b a a' (castPoly (s i)) (castPoly (r i j))
-        (if s_in i j then 1 else 0) (ed i j) (ef i j) }
+/-! ### 1. Decoding-Error Game -/
 
 /-- Decoding-error game for `k`-party multi-key TFHE programmable bootstrapping: samples binary LWE
 secrets `s_in`, integer RLWE secrets `s`, uniform `k`-party LWE masks `a_lwe`, input error `e_in`,
@@ -290,30 +241,22 @@ private theorem toOuterMeasure_mkTFHE_bind_le {k d q ℓ n : ℕ} [NeZero q]
         let e_sm ← smLaw
         cont s_in s a_lwe e_in ek e_sm).toOuterMeasure ev ≤
         (δ_sIn : ℝ≥0∞) + (δ_s + (δ_in + (δ_r + (δ_b + (δ_d + (δ_f + δ_sm)))))) := by
-    simp only [mkTFHEEvalKeyLaw, pmf_norm]
-    refine (PMF.toOuterMeasure_bind_le_add sInLaw _ badSIn ev _ fun s_in _ hs_in =>
-      (PMF.toOuterMeasure_bind_le_add sLaw _ _ ev _ fun s _ hs' =>
-        PMF.toOuterMeasure_bind_le _ _ _ fun a_lwe =>
-        (PMF.toOuterMeasure_bind_le_add inErrLaw _ badIn ev _ fun e_in _ he_in =>
-          PMF.toOuterMeasure_bind_le _ _ _ fun a =>
-          PMF.toOuterMeasure_bind_le _ _ _ fun a' =>
-          (PMF.toOuterMeasure_bind_le_add rLaw _ _ ev _ fun r _ hr' =>
-            (PMF.toOuterMeasure_bind_le_add ebLaw _ _ ev _ fun eb _ heb' =>
-              (PMF.toOuterMeasure_bind_le_add edLaw _ _ ev _ fun ed _ hed' =>
-                (PMF.toOuterMeasure_bind_le_add efLaw _ _ ev _ fun ef _ hef' =>
-                  (PMF.toOuterMeasure_bind_le_add smLaw _ _ ev 0 fun e_sm _ hsm' =>
-                    hgood s_in s a_lwe e_in _ e_sm hs_in (not_not.mp hs') he_in (not_not.mp hsm')
-                      ⟨eb, r, ed, ef, fun j => isKSK_kskEncrypt _ _ _ _ _, not_not.mp heb',
-                        fun i j => ⟨isKSK_kskEncrypt _ _ _ _ _, isKSK_kskEncrypt _ _ _ _ _⟩,
-                        not_not.mp hr', not_not.mp hed', not_not.mp hef'⟩).trans
-                    (by simpa only [add_zero] using hsm)).trans
-                  (add_le_add hef le_rfl)).trans
-                (add_le_add hed le_rfl)).trans
-              (add_le_add heb le_rfl)).trans
-            (add_le_add hr le_rfl)).trans
-          (add_le_add hin le_rfl)).trans
-        (add_le_add hs le_rfl)).trans
+    simp only [pmf_norm]
+    refine (PMF.toOuterMeasure_bind_le_add sInLaw _ badSIn ev _ fun s_in _ hs_in => ?_).trans
       (add_le_add hsIn le_rfl)
+    refine (PMF.toOuterMeasure_bind_le_add sLaw _ _ ev _ fun s _ hs' => ?_).trans
+      (add_le_add hs le_rfl)
+    refine PMF.toOuterMeasure_bind_le _ _ _ fun a_lwe => ?_
+    refine (PMF.toOuterMeasure_bind_le_add inErrLaw _ badIn ev _ fun e_in _ he_in => ?_).trans
+      (add_le_add hin le_rfl)
+    rw [← ENNReal.coe_toNNReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)]
+    refine (ENNReal.coe_le_coe.mpr <|
+      toOuterMeasure_mkTFHEEvalKey_bind_le b B_r B_b B_d B_f s s_in rLaw ebLaw edLaw efLaw
+        δ_r δ_b δ_d δ_f δ_sm ev _ hr heb hed hef fun ek hkeys => ?_).trans_eq
+      (congrArg (fun x : ℝ≥0 => (x : ℝ≥0∞)) (by ac_rfl))
+    exact (PMF.toOuterMeasure_bind_le_add smLaw _ _ ev 0 fun e_sm _ hsm' =>
+      hgood s_in s a_lwe e_in ek e_sm hs_in (not_not.mp hs') he_in (not_not.mp hsm')
+        hkeys).trans (by simpa only [add_zero] using hsm)
   refine (?_ : _ ≤ δ_sIn + (δ_s + (δ_in + (δ_r + (δ_b + (δ_d + (δ_f + δ_sm))))))).trans_eq
     (by ac_rfl)
   ennreal_to_nnreal using houter
@@ -411,18 +354,12 @@ theorem succProbability_mkPBSDecodeErrorGame_le_of_subgaussian {k d q ℓ n p : 
         Real.toNNReal ((k * n * ℓ * d : ℝ) *
           (2 * Real.exp (-((B_f + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ_f : ℝ) ^ 2)))) +
         δ_sm := by
-  refine succProbability_mkPBSDecodeErrorGame_le b W B_in B_s B_r B_b B_d B_f B_sm sInLaw sLaw
+  exact succProbability_mkPBSDecodeErrorGame_le b W B_in B_s B_r B_b B_d B_f B_sm sInLaw sLaw
     inErrLaw rLaw _ _ _ smLaw hq f hf m outMsg hfm htol hbudget δ_sIn δ_s δ_in δ_r _ _ _ δ_sm
-    hsIn hs hin hr ?_ ?_ ?_ hsm
-  · refine (PMF.toOuterMeasure_map_pi_le_of_subgaussian μ_b val σ_b B_b hsub_b _ _
-      fun ω hω hall => absurd (fun j t l => hall (j, t, l)) hω).trans_eq ?_
-    simp only [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul, mul_assoc]
-  · refine (PMF.toOuterMeasure_map_pi_le_of_subgaussian μ_d val σ_d B_d hsub_d _ _
-      fun ω hω hall => absurd (fun i j t l => hall (i, j, t, l)) hω).trans_eq ?_
-    simp only [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul, mul_assoc]
-  · refine (PMF.toOuterMeasure_map_pi_le_of_subgaussian μ_f val σ_f B_f hsub_f _ _
-      fun ω hω hall => absurd (fun i j t l => hall (i, j, t, l)) hω).trans_eq ?_
-    simp only [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul, mul_assoc]
+    hsIn hs hin hr
+    (toOuterMeasure_ebErr_subgaussian_le val μ_b σ_b B_b hsub_b)
+    (toOuterMeasure_bkErr_subgaussian_le val μ_d σ_d B_d hsub_d)
+    (toOuterMeasure_bkErr_subgaussian_le val μ_f σ_f B_f hsub_f) hsm
 
 /-- Exact `= 1` decoding failure under the half-modulus input shift: when `2 * d ∣ q`, the input
 error is the point mass at `q / 2`, `outMsg ≠ -outMsg`, `f` is a negacyclic LUT encoding `outMsg`

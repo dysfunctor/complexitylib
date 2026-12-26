@@ -22,21 +22,25 @@ Completes the variational duality of the Kullback–Leibler divergence built on
 1. **Exact excess-KL / tilted decomposition.** For probability measures `μ` and `ν` with
    `KL(μ ‖ ν) < ∞`, an exponentially tilted (**Gibbs**) measure `ν.tilted f` satisfies
    `KL(μ ‖ ν.tilted f) = KL(μ ‖ ν) - ∫ f ∂μ + log ∫ exp f ∂ν`.
-   At `μ = ν.tilted f` this gives exact equality in the change-of-measure inequality:
+   At `μ = ν.tilted f`, when `f ∈ L¹(ν.tilted f)`, this gives exact equality in the
+   change-of-measure inequality (`toReal_klDiv_tilted_self`):
    `∫ f ∂(ν.tilted f) - KL(ν.tilted f ‖ ν) = log ∫ exp f ∂ν`.
-2. **Donsker–Varadhan variational formula (both halves).**
+2. **Donsker-Varadhan variational formula (both halves).**
    - `log_integral_exp_eq_sSup`: `log ∫ exp f ∂ν = sup_μ (∫ f ∂μ - KL(μ ‖ ν))`, where the supremum
-     ranges over probability measures `μ` with `KL(μ ‖ ν) < ∞` and `f ∈ L¹(μ)`, attained uniquely
-     at `μ = ν.tilted f`.
+     ranges over probability measures `μ` with `KL(μ ‖ ν) < ∞` and `f ∈ L¹(μ)`, requiring only
+     `exp ∘ f ∈ L¹(ν)` (proved by restricting and normalizing `ν.tilted f` to `{x | |f' x| ≤ n}`
+     for a measurable representative `f'` of `f` and passing to the limit). Attainment at
+     `μ = ν.tilted f` requires `f ∈ L¹(ν.tilted f)` (`toReal_klDiv_tilted_self`).
    - `toReal_klDiv_eq_sSup`: for arbitrary probability measures `μ, ν` with `KL(μ ‖ ν) < ∞`,
      `KL(μ ‖ ν) = sup_f (∫ f ∂μ - log ∫ exp f ∂ν)`, where the supremum ranges over bounded
      measurable functions `f : α → ℝ`. The proof truncates the log-likelihood ratio `llr μ ν` to
      `[-n, n]` (setting `-n` on `{dμ/dν = 0}` where `log 0 = 0`), then passes to the limit using
      dominated convergence and `log (1 + e⁻ⁿ) ≤ e⁻ⁿ`.
 3. **Unique Gibbs posterior minimizer.** At inverse temperature `β > 0`, for any measurable loss
-   `g : α → ℝ` with `exp (-β * g) ∈ L¹(ν)`, the Gibbs posterior `ν.tilted (-β * g)` uniquely
-   minimizes the PAC-Bayes free-energy functional `μ ↦ ∫ g ∂μ + KL(μ ‖ ν) / β`, with excess value
-   `KL(μ ‖ ν.tilted (-β * g)) / β`.
+   `g : α → ℝ` with `exp (-β * g) ∈ L¹(ν)` and `g ∈ L¹(ν.tilted (-β * g))` (automatic when `g` is
+   bounded below), the Gibbs posterior `ν.tilted (-β * g)` uniquely minimizes the PAC-Bayes
+   free-energy functional `μ ↦ ∫ g ∂μ + KL(μ ‖ ν) / β` over probability measures `μ` with
+   `KL(μ ‖ ν) < ∞` and `g ∈ L¹(μ)`, with excess value `KL(μ ‖ ν.tilted (-β * g)) / β`.
 
 ## Main results
 
@@ -45,7 +49,7 @@ Completes the variational duality of the Kullback–Leibler divergence built on
 * `Cslib.Probability.klDiv_tilted_self_ne_top`,
   `Cslib.Probability.toReal_klDiv_tilted_self`: equality case of change of measure.
 * `Cslib.Probability.log_integral_exp_eq_sSup`: Fenchel dual of `KL(· ‖ ν)`.
-* `Cslib.Probability.toReal_klDiv_eq_sSup`: full Donsker–Varadhan variational formula.
+* `Cslib.Probability.toReal_klDiv_eq_sSup`: finite-KL Donsker-Varadhan variational formula.
 * `Cslib.Probability.freeEnergy_sub_eq_toReal_klDiv_tilted`,
   `Cslib.Probability.freeEnergy_tilted_le`,
   `Cslib.Probability.freeEnergy_eq_tilted_iff`: unique optimality of the Gibbs posterior.
@@ -125,17 +129,81 @@ theorem toReal_klDiv_tilted_self {ν : Measure α} [IsProbabilityMeasure ν] {f 
 
 /-- **Dual variational principle for the log-moment generating function** (`Fenchel` conjugate of
 `KL(· ‖ ν)`): `log ∫ exp f ∂ν = sup { ∫ f ∂μ - KL(μ ‖ ν) }`, where the supremum runs over
-probability measures `μ` with `KL(μ ‖ ν) < ∞` and `f ∈ L¹(μ)`, attained at `μ = ν.tilted f`. -/
+probability measures `μ` with `KL(μ ‖ ν) < ∞` and `f ∈ L¹(μ)`, requiring only `exp ∘ f ∈ L¹(ν)`.
+Attainment at `μ = ν.tilted f` additionally requires `f ∈ L¹(ν.tilted f)` (see
+`toReal_klDiv_tilted_self`). -/
 theorem log_integral_exp_eq_sSup {ν : Measure α} [IsProbabilityMeasure ν] {f : α → ℝ}
-    (hfν : Integrable (fun x => exp (f x)) ν) (hft : Integrable f (ν.tilted f)) :
+    (hfν : Integrable (fun x => exp (f x)) ν) :
     log (∫ x, exp (f x) ∂ν) =
       sSup { r : ℝ | ∃ μ : Measure α, IsProbabilityMeasure μ ∧ klDiv μ ν ≠ ⊤ ∧
         Integrable f μ ∧ r = ∫ x, f x ∂μ - (klDiv μ ν).toReal } := by
-  refine Eq.symm (IsGreatest.csSup_eq ⟨⟨ν.tilted f, isProbabilityMeasure_tilted hfν,
-    klDiv_tilted_self_ne_top hfν hft, hft, by linarith [toReal_klDiv_tilted_self hfν hft]⟩,
-    fun _ ⟨_, _, hkl, hfμ, hr⟩ => by
-      linarith [hr,
-        Cslib.Probability.integral_le_toReal_klDiv_add_log_integral_exp hkl hfμ hfν]⟩)
+  set S : Set ℝ := { r : ℝ | ∃ μ : Measure α, IsProbabilityMeasure μ ∧ klDiv μ ν ≠ ⊤ ∧
+    Integrable f μ ∧ r = ∫ x, f x ∂μ - (klDiv μ ν).toReal }
+  have hle : ∀ r ∈ S, r ≤ log (∫ x, exp (f x) ∂ν) := by
+    rintro _ ⟨_, _, hkl, hfμ, rfl⟩
+    linarith [Cslib.Probability.integral_le_toReal_klDiv_add_log_integral_exp hkl hfμ hfν]
+  have hfm : AEMeasurable f ν := aemeasurable_of_aemeasurable_exp hfν.1.aemeasurable
+  let f' := hfm.mk f
+  have hf'm : Measurable f' := hfm.measurable_mk
+  have hexp_ae := hfm.ae_eq_mk.mono fun _ hx => congrArg exp hx
+  have hf'exp : Integrable (fun x => exp (f' x)) ν := hfν.congr hexp_ae
+  let A (n : ℕ) : Set α := {x | |f' x| ≤ (n : ℝ)}
+  have hAm (n : ℕ) : MeasurableSet (A n) :=
+    measurableSet_le (continuous_abs.measurable.comp hf'm) measurable_const
+  let Z (n : ℕ) : ℝ := ∫ x in A n, exp (f' x) ∂ν
+  have hZ_lim : Tendsto Z atTop (𝓝 (∫ x, exp (f x) ∂ν)) := by
+    rw [integral_congr_ae hexp_ae,
+      show Z = fun n => ∫ x, (A n).indicator (fun x => exp (f' x)) x ∂ν from
+        funext fun n => (integral_indicator (hAm n)).symm]
+    refine tendsto_integral_of_dominated_convergence (fun x => exp (f' x))
+      (fun n => hf'm.exp.aestronglyMeasurable.indicator (hAm n)) hf'exp
+      (fun n => ae_of_all _ fun x => ?_) (ae_of_all _ fun x =>
+        tendsto_atTop_of_eventually_const (i₀ := Nat.ceil |f' x|) fun n hn =>
+          Set.indicator_of_mem ((Nat.le_ceil _).trans (Nat.cast_le.mpr hn)) _)
+    by_cases hx : x ∈ A n
+    · simp only [Set.indicator_of_mem hx, Real.norm_of_nonneg (exp_pos _).le, le_rfl]
+    · simp only [Set.indicator_of_notMem hx, norm_zero, (exp_pos _).le]
+  have hmem : ∀ᶠ n in atTop, log (Z n) ∈ S := by
+    filter_upwards [hZ_lim.eventually (eventually_gt_nhds (integral_exp_pos hfν))] with n hZn
+    let g : α → ℝ≥0∞ :=
+      fun x => ENNReal.ofReal ((A n).indicator (fun x => (Z n)⁻¹ * exp (f' x)) x)
+    have hgm : Measurable g :=
+      ((measurable_const.mul hf'm.exp).indicator (hAm n)).ennreal_ofReal
+    let μ : Measure α := ν.withDensity g
+    have hμ_prob : IsProbabilityMeasure μ := ⟨by
+      rw [withDensity_apply _ MeasurableSet.univ, setLIntegral_univ,
+        ← ofReal_integral_eq_lintegral_ofReal ((hf'exp.const_mul (Z n)⁻¹).indicator (hAm n))
+          (ae_of_all _ fun x => Set.indicator_nonneg (fun _ _ => by positivity) x),
+        integral_indicator (hAm n), integral_const_mul, inv_mul_cancel₀ hZn.ne',
+        ENNReal.ofReal_one]⟩
+    have hac : μ ≪ ν := withDensity_absolutelyContinuous ν g
+    have hμ_A : ∀ᵐ x ∂μ, x ∈ A n := by
+      rw [ae_iff]
+      change ν.withDensity g (A n)ᶜ = 0
+      rw [withDensity_apply _ (hAm n).compl,
+        setLIntegral_congr_fun (g := fun _ => 0) (hAm n).compl fun x hx => by
+          simp only [g, Set.indicator_of_notMem hx, ENNReal.ofReal_zero],
+        lintegral_zero]
+    have hf'_int : Integrable f' μ := Integrable.of_bound hf'm.aestronglyMeasurable (n : ℝ) <|
+      hμ_A.mono fun x hx => (Real.norm_eq_abs _).trans_le hx
+    have hllr_ae : llr μ ν =ᵐ[μ] fun x => f' x - log (Z n) := by
+      filter_upwards [hac.ae_eq (Measure.rnDeriv_withDensity ν hgm), hμ_A] with x hrn hx
+      rw [llr, hrn]
+      simp only [g, Set.indicator_of_mem hx]
+      rw [ENNReal.toReal_ofReal (by positivity), log_mul (inv_ne_zero hZn.ne') (exp_pos _).ne',
+        log_inv, log_exp]
+      ring
+    refine ⟨μ, hμ_prob, klDiv_ne_top hac
+      ((hf'_int.sub (integrable_const (log (Z n)))).congr hllr_ae.symm),
+      hf'_int.congr (hac.ae_eq hfm.ae_eq_mk).symm, ?_⟩
+    rw [toReal_klDiv_of_measure_eq hac (by simp only [measure_univ]), integral_congr_ae hllr_ae,
+      integral_sub hf'_int (integrable_const _), integral_const, probReal_univ, smul_eq_mul,
+      one_mul, integral_congr_ae (hac.ae_eq hfm.ae_eq_mk)]
+    ring
+  obtain ⟨n₀, hn₀⟩ := hmem.exists
+  refine le_antisymm ?_ (csSup_le ⟨log (Z n₀), hn₀⟩ hle)
+  exact le_of_tendsto ((Real.continuousAt_log (integral_exp_pos hfν).ne').tendsto.comp hZ_lim) <|
+    hmem.mono fun _ hn => le_csSup ⟨log (∫ x, exp (f x) ∂ν), hle⟩ hn
 
 /-- **Donsker–Varadhan variational formula for `KL(μ ‖ ν)`** [DonskerVaradhan1983] (locator
 unverified): for arbitrary probability measures `μ, ν` with `KL(μ ‖ ν) < ∞`,
@@ -232,8 +300,9 @@ theorem freeEnergy_sub_eq_toReal_klDiv_tilted {μ ν : Measure α} [IsProbabilit
   field_simp; ring
 
 /-- The Gibbs posterior `ν.tilted (fun x => -β * g x)` minimizes the KL-regularized loss
-`μ ↦ ∫ g ∂μ + KL(μ ‖ ν) / β` over all probability measures with `KL(μ ‖ ν) < ∞` and
-`g ∈ L¹(μ)` [Catoni2007] [Alquier2024] (locators unverified). -/
+`μ ↦ ∫ g ∂μ + KL(μ ‖ ν) / β` over all probability measures `μ` with `KL(μ ‖ ν) < ∞` and
+`g ∈ L¹(μ)`, assuming `g ∈ L¹(ν.tilted (fun x => -β * g x))` (automatic when `g` is bounded below)
+[Catoni2007] [Alquier2024] (locators unverified). -/
 theorem freeEnergy_tilted_le {μ ν : Measure α} [IsProbabilityMeasure μ] [IsProbabilityMeasure ν]
     (hkl : klDiv μ ν ≠ ⊤) {β : ℝ} (hβ : 0 < β) {g : α → ℝ} (hgμ : Integrable g μ)
     (hexp : Integrable (fun x => exp (-β * g x)) ν)

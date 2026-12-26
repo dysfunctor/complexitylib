@@ -744,6 +744,7 @@ theorem IdealWF.of_updParty (h : IdealWF c C s sF) {i : Fin n} {p' : AuthGMWPart
     (hos : i ∉ C → p'.openStarted = (s.st.party i).openStarted) :
     IdealWF c C s' sF where
   capF := h.capF
+  canAbortEq := h.canAbortEq
   cmdInBounds := h.cmdInBounds
   cmdInputVal := h.cmdInputVal
   cmdNoneInputNone := h.cmdNoneInputNone
@@ -1597,7 +1598,7 @@ private example :
     let C : Finset (Fin 2) := {1}
     let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
     let s := initState 2 0 1 C
-    let sF : AuthGMWState 2 := { cap := 1 }
+    let sF : AuthGMWState 2 := { cap := 1, canAbort := decide C.Nonempty }
     let ω : Coins 2 0 1 := fun _ => false
     let e : Fin (pairCount 2) := ⟨0, by decide⟩
     let hs := s.hm e
@@ -1682,7 +1683,7 @@ private example (w : ℕ) :
     let C : Finset (Fin 2) := {1}
     let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
     let s := initState 2 0 1 C
-    let sF : AuthGMWState 2 := { cap := 1 }
+    let sF : AuthGMWState 2 := { cap := 1, canAbort := decide C.Nonempty }
     let ω : Coins 2 0 1 := fun _ => false
     let hs := s.hm ⟨0, by decide⟩
     hmStep 0 (.commit 0 true) hs = hs.setBankBit 0 0 true ∧

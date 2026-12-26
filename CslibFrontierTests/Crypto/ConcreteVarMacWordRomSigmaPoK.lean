@@ -485,10 +485,12 @@ private theorem test_gmw_succWithin_and_cheat_sharpness :
       id (fun _ => unsatFormula) (fun _ => unsatFormula_not_mem_ThreeSAT),
     GMW.not_gmwVerifier_succWithin (Within := fun n (_ : Unit) P => P = cheat n)
       id (fun _ => unsatFormula) (n := 0) (r := ())
-      (by simp [gen, len]) unsatFormula_width rfl (NNReal.coe_lt_coe.mp (by norm_num)),
+      (by simp [gen, len]) (by simp [len]) unsatFormula_width rfl
+      (NNReal.coe_lt_coe.mp (by norm_num)),
     GMW.not_gmwSeqVerifier_succWithin (Within := fun n (_ : Unit) P => P = cheat n)
       (k := fun _ => 2) id (fun _ => unsatFormula) (n := 0) (r := ())
-      (by simp [gen, len]) unsatFormula_width rfl (NNReal.coe_lt_coe.mp (by norm_num))⟩
+      (by simp [gen, len]) (by simp [len]) unsatFormula_width rfl
+      (NNReal.coe_lt_coe.mp (by norm_num))⟩
 
 private def satFormula : CNF ℕ := [[(0, true), (1, false)]]
 

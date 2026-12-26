@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
 import CslibFrontier.Foundations.Data.Fintype.UpdateInduction
-import Mathlib.Data.Finset.Fold
 
 /-!
 # Strategyproof facility location on closed real intervals
@@ -76,13 +75,10 @@ private lemma finMax_lt {ι : Type*} {a c : ℝ} {S : Finset ι} {g : ι → ℝ
     (ha : a < c) (hg : ∀ i ∈ S, g i < c) : finMax a S g < c :=
   (Finset.fold_max_lt c).mpr ⟨ha, hg⟩
 
-private lemma finMax_mono_fun {ι : Type*} (a : ℝ) (S : Finset ι) {g₁ g₂ : ι → ℝ}
-    (hg : ∀ i ∈ S, g₁ i ≤ g₂ i) : finMax a S g₁ ≤ finMax a S g₂ :=
-  finMax_le (le_finMax a S g₂) fun i hi => (hg i hi).trans (mem_le_finMax a g₂ hi)
-
-private lemma finMax_eq_of_eqOn {ι : Type*} (a : ℝ) (S : Finset ι) {g₁ g₂ : ι → ℝ}
-    (hg : ∀ i ∈ S, g₁ i = g₂ i) : finMax a S g₁ = finMax a S g₂ :=
-  Finset.fold_congr hg
+private lemma mid_le_of_abs_le {a b z : ℝ} (hba : b < a) (h : |a - z| ≤ |b - z|) :
+    a + b ≤ 2 * z := by
+  rcases abs_cases (a - z) with ⟨_, _⟩ | ⟨_, _⟩ <;>
+    rcases abs_cases (b - z) with ⟨_, _⟩ | ⟨_, _⟩ <;> linarith
 
 private lemma finMin_le {ι : Type*} (b : ℝ) {T : Finset (Finset ι)} (g : Finset ι → ℝ)
     {S : Finset ι} (hS : S ∈ T) : finMin b T g ≤ g S :=
@@ -104,10 +100,6 @@ private lemma exists_finMin_eq {ι : Type*} {b : ℝ} {T : Finset (Finset ι)} {
   refine ⟨S₀, hS₀_mem, le_antisymm ?_ (finMin_le b g hS₀_mem)⟩
   obtain ⟨S₁, hS₁_mem, hS₁_le⟩ := hbd
   exact le_finMin ((hS₀_le S₁ hS₁_mem).trans hS₁_le) fun S hS => hS₀_le S hS
-
-private lemma finMin_eq_of_eqOn {ι : Type*} (b : ℝ) {T : Finset (Finset ι)}
-    {g₁ g₂ : Finset ι → ℝ} (hg : ∀ S ∈ T, g₁ S = g₂ S) : finMin b T g₁ = finMin b T g₂ :=
-  Finset.fold_congr hg
 
 private lemma finMin_union {ι : Type*} [DecidableEq ι] (b : ℝ) (T₁ T₂ : Finset (Finset ι))
     (g : Finset ι → ℝ) :
@@ -177,21 +169,22 @@ private lemma exists_eval_witness (x : ι → Set.Icc a b) :
     (g := fun S => max (E.alpha S) (finMax a S fun i => (x i : ℝ))) Finset.univ_nonempty
     ⟨∅, Finset.mem_univ _, by
       have ha : a ≤ b := (E.mem_Icc ∅).1.trans (E.mem_Icc ∅).2
-      rw [E.boundary_empty]; simp [finMax, ha]⟩
+      rw [E.boundary_empty]
+      simp [finMax, ha]⟩
   exact ⟨S, hS⟩
 
 theorem eval_const [Nonempty ι] (y : Set.Icc a b) : E.eval (fun _ => y) = y := by
   ext
   refine le_antisymm ?_ ?_
   · have hle := E.eval_le_branch (fun _ => y) Finset.univ
-    have hmax : (finMax a Finset.univ fun _ : ι => (y : ℝ)) = y := by
-      obtain ⟨i₀⟩ := ‹Nonempty ι›
-      exact le_antisymm (finMax_le y.property.1 fun _ _ => le_rfl)
+    have hmax : (finMax a Finset.univ fun _ : ι => (y : ℝ)) = y :=
+      ‹Nonempty ι›.elim fun i₀ => le_antisymm (finMax_le y.property.1 fun _ _ => le_rfl)
         (mem_le_finMax a (fun _ => (y : ℝ)) (Finset.mem_univ i₀))
     rwa [E.boundary_univ, hmax, max_eq_right y.property.1] at hle
   · refine le_finMin y.property.2 fun S _ => ?_
     rcases eq_or_ne S ∅ with rfl | hS
-    · rw [E.boundary_empty]; exact le_max_of_le_left y.property.2
+    · rw [E.boundary_empty]
+      exact le_max_of_le_left y.property.2
     · obtain ⟨i₀, hi₀⟩ := Finset.ne_empty_iff_nonempty.mp hS
       exact le_max_of_le_right (mem_le_finMax a (fun _ => (y : ℝ)) hi₀)
 
@@ -202,8 +195,8 @@ theorem eval_mono {x z : ι → Set.Icc a b} (hxz : ∀ i, (x i : ℝ) ≤ (z i 
     (E.eval x : ℝ) ≤ E.eval z := by
   obtain ⟨S₀, hS₀⟩ := E.exists_eval_witness z
   exact (E.eval_le_branch x S₀).trans <|
-    (max_le (le_max_left _ _) (le_max_of_le_right (finMax_mono_fun a S₀ fun i _ => hxz i))).trans_eq
-      hS₀
+    (max_le (le_max_left _ _) (le_max_of_le_right (finMax_le (le_finMax a S₀ _) fun i hi =>
+      (hxz i).trans (mem_le_finMax a (fun j => (z j : ℝ)) hi)))).trans_eq hS₀
 
 theorem lt_eval_iff (x : ι → Set.Icc a b) (y : Set.Icc a b) :
     (y : ℝ) < E.eval x ↔ (y : ℝ) < E.alpha (Finset.univ.filter fun i => (x i : ℝ) ≤ y) := by
@@ -250,15 +243,19 @@ theorem eval_isGroupStrategyProof [DecidableEq ι] [MeasurableSpace (Set.Icc a b
   have hdist_le : ∀ i ∈ A, |y' - (x i : ℝ)| ≤ |y - (x i : ℝ)| := fun i hi => by
     simpa [Subtype.dist_eq, Real.dist_eq, abs_sub_comm, y, y'] using hle i hi
   rcases lt_or_gt_of_ne hne with hy_lt | hy'_lt
-  · have hA_gt (i : ι) (hi : i ∈ A) : y < (x i : ℝ) := by nlinarith [sq_le_sq.mpr (hdist_le i hi)]
+  · have hA_gt (i : ι) (hi : i ∈ A) : y < (x i : ℝ) := by
+      linarith [mid_le_of_abs_le hy_lt (hdist_le i hi)]
     obtain ⟨S₀, hS₀⟩ := E.exists_eval_witness x
     have hdisj : ∀ j ∈ S₀, j ∉ A := fun j hjS hjA => (hA_gt j hjA).not_ge <|
       (le_max_of_le_right (mem_le_finMax a (fun k => (x k : ℝ)) hjS)).trans_eq hS₀
     have hfin_eq : (finMax a S₀ fun j => ((A.piecewise z x j : Set.Icc a b) : ℝ)) =
         finMax a S₀ fun j => (x j : ℝ) :=
-      finMax_eq_of_eqOn a S₀ fun j hj => by simp [Finset.piecewise_eq_of_notMem _ _ _ (hdisj j hj)]
+      Finset.fold_congr fun j hj => by simp [Finset.piecewise_eq_of_notMem _ _ _ (hdisj j hj)]
     exact hy_lt.not_ge ((E.eval_le_branch (A.piecewise z x) S₀).trans_eq (by rw [hfin_eq, hS₀]))
-  · have hA_lt (i : ι) (hi : i ∈ A) : (x i : ℝ) < y := by nlinarith [sq_le_sq.mpr (hdist_le i hi)]
+  · have hA_lt (i : ι) (hi : i ∈ A) : (x i : ℝ) < y := by
+      have := mid_le_of_abs_le (a := -y') (b := -y) (z := -(x i : ℝ)) (by linarith)
+        (by simpa only [neg_sub_neg, abs_sub_comm] using hdist_le i hi)
+      linarith
     obtain ⟨S₁, hS₁⟩ := E.exists_eval_witness (A.piecewise z x)
     have hα : E.alpha (S₁ ∪ A) < y := (E.antitone Finset.subset_union_left).trans_lt <|
       ((le_max_left _ _).trans_eq hS₁).trans_lt hy'_lt
@@ -288,11 +285,12 @@ private lemma evalVal_update_eq [DecidableEq ι] (x : ι → Set.Icc a b) (i₀ 
   let T₀ := Finset.univ.filter fun S : Finset ι => i₀ ∉ S
   let T₁ := Finset.univ.filter fun S : Finset ι => i₀ ∈ S
   have huniv : (Finset.univ : Finset (Finset ι)) = T₀ ∪ T₁ := by
-    ext S; simp only [T₀, T₁, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]; tauto
-  have hxz : ∀ (z : Set.Icc a b) (S : Finset ι),
+    ext S
+    simp only [T₀, T₁, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
+    tauto
+  have hxz (z : Set.Icc a b) (S : Finset ι) :
       max (E.alpha S) (finMax a S fun j => ((Function.update x i₀ z j : Set.Icc a b) : ℝ)) =
         if i₀ ∈ S then max (g S) (z : ℝ) else g S := by
-    intro z S
     split_ifs with hi
     · have hfin : (finMax a S fun j => ((Function.update x i₀ z j : Set.Icc a b) : ℝ)) =
           max (z : ℝ) (finMax a (S.erase i₀) fun j => (x j : ℝ)) := by
@@ -301,31 +299,26 @@ private lemma evalVal_update_eq [DecidableEq ι] (x : ι → Set.Icc a b) (i₀ 
         rw [Finset.fold_insert (Finset.notMem_erase _ _), Function.update_self]
         exact congrArg _ (Finset.fold_congr fun j hj => by
           rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)])
-      rw [hfin]; dsimp only [g]; rw [max_left_comm, max_comm]
-    · dsimp only [g]; rw [Finset.erase_eq_of_notMem hi]; congr 1
-      exact finMax_eq_of_eqOn a S fun j hj => by simp [show j ≠ i₀ from fun h => hi (h ▸ hj)]
-  have hmin_eq : ∀ z : Set.Icc a b,
+      rw [hfin, max_left_comm, max_comm]
+    · dsimp only [g]
+      rw [Finset.erase_eq_of_notMem hi]
+      exact congrArg (max (E.alpha S)) (Finset.fold_congr fun j hj => by
+        simp [show j ≠ i₀ from fun h => hi (h ▸ hj)])
+  have hmin_eq (z : Set.Icc a b) :
       E.evalVal (Function.update x i₀ z) = min (finMin b T₀ g) (max (finMin b T₁ g) (z : ℝ)) := by
-    intro z
     dsimp only [evalVal]
     rw [huniv, finMin_union]
-    have hT0 : finMin b T₀ (fun S => max (E.alpha S)
-        (finMax a S fun j => ((Function.update x i₀ z j : Set.Icc a b) : ℝ))) = finMin b T₀ g :=
-      finMin_eq_of_eqOn b fun S hS => by
-        rw [hxz z S, ite_eq_right (Finset.mem_filter.mp hS).2]
-    have hT1 : finMin b T₁ (fun S => max (E.alpha S)
-        (finMax a S fun j => ((Function.update x i₀ z j : Set.Icc a b) : ℝ))) =
-        max (finMin b T₁ g) (z : ℝ) := by
-      rw [← finMin_max_right b T₁ g z.property.2]
-      exact finMin_eq_of_eqOn b fun S hS => by
-        rw [hxz z S, ite_eq_left (Finset.mem_filter.mp hS).2]
-    rw [hT0, hT1]
-  have hb_eq : E.evalVal (Function.update x i₀ ⟨b, hab, le_rfl⟩) = finMin b T₀ g := by
-    rw [hmin_eq, max_eq_right (finMin_le_base b T₁ g), min_eq_left (finMin_le_base b T₀ g)]
-  have ha_eq : E.evalVal (Function.update x i₀ ⟨a, le_rfl, hab⟩) =
-      min (finMin b T₀ g) (finMin b T₁ g) := by
-    rw [hmin_eq, max_eq_left (le_finMin hab fun S _ => le_max_of_le_left (E.mem_Icc S).1)]
-  rw [hmin_eq t, hb_eq, ha_eq]
+    have hT0 : (finMin b T₀ fun S => max (E.alpha S)
+        (finMax a S fun i => ((Function.update x i₀ z i : Set.Icc a b) : ℝ))) = finMin b T₀ g :=
+      Finset.fold_congr fun S hS => by rw [hxz z S, ite_eq_right (Finset.mem_filter.mp hS).2]
+    have hT1 : (finMin b T₁ fun S => max (E.alpha S)
+        (finMax a S fun i => ((Function.update x i₀ z i : Set.Icc a b) : ℝ))) =
+        finMin b T₁ fun S => max (g S) (z : ℝ) :=
+      Finset.fold_congr fun S hS => by rw [hxz z S, ite_eq_left (Finset.mem_filter.mp hS).2]
+    rw [hT0, hT1, ← finMin_max_right b T₁ g z.property.2]
+  rw [hmin_eq t, hmin_eq ⟨b, hab, le_rfl⟩, hmin_eq ⟨a, le_rfl, hab⟩,
+    max_eq_right (finMin_le_base b T₁ g), min_eq_left (finMin_le_base b T₀ g),
+    max_eq_left (le_finMin hab fun S _ => le_max_of_le_left (E.mem_Icc S).1)]
   rcases le_total (finMin b T₀ g) (finMin b T₁ g) with h01 | h10
   · rw [min_eq_left h01, min_eq_left (h01.trans (le_max_left _ _)), min_eq_left (le_max_left _ _)]
   · rw [min_eq_right h10]
@@ -343,17 +336,19 @@ private lemma coord_mono_of_sp [DecidableEq ι] {f : (ι → Set.Icc a b) → Se
     (hf_sp : ∀ x i z, dist (f x) (x i) ≤ dist (f (Function.update x i z)) (x i))
     (x : ι → Set.Icc a b) (i : ι) {z₁ z₂ : Set.Icc a b} (hz : (z₁ : ℝ) ≤ (z₂ : ℝ)) :
     (f (Function.update x i z₁) : ℝ) ≤ (f (Function.update x i z₂) : ℝ) := by
-  rcases hz.eq_or_lt with hzeq | hzlt
-  · rw [Subtype.ext hzeq]
-  have h1 : ((f (Function.update x i z₁) : ℝ) - z₁) ^ 2 ≤
-      ((f (Function.update x i z₂) : ℝ) - z₁) ^ 2 :=
-    sq_le_sq.mpr <| by
-      simpa [Subtype.dist_eq, Real.dist_eq] using hf_sp (Function.update x i z₁) i z₂
-  have h2 : ((f (Function.update x i z₂) : ℝ) - z₂) ^ 2 ≤
-      ((f (Function.update x i z₁) : ℝ) - z₂) ^ 2 :=
-    sq_le_sq.mpr <| by
-      simpa [Subtype.dist_eq, Real.dist_eq] using hf_sp (Function.update x i z₂) i z₁
-  nlinarith
+  rcases hz.eq_or_lt with heq | hlt_z
+  · rw [Subtype.ext heq]
+  by_contra hlt
+  push Not at hlt
+  have h1 : |(f (Function.update x i z₁) : ℝ) - z₁| ≤ |(f (Function.update x i z₂) : ℝ) - z₁| := by
+    simpa [Subtype.dist_eq, Real.dist_eq] using hf_sp (Function.update x i z₁) i z₂
+  have h2 : |(f (Function.update x i z₂) : ℝ) - z₂| ≤ |(f (Function.update x i z₁) : ℝ) - z₂| := by
+    simpa [Subtype.dist_eq, Real.dist_eq] using hf_sp (Function.update x i z₂) i z₁
+  have hm1 := mid_le_of_abs_le hlt h1
+  have hm2 := mid_le_of_abs_le (a := -(f (Function.update x i z₂) : ℝ))
+    (b := -(f (Function.update x i z₁) : ℝ)) (z := -(z₂ : ℝ)) (by linarith)
+    (by simpa only [neg_sub_neg, abs_sub_comm] using h2)
+  linarith
 
 omit [Nonempty ι] in
 private lemma profile_mono_of_sp [DecidableEq ι] {f : (ι → Set.Icc a b) → Set.Icc a b}
@@ -380,220 +375,70 @@ omit [Nonempty ι] in
 private lemma no_jump_at_midpoint [DecidableEq ι] {f : (ι → Set.Icc a b) → Set.Icc a b}
     (hf_sp : ∀ x i z, dist (f x) (x i) ≤ dist (f (Function.update x i z)) (x i))
     (hf_unan : ∀ c : Set.Icc a b, f (fun _ => c) = c)
-    (x : ι → Set.Icc a b) (i₀ : ι) {c η w t : ℝ} (hη : 0 < η)
-    (hw_mem : w ∈ Set.Icc a b) (ht_mem : t ∈ Set.Icc a b)
-    (hm1_mem : c - η ∈ Set.Icc a b) (hm2_mem : c + η ∈ Set.Icc a b)
-    (hw_lo : c - η / 2 < w) (_hw_c : w ≤ c) (_hc_t : c ≤ t) (ht_hi : t < c + η / 2)
-    (hfw_lo : c - 9 * η < (f (Function.update x i₀ ⟨w, hw_mem⟩) : ℝ))
-    (hfw_hi : (f (Function.update x i₀ ⟨w, hw_mem⟩) : ℝ) ≤ c - 7 * η)
-    (hft_lo : c + 8 * η ≤ (f (Function.update x i₀ ⟨t, ht_mem⟩) : ℝ)) :
+    (x : ι → Set.Icc a b) (i₀ : ι) {c η : ℝ} (hη : 0 < η)
+    {wPt tPt m₁ m₂ : Set.Icc a b}
+    (hm1 : (m₁ : ℝ) = c - η) (hm2 : (m₂ : ℝ) = c + η)
+    (hw_lo : c - η / 2 < (wPt : ℝ)) (ht_hi : (tPt : ℝ) < c + η / 2)
+    (hfw_lo : c - 9 * η < (f (Function.update x i₀ wPt) : ℝ))
+    (hfw_hi : (f (Function.update x i₀ wPt) : ℝ) ≤ c - 7 * η)
+    (hft_lo : c + 8 * η ≤ (f (Function.update x i₀ tPt) : ℝ)) :
     False := by
   classical
-  let _ := Fintype.ofFinite ι
-  let wPt : Set.Icc a b := ⟨w, hw_mem⟩
-  let tPt : Set.Icc a b := ⟨t, ht_mem⟩
-  let m₁ : Set.Icc a b := ⟨c - η, hm1_mem⟩
-  let m₂ : Set.Icc a b := ⟨c + η, hm2_mem⟩
   let y : ι → Set.Icc a b := fun k => if k ≠ i₀ ∧ (x k : ℝ) < c - η then m₁ else x k
-  have hphase1 : c - 9 * η < (f (Function.update y i₀ wPt) : ℝ) ∧
-      (f (Function.update y i₀ wPt) : ℝ) ≤ c - 7 * η ∧
-      c + 8 * η ≤ (f (Function.update y i₀ tPt) : ℝ) := by
-    refine update_induction (y := y) (P := fun z =>
+  have hphase1 := update_induction (y := y) (P := fun z =>
       c - 9 * η < (f (Function.update z i₀ wPt) : ℝ) ∧
       (f (Function.update z i₀ wPt) : ℝ) ≤ c - 7 * η ∧
-      c + 8 * η ≤ (f (Function.update z i₀ tPt) : ℝ)) ⟨hfw_lo, hfw_hi, hft_lo⟩ ?_
-    intro z _ ⟨ih_lo, ih_hi, ih_t⟩ j hzj hne
-    have hj : j ≠ i₀ ∧ (x j : ℝ) < c - η :=
-      by_contra fun h => hne (by simp only [y, ite_eq_right h, hzj])
-    simp only [ite_eq_left hj, y]
-    rw [Function.update_comm hj.1 m₁ wPt z, Function.update_comm hj.1 m₁ tPt z]
-    set zw := Function.update z i₀ wPt
-    set zt := Function.update z i₀ tPt
-    have hzw_j : zw j = x j := by simp [zw, hj.1, hzj]
-    have hmono : ∀ v : ι → Set.Icc a b, v j = x j → (f v : ℝ) ≤ f (Function.update v j m₁) :=
-      fun v hv => by
-        have h := coord_mono_of_sp hf_sp v j (z₁ := x j) (z₂ := m₁) hj.2.le
-        rwa [← hv, Function.update_eq_self] at h
-    have ht_new : c + 8 * η ≤ (f (Function.update zt j m₁) : ℝ) :=
-      ih_t.trans (hmono zt (by simp [zt, hj.1, hzj]))
-    have hw_new_lo : c - 9 * η < (f (Function.update zw j m₁) : ℝ) :=
-      ih_lo.trans_le (hmono zw hzw_j)
-    have hj_sp : |(f (Function.update zw j m₁) : ℝ) - (c - η)| < 8 * η := by
-      have h1 := hf_sp (Function.update zw j m₁) j (x j)
-      rw [Function.update_idem, ← hzw_j, Function.update_eq_self] at h1
-      have h1' : |(f (Function.update zw j m₁) : ℝ) - (m₁ : ℝ)| ≤ |(f zw : ℝ) - (m₁ : ℝ)| := by
-        simpa [Subtype.dist_eq, Real.dist_eq] using h1
-      dsimp only [m₁] at h1'
-      exact h1'.trans_lt (by rw [abs_of_nonpos (by linarith)]; linarith)
-    have hw_new_cap : (f (Function.update zw j m₁) : ℝ) < c + 7 * η := by
-      linarith [(abs_lt.mp hj_sp).2]
-    have hi0_sp : |(f (Function.update zt j m₁) : ℝ) - t| ≤
-        |(f (Function.update zw j m₁) : ℝ) - t| := by
-      have h1 := hf_sp (Function.update zt j m₁) i₀ wPt
-      have hupd : Function.update (Function.update zt j m₁) i₀ wPt =
-          Function.update zw j m₁ := by
-        rw [Function.update_comm hj.1.symm, Function.update_idem, Function.update_comm hj.1]
-      rw [hupd] at h1
-      simpa [tPt, zt, hj.1.symm, Subtype.dist_eq, Real.dist_eq] using h1
-    have hw_lt_t : (f (Function.update zw j m₁) : ℝ) < t := by_contra fun hge => by
-      rw [abs_of_nonneg (by linarith), abs_of_nonneg (by linarith)] at hi0_sp
-      linarith
-    have hw_new_hi : (f (Function.update zw j m₁) : ℝ) ≤ c - 7 * η := by
+      c + 8 * η ≤ (f (Function.update z i₀ tPt) : ℝ)) ⟨hfw_lo, hfw_hi, hft_lo⟩
+    fun z _ ⟨ih_lo, ih_hi, ih_t⟩ j hzj hne => by
+      have hj : j ≠ i₀ ∧ (x j : ℝ) < c - η :=
+        by_contra fun h => hne (by simp only [y, ite_eq_right h, hzj])
+      simp only [y, ite_eq_left hj]
+      rw [Function.update_comm hj.1 m₁ wPt z, Function.update_comm hj.1 m₁ tPt z]
+      set zw := Function.update z i₀ wPt
+      set zt := Function.update z i₀ tPt
+      have hmono (v : ι → Set.Icc a b) (hv : v j = x j) :
+          (f v : ℝ) ≤ f (Function.update v j m₁) := by
+        simpa only [← hv, Function.update_eq_self] using
+          coord_mono_of_sp hf_sp v j (z₁ := x j) (z₂ := m₁) (hm1 ▸ hj.2.le)
+      have ht_new : c + 8 * η ≤ (f (Function.update zt j m₁) : ℝ) :=
+        ih_t.trans (hmono zt (by simp [zt, hj.1, hzj]))
+      have hw_new_lo : c - 9 * η < (f (Function.update zw j m₁) : ℝ) :=
+        ih_lo.trans_le (hmono zw (by simp [zw, hj.1, hzj]))
+      have hj_sp : |(f (Function.update zw j m₁) : ℝ) - (c - η)| < 8 * η := by
+        have h1 := hf_sp (Function.update zw j m₁) j (x j)
+        rw [Function.update_idem, ← show zw j = x j by simp [zw, hj.1, hzj],
+          Function.update_eq_self, Subtype.dist_eq, Real.dist_eq, Subtype.dist_eq, Real.dist_eq,
+          Function.update_self, hm1, abs_of_nonpos (by linarith : (f zw : ℝ) - (c - η) ≤ 0)] at h1
+        linarith
+      have hi0_sp : |(f (Function.update zt j m₁) : ℝ) - (tPt : ℝ)| ≤
+          |(f (Function.update zw j m₁) : ℝ) - (tPt : ℝ)| := by
+        have h1 := hf_sp (Function.update zt j m₁) i₀ wPt
+        rw [show Function.update (Function.update zt j m₁) i₀ wPt = Function.update zw j m₁ by
+          simp only [zw, zt, Function.update_comm hj.1.symm, Function.update_idem]] at h1
+        simpa [zt, hj.1.symm, Subtype.dist_eq, Real.dist_eq] using h1
+      have hw_lt_t : (f (Function.update zw j m₁) : ℝ) < (tPt : ℝ) := by_contra fun hge => by
+        rw [abs_of_nonneg (by linarith), abs_of_nonneg (by linarith)] at hi0_sp
+        linarith [(abs_lt.mp hj_sp).2]
       rw [abs_of_nonneg (by linarith), abs_of_neg (by linarith)] at hi0_sp
-      linarith
-    exact ⟨hw_new_lo, hw_new_hi, ht_new⟩
+      exact ⟨hw_new_lo, by linarith, ht_new⟩
   let x₁ := Function.update y i₀ wPt
   let x₂ : ι → Set.Icc a b := fun k => if c + η < (x₁ k : ℝ) then m₂ else x₁ k
-  have hf_x2 : (f x₂ : ℝ) ≤ c - 7 * η :=
-    (profile_mono_of_sp hf_sp fun k => by
-      dsimp only [x₂]; split_ifs with h; exacts [h.le, le_rfl]).trans hphase1.2.1
-  have hpareto := (pareto_bounds_of_sp hf_sp hf_unan x₂ (c := m₁) (d := m₂)
-    (fun k => by
-      dsimp only [x₂, m₁]; split_ifs with h
-      · dsimp only [m₂]; linarith
-      · by_cases hki : k = i₀
-        · subst hki; simp [x₁, wPt]; linarith
-        · simp only [x₁, Function.update_of_ne hki, y, ne_eq, hki, not_false_eq_true, true_and]
-          split_ifs with hlt; exacts [le_rfl, not_lt.mp hlt])
-    (fun k => by dsimp only [x₂, m₂]; split_ifs with h; exacts [le_rfl, not_lt.mp h])).1
-  dsimp only [m₁] at hpareto
+  have hf_x2 : (f x₂ : ℝ) ≤ c - 7 * η := (profile_mono_of_sp hf_sp fun k => by
+    dsimp only [x₂]
+    split_ifs with h
+    · exact hm2 ▸ h.le
+    · exact le_rfl).trans hphase1.2.1
+  have hpareto := (pareto_bounds_of_sp hf_sp hf_unan x₂ (c := m₁) (d := m₂) (fun k => by
+    dsimp only [x₂]
+    split_ifs with h
+    · linarith
+    · rcases eq_or_ne k i₀ with rfl | hki
+      · simpa only [x₁, Function.update_self] using show (m₁ : ℝ) ≤ wPt by linarith
+      · simp only [x₁, Function.update_of_ne hki, y, hki, ne_eq, not_false_eq_true, true_and]
+        split_ifs <;> linarith) fun k => by
+    dsimp only [x₂]
+    split_ifs <;> linarith).1
   linarith
-
-omit [Nonempty ι] in
-private lemma coord_no_right_jump [DecidableEq ι] {f : (ι → Set.Icc a b) → Set.Icc a b}
-    (hf_sp : ∀ x i z, dist (f x) (x i) ≤ dist (f (Function.update x i z)) (x i))
-    (hf_unan : ∀ c : Set.Icc a b, f (fun _ => c) = c)
-    (x : ι → Set.Icc a b) (i₀ : ι) (t₀ : Set.Icc a b) {ε : ℝ} (hε : 0 < ε)
-    (hR : ∀ δ > 0, ∃ t : Set.Icc a b, (t₀ : ℝ) < t ∧ (t : ℝ) < t₀ + δ ∧
-      (f (Function.update x i₀ t₀) : ℝ) + ε ≤ (f (Function.update x i₀ t) : ℝ)) :
-    False := by
-  let g : Set.Icc a b → ℝ := fun t => (f (Function.update x i₀ t) : ℝ)
-  have hg_mono : Monotone g := fun s t hst => coord_mono_of_sp hf_sp x i₀ hst
-  have hg_sp : ∀ s t : Set.Icc a b, |g s - (s : ℝ)| ≤ |g t - (s : ℝ)| := fun s t => by
-    simpa [g, Function.update_idem, Subtype.dist_eq, Real.dist_eq] using
-      hf_sp (Function.update x i₀ s) i₀ t
-  set u₀ := g t₀ with hu₀_def
-  let S := g '' { t : Set.Icc a b | (t₀ : ℝ) < t }
-  obtain ⟨t₁, ht₁, _, _⟩ := hR 1 one_pos
-  have hS_ne : S.Nonempty := ⟨g t₁, t₁, ht₁, rfl⟩
-  have hS_lo : ∀ y ∈ S, u₀ + ε ≤ y := by
-    rintro _ ⟨t, ht, rfl⟩
-    obtain ⟨t', _, ht'lt, ht'g⟩ := hR ((t : ℝ) - t₀) (sub_pos.mpr ht)
-    change g t₀ + ε ≤ g t' at ht'g
-    exact ht'g.trans (hg_mono (show (t' : ℝ) ≤ t by linarith))
-  set v₀ := sInf S with hv₀_def
-  have hu₀_le_v₀ : u₀ + ε ≤ v₀ := le_csInf hS_ne hS_lo
-  have hu₀_ge_a : a ≤ u₀ := (f (Function.update x i₀ t₀)).property.1
-  have hv₀_le_b : v₀ ≤ b :=
-    (csInf_le ⟨u₀ + ε, hS_lo⟩ ⟨t₁, ht₁, rfl⟩).trans (f (Function.update x i₀ t₁)).property.2
-  have ht₀_eq : (t₀ : ℝ) = (u₀ + v₀) / 2 := by
-    rcases lt_trichotomy (t₀ : ℝ) ((u₀ + v₀) / 2) with hlt | heq | hgt
-    · let t' := ((t₀ : ℝ) + min ((u₀ + v₀) / 2) (t₁ : ℝ)) / 2
-      have ht'_gt : (t₀ : ℝ) < t' := by dsimp only [t']; linarith [lt_min hlt ht₁]
-      have ht'_le : t' ≤ t₁ := by dsimp only [t']; linarith [min_le_right ((u₀ + v₀) / 2) (t₁ : ℝ)]
-      have ht'_lt : t' < (u₀ + v₀) / 2 := by
-        dsimp only [t']; linarith [min_le_left ((u₀ + v₀) / 2) (t₁ : ℝ)]
-      have ht'_mem : t' ∈ Set.Icc a b := ⟨t₀.property.1.trans ht'_gt.le, ht'_le.trans t₁.property.2⟩
-      have hv_le : v₀ ≤ g ⟨t', ht'_mem⟩ :=
-        csInf_le ⟨u₀ + ε, hS_lo⟩ ⟨⟨t', ht'_mem⟩, ht'_gt, rfl⟩
-      have h1 : v₀ - t' ≤ |g ⟨t', ht'_mem⟩ - t'| := by rw [abs_of_nonneg (by linarith)]; linarith
-      have h2 : |u₀ - t'| < v₀ - t' := abs_lt.mpr ⟨by linarith, by linarith⟩
-      linarith [hg_sp ⟨t', ht'_mem⟩ t₀]
-    · exact heq
-    · obtain ⟨_, ⟨t, ht_gt, rfl⟩, hy_lt⟩ :=
-        (csInf_lt_iff ⟨u₀ + ε, hS_lo⟩ hS_ne).mp
-          (show sInf S < v₀ + (2 * (t₀ : ℝ) - u₀ - v₀) by rw [← hv₀_def]; linarith)
-      have hv_le : v₀ ≤ g t := csInf_le ⟨u₀ + ε, hS_lo⟩ ⟨t, ht_gt, rfl⟩
-      have h1 : |g t - (t₀ : ℝ)| < (t₀ : ℝ) - u₀ := abs_lt.mpr ⟨by linarith, by linarith⟩
-      have h2 : |u₀ - (t₀ : ℝ)| = (t₀ : ℝ) - u₀ := by rw [abs_of_neg (by linarith)]; ring
-      linarith [hg_sp t₀ t]
-  set η := (v₀ - u₀) / 16 with hη_def
-  have hη : 0 < η := by linarith [hu₀_le_v₀, hε, hη_def]
-  have htplus_mem : (t₀ : ℝ) + η / 4 ∈ Set.Icc a b :=
-    ⟨t₀.property.1.trans (by linarith),
-      (by linarith [hη_def, ht₀_eq] : (t₀ : ℝ) + η / 4 ≤ v₀).trans hv₀_le_b⟩
-  have hm1_mem : (t₀ : ℝ) - η ∈ Set.Icc a b :=
-    ⟨hu₀_ge_a.trans (by linarith [hη_def, ht₀_eq]),
-      (by linarith : (t₀ : ℝ) - η ≤ t₀).trans t₀.property.2⟩
-  have hm2_mem : (t₀ : ℝ) + η ∈ Set.Icc a b :=
-    ⟨t₀.property.1.trans (by linarith),
-      (by linarith [hη_def, ht₀_eq] : (t₀ : ℝ) + η ≤ v₀).trans hv₀_le_b⟩
-  have hft_lo : (t₀ : ℝ) + 8 * η ≤ g ⟨(t₀ : ℝ) + η / 4, htplus_mem⟩ := by
-    rw [show (t₀ : ℝ) + 8 * η = v₀ by linarith [hη_def, ht₀_eq]]
-    exact csInf_le ⟨u₀ + ε, hS_lo⟩ ⟨⟨(t₀ : ℝ) + η / 4, htplus_mem⟩,
-      show (t₀ : ℝ) < (t₀ : ℝ) + η / 4 by linarith, rfl⟩
-  exact no_jump_at_midpoint hf_sp hf_unan x i₀ hη t₀.property htplus_mem hm1_mem hm2_mem
-    (by linarith) le_rfl (by linarith) (by linarith)
-    (by change _ < g t₀; linarith [hu₀_def, hη_def, ht₀_eq])
-    (by change g t₀ ≤ _; linarith [hu₀_def, hη_def, ht₀_eq]) hft_lo
-
-omit [Nonempty ι] in
-private lemma coord_continuous_of_sp [DecidableEq ι] {f : (ι → Set.Icc a b) → Set.Icc a b}
-    (hf_sp : ∀ x i z, dist (f x) (x i) ≤ dist (f (Function.update x i z)) (x i))
-    (hf_unan : ∀ c : Set.Icc a b, f (fun _ => c) = c)
-    (x : ι → Set.Icc a b) (i₀ : ι) :
-    Continuous fun t : Set.Icc a b => (f (Function.update x i₀ t) : ℝ) := by
-  let g : Set.Icc a b → ℝ := fun t => (f (Function.update x i₀ t) : ℝ)
-  have hg_mono : Monotone g := fun s t hst => coord_mono_of_sp hf_sp x i₀ hst
-  rw [continuous_iff_continuousAt]
-  intro t₀
-  rw [Metric.continuousAt_iff]
-  by_contra hnc
-  push Not at hnc
-  obtain ⟨ε, hε, hδ_all⟩ := hnc
-  have hcases : (∀ δ > 0, ∃ t : Set.Icc a b, (t₀ : ℝ) < t ∧ (t : ℝ) < t₀ + δ ∧ g t₀ + ε ≤ g t) ∨
-      (∀ δ > 0, ∃ t : Set.Icc a b, (t₀ : ℝ) - δ < t ∧ (t : ℝ) < t₀ ∧ g t + ε ≤ g t₀) := by
-    by_contra hboth
-    push Not at hboth
-    obtain ⟨⟨δ₁, hδ₁, hnoR⟩, ⟨δ₂, hδ₂, hnoL⟩⟩ := hboth
-    obtain ⟨t, ht_dist, ht_g⟩ := hδ_all (min δ₁ δ₂) (lt_min hδ₁ hδ₂)
-    rw [Subtype.dist_eq, Real.dist_eq] at ht_dist
-    rw [Real.dist_eq] at ht_g
-    rcases lt_trichotomy (t : ℝ) t₀ with hlt | heq | hgt
-    · have hge : g t + ε ≤ g t₀ := by
-        rw [abs_of_nonpos (by linarith [hg_mono hlt.le])] at ht_g; linarith
-      exact (hnoL t (by linarith [(abs_lt.mp ht_dist).1, min_le_right δ₁ δ₂]) hlt).not_ge hge
-    · rw [Subtype.ext heq, sub_self, abs_zero] at ht_g; linarith
-    · have hge : g t₀ + ε ≤ g t := by
-        rw [abs_of_nonneg (by linarith [hg_mono hgt.le])] at ht_g; linarith
-      exact (hnoR t hgt (by linarith [(abs_lt.mp ht_dist).2, min_le_left δ₁ δ₂])).not_ge hge
-  rcases hcases with hR | hL
-  · exact coord_no_right_jump hf_sp hf_unan x i₀ t₀ hε hR
-  · let negPt : Set.Icc (-b) (-a) → Set.Icc a b := fun z =>
-      ⟨-z, by linarith [z.property.2], by linarith [z.property.1]⟩
-    let posPt : Set.Icc a b → Set.Icc (-b) (-a) := fun z =>
-      ⟨-z, by linarith [z.property.2], by linarith [z.property.1]⟩
-    let f' : (ι → Set.Icc (-b) (-a)) → Set.Icc (-b) (-a) :=
-      fun z => posPt (f (fun i => negPt (z i)))
-    have hf'_sp : ∀ z i w, dist (f' z) (z i) ≤ dist (f' (Function.update z i w)) (z i) :=
-      fun z i w => by
-        have h := hf_sp (fun j => negPt (z j)) i (negPt w)
-        rw [show Function.update (fun j => negPt (z j)) i (negPt w) =
-          fun j => negPt (Function.update z i w j) from
-            funext fun j => (Function.apply_update (fun _ => negPt) z i w j).symm] at h
-        rw [Subtype.dist_eq, Subtype.dist_eq, Real.dist_eq, Real.dist_eq] at h ⊢
-        have habs : ∀ u v : ℝ, |-u - v| = |u - -v| := fun u v => by
-          rw [← abs_neg (-u - v)]; ring_nf
-        change |-(f (fun j => negPt (z j)) : ℝ) - (z i : ℝ)| ≤
-          |-(f (fun j => negPt (Function.update z i w j)) : ℝ) - (z i : ℝ)|
-        simpa only [habs] using h
-    have hf'_unan : ∀ c, f' (fun _ => c) = c := fun c => by
-      ext; change -(f (fun _ => negPt c) : ℝ) = _; rw [hf_unan (negPt c)]; simp [negPt]
-    refine coord_no_right_jump hf'_sp hf'_unan
-      (fun i => posPt (x i)) i₀ (posPt t₀) hε fun δ hδ => ?_
-    obtain ⟨t, ht1, ht2, htg⟩ := hL δ hδ
-    refine ⟨posPt t, by change (-t₀ : ℝ) < -t; linarith,
-      by change (-t : ℝ) < -t₀ + δ; linarith, ?_⟩
-    change -(f (fun i => negPt (Function.update (fun i => posPt (x i)) i₀ (posPt t₀) i)) : ℝ) + ε ≤
-      -(f (fun i => negPt (Function.update (fun i => posPt (x i)) i₀ (posPt t) i)) : ℝ)
-    have hupd : ∀ w, Function.update (fun i => posPt (x i)) i₀ (posPt w) =
-        fun i => posPt (Function.update x i₀ w i) := fun w =>
-      funext fun j => (Function.apply_update (fun _ => posPt) x i₀ w j).symm
-    rw [hupd t₀, hupd t]
-    have hnp : ∀ w : Set.Icc a b, (fun i => negPt (posPt (Function.update x i₀ w i))) =
-        Function.update x i₀ w := fun w => funext fun _ => Subtype.ext (neg_neg _)
-    rw [hnp t₀, hnp t]
-    exact by change -g t₀ + ε ≤ -g t; linarith
 
 omit [Nonempty ι] in
 private lemma coord_clamp_eq [DecidableEq ι]
@@ -604,41 +449,65 @@ private lemma coord_clamp_eq [DecidableEq ι]
     (f (Function.update x i₀ t) : ℝ) =
       min (f (Function.update x i₀ ⟨b, hab, le_rfl⟩) : ℝ)
         (max (f (Function.update x i₀ ⟨a, le_rfl, hab⟩) : ℝ) (t : ℝ)) := by
+  let g : Set.Icc a b → ℝ := fun s => (f (Function.update x i₀ s) : ℝ)
   let aPt : Set.Icc a b := ⟨a, le_rfl, hab⟩
   let bPt : Set.Icc a b := ⟨b, hab, le_rfl⟩
-  let u : ℝ := (f (Function.update x i₀ aPt) : ℝ)
-  let v : ℝ := (f (Function.update x i₀ bPt) : ℝ)
-  have huv : u ≤ v := coord_mono_of_sp hf_sp x i₀ hab
-  have hg_sp : ∀ s : Set.Icc a b,
-      |(f (Function.update x i₀ t) : ℝ) - (t : ℝ)| ≤
-        |(f (Function.update x i₀ s) : ℝ) - (t : ℝ)| := fun s => by
-    simpa [Function.update_idem, Subtype.dist_eq, Real.dist_eq] using
-      hf_sp (Function.update x i₀ t) i₀ s
-  rcases le_or_gt (t : ℝ) u with htu | hut
+  have hg_mono : Monotone g := fun _ _ h => coord_mono_of_sp hf_sp x i₀ h
+  have hg_sp (s s' : Set.Icc a b) : |g s - (s : ℝ)| ≤ |g s' - (s : ℝ)| := by
+    simpa [g, Function.update_idem, Subtype.dist_eq, Real.dist_eq] using
+      hf_sp (Function.update x i₀ s) i₀ s'
+  have huv : g aPt ≤ g bPt := hg_mono hab
+  rcases le_or_gt (t : ℝ) (g aPt) with htu | hut
   · rw [max_eq_left htu, min_eq_right huv]
-    have ha_le : u ≤ (f (Function.update x i₀ t) : ℝ) :=
-      coord_mono_of_sp hf_sp x i₀ (z₁ := aPt) (z₂ := t) t.property.1
-    have hsp' := hg_sp aPt
-    rw [abs_of_nonneg (by linarith), abs_of_nonneg (by linarith)] at hsp'
-    linarith
-  · rcases le_or_gt v (t : ℝ) with hvt | htv
+    have h1 := hg_mono (show aPt ≤ t from t.property.1)
+    linarith [hg_sp t aPt, le_abs_self (g t - (t : ℝ)),
+      abs_of_nonneg (show 0 ≤ g aPt - (t : ℝ) by linarith)]
+  · rcases le_or_gt (g bPt) (t : ℝ) with hvt | htv
     · rw [max_eq_right (huv.trans hvt), min_eq_left hvt]
-      have hb_ge : (f (Function.update x i₀ t) : ℝ) ≤ v :=
-        coord_mono_of_sp hf_sp x i₀ (z₁ := t) (z₂ := bPt) t.property.2
-      have hsp' := hg_sp bPt
-      rw [abs_of_nonpos (by linarith), abs_of_nonpos (by linarith)] at hsp'
-      linarith
+      have h1 := hg_mono (show t ≤ bPt from t.property.2)
+      linarith [hg_sp t bPt, neg_le_abs (g t - (t : ℝ)),
+        abs_of_nonpos (show g bPt - (t : ℝ) ≤ 0 by linarith)]
     · rw [max_eq_right hut.le, min_eq_right htv.le]
-      let g' : ℝ → ℝ := fun r => (f (Function.update x i₀ (Set.projIcc a b hab r)) : ℝ)
-      have hg'_cont : Continuous g' :=
-        (coord_continuous_of_sp hf_sp hf_unan x i₀).comp continuous_projIcc
-      have ht_mem : (t : ℝ) ∈ Set.Icc (g' a) (g' b) := by
-        simpa [g', aPt, bPt, Set.projIcc_left, Set.projIcc_right] using ⟨hut.le, htv.le⟩
-      obtain ⟨s, hs_mem, hgs⟩ := intermediate_value_Icc hab hg'_cont.continuousOn ht_mem
-      have hsp' := hg_sp ⟨s, hs_mem⟩
-      rw [show (f (Function.update x i₀ ⟨s, hs_mem⟩) : ℝ) = t by
-        simpa [g', Set.projIcc_of_mem hab hs_mem] using hgs, sub_self, abs_zero] at hsp'
-      linarith [abs_eq_zero.mp (le_antisymm hsp' (abs_nonneg _))]
+      by_contra hne
+      set δ := |g t - (t : ℝ)|
+      have hδ : 0 < δ := abs_pos.mpr (sub_ne_zero.mpr hne)
+      have hgap s : g s ≤ (t : ℝ) - δ ∨ (t : ℝ) + δ ≤ g s :=
+        ((le_abs.mp (hg_sp t s)).imp (fun h => by linarith) fun h => by linarith).symm
+      let A : Set ℝ := { y ∈ Set.range g | y ≤ (t : ℝ) - δ }
+      let B : Set ℝ := { y ∈ Set.range g | (t : ℝ) + δ ≤ y }
+      have hA : BddAbove A := ⟨(t : ℝ) - δ, fun _ hy => hy.2⟩
+      have hB : BddBelow B := ⟨(t : ℝ) + δ, fun _ hy => hy.2⟩
+      have haA : g aPt ∈ A := ⟨⟨aPt, rfl⟩, (hgap aPt).resolve_right (by linarith)⟩
+      have hbB : g bPt ∈ B := ⟨⟨bPt, rfl⟩, (hgap bPt).resolve_left (by linarith)⟩
+      have hu₀ : a ≤ sSup A ∧ sSup A ≤ (t : ℝ) - δ :=
+        ⟨(f _).property.1.trans (le_csSup hA haA), csSup_le ⟨_, haA⟩ fun _ => And.right⟩
+      have hv₀ : (t : ℝ) + δ ≤ sInf B ∧ sInf B ≤ b :=
+        ⟨le_csInf ⟨_, hbB⟩ fun _ => And.right, (csInf_le hB hbB).trans (f _).property.2⟩
+      set c := (sSup A + sInf B) / 2 with hc
+      set η := (sInf B - sSup A) / 16 with hη_eq
+      obtain ⟨_, ⟨⟨s₁, rfl⟩, hs₁A⟩, hs₁_gt⟩ :=
+        (lt_csSup_iff hA ⟨_, haA⟩).mp (show sSup A - η / 4 < sSup A by linarith)
+      obtain ⟨_, ⟨⟨s₂, rfl⟩, hs₂B⟩, hs₂_lt⟩ :=
+        (csInf_lt_iff hB ⟨_, hbB⟩).mp (show sInf B < sInf B + η / 4 by linarith)
+      have hs₁_le : g s₁ ≤ sSup A := le_csSup hA ⟨⟨s₁, rfl⟩, hs₁A⟩
+      let w0 : Set.Icc a b := ⟨c - η / 4, by linarith, by linarith⟩
+      let r0 : Set.Icc a b := ⟨c + η / 4, by linarith, by linarith⟩
+      have hw0A : g w0 ≤ sSup A := le_csSup hA ⟨⟨w0, rfl⟩, (hgap w0).resolve_right fun hBw => by
+        have := csInf_le hB ⟨⟨w0, rfl⟩, hBw⟩
+        linarith [hg_sp w0 s₁, le_abs_self (g w0 - (c - η / 4)),
+          abs_of_nonpos (show g s₁ - (c - η / 4) ≤ 0 by linarith)]⟩
+      have hr0B : sInf B ≤ g r0 := csInf_le hB ⟨⟨r0, rfl⟩, (hgap r0).resolve_left fun hAr => by
+        have := le_csSup hA ⟨⟨r0, rfl⟩, hAr⟩
+        have := csInf_le hB ⟨⟨s₂, rfl⟩, hs₂B⟩
+        linarith [hg_sp r0 s₂, neg_le_abs (g r0 - (c + η / 4)),
+          abs_of_nonneg (show 0 ≤ g s₂ - (c + η / 4) by linarith)]⟩
+      exact no_jump_at_midpoint hf_sp hf_unan x i₀ (by linarith) (wPt := max w0 s₁) (tPt := r0)
+        (m₁ := ⟨c - η, by linarith, by linarith⟩) (m₂ := ⟨c + η, by linarith, by linarith⟩) rfl rfl
+        ((show c - η / 2 < c - η / 4 by linarith).trans_le (le_max_left w0 s₁))
+        (show c + η / 4 < c + η / 2 by linarith)
+        ((by linarith : c - 9 * η < g s₁).trans_le (hg_mono (le_max_right w0 s₁)))
+        (((max_choice w0 s₁).elim (·.symm ▸ hw0A) (·.symm ▸ hs₁_le)).trans (by linarith))
+        (le_trans (by linarith) hr0B)
 
 /-- A deterministic facility-location mechanism on a nonempty closed interval `Set.Icc a b` is
 strategyproof and surjective if and only if it is the evaluation map of a `MoulinScheme`. -/
@@ -649,87 +518,61 @@ theorem isStrategyProof_and_surjective_iff_exists_moulinScheme
     ((Mechanism.deterministic f).IsStrategyProof ∧ Function.Surjective f) ↔
       ∃ E : MoulinScheme ι a b, f = E.eval := by
   classical
-  constructor
-  · rintro ⟨hf_sp, hf_onto⟩
-    have hf_sp' : ∀ x i z, dist (f x) (x i) ≤ dist (f (Function.update x i z)) (x i) :=
-      fun x i z => by
-        simpa only [dist_comm] using (Mechanism.isStrategyProof_deterministic_iff f).mp hf_sp x i z
-    have hf_unan : ∀ y : Set.Icc a b, f (fun _ => y) = y :=
-      unanimous_of_surjective_isStrategyProof hf_sp hf_onto
-    let aPt : Set.Icc a b := ⟨a, le_rfl, hab⟩
-    let bPt : Set.Icc a b := ⟨b, hab, le_rfl⟩
-    let indProf : Finset ι → ι → Set.Icc a b := fun S i => if i ∈ S then aPt else bPt
-    let E : MoulinScheme ι a b :=
-      { alpha := fun S => (f (indProf S) : ℝ)
-        mem_Icc := fun S => (f (indProf S)).property
-        antitone := fun S T hST => profile_mono_of_sp hf_sp' fun i => by
-          by_cases hS : i ∈ S
-          · simp [indProf, hS, hST hS]
-          · by_cases hT : i ∈ T <;> simp [indProf, hS, hT, aPt, bPt, hab]
-        boundary_empty := by
-          rw [show indProf ∅ = fun _ => bPt by ext; simp [indProf], hf_unan]
-        boundary_univ := by
-          rw [show indProf Finset.univ = fun _ => aPt by ext; simp [indProf], hf_unan] }
-    refine ⟨E, funext fun x => Subtype.ext ?_⟩
-    suffices h : ∀ (n : ℕ) (y : ι → Set.Icc a b),
-        (Finset.univ.filter fun i => y i ≠ aPt ∧ y i ≠ bPt).card = n →
-        (f y : ℝ) = E.evalVal y from h _ x rfl
-    intro n
-    induction n with
-    | zero =>
-      intro y hcard
-      have hemp : (Finset.univ.filter fun i => y i ≠ aPt ∧ y i ≠ bPt) = ∅ :=
-        Finset.card_eq_zero.mp hcard
-      let S := Finset.univ.filter fun i => y i = aPt
-      have hy_eq : y = indProf S := funext fun i => by
-        by_cases hia : y i = aPt
-        · simp [indProf, S, hia]
-        · have hib : y i = bPt := by_contra fun hne =>
-            Finset.notMem_empty i (hemp ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ i, hia, hne⟩)
-          simp [indProf, S, hib]
-      rw [hy_eq]
-      dsimp only [MoulinScheme.evalVal, E]
-      refine le_antisymm ?_ ?_
-      · refine le_finMin (f (indProf S)).property.2 fun T _ => ?_
-        by_cases hTS : T ⊆ S
-        · exact le_max_of_le_left (E.antitone hTS)
-        · obtain ⟨j, hjT, hjS⟩ := Finset.not_subset.mp hTS
-          have hjb : indProf S j = bPt := by
-            simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at hjS
-            simp [indProf, S, hjS]
-          exact le_max_of_le_right ((f (indProf S)).property.2.trans <| by
-            simpa [hjb, bPt] using mem_le_finMax a (fun k => (indProf S k : ℝ)) hjT)
-      · refine (finMin_le b (T := Finset.univ)
-          (fun T => max (E.alpha T) (finMax a T fun k => (indProf S k : ℝ)))
-          (Finset.mem_univ S)).trans_eq ?_
-        have hmax : (finMax a S fun k => (indProf S k : ℝ)) = a :=
-          le_antisymm (finMax_le le_rfl fun k hk => by simp [indProf, hk, aPt]) (le_finMax a S _)
-        simp [E, hmax, max_eq_left (f (indProf S)).property.1]
-    | succ k ih =>
-      intro y hcard
-      obtain ⟨i₀, hi₀⟩ := Finset.card_pos.mp (by rw [hcard]; exact Nat.succ_pos k)
-      have hcard_upd (z : Set.Icc a b) (hz : z = aPt ∨ z = bPt) :
-          (Finset.univ.filter fun i =>
-            Function.update y i₀ z i ≠ aPt ∧ Function.update y i₀ z i ≠ bPt).card = k := by
-        suffices (Finset.univ.filter fun i =>
-            Function.update y i₀ z i ≠ aPt ∧ Function.update y i₀ z i ≠ bPt) =
-            (Finset.univ.filter fun i => y i ≠ aPt ∧ y i ≠ bPt).erase i₀ by
-          rw [this, Finset.card_erase_of_mem hi₀, hcard]; rfl
-        ext j
-        rcases eq_or_ne j i₀ with rfl | hj <;> rcases hz with rfl | rfl <;> simp [*]
-      have hy_upd : Function.update y i₀ (y i₀) = y := Function.update_eq_self i₀ y
-      calc
-        (f y : ℝ) = (f (Function.update y i₀ (y i₀)) : ℝ) := by rw [hy_upd]
-        _ = min (f (Function.update y i₀ bPt) : ℝ)
-              (max (f (Function.update y i₀ aPt) : ℝ) (y i₀ : ℝ)) :=
-          coord_clamp_eq hab hf_sp' hf_unan y i₀ (y i₀)
-        _ = min (E.evalVal (Function.update y i₀ bPt))
-              (max (E.evalVal (Function.update y i₀ aPt)) (y i₀ : ℝ)) := by
-          rw [ih _ (hcard_upd aPt (Or.inl rfl)), ih _ (hcard_upd bPt (Or.inr rfl))]
-        _ = E.evalVal (Function.update y i₀ (y i₀)) := (E.evalVal_update_eq y i₀ (y i₀)).symm
-        _ = E.evalVal y := by rw [hy_upd]
-  · rintro ⟨E, rfl⟩
-    exact ⟨E.eval_isStrategyProof, E.eval_surjective⟩
+  refine ⟨?_, fun ⟨E, hE⟩ => hE ▸ ⟨E.eval_isStrategyProof, E.eval_surjective⟩⟩
+  rintro ⟨hf_sp, hf_onto⟩
+  have hsp := (Mechanism.isStrategyProof_deterministic_iff f).mp hf_sp
+  have hf_sp' x i z : dist (f x) (x i) ≤ dist (f (Function.update x i z)) (x i) :=
+    (dist_comm (f x) (x i)).trans_le ((hsp x i z).trans_eq (dist_comm (x i) _))
+  have hf_unan := unanimous_of_surjective_isStrategyProof hf_sp hf_onto
+  let aPt : Set.Icc a b := ⟨a, le_rfl, hab⟩
+  let bPt : Set.Icc a b := ⟨b, hab, le_rfl⟩
+  let indProf : Finset ι → ι → Set.Icc a b := fun S i => if i ∈ S then aPt else bPt
+  let E : MoulinScheme ι a b :=
+    { alpha := fun S => (f (indProf S) : ℝ)
+      mem_Icc := fun S => (f (indProf S)).property
+      antitone := fun S T hST => profile_mono_of_sp hf_sp' fun i => by
+        by_cases hS : i ∈ S
+        · simp [indProf, hS, hST hS]
+        · by_cases hT : i ∈ T <;> simp [indProf, hS, hT, aPt, bPt, hab]
+      boundary_empty := by simp [indProf, hf_unan, bPt]
+      boundary_univ := by simp [indProf, hf_unan, aPt] }
+  refine ⟨E, funext fun x => Subtype.ext ?_⟩
+  suffices h : ∀ (n : ℕ) (y : ι → Set.Icc a b),
+      (Finset.univ.filter fun i => y i ≠ aPt ∧ y i ≠ bPt).card = n →
+      (f y : ℝ) = E.evalVal y from h _ x rfl
+  intro n
+  induction n with
+  | zero =>
+    intro y hcard
+    let S := Finset.univ.filter fun i => y i = aPt
+    rw [show y = indProf S from funext fun i => by
+      by_cases hia : y i = aPt
+      · simp only [indProf, S, Finset.mem_filter, Finset.mem_univ, true_and, hia, ↓reduceIte]
+      · simpa only [indProf, S, Finset.mem_filter, Finset.mem_univ, true_and, hia, ↓reduceIte] using
+          by_contra fun hib => Finset.notMem_empty i
+            (Finset.card_eq_zero.mp hcard ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ i, hia, hib⟩)]
+    refine le_antisymm (le_finMin (f (indProf S)).property.2 fun T _ => ?_) <|
+      (E.eval_le_branch (indProf S) S).trans_eq <| max_eq_left <|
+        (finMax_le le_rfl fun k hk => by simp [indProf, hk, aPt]).trans (f (indProf S)).property.1
+    by_cases hTS : T ⊆ S
+    · exact le_max_of_le_left (E.antitone hTS)
+    · obtain ⟨j, hjT, hjS⟩ := Finset.not_subset.mp hTS
+      exact le_max_of_le_right ((f (indProf S)).property.2.trans <| by
+        simpa [indProf, hjS, bPt] using mem_le_finMax a (fun k => (indProf S k : ℝ)) hjT)
+  | succ k ih =>
+    intro y hcard
+    obtain ⟨i₀, hi₀⟩ := Finset.card_pos.mp (Nat.lt_of_lt_of_eq (Nat.succ_pos k) hcard.symm)
+    have hcard_upd (z : Set.Icc a b) (hz : z = aPt ∨ z = bPt) :
+        (Finset.univ.filter fun i =>
+          Function.update y i₀ z i ≠ aPt ∧ Function.update y i₀ z i ≠ bPt).card = k := by
+      rw [show (Finset.univ.filter fun i => Function.update y i₀ z i ≠ aPt ∧
+            Function.update y i₀ z i ≠ bPt) =
+          (Finset.univ.filter fun i => y i ≠ aPt ∧ y i ≠ bPt).erase i₀ from Finset.ext fun j => by
+            rcases eq_or_ne j i₀ with rfl | hj <;> rcases hz with rfl | rfl <;> simp [*],
+        Finset.card_erase_of_mem hi₀, hcard, Nat.add_sub_cancel]
+    rw [← Function.update_eq_self i₀ y, coord_clamp_eq hab hf_sp' hf_unan y i₀ (y i₀),
+      ih _ (hcard_upd aPt (Or.inl rfl)), ih _ (hcard_upd bPt (Or.inr rfl)),
+      ← E.evalVal_update_eq y i₀ (y i₀), Function.update_eq_self]
 
 /-- Transfers a strategyproof mechanism on any metric space `G` that preserves and surjects onto
 the image of an isometric embedding `φ : Set.Icc 0 d → G` to a `MoulinScheme ι 0 d`. -/
@@ -774,40 +617,36 @@ theorem moulinScheme_finTwo_eq {a b : ℝ} (E : MoulinScheme (Fin 2) a b)
       min (max (E.alpha {0}) (x 0 : ℝ))
         (min (max (E.alpha {1}) (x 1 : ℝ)) (max (x 0 : ℝ) (x 1 : ℝ))) := by
   classical
-  have hmem : ∀ j : Fin 2, max (E.alpha {j}) (finMax a {j} fun i => (x i : ℝ)) =
-      max (E.alpha {j}) (x j : ℝ) := fun j => by
+  have hmem (j : Fin 2) : max (E.alpha {j}) (finMax a {j} fun i => (x i : ℝ)) =
+      max (E.alpha {j}) (x j : ℝ) := by
     simp [finMax, max_eq_left (x j).property.1]
   have hu : (finMax a Finset.univ fun i => (x i : ℝ)) = max (x 0 : ℝ) (x 1 : ℝ) :=
     le_antisymm (finMax_le (le_max_of_le_left (x 0).property.1) fun i _ => by
-      fin_cases i; exacts [le_max_left _ _, le_max_right _ _])
+      fin_cases i
+      · exact le_max_left _ _
+      · exact le_max_right _ _)
       (max_le (mem_le_finMax a (fun i => (x i : ℝ)) (Finset.mem_univ (0 : Fin 2)))
         (mem_le_finMax a (fun i => (x i : ℝ)) (Finset.mem_univ (1 : Fin 2))))
   rw [MoulinScheme.eval_coe, MoulinScheme.evalVal]
-  refine le_antisymm (le_min ?_ (le_min ?_ ?_)) (le_finMin ?_ fun S _ => ?_)
-  · exact (E.eval_le_branch x {0}).trans_eq (hmem 0)
-  · exact (E.eval_le_branch x {1}).trans_eq (hmem 1)
-  · exact (E.eval_le_branch x Finset.univ).trans_eq <| by
-      rw [E.boundary_univ, hu, max_eq_right (le_max_of_le_left (x 0).property.1)]
-  · exact (min_le_right _ _).trans
-      ((min_le_right _ _).trans (max_le (x 0).property.2 (x 1).property.2))
-  · by_cases h0 : (0 : Fin 2) ∈ S <;> by_cases h1 : (1 : Fin 2) ∈ S
-    · exact (min_le_right _ _).trans <| (min_le_right _ _).trans <| le_max_of_le_right <|
-        max_le (mem_le_finMax a (fun i => (x i : ℝ)) h0)
-          (mem_le_finMax a (fun i => (x i : ℝ)) h1)
-    · have hsub : S ⊆ ({0} : Finset (Fin 2)) := fun i hi => by
-        fin_cases i; exacts [Finset.mem_singleton_self _, absurd hi h1]
-      exact (min_le_left _ _).trans <| max_le ((E.antitone hsub).trans (le_max_left _ _))
-        ((mem_le_finMax a (fun i => (x i : ℝ)) h0).trans (le_max_right _ _))
-    · have hsub : S ⊆ ({1} : Finset (Fin 2)) := fun i hi => by
-        fin_cases i; exacts [absurd hi h0, Finset.mem_singleton_self _]
-      exact (min_le_right _ _).trans <| (min_le_left _ _).trans <|
-        max_le ((E.antitone hsub).trans (le_max_left _ _))
-          ((mem_le_finMax a (fun i => (x i : ℝ)) h1).trans (le_max_right _ _))
-    · have hemp : S = ∅ := Finset.eq_empty_of_forall_notMem fun i hi => by
-        fin_cases i; exacts [h0 hi, h1 hi]
-      rw [hemp, E.boundary_empty]
-      exact (min_le_right _ _).trans <| (min_le_right _ _).trans <|
-        (max_le (x 0).property.2 (x 1).property.2).trans (le_max_left _ _)
+  refine le_antisymm (le_min ((E.eval_le_branch x {0}).trans_eq (hmem 0))
+    (le_min ((E.eval_le_branch x {1}).trans_eq (hmem 1))
+      ((E.eval_le_branch x Finset.univ).trans_eq <| by
+        rw [E.boundary_univ, hu, max_eq_right (le_max_of_le_left (x 0).property.1)])))
+    (le_finMin ((min_le_right _ _).trans ((min_le_right _ _).trans
+      (max_le (x 0).property.2 (x 1).property.2))) fun S _ => ?_)
+  by_cases h0 : (0 : Fin 2) ∈ S <;> by_cases h1 : (1 : Fin 2) ∈ S
+  · exact (min_le_right _ _).trans <| (min_le_right _ _).trans <| le_max_of_le_right <|
+      max_le (mem_le_finMax a (fun i => (x i : ℝ)) h0) (mem_le_finMax a (fun i => (x i : ℝ)) h1)
+  · exact (min_le_left _ _).trans <| max_le ((E.antitone fun i hi => by
+      fin_cases i <;> simp_all).trans (le_max_left _ _))
+      ((mem_le_finMax a (fun i => (x i : ℝ)) h0).trans (le_max_right _ _))
+  · exact (min_le_right _ _).trans <| (min_le_left _ _).trans <|
+      max_le ((E.antitone fun i hi => by fin_cases i <;> simp_all).trans (le_max_left _ _))
+        ((mem_le_finMax a (fun i => (x i : ℝ)) h1).trans (le_max_right _ _))
+  · have hemp : S = ∅ := Finset.eq_empty_of_forall_notMem fun i hi => by fin_cases i <;> simp_all
+    rw [hemp, E.boundary_empty]
+    exact (min_le_right _ _).trans <| (min_le_right _ _).trans <|
+      (max_le (x 0).property.2 (x 1).property.2).trans (le_max_left _ _)
 
 end Characterization
 

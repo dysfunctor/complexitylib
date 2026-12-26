@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.ConcatenationTensor
-import Mathlib.Tactic.Abel
 
 /-!
 # Section 3b: Non-Straddling Pullback Identity & Prefix/Suffix Annihilation (`Lemmas 3.1 & 3.2`)
@@ -56,26 +55,16 @@ private lemma ctensorFull_ell0_eq_xSplit (A : FreeAlg K m →ₗ[K] K) {Ψ : Fre
     ctensorFull A (ctensor (ell 0) Ψ) = xSplit A Ψ := by
   refine linearFunc_ext fun w => ?_
   induction w using FreeMonoid.mulRecOn generalizing A with
-  | one =>
-    change ctensorFull A (ctensor (ell 0) Ψ) 1 = xSplit A Ψ 1
-    simp [ctensor_one]
+  | one => rw [map_one, ctensorFull_one, ctensor_one, mul_zero, xSplit_one]
   | of_mul s ws ih =>
     rw [ctensorFull_cons, ih]
     cases s with
     | none =>
-      have h1 : ctensor (ell 0) Ψ (MonoidAlgebra.of K (Word m) (FreeMonoid.of none * ws)) =
-          Ψ (MonoidAlgebra.of K (Word m) ws) := by
-        rw [map_mul]
-        exact ctensor_ell_genX_mul 0 hΨ (MonoidAlgebra.of K (Word m) ws)
-      rw [h1]
+      rw [map_mul, ← genX, ctensor_ell_genX_mul 0 hΨ]
       simp [xSplit, xSplitList, genX]
     | some j =>
-      have h0 : ctensor (ell 0) Ψ
-          (MonoidAlgebra.of K (Word m) (FreeMonoid.of (some j) * ws)) = 0 := by
-        rw [map_mul, ctensor_ell_of_mul 0 hΨ (some j)]
-        change ell 0 (genTau K j) * _ = 0
-        simp
-      rw [h0, mul_zero, zero_add]
+      rw [map_mul, ctensor_ell_of_mul 0 hΨ (some j), ← genTau, ell_genTau, Pi.zero_apply,
+        zero_mul, mul_zero, zero_add]
       simp [xSplit, xSplitList, genTau]
 
 private lemma ctensor_ell0_eq_xSplit {A Ψ : FreeAlg K m →ₗ[K] K}
@@ -84,12 +73,10 @@ private lemma ctensor_ell0_eq_xSplit {A Ψ : FreeAlg K m →ₗ[K] K}
   rw [ctensor_eq_ctensorFull hA (ctensor_inLPlus _ _), ctensorFull_ell0_eq_xSplit A hΨ]
 
 private lemma xSplit_genX_mul (A Ψ : FreeAlg K m →ₗ[K] K) (Q : FreeAlg K m) :
-    xSplit A Ψ (genX K m * Q) = A 1 * Ψ Q + xSplit (leftMulFunc A (genX K m)) Ψ Q := by
-  have heq : leftMulFunc (xSplit A Ψ) (genX K m) =
-      (A 1) • Ψ + xSplit (leftMulFunc A (genX K m)) Ψ := by
-    refine linearFunc_ext fun ws => ?_
-    simp [leftMulFunc_apply, genX, xSplit, xSplitList]
-  exact DFunLike.congr_fun heq Q
+    xSplit A Ψ (genX K m * Q) = A 1 * Ψ Q + xSplit (leftMulFunc A (genX K m)) Ψ Q :=
+  DFunLike.congr_fun
+    (show leftMulFunc (xSplit A Ψ) (genX K m) = (A 1) • Ψ + xSplit (leftMulFunc A (genX K m)) Ψ
+      from linearFunc_ext fun _ => by simp [leftMulFunc_apply, genX, xSplit, xSplitList]) Q
 
 private lemma xSplit_pureTau_word_mul (A Ψ : FreeAlg K m →ₗ[K] K) {u : Word m}
     (hu : (none : Sym m) ∉ FreeMonoid.toList u) (Q : FreeAlg K m) :
@@ -103,26 +90,15 @@ private lemma xSplit_pureTau_word_mul (A Ψ : FreeAlg K m →ₗ[K] K) {u : Word
     | none => exact (hu.1 rfl).elim
     | some j =>
       have hstep : leftMulFunc (xSplit A Ψ) (genTau K j) =
-          xSplit (leftMulFunc A (genTau K j)) Ψ := by
-        refine linearFunc_ext fun ws => ?_
-        simp [leftMulFunc_apply, genTau, xSplit, xSplitList]
-      have h1 := DFunLike.congr_fun hstep (MonoidAlgebra.of K (Word m) us * Q)
-      simp only [leftMulFunc_apply] at h1
-      have hmul : MonoidAlgebra.of K (Word m) (FreeMonoid.of (some j) * us) * Q =
-          genTau K j * (MonoidAlgebra.of K (Word m) us * Q) := by
-        rw [(MonoidAlgebra.of K (Word m)).map_mul, mul_assoc]
-        rfl
-      rw [hmul, h1, ih (leftMulFunc A (genTau K j)) hu.2, leftMulFunc_mul]
-      have hgen : genTau K j * MonoidAlgebra.of K (Word m) us =
-          MonoidAlgebra.of K (Word m) (FreeMonoid.of (some j) * us) :=
-        ((MonoidAlgebra.of K (Word m)).map_mul (FreeMonoid.of (some j)) us).symm
-      rw [hgen]
+          xSplit (leftMulFunc A (genTau K j)) Ψ :=
+        linearFunc_ext fun _ => by simp [leftMulFunc_apply, genTau, xSplit, xSplitList]
+      rw [(MonoidAlgebra.of K (Word m)).map_mul, mul_assoc, ← genTau, ← leftMulFunc_apply, hstep,
+        ih (leftMulFunc A (genTau K j)) hu.2, leftMulFunc_mul, genTau, ← map_mul]
 
 private lemma xSplit_zero_left {Ψ : FreeAlg K m →ₗ[K] K} (hΨ : InLPlus Ψ) :
     xSplit 0 Ψ = 0 := by
   rw [← ctensorFull_ell0_eq_xSplit 0 hΨ]
-  refine linearFunc_ext fun w => ?_
-  simp [ctensorFull]
+  exact linearFunc_ext fun _ => by simp [ctensorFull]
 
 private lemma xSplit_add_left (A₁ A₂ : FreeAlg K m →ₗ[K] K)
     {Ψ : FreeAlg K m →ₗ[K] K} (hΨ : InLPlus Ψ) :
@@ -155,10 +131,9 @@ private lemma xSplit_isPureTau_mul (A : FreeAlg K m →ₗ[K] K)
   conv_rhs => rw [← MonoidAlgebra.sum_coeff_single P]
   rw [Finsupp.sum, Finset.sum_mul, map_sum, xSplit_sum_leftMulFunc _ A hΨ]
   refine Finset.sum_congr rfl fun u hu => ?_
-  have hnu : (none : Sym m) ∉ FreeMonoid.toList u := hP u hu
   rw [MonoidAlgebra.single_eq_algebraMap_mul_of, ← Algebra.smul_def, smul_mul_assoc, map_smul,
     leftMulFunc_smul, xSplit_smul_left _ _ hΨ, LinearMap.smul_apply, smul_eq_mul, smul_eq_mul,
-    xSplit_pureTau_word_mul A Ψ hnu Q]
+    xSplit_pureTau_word_mul A Ψ (hP u hu) Q]
 
 /-- Pure-`τ` vanishing: `(A ⊗ ℓ_0 ⊗ Ψ)(h) = 0` for all `A, Ψ ∈ ℒ_+` and pure-`τ` `h`. -/
 lemma ctensor_ell0_annihilates_isPureTau {A Ψ : FreeAlg K m →ₗ[K] K}
@@ -206,9 +181,9 @@ theorem lemma_3_1_left_prefix_annihilation (φ₂ : Fin (m + 1) → K)
     let Ω := ctensor (ell (-φ₂)) (ctensor (ell 0) Θ)
     Ω h = 0 ∧ Ω (G₂.hom ((sigmaAut φ₂).hom h)) = 0 := by
   intro Ω
-  refine ⟨ctensor_ell0_annihilates_isPureTau (ell_inLPlus _) hΘ hPure, ?_⟩
-  refine annihilates_unipotent_sigma_of_factor (ctensor_inLPlus _ _) φ₂ hG₂ (· * ·) add_mul
-    ?_ ?_ ?_ hPure
+  refine ⟨ctensor_ell0_annihilates_isPureTau (ell_inLPlus _) hΘ hPure,
+    annihilates_unipotent_sigma_of_factor (ctensor_inLPlus _ _) φ₂ hG₂ (· * ·) add_mul
+      ?_ (fun j W => by simp [ctensor_ell_lin_mul (-φ₂) (ctensor_inLPlus _ _)]) ?_ hPure⟩
   · intro w hw1 hnw
     cases w using FreeMonoid.mulCasesOn with
     | one => simp at hw1
@@ -218,18 +193,11 @@ theorem lemma_3_1_left_prefix_annihilation (φ₂ : Fin (m + 1) → K)
       | none => exact (hnw.1 rfl).elim
       | some j =>
         exact ⟨j, G₂.hom ((sigmaAut φ₂).hom (MonoidAlgebra.of K (Word m) ws)), by
-          rw [map_mul, map_mul, map_mul]; rfl⟩
-  · intro j W
-    rw [ctensor_ell_lin_mul (-φ₂) (ctensor_inLPlus _ _) j (φ₂ j) W]
-    simp
+          rw [(MonoidAlgebra.of K (Word m)).map_mul, map_mul, map_mul]
+          rfl⟩
   · intro g W hgPure hgAug2
-    let R : FreeAlg K m →ₗ[K] K :=
-      { toFun := fun Q => Ω (Q * W)
-        map_add' := fun A B => by rw [add_mul, map_add]
-        map_smul' := fun r A => by rw [smul_mul_assoc, map_smul, RingHom.id_apply] }
-    change R g = 0
-    refine linearFunc_eq_zero_of_support fun u hu => ?_
-    have hu2 : 2 ≤ wordLen u := mem_support_wordLen_ge hgAug2 hu
+    refine linearFunc_eq_zero_of_support (Λ := Ω.comp (LinearMap.mulRight K W)) fun u hu => ?_
+    have hu2 := mem_support_wordLen_ge hgAug2 hu
     have hnu := hgPure u hu
     cases u using FreeMonoid.mulCasesOn with
     | one => simp at hu2
@@ -245,13 +213,11 @@ theorem lemma_3_1_left_prefix_annihilation (φ₂ : Fin (m + 1) → K)
           cases s₂ with
           | none => exact (hnu.2.1 rfl).elim
           | some i₂ =>
-            change Ω (MonoidAlgebra.of K (Word m)
-              (FreeMonoid.of (some i₁) * (FreeMonoid.of (some i₂) * u₂)) * W) = 0
-            rw [(MonoidAlgebra.of K (Word m)).map_mul, (MonoidAlgebra.of K (Word m)).map_mul,
-              mul_assoc, mul_assoc, ctensor_ell_of_mul (-φ₂) (ctensor_inLPlus _ _),
-              ctensor_ell_of_mul 0 hΘ (some i₂)]
-            change _ * (ell 0 (genTau K i₂) * _) = 0
-            simp
+            simp only [LinearMap.comp_apply, LinearMap.mulRight_apply, map_mul, mul_assoc]
+            rw [ctensor_ell_of_mul (-φ₂) (ctensor_inLPlus _ _),
+              ctensor_ell_of_mul 0 hΘ (some i₂),
+              show MonoidAlgebra.of K (Word m) (FreeMonoid.of (some i₂)) = genTau K i₂ from rfl,
+              ell_genTau, Pi.zero_apply, zero_mul, mul_zero]
 
 /-- Right-suffix mirror of `Lemma 3.1`: `(Φ_pre ⊗ ℓ_0 ⊗ ℓ_{-α₀})(G₀(Σ_{α₀}(h))) = 0`. -/
 lemma psiChain_annihilates_zero_step (α₀ : Fin (m + 1) → K)
@@ -261,7 +227,8 @@ lemma psiChain_annihilates_zero_step (α₀ : Fin (m + 1) → K)
     ctensor Φ_pre (ctensor (ell 0) (ell (-α₀))) (G₀.hom ((sigmaAut α₀).hom h)) = 0 := by
   rw [← ctensor_assoc hΦ (ell_inLPlus 0) (ell_inLPlus (-α₀))]
   refine annihilates_unipotent_sigma_of_factor (ctensor_inLPlus _ _) α₀ hG₀ (fun a b => b * a)
-    (fun a b c => mul_add c a b) ?_ ?_ ?_ hPure
+    (fun a b c => mul_add c a b) ?_
+    (fun i W => by simp [ctensor_mul_ell_lin (ctensor_inLPlus _ _) (-α₀)]) ?_ hPure
   · intro w hw1 hnw
     obtain ⟨ws, s, rfl⟩ := word_snoc_of_pos hw1
     rw [FreeMonoid.toList_mul, List.mem_append, not_or] at hnw
@@ -269,10 +236,8 @@ lemma psiChain_annihilates_zero_step (α₀ : Fin (m + 1) → K)
     | none => exact (hnw.2 (by simp)).elim
     | some i =>
       exact ⟨i, G₀.hom ((sigmaAut α₀).hom (MonoidAlgebra.of K (Word m) ws)), by
-        rw [(MonoidAlgebra.of K (Word m)).map_mul, map_mul, map_mul]; rfl⟩
-  · intro i W
-    rw [ctensor_mul_ell_lin (ctensor_inLPlus _ _) (-α₀) W i (α₀ i)]
-    simp
+        rw [(MonoidAlgebra.of K (Word m)).map_mul, map_mul, map_mul]
+        rfl⟩
   · intro g W hgPure hgAug2
     refine linearFunc_eq_zero_of_support
       (Λ := leftMulFunc (ctensor (ctensor Φ_pre (ell 0)) (ell (-α₀))) W) fun u hu => ?_
@@ -286,13 +251,9 @@ lemma psiChain_annihilates_zero_step (α₀ : Fin (m + 1) → K)
       cases s₂ with
       | none => exact (hnu.2 (by simp)).elim
       | some i₂ =>
-        change ctensor (ctensor Φ_pre (ell 0)) (ell (-α₀))
-          (W * MonoidAlgebra.of K (Word m)
-            (u_pre * FreeMonoid.of (some i₁) * FreeMonoid.of (some i₂))) = 0
-        rw [(MonoidAlgebra.of K (Word m)).map_mul, (MonoidAlgebra.of K (Word m)).map_mul,
-          ← mul_assoc, ← mul_assoc, ctensor_mul_ell_of (ctensor_inLPlus _ _) (-α₀),
-          ctensor_mul_ell_of hΦ 0 _ (some i₁)]
-        change (_ * ell 0 (genTau K i₁)) * _ = 0
+        simp only [leftMulFunc_apply, map_mul, ← mul_assoc]
+        rw [ctensor_mul_ell_of (ctensor_inLPlus _ _) (-α₀), ctensor_mul_ell_of hΦ 0 _ (some i₁),
+          ← genTau]
         simp
 
 /-! ### 3. `Lemma 3.2`: The Non-Straddling Pullback Identity -/
@@ -301,36 +262,26 @@ private lemma xSplit_pullback_pureTauAut {G : FreeAut K m} (hG : IsPureTauAut G)
     {Ξ : FreeAlg K m →ₗ[K] K} (hΞ : InLPlus Ξ) (A : FreeAlg K m →ₗ[K] K) (w : Word m) :
     xSplit A (pullFunc Ξ G.inv) (G.hom (MonoidAlgebra.of K (Word m) w)) =
       xSplit (pullFunc A G.hom) Ξ (MonoidAlgebra.of K (Word m) w) := by
-  have hΨ : InLPlus (pullFunc Ξ G.inv) := pullFunc_inLPlus hΞ G.inv
+  have hΨ := pullFunc_inLPlus hΞ G.inv
   induction w using FreeMonoid.mulRecOn generalizing A with
   | one => rw [map_one, map_one, xSplit_one, xSplit_one]
   | of_mul s ws ih =>
     rw [map_mul, map_mul]
     cases s with
     | none =>
-      change xSplit A (pullFunc Ξ G.inv)
-          (G.hom (genX K m) * G.hom (MonoidAlgebra.of K (Word m) ws)) =
-        xSplit (pullFunc A G.hom) Ξ (genX K m * MonoidAlgebra.of K (Word m) ws)
-      rw [G.hom_X, xSplit_genX_mul, xSplit_genX_mul, pullFunc_apply, G.inv_hom_apply,
-        ih (leftMulFunc A (genX K m))]
       have hcomm : pullFunc (leftMulFunc A (genX K m)) G.hom =
-          leftMulFunc (pullFunc A G.hom) (genX K m) := by
-        ext Q
-        simp [G.hom_X]
-      rw [hcomm]
+          leftMulFunc (pullFunc A G.hom) (genX K m) :=
+        LinearMap.ext fun _ => by simp [G.hom_X]
+      rw [← genX, G.hom_X, xSplit_genX_mul, xSplit_genX_mul, pullFunc_apply, G.inv_hom_apply,
+        ih (leftMulFunc A (genX K m)), hcomm]
       simp
     | some j =>
-      change xSplit A (pullFunc Ξ G.inv)
-          (G.hom (genTau K j) * G.hom (MonoidAlgebra.of K (Word m) ws)) =
-        xSplit (pullFunc A G.hom) Ξ (genTau K j * MonoidAlgebra.of K (Word m) ws)
-      rw [xSplit_isPureTau_mul A hΨ (hG.1 j),
-        xSplit_isPureTau_mul (pullFunc A G.hom) hΞ (isPureTau_genTau j),
-        ih (leftMulFunc A (G.hom (genTau K j)))]
       have hcomm : pullFunc (leftMulFunc A (G.hom (genTau K j))) G.hom =
-          leftMulFunc (pullFunc A G.hom) (genTau K j) := by
-        ext Q
-        simp [map_mul]
-      rw [hcomm]
+          leftMulFunc (pullFunc A G.hom) (genTau K j) :=
+        LinearMap.ext fun _ => by simp [map_mul]
+      rw [← genTau, xSplit_isPureTau_mul A hΨ (hG.1 j),
+        xSplit_isPureTau_mul (pullFunc A G.hom) hΞ (isPureTau_genTau j),
+        ih (leftMulFunc A (G.hom (genTau K j))), hcomm]
 
 /-- **`Lemma 3.2` (The Non-Straddling Pullback Identity):**
     For any unipotent pure-`τ` automorphism `Ĝ`, `Φ_pre ∈ ℒ_+`, and `Ξ ∈ ℒ_+`, setting
@@ -340,9 +291,8 @@ theorem lemma_3_2_non_straddling_pullback {G : FreeAut K m} (hG : IsUnipotentAut
     {Φ_pre Ξ : FreeAlg K m →ₗ[K] K} (hΦ : InLPlus Φ_pre) (hΞ : InLPlus Ξ) :
     pullFunc (ctensor Φ_pre (ctensor (ell 0) (pullFunc Ξ G.inv))) G.hom =
       ctensor (pullFunc Φ_pre G.hom) (ctensor (ell 0) Ξ) := by
-  have hΨ : InLPlus (pullFunc Ξ G.inv) := pullFunc_inLPlus hΞ G.inv
-  have hΦG : InLPlus (pullFunc Φ_pre G.hom) := pullFunc_inLPlus hΦ G.hom
-  rw [ctensor_ell0_eq_xSplit hΦ hΨ, ctensor_ell0_eq_xSplit hΦG hΞ]
+  rw [ctensor_ell0_eq_xSplit hΦ (pullFunc_inLPlus hΞ G.inv),
+    ctensor_ell0_eq_xSplit (pullFunc_inLPlus hΦ G.hom) hΞ]
   exact linearFunc_ext (xSplit_pullback_pureTauAut hG.1 hΞ Φ_pre)
 
 end NonStraddlingAndLeftPrefix

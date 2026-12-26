@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Ring
 
 /-!
 # Dictatorship and random dictatorship mechanisms
@@ -86,16 +85,14 @@ deviation keeps `dist (x i₀) y = 0` so no other member can gain by the triangl
 theorem dictatorship_isGroupStrategyProof [DecidableEq ι] (i₀ : ι) :
     (dictatorship (G := G) i₀).IsGroupStrategyProof := by
   rw [dictatorship, Mechanism.isGroupStrategyProof_deterministic_iff]
-  rintro x z A ⟨hle, j, hj, hlt⟩
+  rintro x z A ⟨hle, j, _, hlt⟩
   by_cases hi : i₀ ∈ A
   · have hzero : dist (x i₀) (A.piecewise z x i₀) = 0 :=
       le_antisymm (by simpa only [dist_self] using hle i₀ hi) dist_nonneg
-    have htri : dist (x j) (x i₀) ≤ dist (x j) (A.piecewise z x i₀) := by
+    exact hlt.not_ge <| by
       simpa only [dist_comm _ (x i₀), hzero, add_zero] using
         dist_triangle (x j) (A.piecewise z x i₀) (x i₀)
-    exact hlt.not_ge htri
-  · rw [Finset.piecewise_eq_of_notMem _ _ _ hi] at hlt
-    exact lt_irrefl _ hlt
+  · exact hlt.ne (congrArg (dist (x j)) (Finset.piecewise_eq_of_notMem A z x hi))
 
 theorem dictatorship_isStrategyProof [DecidableEq ι] (i₀ : ι) :
     (dictatorship (G := G) i₀).IsStrategyProof :=
@@ -126,22 +123,20 @@ omit [MeasurableSpace G] [OpensMeasurableSpace G] in
 theorem socialCost_dictatorship_le [Fintype ι] (i₀ : ι) (x : ι → G) (y : G) :
     socialCost x (x i₀) ≤ max 1 ((Fintype.card ι : ℝ) - 1) * socialCost x y := by
   set α : ℝ := max 1 ((Fintype.card ι : ℝ) - 1)
-  have hsub : (Fintype.card ι : ℝ) - 2 ≤ α - 1 := by
-    linarith [le_max_right (1 : ℝ) ((Fintype.card ι : ℝ) - 1)]
-  have hpos : 0 ≤ α - 1 := by
-    linarith [le_max_left (1 : ℝ) ((Fintype.card ι : ℝ) - 1)]
   have hle : dist (x i₀) y ≤ socialCost x y :=
     Finset.single_le_sum (fun _ _ => dist_nonneg) (Finset.mem_univ i₀)
-  have hself := socialCost_self_le i₀ x y
-  nlinarith [dist_nonneg (x := x i₀) (y := y)]
+  calc socialCost x (x i₀)
+      ≤ socialCost x y + ((Fintype.card ι : ℝ) - 2) * dist (x i₀) y := socialCost_self_le i₀ x y
+    _ ≤ socialCost x y + (α - 1) * socialCost x y := add_le_add_right
+        (mul_le_mul (by linarith [le_max_right (1 : ℝ) ((Fintype.card ι : ℝ) - 1)]) hle
+          dist_nonneg (by linarith [le_max_left (1 : ℝ) ((Fintype.card ι : ℝ) - 1)])) _
+    _ = α * socialCost x y := by ring
 
 theorem dictatorship_hasApproxRatio [Fintype ι] [Nonempty G] (i₀ : ι) :
     (dictatorship (G := G) i₀).HasApproxRatio (max 1 ((Fintype.card ι : ℝ) - 1)) := by
-  classical
   have hnn : 0 ≤ max 1 ((Fintype.card ι : ℝ) - 1) := le_trans zero_le_one (le_max_left _ _)
-  rw [dictatorship, Mechanism.hasApproxRatio_deterministic_iff _ hnn]
-  intro x
-  exact le_mul_optSocialCost hnn (socialCost_dictatorship_le i₀ x)
+  exact (Mechanism.hasApproxRatio_deterministic_iff _ hnn).2 fun x =>
+    le_mul_optSocialCost hnn (socialCost_dictatorship_le i₀ x)
 
 theorem dictatorship_hasApproxRatio_one [Fintype ι] [Subsingleton ι] [Nonempty G] (i₀ : ι) :
     (dictatorship (G := G) i₀).HasApproxRatio 1 := by
@@ -194,11 +189,9 @@ theorem randomDictatorship_isStrategyProof [DecidableEq ι] :
     randomDictatorship_hasFiniteCost]
   intro x i z
   rw [expectedCost_randomDictatorship, expectedCost_randomDictatorship]
-  have hpos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
-  refine div_le_div_of_nonneg_right ?_ hpos.le
-  rw [← Finset.add_sum_erase _ (fun j => dist (x i) (x j)) (Finset.mem_univ i),
-    dist_self, zero_add,
-    Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun _ => dist (x i))]
+  refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)
+  rw [← Finset.add_sum_erase _ (fun j => dist (x i) (x j)) (Finset.mem_univ i), dist_self,
+    zero_add, Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun _ => dist (x i))]
   exact le_add_of_nonneg_left dist_nonneg
 
 /-- Random dictatorship achieves approximation ratio `2 - 2 / n` for `n` agents on every
@@ -207,7 +200,6 @@ arXiv:0907.2049v1 pp. 6–7). -/
 theorem randomDictatorship_hasApproxRatio :
     (randomDictatorship (ι := ι) (G := G)).HasApproxRatio
       (2 - 2 / (Fintype.card ι : ℝ)) := by
-  classical
   have hpos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
   have hratio : 0 ≤ 2 - 2 / (Fintype.card ι : ℝ) := by
     rw [sub_nonneg, div_le_iff₀ hpos]
@@ -223,11 +215,9 @@ theorem randomDictatorship_hasApproxRatio :
   calc ∑ j, socialCost x (x j)
       ≤ ∑ j, (socialCost x y + ((Fintype.card ι : ℝ) - 2) * dist (x j) y) :=
         Finset.sum_le_sum fun j _ => socialCost_self_le j x y
-    _ = (Fintype.card ι : ℝ) * socialCost x y +
-          ((Fintype.card ι : ℝ) - 2) * socialCost x y := by
+    _ = (2 - 2 / (Fintype.card ι : ℝ)) * socialCost x y * Fintype.card ι := by
         rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
           ← Finset.mul_sum, socialCost]
-    _ = (2 - 2 / (Fintype.card ι : ℝ)) * socialCost x y * Fintype.card ι := by
         field_simp [hpos.ne']
         ring
 

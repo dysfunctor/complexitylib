@@ -21,8 +21,8 @@ Abe–Okamoto CRYPTO 2000 partially blind Schnorr-OR signature construction over
 `PrimeOrderGroupFamily`: against any randomized adaptive distinguisher `(D₁, D₂)` that chooses
 its challenge after seeing the signer's commitment, Mode `false` (using the secret key witness
 `sk • g = pk`) and Mode `true` (using the tag witness `α • g = z`) produce identical distributions
-in the ideal scalar model (`0` advantage) and remain within distinguishing advantage `6 / 2 ^ n`
-when signer coins are sampled by `F.pbsSampleSignerCoins n d`.
+in the ideal scalar model (`0` advantage) and remain within distinguishing advantage
+`2 / F.order d + 6 / 2 ^ n` when signer coins are sampled by `F.pbsSampleSignerCoins n d`.
 
 ## Main definitions
 
@@ -36,7 +36,7 @@ when signer coins are sampled by `F.pbsSampleSignerCoins n d`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.pbsWitnessIndistIdealGame_eq`: exact (`0` advantage)
   equality between Mode `false` and Mode `true` in the ideal scalar model.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_pbsWitnessIndistWordGame_le`: concrete word-level
-  distinguishing advantage bound `≤ 6 / 2 ^ n`.
+  distinguishing advantage bound `≤ 2 / F.order d + 6 / 2 ^ n`.
 
 ## Implementation notes
 
@@ -283,24 +283,26 @@ private theorem pbsWitnessIndistWordGame_closeTo_ideal (n : ℕ) (d : F.Desc) (p
       (F.pbsWitnessIndistIdealGame d pk z sk α
         (fun cm => (D₁ (F.toPbsCommitPairWord d cm)).map fun q => (ofBits q.1, q.2))
         (fun st resp => D₂ st (F.toPbsSignerRespWord d resp)) mode)
-      (3 / 2 ^ n : ℝ≥0) := by
+      ((F.order d : ℝ≥0)⁻¹ + 3 / 2 ^ n : ℝ≥0) := by
   rw [pbsWitnessIndistWordGame, pbsWitnessIndistIdealGame_eq_bind_word]
   exact (F.closeTo_pbsSampleSignerCoins n d).symm.bind_left _
 
 /-- **Interactive signer witness indistinguishability**: Mode `0` (`sk • g = pk`) vs Mode `1`
-(`α • g = z`) has distinguishing advantage at most `6 / 2 ^ n` with `pbsSampleSignerCoins`. -/
+(`α • g = z`) has distinguishing advantage at most `2 / F.order d + 6 / 2 ^ n` with
+`pbsSampleSignerCoins`. -/
 theorem advantage_pbsWitnessIndistWordGame_le (n : ℕ) (d : F.Desc) {pk z : F.Carrier d}
     {sk α : ZMod (F.order d)} (hsk : sk • F.generator d = pk) (hα : α • F.generator d = z)
     {St : Type} (D₁ : PbsCommitPairWord → PMF (List Bool × St))
     (D₂ : St → PbsSignerRespWord → PMF Bool) :
     Game.advantage (F.pbsWitnessIndistWordGame n d pk z sk α D₁ D₂ false)
         (F.pbsWitnessIndistWordGame n d pk z sk α D₁ D₂ true) ≤
-      (6 / 2 ^ n : ℝ≥0) := by
+      (2 / (F.order d : ℝ≥0) + 6 / 2 ^ n : ℝ≥0) := by
   have hf := F.pbsWitnessIndistWordGame_closeTo_ideal n d pk z sk α D₁ D₂ false
   have ht := F.pbsWitnessIndistWordGame_closeTo_ideal n d pk z sk α D₁ D₂ true
   rw [F.pbsWitnessIndistIdealGame_eq d hsk hα] at hf
-  have hsum : ((3 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + ((3 / 2 ^ n : ℝ≥0) : ℝ≥0∞) =
-      ((6 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+  have hsum : (((F.order d : ℝ≥0)⁻¹ + 3 / 2 ^ n : ℝ≥0) : ℝ≥0∞) +
+      (((F.order d : ℝ≥0)⁻¹ + 3 / 2 ^ n : ℝ≥0) : ℝ≥0∞) =
+      ((2 / (F.order d : ℝ≥0) + 6 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     rw [← ENNReal.coe_add]
     congr 1
     ring

@@ -680,7 +680,7 @@ theorem octads_isSteinerSystem [DecidablePred (· ∈ extBinaryGolay24)] :
   classical
   have hcore := extBinaryGolay24_core
   have hS : IsSteinerSystem 5 8 24 binaryGolayOctads := by
-    apply isSteinerSystem_codeword_supports extBinaryGolay24
+    apply isSteinerSystem_codeword_supports extBinaryGolay24 (by decide) (by decide) (by decide)
     · -- Existence: puncture at `p ∈ T` and decode the weight-`4` indicator of `T \ {p}`.
       intro T hTcard
       obtain ⟨p, hpT⟩ := Finset.card_pos.mp (by omega : 0 < T.card)
@@ -732,7 +732,7 @@ theorem octads_isSteinerSystem [DecidablePred (· ∈ extBinaryGolay24)] :
           ⟨mem_univ i, (Finset.mem_filter.mp (hTB hi)).right,
             (Finset.mem_filter.mp (hTsub hi)).right⟩
       omega
-  exact ⟨card_of_isSteinerSystem_eq hS (by decide) (by decide), hS⟩
+  exact ⟨card_of_isSteinerSystem_eq hS (by decide), hS⟩
 
 /-- Witt–Golay Steiner system `S(5, 8, 24)` formed by the `759` octads of `extBinaryGolay24`. -/
 theorem exists_steinerSystem_5_8_24 :

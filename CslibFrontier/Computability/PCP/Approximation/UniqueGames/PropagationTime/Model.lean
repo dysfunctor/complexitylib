@@ -146,11 +146,14 @@ constraint (L - 1)`. -/
   | none => [0]
   | some σ => 1 :: (List.range n).map fun v => (σ v).val
 
-/-- Reconstruct `Option (ℕ → Fin L)` from `encodeSolution`, defaulting slots at or above the
-recorded array length to `0` (`default : Fin L`). -/
+/-- Reconstruct `Option (ℕ → Fin L)` from `encodeSolution`, requiring every recorded label word to
+lie below `L` and defaulting slots at or above the recorded array length to `0`
+(`default : Fin L`). -/
 @[expose] def decodeSolution (L : ℕ) [NeZero L] : List ℕ → Option (ℕ → Fin L)
-  | 1 :: vals => some fun v =>
-      if h : vals.getD v 0 < L then ⟨vals.getD v 0, h⟩ else default
+  | 1 :: vals =>
+    if vals.all (· < L) then
+      some fun v => if h : vals.getD v 0 < L then ⟨vals.getD v 0, h⟩ else default
+    else none
   | _ => none
 
 /-- `decodeSolution L` recovers `solve (List.finRange L) g` identically on every `v : ℕ`. -/
@@ -159,7 +162,12 @@ theorem decodeSolution_encodeSolution {L : ℕ} [NeZero L] (g : Graph (Fin L →
       solve (List.finRange L) g := by
   unfold solve
   split_ifs with hc
-  · simp only [encodeSolution, decodeSolution, Option.some.injEq]
+  · have hall :
+        (((List.range (slots g)).map fun u => (labelling (List.finRange L) g u).val).all
+          (· < L)) = true := by
+      rw [List.all_map, List.all_eq_true]
+      exact fun u _ => decide_eq_true (labelling (List.finRange L) g u).isLt
+    simp only [encodeSolution, decodeSolution, hall, ↓reduceIte, Option.some.injEq]
     funext v
     by_cases hv : v < slots g
     · simp only [List.getD_map_range _ 0 hv, Fin.is_lt, ↓reduceDIte, Fin.eta]

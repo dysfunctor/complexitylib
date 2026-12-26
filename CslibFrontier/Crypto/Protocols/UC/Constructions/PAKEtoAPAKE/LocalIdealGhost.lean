@@ -140,6 +140,7 @@ private structure GhostQueryProps
   bgLe : g'.blindGuesses.length ≤ g.blindGuesses.length + 1
   tagLe : ghostTagSize g' ≤ ghostTagSize g + 1
   roCollEq : (∀ i uid pw, q ≠ .inl (i, .storePwdFile uid pw)) →
+    (∀ uid, q ≠ .inr (.inr (.outer (.deliverRegister uid)))) →
     (∀ sq, q ≠ .inr (.inr (.sub 1 sq))) → g'.eagerROColl = g.eagerROColl
   blindEq : (∀ sq, q ≠ .inr (.inr (.sub 1 sq))) → g'.eagerBlindHit = g.eagerBlindHit
   tagEq : (∀ sid p c, q ≠ .inr (.inr (.sub 0 (.inr (.newKey sid p c))))) →
@@ -148,7 +149,7 @@ private structure GhostQueryProps
 private theorem ghostQueryProps_of_eq
     {q : (Fin 2 × APAKEInput) ⊕ RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ} (g : GhostState) :
     GhostQueryProps q g g :=
-  ⟨Nat.le_succ _, Nat.le_succ _, Nat.le_succ _, fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  ⟨Nat.le_succ _, Nat.le_succ _, Nat.le_succ _, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 private theorem ghostStep_inl_saltBad_eq (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (i : Fin 2) (x : APAKEInput) (g : GhostState)
@@ -158,7 +159,7 @@ private theorem ghostStep_inl_saltBad_eq (saltLen outLen keyLen kcLen : ℕ → 
     g'.saltBad = g.saltBad := by
   cases x with
   | storePwdFile uid pw => exact absurd rfl (hns uid pw)
-  | compromiseFile _ | poll _ | serverSession _ _ | clientSession _ _ _ =>
+  | register _ _ | compromiseFile _ | poll _ | serverSession _ _ | clientSession _ _ _ =>
     dsimp only [ghostStep] at hm
     repeat' first | supp_cases hm <;> rfl | split at hm
 
@@ -172,7 +173,7 @@ private theorem ghostEvalRO_support_props (outLen : ℕ → ℕ) (κ : ℕ) (C :
   repeat' focus first
     | supp_cases hm
       refine ⟨?_, Nat.le_succ _, Nat.le_succ _,
-        fun _ hn => absurd rfl (hn _), fun hn => absurd rfl (hn _), fun _ => rfl⟩
+        fun _ _ hn => absurd rfl (hn _), fun hn => absurd rfl (hn _), fun _ => rfl⟩
       simp only [ghostROSize, List.length_cons]
       omega
     | split at hm
@@ -183,13 +184,26 @@ private theorem ghostStep_outer_support_props (saltLen outLen keyLen kcLen : ℕ
     (hm : (a, g') ∈
       (ghostStep saltLen outLen keyLen kcLen κ C (.inr (.inr (.outer nq))) g).support) :
     GhostQueryProps (.inr (.inr (.outer nq))) g g' := by
-  cases nq <;> dsimp only [ghostStep] at hm
-  all_goals
+  cases nq with
+  | deliverRegister uid =>
+    dsimp only [ghostStep, ghostRegisterFileStep] at hm
+    repeat' focus first
+      | supp_cases hm
+        all_goals
+          refine ⟨?_, Nat.le_succ _, Nat.le_succ _,
+            fun _ hn _ => absurd rfl (hn uid), fun _ => rfl, fun _ => rfl⟩
+          simp only [ghostROSize]
+          try split_ifs <;> simp
+          omega
+      | split at hm
+  | readPwdFile _ | readServerSalt _ | deliverSalt _ _ | readServerConfirm _
+  | readClientConfirm _ | deliverServerConfirm _ _ | deliverClientConfirm _ _ =>
+    dsimp only [ghostStep] at hm
     repeat' focus first
       | rw [PMF.mem_support_map_iff] at hm
         rcases hm with ⟨e', he', heq⟩
         cases heq
-        refine ⟨?_, Nat.le_succ _, ?_, fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+        refine ⟨?_, Nat.le_succ _, ?_, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
         · simp only [ghostROSize, confirm_nextE_roCache_eq keyLen κ C _ _ _ _ _ _ _ e' he']
           exact Nat.le_succ _
         · simp only [ghostTagSize]
@@ -198,7 +212,7 @@ private theorem ghostStep_outer_support_props (saltLen outLen keyLen kcLen : ℕ
       | supp_cases hm
         all_goals first
           | exact ghostQueryProps_of_eq _
-          | refine ⟨?_, Nat.le_succ _, Nat.le_succ _, fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+          | refine ⟨?_, Nat.le_succ _, Nat.le_succ _, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
             simp only [ghostROSize]
             split_ifs <;> simp
             omega
@@ -213,22 +227,22 @@ private theorem ghostStep_support_props (saltLen outLen keyLen kcLen : ℕ → �
   rcases q with ⟨i, x⟩ | ⟨⟨_, _⟩ | ⟨nq | ⟨j, sq⟩⟩⟩
   · cases x with
     | storePwdFile uid pw =>
-      dsimp only [ghostStep] at hm
+      dsimp only [ghostStep, ghostRegisterFileStep] at hm
       repeat' focus first
         | supp_cases hm
           all_goals
             refine ⟨?_, Nat.le_succ _, Nat.le_succ _,
-              fun hn _ => absurd rfl (hn i uid pw), fun _ => rfl, fun _ => rfl⟩
+              fun hn _ _ => absurd rfl (hn i uid pw), fun _ => rfl, fun _ => rfl⟩
             simp only [ghostROSize]
             try split_ifs <;> simp
             omega
         | split at hm
-    | compromiseFile _ | poll _ | serverSession _ _ | clientSession _ _ _ =>
+    | register _ _ | compromiseFile _ | poll _ | serverSession _ _ | clientSession _ _ _ =>
       dsimp only [ghostStep] at hm
       repeat' focus first
         | supp_cases hm
           all_goals exact ⟨Nat.le_succ _, Nat.le_succ _, Nat.le_succ _,
-            fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+            fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
         | split at hm
   · supp_cases hm [ghostStep]
     exact ghostQueryProps_of_eq _
@@ -246,7 +260,7 @@ private theorem ghostStep_support_props (saltLen outLen keyLen kcLen : ℕ → �
                 | exact ghostQueryProps_of_eq _
                 | refine ⟨by simp [ghostROSize, applyTestPwd_roCache_eq_local,
                       applyImpersonate_roCache_eq_local],
-                    by split_ifs <;> simp, Nat.le_succ _, fun _ _ => rfl, fun _ => rfl,
+                    by split_ifs <;> simp, Nat.le_succ _, fun _ _ _ => rfl, fun _ => rfl,
                     fun _ => rfl⟩
             | split at hm
         | newKey sid p chosen? =>
@@ -256,7 +270,7 @@ private theorem ghostStep_support_props (saltLen outLen keyLen kcLen : ℕ → �
               rcases hm with ⟨_, _, heq⟩
               cases heq
               exact ⟨Nat.le_succ _, Nat.le_succ _, Nat.le_succ _,
-                fun _ _ => rfl, fun _ => rfl, fun hn => absurd rfl (hn sid p chosen?)⟩
+                fun _ _ _ => rfl, fun _ => rfl, fun hn => absurd rfl (hn sid p chosen?)⟩
             | supp_cases hm
               all_goals exact ghostQueryProps_of_eq _
             | split at hm
@@ -401,6 +415,37 @@ private theorem g2_choose_two_flag_prob_le (saltLen outLen keyLen kcLen : ℕ �
     hq (s := ghostInit) (by simp [hflag0])
   simpa only [hmeas0, Nat.cast_zero, zero_mul, mul_zero, zero_add] using h
 
+private theorem toOuterMeasure_ghostRegisterFileStep_saltBad_le {α : Type}
+    (saltLen outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserId) (pw : List Bool)
+    (ret : α) (g : GhostState) (hnbF : g.saltBad = false) :
+    (ghostRegisterFileStep saltLen outLen κ C uid pw ret g).toOuterMeasure
+        {x | x.2.saltBad = true} ≤
+      (ghostROSize g : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ saltLen κ) := by
+  refine (PMF.toOuterMeasure_bind_failure_le (BitString.uniformList (saltLen κ)) _
+    {s | s ∉ g.allROSalts} _ 0 fun salt _ hns => by
+      rw [PMF.toOuterMeasure_map_apply]
+      exact (PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun _ _ hbad =>
+        hns (by simpa [hnbF] using hbad)).le).trans ?_
+  simpa only [Set.compl_ofPred, not_not, add_zero, ghostROSize_allROSalts] using
+    PMF.toOuterMeasure_uniformList_mem_list_le (saltLen κ) g.allROSalts
+
+private theorem toOuterMeasure_ghostRegisterFileStep_eagerROColl_le {α : Type}
+    (saltLen outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserId) (pw : List Bool)
+    (ret : α) (g : GhostState) (hnbF : g.eagerROColl = false) :
+    (ghostRegisterFileStep saltLen outLen κ C uid pw ret g).toOuterMeasure
+        {x | x.2.eagerROColl = true} ≤
+      (ghostROSize g : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ outLen κ) := by
+  refine (PMF.toOuterMeasure_bind_le (BitString.uniformList (saltLen κ)) _ _
+    (error := (BitString.uniformList (outLen κ)).toOuterMeasure
+      {rw | rw ∈ g.knownROOutputs}) fun _ => by
+      rw [PMF.toOuterMeasure_map_apply]
+      exact (BitString.uniformList (outLen κ)).toOuterMeasure.mono fun rw hbad =>
+        (by simpa [hnbF] using hbad : _ ∧ rw ∈ g.knownROOutputs).2).trans ?_
+  refine (PMF.toOuterMeasure_uniformList_mem_list_le (outLen κ) g.knownROOutputs).trans ?_
+  gcongr
+  have := ghostROSize_known_add_pending g
+  omega
+
 private theorem g2_saltBad_prob_le (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) {α : Type} (prog : ProbOracleComp PAKEtoAPAKELocalExecSpec α)
     {qZ : ℕ} (hq : prog.IsQueryBounded qZ) :
@@ -415,22 +460,37 @@ private theorem g2_saltBad_prob_le (saltLen outLen keyLen kcLen : ℕ → ℕ) (
         dsimp only [ghostStep]
         by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
         · simp [hnbF]
-        · cases g.e.files uid with
-          | some _ => simp [hnbF]
-          | none =>
-            refine (PMF.toOuterMeasure_bind_failure_le (BitString.uniformList (saltLen κ)) _
-              {s | s ∉ g.allROSalts} _ 0 fun salt _ hns => by
-                rw [PMF.toOuterMeasure_map_apply]
-                exact (PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun _ _ hbad =>
-                  hns (by simpa [hnbF] using hbad)).le).trans ?_
-            simpa only [Set.compl_ofPred, not_not, add_zero, ghostROSize_allROSalts] using
-              PMF.toOuterMeasure_uniformList_mem_list_le (saltLen κ) g.allROSalts
-      · exact (toOuterMeasure_eq_zero_of_flag_eq _ GhostState.saltBad hnbF fun x hx => by
-          rcases q with ⟨i, xi⟩ | rq
-          · exact ghostStep_inl_saltBad_eq saltLen outLen keyLen kcLen κ C i xi g
-              (fun u pw hq' => hsp ⟨i, u, pw, congrArg (Sum.inl ∘ Prod.mk i) hq'⟩) x.1 x.2 hx
-          · exact ghostStep_inr_saltBad_eq saltLen outLen keyLen kcLen κ C rq g x.1 x.2
-              hx).le.trans zero_le)
+        · by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte]
+          · cases g.e.files uid with
+            | some _ => simp [hnbF]
+            | none => exact toOuterMeasure_ghostRegisterFileStep_saltBad_le _ _ _ _ _ _ _ _ hnbF
+          · simp [hnbF]
+      · by_cases hdr : ∃ uid, q = .inr (.inr (.outer (.deliverRegister uid)))
+        · rcases hdr with ⟨uid, rfl⟩
+          dsimp only [ghostStep]
+          by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+          · simp [hnbF]
+          · cases g.e.pendingRegs uid with
+            | none => simp [hnbF]
+            | some reg =>
+              dsimp only
+              cases reg.delivered with
+              | true => simp [hnbF]
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte]
+                cases g.e.files uid with
+                | some _ => simp [hnbF]
+                | none =>
+                  exact toOuterMeasure_ghostRegisterFileStep_saltBad_le _ _ _ _ _ _ _
+                    { g with e := { g.e with pendingRegs := (Function.update g.e.pendingRegs uid
+                        (some { reg with delivered := true })) } }
+                    hnbF
+        · exact (toOuterMeasure_eq_zero_of_flag_eq _ GhostState.saltBad hnbF fun x hx => by
+            rcases q with ⟨i, xi⟩ | rq
+            · exact ghostStep_inl_saltBad_eq saltLen outLen keyLen kcLen κ C i xi g
+                (fun u pw hq' => hsp ⟨i, u, pw, congrArg (Sum.inl ∘ Prod.mk i) hq'⟩) x.1 x.2 hx
+            · exact ghostStep_inr_saltBad_eq saltLen outLen keyLen kcLen κ C rq
+                (fun u hq' => hdr ⟨u, congrArg Sum.inr hq'⟩) g x.1 x.2 hx).le.trans zero_le)
     fun q g a g' hx => (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g a g' hx).roLe
 
 private theorem g2_eagerROColl_prob_le (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
@@ -447,27 +507,40 @@ private theorem g2_eagerROColl_prob_le (saltLen outLen keyLen kcLen : ℕ → �
         dsimp only [ghostStep]
         by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
         · simp [hnbF]
-        · cases g.e.files uid with
-          | some _ => simp [hnbF]
-          | none =>
-            refine (PMF.toOuterMeasure_bind_le (BitString.uniformList (saltLen κ)) _ _
-              (error := (BitString.uniformList (outLen κ)).toOuterMeasure
-                {rw | rw ∈ g.knownROOutputs}) fun _ => by
-                rw [PMF.toOuterMeasure_map_apply]
-                exact (BitString.uniformList (outLen κ)).toOuterMeasure.mono fun rw hbad =>
-                  (by simpa [hnbF] using hbad : _ ∧ rw ∈ g.knownROOutputs).2).trans ?_
-            refine (PMF.toOuterMeasure_uniformList_mem_list_le (outLen κ) g.knownROOutputs).trans ?_
-            gcongr
-            have := ghostROSize_known_add_pending g
-            omega
-      · by_cases hsub1 : ∃ sq, q = .inr (.inr (.sub 1 sq))
-        · rcases hsub1 with ⟨sq, rfl⟩
-          exact toOuterMeasure_sub1_le saltLen outLen keyLen kcLen κ C sq g GhostState.eagerROColl
-            hnbF _ fun hq' => toOuterMeasure_ghostEvalRO_eagerROColl_le outLen κ C hq' g hnbF
-        · exact (toOuterMeasure_eq_zero_of_flag_eq _ GhostState.eagerROColl hnbF fun x hx =>
-            (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g x.1 x.2 hx).roCollEq
-              (fun i u pw hq' => hsp ⟨i, u, pw, hq'⟩) (fun sq hq' => hsub1 ⟨sq, hq'⟩)).le.trans
-              zero_le)
+        · by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte]
+          · cases g.e.files uid with
+            | some _ => simp [hnbF]
+            | none =>
+              exact toOuterMeasure_ghostRegisterFileStep_eagerROColl_le _ _ _ _ _ _ _ _ hnbF
+          · simp [hnbF]
+      · by_cases hdr : ∃ uid, q = .inr (.inr (.outer (.deliverRegister uid)))
+        · rcases hdr with ⟨uid, rfl⟩
+          dsimp only [ghostStep]
+          by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+          · simp [hnbF]
+          · cases g.e.pendingRegs uid with
+            | none => simp [hnbF]
+            | some reg =>
+              dsimp only
+              cases reg.delivered with
+              | true => simp [hnbF]
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte]
+                cases g.e.files uid with
+                | some _ => simp [hnbF]
+                | none =>
+                  exact toOuterMeasure_ghostRegisterFileStep_eagerROColl_le _ _ _ _ _ _ _
+                    { g with e := { g.e with pendingRegs := (Function.update g.e.pendingRegs uid
+                        (some { reg with delivered := true })) } }
+                    hnbF
+        · by_cases hsub1 : ∃ sq, q = .inr (.inr (.sub 1 sq))
+          · rcases hsub1 with ⟨sq, rfl⟩
+            exact toOuterMeasure_sub1_le saltLen outLen keyLen kcLen κ C sq g GhostState.eagerROColl
+              hnbF _ fun hq' => toOuterMeasure_ghostEvalRO_eagerROColl_le outLen κ C hq' g hnbF
+          · exact (toOuterMeasure_eq_zero_of_flag_eq _ GhostState.eagerROColl hnbF fun x hx =>
+              (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g x.1 x.2 hx).roCollEq
+                (fun i u pw hq' => hsp ⟨i, u, pw, hq'⟩) (fun u hq' => hdr ⟨u, hq'⟩)
+                (fun sq hq' => hsub1 ⟨sq, hq'⟩)).le.trans zero_le)
     fun q g a g' hx => (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g a g' hx).roLe
 
 private theorem g2_eagerBlindHit_prob_le (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)

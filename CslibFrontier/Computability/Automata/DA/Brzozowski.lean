@@ -608,10 +608,10 @@ theorem card_derivAtoms_le_size_add_one [DecidableEq α] (r : RegularExpression 
     _ ≤ (r.derivAtoms.erase 1).card + 1 := Finset.card_insert_le _ _
     _ ≤ r.size + 1 := Nat.add_le_add_right (card_derivAtoms_erase_one_le_size r) 1
 
-/-- **Brzozowski's finiteness theorem** ([Brzozowski1964], [Yu1997]): the set of all reachable
-normalized derivatives of `r`—modulo `RegularExpression.norm` (associativity, commutativity, and
-idempotence of `+`, additive zero, `0 * Q = 0`, `1 * Q = Q`, and right distributivity)—is finite
-over any alphabet with `[DecidableEq α]`. -/
+/-- **Brzozowski's finiteness theorem** ([Brzozowski1964]; mentioned in [Yu1997, §4.3]): the set
+of all reachable normalized derivatives of `r`—modulo `RegularExpression.norm` (associativity,
+commutativity, and idempotence of `+`, additive zero, `0 * Q = 0`, `1 * Q = Q`, and right
+distributivity)—is finite over any alphabet with `[DecidableEq α]`. -/
 theorem finite_range_norm_derivWord [DecidableEq α] (r : RegularExpression α) :
     (Set.range fun w : List α => (r.derivWord w).norm).Finite :=
   r.derivAtoms.powerset.finite_toSet.subset <| by

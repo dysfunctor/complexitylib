@@ -661,18 +661,9 @@ private example :
   have hsm_bd : ∀ i r, |(e_sm i).coeffs r| ≤ (1 : ℕ) := fun i r => by
     fin_cases i <;> fin_cases r <;> decide
   have hE : ∀ j : Fin (2 ^ 2 / 2),
-      ‖embedInt (pow_ne_zero 2 two_ne_zero) v j - (Δ : ℂ) * z j‖ ≤ 6 := fun j => by
-    have hadd : embedInt (pow_ne_zero 2 two_ne_zero) v j =
-        embedInt (pow_ne_zero 2 two_ne_zero) (encode (m := 2) (by decide) Δ z) j +
-          embedInt (pow_ne_zero 2 two_ne_zero) 1 j := by
-      simp only [v, map_add, Pi.add_apply]
-    rw [hadd, add_sub_right_comm]
-    have h1 := norm_embedInt_encode_sub_le (m := 2) (by decide) (Δ := Δ) (by norm_num [Δ]) z j
-    have h2 := norm_embedInt_le (pow_ne_zero 2 two_ne_zero) (1 : Negacyclic ℤ 4)
-      (B := 1) (fun i => by exact_mod_cast h1_bd i) j
-    refine (norm_add_le _ _).trans ?_
-    norm_num [Δ] at h1 h2 ⊢
-    linarith
+      ‖embedInt (pow_ne_zero 2 two_ne_zero) v j - (Δ : ℂ) * z j‖ ≤ 6 := fun j =>
+    (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 2) (by decide) Δ z 1 (B := 1)
+      (fun i => by exact_mod_cast h1_bd i) j).trans (by norm_num)
   have hph : ct.phase s = castPoly v := by
     simp only [ct, MKCiphertext.phase, add_sub_cancel_right]
     rfl

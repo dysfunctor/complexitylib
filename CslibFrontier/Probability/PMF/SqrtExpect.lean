@@ -30,6 +30,9 @@ corollaries, factored out of `CslibFrontier.Probability.PMF.Expect` to avoid pul
   `f a ≤ c + √(k * g a)` on `μ.support` survive averaging over `μ`.
 * `Cslib.Probability.PMF.bind_apply_toReal_le_add_sqrt`: pointwise bounds
   `(p a b).toReal ≤ c + √(k * (q a b').toReal)` on `μ.support` survive `PMF.bind`.
+* `Cslib.Probability.PMF.toOuterMeasure_bind_toReal_le_add_sqrt`: pointwise bounds
+  `((p a).toOuterMeasure S).toReal ≤ c + √(k * ((q a).toOuterMeasure T).toReal)` on `μ.support`
+  survive `PMF.bind`.
 -/
 
 public section
@@ -86,5 +89,30 @@ theorem bind_apply_toReal_le_add_sqrt {α β γ : Type*} (μ : PMF α)
     (summable_toReal_mul_of_abs_le μ _ (C := 1) fun _ _ =>
       (abs_of_nonneg ENNReal.toReal_nonneg).trans_le (toReal_apply_le_one _ _))
     (fun _ => ENNReal.toReal_nonneg) (fun _ => toReal_apply_le_one _ _) hle
+
+/-- Pointwise affine-plus-square-root upper bounds on outer-measure event probabilities survive
+`PMF.bind`: if `0 ≤ k` and
+`((p a).toOuterMeasure S).toReal ≤ c + √(k * ((q a).toOuterMeasure T).toReal)` on `μ.support`, then
+`((μ.bind p).toOuterMeasure S).toReal ≤ c + √(k * ((μ.bind q).toOuterMeasure T).toReal)`. -/
+theorem toOuterMeasure_bind_toReal_le_add_sqrt {α β γ : Type*} (μ : PMF α)
+    (p : α → PMF β) (q : α → PMF γ) (S : Set β) (T : Set γ) {c k : ℝ} (hk : 0 ≤ k)
+    (hle : ∀ a ∈ μ.support,
+      ((p a).toOuterMeasure S).toReal ≤ c + Real.sqrt (k * ((q a).toOuterMeasure T).toReal)) :
+    ((μ.bind p).toOuterMeasure S).toReal ≤
+      c + Real.sqrt (k * ((μ.bind q).toOuterMeasure T).toReal) := by
+  classical
+  have h1 (ν : PMF β) : ν.toOuterMeasure S = (ν.map fun b => decide (b ∈ S)) true := by
+    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+    exact congrArg ν.toOuterMeasure <| Set.ext fun b => by
+      simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq]
+  have h2 (ν : PMF γ) : ν.toOuterMeasure T = (ν.map fun g => decide (g ∈ T)) true := by
+    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+    exact congrArg ν.toOuterMeasure <| Set.ext fun g => by
+      simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq]
+  rw [h1, h2, PMF.map_bind, PMF.map_bind]
+  exact bind_apply_toReal_le_add_sqrt μ
+    (fun a => (p a).map fun b => decide (b ∈ S))
+    (fun a => (q a).map fun g => decide (g ∈ T)) true true hk
+    fun a ha => by simpa only [← h1, ← h2] using hle a ha
 
 end Cslib.Probability.PMF

@@ -113,27 +113,25 @@ theorem wordStructure.partialIso_iff {u v : List α} {k : ℕ} {a : Fin k → Fi
     {b : Fin k → Fin v.length} :
     @FO.PartialIso (wordLanguage α) _ _ (wordStructure u) (wordStructure v) k a b ↔
       (∀ i j, a i < a j ↔ b i < b j) ∧ ∀ i, u[a i] = v[b i] := by
-  constructor
-  · intro h
-    refine ⟨fun i j => ?_, fun i => ?_⟩
-    · have := @FO.PartialIso.relMap_iff (wordLanguage α) _ _ (wordStructure u) (wordStructure v)
-        k a b h 2 wordLanguage.ltSymb ![i, j]
-      rwa [wordStructure.relMap_ltSymb, wordStructure.relMap_ltSymb] at this
-    · have := @FO.PartialIso.relMap_iff (wordLanguage α) _ _ (wordStructure u) (wordStructure v)
+  refine ⟨fun h => ⟨fun i j => by
+      simpa [wordStructure.relMap_ltSymb] using
+        @FO.PartialIso.relMap_iff (wordLanguage α) _ _ (wordStructure u) (wordStructure v)
+          k a b h 2 wordLanguage.ltSymb ![i, j],
+    fun i => by
+      have := @FO.PartialIso.relMap_iff (wordLanguage α) _ _ (wordStructure u) (wordStructure v)
         k a b h 1 (wordLanguage.letterSymb u[a i]) ![i]
       rw [wordStructure.relMap_letterSymb, wordStructure.relMap_letterSymb] at this
-      exact (this.1 rfl).symm
-  · rintro ⟨hlt, hlet⟩
-    refine @FO.PartialIso.mk (wordLanguage α) _ _ (wordStructure u) (wordStructure v) k a b
-      (fun i j => by simp only [le_antisymm_iff, ← not_lt, hlt]) fun {l} R f => ?_
-    cases R with
-    | lt =>
-      exact (wordStructure.relMap_ltSymb u (a ∘ f)).trans
-        ((hlt (f 0) (f 1)).trans (wordStructure.relMap_ltSymb v (b ∘ f)).symm)
-    | letter c =>
-      exact (wordStructure.relMap_letterSymb u c (a ∘ f)).trans
-        ((Iff.of_eq (congrArg (· = c) (hlet (f 0)))).trans
-          (wordStructure.relMap_letterSymb v c (b ∘ f)).symm)
+      exact (this.1 rfl).symm⟩, fun ⟨hlt, hlet⟩ =>
+    @FO.PartialIso.mk (wordLanguage α) _ _ (wordStructure u) (wordStructure v) k a b
+      (fun i j => by simp only [le_antisymm_iff, ← not_lt, hlt]) fun {l} R f => by
+        cases R with
+        | lt =>
+          exact (wordStructure.relMap_ltSymb u (a ∘ f)).trans
+            ((hlt (f 0) (f 1)).trans (wordStructure.relMap_ltSymb v (b ∘ f)).symm)
+        | letter c =>
+          exact (wordStructure.relMap_letterSymb u c (a ∘ f)).trans
+            ((Iff.of_eq (congrArg (· = c) (hlet (f 0)))).trans
+              (wordStructure.relMap_letterSymb v c (b ∘ f)).symm)⟩
 
 namespace WordDuplicatorWins
 
@@ -186,9 +184,9 @@ theorem trans {n k : ℕ} {a : Fin k → Fin u.length} {b : Fin k → Fin v.leng
 
 /-- Equal words, with the same pebbles transported along the equality, are winning positions. -/
 theorem of_eq (h : u = v) (n : ℕ) {k : ℕ} (a : Fin k → Fin u.length) :
-    WordDuplicatorWins n u v a fun i => Fin.cast (congrArg List.length h) (a i) := by
-  subst h
-  exact refl n u a
+    WordDuplicatorWins n u v a fun i => Fin.cast (congrArg List.length h) (a i) :=
+  match v, h with
+  | _, rfl => refl n u a
 
 /-- **Ehrenfeucht–Fraïssé, easy direction, on words.** Winning positions of the `n`-round game
 satisfy the same formulas of quantifier rank at most `n`, with the pebbles as the variables. -/
@@ -229,12 +227,10 @@ theorem partialIso_append {u₁ u₂ v₁ v₂ : List α} {k₁ k₂ k : ℕ}
   refine ⟨fun i j => ?_, fun i => ?_⟩
   · rw [hA, hA, hB, hB, List.appendIndexEquiv_lt_iff, List.appendIndexEquiv_lt_iff]
     rcases σ i with i' | i' <;> rcases σ j with j' | j'
-    · simp only [Sum.map_inl, Sum.lex_inl_inl]
-      exact h₁.1 i' j'
+    · simpa only [Sum.map_inl, Sum.lex_inl_inl] using h₁.1 i' j'
     · exact iff_of_true (Sum.Lex.sep _ _) (Sum.Lex.sep _ _)
     · exact iff_of_false Sum.lex_inr_inl Sum.lex_inr_inl
-    · simp only [Sum.map_inr, Sum.lex_inr_inr]
-      exact h₂.1 i' j'
+    · simpa only [Sum.map_inr, Sum.lex_inr_inr] using h₂.1 i' j'
   · rcases hσ : σ i with i' | i'
     · simpa only [hA i, hB i, hσ, Sum.map_inl, List.getElem_appendIndexEquiv_inl] using h₁.2 i'
     · simpa only [hA i, hB i, hσ, Sum.map_inr, List.getElem_appendIndexEquiv_inr] using h₂.2 i'
@@ -283,29 +279,26 @@ theorem WordDuplicatorWins.append {u₁ u₂ v₁ v₂ : List α} : ∀ (n : ℕ
     WordDuplicatorWins n (u₁ ++ u₂) (v₁ ++ v₂) A B
   | 0, _, _, _, _, _, _, _, σ, _, _, hA, hB, h₁, h₂ =>
     WordDuplicatorWins.zero_iff.2 (partialIso_append σ hA hB h₁.partialIso h₂.partialIso)
-  | n + 1, k₁, k₂, k, a₁, b₁, a₂, b₂, σ, A, B, hA, hB, h₁, h₂ => by
-    refine WordDuplicatorWins.succ_iff.2 ⟨partialIso_append σ hA hB h₁.partialIso h₂.partialIso,
-      fun c => ?_, fun d => ?_⟩
-    · -- Spoiler plays in `u₁ ++ u₂`; Duplicator answers in the same factor.
-      obtain ⟨x | x, rfl⟩ := (List.appendIndexEquiv u₁ u₂).surjective c
-      · obtain ⟨y, hy⟩ := h₁.forth x
-        exact ⟨List.appendIndexEquiv v₁ v₂ (.inl y), WordDuplicatorWins.append n _
-          (snoc_appendIndexEquiv_inl σ hA x) (snoc_appendIndexEquiv_inl σ hB y) hy
-          (h₂.mono n.le_succ)⟩
-      · obtain ⟨y, hy⟩ := h₂.forth x
-        exact ⟨List.appendIndexEquiv v₁ v₂ (.inr y), WordDuplicatorWins.append n _
-          (snoc_appendIndexEquiv_inr σ hA x) (snoc_appendIndexEquiv_inr σ hB y)
-          (h₁.mono n.le_succ) hy⟩
-    · -- Spoiler plays in `v₁ ++ v₂`; Duplicator answers in the same factor.
-      obtain ⟨y | y, rfl⟩ := (List.appendIndexEquiv v₁ v₂).surjective d
-      · obtain ⟨x, hx⟩ := h₁.back y
-        exact ⟨List.appendIndexEquiv u₁ u₂ (.inl x), WordDuplicatorWins.append n _
-          (snoc_appendIndexEquiv_inl σ hA x) (snoc_appendIndexEquiv_inl σ hB y) hx
-          (h₂.mono n.le_succ)⟩
-      · obtain ⟨x, hx⟩ := h₂.back y
-        exact ⟨List.appendIndexEquiv u₁ u₂ (.inr x), WordDuplicatorWins.append n _
-          (snoc_appendIndexEquiv_inr σ hA x) (snoc_appendIndexEquiv_inr σ hB y)
-          (h₁.mono n.le_succ) hx⟩
+  | n + 1, _, _, _, _, _, _, _, σ, _, _, hA, hB, h₁, h₂ =>
+    WordDuplicatorWins.succ_iff.2 ⟨partialIso_append σ hA hB h₁.partialIso h₂.partialIso,
+      fun c => match (List.appendIndexEquiv u₁ u₂).surjective c with
+        | ⟨.inl x, hx⟩ =>
+          let ⟨y, hy⟩ := h₁.forth x
+          ⟨_, hx ▸ WordDuplicatorWins.append n _ (snoc_appendIndexEquiv_inl σ hA x)
+            (snoc_appendIndexEquiv_inl σ hB y) hy (h₂.mono n.le_succ)⟩
+        | ⟨.inr x, hx⟩ =>
+          let ⟨y, hy⟩ := h₂.forth x
+          ⟨_, hx ▸ WordDuplicatorWins.append n _ (snoc_appendIndexEquiv_inr σ hA x)
+            (snoc_appendIndexEquiv_inr σ hB y) (h₁.mono n.le_succ) hy⟩,
+      fun d => match (List.appendIndexEquiv v₁ v₂).surjective d with
+        | ⟨.inl y, hy⟩ =>
+          let ⟨x, hx⟩ := h₁.back y
+          ⟨_, hy ▸ WordDuplicatorWins.append n _ (snoc_appendIndexEquiv_inl σ hA x)
+            (snoc_appendIndexEquiv_inl σ hB y) hx (h₂.mono n.le_succ)⟩
+        | ⟨.inr y, hy⟩ =>
+          let ⟨x, hx⟩ := h₂.back y
+          ⟨_, hy ▸ WordDuplicatorWins.append n _ (snoc_appendIndexEquiv_inr σ hA x)
+            (snoc_appendIndexEquiv_inr σ hB y) (h₁.mono n.le_succ) hx⟩⟩
 
 namespace WordDuplicatorWins
 
@@ -323,17 +316,21 @@ theorem append_cons {n : ℕ} {u₁ u₂ v₁ v₂ : List α} (c : α)
     (h₁ : WordDuplicatorWins n u₁ v₁ Fin.elim0 Fin.elim0)
     (h₂ : WordDuplicatorWins n u₂ v₂ Fin.elim0 Fin.elim0) :
     WordDuplicatorWins n (u₁ ++ c :: u₂) (v₁ ++ c :: v₂) ![⟨u₁.length, by simp⟩]
-      ![⟨v₁.length, by simp⟩] := by
-  have hmid : WordDuplicatorWins n (c :: u₂) (c :: v₂) ![0] ![0] :=
-    WordDuplicatorWins.append n (u₁ := [c]) (v₁ := [c]) (a₂ := Fin.elim0) (b₂ := Fin.elim0)
-      (fun _ => .inl 0)
-      (fun i => Fin.ext (by simp only [Sum.map_inl]; rw [List.val_appendIndexEquiv_inl]; simp))
-      (fun i => Fin.ext (by simp only [Sum.map_inl]; rw [List.val_appendIndexEquiv_inl]; simp))
+      ![⟨v₁.length, by simp⟩] :=
+  WordDuplicatorWins.append n (a₁ := Fin.elim0) (b₁ := Fin.elim0)
+    (a₂ := ![0]) (b₂ := ![0]) (fun _ => .inr 0)
+    (fun i => Fin.ext <| by
+      simpa [Fin.eq_zero i] using (List.val_appendIndexEquiv_inr u₁ (c :: u₂) 0).symm)
+    (fun i => Fin.ext <| by
+      simpa [Fin.eq_zero i] using (List.val_appendIndexEquiv_inr v₁ (c :: v₂) 0).symm)
+    h₁ <|
+    WordDuplicatorWins.append n (u₁ := [c]) (v₁ := [c])
+      (a₁ := ![0]) (b₁ := ![0]) (a₂ := Fin.elim0) (b₂ := Fin.elim0) (fun _ => .inl 0)
+      (fun i => Fin.ext <| by
+        simpa [Fin.eq_zero i] using (List.val_appendIndexEquiv_inl [c] u₂ 0).symm)
+      (fun i => Fin.ext <| by
+        simpa [Fin.eq_zero i] using (List.val_appendIndexEquiv_inl [c] v₂ 0).symm)
       (refl n [c] ![0]) h₂
-  exact WordDuplicatorWins.append n (a₁ := Fin.elim0) (b₁ := Fin.elim0) (fun _ => .inr 0)
-    (fun i => Fin.ext (by simp only [Sum.map_inr]; rw [List.val_appendIndexEquiv_inr]; simp))
-    (fun i => Fin.ext (by simp only [Sum.map_inr]; rw [List.val_appendIndexEquiv_inr]; simp))
-    h₁ hmid
 
 end WordDuplicatorWins
 
@@ -364,10 +361,8 @@ most `n` (`mem_language_iff_of_wordCon`). That it is a congruence is the composi
 def wordCon (n : ℕ) : Con (FreeMonoid α) where
   r u v := wordRankType n u.toList Fin.elim0 = wordRankType n v.toList Fin.elim0
   iseqv := ⟨fun _ => rfl, Eq.symm, Eq.trans⟩
-  mul' {w x y z} h₁ h₂ := by
-    rw [wordRankType_eq_iff] at h₁ h₂ ⊢
-    rw [FreeMonoid.toList_mul, FreeMonoid.toList_mul]
-    exact h₁.append_elim0 h₂
+  mul' h₁ h₂ :=
+    wordRankType_eq_iff.2 ((wordRankType_eq_iff.1 h₁).append_elim0 (wordRankType_eq_iff.1 h₂))
 
 theorem wordCon_iff {n : ℕ} {u v : FreeMonoid α} :
     wordCon α n u v ↔ WordDuplicatorWins n u.toList v.toList Fin.elim0 Fin.elim0 :=
@@ -379,9 +374,7 @@ instance wordCon.finite_quotient [Finite α] (n : ℕ) : Finite (wordCon α n).Q
   Finite.of_injective
     (Quotient.lift (fun w : FreeMonoid α => wordRankType n w.toList Fin.elim0) fun _ _ h => h :
       (wordCon α n).Quotient → FO.RankType (wordLanguage α) n 0)
-    (by
-      rintro ⟨u⟩ ⟨v⟩ h
-      exact Quotient.sound h)
+    (Quotient.ind₂ fun _ _ h => Quotient.sound h)
 
 /-- A sentence of quantifier rank at most `n` defines a union of classes of rank-`n`
 equivalence. -/
@@ -397,11 +390,8 @@ of a set of classes. Over a finite alphabet the quotient is a finite monoid
 theorem wordCon_preimage_image_language (φ : (wordLanguage α).Sentence) :
     (wordCon α (FO.quantifierRank φ)).mk' ∘ FreeMonoid.ofList ⁻¹'
         ((wordCon α (FO.quantifierRank φ)).mk' ∘ FreeMonoid.ofList '' WordFO.language φ) =
-      WordFO.language φ := by
-  refine Set.Subset.antisymm ?_ (Set.subset_preimage_image _ _)
-  rintro x ⟨y, hy, hxy⟩
-  change ((FreeMonoid.ofList y : FreeMonoid α) : (wordCon α _).Quotient) = FreeMonoid.ofList x
-    at hxy
-  exact (mem_language_iff_of_wordCon ((Con.eq _).1 hxy) le_rfl).1 hy
+      WordFO.language φ :=
+  Set.Subset.antisymm (fun _ ⟨_, hy, hxy⟩ =>
+    (mem_language_iff_of_wordCon ((Con.eq _).1 hxy) le_rfl).1 hy) (Set.subset_preimage_image _ _)
 
 end Cslib.Logic.WordMSO

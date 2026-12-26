@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
+import CslibFrontier.Foundations.Data.Fintype.Assignment
+import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 import CslibFrontier.Logics.Propositional.CNF.Vars
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # Symmetry and disjoint factors of CNF model counts
@@ -94,45 +95,14 @@ If `φ` and `ψ` mention disjoint sets of variables, a satisfying assignment of 
 theorem modelCount_append_disjoint (φ ψ : CNF V)
     (hdisj : Disjoint φ.vars.toFinset ψ.vars.toFinset) :
     (φ ++ ψ).modelCount = φ.modelCount * ψ.modelCount := by
-  refine (modelCount_eq_card_filter
-      (φ := φ ++ ψ)
-      (f := fun σ =>
-        (fun v : φ.vars.toFinset => σ (v : V), fun v : ψ.vars.toFinset => σ (v : V)))
-      (P := fun p : (φ.vars.toFinset → Bool) × (ψ.vars.toFinset → Bool) =>
-        φ.eval (φ.extendAssignment p.1) = true ∧ ψ.eval (ψ.extendAssignment p.2) = true)
-      (fun σ τ _ _ => by
-        simp only [Prod.ext_iff, funext_iff, Subtype.forall, List.mem_toFinset, vars_append,
-          List.mem_append, or_imp, forall_and])
-      (fun i => ?_)).trans ?_
-  · constructor
-    · intro hi
-      let σ : V → Bool := fun v =>
-        if hv : v ∈ φ.vars.toFinset then i.1 ⟨v, hv⟩
-        else if hv : v ∈ ψ.vars.toFinset then i.2 ⟨v, hv⟩ else false
-      have hφ : i.1 = fun v : φ.vars.toFinset => σ (v : V) := by
-        ext v
-        simp only [σ, dite_eq_left v.property]
-      have hψ : i.2 = fun v : ψ.vars.toFinset => σ (v : V) := by
-        ext v
-        have hnot : (v : V) ∉ φ.vars.toFinset := Finset.disjoint_right.mp hdisj v.property
-        simp only [σ, dite_eq_right hnot, dite_eq_left v.property]
-      refine ⟨σ, ?_, (Prod.ext hφ hψ).symm⟩
-      rw [eval_append, Bool.and_eq_true]
-      constructor
-      · rw [← eval_extendAssignment_restrict,
-          show φ.extendAssignment (fun v => σ v) = φ.extendAssignment i.1 by rw [hφ]]
-        exact hi.1
-      · rw [← eval_extendAssignment_restrict,
-          show ψ.extendAssignment (fun v => σ v) = ψ.extendAssignment i.2 by rw [hψ]]
-        exact hi.2
-    · rintro ⟨σ, hσ, rfl⟩
-      rw [eval_append, Bool.and_eq_true] at hσ
-      rw [eval_extendAssignment_restrict, eval_extendAssignment_restrict]
-      exact hσ
-  · rw [← Finset.univ_product_univ,
-      Finset.filter_product
-        (fun τ : φ.vars.toFinset → Bool => φ.eval (φ.extendAssignment τ) = true)
-        (fun τ : ψ.vars.toFinset → Bool => ψ.eval (ψ.extendAssignment τ) = true),
-      Finset.card_product, modelCount, modelCount]
+  simp only [← modelCountOn_vars, vars_append, List.toFinset_append]
+  unfold modelCountOn
+  simp only [Finset.card_filter]
+  refine ForMathlib.Fintype.sum_piFinsetUnion_mul (R := ℕ) (fun _ => Bool) hdisj fun σ τ => ?_
+  simp only [eval_append, Bool.and_eq_true, ite_mul, one_mul, zero_mul, ← ite_and]
+  refine if_congr (and_congr (iff_of_eq (congrArg (· = true) (eval_congr fun v hv => ?_)))
+    (iff_of_eq (congrArg (· = true) (eval_congr fun v hv => ?_)))) rfl rfl
+  · simp [hv, Equiv.piFinsetUnion_left]
+  · simp [hv, Equiv.piFinsetUnion_right]
 
 end Cslib.Logic.PL.CNF

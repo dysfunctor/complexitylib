@@ -155,6 +155,8 @@ register_result "nrtv-facility-location-opening-costs" where
     CompetitiveFacilityLocation.exists_withOpeningCost_poa_gt
   ]
   scope := "Both parts (a) and (b): part (a) proves that for every constant C, a 2-provider, \
-    1-client instance with nonnegative opening costs and 0 ≤ c ≤ π admits a pure Nash \
-    equilibrium s with 0 < V_f(s) and C * V_f(s) < V_f(o); part (b) proves V_f(o) ≤ 2 * V_f(s) \
-    + ∑ i, f(i, s i) at every pure Nash equilibrium s."
+    1-client instance with nonnegative opening costs, 0 ≤ c ≤ π, and a zero-cost abstain \
+    option for each provider (f i a = 0 and c_{j, a} = π_j, implying nonnegative equilibrium \
+    utility via the supporting lemma withOpeningCost_utility_nonneg_of_isPureNash) admits a pure \
+    Nash equilibrium s with 0 < V_f(s) and C * V_f(s) < V_f(o); part (b) proves V_f(o) ≤ \
+    2 * V_f(s) + ∑ i, f(i, s i) at every pure Nash equilibrium s."

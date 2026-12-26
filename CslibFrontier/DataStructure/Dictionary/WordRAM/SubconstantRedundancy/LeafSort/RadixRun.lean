@@ -26,9 +26,9 @@ contiguous `ItemBufEnv` buffer slice ordered nondecreasingly by leaf index `f3 =
 `sortLeavesByIdGenProg (tl, len)` scans maximal runs sharing the same leaf `f3` and sorts each run
 of length `> 1` in place by compressed leaf ID `f0 = idAt depth`:
 
-1. **In-place single-slice sorter (`§1`)**: packs `(f0, k)` pairs into the scratch bitstream,
-   sorts them via `pairRadixSortProg`, inverts the index permutation into packed target pointers,
-   and permutes the item slice in place via `cyclePermItemsGenProg`
+1. **In-place single-slice sorter (`§1`)**: packs `(f0, k)` pairs into the scratch bitstream via
+   `fillCodePairsProg`, sorts them via `pairRadixSortProg`, inverts the index permutation into
+   packed target pointers, and permutes the item slice in place via `cyclePermItemsGenProg`
    (`cost ≤ 40 * 2 ^ radBits + 250 * segLen`).
 2. **Multi-run buffer scanner (`§2`)**: scans the `len`-item buffer in a single pass, flushing
    each maximal constant-`f3` run through the slice sorter for total cost
@@ -114,13 +114,9 @@ private def LeafSortSliceEnv.toRadix (e : LeafSortSliceEnv) : PairRadixEnv :=
   ⟨e.buf.w, e.buf.streamBase, e.segLen, e.idBits, e.ptrBits, e.radBits, e.ptrBits,
     e.arrBitOff, e.tmpBitOff, e.cntBitOff⟩
 
-private def packLeafPairStepProg : LeafSortSliceEnv × ℕ → Memory.Prog Unit
-  | (e, k) => do
-    let id ← readBitsAtGenProg ⟨e.buf.streamBase, itemSlotBitOff e.buf (e.lo + k),
-      e.buf.fieldBits, e.buf.w⟩
-    let b := e.arrBitOff + k * (e.idBits + e.ptrBits)
-    writeBitsAtGenProg (⟨e.buf.streamBase, b, e.idBits, e.buf.w⟩, id)
-    writeBitsAtGenProg (⟨e.buf.streamBase, b + e.idBits, e.ptrBits, e.buf.w⟩, k)
+/-- Project `LeafSortSliceEnv` to the `FillCodeSortEnv` for `f0` of `[e.lo, e.lo + e.segLen)`. -/
+private def LeafSortSliceEnv.toFill (e : LeafSortSliceEnv) : FillCodeSortEnv :=
+  ⟨e.buf.itemsBitOff + e.lo * e.buf.stride, e.buf.fieldBits, e.buf.stride, e.toRadix⟩
 
 private abbrev LeafOutsideBits (buf : ItemBufEnv) (w lo hi : ℕ) (mem' mem : ℕ → ℕ) : Prop :=
   ∀ off wd, (off + wd ≤ lo ∨ hi ≤ off) →
@@ -148,96 +144,6 @@ private theorem item_f3_lt {w tb cap idx : ℕ} {buf : ItemBufEnv} {s : Memory.S
     Fits w tb ∧ buf.streamBase + packedWords tb 1 w ≤ s.frontier := by
   obtain ⟨hew, hfb1, hfbw, hst, hibd, hfit_tb, hfr⟩ := hbuf
   exact ⟨hew, by omega, hfbw, Nat.le_mul_of_pos_right _ (by omega), by stride_omega, hfit_tb, hfr⟩
-
-private def PackLeafPairStepPre (w : ℕ) : LeafSortSliceEnv × ℕ → Memory.State → Prop
-  | (e, k), s =>
-    ∃ totalBits cap,
-      ItemBufValid w totalBits cap e.buf s ∧
-      PairRadixValid w totalBits e.toRadix s ∧
-      e.lo + e.segLen ≤ cap ∧ k < e.segLen
-
-private theorem realizes_packLeafPairStep :
-    Realizes .exact packLeafPairStepProg
-      (WordEncoding.encode (α := LeafSortSliceEnv × ℕ))
-      (WordEncoding.encode (α := Unit)) PackLeafPairStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_writeBitsAtGen] cases ⟨e, k⟩
-  all_goals (
-    obtain ⟨tb, cap, hbuf, hrv, hlo_cap, hk_lt⟩ := h
-    obtain ⟨rfl, hw, hikw, hipw, harr, htmp, hcnt, hfit_tb, _, hfr⟩ :=
-      slice_radix_bounds hrv hk_lt hk_lt
-    obtain ⟨_, _, hfbw, hlk, hslot, _, _⟩ := item_f3_lt hbuf (by omega : e.lo + k < cap)
-    have := (readBitsAt_lt e.buf.streamBase (itemSlotBitOff e.buf (e.lo + k))
-      e.buf.fieldBits e.buf.w s.mem).trans_le (Nat.pow_le_pow_right Nat.two_pos hfbw)
-    repeat rw [clientState_writeBitsAtGenProg] at *
-    repeat rw [clientState_readBitsAtGenProg] at *
-    repeat rw [clientResult_readBitsAtGenProg] at *
-    dsimp only [BitAccessPre, itemSlotBitOff] at *
-    first
-      | exact ⟨tb, rfl, hw, by assumption, by omega, hfr⟩
-      | fits)
-
-/-- Pack `(f0, k)` pairs for `k = 0 .. n - 1` from `e.buf[e.lo + k]` into `e.arrBitOff`. -/
-private def packLeafPairsLoopProg : LeafSortSliceEnv × ℕ → Memory.Prog Unit
-  | (e, n) => forRangeProg packLeafPairStepProg e n
-
-/-- Parameter-free (`¬ReadsWidth`, `work = 0`) `Realizes .exact` certificate for
-`packLeafPairsLoopProg`. -/
-private theorem realizes_packLeafPairsLoop :
-    Realizes .exact packLeafPairsLoopProg WordEncoding.encode WordEncoding.encode
-      (fun w (e, n) s => forRangeSafe packLeafPairStepProg PackLeafPairStepPre w e n s)
-      (fun _ _ => 0) :=
-  realizes_forRangeProg realizes_packLeafPairStep fun ⟨_, _⟩ _ => by
-    dsimp only [packLeafPairStepProg]
-    rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
-    omega
-
-/-- Framed specification for `packLeafPairsLoopProg (e, e.segLen)` (`cost ≤ 10 * e.segLen`). -/
-private theorem packLeafPairsLoop_spec {w tb cap : ℕ} {e : LeafSortSliceEnv} {s₀ : Memory.State}
-    (hwf₀ : Memory.WellFormed w s₀) (hbuf : ItemBufValid w tb cap e.buf s₀)
-    (hrv : PairRadixValid w tb e.toRadix s₀) (hlo_cap : e.lo + e.segLen ≤ cap)
-    (hcnt_buf : e.cntBitOff + 2 ^ e.radBits * e.ptrBits ≤ e.buf.itemsBitOff)
-    (hid_lt : ∀ i : Fin e.segLen,
-      readBitsAt e.buf.streamBase (itemSlotBitOff e.buf (e.lo + i.val)) e.buf.fieldBits w s₀.mem <
-        2 ^ e.idBits) :
-    forRangeSafe packLeafPairStepProg PackLeafPairStepPre w e e.segLen s₀ ∧
-    Memory.FramedTriple w s₀ (packLeafPairsLoopProg (e, e.segLen)) (10 * e.segLen)
-      (Set.Ico e.buf.streamBase (e.buf.streamBase + packedWords tb 1 w)) fun () s' =>
-      s'.frontier = s₀.frontier ∧ Memory.WellFormed w s' ∧
-      (∀ i : Fin e.segLen,
-        readPairAt e.buf.streamBase e.arrBitOff e.idBits e.ptrBits w s'.mem i.val =
-          (readBitsAt e.buf.streamBase (itemSlotBitOff e.buf (e.lo + i.val))
-            e.buf.fieldBits w s₀.mem, i.val)) ∧
-      LeafOutsideBits e.buf w e.arrBitOff (e.arrBitOff + e.segLen * (e.idBits + e.ptrBits))
-        s'.mem s₀.mem := by
-  have hat : e.arrBitOff + e.segLen * (e.idBits + e.ptrBits) ≤ e.tmpBitOff := hrv.arr_le_tmp
-  have htc : e.tmpBitOff + e.segLen * (e.idBits + e.ptrBits) ≤ e.cntBitOff := hrv.tmp_le_cnt
-  refine forRangeProg_framed (fun m s => s.frontier = s₀.frontier ∧ Memory.WellFormed w s ∧
-      (∀ i : Fin e.segLen, i.val < m →
-        readPairAt e.buf.streamBase e.arrBitOff e.idBits e.ptrBits w s.mem i.val =
-          (readBitsAt e.buf.streamBase (itemSlotBitOff e.buf (e.lo + i.val))
-            e.buf.fieldBits w s₀.mem, i.val)) ∧
-      LeafOutsideBits e.buf w e.arrBitOff (e.arrBitOff + e.segLen * (e.idBits + e.ptrBits))
-        s.mem s₀.mem)
-    ⟨rfl, hwf₀, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ _ => rfl⟩
-    (fun k hk s ⟨hfr_s, hwf_s, hdone, hout⟩ _ => by
-      have hbuf_s := hbuf.of_frontier hfr_s.symm.le
-      have hrv_s := hrv.of_frontier hfr_s.symm.le
-      obtain ⟨rfl, hw, hikw, hipw, harr, htmp, hcnt, _, _, hfr⟩ := slice_radix_bounds hrv_s hk hk
-      obtain ⟨_, _, _, _, hslot, _, _⟩ := item_f3_lt hbuf_s (by omega : e.lo + k < cap)
-      have hid_s := hout (itemSlotBitOff e.buf (e.lo + k)) e.buf.fieldBits
-        (Or.inr ((Nat.le_add_right _ _).trans' (by omega)))
-      refine ⟨⟨tb, cap, hbuf_s, hrv_s, hlo_cap, hk⟩, ?_⟩
-      unfold packLeafPairStepProg
-      refine readBitsAtGenProg_framedTriple_bind (c₂ := 8) hw _ _ _
-        ((Nat.le_add_right _ _).trans_lt hslot) hfr ?_
-      rw [hid_s]
-      exact (writePairAt_framedTriple hikw hipw (by omega) (hid_lt ⟨k, hk⟩)
-        (hk.trans hrv.len_lt) hwf_s hfr).mono le_rfl fun () _ ⟨hfr', hwf', hself, hne, hout'⟩ =>
-        ⟨hfr'.trans hfr_s, hwf', fun i hi => (Nat.lt_succ_iff_lt_or_eq.mp hi).elim
-            (fun hlt => (hne i.val hlt.ne).trans (hdone i hlt)) fun heq => by rwa [heq],
-          fun o wd hob => (hout' o wd (hob.elim (fun _ => Or.inl (by omega))
-            fun _ => Or.inr (by stride_omega))).trans (hout o wd hob)⟩)
-    fun _ ⟨hfr_s, hwf_s, hdone, hout⟩ _ => ⟨hfr_s, hwf_s, fun i => hdone i i.isLt, hout⟩
 
 private def writeInvTgtStepProg : LeafSortSliceEnv × ℕ → Memory.Prog Unit
   | (e, j) => do
@@ -335,11 +241,13 @@ private theorem writeInvTgtLoop_spec {w tb : ℕ} {e : LeafSortSliceEnv} {s₀ :
 compressed leaf ID `f0`. -/
 private def sortLeafSliceGenProg (e : LeafSortSliceEnv) : Memory.Prog Unit :=
     if 1 < e.segLen then do
-      packLeafPairsLoopProg (e, e.segLen)
       let rs : PairRadixEnv :=
         { w := e.buf.w, streamBase := e.buf.streamBase, len := e.segLen, keyBits := e.idBits,
           valBits := e.ptrBits, radBits := e.radBits, cntBits := e.ptrBits,
           arrBitOff := e.arrBitOff, tmpBitOff := e.tmpBitOff, cntBitOff := e.cntBitOff }
+      fillCodePairsProg
+        { srcBitOff := e.buf.itemsBitOff + e.lo * e.buf.stride, srcBits := e.buf.fieldBits,
+          srcStride := e.buf.stride, re := rs }
       pairRadixSortProg rs
       writeInvTgtLoopProg (e, e.segLen)
       let cp : CyclePermEnv :=
@@ -350,21 +258,22 @@ private def sortLeafSliceGenProg (e : LeafSortSliceEnv) : Memory.Prog Unit :=
 
 private structure SortLeafSliceBranchPre (w : ℕ) (e : LeafSortSliceEnv)
     (s₀ : Memory.State) : Prop where
-  pack_pre : forRangeSafe packLeafPairStepProg PackLeafPairStepPre w e e.segLen s₀
+  fits_lo_off : Fits w (e.buf.itemsBitOff + e.lo * e.buf.stride)
+  pack_pre : FillCodePairsPre w e.toFill s₀
   radix_pre :
     PairRadixSortPre w e.toRadix
-      ((Memory.spec 0).clientState s₀ (packLeafPairsLoopProg (e, e.segLen)))
+      ((Memory.spec 0).clientState s₀ (fillCodePairsProg e.toFill))
   inv_pre :
     forRangeSafe writeInvTgtStepProg WriteInvTgtStepPre w e e.segLen
       ((Memory.spec 0).clientState
-        ((Memory.spec 0).clientState s₀ (packLeafPairsLoopProg (e, e.segLen)))
+        ((Memory.spec 0).clientState s₀ (fillCodePairsProg e.toFill))
         (pairRadixSortProg e.toRadix))
   cycle_pre :
     CyclePermItemsPre w
       { buf := e.buf, lo := e.lo, len := e.segLen, tgtBitOff := e.tmpBitOff, ptrBits := e.ptrBits }
       ((Memory.spec 0).clientState
         ((Memory.spec 0).clientState
-          ((Memory.spec 0).clientState s₀ (packLeafPairsLoopProg (e, e.segLen)))
+          ((Memory.spec 0).clientState s₀ (fillCodePairsProg e.toFill))
           (pairRadixSortProg e.toRadix))
         (writeInvTgtLoopProg (e, e.segLen)))
 
@@ -403,7 +312,7 @@ private structure SortLeafSlicePost (w : ℕ) (e : LeafSortSliceEnv) (s₀ s' : 
 private theorem realizes_sortLeafSliceGen :
     Realizes .exact sortLeafSliceGenProg WordEncoding.encode WordEncoding.encode
       SortLeafSlicePre (fun _ _ => 0) := by
-  realize [realizes_packLeafPairsLoop, realizes_pairRadixSort, realizes_writeInvTgtLoop,
+  realize [realizes_fillCodePairs, realizes_pairRadixSort, realizes_writeInvTgtLoop,
     realizes_cyclePermItemsGen]
   all_goals (
     try rw [clientState_width] at *
@@ -412,7 +321,9 @@ private theorem realizes_sortLeafSliceGen :
       | exact (h.if_gt ‹_›).pack_pre
       | exact (h.if_gt ‹_›).radix_pre
       | exact (h.if_gt ‹_›).inv_pre
-      | exact (h.if_gt ‹_›).cycle_pre)
+      | exact (h.if_gt ‹_›).cycle_pre
+      | (have hlo := (h.if_gt ‹_›).fits_lo_off
+         fits))
 
 /-- Framed specification for `sortLeafSliceGenProg e`
 (`cost ≤ 40 * 2 ^ e.radBits + 250 * e.segLen`). -/
@@ -432,14 +343,23 @@ private theorem sortLeafSlice_spec {w tb cap : ℕ} {e : LeafSortSliceEnv} {s₀
   · have hat : e.arrBitOff + e.segLen * (e.idBits + e.ptrBits) ≤ e.tmpBitOff := hrv.arr_le_tmp
     have htc : e.tmpBitOff + e.segLen * (e.idBits + e.ptrBits) ≤ e.cntBitOff := hrv.tmp_le_cnt
     have h_tp := Nat.mul_le_mul_left e.segLen (Nat.le_add_left e.ptrBits e.idBits)
-    have ⟨hew, _, _, _, hibd, _, _⟩ := hbuf
-    obtain ⟨hp_pre, hp_ft⟩ := packLeafPairsLoop_spec hwf₀ hbuf hrv hlo_cap hcnt_buf
-      fun i => hew ▸ hid_lt i
+    have ⟨hew, _, hfbw, hst, hibd, hfit_tb, _⟩ := hbuf
+    have hse (k : ℕ) := (Nat.add_assoc e.buf.itemsBitOff (e.lo * e.buf.stride)
+      (k * e.buf.stride)).trans (congrArg (e.buf.itemsBitOff + ·) (Nat.add_mul e.lo k _).symm)
+    have hsrc_lt (k : ℕ) (hk : k < e.segLen) :
+        e.buf.itemsBitOff + e.lo * e.buf.stride + k * e.buf.stride < tb :=
+      Nat.lt_of_le_of_lt (hse k).le (by stride_omega)
+    obtain ⟨hp_pre, hp_ft⟩ := fillCodePairs_spec (e := e.toFill)
+      (codeFn := fun i => (readItemTuple e.buf s₀.mem (e.lo + i.val)).f0) hrv hwf₀ hfbw
+      hrv.len_lt.le (show e.arrBitOff + e.segLen * (e.idBits + e.ptrBits) ≤
+        e.buf.itemsBitOff + e.lo * e.buf.stride by omega) hsrc_lt (fun ⟨i, _⟩ => by
+        dsimp only [LeafSortSliceEnv.toFill, LeafSortSliceEnv.toRadix, readItemTuple,
+          itemSlotBitOff]
+        rw [hse i, hew]) hid_lt
     obtain ⟨⟨⟩, s₁, -, hs₁, hp_eq, -, hfr₁, hwf₁, hpair₁, hout₁⟩ := hp_ft.exists_eq
     have hrv₁ := hrv.of_frontier hfr₁.symm.le
     obtain ⟨hr_pre, hr_ft⟩ := pairRadixSort_spec hrv₁ hwf₁
-      (fun i => ((readItemTuple e.buf s₀.mem (e.lo + i.val)).f0, i.val)) fun i => by
-        simpa only [readItemTuple, LeafSortSliceEnv.toRadix, hew] using hpair₁ i
+      (fun i => ((readItemTuple e.buf s₀.mem (e.lo + i.val)).f0, i.val)) hpair₁
     obtain ⟨⟨⟩, s₂, -, hs₂, hr_eq, -, hfr₂, hwf₂, ⟨τ, hpa₂, hsort₂⟩, hout₂⟩ := hr_ft.exists_eq
     obtain ⟨hw_pre, hw_ft⟩ := writeInvTgtLoop_spec hwf₂ (hrv₁.of_frontier hfr₂.symm.le) τ
       fun j => congrArg Prod.snd (hpa₂ j)
@@ -457,9 +377,10 @@ private theorem sortLeafSlice_spec {w tb cap : ℕ} {e : LeafSortSliceEnv} {s₀
       τ.symm htgt₃
     obtain ⟨⟨⟩, s₄, -, -, hc_eq, -, hfr₄, hwf₄, htup₄, hdisj₄⟩ := hc_ft.exists_eq
     clear hp_ft hr_ft hw_ft hc_ft
-    dsimp only [LeafSortSliceEnv.toRadix] at hout₂ hr_eq hs₂ hc_eq hdisj₄
-    refine ⟨⟨h1w, fun _ => ⟨hp_pre, hs₁.symm ▸ hr_pre, hs₁.symm ▸ hs₂.symm ▸ hw_pre,
-      hs₁.symm ▸ hs₂.symm ▸ hs₃.symm ▸ hc_pre⟩⟩, ?_⟩
+    dsimp only [LeafSortSliceEnv.toFill, LeafSortSliceEnv.toRadix]
+      at hout₁ hp_eq hs₁ hout₂ hr_eq hs₂ hc_eq hdisj₄
+    refine ⟨⟨h1w, fun _ => ⟨lt_of_le_of_lt hslot.2 hfit_tb, hp_pre, hs₁.symm ▸ hr_pre,
+      hs₁.symm ▸ hs₂.symm ▸ hw_pre, hs₁.symm ▸ hs₂.symm ▸ hs₃.symm ▸ hc_pre⟩⟩, ?_⟩
     rw [sortLeafSliceGenProg, ite_eq_left hgt]
     framed_walk
     have hout₃₀ : LeafOutsideBits e.buf w e.arrBitOff (e.cntBitOff + 2 ^ e.radBits * e.ptrBits)

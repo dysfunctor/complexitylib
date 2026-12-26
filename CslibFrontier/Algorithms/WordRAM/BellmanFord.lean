@@ -256,9 +256,10 @@ def answerWords (G : Instance) : List ℕ :=
   | none => []
   | some d => (List.finRange G.n).map fun v => encodeDist (d v)
 
-/-- Decode the output word list of `program` back to `Option (Fin G.n → WithTop ℤ)`. -/
+/-- Decode the output word list of `program` back to `Option (Fin G.n → WithTop ℤ)`, accepting only
+distance lists of exact length `G.n`. -/
 def decodeAnswer (G : Instance) (ws : List ℕ) : Option (Fin G.n → WithTop ℤ) :=
-  if ws.isEmpty then none
+  if ws.length != G.n then none
   else some fun v => decodeDist (ws.getD v.val 1)
 
 theorem length_answerWords_le (G : Instance) : (answerWords G).length ≤ G.n := by
@@ -271,7 +272,7 @@ theorem decodeAnswer_answerWords (G : Instance) :
     decodeAnswer G (answerWords G) = bellmanFord G.adj (List.finRange G.n) G.source := by
   unfold decodeAnswer answerWords
   cases bellmanFord G.adj (List.finRange G.n) G.source <;>
-    simp [List.isEmpty_iff, G.n_pos.ne', List.getD_eq_getElem?_getD]
+    simp [G.n_pos.ne, List.getD_eq_getElem?_getD]
 
 /-- `answerWords G` is empty if and only if a negative cycle is reachable from `G.source`. -/
 theorem answerWords_eq_nil_iff (G : Instance) :

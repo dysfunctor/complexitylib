@@ -165,7 +165,7 @@ private theorem lsagAnonPhase2_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize ch
       (F.encode d (sks i • F.generator d), (sks i).val.bits)
     let pkList := keyPairs.map Prod.fst
     let err2 : ℝ≥0 := ((Q2 : ℕ) : ℝ≥0) * ((((rm2 + 1 : ℕ) : ℝ≥0) / 2 ^ n) +
-      ((rm2 * (Q1 * max 1 rm1 + max 1 out1 + Q2 * max 1 rm2 + rm2) : ℕ) : ℝ≥0) / F.order d)
+      ((1 + rm2 * (Q1 * max 1 rm1 + max 1 out1 + Q2 * max 1 rm2 + rm2) : ℕ) : ℝ≥0) / F.order d)
     CloseTo
       ((ProbOracleComp.runWith (F.lsagWordROHandler n d (chalBits n) hWord keyPairs)
           (adv.choose (n, ⟨d, hWord, pkList⟩)) {}).bind
@@ -226,7 +226,7 @@ private theorem lsagAnonChallenge_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize
       (F.encode d (sks i • F.generator d), (sks i).val.bits)
     let pkList := keyPairs.map Prod.fst
     let errC : ℝ≥0 := ((out1 + 1 : ℕ) : ℝ≥0) / 2 ^ n +
-      ((out1 * (Q1 * max 1 rm1 + out1) : ℕ) : ℝ≥0) / F.order d
+      ((1 + out1 * (Q1 * max 1 rm1 + out1) : ℕ) : ℝ≥0) / F.order d
     CloseTo
       ((ProbOracleComp.runWith (F.lsagWordROHandler n d (chalBits n) hWord keyPairs)
           (adv.choose (n, ⟨d, hWord, pkList⟩)) {}).bind
@@ -260,9 +260,7 @@ private theorem lsagAnonChallenge_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize
     obtain ⟨j, hj⟩ := List.mem_ofFn.mp hmem
     rcases Prod.mk.inj hj with ⟨rfl, rfl⟩
     rw [hfind]
-    have hpre' := hpreIdx
-    simp only [lsagSignPrecheck, Bool.and_eq_true, decide_eq_true_eq] at hpre'
-    let π : Fin res1.1.1.ring.length := ⟨_, hpre'.1.2⟩
+    let π : Fin res1.1.1.ring.length := ⟨_, F.lsagSignPrecheck_idx_lt hpreIdx⟩
     have hc := closeTo_bind_lsagSignWord_lsagSignIdeal F (n := n) (m := chalBits n)
       (beta • F.generator d) (sks j) res1.1.1.ring res1.1.1.msg π hpkEq'.symm hpreIdx res1.2.table
       (fun sig table => (ProbOracleComp.runWith
@@ -300,7 +298,7 @@ private theorem lsagAnonPhase1_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize ch
       (F.encode d (sks i • F.generator d), (sks i).val.bits)
     let pkList := keyPairs.map Prod.fst
     let err1 : ℝ≥0 := ((Q1 : ℕ) : ℝ≥0) * ((((rm1 + 1 : ℕ) : ℝ≥0) / 2 ^ n) +
-      ((rm1 * (Q1 * max 1 rm1 + rm1) : ℕ) : ℝ≥0) / F.order d)
+      ((1 + rm1 * (Q1 * max 1 rm1 + rm1) : ℕ) : ℝ≥0) / F.order d)
     CloseTo
       ((ProbOracleComp.runWith (F.lsagWordROHandler n d (chalBits n) hWord keyPairs)
           (adv.choose (n, ⟨d, hWord, pkList⟩)) {}).bind
@@ -360,8 +358,8 @@ private theorem lsagAnonInner_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize cha
       (F.encode d (sks i • F.generator d), (sks i).val.bits)
     let pkList := List.ofFn fun i : Fin (ringSize n) => F.encode d (sks i • F.generator d)
     let aIn := Q2 * (rm2 + 1) + (out1 + 1) + Q1 * (rm1 + 1)
-    let bOrd := Q2 * (rm2 * (Q1 * max 1 rm1 + max 1 out1 + Q2 * max 1 rm2 + rm2)) +
-      out1 * (Q1 * max 1 rm1 + out1) + Q1 * (rm1 * (Q1 * max 1 rm1 + rm1))
+    let bOrd := Q2 * (1 + rm2 * (Q1 * max 1 rm1 + max 1 out1 + Q2 * max 1 rm2 + rm2)) +
+      (1 + out1 * (Q1 * max 1 rm1 + out1)) + Q1 * (1 + rm1 * (Q1 * max 1 rm1 + rm1))
     CloseTo
       ((ProbOracleComp.runWith (F.lsagWordROHandler n d (chalBits n) hWord keyPairs)
           (adv.choose (n, ⟨d, hWord, keyPairs.map Prod.fst⟩)) {}).bind
@@ -382,12 +380,12 @@ private theorem lsagAnonInner_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize cha
   rw [hpkMap] at hP2 hCh hP1' ⊢
   have herr : ((((aIn : ℝ≥0) / 2 ^ n + (bOrd : ℝ≥0) * (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞)) =
       (((Q2 : ℕ) : ℝ≥0) * ((((rm2 + 1 : ℕ) : ℝ≥0) / 2 ^ n) +
-        ((rm2 * (Q1 * max 1 rm1 + max 1 out1 + Q2 * max 1 rm2 + rm2) : ℕ) : ℝ≥0) / F.order d) :
+        ((1 + rm2 * (Q1 * max 1 rm1 + max 1 out1 + Q2 * max 1 rm2 + rm2) : ℕ) : ℝ≥0) / F.order d) :
         ℝ≥0) +
       ((((out1 + 1 : ℕ) : ℝ≥0) / 2 ^ n +
-        ((out1 * (Q1 * max 1 rm1 + out1) : ℕ) : ℝ≥0) / F.order d) : ℝ≥0) +
+        ((1 + out1 * (Q1 * max 1 rm1 + out1) : ℕ) : ℝ≥0) / F.order d) : ℝ≥0) +
       (((Q1 : ℕ) : ℝ≥0) * ((((rm1 + 1 : ℕ) : ℝ≥0) / 2 ^ n) +
-        ((rm1 * (Q1 * max 1 rm1 + rm1) : ℕ) : ℝ≥0) / F.order d) : ℝ≥0) := by
+        ((1 + rm1 * (Q1 * max 1 rm1 + rm1) : ℕ) : ℝ≥0) / F.order d) : ℝ≥0) := by
     rw [← ENNReal.coe_add, ← ENNReal.coe_add]
     refine congrArg ENNReal.ofNNReal ?_
     dsimp only [aIn, bOrd]
@@ -416,15 +414,16 @@ theorem advantage_lsagAnonGame_ideal_split (setup : ℕ → PMF F.Desc)
     F.exists_lsagAnonGuessBounds setup hchal hdesc hout1P hPPT
   let A_inner : ℕ → ℕ := fun n => Q2 n * (rm2 n + 1) + (out1 n + 1) + Q1 n * (rm1 n + 1)
   let A : ℕ → ℕ := fun n => 1 + ringSize n + A_inner n
-  let B : ℕ → ℕ := fun n =>
-    Q2 n * (rm2 n * (Q1 n * max 1 (rm1 n) + max 1 (out1 n) + Q2 n * max 1 (rm2 n) + rm2 n)) +
-      out1 n * (Q1 n * max 1 (rm1 n) + out1 n) +
-      Q1 n * (rm1 n * (Q1 n * max 1 (rm1 n) + rm1 n))
+  let B_inner : ℕ → ℕ := fun n =>
+    Q2 n * (1 + rm2 n * (Q1 n * max 1 (rm1 n) + max 1 (out1 n) + Q2 n * max 1 (rm2 n) + rm2 n)) +
+      (1 + out1 n * (Q1 n * max 1 (rm1 n) + out1 n)) +
+      Q1 n * (1 + rm1 n * (Q1 n * max 1 (rm1 n) + rm1 n))
+  let B : ℕ → ℕ := fun n => 1 + ringSize n + B_inner n
   have hringP := hring.polynomiallyBounded
   refine ⟨A, B, ?_, ?_, fun n => ?_⟩
   · dsimp [A, A_inner]
     fun_prop
-  · dsimp [B]
+  · dsimp [B, B_inner]
     fun_prop
   let realBody (d : F.Desc) (hWord : List Bool) (keyPairs : List (List Bool × List Bool)) : Game :=
     (ProbOracleComp.runWith (F.lsagWordROHandler n d (chalBits n) hWord keyPairs)
@@ -440,13 +439,13 @@ theorem advantage_lsagAnonGame_ideal_split (setup : ℕ → PMF F.Desc)
   refine Game.closeTo_iff_advantage_le.mp ?_
   have htag : CloseTo (ProbComp.eval (F.lsagTagBaseGen n d))
       ((PMF.uniformOfFintype (ZMod (F.order d))).map fun beta =>
-        F.encode d (beta • F.generator d)) (1 / 2 ^ n : ℝ≥0) := by
+        F.encode d (beta • F.generator d)) ((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) := by
     simpa using (F.closeTo_lsagTagBaseGen n d).symm
   have hgen := htag.bind fun hWord _ =>
     (F.closeTo_lsagKeysGen_ideal (ringSize n) n d).symm.bind_left (realBody d hWord)
   simp only [PMF.bind_map, Function.comp_def] at hgen
   refine (hgen.trans (δ := ((((A_inner n : ℝ≥0) / 2 ^ n +
-      (B n : ℝ≥0) * (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞))) ?_).mono (le_of_eq ?_)
+      (B_inner n : ℝ≥0) * (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞))) ?_).mono (le_of_eq ?_)
   · peel_binds beta sks
     exact F.lsagAnonInner_closeTo_ideal (Q1 n) (rm1 n) (out1 n) (Q2 n) (rm2 n)
       (ringSize := ringSize) (chalBits := chalBits) beta sks adv bit
@@ -455,7 +454,8 @@ theorem advantage_lsagAnonGame_ideal_split (setup : ℕ → PMF F.Desc)
         hGuess n d hdn beta s chal idx stWord tbl sigRes hc hidx hmem
   · rw [← ENNReal.coe_add, ← ENNReal.coe_add]
     congr 1
-    dsimp only [A]
+    dsimp only [A, B]
+    simp only [div_eq_mul_inv]
     push_cast
     ring
 

@@ -62,10 +62,13 @@ tail via the real-rank/Frobenius bound (`Correlation.RealRank`).
 * `Cslib.Circuits.Frontier.spectrumRankBound` counts pairs of homogeneous monomials.
 * `Cslib.Circuits.Frontier.Network.feasibleCutStates`: crossing-wire assignments extending to a
   satisfying assignment on a given input.
+* `Cslib.Circuits.Frontier.witnessCutState`: the crossing-wire trace induced by a hidden witness.
 * `Cslib.Circuits.Frontier.weightedWitnessCount` sums products of bit weights over witnesses.
 
 ## Main results
 
+* `Cslib.Circuits.Frontier.feasibleCutStates_hiddenNetwork_eq_image_witnessCutState`: feasible
+  states are exactly the image of accepting witnesses.
 * `Cslib.Circuits.Frontier.Network.abs_correlation_quadForm_le_of_countSpectrumSecondMoment`:
   arbitrary-spectrum second-moment bound with an explicit product tail.
 * `Cslib.Circuits.Frontier.abs_correlation_quadForm_le_of_hiddenCountSpectrumSecondMoment`:
@@ -305,6 +308,45 @@ theorem sq_correlation_quadForm_mul_le_of_cutMultiplicity [Fintype ι]
     (N.rank_cutMultiplicity L)
 
 end Network
+
+section WitnessCutState
+
+universe v
+
+variable {σ : Signature.{v}} {n k : ℕ}
+
+/-- The assignment to crossing wires induced by a hidden witness and the circuit trace. -/
+@[expose] noncomputable def witnessCutState (c : Circuit σ (n + k) 1)
+    (I : Interpretation σ Bool)
+    (L : Set (Compiler.Vertex c)) (x : Fin n → Bool) (y : Fin k → Bool) :
+    (Compiler.graph c).edgeCut L → Bool :=
+  ((Compiler.graph c).edgeCut L).domRestrict
+    (fun e => c.program.trace I (Fin.append x y) e.signal.val)
+
+open Classical in
+/-- The feasible states of the hidden circuit network are exactly the cut traces of its accepting
+witnesses. In particular, the only loss in passing from witnesses to feasible states is collision
+of several witnesses on the same cut trace. -/
+theorem feasibleCutStates_hiddenNetwork_eq_image_witnessCutState
+    (c : Circuit σ (n + k) 1) (I : Interpretation σ Bool) (Acc : Set Bool)
+    (L : Set (Compiler.Vertex c)) (x : Fin n → Bool) :
+    (Compiler.hiddenNetwork c I fun _ => Acc).feasibleCutStates L x =
+      witnessCutState c I L x ''
+        {y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc} := by
+  ext s
+  constructor
+  · rintro ⟨α, hα, rfl⟩
+    obtain ⟨y, hy⟩ := (Compiler.satisfies_hiddenNetwork_iff c I (fun _ => Acc)).mp hα
+    obtain ⟨ho, rfl⟩ := Compiler.satisfies_iff.mp hy
+    exact ⟨y, ho 0, rfl⟩
+  · rintro ⟨y, hy, rfl⟩
+    change c.eval I (Fin.append x y) 0 ∈ Acc at hy
+    let α := fun e : Compiler.Edge c => c.program.trace I (Fin.append x y) e.signal.val
+    refine ⟨α, (Compiler.satisfies_hiddenNetwork_iff c I (fun _ => Acc)).mpr
+      ⟨y, Compiler.satisfies_iff.mpr ⟨?_, rfl⟩⟩, rfl⟩
+    simpa only [Fin.forall_fin_one] using hy
+
+end WitnessCutState
 
 /-- **Nondeterministic circuits.** Hide the witness inputs. At a vertex cut `L`, it suffices
 to control the set of possible positive counts of feasible crossing-wire assignments in each row.

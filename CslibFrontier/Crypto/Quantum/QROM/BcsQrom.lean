@@ -17,9 +17,10 @@ Lifts round-by-round soundness (`IOPRoundByRoundSoundness`) and deterministic-ex
 round-by-round knowledge soundness (`IOPDeterministicRoundByRoundKnowledgeSoundness`) of a
 public-coin Interactive Oracle Proof (`PublicCoinIOP`) to adaptive QROM soundness and
 single-shot, post-verifier straight-line (zero-rewinding) knowledge soundness of its Merkle-tree
-plus Fiat-Shamir BCS compilation (`Cslib.Crypto.Protocols.BCS.bcsVerify`), combining the
-readout-level bounds of `CslibFrontier.Crypto.Quantum.QROM.BcsReadout` with the coherent verifier
-augmentation of `CslibFrontier.Crypto.Quantum.QROM.BcsAugmentReadout`.
+plus Fiat-Shamir BCS compilation (`Cslib.Crypto.Protocols.BCS.bcsVerifyFixedLen`, enforcing
+`σ`-bit Merkle roots across all rounds), combining the readout-level bounds of
+`CslibFrontier.Crypto.Quantum.QROM.BcsReadout` with the coherent verifier augmentation of
+`CslibFrontier.Crypto.Quantum.QROM.BcsAugmentReadout`.
 
 Every bound is proved from Zhandry's compressed-oracle purification with explicit constants and
 sub-normalized initial states (`‖A.init‖ ≤ 1`). Inline private examples at the end of the file
@@ -35,8 +36,11 @@ prefix chaining, both oracle channels, and a non-empty relation).
   superpositions and the output `(stmt, prf)` is fully adaptive; a `Q`-query adversary choosing its
   channel adaptively or in superposition reduces to `Q_MT = Q_FS = Q` by padding each step to query
   both channels with the inactive response register in the uniform Fourier-zero no-op state.
-* **Finite oracle domains:** `ι_MT` and `ι_FS` are finite oracle domains equipped with partial
-  left-inverse encodings (`hmt_leaf`, `hmt_node`, `hfs_inv`).
+* **Finite oracle domains:** `ι_MT` and `ι_FS` are finite oracle domains fixed prior to the
+  adversary and equipped with adversary-independent partial left-inverse encodings (`hmt_leaf`,
+  `hmt_node`, and `hfs_inv` over all `σ`-bit root vectors). `bcsVerifyFixedLen` enforces `σ`-bit
+  Merkle root lengths across all `r` rounds (queried or unqueried), preventing non-`σ`-bit
+  unqueried roots from colliding under `fsEnc`.
 * **Knowledge-soundness hypothesis:** `bcs_qrom_deterministic_rbr_knowledge_soundness` and
   `bcs_qrom_deterministic_rbr_knowledge_soundness_expanded` assume
   `IOPDeterministicRoundByRoundKnowledgeSoundness`, a strictly stronger deterministic-extraction
@@ -67,7 +71,7 @@ prefix chaining, both oracle channels, and a non-empty relation).
 ## Main results
 
 * `Cslib.Crypto.QROM.bcs_qrom_soundness`: tight explicit-constant adaptive QROM soundness bound for
-  `bcsVerify` from `IOPRoundByRoundSoundness` (fixed deterministic channel schedule, after
+  `bcsVerifyFixedLen` from `IOPRoundByRoundSoundness` (fixed deterministic channel schedule, after
   [CMS2019], locator not verified):
   `((Q_MT + q_V) * √(6 * (3 * (Q_MT + q_V) + r * (Q_FS + r)) / 2^σ) + (Q_FS + r) * √(6 * ε))² +
    2 * r / |Chal| + 2 * q_V / 2^σ`, where `q_V = K * (d + 1)`.
@@ -76,7 +80,8 @@ prefix chaining, both oracle channels, and a non-empty relation).
   `12 * (Q_FS + r)² * ε + 12 * (Q_MT + q_V)² * (3 * (Q_MT + q_V) + r * (Q_FS + r)) / 2^σ +
    2 * r / |Chal| + 2 * q_V / 2^σ`.
 * `Cslib.Crypto.QROM.bcsQromExtractorState_joint_accept_marginal`: exact joint marginal
-  `Pr[P a ∧ accept] = Pr_real[P a ∧ bcsVerify]` for `bcsQromExtractorState` and any decidable `P`.
+  `Pr[P a ∧ accept] = Pr_real[P a ∧ bcsVerifyFixedLen]` for `bcsQromExtractorState` and any
+  decidable `P`.
 * `Cslib.Crypto.QROM.bcsQromExtractorState_support_card_le`: active database-support cardinality
   bounds `(dbSupport D_MT).card ≤ Q_MT + K * (d + 1)` and `(dbSupport D_FS).card ≤ Q_FS + r` on
   every nonzero basis component of `bcsQromExtractorState`.
@@ -134,10 +139,10 @@ private theorem bcs_aug_accept_prob_eq
     [Fintype Chal] [AddCommGroup Chal] [Fintype W]
     (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
+    (mtEnc : List Bool → ι_MT) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
+    (hK : ∀ x chals, (iop.queries x chals).length ≤ K)
     (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
     (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
-    (mtEnc : List Bool → ι_MT) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
-    (hK : ∀ a chals, (iop.queries (stmt a) chals).length ≤ K)
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W)
     (P : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop) [DecidablePred P]
     (H₁ : ι_MT → BitString σ) (H₂ : ι_FS → Chal) :
@@ -147,7 +152,7 @@ private theorem bcs_aug_accept_prob_eq
           bcsVerifyFromAcc iop stmt prf (bcsAugOrig e) (bcsAugChals e) (bcsAugMt e) = true) =
       measureProb (A.runAt H₁ H₂ A.sched.length)
         (univ.filter fun a => P a ∧
-          bcsVerify iop (fun _ b => List.ofFn (H₁ (mtEnc b))) [] encSym
+          bcsVerifyFixedLen iop (fun _ b => List.ofFn (H₁ (mtEnc b))) [] σ encSym
             (chainedFS (H₂ ∘ fsEnc)) (stmt a) (prf a) = true) := by
   dsimp only
   rw [bcsVerifyAugment_runAt_eq, measureProb_pushState
@@ -155,7 +160,7 @@ private theorem bcs_aug_accept_prob_eq
   exact congrArg (measureProb _) (Finset.ext fun a => by
     simp only [mem_filter, mem_univ, true_and]
     dsimp only [bcsFinalEmbed, bcsAugOrig, bcsAugChals, bcsAugMt]
-    rw [bcsVerifyFromAcc_eq_bcsVerify iop encSym stmt prf mtEnc fsEnc H₁ H₂ a (hK a _)])
+    rw [bcsVerifyFromAcc_eq_bcsVerifyFixedLen iop encSym stmt prf mtEnc fsEnc H₁ H₂ a (hK _ _)])
 
 end BcsQromHelpers
 
@@ -195,7 +200,7 @@ schedule, after [CMS2019] (locator not verified). For any two-channel QROM adver
 `IOPRoundByRoundSoundness` with per-round escape probability at most `ε` on false statements
 `x ∉ lang`, and any IOP making at most `K` oracle queries (`q_V = K * (d + 1)` Merkle verifier
 hash evaluations), the expected probability over independent uniform random oracles `(H₁, H₂)` that
-`A` produces an accepting `bcsVerify` proof for `stmt a ∉ lang` is at most
+`A` produces an accepting `bcsVerifyFixedLen` proof for `stmt a ∉ lang` is at most
 `((Q_MT + q_V) * √(6 * (3 * (Q_MT + q_V) + r * (Q_FS + r)) / 2^σ) +
   (Q_FS + r) * √(6 * ε))² + 2 * r / |Chal| + 2 * q_V / 2^σ`. -/
 theorem bcs_qrom_soundness
@@ -211,24 +216,25 @@ theorem bcs_qrom_soundness
         ε * (Fintype.card Chal : ℝ))
     (encSym : Sym → List Bool) (decSym : List Bool → Sym)
     (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym)
-    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
-    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
     (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
     (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
-    (hfs_inv : ∀ a (j : Fin r) (chals : Fin r → Chal),
-      fsDecode (fsEnc (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j))) =
-        (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j)))
+    (hfs_inv : ∀ (x : Stmt) (roots : Fin r → List Bool) (j : Fin r) (chals : Fin r → Chal),
+      (∀ i, (roots i).length = σ) →
+      fsDecode (fsEnc (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j))) =
+        (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j)))
     (hmt_leaf : ∀ val : Sym, toBits (mtEnc (encSym val)) = encSym val)
     (hmt_node : d ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
       toBits (mtEnc (encProd encBits encBits (l₁, l₂))) = encProd encBits encBits (l₁, l₂))
-    (hK : ∀ a chals, (iop.queries (stmt a) chals).length ≤ K)
+    (hK : ∀ x chals, (iop.queries x chals).length ≤ K)
+    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
+    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W) (hinit : ‖A.init‖ ≤ 1) :
     let Q_MT' : ℝ := ((schedCountChan1 A.sched A.sched.length + K * (d + 1) : ℕ) : ℝ)
     let Q_FS' : ℝ := ((schedCountChan2 A.sched A.sched.length + r : ℕ) : ℝ)
     (𝔼 H : (ι_MT → BitString σ) × (ι_FS → Chal),
       measureProb (A.runAt H.1 H.2 A.sched.length)
         (univ.filter fun a => stmt a ∉ lang ∧
-          bcsVerify iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] encSym
+          bcsVerifyFixedLen iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] σ encSym
             (chainedFS (H.2 ∘ fsEnc)) (stmt a) (prf a) = true)) ≤
       (Q_MT' * Real.sqrt (6 * (3 * Q_MT' + (r : ℝ) * Q_FS') / (2 : ℝ) ^ σ) +
         Q_FS' * Real.sqrt (6 * ε)) ^ 2 +
@@ -237,8 +243,8 @@ theorem bcs_qrom_soundness
   by_cases hne : Nonempty (TwoAdvReg ι_MT (BitString σ) ι_FS Chal W)
   · obtain ⟨⟨⟨x₁₀, _⟩, ⟨x₂₀, _⟩, w₀⟩⟩ := hne
     let A_aug := bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
-    let R := bcsAugReadout iop encSym decSym hdec defaultSym stmt prf toBits mtEnc fsDecode fsEnc
-      hfs_inv hmt_leaf hmt_node hK
+    let R := bcsAugReadout iop encSym decSym hdec defaultSym toBits mtEnc fsDecode fsEnc
+      hfs_inv hmt_leaf hmt_node hK stmt prf
     have hcounts := bcsVerifyAugment_schedCounts (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc
       fsEnc A
     have hmain := bcs_readout_qrom_soundness R_FS hrbr hε0 hε R A_aug
@@ -247,7 +253,7 @@ theorem bcs_qrom_soundness
         ⟨hs.1, fun m _ => hs.2 m⟩
     rw [hcounts.1, hcounts.2] at hmain
     refine (le_of_eq (Finset.expect_congr rfl fun H _ => ?_)).trans hmain
-    exact (bcs_aug_accept_prob_eq x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc hK A
+    exact (bcs_aug_accept_prob_eq x₁₀ x₂₀ w₀ iop encSym mtEnc fsEnc hK stmt prf A
       (fun a => stmt a ∉ lang) H.1 H.2).symm.trans
       (congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter, R, bcsAugReadout]))
   · have := not_nonempty_iff.mp hne
@@ -275,31 +281,32 @@ theorem bcs_qrom_soundness_expanded
         ε * (Fintype.card Chal : ℝ))
     (encSym : Sym → List Bool) (decSym : List Bool → Sym)
     (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym)
-    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
-    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
     (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
     (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
-    (hfs_inv : ∀ a (j : Fin r) (chals : Fin r → Chal),
-      fsDecode (fsEnc (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j))) =
-        (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j)))
+    (hfs_inv : ∀ (x : Stmt) (roots : Fin r → List Bool) (j : Fin r) (chals : Fin r → Chal),
+      (∀ i, (roots i).length = σ) →
+      fsDecode (fsEnc (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j))) =
+        (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j)))
     (hmt_leaf : ∀ val : Sym, toBits (mtEnc (encSym val)) = encSym val)
     (hmt_node : d ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
       toBits (mtEnc (encProd encBits encBits (l₁, l₂))) = encProd encBits encBits (l₁, l₂))
-    (hK : ∀ a chals, (iop.queries (stmt a) chals).length ≤ K)
+    (hK : ∀ x chals, (iop.queries x chals).length ≤ K)
+    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
+    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W) (hinit : ‖A.init‖ ≤ 1) :
     let Q_MT' : ℝ := ((schedCountChan1 A.sched A.sched.length + K * (d + 1) : ℕ) : ℝ)
     let Q_FS' : ℝ := ((schedCountChan2 A.sched A.sched.length + r : ℕ) : ℝ)
     (𝔼 H : (ι_MT → BitString σ) × (ι_FS → Chal),
       measureProb (A.runAt H.1 H.2 A.sched.length)
         (univ.filter fun a => stmt a ∉ lang ∧
-          bcsVerify iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] encSym
+          bcsVerifyFixedLen iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] σ encSym
             (chainedFS (H.2 ∘ fsEnc)) (stmt a) (prf a) = true)) ≤
       12 * Q_FS' ^ 2 * ε +
         12 * Q_MT' ^ 2 * (3 * Q_MT' + (r : ℝ) * Q_FS') / (2 : ℝ) ^ σ +
         2 * (r : ℝ) / (Fintype.card Chal : ℝ) +
         2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ := by
-  exact (bcs_qrom_soundness R_FS hrbr hε0 hε encSym decSym hdec defaultSym stmt prf
-    toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node hK A hinit).trans <| by
+  exact (bcs_qrom_soundness R_FS hrbr hε0 hε encSym decSym hdec defaultSym
+    toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node hK stmt prf A hinit).trans <| by
     linarith [cms_sq_expand (σ := σ) (schedCountChan1 A.sched A.sched.length + K * (d + 1))
       (schedCountChan2 A.sched A.sched.length + r) r hε0]
 
@@ -310,10 +317,10 @@ game. -/
 theorem bcsQromExtractorState_joint_accept_marginal [DecidableEq Chal]
     (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
+    (mtEnc : List Bool → ι_MT) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
+    (hK : ∀ x chals, (iop.queries x chals).length ≤ K)
     (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
     (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
-    (mtEnc : List Bool → ι_MT) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
-    (hK : ∀ a chals, (iop.queries (stmt a) chals).length ≤ K)
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W)
     (P : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop) [DecidablePred P] :
     measureProb (bcsQromExtractorState (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A)
@@ -322,10 +329,10 @@ theorem bcsQromExtractorState_joint_accept_marginal [DecidableEq Chal]
       𝔼 H : (ι_MT → BitString σ) × (ι_FS → Chal),
         measureProb (A.runAt H.1 H.2 A.sched.length)
           (univ.filter fun a => P a ∧
-            bcsVerify iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] encSym
+            bcsVerifyFixedLen iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] σ encSym
               (chainedFS (H.2 ∘ fsEnc)) (stmt a) (prf a) = true) := by
   exact (measureProb_compTwoRun_adv_eq_expect _ _ _).trans (Finset.expect_congr rfl fun H _ =>
-    bcs_aug_accept_prob_eq x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc hK A P H.1 H.2)
+    bcs_aug_accept_prob_eq x₁₀ x₂₀ w₀ iop encSym mtEnc fsEnc hK stmt prf A P H.1 H.2)
 
 /-- Active database-support cardinality bound on the support of `bcsQromExtractorState`: every
 nonzero basis component `(e, (D_MT, D_FS))` satisfies
@@ -366,7 +373,7 @@ soundness (which remains open in #6042 and #5293). For any two-channel QROM adve
 (`‖A.init‖ ≤ 1`) with fixed deterministic channel schedule `A.sched`, a single post-verifier
 measurement of `bcsQromExtractorState` (zero rewinding) simultaneously yields:
 1. the exact marginal distribution of `A`'s output register `a` (`bcsAugOrig p.1`),
-2. the exact marginal probability that `bcsVerify` accepts (see
+2. the exact marginal probability that `bcsVerifyFixedLen` accepts (see
    `bcsQromExtractorState_joint_accept_marginal` for the joint `(P a ∧ accept)` marginal), and
 3. a single-shot, post-verifier straight-line witness extractor
    `iopExtract (stmt a) (bcsExtractOracles ... D_MT (prf a).roots)`
@@ -386,17 +393,18 @@ theorem bcs_qrom_deterministic_rbr_knowledge_soundness [DecidableEq Chal]
         ε * (Fintype.card Chal : ℝ))
     (encSym : Sym → List Bool) (decSym : List Bool → Sym)
     (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym)
-    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
-    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
     (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
     (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
-    (hfs_inv : ∀ a (j : Fin r) (chals : Fin r → Chal),
-      fsDecode (fsEnc (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j))) =
-        (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j)))
+    (hfs_inv : ∀ (x : Stmt) (roots : Fin r → List Bool) (j : Fin r) (chals : Fin r → Chal),
+      (∀ i, (roots i).length = σ) →
+      fsDecode (fsEnc (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j))) =
+        (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j)))
     (hmt_leaf : ∀ val : Sym, toBits (mtEnc (encSym val)) = encSym val)
     (hmt_node : d ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
       toBits (mtEnc (encProd encBits encBits (l₁, l₂))) = encProd encBits encBits (l₁, l₂))
-    (hK : ∀ a chals, (iop.queries (stmt a) chals).length ≤ K)
+    (hK : ∀ x chals, (iop.queries x chals).length ≤ K)
+    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
+    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W) (hinit : ‖A.init‖ ≤ 1) :
     let ψ_ext := bcsQromExtractorState (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
     let Q_MT' : ℝ := ((schedCountChan1 A.sched A.sched.length + K * (d + 1) : ℕ) : ℝ)
@@ -411,7 +419,7 @@ theorem bcs_qrom_deterministic_rbr_knowledge_soundness [DecidableEq Chal]
       (𝔼 H : (ι_MT → BitString σ) × (ι_FS → Chal),
         measureProb (A.runAt H.1 H.2 A.sched.length)
           (univ.filter fun a =>
-            bcsVerify iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] encSym
+            bcsVerifyFixedLen iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] σ encSym
               (chainedFS (H.2 ∘ fsEnc)) (stmt a) (prf a) = true)) ∧
     measureProb ψ_ext
       (univ.filter fun ⟨e, D_MT, _⟩ =>
@@ -428,8 +436,8 @@ theorem bcs_qrom_deterministic_rbr_knowledge_soundness [DecidableEq Chal]
     (hε (stmt ((x₁₀, 0), (x₂₀, 0), w₀)) [] (fun _ => defaultSym) (hks.init_doomed _)))
     (Nat.cast_pos.mpr Fintype.card_pos)
   let A_aug := bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
-  let R := bcsAugReadout iop encSym decSym hdec defaultSym stmt prf toBits mtEnc fsDecode fsEnc
-    hfs_inv hmt_leaf hmt_node hK
+  let R := bcsAugReadout iop encSym decSym hdec defaultSym toBits mtEnc fsDecode fsEnc
+    hfs_inv hmt_leaf hmt_node hK stmt prf
   have hcounts := bcsVerifyAugment_schedCounts (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc
     fsEnc A
   obtain ⟨hmarg, hfail⟩ := bcs_readout_qrom_deterministic_rbr_knowledge_soundness R_FS hks hε0
@@ -444,7 +452,7 @@ theorem bcs_qrom_deterministic_rbr_knowledge_soundness [DecidableEq Chal]
           _),
     (by
       simpa only [true_and] using bcsQromExtractorState_joint_accept_marginal (K := K) x₁₀ x₂₀ w₀
-        iop encSym stmt prf mtEnc fsEnc hK A (fun _ => True)),
+        iop encSym mtEnc fsEnc hK stmt prf A (fun _ => True)),
     (le_of_eq (congrArg (measureProb _) (Finset.ext fun ⟨_, _, _⟩ => by
       simp only [mem_filter, R, bcsAugReadout]))).trans hfail⟩
 
@@ -474,17 +482,18 @@ theorem bcs_qrom_deterministic_rbr_knowledge_soundness_expanded [DecidableEq Cha
         ε * (Fintype.card Chal : ℝ))
     (encSym : Sym → List Bool) (decSym : List Bool → Sym)
     (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym)
-    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
-    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
     (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
     (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
-    (hfs_inv : ∀ a (j : Fin r) (chals : Fin r → Chal),
-      fsDecode (fsEnc (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j))) =
-        (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j)))
+    (hfs_inv : ∀ (x : Stmt) (roots : Fin r → List Bool) (j : Fin r) (chals : Fin r → Chal),
+      (∀ i, (roots i).length = σ) →
+      fsDecode (fsEnc (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j))) =
+        (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j)))
     (hmt_leaf : ∀ val : Sym, toBits (mtEnc (encSym val)) = encSym val)
     (hmt_node : d ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
       toBits (mtEnc (encProd encBits encBits (l₁, l₂))) = encProd encBits encBits (l₁, l₂))
-    (hK : ∀ a chals, (iop.queries (stmt a) chals).length ≤ K)
+    (hK : ∀ x chals, (iop.queries x chals).length ≤ K)
+    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
+    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W) (hinit : ‖A.init‖ ≤ 1) :
     let ψ_ext := bcsQromExtractorState (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
     let Q_MT' : ℝ := ((schedCountChan1 A.sched A.sched.length + K * (d + 1) : ℕ) : ℝ)
@@ -499,7 +508,7 @@ theorem bcs_qrom_deterministic_rbr_knowledge_soundness_expanded [DecidableEq Cha
       (𝔼 H : (ι_MT → BitString σ) × (ι_FS → Chal),
         measureProb (A.runAt H.1 H.2 A.sched.length)
           (univ.filter fun a =>
-            bcsVerify iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] encSym
+            bcsVerifyFixedLen iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] σ encSym
               (chainedFS (H.2 ∘ fsEnc)) (stmt a) (prf a) = true)) ∧
     measureProb ψ_ext
       (univ.filter fun ⟨e, D_MT, _⟩ =>
@@ -513,8 +522,8 @@ theorem bcs_qrom_deterministic_rbr_knowledge_soundness_expanded [DecidableEq Cha
         2 * (r : ℝ) / (Fintype.card Chal : ℝ) +
         2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ := by
   obtain ⟨h1, h2, h3⟩ := bcs_qrom_deterministic_rbr_knowledge_soundness R_FS x₁₀ x₂₀ w₀ hks hε
-    encSym decSym hdec defaultSym stmt prf toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node
-    hK A hinit
+    encSym decSym hdec defaultSym toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node hK
+    stmt prf A hinit
   exact ⟨h1, h2, h3.trans <| by
     linarith [cms_sq_expand (σ := σ) (schedCountChan1 A.sched A.sched.length + K * (d + 1))
       (schedCountChan2 A.sched A.sched.length + r) r
@@ -581,21 +590,23 @@ private theorem bcsD1_rbr_ks :
 
 private def bcsD1Prf :
     TwoAdvReg BcsD1MtDom (BitString 12) BcsD1FsDom (BitString 12) Unit → BCSProof 2 Bool
-  | ((_, y₁), _, _) =>
-      { roots := fun j => if j = 0 then List.ofFn y₁ else List.ofFn (0 : BitString 12)
+  | ((x₁, y₁), _, _) =>
+      { roots := fun j =>
+          if j = 0 then List.ofFn y₁
+          else if x₁ = .inl true then [] else List.ofFn (0 : BitString 12)
         openings := [⟨false, [List.ofFn (0 : BitString 12)]⟩] }
 
-private theorem bcsD1_hfs_inv
-    (a : TwoAdvReg BcsD1MtDom (BitString 12) BcsD1FsDom (BitString 12) Unit)
-    (j : Fin 2) (chals : Fin 2 → BitString 12) :
-    bcsD1FsDecode (bcsD1FsEnc (false, rootPrefix (bcsD1Prf a).roots j,
-        List.ofFn (prefixChallenges chals j))) =
-      (false, rootPrefix (bcsD1Prf a).roots j, List.ofFn (prefixChallenges chals j)) := by
-  rcases a with ⟨⟨_, y₁⟩, _, _⟩
+private theorem bcsD1_hfs_inv (x : Bool) (roots : Fin 2 → List Bool)
+    (j : Fin 2) (chals : Fin 2 → BitString 12) (hroots : ∀ i, (roots i).length = 12) :
+    bcsD1FsDecode (bcsD1FsEnc (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j))) =
+      (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j)) := by
   fin_cases j
-  · exact congrArg (fun x => (false, [List.ofFn x], [])) (BitString.ofList_ofFn y₁)
-  · exact congrArg₂ (fun x z => (false, [List.ofFn x, List.ofFn z], [chals 0]))
-      (BitString.ofList_ofFn y₁) (BitString.ofList_ofFn 0)
+  · change bcsD1FsDecode (bcsD1FsEnc (x, [roots 0], [])) = (x, [roots 0], [])
+    simp only [bcsD1FsEnc, bcsD1FsDecode, BitString.ofFn_ofList (hroots 0)]
+  · change bcsD1FsDecode (bcsD1FsEnc (x, [roots 0, roots 1], [chals 0])) =
+      (x, [roots 0, roots 1], [chals 0])
+    simp only [bcsD1FsEnc, bcsD1FsDecode, BitString.ofFn_ofList (hroots 0),
+      BitString.ofFn_ofList (hroots 1)]
 
 private noncomputable def bcsD1Alg :
     TwoChannelQromAlg BcsD1MtDom (BitString 12) BcsD1FsDom (BitString 12) Unit where
@@ -611,10 +622,24 @@ private theorem bcsD1Alg_runAt_zero :
   simp [advOracleChan2_apply, advOracleChan1_apply]
 
 private theorem bcsD1_verify_zero :
-    bcsVerify bcsD1Iop (fun _ _ => List.ofFn (0 : BitString 12)) [] (fun b => [b])
+    bcsVerifyFixedLen bcsD1Iop (fun _ _ => List.ofFn (0 : BitString 12)) [] 12 (fun b => [b])
       (chainedFS ((fun _ : BcsD1FsDom => (0 : BitString 12)) ∘ bcsD1FsEnc)) false
       (bcsD1Prf ((.inl false, 0), (.inl (false, 0), 0), ())) = true :=
   rfl
+
+private theorem bcsD1_accept_prob_pos :
+    0 < 𝔼 H : (BcsD1MtDom → BitString 12) × (BcsD1FsDom → BitString 12),
+      measureProb (bcsD1Alg.runAt H.1 H.2 bcsD1Alg.sched.length)
+        (univ.filter fun a =>
+          bcsVerifyFixedLen bcsD1Iop (fun _ b => List.ofFn (H.1 (bcsD1MtEnc b))) [] 12
+            (fun b => [b]) (chainedFS (H.2 ∘ bcsD1FsEnc)) false (bcsD1Prf a) = true) := by
+  refine Finset.expect_pos' (fun _ _ => measureProb_nonneg _ _)
+    ⟨(fun _ => 0, fun _ => 0), mem_univ _, ?_⟩
+  dsimp only
+  rw [bcsD1Alg_runAt_zero, measureProb_ket, ite_eq_left]
+  · exact zero_lt_one
+  · simp only [mem_filter, mem_univ, true_and]
+    exact bcsD1_verify_zero
 
 private theorem card_bitString12 : (Fintype.card (BitString 12) : ℝ) = 4096 := by
   norm_num [BitString.card]
@@ -634,21 +659,29 @@ private theorem bcsD1_rhs_lt_one :
   norm_num at hexp ⊢
   linarith
 
--- Honest completeness of the witness IOP on `(true, true)`.
-private example (chals : Fin 2 → BitString 12) :
-    bcsD1Rel true true ∧ iopVerify bcsD1Iop true chals (fun _ _ => true) = true :=
-  ⟨⟨rfl, rfl⟩, by simp [iopVerify, iopAnswers, bcsD1Iop]⟩
+-- Honest completeness of `bcsD1Iop` and `bcsVerifyFixedLen` on `(true, true)`.
+private example (H : List Bool → List Bool → List Bool) (k : List Bool)
+    (hlen : ∀ y, (H k y).length = 12) (hFS : Bool → List (List Bool) → BitString 12)
+    (chals : Fin 2 → BitString 12) :
+    bcsD1Rel true true ∧ iopVerify bcsD1Iop true chals (fun _ _ => true) = true ∧
+      bcsVerifyFixedLen bcsD1Iop H k 12 (fun b => [b]) hFS true
+        (bcsProve bcsD1Iop H k (fun b => [b]) hFS true true) = true := by
+  have hcomp : IOPCompleteness bcsD1Iop bcsD1Rel := fun x w ⟨hx, hw⟩ _ => by
+    subst hx; subst hw; simp [iopVerify, iopAnswers, bcsD1Iop, iopProverOracles]
+  exact ⟨⟨rfl, rfl⟩, hcomp true true ⟨rfl, rfl⟩ chals,
+    bcsVerifyFixedLen_bcsProve_eq_true hcomp H k hlen (fun b => [b]) hFS ⟨rfl, rfl⟩⟩
 
 -- Depth-1 two-round non-vacuity witness for `bcs_qrom_soundness` (`r = 2, d = 1, σ = 12, K = 1,
--- Q_MT = 1, Q_FS = 1, ε = 1 / 4096`): `0 < LHS ≤ RHS < 1`.
+-- Q_MT = 1, Q_FS = 1, ε = 1 / 4096`), where `bcsD1Prf` outputs `roots 1 = []` on the
+-- zero-amplitude/rejecting state `(.inl true, 0)`: `0 < LHS ≤ RHS < 1`.
 open Classical in
 private example :
     let lang : Set Bool := {x | ∃ w, bcsD1Rel x w}
     let lhs := 𝔼 H : (BcsD1MtDom → BitString 12) × (BcsD1FsDom → BitString 12),
       measureProb (bcsD1Alg.runAt H.1 H.2 bcsD1Alg.sched.length)
         (univ.filter fun a => false ∉ lang ∧
-          bcsVerify bcsD1Iop (fun _ b => List.ofFn (H.1 (bcsD1MtEnc b))) [] (fun b => [b])
-            (chainedFS (H.2 ∘ bcsD1FsEnc)) false (bcsD1Prf a) = true)
+          bcsVerifyFixedLen bcsD1Iop (fun _ b => List.ofFn (H.1 (bcsD1MtEnc b))) [] 12
+            (fun b => [b]) (chainedFS (H.2 ∘ bcsD1FsEnc)) false (bcsD1Prf a) = true)
     let rhs :=
       (((1 + 1 * (1 + 1) : ℕ) : ℝ) *
           Real.sqrt (6 * (3 * ((1 + 1 * (1 + 1) : ℕ) : ℝ) +
@@ -656,7 +689,8 @@ private example :
         ((1 + 2 : ℕ) : ℝ) * Real.sqrt (6 * ((1 : ℝ) / 4096))) ^ 2 +
         2 * (2 : ℝ) / (Fintype.card (BitString 12) : ℝ) +
         2 * ((1 * (1 + 1) : ℕ) : ℝ) / (2 : ℝ) ^ (12 : ℕ)
-    0 < lhs ∧ lhs ≤ rhs ∧ rhs < 1 := by
+    (bcsD1Prf ((.inl true, 0), (.inl (false, 0), 0), ())).roots 1 = [] ∧
+      0 < lhs ∧ lhs ≤ rhs ∧ rhs < 1 := by
   have hnotlang : false ∉ ({x : Bool | ∃ w, bcsD1Rel x w} : Set Bool) := by
     rintro ⟨_, h, _⟩; cases h
   have hbound := bcs_qrom_soundness (K := 1) (bitStringQromRange 12)
@@ -664,16 +698,13 @@ private example :
     (fun _ _ _ _ _ => bcsD1_escape_le fun _ => by
       simp only [mem_filter, mem_univ, true_and, not_not])
     (fun b => [b]) (fun l => l.headD false) (fun _ => rfl) false
-    (fun _ => false) bcsD1Prf bcsD1ToBits bcsD1MtEnc bcsD1FsDecode bcsD1FsEnc
-    bcsD1_hfs_inv bcsD1_hmt_leaf bcsD1_hmt_node (fun _ _ => le_rfl) bcsD1Alg (norm_ket _).le
-  refine ⟨?_, ?_, by rw [card_bitString12]; exact bcsD1_rhs_lt_one⟩
-  · refine Finset.expect_pos' (fun _ _ => measureProb_nonneg _ _)
-      ⟨(fun _ => 0, fun _ => 0), mem_univ _, ?_⟩
-    dsimp only
-    rw [bcsD1Alg_runAt_zero, measureProb_ket, ite_eq_left]
-    · exact zero_lt_one
-    · simp only [mem_filter, mem_univ, true_and]
-      exact ⟨hnotlang, bcsD1_verify_zero⟩
+    bcsD1ToBits bcsD1MtEnc bcsD1FsDecode bcsD1FsEnc
+    bcsD1_hfs_inv bcsD1_hmt_leaf bcsD1_hmt_node (fun _ _ => le_rfl)
+    (fun _ => false) bcsD1Prf bcsD1Alg (norm_ket _).le
+  refine ⟨rfl, ?_, ?_, by rw [card_bitString12]; exact bcsD1_rhs_lt_one⟩
+  · refine bcsD1_accept_prob_pos.trans_eq (Finset.expect_congr rfl fun _ _ =>
+      congrArg (measureProb _) (Finset.ext fun _ => by
+        simp only [mem_filter, mem_univ, true_and, hnotlang, not_false_eq_true]))
   · dsimp only at hbound ⊢
     simp only [show schedCountChan1 bcsD1Alg.sched bcsD1Alg.sched.length = 1 from rfl,
       show schedCountChan2 bcsD1Alg.sched bcsD1Alg.sched.length = 1 from rfl,
@@ -681,6 +712,51 @@ private example :
     refine (le_of_eq ?_).trans hbound
     exact Finset.expect_congr (Finset.ext fun _ => by simp only [mem_univ]) fun _ _ =>
       congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter, mem_univ, true_and])
+
+-- Negative witness: against a lossless 12-bit-root codec that collapses malformed lengths to
+-- `.inl (false, 0)`, an unqueried empty round-1 root (`roots 1 = []`) forces `chals 1 = chals 0`
+-- and passes unguarded `bcsVerify = true` on `x = false` for every oracle `(H₁, H₂)`, whereas both
+-- `bcsVerifyFixedLen` (at `σ = 12`) and `bcsVerifyFromAcc` reject it.
+private example (H₁ : BcsD1MtDom → BitString 12) (H₂ : BcsD1FsDom → BitString 12)
+    (a : TwoAdvReg BcsD1MtDom (BitString 12) BcsD1FsDom (BitString 12) Unit)
+    (chals : Fin 2 → BitString 12) (mt : Fin (0 * (0 + 1)) → BitString 12) :
+    let iop : PublicCoinIOP 2 0 Bool Unit Bool (BitString 12) :=
+      { proveRound := fun _ _ _ _ _ => false, queries := fun _ _ => []
+        decide := fun x cs _ => x || decide (cs 0 = cs 1) }
+    let fsEncLen : BCSFSQuery Bool (BitString 12) → BcsD1FsDom
+      | (x, [l₀], []) =>
+          if l₀.length == 12 then .inl (x, BitString.ofList 12 l₀) else .inl (false, 0)
+      | (x, [l₀, l₁], [c₀]) =>
+          if l₀.length == 12 && l₁.length == 12 then
+            .inr (x, BitString.ofList 12 l₀, BitString.ofList 12 l₁, c₀)
+          else .inl (false, 0)
+      | _ => .inl (false, 0)
+    let badPrf : BCSProof 2 Bool :=
+      { roots := fun j => if j = 0 then List.replicate 12 false else [], openings := [] }
+    (∀ (x : Bool) (roots : Fin 2 → List Bool) (j : Fin 2) (cs : Fin 2 → BitString 12),
+      (∀ i, (roots i).length = 12) →
+      bcsD1FsDecode (fsEncLen (x, rootPrefix roots j, List.ofFn (prefixChallenges cs j))) =
+        (x, rootPrefix roots j, List.ofFn (prefixChallenges cs j))) ∧
+    bcsVerify iop (fun _ b => List.ofFn (H₁ (bcsD1MtEnc b))) [] (fun b => [b])
+      (chainedFS (H₂ ∘ fsEncLen)) false badPrf = true ∧
+    bcsVerifyFixedLen iop (fun _ b => List.ofFn (H₁ (bcsD1MtEnc b))) [] 12 (fun b => [b])
+      (chainedFS (H₂ ∘ fsEncLen)) false badPrf = false ∧
+    bcsVerifyFromAcc iop (fun _ => false) (fun _ => badPrf) a chals mt = false := by
+  intro iop fsEncLen badPrf
+  refine ⟨fun x roots j cs hroots => ?_, ?_, rfl, rfl⟩
+  · fin_cases j
+    · change bcsD1FsDecode (fsEncLen (x, [roots 0], [])) = (x, [roots 0], [])
+      simp only [fsEncLen, bcsD1FsDecode, hroots 0, beq_self_eq_true, ↓reduceIte,
+        BitString.ofFn_ofList (hroots 0)]
+    · change bcsD1FsDecode (fsEncLen (x, [roots 0, roots 1], [cs 0])) =
+        (x, [roots 0, roots 1], [cs 0])
+      simp only [fsEncLen, bcsD1FsDecode, hroots 0, hroots 1, beq_self_eq_true, Bool.and_self,
+        ↓reduceIte, BitString.ofFn_ofList (hroots 0), BitString.ofFn_ofList (hroots 1)]
+  · have h0 : BitString.ofList 12 (List.replicate 12 false) = 0 := by decide
+    change decide (H₂ (.inl (false, BitString.ofList 12 (List.replicate 12 false))) =
+      H₂ (.inl (false, 0))) = true
+    rw [h0]
+    exact decide_eq_true rfl
 
 @[instance_reducible]
 private noncomputable def bcsD1ExtFintype :
@@ -734,27 +810,15 @@ private example :
     (fun _ _ _ _ => bcsD1_escape_le fun _ => by
       simp only [mem_filter, mem_univ, true_and, not_not])
     (fun b => [b]) (fun l => l.headD false) (fun _ => rfl) false
-    (fun _ => false) bcsD1Prf bcsD1ToBits bcsD1MtEnc bcsD1FsDecode bcsD1FsEnc
-    bcsD1_hfs_inv bcsD1_hmt_leaf bcsD1_hmt_node (fun _ _ => le_rfl) bcsD1Alg (norm_ket _).le
+    bcsD1ToBits bcsD1MtEnc bcsD1FsDecode bcsD1FsEnc
+    bcsD1_hfs_inv bcsD1_hmt_leaf bcsD1_hmt_node (fun _ _ => le_rfl)
+    (fun _ => false) bcsD1Prf bcsD1Alg (norm_ket _).le
   intro ψ_ext pAcc pFail rhs
-  have hreal_pos : 0 < 𝔼 H : (BcsD1MtDom → BitString 12) × (BcsD1FsDom → BitString 12),
-      measureProb (bcsD1Alg.runAt H.1 H.2 bcsD1Alg.sched.length)
-        (univ.filter fun a =>
-          bcsVerify bcsD1Iop (fun _ b => List.ofFn (H.1 (bcsD1MtEnc b))) [] (fun b => [b])
-            (chainedFS (H.2 ∘ bcsD1FsEnc)) false (bcsD1Prf a) = true) := by
-    refine Finset.expect_pos' (fun _ _ => measureProb_nonneg _ _)
-      ⟨(fun _ => 0, fun _ => 0), mem_univ _, ?_⟩
-    dsimp only
-    rw [bcsD1Alg_runAt_zero, measureProb_ket, ite_eq_left]
-    · exact zero_lt_one
-    · simp only [mem_filter, mem_univ, true_and]
-      exact bcsD1_verify_zero
-  have hacc_pos : 0 < pAcc := by
-    refine lt_of_lt_of_eq hreal_pos (Eq.trans ?_ (hacc_eq.symm.trans
-      (congrArg (measureProb _) (Finset.ext fun _ => by
-        simp only [mem_filter, mem_univ, true_and]))))
-    exact Finset.expect_congr (Finset.ext fun _ => by simp only [mem_univ]) fun _ _ =>
-      congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter, mem_univ, true_and])
+  have hacc_pos : 0 < pAcc := lt_of_lt_of_eq bcsD1_accept_prob_pos (Eq.trans
+    (Finset.expect_congr (Finset.ext fun _ => by simp only [mem_univ]) fun _ _ =>
+      congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter, mem_univ, true_and]))
+    (hacc_eq.symm.trans (congrArg (measureProb _) (Finset.ext fun _ => by
+      simp only [mem_filter, mem_univ, true_and]))))
   have hfail_eq : pFail = pAcc := congrArg (measureProb ψ_ext) (by
     ext ⟨e, D_MT, D_FS⟩
     simp only [mem_filter, mem_univ, true_and, bcsD1Rel, Bool.false_eq_true, false_and,
@@ -770,12 +834,11 @@ private example :
       (dbSupport D_MT).card ≤ 3 ∧ (dbSupport D_FS).card ≤ 3 := by
     by_contra hall
     push Not at hall
-    have hzero : pAcc = 0 := sum_eq_zero fun ⟨e, D_MT, D_FS⟩ _ => by
-      have h0 : ψ_ext.ofLp (e, (D_MT, D_FS)) = 0 := by_contra fun hnz => by
-        have hb := hsupp e D_MT D_FS hnz
-        exact absurd hb.2 (not_le.mpr (hall e D_MT D_FS hnz hb.1))
-      simp only [h0, norm_zero, zero_pow two_ne_zero]
-    exact hacc_pos.ne' hzero
+    exact hacc_pos.ne' (sum_eq_zero fun ⟨e, D_MT, D_FS⟩ _ => by
+      have h0 : ψ_ext.ofLp (e, (D_MT, D_FS)) = 0 := by_contra fun hnz =>
+        absurd (hsupp e D_MT D_FS hnz).2
+          (not_le.mpr (hall e D_MT D_FS hnz (hsupp e D_MT D_FS hnz).1))
+      simp only [h0, norm_zero, zero_pow two_ne_zero])
   refine ⟨⟨true, true, rfl, rfl⟩, hacc_pos, hfail_eq ▸ hacc_pos, ?_,
     by dsimp only [rhs]; rw [card_bitString12]; exact bcsD1_rhs_lt_one, hsupp, hex_nz⟩
   dsimp only [pFail, rhs] at hfail_le ⊢

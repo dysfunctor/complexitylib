@@ -204,12 +204,6 @@ dec_inductive encOpenPoll openPollDecoder openPollEquiv : OpenPoll where
   | opened : Decoder.bool
   | aborted
 
-/-- Binary encoding, total decoder, and sum equivalence for `CheckLoopRes`. -/
-dec_inductive encCheckLoopRes checkLoopResDecoder checkLoopResEquiv : CheckLoopRes where
-  | waiting
-  | passed : Decoder.bits
-  | failed
-
 /-- Binary encoding, total decoder, and sum equivalence for `HonestCheckRes`. -/
 dec_inductive encHonestCheckRes honestCheckResDecoder honestCheckResEquiv : HonestCheckRes where
   | waiting

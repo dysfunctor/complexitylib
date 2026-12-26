@@ -62,7 +62,8 @@ functions (`PMF`), whose supports may be infinite. On a finite type the two corr
   simultaneous two-budget Markov coin fixing.
 * `Cslib.Probability.PMF.exists_mem_support_sum_mul_le`: some possible outcome is at least the
   mean of a real-valued function on a finite type.
-* `Cslib.Probability.PMF.exists_mem_support_tsum_mul_le_tsum_mul`,
+* `Cslib.Probability.exists_mem_support_expectedLoss_le`,
+  `Cslib.Probability.PMF.exists_mem_support_tsum_mul_le_tsum_mul`,
   `Cslib.Probability.PMF.exists_mem_support_tsum_mul_le`,
   `Cslib.Probability.PMF.exists_mem_support_toOuterMeasure_le`,
   `Convexity.StdSimplex.exists_errorProb_le`, `Cslib.Probability.PMF.exists_errorProb_le`: the
@@ -110,6 +111,17 @@ theorem exists_mem_support_le_sum_mul (μ : StdSimplex K α) (g : α → K) :
     Finset.sum_lt_sum_of_nonempty μ.support_weights_nonempty fun a ha =>
       mul_lt_mul_of_pos_left (h a ha)
         ((μ.weights_nonneg a).lt_of_ne' (Finsupp.mem_support_iff.mp ha))
+
+/-- Fix a supported strategy with expected loss at most `c` against an independent input law.
+Only inputs in the support of that law need a bound. -/
+theorem _root_.Cslib.Probability.exists_mem_support_expectedLoss_le {β : Type*}
+    (loss : α → β → K) (μ : StdSimplex K α) (ν : StdSimplex K β)
+    (h : ∀ b ∈ ν.weights.support, μ.weights.sum (fun a w => w * loss a b) ≤ c) :
+    ∃ a ∈ μ.weights.support, ν.weights.sum (fun b w => w * loss a b) ≤ c := by
+  obtain ⟨a, ha, hle⟩ := μ.exists_mem_support_le_sum_mul fun a =>
+    ν.weights.sum fun b w => w * loss a b
+  refine ⟨a, ha, hle.trans <| (le_of_eq ?_).trans (sum_mul_le_of_forall_le h)⟩
+  simpa only [Finsupp.sum, Finset.mul_sum, mul_left_comm] using Finset.sum_comm
 
 /-- **Simultaneous weighted two-budget Markov coin fixing**: for two nonnegative observables `g, h`
 on the support of `μ` with expectations at most `a` and `b`, and any `0 < δ < 1`, some point
@@ -258,9 +270,8 @@ theorem exists_errorProb_le (Acc : α → β → Prop) (μ : StdSimplex ℝ α) 
     {ε : ℝ} (h : ∀ b, μ.errorProb (fun a => Acc a b) ≤ ε) :
     ∃ a ∈ μ.weights.support, ν.errorProb (fun b => Acc a b) ≤ ε := by
   classical
-  obtain ⟨a, ha, hle⟩ := exists_mem_support_le_sum_mul μ fun a => ν.errorProb (fun b => Acc a b)
-  refine ⟨a, ha, hle.trans <| (le_of_eq ?_).trans (sum_mul_le_of_forall_le (μ := ν) fun b _ => h b)⟩
-  simpa only [errorProb, Finsupp.sum, Finset.mul_sum, mul_left_comm] using Finset.sum_comm
+  exact Cslib.Probability.exists_mem_support_expectedLoss_le
+    (fun a b => if Acc a b then 0 else 1) μ ν fun b _ => h b
 
 /-- **Yao's minimax principle** for failure probabilities on a finite input space: if against every
 input distribution `ν` some strategy in `α` fails with probability at most `ε`, then some finitely

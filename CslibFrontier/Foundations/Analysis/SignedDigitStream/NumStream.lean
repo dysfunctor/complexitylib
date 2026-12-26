@@ -38,6 +38,7 @@ an approximation of its value. This is a pure specification; no procedure comput
   represent its value, in `[-1, 1]`.
 * `Cslib.SignedDigitStream.streamVal_rankDigits`, `Cslib.SignedDigitStream.rankDigits_spec`: the
   rank digits represent the order statistic.
+* `Cslib.SignedDigitStream.rankDigits_zero`: the rank of zero operands is zero.
 * `Cslib.SignedDigitStream.mul_streamVal_shiftClipDigit`: shifting and clipping changes the unit.
 * `Cslib.SignedDigitStream.streamVal_unitBitDigit`, `Cslib.SignedDigitStream.streamVal_delayDigits`:
   the values of a single bit and of delayed digits.
@@ -119,6 +120,15 @@ theorem rankDigits_spec {U : ℝ} (hU : 0 ≤ U) (k count : ℕ)
   · rw [← Cslib.ForMathlib.Finset.kthLargest_map_zero (f := (U * ·))
       (fun a b hab => mul_le_mul_of_nonneg_left hab hU) (mul_zero U)]
     exact Finset.kthLargest_congr fun i hi => hval i (Finset.mem_range.mp hi)
+
+/-- The rank of zero operands is zero. -/
+theorem rankDigits_zero (k n : ℕ) :
+    rankDigits k n (fun _ _ => zeroDig) = fun _ => zeroDig := by
+  have hp : ∀ K, intPrefix (fun _ => (0 : ℤ)) K = 0 := fun K => by simp [intPrefix]
+  have hk : Finset.kthLargest k (Finset.range n) (fun _ => (0 : ℤ)) = 0 :=
+    le_antisymm (Finset.kthLargest_le le_rfl fun _ _ => le_rfl) Finset.kthLargest_nonneg
+  funext t
+  cases t <;> simp [rankDigits, ofApprox, zeroPaddedRankApprox, zeroDig, hp, hk, diffDigit, toDig]
 
 /-- The digits of a stream scaled by `2 ^ v` and clipped to `[-1, 1]`. -/
 @[expose] def shiftClipDigit (v : ℕ) (x : ℕ → Dig) : ℕ → Dig :=

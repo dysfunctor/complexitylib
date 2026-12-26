@@ -7,12 +7,12 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.WordRAM.AddressSpace.Concat
+import CslibFrontier.Computability.WordRAM.AddressSpace.Pack
 import CslibFrontier.Computability.WordRAM.AddressSpace.DataStructure
 
 /-!
 Boundary witnesses for `CslibFrontier.Computability.WordRAM.AddressSpace.Call`,
-`CslibFrontier.Computability.WordRAM.AddressSpace.Concat`, and
+`CslibFrontier.Computability.WordRAM.AddressSpace.Pack`, and
 `CslibFrontier.Computability.WordRAM.AddressSpace.DataStructure`.
 -/
 
@@ -606,7 +606,7 @@ example :
       (stackSpec.toProblemSpec fun _ => True) (fun _ => 10) :=
   stackImpl.toRand.op_sound
 
-/-! ## Structured adapter lowering and header-at-cell-0 concatenation witnesses -/
+/-! ## Structured adapter lowering and header-at-cell-0 packing witnesses -/
 
 private theorem seqOpPeak {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B : Basis}
     {r w n : ℕ} {o : Op σ B r} {c : Code σ B r} {x y : Data ι r} {bound : ι → ℕ}
@@ -623,50 +623,44 @@ private def concatTwoSig (mHost : AddressSpaceMode) : AddressSpaceSig Bool
   | true => mHost
   | false => .readWrite .fixed
 
-/-- Register layout with `r_c = 2` and `r_p = 8 > r_c + 4`, leaving registers `6` and `7` free. -/
-private def concatTestRegs : ConcatRegs 2 8 where
-  regMap i := ⟨i.val, by omega⟩
-  rOne := 2
-  rLen := 3
-  rTail := 4
-  rTmp := 5
-  regMap_inj _ _ h := Fin.ext (Fin.mk.inj h)
-  aux_nodup := by decide
-  disjoint_aux := by decide
+/-- Register layout with `k = 1`, `r_c = 2`, and `r_p = 8 > r_c + 4`, leaving `6` and `7` free. -/
+private def concatTestRegs : PackRegs 1 2 8 where
+  slot := Fin.castAdd 2
+  slot_inj := Fin.castAdd_injective 6 2
 
 private def concatTestPre : AddressSpace := AddressSpace.ofList 8 [11, 22]
 private def concatTestTail : AddressSpace := AddressSpace.ofList 8 [33]
 private def concatTestOther : AddressSpace := AddressSpace.ofList 8 [55]
 
-private def concatTestSt₁ : AddressSpaceStore (Option Bool)
-  | none => concatTestPre
-  | some true => concatTestTail
-  | some false => concatTestOther
+private def concatTestSt₁ : AddressSpaceStore (Fin 1 ⊕ Bool)
+  | .inl _ => concatTestPre
+  | .inr true => concatTestTail
+  | .inr false => concatTestOther
 
 private def concatTestSt₂ : AddressSpaceStore Bool :=
-  fun b => if b then concatBank concatTestPre concatTestTail else concatTestOther
+  fun b => if b then packBank (fun _ : Fin 1 => concatTestPre) concatTestTail else concatTestOther
 
-private theorem concatTest_not_mem_range {r : Fin 8} (hr : 2 ≤ r.val) :
-    r ∉ Set.range concatTestRegs.regMap := by
-  rintro ⟨c, hc⟩
-  have h := congrArg Fin.val hc
-  dsimp only [concatTestRegs] at h
+private theorem concatTest_not_mem_slot {r : Fin 8} (hr : 6 ≤ r.val) :
+    r ∉ Set.range concatTestRegs.slot := by
+  rintro ⟨s, hs⟩
+  have h := congrArg Fin.val hs
+  simp only [concatTestRegs, Fin.val_castAdd] at h
   omega
 
 private theorem concatTest_host_facts :
     (concatTestSt₂ true).Bounded ∧
-      HasConcatHeader 2 (concatTestSt₂ true) ∧
-      (concatTestSt₂ true).slice 1 2 = concatTestSt₁ none ∧
+      HasPackHeader (fun _ : Fin 1 => 2) (concatTestSt₂ true) ∧
+      (∀ j : Fin 1, (concatTestSt₂ true).slice (packOffset (fun _ : Fin 1 => 2) j.val) 2 =
+        concatTestSt₁ (.inl j)) ∧
       (concatTestSt₂ true).slice 3 ((concatTestSt₂ true).frontier - 3) =
-        concatTestSt₁ (some true) ∧
-      (∀ i : Bool, i ≠ true → concatTestSt₂ i = concatTestSt₁ (some i)) := by
+        concatTestSt₁ (.inr true) ∧
+      (∀ i : Bool, i ≠ true → concatTestSt₂ i = concatTestSt₁ (.inr i)) := by
   have hpre : concatTestPre.Bounded := AddressSpace.bounded_ofList_iff.mpr (by decide)
   have htail : concatTestTail.Bounded := AddressSpace.bounded_ofList_iff.mpr (by decide)
-  refine ⟨htail.concatBank hpre.1 (by decide),
-    hasConcatHeader_concatBank concatTestPre concatTestTail,
-    slice_concatBank_left rfl hpre.2,
-    by simpa [concatTestSt₂, concatTestSt₁, concatTestPre, concatTestTail, AddressSpace.ofList]
-      using slice_concatBank_right concatTestPre htail.2,
+  refine ⟨htail.packBank (fun _ => hpre.1) (fun _ => by decide),
+    hasPackHeader_packBank (fun _ : Fin 1 => concatTestPre) concatTestTail,
+    fun ⟨0, _⟩ => slice_packBank_prefix (fun _ : Fin 1 => concatTestPre) 0 rfl hpre.2,
+    slice_packBank_tail (fun _ : Fin 1 => concatTestPre) htail.2,
     by rintro (_ | _) h <;> first | rfl | exact (h rfl).elim⟩
 
 -- `adapterMacro` over `Basis.exact`: `SubprogSim` at nonzero `pc₂`, `IsSingleRand`,
@@ -709,156 +703,278 @@ example :
     MS.blockRel_entry hrel, fun S₁ => ⟨S₁.compStrictRight S rfl (by simp [Code.program]), rfl,
       show 1 * S₁.cExit + 0 = S₁.cExit by omega⟩⟩
 
--- `concatCallCode` witness with `.readOnly` prefix and `.readWrite .full` tail over `Basis.exact`
--- and `r_p = 8 > r_c + 4`: reads `pre[0] = 11`, grows `tail`, and appends `11`.
+-- `packWithHeader` (`k = 1`) witness with `.readOnly` prefix and `.readWrite .full` tail over
+-- `Basis.exact` and `r_p = 8 > r_c + 4`: reads `pre[0] = 11`, grows `tail`, and appends `11`.
 example :
     let σ := concatTwoSig (.readWrite .full)
-    let code : Code (concatSig σ .readOnly) .exact 2 :=
-      .seq (.op (.load 1 none 0)) <|
-      .seq (.op (.grow 0 (some true) rfl)) <|
-      .op (.store (some true) rfl 0 1)
-    let wrapped := concatCallCode true .readOnly (by decide) (by decide)
-      exactAdditiveSimExact concatTestRegs code
+    let code : Code (Sum.elim (fun _ : Fin 1 => .readOnly) σ) .exact 2 :=
+      .seq (.op (.load 1 (.inl 0) 0)) <|
+      .seq (.op (.grow 0 (.inr true) rfl)) <|
+      .op (.store (.inr true) rfl 0 1)
+    let wrapped := packWithHeader true (fun _ => .readOnly) (fun _ => by decide)
+      (fun _ => by decide) exactAdditiveSimExact concatTestRegs code
     ¬wrapped.ReadsWidth ∧
       ∃ W : WrappedSim 8 8 code.program wrapped.program (.init concatTestSt₁) (.init concatTestSt₂),
         W.cPre = 3 ∧ W.sim.c = 3 ∧ W.sim.q = 0 ∧ W.sim.cHalt = 1 ∧ W.sim.IsSingleRand ∧
         HaltsPeak 8 wrapped.program (.init concatTestSt₂)
           (fun fin pk =>
-            HasConcatHeader 2 (fin true) ∧
+            HasPackHeader (fun _ : Fin 1 => 2) (fin true) ∧
             (fin true).slice 1 2 = concatTestPre ∧
             AddressSpace.dropBank 3 (fin true) = AddressSpace.ofList 8 [33, 11] ∧
-            fin true = concatBank concatTestPre (AddressSpace.ofList 8 [33, 11]) ∧
+            fin true = packBank (fun _ : Fin 1 => concatTestPre) (AddressSpace.ofList 8 [33, 11]) ∧
             fin false = concatTestOther ∧ pk true ≤ 5 ∧ pk false ≤ 1) 13 := by
   intro σ code wrapped
   obtain ⟨hbd, hhdr, hpre, htail, hother⟩ := concatTest_host_facts
-  let W := concatCallCodeWrappedSim 8 2 true .readOnly (by decide) (by decide)
-    exactAdditiveSimExact concatTestRegs code hhdr (by decide) hpre htail hother
-  let bd : Option Bool → ℕ := fun p => match p with | none => 2 | some true => 2 | some false => 1
-  let x₀ : Data (Option Bool) 2 := .init concatTestSt₁
+  let W := packWithHeaderWrappedSim 8 (fun _ => 2) true (fun _ => .readOnly) (fun _ => by decide)
+    (fun _ => by decide) exactAdditiveSimExact concatTestRegs code hhdr (by decide) hpre htail
+    hother
+  let bd : Fin 1 ⊕ Bool → ℕ :=
+    fun p => match p with | .inl _ => 2 | .inr true => 2 | .inr false => 1
+  let x₀ : Data (Fin 1 ⊕ Bool) 2 := .init concatTestSt₁
   let x₁ := x₀.set 1 11
   let tGrow : AddressSpace := ⟨8, 2, Function.update concatTestTail.mem 1 0⟩
-  let x₂ := (x₁.setAddressSpace (some true) tGrow).set 0 1
+  let x₂ := (x₁.setAddressSpace (.inr true) tGrow).set 0 1
   let tFin : AddressSpace := ⟨8, 2, Function.update tGrow.mem 1 11⟩
   have htFin : tFin = AddressSpace.ofList 8 [33, 11] := by
     refine AddressSpace.ext rfl rfl (funext fun i => ?_)
     rcases i with _ | _ | i <;> simp [tFin, tGrow, concatTestTail, AddressSpace.ofList]
-  have h1 : (Op.load (σ := concatSig σ .readOnly) (B := .exact) 1 none 0).eval 8 x₀ = some x₁ := by
-    simp [Op.eval, x₀, x₁, Data.init, concatTestSt₁, concatTestPre, AddressSpace.ofList,
-      AddressSpace.read?, Data.put, Fits]
-  have h2 : (Op.grow (σ := concatSig σ .readOnly) (B := .exact) 0 (some true) rfl).eval 8 x₁ =
-      some x₂ := by
-    simp [Op.eval, x₁, x₀, x₂, tGrow, Data.init, Data.set, concatTestSt₁, concatTestTail,
-      AddressSpace.ofList, AddressSpace.push?, Fits]
-  have h3 : (Op.store (σ := concatSig σ .readOnly) (B := .exact) (some true) rfl 0 1).eval 8 x₂ =
-      some (x₂.setAddressSpace (some true) tFin) := by
-    simp [Op.eval, x₂, x₁, x₀, tGrow, tFin, Data.set, Data.setAddressSpace, AddressSpace.write?,
-      Fits]
+  have h1 : (Op.load (σ := Sum.elim (fun _ : Fin 1 => .readOnly) σ) (B := .exact)
+      1 (.inl 0) 0).eval 8 x₀ = some x₁ := rfl
+  have h2 : (Op.grow (σ := Sum.elim (fun _ : Fin 1 => .readOnly) σ) (B := .exact)
+      0 (.inr true) rfl).eval 8 x₁ = some x₂ := rfl
+  have h3 : (Op.store (σ := Sum.elim (fun _ : Fin 1 => .readOnly) σ) (B := .exact)
+      (.inr true) rfl 0 1).eval 8 x₂ = some (x₂.setAddressSpace (.inr true) tFin) := rfl
   have hex : CodeExecPeak 8 code x₀
-      (fun z pk => (z.addressSpaces (some true) = AddressSpace.ofList 8 [33, 11] ∧
-        z.addressSpaces (some false) = concatTestOther) ∧ ∀ p, pk p ≤ bd p) 3 :=
-    seqOpPeak h1 (by rintro (_ | _ | _) <;> decide) (by rintro (_ | _ | _) <;> decide)
-      (seqOpPeak h2 (by rintro (_ | _ | _) <;> decide) (by rintro (_ | _ | _) <;> decide)
+      (fun z pk => (z.addressSpaces (.inr true) = AddressSpace.ofList 8 [33, 11] ∧
+        z.addressSpaces (.inr false) = concatTestOther) ∧ ∀ p, pk p ≤ bd p) 3 :=
+    seqOpPeak h1 (Sum.rec (by decide) (by decide)) (Sum.rec (by decide) (by decide))
+      (seqOpPeak h2 (Sum.rec (by decide) (by decide)) (Sum.rec (by decide) (by decide))
         (.op h3 ⟨⟨by simpa [Data.setAddressSpace] using htFin, rfl⟩,
-          by rintro (_ | _ | _) <;> decide⟩))
+          Sum.rec (by decide) (by decide)⟩))
   have hh : HaltsPeak 8 code.program (.init concatTestSt₁)
-      (fun fin pk => fin (some true) = AddressSpace.ofList 8 [33, 11] ∧
-        fin (some false) = concatTestOther ∧ ∀ p, pk p ≤ bd p) 4 :=
-    hex.program_halts.mono (fun _ _ ⟨_, h1, h2⟩ => h1 ▸ ⟨h2.1.1, h2.1.2, h2.2⟩) le_rfl
-  refine ⟨concatCallCode_not_readsWidth true .readOnly (by decide) (by decide)
-      exactAdditiveSimExact concatTestRegs
-      (by simp [code, Code.readsWidth_seq, Code.readsWidth_op, Op.ReadsWidth]),
+      (fun fin pk => fin (.inr true) = AddressSpace.ofList 8 [33, 11] ∧
+        fin (.inr false) = concatTestOther ∧ ∀ p, pk p ≤ bd p) 4 :=
+    hex.program_halts.mono (fun _ _ ⟨_, h1, ⟨ha, hb⟩, hc⟩ => h1 ▸ ⟨ha, hb, hc⟩) le_rfl
+  refine ⟨packWithHeader_not_readsWidth true (fun _ => .readOnly) (fun _ => by decide)
+      (fun _ => by decide) exactAdditiveSimExact concatTestRegs (by simp only [code,
+        Code.readsWidth_seq, Code.readsWidth_op, Op.ReadsWidth, or_self, not_false_eq_true]),
     W, rfl, rfl, rfl, rfl,
-    concatCallCode_isSingleRand 8 2 true .readOnly (by decide) (by decide)
-      exactAdditiveSimExact concatTestRegs code hhdr (by decide) hpre htail hother,
+    packWithHeader_isSingleRand 8 (fun _ => 2) true (fun _ => .readOnly) (fun _ => by decide)
+      (fun _ => by decide) exactAdditiveSimExact concatTestRegs code hhdr (by decide) hpre htail
+      hother,
     (W.haltsPeak (T := 3) hh fun _ _ ⟨_, _, hp⟩ => by
-      have hb : _ ≤ 2 := hp (some true)
+      have hb : _ ≤ 2 := hp (.inr true)
       change 1 + 2 + _ < 2 ^ 8
       omega).mono ?_ le_rfl⟩
   rintro fin pk ⟨fin₁, pk₁, ⟨ht1, hf1, hpk1⟩, hexit, hpk2⟩
-  have hpreEq : (fin true).slice 1 2 = concatTestPre := (hexit.prefix_preserved rfl).trans hpre
+  have hpreEq : (fin true).slice 1 2 = concatTestPre :=
+    (hexit.prefix_preserved 0 rfl).trans (hpre 0)
   have hdrop : AddressSpace.dropBank 3 (fin true) = AddressSpace.ofList 8 [33, 11] :=
     (hexit.dropBank_eq hbd).trans ht1
-  have hhost : fin true = concatBank concatTestPre (AddressSpace.ofList 8 [33, 11]) := by
-    rw [hexit.host_eq_concatBank hbd, ← hexit.prefix_eq, hpreEq, ht1]
+  have hhost : fin true = packBank (fun _ : Fin 1 => concatTestPre)
+      (AddressSpace.ofList 8 [33, 11]) := by
+    rw [hexit.host_eq_packBank hbd, ht1,
+      show (fun j : Fin 1 => fin₁ (.inl j)) = fun _ => concatTestPre from
+        funext fun | ⟨0, _⟩ => (hexit.prefix_eq 0).symm.trans hpreEq]
   have hpt : pk true ≤ 5 := (hpk2 true).trans (max_le (show 4 ≤ 5 by decide) (by
-    have hb : pk₁ (some true) ≤ 2 := hpk1 (some true)
-    change 1 + 2 + pk₁ (some true) ≤ 5
+    have hb : pk₁ (.inr true) ≤ 2 := hpk1 (.inr true)
+    change 1 + 2 + pk₁ (.inr true) ≤ 5
     omega))
   have hpf : pk false ≤ 1 :=
-    (hpk2 false).trans (max_le (show 1 ≤ 1 by decide) (hpk1 (some false)))
+    (hpk2 false).trans (max_le (show 1 ≤ 1 by decide) (hpk1 (.inr false)))
   exact ⟨hexit.header, hpreEq, hdrop, hhost, (hexit.other_eq false (by decide)).trans hf1, hpt, hpf⟩
 
--- `concatCallCode` witness with `.readOnly` prefix and `.readWrite .fixed` tail over `Basis.exact`
--- and `r_p = 8 > r_c + 4`, plus `WrappedSim.compStrictRight` compatibility.
+-- `packWithHeader` (`k = 1`) witness with `.readOnly` prefix and `.readWrite .fixed` tail over
+-- `Basis.exact` and `r_p = 8 > r_c + 4`, plus `WrappedSim.compStrictRight` compatibility.
 example :
     let σ := concatTwoSig (.readWrite .fixed)
-    let code : Code (concatSig σ .readOnly) .exact 2 :=
-      .seq (.op (.load 1 none 0)) (.op (.store (some true) rfl 0 1))
-    let wrapped := concatCallCode true .readOnly (by decide) (by decide)
-      exactAdditiveSimExact concatTestRegs code
+    let code : Code (Sum.elim (fun _ : Fin 1 => .readOnly) σ) .exact 2 :=
+      .seq (.op (.load 1 (.inl 0) 0)) (.op (.store (.inr true) rfl 0 1))
+    let wrapped := packWithHeader true (fun _ => .readOnly) (fun _ => by decide)
+      (fun _ => by decide) exactAdditiveSimExact concatTestRegs code
     ¬wrapped.ReadsWidth ∧
       ∃ W : WrappedSim 8 8 code.program wrapped.program (.init concatTestSt₁) (.init concatTestSt₂),
         W.cPre = 3 ∧ W.sim.c = 3 ∧ W.sim.q = 0 ∧ W.sim.cHalt = 1 ∧ W.sim.IsSingleRand ∧
         (∀ (W₁ : WrappedSim 8 8 code.program code.program
             (.init concatTestSt₁) (.init concatTestSt₁)),
-          Fits 8 (1 + 2 + W₁.pkPre (some true)) →
+          Fits 8 (1 + 2 + W₁.pkPre (.inr true)) →
           Nonempty (WrappedSim 8 8 code.program wrapped.program
             (.init concatTestSt₁) (.init concatTestSt₂))) ∧
         HaltsPeak 8 wrapped.program (.init concatTestSt₂)
           (fun fin pk =>
-            HasConcatHeader 2 (fin true) ∧
+            HasPackHeader (fun _ : Fin 1 => 2) (fin true) ∧
             (fin true).slice 1 2 = concatTestPre ∧
             AddressSpace.dropBank 3 (fin true) = AddressSpace.ofList 8 [11] ∧
             fin false = concatTestOther ∧ pk true ≤ 4 ∧ pk false ≤ 1) 10 := by
   intro σ code wrapped
   obtain ⟨hbd, hhdr, hpre, htail, hother⟩ := concatTest_host_facts
-  let W := concatCallCodeWrappedSim 8 2 true .readOnly (by decide) (by decide)
-    exactAdditiveSimExact concatTestRegs code hhdr (by decide) hpre htail hother
-  let bd : Option Bool → ℕ := fun p => match p with | none => 2 | some _ => 1
-  let x₀ : Data (Option Bool) 2 := .init concatTestSt₁
+  let W := packWithHeaderWrappedSim 8 (fun _ => 2) true (fun _ => .readOnly) (fun _ => by decide)
+    (fun _ => by decide) exactAdditiveSimExact concatTestRegs code hhdr (by decide) hpre htail
+    hother
+  let bd : Fin 1 ⊕ Bool → ℕ := fun p => match p with | .inl _ => 2 | .inr _ => 1
+  let x₀ : Data (Fin 1 ⊕ Bool) 2 := .init concatTestSt₁
   let x₁ := x₀.set 1 11
   let tFin : AddressSpace := ⟨8, 1, Function.update concatTestTail.mem 0 11⟩
   have htFin : tFin = AddressSpace.ofList 8 [11] := by
     refine AddressSpace.ext rfl rfl (funext fun i => ?_)
     rcases i with _ | i <;> simp [tFin, concatTestTail, AddressSpace.ofList]
-  have h1 : (Op.load (σ := concatSig σ .readOnly) (B := .exact) 1 none 0).eval 8 x₀ = some x₁ := by
-    simp [Op.eval, x₀, x₁, Data.init, concatTestSt₁, concatTestPre, AddressSpace.ofList,
-      AddressSpace.read?, Data.put, Fits]
-  have h2 : (Op.store (σ := concatSig σ .readOnly) (B := .exact) (some true) rfl 0 1).eval 8 x₁ =
-      some (x₁.setAddressSpace (some true) tFin) := by
-    simp [Op.eval, x₁, x₀, tFin, Data.init, Data.set, concatTestSt₁, concatTestTail,
-      AddressSpace.ofList, AddressSpace.write?, Fits]
+  have h1 : (Op.load (σ := Sum.elim (fun _ : Fin 1 => .readOnly) σ) (B := .exact)
+      1 (.inl 0) 0).eval 8 x₀ = some x₁ := rfl
+  have h2 : (Op.store (σ := Sum.elim (fun _ : Fin 1 => .readOnly) σ) (B := .exact)
+      (.inr true) rfl 0 1).eval 8 x₁ = some (x₁.setAddressSpace (.inr true) tFin) := rfl
   have hex : CodeExecPeak 8 code x₀
-      (fun z pk => (z.addressSpaces (some true) = AddressSpace.ofList 8 [11] ∧
-        z.addressSpaces (some false) = concatTestOther) ∧ ∀ p, pk p ≤ bd p) 2 :=
-    seqOpPeak h1 (by rintro (_ | _ | _) <;> decide) (by rintro (_ | _ | _) <;> decide)
+      (fun z pk => (z.addressSpaces (.inr true) = AddressSpace.ofList 8 [11] ∧
+        z.addressSpaces (.inr false) = concatTestOther) ∧ ∀ p, pk p ≤ bd p) 2 :=
+    seqOpPeak h1 (Sum.rec (by decide) (by decide)) (Sum.rec (by decide) (by decide))
       (.op h2 ⟨⟨by simpa [Data.setAddressSpace] using htFin, rfl⟩,
-        by rintro (_ | _ | _) <;> decide⟩)
+        Sum.rec (by decide) (by decide)⟩)
   have hh : HaltsPeak 8 code.program (.init concatTestSt₁)
-      (fun fin pk => fin (some true) = AddressSpace.ofList 8 [11] ∧
-        fin (some false) = concatTestOther ∧ ∀ p, pk p ≤ bd p) 3 :=
-    hex.program_halts.mono (fun _ _ ⟨_, h1, h2⟩ => h1 ▸ ⟨h2.1.1, h2.1.2, h2.2⟩) le_rfl
-  refine ⟨concatCallCode_not_readsWidth true .readOnly (by decide) (by decide)
-      exactAdditiveSimExact concatTestRegs
-      (by simp [code, Code.readsWidth_seq, Code.readsWidth_op, Op.ReadsWidth]),
+      (fun fin pk => fin (.inr true) = AddressSpace.ofList 8 [11] ∧
+        fin (.inr false) = concatTestOther ∧ ∀ p, pk p ≤ bd p) 3 :=
+    hex.program_halts.mono (fun _ _ ⟨_, h1, ⟨ha, hb⟩, hc⟩ => h1 ▸ ⟨ha, hb, hc⟩) le_rfl
+  refine ⟨packWithHeader_not_readsWidth true (fun _ => .readOnly) (fun _ => by decide)
+      (fun _ => by decide) exactAdditiveSimExact concatTestRegs (by simp only [code,
+        Code.readsWidth_seq, Code.readsWidth_op, Op.ReadsWidth, or_self, not_false_eq_true]),
     W, rfl, rfl, rfl, rfl,
-    concatCallCode_isSingleRand 8 2 true .readOnly (by decide) (by decide)
-      exactAdditiveSimExact concatTestRegs code hhdr (by decide) hpre htail hother,
+    packWithHeader_isSingleRand 8 (fun _ => 2) true (fun _ => .readOnly) (fun _ => by decide)
+      (fun _ => by decide) exactAdditiveSimExact concatTestRegs code hhdr (by decide) hpre htail
+      hother,
     fun W₁ hok => ⟨W₁.compStrictRight W rfl hok⟩,
     (W.haltsPeak (T := 2) hh fun _ _ ⟨_, _, hp⟩ => by
-      have hb : _ ≤ 1 := hp (some true)
+      have hb : _ ≤ 1 := hp (.inr true)
       change 1 + 2 + _ < 2 ^ 8
       omega).mono ?_ le_rfl⟩
   rintro fin pk ⟨_, pk₁, ⟨ht1, hf1, hpk1⟩, hexit, hpk2⟩
-  refine ⟨hexit.header, (hexit.prefix_preserved rfl).trans hpre, (hexit.dropBank_eq hbd).trans ht1,
-    (hexit.other_eq false (by decide)).trans hf1,
+  refine ⟨hexit.header, (hexit.prefix_preserved 0 rfl).trans (hpre 0),
+    (hexit.dropBank_eq hbd).trans ht1, (hexit.other_eq false (by decide)).trans hf1,
     (hpk2 true).trans (max_le (show 4 ≤ 4 by decide) (by
-      have hb : pk₁ (some true) ≤ 1 := hpk1 (some true)
-      change 1 + 2 + pk₁ (some true) ≤ 4
+      have hb : pk₁ (.inr true) ≤ 1 := hpk1 (.inr true)
+      change 1 + 2 + pk₁ (.inr true) ≤ 4
       omega)),
-    (hpk2 false).trans (max_le (show 1 ≤ 1 by decide) (hpk1 (some false)))⟩
+    (hpk2 false).trans (max_le (show 1 ≤ 1 by decide) (hpk1 (.inr false)))⟩
 
--- `concatInitPrefix` witness in `ResizeMode.full` with `initFr = 2 > 0`, `r_p = 8 > r_c + 4`, and
+-- `packWithHeader` boundary witness at `k = 0`, `w = 0`, `r_c = 0` (plus negative `k = 1, w = 0`).
+example :
+    let regs : PackRegs 0 0 2 := ⟨id, Function.injective_id⟩
+    let code : Code (Sum.elim Fin.elim0 singleSig) .exact 0 := .skip
+    let wrapped := packWithHeader () Fin.elim0 (fun j => j.elim0) (fun j => j.elim0)
+      exactAdditiveSimExact regs code
+    let st₁ : AddressSpaceStore (Fin 0 ⊕ Unit) := fun _ => AddressSpace.empty 0
+    let st₂ : AddressSpaceStore Unit := fun _ => packBank Fin.elim0 (AddressSpace.empty 0)
+    (packPrologue (σ := singleSig) () exactAdditiveSimExact regs).size = 0 ∧
+      ¬Fits 0 (packOffset (fun _ : Fin 1 => 0) 1) ∧ ¬wrapped.ReadsWidth ∧
+      ∃ W : WrappedSim 0 0 code.program wrapped.program (.init st₁) (.init st₂),
+        W.cPre = 0 ∧ W.sim.c = 3 ∧ W.sim.q = 0 ∧ W.sim.cHalt = 1 ∧ W.sim.IsSingleRand ∧
+        HaltsPeak 0 wrapped.program (.init st₂)
+          (fun fin pk => AddressSpace.dropBank 0 (fin ()) = .empty 0 ∧ pk () ≤ 0) 1 := by
+  intro regs code wrapped st₁ st₂
+  have hbd : (st₂ ()).Bounded :=
+    (AddressSpace.bounded_empty 0).packBank (fun j => j.elim0) (fun j => j.elim0)
+  have hhdr := hasPackHeader_packBank Fin.elim0 (AddressSpace.empty 0)
+  have htail := slice_packBank_tail Fin.elim0 (tail := AddressSpace.empty 0) (fun _ _ => rfl)
+  let W := packWithHeaderWrappedSim 0 Fin.elim0 () Fin.elim0 (fun j => j.elim0) (fun j => j.elim0)
+    exactAdditiveSimExact regs code (st₁ := st₁) (st₂ := st₂)
+    ⟨hhdr.1, fun j => j.elim0⟩ (by decide) (fun j => j.elim0) htail (fun _ h => (h rfl).elim)
+  have hh : HaltsPeak 0 code.program (.init st₁)
+      (fun fin pk => fin (.inr ()) = AddressSpace.empty 0 ∧ pk (.inr ()) = 0) 1 :=
+    (CodeExecPeak.skip (σ := Sum.elim Fin.elim0 singleSig) (B := .exact) (w := 0) (x := .init st₁)
+      (post := fun z pk => z = .init st₁ ∧ pk (.inr ()) = 0) ⟨rfl, rfl⟩)
+      |>.program_halts.mono (fun _ _ ⟨_, h1, h2, h3⟩ => h1 ▸ h2 ▸ ⟨rfl, h3⟩) le_rfl
+  refine ⟨packPrologue_size () exactAdditiveSimExact regs, by decide,
+    packWithHeader_not_readsWidth () Fin.elim0 (fun j => j.elim0) (fun j => j.elim0)
+      exactAdditiveSimExact regs Code.readsWidth_skip,
+    W, rfl, rfl, rfl, rfl,
+    packWithHeader_isSingleRand 0 Fin.elim0 () Fin.elim0 (fun j => j.elim0) (fun j => j.elim0)
+      exactAdditiveSimExact regs code (st₁ := st₁) (st₂ := st₂) ⟨hhdr.1, fun j => j.elim0⟩
+      (by decide) (fun j => j.elim0) htail (fun _ h => (h rfl).elim),
+    (W.haltsPeak (T := 0) hh fun _ _ ⟨_, hp⟩ =>
+      Nat.lt_of_le_of_lt (Nat.add_le_add_left hp.le 0) (by decide)).mono ?_ le_rfl⟩
+  rintro fin pk ⟨_, pk₁, ⟨ht, hp⟩, hexit, hpk⟩
+  exact ⟨(hexit.dropBank_eq hbd).trans ht,
+    (hpk ()).trans (max_le (show 0 ≤ 0 by decide) (Nat.add_le_add_left hp.le 0))⟩
+
+-- `packWithHeader` (`k = 3`) witness: mixed `.readOnly`, empty (`L 1 = 0`), and `.readWrite .fixed`
+-- prefix banks plus `.readWrite .full` tail in one pass at constant `c = 3` and `cPre = 9`.
+example :
+    let sf : AddressSpaceSig (Fin 3) := ![.readOnly, .readWrite .fixed, .readWrite .fixed]
+    let pre : Fin 3 → AddressSpace := ![concatTestPre, AddressSpace.empty 8, .ofList 8 [44]]
+    let L : Fin 3 → ℕ := fun i => (pre i).frontier
+    let regs : PackRegs 3 2 10 := ⟨id, Function.injective_id⟩
+    let code : Code (Sum.elim sf singleSig) .exact 2 :=
+      .seq (.op (.load 1 (.inl 0) 0)) (.op (.store (.inl 2) rfl 0 1))
+    let hfix : ∀ j : Fin 3, sf j ≤ .readWrite .fixed := by decide
+    let hhost : ∀ j : Fin 3, sf j ≤ singleSig () := by decide
+    let wrapped := packWithHeader () sf hfix hhost exactAdditiveSimExact regs code
+    let st₁ : AddressSpaceStore (Fin 3 ⊕ Unit) := Sum.elim pre (fun _ => concatTestTail)
+    let st₂ : AddressSpaceStore Unit := fun _ => packBank pre concatTestTail
+    (packPrologue (σ := singleSig) () exactAdditiveSimExact regs).size = 9 ∧
+      ¬wrapped.ReadsWidth ∧
+      ∃ W : WrappedSim 8 8 code.program wrapped.program (.init st₁) (.init st₂),
+        W.cPre = 9 ∧ W.sim.c = 3 ∧ W.sim.q = 0 ∧ W.sim.cHalt = 1 ∧ W.sim.IsSingleRand ∧
+        HaltsPeak 8 wrapped.program (.init st₂)
+          (fun fin pk =>
+            HasPackHeader L (fin ()) ∧
+            (fin ()).slice 3 2 = concatTestPre ∧
+            (fin ()).slice 5 0 = AddressSpace.empty 8 ∧
+            (fin ()).slice 5 1 = AddressSpace.ofList 8 [11] ∧
+            AddressSpace.dropBank 6 (fin ()) = concatTestTail ∧
+            fin () = packBank ![concatTestPre, AddressSpace.empty 8, .ofList 8 [11]]
+              concatTestTail ∧ pk () ≤ 7) 16 := by
+  intro sf pre L regs code hfix hhost wrapped st₁ st₂
+  have hpreBd : ∀ i : Fin 3, (pre i).Bounded ∧ (pre i).width = 8
+    | ⟨0, _⟩ | ⟨2, _⟩ => ⟨AddressSpace.bounded_ofList_iff.mpr (by decide), rfl⟩
+    | ⟨1, _⟩ => ⟨AddressSpace.bounded_empty 8, rfl⟩
+  have htailBd : concatTestTail.Bounded := AddressSpace.bounded_ofList_iff.mpr (by decide)
+  have hbd : (st₂ ()).Bounded :=
+    htailBd.packBank
+      (fun i a _ => Eq.mp (congrArg (Fits · _) (hpreBd i).2) ((hpreBd i).1.mem_fits a))
+      (by decide)
+  have hhdr := hasPackHeader_packBank pre concatTestTail
+  have hpre (j : Fin 3) := slice_packBank_prefix pre (tail := concatTestTail) j (hpreBd j).2
+    (fun _ ha => (hpreBd j).1.zero_above ha)
+  have htail := slice_packBank_tail pre htailBd.2
+  let W := packWithHeaderWrappedSim 8 L () sf hfix hhost exactAdditiveSimExact regs
+    code (st₁ := st₁) (st₂ := st₂) hhdr (by decide) hpre htail (fun _ h => (h rfl).elim)
+  let x₀ : Data (Fin 3 ⊕ Unit) 2 := .init st₁
+  let x₁ := x₀.set 1 11
+  let p2Fin : AddressSpace := ⟨8, 1, Function.update (AddressSpace.ofList 8 [44]).mem 0 11⟩
+  have hp2 : p2Fin = AddressSpace.ofList 8 [11] := AddressSpace.ext rfl rfl (funext fun
+    | 0 => rfl
+    | n + 1 => (Function.update_of_ne (Nat.succ_ne_zero n) 11 _).trans rfl)
+  let bd : Fin 3 ⊕ Unit → ℕ := Sum.elim L (fun _ => 1)
+  have hbd0 : ∀ p, (st₁ p).frontier ≤ bd p := by rintro (j | ⟨⟩) <;> exact le_rfl
+  have hex : CodeExecPeak 8 code x₀
+      (fun z pk => (z.addressSpaces (.inl 1) = AddressSpace.empty 8 ∧
+        z.addressSpaces (.inl 2) = AddressSpace.ofList 8 [11] ∧
+        z.addressSpaces (.inr ()) = concatTestTail) ∧ ∀ p, pk p ≤ bd p) 2 :=
+    seqOpPeak (y := x₁) rfl hbd0 hbd0
+      (.op (y := x₁.setAddressSpace (.inl 2) p2Fin) rfl
+        ⟨⟨rfl, by simpa only [Data.setAddressSpace, Function.update_self] using hp2, rfl⟩,
+          Sum.rec (by decide) (fun () => by decide)⟩)
+  have hh : HaltsPeak 8 code.program (.init st₁)
+      (fun fin pk => fin (.inl 1) = AddressSpace.empty 8 ∧
+        fin (.inl 2) = AddressSpace.ofList 8 [11] ∧ fin (.inr ()) = concatTestTail ∧
+        ∀ p, pk p ≤ bd p) 3 :=
+    hex.program_halts.mono (fun _ _ ⟨_, h1, ⟨ha, hb, hc⟩, hp⟩ => h1 ▸ ⟨ha, hb, hc, hp⟩) le_rfl
+  refine ⟨packPrologue_size () exactAdditiveSimExact regs,
+    packWithHeader_not_readsWidth () sf hfix hhost exactAdditiveSimExact regs (by simp only [code,
+      Code.readsWidth_seq, Code.readsWidth_op, Op.ReadsWidth, or_self, not_false_eq_true]),
+    W, rfl, rfl, rfl, rfl,
+    packWithHeader_isSingleRand 8 L () sf hfix hhost exactAdditiveSimExact regs code
+      hhdr (by decide) hpre htail (fun _ h => (h rfl).elim),
+    (W.haltsPeak (T := 2) hh fun _ _ ⟨_, _, _, hp⟩ =>
+      Nat.lt_of_le_of_lt (Nat.add_le_add_left (hp (.inr ())) 6) (by decide)).mono ?_ le_rfl⟩
+  rintro fin pk ⟨fin₁, pk₁, ⟨h1, h2, ht, hpk1⟩, hexit, hpk2⟩
+  have h0 : (fin ()).slice 3 2 = concatTestPre := (hexit.prefix_preserved 0 rfl).trans (hpre 0)
+  have hpreEq : (fun j : Fin 3 => fin₁ (.inl j)) =
+      ![concatTestPre, AddressSpace.empty 8, .ofList 8 [11]] := funext fun
+    | ⟨0, _⟩ => (hexit.prefix_eq 0).symm.trans h0 | ⟨1, _⟩ => h1 | ⟨2, _⟩ => h2
+  exact ⟨hexit.header, h0, (hexit.prefix_eq 1).trans h1, (hexit.prefix_eq 2).trans h2,
+    (hexit.dropBank_eq hbd).trans ht,
+    (hexit.host_eq_packBank hbd).trans (by rw [hpreEq, ht]),
+    (hpk2 ()).trans (max_le (show 7 ≤ 7 by decide) (Nat.add_le_add_left (hpk1 (.inr ())) 6))⟩
+
+-- `packInitPrefix` witness in `ResizeMode.full` with `initFr = 2 > 0`, `r_p = 8 > r_c + 4`, and
 -- a caller-populated callee register (`regMap 1 = 42`) over `Basis.exact`.
 example :
     let σ := concatTwoSig (.readWrite .full)
@@ -866,7 +982,7 @@ example :
       .seq (.op (.store () rfl 0 1)) <|
       .seq (.op (.grow 0 () rfl)) <|
       .seq (.op (.const 0 1)) (.op (.const 1 0))
-    let initCode := concatInitPrefix (σ := σ) true .full le_rfl exactAdditiveSimExact
+    let initCode := packInitPrefix (σ := σ) true .full le_rfl exactAdditiveSimExact
       concatTestRegs buildPre 0
     let pre := AddressSpace.ofList 8 [42]
     let x : Data Bool 8 :=
@@ -876,7 +992,7 @@ example :
       ∃ z k, k ≤ 18 ∧
         DetReach 8 initCode.program (fun b => if b then 4 else 1)
           ⟨0, x⟩ ⟨initCode.size, z⟩ k ∧
-        z.addressSpaces true = concatBank pre ⟨8, 2, fun _ => 0⟩ ∧
+        z.addressSpaces true = packBank (fun _ : Fin 1 => pre) ⟨8, 2, fun _ => 0⟩ ∧
         z.addressSpaces false = concatTestOther ∧
         z.regs 0 = 0 ∧ z.regs 1 = 0 ∧ z.regs 2 = 1 ∧ z.regs 3 = 1 ∧ z.regs 4 = 2 ∧
         z.regs 6 = 101 ∧ z.regs 7 = 202 := by
@@ -897,8 +1013,7 @@ example :
           AddressSpace.prependBank (fun j : Fin pre.frontier => pre.mem j.val)
             ⟨8, 2, fun _ => 0⟩ ∧
         y.regs = Function.update (fun _ => 0) 0 pre.frontier) ∧ ∀ t, pk t ≤ 3) 4 :=
-    seqOpPeak (y := u₁)
-      (by simp [Op.eval, u₀, u₁, b₁, x, concatTestRegs, AddressSpace.write?, Fits])
+    seqOpPeak (y := u₁) rfl
       (fun () => by decide) (fun () => by decide)
       (seqOpPeak (y := u₂)
         (by simp [Op.eval, u₁, u₂, b₁, b₂, Data.setAddressSpace, AddressSpace.push?, Fits])
@@ -907,26 +1022,26 @@ example :
           (fun () => by decide) (fun () => by decide)
           (.op (y := u₃.set 1 0) (by exact Data.put_eq_some.mpr ⟨by decide, rfl⟩)
             ⟨⟨hb₂, funext fun c => by fin_cases c <;> rfl⟩, fun () => by decide⟩)))
-  obtain ⟨z, k, hk, hdr, hzh, hzo, hz1, hzL, hzT, hzc, hzk⟩ :=
-    concatInitPrefix_detReach (σ := σ) (p₂ := initCode.program) (pc₂ := 0) (pre := pre)
+  obtain ⟨z, k, hk, hdr, hzh, hzo, hzld, hzc, hzk⟩ :=
+    packInitPrefix_detReach (σ := σ) (p₂ := initCode.program) (pc₂ := 0) (pre := pre)
       (initFr := 2) (pkPre := 3) true .full le_rfl exactAdditiveSimExact concatTestRegs 0
       ⟨[], [.halt], rfl, rfl⟩ rfl rfl (by decide) (by decide)
       (hbuild₀.mono (fun _ _ ⟨⟨ha, hr⟩, hp⟩ => ⟨ha, hr, hp ()⟩) le_rfl)
-  exact ⟨concatInitPrefix_not_readsWidth true .full le_rfl exactAdditiveSimExact concatTestRegs 0
-      (by simp [buildPre, Code.readsWidth_seq, Code.readsWidth_op, Op.ReadsWidth]),
+  exact ⟨packInitPrefix_not_readsWidth true .full le_rfl exactAdditiveSimExact concatTestRegs 0
+      (by simp only [buildPre, Code.readsWidth_seq, Code.readsWidth_op, Op.ReadsWidth, or_self,
+        not_false_eq_true]),
     z, k, hk, by simpa only [Nat.zero_add] using hdr.mono_peak (by rintro (_ | _) <;> decide),
-    hzh, hzo false (by decide), hzc 0, hzc 1, hz1, hzL, hzT,
-    hzk 6 (concatTest_not_mem_range (by decide)) (by decide) (by decide) (by decide) (by decide),
-    hzk 7 (concatTest_not_mem_range (by decide)) (by decide) (by decide) (by decide) (by decide)⟩
+    hzh, hzo false (by decide), hzc 0, hzc 1, hzld.base 0, hzld.len 0, hzld.tail,
+    hzk 6 (concatTest_not_mem_slot (by decide)), hzk 7 (concatTest_not_mem_slot (by decide))⟩
 
--- `concatInitPrefix` witness in `ResizeMode.fixed` with `initFr = 1`, `r_p = 8 > r_c + 4`, and
+-- `packInitPrefix` witness in `ResizeMode.fixed` with `initFr = 1`, `r_p = 8 > r_c + 4`, and
 -- a caller-populated callee register (`regMap 1 = 42`) over `Basis.exact`.
 example :
     let σ := concatTwoSig (.readWrite .fixed)
     let buildPre : Code (fun _ : Unit => .readWrite .fixed) .exact 2 :=
       .seq (.op (.store () rfl 0 1)) <|
       .seq (.op (.const 0 1)) (.op (.const 1 0))
-    let initCode := concatInitPrefix (σ := σ) true .fixed le_rfl exactAdditiveSimExact
+    let initCode := packInitPrefix (σ := σ) true .fixed le_rfl exactAdditiveSimExact
       concatTestRegs buildPre 0
     let pre := AddressSpace.ofList 8 [42]
     let x : Data Bool 8 :=
@@ -936,7 +1051,7 @@ example :
       ∃ z k, k ≤ 14 ∧
         DetReach 8 initCode.program (fun b => if b then 3 else 1)
           ⟨0, x⟩ ⟨initCode.size, z⟩ k ∧
-        z.addressSpaces true = concatBank pre ⟨8, 1, fun _ => 0⟩ ∧
+        z.addressSpaces true = packBank (fun _ : Fin 1 => pre) ⟨8, 1, fun _ => 0⟩ ∧
         z.addressSpaces false = concatTestOther ∧
         z.regs 0 = 0 ∧ z.regs 1 = 0 ∧ z.regs 2 = 1 ∧ z.regs 3 = 1 ∧ z.regs 4 = 2 ∧
         z.regs 6 = 101 ∧ z.regs 7 = 202 := by
@@ -955,23 +1070,22 @@ example :
           AddressSpace.prependBank (fun j : Fin pre.frontier => pre.mem j.val)
             ⟨8, 1, fun _ => 0⟩ ∧
         y.regs = Function.update (fun _ => 0) 0 pre.frontier) ∧ ∀ t, pk t ≤ 2) 3 :=
-    seqOpPeak (y := u₁)
-      (by simp [Op.eval, u₀, u₁, b₁, x, concatTestRegs, AddressSpace.write?, Fits])
+    seqOpPeak (y := u₁) rfl
       (fun () => by decide) (fun () => by decide)
       (seqOpPeak (y := u₂) (by exact Data.put_eq_some.mpr ⟨by decide, rfl⟩)
         (fun () => by decide) (fun () => by decide)
         (.op (y := u₂.set 1 0) (by exact Data.put_eq_some.mpr ⟨by decide, rfl⟩)
           ⟨⟨hb₁, funext fun c => by fin_cases c <;> rfl⟩, fun () => by decide⟩))
-  obtain ⟨z, k, hk, hdr, hzh, hzo, hz1, hzL, hzT, hzc, hzk⟩ :=
-    concatInitPrefix_detReach (σ := σ) (p₂ := initCode.program) (pc₂ := 0) (pre := pre)
+  obtain ⟨z, k, hk, hdr, hzh, hzo, hzld, hzc, hzk⟩ :=
+    packInitPrefix_detReach (σ := σ) (p₂ := initCode.program) (pc₂ := 0) (pre := pre)
       (initFr := 1) (pkPre := 2) true .fixed le_rfl exactAdditiveSimExact concatTestRegs 0
       ⟨[], [.halt], rfl, rfl⟩ rfl rfl (by decide) (by decide)
       (hbuild₀.mono (fun _ _ ⟨⟨ha, hr⟩, hp⟩ => ⟨ha, hr, hp ()⟩) le_rfl)
-  exact ⟨concatInitPrefix_not_readsWidth true .fixed le_rfl exactAdditiveSimExact concatTestRegs 0
-      (by simp [buildPre, Code.readsWidth_seq, Code.readsWidth_op, Op.ReadsWidth]),
+  exact ⟨packInitPrefix_not_readsWidth true .fixed le_rfl exactAdditiveSimExact concatTestRegs 0
+      (by simp only [buildPre, Code.readsWidth_seq, Code.readsWidth_op, Op.ReadsWidth, or_self,
+        not_false_eq_true]),
     z, k, hk, by simpa only [Nat.zero_add] using hdr.mono_peak (by rintro (_ | _) <;> decide),
-    hzh, hzo false (by decide), hzc 0, hzc 1, hz1, hzL, hzT,
-    hzk 6 (concatTest_not_mem_range (by decide)) (by decide) (by decide) (by decide) (by decide),
-    hzk 7 (concatTest_not_mem_range (by decide)) (by decide) (by decide) (by decide) (by decide)⟩
+    hzh, hzo false (by decide), hzc 0, hzc 1, hzld.base 0, hzld.len 0, hzld.tail,
+    hzk 6 (concatTest_not_mem_slot (by decide)), hzk 7 (concatTest_not_mem_slot (by decide))⟩
 
 end CslibFrontierTests.WordRAMAddressSpaceCall

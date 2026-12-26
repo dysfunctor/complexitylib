@@ -14,6 +14,7 @@ public import CslibFrontier.Init
 public import Mathlib.Probability.Moments.SubGaussian
 
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.SubGaussian
+import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Noise
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.Product.SubGaussian
@@ -31,7 +32,9 @@ large-precision programmable bootstrapping (`wopPBS`) over arbitrary lookup tabl
 `table : Fin (2 ^ p) → ZMod q` (background: [ChillottiGamaGeorgievaIzabachene2016],
 [GentrySahaiWaters2013], [Hoeffding1963], [Vershynin2018]):
 
-1. **Evaluation-key law and decoding-error game** (`wopPBSEvalKeyLaw`, `wopPBSDecodeErrorGame`):
+1. **Evaluation-key law, decoding-error game, and shared helpers** (`wopPBSEvalKeyLaw`,
+   `wopPBSDecodeErrorGame`, `toOuterMeasure_wopPBSEvalKeyLaw_bind_le`,
+   `toOuterMeasure_wopPBSEvalKeyLaw_shift_false_zero`):
    samples binary LWE secret `s_in`, integer RLWE secret `S`, uniform LWE mask `a_in`, input error
    `e_in`, and evaluation keys `(cbk, ksk) ← wopPBSEvalKeyLaw` (composing `circuitBootKeyLaw` with
    `lweKskLaw`); encrypts `m.val * (q / 2 ^ p) + e_in`, runs `wopPBS`, and checks whether
@@ -81,6 +84,11 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main results
 
+* `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_wopPBSEvalKeyLaw_bind_le`: seven-tail outer-measure union
+  bound peeling `(s_in, S, a_in, e_in)` and `(cbk, ksk) ← wopPBSEvalKeyLaw`.
+* `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_wopPBSEvalKeyLaw_shift_false_zero`: exact zero
+  `{false}`-probability reduction for any `wopPBSEvalKeyLaw` experiment under a half-modulus input
+  shift flipping the most significant bit of `m`.
 * `Cslib.Crypto.RLWE.TFHE.succProbability_wopPBSDecodeErrorGame_le`: seven-tail union bound on
   `wopPBSDecodeErrorGame`.
 * `Cslib.Crypto.RLWE.TFHE.succProbability_wopPBSDecodeErrorGame_le_of_subgaussian`: independent
@@ -210,29 +218,158 @@ private theorem halfModulus_shift_wopPBS {p q : ℕ} (hp : 1 ≤ p) (m : Fin (2 
 
 /-! ### 2. Union Bound, Sub-Gaussian Specialization, and Exact `= 1` Sharpness -/
 
-private theorem wopPBSDecodeErrorGame_eq_bind
-    {n d ℓ_br ℓ_pf ℓ_ks p p_out : ℕ} (q : ℕ) [NeZero q] [NeZero d]
-    (b_br b_pf b_out ℓ_out b_ks : ℕ)
+/-- Seven-tail outer-measure union bound for experiments sampling `(s_in, S, a_in, e_in)` together
+with evaluation keys `(cbk, ksk) ← wopPBSEvalKeyLaw`, leaving a deterministic outcome function
+`out`. -/
+theorem toOuterMeasure_wopPBSEvalKeyLaw_bind_le {n d q ℓ_br ℓ_pf ℓ_ks : ℕ} [NeZero q]
+    {β : Type} (b_br b_pf b_ks B_S B_br B_pf B_ks : ℕ)
     (sInLaw : PMF (Fin n → Bool)) (sRLWELaw : PMF (Negacyclic ℤ d)) (inErrLaw : PMF ℤ)
     (bkErrLaw : PMF ((Fin n → Fin ℓ_br → Negacyclic ℤ d) × (Fin n → Fin ℓ_br → Negacyclic ℤ d)))
     (pfksMaskErrLaw pfksBodyErrLaw :
       PMF ((Fin d → Fin ℓ_pf → Negacyclic ℤ d) × (Fin ℓ_pf → Negacyclic ℤ d)))
     (kskErrLaw : PMF (Fin d → Fin ℓ_ks → ℤ))
-    (table : Fin (2 ^ p) → ZMod q) (m : Fin (2 ^ p)) (outMsg : ZMod p_out) :
-    wopPBSDecodeErrorGame q b_br b_pf b_out ℓ_out b_ks sInLaw sRLWELaw inErrLaw
-      bkErrLaw pfksMaskErrLaw pfksBodyErrLaw kskErrLaw table m outMsg =
-    sInLaw.bind fun s_in =>
+    (badSIn : Set (Fin n → Bool)) (badIn : Set ℤ)
+    (δ_sIn δ_S δ_in δ_bk δ_pm δ_pb δ_ksk : ℝ≥0) (ev : Set β)
+    (out : (Fin n → Bool) → Negacyclic ℤ d → (Fin n → ZMod q) → ℤ →
+      CircuitBootKey n d q ℓ_br ℓ_pf → LWEKeySwitchKey d n q ℓ_ks → β)
+    (hsIn : sInLaw.toOuterMeasure badSIn ≤ δ_sIn)
+    (hS : sRLWELaw.toOuterMeasure {S | ¬ ∀ r, |S.coeffs r| ≤ (B_S : ℤ)} ≤ δ_S)
+    (hin : inErrLaw.toOuterMeasure badIn ≤ δ_in)
+    (hbk : bkErrLaw.toOuterMeasure
+      {err | ¬ ∀ i j r,
+        |(err.1 i j).coeffs r| ≤ B_br ∧ |(err.2 i j).coeffs r| ≤ B_br} ≤ δ_bk)
+    (hpm : pfksMaskErrLaw.toOuterMeasure
+      {err | ¬ ((∀ i j r, |(err.1 i j).coeffs r| ≤ B_pf) ∧
+        ∀ j r, |(err.2 j).coeffs r| ≤ B_pf)} ≤ δ_pm)
+    (hpb : pfksBodyErrLaw.toOuterMeasure
+      {err | ¬ ((∀ i j r, |(err.1 i j).coeffs r| ≤ B_pf) ∧
+        ∀ j r, |(err.2 j).coeffs r| ≤ B_pf)} ≤ δ_pb)
+    (hks : kskErrLaw.toOuterMeasure {err | ¬ ∀ j r, |err j r| ≤ (B_ks : ℤ)} ≤ δ_ksk)
+    (hgood : ∀ s_in S a_in e_in cbk ksk, s_in ∉ badSIn → (∀ r, |S.coeffs r| ≤ (B_S : ℤ)) →
+      e_in ∉ badIn →
+      (∃ (e_br0 e_br1 : Fin n → Fin ℓ_br → Negacyclic ℤ d)
+        (em0 em1 : Fin d → Fin ℓ_pf → Negacyclic ℤ d) (eb0 eb1 : Fin ℓ_pf → Negacyclic ℤ d),
+        IsCircuitBootKey b_br b_pf s_in (castPoly S) cbk e_br0 e_br1 em0 em1 eb0 eb1 ∧
+        (∀ i j r, |(e_br0 i j).coeffs r| ≤ B_br) ∧ (∀ i j r, |(e_br1 i j).coeffs r| ≤ B_br) ∧
+        (∀ i j r, |(em0 i j).coeffs r| ≤ B_pf) ∧ (∀ j r, |(eb0 j).coeffs r| ≤ B_pf) ∧
+        (∀ i j r, |(em1 i j).coeffs r| ≤ B_pf) ∧ (∀ j r, |(eb1 j).coeffs r| ≤ B_pf)) →
+      (∃ e_ksk : Fin d → Fin ℓ_ks → ℤ,
+        IsLWEKeySwitchKey b_ks (binarySecret q s_in) (castPoly S).coeffs ksk e_ksk ∧
+        ∀ j r, |e_ksk j r| ≤ B_ks) →
+      out s_in S a_in e_in cbk ksk ∉ ev) :
+    (sInLaw.bind fun s_in =>
       sRLWELaw.bind fun S =>
         (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun a_in =>
           inErrLaw.bind fun e_in =>
-            (circuitBootKeyLaw b_br b_pf (castPoly S) s_in bkErrLaw pfksMaskErrLaw
-              pfksBodyErrLaw).bind fun cbk =>
-              (lweKskLaw b_ks (binarySecret q s_in) (castPoly S).coeffs kskErrLaw).map
-                fun ksk => decide (ZMod.modulusSwitch p_out ((wopPBS p b_br b_pf b_out ℓ_out b_ks
-                  cbk ksk table (lweEncrypt (binarySecret q s_in) a_in
-                    (((m.val * (q / 2 ^ p) : ℕ) : ZMod q) + (e_in : ZMod q)))).phase
-                    (binarySecret q s_in)) ≠ outMsg) := by
-  simp only [wopPBSDecodeErrorGame, wopPBSEvalKeyLaw, pmf_norm, ← _root_.PMF.bind_pure_comp]
+            (wopPBSEvalKeyLaw b_br b_pf b_ks (castPoly S) s_in bkErrLaw pfksMaskErrLaw
+              pfksBodyErrLaw kskErrLaw).bind fun ek =>
+              PMF.pure (out s_in S a_in e_in ek.1 ek.2)).toOuterMeasure ev ≤
+      ↑(δ_sIn + δ_S + δ_in + δ_bk + δ_pm + δ_pb + δ_ksk) := by
+  have heq :
+      (sInLaw.bind fun s_in =>
+        sRLWELaw.bind fun S =>
+          (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun a_in =>
+            inErrLaw.bind fun e_in =>
+              (wopPBSEvalKeyLaw b_br b_pf b_ks (castPoly S) s_in bkErrLaw pfksMaskErrLaw
+                pfksBodyErrLaw kskErrLaw).bind fun ek =>
+                PMF.pure (out s_in S a_in e_in ek.1 ek.2)) =
+      sInLaw.bind fun s_in =>
+        sRLWELaw.bind fun S =>
+          (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun a_in =>
+            inErrLaw.bind fun e_in =>
+              (circuitBootKeyLaw b_br b_pf (castPoly S) s_in bkErrLaw pfksMaskErrLaw
+                pfksBodyErrLaw).bind fun cbk =>
+                (lweKskLaw b_ks (binarySecret q s_in) (castPoly S).coeffs kskErrLaw).map fun ksk =>
+                  out s_in S a_in e_in cbk ksk := by
+    simp only [wopPBSEvalKeyLaw, pmf_norm, ← _root_.PMF.bind_pure_comp]
+  rw [heq]
+  exact toOuterMeasure_circuitBoot_lweKsk_bind_le b_br b_ks b_pf B_S B_br B_pf B_ks sInLaw sRLWELaw
+    inErrLaw bkErrLaw pfksMaskErrLaw pfksBodyErrLaw kskErrLaw badSIn badIn δ_sIn δ_S δ_in δ_bk
+    δ_pm δ_pb δ_ksk ev out hsIn hS hin hbk hpm hpb hks hgood
+
+/-- Exact zero `{false}`-probability reduction for any `wopPBSEvalKeyLaw` experiment driven by a
+half-modulus-shifted `p`-bit (`1 ≤ p`) encrypted input: when all seven noise laws are supported on
+their bounds and every valid `(cbk, ksk)` maps any ciphertext encrypting the flipped index
+`m' = ⟨(m.val + 2 ^ (p - 1)) % 2 ^ p, _⟩` with error at most `B_in + (q % 2 ^ p + 1) / 2` to
+`outMsg' ≠ outMsg`, the probability of outputting `false` is `0`. -/
+theorem toOuterMeasure_wopPBSEvalKeyLaw_shift_false_zero
+    {n d q ℓ_br ℓ_pf ℓ_ks p : ℕ} [NeZero q] {γ : Type} [DecidableEq γ]
+    (b_br b_pf b_ks W B_S B_in B_br B_pf B_ks : ℕ) (hp : 1 ≤ p)
+    (sInLaw : PMF (Fin n → Bool)) (sRLWELaw : PMF (Negacyclic ℤ d)) (errLaw : PMF ℤ)
+    (bkErrLaw : PMF ((Fin n → Fin ℓ_br → Negacyclic ℤ d) × (Fin n → Fin ℓ_br → Negacyclic ℤ d)))
+    (pfksMaskErrLaw pfksBodyErrLaw :
+      PMF ((Fin d → Fin ℓ_pf → Negacyclic ℤ d) × (Fin ℓ_pf → Negacyclic ℤ d)))
+    (kskErrLaw : PMF (Fin d → Fin ℓ_ks → ℤ))
+    (hsIn_supp : ∀ s ∈ sInLaw.support, BitString.weight s ≤ W)
+    (hS_supp : ∀ S ∈ sRLWELaw.support, ∀ r, |S.coeffs r| ≤ (B_S : ℤ))
+    (herr_supp : ∀ e ∈ errLaw.support, |e| ≤ (B_in : ℤ))
+    (hbk_supp : ∀ err ∈ bkErrLaw.support,
+      ∀ i j r, |(err.1 i j).coeffs r| ≤ B_br ∧ |(err.2 i j).coeffs r| ≤ B_br)
+    (hpm_supp : ∀ err ∈ pfksMaskErrLaw.support,
+      (∀ i j r, |(err.1 i j).coeffs r| ≤ B_pf) ∧ ∀ j r, |(err.2 j).coeffs r| ≤ B_pf)
+    (hpb_supp : ∀ err ∈ pfksBodyErrLaw.support,
+      (∀ i j r, |(err.1 i j).coeffs r| ≤ B_pf) ∧ ∀ j r, |(err.2 j).coeffs r| ≤ B_pf)
+    (hks_supp : ∀ err ∈ kskErrLaw.support, ∀ j r, |err j r| ≤ (B_ks : ℤ))
+    (m : Fin (2 ^ p)) (outMsg outMsg' : γ) (hne : outMsg' ≠ outMsg)
+    (eval : (Fin n → Bool) → CircuitBootKey n d q ℓ_br ℓ_pf → LWEKeySwitchKey d n q ℓ_ks →
+      LWECiphertext n q → γ)
+    (heval : ∀ s_in S cbk ksk
+      (e_br0 e_br1 : Fin n → Fin ℓ_br → Negacyclic ℤ d)
+      (em0 em1 : Fin d → Fin ℓ_pf → Negacyclic ℤ d) (eb0 eb1 : Fin ℓ_pf → Negacyclic ℤ d)
+      (e_ksk : Fin d → Fin ℓ_ks → ℤ) (ct : LWECiphertext n q) (e' : ℤ),
+      BitString.weight s_in ≤ W → (∀ r, |S.coeffs r| ≤ (B_S : ℤ)) →
+      IsCircuitBootKey b_br b_pf s_in (castPoly S) cbk e_br0 e_br1 em0 em1 eb0 eb1 →
+      (∀ i j r, |(e_br0 i j).coeffs r| ≤ B_br) → (∀ i j r, |(e_br1 i j).coeffs r| ≤ B_br) →
+      (∀ i j r, |(em0 i j).coeffs r| ≤ B_pf) → (∀ j r, |(eb0 j).coeffs r| ≤ B_pf) →
+      (∀ i j r, |(em1 i j).coeffs r| ≤ B_pf) → (∀ j r, |(eb1 j).coeffs r| ≤ B_pf) →
+      IsLWEKeySwitchKey b_ks (binarySecret q s_in) (castPoly S).coeffs ksk e_ksk →
+      (∀ j r, |e_ksk j r| ≤ B_ks) →
+      ct.phase (binarySecret q s_in) =
+        (((((m.val + 2 ^ (p - 1)) % 2 ^ p : ℕ) * (q / 2 ^ p) : ℕ) : ZMod q)) + (e' : ZMod q) →
+      |e'| ≤ ((B_in + (q % 2 ^ p + 1) / 2 : ℕ) : ℤ) →
+      eval s_in cbk ksk ct = outMsg') :
+    ((sInLaw.bind fun s_in =>
+      sRLWELaw.bind fun S =>
+        (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun a_in =>
+          errLaw.bind fun e₀ =>
+            (wopPBSEvalKeyLaw b_br b_pf b_ks (castPoly S) s_in bkErrLaw pfksMaskErrLaw
+              pfksBodyErrLaw kskErrLaw).bind fun ek =>
+              PMF.pure (decide (eval s_in ek.1 ek.2
+                (lweEncrypt (binarySecret q s_in) a_in
+                  (((m.val * (q / 2 ^ p) : ℕ) : ZMod q) +
+                    ((e₀ + ((q / 2 : ℕ) : ℤ) : ℤ) : ZMod q))) ≠ outMsg)))
+      ).toOuterMeasure {false} ≤ 0 := by
+  suffices h : _ ≤ ((0 + 0 + 0 + 0 + 0 + 0 + 0 : ℝ≥0) : ℝ≥0∞) from
+    h.trans_eq (by simp only [add_zero, ENNReal.coe_zero])
+  refine toOuterMeasure_wopPBSEvalKeyLaw_bind_le b_br b_pf b_ks B_S B_br B_pf B_ks sInLaw
+    sRLWELaw errLaw bkErrLaw pfksMaskErrLaw pfksBodyErrLaw kskErrLaw
+    {s | ¬ BitString.weight s ≤ W} {e | ¬ |e| ≤ (B_in : ℤ)} 0 0 0 0 0 0 0 {false}
+    (fun s_in _ a_in e₀ cbk ksk => decide (eval s_in cbk ksk
+      (lweEncrypt (binarySecret q s_in) a_in
+        (((m.val * (q / 2 ^ p) : ℕ) : ZMod q) + ((e₀ + ((q / 2 : ℕ) : ℤ) : ℤ) : ZMod q))) ≠
+      outMsg))
+    (ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hsIn_supp)
+    (ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS_supp)
+    (ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp herr_supp)
+    (ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hbk_supp)
+    (ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hpm_supp)
+    (ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hpb_supp)
+    (ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hks_supp)
+    fun s_in S a_in e₀ cbk ksk hs_in hS' he₀
+      ⟨e_br0, e_br1, em0, em1, eb0, eb1, hcbk, he_br0, he_br1, hem0, heb0, hem1, heb1⟩
+      ⟨e_ksk, hksk, he_ksk⟩ => ?_
+  have he₀_bd : |e₀| ≤ (B_in : ℤ) := not_not.mp he₀
+  obtain ⟨e', he'_ph, he'_bd⟩ := halfModulus_shift_wopPBS (q := q) hp m e₀
+  have hdec' := heval s_in S cbk ksk e_br0 e_br1 em0 em1 eb0 eb1 e_ksk
+    (lweEncrypt (binarySecret q s_in) a_in
+      (((m.val * (q / 2 ^ p) : ℕ) : ZMod q) + ((e₀ + ((q / 2 : ℕ) : ℤ) : ℤ) : ZMod q))) e'
+    (not_not.mp hs_in) hS' hcbk he_br0 he_br1 hem0 heb0 hem1 heb1 hksk he_ksk
+    (by rw [phase_lweEncrypt, he'_ph])
+    (he'_bd.trans (by
+      rw [Nat.cast_add]
+      exact add_le_add he₀_bd le_rfl))
+  simp only [Set.mem_singleton_iff, decide_eq_false_iff_not, not_not, hdec']
+  exact hne
 
 /-- Seven-tail union bound on `wopPBSDecodeErrorGame`: under `Odd q`, the four gadget coverages,
 per-bit `extractBitShiftBound` margins at secret Hamming weight `W`, the `circuitBootstrap`
@@ -280,10 +417,15 @@ theorem succProbability_wopPBSDecodeErrorGame_le
       δ_sIn + δ_S + δ_in + δ_bk + δ_pm + δ_pb + δ_ksk := by
   let _ : NeZero q := ⟨hq_odd.pos.ne'⟩
   refine Game.succProbability_le_of_toOuterMeasure_true_le ?_
-  rw [wopPBSDecodeErrorGame_eq_bind]
-  exact toOuterMeasure_circuitBoot_lweKsk_bind_le b_br b_ks b_pf B_S B_br B_pf B_ks sInLaw sRLWELaw
+  simp only [wopPBSDecodeErrorGame, pmf_norm]
+  exact toOuterMeasure_wopPBSEvalKeyLaw_bind_le b_br b_pf b_ks B_S B_br B_pf B_ks sInLaw sRLWELaw
     inErrLaw bkErrLaw pfksMaskErrLaw pfksBodyErrLaw kskErrLaw _ _ δ_sIn δ_S δ_in δ_bk δ_pm δ_pb
-    δ_ksk {true} _ hsIn hS hin hbk hpm hpb hks fun s_in S a_in e_in cbk ksk hs_in hS' he_in
+    δ_ksk {true}
+    (fun s_in S a_in e_in cbk ksk => decide (ZMod.modulusSwitch p_out ((wopPBS p b_br b_pf b_out
+      ℓ_out b_ks cbk ksk table (lweEncrypt (binarySecret q s_in) a_in
+        (((m.val * (q / 2 ^ p) : ℕ) : ZMod q) + (e_in : ZMod q)))).phase
+        (binarySecret q s_in)) ≠ outMsg))
+    hsIn hS hin hbk hpm hpb hks fun s_in S a_in e_in cbk ksk hs_in hS' he_in
       ⟨e_br0, e_br1, em0, em1, eb0, eb1, hcbk, he_br0, he_br1, hem0, heb0, hem1, heb1⟩
       ⟨e_ksk, hksk, he_ksk⟩ => by
     have hW : BitString.weight s_in ≤ W := not_not.mp hs_in
@@ -409,42 +551,24 @@ theorem succProbability_wopPBSDecodeErrorGame_shift_eq_one
       table m outMsg).succProbability = 1 := by
   let _ : NeZero q := ⟨hq_odd.pos.ne'⟩
   refine Game.succProbability_eq_one_of_toOuterMeasure_false_zero ?_
-  rw [wopPBSDecodeErrorGame_eq_bind]
-  have hzero {α : Type} {μ : PMF α} {P : α → Prop} (h : ∀ x ∈ μ.support, P x) :
-      μ.toOuterMeasure {x | ¬ P x} ≤ (0 : ℝ≥0) :=
-    (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
-      fun _ hx => not_not.mpr (h _ hx)).le
-  refine (toOuterMeasure_circuitBoot_lweKsk_bind_le b_br b_ks b_pf B_S B_br B_pf B_ks sInLaw
-    sRLWELaw (errLaw.map (· + ((q / 2 : ℕ) : ℤ))) bkErrLaw pfksMaskErrLaw pfksBodyErrLaw kskErrLaw
-    {s | ¬ BitString.weight s ≤ W} {e | ¬ ∃ e₀, |e₀| ≤ (B_in : ℤ) ∧ e = e₀ + ((q / 2 : ℕ) : ℤ)}
-    0 0 0 0 0 0 0 {false} _ (hzero hsIn_supp) (hzero hS_supp)
-    (hzero (P := fun e => ∃ e₀, |e₀| ≤ (B_in : ℤ) ∧ e = e₀ + ((q / 2 : ℕ) : ℤ)) fun e he => by
-      obtain ⟨e₀, he₀, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp he
-      exact ⟨e₀, herr_supp e₀ he₀, rfl⟩)
-    (hzero hbk_supp) (hzero hpm_supp) (hzero hpb_supp) (hzero hks_supp)
-    fun s_in S a_in e_in cbk ksk hs_in hS' he_in
-      ⟨e_br0, e_br1, em0, em1, eb0, eb1, hcbk, he_br0, he_br1, hem0, heb0, hem1, heb1⟩
-      ⟨e_ksk, hksk, he_ksk⟩ => ?_).trans_eq (by simp)
-  obtain ⟨e₀, he₀_bd, rfl⟩ := not_not.mp he_in
-  obtain ⟨e', he'_ph, he'_bd⟩ := halfModulus_shift_wopPBS (q := q) hp m e₀
-  have hW : BitString.weight s_in ≤ W := not_not.mp hs_in
-  have hdec' := wopPBS_decode_correct p b_br b_pf b_out ℓ_out b_ks B_S B_br B_pf B_ks
-    (B_in + (q % 2 ^ p + 1) / 2) hq_odd hq_br hq_pf hq_out hq_ks s_in S hS' cbk e_br0 e_br1
-    em0 em1 eb0 eb1 hcbk he_br0 he_br1 hem0 heb0 hem1 heb1 ksk e_ksk hksk he_ksk
-    (fun j => Nat.lt_of_le_of_lt
-      (Nat.add_le_add_left (Nat.mul_le_mul_left q (Nat.add_le_add_left hW 1)) _) (hmargin_ex j))
-    (Nat.lt_of_le_of_lt
-      (Nat.add_le_add_left (Nat.mul_le_mul_left q (Nat.add_le_add_left hW 1)) _) hmargin_cb)
-    table ⟨(m.val + 2 ^ (p - 1)) % 2 ^ p, Nat.mod_lt _ (by positivity)⟩ outMsg' htable' hdec
-    (lweEncrypt (binarySecret q s_in) a_in
-      (((m.val * (q / 2 ^ p) : ℕ) : ZMod q) + ((e₀ + ((q / 2 : ℕ) : ℤ) : ℤ) : ZMod q))) e'
-    (by rw [phase_lweEncrypt, he'_ph])
-    (he'_bd.trans (by
-      rw [Nat.cast_add]
-      exact add_le_add he₀_bd le_rfl))
-  simp only [Set.mem_singleton_iff, decide_eq_false_iff_not, not_not]
-  rw [hdec']
-  exact hne
+  simp only [wopPBSDecodeErrorGame, pmf_norm]
+  exact toOuterMeasure_wopPBSEvalKeyLaw_shift_false_zero b_br b_pf b_ks W B_S B_in B_br B_pf B_ks
+    hp sInLaw sRLWELaw errLaw bkErrLaw pfksMaskErrLaw pfksBodyErrLaw kskErrLaw
+    hsIn_supp hS_supp herr_supp hbk_supp hpm_supp hpb_supp hks_supp m outMsg outMsg' hne
+    (fun s_in cbk ksk ct =>
+      ZMod.modulusSwitch p_out ((wopPBS p b_br b_pf b_out ℓ_out b_ks cbk ksk table ct).phase
+        (binarySecret q s_in)))
+    fun s_in S cbk ksk e_br0 e_br1 em0 em1 eb0 eb1 e_ksk ct e' hW hS' hcbk he_br0 he_br1
+      hem0 heb0 hem1 heb1 hksk he_ksk hph he' =>
+    wopPBS_decode_correct p b_br b_pf b_out ℓ_out b_ks B_S B_br B_pf B_ks
+      (B_in + (q % 2 ^ p + 1) / 2) hq_odd hq_br hq_pf hq_out hq_ks s_in S hS' cbk e_br0 e_br1
+      em0 em1 eb0 eb1 hcbk he_br0 he_br1 hem0 heb0 hem1 heb1 ksk e_ksk hksk he_ksk
+      (fun j => Nat.lt_of_le_of_lt
+        (Nat.add_le_add_left (Nat.mul_le_mul_left q (Nat.add_le_add_left hW 1)) _) (hmargin_ex j))
+      (Nat.lt_of_le_of_lt
+        (Nat.add_le_add_left (Nat.mul_le_mul_left q (Nat.add_le_add_left hW 1)) _) hmargin_cb)
+      table ⟨(m.val + 2 ^ (p - 1)) % 2 ^ p, Nat.mod_lt _ (by positivity)⟩ outMsg' htable' hdec
+      ct e' hph he'
 
 /-! ### 3. Concrete Non-Degenerate Multi-Bit Witnesses (`p = 4`, `2 ^ p > 2 * d`) -/
 

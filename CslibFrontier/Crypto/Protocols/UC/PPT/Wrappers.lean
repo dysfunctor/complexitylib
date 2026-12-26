@@ -57,6 +57,8 @@ model (not Definition 6 of [Canetti2020]).
 * `Cslib.Crypto.Protocols.UC.WordInterface.PortMap.inr`, `.inl`, `.sumLeft`,
   `Cslib.Crypto.Protocols.UC.subNetPortMap`: right-, left-, left-summand-lifting, and
   subroutine-network `PortMap`s.
+* `Cslib.Crypto.Protocols.UC.passQueryWord`, `Cslib.Crypto.Protocols.UC.outerReplyWord`: shared
+  word-level outer-branch query/reply normalization helpers for composed hybrid simulators.
 * `Cslib.Crypto.Protocols.UC.CertifiedStep`: the joint strict-oracle-PPT plus additive state-growth
   predicate for word-level handler branches.
 * `Cslib.Crypto.Protocols.UC.HybridProtocol.IsPPT`: strict-PPT predicate for hybrid protocols in
@@ -68,6 +70,7 @@ model (not Definition 6 of [Canetti2020]).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.WordInterface.isOraclePPTOn_lowerWith_adapt`,
+  `Cslib.Crypto.Protocols.UC.subNetPortMap_reply_fit`,
   `Cslib.Crypto.Protocols.UC.support_lowerWith_portMap_subset`, and
   `Cslib.Crypto.Protocols.UC.WordInterface.PortMap.support_lowerWith_adapt`: adapting a lowered
   program through a `PortMap` preserves `IsOraclePPTOn` and maps `OracleComp.support` into the
@@ -376,7 +379,9 @@ theorem support_lowerWith_liftParty {n : ℕ} {SubIn SubOut NQ NR α : Type}
     (WordInterface.PortMap.inl (WordInterface.net subParty)
       (WordInterface.net nq)).support_lowerWith_adapt (fun _ _ => rfl) limit program
 
-private theorem subNetPortMap_reply_fit {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+/-- Every `subNetPortMap` reply translated from a `b`-truncated outer reply fits in `b` bits plus
+the encoded default reply `.inl none`. -/
+theorem subNetPortMap_reply_fit {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
     (sub : WordPort (Fin n × SubIn) (Option SubOut)) (subNet : WordPort NQ NR)
     (b : ℕ) (c : Unit) (w : List Bool) :
@@ -1166,20 +1171,26 @@ theorem Adversary.IsPPT.liftAdversary {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Ty
 
 section HybridSim
 
-private def passQueryWord {n : ℕ} {In Out NetQ NetR : Type}
+/-- Normalize a non-subroutine outer routed-network query word (`false :: _` for the outer party
+port, `true :: false :: _` for the outer raw network port) for pass-through hybrid simulators. -/
+@[expose] def passQueryWord {n : ℕ} {In Out NetQ NetR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
     (w : List Bool) : List Bool :=
   if w.headD false then true :: false :: raw.query (raw.queryDecoder.decode w.tail.tail)
   else false :: party.query (party.queryDecoder.decode w.tail)
 
-private theorem computable_passQueryWord {n : ℕ} {In Out NetQ NetR : Type}
+/-- `passQueryWord` is computable in polynomial time. -/
+theorem computable_passQueryWord {n : ℕ} {In Out NetQ NetR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR) :
     ComputableInPolyTime (passQueryWord party raw) encBits encBits := by
   have := raw.queryDecoder.computableInPolyTime
   have := party.queryDecoder.computableInPolyTime
   polytime [passQueryWord]
 
-private def outerReplyWord {n : ℕ} {In Out NetQ NetR : Type}
+/-- Word-level counterpart of `outerReply` on a composed outer routed-network reply word, mapping
+subroutine-tagged replies (`true :: true :: _`) to the silent outer party reply `false ::
+party.reply none`. -/
+def outerReplyWord {n : ℕ} {In Out NetQ NetR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
     (u : List Bool) : List Bool :=
   if u.headD false then
@@ -1187,14 +1198,16 @@ private def outerReplyWord {n : ℕ} {In Out NetQ NetR : Type}
     else true :: false :: raw.reply (raw.replyDecoder.decode u.tail.tail)
   else false :: party.reply (party.replyDecoder.decode u.tail)
 
-private theorem computable_outerReplyWord {n : ℕ} {In Out NetQ NetR : Type}
+/-- `outerReplyWord` is computable in polynomial time. -/
+theorem computable_outerReplyWord {n : ℕ} {In Out NetQ NetR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR) :
     ComputableInPolyTime (outerReplyWord party raw) encBits encBits := by
   have := raw.replyDecoder.computableInPolyTime
   have := party.replyDecoder.computableInPolyTime
   polytime [outerReplyWord]
 
-private theorem outerReplyWord_eq {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
+/-- `outerReplyWord` encodes `outerReply` applied to the decoded composed outer-network reply. -/
+theorem outerReplyWord_eq {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
     (sub : WordPort (Fin n × SubIn) (Option SubOut))
     (subNet₁ : WordPort NQ₁ NR₁) (subNet₂ : WordPort NQ₂ NR₂) (u : List Bool) :

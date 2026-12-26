@@ -8,12 +8,10 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.AdditiveEnergy
-public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.Regularity
+public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.Bogolyubov
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.U3Inverse
 
-import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.Bogolyubov
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Analysis.Fourier.GowersProperties
 
 /-!
 # Tests for `QuadraticBogolyubov`
@@ -23,10 +21,16 @@ Strict `module` client checks verifying:
   non-vacuous carriers (`|W₂| = 3`, `|W₄| = 10`), exact algebraic degree `≤ 2`, polar forms,
   7-point quadratic self-correction (`quad_seven_point_recovery`), and 3-vertex sumset recovery
   (`cube_three_vertices_sum`);
-* non-vacuous theorem instantiations on concrete dense sets `A ⊆ 𝔽₂ⁿ` for
-  `regularisation_step` (verifying sub-variety carrier and direction inclusion),
-  `robust_linear_bogolyubov`, `u3_inverse_f2`,
-  `PureQuadraticFactor.local_koopman_von_neumann_f2_exp`, and `quadratic_bogolyubov_f2_exp`.
+* non-vacuous theorem instantiations on dense half-spaces `A_n = {x ∈ 𝔽₂ⁿ : x₀ = 0}` above each
+  theorem's quantitative dimension threshold for `robust_linear_bogolyubov` (`n = 34`, retaining
+  `finrank ≥ 2`), `PureQuadraticFactor.local_koopman_von_neumann_f2_exp` (retaining `quadCount`,
+  `finrank ≥ 2`, `U³`-uniformity `≤ 1 / 4`, plus the negative witness `trivial_factor_halfSpace_u3`
+  showing that the trivial factor has `U³`-norm `1 / 2 > 1 / 4`), and `quadratic_bogolyubov_f2_exp`
+  (retaining complexity and `4 ≤ |W|`);
+* concrete finite-dimensional instantiations of `u3_inverse_f2` on the two-variable quadratic phase
+  `(-1)^{x₀ x₁}` on `𝔽₂²` (`concrete_u3_inverse_instantiation`), and of `regularisation_step`
+  regularising `varAnd2` against the disjoint singleton `{![1, 1]}`
+  (`regularisation_step_subset_witness`, verifying sub-variety carrier and direction inclusion).
 -/
 
 public section
@@ -112,49 +116,164 @@ theorem concrete_variety_witnesses :
     ⟨cube_three_vertices_sum w x₁ x₂,
       quad_seven_point_recovery boolAlgDeg_quadAnd2_le w x₁ x₂ x₃⟩⟩
 
-/-! ### 2. Non-vacuous theorem instantiations on concrete dense sets -/
+/-! ### 2. Non-degenerate theorem instantiations on symbolic dense half-spaces -/
 
-/-- Non-vacuous instantiation of `robust_linear_bogolyubov`, `local_koopman_von_neumann_f2_exp`,
-and `quadratic_bogolyubov_f2_exp` on the half-space `A = {x ∈ 𝔽₂³ : x₀ = 0}` (`α = 1 / 2`). -/
-theorem concrete_bogolyubov_instantiation :
-    let A : Finset (Fin 3 → ZMod 2) := univ.filter fun x => x 0 = 0
-    (∃ V : Submodule (ZMod 2) (Fin 3 → ZMod 2),
-      ∀ u ∈ V, (1 / 2 : ℝ) ^ 5 * (2 : ℝ) ^ (3 * 3) ≤ (fourSumCount A u : ℝ)) ∧
-    (∃ B : PureQuadraticFactor 3,
-      (A.card : ℝ) / (2 : ℝ) ^ 3 - 1 / 4 ≤ B.affineDensity A ∧ B.RankAtLeast 2) ∧
-    (∃ W : QuadraticVariety 3,
-      W.carrier.Nonempty ∧
-      ∀ w ∈ W.carrier,
-        ∃ x₁ x₂ x₃ : Fin 3 → ZMod 2,
-          w + x₁ ∈ A ∧ w + x₂ ∈ A ∧ w + x₃ ∈ A ∧
-          w + x₁ + x₂ ∈ A ∧ w + x₁ + x₃ ∈ A ∧ w + x₂ + x₃ ∈ A ∧
-          w + x₁ + x₂ + x₃ ∈ A ∧
-          (w + x₁) + (w + x₂) + (w + x₁ + x₂) = w ∧
-          ∀ q : (Fin 3 → ZMod 2) → ZMod 2, boolAlgDeg q ≤ 2 →
-            q w = q (w + x₁) + q (w + x₂) + q (w + x₃) +
-              q (w + x₁ + x₂) + q (w + x₁ + x₃) + q (w + x₂ + x₃) + q (w + x₁ + x₂ + x₃)) := by
+/-- The coordinate half-space `A_n = {x ∈ 𝔽₂ⁿ : x 0 = 0}` for `n ≠ 0`. -/
+@[expose] def halfSpace (n : ℕ) [NeZero n] : Finset (Fin n → ZMod 2) :=
+  univ.filter fun x => x 0 = 0
+
+/-- The half-space `halfSpace n ⊆ 𝔽₂ⁿ` (`n ≠ 0`) has exact density `1 / 2`. -/
+theorem halfSpace_density (n : ℕ) [NeZero n] :
+    ((halfSpace n).card : ℝ) / (2 : ℝ) ^ n = 1 / 2 := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (NeZero.ne n)
+  have hcard : (halfSpace (m + 1)).card = 2 ^ m := by
+    calc (halfSpace (m + 1)).card
+        = (univ : Finset (Fin m → ZMod 2)).card := by
+            refine (Finset.card_bij (fun y _ => Fin.cons (0 : ZMod 2) y)
+              (fun y _ => mem_filter.mpr ⟨mem_univ _, Fin.cons_zero _ _⟩)
+              (fun y₁ _ y₂ _ h => funext fun i => by
+                simpa using congrFun h i.succ)
+              (fun x hx => ⟨Fin.tail x, mem_univ _, funext (Fin.cases (mem_filter.mp hx).2.symm
+                fun _ => rfl)⟩)).symm
+      _ = 2 ^ m := by simp [Fintype.card_fin, ZMod.card]
+  rw [hcard, Nat.cast_pow, Nat.cast_ofNat, pow_succ]
+  have hpos : (2 : ℝ) ^ m ≠ 0 := by positivity
+  field_simp
+
+/-- Negative witness showing the trivial pure quadratic factor (`dir = ⊤`, `quadCount = 0`) has
+exact `U³`-norm `1 / 2 > 1 / 4` on `halfSpace n` for every `n ≠ 0` (including
+`n = kvNExpMaxSteps (1 / 4) (1 / 4) * 2 + 2`). -/
+theorem trivial_factor_halfSpace_u3 (n : ℕ) [NeZero n] :
+    let B₀ : PureQuadraticFactor n :=
+      { origin := 0, dir := ⊤, quadCount := 0, quads := Fin.elim0,
+        quads_deg := fun j => Fin.elim0 j }
+    let f : B₀.dir → ℂ := fun v =>
+      indicatorC (halfSpace n) (B₀.origin + v.val) -
+        (B₀.condExpect (halfSpace n) (B₀.origin + v.val) : ℂ)
+    ∀ [Fintype B₀.dir], gowersNorm 3 f = 1 / 2 ∧ (1 / 4 : ℝ) < gowersNorm 3 f := by
   classical
-  intro A
-  have hAcard : A.card = 4 := by decide
-  have hdens : (1 / 2 : ℝ) ≤ (A.card : ℝ) / (2 : ℝ) ^ 3 := by
-    rw [hAcard]
-    norm_num
-  have hA_mul : (1 / 2 : ℝ) * (2 : ℝ) ^ 3 ≤ (A.card : ℝ) := by
-    rw [hAcard]
-    norm_num
-  let R : Finset (Fin 3 → ZMod 2) := univ.filter fun r =>
-    r ≠ 0 ∧ (1 / 2 : ℝ) ^ ((3 : ℝ) / 2) ≤ ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖
-  have ⟨_, hfour⟩ := robust_linear_bogolyubov A (by norm_num : (0 : ℝ) < 1 / 2)
-    hA_mul R
-    (fun r hr0 hge => mem_filter.mpr ⟨mem_univ r, hr0, hge⟩)
-    (fun r hr => ⟨(mem_filter.mp hr).right.left,
-      by linarith [(mem_filter.mp hr).right.right,
-        show (0 : ℝ) ≤ (1 / 2 : ℝ) ^ ((3 : ℝ) / 2) by positivity]⟩)
-  obtain ⟨B, hBd, _, _, hBr, _⟩ := PureQuadraticFactor.local_koopman_von_neumann_f2_exp A
-    (by norm_num : (0 : ℝ) < 1 / 4) (by norm_num : (0 : ℝ) < 1 / 4) 2
-  obtain ⟨W, hW_ne, _, _, hW_rec⟩ :=
-    quadratic_bogolyubov_f2_exp A (by norm_num : (0 : ℝ) < 1 / 2) hdens
-  exact ⟨⟨annihilatorSubmodule R, hfour⟩, ⟨B, hBd, hBr⟩, ⟨W, hW_ne, hW_rec⟩⟩
+  intro B₀ f _
+  have hce : ∀ x : Fin n → ZMod 2, B₀.condExpect (halfSpace n) x = 1 / 2 := by
+    intro x
+    have hatom : B₀.atom (fun j => B₀.quads j x) = univ := by
+      ext y
+      simp [B₀]
+    rw [PureQuadraticFactor.condExpect_eq, PureQuadraticFactor.atomDensity_eq, hatom,
+      relDensity_univ, halfSpace_density]
+  have hf_eq : f = fun v : B₀.dir => (1 / 2 : ℂ) * zmod2SignC (v.val 0) := by
+    funext v
+    dsimp only [f]
+    rw [show B₀.origin = 0 from rfl, zero_add, hce]
+    by_cases hv : v.val 0 = 0
+    · have hmem : v.val ∈ halfSpace n := mem_filter.mpr ⟨mem_univ _, hv⟩
+      simp only [indicatorC, hmem, ite_true, hv, zmod2SignC_zero]
+      norm_num
+    · have hv1 : v.val 0 = 1 :=
+        (by decide : ∀ a : ZMod 2, a ≠ 0 → a = 1) (v.val 0) hv
+      have hnot : v.val ∉ halfSpace n := by
+        simp [halfSpace, hv]
+      simp only [indicatorC, hnot, ite_false, hv1, zmod2SignC_one]
+      norm_num
+  let χ : AddChar B₀.dir ℂ :=
+    { toFun := fun v => zmod2SignC (v.val 0)
+      map_zero_eq_one' := zmod2SignC_zero
+      map_add_eq_mul' := fun x y => zmod2SignC_add (x.val 0) (y.val 0) }
+  have hu3 : gowersNorm 3 f = 1 / 2 := by
+    calc gowersNorm 3 f
+        = gowersNorm 3 (fun v : B₀.dir => (1 / 2 : ℂ) * χ v) := congrArg (gowersNorm 3) hf_eq
+      _ = gowersNorm 3 (fun _ : B₀.dir => (1 / 2 : ℂ)) :=
+            gowersNorm_mul_addChar (by decide) (fun _ => (1 / 2 : ℂ)) χ
+      _ = ‖(1 / 2 : ℂ)‖ := gowersNorm_const 3 (1 / 2 : ℂ)
+      _ = 1 / 2 := by norm_num
+  exact ⟨hu3, by linarith⟩
+
+/-- Non-degenerate instantiations of `robust_linear_bogolyubov` (`n = 34`),
+`PureQuadraticFactor.local_koopman_von_neumann_f2_exp`
+(`n = kvNExpMaxSteps (1 / 4) (1 / 4) * 2 + 2`), and `quadratic_bogolyubov_f2_exp`
+(`n = quadBogolyubovExpComplexity (1 / 2) + 3`) on the symbolic half-space `halfSpace`,
+retaining dimension, factor complexity, `U³`-uniformity, and variety cardinality outputs above
+each theorem's threshold. -/
+theorem concrete_bogolyubov_instantiation :
+    (∃ V : Submodule (ZMod 2) (Fin 34 → ZMod 2),
+      2 ≤ Module.finrank (ZMod 2) V ∧
+      ∀ u ∈ V, (1 / 2 : ℝ) ^ 5 * (2 : ℝ) ^ (3 * 34) ≤ (fourSumCount (halfSpace 34) u : ℝ)) ∧
+    (let K := PureQuadraticFactor.kvNExpMaxSteps (1 / 4) (1 / 4)
+     let AK : Finset (Fin (K * 2 + 2) → ZMod 2) := halfSpace (K * 2 + 2)
+     ∃ B : PureQuadraticFactor (K * 2 + 2),
+       1 / 4 ≤ B.affineDensity AK ∧
+       B.quadCount ≤ K ∧
+       2 ≤ Module.finrank (ZMod 2) B.dir ∧
+       B.RankAtLeast 2 ∧
+       ∀ [Fintype B.dir],
+         gowersNorm 3 (fun v : B.dir =>
+           indicatorC AK (B.origin + v.val) - (B.condExpect AK (B.origin + v.val) : ℂ)) ≤ 1 / 4) ∧
+    (let D := quadBogolyubovExpComplexity (1 / 2)
+     let AQ : Finset (Fin (D + 3) → ZMod 2) := halfSpace (D + 3)
+     ∃ W : QuadraticVariety (D + 3),
+       W.carrier.Nonempty ∧
+       W.complexity ≤ D ∧
+       4 ≤ W.carrier.card ∧
+       ∀ w ∈ W.carrier,
+         ∃ x₁ x₂ x₃ : Fin (D + 3) → ZMod 2,
+           w + x₁ ∈ AQ ∧ w + x₂ ∈ AQ ∧ w + x₃ ∈ AQ ∧
+           w + x₁ + x₂ ∈ AQ ∧ w + x₁ + x₃ ∈ AQ ∧ w + x₂ + x₃ ∈ AQ ∧
+           w + x₁ + x₂ + x₃ ∈ AQ ∧
+           (w + x₁) + (w + x₂) + (w + x₁ + x₂) = w ∧
+           ∀ q : (Fin (D + 3) → ZMod 2) → ZMod 2, boolAlgDeg q ≤ 2 →
+             q w = q (w + x₁) + q (w + x₂) + q (w + x₃) +
+               q (w + x₁ + x₂) + q (w + x₁ + x₃) + q (w + x₂ + x₃) + q (w + x₁ + x₂ + x₃)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · have hA_mul : (1 / 2 : ℝ) * (2 : ℝ) ^ 34 ≤ ((halfSpace 34).card : ℝ) := by
+      have hd := halfSpace_density 34
+      have hpos : (0 : ℝ) < (2 : ℝ) ^ 34 := by positivity
+      have heq := (div_eq_iff hpos.ne').mp hd
+      linarith
+    have hstep : ∀ {n : ℕ} (A : Finset (Fin n → ZMod 2)),
+        (1 / 2 : ℝ) * (2 : ℝ) ^ n ≤ (A.card : ℝ) →
+        ∃ V : Submodule (ZMod 2) (Fin n → ZMod 2),
+          ((n : ℝ) - 4 / (1 / 2 : ℝ) ^ 3 ≤ (Module.finrank (ZMod 2) V : ℝ)) ∧
+          ∀ u ∈ V, (1 / 2 : ℝ) ^ 5 * (2 : ℝ) ^ (3 * n) ≤ (fourSumCount A u : ℝ) := by
+      intro n A hA
+      classical
+      let R : Finset (Fin n → ZMod 2) := univ.filter fun r =>
+        r ≠ 0 ∧ (1 / 2 : ℝ) ^ ((3 : ℝ) / 2) ≤ ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖
+      have ⟨hdim, hfour⟩ := robust_linear_bogolyubov A (by norm_num : (0 : ℝ) < 1 / 2) hA R
+        (fun r hr0 hge => mem_filter.mpr ⟨mem_univ r, hr0, hge⟩)
+        (fun r hr => by
+          obtain ⟨_, hr0, hge⟩ := mem_filter.mp hr
+          exact ⟨hr0, by linarith [hge, show (0 : ℝ) ≤ (1 / 2 : ℝ) ^ ((3 : ℝ) / 2) by positivity]⟩)
+      exact ⟨annihilatorSubmodule R, hdim, hfour⟩
+    obtain ⟨V, hdim, hfour⟩ := hstep (halfSpace 34) hA_mul
+    have hdim2 : 2 ≤ Module.finrank (ZMod 2) V := by
+      have h32 : ((34 : ℕ) : ℝ) - 4 / (1 / 2 : ℝ) ^ 3 = 2 := by norm_num
+      rw [h32] at hdim
+      exact_mod_cast hdim
+    exact ⟨V, hdim2, hfour⟩
+  · dsimp only
+    set K := PureQuadraticFactor.kvNExpMaxSteps (1 / 4) (1 / 4)
+    obtain ⟨B, hBd, hBq, hBl, hBr, hBu3⟩ := PureQuadraticFactor.local_koopman_von_neumann_f2_exp
+      (halfSpace (K * 2 + 2)) (by norm_num : (0 : ℝ) < 1 / 4) (by norm_num : (0 : ℝ) < 1 / 4) 2
+    have hdens : 1 / 4 ≤ B.affineDensity (halfSpace (K * 2 + 2)) := by
+      have hAK := halfSpace_density (K * 2 + 2)
+      linarith
+    have hcod := B.linCodim_add_finrank
+    exact ⟨B, hdens, hBq, by omega, hBr, hBu3⟩
+  · dsimp only
+    set D := quadBogolyubovExpComplexity (1 / 2)
+    have hdens : (1 / 2 : ℝ) ≤ ((halfSpace (D + 3)).card : ℝ) / (2 : ℝ) ^ (D + 3) :=
+      (halfSpace_density (D + 3)).ge
+    obtain ⟨W, hW_ne, hW_comp, hW_card, hW_rec⟩ :=
+      quadratic_bogolyubov_f2_exp (halfSpace (D + 3)) (by norm_num : (0 : ℝ) < 1 / 2) hdens
+    have hcard4 : 4 ≤ W.carrier.card := by
+      have hexp : (((D + 3 : ℕ) : ℝ) - (D : ℝ) - 1) = (2 : ℝ) := by
+        push_cast
+        ring
+      rw [hexp] at hW_card
+      have h4 : (4 : ℝ) ≤ (W.carrier.card : ℝ) := by
+        have h2sq : (2 : ℝ) ^ (2 : ℝ) = 4 := by norm_num
+        linarith
+      exact_mod_cast h4
+    exact ⟨W, hW_ne, hW_comp, hcard4, hW_rec⟩
 
 /-- Non-vacuous instantiation of `u3_inverse_f2` on the quadratic phase `(-1)^{x₀ x₁}` on `𝔽₂²`
 (which has `U³`-norm equal to `1`). -/

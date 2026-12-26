@@ -12,6 +12,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Fintype.Parity
 public import Mathlib.Data.Nat.Prime.Defs
+public import Mathlib.Data.Nat.Size
 public import Mathlib.Data.ZMod.Units
 public import Mathlib.RingTheory.IntegralDomain
 import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
@@ -46,6 +47,10 @@ Section 15.4).
   nonsquare units, `(p - 1) / 2` of each.
 * `Cslib.ForMathlib.ZMod.isSquare_mul_of_not_isSquare_units`: the product of two nonsquare units
   modulo a prime is a square.
+* `Cslib.ForMathlib.ZMod.unit_sq_eq_one_iff_val`: a unit modulo a prime satisfies `u ^ 2 = 1` iff
+  its canonical representative is `1` or `p - 1`.
+* `Cslib.ForMathlib.ZMod.two_pow_pred_le_prime_sub_one`: an odd prime `p` with `n ≤ p.size`
+  satisfies `2 ^ (n - 1) ≤ p - 1`.
 
 ## References
 
@@ -165,5 +170,27 @@ theorem isSquare_mul_of_not_isSquare_units {p : ℕ} [Fact p.Prime] {u v : (ZMod
   rw [← quadraticChar_one_iff_isSquare (u * v).ne_zero, Units.val_mul, map_mul,
     quadraticChar_neg_one_iff_not_isSquare.mpr hu, quadraticChar_neg_one_iff_not_isSquare.mpr hv,
     neg_one_mul, neg_neg]
+
+/-- A unit `u : (ZMod p)ˣ` modulo a prime `p` satisfies `u ^ 2 = 1` iff its canonical
+natural-number representative is `1` or `p - 1`. -/
+theorem unit_sq_eq_one_iff_val {p : ℕ} [Fact p.Prime] (u : (ZMod p)ˣ) :
+    u ^ 2 = 1 ↔ u.val.val = 1 ∨ u.val.val = p - 1 := by
+  have : Fact (1 < p) := ⟨(Fact.out : p.Prime).one_lt⟩
+  have : NeZero (1 : ZMod p) := ⟨one_ne_zero⟩
+  have h1 : (1 : ZMod p).val = 1 := ZMod.val_one p
+  have hm1 : (-1 : ZMod p).val = p - 1 := by rw [ZMod.val_neg_of_ne_zero, h1]
+  rw [← Units.val_eq_one, Units.val_pow_eq_pow_val, sq_eq_one_iff,
+    ← (ZMod.val_injective p).eq_iff, ← (ZMod.val_injective p).eq_iff, h1, hm1]
+
+/-- For an odd prime `p` with at least `n` binary bits (`n ≤ p.size`), `2 ^ (n - 1) ≤ p - 1`. -/
+theorem two_pow_pred_le_prime_sub_one {p n : ℕ} (hp : p.Prime) (hp2 : 2 < p)
+    (hs : n ≤ p.size) : 2 ^ (n - 1) ≤ p - 1 := by
+  by_cases hn : n ≤ 1
+  · have : n - 1 = 0 := by omega
+    rw [this]; omega
+  · have hpow : 2 ^ (n - 1) ≤ p := Nat.lt_size.mp (by omega : n - 1 < p.size)
+    have hne : 2 ^ (n - 1) ≠ p := fun heq => by
+      rcases (Nat.dvd_prime hp).mp (heq ▸ dvd_pow_self 2 (by omega)) with h | h <;> omega
+    omega
 
 end Cslib.ForMathlib.ZMod

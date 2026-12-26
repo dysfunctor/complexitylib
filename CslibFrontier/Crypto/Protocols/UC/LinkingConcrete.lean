@@ -65,8 +65,9 @@ closeness-through-linking transfers are original library infrastructure building
   `Cslib.Crypto.Protocols.UC.Machine.liftLeft_id`,
   `Cslib.Crypto.Protocols.UC.Machine.liftLeft_comp`,
   `Cslib.Crypto.Protocols.UC.Machine.isBounded_liftLeft`,
-  `Cslib.Crypto.Protocols.UC.Machine.isBounded_liftRight_max`: algebra and tight `max t 1` call
-  budgets for left- and right-port lifting.
+  `Cslib.Crypto.Protocols.UC.Machine.isBounded_liftRight_max`,
+  `Cslib.Crypto.Protocols.UC.Machine.IsBounded.of_map_state`: algebra, tight `max t 1` call
+  budgets for left- and right-port lifting, and call-budget pullback along a state projection.
 * `Cslib.Crypto.Protocols.UC.Machine.isExtQueryBounded_runFrom`,
   `Cslib.Crypto.Protocols.UC.Machine.isExtQueryBounded_link`,
   `Cslib.Crypto.Protocols.UC.Machine.IsExtQueryBounded.comp`,
@@ -291,6 +292,15 @@ theorem IsExtQueryBounded.mono {M : Machine I E} {qM qM' : ℕ} (h : M.IsExtQuer
 theorem IsBounded.isExtQueryBounded {M : Machine I E} {t : ℕ} (h : M.IsBounded t) :
     M.IsExtQueryBounded t :=
   fun q s => (h.2 q s).of_le fun c => by cases c <;> simp
+
+/-- Pull back a total-call budget `Machine.IsBounded` along a state projection `rep` commuting with
+initialization and every activation. -/
+theorem IsBounded.of_map_state {M₁ M₂ : Machine I E} {t : ℕ} (h : M₂.IsBounded t)
+    (rep : M₁.State → M₂.State) (hinit : M₂.init = rep <$> M₁.init)
+    (hstep : ∀ q s, (M₂.handle q).run (rep s) = Prod.map _root_.id rep <$> (M₁.handle q).run s) :
+    M₁.IsBounded t :=
+  ⟨(OracleComp.isCostBounded_map_iff _ _ _).mp (hinit ▸ h.1), fun q s =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mp (hstep q s ▸ h.2 q (rep s))⟩
 
 /-- The forwarding machine makes one external query per activation. -/
 theorem isExtQueryBounded_id (E : ιE → Type) : (Machine.id E).IsExtQueryBounded 1 :=

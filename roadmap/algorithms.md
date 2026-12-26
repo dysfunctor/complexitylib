@@ -4,9 +4,9 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 
 ### Optimization and duality
 
-- **Linear programming:** a polynomial-time LP algorithm (ellipsoid or interior point) accounting for bit complexity and intermediate precision, and LP optimization as a search problem with rational outputs.
+- **Linear programming:** LP optimization in polynomial time (ellipsoid or interior point), accounting for bit complexity and intermediate precision, as a search problem with rational outputs.
 - **Simplex method:** exponential lower bounds for pivot rules other than Dantzig's, such as Bland's (Avis–Chvátal 1978), smoothed analysis (Spielman–Teng), strongly polynomial special cases, and a costed implementation.
-- **Ellipsoid method:** for a polynomial-time LP algorithm, a finite-precision central-cut update with its rounding error, a volume lower bound for full-dimensional rational polytopes, the reduction of feasibility to that case, and a machine-level running-time bound.
+- **Ellipsoid method:** optimization of a rational linear program in polynomial time through Korte and Vygen's Proposition 4.16, from Khachiyan's feasibility algorithm (`Cslib.Complexity.LPFeasibility.mem_P`).
 - **Extension complexity** ([#3611](https://github.com/cslib-community/cslib-frontier/issues/3611)): the facet form of Yannakakis's theorem (an extension with `r` facets, Fiorini–Massar–Pokutta–Tiwary–de Wolf Theorem 3 (ii)), semidefinite and conic extensions, and Rothvoß's lower bound for the perfect matching polytope.
 - **Lattice basis reduction** ([#3235](https://github.com/cslib-community/cslib-frontier/issues/3235)): costs for the LLL algorithm, namely `O(n⁴ log B)` arithmetic operations and the `O(n log B)` bit-size bound of (1.26), giving polynomial-time statements for LLL and Babai's nearest-plane algorithm.
   Also Babai's algorithm with `δ` near `1` and rational targets.

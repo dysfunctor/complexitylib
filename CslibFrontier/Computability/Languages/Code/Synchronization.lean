@@ -170,6 +170,27 @@ def IsCircularCode (K : Language α) : Prop :=
     (∀ z ∈ V, z ∈ K) → ∀ w : List α, w ≠ [] → w.length < v₀.length →
       w ++ U.flatten ≠ v₀ ++ V.flatten ++ w
 
+/-- `K` is circular iff there are no nonempty words `w`, `s` and no message `y` with `w s ∈ K`
+and `s y w ∈ K*`: in condition (C_circular), `w` is a proper prefix of `v₀ = w s`, and the
+equation `w u₀ ⋯ u_{n-1} = w s v₁ ⋯ v_{m-1} w` says `u₀ ⋯ u_{n-1} = s (v₁ ⋯ v_{m-1}) w`. -/
+theorem isCircularCode_iff_forall_kstar {K : Language α} :
+    IsCircularCode K ↔ ∀ w s y : List α, w ≠ [] → s ≠ [] → w ++ s ∈ K → y ∈ K∗ →
+      s ++ y ++ w ∉ K∗ := by
+  constructor
+  · intro h w s y hw hs hws hy hsyw
+    obtain ⟨V, rfl, hV⟩ := Language.mem_kstar.mp hy
+    obtain ⟨U, hU, hUK⟩ := Language.mem_kstar.mp hsyw
+    refine h U (w ++ s) V hUK hws hV w hw (by simp [List.length_pos_of_ne_nil hs]) ?_
+    rw [← hU]
+    simp only [List.append_assoc]
+  · intro h U v₀ V hU hv₀ hV w hw hlt heq
+    obtain ⟨s, rfl⟩ : w <+: v₀ := List.prefix_of_prefix_length_le
+      (heq ▸ List.prefix_append w U.flatten) (by simp [List.append_assoc]) hlt.le
+    refine h w s V.flatten hw (by rintro rfl; simp at hlt) hv₀ (Language.join_mem_kstar hV) ?_
+    have hU' : U.flatten = s ++ V.flatten ++ w :=
+      List.append_cancel_left (by simpa only [List.append_assoc] using heq)
+    exact hU' ▸ Language.join_mem_kstar hU
+
 /-- If a list of words `Z₁ ++ Z₂` equals `P ++ v₀ :: R`, then `Z₁` cannot end strictly inside
 `v₀`. -/
 theorem not_flatten_length_eq {Z₁ Z₂ P R : List (List α)} {v₀ w : List α}

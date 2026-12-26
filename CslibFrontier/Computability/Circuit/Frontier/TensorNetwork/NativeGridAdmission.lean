@@ -68,6 +68,18 @@ def code : Code .exact 37 :=
 @[expose] def Holds (B : ℕ) (bound : (Demand → Fin (B + 1)) → ℕ) (base : ℕ) (mem : ℕ → ℕ) : Prop :=
   ∀ z, mem (base + ((z .ab).val * (B + 1) + (z .cd).val)) = bound z
 
+/-- The table ends at or below `base`, so a change to memory only at or above `base` keeps it. -/
+theorem Holds.of_frame {B : ℕ} {bound : (Demand → Fin (B + 1)) → ℕ} {shapes base : ℕ}
+    {mem z : ℕ → ℕ} (shapesEnd : shapes + (B + 1) * (B + 1) ≤ base)
+    (holds : Holds B bound shapes mem) (frame : ∀ b < base, z b = mem b) :
+    Holds B bound shapes z := by
+  intro dir
+  have h := (dir .ab).isLt
+  have h' := (dir .cd).isLt
+  have span := Nat.mul_le_mul_right (B + 1) h
+  rw [Nat.succ_mul] at span
+  exact (frame _ (by omega)).trans (holds dir)
+
 private theorem prepare_exec {w B base u N : ℕ} (s : Data 37)
     (old : Demand → ℕ) (z : Demand → Fin (B + 1)) (bound : (Demand → Fin (B + 1)) → ℕ)
     (resAt : s.regs res = B) (az : s.regs za = (z .ab).val) (cz : s.regs zc = (z .cd).val)

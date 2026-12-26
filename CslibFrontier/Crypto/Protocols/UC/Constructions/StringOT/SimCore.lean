@@ -445,12 +445,14 @@ abbrev IdealNetSpec :=
   | .inl (some (.delivered m)) => return m
   | _ => return []
 
-private theorem queryIdealStatus_isQueryBounded :
+/-- `queryIdealStatus` makes at most `1` oracle query. -/
+theorem queryIdealStatus_isQueryBounded :
     OracleComp.IsQueryBounded queryIdealStatus 1 :=
   (OracleComp.IsCostBounded.query _).bind_zero_right fun r => by
     rcases r with _ | (_ | _) <;> exact OracleComp.IsCostBounded.pure _ 0
 
-private theorem extractIdealMsg_isQueryBounded (b : Bool) :
+/-- `extractIdealMsg b` makes at most `3` oracle queries. -/
+theorem extractIdealMsg_isQueryBounded (b : Bool) :
     OracleComp.IsQueryBounded (extractIdealMsg b) 3 :=
   (OracleComp.IsCostBounded.query _).bind fun _ =>
     (OracleComp.IsCostBounded.query _).bind fun _ =>
@@ -647,14 +649,16 @@ touching `recvCipher` or delivering `fotFixedLen`. -/
         { s with sub := Function.update s.sub sid { prev with delivered := true } })
     else pure (.inr (.inr (.inr .ack)), s)
 
-private theorem isQueryBounded_bind_sub {α β : Type} {p : ProbOracleComp IdealNetSpec α}
+/-- Sequencing `p >>= k` within a total query budget `r` by subtracting `n` for `k`. -/
+theorem isQueryBounded_bind_sub {α β : Type} {p : ProbOracleComp IdealNetSpec α}
     {k : α → ProbOracleComp IdealNetSpec β} {n r : ℕ}
     (hp : OracleComp.IsQueryBounded p n) (hk : ∀ a, OracleComp.IsQueryBounded (k a) (r - n))
     (hle : n ≤ r := by omega) :
     OracleComp.IsQueryBounded (p >>= k) r :=
   (hp.bind hk).mono (by omega)
 
-private theorem isQueryBounded_ite {α : Type} {c : Prop} {inst : Decidable c}
+/-- Query bound for a conditional `if c then a else b` when both branches satisfy budget `r`. -/
+theorem isQueryBounded_ite {α : Type} {c : Prop} {inst : Decidable c}
     {a b : ProbOracleComp IdealNetSpec α} {r : ℕ}
     (ha : OracleComp.IsQueryBounded a r) (hb : OracleComp.IsQueryBounded b r) :
     OracleComp.IsQueryBounded (@ite _ c inst a b) r := by

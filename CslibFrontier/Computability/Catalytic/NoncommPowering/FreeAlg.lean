@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.Basic
-import Mathlib.Tactic.Abel
 
 /-!
 # Free Associative Algebra Infrastructure for Non-Commutative Powering
@@ -44,28 +43,15 @@ variable {K : Type*} [CommRing K] {m : ℕ}
   simp [wordLen]
 
 lemma wordLen_eq_zero_iff {w : Word m} : wordLen w = 0 ↔ w = 1 := by
-  cases w using FreeMonoid.mulCasesOn with
-  | one => simp
-  | of_mul s ws =>
-    rw [wordLen_mul, wordLen_of]
-    refine ⟨fun h => by omega, fun h => ?_⟩
-    have hlen := congrArg wordLen h
-    rw [wordLen_mul, wordLen_of, wordLen_one] at hlen
-    omega
+  simp [wordLen, FreeMonoid.ext_iff]
 
 /-- Any nonempty word decomposes on the right as `ws * of s`. -/
 lemma word_snoc_of_pos {w : Word m} (hw : 1 ≤ wordLen w) :
     ∃ (ws : Word m) (s : Sym m), w = ws * FreeMonoid.of s := by
-  have hne : FreeMonoid.toList w ≠ [] := by
-    intro h0
-    unfold wordLen at hw
-    rw [h0] at hw
-    simp at hw
+  have hne : FreeMonoid.toList w ≠ [] := fun h0 => by simp [wordLen, h0] at hw
   obtain ⟨last, init, hL⟩ := List.exists_cons_of_ne_nil (List.reverse_ne_nil_iff.mpr hne)
   refine ⟨FreeMonoid.ofList init.reverse, last, FreeMonoid.ext_iff.mpr ?_⟩
-  have hrev := congrArg List.reverse hL
-  rw [List.reverse_reverse, List.reverse_cons] at hrev
-  simpa using hrev
+  simpa using congrArg List.reverse hL
 
 /-- Any word of length `≥ 2` decomposes on the right as `u * of s₁ * of s₂`. -/
 lemma word_snoc2_of_ge_two {w : Word m} (hw : 2 ≤ wordLen w) :
@@ -93,21 +79,13 @@ lemma coeff_finset_sum {ι : Type*} (s : Finset ι) (f : ι → FreeAlg K m) (w 
 lemma coeff_genTau_of_some (i r : Fin (m + 1)) :
     (genTau K i).coeff (FreeMonoid.of (some r)) = if i = r then 1 else 0 := by
   classical
-  rw [genTau, MonoidAlgebra.of_apply, MonoidAlgebra.coeff_single, Finsupp.single_apply]
-  by_cases hir : i = r
-  · subst hir
-    simp
-  · have hne : (FreeMonoid.of (some i) : Word m) ≠ FreeMonoid.of (some r) :=
-      fun h => hir (Option.some.inj (FreeMonoid.of_injective h))
-    simp [hir, hne.symm]
+  simp [genTau, MonoidAlgebra.of_apply, MonoidAlgebra.coeff_single, Finsupp.single_apply,
+    FreeMonoid.of_injective.eq_iff, @eq_comm _ r i]
 
 lemma coeff_genTau_of_none (i : Fin (m + 1)) :
     (genTau K i).coeff (FreeMonoid.of none) = 0 := by
   classical
-  rw [genTau, MonoidAlgebra.of_apply, MonoidAlgebra.coeff_single, Finsupp.single_apply]
-  have hne : (FreeMonoid.of (some i) : Word m) ≠ FreeMonoid.of none :=
-    fun h => by cases FreeMonoid.of_injective h
-  simp [hne.symm]
+  simp [genTau, MonoidAlgebra.of_apply, MonoidAlgebra.coeff_single, FreeMonoid.of_injective.eq_iff]
 
 lemma coeff_genX_of_none : (genX K m).coeff (FreeMonoid.of none) = 1 := by
   classical
@@ -116,10 +94,7 @@ lemma coeff_genX_of_none : (genX K m).coeff (FreeMonoid.of none) = 1 := by
 lemma coeff_genX_of_some (r : Fin (m + 1)) :
     (genX K m).coeff (FreeMonoid.of (some r)) = 0 := by
   classical
-  rw [genX, MonoidAlgebra.of_apply, MonoidAlgebra.coeff_single, Finsupp.single_apply]
-  have hne : (FreeMonoid.of none : Word m) ≠ FreeMonoid.of (some r) :=
-    fun h => by cases FreeMonoid.of_injective h
-  simp [hne.symm]
+  simp [genX, MonoidAlgebra.of_apply, MonoidAlgebra.coeff_single, FreeMonoid.of_injective.eq_iff]
 
 /-! ### 2. Augmentation Ideal Powers `InAugPow` and Congruence `ModAugEq` -/
 
@@ -146,14 +121,12 @@ lemma inAugPow_neg {q : ℕ} {A : FreeAlg K m} (hA : InAugPow q A) : InAugPow q 
   simp [hA w hw]
 
 lemma inAugPow_sub {q : ℕ} {A B : FreeAlg K m} (hA : InAugPow q A) (hB : InAugPow q B) :
-    InAugPow q (A - B) := by
-  rw [sub_eq_add_neg]
-  exact inAugPow_add hA (inAugPow_neg hB)
+    InAugPow q (A - B) :=
+  sub_eq_add_neg A B ▸ inAugPow_add hA (inAugPow_neg hB)
 
 lemma inAugPow_smul {q : ℕ} (c : K) {A : FreeAlg K m} (hA : InAugPow q A) :
     InAugPow q (c • A) := fun w hw => by
-  change c * A.coeff w = 0
-  rw [hA w hw, mul_zero]
+  simp [hA w hw]
 
 lemma inAugPow_sum {ι : Type*} (s : Finset ι) {q : ℕ} {f : ι → FreeAlg K m}
     (hf : ∀ i ∈ s, InAugPow q (f i)) : InAugPow q (∑ i ∈ s, f i) := fun w hw => by
@@ -161,23 +134,18 @@ lemma inAugPow_sum {ι : Type*} (s : Finset ι) {q : ℕ} {f : ι → FreeAlg K 
   exact Finset.sum_eq_zero fun i hi => hf i hi w hw
 
 lemma inAugPow_single {q : ℕ} {w : Word m} {c : K} (hw : q ≤ wordLen w) :
-    InAugPow q (MonoidAlgebra.single w c) := by
+    InAugPow q (MonoidAlgebra.single w c) := fun u hu => by
   classical
-  intro u hu
-  rw [MonoidAlgebra.coeff_single, Finsupp.single_apply]
-  split_ifs with h
-  · subst h
-    omega
-  · rfl
+  have hne : w ≠ u := fun h => absurd (congrArg wordLen h) (by omega)
+  simp [MonoidAlgebra.coeff_single, hne]
 
 lemma inAugPow_mul {q₁ q₂ : ℕ} {A B : FreeAlg K m}
     (hA : InAugPow q₁ A) (hB : InAugPow q₂ B) : InAugPow (q₁ + q₂) (A * B) := by
   classical
   intro w hw
   rw [MonoidAlgebra.coeff_mul, Finsupp.sum]
-  refine Finset.sum_eq_zero fun w₁ _ => ?_
-  rw [Finsupp.sum]
-  refine Finset.sum_eq_zero fun w₂ _ => ?_
+  refine Finset.sum_eq_zero fun w₁ _ => Finset.sum_eq_zero fun w₂ _ => ?_
+  dsimp only
   split_ifs with heq
   · subst heq
     rw [wordLen_mul] at hw
@@ -186,10 +154,9 @@ lemma inAugPow_mul {q₁ q₂ : ℕ} {A B : FreeAlg K m}
     · rw [hB w₂ (by omega), mul_zero]
   · rfl
 
-lemma inAugPow_one_iff_coeff_one {P : FreeAlg K m} : InAugPow 1 P ↔ P.coeff 1 = 0 := by
-  refine ⟨fun h => h 1 (by simp), fun h0 w hw => ?_⟩
-  rw [wordLen_eq_zero_iff.mp (by omega : wordLen w = 0)]
-  exact h0
+lemma inAugPow_one_iff_coeff_one {P : FreeAlg K m} : InAugPow 1 P ↔ P.coeff 1 = 0 :=
+  ⟨fun h => h 1 (by simp), fun h0 w hw =>
+    wordLen_eq_zero_iff.mp (Nat.lt_one_iff.mp hw) ▸ h0⟩
 
 lemma inAugPow_genX : InAugPow 1 (genX K m) :=
   inAugPow_single (by simp [wordLen_of])
@@ -199,38 +166,27 @@ lemma inAugPow_genTau (j : Fin (m + 1)) : InAugPow 1 (genTau K j) :=
 
 lemma pow_genX_inAugPow : ∀ k : ℕ, InAugPow k ((genX K m) ^ k)
   | 0 => by simpa using inAugPow_zero (1 : FreeAlg K m)
-  | k + 1 => by
-    rw [pow_succ]
-    exact inAugPow_mul (pow_genX_inAugPow k) inAugPow_genX
+  | k + 1 => pow_succ (genX K m) k ▸ inAugPow_mul (pow_genX_inAugPow k) inAugPow_genX
 
 lemma modAugEq_refl (q : ℕ) (A : FreeAlg K m) : ModAugEq q A A := by
   simpa [ModAugEq] using inAugPow_zero_elem q
 
-lemma modAugEq_symm {q : ℕ} {A B : FreeAlg K m} (h : ModAugEq q A B) : ModAugEq q B A := by
-  unfold ModAugEq at h ⊢
-  rw [← neg_sub]
-  exact inAugPow_neg h
+lemma modAugEq_symm {q : ℕ} {A B : FreeAlg K m} (h : ModAugEq q A B) : ModAugEq q B A :=
+  ((neg_sub A B ▸ inAugPow_neg h) : InAugPow q (B - A))
 
 lemma modAugEq_trans {q : ℕ} {A B C : FreeAlg K m}
-    (h1 : ModAugEq q A B) (h2 : ModAugEq q B C) : ModAugEq q A C := by
-  unfold ModAugEq at *
-  have heq : A - C = (A - B) + (B - C) := by abel
-  rw [heq]
-  exact inAugPow_add h1 h2
+    (h1 : ModAugEq q A B) (h2 : ModAugEq q B C) : ModAugEq q A C :=
+  (((show (A - B) + (B - C) = A - C by abel) ▸ inAugPow_add h1 h2) : InAugPow q (A - C))
 
 lemma modAugEq_add {q : ℕ} {A₁ B₁ A₂ B₂ : FreeAlg K m}
-    (h1 : ModAugEq q A₁ B₁) (h2 : ModAugEq q A₂ B₂) : ModAugEq q (A₁ + A₂) (B₁ + B₂) := by
-  unfold ModAugEq at *
-  have heq : (A₁ + A₂) - (B₁ + B₂) = (A₁ - B₁) + (A₂ - B₂) := by abel
-  rw [heq]
-  exact inAugPow_add h1 h2
+    (h1 : ModAugEq q A₁ B₁) (h2 : ModAugEq q A₂ B₂) : ModAugEq q (A₁ + A₂) (B₁ + B₂) :=
+  (((show (A₁ - B₁) + (A₂ - B₂) = (A₁ + A₂) - (B₁ + B₂) by abel) ▸ inAugPow_add h1 h2) :
+    InAugPow q ((A₁ + A₂) - (B₁ + B₂)))
 
 lemma modAugEq_sub {q : ℕ} {A₁ B₁ A₂ B₂ : FreeAlg K m}
-    (h1 : ModAugEq q A₁ B₁) (h2 : ModAugEq q A₂ B₂) : ModAugEq q (A₁ - A₂) (B₁ - B₂) := by
-  unfold ModAugEq at *
-  have heq : (A₁ - A₂) - (B₁ - B₂) = (A₁ - B₁) - (A₂ - B₂) := by abel
-  rw [heq]
-  exact inAugPow_sub h1 h2
+    (h1 : ModAugEq q A₁ B₁) (h2 : ModAugEq q A₂ B₂) : ModAugEq q (A₁ - A₂) (B₁ - B₂) :=
+  (((show (A₁ - B₁) - (A₂ - B₂) = (A₁ - A₂) - (B₁ - B₂) by abel) ▸ inAugPow_sub h1 h2) :
+    InAugPow q ((A₁ - A₂) - (B₁ - B₂)))
 
 /-! ### 3. Universal Algebra Homomorphisms & Augmentation Preservation -/
 
@@ -277,15 +233,8 @@ lemma modAugEq_sub {q : ℕ} {A₁ B₁ A₂ B₂ : FreeAlg K m}
 lemma freeAlg_algHom_ext {A : Type*} [Ring A] [Algebra K A]
     {Φ₁ Φ₂ : FreeAlg K m →ₐ[K] A}
     (hX : Φ₁ (genX K m) = Φ₂ (genX K m))
-    (hTau : ∀ j : Fin (m + 1), Φ₁ (genTau K j) = Φ₂ (genTau K j)) : Φ₁ = Φ₂ := by
-  have hmon : (Φ₁ : FreeAlg K m →* A).comp (MonoidAlgebra.of K (Word m)) =
-      (Φ₂ : FreeAlg K m →* A).comp (MonoidAlgebra.of K (Word m)) := by
-    refine FreeMonoid.hom_eq fun s => ?_
-    cases s with
-    | none => exact hX
-    | some j => exact hTau j
-  refine MonoidAlgebra.algHom_ext' hmon ?_
-  ext
+    (hTau : ∀ j : Fin (m + 1), Φ₁ (genTau K j) = Φ₂ (genTau K j)) : Φ₁ = Φ₂ :=
+  MonoidAlgebra.algHom_ext' (FreeMonoid.hom_eq fun | none => hX | some j => hTau j) (by ext)
 
 lemma algHom_word_inAugPow {Φ : FreeAlg K m →ₐ[K] FreeAlg K m}
     (hX : InAugPow 1 (Φ (genX K m))) (hTau : ∀ j, InAugPow 1 (Φ (genTau K j)))
@@ -294,11 +243,7 @@ lemma algHom_word_inAugPow {Φ : FreeAlg K m →ₐ[K] FreeAlg K m}
   | one => simpa using inAugPow_zero _
   | of_mul s ws ih =>
     rw [map_mul, map_mul, wordLen_mul, wordLen_of]
-    have hs : InAugPow 1 (Φ (MonoidAlgebra.of K (Word m) (FreeMonoid.of s))) := by
-      cases s with
-      | none => exact hX
-      | some j => exact hTau j
-    exact inAugPow_mul hs ih
+    exact inAugPow_mul (match s with | none => hX | some j => hTau j) ih
 
 lemma algHom_preserves_inAugPow {Φ : FreeAlg K m →ₐ[K] FreeAlg K m}
     (hX : InAugPow 1 (Φ (genX K m))) (hTau : ∀ j, InAugPow 1 (Φ (genTau K j)))
@@ -312,10 +257,8 @@ lemma algHom_preserves_inAugPow {Φ : FreeAlg K m →ₐ[K] FreeAlg K m}
 
 lemma modAugEq_algHom {Φ : FreeAlg K m →ₐ[K] FreeAlg K m}
     (hX : InAugPow 1 (Φ (genX K m))) (hTau : ∀ j, InAugPow 1 (Φ (genTau K j)))
-    {q : ℕ} {A B : FreeAlg K m} (h : ModAugEq q A B) : ModAugEq q (Φ A) (Φ B) := by
-  unfold ModAugEq at *
-  rw [← map_sub]
-  exact algHom_preserves_inAugPow hX hTau h
+    {q : ℕ} {A B : FreeAlg K m} (h : ModAugEq q A B) : ModAugEq q (Φ A) (Φ B) :=
+  ((map_sub Φ A B ▸ algHom_preserves_inAugPow hX hTau h) : InAugPow q (Φ A - Φ B))
 
 /-- If `Φ` shifts every generator by an element of `𝔪^{d+1}`, then
     `Φ(of w) - of w ∈ 𝔪^{|w| + d}` for every word `w`. -/
@@ -325,37 +268,32 @@ lemma algHom_word_sub_inAugPow {Φ : FreeAlg K m →ₐ[K] FreeAlg K m} {d : ℕ
     (w : Word m) :
     InAugPow (wordLen w + d)
       (Φ (MonoidAlgebra.of K (Word m) w) - MonoidAlgebra.of K (Word m) w) := by
-  have hX1 : InAugPow 1 (Φ (genX K m)) := by
-    rw [show Φ (genX K m) = (Φ (genX K m) - genX K m) + genX K m by abel]
-    exact inAugPow_add (inAugPow_mono (by omega) hXd) inAugPow_genX
-  have hTau1 : ∀ j, InAugPow 1 (Φ (genTau K j)) := fun j => by
-    rw [show Φ (genTau K j) = (Φ (genTau K j) - genTau K j) + genTau K j by abel]
-    exact inAugPow_add (inAugPow_mono (by omega) (hTaud j)) (inAugPow_genTau j)
+  have hX1 : InAugPow 1 (Φ (genX K m)) :=
+    (show (Φ (genX K m) - genX K m) + genX K m = Φ (genX K m) by abel) ▸
+      inAugPow_add (inAugPow_mono (by omega) hXd) inAugPow_genX
+  have hTau1 (j : Fin (m + 1)) : InAugPow 1 (Φ (genTau K j)) :=
+    (show (Φ (genTau K j) - genTau K j) + genTau K j = Φ (genTau K j) by abel) ▸
+      inAugPow_add (inAugPow_mono (by omega) (hTaud j)) (inAugPow_genTau j)
   induction w using FreeMonoid.mulRecOn with
   | one =>
     rw [map_one, map_one, sub_self]
     exact inAugPow_zero_elem _
   | of_mul s ws ih =>
-    set os := MonoidAlgebra.of K (Word m) (FreeMonoid.of s)
-    set ows := MonoidAlgebra.of K (Word m) ws
-    have hsplit : Φ (MonoidAlgebra.of K (Word m) (FreeMonoid.of s * ws)) -
-        MonoidAlgebra.of K (Word m) (FreeMonoid.of s * ws) =
-        (Φ os - os) * Φ ows + os * (Φ ows - ows) := by
-      rw [map_mul, map_mul, sub_mul, mul_sub]
+    have hsplit (a b : FreeAlg K m) :
+        Φ (a * b) - a * b = (Φ a - a) * Φ b + a * (Φ b - b) := by
+      rw [map_mul, sub_mul, mul_sub]
       abel
-    rw [hsplit, wordLen_mul, wordLen_of]
-    have hA : InAugPow (d + 1) (Φ os - os) := by
-      cases s with
-      | none => exact hXd
-      | some j => exact hTaud j
-    have h1 : InAugPow (1 + wordLen ws + d) ((Φ os - os) * Φ ows) := by
-      have hm := inAugPow_mul hA (algHom_word_inAugPow hX1 hTau1 ws)
-      have heq : (d + 1) + wordLen ws = 1 + wordLen ws + d := by omega
-      rwa [← heq]
-    have h2 : InAugPow (1 + wordLen ws + d) (os * (Φ ows - ows)) := by
-      have hos : InAugPow 1 os := inAugPow_single (by simp [wordLen_of])
-      simpa [Nat.add_assoc] using inAugPow_mul hos ih
-    exact inAugPow_add h1 h2
+    rw [map_mul, hsplit, wordLen_mul, wordLen_of]
+    have ⟨hA, hs1⟩ :
+        InAugPow (d + 1) (Φ (MonoidAlgebra.of K (Word m) (FreeMonoid.of s)) -
+          MonoidAlgebra.of K (Word m) (FreeMonoid.of s)) ∧
+        InAugPow 1 (MonoidAlgebra.of K (Word m) (FreeMonoid.of s)) :=
+      match s with
+      | none => ⟨hXd, inAugPow_genX⟩
+      | some j => ⟨hTaud j, inAugPow_genTau j⟩
+    exact inAugPow_add
+      (inAugPow_mono (by omega) (inAugPow_mul hA (algHom_word_inAugPow hX1 hTau1 ws)))
+      (inAugPow_mono (by omega) (inAugPow_mul hs1 ih))
 
 /-- Lifted shift lemma: under the hypotheses of `algHom_word_sub_inAugPow`, `Φ P - P ∈ 𝔪^{q + d}`
     whenever `P ∈ 𝔪^q`. -/
@@ -374,44 +312,37 @@ lemma algHom_sub_inAugPow {Φ : FreeAlg K m →ₐ[K] FreeAlg K m} {d q : ℕ}
   have hwq : q ≤ wordLen w := mem_support_wordLen_ge hP hw
   rw [MonoidAlgebra.single_eq_algebraMap_mul_of, map_mul, AlgHom.commutes, ← mul_sub,
     ← Algebra.smul_def]
-  exact inAugPow_smul _ (inAugPow_mono (by omega)
-    (algHom_word_sub_inAugPow hXd hTaud w))
+  exact inAugPow_smul _ (inAugPow_mono (by omega) (algHom_word_sub_inAugPow hXd hTaud w))
 
 lemma algHom_modAugEq_of_gen {q : ℕ} {Φ₁ Φ₂ : FreeAlg K m →ₐ[K] FreeAlg K m}
     (hX : ModAugEq q (Φ₁ (genX K m)) (Φ₂ (genX K m)))
     (hTau : ∀ j : Fin (m + 1), ModAugEq q (Φ₁ (genTau K j)) (Φ₂ (genTau K j)))
     (u : FreeAlg K m) : ModAugEq q (Φ₁ u) (Φ₂ u) := by
   classical
-  unfold ModAugEq at *
-  have hword : ∀ w : Word m,
+  have hword (w : Word m) :
       InAugPow q (Φ₁ (MonoidAlgebra.of K (Word m) w) - Φ₂ (MonoidAlgebra.of K (Word m) w)) := by
-    intro w
     induction w using FreeMonoid.mulRecOn with
     | one =>
       rw [map_one, map_one, map_one, sub_self]
       exact inAugPow_zero_elem q
     | of_mul s ws ih =>
-      set os := MonoidAlgebra.of K (Word m) (FreeMonoid.of s)
-      set ows := MonoidAlgebra.of K (Word m) ws
-      have hsplit : Φ₁ (MonoidAlgebra.of K (Word m) (FreeMonoid.of s * ws)) -
-          Φ₂ (MonoidAlgebra.of K (Word m) (FreeMonoid.of s * ws)) =
-          (Φ₁ os - Φ₂ os) * Φ₁ ows + Φ₂ os * (Φ₁ ows - Φ₂ ows) := by
-        simp only [map_mul, os, ows]
-        rw [sub_mul, mul_sub]
+      have hsplit (a b : FreeAlg K m) :
+          Φ₁ (a * b) - Φ₂ (a * b) = (Φ₁ a - Φ₂ a) * Φ₁ b + Φ₂ a * (Φ₁ b - Φ₂ b) := by
+        rw [map_mul, map_mul, sub_mul, mul_sub]
         abel
-      rw [hsplit]
-      have hs : InAugPow q (Φ₁ os - Φ₂ os) := by
-        cases s with
-        | none => exact hX
-        | some j => exact hTau j
+      rw [map_mul, hsplit]
+      have hs : InAugPow q (Φ₁ (MonoidAlgebra.of K (Word m) (FreeMonoid.of s)) -
+          Φ₂ (MonoidAlgebra.of K (Word m) (FreeMonoid.of s))) :=
+        match s with | none => hX | some j => hTau j
       exact inAugPow_add
-        (by simpa using inAugPow_mul hs (inAugPow_zero (Φ₁ ows)))
-        (by simpa using inAugPow_mul (inAugPow_zero (Φ₂ os)) ih)
+        (by simpa using inAugPow_mul hs (inAugPow_zero _))
+        (by simpa using inAugPow_mul (inAugPow_zero _) ih)
   have hsum : Φ₁ u - Φ₂ u =
       ∑ w ∈ u.coeff.support,
         (Φ₁ (MonoidAlgebra.single w (u.coeff w)) - Φ₂ (MonoidAlgebra.single w (u.coeff w))) := by
     conv_lhs => rw [← MonoidAlgebra.sum_coeff_single u]
     rw [map_finsuppSum, map_finsuppSum, Finsupp.sum, Finsupp.sum, ← Finset.sum_sub_distrib]
+  change InAugPow q (Φ₁ u - Φ₂ u)
   rw [hsum]
   refine inAugPow_sum _ fun w _ => ?_
   rw [MonoidAlgebra.single_eq_algebraMap_mul_of, map_mul, map_mul, AlgHom.commutes, AlgHom.commutes,
@@ -423,14 +354,9 @@ lemma algHom_modAugEq_of_gen {q : ℕ} {Φ₁ Φ₂ : FreeAlg K m →ₐ[K] Free
 lemma isPureTau_zero : IsPureTau (0 : FreeAlg K m) := by simp [IsPureTau]
 
 lemma isPureTau_single {w : Word m} {c : K} (hw : (none : Sym m) ∉ FreeMonoid.toList w) :
-    IsPureTau (MonoidAlgebra.single w c) := by
+    IsPureTau (MonoidAlgebra.single w c) := fun _ hu => by
   classical
-  intro u hu
-  have heq : u = w := by
-    by_contra hne
-    rw [MonoidAlgebra.coeff_single, Finsupp.mem_support_iff, Finsupp.single_eq_of_ne hne] at hu
-    exact hu rfl
-  exact heq ▸ hw
+  exact Finset.mem_singleton.mp (Finsupp.support_single_subset hu) ▸ hw
 
 lemma isPureTau_algebraMap (c : K) : IsPureTau (algebraMap K (FreeAlg K m) c) :=
   isPureTau_single (by simp)
@@ -443,29 +369,20 @@ lemma isPureTau_genTau (j : Fin (m + 1)) : IsPureTau (genTau K j) :=
   isPureTau_single (by simp)
 
 lemma isPureTau_add {A B : FreeAlg K m} (hA : IsPureTau A) (hB : IsPureTau B) :
-    IsPureTau (A + B) := by
+    IsPureTau (A + B) := fun w hw => by
   classical
-  intro w hw
-  rcases Finset.mem_union.mp (Finsupp.support_add hw) with h | h
-  · exact hA w h
-  · exact hB w h
+  exact (Finset.mem_union.mp (Finsupp.support_add hw)).elim (hA w) (hB w)
 
 lemma isPureTau_neg {A : FreeAlg K m} (hA : IsPureTau A) : IsPureTau (-A) := fun w hw =>
   hA w (by simpa using hw)
 
 lemma isPureTau_sub {A B : FreeAlg K m} (hA : IsPureTau A) (hB : IsPureTau B) :
-    IsPureTau (A - B) := by
-  rw [sub_eq_add_neg]
-  exact isPureTau_add hA (isPureTau_neg hB)
+    IsPureTau (A - B) :=
+  sub_eq_add_neg A B ▸ isPureTau_add hA (isPureTau_neg hB)
 
-lemma isPureTau_smul (c : K) {A : FreeAlg K m} (hA : IsPureTau A) : IsPureTau (c • A) := by
-  intro w hw
-  have hw' : A.coeff w ≠ 0 := fun h0 => by
-    rw [Finsupp.mem_support_iff] at hw
-    apply hw
-    change c * A.coeff w = 0
-    rw [h0, mul_zero]
-  exact hA w (Finsupp.mem_support_iff.mpr hw')
+lemma isPureTau_smul (c : K) {A : FreeAlg K m} (hA : IsPureTau A) : IsPureTau (c • A) :=
+  fun w hw => hA w (Finsupp.mem_support_iff.mpr fun h0 =>
+    Finsupp.mem_support_iff.mp hw (by simp [h0]))
 
 lemma isPureTau_sum {ι : Type*} (s : Finset ι) {f : ι → FreeAlg K m}
     (hf : ∀ i ∈ s, IsPureTau (f i)) : IsPureTau (∑ i ∈ s, f i) := by
@@ -481,45 +398,16 @@ lemma isPureTau_mul {A B : FreeAlg K m} (hA : IsPureTau A) (hB : IsPureTau B) :
     IsPureTau (A * B) := by
   classical
   rw [MonoidAlgebra.mul_def, Finsupp.sum]
-  refine isPureTau_sum _ fun w₁ hw₁ => ?_
-  rw [Finsupp.sum]
-  refine isPureTau_sum _ fun w₂ hw₂ => isPureTau_single ?_
+  refine isPureTau_sum _ fun w₁ hw₁ => isPureTau_sum _ fun w₂ hw₂ => isPureTau_single ?_
   rw [FreeMonoid.toList_mul, List.mem_append, not_or]
   exact ⟨hA w₁ hw₁, hB w₂ hw₂⟩
-
-private lemma algHom_eq_on_isPureTau {A : Type*} [Ring A] [Algebra K A]
-    {Φ₁ Φ₂ : FreeAlg K m →ₐ[K] A}
-    (hTau : ∀ j : Fin (m + 1), Φ₁ (genTau K j) = Φ₂ (genTau K j))
-    {P : FreeAlg K m} (hP : IsPureTau P) : Φ₁ P = Φ₂ P := by
-  classical
-  have hword : ∀ w : Word m, (none : Sym m) ∉ FreeMonoid.toList w →
-      Φ₁ (MonoidAlgebra.of K (Word m) w) = Φ₂ (MonoidAlgebra.of K (Word m) w) := by
-    intro w
-    induction w using FreeMonoid.mulRecOn with
-    | one =>
-      intro _
-      rw [map_one, map_one, map_one]
-    | of_mul s ws ih =>
-      intro hnw
-      rw [FreeMonoid.toList_mul, FreeMonoid.toList_of, List.singleton_append,
-        List.mem_cons, not_or] at hnw
-      cases s with
-      | none => exact (hnw.1 rfl).elim
-      | some j =>
-        rw [map_mul, map_mul, map_mul]
-        exact congrArg₂ (· * ·) (hTau j) (ih hnw.2)
-  rw [← MonoidAlgebra.sum_coeff_single P, map_finsuppSum, map_finsuppSum, Finsupp.sum, Finsupp.sum]
-  refine Finset.sum_congr rfl fun w hw => ?_
-  rw [MonoidAlgebra.single_eq_algebraMap_mul_of, map_mul, map_mul, AlgHom.commutes, AlgHom.commutes]
-  exact congrArg _ (hword w (hP w hw))
 
 lemma algHom_preserves_isPureTau {Φ : FreeAlg K m →ₐ[K] FreeAlg K m}
     (hTau : ∀ j : Fin (m + 1), IsPureTau (Φ (genTau K j)))
     {P : FreeAlg K m} (hP : IsPureTau P) : IsPureTau (Φ P) := by
   classical
-  have hword : ∀ w : Word m, (none : Sym m) ∉ FreeMonoid.toList w →
+  have hword (w : Word m) : (none : Sym m) ∉ FreeMonoid.toList w →
       IsPureTau (Φ (MonoidAlgebra.of K (Word m) w)) := by
-    intro w
     induction w using FreeMonoid.mulRecOn with
     | one =>
       intro _
@@ -527,8 +415,7 @@ lemma algHom_preserves_isPureTau {Φ : FreeAlg K m →ₐ[K] FreeAlg K m}
       exact isPureTau_one
     | of_mul s ws ih =>
       intro hnw
-      rw [FreeMonoid.toList_mul, FreeMonoid.toList_of, List.singleton_append,
-        List.mem_cons, not_or] at hnw
+      rw [FreeMonoid.toList_of_mul, List.mem_cons, not_or] at hnw
       cases s with
       | none => exact (hnw.1 rfl).elim
       | some j =>
@@ -547,8 +434,27 @@ lemma algHom_preserves_isPureTau {Φ : FreeAlg K m →ₐ[K] FreeAlg K m}
 @[simp] lemma killXHom_genTau (j : Fin (m + 1)) :
     killXHom (K := K) (m := m) (genTau K j) = genTau K j := mkGenEndo_genTau _ _ j
 
-lemma killXHom_eq_self_of_isPureTau {P : FreeAlg K m} (hP : IsPureTau P) : killXHom P = P :=
-  algHom_eq_on_isPureTau (Φ₂ := AlgHom.id K (FreeAlg K m)) (fun j => by simp) hP
+lemma killXHom_eq_self_of_isPureTau {P : FreeAlg K m} (hP : IsPureTau P) : killXHom P = P := by
+  classical
+  have hword (w : Word m) : (none : Sym m) ∉ FreeMonoid.toList w →
+      killXHom (MonoidAlgebra.of K (Word m) w) = MonoidAlgebra.of K (Word m) w := by
+    induction w using FreeMonoid.mulRecOn with
+    | one =>
+      intro _
+      rw [map_one, map_one]
+    | of_mul s ws ih =>
+      intro hnw
+      rw [FreeMonoid.toList_of_mul, List.mem_cons, not_or] at hnw
+      cases s with
+      | none => exact (hnw.1 rfl).elim
+      | some j =>
+        rw [map_mul, map_mul]
+        exact congrArg₂ (· * ·) (killXHom_genTau j) (ih hnw.2)
+  conv_lhs => rw [← MonoidAlgebra.sum_coeff_single P]
+  conv_rhs => rw [← MonoidAlgebra.sum_coeff_single P]
+  rw [map_finsuppSum, Finsupp.sum, Finsupp.sum]
+  refine Finset.sum_congr rfl fun w hw => ?_
+  rw [MonoidAlgebra.single_eq_algebraMap_mul_of, map_mul, AlgHom.commutes, hword w (hP w hw)]
 
 end FreeAlgBasics
 end Cslib.Catalytic.NoncommPowering

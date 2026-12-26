@@ -193,7 +193,7 @@ and keep mid-proof `simp` calls as `simp only` ([Proof hygiene](../AGENTS.md#pro
 
 | Attribute / rule set | Kind | Declared in | Purpose / tactic |
 |---|---|---|---|
-| `PolyTime`, `PPT` | Aesop rule sets | [Tactic/PolyTime/Init.lean](../CslibFrontier/Tactic/PolyTime/Init.lean) | Compositional polynomial-time and strict-PPT proof search (`polytime`, `ppt`). |
+| `PolyTime`, `PPT` | Aesop rule sets | [Tactic/PolyTime/Init.lean](../CslibFrontier/Tactic/PolyTime/Init.lean) | `safe`/`unsafe` pure `apply` rules (without `pattern`) consulted by syntax-directed `polytime`, plus `PolyTime` tactic/norm rules and compositional strict-PPT proof search read by `ppt`. |
 | `OraclePPT` | Aesop rule set | [Tactic/PPT/Init.lean](../CslibFrontier/Tactic/PPT/Init.lean) | Compositional `IsOraclePPTOn` proof search (`ppt`, `realize_ppt`). |
 | `LogSpace` | Aesop rule set | [Tactic/LogSpace/Init.lean](../CslibFrontier/Tactic/LogSpace/Init.lean) | Compositional `ComputableInLogSpace` proof search (`logspace`). |
 | `FirstOrder` | Aesop rule set | [Tactic/FirstOrder/Init.lean](../CslibFrontier/Tactic/FirstOrder/Init.lean) | Quantifier-freeness and isomorphism closure for first-order reductions (`fo_qf`, `fo_reduction`). |

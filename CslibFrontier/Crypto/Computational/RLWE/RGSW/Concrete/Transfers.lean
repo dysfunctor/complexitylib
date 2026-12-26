@@ -173,9 +173,7 @@ private theorem polyDecomp_pow_eq_zero {d q : ℕ} (b ℓ : ℕ) (hq : 2 ^ (ℓ 
 private theorem rgswExternalProduct_pow_eq_zero_of_overflow {d q : ℕ} (b ℓ : ℕ)
     (hq : 2 ^ (ℓ * b) < q) (C : RGSWCiphertext d q ℓ) :
     rgswExternalProduct b ℓ C ⟨((2 ^ (ℓ * b) : ℕ) : ZMod q) • 1, 0⟩ = 0 := by
-  have hz₁ : polyDecomp b ℓ (0 : Negacyclic (ZMod q) d) = 0 :=
-    funext fun j => Negacyclic.ext (funext fun i => by simp)
-  rw [rgswExternalProduct_eq, polyDecomp_pow_eq_zero (d := d) (q := q) b ℓ hq, hz₁]
+  rw [rgswExternalProduct_eq, polyDecomp_pow_eq_zero (d := d) (q := q) b ℓ hq, polyDecomp_zero]
   ext <;> simp
 
 /-- **Gadget-overflow necessity break for external product**: whenever `0 < d` and

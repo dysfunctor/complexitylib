@@ -90,9 +90,8 @@ private theorem lsagForkStep_zeroTagInv (ctx : WordLSAGForkContext F) (banks : W
         obtain ⟨r, m, p, l, rh, hr, hp, hpr, hpt⟩ := hinv e he hz
         exact ⟨r, m, p, l, rh, List.mem_cons_of_mem _ hr, List.mem_cons_of_mem _ hp, hpr, hpt⟩
       · have hlt : (decoderWordLSAGSignReq.decode word).signerIdx <
-            (decoderWordLSAGSignReq.decode word).ring.length := by
-          simp only [lsagSignPrecheck, Bool.and_eq_true, decide_eq_true_eq] at hpre
-          exact hpre.1.2
+            (decoderWordLSAGSignReq.decode word).ring.length :=
+          F.lsagSignPrecheck_idx_lt hpre
         have hmemRing : (decoderWordLSAGSignReq.decode word).ring.getD
             (decoderWordLSAGSignReq.decode word).signerIdx [] ∈
             (decoderWordLSAGSignReq.decode word).ring := by
@@ -426,7 +425,9 @@ private theorem lsag_fork_witness_extract (isLink : Bool) {m ringSize Q_adv : �
   intro ctx sel nextIdx hsel hfmt hringPos c1 c2 hc1 hc2 hne s1 s2 hcommitEq
   have hnextLt : nextIdx < sel.target.ring.length := Nat.mod_lt _ hringPos
   simp only [lsagVerifyFormat, Bool.and_eq_true, List.all_eq_true] at hfmt
-  obtain ⟨⟨⟨⟨_, hkiElem⟩, _⟩, hringElem⟩, _⟩ := hfmt
+  have hkiElem : F.isElem (s.desc, sel.target.sig.keyImage) = true := hfmt.1.1.1.1.2
+  have hringElem : ∀ pk ∈ sel.target.ring, F.isElem (s.desc, pk) = true :=
+    fun pk hpk => (hfmt.1.2 pk hpk).1
   have hpkWord : F.isElem (s.desc, sel.target.ring.getD nextIdx []) = true := by
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hnextLt]
     exact hringElem _ (List.getElem_mem hnextLt)

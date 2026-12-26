@@ -14,9 +14,9 @@ public import CslibFrontier.Computability.QueryComplexity.Randomized
 public import CslibFrontier.Foundations.Data.BitString.Weight
 
 import CslibFrontier.Computability.DecisionTree.Leaves
+import CslibFrontier.Probability.Minimax.Counting
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Nat.Log
-import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -600,27 +600,14 @@ theorem flnrs_nonadaptive_localTest_lower {n : ℕ} {R Q : Type*} [Fintype R] [N
       T.acceptProb f ≤ 1 - δ) :
     δ * (n : ℝ) ≤ 2 * (Nat.sqrt n : ℝ) * ((Fintype.card Q - 1 : ℕ) : ℝ) := by
   classical
-  have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
-  have hlow : δ * (n : ℝ) ≤ ∑ i : Fin n, (1 - T.acceptProb (truncatedAntiDictator n i)) := by
-    calc δ * (n : ℝ) = ∑ _i : Fin n, δ := by simp [mul_comm]
-      _ ≤ ∑ i : Fin n, (1 - T.acceptProb (truncatedAntiDictator n i)) := by
-          refine Finset.sum_le_sum fun i _ => ?_
-          linarith [hsound _ (one_div_six_le_relDistMonotone_truncatedAntiDictator hn i)]
-  have hswap :
-      (∑ i : Fin n, (1 - T.acceptProb (truncatedAntiDictator n i))) =
-        (∑ r : R, (#{i : Fin n | ¬ T.Passes (truncatedAntiDictator n i) r} : ℝ)) /
-          Fintype.card R := by
-    simp_rw [PCP.LocalTest.one_sub_acceptProb, ← sum_div]
-    congr 1
-    have hnat :
-        ∑ i : Fin n, #{r : R | ¬ T.Passes (truncatedAntiDictator n i) r} =
-          ∑ r : R, #{i : Fin n | ¬ T.Passes (truncatedAntiDictator n i) r} := by
-      simp_rw [card_filter]
-      exact Finset.sum_comm
-    exact_mod_cast hnat
-  have hup_r : ∀ r : R,
-      #{i : Fin n | ¬ T.Passes (truncatedAntiDictator n i) r} ≤
-        (Fintype.card Q - 1) * (2 * Nat.sqrt n) := fun r => by
+  obtain ⟨r, -, hpass⟩ := Probability.PMF.exists_mem_support_card_filter_le
+    (Probability.PMF.uniformOfFintype R) univ
+    (fun r i => T.Passes (truncatedAntiDictator n i) r) (ε := 1 - δ) fun i _ => by
+      rw [Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
+      simpa only [PCP.LocalTest.acceptProb_eq_card_div, Set.mem_ofPred_eq] using
+        hsound _ (one_div_six_le_relDistMonotone_truncatedAntiDictator hn i)
+  have hup : #{i : Fin n | ¬ T.Passes (truncatedAntiDictator n i) r} ≤
+      (Fintype.card Q - 1) * (2 * Nat.sqrt n) := by
     let Qset : Finset (BitString n) := univ.image (T.query r)
     have hsub : (univ.filter fun i : Fin n => ¬ T.Passes (truncatedAntiDictator n i) r) ⊆
         univ.filter fun i : Fin n => ∃ x ∈ Qset, ∃ y ∈ Qset,
@@ -631,19 +618,10 @@ theorem flnrs_nonadaptive_localTest_lower {n : ℕ} {R Q : Type*} [Fintype R] [N
     refine (card_le_card hsub).trans ?_
     convert (card_caught_truncatedAntiDictator_le Qset).trans
       (Nat.mul_le_mul_right _ (Nat.sub_le_sub_right hQcard 1)) using 2
-  have hup :
-      (∑ r : R, (#{i : Fin n | ¬ T.Passes (truncatedAntiDictator n i) r} : ℝ)) / Fintype.card R ≤
-        2 * (Nat.sqrt n : ℝ) * ((Fintype.card Q - 1 : ℕ) : ℝ) := by
-    rw [div_le_iff₀ hR_pos]
-    calc ∑ r : R, (#{i : Fin n | ¬ T.Passes (truncatedAntiDictator n i) r} : ℝ)
-        ≤ ∑ _r : R, (2 * (Nat.sqrt n : ℝ) * ((Fintype.card Q - 1 : ℕ) : ℝ)) := by
-          refine Finset.sum_le_sum fun r _ => ?_
-          have hcast : (#{i : Fin n | ¬ T.Passes (truncatedAntiDictator n i) r} : ℝ) ≤
-              (((Fintype.card Q - 1) * (2 * Nat.sqrt n) : ℕ) : ℝ) := by exact_mod_cast hup_r r
-          cast_linarith [hcast]
-      _ = 2 * (Nat.sqrt n : ℝ) * ((Fintype.card Q - 1 : ℕ) : ℝ) * Fintype.card R := by
-          simp [mul_comm]
-  linarith
+  have hsplit := card_filter_add_card_filter_not (s := univ)
+    fun i => T.Passes (truncatedAntiDictator n i) r
+  rw [card_univ, Fintype.card_fin] at hsplit hpass
+  cast_linarith [hsplit, hup]
 
 /-- Standard `1 / 3`-error non-adaptive one-sided monotonicity testing lower bound (`n ≥ 16`,
 [Fischer et al., Section 7, Theorem
@@ -720,44 +698,16 @@ theorem flnrs_adaptive_randomizedDecisionTree_lower {n : ℕ} (hn : 16 ≤ n)
       δ ≤ μ.errorProb (fun _ => true) f) :
     δ * (n : ℝ) ≤ 2 * (Nat.sqrt n : ℝ) * ((2 ^ μ.depth - 1 : ℕ) : ℝ) := by
   classical
-  have hlow :
-      δ * (n : ℝ) ≤ ∑ i : Fin n, μ.errorProb (fun _ => true) (truncatedAntiDictator n i) := by
-    calc δ * (n : ℝ) = ∑ _i : Fin n, δ := by simp [mul_comm]
-      _ ≤ ∑ i : Fin n, μ.errorProb (fun _ => true) (truncatedAntiDictator n i) :=
-          Finset.sum_le_sum fun i _ =>
-            hsound _ (one_div_six_le_relDistMonotone_truncatedAntiDictator hn i)
-  have hswap :
-      (∑ i : Fin n, μ.errorProb (fun _ => true) (truncatedAntiDictator n i)) =
-        ∑ t ∈ μ.weights.support, μ.weights t *
-          (#{i : Fin n | t.eval (truncatedAntiDictator n i) ≠ true} : ℝ) := by
-    simp_rw [RandomizedDecisionTree.errorProb_eq_sum, Finsupp.sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    rw [← Finset.mul_sum]
-    congr 1
-    rw [card_filter]
-    push_cast
-    refine Finset.sum_congr rfl fun i _ => ?_
-    split_ifs <;> simp_all
-  have hsum_weights : ∑ t ∈ μ.weights.support, μ.weights t = 1 := by
-    simpa [Finsupp.sum] using μ.total
-  have hup :
-      (∑ t ∈ μ.weights.support, μ.weights t *
-          (#{i : Fin n | t.eval (truncatedAntiDictator n i) ≠ true} : ℝ)) ≤
-        2 * (Nat.sqrt n : ℝ) * ((2 ^ μ.depth - 1 : ℕ) : ℝ) := by
-    calc ∑ t ∈ μ.weights.support, μ.weights t *
-            (#{i : Fin n | t.eval (truncatedAntiDictator n i) ≠ true} : ℝ)
-        ≤ ∑ t ∈ μ.weights.support, μ.weights t *
-            (2 * (Nat.sqrt n : ℝ) * ((2 ^ μ.depth - 1 : ℕ) : ℝ)) :=
-          Finset.sum_le_sum fun t ht =>
-            mul_le_mul_of_nonneg_left (card_rdt_reject_truncatedAntiDictator_le μ hcomplete ht)
-              (μ.nonneg t)
-      _ = (∑ t ∈ μ.weights.support, μ.weights t) *
-            (2 * (Nat.sqrt n : ℝ) * ((2 ^ μ.depth - 1 : ℕ) : ℝ)) := by
-          rw [← Finset.sum_mul]
-      _ = 2 * (Nat.sqrt n : ℝ) * ((2 ^ μ.depth - 1 : ℕ) : ℝ) := by
-          rw [hsum_weights, one_mul]
-  linarith
+  obtain ⟨t, ht, hcount⟩ := Probability.exists_mem_support_le_card_filter μ univ
+    (fun t i => t.eval (truncatedAntiDictator n i) ≠ true) (ε := 1 - δ) fun i _ => by
+      have hsound' := hsound _ (one_div_six_le_relDistMonotone_truncatedAntiDictator hn i)
+      rw [le_sub_comm]
+      refine hsound'.trans (le_sub_iff_add_le.mpr ?_)
+      rw [RandomizedDecisionTree.errorProb, Convexity.StdSimplex.errorProb,
+        Convexity.StdSimplex.errorProb, Finsupp.sum, Finsupp.sum, ← sum_add_distrib, ← μ.total]
+      exact (sum_congr rfl fun t _ => by split_ifs <;> simp_all).le
+  rw [card_univ, Fintype.card_fin, sub_sub_cancel, mul_comm] at hcount
+  exact hcount.trans (card_rdt_reject_truncatedAntiDictator_le μ hcomplete ht)
 
 /-- Standard `1 / 3`-error adaptive one-sided monotonicity testing lower bound (`n ≥ 16`,
 [Fischer et al., Section 1 and Section 7, Theorem

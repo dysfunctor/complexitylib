@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Quantum.ShorDiscreteLog
+import CslibFrontier.Algorithms.Quantum.ShorDiscreteLogDecision
 
 /-!
 # Collected results: Shor's discrete-logarithm algorithm
@@ -63,4 +64,44 @@ register_result "shor-discrete-log" where
     Aharonov's real encoding, in place of Shor's QFT A_q (q a power of 2, p < q < 2p) and his \
     prime-power recovery of the logarithm; no gate-approximation cost; the polynomial size bound \
     is existential; the classical post-processing and the check g^ℓ' ≡ h run inside the circuit \
-    over 4w parallel blocks. The BQP decision version is not formalized."
+    over 4w parallel blocks. The least-logarithm search and BQP decision versions are the entry \
+    shor-discrete-log-bqp."
+
+register_result "shor-discrete-log-bqp" where
+  title := "Discrete logarithms as a decision problem are in BQP"
+  topic := "quantum complexity"
+  sources := [
+    { paper := Shor1997,
+      theorem := "§6 Discrete logarithms (no numbered theorem): polynomial-time quantum \
+        computation of discrete logarithms modulo a prime with small probability of error \
+        (pp. 19–24); claim in the abstract p. 1 and §1 p. 4; BQP named in §2 p. 5 as the class \
+        of functions computable in quantum polynomial time with a small probability of error. \
+        The bounded-exponent decision version (∃ ℓ ≤ k, g^ℓ ≡ h (mod N)) is the standard \
+        corollary, not stated in the source",
+      locator := "arXiv:quant-ph/9508027v2 (1996-01-25), abstract p. 1; §1 p. 4; §2 pp. 5, 8 \
+        (BQP, uniformity of gate arrays); §6 pp. 19–24" }
+  ]
+  theorems := [
+    Cslib.Complexity.DISCRETE_LOG_mem_BQP
+  ]
+  corollaries := [
+    Cslib.Quantum.exists_uniformCircuitFamily_leastDiscreteLog
+  ]
+  review := .recorded
+  scope := "DISCRETE_LOG is the set of DiscreteLogBoundInstance values (N, g, h, k) such that \
+    1 < N, Nat.Coprime g N, and ∃ ℓ ≤ k, (g : ZMod N) ^ ℓ = h. It is in BQP over \
+    encDiscreteLogBoundInstance (N, g, h, k in binary, least significant bit first and \
+    right-nested framed; words outside the image of the encoding are unconstrained): one \
+    UniformCircuitFamily over {H, NOT, CNOT, Toffoli}, generated in polynomial time from the \
+    unary input length, accepts members with probability at least 2/3 and others with \
+    probability at most 1/3. The supporting search theorem \
+    exists_uniformCircuitFamily_leastDiscreteLog outputs, on 3w-bit LSB-first input \
+    lowBits w N ++ lowBits w g ++ lowBits w h with 1 < N, N, g, h < 2^w, Nat.Coprime g N, and \
+    h ≡ g^ℓ (mod N), the unique least discrete logarithm ℓ' < orderOf (g : ZMod N) with \
+    g^ℓ' ≡ h (mod N) with probability at least 2/3. Deviations from Shor1997: any modulus \
+    N > 1 and any unit g in place of a prime p and a generator; the bounded-exponent decision \
+    version is the standard corollary; Kitaev's phase estimation (KitaevShenVyalyi2002 §13.5) \
+    with S compiled exactly by Aharonov's real encoding replaces Shor's QFT A_q and \
+    prime-power recovery; no gate-approximation cost; the polynomial size bound is existential; \
+    the circuit runs a single query to exists_uniformCircuitFamily_leastDiscreteLog via \
+    mem_BQP_of_adaptiveSearch with classical post-processing inside the circuit."

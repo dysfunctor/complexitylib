@@ -15,8 +15,6 @@ public import Mathlib.Probability.ProbabilityMassFunction.Monad
 import CslibFrontier.Foundations.Data.Fintype.UpdateInduction
 import CslibFrontier.Probability.PMF.ToMeasure
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.MeasureTheory.Constructions.BorelSpace.Metric
-import Mathlib.MeasureTheory.Integral.Bochner.SumMeasure
 
 /-!
 # Randomized facility-location mechanisms on metric spaces
@@ -156,7 +154,7 @@ theorem socialECost_eq_ofReal_socialCost (x : ι → G) (y : G) :
 
 /-- The range of `socialCost x` is bounded below by `0`. -/
 theorem bddBelow_range_socialCost (x : ι → G) : BddBelow (Set.range (socialCost x)) :=
-  ⟨0, by rintro _ ⟨y, rfl⟩; exact socialCost_nonneg x y⟩
+  ⟨0, Set.forall_mem_range.2 (socialCost_nonneg x)⟩
 
 /-- The optimal social cost `optSocialCost x` is nonnegative. -/
 theorem optSocialCost_nonneg (x : ι → G) : 0 ≤ optSocialCost x := by
@@ -190,21 +188,20 @@ theorem optSocialECost_le_socialECost (x : ι → G) (y : G) :
 
 /-- On a nonempty pseudometric space, the optimal extended social cost is finite. -/
 theorem optSocialECost_lt_top [Nonempty G] (x : ι → G) :
-    optSocialECost x < ⊤ := by
-  obtain ⟨y⟩ := ‹Nonempty G›
-  exact (optSocialECost_le_socialECost x y).trans_lt
-    (by rw [socialECost_eq_ofReal_socialCost]; exact ENNReal.ofReal_lt_top)
+    optSocialECost x < ⊤ :=
+  ‹Nonempty G›.elim fun y =>
+    (optSocialECost_le_socialECost x y).trans_lt
+      (socialECost_eq_ofReal_socialCost x y ▸ ENNReal.ofReal_lt_top)
 
 /-- On a nonempty space, `optSocialECost x` equals `ENNReal.ofReal (optSocialCost x)`. -/
 theorem optSocialECost_eq_ofReal_optSocialCost [Nonempty G] (x : ι → G) :
-    optSocialECost x = ENNReal.ofReal (optSocialCost x) := by
-  refine le_antisymm ?_ (le_iInf fun y => ?_)
-  · refine (ENNReal.le_ofReal_iff_toReal_le (optSocialECost_lt_top x).ne
-      (optSocialCost_nonneg x)).mpr ?_
-    exact le_ciInf fun y => ENNReal.toReal_le_of_le_ofReal (socialCost_nonneg x y)
-      (socialECost_eq_ofReal_socialCost x y ▸ optSocialECost_le_socialECost x y)
-  · rw [socialECost_eq_ofReal_socialCost]
-    exact ENNReal.ofReal_le_ofReal (optSocialCost_le_socialCost x y)
+    optSocialECost x = ENNReal.ofReal (optSocialCost x) :=
+  le_antisymm
+    ((ENNReal.le_ofReal_iff_toReal_le (optSocialECost_lt_top x).ne (optSocialCost_nonneg x)).mpr <|
+      le_ciInf fun y => ENNReal.toReal_le_of_le_ofReal (socialCost_nonneg x y)
+        (socialECost_eq_ofReal_socialCost x y ▸ optSocialECost_le_socialECost x y))
+    (le_iInf fun y => socialECost_eq_ofReal_socialCost x y ▸
+      ENNReal.ofReal_le_ofReal (optSocialCost_le_socialCost x y))
 
 /-- A location `y` is optimal for `x` iff its social cost equals `optSocialCost x`. -/
 theorem isOptimal_iff_socialCost_eq_optSocialCost [Nonempty G] {x : ι → G} {y : G} :
@@ -233,9 +230,6 @@ variable {G : Type*} [PseudoMetricSpace G]
 
 private theorem continuous_dist_left (a : G) : Continuous fun y : G => dist a y :=
   continuous_const.dist continuous_id
-
-private theorem continuous_edist_left (a : G) : Continuous fun y : G => edist a y :=
-  continuous_const.edist continuous_id
 
 end Continuous
 
@@ -280,10 +274,9 @@ theorem expectedSocialCost_nonneg [Fintype ι] (μ : ProbabilityMeasure G) (x : 
 `ENNReal.ofReal (expectedCost μ a)`. -/
 theorem expectedECost_eq_ofReal_expectedCost {μ : ProbabilityMeasure G} {a : G}
     (h : Integrable (fun y => dist a y) (μ : Measure G)) :
-    expectedECost μ a = ENNReal.ofReal (expectedCost μ a) := by
-  rw [expectedCost,
-    ofReal_integral_eq_lintegral_ofReal h (Filter.Eventually.of_forall fun _ => dist_nonneg)]
-  exact lintegral_congr fun y => edist_dist a y
+    expectedECost μ a = ENNReal.ofReal (expectedCost μ a) :=
+  (lintegral_congr fun y => edist_dist a y).trans
+    (ofReal_integral_eq_lintegral_ofReal h (Filter.Eventually.of_forall fun _ => dist_nonneg)).symm
 
 /-- When `y ↦ dist a y` is integrable under both `μ` and `ν`, `expectedECost` and `expectedCost`
 have the same weak ordering. -/
@@ -306,25 +299,23 @@ theorem expectedECost_lt_iff_expectedCost_lt {μ ν : ProbabilityMeasure G} {a :
 the sum of expected costs equals the Bochner integral of `socialCost x`. -/
 theorem expectedSocialCost_eq_integral [Fintype ι] {μ : ProbabilityMeasure G} {x : ι → G}
     (h : ∀ i, Integrable (fun y => dist (x i) y) (μ : Measure G)) :
-    expectedSocialCost μ x = ∫ y, socialCost x y ∂(μ : Measure G) := by
-  simp only [expectedSocialCost, expectedCost, socialCost]
-  exact (integral_finsetSum Finset.univ fun i _ => h i).symm
+    expectedSocialCost μ x = ∫ y, socialCost x y ∂(μ : Measure G) :=
+  (integral_finsetSum Finset.univ fun i _ => h i).symm
 
 /-- When every agent's distance function is integrable under `μ`, `expectedSocialECost μ x` equals
 `ENNReal.ofReal (expectedSocialCost μ x)`. -/
 theorem expectedSocialECost_eq_ofReal_expectedSocialCost [Fintype ι] {μ : ProbabilityMeasure G}
     {x : ι → G} (h : ∀ i, Integrable (fun y => dist (x i) y) (μ : Measure G)) :
-    expectedSocialECost μ x = ENNReal.ofReal (expectedSocialCost μ x) := by
-  simp only [expectedSocialECost, expectedSocialCost]
-  rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => expectedCost_nonneg μ _]
-  exact Finset.sum_congr rfl fun i _ => expectedECost_eq_ofReal_expectedCost (h i)
+    expectedSocialECost μ x = ENNReal.ofReal (expectedSocialCost μ x) :=
+  (Finset.sum_congr rfl fun i _ => expectedECost_eq_ofReal_expectedCost (h i)).trans
+    (ENNReal.ofReal_sum_of_nonneg fun _ _ => expectedCost_nonneg μ _).symm
 
 section Measurable
 
 variable [OpensMeasurableSpace G]
 
 private theorem measurable_edist_left (a : G) : Measurable fun y : G => edist a y :=
-  (continuous_edist_left a).measurable
+  (continuous_const.edist continuous_id).measurable
 
 private theorem stronglyMeasurable_dist_left (a : G) : StronglyMeasurable fun y : G => dist a y :=
   (continuous_dist_left a).stronglyMeasurable
@@ -350,9 +341,8 @@ theorem expectedECost_lt_top_iff_integrable (μ : ProbabilityMeasure G) (a : G) 
   have heq : expectedECost μ a = ∫⁻ y, ‖dist a y‖ₑ ∂(μ : Measure G) :=
     lintegral_congr fun y => by
       rw [Real.eNorm_eq_ofReal_abs, abs_of_nonneg dist_nonneg, edist_dist]
-  rw [heq]
-  exact ⟨fun h => ⟨(stronglyMeasurable_dist_left a).aestronglyMeasurable, h⟩,
-    fun h => h.hasFiniteIntegral⟩
+  exact heq ▸ ⟨fun h => ⟨(stronglyMeasurable_dist_left a).aestronglyMeasurable, h⟩,
+    Integrable.hasFiniteIntegral⟩
 
 /-- Under `HasFiniteCost μ`, the extended expected cost from any location `a` is finite. -/
 theorem HasFiniteCost.expectedECost_lt_top {μ : ProbabilityMeasure G} (h : HasFiniteCost μ)
@@ -376,27 +366,24 @@ theorem expectedCost_eq_toReal_expectedECost (μ : ProbabilityMeasure G) (a : G)
 /-- Linearity of `expectedSocialECost`: the sum of extended expected costs equals
 `∫⁻ y, socialECost x y ∂μ`. -/
 theorem expectedSocialECost_eq_lintegral [Fintype ι] (μ : ProbabilityMeasure G) (x : ι → G) :
-    expectedSocialECost μ x = ∫⁻ y, socialECost x y ∂(μ : Measure G) := by
-  simp only [expectedSocialECost, expectedECost, socialECost]
-  exact (lintegral_finsetSum Finset.univ fun i _ => measurable_edist_left (x i)).symm
+    expectedSocialECost μ x = ∫⁻ y, socialECost x y ∂(μ : Measure G) :=
+  (lintegral_finsetSum Finset.univ fun i _ => measurable_edist_left (x i)).symm
 
 /-- Every distribution `μ` has extended expected social cost at least `optSocialECost x`. -/
 theorem optSocialECost_le_expectedSocialECost [Fintype ι] (μ : ProbabilityMeasure G)
-    (x : ι → G) : optSocialECost x ≤ expectedSocialECost μ x := by
-  rw [expectedSocialECost_eq_lintegral]
-  calc optSocialECost x = ∫⁻ _, optSocialECost x ∂(μ : Measure G) := by simp
-    _ ≤ ∫⁻ y, socialECost x y ∂(μ : Measure G) :=
-      lintegral_mono fun y => optSocialECost_le_socialECost x y
+    (x : ι → G) : optSocialECost x ≤ expectedSocialECost μ x :=
+  expectedSocialECost_eq_lintegral μ x ▸ by
+    simpa using lintegral_mono (μ := (μ : Measure G)) fun y => optSocialECost_le_socialECost x y
 
 /-- On a nonempty space, `optSocialCost x ≤ expectedSocialCost μ x` when each agent's distance
 function is integrable under `μ`. -/
 theorem optSocialCost_le_expectedSocialCost [Fintype ι] [Nonempty G] {μ : ProbabilityMeasure G}
     {x : ι → G} (h : ∀ i, Integrable (fun y => dist (x i) y) (μ : Measure G)) :
-    optSocialCost x ≤ expectedSocialCost μ x := by
-  have hle := optSocialECost_le_expectedSocialECost μ x
-  rw [optSocialECost_eq_ofReal_optSocialCost,
-    expectedSocialECost_eq_ofReal_expectedSocialCost h] at hle
-  exact (ENNReal.ofReal_le_ofReal_iff (expectedSocialCost_nonneg μ x)).1 hle
+    optSocialCost x ≤ expectedSocialCost μ x :=
+  (ENNReal.ofReal_le_ofReal_iff (expectedSocialCost_nonneg μ x)).1 <| by
+    simpa only [optSocialECost_eq_ofReal_optSocialCost,
+      expectedSocialECost_eq_ofReal_expectedSocialCost h] using
+      optSocialECost_le_expectedSocialECost μ x
 
 end Measurable
 
@@ -446,11 +433,9 @@ arXiv:0907.2049v1 p. 4). -/
 agent `i`. -/
 theorem isStrategyProof_iff [DecidableEq ι] {M : Mechanism ι G} :
     M.IsStrategyProof ↔ ∀ (x y : ι → G) (i : ι), (∀ j, j ≠ i → x j = y j) →
-      expectedECost (M x) (x i) ≤ expectedECost (M y) (x i) := by
-  refine ⟨fun h x y i hxy => ?_, fun h x i z =>
-    h x (Function.update x i z) i fun j hj => (Function.update_of_ne hj _ _).symm⟩
-  rw [← Function.update_eq_iff.mpr ⟨rfl, hxy⟩]
-  exact h x i (y i)
+      expectedECost (M x) (x i) ≤ expectedECost (M y) (x i) :=
+  ⟨fun h x y i hxy => Function.update_eq_iff.mpr ⟨rfl, hxy⟩ ▸ h x i (y i),
+   fun h x i z => h x (Function.update x i z) i fun _ hj => (Function.update_of_ne hj _ _).symm⟩
 
 /-- Weak group strategyproofness stated in negated form: no nonempty coalition `A` can deviate so
 that every member strictly lowers its expected cost. -/
@@ -602,15 +587,13 @@ theorem hasFiniteCost_dirac (a : G) :
 
 @[simp]
 theorem expectedECost_dirac (a loc : G) :
-    expectedECost ((Measure.dirac a).toProbabilityMeasure) loc = edist loc a := by
-  simp only [expectedECost, Measure.coe_toProbabilityMeasure]
-  exact lintegral_dirac' a (measurable_edist_left loc)
+    expectedECost ((Measure.dirac a).toProbabilityMeasure) loc = edist loc a :=
+  lintegral_dirac' a (measurable_edist_left loc)
 
 @[simp]
 theorem expectedCost_dirac (a loc : G) :
-    expectedCost ((Measure.dirac a).toProbabilityMeasure) loc = dist loc a := by
-  simp only [expectedCost, Measure.coe_toProbabilityMeasure]
-  exact integral_dirac' _ a (stronglyMeasurable_dist_left loc)
+    expectedCost ((Measure.dirac a).toProbabilityMeasure) loc = dist loc a :=
+  integral_dirac' _ a (stronglyMeasurable_dist_left loc)
 
 @[simp]
 theorem expectedSocialECost_dirac [Fintype ι] (a : G) (x : ι → G) :
@@ -695,23 +678,21 @@ theorem expectedECost_ofPMF (p : PMF G) (loc : G) :
 /-- Evaluate the extended expected distance cost of a `PMF` supported on a finite set `s`. -/
 theorem expectedECost_ofPMF_finset (p : PMF G) {s : Finset G} (hs : ∀ y, y ∉ s → p y = 0)
     (loc : G) :
-    expectedECost (p.toMeasure.toProbabilityMeasure) loc = ∑ y ∈ s, p y * edist loc y := by
-  rw [expectedECost_ofPMF]
-  exact tsum_eq_sum fun y hy => by rw [hs y hy, zero_mul]
+    expectedECost (p.toMeasure.toProbabilityMeasure) loc = ∑ y ∈ s, p y * edist loc y :=
+  (expectedECost_ofPMF p loc).trans (tsum_eq_sum fun y hy => by rw [hs y hy, zero_mul])
 
 /-- Evaluate the extended expected distance cost of a mapped distribution `q.map g`. -/
 theorem expectedECost_ofPMF_map {α : Type*} (q : PMF α) (g : α → G) (loc : G) :
-    expectedECost ((q.map g).toMeasure.toProbabilityMeasure) loc = ∑' a, q a * edist loc (g a) := by
-  rw [expectedECost_ofPMF]
-  exact Cslib.Probability.PMF.tsum_map_mul q g (fun y => edist loc y)
+    expectedECost ((q.map g).toMeasure.toProbabilityMeasure) loc = ∑' a, q a * edist loc (g a) :=
+  (expectedECost_ofPMF (q.map g) loc).trans (Cslib.Probability.PMF.tsum_map_mul q g (edist loc))
 
 /-- Evaluate the extended expected distance cost of a mapped distribution `q.map g` on a finite
 index type `α`. -/
 theorem expectedECost_ofPMF_map_fintype {α : Type*} [Fintype α] (q : PMF α) (g : α → G)
     (loc : G) :
     expectedECost ((q.map g).toMeasure.toProbabilityMeasure) loc =
-      ∑ a : α, q a * edist loc (g a) := by
-  rw [expectedECost_ofPMF_map, tsum_fintype]
+      ∑ a : α, q a * edist loc (g a) :=
+  (expectedECost_ofPMF_map q g loc).trans (tsum_fintype _)
 
 /-- Every finitely supported `PMF` induces a probability measure with finite expected cost. -/
 theorem hasFiniteCost_ofPMF_of_finite_support (p : PMF G) (hp : p.support.Finite) :
@@ -722,8 +703,8 @@ theorem hasFiniteCost_ofPMF_of_finite_support (p : PMF G) (hp : p.support.Finite
 
 /-- A mapped `PMF` over a `Finite` type has finite expected cost. -/
 theorem hasFiniteCost_ofPMF_map_finite {α : Type*} [Finite α] (q : PMF α) (g : α → G) :
-    HasFiniteCost ((q.map g).toMeasure.toProbabilityMeasure) := by
-  exact hasFiniteCost_ofPMF_of_finite_support _ (PMF.support_map g q ▸ (Set.toFinite _).image g)
+    HasFiniteCost ((q.map g).toMeasure.toProbabilityMeasure) :=
+  hasFiniteCost_ofPMF_of_finite_support _ (PMF.support_map g q ▸ (Set.toFinite _).image g)
 
 /-- Evaluate the real-valued expected distance cost of a `PMF` as a `tsum` when the weighted
 distances are summable. -/
@@ -732,11 +713,10 @@ theorem expectedCost_ofPMF_of_summable (p : PMF G) (loc : G)
     expectedCost (p.toMeasure.toProbabilityMeasure) loc = ∑' y, (p y).toReal * dist loc y := by
   have hnn : ∀ y, 0 ≤ (p y).toReal * dist loc y := fun _ =>
     mul_nonneg ENNReal.toReal_nonneg dist_nonneg
-  have htsum : ∑' y, p y * edist loc y = ENNReal.ofReal (∑' y, (p y).toReal * dist loc y) := by
-    rw [ENNReal.ofReal_tsum_of_nonneg hnn hsum]
-    refine tsum_congr fun y => ?_
-    rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (p.apply_ne_top y),
-      edist_dist]
+  have htsum : ∑' y, p y * edist loc y = ENNReal.ofReal (∑' y, (p y).toReal * dist loc y) :=
+    (tsum_congr fun y => by
+      rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (p.apply_ne_top y),
+        edist_dist]).symm.trans (ENNReal.ofReal_tsum_of_nonneg hnn hsum).symm
   rw [expectedCost_eq_toReal_expectedECost, expectedECost_ofPMF, htsum,
     ENNReal.toReal_ofReal (tsum_nonneg hnn)]
 

@@ -104,3 +104,27 @@ theorem portCatalog_congr {base' : RefreshTie V → ℕ} {S' : RefreshTable G ba
   rfl
 
 end Cslib.RotationMap.RefreshTable
+
+namespace Cslib.Circuits.Frontier.ShrinkPacking.Recipe.SelectorMap
+
+open RotationMap PartyTensor PortRefresh SixPartyLayout
+
+/-- Two port templates related by `HEq` along equal widths have the same base widths and the
+same tabulated port map, when their scalars are numbered by the same function. -/
+theorem base_eq_and_tabulatedPort_eq_of_heq {K D : Type} {n : ℕ} {G : RotationMap (Fin n) D}
+    {w w' : RefreshTie (Fin n) → ℕ} {u u' : Fin n × D → ℕ}
+    {T : G.PortTemplate w u K} {T' : G.PortTemplate w' u' K}
+    (hw : w' = w) (hu : u' = u) (ht : HEq T' T) (v : Fin n)
+    {m tc b : ℕ} (inc : Fin m ≃ G.PortArcs v)
+    (ties : Fin tc ≃ RefreshTable.TieEnd v) (dirs : D ≃ Fin b)
+    (number : K → ℕ) :
+    T'.base = T.base ∧ ∀ (supply : List (List Src)) (chunks : ℕ → List Src),
+    SelectorMap.tabulatedPort T' v (fun x => number (T'.parameters.scalar x)) inc ties dirs
+      supply (List.ofFn fun i : Fin T'.copies => chunks i) =
+    SelectorMap.tabulatedPort T v (fun x => number (T.parameters.scalar x)) inc ties dirs
+      supply (List.ofFn fun i : Fin T.copies => chunks i) := by
+  subst w' u'
+  rw [eq_of_heq ht]
+  exact ⟨rfl, fun _ _ => rfl⟩
+
+end Cslib.Circuits.Frontier.ShrinkPacking.Recipe.SelectorMap

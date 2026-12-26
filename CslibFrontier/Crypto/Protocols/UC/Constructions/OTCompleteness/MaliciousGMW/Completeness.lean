@@ -106,7 +106,7 @@ private theorem runFrom_sendPartyInputs_real {n wIn wOut : ℕ}
     obtain ⟨hst0, hfree0, hin0, hov0⟩ := hfresh i List.mem_cons_self
     obtain ⟨a₁, hstep, _, haF⟩ := gmwRealMachine_handle_inl_notMem_input C κ ∅
       (Finset.notMem_empty i) (x i) st a hcap (fun _ => hfree0) (fun _ => hin0) (fun _ => hov0)
-    obtain ⟨h1c, h1w, h1o, h1ab, _, h1cmd, h1in, h1ov⟩ := haF hst0
+    obtain ⟨h1c, h1w, h1o, h1ab, _, _, h1cmd, h1in, h1ov⟩ := haF hst0
     obtain ⟨st₂, a₂, hrun, hc2, hw2, ho2, hab2, hcmd2, hin2, hov2⟩ :=
       ih hnodup' (Function.update st i true) a₁ (h1c.trans hcap) (fun j hj => by
         have hji : j ≠ i := fun heq => hni (heq ▸ hj)
@@ -272,7 +272,7 @@ theorem eval_exec_maliciousGMWAuthHonestEnv (n wIn wOut : ℕ)
       (maliciousGMWAuthHonestEnv n wIn wOut C x target) κ z).eval = PMF.pure true := by
   rw [exec_dummyAdversary]
   dsimp only [exec, Machine.run, Machine.link, maliciousGMWAuthHonestEnv]
-  uc_norm [gmwRealMachine_init]
+  uc_norm [gmwRealMachine_init, Finset.not_nonempty_empty, decide_false]
   obtain ⟨st₁, a₁, hrun₁, hcap₁, hw₁, _, hab₁, hcmd₁, hin₁, hov₁⟩ :=
     runFrom_sendPartyInputs_real C κ x (List.finRange n) (List.nodup_finRange n)
       (fun _ => false) { cap := gmwCapVal n wIn wOut C } rfl
@@ -494,13 +494,14 @@ private example (κ : ℕ) (z : List Bool) :
   rw [exec_maliciousGMWAuth_eq gmwExampleAnd2 {0} Z κ z]
   have h1not : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
   have hne : ({0} : Finset (Fin 2)) ≠ Finset.univ := by decide
+  have hC : ({0} : Finset (Fin 2)).Nonempty := ⟨0, by decide⟩
   dsimp only [exec, Machine.run, Machine.link, Z, queryParty, queryAdv]
   uc_norm [gmwIdealMachine_init]
   refine (congrArg (fun p => (Machine.closeProgram p).eval.bind _)
     (gmwIdealMachine_handle_inl_notMem gmwExampleAnd2 κ {0} h1not _ _ _)).trans ?_
   uc_norm [SFEState.input, Option.isNone_none, ↓reduceIte]
   refine (congrArg (fun p => (Machine.closeProgram p).eval.bind _)
-    (gmwIdealMachine_handle_abort gmwExampleAnd2 κ hne _ _)).trans ?_
+    (gmwIdealMachine_handle_abort gmwExampleAnd2 κ hne hC _ _)).trans ?_
   uc_norm
   refine (congrArg (fun p => (Machine.closeProgram p).eval.bind _)
     (gmwIdealMachine_handle_inl_notMem gmwExampleAnd2 κ {0} h1not _ _ _)).trans ?_

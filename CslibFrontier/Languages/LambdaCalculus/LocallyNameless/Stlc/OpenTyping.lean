@@ -74,33 +74,15 @@ theorem StackInstance.map (inst : StackInstance Δ stack) (σ : X → Ty (Base �
   obtain ⟨g, rfl⟩ := inst
   exact ⟨fun i => (g i).subst σ, by simp only [List.map_map, Function.comp_def, Ty.subst_subst]⟩
 
-private def unknowns : Ty (Base ⊕ Y) → List Y
-  | .base (.inl _) => []
-  | .base (.inr y) => [y]
-  | .arrow A B => unknowns A ++ unknowns B
-
-/-- A finite family of types can be renamed to natural-number unknowns and
-back. The default covers indices absent from the family. -/
-private theorem number_unknowns (ts : List (Ty (Base ⊕ Y))) (fallback : Ty (Base ⊕ Y)) :
-    ∃ (encode : Y → Ty (Base ⊕ ℕ)) (decode : ℕ → Ty (Base ⊕ Y)),
-      ∀ A ∈ ts, (A.subst encode).subst decode = A := by
-  classical
-  let ys := ts.flatMap unknowns
-  let encode (y : Y) : Ty (Base ⊕ ℕ) := .base (.inr (ys.idxOf y))
-  let decode (i : ℕ) : Ty (Base ⊕ Y) := ys[i]?.elim fallback fun y => .base (.inr y)
-  refine ⟨encode, decode, fun A hA => ?_⟩
-  have sub : ∀ y ∈ unknowns A, y ∈ ys := fun _ hy => List.mem_flatMap.mpr ⟨A, hA, hy⟩
-  clear hA
-  induction A with
-  | base b =>
-    cases b with
-    | inl => rfl
-    | inr y =>
-      change decode (ys.idxOf y) = _
-      simp [decode, List.getElem?_idxOf (sub y (by simp [unknowns]))]
-  | arrow A B ha hb =>
-    simp only [unknowns, List.mem_append] at sub
-    exact congrArg₂ Ty.arrow (ha fun y hy => sub y (.inl hy)) (hb fun y hy => sub y (.inr hy))
+/-- A single numbering suffices for every type in the stack and at every slot. -/
+private theorem number_types (ts : List (Ty (Base ⊕ Y))) (fallback : Ty (Base ⊕ Y)) :
+    ∃ (enc : Y → Ty (Base ⊕ ℕ)) (dec : ℕ → Ty (Base ⊕ Y)),
+      ∀ a ∈ ts, (a.subst enc).subst dec = a := by
+  obtain ⟨enc, dec, back⟩ := Ty.number_unknowns (ts.flatMap Ty.unknowns) fallback
+  refine ⟨enc, dec, fun a ha => ?_⟩
+  rw [Ty.subst_subst]
+  refine Eq.trans (Ty.subst_eq_iff.mpr ?_) a.subst_id
+  exact fun x hx => back x (List.mem_flatMap.mpr ⟨a, ha, hx⟩)
 
 section
 
@@ -135,7 +117,7 @@ theorem factor {other : List (Ty (Base ⊕ Y))} {a : TypeAssignment (Base ⊕ Y)
       stack.map (Ty.subst σ) = other ∧ ∀ s, (slots s).subst σ = a.atSlot s := by
   classical
   let : Fintype (TypeSlot t) := Fintype.ofFinite _
-  obtain ⟨enc, dec, back⟩ := number_unknowns (other ++ Finset.univ.toList.map a.atSlot) a.root
+  obtain ⟨enc, dec, back⟩ := number_types (other ++ Finset.univ.toList.map a.atSlot) a.root
   obtain ⟨σ, eq, atSlot⟩ := p.factorNat (inst.map enc) (valid.subst enc)
   refine ⟨fun i => (σ i).subst dec, ?_, fun s => ?_⟩
   · have h := congrArg (List.map (Ty.subst dec)) eq

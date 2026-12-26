@@ -669,13 +669,12 @@ theorem succProbability_mkCKKSMulRescaleDecodeErrorGame_eq_one
 
 /-- Multi-query proper-coalition combined simulation for multi-key CKKS addition: for any
 `C ≠ Finset.univ` and `Q` pairs of ciphertexts with canonical-embedding errors `(E₁ k, E₂ k)` at
-scales `Δ k > 0`, `mkMultiCombineReal` is `CloseTo` `mkMultiCombineSim` around the encoded slotwise
+scales `Δ k`, `mkMultiCombineReal` is `CloseTo` `mkMultiCombineSim` around the encoded slotwise
 sums `encode hm (Δ k) (z₁ k + z₂ k)` within `∑ k, (2 ^ m * B_v k) / (2 * B_sm + 1)`. -/
 theorem mkCKKSAdd_multiCombine_closeTo_of_ne_univ {n m q Q B_sm : ℕ} (hm : 1 ≤ m)
     (s : Fin n → Negacyclic (ZMod q) (2 ^ m)) (cts₁ cts₂ : Fin Q → MKCiphertext n (2 ^ m) q)
     (v₁ v₂ : Fin Q → Negacyclic ℤ (2 ^ m)) (z₁ z₂ : Fin Q → Fin (2 ^ m / 2) → ℂ)
     (Δ E₁ E₂ : Fin Q → ℝ) (B_v : Fin Q → ℕ)
-    (hΔ : ∀ k, 0 < Δ k)
     (hph₁ : ∀ k, (cts₁ k).phase s = castPoly (v₁ k))
     (hph₂ : ∀ k, (cts₂ k).phase s = castPoly (v₂ k))
     (hE₁ : ∀ k j, ‖embedInt (pow_ne_zero m two_ne_zero) (v₁ k) j - (Δ k : ℂ) * z₁ k j‖ ≤ E₁ k)
@@ -694,7 +693,7 @@ theorem mkCKKSAdd_multiCombine_closeTo_of_ne_univ {n m q Q B_sm : ℕ} (hm : 1 �
     (fun k => castPoly (encode hm (Δ k) fun j => z₁ k j + z₂ k j))
     (fun k => (v₁ k + v₂ k) - encode hm (Δ k) fun j => z₁ k j + z₂ k j) B_v
     (fun k => by rw [(hadd k).1, Nat.cast_one, one_smul, ← map_add, add_sub_cancel])
-    (fun k p => abs_coeffs_sub_encode_le hm (hΔ k) (v₁ k + v₂ k) (fun j => z₁ k j + z₂ k j)
+    (fun k p => abs_coeffs_sub_encode_le hm (v₁ k + v₂ k) (fun j => z₁ k j + z₂ k j)
       (hadd k).2 (hBv k) p)
     C hC
 
@@ -837,9 +836,9 @@ private example :
     (fun _ => Probability.PMF.hasSubgaussianMGF_fairBoolCoin)
     witSign (fun _ => Probability.PMF.uniformOfFintype Bool) 1
     (fun _ => Probability.PMF.hasSubgaussianMGF_fairBoolCoin) m₁ m₂ (by norm_num) z₁ z₂ hM₁ hM₂
-    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z₁ j).trans
+    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z₁ j).trans
       (by norm_num))
-    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z₂ j).trans
+    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z₂ j).trans
       (by norm_num))
     (by norm_num) (by norm_num)
   have hlt : Real.toNNReal (((2 ^ 2 : ℕ) : ℝ) *
@@ -880,9 +879,9 @@ private example :
     succProbability_mkCKKSAddDecodeErrorGame_eq_one (B₁ := 1) (B₂ := 1) (B_sm := 1)
       (M₁ := 2) (M₂ := 1) (ε₁ := 2) (ε₂ := 2) (0 : Fin 2) 1 secretLaw errLaw errLaw m₁ m₂
       (by norm_num) z₁ z₂ z₁_bad z₂ witSlot0 hM₁ hM₂
-      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z₁_bad j).trans
+      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z₁_bad j).trans
         (by norm_num))
-      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z₂ j).trans
+      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z₂ j).trans
         (by norm_num))
       (by norm_num)
       (by
@@ -930,9 +929,9 @@ private example :
     witSign _ 1 (fun _ => Probability.PMF.hasSubgaussianMGF_fairBoolCoin)
     witSign _ 1 (fun _ => Probability.PMF.hasSubgaussianMGF_fairBoolCoin)
     m₁ m₂ (by norm_num) (by norm_num) z₁ z₂ hM₁ hM₂
-    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z₁ j).trans
+    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z₁ j).trans
       (by norm_num))
-    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z₂ j).trans
+    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z₂ j).trans
       (by norm_num))
     (by norm_num [mkCKKSMulRescaleErr, mkRelinNoiseBound, mkRescaleNoise, q, q'])
     (by norm_num [mkCKKSMulRescaleErr, mkRelinNoiseBound, mkRescaleNoise, q, q'])
@@ -1007,9 +1006,9 @@ private example :
       (M₁ := 2) (M₂ := 1) (ε₁ := 2) (ε₂ := 2) (by decide) (0 : Fin 2) 1
       sLaw sLaw eLaw eLaw kLaw kLaw kLaw m₁ m₂ (by norm_num) (by norm_num) z₁ z₂ z₁_bad z₂
       witSlot0 hM₁ hM₂
-      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z₁_bad j).trans
+      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z₁_bad j).trans
         (by norm_num))
-      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z₂ j).trans
+      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z₂ j).trans
         (by norm_num))
       (by norm_num [mkCKKSMulRescaleErr, mkRelinNoiseBound, mkRescaleNoise, q, q'])
       (by
@@ -1102,18 +1101,18 @@ private example :
     fun _ => by
       simp only [cts₂Add, MKCiphertext.phase_ofSingle, Ciphertext.phase]
       ring
-  have hE (Δ : ℝ) (hΔ : 0 < Δ) (z : Fin (2 ^ 2 / 2) → ℂ) (j : Fin (2 ^ 2 / 2)) :
+  have hE (Δ : ℝ) (z : Fin (2 ^ 2 / 2) → ℂ) (j : Fin (2 ^ 2 / 2)) :
       ‖embedInt (pow_ne_zero 2 two_ne_zero) (encode (m := 2) (by decide) Δ z + e) j -
         (Δ : ℂ) * z j‖ ≤ 6 :=
     (embedInt_add_err_le (B := 1) (Δ := Δ) (ε := 2) (pow_ne_zero 2 two_ne_zero) _ e z
-      (fun i => (norm_embedInt_encode_sub_le (m := 2) (by decide) hΔ z i).trans
+      (fun i => (norm_embedInt_encode_sub_le (m := 2) (by decide) Δ z i).trans
         (by norm_num : _ ≤ (2 : ℝ))) he j).trans (by norm_num : _ ≤ (6 : ℝ))
   refine ⟨by decide, by decide, by decide, by norm_num [epsMul, Fin.sum_univ_two],
     mkCKKSAdd_multiCombine_closeTo_of_ne_univ (m := 2) (by decide) (fun i => castPoly (s i))
       cts₁ cts₂Add v₁ v₂Add z₁ z₂ (fun _ => 2 ^ 13) (fun _ => 6) (fun _ => 6) (fun _ => 14)
-      (fun _ => by norm_num) hph₁ hph₂Add
-      (fun k j => hE (2 ^ 13) (by norm_num) (z₁ k) j)
-      (fun k j => hE (2 ^ 13) (by norm_num) (z₂ k) j) (fun _ => by norm_num) C (by decide),
+      hph₁ hph₂Add
+      (fun k j => hE (2 ^ 13) (z₁ k) j)
+      (fun k j => hE (2 ^ 13) (z₂ k) j) (fun _ => by norm_num) C (by decide),
     mkCKKSMulRescale_multiCombine_closeTo_of_ne_univ (m := 2) (q := q) (q' := q') (b := 1) (ℓ := 27)
       (B_s := 1) (B_r := 1) (B_b := 1) (B_d := 1) (B_f := 1) (by decide) (by decide) a a' s r rks
       _ _ _ hrk hs hr (fun _ _ => he) (fun _ _ => he) (fun _ _ => he) cts₁ cts₂ v₁ v₂ z₁ z₂
@@ -1121,8 +1120,8 @@ private example :
       (fun _ => 65) (fun _ => by norm_num) (fun _ => by norm_num) hph₁ hph₂
       (fun k j => by fin_cases k <;> fin_cases j <;> simp [z₁])
       (fun k j => by fin_cases k <;> fin_cases j <;> norm_num [z₂])
-      (fun k j => hE (2 ^ 13) (by norm_num) (z₁ k) j)
-      (fun k j => hE (2 ^ 11) (by norm_num) (z₂ k) j)
+      (fun k j => hE (2 ^ 13) (z₁ k) j)
+      (fun k j => hE (2 ^ 11) (z₂ k) j)
       (fun _ => by norm_num [mkCKKSMulRescaleErr, mkRelinNoiseBound, mkRescaleNoise, q, q'])
       C (by decide),
     mkCKKSMulRescale_multiPartial_closeTo_singleHonest (m := 2) (q := q) (q' := q') (b := 1)
@@ -1132,8 +1131,8 @@ private example :
       (fun _ => 65) 1 (fun _ => by norm_num) (fun _ => by norm_num) hph₁ hph₂
       (fun k j => by fin_cases k <;> fin_cases j <;> simp [z₁])
       (fun k j => by fin_cases k <;> fin_cases j <;> norm_num [z₂])
-      (fun k j => hE (2 ^ 13) (by norm_num) (z₁ k) j)
-      (fun k j => hE (2 ^ 11) (by norm_num) (z₂ k) j)
+      (fun k j => hE (2 ^ 13) (z₁ k) j)
+      (fun k j => hE (2 ^ 11) (z₂ k) j)
       (fun _ => by norm_num [mkCKKSMulRescaleErr, mkRelinNoiseBound, mkRescaleNoise, q, q'])⟩
 
 end Cslib.Crypto.RLWE.MultiKey

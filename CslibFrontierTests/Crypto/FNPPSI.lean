@@ -11,7 +11,6 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.FNPPSI.Concrete
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -223,7 +222,7 @@ open Turing.MultiTapeTM Encoding BalancedModulus Encryption
 open scoped ENNReal NNReal
 
 private def desc35 : Desc :=
-  ⟨Paillier.balancedFallback, Paillier.valid_balancedFallback⟩
+  ⟨(5, 7), ⟨by norm_num, by norm_num, by decide, by norm_num, by norm_num, by decide⟩⟩
 
 example : fnpCorrectnessError 1 1 15 = (1 : ℝ≥0) / 15 ∧ fnpCorrectnessError 1 1 15 < 1 ∧
     ¬ fnpCorrectnessError 3 5 15 < 1 := by
@@ -385,7 +384,7 @@ example :
           (dcrRandomGame Paillier.balancedModulusSetup) Paillier.WithinDCRControl εDCR →
         εDCR 16 (twoStageWrapperControlProfile kGlue sGlue c d
           ⟨ovC.controlProfile B.choose, ovG.controlProfile B.guess⟩) ≤ 1 / 24 →
-        Encryption.advantage (gameOn (fnpValidClientSets fun _ => 1) Paillier.nativeKeyGen
+        Encryption.advantage (optGameOn (fnpValidClientSets fun _ => 1) Paillier.nativeKeyGen
           (fnpWordClientMsg fun _ => 1) breakFNP35) 16 < 1 := by
   have hnX : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
   obtain ⟨ovC, ovG, kGlue, sGlue, c, d, hconc⟩ :=
@@ -430,28 +429,14 @@ example :
   simpa only [Encryption.advantage] using
     hε.trans_eq (advantage_fnpWordClientGame_totientCPAAdv_eq_one desc35 hpk le_rfl).symm
 
-example :
-    ∃ B : StageControlProfile,
-      PolynomiallyBounded B.choose.profile ∧
-      PolynomiallyBounded B.guess.profile ∧
-      (∀ m, WithinStageControl (encList encNat) m B (fnpTotientCPAAdv 5 7)) ∧
-      ∀ {ε : ℕ → StageControlProfile → ℝ≥0}, (ε 0 B < 1 ∨ ε 2 B < 1) →
-        ¬ Game.IndistinguishableWithin
-          (fun A m => ProbComp.eval (gameOn (fnpValidClientSets fun _ => 1)
-            Paillier.nativeKeyGen (fnpWordClientMsg fun _ => 1) A false m))
-          (fun A m => ProbComp.eval (gameOn (fnpValidClientSets fun _ => 1)
-            Paillier.nativeKeyGen (fnpWordClientMsg fun _ => 1) A true m))
-          (WithinStageControl (encList encNat)) ε := by
-  obtain ⟨B, hBc, hBg, hw⟩ := (isPPT_fnpTotientCPAAdv 5 7).exists_withinStageControl
-  refine ⟨B, hBc, hBg, hw, fun hε => ?_⟩
-  rcases hε with h0 | h2
-  · refine Game.IndistinguishableWithin.not_of_lt 0 B (fnpTotientCPAAdv 5 7) (hw 0) ?_
-    simpa only [Encryption.advantage] using
-      h0.trans_eq (advantage_nativeFNPWordClientGame_totientCPAAdv_lt_three (by decide : 0 < 3)
-        le_rfl).symm
-  · refine Game.IndistinguishableWithin.not_of_lt 2 B (fnpTotientCPAAdv 5 7) (hw 2) ?_
-    simpa only [Encryption.advantage] using
-      h2.trans_eq (advantage_nativeFNPWordClientGame_totientCPAAdv_lt_three (by decide : 2 < 3)
-        le_rfl).symm
+example (A : AdversaryOf (List ℕ)) {n : ℕ} (hn : n < 3) :
+    Encryption.advantage
+      (optGameOn (fnpValidClientSets fun _ => 1) Paillier.nativeKeyGen
+        (fnpWordClientMsg fun _ => 1) A) n = 0 := by
+  have hnk : ProbComp.eval (Paillier.nativeKeyGen n) = PMF.pure none := by
+    simp only [Paillier.nativeKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
+      Paillier.eval_genBalancedModulus_lt_three hn, PMF.pure_bind, Option.map_none]
+  simp only [Encryption.advantage, optGameOn, ProbComp.eval_bind, hnk, PMF.pure_bind,
+    ProbComp.eval_pure, Game.advantage_self]
 
 end ConcreteTests

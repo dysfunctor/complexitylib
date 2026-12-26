@@ -38,6 +38,9 @@ in Theorem 11.2 is in `CslibFrontier.Computability.Languages.Code.SolidOmega`.
 * `Cslib.Language.AvoidsInfixes`: a word with no infix in `K`.
 * `Cslib.Language.ErrorDecomposition`: a factorization `u₀ k₁ u₁ ⋯ kₙ uₙ`, with its word and its
   validity over `K`.
+* `Cslib.Language.decidableIsOverlapFree`, `Cslib.Language.decidableIsSolid`: computable
+  decision procedures for finite sets of words, through
+  `Cslib.Language.isOverlapFree_iff_drop_ne_take`.
 
 ## References
 
@@ -66,6 +69,42 @@ def IsSolid (K : Set (List α)) : Prop :=
 theorem IsSolid.anti {K' : Set (List α)} (hK : IsSolid K) (h : K' ⊆ K) : IsSolid K' :=
   ⟨fun hn => hK.1 (h hn), fun x hx y hy => hK.2.1 x (h hx) y (h hy),
     fun u₁ u₂ u₃ h₁ h₂ h₃ hx hy => hK.2.2 u₁ u₂ u₃ h₁ h₂ h₃ (h hx) (h hy)⟩
+
+/-- A language is overlap-free iff for any two of its words `x`, `y` and any `0 < k` below both
+lengths, the suffix of length `k` of `x` differs from the prefix of length `k` of `y`. -/
+theorem isOverlapFree_iff_drop_ne_take : IsOverlapFree K ↔ ∀ x ∈ K, ∀ y ∈ K,
+    ∀ k < x.length, 0 < k → k < y.length → x.drop (x.length - k) ≠ y.take k := by
+  constructor
+  · intro h x hx y hy k hkx hk hky heq
+    refine h (x.take (x.length - k)) (x.drop (x.length - k)) (y.drop k) ?_ ?_ ?_
+      (by rw [List.take_append_drop]; exact hx) (by rw [heq, List.take_append_drop]; exact hy)
+    all_goals
+      rw [← List.length_pos_iff]
+      simp only [List.length_take, List.length_drop]
+      omega
+  · intro h u₁ u₂ u₃ h₁ h₂ h₃ hx hy
+    have l₁ := List.length_pos_iff.mpr h₁
+    have l₂ := List.length_pos_iff.mpr h₂
+    have l₃ := List.length_pos_iff.mpr h₃
+    refine h _ hx _ hy u₂.length (by simp only [List.length_append]; omega) l₂
+      (by simp only [List.length_append]; omega) ?_
+    simp
+
+section Decidable
+
+variable [DecidableEq α]
+
+/-- Computable decidability of overlap-freeness for finite word sets. -/
+instance decidableIsOverlapFree (S : Finset (List α)) :
+    Decidable (IsOverlapFree (S : Set (List α))) :=
+  decidable_of_iff _ isOverlapFree_iff_drop_ne_take.symm
+
+/-- Computable decidability of the solid-code property for finite word sets. -/
+instance decidableIsSolid (S : Finset (List α)) : Decidable (IsSolid (S : Set (List α))) :=
+  decidable_of_iff ([] ∉ S ∧ IsInfixFree (S : Set (List α)) ∧ IsOverlapFree (S : Set (List α)))
+    Iff.rfl
+
+end Decidable
 
 /-- [JurgensenKonstantinidis1997, p. 555]: overlap-freeness does not imply being a code;
 `{0, 01, 001}` is overlap-free but not a code, as `(0)(01) = (001)`. -/

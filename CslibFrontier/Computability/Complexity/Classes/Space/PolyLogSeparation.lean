@@ -43,7 +43,7 @@ import CslibFrontier.Tactic.Space
 import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
-# Unconditional separations around `PolyL` and completeness of `CVP` for `L`-uniform `NC`
+# `PolyL` separations, `P`-completeness of `CVP`, and the `CVP` criterion for `P = L`-uniform `NC`
 
 Structural complexity separations and collapse equivalences around deterministic polylogarithmic
 space (`Cslib.Complexity.PolyL`) and `L`-uniform `NC` (`Cslib.Circuits.Boolean.LogspaceUniformNC`,
@@ -64,10 +64,13 @@ space (`Cslib.Complexity.PolyL`) and `L`-uniform `NC` (`Cslib.Circuits.Boolean.L
 * **Exponential padding**: `P ⊆ PolyL → EXP = PSPACE`
   (`Cslib.Complexity.EXP_eq_PSPACE_of_P_subset_PolyL`), padding `DTIME(2^{n^d})` instances to
   length `2^{n^d}` in polynomial space and composing with a `DSPACE(log^K N)` decider.
-* **`CVP` completeness for `L`-uniform `NC`**: `P ⊆ LogspaceUniformNC k`,
-  `P ⊆ LogspaceUniformNCAll`, and `P = LogspaceUniformNCAll` hold iff `circuitValueBits` lies in
-  the target class, by hardwiring the length-dependent tableau prefix via a streaming logspace
-  query machine.
+* **`P`-completeness of `CVP` and the `CVP` criterion for `P = L`-uniform `NC`**:
+  `circuitValueBits` is `LogSpaceComplete` for `P` on `encBits`
+  (`Cslib.Complexity.circuitValueBits_logSpaceComplete`, [Ladner][Ladner1975]), and
+  `P ⊆ LogspaceUniformNC k`, `P ⊆ LogspaceUniformNCAll`, and `P = LogspaceUniformNCAll` hold iff
+  `circuitValueBits` lies in the target class, by hardwiring the length-dependent tableau prefix
+  via a streaming logspace query machine (`CVP` is `P`-complete, not known to lie in `L`-uniform
+  `NC`).
 
 ## Main definitions
 

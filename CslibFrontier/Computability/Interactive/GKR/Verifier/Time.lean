@@ -33,9 +33,19 @@ import CslibFrontier.Tactic.SuppCases
 
 Establishes budget certificates (`layerCost_pt_of_padded`), oracle-PPT realization
 (`exists_isOraclePPTOn_verifierWithLineCheck`), separated control/input-table clocks
-(`exists_time_verifierWithLineCheck`), padded/succinct verifier-time specializations
+(`exists_time_verifierWithLineCheck`), padded and succinct verifier-time specializations
 (`exists_time_prefixedVerifier_of_padded`, `exists_time_uniformVerifier_of_paddedWiring`,
-`exists_time_uniformVerifier_of_succinct`), and `IP` membership (`mem_IP_uniform`).
+`exists_time_verifier_of_succinct_lineLanguage`, `exists_time_uniformVerifier_of_succinct`),
+and `IP` membership (`mem_IP_uniform`).
+
+In the succinct specializations, `exists_time_verifier_of_succinct_lineLanguage` decouples wiring
+uniformity from `LayeredCircuit.IsLogSpaceUniform encI C` by taking an arbitrary `PSPACE`
+line-equation language on `encLineEquation I encI` (admitting `O(log S)`-space wiring), whereas
+the narrow corollary `exists_time_uniformVerifier_of_succinct` combines `IsLogSpaceUniform encI C`
+with `polylog S` control length (which restricts wiring to `O(log log S)` work space). In both
+succinct theorems, unary depth and width computability on `encI` with `polylog S` control imply
+`depth ≤ polylog S` and `width 0 ≤ polylog S`, and completeness yields a computationally unbounded
+honest prover `P`.
 -/
 
 public section
@@ -146,21 +156,24 @@ private theorem finalInputClaim_parameters {I : Type} (C : I → LayeredCircuit)
 
 /-! ### Polynomial-time budgets and oracle-PPT layer certificates -/
 
-private lemma width_sum_pt {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C) (scale bias : ℕ) :
+private lemma width_sum_pt {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    (hd : ComputableInPolyTime (fun ι => (C ι).depth) encI encUnary)
+    (hw : ComputableInPolyTime (fun q : I × ℕ => (C q.1).width q.2)
+      (encProd encI encUnary) encUnary)
+    (scale bias : ℕ) :
     ComputableInPolyTime (fun ι => ((List.range (C ι).depth).map fun i =>
       scale * (C ι).width i + bias).sum) encI encUnary := by
-  have hd := uniform.depth_polyTime
-  have hw := uniform.width_polyTime
   exact unary_sum.comp (mapWith (f := fun q : I × ℕ => scale * (C q.1).width q.2 + bias)
     (by polytime) id' (range.comp hd))
 
-private lemma layerCost_pt {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C) :
+private lemma layerCost_pt {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    (hd : ComputableInPolyTime (fun ι => (C ι).depth) encI encUnary)
+    (hw : ComputableInPolyTime (fun q : I × ℕ => (C q.1).width q.2)
+      (encProd encI encUnary) encUnary) :
     ComputableInPolyTime (fun ι => layerCost (C ι)) encI encUnary := by
-  have htop := uniform.width_polyTime.comp (id'.prod uniform.depth_polyTime)
+  have htop := hw.comp (id'.prod hd)
   simpa only [layerCost, Nat.add_zero, Function.comp_apply] using
-    ((const 1).unary_add' htop).unary_add' (width_sum_pt uniform 5 0)
+    ((const 1).unary_add' htop).unary_add' (width_sum_pt hd hw 5 0)
 
 private theorem padded_width_sum_pt {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
     (hd : ComputableInPolyTime (fun i => (C i).depth) encI encNat)
@@ -289,17 +302,17 @@ private theorem length_encLayerState_le (digits : ℕ ↪ List Bool) (st : Layer
     length_encList_le_mul encNat hw hpt
   enc_len [encLayerState_apply, encLayerStateFields]
 
-private lemma finalInputClaim_ppt {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C)
+private lemma finalInputClaim_ppt {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    (hd : ComputableInPolyTime (fun ι => (C ι).depth) encI encUnary)
+    (hw : ComputableInPolyTime (fun q : I × ℕ => (C q.1).width q.2)
+      (encProd encI encUnary) encUnary)
     {check : LineEquation I → FunctionOracleComp Unit Bool}
     (hcheck : IsOraclePPTOn (encLineEquation I encI) encBool check) :
     IsOraclePPTOn (encInstance I encI) encInputTableClaim (finalInputClaim C check) := by
-  have hd := uniform.depth_polyTime
-  have hw := uniform.width_polyTime
   have hM : ComputableInPolyTime (fun ι => challengeCount (C ι)) encI encUnary :=
-    (hw.comp (id'.prod hd)).unary_add' (width_sum_pt uniform 2 1)
+    (hw.comp (id'.prod hd)).unary_add' (width_sum_pt hd hw 2 1)
   have hMin : ComputableInPolyTime (fun ι => minModulus (C ι)) encI encUnary :=
-    (const 3).unary_mul' (layerCost_pt uniform)
+    (const 3).unary_mul' (layerCost_pt hd hw)
   have hcw : ComputableInPolyTime (fun q : ℕ × ℕ => coinBits q.1 q.2)
       (encProd encNat encUnary) encUnary :=
     coinBits_pt (by fun_prop) (unary_to_binary.comp (by fun_prop))
@@ -355,11 +368,14 @@ private lemma finalInputClaim_ppt {I : Type} {encI : I ↪ List Bool}
   realize_ppt
 
 private theorem verifierWithLineCheck_ppt {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C)
+    {C : I → LayeredCircuit}
+    (hd : ComputableInPolyTime (fun ι => (C ι).depth) encI encUnary)
+    (hw : ComputableInPolyTime (fun q : I × ℕ => (C q.1).width q.2)
+      (encProd encI encUnary) encUnary)
     {check : LineEquation I → FunctionOracleComp Unit Bool}
     (hcheck : IsOraclePPTOn (encLineEquation I encI) encBool check) :
     IsOraclePPTOn (encInstance I encI) encBool (verifierWithLineCheck C check) := by
-  have hfin := finalInputClaim_ppt uniform hcheck
+  have hfin := finalInputClaim_ppt hd hw hcheck
   have heval := evalTableMLEMod_uncurry_pt
   rw [show verifierWithLineCheck C check = _ from funext fun inst =>
     verifierWithLineCheck_eq_map_finalInputClaim C check (fun _ => inst.input)
@@ -378,7 +394,8 @@ theorem exists_isOraclePPTOn_verifierWithLineCheck {I : Type} {encI : I ↪ List
       ∀ q, ¬ q.Correct C → ∀ P, acceptProb (check q) P ≤
         (100 * max 1 ((C q.index).depth) : ℝ≥0∞)⁻¹ := by
   obtain ⟨check, hcheck, hcomplete, hsound⟩ := exists_delegatedLineVerifier uniform
-  exact ⟨check, verifierWithLineCheck_ppt uniform hcheck, hcheck, hcomplete, hsound⟩
+  exact ⟨check, verifierWithLineCheck_ppt uniform.depth_polyTime uniform.width_polyTime hcheck,
+    hcheck, hcomplete, hsound⟩
 
 /-! ### Private tidy-clock composition and streaming input-table scan -/
 
@@ -719,7 +736,10 @@ index, modulus and claimed output, plus a cost linear in the input-table bit len
 per-bit factor is polynomial in the gate-address width and binary modulus length. Arbitrary
 natural representatives are charged by their actual encoded lengths. -/
 theorem exists_time_verifierWithLineCheck {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (hu : LayeredCircuit.IsLogSpaceUniform encI C)
+    {C : I → LayeredCircuit}
+    (hd : ComputableInPolyTime (fun i => (C i).depth) encI encUnary)
+    (hw : ComputableInPolyTime (fun p : I × ℕ => (C p.1).width p.2)
+      (encProd encI encUnary) encUnary)
     {check : LineEquation I → FunctionOracleComp Unit Bool}
     (hcheck : IsOraclePPTOn (encLineEquation I encI) encBool check) :
     ∃ (P : ℕ → ℕ) (c d : ℕ), Cslib.PolynomiallyBounded P ∧
@@ -728,7 +748,7 @@ theorem exists_time_verifierWithLineCheck {I : Type} {encI : I ↪ List Bool}
           c * ((encNatList a.input).length + 1) * ((C a.index).width 0 + a.modulus.log2 + 8) ^ d)
         (verifierWithLineCheck C check) := by
   obtain ⟨P0, B0, hP0, hB0, hc, hl⟩ :=
-    exists_tidy_of_ppt (fun _ => 0) (finalInputClaim_ppt hu hcheck)
+    exists_tidy_of_ppt (fun _ => 0) (finalInputClaim_ppt hd hw hcheck)
   simpa only [Nat.zero_add, one_mul] using exists_time_with_inputTable (fun _ => 0) hP0 hB0 hc hl
 
 /-! ### Prefixed, padded, and succinct verifier clocks, and `IP` membership -/
@@ -940,17 +960,27 @@ theorem exists_time_uniformVerifier_of_paddedWiring (C : ℕ → LayeredCircuit)
   rw [← Nat.mul_add]
   exact Nat.mul_le_mul_left _ (hQle word.length)
 
-/-- Verifier-time specialization of the delegated GKR construction
-[Goldwasser, Kalai, Rothblum, §4.2][GoldwasserKalaiRothblum2015]. For any collection of
-instances whose input layer has at most `S` represented gates and whose encoded control data
-has polylogarithmic length in `S`, this single native verifier takes at most
-`(inputBits + 1) * polylog S` steps. The native clock, perfect completeness and soundness
-refer to the same interactive program. The size condition charges the family index, modulus
-and claimed output. It can be checked on any subcollection of the full instance type. -/
-theorem exists_time_uniformVerifier_of_succinct {I J : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (hu : LayeredCircuit.IsLogSpaceUniform encI C)
+/-- Decoupled verifier-time specialization of the delegated GKR construction (tracking `#892`,
+after [Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015]; repository-recorded Section 4.2
+locator not verified firsthand against the paywalled J. ACM 2015 PDF). Unlike
+`exists_time_uniformVerifier_of_succinct`, this theorem decouples wiring uniformity from
+`LayeredCircuit.IsLogSpaceUniform encI C`: any `PSPACE` line-equation language
+`{q : LineEquation I | q.Correct C} ∈ PSPACE (encLineEquation I encI)` suffices (for example,
+from linear-space `O(log S)` wiring evaluation rather than `O(log log S)` work space).
+
+Scope of hypotheses and conclusion:
+* Because `hd` and `hw` compute `(C i).depth` and `(C i).width` in unary from `encI`, `hcontrol`
+  (`controlLength ≤ polylog S`) implies `depth ≤ polylog S` and `width 0 ≤ polylog S`, absorbing
+  the depth and input-width factors into `Q (size j).log2` without a separate `2 ^ width 0 ≤ S`
+  hypothesis.
+* Completeness provides a computationally unbounded honest prover `P : Complexity.Prover Unit`. -/
+theorem exists_time_verifier_of_succinct_lineLanguage {I J : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit}
+    (hd : ComputableInPolyTime (fun i => (C i).depth) encI encUnary)
+    (hw : ComputableInPolyTime (fun p : I × ℕ => (C p.1).width p.2)
+      (encProd encI encUnary) encUnary)
+    (hline : {q : LineEquation I | q.Correct C} ∈ PSPACE (encLineEquation I encI))
     (inputs : J → Instance I) (size : J → ℕ)
-    (hwidth : ∀ j, 2 ^ (C (inputs j).index).width 0 ≤ size j)
     (hcontrol : PolyBounded (fun j => (size j).log2) (fun j => (inputs j).controlLength encI)) :
     ∃ (check : LineEquation I → FunctionOracleComp Unit Bool) (time : Instance I → ℕ) (Q : ℕ → ℕ),
       ComputesOracleInTimeOn (encInstance I encI) encBool time (verifierWithLineCheck C check) ∧
@@ -961,9 +991,13 @@ theorem exists_time_uniformVerifier_of_succinct {I J : Type} {encI : I ↪ List 
       ∀ inst : Instance I, inst.modulus.Prime → ¬ inst.CorrectOutputFor C → ∀ P,
         acceptProb (verifierWithLineCheck C check inst) P ≤
           (layerCost (C inst.index) : ℝ≥0∞) / inst.modulus + 1 / 100 := by
-  obtain ⟨check, hcheck, hc, hs⟩ := exists_complete_sound_uniformVerifier hu
-  obtain ⟨P, c, d, hP, machine⟩ := exists_time_verifierWithLineCheck hu hcheck
-  have hw := width0_polyBounded_of_pow_le hwidth
+  obtain ⟨check, hcheck, hc, hs⟩ := exists_complete_sound_of_lineLanguage
+    (ComputableInPolyTime.unary_to_binary.comp hd) hline
+  obtain ⟨P, c, d, hP, machine⟩ := exists_time_verifierWithLineCheck hd hw hcheck
+  have hbw : PolyBounded (fun j => (size j).log2) (fun j => (C (inputs j).index).width 0) :=
+    ((hw.comp (id'.prod (.const 0))).polyBounded_length.comp (g := fun j => (inputs j).index)
+      (hcontrol.mono fun j => by dsimp only [Instance.controlLength]; omega)).mono
+      fun j => by simp [encUnary_apply]
   have hf : PolyBounded (fun j => (size j).log2) (fun j => (inputs j).modulus.log2) :=
     hcontrol.mono fun j => by
       dsimp only [Instance.controlLength]
@@ -971,9 +1005,44 @@ theorem exists_time_uniformVerifier_of_succinct {I J : Type} {encI : I ↪ List 
   obtain ⟨Q, hQ, hle⟩ : PolyBounded (fun j => (size j).log2) (fun j =>
       P ((inputs j).controlLength encI) +
         c * ((C (inputs j).index).width 0 + (inputs j).modulus.log2 + 8) ^ d) := by
-    growth_poly [(PolyBounded.of_polynomiallyBounded id hP).comp hcontrol, hw, hf]
+    growth_poly [(PolyBounded.of_polynomiallyBounded id hP).comp hcontrol, hbw, hf]
   refine ⟨check, _, Q, machine, hQ, fun j => ?_, hc, hs⟩
   nlinarith [Nat.mul_le_mul_left ((encNatList (inputs j).input).length + 1) (hle j)]
+
+/-- Narrow corollary of `exists_time_verifier_of_succinct_lineLanguage` for
+`LayeredCircuit.IsLogSpaceUniform encI C` families on succinct instances (tracking `#892`, after
+[Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015]; repository-recorded Section 4.2
+locator not verified firsthand against the paywalled J. ACM 2015 PDF).
+
+Scope of hypotheses and conclusion:
+* Because `hu` requires log-space wiring on `encWiringQuery I encI encUnary` while `hcontrol`
+  bounds `controlLength encI` by `polylog S`, wiring is restricted to `O(log log S)` work space
+  (for `O(log S)`-space wiring, use `exists_time_verifier_of_succinct_lineLanguage` or
+  `exists_time_uniformVerifier_of_paddedWiring`).
+* Because `hu.depth_polyTime` and `hu.width_polyTime` output `(C i).depth` and `(C i).width` in
+  unary from `encI`, `hcontrol` implies `depth ≤ polylog S` and `width 0 ≤ polylog S`, absorbing
+  both factors into `Q (size j).log2`.
+* Completeness provides a computationally unbounded honest prover `P : Complexity.Prover Unit`.
+
+For any collection of instances whose encoded control data (family index, modulus, claimed output)
+has polylogarithmic length in `S`, this single native verifier takes at most
+`(inputBits + 1) * polylog S` steps, with the same interactive program attaining the clock,
+perfect completeness, and soundness. -/
+theorem exists_time_uniformVerifier_of_succinct {I J : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} (hu : LayeredCircuit.IsLogSpaceUniform encI C)
+    (inputs : J → Instance I) (size : J → ℕ)
+    (hcontrol : PolyBounded (fun j => (size j).log2) (fun j => (inputs j).controlLength encI)) :
+    ∃ (check : LineEquation I → FunctionOracleComp Unit Bool) (time : Instance I → ℕ) (Q : ℕ → ℕ),
+      ComputesOracleInTimeOn (encInstance I encI) encBool time (verifierWithLineCheck C check) ∧
+      Cslib.PolynomiallyBounded Q ∧
+      (∀ j, time (inputs j) ≤ ((encNatList (inputs j).input).length + 1) * Q (size j).log2) ∧
+      (∀ inst : Instance I, inst.modulus.Prime → minModulus (C inst.index) ≤ inst.modulus →
+        inst.CorrectOutputFor C → ∃ P, acceptProb (verifierWithLineCheck C check inst) P = 1) ∧
+      ∀ inst : Instance I, inst.modulus.Prime → ¬ inst.CorrectOutputFor C → ∀ P,
+        acceptProb (verifierWithLineCheck C check inst) P ≤
+          (layerCost (C inst.index) : ℝ≥0∞) / inst.modulus + 1 / 100 :=
+  exists_time_verifier_of_succinct_lineLanguage hu.depth_polyTime hu.width_polyTime
+    (lineEquation_mem_PSPACE hu) inputs size hcontrol
 
 /-- Interactive proof on general `Instance I` inputs for the language of prime-modulus instances
 with `4 * layerCost ≤ modulus` and correct circuit outputs. Deterministic binary-input primality
@@ -988,13 +1057,13 @@ theorem exists_isInteractiveProof_uniform {I : Type} {encI : I ↪ List Bool}
         4 * layerCost (C a.index) ≤ a.modulus ∧ a.CorrectOutputFor C} 1 (1 / 3) := by
   obtain ⟨isPrime, hisPrime, hprime⟩ := mem_P.mp primes_mem_P
   obtain ⟨check, hcheck, hc, hs⟩ := exists_complete_sound_uniformVerifier hu
-  have hclock := verifierWithLineCheck_ppt hu hcheck
+  have hclock := verifierWithLineCheck_ppt hu.depth_polyTime hu.width_polyTime hcheck
   let V (a : Instance I) : FunctionOracleComp Unit Bool :=
     if isPrime a.modulus && decide (4 * layerCost (C a.index) ≤ a.modulus) then
       verifierWithLineCheck C check a
     else pure false
   have hV : IsOraclePPTOn (encInstance I encI) encBool V := by
-    have hcost := layerCost_pt hu
+    have hcost := layerCost_pt hu.depth_polyTime hu.width_polyTime
     have hPrimeInst : ComputableInPolyTime (fun a : Instance I => isPrime a.modulus)
         (encInstance I encI) encBool :=
       hisPrime.comp (encInstance_modulus_polyTime I encI .id')

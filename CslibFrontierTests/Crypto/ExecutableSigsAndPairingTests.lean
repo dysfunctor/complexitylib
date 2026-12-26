@@ -17,6 +17,7 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Primitives.ChameleonSignature
 import CslibFrontier.Crypto.Protocols.BlindSchnorr
 import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.Pairing
 
@@ -275,7 +276,7 @@ example (n : ℕ) :
         Game.succProbability (qsdhGame zmod7BiDecodablePairing.toPairingGroupFamily
           (fun _ => qMax + 1) setup
           (bbsToQSDHAdversary zmod7BiDecodablePairing 2 bbsEchoForger) n) +
-      ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ≥0) *
+      ((qMax * qMax + 8 * qMax + 2 + 4 : ℕ) : ℝ≥0) *
         Game.succProbability (qsdhGame zmod7BiDecodablePairing.toPairingGroupFamily (fun _ => 0)
           setup (qsdhGuessGen zmod7BiDecodablePairing.toPairingGroupFamily) n) +
       bbsConcreteSlack 2 qMax n :=
@@ -301,7 +302,7 @@ example (n : ℕ) :
           Game.succProbability (qsdhGame zmod7BiDecodablePairing.toPairingGroupFamily
             (fun _ => qMax + 1) setup
             (bbsToQSDHAdversary zmod7BiDecodablePairing 2 bbsEchoForger) n) +
-        ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ≥0) *
+        ((qMax * qMax + 8 * qMax + 2 + 4 : ℕ) : ℝ≥0) *
           Game.succProbability (qsdhGame zmod7BiDecodablePairing.toPairingGroupFamily (fun _ => 0)
             setup (qsdhGuessGen zmod7BiDecodablePairing.toPairingGroupFamily) n) +
         bbsConcreteSlack 2 qMax n := by
@@ -826,13 +827,15 @@ example :
   have hv1 : bbsCredVerifyTranscript biDecodablePrimePairing d7 2 credTestPKWord forg.mask
       forg.disclosedNats commW 1 z₁W = true := by
     refine (bbsCredVerifyTranscript_encode_iff biDecodablePrimePairing d7 2 credTestG₀ credTestH₀
-      credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mpr ⟨hpkNe, ?_⟩
+      credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mpr
+      ⟨by decide, by decide, by decide, hpkNe, ?_⟩
     simp only [Accepts, sigmaProtocol, decide_eq_true_eq]
     decide +kernel
   have hv2 : bbsCredVerifyTranscript biDecodablePrimePairing d7 2 credTestPKWord forg.mask
       forg.disclosedNats commW 4 z₂W = true := by
     refine (bbsCredVerifyTranscript_encode_iff biDecodablePrimePairing d7 2 credTestG₀ credTestH₀
-      credTestH credTestPK credTestD disclosed comm (4 : ZMod 7) z₂).mpr ⟨hpkNe, ?_⟩
+      credTestH credTestPK credTestD disclosed comm (4 : ZMod 7) z₂).mpr
+      ⟨by decide, by decide, by decide, hpkNe, ?_⟩
     simp only [Accepts, sigmaProtocol, decide_eq_true_eq]
     decide +kernel
   have hextrEq : extract params credTestD (Function.Embedding.refl _) ⟨credTestPK, disclosed⟩ comm
@@ -848,7 +851,8 @@ example :
       (encodeMsgVector credTestMsg) (encSigPayloadWord ⟨biDecodablePrimePairing.G₀.encode d7 sig.A,
         sig.e.val, sig.s.val⟩) = true :=
     (bbsVectorVerify_encode_iff biDecodablePrimePairing d7 2 credTestG₀ credTestH₀ credTestH
-      credTestPK credTestMsg sig).mpr ⟨hpkNe, verify_signVal params 3 credTestMsg 2 1 (by decide)⟩
+      credTestPK credTestMsg sig).mpr
+      ⟨by decide, by decide, by decide, hpkNe, verify_signVal params 3 credTestMsg 2 1 (by decide)⟩
   refine ⟨hp1, hv1, hv2, maskToFinset_finsetToMask credTestD, ?_, ?_, ?_, rfl, hextr, ?_⟩
   · have hfr : bbsCredFresh 2 forg.mask forg.disclosedNats qFresh = true := by
       simp only [bbsCredFresh, qFresh, List.all_cons, List.all_nil, Bool.and_true]
@@ -902,16 +906,17 @@ example :
   have hv1 : bbsCredVerifyTranscript biDecodablePrimePairing d7 2 credTestPKWord mask discNats
       commW 1 z₁W = true := by
     refine (bbsCredVerifyTranscript_encode_iff biDecodablePrimePairing d7 2 credTestG₀ credTestH₀
-      credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mpr ⟨hpkNe, ?_⟩
+      credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mpr
+      ⟨by decide, by decide, by decide, hpkNe, ?_⟩
     simp only [Accepts, sigmaProtocol, decide_eq_true_eq]
     decide +kernel
   refine ⟨?_, ?_, ?_, ?_⟩
   · refine Bool.eq_false_iff.mpr fun htrue => ?_
     have h1 := ((bbsCredVerifyTranscript_encode_iff biDecodablePrimePairing d7 2 credTestG₀
-      credTestH₀ credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mp hv1).2
+      credTestH₀ credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mp hv1).2.2.2.2
     have h2 := ((bbsCredVerifyTranscript_encode_iff biDecodablePrimePairing d7 2 credTestG₀
       credTestH₀ credTestH credTestPK credTestD disclosed ⟨blindedA, comm.comm + 1⟩
-      (1 : ZMod 7) z₁).mp htrue).2
+      (1 : ZMod 7) z₁).mp htrue).2.2.2.2
     simp only [Accepts, sigmaProtocol, decide_eq_true_eq] at h1 h2
     have heq := add_right_cancel (h1.symm.trans h2)
     simp at heq
@@ -964,7 +969,8 @@ private theorem isOraclePPT_zmod7RealCredForger :
   exact (hq.bind_with hpost.isPPTOn.isOraclePPTOn).isOraclePPT
 
 private theorem bbsCredTwoTranscriptUnforgeWin_zmod7RealCredForger (g₀ h₀ : ZMod 7)
-    (h : Fin 2 → ZMod 7) (x : ZMod 7) (hx : x ≠ 0) :
+    (h : Fin 2 → ZMod 7) (x : ZMod 7) (hg₀ : g₀ ≠ 0) (hh₀ : h₀ ≠ 0) (hh : ∀ i, h i ≠ 0)
+    (hx : x ≠ 0) :
     let pkWord := encPKPayloadWord ⟨⟨zmod7BiDecodablePairing.G₀.encode () g₀,
       zmod7BiDecodablePairing.G₀.encode () h₀,
       List.ofFn fun i => zmod7BiDecodablePairing.G₀.encode () (h i)⟩,
@@ -1012,7 +1018,7 @@ private theorem bbsCredTwoTranscriptUnforgeWin_zmod7RealCredForger (g₀ h₀ : 
     dsimp only [forg]
     rw [hz₀, hmask, hdisc, hcomm]
     refine (bbsCredVerifyTranscript_encode_iff zmod7BiDecodablePairing () 2 g₀ h₀ h pk₁ D disclosed
-      comm (0 : ZMod 7) u₀).mpr ⟨hpkNe, ?_⟩
+      comm (0 : ZMod 7) u₀).mpr ⟨hg₀, hh₀, hh, hpkNe, ?_⟩
     simp only [Accepts, sigmaProtocol, decide_eq_true_eq, u₀, comm, map_zero,
       Function.Embedding.refl_apply, zero_smul, add_zero]
   have hv1 : bbsCredVerifyTranscript zmod7BiDecodablePairing () 2 pkWord forg.mask
@@ -1020,7 +1026,7 @@ private theorem bbsCredTwoTranscriptUnforgeWin_zmod7RealCredForger (g₀ h₀ : 
     dsimp only [forg]
     rw [hz₁, hmask, hdisc, hcomm]
     refine (bbsCredVerifyTranscript_encode_iff zmod7BiDecodablePairing () 2 g₀ h₀ h pk₁ D disclosed
-      comm (1 : ZMod 7) u₁).mpr ⟨hpkNe, ?_⟩
+      comm (1 : ZMod 7) u₁).mpr ⟨hg₀, hh₀, hh, hpkNe, ?_⟩
     simp only [Accepts, sigmaProtocol, decide_eq_true_eq, Function.Embedding.refl_apply, one_smul,
       comm, zero_add]
     refine (linearMap_eq_target_iff params D ⟨pk₁, disclosed⟩ g₀ u₁).mpr ?_
@@ -1066,7 +1072,13 @@ example (n : ℕ) :
       zmod7RealCredForger n = PMF.pure true := by
     dsimp only [bbsCredTwoTranscriptUnforgeFixed]
     rw [bbsVectorKeyGen_eval_eq, PMF.bind_map]
-    refine (congrArg (PMF.bind _) (funext fun zs => ?_)).trans (PMF.bind_const _ _)
+    refine PMF.bind_eq_pure_of_forall_mem_support fun zs hzs => ?_
+    rw [PMF.mem_support_piFin_iff] at hzs
+    have hnz : ∀ k : Fin 5, (zs k : ZMod 7) ≠ 0 := fun k =>
+      zmod7BiDecodablePairing.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n () (hzs k)
+    have hsmul : ∀ {c : ZMod 7}, c ≠ 0 → c • zmod7BiDecodablePairing.G₀.generator () ≠ 0 :=
+      fun hc h0 => hc (zmod7BiDecodablePairing.G₀.smul_generator_injective ()
+        (by simpa only [zero_smul] using h0))
     dsimp only [Function.comp_def, zmod7RealCredForger]
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
     have his : isMsgVector 7 2 (encodeMsgVector (q := 7) ![1, 1]) = true := by
@@ -1075,19 +1087,14 @@ example (n : ℕ) :
       ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind, PMF.pure_map,
       ProbOracleComp.runWith_pure, zmod7CredForgerFromInput, dropDelimited_encProd_encBits,
       pkPayloadDecoder.decode_enc]
-    refine (congrArg (PMF.bind _) (funext fun _ => ?_)).trans (PMF.bind_const _ _)
-    let x : ZMod 7 := if (zs 2 : ZMod 7) = 0 then 1 else (zs 2 : ZMod 7)
-    have hx : x ≠ 0 := by
-      dsimp only [x]
-      split_ifs with h0
-      · decide
-      · exact h0
+    refine PMF.bind_eq_pure_of_forall_mem_support fun _ _ => ?_
     exact congrArg PMF.pure (bbsCredTwoTranscriptUnforgeWin_zmod7RealCredForger
       ((zs 0 : ZMod 7) • zmod7BiDecodablePairing.G₀.generator ())
       ((zs 1 : ZMod 7) • zmod7BiDecodablePairing.G₀.generator ())
       (fun i : Fin 2 => (zs ⟨i.val + 3, by omega⟩ : ZMod 7) •
         zmod7BiDecodablePairing.G₀.generator ())
-      x hx)
+      (zs 2 : ZMod 7) (hsmul (hnz 0)) (hsmul (hnz 1))
+      (fun i => hsmul (hnz ⟨i.val + 3, by omega⟩)) (hnz 2))
   have hreal1 : Game.succProbability
       (bbsCredTwoTranscriptUnforgeFixed zmod7BiDecodablePairing () 2 zmod7RealCredForger n) =
         1 := by
@@ -1115,6 +1122,7 @@ for every odd prime `q > 2`:
    rejected by `bbsVectorVerify`, `bbsCredTranscriptWellFormed`, `bbsCredVerifyTranscript`, and
    `bbsCredTwoTranscriptUnforgeWin`. -/
 example (d : Cofactor2OddPrime) (r : ℕ) (g₀ h₀ : ZMod d.val) (h : Fin r → ZMod d.val)
+    (hg₀ : g₀ ≠ 0) (hh₀ : h₀ ≠ 0) (hh : ∀ i, h i ≠ 0)
     (x : ZMod d.val) (hx : x ≠ 0) (m : Fin r → ZMod d.val) (e s : ZMod d.val)
     (hxe : x + e ≠ 0) (triple : GroupTripleWord) (msgWord sigWord : List Bool)
     (mask : List Bool) (disclosedNats : List ℕ) (comm : CredCommitmentWord)
@@ -1159,7 +1167,7 @@ example (d : Cofactor2OddPrime) (r : ℕ) (g₀ h₀ : ZMod d.val) (h : Fin r �
         true :=
     (bbsVectorVerify_encode_iff cofactor2PairingFamily d r g₀ h₀ h
       (x • cofactor2PairingFamily.G₁.generator d) m sig).mpr
-      ⟨hpkNe, verify_signVal params x m e s hxe⟩
+      ⟨hg₀, hh₀, hh, hpkNe, verify_signVal params x m e s hxe⟩
   have hvecRej : ∀ xW : List Bool,
       (cofactor2PairingFamily.isElem₁ (d, xW) &&
         (xW != cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val))) = false →
@@ -1243,7 +1251,8 @@ example :
   have hv1 : bbsCredVerifyTranscript cofactor2PairingFamily d7Odd 2 pkWord forg.mask
       forg.disclosedNats commW 1 forg.z₁ = true := by
     refine (bbsCredVerifyTranscript_encode_iff cofactor2PairingFamily d7Odd 2 1 3 ![2, 5] pk
-      credTestD disclosed comm (1 : ZMod 7) z₁).mpr ⟨hpkNe, ?_⟩
+      credTestD disclosed comm (1 : ZMod 7) z₁).mpr
+      ⟨by decide, by decide, by decide, hpkNe, ?_⟩
     have hacc := sigmaProtocol_complete params credTestD (Function.Embedding.refl _) w
       ⟨pk, disclosed⟩ hrel (1 : ZMod 7) (comm, z₁) (by
         simp only [SigmaProtocol.transcript, sigmaProtocol, PMF.map_comp, Function.comp_def,
@@ -1253,7 +1262,8 @@ example :
   have hv2 : bbsCredVerifyTranscript cofactor2PairingFamily d7Odd 2 pkWord forg.mask
       forg.disclosedNats commW 4 forg.z₂ = true := by
     refine (bbsCredVerifyTranscript_encode_iff cofactor2PairingFamily d7Odd 2 1 3 ![2, 5] pk
-      credTestD disclosed comm (4 : ZMod 7) z₂).mpr ⟨hpkNe, ?_⟩
+      credTestD disclosed comm (4 : ZMod 7) z₂).mpr
+      ⟨by decide, by decide, by decide, hpkNe, ?_⟩
     have hacc := sigmaProtocol_complete params credTestD (Function.Embedding.refl _) w
       ⟨pk, disclosed⟩ hrel (4 : ZMod 7) (comm, z₂) (by
         simp only [SigmaProtocol.transcript, sigmaProtocol, PMF.map_comp, Function.comp_def,
@@ -1266,6 +1276,69 @@ example :
     show forg.comm = commW from rfl, hv1, hv2]
   rfl
 
+/-- Concrete odd-prime (`cofactor2PairingFamily`, `q = 7`, `r = 2`) regressions for `G₀`
+generator-base non-identity enforcement and `bbsVectorSign` collision-free signing:
+1. All-zero `G₀` bases never lie in `bbsVectorKeyGen` support and are rejected by `bbsVectorVerify`
+   and `bbsCredTwoTranscriptUnforgeWin`.
+2. `bbsVectorSign` returns `pure []` on `xNat = 0` or zero `G₀` bases and never emits the
+   key-leaking exponent `e = 1 - 3 = 5 (mod 7)`. -/
+example (n : ℕ) (skWord msgWord aWord : List Bool) (sNat : ℕ)
+    (forg : CredTwoTranscriptForgeryWord) (queried : List (List Bool)) :
+    let d7Odd : Cofactor2OddPrime := ⟨7, by decide, by decide⟩
+    let params := toBBSParams cofactor2PairingFamily.toPairingGroupFamily d7Odd 2 1 3 ![2, 5]
+    let pk : ZMod 7 := (3 : ZMod 7) • cofactor2PairingFamily.G₁.generator d7Odd
+    let zero₀ := cofactor2PairingFamily.G₀.encode d7Odd (0 : ZMod 7)
+    let zeroTriple : GroupTripleWord := ⟨zero₀, zero₀, [zero₀, zero₀]⟩
+    let pkAllZero := encPKPayloadWord ⟨zeroTriple, cofactor2PairingFamily.G₁.encode d7Odd pk⟩
+    let validTriple : GroupTripleWord :=
+      ⟨cofactor2PairingFamily.G₀.encode d7Odd (1 : ZMod 7),
+       cofactor2PairingFamily.G₀.encode d7Odd (3 : ZMod 7),
+       List.ofFn fun i : Fin 2 =>
+         cofactor2PairingFamily.G₀.encode d7Odd ((![2, 5] : Fin 2 → ZMod 7) i)⟩
+    let m : Fin 2 → ZMod 7 := ![2, 5]
+    let sig : Sig (ZMod 7) 7 := signVal params 3 m 2 1
+    let sigWord :=
+      encSigPayloadWord ⟨cofactor2PairingFamily.G₀.encode d7Odd sig.A, sig.e.val, sig.s.val⟩
+    (pkAllZero, skWord) ∉
+        (ProbComp.eval (bbsVectorKeyGen cofactor2PairingFamily.toDecodablePairingGroupFamily
+          d7Odd 2 n)).support ∧
+      bbsVectorVerify cofactor2PairingFamily d7Odd 2 pkAllZero (encodeMsgVector m) sigWord = false ∧
+      bbsCredTwoTranscriptUnforgeWin cofactor2PairingFamily d7Odd 2 pkAllZero forg queried = false ∧
+      bbsVectorSign cofactor2PairingFamily.toDecodablePairingGroupFamily n d7Odd 2
+        (encSKPayloadWord ⟨validTriple, 0⟩) msgWord = pure [] ∧
+      bbsVectorSign cofactor2PairingFamily.toDecodablePairingGroupFamily n d7Odd 2
+        (encSKPayloadWord ⟨zeroTriple, 3⟩) msgWord = pure [] ∧
+      encSigPayloadWord ⟨aWord, 5, sNat⟩ ∉
+        (ProbComp.eval (bbsVectorSign cofactor2PairingFamily.toDecodablePairingGroupFamily n d7Odd 2
+          (encSKPayloadWord ⟨validTriple, 3⟩) (encodeMsgVector m))).support := by
+  intro d7Odd params pk zero₀ zeroTriple pkAllZero validTriple m sig sigWord
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro hmem
+    obtain ⟨g₀', _, _, _, hg₀', _, _, _, hpkEq, _⟩ :=
+      bbsVectorKeyGen_mem_support cofactor2PairingFamily.toDecodablePairingGroupFamily d7Odd 2 n
+        hmem
+    have hEq := (GroupTripleWord.mk.inj (PKPayloadWord.mk.inj
+      (encPKPayloadWord.injective hpkEq)).1).1
+    exact hg₀' (cofactor2PairingFamily.G₀.encode_injective d7Odd hEq.symm)
+  · exact Bool.eq_false_iff.mpr fun ht =>
+      ((bbsVectorVerify_encode_iff cofactor2PairingFamily d7Odd 2 (0 : ZMod 7) (0 : ZMod 7)
+        (fun _ => (0 : ZMod 7)) pk m sig).mp ht).1 rfl
+  · simp only [bbsCredTwoTranscriptUnforgeWin, bbsCredVerifyTranscript,
+      bbsCredTranscriptWellFormed, pkAllZero, zeroTriple, zero₀, pkPayloadDecoder.decode_enc,
+      bne_self_eq_false, Bool.and_false, Bool.false_and]
+  · exact bbsVectorSign_eq_pure_nil_of_invalid cofactor2PairingFamily.toDecodablePairingGroupFamily
+      n d7Odd 2 _ msgWord (Or.inl rfl)
+  · exact bbsVectorSign_eq_pure_nil_of_invalid cofactor2PairingFamily.toDecodablePairingGroupFamily
+      n d7Odd 2 _ msgWord (Or.inr (Or.inr (Or.inl rfl)))
+  · intro hmem
+    obtain ⟨e, _, _, _, hne1, hEq⟩ :=
+      bbsVectorSign_mem_support cofactor2PairingFamily.toDecodablePairingGroupFamily n d7Odd 2
+        (1 : ZMod 7) (3 : ZMod 7) (![2, 5] : Fin 2 → ZMod 7) (3 : ZMod 7)
+        (by decide) (by decide) (by decide) (by decide) m hmem
+    have heVal : (5 : ℕ) = e.val := (SigPayloadWord.mk.inj (encSigPayloadWord.injective hEq)).2.1
+    have heEq : (5 : ZMod 7) = e := ZMod.val_injective 7 heVal
+    exact hne1 (by decide) (by rw [← heEq]; decide)
+
 end CslibFrontierTests.Crypto.BBSPlusCredential
 
 end BBSPlusCredentialSection
@@ -1276,7 +1349,8 @@ section BBSSigSection
 
 namespace CslibFrontierTests.Crypto.BBSSig
 
-open Cslib.Crypto.BBSSig Cslib.Probability
+open Cslib Cslib.Crypto.BBSSig Cslib.Probability
+open scoped ENNReal
 open CslibFrontierTests.Crypto.BBSPlusSig (zmodMulPair)
 
 local instance instFactPrime7 : Fact (Nat.Prime 7) := ⟨by decide⟩
@@ -1322,9 +1396,9 @@ private theorem zmod7_sign_and_presentation_decide :
       (∀ e : ZMod 7, (3 : ZMod 7) + e ≠ 0 →
         sign params7 3 m7 e = some (signVal params7 3 m7 e) ∧
           Verify params7 pk7 m7 (signVal params7 3 m7 e)) ∧
-      RandomizedVerify params7 pk7 (randomizeSig params7 m7 sig7 5) ∧
+      RandomizedVerify params7 pk7 (randomizeSig params7 m7 sig7 5 3) ∧
       PresentationRelation params7 ({0} : Finset (Fin 2)) m7
-        (randomizeSig params7 m7 sig7 5) (5 : ZMod 7)⁻¹ ((5 : ZMod 7)⁻¹ * sig7.e) m7 ∧
+        (randomizeSig params7 m7 sig7 5 3) 5 sig7.e (3 : ZMod 7)⁻¹ m7 ∧
       Verify params11₀ (publicKey params11₀ 5) Fin.elim0
         (signVal params11₀ 5 Fin.elim0 3) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
@@ -1332,7 +1406,8 @@ private theorem zmod7_sign_and_presentation_decide :
 /-- Negative and degenerate boundaries: (1) `e = -x` (`4` mod `7`) gives `sign = none` and fails
 `Verify` for every `A`; (2) tampering with `m`, `A`, or `e` breaks `Verify`; (3) a zero-commitment
 message `mZero7` (`msgCommit = 0`) accepts `⟨0, 4⟩` even at `e = -x`, while `RandomizedVerify`
-rejects `Abar = 0`; and (4) the zero pairing breaks uniqueness and accepts `e = -x`. -/
+rejects `Abar = 0` or `DComm = 0`; and (4) the zero pairing breaks uniqueness and accepts
+`e = -x`. -/
 private theorem negative_and_zero_commit_boundaries_decide :
     sign params7 3 m7 4 = none ∧
       (∀ A : ZMod 7, ¬ Verify params7 pk7 m7 ⟨A, 4⟩) ∧
@@ -1341,11 +1416,13 @@ private theorem negative_and_zero_commit_boundaries_decide :
       ¬ Verify params7 pk7 m7 ⟨sig7.A, sig7.e + 1⟩ ∧
       msgCommit params7 mZero7 = 0 ∧
       Verify params7 pk7 mZero7 ⟨0, 4⟩ ∧
-      ¬ RandomizedVerify params7 pk7 (randomizeSig params7 mZero7 ⟨0, 2⟩ 5) ∧
+      ¬ RandomizedVerify params7 pk7 (randomizeSig params7 mZero7 ⟨0, 2⟩ 5 3) ∧
+      ¬ RandomizedVerify params7 pk7 (randomizeSig params7 mZero7 ⟨1, 4⟩ 5 3) ∧
+      ¬ RandomizedVerify params7 pk7 ⟨1, 3, 0⟩ ∧
       Verify zeroParams7 pk7 m7 ⟨0, 2⟩ ∧
       Verify zeroParams7 pk7 m7 ⟨1, 2⟩ ∧
       Verify zeroParams7 pk7 m7 ⟨0, 4⟩ := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 /-- External-`module` witness instantiating `scheme_correct`, `verify_recoverSig_of_randomized`,
 and cross-message unlinkability (`map_randomizeSig_eq_map_randomizeSig` on distinct `m7 ≠ m7'`). -/
@@ -1353,26 +1430,163 @@ private theorem zmod7_scheme_recovery_and_unlinkability :
     (scheme params7).Correct ∧
       (∃ mFull sigRec, sigRec.A ≠ 0 ∧ Verify params7 pk7 mFull sigRec ∧ mFull 0 = m7 0) ∧
       m7 ≠ m7' ∧
-      (PMF.uniformOfFintype (ZMod 7)ˣ).map
-          (fun r₁ : (ZMod 7)ˣ => randomizeSig params7 m7 sig7 (r₁ : ZMod 7)) =
-        (PMF.uniformOfFintype (ZMod 7)ˣ).map
-          (fun r₁ : (ZMod 7)ˣ => randomizeSig params7 m7' sig7' (r₁ : ZMod 7)) := by
+      (PMF.uniformOfFintype ((ZMod 7)ˣ × (ZMod 7)ˣ)).map
+          (fun p : (ZMod 7)ˣ × (ZMod 7)ˣ =>
+            randomizeSig params7 m7 sig7 (p.1 : ZMod 7) (p.2 : ZMod 7)) =
+        (PMF.uniformOfFintype ((ZMod 7)ˣ × (ZMod 7)ˣ)).map
+          (fun p : (ZMod 7)ˣ × (ZMod 7)ˣ =>
+            randomizeSig params7 m7' sig7' (p.1 : ZMod 7) (p.2 : ZMod 7)) := by
   have hnd : ∀ a : ZMod 7, params7.pair a params7.g₂ = 0 → a = 0 := by decide
   have hgen : ∀ a : ZMod 7, ∃ u : ZMod 7, a = u • params7.g₁ := fun a => ⟨a, by simp [params7]⟩
   have h1 : Verify params7 (publicKey params7 3) m7 sig7 := by decide +kernel
-  have hA1 : sig7.A ≠ 0 := by decide +kernel
+  have hB1 : msgCommit params7 m7 ≠ 0 := by decide +kernel
   have h2 : Verify params7 (publicKey params7 3) m7' sig7' := by decide +kernel
-  have hA2 : sig7'.A ≠ 0 := by decide +kernel
-  have hrv : RandomizedVerify params7 pk7 (randomizeSig params7 m7 sig7 5) := by decide +kernel
+  have hB2 : msgCommit params7 m7' ≠ 0 := by decide +kernel
+  have hrv : RandomizedVerify params7 pk7 (randomizeSig params7 m7 sig7 5 3) := by decide +kernel
   have hrel : PresentationRelation params7 ({0} : Finset (Fin 2)) m7
-      (randomizeSig params7 m7 sig7 5) (5 : ZMod 7)⁻¹ ((5 : ZMod 7)⁻¹ * sig7.e) m7 := by
+      (randomizeSig params7 m7 sig7 5 3) 5 sig7.e (3 : ZMod 7)⁻¹ m7 := by
     decide +kernel
   have hrec := verify_recoverSig_of_randomized params7 pk7 ({0} : Finset (Fin 2)) m7
-    (randomizeSig params7 m7 sig7 5) hrv (inv_ne_zero (by decide)) hrel
-  exact ⟨scheme_correct params7,
+    (randomizeSig params7 m7 sig7 5 3) hrv (by decide) (inv_ne_zero (by decide)) hrel
+  exact ⟨scheme_correct params7 (by decide),
     ⟨_, _, hrec.1, hrec.2.1, hrec.2.2 0 (by decide)⟩,
     by decide,
-    map_randomizeSig_eq_map_randomizeSig params7 hnd hgen 3 h1 hA1 h2 hA2⟩
+    map_randomizeSig_eq_map_randomizeSig params7 hnd hgen 3 h1 hB1 h2 hB2⟩
+
+/-- Nonzero secret-key sampling in `keyGenProb`: `(pk7, 3)` lies in support with exact mass
+`(6 : ℝ≥0∞)⁻¹`, every supported `(pk, x)` satisfies `pk ≠ 0` and `x ≠ 0`, and zero keys have
+zero probability mass. -/
+theorem zmod7_keyGenProb_nonzero_and_mass :
+    (pk7, (3 : ZMod 7)) ∈ (ProbComp.eval (keyGenProb params7)).support ∧
+      ProbComp.eval (keyGenProb params7) (pk7, 3) = (6 : ℝ≥0∞)⁻¹ ∧
+      (∀ pk x : ZMod 7,
+        (pk, x) ∈ (ProbComp.eval (keyGenProb params7)).support → pk ≠ 0 ∧ x ≠ 0) ∧
+      (∀ pk : ZMod 7, (pk, (0 : ZMod 7)) ∉ (ProbComp.eval (keyGenProb params7)).support) ∧
+      (∀ x : ZMod 7, ((0 : ZMod 7), x) ∉ (ProbComp.eval (keyGenProb params7)).support) ∧
+      ProbComp.eval (keyGenProb params7) (0, 0) = 0 := by
+  have hmem : (pk7, (3 : ZMod 7)) ∈ (ProbComp.eval (keyGenProb params7)).support :=
+    (mem_support_keyGenProb_iff params7 pk7 3).mpr ⟨by decide, rfl⟩
+  have hmass : ProbComp.eval (keyGenProb params7) (pk7, 3) = (6 : ℝ≥0∞)⁻¹ := by
+    rw [eval_keyGenProb, PMF.map_apply, tsum_eq_single (Units.mk0 (3 : ZMod 7) (by decide))]
+    · simp only [Units.val_mk0, pk7, ↓reduceIte, PMF.uniformOfFintype_apply, Fintype.card_units,
+        ZMod.card]
+      rfl
+    · intro u hu
+      have hne : (pk7, (3 : ZMod 7)) ≠ (publicKey params7 (u : ZMod 7), (u : ZMod 7)) :=
+        fun h => hu (Units.ext (congrArg Prod.snd h).symm)
+      simp only [hne, ↓reduceIte]
+  have hall : ∀ pk x : ZMod 7,
+      (pk, x) ∈ (ProbComp.eval (keyGenProb params7)).support → pk ≠ 0 ∧ x ≠ 0 := by
+    intro pk x h
+    obtain ⟨hx, rfl⟩ := (mem_support_keyGenProb_iff params7 pk x).mp h
+    exact ⟨smul_ne_zero hx (by decide), hx⟩
+  have hnoSk0 : ∀ pk : ZMod 7,
+      (pk, (0 : ZMod 7)) ∉ (ProbComp.eval (keyGenProb params7)).support :=
+    fun pk h => (hall pk 0 h).2 rfl
+  have hnoPk0 : ∀ x : ZMod 7,
+      ((0 : ZMod 7), x) ∉ (ProbComp.eval (keyGenProb params7)).support :=
+    fun x h => (hall 0 x h).1 rfl
+  refine ⟨hmem, hmass, hall, hnoSk0, hnoPk0, (PMF.apply_eq_zero_iff _ _).mpr (hnoSk0 0)⟩
+
+/-- Zero-key rejection and non-droppability boundaries: (1) `Verify` and `RandomizedVerify` reject
+`pk = 0` unconditionally (even for `⟨e⁻¹ • msgCommit m, e⟩`, `mZero7`, `zeroParams7`, or a
+nonzero `disclosedCommit` satisfying `PresentationRelation` with `r₁ = r₃ = 1`); (2) `sign` rejects
+`x = 0` for every nonce `e`, while `verify_of_sign_eq_some` holds when `g₂ ≠ 0`; and (3) dropping
+`g₂ ≠ 0` or `x ≠ 0` makes `verify_signVal` (and `scheme_correct` at `g₂ = 0`) false. -/
+theorem zero_key_rejection_and_premise_boundaries :
+    let pG2Zero : Params (ZMod 7) (ZMod 7) (ZMod 7) 7 2 := ⟨1, ![2, 5], 0, zmodMulPair 7⟩
+    let c0 := disclosedCommit params7 {0} m7
+    let rsigForge : RandomizedSig (ZMod 7) := ⟨c0, 0, c0⟩
+    (∀ sig : Sig (ZMod 7) 7, ¬ Verify params7 0 m7 sig) ∧
+      ¬ Verify params7 0 mZero7 ⟨0, 2⟩ ∧
+      ¬ Verify zeroParams7 0 m7 ⟨0, 2⟩ ∧
+      rsigForge.Abar ≠ 0 ∧
+      rsigForge.DComm ≠ 0 ∧
+      PresentationRelation params7 ({0} : Finset (Fin 2)) m7 rsigForge 1 1 1 (fun _ => 0) ∧
+      (∀ rsig : RandomizedSig (ZMod 7), ¬ RandomizedVerify params7 0 rsig) ∧
+      (∀ e : ZMod 7, sign params7 0 m7 e = none) ∧
+      Verify params7 pk7 m7 sig7 ∧
+      ¬ Verify pG2Zero (publicKey pG2Zero 3) m7 (signVal pG2Zero 3 m7 2) ∧
+      ¬ Verify params7 (publicKey params7 0) m7 (signVal params7 0 m7 2) ∧
+      ¬ (scheme pG2Zero).Correct := by
+  intro pG2Zero c0 rsigForge
+  have hnotCorr : ¬ (scheme pG2Zero).Correct := by
+    intro hcorr
+    have hk : ((0 : ZMod 7), (1 : ZMod 7)) ∈ (ProbComp.eval (scheme pG2Zero).keyGen).support :=
+      (mem_support_keyGenProb_iff pG2Zero 0 1).mpr ⟨by decide, by decide⟩
+    have hs : signVal pG2Zero 1 m7 0 ∈ (ProbComp.eval ((scheme pG2Zero).sign 1 m7)).support :=
+      (mem_support_signProb_iff pG2Zero 1 m7 _).mpr ⟨by decide, rfl⟩
+    have hv := hcorr (0, 1) hk m7 _ hs
+    exact absurd (of_decide_eq_true hv).1 (by decide)
+  have hsignSome : Verify params7 pk7 m7 sig7 :=
+    verify_of_sign_eq_some params7 (by decide) 3 m7 2 sig7 (by decide +kernel)
+  refine ⟨fun _ h => h.1 rfl, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, fun _ h => h.1 rfl, by decide +kernel, hsignSome,
+    by decide +kernel, by decide +kernel, hnotCorr⟩
+
+/-- Negative and zero-scalar boundaries for the three-element `PresentationRelation`:
+(1) tampering with `r₁`, `e`, `r₃`, or `mHid` breaks `PresentationRelation`;
+(2) `r₃ = 0` is unconditionally rejected on `m = 0` (`msgCommit = 1 ≠ 0`), closing the two-element
+signatureless forgery;
+(3) `r₁ = 0` on `⟨1, 3, 1⟩` passes iff `e = 4` (`x + e = 0`, secret-key recovery via
+`add_eq_zero_of_presentationRelation_r₁_zero`);
+(4) `r₃ = 0` on `mZero7` passes only at the `msgCommit = 0` boundary
+(`msgCommit_eq_zero_of_presentationRelation_r₃_zero`); and
+(5) `verify_recoverSig_or_break_of_randomized` deterministically recovers the explicit valid
+nonzero signature `⟨((3 : ZMod 7)⁻¹ * 5⁻¹) • rsigHonest.Abar, sig7.e⟩` (equal to `sig7`) on an
+honest presentation without nonzero scalar side conditions. -/
+theorem presentation_relation_negative_and_zero_scalar_boundaries :
+    let rsigHonest := randomizeSig params7 m7 sig7 5 3
+    let rsigKey : RandomizedSig (ZMod 7) := ⟨params7.g₁, (3 : ZMod 7) • params7.g₁, params7.g₁⟩
+    let m0 : Fin 2 → ZMod 7 := fun _ => 0
+    let sigRecHonest : Sig (ZMod 7) 7 :=
+      ⟨((3 : ZMod 7)⁻¹ * (5 : ZMod 7)⁻¹) • rsigHonest.Abar, sig7.e⟩
+    ¬ PresentationRelation params7 ({0} : Finset (Fin 2)) m7 rsigHonest 6 sig7.e (3 : ZMod 7)⁻¹ m7 ∧
+      ¬ PresentationRelation params7 ({0} : Finset (Fin 2)) m7 rsigHonest 5 (sig7.e + 1)
+        (3 : ZMod 7)⁻¹ m7 ∧
+      ¬ PresentationRelation params7 ({0} : Finset (Fin 2)) m7 rsigHonest 5 sig7.e 0 m7 ∧
+      ¬ PresentationRelation params7 ({0} : Finset (Fin 2)) m7 rsigHonest 5 sig7.e (3 : ZMod 7)⁻¹
+        ![2, 6] ∧
+      (∀ (rsig : RandomizedSig (ZMod 7)) (r₁ e : ZMod 7) (mHid : Fin 2 → ZMod 7),
+        ¬ PresentationRelation params7 Finset.univ m0 rsig r₁ e 0 mHid) ∧
+      RandomizedVerify params7 pk7 rsigKey ∧
+      PresentationRelation params7 Finset.univ m0 rsigKey 0 4 1 m0 ∧
+      (∀ e : ZMod 7, PresentationRelation params7 Finset.univ m0 rsigKey 0 e 1 m0 →
+        (3 : ZMod 7) + e = 0) ∧
+      PresentationRelation params7 Finset.univ mZero7 rsigKey 4 1 0 m0 ∧
+      msgCommit params7 mZero7 = 0 ∧
+      ¬ Verify params7 pk7 m0 ⟨0, 0⟩ ∧
+      sigRecHonest.A ≠ 0 ∧
+      Verify params7 pk7
+        (fun i => if i ∈ ({0} : Finset (Fin 2)) then m7 i else m7 i) sigRecHonest ∧
+      sigRecHonest = sig7 := by
+  intro rsigHonest rsigKey m0 sigRecHonest
+  have hnd : ∀ a : ZMod 7, params7.pair a params7.g₂ = 0 → a = 0 := by decide
+  have hnoR3Zero : ∀ (rsig : RandomizedSig (ZMod 7)) (r₁ e : ZMod 7) (mHid : Fin 2 → ZMod 7),
+      ¬ PresentationRelation params7 Finset.univ m0 rsig r₁ e 0 mHid := by
+    intro rsig r₁ e mHid hrel
+    have h0 := msgCommit_eq_zero_of_presentationRelation_r₃_zero params7 Finset.univ m0 rsig hrel
+    have hm : (fun i : Fin 2 => if i ∈ (Finset.univ : Finset (Fin 2)) then m0 i else mHid i) = m0 :=
+      funext fun i => by simp only [Finset.mem_univ, ↓reduceIte]
+    rw [hm] at h0
+    exact absurd h0 (by decide)
+  have hr1Zero : ∀ e : ZMod 7, PresentationRelation params7 Finset.univ m0 rsigKey 0 e 1 m0 →
+      (3 : ZMod 7) + e = 0 := fun e hrel =>
+    add_eq_zero_of_presentationRelation_r₁_zero params7 hnd 3 Finset.univ m0 rsigKey
+      (by decide +kernel) hrel
+  have htrich := verify_recoverSig_or_break_of_randomized params7 hnd 3 ({0} : Finset (Fin 2)) m7
+    rsigHonest (by decide +kernel) (by decide +kernel : PresentationRelation params7
+      ({0} : Finset (Fin 2)) m7 rsigHonest 5 sig7.e (3 : ZMod 7)⁻¹ m7)
+  have hrec : sigRecHonest.A ≠ 0 ∧
+      Verify params7 pk7
+        (fun i => if i ∈ ({0} : Finset (Fin 2)) then m7 i else m7 i) sigRecHonest := by
+    rcases htrich with ⟨hA, hv, _⟩ | hxe | hB0
+    · exact ⟨hA, hv⟩
+    · exact absurd hxe (by decide)
+    · exact absurd hB0 (by decide +kernel)
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    hnoR3Zero, by decide +kernel, by decide +kernel, hr1Zero,
+    by decide +kernel, by decide +kernel, by decide +kernel, hrec.1, hrec.2, by decide +kernel⟩
 
 end CslibFrontierTests.Crypto.BBSSig
 

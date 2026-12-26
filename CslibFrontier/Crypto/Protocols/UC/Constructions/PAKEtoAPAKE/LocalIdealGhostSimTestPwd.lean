@@ -200,7 +200,7 @@ private theorem buildMidState_eq_of_extras_sid (C : Finset (Fin 2)) (g : GhostSt
           cases hc : g.e.simClients s' with
           | none => rfl | some cl => simp only [Option.map_some, hcb cl hc, Option.map_none]
       · simp only [he_ne s' h]
-    refine MidState.ext rfl rfl rfl rfl (funext hsv_eq) (funext hcl_eq) rfl ?_
+    refine MidState.ext rfl rfl rfl rfl rfl (funext hsv_eq) (funext hcl_eq) rfl ?_
     dsimp only [buildMidState]
     refine congrArg₂ (· || ·) (congrArg (_ || ·) (List.any_congr rfl fun ⟨s', _⟩ => by
       dsimp only
@@ -361,7 +361,8 @@ private theorem buildMidState_ext_cons_blindGuess (C : Finset (Fin 2)) (g g' : G
     (htS : ∀ s, (clients' s).bind MidClientRec.pakeBundle =
       ((buildMidState C g roFn extras).clients s).bind MidClientRec.pakeBundle)
     (htC : ∀ s, (servers' s).bind MidServerRec.pakeBundle =
-      ((buildMidState C g roFn extras).servers s).bind MidServerRec.pakeBundle) :
+      ((buildMidState C g roFn extras).servers s).bind MidServerRec.pakeBundle)
+    (hpr : g'.e.pendingRegs = g.e.pendingRegs := by rfl) :
     buildMidState C g' roFn extras =
       { buildMidState C g roFn extras with
         servers := servers'
@@ -378,7 +379,7 @@ private theorem buildMidState_ext_cons_blindGuess (C : Finset (Fin 2)) (g g' : G
   have hbad := buildMidState_bad_cons_blindGuess C g g' hinv hinv' roFn extras extras
     cond hq rwGuess v hsb hroC hfx hhk hbS hbC hbg hrl0
     (fun s _ _ => by rw [hcl s, htS s]) (fun s _ _ => by rw [hsvr s, htC s])
-  exact MidState.ext hfiles hroC hhon hhk (funext hsvr) (funext hcl) hpo hbad
+  exact MidState.ext hfiles hpr hroC hhon hhk (funext hsvr) (funext hcl) hpo hbad
 
 private theorem buildMidState_testPwdServer_eq (outLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (g : GhostState) (hinv : GhostInv C g)

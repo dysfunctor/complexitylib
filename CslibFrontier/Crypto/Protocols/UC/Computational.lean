@@ -39,8 +39,9 @@ corruption set, which lets a second replacement use the simulator chosen by the 
 
 * `Cslib.Crypto.Protocols.UC.Computational.BoundedEmulation.exists_efficient_exec`:
   one simulator with strict-PPT real and ideal execution laws; consumption is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
-* `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn.trans` and `.mono`:
-  transitivity and profile monotonicity of `EmulatesOn`.
+* `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn.trans`, `.mono`, and
+  `Cslib.Crypto.Protocols.UC.Computational.emulatesOn_congr_exec`:
+  transitivity, profile monotonicity, and exact-execution congruence of `EmulatesOn`.
 * `Cslib.Crypto.Protocols.UC.Computational.Witness.of_dummy`: lift a designated dummy-adversary
   witness to any control port via black-box `compSim` composition; eligibility of `compSim D A`
   and the two tester transports are caller-supplied premises.
@@ -242,6 +243,29 @@ theorem EmulatesOn.mono
   intro A ha
   obtain ⟨S, w⟩ := h A (hpE A ha)
   exact ⟨S, w.mono (htE S) (hpT A ha) (htT A S ha w.eligible)⟩
+
+/-- `EmulatesOn` is invariant under replacing either endpoint protocol by one with identical
+evaluated `exec` output laws across all adversaries, corruption sets, environments, security
+parameters, and auxiliary inputs. -/
+theorem emulatesOn_congr_exec {X' : Protocol n I O N₁ R₁} {F' : Protocol n I O N₂ R₂}
+    (hX : ∀ (A : ExecAdversary n I O N₁ R₁ Q R) C (Z : Environment n I O Q R) κ z,
+      (exec X A C Z κ z).eval = (exec X' A C Z κ z).eval)
+    (hF : ∀ (S : ExecAdversary n I O N₂ R₂ Q R) C (Z : Environment n I O Q R) κ z,
+      (exec F S C Z κ z).eval = (exec F' S C Z κ z).eval) :
+    EmulatesOn party control p t X F ↔ EmulatesOn party control p t X' F' := by
+  have hX' : ∀ (A : ExecAdversary n I O N₁ R₁ Q R) C (Z : Environment n I O Q R),
+      sampled (exec X A C Z) = sampled (exec X' A C Z) := fun A C Z =>
+    funext fun _ => funext fun κ => congrArg (PMF.bind _) (funext (hX A C Z κ))
+  have hF' : ∀ (S : ExecAdversary n I O N₂ R₂ Q R) C (Z : Environment n I O Q R),
+      sampled (exec F S C Z) = sampled (exec F' S C Z) := fun S C Z =>
+    funext fun _ => funext fun κ => congrArg (PMF.bind _) (funext (hF S C Z κ))
+  constructor <;> intro h A hA <;> obtain ⟨S, w⟩ := h A hA
+  · exact ⟨S, w.eligible, w.carry, fun C Z hz => by
+      rw [Close, ← hX', ← hF']
+      exact w.close C Z hz⟩
+  · exact ⟨S, w.eligible, w.carry, fun C Z hz => by
+      rw [Close, hX', hF']
+      exact w.close C Z hz⟩
 
 /-- Lift a designated dummy-adversary witness to any control port and profile pair `(p, t)` via
 black-box simulator composition `compSim D A`. The three premises (`hsim`, `habsorb`, `hcarry`)

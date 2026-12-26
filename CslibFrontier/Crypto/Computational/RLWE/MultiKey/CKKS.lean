@@ -384,7 +384,7 @@ theorem mkCKKSDecrypt_mulRescale {n m q q' ℓ b B_s B_r B_b B_d B_f B_sm : ℕ}
 /-- Coefficientwise bound on the encoding residual `v - encode hm Δ z`: if every canonical-embedding
 slot of `v` is within `E` of `Δ * z` and `2 ^ m / 2 + E ≤ B_v`, then every integer coefficient of
 `v - encode hm Δ z` has magnitude at most `B_v`. -/
-theorem abs_coeffs_sub_encode_le {m B_v : ℕ} (hm : 1 ≤ m) {Δ E : ℝ} (hΔ : 0 < Δ)
+theorem abs_coeffs_sub_encode_le {m B_v : ℕ} (hm : 1 ≤ m) {Δ E : ℝ}
     (v : Negacyclic ℤ (2 ^ m)) (z : Fin (2 ^ m / 2) → ℂ)
     (hv : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v j - (Δ : ℂ) * z j‖ ≤ E)
     (hBv : ((2 ^ m : ℕ) : ℝ) / 2 + E ≤ (B_v : ℝ)) (p : Fin (2 ^ m)) :
@@ -398,7 +398,7 @@ theorem abs_coeffs_sub_encode_le {m B_v : ℕ} (hm : 1 ≤ m) {Δ E : ℝ} (hΔ 
         ring
       rw [hsplit]
       exact (norm_sub_le _ _).trans
-        ((add_le_add (hv j) (norm_embedInt_encode_sub_le hm hΔ z j)).trans (by linarith))
+        ((add_le_add (hv j) (norm_embedInt_encode_sub_le hm Δ z j)).trans (by linarith))
   exact_mod_cast abs_coeffs_int_le_of_embedInt hm (v - encode hm Δ z) htri p
 
 /-- Decomposes the phase of `mkCKKSMulRescale` into the encoded slotwise product
@@ -449,7 +449,7 @@ theorem mkCKKSMulRescale_encode_phase_le {n m q q' ℓ b B_s B_r B_b B_d B_f B_v
       hΔ₁ hΔ₂ hstep a a' s r rks eb ed ef hrk hs hr heb hed hef ct₁ ct₂ v₁ v₂ z₁ z₂
       hph₁ hph₂ hM₁ hM₂ hE₁ hE₂
     refine ⟨v' - encode hm Δ' (fun j => z₁ j * z₂ j), ?_,
-      abs_coeffs_sub_encode_le hm hΔ' v' (fun j => z₁ j * z₂ j) herr' hBv⟩
+      abs_coeffs_sub_encode_le hm v' (fun j => z₁ j * z₂ j) herr' hBv⟩
     rw [hph', one_smul, ← map_add, add_sub_cancel]
 
 /-- Single-honest-party smudging simulation after `mkCKKSMulRescale`: writing the exact scaled

@@ -1733,14 +1733,18 @@ theorem eval_exec_authGMW2_bothHonest (cap : ℕ → ℕ) (κ : ℕ) {C : Finset
     (exec (authGMW2Protocol cap) (dummyAdversary 2 _ _) C Z κ z).eval =
       (exec (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) C Z κ z).eval := by
   rw [exec_dummyAdversary]
+  have hC : ¬ C.Nonempty := fun ⟨i, hi⟩ => by fin_cases i <;> exact ‹_ ∉ C› hi
+  have hinitF : ({ cap := cap κ, canAbort := decide C.Nonempty } : AuthGMWState 2) =
+      { cap := cap κ } := by simp [hC]
   refine Machine.eval_run_eq_of_kernel (corruptRouter C (authGMW2Protocol cap κ C))
     (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) κ C) (Inv (cap κ) C)
     (kernel (cap κ)) (fun q s hs => (step_all cap κ h0 h1 q s hs).1)
     (fun q s hs => (step_all cap κ h0 h1 q s hs).2) ?_ ?_ (Z κ z)
   · change PMF.pure ((fun _ => {}), HComMulState.init (6 * cap κ + 1) C) =
-      (PMF.pure (AGMWSimState.init (cap κ) C, ({ cap := cap κ } : AuthGMWState 2))).bind
+      (PMF.pure (AGMWSimState.init (cap κ) C,
+        ({ cap := cap κ, canAbort := decide C.Nonempty } : AuthGMWState 2))).bind
         (kernel (cap κ))
-    rw [PMF.pure_bind]
+    rw [hinitF, PMF.pure_bind]
     have h0eq : mkReal (cap κ) (AGMWSimState.init (cap κ) C, { cap := cap κ }) =
         fun _ => ((fun _ => {}), HComMulState.init (6 * cap κ + 1) C) := funext fun _ =>
       Prod.ext (funext fun _ =>
@@ -1749,6 +1753,14 @@ theorem eval_exec_authGMW2_bothHonest (cap : ℕ → ℕ) (κ : ℕ) {C : Finset
     dsimp only [kernel]
     rw [h0eq]
     exact (PMF.bind_const _ _).symm
-  · exact fun s hs => (Set.mem_singleton_iff.mp (PMF.support_pure _ ▸ hs)) ▸ Inv.init (cap κ) C
+  · have hinit : (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) κ C).init.eval =
+        PMF.pure (AGMWSimState.init (cap κ) C, { cap := cap κ }) := by
+      change PMF.pure (AGMWSimState.init (cap κ) C,
+        ({ cap := cap κ, canAbort := decide C.Nonempty } : AuthGMWState 2)) = _
+      exact congrArg (fun f => PMF.pure (AGMWSimState.init (cap κ) C, f)) hinitF
+    intro s hs
+    have hs' : s = (AGMWSimState.init (cap κ) C, { cap := cap κ }) :=
+      Set.mem_singleton_iff.mp (PMF.support_pure _ ▸ hinit ▸ hs)
+    exact hs' ▸ Inv.init (cap κ) C
 
 end Cslib.Crypto.Protocols.UC

@@ -148,10 +148,10 @@ theorem isFO_toFormula {n : ℕ} :
   | _, .imp φ ψ => by simpa [toFormula] using ⟨isFO_toFormula φ, isFO_toFormula ψ⟩
   | _, .all φ => by simpa [toFormula] using isFO_toFormula φ
 
-private theorem sumElim_eq_var {ℓ m : ℕ} (xs : Fin m → Fin ℓ) (b : Empty ⊕ Fin m) :
-    Sum.elim (Empty.elim : Empty → Fin ℓ) xs b = xs (var b) := by
-  rcases b with e | i
-  exacts [e.elim, rfl]
+private theorem sumElim_eq_var {ℓ m : ℕ} (xs : Fin m → Fin ℓ) :
+    ∀ b : Empty ⊕ Fin m, Sum.elim (Empty.elim : Empty → Fin ℓ) xs b = xs (var b)
+  | .inl e => e.elim
+  | .inr _ => rfl
 
 /-- The translation preserves satisfaction: the word formula holds at an assignment of positions
 iff the Mathlib formula holds in the word structure. -/
@@ -159,24 +159,22 @@ theorem realize_toFormula (w : List α) {n : ℕ} (V : Fin n → Set (Fin w.leng
     ∀ {m : ℕ} (φ : (wordLanguage α).BoundedFormula Empty m) (xs : Fin m → Fin w.length),
       (toFormula φ : Formula α m n).Realize (fun i : Fin w.length => w[i]) xs V ↔
         (let := wordStructure w; φ.Realize (Empty.elim : Empty → Fin w.length) xs)
-  | _, .falsum, xs => Iff.rfl
+  | _, .falsum, _ => Iff.rfl
   | _, .equal t₁ t₂, xs => by
     let := wordStructure w
     change _ ↔ t₁.realize (Sum.elim Empty.elim xs) = t₂.realize (Sum.elim Empty.elim xs)
-    rw [FO.realize_termVar, FO.realize_termVar, sumElim_eq_var, sumElim_eq_var]
-    simp only [toFormula, Formula.realize_eq]
+    simp only [toFormula, Formula.realize_eq, FO.realize_termVar, sumElim_eq_var]
   | _, .rel R ts, xs => by
     let := wordStructure w
     change _ ↔ RelMap R (fun i => (ts i).realize (Sum.elim Empty.elim xs))
     simp only [FO.realize_termVar, sumElim_eq_var]
     cases R <;> exact Iff.rfl
   | _, .imp φ ψ, xs => by
-    simp only [toFormula, Formula.realize_imp, realize_toFormula w V φ xs,
-      realize_toFormula w V ψ xs]
-    exact Iff.rfl
+    simp only [toFormula, Formula.realize_imp, BoundedFormula.realize_imp,
+      realize_toFormula w V φ xs, realize_toFormula w V ψ xs]
   | _, .all φ, xs => by
-    simp only [toFormula, Formula.realize_all, realize_toFormula w V φ]
-    exact Iff.rfl
+    simp only [toFormula, Formula.realize_all, BoundedFormula.realize_all,
+      realize_toFormula w V φ]
 
 /-- The language of a Mathlib first-order sentence over the word vocabulary: the words whose word
 structure satisfies it. -/
@@ -185,14 +183,13 @@ structure satisfies it. -/
 
 /-- A sentence and its translation define the same language. -/
 theorem toFormula_language (φ : (wordLanguage α).Sentence) :
-    Sentence.language (toFormula φ) = language φ := by
-  refine Set.ext fun w => ?_
-  change (toFormula φ : Sentence α).Realize (fun i : Fin w.length => w[i]) Fin.elim0 Fin.elim0 ↔
-    (let := wordStructure w;
-      BoundedFormula.Realize φ (default : Empty → Fin w.length) default)
-  rw [Subsingleton.elim (default : Empty → Fin w.length) Empty.elim,
-    Subsingleton.elim (default : Fin 0 → Fin w.length) Fin.elim0]
-  exact realize_toFormula w Fin.elim0 φ Fin.elim0
+    Sentence.language (toFormula φ) = language φ :=
+  Set.ext fun w => by
+    simpa only [language, Sentence.language, Set.mem_ofPred_eq, Sentence.Realize,
+      Language.Formula.Realize,
+      Subsingleton.elim (default : Empty → Fin w.length) Empty.elim,
+      Subsingleton.elim (default : Fin 0 → Fin w.length) Fin.elim0] using
+      realize_toFormula w Fin.elim0 φ Fin.elim0
 
 /-- The language of a Mathlib first-order sentence over the word vocabulary is first-order
 definable. -/
@@ -228,35 +225,30 @@ theorem realize_toWordFO (w : List α) :
   | _, falsum, _, xs, V => Iff.rfl
   | _, imp φ ψ, h, xs, V => by
     let := wordStructure w
-    simp only [toWordFO, BoundedFormula.realize_imp, realize_imp,
-      ← realize_toWordFO w φ (isFO_imp.1 h).1 xs V, ← realize_toWordFO w ψ (isFO_imp.1 h).2 xs V]
+    simp [toWordFO, realize_toWordFO w φ (isFO_imp.1 h).1 xs V,
+      realize_toWordFO w ψ (isFO_imp.1 h).2 xs V]
   | _, ex φ, h, xs, V => by
     let := wordStructure w
-    simp only [toWordFO, BoundedFormula.realize_ex, realize_ex]
-    exact exists_congr fun i => realize_toWordFO w φ (isFO_ex.1 h) _ V
+    simpa [toWordFO] using exists_congr fun i => realize_toWordFO w φ (isFO_ex.1 h) _ V
   | _, exSet _, h, _, _ => absurd h (not_isFO_exSet _)
 
 /-- A first-order sentence and its translation define the same language. -/
 theorem language_toWordFO {φ : Sentence α} (hφ : φ.IsFO) :
-    WordFO.language (toWordFO φ) = φ.language := by
-  refine Set.ext fun w => ?_
-  change (let := wordStructure w;
-      BoundedFormula.Realize (toWordFO φ) (default : Empty → Fin w.length) default) ↔
-    φ.Realize (fun i : Fin w.length => w[i]) Fin.elim0 Fin.elim0
-  rw [Subsingleton.elim (default : Empty → Fin w.length) Empty.elim,
-    Subsingleton.elim (default : Fin 0 → Fin w.length) Fin.elim0]
-  exact realize_toWordFO w φ hφ Fin.elim0 Fin.elim0
+    WordFO.language (toWordFO φ) = φ.language :=
+  Set.ext fun w => by
+    simpa only [WordFO.language, Sentence.language, Set.mem_ofPred_eq, Sentence.Realize,
+      Language.Formula.Realize,
+      Subsingleton.elim (default : Empty → Fin w.length) Empty.elim,
+      Subsingleton.elim (default : Fin 0 → Fin w.length) Fin.elim0] using
+      realize_toWordFO w φ hφ Fin.elim0 Fin.elim0
 
 end Formula
 
 /-- **First-order definability in Mathlib's model theory.** A language is first-order definable iff
 it is the language of a Mathlib first-order sentence over the word vocabulary. -/
 theorem foDefinable_iff_exists_sentence {L : Language α} :
-    FODefinable L ↔ ∃ φ : (wordLanguage α).Sentence, WordFO.language φ = L := by
-  constructor
-  · rintro ⟨φ, hφ, rfl⟩
-    exact ⟨φ.toWordFO, Formula.language_toWordFO hφ⟩
-  · rintro ⟨φ, rfl⟩
-    exact WordFO.foDefinable_language φ
+    FODefinable L ↔ ∃ φ : (wordLanguage α).Sentence, WordFO.language φ = L :=
+  ⟨fun ⟨φ, hφ, h⟩ => ⟨φ.toWordFO, (Formula.language_toWordFO hφ).trans h⟩,
+   fun ⟨φ, h⟩ => h ▸ WordFO.foDefinable_language φ⟩
 
 end Cslib.Logic.WordMSO

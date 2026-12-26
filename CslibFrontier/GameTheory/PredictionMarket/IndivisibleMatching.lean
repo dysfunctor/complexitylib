@@ -12,23 +12,17 @@ public import CslibFrontier.Computability.Complexity.Classes.PH.Reduction
 public import CslibFrontier.Computability.Complexity.Problems.LinearProgramming
 public import CslibFrontier.Computability.Complexity.Problems.SubsetSum
 public import CslibFrontier.GameTheory.PredictionMarket.OrderMatching
-import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
-import CslibFrontier.Computability.Complexity.CookLevin.Correctness
 import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
-import CslibFrontier.Computability.Complexity.CookLevin.Reduction
+import CslibFrontier.Computability.Complexity.Problems.LinearProgramming.Khachiyan
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.List.GetD
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -53,14 +47,12 @@ order matching from [PennockSami2007, §26.3.1, pp. 659–661]:
   assignment; hardness reduces an arbitrary `Σ₂ᵖ` language directly via the Cook–Levin CNF tableau
   of the negated verifier and a base-3 unconditional order-book gadget forcing unique acceptance of
   the checker, master, and one literal order per existential certificate bit.
-* **Theorem 26.6(i) reduction and `NP ∩ coNP` membership** ([PennockSami2007, pp. 660–661]):
+* **Theorem 26.6(i) reduction, `NP ∩ coNP` and `P` membership** ([PennockSami2007, pp. 660–661]):
   divisible compound order matching with `O(log n)` base events (`LogBoundedDivisibleOrderMatching`)
   reduces unconditionally in polynomial time to `LPFeasibility`
   (`polyTimeReducible_LogBoundedDivisibleOrderMatching_LPFeasibility`), placing it unconditionally
-  in `NP ∩ coNP` (`LogBoundedDivisibleOrderMatching_mem_NP_inter_coNP`). Because polynomial-time LP
-  solving (`LPFeasibility ∈ P`) is not yet formalized in this library (open under `#7789`), the
-  consequent `P`-membership (`LogBoundedDivisibleOrderMatching_mem_P_of_LPFeasibility_mem_P`) is
-  provided as a named conditional step rather than an unconditional headline.
+  in `NP ∩ coNP` (`LogBoundedDivisibleOrderMatching_mem_NP_inter_coNP`), and with Khachiyan's
+  algorithm (`LPFeasibility.mem_P`) in `P` (`LogBoundedDivisibleOrderMatching_mem_P`).
 
 ## Main definitions
 
@@ -82,8 +74,8 @@ order matching from [PennockSami2007, §26.3.1, pp. 659–661]:
   [PennockSami2007, Example 26.4, p. 660].
 * `polyTimeReducible_LogBoundedDivisibleOrderMatching_LPFeasibility`,
   `LogBoundedDivisibleOrderMatching_mem_NP_inter_coNP`,
-  `LogBoundedDivisibleOrderMatching_mem_P_of_LPFeasibility_mem_P`: polynomial-time LP reduction,
-  unconditional `NP ∩ coNP` membership, and conditional `P` step for
+  `LogBoundedDivisibleOrderMatching_mem_P`: polynomial-time LP reduction, `NP ∩ coNP` membership
+  and `P` membership for
   [PennockSami2007, Theorem 26.6(i), pp. 660–661].
 * `LogBoundedIndivisibleOrderMatching_mem_NP`,
   `polyTimeReducible_SubsetSum_LogBoundedIndivisibleOrderMatching`,
@@ -680,14 +672,11 @@ theorem LogBoundedDivisibleOrderMatching_mem_NP_inter_coNP (C c : ℕ) :
     (polyTimeReducible_LogBoundedDivisibleOrderMatching_LPFeasibility C c).mem_coNP
       LPFeasibility.mem_coNP⟩
 
-/-- Conditional `P`-membership step (not an unconditional proof of [PennockSami2007, Theorem
-26.6(i), pp. 660–661], which remains open under `#7789` until `LPFeasibility ∈ P` is formalized):
-assuming `LPFeasibility ∈ P LPFeasibility.encSystem`, divisible matching with `O(log n)` base events
-belongs to `P encOrderList`. -/
-theorem LogBoundedDivisibleOrderMatching_mem_P_of_LPFeasibility_mem_P {C c : ℕ}
-    (hLP : LPFeasibility ∈ P LPFeasibility.encSystem) :
+/-- **[PennockSami2007, Theorem 26.6(i), pp. 660–661]**: divisible matching with `O(log n)` base
+events is in `P`, by the reduction to `LPFeasibility` and Khachiyan's algorithm. -/
+theorem LogBoundedDivisibleOrderMatching_mem_P (C c : ℕ) :
     LogBoundedDivisibleOrderMatching C c ∈ P encOrderList :=
-  (polyTimeReducible_LogBoundedDivisibleOrderMatching_LPFeasibility C c).mem_P hLP
+  (polyTimeReducible_LogBoundedDivisibleOrderMatching_LPFeasibility C c).mem_P LPFeasibility.mem_P
 
 /-! ### Theorem 26.7(i): `O(log n)`-event indivisible matching is `NP`-complete -/
 

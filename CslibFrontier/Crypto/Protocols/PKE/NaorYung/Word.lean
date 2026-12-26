@@ -29,9 +29,11 @@ asymptotic non-adaptive chosen-ciphertext security `Cslib.Crypto.Encryption.INDC
 
 Keys, ciphertexts, statements and witnesses are framed bit-string tuples whose prefix fields use
 `Cslib.Encoding.delimit` and whose final field sits unframed at the tail (matching
-`enc_structure` on the structured records in `NaorYung`). `wordRel` enforces the message length
-`P.msgLen n` and coin length `P.coinLen n` of `WordPKE`, so fixed-length `WordPKE` families
-satisfy the correctness hypothesis.
+`enc_structure` on the structured records in `NaorYung`). `wordEncrypt` and `wordValid` check
+canonical public-key framing (`pure []` and `false` on malformed keys), and `wordDecryptWith`
+checks canonical secret-key and ciphertext framing (`none` on malformed words). `wordRel` enforces
+the message length `P.msgLen n` and coin length `P.coinLen n` of `WordPKE`, so fixed-length
+`WordPKE` families satisfy the correctness hypothesis.
 
 The NIZK must only be zero knowledge and sound, not simulation sound [Sahai1999] (MIT author PDF
 §1, Footnote 3, PDF p. 3). `malleable_not_indcca2On` formalizes that boundary: prepending a dummy
@@ -223,6 +225,17 @@ private theorem encWordStatement_def (st : Statement (List Bool) (List Bool)) :
   have := ComputableInPolyTime.dropDelimited
   realize_ppt [decCiphertext]
 
+private def isCanonicalCiphertext (w : List Bool) : Bool :=
+  let r₁ := dropDelimited w
+  delimit (undelimit w) ++ (delimit (undelimit r₁) ++ dropDelimited r₁) == w
+
+@[local fun_prop] private theorem computableInPolyTime_isCanonicalCiphertext :
+    ComputableInPolyTime isCanonicalCiphertext encBits encBool := by
+  have := ComputableInPolyTime.delimit
+  have := ComputableInPolyTime.undelimit
+  have := ComputableInPolyTime.dropDelimited
+  realize_ppt [isCanonicalCiphertext]
+
 @[local fun_prop] private theorem computableInPolyTime_decZKState :
     ComputableInPolyTime decZKState encBits encWordZKState := by
   have := ComputableInPolyTime.undelimit
@@ -267,23 +280,28 @@ frames `pk₀`, `pk₁`, `crs` and the secret key frames `sk₀`, `pk₀`, `pk�
   return (delimit k₀.1 ++ (delimit k₁.1 ++ crs),
     delimit k₀.2 ++ (delimit k₀.1 ++ (delimit k₁.1 ++ crs)))
 
-/-- Word-level encryption: encrypt under both public keys with uniform coins of length `P.coinLen n`
-and prove plaintext equality; the ciphertext frames `c₀`, `c₁`, `π`. -/
-@[expose] noncomputable def wordEncrypt (n : ℕ) (pk m : List Bool) : ProbComp (List Bool) := do
+/-- Word-level encryption: return `[]` on a non-canonically framed public key, and otherwise encrypt
+under both public keys with uniform coins of length `P.coinLen n` and prove plaintext equality,
+framing `c₀`, `c₁`, `π`. -/
+@[expose] noncomputable def wordEncrypt (n : ℕ) (pk m : List Bool) : ProbComp (List Bool) :=
   let rpk₁ := dropDelimited pk
   let pk₀ := undelimit pk
   let pk₁ := undelimit rpk₁
   let crs := dropDelimited rpk₁
-  let r₀ ← BitString.sampleList (P.coinLen n)
-  let r₁ ← BitString.sampleList (P.coinLen n)
-  let c₀ := P.encDet n pk₀ m r₀
-  let c₁ := P.encDet n pk₁ m r₁
-  let π ← (N n).prove crs (delimit pk₀ ++ (delimit pk₁ ++ (delimit c₀ ++ c₁)))
-    (delimit m ++ (delimit r₀ ++ r₁))
-  return delimit c₀ ++ (delimit c₁ ++ π)
+  if delimit pk₀ ++ (delimit pk₁ ++ crs) == pk then do
+    let r₀ ← BitString.sampleList (P.coinLen n)
+    let r₁ ← BitString.sampleList (P.coinLen n)
+    let c₀ := P.encDet n pk₀ m r₀
+    let c₁ := P.encDet n pk₁ m r₁
+    let π ← (N n).prove crs (delimit pk₀ ++ (delimit pk₁ ++ (delimit c₀ ++ c₁)))
+      (delimit m ++ (delimit r₀ ++ r₁))
+    return delimit c₀ ++ (delimit c₁ ++ π)
+  else
+    pure []
 
-/-- Word-level decryption with the key stored in `sk`: check the proof, then decrypt the first
-ciphertext (or the second if `useSecond`). -/
+/-- Word-level decryption with the key stored in `sk`: reject non-canonical secret-key or
+ciphertext framing with `none`, check the proof, then decrypt the first ciphertext (or the second
+if `useSecond`). -/
 @[expose] def wordDecryptWith (useSecond : Bool) (n : ℕ) (sk ct : List Bool) : Option (List Bool) :=
   let rsk₁ := dropDelimited sk
   let rsk₂ := dropDelimited rsk₁
@@ -295,7 +313,9 @@ ciphertext (or the second if `useSecond`). -/
   let c₀ := undelimit ct
   let c₁ := undelimit rct₁
   let π := dropDelimited rct₁
-  if (N n).verify crs (delimit pk₀ ++ (delimit pk₁ ++ (delimit c₀ ++ c₁))) π then
+  if delimit sk' ++ (delimit pk₀ ++ (delimit pk₁ ++ crs)) == sk &&
+      delimit c₀ ++ (delimit c₁ ++ π) == ct &&
+      (N n).verify crs (delimit pk₀ ++ (delimit pk₁ ++ (delimit c₀ ++ c₁))) π then
     P.dec n sk' (if useSecond then c₁ else c₀)
   else none
 
@@ -303,12 +323,16 @@ ciphertext (or the second if `useSecond`). -/
 abbrev wordDecrypt : ℕ → List Bool → List Bool → Option (List Bool) :=
   wordDecryptWith P N false
 
-/-- A challenge pair is admissible for the word-level public key when it is admissible for both
-component public keys. -/
+/-- A challenge pair is admissible for the word-level public key when `pk` is canonically framed and
+the pair is admissible for both component public keys. -/
 @[expose] def wordValid (valid : ℕ → List Bool → List Bool → List Bool → Bool) (n : ℕ)
     (pk m₀ m₁ : List Bool) : Bool :=
   let rpk₁ := dropDelimited pk
-  valid n (undelimit pk) m₀ m₁ && valid n (undelimit rpk₁) m₀ m₁
+  let pk₀ := undelimit pk
+  let pk₁ := undelimit rpk₁
+  let crs := dropDelimited rpk₁
+  delimit pk₀ ++ (delimit pk₁ ++ crs) == pk &&
+    valid n pk₀ m₀ m₁ && valid n pk₁ m₀ m₁
 
 /-- **Correctness of the word-level Naor–Yung scheme** at every parameter on messages of length
 `P.msgLen n`, from perfect correctness of `P` on generated keys, messages of length `P.msgLen n`,
@@ -323,7 +347,8 @@ theorem word_correct
   intro keys hkeys m hm ct hct
   simp only [wordKeyGen, wordEncrypt] at hkeys hct
   supp_cases hkeys with ⟨k₀, hk₀, k₁, -, crs, hcrs, rfl⟩
-  simp only [undelimit_delimit_append, dropDelimited_delimit_append] at hct
+  simp only [undelimit_delimit_append, dropDelimited_delimit_append, beq_self_eq_true,
+    ↓reduceIte] at hct
   supp_cases hct with ⟨r₀, hr₀, r₁, hr₁, π, hπ, rfl⟩
   have hr₀len := length_of_mem_support_coinSample P n hr₀
   have hr₁len := length_of_mem_support_coinSample P n hr₁
@@ -332,7 +357,8 @@ theorem word_correct
         P.encDet n k₁.1 m r₁))) := by
     simp [wordRel, undelimit_delimit_append, dropDelimited_delimit_append, hm, hr₀len, hr₁len]
   simp only [wordDecrypt, wordDecryptWith, undelimit_delimit_append,
-    dropDelimited_delimit_append, hN n crs hcrs _ _ hrel π hπ, ↓reduceIte, Bool.false_eq_true]
+    dropDelimited_delimit_append, beq_self_eq_true, Bool.true_and,
+    hN n crs hcrs _ _ hrel π hπ, ↓reduceIte, Bool.false_eq_true]
   exact hP n k₀ hk₀ m hm r₀ hr₀len
 
 /-! ### Efficiency of the word-level algorithms -/
@@ -418,16 +444,21 @@ private def wordGuess (A : Encryption.WordCCA2Adversary) (n : ℕ) (st ct : List
       (Encryption.cca2Phase2Oracle encBits (fun _ _ _ => none) n [] ct))
     (A.guess n st ct)).run ()
 
-/-- A word adversary as a concrete adversary at parameter `n`: decryption queries are unpacked and
-replies encoded with `encSilentOption`. -/
+/-- A word adversary as a concrete adversary at parameter `n`: canonically framed decryption queries
+are unpacked and replies encoded with `encSilentOption`; malformed queries are rejected locally with
+`[]`. -/
 private def concreteAdversary (A : Encryption.WordCCA2Adversary) (n : ℕ) :
     Adversary (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
   choose pk := (fun c : Encryption.ChoiceOut (List Bool) => (c.toMessagePair, c.state)) <$>
     ProbOracleComp.simulate
-      (fun q => encSilentOption encBits <$>
-        ProbOracleComp.query
-          (spec := fun _ : Ciphertext (List Bool) (List Bool) => Option (List Bool))
-          (decCiphertext q.2))
+      (fun q =>
+        if isCanonicalCiphertext q.2 then
+          encSilentOption encBits <$>
+            ProbOracleComp.query
+              (spec := fun _ : Ciphertext (List Bool) (List Bool) => Option (List Bool))
+              (decCiphertext q.2)
+        else
+          pure [])
       (A.choose n (encWordPublicKey pk))
   guess st ct := wordGuess A n st (encWordCiphertext ct)
 
@@ -444,13 +475,20 @@ private theorem run_concreteAdversary_choose (A : Encryption.WordCCA2Adversary) 
         pure (decryptWith (pkeAt P n) (nizkAt N n) useSecond sk c)) =
       (fun c : Encryption.ChoiceOut (List Bool) => (c.toMessagePair, c.state)) <$>
         wordRun P N useSecond A n (encWordPublicKey pk) (encWordSecretKey sk) := by
-  simp only [concreteAdversary, wordRun, ProbOracleComp.run_map, ProbOracleComp.run_simulate,
-    ProbOracleComp.run_query, map_pure]
+  simp only [concreteAdversary, wordRun, ProbOracleComp.run_map, ProbOracleComp.run_simulate]
   congr 2
   funext q
-  simp only [decryptWith, wordDecryptWith, decCiphertext, encWordSecretKey_def,
-    encWordStatement_def, undelimit_delimit_append, dropDelimited_delimit_append, pkeAt, nizkAt]
-  rfl
+  by_cases hct : isCanonicalCiphertext q.2 = true
+  · simp only [hct, ↓reduceIte, ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure]
+    dsimp only [isCanonicalCiphertext] at hct
+    simp only [decryptWith, wordDecryptWith, decCiphertext, encWordSecretKey_def,
+      encWordStatement_def, undelimit_delimit_append, dropDelimited_delimit_append,
+      beq_self_eq_true, hct, Bool.true_and, pkeAt, nizkAt]
+    rfl
+  · simp only [Bool.not_eq_true] at hct
+    simp only [hct, Bool.false_eq_true, ↓reduceIte]
+    dsimp only [isCanonicalCiphertext] at hct
+    simp [wordDecryptWith, undelimit_delimit_append, dropDelimited_delimit_append, hct]
 
 private theorem wordRun_eq_phase1 (useSecond : Bool) (A : Encryption.WordCCA2Adversary) (n : ℕ)
     (pk sk : List Bool) :
@@ -491,7 +529,8 @@ private theorem eval_cca2GameOn_eq (valid : ℕ → List Bool → List Bool → 
   peel_binds k₀ k₁ crs out
   simp only [validBoth, concreteAdversary, bind_pure_comp,
     phase2_eq_wordGuess P N A hA0,
-    encWordPublicKey_def, undelimit_delimit_append, dropDelimited_delimit_append]
+    encWordPublicKey_def, undelimit_delimit_append, dropDelimited_delimit_append,
+    beq_self_eq_true, ↓reduceIte]
   cases b <;>
     by_cases hv : (valid n k₀.1 out.msg₀ out.msg₁ && valid n k₁.1 out.msg₀ out.msg₁) = true <;>
     simp [hv, wordValid, undelimit_delimit_append, dropDelimited_delimit_append,
@@ -566,7 +605,8 @@ private def wordBad (n : ℕ) (k₀ k₁ : List Bool × List Bool) (crs : List B
   (N n).verify crs (encWordStatement ⟨k₀.1, k₁.1, ct.ct₀, ct.ct₁⟩) ct.proof &&
     decide (P.dec n k₀.2 ct.ct₀ ≠ P.dec n k₁.2 ct.ct₁)
 
-/-- The decryption oracle with `sk₀` that records the first bad query, unpacked. -/
+/-- The decryption oracle with `sk₀` that records the first canonically framed bad query,
+unpacked. -/
 private def wordRecordingOracle (n : ℕ) (k₀ k₁ : List Bool × List Bool) (crs : List Bool)
     (q : Unit × List Bool) :
     StateT (Option (Ciphertext (List Bool) (List Bool))) ProbComp (List Bool) := fun s =>
@@ -575,7 +615,8 @@ private def wordRecordingOracle (n : ℕ) (k₀ k₁ : List Bool × List Bool) (
       (wordDecryptWith P N false n (encWordSecretKey ⟨k₀.2, k₀.1, k₁.1, crs⟩) q.2),
     match s with
     | some c => some c
-    | none => if wordBad P N n k₀ k₁ crs ct then some ct else none)
+    | none =>
+      if isCanonicalCiphertext q.2 && wordBad P N n k₀ k₁ crs ct then some ct else none)
 
 /-- The word-level soundness prover: wraps `soundnessAdversary` at parameter `n` with a word
 encoding for the output statement. -/
@@ -601,16 +642,25 @@ private theorem run_recordingOracle_concreteAdversary (A : Encryption.WordCCA2Ad
           (A.choose n (encWordPublicKey ⟨k₀.1, k₁.1, crs⟩))).run none := by
   simp only [concreteAdversary, OracleComp.interpret_map, ProbOracleComp.interpret_simulate,
     StateT.run_map]
-  congr 3
+  congr 4
   funext q
-  rcases q with m | q
-  · rfl
-  · funext s
+  cases hct : isCanonicalCiphertext q.2 with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_pure]
+    dsimp only [isCanonicalCiphertext] at hct
+    funext s
+    change pure ([], s) = wordRecordingOracle P N n k₀ k₁ crs q s
+    cases s <;> simp [wordRecordingOracle, isCanonicalCiphertext, wordDecryptWith,
+      undelimit_delimit_append, dropDelimited_delimit_append, hct]
+  | true =>
+    simp only [↓reduceIte]
+    dsimp only [isCanonicalCiphertext] at hct
+    funext s
     change (encSilentOption encBits <$> recordingOracle (pkeAt P n) (nizkAt N n) k₀ k₁ crs
       (decCiphertext q.2)) s = wordRecordingOracle P N n k₀ k₁ crs q s
-    simp only [wordRecordingOracle, wordDecryptWith, wordBad, decCiphertext,
+    simp only [wordRecordingOracle, isCanonicalCiphertext, wordDecryptWith, wordBad, decCiphertext,
       encWordSecretKey_def, encWordStatement_def, undelimit_delimit_append,
-      dropDelimited_delimit_append, pkeAt, nizkAt]
+      dropDelimited_delimit_append, beq_self_eq_true, hct, Bool.true_and, pkeAt, nizkAt]
     cases s <;> rfl
 
 private theorem exists_wordRel_enc_iff (n : ℕ) (st : Statement (List Bool) (List Bool)) :
@@ -933,7 +983,11 @@ theorem malleable_not_indcca2On (hP : P.IsEfficient)
   let msg₁ : ℕ → List Bool → List Bool := fun n _ => List.replicate (P.msgLen n) true
   have hadm : ∀ n, ∀ keys ∈ (ProbComp.eval (wordKeyGen P (padBitNIZK N) n)).support,
       wordValid P.IsMessagePair n keys.1 (msg₀ n keys.1) (msg₁ n keys.1) = true := by
-    intro n keys _; simp [wordValid, WordPKE.IsMessagePair, msg₀, msg₁]
+    intro n keys hkeys
+    simp only [wordKeyGen] at hkeys
+    supp_cases hkeys with ⟨k₀, -, k₁, -, crs, -, rfl⟩
+    simp [wordValid, WordPKE.IsMessagePair, msg₀, msg₁,
+      undelimit_delimit_append, dropDelimited_delimit_append]
   refine ⟨word_indcca1On (N := padBitNIZK N) hP hcorr (padBitNIZK_isPPT hN) hCPA
     (padBitNIZK_isZK hZK) (padBitNIZK_isSound hSnd),
     Encryption.not_indcca2On_of_maulAdversary (msg₀ := msg₀) (msg₁ := msg₁)
@@ -944,7 +998,8 @@ theorem malleable_not_indcca2On (hP : P.IsEfficient)
   intro n bit keys hkeys ct hct
   simp only [wordKeyGen, wordEncrypt, padBitNIZK] at hkeys hct
   supp_cases hkeys with ⟨k₀, hk₀, k₁, hk₁, crs, hcrs, rfl⟩
-  simp only [undelimit_delimit_append, dropDelimited_delimit_append] at hct
+  simp only [undelimit_delimit_append, dropDelimited_delimit_append, beq_self_eq_true,
+    ↓reduceIte] at hct
   supp_cases hct with ⟨r₀, hr₀, r₁, hr₁, _, ⟨π, hπ, rfl⟩, rfl⟩
   have hr₀len := length_of_mem_support_coinSample P n hr₀
   have hr₁len := length_of_mem_support_coinSample P n hr₁
@@ -970,8 +1025,8 @@ theorem malleable_not_indcca2On (hP : P.IsEfficient)
           (false :: π)) = encWordCiphertext ⟨P.encDet n k₀.1 m r₀, P.encDet n k₁.1 m r₁,
             false :: π⟩ from rfl, maulFlipProofBit, decCiphertext_enc]
       simp only [wordDecrypt, wordDecryptWith, padBitNIZK, encWordCiphertext_def,
-        undelimit_delimit_append, dropDelimited_delimit_append, List.tail_cons, hvis,
-        ↓reduceIte, Bool.false_eq_true]
+        undelimit_delimit_append, dropDelimited_delimit_append, beq_self_eq_true, Bool.true_and,
+        List.tail_cons, hvis, ↓reduceIte, Bool.false_eq_true]
       exact hcorr n k₀ hk₀ m hmlen r₀ hr₀len
     rw [hdec, (encSilentOption encBits).injective.eq_iff, Option.some.injEq]
     cases bit

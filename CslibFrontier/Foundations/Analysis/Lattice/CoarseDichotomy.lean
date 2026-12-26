@@ -60,7 +60,8 @@ In the dual case, forming `Υ = tr₂((I - Q - I ⊗ Z)₊)` and the stretch ope
 * `ZLattice.CoarseDichotomy.ups`, `ZLattice.CoarseDichotomy.stretch`: the partial-trace operator
   `Υ = tr₂((I - Q - I ⊗ Z)₊)` and stretch matrix `I + (I - b_*⁻¹ Υ)₊`.
 * `ZLattice.CoarseDichotomy.aboveEigenspace`, `ZLattice.CoarseDichotomy.ExpandsOn`,
-  `ZLattice.CoarseDichotomy.DualStep`: eigenspace, expansion, and approximate dual-step predicates.
+  `ZLattice.CoarseDichotomy.DualStep`: eigenspace, expansion, and approximate dual-step predicates
+  (requiring `Q.IsHermitian` and `Z.IsHermitian` in `DualStep`).
 * `ZLattice.CoarseDichotomy.rowLattice`: the `ℤ`-lattice spanned by the rows of a real matrix.
 
 ## Main results
@@ -837,12 +838,18 @@ variable {Z : Matrix (Fin f) (Fin f) ℝ}
   ∀ w : ι → ℝ, (∀ a ∈ 𝒜, a ⬝ᵥ w = 0) →
     (3 / 2 : ℝ) * ‖WithLp.toLp 2 w‖ ≤ ‖WithLp.toLp 2 (P *ᵥ w)‖
 
-/-- Approximate output specification of step 2 of Algorithm 7.11 in the dual case. -/
+/-- Approximate output specification of step 2 of Algorithm 7.11 in the dual case. Requiring
+`Q.IsHermitian` and `Z.IsHermitian` ensures that `slack Q Z` is Hermitian (via `isHermitian_slack`)
+so `(slack Q Z)⁺` in `ups Q Z` and `stretch h Q Z` is its genuine spectral positive part rather
+than the `0` fallback of `CFC.posPart` on non-Hermitian inputs. -/
 @[expose] def DualStep (c ς : ℝ) (h : ℕ) (Q : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ)
     (Z : Matrix (Fin f) (Fin f) ℝ) : Option (Matrix (Fin n) (Fin n) ℝ) → Prop
-  | none => ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (ups Q Z)‖ < upsThreshold f h
+  | none =>
+      Q.IsHermitian ∧ Z.IsHermitian ∧
+        ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (ups Q Z)‖ < upsThreshold f h
   | some P' =>
-      c * upsThreshold f h ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (ups Q Z)‖ ∧
+      Q.IsHermitian ∧ Z.IsHermitian ∧
+        c * upsThreshold f h ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (ups Q Z)‖ ∧
         stretch h Q Z ≤ P' ∧
         ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (P' - stretch h Q Z)‖ ≤ ς
 
@@ -1315,7 +1322,7 @@ theorem DualStep.restart (hf : 0 < f) (hh : 0 < h) {c ς : ℝ} (hc : 1 / 2 < c)
       1 ≤ Module.finrank ℝ (aboveEigenspace (ups Q Z) (upsThreshold f h / 2)) ∧
       ∀ u : Fin n → ℝ,
         ‖WithLp.toLp 2 (P' *ᵥ u)‖ ≤ (1 + ς) * ‖WithLp.toLp 2 (stretch h Q Z *ᵥ u)‖ := by
-  obtain ⟨hnorm_ge, hle, hnear⟩ := hP
+  obtain ⟨_, _, hnorm_ge, hle, hnear⟩ := hP
   have hone_le : 1 ≤ stretch h Q Z := le_add_of_nonneg_right (CFC.posPart_nonneg _)
   refine ⟨hone_le.trans hle, expandsOn_of_le hf hh hle, ?_, norm_mulVec_le_of_near_stretch hnear⟩
   have hhalf_lt : (upsThreshold f h : ℝ) / 2 < ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (ups Q Z)‖ := by
@@ -1402,10 +1409,11 @@ theorem minNormalizedDet_le_dualStep_restart {ι : Type*} {n f h : ℕ}
     {Q : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ} {Z : Matrix (Fin f) (Fin f) ℝ}
     {c ς : ℝ} {B : Matrix ι (Fin n) ℝ} {P' : Matrix (Fin n) (Fin n) ℝ}
     (hP : DualStep c ς h Q Z (some P')) :
-    minNormalizedDet (rowLattice B) ≤ minNormalizedDet (rowLattice (B * P'ᵀ)) :=
-  minNormalizedDet_le_rowLattice_mul_transpose
+    minNormalizedDet (rowLattice B) ≤ minNormalizedDet (rowLattice (B * P'ᵀ)) := by
+  obtain ⟨_, _, _, hle, _⟩ := hP
+  exact minNormalizedDet_le_rowLattice_mul_transpose
     (one_le_transpose_mul_of_one_le
-      ((le_add_of_nonneg_right (CFC.posPart_nonneg _)).trans hP.2.1))
+      ((le_add_of_nonneg_right (CFC.posPart_nonneg _)).trans hle))
 
 /-- YES-instance bridge combining Lemma 7.5(b) (`lo_short`), approximate restarts
 (`DualStep.restart`), and `rowLattice`: if `u ∈ rowLattice B` is a nonzero vector whose unit
@@ -1429,9 +1437,9 @@ theorem dualStep_restart_short_vector {ι : Type*} {n f h : ℕ} (hf : 0 < f) (h
           minimum (rowLattice (B * P'ᵀ)) ≤ (1 + ς) * √(1 + 12 / (tt h : ℝ) ^ 2) * ‖u‖ := by
   have hunorm : ‖‖u‖⁻¹ • u‖ = 1 := norm_smul_inv_norm hu0
   obtain ⟨hups_ge, hstretch_le⟩ := lo_short hf hh hQ hZ hunorm 𝓕 h𝓕 hflat
-  refine ⟨not_lt.mpr hups_ge, fun P' hP => ?_⟩
-  have hone_le : 1 ≤ P' := (le_add_of_nonneg_right (CFC.posPart_nonneg _)).trans hP.2.1
-  have hnear := norm_mulVec_le_of_near_stretch hP.2.2
+  refine ⟨fun ⟨_, _, hlt⟩ => not_lt.mpr hups_ge hlt, fun P' ⟨_, _, _, hle, hnear_le⟩ => ?_⟩
+  have hone_le : 1 ≤ P' := (le_add_of_nonneg_right (CFC.posPart_nonneg _)).trans hle
+  have hnear := norm_mulVec_le_of_near_stretch hnear_le
   have hv_mem : WithLp.toLp 2 (P' *ᵥ u.ofLp) ∈ rowLattice (B * P'ᵀ) := by
     rw [rowLattice_mul_transpose]
     refine ⟨u, huL, ?_⟩
@@ -1445,7 +1453,7 @@ theorem dualStep_restart_short_vector {ι : Type*} {n f h : ℕ} (hf : 0 < f) (h
       star_trivial, neg_nonneg] at hnn
     rw [dotProduct_self_eq_norm_sq] at hnn
     exact hu0 (norm_eq_zero.mp (le_antisymm (by nlinarith [norm_nonneg u]) (norm_nonneg u)))
-  have hς : 0 ≤ ς := (norm_nonneg _).trans hP.2.2
+  have hς : 0 ≤ ς := (norm_nonneg _).trans hnear_le
   have hu_pos : 0 < ‖u‖ := norm_pos_iff.mpr hu0
   have hscaled : ‖WithLp.toLp 2 (P' *ᵥ u.ofLp)‖ ^ 2 ≤
       (1 + ς) ^ 2 * (1 + 12 / (tt h : ℝ) ^ 2) * ‖u‖ ^ 2 := by

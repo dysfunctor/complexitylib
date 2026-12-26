@@ -25,11 +25,12 @@ import CslibFrontier.Foundations.Data.List.Lookup
 * `Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate`,
   `Cslib.ForMathlib.List.lookup_isSome_cons_eq_functionUpdate`,
   `Cslib.ForMathlib.List.lookup_getD_cons_eq_functionUpdate`,
+  `Cslib.ForMathlib.List.lookup_cons_fin`,
   `Cslib.ForMathlib.List.lookup_pair_cons`,
   `Cslib.ForMathlib.List.lookup_pair_cons_eq_functionUpdate`,
   `Cslib.ForMathlib.List.lookup_pair_cons_map_eq_functionUpdate`: extending an association
-  list updates `List.lookup` (and its `isSome` / `getD` / curried pair and mapped projections)
-  via `Function.update` or curried pair lookup.
+  list updates `List.lookup` (and its `isSome` / `getD` / `Fin`-indexed / curried pair and mapped
+  projections) via `Function.update` or curried pair lookup.
 * `Cslib.ForMathlib.List.contains_cons_eq_functionUpdate`,
   `Cslib.ForMathlib.List.contains_pair_cons_eq_functionUpdate`,
   `Cslib.ForMathlib.List.contains_pair_cons_ite_eq_functionUpdate`: extending a list (or pair
@@ -37,15 +38,19 @@ import CslibFrontier.Foundations.Data.List.Lookup
   `Function.update`.
 * `Cslib.ForMathlib.List.comp_functionUpdate_pair`: post-composing a function with a
   two-coordinate curried `Function.update` distributes it into the updated value.
-* `Cslib.ForMathlib.List.lookup_upsertAssoc`: lookup law for `upsertAssoc`.
-* `Cslib.ForMathlib.List.lookup_map_pair`: key-dependent value projection commutes with
-  `List.lookup`.
+* `Cslib.ForMathlib.List.lookup_upsertAssoc`,
+  `Cslib.ForMathlib.List.lookup_upsertAssoc_eq_functionUpdate`: pointwise lookup law and
+  `Function.update` bridge for `upsertAssoc`.
+* `Cslib.ForMathlib.List.lookup_map_pair`, `Cslib.ForMathlib.List.lookup_map_const`,
+  `Cslib.ForMathlib.List.lookup_fill`: key-dependent value projection, constant-value association
+  list lookup, and missing-key range fill lookup.
 * `Cslib.ForMathlib.List.map_pair_upsertAssoc`, `Cslib.ForMathlib.List.map_upsertAssoc`:
   key-dependent and value-only projections commute with `upsertAssoc`.
 * `Cslib.ForMathlib.List.mem_upsertAssoc_cases`: membership in `upsertAssoc k v xs` is either
   `(k, v)` or already in `xs`.
-* `Cslib.ForMathlib.List.upsertAssoc_eq_idx`: non-recursive `zipIdx` characterization of
-  `upsertAssoc`.
+* `Cslib.ForMathlib.List.upsertAssoc_eq_idx`,
+  `Cslib.ForMathlib.List.upsertAssoc_eq_findIdx`: non-recursive `zipIdx` and `List.findIdx`
+  characterizations of `upsertAssoc`.
 * `Cslib.ForMathlib.List.upsertAssoc_eq_append_of_notMem`,
   `Cslib.ForMathlib.List.map_fst_upsertAssoc_of_mem`,
   `Cslib.ForMathlib.List.map_fst_upsertAssoc_of_notMem`,
@@ -86,6 +91,19 @@ theorem Cslib.ForMathlib.List.lookup_getD_cons_eq_functionUpdate {α β : Type*}
       Function.update (fun x => (l.lookup x).getD d) k b := by
   funext x
   by_cases h : x = k <;> simp [List.lookup_cons_eq_ite, Function.update, h]
+
+/-- Extending a `ℕ`-keyed association list and composing `g` updates the `Fin m`-indexed lookup via
+`Function.update`. -/
+theorem Cslib.ForMathlib.List.lookup_cons_fin {α β : Type*} {m k : ℕ} (hk : k < m)
+    (g : Option α → β) (a : α) (l : List (ℕ × α)) :
+    (fun j : Fin m => g (((k, a) :: l).lookup j.val)) =
+      Function.update (fun j : Fin m => g (l.lookup j.val)) ⟨k, hk⟩ (g (some a)) := by
+  funext j
+  by_cases h : j = ⟨k, hk⟩
+  · subst h
+    simp
+  · have h' : j.val ≠ k := fun he => h (Fin.ext he)
+    simp [List.lookup_cons_eq_ite, h, h']
 
 /-- Curried lookup in a pair-keyed association list extended by `((a, b), v)`. -/
 theorem Cslib.ForMathlib.List.lookup_pair_cons {α β γ : Type*} [BEq α] [LawfulBEq α]
@@ -185,6 +203,14 @@ otherwise. -/
         simp only [ha, ↓reduceIte]
       · simp only [hka, ↓reduceIte]
 
+/-- Looking up in `upsertAssoc k v xs` equals updating `xs.lookup` at `k` to `some v`. -/
+theorem Cslib.ForMathlib.List.lookup_upsertAssoc_eq_functionUpdate {α β : Type*}
+    [BEq α] [LawfulBEq α] [DecidableEq α] (k : α) (v : β) (xs : List (α × β)) :
+    (fun k' => (Cslib.ForMathlib.List.upsertAssoc k v xs).lookup k') =
+      Function.update (fun k' => xs.lookup k') k (some v) := by
+  funext k'
+  simp only [Cslib.ForMathlib.List.lookup_upsertAssoc, Function.update_apply]
+
 /-- Key-dependent value projection commutes with `List.lookup` at every key `k`. -/
 theorem Cslib.ForMathlib.List.lookup_map_pair {α β γ : Type*} [BEq α] [LawfulBEq α]
     (f : α → β → γ) (xs : List (α × β)) (k : α) :
@@ -197,6 +223,27 @@ theorem Cslib.ForMathlib.List.lookup_map_pair {α β γ : Type*} [BEq α] [Lawfu
     cases h : (k == a)
     · simp only [ih]
     · simp only [beq_iff_eq.mp h, Option.map_some]
+
+/-- Looking up `k` in a constant-value association list `ks.map (·, d)` returns `some d` if and
+only if `k ∈ ks`. -/
+theorem Cslib.ForMathlib.List.lookup_map_const {α β : Type*} [BEq α] [LawfulBEq α]
+    (ks : List α) (d : β) (k : α) :
+    (ks.map fun j => (j, d)).lookup k = if k ∈ ks then some d else none := by
+  classical
+  induction ks with
+  | nil => rfl
+  | cons hd tl ih => by_cases h : k = hd <;> simp [List.lookup_cons_eq_ite, h, ih]
+
+/-- Looking up `sid` in an association list `l` prepended with default `(j, d)` for every missing
+key `j < m` returns `some d` when `sid < m` and `l.lookup sid` is `none`, and `l.lookup sid`
+otherwise. -/
+theorem Cslib.ForMathlib.List.lookup_fill {β : Type*} (m : ℕ) (d : β) (l : List (ℕ × β))
+    (sid : ℕ) :
+    ((((List.range m).filter fun j => (l.lookup j).isNone).map fun j => (j, d)) ++ l).lookup
+        sid =
+      if sid < m && (l.lookup sid).isNone then some d else l.lookup sid := by
+  rw [List.lookup_append, Cslib.ForMathlib.List.lookup_map_const]
+  by_cases hm : sid < m <;> cases h : l.lookup sid <;> simp [hm, h]
 
 /-- Key-dependent value projection commutes with `upsertAssoc`. -/
 theorem Cslib.ForMathlib.List.map_pair_upsertAssoc {α β γ : Type*} [DecidableEq α]
@@ -281,6 +328,27 @@ theorem Cslib.ForMathlib.List.upsertAssoc_eq_idx {α β : Type*} [BEq α] [Lawfu
             show (n == entry.2) = false from beq_false_of_ne (by omega), Bool.false_eq_true,
             ↓reduceIte]
   exact hgen 0 xs
+
+/-- Non-recursive `List.findIdx` characterization of `upsertAssoc`: replace the first entry matching
+key `k` via `List.set`, or append `(k, v)` when absent. -/
+theorem Cslib.ForMathlib.List.upsertAssoc_eq_findIdx {α β : Type*}
+    [BEq α] [LawfulBEq α] [DecidableEq α] (k : α) (v : β) (xs : List (α × β)) :
+    Cslib.ForMathlib.List.upsertAssoc k v xs =
+      if xs.findIdx (fun e => e.1 == k) < xs.length then
+        xs.set (xs.findIdx fun e => e.1 == k) (k, v)
+      else xs ++ [(k, v)] := by
+  induction xs with
+  | nil => rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨k', v'⟩
+    by_cases hk : k' = k
+    · subst hk
+      simp [Cslib.ForMathlib.List.upsertAssoc, List.findIdx_cons]
+    · have hne : (k' == k) = false := beq_false_of_ne hk
+      simp only [Cslib.ForMathlib.List.upsertAssoc, hk, ↓reduceIte, List.findIdx_cons, hne,
+        Bool.false_eq_true, List.length_cons, Nat.succ_lt_succ_iff, List.set_cons_succ,
+        List.cons_append, ih]
+      split_ifs <;> rfl
 
 /-- Updating an existing key via `upsertAssoc` leaves the key list `l.map Prod.fst` unchanged. -/
 theorem Cslib.ForMathlib.List.map_fst_upsertAssoc_of_mem {α β : Type*} [DecidableEq α]

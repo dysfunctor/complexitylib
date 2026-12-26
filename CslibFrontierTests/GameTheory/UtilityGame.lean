@@ -32,11 +32,15 @@ Module-isolated client tests exercising `CslibFrontier.GameTheory.UtilityGame.Ba
 3. **Non-basic monotone valid utility game (`neighborhoodGame` on `⊤`):** 2 players co-located on
    `K_2` satisfy `IsValid` and `Monotone` while refuting `IsBasic` (`utility = 1 ≠ 0` marginal
    gain).
-4. **Negative monotonicity witness (`nonMonotoneBase`):** competitive facility location with opening
-   cost `f(0, false) = 9` on client value `10` satisfies `IsBasic` (and `IsValid`) while refuting
+4. **Negative monotonicity and opt-out boundary witnesses (`nonMonotoneBase`,
+   `exists_withOpeningCost_poa_gt`):** competitive facility location with opening cost
+   `f(0, false) = 9` on client value `10` satisfies `IsBasic` (and `IsValid`) while refuting
    `Monotone` and refuting `PoA ≤ 2` (`V_f(![false, false]) = 1` at a pure Nash equilibrium vs.
    `V_f(![true, true]) = 10 > 2 * 1`), while still satisfying Exercise 19.17(b)'s
-   `V_f(o) ≤ 2 * V_f(s) + F` (`10 ≤ 2 * 1 + 9 = 11`).
+   `V_f(o) ≤ 2 * V_f(s) + F` (`10 ≤ 2 * 1 + 9 = 11`); positive instantiation of
+   `exists_withOpeningCost_poa_gt` verifies zero-cost opt-out and nonnegative equilibrium utility
+   via `withOpeningCost_utility_nonneg_of_isPureNash`, while a mandatory sunk-fee instance violates
+   opt-out and forces negative equilibrium utility on provider `0`.
 5. **Elastic atomic selfish routing (`ElasticRoutingGame.nonMonotoneWitness`, `twoEdgeRouting`):**
    downstream `module` clients decide `usesEdge` via `instDecidableUsesEdge` and evaluate
    `setLoad`, `profileLoad`, `socialValue`, `utility`, `toUtilityGame`, `toCostGame`, and
@@ -319,6 +323,90 @@ example :
         ![true, true]⟩
     · rw [hval]; norm_num
     · rw [hval, hval]; norm_num
+
+/-- Positive opt-out witness: `exists_withOpeningCost_poa_gt` provides a zero-cost abstain action
+for every provider, implying nonnegative equilibrium utility for every provider via
+`withOpeningCost_utility_nonneg_of_isPureNash`. -/
+example :
+    ∃ (G : CompetitiveFacilityLocation (Fin 2) (fun _ => Bool) Unit)
+      (f : Fin 2 → Bool → ℝ) (s o : Fin 2 → Bool),
+      (∀ i, ∃ a, f i a = 0 ∧ ∀ j, G.serviceCost j i a = G.value j) ∧
+      (∀ i, 0 ≤ (G.withOpeningCost f).utility i s) ∧
+      0 < (G.withOpeningCost f).profileValue s ∧
+      10 * (G.withOpeningCost f).profileValue s < (G.withOpeningCost f).profileValue o := by
+  obtain ⟨G, f, s, o, _, _, hopt, hs, hpos, hpoa⟩ :=
+    CompetitiveFacilityLocation.exists_withOpeningCost_poa_gt 10
+  refine ⟨G, f, s, o, hopt, fun i => ?_, hpos, hpoa⟩
+  obtain ⟨a, ha0, _⟩ := hopt i
+  exact G.withOpeningCost_utility_nonneg_of_isPureNash f hs ha0.le
+
+/-- Negative sunk-fee witness: a mandatory positive fee on every action of provider `0` violates
+the zero-cost opt-out condition and admits a pure Nash equilibrium `![false, false]` with positive
+net welfare (`1/2`) where provider `0` earns strictly negative utility (`-1/2`). -/
+example :
+    let G : CompetitiveFacilityLocation (Fin 2) (fun _ => Bool) Unit :=
+      { value := fun _ => 2
+        serviceCost := fun _ i b =>
+          match i, b with
+          | 0, false => 0
+          | 0, true => 2
+          | 1, false => 1
+          | 1, true => 0 }
+    let f : Fin 2 → Bool → ℝ := fun i b =>
+      match i, b with
+      | 0, false => 3 / 2
+      | 0, true => 1 / 2
+      | 1, _ => 0
+    (∀ j i b, 0 ≤ G.serviceCost j i b ∧ G.serviceCost j i b ≤ G.value j) ∧
+    (∀ i b, 0 ≤ f i b) ∧
+    (¬ ∀ i, ∃ a, f i a = 0 ∧ ∀ j, G.serviceCost j i a = G.value j) ∧
+    (G.withOpeningCost f).toCostGame.IsPureNash ![false, false] ∧
+    0 < (G.withOpeningCost f).profileValue ![false, false] ∧
+    (G.withOpeningCost f).utility 0 ![false, false] < 0 := by
+  intro G f
+  have hcle : ∀ j i b, G.serviceCost j i b ≤ G.value j := by
+    intro _ i b
+    fin_cases i <;> cases b <;> norm_num [G]
+  have hval : ∀ b₀ b₁ : Bool, (G.withOpeningCost f).profileValue ![b₀, b₁] =
+      2 - min (G.serviceCost () 0 b₀) (G.serviceCost () 1 b₁) - (f 0 b₀ + f 1 b₁) := by
+    intro b₀ b₁
+    rw [CompetitiveFacilityLocation.withOpeningCost_profileValue,
+      G.socialWelfare_eq_sum_sub_inf' _ hcle, Fintype.sum_unique, Fin.sum_univ_two, inf'_fin_two]
+    rfl
+  have hs_ne : (G.withOpeningCost f).toCostGame.IsPureNash ![false, false] := by
+    intro i b
+    have hpot := (G.isBasic_withOpeningCost f).isExactPotential ![false, false] i b
+    have h0 : (G.withOpeningCost f).profileValue ![false, false] = 1 / 2 := by
+      rw [hval]
+      norm_num [G, f]
+    have hupd :
+        (G.withOpeningCost f).profileValue (Function.update ![false, false] i b) ≤ 1 / 2 := by
+      fin_cases i
+      · simp only [Fin.zero_eta]
+        have heq : Function.update ![false, false] 0 b = ![b, false] := by
+          ext k
+          fin_cases k <;> rfl
+        rw [heq, hval]
+        cases b <;> norm_num [G, f]
+      · simp only [Fin.mk_one]
+        have heq : Function.update ![false, false] 1 b = ![false, b] := by
+          ext k
+          fin_cases k <;> rfl
+        rw [heq, hval]
+        cases b <;> norm_num [G, f]
+    linarith
+  refine ⟨fun _ i b => by fin_cases i <;> cases b <;> norm_num [G],
+    fun i b => by fin_cases i <;> cases b <;> norm_num [f], ?_, hs_ne, ?_, ?_⟩
+  · intro hopt
+    obtain ⟨a, ha0, _⟩ := hopt 0
+    cases a <;> norm_num [f] at ha0
+  · rw [hval]
+    norm_num [G, f]
+  · rw [CompetitiveFacilityLocation.withOpeningCost_utility, G.profit_def, Fintype.sum_unique,
+      G.clientProfit_def, G.secondPrice_eq_inf' () _ 0 ⟨1, by decide⟩ (fun i b => hcle () i b)]
+    have herase : Finset.univ.erase (0 : Fin 2) = {1} := by decide
+    simp only [herase, Finset.inf'_singleton]
+    norm_num [G, f]
 
 /-! ### 5. Elastic atomic selfish routing (`ElasticRoutingGame`) module-isolated API -/
 

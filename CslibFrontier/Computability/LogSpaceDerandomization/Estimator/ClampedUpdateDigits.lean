@@ -22,6 +22,8 @@ specifies these digits and shows that they represent the next clamped state.
 
 * `RetentionInputDigits.ofClamped`: the input digits of a group from the previous row's digits
   and the increment digits.
+* `entryUpdateInputs`: the leaf streams of the entry update, from the entry, the threshold and
+  the next default.
 * `RetentionInputDigits.clampedDefaultDigits`, `RetentionInputDigits.clampedEntryDigits`: the
   digits of the next default and of the next entries.
 
@@ -170,6 +172,12 @@ inductive DefaultDigitInput where
   let z := NumExpr.maximum (.leaf .oldDefault) (.leaf .firstRank)
   .maximum (.mul (.const 1 4) u) (.minimum (.mul (.const 1 4) z) (.mul (.const 3 4) u))
 
+/-- The default formula is a valid expression on leaves in `[-1, 1]`. -/
+theorem defaultQuarterExpr_valid (a : DefaultDigitInput → ℝ) (h : ∀ i, |a i| ≤ 1) :
+    defaultQuarterExpr.Valid a :=
+  ⟨⟨⟨by norm_num, by norm_num⟩, h _⟩, ⟨⟨by norm_num, by norm_num⟩, h _, h _⟩,
+    ⟨by norm_num, by norm_num⟩, h _⟩
+
 /-- The inputs of one entry update. -/
 inductive EntryUpdateInput where
   /-- Half the entry size, in the input unit. -/
@@ -243,6 +251,16 @@ theorem entryUpdateExpr_value (a : EntryUpdateInput → ℝ) {U u z : ℝ}
   rw [mul_max_of_nonneg _ _ hpos, mul_min_of_nonneg _ _ hpos, mul_neg,
     hrad, hdisp, hdef32, updateEntry, add_comm]
 
+/-- **The leaf streams of a coordinate `ν` of the entry update**, from the coordinate streams of
+the entry, the threshold, and the unclamped next default in four times the input unit: the half
+entry size, the threshold, the coordinate `ν`, and the next default for `ν = 0` only. -/
+@[expose] def entryUpdateInputs (coordinate : Fin 2 → ℕ → Dig) (threshold quarter : ℕ → Dig)
+    (ν : Fin 2) : EntryUpdateInput → ℕ → Dig
+  | .halfSize => halfSizeDigits coordinate
+  | .threshold => threshold
+  | .coordinate => coordinate ν
+  | .quarterDefault => if ν = 0 then quarter else fun _ => zeroDig
+
 namespace RetentionInputDigits
 
 variable {ι : Type*} (x : RetentionInputDigits ι)
@@ -267,12 +285,9 @@ quarter factor of `defaultQuarterDigits`. -/
 
 /-- The leaf streams of a coordinate of the entry update. -/
 @[expose] def entryUpdateOperand (floor : ℕ → Dig) (pos : ℕ → Option ι) (n K count : ℕ)
-    (coordinate : Fin 2 → ℕ → Dig) (ν : Fin 2) : EntryUpdateInput → ℕ → Dig
-  | .halfSize => halfSizeDigits coordinate
-  | .threshold => x.thresholdDigits floor pos n count
-  | .coordinate => coordinate ν
-  | .quarterDefault =>
-    if ν = 0 then x.defaultQuarterDigits floor pos n K count else fun _ => zeroDig
+    (coordinate : Fin 2 → ℕ → Dig) (ν : Fin 2) : EntryUpdateInput → ℕ → Dig :=
+  entryUpdateInputs coordinate (x.thresholdDigits floor pos n count)
+    (x.defaultQuarterDigits floor pos n K count) ν
 
 /-- The unclamped next coordinate `ν` of the entry at `y`, in sixty-four times the input unit. -/
 @[expose] def entryUpdateDigits (floor : ℕ → Dig) (pos : ℕ → Option ι) (n K count : ℕ)
@@ -344,10 +359,11 @@ private theorem defaultQuarterDigits_spec (floor : ℕ → Dig)
     (count := X.count n j) (fun _ _ y _ => (abs_le.mp (he y 0)).2) (fun _ _ y _ => hw y 0) (K j)
   let operand := x.defaultOperand floor (X.repPos n j) (n j) (K j) (X.count n j)
   let a o := streamVal fun t => (operand o t).val
-  have hquarterConst : (NumExpr.const 1 4).Valid a := ⟨by decide, by decide⟩
-  have hlargeConst : (NumExpr.const 3 4).Valid a := ⟨by decide, by decide⟩
-  have hvalid : defaultQuarterExpr.Valid a :=
-    ⟨⟨hquarterConst, hu1⟩, ⟨⟨hquarterConst, hz1, hK1⟩, ⟨hlargeConst, hu1⟩⟩⟩
+  have hvalid : defaultQuarterExpr.Valid a := defaultQuarterExpr_valid a fun i => by
+    cases i
+    · exact hz1
+    · exact hu1
+    · exact hK1
   let u := CandidateRow.thresholdAt mask n K ρ R Δ j
   let first := Finset.kthLargest (K j) (Finset.range (X.count n j))
     (PosList.guarded (X.repPos n j) (fun y => w y 0))
@@ -433,7 +449,7 @@ theorem clampedEntryDigits_value (floor : ℕ → Dig)
   let a i := streamVal fun t => (operand i t).val
   let next := newDefault mask (n j) (K j) (ρ j) z w
   have hdef : |a .quarterDefault| ≤ 1 ∧ 4 * U * a .quarterDefault = defaultEntry next ν := by
-    dsimp only [a, operand, entryUpdateOperand]
+    dsimp only [a, operand, entryUpdateOperand, entryUpdateInputs]
     by_cases h : ν = 0
     · simpa only [h, ↓reduceIte, defaultEntry, next] using And.intro hd1 hdefault
     · simp [h, defaultEntry, zeroDig, streamVal]

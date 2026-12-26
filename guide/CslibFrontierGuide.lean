@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 import VersoManual
 import CslibFrontierGuide.FirstSteps
+import CslibFrontierGuide.Probability
 import CslibFrontierGuide.NPCompleteness
 import CslibFrontierGuide.ComplexityClasses
 import CslibFrontierGuide.Cryptography
@@ -39,7 +40,8 @@ state an ordinary claim, and how to prove one step by step. Every Lean example i
 against the library when the guide is built, so an example that no longer matches the library fails
 the build.
 
-After *First Steps*, the chapters follow four threads:
+After *First Steps*, *Bit Strings and Probability* introduces tools that many chapters use: strings
+of bits, distributions, independent samples and averages. The other chapters follow four threads:
 
 * *Computational complexity and cryptography:* *NP-Completeness* (encodings, polynomial time,
   Cook–Levin, reductions, Schaefer's dichotomy and a full `Clique` proof), *Complexity Beyond NP*
@@ -51,9 +53,9 @@ After *First Steps*, the chapters follow four threads:
   Privacy* (neighboring datasets, randomized response, noisy counts, composition,
   private selection and reconstruction).
 * *Algorithms and data structures:* *Word RAM Programs* (writing a small machine program, counting
-  its instructions and proving it correct), *Verified Algorithms* (pure executable algorithms, exact
-  `FreeM` query/comparison bounds and machine-certified Word-RAM specifications), *Unweighted Graph
-  Matching*, and *Streaming and Sketching* (the Count-Min sketch).
+  its instructions, proving it correct and polynomial time), *Verified Algorithms* (pure executable
+  algorithms, exact `FreeM` query/comparison bounds and machine-certified Word-RAM specifications),
+  *Unweighted Graph Matching*, and *Streaming and Sketching* (the Count-Min sketch).
 * *Discrete analysis, economics and learning:* *Analysis of Boolean Functions* (Fourier expansion,
   influences, noise stability, Kalai's proof of Arrow's theorem and Huang's sensitivity theorem),
   *Error-Correcting Codes* (distance, the Hamming and Singleton bounds, Reed–Solomon codes,
@@ -84,6 +86,8 @@ type, docstring and source. Other entry points:
 [contributing]: https://github.com/cslib-community/cslib-frontier/blob/main/CONTRIBUTING.md
 
 {include 1 CslibFrontierGuide.FirstSteps}
+
+{include 1 CslibFrontierGuide.Probability}
 
 {include 1 CslibFrontierGuide.NPCompleteness}
 

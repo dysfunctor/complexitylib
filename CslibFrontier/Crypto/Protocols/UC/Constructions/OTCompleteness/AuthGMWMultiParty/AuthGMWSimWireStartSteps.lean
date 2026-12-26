@@ -1593,7 +1593,8 @@ theorem step_abort (hI : Inv κ (cap κ) C hH s sF) :
             hpHon i hi, sF']
     · dsimp only [simNet]
       rw [ite_eq_left hC, pivot?_eq_some hH]
-      simp [simRun_map, simRun_back, AuthGMWState.onBackdoor, s', sF']
+      have hca : sF.canAbort = true := hI.ideal.canAbortEq.trans (decide_eq_true hC)
+      simp [simRun_map, simRun_back, AuthGMWState.onBackdoor_abort_of_canAbort hca, s', sF']
   · exact step_net_noop hI (rep := .ack) (fun ω => by
         simp [realNetStep, authGMWSetAbort, hC])
       (by
@@ -1606,7 +1607,7 @@ private example (cap : ℕ → ℕ) (κ w : ℕ) (op : AuthGMWWireOp 2) :
     let C : Finset (Fin 2) := {1}
     let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
     let s := initState 2 κ (cap κ) C
-    let sF : AuthGMWState 2 := { cap := cap κ }
+    let sF : AuthGMWState 2 := { cap := cap κ, canAbort := true }
     StepOK cap κ C hH (.inr (.inr (.outer (.initZero 0)))) s sF ∧
     StepOK cap κ C hH (.inr (.inr (.outer (.startWire 0 w op)))) s sF ∧
     StepOK cap κ C hH (.inr (.inr (.outer .abort))) s sF ∧

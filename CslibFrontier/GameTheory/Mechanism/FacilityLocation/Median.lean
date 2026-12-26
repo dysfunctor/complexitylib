@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Foundations.Data.Fintype.OrderStatistic
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Tactic.Linarith
 
 /-!
 # Median and order-statistic facility-location mechanisms on ℝ
@@ -103,56 +101,38 @@ theorem orderStatisticMechanism_isGroupStrategyProof [DecidableEq ι] (k : ℕ) 
     (orderStatisticMechanism (ι := ι) k).IsGroupStrategyProof := by
   classical
   rw [orderStatisticMechanism, Mechanism.isGroupStrategyProof_deterministic_iff]
-  rintro x z A ⟨hle, j, hj, hlt⟩
-  set m := min k (Fintype.card ι - 1)
+  rintro x z A ⟨hle, j, _, hlt⟩
+  let m := min k (Fintype.card ι - 1)
   have hm : m < Fintype.card ι :=
     Nat.lt_of_le_of_lt (min_le_right _ _) (Nat.sub_lt Fintype.card_pos zero_lt_one)
-  set y := orderStatistic x k
-  set x' := A.piecewise z x
-  set y' := orderStatistic x' k
-  have hy : IsOrderStatistic x m y := by
-    rw [show y = orderStatistic x m from orderStatistic_eq_min x k]
-    exact orderStatistic_isOrderStatistic x hm
-  have hy' : IsOrderStatistic x' m y' := by
-    rw [show y' = orderStatistic x' m from orderStatistic_eq_min x' k]
-    exact orderStatistic_isOrderStatistic x' hm
-  have hne : y' ≠ y := fun heq => by rw [heq] at hlt; exact (lt_irrefl _ hlt)
-  rcases hne.lt_or_gt with hlt_y | hgt_y
-  · -- If `y' < y`, every agent `i` with `y ≤ x i` strictly loses under `y'`, so `i ∉ A`.
-    have hnotmem : ∀ i : ι, y ≤ x i → i ∉ A := fun i hxi hiA => by
-      have hcost : |x i - y'| ≤ |x i - y| := hle i hiA
-      rw [abs_of_nonneg (sub_nonneg.2 hxi),
-        abs_of_nonneg (sub_nonneg.2 (hlt_y.le.trans hxi))] at hcost
-      linarith
-    have hdisj : Disjoint (Finset.univ.filter fun i => y ≤ x i)
-        (Finset.univ.filter fun i => x' i ≤ y') :=
-      Finset.disjoint_filter.2 fun i _ hi1 hi2 => by
-        rw [show x' i = x i from Finset.piecewise_eq_of_notMem _ _ _ (hnotmem i hi1)] at hi2
+  let y := orderStatistic x k
+  let x' := A.piecewise z x
+  let y' := orderStatistic x' k
+  have hy : IsOrderStatistic x m y :=
+    show IsOrderStatistic x m (orderStatistic x k) from
+      (orderStatistic_eq_min x k).symm ▸ orderStatistic_isOrderStatistic x hm
+  have hy' : IsOrderStatistic x' m y' :=
+    show IsOrderStatistic x' m (orderStatistic x' k) from
+      (orderStatistic_eq_min x' k).symm ▸ orderStatistic_isOrderStatistic x' hm
+  rcases lt_or_gt_of_ne (fun heq : y' = y => hlt.ne (congrArg (dist (x j)) heq)) with hlt_y | hgt_y
+  · have hsub : (Finset.univ.filter fun i => x' i ≤ y') ⊆ Finset.univ.filter fun i => x i < y :=
+      Finset.monotone_filter_right _ fun i _ hi => not_le.mp fun hxi => by
+        have hnotA : i ∉ A := fun hiA => by
+          have hcost : |x i - y'| ≤ |x i - y| := hle i hiA
+          rw [abs_of_nonneg (sub_nonneg.2 hxi), abs_of_nonneg (by linarith)] at hcost
+          linarith
+        have hx'i : x' i = x i := Finset.piecewise_eq_of_notMem A z x hnotA
         linarith
-    have hsum_le :=
-      (Finset.card_union_of_disjoint hdisj).symm.trans_le (Finset.card_le_univ _)
-    have hsplit : (Finset.univ.filter fun i => x i < y).card +
-        (Finset.univ.filter fun i => y ≤ x i).card = Fintype.card ι := by
-      simpa only [Finset.card_univ, not_lt] using
-        Finset.card_filter_add_card_filter_not (s := Finset.univ) (p := fun i => x i < y)
-    have h1 := hy.2.1
-    have h2 := hy'.2.2
-    omega
-  · -- If `y < y'`, every agent `i` with `x i ≤ y` strictly loses under `y'`, so `i ∉ A`.
-    have hnotmem : ∀ i : ι, x i ≤ y → i ∉ A := fun i hxi hiA => by
-      have hcost : |x i - y'| ≤ |x i - y| := hle i hiA
-      rw [abs_of_nonpos (sub_nonpos.2 hxi),
-        abs_of_nonpos (sub_nonpos.2 (hxi.trans hgt_y.le))] at hcost
-      linarith
-    have hsub : (Finset.univ.filter fun i => x i ≤ y) ⊆
-        Finset.univ.filter fun i => x' i < y' :=
+    exact (hy'.2.2.trans_le ((Finset.card_le_card hsub).trans hy.2.1)).false
+  · have hsub : (Finset.univ.filter fun i => x i ≤ y) ⊆ Finset.univ.filter fun i => x' i < y' :=
       Finset.monotone_filter_right _ fun i _ hi => by
-        rw [show x' i = x i from Finset.piecewise_eq_of_notMem _ _ _ (hnotmem i hi)]
-        exact hi.trans_lt hgt_y
-    have hcard_le := Finset.card_le_card hsub
-    have h1 := hy.2.2
-    have h2 := hy'.2.1
-    omega
+        have hnotA : i ∉ A := fun hiA => by
+          have hcost : |x i - y'| ≤ |x i - y| := hle i hiA
+          rw [abs_of_nonpos (sub_nonpos.2 hi), abs_of_nonpos (by linarith)] at hcost
+          linarith
+        have hx'i : x' i = x i := Finset.piecewise_eq_of_notMem A z x hnotA
+        linarith
+    exact (hy.2.2.trans_le ((Finset.card_le_card hsub).trans hy'.2.1)).false
 
 theorem orderStatisticMechanism_isStrategyProof [DecidableEq ι] (k : ℕ) :
     (orderStatisticMechanism (ι := ι) k).IsStrategyProof :=
@@ -213,31 +193,26 @@ omit [Nonempty ι] in
 `1 - n`. -/
 theorem not_isStrategyProof_meanMechanism [DecidableEq ι] (hcard : 2 ≤ Fintype.card ι) :
     ¬ (meanMechanism (ι := ι)).IsStrategyProof := by
-  classical
   rw [meanMechanism, Mechanism.isStrategyProof_deterministic_iff]
   intro hsp
   have hpos : 0 < Fintype.card ι := lt_of_lt_of_le (by decide) hcard
   obtain ⟨i₀⟩ : Nonempty ι := Fintype.card_pos_iff.1 hpos
   let x : ι → ℝ := fun j => if j = i₀ then 0 else 1
-  let z : ℝ := 1 - (Fintype.card ι : ℝ)
   have hsum : ∑ j ∈ Finset.univ.erase i₀, x j = (Fintype.card ι : ℝ) - 1 := by
     rw [Finset.sum_congr rfl fun j hj => ite_eq_right (Finset.ne_of_mem_erase hj), Finset.sum_const,
       Finset.card_erase_of_mem (Finset.mem_univ i₀), Finset.card_univ, nsmul_eq_mul, mul_one,
       Nat.cast_sub hpos, Nat.cast_one]
-  have hx0 : x i₀ = 0 := ite_eq_left rfl
   have hmean_x : mean x = ((Fintype.card ι : ℝ) - 1) / Fintype.card ι := by
-    rw [mean_def, ← Finset.add_sum_erase _ _ (Finset.mem_univ i₀), hx0, zero_add, hsum]
-  have hmean_upd : mean (Function.update x i₀ z) = 0 := by
-    rw [mean_def, Finset.sum_update_of_mem (Finset.mem_univ i₀),
-      Finset.sdiff_singleton_eq_erase, hsum]
-    dsimp only [z]
+    rw [mean_def, ← Finset.add_sum_erase _ _ (Finset.mem_univ i₀),
+      show x i₀ = 0 from ite_eq_left rfl, zero_add, hsum]
+  have hmean_upd : mean (Function.update x i₀ (1 - (Fintype.card ι : ℝ))) = 0 := by
+    rw [mean_def, Finset.sum_update_of_mem (Finset.mem_univ i₀), Finset.sdiff_singleton_eq_erase,
+      hsum]
     ring_nf
-  have hle := hsp x i₀ z
-  rw [hx0, hmean_x, hmean_upd] at hle
+  have hle := hsp x i₀ (1 - (Fintype.card ι : ℝ))
+  rw [show x i₀ = 0 from ite_eq_left rfl, hmean_x, hmean_upd] at hle
   simp only [Real.dist_eq, zero_sub, abs_neg, abs_zero] at hle
-  have hlt : 0 < |((Fintype.card ι : ℝ) - 1) / Fintype.card ι| :=
-    abs_pos.2 (div_ne_zero (by cast_linarith [hcard]) (by positivity))
-  exact hlt.not_ge hle
+  exact (abs_pos.2 (div_ne_zero (by cast_linarith [hcard]) (by positivity))).not_ge hle
 
 end RealMechanisms
 

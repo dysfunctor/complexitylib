@@ -149,19 +149,19 @@ private theorem closeTo_lsagSignSampleCoins_u (F : DecodablePrimeOrderGroupFamil
     (d : F.Desc) :
     CloseTo
       ((PMF.uniformOfFintype (ZMod (F.order d))).map ZMod.val)
-      ((ProbComp.eval (F.sampleExp n d)).map (· % F.order d))
-      ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  have h := (F.closeTo_uniform_sampleExp n d).map ZMod.val
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).map (· % F.order d))
+      (((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+  have h := (F.closeTo_sampleNonzeroExp_uniform n d).map ZMod.val
   rw [PMF.map_comp] at h
-  have hrhs : (ProbComp.eval (F.sampleExp n d)).map
+  have hrhs : (ProbComp.eval (F.sampleNonzeroExp n d)).map
         (ZMod.val ∘ (Nat.cast : ℕ → ZMod (F.order d))) =
-      (ProbComp.eval (F.sampleExp n d)).map (· % F.order d) := by
+      (ProbComp.eval (F.sampleNonzeroExp n d)).map (· % F.order d) := by
     congr 1 with s
     simp only [Function.comp_apply, ZMod.val_natCast]
   rwa [hrhs] at h
 
 /-- Replacing `lsagSignSampleCoins n d k` by exact uniform `(u, sVec)` modulo `F.order d` incurs
-statistical distance at most `(k + 1) / 2 ^ n`. -/
+statistical distance at most `(k + 1) / 2 ^ n + (F.order d)⁻¹`. -/
 theorem closeTo_lsagSignSampleCoins (F : DecodablePrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) (k : ℕ) :
     CloseTo
@@ -169,13 +169,15 @@ theorem closeTo_lsagSignSampleCoins (F : DecodablePrimeOrderGroupFamily) (n : �
         (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) k).map fun sVec =>
           (u.val, List.ofFn fun i => (sVec i).val.bits))
       (ProbComp.eval (F.lsagSignSampleCoins n d k))
-      (((k + 1 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) := by
+      (((k + 1 : ℕ) : ℝ≥0) / 2 ^ n + (F.order d : ℝ≥0)⁻¹ : ℝ≥0) := by
   have hu := F.closeTo_lsagSignSampleCoins_u n d
   have hsItem : CloseTo
       ((PMF.uniformOfFintype (ZMod (F.order d))).map fun s => s.val.bits)
       (ProbComp.eval ((fun x => (x % F.order d).bits) <$> F.sampleExp n d))
       ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    simpa only [PMF.map_comp, ProbComp.eval_map, Function.comp_def] using hu.map Nat.bits
+    have h := (F.closeTo_uniform_sampleExp n d).map fun s : ZMod (F.order d) => s.val.bits
+    rw [PMF.map_comp] at h
+    simpa only [ProbComp.eval_map, Function.comp_def, ZMod.val_natCast] using h
   have hs : CloseTo
       ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) k).map
         fun sVec => List.ofFn fun i => (sVec i).val.bits)
@@ -196,10 +198,10 @@ theorem closeTo_lsagSignSampleCoins (F : DecodablePrimeOrderGroupFamily) (n : �
           (u.val, List.ofFn fun i => (sVec i).val.bits) := by
     simp only [pmf_norm, Function.comp_def]
   have hrhsEval :
-      ((ProbComp.eval (F.sampleExp n d)).map (· % F.order d)).bind (fun u =>
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).map (· % F.order d)).bind (fun u =>
         (ProbComp.eval (OracleComp.replicate k
           ((fun x => (x % F.order d).bits) <$> F.sampleExp n d))).map (u, ·)) =
-      (ProbComp.eval (F.sampleExp n d)).bind fun u =>
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun u =>
         ProbComp.eval ((fun sWords => (u % F.order d, sWords)) <$>
           OracleComp.replicate k ((fun x => (x % F.order d).bits) <$> F.sampleExp n d)) := by
     simp only [pmf_norm, ProbComp.eval_map, Function.comp_def]
@@ -315,13 +317,14 @@ theorem lsagSignWord_toFunc {F : DecodablePrimeOrderGroupFamily} {n : ℕ}
     (ctx : LSAGSignCtx F) (signerIdx : ℕ) (skWord : List Bool)
     (hki : ctx.keyImage = F.lsagKeyImage ctx.d ctx.hWord skWord)
     (hpre : F.lsagSignPrecheck ctx.d ctx.hWord ctx.ring signerIdx = true)
+    (hsk : F.lsagSignSkValid ctx.d ctx.ring signerIdx skWord = true)
     (table : List (List Bool × List Bool)) :
     (ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep ctx.m q.2 s)
       (F.lsagSignWord n ctx.d ctx.m ctx.hWord ctx.ring ctx.msg signerIdx skWord) table).map
         (Prod.map id fun tbl y => tbl.lookup y) =
       (ProbComp.eval (F.lsagSignSampleCoins n ctx.d ctx.ring.length)).bind fun (u, sWords) =>
         lsagSignWithCoinsFunc ctx signerIdx skWord u sWords (fun y => table.lookup y) := by
-  rw [lsagSignWord, ite_eq_left hpre]
+  rw [lsagSignWord, ite_eq_left (by simp [hpre, hsk])]
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
     ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, pmf_norm, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun coins => ?_)

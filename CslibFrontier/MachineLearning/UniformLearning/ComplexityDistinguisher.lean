@@ -78,7 +78,6 @@ p. 18:12) makes this point about `BPP`-natural properties.
 
 ## Main definitions
 
-* `Cslib.MachineLearning.UniformLearning.membershipOracle`: membership queries as word requests.
 * `Cslib.MachineLearning.UniformLearning.HasOracleLearner`: `(ε, δ)`-learners running in time `T`.
 * `Cslib.MachineLearning.UniformLearning.HasNontrivialLearner`: non-trivial learners.
 * `Cslib.MachineLearning.UniformLearning.IsComplexityDistinguisher`: complexity distinguishers.

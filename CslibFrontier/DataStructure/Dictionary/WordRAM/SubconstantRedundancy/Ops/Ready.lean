@@ -875,7 +875,7 @@ theorem canonical_dfsProbePre {U V n R p_min q_min p_max q_max w base padCard : 
     canonical_dfs_bit_bounds h hU (base := base) h3
   set M := readBitsAt tl.dfs.sc.streamBase (tl.dfs.sub3BaseOff + u₃.val * tl.dfs.sub3TotalBits)
     tl.dfs.sub3TotalBits w s.mem
-  have htag_bd := (hrep.dfsTabRep h3 M (readBitsAt_lt _ _ _ _ _) id₃).1
+  have htag_bd := ((hrep.dfsTabRep h3).2.2 M (readBitsAt_lt _ _ _ _ _) id₃).2.1
   have hfb_le : tl.dfs.descFieldBits ≤ w := by
     dsimp only [tl, canonicalTreeLayout, mkCanonicalDfsEnv, descFieldBits]
     rw [canonicalSchedule_univ h]

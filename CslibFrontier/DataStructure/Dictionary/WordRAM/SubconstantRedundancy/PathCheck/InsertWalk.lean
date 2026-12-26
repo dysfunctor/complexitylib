@@ -487,13 +487,7 @@ theorem insWritePathPair_spec
         InsPathOk h w base st.seeds x m t.mem) := by
   intro P tl cm arg
   have hfr_st := canonical_forest_frontier hfr
-  have hu_lt : cm.node.val < 2 ^ descFieldBits P :=
-    (cm.node.isLt.trans_le ((P.numNodes_le_cap hm).trans_eq (canonicalSchedule_cap h))).trans_le
-      (((Nat.le_mul_of_pos_left n Nat.two_pos).trans h.two_mul_n_le_univ).trans
-        ((canonicalSchedule_univ h).symm.le.trans (Nat.le_pow_clog Nat.one_lt_two P.univ)))
-  have hid_lt : cm.id.val < 2 ^ descFieldBits P :=
-    cm.id.isLt.trans_le
-      (Nat.pow_le_pow_right Nat.two_pos (canonical_idBits_le_descFieldBits h h1 hm).2)
+  obtain ⟨hid_lt, -, hu_lt⟩ := canonical_coord_lt_descFieldBits h h1 hm cm
   obtain ⟨hwp0, hw0, hp0, hs0, hd0⟩ :=
     canonical_pathField_write hU hfr_st hwf hrep hm (fld := 0) (by decide) hu_lt
   obtain ⟨hwp1, hw1, hp1, hs1, hd1⟩ :=

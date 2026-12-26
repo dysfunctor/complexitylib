@@ -43,6 +43,7 @@ positive rational scale `c`. The rounded values bracket the input (`Rat.roundDow
   `Rat.den_intCast_div_le`: numerator magnitude and denominator bounds for rational arithmetic
   operations.
 * `Cslib.ForMathlib.Rat.abs_le_natAbs_num`: magnitude bound `|q| ≤ q.num.natAbs`.
+* `Cslib.ForMathlib.Rat.floor_intCast_div_intCast`: `⌊z / d⌋ = z / d` for integers, `0 ≤ d`.
 * `Rat.height_inv`, `Rat.height_divInt_le`, `Rat.height_mul_le`, `Rat.height_div_le`,
   `Rat.height_add_le`: arithmetic height bounds.
 -/
@@ -251,6 +252,12 @@ end Rat
 
 namespace Cslib.ForMathlib.Rat
 
+/-- Rounding down at a positive scale moves the input by at most `1 / c`. -/
+theorem abs_roundDown_sub_le {c : ℚ} (hc : 0 < c) (q : ℚ) : |Rat.roundDown c q - q| ≤ c⁻¹ := by
+  rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.2 (Rat.roundDown_le hc q)), Rat.roundDown,
+    sub_le_iff_le_add, ← sub_le_iff_le_add', le_div_iff₀ hc, sub_mul, inv_mul_cancel₀ hc.ne']
+  linarith [Int.lt_floor_add_one (q * c)]
+
 /-- The absolute value of a rational number is at most its reduced numerator magnitude. -/
 theorem abs_le_natAbs_num (q : ℚ) : |q| ≤ (q.num.natAbs : ℚ) := by
   have hden0 : (0 : ℚ) ≤ q.den := Nat.cast_nonneg q.den
@@ -259,5 +266,11 @@ theorem abs_le_natAbs_num (q : ℚ) : |q| ≤ (q.num.natAbs : ℚ) := by
     |q| = (q.num.natAbs : ℚ) / q.den := by
       rw [Nat.cast_natAbs, Int.cast_abs, ← abs_of_nonneg hden0, ← abs_div, Rat.num_div_den]
     _ ≤ (q.num.natAbs : ℚ) := div_le_self (Nat.cast_nonneg _) hden1
+
+/-- `⌊z / d⌋ = z / d` for integers `z` and `d ≥ 0`. -/
+theorem floor_intCast_div_intCast (z : ℤ) {d : ℤ} (hd : 0 ≤ d) : ⌊(z : ℚ) / d⌋ = z / d := by
+  have := _root_.Rat.floor_intCast_div_natCast z d.toNat
+  have hd' : ((d.toNat : ℕ) : ℚ) = (d : ℚ) := by exact_mod_cast Int.toNat_of_nonneg hd
+  rwa [hd', Int.toNat_of_nonneg hd] at this
 
 end Cslib.ForMathlib.Rat

@@ -296,16 +296,17 @@ private theorem runSeq_gmwVerifier {α : Type} (generator : List Bool → List B
     bind_map_left, map_bind, pure_bind, map_pure]
 
 /-- **Completeness of the sequentially amplified GMW protocol.** When
-`ThreeSAT.verifier (f a, w) = true`, `gmwSeqProver` makes `gmwSeqVerifier` accept with
-probability `1`. -/
+`ThreeSAT.verifier (f a, w) = true` and `0 < length (n + 7)`, `gmwSeqProver` makes `gmwSeqVerifier`
+accept with probability `1`. -/
 theorem acceptProb_gmwSeqVerifier_gmwSeqProver {α : Type} {generator : List Bool → List Bool}
     {length : ℕ → ℕ} (hlen : ∀ seed, (generator seed).length = length seed.length)
     (f : α → CNF ℕ) (k : ℕ → ℕ) (n : ℕ) (a : α) {w : List Bool}
-    (hw : ThreeSAT.verifier (f a, w) = true) :
+    (hw : ThreeSAT.verifier (f a, w) = true) (hm : 0 < length (n + 7)) :
     acceptProb (gmwSeqVerifier generator length f k n a)
       (gmwSeqProver generator (n + 7) (length (n + 7)) (f a) w (k n)) = 1 := by
   have hsupp := (PMF.apply_eq_one_iff _ true).mp (by
-    simpa only [acceptProb, run_gmwProver_fst] using acceptProb_gmwVerifier_gmwProver hlen f n a hw)
+    simpa only [acceptProb, run_gmwProver_fst] using
+      acceptProb_gmwVerifier_gmwProver hlen f n a hw hm)
   rw [acceptProb, run_gmwSeqProver_fst, PMF.apply_eq_one_iff]
   refine Set.eq_singleton_iff_nonempty_unique_mem.mpr ⟨PMF.support_nonempty _, fun b hb => ?_⟩
   supp_cases hb [gmwSeqVerifier, runSeq_map, Functor.map_map, Prod.map_fst] with

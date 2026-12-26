@@ -214,26 +214,10 @@ theorem crtCombine_modInv_eq_unitsChineseRemainder_symm_val (d : ModulusDesc)
     (hcop : d.p.Coprime d.q) (u_p : (ZMod d.p)ˣ) (u_q : (ZMod d.q)ˣ) :
     crtCombine d.p d.q (u_p.val.val % d.p) u_q.val.val (BinaryGcd.modInv d.p d.q) =
       ((unitsChineseRemainder hcop).symm (u_p, u_q)).val.val := by
-  have : Fact d.p.Prime := ⟨d.prime_p⟩
-  have : Fact d.q.Prime := ⟨d.prime_q⟩
-  let u := (unitsChineseRemainder hcop).symm (u_p, u_q)
-  have hu : unitsChineseRemainder hcop u = (u_p, u_q) :=
-    (unitsChineseRemainder hcop).apply_symm_apply (u_p, u_q)
-  have h1 : u.val.val % d.p = u_p.val.val := by
-    have hc : (ZMod.chineseRemainder hcop u.val).1 = u_p.val := by
-      rw [← coe_unitsChineseRemainder_fst hcop u, hu]
-    rw [← ZMod.natCast_zmod_val u.val, map_natCast, Prod.fst_natCast] at hc
-    simpa only [ZMod.val_natCast] using congrArg ZMod.val hc
-  have h2 : u.val.val % d.q = u_q.val.val := by
-    have hc : (ZMod.chineseRemainder hcop u.val).2 = u_q.val := by
-      rw [← coe_unitsChineseRemainder_snd hcop u, hu]
-    rw [← ZMod.natCast_zmod_val u.val, map_natCast, Prod.snd_natCast] at hc
-    simpa only [ZMod.val_natCast] using congrArg ZMod.val hc
-  have hinv : (BinaryGcd.modInv d.p d.q : ZMod d.q) * d.p = 1 := by
-    have hm := BinaryGcd.mul_modInv_modEq_one d.prime_q.pos hcop
-    rwa [← ZMod.natCast_eq_natCast_iff, Nat.cast_mul, Nat.cast_one, mul_comm] at hm
-  exact crtCombine_eq u.val.val_lt
-    ((Nat.mod_eq_of_lt u_p.val.val_lt).trans h1.symm) h2.symm _ hinv
+  have : NeZero d.p := ⟨d.prime_p.ne_zero⟩
+  have : NeZero d.q := ⟨d.prime_q.ne_zero⟩
+  rw [Nat.mod_eq_of_lt u_p.val.val_lt]
+  exact crtCombine_modInv_units_val hcop u_p u_q
 
 /-- Combining accepted per-prime nonresidues `(z_p, z_q)` via `Cslib.crtCombine` and
 `BinaryGcd.modInv` yields the canonical natural representative of an element of
@@ -364,12 +348,7 @@ private theorem rejectProb_qnrRejectionSpec_le {p : ℕ} [Fact p.Prime] (hp : 2 
     (natPredRejectionSpec (encNat p).length (isNonresidueModPrime p)).rejectProb ≤
       ((3 / 4 : ℝ≥0) : ℝ≥0∞) := by
   have hsize_ge : 2 ≤ p.size := Nat.lt_size.mpr (by omega : 2 ^ 1 ≤ p)
-  have hpow_le_p : 2 ^ (p.size - 1) ≤ p := Nat.lt_size.mp (by omega : p.size - 1 < p.size)
-  have hpow_ne_p : 2 ^ (p.size - 1) ≠ p := by
-    intro heq
-    have hdvd : 2 ∣ 2 ^ (p.size - 1) := dvd_pow_self 2 (by omega)
-    rw [heq] at hdvd
-    rcases (Nat.dvd_prime Fact.out).mp hdvd with h2 | h2 <;> omega
+  have hpow_le : 2 ^ (p.size - 1) ≤ p - 1 := two_pow_pred_le_prime_sub_one Fact.out hp le_rfl
   have htwo_card := two_mul_card_primeNonresidues hp
   have hfour : 2 ^ (encNat p).length ≤ 4 * (primeNonresidues p).card := by
     rw [encNat_apply, Nat.size_eq_bits_len]

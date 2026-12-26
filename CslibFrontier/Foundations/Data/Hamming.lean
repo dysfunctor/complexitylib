@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Johannes Bausch. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Johannes Bausch
 -/
 
 module
@@ -73,6 +73,12 @@ open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] {β : ι → Type*} [∀ i, DecidableEq (β i)]
 
+/-- Reindexing coordinates by an equivalence preserves Hamming weight. -/
+theorem Cslib.ForMathlib.hammingNorm_comp_equiv {ι ι' α : Type*} [Fintype ι] [Fintype ι']
+    [Zero α] [DecidableEq α] (e : ι' ≃ ι) (v : ι → α) :
+    hammingNorm (v ∘ e) = hammingNorm v :=
+  Finset.card_equiv e (fun _ => by simp)
+
 /-! ### Relative Hamming distance -/
 
 /-- The Hamming distance counts the subtype of coordinates where the two functions differ. -/
@@ -117,19 +123,13 @@ theorem exists_hammingDist_le_and_hammingDist_le {x y : ∀ i, β i} {r s : ℕ}
   classical
   set D := univ.filter fun i => x i ≠ y i
   obtain ⟨A, hAD, hA⟩ := exists_subset_card_eq (min_le_right r #D)
-  refine ⟨fun i => if i ∈ A then y i else x i, ?_, ?_⟩
-  · have hfilter : (univ.filter fun i => x i ≠ if i ∈ A then y i else x i) = A := by
-      ext i
-      by_cases hi : i ∈ A
-      · simpa [hi] using (mem_filter.1 (hAD hi)).2
-      · simp [hi]
-    rw [hammingDist, hfilter, hA]
+  obtain ⟨z, hz₁, hz₂⟩ := Cslib.ForMathlib.Finset.exists_filter_ne_card_split x y hAD
+  refine ⟨z, ?_, ?_⟩
+  · rw [hammingDist_comm, hammingDist, hz₁, hA]
     exact min_le_left _ _
-  · have hfilter : (univ.filter fun i => (if i ∈ A then y i else x i) ≠ y i) = D \ A := by
-      ext i
-      by_cases hi : i ∈ A <;> simp [hi, D]
-    have hD : #D ≤ r + s := h
-    rw [hammingDist, hfilter, card_sdiff_of_subset hAD, hA]
+  · have hD : #D ≤ r + s := h
+    rw [hammingDist, hz₂, hA]
+    change #D - min r #D ≤ s
     omega
 
 /-- If two words are more than `s + t` apart, a word within distance `s` of the first is more than

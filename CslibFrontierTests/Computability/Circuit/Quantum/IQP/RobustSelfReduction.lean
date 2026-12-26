@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.IQP.RobustSelfReduction
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for Berlekamp–Welch High-Noise Self-Reduction and Additive-to-Multiplicative Reduction
@@ -21,8 +18,12 @@ Exercises:
 1. Concrete `3 × 3` matrix over `ZMod 17` (`permanent = 7`) recovered under full-radius `e = 6`
    adversarial line corruption (`37.5%` error rate along the 16 nonzero line points) via
    `bwLineRecover_eq_some_of_hasLineDegree` and `permanent_hasLineDegree`, plus high-noise `2 / 3`
-   permanent self-reduction (`berlekampWelch_permanent_selfReduction_two_thirds`) and `k`-trial
-   repetition bounds (`bwLineRecover_repeat_fail_prob_le`).
+   permanent self-reduction (`berlekampWelch_permanent_selfReduction_two_thirds`), `k`-trial
+   simultaneous-failure / list-containment bounds (`bwLineRecover_repeat_fail_prob_le`), and two
+   negative witnesses demonstrating two-sided wrong-value output (a single-line `s = 10` corruption
+   on `mat3` returning `some (mat3.permanent + 1)`, and a `ZMod 17 × ZMod 17`, `d = 0`,
+   `δ = 117 / 289 < 1 / 2` oracle whose wrong value `some 1` beats the true value `some 0` by a
+   strict majority `≥ 208 / 289 > 1 / 2`).
 2. Concrete `3`-spin quadratic + cubic Ising hypergraph (`m₂ = 1, m₃ = 1`, degree `5`) over
    `ZMod 17` with non-zero local, quadratic, and cubic weights (`isingPartition = 15`), zero
    coupling value (`2 ^ 3 = 8`), and full-radius `e = 5` exact recovery under adversarial
@@ -140,6 +141,202 @@ theorem witness_mat3_repeat_three_trials
       oracle M ≠ M.permanent} : ℝ) / (1 - (3 : ℝ) / ((17 : ℝ) - 1))) ^ 3 ≤ (1 / 3 : ℝ) ^ 3 :=
     pow_le_pow_left₀ (by positivity) hbase 3
   linarith [hrep, hpow]
+
+/-- Adversarial oracle corrupting `10` nonzero points (`t ∈ {1..10}`) of `mat3 + t • dir3` to
+`M.permanent + 1`, leaving only `6 = bwRadius 16 3` disagreements with the shifted degree-`3`
+polynomial `t ↦ (mat3 + t • dir3).permanent + 1`. -/
+def twoSidedAdvOracle3 (M : Matrix (Fin 3) (Fin 3) (ZMod 17)) : ZMod 17 :=
+  if ∃ t : ZMod 17, 1 ≤ t.val ∧ t.val ≤ 10 ∧ M = mat3 + t • dir3 then
+    M.permanent + 1
+  else
+    M.permanent
+
+/-- **Negative single-line two-sided error witness:** corrupting `10` nonzero points along
+`mat3 + t • dir3` causes `bwLineRecover` to return `some (mat3.permanent + 1)` (`some 8 ≠ some 7`)
+rather than `none`. -/
+theorem witness_mat3_twoSided_wrong_output :
+    bwLineRecover 3 twoSidedAdvOracle3 mat3 dir3 = some (mat3.permanent + 1) ∧
+      mat3.permanent + 1 ≠ mat3.permanent := by
+  refine ⟨?_, by rw [witness_mat3_permanent]; decide⟩
+  obtain ⟨p, hp_deg, hp_eval⟩ := permanent_hasLineDegree (ZMod 17) 3 mat3 dir3
+  let q : Polynomial (ZMod 17) := p + Polynomial.C 1
+  have hq_deg : q.degree < ((3 + 1 : ℕ) : WithBot ℕ) :=
+    (Polynomial.degree_add_le p (Polynomial.C 1)).trans_lt
+      (max_lt hp_deg (Polynomial.degree_C_le.trans_lt (WithBot.coe_lt_coe.mpr (by omega))))
+  have hq_eval : ∀ t : ZMod 17, q.eval t = (mat3 + t • dir3).permanent + 1 := fun t => by
+    simp only [q, Polynomial.eval_add, Polynomial.eval_C, hp_eval]
+  refine bwLineRecover_eq_some_of_hammingDist_le (P := fun M => M.permanent + 1)
+    (A := mat3) (R := dir3) (p := q) hq_deg hq_eval (e := 6) (by rw [ZMod.card]) ?_
+  have hsub : Finset.univ.filter (fun t : {t : ZMod 17 // t ≠ 0} =>
+        (mat3 + t.val • dir3).permanent + 1 ≠ twoSidedAdvOracle3 (mat3 + t.val • dir3)) ⊆
+      Finset.univ.filter (fun t : {t : ZMod 17 // t ≠ 0} => 11 ≤ t.val.val) := by
+    intro t ht
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ht ⊢
+    by_contra hlt
+    have ht1 : 1 ≤ t.val.val := Nat.pos_of_ne_zero fun h0 => t.property (by
+      simpa only [ZMod.val_eq_zero] using h0)
+    have hcond : ∃ s : ZMod 17, 1 ≤ s.val ∧ s.val ≤ 10 ∧
+        mat3 + t.val • dir3 = mat3 + s • dir3 := ⟨t.val, ht1, by omega, rfl⟩
+    unfold twoSidedAdvOracle3 at ht
+    rw [ite_eq_left hcond] at ht
+    exact ht rfl
+  calc hammingDist
+        (fun t : {t : ZMod 17 // t ≠ 0} => (mat3 + t.val • dir3).permanent + 1)
+        (fun t => twoSidedAdvOracle3 (mat3 + t.val • dir3))
+      ≤ (Finset.univ.filter fun t : {t : ZMod 17 // t ≠ 0} => 11 ≤ t.val.val).card :=
+        Finset.card_le_card hsub
+    _ = 6 := by decide
+
+/-- Selector for `13` of the `18` lines through `(0, 0)` in `ZMod 17 × ZMod 17`. -/
+abbrev twoSidedBadLine (v : ZMod 17 × ZMod 17) : Prop :=
+  v.1 ≠ 0 ∧ (v.2 * v.1⁻¹).val < 13
+
+/-- Adversarial oracle on `ZMod 17 × ZMod 17` for the constant-zero polynomial (`d = 0`): on each
+of `13` lines through `(0, 0)`, it corrupts `9` of the `16` nonzero points to `1`, giving uniform
+error rate `δ = 117 / 289 ∈ (1 / 4, 1 / 2)`. -/
+def twoSidedZeroOracle (v : ZMod 17 × ZMod 17) : ZMod 17 :=
+  if twoSidedBadLine v ∧ v.1.val ≤ 9 then 1 else 0
+
+private theorem card_slope_filter (p : ZMod 17 → Prop) [DecidablePred p] :
+    (Finset.univ.filter fun v : ZMod 17 × ZMod 17 =>
+        twoSidedBadLine v ∧ p v.1).card =
+      (Finset.univ.filter fun x : ZMod 17 => x ≠ 0 ∧ p x).card * 13 := by
+  let sx := Finset.univ.filter fun x : ZMod 17 => x ≠ 0 ∧ p x
+  let ss := Finset.univ.filter fun s : ZMod 17 => s.val < 13
+  have h13 : ss.card = 13 := by decide
+  have himg : (sx ×ˢ ss).image (fun q : ZMod 17 × ZMod 17 => (q.1, q.2 * q.1)) =
+      Finset.univ.filter fun v : ZMod 17 × ZMod 17 => twoSidedBadLine v ∧ p v.1 := by
+    ext ⟨x, y⟩
+    simp only [Finset.mem_image, Finset.mem_product, Finset.mem_filter, Finset.mem_univ, true_and,
+      sx, ss]
+    simp only [twoSidedBadLine]
+    constructor
+    · rintro ⟨⟨a, s⟩, ⟨⟨ha0, hap⟩, hs⟩, hEq⟩
+      simp only [Prod.mk.injEq] at hEq
+      rcases hEq with ⟨rfl, rfl⟩
+      refine ⟨⟨ha0, ?_⟩, hap⟩
+      rwa [mul_assoc, mul_inv_cancel₀ ha0, mul_one]
+    · rintro ⟨⟨hx0, hs⟩, hxp⟩
+      exact ⟨(x, y * x⁻¹), ⟨⟨hx0, hxp⟩, hs⟩, Prod.ext rfl (by
+        rw [mul_assoc, inv_mul_cancel₀ hx0, mul_one])⟩
+  have hinj : Set.InjOn (fun q : ZMod 17 × ZMod 17 => (q.1, q.2 * q.1)) ↑(sx ×ˢ ss) := by
+    rintro ⟨x₁, s₁⟩ h₁ ⟨x₂, s₂⟩ h₂ hEq
+    simp only [Finset.mem_coe, Finset.mem_product, Finset.mem_filter, Finset.mem_univ, true_and,
+      sx] at h₁
+    simp only [Prod.mk.injEq] at hEq
+    rcases hEq with ⟨rfl, hy⟩
+    exact Prod.ext rfl (mul_right_cancel₀ h₁.1.1 hy)
+  rw [← himg, Finset.card_image_of_injOn hinj, Finset.card_product, h13]
+
+/-- **Negative threshold witness (`d = 0`, `δ = 117 / 289 < 1 / 2`):** even though
+`δ = 117 / 289 < (1 - 0 / 16) / 2` (so `bwLineRecover_prob_pos` guarantees strictly positive
+probability of returning `some 0`), the decoder returns the wrong value `some 1` on at least
+`208 / 289 > 1 / 2` of all directions, leaving the true value `some 0` at `≤ 81 / 289 < 1 / 2`.
+Thus `δ < (1 - d / N) / 2` gives list-containment under repetition, not strict-majority recovery. -/
+theorem witness_zmod17_twoSided_majority_wrong :
+    let P : ZMod 17 × ZMod 17 → ZMod 17 := fun _ => 0
+    (Finset.dens {M : ZMod 17 × ZMod 17 | twoSidedZeroOracle M ≠ P M} : ℝ) = (117 / 289 : ℝ) ∧
+      (Finset.dens {M : ZMod 17 × ZMod 17 | twoSidedZeroOracle M ≠ P M} : ℝ) <
+        (1 - (0 : ℝ) / ((17 : ℝ) - 1)) / 2 ∧
+      (0 : ℝ) < (Finset.dens {R : ZMod 17 × ZMod 17 |
+        bwLineRecover 0 twoSidedZeroOracle (0 : ZMod 17 × ZMod 17) R = some 0} : ℝ) ∧
+      (208 / 289 : ℝ) ≤ (Finset.dens {R : ZMod 17 × ZMod 17 |
+        bwLineRecover 0 twoSidedZeroOracle (0 : ZMod 17 × ZMod 17) R = some 1} : ℝ) ∧
+      (Finset.dens {R : ZMod 17 × ZMod 17 |
+        bwLineRecover 0 twoSidedZeroOracle (0 : ZMod 17 × ZMod 17) R = some 0} : ℝ) ≤
+        (81 / 289 : ℝ) := by
+  classical
+  intro P
+  have hP0 : HasLineDegree P 0 := fun _ _ => ⟨0, by simp, fun _ => by simp [P]⟩
+  have herr_set : (Finset.univ.filter fun M : ZMod 17 × ZMod 17 => twoSidedZeroOracle M ≠ P M) =
+      Finset.univ.filter fun M : ZMod 17 × ZMod 17 => twoSidedBadLine M ∧ M.1.val ≤ 9 := by
+    ext M
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, P]
+    unfold twoSidedZeroOracle
+    split_ifs with h
+    · exact ⟨fun _ => h, fun _ => by decide⟩
+    · exact ⟨fun hne => absurd rfl hne, fun hc => absurd hc h⟩
+  have herr_card : (Finset.univ.filter fun M : ZMod 17 × ZMod 17 =>
+      twoSidedZeroOracle M ≠ P M).card = 117 := by
+    rw [herr_set, card_slope_filter (fun x => x.val ≤ 9),
+      (by decide : (Finset.univ.filter fun x : ZMod 17 => x ≠ 0 ∧ x.val ≤ 9).card = 9)]
+  have hdens_err : (Finset.dens {M : ZMod 17 × ZMod 17 | twoSidedZeroOracle M ≠ P M} : ℝ) =
+      (117 / 289 : ℝ) := by
+    rw [Finset.nnratCast_dens, herr_card]; norm_num
+  have hlt_half : (Finset.dens {M : ZMod 17 × ZMod 17 | twoSidedZeroOracle M ≠ P M} : ℝ) <
+      (1 - (0 : ℝ) / ((17 : ℝ) - 1)) / 2 := by
+    rw [hdens_err]; norm_num
+  have hpos : (0 : ℝ) < (Finset.dens {R : ZMod 17 × ZMod 17 |
+      bwLineRecover 0 twoSidedZeroOracle (0 : ZMod 17 × ZMod 17) R = some 0} : ℝ) := by
+    have hδ : (Finset.dens {M : ZMod 17 × ZMod 17 | twoSidedZeroOracle M ≠ P M} : ℝ) <
+        (1 - ((0 : ℕ) : ℝ) / ((Fintype.card (ZMod 17) : ℝ) - 1)) / 2 := by
+      rw [ZMod.card, Nat.cast_zero]; exact hlt_half
+    exact bwLineRecover_prob_pos hP0 (by rw [ZMod.card]; omega) hδ 0
+  have hsub1 : (Finset.univ.filter fun R : ZMod 17 × ZMod 17 => twoSidedBadLine R) ⊆
+      Finset.univ.filter fun R : ZMod 17 × ZMod 17 =>
+        bwLineRecover 0 twoSidedZeroOracle (0 : ZMod 17 × ZMod 17) R = some 1 := by
+    intro R hR
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hR ⊢
+    refine bwLineRecover_eq_some_of_hammingDist_le (P := fun _ => (1 : ZMod 17))
+      (Polynomial.degree_C_le.trans_lt (WithBot.coe_lt_coe.mpr (by omega)))
+      (fun _ => Polynomial.eval_C) (e := 7) (by rw [ZMod.card]; omega) ?_
+    have hcard_le : (Finset.univ.filter (fun t : {t : ZMod 17 // t ≠ 0} =>
+          (1 : ZMod 17) ≠ twoSidedZeroOracle (0 + t.val • R))).card ≤
+        (Finset.univ.filter (fun u : ZMod 17 => u ≠ 0 ∧ ¬ u.val ≤ 9)).card := by
+      refine Finset.card_le_card_of_injOn (fun t : {t : ZMod 17 // t ≠ 0} => t.val * R.1)
+        (fun t ht => ?_) (fun t₁ _ t₂ _ heq => Subtype.ext (mul_right_cancel₀ hR.1 heq))
+      simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at ht ⊢
+      have hprod_ne : t.val * R.1 ≠ 0 := mul_ne_zero t.property hR.1
+      have hslope : (t.val * R.2) * (t.val * R.1)⁻¹ = R.2 * R.1⁻¹ := by
+        rw [mul_inv, mul_comm (t.val⁻¹), ← mul_assoc, mul_assoc t.val R.2 R.1⁻¹,
+          mul_comm t.val (R.2 * R.1⁻¹), mul_assoc, mul_inv_cancel₀ t.property, mul_one]
+      refine ⟨hprod_ne, fun hle => ?_⟩
+      have hcond : twoSidedBadLine (0 + t.val • R) ∧ (0 + t.val • R).1.val ≤ 9 := by
+        simp only [zero_add, Prod.smul_fst, Prod.smul_snd, smul_eq_mul, twoSidedBadLine]
+        exact ⟨⟨hprod_ne, hslope.symm ▸ hR.2⟩, hle⟩
+      unfold twoSidedZeroOracle at ht
+      rw [ite_eq_left hcond] at ht
+      exact ht rfl
+    exact hcard_le.trans_eq (by decide)
+  have hbad_card : (Finset.univ.filter fun R : ZMod 17 × ZMod 17 =>
+      twoSidedBadLine R).card = 208 := by
+    simpa only [and_true] using
+      (card_slope_filter (fun _ => True)).trans (by
+        rw [(by decide : (Finset.univ.filter fun x : ZMod 17 => x ≠ 0 ∧ True).card = 16)])
+  have hwrong : (208 / 289 : ℝ) ≤ (Finset.dens {R : ZMod 17 × ZMod 17 |
+      bwLineRecover 0 twoSidedZeroOracle (0 : ZMod 17 × ZMod 17) R = some 1} : ℝ) := by
+    have hdens_bad : (Finset.dens {R : ZMod 17 × ZMod 17 | twoSidedBadLine R} : ℝ) =
+        (208 / 289 : ℝ) := by
+      rw [Finset.nnratCast_dens, hbad_card]; norm_num
+    rw [← hdens_bad]
+    exact NNRat.cast_le.2 (Finset.dens_le_dens hsub1)
+  have htrue_le : (Finset.dens {R : ZMod 17 × ZMod 17 |
+      bwLineRecover 0 twoSidedZeroOracle (0 : ZMod 17 × ZMod 17) R = some 0} : ℝ) ≤
+      (81 / 289 : ℝ) := by
+    have hdisj : Disjoint
+        (Finset.univ.filter fun R : ZMod 17 × ZMod 17 =>
+          bwLineRecover 0 twoSidedZeroOracle (0 : ZMod 17 × ZMod 17) R = some 0)
+        (Finset.univ.filter fun R : ZMod 17 × ZMod 17 =>
+          bwLineRecover 0 twoSidedZeroOracle (0 : ZMod 17 × ZMod 17) R = some 1) := by
+      rw [Finset.disjoint_left]
+      intro R h0 h1
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at h0 h1
+      exact (by decide : (0 : ZMod 17) ≠ 1) (Option.some.inj (h0.symm.trans h1))
+    have hcard : (Finset.univ.filter fun R : ZMod 17 × ZMod 17 =>
+          bwLineRecover 0 twoSidedZeroOracle (0 : ZMod 17 × ZMod 17) R = some 0).card +
+        (Finset.univ.filter fun R : ZMod 17 × ZMod 17 =>
+          bwLineRecover 0 twoSidedZeroOracle (0 : ZMod 17 × ZMod 17) R = some 1).card ≤
+        Fintype.card (ZMod 17 × ZMod 17) :=
+      (Finset.card_union_of_disjoint hdisj).symm ▸ Finset.card_le_univ _
+    have hsum : (Finset.dens {R : ZMod 17 × ZMod 17 |
+          bwLineRecover 0 twoSidedZeroOracle (0 : ZMod 17 × ZMod 17) R = some 0} : ℝ) +
+        (Finset.dens {R : ZMod 17 × ZMod 17 |
+          bwLineRecover 0 twoSidedZeroOracle (0 : ZMod 17 × ZMod 17) R = some 1} : ℝ) ≤ 1 := by
+      rw [Finset.nnratCast_dens, Finset.nnratCast_dens, ← add_div,
+        div_le_one (by norm_num : (0 : ℝ) < Fintype.card (ZMod 17 × ZMod 17))]
+      exact_mod_cast hcard
+    linarith
+  exact ⟨hdens_err, hlt_half, hpos, hwrong, htrue_le⟩
 
 /-! ### 2. Concrete quadratic + cubic Ising partition function recovery over `ZMod 17` -/
 

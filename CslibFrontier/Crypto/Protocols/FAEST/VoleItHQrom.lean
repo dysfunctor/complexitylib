@@ -373,21 +373,22 @@ theorem voleItHIdeal5MoveGrinding_qrom_deterministic_rbr_knowledge_soundness_exp
     (encSym : VoleItHSym F X Y n τ d_zk → List Bool)
     (decSym : List Bool → VoleItHSym F X Y n τ d_zk) (hdec : Function.LeftInverse decSym encSym)
     (defaultSym : VoleItHSym F X Y n τ d_zk)
-    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS
-      (VoleItHChal F K_vh t (BitString pChal.securityBits)) W → VoleItHStmt F n t d_zk)
-    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS
-      (VoleItHChal F K_vh t (BitString pChal.securityBits)) W →
-      BCSProof 2 (VoleItHSym F X Y n τ d_zk))
     (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
     (fsDecode : ι_FS → BCSFSQuery (VoleItHStmt F n t d_zk)
       (VoleItHChal F K_vh t (BitString pChal.securityBits)))
     (fsEnc : BCSFSQuery (VoleItHStmt F n t d_zk)
       (VoleItHChal F K_vh t (BitString pChal.securityBits)) → ι_FS)
-    (hfs_inv : ∀ a (j : Fin 2)
+    (hfs_inv : ∀ (x : VoleItHStmt F n t d_zk) (roots : Fin 2 → List Bool) (j : Fin 2)
       (chals : Fin 2 → VoleItHChal F K_vh t (BitString pChal.securityBits)),
-      fsDecode (fsEnc (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j))) =
-        (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges chals j)))
+      (∀ i, (roots i).length = σ) →
+      fsDecode (fsEnc (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j))) =
+        (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j)))
     (hmt_leaf : ∀ val : VoleItHSym F X Y n τ d_zk, toBits (mtEnc (encSym val)) = encSym val)
+    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS
+      (VoleItHChal F K_vh t (BitString pChal.securityBits)) W → VoleItHStmt F n t d_zk)
+    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS
+      (VoleItHChal F K_vh t (BitString pChal.securityBits)) W →
+      BCSProof 2 (VoleItHSym F X Y n τ d_zk))
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS
       (VoleItHChal F K_vh t (BitString pChal.securityBits)) W) (hinit : ‖A.init‖ ≤ 1) :
     let iop := voleItHIdeal5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0
@@ -406,7 +407,7 @@ theorem voleItHIdeal5MoveGrinding_qrom_deterministic_rbr_knowledge_soundness_exp
       (𝔼 H : (ι_MT → BitString σ) ×
           (ι_FS → VoleItHChal F K_vh t (BitString pChal.securityBits)),
         measureProb (A.runAt H.1 H.2 A.sched.length) (univ.filter fun a =>
-          bcsVerify iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] encSym
+          bcsVerifyFixedLen iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] σ encSym
             (chainedFS (H.2 ∘ fsEnc)) (stmt a) (prf a) = true)) ∧
     measureProb ψ_ext (univ.filter (Function.uncurry fun e => Function.uncurry fun D_MT _ =>
         bcsVerifyFromAcc iop stmt prf (bcsAugOrig e) (bcsAugChals e) (bcsAugMt e) = true ∧
@@ -437,8 +438,8 @@ theorem voleItHIdeal5MoveGrinding_qrom_deterministic_rbr_knowledge_soundness_exp
         have hreal := ENNReal.toReal_mono (max_ne_top hF_top hd_top) (hesc x pref π hdom)
         rw [toOuterMeasure_uniformOfFintype_toReal, hε_eq] at hreal
         exact (div_le_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)).mp hreal)
-      encSym decSym hdec defaultSym stmt prf toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf
-      (fun h0 => absurd rfl h0) (fun _ _ => le_rfl) A hinit
+      encSym decSym hdec defaultSym toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf
+      (fun h0 => absurd rfl h0) (fun _ _ => le_rfl) stmt prf A hinit
   refine ⟨hmarg, ?_, ?_⟩
   · refine (congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter])).trans
       (hacc.trans (Finset.expect_congr rfl fun _ _ =>
@@ -741,41 +742,75 @@ private noncomputable def voleQromPrf : BCSProof 2 VoleQromSym where
   roots _ := List.ofFn (0 : BitString 16)
   openings := [⟨.inl ⟨0, 0, fun _ => ()⟩, []⟩, ⟨.inr ⟨(), 0⟩, []⟩]
 
-private abbrev VoleQromFsDom : Type := Σ j : Fin 2, Fin j.val → VoleQromChal
+private noncomputable def voleQromStmtToPair (x : VoleQromStmt) : VoleQromF × VoleQromF :=
+  ((x.constraints 0).coeff 0, (x.constraints 0).coeff (Finsupp.single 0 1))
+
+private theorem voleQromStmtToPair_inj : Function.Injective voleQromStmtToPair := by
+  intro x y h
+  have hc : x.constraints 0 = y.constraints 0 := by
+    ext m
+    have hdeg_zero (z : VoleQromStmt) (hm : 2 ≤ m 0) : (z.constraints 0).coeff m = 0 :=
+      Classical.byContradiction fun hne => by
+        have hle := (MvPolynomial.le_totalDegree (MvPolynomial.mem_support_iff.mpr hne)).trans
+          (z.hdeg 0)
+        have hsum : m.sum (fun _ e => e) = m 0 := by
+          rw [Finsupp.sum_fintype _ _ fun _ => rfl, Fin.sum_univ_one]
+        omega
+    match h0 : m 0 with
+    | 0 =>
+      have hm0 : m = 0 := Finsupp.ext fun i => by rw [Fin.eq_zero i, h0]; rfl
+      simpa only [hm0, voleQromStmtToPair] using congrArg Prod.fst h
+    | 1 =>
+      have hm1 : m = Finsupp.single 0 1 := Finsupp.ext fun i => by
+        rw [Fin.eq_zero i, h0, Finsupp.single_eq_same]
+      simpa only [hm1, voleQromStmtToPair] using congrArg Prod.snd h
+    | k + 2 => rw [hdeg_zero x (by omega), hdeg_zero y (by omega)]
+  cases x; cases y; congr; exact funext fun i => by rw [Fin.eq_zero i]; exact hc
+
+private noncomputable local instance : Fintype VoleQromStmt :=
+  Fintype.ofInjective voleQromStmtToPair voleQromStmtToPair_inj
+
+private abbrev VoleQromFsDom : Type :=
+  (VoleQromStmt × BitString 16) ⊕ (VoleQromStmt × BitString 16 × BitString 16 × VoleQromChal)
 
 private noncomputable local instance : DecidableEq VoleQromFsDom := Classical.decEq _
 
 private noncomputable def voleQromFsDecode :
     VoleQromFsDom → BCSFSQuery VoleQromStmt VoleQromChal
-  | ⟨j, ch⟩ => (voleQromUnsatStmt, rootPrefix voleQromPrf.roots j, List.ofFn ch)
+  | .inl (x, r₀) => (x, [List.ofFn r₀], [])
+  | .inr (x, r₀, r₁, c₀) => (x, [List.ofFn r₀, List.ofFn r₁], [c₀])
 
 private noncomputable def voleQromFsEnc :
-    BCSFSQuery VoleQromStmt VoleQromChal → VoleQromFsDom :=
-  have : Nonempty VoleQromFsDom := ⟨⟨0, Fin.elim0⟩⟩
-  Function.invFun voleQromFsDecode
+    BCSFSQuery VoleQromStmt VoleQromChal → VoleQromFsDom
+  | (x, [l₀], []) => .inl (x, BitString.ofList 16 l₀)
+  | (x, [l₀, l₁], [c₀]) => .inr (x, BitString.ofList 16 l₀, BitString.ofList 16 l₁, c₀)
+  | _ => .inl (voleQromUnsatStmt, 0)
 
-private theorem voleQrom_hfs_inv
-    (_a : TwoAdvReg VoleQromSym (BitString 16) VoleQromFsDom VoleQromChal Unit)
-    (j : Fin 2) (chals : Fin 2 → VoleQromChal) :
-    voleQromFsDecode (voleQromFsEnc (voleQromUnsatStmt, rootPrefix voleQromPrf.roots j,
+private theorem voleQrom_hfs_inv (x : VoleQromStmt) (roots : Fin 2 → List Bool)
+    (j : Fin 2) (chals : Fin 2 → VoleQromChal) (hroots : ∀ i, (roots i).length = 16) :
+    voleQromFsDecode (voleQromFsEnc (x, rootPrefix roots j,
         List.ofFn (prefixChallenges chals j))) =
-      (voleQromUnsatStmt, rootPrefix voleQromPrf.roots j,
-        List.ofFn (prefixChallenges chals j)) := by
-  have : Nonempty VoleQromFsDom := ⟨⟨0, Fin.elim0⟩⟩
-  exact Function.invFun_eq ⟨⟨j, prefixChallenges chals j⟩, rfl⟩
+      (x, rootPrefix roots j, List.ofFn (prefixChallenges chals j)) := by
+  fin_cases j
+  · change voleQromFsDecode (voleQromFsEnc (x, [roots 0], [])) = (x, [roots 0], [])
+    simp only [voleQromFsEnc, voleQromFsDecode, BitString.ofFn_ofList (hroots 0)]
+  · change voleQromFsDecode (voleQromFsEnc (x, [roots 0, roots 1], [chals 0])) =
+      (x, [roots 0, roots 1], [chals 0])
+    simp only [voleQromFsEnc, voleQromFsDecode, BitString.ofFn_ofList (hroots 0),
+      BitString.ofFn_ofList (hroots 1)]
 
 private noncomputable def voleQromAlg :
     TwoChannelQromAlg VoleQromSym (BitString 16) VoleQromFsDom VoleQromChal Unit where
   sched := [false, true]
-  init := ket ((voleQromDefaultSym, 0), (⟨0, Fin.elim0⟩, 0), ())
+  init := ket ((voleQromDefaultSym, 0), (.inl (voleQromUnsatStmt, 0), 0), ())
   unitary _ := LinearIsometry.id
 
 private noncomputable def voleQromZeroChal : VoleQromChal := ⟨(), 0, 0⟩
 
 private theorem voleQrom_verify_zero :
-    bcsVerify (voleItHIdeal5MoveGrindingIOP (t := 1) (τ := 1) (d_zk := 1) voleQromChalParams
-        (fun (_ : Unit) (_ : Unit) => ()) voleQromEmb 0 ())
-      (fun _ _ => List.ofFn (0 : BitString 16)) [] voleQromEncSym
+    bcsVerifyFixedLen (voleItHIdeal5MoveGrindingIOP (t := 1) (τ := 1) (d_zk := 1)
+        voleQromChalParams (fun (_ : Unit) (_ : Unit) => ()) voleQromEmb 0 ())
+      (fun _ _ => List.ofFn (0 : BitString 16)) [] 16 voleQromEncSym
       (chainedFS ((fun _ : VoleQromFsDom => voleQromZeroChal) ∘ voleQromFsEnc))
       voleQromUnsatStmt voleQromPrf = true := by
   have hch : bcsChallenge
@@ -783,8 +818,10 @@ private theorem voleQrom_verify_zero :
       voleQromUnsatStmt voleQromPrf.roots = fun _ => voleQromZeroChal := rfl
   have hgrind : grindingAccepted voleQromChalParams (0 : BitString 16) = true :=
     (grindingAccepted_eq_true_iff voleQromChalParams 0).mpr fun _ => rfl
-  dsimp only [bcsVerify]
-  rw [hch]
+  have hrtlen : (List.finRange 2).all (fun j => (voleQromPrf.roots j).length == 16) = true :=
+    List.all_eq_true.mpr fun _ _ => beq_iff_eq.mpr List.length_ofFn
+  dsimp only [bcsVerifyFixedLen, bcsVerify]
+  rw [hrtlen, Bool.true_and, hch]
   simp only [voleItHIdeal5MoveGrindingIOP, voleItHIdeal5MoveIOPWith, voleQromPrf,
     voleQromZeroChal, grindingDecode, hgrind, ↓reduceDIte, List.length_cons, List.length_nil,
     beq_self_eq_true, List.zip_cons_cons, List.zip_nil_right, List.all_cons, List.all_nil,
@@ -817,8 +854,8 @@ private example :
       (fun (_ : Unit) (_ : Unit) => ()) voleQromEmb 0 ()
     let ε_rbr : ℝ := max (Fintype.card VoleQromF : ℝ)⁻¹ ((1 : ℝ) / (2 : ℝ) ^ (16 : ℕ))
     let ψ_ext := bcsQromExtractorState (K := 2) voleQromDefaultSym
-      (⟨0, Fin.elim0⟩ : VoleQromFsDom) () iop voleQromEncSym (fun _ => voleQromUnsatStmt)
-      (fun _ => voleQromPrf) voleQromDecSym voleQromFsEnc voleQromAlg
+      (.inl (voleQromUnsatStmt, 0) : VoleQromFsDom) () iop voleQromEncSym
+      (fun _ => voleQromUnsatStmt) (fun _ => voleQromPrf) voleQromDecSym voleQromFsEnc voleQromAlg
     let pAcc := measureProb ψ_ext (univ.filter fun p =>
       bcsVerifyFromAcc iop (fun _ => voleQromUnsatStmt) (fun _ => voleQromPrf)
         (bcsAugOrig p.1) (bcsAugChals p.1) (bcsAugMt p.1) = true)
@@ -842,17 +879,18 @@ private example :
   obtain ⟨_, hacc_eq, hfail_le⟩ :=
     voleItHIdeal5MoveGrinding_qrom_deterministic_rbr_knowledge_soundness_expanded
       voleQromChalParams voleQromFsRange (fun (_ : Unit) (_ : Unit) => ()) voleQromEmb 0 ()
-      voleQromDefaultSym (⟨0, Fin.elim0⟩ : VoleQromFsDom) () voleQromEncSym voleQromDecSym
-      voleQromDecSym_leftInv voleQromDefaultSym (fun _ => voleQromUnsatStmt)
-      (fun _ => voleQromPrf) voleQromEncSym voleQromDecSym voleQromFsDecode voleQromFsEnc
-      voleQrom_hfs_inv (fun v => congrArg voleQromEncSym (voleQromDecSym_leftInv v))
-      voleQromAlg (norm_ket _).le
+      voleQromDefaultSym (.inl (voleQromUnsatStmt, 0) : VoleQromFsDom) () voleQromEncSym
+      voleQromDecSym voleQromDecSym_leftInv voleQromDefaultSym voleQromEncSym voleQromDecSym
+      voleQromFsDecode voleQromFsEnc voleQrom_hfs_inv
+      (fun v => congrArg voleQromEncSym (voleQromDecSym_leftInv v))
+      (fun _ => voleQromUnsatStmt) (fun _ => voleQromPrf) voleQromAlg (norm_ket _).le
   intro iop ε_rbr ψ_ext pAcc pFail Q_MT' Q_FS' rhs
   have hreal_pos : 0 < 𝔼 H : (VoleQromSym → BitString 16) × (VoleQromFsDom → VoleQromChal),
       measureProb (voleQromAlg.runAt H.1 H.2 voleQromAlg.sched.length)
         (univ.filter fun _ =>
-          bcsVerify iop (fun _ b => List.ofFn (H.1 (voleQromDecSym b))) [] voleQromEncSym
-            (chainedFS (H.2 ∘ voleQromFsEnc)) voleQromUnsatStmt voleQromPrf = true) := by
+          bcsVerifyFixedLen iop (fun _ b => List.ofFn (H.1 (voleQromDecSym b))) [] 16
+            voleQromEncSym (chainedFS (H.2 ∘ voleQromFsEnc)) voleQromUnsatStmt voleQromPrf =
+              true) := by
     refine Finset.expect_pos' (fun _ _ => measureProb_nonneg _ _)
       ⟨(fun _ => 0, fun _ => voleQromZeroChal), @Finset.mem_univ _ _ _, ?_⟩
     dsimp only
@@ -863,10 +901,8 @@ private example :
   have hfail_eq : pFail = pAcc := congrArg (measureProb ψ_ext) (Finset.ext fun ⟨_, _, _⟩ => by
     simp only [mem_filter, mem_univ, true_and, Function.uncurry_apply_pair,
       voleQrom_unsatStmt_false, not_false_eq_true, and_true])
-  have hsat : ∃ x : VoleQromStmt, ∃ w : Fin 1 → VoleQromF, voleItHRel x w :=
-    ⟨voleQromSatStmt, 0, fun _ => by
-      simp only [voleQromSatStmt, MvPolynomial.eval_X, Pi.zero_apply]⟩
-  refine ⟨rfl, rfl, hsat, hacc_pos, hfail_eq ▸ hacc_pos, ?_, ?_⟩
+  refine ⟨rfl, rfl, ⟨voleQromSatStmt, 0, fun _ => by simp [voleQromSatStmt]⟩,
+    hacc_pos, hfail_eq ▸ hacc_pos, ?_, ?_⟩
   · dsimp only [pFail, rhs, ε_rbr, Q_MT', Q_FS'] at hfail_le ⊢
     simpa only [show schedCountChan1 voleQromAlg.sched voleQromAlg.sched.length = 1 from rfl,
       show schedCountChan2 voleQromAlg.sched voleQromAlg.sched.length = 1 from rfl,
@@ -875,8 +911,7 @@ private example :
     have hC : Fintype.card VoleQromChal = 2 ^ 32 := by
       rw [Fintype.card_congr voleQromChalEquiv, BitString.card]
     dsimp only [rhs, ε_rbr, Q_MT', Q_FS']
-    rw [hF, hC]
-    norm_num
+    rw [hF, hC]; norm_num
 
 end NonVacuity
 

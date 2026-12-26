@@ -47,9 +47,10 @@ register_result "maximal-codes-are-complete" where
     insertion of an unbordered word that is not a factor of `C∗`, and the converse (b) for \
     finite codes, which are thin. (b) is corrected for finite codes: the printed statement \
     omits unique decodability (the binary `{0, 1, 00}` is thin and complete but not a code), \
-    and the Lean statement requires it (`hud`). (b) for infinite thin codes is not \
-    formalized. Also records \
+    and the Lean statement requires it (`hud`). (b) for infinite thin codes over a \
+    finite alphabet is the entry `thin-maximal-codes`. Also records \
     the Kraft-sum characterization of finite maximal codes over a finite nonempty alphabet. Parts \
     (c)–(f) for finite languages are the entries `finite-maximal-prefix-codes`, \
-    `finite-maximal-bifix-codes` and `finite-maximal-circular-decodable-codes`; (c)–(f) \
-    for infinite thin languages are not formalized."
+    `finite-maximal-bifix-codes` and `finite-maximal-circular-decodable-codes`; for thin \
+    languages over a finite alphabet, (c) is in `thin-maximal-codes`, (d) in \
+    `thin-maximal-bifix-codes`, and (e)–(f) in `thin-maximal-circular-decodable-codes`."

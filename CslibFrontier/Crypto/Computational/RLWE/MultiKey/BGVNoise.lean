@@ -220,11 +220,6 @@ masks `(a₁, a₂)`, ciphertext errors `(e₁, e₂)`, and `n` independent smud
 
 /-! ### 2. Shared Private Helpers -/
 
-private theorem abs_one_coeffs_le {d : ℕ} (i : Fin d) :
-    |((1 : Negacyclic ℤ d).coeffs i)| ≤ 1 := by
-  rw [Negacyclic.coeffs_one]
-  split_ifs <;> decide
-
 private theorem mkBGVModSwitch_self {n d : ℕ} (t q : ℕ) (ct : MKCiphertext n d q) :
     mkBGVModSwitch t q q ct = ct := by
   have hrc : ∀ p : Negacyclic ℤ d, BGV.roundCongruentPoly t q q p = p := fun p => by
@@ -394,7 +389,7 @@ theorem succProbability_mkBGVModSwitchDecodeErrorGame_shift_eq_one
   refine (toOuterMeasure_mkBGVModSwitch_bind_le (q' := q') (B_s := B_s) (B_e := B_e) (B_sm := B_sm)
     secretLaw errLaw {false} 0 0 hδs hδe _ fun s a e e_sm hs he hsm => ?_).trans (by simp)
   obtain ⟨hph, hmv, hvb⟩ :=
-    BGV.phase_encrypt_add_shift (castPoly (s p₀)) a e 1 he abs_one_coeffs_le m
+    BGV.phase_encrypt_add_shift (castPoly (s p₀)) a e 1 he Negacyclic.abs_one_coeffs_le m
   have hdec := mkBGVDecrypt_modSwitch_of_guard ht (NeZero.pos q) hmod s hs
     (MKCiphertext.ofSingle p₀ (BGV.encrypt t (castPoly (s p₀)) a (e + e_shift) m)) _ _ e_sm
     (by rwa [MKCiphertext.phase_ofSingle]) hmv hvb hsm hbudget
@@ -481,7 +476,8 @@ theorem succProbability_mkBGVAddDecodeErrorGame_shift_eq_one {n d t q B₁ B₂ 
   simp only [_root_.PMF.bind_map, Function.comp_def]
   refine (toOuterMeasure_mkAdd_bind_le (B₁ := B₁) (B₂ := B₂) (B_sm := B_sm) secretLaw errLaw₁
     errLaw₂ {false} 0 0 hδ₁ hδ₂ _ fun s a₁ a₂ e₁ e₂ e_sm he₁ he₂ hsm => ?_).trans (by simp)
-  obtain ⟨hph₁, hm₁, hv₁⟩ := BGV.phase_encrypt_add_shift (s p₁) a₁ e₁ 1 he₁ abs_one_coeffs_le m₁
+  obtain ⟨hph₁, hm₁, hv₁⟩ :=
+    BGV.phase_encrypt_add_shift (s p₁) a₁ e₁ 1 he₁ Negacyclic.abs_one_coeffs_le m₁
   have hdec := bgvDecrypt_correct s
     ((MKCiphertext.ofSingle p₁ (BGV.encrypt t (s p₁) a₁ (e₁ + e_shift) m₁)).add
       (MKCiphertext.ofSingle p₂ (BGV.encrypt t (s p₂) a₂ e₂ m₂)))
@@ -650,7 +646,7 @@ theorem succProbability_mkBGVMulDecodeErrorGame_shift_eq_one
     edLaw efLaw {false} 0 0 0 0 0 0 0 hδs hδr hδ₁ hδ₂ hδb hδd hδf _
     fun s r a a' eb ed ef a₁ a₂ e₁ e₂ e_sm hs hr heb hed hef he₁ he₂ hsm => ?_).trans (by simp)
   obtain ⟨hph₁, hm₁, hv₁⟩ :=
-    BGV.phase_encrypt_add_shift (castPoly (s p₁)) a₁ e₁ 1 he₁ abs_one_coeffs_le m₁
+    BGV.phase_encrypt_add_shift (castPoly (s p₁)) a₁ e₁ 1 he₁ Negacyclic.abs_one_coeffs_le m₁
   obtain ⟨v, hv_ph, hv_mod, hv_bd⟩ := bgvMul_phase_and_noise_le hq a a' s r _ eb ed ef
     (fun i => isMKRelinKey_of_kskEncrypt t b a a' (castPoly (s i)) (castPoly (r i)) (eb i) (ed i)
       (ef i)) hs hr heb hed hef

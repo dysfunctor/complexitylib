@@ -74,8 +74,8 @@ private theorem applyCorruptInputs_openTo_eq (C : Finset (Fin n)) (w : ℕ) (r :
   | cons j rest ih =>
     intro s hw
     cases s with
-    | mk cap wires inVal cmd ov opd ab =>
-      let s0 : AuthGMWState n := ⟨cap, wires, inVal, cmd, ov, opd, ab⟩
+    | mk cap wires inVal cmd ov opd ab cab =>
+      let s0 : AuthGMWState n := ⟨cap, wires, inVal, cmd, ov, opd, ab, cab⟩
       let s1 := openToIdeal w r (fun k => k = j ∧ k ∈ C) s0
       have hs1 : (if j ∈ C then (s0.onInput j (.openTo w r)).2 else s0) = s1 := by
         by_cases hjC : j ∈ C
@@ -1272,7 +1272,7 @@ private example (cap : ℕ → ℕ) (κ w : ℕ) :
     let C : Finset (Fin 2) := {1}
     let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
     let s := initState 2 κ (cap κ) C
-    let sF : AuthGMWState 2 := { cap := cap κ }
+    let sF : AuthGMWState 2 := { cap := cap κ, canAbort := true }
     StepOK cap κ C hH (.inr (.inr (.outer (.startOpen 0 w 1)))) s sF ∧
     StepOK cap κ C hH (.inr (.inr (.outer (.sendOpen 0 w 1)))) s sF ∧
     StepOK cap κ C hH (.inr (.inr (.outer (.finalizeOpen w 0)))) s sF ∧

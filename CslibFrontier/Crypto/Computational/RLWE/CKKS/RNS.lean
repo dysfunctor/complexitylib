@@ -530,7 +530,7 @@ private example :
     (fun _ j => a j) (fun _ => e_err)
   have henc (z : Fin (2 ^ 2 / 2) → ℂ) := rnsEncrypt_phase_and_error_le hd basisBig
     (fun _ => castPoly s) a (encode (m := 2) (by decide) 1000 z) e_err z
-    (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num : (0 : ℝ) < 1000) z) he
+    (norm_embedInt_encode_sub_le (m := 2) (by decide) 1000 z) he
   have hE₁ : ∀ j, ‖embedInt hd (m₁ + e_err) j - (1000 : ℂ) * z₁ j‖ ≤ 6 := fun j =>
     (henc z₁).2 j |>.trans (by norm_num)
   have hE₂ : ∀ j, ‖embedInt hd (m₂ + e_err) j - (1000 : ℂ) * z₂ j‖ ≤ 6 := fun j =>

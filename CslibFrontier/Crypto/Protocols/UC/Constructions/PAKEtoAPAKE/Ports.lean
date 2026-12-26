@@ -224,6 +224,8 @@ structure PAKEtoAPAKEState : Type where
   clientCorrupt : Bool
   /-- Server-side password files indexed by `APAKEUserId`. -/
   files : List (APAKEUserId × PwdFileEntry) := []
+  /-- Pending client registrations staged by `(1, .register uid pw)` awaiting network delivery. -/
+  pendingRegs : List (APAKEUserId × APAKEPendingReg) := []
   /-- Honest server `0` login sessions indexed by `PAKESessionId`. -/
   serverSessions : List (PAKESessionId × ServerSessionRec) := []
   /-- Honest client `1` login sessions indexed by `PAKESessionId`. -/
@@ -239,6 +241,16 @@ structure PAKEtoAPAKEState : Type where
 @[expose] def PAKEtoAPAKEState.setFile (s : PAKEtoAPAKEState) (uid : APAKEUserId)
     (e : PwdFileEntry) : PAKEtoAPAKEState :=
   { s with files := upsertAssoc uid e s.files }
+
+/-- Look up the staged client registration record for `uid`. -/
+@[expose] def PAKEtoAPAKEState.getPendingReg (s : PAKEtoAPAKEState) (uid : APAKEUserId) :
+    Option APAKEPendingReg :=
+  s.pendingRegs.lookup uid
+
+/-- Upsert the staged client registration record for `uid` in place. -/
+@[expose] def PAKEtoAPAKEState.setPendingReg (s : PAKEtoAPAKEState) (uid : APAKEUserId)
+    (reg : APAKEPendingReg) : PAKEtoAPAKEState :=
+  { s with pendingRegs := upsertAssoc uid reg s.pendingRegs }
 
 /-- Look up honest server `0`'s record for `sid`. -/
 @[expose] def PAKEtoAPAKEState.getServer (s : PAKEtoAPAKEState) (sid : PAKESessionId) :
@@ -278,9 +290,44 @@ structure PAKEtoAPAKEState : Type where
     (s.setClient sid r).getClient sid' = if sid' = sid then some r else s.getClient sid' :=
   lookup_upsertAssoc sid sid' r s.clientSessions
 
+/-- Lookup law for `PAKEtoAPAKEState.getPendingReg` after `setPendingReg`. -/
+@[simp, scoped grind =] theorem PAKEtoAPAKEState.getPendingReg_setPendingReg
+    (s : PAKEtoAPAKEState) (uid uid' : APAKEUserId) (reg : APAKEPendingReg) :
+    (s.setPendingReg uid reg).getPendingReg uid' =
+      if uid' = uid then some reg else s.getPendingReg uid' :=
+  lookup_upsertAssoc uid uid' reg s.pendingRegs
+
+/-- `setPendingReg` preserves `getFile`. -/
+@[simp, scoped grind =] theorem PAKEtoAPAKEState.getFile_setPendingReg (s : PAKEtoAPAKEState)
+    (uid uid' : APAKEUserId) (reg : APAKEPendingReg) :
+    (s.setPendingReg uid reg).getFile uid' = s.getFile uid' := rfl
+
+/-- `setFile` preserves `getPendingReg`. -/
+@[simp, scoped grind =] theorem PAKEtoAPAKEState.getPendingReg_setFile (s : PAKEtoAPAKEState)
+    (uid uid' : APAKEUserId) (e : PwdFileEntry) :
+    (s.setFile uid e).getPendingReg uid' = s.getPendingReg uid' := rfl
+
+/-- `setPendingReg` preserves `getServer`. -/
+@[simp, scoped grind =] theorem PAKEtoAPAKEState.getServer_setPendingReg (s : PAKEtoAPAKEState)
+    (uid : APAKEUserId) (reg : APAKEPendingReg) (sid : PAKESessionId) :
+    (s.setPendingReg uid reg).getServer sid = s.getServer sid := rfl
+
+/-- `setPendingReg` preserves `getClient`. -/
+@[simp, scoped grind =] theorem PAKEtoAPAKEState.getClient_setPendingReg (s : PAKEtoAPAKEState)
+    (uid : APAKEUserId) (reg : APAKEPendingReg) (sid : PAKESessionId) :
+    (s.setPendingReg uid reg).getClient sid = s.getClient sid := rfl
+
+/-- `setPendingReg` preserves `serverCorrupt`. -/
+@[simp, scoped grind =] theorem PAKEtoAPAKEState.serverCorrupt_setPendingReg
+    (s : PAKEtoAPAKEState) (uid : APAKEUserId) (reg : APAKEPendingReg) :
+    (s.setPendingReg uid reg).serverCorrupt = s.serverCorrupt := rfl
+
 /-- Outer network queries of the `PAKE-to-aPAKE` compiler (in addition to routed `fpake` and RO
 ports). -/
 inductive PAKEtoAPAKENetQ : Type
+  /-- Deliver a staged client registration for `uid`, sampling `(salt, rw)` and installing
+  `s.files[uid]` write-once when unregistered. -/
+  | deliverRegister (uid : APAKEUserId)
   /-- Read `(salt, rw)` of `uid`'s stored password file if registered and compromised. -/
   | readPwdFile (uid : APAKEUserId)
   /-- Read `(uid, salt)` sent by honest server `0` on session `sid`. -/
