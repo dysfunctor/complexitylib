@@ -73,7 +73,8 @@ private theorem eval_termCircuit (e : Dense.Row) (x : BitString n) :
   · next h => simp [h, Circuit.eval_comp, Boolean.interpretation]
   · next h => simp [Bool.eq_false_iff.mpr h]
 
-private theorem eval_spectrumCircuit_iff (code : Dense.System) (x : BitString n) :
+/-- Strict majority is true exactly when the sum of signed terms is negative. -/
+theorem eval_spectrumCircuit_iff (code : Dense.System) (x : BitString n) :
     (spectrumCircuit n code).eval Boolean.interpretation x 0 = true ↔
       (code.map fun e => signVal
         (e.rhs ^^ (parityCircuit n e.coeffs).eval Boolean.interpretation x 0)).sum < 0 := by
@@ -125,7 +126,8 @@ theorem length_spectrumInput (T : Finset (Finset (Fin n)))
   obtain ⟨S, _, rfl⟩ := List.mem_map.mp (hL.mem_iff.mp hw)
   simp [encBits_apply]
 
-private theorem dot_indicator (x : BitString n) (S : Finset (Fin n)) :
+/-- The dot product with a subset indicator evaluates parity on that subset. -/
+theorem dot_indicator (x : BitString n) (S : Finset (Fin n)) :
     x ⬝ᵥ (fun i => decide (i ∈ S)) = parityOn S x := by
   rw [dotProduct_eq_parityOn]
   simp

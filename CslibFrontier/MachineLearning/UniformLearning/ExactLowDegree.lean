@@ -26,10 +26,8 @@ the `N` sets of at most `k` coordinates
 uniform random examples suffice (`UniformLearning.exactLowDegreeLearner_learns`). This is the
 sample-complexity step toward [O'Donnell, Theorem 3.36][ODonnell2014], following the book's
 Exercise 3.36. Since `N ≤ (n + 1) ^ k` (`BitString.card_filter_card_le_le_pow`), it is
-`O(4 ^ k (k log (n + 1) + log (1 / δ)))` examples. The learner is noncomputable and its running
-time is not certified, so Theorem 3.36 itself, learning in time `n ^ k · poly(n, 2 ^ k)` with a
-circuit as output, remains open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
+`O(4 ^ k (k log (n + 1) + log (1 / δ)))` examples. `ExactTime` supplies a multitape
+machine for this learner with circuit output in time `n ^ k · poly(n, 2 ^ k)`.
 
 ## Usage
 
@@ -91,7 +89,7 @@ variable [Fintype ι] [DecidableEq ι]
 /-- The hypothesis of the exact low-degree algorithm of degree `k`: the sign of the expansion
 `∑_{#S ≤ k} c̃(S) χ_S` truncated at degree `k`, with each empirical coefficient `c̃(S)` rounded to
 the nearest multiple of `2 ^ (1 - k)` (of `1` when `k = 0`). -/
-noncomputable def exactLowDegreeHypothesis (k : ℕ) (e : LabeledSample (ι → Bool) Bool m) :
+@[expose] noncomputable def exactLowDegreeHypothesis (k : ℕ) (e : LabeledSample (ι → Bool) Bool m) :
     (ι → Bool) → Bool :=
   signRound fun x => ∑ S with #S ≤ k,
     (round (empiricalCoeff e S * 2 ^ (k - 1)) / 2 ^ (k - 1) : ℝ) * chi ℝ S x
@@ -101,7 +99,7 @@ variable (ι) in
 coefficients on the sets of at most `k` coordinates empirically, round them to the nearest
 multiples of `2 ^ (1 - k)` (of `1` when `k = 0`), and output the sign of the truncated expansion.
 It is a deterministic learner. -/
-noncomputable def exactLowDegreeLearner (k m : ℕ) : Learner (ι → Bool) Bool m :=
+@[expose] noncomputable def exactLowDegreeLearner (k m : ℕ) : Learner (ι → Bool) Bool m :=
   exactLowDegreeHypothesis k
 
 /-- If every empirical coefficient on the sets of at most `k ≥ 1` coordinates is within `2 ^ (-k)`
@@ -135,10 +133,8 @@ theorem exactLowDegreeHypothesis_eq {k : ℕ} (hk : 1 ≤ k) {f : (ι → Bool) 
 at most `k ≥ 1` coordinates (at most `(n + 1) ^ k` for `n = Fintype.card ι`,
 `BitString.card_filter_card_le_le_pow`). From `m ≥ 2 · 4 ^ k · log (2 N / δ)` uniform random
 examples, the exact low-degree algorithm of degree `k` learns the Boolean functions of degree at
-most `k`, read as signs, with error `0` and confidence `1 - δ`. Only the number of examples is
-certified: the learner is noncomputable, and the book's running time `n ^ k · poly(n, 2 ^ k)` and
-circuit output remain open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). -/
+most `k`, read as signs, with error `0` and confidence `1 - δ`. The machine implementation
+for confidence 9/10 appears in `ExactTime`. -/
 theorem exactLowDegreeLearner_learns {k m : ℕ} (hk : 1 ≤ k) {δ : ℝ} (hδ : 0 < δ)
     (hm : 2 * 4 ^ k * Real.log (2 * #{S : Finset ι | #S ≤ k} / δ) ≤ m) :
     Learns (exactLowDegreeLearner ι k m) {f | (fun x => signVal (f x)) ∈ lowDegree ℝ ι k} 0 δ := by
