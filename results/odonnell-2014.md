@@ -13,10 +13,10 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 83 | 0 | 30 | 0 | 23 | **61.0%** | 55.3% |
-| Theorem | 309 | 9 | 2.9% | 300 | 131 | 4 | 73 | 0 | 92 | **45.0%** | 43.7% |
+| Theorem | 309 | 9 | 2.9% | 300 | 132 | 4 | 72 | 0 | 92 | **45.3%** | 44.0% |
 | Lemma | 142 | 76 | 53.5% | 66 | 33 | 0 | 14 | 0 | 19 | **50.0%** | 23.2% |
-| Exercise | 440 | 115 | 26.1% | 325 | 74 | 0 | 39 | 0 | 212 | **22.8%** | 16.8% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **321** | **4** | **156** | **0** | **346** | **39.3%** | **31.2%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 75 | 0 | 39 | 0 | 211 | **23.1%** | 17.0% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **323** | **4** | **155** | **0** | **345** | **39.5%** | **31.4%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 32 | 0 | 20 | 23 | **42.7%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 34 | 0 | 19 | 22 | **45.3%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **32 covered** (42.7% of formalizable; 32 direct, 0 source corrected), 20 partial, 23 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **34 covered** (45.3% of formalizable; 34 direct, 0 source corrected), 19 partial, 22 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -278,7 +278,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **32 covered** (42.7% of fo
 | 3 §3.3 (Poisson), Poisson Summation Formula on 𝔽_2^n | Theorem | 78 | **Not located.** Poisson summation over `𝔽_2`-subspaces is not located (lattice Gaussian Poisson summation in [Gaussian/Poisson.lean](../CslibFrontier/Foundations/Probability/Gaussian/Poisson.lean) is a different continuous theorem). |
 | 3.27, Definition 3.27 (Uniform-distribution PAC learning model) | Definition | 78 | **Partial.** `Cslib.MachineLearning.UniformLearning.Learns` in [UniformLearning/Basic.lean](../CslibFrontier/MachineLearning/UniformLearning/Basic.lean) and `Cslib.MachineLearning.UniformLearning.QueryLearner.Learns` in [MembershipQuery.lean](../CslibFrontier/MachineLearning/UniformLearning/MembershipQuery.lean) formalize sample/query learning accuracy and confidence; machine running-time bounds are not part of these predicates. |
 | 3.28, Definition 3.28 (Fourier concentration on a collection F) | Definition | 79 | **Covered.** `Cslib.MachineLearning.UniformLearning.concentratedClass` in [KushilevitzMansour.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour.lean) and [SpectralConcentration.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectralConcentration.lean). |
-| 3.29, Theorem 3.29 (Learning from a known concentrating collection F) | Theorem | 79 | **Partial.** `Cslib.BitString.hammingDist_signRound_sum_mul_chi_div_le` in [SignApproximation.lean](../CslibFrontier/Foundations/BooleanAnalysis/SignApproximation.lean) proves the deterministic approximation step for any collection `F`, and [LowDegree.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegree.lean) packages the sample bound for degree-`t` families; arbitrary `F` and certified `poly(card F, n, 1/ε)` running time remain open. |
+| 3.29, Theorem 3.29 (Learning from a known concentrating collection F) | Theorem | 79 | **Covered.** [KnownSpectrum.lean](../CslibFrontier/MachineLearning/UniformLearning/KnownSpectrum.lean) proves `computableInPolyTime_spectrumVotes` on the masks and a fresh labeled batch. `length_spectrumInput` bounds the input length, `eval_spectrumCircuit` identifies the circuit with the rounded expansion and `learns_spectrumVotes` proves the guarantee for `m ≥ 80 N² / ε`. The collection is supplied as in the theorem. |
 | 3.30, Proposition 3.30 (Empirical estimation of a Fourier coefficient) | Theorem | 80 | **Partial.** `Cslib.MachineLearning.UniformLearning.uniform_abs_empiricalCoeff_sub_ge_le` in [LowDegree.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegree.lean) certifies the Hoeffding sample bound, without a certified machine running-time bound. |
 | 3.31, Proposition 3.31 (Sign rounding L^2 approximation bound) | Theorem | 80 | **Covered.** `Cslib.BitString.hammingDist_signRound_div_le_expect_sq_sub` in [SignApproximation.lean](../CslibFrontier/Foundations/BooleanAnalysis/SignApproximation.lean). |
 | 3 §3.4 (Low-Degree Alg), The Low-Degree Algorithm | Theorem | 81 | **Partial.** `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns` in [LowDegree.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegree.lean) certifies sample complexity, error, and confidence; certified `poly(n^k, 1/ε)` running time remains open. |
@@ -334,7 +334,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **32 covered** (42.7% of fo
 | Ex. 3.40, Confidence boosting from 9/10 to 1 - δ in PAC learning | Exercise | 89 | **Partial.** `Cslib.MachineLearning.UniformLearning.QueryLearner.bestOf` and `Cslib.MachineLearning.UniformLearning.QueryLearner.learns_bestOf` in [BestOf.lean](../CslibFrontier/MachineLearning/UniformLearning/BestOf.lean) formalize hypothesis testing/selection confidence amplification; full algorithmic runtime wrapper is not stated. |
 | Ex. 3.41, Single-batch reuse in the Low-Degree Algorithm and SQ learning | Exercise | 90 | **Partial.** Part (a) single-batch sample reuse is directly built into `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns` in [LowDegree.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegree.lean), and Statistical Query low-degree learning is in [StatisticalQuery/LowDegree.lean](../CslibFrontier/MachineLearning/StatisticalQuery/LowDegree.lean); full part (b) SQ complexity wrapper not checked as exact match. |
 | Ex. 3.42, Extending Goldreich–Levin to [-1, 1]-valued functions | Exercise | 90 | **Not located.** Real-valued `[-1, 1]` Goldreich–Levin list-decoding extension is not located. |
-| Ex. 3.43, Exact learning of linear functions from O(n) random examples | Exercise | 90 | **Not located.** Sample/algorithmic Gaussian-elimination learner for parities is not located. |
+| Ex. 3.43, Exact learning of linear functions from O(n) random examples | Exercise | 90 | **Covered.** [LinearExamples.lean](../CslibFrontier/MachineLearning/UniformLearning/LinearExamples.lean) proves half agreement and an ambiguity bound of `2^n / 2^m`. With `m = n + 4`, `computableInPolyTime_parityMask` and `length_sampleSystem` give polynomial time on the labeled batch and `learns_parity_of_add_four_le` gives exact learning for the output circuit. The matrix multiplication exponent remark is separate. |
 | Ex. 3.44, Simpler query algorithm when τ ≥ 1/2 + ε | Exercise | 90 | **Covered.** [HeavyParity.lean](../CslibFrontier/MachineLearning/UniformLearning/HeavyParity.lean) recovers the mask by coordinatewise majority of self-corrected reads. `isOraclePPTOn_heavyParity` gives polynomial time in the unary dimension and inverse margin and `heavyParity_failure_le` bounds failure by 1/10. Uniqueness is `eq_of_one_half_lt_abs_fourierCoeff_signVal` in [SpectrumObstructions.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectrumObstructions.lean). |
 | Ex. 3.45, Goldreich–Levin hard-core bit from one-way permutations | Exercise | 90 | **Covered.** `Cslib.Crypto.GoldreichLevin.padded_hardCore` and `Cslib.Crypto.OneWayPermutation.pseudorandomGenerator` in [HardCore.lean](../CslibFrontier/Crypto/Computational/GoldreichLevin/HardCore.lean). |
 
