@@ -14,7 +14,7 @@ import CslibFrontier.MachineLearning.UniformLearning.EmpiricalTime
 -/
 
 register_result "odonnell-coefficient-time" where
-  title := "Streaming estimation of a Fourier coefficient"
+  title := "Streaming estimation of a Fourier coefficient on a supplied batch"
   topic := "learning theory"
   sources := [
     { paper := ODonnell2014, theorem := "Proposition 3.30",
@@ -31,4 +31,5 @@ register_result "odonnell-coefficient-time" where
     The supplied batch size m = ⌈(2/ε²) log(2/δ)⌉ encodes the requested accuracy and confidence. \
     The unary output r represents (m-2r)/m. Its error is less than ε except with probability \
     at most δ. The deterministic multitape machine runs in O((m+1) poly(n)) time, hence \
-    poly(n,1/ε) log(1/δ) for 0 < δ ≤ 1/2. The example source supplies the batch."
+    poly(n,1/ε) log(1/δ) for 0 < δ ≤ 1/2. The budget is selected externally. \
+    No real-parameter input conversion or example acquisition is timed."

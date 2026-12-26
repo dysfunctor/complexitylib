@@ -124,7 +124,9 @@ theorem tallyTime_le (d : ℕ) (S : Finset (Fin n)) (e : LabeledSample (BitStrin
     omega
 
 /-- **Proposition 3.30** [O'Donnell, p. 80][ODonnell2014]. On independent uniform
-examples, the streaming tally estimates one coefficient to additive accuracy ε. -/
+examples, the streaming tally estimates one coefficient to additive accuracy ε.
+The machine receives the mask and a batch whose size encodes ε and δ via
+the stated lower bound. The example source supplies that batch. -/
 theorem coefficientTally_failure_le (f : BooleanFunction n) (S : Finset (Fin n))
     {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) (hm : 2 / ε ^ 2 * Real.log (2 / δ) ≤ m) :
     (PMF.uniformOfFintype (Fin m → BitString n)).toOuterMeasure
