@@ -25,12 +25,13 @@ The bundle of a block selection at a restored position (`BlockTables.BlockSelect
 the refresh stage, followed by the bundle of the selected shrinking history at the unique
 pre-refresh position below it. The refresh stage data is fixed by its *refresh keys*
 (`BlockTables.refreshKeys`): the pre-refresh widths of the old darts of the region of its port,
-and the raw refresh indices of that region. For two selections of one placed block, both
-following the fixed grid, values that read them and agree on the refresh keys give equal
-expander widths and templates of the region (`BundlePlan.PortTerm.template_heq_of_indexed`),
-hence equal output widths at the position (`BlockTables.BlockSelection.levelRecWidth_eq_of_keys`)
-and, when the parameters are numbered through banks into one scalar list with a left inverse,
-equal refresh stage data (`RefreshNumbering.refreshStageData_congr`).
+and the raw refresh indices of that region. For two selections of one placed block, values that
+read them and agree on the refresh keys give equal expander widths of the region, hence equal
+output widths at the position (`BlockTables.BlockSelection.levelRecWidth_eq_of_keys`). When both
+selections also follow the fixed grid, they give equal templates of the region
+(`BundlePlan.PortTerm.template_heq_of_indexed`), hence, when the parameters are numbered through
+banks into one injective scalar list, equal refresh stage data
+(`RefreshNumbering.refreshStageData_congr`).
 
 The keys of every leaf of the block bundle (`BlockTables.blockKeys`) are the refresh keys for
 the refresh stage, and the keys of the shrinking summand (`SelectedShrinks.keysAt`) for the
@@ -45,16 +46,16 @@ leaves below it.
 
 ## Main results
 
-* `BlockTables.BlockSelection.levelRecWidth_eq_of_keys`: for two selections of one block, both
-  following the fixed grid, values that read them and agree on the refresh keys of a restored
-  position give the same output widths there.
+* `BlockTables.BlockSelection.levelRecWidth_eq_of_keys`: for two selections of one block, values
+  that read them and agree on the refresh keys of a restored position give the same output widths
+  there.
 * `BlockTables.BlockSelection.bundle_match`: two selections of one block have matching bundles.
 * `BlockTables.BlockSelection.bundle_leafAgree`: two selections of one block, both following the
   fixed grid, have the same leaves wherever values that read their shrinking quantities and
-  refresh words agree on the block keys, in banks into one scalar list with a left inverse.
+  refresh words agree on the block keys, in banks into an injective scalar list.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 
@@ -92,7 +93,7 @@ inductive HaloQuantity (r k n : ℕ) where
 variable {T}
 
 /-- A halo quantity of the remaining blocks, as a quantity with one more block. -/
-def HaloQuantity.lift {r k n : ℕ} :
+@[expose] def HaloQuantity.lift {r k n : ℕ} :
     T.HaloQuantity r k (T.nextBases n) → T.HaloQuantity r (k + 1) n
   | .word q => .word (.inr q)
   | .width b s a => .width (b + 1) s a
@@ -100,7 +101,7 @@ def HaloQuantity.lift {r k n : ℕ} :
 open PlacementTable.NativeBlock in
 /-- A quantity of the shrinking summand of the first block, as a halo quantity: a width at stage
 `(0, s)`, or a column of a shrinking row, as a word of the first block. -/
-def shrinkQuantity (T : BlockTables K D) {r k n : ℕ} :
+@[expose] def shrinkQuantity (T : BlockTables K D) {r k n : ℕ} :
     ShrinkVertexHistory.StageQuantity T.port (T.inputLanes r k) T.degrees n →
       T.HaloQuantity r (k + 1) n
   | .inl p => .width 0 p.1 p.2
@@ -163,7 +164,7 @@ variable {K D : Type} [CommSemiring K] [Fintype D] {B : BlockTables K D}
 /-- **The keys of the leaves of a block bundle**, by path: the refresh keys at the refresh stage,
 and the keys of the shrinking summand at the unique pre-refresh position below, read in banks
 into `scalar`. -/
-noncomputable def blockKeys (orders : StageOrders) (scalar : Fin m → K)
+@[expose] noncomputable def blockKeys (orders : StageOrders) (scalar : Fin m → K)
     {input : L.Network K} {middle : block.middle.Network K}
     {tape : PayloadTape (guessRows B.port (B.inputLanes r k) B.degrees n)}
     (shrinking : SelectedShrinks B.grid B.port (B.inputLanes r k) block.shrinking input middle
@@ -270,6 +271,36 @@ local notation "here" =>
   Equiv.symm (Numbering.nodes (output (BlockVertexHistory.middle block) B.graph valid.portOrder
     valid.loopless B.slots)) v
 
+/-- Values that agree on the refresh keys of a restored position read the same pre-refresh
+widths on the region of its port, hence the same expander widths there. -/
+private theorem widths_of_keys
+    (hwid : ∀ a ∈ incidentArcs block.middle {(here).1},
+      val (.width 0 B.degrees.length (arcNumber _ _ _ a)) = choice.middle.width a)
+    (hwid' : ∀ a ∈ incidentArcs block.middle {(here).1},
+      val' (.width 0 B.degrees.length (arcNumber _ _ _ a)) = choice'.middle.width a)
+    (hword : ∀ p d, val (.word (.inl (refreshWord B e (B.inputLanes r k) n (here).1 p d))) =
+      (choice.words B).2 (here).1 (p, d))
+    (hword' : ∀ p d, val' (.word (.inl (refreshWord B e (B.inputLanes r k) n (here).1 p d))) =
+      (choice'.words B).2 (here).1 (p, d))
+    (hk : ∀ q ∈ refreshKeys e block v, val q = val' q) :
+    BundlePlan.RegionWidthsAgree (plan block.middle choice.middle)
+        (plan block.middle choice'.middle) (here).1 ∧
+      choice.term.width (here).1 = choice'.term.width (here).1 := by
+  obtain ⟨widths, words⟩ := (forall_refreshKeys e).mp hk
+  have hw : BundlePlan.RegionWidthsAgree (plan block.middle choice.middle)
+      (plan block.middle choice'.middle) (here).1 :=
+    regionWidthsAgree_of_incidentArcs fun a ha => by
+      rw [← hwid a ha, ← hwid' a ha]; exact widths a ha
+  refine ⟨hw, funext fun q => ?_⟩
+  have hidx : ((choice.indexed.indices (here).1).val q).val =
+      ((choice'.indexed.indices (here).1).val q).val :=
+    (hword q.1 q.2).symm.trans ((words q.1 q.2).trans (hword' q.1 q.2))
+  rw [(choice.term.template _).width_eq q, (choice'.term.template _).width_eq q,
+    ← choice.indexed.copies_eq, ← choice'.indexed.copies_eq, ← choice.indexed.header_eq,
+    ← choice'.indexed.header_eq, ← choice.indexed.payload_eq, ← choice'.indexed.payload_eq, hidx,
+    BundlePlan.blockWidth_eq (P := plan block.middle choice.middle)
+      (P' := plan block.middle choice'.middle) rfl rfl hw]
+
 variable (fc : choice.FollowsFixedGrid B) (fc' : choice'.FollowsFixedGrid B)
 
 include fc fc' in
@@ -289,28 +320,24 @@ private theorem refresh_of_keys
         (plan block.middle choice'.middle) (here).1 ∧
       choice.term.width (here).1 = choice'.term.width (here).1 ∧
       HEq (choice.term.template (here).1) (choice'.term.template (here).1) := by
-  obtain ⟨widths, words⟩ := (forall_refreshKeys e).mp hk
-  have hw : BundlePlan.RegionWidthsAgree (plan block.middle choice.middle)
-      (plan block.middle choice'.middle) (here).1 :=
-    regionWidthsAgree_of_incidentArcs fun a ha => by
-      rw [← hwid a ha, ← hwid' a ha]; exact widths a ha
+  obtain ⟨hw, hwidth⟩ := widths_of_keys e choice choice' v hwid hwid' hword hword' hk
+  obtain ⟨-, words⟩ := (forall_refreshKeys e).mp hk
   obtain ⟨dir, hdir, hf⟩ := fc
   obtain ⟨dir', hdir', hf'⟩ := fc'
   have hblock := BundlePlan.blockWidth_eq (P := plan block.middle choice.middle)
     (P' := plan block.middle choice'.middle) rfl rfl hw
-  refine ⟨hw, BundlePlan.PortTerm.template_heq_of_indexed choice.indexed choice'.indexed hf hf'
-    _ _ hblock ?_ fun q =>
-      (hword q.1 q.2).symm.trans ((words q.1 q.2).trans (hword' q.1 q.2))⟩
+  refine ⟨hw, hwidth, (BundlePlan.PortTerm.template_heq_of_indexed choice.indexed choice'.indexed
+    hf hf' _ _ hblock ?_ fun q =>
+      (hword q.1 q.2).symm.trans ((words q.1 q.2).trans (hword' q.1 q.2))).2⟩
   funext a
   exact Fin.ext ((hdir _ a).trans ((congrArg (fun w => WireEnergyGrid.direction (w a)
     (Finset.univ.sup w) B.resolution B.power) hblock).trans (hdir' _ a).symm))
 
-include fc fc' in
 /-- **The output widths of a block at a restored position are fixed by its refresh keys.** Take
-two selections of one placed block, both following the fixed grid, and values that read their
-pre-refresh widths on the old darts of the region of the port of `v` and their refresh words of
-that region. If the values agree on the refresh keys at `v`, the two outputs have the same widths
-of the received words at `v`. -/
+two selections of one placed block, and values that read their pre-refresh widths on the old
+darts of the region of the port of `v` and their refresh words of that region. If the values agree
+on the refresh keys at `v`, the two outputs have the same widths of the received words at `v`. No
+fixed grid is needed: the widths do not depend on the tables. -/
 theorem BlockSelection.levelRecWidth_eq_of_keys
     (hwid : ∀ a ∈ incidentArcs block.middle {(here).1},
       val (.width 0 B.degrees.length (arcNumber _ _ _ a)) = choice.middle.width a)
@@ -322,7 +349,7 @@ theorem BlockSelection.levelRecWidth_eq_of_keys
       (choice'.words B).2 (here).1 (p, d))
     (hk : ∀ q ∈ refreshKeys e block v, val q = val' q) :
     levelRecWidth A v mid.width = levelRecWidth A v mid'.width := by
-  obtain ⟨hw, hwidth, -⟩ := refresh_of_keys e choice choice' v fc fc' hwid hwid' hword hword' hk
+  obtain ⟨hw, hwidth⟩ := widths_of_keys e choice choice' v hwid hwid' hword hword' hk
   rcases block with ⟨middle, shrink, rfl⟩
   rw [congrArg (·.width) (eq_of_heq choice.output), congrArg (·.width) (eq_of_heq choice'.output)]
   exact levelRecWidth_eq_of_region _ _ _ _ _ _ hw hwidth
@@ -357,15 +384,15 @@ private theorem refreshData_eq_of_keys
 
 include fc fc' in
 /-- **Two selections of one block, both following the fixed grid, have the same leaves** at a
-restored position wherever the values agree on the block keys, in banks into one scalar list
-with a left inverse `label`, when the values read the shrinking quantities of the two selections
+restored position wherever the values agree on the block keys, in banks into an injective scalar
+list, when the values read the shrinking quantities of the two selections
 and their refresh words of the region of the port of `v`. -/
 theorem BlockSelection.bundle_leafAgree
     (hword : ∀ p d, val (.word (.inl (refreshWord B e (B.inputLanes r k) n (here).1 p d))) =
       (choice.words B).2 (here).1 (p, d))
     (hword' : ∀ p d, val' (.word (.inl (refreshWord B e (B.inputLanes r k) n (here).1 p d))) =
       (choice'.words B).2 (here).1 (p, d))
-    (orders : StageOrders) (label : K → ℕ) (hlabel : ∀ i, label (scalar i) = i.val)
+    (orders : StageOrders) (hinj : Function.Injective scalar)
     (shrinking : SelectedShrinks B.grid B.port (B.inputLanes r k) block.shrinking input
       choice.middle choice.tape)
     (shrinking' : SelectedShrinks B.grid B.port (B.inputLanes r k) block.shrinking input'
@@ -378,8 +405,11 @@ theorem BlockSelection.bundle_leafAgree
     LocalData.LeafAgree (choice.bundle orders shrinking old ord v bank).data
       (choice'.bundle orders shrinking' old ord v bank').data
       (blockKeys e orders scalar shrinking old ord v) val val' := by
-  have hinj : Function.Injective scalar := fun i j h => Fin.ext <| by
-    rw [← hlabel i, ← hlabel j, h]
+  classical
+  let label : K → ℕ := fun x => if h : ∃ i, scalar i = x then h.choose.val else 0
+  have hlabel (i : Fin m) : label (scalar i) = i.val :=
+    have h : ∃ j, scalar j = scalar i := ⟨i, rfl⟩
+    (dite_eq_left h).trans (congrArg Fin.val (hinj h.choose_spec))
   have hsl := fun w b b' => SelectedShrinks.bundle_leafAgree orders hinj shrinking shrinking' old
     ord w b b'
   have hre := refreshData_eq_of_keys e choice choice' v fc fc'
