@@ -13,10 +13,10 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 83 | 0 | 30 | 0 | 23 | **61.0%** | 55.3% |
-| Theorem | 309 | 9 | 2.9% | 300 | 132 | 4 | 72 | 0 | 92 | **45.3%** | 44.0% |
+| Theorem | 309 | 9 | 2.9% | 300 | 134 | 4 | 70 | 0 | 92 | **46.0%** | 44.7% |
 | Lemma | 142 | 76 | 53.5% | 66 | 33 | 0 | 14 | 0 | 19 | **50.0%** | 23.2% |
-| Exercise | 440 | 115 | 26.1% | 325 | 76 | 0 | 39 | 0 | 210 | **23.4%** | 17.3% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **324** | **4** | **155** | **0** | **344** | **39.7%** | **31.5%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 77 | 0 | 39 | 0 | 209 | **23.7%** | 17.5% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **327** | **4** | **153** | **0** | **343** | **40.0%** | **31.8%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 35 | 0 | 19 | 21 | **46.7%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 38 | 0 | 17 | 20 | **50.7%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **35 covered** (46.7% of formalizable; 35 direct, 0 source corrected), 19 partial, 21 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **38 covered** (50.7% of formalizable; 38 direct, 0 source corrected), 17 partial, 20 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -288,8 +288,8 @@ Audited 88 items (75 formalizable, 13 not reusable): **35 covered** (46.7% of fo
 | 3.35, Corollary 3.35 (Learning small decision trees from random examples) | Theorem | 82 | **Partial.** `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_decisionTreeClass` in [LowDegreeClasses.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) certifies the sample step; `n^{O(log(s/ε))}` running time remains open. |
 | 3.36, Theorem 3.36 (Exact learning of low-degree functions from random examples) | Theorem | 82 | **Partial.** `Cslib.MachineLearning.UniformLearning.exactLowDegreeLearner_learns` in [ExactLowDegree.lean](../CslibFrontier/MachineLearning/UniformLearning/ExactLowDegree.lean) certifies the sample-complexity step via granularity rounding; `n^k · poly(n, 2^k)` running time remains open. |
 | 3 §3.5 (Goldreich-Levin), Goldreich–Levin Theorem | Theorem | 83 | **Covered.** [QueryTime.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/QueryTime.lean) proves `isOraclePPTOn_listHeavy`, `eval_listHeavy` and `listHeavy_failure_le` with unary d = ⌈8/τ²⌉ and m = 44 d² (n+2). The sampled oracle machine caps each level, runs in polynomial time and has failure probability at most 1/10. |
-| 3.37, Theorem 3.37 (Query-learning functions concentrated on M sets) | Theorem | 83 | **Partial.** `Cslib.MachineLearning.UniformLearning.kmLearner_learns_concentrated` and `Cslib.MachineLearning.UniformLearning.kmLearner_learns_concentrated_and_queriesAtMost` in [KushilevitzMansour.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour.lean) certify query and sample bounds; `poly(M, n, 1/ε)` running time remains open. |
-| 3.38, Theorem 3.38 (Kushilevitz–Mansour: query-learning bounded spectral 1-norm) | Theorem | 83 | **Partial.** `Cslib.MachineLearning.UniformLearning.kmLearner_learns`, `Cslib.MachineLearning.UniformLearning.kmLearner_learns_and_queriesAtMost`, and `Cslib.MachineLearning.UniformLearning.kmLearner_learns_decisionTree` in [KushilevitzMansour.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour.lean) certify query and sample bounds; `poly(n, s, 1/ε)` running time remains open. |
+| 3.37, Theorem 3.37 (Query-learning functions concentrated on M sets) | Theorem | 83 | **Covered.** [CircuitLearning.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/CircuitLearning.lean) proves `isOraclePPTOn_kmCode` and `kmCode_learns_concentrated`. At d = ⌈(2+16M)/ε⌉ and m = 44 d² (n+2) the query machine runs in polynomial time and outputs a circuit with failure probability at most 1/10. |
+| 3.38, Theorem 3.38 (Kushilevitz–Mansour: query-learning bounded spectral 1-norm) | Theorem | 83 | **Covered.** [CircuitLearning.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/CircuitLearning.lean) proves `isOraclePPTOn_kmCode` and `kmCode_learns_spectralNorm` with d = ⌈2/ε + 32L²/ε²⌉ and m = 44 d² (n+2), where L bounds the spectral norm. |
 | 3.39, Definition 3.39 (Bucket Fourier weight W^{S ∣ J̄}[f]) | Definition | 84 | **Covered.** `Cslib.BitString.bucketWeight` and `Cslib.BitString.bucketWeight_eq_expect_sample` in [BucketWeight.lean](../CslibFrontier/Foundations/BooleanAnalysis/BucketWeight.lean). |
 | 3.40, Proposition 3.40 (Query estimation of bucket weights) | Theorem | 84 | **Partial.** `Cslib.MachineLearning.UniformLearning.uniform_abs_bucketEstimate_sub_ge_le` and `Cslib.MachineLearning.UniformLearning.uniform_abs_bucketEstimate_sub_ge_le_of_log` in [KushilevitzMansour.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour.lean) certify the Hoeffding sample bound; query-tree packaging and `poly(n, 1/ε) log(1/δ)` running time remain open. |
 | Ex. 3.1, Fourier transform under invertible linear/affine transformations | Exercise | 85 | **Not located.** Action of `GL_n(𝔽_2)` and affine transformations on Fourier coefficients is not located. |
@@ -328,7 +328,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **35 covered** (46.7% of fo
 | Ex. 3.34, Randomized threshold rounding from L^1 approximation | Exercise | 89 | **Not located.** General randomized threshold rounding `E[dist(f, sgn(g - θ))] ≤ ε/2` is not stated in general (only the fiberwise deterministic special case is used in [FriedgutJunta.lean](../CslibFrontier/Foundations/BooleanAnalysis/FriedgutJunta.lean)). |
 | Ex. 3.35, Functions not 1/2-concentrated on fewer than 2^{n-1} sets | Exercise | 89 | **Not located.** Anti-concentration lower bounds for `IP` and random functions are not located. |
 | Ex. 3.36, Prove Theorem 3.36 via granularity rounding | Exercise | 89 | **Not reusable.** Proof-completion exercise duplicating Theorem 3.36 (sample step in [ExactLowDegree.lean](../CslibFrontier/MachineLearning/UniformLearning/ExactLowDegree.lean)) with no separate reusable statement. |
-| Ex. 3.37, Exact query learning of k-juntas, small-depth DTs, and sparse functions | Exercise | 89 | **Not located.** Exact query-learning algorithms for juntas/sparse functions are not located. |
+| Ex. 3.37, Exact query learning of k-juntas, small-depth DTs, and sparse functions | Exercise | 89 | **Covered.** [CircuitLearning.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/CircuitLearning.lean) proves `kmCode_learns_junta`, `kmCode_learns_depth` and `kmCode_learns_sparse` with exact circuit evaluation except with probability at most 1/10. Take d = 8s² for sparsity s, including s = 4^k for depth k and k-juntas. |
 | Ex. 3.38, Prove Theorem 3.38 from Exercise 3.16 | Exercise | 89 | **Not reusable.** Proof-completion exercise duplicating Theorem 3.38 (sample/query step in [KushilevitzMansour.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour.lean)) with no separate reusable statement. |
 | Ex. 3.39, Deduce Theorem 3.37 from Goldreich–Levin | Exercise | 89 | **Not reusable.** Proof-completion exercise duplicating Theorem 3.37 with no separate reusable statement. |
 | Ex. 3.40, Confidence boosting from 9/10 to 1 - δ in PAC learning | Exercise | 89 | **Partial.** `Cslib.MachineLearning.UniformLearning.QueryLearner.bestOf` and `Cslib.MachineLearning.UniformLearning.QueryLearner.learns_bestOf` in [BestOf.lean](../CslibFrontier/MachineLearning/UniformLearning/BestOf.lean) formalize hypothesis testing/selection confidence amplification; full algorithmic runtime wrapper is not stated. |

@@ -193,6 +193,14 @@ private theorem run_levels (f : BooleanFunction n) (ω : Fin m → KMTriple (Fin
       ProbOracleComp.run_pure, map_pure, pure_bind, ih (by omega), searchOrder_succ hk,
       bucketSchedule, List.toFinset_cons]
 
+private theorem run_queryData (f : BooleanFunction n) (d : ℕ) (ω : Fin m → KMTriple (Fin n)) :
+    (queryData n d (List.ofFn fun j => toWords (ω j))).run (membershipOracle f) =
+      pure (bucketInput f ω d (List.finRange n).reverse) := by
+  simp only [queryData, ProbOracleComp.run_bind, run_rows f _ (Nat.zero_le _),
+    run_levels f _ le_rfl, ProbOracleComp.run_pure, pure_bind]
+  simp [searchOrder, bucketInput,
+    List.take_of_length_le (show (List.finRange n).length ≤ n by simp)]
+
 /-- Exact output law on a membership oracle, including the joint distribution of all
 levels with their shared random source. -/
 theorem eval_listHeavy (f : BooleanFunction n) (d m : ℕ) :
@@ -201,11 +209,59 @@ theorem eval_listHeavy (f : BooleanFunction n) (d m : ℕ) :
         (fun ω => boundedBuckets (bucketInput f ω d (List.finRange n).reverse)) := by
   rw [listHeavy, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
     ProbComp.eval_bind, ProbComp.eval_replicate_of_uniform m _ _ (eval_sampleWords n)]
-  simp only [PMF.bind_map, Function.comp_def, ProbOracleComp.run_map, queryData,
-    ProbOracleComp.run_bind, run_rows f _ (Nat.zero_le _), run_levels f _ le_rfl,
-    ProbOracleComp.run_pure, map_pure, pure_bind, ProbComp.eval_pure]
-  simp [searchOrder, bucketInput,
-    List.take_of_length_le (show (List.finRange n).length ≤ n by simp)]
+  simp only [PMF.bind_map, Function.comp_def, ProbOracleComp.run_map, run_queryData,
+    map_pure, ProbComp.eval_pure]
+  rfl
+
+private def labelFirst (t : Words) : FunctionOracleComp Unit (List Bool × Bool) := do
+  let a ← List.take 1 <$> ProbOracleComp.query ((), t.1)
+  pure (t.1, a.headD false)
+
+/-- Run the same search and retain the first point of each triple with its label
+for empirical estimation on the selected masks. -/
+noncomputable def querySpectrum (n d m : ℕ) :
+    FunctionOracleComp Unit (List (List Bool) × BucketRows) := do
+  let ts ← ProbOracleComp.sample (OracleComp.replicate m (sampleWords n))
+  let masks ← boundedBuckets <$> queryData n d ts
+  let rows ← ts.mapM labelFirst
+  pure (masks, rows)
+
+/-- The additional batch of membership queries preserves the polynomial clock. -/
+theorem isOraclePPTOn_querySpectrum :
+    IsOraclePPTOn (encProd encUnary (encProd encUnary encUnary))
+      (encProd (encList encBits) encBucketRows) (fun p => querySpectrum p.1 p.2.1 p.2.2) := by
+  have hread : IsOraclePPTOn (Operation := Unit) encBits encBits
+      (fun x => List.take 1 <$> ProbOracleComp.query ((), x)) :=
+    IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)
+  have hl : IsOraclePPTOn encWords (encProd encBits encBool) labelFirst := by
+    unfold encWords
+    realize_ppt [labelFirst]
+  unfold querySpectrum
+  apply IsOraclePPTOn.bind_with (middle := encList encWords)
+  · unfold encWords
+    realize_ppt [sampleWords]
+  · apply IsOraclePPTOn.bind_with (middle := encList encBits)
+    · exact isOraclePPTOn_queryData.map computableInPolyTime_boundedBuckets
+    · apply IsOraclePPTOn.bind_with (middle := encBucketRows)
+      · apply IsOraclePPTOn.mapMWith (item := encWords)
+        · realize_ppt
+        · apply hl.preprocess (prepare := Prod.snd)
+          realize_ppt
+      · realize_ppt
+
+/-- Joint law of the list and the labeled points, without an independence assumption. -/
+theorem eval_querySpectrum (f : BooleanFunction n) (d m : ℕ) :
+    ProbComp.eval ((querySpectrum n d m).run (membershipOracle f)) =
+      (PMF.uniformOfFintype (Fin m → KMTriple (Fin n))).map fun ω =>
+        (boundedBuckets (bucketInput f ω d (List.finRange n).reverse),
+          List.ofFn fun j => (List.ofFn (ω j).1, f (ω j).1)) := by
+  rw [querySpectrum, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    ProbComp.eval_bind, ProbComp.eval_replicate_of_uniform m _ _ (eval_sampleWords n)]
+  simp only [PMF.bind_map, Function.comp_def, ProbOracleComp.run_bind, ProbOracleComp.run_map,
+    run_queryData, map_pure, pure_bind, ProbOracleComp.run_mapM, labelFirst,
+    ProbOracleComp.run_query, membershipOracle, ProbOracleComp.run_pure, List.mapM_pure,
+    List.map_ofFn, ProbComp.eval_pure]
+  simp only [toWords, ofList_ofFn]
   rfl
 
 /-- A polynomial number of samples suffices for accuracy at every prefix and for

@@ -40,13 +40,10 @@ for a function of spectral norm at most `L` this weight is at most `θ L`
 **Kushilevitz–Mansour theorem** [O'Donnell, Theorem 3.38][ODonnell2014]: the functions of spectral
 norm at most `L` are learned with error `ε` and confidence `1 - δ` from
 `m ≥ (512 L⁴ / ε⁴) log (2 (n + 2) 2 ^ n / δ)` samples, hence `m (2 n + 3)` membership queries,
-polynomial in `n`, `L`, `1 / ε` and `log (1 / δ)` (`UniformLearning.kmLearner_learns`). The
-theorem's running time `poly(n, L, 1 / ε)` remains open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131) (see **Cost**). By the
+polynomial in `n`, `L`, `1 / ε` and `log (1 / δ)` (`UniformLearning.kmLearner_learns`). By the
 spectral norm bound for decision trees (`DecisionTree.sum_abs_fourierCoeff_signVal_le_leafCount`),
 this applies to the functions computed by decision trees with at most `L` leaves, the
-decision-tree case of Theorem 3.38 (`UniformLearning.kmLearner_learns_decisionTree`), with the
-same gap.
+decision-tree case of Theorem 3.38 (`UniformLearning.kmLearner_learns_decisionTree`).
 
 More generally, if the spectrum of `f` is `ε / 4`-concentrated on some collection of at most `M`
 sets (`UniformLearning.concentratedClass`), its coefficients below `θ` weigh at most
@@ -54,16 +51,16 @@ sets (`UniformLearning.concentratedClass`), its coefficients below `θ` weigh at
 algorithm learns such functions with error `ε` from `m ≥ (512 M² / ε²) log (2 (n + 2) 2 ^ n / δ)`
 samples, hence `m (2 n + 3)` membership queries, polynomial in `n`, `M`, `1 / ε` and `log (1 / δ)`
 (`UniformLearning.kmLearner_learns_concentrated`). This is the query and sample step toward
-[O'Donnell, Theorem 3.37][ODonnell2014]; the theorem's running time `poly(M, n, 1 / ε)` remains
-open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131) (see **Cost**). The
+[O'Donnell, Theorem 3.37][ODonnell2014]. The
 book's route (Exercise 3.39) applies the Goldreich–Levin list guarantee and then Theorem 3.29 to
 the listed sets; here the proof goes through the combined error bound on accurate samples
 (`UniformLearning.uniformError_kmHypothesis_le_add`) instead. Functions of spectral norm at most
 `L` are `ε / 4`-concentrated on about `4 L² / ε` sets, but the spectral-norm step above, with its
 own threshold, needs fewer samples.
 
-**Cost.** Only the numbers of samples and queries are certified; the running time is not certified
-by a machine model. On accurate samples the search computes at most `8 / θ²` bucket estimates at
+**Cost.** See `KushilevitzMansour.CircuitLearning` for the polynomial-time machine
+implementing the capped search and circuit output for Theorems 3.37 and 3.38.
+Here the uncapped search on accurate samples computes at most `8 / θ²` bucket estimates at
 each level, each from the `m` samples, and estimates at most `4 / θ²` coefficients; this count of
 arithmetic operations is informal. The search has no cap on the number of buckets: the book
 bounds the active buckets by `4 / θ²` only on accurate estimates, and `UniformLearning.bucketSearch`
@@ -78,8 +75,7 @@ as signs, are `ε / 4`-concentrated on at most `M ≥ 1` sets is a subset of
 `UniformLearning.kmLearner_learns_concentrated_and_queriesAtMost` with threshold `√(ε / (4 M))`
 and any `m` at least `(512 M² / ε²) log (2 (n + 2) 2 ^ n / δ)` (for instance its ceiling), and
 restrict to `C` with `QueryLearner.Learns.mono`. This certifies the samples and queries of
-[O'Donnell, Theorem 3.37][ODonnell2014], not its running time, which remains open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). To bound the error of the
+[O'Donnell, Theorem 3.37][ODonnell2014]. To bound the error of the
 hypothesis for another class, prove the samples accurate with
 `UniformLearning.uniform_not_accurate_le_of_log` and bound the weight of the small coefficients in
 `UniformLearning.uniformError_kmHypothesis_le_add`, for instance by
@@ -107,18 +103,15 @@ and [`CslibFrontierTests/FourierLearning.lean`](https://github.com/cslib-communi
   samples.
 * `Cslib.MachineLearning.UniformLearning.kmLearner_learns`,
   `Cslib.MachineLearning.UniformLearning.kmLearner_learns_and_queriesAtMost`: the query and sample
-  step toward the Kushilevitz–Mansour theorem, [O'Donnell, Theorem 3.38][ODonnell2014], whose
-  running time remains open on
-  [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
+  step toward the Kushilevitz–Mansour theorem, [O'Donnell, Theorem 3.38][ODonnell2014].
 * `Cslib.MachineLearning.UniformLearning.kmLearner_learns_decisionTree`,
   `Cslib.MachineLearning.UniformLearning.kmLearner_learns_decisionTree_and_queriesAtMost`: learning
   decision trees with membership queries, the query and sample step toward the decision-tree case
-  of Theorem 3.38, with the same gap.
+  of Theorem 3.38.
 * `Cslib.MachineLearning.UniformLearning.kmLearner_learns_concentrated`,
   `Cslib.MachineLearning.UniformLearning.kmLearner_learns_concentrated_and_queriesAtMost`:
   learning concentrated classes, the query and sample step toward
-  [O'Donnell, Theorem 3.37][ODonnell2014], whose running time remains open on
-  [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
+  [O'Donnell, Theorem 3.37][ODonnell2014].
 
 ## References
 
@@ -245,10 +238,7 @@ private theorem kmLearner_learns_of_forall_accurate {C : ConceptClass (ι → Bo
 [O'Donnell, Theorem 3.38][ODonnell2014]: for `n` coordinates, the Kushilevitz–Mansour algorithm
 with threshold `ε / (2 L)` from `m ≥ (512 L⁴ / ε⁴) log (2 (n + 2) 2 ^ n / δ)` samples, hence
 `m (2 n + 3)` membership queries (`kmLearner_queriesAtMost`), learns the Boolean functions whose
-spectral norm, read as signs, is at most `L`, with error `ε` and confidence `1 - δ`. Only samples
-and queries are certified: the book's running time `poly(n, L, 1 / ε)` is not, and the bucket
-search has no cap on the number of buckets, so it remains open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). -/
+spectral norm, read as signs, is at most `L`, with error `ε` and confidence `1 - δ`. -/
 theorem kmLearner_learns {L ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) {m : ℕ}
     (hm : 512 * L ^ 4 / ε ^ 4 *
       Real.log (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι / δ) ≤ m) :
@@ -275,9 +265,7 @@ theorem kmLearner_learns {L ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) {m : ℕ}
 `n` coordinates, the Kushilevitz–Mansour algorithm with threshold `ε / (2 L)` from
 `m ≥ (512 L⁴ / ε⁴) log (2 (n + 2) 2 ^ n / δ)` samples, hence `m (2 n + 3)` membership queries,
 learns the functions computed by decision trees with at most `L` leaves, with error `ε` and
-confidence `1 - δ`. Only samples and queries are certified; the book's running time
-`poly(n, L, 1 / ε)` remains open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). -/
+confidence `1 - δ`. -/
 theorem kmLearner_learns_decisionTree {L : ℕ} {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) {m : ℕ}
     (hm : 512 * (L : ℝ) ^ 4 / ε ^ 4 *
       Real.log (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι / δ) ≤ m) :
@@ -291,8 +279,7 @@ theorem kmLearner_learns_decisionTree {L : ℕ} {ε δ : ℝ} (hε : 0 < ε) (h�
 /-- **The query and sample step toward the Kushilevitz–Mansour theorem, with the query count**:
 under the hypotheses of `kmLearner_learns`, the algorithm learns the functions of spectral norm at
 most `L` with `m (2 n + 3)` membership queries for `n` coordinates, the samples and queries of
-[O'Donnell, Theorem 3.38][ODonnell2014]. Its running time remains open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). -/
+[O'Donnell, Theorem 3.38][ODonnell2014]. -/
 theorem kmLearner_learns_and_queriesAtMost {L ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) {m : ℕ}
     (hm : 512 * L ^ 4 / ε ^ 4 *
       Real.log (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι / δ) ≤ m) :
@@ -304,8 +291,7 @@ theorem kmLearner_learns_and_queriesAtMost {L ε δ : ℝ} (hε : 0 < ε) (hδ :
 query count**: under the hypotheses of `kmLearner_learns_decisionTree`, the algorithm learns the
 functions computed by decision trees with at most `L` leaves with `m (2 n + 3)` membership queries
 for `n` coordinates, the samples and queries of the decision-tree case of
-[O'Donnell, Theorem 3.38][ODonnell2014]. Its running time remains open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). -/
+[O'Donnell, Theorem 3.38][ODonnell2014]. -/
 theorem kmLearner_learns_decisionTree_and_queriesAtMost {L : ℕ} {ε δ : ℝ} (hε : 0 < ε)
     (hδ : 0 < δ) {m : ℕ}
     (hm : 512 * (L : ℝ) ^ 4 / ε ^ 4 *
@@ -329,10 +315,7 @@ and sample step toward [O'Donnell, Theorem 3.37][ODonnell2014]: for `n` coordina
 the Kushilevitz–Mansour algorithm with threshold `√(ε / (4 M))` from
 `m ≥ (512 M² / ε²) log (2 (n + 2) 2 ^ n / δ)` samples, hence `m (2 n + 3)` membership queries
 (`kmLearner_queriesAtMost`), learns, with error `ε` and confidence `1 - δ`, the Boolean functions
-whose Fourier spectrum, read as signs, is `ε / 4`-concentrated on at most `M` sets. Only samples
-and queries are certified: the book's running time `poly(M, n, 1 / ε)` is not, and the bucket
-search has no cap on the number of buckets, so it remains open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). -/
+whose Fourier spectrum, read as signs, is `ε / 4`-concentrated on at most `M` sets. -/
 theorem kmLearner_learns_concentrated {M : ℕ} (hM : 0 < M) {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
     {m : ℕ} (hm : 512 * (M : ℝ) ^ 2 / ε ^ 2 *
       Real.log (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι / δ) ≤ m) :
@@ -364,9 +347,7 @@ theorem kmLearner_learns_concentrated {M : ℕ} (hM : 0 < M) {ε δ : ℝ} (hε 
 /-- **Learning concentrated classes, with the query count**: under the hypotheses of
 `kmLearner_learns_concentrated`, the algorithm learns the functions `ε / 4`-concentrated on at
 most `M` sets with `m (2 n + 3)` membership queries for `n` coordinates: the query and sample step
-toward [O'Donnell, Theorem 3.37][ODonnell2014]. Only samples and queries are certified; the book's
-running time `poly(M, n, 1 / ε)` remains open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). -/
+toward [O'Donnell, Theorem 3.37][ODonnell2014]. -/
 theorem kmLearner_learns_concentrated_and_queriesAtMost {M : ℕ} (hM : 0 < M) {ε δ : ℝ}
     (hε : 0 < ε) (hδ : 0 < δ) {m : ℕ} (hm : 512 * (M : ℝ) ^ 2 / ε ^ 2 *
       Real.log (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι / δ) ≤ m) :
