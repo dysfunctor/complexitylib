@@ -13,10 +13,10 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 86 | 0 | 29 | 0 | 21 | **63.2%** | 57.3% |
-| Theorem | 309 | 9 | 2.9% | 300 | 140 | 4 | 67 | 0 | 89 | **48.0%** | 46.6% |
+| Theorem | 309 | 9 | 2.9% | 300 | 141 | 4 | 66 | 0 | 89 | **48.3%** | 46.9% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
 | Exercise | 440 | 115 | 26.1% | 325 | 84 | 0 | 37 | 0 | 204 | **25.8%** | 19.1% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **344** | **4** | **147** | **0** | **332** | **42.1%** | **33.4%** |
+| **All** | **1041** | **214** | **20.6%** | **827** | **345** | **4** | **146** | **0** | **332** | **42.2%** | **33.5%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 55 | 0 | 11 | 9 | **73.3%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 56 | 0 | 10 | 9 | **74.7%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **55 covered** (73.3% of formalizable; 55 direct, 0 source corrected), 11 partial, 9 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **56 covered** (74.7% of formalizable; 56 direct, 0 source corrected), 10 partial, 9 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -286,7 +286,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **55 covered** (73.3% of fo
 | 3.33, Corollary 3.33 (Learning monotone Boolean functions) | Theorem | 81 | **Partial.** `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_monotone` in [LowDegreeClasses.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) certifies the sample step; `n^{O(√n/ε)}` running time remains open. |
 | 3.34, Corollary 3.34 (Learning noise-stable functions) | Theorem | 82 | **Partial.** `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_noiseSensitivity_le` in [LowDegreeClasses.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) certifies the sample step; `poly(n^{1/δ}, 1/ε)` running time remains open. |
 | 3.35, Corollary 3.35 (Learning small decision trees from random examples) | Theorem | 82 | **Partial.** `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_decisionTreeClass` in [LowDegreeClasses.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) certifies the sample step; `n^{O(log(s/ε))}` running time remains open. |
-| 3.36, Theorem 3.36 (Exact learning of low-degree functions from random examples) | Theorem | 82 | **Partial.** `Cslib.MachineLearning.UniformLearning.exactLowDegreeLearner_learns` in [ExactLowDegree.lean](../CslibFrontier/MachineLearning/UniformLearning/ExactLowDegree.lean) certifies the sample-complexity step via granularity rounding; `n^k · poly(n, 2^k)` running time remains open. |
+| 3.36, Theorem 3.36 (Exact learning of low-degree functions from random examples) | Theorem | 82 | **Covered.** [ExactTime.lean](../CslibFrontier/MachineLearning/UniformLearning/ExactTime.lean) proves `computableInO_exactVotes`, `exactTime_le`, `eval_exactVotes` and `exactVotes_learns`. At 2 · 4^k · (20+2n) supplied examples the machine writes a signed-parity majority circuit in time (n^k + 1) poly(n,2^k) with zero error except with probability at most 1/10. |
 | 3 §3.5 (Goldreich-Levin), Goldreich–Levin Theorem | Theorem | 83 | **Covered.** [QueryTime.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/QueryTime.lean) proves `isOraclePPTOn_listHeavy`, `eval_listHeavy` and `listHeavy_failure_le` with unary d = ⌈8/τ²⌉ and m = 44 d² (n+2). The sampled oracle machine caps each level, runs in polynomial time and has failure probability at most 1/10. |
 | 3.37, Theorem 3.37 (Query-learning functions concentrated on M sets) | Theorem | 83 | **Covered.** [CircuitLearning.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/CircuitLearning.lean) proves `isOraclePPTOn_kmCode` and `kmCode_learns_concentrated`. At d = ⌈(2+16M)/ε⌉ and m = 44 d² (n+2) the query machine runs in polynomial time and outputs a circuit with failure probability at most 1/10. |
 | 3.38, Theorem 3.38 (Kushilevitz–Mansour: query-learning bounded spectral 1-norm) | Theorem | 83 | **Covered.** [CircuitLearning.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/CircuitLearning.lean) proves `isOraclePPTOn_kmCode` and `kmCode_learns_spectralNorm` with d = ⌈2/ε + 32L²/ε²⌉ and m = 44 d² (n+2), where L bounds the spectral norm. |
