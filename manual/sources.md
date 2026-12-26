@@ -10365,6 +10365,10 @@ Parseval excludes sparsities 2, 3, 5, 6, 7 and 9.
 The conditional law divides the density restricted to a positive-mass pattern by the average over that pattern's completions.
 [RandomThreshold](../CslibFrontier/Foundations/BooleanAnalysis/RandomThreshold.lean) averages the relative Hamming distance over a single shared threshold, using Lebesgue measure on `(-1,1]` divided by two.
 The mean distance is at most half the mean absolute error for any real score, with ties rounded to the positive sign.
+§3.6, p. 87, Exercises 3.24–3.25 (arXiv:2105.10386v1).
+[ReadOnce](../CslibFrontier/Computability/DecisionTree/ReadOnce.lean) constructs complete read-once trees of depth `k` with opposite sibling labels and all `2^k - 1` queried variables relevant, giving the lower bound for Theorem 3.4.
+At level `d` the influence is `1/2^d` for the last queries and `1/2^(d+1)` for earlier queries.
+Total influence is `(k+1)/2` at positive depth, with zero for a leaf.
 §3.2, p. 74, Proposition 3.16, fourth item (a function to the integers computed by a decision tree of depth `k` has coefficients in multiples of `2^{−k}`), derived from that lemma in [DecisionTree/Granularity](../CslibFrontier/Computability/DecisionTree/Granularity.lean).
 §3.6, p. 90, Exercise 3.44, finding a mask of absolute Fourier coefficient at least `τ ≥ 1/2 + ε` when one exists (arXiv:2105.10386v1).
 [HeavyParity](../CslibFrontier/MachineLearning/UniformLearning/HeavyParity.lean) gives a polynomial-time oracle machine on unary dimension `n` and inverse margin parameter `d = ⌈1/ε⌉`.
