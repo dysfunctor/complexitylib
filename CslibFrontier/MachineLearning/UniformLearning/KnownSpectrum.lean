@@ -126,12 +126,6 @@ theorem length_spectrumInput (T : Finset (Finset (Fin n)))
   obtain ⟨S, _, rfl⟩ := List.mem_map.mp (hL.mem_iff.mp hw)
   simp [encBits_apply]
 
-/-- The dot product with a subset indicator evaluates parity on that subset. -/
-theorem dot_indicator (x : BitString n) (S : Finset (Fin n)) :
-    x ⬝ᵥ (fun i => decide (i ∈ S)) = parityOn S x := by
-  rw [dotProduct_eq_parityOn]
-  simp
-
 /-- The output circuit rounds exactly the empirical Fourier expansion on the given masks. -/
 theorem eval_spectrumCircuit (T : Finset (Finset (Fin n)))
     {L : List (List Bool)} (hL : L.Perm (T.toList.map indicatorList))
@@ -147,10 +141,11 @@ theorem eval_spectrumCircuit (T : Finset (Finset (Fin n)))
   rw [(hp.map _).sum_eq]
   simp only [spectrumVotes, spectrumInput, sampleSystem, List.flatMap_def, List.map_flatten,
     List.sum_flatten, List.map_map, List.map_ofFn, Function.comp_def, List.sum_ofFn,
-    sum_map_toList, indicatorList, listDot_ofFn, eval_parityCircuit, dot_indicator,
+    sum_map_toList, indicatorList, listDot_ofFn, eval_parityCircuit, dotProduct_eq_parityOn,
+    decide_eq_true_eq, filter_mem_eq_inter, univ_inter,
     signVal_xor, ← chi_eq_signVal_parityOn]
   simp only [empiricalCoeff, div_mul_eq_mul_div, ← sum_div, sum_mul]
-  rw [decide_eq_true_eq, div_lt_iff₀ (Nat.cast_pos.mpr hm), zero_mul]
+  rw [div_lt_iff₀ (Nat.cast_pos.mpr hm), zero_mul]
 
 /-- One vote is written per mask and example. -/
 theorem length_spectrumVotes (L : List (List Bool))

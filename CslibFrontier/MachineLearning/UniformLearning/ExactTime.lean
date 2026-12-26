@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -106,13 +106,15 @@ private theorem block_poly :
 
 /-- The circuit code produced by the exact learner with supplied degree and scale. -/
 def exactVotes (p : ℕ × ℕ × Dense.Input) : Dense.System :=
-  (exactMasks p.2.2.width p.1).flatMap fun w => block (p, w)
+  let (degree, _, batch) := p
+  (exactMasks batch.width degree).flatMap fun w => block (p, w)
 
 /-- Clock linear in the size of the tuple space and polynomial in the batch
 length, dimension and degree. -/
 @[expose] def exactTime (d : ℕ) (p : ℕ × ℕ × Dense.Input) : ℕ :=
-  linearPolyBox 0 ((p.2.2.width + 1) ^ p.1)
-    ((encExactBatch p).length + (p.1 + 1) * (p.2.2.width + 1)) d
+  let (degree, _, batch) := p
+  linearPolyBox 0 ((batch.width + 1) ^ degree)
+    ((encExactBatch p).length + (degree + 1) * (batch.width + 1)) d
 
 /-- One machine runs on all inputs, including empty batches and rows of inconsistent width. -/
 theorem computableInO_exactVotes :
@@ -148,14 +150,14 @@ theorem eval_exactVotes (k : ℕ) (e : LabeledSample (BitString n) Bool m) :
     decide_eq_true_eq]
   have hp := (exactMasks_perm n k).flatMap_right
     (fun w => block ((k, 2 ^ (k - 1), sampleSystem e), w))
-  rw [exactVotes]
-  dsimp only
+  simp only [exactVotes]
   rw [show (sampleSystem e).width = n from rfl, (hp.map _).sum_eq]
   simp only [List.flatMap_def, List.map_flatten, List.sum_flatten, List.map_map,
     Function.comp_def, sum_map_toList, block, scaled_tally, List.map_replicate,
     List.sum_replicate, nsmul_eq_mul, signVal_xor, ← mul_assoc, signed_count,
     Nat.cast_pow, Nat.cast_ofNat]
-  simp only [eval_parityCircuit, indicatorList, dot_indicator]
+  simp only [eval_parityCircuit, indicatorList, dotProduct_eq_parityOn,
+    decide_eq_true_eq, filter_mem_eq_inter, univ_inter]
   simp only [← chi_eq_signVal_parityOn, div_mul_eq_mul_div, ← sum_div]
   rw [div_lt_iff₀ (by positivity), zero_mul]
 
@@ -214,7 +216,7 @@ theorem exactTime_le (d k : ℕ) (e : LabeledSample (BitString n) Bool (exactBud
     rw [mul_pow] at he
     rw [Nat.add_mul, Nat.mul_add, Nat.mul_one, one_mul]
     omega
-  unfold exactTime linearPolyBox encExactBatch
+  simp only [exactTime, linearPolyBox, encExactBatch]
   rw [zero_add, Encoding.length_encProd, Encoding.length_encProd]
   simp only [encUnary_apply, List.length_replicate, length_sampleSystem,
     show (sampleSystem e).width = n from rfl]
