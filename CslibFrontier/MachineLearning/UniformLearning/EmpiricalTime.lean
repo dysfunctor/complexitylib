@@ -205,7 +205,7 @@ private theorem estimationPrecision_le (hε : 0 < ε) (hδ : 0 < δ) (hd : δ �
 returns one independent uniform labeled example per unary request. The tally
 on its response, decoded with the requested count, achieves the stated accuracy. -/
 theorem estimate_failure_le (f : BooleanFunction n) (S : Finset (Fin n))
-    (hε : 0 < ε) (hδ : 0 < δ) (hd : δ ≤ 1 / 2) :
+    (hε : 0 < ε) (hδ : 0 < δ) :
     let k := coefficientRequest (estimationPrecision ε δ)
     (PMF.uniformOfFintype (Fin k → BitString n)).toOuterMeasure
       {x | ε ≤ |tallyMean k (coefficientTally (coefficientBatch S (examples f x))) -
@@ -215,8 +215,8 @@ theorem estimate_failure_le (f : BooleanFunction n) (S : Finset (Fin n))
   push_cast
   rw [show 2 / ε ^ 2 * Real.log (2 / δ) =
       Real.log (2 / δ) * (2 * (1 / ε) * (1 / ε)) by ring]
-  have hl := Real.log_nonneg ((le_div_iff₀ hδ).mpr (by linarith) : 1 ≤ 2 / δ)
-  gcongr <;> exact Nat.le_ceil _
+  exact mul_le_mul (Nat.le_ceil _) (by gcongr <;> exact Nat.le_ceil _) (by positivity)
+    (by positivity)
 
 /-- Combined cost of generating the requests, transferring the framed response
 and tallying it. The tally clock already includes one full input length. -/

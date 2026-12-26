@@ -74,7 +74,7 @@ private def queryData (n d : ℕ) (ts : List Words) : FunctionOracleComp Unit Bu
   pure ⟨n, d, base, levels⟩
 
 /-- Goldreich–Levin with a specified number of independent triples. Use
-`d = ⌈8/τ²⌉` for threshold `τ` in the unit interval. -/
+`d = ⌈8/τ²⌉` for a positive threshold `τ`. -/
 noncomputable def listHeavy (n d m : ℕ) : FunctionOracleComp Unit (List (List Bool)) := do
   let ts ← ProbOracleComp.sample (OracleComp.replicate m (sampleWords n))
   boundedBuckets <$> queryData n d ts
@@ -260,7 +260,7 @@ theorem uniform_not_accurate_prefix_le (f : BooleanFunction n) (hd : 0 < d)
 membership oracle, the machine outputs every mask with coefficient magnitude at
 least `τ`, only masks of magnitude above `τ/2`, and at most `4/τ²` masks, except
 with probability at most `1/10`. -/
-theorem listHeavy_failure_le (f : BooleanFunction n) {τ : ℝ} (hτ : 0 < τ) (hτ' : τ ≤ 1)
+theorem listHeavy_failure_le (f : BooleanFunction n) {τ : ℝ} (hτ : 0 < τ)
     (hd : d = ⌈8 / τ ^ 2⌉₊) (hm : 44 * d ^ 2 * (n + 2) ≤ m) :
     (ProbComp.eval ((listHeavy n d m).run (membershipOracle f))).toOuterMeasure
       {ws | ¬ IsHeavyList f τ ws} ≤ ENNReal.ofReal (1 / 10) := by
@@ -274,19 +274,22 @@ theorem listHeavy_failure_le (f : BooleanFunction n) {τ : ℝ} (hτ : 0 < τ) (
   refine isHeavyList_boundedBuckets (lt_of_lt_of_le (by positivity) hm) f hτ
     ?_ ?_ ω (l := (List.finRange n).reverse) ?_ hω.1
   · rw [mul_comm]
-    exact (div_le_iff₀ (by positivity)).mp (Nat.le_ceil _)
-  · have he := mul_lt_mul_of_pos_left (Nat.ceil_lt_add_one
+    exact le_trans (by norm_num : (5 : ℝ) ≤ 8)
+      ((div_le_iff₀ (by positivity)).mp (Nat.le_ceil _))
+  · intro hlarge
+    have h3 : (3 : ℝ) < ⌈8 / τ ^ 2⌉₊ := by exact_mod_cast hlarge
+    have he := mul_lt_mul_of_pos_left (Nat.ceil_lt_add_one
       (show 0 ≤ 8 / τ ^ 2 by positivity)) (sq_pos_of_pos hτ)
     rw [mul_add, mul_div_cancel₀ _ (ne_of_gt (sq_pos_of_pos hτ))] at he
-    nlinarith
+    linarith [mul_lt_mul_of_pos_left h3 (sq_pos_of_pos hτ)]
   · ext i
     simp
 
 /-- The precision-only learner meets the list guarantee without a sample-count input. -/
 theorem listHeavyAtPrecision_failure_le (f : BooleanFunction n) {τ : ℝ}
-    (hτ : 0 < τ) (hτ' : τ ≤ 1) :
+    (hτ : 0 < τ) :
     (ProbComp.eval ((listHeavyAtPrecision n ⌈8 / τ ^ 2⌉₊).run (membershipOracle f))).toOuterMeasure
       {ws | ¬ IsHeavyList f τ ws} ≤ ENNReal.ofReal (1 / 10) :=
-  listHeavy_failure_le f hτ hτ' rfl le_rfl
+  listHeavy_failure_le f hτ rfl le_rfl
 
 end Cslib.MachineLearning.UniformLearning

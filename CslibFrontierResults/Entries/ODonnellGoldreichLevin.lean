@@ -30,7 +30,7 @@ register_result "odonnell-goldreich-levin" where
     Cslib.MachineLearning.UniformLearning.uniform_not_accurate_prefix_le,
     Cslib.MachineLearning.UniformLearning.listHeavy_failure_le
   ]
-  scope := "Given membership queries and 0 < τ ≤ 1, encode the threshold by d = ⌈8/τ²⌉. \
+  scope := "Given membership queries and τ > 0, encode the threshold by d = ⌈8/τ²⌉. \
     A native oracle machine, polynomial in the unary parameters n and d, \
     outputs a duplicate-free list including all masks of coefficient magnitude at least τ, \
     only masks of magnitude strictly above τ/2 and at most 4/τ² masks, except with probability \
