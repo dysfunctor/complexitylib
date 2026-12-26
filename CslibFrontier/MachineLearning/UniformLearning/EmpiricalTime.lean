@@ -15,10 +15,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort.Complexity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 import CslibFrontier.Foundations.Data.BitString.Balanced
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FieldSimp
@@ -29,8 +31,8 @@ import Mathlib.Tactic.Linarith
 
 First compute the number m of examples from separate accuracy and confidence inputs.
 For this batch size, the number of negative summands r encodes the
-rational estimate (m - 2r) / m. A streaming machine emits one marker for
-each negative summand, then counts the markers in linear time.
+rational estimate (m - 2r) / m. A streaming machine filters the examples
+whose signed product is negative, then counts the retained records in linear time.
 
 ## Main definitions
 
@@ -88,33 +90,23 @@ theorem tallyMean_coefficientTally (S : Finset (Fin n)) (e : LabeledSample (BitS
   (encCoefficientBatch p).length + (p.2.length + 1) *
     (p.1.length + listMax (fun a => (encProd encBits encBool a).length) p.2 + 1) ^ d
 
-/-- Count the examples passing a polynomial-time test with a shared word parameter. -/
-theorem computableInO_exampleCount (test : List Bool × List Bool × Bool → Bool)
-    (ht : ComputableInPolyTime test (encProd encBits (encProd encBits encBool)) encBool) :
-    ∃ d, ComputableInOWithOutput
-      (fun p : List Bool × List (List Bool × Bool) => (p.2.map fun a => test (p.1, a)).count true)
-      encCoefficientBatch encUnary (tallyTime d) (tallyTime d) := by
-  let step := fun p => if test p then [true] else []
-  have hs : ComputableInPolyTime step (encProd encBits (encProd encBits encBool))
-      (encList encBool) := by
-    unfold step
-    polytime
-  obtain ⟨d, h⟩ := computableInO_streamFlatMapWith step hs
-  refine ⟨d, ((ComputableInOWithOutput.listLengthUnary encBool).comp_linear h).of_enc_eq ?_⟩
-  rintro ⟨w, xs⟩
-  apply congrArg encUnary
-  simp only [Function.comp_apply]
-  induction xs with
-  | nil => rfl
-  | cons a xs ih =>
-    simp only [List.map_cons, List.count_cons, List.flatMap_cons, List.length_append, ← ih, step]
-    cases test (w, a) <;> simp [add_comm]
-
 /-- A single deterministic multitape machine writes the tally in unary. -/
 theorem computableInO_coefficientTally :
     ∃ d, ComputableInOWithOutput coefficientTally encCoefficientBatch encUnary
-      (tallyTime d) (tallyTime d) :=
-  computableInO_exampleCount (fun p => p.2.2 ^^ listDot p.2.1 p.1) (by polytime)
+      (tallyTime d) (tallyTime d) := by
+  have ht : ComputableInPolyTime (fun p : List Bool × List Bool × Bool =>
+      p.2.2 ^^ listDot p.2.1 p.1) (encProd encBits (encProd encBits encBool)) encBool := by
+    polytime
+  obtain ⟨d, h⟩ := ComputableInOWithOutput.streamFilterWith ht
+  have hc := (ComputableInOWithOutput.listLengthUnary (encProd encBits encBool)).comp_linear h
+  refine ⟨d, (hc.mono_le ?_ ?_).of_enc_eq ?_⟩
+  · exact fun p => Nat.add_le_add_right (length_le_encProd_right _ _ p) _
+  · exact fun p => Nat.add_le_add (length_le_encProd_right _ _ p)
+      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+  · intro p
+    apply congrArg encUnary
+    rw [coefficientTally, List.count_eq_countP, List.countP_map, List.countP_eq_length_filter]
+    simp [Function.comp_def]
 
 /-- The clock grows linearly in the sample count, including input framing. -/
 theorem tallyTime_le (d : ℕ) (S : Finset (Fin n)) (e : LabeledSample (BitString n) Bool m) :
@@ -191,11 +183,8 @@ theorem computableInO_coefficientRequest :
     htime htime).of_enc_eq ?_⟩
   rintro ⟨a, bs⟩
   apply congrArg encUnary
-  simp only [Function.comp_apply, coefficientRequest, step]
-  induction bs with
-  | nil => simp
-  | cons b bs ih => simp only [List.length_cons, List.flatMap_cons, List.length_append,
-      List.length_replicate, ← ih, add_mul, one_mul, add_comm]
+  exact (List.length_flatMap_of_forall_length_eq (k := 2 * a * a)
+    (fun _ _ => List.length_replicate)).symm
 
 variable {ε δ : ℝ}
 
