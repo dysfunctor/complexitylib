@@ -11,11 +11,12 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalJob
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalOwnerPlan
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeBucketLiteralWindow
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDirectoryBlocks
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateWeight
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateBatch
 public import CslibFrontier.Computability.WordRAM.Trace.JobSegmentIssuer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateWeight
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -26,8 +27,8 @@ butterfly. This file fixes its format, its verdict, and one signed processor tha
 accepted witnesses of every job.
 
 A job is a static part followed by the guessed claims, the halo words and the received bits. The
-static part is a base `LocalJobBase`, shared by a whole lane orbit, and the lane data
-`LocalJobLane`. The base holds the root `root`, the clock and the witness cap in binary, the
+static part `LocalJobStatic` is a base `LocalJobBase`, shared by a whole lane orbit, and the lane
+data `LocalJobLane`. The base holds the root `root`, the clock and the witness cap in binary, the
 header width `qDir` of the directory blocks, the compact head, the bucket constants, the two
 description headers and the owner seeds. The encoding `eLocalJob` is exactly the bit stream
 `SegmentIssuer.Segments.bits` of the six segments `localJobSegments`, so the public segment issuer
@@ -44,8 +45,8 @@ private clock, whose private weight on a job is its number of accepted witnesses
 
 ## Main definitions
 
-* `LocalJobBase`, `LocalJob`: the base of a local job and the whole job, with encodings
-  `eLocalJobBase` and `eLocalJob`.
+* `LocalJobBase`, `LocalJobStatic`, `LocalJob`: the base of a local job, its static part and the
+  whole job, with encodings `eLocalJobBase`, `eLocalJobStatic` and `eLocalJob`.
 * `localJobSegments`: the six issuer segments of a job.
 * `localJobLen`: the witness width `min (root ^ 10) capBin`.
 * `departureWidthsOK`, `localJobVerdict`: the departure-width check and the verdict.
@@ -111,28 +112,82 @@ enc_structure eLocalJobBase : LocalJobBase where
   seeds : (encList eOwnerSeed)
 
 /-- The static part of a local job: its base and its lane data. -/
-abbrev LocalJobStatic := LocalJobBase × LocalJobLane
+structure LocalJobStatic where
+  /-- The base, shared by a whole lane orbit. -/
+  base : LocalJobBase
+  /-- The lane data. -/
+  lane : LocalJobLane
 
-/-- Encoding of `LocalJobStatic`. -/
-abbrev eLocalJobStatic : LocalJobStatic ↪ List Bool :=
-  encProd eLocalJobBase eLocalJobLane
+/-- Encoding of `LocalJobStatic`: the encoded base, then the encoded lane data. -/
+enc_structure eLocalJobStatic : LocalJobStatic where
+  base : eLocalJobBase, lane : eLocalJobLane
 
-/-- A local job: the static part, the claims, the halo words and the received bits, nested as
-the segments of `SegmentIssuer.Segments.bits`. -/
-abbrev LocalJob :=
-  LocalJobStatic × ((List ℕ × (List ℕ × Unit)) × (List Bool × Unit))
+/-- A local job: the static part, the guessed claims, the halo words and the received bits. -/
+structure LocalJob where
+  /-- The base and the lane data. -/
+  static : LocalJobStatic
+  /-- The guessed claims. -/
+  claims : List ℕ
+  /-- The halo words; the verdict reads which of them are nonzero. -/
+  haloWords : List ℕ
+  /-- The received bits, parsed into directory blocks by the verdict. -/
+  recv : List Bool
 
-/-- Encoding of `LocalJob`, equal to the issuer's bit stream by `localJobSegments_bits`. -/
-abbrev eLocalJob : LocalJob ↪ List Bool :=
+/-- Equivalence between `LocalJob` and the tuple whose `encProd` framing is the issuer's bit
+stream. The two `Unit` slots carry the empty tails after the halo words and after the received
+bits, which close their frames. -/
+def LocalJob.equivTuple :
+    LocalJob ≃ LocalJobStatic × ((List ℕ × (List ℕ × Unit)) × (List Bool × Unit)) where
+  toFun j := (j.static, ((j.claims, (j.haloWords, ())), (j.recv, ())))
+  invFun := fun (static, ((claims, (haloWords, ())), (recv, ()))) =>
+    ⟨static, claims, haloWords, recv⟩
+  left_inv _ := rfl
+  right_inv := fun (_, ((_, (_, ())), (_, ()))) => rfl
+
+/-- The encoding of the tuple of `LocalJob.equivTuple`, slot by slot. -/
+abbrev eLocalJobTuple :
+    LocalJobStatic × ((List ℕ × (List ℕ × Unit)) × (List Bool × Unit)) ↪ List Bool :=
   encProd eLocalJobStatic
     (encProd
       (encProd (encList encNat) (encProd (encList encNat) encUnit))
       (encProd encBits encUnit))
 
-/-- The local job with the given base, lane data, claims, halo words and received bits. -/
-def mkLocalJob (base : LocalJobBase) (lane : LocalJobLane) (claims haloWords : List ℕ)
-    (recv : List Bool) : LocalJob :=
-  ((base, lane), ((claims, (haloWords, ())), (recv, ())))
+/-- **Encoding of `LocalJob`.** The words are, in order: `delimit (eLocalJobStatic j.static)`;
+the claims and then the halo words, each as `encList encNat` tagged twice and closed by
+`[true, false]`; one `false` closing the two lists; the received bits tagged once; and one closing
+`false`. These are the six segments `localJobSegments` of the issuer, by
+`localJobSegments_bits`. -/
+def eLocalJob : LocalJob ↪ List Bool :=
+  encOfEquiv LocalJob.equivTuple eLocalJobTuple
+
+private theorem eLocalJob_toTuple {γ : Type} {encIn : γ ↪ List Bool} {s : γ → LocalJob}
+    (hs : ComputableInPolyTime s encIn eLocalJob) :
+    ComputableInPolyTime (fun x => LocalJob.equivTuple (s x)) encIn eLocalJobTuple :=
+  hs.of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem eLocalJob_static_polyTime {γ : Type} {encIn : γ ↪ List Bool} {s : γ → LocalJob}
+    (hs : ComputableInPolyTime s encIn eLocalJob) :
+    ComputableInPolyTime (fun x => (s x).static) encIn eLocalJobStatic :=
+  (eLocalJob_toTuple hs).fst'
+
+@[local fun_prop]
+private theorem eLocalJob_claims_polyTime {γ : Type} {encIn : γ ↪ List Bool} {s : γ → LocalJob}
+    (hs : ComputableInPolyTime s encIn eLocalJob) :
+    ComputableInPolyTime (fun x => (s x).claims) encIn (encList encNat) :=
+  (eLocalJob_toTuple hs).snd'.fst'.fst'
+
+@[local fun_prop]
+private theorem eLocalJob_haloWords_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {s : γ → LocalJob} (hs : ComputableInPolyTime s encIn eLocalJob) :
+    ComputableInPolyTime (fun x => (s x).haloWords) encIn (encList encNat) :=
+  (eLocalJob_toTuple hs).snd'.fst'.snd'.fst'
+
+@[local fun_prop]
+private theorem eLocalJob_recv_polyTime {γ : Type} {encIn : γ ↪ List Bool} {s : γ → LocalJob}
+    (hs : ComputableInPolyTime s encIn eLocalJob) :
+    ComputableInPolyTime (fun x => (s x).recv) encIn encBits :=
+  (eLocalJob_toTuple hs).snd'.snd'.fst'
 
 /-- The six issuer segments of a local job. -/
 def localJobSegments (st : LocalJobStatic) (claims haloWords : List ℕ) (recv : List Bool) :
@@ -162,8 +217,9 @@ private theorem stream_stream_encList_encNat (l : List ℕ) :
 theorem localJobSegments_bits (st : LocalJobStatic) (claims haloWords : List ℕ)
     (recv : List Bool) :
     (localJobSegments st claims haloWords recv).bits =
-      eLocalJob (st, ((claims, (haloWords, ())), (recv, ()))) := by
-  simp only [SegmentIssuer.Segments.bits, localJobSegments, eLocalJob, encProd_apply,
+      eLocalJob { static := st, claims, haloWords, recv } := by
+  simp only [SegmentIssuer.Segments.bits, localJobSegments, eLocalJob, encOfEquiv_apply,
+    LocalJob.equivTuple, Equiv.coe_fn_mk, encProd_apply,
     encBits_apply, encUnit_apply, List.append_nil, ← stream_stream_encList_encNat,
     Cslib.Encoding.delimit, WordEmitter.stream, ↓reduceIte, List.flatMap_append,
     List.append_assoc]
@@ -195,14 +251,15 @@ private theorem parseBlocks_polyTime (k : ℕ) :
 private theorem jobBlocks_polyTime (k : ℕ) :
     ComputableInPolyTime
       (fun x : LocalJob × List Bool =>
-        (DirectoryTape.parseBlocks x.1.1.1.qDir k x.1.2.2.1).map fun b => (b.header, b.payload))
+        (DirectoryTape.parseBlocks x.1.static.base.qDir k x.1.recv).map fun b =>
+          (b.header, b.payload))
       (encProd eLocalJob encBits) (encList (encProd encBits encBits)) :=
   (parseBlocks_polyTime k).comp
-    (g := fun x : LocalJob × List Bool => (x.1.1.1.qDir, x.1.2.2.1)) (by polytime)
+    (g := fun x : LocalJob × List Bool => (x.1.static.base.qDir, x.1.recv)) (by polytime)
 
 private theorem jobHalo_polyTime :
     ComputableInPolyTime
-      (fun x : LocalJob × List Bool => x.1.2.1.2.1.map fun w => decide (w ≠ 0))
+      (fun x : LocalJob × List Bool => x.1.haloWords.map fun w => decide (w ≠ 0))
       (encProd eLocalJob encBits) encBits :=
   mapToBitsWithInput (by fun_prop) (decide_ne (snd _ encNat) (const 0))
 
@@ -210,8 +267,7 @@ private theorem jobHalo_polyTime :
 
 /-- The witness width of a local job: `min (root ^ 10) capBin`. -/
 def localJobLen (j : LocalJob) : ℕ :=
-  let ((base, _), _) := j
-  min (base.root ^ 10) base.capBin
+  min (j.static.base.root ^ 10) j.static.base.capBin
 
 /-- The departure check: for each `k < d`, the little-endian value of the header of block `k`
 equals register `progLen - d + k`, with truncated subtraction (the callers have `d ≤ progLen`).
@@ -234,7 +290,7 @@ noncomputable def localJobVerdict (cat : CompactCatalog) (d : ℕ) (bucket relay
     (family : PublicControl.Family) (alu : ExactArithmetic.Family)
     {r : ℕ} (p : List (Instruction .exact r)) (dst : Fin 23)
     (input : LocalJob × List Bool) : Bool :=
-  let (((base, lane), ((claims, haloWords, _), recv, _)), witness) := input
+  let (⟨⟨base, lane⟩, claims, haloWords, recv⟩, witness) := input
   let halo := haloWords.map fun x => decide (x ≠ 0)
   let regs := runCompactRegs (base.root ^ 10) halo base.head.1
   let blocks := DirectoryTape.parseBlocks base.qDir (d + d) recv
@@ -252,16 +308,16 @@ noncomputable def localJobVerdict (cat : CompactCatalog) (d : ℕ) (bucket relay
 private theorem departureWidthsOK_polyTime (d : ℕ) :
     ComputableInPolyTime
       (fun x : LocalJob × List Bool =>
-        departureWidthsOK d x.1.1.1.head.1.length
-          (runCompactRegs (x.1.1.1.root ^ 10) (x.1.2.1.2.1.map fun w => decide (w ≠ 0))
-            x.1.1.1.head.1)
-          (DirectoryTape.parseBlocks x.1.1.1.qDir (d + d) x.1.2.2.1))
+        departureWidthsOK d x.1.static.base.head.1.length
+          (runCompactRegs (x.1.static.base.root ^ 10) (x.1.haloWords.map fun w => decide (w ≠ 0))
+            x.1.static.base.head.1)
+          (DirectoryTape.parseBlocks x.1.static.base.qDir (d + d) x.1.recv))
       (encProd eLocalJob encBits) encBool := by
   let encIn := encProd eLocalJob encBits
   have hregs : ComputableInPolyTime
       (fun x : LocalJob × List Bool =>
-        runCompactRegs (x.1.1.1.root ^ 10) (x.1.2.1.2.1.map fun w => decide (w ≠ 0))
-          x.1.1.1.head.1)
+        runCompactRegs (x.1.static.base.root ^ 10) (x.1.haloWords.map fun w => decide (w ≠ 0))
+          x.1.static.base.head.1)
       encIn (encList encNat) :=
     computableInPolyTime_runCompactRegs.comp
       ((((unary_pow 10).comp (by fun_prop)).prod jobHalo_polyTime).prod (by fun_prop))
@@ -271,12 +327,13 @@ private theorem departureWidthsOK_polyTime (d : ℕ) :
       (bitsLsbValue (listGetDWithInput (jobBlocks_polyTime (d + d)) (const k.val) ([], [])).fst')
       (listGetDWithInput hregs
         (by polytime : ComputableInPolyTime
-          (fun x : LocalJob × List Bool => x.1.1.1.head.1.length - d + k.val) encIn encUnary)
+          (fun x : LocalJob × List Bool => x.1.static.base.head.1.length - d + k.val) encIn
+          encUnary)
         0)).of_enc_eq fun x =>
         congrArg encBool (Bool.eq_iff_iff.mpr (by
           simp only [beq_iff_eq, decide_eq_true_eq, List.getD_eq_getElem?_getD,
             List.getElem?_map]
-          cases (DirectoryTape.parseBlocks x.1.1.1.qDir (d + d) x.1.2.2.1)[k.val]? <;> rfl))
+          cases (DirectoryTape.parseBlocks x.1.static.base.qDir (d + d) x.1.recv)[k.val]? <;> rfl))
 
 private theorem computableInPolyTime_localJobVerdict (cat : CompactCatalog) (d : ℕ)
     (bucket relay : Desc)
@@ -290,7 +347,7 @@ private theorem computableInPolyTime_localJobVerdict (cat : CompactCatalog) (d :
   let encIn := encProd eLocalJob encBits
   have hrecSlices : ComputableInPolyTime
       (fun x : LocalJob × List Bool =>
-        ((DirectoryTape.parseBlocks x.1.1.1.qDir (d + d) x.1.2.2.1).map
+        ((DirectoryTape.parseBlocks x.1.static.base.qDir (d + d) x.1.recv).map
           DirectoryTape.Block.payload).flatten)
       encIn encBits :=
     (bitsFlatten ((map (snd encBits encBits)).comp (jobBlocks_polyTime (d + d)))).of_enc_eq
@@ -299,9 +356,9 @@ private theorem computableInPolyTime_localJobVerdict (cat : CompactCatalog) (d :
       rfl
   have hlits : ComputableInPolyTime
       (fun x : LocalJob × List Bool =>
-        x.1.1.2.windowParams.map
-          (evalOptionWindowLits emit addr sel cmp family alu p dst x.1.1.1.checkerHdr
-            x.1.1.1.procHdr x.1.1.1.root))
+        x.1.static.lane.windowParams.map
+          (evalOptionWindowLits emit addr sel cmp family alu p dst x.1.static.base.checkerHdr
+            x.1.static.base.procHdr x.1.static.base.root))
       encIn (encList encBits) := by
     have := augmentedBucketLiterals_polyTime emit addr sel cmp family alu p dst
     unfold evalOptionWindowLits
@@ -312,11 +369,12 @@ private theorem computableInPolyTime_localJobVerdict (cat : CompactCatalog) (d :
     bucketLeadC_polyTime (fst _ _) (snd _ _).fst' (snd _ _).snd'
   exact (bool_and' (departureWidthsOK_polyTime d)
     (computableInPolyTime_compactLocalVerdict cat bucket relay
-      (root := fun x : LocalJob × List Bool => x.1.1.1.root)
-      (clockBin := fun x => x.1.1.1.clockBin) (capBin := fun x => x.1.1.1.capBin)
-      (head := fun x => x.1.1.1.head)
-      (claims := fun x => x.1.2.1.1) (c := fun x => x.1.1.1.consts)
-      (seeds := fun x => x.1.1.1.seeds) (shift := fun x => x.1.1.2.shift) (word := fun x => x.2)
+      (root := fun x : LocalJob × List Bool => x.1.static.base.root)
+      (clockBin := fun x => x.1.static.base.clockBin) (capBin := fun x => x.1.static.base.capBin)
+      (head := fun x => x.1.static.base.head)
+      (claims := fun x => x.1.claims) (c := fun x => x.1.static.base.consts)
+      (seeds := fun x => x.1.static.base.seeds) (shift := fun x => x.1.static.lane.shift)
+      (word := fun x => x.2)
       hzero (by polytime) (by polytime) (by polytime) (by polytime) jobHalo_polyTime (by polytime)
       hrecSlices (by polytime) (by polytime) (by polytime) hlits (by polytime))).of_enc_eq
     fun x => by simp only [localJobVerdict]
