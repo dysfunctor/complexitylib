@@ -10469,8 +10469,8 @@ It bounds the error on jointly accurate samples.
 §3.5, p. 83, Theorems 3.37 and 3.38, and §3.6, p. 89, Exercise 3.37(a)–(c).
 [CircuitLearning](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/CircuitLearning.lean) implements the capped search on a polynomial-time membership-query machine.
 For positive error ε it receives unary dimension n, class bound s and r = ⌈1/ε⌉.
-Take s = M for ε/4-concentration on M unknown sets or s = ⌈L⌉ for spectral norm at most L.
-The machine computes d = (2+16s)r + 32s²r² + 8s² and generates 44d²(n+2) independent uniform triples.
+Take s = M for ε/4-concentration on M unknown sets or s = ⌈L⌉ for spectral norm at most `L`.
+The machine computes `d = (2+16s)r + 32s²r² + 8s²` and generates `44d²(n+2)` independent uniform triples.
 It reuses their first points for coefficient estimation and writes signed parity instructions for a strict-majority circuit, with failure probability at most 1/10.
 For exact learning take r = 0 and a sparsity bound s, giving d = 8s².
 Exercise 3.32 puts every nonzero coefficient at magnitude at least 1/s, and the total absolute estimation error on the support is strictly below one.
