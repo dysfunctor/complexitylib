@@ -13,6 +13,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour.Q
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralConcentration
 import CslibFrontier.Foundations.BooleanAnalysis.SparseGranularity
 import CslibFrontier.Computability.DecisionTree.SpectralNorm
+import CslibFrontier.Computability.Communication.FourierFolding
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FieldSimp
@@ -196,13 +197,7 @@ theorem kmCode_learns_sparse {f : BooleanFunction n} {s : ℕ}
     (hf : #{U | fourierCoeff (fun x => signVal (f x)) U ≠ 0} ≤ s)
     (hd : 8 * s ^ 2 ≤ d) (hm : 44 * d ^ 2 * (n + 2) ≤ m) :
     (runKM f d m).toOuterMeasure {g | g ≠ f} ≤ ENNReal.ofReal (1 / 10) := by
-  have hs : 0 < s := by
-    by_contra! h
-    have hz := card_eq_zero.mp (hf.trans (show s ≤ 0 from h) |>.antisymm (Nat.zero_le _))
-    have he : ∀ S, fourierCoeff (fun x => signVal (f x)) S = 0 := by
-      simpa [Finset.filter_eq_empty_iff] using hz
-    have := sum_fourierCoeff_sq_signVal f
-    norm_num [he] at this
+  have hs : 0 < s := (Communication.one_le_fourierSparsitySign f).trans hf
   have hsd : s < d := by nlinarith
   have hd' := hs.trans hsd
   apply runKM_failure_le f hd' hm (fun g => g = f)
