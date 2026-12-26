@@ -72,6 +72,58 @@ private theorem g2Relate_step_inl_noop {α : Type} {saltLen outLen keyLen kcLen 
       (Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp (hg ▸ hm'))).2 ▸ ⟨⟨hinv, hkl⟩, hgood⟩)
     ih
 
+private theorem g2Relate_step_registerFile {α : Type} {saltLen outLen keyLen kcLen : ℕ → ℕ}
+    {κ : ℕ} {C : Finset (Fin 2)}
+    {q : (Fin 2 × APAKEInput) ⊕ RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ}
+    (uid : APAKEUserId) (pw : List Bool) (ret : PAKEtoAPAKELocalExecSpec q)
+    {g g₁ : GhostState} (hinv₁ : GhostInv C g₁) (hkl : GhostKeyLenInv keyLen κ g)
+    (hgood₁ : g₁.saltBad = false) (hgf₁ : g₁.e.files uid = none)
+    (hpend₁ : g₁.pendingRO = g.pendingRO) (hact₁ : g₁.activeSids = g.activeSids)
+    (fMid : MidState → MidState)
+    (hfMid : ∀ roFn extras, fMid (buildMidState C g roFn extras) = buildMidState C g₁ roFn extras)
+    (hg_eq : ghostStep saltLen outLen keyLen kcLen κ C q g =
+      ghostRegisterFileStep saltLen outLen κ C uid pw ret g₁)
+    (hm_eq : ∀ t ∈ (g2Relate outLen keyLen kcLen κ C g).support,
+      midStep false saltLen outLen keyLen kcLen κ C q t =
+        midRegisterFileStep false saltLen outLen κ C uid pw ret (fMid t))
+    {cont : PAKEtoAPAKELocalExecSpec q → ProbOracleComp PAKEtoAPAKELocalExecSpec α}
+    (ih : ∀ a g', GhostInv C g' ∧ GhostKeyLenInv keyLen κ g' → g'.saltBad = false →
+      CloseTo
+        ((ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C) (cont a) g').bind
+          fun (v, st) => (g2Relate outLen keyLen kcLen κ C st).map (v, ·))
+        ((g2Relate outLen keyLen kcLen κ C g').bind fun t =>
+          ProbOracleComp.runWith (midStep false saltLen outLen keyLen kcLen κ C) (cont a) t)
+        ((ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C)
+          (cont a) g').toOuterMeasure {y | y.2.saltBad = true})) :
+    CloseTo
+      (((ghostStep saltLen outLen keyLen kcLen κ C q g).bind fun (a, g') =>
+          ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C) (cont a) g').bind
+        fun (v, st) => (g2Relate outLen keyLen kcLen κ C st).map (v, ·))
+      (((g2Relate outLen keyLen kcLen κ C g).bind
+          (midStep false saltLen outLen keyLen kcLen κ C q)).bind fun (a, t') =>
+        ProbOracleComp.runWith (midStep false saltLen outLen keyLen kcLen κ C) (cont a) t')
+      (((ghostStep saltLen outLen keyLen kcLen κ C q g).bind fun (a, g') =>
+          ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C)
+            (cont a) g').toOuterMeasure {y | y.2.saltBad = true}) := by
+  have hrel₁ : (g2Relate outLen keyLen kcLen κ C g).map fMid =
+      g2Relate outLen keyLen kcLen κ C g₁ := by
+    simp only [g2Relate, hpend₁, hact₁, PMF.map_bind, PMF.map_comp, Function.comp_def, hfMid]
+  refine simulation_untilBad_step_split (ghostStep_saltBad_monotone saltLen outLen keyLen kcLen
+      κ C) (BitString.uniformList (saltLen κ)) _ _ hg_eq hm_eq (fun salt hsalt => ?_) ih
+  by_cases hhit : salt ∈ g₁.allROSalts
+  · exact Or.inl fun _ hx => by
+      supp_cases hx
+      simp [hhit]
+  · refine Or.inr ⟨(g2Relate_comm_storePwdFile_fresh outLen keyLen kcLen κ C uid pw ret
+        g₁ hinv₁ hgf₁ salt hhit).trans (by rw [← hrel₁, PMF.bind_map]; rfl), fun a g' hm' => ?_⟩
+    have hg'b : g'.saltBad = false := by
+      supp_cases hm'
+      simp [hgood₁, hhit]
+    have hm_reg : (a, g') ∈ (ghostRegisterFileStep saltLen outLen κ C uid pw ret g₁).support := by
+      simpa only [ghostRegisterFileStep, PMF.mem_support_bind_iff] using ⟨salt, hsalt, hm'⟩
+    exact ⟨⟨ghostRegisterFileStep_inv saltLen outLen κ C uid pw ret g₁ hinv₁ hgf₁ a g' hm_reg hg'b,
+      ghostStep_preserves_ghostKeyLenInv _ _ _ _ _ _ _ _ hkl a g' (hg_eq ▸ hm_reg)⟩, hg'b⟩
+
 /-- Simulation-until-`saltBad` step bound for every party-input query `(.inl (i, x))`. -/
 theorem g2Relate_step_inl {α : Type} (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : APAKEInput)
@@ -102,38 +154,36 @@ theorem g2Relate_step_inl {α : Type} (saltLen outLen keyLen kcLen : ℕ → ℕ
       fun _ _ => by simp [midStep, midStepParty, hi]
   cases x with
   | storePwdFile uid pw =>
-    cases hgf : g.e.files uid with
-    | some _ =>
-      exact g2Relate_step_inl_noop hinv hkl hgood ih none (by simp [ghostStep, hi, hgf])
-        fun _ _ => by simp [midStep, midStepParty, buildMidState, hi, hgf]
-    | none =>
-      refine simulation_untilBad_step_split (ghostStep_saltBad_monotone saltLen outLen keyLen
-          kcLen κ C) (BitString.uniformList (saltLen κ)) _ _
-        (by
-          simp only [ghostStep, hi, ↓reduceIte, hgf]
-          rfl)
-        (fun t ht => by
-          have htf : t.files uid = none := by
-            supp_cases ht [g2Relate]
-            simp [buildMidState, hgf]
-          simp only [midStep, midStepParty, hi, ↓reduceIte, htf]
-          rfl)
-        (fun salt hsalt => by
-          by_cases hhit : salt ∈ g.allROSalts
-          · exact Or.inl fun _ hx => by
-              supp_cases hx
-              simp [hhit]
-          · refine Or.inr ⟨g2Relate_comm_storePwdFile_fresh outLen keyLen kcLen κ C uid pw
-              g hinv hgf salt hhit, fun a g' hm' => ?_⟩
-            have hg'b : g'.saltBad = false := by
-              supp_cases hm'
-              simp [hgood, hhit]
-            have hm_step : (a, g') ∈ (ghostStep saltLen outLen keyLen kcLen κ C
-                (.inl (i, .storePwdFile uid pw)) g).support := by
-              simpa only [ghostStep, hi, ↓reduceIte, hgf, PMF.mem_support_bind_iff] using
-                ⟨salt, hsalt, hm'⟩
-            exact ⟨⟨ghostStep_storePwdFile_inv _ _ _ _ _ _ _ _ _ _ hinv _ _ hm_step hg'b,
-              ghostStep_preserves_ghostKeyLenInv _ _ _ _ _ _ _ _ hkl _ _ hm_step⟩, hg'b⟩) ih
+    rcases eq_or_ne i 0 with rfl | hi0
+    · cases hgf : g.e.files uid with
+      | some _ =>
+        exact g2Relate_step_inl_noop hinv hkl hgood ih none (by simp [ghostStep, hi, hgf])
+          fun _ _ => by simp [midStep, midStepParty, buildMidState, hi, hgf]
+      | none =>
+        exact g2Relate_step_registerFile uid pw none hinv hkl hgood hgf rfl rfl id
+          (fun _ _ => rfl) (by simp [ghostStep, hi, hgf])
+          (fun t ht => by
+            have htf : t.files uid = none := by
+              supp_cases ht [g2Relate]
+              simp [buildMidState, hgf]
+            simp [midStep, midStepParty, hi, htf]) ih
+    · exact g2Relate_step_inl_noop hinv hkl hgood ih none (by simp [ghostStep, hi, hi0])
+        fun _ _ => by simp [midStep, midStepParty, hi, hi0]
+  | register uid pw =>
+    refine simulation_untilBad_step_exact
+      (g2Relate_comm_register saltLen outLen keyLen kcLen κ C i uid pw g)
+      (fun a g' hm => ⟨⟨by
+          dsimp only [ghostStep] at hm
+          repeat' split at hm
+          all_goals
+            supp_cases hm
+            exact { hinv with },
+        ghostStep_preserves_ghostKeyLenInv _ _ _ _ _ _ _ _ hkl a g' hm⟩, by
+        dsimp only [ghostStep] at hm
+        repeat' split at hm
+        all_goals
+          supp_cases hm
+          exact hgood⟩) ih
   | compromiseFile _ =>
     exact g2Relate_step_inl_noop hinv hkl hgood ih none (by simp [ghostStep, hi])
       fun _ _ => by simp [midStep, midStepParty, hi]
@@ -176,9 +226,94 @@ theorem g2Relate_step_inl {α : Type} (saltLen outLen keyLen kcLen : ℕ → ℕ
 
 /-! ### 2. Unified outer-network commutation -/
 
-/-- Exact commutation between `ghostStep` and `midStep false` for every outer-network query. -/
+/-- Simulation-until-`saltBad` step bound for outer-network `.deliverRegister uid`. -/
+theorem g2Relate_step_deliverRegister {α : Type} (saltLen outLen keyLen kcLen : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserId)
+    (g : GhostState) (hinv : GhostInv C g) (hkl : GhostKeyLenInv keyLen κ g)
+    (hgood : g.saltBad = false)
+    (cont : PAKEtoAPAKELocalExecSpec (.inr (.inr (.outer (.deliverRegister uid)))) →
+      ProbOracleComp PAKEtoAPAKELocalExecSpec α)
+    (ih : ∀ a g', GhostInv C g' ∧ GhostKeyLenInv keyLen κ g' → g'.saltBad = false →
+      CloseTo
+        ((ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C) (cont a) g').bind
+          fun (v, st) => (g2Relate outLen keyLen kcLen κ C st).map (v, ·))
+        ((g2Relate outLen keyLen kcLen κ C g').bind fun t =>
+          ProbOracleComp.runWith (midStep false saltLen outLen keyLen kcLen κ C) (cont a) t)
+        ((ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C)
+          (cont a) g').toOuterMeasure {y | y.2.saltBad = true})) :
+    CloseTo
+      (((ghostStep saltLen outLen keyLen kcLen κ C
+          (.inr (.inr (.outer (.deliverRegister uid)))) g).bind fun (a, g') =>
+          ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C) (cont a) g').bind
+        fun (v, st) => (g2Relate outLen keyLen kcLen κ C st).map (v, ·))
+      (((g2Relate outLen keyLen kcLen κ C g).bind
+          (midStep false saltLen outLen keyLen kcLen κ C
+            (.inr (.inr (.outer (.deliverRegister uid)))))).bind fun (a, t') =>
+        ProbOracleComp.runWith (midStep false saltLen outLen keyLen kcLen κ C) (cont a) t')
+      (((ghostStep saltLen outLen keyLen kcLen κ C
+          (.inr (.inr (.outer (.deliverRegister uid)))) g).bind fun (a, g') =>
+          ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C)
+            (cont a) g').toOuterMeasure {y | y.2.saltBad = true}) := by
+  have hdet (g' : GhostState) (r : PAKEtoAPAKELocalExecSpec
+      (.inr (.inr (.outer (.deliverRegister uid)))))
+      (hg : ghostStep saltLen outLen keyLen kcLen κ C
+        (.inr (.inr (.outer (.deliverRegister uid)))) g = PMF.pure (r, g'))
+      (hinv' : GhostInv C g') (hkl' : GhostKeyLenInv keyLen κ g') (hgood' : g'.saltBad = false)
+      (hpend' : g'.pendingRO = g.pendingRO) (hact' : g'.activeSids = g.activeSids)
+      (hm : ∀ roFn extras, midStep false saltLen outLen keyLen kcLen κ C
+        (.inr (.inr (.outer (.deliverRegister uid)))) (buildMidState C g roFn extras) =
+        PMF.pure (r, buildMidState C g' roFn extras)) :=
+    simulation_untilBad_step_exact
+      (hg ▸ g2Relate_comm_det outLen keyLen kcLen κ C g g' r _ hpend' hact' fun ro _ ex _ =>
+        hm ro ex)
+      (fun _ _ hm' =>
+        (Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp (hg ▸ hm'))).2 ▸ ⟨⟨hinv', hkl'⟩, hgood'⟩)
+      ih
+  by_cases h1 : (1 : Fin 2) ∈ C
+  · exact hdet g (.inr (.inl (.ack false))) (by simp [ghostStep, h1]) hinv hkl hgood rfl rfl
+      fun _ _ => by simp [midStep, midStepOuterNet, h1]
+  cases hp : g.e.pendingRegs uid with
+  | none =>
+    exact hdet g (.inr (.inl (.ack false))) (by simp [ghostStep, h1, hp]) hinv hkl hgood rfl rfl
+      fun _ _ => by simp [midStep, midStepOuterNet, buildMidState, h1, hp]
+  | some reg =>
+    cases hdel : reg.delivered with
+    | true =>
+      exact hdet g (.inr (.inl (.ack false))) (by simp [ghostStep, h1, hp, hdel]) hinv hkl hgood
+        rfl rfl fun _ _ => by simp [midStep, midStepOuterNet, buildMidState, h1, hp, hdel]
+    | false =>
+      let g₁ : GhostState := { g with e := { g.e with pendingRegs :=
+        (Function.update g.e.pendingRegs uid (some { reg with delivered := true })) } }
+      have hinv₁ : GhostInv C g₁ := { hinv with }
+      cases hgf : g.e.files uid with
+      | some _ =>
+        exact hdet g₁ (.inr (.inl (.ack false))) (by simp [ghostStep, h1, hp, hdel, hgf, g₁])
+          hinv₁ hkl hgood rfl rfl fun roFn extras => by
+            obtain ⟨_, hfl⟩ := Option.isSome_iff_exists.mp
+              (show ((buildMidState C g roFn extras).files uid).isSome = true by
+                simp [buildMidState, hgf])
+            simp only [midStep, midStepOuterNet, h1, ↓reduceIte,
+              show (buildMidState C g roFn extras).pendingRegs uid = some reg from hp, hdel,
+              Bool.false_eq_true, hfl]
+            rfl
+      | none =>
+        exact g2Relate_step_registerFile (g₁ := g₁) uid reg.password
+          (Sum.inr (Sum.inl (PAKEtoAPAKENetR.ack true))) hinv₁ hkl hgood hgf rfl rfl
+          (fun s => { s with pendingRegs :=
+            (Function.update s.pendingRegs uid (some { reg with delivered := true })) })
+          (fun _ _ => rfl)
+          (by simp [ghostStep, h1, hp, hdel, hgf, g₁])
+          (fun t ht => by
+            have htp : t.pendingRegs uid = some reg ∧ t.files uid = none := by
+              supp_cases ht [g2Relate]
+              simp [buildMidState, hp, hgf]
+            simp [midStep, midStepOuterNet, h1, htp.1, hdel, htp.2]) ih
+
+/-- Exact commutation between `ghostStep` and `midStep false` for every outer-network query other
+than `deliverRegister`. -/
 theorem g2Relate_comm_outer (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ)
+    (hnd : ∀ uid, nq ≠ .deliverRegister uid)
     (g : GhostState) (hinv : GhostInv C g) (hkl : GhostKeyLenInv keyLen κ g) :
     (ghostStep saltLen outLen keyLen kcLen κ C (.inr (.inr (.outer nq))) g).bind
         (fun (a, g') => (g2Relate outLen keyLen kcLen κ C g').map (a, ·)) =
@@ -189,6 +324,7 @@ theorem g2Relate_comm_outer (saltLen outLen keyLen kcLen : ℕ → ℕ)
         (buildMidState C g roFn extras) = PMF.pure (r, buildMidState C g roFn extras)) :=
     g2Relate_comm_det outLen keyLen kcLen κ C g g r _ rfl rfl fun ro _ ex _ => hm ro ex
   cases nq with
+  | deliverRegister uid => exact absurd rfl (hnd uid)
   | readPwdFile uid =>
     by_cases h0 : (0 : Fin 2) ∈ C <;>
       simp only [ghostStep, h0, ↓reduceIte] <;> refine hnoop fun ro ex => ?_

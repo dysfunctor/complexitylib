@@ -827,10 +827,8 @@ theorem jobDotQ_pt :
       (tag := fun q : (SolverParams × Job) × ℕ => q.1.2.tag)
       (branch := fun tg q => jobDotQR q.1.1 { q.1.2 with tag := tg } q.2) (by polytime)
       fun tg => ?_).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl⟩
-  · cases tg <;> dsimp only [jobDotQL, sideDim, oneJob] <;>
-      first | polytime | (refine encJob_mk_polyTime ?_ ?_ ?_ ?_ ?_ ?_ <;> polytime)
-  · cases tg <;> dsimp only [jobDotQR, sideDim, oneJob] <;>
-      first | polytime | (refine encJob_mk_polyTime ?_ ?_ ?_ ?_ ?_ ?_ <;> polytime)
+  · cases tg <;> dsimp only [jobDotQL, sideDim, oneJob] <;> polytime
+  · cases tg <;> dsimp only [jobDotQR, sideDim, oneJob] <;> polytime
 
 /-- `jobDotDiv` is computable in polynomial time. -/
 theorem jobDotDiv_pt :

@@ -603,6 +603,20 @@ private example :
     ProofParser.endScope "geq" ["end", "scope", "bogus", ";", "qed", ";"] = none := by
   decide
 
+/-- Kernel-checked regression tests verifying `parseProof` accepts `>=` constraints in proof
+steps and rejects `<=` and `=` constraints. -/
+private example :
+    (parseProof 0 1
+      ("pseudo-Boolean proof version 3.0\nrup +1 x1 >= 0;\n" ++
+        "output NONE;\nconclusion NONE;\nend pseudo-Boolean proof;\n")).isSome = true ∧
+    parseProof 0 1
+      ("pseudo-Boolean proof version 3.0\nrup +1 x1 <= 0;\n" ++
+        "output NONE;\nconclusion NONE;\nend pseudo-Boolean proof;\n") = none ∧
+    parseProof 0 1
+      ("pseudo-Boolean proof version 3.0\nrup +1 x1 = 0;\n" ++
+        "output NONE;\nconclusion NONE;\nend pseudo-Boolean proof;\n") = none := by
+  decide +kernel
+
 end Cslib.Logic.PL.VeriPB.Text
 
 end

@@ -11,9 +11,13 @@ import CslibFrontier.Crypto.Protocols.MPC.OTCommitment
 import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.PolyTime
 import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.World
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.LinearSolve
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.ProtocolWord.PPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.Equiv
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.PPT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.WordRealize
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 meta import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.Core
 
 /-!
@@ -32,6 +36,10 @@ Concrete boundary, sharpness, and counterexample witnesses for:
 6. `HCom.LinearSolve` (`gf2Consistent`, `gf2ConsistentBitString`, `sampleGF2Affine`) and word-state
    simulator `hComSim0Word` boundary `#guard` witnesses, `strictMajorityWord`/`linVecWord`
    checks, and `RealizesWithin` realization of `fHComWord`.
+7. Computational emulation of `fHComWord` by `hComProtocol0Word`: the three strict-PPT certificates
+   (hybrid protocol, ideal functionality, and simulator) and the emulation theorems at one capacity,
+   zero error unless exactly the committer is corrupted, honest-run completeness, and an environment
+   that reads its auxiliary input.
 -/
 
 set_option linter.privateModule false
@@ -246,6 +254,7 @@ end SenderProgramGrowthCounterexample
 section HComLinearSolve
 
 open Cslib Cslib.Crypto.Protocols.UC.HCom Cslib.BitString Turing.MultiTapeTM
+open Cslib.Crypto.Protocols.UC (encGF2AffineEqs)
 
 example :
     let eqs : List (BitString 2 × Bool) :=
@@ -427,5 +436,83 @@ example (cap : ℕ → ℕ) :
       exact advantage_hCom0_dummy_le cap C Z κ z⟩
 
 end HComSimWord
+
+/-! ### 7. Computational emulation of `fHComWord` by `hComProtocol0Word` -/
+
+section HComWordRealize
+
+open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.HCom Turing.MultiTapeTM
+open scoped NNReal
+
+/-- A capacity schedule other than the identity. -/
+private def cap (κ : ℕ) : ℕ := 2 * κ + 3
+
+private theorem computable_cap : ComputableInPolyTime cap encUnary encUnary := by
+  unfold cap
+  realize_ppt
+
+-- The certificates of the hybrid protocol, the ideal functionality, and the simulator, and the
+-- emulation theorems share their ports and their capacity hypothesis.
+example {Q R : Type} (control : WordPort Q R) :
+    (hComHybrid0Word cap).IsPPT Decoder.nat hcomPartyPort hComNetPort fotFixedLenPartyPort ∧
+      (fHComWord 0 cap).IsPPT hcomPartyPort hcomBackPort ∧
+      (hComSim0Word cap).IsPPT (hComTarget Q R).network (hComSource control).network ∧
+      Computational.ConcreteEmulates (hComRuntimeSource control) (hComRuntimeTarget control)
+        (hComProtocol0Word cap) (fHComWord 0 cap).toProtocol (fun _ b => b)
+        (fun κ _ => ((κ + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ) ∧
+      Computational.EmulatesOn hcomPartyPort control (hComSource control) (hComTarget Q R)
+        (hComProtocol0Word cap) (fHComWord 0 cap).toProtocol ∧
+      Computational.EmulatesOn hcomPartyPort control (hComSource control) (hComTarget Q R)
+        (hComProtocol0Word cap) (fHCom 0 cap).toProtocol :=
+  ⟨hComHybrid0Word_isPPT computable_cap,
+    fHComWord_isPPT 0 (ComputableInPolyTime.unary_to_binary.comp computable_cap),
+    hComSim0Word_isPPT computable_cap, hComWord_concreteEmulates computable_cap control,
+    hComWord_emulatesOn_fHComWord_admissible computable_cap control,
+    hComWord_emulatesOn_admissible computable_cap control⟩
+
+-- The simulation has zero error unless exactly the committer is corrupted.
+example {C : Finset (Fin 2)} (hC : C ≠ {0})
+    (Z : Environment 2 HComInput HComOutput
+      (RoutedNetQ 2 HComInput HComCompNetQ) (RoutedNetR HComOutput HComCompNetR))
+    (κ : ℕ) (z : List Bool) :
+    (exec (hComProtocol0Word cap) (dummyAdversary 2 _ _) C Z κ z).eval =
+      (exec (fHComWord 0 cap).toProtocol (hComSim0Word cap) C Z κ z).eval := by
+  rw [eval_exec_hComProtocol0Word_eq, eval_exec_fHComWord_hComSim0Word_eq]
+  exact eval_exec_hCom0_dummy_eq_of_not_corruptCommitter cap (by decide +revert) Z κ z
+
+-- For a corrupted committer and any adversary the error is below `1 / 64` at `κ = 10`.
+example {Q R : Type} (A : ExecAdversary 2 HComInput HComOutput HComCompNetQ HComCompNetR Q R)
+    (Z : Environment 2 HComInput HComOutput Q R) (z : List Bool) :
+    advantage (hComProtocol0Word cap) (fHComWord 0 cap).toProtocol A
+      (compSim (hComSim0Word cap) A) {0} Z 10 z < (64 : ℝ≥0)⁻¹ :=
+  (advantage_hComProtocol0Word_compSim_le cap A {0} Z 10 z).trans_lt (by norm_num)
+
+-- The protocol is not vacuous: an honest run commits slots `0` and `4` and opens their XOR.
+example (b₀ b₁ : Bool) (z : List Bool) :
+    (exec (hComProtocol0Word cap) (dummyAdversary 2 _ _) ∅ (hCom0HonestEnv 0 4 b₀ b₁) 1 z).eval =
+      PMF.pure true := by
+  rw [eval_exec_hComProtocol0Word_eq]
+  exact eval_exec_hCom0HonestEnv cap b₀ b₁ 1 z (by decide) (by decide) (by decide)
+
+-- The dummy adversary is admitted, and both asymptotic witnesses apply to a strict-PPT environment
+-- that reads its auxiliary input, for every corruption set.
+example (C : Finset (Fin 2)) :
+    let D := dummyAdversary 2 (RoutedNetQ 2 HComInput HComCompNetQ)
+      (RoutedNetR HComOutput HComCompNetR)
+    let Z : Environment 2 HComInput HComOutput (RoutedNetQ 2 HComInput HComCompNetQ)
+      (RoutedNetR HComOutput HComCompNetR) := fun _ z => pure (z.headD false)
+    Computational.Close (exec (hComProtocol0Word cap) D C Z)
+        (exec (fHComWord 0 cap).toProtocol (hComSim0Word cap) C Z) ∧
+      Computational.Close (exec (hComProtocol0Word cap) D C Z)
+        (exec (fHComWord 0 cap).toProtocol (compSim (hComSim0Word cap) D) C Z) := by
+  intro D Z
+  have hZ : Z.IsPPT hcomPartyPort hComRealNetPort :=
+    (show ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool by
+      realize_ppt).isOraclePPTOn.congr fun _ _ _ _ => rfl
+  exact ⟨(hComWordDummyWitness computable_cap).close C Z ⟨hZ, trivial⟩,
+    (hComWordWitness computable_cap hComRealNetPort hComSource_eligible_dummy).close C Z
+      ⟨hZ, trivial⟩⟩
+
+end HComWordRealize
 
 end CslibFrontierTests.Crypto.OTCommitment

@@ -433,8 +433,8 @@ end WordPorts
 
 section Monotonicity
 
-/-- Monotone transition order on `AuthGMWState n`: `cap` stays fixed while every recorded
-`wires`, `inputVal`, `wireCmd`, `openVote`, `opened`, and `aborted` entry persists. -/
+/-- Monotone transition order on `AuthGMWState n`: `cap` and `canAbort` stay fixed while every
+recorded `wires`, `inputVal`, `wireCmd`, `openVote`, `opened`, and `aborted` entry persists. -/
 structure AuthGMWState.Le {n : ℕ} (s₀ s₁ : AuthGMWState n) : Prop where
   cap_eq : s₁.cap = s₀.cap
   wires_mono : ∀ w b, s₀.wires w = some b → s₁.wires w = some b
@@ -443,10 +443,11 @@ structure AuthGMWState.Le {n : ℕ} (s₀ s₁ : AuthGMWState n) : Prop where
   openVote_mono : ∀ w r j, s₀.openVote w r j = true → s₁.openVote w r j = true
   opened_mono : ∀ w r, s₀.opened w r = true → s₁.opened w r = true
   aborted_mono : s₀.aborted = true → s₁.aborted = true
+  canAbort_eq : s₁.canAbort = s₀.canAbort
 
 private theorem AuthGMWState.Le.refl {n : ℕ} (s : AuthGMWState n) : s.Le s :=
   ⟨rfl, fun _ _ h => h, fun _ _ _ h => h, fun _ _ _ h => h, fun _ _ _ h => h,
-    fun _ _ h => h, fun h => h⟩
+    fun _ _ h => h, fun h => h, rfl⟩
 
 private theorem AuthGMWState.Le.trans {n : ℕ} {s₀ s₁ s₂ : AuthGMWState n}
     (h₀₁ : s₀.Le s₁) (h₁₂ : s₁.Le s₂) : s₀.Le s₂ :=
@@ -456,14 +457,15 @@ private theorem AuthGMWState.Le.trans {n : ℕ} {s₀ s₁ s₂ : AuthGMWState n
     fun w j op h => h₁₂.wireCmd_mono w j op (h₀₁.wireCmd_mono w j op h),
     fun w r j h => h₁₂.openVote_mono w r j (h₀₁.openVote_mono w r j h),
     fun w r h => h₁₂.opened_mono w r (h₀₁.opened_mono w r h),
-    fun h => h₁₂.aborted_mono (h₀₁.aborted_mono h)⟩
+    fun h => h₁₂.aborted_mono (h₀₁.aborted_mono h),
+    h₁₂.canAbort_eq.trans h₀₁.canAbort_eq⟩
 
 private theorem AuthGMWState.le_onInput {n : ℕ} (i : Fin n) (x : AuthGMWInput n)
     {s : AuthGMWState n} (hclean : ∀ w j, s.wireCmd w j = none → s.inputVal w j = none) :
     s.Le (s.onInput i x).2 := by
   obtain ⟨hc, hw, ho, hab, _, _, hov, hin, hcmd⟩ := AuthGMWState.onInput_frame i x s
   refine ⟨hc, fun w b hb => hw ▸ hb, (hin hclean).1, hcmd, fun w r j hj => ?_,
-    fun w r hr => ho ▸ hr, fun ha => hab ▸ ha⟩
+    fun w r hr => ho ▸ hr, fun ha => hab ▸ ha, AuthGMWState.onInput_canAbort i x s⟩
   by_cases hji : j = i
   · subst hji
     cases x <;> dsimp only [AuthGMWState.onInput] <;> split_ifs <;>
@@ -494,7 +496,10 @@ private theorem AuthGMWState.le_onBackdoor {n : ℕ} (q : AuthGMWBackQ n) (s : A
     · exact { AuthGMWState.Le.refl s with opened_mono := fun w r ho => by simp [ho] }
     · exact .refl s
   | abort =>
-    exact { AuthGMWState.Le.refl s with aborted_mono := fun _ => rfl }
+    dsimp only [AuthGMWState.onBackdoor]
+    split_ifs
+    · exact { AuthGMWState.Le.refl s with aborted_mono := fun _ => rfl }
+    · exact .refl s
 
 /-- **Execution monotonicity of `fAuthGMW`:** starting from any (possibly non-empty) state `st₀`
 whose unrecorded command slots hold no stray input bit (`wireCmd w j = none → inputVal w j = none`,
@@ -540,7 +545,8 @@ private theorem exec_fAuthGMW_intertwine {n : ℕ} {AdvQ AdvR : Type}
       AdvQ AdvR)
     (C : Finset (Fin n)) (Z : Environment n (AuthGMWInput n) AuthGMWOutput AdvQ AdvR)
     (κ : ℕ) (z : List Bool)
-    (hR₀ : R { cap := cap₁ κ } { cap := cap₂ κ })
+    (hR₀ : R { cap := cap₁ κ, canAbort := decide C.Nonempty }
+      { cap := cap₂ κ, canAbort := decide C.Nonempty })
     (hIn : ∀ i x {s₁ s₂}, i ∉ C → PIn (i, x) → R s₁ s₂ →
       (s₁.onInput i (mapIn x)).1 = (s₂.onInput i x).1 ∧
         R (s₁.onInput i (mapIn x)).2 (s₂.onInput i x).2)
@@ -561,7 +567,8 @@ private theorem exec_fAuthGMW_intertwine {n : ℕ} {AdvQ AdvR : Type}
       exec (fAuthGMW n cap₂).toProtocol A C Z κ z := by
   intro spec
   have hinit (c : ℕ → ℕ) :=
-    execMachine_ideal_init_of_pure (fAuthGMW n c) A κ C (sF := { cap := c κ }) rfl
+    execMachine_ideal_init_of_pure (fAuthGMW n c) A κ C
+      (sF := { cap := c κ, canAbort := decide C.Nonempty }) rfl
   uc_norm [exec, Machine.run, Machine.link, hinit cap₁, hinit cap₂]
   refine bind_congr fun sA => ?_
   rw [← Machine.closeProgram_map, ← Machine.closeProgram_map]
@@ -576,7 +583,8 @@ private theorem exec_fAuthGMW_intertwine {n : ℕ} {AdvQ AdvR : Type}
          | .inr a => ProbOracleComp.query (spec := spec) (.inr a))
     ProbOracleComp.query (Sum.elim PIn (fun _ => True))
     (fun st₁ st₂ => st₁.1 = st₂.1 ∧ R st₁.2 st₂.2) (Z κ z) hZ
-    (sA, { cap := cap₁ κ }) (sA, { cap := cap₂ κ }) ⟨rfl, hR₀⟩
+    (sA, { cap := cap₁ κ, canAbort := decide C.Nonempty })
+    (sA, { cap := cap₂ κ, canAbort := decide C.Nonempty }) ⟨rfl, hR₀⟩
     (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl)
     fun q st₁ st₂ k₁ k₂ hq ⟨hAeq, hrel⟩ hk => by
       rcases q with ⟨i, x⟩ | a
@@ -638,17 +646,17 @@ backdoor query in `test.env κ test.aux` keeps all wire IDs below `c`. -/
 private def AuthGMWCapRel {n : ℕ} (c₁ c₂ : ℕ) (s₁ s₂ : AuthGMWState n) : Prop :=
   s₁.cap = c₁ ∧ s₂.cap = c₂ ∧ s₁.wires = s₂.wires ∧ s₁.inputVal = s₂.inputVal ∧
     s₁.wireCmd = s₂.wireCmd ∧ s₁.openVote = s₂.openVote ∧ s₁.opened = s₂.opened ∧
-    s₁.aborted = s₂.aborted
+    s₁.aborted = s₂.aborted ∧ s₁.canAbort = s₂.canAbort
 
 private theorem AuthGMWCapRel.onInput {n : ℕ} {c₁ c₂ : ℕ} (hle : c₁ ≤ c₂)
     (i : Fin n) {x : AuthGMWInput n} (hx : x.wiresLt c₁)
     {s₁ s₂ : AuthGMWState n} (hrel : AuthGMWCapRel c₁ c₂ s₁ s₂) :
     (s₁.onInput i x).1 = (s₂.onInput i x).1 ∧
       AuthGMWCapRel c₁ c₂ (s₁.onInput i x).2 (s₂.onInput i x).2 := by
-  rcases s₁ with ⟨k₁, ws, iv, wc, ov, opd, ab⟩
-  rcases s₂ with ⟨k₂, ws', iv', wc', ov', opd', ab'⟩
+  rcases s₁ with ⟨k₁, ws, iv, wc, ov, opd, ab, ca⟩
+  rcases s₂ with ⟨k₂, ws', iv', wc', ov', opd', ab', ca'⟩
   dsimp only [AuthGMWCapRel] at hrel
-  rcases hrel with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  rcases hrel with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   cases x with
   | gate w op =>
     obtain ⟨hw1, hop1⟩ := hx
@@ -666,10 +674,10 @@ private theorem AuthGMWCapRel.onBackdoor {n : ℕ} {c₁ c₂ : ℕ} (hle : c₁
     {s₁ s₂ : AuthGMWState n} (hrel : AuthGMWCapRel c₁ c₂ s₁ s₂) :
     (s₁.onBackdoor q).1 = (s₂.onBackdoor q).1 ∧
       AuthGMWCapRel c₁ c₂ (s₁.onBackdoor q).2 (s₂.onBackdoor q).2 := by
-  rcases s₁ with ⟨k₁, ws, iv, wc, ov, opd, ab⟩
-  rcases s₂ with ⟨k₂, ws', iv', wc', ov', opd', ab'⟩
+  rcases s₁ with ⟨k₁, ws, iv, wc, ov, opd, ab, ca⟩
+  rcases s₂ with ⟨k₂, ws', iv', wc', ov', opd', ab', ca'⟩
   dsimp only [AuthGMWCapRel] at hrel
-  rcases hrel with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  rcases hrel with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hop (op : AuthGMWWireOp n) (h : op.inBounds k₁ = true) : op.inBounds k₂ = true :=
     (op.inBounds_iff_deps k₂).mpr fun u hu =>
       Nat.lt_of_lt_of_le ((op.inBounds_iff_deps k₁).mp h u hu) hle
@@ -681,19 +689,21 @@ private theorem AuthGMWCapRel.onBackdoor {n : ℕ} {c₁ c₂ : ℕ} (hle : c₁
     dsimp only [AuthGMWBackQ.wiresLt] at hq
     simp [AuthGMWState.onBackdoor, AuthGMWCapRel, hq, Nat.lt_of_lt_of_le hq hle]
   | deliverWire w op =>
-    have hev : AuthGMWState.evalWireOp ⟨k₁, ws, iv, wc, ov, opd, ab⟩ w op =
-        AuthGMWState.evalWireOp ⟨k₂, ws, iv, wc, ov, opd, ab⟩ w op := by
+    have hev : AuthGMWState.evalWireOp ⟨k₁, ws, iv, wc, ov, opd, ab, ca⟩ w op =
+        AuthGMWState.evalWireOp ⟨k₂, ws, iv, wc, ov, opd, ab, ca⟩ w op := by
       rcases op with _ | (_ | _ | _ | _) <;> rfl
     simp only [AuthGMWState.onBackdoor, hq.1, Nat.lt_of_lt_of_le hq.1 hle, hq.2, hop op hq.2,
       true_and, hev]
     split_ifs
-    · cases AuthGMWState.evalWireOp ⟨k₂, ws, iv, wc, ov, opd, ab⟩ w op <;> simp [AuthGMWCapRel]
+    · cases AuthGMWState.evalWireOp ⟨k₂, ws, iv, wc, ov, opd, ab, ca⟩ w op <;> simp [AuthGMWCapRel]
     · simp [AuthGMWCapRel]
   | deliverOpen w r =>
     dsimp only [AuthGMWBackQ.wiresLt] at hq
     simp only [AuthGMWState.onBackdoor, hq, Nat.lt_of_lt_of_le hq hle, true_and]
     split_ifs <;> simp [AuthGMWCapRel]
-  | abort => simp [AuthGMWState.onBackdoor, AuthGMWCapRel]
+  | abort =>
+    dsimp only [AuthGMWState.onBackdoor]
+    split_ifs <;> simp [AuthGMWCapRel]
 
 /-- **Capacity monotonicity of `fAuthGMW`:** whenever `cap₁ κ ≤ cap₂ κ`, any adversary/environment
 pair whose syntactic queries reference only wires below `cap₁ κ` induces identical execution
@@ -712,7 +722,7 @@ theorem exec_fAuthGMW_eq_of_cap_le {n : ℕ} {AdvQ AdvR : Type} (cap₁ cap₂ :
       exec (fAuthGMW n cap₂).toProtocol A C Z κ z := by
   have h := exec_fAuthGMW_intertwine cap₁ cap₂ _root_.id (fun p => p.2.wiresLt (cap₁ κ))
     (AuthGMWNetWireBound (cap₁ κ)) (AuthGMWCapRel (cap₁ κ) (cap₂ κ)) A C Z κ z
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     (fun i _ _ _ _ hx hr => hr.onInput (hle κ) i hx)
     (fun i _ _ _ _ hx hr => hr.onInput (hle κ) i hx)
     (fun _ _ _ hq hr => hr.onBackdoor (hle κ) hq) (hA κ C) (hZ κ z)
@@ -747,7 +757,7 @@ theorem exec_fAuthGMW_dummy_eq_of_cap_le {n : ℕ} (cap₁ cap₂ : ℕ → ℕ)
     (Sum.elim (fun p => AuthGMWInput.wiresLt (cap₁ κ) p.2) (AuthGMWNetWireBound (cap₁ κ)))
     (AuthGMWInput.wiresLt (cap₁ κ))
     (fun _ _ hx => hx.elim id id)
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     (fun i _ _ _ hr hx => hr.onInput (hle κ) i hx)
     (fun _ _ _ hq hr => hr.onBackdoor (hle κ) hq) hZ
 
@@ -828,8 +838,8 @@ private theorem evalWireOp_mono {n : ℕ} {s s' : AuthGMWState n} (hle : s.Le s'
       simp [AuthGMWState.evalWireOp, h₁, h₂] at hev
     simpa [AuthGMWState.evalWireOp, hle.wires_mono _ _ h₁, hle.wires_mono _ _ h₂] using hev
 
-private theorem AuthGMWExecInv.init {n : ℕ} (capVal : ℕ) :
-    AuthGMWExecInv n capVal { cap := capVal } :=
+private theorem AuthGMWExecInv.init {n : ℕ} (capVal : ℕ) (canAb : Bool := false) :
+    AuthGMWExecInv n capVal { cap := capVal, canAbort := canAb } :=
   ⟨rfl, fun _ _ _ => rfl, fun _ _ _ h => (by cases h), fun _ _ h => (by cases h),
     fun _ _ h => (by cases h)⟩
 
@@ -868,7 +878,9 @@ private theorem AuthGMWExecInv.onBackdoor {n capVal : ℕ} (q : AuthGMWBackQ n)
   | queryWire _ _ | queryOpen _ _ =>
     dsimp only [AuthGMWState.onBackdoor]
     split_ifs <;> exact hinv
-  | abort => exact { hinv with }
+  | abort =>
+    dsimp only [AuthGMWState.onBackdoor]
+    split_ifs <;> exact { hinv with }
   | deliverWire w' op' =>
     dsimp only [AuthGMWState.onBackdoor] at hle ⊢
     split_ifs at hle ⊢ with hcond
@@ -916,7 +928,8 @@ theorem execMachine_fAuthGMW_inv {n : ℕ} {AdvQ AdvR α : Type} (cap : ℕ → 
   execMachine_ideal_inv_of_pure (fAuthGMW n cap) A κ C
     (fun _ _ _ => rfl) (fun _ _ => rfl) (AuthGMWExecInv n (cap κ))
     (fun i x _ hs => hs.onInput i x) (fun q _ hs => hs.onBackdoor q) prog
-    (mem_support_execMachine_ideal_init_of_pure rfl hst₀ ▸ AuthGMWExecInv.init (cap κ)) hx
+    (mem_support_execMachine_ideal_init_of_pure rfl hst₀ ▸
+      AuthGMWExecInv.init (cap κ) (decide C.Nonempty)) hx
 
 /-- Passive consensus/integrity monitor state for `fAuthGMW`: forwards every `AuthGMWState` step
 verbatim while recording if any `queryOpen w` output contradicts unanimous agreement or if any
@@ -963,7 +976,7 @@ structure AuthGMWMonitorState (n : ℕ) : Type where
 @[expose] noncomputable def fAuthGMWMonitor (n : ℕ) (cap : ℕ → ℕ) :
     IdealFunctionality n (AuthGMWInput n) AuthGMWOutput (AuthGMWBackQ n) (AuthGMWBackR n) where
   State := AuthGMWMonitorState n
-  init κ _ := pure { gmw := { cap := cap κ } }
+  init κ C := pure { gmw := { cap := cap κ, canAbort := decide C.Nonempty } }
   onInput i x s := pure (AuthGMWMonitorState.input i x s)
   onBackdoor q s := pure (AuthGMWMonitorState.backdoor q s)
 
@@ -1007,7 +1020,7 @@ theorem authGMWConsensusGame_eq_pure_false {n : ℕ} {AdvQ AdvR : Type} (cap : �
     AuthGMWMonitorState.consensusBroken (fun _ _ _ => rfl) (fun _ _ => rfl)
     (fun a => AuthGMWExecInv n (cap κ) a.gmw ∧ a.consensusBroken = false)
     (fun _ hst₀ => mem_support_execMachine_ideal_init_of_pure rfl hst₀ ▸
-      ⟨AuthGMWExecInv.init (cap κ), rfl⟩)
+      ⟨AuthGMWExecInv.init (cap κ) (decide C.Nonempty), rfl⟩)
     (fun i x s₀ ⟨hi, hb⟩ => ⟨hi.onInput i x, ?_⟩)
     (fun q₀ s₀ ⟨hi, hb⟩ => ⟨hi.onBackdoor q₀, ?_⟩)
     (fun _ h => h.2)
@@ -1090,6 +1103,7 @@ private def authGMWMapInput {n : ℕ} (f : ℕ → Fin n → Bool → Bool) :
 
 private def AuthGMWBitBlindRel {n : ℕ} (i₀ : Fin n) (s₀ s₁ : AuthGMWState n) : Prop :=
   s₀.cap = s₁.cap ∧ s₀.wireCmd = s₁.wireCmd ∧ s₀.aborted = s₁.aborted ∧
+    s₀.canAbort = s₁.canAbort ∧
     s₀.openVote = s₁.openVote ∧ s₀.opened = (fun _ _ => false) ∧ s₁.opened = (fun _ _ => false) ∧
     (∀ w r, s₀.openVote w r i₀ = false) ∧
     (∀ w, (s₀.wires w).isSome = (s₁.wires w).isSome) ∧
@@ -1101,27 +1115,29 @@ private theorem AuthGMWBitBlindRel.onInput {n : ℕ} {i₀ : Fin n}
     {s₀ s₁ : AuthGMWState n} (hrel : AuthGMWBitBlindRel i₀ s₀ s₁) :
     (s₀.onInput i (authGMWMapInput f x)).1 = (s₁.onInput i x).1 ∧
       AuthGMWBitBlindRel i₀ (s₀.onInput i (authGMWMapInput f x)).2 (s₁.onInput i x).2 := by
-  rcases s₀ with ⟨c, w₀, iv₀, wc, ov, o₀, ab⟩
-  rcases s₁ with ⟨_, w₁, iv₁, _, _, o₁, _⟩
+  rcases s₀ with ⟨c, w₀, iv₀, wc, ov, o₀, ab, ca⟩
+  rcases s₁ with ⟨_, w₁, iv₁, _, _, o₁, _, _⟩
   dsimp only [AuthGMWBitBlindRel] at hrel
-  rcases hrel with ⟨rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
-  have hsame : AuthGMWBitBlindRel i₀ ⟨c, w₀, iv₀, wc, ov, fun _ _ => false, ab⟩
-      ⟨c, w₁, iv₁, wc, ov, fun _ _ => false, ab⟩ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
+  rcases hrel with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
+  have hsame : AuthGMWBitBlindRel i₀ ⟨c, w₀, iv₀, wc, ov, fun _ _ => false, ab, ca⟩
+      ⟨c, w₁, iv₁, wc, ov, fun _ _ => false, ab, ca⟩ :=
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
   cases x with
   | commitInput w owner b =>
     dsimp only [authGMWMapInput, AuthGMWState.onInput]
-    split_ifs <;> refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, fun w' j => ?_⟩
+    split_ifs <;> refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, fun w' j => ?_⟩
     · dsimp only
       split_ifs <;> simp [hin w' j]
     · exact hin w' j
     · exact hin w' j
   | gate _ _ =>
     dsimp only [authGMWMapInput, AuthGMWState.onInput]
-    split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
+    split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
   | openTo w r =>
     dsimp only [authGMWMapInput, AuthGMWState.onInput]
     split_ifs
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun w' r' => by simp [Ne.symm hx, hnv], hw, hin⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        fun w' r' => by simp [Ne.symm hx, hnv], hw, hin⟩
     · exact ⟨rfl, hsame⟩
   | queryWire w =>
     simp only [authGMWMapInput, AuthGMWState.onInput, hw w]
@@ -1134,12 +1150,13 @@ private theorem AuthGMWBitBlindRel.onBackdoor {n : ℕ} {i₀ : Fin n} (q : Auth
     {s₀ s₁ : AuthGMWState n} (hrel : AuthGMWBitBlindRel i₀ s₀ s₁) :
     (s₀.onBackdoor q).1 = (s₁.onBackdoor q).1 ∧
       AuthGMWBitBlindRel i₀ (s₀.onBackdoor q).2 (s₁.onBackdoor q).2 := by
-  rcases s₀ with ⟨c, w₀, iv₀, wc, ov, o₀, ab⟩
-  rcases s₁ with ⟨_, w₁, iv₁, _, _, o₁, _⟩
+  rcases s₀ with ⟨c, w₀, iv₀, wc, ov, o₀, ab, ca⟩
+  rcases s₁ with ⟨_, w₁, iv₁, _, _, o₁, _, _⟩
   dsimp only [AuthGMWBitBlindRel] at hrel
-  rcases hrel with ⟨rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
-  have hsame : AuthGMWBitBlindRel i₀ ⟨c, w₀, iv₀, wc, ov, fun _ _ => false, ab⟩
-      ⟨c, w₁, iv₁, wc, ov, fun _ _ => false, ab⟩ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
+  rcases hrel with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
+  have hsame : AuthGMWBitBlindRel i₀ ⟨c, w₀, iv₀, wc, ov, fun _ _ => false, ab, ca⟩
+      ⟨c, w₁, iv₁, wc, ov, fun _ _ => false, ab, ca⟩ :=
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
   cases q with
   | queryWire w _ =>
     simp only [AuthGMWState.onBackdoor, hw w]
@@ -1148,8 +1165,9 @@ private theorem AuthGMWBitBlindRel.onBackdoor {n : ℕ} {i₀ : Fin n} (q : Auth
     dsimp only [AuthGMWState.onBackdoor]
     split_ifs <;> exact ⟨rfl, hsame⟩
   | deliverWire w op =>
-    have hev : (AuthGMWState.evalWireOp ⟨c, w₀, iv₀, wc, ov, fun _ _ => false, ab⟩ w op).isSome =
-        (AuthGMWState.evalWireOp ⟨c, w₁, iv₁, wc, ov, fun _ _ => false, ab⟩ w op).isSome := by
+    have hev :
+        (AuthGMWState.evalWireOp ⟨c, w₀, iv₀, wc, ov, fun _ _ => false, ab, ca⟩ w op).isSome =
+        (AuthGMWState.evalWireOp ⟨c, w₁, iv₁, wc, ov, fun _ _ => false, ab, ca⟩ w op).isSome := by
       rw [Bool.eq_iff_iff, AuthGMWState.evalWireOp_isSome_iff_deps,
         AuthGMWState.evalWireOp_isSome_iff_deps]
       cases op <;> simp [hin, hw]
@@ -1157,10 +1175,10 @@ private theorem AuthGMWBitBlindRel.onBackdoor {n : ℕ} {i₀ : Fin n} (q : Auth
       cases h₀ : w₀ w <;> cases h₁ : w₁ w <;> first | rfl | simpa [h₀, h₁] using hw w
     simp only [AuthGMWState.onBackdoor, hwn]
     split_ifs
-    · cases h₀ : AuthGMWState.evalWireOp ⟨c, w₀, iv₀, wc, ov, fun _ _ => false, ab⟩ w op <;>
-        cases h₁ : AuthGMWState.evalWireOp ⟨c, w₁, iv₁, wc, ov, fun _ _ => false, ab⟩ w op <;>
+    · cases h₀ : AuthGMWState.evalWireOp ⟨c, w₀, iv₀, wc, ov, fun _ _ => false, ab, ca⟩ w op <;>
+        cases h₁ : AuthGMWState.evalWireOp ⟨c, w₁, iv₁, wc, ov, fun _ _ => false, ab, ca⟩ w op <;>
         first | exact ⟨rfl, hsame⟩ | simp [h₀, h₁] at hev
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, fun w' => ?_, hin⟩
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, fun w' => ?_, hin⟩
       dsimp only
       split_ifs <;> simp [hw w']
     · exact ⟨rfl, hsame⟩
@@ -1169,7 +1187,9 @@ private theorem AuthGMWBitBlindRel.onBackdoor {n : ℕ} {i₀ : Fin n} (q : Auth
     split_ifs with hcond
     · exact absurd (hcond.2.2.2 i₀) (by simp [hnv w r])
     · exact ⟨rfl, hsame⟩
-  | abort => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
+  | abort =>
+    dsimp only [AuthGMWState.onBackdoor]
+    split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
 
 /-- Whenever honest party `i₀ ∉ C` never votes `.openTo`, transforming all party `.commitInput`
 bits via `f w owner b` yields the exact same UC execution program against `fAuthGMW n cap`. -/
@@ -1185,7 +1205,7 @@ theorem exec_fAuthGMW_mapInput_eq {n : ℕ} {AdvQ AdvR : Type} (i₀ : Fin n) (c
   refine Eq.trans ?_ (exec_fAuthGMW_intertwine cap cap (authGMWMapInput f)
     (fun p => match p.2 with | .openTo _ _ => p.1 ≠ i₀ | _ => True) (fun _ => True)
     (AuthGMWBitBlindRel i₀) A C Z κ z
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, fun _ => rfl, fun _ _ => rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, fun _ => rfl, fun _ _ => rfl⟩
     (fun i x _ _ _ hx hr => hr.onInput i f x hx)
     (fun i x _ _ hi _ hr => by
       have hid : authGMWMapInput (fun _ _ b => b) x = x := by cases x <;> rfl
@@ -1281,7 +1301,7 @@ theorem authGMWCapProbe_separates :
 @[expose] noncomputable def fAuthGMWUncheckedMonitor (n : ℕ) (cap : ℕ → ℕ) :
     IdealFunctionality n (AuthGMWInput n) AuthGMWOutput (AuthGMWBackQ n) (AuthGMWBackR n) where
   State := AuthGMWMonitorState n
-  init κ _ := pure { gmw := { cap := cap κ } }
+  init κ C := pure { gmw := { cap := cap κ, canAbort := decide C.Nonempty } }
   onInput i x s := pure (AuthGMWMonitorState.input i x s)
   onBackdoor q s := pure <|
     match q with

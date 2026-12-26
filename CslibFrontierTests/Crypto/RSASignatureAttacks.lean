@@ -28,7 +28,8 @@ threshold RSA verification and combination validation boundaries on `N = 253`:
    non-unit / `N = 0` blinding failure, `r = 1` freshness loss, non-unit fixed points, non-fresh
    multiplicative query, wrong product, and `H m ≥ N` reduction modulo `N`.
 3. Positive `(2, 3)` Shoup threshold RSA signing and negative key, digest, non-unit, and coalition
-   rejection checks for `thresholdVerifyWord` and `thresholdCombineWord`.
+   rejection checks for `thresholdVerifyWord`, `thresholdCombineWord`, and
+   `thresholdExtractSigWord`.
 -/
 
 namespace CslibFrontierTests.Crypto.RSASignatureAttacks
@@ -385,9 +386,9 @@ example :
        thresholdPartialSignWord threshPk253 ⟨1, 97⟩ xVal,
        thresholdPartialSignWord threshPk253 ⟨2, 114⟩ xVal]
     let verifyCoal (c : List ℕ) :=
-      (thresholdCombineWord threshPk253 ⟨c⟩ parts).map fun w =>
-        (thresholdVerifyWord threshPk253 xVal (thresholdExtractSigWord threshPk253 w xVal),
-         (thresholdExtractSigWord threshPk253 w xVal).value)
+      ((thresholdCombineWord threshPk253 ⟨c⟩ parts).bind fun w =>
+        thresholdExtractSigWord threshPk253 w xVal).map fun sig =>
+          (thresholdVerifyWord threshPk253 xVal sig, sig.value)
     let target := ((x ^ 63 : (ZMod 253)ˣ) : ZMod 253).val
     verifyCoal [0, 1] = some (true, target) ∧
       verifyCoal [0, 2] = some (true, target) ∧
@@ -400,11 +401,12 @@ example :
     let parts : List ThresholdPartialSig :=
       [thresholdPartialSignWord threshPk253 ⟨0, 80⟩ (x : ZMod 253).val,
        thresholdPartialSignWord threshPk253 ⟨2, 114⟩ (x : ZMod 253).val]
-    ((thresholdCombineWord threshPk253 ⟨[0, 2]⟩ parts).map fun w =>
-      thresholdVerifyWord threshPk253 (x : ZMod 253).val
-        (thresholdExtractSigWord threshPk253 w (x : ZMod 253).val)) = some true ∧
-    ((thresholdCombineWord threshPk253 ⟨[0, 2]⟩ parts).map fun w =>
-      (thresholdExtractSigWord threshPk253 w (x : ZMod 253).val).value) =
+    (((thresholdCombineWord threshPk253 ⟨[0, 2]⟩ parts).bind fun w =>
+      thresholdExtractSigWord threshPk253 w (x : ZMod 253).val).map
+        (thresholdVerifyWord threshPk253 (x : ZMod 253).val)) = some true ∧
+    (((thresholdCombineWord threshPk253 ⟨[0, 2]⟩ parts).bind fun w =>
+      thresholdExtractSigWord threshPk253 w (x : ZMod 253).val).map
+        ThresholdRSASig.value) =
         some ((x ^ 63 : (ZMod 253)ˣ) : ZMod 253).val := by
   intro x parts
   let f : Polynomial ℤ := Polynomial.C 63 + Polynomial.C 17 * Polynomial.X
@@ -437,14 +439,13 @@ example :
       change some (thresholdPartialSignWord threshPk253 ⟨2, 114⟩ (x : ZMod 253).val).value = _
       exact congrArg some
         (thresholdPartialSignWord_eq_partialSigShoup (N := 253) threshPk253 rfl 2 114 x)
-  have : NeZero threshPk253.rsa.N := ⟨by decide⟩
   have htot : threshPk253.rsa.N.totient ∣ 4 * 55 := by decide +kernel
   have hed220 : threshPk253.rsa.e * 63 ≡ 1 [MOD threshPk253.rsa.N.totient] := by decide +kernel
   exact ⟨thresholdVerifyWord_thresholdExtractSigWord (m := 55) (d := 63) (S := S)
-      (by decide) htot (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by decide) (by decide) htot (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) hS x hdeg (by simp [f]) parts hpart,
     thresholdExtractSigWord_eq_pow_secret (m := 55) (d := 63) (S := S)
-      htot hed220 (by decide) (by decide) (by decide) (by decide)
+      (by decide) (by decide) htot hed220 (by decide) (by decide) (by decide) (by decide)
       (by decide) hS x hdeg (by simp [f]) parts hpart⟩
 
 -- Negative regressions for `thresholdVerifyWord`:
@@ -501,39 +502,105 @@ example (pk : ThresholdRSAPublicKey) (digest k v : ℕ) (hk : 0 < k)
     exact hnotcop hcop
   exact ⟨hzero digest, hzero (k * pk.rsa.N), hshift1, hnonunit, by decide, by decide, by decide⟩
 
-example (N parties threshold digest : ℕ) (sig : ThresholdRSASig) :
-    thresholdVerifyWord ⟨⟨N, 0⟩, parties, threshold⟩ digest sig = false := by
-  rw [Bool.eq_false_iff, ne_eq, thresholdVerifyWord_eq_true_iff]
-  rintro ⟨_, he, -⟩
-  dsimp only at he
-  omega
+-- (4) degenerate public exponents `e ≤ 1` (`e = 0` and `e = 1`) universally reject every
+--     signature and digest (blocking `e = 1` identity-forgery).
+example (N e parties threshold digest : ℕ) (he : e ≤ 1) (sig : ThresholdRSASig) :
+    thresholdVerifyWord ⟨⟨N, e⟩, parties, threshold⟩ digest sig = false ∧
+      thresholdVerifyWord ⟨⟨N, 1⟩, parties, threshold⟩ digest ⟨digest⟩ = false := by
+  refine ⟨?_, ?_⟩
+  · rw [Bool.eq_false_iff, ne_eq, thresholdVerifyWord_eq_true_iff]
+    rintro ⟨_, he1, -⟩
+    dsimp only at he1
+    omega
+  · rw [Bool.eq_false_iff, ne_eq, thresholdVerifyWord_eq_true_iff]
+    rintro ⟨_, he1, -⟩
+    dsimp only at he1
+    omega
 
 -- Negative regressions for `thresholdCombineWord`:
 -- (1) empty coalition `⟨[]⟩` returns `none` for every key and share list;
 -- (2) missing coalition member share `[0, 1]` with `[⟨1, v⟩]` returns `none` (no `.getD 0`);
 -- (3) duplicate party index `[0, 0]` returns `none`;
--- (4) `threshold = 0`, under-threshold `length < threshold`, `N = 0`, and out-of-range party
---     `pk.parties ≤ i` all return `none`.
+-- (4) `threshold = 0`, under-threshold `length < threshold`, degenerate modulus `N ≤ 1` (`N = 0`
+--     and `N = 1`), and out-of-range party `pk.parties ≤ i` all return `none`;
+-- (5) zero/non-unit shares, duplicate party entries `[⟨0, v⟩, ⟨0, vAlt⟩]` in `partials`, and
+--     out-of-range share values `v + k * N` (`0 < k`) all return `none`.
 example (pk : ThresholdRSAPublicKey) (partials : List ThresholdPartialSig) (v : ℕ) :
     thresholdCombineWord pk ⟨[]⟩ partials = none ∧
       thresholdCombineWord pk ⟨[0, 1]⟩ [⟨1, v⟩] = none ∧
       thresholdCombineWord pk ⟨[0, 0]⟩ [⟨0, v⟩] = none ∧
       thresholdCombineWord ⟨pk.rsa, pk.parties, 0⟩ ⟨[0]⟩ [⟨0, v⟩] = none ∧
       thresholdCombineWord ⟨⟨0, pk.rsa.e⟩, pk.parties, 1⟩ ⟨[0]⟩ [⟨0, v⟩] = none ∧
+      thresholdCombineWord ⟨⟨1, pk.rsa.e⟩, pk.parties, 1⟩ ⟨[0]⟩ [⟨0, v⟩] = none ∧
       thresholdCombineWord threshPk253 ⟨[0]⟩ [⟨0, v⟩] = none ∧
       thresholdCombineWord threshPk253 ⟨[0, 3]⟩ [⟨0, v⟩, ⟨3, v⟩] = none := by
   refine ⟨(thresholdCombineWord_eq_none_iff ..).mpr ?_,
     (thresholdCombineWord_eq_none_iff ..).mpr (Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inr
-      ⟨0, by simp, by simp [partialSigLookup]⟩),
+      ⟨0, by simp, Or.inl (by simp [partialSigLookup])⟩),
     (thresholdCombineWord_eq_none_iff ..).mpr (Or.inr <| Or.inr <| Or.inr <| Or.inl (by decide)),
     (thresholdCombineWord_eq_none_iff ..).mpr (Or.inr <| Or.inl rfl),
-    (thresholdCombineWord_eq_none_iff ..).mpr (Or.inl rfl),
+    (thresholdCombineWord_eq_none_iff ..).mpr (Or.inl (Nat.zero_le 1)),
+    (thresholdCombineWord_eq_none_iff ..).mpr (Or.inl le_rfl),
     (thresholdCombineWord_eq_none_iff ..).mpr (Or.inr <| Or.inr <| Or.inl (by decide)),
     (thresholdCombineWord_eq_none_iff ..).mpr (Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inl
       ⟨3, by simp, by decide⟩)⟩
   by_cases h0 : pk.threshold = 0
   · exact Or.inr (Or.inl h0)
   · exact Or.inr (Or.inr (Or.inl (by simp; omega)))
+
+example (pk : ThresholdRSAPublicKey) (v vAlt k : ℕ) (hk : 0 < k) :
+    thresholdCombineWord pk ⟨[0]⟩ [⟨0, 0⟩] = none ∧
+      thresholdCombineWord pk ⟨[0]⟩ [⟨0, v⟩, ⟨0, vAlt⟩] = none ∧
+      thresholdCombineWord pk ⟨[0]⟩ [⟨0, v + k * pk.rsa.N⟩] = none ∧
+      thresholdCombineWord threshPk253 ⟨[0, 1]⟩ [⟨0, 11⟩, ⟨1, 2⟩] = none := by
+  refine ⟨(thresholdCombineWord_eq_none_iff ..).mpr ?_,
+    (thresholdCombineWord_eq_none_iff ..).mpr (Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inr
+      ⟨0, by simp, Or.inl (by simp [partialSigLookup])⟩),
+    (thresholdCombineWord_eq_none_iff ..).mpr (Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inr
+      ⟨0, by simp, Or.inr ⟨v + k * pk.rsa.N, by simp [partialSigLookup],
+        Or.inl (Nat.le_trans (Nat.le_mul_of_pos_left _ hk) (Nat.le_add_left _ _))⟩⟩),
+    by decide⟩
+  by_cases hN : pk.rsa.N ≤ 1
+  · exact Or.inl hN
+  · exact Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inr
+      ⟨0, by simp, Or.inr ⟨0, by simp [partialSigLookup], Or.inr (by simp; omega)⟩⟩
+
+-- Negative regressions for `thresholdExtractSigWord`:
+-- (1) degenerate moduli `N ≤ 1` (`N = 0` and `N = 1`) universally return `none`;
+-- (2) degenerate exponents `e ≤ 1` (`e = 0` and `e = 1`) universally return `none` (no `e = 1`
+--     combined-ignoring forgery);
+-- (3) non-coprime `e`, zero/non-unit, or out-of-range `combined`/`digest` all return `none`.
+example (N e parties threshold combined digest k : ℕ) (hN : N ≤ 1) (he : e ≤ 1) (hk : 0 < k)
+    (pk : ThresholdRSAPublicKey) :
+    thresholdExtractSigWord ⟨⟨N, e⟩, parties, threshold⟩ combined digest = none ∧
+      thresholdExtractSigWord ⟨⟨N, 7⟩, parties, threshold⟩ combined digest = none ∧
+      thresholdExtractSigWord ⟨⟨253, e⟩, parties, threshold⟩ combined digest = none ∧
+      thresholdExtractSigWord ⟨⟨253, 1⟩, 3, 2⟩ combined 2 = none ∧
+      thresholdExtractSigWord ⟨⟨253, 3⟩, 3, 2⟩ 2 2 = none ∧
+      thresholdExtractSigWord threshPk253 11 2 = none ∧
+      thresholdExtractSigWord threshPk253 2 11 = none ∧
+      thresholdExtractSigWord pk 0 digest = none ∧
+      thresholdExtractSigWord pk combined 0 = none ∧
+      thresholdExtractSigWord pk (combined + k * pk.rsa.N) digest = none ∧
+      thresholdExtractSigWord pk combined (digest + k * pk.rsa.N) = none := by
+  refine ⟨(thresholdExtractSigWord_eq_none_iff ..).mpr (Or.inl hN),
+    (thresholdExtractSigWord_eq_none_iff ..).mpr (Or.inl hN),
+    (thresholdExtractSigWord_eq_none_iff ..).mpr (Or.inr <| Or.inl he),
+    (thresholdExtractSigWord_eq_none_iff ..).mpr (Or.inr <| Or.inl (by decide)),
+    (thresholdExtractSigWord_eq_none_iff ..).mpr (Or.inr <| Or.inr <| Or.inl (by decide)),
+    by decide, by decide,
+    (thresholdExtractSigWord_eq_none_iff ..).mpr ?_,
+    (thresholdExtractSigWord_eq_none_iff ..).mpr ?_,
+    (thresholdExtractSigWord_eq_none_iff ..).mpr (Or.inr <| Or.inr <| Or.inr <| Or.inl
+      (Nat.le_trans (Nat.le_mul_of_pos_left _ hk) (Nat.le_add_left _ _))),
+    (thresholdExtractSigWord_eq_none_iff ..).mpr (Or.inr <| Or.inr <| Or.inr <| Or.inr <|
+      Or.inr <| Or.inl (Nat.le_trans (Nat.le_mul_of_pos_left _ hk) (Nat.le_add_left _ _)))⟩
+  · by_cases h1 : pk.rsa.N ≤ 1
+    · exact Or.inl h1
+    · exact Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inl (by simp; omega)
+  · by_cases h1 : pk.rsa.N ≤ 1
+    · exact Or.inl h1
+    · exact Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inr (by simp; omega)
 
 end ThresholdRSAGuards
 

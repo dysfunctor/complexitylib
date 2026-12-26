@@ -8,6 +8,9 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Ellipsoid.Khachiyan
+import CslibFrontier.Algorithms.Ellipsoid.Khachiyan.FixedPoint
+import CslibFrontier.Computability.PolyTime.LinearAlgebra.Khachiyan
+import CslibFrontier.Computability.Complexity.Problems.LinearProgramming.Khachiyan
 import CslibFrontier.Algorithms.Ellipsoid.Rounded
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Perturbation
 
@@ -103,21 +106,81 @@ register_result "korte-vygen-khachiyan-feasibility" where
   ]
   corollaries := [
     Cslib.Algorithms.Ellipsoid.Khachiyan.search_eq_true,
-    Cslib.Algorithms.Ellipsoid.Khachiyan.isRoundedCut_step
+    Cslib.Algorithms.Ellipsoid.Khachiyan.isRoundedCut_step,
+    Cslib.Algorithms.Ellipsoid.Khachiyan.isFeasibleFixed_iff,
+    Cslib.Algorithms.Ellipsoid.Khachiyan.abs_intIterate_le,
+    Cslib.Algorithms.Ellipsoid.Khachiyan.runL_eq,
+    Cslib.Algorithms.Ellipsoid.Khachiyan.runL_poly
   ]
   review := .agentReviewed
   reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
     Claude (Opus 5.5), 2026-12-25, at commit 24d7ed5984, recorded on #22658 \
     (https://github.com/cslib-community/cslib-frontier/pull/22658#issuecomment-8079222283). \
-    It compared the definitions and statements with the book, read from page images, read the \
-    proofs, and built the modules."
-  scope := "Correctness only: the running time is not analysed, so this is not the statement \
-    that the algorithm runs in polynomial time. Feasibility of an integer system with m rows, n \
+    The fixed-point corollaries were checked by Claude (Opus 5.5), 2026-12-25, at commit \
+    72bad4d31d, recorded on #22690 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22690#issuecomment-8081417516). \
+    After that check, review on #22690 removed the hypothesis 0 < R, which follows from the \
+    others, and made intSearch carry its states as data, which changes no statement about the \
+    source. The running-time corollaries were checked by Claude (Opus 5.5), 2026-12-25, at \
+    commit 8633797af1, recorded on #22729 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22729#issuecomment-8083609993). \
+    Each check compared the definitions and statements with the book, read from page \
+    images, read the proofs, and built the modules."
+  scope := "Correctness of the algorithm, and the running time of its fixed-point run in its \
+    parameters (runL_poly); the running time on an encoded system is the entry \
+    korte-vygen-lp-feasibility-in-p. Feasibility of an integer system with m rows, n \
     columns and entries at most B, where the source optimizes a rational linear program through \
     Proposition 4.16. The parameters ε, R, N and p are computed from m, n and B instead of the \
-    encoding length, and so are N and p, where the source has N = ⌈10n²(2 log n + 5 size)⌉ and \
+    encoding length, where the source has N = ⌈10n²(2 log n + 5 size)⌉ and \
     p = ⌈6N + log(9n³)⌉. Two zero columns are added so that the dimension is at least 2. Only the \
     loosened system is checked, without the source's box constraints. The source computes up \
     to p decimal places and analyses an error of 2^-p; here the new shape is rounded down \
     entrywise to the grid 2^-p, and the new center through Nat.sqrt, which rounds the square \
-    root exactly. The cut normal is the violated row a, where the source uses -a."
+    root exactly. The cut normal is the violated row a, where the source uses -a. The \
+    corollaries isFeasibleFixed_iff and abs_intIterate_le run the same method on the integers \
+    2^p times the shape and center, and bound those integers while the cuts are nonzero; the \
+    center bound is per coordinate and weaker than Lemma 4.13's by a factor l. The corollaries \
+    runL_eq and runL_poly run it on lists, stopped at a solving center or a zero cut, on a system \
+    E (a · x) ≤ β with scale E, whose rows are truncated or zero-padded to the dimension d; p, N \
+    and d are in unary and R and E in binary. A multitape Turing machine computes it in \
+    polynomial time. It answers as the integer run when d is at least 2, E and R are positive \
+    and 108 d³ 4^N ≤ R² 2^p, and takes no step otherwise."
+
+register_result "korte-vygen-lp-feasibility-in-p" where
+  title := "Linear-programming feasibility is in P: Khachiyan's algorithm decides in polynomial \
+    time whether a system of linear inequalities with rational data has a rational solution \
+    (Korte and Vygen, proof of Theorem 4.18)"
+  topic := "linear programming"
+  sources := [
+    { paper := KorteVygen2008, theorem := "Theorem 4.18, for feasibility",
+      locator := "Section 4.5, pp. 87-88" }
+  ]
+  theorems := [
+    Cslib.Complexity.rationalLPFeasibility_mem_P
+  ]
+  corollaries := [
+    Cslib.Complexity.LPFeasibility.mem_P,
+    Cslib.Complexity.realLPFeasibility_mem_P,
+    Cslib.Complexity.LPFeasibility.khachiyan_iff,
+    Cslib.Complexity.LPFeasibility.khachiyan_poly
+  ]
+  review := .agentReviewed
+  reviewNote := "Source checks by agents that did not write the change, not human review: \
+    Claude (Opus 5.5), 2026-12-25, at commit 5210dff60f, recorded on #22783 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22783#issuecomment-8087236599), \
+    and an independent Codex agent at commit 88b00f4f1a, recorded on #22783 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22783#pullrequestreview-6513111635). \
+    Both compared the statements with the book. Following the second, the rational-data result \
+    rationalLPFeasibility_mem_P is the headline, from the existing denominator-clearing \
+    reduction; the same agent passed it at commit ea3d948fa2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22783#pullrequestreview-6513143894)."
+  scope := "Feasibility, not optimization through Proposition 4.16: whether a system of linear \
+    inequalities with rational data, under encRationalSystem, has a rational solution \
+    (rationalLPFeasibility_mem_P) or a real one (realLPFeasibility_mem_P). Denominators are \
+    cleared by polyTimeReducible_rationalLP_lpFeasibility, and the integer system, under the \
+    signed-binary encoding of LPFeasibility, is decided by isFeasibleFixed, the ellipsoid method \
+    on integer multiples of 2^-p, with the differences listed in the entry \
+    korte-vygen-khachiyan-feasibility. A multitape Turing machine computes its parameters from \
+    the number of rows m, the longest coefficient list n and the largest entry B, with p and N \
+    in unary, and runs it. The running time is shown to be polynomial; its exponent, the \
+    subject of Exercise 9 of Chapter 4, is not computed."

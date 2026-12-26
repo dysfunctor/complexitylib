@@ -846,6 +846,24 @@ theorem ghostInv_storePwdFile_fresh (C : Finset (Fin 2)) (uid : APAKEUserId)
       blindTagCInv := fun sid tagC htc => (hinv.blindTagCInv sid tagC htc).imp id fun ⟨hsv, m⟩ =>
         ⟨hsv, fun hnt hfm => m hnt (hfm_eq sid ▸ hfm)⟩ }
 
+/-- `ghostRegisterFileStep` preserves `GhostInv` while `saltBad` remains `false`. -/
+theorem ghostRegisterFileStep_inv {α : Type} (saltLen outLen : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserId) (pw : List Bool) (ret : α)
+    (g : GhostState) (hinv : GhostInv C g) (hgf : g.e.files uid = none)
+    (a : α) (g' : GhostState)
+    (hm : (a, g') ∈ (ghostRegisterFileStep saltLen outLen κ C uid pw ret g).support)
+    (hgood' : g'.saltBad = false) :
+    GhostInv C g' := by
+  dsimp only [ghostRegisterFileStep] at hm
+  supp_cases hm with ⟨salt, _, rw, _, rfl, rfl⟩
+  have hsalt_nm : salt ∉ g.allROSalts :=
+    decide_eq_false_iff_not.mp (Bool.or_eq_false_iff.mp hgood').2
+  obtain ⟨ha_none, hk_nm⟩ :=
+    notMem_ro_of_notMem_allROSalts (hq := { uid := uid, salt := salt, pw := pw }) hsalt_nm
+  have hinv' := ghostInv_storePwdFile_fresh C uid pw salt rw rw g hinv hgf hsalt_nm
+    (fun _ => rfl) (g.saltBad || decide (salt ∈ g.allROSalts))
+  by_cases h0 : (0 : Fin 2) ∈ C <;> simpa [ha_none, hk_nm, h0] using hinv'
+
 /-- `storePwdFile` preserves `GhostInv` while `saltBad` remains `false`. -/
 theorem ghostStep_storePwdFile_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (uid : APAKEUserId) (pw : List Bool)
@@ -857,18 +875,14 @@ theorem ghostStep_storePwdFile_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)
     GhostInv C g' := by
   dsimp only [ghostStep] at hm
   refine ghostInv_of_ite_pure_self hinv hm fun _ hm => ?_
-  cases hgf : g.e.files uid with
-  | some _ => exact ghostInv_of_pure_self hinv (by simpa only [hgf] using hm)
-  | none =>
-    simp only [hgf] at hm
-    supp_cases hm with ⟨salt, _, rw, _, rfl, rfl⟩
-    have hsalt_nm : salt ∉ g.allROSalts :=
-      decide_eq_false_iff_not.mp (Bool.or_eq_false_iff.mp hgood').2
-    obtain ⟨ha_none, hk_nm⟩ :=
-      notMem_ro_of_notMem_allROSalts (hq := { uid := uid, salt := salt, pw := pw }) hsalt_nm
-    have hinv' := ghostInv_storePwdFile_fresh C uid pw salt rw rw g hinv hgf hsalt_nm
-      (fun _ => rfl) (g.saltBad || decide (salt ∈ g.allROSalts))
-    by_cases h0 : (0 : Fin 2) ∈ C <;> simpa [ha_none, hk_nm, h0] using hinv'
+  by_cases hi0 : i = 0
+  · simp only [hi0, ↓reduceIte] at hm
+    cases hgf : g.e.files uid with
+    | some _ => exact ghostInv_of_pure_self hinv (by simpa only [hgf] using hm)
+    | none =>
+      exact ghostRegisterFileStep_inv saltLen outLen κ C uid pw none g hinv hgf a g'
+        (by simpa only [hgf] using hm) hgood'
+  · exact ghostInv_of_pure_self hinv (by simpa only [hi0, ↓reduceIte] using hm)
 
 /-- `serverSession` preserves `GhostInv`. -/
 theorem ghostStep_serverSession_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)
@@ -934,6 +948,31 @@ theorem ghostStep_clientSession_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)
   · exact ghostInv_of_pure_self hinv (by simpa only [hi1, ↓reduceIte] using hm)
 
 /-! ### 4. Outer-network `ghostStep` preserves `GhostInv` -/
+
+/-- `deliverRegister` preserves `GhostInv` while `saltBad` remains `false`. -/
+theorem ghostStep_deliverRegister_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserId)
+    (g : GhostState) (hinv : GhostInv C g)
+    (a : PAKEtoAPAKELocalExecSpec (.inr (.inr (.outer (.deliverRegister uid))))) (g' : GhostState)
+    (hm : (a, g') ∈ (ghostStep saltLen outLen keyLen kcLen κ C
+      (.inr (.inr (.outer (.deliverRegister uid)))) g).support)
+    (hgood' : g'.saltBad = false) :
+    GhostInv C g' := by
+  dsimp only [ghostStep] at hm
+  refine ghostInv_of_ite_pure_self hinv hm fun _ hm => ?_
+  cases hp : g.e.pendingRegs uid with
+  | none => exact ghostInv_of_pure_self hinv (by simpa only [hp] using hm)
+  | some reg =>
+    simp only [hp] at hm
+    refine ghostInv_of_ite_pure_self hinv hm fun _ hm => ?_
+    let g₁ : GhostState := { g with e := { g.e with pendingRegs :=
+      (Function.update g.e.pendingRegs uid (some { reg with delivered := true })) } }
+    have hinv₁ : GhostInv C g₁ := { hinv with }
+    cases hgf : g.e.files uid with
+    | some _ => exact ghostInv_of_pure_self hinv₁ (by simpa only [hgf] using hm)
+    | none =>
+      exact ghostRegisterFileStep_inv saltLen outLen κ C uid reg.password _ g₁ hinv₁ hgf a g'
+        (by simpa only [hgf] using hm) hgood'
 
 /-- `deliverSalt` preserves `GhostInv`. -/
 theorem ghostStep_deliverSalt_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)

@@ -115,8 +115,8 @@ theorem rootKeyQuot_frame {w V : ℕ} {fe : RootForestEnv} {mem₁ mem₂ : ℕ 
   let l := Nat.le_add_right
   have hp := fun o k (h : o + k ≤ rootKeyArrOff fe) => hdisj o k (Or.inl h)
   have hpf := rootPool_frame_of_ge (V := V) fun o k h => hdisj o k (Or.inr h)
-  have hh := fun o k (_ : fe.forestBitOff ≤ o) (h : o + k ≤ rootSlicesOff fe) =>
-    hp o k (h.trans (l _ _))
+  have hh := fun o (_ : fe.forestBitOff ≤ o) (h : o + fe.ptrBits ≤ rootSlicesOff fe) =>
+    hp o fe.ptrBits (h.trans (l _ _))
   exact ⟨rootCountsOf_congr hh,
     fun u hu => ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) hh,
       rootHdr_read_congr (hidx := 2 * u + 1) (by omega) hh⟩,
@@ -155,11 +155,11 @@ theorem slice_write_frame {w V u₁ : ℕ} {fe : RootForestEnv} {mem mem' : ℕ 
     ((Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
       (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu)
       (rootSlicesOff fe)).trans h))
-  have hc := rootCountsOf_congr fun _ _ _ => hp _ _
+  have hc := rootCountsOf_congr fun _ _ => hp _ _
   have hh : ∀ u < fe.numRoots, readRootCount fe mem' u = readRootCount fe mem u ∧
       readRootInsCount fe mem' u = readRootInsCount fe mem u := fun u hu' =>
-    ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) fun _ _ _ => hp _ _,
-      rootHdr_read_congr (hidx := 2 * u + 1) (by omega) fun _ _ _ => hp _ _⟩
+    ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) fun _ _ => hp _ _,
+      rootHdr_read_congr (hidx := 2 * u + 1) (by omega) fun _ _ => hp _ _⟩
   have hf := rootPool_frame_of_ge (V := V) fun o k h => hq o k (((l _ _).trans (l _ _)).trans h)
   exact ⟨hc, hh, fun _ _ _ _ => ⟨hq _ _ (l _ _), hq _ _ ((l _ _).trans (l _ _))⟩,
     fun u hu' => (congrArg (rootMapPrefix fe mem' u) (hh u hu').1).trans
@@ -217,7 +217,7 @@ theorem pool_write_frame {w : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
   obtain ⟨h01, h12, h23, h34, _⟩ := rootOff_le fe
   have hq := fun o k ha (h : o + k ≤ rootQuotArrOff fe) => heq o k ha (h.trans h34)
   have hk := fun o k ha (h : o + k ≤ rootKeyArrOff fe) => hq o k ha (h.trans h23)
-  have hs := fun o k ha (h : o + k ≤ rootSlicesOff fe) => hk o k ha (h.trans h12)
+  have hs := fun o ha (h : o + fe.ptrBits ≤ rootSlicesOff fe) => hk o fe.ptrBits ha (h.trans h12)
   exact ⟨rootCountsOf_congr hs,
     fun u hu => ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) hs,
       rootHdr_read_congr (hidx := 2 * u + 1) (by omega) hs⟩,

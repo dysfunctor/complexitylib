@@ -46,8 +46,9 @@ region containment/disjointness, `TreeMemRep` congruence/inhabitation, and downs
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.seedBaseOffOf`,
-  `altSeedBaseOffOf`, `waitBaseOffOf`, `metaBaseOffOf`, `canonicalLayoutOffsets`: per-level
-  hash-seed, waiting-list, and inner-metadata offsets.
+  `altSeedBaseOffOf`, `waitBaseOffOf`, `metaBaseOffOf`, `sub3RelNodeOff`,
+  `canonicalLayoutOffsets`: per-level hash-seed, waiting-list, inner-metadata, and relative
+  level-3 DFS subtree node offsets.
 * `TreeDepthLayout`, `encTreeDepthLayout`, `TreeWorkLayout`, `encTreeWorkLayout`, `TreeLayout`,
   `encTreeLayout`, `canonicalTreeLayout`, `relocateTreeLayout`: unified `92`-word runtime layout
   record, faithful encodings, and `base`-relocation map.
@@ -169,6 +170,12 @@ theorem seedBaseOffOf_add_nodeHashSeedBits_le (P : TreeSchedule) {ℓ u : ℕ}
 /-- Starting bit offset of level `ℓ`'s inner-node metadata slice. -/
 @[expose] def metaBaseOffOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
   metaRegionOffOf P + ∑ j ∈ Finset.range ℓ, levelInnerMetaSliceBits P j
+
+/-- Bit offset of node `(j, v_rel)` in level-3 DFS subtree slice `u₃`, relative to
+`sub3BaseOffOf P`. -/
+@[expose] def sub3RelNodeOff (P : TreeSchedule) (u₃ j v_rel : ℕ) : ℕ :=
+  u₃ * sub3TotalBits P (leafSubBitsOf P) +
+    sub3RelOff P (leafSubBitsOf P) j + v_rel * sub3NodeBits P (leafSubBitsOf P) j
 
 /-- Bundle of per-level layout offset functions matching `Layout.Schedule` and `Layout.Space`. -/
 @[expose] def canonicalLayoutOffsets (P : TreeSchedule) : LayoutOffsets where

@@ -89,6 +89,7 @@ public section
 namespace Cslib.Code.MacWilliamsGleason
 
 open Finset
+open Cslib.BitString (orthogonal mem_orthogonal finrank_orthogonal_add_finrank)
 
 /-- Gleason degree-`2` Type I generator `ψ_2(X, Y) = X^2 + Y^2`. -/
 @[expose] noncomputable def gleasonPsi2 : MvPolynomial (Fin 2) ℤ :=
@@ -420,8 +421,8 @@ private theorem isSelfDual_of_span_and_sys [Field F] (hn : 2 * k = n)
     (S : Set (Fin n → F)) (hS : ∀ u ∈ S, ∀ v ∈ S, dotProduct u v = 0)
     (hsys : ∀ v : Fin k → F, ∃ x ∈ Submodule.span F S, ∀ i : Fin k, x ⟨i.val, by omega⟩ = v i) :
     IsSelfDualCode (Submodule.span F S) := by
-  have hle : Submodule.span F S ≤ orthoDualCode (Submodule.span F S) := fun _ hy _ hc =>
-    ForMathlib.dotProduct_eq_zero_of_mem_span hS hc hy
+  have hle : Submodule.span F S ≤ orthogonal (Submodule.span F S) := fun _ hy =>
+    mem_orthogonal.mpr fun _ hc => ForMathlib.dotProduct_eq_zero_of_mem_span hS hc hy
   let proj : Submodule.span F S →ₗ[F] (Fin k → F) :=
     { toFun := fun x i => x.val ⟨i.val, by omega⟩
       map_add' := fun _ _ => rfl
@@ -433,7 +434,8 @@ private theorem isSelfDual_of_span_and_sys [Field F] (hn : 2 * k = n)
       ⟨⟨x, hx⟩, funext hxv⟩, finrank_top, Module.finrank_fin_fun] at hle'
     exact hle'
   have hmono := Submodule.finrank_mono hle
-  have hsum := (finrank_add_finrank_orthoDualCode_and_bidual (Submodule.span F S)).1
+  have hsum := finrank_orthogonal_add_finrank (Submodule.span F S)
+  rw [Fintype.card_fin] at hsum
   exact (Submodule.eq_of_le_of_finrank_eq hle (by omega)).symm
 
 end WitnessHelpers

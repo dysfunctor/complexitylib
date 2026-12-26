@@ -1459,7 +1459,7 @@ private example (cap : ℕ → ℕ) (κ : ℕ) (sk2 : AuthGMWSyncKey 2) (sk1 : A
     let C : Finset (Fin 2) := {1}
     let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
     let s := initState 2 κ (cap κ) C
-    let sF : AuthGMWState 2 := { cap := cap κ }
+    let sF : AuthGMWState 2 := { cap := cap κ, canAbort := true }
     StepOK cap κ C hH (.inr (.inr (.outer (.syncCommitMask sk2)))) s sF ∧
     StepOK cap κ C hH (.inr (.inr (.outer (.syncChallenge sk2 b1)))) s sF ∧
     StepOK cap κ C hH (.inr (.inr (.outer (.syncRespond sk2 b2)))) s sF ∧

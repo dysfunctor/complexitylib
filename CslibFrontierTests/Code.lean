@@ -6,7 +6,6 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Foundations.Data.Code.BCHCode
 import CslibFrontier.Foundations.Data.Code.BinaryBCH
-import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
 import CslibFrontier.Foundations.Data.Code.BinaryCyclicSyndrome
 import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.RoosBCHBounds
 import CslibFrontier.Foundations.Data.Code.CRC
@@ -14,7 +13,6 @@ import CslibFrontier.Foundations.Data.Code.CyclicDecodingDistance
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
-import CslibFrontier.Foundations.Data.Code.GeneralizedMinimumDistance
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.HammingCode
@@ -24,14 +22,12 @@ import CslibFrontier.Foundations.Data.Code.ReedMuller
 import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Transmission
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
-import CslibFrontier.Foundations.Data.Code.SystematicCyclic
-import CslibFrontier.Foundations.Data.Code.SystematicReedSolomon
+import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.BinaryGolay
+import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.TernaryGolay
 import CslibFrontier.Foundations.Data.Code.Trellis.ForwardBackward
 import CslibFrontier.Foundations.Data.Code.Trellis.Scoring
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
 import CslibFrontier.Foundations.Data.Code.Wozencraft
-import Mathlib.Data.ZMod.Basic
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
 
 /-!
@@ -965,5 +961,24 @@ example : ∑ s, lastTag.forward (Pi.single false 1) layers s = 14 ∧
     lastTag.backward 1 layers false = 14 := by decide +kernel
 
 end ForwardBackward
+
+section SteinerSystem
+
+open Cslib.Code.TietavainenGolay
+
+-- Positive nontrivial Steiner-system witnesses from the extended binary and ternary Golay codes,
+-- together with negative witnesses rejecting degenerate or out-of-range parameters.
+example :
+    (∃ ℬ : Finset (Finset (Fin 24)), ℬ.card = 759 ∧ IsSteinerSystem 5 8 24 ℬ) ∧
+    (∃ ℬ : Finset (Finset (Fin 12)), ℬ.card = 132 ∧ IsSteinerSystem 5 6 12 ℬ) ∧
+    (¬ ∃ ℬ, IsSteinerSystem 5 100 3 ℬ) ∧
+    (¬ ∃ ℬ, IsSteinerSystem 0 2 5 ℬ) ∧
+    (¬ ∃ ℬ, IsSteinerSystem 5 5 12 ℬ) := by
+  refine ⟨exists_steinerSystem_5_8_24, exists_steinerSystem_5_6_12, ?_, ?_, ?_⟩
+  · rintro ⟨_, _, _, hkv, _⟩; omega
+  · rintro ⟨_, ht, _⟩; omega
+  · rintro ⟨_, _, htk, _⟩; omega
+
+end SteinerSystem
 
 end CslibFrontierTests.Code

@@ -29,7 +29,13 @@ register_result "state-complexity-kleene-star" where
     DFA.leftQuotient_kstar_eq,
     DFA.mem_starStates_append_singleton
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent primary-source check by codex-edemaine at commit 2242ad2169 \
+    against Yu1997 (first edition, Vol. 1, Ch. 2; scan SHA-256 10c9ada5…a83bab): \
+    https://github.com/cslib-community/cslib-frontier/pull/22621#issuecomment-8078660093; earlier \
+    separate-context check by claude-source-22621 at the same commit, printed pp. 96 and 100–101: \
+    https://github.com/cslib-community/cslib-frontier/pull/22621#issuecomment-8078395346; agent \
+    review, not human review."
   scope := "Finer upper bound (Theorem 5.4): for a Mathlib DFA with n states, k of them \
     accepting and different from the start state (k = (accept \\ {start}).ncard), the star of \
     its language has at most 2^(n-1) + 2^(n-k-1) left quotients; Yu's hypotheses k ≥ 1 and \

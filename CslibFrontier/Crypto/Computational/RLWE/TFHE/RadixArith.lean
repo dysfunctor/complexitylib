@@ -400,6 +400,23 @@ theorem encryptsLimb_fullDomainPBS {n d q ℓ_br ℓ_ks ℓ_pf : ℕ} [NeZero d]
   rw [h0] at hph_out
   exact ⟨hgv, e_out, by simpa only [Int.cast_add, Int.cast_natCast] using hph_out, hbd_out⟩
 
+/-- Derives the `ZMod.modulusSwitch (2 * B)` decoding budget for noise `B_out ≤ B_eff` from the
+`B`-bucket flat-margin inequality (for all `d q B B_eff B_out W : ℕ`, with no divisibility
+assumption on `B ∣ d`). -/
+theorem budget_of_flat_margin {d q B B_eff B_out W : ℕ}
+    (hB_out : B_out ≤ B_eff)
+    (hflat : 2 * (2 * d * B_eff + (2 * B - 1) * (d / B) * (q % (2 * B))) +
+      q * (1 + W) < q * (d / B)) :
+    2 * (2 * B) * B_out + 2 * (2 * B - 1) * (q % (2 * B)) < q := by
+  have hmul_le : B * (d / B) ≤ d := Nat.mul_div_le d B
+  have hstep : (2 * (2 * B) * B_out + 2 * (2 * B - 1) * (q % (2 * B))) * (d / B) ≤
+      2 * (2 * d * B_eff + (2 * B - 1) * (d / B) * (q % (2 * B))) := by
+    calc (2 * (2 * B) * B_out + 2 * (2 * B - 1) * (q % (2 * B))) * (d / B)
+        ≤ (2 * (2 * B) * B_eff + 2 * (2 * B - 1) * (q % (2 * B))) * (d / B) := by gcongr
+      _ = 2 * (2 * (B * (d / B)) * B_eff + (2 * B - 1) * (d / B) * (q % (2 * B))) := by ring
+      _ ≤ 2 * (2 * d * B_eff + (2 * B - 1) * (d / B) * (q % (2 * B))) := by gcongr
+  exact Nat.lt_of_mul_lt_mul_right (lt_of_le_of_lt (le_trans hstep (Nat.le_add_right _ _)) hflat)
+
 /-! ### 3. Arbitrary-Width `k`-Limb Addition, Subtraction, and Comparison -/
 
 /-- Homomorphic `k`-limb radix-`B` unsigned integer addition with carry propagation: at each limb,

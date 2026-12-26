@@ -240,7 +240,7 @@ theorem ckks_shamir_decrypt_approx_error_of_lagrange_le {d q k n B_e B_sm : ℕ}
       ∑ i ∈ S, ThresholdRSA.lagrangeInt n S i • e_sm i).coeffs l : ℝ)| < (q : ℝ) / 2)
     (j : Fin (d / 2)) :
     let N : ℕ := Nat.factorial n ^ 2
-    let L_sum : ℕ := ∑ i ∈ S, (ThresholdRSA.lagrangeInt n S i).natAbs
+    let L_sum : ℕ := lagrangeAbsSum n S
     ‖ckksShamirDecrypt hd Δ S ct
         (fun i => shamirPartial n 1 ct (shamirShare hkn hnq r s i) (e_sm i)) j - target j‖ ≤
       ((N : ℝ) * ε_m + (d : ℝ) * ((N : ℝ) * (B_e : ℝ) + (L_sum : ℝ) * (B_sm : ℝ))) /
@@ -268,19 +268,14 @@ theorem ckks_shamir_decrypt_approx_error_of_lagrange_le {d q k n B_e B_sm : ℕ}
     simp only [zsmul_eq_mul, Int.cast_natCast, Complex.ofReal_mul, Complex.ofReal_natCast]
     ring
   have herr_bd : ∀ l : Fin d, |((err_poly.coeffs l : ℝ))| ≤
-      (N : ℝ) * (B_e : ℝ) + ((∑ i ∈ S, (ThresholdRSA.lagrangeInt n S i).natAbs : ℕ) : ℝ) *
-        (B_sm : ℝ) := by
+      (N : ℝ) * (B_e : ℝ) + (lagrangeAbsSum n S : ℝ) * (B_sm : ℝ) := by
     intro l
     rw [Negacyclic.coeffs_sub, Negacyclic.coeffs_smul, Negacyclic.coeffs_sum, Pi.sub_apply,
       Pi.smul_apply, Finset.sum_apply, smul_eq_mul, Int.cast_sub, Int.cast_mul, Int.cast_natCast]
     have hsum : |((∑ i ∈ S, (ThresholdRSA.lagrangeInt n S i • e_sm i).coeffs l : ℤ) : ℝ)| ≤
-        ((∑ i ∈ S, (ThresholdRSA.lagrangeInt n S i).natAbs : ℕ) : ℝ) * (B_sm : ℝ) := by
-      have h1 : |∑ i ∈ S, (ThresholdRSA.lagrangeInt n S i • e_sm i).coeffs l| ≤
-          ((∑ i ∈ S, (ThresholdRSA.lagrangeInt n S i).natAbs : ℕ) : ℤ) * (B_sm : ℤ) := by
-        rw [Nat.cast_sum, Finset.sum_mul]
-        refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i hi => ?_)
-        rw [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul, Int.abs_eq_natAbs]
-        exact mul_le_mul_of_nonneg_left (hsm i hi l) (Nat.cast_nonneg _)
+        (lagrangeAbsSum n S : ℝ) * (B_sm : ℝ) := by
+      have h1 := abs_sum_lagrangeInt_smul_coeffs_le S e_sm hsm l
+      rw [Negacyclic.coeffs_sum, Finset.sum_apply] at h1
       simpa only [← Int.cast_abs, Int.cast_mul, Int.cast_natCast] using
         (Int.cast_le (R := ℝ).mpr h1)
     exact (abs_sub _ _).trans (add_le_add (by
@@ -316,19 +311,14 @@ theorem ckks_shamir_decrypt_approx_error_le {d q k n B_e B_sm : ℕ} [Fact q.Pri
     e_sm target hphase hm he hsm hnowrap j
   let N : ℕ := Nat.factorial n ^ 2
   have hN_pos : (0 : ℝ) < (N : ℝ) := by positivity
-  have hL_le : (∑ i ∈ S, (ThresholdRSA.lagrangeInt n S i).natAbs : ℕ) ≤ S.card * N := by
-    calc ∑ i ∈ S, (ThresholdRSA.lagrangeInt n S i).natAbs
-        ≤ ∑ _i ∈ S, N := Finset.sum_le_sum fun i _ =>
-          Int.ofNat_le.mp ((Int.abs_eq_natAbs _).symm.trans_le (abs_lagrangeInt_le n S i))
-      _ = S.card * N := by simp
+  have hL_le : lagrangeAbsSum n S ≤ S.card * N := lagrangeAbsSum_le n S
   have hnum : ((N : ℝ) * ε_m + (d : ℝ) * ((N : ℝ) * (B_e : ℝ) +
-        ((∑ i ∈ S, (ThresholdRSA.lagrangeInt n S i).natAbs : ℕ) : ℝ) * (B_sm : ℝ))) /
+        (lagrangeAbsSum n S : ℝ) * (B_sm : ℝ))) /
       ((N : ℝ) * Δ) ≤ (ε_m + (d : ℝ) * ((B_e : ℝ) + (S.card : ℝ) * (B_sm : ℝ))) / Δ := by
-    have hL_R : ((∑ i ∈ S, (ThresholdRSA.lagrangeInt n S i).natAbs : ℕ) : ℝ) ≤
-        (S.card : ℝ) * (N : ℝ) := by
+    have hL_R : (lagrangeAbsSum n S : ℝ) ≤ (S.card : ℝ) * (N : ℝ) := by
       exact_mod_cast hL_le
-    have hprod : (d : ℝ) * ((∑ i ∈ S, (ThresholdRSA.lagrangeInt n S i).natAbs : ℕ) : ℝ) *
-        (B_sm : ℝ) * Δ ≤ (d : ℝ) * ((S.card : ℝ) * (N : ℝ)) * (B_sm : ℝ) * Δ := by
+    have hprod : (d : ℝ) * (lagrangeAbsSum n S : ℝ) * (B_sm : ℝ) * Δ ≤
+        (d : ℝ) * ((S.card : ℝ) * (N : ℝ)) * (B_sm : ℝ) * Δ := by
       gcongr
     rw [div_le_div_iff₀ (mul_pos hN_pos hΔ) hΔ]
     linarith [hprod]

@@ -58,12 +58,12 @@ universe u v
 variable {α : Type u} {σ : Type v}
 
 /-- Mark every letter of a word with whether it is the last letter. -/
-private def markLast : List α → List (α × Bool)
+def markLast : List α → List (α × Bool)
   | [] => []
   | a :: t => (a, t.isEmpty) :: markLast t
 
 /-- A factorization written as one word, with the last letter of each factor marked `true`. -/
-private def encodeCuts (L : List (List α)) : List (α × Bool) :=
+def encodeCuts (L : List (List α)) : List (α × Bool) :=
   (L.map markLast).flatten
 
 @[simp] private theorem encodeCuts_nil : encodeCuts ([] : List (List α)) = [] := rfl
@@ -71,12 +71,14 @@ private def encodeCuts (L : List (List α)) : List (α × Bool) :=
 @[simp] private theorem encodeCuts_cons (u : List α) (L : List (List α)) :
     encodeCuts (u :: L) = markLast u ++ encodeCuts L := rfl
 
-private theorem map_fst_markLast (u : List α) : (markLast u).map Prod.fst = u := by
+/-- Erasing the marks of `markLast u` gives back `u`. -/
+theorem map_fst_markLast (u : List α) : (markLast u).map Prod.fst = u := by
   induction u with
   | nil => rfl
   | cons a t ih => simp [markLast, ih]
 
-private theorem map_fst_encodeCuts (L : List (List α)) :
+/-- Erasing the marks of `encodeCuts L` gives the concatenation of `L`. -/
+theorem map_fst_encodeCuts (L : List (List α)) :
     (encodeCuts L).map Prod.fst = L.flatten := by
   induction L with
   | nil => rfl
@@ -148,13 +150,17 @@ where
       start := ⟨false⟩
       accept := {⟨true⟩} }
 
-private theorem cutDFA_evalFrom_none (z : List (α × Bool)) :
+/-- The dead state of `pairDFA.cutDFA M` is absorbing. -/
+theorem cutDFA_evalFrom_none (z : List (α × Bool)) :
     (pairDFA.cutDFA M).evalFrom none z = none := by
   induction z with
   | nil => rfl
   | cons x z ih => simpa [DFA.evalFrom_cons, pairDFA.cutDFA] using ih
 
-private theorem cutDFA_evalFrom_markLast (o : Option σ) {u : List α} (hu : u ≠ []) :
+/-- Reading one marked factor `u` from inside a factor in state `o` (or between factors, for
+`o = none`) reaches the cut state iff `M` accepts after reading `u`, and the dead state
+otherwise. -/
+theorem cutDFA_evalFrom_markLast (o : Option σ) {u : List α} (hu : u ≠ []) :
     (pairDFA.cutDFA M).evalFrom (some o) (markLast u) =
       if M.evalFrom (o.getD M.start) u ∈ M.accept then some none else none := by
   induction u generalizing o with
@@ -166,7 +172,9 @@ private theorem cutDFA_evalFrom_markLast (o : Option σ) {u : List α} (hu : u �
       simp only [markLast, List.isEmpty_cons, DFA.evalFrom_cons]
       exact ih (some _) (List.cons_ne_nil _ _)
 
-private theorem cutDFA_evalFrom_encodeCuts {L : List (List α)}
+/-- Reading the cut-marked encoding of a factorization into nonempty words of `M.accepts` leads
+from the cut state back to the cut state. -/
+theorem cutDFA_evalFrom_encodeCuts {L : List (List α)}
     (hL : ∀ u ∈ L, u ∈ M.accepts ∧ u ≠ []) :
     (pairDFA.cutDFA M).evalFrom (some none) (encodeCuts L) = some none := by
   induction L with
@@ -181,7 +189,7 @@ private theorem cutDFA_evalFrom_encodeCuts {L : List (List α)}
 
 /-- A run of `pairDFA.cutDFA M` that ends between factors finishes the current factor and then reads
 whole factors. -/
-private theorem exists_of_cutDFA_evalFrom {o : Option σ} {z : List (α × Bool)}
+theorem exists_of_cutDFA_evalFrom {o : Option σ} {z : List (α × Bool)}
     (h : (pairDFA.cutDFA M).evalFrom (some o) z = some none) :
     (z = [] ∧ o = none) ∨ ∃ u L, u ≠ [] ∧ M.evalFrom (o.getD M.start) u ∈ M.accept ∧
       (∀ v ∈ L, v ∈ M.accepts ∧ v ≠ []) ∧ z = markLast u ++ encodeCuts L := by
@@ -216,7 +224,7 @@ private theorem exists_of_cutDFA_evalFrom {o : Option σ} {z : List (α × Bool)
 
 /-- `pairDFA.cutDFA M` accepts exactly the cut-marked factorizations into nonempty words of
 `M.accepts`. -/
-private theorem mem_accepts_cutDFA {z : List (α × Bool)} :
+theorem mem_accepts_cutDFA {z : List (α × Bool)} :
     z ∈ (pairDFA.cutDFA M).accepts ↔ ∃ L, (∀ u ∈ L, u ∈ M.accepts ∧ u ≠ []) ∧ encodeCuts L = z := by
   constructor
   · intro h
@@ -261,7 +269,7 @@ instance instDecidableMemAcceptPairDFA [DecidableEq σ] : DecidablePred (· ∈ 
     (Decidable ((s₁ = some none ∧ s₂ = some none) ∧ differs = (⟨true⟩ : ULift.{v} Bool)))
 
 /-- Two tracks over the same letters combine into one word over `α × Bool × Bool`. -/
-private theorem map_zipWith_tracks {e₁ e₂ : List (α × Bool)}
+theorem map_zipWith_tracks {e₁ e₂ : List (α × Bool)}
     (h : e₁.map Prod.fst = e₂.map Prod.fst) :
     let zipped := List.zipWith (fun x y => (x.1, x.2, y.2)) e₁ e₂
     zipped.map (fun (a, left, _) => (a, left)) = e₁ ∧

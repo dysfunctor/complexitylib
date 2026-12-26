@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SetupCheck
+public import CslibFrontier.Crypto.Protocols.UC.GF2AffineCodec
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
@@ -32,8 +33,6 @@ width `c` (matching `Cslib.BitString.ofList c`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.HCom.encGF2AffineEqs`: encoding of word-level `𝔽₂` linear equation
-  lists `(row, rhs)` (`encList (encProd encBits encBool)`).
 * `Cslib.Crypto.Protocols.UC.HCom.gf2Consistent`: word-level consistency decider for `linSol`
   wrapping `Cslib.Complexity.XORSAT.Dense.decide` (`ComputableInPolyTime` for unary `c`).
 * `Cslib.Crypto.Protocols.UC.HCom.gf2ConsistentBitString`: `BitString c` consistency wrapper
@@ -54,6 +53,8 @@ width `c` (matching `Cslib.BitString.ofList c`).
   `Cslib.Crypto.Protocols.UC.HCom.eval_sampleFinset_linSol_eq_map_sampleGF2Affine`: the word-level
   decider and sampler agree with `gf2ConsistentBitString` and with `ProbComp.sampleFinset` on
   `linSol`.
+* `Cslib.Crypto.Protocols.UC.HCom.length_mem_sampleGF2Affine`: every output word of
+  `sampleGF2Affine c eqs` has length at most `c`.
 * `Cslib.Crypto.Protocols.UC.HCom.sampleGF2Affine_isQueryBounded`: one-query bound of the sampler.
 * `Cslib.Crypto.Protocols.UC.HCom.computableInPolyTime_gf2Consistent`,
   `Cslib.Crypto.Protocols.UC.HCom.isPPTOn_sampleGF2Affine`: uniform polynomial-time and strict
@@ -65,12 +66,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC.HCom
 
 open Cslib.BitString Cslib.Probability Turing.MultiTapeTM
-
-/-- Encoding of word-level `𝔽₂` linear equation lists as a framed list (`encList`) of pairs,
-each pairing a framed raw-bit coefficient row (`encBits`) with an unframed Boolean right-hand
-side (`encBool`). -/
-abbrev encGF2AffineEqs : List (List Bool × Bool) ↪ List Bool :=
-  encList (encProd encBits encBool)
 
 private def toDenseInput (c : ℕ) (eqs : List (List Bool × Bool)) :
     Cslib.Complexity.XORSAT.Dense.Input :=
@@ -317,6 +312,19 @@ theorem eval_sampleFinset_linSol_eq_map_sampleGF2Affine {c : ℕ} {eqs : List (L
   · rw [gf2ConsistentBitString_eq_true_iff, Finset.not_nonempty_iff_eq_empty] at hne
     rw [eval_sampleGF2Affine_eq_pure_none hne, PMF.pure_map, ProbComp.eval_pure]
     rfl
+
+/-- Every output word in the support of `sampleGF2Affine c eqs` has length at most `c`. -/
+theorem length_mem_sampleGF2Affine {c : ℕ} {eqs : List (List Bool × Bool)}
+    {o : Option (List Bool)} (ho : o ∈ (ProbComp.eval (sampleGF2Affine c eqs)).support) :
+    (o.getD []).length ≤ c := by
+  by_cases hne : (linSol c (eqs.map fun p => (ofList c p.1, p.2))).Nonempty
+  · rw [eval_sampleGF2Affine_of_nonempty hne, PMF.mem_support_map_iff] at ho
+    rcases ho with ⟨_, -, rfl⟩
+    simp
+  · rw [eval_sampleGF2Affine_eq_pure_none (Finset.not_nonempty_iff_eq_empty.mp hne),
+      PMF.mem_support_pure_iff] at ho
+    subst ho
+    simp
 
 end Correctness
 

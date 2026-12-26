@@ -287,11 +287,12 @@ theorem evalRelocOps_snoc {α : Type*} {n' numOps op src dst : ℕ}
   dsimp only [code']
   rw [Function.update_self, decode_encodeRelocOp hop hsrc]
 
-/-- `MinimapTransRep` depends only on bits inside `[mmLookupEndOff e, mmTablesEndOff e l)`. -/
+/-- `MinimapTransRep` depends only on `readBitsAt` reads of width `≤ e.w` inside
+`[mmLookupEndOff e, mmTablesEndOff e l)`. -/
 theorem MinimapTransRep.congr {e : MinimapEnv} {l : MinimapReplaceLayout}
     {scheme : DynamicMatching.Scheme e.uLeaf e.nLeaf} {mem mem' : ℕ → ℕ}
     (h : MinimapTransRep e l scheme mem)
-    (heq : ∀ off width, mmLookupEndOff e ≤ off → off + width ≤ mmTablesEndOff e l →
+    (heq : ∀ off width, width ≤ e.w → mmLookupEndOff e ≤ off → off + width ≤ mmTablesEndOff e l →
       readBitsAt e.streamBase off width e.w mem' = readBitsAt e.streamBase off width e.w mem) :
     MinimapTransRep e l scheme mem' := by
   have htab : mmLookupEndOff e + e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf * l.subBits =
@@ -301,12 +302,12 @@ theorem MinimapTransRep.congr {e : MinimapEnv} {l : MinimapReplaceLayout}
       mmRelocOff e l +
           e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf * (2 * e.nLeaf) * (2 + 2 * l.slotBits) =
         mmTablesEndOff e l := ⟨rfl, rfl, rfl⟩
-  have hrd (off₀ width : ℕ) {idx count : ℕ} (h1 : mmLookupEndOff e ≤ off₀) (h2 : idx < count)
-      (h3 : off₀ + count * width ≤ mmTablesEndOff e l) :
+  have hrd (off₀ width : ℕ) {idx count : ℕ} (hw : width ≤ e.w) (h1 : mmLookupEndOff e ≤ off₀)
+      (h2 : idx < count) (h3 : off₀ + count * width ≤ mmTablesEndOff e l) :
       readBitsAt e.streamBase (off₀ + idx * width) width e.w mem' =
         readBitsAt e.streamBase (off₀ + idx * width) width e.w mem := by
     have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := width) h2
-    exact heq _ _ (by omega) (by omega)
+    exact heq _ _ hw (by omega) (by omega)
   refine { h with trans_eq := fun subIdx rOld xNew hxNew => ?_ }
   have hrow : (subIdx.val * e.nLeaf + rOld.val) * e.uLeaf + xNew.val <
       e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf :=
@@ -315,10 +316,12 @@ theorem MinimapTransRep.congr {e : MinimapEnv} {l : MinimapReplaceLayout}
   have ho1 := h.transSubOff_eq
   have ho2 := h.transMetaOff_eq
   have ho3 := h.relocOff_eq
-  have hts := hrd l.transSubOff l.subBits (by omega) hrow (by omega)
-  have htm := hrd l.transMetaOff (3 * l.slotBits) (by omega) hrow (by omega)
+  have hsl2 : 2 ≤ l.slotBits := h.toValid.two_le_slotBits (Nat.zero_lt_of_lt rOld.isLt)
+  have hsl3 : 3 * l.slotBits ≤ e.w := h.three_slotBits_le_w
+  have hts := hrd l.transSubOff l.subBits h.subBits_le_w (by omega) hrow (by omega)
+  have htm := hrd l.transMetaOff (3 * l.slotBits) hsl3 (by omega) hrow (by omega)
   have hcode (t : ℕ) (ht : t < 2 * e.nLeaf) :=
-    hrd l.relocOff (2 + 2 * l.slotBits) (by omega)
+    hrd l.relocOff (2 + 2 * l.slotBits) (by omega) (by omega)
       (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hrow ht) (by omega)
   obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h.trans_eq subIdx rOld xNew hxNew
   dsimp only at h1 h2 h3 h4 h5 h6 h7 ⊢

@@ -30,12 +30,11 @@ memory operations (`O(memoryCost + 1)` native Word-RAM instructions, `¬ReadsWid
    over `2 * e.len` flat iterations (at most `16` memory operations per step), setting
    `next[i] = j + 1` and `prev[j] = i + 1` whenever `newSorted` entry `(k, i)` matches
    `oldSorted` entry `(k, j)` (leaving unmatched entries at `0`), certified with
-   `realizes_buildNextPrevMerge` (`Realizes .exact`, `work = 0`) and `buildNextPrevMerge_spec`
-   (`Memory.FramedTriple`).
+   `realizesBounded_buildNextPrevMerge` (`RealizesBounded .exact`, `work = 0`) and
+   `buildNextPrevMerge_spec` (`Memory.FramedTriple`).
 
-Note: unlike `Cslib.DataStructure.Dictionary.WordRAM.ValPerm.Merge`, which stores six separate
-word-aligned `BitPackedArray`s with `next`/`prev` roles swapped, this module operates on sub-word
-bit slices packed inside a single shared bitstream `e.streamBase`.
+All four arrays (`oldSorted`, `newSorted`, `next`, and `prev`) live as sub-word bit slices packed
+inside a single shared bitstream `e.streamBase`.
 
 ## Main definitions
 
@@ -50,8 +49,8 @@ bit slices packed inside a single shared bitstream `e.streamBase`.
 
 ## Main results
 
-* `realizes_buildNextPrevMerge`: parameter-free `Realizes .exact` (`work = 0`) certificate for
-  `buildNextPrevMergeProg`.
+* `realizesBounded_buildNextPrevMerge`: parameter-free frontier-bounded `RealizesBounded .exact`
+  (`work = 0`) certificate for `buildNextPrevMergeProg`.
 * `buildNextPrevMerge_spec`: `Memory.FramedTriple` functional specification
   (`cost ≤ 40 * e.len`) confined to
   `[e.streamBase, e.streamBase + packedWords totalBits 1 w)`, preserving all bitstream slices
@@ -309,11 +308,11 @@ private theorem elem_disjoint_of_arr_disj {arrA arrB lenA lenB width i j : ℕ}
     arrB + j * width + width ≤ arrA + i * width := by
   rcases hdisj with h | h <;> [left; right] <;> stride_omega
 
-private theorem realizes_mergeNextPrevStep :
-    Realizes .exact mergeNextPrevStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_mergeNextPrevStep :
+    RealizesBounded .exact mergeNextPrevStepProg WordEncoding.encode WordEncoding.encode
       MergeNextPrevStepPre (fun _ _ => 0) := by
   unfold mergeNextPrevStepProg
-  realize [realizes_readBitsAtGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_writeBitsAtGen]
   all_goals
     rcases d with ⟨e, st⟩
     dsimp only at *
@@ -368,14 +367,14 @@ private theorem realizes_mergeNextPrevStep :
 private def mergeNextPrevLoopProg : (NextPrevMergeEnv × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
   | ((e, st), fuel) => iterate mergeNextPrevStepProg e fuel st
 
-private theorem realizes_mergeNextPrevLoop :
-    Realizes .exact mergeNextPrevLoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_mergeNextPrevLoop :
+    RealizesBounded .exact mergeNextPrevLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((e, st), fuel) s =>
         iterationSafe mergeNextPrevStepProg MergeNextPrevStepPre w e fuel st s)
       (fun _ _ => 0) := by
   unfold mergeNextPrevLoopProg
-  exact Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_mergeNextPrevStep
-    fun ⟨e, st⟩ s => by
+  exact RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode
+    realizesBounded_mergeNextPrevStep fun ⟨e, st⟩ s => by
       dsimp only [mergeNextPrevStepProg]
       split_ifs <;> prog_cost [memoryCost_readBitsAtGenProg]
 
@@ -753,13 +752,13 @@ private theorem mergeNextPrevLoop_ft {w totalBits : ℕ} {e : NextPrevMergeEnv}
           have := hinv'.new_sorted_lt b (lt_of_lt_of_eq b.isLt hst2.symm) a (by omega)
           omega)
 
-/-- Parameter-free (`¬ReadsWidth`, `work = 0`) `Realizes .exact` certificate for
-`buildNextPrevMergeProg`. -/
-theorem realizes_buildNextPrevMerge :
-    Realizes .exact buildNextPrevMergeProg WordEncoding.encode WordEncoding.encode
+/-- Parameter-free (`¬ReadsWidth`, `work = 0`) frontier-bounded `RealizesBounded .exact`
+certificate for `buildNextPrevMergeProg`. -/
+theorem realizesBounded_buildNextPrevMerge :
+    RealizesBounded .exact buildNextPrevMergeProg WordEncoding.encode WordEncoding.encode
       NextPrevMergePre (fun _ _ => 0) := by
   unfold buildNextPrevMergeProg
-  realize [realizes_zeroBucketLoop, realizes_mergeNextPrevLoop]
+  realize [realizesBounded_zeroBucketLoop, realizesBounded_mergeNextPrevLoop]
   all_goals
     obtain ⟨totalBits, hl, hz1, hz2, hm⟩ := h
     have hhw := pos_of_packedWords_le hmem hl.streamEnd_le_frontier

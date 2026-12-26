@@ -16,45 +16,19 @@ import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
-# Sample-complexity steps for classes learned by the low-degree algorithm
+# Classes learned by the low-degree algorithm
 
-This module proves the sample-complexity (statistical uniform-learning) steps on the noncomputable
-`UniformLearning.lowDegreeLearner` toward [O'Donnell, Section 3.4, Corollaries 3.32–3.35]
-[ODonnell2014]; none of the corollaries' machine running-time bounds (`n ^ O(K / ε)`,
-`n ^ O(√n / ε)`, `poly(n ^ (1 / η), 1 / ε)`, `n ^ O(log (s / ε))`) is certified here, and
-computational/machine running-time certification stays open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
+The following statistical bounds for [O'Donnell, Corollaries 3.32–3.35][ODonnell2014]
+hold for arbitrary failure probability `δ > 0`. The circuit versions in
+`UniformLearning.LowDegreeTime` apply these bounds to the output of a single
+polynomial-time machine, including enumeration of the masks.
 
-Combining `UniformLearning.lowDegreeLearner_learns` with spectral-concentration bounds from total
-influence or noise sensitivity [O'Donnell, Propositions 3.2 and 3.3][ODonnell2014] and from small
-decision trees [O'Donnell, Proposition 3.17][ODonnell2014] yields four sample-complexity steps:
+## Main results
 
-* Boolean functions of total influence at most `K`, with `ε (t + 1) ≥ 2 K`
-  (`UniformLearning.lowDegreeLearner_learns_totalInfluence_le`), in
-  `(n + 1) ^ O(K / ε) · poly(1 / ε, log (1 / δ))` examples: the sample step toward
-  [O'Donnell, Corollary 3.32][ODonnell2014] (running time open on
-  [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131));
-* monotone Boolean functions, whose total influence is at most `√n`, with `ε (t + 1) ≥ 2 √n`
-  (`UniformLearning.lowDegreeLearner_learns_monotone`), in
-  `(n + 1) ^ O(√n / ε) · poly(1 / ε, log (1 / δ))` examples: the sample step toward
-  [O'Donnell, Corollary 3.33][ODonnell2014] (running time open on
-  [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131));
-* Boolean functions of noise sensitivity at most `ε / 6` at a rate `η ≤ 1 / 2`, with
-  `η (t + 1) ≥ 1` (`UniformLearning.lowDegreeLearner_learns_noiseSensitivity_le`), in
-  `(n + 1) ^ O(1 / η) · poly(1 / ε, log (1 / δ))` examples: the sample step toward
-  [O'Donnell, Corollary 3.34][ODonnell2014] (running time open on
-  [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131));
-* functions computed by decision trees with at most `s` leaves
-  (`UniformLearning.decisionTreeClass`), with `2 s ≤ ε 2 ^ (t + 1)`
-  (`UniformLearning.lowDegreeLearner_learns_decisionTreeClass`), so with `t = ⌈log₂ (s / ε)⌉` in
-  `(n + 1) ^ O(log (s / ε)) · poly(1 / ε, log (1 / δ))` examples: the sample step toward
-  [O'Donnell, Corollary 3.35][ODonnell2014] (running time open on
-  [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)).
-
-In each case the certified sample bound is `(4 N / ε) log (2 N / δ)` for `N ≤ (n + 1) ^ t` the
-number of sets of at most `t` coordinates; `lowDegreeLearner` is noncomputable over `ℝ`, and
-machine-level running-time certification remains open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
+* `lowDegreeLearner_learns_totalInfluence_le` uses the influence bound of Proposition 3.2.
+* `lowDegreeLearner_learns_monotone` uses total influence at most the square root of the dimension.
+* `lowDegreeLearner_learns_noiseSensitivity_le` uses the noise bound of Proposition 3.3.
+* `lowDegreeLearner_learns_decisionTreeClass` uses the truncation bound of Proposition 3.17.
 
 ## Usage
 
@@ -67,21 +41,6 @@ from the bound in `UniformLearning.lowDegreeLearner_learns_decisionTreeClass`, f
 [`CslibFrontierTests/UniformLearningDecisionTree.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/UniformLearningDecisionTree.lean)
 puts the conjunction of two of three bits in the class of trees with three leaves and applies the
 sample step at degree `3` with error and confidence `1 / 2`.
-
-## Main results
-
-* `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_totalInfluence_le`: sample step
-  toward Corollary 3.32 (running time open on
-  [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)).
-* `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_monotone`: sample step toward
-  Corollary 3.33 (running time open on
-  [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)).
-* `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_noiseSensitivity_le`: sample step
-  toward Corollary 3.34 (running time open on
-  [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)).
-* `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_decisionTreeClass`: sample step
-  toward Corollary 3.35 (running time open on
-  [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)).
 
 ## References
 
@@ -96,10 +55,8 @@ open BitString Finset PACLearning
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- Sample-complexity (statistical uniform-learning) step on the noncomputable `lowDegreeLearner`
-toward [O'Donnell, Corollary 3.32][ODonnell2014]; the corollary's `n ^ O(K / ε)` running time is
-not certified and stays open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). With `ε (t + 1) ≥ 2 K`,
+/-- Sample bound for [O'Donnell, Corollary 3.32][ODonnell2014].
+With `ε (t + 1) ≥ 2 K`,
 `lowDegreeLearner` of degree `t` from `m ≥ (4 N / ε) log (2 N / δ)` uniform random examples learns
 the Boolean functions whose total influence, read as signs, is at most `K`, with error `ε` and
 confidence `1 - δ`; only the number of examples, the error and the confidence are certified. -/
@@ -110,10 +67,8 @@ theorem lowDegreeLearner_learns_totalInfluence_le {K ε δ : ℝ} {t m : ℕ} (h
   lowDegreeLearner_learns hε hδ hm fun _ hf =>
     sum_fourierCoeff_sq_le_of_totalInfluence_le hf (by linarith)
 
-/-- Sample-complexity (statistical uniform-learning) step on the noncomputable `lowDegreeLearner`
-toward [O'Donnell, Corollary 3.33][ODonnell2014]; the corollary's `n ^ O(√n / ε)` running time is
-not certified and stays open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). With `ε (t + 1) ≥ 2 √n`,
+/-- Sample bound for [O'Donnell, Corollary 3.33][ODonnell2014].
+With `ε (t + 1) ≥ 2 √n`,
 `lowDegreeLearner` of degree `t` from `m ≥ (4 N / ε) log (2 N / δ)` uniform random examples learns
 the monotone Boolean functions of `n` coordinates, with error `ε` and confidence `1 - δ`; only the
 number of examples, the error and the confidence are certified. -/
@@ -124,11 +79,8 @@ theorem lowDegreeLearner_learns_monotone {ε δ : ℝ} {t m : ℕ} (hε : 0 < ε
   (lowDegreeLearner_learns_totalInfluence_le hε hδ ht hm).mono
     (fun _ hf => totalInfluence_le_sqrt_card_of_monotone hf) le_rfl le_rfl
 
-/-- Sample-complexity (statistical uniform-learning) step on the noncomputable `lowDegreeLearner`
-toward [O'Donnell, Corollary 3.34][ODonnell2014] (via the `3 NS_η[f]` tail bound of
-`BitString.sum_fourierCoeff_sq_le_three_mul_noiseSensitivity`); the corollary's
-`poly(n ^ (1 / η), 1 / ε)` running time is not certified and stays open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). For a noise rate
+/-- Sample bound for [O'Donnell, Corollary 3.34][ODonnell2014].
+For a noise rate
 `η ≤ 1 / 2` with `η (t + 1) ≥ 1`, `lowDegreeLearner` of degree `t` from
 `m ≥ (4 N / ε) log (2 N / δ)` uniform random examples learns the Boolean functions of noise
 sensitivity at most `ε / 6` at rate `η`, with error `ε` and confidence `1 - δ`; only the number of
@@ -140,10 +92,8 @@ theorem lowDegreeLearner_learns_noiseSensitivity_le {η ε δ : ℝ} {t m : ℕ}
   lowDegreeLearner_learns hε hδ hm fun f (hf : noiseSensitivity η f ≤ ε / 6) =>
     (sum_fourierCoeff_sq_le_three_mul_noiseSensitivity hη ht f).trans (by linarith)
 
-/-- Sample-complexity (statistical uniform-learning) step on the noncomputable `lowDegreeLearner`
-toward [O'Donnell, Corollary 3.35][ODonnell2014]; the corollary's running time `n ^ O(log (s / ε))`
-is not certified and stays open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). With
+/-- Sample bound for [O'Donnell, Corollary 3.35][ODonnell2014].
+With
 `2 s ≤ ε 2 ^ (t + 1)`, `lowDegreeLearner` of degree `t` from `m ≥ (4 N / ε) log (2 N / δ)` uniform
 random examples learns the functions computed by decision trees with at most `s` leaves, with error
 `ε` and confidence `1 - δ`; only the number of examples, the error and the confidence are

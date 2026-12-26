@@ -75,6 +75,8 @@ entries are claimed.
   `Cslib.Crypto.RLWE.shiftCtLaw_indistinguishable_of_moduleLWEWith`: uniform invariance,
   Module-LWE ciphertext-law transport, concrete advantage bound, word realization, and asymptotic
   pseudorandomness of body-shifted samples.
+* `Cslib.Crypto.RLWE.exists_isKSK_of_mem_support_kskLaw`: every key-switching key in the support of
+  `kskLaw` satisfies `IsKSK` for an error vector whose coordinates lie in the base error support.
 
 ## References
 
@@ -566,6 +568,29 @@ pushforward of the unscaled law). -/
     let e ← errorLaw
     return (a, a * s + (2 ^ (j.val * b) : ZMod q) • s_in + e)).map fun f =>
     ⟨fun j => ⟨(f j).1, (f j).2⟩⟩
+
+/-- Every key-switching key in the support of `kskLaw` satisfies `IsKSK` for some error vector
+whose coordinates all lie in `errLaw.support`. -/
+theorem exists_isKSK_of_mem_support_kskLaw {d q b ℓ : ℕ} [NeZero q]
+    {errLaw : PMF (Negacyclic ℤ d)} {s target : Negacyclic (ZMod q) d}
+    {ksk : KeySwitchKey d q ℓ}
+    (hmem : ksk ∈ (kskLaw ℓ b (errLaw.map (castPoly (q := q))) s target).support) :
+    ∃ e : Fin ℓ → Negacyclic ℤ d, IsKSK b s target ksk e ∧ ∀ j, e j ∈ errLaw.support := by
+  rw [kskLaw, PMF.mem_support_map_iff] at hmem
+  obtain ⟨f, hf, rfl⟩ := hmem
+  have hcoord : ∀ j, ∃ e : Negacyclic ℤ d,
+      (⟨(f j).1, (f j).2⟩ : Ciphertext d q).phase s =
+        (2 ^ (j.val * b) : ZMod q) • target + castPoly e ∧ e ∈ errLaw.support := fun j => by
+    have hj := (PMF.mem_support_pi_iff _ f).mp hf j
+    simp only [Bind.bind, Pure.pure, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
+      PMF.support_pure, Set.mem_singleton_iff] at hj
+    obtain ⟨a, _, _, ⟨e, he, rfl⟩, hfj⟩ := hj
+    refine ⟨e, ?_, he⟩
+    rw [hfj, Ciphertext.phase]
+    dsimp only
+    rw [add_assoc, add_sub_cancel_left]
+  choose e hph he using hcoord
+  exact ⟨e, hph, he⟩
 
 /-- Uniform distribution over `KeySwitchKey d q ℓ`. -/
 @[expose] noncomputable def uniformKSK (d q ℓ : ℕ) [NeZero q] : PMF (KeySwitchKey d q ℓ) :=

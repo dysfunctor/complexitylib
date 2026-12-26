@@ -17,11 +17,10 @@ import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.Signcryption.Security
 import CslibFrontier.Crypto.Protocols.TripartiteDH
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontierTests.Crypto.BLSSignature
 import CslibFrontierTests.Crypto.Pairing
 import Mathlib.Tactic.NormNum.Prime
 
@@ -614,35 +613,159 @@ end CslibFrontierTests.Crypto.SakaiKasaharaIBE
 end
 
 /-!
-## Passive SOK key-exchange step: nonvacuity check
+## Passive SOK key-exchange step: nonvacuity, nonzero hardening, and boundary checks
 
-Concrete nonvacuity check for `CslibFrontier.Crypto.Computational.Pairing.SOK`:
+Concrete checks for `CslibFrontier.Crypto.Computational.Pairing.SOK` and
+`CslibFrontier.Crypto.Computational.Pairing.SOK.Concrete` over `Pairing.primePairing`:
 
-* **Fixed-group `EavSecureForTarget` nonvacuity:** derives
-  `not_sokKeyExchange_eavSecure_const` by reusing
-  `CslibFrontierTests.Crypto.BLSSignature.not_decisionBDH_const` through the PPT inverse of
-  `sokEavToDBDH`.
+* **Fixed odd-prime `EavSecureForTarget` nonvacuity:** derives
+  `not_sokKeyExchange_eavSecure_const` for every odd-prime group (`2 < P.G₀.order d`) via
+  `expected_inv_order_le_sokKeyExchange_advantage`.
+* **Nonzero support (`Pairing.d7`):** verifies nonzero support on `sokExecution`,
+  `sokExecutionProb`, and `sokIdealKey` (including `2 ∈ support` and `0 ∉ support`).
+* **Non-droppability boundary (`q = 2`):** shows that on the prime-order-`2` group `d2`,
+  `sokKeyExchange` and `sokKeyExchangeProb` satisfy `EavSecureForTarget` with advantage `0`,
+  witnessing that `2 < P.G₀.order d` cannot be dropped from the fixed-group refutations or the
+  converse concrete DBDH transfer.
 -/
 
 namespace CslibFrontierTests.Crypto.SakaiOhgishiKasahara
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PairingGroupFamily
-open Cslib.Crypto.KeyExchange
+open Cslib.Crypto.KeyExchange CslibFrontierTests.Crypto
 open Turing.MultiTapeTM
+open scoped ENNReal NNReal
 
-/-! ### Fixed-group passive eavesdropper nonvacuity via `BLSSignature.not_decisionBDH_const` -/
+/-! ### Fixed odd-prime passive eavesdropper nonvacuity -/
 
 open scoped KeyExchange in
-/-- On a constant group `d`, passive security of `sokKeyExchange` fails by reduction from
-`BLSSignature.not_decisionBDH_const` through the PPT inverse of `sokEavToDBDH`. -/
-theorem not_sokKeyExchange_eavSecure_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
+/-- On any constant odd-prime group `d` (`2 < P.G₀.order d`), passive security of `sokKeyExchange`
+fails because `sokGeneratorTester` achieves inverse-order distinguishing advantage. -/
+theorem not_sokKeyExchange_eavSecure_const (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (hodd : 2 < P.G₀.order d) :
     ¬ (P.sokKeyExchange fun _ => PMF.pure d).EavSecureForTarget
         P.encSOKTranscript P.encSOKKey fun _ => P.sokIdealKey := by
   intro hsec
-  refine BLSSignature.not_decisionBDH_const P d fun D hD => ?_
-  have hEq : P.sokEavToDBDH (P.dbdhToSOKEav D) = D := rfl
-  simpa only [realGame_sokKeyExchange, idealGame_sokKeyExchange, hEq] using
-    hsec (P.dbdhToSOKEav D) (P.isPPT_dbdhToSOKEav hD)
+  have hneg := hsec P.sokGeneratorTester P.isPPT_sokGeneratorTester
+  have hsum : (∑' d', (PMF.pure d) d' * (P.G₀.order d' : ℝ≥0∞)⁻¹).toNNReal =
+      (P.G₀.order d : ℝ≥0)⁻¹ := by
+    simp [PMF.pure_apply]
+  have hgap : ∀ n : ℕ, (P.G₀.order d : ℝ≥0)⁻¹ ≤
+      2 * Game.advantage ((P.sokKeyExchange fun _ => PMF.pure d).realGame P.sokGeneratorTester n)
+        ((P.sokKeyExchange fun _ => PMF.pure d).idealGame
+          (fun _ => P.sokIdealKey) P.sokGeneratorTester n) := fun n =>
+    hsum ▸ P.expected_inv_order_le_sokKeyExchange_advantage (fun _ => PMF.pure d) n
+      fun d' hd' => (PMF.mem_support_pure_iff _ _).mp hd' ▸ hodd
+  exact not_negligible_const
+    (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero))
+    (negligible_of_le (hneg.const_mul 2) hgap)
+
+/-! ### Positive and negative regression tests for nonzero SOK sampling -/
+
+/-- Every supported outcome of `sokExecution` and `sokExecutionProb` has strictly non-identity
+master public keys, identity shares, and derived keys; `sokIdealKey` excludes `0`. -/
+private theorem sok_support_all_nonzero (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
+    (∀ out ∈ (P.sokExecution d).support,
+      out.transcript.masterPubZero ≠ 0 ∧ out.transcript.masterPubOne ≠ 0 ∧
+      out.transcript.aliceShare ≠ 0 ∧ out.transcript.bobShare ≠ 0 ∧
+      out.aliceKey ≠ 0 ∧ out.bobKey ≠ 0) ∧
+    (∀ out ∈ (ProbComp.eval (P.sokExecutionProb n d)).support,
+      out.transcript.masterPubZero ≠ 0 ∧ out.transcript.masterPubOne ≠ 0 ∧
+      out.transcript.aliceShare ≠ 0 ∧ out.transcript.bobShare ≠ 0 ∧
+      out.aliceKey ≠ 0 ∧ out.bobKey ≠ 0) ∧
+    (∀ t : P.SOKTranscript, (0 : P.SOKKey t) ∉ (P.sokIdealKey t).support) := by
+  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  have hmk : ∀ α β γ : (ZMod (P.G₀.order d))ˣ,
+      (α : ZMod (P.G₀.order d)) • P.G₀.generator d ≠ 0 ∧
+      (α : ZMod (P.G₀.order d)) • P.G₁.generator d ≠ 0 ∧
+      (β : ZMod (P.G₀.order d)) • P.G₀.generator d ≠ 0 ∧
+      (γ : ZMod (P.G₀.order d)) • P.G₁.generator d ≠ 0 ∧
+      ((α : ZMod (P.G₀.order d)) * β * γ) • P.GT.generator d ≠ 0 := fun α β γ =>
+    ⟨smul_ne_zero α.ne_zero (P.G₀.generator_ne_zero d),
+     smul_ne_zero α.ne_zero (P.G₁.generator_ne_zero d),
+     smul_ne_zero β.ne_zero (P.G₀.generator_ne_zero d),
+     smul_ne_zero γ.ne_zero (P.G₁.generator_ne_zero d),
+     smul_ne_zero (mul_ne_zero (mul_ne_zero α.ne_zero β.ne_zero) γ.ne_zero)
+       (P.GT.generator_ne_zero d)⟩
+  refine ⟨fun out hout => ?_, fun out hout => ?_, fun t h0 => ?_⟩
+  · obtain ⟨α, β, γ, rfl⟩ := P.mem_support_sokExecution hout
+    obtain ⟨h1, h2, h3, h4, h5⟩ := hmk α β γ
+    exact ⟨h1, h2, h3, h4, h5, h5⟩
+  · obtain ⟨α, β, γ, rfl⟩ := P.mem_support_sokExecutionProb hout
+    obtain ⟨h1, h2, h3, h4, h5⟩ := hmk α β γ
+    exact ⟨h1, h2, h3, h4, h5, h5⟩
+  · exact (P.mem_support_sokIdealKey_iff.mp h0) rfl
+
+-- Concrete `ZMod 7` positive and negative checks on `Pairing.primePairing`: `sokIdealKey` places
+-- `2` in support while excluding `0`, and both `sokExecution` and `sokExecutionProb` produce
+-- equal non-identity session keys on every supported run.
+example :
+    let P := Pairing.primePairing
+    let d := Pairing.d7
+    let t : P.SOKTranscript := ⟨d, (2 : ZMod 7), (2 : ZMod 7), (3 : ZMod 7), (5 : ZMod 7)⟩
+    (2 : ZMod 7) ∈ (P.sokIdealKey t).support ∧
+      (0 : ZMod 7) ∉ (P.sokIdealKey t).support ∧
+      (∀ out ∈ (P.sokExecution d).support,
+        out.aliceKey = out.bobKey ∧ out.aliceKey ≠ 0) ∧
+      (∀ out ∈ (ProbComp.eval (P.sokExecutionProb 4 d)).support,
+        out.aliceKey = out.bobKey ∧ out.aliceKey ≠ 0) := by
+  refine ⟨Pairing.primePairing.mem_support_sokIdealKey_iff.mpr (by decide),
+    (sok_support_all_nonzero Pairing.primePairing 4 Pairing.d7).2.2 _,
+    fun out hout => ⟨Pairing.primePairing.sokKeyExchange_correct (fun _ => PMF.pure Pairing.d7) 4
+      out (by simp [sokKeyExchange, hout]),
+      (sok_support_all_nonzero Pairing.primePairing 4 Pairing.d7).1 out hout |>.2.2.2.2.1⟩,
+    fun out hout => ⟨Pairing.primePairing.sokKeyExchangeProb_correct (fun _ => PMF.pure Pairing.d7)
+      4 out (by simp [sokKeyExchangeProb, hout]),
+      (sok_support_all_nonzero Pairing.primePairing 4 Pairing.d7).2.1 out hout |>.2.2.2.2.1⟩⟩
+
+/-- Concrete prime-order-`2` descriptor witnessing that `2 < P.G₀.order d` is non-droppable on
+the fixed-group SOK refutations and converse concrete DBDH transfer. -/
+private abbrev d2 : PrimeFieldGroups.PrimeDesc := ⟨2, Nat.prime_two⟩
+
+-- At `q = 2`, `(ZMod 2)ˣ` is a singleton `{1}`, so both `sokKeyExchange` and `sokKeyExchangeProb`
+-- have identical real and ideal views (`realGame = idealGame`, hence `EavSecureForTarget` and
+-- `Game.IndistinguishableWithin ... (fun _ _ => 0)` hold with advantage `0`, while
+-- `expected_inv_order_le_two_mul_advantage_dbdh` gives DBDH advantage at least `1 / 4`), showing
+-- that `2 < P.G₀.order d` cannot be dropped from `not_sokKeyExchange_eavSecure_const`,
+-- `not_sokKeyExchangeProb_eavSecure_const`, `not_sokKeyExchangeProb_controlWithin_lt`, or
+-- `dbdh_controlWithin_of_sokKeyExchangeProb`.
+example :
+    (Pairing.primePairing.sokKeyExchange fun _ => PMF.pure d2).EavSecureForTarget
+        Pairing.primePairing.encSOKTranscript Pairing.primePairing.encSOKKey
+        (fun _ => Pairing.primePairing.sokIdealKey) ∧
+      (Pairing.primePairing.sokKeyExchangeProb fun _ => PMF.pure d2).EavSecureForTarget
+        Pairing.primePairing.encSOKTranscript Pairing.primePairing.encSOKKey
+        (fun _ => Pairing.primePairing.sokIdealKey) := by
+  have hunif : PMF.uniformOfFintype (ZMod (Pairing.primePairing.G₀.order d2))ˣ = PMF.pure 1 := by
+    have huniq : ∀ u : (ZMod 2)ˣ, u = 1 := fun u => by decide +revert
+    rw [← PMF.bind_pure (PMF.uniformOfFintype _)]
+    exact (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure 1) fun u _ =>
+      congrArg PMF.pure (huniq u)).trans (PMF.bind_const _ _)
+  have hsamp (n : ℕ) :
+      ProbComp.eval (Pairing.primePairing.G₀.sampleNonzeroExp n d2) = PMF.pure 1 := by
+    rw [← PMF.bind_pure (ProbComp.eval (Pairing.primePairing.G₀.sampleNonzeroExp n d2))]
+    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure 1) fun r hr => ?_).trans
+      (PMF.bind_const _ _)
+    obtain ⟨h1, hlt⟩ := Pairing.primePairing.G₀.mem_support_sampleNonzeroExp n d2 hr
+    exact congrArg PMF.pure (by change r < 2 at hlt; omega)
+  refine ⟨fun adv _ => negligible_of_le negligible_one_div_two_pow fun n => ?_,
+    fun adv _ => negligible_of_le negligible_one_div_two_pow fun n => ?_⟩
+  · have hEq : (Pairing.primePairing.sokKeyExchange fun _ => PMF.pure d2).realGame adv n =
+        (Pairing.primePairing.sokKeyExchange fun _ => PMF.pure d2).idealGame
+          (fun _ => Pairing.primePairing.sokIdealKey) adv n := by
+      simp only [KeyExchange.realGame, KeyExchange.idealGame, Game.withSetup, KeyExchange.realView,
+        KeyExchange.idealView, sokKeyExchange, sokExecution, sokIdealKey, pmf_norm, hunif,
+        Units.val_one, one_smul, bilinearOfSmulGenerator_apply, mul_one]
+    rw [hEq, Game.advantage_self]
+    exact zero_le
+  · have hEq : (Pairing.primePairing.sokKeyExchangeProb fun _ => PMF.pure d2).realGame adv n =
+        (Pairing.primePairing.sokKeyExchangeProb fun _ => PMF.pure d2).idealGame
+          (fun _ => Pairing.primePairing.sokIdealKey) adv n := by
+      simp only [KeyExchange.realGame, KeyExchange.idealGame, Game.withSetup, KeyExchange.realView,
+        KeyExchange.idealView, sokKeyExchangeProb, sokExecutionProb, sokIdealKey, pmf_norm,
+        hsamp, hunif, Units.val_one, Nat.cast_one, one_smul, bilinearOfSmulGenerator_apply, mul_one]
+    rw [hEq, Game.advantage_self]
+    exact zero_le
 
 end CslibFrontierTests.Crypto.SakaiOhgishiKasahara
 
@@ -660,23 +783,40 @@ example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
       Negligible fun n => εDBDH n B) :
     (P.sokKeyExchangeProb setup).EavSecureForTarget P.encSOKTranscript P.encSOKKey
       fun _ => P.sokIdealKey := by
-  obtain ⟨kGlue, sGlue, c, d, -, -, htr⟩ := P.sokKeyExchangeProb_controlWithin_of_dbdh
+  obtain ⟨kGlue, sGlue, c, d, -, -, B₀, hB₀, htr⟩ := P.sokKeyExchangeProb_controlWithin_of_dbdh
   refine eavSecure_of_withinSOKEavControl (htr hDBDH) fun B hB => ?_
-  exact (hneg _ (polynomiallyBounded_prepareSteps hB)).add (negligible_const_div_two_pow 6)
+  exact ((hneg _ (polynomiallyBounded_prepareSteps hB)).add
+    ((hneg B₀ hB₀).const_mul 14)).add (negligible_const_div_two_pow 6)
+
+example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    {εSOK : ℕ → ControlProfile → ℝ≥0}
+    (hodd : ∀ n, ∀ d ∈ (setup n).support, 2 < P.G₀.order d)
+    (hSOK : Game.IndistinguishableWithin
+      (P.sokKeyExchangeProb setup).realGame
+      ((P.sokKeyExchangeProb setup).idealGame fun _ => P.sokIdealKey)
+      (WithinSOKEavControl P) εSOK)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      Negligible fun n => εSOK n B) :
+    P.DecisionBDH setup := by
+  obtain ⟨kGlue, sGlue, c, d, -, -, B₀, hB₀, htr⟩ := P.dbdh_controlWithin_of_sokKeyExchangeProb
+  refine dbdh_of_controlWithin (htr hodd hSOK) fun B hB => ?_
+  exact ((hneg _ (polynomiallyBounded_prepareSteps hB)).add
+    ((hneg B₀ hB₀).const_mul 14)).add (negligible_const_div_two_pow 34)
 
 example :
     ∃ B₀ : ControlProfile, PolynomiallyBounded B₀.profile ∧
-      (∀ n, Pairing.primePairing.WithinSOKEavControl n B₀ Pairing.primePairing.sokZeroKeyTester) ∧
+      (∀ n, Pairing.primePairing.WithinSOKEavControl n B₀ Pairing.primePairing.sokGeneratorTester) ∧
       ∀ {ε : ℕ → ControlProfile → ℝ≥0}, ε 6 B₀ ≤ 1 / 30 →
         ¬ Game.IndistinguishableWithin
           (Pairing.primePairing.sokKeyExchangeProb (fun _ => PMF.pure Pairing.d7)).realGame
           ((Pairing.primePairing.sokKeyExchangeProb (fun _ => PMF.pure Pairing.d7)).idealGame
             fun _ => Pairing.primePairing.sokIdealKey)
           (WithinSOKEavControl Pairing.primePairing) ε := by
-  obtain ⟨B₀, hB₀, hw⟩ := Pairing.primePairing.exists_withinSOKEavControl_sokZeroKeyTester
+  obtain ⟨B₀, hB₀, hw⟩ := Pairing.primePairing.exists_withinSOKEavControl_sokGeneratorTester
   refine ⟨B₀, hB₀, hw, fun {ε} hε => ?_⟩
   refine Pairing.primePairing.not_sokKeyExchangeProb_controlWithin_lt
-    (fun _ => PMF.pure Pairing.d7) (hw 6) ?_
+    (fun _ => PMF.pure Pairing.d7)
+    (fun d' hd' => (PMF.mem_support_pure_iff _ _).mp hd' ▸ (by decide : 2 < 7)) (hw 6) ?_
   have hsum :
       (∑' d', (PMF.pure Pairing.d7) d' * (Pairing.primePairing.G₀.order d' : ℝ≥0∞)⁻¹).toNNReal =
         (7 : ℝ≥0)⁻¹ := by

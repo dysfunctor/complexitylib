@@ -62,6 +62,7 @@ theorem eval_idealLocal_eq_idealEager (saltLen outLen keyLen kcLen : ℕ → ℕ
         exact eagerRelate_pure_noop hinv fun _ _ => by simp [idealEagerStep, hiC]
       · cases x with
         | storePwdFile _ _ => exact idealLocalStep_sim_storePwdFile _ _ _ _ _ _ _ hiC _ _ _ _ hinv
+        | register _ _ => exact idealLocalStep_sim_register _ _ _ _ _ _ _ hiC _ _ _ _ hinv
         | serverSession _ _ => exact idealLocalStep_sim_serverSession _ _ _ _ _ _ _ hiC _ _ _ _ hinv
         | clientSession _ _ _ =>
           exact idealLocalStep_sim_clientSession _ _ _ _ _ _ _ hiC _ _ _ _ _ hinv
@@ -76,6 +77,7 @@ theorem eval_idealLocal_eq_idealEager (saltLen outLen keyLen kcLen : ℕ → ℕ
         PMF.pure_map]
       exact eagerRelate_pure_noop hinv fun _ _ => rfl
     · cases nq with
+      | deliverRegister _ => exact idealLocalStep_sim_deliverRegister _ _ _ _ _ _ _ _ _ hinv
       | readPwdFile u => exact idealLocalStep_sim_outerRead _ _ _ _ _ _ _ (.inl ⟨u, rfl⟩) _ _ hinv
       | readServerSalt u =>
         exact idealLocalStep_sim_outerRead _ _ _ _ _ _ _ (.inr (.inl ⟨u, rfl⟩)) _ _ hinv

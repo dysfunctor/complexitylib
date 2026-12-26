@@ -15,11 +15,14 @@ public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Basic.Real.Basic
 
 import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
+import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SqrtExpect
+import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Probability.Rewinding.Partition
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.Ring
 
 /-!
 # Extractable and Hiding Multilinear Polynomial Commitments for Spartan+Spark
@@ -30,7 +33,7 @@ This module bridges the ideal single-query multilinear witness oracle `mleOracle
 theorem/section locators are claimed — see
 `https://github.com/cslib-community/cslib-frontier/issues/13571`).
 
-1. **Extractable multilinear PCS interface**:
+1. **Extractable multilinear PCS interfaces**:
    * `PolyCommitScheme.MultilinearExtractable`: straight-line commitment extractor
      `extract : Commit → (Fin s → Bool) → F` forcing every accepting opening
      `verifyEval c r y π = true` to satisfy
@@ -38,6 +41,10 @@ theorem/section locators are claimed — see
      Implies `EvaluationBinding` (`MultilinearExtractable.evaluationBinding`), exact witness
      recovery on honest commitments (`MultilinearExtractable.extract_commit_eq`), and commitment
      binding on multilinear extensions (`MultilinearExtractable.commitmentBinding_on_mle`).
+   * `PolyCommitScheme.MultilinearOpeningExtractable`: opening-level extractor
+     `openExtract : Proof → ((Fin s → Bool) → F) × Rand` extracting a valid multilinear table and
+     commitment randomness opening `c` from each accepting opening proof `π`. Compatible with
+     `PerfectHiding` (instantiated by `pedersenMultilinearPCS_openingExtractable`).
    * Generic `PolyCommitScheme.PerfectHiding` and `PolyCommitScheme.StatHiding` live in
      `CslibFrontier.Crypto.Protocols.PolynomialCommitment.Basic`.
 2. **Concrete multilinear and indexed vector Pedersen commitment constructions**:
@@ -51,8 +58,9 @@ theorem/section locators are claimed — see
    * `PedersenMultilinearKey`, `pedersenMultilinearCommit`, `pedersenMultilinearPCS`:
      Pedersen-style hiding multilinear commitment over an `F`-module `G`, proving exact
      `PerfectHiding` when generators lie in the blinding subgroup
-     (`pedersenMultilinearPCS_perfectHiding`) and a binding-to-nontrivial-DL-relation reduction
-     wired into `PolyCommitScheme.succProbability_commitmentBindingGame_le`
+     (`pedersenMultilinearPCS_perfectHiding`), `MultilinearOpeningExtractable`
+     (`pedersenMultilinearPCS_openingExtractable`), and a binding-to-nontrivial-DL-relation
+     reduction wired into `PolyCommitScheme.succProbability_commitmentBindingGame_le`
      (`succProbability_pedersenMultilinear_commitmentBinding_le`).
 3. **Generic multilinear witness-oracle to PCS compiler**:
    * `pcsCompiledSpec`, `compileWitnessOracleVerifier`, `compileWitnessOracleReduction`: compiles
@@ -64,19 +72,23 @@ theorem/section locators are claimed — see
      `0`) for any `EvalComplete` PCS with arbitrary commitment randomness sampler `randSampler`.
    * `compileWitnessOracle_rbrKnowledgeSound`: lifts `Verifier.RbrKnowledgeSound` directly through
      `MultilinearExtractable` with **zero additional soundness loss**.
-   * `compileWitnessOracle_knowledgeSound_or_break`: modular computational decomposition for an
-     arbitrary `PolyCommitScheme` (without assuming unconditional extractability), bounding
-     extraction failure by `PerChallenge.sum` plus the probability of a PCS evaluation-extraction
-     break (`HasPCSExtractionBreak`).
+   * `pcsTranscriptExtract`, `pcsRewindCollisionExtractor`,
+     `compileWitnessOracle_rewinding_knowledgeSound_le`,
+     `pcsRewindCollisionExtractor_honest_eq_zero`: concrete two-run rewinding knowledge-soundness
+     reduction for opening-extractable multilinear PCSes (including hiding/succinct schemes such as
+     `pedersenMultilinearPCS`), bounding extraction failure of `pcsTranscriptExtract` by
+     `PerChallenge.sum + √(2 * Pr[IsCommitmentCollision])` with zero collision mass on honest
+     provers.
 4. **Witness-oracle PCS-compiled sparse affine Spartan+Spark (`spartanSparkPCS`,
    `spartanSparkPCSVerifier`)**:
    * Instantiates the generic compiler directly on `spartanSparkIOP k addrEnc` (compiling only its
      Round-0 witness oracle `mleOracleInterface F s`), inheriting perfect completeness
-     (`spartanSparkPCS_complete`), round-by-round straight-line knowledge soundness
-     (`spartanSparkPCS_rbrKnowledgeSound`), the exact real-valued bound
-     `(6*(s+1) + 1 + 3*(2*(2^(s+1) + 2^k) + 3*k)) / |F|` (`spartanSparkPCS_knowledgeSound_le`,
-     `spartanSparkPCS_sound_le`), and the modular computational decomposition
-     (`spartanSparkPCS_knowledgeSound_or_break`).
+     (`spartanSparkPCS_complete`), round-by-round straight-line knowledge soundness under
+     `MultilinearExtractable` (`spartanSparkPCS_rbrKnowledgeSound`,
+     `spartanSparkPCS_knowledgeSound_le`, `spartanSparkPCS_sound_le`), and concrete two-run
+     rewinding knowledge and language soundness on `pedersenMultilinearPCS` reducing directly to
+     `IsMultilinearDLRelation` (`spartanSparkPCS_pedersen_rewinding_knowledgeSound_le`,
+     `spartanSparkPCS_pedersen_rewinding_sound_le`).
 
 ## Scope and model boundary
 
@@ -93,23 +105,28 @@ theorem/section locators are claimed — see
   oracle (or future Spark tables) with a succinct PCS does not yield a succinct verifier without
   also adding a layered grand-product IOP and preprocessed/holographic commitments to `(A, B, C)`
   (tracked in `#13571`).
-* Over any ring `F` with `|F| ≥ 2`, `MultilinearExtractable` implies
+* Over any finite ring `F` with `|F| ≥ 2`, `MultilinearExtractable` implies
   `commitmentBinding_on_mle` (injectivity on distinct Boolean-cube tables), which is **mutually
-  exclusive** with `PolyCommitScheme.PerfectHiding` and with `PolyCommitScheme.StatHiding
-  randSampler δ` for any `δ < 1` (binding forces disjoint commitment supports, hence statistical
-  distance `1`).
-* Consequently, in `compileWitnessOracle_knowledgeSound_or_break` /
-  `spartanSparkPCS_knowledgeSound_or_break`, a commitment-only deterministic extractor
-  `extract : Commit → (Fin s → Bool) → F` triggers `HasPCSExtractionBreak` with probability near
-  `1` even on honest provers whenever `PCS` is hiding. Combining hiding with computational
-  extractability requires a computational/rewinding or trapdoor-CRS extractor (tracked in `#13571`).
+  exclusive** both with `PolyCommitScheme.PerfectHiding` / `StatHiding randSampler δ` (`δ < 1`)
+  and (by Pigeonhole Principle) with every succinct PCS satisfying `|Commit| < |F|^(2^s)` even
+  when deterministic and non-hiding.
+* For hiding or succinct opening-extractable commitments such as `pedersenMultilinearPCS`,
+  `compileWitnessOracle_rewinding_knowledgeSound_le` and
+  `spartanSparkPCS_pedersen_rewinding_knowledgeSound_le` extract the witness from the trailing
+  openings (`pcsTranscriptExtract`) and reduce extraction failure via two-run rewinding after
+  Round 0 (`pcsRewindCollisionExtractor`) to `PolyCommitScheme.IsCommitmentCollision` and
+  `IsMultilinearDLRelation` respectively. This rewinder is a concrete `ProbComp`-level
+  extractor over `ProverStrategy`; PPT runtime certificates (`#5293`) and rewinding extractors for
+  arbitrary succinct/hiding evaluation-binding PCSes without cleartext openings (e.g.,
+  Hyrax/IPA/Bulletproofs) remain open on `#13571`.
 * `pedersenMultilinearPCS.openEval` reveals `(tableOfPoly p, r)` in the clear and is neither
   hiding nor succinct; succinct/hiding evaluation proofs (e.g., Hyrax/IPA/Bulletproofs) are outside
   the scope of this module.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.PolyCommitScheme.MultilinearExtractable`.
+* `Cslib.Crypto.Protocols.PolyCommitScheme.MultilinearExtractable`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.MultilinearOpeningExtractable`.
 * `Cslib.Crypto.Protocols.Spartan.directMultilinearPCS`,
   `Cslib.Crypto.Protocols.Spartan.VectorPedersenKey`,
   `Cslib.Crypto.Protocols.Spartan.vectorPedersenCommit`,
@@ -120,7 +137,9 @@ theorem/section locators are claimed — see
   `Cslib.Crypto.Protocols.Spartan.pedersenMultilinearPCS`.
 * `Cslib.Crypto.Protocols.Spartan.pcsCompiledSpec`,
   `Cslib.Crypto.Protocols.Spartan.pcsCompiledRbrError`,
-  `Cslib.Crypto.Protocols.Spartan.HasPCSExtractionBreak`,
+  `Cslib.Crypto.Protocols.Spartan.pcsTailOpenings`,
+  `Cslib.Crypto.Protocols.Spartan.pcsTranscriptExtract`,
+  `Cslib.Crypto.Protocols.Spartan.pcsRewindCollisionExtractor`,
   `Cslib.Crypto.Protocols.Spartan.compileWitnessOracleVerifier`,
   `Cslib.Crypto.Protocols.Spartan.compileWitnessOracleReduction`.
 * `Cslib.Crypto.Protocols.Spartan.spartanSparkPCSSpec`,
@@ -133,22 +152,27 @@ theorem/section locators are claimed — see
 
 * `Cslib.Crypto.Protocols.PolyCommitScheme.MultilinearExtractable.evaluationBinding`,
   `Cslib.Crypto.Protocols.PolyCommitScheme.MultilinearExtractable.extract_commit_eq`,
-  `Cslib.Crypto.Protocols.PolyCommitScheme.MultilinearExtractable.commitmentBinding_on_mle`.
+  `Cslib.Crypto.Protocols.PolyCommitScheme.MultilinearExtractable.commitmentBinding_on_mle`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.isCommitmentCollision_of_mle_ne`.
 * `Cslib.Crypto.Protocols.Spartan.directMultilinearPCS_evalComplete`,
   `Cslib.Crypto.Protocols.Spartan.directMultilinearPCS_extractable`,
   `Cslib.Crypto.Protocols.Spartan.vectorPedersenCommit_law_eq`,
   `Cslib.Crypto.Protocols.Spartan.vectorPedersenCommit_unpredictable`,
   `Cslib.Crypto.Protocols.Spartan.isVectorDLRelation_of_commit_eq`,
   `Cslib.Crypto.Protocols.Spartan.pedersenMultilinearPCS_perfectHiding`,
+  `Cslib.Crypto.Protocols.Spartan.pedersenMultilinearPCS_openingExtractable`,
   `Cslib.Crypto.Protocols.Spartan.succProbability_pedersenMultilinear_commitmentBinding_le`.
 * `Cslib.Crypto.Protocols.Spartan.compileWitnessOracle_complete`,
   `Cslib.Crypto.Protocols.Spartan.compileWitnessOracle_rbrKnowledgeSound`,
-  `Cslib.Crypto.Protocols.Spartan.compileWitnessOracle_knowledgeSound_or_break`.
+  `Cslib.Crypto.Protocols.Spartan.compileWitnessOracle_rewinding_knowledgeSound_le`,
+  `Cslib.Crypto.Protocols.Spartan.pcsRewindCollisionExtractor_honest_eq_pure`,
+  `Cslib.Crypto.Protocols.Spartan.pcsRewindCollisionExtractor_honest_eq_zero`.
 * `Cslib.Crypto.Protocols.Spartan.spartanSparkPCS_complete`,
   `Cslib.Crypto.Protocols.Spartan.spartanSparkPCS_rbrKnowledgeSound`,
   `Cslib.Crypto.Protocols.Spartan.spartanSparkPCS_knowledgeSound_le`,
   `Cslib.Crypto.Protocols.Spartan.spartanSparkPCS_sound_le`,
-  `Cslib.Crypto.Protocols.Spartan.spartanSparkPCS_knowledgeSound_or_break`.
+  `Cslib.Crypto.Protocols.Spartan.spartanSparkPCS_pedersen_rewinding_knowledgeSound_le`,
+  `Cslib.Crypto.Protocols.Spartan.spartanSparkPCS_pedersen_rewinding_sound_le`.
 
 ## References
 
@@ -222,6 +246,35 @@ theorem MultilinearExtractable.commitmentBinding_on_mle
   rw [← hExt.extract_commit_eq hComp hEval hValid₁ rand₁,
     ← hExt.extract_commit_eq hComp hEval hValid₂ rand₂, hcomm]
 
+/-- Opening-level multilinear extractability for a `PolyCommitScheme` over
+`MvPolynomial (Fin s) F`: every accepting opening proof `π` for commitment `c` at point `r` with
+value `y` determines via `openExtract π = (w, rand)` an admissible multilinear extension opening
+`c` and evaluating to `y` at `r`. Compatible with `PerfectHiding` (unlike commitment-only
+`MultilinearExtractable`). -/
+@[expose] def MultilinearOpeningExtractable
+    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
+    (openExtract : Proof → ((Fin s → Bool) → F) × Rand) : Prop :=
+  ∀ c r y π, PCS.verifyEval c r y π = true →
+    PCS.ValidPoly (multilinearExtension (openExtract π).1) ∧
+    PCS.commit (multilinearExtension (openExtract π).1) (openExtract π).2 = c ∧
+    y = MvPolynomial.eval r (multilinearExtension (openExtract π).1)
+
+/-- Two distinct Boolean-cube tables whose multilinear extensions are valid and produce the same
+commitment form a valid `PolyCommitScheme.CommitmentCollision`. -/
+theorem isCommitmentCollision_of_mle_ne
+    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
+    {w₁ w₂ : (Fin s → Bool) → F} {r₁ r₂ : Rand}
+    (hv₁ : PCS.ValidPoly (multilinearExtension w₁))
+    (hv₂ : PCS.ValidPoly (multilinearExtension w₂))
+    (hcomm : PCS.commit (multilinearExtension w₁) r₁ =
+      PCS.commit (multilinearExtension w₂) r₂)
+    (hne : w₁ ≠ w₂) :
+    PCS.IsCommitmentCollision
+      ⟨multilinearExtension w₁, r₁, multilinearExtension w₂, r₂⟩ :=
+  ⟨hv₁, hv₂, fun heq => hne (funext fun b => by
+    have h := congrArg (MvPolynomial.eval (bitPoint (R := F) b)) heq
+    rwa [eval_multilinearExtension, eval_multilinearExtension] at h), hcomm⟩
+
 end MultilinearInterfaces
 
 end Cslib.Crypto.Protocols.PolyCommitScheme
@@ -248,6 +301,13 @@ multilinear polynomials (individual degree `≤ 1`) directly and checks degree a
 @[expose] noncomputable def tableOfPoly {F : Type} [CommRing F] {s : ℕ}
     (p : MvPolynomial (Fin s) F) (b : Fin s → Bool) : F :=
   MvPolynomial.eval (bitPoint (R := F) b) p
+
+/-- Extracting the Boolean-hypercube table of `multilinearExtension w` recovers `w`. -/
+@[simp]
+theorem tableOfPoly_multilinearExtension {F : Type} [CommRing F] {s : ℕ}
+    (w : (Fin s → Bool) → F) :
+    tableOfPoly (multilinearExtension w) = w :=
+  funext fun b => eval_multilinearExtension w b
 
 /-- Every polynomial of individual degree `≤ 1` in each coordinate equals the multilinear extension
 of its Boolean-hypercube restriction `tableOfPoly p`. -/
@@ -421,6 +481,16 @@ theorem isMultilinearDLRelation_of_collision {F G : Type} [CommRing F] [AddCommG
   exact isVectorDLRelation_of_commit_eq key (fun htab => hne <| by
     rw [← multilinearExtension_tableOfPoly_eq hp₁, ← multilinearExtension_tableOfPoly_eq hp₂, htab])
     hcomm
+
+/-- `pedersenMultilinearPCS` satisfies `MultilinearOpeningExtractable` via `id` (its opening proof
+reveals `(w, r)` in the clear). -/
+theorem pedersenMultilinearPCS_openingExtractable {F G : Type} [CommRing F] [AddCommGroup G]
+    [Module F G] {s : ℕ} (key : PedersenMultilinearKey F G s) :
+    (pedersenMultilinearPCS key).MultilinearOpeningExtractable id := by
+  intro c r y π hv
+  simp only [pedersenMultilinearPCS, decide_eq_true_eq] at hv
+  refine ⟨degreeOf_multilinearExtension_le_one π.1, ?_, hv.2.symm⟩
+  simpa only [pedersenMultilinearPCS, id_eq, tableOfPoly_multilinearExtension] using hv.1
 
 /-- Concrete commitment-binding advantage bound for keyed `pedersenMultilinearPCS` families via
 `PolyCommitScheme.succProbability_commitmentBindingGame_le`: breaking commitment binding is at most
@@ -1030,93 +1100,474 @@ theorem compileWitnessOracle_rbrKnowledgeSound
     exact heq.symm.trans hout
   · exact absurd (hExt comm pt op.value op.proof hv) hne
 
-/-- Event that a transcript of `pcsCompiledSpec` contains a PCS opening verifying against commitment
-`τ.1` whose claimed evaluation disagrees with `multilinearExtension (extract τ.1)`. -/
-@[expose] def HasPCSExtractionBreak
-    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
-    (extract : Commit → (Fin s → Bool) → F)
-    (τ : Transcript (pcsCompiledSpec Commit bodySpec F Proof)) : Prop :=
-  let (_, (ops, _)) := Transcript.split bodySpec (pcsOpeningTailSpec F Proof) τ.2
-  ∃ point op, op ∈ ops ∧ PCS.verifyEval τ.1 point op.value op.proof = true ∧
-    op.value ≠ MvPolynomial.eval point (multilinearExtension (extract τ.1))
+omit [CommRing F] in
+/-- Trailing PCS evaluation opening list extracted from a `bodySpec ++ pcsOpeningTailSpec`
+transcript. -/
+@[expose] def pcsTailOpenings
+    (τ : Transcript (bodySpec ++ pcsOpeningTailSpec F Proof)) :
+    List (PolyCommitScheme.Opening F Proof) :=
+  let (_, (ops, _)) := Transcript.split bodySpec (pcsOpeningTailSpec F Proof) τ
+  ops
 
-/-- **Modular computational knowledge-soundness decomposition**: for an *arbitrary*
-`PolyCommitScheme` (without assuming unconditional extractability) and any extractor
-`extract : Commit → (Fin s → Bool) → F`, the probability that a cheating prover convinces
-`compileWitnessOracleVerifier V PCS` while `extract τ.1` fails `rel x` is bounded by the underlying
-IOP's `PerChallenge.sum bodySpec ε` plus the probability of triggering a PCS extraction break
-`HasPCSExtractionBreak PCS extract`. -/
-theorem compileWitnessOracle_knowledgeSound_or_break
+omit [CommRing F] in
+/-- Straight-line transcript-opening witness extractor for `pcsCompiledSpec`: extracts the
+Boolean-cube witness table from the first opening in the trailing opening list of `τ` (defaulting
+to the zero table when the trailing opening list is empty). -/
+@[expose] def pcsTranscriptExtract [Zero F]
+    (openExtract : Proof → ((Fin s → Bool) → F) × Rand)
+    (τ : Transcript (pcsCompiledSpec Commit bodySpec F Proof)) : (Fin s → Bool) → F :=
+  match pcsTailOpenings τ.2 with
+  | [] => fun _ => 0
+  | op :: _ => (openExtract op.proof).1
+
+private noncomputable def isValidOpenedTable
+    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
+    (openExtract : Proof → ((Fin s → Bool) → F) × Rand)
+    (comm : Commit) (op : PolyCommitScheme.Opening F Proof) : Prop :=
+  PCS.ValidPoly (multilinearExtension (openExtract op.proof).1) ∧
+    PCS.commit (multilinearExtension (openExtract op.proof).1) (openExtract op.proof).2 = comm
+
+/-- Scans a list of PCS openings for two valid openings of `comm` with distinct extracted tables,
+returning the resulting `CommitmentCollision` or a dummy `⟨0, defaultRand, 0, defaultRand⟩`. -/
+private noncomputable def pcsFindOpeningCollision
+    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
+    (openExtract : Proof → ((Fin s → Bool) → F) × Rand)
+    (defaultRand : Rand) (comm : Commit)
+    (ops : List (PolyCommitScheme.Opening F Proof)) :
+    PolyCommitScheme.CommitmentCollision (MvPolynomial (Fin s) F) Rand :=
+  open Classical in
+  match ops.find? (fun op => decide (isValidOpenedTable PCS openExtract comm op)) with
+  | none => ⟨0, defaultRand, 0, defaultRand⟩
+  | some op₁ =>
+    match ops.find? (fun op => decide (isValidOpenedTable PCS openExtract comm op ∧
+        (openExtract op.proof).1 ≠ (openExtract op₁.proof).1)) with
+    | none => ⟨0, defaultRand, 0, defaultRand⟩
+    | some op₂ =>
+      ⟨multilinearExtension (openExtract op₁.proof).1, (openExtract op₁.proof).2,
+        multilinearExtension (openExtract op₂.proof).1, (openExtract op₂.proof).2⟩
+
+private lemma pcsFindOpeningCollision_sound
+    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
+    {openExtract : Proof → ((Fin s → Bool) → F) × Rand}
+    (defaultRand : Rand) (comm : Commit) {ops : List (PolyCommitScheme.Opening F Proof)}
+    {opₐ op_b : PolyCommitScheme.Opening F Proof} (hma : opₐ ∈ ops) (hmb : op_b ∈ ops)
+    (ha : isValidOpenedTable PCS openExtract comm opₐ)
+    (hb : isValidOpenedTable PCS openExtract comm op_b)
+    (hne : (openExtract opₐ.proof).1 ≠ (openExtract op_b.proof).1) :
+    PCS.IsCommitmentCollision (pcsFindOpeningCollision PCS openExtract defaultRand comm ops) := by
+  dsimp only [pcsFindOpeningCollision]
+  split
+  · next h => exact absurd ha (by simpa using List.find?_eq_none.mp h opₐ hma)
+  · next op₁ h₁ =>
+    have hv₁ : isValidOpenedTable PCS openExtract comm op₁ := by
+      simpa only [decide_eq_true_eq] using List.find?_some h₁
+    split
+    · next h₂ =>
+      have hfa : (openExtract opₐ.proof).1 = (openExtract op₁.proof).1 := by
+        simpa [ha] using List.find?_eq_none.mp h₂ opₐ hma
+      have hfb : (openExtract op_b.proof).1 = (openExtract op₁.proof).1 := by
+        simpa [hb] using List.find?_eq_none.mp h₂ op_b hmb
+      exact absurd (hfa.trans hfb.symm) hne
+    · next op₂ h₂ =>
+      have ⟨hv₂, hne₂⟩ : isValidOpenedTable PCS openExtract comm op₂ ∧
+          (openExtract op₂.proof).1 ≠ (openExtract op₁.proof).1 := by
+        simpa only [decide_eq_true_eq] using List.find?_some h₂
+      exact PCS.isCommitmentCollision_of_mle_ne hv₁.1 hv₂.1 (hv₁.2.trans hv₂.2.symm) hne₂.symm
+
+private lemma pcsFindOpeningCollision_eq_dummy_of_all_eq
+    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
+    (openExtract : Proof → ((Fin s → Bool) → F) × Rand)
+    (defaultRand : Rand) (comm : Commit) (w₀ : (Fin s → Bool) → F)
+    {ops : List (PolyCommitScheme.Opening F Proof)}
+    (hall : ∀ op ∈ ops, (openExtract op.proof).1 = w₀) :
+    pcsFindOpeningCollision PCS openExtract defaultRand comm ops =
+      ⟨0, defaultRand, 0, defaultRand⟩ := by
+  dsimp only [pcsFindOpeningCollision]
+  split
+  · rfl
+  · next op₁ h₁ =>
+    have hw₁ := hall op₁ (List.mem_of_find?_eq_some h₁)
+    split
+    · rfl
+    · next op₂ h₂ =>
+      have hw₂ := hall op₂ (List.mem_of_find?_eq_some h₂)
+      have hne₂ : (openExtract op₂.proof).1 ≠ (openExtract op₁.proof).1 :=
+        (by simpa only [decide_eq_true_eq] using List.find?_some h₂ : _ ∧ _).2
+      exact absurd (hw₂.trans hw₁.symm) hne₂
+
+private lemma evalWithPCSOpenings_head_valid_or_all_ideal
+    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
+    {openExtract : Proof → ((Fin s → Bool) → F) × Rand}
+    (hOpen : PCS.MultilinearOpeningExtractable openExtract)
+    (comm : Commit) (τBody : Transcript bodySpec) {α : Type}
+    (p : OracleComp (OracleSpec.empty ⊕ₒ
+      msgSpec (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec)) α)
+    (ops : List (PolyCommitScheme.Opening F Proof))
+    (hok : (evalWithPCSOpenings PCS comm τBody p (ops, true)).2.2 = true) :
+    (∀ w, (evalWithPCSOpenings PCS comm τBody p (ops, true)).1 =
+        evalWithIdealWitness w τBody p) ∨
+      ∃ op₀ rest, ops = op₀ :: rest ∧ isValidOpenedTable PCS openExtract comm op₀ := by
+  induction p with
+  | pure _ => exact Or.inl fun _ => rfl
+  | liftBind q k ih =>
+    rcases q with e | (point | qBody)
+    · exact e.elim
+    · rcases ops with _ | ⟨op, rest⟩
+      · exact absurd ((evalWithPCSOpenings_ok_false ..).symm.trans hok) Bool.false_ne_true
+      · cases hv : PCS.verifyEval comm point op.value op.proof with
+        | false =>
+          rw [evalWithPCSOpenings, hv, Bool.true_and] at hok
+          exact absurd ((evalWithPCSOpenings_ok_false ..).symm.trans hok) Bool.false_ne_true
+        | true => exact (hOpen _ _ _ _ hv) |> fun h => Or.inr ⟨op, rest, rfl, h.1, h.2.1⟩
+    · exact ih (Transcript.answer bodySpec τBody qBody) hok
+
+/-- Concrete two-run rewinding commitment-collision extractor for `compileWitnessOracleVerifier`
+on an opening-extractable multilinear `PolyCommitScheme`: executes Round 0 of `P` to fix
+`(comm, stTail)`, runs `stTail` twice independently against the verifier's challenge samplers,
+and scans the concatenated trailing openings for any two valid openings of `comm` with distinct
+extracted tables (returning a dummy non-collision when none exists). This is a concrete
+`ProbComp`-level extractor over `ProverStrategy`; PPT runtime certificates remain open on `#5293`
+and `#13571`. -/
+noncomputable def pcsRewindCollisionExtractor
+    (V : Verifier OracleSpec.empty
+      (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec) Stmt Unit)
+    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
+    (openExtract : Proof → ((Fin s → Bool) → F) × Rand)
+    (defaultRand : Rand) {α : Type}
+    (P : ProbOracleComp OracleSpec.empty
+      (ProverStrategy (ProbOracleComp OracleSpec.empty)
+        (pcsCompiledSpec Commit bodySpec F Proof) α)) :
+    ProbComp (PolyCommitScheme.CommitmentCollision (MvPolynomial (Fin s) F) Rand) :=
+  ProbOracleComp.run (do
+    let st₀ ← P
+    let (comm, stTail) ← st₀
+    let (τ₁, _) ← runStrategy (bodySpec ++ pcsOpeningTailSpec F Proof)
+      (compileWitnessOracleVerifier V PCS).samplers stTail
+    let (τ₂, _) ← runStrategy (bodySpec ++ pcsOpeningTailSpec F Proof)
+      (compileWitnessOracleVerifier V PCS).samplers stTail
+    return pcsFindOpeningCollision PCS openExtract defaultRand comm
+      (pcsTailOpenings τ₁ ++ pcsTailOpenings τ₂)) fun e => e.elim
+
+private lemma append_split_transcript : ∀ (s₁ s₂ : Spec) (τ : Transcript (s₁ ++ s₂)),
+    Transcript.append s₁ s₂ (Transcript.split s₁ s₂ τ).1 (Transcript.split s₁ s₂ τ).2 = τ
+  | [], _, _ => rfl
+  | _ :: s₁, s₂, τ => Prod.ext rfl (append_split_transcript s₁ s₂ τ.2)
+
+private lemma outputOn_compileWitnessOracleVerifier_tail
+    (V : Verifier OracleSpec.empty
+      (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec) Stmt Unit)
+    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
+    (x : Stmt) (comm : Commit)
+    (τTail : Transcript (bodySpec ++ pcsOpeningTailSpec F Proof)) :
+    (compileWitnessOracleVerifier V PCS).outputOn x (comm, τTail) =
+      let (τBody, (ops, _)) := Transcript.split bodySpec (pcsOpeningTailSpec F Proof) τTail
+      let res := evalWithPCSOpenings PCS comm τBody
+        (V.decide x (Transcript.challenges bodySpec τBody)) (ops, true)
+      if res.2.2 then res.1 else none := by
+  have hsp := append_split_transcript bodySpec (pcsOpeningTailSpec F Proof) τTail
+  rcases h : Transcript.split bodySpec (pcsOpeningTailSpec F Proof) τTail with ⟨τBody, ⟨ops, ⟨⟩⟩⟩
+  rw [h] at hsp
+  rw [← hsp, outputOn_compileWitnessOracleVerifier]
+
+private lemma rbr_ideal_tail_le
+    (V : Verifier OracleSpec.empty
+      (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec) Stmt Unit)
+    {rel : Stmt → ((Fin s → Bool) → F) → Prop}
+    {ε : PerChallenge (fun _ => ℝ≥0∞) bodySpec}
+    (hRbr : V.RbrKnowledgeSound rel Accept (fun _ τ _ => τ.1) ε)
+    (x : Stmt) {w : (Fin s → Bool) → F} (hnw : ¬ rel x w) {α : Type}
+    (stTail : ProverStrategy (ProbOracleComp OracleSpec.empty)
+      (bodySpec ++ pcsOpeningTailSpec F Proof) α) :
+    ((plainLaw (runStrategy (bodySpec ++ pcsOpeningTailSpec F Proof)
+      (PerChallenge.append bodySpec (pcsOpeningTailSpec F Proof) V.samplers ()) stTail)).map
+        Prod.fst).toOuterMeasure
+      {τTail |
+        evalWithIdealWitness w (Transcript.split bodySpec (pcsOpeningTailSpec F Proof) τTail).1
+          (V.decide x (Transcript.challenges bodySpec
+            (Transcript.split bodySpec (pcsOpeningTailSpec F Proof) τTail).1)) = some ()} ≤
+      PerChallenge.sum bodySpec ε := by
+  obtain ⟨S, hinit, hround⟩ := hRbr
+  have hrbr := rbrFrom_liftTrailingOpening Unit F Proof bodySpec V.samplers ε
+    (fun q => S x (some (w, q)))
+    (fun τBody => ∃ x' w', V.outputOn x (w, τBody) = some x' ∧ Accept x' w' ∧ ¬ rel x w)
+    (fun τTail =>
+      evalWithIdealWitness w (Transcript.split bodySpec (pcsOpeningTailSpec F Proof) τTail).1
+        (V.decide x (Transcript.challenges bodySpec
+          (Transcript.split bodySpec (pcsOpeningTailSpec F Proof) τTail).1)) = some ())
+    (fun τBody ops hwin => by
+      rw [Spec.Transcript.split_append] at hwin
+      exact ⟨(), (), hwin, trivial, hnw⟩)
+    ((hround x).2 w)
+  have hle := rbrFrom_le (bodySpec ++ pcsOpeningTailSpec F Proof)
+    (PerChallenge.append bodySpec (pcsOpeningTailSpec F Proof) V.samplers ())
+    (PerChallenge.append bodySpec (pcsOpeningTailSpec F Proof) ε ())
+    _ _ hrbr ((liftPrefixState_empty Unit F Proof bodySpec _).not.mpr
+      ((hround x).1 (hinit x) w)) stTail
+  rw [PerChallenge.sum_append] at hle
+  simpa only [PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq] using hle.trans_eq (add_zero _)
+
+private lemma toOuterMeasure_bind_map_pair {α β : Type*} (ν : PMF α) (f : α → α → β) (S : Set β) :
+    (ν.bind fun x => ν.map fun y => f x y).toOuterMeasure S =
+      (ν.bind fun x => ν.map fun y => (x, y)).toOuterMeasure {p | f p.1 p.2 ∈ S} := by
+  rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
+  refine tsum_congr fun x => congrArg (ν x * ·) ?_
+  simp only [PMF.toOuterMeasure_map_apply]
+  rfl
+
+private lemma pcsTail_subset_rbr_le
+    (V : Verifier OracleSpec.empty
+      (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec) Stmt Unit)
+    {rel : Stmt → ((Fin s → Bool) → F) → Prop}
+    {ε : PerChallenge (fun _ => ℝ≥0∞) bodySpec}
+    (hRbr : V.RbrKnowledgeSound rel Accept (fun _ τ _ => τ.1) ε)
+    (hε : PerChallenge.sum bodySpec ε ≠ ⊤) (x : Stmt) {α : Type}
+    (stTail : ProverStrategy (ProbOracleComp OracleSpec.empty)
+      (bodySpec ++ pcsOpeningTailSpec F Proof) α)
+    {S : Set (Transcript (bodySpec ++ pcsOpeningTailSpec F Proof))}
+    (h : ∀ τ₀ ∈ S, ∃ w, ¬ rel x w ∧ S ⊆ {τ |
+      evalWithIdealWitness w (Transcript.split bodySpec (pcsOpeningTailSpec F Proof) τ).1
+        (V.decide x (Transcript.challenges bodySpec
+          (Transcript.split bodySpec (pcsOpeningTailSpec F Proof) τ).1)) = some ()}) :
+    (((plainLaw (runStrategy (bodySpec ++ pcsOpeningTailSpec F Proof)
+      (PerChallenge.append bodySpec (pcsOpeningTailSpec F Proof) V.samplers ()) stTail)).map
+        Prod.fst).toOuterMeasure S).toReal ≤ (PerChallenge.sum bodySpec ε).toReal := by
+  rcases S.eq_empty_or_nonempty with rfl | ⟨τ₀, hτ₀⟩
+  · simp
+  · obtain ⟨w, hnw, hsub⟩ := h τ₀ hτ₀
+    exact ENNReal.toReal_mono hε <|
+      (MeasureTheory.measure_mono (μ := ((plainLaw _).map Prod.fst).toOuterMeasure) hsub).trans
+        (rbr_ideal_tail_le V hRbr x hnw stTail)
+
+/-- **Fixed-Round-0 two-run rewinding bound for `compileWitnessOracleVerifier`**: conditioned on a
+fixed Round-0 commitment `comm` and continuation strategy `stTail`, the extraction failure
+probability of `pcsTranscriptExtract openExtract` is bounded by `PerChallenge.sum bodySpec ε` plus
+`√(2 * Pr[IsCommitmentCollision])` over two independent runs of `stTail`. -/
+private theorem compileWitnessOracle_rewinding_fixedRound0_le
     (V : Verifier OracleSpec.empty
       (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec) Stmt Unit)
     (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
     {rel : Stmt → ((Fin s → Bool) → F) → Prop}
     {ε : PerChallenge (fun _ => ℝ≥0∞) bodySpec}
-    (extract : Commit → (Fin s → Bool) → F)
+    {openExtract : Proof → ((Fin s → Bool) → F) × Rand}
+    (hOpen : PCS.MultilinearOpeningExtractable openExtract)
     (hRbr : V.RbrKnowledgeSound rel Accept (fun _ τ _ => τ.1) ε)
-    (x : Stmt)
+    (hε : PerChallenge.sum bodySpec ε ≠ ⊤) (defaultRand : Rand) (x : Stmt) (comm : Commit)
+    {α : Type} (stTail : ProverStrategy (ProbOracleComp OracleSpec.empty)
+      (bodySpec ++ pcsOpeningTailSpec F Proof) α) :
+    let ν := (plainLaw (runStrategy (bodySpec ++ pcsOpeningTailSpec F Proof)
+      (compileWitnessOracleVerifier V PCS).samplers stTail)).map Prod.fst
+    (ν.toOuterMeasure {τTail |
+        (compileWitnessOracleVerifier V PCS).outputOn x (comm, τTail) = some () ∧
+          ¬ rel x (pcsTranscriptExtract openExtract (comm, τTail))}).toReal ≤
+      (PerChallenge.sum bodySpec ε).toReal +
+        Real.sqrt (2 * ((ν.bind fun τ₁ => ν.map fun τ₂ =>
+          pcsFindOpeningCollision PCS openExtract defaultRand comm
+            (pcsTailOpenings τ₁ ++ pcsTailOpenings τ₂)).toOuterMeasure
+            {col | PCS.IsCommitmentCollision col}).toReal) := by
+  intro ν
+  classical
+  let ideal w (τ : Transcript (bodySpec ++ pcsOpeningTailSpec F Proof)) :=
+    let τB := (Transcript.split bodySpec (pcsOpeningTailSpec F Proof) τ).1
+    evalWithIdealWitness w τB (V.decide x (Transcript.challenges bodySpec τB)) = some ()
+  let Bad := {τ | (compileWitnessOracleVerifier V PCS).outputOn x (comm, τ) = some () ∧
+    ¬ rel x (pcsTranscriptExtract openExtract (comm, τ))}
+  let Intra : Set (Transcript (bodySpec ++ pcsOpeningTailSpec F Proof)) :=
+    {τ | ∃ op₁ ∈ pcsTailOpenings τ, ∃ op₂ ∈ pcsTailOpenings τ,
+      isValidOpenedTable PCS openExtract comm op₁ ∧ isValidOpenedTable PCS openExtract comm op₂ ∧
+      (openExtract op₁.proof).1 ≠ (openExtract op₂.proof).1}
+  let B0 := {τ | τ ∈ Bad ∧ τ ∉ Intra ∧ ∀ w, ideal w τ}
+  let A w := {τ | τ ∈ Bad ∧ τ ∉ Intra ∧ τ ∉ B0 ∧ (∃ op ∈ pcsTailOpenings τ,
+    isValidOpenedTable PCS openExtract comm op ∧ (openExtract op.proof).1 = w) ∧
+    pcsTranscriptExtract openExtract (comm, τ) = w ∧ ideal w τ}
+  have hcover : Bad ⊆ B0 ∪ Intra ∪ ⋃ w, A w := fun τ hbad =>
+    if hI : τ ∈ Intra then Or.inl (Or.inr hI)
+    else if h0 : ∀ w, ideal w τ then Or.inl (Or.inl ⟨hbad, hI, h0⟩)
+    else by
+      have hout := (outputOn_compileWitnessOracleVerifier_tail V PCS x comm τ).symm.trans hbad.1
+      dsimp only at hout
+      split_ifs at hout with hok
+      rcases evalWithPCSOpenings_head_valid_or_all_ideal PCS hOpen comm _ _ _ hok with
+        hall | ⟨op₀, rest, hops, hv₀⟩
+      · exact absurd (fun w => (hall w).symm.trans hout) h0
+      · set w := (openExtract op₀.proof).1
+        rcases evalWithPCSOpenings_eq_ideal_or_break PCS comm w _ _ _ hok with
+          hideal | ⟨pt, op, hop, hvp, hne⟩
+        · exact Or.inr (Set.mem_iUnion.mpr ⟨w, hbad, hI, fun h => h0 h.2.2,
+            ⟨op₀, by simp [pcsTailOpenings, hops], hv₀, rfl⟩,
+            by simp [pcsTranscriptExtract, pcsTailOpenings, hops, w], hideal.symm.trans hout⟩)
+        · exact (hOpen comm pt op.value op.proof hvp) |> fun hs =>
+            absurd ⟨op₀, by simp [pcsTailOpenings, hops], op, hop, hv₀, ⟨hs.1, hs.2.1⟩,
+              fun heq => hne (hs.2.2.trans (by rw [← heq]))⟩ hI
+  have hB0 : (ν.toOuterMeasure B0).toReal ≤ (PerChallenge.sum bodySpec ε).toReal :=
+    pcsTail_subset_rbr_le V hRbr hε x stTail fun τ₀ hτ₀ => ⟨_, hτ₀.1.2, fun _ h => h.2.2 _⟩
+  have hBA : ∀ w, (ν.toOuterMeasure B0).toReal + (ν.toOuterMeasure (A w)).toReal ≤
+      (PerChallenge.sum bodySpec ε).toReal := fun w => by
+    rcases (A w).eq_empty_or_nonempty with hemp | ⟨τ₀, hτ₀⟩
+    · simpa [hemp] using hB0
+    · have hle := pcsTail_subset_rbr_le V hRbr hε x stTail (S := B0 ∪ A w) fun _ _ =>
+        ⟨w, hτ₀.2.2.2.2.1 ▸ hτ₀.1.2, Set.union_subset (s := B0) (t := A w)
+          (fun _ h => h.2.2 w) (fun _ h => h.2.2.2.2.2)⟩
+      rwa [Probability.PMF.toOuterMeasure_union_of_disjoint _ (s := B0) (t := A w)
+        (Set.disjoint_left.mpr fun _ h0 hA => hA.2.2.1 h0),
+        ENNReal.toReal_add (Probability.PMF.toOuterMeasure_ne_top _ _)
+          (Probability.PMF.toOuterMeasure_ne_top _ _)] at hle
+  rw [toOuterMeasure_bind_map_pair ν (fun τ₁ τ₂ =>
+    pcsFindOpeningCollision PCS openExtract defaultRand comm
+      (pcsTailOpenings τ₁ ++ pcsTailOpenings τ₂))]
+  refine Rewinding.pmf_rewinding_partition_le_sqrt ν Bad B0 Intra A _ hcover hB0 hBA ?_ ?_
+  · rintro τ₁ ⟨op₁, hm₁, op₂, hm₂, hv₁, hv₂, hne⟩ _
+    exact pcsFindOpeningCollision_sound PCS defaultRand comm
+      (List.mem_append_left _ hm₁) (List.mem_append_left _ hm₂) hv₁ hv₂ hne
+  · rintro _ _ hne τ₁ ⟨_, _, _, ⟨op₁, hm₁, hv₁, hw₁⟩, _⟩ τ₂ ⟨_, _, _, ⟨op₂, hm₂, hv₂, hw₂⟩, _⟩
+    exact pcsFindOpeningCollision_sound PCS defaultRand comm
+      (List.mem_append_left _ hm₁) (List.mem_append_right _ hm₂) hv₁ hv₂ (hw₁.symm ▸ hw₂.symm ▸ hne)
+
+/-- **Concrete two-run rewinding knowledge-soundness reduction for opening-extractable multilinear
+PCS compilation**: for any round-by-round knowledge-sound witness-oracle verifier `V` (with finite
+error sum) and any opening-extractable multilinear `PolyCommitScheme` (including `PerfectHiding`
+schemes such as `pedersenMultilinearPCS`), the probability that `compileWitnessOracleVerifier V PCS`
+accepts while `pcsTranscriptExtract openExtract` fails `rel x` is bounded by
+`PerChallenge.sum bodySpec ε + √(2 * Pr[IsCommitmentCollision])` against the two-run rewinder
+`pcsRewindCollisionExtractor`. -/
+-- game-spelling: exempt[ennreal-in-signature] (bridges RbrKnowledgeSound over PerChallenge ℝ≥0∞)
+theorem compileWitnessOracle_rewinding_knowledgeSound_le
+    (V : Verifier OracleSpec.empty
+      (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec) Stmt Unit)
+    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
+    {rel : Stmt → ((Fin s → Bool) → F) → Prop}
+    {ε : PerChallenge (fun _ => ℝ≥0∞) bodySpec}
+    {openExtract : Proof → ((Fin s → Bool) → F) × Rand}
+    (hOpen : PCS.MultilinearOpeningExtractable openExtract)
+    (hRbr : V.RbrKnowledgeSound rel Accept (fun _ τ _ => τ.1) ε)
+    (hε : PerChallenge.sum bodySpec ε ≠ ⊤)
+    (defaultRand : Rand) (x : Stmt) {α : Type}
     (P : ProbOracleComp OracleSpec.empty
       (ProverStrategy (ProbOracleComp OracleSpec.empty)
-        (pcsCompiledSpec Commit bodySpec F Proof) Unit)) :
-    (World.plain.eval ((compileWitnessOracleVerifier V PCS).execute x P)).toOuterMeasure
-        {r | r.output = some () ∧ ¬ rel x (extract r.transcript.1)} ≤
-      PerChallenge.sum bodySpec ε +
-        (World.plain.eval ((compileWitnessOracleVerifier V PCS).execute x P)).toOuterMeasure
-          {r | HasPCSExtractionBreak PCS extract r.transcript} := by
-  obtain ⟨S, hinit, hround⟩ := hRbr
-  let μ := World.plain.eval ((compileWitnessOracleVerifier V PCS).execute x P)
-  let noBreakWin : Set (Execution (pcsCompiledSpec Commit bodySpec F Proof) Unit Unit) :=
-    {r | r.output = some () ∧ ¬ rel x (extract r.transcript.1) ∧
-      ¬ HasPCSExtractionBreak PCS extract r.transcript}
-  let brkSet : Set (Execution (pcsCompiledSpec Commit bodySpec F Proof) Unit Unit) :=
-    {r | HasPCSExtractionBreak PCS extract r.transcript}
-  have hsub : {r : Execution (pcsCompiledSpec Commit bodySpec F Proof) Unit Unit |
-      r.output = some () ∧ ¬ rel x (extract r.transcript.1)} ⊆ noBreakWin ∪ brkSet := by
-    intro r ⟨ho, hnr⟩
-    by_cases hb : HasPCSExtractionBreak PCS extract r.transcript
-    · exact Or.inr hb
-    · exact Or.inl ⟨ho, hnr, hb⟩
-  refine (MeasureTheory.measure_mono hsub).trans
-    ((MeasureTheory.measure_union_le noBreakWin brkSet).trans (add_le_add ?_ le_rfl))
-  have hrbrNoBreak :
-      RbrFrom (pcsCompiledSpec Commit bodySpec F Proof)
-        (compileWitnessOracleVerifier V PCS).samplers
-        (pcsCompiledRbrError Commit bodySpec F Proof ε)
-        (fun p => match p with
-          | none => False
-          | some (comm, pb) =>
-            liftPrefixState Commit F Proof bodySpec (fun q => S x (some (extract comm, q))) pb)
-        (fun τ => (compileWitnessOracleVerifier V PCS).outputOn x τ = some () ∧
-          ¬ rel x (extract τ.1) ∧ ¬ HasPCSExtractionBreak PCS extract τ) := by
-    refine ⟨fun _ comm => (liftPrefixState_empty Commit F Proof bodySpec _).not.mpr
-        ((hround x).1 (hinit x) (extract comm)), fun comm => ?_⟩
-    rw [compileWitnessOracleVerifier_samplers, pcsCompiledRbrError]
-    refine rbrFrom_liftTrailingOpening Commit F Proof bodySpec V.samplers ε
-      (fun q => S x (some (extract comm, q))) _ _ ?_ ((hround x).2 (extract comm))
-    rintro τBody ops ⟨hout, hnot, hnoBrk⟩
-    rw [outputOn_compileWitnessOracleVerifier] at hout
-    dsimp only at hout
-    split_ifs at hout with hok
-    rcases evalWithPCSOpenings_eq_ideal_or_break PCS comm (extract comm) τBody
-        (V.decide x (Transcript.challenges bodySpec τBody)) ops hok with
-      heq | ⟨pt, op, hmem, hv, hne⟩
-    · refine ⟨(), (), ?_, trivial, hnot⟩
-      change evalWithIdealWitness (extract comm) τBody
-        (V.decide x (Transcript.challenges bodySpec τBody)) = some ()
-      exact heq.symm.trans hout
-    · exfalso
-      apply hnoBrk
-      change ∃ point op, op ∈ (Transcript.split bodySpec (pcsOpeningTailSpec F Proof)
-          (Transcript.append bodySpec (pcsOpeningTailSpec F Proof) τBody (ops, ()))).2.1 ∧ _
-      rw [Spec.Transcript.split_append]
-      exact ⟨pt, op, hmem, hv, hne⟩
-  rw [World.plain_eval_execute, PMF.toOuterMeasure_map_apply, plainLaw_bind]
-  refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun st => ?_
-  have hle := rbrFrom_le (pcsCompiledSpec Commit bodySpec F Proof)
-    (compileWitnessOracleVerifier V PCS).samplers
-    (pcsCompiledRbrError Commit bodySpec F Proof ε) _ _ hrbrNoBreak not_false st
-  rw [sum_pcsCompiledRbrError] at hle
-  exact hle
+        (pcsCompiledSpec Commit bodySpec F Proof) α)) :
+    ((World.plain.eval ((compileWitnessOracleVerifier V PCS).execute x P)).toOuterMeasure
+        {r | r.output = some () ∧ ¬ rel x (pcsTranscriptExtract openExtract r.transcript)}).toReal ≤
+      (PerChallenge.sum bodySpec ε).toReal +
+        Real.sqrt (2 * ((ProbComp.eval
+          (pcsRewindCollisionExtractor V PCS openExtract defaultRand P)).toOuterMeasure
+            {col | PCS.IsCommitmentCollision col}).toReal) := by
+  let μ₀ := (plainLaw P).bind plainLaw
+  have hL : World.plain.eval ((compileWitnessOracleVerifier V PCS).execute x P) =
+      μ₀.bind fun p =>
+        ((plainLaw (runStrategy (bodySpec ++ pcsOpeningTailSpec F Proof)
+          (compileWitnessOracleVerifier V PCS).samplers p.2)).map fun q =>
+            Execution.mk (p.1, q.1)
+              ((compileWitnessOracleVerifier V PCS).outputOn x (p.1, q.1)) q.2) := by
+    rw [World.plain_eval_execute, plainLaw_bind, PMF.map_bind]
+    dsimp only [μ₀]; rw [PMF.bind_bind]
+    refine congrArg (PMF.bind _) (funext fun st₀ => ?_)
+    simp only [runStrategy, plainLaw_bind, plainLaw_pure, PMF.map, PMF.bind_bind, PMF.pure_bind,
+      Function.comp_apply]
+    rfl
+  have hR : ProbComp.eval (pcsRewindCollisionExtractor V PCS openExtract defaultRand P) =
+      μ₀.bind fun p =>
+        let ν := (plainLaw (runStrategy (bodySpec ++ pcsOpeningTailSpec F Proof)
+          (compileWitnessOracleVerifier V PCS).samplers p.2)).map Prod.fst
+        ν.bind fun τ₁ => ν.map fun τ₂ =>
+          pcsFindOpeningCollision PCS openExtract defaultRand p.1
+            (pcsTailOpenings τ₁ ++ pcsTailOpenings τ₂) := by
+    rw [pcsRewindCollisionExtractor, ProbOracleComp.eval_run,
+      show (fun q : Empty => ProbComp.eval q.elim) = (fun e : Empty => e.elim) from
+        funext fun e => e.elim]
+    change plainLaw _ = _
+    simp only [μ₀, plainLaw_bind, plainLaw_pure, PMF.bind_bind, PMF.map, Function.comp_apply,
+      PMF.pure_bind]
+  rw [hL, hR]
+  refine Probability.PMF.toOuterMeasure_bind_toReal_le_add_sqrt μ₀ _ _ _ _ (by norm_num)
+    fun ⟨comm, stTail⟩ _ => ?_
+  have hpt := compileWitnessOracle_rewinding_fixedRound0_le V PCS hOpen hRbr hε defaultRand x comm
+    stTail
+  simpa only [PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq] using hpt
+
+/-- On the honest PCS-compiled prover `compileWitnessOracleReduction`, every opening proof across
+both rewound runs reveals the same committed table `w₀`, so `pcsRewindCollisionExtractor` outputs
+the dummy non-collision `⟨0, defaultRand, 0, defaultRand⟩` with probability `1`. -/
+theorem pcsRewindCollisionExtractor_honest_eq_pure
+    (R : Reduction OracleSpec.empty OracleSpec.empty
+      (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec)
+      Stmt ((Fin s → Bool) → F) Unit Unit)
+    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
+    (randSampler : ProbComp Rand)
+    {openExtract : Proof → ((Fin s → Bool) → F) × Rand}
+    (hHonest : ∀ w₀ rand pt,
+      (openExtract (PCS.openEval (multilinearExtension w₀) rand pt).proof).1 = w₀)
+    (defaultRand : Rand) (x : Stmt) (w : (Fin s → Bool) → F) :
+    ProbComp.eval (pcsRewindCollisionExtractor R.verifier PCS openExtract defaultRand
+      ((compileWitnessOracleReduction R PCS randSampler).prover x w)) =
+      PMF.pure ⟨0, defaultRand, 0, defaultRand⟩ := by
+  let μ := ProbComp.eval (pcsRewindCollisionExtractor R.verifier PCS openExtract defaultRand
+    ((compileWitnessOracleReduction R PCS randSampler).prover x w))
+  have hsup : ∀ col ∈ μ.support, col = ⟨0, defaultRand, 0, defaultRand⟩ := by
+    intro col hcol
+    dsimp only [μ, pcsRewindCollisionExtractor] at hcol
+    rw [ProbOracleComp.eval_run,
+      show (fun q : Empty => ProbComp.eval q.elim) = (fun e : Empty => e.elim) from
+        funext fun e => e.elim] at hcol
+    change col ∈ (plainLaw _).support at hcol
+    simp only [compileWitnessOracleReduction,
+      compileWitnessOracleVerifier_samplers, plainLaw_bind, plainLaw_pure, plainLaw_sample,
+      PMF.pure_bind, PMF.bind_bind, PMF.mem_support_bind_iff, PMF.support_pure,
+      Set.mem_singleton_iff] at hcol
+    rcases hcol with ⟨rand, _, st₀, _, ⟨w₀, stBody⟩, _, stRec, _, stComp', hst, p₁, hp₁, p₂, hp₂,
+      rfl⟩
+    let tailFn (p : Transcript bodySpec × (Unit × Unit)) :
+        ProbOracleComp OracleSpec.empty (ProverStrategy (ProbOracleComp OracleSpec.empty)
+          (pcsOpeningTailSpec F Proof) (Unit × Unit)) :=
+      pure (show ProbOracleComp OracleSpec.empty
+        (List (PolyCommitScheme.Opening F Proof) × (Unit × Unit)) from
+        pure ((collectWitnessQueries w₀ p.1 (R.verifier.decide x
+          (Transcript.challenges bodySpec p.1))).2.map
+            (PCS.openEval (multilinearExtension w₀) rand), p.2))
+    have hall : ∀ p ∈ (plainLaw (runStrategy (bodySpec ++ pcsOpeningTailSpec F Proof)
+          (PerChallenge.append bodySpec (pcsOpeningTailSpec F Proof) R.verifier.samplers ())
+          stComp')).support,
+        ∀ op ∈ pcsTailOpenings p.1, (openExtract op.proof).1 = w₀ := by
+      intro p hp op hop
+      have hpin : p ∈ (plainLaw (ProverStrategy.append bodySpec (pcsOpeningTailSpec F Proof) stRec
+          tailFn >>= runStrategy (bodySpec ++ pcsOpeningTailSpec F Proof)
+            (PerChallenge.append bodySpec (pcsOpeningTailSpec F Proof)
+              R.verifier.samplers ()))).support := by
+        rw [plainLaw_bind, PMF.mem_support_bind_iff]; exact ⟨stComp', hst, hp⟩
+      rw [plainLaw_run_append (s₁ := bodySpec) (s₂ := pcsOpeningTailSpec F Proof)
+        R.verifier.samplers () stRec tailFn, PMF.mem_support_bind_iff] at hpin
+      obtain ⟨⟨τBody, q⟩, _, hp2⟩ := hpin
+      simp only [tailFn, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind, PMF.pure_map,
+        PMF.support_pure, Set.mem_singleton_iff] at hp2
+      subst hp2
+      rw [pcsTailOpenings, Spec.Transcript.split_append] at hop
+      obtain ⟨pt, _, rfl⟩ := List.mem_map.mp hop
+      exact hHonest w₀ rand pt
+    exact pcsFindOpeningCollision_eq_dummy_of_all_eq PCS openExtract defaultRand _ w₀ fun op hop =>
+      (List.mem_append.mp hop).elim (hall p₁ hp₁ op) (hall p₂ hp₂ op)
+  refine PMF.ext fun col => ?_
+  rw [PMF.pure_apply]
+  split_ifs with h
+  · subst h
+    have h1 := μ.tsum_coe
+    rwa [tsum_eq_single _ fun a hne => (μ.apply_eq_zero_iff a).mpr fun ha => hne (hsup a ha)] at h1
+  · exact (μ.apply_eq_zero_iff col).mpr fun ha => h (hsup col ha)
+
+/-- On the honest PCS-compiled prover `compileWitnessOracleReduction`, `pcsRewindCollisionExtractor`
+outputs a valid `CommitmentCollision` with probability `0`. -/
+theorem pcsRewindCollisionExtractor_honest_eq_zero
+    (R : Reduction OracleSpec.empty OracleSpec.empty
+      (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec)
+      Stmt ((Fin s → Bool) → F) Unit Unit)
+    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
+    (randSampler : ProbComp Rand)
+    {openExtract : Proof → ((Fin s → Bool) → F) × Rand}
+    (hHonest : ∀ w₀ rand pt,
+      (openExtract (PCS.openEval (multilinearExtension w₀) rand pt).proof).1 = w₀)
+    (defaultRand : Rand) (x : Stmt) (w : (Fin s → Bool) → F) :
+    ((ProbComp.eval (pcsRewindCollisionExtractor R.verifier PCS openExtract defaultRand
+        ((compileWitnessOracleReduction R PCS randSampler).prover x w))).toOuterMeasure
+      {col | PCS.IsCommitmentCollision col}).toReal = 0 := by
+  rw [pcsRewindCollisionExtractor_honest_eq_pure R PCS randSampler hHonest defaultRand x w,
+    PMF.toOuterMeasure_pure_apply, ite_eq_right (fun h => h.2.2.1 rfl), ENNReal.toReal_zero]
 
 end WitnessOracleToPCS
 
@@ -1257,31 +1708,84 @@ theorem spartanSparkPCS_sound_le (k : ℕ) (addrEnc : (Fin (s + 1) → Bool) ↪
   push_cast
   rfl
 
-/-- **Modular computational knowledge-soundness decomposition for `spartanSparkPCSVerifier`**:
-for an arbitrary `PolyCommitScheme` (without assuming unconditional extractability), extraction
-failure probability is bounded by `(6*(s+1) + 1 + 3*(2*(2^(s+1) + 2^k) + 3*k)) / |F|` plus the
-probability that the prover produces a PCS extraction break `HasPCSExtractionBreak`. -/
-theorem spartanSparkPCS_knowledgeSound_or_break (k : ℕ) (addrEnc : (Fin (s + 1) → Bool) ↪ F)
-    (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
-    (extract : Commit → (Fin s → Bool) → F) (hk : 2 ^ k < ringChar F)
-    (x : SparseAffineInstance F s k)
+/-- **Concrete two-run rewinding knowledge-soundness reduction for Pedersen-compiled
+`spartanSparkPCSVerifier`**: for any `PedersenMultilinearKey` and `2 ^ k < ringChar F`, the
+probability that `spartanSparkPCSVerifier` accepts while `pcsTranscriptExtract id` fails `x.Sat`
+is bounded by `(6*(s+1) + 1 + 3*(2*(2^(s+1) + 2^k) + 3*k)) / |F|` plus
+`√(2 * Pr[IsMultilinearDLRelation key])` against the two-run rewinder
+`pedersenCollisionToDL <$> pcsRewindCollisionExtractor ...`. -/
+theorem spartanSparkPCS_pedersen_rewinding_knowledgeSound_le
+    {G : Type} [AddCommGroup G] [Module F G]
+    (k : ℕ) (addrEnc : (Fin (s + 1) → Bool) ↪ F)
+    (key : PedersenMultilinearKey F G s) (hk : 2 ^ k < ringChar F)
+    (x : SparseAffineInstance F s k) {α : Type}
     (P : ProbOracleComp OracleSpec.empty
       (ProverStrategy (ProbOracleComp OracleSpec.empty)
-        (spartanSparkPCSSpec F Commit Proof s k) Unit)) :
-    (World.plain.eval ((spartanSparkPCSVerifier k addrEnc PCS).execute x P)).toOuterMeasure
-        {r | r.output = some () ∧ ¬ x.Sat (extract r.transcript.1)} ≤
-      ((6 * (s + 1) + 1 + 3 * (2 * (2 ^ (s + 1) + 2 ^ k) + 3 * k) : ℕ) : ℝ≥0∞) /
-          Fintype.card F +
-        (World.plain.eval ((spartanSparkPCSVerifier k addrEnc PCS).execute x P)).toOuterMeasure
-          {r | HasPCSExtractionBreak PCS extract r.transcript} := by
-  have h := compileWitnessOracle_knowledgeSound_or_break (spartanSparkVerifier k addrEnc) PCS
-    extract (spartanSparkIOP_rbrKnowledgeSound k addrEnc hk) x P
+        (spartanSparkPCSSpec F G (((Fin s → Bool) → F) × F) s k) α)) :
+    ((World.plain.eval ((spartanSparkPCSVerifier k addrEnc
+        (pedersenMultilinearPCS key)).execute x P)).toOuterMeasure
+        {r | r.output = some () ∧ ¬ x.Sat (pcsTranscriptExtract id r.transcript)}).toReal ≤
+      (6 * (s + 1) + 1 + 3 * (2 * (2 ^ (s + 1) + 2 ^ k) + 3 * k) : ℝ) / Fintype.card F +
+        Real.sqrt (2 * ((ProbComp.eval
+          (pedersenCollisionToDL <$>
+            pcsRewindCollisionExtractor (spartanSparkVerifier k addrEnc)
+              (pedersenMultilinearPCS key) id 0 P)).toOuterMeasure
+            {rel | IsMultilinearDLRelation key rel}).toReal) := by
   have hsum : PerChallenge.sum (spartanSparkBodySpec F s k) (spartanSparkRbrError F s k) =
       ((6 * (s + 1) + 1 + 3 * (2 * (2 ^ (s + 1) + 2 ^ k) + 3 * k) : ℕ) : ℝ≥0∞) /
         Fintype.card F := by
-    rw [← sum_pcsCompiledRbrError Commit _ F Proof, ← spartanSparkPCSRbrError]
+    rw [← sum_pcsCompiledRbrError G _ F (((Fin s → Bool) → F) × F), ← spartanSparkPCSRbrError]
     exact sum_spartanSparkPCSRbrError
-  rwa [hsum] at h
+  have hε : PerChallenge.sum (spartanSparkBodySpec F s k) (spartanSparkRbrError F s k) ≠ ⊤ := by
+    rw [hsum]
+    exact ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+  have h := compileWitnessOracle_rewinding_knowledgeSound_le (spartanSparkVerifier k addrEnc)
+    (pedersenMultilinearPCS key) (pedersenMultilinearPCS_openingExtractable key)
+    (spartanSparkIOP_rbrKnowledgeSound k addrEnc hk) hε 0 x P
+  have hsumR : (PerChallenge.sum (spartanSparkBodySpec F s k) (spartanSparkRbrError F s k)).toReal =
+      (6 * (s + 1) + 1 + 3 * (2 * (2 ^ (s + 1) + 2 ^ k) + 3 * k) : ℝ) / Fintype.card F := by
+    rw [hsum, ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast]
+    push_cast; rfl
+  have hdl : ((ProbComp.eval (pcsRewindCollisionExtractor (spartanSparkVerifier k addrEnc)
+      (pedersenMultilinearPCS key) id 0 P)).toOuterMeasure
+        {col | (pedersenMultilinearPCS key).IsCommitmentCollision col}).toReal ≤
+      ((ProbComp.eval (pedersenCollisionToDL <$>
+        pcsRewindCollisionExtractor (spartanSparkVerifier k addrEnc)
+          (pedersenMultilinearPCS key) id 0 P)).toOuterMeasure
+        {rel | IsMultilinearDLRelation key rel}).toReal := by
+    rw [ProbComp.eval_map, PMF.toOuterMeasure_map_apply]
+    exact Probability.PMF.toOuterMeasure_toReal_mono _ fun _ hcol =>
+      isMultilinearDLRelation_of_collision key hcol
+  rw [spartanSparkPCSVerifier]
+  refine h.trans ?_
+  rw [hsumR]
+  exact add_le_add le_rfl (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hdl zero_le_two))
+
+/-- **Concrete two-run rewinding language-soundness reduction for Pedersen-compiled
+`spartanSparkPCSVerifier`** on unsatisfiable sparse affine R1CS instances (`∀ w, ¬ x.Sat w`). -/
+theorem spartanSparkPCS_pedersen_rewinding_sound_le
+    {G : Type} [AddCommGroup G] [Module F G]
+    (k : ℕ) (addrEnc : (Fin (s + 1) → Bool) ↪ F)
+    (key : PedersenMultilinearKey F G s) (hk : 2 ^ k < ringChar F)
+    {x : SparseAffineInstance F s k} (hUnsat : ∀ w, ¬ x.Sat w) {α : Type}
+    (P : ProbOracleComp OracleSpec.empty
+      (ProverStrategy (ProbOracleComp OracleSpec.empty)
+        (spartanSparkPCSSpec F G (((Fin s → Bool) → F) × F) s k) α)) :
+    ((World.plain.eval ((spartanSparkPCSVerifier k addrEnc
+        (pedersenMultilinearPCS key)).execute x P)).toOuterMeasure
+        {r | r.output = some ()}).toReal ≤
+      (6 * (s + 1) + 1 + 3 * (2 * (2 ^ (s + 1) + 2 ^ k) + 3 * k) : ℝ) / Fintype.card F +
+        Real.sqrt (2 * ((ProbComp.eval
+          (pedersenCollisionToDL <$>
+            pcsRewindCollisionExtractor (spartanSparkVerifier k addrEnc)
+              (pedersenMultilinearPCS key) id 0 P)).toOuterMeasure
+            {rel | IsMultilinearDLRelation key rel}).toReal) := by
+  have h := spartanSparkPCS_pedersen_rewinding_knowledgeSound_le k addrEnc key hk x P
+  have hset : {r : Execution (spartanSparkPCSSpec F G (((Fin s → Bool) → F) × F) s k) Unit α |
+      r.output = some ()} =
+      {r | r.output = some () ∧ ¬ x.Sat (pcsTranscriptExtract id r.transcript)} := by
+    ext r; exact ⟨fun ho => ⟨ho, hUnsat _⟩, And.left⟩
+  rwa [hset]
 
 end SpartanSparkPCS
 

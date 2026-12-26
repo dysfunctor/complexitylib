@@ -223,17 +223,14 @@ theorem dens_lt_length_path_le {A : Finset ι} {t : DecisionTree ι β}
         t₀.leafCount_pos, t₁.leafCount_pos]
     | succ k =>
       -- The subtrees never query `i`, so their paths do not depend on bit `i`.
-      have hindep {t' : DecisionTree ι β} (ht' : t'.QueriesDistinctFrom (insert i A))
-          (x : ι → Bool) (b : Bool) : t'.path (Function.update x i b) = t'.path x :=
-        t'.path_eq_of_forall_mem_queries fun j hj => Function.update_of_ne
-          (fun (e : j = i) => ht'.notMem_queries x hj (by subst e; exact mem_insert_self j A)) _ _
       have hstep (s : ι → Bool) :
           𝔼 a, (if k + 1 < ((node i t₀ t₁).path (Function.update s i a)).length then (1 : ℝ)
             else 0) =
           ((if k < (t₀.path s).length then 1 else 0) +
             (if k < (t₁.path s).length then 1 else 0)) / 2 := by
         rw [Fintype.expect_bool]
-        simp [path, hindep h₀, hindep h₁]
+        simp [path, h₀.path_update_of_mem (mem_insert_self i A),
+          h₁.path_update_of_mem (mem_insert_self i A)]
       rw [← Fintype.expect_boole, ← Fintype.expect_expect_update _ i]
       simp_rw [hstep]
       rw [← expect_div, expect_add_distrib, Fintype.expect_boole, Fintype.expect_boole]

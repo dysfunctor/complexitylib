@@ -19,11 +19,12 @@ readout-level adaptive QROM soundness and single-shot, terminal/post-readout str
 (zero-rewinding) deterministic-RBR QROM knowledge soundness via
 `CslibFrontier.Crypto.Quantum.QROM.BcsTrace` ([CMS2019]; [Zhandry2019]; [CFHL2021]).
 
-**Scope note:** Both theorems are intermediate readout-level steps lifted to end-to-end `bcsVerify`
-theorems in `CslibFrontier.Crypto.Quantum.QROM.BcsQrom` (with the soundness theorem registered in
-`CslibFrontierResults.Entries.CryptoAtlasQROMUC`; tracked under `#4987` and `#643`). They abstract
-over a `BcsVerifierReadout` whose readout registers match the oracles on accepting branches
-(`hsupp`) and assume a fixed deterministic channel-interleaving schedule `A.sched`. Moreover,
+**Scope note:** Both theorems are intermediate readout-level steps lifted to end-to-end
+`bcsVerifyFixedLen` theorems in `CslibFrontier.Crypto.Quantum.QROM.BcsQrom` (with the soundness
+theorem registered in `CslibFrontierResults.Entries.CryptoAtlasQROMUC`; tracked under `#4987` and
+`#643`). They abstract over a `BcsVerifierReadout` whose readout registers match the oracles on
+accepting branches (`hsupp`) and assume a fixed deterministic channel-interleaving schedule
+`A.sched`. Moreover,
 `bcs_readout_qrom_deterministic_rbr_knowledge_soundness` assumes the deterministic-extraction
 predicate `IOPDeterministicRoundByRoundKnowledgeSoundness` (a strictly stronger special case than
 general probabilistic or state-restoration knowledge soundness, which remains open in `#6042` and
@@ -103,8 +104,9 @@ structure BcsVerifierReadout (r d σ q_V : ℕ) (Stmt Wit Sym Chal : Type)
   mtVal : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Fin q_V → BitString σ
   /-- Verifier acceptance predicate computed purely from the readout register. -/
   accept : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop
-  /-- Each Fiat–Shamir slot decodes to the transcript-chained BCS round-`j` query. -/
-  hfs_decode : ∀ a (j : Fin r),
+  /-- On accepting branches, each Fiat–Shamir slot decodes to the transcript-chained BCS round-`j`
+  query. -/
+  hfs_decode : ∀ a (j : Fin r), accept a →
     fsDecode (fsSlot a j) =
       (stmt a, rootPrefix (prf a).roots j, List.ofFn (prefixChallenges (chals a) j))
   /-- When `accept a` holds, the compressed Merkle trace is collision-free, and every active
@@ -128,6 +130,7 @@ private theorem bcs_goodStep_at_of_doomed
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
     {a : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W}
     {D_MT : OracleDB ι_MT (BitString σ)} {D_FS : OracleDB ι_FS Chal}
+    (hacc : R.accept a)
     (hnoBad : ¬ bcsBadDB r d decSym defaultSym toBits fsDecode doomed goodStep (D_MT, D_FS))
     (hfs : ∀ j : Fin r, D_FS (R.fsSlot a j) = some (R.chals a j))
     (j : Fin r)
@@ -148,7 +151,7 @@ private theorem bcs_goodStep_at_of_doomed
   have hprev : List.ofFn (prefixChallenges (R.chals a) j) = (List.ofFn (R.chals a)).take j.val :=
     List.ext_getElem (by simp [Nat.le_of_lt j.isLt]) fun _ _ _ => by simp [prefixChallenges]
   unfold bcsBadFSAt
-  rw [R.hfs_decode]
+  rw [R.hfs_decode a j hacc]
   dsimp only
   rw [length_rootPrefix, List.length_ofFn, hrt, List.dropLast_concat, List.getLastD_concat,
     hprev, bcsExtractTranscript_take_ofFn]
@@ -171,6 +174,7 @@ theorem bcs_goodSteps_of_not_bcsBadDB
     (hstep_d : ∀ pref π c, doomed (R.stmt a) pref → goodStep (R.stmt a) pref π c →
       doomed (R.stmt a) (pref ++ [(π, c)]))
     {D_MT : OracleDB ι_MT (BitString σ)} {D_FS : OracleDB ι_FS Chal}
+    (hacc : R.accept a)
     (hnoBad : ¬ bcsBadDB r d decSym defaultSym toBits fsDecode doomed goodStep (D_MT, D_FS))
     (hfs : ∀ j : Fin r, D_FS (R.fsSlot a j) = some (R.chals a j)) :
     ∀ j : Fin r,
@@ -188,8 +192,9 @@ theorem bcs_goodSteps_of_not_bcsBadDB
       have hdom := ih (Nat.le_of_lt hm)
       rw [List.take_succ_eq_append_getElem (by simpa [fullTr] using Nat.lt_of_succ_le hm)]
       simpa only [fullTr, List.getElem_ofFn] using
-        hstep_d _ _ _ hdom (bcs_goodStep_at_of_doomed R hnoBad hfs ⟨m, hm⟩ hdom)
-  exact fun j => bcs_goodStep_at_of_doomed R hnoBad hfs j (hprefix_good j.val (Nat.le_of_lt j.isLt))
+        hstep_d _ _ _ hdom (bcs_goodStep_at_of_doomed R hacc hnoBad hfs ⟨m, hm⟩ hdom)
+  exact fun j =>
+    bcs_goodStep_at_of_doomed R hacc hnoBad hfs j (hprefix_good j.val (Nat.le_of_lt j.isLt))
 
 /-- Pointwise sum-of-squares covering bound on `TwoJointState`: if every basis state in the support
 of `v` triggers `Bad`, some `E_fs j`, or some `E_mt m`, then `‖v‖²` is bounded by the sum of the
@@ -409,7 +414,7 @@ theorem bcs_readout_qrom_soundness
       Bool.false_ne_true ((hrbr.iopVerify_eq_false hnotlang _ (R.chals a)
         (bcs_goodSteps_of_not_bcsBadDB R (doomed := fun x pref => x ∉ lang ∧ doomed x pref)
           ⟨hnotlang, hrbr.init_doomed _ hnotlang⟩
-          (fun _ _ _ hd hg => ⟨hd.1, hrbr.step_doomed _ _ _ _ hd.2 hg⟩) hnoBad hfs)).symm.trans
+          (fun _ _ _ hd hg => ⟨hd.1, hrbr.step_doomed _ _ _ _ hd.2 hg⟩) hacc hnoBad hfs)).symm.trans
         (R.haccept_iop a D_MT hacc
           (traceCollisionFree_dbToTrace_of_not_bcsBadColl toBits fun hc => hnoBad (Or.inl hc)) hmt))
 
@@ -473,7 +478,7 @@ theorem bcs_readout_qrom_deterministic_rbr_knowledge_soundness
   · exact fun _ _ h => h.1
   · intro a D_MT D_FS ⟨hacc, hnotrel⟩ hnoBad hfs hmt
     exact hnotrel (hks.rel_iopExtract_of_goodSteps (R.stmt a) _ (R.chals a)
-      (bcs_goodSteps_of_not_bcsBadDB R (hks.init_doomed _) (hks.step_doomed _) hnoBad hfs)
+      (bcs_goodSteps_of_not_bcsBadDB R (hks.init_doomed _) (hks.step_doomed _) hacc hnoBad hfs)
       (R.haccept_iop a D_MT hacc
         (traceCollisionFree_dbToTrace_of_not_bcsBadColl toBits fun hc => hnoBad (Or.inl hc)) hmt))
 
@@ -508,7 +513,7 @@ private example :
     { stmt := fun _ => (), prf := fun _ => { roots := fun _ => [], openings := [] }
       chals := fun a _ => a.2.1.2, fsSlot := fun _ _ => (), mtActive := fun _ m => m.elim0
       mtSlot := fun _ m => m.elim0, mtVal := fun _ m => m.elim0, accept := fun a => a.2.1.2 = 0
-      hfs_decode := fun _ j => by cases Subsingleton.elim j 0; rfl
+      hfs_decode := fun _ j _ => by cases Subsingleton.elim j 0; rfl
       haccept_iop := fun a _ hacc _ _ => by simp [iopVerify, iop, hacc] }
   have hrun (H₁ : Unit → BitString 4) (H₂ : Unit → ZMod 16) :
       A.runAt H₁ H₂ 1 = ket (((), 0), ((), H₂ ()), ()) := by

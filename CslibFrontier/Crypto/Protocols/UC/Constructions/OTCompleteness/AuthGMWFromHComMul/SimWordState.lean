@@ -26,8 +26,15 @@ growth bounds (`SimWordState.Growth`) into a uniform strict-PPT certificate, so 
 UC composition obtains strict PPT for the simulator and for every composed ideal-world adversary
 without re-proving it.
 
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.authGMW2SimWordCertificate`: strict-PPT certificate for
+  `authGMW2SimWord cap` over `authGMWIdealNetPort 2` and `agmwRealNetPort`.
+
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.authGMW2SimWordCertificate_step_le`: linear-in-request reply and
+  encoded-state growth bounds for `authGMW2SimWordCertificate`.
 * `Cslib.Crypto.Protocols.UC.authGMW2SimWord_isPPT`: `authGMW2SimWord cap` is uniform strict
   PPT over `authGMWIdealNetPort 2` and `agmwRealNetPort` whenever `cap` is polynomial-time
   computable from unary `κ` to binary `encNat`.
@@ -55,7 +62,9 @@ open Turing.MultiTapeTM Cslib.Probability
 
 private noncomputable abbrev encP : PPTParam 2 ↪ List Bool := encPPTParam 2
 
-private noncomputable def authGMW2SimWordCertificate {cap : ℕ → ℕ}
+/-- Uniform strict-PPT certificate for `authGMW2SimWord cap` over `authGMWIdealNetPort 2` and
+`agmwRealNetPort`, whose state codec is the total word codec of `AGMWSimWordState`. -/
+noncomputable def authGMW2SimWordCertificate {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     PPTCertificate (authGMW2SimWord cap)
       (WordInterface.net (authGMWIdealNetPort 2)) (WordInterface.net agmwRealNetPort) :=
@@ -97,6 +106,24 @@ private noncomputable def authGMW2SimWordCertificate {cap : ℕ → ℕ}
       rw [agmwSimWordStateDecoder.decode_enc] at hy
       exact (authGMW2SimWord_growth cap p.secParam p.corrupted p.replyBound _ s y hy).2 }
 
+/-- Linear-step bound for `authGMW2SimWordCertificate`: on every supported activation, over any
+reply bound `b`, the reply and the new encoded state exceed the old encoded state by at most
+`2 ^ 16` bits per unit of request cost. -/
+theorem authGMW2SimWordCertificate_step_le {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) (κ : ℕ) (C : Finset (Fin 2)) (b : ℕ)
+    (q : AGMWRealQ) (s : (authGMW2SimWord cap κ C).State)
+    (y : AGMWRealR × (authGMW2SimWord cap κ C).State)
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith
+      (WordInterface.net (authGMWIdealNetPort 2)) b
+      (((authGMW2SimWord cap κ C).handle q).run s))) :
+    (agmwRealNetPort.reply y.1).length ≤
+        (((authGMW2SimWordCertificate hcap).codec κ C).enc s).length +
+          2 ^ 16 * ((agmwRealNetPort.query q).length + 1) ∧
+      (((authGMW2SimWordCertificate hcap).codec κ C).enc y.2).length ≤
+        (((authGMW2SimWordCertificate hcap).codec κ C).enc s).length +
+          2 ^ 16 * ((agmwRealNetPort.query q).length + 1) :=
+  authGMW2SimWord_growth cap κ C b q s y hy
+
 /-- Uniform strict-PPT certificate for `authGMW2SimWord cap` over `authGMWIdealNetPort 2` and
 `agmwRealNetPort`, for any capacity function `cap` computable in polynomial time from unary `κ` to
 binary `encNat`. -/
@@ -117,7 +144,7 @@ theorem isPPT_compSim_authGMW2SimWord {cap : ℕ → ℕ}
     realize_ppt
   exact a.isPPT_comp_of_steady (authGMW2SimWordCertificate hcap) hsteady budget hbudget
     (fun p req s => hsends p req.2 s) (fun _ => 2 ^ 16) hK fun p q s y hy =>
-      authGMW2SimWord_growth cap p.secParam p.corrupted p.replyBound q s y hy
+      authGMW2SimWordCertificate_step_le hcap p.secParam p.corrupted p.replyBound q s y hy
 
 /-- Running the word-state simulator `authGMW2SimWord cap` against the word-state functionality
 `fAuthGMWWord 2 cap` is execution-equivalent to running `authGMW2Sim cap` against

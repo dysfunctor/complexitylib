@@ -233,7 +233,8 @@ private theorem buildMidState_eq_at_sid (C : Finset (Fin 2)) (g g' : GhostState)
     (htC_sid : ∀ tagC, (sid, tagC) ∈ g.blindTagC →
       S_sid.bind MidServerRec.pakeBundle =
         ((buildMidState C g roFn (Function.update fRest sid p₂)).servers sid).bind
-          MidServerRec.pakeBundle) :
+          MidServerRec.pakeBundle)
+    (hpr : g'.e.pendingRegs = g.e.pendingRegs := by rfl) :
     buildMidState C g' roFn (Function.update fRest sid p₁) =
       { buildMidState C g roFn (Function.update fRest sid p₂) with
         servers := Function.update
@@ -266,7 +267,7 @@ private theorem buildMidState_eq_at_sid (C : Finset (Fin 2)) (g g' : GhostState)
       rcases eq_or_ne s sid with rfl | hs
       · simpa only [Function.update_self] using htC_sid tagC hm
       · simp only [Function.update_of_ne hs])
-  exact MidState.ext (by simp only [buildMidState, hf, hroC, hfx]) hroC
+  exact MidState.ext (by simp only [buildMidState, hf, hroC, hfx]) hpr hroC
     (by simp only [buildMidState, hfx]) hhk (funext hsvr) (funext hcl) hpo hbad
 
 private theorem g2Relate_comm_newKey_indep
@@ -930,18 +931,22 @@ private theorem ghostEvalRO_saltBad_eq (outLen : ℕ → ℕ) (κ : ℕ) (C : Fi
     supp_cases hm
     rfl
 
-/-- Every `.inr` network or sub-functionality query in `ghostStep` leaves `GhostState.saltBad`
-unchanged. -/
+/-- Every `.inr` network or sub-functionality query in `ghostStep` other than `deliverRegister`
+leaves `GhostState.saltBad` unchanged. -/
 theorem ghostStep_inr_saltBad_eq (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (q : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+    (hnd : ∀ uid, q ≠ .inr (.outer (.deliverRegister uid)))
     (g : GhostState) (a : PAKEtoAPAKELocalExecSpec (.inr q)) (g' : GhostState)
     (hm : (a, g') ∈ (ghostStep saltLen outLen keyLen kcLen κ C (.inr q) g).support) :
     g'.saltBad = g.saltBad := by
   rcases q with ⟨_, _⟩ | ⟨nq | ⟨j, sq⟩⟩
   · supp_cases hm [ghostStep]
     rfl
-  · cases nq <;> dsimp only [ghostStep] at hm
-    all_goals
+  · cases nq with
+    | deliverRegister uid => exact absurd rfl (hnd uid)
+    | readPwdFile _ | readServerSalt _ | deliverSalt _ _ | readServerConfirm _
+    | readClientConfirm _ | deliverServerConfirm _ _ | deliverClientConfirm _ _ =>
+      dsimp only [ghostStep] at hm
       repeat' first | supp_cases hm <;> rfl | split at hm
   · fin_cases j
     · rcases sq with ⟨_, _⟩ | bq
@@ -1013,20 +1018,26 @@ private theorem g2_simulates_g1_until_saltBad (saltLen outLen keyLen kcLen : ℕ
     (fun q g ⟨hinv, hkl⟩ hgood cont ih => by
       rcases q with ⟨i, x⟩ | q
       · exact g2Relate_step_inl saltLen outLen keyLen kcLen κ C i x g hinv hkl hgood cont ih
-      · refine ProbOracleComp.simulation_untilBad_step_exact ?_ (fun a g' hm => ?_) ih
-        · rcases q with ⟨_, _⟩ | nq
-          · dsimp only [ghostStep]
-            exact g2Relate_comm_det outLen keyLen kcLen κ C g g _ _ rfl rfl fun _ _ _ _ => rfl
-          · cases nq with
-            | outer nq =>
-              exact g2Relate_comm_outer saltLen outLen keyLen kcLen κ C nq g hinv hkl
-            | sub j sq => exact g2Relate_comm_sub saltLen outLen keyLen kcLen κ C j sq g hinv
-        · have hgood' : g'.saltBad = false :=
-            (ghostStep_inr_saltBad_eq saltLen outLen keyLen kcLen κ C q g a g' hm).trans hgood
-          exact ⟨⟨ghostStep_preserves_ghostInv saltLen outLen keyLen kcLen κ C (.inr q) g hinv
-              a g' hm hgood',
-            ghostStep_preserves_ghostKeyLenInv saltLen outLen keyLen kcLen κ C (.inr q) g hkl
-              a g' hm⟩, hgood'⟩)
+      · by_cases hdr : ∃ uid, q = .inr (.outer (.deliverRegister uid))
+        · rcases hdr with ⟨uid, rfl⟩
+          exact g2Relate_step_deliverRegister saltLen outLen keyLen kcLen κ C uid g hinv hkl
+            hgood cont ih
+        · refine ProbOracleComp.simulation_untilBad_step_exact ?_ (fun a g' hm => ?_) ih
+          · rcases q with ⟨_, _⟩ | nq
+            · dsimp only [ghostStep]
+              exact g2Relate_comm_det outLen keyLen kcLen κ C g g _ _ rfl rfl fun _ _ _ _ => rfl
+            · cases nq with
+              | outer nq =>
+                exact g2Relate_comm_outer saltLen outLen keyLen kcLen κ C nq
+                  (fun uid h => hdr ⟨uid, congrArg (Sum.inr ∘ HetMultiNetQ.outer) h⟩) g hinv hkl
+              | sub j sq => exact g2Relate_comm_sub saltLen outLen keyLen kcLen κ C j sq g hinv
+          · have hgood' : g'.saltBad = false :=
+              (ghostStep_inr_saltBad_eq saltLen outLen keyLen kcLen κ C q
+                (fun uid h => hdr ⟨uid, h⟩) g a g' hm).trans hgood
+            exact ⟨⟨ghostStep_preserves_ghostInv saltLen outLen keyLen kcLen κ C (.inr q) g hinv
+                a g' hm hgood',
+              ghostStep_preserves_ghostKeyLenInv saltLen outLen keyLen kcLen κ C (.inr q) g hkl
+                a g' hm⟩, hgood'⟩)
     prog ghostInit ⟨ghostInv_init C, ghostKeyLenInv_init keyLen κ⟩ rfl
   simpa only [g2Relate_init, PMF.pure_bind] using hsim
 

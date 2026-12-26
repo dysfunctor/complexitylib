@@ -39,13 +39,16 @@ the encoded query, and bound the encoded honest setup response by an explicit po
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.length_sendCommit_le_hComNetPort`,
+* `Cslib.Crypto.Protocols.UC.length_sendSetupResp_le_hComNetPort`,
+  `Cslib.Crypto.Protocols.UC.length_sendCommit_le_hComNetPort`,
   `Cslib.Crypto.Protocols.UC.length_recvCommit_le_hComNetPort`,
   `Cslib.Crypto.Protocols.UC.length_sendOpen_le_hComNetPort`,
   `Cslib.Crypto.Protocols.UC.length_recvOpen_le_hComNetPort`: payload bounds for the queries whose
-  slot indices the parties store.
+  slot indices or challenge lists the parties inspect or store.
 * `Cslib.Crypto.Protocols.UC.length_encSetupResp_mkSetupResp_le`: encoded-length bound for the
   honest setup response.
+* `Cslib.Crypto.Protocols.UC.length_enc_of_lookup_eq_some`: encoded-value length bound from a
+  framed association-list lookup hit.
 
 ## References
 
@@ -101,6 +104,13 @@ open HCom
 
 /-! ### Query-payload length bounds -/
 
+/-- The challenge vector list of a `sendSetupResponse` query fits inside the encoded query. -/
+theorem length_sendSetupResp_le_hComNetPort (es : List (List Bool)) :
+    (encList encBits es).length ≤ (hComNetPort.query (.sendSetupResponse es)).length := by
+  change _ ≤ (encHComNetQ (.sendSetupResponse es)).length
+  rw [encHComNetQ_apply]
+  enc_len [encHComNetQ_toSum]
+
 /-- The slot index of a `sendCommit` query fits inside the encoded query. -/
 theorem length_sendCommit_le_hComNetPort (id : ℕ) :
     (encNat id).length ≤ (hComNetPort.query (.sendCommit id)).length := by
@@ -144,6 +154,17 @@ theorem length_encSetupResp_mkSetupResp_le (c κ : ℕ) (r : List Bool) (m0s es 
   have hk : κ * (8 * κ + 3) = κ * (2 * (4 * κ) + 1) + 2 * κ := by ring
   rw [encSetupResp_apply, hk]
   enc_len [encSetupRespFields, h, hy]
+
+/-- Looking up a key in a framed association list bounds the matching value's encoding length by
+`2 * (ev v).length + 1 ≤ (encList (encProd ek ev) l).length`. -/
+theorem length_enc_of_lookup_eq_some {K V : Type} [BEq K] [LawfulBEq K]
+    (ek : K ↪ List Bool) (ev : V ↪ List Bool) {l : List (K × V)} {k : K} {v : V}
+    (h : l.lookup k = some v) :
+    2 * (ev v).length + 1 ≤ (encList (encProd ek ev) l).length := by
+  obtain ⟨l₁, l₂, rfl, -⟩ := List.lookup_eq_some_iff.mp h
+  simp only [Turing.MultiTapeTM.length_encList, List.map_append, List.sum_append,
+    List.map_cons, List.sum_cons, Cslib.Encoding.length_encProd]
+  omega
 
 end Cslib.Crypto.Protocols.UC
 

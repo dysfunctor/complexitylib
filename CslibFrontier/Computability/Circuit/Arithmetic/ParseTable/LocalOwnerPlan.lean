@@ -109,21 +109,7 @@ relay layout (`RelayScan.physical`) at base `relayBase = 26`, with row stride
 `tickWidth 115 k w + memoryWidth h low w`. The row bus is fixed at `115`, the one #8623 uses;
 `Recipe.relayLead` takes it as an argument `r`. -/
 private def relayHeadE : Fin 25 → BucketExpr 6 :=
-  let vH : BucketExpr 6 := .var 0
-  let vLow : BucketExpr 6 := .var 1
-  let vK : BucketExpr 6 := .var 2
-  let vW : BucketExpr 6 := .var 3
-  let vCursor : BucketExpr 6 := .var 4
-  let vRows : BucketExpr 6 := .var 5
-  let probeE := ((vW + 1) + vW) + 1
-  let tickE := ((115 + 2) * vK + (vW + 1)) + (probeE + 3)
-  let memoryE := (vW + 1 + (vH + vLow)) + ((vW + 1 + (vW + vW)) + 1)
-  let cellsE := ((vH + vLow) * (vH + vLow) + 1) * vRows
-  let strideE := tickE + memoryE
-  let portE := (cellsE + vH) * strideE
-  ![0, strideE, vRows, vH + vLow, cellsE, vCursor, vLow, 0, 0, 0, 0, 0,
-    .ifZero vCursor (vH - 1) (vCursor - 1), 0, portE, 26 + 0 * portE, 26 + 1 * portE,
-    26 + (2 + 0) * portE, 26 + (2 + 1) * portE, 1, 1, 0, 0, 0, 0]
+  BucketExpr.physicalRelay (.var 0) (.var 1) (.var 2) (.var 3) (.var 4) (.var 5) 26
 
 /-- The relay clock `55 * inputPortSize + 58`, where the port size is register `14`. -/
 private def relayTicksE : BucketExpr 6 := 55 * relayHeadE 14 + 58

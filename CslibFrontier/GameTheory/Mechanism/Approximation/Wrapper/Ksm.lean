@@ -69,28 +69,23 @@ private theorem ksmExtendPareto_props (bundle : N → Finset M) (L W : Finset N)
     induction xs generalizing acc with
     | nil => exact ⟨Subset.rfl, hd, hp, fun _ h => absurd h List.not_mem_nil⟩
     | cons a tl ih =>
-      by_cases hc : a ∉ L ∧ a ∉ acc ∧ ∀ k ∈ acc, Disjoint (bundle a) (bundle k)
-      · have hstep : step acc a = insert a acc := ite_eq_left hc
-        obtain ⟨hcL, _, hcD⟩ := hc
-        obtain ⟨hsub, hdt, hpt, hpar⟩ := ih (insert a acc)
-          (Finset.disjoint_insert_left.2 ⟨hcL, hd⟩)
-          (Finset.coe_insert a acc ▸ hp.insert fun k hk _ => hcD k hk)
-        rw [List.foldl_cons, hstep]
-        exact ⟨(Finset.subset_insert a acc).trans hsub, hdt, hpt, fun i hi hnot =>
-          (List.mem_cons.1 hi).elim
-            (fun h => absurd (Finset.mem_union_left _ (hsub (h ▸ Finset.mem_insert_self a acc)))
-              hnot)
-            fun htl => hpar i htl hnot⟩
-      · have hstep : step acc a = acc := ite_eq_right hc
-        obtain ⟨hsub, hdt, hpt, hpar⟩ := ih acc hd hp
-        rw [List.foldl_cons, hstep]
-        refine ⟨hsub, hdt, hpt, fun i hi hnot =>
-          (List.mem_cons.1 hi).elim (fun h => by
-            subst h
-            obtain ⟨hiF, hiL⟩ := Finset.notMem_union.1 hnot
+      obtain ⟨hsub0, hd', hp', hself⟩ :
+          acc ⊆ step acc a ∧ Disjoint (step acc a) L ∧
+          ((step acc a : Set N).PairwiseDisjoint bundle) ∧
+          (a ∉ step acc a ∪ L → ∃ l ∈ step acc a, ¬ Disjoint (bundle a) (bundle l)) := by
+        dsimp only [step]
+        split_ifs with hc
+        · exact ⟨Finset.subset_insert a acc, Finset.disjoint_insert_left.2 ⟨hc.1, hd⟩,
+            Finset.coe_insert a acc ▸ hp.insert fun k hk _ => hc.2.2 k hk,
+            fun h => absurd (Finset.mem_union_left _ (Finset.mem_insert_self a acc)) h⟩
+        · exact ⟨Subset.rfl, hd, hp, fun h => by
             push Not at hc
-            obtain ⟨l, hl, hnd⟩ := hc hiL fun ha => hiF (hsub ha)
-            exact ⟨l, hsub hl, hnd⟩) fun htl => hpar i htl hnot⟩
+            exact hc (Finset.notMem_union.1 h).2 (Finset.notMem_union.1 h).1⟩
+      obtain ⟨hsub, hdt, hpt, hpar⟩ := ih (step acc a) hd' hp'
+      exact ⟨hsub0.trans hsub, hdt, hpt, fun i hi hnot => (List.mem_cons.1 hi).elim
+        (fun h => let ⟨l, hl, hnd⟩ := hself fun ha => hnot <|
+            Finset.union_subset_union_left hsub (h ▸ ha)
+          ⟨l, hsub hl, h.symm ▸ hnd⟩) fun htl => hpar i htl hnot⟩
   obtain ⟨h1, h2, h3, h4⟩ := hfold (Finset.univ.sort (· ≤ ·)) W hdisj hpw
   exact ⟨h1, h2, h3, fun i hi => h4 i ((Finset.mem_sort (· ≤ ·)).2 (Finset.mem_univ i)) hi⟩
 
@@ -148,10 +143,6 @@ private theorem ksmProc_step_props (bundle : N → Finset M) {alg : (N → ℝ) 
       (wrapperProcRes (ksmProc bundle alg) σ j).1 := by
   set st := wrapperState (ksmProc bundle alg) σ j
   let wAlg := (alg fun i => (st.val i : ℝ)).filter fun i => 0 < st.val i
-  have hwAlg_disj : Disjoint wAlg st.losers := Finset.disjoint_left.2 fun i hi hiL =>
-    (Finset.mem_filter.1 hi).2.ne' ((mem_losers_iff_val_eq_zero _ σ j i).1 hiL)
-  have hwAlg_pw : (wAlg : Set N).PairwiseDisjoint bundle :=
-    (halg_feas _ fun _ => Nat.cast_nonneg _).subset (by exact_mod_cast Finset.filter_subset _ _)
   let wBase := if ∑ i ∈ st.winners, st.val i ≤ ∑ i ∈ wAlg, st.val i then wAlg else st.winners
   obtain ⟨hbd, hbpw, hbw, hba⟩ :
       Disjoint wBase st.losers ∧ (wBase : Set N).PairwiseDisjoint bundle ∧
@@ -159,7 +150,10 @@ private theorem ksmProc_step_props (bundle : N → Finset M) {alg : (N → ℝ) 
       ∑ i ∈ wAlg, st.val i ≤ ∑ i ∈ wBase, st.val i := by
     dsimp only [wBase]
     split_ifs with h
-    exacts [⟨hwAlg_disj, hwAlg_pw, h, le_rfl⟩, ⟨hdisj, hpw, le_rfl, (not_le.1 h).le⟩]
+    exacts [⟨Finset.disjoint_left.2 fun i hi hiL =>
+        (Finset.mem_filter.1 hi).2.ne' ((mem_losers_iff_val_eq_zero _ σ j i).1 hiL),
+      (halg_feas _ fun _ => Nat.cast_nonneg _).subset (by exact_mod_cast Finset.filter_subset _ _),
+      h, le_rfl⟩, ⟨hdisj, hpw, le_rfl, (not_le.1 h).le⟩]
   have hp := ksmExtendPareto_props bundle st.losers wBase hbd hbpw
   exact ⟨hp.disj, hp.pw, hp.pareto, hbw.trans (Finset.sum_le_sum_of_subset hp.sub),
     hba.trans (Finset.sum_le_sum_of_subset hp.sub)⟩
@@ -173,21 +167,21 @@ private theorem ksmProc_isProperOn_and_hasImprovementOn (bundle : N → Finset M
   have hinv (j : ℕ) : Disjoint (wrapperState P σ j).winners (wrapperState P σ j).losers ∧
       ((wrapperState P σ j).winners : Set N).PairwiseDisjoint bundle :=
     wrapperState_ind (P := P) (σ := σ)
-      (Q := fun st : WrapperState N M =>
-        Disjoint st.winners st.losers ∧ (st.winners : Set N).PairwiseDisjoint bundle)
+      (Q := fun st => Disjoint st.winners st.losers ∧ (st.winners : Set N).PairwiseDisjoint bundle)
       ⟨Finset.disjoint_empty_left _, by simp only [initState, Finset.coe_empty,
         Set.pairwiseDisjoint_empty]⟩
-      (fun m ht ih =>
+      (fun _ ht ih =>
         let hs := ksmProc_step_props bundle halg_feas ih.1 ih.2
         ⟨disjoint_succ_winners_losers ht hs.disj, wrapperState_succ_winners ht ▸ hs.pw⟩) j
-  refine ⟨fun j _ => ?_, fun j _ =>
-    (ksmProc_step_props bundle halg_feas (hinv j).1 (hinv j).2).imp⟩
-  have hs := ksmProc_step_props bundle halg_feas (hinv j).1 (hinv j).2
-  change _ ∧ _ ∧ _ ∧ _
-  rw [show (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).2 = bundle from
-    ksmProc_bundle_eq bundle alg σ j]
-  exact ⟨hs.pw, hs.disj, hs.pareto,
-    fun _ => (congrFun (ksmProc_bundle_eq bundle alg σ j) _).symm.subset⟩
+  exact ⟨fun j _ => by
+      have hbun : (P.proc σ (wrapperRunHist P σ j).2 (wrapperRunHist P σ j).1).2 = bundle :=
+        ksmProc_bundle_eq bundle alg σ j
+      let hs := ksmProc_step_props bundle halg_feas (hinv j).1 (hinv j).2
+      dsimp only
+      rw [hbun]
+      exact ⟨hs.pw, hs.disj, hs.pareto,
+        fun _ => (congrFun (ksmProc_bundle_eq bundle alg σ j) _).symm.subset⟩,
+    fun j _ => (ksmProc_step_props bundle halg_feas (hinv j).1 (hinv j).2).imp⟩
 
 omit [Fintype N] [LinearOrder N] [DecidableEq M] in
 /-- **Proposition 12.41 (retirement threshold)** ([Lavi2007], §12.5, p. 323). -/
@@ -230,32 +224,21 @@ theorem ksmProc_isLocalApproxOn [Fintype M] (bundle : N → Finset M)
     (ksmProc bundle alg).IsLocalApproxOn players (fun i => ksmDominantSet i (v i)) c := by
   intro players σ hσ
   obtain ⟨hproper, himp⟩ := ksmProc_isProperOn_and_hasImprovementOn bundle halg_feas σ
-  refine ⟨hproper, himp, fun j hnotT => ?_,
+  refine ⟨hproper, himp, fun j hnotT => optWelfareOn_le fun alloc hfeas => ?_,
     fun j i => (congrFun (ksmProc_bundle_eq bundle alg σ j) i).symm.subset,
     fun j i => val_le_of_not_double_above (hv i) (fun past st' W' s' => (hσ i past st' W' s').1) j,
     fun j i hi => half_le_val_of_retiredAt (fun past st' W' s' => (hσ i past st' W' s').2) hi⟩
   classical
-  refine optWelfareOn_le fun alloc hfeas => ?_
   set st := wrapperState (ksmProc bundle alg) σ j
-  let Wopt := (retiredAt (ksmProc bundle alg) σ j).filter fun i =>
-    alloc i ∈ restrictedDesired (fun k => (players k).desired) st.bundle i
-  have hWopt_pw : (Wopt : Set N).PairwiseDisjoint bundle := fun _ h1 _ h2 hne => by
-    obtain ⟨_, h1des, _⟩ := Finset.mem_filter.1 h1
-    obtain ⟨_, h2des, _⟩ := Finset.mem_filter.1 h2
-    exact (hfeas hne).mono h1des h2des
-  have hfilter_eq : ∑ i ∈ alg (fun i => (st.val i : ℝ)), (st.val i : ℝ) =
-      ∑ i ∈ (alg fun i => (st.val i : ℝ)).filter (fun i => 0 < st.val i), (st.val i : ℝ) :=
-    (Finset.sum_filter_of_ne fun _ _ h => Nat.pos_of_ne_zero (Nat.cast_ne_zero.1 h)).symm
-  have hleW1 : ∑ i ∈ (alg fun i => (st.val i : ℝ)).filter (fun i => 0 < st.val i), (st.val i : ℝ) ≤
-      ∑ i ∈ (wrapperState (ksmProc bundle alg) σ (j + 1)).winners, (st.val i : ℝ) := by
-    rw [wrapperState_succ_winners hnotT]
-    have hs := ksmProc_step_props bundle halg_feas
-      (disjoint_winners_losers_of_isProperOn hproper j)
-      (by simpa only [ksmProc_bundle_eq] using winners_pairwiseDisjoint_of_isProperOn hproper j)
-    exact_mod_cast hs.alg_le
-  rw [welfareOn_eq_sum_filter]
-  exact (halg_approx _ (fun _ => Nat.cast_nonneg _) Wopt hWopt_pw).trans
-    (mul_le_mul_of_nonneg_left (hfilter_eq.trans_le hleW1) hc)
+  rw [welfareOn_eq_sum_filter, wrapperState_succ_winners hnotT]
+  exact (halg_approx _ (fun _ => Nat.cast_nonneg _) _ fun _ h1 _ h2 hne =>
+      (hfeas hne).mono (Finset.mem_filter.1 h1).2.1 (Finset.mem_filter.1 h2).2.1).trans
+    (mul_le_mul_of_nonneg_left ((Finset.sum_filter_of_ne fun _ _ h =>
+      Nat.pos_of_ne_zero (Nat.cast_ne_zero.1 h)).symm.trans_le <| by
+      exact_mod_cast (ksmProc_step_props bundle halg_feas
+        (disjoint_winners_losers_of_isProperOn hproper j)
+        (by simpa only [ksmProc_bundle_eq] using
+          winners_pairwiseDisjoint_of_isProperOn hproper j)).alg_le) hc)
 
 /-- Intermediate game-theoretic step toward [Lavi2007], Theorem 12.45 (§12.5, p. 324; models `alg`
 as an abstract mathematical function without machine-model running-time bounds, `#7789`). -/
@@ -283,24 +266,16 @@ theorem ksmProc_isDominantStrategyImpl_of_alg [Fintype M] (bundle : N → Finset
     optWelfareOn_le fun alloc hfeas => by
       classical
       let alloc' : N → Finset M := fun i => if bundle i ⊆ alloc i then bundle i else ∅
-      have hfeas' : IsFeasibleAlloc alloc' := isFeasibleAlloc_ite_empty fun _ _ hne h1 h2 =>
-        (hfeas hne).mono h1 h2
-      have hw_eq : welfareOn (wrapperState P σStar (termRound P σStar)).losers
-            (fun i => (players i).value) (fun i => (players i).desired) alloc =
-          welfareOn (wrapperState P σStar (termRound P σStar)).losers
-            (fun i => (players i).value) (rBarDesired P σStar players) alloc' :=
-        Finset.sum_congr rfl fun i _ => by
-          have hbun : (wrapperState P σStar (retireRound P σStar i)).bundle i = bundle i :=
-            congrFun (ksmProc_bundle_eq bundle alg σStar _) i
-          have hiff : alloc' i ∈ rBarDesired P σStar players i ↔ alloc i ∈ (players i).desired := by
-            simp only [rBarDesired, restrictedDesired, hbun, alloc', players,
-              SingleValuePlayer.singleMinded, Set.mem_ofPred_eq]
-            split_ifs with hsub
-            · exact ⟨fun _ => hsub, fun _ => ⟨Subset.rfl, Subset.rfl⟩⟩
-            · exact ⟨fun h => ((hbundle i).ne_empty (Finset.subset_empty.1 h.1)).elim,
-                fun h => (hsub h).elim⟩
-          simp only [hiff]
-      exact hw_eq.le.trans (welfareOn_le_optWelfareOn _ _ _ hfeas')
+      have hfeas' : IsFeasibleAlloc alloc' :=
+        isFeasibleAlloc_ite_empty fun _ _ hne h1 h2 => (hfeas hne).mono h1 h2
+      refine (Finset.sum_congr rfl fun i _ => if_congr ?_ rfl rfl).le.trans
+        (welfareOn_le_optWelfareOn _ _ _ hfeas')
+      simp only [rBarDesired, restrictedDesired, P,
+        congrFun (ksmProc_bundle_eq bundle alg σStar _) i, alloc', players,
+        SingleValuePlayer.singleMinded, Set.mem_ofPred_eq]
+      split_ifs with hsub
+      exacts [⟨fun _ => ⟨Subset.rfl, Subset.rfl⟩, fun _ => hsub⟩,
+        ⟨fun h => (hsub h).elim, fun h => ((hbundle i).ne_empty (Finset.subset_empty.1 h.1)).elim⟩]
   have hsplit := optWelfare_le_socialWelfare_add_losers hT fun i _ => hdes (termRound P σStar) i
   exact ⟨fun i => ksmDominantStrategy_isDominant bundle alg halg_feas i (players i) Subset.rfl,
     hT, P.isFeasibleAlloc_of_isProperOn hproper, by linarith⟩

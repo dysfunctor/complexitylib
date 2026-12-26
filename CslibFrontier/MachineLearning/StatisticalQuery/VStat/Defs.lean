@@ -6,11 +6,10 @@ Authors: Edward Lockhart, Phillipp Schoppmann, Samuel Schlesinger
 
 module
 -- upstream: candidate
-public import CslibFrontier.Languages.Probabilistic.Oracle
+public import CslibFrontier.MachineLearning.StatisticalQuery.OracleEval
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStatValid
 public import CslibFrontier.Probability.PMF.Variance
 
-import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
@@ -398,8 +397,7 @@ omit [Fintype X] in
 answering each query `f` by `answer f`. -/
 noncomputable def acceptProbVStat (answer : VStatQuery X → ℝ)
     (A : ProbOracleComp (VStatSpec X) Bool) : ℝ :=
-  (OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (answer q)))
-    A true).toReal
+  acceptProbDet answer A
 
 omit [Fintype X] in
 /-- Unfolding `acceptProbVStat`. -/
@@ -409,15 +407,13 @@ theorem acceptProbVStat_eq (answer : VStatQuery X → ℝ)
       (OracleComp.evalWith
         (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (answer q)))
         A true).toReal := by
-  rfl
+  exact acceptProbDet_eq answer A
 
 omit [Fintype X] in
 /-- Every `acceptProbVStat` value lies in `[0, 1]`. -/
 theorem acceptProbVStat_mem_Icc (answer : VStatQuery X → ℝ) (A : VStatAlgorithm X) :
     0 ≤ acceptProbVStat answer A ∧ acceptProbVStat answer A ≤ 1 := by
-  rw [acceptProbVStat_eq]
-  exact ⟨ENNReal.toReal_nonneg,
-    ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using PMF.coe_le_one _ _)⟩
+  exact acceptProbDet_mem_Icc answer A
 
 omit [Fintype X] in
 /-- Evaluating `acceptProbVStat` across a uniform coin draw averages over `Fin (m + 1)`. -/
@@ -425,9 +421,7 @@ theorem acceptProbVStat_unif_bind (answer : VStatQuery X → ℝ) (m : ℕ)
     (cont : Fin (m + 1) → VStatAlgorithm X) :
     acceptProbVStat answer (OracleComp.query (Sum.inl m) >>= cont) =
       (∑ r : Fin (m + 1), acceptProbVStat answer (cont r)) / (m + 1 : ℝ) := by
-  simp only [acceptProbVStat_eq, OracleComp.evalWith_bind, OracleComp.evalWith_query,
-    ProbComp.unifOracle, PMF.uniformOfFintype_bind_apply_toReal,
-    Fintype.card_fin, Nat.cast_add, Nat.cast_one]
+  exact acceptProbDet_unif_bind answer m cont
 
 omit [Fintype X] in
 /-- Evaluating `acceptProbVStat` across a `VSTAT` query feeds `answer f` to the continuation. -/
@@ -435,7 +429,7 @@ theorem acceptProbVStat_query_bind (answer : VStatQuery X → ℝ) (f : VStatQue
     (cont : ℝ → VStatAlgorithm X) :
     acceptProbVStat answer (OracleComp.query (Sum.inr f) >>= cont) =
       acceptProbVStat answer (cont (answer f)) := by
-  simp [acceptProbVStat_eq, OracleComp.evalWith_bind, OracleComp.evalWith_query, PMF.pure_bind]
+  exact acceptProbDet_query_bind answer f cont
 
 /-- A randomized VSTAT algorithm distinguishes the family `F` from `D₀` with success probability
 at least `2/3` against `VSTAT(N)` if it accepts with probability at most `1/3` against every

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Defs
 public import CslibFrontier.Computability.WordRAM.Realization.Absorb
+import CslibFrontier.Computability.Program.MapComp
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.WordSize.Compile
 import CslibFrontier.Tactic.FinIndex
@@ -188,13 +189,9 @@ private theorem capBitOps_mapSimulates_exact {q r : ℕ} (ops : Fin q → BitOp)
     (c : Code .exact r) :
     capBitOps kMax (c.mapSimulates (exactSimulatesExtendBitOps ops (fun _ => none))) =
       c.mapSimulates (exactSimulatesExtendBitOps ops (fun _ => some kMax)) := by
-  induction c using Code.induct with
-  | skip | rand => rfl
-  | op o => cases o <;> rfl
-  | seq _ _ ih₁ ih₂ => exact congrArg₂ Code.seq ih₁ ih₂
-  | branch cond _ _ ih₁ ih₂ => exact congrArg₂ (Code.branch cond) ih₁ ih₂
-  | loop cond _ ih => exact congrArg (Code.loop cond) ih
-  | loopUntil cond _ ih => exact congrArg (Code.loopUntil cond) ih
+  dsimp only [capBitOps, Code.mapSimulates]
+  exact (Cslib.Program.Code.map_map _ _ _ _ c).trans (congrArg (Cslib.Program.Code.map · id c)
+    (funext (Sum.rec (fun o => by cases o <;> rfl) fun _ => rfl)))
 
 private theorem capBitOps_copyBank {q r k : ℕ} (ops : Fin q → BitOp) (kMax : ℕ)
     (src dst : Fin k → Fin r) (idle : Fin r) :

@@ -186,7 +186,8 @@ private theorem idealLocalInv_setRecord_new {κ : ℕ} {C : Finset (Fin 2)}
     {s : PAKEtoAPAKESimState} {f : APAKEState (List Bool)}
     (hi : IdealLocalInv κ C (s, f)) {p : Fin 2} {sid : PAKESessionId}
     (hrec : f.getRecord p sid = none) (rec : APAKESessionRecord (List Bool))
-    (hpC : p ∉ C) (hfile : p = 0 → (f.getFile rec.uid).isSome = true) :
+    (hpC : p ∉ C) (hfile : p = 0 → (f.getFile rec.uid).isSome = true)
+    (hnone : rec.outcome = none) :
     IdealLocalInv κ C (s, f.setRecord p sid rec) :=
   { hi with
     sessionsNodup := nodup_map_fst_upsertAssoc _ _ _ hi.sessionsNodup
@@ -202,7 +203,33 @@ private theorem idealLocalInv_setRecord_new {κ : ℕ} {C : Finset (Fin 2)}
       exact ⟨h0', r, by grind [APAKEState.getRecord_setRecord], ruid, sf, hsf, hsalt⟩
     simClientValid := fun sid' cl' hcl' => by
       obtain ⟨h1', r, hr, ruid⟩ := hi.simClientValid sid' cl' hcl'
-      exact ⟨h1', r, by grind [APAKEState.getRecord_setRecord], ruid⟩ }
+      exact ⟨h1', r, by grind [APAKEState.getRecord_setRecord], ruid⟩
+    freshKeySvrBundle := fun sid' r' k hr' hfr ho => by
+      rw [APAKEState.getRecord_setRecord] at hr'
+      split_ifs at hr' with he
+      · cases (Option.some.inj hr' ▸ ho).symm.trans hnone
+      · exact hi.freshKeySvrBundle sid' r' k hr' hfr ho
+    freshKeyClBundle := fun sid' r' k hr' hfr ho => by
+      rw [APAKEState.getRecord_setRecord] at hr'
+      split_ifs at hr' with he
+      · cases (Option.some.inj hr' ▸ ho).symm.trans hnone
+      · exact hi.freshKeyClBundle sid' r' k hr' hfr ho
+    simServerCompromised := fun sid' sv' hsv' hst r' hr' => by
+      rw [APAKEState.getRecord_setRecord] at hr'
+      split_ifs at hr' with he
+      · rcases he with ⟨hp, rfl⟩
+        subst hp
+        obtain ⟨_, r, hr, _⟩ := hi.simServerValid sid' sv' hsv'
+        simp [hrec] at hr
+      · exact hi.simServerCompromised sid' sv' hsv' hst r' hr'
+    simClientCompromised := fun sid' cl' hcl' hst r' hr' => by
+      rw [APAKEState.getRecord_setRecord] at hr'
+      split_ifs at hr' with he
+      · rcases he with ⟨hp, rfl⟩
+        subst hp
+        obtain ⟨_, r, hr, _⟩ := hi.simClientValid sid' cl' hcl'
+        simp [hrec] at hr
+      · exact hi.simClientCompromised sid' cl' hcl' hst r' hr' }
 
 private theorem simAbort_step {saltLen outLen keyLen : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {s sMarked : PAKEtoAPAKESimState} {f : APAKEState (List Bool)}
@@ -231,7 +258,8 @@ private theorem simAbort_step {saltLen outLen keyLen : ℕ → ℕ} {κ : ℕ} {
     by_cases hnone : rec.outcome.isNone <;>
       simp only [hnone, ↓reduceIte, ProbComp.eval_pure, ProbOracleComp.runWith_pure,
         PMF.pure_bind, PMF.pure_map]
-    · exact eagerRelate_pure_congr (idealLocalInv_setRecord_existing hiM hrec rfl) rfl rfl
+    · exact eagerRelate_pure_congr
+        (idealLocalInv_setRecord_existing hiM hrec rfl (fun _ _ h => by cases h) id) rfl rfl
         fun fn _ => by
           simp only [buildEagerState_setRecord_eq hrec, EagerIdealState.applyAbort,
             show (buildEagerState sMarked f fn).fSessions ⟨p, sid⟩ = some rec from hrec,
@@ -246,7 +274,10 @@ private theorem simConfirmAct_step {saltLen outLen keyLen : ℕ → ℕ} {κ : �
     (chosen? : Option (List Bool))
     (hiM : IdealLocalInv κ C (sMarked, f))
     (hrelM : eagerRelate saltLen outLen κ (sMarked, f) =
-      (eagerRelate saltLen outLen κ (s, f)).map updE) :
+      (eagerRelate saltLen outLen κ (s, f)).map updE)
+    (hbundle : accept → ∀ rec, f.getRecord p sid = some rec → rec.status = .fresh →
+      (p = 0 → ∃ cl, sMarked.getClient sid = some cl ∧ cl.pakeBundle.isSome = true) ∧
+      (p = 1 → ∃ sv, sMarked.getServer sid = some sv ∧ sv.pakeBundle.isSome = true)) :
     EagerStepSim saltLen outLen κ C (s, f)
       ((ProbOracleComp.runWith (fapakeRoutedKernel false keyLen C)
         (do
@@ -286,19 +317,25 @@ private theorem simConfirmAct_step {saltLen outLen keyLen : ℕ → ℕ} {κ : �
       | compromised =>
         rw [hiM.fSecParam]
         simp only [ProbComp.eval_pure, ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.pure_map]
-        exact eagerRelate_pure_congr (idealLocalInv_setRecord_existing hiM hrec rfl) rfl rfl
+        exact eagerRelate_pure_congr (idealLocalInv_setRecord_existing hiM hrec rfl
+            (fun _ hf => by simp at hf) fun _ => rfl) rfl rfl
           fun fn _ => by cases chosen? <;> simp [buildEagerState_setRecord_eq hrec,
             EagerIdealState.applyNewKey, hfs, hsomeF, hst, ack]
       | interrupted =>
         simp only [ProbComp.eval_pure, ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.pure_map]
-        exact eagerRelate_pure_congr (idealLocalInv_setRecord_existing hiM hrec rfl) rfl rfl
+        exact eagerRelate_pure_congr (idealLocalInv_setRecord_existing hiM hrec rfl
+            (fun _ hf => by simp at hf) fun hc => absurd (hst.symm.trans hc) PAKEStatus.noConfusion)
+          rfl rfl
           fun fn _ => by simp [buildEagerState_setRecord_eq hrec, EagerIdealState.applyNewKey,
             hfs, hsomeF, hst, ack]
       | fresh =>
+        have hbdl := hbundle hacc rec hrec hst
         cases hfo : f.freshPartnerOutcome p sid rec with
         | some out =>
           simp only [ProbComp.eval_pure, ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.pure_map]
-          exact eagerRelate_pure_congr (idealLocalInv_setRecord_existing hiM hrec rfl) rfl rfl
+          exact eagerRelate_pure_congr (idealLocalInv_setRecord_existing hiM hrec rfl
+              (fun _ _ _ => hbdl) fun hc => absurd (hst.symm.trans hc) PAKEStatus.noConfusion)
+            rfl rfl
             fun fn hfn => by
               simp only [buildEagerState_setRecord_eq hrec, EagerIdealState.applyNewKey, hfs,
                 hsomeF, Bool.false_eq_true, ↓reduceIte, hst,
@@ -308,7 +345,8 @@ private theorem simConfirmAct_step {saltLen outLen keyLen : ℕ → ℕ} {κ : �
           simp only [BitString.eval_uniformBits, runWith_norm, pmf_norm]
           refine ⟨fun _ _ hm => by
             supp_cases hm
-            exact idealLocalInv_setRecord_existing hiM hrec rfl, ?_⟩
+            exact idealLocalInv_setRecord_existing hiM hrec rfl (fun _ _ _ => hbdl)
+              (fun hc => absurd (hst.symm.trans hc) PAKEStatus.noConfusion), ?_⟩
           simp only [eagerRelate, sampleMissingFiles_setRecord_eq, pmf_norm]
           simp_rw [PMF.map]
           rw [PMF.bind_comm]
@@ -325,11 +363,14 @@ private theorem simBackdoorTest_eq_step {saltLen outLen keyLen : ℕ → ℕ} {�
     (updS : PAKEStatus → PAKEtoAPAKESimState)
     (updE : PAKEStatus → EagerIdealState → EagerIdealState)
     (op : EagerIdealState → Bool × EagerIdealState)
-    (hupdInv : ∀ st f', IdealLocalInv κ C (s₁, f') → IdealLocalInv κ C (updS st, f'))
+    (hupdInv : ∀ st f', IdealLocalInv κ C (s₁, f') →
+      (st = .compromised → ∀ r, f'.getRecord p sid = some r → r.status = .compromised) →
+      IdealLocalInv κ C (updS st, f'))
     (hupdRel : ∀ st f',
       eagerRelate saltLen outLen κ (updS st, f') =
         (eagerRelate saltLen outLen κ (s₁, f')).map (updE st))
     (resOf : APAKESessionRecord (List Bool) → Option Bool)
+    (hresFresh : ∀ rec ok, resOf rec = some ok → rec.status = .fresh)
     (hf : fapakeOnBackdoor (fun κ => BitString.uniformBits (keyLen κ)) bq f
         (fun k key => decide (key.length = keyLen k)) =
       pure (match (f.getRecord p sid).bind fun rec => (resOf rec).map (rec, ·) with
@@ -362,16 +403,27 @@ private theorem simBackdoorTest_eq_step {saltLen outLen keyLen : ℕ → ℕ} {�
   cases hr : f.getRecord p sid with
   | none =>
     simp only [Option.bind_none, ProbOracleComp.runWith_pure, PMF.pure_map]
-    exact eagerRelate_pure_map (hupdInv .interrupted f hi) (hupdRel .interrupted f) fun fn hfn => by
-      simp [hop fn hfn, hr]
+    exact eagerRelate_pure_map (hupdInv .interrupted f hi nofun)
+      (hupdRel .interrupted f) fun fn hfn => by simp [hop fn hfn, hr]
   | some rec =>
     simp only [Option.bind_some]
     rcases Option.eq_none_or_eq_some (resOf rec) with hok | ⟨ok, hok⟩
     · simp only [hok, Option.map_none, ProbOracleComp.runWith_pure, PMF.pure_map]
-      exact eagerRelate_pure_map (hupdInv .interrupted f hi) (hupdRel .interrupted f)
-        fun fn hfn => by simp [hop fn hfn, hr, hok]
+      exact eagerRelate_pure_map (hupdInv .interrupted f hi nofun)
+        (hupdRel .interrupted f) fun fn hfn => by simp [hop fn hfn, hr, hok]
     · simp only [hok, Option.map_some, ProbOracleComp.runWith_pure, PMF.pure_map]
-      refine eagerRelate_pure_step (hupdInv _ _ (idealLocalInv_setRecord_existing hi hr rfl)) ?_
+      have hrecFr : rec.status = .fresh := hresFresh rec ok hok
+      refine eagerRelate_pure_step (hupdInv _ _
+        (idealLocalInv_setRecord_existing hi hr rfl
+          (fun _ hf' => by cases ok <;> cases hf')
+          (fun hc => absurd (hrecFr.symm.trans hc) PAKEStatus.noConfusion))
+        (fun hc r hr' => by
+          cases ok
+          · cases hc
+          · simp only [APAKEState.getRecord_setRecord, and_self, ↓reduceIte,
+              Option.some.injEq] at hr'
+            subst hr'
+            rfl)) ?_
       rw [hupdRel _ _]
       simp only [eagerRelate, sampleMissingFiles_setRecord_eq, pmf_norm]
       exact PMF.bind_congr_on_support _ _ _ fun fn hfn => by
@@ -380,10 +432,13 @@ private theorem simBackdoorTest_eq_step {saltLen outLen keyLen : ℕ → ℕ} {�
 private theorem simExtractTestPwd_step (saltLen outLen keyLen : ℕ → ℕ) {κ : ℕ}
     {C : Finset (Fin 2)} {s₁ : PAKEtoAPAKESimState} {f : APAKEState (List Bool)}
     (hi : IdealLocalInv κ C (s₁, f)) (p : Fin 2) (sid : PAKESessionId)
+    (hpk : f.hasPartnerKey p sid = false)
     (uid : APAKEUserId) (salt rwGuess : List Bool)
     (updS : PAKEStatus → PAKEtoAPAKESimState)
     (updE : PAKEStatus → EagerIdealState → EagerIdealState)
-    (hupdInv : ∀ st f', IdealLocalInv κ C (s₁, f') → IdealLocalInv κ C (updS st, f'))
+    (hupdInv : ∀ st f', IdealLocalInv κ C (s₁, f') →
+      (st = .compromised → ∀ r, f'.getRecord p sid = some r → r.status = .compromised) →
+      IdealLocalInv κ C (updS st, f'))
     (hupdRel : ∀ st f',
       eagerRelate saltLen outLen κ (updS st, f') =
         (eagerRelate saltLen outLen κ (s₁, f')).map (updE st)) :
@@ -412,16 +467,19 @@ private theorem simExtractTestPwd_step (saltLen outLen keyLen : ℕ → ℕ) {κ
   cases hpre : findHashPreimage uid salt rwGuess s₁.roCache with
   | none =>
     simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-    exact eagerRelate_pure_map (hupdInv .interrupted f hi) (hupdRel .interrupted f) fun _ _ => by
-      simp [buildEagerState, hpre]
+    exact eagerRelate_pure_map (hupdInv .interrupted f hi nofun)
+      (hupdRel .interrupted f) fun _ _ => by simp [buildEagerState, hpre]
   | some pwGuess =>
     refine eagerStep_congr_rhs (simBackdoorTest_eq_step hi p sid updS updE
         (fun e => e.applyTestPwd sid p pwGuess) hupdInv hupdRel
         (fun rec => if rec.status == .fresh && rec.outcome.isNone then
-          (f.sessionPassword p rec).map (pwGuess == ·) else none) ?_ ?_)
+          (f.sessionPassword p rec).map (pwGuess == ·) else none)
+        (fun rec ok h => by
+          split_ifs at h with hcond
+          exact beq_iff_eq.mp (Bool.and_eq_true _ _ |>.mp hcond).1) ?_ ?_)
       fun _ _ => by simp [buildEagerState, hpre]
-    · cases hgr : f.getRecord p sid <;> simp only [fapakeOnBackdoor, hgr, Option.bind_none,
-        Option.bind_some]
+    · cases hgr : f.getRecord p sid <;> simp only [fapakeOnBackdoor, hgr, hpk, Bool.not_false,
+        Bool.and_true, Option.bind_none, Option.bind_some]
       split_ifs <;> try rfl
       cases f.sessionPassword p _ <;> rfl
     · intro fn hfn
@@ -500,6 +558,68 @@ private theorem bind_pake_ensureServer_some_step {saltLen outLen keyLen : ℕ �
 
 /-! ### 2. Honest party-input step simulations -/
 
+private theorem buildEagerState_setPendingReg (s : PAKEtoAPAKESimState) (f : APAKEState (List Bool))
+    (uid : APAKEUserId) (reg : APAKEPendingReg)
+    (fn : APAKEUserId → Option (List Bool × SimFileRec)) :
+    buildEagerState s (f.setPendingReg uid reg) fn =
+      { buildEagerState s f fn with
+        pendingRegs := Function.update (buildEagerState s f fn).pendingRegs uid (some reg) } := by
+  dsimp only [buildEagerState]
+  congr 1
+  funext u
+  simp only [APAKEState.getPendingReg_setPendingReg, Function.update_apply]
+
+private theorem eagerRelate_setFile_new {α : Type} (saltLen outLen : ℕ → ℕ) (κ : ℕ)
+    {C : Finset (Fin 2)} {s : PAKEtoAPAKESimState} {f : APAKEState (List Bool)}
+    (hinv : IdealLocalInv κ C (s, f)) {uid : APAKEUserId} (hfu : f.getFile uid = none)
+    (pw : List Bool) (r : α) :
+    let fr : APAKEFileRecord := { password := pw, compromised := f.serverCorrupt }
+    let f' := f.setFile uid fr
+    IdealLocalInv κ C (s, f') ∧
+    (eagerRelate saltLen outLen κ (s, f')).map (r, ·) =
+      (eagerRelate saltLen outLen κ (s, f)).bind fun e =>
+        (BitString.uniformList (saltLen κ)).bind fun salt =>
+          (BitString.uniformList (outLen κ)).map fun rw =>
+            (r, { e with files :=
+              (Function.update e.files uid (some (pw, { salt := salt, rw := rw }))) }) := by
+  intro fr f'
+  have hs_none : s.getFile uid = none := Option.eq_none_iff_forall_ne_some.mpr fun sf hsu => by
+    simpa [hfu] using hinv.simFileRegistered uid sf hsu
+  have hnotmem : uid ∉ f.files.map Prod.fst :=
+    mt List.mem_map.mp fun ⟨p, hp, h⟩ => by simpa [h] using List.lookup_eq_none_iff.mp hfu p hp
+  refine ⟨{ hinv with
+      filesNodup := nodup_map_fst_upsertAssoc uid fr f.files hinv.filesNodup
+      filesCompromised := fun u r hu => by
+        grind [APAKEState.getFile_setFile, hinv.filesCompromised u r, hinv.fServerCorrupt]
+      simFileRegistered := fun u sf hu => by
+        grind [APAKEState.getFile_setFile, hinv.simFileRegistered u sf hu]
+      fServerValid := fun sid rec hr => by
+        grind [APAKEState.getFile_setFile, hinv.fServerValid sid rec hr] }, ?_⟩
+  simp only [eagerRelate, PMF.map_comp, PMF.bind_map]
+  rw [show ((f'.files.map Prod.fst).filter fun u => (s.getFile u).isNone) =
+        ((f.files.map Prod.fst).filter fun u => (s.getFile u).isNone) ++ [uid] by
+      simp [f', APAKEState.setFile, upsertAssoc_eq_append_of_notMem uid fr f.files hnotmem,
+        hs_none],
+    show baseFileFn s f' = baseFileFn s f from funext fun u => by
+      by_cases hu : u = uid <;> simp [baseFileFn, f', hu, hs_none],
+    sampleMissingFiles_append_singleton, sampleMissingFiles_congr_f saltLen outLen κ
+      (f₁ := f') (f₂ := f) (fun u hu => by
+        simp only [f', APAKEState.getFile_setFile,
+          show u ≠ uid from fun h => hnotmem (h ▸ (List.mem_filter.mp hu).1), ↓reduceIte])
+      (baseFileFn s f), PMF.map_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun fn hfn => ?_
+  simp only [Function.comp_apply, PMF.map_bind, PMF.map_comp]
+  refine congrArg (PMF.bind _) <| funext fun _ => congrArg (PMF.map · _) <| funext fun _ => ?_
+  simp only [Function.comp_apply, buildEagerState, f', APAKEState.getFile_setFile, ↓reduceIte,
+    Option.elim_some]
+  congr 2
+  funext sid'
+  cases s.getServer sid' with | some _ => rfl | none =>
+  rw [show (f.setFile uid fr).getRecord 0 sid' = f.getRecord 0 sid' from rfl]
+  cases hr0 : f.getRecord 0 sid' with | none => rfl | some rec0 =>
+  simp [Function.update_of_ne (show rec0.uid ≠ uid from fun heq => by
+    simpa [heq, hfu] using (hinv.fServerValid sid' rec0 hr0).2)]
+
 /-- Hop 1 simulation for an honest `.storePwdFile uid pw` input. -/
 theorem idealLocalStep_sim_storePwdFile (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (hiC : i ∉ C) (uid : APAKEUserId) (pw : List Bool)
@@ -512,52 +632,47 @@ theorem idealLocalStep_sim_storePwdFile (saltLen outLen keyLen kcLen : ℕ → �
         (idealEagerStep saltLen outLen keyLen kcLen κ C (.inl (i, .storePwdFile uid pw))) := by
   simp only [idealLocalStep, hiC, ↓reduceIte, fapakeStaticOnInput, fapakeOnInput,
     hinv.isCorrupt_eq_false hiC, Bool.false_eq_true]
-  cases hfu : f.getFile uid with
-  | some fr =>
-    refine eagerRelate_pure_noop hinv fun fn hfn => ?_
-    obtain ⟨sf, hfn_eq, _⟩ := hfu ▸ buildEagerState_files_iff hfn uid
-    simp [idealEagerStep, hiC, buildEagerState, hfn_eq]
-  | none =>
-    have hs_none : s.getFile uid = none := Option.eq_none_iff_forall_ne_some.mpr fun sf hsu => by
-      simpa [hfu] using hinv.simFileRegistered uid sf hsu
-    let fr : APAKEFileRecord := { password := pw, compromised := f.serverCorrupt }
-    let f' := f.setFile uid fr
-    have hnotmem : uid ∉ f.files.map Prod.fst :=
-      mt List.mem_map.mp fun ⟨p, hp, h⟩ => by simpa [h] using List.lookup_eq_none_iff.mp hfu p hp
-    refine eagerRelate_pure_step
-      { hinv with
-        filesNodup := nodup_map_fst_upsertAssoc uid fr f.files hinv.filesNodup
-        filesCompromised := fun u r hu => by
-          grind [APAKEState.getFile_setFile, hinv.filesCompromised u r, hinv.fServerCorrupt]
-        simFileRegistered := fun u sf hu => by
-          grind [APAKEState.getFile_setFile, hinv.simFileRegistered u sf hu]
-        fServerValid := fun sid r hr => by
-          grind [APAKEState.getFile_setFile, hinv.fServerValid sid r hr] } ?_
-    simp only [eagerRelate, PMF.map_comp, PMF.bind_map]
-    rw [show ((f'.files.map Prod.fst).filter fun u => (s.getFile u).isNone) =
-          ((f.files.map Prod.fst).filter fun u => (s.getFile u).isNone) ++ [uid] by
-        simp [f', APAKEState.setFile, upsertAssoc_eq_append_of_notMem uid fr f.files hnotmem,
-          hs_none],
-      show baseFileFn s f' = baseFileFn s f from funext fun u => by
-        by_cases hu : u = uid <;> simp [baseFileFn, f', hu, hs_none],
-      sampleMissingFiles_append_singleton, sampleMissingFiles_congr_f saltLen outLen κ
-        (f₁ := f') (f₂ := f) (fun u hu => by
-          simp only [f', APAKEState.getFile_setFile,
-            show u ≠ uid from fun h => hnotmem (h ▸ (List.mem_filter.mp hu).1), ↓reduceIte])
-        (baseFileFn s f), PMF.map_bind]
-    refine PMF.bind_congr_on_support _ _ _ fun fn hfn => ?_
-    simp only [Function.comp_apply, idealEagerStep, hiC, ↓reduceIte, buildEagerState,
-      hfu ▸ buildEagerState_files_iff hfn uid, PMF.map_bind, PMF.map_comp]
-    refine congrArg (PMF.bind _) <| funext fun _ => congrArg (PMF.map · _) <| funext fun _ => ?_
-    simp only [Function.comp_apply, buildEagerState, APAKEState.getFile_setFile, ↓reduceIte,
-      Option.elim_some]
-    congr 2
-    funext sid'
-    cases s.getServer sid' with | some _ => rfl | none =>
-    rw [show f'.getRecord 0 sid' = f.getRecord 0 sid' from rfl]
-    cases hr0 : f.getRecord 0 sid' with | none => rfl | some rec0 =>
-    simp [Function.update_of_ne (show rec0.uid ≠ uid from fun heq => by
-      simpa [heq, hfu] using (hinv.fServerValid sid' rec0 hr0).2)]
+  rcases eq_or_ne i 0 with rfl | hi0
+  · simp only [↓reduceIte]
+    cases hfu : f.getFile uid with
+    | some fr =>
+      refine eagerRelate_pure_noop hinv fun fn hfn => ?_
+      obtain ⟨sf, hfn_eq, _⟩ := hfu ▸ buildEagerState_files_iff hfn uid
+      simp [idealEagerStep, hiC, buildEagerState, hfn_eq]
+    | none =>
+      obtain ⟨hinv', hrel⟩ := eagerRelate_setFile_new saltLen outLen κ hinv hfu pw
+        (none : Option (APAKEOutput (List Bool)))
+      refine eagerRelate_pure_step hinv' (hrel.trans ?_)
+      simp only [eagerRelate, PMF.bind_map]
+      exact PMF.bind_congr_on_support _ _ _ fun fn hfn => by
+        simp [idealEagerStep, hiC, buildEagerState, hfu ▸ buildEagerState_files_iff hfn uid]
+  · simp only [hi0, ↓reduceIte]
+    exact eagerRelate_pure_noop hinv fun _ _ => by simp [idealEagerStep, hiC, hi0]
+
+/-- Hop 1 simulation for an honest `.register uid pw` input. -/
+theorem idealLocalStep_sim_register (saltLen outLen keyLen kcLen : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (hiC : i ∉ C) (uid : APAKEUserId) (pw : List Bool)
+    (s : PAKEtoAPAKESimState) (f : APAKEState (List Bool)) (hinv : IdealLocalInv κ C (s, f)) :
+    (∀ a st', (a, st') ∈ (idealLocalStep false saltLen outLen keyLen kcLen κ C
+        (.inl (i, .register uid pw)) (s, f)).support → IdealLocalInv κ C st') ∧
+    (idealLocalStep false saltLen outLen keyLen kcLen κ C (.inl (i, .register uid pw))
+        (s, f)).bind (fun (a, st') => (eagerRelate saltLen outLen κ st').map (a, ·)) =
+      (eagerRelate saltLen outLen κ (s, f)).bind
+        (idealEagerStep saltLen outLen keyLen kcLen κ C (.inl (i, .register uid pw))) := by
+  simp only [idealLocalStep, hiC, ↓reduceIte, fapakeStaticOnInput, fapakeOnInput,
+    hinv.isCorrupt_eq_false hiC, Bool.false_eq_true]
+  rcases eq_or_ne i 1 with rfl | hi1
+  · simp only [↓reduceIte]
+    cases hp : f.getPendingReg uid with
+    | some _ =>
+      exact eagerRelate_pure_noop hinv fun _ _ => by
+        simp [idealEagerStep, hiC, buildEagerState, hp]
+    | none =>
+      refine eagerRelate_pure_congr { hinv with } rfl rfl fun fn _ => ?_
+      simp only [idealEagerStep, hiC, ↓reduceIte, buildEagerState_setPendingReg]
+      simp [buildEagerState, hp]
+  · simp only [hi1, ↓reduceIte]
+    exact eagerRelate_pure_noop hinv fun _ _ => by simp [idealEagerStep, hiC, hi1]
 
 /-- Hop 1 simulation for an honest `.serverSession sid uid` input. -/
 theorem idealLocalStep_sim_serverSession (saltLen outLen keyLen kcLen : ℕ → ℕ)
@@ -589,7 +704,7 @@ theorem idealLocalStep_sim_serverSession (saltLen outLen keyLen kcLen : ℕ → 
         have hsv_none : s.getServer sid = none := Option.eq_none_iff_forall_ne_some.mpr
           fun sv hsv => by grind [hinv.simServerValid sid sv hsv]
         refine eagerRelate_pure_congr
-          (idealLocalInv_setRecord_new hinv hrec rec0 hiC fun _ => by simp [rec0, hfu])
+          (idealLocalInv_setRecord_new hinv hrec rec0 hiC (fun _ => by simp [rec0, hfu]) rfl)
           rfl rfl fun fn hfn => ?_
         obtain ⟨sf, hfn_eq, _⟩ := hfu ▸ buildEagerState_files_iff hfn uid
         simp only [idealEagerStep, hiC, ↓reduceIte, buildEagerState, hfn_eq, hrec]
@@ -626,7 +741,7 @@ theorem idealLocalStep_sim_clientSession (saltLen outLen keyLen kcLen : ℕ → 
     | none =>
       let rec1 : APAKESessionRecord (List Bool) := { uid := uid, password := some pw }
       refine eagerRelate_pure_congr
-        (idealLocalInv_setRecord_new hinv hrec rec1 hiC nofun) rfl rfl fun fn _ => ?_
+        (idealLocalInv_setRecord_new hinv hrec rec1 hiC nofun rfl) rfl rfl fun fn _ => ?_
       simp only [idealEagerStep, hiC, ↓reduceIte, buildEagerState, hrec]
       congr 3
       · exact getRecord_setRecord_eq_update f 1 sid rec1
@@ -636,6 +751,74 @@ theorem idealLocalStep_sim_clientSession (saltLen outLen keyLen kcLen : ℕ → 
     exact eagerRelate_pure_noop hinv fun _ _ => by simp [idealEagerStep, hiC, hi1]
 
 /-! ### 3. Outer-network step simulations -/
+
+/-- Hop 1 simulation for the outer-network `.deliverRegister uid` query. -/
+theorem idealLocalStep_sim_deliverRegister (saltLen outLen keyLen kcLen : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserId)
+    (s : PAKEtoAPAKESimState) (f : APAKEState (List Bool)) (hinv : IdealLocalInv κ C (s, f)) :
+    (∀ a st', (a, st') ∈ (idealLocalStep false saltLen outLen keyLen kcLen κ C
+        (.inr (.inr (.outer (.deliverRegister uid)))) (s, f)).support → IdealLocalInv κ C st') ∧
+    (idealLocalStep false saltLen outLen keyLen kcLen κ C
+        (.inr (.inr (.outer (.deliverRegister uid)))) (s, f)).bind
+        (fun (a, st') => (eagerRelate saltLen outLen κ st').map (a, ·)) =
+      (eagerRelate saltLen outLen κ (s, f)).bind
+        (idealEagerStep saltLen outLen keyLen kcLen κ C
+          (.inr (.inr (.outer (.deliverRegister uid))))) := by
+  rw [idealLocalStep_outer_eq]
+  dsimp only [simHandleOuterNet]
+  split_ifs with hcc
+  · exact runWith_pure_noop hinv rfl fun _ _ => by
+      simp [idealEagerStep, hinv.clientCorrupt_iff.mp hcc]
+  · have h1 : (1 : Fin 2) ∉ C := mt hinv.clientCorrupt_iff.mpr hcc
+    rw [runWith_backdoor_map]
+    simp only [fapakeOnBackdoor]
+    cases hp : f.getPendingReg uid with
+    | none =>
+      rw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
+      exact eagerRelate_pure_noop hinv fun _ _ => by
+        simp [idealEagerStep, h1, buildEagerState, hp]
+    | some reg =>
+      dsimp only
+      cases hdel : reg.delivered with
+      | true =>
+        simp only [↓reduceIte]
+        rw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
+        exact eagerRelate_pure_noop hinv fun _ _ => by
+          simp [idealEagerStep, h1, buildEagerState, hp, hdel]
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, APAKEState.getFile_setPendingReg]
+        let f₁ := f.setPendingReg uid { reg with delivered := true }
+        have hinv₁ : IdealLocalInv κ C (s, f₁) := { hinv with }
+        cases hfu : f.getFile uid with
+        | some fr =>
+          rw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
+          refine eagerRelate_pure_congr hinv₁ rfl rfl fun fn hfn => ?_
+          obtain ⟨sf, hfn_eq, _⟩ := hfu ▸ buildEagerState_files_iff hfn uid
+          simp only [idealEagerStep, h1, ↓reduceIte, buildEagerState_setPendingReg]
+          simp [buildEagerState, hp, hdel, hfn_eq]
+        | none =>
+          rw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
+          obtain ⟨hinv₂, hrel₂⟩ := eagerRelate_setFile_new saltLen outLen κ hinv₁
+            (show f₁.getFile uid = none from hfu) reg.password
+            ((.inr (.inl (.ack true)) : LocalRoutedR))
+          refine eagerRelate_pure_step hinv₂ (hrel₂.trans ?_)
+          have hrel₁ : eagerRelate saltLen outLen κ (s, f₁) =
+              (eagerRelate saltLen outLen κ (s, f)).map fun e =>
+                { e with pendingRegs :=
+                  (Function.update e.pendingRegs uid (some { reg with delivered := true })) } := by
+            simp only [eagerRelate, PMF.map_comp]
+            rw [show baseFileFn s f₁ = baseFileFn s f from funext fun u => by
+                simp [baseFileFn, f₁],
+              show f₁.files = f.files from rfl,
+              sampleMissingFiles_congr_f saltLen outLen κ (f₁ := f₁) (f₂ := f)
+                (fun _ _ => rfl) (baseFileFn s f)]
+            exact congrArg (fun g => PMF.map g _)
+              (funext fun fn => buildEagerState_setPendingReg s f uid _ fn)
+          rw [hrel₁]
+          simp only [eagerRelate, PMF.bind_map]
+          exact PMF.bind_congr_on_support _ _ _ fun fn hfn => by
+            simp [idealEagerStep, h1, buildEagerState, hp, hdel,
+              hfu ▸ buildEagerState_files_iff hfn uid]
 
 /-- Hop 1 simulation for the read-only outer-network queries (`readPwdFile`, `readServerSalt`,
 `readServerConfirm`, `readClientConfirm`). -/
@@ -720,7 +903,20 @@ theorem idealLocalStep_sim_deliverSalt (saltLen outLen keyLen kcLen : ℕ → �
             simClientValid := fun sid' cl' hcl' => by
               simp only [s₁, PAKEtoAPAKESimState.getClient, PAKEtoAPAKESimState.setClient,
                 flushServerKeys_clientSessions, lookup_upsertAssoc] at hcl'
-              grind [PAKEtoAPAKESimState.getClient, hinv.simClientValid sid' cl'] }
+              grind [PAKEtoAPAKESimState.getClient, hinv.simClientValid sid' cl']
+            freshKeySvrBundle := fun sid' r' k hr' hfr ho => by
+              obtain ⟨cl₀, hcl₀, hbdl₀⟩ := hinv.freshKeySvrBundle sid' r' k hr' hfr ho
+              have hne : sid' ≠ sid :=
+                fun h => Option.some_ne_none cl₀ ((h ▸ hcl₀).symm.trans hcl)
+              exact ⟨cl₀, by
+                simpa [s₁, PAKEtoAPAKESimState.getClient, PAKEtoAPAKESimState.setClient,
+                  flushServerKeys_clientSessions, lookup_upsertAssoc, hne] using hcl₀, hbdl₀⟩
+            simClientCompromised := fun sid' cl' hcl' hst r' hr' => by
+              simp only [s₁, PAKEtoAPAKESimState.getClient, PAKEtoAPAKESimState.setClient,
+                flushServerKeys_clientSessions, lookup_upsertAssoc] at hcl'
+              split_ifs at hcl' with he
+              · exact absurd (Option.some.inj hcl' ▸ hst) PAKEStatus.noConfusion
+              · exact hinv.simClientCompromised sid' cl' hcl' hst r' hr' }
         refine eagerRelate_pure_congr (by
             dsimp only [PAKEtoAPAKESimState.addPakeKey]
             split_ifs <;> exact { hinv1 with }) (by grind [PAKEtoAPAKESimState.setClient]) rfl
@@ -768,11 +964,14 @@ theorem idealLocalStep_sim_deliverServerConfirm (saltLen outLen keyLen kcLen : �
       case some.false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         let clM : SimClientRec := ⟨uid, salt, st, some b₁, true⟩
-        have hiM := idealLocalInv_setClient_same hinv hcl (cl' := clM) rfl
+        have hiM := idealLocalInv_setClient_same hinv hcl (cl' := clM) rfl id
+          (fun hst rec hrec => hinv.simClientCompromised sid _ hcl hst rec hrec)
         cases st with
         | compromised =>
           exact eagerStep_congr_rhs (simConfirmAct_step (keyLen := keyLen) sid 1 (tagS = b₁.kcS)
-            (some b₁.key) hiM (eagerRelate_setClient s f sid clM)) fun _ _ => by
+            (some b₁.key) hiM (eagerRelate_setClient s f sid clM) fun _ rec hrec hfr =>
+              absurd (hfr.symm.trans (hinv.simClientCompromised sid _ hcl rfl rec hrec))
+                PAKEStatus.noConfusion) fun _ _ => by
             by_cases htag : tagS = b₁.kcS <;>
               simp [idealEagerStep, buildEagerState, h1, hcl, htag, clM]
         | interrupted =>
@@ -793,9 +992,16 @@ theorem idealLocalStep_sim_deliverServerConfirm (saltLen outLen keyLen kcLen : �
                   (e.applyNewKey keyLen κ C sid 1 none).map (.inr (.inl (.ack true)), ·)
                 else PMF.pure (.inr (.inl (.ack true)), e.applyAbort sid 1))
               fun msv s₁ f₁ hm1 => by
-                obtain ⟨rfl, hi1, _⟩ := simEnsureServer_support hiM sid hm1
+                obtain ⟨rfl, hi1, _, hsv1⟩ := simEnsureServer_support hiM sid hm1
                 exact eagerStep_congr_rhs (simConfirmAct_step (keyLen := keyLen) sid 1
-                    (mkAcc msv = true) none hi1 (updE := id) (PMF.map_id _).symm) fun fn _ => by
+                    (mkAcc msv = true) none hi1 (updE := id) (PMF.map_id _).symm
+                    fun hacc _ _ _ => ⟨(fun h => by cases h), fun _ => by
+                      cases hmsv : msv with
+                      | none => simp [mkAcc, hmsv] at hacc
+                      | some sv =>
+                        cases hb : sv.pakeBundle with
+                        | none => simp [mkAcc, hmsv, hb] at hacc
+                        | some b₀ => exact ⟨sv, hsv1 sv hmsv, by simp [hb]⟩⟩) fun fn _ => by
                   simp only [id, buildEagerState_simServers_of_ensureServer hiM hm1 fn]))
             fun fn _ => ?_
           simp only [idealEagerStep, mkAcc, clM, h1, ↓reduceIte,
@@ -835,19 +1041,32 @@ theorem idealLocalStep_sim_deliverClientConfirm (saltLen outLen keyLen kcLen : �
     case some.false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
       let svM : SimServerRec := ⟨uid, salt, st, some b₀, true⟩
-      have hiM := idealLocalInv_setServer_same hi1 hget_sv (sv' := svM) rfl rfl
+      have hiM := idealLocalInv_setServer_same hi1 hget_sv (sv' := svM) rfl rfl id
+        (fun hst rec hrec => hi1.simServerCompromised sid _ hget_sv hst rec hrec)
       have hrelM := eagerRelate_setServer (saltLen := saltLen) (outLen := outLen) (κ := κ)
         s₁ f sid svM
       cases st with
       | compromised =>
         exact eagerStep_congr_rhs (simConfirmAct_step (keyLen := keyLen) sid 0
-          (tagC = b₀.kcC) (some b₀.key) hiM hrelM) fun fn _ => by
+          (tagC = b₀.kcC) (some b₀.key) hiM hrelM fun _ rec hrec hfr =>
+            absurd (hfr.symm.trans (hi1.simServerCompromised sid _ hget_sv rfl rec hrec))
+              PAKEStatus.noConfusion) fun fn _ => by
           by_cases htag : tagC = b₀.kcC <;> simp [idealEagerStep, h0, hmsv fn, htag, svM]
       | interrupted =>
         exact eagerStep_congr_rhs (simAbort_step hiM sid 0 hrelM) fun fn _ => by
           simp [idealEagerStep, h0, hmsv fn, svM]
       | fresh =>
-        refine eagerStep_congr_rhs (simConfirmAct_step (keyLen := keyLen) sid 0 _ none hiM hrelM)
+        refine eagerStep_congr_rhs (simConfirmAct_step (keyLen := keyLen) sid 0 _ none hiM hrelM
+            fun hacc _ _ _ => ⟨fun _ => by
+              split_ifs at hacc with hcc
+              dsimp only [PAKEtoAPAKESimState.getClient, PAKEtoAPAKESimState.setServer] at hacc ⊢
+              cases hcl : s₁.clientSessions.lookup sid with
+              | none => simp [hcl] at hacc
+              | some cl =>
+                cases hb : cl.pakeBundle with
+                | none => simp [hcl, hb] at hacc
+                | some b₁ => exact ⟨cl, rfl, by simp [hb]⟩,
+              (fun h => by cases h)⟩)
           fun fn _ => ?_
         simp only [idealEagerStep, svM, h0, ↓reduceIte, hmsv fn, Bool.false_eq_true]
         refine if_congr ?_ rfl rfl
@@ -910,6 +1129,44 @@ theorem idealLocalStep_sim_pakeRead (saltLen outLen keyLen kcLen : ℕ → ℕ)
         by_cases h0 : (0 : Fin 2) ∈ C <;> simp [idealEagerStep, h0, ← hmsv]
     · exact runWith_pure_noop hinv rfl fun _ _ => by simp [idealEagerStep, hp0, buildEagerState]
 
+private theorem hasPartnerKey_eq_false {Key : Type} {f : APAKEState Key} {p : Fin 2}
+    {sid : PAKESessionId}
+    (hno : ∀ r k, f.getRecord (partner p) sid = some r → r.status = .fresh →
+      r.outcome = some (.key k) → False) :
+    f.hasPartnerKey p sid = false := by
+  simp only [APAKEState.hasPartnerKey, Bool.and_eq_false_iff]
+  right
+  cases hr : f.getRecord (partner p) sid with
+  | none => rfl
+  | some r =>
+    cases hst : r.status with
+    | compromised | interrupted => simp [hst]
+    | fresh =>
+      cases ho : r.outcome with
+      | none => simp [ho]
+      | some o =>
+        cases o with
+        | abort => simp [ho]
+        | key k => exact (hno r k hr hst ho).elim
+
+private theorem hasPartnerKey_zero_eq_false {κ : ℕ} {C : Finset (Fin 2)}
+    {s : PAKEtoAPAKESimState} {f : APAKEState (List Bool)} {sid : PAKESessionId}
+    {sv : SimServerRec} (hi : IdealLocalInv κ C (s, f)) (hsv : s.getServer sid = some sv)
+    (hnone : sv.pakeBundle = none) : f.hasPartnerKey 0 sid = false :=
+  hasPartnerKey_eq_false fun r₁ k hr1 hst1 ho1 => by
+    obtain ⟨sv', hsv', hbdl'⟩ := hi.freshKeyClBundle sid r₁ k hr1 hst1 ho1
+    have : sv'.pakeBundle = none := Option.some.inj (hsv.symm.trans hsv') ▸ hnone
+    simp [this] at hbdl'
+
+private theorem hasPartnerKey_one_eq_false {κ : ℕ} {C : Finset (Fin 2)}
+    {s : PAKEtoAPAKESimState} {f : APAKEState (List Bool)} {sid : PAKESessionId}
+    {cl : SimClientRec} (hi : IdealLocalInv κ C (s, f)) (hcl : s.getClient sid = some cl)
+    (hnone : cl.pakeBundle = none) : f.hasPartnerKey 1 sid = false :=
+  hasPartnerKey_eq_false fun r₀ k hr0 hst0 ho0 => by
+    obtain ⟨cl', hcl', hbdl'⟩ := hi.freshKeySvrBundle sid r₀ k hr0 hst0 ho0
+    have : cl'.pakeBundle = none := Option.some.inj (hcl.symm.trans hcl') ▸ hnone
+    simp [this] at hbdl'
+
 /-- Hop 1 simulation for the `fpake` backdoor server `.testPwd sid 0 rwGuess` query. -/
 theorem idealLocalStep_sim_pakeTestPwdServer (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (rwGuess : List Bool)
@@ -933,11 +1190,13 @@ theorem idealLocalStep_sim_pakeTestPwdServer (saltLen outLen keyLen kcLen : ℕ 
   dsimp only
   by_cases hfr : (sv.pakeStatus == .fresh && sv.pakeBundle.isNone) = true
   · simp only [hfr, ↓reduceIte]
-    refine eagerStep_congr_rhs (simExtractTestPwd_step saltLen outLen keyLen hi1 0 sid sv.uid
+    have hpk0 := hasPartnerKey_zero_eq_false hi1 hget_sv
+      (Option.isNone_iff_eq_none.mp (Bool.and_eq_true _ _ |>.mp hfr).2)
+    refine eagerStep_congr_rhs (simExtractTestPwd_step saltLen outLen keyLen hi1 0 sid hpk0 sv.uid
       sv.salt rwGuess (fun st => s₁.setServer sid { sv with pakeStatus := st })
       (fun st e => { e with simServers :=
         (Function.update e.simServers sid (some { sv with pakeStatus := st })) })
-      (fun _ _ hi' => idealLocalInv_setServer_same hi' hget_sv rfl rfl)
+      (fun _ _ hi' hcomp => idealLocalInv_setServer_same hi' hget_sv rfl rfl id hcomp)
       (fun _ _ => eagerRelate_setServer s₁ _ sid _)) fun fn _ => ?_
     simp only [idealEagerStep, buildEagerState, h0, ↓reduceIte, hget_sv, hfr]
     cases findHashPreimage sv.uid sv.salt rwGuess s₁.roCache <;> rfl
@@ -971,15 +1230,17 @@ theorem idealLocalStep_sim_pakeTestPwdClient (saltLen outLen keyLen kcLen : ℕ 
   simp only [hfr, ↓reduceIte]
   let updE st (e : EagerIdealState) : EagerIdealState := { e with
     simClients := update e.simClients sid (some { cl with pakeStatus := st }) }
+  have hpk1 := hasPartnerKey_one_eq_false hinv hcl
+    (Option.isNone_iff_eq_none.mp (Bool.and_eq_true _ _ |>.mp hfr).2)
   have hclExtract {s₁} (hi1 : IdealLocalInv κ C (s₁, f)) (hcl1 : s₁.getClient sid = some cl)
       (hnoimp : ∀ fn ∈ (sampleMissingFilesOf saltLen outLen κ s₁ f).support, (0 : Fin 2) ∈ C →
         ∀ sf, (fn cl.uid).map Prod.snd = some sf →
           (sf.salt == cl.salt && sf.rw == rwGuess) = false) :=
     eagerStep_congr_rhs (rhs₂ := idealEagerStep saltLen outLen keyLen kcLen κ C
         (.inr (.inr (.sub 0 (.inr (.testPwd sid p rwGuess))))))
-      (simExtractTestPwd_step saltLen outLen keyLen hi1 1 sid cl.uid cl.salt rwGuess
+      (simExtractTestPwd_step saltLen outLen keyLen hi1 1 sid hpk1 cl.uid cl.salt rwGuess
         (fun st => s₁.setClient sid { cl with pakeStatus := st }) updE
-        (fun _ _ hi' => idealLocalInv_setClient_same hi' hcl1 rfl)
+        (fun _ _ hi' hcomp => idealLocalInv_setClient_same hi' hcl1 rfl id hcomp)
         (fun _ _ => eagerRelate_setClient s₁ _ sid _)) fun fn hfn => by
       dsimp only [idealEagerStep, buildEagerState, updE]
       simp only [hp0, ↓reduceIte, hcl1, hfr]
@@ -1008,17 +1269,21 @@ theorem idealLocalStep_sim_pakeTestPwdClient (saltLen outLen keyLen kcLen : ℕ 
     refine eagerStep_congr_rhs (simBackdoorTest_eq_step hi1 1 sid
         (fun st => s₁.setClient sid { cl with pakeStatus := st }) updE
         (fun e => e.applyImpersonate C sid cl.uid)
-        (fun _ _ hi' => idealLocalInv_setClient_same hi' hcl1 rfl)
+        (fun _ _ hi' hcomp => idealLocalInv_setClient_same hi' hcl1 rfl id hcomp)
         (fun _ _ => eagerRelate_setClient s₁ _ sid _)
         (fun r => if r.uid == cl.uid && r.status == .fresh && r.outcome.isNone then
-          some (r.password == some fr.password) else none) ?_ ?_)
+          some (r.password == some fr.password) else none)
+        (fun r ok h => by
+          split_ifs at h with hcond
+          exact beq_iff_eq.mp (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp hcond).1).2)
+        ?_ ?_)
       fun fn hfn => by
         simp [idealEagerStep, buildEagerState, updE, hp0, hcl1, hfr, h0, hfn_eq hfn, himp]
     · cases hgr : f.getRecord 1 sid with
       | none => simp [fapakeOnBackdoor, hfu, hgr]
       | some r =>
         simp only [fapakeOnBackdoor, hfu, hi1.filesCompromised cl.uid fr hfu, h0,
-          decide_true, Bool.true_and, hgr, Option.bind_some]
+          decide_true, Bool.true_and, hgr, hpk1, Bool.not_false, Bool.and_true, Option.bind_some]
         by_cases hc : (r.uid == cl.uid && r.status == .fresh && r.outcome.isNone) = true <;>
           simp only [hc, Bool.false_eq_true, ↓reduceIte, Option.map_some, Option.map_none]
     · intro fn hfn
@@ -1087,7 +1352,8 @@ theorem idealLocalStep_sim_pakeNewKey (saltLen outLen keyLen kcLen : ℕ → ℕ
         (fun b => s₁.setServer sid { sv with pakeBundle := some b })
         (fun b e => { e with simServers := update e.simServers sid (some { sv with
           pakeBundle := some b }) })
-        (fun _ => idealLocalInv_setServer_same hi1 hget_sv rfl rfl)
+        (fun _ => idealLocalInv_setServer_same hi1 hget_sv rfl rfl (fun _ => rfl)
+          (fun hst rec hrec => hi1.simServerCompromised sid sv hget_sv hst rec hrec))
         (fun _ => eagerRelate_setServer s₁ f sid _)) fun _ _ => by
         simp only [idealEagerStep, buildEagerState, (hi1.simServerValid sid sv hget_sv).1,
           ↓reduceIte, hget_sv]
@@ -1101,7 +1367,8 @@ theorem idealLocalStep_sim_pakeNewKey (saltLen outLen keyLen kcLen : ℕ → ℕ
         (fun b => s.setClient sid { cl with pakeBundle := some b })
         (fun b e => { e with simClients := update e.simClients sid (some { cl with
           pakeBundle := some b }) })
-        (fun _ => idealLocalInv_setClient_same hinv hcl rfl)
+        (fun _ => idealLocalInv_setClient_same hinv hcl rfl (fun _ => rfl)
+          (fun hst rec hrec => hinv.simClientCompromised sid cl hcl hst rec hrec))
         (fun _ => eagerRelate_setClient s f sid _)) fun _ _ => by
         simp only [idealEagerStep, buildEagerState, hp0, ↓reduceIte, hcl]
         rfl

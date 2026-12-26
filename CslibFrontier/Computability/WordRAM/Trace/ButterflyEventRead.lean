@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketEvents
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketRows
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalRead
-import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorAddress
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorAddress
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 
 /-!
@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 ## Main results
 
 * `physical_ready` derives scan bounds from time width and outgoing buffer space.
+* `row_eq_wordBase` places each source row at its comparator word at the launch cursor.
 * `source_read` identifies any bit at the launch cursor.
 * `physical_exec` checks the routed event equation for every offset.
 
@@ -70,6 +71,21 @@ theorem physical_ready {h low r k w m base : ℕ} (v : Position h)
   rw [pow_add]
   exact Nat.mul_le_mul_right _ v.2.isLt
 
+/-- At cursor zero, row `o` of the layer-zero source is the comparator word of offset `o` in
+layer zero of the outgoing buffer. -/
+theorem row_eq_wordBase {h low r k w base : ℕ} (v : Position h) (hv : v.1.val = 0)
+    (o : Offset low) :
+    (physical v.1 v.2 low r k w base).row o.val =
+      BucketCompare.wordBase (Clock.physicalSchedule h low r k w) v.1
+        (RelayScan.physical v.1 low (Clock.tickWidth r k w + Clock.memoryWidth h low w)
+          base).outBase 0 o := by
+  have hd : 0 < h + low := by have := v.1.isLt; omega
+  rw [Clock.physicalSchedule, ← ComparatorArguments.Address.word_eq]
+  simp only [ComparatorArguments.Address.word, ComparatorArguments.Address.side,
+    hv, Fin.val_zero, Nat.zero_div, Nat.zero_mod, Nat.zero_add, Nat.zero_mul, hd,
+    true_and, eq_comm (a := (0 : ℕ)) (b := low)]
+  rfl
+
 /-- Direct physical read of any layer-zero bit from the single occupied port side. -/
 theorem source_read {h low r k w base : ℕ} (v : Position h) (hv : v.1.val = 0)
     (mem : ℕ → ℕ) (out : Bool → Clock.Port h low r k w → Bool) (o : Offset low)
@@ -82,15 +98,7 @@ theorem source_read {h low r k w base : ℕ} (v : Position h) (hv : v.1.val = 0)
     (∀ side s, mem (P.outBase side + ordinal s) = (out side s).toNat) →
       mem (L.row o.val + b.val) = (src o b).toNat := by
   intro W P L selected src image
-  have hd : 0 < h + low := by have := v.1.isLt; omega
-  have addr : L.row o.val =
-      BucketCompare.wordBase (Clock.physicalSchedule h low r k w) v.1 P.outBase 0 o := by
-    rw [Clock.physicalSchedule, ← ComparatorArguments.Address.word_eq]
-    simp only [ComparatorArguments.Address.word, ComparatorArguments.Address.side,
-      hv, Fin.val_zero, Nat.zero_div, Nat.zero_mod, Nat.zero_add, Nat.zero_mul, hd,
-      true_and, eq_comm (a := (0 : ℕ)) (b := low)]
-    rfl
-  rw [addr]
+  rw [row_eq_wordBase v hv o]
   exact BucketCompare.wordBase_read _ _ _ _ _ mem out image b
 
 /-- The bitwise comparison is the exact layer-zero probe/key tie of the clock network. -/

@@ -16,8 +16,8 @@ public import CslibFrontier.Computability.WordRAM.FourRussians.TableBuild
 # Shared Lowering-to-Bank Glue for Four-Russians Compilation
 
 Factors the conversion from `MixedLowering` witnesses to `BankSpec` table banks and the
-shared cost/width bounds used by both whole-algorithm reduction (`AlgoReduce`) and fixed-capacity
-data-structure elimination (`StateTransitionFixed`).
+shared cost/width bounds used by both whole-algorithm reduction (`AlgoReduce`) and
+data-structure lowering (`DataStructure.WordRAM.FourRussians.Common`).
 
 ## Main definitions
 

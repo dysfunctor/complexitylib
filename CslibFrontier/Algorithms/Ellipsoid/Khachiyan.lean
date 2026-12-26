@@ -232,6 +232,21 @@ private theorem isSymm_shapeQ {A : Matrix ι ι ℚ} (hA : A.IsSymm) (a : ι →
     smul_eq_mul, hij]
   ring
 
+omit [Fintype ι] [DecidableEq ι] in
+private theorem cast_ne_zero {a : ι → ℚ} (ha : a ≠ 0) : (fun i => (a i : ℝ)) ≠ 0 := by
+  intro h
+  exact ha (funext fun i => by simpa using congrFun h i)
+
+omit [DecidableEq ι] in
+/-- A positive definite shape gives `aᵀ A a > 0` for a nonzero normal `a`. -/
+theorem dotProduct_mulVec_pos {s : RatState ι} {a : ι → ℚ} (hA : s.toReal.shape.PosDef)
+    (ha : a ≠ 0) : 0 < a ⬝ᵥ (s.shape *ᵥ a) := by
+  have := hA.dotProduct_mulVec_pos (cast_ne_zero ha)
+  have hdot : (fun i => (a i : ℝ)) ⬝ᵥ (fun i => ((s.shape *ᵥ a) i : ℝ)) =
+      ((a ⬝ᵥ (s.shape *ᵥ a) : ℚ) : ℝ) := (RingHom.map_dotProduct (Rat.castHom ℝ) _ _).symm
+  rw [star_trivial, RatState.toReal, map_mulVec_cast, hdot] at this
+  exact_mod_cast this
+
 omit [DecidableEq ι] in
 /-- A rounded step from a positive definite shape, with a nonzero normal, is a rounded cut in the
 sense of `IsRoundedCut`, with `δ = 2⁻ᵖ`. -/
@@ -239,15 +254,8 @@ theorem isRoundedCut_step (p : ℕ) {s : RatState ι} {a : ι → ℚ} (hA : s.t
     (ha : a ≠ 0) :
     IsRoundedCut (2 ^ p)⁻¹ s.toReal.shape s.toReal.center (fun i => (a i : ℝ))
       (step p s a).toReal.shape (step p s a).toReal.center := by
-  have ha' : (fun i => (a i : ℝ)) ≠ 0 := by
-    intro h
-    exact ha (funext fun i => by simpa using congrFun h i)
-  have hs : 0 < a ⬝ᵥ (s.shape *ᵥ a) := by
-    have := hA.dotProduct_mulVec_pos ha'
-    have hdot : (fun i => (a i : ℝ)) ⬝ᵥ (fun i => ((s.shape *ᵥ a) i : ℝ)) =
-        ((a ⬝ᵥ (s.shape *ᵥ a) : ℚ) : ℝ) := (RingHom.map_dotProduct (Rat.castHom ℝ) _ _).symm
-    rw [star_trivial, RatState.toReal, map_mulVec_cast, hdot] at this
-    exact_mod_cast this
+  have ha' := cast_ne_zero ha
+  have hs := dotProduct_mulVec_pos hA ha
   have hsymm : s.shape.IsSymm := by
     ext i j
     have := congrFun (congrFun hA.isHermitian i) j
@@ -276,21 +284,21 @@ section Algorithm
 
 variable {m k : ℕ}
 
-/-- A state stored as data: a `Matrix` is a function, so a run that passed matrices from step to
-step would recompute every earlier step for each entry. -/
-structure StoredState (k : ℕ) where
+/-- A state stored as data, with entries in `α`: a `Matrix` is a function, so a run that passed
+matrices from step to step would recompute every earlier step for each entry. -/
+structure StoredState (α : Type*) (k : ℕ) where
   /-- The rows of the shape matrix. -/
-  shape : Vector (Vector ℚ k) k
+  shape : Vector (Vector α k) k
   /-- The center. -/
-  center : Vector ℚ k
+  center : Vector α k
 
 /-- The state that a stored state represents. -/
-@[expose] def StoredState.toState (s : StoredState k) : RatState (Fin k) where
+@[expose] def StoredState.toState (s : StoredState ℚ k) : RatState (Fin k) where
   shape := of fun i j => s.shape[i][j]
   center := fun i => s.center[i]
 
 /-- A state stored as data. -/
-@[expose] def StoredState.ofState (s : RatState (Fin k)) : StoredState k where
+@[expose] def StoredState.ofState (s : RatState (Fin k)) : StoredState ℚ k where
   shape := Vector.ofFn fun i => Vector.ofFn fun j => s.shape i j
   center := Vector.ofFn s.center
 
@@ -331,7 +339,7 @@ first violated row of `∑ j, A i j * x j ≤ b i`. -/
 /-- Whether one of the next `N` centers, from the stored state `s`, solves the system: the loop
 that carries the state from step to step. -/
 @[expose] def searchFrom (p : ℕ) (A : Matrix (Fin m) (Fin k) ℤ) (b : Fin m → ℚ) :
-    ℕ → StoredState k → Bool
+    ℕ → StoredState ℚ k → Bool
   | 0, _ => false
   | N + 1, s =>
     let c := s.toState.center
@@ -375,22 +383,35 @@ theorem cut_dotProduct_lt {A : Matrix (Fin m) (Fin k) ℤ} {b : Fin m → ℚ} {
   simp only [cut, hi, dotProduct, Rat.cast_intCast]
   linarith [hy i]
 
-/-- A violated row of a system with a real solution is not zero. -/
-private theorem cut_ne_zero {A : Matrix (Fin m) (Fin k) ℤ} {b : Fin m → ℚ} {x : Fin k → ℚ}
-    {y : Fin k → ℝ} (hy : ∀ i, ∑ j, (A i j : ℝ) * y j ≤ b i) (h : violated A b x ≠ none) :
-    cut A b x ≠ 0 := by
+/-- A violated row is not zero when every zero row has a nonnegative right-hand side, that is,
+when no inequality reads `0 ≤ b i` with `b i < 0`. -/
+theorem cut_ne_zero_of_violated {A : Matrix (Fin m) (Fin k) ℤ} {b : Fin m → ℚ} {x : Fin k → ℚ}
+    (hz : ∀ i, (∀ j, A i j = 0) → 0 ≤ b i) (h : violated A b x ≠ none) : cut A b x ≠ 0 := by
+  obtain ⟨i, hi⟩ := Option.ne_none_iff_exists'.1 h
+  have hlt := lt_of_violated_eq_some hi
+  simp only [cut, hi]
   intro h0
-  have hlt := cut_dotProduct_lt hy h
-  simp [h0] at hlt
+  have hrow (j : Fin k) : A i j = 0 := by
+    have := congrFun h0 j
+    simp only [Pi.zero_apply] at this
+    exact_mod_cast this
+  simp only [hrow, Int.cast_zero, zero_mul, Finset.sum_const_zero] at hlt
+  exact (hz i hrow).not_gt hlt
+
+/-- A system with a real solution has no inequality `0 ≤ b i` with `b i < 0`. -/
+private theorem nonneg_of_zero_row {A : Matrix (Fin m) (Fin k) ℤ} {b : Fin m → ℚ}
+    {y : Fin k → ℝ} (hy : ∀ i, ∑ j, (A i j : ℝ) * y j ≤ b i) (i : Fin m) (hi : ∀ j, A i j = 0) :
+    0 ≤ b i := by
+  have := hy i
+  simp only [hi, Int.cast_zero, zero_mul, Finset.sum_const_zero] at this
+  exact_mod_cast this
 
 variable {p : ℕ} {A : Matrix (Fin m) (Fin k) ℤ} {b : Fin m → ℚ} {R : ℚ}
 
-/-- If none of the first `N` centers solves the system, which has a real solution, then the run
-is a rounded run of `N` steps. -/
+/-- If the first `N` cuts are nonzero, then the run is a rounded run of `N` steps. -/
 theorem isRoundedRun_iterate (hn : 2 ≤ Fintype.card (Fin k)) (hR : 0 < R) {N : ℕ}
     (hδR : 108 * (Fintype.card (Fin k) : ℝ) ^ 3 * (2 ^ p)⁻¹ * 4 ^ N ≤ (R : ℝ) ^ 2)
-    {y : Fin k → ℝ} (hy : ∀ i, ∑ j, (A i j : ℝ) * y j ≤ b i)
-    (hk : ∀ k < N, violated A b (iterate p A b R k).center ≠ none) :
+    (hk : ∀ k < N, cut A b (iterate p A b R k).center ≠ 0) :
     IsRoundedRun (R : ℝ) (2 ^ p)⁻¹ N (fun k => (iterate p A b R k).toReal.shape)
       (fun k => (iterate p A b R k).toReal.center)
       (fun k j => (cut A b (iterate p A b R k).center j : ℝ)) := by
@@ -407,8 +428,7 @@ theorem isRoundedRun_iterate (hn : 2 ≤ Fintype.card (Fin k)) (hR : 0 < R) {N :
     refine ⟨h0, fun k hk' => ?_⟩
     rcases Nat.lt_succ_iff_lt_or_eq.1 hk' with hlt | rfl
     · exact hrun.step k hlt
-    · exact isRoundedCut_step p (hrun.posDef hn hR' hδR' le_rfl)
-        (cut_ne_zero hy (hk k (by omega)))
+    · exact isRoundedCut_step p (hrun.posDef hn hR' hδR' le_rfl) (hk k (by omega))
 
 /-- **Completeness of the search.** If the system has a real solution set containing a ball of
 radius `r` inside the first ball, and `N` and `p` are large enough, then one of the first `N`
@@ -427,7 +447,8 @@ theorem search_eq_true (hn : 2 ≤ Fintype.card (Fin k)) (hR : 0 < R) {N : ℕ}
     intro k hk hnone
     exact hfalse (search_eq_true_iff.2 ⟨k, hk, hnone⟩)
   have hz := hball z (by simp [sq_nonneg])
-  have hrun := isRoundedRun_iterate hn hR hδR hz hk
+  have hrun := isRoundedRun_iterate hn hR hδR fun k hkN =>
+    cut_ne_zero_of_violated (nonneg_of_zero_row hz) (hk k hkN)
   have hK : ellipsoid ((r ^ 2) • (1 : Matrix (Fin k) (Fin k) ℝ)) z ⊆
       ellipsoid (iterate p A b R 0).toReal.shape (iterate p A b R 0).toReal.center := by
     rw [hrun.shape_zero, ellipsoid_sq_smul_one hr.ne', ellipsoid_sq_smul_one hR'.ne']
@@ -540,6 +561,21 @@ theorem mul_inv_two_pow_precision_le (m d B : ℕ) :
     inv_mul_cancel₀ (by positivity), mul_one, ← div_eq_mul_inv, div_le_one (by positivity)]
   exact_mod_cast hc
 
+/-- The radius is positive in positive dimension. -/
+theorem radius_pos {m d B : ℕ} (hd : 0 < d) : 0 < radius m d B := by
+  simp only [radius]
+  positivity
+
+/-- The precision condition of `IsRoundedRun` for `N` steps from the first ball:
+`108 d³ 2⁻ᵖ 4ᴺ ≤ R²`. -/
+theorem mul_inv_two_pow_precision_le_radius_sq (m d B : ℕ) :
+    108 * (d : ℝ) ^ 3 * (2 ^ precision m d B)⁻¹ * 4 ^ steps m d B ≤ (radius m d B : ℝ) ^ 2 := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · simp
+  have h108 := mul_inv_two_pow_precision_le m d B
+  have hR1 : (1 : ℝ) ≤ radius m d B := by exact_mod_cast radius_pos (m := m) (B := B) hd
+  nlinarith
+
 /-- The number of steps is more than `5 n² ln (R / r)`. -/
 theorem log_ratio_lt_steps (m d B : ℕ) (hd : 0 < d) :
     5 * (d : ℝ) ^ 2 * Real.log (ratio m d B) < steps m d B := by
@@ -642,12 +678,7 @@ theorem isFeasible_iff (A : Matrix (Fin m) (Fin n) ℤ) (b : Fin m → ℤ) :
     have h108 := mul_inv_two_pow_precision_le m d B
     have h4 : (1 : ℝ) ≤ 4 ^ steps m d B := one_le_pow₀ (by norm_num)
     have hR : (0 : ℚ) < radius m d B := by
-      have : 0 < radius m d B := by
-        simp only [radius, d]
-        positivity
-      exact_mod_cast this
-    have hR1 : (1 : ℝ) ≤ (radius m d B : ℚ) := by
-      exact_mod_cast hR
+      exact_mod_cast radius_pos (m := m) (B := B) (by omega : 0 < d)
     have h108' : (0 : ℝ) ≤ 108 * (d : ℝ) ^ 3 * (2 ^ precision m d B)⁻¹ := by positivity
     have hn2 : 2 ≤ Fintype.card (Fin (n + 2)) := by
       rw [hcard]
@@ -655,7 +686,7 @@ theorem isFeasible_iff (A : Matrix (Fin m) (Fin n) ℤ) (b : Fin m → ℤ) :
     have hδR : 108 * (Fintype.card (Fin (n + 2)) : ℝ) ^ 3 * (2 ^ precision m d B)⁻¹ *
         4 ^ steps m d B ≤ ((radius m d B : ℚ) : ℝ) ^ 2 := by
       rw [hcard]
-      nlinarith
+      exact_mod_cast mul_inv_two_pow_precision_le_radius_sq m d B
     have hδ1 : 108 * (Fintype.card (Fin (n + 2)) : ℝ) ^ 3 * (2 ^ precision m d B)⁻¹ ≤ 1 := by
       rw [hcard]
       nlinarith

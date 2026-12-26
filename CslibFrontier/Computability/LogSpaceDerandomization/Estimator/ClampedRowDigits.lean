@@ -23,6 +23,7 @@ specifies these digits group by group; no procedure computes them here.
   group, from the digits of the increments.
 * `ClampedRowDigits.candidateRow`: a candidate row with the retention bits of `iterate`.
 * `ClampedRowDigits.representatives`: the representatives of the candidates of a group.
+* `ClampedRowDigits.keep`: the retention bit of a candidate of a group.
 
 ## Main results
 
@@ -107,7 +108,10 @@ elsewhere. -/
     (x.lookup (CandidateRow.oldLen (compatibleCapacity K (groups M)) j))
     increment x.defaultDigit
 
-private noncomputable def keep (x : ClampedRowDigits ι) (j c : ℕ) : Bool :=
+/-- **The retention bit** of the candidate `c` of the group `j` after the clamped row `x`: the
+retention test of `RetentionInputDigits.retains` on the input digits and the representatives of
+the group. -/
+@[expose] noncomputable def keep (x : ClampedRowDigits ι) (j c : ℕ) : Bool :=
   let n := compatibleCapacity K (groups M)
   let d := dyadicSlack (groups M) j
   let r := x.representatives X K M j
@@ -133,6 +137,17 @@ noncomputable def iterate : ℕ → ClampedRowDigits ι
 /-- Before the first group, the clamped row has no retained position and zero digits. -/
 theorem iterate_zero : iterate X K b ηBits M increment 0 =
     ⟨fun _ => none, fun _ _ _ => zeroDig, fun _ => zeroDig⟩ := by
+  rw [iterate]
+
+/-- The default digits after the group `j` are the clamped default of the input digits of the
+group (the interface of `iterate` for the default). -/
+theorem iterate_succ_defaultDigit (j : ℕ) :
+    (iterate X K b ηBits M increment (j + 1)).defaultDigit =
+      ((iterate X K b ηBits M increment j).input K M j (increment j)).clampedDefaultDigits
+        (retentionFloorDigit b ηBits (dyadicSlack (groups M) j))
+        ((iterate X K b ηBits M increment j).representatives X K M j)
+        (compatibleCapacity K (groups M) j) K (X.count (compatibleCapacity K (groups M)) j)
+        (dyadicSlack (groups M) j) := by
   rw [iterate]
 
 /-- **The looked-up digits are normalized**: before the first group they are zero, and after a

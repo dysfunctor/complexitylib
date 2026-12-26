@@ -116,9 +116,9 @@ private theorem isRegular_of_iff {P Q : List β → Prop} (h : Language.IsRegula
 /-- Transport a predicate on letter functions along an equality of lengths. -/
 private theorem transport {P : (ℓ : ℕ) → (Fin ℓ → β) → Prop} {ℓ ℓ' : ℕ} (h : ℓ = ℓ')
     {g : Fin ℓ → β} {g' : Fin ℓ' → β} (hg : ∀ i, g' (Fin.cast h i) = g i) :
-    P ℓ' g' ↔ P ℓ g := by
-  subst h
-  exact (congrArg (P _) (funext hg)).to_iff
+    P ℓ' g' ↔ P ℓ g :=
+  match ℓ', h with
+  | _, rfl => (congrArg (P _) (funext hg)).to_iff
 
 /-- The image along a letter map `f` of a regular language given by a predicate `P` on letter
 functions is the regular language given by `Q`, provided `Q` holds of a letter function exactly
@@ -127,18 +127,14 @@ private theorem isRegular_map {P : (ℓ : ℕ) → (Fin ℓ → β) → Prop}
     {Q : (ℓ : ℕ) → (Fin ℓ → γ) → Prop} (f : β → γ)
     (hP : Language.IsRegular {u : List β | P u.length (fun i => u[i])})
     (hPQ : ∀ ℓ (g' : Fin ℓ → γ), Q ℓ g' ↔ ∃ g : Fin ℓ → β, f ∘ g = g' ∧ P ℓ g) :
-    Language.IsRegular {u' : List γ | Q u'.length (fun i => u'[i])} := by
-  refine isRegular_of_iff (Cslib.Language.IsRegular.map f hP) fun u' => ?_
-  change u' ∈ List.map f '' {u : List β | P u.length (fun i => u[i])} ↔ _
-  rw [hPQ]
-  refine ⟨?_, fun ⟨g, hfg, hg⟩ => ⟨List.ofFn g,
-    (transport (List.length_ofFn (f := g)).symm fun _ => List.getElem_ofFn ..).2 hg, by
-      rw [List.map_ofFn, hfg]
-      exact List.ofFn_getElem⟩⟩
-  rintro ⟨u, hu, rfl⟩
-  have hlen : u.length = (u.map f).length := (List.length_map _).symm
-  exact ⟨fun i => u[Fin.cast hlen.symm i], funext fun _ => (List.getElem_map ..).symm,
-    (transport hlen fun _ => rfl).2 hu⟩
+    Language.IsRegular {u' : List γ | Q u'.length (fun i => u'[i])} :=
+  isRegular_of_iff (Cslib.Language.IsRegular.map f hP) fun _ =>
+    ⟨fun ⟨u, hu, h⟩ => h ▸ (hPQ _ _).2 ⟨fun i => u[Fin.cast (List.length_map _) i],
+        funext fun _ => (List.getElem_map ..).symm,
+        (transport (List.length_map _).symm fun _ => rfl).2 hu⟩,
+     fun h => let ⟨g, hfg, hg⟩ := (hPQ _ _).1 h
+      ⟨List.ofFn g, (transport (List.length_ofFn (f := g)).symm fun _ => List.getElem_ofFn ..).2 hg,
+        List.map_ofFn.trans (hfg ▸ List.ofFn_getElem)⟩⟩
 
 end Toolkit
 
@@ -162,13 +158,13 @@ private theorem Marks.unique {ℓ : ℕ} {g : Fin ℓ → ExtLetter α m n} {v v
 
 private theorem valid_iff {ℓ : ℕ} (g : Fin ℓ → ExtLetter α m n) :
     Valid g ↔ ∀ x, (∃ i, (g i).vars x = true) ∧
-      ¬ ∃ i j : Fin ℓ, i < j ∧ (g i).vars x = true ∧ (g j).vars x = true := by
-  refine ⟨fun ⟨v, hv⟩ x => ⟨⟨v x, (hv _ x).2 rfl⟩, fun ⟨i, j, hij, hi, hj⟩ =>
-    hij.ne (((hv i x).1 hi).symm.trans ((hv j x).1 hj))⟩, fun h => ?_⟩
-  choose v hv using fun x => (h x).1
-  refine ⟨v, fun i x => ⟨fun hi => by_contra fun hne => ?_, fun hi => hi ▸ hv x⟩⟩
-  exact (lt_or_gt_of_ne hne).elim (fun hlt => (h x).2 ⟨v x, i, hlt, hv x, hi⟩)
-    fun hlt => (h x).2 ⟨i, v x, hlt, hi, hv x⟩
+      ¬ ∃ i j : Fin ℓ, i < j ∧ (g i).vars x = true ∧ (g j).vars x = true :=
+  ⟨fun ⟨v, hv⟩ x => ⟨⟨v x, (hv _ x).2 rfl⟩, fun ⟨i, j, hij, hi, hj⟩ =>
+      hij.ne (((hv i x).1 hi).symm.trans ((hv j x).1 hj))⟩,
+   fun h => let ⟨v, hv⟩ := Classical.axiomOfChoice fun x => (h x).1
+    ⟨v, fun i x => ⟨fun hi => by_contra fun hne => (lt_or_gt_of_ne hne).elim
+      (fun hlt => (h x).2 ⟨v x, i, hlt, hv x, hi⟩) fun hlt => (h x).2 ⟨i, v x, hlt, hi, hv x⟩,
+      fun hi => hi ▸ hv x⟩⟩⟩
 
 private theorem isRegular_valid :
     Language.IsRegular {u : List (ExtLetter α m n) | Valid (fun i : Fin u.length => u[i])} :=
@@ -195,9 +191,7 @@ private theorem sat_lt {ℓ : ℕ} (g : Fin ℓ → ExtLetter α m n) (x y : Fin
       Valid g ∧ ∃ i j : Fin ℓ, i < j ∧ (g i).vars x = true ∧ (g j).vars y = true :=
   sat_iff_of_marks fun v hv =>
     ⟨fun h => ⟨v x, v y, h, (hv _ x).2 rfl, (hv _ y).2 rfl⟩,
-      fun ⟨i, j, hij, hi, hj⟩ => by
-        change v x < v y
-        rwa [(hv i x).1 hi, (hv j y).1 hj]⟩
+      fun ⟨i, j, hij, hi, hj⟩ => show v x < v y from (hv i x).1 hi ▸ (hv j y).1 hj ▸ hij⟩
 
 private theorem sat_mem {ℓ : ℕ} (g : Fin ℓ → ExtLetter α m n) (x : Fin m) (X : Fin n) :
     Sat (mem x X) ℓ g ↔ Valid g ∧ ∀ i, (g i).vars x = true → (g i).sets X = true :=
@@ -209,44 +203,32 @@ private theorem sat_falsum {ℓ : ℕ} (g : Fin ℓ → ExtLetter α m n) :
   ⟨fun ⟨_, _, h⟩ => h, False.elim⟩
 
 private theorem sat_imp {ℓ : ℕ} (g : Fin ℓ → ExtLetter α m n) (φ ψ : Formula α m n) :
-    Sat (imp φ ψ) ℓ g ↔ Valid g ∧ (¬ Sat φ ℓ g ∨ Sat ψ ℓ g) := by
-  classical
-  constructor
-  · rintro ⟨v, hv, h⟩
-    exact ⟨⟨v, hv⟩, if hφ : Sat φ ℓ g then
-      let ⟨v', hv', hφ'⟩ := hφ
-      Or.inr ⟨v, hv, h ((hv.unique hv').symm ▸ hφ')⟩
-    else Or.inl hφ⟩
-  · rintro ⟨⟨v, hv⟩, h | ⟨v', hv', hψ⟩⟩
-    · exact ⟨v, hv, fun hφ => absurd ⟨v, hv, hφ⟩ h⟩
-    · exact ⟨v, hv, fun _ => (hv.unique hv').symm ▸ hψ⟩
+    Sat (imp φ ψ) ℓ g ↔ Valid g ∧ (¬ Sat φ ℓ g ∨ Sat ψ ℓ g) :=
+  ⟨fun ⟨v, hv, h⟩ => ⟨⟨v, hv⟩, (Classical.em (Sat φ ℓ g)).symm.imp_right fun ⟨_, hv', hφ'⟩ =>
+      ⟨v, hv, h ((hv.unique hv').symm ▸ hφ')⟩⟩,
+   fun ⟨⟨v, hv⟩, h⟩ => ⟨v, hv, fun hφ => h.elim (fun hn => absurd ⟨v, hv, hφ⟩ hn)
+      fun ⟨_, hv', hψ⟩ => (hv.unique hv').symm ▸ hψ⟩⟩
 
 private theorem sat_ex {ℓ : ℕ} (g' : Fin ℓ → ExtLetter α m n) (φ : Formula α (m + 1) n) :
-    Sat (ex φ) ℓ g' ↔ ∃ g : Fin ℓ → ExtLetter α (m + 1) n, dropVar ∘ g = g' ∧ Sat φ ℓ g := by
-  classical
-  constructor
-  · rintro ⟨v, hv, j, hφ⟩
-    exact ⟨fun i => ⟨(g' i).letter, Fin.snoc (g' i).vars (decide (i = j)), (g' i).sets⟩,
-      funext fun _ => by simp only [Function.comp_apply, dropVar, Fin.init_snoc],
-      Fin.snoc v j, fun i x => Fin.lastCases (by simp [eq_comm])
-        (fun x => by simpa only [Fin.snoc_castSucc] using hv i x) x, hφ⟩
-  · rintro ⟨g, rfl, v, hv, hφ⟩
-    exact ⟨Fin.init v, fun i x => hv i x.castSucc, v (Fin.last m), by rwa [Fin.snoc_init_self]⟩
+    Sat (ex φ) ℓ g' ↔ ∃ g : Fin ℓ → ExtLetter α (m + 1) n, dropVar ∘ g = g' ∧ Sat φ ℓ g :=
+  ⟨fun ⟨v, hv, j, hφ⟩ =>
+      ⟨fun i => ⟨(g' i).letter, Fin.snoc (g' i).vars (decide (i = j)), (g' i).sets⟩,
+        funext fun _ => by simp only [Function.comp_apply, dropVar, Fin.init_snoc],
+        Fin.snoc v j, fun i => Fin.lastCases (by simp [eq_comm])
+          fun x => by simpa only [Fin.snoc_castSucc] using hv i x, hφ⟩,
+   fun ⟨g, hg, v, hv, hφ⟩ => hg ▸ ⟨Fin.init v, fun i x => hv i x.castSucc, v (Fin.last m),
+      (Fin.snoc_init_self v).symm ▸ hφ⟩⟩
 
 private theorem sat_exSet {ℓ : ℕ} (g' : Fin ℓ → ExtLetter α m n) (φ : Formula α m (n + 1)) :
     Sat (exSet φ) ℓ g' ↔ ∃ g : Fin ℓ → ExtLetter α m (n + 1), dropSet ∘ g = g' ∧ Sat φ ℓ g := by
   classical
-  constructor
-  · rintro ⟨v, hv, S, hφ⟩
-    refine ⟨fun i => ⟨(g' i).letter, (g' i).vars, Fin.snoc (g' i).sets (decide (i ∈ S))⟩,
-      funext fun _ => by simp only [Function.comp_apply, dropSet, Fin.init_snoc], v, hv, ?_⟩
-    refine (congrArg (φ.Realize _ v) ?_).mpr hφ
-    exact funext fun X => Fin.lastCases
-      (Set.ext fun _ => by simp)
-      (fun _ => by simp only [Fin.snoc_castSucc]) X
-  · rintro ⟨g, rfl, v, hv, hφ⟩
-    let V (X : Fin (n + 1)) := {i | (g i).sets X = true}
-    exact ⟨v, hv, V (Fin.last n), (Fin.snoc_init_self V).symm ▸ hφ⟩
+  exact ⟨fun ⟨v, hv, S, hφ⟩ =>
+      ⟨fun i => ⟨(g' i).letter, (g' i).vars, Fin.snoc (g' i).sets (decide (i ∈ S))⟩,
+        funext fun _ => by simp only [Function.comp_apply, dropSet, Fin.init_snoc], v, hv,
+        (congrArg (φ.Realize _ v) (funext <| Fin.lastCases (Set.ext fun _ => by simp)
+          fun _ => by simp only [Fin.snoc_castSucc])).mpr hφ⟩,
+   fun ⟨g, hg, v, hv, hφ⟩ => hg ▸ ⟨v, hv, {i | (g i).sets (Fin.last n) = true},
+      (Fin.snoc_init_self fun X => {i | (g i).sets X = true}).symm ▸ hφ⟩⟩
 
 private theorem isRegular_sat : ∀ {m n : ℕ} (φ : Formula α m n),
     Language.IsRegular {u : List (ExtLetter α m n) | Sat φ u.length (fun i => u[i])}
@@ -279,13 +261,12 @@ end Formula
 theorem Sentence.isRegular_language (φ : Sentence α) : φ.language.IsRegular :=
   Formula.isRegular_map (P := fun ℓ g => Formula.Sat φ ℓ g)
     (Q := fun ℓ w => φ.Realize w Fin.elim0 Fin.elim0) ExtLetter.letter
-    (Formula.isRegular_sat φ) fun ℓ w => by
-      have empty {β : Type} (f : Fin 0 → β) : f = Fin.elim0 := Subsingleton.elim _ _
-      refine ⟨fun h => ⟨fun i => ⟨w i, Fin.elim0, Fin.elim0⟩, rfl, Fin.elim0,
-        fun _ x => x.elim0, ?_⟩, ?_⟩
-      · simpa only [empty] using h
-      · rintro ⟨g, rfl, v, _, h⟩
-        simpa only [empty, Function.comp_def] using h
+    (Formula.isRegular_sat φ) fun _ w =>
+      ⟨fun h => ⟨fun i => ⟨w i, Fin.elim0, Fin.elim0⟩, rfl, Fin.elim0, fun _ x => x.elim0,
+          by simpa only [Subsingleton.elim (fun X : Fin 0 => _) Fin.elim0] using h⟩,
+       fun ⟨_, hw, v, _, h⟩ => hw ▸ by
+          simpa only [Function.comp_def, Subsingleton.elim v Fin.elim0,
+            Subsingleton.elim (fun X : Fin 0 => _) Fin.elim0] using h⟩
 
 /-- **MSO-definable languages are regular**, over any alphabet. -/
 theorem Definable.isRegular {L : Language α} (h : Definable L) : L.IsRegular := by

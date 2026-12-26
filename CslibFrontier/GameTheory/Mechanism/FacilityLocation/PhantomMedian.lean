@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Foundations.Data.Fintype.OrderStatistic
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Interval
 public import Mathlib.Data.Fin.Tuple.Sort
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Logic.Equiv.Fintype
 
 /-!
 # Phantom-voter median mechanisms on closed real intervals
@@ -107,28 +105,23 @@ private lemma phantomMedian_eq_orderStatistic (y : Fin (Fintype.card ι - 1) →
     (x : ι → Set.Icc a b) :
     phantomMedian y x = orderStatistic (Sum.elim x y) (Fintype.card ι - 1) := by
   rw [phantomMedian, lowerMedian_def, card_sum_phantoms]
-  have hpos := Fintype.card_pos (α := ι)
-  have hdiv : (2 * Fintype.card ι - 1 - 1) / 2 = Fintype.card ι - 1 := by omega
-  rw [hdiv]
+  congr 1
+  have := Fintype.card_pos (α := ι)
+  omega
 
 theorem phantomMedian_isAnonymous (y : Fin (Fintype.card ι - 1) → Set.Icc a b) :
-    IsAnonymous (phantomMedian y) := by
-  intro σ x
-  rw [phantomMedian_eq_orderStatistic, phantomMedian_eq_orderStatistic]
-  have hcomp : Sum.elim (x ∘ σ) y = Sum.elim x y ∘ Equiv.sumCongr σ (Equiv.refl _) := by
-    funext u
-    cases u <;> rfl
-  rw [hcomp]
+    IsAnonymous (phantomMedian y) := fun σ x => by
+  rw [phantomMedian_eq_orderStatistic, phantomMedian_eq_orderStatistic,
+    show Sum.elim (x ∘ σ) y = Sum.elim x y ∘ Equiv.sumCongr σ (Equiv.refl _) from
+      funext fun u => by cases u <;> rfl]
   exact orderStatistic_comp_equiv (Equiv.sumCongr σ (Equiv.refl _)) (Sum.elim x y) _
 
 theorem phantomMedian_comp_perm (y : Fin (Fintype.card ι - 1) → Set.Icc a b)
     (τ : Equiv.Perm (Fin (Fintype.card ι - 1))) (x : ι → Set.Icc a b) :
     phantomMedian (y ∘ τ) x = phantomMedian y x := by
-  rw [phantomMedian_eq_orderStatistic, phantomMedian_eq_orderStatistic]
-  have hcomp : Sum.elim x (y ∘ τ) = Sum.elim x y ∘ Equiv.sumCongr (Equiv.refl _) τ := by
-    funext u
-    cases u <;> rfl
-  rw [hcomp]
+  rw [phantomMedian_eq_orderStatistic, phantomMedian_eq_orderStatistic,
+    show Sum.elim x (y ∘ τ) = Sum.elim x y ∘ Equiv.sumCongr (Equiv.refl _) τ from
+      funext fun u => by cases u <;> rfl]
   exact orderStatistic_comp_equiv (Equiv.sumCongr (Equiv.refl _) τ) (Sum.elim x y) _
 
 omit [Nonempty ι] in
@@ -140,19 +133,13 @@ theorem MoulinScheme.eval_extremeProfile [DecidableEq ι] {a b : ℝ} (E : Mouli
       if i ∈ S then ⟨b, (E.mem_Icc ∅).1.trans (E.mem_Icc ∅).2, le_rfl⟩
       else ⟨a, le_rfl, (E.mem_Icc ∅).1.trans (E.mem_Icc ∅).2⟩) : ℝ) = E.alpha Sᶜ := by
   classical
-  let hab : a ≤ b := (E.mem_Icc ∅).1.trans (E.mem_Icc ∅).2
-  let x : ι → Set.Icc a b := fun i => if i ∈ S then ⟨b, hab, le_rfl⟩ else ⟨a, le_rfl, hab⟩
   let y : Set.Icc a b := ⟨E.alpha Sᶜ, E.mem_Icc Sᶜ⟩
   refine le_antisymm (not_lt.mp fun hlt => ?_) (not_lt.mp fun hlt => ?_)
-  · refine ((E.lt_eval_iff x y).mp hlt).not_ge (E.antitone fun i hi => ?_)
-    rw [Finset.mem_compl] at hi
-    exact Finset.mem_filter.mpr ⟨Finset.mem_univ i, by simp [x, hi, y.property.1]⟩
-  · refine ((E.eval_lt_iff x y).mp hlt).not_ge (E.antitone fun i hi => ?_)
-    rw [Finset.mem_compl]
-    intro hiS
-    have hxi := (Finset.mem_filter.mp hi).2
-    simp only [x, hiS, ↓reduceIte] at hxi
-    exact hxi.not_ge y.property.2
+  · refine ((E.lt_eval_iff _ y).mp hlt).not_ge (E.antitone fun i hi =>
+      Finset.mem_filter.mpr ⟨Finset.mem_univ i, by simp [Finset.mem_compl.mp hi, y.property.1]⟩)
+  · refine ((E.eval_lt_iff _ y).mp hlt).not_ge (E.antitone fun i hi =>
+      Finset.mem_compl.mpr fun hiS =>
+        (by simpa [hiS] using (Finset.mem_filter.mp hi).2 : b < y).not_ge y.property.2)
 
 /-- Explicit `MoulinScheme` realizing the anonymous `(n - 1)`-phantom-voter median rule for sorted
 phantoms `y : Fin (Fintype.card ι - 1) → Set.Icc a b` ([SchummerVohra2007], Exercise 10.2, p. 264):
@@ -217,7 +204,8 @@ theorem MoulinScheme.ofPhantoms_eval_eq_phantomMedian (hab : a ≤ b)
   classical
   have hpos := Fintype.card_pos (α := ι)
   have hk_lt : Fintype.card ι - 1 < Fintype.card (ι ⊕ Fin (Fintype.card ι - 1)) := by
-    rw [card_sum_phantoms]; omega
+    rw [card_sum_phantoms]
+    omega
   have hcut (z : Set.Icc a b) :
       (z : ℝ) < (MoulinScheme.ofPhantoms hab y hy).eval x ↔ (z : ℝ) < phantomMedian y x := by
     rw [MoulinScheme.lt_eval_iff, phantomMedian_eq_orderStatistic,
@@ -227,14 +215,8 @@ theorem MoulinScheme.ofPhantoms_eval_eq_phantomMedian (hab : a ≤ b)
     set Sx := Finset.univ.filter fun i : ι => (x i : ℝ) ≤ z
     set Sy := Finset.univ.filter fun j : Fin (Fintype.card ι - 1) => (y j : ℝ) ≤ z
     have hsum_card : (Finset.univ.filter fun u => Sum.elim x y u ≤ z).card = Sx.card + Sy.card := by
-      have heq : (Finset.univ.filter fun u : ι ⊕ Fin (Fintype.card ι - 1) => Sum.elim x y u ≤ z) =
-          Sx.map ⟨Sum.inl, Sum.inl_injective⟩ ∪ Sy.map ⟨Sum.inr, Sum.inr_injective⟩ := by
-        ext (_ | _) <;> simp [Sx, Sy]
-      rw [heq, Finset.card_union_of_disjoint, Finset.card_map, Finset.card_map]
-      rw [Finset.disjoint_left]
-      rintro _ hu1 hu2
-      rcases Finset.mem_map.mp hu1 with ⟨_, _, rfl⟩
-      rcases Finset.mem_map.mp hu2 with ⟨_, _, ⟨⟩⟩
+      simp only [Sx, Sy, Finset.card_filter, Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr]
+      rfl
     rw [hsum_card]
     change (z : ℝ) < (if h0 : Sx.card = 0 then b
       else if hn : Sx.card = Fintype.card ι then a
@@ -242,33 +224,28 @@ theorem MoulinScheme.ofPhantoms_eval_eq_phantomMedian (hab : a ≤ b)
     have hSy_le : Sy.card ≤ Fintype.card ι - 1 := by
       simpa only [Finset.card_univ, Fintype.card_fin] using Finset.card_le_univ Sy
     split_ifs with h0 hn
-    · have hzb : (z : ℝ) < b := lt_of_le_of_ne z.property.2 fun hzb_eq => by
-        obtain ⟨i₀⟩ := ‹Nonempty ι›
-        exact absurd h0 (Finset.card_pos.mpr ⟨i₀, Finset.mem_filter.mpr
-          ⟨Finset.mem_univ i₀, (x i₀).property.2.trans_eq hzb_eq.symm⟩⟩).ne'
+    · have hzb : (z : ℝ) < b := lt_of_le_of_ne z.property.2 fun hzb_eq =>
+        ‹Nonempty ι›.elim fun i₀ =>
+          (Finset.card_pos.mpr ⟨i₀, Finset.mem_filter.mpr
+            ⟨Finset.mem_univ i₀, (x i₀).property.2.trans_eq hzb_eq.symm⟩⟩).ne' h0
       rw [h0, zero_add]
       exact iff_of_true hzb hSy_le
     · rw [hn]
       exact iff_of_false (not_lt_of_ge z.property.1) (by omega)
     · have hSx_le : Sx.card ≤ Fintype.card ι := by
         simpa only [Finset.card_univ] using Finset.card_le_univ Sx
-      set m : ℕ := Fintype.card ι - 1 - Sx.card
-      have hm_lt : m < Fintype.card ι - 1 := by omega
+      let m : Fin (Fintype.card ι - 1) := ⟨Fintype.card ι - 1 - Sx.card, by omega⟩
+      have hm : m.val = Fintype.card ι - 1 - Sx.card := rfl
       refine ⟨fun hz_lt => ?_, fun hsum => not_le.mp fun hy_le => ?_⟩
-      · have hsub : Sy.map ⟨Fin.val, Fin.val_injective⟩ ⊆ Finset.range m := fun _ hk => by
-          rcases Finset.mem_map.mp hk with ⟨j, hj, rfl⟩
-          exact Finset.mem_range.mpr (not_le.mp fun hge =>
-            (hy (Fin.mk_le_mk.mpr hge)).not_gt ((Finset.mem_filter.mp hj).2.trans_lt hz_lt))
-        have hSy_le_m : Sy.card ≤ m := by
-          simpa only [Finset.card_map, Finset.card_range] using Finset.card_le_card hsub
+      · have hle : Sy.card ≤ m.val :=
+          (Finset.card_le_card fun j hj => Finset.mem_Iio.mpr <|
+            not_le.mp fun hge =>
+              (hy hge).not_gt ((Finset.mem_filter.mp hj).2.trans_lt hz_lt)).trans_eq
+            (Fin.card_Iio m)
         omega
-      · have hsub : Finset.univ.map (Fin.castLEEmb hm_lt) ⊆ Sy := fun _ hj => by
-          rcases Finset.mem_map.mp hj with ⟨k, _, rfl⟩
-          exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-            (hy (Fin.mk_le_mk.mpr (Nat.lt_succ_iff.mp k.isLt))).trans hy_le⟩
-        have hge : m + 1 ≤ Sy.card := by
-          simpa only [Finset.card_map, Finset.card_univ, Fintype.card_fin] using
-            Finset.card_le_card hsub
+      · have hge : m.val + 1 ≤ Sy.card :=
+          (Fin.card_Iic m).symm.trans_le <| Finset.card_le_card fun j hj =>
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hy (Finset.mem_Iic.mp hj)).trans hy_le⟩
         omega
   exact Subtype.ext (le_antisymm
     (not_lt.mp fun hgt => lt_irrefl _ ((hcut (phantomMedian y x)).mp hgt))
@@ -317,23 +294,19 @@ theorem MoulinScheme.exists_phantomMedian_of_isAnonymous (E : MoulinScheme ι a 
     have heq := hanon.apply_ite_eq_of_card_eq
       (by rw [Finset.card_compl, Finset.card_compl, hcard] : Sᶜ.card = Tᶜ.card)
       ⟨b, hab, le_rfl⟩ ⟨a, le_rfl, hab⟩
-    have h1 := E.eval_extremeProfile Sᶜ
-    have h2 := E.eval_extremeProfile Tᶜ
-    rw [compl_compl] at h1 h2
-    exact h1.symm.trans ((congrArg Subtype.val heq).trans h2)
+    simpa only [compl_compl] using (E.eval_extremeProfile Sᶜ).symm.trans
+      ((congrArg Subtype.val heq).trans (E.eval_extremeProfile Tᶜ))
   let e : ι ≃ Fin (Fintype.card ι) := Fintype.equivFin ι
   let stdSet (k : ℕ) (hk : k ≤ Fintype.card ι) : Finset ι :=
     Finset.univ.map ((Fin.castLEEmb hk).trans e.symm.toEmbedding)
   have hstd_card (k : ℕ) (hk : k ≤ Fintype.card ι) : (stdSet k hk).card = k := by
     simp only [stdSet, Finset.card_map, Finset.card_univ, Fintype.card_fin]
-  have hstd_mono {k₁ k₂ : ℕ} (hk₁ : k₁ ≤ Fintype.card ι) (hk₂ : k₂ ≤ Fintype.card ι)
-      (hle : k₁ ≤ k₂) : stdSet k₁ hk₁ ⊆ stdSet k₂ hk₂ := fun _ hi => by
-    rcases Finset.mem_map.mp hi with ⟨j, _, rfl⟩
-    exact Finset.mem_map.mpr ⟨Fin.castLE hle j, Finset.mem_univ _, rfl⟩
   let y : Fin (Fintype.card ι - 1) → Set.Icc a b :=
     fun m => ⟨E.alpha (stdSet (Fintype.card ι - 1 - m.val) (by omega)),
       E.mem_Icc (stdSet (Fintype.card ι - 1 - m.val) (by omega))⟩
-  have hy : Monotone y := fun m₁ m₂ hm => E.antitone (hstd_mono _ _ (by omega))
+  have hy : Monotone y := fun m₁ m₂ hm => E.antitone fun _ hi => by
+    rcases Finset.mem_map.mp hi with ⟨j, _, rfl⟩
+    exact Finset.mem_map.mpr ⟨Fin.castLE (by omega) j, Finset.mem_univ _, rfl⟩
   refine ⟨y, hy, ?_⟩
   have hE : E = MoulinScheme.ofPhantoms hab y hy := by
     cases E with
@@ -349,11 +322,8 @@ theorem MoulinScheme.exists_phantomMedian_of_isAnonymous (E : MoulinScheme ι a 
       · rw [Finset.eq_univ_of_card S hn, boundary_univ]
       · have hSle : S.card ≤ Fintype.card ι := by
           simpa only [Finset.card_univ] using Finset.card_le_univ S
-        exact halpha_card S (stdSet _ _)
-          ((hstd_card _ _).trans (by omega :
-            Fintype.card ι - 1 - (Fintype.card ι - 1 - S.card) = S.card)).symm
-  rw [hE]
-  exact funext (MoulinScheme.ofPhantoms_eval_eq_phantomMedian hab y hy)
+        exact halpha_card S (stdSet _ _) ((hstd_card _ _).trans (by omega)).symm
+  exact hE ▸ funext (MoulinScheme.ofPhantoms_eval_eq_phantomMedian hab y hy)
 
 /-- **Theorem 10.2 on symmetric single-peaked preferences** ([Moulin1980]; [SchummerVohra2007],
 §10.2.1, pp. 247–250): a deterministic facility-location mechanism on `Set.Icc a b` (`a ≤ b`) is

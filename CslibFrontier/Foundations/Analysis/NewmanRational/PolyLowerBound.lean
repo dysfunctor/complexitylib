@@ -12,7 +12,9 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 
+import CslibFrontier.Foundations.Analysis.Fourier.DiscreteCosine
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.FejerKernel
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.MidpointSum
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
@@ -114,55 +116,42 @@ private theorem mul_vpKernel_expand {M : ℕ} (hM : 1 ≤ M) (c θ : ℝ) :
         (2 * (-1 : ℝ) ^ m * (2 - (m : ℝ) / (M : ℝ))) * (c * Real.cos (2 * (m : ℝ) * θ)) := by
   sum_ring [vpKernel_expand hM]
 
-private theorem sum_cos_midpoint_telescope (N : ℕ) (α : ℝ) (hsin : Real.sin (α / 2) ≠ 0) :
-    ∑ j ∈ range N, Real.cos ((2 * (j : ℝ) + 1) * (α / 2)) =
-      Real.sin ((N : ℝ) * α) / (2 * Real.sin (α / 2)) := by
-  rw [eq_div_iff (mul_ne_zero two_ne_zero hsin), Finset.sum_mul]
-  have hterm : ∀ j : ℕ, Real.cos ((2 * (j : ℝ) + 1) * (α / 2)) * (2 * Real.sin (α / 2)) =
-      Real.sin (((j + 1 : ℕ) : ℝ) * α) - Real.sin ((j : ℝ) * α) := fun j => by
-    have h1 := Real.sin_add ((2 * (j : ℝ) + 1) * (α / 2)) (α / 2)
-    have h2 := Real.sin_sub ((2 * (j : ℝ) + 1) * (α / 2)) (α / 2)
-    rw [show (2 * (j : ℝ) + 1) * (α / 2) + α / 2 = ((j + 1 : ℕ) : ℝ) * α by
-      push_cast
-      ring] at h1
-    rw [show (2 * (j : ℝ) + 1) * (α / 2) - α / 2 = (j : ℝ) * α by ring] at h2
-    linarith
-  simp_rw [hterm]
-  rw [Finset.sum_range_sub (fun j : ℕ => Real.sin ((j : ℝ) * α)) N, Nat.cast_zero, zero_mul,
-    Real.sin_zero, sub_zero]
-
 private theorem sum_midpoint_cos_mul_eq {L N : ℕ} {c : ℝ} (hL : 1 ≤ L) (hc0 : 0 < c)
     (hc_lt : c < 4 * (L : ℝ)) :
     ∑ j ∈ range N, Real.cos (c * midAngle L j) =
       Real.sin ((N : ℝ) * (c * Real.pi / (2 * (L : ℝ)))) /
         (2 * Real.sin (c * Real.pi / (4 * (L : ℝ)))) := by
   have hL_pos : (0 : ℝ) < L := Nat.cast_pos.mpr hL
-  set α := c * Real.pi / (2 * (L : ℝ))
-  have hα_half : α / 2 = c * Real.pi / (4 * (L : ℝ)) := by
-    dsimp only [α]
-    ring
-  have hsin_ne : Real.sin (α / 2) ≠ 0 := by
-    rw [hα_half]
+  have hsin_ne : Real.sin (c * Real.pi / (4 * (L : ℝ))) ≠ 0 := by
     refine (Real.sin_pos_of_pos_of_lt_pi (by positivity) ?_).ne'
     rw [div_lt_iff₀ (by positivity)]
     nlinarith [Real.pi_pos]
-  have heq : ∀ j ∈ range N,
-      Real.cos (c * midAngle L j) = Real.cos ((2 * (j : ℝ) + 1) * (α / 2)) := fun j _ => by
-    congr 1
-    rw [hα_half]
-    dsimp only [midAngle]
-    ring
-  rw [Finset.sum_congr rfl heq, sum_cos_midpoint_telescope N α hsin_ne, hα_half]
+  rw [eq_div_iff (mul_ne_zero two_ne_zero hsin_ne), mul_comm,
+    show (N : ℝ) * (c * Real.pi / (2 * (L : ℝ))) = 2 * N * (c * Real.pi / (4 * (L : ℝ))) by ring,
+    ← ForMathlib.Real.two_mul_sin_mul_sum_cos]
+  congr 1
+  refine Finset.sum_congr rfl fun j _ => ?_
+  congr 1
+  dsimp only [midAngle]
+  ring
+
+private theorem two_mul_mul_midAngle (L k j : ℕ) :
+    2 * (k : ℝ) * midAngle L j =
+      Real.pi * ((2 * k : ℕ) : ℝ) * (j + 1 / 2) / ((2 * L : ℕ) : ℝ) := by
+  dsimp only [midAngle]
+  push_cast
+  ring
 
 private theorem sum_midpoint_cos_even_zero {L r : ℕ} (hr1 : 1 ≤ r) (hrL : r < 2 * L) :
     ∑ j ∈ range (2 * L), Real.cos (2 * (r : ℝ) * midAngle L j) = 0 := by
-  have hL_pos : (0 : ℝ) < L := Nat.cast_pos.mpr (by omega)
-  rw [sum_midpoint_cos_mul_eq (by omega) (by positivity) (by cast_linarith [hrL]),
-    show ((2 * L : ℕ) : ℝ) * (2 * (r : ℝ) * Real.pi / (2 * (L : ℝ))) =
-      ((2 * r : ℕ) : ℝ) * Real.pi by
-      push_cast
-      field_simp,
-    Real.sin_nat_mul_pi, zero_div]
+  rw [← ForMathlib.Real.sum_cos_midpoint_eq_zero (n := 2 * L) (m := (2 * r : ℕ)) fun h => by
+    have := Int.le_of_dvd (by omega) h
+    omega]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  congr 1
+  dsimp only [midAngle]
+  push_cast
+  ring
 
 private theorem sum_midpoint_fejer_eq {L K : ℕ} (hK : 1 ≤ K) (hKL : K ≤ 2 * L) :
     (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L),
@@ -181,48 +170,21 @@ private theorem sum_midpoint_fejer_eq {L K : ℕ} (hK : 1 ≤ K) (hKL : K ≤ 2 
   push_cast
   field_simp
 
-private theorem sum_midpoint_cos_orth {L k r : ℕ} (hL : 1 ≤ L) (hkrL : k + r < 2 * L) :
+private theorem sum_midpoint_cos_orth {L k r : ℕ} (hkL : k < L) (hrL : r < L) :
     (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L),
         Real.cos (2 * (k : ℝ) * midAngle L j) * Real.cos (2 * (r : ℝ) * midAngle L j) =
       if k = r then (if k = 0 then 1 else 1 / 2) else 0 := by
-  wlog hkr : k ≤ r generalizing k r
-  · have h := this (k := r) (r := k) (by omega) (by omega)
-    simp_rw [mul_comm (Real.cos (2 * (k : ℝ) * _))]
-    rw [h]
-    simp only [show k ≠ r by omega, show r ≠ k by omega, ↓reduceIte]
-  have hL_pos : (0 : ℝ) < L := Nat.cast_pos.mpr hL
-  have hprod : ∀ j ∈ range (2 * L),
-      Real.cos (2 * (k : ℝ) * midAngle L j) * Real.cos (2 * (r : ℝ) * midAngle L j) =
-        (Real.cos (2 * ((k + r : ℕ) : ℝ) * midAngle L j) +
-          Real.cos (2 * ((r - k : ℕ) : ℝ) * midAngle L j)) / 2 := fun j _ => by
-    have h2 := two_mul_cos_mul_cos (2 * (r : ℝ) * midAngle L j) (2 * (k : ℝ) * midAngle L j)
-    rw [show 2 * (r : ℝ) * midAngle L j + 2 * (k : ℝ) * midAngle L j =
-        2 * ((k + r : ℕ) : ℝ) * midAngle L j by
-      push_cast
-      ring, show 2 * (r : ℝ) * midAngle L j - 2 * (k : ℝ) * midAngle L j =
-        2 * ((r - k : ℕ) : ℝ) * midAngle L j by
-      rw [Nat.cast_sub hkr]
-      ring] at h2
-    linarith
-  have hsum : ∀ n : ℕ, n < 2 * L →
-      ∑ j ∈ range (2 * L), Real.cos (2 * (n : ℝ) * midAngle L j) =
-        if n = 0 then 2 * (L : ℝ) else 0 := fun n hn => by
-    split_ifs with h0
-    · simp [h0]
-    · exact sum_midpoint_cos_even_zero (by omega) hn
-  rw [Finset.sum_congr rfl hprod, ← Finset.sum_div, Finset.sum_add_distrib,
-    hsum (k + r) hkrL, hsum (r - k) (by omega)]
-  by_cases heq : k = r
-  · subst heq
-    by_cases hk0 : k = 0
-    · simp only [hk0, add_zero, Nat.sub_self, ↓reduceIte]
-      field_simp
-      ring
-    · simp only [Nat.sub_self, ↓reduceIte, hk0, show k + k ≠ 0 by omega]
-      field_simp
-      ring
-  · simp only [heq, show k + r ≠ 0 by omega, show r - k ≠ 0 by omega, ↓reduceIte, add_zero,
-      zero_div, mul_zero]
+  have hL_pos : (0 : ℝ) < L := Nat.cast_pos.mpr (by omega)
+  have h := DiscreteTime.sum_dctCos_mul_dctCos (n := 2 * L) ⟨2 * k, by omega⟩ ⟨2 * r, by omega⟩
+  simp only [DiscreteTime.dctCos, DiscreteTime.dctWeight, Fin.mk.injEq,
+    Nat.mul_eq_zero, OfNat.ofNat_ne_zero, false_or, mul_right_inj' two_ne_zero] at h
+  rw [Fin.sum_univ_eq_sum_range (fun j => Real.cos (Real.pi * ((2 * k : ℕ) : ℝ) * (j + 1 / 2) /
+    ((2 * L : ℕ) : ℝ)) * Real.cos (Real.pi * ((2 * r : ℕ) : ℝ) * (j + 1 / 2) /
+    ((2 * L : ℕ) : ℝ)))] at h
+  simp_rw [two_mul_mul_midAngle]
+  rw [h]
+  split_ifs <;> push_cast <;> field_simp
+  ring
 
 private theorem sum_midpoint_cos_mul_vp {L M k : ℕ} (hM : 1 ≤ M) (hk : k < M) (hML : 2 * M ≤ L) :
     (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L),

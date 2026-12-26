@@ -36,7 +36,7 @@ register_result "memoryless-pairwise-likelihood" where
     the transmitted word is bounded by the product of affinities over \
     disagreements. For a q-ary symmetric channel on a finite nontrivial \
     additive group this is a power of one coefficient. The enumerator bound \
-    (14.43) is separate."
+    (14.43) is `convolutional-code-error-bound`."
 
 register_result "trellis-maximum-likelihood" where
   title := "Maximum-likelihood decoding on a trellis"

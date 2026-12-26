@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Problems.LinearProgramming
+import CslibFrontier.Computability.Complexity.Problems.LinearProgramming.Khachiyan
 import CslibFrontier.Computability.Complexity.Problems.RationalLinearProgramming
 import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.LinearAlgebra.Matrix.Notation
@@ -131,6 +132,28 @@ example : LPFeasibility ∈ NP (encList encLinearInequality) ∩
     coNP (encList encLinearInequality) :=
   mem_NP_inter_coNP
 
+/-! ### Khachiyan's algorithm -/
+
+/-- The width is the length of the longest coefficient list, here `2`; missing coefficients are
+zero. -/
+example : width [⟨[1, 2], 3⟩, ⟨[4], -5⟩] = 2 := by decide
+
+/-- The algorithm rejects the infeasible system `x ≤ 0, -x ≤ -1`. -/
+example : khachiyan [⟨[1], 0⟩, ⟨[-1], -1⟩] = false := by
+  rw [Bool.eq_false_iff, ne_eq, khachiyan_iff]
+  rintro ⟨x, hx⟩
+  have h0 := hx ⟨[1], 0⟩ (by simp)
+  have h1 := hx ⟨[-1], -1⟩ (by simp)
+  simp at h0 h1
+  linarith
+
+/-- The algorithm accepts `x ≤ 0, -x ≤ 0`, whose solutions have volume zero. -/
+example : khachiyan [⟨[1], 0⟩, ⟨[-1], 0⟩] = true :=
+  (khachiyan_iff _).2 ⟨fun _ => 0, fun c hc => by fin_cases hc <;> simp⟩
+
+/-- `LPFeasibility` is decided in polynomial time. -/
+example : LPFeasibility ∈ P encSystem := LPFeasibility.mem_P
+
 end Cslib.Complexity.LinearProgrammingTests
 
 namespace CslibFrontierTests.Computability.Complexity.Problems.RationalLinearProgramming
@@ -219,5 +242,11 @@ example : feasibleRatSys ∈ SingleVarRationalLPFeasibility :=
 
 example : infeasibleRatSys ∉ SingleVarRationalLPFeasibility := fun ⟨_, hrat⟩ =>
   infeasibleRatSys_notMem_real (realLPFeasibility_eq_rationalLPFeasibility.symm ▸ hrat)
+
+/-! ### Rational and real feasibility are in `P` -/
+
+example : RationalLPFeasibility ∈ P encRationalSystem := rationalLPFeasibility_mem_P
+
+example : RealLPFeasibility ∈ P encRationalSystem := realLPFeasibility_mem_P
 
 end CslibFrontierTests.Computability.Complexity.Problems.RationalLinearProgramming

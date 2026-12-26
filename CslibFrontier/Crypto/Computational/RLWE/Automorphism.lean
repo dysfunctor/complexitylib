@@ -59,17 +59,20 @@ this API.
 * `Cslib.Crypto.RLWE.castPoly_smul_self`: reduction modulo `q` annihilates `q`-multiples.
 * `Cslib.Crypto.RLWE.galoisAutomorph_comp`, `Cslib.Crypto.RLWE.negacyclicEquiv_galoisAutomorph`:
   composition of `τ_k` and agreement with `AdjoinRoot.lift` along `Cslib.Crypto.negacyclicEquiv`.
-* `Cslib.Crypto.RLWE.coeffs_galoisAutomorph`, `Cslib.Crypto.RLWE.mapPoly_galoisAutomorph`,
+* `Cslib.Crypto.RLWE.coeffs_galoisAutomorph`, `Cslib.Crypto.RLWE.galoisAutomorph_injective`,
+  `Cslib.Crypto.RLWE.mapPoly_galoisAutomorph`,
   `Cslib.Crypto.RLWE.coeffs_zero_galoisAutomorph_conj_mul`,
-  `Cslib.Crypto.RLWE.abs_galoisAutomorph_le`: signed-permutation coefficient action, coefficient
-  ring-map commutation, constant-coefficient inner-product identity for `τ_{2d - 1}`, and `ℓ_∞`
-  bound preservation (`≤ B`) when `Nat.Coprime k d`.
+  `Cslib.Crypto.RLWE.abs_galoisAutomorph_le`: signed-permutation coefficient action, injectivity,
+  coefficient ring-map commutation, constant-coefficient inner-product identity for `τ_{2d - 1}`,
+  and `ℓ_∞` bound preservation (`≤ B`) when `Nat.Coprime k d`.
 * `Cslib.Crypto.RLWE.odd_powMod_five`, `Cslib.Crypto.RLWE.galoisAutomorph_powMod_five`: oddness
   and `galoisAutomorph` invariance of `Nat.powMod 5 e (2 * 2 ^ m)` on `Negacyclic R (2 ^ m)`.
 * `Cslib.Crypto.RLWE.zmod_twoMulPow_units_gen`, `Cslib.Crypto.RLWE.zmod_five_pow_halfDim_eq_one`,
-  `Cslib.Crypto.RLWE.fin_eq_of_two_mul_add_one_zmod`: unique `5^e * (-1)^s` decomposition modulo
-  `2 * d`, order-dividing identity `5 ^ (2 ^ m / 2) = 1`, and injectivity of `j ↦ 2 * j + 1` in
-  `ZMod (2 * d)`.
+  `Cslib.Crypto.RLWE.one_le_of_fin_half`, `Cslib.Crypto.RLWE.sum_rot_eq_sum`,
+  `Cslib.Crypto.RLWE.fin_eq_of_two_mul_add_one_zmod`: unique
+  `5^e * (-1)^s` decomposition modulo `2 * d`, order-dividing identity `5 ^ (2 ^ m / 2) = 1`,
+  positivity of `m` from a nonempty half-dimension index, cyclic-shift invariance of sums over
+  `Fin (2 ^ m / 2)`, and injectivity of `j ↦ 2 * j + 1` in `ZMod (2 * d)`.
 * `Cslib.Crypto.RLWE.halfTrace_cancel`, `Cslib.Crypto.RLWE.halfTrace_cancel_of_support`:
   single-step half-trace coefficient doubling and annihilation.
 * `Cslib.Crypto.RLWE.sum_galoisAutomorph_eq_const`,
@@ -331,6 +334,20 @@ theorem coeffs_galoisAutomorph {R : Type*} [CommRing R] {d : ℕ}
   · intro hj
     exact absurd (Finset.mem_univ j) hj
 
+/-- When `Nat.Coprime k d`, the Galois endomorphism `τ_k` is injective over any commutative ring
+`R`. -/
+theorem galoisAutomorph_injective {R : Type*} [CommRing R] {d k : ℕ}
+    (hk : Odd k) (hcop : Nat.Coprime k d) :
+    Function.Injective (galoisAutomorph (R := R) (d := d) k hk) := by
+  intro p₁ p₂ h
+  ext j
+  have hj := congrArg (fun p : Negacyclic R d =>
+    p.coeffs ⟨(j.val * k) % d, Nat.mod_lt _ (lt_of_le_of_lt (Nat.zero_le _) j.isLt)⟩) h
+  rw [coeffs_galoisAutomorph hk hcop p₁ j, coeffs_galoisAutomorph hk hcop p₂ j] at hj
+  have hunit := congrArg (((-1 : R) ^ (j.val * k / d)) * ·) hj
+  simpa only [← mul_assoc, ← pow_add, ← two_mul, even_two_mul,
+    Even.neg_one_pow, one_mul] using hunit
+
 /-- Every output coefficient of `τ_k p` (for `Nat.Coprime k d`) equals a signed input coefficient
 `(-1)^(j * k / d) * p.coeffs j` for a unique `j : Fin d`. -/
 theorem exists_coeffs_galoisAutomorph {R : Type*} [CommRing R] {d : ℕ}
@@ -415,6 +432,26 @@ private theorem orderOf_unitFive_eq_half {m : ℕ} (hm : 1 ≤ m) :
 theorem halfDim_pos {m : ℕ} (hm : 1 ≤ m) : 0 < 2 ^ m / 2 := by
   have : 2 ≤ 2 ^ m := (by decide : 2 = 2 ^ 1).trans_le (Nat.pow_le_pow_right (by decide) hm)
   omega
+
+/-- A nonempty half-dimension `Fin (2 ^ m / 2)` implies `1 ≤ m`. -/
+theorem one_le_of_fin_half {m : ℕ} (j : Fin (2 ^ m / 2)) : 1 ≤ m := by
+  have hlt := j.isLt
+  by_contra hm
+  have hm0 : m = 0 := by omega
+  subst hm0
+  simp at hlt
+
+/-- Cyclic-shift invariance of sums over `Fin (2 ^ m / 2)`. -/
+theorem sum_rot_eq_sum {α : Type*} [AddCommMonoid α] {m : ℕ} (hm : 1 ≤ m)
+    (z : Fin (2 ^ m / 2) → α) (j : Fin (2 ^ m / 2)) :
+    (∑ r : Fin (2 ^ (m - 1)),
+      z ⟨(j.val + r.val) % (2 ^ m / 2), Nat.mod_lt _ (halfDim_pos hm)⟩) =
+      ∑ r : Fin (2 ^ m / 2), z r := by
+  have : NeZero (2 ^ m / 2) := ⟨(halfDim_pos hm).ne'⟩
+  calc _ = ∑ r : Fin (2 ^ m / 2), z (j + r) :=
+      Finset.sum_equiv (finCongr (two_pow_div_two_eq hm).symm) (fun _ => by simp) fun r _ => by
+        congr 1
+    _ = ∑ r : Fin (2 ^ m / 2), z r := Equiv.sum_comp (Equiv.addLeft j) z
 
 /-- For `1 ≤ m`, `5 ^ (2 ^ m / 2) = 1` in `ZMod (2 * 2 ^ m)`. -/
 theorem zmod_five_pow_halfDim_eq_one {m : ℕ} (hm : 1 ≤ m) :

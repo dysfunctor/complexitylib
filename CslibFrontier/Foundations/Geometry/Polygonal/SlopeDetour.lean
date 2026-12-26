@@ -12,16 +12,9 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.Convex.Segment
 public import Mathlib.Analysis.SpecialFunctions.Complex.Arg
-import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
 import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitOrder
 import CslibFrontier.Foundations.Geometry.SegmentSign
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Separating concurrent straight routes by two-piece detours
@@ -82,32 +75,29 @@ in increasing endpoint order. The comparison includes equal other endpoints. -/
 theorem arg_parabolaChord_lt_iff {a b c : ℝ} (ha : 0 ≤ a) (hab : a < b) (hac : a < c) :
     (parabolaPoint b - parabolaPoint a).arg <
       (parabolaPoint c - parabolaPoint a).arg ↔ b < c := by
-  have him {x : ℝ} (hx : a < x) : 0 < (parabolaPoint x - parabolaPoint a).im := by
-    change 0 < x ^ 2 - a ^ 2
-    nlinarith
-  have hb := him hab
-  have hc := him hac
-  rw [arg_lt_arg_iff_det_pos hb.ne' hc.ne'
-    (iff_of_false (not_lt.mpr hb.le) (not_lt.mpr hc.le))]
-  have hdet :
-      (parabolaPoint b - parabolaPoint a).re * (parabolaPoint c - parabolaPoint a).im -
+  have him {x : ℝ} (hx : a < x) : 0 < (parabolaPoint x - parabolaPoint a).im :=
+    sub_pos.mpr (sq_lt_sq' (by linarith) hx)
+  rw [arg_lt_arg_iff_det_pos (him hab).ne' (him hac).ne'
+    (iff_of_false (him hab).not_gt (him hac).not_gt),
+    show (parabolaPoint b - parabolaPoint a).re * (parabolaPoint c - parabolaPoint a).im -
         (parabolaPoint b - parabolaPoint a).im * (parabolaPoint c - parabolaPoint a).re =
-          ((b - a) * (c - a)) * (c - b) := by
-    simp only [parabolaPoint, Complex.sub_re, Complex.sub_im]
-    ring
-  rw [hdet, mul_pos_iff_of_pos_left (mul_pos (sub_pos.mpr hab) (sub_pos.mpr hac)), sub_pos]
+        (b - a) * (c - a) * (c - b) by
+      simp only [parabolaPoint, Complex.sub_re, Complex.sub_im]
+      ring,
+    mul_pos_iff_of_pos_left (mul_pos (sub_pos.mpr hab) (sub_pos.mpr hac)), sub_pos]
 
 private noncomputable def chordMap (a b : ℝ) : ℝ →ᵃ[ℝ] ℂ :=
   AffineMap.lineMap (⟨0, -a * b⟩ : ℂ) ⟨1, a + b - a * b⟩
 
 private theorem chordMap_apply (a b x : ℝ) :
-    chordMap a b x = ⟨x, (a + b) * x - a * b⟩ := by
-  apply Complex.ext <;>
-    simp [chordMap, AffineMap.lineMap_apply_module, Complex.real_smul]; ring
+    chordMap a b x = ⟨x, (a + b) * x - a * b⟩ :=
+  Complex.ext (by simp [chordMap, AffineMap.lineMap_apply_module]) (by
+    simp only [chordMap, AffineMap.lineMap_apply_module, Complex.add_im, Complex.smul_im,
+      smul_eq_mul]
+    ring)
 
-private theorem chordMap_left (a b : ℝ) : chordMap a b a = parabolaPoint a := by
-  rw [chordMap_apply]
-  apply Complex.ext <;> simp only [parabolaPoint]; ring
+private theorem chordMap_left (a b : ℝ) : chordMap a b a = parabolaPoint a :=
+  (chordMap_apply a b a).trans (Complex.ext rfl (by ring : (a + b) * a - a * b = a ^ 2))
 
 private theorem chordMap_right (a b : ℝ) : chordMap a b b = parabolaPoint b := by
   simpa only [chordMap_apply, add_comm b a, mul_comm b a] using chordMap_left b a
@@ -128,17 +118,14 @@ theorem mem_openChord_iff {a b : ℝ} (hab : a ≠ b) (z : ℂ) :
 
 /-- A closed chord contains only its two parabola endpoints, even when they coincide. -/
 theorem parabolaPoint_mem_segment_iff (a b x : ℝ) :
-    parabolaPoint x ∈ segment ℝ (parabolaPoint a) (parabolaPoint b) ↔ x = a ∨ x = b := by
-  constructor
-  · intro hx
-    rw [← chordMap_left a b, ← chordMap_right a b, ← image_segment ℝ (chordMap a b)] at hx
-    obtain ⟨y, _, hy⟩ := hx
-    simp only [chordMap_apply, parabolaPoint, Complex.ext_iff] at hy
-    obtain ⟨rfl, him⟩ := hy
-    have hprod : (y - a) * (y - b) = 0 := by linear_combination -him
-    exact (mul_eq_zero.mp hprod).imp sub_eq_zero.mp sub_eq_zero.mp
-  · rintro (rfl | rfl)
-    exacts [left_mem_segment ℝ _ _, right_mem_segment ℝ _ _]
+    parabolaPoint x ∈ segment ℝ (parabolaPoint a) (parabolaPoint b) ↔ x = a ∨ x = b :=
+  ⟨fun hx => by
+    obtain ⟨y, _, hy⟩ := (chordMap_left a b ▸ chordMap_right a b ▸
+      image_segment ℝ (chordMap a b) a b).symm ▸ hx
+    obtain ⟨rfl, him⟩ := Complex.ext_iff.mp (by simpa only [chordMap_apply, parabolaPoint] using hy)
+    exact (mul_eq_zero.mp (by linear_combination -him : (y - a) * (y - b) = 0)).imp
+      sub_eq_zero.mp sub_eq_zero.mp,
+  fun h => h.elim (· ▸ left_mem_segment ℝ _ _) (· ▸ right_mem_segment ℝ _ _)⟩
 
 private noncomputable def chordResidual (a b : ℝ) : ℂ →ᵃ[ℝ] ℝ :=
   (a + b) • Complex.reCLM.toLinearMap.toAffineMap - AffineMap.const ℝ ℂ (a * b) -
@@ -150,9 +137,8 @@ private theorem residual_parabola (a b x : ℝ) :
   ring
 
 private theorem residual_ne_zero {a b x : ℝ} (hax : a ≠ x) (hbx : b ≠ x) :
-    chordResidual a b (parabolaPoint x) ≠ 0 := by
-  rw [residual_parabola]
-  exact mul_ne_zero (sub_ne_zero.mpr hax.symm) (sub_ne_zero.mpr hbx)
+    chordResidual a b (parabolaPoint x) ≠ 0 :=
+  residual_parabola a b x ▸ mul_ne_zero (sub_ne_zero.mpr hax.symm) (sub_ne_zero.mpr hbx)
 
 private theorem residual_pos_iff (a b x : ℝ) :
     0 < chordResidual a b (parabolaPoint x) ↔ x ∈ Set.Ioo (min a b) (max a b) := by
@@ -165,8 +151,8 @@ private theorem residual_pos_iff (a b x : ℝ) :
 private theorem im_gt_sq_of_mem_openChord {a b : ℝ} (hab : a ≠ b) {z : ℂ}
     (hz : z ∈ openSegment ℝ (parabolaPoint a) (parabolaPoint b)) : z.re ^ 2 < z.im := by
   obtain ⟨hbetween, hline⟩ := (mem_openChord_iff hab z).mp hz
-  have hpos : 0 < (a + b) * z.re - a * b - z.re ^ 2 := (residual_pos_iff a b z.re).mpr hbetween
-  linarith only [hpos, hline]
+  have hres : 0 < (a + b) * z.re - a * b - z.re ^ 2 := (residual_pos_iff a b z.re).mpr hbetween
+  linarith only [hres, hline]
 
 private theorem openChord_inter_nonempty_iff {a b c d : ℝ}
     (hab : a ≠ b) (hcd : c ≠ d) (hac : a ≠ c) (had : a ≠ d)
@@ -181,20 +167,16 @@ private theorem openChord_inter_nonempty_iff {a b c d : ℝ}
     congrArg (chordResidual a b) (chordMap_right c d)
   rw [← residual_pos_iff, ← residual_pos_iff, ← hc, ← hd,
     ← Cslib.zero_mem_openSegment_iff_xor_pos (hc ▸ residual_ne_zero hac hbc)
-      (hd ▸ residual_ne_zero had hbd),
-    ← image_openSegment ℝ f]
-  refine ⟨fun ⟨z, hz, hw⟩ => ?_, fun ⟨x, hx, hfx⟩ => ?_⟩
-  · obtain ⟨x, hx, rfl⟩ := openChord_eq_image c d ▸ hw
-    exact ⟨x, hx, sub_eq_zero.mpr ((mem_openChord_iff hab _).mp hz).2.symm⟩
-  · have hcdz : chordMap c d x ∈ openSegment ℝ (parabolaPoint c) (parabolaPoint d) :=
-      openChord_eq_image c d ▸ ⟨x, hx, rfl⟩
-    have hline : (chordMap c d x).im = (a + b) * (chordMap c d x).re - a * b :=
-      (sub_eq_zero.mp hfx).symm
-    have hpos : 0 < chordResidual a b (parabolaPoint (chordMap c d x).re) := by
-      have hstrict := im_gt_sq_of_mem_openChord hcd hcdz
-      change 0 < (a + b) * (chordMap c d x).re - a * b - (chordMap c d x).re ^ 2
-      linarith only [hline, hstrict]
-    exact ⟨_, (mem_openChord_iff hab _).mpr ⟨(residual_pos_iff a b _).mp hpos, hline⟩, hcdz⟩
+      (hd ▸ residual_ne_zero had hbd), ← image_openSegment ℝ f]
+  exact ⟨fun ⟨z, hz, hw⟩ => let ⟨x, hx, he⟩ := openChord_eq_image c d ▸ hw
+      ⟨x, hx, sub_eq_zero.mpr (he ▸ ((mem_openChord_iff hab z).mp hz).2.symm)⟩,
+    fun ⟨x, hx, hfx⟩ =>
+      have hcdz := openChord_eq_image c d ▸ ⟨x, hx, rfl⟩
+      have hline : (chordMap c d x).im = (a + b) * (chordMap c d x).re - a * b :=
+        (sub_eq_zero.mp hfx).symm
+      ⟨_, (mem_openChord_iff hab _).mpr ⟨(residual_pos_iff a b _).mp <| by
+        change 0 < (a + b) * (chordMap c d x).re - a * b - (chordMap c d x).re ^ 2
+        linarith only [hline, im_gt_sq_of_mem_openChord hcd hcdz], hline⟩, hcdz⟩⟩
 
 /-- Supporting slopes differ when two nondegenerate parabola chords have a common open
 point and the first endpoint of the second differs from both endpoints of the first. -/
@@ -202,12 +184,10 @@ theorem parabolaChord_slope_ne_of_mem_inter {a b c d : ℝ}
     (hab : a ≠ b) (hcd : c ≠ d) (hac : a ≠ c) (hbc : b ≠ c) {z : ℂ}
     (hz : z ∈ openSegment ℝ (parabolaPoint a) (parabolaPoint b))
     (hz' : z ∈ openSegment ℝ (parabolaPoint c) (parabolaPoint d)) :
-    a + b ≠ c + d := by
-  have hza := ((mem_openChord_iff hab z).mp hz).2
-  have hzc := ((mem_openChord_iff hcd z).mp hz').2
-  intro hsum
-  have hprod : (c - a) * (c - b) = 0 := by linear_combination hza - hzc + (z.re - c) * hsum
-  exact (mul_ne_zero (sub_ne_zero.mpr hac.symm) (sub_ne_zero.mpr hbc.symm)) hprod
+    a + b ≠ c + d := fun hsum =>
+  mul_ne_zero (sub_ne_zero.mpr hac.symm) (sub_ne_zero.mpr hbc.symm) <| by
+    linear_combination ((mem_openChord_iff hab z).mp hz).2 - ((mem_openChord_iff hcd z).mp hz').2 +
+      (z.re - c) * hsum
 
 /-- Two nondegenerate parabola chords have at most one common interior point when the
 first endpoint of the second chord differs from both endpoints of the first. The other
@@ -215,17 +195,14 @@ endpoint may be shared. In particular the claim includes parallel supporting lin
 theorem parabolaChord_inter_subsingleton {a b c d : ℝ}
     (hab : a ≠ b) (hcd : c ≠ d) (hac : a ≠ c) (hbc : b ≠ c) :
     (openSegment ℝ (parabolaPoint a) (parabolaPoint b) ∩
-      openSegment ℝ (parabolaPoint c) (parabolaPoint d)).Subsingleton := by
-  intro z hz w hw
+      openSegment ℝ (parabolaPoint c) (parabolaPoint d)).Subsingleton := fun z hz w hw => by
   have hza := ((mem_openChord_iff hab z).mp hz.1).2
-  have hzc := ((mem_openChord_iff hcd z).mp hz.2).2
   have hwa := ((mem_openChord_iff hab w).mp hw.1).2
-  have hwc := ((mem_openChord_iff hcd w).mp hw.2).2
-  have hslope : a + b - (c + d) ≠ 0 := sub_ne_zero.mpr
-    (parabolaChord_slope_ne_of_mem_inter hab hcd hac hbc hz.1 hz.2)
-  have hprod : (a + b - (c + d)) * (z.re - w.re) = 0 := by
-    linear_combination (hzc - hza) - (hwc - hwa)
-  have hre : z.re = w.re := sub_eq_zero.mp ((mul_eq_zero.mp hprod).resolve_left hslope)
+  have hre : z.re = w.re := sub_eq_zero.mp <| (mul_eq_zero.mp (by
+    linear_combination (((mem_openChord_iff hcd z).mp hz.2).2 - hza) -
+      (((mem_openChord_iff hcd w).mp hw.2).2 - hwa) :
+        (a + b - (c + d)) * (z.re - w.re) = 0)).resolve_left <|
+    sub_ne_zero.mpr (parabolaChord_slope_ne_of_mem_inter hab hcd hac hbc hz.1 hz.2)
   exact Complex.ext hre (by rw [hza, hwa, hre])
 
 /-- Four distinct parabola endpoints have exactly one common chord-interior point precisely
@@ -267,8 +244,7 @@ theorem eval_slopeDetour (r s d : ℝ) (i : Fin (slopeDetour r s d).segments) (t
       if i.val = 0 then AffineMap.lineMap ⟨-r, -r * s⟩ ⟨0, d⟩ t
       else AffineMap.lineMap ⟨0, d⟩ ⟨r, r * s⟩ t := by
   fin_cases i
-  · exact eval_append_castSucc _ _ 0 t
-  · exact eval_append_last _ _ t
+  exacts [eval_append_castSucc _ _ 0 t, eval_append_last _ _ t]
 
 end Route
 
@@ -281,7 +257,8 @@ private def height (a c μ s : ℝ) : ℝ := μ * ((s - a) ^ 2 + c * (s - a))
 
 private theorem height_sub (a c μ s t : ℝ) :
     height a c μ s - height a c μ t = (s - t) * (μ * (s + t - 2 * a + c)) := by
-  dsimp [height]; ring
+  unfold height
+  ring
 
 private theorem member_ends (r s d : ℝ) (keep : Bool) :
     (member r s d keep).start = ⟨-r, -r * s⟩ ∧
@@ -303,48 +280,50 @@ private theorem member_support {r s d : ℝ} {keep : Bool} (hr : 0 < r)
     split_ifs with hi <;>
       simp only [AffineMap.lineMap_apply_module, Complex.add_re, Complex.add_im,
         Complex.smul_re, Complex.smul_im, smul_eq_mul, mul_zero, add_zero, zero_add]
-    · have hx : -r ≤ (1 - t) * -r ∧ (1 - t) * -r ≤ 0 := by
-        constructor <;> nlinarith only [ht.1, ht.2, hr]
-      refine ⟨⟨hx.1, hx.2.trans hr.le⟩, ?_⟩
-      rw [abs_of_nonpos hx.2]
-      field_simp [hr.ne']; ring
-    · have hx : 0 ≤ t * r ∧ t * r ≤ r := by constructor <;> nlinarith only [ht.1, ht.2, hr]
-      refine ⟨⟨by linarith only [hr, hx.1], hx.2⟩, ?_⟩
-      rw [abs_of_nonneg hx.1]
-      field_simp [hr.ne']; ring
-  · obtain ⟨i, t, ht, rfl⟩ := ((line (⟨-r, -r * s⟩ : ℂ) ⟨r, r * s⟩).mem_support_iff z).mp hz
+    · have hx2 : (1 - t) * -r ≤ 0 := by linarith [mul_nonneg (sub_nonneg.mpr ht.2) hr.le]
+      exact ⟨⟨by linarith [mul_nonneg ht.1 hr.le], hx2.trans hr.le⟩, by
+        rw [abs_of_nonpos hx2]
+        field_simp [hr.ne']
+        ring⟩
+    · have hx1 : 0 ≤ t * r := mul_nonneg ht.1 hr.le
+      exact ⟨⟨by linarith only [hr, hx1], mul_le_of_le_one_left hr.le ht.2⟩, by
+        rw [abs_of_nonneg hx1]
+        field_simp [hr.ne']
+        ring⟩
+  · obtain ⟨_, t, ht, rfl⟩ := ((line (⟨-r, -r * s⟩ : ℂ) ⟨r, r * s⟩).mem_support_iff z).mp hz
     simp only [eval_line, AffineMap.lineMap_apply_module, Complex.add_re, Complex.add_im,
       Complex.smul_re, Complex.smul_im, smul_eq_mul, hkeep rfl, zero_mul, add_zero]
-    refine ⟨⟨?_, ?_⟩, ?_⟩ <;> nlinarith only [ht.1, ht.2, hr]
+    exact ⟨⟨by linarith [mul_nonneg ht.1 hr.le],
+      by linarith [mul_nonneg (sub_nonneg.mpr ht.2) hr.le]⟩, by ring⟩
 
 private theorem member_tube {r s d ε : ℝ} {keep : Bool} (hr : 0 < r)
     (hkeep : keep = true → d = 0) (hd : |d| < ε)
     {z : ℂ} (hz : z ∈ (member r s d keep).support) :
-    z.re ∈ Set.Icc (-r) r ∧ |z.im - s * z.re| < ε := by
-  obtain ⟨hx, hy⟩ := member_support hr hkeep hz
-  have hw : 0 ≤ 1 - |z.re| / r := sub_nonneg.mpr ((div_le_one hr).mpr (abs_le.mpr hx))
-  refine ⟨hx, ?_⟩
-  rw [hy, add_sub_cancel_left, abs_mul, abs_of_nonneg hw]
-  exact (mul_le_of_le_one_right (abs_nonneg d) (sub_le_self _ (by positivity))).trans_lt hd
+    z.re ∈ Set.Icc (-r) r ∧ |z.im - s * z.re| < ε :=
+  let ⟨hx, hy⟩ := member_support hr hkeep hz
+  ⟨hx, by
+    rw [hy, add_sub_cancel_left, abs_mul,
+      abs_of_nonneg (sub_nonneg.mpr ((div_le_one hr).mpr (abs_le.mpr hx)))]
+    exact (mul_le_of_le_one_right (abs_nonneg d) (sub_le_self _ (by positivity))).trans_lt hd⟩
 
 private theorem member_first {r s d x : ℝ} {keep : Bool} (hr : 0 < r)
     (hkeep : keep = true → d = 0) (hx : x ∈ Set.Ioo (-r) 0) :
     ∃ t ∈ Set.Ioo (0 : ℝ) 1,
       (member r s d keep).eval 0 t = ⟨x, s * x + d * (1 + x / r)⟩ := by
+  refine ⟨(x + r) / (if keep then 2 * r else r),
+    ⟨div_pos (by linarith [hx.1]) (by cases keep <;> positivity),
+      (div_lt_one (by cases keep <;> positivity)).mpr
+        (by cases keep <;> simp <;> linarith [hx.2])⟩, ?_⟩
   cases keep
-  · refine ⟨(x + r) / r, ⟨div_pos (by linarith [hx.1]) hr,
-      (div_lt_one hr).mpr (by linarith [hx.2])⟩, ?_⟩
-    change (slopeDetour r s d).eval 0 _ = _
-    simp only [eval_slopeDetour, Fin.val_zero, ↓reduceIte, AffineMap.lineMap_apply_module,
-      Complex.ext_iff, Complex.add_re, Complex.add_im, Complex.smul_re, Complex.smul_im,
-      smul_eq_mul]
+  · change (slopeDetour r s d).eval 0 _ = _
+    simp only [eval_slopeDetour, Fin.val_zero, ↓reduceIte, Bool.false_eq_true,
+      AffineMap.lineMap_apply_module, Complex.ext_iff, Complex.add_re, Complex.add_im,
+      Complex.smul_re, Complex.smul_im, smul_eq_mul]
     constructor <;> field_simp [hr.ne'] <;> ring
-  · refine ⟨(x + r) / (2 * r), ⟨div_pos (by linarith [hx.1]) (mul_pos two_pos hr),
-      (div_lt_one (mul_pos two_pos hr)).mpr (by linarith [hx.2])⟩, ?_⟩
-    change (line ⟨-r, -r * s⟩ ⟨r, r * s⟩).eval 0 _ = _
-    simp only [eval_line, hkeep rfl, zero_mul, add_zero, AffineMap.lineMap_apply_module,
-      Complex.ext_iff, Complex.add_re, Complex.add_im, Complex.smul_re, Complex.smul_im,
-      smul_eq_mul]
+  · change (line ⟨-r, -r * s⟩ ⟨r, r * s⟩).eval 0 _ = _
+    simp only [eval_line, hkeep rfl, zero_mul, add_zero, ↓reduceIte,
+      AffineMap.lineMap_apply_module, Complex.ext_iff, Complex.add_re, Complex.add_im,
+      Complex.smul_re, Complex.smul_im, smul_eq_mul]
     constructor <;> field_simp [hr.ne'] <;> ring
 
 private theorem member_first_vector (r s d : ℝ) (keep : Bool)
@@ -358,20 +337,19 @@ private theorem contact_abscissa {r s t d e q x y : ℝ} (hr : 0 < r) (hst : s �
     (hq : 0 < q) (hd : d - e = (s - t) * q) (hx : x ∈ Set.Icc (-r) r)
     (hs : y = s * x + d * (1 - |x| / r))
     (ht : y = t * x + e * (1 - |x| / r)) : x = -r * q / (r + q) := by
-  have hprod : (s - t) * (x + q * (1 - |x| / r)) = 0 := by
-    calc
-      _ = (s - t) * x + (d - e) * (1 - |x| / r) := by rw [hd]; ring
-      _ = 0 := by linarith
-  have hzero := (mul_eq_zero.mp hprod).resolve_left (sub_ne_zero.mpr hst)
+  have hzero : x + q * (1 - |x| / r) = 0 := (mul_eq_zero.mp (by
+    linear_combination ht - hs - (1 - |x| / r) * hd :
+      (s - t) * (x + q * (1 - |x| / r)) = 0)).resolve_left (sub_ne_zero.mpr hst)
   have hneg : x < 0 := lt_of_not_ge fun hnonneg => by
     rw [abs_of_nonneg hnonneg] at hzero
-    have hw : 0 ≤ 1 - x / r := sub_nonneg.mpr ((div_le_one hr).mpr hx.2)
-    obtain rfl : x = 0 := by linarith only [hzero, hnonneg, mul_nonneg hq.le hw]
+    obtain rfl : x = 0 := by
+      linarith only [hzero, hnonneg,
+        mul_nonneg hq.le (sub_nonneg.mpr ((div_le_one hr).mpr hx.2))]
     simp [hq.ne'] at hzero
   rw [abs_of_neg hneg] at hzero
-  apply (eq_div_iff (by linarith only [hr, hq] : r + q ≠ 0)).mpr
+  rw [eq_div_iff (by linarith only [hr, hq] : r + q ≠ 0)]
   field_simp [hr.ne'] at hzero
-  nlinarith only [hzero]
+  linear_combination hzero
 
 private theorem pair_separation {r s t d e q : ℝ} (hr : 0 < r) (hst : s ≠ t)
     (hq : 0 < q) (hqr : q < r / 2) (hd : d - e = (s - t) * q)
@@ -387,57 +365,60 @@ private theorem pair_separation {r s t d e q : ℝ} (hr : 0 < r) (hst : s ≠ t)
   let x := -r * q / (r + q)
   let z : ℂ := ⟨x, s * x + d * (1 + x / r)⟩
   have hrq : 0 < r + q := add_pos hr hq
-  have hx : -r / 3 < x ∧ x < 0 := ⟨(lt_div_iff₀ hrq).mpr (by nlinarith only [hr, hqr]),
-    div_neg_of_neg_of_pos (by nlinarith only [hr, hq]) hrq⟩
-  have hxr : x ∈ Set.Ioo (-r) 0 := ⟨by linarith only [hr, hx.1], hx.2⟩
+  have hx : -r / 3 < x ∧ x < 0 :=
+    ⟨(lt_div_iff₀ hrq).mpr (by linarith [mul_pos hr (sub_pos.mpr hqr)]),
+      div_neg_of_neg_of_pos (mul_neg_of_neg_of_pos (neg_lt_zero.mpr hr) hq) hrq⟩
   have hroot : s * x + d * (1 + x / r) = t * x + e * (1 + x / r) := by
-    suffices (s - t) * x + (d - e) * (1 + x / r) = 0 by linarith
-    rw [hd]
-    dsimp only [x]
-    field_simp [hr.ne', hrq.ne']
-    ring
+    have hx0 : x + q * (1 + x / r) = 0 := by
+      dsimp only [x]
+      field_simp [hr.ne', hrq.ne']
+      ring
+    linear_combination (1 + x / r) * hd + (s - t) * hx0
   obtain ⟨u, hu, hue⟩ : ∃ u ∈ Set.Ioo (0 : ℝ) 1, (member r s d keep).eval 0 u = z :=
-    member_first hr hk hxr
-  obtain ⟨v, hv, hve⟩ := member_first (s := t) hr hk' hxr
-  replace hve : (member r t e keep').eval 0 v = z := hve.trans (Complex.ext rfl hroot.symm)
+    member_first hr hk ⟨by linarith only [hr, hx.1], hx.2⟩
+  obtain ⟨v, hv, hve⟩ := member_first (s := t) hr hk' ⟨by linarith only [hr, hx.1], hx.2⟩
+  have hve' : (member r t e keep').eval 0 v = z := hve.trans (Complex.ext rfl hroot.symm)
   have common {w : ℂ} (hw : w ∈ (member r s d keep).support)
-      (hw' : w ∈ (member r t e keep').support) : w = z := by
-    obtain ⟨hwx, hwy⟩ := member_support hr hk hw
-    obtain ⟨_, hwy'⟩ := member_support hr hk' hw'
-    have hwre := contact_abscissa hr hst hq hd hwx hwy hwy'
-    refine Complex.ext hwre ?_
-    dsimp only [z]
-    rw [hwy, hwre, abs_of_neg hx.2]
-    ring
+      (hw' : w ∈ (member r t e keep').support) : w = z :=
+    let ⟨hwx, hwy⟩ := member_support hr hk hw
+    have hwre := contact_abscissa hr hst hq hd hwx hwy (member_support hr hk' hw').2
+    Complex.ext hwre (by
+      rw [hwy, hwre, abs_of_neg hx.2]
+      ring)
   refine ⟨⟨z, ⟨hue ▸ (member r s d keep).at_mem_support 0 ⟨hu.1.le, hu.2.le⟩,
-      hve ▸ (member r t e keep').at_mem_support 0 ⟨hv.1.le, hv.2.le⟩⟩,
+      hve' ▸ (member r t e keep').at_mem_support 0 ⟨hv.1.le, hv.2.le⟩⟩,
       fun _ hw => common hw.1 hw.2⟩,
-    fun _ hw hw' => common hw hw' ▸ ⟨hx.1, hx.2, u, v, hu, hv, hue, hve⟩, ?_⟩
+    fun _ hw hw' => common hw hw' ▸ ⟨hx.1, hx.2, u, v, hu, hv, hue, hve'⟩, ?_⟩
   rw [member_first_vector r s d keep hk, member_first_vector r t e keep' hk']
-  simp only [Complex.smul_re, Complex.smul_im, smul_eq_mul]
-  have hm (b : Bool) : (if b then (2 : ℝ) else 1) ≠ 0 := by cases b <;> norm_num
-  rw [show ∀ m n : ℝ, m * r * (n * (r * t + e)) - m * (r * s + d) * (n * r) =
-    m * n * r * (t - s) * (r + q) from fun m n => by linear_combination -(m * n * r) * hd]
-  exact mul_ne_zero (mul_ne_zero (mul_ne_zero (mul_ne_zero (hm _) (hm _)) hr.ne')
-    (sub_ne_zero.mpr hst.symm)) hrq.ne'
+  simp only [Complex.smul_re, Complex.smul_im, smul_eq_mul, show ∀ m n : ℝ,
+    m * r * (n * (r * t + e)) - m * (r * s + d) * (n * r) = m * n * r * (t - s) * (r + q) from
+      fun m n => by linear_combination -(m * n * r) * hd]
+  cases keep <;> cases keep' <;> simp [hr.ne', sub_ne_zero.mpr hst.symm, hrq.ne']
 
 private noncomputable def lift (a c μ : ℝ) : ℂ →ᵃ[ℝ] ℂ where
   toFun z := ⟨z.re, μ * (z.im + (c - 2 * a) * z.re + a ^ 2 - c * a)⟩
   linear :=
     { toFun := fun z => ⟨z.re, μ * (z.im + (c - 2 * a) * z.re)⟩
-      map_add' := by intro z w; apply Complex.ext <;> simp; ring
-      map_smul' := by intro t z; apply Complex.ext <;> simp [Complex.real_smul]; ring }
-  map_vadd' := by intro z w; apply Complex.ext <;> simp; ring
+      map_add' := fun z w => by
+        apply Complex.ext <;> simp
+        ring
+      map_smul' := fun t z => by
+        apply Complex.ext <;> simp [Complex.real_smul]
+        ring }
+  map_vadd' := fun z w => by
+    apply Complex.ext <;> simp
+    ring
 
 private theorem lift_parabola (a c μ s : ℝ) :
-    lift a c μ (parabolaPoint s) = ⟨s, height a c μ s⟩ := by
-  exact Complex.ext rfl (by dsimp [lift, parabolaPoint, height]; ring)
+    lift a c μ (parabolaPoint s) = ⟨s, height a c μ s⟩ :=
+  Complex.ext rfl (by
+    simp only [lift, parabolaPoint, height, AffineMap.coe_mk]
+    ring)
 
 private theorem lift_injective {a c μ : ℝ} (hμ : μ ≠ 0) :
-    Function.Injective (lift a c μ) := by
-  intro z w h
+    Function.Injective (lift a c μ) := fun z w h =>
   have hre : z.re = w.re := (congrArg Complex.re h :)
-  exact Complex.ext hre (by simpa [lift, hre, hμ] using congrArg Complex.im h)
+  Complex.ext hre (by simpa [lift, hre, hμ] using congrArg Complex.im h)
 
 private theorem no_middle {a c μ w x y s t u : ℝ} (hμ : μ ≠ 0) (hw : w ≠ 0)
     (hst : s < t) (htu : t < u)
@@ -446,21 +427,16 @@ private theorem no_middle {a c μ w x y s t u : ℝ} (hμ : μ ≠ 0) (hw : w �
     (hu : y = u * x + w * height a c μ u) : False := by
   let v := (t - s) / (u - s)
   have hus : 0 < u - s := by linarith
-  have hv : v ∈ Set.Icc (0 : ℝ) 1 :=
-    ⟨(div_pos (sub_pos.mpr hst) hus).le, ((div_lt_one hus).mpr (by linarith)).le⟩
-  have hinterp : (1 - v) * s + v * u = t := by
-    dsimp only [v]
-    field_simp [hus.ne']; ring
-  have hd : (1 - v) * height a c μ s + v * height a c μ u = height a c μ t := by
-    refine mul_left_cancel₀ hw ?_
-    linear_combination ht - (1 - v) * hs - v * hu - x * hinterp
-  have hpoint : AffineMap.lineMap (parabolaPoint s) (parabolaPoint u) v = parabolaPoint t :=
-    lift_injective hμ <| by
-      rw [AffineMap.apply_lineMap, lift_parabola, lift_parabola, lift_parabola]
-      exact Complex.ext (by simpa [AffineMap.lineMap_apply_module] using hinterp)
-        (by simpa [AffineMap.lineMap_apply_module] using hd)
-  have hmem := hpoint ▸ lineMap_mem_segment ℝ (parabolaPoint s) (parabolaPoint u) hv
-  exact ((parabolaPoint_mem_segment_iff s u t).mp hmem).elim hst.ne' htu.ne
+  have hinterp : (1 - v) * s + v * u = t := by linear_combination div_mul_cancel₀ (t - s) hus.ne'
+  have hd : (1 - v) * height a c μ s + v * height a c μ u = height a c μ t :=
+    mul_left_cancel₀ hw <| by linear_combination ht - (1 - v) * hs - v * hu - x * hinterp
+  exact ((parabolaPoint_mem_segment_iff s u t).mp ((lift_injective hμ (by
+    rw [AffineMap.apply_lineMap, lift_parabola, lift_parabola, lift_parabola]
+    exact Complex.ext (by simpa [AffineMap.lineMap_apply_module] using hinterp)
+      (by simpa [AffineMap.lineMap_apply_module] using hd)) :
+      AffineMap.lineMap (parabolaPoint s) (parabolaPoint u) v = parabolaPoint t) ▸
+    lineMap_mem_segment ℝ _ _ ⟨(div_pos (sub_pos.mpr hst) hus).le,
+      ((div_lt_one hus).mpr (by linarith)).le⟩)).elim hst.ne' htu.ne
 
 private theorem no_three {a c μ w x y s t u : ℝ} (hμ : μ ≠ 0) (hw : w ≠ 0)
     (hst : s ≠ t) (hsu : s ≠ u) (htu : t ≠ u)
@@ -469,11 +445,8 @@ private theorem no_three {a c μ w x y s t u : ℝ} (hμ : μ ≠ 0) (hw : w ≠
     (hu : y = u * x + w * height a c μ u) : False := by
   wlog hst' : s < t generalizing s t u
   · exact this hst.symm htu hsu ht hs hu (lt_of_le_of_ne (not_lt.mp hst') hst.symm)
-  rcases lt_or_gt_of_ne htu with htu' | hut'
-  · exact no_middle hμ hw hst' htu' hs ht hu
-  · rcases lt_or_gt_of_ne hsu with hsu' | hus'
-    · exact no_middle hμ hw hsu' hut' hs hu ht
-    · exact no_middle hμ hw hus' hst' hu hs ht
+  exact (lt_or_gt_of_ne htu).elim (no_middle hμ hw hst' · hs ht hu) fun hut' =>
+    (lt_or_gt_of_ne hsu).elim (no_middle hμ hw · hut' hs hu ht) (no_middle hμ hw · hst' hu hs ht)
 
 open Classical in
 /-- Distinct finite slopes admit small actual detours with one transverse interior contact
@@ -506,35 +479,30 @@ theorem exists_slopeDetour_separation {ι : Type*} [Finite ι]
   let a := fixedIndex.elim 0 s
   let M := ∑ i, |s i - a|
   let c := 2 * M + 1
-  let B := M ^ 2 + c * M
-  let Q := 4 * M + 1
   have hM : 0 ≤ M := Finset.sum_nonneg fun _ _ => abs_nonneg _
   obtain ⟨μ, hμ, hμlt⟩ := exists_between
-    (by positivity : 0 < min (ε / (B + 1)) (r / (2 * (Q + 1))))
-  have hμε : μ * (B + 1) < ε := (lt_div_iff₀ (by positivity)).mp (lt_min_iff.mp hμlt).1
-  have hμr : μ * (2 * (Q + 1)) < r := (lt_div_iff₀ (by positivity)).mp (lt_min_iff.mp hμlt).2
+    (by positivity : 0 < min (ε / (M ^ 2 + c * M + 1)) (r / (2 * (4 * M + 2))))
   let d := fun i => height a c μ (s i)
   let keep := fun i => decide (fixedIndex = some i)
   let R := fun i => member r (s i) (d i) (keep i)
   have hM_i (i : ι) : |s i - a| ≤ M :=
     Finset.single_le_sum (fun j _ => abs_nonneg (s j - a)) (Finset.mem_univ i)
   have hd (i : ι) : |d i| < ε := by
-    obtain ⟨h1, h2⟩ := abs_le.mp (hM_i i)
-    have hle : |(s i - a) ^ 2 + c * (s i - a)| ≤ B := abs_le.mpr ⟨by nlinarith, by nlinarith⟩
-    have hda : |d i| = μ * |(s i - a) ^ 2 + c * (s i - a)| := by
-      simp only [d, height, abs_mul, abs_of_pos hμ]
-    linarith [hda, mul_le_mul_of_nonneg_left hle hμ.le, hμ, hμε]
-  have hkeep (i : ι) (hi : keep i = true) : d i = 0 := by
-    simp [d, height, a, of_decide_eq_true hi]
-  have hpair (i j : ι) (hij : i ≠ j) := by
-    have hi := abs_le.mp (hM_i i)
-    have hj := abs_le.mp (hM_i j)
-    have hfac : 1 ≤ s i + s j - 2 * a + c ∧ s i + s j - 2 * a + c ≤ Q :=
-      ⟨by linarith only [hi.1, hj.1, show c = 2 * M + 1 from rfl],
-        by linarith only [hi.2, hj.2, show c = 2 * M + 1 from rfl, show Q = 4 * M + 1 from rfl]⟩
-    exact pair_separation hr (hs.ne hij) (mul_pos hμ (by linarith only [hfac.1]))
-      (by linarith only [hμ, hμr, mul_le_mul_of_nonneg_left hfac.2 hμ.le])
-      (height_sub a c μ (s i) (s j)) (keep i) (keep j) (hkeep i) (hkeep j)
+    have hle : |(s i - a) ^ 2 + c * (s i - a)| ≤ M ^ 2 + c * M := (abs_add_le _ _).trans <|
+      add_le_add (by simpa only [abs_pow] using pow_le_pow_left₀ (abs_nonneg _) (hM_i i) 2)
+        (by simpa only [abs_mul, abs_of_nonneg (by positivity : 0 ≤ c)] using
+          mul_le_mul_of_nonneg_left (hM_i i) (by positivity))
+    linarith [show |d i| = μ * |(s i - a) ^ 2 + c * (s i - a)| by
+      simp only [d, height, abs_mul, abs_of_pos hμ],
+      mul_le_mul_of_nonneg_left hle hμ.le, hμ,
+      (lt_div_iff₀ (by positivity : 0 < M ^ 2 + c * M + 1)).mp (lt_min_iff.mp hμlt).1]
+  have hkeep (i : ι) (hi : keep i = true) : d i = 0 := by simp [d, height, a, of_decide_eq_true hi]
+  have hpair (i j : ι) (hij : i ≠ j) := pair_separation hr (hs.ne hij)
+    (mul_pos hμ (by linarith [(abs_le.mp (hM_i i)).1, (abs_le.mp (hM_i j)).1]))
+    (by linarith [hμ, (lt_div_iff₀ (by positivity : 0 < 2 * (4 * M + 2))).mp (lt_min_iff.mp hμlt).2,
+      mul_le_mul_of_nonneg_left (show s i + s j - 2 * a + c ≤ 4 * M + 1 by
+        linarith [(abs_le.mp (hM_i i)).2, (abs_le.mp (hM_i j)).2]) hμ.le])
+    (height_sub a c μ (s i) (s j)) (keep i) (keep j) (hkeep i) (hkeep j)
   refine ⟨d, ?_⟩
   rw [show (fun i => if fixedIndex = some i then line ⟨-r, -r * s i⟩ ⟨r, r * s i⟩
       else slopeDetour r (s i) (d i)) = R from funext fun i => by simp [R, member, keep]]
@@ -544,13 +512,11 @@ theorem exists_slopeDetour_separation {ι : Type*} [Finite ι]
     fun i j hij => (hpair i j hij).1, fun i j hij => (hpair i j hij).2.1,
     fun i j hij => (hpair i j hij).2.2, fun i j k hij hik hjk z hi hj hk => ?_⟩
   obtain ⟨hx, hz0, _⟩ := (hpair i j hij).2.1 z hi hj
-  have hw : 0 < 1 - |z.re| / r := by
-    rw [abs_of_neg hz0, sub_pos, div_lt_one hr]
-    linarith
   have hsupp {m} (hm : z ∈ (R m).support) :
       z.im = s m * z.re + (1 - |z.re| / r) * height a c μ (s m) := by
     simpa only [d, mul_comm (height a c μ (s m))] using (member_support hr (hkeep m) hm).2
-  exact no_three hμ.ne' hw.ne' (hs.ne hij) (hs.ne hik) (hs.ne hjk)
-    (hsupp hi) (hsupp hj) (hsupp hk)
+  exact no_three hμ.ne' (show 0 < 1 - |z.re| / r by
+      rw [abs_of_neg hz0, sub_pos, div_lt_one hr]
+      linarith).ne' (hs.ne hij) (hs.ne hik) (hs.ne hjk) (hsupp hi) (hsupp hj) (hsupp hk)
 
 end Cslib.Polygonal

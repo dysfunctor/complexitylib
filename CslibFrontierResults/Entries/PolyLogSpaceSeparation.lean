@@ -10,19 +10,25 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Classes.Space.PolyLogSeparation
 
 /-!
-# Collected results: polylogarithmic-space separations (`Book1976`)
+# Collected results: polylogarithmic-space separations (`Book1976`, `Ladner1975`, `AroraBarak09`)
 -/
 
 register_result "book-polylog-space-separations" where
   title := "Book: unconditional polylogarithmic-space separations (P ≠ PolyL, NP ≠ PolyL, \
-    NL ⊂ PolyL) and CVP completeness for L-uniform NC"
+    NL ⊂ PolyL), P-completeness of CVP, and the CVP criterion for P = L-uniform NC"
   topic := "space complexity"
   sources := [
     { paper := Book1976,
       theorem := "Translational separations of PolyL from logspace-complete classes (P, NP, \
         coNP, Σ_k^P, Π_k^P) and NL ⊂ PolyL",
-      locator := "Theoretical Computer Science 1(3), pp. 215–226 (1976), \
-        DOI 10.1016/0304-3975(76)90057-8" }
+      locator := "Theoretical Computer Science 1(3), pp. 215-226 (1976), \
+        DOI 10.1016/0304-3975(76)90057-8" },
+    { paper := Ladner1975,
+      theorem := unverified,
+      locator := unverified },
+    { paper := AroraBarak09,
+      theorem := unverified,
+      locator := unverified }
   ]
   theorems := [
     Cslib.Complexity.P_ne_PolyL,
@@ -48,4 +54,5 @@ register_result "book-polylog-space-separations" where
     complexity class having a logspace-complete language differs from PolyL \
     (ne_PolyL_of_logSpaceComplete), yielding P ≠ PolyL, NP ≠ PolyL, coNP ≠ PolyL, \
     Σ_k^P ≠ PolyL, Π_k^P ≠ PolyL, NL ⊂ PolyL, L-uniform NC ⊂ P or L-uniform NC ⊂ PolyL, \
-    P ⊆ PolyL → EXP = PSPACE, and P = L-uniform NC ↔ CVP ∈ L-uniform NC."
+    P ⊆ PolyL → EXP = PSPACE, logspace P-completeness of circuitValueBits (Ladner1975), \
+    and the CVP criterion P = L-uniform NC ↔ CVP ∈ L-uniform NC (AroraBarak09, Ladner1975)."

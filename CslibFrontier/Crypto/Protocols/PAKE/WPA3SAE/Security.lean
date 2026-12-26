@@ -1511,8 +1511,13 @@ private example :
     saev3_blocks_crossSsid_relay paramsZ7 ctxSta ctxOtherSsid (by decide) 1 msg1 msg2⟩
 
 private example :
-    (wpa3SaeStagePAKE paramsZ7 testKeySchedule .saev3 .hashToElement
+    (wpa3SaeStagePAKE paramsZ7 testKeySchedule .saev3 .hashToElement (by decide)
       ctxSta.ssid [] macSta macAp).Correct ∧
+    (∃ out trFull pmk,
+      out ∈ (ProbComp.eval ((wpa3SaeStagePAKE paramsZ7 testKeySchedule .saev3 .hashToElement
+        (by decide) ctxSta.ssid [] macSta macAp).execute ctxSta.password ctxSta.password)).support ∧
+      out.clientTranscript.toTranscript? = some trFull ∧
+      out.clientKey = some pmk ∧ out.serverKey = some pmk) ∧
     saePkCheckFingerprint (fun _ => List.replicate 8 false) 1 8 ctxSta.ssid [0x42] [0xaa]
       [] = false ∧
     saePkCheckFingerprint testSaePkConfig.fpHash testSaePkConfig.sec testSaePkConfig.fpBits
@@ -1536,8 +1541,10 @@ private example :
   have hfp : saePkCheckFingerprint testSaePkConfig.fpHash testSaePkConfig.sec
       testSaePkConfig.fpBits ctxSta.ssid [0x42] [0xaa] (List.replicate 8 false) = true := by
     decide
-  exact ⟨wpa3SaeStagePAKE_correct paramsZ7 testKeySchedule .saev3 .hashToElement
+  exact ⟨wpa3SaeStagePAKE_correct paramsZ7 testKeySchedule .saev3 .hashToElement (by decide)
       ctxSta.ssid [] macSta macAp,
+    wpa3SaeStagePAKE_nonvacuous paramsZ7 testKeySchedule .saev3 .hashToElement (by decide)
+      ctxSta.ssid [] macSta macAp ctxSta.password pwe_h2e_ne_zero,
     by decide, by decide,
     fun p hp => saePk_honest_complete paramsZ7 testKeySchedule testSaePkConfig .saev3 ctxSta
       (fun _ => false) (fun _ => true) 1 _ _ 1 [0x42] [0xaa] [true] _ hkey hfp p hp,

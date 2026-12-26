@@ -53,7 +53,8 @@ private theorem idealWF_onInput {c : ℕ} (h : IdealWF c C s sF) {i : Fin n} (hi
       ((sF.onInput i x).2.inputVal w j).isSome = true := fun hwf =>
     let ⟨b, hb⟩ := Option.isSome_iff_exists.mp (h.cmdInputVal _ _ hwf)
     Option.isSome_iff_exists.mpr ⟨b, hivM _ _ b hb⟩
-  refine ⟨hcap.trans h.capF, ?_, ?_, hnn',
+  refine ⟨hcap.trans h.capF,
+    (AuthGMWState.onInput_canAbort i x sF).trans h.canAbortEq, ?_, ?_, hnn',
     fun w j hj => hw.symm ▸ h.openedWire w j (hop ▸ hj),
     fun w j hj hwn =>
       (hwcO w j fun e => hi (e ▸ hj)).trans (h.corruptCmdNone w j hj (hw ▸ hwn)),
@@ -1203,7 +1204,8 @@ end SubPair
 private example (cap : ℕ → ℕ) (κ w : ℕ) :
     let C : Finset (Fin 2) := {1}
     let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
-    StepOK cap κ C hH (.inl (0, .queryWire w)) (initState 2 κ (cap κ) C) { cap := cap κ } :=
+    StepOK cap κ C hH (.inl (0, .queryWire w)) (initState 2 κ (cap κ) C)
+      { cap := cap κ, canAbort := true } :=
   step_party (Inv.init κ (cap κ) {1} ⟨0, by decide⟩) 0 (.queryWire w)
 
 end Cslib.Crypto.Protocols.UC.AuthGMWSim

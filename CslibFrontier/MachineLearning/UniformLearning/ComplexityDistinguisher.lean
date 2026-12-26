@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.Decoding
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.RunsWords
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
-public import CslibFrontier.Foundations.Data.BitString.List
-public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
+public import CslibFrontier.MachineLearning.UniformLearning.MembershipOracle
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
@@ -79,7 +78,6 @@ p. 18:12) makes this point about `BPP`-natural properties.
 
 ## Main definitions
 
-* `Cslib.MachineLearning.UniformLearning.membershipOracle`: membership queries as word requests.
 * `Cslib.MachineLearning.UniformLearning.HasOracleLearner`: `(ε, δ)`-learners running in time `T`.
 * `Cslib.MachineLearning.UniformLearning.HasNontrivialLearner`: non-trivial learners.
 * `Cslib.MachineLearning.UniformLearning.IsComplexityDistinguisher`: complexity distinguishers.
@@ -106,12 +104,6 @@ open Filter Finset
 open scoped BigOperators ENNReal
 
 variable {n : ℕ}
-
-/-- The membership oracle of `f`: a request word `w` is answered by the one-bit word `[f x]`,
-where `x` is `w` truncated or padded with `false` to `n` bits. -/
-@[expose] def membershipOracle (f : BooleanFunction n) (request : Unit × List Bool) :
-    ProbComp (List Bool) :=
-  pure [f (BitString.ofList n request.2)]
 
 /-- **Learners** [OliveiraSanthanam2017, Definition 1]. The class `C` has `(ε, δ)`-learners running
 in time `T` when some finite multi-tape fair-coin oracle machine satisfies, for all large enough

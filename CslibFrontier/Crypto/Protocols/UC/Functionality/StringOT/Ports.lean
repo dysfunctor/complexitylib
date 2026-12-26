@@ -7,8 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer.Ports
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Certified Binary Word Ports for `OTMessages (List Bool)` and `OTInput (List Bool)`
@@ -39,6 +41,9 @@ UC model (`CslibFrontier/Crypto/Protocols/UC/WordInterface.lean`,
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.length_encOTBitsMsgs`: exact encoded bit length of `encOTBitsMsgs`.
+* `Cslib.Crypto.Protocols.UC.computable_fitOTMessages`, `computable_otMsgs_select`,
+  `computable_otInput_send`: composed `@[fun_prop]` polynomial-time certificates for
+  `fitOTMessages`, `OTMessages.select`, and `OTInput.send` over `encOTBitsMsgs`/`encOTBitsInput`.
 
 ## References
 
@@ -86,6 +91,34 @@ abbrev encOTBitsOutput : OTOutput (List Bool) ↪ List Bool :=
 theorem length_encOTBitsMsgs (msgs : OTMessages (List Bool)) :
     (encOTBitsMsgs msgs).length = 2 * msgs.m₀.length + 1 + msgs.m₁.length := by
   enc_len [encOTBitsMsgs_apply]
+
+/-! ### Shared polynomial-time certificates -/
+
+/-- Width normalization `fitOTMessages` is computable in polynomial time in unary width `l` and the
+input message pair. -/
+@[fun_prop] theorem computable_fitOTMessages {α : Type} {ea : α ↪ List Bool}
+    {l : α → ℕ} {msgs : α → OTMessages (List Bool)}
+    (hl : ComputableInPolyTime l ea encUnary) (hm : ComputableInPolyTime msgs ea encOTBitsMsgs) :
+    ComputableInPolyTime (fun a => fitOTMessages (l a) (msgs a)) ea encOTBitsMsgs :=
+  (show ComputableInPolyTime (fun a => (⟨Cslib.BitString.listRow (l a) 0 (msgs a).m₀,
+      Cslib.BitString.listRow (l a) 0 (msgs a).m₁⟩ : OTMessages (List Bool)))
+      ea encOTBitsMsgs by realize_ppt).of_enc_eq fun _ => by
+    simp only [fitOTMessages, Cslib.BitString.listRow_zero]
+
+/-- `OTMessages.select` is computable in polynomial time. -/
+@[fun_prop] theorem computable_otMsgs_select {γ : Type} {eg : γ ↪ List Bool}
+    {m : γ → OTMessages (List Bool)} {b : γ → Bool}
+    (hm : ComputableInPolyTime m eg encOTBitsMsgs) (hb : ComputableInPolyTime b eg encBool) :
+    ComputableInPolyTime (fun x => (m x).select (b x)) eg encBits := by
+  realize_ppt [OTMessages.select]
+
+/-- `OTInput.send` is computable in polynomial time into `encOTBitsInput`. -/
+@[fun_prop] theorem computable_otInput_send :
+    ComputableInPolyTime (OTInput.send (M := List Bool)) encOTBitsMsgs encOTBitsInput := by
+  have h : ComputableInPolyTime (fun m : OTMessages (List Bool) =>
+      (Sum.inl m : OTMessages (List Bool) ⊕ Option Bool))
+      encOTBitsMsgs (encSum encOTBitsMsgs (encSilentOption encBool)) := by realize_ppt
+  exact h.of_enc_eq fun _ => rfl
 
 /-! ### Checked wire-layout and round-trip pins -/
 

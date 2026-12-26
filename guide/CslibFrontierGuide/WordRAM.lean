@@ -4,9 +4,16 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Evelyn Mitchell
 -/
 import VersoManual
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Algorithms.WordRAM.Recursive.Fibonacci
 import CslibFrontier.Computability.WordRAM.ArraySum
 import CslibFrontier.Computability.WordRAM.Notation
+import CslibFrontier.Computability.WordRAM.OfTuring
+import CslibFrontier.Computability.WordRAM.Randomized.Defs
+import CslibFrontier.Computability.WordRAM.Realization.Basic
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.Turing
+import CslibFrontier.Tactic.PolyTime
 
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
@@ -26,11 +33,14 @@ step.
 
 This chapter writes one small program for this machine, a loop that adds up the numbers below `n`.
 It runs the program on an example, and then proves that it is correct for every `n` and counts its
-instructions.
+instructions. Finally, it connects the result to polynomial time on Turing machines.
 
 ```
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.Turing
+import CslibFrontier.Tactic.PolyTime
 
 open Cslib.WordRAM
 ```
@@ -218,6 +228,121 @@ example :
   decide
 ```
 
+# From Programs to Polynomial Time
+%%%
+tag := "word-ram-polytime"
+%%%
+
+So far, our program is a fragment: it expects its input in a register, and leaves its result in
+another. A complete program reads its input from memory and halts with an output. The library puts a
+list of input words into memory with the length of the list at address `0` and the words after it,
+so a single number `N` is at address `1`. Two more instructions load it into register `n`:
+
+```lean
+def sumInput : Code .standard 4 :=
+  .seq ram[ one ← #1; n ← *one ] sumBelow
+
+def sumProgram : Program .standard 4 :=
+  sumInput.program total
+
+example : sumProgram =
+    [.op (.const one 1), .op (.load n one),
+     .op (.const i 0), .op (.const one 1), .op (.const total 0),
+     .branch (.lt i n) 7, .jump 10,
+     .op (.bin .add total total i), .op (.bin .add i i one),
+     .jump 5, .halt total] := by decide
+
+example :
+    run 8 sumProgram 28 (.init [5]) = some (10, 28) := by decide
+```
+
+{name}`Cslib.WordRAM.Code.program` turns the structured program into a list of instructions like the
+one we started with. The loop has become a branch and two jumps, whose targets are positions in the
+list, counted from `0`. At the end, `halt` outputs the register `total`.
+
+The compiled program executes the same number of instructions as the structured one, plus one for
+`halt` ({name}`Cslib.WordRAM.Exec.executes`). So our theorem about `sumBelow` carries over. The
+statement uses {name}`Cslib.WordRAM.Program.ComputesInTime`, which takes the input words, a bound on
+the number of instructions, a condition on the word size, and the function to compute. It assumes in
+addition that the input words and their number fit in a word:
+
+```lean
+theorem sumProgram_computes :
+    sumProgram.ComputesInTime (fun _ N => [N])
+      (fun N _ => 4 * N + 8)
+      (fun N w => Fits w (∑ k ∈ Finset.range N, k))
+      (fun N => ∑ k ∈ Finset.range N, k) := by
+  intro N w hsum ⟨h1, hN⟩
+  replace h1 : Fits w 1 := h1
+  replace hN : Fits w N := hN N (by simp)
+  -- The two new instructions.
+  have load : ExecWithin w
+      (ram[ one ← #1; n ← *one ] : Code .standard 4)
+      (.init [N]) (((Data.init [N]).set one 1).set n N) 2 := by
+    ram_eval [h1]
+  -- The loop, from the previous section.
+  obtain ⟨y, hy, ht⟩ := sumBelow_exec w N
+    (((Data.init [N]).set one 1).set n N) (by simp) h1 hN hsum
+  -- Run one after the other, and halt.
+  obtain ⟨t, hle, hrun⟩ := load.seq hy
+  refine ⟨t + 1, ?_, by beta_reduce; omega⟩
+  beta_reduce
+  rw [← ht]
+  exact hrun.executes total
+```
+
+Is `4 * N + 8` instructions fast? That depends on how the input is written. Polynomial time is
+measured in the length of the input, and a number is much shorter in binary than in _unary_, where
+`N` is written as `N` copies of the same symbol:
+
+```lean
+open Turing.MultiTapeTM in
+example :
+    (encUnary 100).length = 100 ∧ (encNat 100).length = 7 := by
+  decide
+```
+
+If the input is in unary, the program takes a number of instructions linear in the input length. A
+Turing machine can simulate it in polynomial time, by a general theorem of the library,
+{name}`Cslib.WordRAM.Program.ComputesInTime.turingComputableInPolyTime`. Its conclusion is the
+notion of polynomial time from the chapter {ref "polynomial-time"}[NP-Completeness]:
+
+```lean
+open Turing.MultiTapeTM in
+example :
+    ComputableInPolyTime (fun N => ∑ k ∈ Finset.range N, k)
+      encUnary encNat := by
+  refine Program.ComputesInTime.turingComputableInPolyTime
+    (T := fun s => 4 * s + 8) (size := id) (k := 2)
+    checkedOp_polyTime ?_ ?_ ?_
+    (sumProgram_computes.mono (fun _ _ => le_rfl) ?_)
+  · -- The number of instructions is polynomial in `N`.
+    growth_poly
+  · -- `N` is polynomial in the length of the input.
+    exact PolyBounded.self.mono fun N => by simp
+  · -- The input word can be computed in polynomial time.
+    fun_prop
+  · -- Words of about `2 * log N` bits can hold the sum.
+    intro N w hw
+    refine Fits.mono (fits_of_lt_pow ?_) hw
+    have := Finset.sum_le_card_nsmul (Finset.range N) id N
+      fun k hk => (Finset.mem_range.mp hk).le
+    simp only [Finset.card_range, smul_eq_mul, id] at this ⊢
+    nlinarith
+```
+
+If the input is in binary, the second of the four steps fails: `N` can be exponentially large
+compared to the number of its digits, and so can the running time of our program. This is a fact
+about the program, not about the function. The sum equals `N * (N - 1) / 2`, which takes only a few
+arithmetic instructions to compute. When you read a bound on the number of instructions, always
+check what it is measured in.
+
+There is also a theorem in the other direction. Every function from inputs to numbers that a Turing
+machine computes in polynomial time is computed by a word RAM program in polynomially many
+instructions ({name}`Turing.MultiTapeTM.ComputableInPolyTime.exists_wordRAM_nat`). There, the input
+bits are given one per word, and the word size must be above a polynomial threshold, since the
+whole output is returned in one word.
+
 # Where to Go Next
 %%%
 tag := "word-ram-next"
@@ -228,7 +353,18 @@ tag := "word-ram-next"
 * *Loops over memory.* {name}`Cslib.WordRAM.ArraySum.exec` is a close relative of this chapter's
   theorem. It adds up the words of an array, and also shows that memory is unchanged.
 * *Larger programs.* Choosing registers by hand soon becomes tedious. For larger programs, the
-  library prefers a higher-level language, `Memory.Prog`, and the tactic `realize`, which connects
-  its programs to the machine. The [Word RAM guide][wordram-guide] lists the main modules.
+  library prefers a higher-level language, `Memory.Prog`, whose operations read, write and allocate
+  memory. {name}`Cslib.WordRAM.Realization.Realizes` states that such a program can be carried
+  out on the machine, and the tactic `realize` proves statements of this kind.
+* *Recursion.* The notation `proc[...]` writes recursive procedures, which are compiled to programs
+  that keep a stack in memory. {name}`Cslib.Algorithms.WordRAM.RecursiveFibonacci.executes` is a
+  small example with two recursive calls.
+* *Randomness.* The instruction `d ← rand s` draws a random number.
+  {name}`Cslib.WordRAM.evalRand` gives the probability distribution of the outcomes of a program.
+* *More algorithms.* The [algorithms guide][algorithms-guide] lists verified programs for sorting,
+  graphs, strings and more.
 
+The [Word RAM guide][wordram-guide] lists the main modules about the machine itself.
+
+[algorithms-guide]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontier/Algorithms/WordRAM/AGENTS.md
 [wordram-guide]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontier/Computability/WordRAM/AGENTS.md

@@ -285,7 +285,7 @@ noncomputable def leafBundle (O : RefreshOrders ports pad v)
     exact (refreshStageData_recipe ..).symm
 
 /-- The bundle numbers the records as `O.order` does. -/
-private theorem leafBundle_order (O : RefreshOrders ports pad v)
+theorem leafBundle_order (O : RefreshOrders ports pad v)
     (bank : (preparedTerm (hn := hn) (nl := nl) (slots := slots) term).ScalarBank v scalar)
     (a : Records (ports := ports) (pad := pad) v) :
     ((leafBundle L N ports hn nl slots v term O bank).order a : ℕ) = O.order a :=

@@ -182,6 +182,7 @@ noncomputable def PseudorandomGenerator.zkProofOfReduction
   efficient_prover := efficientProver_gmwSeqProver hG.polyTime hG.length_eq hf hk
   complete n a _ hw :=
     GMW.acceptProb_gmwSeqVerifier_gmwSeqProver hG.length_eq f k n a ((Bool.and_eq_true _ _).mp hw).2
+      (Nat.lt_of_lt_of_le (Nat.succ_pos _) (hstretch (n + 7)))
   sound n a ha P :=
     GMW.acceptProb_gmwSeqVerifier_le hG.length_eq hstretch f k n a (mt (hred a).mpr ha) P
   zero_knowledge Vstar hV :=

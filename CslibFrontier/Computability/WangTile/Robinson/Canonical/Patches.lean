@@ -341,11 +341,13 @@ theorem interior_eq_none_of_adjacent_clear
 
 /-- Selected vertical-border orientation along a quarter-tile row. -/
 @[expose] def rowInterior (level : ℕ) (root : Node) (x y : ℕ) : Option Bool :=
-  (supertileNodeGrid level root (x / 2) (y / 2)).rowInterior (x % 2) (y % 2)
+  (supertileNodeGrid level root (x / 2) (y / 2)).rowInterior
+    ⟨x % 2, Nat.mod_lt _ Nat.two_pos⟩ ⟨y % 2, Nat.mod_lt _ Nat.two_pos⟩
 
 /-- Selected horizontal-border orientation along a quarter-tile column. -/
 @[expose] def columnInterior (level : ℕ) (root : Node) (x y : ℕ) : Option Bool :=
-  (supertileNodeGrid level root (x / 2) (y / 2)).columnInterior (x % 2) (y % 2)
+  (supertileNodeGrid level root (x / 2) (y / 2)).columnInterior
+    ⟨x % 2, Nat.mod_lt _ Nat.two_pos⟩ ⟨y % 2, Nat.mod_lt _ Nat.two_pos⟩
 
 /-- The three-layer canonical site. Its four signal edges use the nearest selected borders. -/
 @[expose] def site (level : ℕ) (root : Node) (x y : ℕ) : ShadedSite where

@@ -57,8 +57,9 @@ and circular/KDM assumptions for key-switching keys belong to scheme modules sta
 
 ## Main results
 
-* `Cslib.Crypto.RLWE.abs_polyDecomp_le`, `Cslib.Crypto.RLWE.polyDecomp_recompose`: sharp
-  `≤ 2^b - 1` digit bound and exact recomposition under `q ≤ 2 ^ (ℓ * b)`.
+* `Cslib.Crypto.RLWE.polyDecomp_zero`, `Cslib.Crypto.RLWE.abs_polyDecomp_le`,
+  `Cslib.Crypto.RLWE.polyDecomp_recompose`: zero decomposition, sharp `≤ 2^b - 1` digit bound, and
+  exact recomposition under `q ≤ 2 ^ (ℓ * b)`.
 * `Cslib.Crypto.RLWE.Ciphertext.phase_add`, `Cslib.Crypto.RLWE.Ciphertext.phase_sub`,
   `Cslib.Crypto.RLWE.Ciphertext.phase_neg`, `Cslib.Crypto.RLWE.Ciphertext.phase_smul`,
   `Cslib.Crypto.RLWE.Ciphertext.phase_mulConst`, `Cslib.Crypto.RLWE.Ciphertext.phase_mapAut`,
@@ -108,6 +109,11 @@ integer negacyclic polynomials. Recomposition is exact whenever `q ≤ 2 ^ (ℓ 
 @[simp] theorem coeffs_polyDecomp {d q : ℕ} (b ℓ : ℕ) (a : Negacyclic (ZMod q) d)
     (j : Fin ℓ) (i : Fin d) :
     (polyDecomp b ℓ a j).coeffs i = ↑(((a.coeffs i).val / 2 ^ (j.val * b)) % 2 ^ b) := rfl
+
+/-- The base-`2^b` digit decomposition of `0` is identically `0`. -/
+@[simp] theorem polyDecomp_zero {d q : ℕ} (b ℓ : ℕ) :
+    polyDecomp b ℓ (0 : Negacyclic (ZMod q) d) = 0 :=
+  funext fun _ => Negacyclic.ext (funext fun _ => by simp)
 
 /-- Every coefficient of every base-`2^b` digit polynomial has absolute value at most
 `2 ^ b - 1`. -/

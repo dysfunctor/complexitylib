@@ -82,10 +82,11 @@ private theorem read_portCut {D : ℕ} (fields : Fin 4 → BitString D) (i : Fin
 local notation "P" => program.map Jobs.Instruction.native
 
 /-- The literal bucket request of the position `pos` for the linked program, before its four
-ports: the word width `2 * w + 16` in unary, the step budget `PhysicalBucket.ticks` in binary,
-and the framed history frame whose header is the register image of `BucketVerifier.initial` with
-zero scratch banks and whose port slices are `portCut`. Followed by the four ports side by side,
-it is the `PhysicalBucket.requestEncoding` of that frame over them. -/
+ports: the bucket request `PhysicalBucket.requestEncoding`, with an empty private tape, of the
+word width `2 * w + 16`, the step budget `PhysicalBucket.ticks` and the history frame whose header
+is the register image of `BucketVerifier.initial` with zero scratch banks and whose port slices
+are `portCut`. Followed by the four ports side by side, it is the request of that frame over
+them. -/
 @[expose] noncomputable def bucketLead (h low t k w : ℕ)
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (start : PublicWiring.Row 115 k)
     (pos : Position h) : List Bool :=
@@ -95,8 +96,7 @@ it is the `PhysicalBucket.requestEncoding` of that frame over them. -/
     low t 115 k inputBase (inputFixed h low 115 k w) (inputClip h low 115 k w) advice (fun _ => 0)
     (zero 262) (zero 528) (zero 235) (zero 79)).regs
   let frame := historyRawFrame h low head start slice P (portCut (inputPortSize h low 115 k w))
-  delimit (encUnary (2 * w + 16)) ++ delimit (encNat (PhysicalBucket.ticks pos.2 low t 115 k w)) ++
-    delimit (RawFrame.encoding frame)
+  requestEncoding (2 * w + 16, PhysicalBucket.ticks pos.2 low t 115 k w, frame, [])
 
 /-- The exact arithmetic of a `w`-bit word fits the private word of `2 * w + 16` bits. -/
 private theorem budget_fits (w : ℕ) : Fits (2 * w + 16) (Chronological.Arithmetic.budget w) := by

@@ -10,27 +10,34 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.ProtocolWord.Hybrid
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.Ports
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Tactic.EncLen
 
 /-!
-# State-Growth Bound for `hComHybrid0Word`
+# State-Growth and Reply-Length Bounds for `hComHybrid0Word`
 
 A strict-PPT certificate for a word-state protocol needs a bound on how much one activation can
 lengthen the encoded state, holding from every decoded state and not only from reachable ones. This
 module proves that bound for `hComHybrid0Word cap` (#1212): one activation adds at most
 `16 * |q| + 64 * (κ + 1) * (cap κ + κ + R + 1)` bits, where `|q|` is the length of the encoded query
-and `R` bounds the strings delivered by `fotFixedLen` sessions through truncated replies.
+and `R` bounds the strings delivered by `fotFixedLen` sessions through truncated replies. Every
+encoded reply has at most `2 * |q| + 4` bits more than the updated state.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.length_hComHybrid0Word_handle_le`: single-activation state growth of
   `hComHybrid0Word cap` over any word interface for its `fotFixedLen` calls.
+* `Cslib.Crypto.Protocols.UC.length_hComHybrid0Word_reply_le`: encoded reply length of one
+  activation, relative to the updated state and the query.
 
 ## Scope and guarantees
 
-The bound is a length bound in this library's word-port UC model. The polynomial-time computability
-of the handlers and the resulting `DynHybridProtocol.IsPPT` certificate are not proved here (#1212).
+Both results are length bounds in this library's two-party, static-corruption, pull-based word-port
+UC model. The strict-PPT certificate `hComHybrid0Word_isPPT` (#1212) is in the sibling module
+`HCom.ProtocolWord.PPT`. The reply bound depends on the state because handlers return stored lists;
+combined with the growth bound it limits replies after a bounded number of activations from a state
+of known length.
 
 ## References
 
@@ -56,17 +63,6 @@ private theorem length_of_mem_lowerWith_uniformBits {w : ℕ} {r : List Bool}
     r.length = w := by
   rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample, eval_uniformBits] at h
   exact length_of_mem_support_uniformList h
-
-private theorem length_encList_of_mem_lowerWith_replicate {k w : ℕ} {rs : List (List Bool)}
-    (h : rs ∈ OracleComp.support (ProbOracleComp.lowerWith I lim
-      (ProbOracleComp.sample (OracleComp.replicate k (uniformBits w))))) :
-    (encList encBits rs).length ≤ k * (2 * w + 1) := by
-  rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample,
-    ProbComp.mem_support_replicate_iff] at h
-  refine length_encList_le_mul encBits h.1.le fun r hr => ?_
-  have hr' := h.2 r hr
-  rw [eval_uniformBits] at hr'
-  exact (length_of_mem_support_uniformList hr').le
 
 end Support
 
@@ -240,7 +236,8 @@ private theorem growth_netStartCommitterSetup
     obtain ⟨_, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
     cases WordInterface.eq_of_mem_lowerWith_pure hy
     have hr' := length_of_mem_lowerWith_uniformBits I hr
-    have hm' : _ ≤ 4 * κ * _ := length_encList_of_mem_lowerWith_replicate I hm
+    rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample] at hm
+    have hm' : _ ≤ 4 * κ * _ := length_encList_of_mem_replicate_uniformBits hm
     rw [length_encHComHybridWordState, length_encHComHybridWordState, Nat.succ_mul (4 * κ)]
     dsimp only
     enc_len [hr', hm']
@@ -281,7 +278,8 @@ private theorem growth_netSendSetupChallenge
         cases WordInterface.eq_of_mem_lowerWith_pure hy
         obtain ⟨hlen, hmem⟩ := poll_ready_bound I hR hres
         have hq' : _ ≤ 4 * κ * _ := length_encList_le_mul encBits hlen hmem
-        have he' := length_encList_of_mem_lowerWith_replicate I he
+        rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample] at he
+        have he' := length_encList_of_mem_replicate_uniformBits he
         enc_len [length_encHComHybridWordState, hc, hq', he']
       | aborted =>
         cases WordInterface.eq_of_mem_lowerWith_pure hy
@@ -329,6 +327,103 @@ private theorem growth_netHandle (I : WordInterface StringOTDynSpec) {lim R : �
   · have hq := length_recvOpen_le_hComNetPort ids b ok
     exact (growth_netRecvOpen κ C s ids b ok).trans (by omega)
 
+/-! ### Encoded reply length -/
+
+private theorem reply_ack_le (s : HComHybridWordState) :
+    (encHComNetR .ack).length ≤ (encHComHybridWordState s).length := by
+  rw [length_encHComHybridWordState, show (encHComNetR .ack).length = 4 from rfl]
+  omega
+
+private theorem reply_noChallenge_le (s : HComHybridWordState) :
+    (encHComNetR (.challenge none)).length ≤ (encHComHybridWordState s).length := by
+  rw [length_encHComHybridWordState, show (encHComNetR (.challenge none)).length = 1 from rfl]
+  omega
+
+private theorem reply_challenge_le (s : HComHybridWordState) {qs es : List (List Bool)}
+    (h : s.receiver.chal = some (qs, es)) :
+    (encHComNetR (.challenge (some es))).length ≤ (encHComHybridWordState s).length := by
+  rw [encHComNetR_apply]
+  enc_len [encHComNetR_toSum, length_encHComHybridWordState, h]
+
+section Replies
+
+variable (I : WordInterface StringOTDynSpec) {lim : ℕ} (c κ : ℕ) (C : Finset (Fin 2))
+  (s : HComHybridWordState) {y : HComNetR × HComHybridWordState}
+
+private theorem reply_netStartCommitterSetup
+    (hy : y ∈ OracleComp.support
+      (ProbOracleComp.lowerWith I lim (s.netStartCommitterSetup c κ C))) :
+    (encHComNetR y.1).length ≤ (encHComHybridWordState y.2).length := by
+  rcases WordInterface.mem_lowerWith_ite hy with ⟨_, hy⟩ | ⟨_, hy⟩
+  · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ reply_ack_le _
+  · obtain ⟨_, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+    obtain ⟨_, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+    obtain ⟨_, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+    exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ reply_ack_le _
+
+private theorem reply_netStartVerifierSetup
+    (hy : y ∈ OracleComp.support
+      (ProbOracleComp.lowerWith I lim (s.netStartVerifierSetup κ C))) :
+    (encHComNetR y.1).length ≤ (encHComHybridWordState y.2).length := by
+  rcases WordInterface.mem_lowerWith_ite hy with ⟨_, hy⟩ | ⟨_, hy⟩
+  · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ reply_ack_le _
+  · obtain ⟨_, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+    obtain ⟨_, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+    exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ reply_ack_le _
+
+private theorem reply_netSendSetupChallenge
+    (hy : y ∈ OracleComp.support
+      (ProbOracleComp.lowerWith I lim (s.netSendSetupChallenge c κ C))) :
+    (encHComNetR y.1).length ≤ (encHComHybridWordState y.2).length := by
+  rcases WordInterface.mem_lowerWith_ite hy with ⟨_, hy⟩ | ⟨_, hy⟩
+  · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ reply_noChallenge_le _
+  · cases hc : s.receiver.chal <;> simp only [hc] at hy
+    case some => exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ reply_challenge_le _ hc
+    rcases WordInterface.mem_lowerWith_ite hy with ⟨_, hy⟩ | ⟨_, hy⟩
+    · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ reply_noChallenge_le _
+    · obtain ⟨res, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+      cases res with
+      | ready qs =>
+        obtain ⟨es, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+        exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ reply_challenge_le _ rfl
+      | aborted | pending =>
+        exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ reply_noChallenge_le _
+
+private theorem reply_netHandle (nq : HComNetQ)
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith I lim (s.netHandle c κ C nq))) :
+    (encHComNetR y.1).length ≤ (encHComHybridWordState y.2).length := by
+  rcases nq with _ | _ | _ | es | r | id | ⟨id, m⟩ | ids | ⟨ids, b, ok⟩
+  · exact reply_netStartCommitterSetup I c κ C s hy
+  · exact reply_netStartVerifierSetup I κ C s hy
+  · exact reply_netSendSetupChallenge I c κ C s hy
+  all_goals cases WordInterface.eq_of_mem_lowerWith_pure hy
+  all_goals dsimp only [HComHybridWordState.netSendSetupResponse,
+    HComHybridWordState.netVerifySetup, HComHybridWordState.netSendCommit,
+    HComHybridWordState.netRecvCommit, HComHybridWordState.netSendOpen,
+    HComHybridWordState.netRecvOpen]
+  all_goals repeat' split
+  all_goals first
+    | exact reply_ack_le _
+    | rw [encHComNetR_apply]
+      try
+        have hm := length_enc_of_lookup_eq_some (encList encNat) (encProd encBool encBits) ‹_›
+        rw [Cslib.Encoding.length_encProd, length_encBool, encBits_apply] at hm
+      enc_len [encHComNetR_toSum, length_encHComHybridWordState, length_encBool, *]
+
+private theorem reply_stepParty (i : Fin 2) (x : HComInput) :
+    (hcomPartyPort.reply (s.stepParty c C i x).1).length ≤
+      2 * (hcomPartyPort.query (i, x)).length + 4 := by
+  have h0 : (hcomPartyPort.reply none).length ≤ 2 * (hcomPartyPort.query (i, x)).length + 4 :=
+    Nat.zero_le _
+  change (encSilentOption encHComOutput _).length ≤
+    2 * (encProd (encFinEnum (Fin 2)) encHComInput (i, x)).length + 4
+  dsimp only [HComHybridWordState.stepParty, HComReceiverWordState.poll]
+  repeat' split
+  all_goals enc_len [encHComInput_apply, encHComInput_toSum, encHComOutput_apply,
+    encHComOutput_toSum, length_encBool, show (encUnit ()).length = 0 from rfl]
+
+end Replies
+
 /-- **Single-activation state growth:** from every word state `s`, reachable or not, each possible
 outcome of one activation of `hComHybrid0Word cap` on query `q` lengthens the encoded state by at
 most `16 * |q| + 64 * (κ + 1) * (cap κ + κ + R + 1)` bits. The `fotFixedLen` calls are lowered over
@@ -350,6 +445,24 @@ theorem length_hComHybrid0Word_handle_le (cap : ℕ → ℕ) (κ : ℕ) (C : Fin
     exact (show 20 ≤ 64 * 1 by omega).trans
       (Nat.mul_le_mul_left 64 (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)))
   · exact growth_netHandle I (cap κ) κ C hR nq s hy
+
+/-- **Encoded reply length:** every reply of one activation of `hComHybrid0Word cap` on query `q`
+encodes in at most `2 * |q| + 4` bits more than the updated state. The state length enters because
+handlers return stored lists. -/
+theorem length_hComHybrid0Word_reply_le (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (I : WordInterface StringOTDynSpec) {lim : ℕ}
+    (q : (Fin 2 × HComInput) ⊕ HComNetQ) (s : HComHybridWordState)
+    {y : protocolSpec 2 HComInput HComOutput HComNetQ HComNetR q × HComHybridWordState}
+    (hy : y ∈ OracleComp.support
+      (ProbOracleComp.lowerWith I lim (((hComHybrid0Word cap κ C).handle q).run s))) :
+    ((WordInterface.protocol hcomPartyPort hComNetPort).reply q y.1).length ≤
+      (encHComHybridWordState y.2).length +
+        2 * ((WordInterface.protocol hcomPartyPort hComNetPort).request q).length + 4 := by
+  rcases q with ⟨i, x⟩ | nq
+  · cases WordInterface.eq_of_mem_lowerWith_pure hy
+    exact (reply_stepParty (cap κ) C s i x).trans (Nat.add_le_add_right (Nat.le_add_left _ _) 4)
+  · exact (reply_netHandle I (cap κ) κ C s nq hy).trans
+      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
 
 end Cslib.Crypto.Protocols.UC
 

@@ -58,6 +58,7 @@ private structure AuthSyncEq {n : ℕ} (Cset : Finset (Fin n)) (aR aS : AuthGMWS
   openVote_eq : aR.openVote = aS.openVote
   opened_eq : aR.opened = aS.opened
   aborted_eq : aR.aborted = aS.aborted
+  canAbort_eq : aR.canAbort = aS.canAbort
   wires_isSome : ∀ w, (aR.wires w).isSome = (aS.wires w).isSome
   inputVal_isSome : ∀ w j, (aR.inputVal w j).isSome = (aS.inputVal w j).isSome
   inputVal_corrupt : ∀ w, ∀ c ∈ Cset, aR.inputVal w c = aS.inputVal w c
@@ -74,12 +75,12 @@ private theorem AuthSyncEq.onInput_corrupt {n : ℕ} {Cset : Finset (Fin n)}
     (x : AuthGMWInput n) (hx : ∀ w, x ≠ .queryOpen w) :
     (aR.onInput c x).1 = (aS.onInput c x).1 ∧
       AuthSyncEq Cset (aR.onInput c x).2 (aS.onInput c x).2 := by
-  rcases aR with ⟨cap, wiresR, inR, cmd, ov, op, ab⟩
-  rcases aS with ⟨capS, wiresS, inS, cmdS, ovS, opS, abS⟩
-  rcases h with ⟨rfl, rfl, rfl, rfl, rfl, hw, hin, hcor⟩
+  rcases aR with ⟨cap, wiresR, inR, cmd, ov, op, ab, ca⟩
+  rcases aS with ⟨capS, wiresS, inS, cmdS, ovS, opS, abS, caS⟩
+  rcases h with ⟨rfl, rfl, rfl, rfl, rfl, rfl, hw, hin, hcor⟩
   dsimp only at hw hin hcor
-  have h0 : AuthSyncEq Cset ⟨cap, wiresR, inR, cmd, ov, op, ab⟩
-      ⟨cap, wiresS, inS, cmd, ov, op, ab⟩ := ⟨rfl, rfl, rfl, rfl, rfl, hw, hin, hcor⟩
+  have h0 : AuthSyncEq Cset ⟨cap, wiresR, inR, cmd, ov, op, ab, ca⟩
+      ⟨cap, wiresS, inS, cmd, ov, op, ab, ca⟩ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, hw, hin, hcor⟩
   cases x with
   | commitInput w owner b =>
     dsimp only [AuthGMWState.onInput]
@@ -106,12 +107,12 @@ private theorem AuthSyncEq.onBackdoor {n : ℕ} {Cset : Finset (Fin n)}
     (aR.onBackdoor bq).1 = (aS.onBackdoor bq).1 ∧
       AuthSyncEq Cset (aR.onBackdoor bq).2 (aS.onBackdoor bq).2 := by
   have hev_all := h.evalWireOp_isSome
-  rcases aR with ⟨cap, wiresR, inR, cmd, ov, op, ab⟩
-  rcases aS with ⟨capS, wiresS, inS, cmdS, ovS, opS, abS⟩
-  rcases h with ⟨rfl, rfl, rfl, rfl, rfl, hw, hin, hcor⟩
+  rcases aR with ⟨cap, wiresR, inR, cmd, ov, op, ab, ca⟩
+  rcases aS with ⟨capS, wiresS, inS, cmdS, ovS, opS, abS, caS⟩
+  rcases h with ⟨rfl, rfl, rfl, rfl, rfl, rfl, hw, hin, hcor⟩
   dsimp only at hw hin hcor
-  have h0 : AuthSyncEq Cset ⟨cap, wiresR, inR, cmd, ov, op, ab⟩
-      ⟨cap, wiresS, inS, cmd, ov, op, ab⟩ := ⟨rfl, rfl, rfl, rfl, rfl, hw, hin, hcor⟩
+  have h0 : AuthSyncEq Cset ⟨cap, wiresR, inR, cmd, ov, op, ab, ca⟩
+      ⟨cap, wiresS, inS, cmd, ov, op, ab, ca⟩ := ⟨rfl, rfl, rfl, rfl, rfl, rfl, hw, hin, hcor⟩
   cases bq with
   | queryWire _ _ | queryOpen _ _ =>
     dsimp only [AuthGMWState.onBackdoor]
@@ -124,8 +125,8 @@ private theorem AuthSyncEq.onBackdoor {n : ℕ} {Cset : Finset (Fin n)}
     rw [← hnone]
     split_ifs
     · have hev := hev_all w op'
-      cases hR : AuthGMWState.evalWireOp ⟨cap, wiresR, inR, cmd, ov, op, ab⟩ w op' <;>
-        cases hS : AuthGMWState.evalWireOp ⟨cap, wiresS, inS, cmd, ov, op, ab⟩ w op' <;>
+      cases hR : AuthGMWState.evalWireOp ⟨cap, wiresR, inR, cmd, ov, op, ab, ca⟩ w op' <;>
+        cases hS : AuthGMWState.evalWireOp ⟨cap, wiresS, inS, cmd, ov, op, ab, ca⟩ w op' <;>
         simp only [hR, hS, Option.isSome_none, Option.isSome_some, Bool.false_eq_true,
           Bool.true_eq_false] at hev
       · exact ⟨rfl, h0⟩
@@ -136,7 +137,9 @@ private theorem AuthSyncEq.onBackdoor {n : ℕ} {Cset : Finset (Fin n)}
     dsimp only [AuthGMWState.onBackdoor]
     rw [← hw]
     split_ifs <;> exact ⟨rfl, { h0 with opened_eq := rfl }⟩
-  | abort => exact ⟨rfl, { h0 with aborted_eq := rfl }⟩
+  | abort =>
+    dsimp only [AuthGMWState.onBackdoor]
+    split_ifs <;> exact ⟨rfl, { h0 with aborted_eq := rfl }⟩
 
 section Internal
 
@@ -184,6 +187,7 @@ private structure GMWInv {n wIn wOut : ℕ}
   delivered_corrupt : ∀ c ∈ Cset, (∃ w, rSt.2.opened w c = true) → iSt.2.delivered c = true
   delivered_allSub : ∀ i, iSt.2.delivered i = true → iSt.2.allSubmitted = true
   aborted_eq : rSt.2.aborted = iSt.2.aborted
+  canAbort_eq : rSt.2.canAbort = decide Cset.Nonempty
   inputVal_of_cmd_none : ∀ w j, rSt.2.wireCmd w j = none → rSt.2.inputVal w j = none
 
 variable {n wIn wOut : ℕ} {C : Circuit Boolean.signature (n * wIn) (n * wOut)}
@@ -208,7 +212,7 @@ private theorem gmwSimSyncHonest_ofAuthState_eq {sub sub' : Fin n → Bool} {a a
     (hov : ∀ h ∉ Cset, ∀ w r, a'.openVote w r h = (gmwSimSyncHonest C Cset sub a).openVote w r h) :
     gmwSimSyncHonest C Cset sub' (gmwPack C a').toAuthState = a' := by
   rw [BoundedAuthState.toAuthState_ofAuthState hin]
-  cases a' with | mk cap wires inputVal wireCmd openVote opened aborted =>
+  cases a' with | mk cap wires inputVal wireCmd openVote opened aborted canAbort =>
     simp only [gmwSimSyncHonest, AuthGMWState.mk.injEq, true_and, and_true] at hcmd hinV hov ⊢
     refine ⟨funext fun w => funext fun j => ?_, funext fun w => funext fun j => ?_,
       funext fun w => funext fun r => funext fun j => ?_⟩ <;>
@@ -236,18 +240,21 @@ private theorem gmwSync_pack_onBackdoor (Cset : Finset (Fin n))
 
 private theorem gmwInv_init (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     (Cset : Finset (Fin n)) :
-    GMWInv C Cset (fun _ => false, { cap := gmwCapVal n wIn wOut C }) ({}, {}) := by
-  have hsync : gmwSync C Cset ({}, {}) = { cap := gmwCapVal n wIn wOut C } := by
+    GMWInv C Cset
+      (fun _ => false, { cap := gmwCapVal n wIn wOut C, canAbort := decide Cset.Nonempty })
+      ({ canAbort := decide Cset.Nonempty }, {}) := by
+  have hsync : gmwSync C Cset ({ canAbort := decide Cset.Nonempty }, {}) =
+      { cap := gmwCapVal n wIn wOut C, canAbort := decide Cset.Nonempty } := by
     simp [gmwSync, gmwSimSyncHonest, BoundedAuthState.toAuthState, SFEState.status]
   refine ⟨⟨rfl, fun _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl, (fun _ _ _ h => nomatch h),
       fun _ _ _ _ => rfl, fun _ _ _ => rfl⟩,
     fun _ _ => rfl, fun _ _ _ => ⟨fun _ => rfl, fun _ => rfl, fun _ _ => rfl⟩,
     (fun _ _ h => nomatch h), (fun _ _ _ h => nomatch h),
-    hsync.symm ▸ ⟨rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl⟩,
+    hsync.symm ▸ ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl⟩,
     ⟨fun _ h => nomatch h⟩, (fun _ _ _ _ h => nomatch h), (fun _ _ h => nomatch h),
     fun h _ => (decide_eq_false fun hall =>
       Bool.false_ne_true (hall _ (mem_gmwPartyOpenWires_iff.mpr (.inl rfl)))).symm,
-    (fun _ _ ⟨_, h⟩ => nomatch h), (fun _ h => nomatch h), rfl, fun _ _ _ => rfl⟩
+    (fun _ _ ⟨_, h⟩ => nomatch h), (fun _ h => nomatch h), rfl, rfl, fun _ _ _ => rfl⟩
 
 private theorem GMWInv.of_honest_st_eq {st st' : Fin n → Bool} {a : AuthGMWState n}
     {iSt : GMWIdealSt C} (hI : GMWInv C Cset (st, a) iSt) (heq : ∀ h ∉ Cset, st' h = st h) :
@@ -275,6 +282,7 @@ private theorem gmwStep_honest_input_sync {a a' : AuthGMWState n}
     (hsync : AuthSyncEq Cset a (gmwSync C Cset (b, sfe)))
     (hcap : a'.cap = a.cap) (hwires : a'.wires = a.wires)
     (hopen : a'.opened = a.opened) (hab : a'.aborted = a.aborted)
+    (hcanAb : a'.canAbort = a.canAbort)
     (hcmd : ∀ w j, a'.wireCmd w j = if j = h then gmwSpecOp n wIn wOut C w else a.wireCmd w j)
     (hin : ∀ w j, a'.inputVal w j = gmwHonestInVal h x a.inputVal w j)
     (hov : ∀ w r j, a'.openVote w r j =
@@ -286,7 +294,8 @@ private theorem gmwStep_honest_input_sync {a a' : AuthGMWState n}
   have hsub_ne : ∀ j ≠ h, sfe'.status.submitted j = sfe.status.submitted j := fun j hjh => by
     simp [sfe', SFEState.status, Function.update_of_ne hjh]
   refine ⟨hcap.trans hsync.cap_eq, ?_, ?_, hopen.trans hsync.opened_eq, hab.trans hsync.aborted_eq,
-    fun w => hwires ▸ hsync.wires_isSome w, fun w j => ?_, fun w c hc => ?_⟩
+    hcanAb.trans hsync.canAbort_eq, fun w => hwires ▸ hsync.wires_isSome w, fun w j => ?_,
+    fun w c hc => ?_⟩
   · funext w j
     by_cases hjh : j = h
     · simp [hcmd, hjh, gmwSimSyncHonest, SFEState.status, sfe', hh]
@@ -344,7 +353,7 @@ private theorem gmwStep_honest_input {rSt : GMWRealSt n} {iSt : GMWIdealSt C}
     {a' : AuthGMWState n} (ha_true : rSt.1 h = true → a' = rSt.2)
     (ha_false : rSt.1 h = false →
       a'.cap = rSt.2.cap ∧ a'.wires = rSt.2.wires ∧ a'.opened = rSt.2.opened ∧
-      a'.aborted = rSt.2.aborted ∧
+      a'.aborted = rSt.2.aborted ∧ a'.canAbort = rSt.2.canAbort ∧
       (rSt.2.InBounds (gmwCapVal n wIn wOut C) → a'.InBounds (gmwCapVal n wIn wOut C)) ∧
       (∀ w j, a'.wireCmd w j = if j = h then gmwSpecOp n wIn wOut C w else rSt.2.wireCmd w j) ∧
       (∀ w j, a'.inputVal w j = gmwHonestInVal h x rSt.2.inputVal w j) ∧
@@ -360,7 +369,7 @@ private theorem gmwStep_honest_input {rSt : GMWRealSt n} {iSt : GMWIdealSt C}
   · have hstf : rSt.1 h = false := Bool.eq_false_iff.mpr hst
     have hnone : (iSt.2.inputs h).isNone = true := by
       cases hi : iSt.2.inputs h <;> simp [hi, hstf] at hsub ⊢
-    obtain ⟨hcap, hwires, hopen, hab, hinB, hcmd, hin, hov⟩ := ha_false hstf
+    obtain ⟨hcap, hwires, hopen, hab, hcanAb, hinB, hcmd, hin, hov⟩ := ha_false hstf
     obtain ⟨hwdeps, hwval, hnone'⟩ :=
       gmwStep_honest_input_wires hI hh hstf x hwires hcmd hin
     set sfe' : SFEState n (BitString wIn) :=
@@ -370,7 +379,7 @@ private theorem gmwStep_honest_input {rSt : GMWRealSt n} {iSt : GMWIdealSt C}
     refine ⟨hinB hI.inBoundsR,
       fun j hj => by by_cases hjh : j = h <;> simp [sfe', hjh, hI.submitted_eq j hj],
       fun j hj hjf => ?_, fun j hj hjt => ?_, fun c hc xc hxc k => ?_,
-      gmwStep_honest_input_sync hh x hI.sync hcap hwires hopen hab hcmd hin hov,
+      gmwStep_honest_input_sync hh x hI.sync hcap hwires hopen hab hcanAb hcmd hin hov,
       hwdeps, hwval,
       fun w r hop => ⟨(hI.opened_spec w r (hopen ▸ hop)).1,
         hwires ▸ (hI.opened_spec w r (hopen ▸ hop)).2⟩,
@@ -381,7 +390,7 @@ private theorem gmwStep_honest_input {rSt : GMWRealSt n} {iSt : GMWIdealSt C}
         simp only [SFEState.allSubmitted, decide_eq_true_eq] at hall ⊢
         intro j
         by_cases hjh : j = h <;> simp [sfe', hjh, hall j],
-      hab.trans hI.aborted_eq, hnone'⟩
+      hab.trans hI.aborted_eq, hcanAb.trans hI.canAbort_eq, hnone'⟩
     · have hjh : j ≠ h := fun heq => by simp [heq] at hjf
       obtain ⟨h1, h2, h3⟩ := hI.honest_unsub j hj (by simpa [hjh] using hjf)
       exact ⟨fun w => by simp [hcmd, hjh, h1], fun w => by simp [hin, hjh, h2],
@@ -473,6 +482,7 @@ private theorem gmwStep_corrupt_input {rSt : GMWRealSt n} {iSt : GMWIdealSt C}
     delivered_honest := fun h hh => by simpa [ho] using hI.delivered_honest h hh
     delivered_corrupt := fun c' hc' ⟨w, hwc⟩ => hI.delivered_corrupt c' hc' ⟨w, ho ▸ hwc⟩
     aborted_eq := hab.trans hI.aborted_eq
+    canAbort_eq := (AuthGMWState.onInput_canAbort c x rSt.2).trans hI.canAbort_eq
     inputVal_of_cmd_none := hnone' }⟩
 
 private theorem gmwStep_corrupt_queryOpen {rSt : GMWRealSt n} {iSt : GMWIdealSt C}
@@ -772,15 +782,23 @@ private theorem gmwStep_backdoor_deliverOpen (κ : ℕ) (hne : Cset ≠ Finset.u
       exact { hI with sync := hsync_rt.symm ▸ hsame ▸ hsync' }
 
 private theorem gmwStep_backdoor_abort {rSt : GMWRealSt n} {iSt : GMWIdealSt C}
-    (hI : GMWInv C Cset rSt iSt) :
+    (hI : GMWInv C Cset rSt iSt) (hC : Cset.Nonempty) :
     GMWInv C Cset (rSt.1, { rSt.2 with aborted := true })
-      (gmwPack C { gmwSync C Cset iSt with aborted := true }, { iSt.2 with aborted := true }) :=
-  { hI with
-    inBoundsR := hI.inBoundsR.onBackdoor .abort
-    wire_deps := ⟨hI.wire_deps.spec⟩
-    sync := (gmwSync_pack_onBackdoor Cset iSt.2 { iSt.2 with aborted := true } iSt.1 .abort
-      (fun _ _ => rfl)).symm ▸ (hI.sync.onBackdoor .abort).2
-    aborted_eq := rfl }
+      (gmwPack C { gmwSync C Cset iSt with aborted := true }, { iSt.2 with aborted := true }) := by
+  have hcaR : rSt.2.canAbort = true := hI.canAbort_eq.trans (decide_eq_true hC)
+  have hcaS : (gmwSync C Cset iSt).canAbort = true := hI.sync.canAbort_eq.symm.trans hcaR
+  have hR : (rSt.2.onBackdoor .abort).2 = { rSt.2 with aborted := true } :=
+    congrArg Prod.snd (AuthGMWState.onBackdoor_abort_of_canAbort hcaR)
+  have hS : ((gmwSync C Cset iSt).onBackdoor .abort).2 =
+      { gmwSync C Cset iSt with aborted := true } :=
+    congrArg Prod.snd (AuthGMWState.onBackdoor_abort_of_canAbort hcaS)
+  exact
+    { hI with
+      inBoundsR := hR ▸ hI.inBoundsR.onBackdoor .abort
+      wire_deps := ⟨hI.wire_deps.spec⟩
+      sync := hR ▸ hS ▸ (gmwSync_pack_onBackdoor Cset iSt.2 { iSt.2 with aborted := true } iSt.1
+        .abort (fun _ _ => rfl)).symm ▸ (hI.sync.onBackdoor .abort).2
+      aborted_eq := rfl }
 
 private theorem gmwStep_backdoor_query {rSt : GMWRealSt n} {iSt : GMWIdealSt C}
     (hI : GMWInv C Cset rSt iSt) (bq : AuthGMWBackQ n)
@@ -801,7 +819,9 @@ private theorem exec_maliciousGMWAuth_of_step
       (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut)) (κ : ℕ) (z : List Bool)
     (R : (gmwRealMachine n wIn wOut C κ Cset).State →
       (gmwIdealMachine n wIn wOut C κ Cset).State → Prop)
-    (hinit : R (gmwRealState C κ Cset (fun _ => false) { cap := gmwCapVal n wIn wOut C }) ({}, {}))
+    (hinit : R (gmwRealState C κ Cset (fun _ => false)
+        { cap := gmwCapVal n wIn wOut C, canAbort := decide Cset.Nonempty })
+      ({ canAbort := decide Cset.Nonempty }, {}))
     (hstep : ∀ q rSt iSt, R rSt iSt →
       ∃ rep rSt' iSt',
         ((gmwRealMachine n wIn wOut C κ Cset).handle q).run rSt = pure (rep, rSt') ∧
@@ -818,7 +838,9 @@ private theorem exec_maliciousGMWAuth_of_step
   refine Machine.runFrom_intertwine (gmwRealMachine n wIn wOut C κ Cset)
     (gmwIdealMachine n wIn wOut C κ Cset) (fun _ => True) R (Z κ z)
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    (gmwRealState C κ Cset (fun _ => false) { cap := gmwCapVal n wIn wOut C }) ({}, {})
+    (gmwRealState C κ Cset (fun _ => false)
+      { cap := gmwCapVal n wIn wOut C, canAbort := decide Cset.Nonempty })
+    ({ canAbort := decide Cset.Nonempty }, {})
     hinit (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl) ?_
   intro q rSt iSt k l _ hR hcont
   obtain ⟨rep, rSt', iSt', h1, h2, hR'⟩ := hstep q rSt iSt hR
@@ -844,7 +866,9 @@ private theorem exec_maliciousGMWAuth_eq_univ
         (maliciousGMWAuthSim n wIn wOut C) Finset.univ Z κ z := by
   refine exec_maliciousGMWAuth_of_step Z κ z
     (fun rSt iSt => ∃ st a, rSt = gmwRealState C κ Finset.univ st a ∧ a = iSt.1.toAuthState)
-    ⟨fun _ => false, { cap := gmwCapVal n wIn wOut C }, rfl,
+    ⟨fun _ => false,
+      { cap := gmwCapVal n wIn wOut C
+        canAbort := decide (Finset.univ : Finset (Fin n)).Nonempty }, rfl,
       by simp [BoundedAuthState.toAuthState]⟩ ?_
   rintro q _ ⟨b, sfe⟩ ⟨st, a, rfl, hEq'⟩
   dsimp only at hEq'
@@ -950,13 +974,22 @@ private theorem gmwStep_nonUniv_backdoor (κ : ℕ) (hne : Cset ≠ Finset.univ)
       (gmwPack C (aS₁.onBackdoor (.deliverOpen w r)).2, sfe'),
       by rw [← hbq, hR, hbq, a.onBackdoor_deliverOpen_fst], hId, hinv'⟩
   | abort =>
-    exact ⟨.inr (.inr (.inr .ack)), st, { a with aborted := true },
-      (gmwPack C { aS₁ with aborted := true }, { sfe with aborted := true }),
-      (by
-        subst hbq
-        exact hR),
-      gmwIdealMachine_handle_abort C κ hne b sfe,
-      gmwStep_backdoor_abort hI⟩
+    by_cases hC : Cset.Nonempty
+    · have hca : a.canAbort = true := hI.canAbort_eq.trans (decide_eq_true hC)
+      exact ⟨.inr (.inr (.inr .ack)), st, { a with aborted := true },
+        (gmwPack C { aS₁ with aborted := true }, { sfe with aborted := true }),
+        (by
+          subst hbq
+          simpa [AuthGMWState.onBackdoor_abort_of_canAbort hca] using hR),
+        gmwIdealMachine_handle_abort C κ hne hC b sfe,
+        gmwStep_backdoor_abort hI hC⟩
+    · have hca : a.canAbort = false := hI.canAbort_eq.trans (decide_eq_false hC)
+      exact ⟨.inr (.inr (.inr .ack)), st, a, (gmwPack C aS₁, sfe),
+        (by
+          subst hbq
+          simpa [AuthGMWState.onBackdoor_abort_of_not_canAbort hca] using hR),
+        gmwIdealMachine_handle_abort_empty C κ hne hC b sfe,
+        { hI with sync := (gmwSync_pack_id Cset (b, sfe)).symm ▸ hI.sync }⟩
 
 private theorem gmwStep_nonUniv (κ : ℕ) (hne : Cset ≠ Finset.univ)
     (q : (Fin n × SFEInput (BitString wIn)) ⊕ GMWAuthRealQ n wIn)
@@ -1018,7 +1051,8 @@ theorem exec_maliciousGMWAuth_eq {n wIn wOut : ℕ}
     exact exec_maliciousGMWAuth_eq_univ Z κ z
   · refine exec_maliciousGMWAuth_of_step Z κ z
       (fun rSt iSt => ∃ st a, rSt = gmwRealState C κ Cset st a ∧ GMWInv C Cset (st, a) iSt)
-      ⟨fun _ => false, { cap := gmwCapVal n wIn wOut C }, rfl, gmwInv_init C Cset⟩ ?_
+      ⟨fun _ => false, { cap := gmwCapVal n wIn wOut C, canAbort := decide Cset.Nonempty }, rfl,
+        gmwInv_init C Cset⟩ ?_
     rintro q _ iSt ⟨st, a, rfl, hI'⟩
     obtain ⟨rep, st', a', iSt', hR, hId, hI''⟩ := gmwStep_nonUniv κ hU q hI'
     exact ⟨rep, gmwRealState C κ Cset st' a', iSt', hR, hId, ⟨st', a', rfl, hI''⟩⟩

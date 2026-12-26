@@ -42,5 +42,5 @@ register_result "maximal-bifix-codes" where
     maximal suffix code) and the instances of Lemma 10.1 for bifix codes (which in particular \
     yield (d3) ⇒ (d1) of Theorem 10.1 without thinness). The other directions of \
     Theorem 10.1(d) are proved for finite languages in \
-    `finite-maximal-bifix-codes`; for infinite thin languages they are \
-    not formalized."
+    `finite-maximal-bifix-codes`, and for thin languages over a finite \
+    alphabet in `thin-maximal-bifix-codes`."

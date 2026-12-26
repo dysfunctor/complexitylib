@@ -41,6 +41,8 @@ string algorithms use it as a specification: suffix and LCP arrays
 * `Cslib.ForMathlib.List.lcpLen_le_lcpLen_of_le_of_le_left` and
   `Cslib.ForMathlib.List.lcpLen_le_lcpLen_of_le_of_le_right`: a list lexicographically between two
   others shares their longest common prefix.
+* `Cslib.ForMathlib.List.eq_take_or_eq_take_append_cons_of_not_prefix`: a list that does not start
+  with `c` is a proper prefix of `c` or leaves `c` at some position.
 -/
 
 public section
@@ -252,5 +254,23 @@ theorem lcpLen_le_lcpLen_of_le_of_le_right {u v x : List α} (huv : u ≤ v) (hv
   exact le_lcpLen_iff.mpr ⟨hkv, hkx, huv'.symm.trans hux⟩
 
 end order
+
+/-- If `c` is not a prefix of `v`, then `v` is a proper prefix of `c` or `v` leaves `c` at some
+position `j < |c|` with a letter `b ≠ c[j]`. -/
+theorem eq_take_or_eq_take_append_cons_of_not_prefix {c v : List α} (h : ¬c <+: v) :
+    (∃ j < c.length, v = c.take j) ∨
+      ∃ j, ∃ hj : j < c.length, ∃ b v', b ≠ c[j] ∧ v = c.take j ++ b :: v' := by
+  induction c generalizing v with
+  | nil => exact absurd (List.nil_prefix) h
+  | cons a c ih =>
+    rcases v with _ | ⟨b, v⟩
+    · exact .inl ⟨0, by simp, rfl⟩
+    by_cases hab : b = a
+    · subst hab
+      rcases ih (fun h' => h (List.cons_prefix_cons.2 ⟨rfl, h'⟩)) with ⟨j, hj, rfl⟩ |
+          ⟨j, hj, b', v', hb', rfl⟩
+      · exact .inl ⟨j + 1, by simpa using hj, rfl⟩
+      · exact .inr ⟨j + 1, by simpa using hj, b', v', by simpa using hb', rfl⟩
+    · exact .inr ⟨0, by simp, b, v, hab, rfl⟩
 
 end Cslib.ForMathlib.List

@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Catalytic.NoncommPowering.FreeAlg
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.FreeAut
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.UnipotentFactorization
 public import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Abel
 
 /-!
 # Section 2: Substitution Factorization & Unipotent Telescoping (`Lemma 2.1`, `Thm 34.1`)
@@ -50,8 +49,8 @@ variable {K : Type*} [CommRing K] {m : ℕ}
 
 @[simp] lemma suffixInvAut_eq_id_of_le {C : ℕ} (U : Fin C → FreeAut K m) {q : ℕ} (hq : C ≤ q) :
     suffixInvAut U q = FreeAut.id := by
-  have hdrop : (List.ofFn U).drop q = [] := List.drop_eq_nil_of_le (by simp [hq])
-  simp [suffixInvAut, hdrop]
+  rw [suffixInvAut, List.drop_eq_nil_of_le (by simp [hq])]
+  simp
 
 private lemma prefixAut_full {C : ℕ} (U : Fin C → FreeAut K m) :
     prefixAut U C = FreeAut.listProd (List.ofFn U) := by
@@ -62,23 +61,18 @@ private lemma prefixAut_eq_full_comp_suffixInv {C : ℕ} (U : Fin C → FreeAut 
   have happ : (prefixAut U q).comp (FreeAut.listProd ((List.ofFn U).drop q)) =
       FreeAut.listProd (List.ofFn U) := by
     rw [prefixAut, ← FreeAut.listProd_append, List.take_append_drop]
-  calc prefixAut U q
-      = ((prefixAut U q).comp (FreeAut.listProd ((List.ofFn U).drop q))).comp
-          (suffixInvAut U q) := by
-          simp [suffixInvAut, FreeAut.comp_assoc]
-    _ = (FreeAut.listProd (List.ofFn U)).comp (suffixInvAut U q) := by rw [happ]
+  rw [← happ, FreeAut.comp_assoc, suffixInvAut, FreeAut.comp_symm, FreeAut.comp_id]
 
 lemma prefixAut_succ {C : ℕ} (U : Fin C → FreeAut K m) (r : Fin C) :
     prefixAut U (r.val + 1) = (prefixAut U r.val).comp (U r) := by
-  have hr : r.val < (List.ofFn U).length := by simp
-  rw [prefixAut, ← List.take_append_getElem hr, FreeAut.listProd_append]
+  rw [prefixAut, ← List.take_append_getElem (by simp : r.val < (List.ofFn U).length),
+    FreeAut.listProd_append]
   simp [prefixAut]
 
 lemma suffixInvAut_step {C : ℕ} (U : Fin C → FreeAut K m) (r : Fin C) :
     suffixInvAut U r.val = (suffixInvAut U (r.val + 1)).comp (U r).symm := by
-  have hr : r.val < (List.ofFn U).length := by simp
-  rw [suffixInvAut, List.drop_eq_getElem_cons hr, FreeAut.listProd_cons,
-    FreeAut.symm_comp_distrib]
+  rw [suffixInvAut, List.drop_eq_getElem_cons (by simp : r.val < (List.ofFn U).length),
+    FreeAut.listProd_cons, FreeAut.symm_comp_distrib]
   simp [suffixInvAut]
 
 private lemma listProd_unipotent_inAugPow {Us : List (FreeAut K m)}
@@ -122,12 +116,11 @@ theorem thm_34_1_single_call_identity {G : FreeAut K m} (φ : Fin (m + 1) → K)
     U.hom (genTau K 0) = genTau K 0 + (φ 0) • genX K m + fhat - U.hom fhat := by
   intro U fhat
   have hGinv : G.inv (genTau K 0) = genTau K 0 - G.inv fhat := by
-    have : G.hom (genTau K 0) = genTau K 0 + fhat := by simp [fhat]
-    have h := congrArg G.inv this
+    have h := congrArg G.inv (show G.hom (genTau K 0) = genTau K 0 + fhat by simp [fhat])
     rw [G.inv_hom_apply, map_add] at h
     exact eq_sub_of_add_eq h.symm
-  have hU : U.hom (genTau K 0) = G.hom ((sigmaAut φ).hom (G.inv (genTau K 0))) := rfl
-  rw [hU, hGinv, map_sub, map_sub]
+  change G.hom ((sigmaAut φ).hom (G.inv (genTau K 0))) = _
+  rw [hGinv, map_sub, map_sub]
   have hsig : G.hom ((sigmaAut φ).hom (genTau K 0)) = genTau K 0 + (φ 0) • genX K m + fhat := by
     simp only [sigmaAut, mkEndo_genTau, map_add, map_smul, G.hom_X, fhat]
     abel
@@ -149,15 +142,13 @@ private lemma prefixAut_tau0_expansion {C : ℕ} (G : Fin C → FreeAut K m)
   set fhat : Fin C → FreeAlg K m := fun r => (G r).hom (genTau K 0) - genTau K 0
   intro n
   induction n with
-  | zero => intro _; simp
+  | zero => exact fun _ => by simp
   | succ n ih =>
     intro hn
     let r : Fin C := ⟨n, hn⟩
     have hp_succ : prefixAut U (n + 1) = (prefixAut U n).comp (U r) := prefixAut_succ U r
-    have hstep1 : (prefixAut U (n + 1)).hom (genTau K 0) =
-        (prefixAut U n).hom ((U r).hom (genTau K 0)) := by rw [hp_succ]; rfl
-    have hstep2 : (prefixAut U n).hom ((U r).hom (fhat r)) =
-        (prefixAut U (n + 1)).hom (fhat r) := by rw [hp_succ]; rfl
+    have hstep : (prefixAut U n).hom ((U r).hom (fhat r)) = (prefixAut U (n + 1)).hom (fhat r) :=
+      DFunLike.congr_fun (congrArg FreeAut.hom hp_succ.symm) (fhat r)
     have hsingle : (U r).hom (genTau K 0) =
         genTau K 0 + (φ r 0) • genX K m + (fhat r - (U r).hom (fhat r)) := by
       have h := thm_34_1_single_call_identity (G := G r) (φ r)
@@ -165,8 +156,10 @@ private lemma prefixAut_tau0_expansion {C : ℕ} (G : Fin C → FreeAut K m)
         genTau K 0 + (φ r 0) • genX K m + fhat r - (U r).hom (fhat r) at h
       rw [h]
       abel
-    rw [hstep1, hsingle, map_add, map_add, map_smul, (prefixAut U n).hom_X, map_sub,
-      ih (Nat.le_of_succ_le hn), hstep2, Fin.sum_univ_castSucc, Fin.sum_univ_castSucc, add_smul]
+    rw [hp_succ]
+    simp only [FreeAut.comp, AlgHom.comp_apply]
+    rw [hsingle, map_add, map_add, map_smul, (prefixAut U n).hom_X, map_sub,
+      ih (Nat.le_of_succ_le hn), hstep, Fin.sum_univ_castSucc, Fin.sum_univ_castSucc, add_smul]
     simp only [Fin.val_castSucc, Fin.val_last, fhat, r]
     abel
 
@@ -187,14 +180,12 @@ theorem thm_34_1_linear_cancel {C k : ℕ} (hk : 2 ≤ k)
     inAugPow_sum _ fun r _ => inAugPow_sub
       (prefixAut_preserves_inAugPow hG φ r.val 2 ((hG r).2 0))
       (prefixAut_preserves_inAugPow hG φ (r.val + 1) 2 ((hG r).2 0))
-  have hdiff0 : ((FreeAut.listProd (List.ofFn U)).hom (genTau K 0) -
-      (genTau K 0 + (genX K m) ^ k)).coeff (FreeMonoid.of none) = 0 :=
-    hMod0 (FreeMonoid.of none) (by simp [wordLen_of]; omega)
+  have hdiff0 := hMod0 (FreeMonoid.of none) (lt_of_eq_of_lt (wordLen_of none) (by omega))
   rw [hexp] at hdiff0
-  simp only [MonoidAlgebra.coeff_sub, MonoidAlgebra.coeff_add, sub_apply,
-    add_apply, MonoidAlgebra.coeff_smul_apply, smul_eq_mul] at hdiff0
+  simp only [MonoidAlgebra.coeff_sub, MonoidAlgebra.coeff_add, sub_apply, add_apply,
+    MonoidAlgebra.coeff_smul_apply, smul_eq_mul] at hdiff0
   rw [coeff_genTau_of_none, hrem2 (FreeMonoid.of none) (by simp [wordLen_of]),
-    pow_genX_inAugPow k (FreeMonoid.of none) (by simp [wordLen_of]; omega),
+    pow_genX_inAugPow k (FreeMonoid.of none) (lt_of_eq_of_lt (wordLen_of none) (by omega)),
     coeff_genX_of_none, mul_one, zero_add, add_zero, add_zero, sub_zero] at hdiff0
   exact hdiff0
 
@@ -205,16 +196,14 @@ private lemma suffixInvAut_tau0_decomp {C : ℕ} (G : Fin C → FreeAut K m)
       InAugPow 2 u ∧
       (suffixInvAut (fun r => FreeAut.conj (G r) (sigmaAut (φ r))) q).hom (genTau K 0) =
         genTau K 0 + α • genX K m + u := by
-  set U := fun r => FreeAut.conj (G r) (sigmaAut (φ r))
-  obtain ⟨d, hd⟩ : ∃ d, C - q = d := ⟨C - q, rfl⟩
-  induction d generalizing q with
+  let U := fun r => FreeAut.conj (G r) (sigmaAut (φ r))
+  induction hd : C - q generalizing q with
   | zero =>
     refine ⟨0, 0, inAugPow_zero_elem 2, ?_⟩
-    rw [suffixInvAut_eq_id_of_le U (by omega)]
+    rw [suffixInvAut_eq_id_of_le (C := C) U (by omega)]
     simp
   | succ d ih =>
-    have hlt : q < C := by omega
-    let r : Fin C := ⟨q, hlt⟩
+    let r : Fin C := ⟨q, by omega⟩
     let Uinv := FreeAut.conj (G r) (sigmaAut (-φ r))
     let fhat := (G r).hom (genTau K 0) - genTau K 0
     have h1 : InAugPow 2 (fhat - Uinv.hom fhat) :=
@@ -224,15 +213,16 @@ private lemma suffixInvAut_tau0_decomp {C : ℕ} (G : Fin C → FreeAut K m)
     refine ⟨α' - φ r 0, (suffixInvAut U (q + 1)).hom (fhat - Uinv.hom fhat) + u',
       inAugPow_add (suffixInvAut_preserves_inAugPow hG φ (q + 1) 2 h1) hu', ?_⟩
     rw [show q = r.val from rfl, suffixInvAut_step U r]
-    change (suffixInvAut U (r.val + 1)).hom ((U r).symm.hom (genTau K 0)) = _
-    rw [unipotentCall_symm]
-    change (suffixInvAut U (r.val + 1)).hom (Uinv.hom (genTau K 0)) = _
-    rw [thm_34_1_single_call_identity (G := G r) (-φ r), Pi.neg_apply]
-    have hadd_sub : genTau K 0 + (-φ r 0) • genX K m + fhat - Uinv.hom fhat =
-        genTau K 0 + (-φ r 0) • genX K m + (fhat - Uinv.hom fhat) := by abel
-    dsimp only [Uinv, fhat, r] at hadd_sub ⊢
-    rw [hadd_sub, map_add, map_add, map_smul, (suffixInvAut U (q + 1)).hom_X, heq',
-      sub_smul, neg_smul]
+    change (suffixInvAut U (q + 1)).hom ((U r).symm.hom (genTau K 0)) = _
+    rw [show (U r).symm = Uinv from unipotentCall_symm (G := G r) (φ := φ r),
+      show Uinv.hom (genTau K 0) =
+        genTau K 0 + (-φ r 0) • genX K m + (fhat - Uinv.hom fhat) by
+        have h := thm_34_1_single_call_identity (G := G r) (-φ r)
+        change Uinv.hom (genTau K 0) =
+          genTau K 0 + (-φ r 0) • genX K m + fhat - Uinv.hom fhat at h
+        rw [h]
+        abel,
+      map_add, map_add, map_smul, (suffixInvAut U (q + 1)).hom_X, heq', sub_smul, neg_smul]
     abel
 
 /-- **`Theorem 34.1(2)` (Normalized Midpoint Identity):**
@@ -249,34 +239,17 @@ theorem thm_34_1_midpoint_identity {C k : ℕ} (hk : 2 ≤ k)
       ((prefixAut U q).hom (genTau K 0) - (suffixInvAut U q).hom (genTau K 0))
       ((genX K m) ^ k) := by
   intro U
-  let W := FreeAut.listProd (List.ofFn U)
   obtain ⟨α, u, hu2, hy⟩ := suffixInvAut_tau0_decomp G hG φ q
   rw [prefixAut_eq_full_comp_suffixInv U q]
-  change ModAugEq (k + 1) (W.hom ((suffixInvAut U q).hom (genTau K 0)) -
-    (suffixInvAut U q).hom (genTau K 0)) ((genX K m) ^ k)
-  have hW_out : ModAugEq (k + 1)
-      (W.hom ((suffixInvAut U q).hom (genTau K 0)))
-      ((outAut k).hom ((suffixInvAut U q).hom (genTau K 0))) :=
-    algHom_modAugEq_of_gen (by simpa using modAugEq_refl (k + 1) (genX K m)) hMod _
-  refine modAugEq_trans (modAugEq_sub hW_out (modAugEq_refl _ _)) ?_
+  simp only [FreeAut.comp, AlgHom.comp_apply]
+  refine modAugEq_trans (modAugEq_sub
+    (algHom_modAugEq_of_gen (by simpa using modAugEq_refl (k + 1) (genX K m)) hMod _)
+    (modAugEq_refl _ _)) ?_
   rw [hy, map_add, map_add, map_smul, (outAut k).hom_X, outAut_hom_genTau_zero]
-  have hgoal : (genTau K 0 + (genX K m) ^ k + α • genX K m + (outAut k).hom u) -
-      (genTau K 0 + α • genX K m + u) - (genX K m) ^ k = (outAut k).hom u - u := by abel
-  unfold ModAugEq
-  rw [hgoal]
-  exact outAut_modAugEq_self hk hu2
-
-private lemma fin_succ_telescoping {M : Type*} [AddCommGroup M] (c : ℕ) (a b : Fin (c + 1) → M) :
-    ∑ r : Fin (c + 1), (a r - b r) =
-      (a ⟨0, Nat.succ_pos c⟩ - b ⟨c, Nat.lt_succ_self c⟩) +
-      ∑ e : Fin c,
-        (a ⟨e.val + 1, Nat.succ_lt_succ e.isLt⟩ - b ⟨e.val, Nat.lt_succ_of_lt e.isLt⟩) := by
-  rw [Finset.sum_sub_distrib, Fin.sum_univ_succ, Fin.sum_univ_castSucc, Finset.sum_sub_distrib]
-  have h1 : (∑ i : Fin c, a i.succ) = ∑ e : Fin c, a ⟨e.val + 1, Nat.succ_lt_succ e.isLt⟩ := rfl
-  have h2 : (∑ i : Fin c, b i.castSucc) = ∑ e : Fin c, b ⟨e.val, Nat.lt_succ_of_lt e.isLt⟩ := rfl
-  rw [h1, h2]
-  change (a ⟨0, Nat.succ_pos c⟩ + _) - (_ + b ⟨c, Nat.lt_succ_self c⟩) = _
-  abel
+  have hout : InAugPow (k + 1) ((outAut k).hom u - u) := outAut_modAugEq_self hk hu2
+  exact (((show (outAut k).hom u - u =
+      (genTau K 0 + (genX K m) ^ k + α • genX K m + (outAut k).hom u) -
+        (genTau K 0 + α • genX K m + u) - (genX K m) ^ k by abel) ▸ hout) : InAugPow (k + 1) _)
 
 private lemma fin_telescoping_sum {C : ℕ} (hC : 0 < C) {M : Type*} [AddCommGroup M]
     (a b : Fin C → M) :
@@ -284,7 +257,9 @@ private lemma fin_telescoping_sum {C : ℕ} (hC : 0 < C) {M : Type*} [AddCommGro
       (a ⟨0, hC⟩ - b ⟨C - 1, Nat.sub_lt hC Nat.one_pos⟩) +
       ∑ e : Fin (C - 1), (a ⟨e.val + 1, by omega⟩ - b ⟨e.val, by omega⟩) := by
   obtain ⟨c, rfl⟩ : ∃ c, C = c + 1 := ⟨C - 1, (Nat.sub_add_cancel hC).symm⟩
-  exact fin_succ_telescoping c a b
+  rw [Finset.sum_sub_distrib, Fin.sum_univ_succ, Fin.sum_univ_castSucc, Finset.sum_sub_distrib]
+  have hsub (x y z w : M) : (x + y) - (z + w) = (x - w) + (y - z) := by abel
+  exact hsub _ _ _ _
 
 /-- **`Theorem 34.1(3)` (Universal Active-to-Passive Unipotent Telescoping `(♠_C)`):**
     For `C ≥ 1`, `k ≥ 2`, and split index `q ≤ C - 1`, setting `h_0 := f̂_0 - f̂_{C-1} ∈ 𝔪_τ^2`
@@ -311,46 +286,35 @@ theorem thm_34_1_unipotent_telescoping {C k : ℕ} (hC : 0 < C) (hk : 2 ≤ k)
         else (suffixInvAut U (e.val + 1)).hom (he e))
       ((genX K m) ^ k) := by
   intro U fhat h0 he
-  have hfPure : ∀ r : Fin C, IsPureTau (fhat r) := fun r =>
+  have hfPure (r : Fin C) : IsPureTau (fhat r) :=
     isPureTau_sub ((hG r).1.1 0) (isPureTau_genTau 0)
-  have hfAug2 : ∀ r : Fin C, InAugPow 2 (fhat r) := fun r => (hG r).2 0
+  have hfAug2 (r : Fin C) : InAugPow 2 (fhat r) := (hG r).2 0
   refine ⟨isPureTau_sub (hfPure _) (hfPure _), inAugPow_sub (hfAug2 _) (hfAug2 _),
-    fun e => ⟨isPureTau_sub (hfPure _) (hfPure _), inAugPow_sub (hfAug2 _) (hfAug2 _)⟩, ?_⟩
+    fun _ => ⟨isPureTau_sub (hfPure _) (hfPure _), inAugPow_sub (hfAug2 _) (hfAug2 _)⟩, ?_⟩
   let W := FreeAut.listProd (List.ofFn U)
-  have hW_id_on_aug2 : ∀ {z : FreeAlg K m}, InAugPow 2 z → ModAugEq (k + 1) (W.hom z) z := fun hz =>
+  have hW_id {z : FreeAlg K m} (hz : InAugPow 2 z) : ModAugEq (k + 1) (W.hom z) z :=
     modAugEq_trans
       (algHom_modAugEq_of_gen (by simpa using modAugEq_refl (k + 1) (genX K m)) hMod _)
       (outAut_modAugEq_self hk hz)
   have hW0 := hMod 0
   rw [outAut_hom_genTau_zero] at hW0
-  have hlin0 : ∑ r : Fin C, φ r 0 = 0 := thm_34_1_linear_cancel hk G hG φ hW0
   have hexp := prefixAut_tau0_expansion G φ C le_rfl
-  rw [prefixAut_full] at hexp
-  change W.hom (genTau K 0) = genTau K 0 + (∑ r : Fin C, φ r 0) • genX K m +
-    ∑ r : Fin C, ((prefixAut U r.val).hom (fhat r) - (prefixAut U (r.val + 1)).hom (fhat r)) at hexp
-  rw [hlin0, zero_smul, add_zero,
+  rw [prefixAut_full, thm_34_1_linear_cancel hk G hG φ hW0, zero_smul, add_zero,
     fin_telescoping_sum hC (fun r => (prefixAut U r.val).hom (fhat r))
       (fun r => (prefixAut U (r.val + 1)).hom (fhat r))] at hexp
   simp only [prefixAut_zero, FreeAut.id_hom_apply, Nat.sub_add_cancel hC, prefixAut_full,
     ← map_sub] at hexp
-  change W.hom (genTau K 0) = genTau K 0 +
-    ((fhat ⟨0, hC⟩ - W.hom (fhat ⟨C - 1, Nat.sub_lt hC Nat.one_pos⟩)) +
-      ∑ e : Fin (C - 1), (prefixAut U (e.val + 1)).hom (he e)) at hexp
   rw [hexp] at hW0
-  have hcancel_tau : ModAugEq (k + 1)
+  have hcancel : ModAugEq (k + 1)
       ((fhat ⟨0, hC⟩ - W.hom (fhat ⟨C - 1, Nat.sub_lt hC Nat.one_pos⟩)) +
         ∑ e : Fin (C - 1), (prefixAut U (e.val + 1)).hom (he e))
-      ((genX K m) ^ k) := by
-    unfold ModAugEq at hW0 ⊢
-    have heq : (fhat ⟨0, hC⟩ - W.hom (fhat ⟨C - 1, Nat.sub_lt hC Nat.one_pos⟩) +
-        ∑ e : Fin (C - 1), (prefixAut U (e.val + 1)).hom (he e)) - (genX K m) ^ k =
-        (genTau K 0 + (fhat ⟨0, hC⟩ - W.hom (fhat ⟨C - 1, Nat.sub_lt hC Nat.one_pos⟩) +
+      ((genX K m) ^ k) :=
+    (((show (genTau K 0 + ((fhat ⟨0, hC⟩ - W.hom (fhat ⟨C - 1, Nat.sub_lt hC Nat.one_pos⟩)) +
         ∑ e : Fin (C - 1), (prefixAut U (e.val + 1)).hom (he e))) -
-        (genTau K 0 + (genX K m) ^ k) := by abel
-    rwa [heq]
-  have hh0_mod : ModAugEq (k + 1) h0
-      (fhat ⟨0, hC⟩ - W.hom (fhat ⟨C - 1, Nat.sub_lt hC Nat.one_pos⟩)) :=
-    modAugEq_sub (modAugEq_refl _ _) (modAugEq_symm (hW_id_on_aug2 (hfAug2 _)))
+        (genTau K 0 + (genX K m) ^ k) =
+        ((fhat ⟨0, hC⟩ - W.hom (fhat ⟨C - 1, Nat.sub_lt hC Nat.one_pos⟩)) +
+        ∑ e : Fin (C - 1), (prefixAut U (e.val + 1)).hom (he e)) - (genX K m) ^ k by abel) ▸
+      hW0) : InAugPow (k + 1) _)
   have hsum_mod : ModAugEq (k + 1)
       (∑ e : Fin (C - 1), if e.val < q then (prefixAut U (e.val + 1)).hom (he e)
         else (suffixInvAut U (e.val + 1)).hom (he e))
@@ -361,9 +325,11 @@ theorem thm_34_1_unipotent_telescoping {C k : ℕ} (hC : 0 < C) (hk : 2 ≤ k)
     split_ifs
     · simpa using inAugPow_zero_elem (k + 1)
     · rw [prefixAut_eq_full_comp_suffixInv U (e.val + 1)]
-      exact modAugEq_symm (hW_id_on_aug2 (suffixInvAut_preserves_inAugPow hG φ (e.val + 1) 2
+      exact modAugEq_symm (hW_id (suffixInvAut_preserves_inAugPow hG φ (e.val + 1) 2
         (inAugPow_sub (hfAug2 _) (hfAug2 _))))
-  exact modAugEq_trans (modAugEq_add hh0_mod hsum_mod) hcancel_tau
+  exact modAugEq_trans
+    (modAugEq_add (modAugEq_sub (modAugEq_refl _ _) (modAugEq_symm (hW_id (hfAug2 _)))) hsum_mod)
+    hcancel
 
 end UnipotentTelescoping
 end Cslib.Catalytic.NoncommPowering

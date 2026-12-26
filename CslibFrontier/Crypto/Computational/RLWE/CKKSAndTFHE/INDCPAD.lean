@@ -17,8 +17,11 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Smudging
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.StatisticalDistance.Zero
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SuppCases
@@ -104,7 +107,8 @@ paired approximate-correctness bounds on `Cslib.Crypto.RLWE.CKKS` via
 * `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADSimGame_eq_indCPAGame_toPassiveAdversary`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADSimGuessGame_eq_indCPAGuessGame`: exact game-law
   equivalence between simulated IND-CPA^D and passive IND-CPA.
-* `Cslib.Crypto.RLWE.CKKSAndTFHE.closeTo_indCPADRealGame_indCPADSimGame`,
+* `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADRealGame_eq_indCPADSimGame_of_zero`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.closeTo_indCPADRealGame_indCPADSimGame`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_le_sim_add_two_mul`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADGuessAdvantage_le_sim_add_mul`: concrete smudging /
   noise-flooding statistical-simulation lemmas.
@@ -767,6 +771,30 @@ private theorem indCPADOracle_step_closeTo {M Ct PK SK Op Out : Type} [Decidable
         split_ifs with heq
         · exact (hc.dec b kp hkp st idx e hst h heq).map fun y => (some y, st)
         · exact (CloseTo.refl _).mono zero_le
+
+/-- Per-world zero-slack simulation equality: under `INDCPADSmudgingContract` with error `0`, for
+every (even unbounded) adversary `A` and bit `b`, the real and simulated IND-CPA^D games coincide
+identically. -/
+theorem indCPADRealGame_eq_indCPADSimGame_of_zero {M Ct PK SK Op Out : Type} [DecidableEq M]
+    (scheme : ApproxHEScheme M Ct PK SK Op Out) (sim : PK → M → PMF Out)
+    (Inv : PK → SK → Bool → INDCPADState M Ct → Prop) (b : Bool)
+    (hc : INDCPADSmudgingContract scheme sim Inv 0)
+    (A : INDCPADAdversary M Ct PK Op Out) :
+    indCPADRealGame scheme b A = indCPADSimGame scheme sim b A := by
+  unfold indCPADRealGame indCPADSimGame
+  refine Probability.PMF.bind_congr_on_support scheme.keyGen _ _ fun kp hkp => ?_
+  have hstep : ∀ q st, Inv kp.pk kp.sk b st →
+      (indCPADOracle scheme kp.pk kp.sk b q st).map (fun x => (x.1, id x.2)) =
+      indCPADSimOracle scheme sim kp.pk kp.sk b q (id st) := fun q st hst => by
+    have h := indCPADOracle_step_closeTo hc b hkp (.inr q) st hst
+    simp only [Sum.elim_inr, mul_zero, pmf_norm, Prod.mk.eta, PMF.bind_pure, PMF.pure_bind] at h
+    simp only [id_eq, Prod.mk.eta, show (fun x : _ => x) = id from rfl, PMF.map_id]
+    exact eq_of_closeTo_zero h
+  have hpres : ∀ q st, Inv kp.pk kp.sk b st → ∀ a st',
+      (a, st') ∈ (indCPADOracle scheme kp.pk kp.sk b q st).support → Inv kp.pk kp.sk b st' :=
+    fun q st hst a st' hm => indCPADOracle_preserve_inv hc b hkp (.inr q) st hst a st' hm
+  exact ProbOracleComp.runWith_map_fst_of_invariant _ _ id (Inv kp.pk kp.sk b)
+    hpres hstep (A kp.pk) ⟨[]⟩ (hc.init b kp hkp)
 
 /-- **Per-world smudging simulation bound**: under `INDCPADSmudgingContract`, for any
 `q_D`-decryption-query adversary `A` and bit `b`, the real and simulated IND-CPA^D games are within

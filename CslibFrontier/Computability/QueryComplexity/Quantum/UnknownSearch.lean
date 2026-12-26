@@ -32,8 +32,9 @@ with probability `sin²((2k + 1) θ)` (`Cslib.Quantum.sum_regProb_run_grover`).
 
 **A random number of iterations.** If the number `j` of iterations is uniform below `m`, a marked
 item is found with probability `P_m = 1/2 - sin(4mθ) / (4m sin 2θ)`
-(`Cslib.Quantum.sum_sin_sq_div`, from the cosine sum `Cslib.Quantum.two_mul_sin_mul_sum_cos`), so
-`P_m ≥ 1/4` when `m ≥ 1 / sin 2θ` (`Cslib.Quantum.le_sum_sin_sq`). If `N ≤ m²`, then
+(`Cslib.Quantum.sum_sin_sq_div`, from the supporting identity
+`Cslib.ForMathlib.Real.two_mul_sin_mul_sum_cos`), so `P_m ≥ 1/4` when
+`m ≥ 1 / sin 2θ` (`Cslib.Quantum.le_sum_sin_sq`). If `N ≤ m²`, then
 `m ≥ 1 / sin 2θ` for every `1 ≤ t < N` (`Cslib.Quantum.le_mul_sin_two_mul_searchAngle`), and
 `t = N` succeeds with certainty.
 
@@ -61,9 +62,10 @@ error at most `1/3` (`Cslib.Quantum.orSearch_spec`), matching the polynomial-met
 where `k_j` and `ℓ_j` are the amplitudes of a marked and an unmarked item after `j` iterations and
 `sin² θ = t / N`; here it is proved for every `0 ≤ t ≤ N`. Queries are counted as in
 `Cslib.Quantum.run`, one application of the phase oracle per Grover iteration, whereas BBHT count
-two table look-ups per iteration with a bit oracle (§3.1). In §4, Lemma 1 is the sum
-`∑_{j < m} cos(α + 2βj)`, of which `two_mul_sin_mul_sum_cos` is the special case `α = β` stated
-there, multiplied out by `2 sin α`. Lemma 2 is `sum_sin_sq_div`, and its bound `P_m ≥ 1/4` for
+two table look-ups per iteration with a bit oracle (§3.1). In §4, Lemma 1 gives
+`∑_{j < m} cos(α + 2βj)` for `m ≥ 1` as a quotient by `sin β`. It is not formalized here: the proofs
+use the supporting identity `two_mul_sin_mul_sum_cos`, which has one angle and no division, and so
+holds for every angle and every `m`. Lemma 2 is `sum_sin_sq_div`, and its bound `P_m ≥ 1/4` for
 `m ≥ 1 / sin 2θ` follows from `le_sum_sin_sq`. BBHT then search with a range `m` growing by a
 factor `λ = 6/5` after each failed round, observe and check the outcome, and prove an expected
 `O(√(N / t))` time for `1 ≤ t ≤ 3N/4` (Theorem 3); they dispose of `t > 3N/4` by classical
@@ -84,9 +86,9 @@ not from the source; they are original here.
 ## Main results
 
 * `Cslib.Quantum.sum_regProb_run_grover`: its success probability `sin²((2k + 1) θ)`.
-* `Cslib.Quantum.two_mul_sin_mul_sum_cos`, `Cslib.Quantum.sum_sin_sq_div`,
-  `Cslib.Quantum.le_sum_sin_sq`: Lemmas 1 and 2 of [Boyer, Brassard, Høyer,
-  Tapp][BoyerBrassardHoyerTapp1998].
+* `Cslib.Quantum.sum_sin_sq_div`, `Cslib.Quantum.le_sum_sin_sq`: Lemma 2 of [Boyer, Brassard,
+  Høyer, Tapp][BoyerBrassardHoyerTapp1998], from the supporting identity
+  `Cslib.ForMathlib.Real.two_mul_sin_mul_sum_cos`.
 * `Cslib.Quantum.sum_regProb_run_randomGrover`: the success probability of `randomGrover`.
 * `Cslib.Quantum.le_sum_regProb_run_randomGrover`: if `c² N ≤ m²`, a marked item is found with
   probability at least `1/2 - 1/(4c)`.

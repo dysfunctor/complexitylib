@@ -1462,7 +1462,7 @@ theorem cramerShoupWordPKEScheme_isPPT {F : DecodablePrimeOrderGroupFamily}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     (cramerShoupWordPKEScheme F H d keyLen).IsPPT :=
   ⟨F.toPrimeOrderGroupFamily.isPPTOn_cramerShoupKeyGenProb hd hkeyLen,
-   F.toPrimeOrderGroupFamily.isPPTOn_cramerShoupEncryptProb hH hd,
+   F.toPrimeOrderGroupFamily.isPPTOn_cramerShoupEncryptProb hH F.computableInPolyTime_isElem hd,
    F.toPrimeOrderGroupFamily.computableInPolyTime_cramerShoupDecryptOpt hH
      F.computableInPolyTime_isElem hd⟩
 
@@ -1484,13 +1484,15 @@ theorem cramerShoupWordPKEScheme_correct (F : DecodablePrimeOrderGroupFamily)
   dsimp only [cramerShoupWordPKEScheme] at hkeys hm hc ⊢
   obtain ⟨mVal, rfl⟩ := (F.isElem_eq_true_iff (d n) m).mp hm
   supp_cases hkeys [PrimeOrderGroupFamily.cramerShoupKeyGenProb] with ⟨hk, -, a, ha, sk, hsk, rfl⟩
-  have hpkWF := F.toPrimeOrderGroupFamily.isWellFormedCramerShoupPublicKey_of_mem_support ha hsk
+  have hpkWF := F.toPrimeOrderGroupFamily.isWellFormedCramerShoupPublicKey_of_mem_support
+    F.isElem_eq_true_iff ha hsk
   have hskValid : F.toPrimeOrderGroupFamily.isValidCramerShoupSK (d n) sk = true :=
     F.toPrimeOrderGroupFamily.withKey.isValidCramerShoupSK_of_mem_support_sampleCramerShoupNonzeroSK
       hsk
   have ha0 : (a : ZMod (F.order (d n))) ≠ 0 :=
     F.toPrimeOrderGroupFamily.withKey.natCast_ne_zero_of_mem_sampleNonzeroExp n _ ha
-  supp_cases hc [PrimeOrderGroupFamily.cramerShoupEncryptProb, hpkWF, ↓reduceIte] with ⟨b, hb, rfl⟩
+  supp_cases hc [DecodablePrimeOrderGroupFamily.cramerShoupEncryptProb,
+    PrimeOrderGroupFamily.cramerShoupEncryptProb, hpkWF, ↓reduceIte] with ⟨b, hb, rfl⟩
   have hb0 : (b : ZMod (F.order (d n))) ≠ 0 :=
     F.toPrimeOrderGroupFamily.withKey.natCast_ne_zero_of_mem_sampleNonzeroExp n _ hb
   simp only [DecodablePrimeOrderGroupFamily.cramerShoupDecryptOpt,
@@ -1539,13 +1541,12 @@ private theorem cramerShoupWordPKEScheme_outputBounded {F : DecodablePrimeOrderG
       BitString.length_of_mem_support_uniformList (BitString.eval_sampleList (keyLen κ) ▸ hhk)
     dsimp only [PrimeOrderGroupFamily.encodeCramerShoupPublicKey,
       PrimeOrderGroupFamily.encodeProjHashAux, PrimeOrderGroupFamily.encodeProjHash]
-    have h1 := hsmul (d κ) a (F.encode (d κ) (F.generator (d κ)))
-    have h2 := hadd (d κ) (F.smul (d κ, sk.s, F.encode (d κ) (F.generator (d κ))))
-      (F.smul (d κ, sk.t, F.smul (d κ, a, F.encode (d κ) (F.generator (d κ)))))
-    have h3 := hadd (d κ) (F.smul (d κ, sk.s₁, F.encode (d κ) (F.generator (d κ))))
-      (F.smul (d κ, sk.t₁, F.smul (d κ, a, F.encode (d κ) (F.generator (d κ)))))
-    have h4 := hadd (d κ) (F.smul (d κ, sk.s₂, F.encode (d κ) (F.generator (d κ))))
-      (F.smul (d κ, sk.t₂, F.smul (d κ, a, F.encode (d κ) (F.generator (d κ)))))
+    set g := F.encode (d κ) (F.generator (d κ))
+    set u := F.smul (d κ, a, g)
+    have h1 : u.length ≤ opBound (d κ) := hsmul (d κ) a g
+    have h2 := hadd (d κ) (F.smul (d κ, sk.s, g)) (F.smul (d κ, sk.t, u))
+    have h3 := hadd (d κ) (F.smul (d κ, sk.s₁, g)) (F.smul (d κ, sk.t₁, u))
+    have h4 := hadd (d κ) (F.smul (d κ, sk.s₂, g)) (F.smul (d κ, sk.t₂, u))
     have hencPK (w : PrimeOrderGroupFamily.CramerShoupPublicKey (List Bool)) :
         PrimeOrderGroupFamily.encCramerShoupPublicKeyWords w =
           encProd encBits (encProd encBits (encProd encBits encBits)) (w.u, w.h, w.h₁, w.h₂) := rfl
@@ -1555,19 +1556,19 @@ private theorem cramerShoupWordPKEScheme_outputBounded {F : DecodablePrimeOrderG
     obtain ⟨x, rfl⟩ := (F.isElem_eq_true_iff (d κ) m).mp hm
     exact (henc (d κ) x).trans (by dsimp only; omega)
   · intro κ pk m c _ hc
-    dsimp only [cramerShoupWordPKEScheme] at hc
-    by_cases hpk : F.toPrimeOrderGroupFamily.isWellFormedCramerShoupPublicKey (d κ) pk = true
+    dsimp only [cramerShoupWordPKEScheme,
+      DecodablePrimeOrderGroupFamily.cramerShoupEncryptProb] at hc
+    by_cases hpk : F.isWellFormedCramerShoupPublicKey (d κ) pk = true
     · supp_cases hc [PrimeOrderGroupFamily.cramerShoupEncryptProb, hpk, ↓reduceIte] with ⟨b, -, rfl⟩
-      dsimp only [PrimeOrderGroupFamily.encodeCramerShoupEncrypt]
-      have hct (u1 u2 e v : List Bool)
-          (hu1 : u1.length ≤ opBound (d κ)) (hu2 : u2.length ≤ opBound (d κ))
-          (he : e.length ≤ opBound (d κ)) (hv : v.length ≤ opBound (d κ)) :
+      suffices ∀ u1 u2 e v : List Bool, u1.length ≤ opBound (d κ) → u2.length ≤ opBound (d κ) →
+          e.length ≤ opBound (d κ) → v.length ≤ opBound (d κ) →
           (PrimeOrderGroupFamily.encCramerShoupCiphertextWords ⟨u1, u2, e, v⟩).length ≤
-            4 * (F.encDesc (d κ)).length + 2 * keyLen κ + 7 * opBound (d κ) + 14 := by
-        rw [show PrimeOrderGroupFamily.encCramerShoupCiphertextWords ⟨u1, u2, e, v⟩ =
-            encProd encBits (encProd encBits (encProd encBits encBits)) (u1, u2, e, v) from rfl]
-        enc_len
-      exact hct _ _ _ _ (hsmul _ _ _) (hsmul _ _ _) (hadd _ _ _) (hsmul _ _ _)
+            4 * (F.encDesc (d κ)).length + 2 * keyLen κ + 7 * opBound (d κ) + 14 from
+        this _ _ _ _ (hsmul _ _ _) (hsmul _ _ _) (hadd _ _ _) (hsmul _ _ _)
+      intro u1 u2 e v hu1 hu2 he hv
+      rw [show PrimeOrderGroupFamily.encCramerShoupCiphertextWords ⟨u1, u2, e, v⟩ =
+          encProd encBits (encProd encBits (encProd encBits encBits)) (u1, u2, e, v) from rfl]
+      enc_len
     · supp_cases hc [PrimeOrderGroupFamily.cramerShoupEncryptProb, hpk, Bool.false_eq_true,
         ↓reduceIte] with ⟨_, _, rfl⟩
       exact Nat.zero_le _

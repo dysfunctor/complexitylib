@@ -37,10 +37,10 @@ finite-control transfers, asymptotic recovery, and concrete factoring/fixed-modu
   `Encryption.advantage_bitwiseEncrypt_eq`.
 * **Finite-control concrete QR-to-IND-CPA transfer**: `CksQRWrapperOverhead`,
   `exists_withinControlProfile_qrDistinguisher`, `indcpaControlWithin_cocksPKE`,
-  `indcpa_cocksPKE_of_controlWithin`, and `wordINDCPA_cocksPKE_of_controlWithin` track explicit
-  reduction-independent finite-control overheads for `qrDistinguisher`, transfer concrete
-  `WithinQRControl` bounds to concrete `WithinStageControl` IND-CPA bounds, and recover uniform
-  strict-PPT `Encryption.INDCPA` and `Encryption.WordINDCPA`.
+  `indcpa_cocksPKE_of_controlWithin`, and `wordINDCPA_cocksPKE_of_controlWithin` track fixed
+  (existentially quantified) adversary-, `gen`-, and `ε`-independent finite-control overheads for
+  `qrDistinguisher`, transfer concrete `WithinQRControl` bounds to concrete `WithinStageControl`
+  IND-CPA bounds, and recover uniform strict-PPT `Encryption.INDCPA` and `Encryption.WordINDCPA`.
 * **Explicit `0`-query factoring and fixed-modulus breaks**: `factoringAdversary` (and its
   fixed-modulus specialization `fixedModulusAdversary`) runs Blum-root extraction `extractKey` and
   `decrypt` in polynomial time (`isPPT_factoringAdversary`), achieving concrete single-bit and
@@ -104,24 +104,25 @@ open scoped ENNReal NNReal
 /-! ### Decryption-error games and bounded-word QR bound -/
 
 /-- Concrete single-bit adaptive decryption-error game for `keyGen gen`:
-choose `m ← chooseMsg n pk`, encrypt `m`, and succeed iff `decrypt sk ct ≠ m`. -/
+choose `m ← chooseMsg n pk`, encrypt `m`, and succeed iff `decrypt sk ct ≠ some m`. -/
 @[expose] noncomputable def cksDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     (chooseMsg : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let keys ← keyGen gen n
     let m ← chooseMsg n keys.1
     let ct ← encrypt n keys.1 m
-    return decrypt keys.2 ct != m
+    return decide (decrypt keys.2 ct ≠ some m)
 
 /-- Concrete multi-bit adaptive decryption-error game for `keyGen gen`: choose
-`bits ← chooseWord n pk`, encrypt via `encryptWord`, and succeed iff `decryptWord sk ct ≠ bits`. -/
+`bits ← chooseWord n pk`, encrypt via `encryptWord`, and succeed iff
+`decryptWord sk ct ≠ some bits`. -/
 @[expose] noncomputable def cksWordDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     (chooseWord : ℕ → List Bool → ProbComp (List Bool)) (n : ℕ) : Game :=
   ProbComp.eval do
     let keys ← keyGen gen n
     let bits ← chooseWord n keys.1
     let ct ← encryptWord n keys.1 bits
-    return decide (decryptWord keys.2 ct ≠ bits)
+    return decide (decryptWord keys.2 ct ≠ some bits)
 
 /-- Concrete single-bit decryption-error bound (`9 / 2 ^ n`) for `keyGen gen` whenever `gen n`
 outputs moduli whose prime factors each have at least `n` bits (`n ≤ d.p.size ∧ n ≤ d.q.size`, so
@@ -136,10 +137,11 @@ theorem succWithin_cksDecryptErrorGame {gen : ℕ → ProbComp ModulusDesc}
   refine Game.succProbability_bind_le_of_support _ _ fun keys hkeys =>
     Game.succProbability_bind_le_of_support _ _ fun m _ => ?_
   rw [show ((ProbComp.eval (encrypt n keys.1 m)).bind fun ct =>
-      PMF.pure (decrypt keys.2 ct != m)) =
-    (ProbComp.eval (encrypt n keys.1 m)).map (fun ct => decrypt keys.2 ct != m) from rfl,
+      PMF.pure (decide (decrypt keys.2 ct ≠ some m))) =
+    (ProbComp.eval (encrypt n keys.1 m)).map (fun ct => decide (decrypt keys.2 ct ≠ some m)) from
+      rfl,
     Game.succProbability_map_le_iff_toOuterMeasure_le]
-  simpa [bne_iff_ne] using toOuterMeasure_decrypt_encrypt_keyGen_ne_le (hsize n) hkeys m
+  simpa only [decide_eq_true_eq] using toOuterMeasure_decrypt_encrypt_keyGen_ne_le (hsize n) hkeys m
 
 /-- Concrete multi-bit decryption-error bound (`maxLen n * (9 / 2 ^ n)`) for `keyGen gen` when
 `gen n` outputs moduli whose prime factors each have at least `n` bits
@@ -159,9 +161,9 @@ theorem succWithin_cksWordDecryptErrorGame {gen : ℕ → ProbComp ModulusDesc}
   refine Game.succProbability_bind_le_of_support _ _ fun keys hkeys =>
     Game.succProbability_bind_le_of_support _ _ fun bits hbits => ?_
   rw [show ((ProbComp.eval (encryptWord n keys.1 bits)).bind fun ct =>
-      PMF.pure (decide (decryptWord keys.2 ct ≠ bits))) =
+      PMF.pure (decide (decryptWord keys.2 ct ≠ some bits))) =
     (ProbComp.eval (encryptWord n keys.1 bits)).map
-      (fun ct => decide (decryptWord keys.2 ct ≠ bits)) from rfl,
+      (fun ct => decide (decryptWord keys.2 ct ≠ some bits)) from rfl,
     Game.succProbability_map_le_iff_toOuterMeasure_le]
   simp only [decide_eq_true_eq]
   refine (toOuterMeasure_decryptWord_encryptWord_keyGen_ne_le (hsize n) hkeys bits).trans ?_
@@ -247,9 +249,14 @@ private noncomputable def cksGlue :
     let negY := (N - y % N) % N
     let t₁ ← sampleJacobiSign m n N
     let t₂ ← sampleJacobiSign false n N
-    let cY := encryptBitNat N y (unitOrOne N t₁)
-    let cNegY := encryptBitNat N negY (unitOrOne N t₂)
-    return (bit, encProd encNat encNat (if usePos then (cY, cNegY) else (cNegY, cY)))
+    let ct :=
+      if t₁.isSome && t₂.isSome then
+        let cY := encryptBitNat N y (t₁.getD 0)
+        let cNegY := encryptBitNat N negY (t₂.getD 0)
+        encProd encNat encNat (if usePos then (cY, cNegY) else (cNegY, cY))
+      else
+        []
+    return (bit, ct)
 
 private def cksPrepGuess :
     (((ℕ × ℕ × ℕ) × Bool) × ChoiceOut Bool) × (Bool × List Bool) → ℕ × List Bool × List Bool
@@ -272,22 +279,28 @@ private noncomputable def qrDistinguisherSigned (adversary : Encryption.Adversar
     let negY' := (N - y % N) % N
     let t₁ ← sampleJacobiSign m n N
     let t₂ ← sampleJacobiSign false n N
-    let cY := encryptBitNat N y (unitOrOne N t₁)
-    let cNegY := encryptBitNat N negY' (unitOrOne N t₂)
-    let ct := encProd encNat encNat (if usePos then (cY, cNegY) else (cNegY, cY))
+    let ct :=
+      if t₁.isSome && t₂.isSome then
+        let cY := encryptBitNat N y (t₁.getD 0)
+        let cNegY := encryptBitNat N negY' (t₂.getD 0)
+        encProd encNat encNat (if usePos then (cY, cNegY) else (cNegY, cY))
+      else
+        []
     let guess ← adversary.guess n choice.state ct
     return guess ^^ bit
 
-attribute [local fun_prop] computableInPolyTime_encryptBitNat
-  computableInPolyTime_unitOrOne isPPTOn_sampleJacobiSign
+attribute [local fun_prop] computableInPolyTime_encryptBitNat isPPTOn_sampleJacobiSign
 
 private theorem cksGlue_isPPT :
     IsPPTOn (encProd (encProd encQRInput encBool) (encChoiceOut encBool)) (encProd encBool encBits)
       cksGlue := by
+  have _ := @ComputableInPolyTime.optionIsSome
+  have _ := @ComputableInPolyTime.optionGetD
   realize_ppt [cksGlue]
 
-/-- Explicit finite-control overhead certificate for `qrDistinguisher adversary`: fixed wrapper
-overheads `ov : CksQRWrapperOverhead` independent of `adversary` and `n` lift any
+/-- Fixed (existentially quantified) adversary-, `gen`-, and `ε`-independent finite-control
+overhead certificate for `qrDistinguisher adversary`: fixed wrapper overheads
+`ov : CksQRWrapperOverhead` independent of `adversary`, `gen`, `ε`, and `n` lift any
 `WithinStageControl` adversary to `WithinQRControl`. -/
 theorem exists_withinControlProfile_qrDistinguisher :
     ∃ ov : CksQRWrapperOverhead,
@@ -315,23 +328,29 @@ theorem exists_withinControlProfile_qrDistinguisher :
     rw [eval_qrDistinguisher]
     simp only [qrDistinguisherSigned, id_eq, ProbComp.eval_bind]
 
-/-- **Finite-control concrete IND-CPA transfer for Cocks encryption**: transfers any concrete
-`WithinQRControl` QR bound `hQR` to a concrete `WithinStageControl` IND-CPA bound with factor-`2` QR
-loss and `15 / 2 ^ n` statistical slack. -/
-theorem indcpaControlWithin_cocksPKE {gen : ℕ → ProbComp ModulusDesc}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hQR : Game.IndistinguishableWithin
-      (fun D n => qrRealGame (fun k => ProbComp.eval (gen k)) D n)
-      (fun D n => qrIdealGame (fun k => ProbComp.eval (gen k)) D n) WithinQRControl ε) :
-    ∃ ov : CksQRWrapperOverhead, Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (Encryption.game (keyGen gen) encrypt adversary false n))
-      (fun adversary n => ProbComp.eval (Encryption.game (keyGen gen) encrypt adversary true n))
-      (WithinStageControl encBool)
-      fun n B => 2 * ε n (ov.controlProfile B) + 15 / 2 ^ n := by
+/-- **Finite-control concrete IND-CPA transfer for Cocks encryption**: hoists fixed
+(existentially quantified) adversary-, `gen`-, and `ε`-independent wrapper overheads
+`ov : CksQRWrapperOverhead` ahead of `gen`, `ε`, `hblum`, `hsize`, and `hQR`, transferring any
+concrete `WithinQRControl` QR bound `hQR` to a concrete `WithinStageControl` IND-CPA bound with
+factor-`2` QR loss and `15 / 2 ^ n` statistical slack. -/
+theorem indcpaControlWithin_cocksPKE :
+    ∃ ov : CksQRWrapperOverhead,
+      ∀ {gen : ℕ → ProbComp ModulusDesc} {ε : ℕ → ControlProfile → ℝ≥0},
+        (∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q) →
+        (∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size) →
+        Game.IndistinguishableWithin
+          (fun D n => qrRealGame (fun k => ProbComp.eval (gen k)) D n)
+          (fun D n => qrIdealGame (fun k => ProbComp.eval (gen k)) D n) WithinQRControl ε →
+        Game.IndistinguishableWithin
+          (fun adversary n =>
+            ProbComp.eval (Encryption.game (keyGen gen) encrypt adversary false n))
+          (fun adversary n =>
+            ProbComp.eval (Encryption.game (keyGen gen) encrypt adversary true n))
+          (WithinStageControl encBool)
+          fun n B => 2 * ε n (ov.controlProfile B) + 15 / 2 ^ n := by
   obtain ⟨ov, htime⟩ := exists_withinControlProfile_qrDistinguisher
-  refine ⟨ov, fun n B adversary hA => (advantage_game_le_qr (hblum n) (hsize n) adversary).trans ?_⟩
+  refine ⟨ov, fun hblum hsize hQR n B adversary hA =>
+    (advantage_game_le_qr (hblum n) (hsize n) adversary).trans ?_⟩
   exact add_le_add (mul_le_mul_of_nonneg_left (hQR n _ _ (htime n adversary B hA)) zero_le)
     le_rfl
 
@@ -346,7 +365,8 @@ theorem indcpa_cocksPKE_of_controlWithin {gen : ℕ → ProbComp ModulusDesc}
       (fun D n => qrIdealGame (fun k => ProbComp.eval (gen k)) D n) WithinQRControl ε)
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
     Encryption.INDCPA (keyGen gen) encrypt := by
-  obtain ⟨ov, hconc⟩ := indcpaControlWithin_cocksPKE hblum hsize hQR
+  obtain ⟨ov, htrans⟩ := indcpaControlWithin_cocksPKE
+  have hconc := htrans hblum hsize hQR
   intro adversary hA
   obtain ⟨B, hc, hg, hw⟩ := hA.exists_withinStageControl
   have hqrNeg := hneg (ov.controlProfile B) (ov.polynomiallyBounded_profile hc hg)
@@ -371,14 +391,15 @@ theorem wordINDCPA_cocksPKE_of_controlWithin {gen : ℕ → ProbComp ModulusDesc
 /-! ### Factoring and fixed-modulus breaks for single-bit and multi-bit Cocks encryption -/
 
 /-- A `0`-query single-bit chosen-plaintext adversary parameterized by a prime-factor extractor
-`factorN : ℕ → ℕ × ℕ`: submits `(false, true)`, saves `pk`, and decrypts `ct` with
-`extractKey (encProd encNat encNat (factorN N)) a`. -/
+`factorN : ℕ → ℕ × ℕ`: submits `(false, true)`, saves `pk`, and decrypts `ct` via
+`extractKey (encProd encNat encNat (factorN N)) a` and `decrypt`, returning `false` on rejection. -/
 @[expose] def factoringAdversary (factorN : ℕ → ℕ × ℕ) : Encryption.Adversary where
   choose _ pk := pure { msg₀ := false, msg₁ := true, state := pk }
   guess _ pk ct :=
     let N := ofBits (undelimit pk)
     let a := ofBits (dropDelimited pk)
-    pure (decrypt (extractKey (encProd encNat encNat (factorN N)) a) ct)
+    pure (((extractKey (encProd encNat encNat (factorN N)) a).bind fun sk => decrypt sk ct).getD
+      false)
 
 /-- Fixed-modulus specialization of `factoringAdversary` against `d : ModulusDesc`. -/
 abbrev fixedModulusAdversary (d : ModulusDesc) : Encryption.Adversary :=
@@ -412,11 +433,10 @@ private theorem exists_factoringAdversary_key {gen : ℕ → ProbComp ModulusDes
       keys.1 = publicKey (d.p * d.q) aUnit.val.val ∧
       (rUnit' : ZMod (d.p * d.q)) ^ 2 =
         (if usePos' then (aUnit : ZMod (d.p * d.q)) else -aUnit) ∧
-      ∀ ct, decrypt
-        (extractKey (encProd encNat encNat (factorN (ofBits (undelimit keys.1))))
-          (ofBits (dropDelimited keys.1))) ct =
+      ∀ ct, ((extractKey (encProd encNat encNat (factorN (ofBits (undelimit keys.1))))
+          (ofBits (dropDelimited keys.1))).bind fun sk => decrypt sk ct) =
         decrypt (secretKey (d.p * d.q) usePos' rUnit'.val.val) ct := by
-  obtain ⟨d, hd, usePos, rUnit, aUnit, haEq, -, rfl⟩ := exists_keyGen_support hkeys
+  obtain ⟨d, hd, usePos, rUnit, aUnit, -, haEq, -, rfl⟩ := exists_keyGen_support hkeys
   have haMem : aUnit ∈ jacobiPosSet d.p d.q := by
     have hsq : rUnit ^ 2 ∈ quadResidueSet d.p d.q :=
       Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨rUnit, pow_two rUnit⟩⟩
@@ -426,25 +446,29 @@ private theorem exists_factoringAdversary_key {gen : ℕ → ProbComp ModulusDes
         (neg_mem_positiveNonresidues_of_mem_quadResidueSet d.p d.q (hblum d hd) hsq)
     · exact (jacobiPosSet_eq_disjoint_union d.p d.q).1 ▸ Finset.mem_union_left _ hsq
   obtain ⟨hrVal, hrSq⟩ := extractKeyNat_correct d (hblum d hd) haMem
-  refine ⟨d, hd, (extractKeyNat d.p d.q aUnit.val.val).1, aUnit,
-    (if (extractKeyNat d.p d.q aUnit.val.val).1 then blumSqrt d.p d.q aUnit
+  refine ⟨d, hd, isQuadResidueNat d.p d.q aUnit.val.val, aUnit,
+    (if isQuadResidueNat d.p d.q aUnit.val.val then blumSqrt d.p d.q aUnit
       else blumSqrt d.p d.q (-aUnit)), rfl, ?_, fun ct => ?_⟩
   · have hval := congrArg Units.val hrSq
-    cases h : (extractKeyNat d.p d.q aUnit.val.val).1 <;>
+    cases h : isQuadResidueNat d.p d.q aUnit.val.val <;>
       simp only [h, ↓reduceIte, Bool.false_eq_true, Units.val_pow_eq_pow_val,
         Units.val_neg] at hval ⊢ <;>
       exact hval
   · obtain ⟨h1, h2, hmul⟩ := hfac d hd
     have hcomm : extractKeyNat d.q d.p aUnit.val.val = extractKeyNat d.p d.q aUnit.val.val := by
-      have hqr : isQuadResidueNat d.q d.p aUnit.val.val =
-          isQuadResidueNat d.p d.q aUnit.val.val := Bool.and_comm _ _
-      simp only [extractKeyNat, hqr, mul_comm d.q d.p, mul_comm (d.q - 1) (d.p - 1)]
+      simp only [extractKeyNat, Bool.and_comm (decide (d.q % 4 = 3)),
+        show isQuadResidueNat d.q d.p aUnit.val.val = isQuadResidueNat d.p d.q aUnit.val.val from
+          Bool.and_comm _ _,
+        decide_eq_true d.ne_pq.symm, decide_eq_true d.ne_pq, mul_comm d.q d.p,
+        mul_comm (d.q - 1) (d.p - 1)]
     simp only [publicKey, extractKey, undelimit_encProd, dropDelimited_encProd, ofBits_encNat]
     rcases mul_eq_mul_primes_cases d.prime_p d.prime_q h1 h2 hmul with ⟨hp, hq⟩ | ⟨hp, hq⟩
     · simp only [show factorN (d.p * d.q) = (d.p, d.q) from Prod.ext hp hq,
-        undelimit_encProd, dropDelimited_encProd, ofBits_encNat, hrVal]
+        undelimit_encProd, dropDelimited_encProd, ofBits_encNat, beq_self_eq_true, ↓reduceIte,
+        hrVal, Option.map_some, Option.bind_some]
     · simp only [show factorN (d.p * d.q) = (d.q, d.p) from Prod.ext hp hq,
-        undelimit_encProd, dropDelimited_encProd, ofBits_encNat, mul_comm d.q d.p, hcomm, hrVal]
+        undelimit_encProd, dropDelimited_encProd, ofBits_encNat, beq_self_eq_true, ↓reduceIte,
+        mul_comm d.q d.p, hcomm, hrVal, Option.map_some, Option.bind_some]
 
 private theorem one_le_succ_add_adv_add_fail (g : Bool → Game) :
     1 ≤ Game.succProbability (g false) + Game.advantage (g false) (g true) +
@@ -463,7 +487,7 @@ private theorem one_sub_le_advantage_factoringAdversary_of {gen : ℕ → ProbCo
       (a r : (ZMod (d.p * d.q))ˣ),
       (r : ZMod (d.p * d.q)) ^ 2 = (if usePos then (a : ZMod (d.p * d.q)) else -a) →
       (ProbComp.eval (encrypt n (publicKey (d.p * d.q) a.val.val) bit)).toOuterMeasure
-        {ct | decrypt (secretKey (d.p * d.q) usePos r.val.val) ct ≠ bit} ≤
+        {ct | (decrypt (secretKey (d.p * d.q) usePos r.val.val) ct).getD false ≠ bit} ≤
         ((if bit then ε₁ else ε₀ : ℝ≥0) : ℝ≥0∞)) :
     1 ≤ ε₀ + Encryption.advantage
       (Encryption.game (keyGen gen) encrypt (factoringAdversary factorN)) n + ε₁ := by
@@ -478,12 +502,11 @@ private theorem one_sub_le_advantage_factoringAdversary_of {gen : ℕ → ProbCo
       exists_factoringAdversary_key hblum hfac hkeys
     rw [show (if bit = true then true else false) = bit by cases bit <;> rfl]
     simp only [hdec]
-    rw [hpk, show ((ProbComp.eval (encrypt n (publicKey (d.p * d.q) aUnit.val.val) bit)).bind
-          fun ct => PMF.pure (decrypt (secretKey (d.p * d.q) usePos' rUnit'.val.val) ct != bit)) =
-        (ProbComp.eval (encrypt n (publicKey (d.p * d.q) aUnit.val.val) bit)).map
-          (fun ct => decrypt (secretKey (d.p * d.q) usePos' rUnit'.val.val) ct != bit) from rfl,
+    let p := ProbComp.eval (encrypt n (publicKey (d.p * d.q) aUnit.val.val) bit)
+    let f := fun ct => (decrypt (secretKey (d.p * d.q) usePos' rUnit'.val.val) ct).getD false != bit
+    rw [hpk, show (p.bind fun ct => PMF.pure (f ct)) = p.map f from rfl,
       Game.succProbability_map_le_iff_toOuterMeasure_le]
-    simpa [bne_iff_ne] using h bit d hd usePos' aUnit rUnit' hrSq
+    simpa [p, f, bne_iff_ne] using h bit d hd usePos' aUnit rUnit' hrSq
   have hp0 : Game.succProbability (g false) ≤ ε₀ := by
     simpa only [Bool.bne_false, Bool.false_eq_true, ↓reduceIte,
       show PMF.map (fun x : Bool => x) (g false) = g false from PMF.map_id _] using hbit false
@@ -507,9 +530,17 @@ theorem advantage_factoringAdversary_ge {gen : ℕ → ProbComp ModulusDesc}
       Encryption.advantage
         (Encryption.game (keyGen gen) encrypt (factoringAdversary factorN)) n :=
   tsub_le_iff_right.mpr <| (one_sub_le_advantage_factoringAdversary_of hblum hfac
-    (ε₀ := (9 : ℝ≥0) / 2 ^ n) (ε₁ := (9 : ℝ≥0) / 2 ^ n) fun bit d hd usePos _ _ hrSq => by
-      simpa only [ite_self] using toOuterMeasure_decrypt_encrypt_ne_le d usePos hrSq bit n
-        (hsize d hd)).trans_eq (by ring)
+    (ε₀ := (9 : ℝ≥0) / 2 ^ n) (ε₁ := (9 : ℝ≥0) / 2 ^ n) fun bit d hd usePos a r hrSq => by
+      have hsub :
+          {ct | (decrypt (secretKey (d.p * d.q) usePos r.val.val) ct).getD false ≠ bit} ⊆
+            {ct | decrypt (secretKey (d.p * d.q) usePos r.val.val) ct ≠ some bit} := by
+        intro ct hct hsome
+        exact hct (by rw [hsome, Option.getD_some])
+      rw [ite_self]
+      exact (MeasureTheory.measure_mono
+        (μ := (ProbComp.eval (encrypt n (publicKey (d.p * d.q) a.val.val) bit)).toOuterMeasure)
+        hsub).trans (toOuterMeasure_decrypt_encrypt_ne_le d usePos hrSq bit n (hsize d hd))
+    ).trans_eq (by ring)
 
 /-- Any concrete resource predicate `Within` admitting `factoringAdversary factorN` at `(n, r)`
 cannot satisfy single-bit `Game.IndistinguishableWithin` below `1 - 18 / 2 ^ n`. -/
@@ -652,40 +683,54 @@ private theorem card_nonunit_jacobiNeg_le (d : ModulusDesc) (r : ZMod (d.p * d.q
   finset_card [hsub, hbadP, hbadQ, e.injective]
 
 private theorem toOuterMeasure_decrypt_idealEncryptPair_false_eq_zero (d : ModulusDesc)
-    (usePos : Bool) {a r : ZMod (d.p * d.q)} (hr : r ^ 2 = if usePos then a else -a) :
-    ((idealEncryptPair d a false).map fun p =>
+    (usePos : Bool) {a : (ZMod (d.p * d.q))ˣ} {r : ZMod (d.p * d.q)}
+    (hr : r ^ 2 = if usePos then (a : ZMod (d.p * d.q)) else -a) :
+    ((idealEncryptPair d (a : ZMod (d.p * d.q)) false).map fun p =>
       encProd encNat encNat (p.1.val, p.2.val)).toOuterMeasure
-        {ct | decrypt (secretKey (d.p * d.q) usePos r.val) ct ≠ false} = 0 := by
+        {ct | (decrypt (secretKey (d.p * d.q) usePos r.val) ct).getD false ≠ false} = 0 := by
   refine Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun ct hct hmem => ?_
   supp_cases hct [idealEncryptPair, idealEncryptBit] with
     ⟨_, ⟨_, ⟨t₁, rfl⟩, _, ⟨t₂, rfl⟩, rfl⟩, rfl⟩
   let t := if usePos then t₁ else t₂
-  have hsel : (if ([usePos] == [true]) then (encryptBit a t₁.val).val
-      else (encryptBit (-a) t₂.val).val) =
-      (encryptBit (if usePos then a else -a) t.val).val := by cases usePos <;> rfl
+  let target : ZMod (d.p * d.q) := if usePos then (a : ZMod (d.p * d.q)) else -a
+  have hsel : (if ([usePos] == [true]) then (encryptBit (a : ZMod (d.p * d.q)) t₁.val).val
+      else (encryptBit (-(a : ZMod (d.p * d.q))) t₂.val).val) =
+      (encryptBit target t.val).val := by
+    cases usePos <;> rfl
   simp only [Set.mem_ofPred_eq, ne_eq, Bool.not_eq_false, decrypt, secretKey, encSecretKey,
-    undelimit_encProd, dropDelimited_encProd, ofBits_encNat, encBool_apply, decide_eq_true_eq,
-    hsel] at hmem
-  have heq : ((((encryptBit (if usePos then a else -a) t.val).val + 2 * r.val) %
-      (d.p * d.q) : ℕ) : ℤ) ≡ (t.val.val.val : ℤ) *
-      ((1 + r * (t.val⁻¹ : (ZMod (d.p * d.q))ˣ)).val : ℤ) ^ 2 [ZMOD ((d.p * d.q : ℕ) : ℤ)] := by
-    rw [← ZMod.intCast_eq_intCast_iff]
-    simp only [Int.cast_mul, Int.cast_pow, Int.cast_natCast, ZMod.natCast_mod, Nat.cast_add,
-      Nat.cast_mul, Nat.cast_ofNat, ZMod.natCast_zmod_val]
-    exact encryptBit_add_two_mul hr
-  rw [jacobiSym.mod_left _ (d.p * d.q), heq, ← jacobiSym.mod_left _ (d.p * d.q),
-    jacobiSym.mul_left, (mem_jacobiSignSet_iff d.p d.q false t.val).mp t.property,
-    show expectedSign false = 1 from rfl, one_mul, jacobiSym.pow_left] at hmem
-  linarith [sq_nonneg (jacobiSym ((1 + r * (t.val⁻¹ : (ZMod (d.p * d.q))ˣ)).val : ℤ) (d.p * d.q))]
+    undelimit_encProd, dropDelimited_encProd, ofBits_encNat, encBool_apply, hsel] at hmem
+  split_ifs at hmem with hvalid
+  · simp only [Option.getD_some, decide_eq_true_eq] at hmem
+    have heq :
+        ((((encryptBit target t.val).val + 2 * r.val) %
+          (d.p * d.q) : ℕ) : ℤ) ≡
+        (t.val.val.val : ℤ) *
+          ((1 + r * (t.val⁻¹ : (ZMod (d.p * d.q))ˣ)).val : ℤ) ^ 2
+          [ZMOD ((d.p * d.q : ℕ) : ℤ)] := by
+      rw [← ZMod.intCast_eq_intCast_iff]
+      simp only [Int.cast_mul, Int.cast_pow, Int.cast_natCast, ZMod.natCast_mod, Nat.cast_add,
+        Nat.cast_mul, Nat.cast_ofNat, ZMod.natCast_zmod_val]
+      exact encryptBit_add_two_mul hr
+    rw [jacobiSym.mod_left _ (d.p * d.q), heq, ← jacobiSym.mod_left _ (d.p * d.q),
+      jacobiSym.mul_left, (mem_jacobiSignSet_iff d.p d.q false t.val).mp t.property,
+      show expectedSign false = 1 from rfl, one_mul, jacobiSym.pow_left] at hmem
+    linarith [sq_nonneg (jacobiSym ((1 + r * (t.val⁻¹ : (ZMod (d.p * d.q))ˣ)).val : ℤ)
+      (d.p * d.q))]
+  · exact Bool.false_ne_true hmem
 
 private theorem toOuterMeasure_decrypt_idealEncryptPair_true_ne_le_two_thirds (d : ModulusDesc)
-    (hblum : IsBlumModulus d.p d.q) (usePos : Bool) {a r : ZMod (d.p * d.q)}
-    (hr : r ^ 2 = if usePos then a else -a) :
-    ((idealEncryptPair d a true).map fun p =>
+    (hblum : IsBlumModulus d.p d.q) (usePos : Bool) {a : (ZMod (d.p * d.q))ˣ}
+    {r : ZMod (d.p * d.q)} (hr : r ^ 2 = if usePos then (a : ZMod (d.p * d.q)) else -a) :
+    ((idealEncryptPair d (a : ZMod (d.p * d.q)) true).map fun p =>
       encProd encNat encNat (p.1.val, p.2.val)).toOuterMeasure
-        {ct | decrypt (secretKey (d.p * d.q) usePos r.val) ct ≠ true} ≤
+        {ct | (decrypt (secretKey (d.p * d.q) usePos r.val) ct).getD false ≠ true} ≤
       ((2 / 3 : ℝ≥0) : ℝ≥0∞) := by
   classical
+  rw [show {ct | (decrypt (secretKey (d.p * d.q) usePos r.val) ct).getD false ≠ true} =
+      {ct | decrypt (secretKey (d.p * d.q) usePos r.val) ct ≠ some true} by
+    ext ct
+    simp only [Set.mem_ofPred_eq]
+    rcases decrypt (secretKey (d.p * d.q) usePos r.val) ct with _ | _ | _ <;> decide]
   refine toOuterMeasure_decrypt_idealEncryptPair_ne_le_of_bad_le d usePos hr true ?_
   rw [Probability.PMF.toOuterMeasure_uniformOfFintype, Fintype.card_coe]
   refine (ENNReal.div_le_div_right (Nat.cast_le.mpr

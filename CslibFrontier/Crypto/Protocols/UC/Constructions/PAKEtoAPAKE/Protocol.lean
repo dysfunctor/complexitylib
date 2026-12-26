@@ -35,10 +35,10 @@ three UC hybrid models:
    `GlobalPort.bindTarget (GlobalPort.inside Set.univ)`.
 
 All three instantiations share identical party logic, satisfy strict inter-party state isolation
-across login and session handlers (while `storePwdFile` on honest client `1` reads and writes
-`s.files` and reads `s.serverCorrupt` to model the atomic registration handoff matching
-`fapakeOnInput`), and carry explicit constant polynomial call-budget certificates for the positive
-`PAKE-to-aPAKE` realization theorems tracked in #18075.
+across all party handlers (`storePwdFile` runs locally on server `0`, while client `1` stages
+registrations via `register` and the network delivers them via `deliverRegister` matching
+`fapakeOnInput` / `fapakeOnBackdoor`), and carry explicit constant polynomial call-budget
+certificates for the positive `PAKE-to-aPAKE` realization theorems tracked in #18075.
 
 ## Main definitions
 
@@ -127,13 +127,21 @@ open Cslib.Crypto.Protocols.UC.ProgrammableRO (Position)
       if i ∈ C then pure (none, s)
       else match x with
         | .storePwdFile uid pw =>
-          match s.getFile uid with
-          | some _ => pure (none, s)
-          | none => do
-            let salt ← ProbOracleComp.sample (BitString.uniformBits (saltLen κ))
-            let rw ← roCall i { uid := uid, salt := salt, pw := pw }
-            let entry : PwdFileEntry := { salt := salt, rw := rw, compromised := s.serverCorrupt }
-            return (none, s.setFile uid entry)
+          if i = 0 then
+            match s.getFile uid with
+            | some _ => pure (none, s)
+            | none => do
+              let salt ← ProbOracleComp.sample (BitString.uniformBits (saltLen κ))
+              let rw ← roCall 0 { uid := uid, salt := salt, pw := pw }
+              let entry : PwdFileEntry := { salt := salt, rw := rw, compromised := s.serverCorrupt }
+              return (none, s.setFile uid entry)
+          else pure (none, s)
+        | .register uid pw =>
+          if i = 1 then
+            match s.getPendingReg uid with
+            | none => pure (none, s.setPendingReg uid { password := pw, delivered := false })
+            | some _ => pure (none, s)
+          else pure (none, s)
         | .compromiseFile uid =>
           if allowEnvCompromise && decide (i = 0) then
             match s.getFile uid with
@@ -159,6 +167,22 @@ open Cslib.Crypto.Protocols.UC.ProgrammableRO (Position)
           else pure ((s.getClient sid).bind ClientSessionRec.outcome, s)
     | .inr nq =>
       match nq with
+      | .deliverRegister uid =>
+        if (1 : Fin 2) ∈ C then pure (.ack false, s)
+        else match s.getPendingReg uid with
+          | some reg =>
+            if reg.delivered then pure (.ack false, s)
+            else
+              let s₁ := s.setPendingReg uid { reg with delivered := true }
+              match s₁.getFile uid with
+              | some _ => pure (.ack false, s₁)
+              | none => do
+                let salt ← ProbOracleComp.sample (BitString.uniformBits (saltLen κ))
+                let rw ← roCall 1 { uid := uid, salt := salt, pw := reg.password }
+                let entry : PwdFileEntry :=
+                  { salt := salt, rw := rw, compromised := s₁.serverCorrupt }
+                return (.ack true, s₁.setFile uid entry)
+          | none => pure (.ack false, s)
       | .readPwdFile uid =>
         match s.getFile uid with
         | some f =>
@@ -266,12 +290,13 @@ theorem pakeToApakeCore_isBounded {ι : Type} {Spec : ι → Type}
       cases x with
       | storePwdFile uid pw =>
         dsimp only
-        split
-        · exact hpure _
-        · exact hbind2 (Machine.isQueryBounded_sample (BitString.uniformBits_isQueryBounded _))
-            (fun salt => hro i { uid := uid, salt := salt, pw := pw })
-            (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
-      | compromiseFile _ | clientSession _ _ _ | poll _ =>
+        repeat' split
+        all_goals first
+          | exact hpure _
+          | exact hbind2 (Machine.isQueryBounded_sample (BitString.uniformBits_isQueryBounded _))
+              (fun salt => hro 0 { uid := uid, salt := salt, pw := pw })
+              (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
+      | register _ _ | compromiseFile _ | clientSession _ _ _ | poll _ =>
         dsimp only
         repeat' split
         all_goals exact hpure _
@@ -282,6 +307,14 @@ theorem pakeToApakeCore_isBounded {ι : Type} {Spec : ι → Type}
           | exact hpure _
           | exact hbind1 (hpake 0 (.newSession sid _)) (fun _ => OracleComp.IsCostBounded.pure _ 0)
   · cases nq with
+    | deliverRegister uid =>
+      dsimp only [pakeToApakeCore, StateT.run]
+      repeat' split
+      all_goals first
+        | exact hpure _
+        | exact hbind2 (Machine.isQueryBounded_sample (BitString.uniformBits_isQueryBounded _))
+            (fun salt => hro 1 { uid := uid, salt := salt, pw := _ })
+            (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
     | readPwdFile _ | readServerSalt _ =>
       dsimp only [pakeToApakeCore, StateT.run]
       repeat' split
@@ -569,7 +602,12 @@ private theorem bindOuter_inside_pakeToApakeGOROHybrid (outBits : ℕ) (allowEnv
   · by_cases hi : i ∈ C
     · simp only [hi, ↓reduceIte]; rfl
     · cases x <;> simp only [hi, ↓reduceIte]
-      · cases s.getFile _ <;> rfl
+      · split_ifs
+        · cases s.getFile _ <;> rfl
+        · rfl
+      · split_ifs
+        · cases s.getPendingReg _ <;> rfl
+        · rfl
       · split_ifs
         · cases s.getFile _ <;> rfl
         · rfl
@@ -581,7 +619,7 @@ private theorem bindOuter_inside_pakeToApakeGOROHybrid (outBits : ℕ) (allowEnv
         · rfl
       · split_ifs <;> rfl
   · cases nq with
-    | readPwdFile _ | readServerSalt _ | deliverSalt _ _
+    | deliverRegister _ | readPwdFile _ | readServerSalt _ | deliverSalt _ _
     | readServerConfirm _ | readClientConfirm _ =>
       dsimp only
       repeat' split

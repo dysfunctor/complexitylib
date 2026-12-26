@@ -478,14 +478,14 @@ private lemma hexads_isSteinerSystem [DecidablePred (· ∈ extTernaryGolay12)] 
     ternaryGolayW6.card = 264 ∧
     IsSteinerSystem 5 6 12 ternaryGolayHexads := by
   have hS : IsSteinerSystem 5 6 12 ternaryGolayHexads :=
-    isSteinerSystem_codeword_supports extTernaryGolay12
+    isSteinerSystem_codeword_supports extTernaryGolay12 (by decide) (by decide) (by decide)
       (fun _ hT => ternaryGolay12_exists5 hT)
       fun _ hT _ _ h1G hw1 h2G hw2 hT1 hT2 => by
         rcases ternaryGolay12_uniq5 hT h1G hw1 h2G hw2 hT1 hT2 with rfl | rfl
         · rfl
         · simp
   have hℬcard : ternaryGolayHexads.card = 132 :=
-    card_of_isSteinerSystem_eq hS (by decide) (by decide)
+    card_of_isSteinerSystem_eq hS (by decide)
   have hW6card : ternaryGolayW6.card = 264 := by
     rw [Finset.card_eq_sum_card_fiberwise (f := supp12) (t := ternaryGolayHexads)
         fun c hc => Finset.mem_image_of_mem supp12 hc,

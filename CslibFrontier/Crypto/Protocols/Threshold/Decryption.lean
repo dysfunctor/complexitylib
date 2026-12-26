@@ -55,10 +55,11 @@ and Attack Games 22.5–22.6):
    Attack Game 22.6 & Definition 22.14, printed p. 954 / PDF p. 968)**: no efficient adversary, even
    given all secret-key shares, can find a ciphertext, associated data, and two verified
    `threshold`-sized share maps whose `combine` outputs disagree.
-5. **Robust threshold decryption (`Robust`, `robustnessExperiment`, `robustnessGame`,
-   `OperationallyRobust`, Definition 22.15, printed p. 954 / PDF p. 968)**: a scheme is robust when
-   it satisfies both accurate blaming and consistency. We also define an operational
-   coalition-filtering robustness experiment and prove two original structural results
+5. **Robust threshold decryption (`Robust`, Definition 22.15, printed p. 954 / PDF p. 968) and
+   original operational robustness (`robustnessExperiment`, `robustnessGame`,
+   `OperationallyRobust`)**: a scheme is robust in the sense of Definition 22.15 when it satisfies
+   both accurate blaming and consistency. Separately, we define an original two-stage rushing
+   operational coalition-filtering robustness experiment and prove two original structural results
    (`AccurateBlaming` + `Consistent` implies `OperationallyRobust` via a strict PPT reduction on
    `WordSchemeFamily`, and `AccurateBlaming` is equivalent to zero failure probability against
    empty-corruption fixed-`(c, d)` robustness adversaries).
@@ -97,6 +98,21 @@ and Attack Games 22.5–22.6):
   `consistencyGame` hand the adversary all key material `(pk, vk, sk)`, matching Attack Game 22.6
   so that any partial-decryption oracle in operational robustness is directly simulatable during
   the PPT reduction.
+* **Original operational robustness (`robustnessExperiment`, `robustnessGame`,
+  `OperationallyRobust`), distinct from Definition 22.15.** `WordSchemeFamily.Robust` formalizes
+  [BonehShoup2023] Definition 22.15 (`AccurateBlaming ∧ Consistent`). Independently,
+  `robustnessExperiment` / `robustnessGame` / `OperationallyRobust` model a two-stage rushing
+  adversary: stage 1 (`chooseTarget`) picks `(c, d, st)` with partial-decryption oracle access,
+  honest parties then sample target shares `honestShares` on `(c, d)`, and stage 2 (`respond`)
+  receives `st` together with the honest parties' target shares (`none` for `i ∈ corrupt`) and
+  continued oracle access before outputting `(corruptShares, targetSet)`. The game enforces the
+  guard `E.threshold ≤ (Finset.univ \ corrupt).card` (equivalently
+  `corrupt.card ≤ Fintype.card Party - E.threshold`) so that an honest `threshold`-sized reference
+  coalition `honestSet` exists; note that this forces `corrupt = ∅` when
+  `E.threshold = Fintype.card Party`. `operationallyRobust_of_accurateBlaming` proves one-way
+  sufficiency (`AccurateBlaming ∧ Consistent → OperationallyRobust`), not equivalence: the converse
+  fails even for deterministic `Correct`, `AccurateBlaming` schemes when `|corrupt| < E.threshold`
+  cannot forge two conflicting shares simultaneously.
 
 ## Main definitions
 
@@ -116,11 +132,15 @@ and Attack Games 22.5–22.6):
   `Cslib.Crypto.Protocols.ThresholdDecryption.WordSchemeFamily.ThresholdCCAADSecureOn`,
   `Cslib.Crypto.Protocols.ThresholdDecryption.WordSchemeFamily.WordThresholdCCAADSecure`:
   threshold AD-only CCA security (Attack Game 22.5 & Definition 22.12).
-* `Cslib.Crypto.Protocols.ThresholdDecryption.WordSchemeFamily.Robust`,
+* `Cslib.Crypto.Protocols.ThresholdDecryption.WordSchemeFamily.Robust`: robust threshold
+  decryption (Definition 22.15: `AccurateBlaming ∧ Consistent`).
+* `Cslib.Crypto.Protocols.ThresholdDecryption.RobustnessTarget`,
+  `Cslib.Crypto.Protocols.ThresholdDecryption.RobustnessResponse`,
   `Cslib.Crypto.Protocols.ThresholdDecryption.Scheme.robustnessExperiment`,
   `Cslib.Crypto.Protocols.ThresholdDecryption.robustnessGame`,
-  `Cslib.Crypto.Protocols.ThresholdDecryption.WordSchemeFamily.OperationallyRobust`: robust
-  threshold decryption and operational coalition filtering (Definition 22.15).
+  `Cslib.Crypto.Protocols.ThresholdDecryption.WordSchemeFamily.OperationallyRobust`: original
+  two-stage rushing operational coalition-filtering robustness game and notion (separate from
+  Definition 22.15).
 
 ## Main results
 
@@ -135,7 +155,7 @@ and Attack Games 22.5–22.6):
 * `Cslib.Crypto.Protocols.ThresholdDecryption.WordSchemeFamily.thresholdCPA_of_ccaAD`:
   threshold AD-only CCA security implies threshold CPA security.
 * `WordSchemeFamily.operationallyRobust_of_accurateBlaming`:
-  asymptotic robustness characterization (`AccurateBlaming` + `Consistent` implies
+  asymptotic robustness sufficiency (`AccurateBlaming` + `Consistent` implies
   `OperationallyRobust` whenever `shareDecrypt` and `threshold` are efficiently computable).
 
 ## References
@@ -466,28 +486,45 @@ theorem card_canonicalSubset_eq [FinEnum Party] (k : ℕ) {S : Finset Party} (hk
 
 end CanonicalSubset
 
-/-- Adversary output in the operational coalition-filtering robustness game: a target
-`(ciphertext, associatedData)`, adversarial shares supplied by corrupted parties, and a candidate
-`threshold`-sized coalition `targetSet` of verified parties. -/
-structure RobustnessOut (Party C AD Share : Type) where
+/-- Stage-1 output of an operational robustness adversary: target `(ciphertext, associatedData)` and
+internal state carried into the rushing response stage after honest parties generate their target
+decryption shares. -/
+structure RobustnessTarget (C AD State : Type) where
   /-- Target ciphertext. -/
   ciphertext : C
   /-- Target associated data. -/
   associatedData : AD
+  /-- Internal state passed from stage 1 to stage 2. -/
+  state : State
+
+/-- Stage-2 (rushing) output of an operational robustness adversary after observing the honest
+parties' target decryption shares: adversarial shares supplied by corrupted parties, and a
+candidate `threshold`-sized coalition `targetSet` of verified parties. -/
+structure RobustnessResponse (Party Share : Type) where
   /-- Shares supplied by corrupted parties. -/
   corruptShares : Party → Option Share
   /-- Candidate coalition chosen among verified parties. -/
   targetSet : Finset Party
 
-/-- Typed adversary for the operational robustness game with partial decryption oracle access for
-uncorrupted parties. -/
+/-- Two-stage rushing typed adversary for the operational robustness game with partial decryption
+oracle access for uncorrupted parties. Stage 1 (`chooseTarget`) chooses `(c, d, st)` with oracle
+access; after honest parties generate target shares on `(c, d)`, stage 2 (`respond`) receives `st`
+and the honest parties' target shares (`none` for `i ∈ corrupt`) with continued oracle access and
+outputs `(corruptShares, targetSet)`. -/
 structure TypedRobustnessAdversary (Party PK VK SK C AD Share : Type) where
+  /-- Internal state type carried from stage 1 to stage 2. -/
+  State : Type
   /-- Static choice of corrupted parties. -/
   chooseCorrupt : ProbComp (Finset Party)
-  /-- Adaptive phase receiving `(pk, vk, corruptKeys)` and querying `shareDecrypt` on honest
-  parties. -/
-  attack : KeyView Party PK VK SK →
-    ProbOracleComp (fun _ : Party × C × AD => Option Share) (RobustnessOut Party C AD Share)
+  /-- Stage 1: adaptive phase receiving `(pk, vk, corruptKeys)` and querying `shareDecrypt` on
+  honest parties to choose a target `(c, d)` and saved state. -/
+  chooseTarget : KeyView Party PK VK SK →
+    ProbOracleComp (fun _ : Party × C × AD => Option Share) (RobustnessTarget C AD State)
+  /-- Stage 2 (rushing): adaptive phase receiving the saved state and the honest parties' target
+  shares (`none` for `i ∈ corrupt`), with continued `shareDecrypt` oracle access, outputting
+  corrupted shares and a candidate coalition. -/
+  respond : State → (Party → Option Share) →
+    ProbOracleComp (fun _ : Party × C × AD => Option Share) (RobustnessResponse Party Share)
 
 /-- Typed partial-decryption oracle for `TypedRobustnessAdversary`: answers queries for
 uncorrupted parties `i ∉ corrupt` with `some σ` and rejects `i ∈ corrupt` with `none`. -/
@@ -504,66 +541,77 @@ uncorrupted parties `i ∉ corrupt` with `some σ` and rejects `i ∈ corrupt` w
 /-- Winning condition of the operational robustness game:
 1. either some honest party `i ∉ corrupt` fails `shareVerify` (false blaming / availability
    failure), or
-2. `out.targetSet` is a `threshold`-sized subset of `verifiedParties` whose `combine` output
+2. `resp.targetSet` is a `threshold`-sized subset of `verifiedParties` whose `combine` output
    disagrees with `combine` on `canonicalSubset E.threshold (univ \ corrupt)`. -/
 @[expose] def Scheme.robustnessWin (E : Scheme Party PK VK SK M AD C Share)
     [FinEnum Party] [DecidableEq M]
     (keys : KeyMaterial Party PK VK SK) (corrupt : Finset Party)
-    (out : RobustnessOut Party C AD Share) (honestShares : Party → Share) : Bool :=
+    (c : C) (d : AD) (resp : RobustnessResponse Party Share)
+    (honestShares : Party → Share) : Bool :=
   let allShares : Party → Option Share :=
-    fun i => if i ∈ corrupt then out.corruptShares i else some (honestShares i)
-  let verified := E.verifiedParties keys.pk keys.vk out.ciphertext out.associatedData allShares
+    fun i => if i ∈ corrupt then resp.corruptShares i else some (honestShares i)
+  let verified := E.verifiedParties keys.pk keys.vk c d allShares
   let honestBlamed :=
     decide (∃ i : Party, i ∉ corrupt ∧
-      E.shareVerify keys.pk keys.vk i out.ciphertext out.associatedData (honestShares i) = false)
+      E.shareVerify keys.pk keys.vk i c d (honestShares i) = false)
   let honestSet := canonicalSubset E.threshold (Finset.univ \ corrupt)
   let targetDisagrees :=
-    decide (out.targetSet.card = E.threshold ∧ out.targetSet ⊆ verified) &&
-    decide (E.combine keys.pk keys.vk out.ciphertext out.associatedData
-        (restrictShares out.targetSet allShares) ≠
-      E.combine keys.pk keys.vk out.ciphertext out.associatedData
-        (shareMap honestSet honestShares))
+    decide (resp.targetSet.card = E.threshold ∧ resp.targetSet ⊆ verified) &&
+    decide (E.combine keys.pk keys.vk c d (restrictShares resp.targetSet allShares) ≠
+      E.combine keys.pk keys.vk c d (shareMap honestSet honestShares))
   honestBlamed || targetDisagrees
 
-/-- Operational robustness experiment for a typed `Scheme`: the adversary statically chooses
-`corrupt` leaving at least `E.threshold` honest parties, receives `(pk, vk)` and corrupted keys,
-interacts with `typedShareOracle`, outputs `(c, d, corruptShares, targetSet)`, honest parties
-generate `honestShares`, and `robustnessWin` tests for false blaming or inconsistent verified
-combination. -/
+/-- Two-stage rushing operational robustness experiment for a typed `Scheme` (original auxiliary
+notion, separate from [BonehShoup2023] Definition 22.15): the adversary statically chooses
+`corrupt` leaving at least `E.threshold` honest parties (equivalently
+`corrupt.card ≤ Fintype.card Party - E.threshold`, forcing `corrupt = ∅` when
+`E.threshold = Fintype.card Party`), receives `(pk, vk)` and corrupted keys, runs stage 1
+(`chooseTarget`) with `typedShareOracle` to pick `(c, d, st)`, observes honest parties' freshly
+sampled target shares `honestShares` on `(c, d)` (`none` for `i ∈ corrupt`) in stage 2 (`respond`,
+with continued `typedShareOracle` access) to choose `(corruptShares, targetSet)`, and wins iff
+`robustnessWin` holds. -/
 @[expose] noncomputable def Scheme.robustnessExperiment (E : Scheme Party PK VK SK M AD C Share)
     [FinEnum Party] [DecidableEq M]
     (adversary : TypedRobustnessAdversary Party PK VK SK C AD Share) : Experiment := do
   let corrupt ← adversary.chooseCorrupt
   if E.threshold ≤ (Finset.univ \ corrupt).card then
     let keys ← E.keyGen
-    let out ← ProbOracleComp.run (adversary.attack (keys.toView corrupt))
+    let target ← ProbOracleComp.run (adversary.chooseTarget (keys.toView corrupt))
       (typedShareOracle E keys corrupt)
     let honestShares ← samplePartyTable
-      (fun i => E.shareDecrypt keys.pk (keys.sk i) out.ciphertext out.associatedData)
-    return E.robustnessWin keys corrupt out honestShares
+      (fun i => E.shareDecrypt keys.pk (keys.sk i) target.ciphertext target.associatedData)
+    let honestView : Party → Option Share :=
+      fun i => if i ∈ corrupt then none else some (honestShares i)
+    let resp ← ProbOracleComp.run (adversary.respond target.state honestView)
+      (typedShareOracle E keys corrupt)
+    return E.robustnessWin keys corrupt target.ciphertext target.associatedData resp honestShares
   else
     return false
 
-/-- Reduce a typed `TypedRobustnessAdversary` to a typed Attack Game 22.6 consistency adversary
-by simulating `typedShareOracle` and `honestShares` using the full key material `keys`. -/
+/-- Reduce a two-stage rushing typed `TypedRobustnessAdversary` to a typed Attack Game 22.6
+consistency adversary by simulating `typedShareOracle` and `honestShares` using the full key
+material `keys`. -/
 @[expose] noncomputable def Scheme.toConsistencyAdversary (E : Scheme Party PK VK SK M AD C Share)
     [FinEnum Party]
     (adversary : TypedRobustnessAdversary Party PK VK SK C AD Share)
     (keys : KeyMaterial Party PK VK SK) : ProbComp (ConsistencyOut Party C AD Share) := do
   let corrupt ← adversary.chooseCorrupt
-  let out : RobustnessOut Party C AD Share ←
-    ProbOracleComp.run (adversary.attack (keys.toView corrupt)) (typedShareOracle E keys corrupt)
+  let target ← ProbOracleComp.run (adversary.chooseTarget (keys.toView corrupt))
+    (typedShareOracle E keys corrupt)
   let honestShares ← samplePartyTable
-    (fun i => E.shareDecrypt keys.pk (keys.sk i)
-      (RobustnessOut.ciphertext out) (RobustnessOut.associatedData out))
+    (fun i => E.shareDecrypt keys.pk (keys.sk i) target.ciphertext target.associatedData)
+  let honestView : Party → Option Share :=
+    fun i => if i ∈ corrupt then none else some (honestShares i)
+  let resp ← ProbOracleComp.run (adversary.respond target.state honestView)
+    (typedShareOracle E keys corrupt)
   let allShares : Party → Option Share :=
-    fun i => if i ∈ corrupt then RobustnessOut.corruptShares out i else some (honestShares i)
+    fun i => if i ∈ corrupt then resp.corruptShares i else some (honestShares i)
   let honestSet := canonicalSubset E.threshold (Finset.univ \ corrupt)
-  return ⟨RobustnessOut.ciphertext out, RobustnessOut.associatedData out,
-    restrictShares (RobustnessOut.targetSet out) allShares, shareMap honestSet honestShares⟩
+  return ⟨target.ciphertext, target.associatedData,
+    restrictShares resp.targetSet allShares, shareMap honestSet honestShares⟩
 
 /-- **Typed robustness-to-consistency bound** (original structural lemma, motivated by
-[BonehShoup2023] Section 22.3.4.1, printed p. 953 / PDF p. 967): under accurate blaming, an
+[BonehShoup2023] Section 22.3.4.1, printed p. 953 / PDF p. 967): under accurate blaming, a rushing
 adversary's success probability in `robustnessExperiment` is at most the success probability of
 `toConsistencyAdversary` in `consistencyExperiment`. -/
 theorem Scheme.AccurateBlaming.succProbability_robustnessExperiment_le
@@ -580,12 +628,14 @@ theorem Scheme.AccurateBlaming.succProbability_robustnessExperiment_le
   by_cases hthresh : E.threshold ≤ (Finset.univ \ corrupt).card
   · simp only [hthresh, ↓reduceIte, pmf_norm]
     refine Game.succProbability_bind_mono_on_support _ fun keys hkeys =>
-      Game.succProbability_bind_mono_on_support _ fun out _ =>
-      Game.succProbability_bind_mono_on_support _ fun honestShares hhonest => ?_
-    have hnoblame : ∀ i, E.shareVerify keys.pk keys.vk i out.ciphertext out.associatedData
+      Game.succProbability_bind_mono_on_support _ fun target _ =>
+      Game.succProbability_bind_mono_on_support _ fun honestShares hhonest =>
+      Game.succProbability_bind_mono_on_support _ fun resp _ => ?_
+    have hnoblame : ∀ i, E.shareVerify keys.pk keys.vk i target.ciphertext target.associatedData
         (honestShares i) = true := fun i =>
       hblame keys hkeys i _ _ _ ((mem_support_samplePartyTable_iff _ _).mp hhonest i)
-    by_cases hw : E.robustnessWin keys corrupt out honestShares = true
+    by_cases hw : E.robustnessWin keys corrupt target.ciphertext target.associatedData
+        resp honestShares = true
     · rw [hw]
       simp only [Scheme.robustnessWin, hnoblame, Bool.true_eq_false, and_false, exists_false,
         decide_false, Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at hw
@@ -599,7 +649,7 @@ theorem Scheme.AccurateBlaming.succProbability_robustnessExperiment_le
           obtain ⟨_, hσ, _⟩ := (E.mem_verifiedParties ..).mp (hsub hi)
           simp [hσ], hcard], fun i σ hi => ?_⟩,
         card_canonicalSubset_eq E.threshold hthresh, fun i _ => hnoblame i⟩, hne⟩
-      by_cases hmem : i ∈ out.targetSet
+      by_cases hmem : i ∈ resp.targetSet
       · simp only [restrictShares, hmem, ↓reduceIte] at hi
         obtain ⟨_, hσ', hv⟩ := (E.mem_verifiedParties ..).mp (hsub hmem)
         exact (Option.some.inj (hi.symm.trans hσ')) ▸ hv
@@ -616,12 +666,16 @@ theorem Scheme.no_honest_blaming_iff_accurateBlaming
     E.AccurateBlaming ↔
       ∀ (c : C) (d : AD),
         let adv : TypedRobustnessAdversary Party PK VK SK C AD Share :=
-          { chooseCorrupt := pure ∅
-            attack := fun _ => pure ⟨c, d, fun _ => none, canonicalSubset E.threshold Finset.univ⟩ }
+          { State := Unit
+            chooseCorrupt := pure ∅
+            chooseTarget := fun _ => pure ⟨c, d, ()⟩
+            respond := fun _ _ => pure ⟨fun _ => none, canonicalSubset E.threshold Finset.univ⟩ }
         Game.succProbability (ProbComp.eval (E.robustnessExperiment adv)) = 0 := by
   let mkAdv (c : C) (d : AD) : TypedRobustnessAdversary Party PK VK SK C AD Share :=
-    { chooseCorrupt := pure ∅
-      attack := fun _ => pure ⟨c, d, fun _ => none, canonicalSubset E.threshold Finset.univ⟩ }
+    { State := Unit
+      chooseCorrupt := pure ∅
+      chooseTarget := fun _ => pure ⟨c, d, ()⟩
+      respond := fun _ _ => pure ⟨fun _ => none, canonicalSubset E.threshold Finset.univ⟩ }
   have hzero (c : C) (d : AD) :
       Game.succProbability (ProbComp.eval (E.robustnessExperiment (mkAdv c d))) = 0 ↔
         ∀ keys ∈ (ProbComp.eval E.keyGen).support, ∀ hs : Party → Share,
@@ -738,16 +792,26 @@ enc_structure encConsistencyOut :
   ciphertext : encBits, associatedData : encBits,
   shares₁ : (encPartyOptionWords Party), shares₂ : (encPartyOptionWords Party)
 
+/-- Bit-string encoding of `RobustnessTarget (List Bool) (List Bool) (List Bool)`. -/
+enc_structure encRobustnessTarget :
+    RobustnessTarget (List Bool) (List Bool) (List Bool) where
+  ciphertext : encBits, associatedData : encBits, state : encBits
+
 section
 variable [DecidableEq Party]
 
-/-- Bit-string encoding of `RobustnessOut Party (List Bool) (List Bool) (List Bool)`. -/
-enc_structure encRobustnessOut :
-    RobustnessOut Party (List Bool) (List Bool) (List Bool) where
-  ciphertext : encBits, associatedData : encBits,
+/-- Bit-string encoding of `RobustnessResponse Party (List Bool)`. -/
+enc_structure encRobustnessResponse :
+    RobustnessResponse Party (List Bool) where
   corruptShares : (encPartyOptionWords Party), targetSet : (encFinset Party)
 
 end
+
+/-- Input encoding for stage 2 (`respond`) of `WordRobustnessAdversary`: unary security parameter,
+adversary state word, and honest target-share view (`(1ⁿ, state, honestView)`). -/
+abbrev encRobustnessRespondInput (Party : Type) [Fintype Party] :
+    (ℕ × List Bool × (Party → Option (List Bool))) ↪ List Bool :=
+  encProd encUnary (encProd encBits (encPartyOptionWords Party))
 end
 end
 
@@ -1064,7 +1128,7 @@ theorem WordSchemeFamily.consistent_iff_negligible (F : WordSchemeFamily Party) 
           (ProbComp.eval (consistencyGame F adversary n))) :=
   Game.indistinguishable_pure_false_iff _ _
 
-/-! #### Definition 22.15 (Robust threshold decryption) & Characterization -/
+/-! #### Definition 22.15 (Robust threshold decryption) & Operational Sufficiency -/
 
 /-- Uniform accurate blaming across all security parameters (Definition 22.13, printed
 pp. 953–954 / PDF pp. 967–968). -/
@@ -1076,22 +1140,31 @@ PDF p. 968): a scheme family is robust when it satisfies both accurate blaming a
 @[expose] def WordSchemeFamily.Robust (F : WordSchemeFamily Party) : Prop :=
   F.AccurateBlaming ∧ F.Consistent
 
-/-- Word-level adversary for the operational coalition-filtering robustness game. -/
+/-- Two-stage rushing word-level adversary for the operational coalition-filtering robustness game
+(with `List Bool` state carried from stage 1 to stage 2). -/
 structure WordRobustnessAdversary (Party : Type) [Fintype Party] [DecidableEq Party] where
   /-- Static choice of corrupted parties. -/
   chooseCorrupt : ℕ → ProbComp (Finset Party)
-  /-- Adaptive phase receiving `(n, view)` with partial decryption oracle access (`Unit` channel)
-  for uncorrupted parties. -/
-  attack : ℕ → KeyView Party (List Bool) (List Bool) (List Bool) →
-    FunctionOracleComp Unit (RobustnessOut Party (List Bool) (List Bool) (List Bool))
+  /-- Stage 1: adaptive phase receiving `(n, view)` with partial decryption oracle access (`Unit`
+  channel) for uncorrupted parties, outputting target `(c, d)` and saved state. -/
+  chooseTarget : ℕ → KeyView Party (List Bool) (List Bool) (List Bool) →
+    FunctionOracleComp Unit (RobustnessTarget (List Bool) (List Bool) (List Bool))
+  /-- Stage 2 (rushing): adaptive phase receiving `(n, state, honestView)` with continued partial
+  decryption oracle access (`Unit` channel), outputting corrupted shares and a target coalition. -/
+  respond : ℕ → List Bool → (Party → Option (List Bool)) →
+    FunctionOracleComp Unit (RobustnessResponse Party (List Bool))
 
-/-- Uniform strict PPT admissibility for `WordRobustnessAdversary`. -/
+/-- Uniform strict PPT admissibility for two-stage rushing `WordRobustnessAdversary`. -/
 structure WordRobustnessAdversary.IsPPT (adversary : WordRobustnessAdversary Party) : Prop where
   /-- Corruption selection is uniform strict PPT. -/
   chooseCorrupt : IsPPTOn encUnary (encFinset Party) adversary.chooseCorrupt
-  /-- Attack phase is uniform strict oracle PPT. -/
-  attack : IsOraclePPTOn (encProd encUnary encKeyView) encRobustnessOut
-    (fun p => adversary.attack p.fst p.snd)
+  /-- Stage 1 (`chooseTarget`) is uniform strict oracle PPT. -/
+  chooseTarget : IsOraclePPTOn (encProd encUnary encKeyView) encRobustnessTarget
+    (fun p => adversary.chooseTarget p.fst p.snd)
+  /-- Stage 2 (`respond`) is uniform strict oracle PPT. -/
+  respond : IsOraclePPTOn (encRobustnessRespondInput Party)
+    (encRobustnessResponse (Party := Party))
+    (fun ⟨n, state, honestView⟩ => adversary.respond n state honestView)
 
 /-- Word-level partial decryption oracle for `wordShareOracle`: decodes `(partyWord, c, d)` via
 `undelimit`/`dropDelimited` and `decodeParty`; rejects malformed parties or `i ∈ corrupt` with `[]`,
@@ -1113,23 +1186,38 @@ otherwise runs `E.shareDecrypt keys.pk (keys.sk i) c d` and returns `encOption e
         let σ ← E.shareDecrypt keys.pk (keys.sk i) c d
         pure (encOption encBits (some σ), s)
 
-/-- Operational coalition-filtering robustness game at security parameter `n`. -/
+/-- Two-stage rushing operational coalition-filtering robustness game at security parameter `n`
+(original auxiliary game, separate from [BonehShoup2023] Definition 22.15): samples `corrupt`
+with `(F n).threshold ≤ (Finset.univ \ corrupt).card`, runs stage 1 (`chooseTarget`) against
+`wordShareOracle`, samples honest target shares `honestShares` on `(target.ciphertext,
+target.associatedData)`, passes `target.state` and `fun i => if i ∈ corrupt then none else
+some (honestShares i)` to stage 2 (`respond`) with continued `wordShareOracle` access, and
+evaluates `robustnessWin`. -/
 @[expose] noncomputable def robustnessGame [FinEnum Party] (F : WordSchemeFamily Party)
     (adversary : WordRobustnessAdversary Party) (n : ℕ) : ProbComp Bool := do
   let corrupt ← adversary.chooseCorrupt n
   if (F n).threshold ≤ (Finset.univ \ corrupt).card then
     let keys ← (F n).keyGen
-    let out ← (OracleComp.interpret
+    let target ← (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (wordShareOracle (F n) keys corrupt))
-      (adversary.attack n (keys.toView corrupt))).run ()
+      (adversary.chooseTarget n (keys.toView corrupt))).run ()
     let honestShares ← samplePartyTable
-      (fun i => (F n).shareDecrypt keys.pk (keys.sk i) out.fst.ciphertext out.fst.associatedData)
-    return (F n).robustnessWin keys corrupt out.fst honestShares
+      (fun i => (F n).shareDecrypt keys.pk (keys.sk i)
+        target.fst.ciphertext target.fst.associatedData)
+    let honestView : Party → Option (List Bool) :=
+      fun i => if i ∈ corrupt then none else some (honestShares i)
+    let resp ← (OracleComp.interpret
+      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
+        (wordShareOracle (F n) keys corrupt))
+      (adversary.respond n target.fst.state honestView)).run ()
+    return (F n).robustnessWin keys corrupt target.fst.ciphertext target.fst.associatedData
+      resp.fst honestShares
   else
     return false
 
-/-- Operational coalition-filtering robustness for `WordSchemeFamily`. -/
+/-- Two-stage rushing operational coalition-filtering robustness for `WordSchemeFamily` (original
+auxiliary notion, separate from [BonehShoup2023] Definition 22.15). -/
 @[expose] def WordSchemeFamily.OperationallyRobust [FinEnum Party]
     (F : WordSchemeFamily Party) : Prop :=
   Game.Indistinguishable
@@ -1137,27 +1225,33 @@ otherwise runs `E.shareDecrypt keys.pk (keys.sk i) c d` and returns `encOption e
     (fun _ _ => PMF.pure false)
     (WordRobustnessAdversary.IsPPT (Party := Party))
 
-/-- Lift a `WordRobustnessAdversary` at security parameter `n` to a `TypedRobustnessAdversary` by
-decoding each `wordShareOracle`-framed `(partyWord, c, d)` query into a typed `(i, c, d)` query. -/
+/-- Decode a `wordShareOracle`-framed `(partyWord, c, d)` query into a typed `(i, c, d)` query. -/
+@[expose] def wordShareQueryAdapter [FinEnum Party] (request : Unit × List Bool) :
+    ProbOracleComp (fun _ : Party × List Bool × List Bool => Option (List Bool)) (List Bool) :=
+  let partyWord := undelimit request.snd
+  let rest := dropDelimited request.snd
+  let c := undelimit rest
+  let d := dropDelimited rest
+  match decodeParty Party partyWord with
+  | none => return []
+  | some i => do
+    let resp ← ProbOracleComp.query
+      (spec := fun _ : Party × List Bool × List Bool => Option (List Bool)) (i, c, d)
+    return encOption encBits resp
+
+/-- Lift a two-stage rushing `WordRobustnessAdversary` at security parameter `n` to a
+`TypedRobustnessAdversary` by decoding each `wordShareOracle`-framed `(partyWord, c, d)` query
+into a typed `(i, c, d)` query. -/
 @[expose] def WordRobustnessAdversary.toTyped [FinEnum Party]
     (adversary : WordRobustnessAdversary Party) (n : ℕ) :
     TypedRobustnessAdversary Party (List Bool) (List Bool) (List Bool)
       (List Bool) (List Bool) (List Bool) where
+  State := List Bool
   chooseCorrupt := adversary.chooseCorrupt n
-  attack view :=
-    ProbOracleComp.simulate
-      (fun request : Unit × List Bool =>
-        let partyWord := undelimit request.snd
-        let rest := dropDelimited request.snd
-        let c := undelimit rest
-        let d := dropDelimited rest
-        match decodeParty Party partyWord with
-        | none => return []
-        | some i => do
-          let resp ← ProbOracleComp.query
-            (spec := fun _ : Party × List Bool × List Bool => Option (List Bool)) (i, c, d)
-          return encOption encBits resp)
-      (adversary.attack n view)
+  chooseTarget view := ProbOracleComp.simulate (wordShareQueryAdapter (Party := Party))
+    (adversary.chooseTarget n view)
+  respond state honestView := ProbOracleComp.simulate (wordShareQueryAdapter (Party := Party))
+    (adversary.respond n state honestView)
 
 /-- Word-level consistency reduction corresponding to `Scheme.toConsistencyAdversary`. -/
 @[expose] noncomputable def WordSchemeFamily.toConsistencyAdversary [FinEnum Party]
@@ -1165,25 +1259,14 @@ decoding each `wordShareOracle`-framed `(partyWord, c, d)` query into a typed `(
     ConsistencyAdversary Party :=
   fun n keys => (F n).toConsistencyAdversary (adversary.toTyped n) keys
 
-private theorem eval_wordShareOracle_eq_typed [FinEnum Party]
+private theorem eval_wordShareOracle_eq_typed [FinEnum Party] {α : Type}
     (E : WordScheme Party) (keys : KeyMaterial Party (List Bool) (List Bool) (List Bool))
-    (corrupt : Finset Party)
-    (program : FunctionOracleComp Unit (RobustnessOut Party (List Bool) (List Bool) (List Bool))) :
+    (corrupt : Finset Party) (program : FunctionOracleComp Unit α) :
     (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (wordShareOracle E keys corrupt)) program).run ())).map Prod.fst =
       ProbComp.eval (ProbOracleComp.run
-        (ProbOracleComp.simulate
-          (fun request : Unit × List Bool =>
-            match decodeParty Party (undelimit request.snd) with
-            | none => return []
-            | some i => do
-              let resp ← ProbOracleComp.query
-                (spec := fun _ : Party × List Bool × List Bool => Option (List Bool))
-                (i, undelimit (dropDelimited request.snd),
-                  dropDelimited (dropDelimited request.snd))
-              return encOption encBits resp)
-          program)
+        (ProbOracleComp.simulate (wordShareQueryAdapter (Party := Party)) program)
         (typedShareOracle E keys corrupt)) := by
   simp only [runWith_norm, pmf_norm]
   refine Eq.trans ?_ (by
@@ -1191,7 +1274,7 @@ private theorem eval_wordShareOracle_eq_typed [FinEnum Party]
       congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_memoryless (s := ()) _ program))
   refine congrArg (fun f => (ProbOracleComp.runWith f program ()).map Prod.fst)
     (funext fun q => funext fun s => ?_)
-  dsimp only [wordShareOracle]
+  dsimp only [wordShareOracle, wordShareQueryAdapter]
   cases decodeParty Party (undelimit q.snd) with
   | none => simp [runWith_norm, pmf_norm]
   | some i =>
@@ -1209,6 +1292,9 @@ theorem eval_robustnessGame_eq_robustnessExperiment [FinEnum Party] (F : WordSch
   by_cases hcard : (F n).threshold ≤ (Finset.univ \ corrupt).card
   · simp only [hcard, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
     refine congrArg (PMF.bind _) (funext fun keys => ?_)
+    conv_rhs => rw [← eval_wordShareOracle_eq_typed (F n) keys corrupt, PMF.bind_map]
+    refine congrArg (PMF.bind _) (funext fun target =>
+      congrArg (PMF.bind _) (funext fun honestShares => ?_))
     conv_rhs => rw [← eval_wordShareOracle_eq_typed (F n) keys corrupt, PMF.bind_map]
     rfl
   · simp [hcard]
@@ -1261,21 +1347,76 @@ private theorem isPPTOn_wordShareOracle [FinEnum Party] {F : WordSchemeFamily Pa
     ComputableInPolyTime.pi_apply' (by realize_ppt) (.snd _ _)
   realize_ppt [encHandlerCall, wordShareOracle]
 
+private abbrev encStage1Out (Party : Type) [Fintype Party] [DecidableEq Party] :
+    (RobustnessCaller Party × (RobustnessTarget (List Bool) (List Bool) (List Bool) × Unit)) ↪
+      List Bool :=
+  encProd (encRobustnessCaller (Party := Party))
+    (encProd encRobustnessTarget (encFinEnum Unit))
+
+private abbrev encStage2Caller (Party : Type) [Fintype Party] [DecidableEq Party] :
+    ((RobustnessCaller Party × (RobustnessTarget (List Bool) (List Bool) (List Bool) × Unit)) ×
+      (Party → List Bool)) ↪ List Bool :=
+  encProd (encStage1Out Party) (encPi (Index := Party) encBits)
+
+private theorem isPPTOn_sampleHonestShares {F : WordSchemeFamily Party}
+    (hdec : IsPPTOn encShareDecryptInput encBits
+      (fun ⟨n, pk, sk, c, d⟩ => (F n).shareDecrypt pk sk c d)) :
+    IsPPTOn (encStage1Out Party) (encPi (Index := Party) encBits)
+      (fun ct => samplePartyTable (fun i =>
+        (F ct.fst.secParam).shareDecrypt ct.fst.keys.pk (ct.fst.keys.sk i)
+          ct.snd.fst.ciphertext ct.snd.fst.associatedData)) := by
+  have hpi := IsPPTOn.pi (input := encStage1Out Party) (output := encBits)
+    (f := fun (j : Fin (Fintype.card Party)) ct =>
+      (F ct.fst.secParam).shareDecrypt ct.fst.keys.pk
+        (ct.fst.keys.sk ((Fintype.equivFin Party).symm j))
+        ct.snd.fst.ciphertext ct.snd.fst.associatedData) fun j => by
+    have _ := ComputableInPolyTime.pi_apply (Index := Party) encBits
+      ((Fintype.equivFin Party).symm j)
+    realize_ppt
+  rw [isPPTOn_iff_encoded] at hpi ⊢
+  exact hpi.congr fun ct => by
+    simp [samplePartyTable, pmf_norm, PMF.map, encPi_apply, encFinFn_apply]
+
+private theorem computableInPolyTime_respondInput :
+    ComputableInPolyTime
+      (fun cth : (RobustnessCaller Party ×
+          (RobustnessTarget (List Bool) (List Bool) (List Bool) × Unit)) × (Party → List Bool) =>
+        (cth.fst.fst.secParam, cth.fst.snd.fst.state,
+          fun i : Party => if i ∈ cth.fst.fst.corrupt then none else some (cth.snd i)))
+      (encStage2Caller Party) (encRobustnessRespondInput Party) := by
+  refine (by realize_ppt : ComputableInPolyTime (fun cth => cth.fst.fst.secParam)
+    (encStage2Caller Party) encUnary).prod
+    ((by realize_ppt : ComputableInPolyTime (fun cth => cth.fst.snd.fst.state)
+      (encStage2Caller Party) encBits).prod (ComputableInPolyTime.pi fun i => ?_))
+  have _ : ComputableInPolyTime (fun cth => decide (i ∈ cth.fst.fst.corrupt))
+      (encStage2Caller Party) encBool :=
+    computableInPolyTime_mem_encFinset (by realize_ppt)
+      (ComputableInPolyTime.const i (encOut := encFinite Party))
+  have _ : ComputableInPolyTime (fun cth => cth.snd i) (encStage2Caller Party) encBits :=
+    (ComputableInPolyTime.pi_apply encBits i).comp (by realize_ppt)
+  realize_ppt
+
 private def consistencyExplProgram [FinEnum Party] (F : WordSchemeFamily Party)
     (adversary : WordRobustnessAdversary Party) (caller : RobustnessCaller Party) :
     ProbComp (ConsistencyOut Party (List Bool) (List Bool) (List Bool)) := do
-  let out ← (OracleComp.interpret
+  let target ← (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
       (wordShareOracle (F caller.secParam) caller.keys caller.corrupt))
-    (adversary.attack caller.secParam (caller.keys.toView caller.corrupt))).run ()
+    (adversary.chooseTarget caller.secParam (caller.keys.toView caller.corrupt))).run ()
   let honestShares ← samplePartyTable (fun i =>
     (F caller.secParam).shareDecrypt caller.keys.pk (caller.keys.sk i)
-      out.fst.ciphertext out.fst.associatedData)
+      target.fst.ciphertext target.fst.associatedData)
+  let honestView : Party → Option (List Bool) :=
+    fun i => if i ∈ caller.corrupt then none else some (honestShares i)
+  let resp ← (OracleComp.interpret
+    (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
+      (wordShareOracle (F caller.secParam) caller.keys caller.corrupt))
+    (adversary.respond caller.secParam target.fst.state honestView)).run ()
   let allShares : Party → Option (List Bool) :=
-    fun i => if i ∈ caller.corrupt then out.fst.corruptShares i else some (honestShares i)
+    fun i => if i ∈ caller.corrupt then resp.fst.corruptShares i else some (honestShares i)
   let honestSet := canonicalSubset (F caller.secParam).threshold (Finset.univ \ caller.corrupt)
-  return ⟨out.fst.ciphertext, out.fst.associatedData,
-    restrictShares out.fst.targetSet allShares, shareMap honestSet honestShares⟩
+  return ⟨target.fst.ciphertext, target.fst.associatedData,
+    restrictShares resp.fst.targetSet allShares, shareMap honestSet honestShares⟩
 
 private theorem isPPTOn_consistencyExplProgram [FinEnum Party] {F : WordSchemeFamily Party}
     {adversary : WordRobustnessAdversary Party} (hA : adversary.IsPPT)
@@ -1288,31 +1429,27 @@ private theorem isPPTOn_consistencyExplProgram [FinEnum Party] {F : WordSchemeFa
       (encFinset Party) encBool :=
     computableInPolyTime_mem_encFinset .id'
       (ComputableInPolyTime.const i (encOut := encFinEnum Party))
-  have hrun := hA.attack.run_interpret_preprocess_of_finite (operationEncoding := encFinEnum Unit)
-    (stateEncoding := encFinEnum Unit)
+  have hrun₁ := hA.chooseTarget.run_interpret_preprocess_of_finite
+    (operationEncoding := encFinEnum Unit) (stateEncoding := encFinEnum Unit)
     (handler := fun caller => wordShareOracle (F caller.secParam) caller.keys caller.corrupt)
     computableInPolyTime_toView (isPPTOn_wordShareOracle hdec) (ComputableInPolyTime.const ())
-  let encCO := encProd (encRobustnessCaller (Party := Party))
-    (encProd (encRobustnessOut (Party := Party)) (encFinEnum Unit))
-  have hsample : IsPPTOn encCO (encPi (Index := Party) encBits)
-      (fun co => samplePartyTable (fun i =>
-      (F co.fst.secParam).shareDecrypt co.fst.keys.pk (co.fst.keys.sk i)
-        co.snd.fst.ciphertext co.snd.fst.associatedData)) := by
-    have hpi := IsPPTOn.pi (input := encCO) (output := encBits)
-      (f := fun (j : Fin (Fintype.card Party)) co =>
-        (F co.fst.secParam).shareDecrypt co.fst.keys.pk
-          (co.fst.keys.sk ((Fintype.equivFin Party).symm j))
-          co.snd.fst.ciphertext co.snd.fst.associatedData) fun j => by
-      have _ := ComputableInPolyTime.pi_apply (Index := Party) encBits
-        ((Fintype.equivFin Party).symm j)
-      realize_ppt
-    rw [isPPTOn_iff_encoded] at hpi ⊢
-    exact hpi.congr fun co => by
-      simp [samplePartyTable, pmf_norm, PMF.map, encPi_apply, encFinFn_apply]
+  have hhandler₂ : IsPPTOn
+      (encHandlerCall (encStage2Caller Party) (encFinEnum Unit) (encFinEnum Unit))
+      (encProd encBits (encFinEnum Unit))
+      (fun call => wordShareOracle (F call.fst.fst.fst.secParam)
+        call.fst.fst.fst.keys call.fst.fst.fst.corrupt call.snd.fst call.snd.snd) := by
+    have _ := isPPTOn_wordShareOracle hdec
+    realize_ppt [encHandlerCall]
+  have hrun₂ := hA.respond.run_interpret_preprocess_of_finite
+    (operationEncoding := encFinEnum Unit) (stateEncoding := encFinEnum Unit)
+    (handler := fun cth => wordShareOracle (F cth.fst.fst.secParam) cth.fst.fst.keys
+      cth.fst.fst.corrupt)
+    computableInPolyTime_respondInput hhandler₂ (ComputableInPolyTime.const ())
   unfold consistencyExplProgram
   simp only [bind_pure_comp]
-  refine hrun.bind_with (hsample.map_with (encConsistencyOut_mk_polyTime (by realize_ppt)
-    (by realize_ppt) (ComputableInPolyTime.pi fun i => ?_) (ComputableInPolyTime.pi fun i => ?_)))
+  refine hrun₁.bind_with ((isPPTOn_sampleHonestShares hdec).bind_with (hrun₂.map_with
+    (encConsistencyOut_mk_polyTime (by realize_ppt) (by realize_ppt)
+      (ComputableInPolyTime.pi fun i => ?_) (ComputableInPolyTime.pi fun i => ?_))))
   · have _ := hmem i
     have _ := ComputableInPolyTime.pi_apply (Index := Party) (encOption encBits) i
     have _ := ComputableInPolyTime.pi_apply (Index := Party) encBits i
@@ -1340,15 +1477,19 @@ theorem WordRobustnessAdversary.IsPPT.toConsistencyAdversary [FinEnum Party]
     ProbComp.eval_pure]
   refine congrArg (PMF.bind _) (funext fun corrupt => ?_)
   conv_rhs => rw [← eval_wordShareOracle_eq_typed (F p.fst) p.snd corrupt, PMF.bind_map]
+  refine congrArg (PMF.bind _) (funext fun target =>
+    congrArg (PMF.bind _) (funext fun honestShares => ?_))
+  conv_rhs => rw [← eval_wordShareOracle_eq_typed (F p.fst) p.snd corrupt, PMF.bind_map]
   rfl
 
 end
 end
 
-/-- **Asymptotic robustness characterization** (original theorem, motivated by [BonehShoup2023]
+/-- **Asymptotic robustness sufficiency** (original theorem, motivated by [BonehShoup2023]
 Section 22.3.4.1, printed p. 953 / PDF p. 967): if a word-level scheme family `F` satisfies
 accurate blaming and consistency, `shareDecrypt` is uniform strict PPT, and `threshold` is
-computable in polynomial time in unary, then `F` satisfies `OperationallyRobust`. -/
+computable in polynomial time in unary, then `F` satisfies `OperationallyRobust`. The converse
+does not hold in general. -/
 theorem WordSchemeFamily.operationallyRobust_of_accurateBlaming [FinEnum Party]
     {F : WordSchemeFamily Party} (hblame : F.AccurateBlaming) (hcon : F.Consistent)
     (hdec : IsPPTOn encShareDecryptInput encBits

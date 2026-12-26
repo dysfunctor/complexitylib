@@ -7,7 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.AddressSpace.Concat
+public import CslibFrontier.Computability.WordRAM.AddressSpace.Pack
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Sim
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.AddressSpace.TableBank
 import CslibFrontier.Computability.WordRAM.AddressSpace.Rename
@@ -29,7 +29,7 @@ The compilation composes three existing layers:
    operations to `Basis.standard` with a separate read-only, word-aligned table bank at port `none`
    of length `L = tableLen rm B Lc Lf` (holding the `hdrW qTab = 4 * qTab + 1` environment words and
    the lookup tables).
-2. `concatInitPrefix`, `concatCallCode`, and `concatAdapters` (`AddressSpace.Concat`) pack the
+2. `packInitPrefix`, `packWithHeader`, `packBody`, and `packAdapters` (`AddressSpace.Pack`) pack the
    table bank and the source `.state` bank into the single backing `.state` port, storing `L` in
    cell `0`, the table bank in `[1, 1 + L)`, and the source `.state` in `[1 + L, frontier)`.
    During initialization, a nonempty trailing `.input` suffix is hidden via
@@ -42,7 +42,7 @@ In `.full` mode, initialization grows the table bank and its transient evaluatio
 shrinks the scratch away before running the source `initCode`, so `extra = 1 + (hdrW qTab +
 B.extraWords Lc Lf)` enters only `initPeak` while resting `spaceBound` and `peakSpaceBound` shift by
 `len = 1 + L`. In `.fixed` mode, `len = extra` and the table bank is built inside a pre-allocated
-zeroed prefix. Each operation begins with the 3-step `concatPrologue` loading `L` from `.state[0]`,
+zeroed prefix. Each operation begins with the 3-step `packPrologue` loading `L` from `.state[0]`,
 so `charge` becomes `K * C.charge + 3` while `initPotential` and `potential` scale by
 `K = 3 * tableStepFactor qTab nScr K₀`, and `outWidth`, `initOutLen`, `encodeOp`, `outLen`, and
 `decodeOp` stay unchanged.
@@ -86,7 +86,7 @@ original library infrastructure.
 
 ## Implementation notes
 
-`wrapDSCode` is kept non-exposed so the 6-register concatenation layout and initialization adapter
+`wrapDSCode` is kept non-exposed so the 6-register packing layout and initialization adapter
 family stay private. `wrapDSCode_init_not_readsWidth`, `wrapDSCode_op_not_readsWidth`, and the
 exposed `tableBankDSSim` provide its external interface for
 `FourRussians.AddressSpace.StateTransitionFriendly` and downstream `DSSim` lifters.
@@ -140,7 +140,7 @@ and `len + initPk` in `.fixed` mode (where scratch stays inside `len`). -/
   | .fixed => len + initPk
 
 /-- Upper bound on the deterministic initialization prologue steps of `wrapDSCode`, summing the
-`loadT`-step parameter loader, the 3-fold dilated `buildTableCode` run inside `concatInitPrefix`,
+`loadT`-step parameter loader, the 3-fold dilated `buildTableCode` run inside `packInitPrefix`,
 and the 3-step `.input` slice-length calculation when `inPadLen ≠ 0`. -/
 @[expose] def wrapInitTime (rm : ResizeMode) {qTab : ℕ} (B : BankSpec qTab)
     (mScr loadT inPadLen Lc Lf : ℕ) : ℕ :=
@@ -150,19 +150,9 @@ and the 3-step `.input` slice-length calculation when `inPadLen ≠ 0`. -/
 private theorem readOnly_le (m : AddressSpaceMode) : .readOnly ≤ m :=
   ⟨fun h => Bool.noConfusion h, fun h => Bool.noConfusion h, fun h => Bool.noConfusion h⟩
 
-private def wrapRegs (r_c : ℕ) : ConcatRegs r_c (r_c + 6) where
-  regMap := Fin.castAdd 6
-  rOne := Fin.natAdd r_c 0
-  rLen := Fin.natAdd r_c 1
-  rTail := Fin.natAdd r_c 2
-  rTmp := Fin.natAdd r_c 3
-  regMap_inj := Fin.castAdd_injective r_c 6
-  aux_nodup := by
-    simp [Fin.ext_iff]
-  disjoint_aux c := by
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or, Fin.ext_iff, Fin.val_castAdd,
-      Fin.val_natAdd]
-    omega
+private def wrapRegs (r_c : ℕ) : PackRegs 1 r_c (r_c + 6) where
+  slot := Fin.castAdd 2
+  slot_inj := Fin.castAdd_injective (r_c + 4) 2
 
 private abbrev rInBase (r_c : ℕ) : Fin (r_c + 6) := Fin.natAdd r_c 4
 private abbrev rInLen (r_c : ℕ) : Fin (r_c + 6) := Fin.natAdd r_c 5
@@ -189,17 +179,42 @@ private def initOther (rm : ResizeMode) (r_c inPadLen : ℕ) :
     else
       AddressSpaceAdapter.fixedSlice ThreeAddressSpacePort.input .readOnly (readOnly_le _) le_rfl
         exactAdditiveSimStandard (rInBase r_c) (rInLen r_c) (wrapRegs r_c).rTmp
-        (Fin.ne_of_val_ne (by simp [rInBase, wrapRegs]))
-        (Fin.ne_of_val_ne (by simp [rInLen, wrapRegs]))
+        (Fin.ne_of_val_ne (show r_c + 4 ≠ r_c + 3 by omega))
+        (Fin.ne_of_val_ne (show r_c + 5 ≠ r_c + 3 by omega))
   | .output, _ =>
     AddressSpaceAdapter.passthrough ThreeAddressSpacePort.output (Sig rm .output) le_rfl .standard
       (r_c + 6)
 
+private abbrev PackedSig (rm : ResizeMode) : AddressSpaceSig (Fin 1 ⊕ Port) :=
+  Sum.elim (fun _ => .readOnly) (Sig rm)
+
+private abbrev sumToOpt : Fin 1 ⊕ Port → Option Port := Sum.elim (fun _ => none) some
+
+private abbrev optReindexAd (rm : ResizeMode) (r_c : ℕ) :
+    ∀ p : Option Port, AddressSpaceAdapter (PackedSig rm) (tableBankSig (Sig rm) p) .standard r_c
+  | none => passthrough (.inl 0) .readOnly le_rfl .standard r_c
+  | some i => passthrough (.inr i) (Sig rm i) le_rfl .standard r_c
+
+private def compileMixedPacked {rm : ResizeMode} {F : MixedOpFamily}
+    {qTab nScr K₀ aMax w₀ r_ds mScr : ℕ}
+    (L : MixedSubLower F qTab nScr K₀ aMax w₀) (hmS : nScr ≤ mScr)
+    (c : Code (Sig rm) (F.toBasis .standard none none) r_ds) :
+    Code (PackedSig rm) .standard (r_ds + subAuxCount qTab mScr) :=
+  (adapterMacro (optReindexAd rm _) id).compileCode (compileMixedCode hmS L.emitOp c)
+
+private theorem compileMixedPacked_not_readsWidth {rm : ResizeMode} {F : MixedOpFamily}
+    {qTab nScr K₀ aMax w₀ r_ds mScr : ℕ}
+    (L : MixedSubLower F qTab nScr K₀ aMax w₀) (hmS : nScr ≤ mScr)
+    {c : Code (Sig rm) (F.toBasis .standard none none) r_ds} (h : ¬c.ReadsWidth) :
+    ¬(compileMixedPacked L hmS c).ReadsWidth :=
+  adapterMacro_compileCode_not_readsWidth (adapters := optReindexAd rm _) id
+    (fun | none | some _ => AddressSpaceAdapter.passthrough_notReadsWidth (hcompat := le_rfl) ..)
+    (compileMixedCode_not_readsWidth hmS L.hnw h)
+
 private abbrev initAdapters (rm : ResizeMode) (r_c inPadLen : ℕ) :
-    ∀ p : Option Port,
-      AddressSpaceAdapter (Sig rm) (concatSig (Sig rm) .readOnly p) .standard (r_c + 6) :=
-  concatAdapters .state .readOnly (readOnly_le _) (readOnly_le _) exactAdditiveSimStandard
-    (wrapRegs r_c) (initOther rm r_c inPadLen)
+    ∀ p : Fin 1 ⊕ Port, AddressSpaceAdapter (Sig rm) (PackedSig rm p) .standard (r_c + 6) :=
+  packAdapters .state (fun _ => .readOnly) (fun _ => readOnly_le _) (fun _ => readOnly_le _)
+    exactAdditiveSimStandard (wrapRegs r_c) (initOther rm r_c inPadLen)
 
 private theorem initOther_props {rm : ResizeMode} {r_c inPadLen : ℕ}
     (i : Port) (hi : i ≠ .state) :
@@ -218,8 +233,8 @@ private theorem initOther_props {rm : ResizeMode} {r_c inPadLen : ℕ}
     · simp only [initOther, h0, ↓reduceIte]
       refine ⟨rfl, fun _ h => h, ?_, le_rfl, AddressSpaceAdapter.fixedSlice_notReadsWidth ..⟩
       rintro r (rfl | rfl)
-      · exact ⟨natAdd_notMem_castAdd r_c 4, Fin.ne_of_val_ne (by simp [rInBase, wrapRegs])⟩
-      · exact ⟨natAdd_notMem_castAdd r_c 5, Fin.ne_of_val_ne (by simp [rInLen, wrapRegs])⟩
+      · exact ⟨natAdd_notMem_castAdd r_c 4, Fin.ne_of_val_ne (show r_c + 4 ≠ r_c + 3 by omega)⟩
+      · exact ⟨natAdd_notMem_castAdd r_c 5, Fin.ne_of_val_ne (show r_c + 5 ≠ r_c + 3 by omega)⟩
   · exact ⟨rfl, fun _ => False.elim, fun _ => False.elim, show 1 ≤ 3 by decide,
       AddressSpaceAdapter.passthrough_notReadsWidth (hcompat := le_rfl) ..⟩
 
@@ -229,14 +244,14 @@ private def wrapInitPrologue {rm : ResizeMode} {qTab r_ds mScr : ℕ}
     (inPadLen : ℕ) : Code (Sig rm) .standard (r_ds + subAuxCount qTab mScr + 6) :=
   let r_c := r_ds + subAuxCount qTab mScr
   .seq (loadParams.rename (wrapRegs r_c).regMap) <|
-  .seq (concatInitPrefix .state rm le_rfl exactAdditiveSimStandard (wrapRegs r_c)
+  .seq (packInitPrefix .state rm le_rfl exactAdditiveSimStandard (wrapRegs r_c)
     (buildTableCode rm () rfl r_ds B mScr hmB) (subLcReg r_ds qTab mScr)) <|
   setInLenCode rm r_c inPadLen
 
 /-- Wrap an uncapped `MixedOpFamily` `DSCode` into `Basis.standard` by running `loadParams`,
 building the lookup-table bank at `[1, 1 + L)` of `.state` with `L` stored in cell `0`, optionally
 slicing off `inPadLen` trailing `.input` words during `initCode`, and running `opCode` through
-`concatCallCode`. -/
+`packWithHeader`. -/
 def wrapDSCode {rm : ResizeMode} {F : MixedOpFamily}
     {qTab nScr K₀ aMax w₀ r_ds mScr : ℕ}
     (L : MixedSubLower F qTab nScr K₀ aMax w₀)
@@ -248,11 +263,13 @@ def wrapDSCode {rm : ResizeMode} {F : MixedOpFamily}
   initCode :=
     let r_c := r_ds + subAuxCount qTab mScr
     .seq (wrapInitPrologue L.B hmB loadParams inPadLen)
-      ((adapterMacro (initAdapters rm r_c inPadLen) (wrapRegs r_c).regMap).compileCode
-        (compileMixedCode hmS L.emitOp P.initCode))
+      (packBody .state (fun _ => .readOnly) (fun _ => readOnly_le _) (fun _ => readOnly_le _)
+        exactAdditiveSimStandard (wrapRegs r_c) (initOther rm r_c inPadLen)
+        (compileMixedPacked L hmS P.initCode))
   opCode :=
-    concatCallCode .state .readOnly (readOnly_le _) (readOnly_le _) exactAdditiveSimStandard
-      (wrapRegs (r_ds + subAuxCount qTab mScr)) (compileMixedCode hmS L.emitOp P.opCode)
+    packWithHeader .state (fun _ => .readOnly) (fun _ => readOnly_le _) (fun _ => readOnly_le _)
+      exactAdditiveSimStandard (wrapRegs (r_ds + subAuxCount qTab mScr))
+      (compileMixedPacked L hmS P.opCode)
 
 /-- `wrapDSCode` preserves `¬ReadsWidth` on `initCode` whenever `loadParams` does not read the CPU
 word width. -/
@@ -268,11 +285,11 @@ theorem wrapDSCode_init_not_readsWidth {rm : ResizeMode} {F : MixedOpFamily}
   have hset : ¬(setInLenCode rm (r_ds + subAuxCount qTab mScr) inPadLen).ReadsWidth := by
     by_cases h0 : inPadLen = 0 <;> simp [setInLenCode, h0, Op.ReadsWidth]
   simp only [wrapDSCode, wrapInitPrologue, Code.readsWidth_seq, Code.readsWidth_rename, not_or]
-  exact ⟨⟨hload, concatInitPrefix_not_readsWidth _ _ _ _ _ _
+  exact ⟨⟨hload, packInitPrefix_not_readsWidth _ _ _ _ _ _
       (buildTableCode_not_readsWidth _ _ _ _ _ _ _), hset⟩,
-    adapterMacro_compileCode_not_readsWidth _
-      (concatAdapters_notReadsWidth _ _ _ _ _ _ _ fun i hi => (initOther_props i hi).2.2.2.2)
-      (compileMixedCode_not_readsWidth hmS L.hnw h)⟩
+    packBody_not_readsWidth _ _ _ _ _ _ _
+      (fun i hi => match initOther_props i hi with | ⟨_, _, _, _, hnw⟩ => hnw)
+      (compileMixedPacked_not_readsWidth L hmS h)⟩
 
 /-- `wrapDSCode` preserves `¬ReadsWidth` on `opCode`. -/
 theorem wrapDSCode_op_not_readsWidth {rm : ResizeMode} {F : MixedOpFamily}
@@ -284,7 +301,7 @@ theorem wrapDSCode_op_not_readsWidth {rm : ResizeMode} {F : MixedOpFamily}
     (inPadLen : ℕ) {P : DSCode rm (F.toBasis .standard none none) r_ds}
     (h : ¬P.opCode.ReadsWidth) :
     ¬(wrapDSCode L hmB hmS loadParams inPadLen P).opCode.ReadsWidth :=
-  concatCallCode_not_readsWidth _ _ _ _ _ _ (compileMixedCode_not_readsWidth hmS L.hnw h)
+  packWithHeader_not_readsWidth _ _ _ _ _ _ (compileMixedPacked_not_readsWidth L hmS h)
 
 /-- Contract for a deterministic parameter-loading prefix `loadParams` run from `Data.init st`:
 within `loadT` steps and without changing any address space or exceeding entry frontiers, it leaves
@@ -348,16 +365,63 @@ private def subprogToStepSimHalt {ι₁ ι₂ : Type*} [DecidableEq ι₁] [Deci
   S.toStepSim 1 ExitRel fun {_ y₂} h _ hfr =>
     ⟨y₂.addressSpaces, .halt hhalt ⟨rfl, hfr⟩, hexit h⟩
 
-private theorem compileMixed_cap_contains_and_halt {rm : ResizeMode} {F : MixedOpFamily}
-    {qTab nScr K₀ aMax w₀ r_ds mScr Lc Lf : ℕ}
+private theorem compileMixedPacked_sim {rm : ResizeMode} {F : MixedOpFamily}
+    {qTab nScr K₀ aMax w₀ r_ds mScr w Lc Lf : ℕ}
     (L : MixedSubLower F qTab nScr K₀ aMax w₀) (hmS : nScr ≤ mScr)
-    (c : Code (Sig rm) (F.toBasis .standard none none) r_ds) :
-    Contains (compileMixedCode hmS L.emitOp c).program 0
-      ((compileMixedCode hmS L.emitOp (capMixedCode Lc Lf c)).assemble 0) ∧
-    (compileMixedCode hmS L.emitOp c).program[
-      0 + (compileMixedCode hmS L.emitOp (capMixedCode Lc Lf c)).size]? = some .halt := by
-  rw [compileMixedCode_cap_eq, Nat.zero_add]
-  exact ⟨⟨[], [.halt], rfl, rfl⟩, by simp [Code.program]⟩
+    (haw : max (aMax * Lf) w₀ ≤ w) {tab : WordRAM.AddressSpace}
+    (htab : TableBankRep w (L.B.bank (hdrW qTab) w Lc Lf) tab)
+    (c : Code (Sig rm) (F.toBasis .standard none none) r_ds) (st₁ : AddressSpaceStore Port) :
+    let cp := compileMixedPacked L hmS c
+    ∃ S : SubprogSim w w (capMixedCode Lc Lf c).program cp.program (0 + cp.size),
+      S.c = tableStepFactor qTab nScr K₀ ∧ S.q = 0 ∧ S.cExit = 0 ∧
+      (∀ pk, S.peakOk pk) ∧ S.peakMap = (fun pk => Sum.elim (fun _ => tab.frontier) pk) ∧
+      S.Rel (.init st₁) (.init (tableBankStore tab st₁ ∘ sumToOpt)) ∧
+      (∀ {y₁ y₂}, S.ExitRel y₁ y₂ →
+        y₂.addressSpaces = tableBankStore tab y₁.addressSpaces ∘ sumToOpt) ∧
+      cp.program[0 + cp.size]? = some .halt := by
+  intro cp
+  let cm := compileMixedCode hmS L.emitOp c
+  let rad := optReindexAd rm (r_ds + subAuxCount qTab mScr)
+  let x₂ := Data.init (r := r_ds + subAuxCount qTab mScr) (tableBankStore tab st₁ ∘ sumToOpt)
+  have hcap := compileMixedCode_cap_eq (Lc := Lc) (Lf := Lf) hmS L.emitOp c
+  have hp₂ : Contains cm.program 0
+      ((compileMixedCode hmS L.emitOp (capMixedCode Lc Lf c)).assemble 0) := by
+    rw [hcap]
+    exact ⟨[], [.halt], rfl, rfl⟩
+  have hh₂ : cm.program[0 + (compileMixedCode hmS L.emitOp (capMixedCode Lc Lf c)).size]? =
+      some .halt := by
+    rw [hcap, Nat.zero_add]
+    exact (cm.length_assemble 0 ▸ List.getElem?_concat_length :
+      (cm.assemble 0 ++ [.halt])[cm.size]? = _)
+  have hv : AdaptersValid rad id x₂.regs :=
+    ⟨Function.injective_id, fun | none, _ | some _, _ => False.elim,
+      fun | none, _ | some _, _ => False.elim,
+      fun p _ _ => match p with | none | some _ => False.elim,
+      fun | none, none, h, _, _, _, _ => h rfl
+          | none, some _, _, _, ht, _, _ | some _, none, _, _, ht, _, _ => nomatch ht
+          | some _, some _, h, _, ht, _, _ => h (congrArg some (Sum.inr.inj ht))⟩
+  let MR := adapterMacroSound rad id x₂ w 1 le_rfl (fun | none | some _ => le_rfl) hv
+    (fun pk => pk ∘ sumToOpt) (fun _ _ h q => h (sumToOpt q))
+    (fun hr => fun
+      | .inl ⟨0, _⟩ => (congrArg (·.frontier) (hr.views_eq none)).le
+      | .inr i => (congrArg (·.frontier) (hr.views_eq (some i))).le)
+  refine ⟨(compileMixedCodeSubprogSim L hmS rfl rfl haw htab hp₂).compStrictRight
+      (MR.toSubprogSim (code := cm) (p₂ := cp.program) (pc₂ := 0) ⟨[], [.halt], rfl, rfl⟩
+        (fun _ _ => trivial) (fun _ _ _ => trivial)) rfl hh₂,
+    Nat.mul_one _, rfl, rfl, fun _ => ⟨trivial, fun | none | some _ => trivial⟩,
+    funext fun _ => funext fun | .inl _ | .inr _ => rfl,
+    ⟨⟨0, Data.init (tableBankStore tab st₁)⟩,
+      compileMixedCodeSubprogSim_rel_entry (pc₂ := 0) L hmS rfl rfl haw htab
+        (TableBankRel.init w tab st₁),
+      MR.blockRel_entry (AdapterRel.entry (fun _ => rfl)
+        (fun | none | some _ => rfl) (fun | none | some _ => trivial))⟩,
+    fun ⟨_, h1, h2⟩ => funext fun
+      | .inl ⟨0, _⟩ => (h2.views_eq none).trans h1.tab_eq
+      | .inr i => (h2.views_eq (some i)).trans (h1.port_eq i),
+    by
+      rw [Nat.zero_add]
+      exact (cp.length_assemble 0 ▸ List.getElem?_concat_length :
+        (cp.assemble 0 ++ [.halt])[cp.size]? = _)⟩
 
 private theorem setInLenCode_execPeak {rm : ResizeMode} {r_c w inFr inPadLen : ℕ}
     {z : Data Port (r_c + 6)} (hin : (z.addressSpaces .input).frontier = inFr + inPadLen)
@@ -372,7 +436,7 @@ private theorem setInLenCode_execPeak {rm : ResizeMode} {r_c w inFr inPadLen : �
   split_ifs with h0
   · exact .skip ⟨rfl, fun h => (h h0).elim, fun _ _ _ => rfl, fun _ => rfl⟩
   · have hf := hfit (Nat.pos_of_ne_zero h0)
-    have hne : rInLen r_c ≠ (wrapRegs r_c).rTmp := Fin.ne_of_val_ne (by simp [rInLen, wrapRegs])
+    have hne : rInLen r_c ≠ (wrapRegs r_c).rTmp := Fin.ne_of_val_ne (by omega : r_c + 5 ≠ r_c + 3)
     let z₂ := (z.set (rInLen r_c) (inFr + inPadLen)).set (wrapRegs r_c).rTmp inPadLen
     have e₁ := CodeExecPeak.addressSpaceLen (σ := Sig rm) (B := .standard) (x := z)
       (d := rInLen r_c) (t := .input) (hin.symm ▸ hf)
@@ -415,10 +479,9 @@ private theorem wrapInitPrologue_detReach {rm : ResizeMode}
       DetReach w p (threeAddressSpacePeak (1 + (initFr + (hdrW qTab + B.extraWords Lc Lf)))
         (appendWords initIn inPad).frontier outL)
         (.init st₂) ⟨(wrapInitPrologue B hmB loadParams inPad.length).size, x₀⟩ k ∧
-      x₀.addressSpaces = callStore (concatBank tab (zeroAddressSpace stateWidth initFr))
-        (appendWords initIn inPad) outW outL ∧
-      x₀.regs (wrapRegs r_c).rOne = 1 ∧ x₀.regs (wrapRegs r_c).rLen = len ∧
-      x₀.regs (wrapRegs r_c).rTail = 1 + len ∧ x₀.regs (rInBase r_c) = 0 ∧
+      x₀.addressSpaces = callStore (packBank (fun _ : Fin 1 => tab)
+        (zeroAddressSpace stateWidth initFr)) (appendWords initIn inPad) outW outL ∧
+      (wrapRegs r_c).Loaded (fun _ => len) x₀.regs ∧ x₀.regs (rInBase r_c) = 0 ∧
       (inPad.length ≠ 0 → x₀.regs (rInLen r_c) = initIn.frontier) ∧
       ∀ c, x₀.regs ((wrapRegs r_c).regMap c) = 0 := by
   intro r_c len st₂
@@ -444,8 +507,8 @@ private theorem wrapInitPrologue_detReach {rm : ResizeMode}
       if rm = .full then initFr else tableLen rm B Lc' Lf + initFr, fun _ => 0⟩⟩)
     hw0 hsw hprog (by cases rm <;> dsimp only <;> rw [hexE] <;> fits)
     hregs (by cases rm <;> rfl) hleft hLc hLf hW
-  obtain ⟨z, k₂, hk₂, hdr₂, hz_st, hz_oth, hz1, hzL, hzT, hz_c, hz_keep⟩ :=
-    concatInitPrefix_detReach (σ := Sig rm) (sw := stateWidth) (initFr := initFr) (pkPre := pkB)
+  obtain ⟨z, k₂, hk₂, hdr₂, hz_st, hz_oth, hzld, hz_c, hz_keep⟩ :=
+    packInitPrefix_detReach (σ := Sig rm) (sw := stateWidth) (initFr := initFr) (pkPre := pkB)
       (pre := tab) ThreeAddressSpacePort.state rm le_rfl exactAdditiveSimStandard regs
       (subLcReg r_ds qTab mScr) hp23.append_left
       (Data.extend_regs_of_notMem y (Data.init st₂) (natAdd_notMem_castAdd r_c 2))
@@ -459,8 +522,8 @@ private theorem wrapInitPrologue_detReach {rm : ResizeMode}
         subst hu
         exact ⟨by simp [Data.init, Data.set], rfl, ((hpk ()).trans (by simp [pkB, hexE])).le⟩)
   simp only [hlenE, hbankE, hbtE] at htfr htab hk₂
-  have hz_as : z.addressSpaces = callStore (concatBank tab (zeroAddressSpace stateWidth initFr))
-      (appendWords initIn inPad) outW outL := funext fun
+  have hz_as : z.addressSpaces = callStore (packBank (fun _ : Fin 1 => tab)
+      (zeroAddressSpace stateWidth initFr)) (appendWords initIn inPad) outW outL := funext fun
     | .state => hz_st
     | .input => (hz_oth .input fun h => nomatch h).trans (congrFun has .input)
     | .output => (hz_oth .output fun h => nomatch h).trans (congrFun has .output)
@@ -478,20 +541,20 @@ private theorem wrapInitPrologue_detReach {rm : ResizeMode}
         rcases q with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> simp [pkPre, callStore, threeAddressSpaceStore,
           packDSStore, zeroAddressSpace, threeAddressSpacePeak])).trans
     (hdr₃.mono_peak fun q => (hpk₃ q).le.trans <| hz_as ▸ hcs (by
-      simp only [concatBank_frontier, zeroAddressSpace, htfr, pkB]
-      omega) q)
+      rw [packBank_frontier, htfr]
+      exact show 1 + len + initFr ≤ 1 + (initFr + (hdrW qTab + B.extraWords Lc Lf)) by omega) q)
   have hne (i j : Fin 6) (h : i ≠ j) : Fin.natAdd r_c i ≠ Fin.natAdd r_c j :=
     fun he => h (Fin.natAdd_injective 6 r_c he)
   refine ⟨tab, x₀, k₁ + k₂ + k₃, Nat.add_le_add (Nat.add_le_add hk₁ hk₂) hk₃, htw, htfr, htab,
     by simpa only [wrapInitPrologue, r_c, pkPre, pkB, State.init, Cslib.Program.Code.size,
       Nat.zero_add, Nat.add_assoc] using hdr, hx_as.trans hz_as,
-    (hx_keep _ (hne 0 5 (by decide)) (hne 0 3 (by decide))).trans hz1,
-    (hx_keep _ (hne 1 5 (by decide)) (hne 1 3 (by decide))).trans (hzL.trans htfr),
-    (hx_keep _ (hne 2 5 (by decide)) (hne 2 3 (by decide))).trans
-      (hzT.trans (congrArg (1 + ·) htfr)),
+    ⟨fun ⟨0, _⟩ => (hx_keep _ (hne 0 5 (by decide)) (hne 0 3 (by decide))).trans (hzld.base 0),
+      fun ⟨0, _⟩ => (hx_keep _ (hne 1 5 (by decide)) (hne 1 3 (by decide))).trans
+        ((hzld.len 0).trans htfr),
+      (hx_keep _ (hne 2 5 (by decide)) (hne 2 3 (by decide))).trans
+        (hzld.tail.trans (congrArg (1 + ·) htfr))⟩,
     (hx_keep _ (hne 4 5 (by decide)) (hne 4 3 (by decide))).trans
-      ((hz_keep _ (natAdd_notMem_castAdd r_c 4) (hne 4 0 (by decide)) (hne 4 1 (by decide))
-        (hne 4 2 (by decide)) (hne 4 3 (by decide))).trans
+      ((hz_keep _ (fun ⟨s, hs⟩ => Nat.ne_of_lt s.isLt (congrArg Fin.val hs))).trans
         (Data.extend_regs_of_notMem y _ (natAdd_notMem_castAdd r_c 4))), hx_in,
     fun c => (hx_keep _ (fun h => natAdd_notMem_castAdd r_c 5 ⟨c, h⟩)
       (fun h => natAdd_notMem_castAdd r_c 3 ⟨c, h⟩)).trans (hz_c c)⟩
@@ -519,7 +582,7 @@ private theorem tableBank_init_sim {rm : ResizeMode} {F : MixedOpFamily}
     let len := tableLen rm L.B Lc Lf
     let pk₂ := wrapInitPeak rm (1 + len) (1 + (hdrW qTab + L.B.extraWords Lc Lf)) initFr initPk
     let stateInv (st : WordRAM.AddressSpace) : Prop :=
-      st.Bounded ∧ st.width = stateWidth ∧ HasConcatHeader len st ∧
+      st.Bounded ∧ st.width = stateWidth ∧ HasPackHeader (fun _ : Fin 1 => len) st ∧
         TableBankRep w (L.B.bank (hdrW qTab) w Lc Lf) (st.slice 1 len)
     ∃ W : WrappedSim w w (capDSCode Lc Lf P).initProg
         (wrapDSCode L hmB hmS loadParams inPad.length P).initProg
@@ -539,40 +602,41 @@ private theorem tableBank_init_sim {rm : ResizeMode} {F : MixedOpFamily}
   let r_c := r_ds + subAuxCount qTab mScr
   let ad := initAdapters rm r_c inPad.length
   let c := Code.seq (wrapInitPrologue L.B hmB loadParams inPad.length)
-    ((adapterMacro ad (wrapRegs r_c).regMap).compileCode (compileMixedCode hmS L.emitOp P.initCode))
+    ((adapterMacro ad (wrapRegs r_c).regMap).compileCode (compileMixedPacked L hmS P.initCode))
   let st₁ := callStore (zeroAddressSpace stateWidth initFr) initIn outW initOutLen
   have hp : 1 + (initFr + (hdrW qTab + L.B.extraWords Lc Lf)) ≤ pk₂ ∧ 1 + len + initPk ≤ pk₂ := by
     cases rm <;> dsimp only [pk₂, len, wrapInitPeak, tableLen] <;> omega
   have hp0 : Contains c.program 0 (c.assemble 0) := ⟨[], [.halt], rfl, rfl⟩
-  obtain ⟨tab, x₀, k, hk, htw, htfr, htab, hdr, hx_as, h1, hL, hT, hB, hI, hc⟩ :=
-    wrapInitPrologue_detReach L.B hmB hp0.append_left hsw hw0 hprog (hfit₂.of_le hp.1) hfit_in hload
-  have hP := @initOther_props rm r_c inPad.length
-  have hv : AdaptersValid ad (wrapRegs r_c).regMap x₀.regs := concatAdapters_valid _ _ _ _ _ _ _
-    ((congrArg₂ (· + ·) h1 hL).trans hT.symm).le (fun i hi => (hP i hi).1)
-    (fun i hi _ => (hP i hi).2.1 _) (fun i hi _ => (hP i hi).2.2.1 _)
-  have ho {u} : (ad (some .output)).view u = u.addressSpaces .output := by
-    simp [ad, concatAdapters, initOther, passthrough]
+  obtain ⟨tab, x₀, k, hk, htw, htfr, htab, hdr, hx_as, hld, hB, hI, hc⟩ := wrapInitPrologue_detReach
+    L.B hmB hp0.append_left hsw hw0 hprog (Nat.lt_of_le_of_lt hp.1 hfit₂) hfit_in hload
+  have hP := fun i hi => initOther_props (rm := rm) (r_c := r_c) (inPadLen := inPad.length) i hi
+  have hv : AdaptersValid ad (wrapRegs r_c).regMap x₀.regs := packAdapters_valid _ _ _ _ _ _ _ hld
+    (fun i hi => (hP i hi).1) (fun i hi _ => match hP i hi with | ⟨_, hs, _⟩ => hs _)
+    (fun i hi _ => match hP i hi with | ⟨_, _, hp', _⟩ => hp' _)
+  have ho : ad (.inr .output) = passthrough (.output : Port) _ le_rfl _ _ := dite_eq_right nofun
   let MS := adapterMacroSound ad (wrapRegs r_c).regMap x₀ w 3 (by decide)
-    (concatAdapters_maxSteps _ _ _ _ _ _ _ fun i hi => (hP i hi).2.2.2.1) hv
-    (fun pk => threeAddressSpacePeak (1 + len + pk (some .state))
-      (x₀.addressSpaces .input).frontier (pk (some .output)))
+    (packAdapters_maxSteps _ _ _ _ _ _ _ fun i hi => match hP i hi with | ⟨_, _, _, hm, _⟩ => hm) hv
+    (fun pk => threeAddressSpacePeak (1 + len + pk (.inr .state))
+      (x₀.addressSpaces .input).frontier (pk (.inr .output)))
     (fun _ _ h => fun | .state => Nat.add_le_add_left (h _) _ | .input => le_rfl | .output => h _)
     (fun hr => fun
-      | .state => concatAdapters_host_frontier_le _ _ _ _ _ _ _ hT hv hr
+      | .state => packAdapters_host_frontier_le _ _ _ _ _ _ _ hld.tail hv hr
       | .input => (congrArg (·.frontier) (hr.frame.untouched_addressSpaces .input fun
-          | none, hw | some .input, hw => nomatch hw
-          | some .state, _ => by simp [ad, concatAdapters, tailSlice]
-          | some .output, _ => by simp [ad, concatAdapters, initOther, passthrough])).le
-      | .output => (congrArg (·.frontier) (ho ▸ hr.views_eq (some .output))).le)
-  obtain ⟨hp₂, hhalt₂⟩ := compileMixed_cap_contains_and_halt (Lc := Lc) (Lf := Lf) L hmS P.initCode
-  let S₁₂ := (compileMixedCodeSubprogSim L hmS rfl rfl haw htab hp₂).compStrictRight
-    (MS.toSubprogSim (Nat.zero_add _ ▸ contains_seq_right hp0) (fun _ _ => trivial)
-      (fun _ _ _ => trivial)) rfl hhalt₂
-  have hx_st : x₀.addressSpaces .state = tab.concatBank _ := congrFun hx_as .state
+          | .inl _, hw | .inr .input, hw => nomatch hw
+          | .inr .state, _ => fun h => by
+              simp only [ad, packAdapters, tailSlice, ↓reduceDIte, reduceCtorEq] at h
+          | .inr .output, _ => fun h => nomatch (congrArg (·.target) ho).symm.trans h)).le
+      | .output => (congrArg (·.frontier) (ho ▸ hr.views_eq (.inr .output))).le)
+  obtain ⟨S₁, hSc, hSq, hSe, hSok, hSpm, hSrel, hSex, hhalt₂⟩ :=
+    compileMixedPacked_sim L hmS haw htab P.initCode st₁
+  let S₁₂ := S₁.compStrictRight (MS.toSubprogSim (Nat.zero_add _ ▸ contains_seq_right hp0)
+    (fun _ _ => trivial) (fun _ _ _ => trivial)) rfl hhalt₂
+  have hx_st : x₀.addressSpaces .state = packBank (fun _ : Fin 1 => tab) _ := congrFun hx_as .state
   have hx_in : x₀.addressSpaces .input = appendWords initIn inPad := congrFun hx_as .input
-  have hx_bd := hx_st ▸ (bounded_zeroAddressSpace stateWidth initFr).concatBank
-    (fun a ha => (htab.mem_fits a ha).mono hsw) ((show Fits w tab.frontier by fits).mono hsw)
-  have hx_hdr := hx_st ▸ hasConcatHeader_concatBank tab (zeroAddressSpace stateWidth initFr)
+  have hx_bd := hx_st ▸ (bounded_zeroAddressSpace stateWidth initFr).packBank
+    (fun _ a h => (htab.mem_fits a h).mono hsw) fun _ => (show Fits w tab.frontier by fits).mono hsw
+  have hx_hdr : HasPackHeader (fun _ : Fin 1 => tableLen rm L.B Lc Lf) (x₀.addressSpaces .state) :=
+    hx_st ▸ htfr ▸ hasPackHeader_packBank (fun _ => tab) (zeroAddressSpace stateWidth initFr)
   have hoth : ∀ i (hi : i ≠ .state), let a := initOther rm r_c inPad.length i hi
       a.view x₀ = st₁ i ∧ a.inv x₀ ∧ ∀ pk, a.headroom w x₀.regs pk
     | .state, h => (h rfl).elim | .output, _ => ⟨congrFun hx_as .output, trivial, fun _ => trivial⟩
@@ -590,28 +654,27 @@ private theorem tableBank_init_sim {rm : ResizeMode} {F : MixedOpFamily}
   refine ⟨⟨subprogToStepSimHalt S₁₂
     (c.length_assemble 0 ▸ List.getElem?_concat_length : (c.assemble 0 ++ [.halt])[c.size]? = _)
     (fun f₁ f₂ => stateInv (f₂ .state) ∧ dropBank (1 + len) (f₂ .state) = f₁ .state ∧
-      f₂ .output = f₁ .output) (by
-      rintro _ _ ⟨_, h12, h23⟩
-      obtain ⟨hh, hpre, _, htail⟩ := concatAdapters_host_exit _ _ _ _ _ _ _ h1 hL hT hv
-        (fun i hi => (hP i hi).1) (htfr ▸ hx_hdr) h23
-      let b := h23.frame.bounded .state hx_bd
-      exact ⟨⟨b, (h23.frame.width_eq .state).trans (congrArg (·.width) hx_st), hh,
-          (hpre.trans h12.tab_eq).symm ▸ htab⟩,
-        (slice_eq_dropBank (1 + len) b.2).symm.trans (htail.trans (h12.port_eq .state)),
-        (ho ▸ h23.views_eq (some .output)).trans (h12.port_eq .output)⟩),
-      wrapInitTime rm L.B mScr loadT inPad.length Lc Lf, _,
-      ⟨_, k, hk, hdr, ⟨0, Data.init (tableBankStore tab st₁)⟩,
-        compileMixedCodeSubprogSim_rel_entry L hmS rfl rfl haw htab (TableBankRel.init w tab st₁),
-        MS.blockRel_entry (concatAdapters_entry _ _ _ _ _ _ _ h1 hL hT (htfr ▸ hx_hdr).1 hc
-          (hx_st ▸ htfr ▸ slice_concatBank_left htw htab.bounded.2)
-          (by simpa [hx_st, htfr, tableBankStore, Data.init, concatBank_frontier, st₁, callStore,
-            threeAddressSpaceStore, packDSStore] using slice_concatBank_right tab fun _ _ => rfl)
-          (fun i hi => (hoth i hi).1) (fun i hi => (hoth i hi).2.1))⟩⟩,
-    (Nat.mul_comm _ _).le, le_rfl, le_rfl,
-    ⟨trivial, concatAdapters_headroom _ _ _ _ _ _ _ h1 hL hT (hfit₂.of_le hp.2)
-      fun i hi => (hoth i hi).2.2 _⟩, sup_le (threeAddressSpacePeak_mono hp.1) (fun
+      f₂ .output = f₁ .output) ?_, _, _, ⟨_, k, hk, hdr, .init (tableBankStore tab st₁ ∘ sumToOpt),
+        hSrel, MS.blockRel_entry (packAdapters_entry _ _ _ _ _ _ _ hld hx_hdr.1 hc
+          (fun ⟨0, _⟩ => hx_st ▸ htfr ▸ slice_packBank_prefix (fun _ => tab) 0 htw htab.bounded.2)
+          (hx_st ▸ htfr ▸ (congrArg ((packBank (fun _ : Fin 1 => tab) _).slice _)
+            (Nat.add_sub_cancel _ _)).trans (slice_packBank_tail _ fun _ _ => rfl))
+          (fun i hi => (hoth i hi).1) (fun i hi => match hoth i hi with | ⟨_, h, _⟩ => h))⟩⟩,
+    (congrArg (· * 3) hSc).trans_le (Nat.mul_comm _ _).le,
+    Nat.add_le_add_left (show 3 * S₁.cExit + 0 + 1 ≤ 1 by omega) _, hSq.le,
+    ⟨hSok _, Eq.mpr (congrArg MS.peakOk (congrFun hSpm _)) (packAdapters_headroom _ _ _ _ _ _ _ hld
+      (Nat.lt_of_le_of_lt hp.2 hfit₂) fun i hi => match hoth i hi with | ⟨_, _, h⟩ => h _)⟩,
+    sup_le (threeAddressSpacePeak_mono hp.1) ((congrArg MS.peakMap (congrFun hSpm _)).trans_le fun
       | .state => hp.2 | .input => (congrArg (·.frontier) hx_in).le | .output => le_rfl),
     fun _ _ h => h⟩
+  rintro _ _ ⟨_, h12, h23⟩
+  obtain ⟨hh, hpre, _, htail⟩ := packAdapters_host_exit _ _ _ _ _ _ _ hld hv
+    (fun i hi => (hP i hi).1) hx_hdr h23
+  let b := h23.frame.bounded .state hx_bd
+  exact ⟨⟨b, (h23.frame.width_eq .state).trans (congrArg (·.width) hx_st), hh,
+      Eq.mpr (congrArg (TableBankRep w _) ((hpre 0).trans (congrFun (hSex h12) (.inl 0)))) htab⟩,
+    (slice_eq_dropBank (1 + len) b.2).symm.trans (htail.trans (congrFun (hSex h12) (.inr .state))),
+    (ho ▸ h23.views_eq (.inr .output)).trans (congrFun (hSex h12) (.inr .output))⟩
 
 private theorem tableBank_op_sim {rm : ResizeMode} {F : MixedOpFamily}
     {qTab nScr K₀ aMax w₀ r_ds mScr w stateWidth outW Lc Lf : ℕ}
@@ -622,7 +685,7 @@ private theorem tableBank_op_sim {rm : ResizeMode} {F : MixedOpFamily}
     (haw : max (aMax * Lf) w₀ ≤ w)
     {st₂ inp₁ : WordRAM.AddressSpace} {outL₁ pk₁ : ℕ}
     (hinv : st₂.Bounded ∧ st₂.width = stateWidth ∧
-      HasConcatHeader (tableLen rm L.B Lc Lf) st₂ ∧
+      HasPackHeader (fun _ : Fin 1 => tableLen rm L.B Lc Lf) st₂ ∧
       TableBankRep w (L.B.bank (hdrW qTab) w Lc Lf) (st₂.slice 1 (tableLen rm L.B Lc Lf)))
     (hfr_le : (dropBank (1 + tableLen rm L.B Lc Lf) st₂).frontier ≤ pk₁)
     (hfit₂ : Fits w (1 + tableLen rm L.B Lc Lf + pk₁)) :
@@ -639,7 +702,7 @@ private theorem tableBank_op_sim {rm : ResizeMode} {F : MixedOpFamily}
         threeAddressSpacePeak (1 + len + pk₁) inp₁.frontier outL₁ ∧
       ∀ fin₁ fin₂, W.sim.ExitRel fin₁ fin₂ →
         ((fin₂ .state).Bounded ∧ (fin₂ .state).width = stateWidth ∧
-          HasConcatHeader len (fin₂ .state) ∧
+          HasPackHeader (fun _ : Fin 1 => len) (fin₂ .state) ∧
           TableBankRep w (L.B.bank (hdrW qTab) w Lc Lf) ((fin₂ .state).slice 1 len)) ∧
         dropBank (1 + len) (fin₂ .state) = fin₁ .state ∧
         fin₂ .output = fin₁ .output := by
@@ -648,23 +711,24 @@ private theorem tableBank_op_sim {rm : ResizeMode} {F : MixedOpFamily}
   let tab := st₂.slice 1 len
   let st₁ := callStore (dropBank (1 + len) st₂) inp₁ outW outL₁
   let st₂S := callStore st₂ inp₁ outW outL₁
-  obtain ⟨hp₂, hhalt₂⟩ := compileMixed_cap_contains_and_halt (Lc := Lc) (Lf := Lf) L hmS P.opCode
-  let S₁ := compileMixedCodeSubprogSim L hmS rfl rfl haw htab hp₂
-  let W₁ := (subprogToStepSimHalt S₁ hhalt₂ (fun f₁ f₂ => f₂ = tableBankStore tab f₁)
-    fun h => h.addressSpaces_eq).toWrappedSim
-      (compileMixedCodeSubprogSim_rel_entry (pc₂ := 0) L hmS rfl rfl haw htab
-        (TableBankRel.init w tab st₁))
-  let W₂ := concatCallCodeWrappedSim w len ThreeAddressSpacePort.state .readOnly (readOnly_le _)
-    (readOnly_le _) exactAdditiveSimStandard (wrapRegs (r_ds + subAuxCount qTab mScr))
-    (compileMixedCode hmS L.emitOp P.opCode) (st₁ := tableBankStore tab st₁) (st₂ := st₂S)
-    hhdr (by fits) rfl (slice_eq_dropBank (1 + len) hbd.2)
+  obtain ⟨S₁, hSc, hSq, hSe, hSok, hSpm, hSrel, hSex, hhalt₂⟩ :=
+    compileMixedPacked_sim L hmS haw htab P.opCode st₁
+  let W₁ := (subprogToStepSimHalt S₁ hhalt₂
+    (fun f₁ f₂ => f₂ = tableBankStore tab f₁ ∘ sumToOpt) hSex).toWrappedSim hSrel
+  let W₂ := packWithHeaderWrappedSim w (fun _ : Fin 1 => len) ThreeAddressSpacePort.state
+    (fun _ => .readOnly) (fun _ => readOnly_le _) (fun _ => readOnly_le _)
+    exactAdditiveSimStandard (wrapRegs (r_ds + subAuxCount qTab mScr))
+    (compileMixedPacked L hmS P.opCode) (st₁ := tableBankStore tab st₁ ∘ sumToOpt) (st₂ := st₂S)
+    hhdr (show Fits w (1 + len) by fits) (fun | ⟨0, _⟩ => rfl) (slice_eq_dropBank (1 + len) hbd.2)
     (fun i hi => by rcases i with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> first | exact (hi rfl).elim | rfl)
   have hok : W₂.sim.peakOk W₁.pkPre :=
     show Fits w (1 + len + (dropBank (1 + len) st₂).frontier) by fits
-  refine ⟨W₁.compStrictRight W₂ rfl hok, (Nat.mul_comm _ _).le, le_rfl, le_rfl,
-    ⟨trivial, hfit₂⟩, sup_le (sup_le ?_ ?_) ?_, ?_⟩
+  refine ⟨W₁.compStrictRight W₂ rfl hok, (congrArg (· * 3) hSc).trans_le (Nat.mul_comm _ _).le,
+    show (3 + 3 * 0) + (3 * (S₁.cExit + 1 - 1) + 1) ≤ 3 + 1 by omega, hSq.le,
+    ⟨hSok _, Eq.mpr (congrArg W₂.sim.peakOk (congrFun hSpm _)) hfit₂⟩,
+    sup_le (sup_le ?_ ?_) ?_, ?_⟩
   · rintro (⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩)
-    · have := hhdr.1
+    · have : 1 + len ≤ st₂.frontier := hhdr.1
       change st₂.frontier ≤ 1 + len + pk₁
       dsimp only [dropBank] at hfr_le
       omega
@@ -674,13 +738,15 @@ private theorem tableBank_op_sim {rm : ResizeMode} {F : MixedOpFamily}
     · exact (ite_eq_left rfl).trans_le (Nat.add_le_add_left hfr_le (1 + len))
     · exact (ite_eq_right (fun h : ThreeAddressSpacePort.input = .state => nomatch h)).le
     · exact (ite_eq_right (fun h : ThreeAddressSpacePort.output = .state => nomatch h)).le
-  · rintro (⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩)
+  · change W₂.sim.peakMap (S₁.peakMap _) ≤ _
+    rw [hSpm]
+    rintro (⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩)
     · exact (ite_eq_left rfl).le
     · exact (ite_eq_right (fun h : ThreeAddressSpacePort.input = .state => nomatch h)).le
     · exact (ite_eq_right (fun h : ThreeAddressSpacePort.output = .state => nomatch h)).le
   · rintro _ _ ⟨_, rfl, hex⟩
     exact ⟨⟨hex.bounded .state hbd, (hex.width_eq .state).trans hwid, hex.header,
-        (hex.prefix_preserved rfl).symm ▸ htab⟩,
+        Eq.mpr (congrArg (TableBankRep w _) (hex.prefix_preserved 0 rfl)) htab⟩,
       hex.dropBank_eq hbd, hex.other_eq .output (fun h => nomatch h)⟩
 
 /-- Computable `DSSim` certificate simulating `capDSCode Lc Lf P` on
@@ -737,7 +803,7 @@ with `L.B.cap Lc' Lf = L.B.cap Lc Lf`. -/
   outLenMap := id
   decodeOut _ out := out
   stateInv st₂ := st₂.Bounded ∧ st₂.width = stateWidth ∧
-    HasConcatHeader (tableLen rm L.B Lc Lf) st₂ ∧
+    HasPackHeader (fun _ : Fin 1 => tableLen rm L.B Lc Lf) st₂ ∧
     TableBankRep w (L.B.bank (hdrW qTab) w Lc Lf) (st₂.slice 1 (tableLen rm L.B Lc Lf))
   decodeState := dropBank (1 + tableLen rm L.B Lc Lf)
   state_bounded := fun ⟨hb, hw, _⟩ _ _ => ⟨hb, hw⟩

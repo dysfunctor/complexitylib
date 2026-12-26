@@ -65,8 +65,9 @@ double-tabulation evaluator (`DoubleTabEvalProg`), and the trinomial polynomial 
 ## Main results
 
 * `extractRouterSeed_eq_equiv`, `extractIdSeed_eq_equiv`, `extractNodeSeed_eq_equiv`,
-  `extractRouterSeed_congr`, `extractIdSeed_congr`, `extractNodeSeed_congr`: exact equivalence
-  and word-range framing laws for bitstream seed extraction.
+  `extractIdSeed_congr_reads`, `extractNodeSeed_congr_reads`,
+  `extractRouterSeed_congr`, `extractIdSeed_congr`, `extractNodeSeed_congr`: exact equivalence,
+  bitstream-read congruence, and word-range framing laws for bitstream seed extraction.
 * `nodeHashSeedBits_succ_lt_eq`: non-leaf positive node-seed bit decomposition into
   ID-compressor and child-router seed bits.
 * `RouterRoundValid.w_pos`, `RouterRoundValid.deg_eq`, `RouterRoundValid.of_modifies`,
@@ -286,18 +287,69 @@ theorem extractNodeSeed_eq_equiv (P : TreeSchedule) {ℓ streamBase nodeBitOff n
     · simp only [Equiv.trans_apply, arrowCongr_finCongr_extractBits, P.nodeSeedLeafEquiv_apply,
         ← extractIdSeed_eq_equiv P (hcl_id (Nat.succ_ne_zero j))]
 
+private theorem extractRouterSeed_congr_reads (P : TreeSchedule)
+    {ℓ streamBase seedBitOff n_clmul w : ℕ} {mem mem' : ℕ → ℕ}
+    (heq : ∀ off width, seedBitOff ≤ off → off + width ≤ seedBitOff + P.routerSeedBits ℓ →
+      Bitstream.readBitsAt streamBase off width w mem' =
+        Bitstream.readBitsAt streamBase off width w mem) :
+    extractRouterSeed P ℓ streamBase seedBitOff n_clmul w mem' =
+      extractRouterSeed P ℓ streamBase seedBitOff n_clmul w mem := by
+  unfold extractRouterSeed
+  split_ifs with h
+  · exact congrArg _ (extractDoubleTabSeed_congr_reads fun off width hlo hhi =>
+      heq off width hlo (by
+        rw [routerSeedBitsEquiv_dt_eq P h, ← Nat.add_assoc]
+        exact hhi))
+  · exact congrArg _ (extractTrinomialSeed_congr_reads fun off hlo hhi =>
+      heq off _ hlo (by
+        rw [routerSeedBitsEquiv_tri_eq P h]
+        exact hhi))
+
+/-- Bitstream-read congruence for `extractIdSeed` at any word width. -/
+theorem extractIdSeed_congr_reads (P : TreeSchedule)
+    {ℓ streamBase seedBitOff n_clmul w : ℕ} {mem mem' : ℕ → ℕ}
+    (heq : ∀ off width, seedBitOff ≤ off →
+      off + width ≤
+        seedBitOff + FeistelPerm.idCompressorSeedBits (P.idBits ℓ) (P.idCompRightUniv ℓ) →
+      Bitstream.readBitsAt streamBase off width w mem' =
+        Bitstream.readBitsAt streamBase off width w mem) :
+    extractIdSeed P ℓ streamBase seedBitOff n_clmul w mem' =
+      extractIdSeed P ℓ streamBase seedBitOff n_clmul w mem :=
+  extractTrinomialSeed_congr_reads (hdeg := two_mul_effHalfLimbs_mul_effChunkBits _ _)
+    fun off hlo hhi => heq off _ hlo (by
+      rw [FeistelPerm.idCompressorSeedBits_eq]
+      exact hhi)
+
+/-- Bitstream-read congruence for `extractNodeSeed` at any word width. -/
+theorem extractNodeSeed_congr_reads (P : TreeSchedule)
+    {ℓ streamBase nodeBitOff n_clmul w : ℕ} {mem mem' : ℕ → ℕ}
+    (heq : ∀ off width, nodeBitOff ≤ off → off + width ≤ nodeBitOff + P.nodeHashSeedBits ℓ →
+      Bitstream.readBitsAt streamBase off width w mem' =
+        Bitstream.readBitsAt streamBase off width w mem) :
+    extractNodeSeed P ℓ streamBase nodeBitOff n_clmul w mem' =
+      extractNodeSeed P ℓ streamBase nodeBitOff n_clmul w mem := by
+  cases ℓ with
+  | zero => exact congrArg TreeSchedule.NodeSeed.top (extractRouterSeed_congr_reads P heq)
+  | succ j =>
+    dsimp only [extractNodeSeed]
+    split_ifs with hlt
+    · rw [nodeHashSeedBits_succ_lt_eq P hlt] at heq
+      exact congrArg₂ _
+        (extractIdSeed_congr_reads P fun off width hlo hhi => heq off width hlo (by omega))
+        (extractRouterSeed_congr_reads P fun off width hlo hhi =>
+          heq off width (by omega) (by omega))
+    · rw [nodeHashSeedBits_succ_ge_eq P hlt] at heq
+      exact congrArg _ (extractIdSeed_congr_reads P heq)
+
 /-- Word-range congruence for `extractRouterSeed`. -/
 theorem extractRouterSeed_congr (P : TreeSchedule) {ℓ streamBase seedBitOff n_clmul w totalBits : ℕ}
     {mem mem' : ℕ → ℕ} (hw : 0 < w)
     (hbd : seedBitOff + P.routerSeedBits ℓ ≤ totalBits)
     (heq : ∀ a, streamBase ≤ a → a < streamBase + packedWords totalBits 1 w → mem' a = mem a) :
     extractRouterSeed P ℓ streamBase seedBitOff n_clmul w mem' =
-      extractRouterSeed P ℓ streamBase seedBitOff n_clmul w mem := by
-  unfold extractRouterSeed
-  split_ifs with h
-  · exact congrArg _ (extractDoubleTabSeed_congr hw
-      (Nat.add_assoc .. ▸ routerSeedBitsEquiv_dt_eq P h ▸ hbd) heq)
-  · exact congrArg _ (extractTrinomialSeed_congr hw (routerSeedBitsEquiv_tri_eq P h ▸ hbd) heq)
+      extractRouterSeed P ℓ streamBase seedBitOff n_clmul w mem :=
+  extractRouterSeed_congr_reads P fun _ _ _ hhi =>
+    Bitstream.readBitsAt_congr_of_add_le hw (hhi.trans hbd) heq
 
 /-- Word-range congruence for `extractIdSeed`. -/
 theorem extractIdSeed_congr (P : TreeSchedule) {ℓ streamBase seedBitOff n_clmul w totalBits : ℕ}
@@ -307,8 +359,8 @@ theorem extractIdSeed_congr (P : TreeSchedule) {ℓ streamBase seedBitOff n_clmu
     (heq : ∀ a, streamBase ≤ a → a < streamBase + packedWords totalBits 1 w → mem' a = mem a) :
     extractIdSeed P ℓ streamBase seedBitOff n_clmul w mem' =
       extractIdSeed P ℓ streamBase seedBitOff n_clmul w mem :=
-  extractTrinomialSeed_congr (hdeg := two_mul_effHalfLimbs_mul_effChunkBits _ _) hw
-    (FeistelPerm.idCompressorSeedBits_eq .. ▸ hbd) heq
+  extractIdSeed_congr_reads P fun _ _ _ hhi =>
+    Bitstream.readBitsAt_congr_of_add_le hw (hhi.trans hbd) heq
 
 /-- Word-range congruence for `extractNodeSeed`. -/
 theorem extractNodeSeed_congr (P : TreeSchedule) {ℓ streamBase nodeBitOff n_clmul w totalBits : ℕ}
@@ -316,16 +368,9 @@ theorem extractNodeSeed_congr (P : TreeSchedule) {ℓ streamBase nodeBitOff n_cl
     (hbd : nodeBitOff + P.nodeHashSeedBits ℓ ≤ totalBits)
     (heq : ∀ a, streamBase ≤ a → a < streamBase + packedWords totalBits 1 w → mem' a = mem a) :
     extractNodeSeed P ℓ streamBase nodeBitOff n_clmul w mem' =
-      extractNodeSeed P ℓ streamBase nodeBitOff n_clmul w mem := by
-  cases ℓ with
-  | zero => exact congrArg TreeSchedule.NodeSeed.top (extractRouterSeed_congr P hw hbd heq)
-  | succ j =>
-    dsimp only [extractNodeSeed]
-    split_ifs with hlt
-    · rw [nodeHashSeedBits_succ_lt_eq P hlt] at hbd
-      exact congrArg₂ _ (extractIdSeed_congr P hw (by omega) heq)
-        (extractRouterSeed_congr P hw (by omega) heq)
-    · exact congrArg _ (extractIdSeed_congr P hw (nodeHashSeedBits_succ_ge_eq P hlt ▸ hbd) heq)
+      extractNodeSeed P ℓ streamBase nodeBitOff n_clmul w mem :=
+  extractNodeSeed_congr_reads P fun _ _ _ hhi =>
+    Bitstream.readBitsAt_congr_of_add_le hw (hhi.trans hbd) heq
 
 /-! ## Section 2: Regime-switched hash dispatch and XOR-hash step -/
 

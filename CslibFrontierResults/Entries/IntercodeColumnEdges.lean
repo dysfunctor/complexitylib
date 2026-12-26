@@ -30,7 +30,12 @@ register_result "intercode-hierarchy-column-edges" where
   corollaries := [
     Cslib.Language.not_isIntercode_columnIntercodeWitness
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-22619 at commit \
+    ddff5d796f against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; scan SHA-256 \
+    10c9ada5…a83bab), printed pp. 553–556, 558, 561, 566–567 from rendered page images: \
+    https://github.com/cslib-community/cslib-frontier/pull/22619#issuecomment-8078407603; agent \
+    review, not human review."
   scope := "Binary witnesses over any two distinct letters a, b; the witness family is original \
     to this formalization (the chapter credits Fig. 6.2 to [65] and gives no witnesses). \
     columnIntercodeWitness a b n is the two-word language {a b a, a b b a (a b a)ⁿ a b b b a}, \

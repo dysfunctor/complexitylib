@@ -71,10 +71,14 @@ end Instance
   | none => []
   | some σ => encodeAssignment σ
 
-/-- Decode a word list returned by `program` back to `Option (Fin G.n → Bool)`. -/
+/-- Decode a word list returned by `program` back to `Option (Fin G.n → Bool)`, accepting only
+`1 :: bits` with `bits.length == G.n` and Boolean entries in `{0, 1}`. -/
 @[expose] def decodeAnswer (G : Instance) : List ℕ → Option (Fin G.n → Bool)
-  | [] => none
-  | _ :: bits => some fun v => bits.getD v.val 0 != 0
+  | 1 :: bits =>
+    if bits.length == G.n && bits.all (fun b => b == 0 || b == 1) then
+      some fun v => bits.getD v.val 0 != 0
+    else none
+  | _ => none
 
 
 namespace Reg

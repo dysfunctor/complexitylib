@@ -8,37 +8,37 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Algebra.Polynomial.Krawtchouk
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductOrthogonal
 public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.RingTheory.AdjoinRoot
 
 /-!
 # All-Alphabet MacWilliams Duality and Krawtchouk Weight Transforms
 
-This module defines zero-`Real` Hamming weight and distance, dot-product orthogonal dual codes,
-weight counts, homogeneous bivariate weight enumerators in `ℤ[X, Y]`, and integer `q`-ary
-Krawtchouk polynomial values, and establishes MacWilliams duality over arbitrary finite fields
-`F` (prime or extension).
+This module uses dot-product orthogonal duality and defines zero-`Real` Hamming weight
+and distance, weight counts, homogeneous bivariate weight enumerators in `ℤ[X, Y]`,
+and integer `q`-ary Krawtchouk polynomial values. It establishes MacWilliams duality over arbitrary
+finite fields `F` (prime or extension).
 
 ## Main definitions
 
 * `Cslib.Code.MacWilliamsGleason.vecHammingWeight`: computable Hamming weight on `Fin n → α`.
 * `Cslib.Code.MacWilliamsGleason.vecHammingDist`: computable Hamming distance on `Fin n → α`.
-* `Cslib.Code.MacWilliamsGleason.orthoDualCode`: dot-product orthogonal dual `C^⊥` of a linear code.
 * `Cslib.Code.MacWilliamsGleason.weightCount`: number `A_w(C)` of codewords of weight `w`.
 * `Cslib.Code.MacWilliamsGleason.homWeightEnum`: homogeneous weight enumerator in `ℤ[X, Y]`.
-* `Cslib.Code.MacWilliamsGleason.krawtchoukInt`: integer `q`-ary Krawtchouk polynomial value.
+* `Cslib.Code.MacWilliamsGleason.krawtchoukInt`: integer `q`-ary Krawtchouk polynomial value,
+  valid for all `q n k w : ℕ` (including `w > n`).
 
 ## Main results
 
-* `Cslib.Code.MacWilliamsGleason.finrank_add_finrank_orthoDualCode_and_bidual`: dimension
-  complementarity `finrank F C + finrank F (orthoDualCode C) = n` and biduality
-  `orthoDualCode (orthoDualCode C) = C`.
+* `Cslib.Code.MacWilliamsGleason.intCast_krawtchoukInt`: agreement of `(krawtchoukInt q n k w : K)`
+  with `(Polynomial.krawtchoukPoly K (q : K) n k).eval (w : K)` over any characteristic-zero field.
 * `Cslib.Code.MacWilliamsGleason.macwilliams_homWeightEnum`: all-finite-field homogeneous
   MacWilliams identity `|C| · W_{C^⊥}(X, Y) = W_C(X + (q - 1)Y, X - Y)` in `ℤ[X, Y]`.
 * `Cslib.Code.MacWilliamsGleason.macwilliams_weightCount_krawtchouk`: coefficientwise Krawtchouk
@@ -66,6 +66,7 @@ public section
 namespace Cslib.Code.MacWilliamsGleason
 
 open Finset
+open Cslib.BitString (orthogonal mem_orthogonal)
 
 universe u
 
@@ -79,14 +80,6 @@ universe u
 /-- Computable Hamming distance between two words in `Fin n → α`. -/
 @[expose] def vecHammingDist {α : Type u} [DecidableEq α] {n : ℕ} (x y : Fin n → α) : ℕ :=
   (univ.filter fun i : Fin n => x i ≠ y i).card
-
-/-- Dot-product orthogonal dual `C^⊥ = {y | ∀ c ∈ C, c ⬝ᵥ y = 0}` of a linear code `C`. -/
-@[expose] def orthoDualCode {F : Type u} [CommRing F] {n : ℕ}
-    (C : Submodule F (Fin n → F)) : Submodule F (Fin n → F) where
-  carrier := {y | ∀ c ∈ C, dotProduct c y = 0}
-  zero_mem' c _ := dotProduct_zero c
-  add_mem' ha hb c hc := by rw [dotProduct_add, ha c hc, hb c hc, add_zero]
-  smul_mem' r _ ha c hc := by rw [dotProduct_smul, ha c hc, smul_zero]
 
 /-- Number `A_w(C)` of codewords of Hamming weight `w` in a finite linear code `C`. -/
 @[expose] def weightCount {F : Type u} [CommRing F] [Fintype F] [DecidableEq F] {n : ℕ}
@@ -102,11 +95,46 @@ universe u
       MvPolynomial.X 0 ^ (n - w) * MvPolynomial.X 1 ^ w
 
 /-- Integer `q`-ary Krawtchouk value
-`K_k(w; n, q) = ∑_{j=0}^k (-1)^j (q - 1)^{k - j} C(w, j) C(n - w, k - j)`. -/
+`K_k(w; n, q) = ∑_{j=0}^k (-1)^j (q - 1)^{k - j} C(w, j) C(n - w, k - j)`, valid for all
+`q n k w : ℕ` (including `w > n`, using `Ring.choose` on `(n : ℤ) - (w : ℤ)`). -/
 @[expose] def krawtchoukInt (q n k w : ℕ) : ℤ :=
   ∑ j ∈ range (k + 1),
     (-1 : ℤ) ^ j * ((q : ℤ) - 1) ^ (k - j) *
-      (w.choose j : ℤ) * ((n - w).choose (k - j) : ℤ)
+      (w.choose j : ℤ) * Ring.choose ((n : ℤ) - (w : ℤ)) (k - j)
+
+/-- Casting `krawtchoukInt q n k w` to any characteristic-zero field `K` equals evaluating
+`Polynomial.krawtchoukPoly K (q : K) n k` at `(w : K)`, for all `q n k w : ℕ`. -/
+@[simp] theorem intCast_krawtchoukInt {K : Type*} [Field K] [CharZero K] (q n k w : ℕ) :
+    (krawtchoukInt q n k w : K) = (Polynomial.krawtchoukPoly K (q : K) n k).eval (w : K) := by
+  have hchoose (m : ℤ) (r : ℕ) :
+      ((Ring.choose m r : ℤ) : K) = (Polynomial.binomPoly K r).eval (m : K) := by
+    rw [Cslib.ForMathlib.Polynomial.eval_binomPoly_eq_ringChoose]
+    exact Ring.map_choose (Int.castRingHom K) m r
+  simp only [krawtchoukInt, Polynomial.krawtchoukPoly, Int.cast_sum, Int.cast_mul, Int.cast_pow,
+    Int.cast_neg, Int.cast_one, Int.cast_sub, Int.cast_natCast, Polynomial.eval_finsetSum,
+    Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_comp, Polynomial.eval_sub,
+    Polynomial.eval_X, Polynomial.eval_binomPoly_natCast_of_charZero, hchoose]
+
+/-- When `w ≤ n`, `krawtchoukInt q n k w` reduces to the natural-number binomial formula,
+agreeing with `Polynomial.eval_krawtchoukPoly_natCast`. -/
+theorem krawtchoukInt_eq_sum_of_le (q : ℕ) {n w : ℕ} (hw : w ≤ n) (k : ℕ) :
+    krawtchoukInt q n k w =
+      ∑ j ∈ range (k + 1),
+        (-1 : ℤ) ^ j * ((q : ℤ) - 1) ^ (k - j) *
+          (w.choose j : ℤ) * ((n - w).choose (k - j) : ℤ) := by
+  simp only [krawtchoukInt, ← Nat.cast_sub hw, Ring.choose_natCast]
+
+private example :
+    krawtchoukInt 2 2 1 3 = -4 ∧
+    krawtchoukInt 3 2 2 4 = 34 ∧
+    (krawtchoukInt 2 2 1 3 : ℚ) = (Polynomial.krawtchoukPoly ℚ (2 : ℚ) 2 1).eval (3 : ℚ) ∧
+    (krawtchoukInt 2 5 2 3 : ℚ) =
+      ∑ j ∈ range 3,
+        (-1 : ℚ) ^ j * ((2 : ℚ) - 1) ^ (2 - j) * ((3 : ℕ).choose j : ℚ) *
+          (((5 - 3 : ℕ).choose (2 - j) : ℕ) : ℚ) := by
+  refine ⟨by decide, by decide, by simp, ?_⟩
+  rw [intCast_krawtchoukInt, Polynomial.eval_krawtchoukPoly_natCast ((2 : ℕ) : ℚ) (by decide) 2]
+  simp only [Nat.cast_ofNat]
 
 /-- A word has Hamming weight `0` if and only if it is the zero word. -/
 theorem vecHammingWeight_eq_zero_iff {α : Type*} [Zero α] [DecidableEq α] {n : ℕ}
@@ -143,56 +171,36 @@ theorem homWeightEnum_congr {C D : Submodule F (Fin n → F)}
   subst hCD
   congr!
 
+private theorem sum_code_monomials_eq_eval₂ (C : Submodule F (Fin n → F)) [DecidablePred (· ∈ C)]
+    {R : Type*} [CommRing R] [Algebra ℤ R] (a b : MvPolynomial (Fin 2) ℤ) :
+    (∑ c : C, MvPolynomial.map (algebraMap ℤ R) a ^ (n - vecHammingWeight c.val) *
+        MvPolynomial.map (algebraMap ℤ R) b ^ vecHammingWeight c.val) =
+      MvPolynomial.map (algebraMap ℤ R) (MvPolynomial.aeval ![a, b] (homWeightEnum C)) := by
+  rw [(Finset.sum_subtype (univ.filter (· ∈ C)) (by simp)
+      (fun c => MvPolynomial.map (algebraMap ℤ R) a ^ (n - vecHammingWeight c) *
+        MvPolynomial.map (algebraMap ℤ R) b ^ vecHammingWeight c)).symm,
+    ← Finset.sum_fiberwise_of_maps_to (g := vecHammingWeight) (t := range (n + 1))
+      (fun c _ => mem_range.mpr (Nat.lt_succ_of_le (vecHammingWeight_le c))),
+    homWeightEnum, map_sum, map_sum]
+  refine sum_congr rfl fun w _ => ?_
+  rw [Finset.filter_filter, sum_congr rfl fun c hc => by rw [(mem_filter.mp hc).2.2],
+    sum_const, nsmul_eq_mul]
+  simp [weightCount, mul_assoc]
+
+/-- The homogeneous weight enumerator is also a sum of one monomial per codeword. -/
+theorem homWeightEnum_eq_sum_monomials (C : Submodule F (Fin n → F))
+    [DecidablePred (· ∈ C)] :
+    homWeightEnum C = ∑ c : C,
+      MvPolynomial.X 0 ^ (n - vecHammingWeight c.val) *
+        MvPolynomial.X 1 ^ vecHammingWeight c.val := by
+  have hX : ![MvPolynomial.X 0, MvPolynomial.X 1] =
+      (MvPolynomial.X : Fin 2 → MvPolynomial (Fin 2) ℤ) := by
+    funext i
+    fin_cases i <;> rfl
+  simpa only [hX, MvPolynomial.aeval_X_left_apply, Algebra.algebraMap_self, MvPolynomial.map_id]
+    using (sum_code_monomials_eq_eval₂ (R := ℤ) C (MvPolynomial.X 0) (MvPolynomial.X 1)).symm
+
 end WeightCountLemmas
-
-/-! ### Biduality and dimension complementarity -/
-
-section DualPairing
-
-variable {F : Type u} [Field F] {n : ℕ}
-
-private def dotDual : (Fin n → F) →ₗ[F] Module.Dual F (Fin n → F) where
-  toFun y :=
-    { toFun := fun x => dotProduct x y
-      map_add' := fun a b => add_dotProduct a b y
-      map_smul' := fun r a => by simp [smul_dotProduct] }
-  map_add' y₁ y₂ := LinearMap.ext fun x => dotProduct_add x y₁ y₂
-  map_smul' r y := LinearMap.ext fun x => by simp [dotProduct_smul]
-
-private def dualPairing (C : Submodule F (Fin n → F)) : (Fin n → F) →ₗ[F] Module.Dual F C :=
-  (LinearMap.dualMap C.subtype).comp dotDual
-
-private theorem ker_dualPairing (C : Submodule F (Fin n → F)) :
-    LinearMap.ker (dualPairing C) = orthoDualCode C :=
-  Submodule.ext fun _ => ⟨fun hy c hc => LinearMap.congr_fun hy ⟨c, hc⟩,
-    fun hy => LinearMap.ext fun c => hy c.val c.property⟩
-
-private theorem surjective_dualPairing (C : Submodule F (Fin n → F)) :
-    Function.Surjective (dualPairing C) := fun f => by
-  classical
-  obtain ⟨g, hg⟩ := f.exists_extend
-  refine ⟨fun i => g (Pi.single i 1), hg ▸ congr_arg (LinearMap.dualMap C.subtype) ?_⟩
-  exact LinearMap.pi_ext fun i x => by
-    rw [← mul_one x, ← smul_eq_mul, Pi.single_smul, map_smul, smul_eq_mul]
-    simp [dotDual, single_dotProduct]
-
-private theorem finrank_add_orthoDualCode (C : Submodule F (Fin n → F)) :
-    Module.finrank F C + Module.finrank F (orthoDualCode C) = n := by
-  have hrn := LinearMap.finrank_range_add_finrank_ker (dualPairing C)
-  rw [LinearMap.range_eq_top.mpr (surjective_dualPairing C), ker_dualPairing, finrank_top,
-    Subspace.dual_finrank_eq, Module.finrank_fin_fun] at hrn
-  exact hrn
-
-/-- Dimension complementarity and biduality for orthogonal dual codes over every field `F`. -/
-theorem finrank_add_finrank_orthoDualCode_and_bidual (C : Submodule F (Fin n → F)) :
-    Module.finrank F C + Module.finrank F (orthoDualCode C) = n ∧
-    orthoDualCode (orthoDualCode C) = C := by
-  have h1 := finrank_add_orthoDualCode C
-  have h2 := finrank_add_orthoDualCode (orthoDualCode C)
-  exact ⟨h1, (Submodule.eq_of_le_of_finrank_eq
-    (fun c hc y hy => dotProduct_comm c y ▸ hy c hc) (by omega)).symm⟩
-
-end DualPairing
 
 /-! ### MacWilliams (1963) exact duality over every finite field `F` (`|F| = q = p^f`) -/
 
@@ -290,37 +298,22 @@ variable {F : Type u} [Field F] [Fintype F] {n : ℕ}
 /-- Character orthogonality for a linear code `C`: `∑ c ∈ C, ζ^{τ(c · y)} = |C|` if `y ∈ C^⊥`,
 else `0`. -/
 private theorem macwilliams_char_dual (C : Submodule F (Fin n → F))
-    [DecidablePred (· ∈ C)] [DecidablePred (· ∈ orthoDualCode C)] {p : ℕ} [Fact (Nat.Prime p)]
+    [DecidablePred (· ∈ C)] [DecidablePred (· ∈ orthogonal C)] {p : ℕ} [Fact (Nat.Prime p)]
     [NeZero p] (τ : F →+ ZMod p) (hτ1 : τ 1 ≠ 0) (y : Fin n → F) :
     (∑ c : C, (cycRoot p) ^ (τ (dotProduct c.val y)).val) =
-      if y ∈ orthoDualCode C then (Fintype.card C : cycRing p) else 0 := by
-  by_cases hy : y ∈ orthoDualCode C
-  · simp [hy, show ∀ c : C, dotProduct c.val y = 0 from fun c => hy c.val c.property]
+      if y ∈ orthogonal C then (Fintype.card C : cycRing p) else 0 := by
+  by_cases hy : y ∈ orthogonal C
+  · have hzero (c : C) : dotProduct c.val y = 0 := mem_orthogonal.mp hy c.val c.property
+    simp [hy, hzero]
   · rw [ite_eq_right hy]
     have ⟨c₀, hc₀⟩ : ∃ c₀ : C, dotProduct c₀.val y ≠ 0 := by
       by_contra! hall
-      exact hy fun c hc => hall ⟨c, hc⟩
+      exact hy (mem_orthogonal.mpr fun c hc => hall ⟨c, hc⟩)
     exact sum_cycRoot_addMonoidHom_eq_zero
       ⟨⟨fun c : C => τ (dotProduct c.val y), by simp⟩, fun a b => by simp [add_dotProduct]⟩
       ((dotProduct c₀.val y)⁻¹ • c₀) (by simpa [smul_dotProduct, inv_mul_cancel₀ hc₀] using hτ1)
 
 variable [DecidableEq F]
-
-private theorem sum_code_monomials_eq_eval₂ (C : Submodule F (Fin n → F)) [DecidablePred (· ∈ C)]
-    {R : Type*} [CommRing R] [Algebra ℤ R] (a b : MvPolynomial (Fin 2) ℤ) :
-    (∑ c : C, MvPolynomial.map (algebraMap ℤ R) a ^ (n - vecHammingWeight c.val) *
-        MvPolynomial.map (algebraMap ℤ R) b ^ vecHammingWeight c.val) =
-      MvPolynomial.map (algebraMap ℤ R) (MvPolynomial.aeval ![a, b] (homWeightEnum C)) := by
-  rw [(Finset.sum_subtype (univ.filter (· ∈ C)) (by simp)
-      (fun c => MvPolynomial.map (algebraMap ℤ R) a ^ (n - vecHammingWeight c) *
-        MvPolynomial.map (algebraMap ℤ R) b ^ vecHammingWeight c)).symm,
-    ← Finset.sum_fiberwise_of_maps_to (g := vecHammingWeight) (t := range (n + 1))
-      (fun c _ => mem_range.mpr (Nat.lt_succ_of_le (vecHammingWeight_le c))),
-    homWeightEnum, map_sum, map_sum]
-  refine sum_congr rfl fun w _ => ?_
-  rw [Finset.filter_filter, sum_congr rfl fun c hc => by rw [(mem_filter.mp hc).2.2],
-    sum_const, nsmul_eq_mul]
-  simp [weightCount, mul_assoc]
 
 /-- Single-coordinate character sum over a finite field `F` in the cyclotomic polynomial ring
 `(cycRing p)[X, Y]`. -/
@@ -380,9 +373,9 @@ private theorem macwilliams_char_transform {p : ℕ} [Fact (Nat.Prime p)] [NeZer
 `F` of cardinality `q = Fintype.card F` and every linear code `C : Submodule F (Fin n → F)`,
 `|C| · W_{C^⊥}(X, Y) = W_C(X + (q - 1) Y, X - Y)` in `ℤ[X, Y]`. -/
 theorem macwilliams_homWeightEnum (C : Submodule F (Fin n → F))
-    [DecidablePred (· ∈ C)] [DecidablePred (· ∈ orthoDualCode C)] :
+    [DecidablePred (· ∈ C)] [DecidablePred (· ∈ orthogonal C)] :
     MvPolynomial.C ((Fintype.card F ^ Module.finrank F C : ℕ) : ℤ) *
-        homWeightEnum (orthoDualCode C) =
+        homWeightEnum (orthogonal C) =
       MvPolynomial.aeval
         ![MvPolynomial.X 0 + MvPolynomial.C ((Fintype.card F : ℤ) - 1) * MvPolynomial.X 1,
           MvPolynomial.X 0 - MvPolynomial.X 1]
@@ -401,33 +394,33 @@ theorem macwilliams_homWeightEnum (C : Submodule F (Fin n → F))
           (X0 + MvPolynomial.C ((Fintype.card F : R) - 1) * X1) ^ (n - vecHammingWeight c.val) *
             (X0 - X1) ^ vecHammingWeight c.val) =
         MvPolynomial.C (Fintype.card C : R) *
-          (∑ d : orthoDualCode C,
+          (∑ d : orthogonal C,
             X0 ^ (n - vecHammingWeight d.val) * X1 ^ vecHammingWeight d.val) := by
     calc _ = ∑ y : Fin n → F, (∑ c : C, (cycRoot p) ^ (τ (dotProduct c.val y)).val) •
             (X0 ^ (n - vecHammingWeight y) * X1 ^ vecHammingWeight y) := by
           rw [sum_congr rfl fun c _ => (macwilliams_char_transform τ hτ1 c.val).symm, sum_comm]
           exact sum_congr rfl fun _ _ => sum_smul.symm
-      _ = ∑ y ∈ univ.filter (· ∈ orthoDualCode C), (Fintype.card C : R) •
+      _ = ∑ y ∈ univ.filter (· ∈ orthogonal C), (Fintype.card C : R) •
             (X0 ^ (n - vecHammingWeight y) * X1 ^ vecHammingWeight y) := by
           rw [sum_filter]
           refine sum_congr rfl fun y _ => ?_
           rw [macwilliams_char_dual C τ hτ1]
           split_ifs <;> simp
       _ = _ := by
-          rw [sum_subtype (p := (· ∈ orthoDualCode C)) (univ.filter (· ∈ orthoDualCode C)) (by simp)
+          rw [sum_subtype (p := (· ∈ orthogonal C)) (univ.filter (· ∈ orthogonal C)) (by simp)
               (fun y => (Fintype.card C : R) •
                 (X0 ^ (n - vecHammingWeight y) * X1 ^ vecHammingWeight y)),
             ← smul_sum, Algebra.smul_def, MvPolynomial.algebraMap_eq]
   refine MvPolynomial.map_injective (algebraMap ℤ R) (cycAdjoin_intCast_injective hp.two_le) ?_
   have hid : MvPolynomial.aeval ![MvPolynomial.X 0, MvPolynomial.X 1]
-      (homWeightEnum (orthoDualCode C)) = homWeightEnum (orthoDualCode C) := by
+      (homWeightEnum (orthogonal C)) = homWeightEnum (orthogonal C) := by
     rw [show ![MvPolynomial.X 0, MvPolynomial.X 1] =
         (MvPolynomial.X : Fin 2 → MvPolynomial (Fin 2) ℤ) from
       funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩), MvPolynomial.aeval_X_left_apply]
   simp only [map_mul]
   rw [MvPolynomial.map_C, eq_intCast, Int.cast_natCast,
     ← Module.card_eq_pow_finrank (K := F) (V := C), ← hid,
-    ← sum_code_monomials_eq_eval₂ (orthoDualCode C), ← sum_code_monomials_eq_eval₂ C]
+    ← sum_code_monomials_eq_eval₂ (orthogonal C), ← sum_code_monomials_eq_eval₂ C]
   simpa [X0, X1] using hswap.symm
 
 end MacWilliamsTransform
@@ -446,13 +439,14 @@ private theorem coeff_one_add_C_mul_X_pow (c : ℤ) (m i : ℕ) :
   · rfl
   · rw [Nat.choose_eq_zero_of_lt (by omega), Nat.cast_zero, mul_zero]
 
-private theorem coeff_pow_mul_pow_eq_krawtchoukInt (q n k w : ℕ) :
+private theorem coeff_pow_mul_pow_eq_krawtchoukInt (q : ℕ) {n w : ℕ} (hw : w ≤ n) (k : ℕ) :
     ((1 - Polynomial.X : Polynomial ℤ) ^ w *
       (1 + Polynomial.C ((q : ℤ) - 1) * Polynomial.X) ^ (n - w)).coeff k =
       krawtchoukInt q n k w := by
   rw [show (1 - Polynomial.X : Polynomial ℤ) = 1 + Polynomial.C (-1) * Polynomial.X by
       simp [sub_eq_add_neg],
-    Polynomial.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk, krawtchoukInt]
+    Polynomial.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk,
+    krawtchoukInt_eq_sum_of_le q hw k]
   refine sum_congr rfl fun j _ => ?_
   rw [coeff_one_add_C_mul_X_pow, coeff_one_add_C_mul_X_pow]
   ring
@@ -461,9 +455,9 @@ private theorem coeff_pow_mul_pow_eq_krawtchoukInt (q n k w : ℕ) :
 `|C| · A_k(C^⊥) = ∑_{w=0}^n A_w(C) · K_k(w; n, q)` in `ℤ`. -/
 theorem macwilliams_weightCount_krawtchouk {F : Type u} [Field F] [Fintype F] [DecidableEq F]
     {n : ℕ} (C : Submodule F (Fin n → F)) [DecidablePred (· ∈ C)]
-    [DecidablePred (· ∈ orthoDualCode C)] (k : ℕ) :
+    [DecidablePred (· ∈ orthogonal C)] (k : ℕ) :
     ((Fintype.card F ^ Module.finrank F C : ℕ) : ℤ) *
-        (weightCount (orthoDualCode C) k : ℤ) =
+        (weightCount (orthogonal C) k : ℤ) =
       ∑ w ∈ range (n + 1), (weightCount C w : ℤ) * krawtchoukInt (Fintype.card F) n k w := by
   have hm := congrArg (fun P =>
     (MvPolynomial.eval₂ (Int.castRingHom (Polynomial ℤ))
@@ -476,15 +470,15 @@ theorem macwilliams_weightCount_krawtchouk {F : Type u} [Field F] [Fintype F] [D
     Polynomial.finsetSum_coeff, Polynomial.coeff_X_pow, mul_ite, mul_zero,
     sum_ite_eq, mem_range, MvPolynomial.algebraMap_eq, Int.cast_id] at hm
   rw [show ((Fintype.card F ^ Module.finrank F C : ℕ) : ℤ) *
-        (weightCount (orthoDualCode C) k : ℤ) =
+        (weightCount (orthogonal C) k : ℤ) =
         if k < n + 1 then ((Fintype.card F ^ Module.finrank F C : ℕ) : ℤ) *
-          (weightCount (orthoDualCode C) k : ℤ) else 0 by
+          (weightCount (orthogonal C) k : ℤ) else 0 by
       split_ifs with hk
       · rfl
-      · rw [weightCount_eq_zero_of_gt (orthoDualCode C) (by omega), Nat.cast_zero, mul_zero],
+      · rw [weightCount_eq_zero_of_gt (orthogonal C) (by omega), Nat.cast_zero, mul_zero],
     hm]
-  refine sum_congr rfl fun w _ => ?_
+  refine sum_congr rfl fun w hw => ?_
   rw [mul_assoc, Polynomial.coeff_C_mul, ← map_sub, mul_comm ((1 + _) ^ _),
-    coeff_pow_mul_pow_eq_krawtchoukInt]
+    coeff_pow_mul_pow_eq_krawtchoukInt _ (Nat.lt_succ_iff.mp (mem_range.mp hw))]
 
 end Cslib.Code.MacWilliamsGleason

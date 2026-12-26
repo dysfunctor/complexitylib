@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Crypto.Computational.CompositeResiduosity.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Statistical
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.NormNum.Prime
@@ -24,13 +25,16 @@ Consolidates concrete witnesses for `Paillier`, `Paillier.Finite`, `Paillier.Mod
 `Paillier.Statistical`, and `Paillier.Concrete`:
 1. [KatzLindell2020] Example 15.12 (`N = 187`), homomorphic addition modulo `143`, and message
    range boundaries (`validMessages` at `142` vs `143`).
-2. Balanced-modulus predicate boundaries (`isBalancedModulusPair`) and small-`n` fallback.
+2. Balanced-modulus predicate boundaries (`isBalancedModulusPair`, including composite pseudoprime
+   rejection), `Option` failure for `n < 3` (`n = 0, 1, 2`), and exact decryption completeness on
+   every emitted `nativeKeyGen` key pair.
 3. Statistical homomorphism bound (`5 / 8` at `N = 143, n = 4`) and a concrete negative witness
    showing exact fixed-ciphertext rerandomization fails at `N = 35, n = 0` (`23 / 64` vs `1 / 32`).
 4. Concrete finite-control IND-CPA non-vacuous native regime (`n ≥ 12`), exact `advantage = 1`
-   breaks on fixed `d143` and `nativeKeyGen` (`n = 0, 2`), `factorToDCR` `WithinDCRControl`
-   break, and hoisted-overhead (`1 ≤ c ∧ 1 ≤ d`) parameter-independent and capped-budget positive
-   and negative witnesses.
+   break and `¬ INDCPAOptOn` falsification witness on fixed `d143` (and exact `advantage = 0`
+   abort on `nativeKeyGen` for `n < 3`), `factorToDCR` `WithinDCRControl` break, and
+   hoisted-overhead (`1 ≤ c ∧ 1 ≤ d`) parameter-independent and capped-budget positive and
+   negative witnesses.
 5. Canonical unit ciphertext and secret-key framing validation (`validCiphertext`, `decryptNat`,
    `decrypt`, and `addCiphertexts` positive round-trip and negative non-unit, out-of-range,
    non-canonical padding, and malformed-key rejection witnesses).
@@ -51,10 +55,14 @@ example :
     decryptNat 143 120 (ciphertext 143 5 2 * ciphertext 143 7 3 % 143 ^ 2) = some 12 ∧
     decryptNat 143 120 (ciphertext 143 100 2 * ciphertext 143 50 3 % 143 ^ 2) = some 7 ∧
     isBalancedModulusPair 5 7 = true ∧
+    isBalancedModulusPair 11 13 = true ∧
     isBalancedModulusPair 5 5 = false ∧
     isBalancedModulusPair 2 3 = false ∧
     isBalancedModulusPair 5 11 = false ∧
-    balancedFallback.fst * balancedFallback.snd = 35 := by
+    isBalancedModulusPair 9 15 = false ∧
+    isBalancedModulusPair 9 11 = false ∧
+    isBalancedModulusPair 11 15 = false ∧
+    isBalancedModulusPair 21 25 = false := by
   decide
 
 example : validMessages 0 (encNat 143) 5 142 = true ∧
@@ -62,9 +70,47 @@ example : validMessages 0 (encNat 143) 5 142 = true ∧
   simp only [validMessages, ofBits_encNat]
   decide
 
-example : ProbComp.eval (genBalancedModulus 0) = PMF.pure balancedFallback ∧
-    ProbComp.eval (genBalancedModulus 2) = PMF.pure balancedFallback :=
-  ⟨eval_genBalancedModulus_lt_three (by decide), eval_genBalancedModulus_lt_three (by decide)⟩
+example : ProbComp.eval (genBalancedModulus 0) = PMF.pure none ∧
+    ProbComp.eval (genBalancedModulus 1) = PMF.pure none ∧
+    ProbComp.eval (genBalancedModulus 2) = PMF.pure none ∧
+    CloseTo
+      (ProbComp.eval do
+        match ← nativeKeyGen 0 with
+        | none => return none
+        | some keys =>
+          let ct ← encrypt 0 keys.fst 0
+          return decrypt keys.snd ct)
+      (PMF.pure (some (encNat 0))) (nativeModulusErr 0 : ℝ≥0∞) ∧
+    CloseTo
+      (ProbComp.eval do
+        match ← nativeKeyGen 4 with
+        | none => return none
+        | some keys =>
+          let ct₁ ← encrypt 4 keys.fst 12
+          let ct₂ ← encrypt 4 keys.fst 19
+          return decrypt keys.snd (addCiphertexts keys.fst ct₁ ct₂))
+      (PMF.pure (some (encNat 31))) (nativeModulusErr 4 : ℝ≥0∞) ∧
+    CloseTo
+      (ProbComp.eval do
+        match ← nativeKeyGen 4 with
+        | none => return none
+        | some keys =>
+          let ct₁ ← encrypt 4 keys.fst 12
+          let ct₂ ← encrypt 4 keys.fst 19
+          return some (keys.fst, addCiphertexts keys.fst ct₁ ct₂))
+      (ProbComp.eval do
+        match ← nativeKeyGen 4 with
+        | none => return none
+        | some keys =>
+          let ct ← encrypt 4 keys.fst 31
+          return some (keys.fst, ct))
+      (10 / 2 ^ 4) :=
+  ⟨eval_genBalancedModulus_lt_three (by decide),
+   eval_genBalancedModulus_lt_three (by decide),
+   eval_genBalancedModulus_lt_three (by decide),
+   closeTo_decrypt_encrypt_nativeKeyGen_of_lt (by decide),
+   closeTo_decrypt_addCiphertexts_nativeKeyGen_of_lt (by decide),
+   closeTo_addCiphertexts_nativeKeyGen 4 12 19⟩
 
 example :
     ProbComp.eval (do
@@ -157,27 +203,89 @@ private theorem exists_fixed_ciphertext_law_ne :
 -- and dyadic-sampling error `(12 * n ^ 2 + 12 * n + 14) / 2 ^ n = 1886 / 4096 < 1`.
 example : ((12 * 12 ^ 2 + 12 * 12 + 14 : ℕ) : ℝ≥0) / 2 ^ 12 < 1 := by norm_num
 
--- At `n = 0` and `n = 2`, `totientCPAAdv 5 7` breaks `nativeKeyGen` with exact advantage `1`,
--- refuting any `< 1` finite-control IND-CPA bound on `WithinStageControl` via a single polynomial
--- `StageControlProfile`.
+-- For `n < 3` (`n = 0, 1, 2`), `nativeKeyGen n` evaluates to `PMF.pure none` and `optGameOn`
+-- aborts with `false` in both worlds, giving exact `0` IND-CPA advantage for every adversary.
+example (adv : AdversaryOf ℕ) {n : ℕ} (hn : n < 3) :
+    ProbComp.eval (nativeKeyGen n) = PMF.pure none ∧
+      Encryption.advantage (optGameOn validMessages nativeKeyGen encrypt adv) n = 0 := by
+  have hnk : ProbComp.eval (nativeKeyGen n) = PMF.pure none := by
+    simp only [nativeKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
+      eval_genBalancedModulus_lt_three hn, PMF.pure_bind, Option.map_none]
+  refine ⟨hnk, ?_⟩
+  simp only [Encryption.advantage, optGameOn, ProbComp.eval_bind, hnk, PMF.pure_bind,
+    ProbComp.eval_pure, Game.advantage_self]
+
+-- Anti-regression checks for `genBalancedModulus` and `nativeKeyGen`:
+-- (a) `(5, 7)` and `(encNat 35, encProd encNat encNat (35, 24))` never appear in support for
+--     `n ≠ 3` (`n < 3` or `4 ≤ n`), while `GoodBalancedPair` witnesses exist in support at
+--     `n = 3` and `n = 4`;
+-- (b) composite pairs (including Miller-Rabin pseudoprimes `(9, 15)` producing `(135, 112)`) never
+--     appear in `genBalancedModulus` or `nativeKeyGen` support at any `n`.
 example :
-    ∃ B : StageControlProfile, PolynomiallyBounded B.choose.profile ∧
-      PolynomiallyBounded B.guess.profile ∧
-      (∀ m, WithinStageControl encNat m B (totientCPAAdv 5 7)) ∧
-      ∀ {ε : ℕ → StageControlProfile → ℝ≥0}, (ε 0 B < 1 ∨ ε 2 B < 1) →
-        ¬ Game.IndistinguishableWithin
-          (fun adv k => ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adv false k))
-          (fun adv k => ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adv true k))
-          (WithinStageControl encNat) ε := by
-  obtain ⟨B, h1, h2, hw⟩ := (isPPT_totientCPAAdv 5 7).exists_withinStageControl
-  refine ⟨B, h1, h2, hw, fun hε => ?_⟩
-  rcases hε with h0 | h2'
-  · refine Game.IndistinguishableWithin.not_of_lt 0 B (totientCPAAdv 5 7) (hw 0) ?_
-    simpa only [Encryption.advantage] using
-      h0.trans_eq (advantage_nativeGame_totientCPAAdv_lt_three (by decide : 0 < 3)).symm
-  · refine Game.IndistinguishableWithin.not_of_lt 2 B (totientCPAAdv 5 7) (hw 2) ?_
-    simpa only [Encryption.advantage] using
-      h2'.trans_eq (advantage_nativeGame_totientCPAAdv_lt_three (by decide : 2 < 3)).symm
+    (∀ n, n ≠ 3 → some (5, 7) ∉ (ProbComp.eval (genBalancedModulus n)).support ∧
+      some (encNat 35, encProd encNat encNat (35, 24)) ∉
+        (ProbComp.eval (nativeKeyGen n)).support) ∧
+    (∃ pq, GoodBalancedPair 3 pq ∧ some pq ∈ (ProbComp.eval (genBalancedModulus 3)).support) ∧
+    (∃ pq, GoodBalancedPair 4 pq ∧ some pq ∈ (ProbComp.eval (genBalancedModulus 4)).support) ∧
+    (∀ n p q, (¬ Nat.Prime p ∨ ¬ Nat.Prime q) →
+      some (p, q) ∉ (ProbComp.eval (genBalancedModulus n)).support) ∧
+    some (encNat 135, encProd encNat encNat (135, 112)) ∉
+      (ProbComp.eval (nativeKeyGen 4)).support := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro n hn3
+    refine ⟨fun h => ?_, fun hk => ?_⟩
+    · have hsz := (goodBalancedPair_of_mem_support_genBalancedModulus h).2.1
+      have h5 : (5 : ℕ).size = 3 := by decide
+      exact hn3 (hsz.symm.trans h5)
+    · obtain ⟨d, hp, hq, hkeq⟩ := exists_desc_of_mem_support_nativeKeyGen hk
+      have h35 : d.p * d.q = 35 := (encNat.injective (Prod.mk.inj hkeq).1).symm
+      have hnot_le2 : ¬ n ≤ 2 := fun hle => by
+        have hp_lt : d.p < 2 ^ 2 := Nat.size_le.mp (hp.trans_le hle)
+        have hq_lt : d.q < 2 ^ 2 := Nat.size_le.mp (hq.trans_le hle)
+        nlinarith
+      have hnot_ge4 : ¬ 4 ≤ n := fun hge => by
+        have hp_ge : 2 ^ 3 ≤ d.p := Nat.lt_size.mp (by omega : 3 < d.p.size)
+        have hq_ge : 2 ^ 3 ≤ d.q := Nat.lt_size.mp (by omega : 3 < d.q.size)
+        nlinarith
+      omega
+  · obtain ⟨_, ⟨pq, rfl, hgood⟩, hsupp⟩ := exists_goodBalancedPair_mem_support (by decide : 3 ≤ 3)
+    exact ⟨pq, hgood, hsupp⟩
+  · obtain ⟨_, ⟨pq, rfl, hgood⟩, hsupp⟩ := exists_goodBalancedPair_mem_support (by decide : 3 ≤ 4)
+    exact ⟨pq, hgood, hsupp⟩
+  · intro n p q hcomp hsupp
+    have hv := (goodBalancedPair_of_mem_support_genBalancedModulus hsupp).1.1
+    exact hcomp.elim (fun hnp => hnp hv.prime_fst) (fun hnq => hnq hv.prime_snd)
+  · intro hk
+    obtain ⟨d, _, _, hkeq⟩ := exists_desc_of_mem_support_nativeKeyGen hk
+    have hmod : d.modulus = 135 := (encNat.injective (Prod.mk.inj hkeq).1).symm
+    have hsk := (encProd encNat encNat).injective (Prod.mk.inj hkeq).2
+    have htot : d.modulus.totient = 112 := d.totient_eq.symm.trans (Prod.mk.inj hsk).2.symm
+    rw [hmod] at htot
+    exact absurd htot (by decide)
+
+-- Exact completeness and homomorphic addition across every `some keys` emitted by `nativeKeyGen`,
+-- plus tightness of `hnil` in `eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen`.
+example :
+    (∀ n keys, some keys ∈ (ProbComp.eval (nativeKeyGen n)).support →
+      (∀ m < ofBits keys.1, ∀ ct ∈ (ProbComp.eval (encrypt n keys.1 m)).support,
+        decrypt keys.2 ct = some (encNat m)) ∧
+      (∀ m₁ m₂, ∀ ct₁ ∈ (ProbComp.eval (encrypt n keys.1 m₁)).support,
+        ∀ ct₂ ∈ (ProbComp.eval (encrypt n keys.1 m₂)).support,
+          decrypt keys.2 (addCiphertexts keys.1 ct₁ ct₂) =
+            some (encNat ((m₁ + m₂) % ofBits keys.1)))) ∧
+    (let allValid : ℕ → List Bool → Bool → Bool → Bool := fun _ _ _ _ => true
+     let adv : AdversaryOf Bool :=
+       { choose := fun _ _ => pure { msg₀ := false, msg₁ := true, state := [] }
+         guess := fun _ _ _ => pure true }
+     ProbComp.eval (optGameOn allValid (fun _ => pure none) (fun _ _ _ => pure []) adv true 0) ≠
+       ProbComp.eval (gameOn allValid (orEmptyKeyGen fun _ => pure none) (fun _ _ _ => pure [])
+         adv true 0)) := by
+  refine ⟨fun n keys hkeys => ⟨fun m hm ct hct =>
+    decrypt_encrypt_of_mem_support_nativeKeyGen hkeys hm hct,
+    fun m₁ m₂ ct₁ hct₁ ct₂ hct₂ =>
+      decrypt_addCiphertexts_of_mem_support_nativeKeyGen hkeys hct₁ hct₂⟩, fun h => ?_⟩
+  have hev := congrArg (fun μ : PMF Bool => μ true) h
+  simp [optGameOn, gameOn, orEmptyKeyGen, ProbComp.eval_pure] at hev
 
 -- At fixed modulus `d143` (`N = 143`), `totientCPAAdv d143.p d143.q` (`(11, 13)`) breaks
 -- `(keyGen fun _ => pure d143)` with exact advantage `1` at every `n` via a single polynomial
@@ -202,6 +310,32 @@ example :
     simp [keyGen, ProbComp.eval_pure]
   simpa only [Encryption.advantage] using
     hε.trans_eq (advantage_gameOn_totientCPAAdv_eq_one d143 hpk).symm
+
+-- Closed falsification / cheating witness for `optGameOn` and `INDCPAOptOn`: an insecure fallible
+-- key generator that always emits `some` of the fixed `d143` (`N = 143`) key pair is broken by the
+-- uniform strict-PPT attacker `totientCPAAdv d143.p d143.q` with exact `optGameOn` advantage `1`
+-- at every security parameter `n`, refuting `INDCPAOptOn`.
+example :
+    (∀ n, Encryption.advantage
+      (optGameOn validMessages (fun k => some <$> keyGen (fun _ => pure d143) k) encrypt
+        (totientCPAAdv d143.p d143.q)) n = 1) ∧
+    ¬ INDCPAOptOn validMessages encNat
+        (fun k => some <$> keyGen (fun _ => pure d143) k) encrypt := by
+  have hadv (n : ℕ) : Encryption.advantage
+      (optGameOn validMessages (fun k => some <$> keyGen (fun _ => pure d143) k) encrypt
+        (totientCPAAdv d143.p d143.q)) n = 1 := by
+    simp only [Encryption.advantage,
+      eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen (validMessages_nil n)]
+    refine advantage_gameOn_totientCPAAdv_eq_one d143 ?_
+    simp only [orEmptyKeyGen, keyGen, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_map, PMF.pure_bind, Option.getD_some]
+  refine ⟨hadv, fun hind => not_negligible_const (c := 1) one_ne_zero ?_⟩
+  have hneg := hind (totientCPAAdv d143.p d143.q) (isPPT_totientCPAAdv d143.p d143.q)
+  simpa only [show ∀ n, Game.advantage
+    (ProbComp.eval (optGameOn validMessages (fun k => some <$> keyGen (fun _ => pure d143) k)
+      encrypt (totientCPAAdv d143.p d143.q) false n))
+    (ProbComp.eval (optGameOn validMessages (fun k => some <$> keyGen (fun _ => pure d143) k)
+      encrypt (totientCPAAdv d143.p d143.q) true n)) = (1 : ℝ≥0) from hadv] using hneg
 
 example :
     ∃ b : Probability.ControlTime.ControlProfile, PolynomiallyBounded b.profile ∧
@@ -242,23 +376,23 @@ private theorem balancedPickGen_size (shift n : ℕ) :
     (balancedModulusSetup (n + shift)).support_nonempty.some_mem
   exact ⟨by omega, by omega⟩
 
-private theorem balancedPickGen_zero_ne_four : balancedPickGen 0 ≠ balancedPickGen 4 := by
+private theorem balancedPickGen_three_ne_four : balancedPickGen 3 ≠ balancedPickGen 4 := by
   intro h
-  have hEq : balancedPick 0 = balancedPick 4 := by
-    have hev := congrArg (fun g => ProbComp.eval (g 0) (balancedPick 0)) h
+  have hEq : balancedPick 3 = balancedPick 4 := by
+    have hev := congrArg (fun g => ProbComp.eval (g 0) (balancedPick 3)) h
     simp only [balancedPickGen, zero_add, ProbComp.eval_pure, PMF.pure_apply, ↓reduceIte] at hev
     by_contra hne
     simp [hne] at hev
-  have hval0 : (balancedPick 0 : ℕ × ℕ) ∈ ((balancedModulusSetup 0).map Subtype.val).support := by
+  have hval3 : some (balancedPick 3 : ℕ × ℕ) ∈
+      ((balancedModulusSetup 3).map fun d => some d.val).support := by
     rw [PMF.mem_support_map_iff]
-    exact ⟨balancedPick 0, (balancedModulusSetup 0).support_nonempty.some_mem, rfl⟩
-  rw [map_val_balancedModulusSetup, PMF.mem_support_filter_iff,
-    eval_genBalancedModulus_lt_three (by decide : 0 < 3), PMF.support_pure,
-    Set.mem_singleton_iff] at hval0
-  have hp5 : (balancedPick 0).p = 5 := congrArg Prod.fst hval0.2
+    exact ⟨balancedPick 3, (balancedModulusSetup 3).support_nonempty.some_mem, rfl⟩
+  rw [map_val_balancedModulusSetup (by decide : 3 ≤ 3), PMF.mem_support_filter_iff] at hval3
+  have hsz3 : (balancedPick 3).p.size = 3 :=
+    (goodBalancedPair_of_mem_support_genBalancedModulus hval3.2).2.1
   have hsz4 := (mem_support_balancedModulusSetup_size 4 (balancedPick 4)
     (balancedModulusSetup 4).support_nonempty.some_mem).1
-  rw [← hEq, hp5] at hsz4
+  rw [← hEq, hsz3] at hsz4
   exact absurd hsz4 (by decide)
 
 private theorem two_mul_add_ten_div_pow_lt_one {n : ℕ} {δ : ℝ≥0} (hn : 5 ≤ n) (hδ : δ ≤ 1 / 4) :
@@ -331,13 +465,13 @@ example :
 
 -- Parameter-independent reuse witness: a single `(kGlue, sGlue, c, d)` tuple (`1 ≤ c ∧ 1 ≤ d`)
 -- from `indcpaControlWithin_upTo_paillier` derives nontrivial `< 1` IND-CPA bounds across both
--- provably distinct `hsize`-valid generators (`balancedPickGen 0 ≠ balancedPickGen 4`) and
+-- provably distinct `hsize`-valid generators (`balancedPickGen 3 ≠ balancedPickGen 4`) and
 -- distinct covering length schedules (`10 * j + 10` covering `≤ 10 * n + 2` vs `10 * j + 50`
 -- covering `≤ 10 * n + 34`) under `(k = n, tapes, states, steps)`-gated error surfaces at the
 -- exact wrapper budgets `W₁` and `W₂`.
 example :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      balancedPickGen 0 ≠ balancedPickGen 4 ∧
+      balancedPickGen 3 ≠ balancedPickGen 4 ∧
       (fun j : ℕ => 10 * j + 10) ≠ (fun j : ℕ => 10 * j + 50) ∧
       ∀ (n : ℕ) (B : StageControlBudgets) (δ₁ δ₂ : ℝ≥0),
         5 ≤ n → δ₁ ≤ 1 / 4 → δ₂ ≤ 1 / 4 →
@@ -352,8 +486,8 @@ example :
             δ₂
           else 1
         (Game.IndistinguishableWithin
-            (dcrRealGame fun k => ProbComp.eval (balancedPickGen 0 k))
-            (dcrRandomGame fun k => ProbComp.eval (balancedPickGen 0 k))
+            (dcrRealGame fun k => ProbComp.eval (balancedPickGen 3 k))
+            (dcrRandomGame fun k => ProbComp.eval (balancedPickGen 3 k))
             (fun k b D => ControlTime.WithinControlProfileUpTo
               encModulusChallengeInput encBool (fun j => 10 * j + 10) k b fun x => D x.1 x.2)
             ε₁ →
@@ -361,10 +495,10 @@ example :
             (fun k => ControlTime.gluePoly c d (10 * k + 10))
             (fun k tC => stageGuessControlLen c d tC (10 * k + 10)) n B adversary →
             Encryption.advantage
-                (gameOn validMessages (keyGen (balancedPickGen 0)) encrypt adversary) n ≤
+                (gameOn validMessages (keyGen (balancedPickGen 3)) encrypt adversary) n ≤
               2 * δ₁ + 10 / 2 ^ n ∧
             Encryption.advantage
-                (gameOn validMessages (keyGen (balancedPickGen 0)) encrypt adversary) n < 1) ∧
+                (gameOn validMessages (keyGen (balancedPickGen 3)) encrypt adversary) n < 1) ∧
         (Game.IndistinguishableWithin
             (dcrRealGame fun k => ProbComp.eval (balancedPickGen 4 k))
             (dcrRandomGame fun k => ProbComp.eval (balancedPickGen 4 k))
@@ -384,12 +518,12 @@ example :
     have h0 := congrArg (fun f => f 0) h
     dsimp only at h0
     omega
-  refine ⟨kGlue, sGlue, c, d, hc, hd, balancedPickGen_zero_ne_four, hLenNe, ?_⟩
+  refine ⟨kGlue, sGlue, c, d, hc, hd, balancedPickGen_three_ne_four, hLenNe, ?_⟩
   intro n B δ₁ δ₂ hn hδ₁ hδ₂ W₁ W₂ ε₁ ε₂
   refine ⟨fun hD₁ adv hA₁ => ?_, fun hD₂ adv hA₂ => ?_⟩
   · have hle : Encryption.advantage
-        (gameOn validMessages (keyGen (balancedPickGen 0)) encrypt adv) n ≤
-        2 * ε₁ n W₁ + 10 / 2 ^ n := hupTo (balancedPickGen_size 0) hD₁ n B adv hA₁
+        (gameOn validMessages (keyGen (balancedPickGen 3)) encrypt adv) n ≤
+        2 * ε₁ n W₁ + 10 / 2 ^ n := hupTo (balancedPickGen_size 3) hD₁ n B adv hA₁
     have hcap : ε₁ n W₁ = δ₁ :=
       ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, le_rfl⟩ h
     rw [hcap] at hle
@@ -473,14 +607,14 @@ example :
           (dcrRandomGame balancedModulusSetup) WithinDCRControl εCap →
         PolynomiallyBounded W.profile ∧
           ∀ adv, WithinStageControl encNat n B adv →
-            Encryption.advantage (gameOn validMessages nativeKeyGen encrypt adv) n ≤
+            Encryption.advantage (optGameOn validMessages nativeKeyGen encrypt adv) n ≤
               2 * δ + ((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n ∧
-            Encryption.advantage (gameOn validMessages nativeKeyGen encrypt adv) n < 1 := by
+            Encryption.advantage (optGameOn validMessages nativeKeyGen encrypt adv) n < 1 := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hnat⟩ := indcpaControlWithin_nativePaillier
   refine ⟨kGlue, sGlue, c, d, hc, hd, ?_⟩
   intro n B δ hn hBc hBg hδ W εCap hDCR
   refine ⟨polynomiallyBounded_twoStageWrapperSteps hBc hBg, fun adv hA => ?_⟩
-  have hle : Encryption.advantage (gameOn validMessages nativeKeyGen encrypt adv) n ≤
+  have hle : Encryption.advantage (optGameOn validMessages nativeKeyGen encrypt adv) n ≤
       2 * εCap n W + ((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n := hnat hDCR n B adv hA
   have hcap : εCap n W = δ :=
     ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, fun _ => le_rfl⟩ h

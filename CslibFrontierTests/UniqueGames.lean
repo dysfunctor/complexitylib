@@ -171,4 +171,15 @@ example :
     ⟨n3, hn3, hout3 ▸ hex3, by rw [← hout3, decodeSolution_encodeSolution]; decide⟩,
     ⟨y, hy, hok.trans hok1, hout.trans hout4⟩⟩
 
+/-- `decodeSolution` accepts `1 :: vals` only when every word lies below `L` (defaulting slots at or
+above `vals.length` to `0`) and rejects empty lists, non-`1` headers, and words `≥ L`. -/
+example :
+    (decodeSolution 1 [1]).map (fun σ => σ 0) = some 0 ∧
+      (decodeSolution 1 [1, 0, 0]).map (fun σ => [σ 0, σ 1, σ 2]) = some [0, 0, 0] ∧
+      ([[], [0], [2, 0], [1, 1]].map fun ws => (decodeSolution 1 ws).isNone) =
+        List.replicate 4 true ∧
+      ([[], [0], [0, 0], [2, 0], [1, 3], [1, 0, 2, 3], [1, 99, 5]].map fun ws =>
+        (decodeSolution 3 ws).isNone) = List.replicate 7 true := by
+  decide
+
 end CslibFrontierTests.UniqueGames

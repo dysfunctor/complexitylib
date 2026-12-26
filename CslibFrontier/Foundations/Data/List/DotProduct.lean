@@ -23,6 +23,9 @@ zero-padded. These identities reuse that operation instead of defining a second 
 
 * `dotProduct_eq_sum_map_range`: the finite range formulation used by native certificates.
 * `dotProduct_ofFn`: agreement with the ordinary finite-vector sum.
+* `Cslib.ForMathlib.Mathlib.Tactic.Matrix.ListMatrix.dotProduct_ofFn_getD_left` and
+  `dotProduct_ofFn_getD_right`: padding or truncating a list to its first `n` entries does not
+  change the product.
 -/
 
 public section
@@ -43,3 +46,29 @@ theorem dotProduct_ofFn {R : Type*} [Mul R] [AddCommMonoid R]
   simp only [dotProduct_eq, _root_.dotProduct, ofList_apply, List.getD_ofFn]
 
 end Mathlib.Tactic.Matrix.ListMatrix
+
+namespace Cslib.ForMathlib.Mathlib.Tactic.Matrix.ListMatrix
+
+open _root_.Mathlib.Tactic.Matrix.ListMatrix
+
+/-- Padding or truncating the left list to its first `n` entries does not change the product. -/
+theorem dotProduct_ofFn_getD_left {R : Type*} [Mul R] [AddCommMonoid R]
+    {n : ℕ} (a b : List R) :
+    dotProduct n (List.ofFn fun j : Fin n => a.getD j 0) b = dotProduct n a b := by
+  simp only [dotProduct_eq_sum_map_range]
+  congr 1
+  refine List.map_congr_left fun i hi => ?_
+  rw [List.mem_range] at hi
+  simp [hi]
+
+/-- Padding or truncating the right list to its first `n` entries does not change the product. -/
+theorem dotProduct_ofFn_getD_right {R : Type*} [Mul R] [AddCommMonoid R]
+    {n : ℕ} (a b : List R) :
+    dotProduct n a (List.ofFn fun j : Fin n => b.getD j 0) = dotProduct n a b := by
+  simp only [dotProduct_eq_sum_map_range]
+  congr 1
+  refine List.map_congr_left fun i hi => ?_
+  rw [List.mem_range] at hi
+  simp [hi]
+
+end Cslib.ForMathlib.Mathlib.Tactic.Matrix.ListMatrix

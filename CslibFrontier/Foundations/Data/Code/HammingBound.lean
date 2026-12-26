@@ -200,6 +200,50 @@ theorem card_mul_sum_choose_le_of_two_mul_lt_minDist {q : ℕ}
     card_filter_hammingDist_eq_choose_mul_pow hq x₀ j, prod_congr rfl fun i _ => hq i,
     prod_const, card_univ] at h
 
+/-- The distance-five binary sphere-packing specialization in [Roth2006], Example 4.3.
+A length-`2^m-1` code with at least `2^k` words requires `k + 2m ≤ 2^m`. -/
+theorem add_two_mul_le_of_binary_distance_five {m k : ℕ}
+    {C : Finset (Fin (2 ^ m - 1) → Bool)} (hcard : 2 ^ k ≤ C.card)
+    (hd : 5 ≤ minDist (C : Set (Fin (2 ^ m - 1) → Bool))) : k + 2 * m ≤ 2 ^ m := by
+  let n := 2 ^ m - 1
+  have hpack := card_mul_sum_choose_le_of_two_mul_lt_minDist
+    (β := fun _ : Fin n => Bool) (q := 2) (C := C) (r := 2)
+    (fun _ => Fintype.card_bool) ((by norm_num : (2 : ℕ∞) * 2 < 5).trans_le hd)
+  simp only [Fintype.card_fin, Nat.reduceSub, one_pow, mul_one, Nat.reduceAdd,
+    sum_range_succ, sum_range_zero, Nat.choose_zero_right, Nat.choose_one_right, zero_add] at hpack
+  have hpack := (Nat.mul_le_mul_right (1 + n + n.choose 2) hcard).trans hpack
+  by_cases hm : m = 0
+  · subst m
+    have hk : k ≤ 0 := (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp (by simpa [n] using hpack)
+    omega
+  let j := 2 ^ (m - 1)
+  have hj : 0 < j := by dsimp only [j]; positivity
+  have hpow : 2 ^ m = 2 * j := by
+    dsimp only [j]
+    rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ m)]
+  have hn : n + 1 = 2 * j := by
+    dsimp only [n]
+    omega
+  have hvol : j * j < 1 + n + n.choose 2 := by
+    have hnj : j ≤ n := by omega
+    have hdouble : 2 * (j * j) ≤ n * n + n := by
+      calc
+        _ = (2 * j) * j := by ring
+        _ ≤ (2 * j) * n := Nat.mul_le_mul_left _ hnj
+        _ = _ := by rw [← hn, Nat.add_mul, one_mul]
+    have hchoose : 2 * n.choose 2 + n = n * n := by
+      calc
+        _ = n * (n - 1) + n * 1 := by rw [Nat.two_mul_choose_two, Nat.mul_one]
+        _ = _ := by rw [← Nat.mul_add, Nat.sub_add_cancel (by omega : 1 ≤ n)]
+    omega
+  have hjexp : j * j = 2 ^ (2 * (m - 1)) := by
+    rw [two_mul, pow_add]
+  by_contra! hk
+  have hle : n ≤ k + 2 * (m - 1) := by omega
+  have hlt := mul_lt_mul_of_pos_left hvol (by positivity : 0 < 2 ^ k)
+  rw [hjexp, ← pow_add] at hlt
+  exact (not_lt_of_ge hpack) ((Nat.pow_le_pow_right (by decide) hle).trans_lt hlt)
+
 /-- The balls of radius less than `d ≥ 1` all have the size of the ball of radius `d - 1`. -/
 private theorem card_filter_hammingDist_lt_eq_sum {d : ℕ} (hd : 0 < d) (x : ∀ i, β i) :
     #{y : ∀ i, β i | hammingDist x y < d} =

@@ -36,12 +36,8 @@ the regrouping of the refresh length in `stageTapes`. -/
   let rows := rowsPerm T.port r T.degrees n (refreshLaneEmbed T.port r t)
   let regions := ((Equiv.refl (Fin (beforeRefresh T.degrees n))).prodCongr
     (BitString.equivFin r)).trans finProdFinEquiv
-  let eq : beforeRefresh T.degrees n * 2 ^ r * (2 ^ T.port * Fintype.card D) =
-      T.nextBases n * 2 ^ r * Fintype.card D := by
-    unfold BlockTables.nextBases
-    ac_rfl
   let a := rowWordShift (Equiv.refl _) 8 rows
-  let b := (finCongr eq).permCongr
+  let b := (finCongr (stageTapes_refresh_size T r n)).permCongr
     (rowWordShift regions (2 ^ T.port * Fintype.card D) (shiftNum t))
   finSumFinEquiv.permCongr (Equiv.sumCongr a b)
 
@@ -62,10 +58,6 @@ and the values of all words, including on candidates that fail admission. -/
 theorem visitOrder_selectionShift (e : D ≃ Fin (Fintype.card D)) (r n : ℕ)
     (t : BitString r) (w : T.SelectionTape n r) :
     visitOrder T e r n (T.selectionShift t w) = visitOrder T e r n w ∘ wordShift T r n t := by
-  have size : beforeRefresh T.degrees n * 2 ^ r * (2 ^ T.port * Fintype.card D) =
-      T.nextBases n * 2 ^ r * Fintype.card D := by
-    unfold BlockTables.nextBases
-    ac_rfl
-  exact append_move size (blockTapeEquiv_selectionShift T e t w)
+  exact append_move (stageTapes_refresh_size T r n) (blockTapeEquiv_selectionShift T e t w)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

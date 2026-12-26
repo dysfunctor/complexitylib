@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.Family
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Paillier
 public import CslibFrontier.Foundations.Data.BitString.Basic
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
@@ -29,18 +30,23 @@ row-major order.
 
 * `Cslib.Crypto.Protocols.PIR.Computational.paillierBlockFamily`: the growing Paillier
   block-matrix family over flat indices `Fin (s n ^ 2)` and `B n`-bit blocks `Fin (B n) → Bool`.
+* `Cslib.Crypto.Protocols.PIR.Computational.paillierBlockFamilyReconstruct?`: validated fallible
+  `Option`-returning block reconstruction for `paillierBlockFamily`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PIR.Computational.isCorrect_paillierBlockFamily`: perfect correctness
-  whenever `2 ^ B n ≤ d.modulus`.
+* `Cslib.Crypto.Protocols.PIR.Computational.isCorrect_paillierBlockFamily`,
+  `Cslib.Crypto.Protocols.PIR.Computational.paillierBlockFamilyReconstruct?_answer_eq_some`,
+  `Cslib.Crypto.Protocols.PIR.Computational.paillierBlockFamilyReconstruct?_eq_none_iff`: perfect
+  correctness and exact fallible rejection characterization whenever `2 ^ B n ≤ d.modulus`.
 * `Cslib.Crypto.Protocols.PIR.Computational.isChosenIndexPrivate_paillierBlockFamily`: adaptive
   chosen-index computational privacy under `DCR` (implying `IsCompPrivate` via `.isCompPrivate`).
 * `Cslib.Crypto.Protocols.PIR.Computational.hasCommBound_paillierBlockFamily`,
   `Cslib.Crypto.Protocols.PIR.Computational.paillierBlockComm_le_sqrt`: worst-case communication
   `(4 * K + 1) + 2 * s * (8 * K + 1) ≤ 21 * s * (K + 1) = O(√N · K)`.
-* `Cslib.Crypto.Protocols.PIR.Computational.isEfficient_paillierBlockFamily`: uniform strict-PPT
-  query generation and polynomial-time answer and reconstruction.
+* `Cslib.Crypto.Protocols.PIR.Computational.computableInPolyTime_paillierBlockFamilyReconstruct?`,
+  `Cslib.Crypto.Protocols.PIR.Computational.isEfficient_paillierBlockFamily`: uniform strict-PPT
+  query generation and polynomial-time answer, fallible reconstruction, and total reconstruction.
 * `Cslib.Crypto.Protocols.PIR.Computational.paillierBlockFamily_secure_sublinear_efficient`: joint
   correctness, adaptive chosen-index privacy, sublinear wire bound, and honest-party efficiency for
   `B n = max 1 n`.
@@ -52,6 +58,11 @@ row-major order.
   `Paillier.DCR.indcpaOn_paillier`), whereas `Paillier.genBalancedModulus` in
   `CslibFrontier.Crypto.Computational.Paillier.ModulusGeneration` has a negligible failure tail
   `nativeModulusErr`.
+* **Validated decoding vs. total family interface**: `paillierBlockFamily.answer` inherits
+  `validPaillierQuery` fail-closed `[]` rejection from `paillierBlockMatrixCPIR`, and
+  `paillierBlockFamilyReconstruct?` exposes explicit `none` rejection on malformed keys/answers or
+  out-of-range plaintexts `2 ^ B n ≤ v < N`. Because `SingleServerCPIRFamily.reconstruct` is total
+  into `Fin (B n) → Bool`, `paillierBlockFamily.reconstruct` maps `none` to the all-`false` block.
 
 ## References
 
@@ -82,7 +93,48 @@ database of `s n ^ 2` blocks of `B n` bits is viewed via `BitString.equivFin (B 
     (fun x p => BitString.equivFin (B n) (flatToMatrixDb (s n) x p))
     (BitString.equivFin (B n)).symm
 
+/-- Validated fallible client reconstruction for `paillierBlockFamily` at security parameter `n`:
+validates `validPaillierAnswer (s n) sk ans`, decrypts row `i / s n`, and returns `some` of the
+`B n`-bit block iff the plaintext lies in `[0, 2 ^ B n)` (returning `none` on malformed
+keys/answers or out-of-range plaintexts `2 ^ B n ≤ v < N`). -/
+@[expose] def paillierBlockFamilyReconstruct? (s B : ℕ → ℕ) (n : ℕ) (i : Fin (s n ^ 2))
+    (sk ans : List Bool) : Option (Fin (B n) → Bool) :=
+  (paillierBlockReconstruct? (s n) (B n) (flatToMatrixIdx (s n) i).1 sk ans).map
+    (BitString.equivFin (B n)).symm
+
 /-! ### Correctness -/
+
+/-- Exact rejection characterization for `paillierBlockFamilyReconstruct?`. -/
+theorem paillierBlockFamilyReconstruct?_eq_none_iff (s B : ℕ → ℕ) (n : ℕ) (i : Fin (s n ^ 2))
+    (sk ans : List Bool) :
+    paillierBlockFamilyReconstruct? s B n i sk ans = none ↔
+      validPaillierAnswer (s n) sk ans = false ∨
+        ∃ pt, Paillier.decrypt sk ((frames ans).getD (i.val / s n) []) = some pt ∧
+          2 ^ B n ≤ ofBits pt := by
+  simp only [paillierBlockFamilyReconstruct?, Option.map_eq_none_iff,
+    paillierBlockReconstruct?_eq_none_iff, val_flatToMatrixIdx_fst]
+
+/-- Validated end-to-end correctness of `paillierBlockFamilyReconstruct?` on every honest
+execution of `paillierBlockFamily` at security parameter `n` whenever `2 ^ B n ≤ d.modulus` for
+every modulus `d` generated at `n`. -/
+theorem paillierBlockFamilyReconstruct?_answer_eq_some {gen : ℕ → ProbComp BalancedModulus.Desc}
+    {s B : ℕ → ℕ} {n : ℕ}
+    (hB : ∀ d ∈ (ProbComp.eval (gen n)).support, 2 ^ B n ≤ d.modulus)
+    {x : Fin (s n ^ 2) → Fin (B n) → Bool} {i : Fin (s n ^ 2)} {sk q : List Bool}
+    (hsupp : (sk, q) ∈ (ProbComp.eval ((paillierBlockFamily gen s B).query n i)).support) :
+    paillierBlockFamilyReconstruct? s B n i sk
+      ((paillierBlockFamily gen s B).answer n x q) = some (x i) := by
+  have h := paillierBlockReconstruct?_answer_eq_some hB
+    (x := fun p => BitString.equivFin (B n) (flatToMatrixDb (s n) x p))
+    (by
+      simpa only [paillierBlockFamily, SingleServerCPIRFamily.query_ofSeq,
+        SingleServerCPIR.query_comap] using hsupp)
+  have hrec : paillierBlockReconstruct? (s n) (B n) (flatToMatrixIdx (s n) i).1 sk
+      ((paillierBlockFamily gen s B).answer n x q) =
+      some (BitString.equivFin (B n) (x i)) := by
+    simpa only [paillierBlockFamily, SingleServerCPIRFamily.answer_ofSeq,
+      SingleServerCPIR.answer_comap, flatToMatrixDb_flatToMatrixIdx] using h
+  simp only [paillierBlockFamilyReconstruct?, hrec, Option.map_some, Equiv.symm_apply_apply]
 
 /-- Perfect correctness of `paillierBlockFamily` whenever every modulus generated at security
 parameter `n` is at least `2 ^ B n`. -/
@@ -279,10 +331,68 @@ private theorem computableInPolyTime_paillierInnerProdNat {γ : Type} {encIn : �
   have _ := hsq hN
   realize_ppt
 
+attribute [local fun_prop] ComputableInPolyTime.binary_gcd'
+
+private theorem computableInPolyTime_validCiphertext :
+    ComputableInPolyTime (fun p : ℕ × List Bool => Paillier.validCiphertext p.1 p.2)
+      (encProd encNat encBits) encBool := by
+  have _ := ComputableInPolyTime.bitsToNat
+  have _ : ComputableInPolyTime (fun p : ℕ × List Bool => p.1 ^ 2)
+      (encProd encNat encBits) encNat :=
+    Paillier.computableInPolyTime_sq (by realize_ppt)
+  have _ : ComputableInPolyTime (fun p : ℕ × List Bool => (encNat (ofBits p.2) : List Bool))
+      (encProd encNat encBits) encBits :=
+    (ComputableInPolyTime.bitsToNat.comp (by realize_ppt)).encoding_comp
+  realize_ppt [Paillier.validCiphertext, Nat.Coprime]
+
+private theorem computableInPolyTime_andValidCiphertextList {γ : Type} {encIn : γ ↪ List Bool}
+    {pre : γ → Bool} {N k : γ → ℕ} {w : γ → List Bool}
+    (hpre : ComputableInPolyTime pre encIn encBool)
+    (hN : ComputableInPolyTime N encIn encNat)
+    (hk : ComputableInPolyTime k encIn encUnary)
+    (hw : ComputableInPolyTime w encIn encBits) :
+    ComputableInPolyTime (fun x =>
+      pre x && (encList encBits (frames (w x)) == w x) &&
+        ((frames (w x)).length == k x) &&
+        (frames (w x)).all (Paillier.validCiphertext (N x))) encIn encBool := by
+  have hfs := computableInPolyTime_frames.comp hw
+  exact ((hpre.bool_and' (hfs.encoding_comp.beq hw)).bool_and'
+    (((ComputableInPolyTime.length encBits).comp hfs).beq hk)).bool_and'
+    (ComputableInPolyTime.allWith computableInPolyTime_validCiphertext hN hfs)
+
+private theorem computableInPolyTime_validPaillierQuery {γ : Type} {encIn : γ ↪ List Bool}
+    {c : γ → ℕ} {q : γ → List Bool} (hc : ComputableInPolyTime c encIn encUnary)
+    (hq : ComputableInPolyTime q encIn encBits) :
+    ComputableInPolyTime (fun x => validPaillierQuery (c x) (q x)) encIn encBool := by
+  have hpk := ComputableInPolyTime.undelimit.comp hq
+  have hctL := ComputableInPolyTime.dropDelimited.comp hq
+  have hN := ComputableInPolyTime.bitsToNat.comp hpk
+  have hlt : ComputableInPolyTime (fun x => decide (1 < ofBits (undelimit (q x))))
+      encIn encBool := by realize_ppt
+  exact computableInPolyTime_andValidCiphertextList
+    ((((hpk.prod hctL).encoding_comp.beq hq).bool_and' (hN.encoding_comp.beq hpk)).bool_and' hlt)
+    hN hc hctL
+
+private theorem computableInPolyTime_validPaillierAnswer {γ : Type} {encIn : γ ↪ List Bool}
+    {r : γ → ℕ} {sk ans : γ → List Bool} (hr : ComputableInPolyTime r encIn encUnary)
+    (hsk : ComputableInPolyTime sk encIn encBits)
+    (hans : ComputableInPolyTime ans encIn encBits) :
+    ComputableInPolyTime (fun x => validPaillierAnswer (r x) (sk x) (ans x)) encIn encBool := by
+  have hN := ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.undelimit.comp hsk)
+  have ht := ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.dropDelimited.comp hsk)
+  have hcop : ComputableInPolyTime (fun x => decide (1 < ofBits (undelimit (sk x)) ∧
+      (ofBits (undelimit (sk x))).Coprime (ofBits (dropDelimited (sk x)))))
+      encIn encBool := by realize_ppt [Nat.Coprime]
+  exact computableInPolyTime_andValidCiphertextList
+    (((hN.prod ht).encoding_comp.beq hsk).bool_and' hcop) hN hr hans
+
 private def blockAnswerWord (s : ℕ) (vals : List ℕ) (q : List Bool) : List Bool :=
-  encList encBits ((List.range s).map fun a =>
-    encNat (paillierInnerProdNat (ofBits (undelimit q)) ((vals.drop (a * s)).take s)
-      ((frames (dropDelimited q)).map ofBits)))
+  if validPaillierQuery s q then
+    encList encBits ((List.range s).map fun a =>
+      encNat (paillierInnerProdNat (ofBits (undelimit q)) ((vals.drop (a * s)).take s)
+        ((frames (dropDelimited q)).map ofBits)))
+  else
+    []
 
 private theorem answer_paillierBlockFamily_eq (gen : ℕ → ProbComp BalancedModulus.Desc)
     (s B : ℕ → ℕ) (n : ℕ) (x : Fin (s n ^ 2) → Fin (B n) → Bool) (q : List Bool) :
@@ -290,14 +400,16 @@ private theorem answer_paillierBlockFamily_eq (gen : ℕ → ProbComp BalancedMo
       blockAnswerWord (s n) ((List.ofFn x).map fun v => ofBits (List.ofFn v)) q := by
   simp only [paillierBlockFamily, SingleServerCPIRFamily.answer_ofSeq,
     SingleServerCPIR.answer_comap, paillierBlockMatrixCPIR, blockAnswerWord]
-  congr 1
-  apply List.ext_getElem (by simp)
-  intro a h₁ h₂
-  simp only [List.getElem_ofFn, List.getElem_map, List.getElem_range]
-  have hrow := ofFn_flatToMatrixDb_row (s n) (fun i => ofBits (List.ofFn (x i)))
-    ⟨a, by simpa using h₁⟩
-  rw [List.map_ofFn, Function.comp_def, ← hrow]
-  simp [flatToMatrixDb, ofBits_ofFn]
+  split_ifs
+  · congr 1
+    apply List.ext_getElem (by simp)
+    intro a h₁ h₂
+    simp only [List.getElem_ofFn, List.getElem_map, List.getElem_range]
+    have hrow := ofFn_flatToMatrixDb_row (s n) (fun i => ofBits (List.ofFn (x i)))
+      ⟨a, by simpa using h₁⟩
+    rw [List.map_ofFn, Function.comp_def, ← hrow]
+    simp [flatToMatrixDb, ofBits_ofFn]
+  · rfl
 
 /-- The server answer of `paillierBlockFamily` is polynomial-time on `(1ⁿ, database, query)`. -/
 theorem computableInPolyTime_answer_paillierBlockFamily
@@ -322,6 +434,8 @@ theorem computableInPolyTime_answer_paillierBlockFamily
     have _ := (bits_encList_polyTime encBool).2
     have _ := ComputableInPolyTime.undelimit
     have _ := ComputableInPolyTime.dropDelimited
+    have _ : ComputableInPolyTime (fun (n, _, q) => validPaillierQuery (s n) q) E encBool :=
+      computableInPolyTime_validPaillierQuery (by realize_ppt) (by realize_ppt)
     realize_ppt [blockAnswerWord]
   convert hG.comp' hview using 1
   funext ⟨n, x, q⟩
@@ -329,35 +443,99 @@ theorem computableInPolyTime_answer_paillierBlockFamily
   rw [answer_paillierBlockFamily_eq, List.map_map]
   rfl
 
-private def blockDecrypt (s i : ℕ) (sk ans : List Bool) : ℕ :=
-  ofBits ((Paillier.decrypt sk ((frames ans).getD (i / s) [])).getD [])
+private def blockBitsWord (B v : ℕ) : List Bool :=
+  encList encBool ((List.range B).map fun t => decide (v / 2 ^ t % 2 = 1))
 
-private def clampBlock (B v : ℕ) : ℕ :=
-  if decide (v < 2 ^ B) = true then v else 0
+private def blockReconstructOptWord (s B i : ℕ) (sk ans : List Bool) : Option (List Bool) :=
+  if validPaillierAnswer s sk ans then
+    (Paillier.decrypt sk ((frames ans).getD (i / s) [])).elim none fun pt =>
+      let v := ofBits pt
+      if decide (v < 2 ^ B) then some (blockBitsWord B v) else none
+  else
+    none
 
-private def blockReconstructWord (s B i : ℕ) (sk ans : List Bool) : List Bool :=
-  encList encBool ((List.range B).map fun t =>
-    decide (clampBlock B (blockDecrypt s i sk ans) / 2 ^ t % 2 = 1))
+private theorem reconstructOpt_paillierBlockFamily_eq (s B : ℕ → ℕ) (n : ℕ) (i : Fin (s n ^ 2))
+    (sk ans : List Bool) :
+    (paillierBlockFamilyReconstruct? s B n i sk ans).map (encFinFn (B n) encBool) =
+      blockReconstructOptWord (s n) (B n) i.val sk ans := by
+  simp only [paillierBlockFamilyReconstruct?, paillierBlockReconstruct?, blockReconstructOptWord,
+    val_flatToMatrixIdx_fst]
+  split_ifs with hv
+  · cases Paillier.decrypt sk ((frames ans).getD (i.val / s n) []) with
+    | none => rfl
+    | some pt =>
+      by_cases hlt : ofBits pt < 2 ^ B n
+      · simp only [hlt, ↓reduceDIte, decide_true, ↓reduceIte, Option.elim_some, Option.map_some,
+          blockBitsWord, encFinFn_apply]
+        exact congrArg (some ∘ encList encBool) (List.ext_getElem (by simp) fun t h₁ h₂ => by
+          simp [BitString.equivFin_symm_apply, Nat.testBit_eq_decide_div_mod_eq])
+      · simp [hlt]
+  · rfl
 
 private theorem reconstruct_paillierBlockFamily_eq (gen : ℕ → ProbComp BalancedModulus.Desc)
     (s B : ℕ → ℕ) (n : ℕ) (i : Fin (s n ^ 2)) (sk ans : List Bool) :
     encFinFn (B n) encBool ((paillierBlockFamily gen s B).reconstruct n i sk ans) =
-      blockReconstructWord (s n) (B n) i.val sk ans := by
+      ((paillierBlockFamilyReconstruct? s B n i sk ans).map (encFinFn (B n) encBool)).getD
+        (encList encBool (List.replicate (B n) false)) := by
   simp only [paillierBlockFamily, SingleServerCPIRFamily.reconstruct_ofSeq,
-    SingleServerCPIR.reconstruct_comap, paillierBlockMatrixCPIR, blockReconstructWord,
-    encFinFn_apply]
-  have key :
-      ofBits ((Paillier.decrypt sk
-        ((frames ans).getD (flatToMatrixIdx (s n) i).1.val [])).getD []) =
-        blockDecrypt (s n) i.val sk ans := by
-    rw [blockDecrypt, val_flatToMatrixIdx_fst]
-  rw [key]
-  generalize blockDecrypt (s n) i.val sk ans = v
-  congr 1
-  apply List.ext_getElem (by simp)
-  intro t h₁ h₂
-  simp only [List.getElem_ofFn, List.getElem_map, List.getElem_range, clampBlock]
-  split_ifs with hv <;> simp [BitString.equivFin_symm_apply, Nat.testBit_eq_decide_div_mod_eq, hv]
+    SingleServerCPIR.reconstruct_comap, paillierBlockMatrixCPIR, paillierBlockFamilyReconstruct?]
+  cases paillierBlockReconstruct? (s n) (B n) (flatToMatrixIdx (s n) i).1 sk ans with
+  | none =>
+    simp only [Option.getD_none, Option.map_none, encFinFn_apply]
+    congr 1
+    apply List.ext_getElem (by simp)
+    intro t h₁ h₂
+    simp [BitString.equivFin_symm_apply]
+  | some v => simp
+
+/-- Validated fallible client reconstruction `paillierBlockFamilyReconstruct?` is polynomial-time
+on `(1ⁿ, index, state, answer)` under `encSilentOption encBits`. -/
+theorem computableInPolyTime_paillierBlockFamilyReconstruct? {s B : ℕ → ℕ}
+    (hs : ComputableInPolyTime s encUnary encUnary)
+    (hB : ComputableInPolyTime B encUnary encUnary) :
+    ComputableInPolyTime
+      (fun ⟨n, i, sk, ans⟩ =>
+        (paillierBlockFamilyReconstruct? s B n i sk ans).map (encFinFn (B n) encBool))
+      (encSigma encUnary fun n => encProd (encFinNat (s n ^ 2)) (encProd encBits encBits))
+      (encSilentOption encBits) := by
+  have hview := ComputableInPolyTime.sigmaView encUnary (encProd encNat (encProd encBits encBits))
+    (enc := fun n => encProd (encFinNat (s n ^ 2)) (encProd encBits encBits))
+    (fun _ (y : Fin _ × List Bool × List Bool) => (y.1.val, y.2)) fun _ _ => by
+      simp only [encProd_apply, encFinNat_apply]
+  have hrec : ComputableInPolyTime
+      (fun (n, i, sk, ans) => blockReconstructOptWord (s n) (B n) i sk ans)
+      (encProd encUnary (encProd encNat (encProd encBits encBits))) (encSilentOption encBits) := by
+    let E := encProd encUnary (encProd encNat (encProd encBits encBits))
+    have _ := Paillier.computableInPolyTime_decrypt
+    have _ := ComputableInPolyTime.bitsToNat
+    have _ : ComputableInPolyTime
+        (fun (n, i, _, ans) => (frames ans).getD (i / s n) []) E encBits :=
+      ComputableInPolyTime.listGetD_binary [] (by realize_ppt) (by realize_ppt)
+    have hbit : ComputableInPolyTime
+        (fun (v, t) => decide (v / 2 ^ t % 2 = 1)) (encProd encNat encUnary) encBool := by
+      have _ : ComputableInPolyTime (fun (_, t) => 2 ^ t) (encProd encNat encUnary) encNat :=
+        ComputableInPolyTime.binary_pow' (.const 2) (by realize_ppt)
+      realize_ppt
+    have _ : ComputableInPolyTime
+        (fun ((n, _, _, _), pt) => blockBitsWord (B n) (ofBits pt)) (encProd E encBits) encBits :=
+      (ComputableInPolyTime.mapWith hbit (by realize_ppt) (by realize_ppt)).encoding_comp
+    have _ : ComputableInPolyTime
+        (fun ((n, _, _, _), (_ : List Bool)) => 2 ^ B n) (encProd E encBits) encNat :=
+      ComputableInPolyTime.binary_pow' (.const 2) (by realize_ppt)
+    have _ : ComputableInPolyTime
+        (fun p : ℕ × ℕ × List Bool × List Bool =>
+          (Paillier.decrypt p.2.2.1 ((frames p.2.2.2).getD (p.2.1 / s p.1) [])).elim none
+            fun pt => if decide (ofBits pt < 2 ^ B p.1) then
+              some (blockBitsWord (B p.1) (ofBits pt)) else none)
+        E (encSilentOption encBits) :=
+      ComputableInPolyTime.optionElimWithInput (by realize_ppt) (.const none) (by realize_ppt)
+    have _ : ComputableInPolyTime
+        (fun (n, _, sk, ans) => validPaillierAnswer (s n) sk ans) E encBool :=
+      computableInPolyTime_validPaillierAnswer (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    realize_ppt [blockReconstructOptWord]
+  convert hrec.comp' hview using 1
+  funext ⟨n, i, sk, ans⟩
+  exact reconstructOpt_paillierBlockFamily_eq s B n i sk ans
 
 /-- Client reconstruction of `paillierBlockFamily` is polynomial-time on
 `(1ⁿ, index, state, answer)`. -/
@@ -370,31 +548,16 @@ theorem computableInPolyTime_reconstruct_paillierBlockFamily
         encFinFn (B n) encBool ((paillierBlockFamily gen s B).reconstruct n i sk ans))
       (encSigma encUnary fun n => encProd (encFinNat (s n ^ 2)) (encProd encBits encBits))
       encBits := by
-  have hview := ComputableInPolyTime.sigmaView encUnary (encProd encNat (encProd encBits encBits))
-    (enc := fun n => encProd (encFinNat (s n ^ 2)) (encProd encBits encBits))
-    (fun _ (y : Fin _ × List Bool × List Bool) => (y.1.val, y.2)) fun _ _ => by
-      simp only [encProd_apply, encFinNat_apply]
-  have hrec : ComputableInPolyTime
-      (fun (n, i, sk, ans) => blockReconstructWord (s n) (B n) i sk ans)
-      (encProd encUnary (encProd encNat (encProd encBits encBits))) encBits := by
-    let E := encProd encUnary (encProd encNat (encProd encBits encBits))
-    have _ := Paillier.computableInPolyTime_decrypt
-    have _ := ComputableInPolyTime.bitsToNat
-    have hframe : ComputableInPolyTime
-        (fun (n, i, _, ans) => (frames ans).getD (i / s n) []) E encBits :=
-      ComputableInPolyTime.listGetD_binary [] (by realize_ppt) (by realize_ppt)
-    have hpowB : ComputableInPolyTime (fun (n, _, _, _) => 2 ^ B n) E encNat :=
-      ComputableInPolyTime.binary_pow' (.const 2) (by realize_ppt)
-    have hdec : ComputableInPolyTime
-        (fun (n, i, sk, ans) => clampBlock (B n) (blockDecrypt (s n) i sk ans)) E encNat := by
-      realize_ppt [clampBlock, blockDecrypt]
-    have hbit : ComputableInPolyTime
-        (fun (v, t) => decide (v / 2 ^ t % 2 = 1)) (encProd encNat encUnary) encBool := by
-      have _ : ComputableInPolyTime (fun (_, t) => 2 ^ t) (encProd encNat encUnary) encNat :=
-        ComputableInPolyTime.binary_pow' (.const 2) (by realize_ppt)
-      realize_ppt
-    exact (ComputableInPolyTime.mapWith hbit hdec (by realize_ppt)).encoding_comp
-  convert hrec.comp' hview using 1
+  let E := encSigma encUnary fun n => encProd (encFinNat (s n ^ 2)) (encProd encBits encBits)
+  have hn : ComputableInPolyTime (fun x : Σ n, Fin (s n ^ 2) × List Bool × List Bool => x.1)
+      E encUnary :=
+    ComputableInPolyTime.sigmaFst encUnary _
+  have hopt := computableInPolyTime_paillierBlockFamilyReconstruct? hs hB
+  have hdef : ComputableInPolyTime
+      (fun x : Σ n, Fin (s n ^ 2) × List Bool × List Bool =>
+        (encList encBool (List.replicate (B x.1) false) : List Bool)) E encBits :=
+    (ComputableInPolyTime.replicate (hB.comp hn) (.const false)).encoding_comp
+  convert ComputableInPolyTime.optionGetDWithInput hopt hdef using 1
   funext ⟨n, i, sk, ans⟩
   exact reconstruct_paillierBlockFamily_eq gen s B n i sk ans
 

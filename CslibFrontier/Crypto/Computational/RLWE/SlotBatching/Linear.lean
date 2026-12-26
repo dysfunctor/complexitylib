@@ -619,17 +619,12 @@ private theorem batchEquiv_rowSum_poly {m t : ℕ} [Fact t.Prime] (hm : 1 ≤ m)
     batchEquiv hm ζ hprim
         (∑ r : Fin (2 ^ (m - 1)), galoisAutomorph (5 ^ r.val) (Odd.pow odd_five) a) row col =
       ∑ c : Fin (2 ^ m / 2), batchEquiv hm ζ hprim a row c := by
-  have hh : 2 ^ (m - 1) = 2 ^ m / 2 := by
-    rw [← mul_pow_sub_one (by omega : m ≠ 0) 2, Nat.mul_div_right _ (by omega)]
-  have : NeZero (2 ^ m / 2) := ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt col.isLt)⟩
   simp only [map_sum, Finset.sum_apply, batchEquiv_galois_five_pow]
-  have h1 : (∑ r : Fin (2 ^ (m - 1)), batchEquiv hm ζ hprim a row (rotCol r.val col)) =
-      ∑ r : Fin (2 ^ m / 2), batchEquiv hm ζ hprim a row (rotCol r.val col) :=
-    Fintype.sum_equiv (finCongr hh) _ _ fun _ => rfl
-  rw [h1]
-  refine Fintype.sum_equiv (Equiv.addLeft col) _
-    (fun c => batchEquiv hm ζ hprim a row c) fun r => ?_
-  exact congrArg (batchEquiv hm ζ hprim a row) (Fin.ext (by simp [rotCol_val, Fin.val_add]))
+  have heq : ∀ r : Fin (2 ^ (m - 1)),
+      rotCol r.val col = ⟨(col.val + r.val) % (2 ^ m / 2), Nat.mod_lt _ (halfDim_pos hm)⟩ :=
+    fun r => Fin.ext (rotCol_val r.val col)
+  simp only [heq]
+  exact sum_rot_eq_sum hm (fun c => batchEquiv hm ζ hprim a row c) col
 
 /-- Plaintext BSGS diagonal sum evaluates rowwise `Matrix.mulVec` whenever
 `n₂ * n₁ = 2 ^ m / 2`. -/

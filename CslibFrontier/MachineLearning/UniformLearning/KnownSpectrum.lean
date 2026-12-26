@@ -11,10 +11,10 @@ public import CslibFrontier.MachineLearning.UniformLearning.LinearExamples
 public import CslibFrontier.MachineLearning.UniformLearning.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.Support
 import CslibFrontier.Computability.Circuit.Boolean.PopulationCount
-import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Foundations.Data.BitString.Discriminator
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -25,6 +25,18 @@ import Mathlib.Tactic.Linarith
 The output circuit takes a strict majority of signed parities. Each term is
 one mask paired with one bit indicating whether to negate the parity.
 The machine emits a term per mask and example, avoiding real arithmetic.
+
+## Main definitions
+
+* `spectrumInput` pairs the supplied masks with a batch of labeled examples.
+* `spectrumVotes` computes the instructions decoded by `spectrumCircuit`.
+* `spectrumSampleLearner` returns this circuit in the model of Definition 3.27.
+
+## Main results
+
+* `computableInPolyTime_spectrumVotes` and `length_spectrumInput` give the time bound.
+* `eval_spectrumCircuit` identifies the hypothesis with the rounded empirical expansion.
+* `learns_spectrumVotes` bounds the probability that the circuit exceeds the requested error.
 
 ## References
 
@@ -153,38 +165,40 @@ theorem length_spectrumVotes (L : List (List Bool))
     (spectrumVotes (spectrumInput L e)).length = L.length * m := by
   simp [spectrumVotes, spectrumInput, sampleSystem, List.length_flatMap]
 
+/-- The deterministic learner on a supplied family of masks and a fresh uniform batch.
+The requested accuracy determines how many examples suffice. -/
+@[expose] def spectrumSampleLearner (n m : ℕ) (L : List (List Bool)) :
+    SampleCircuitLearner n (fun _ => Unit) (fun _ => m) :=
+  fun _ _ e => spectrumCircuit n (spectrumVotes (spectrumInput L e))
+
 /-- **Learning from a known concentrating collection** [O'Donnell, Theorem 3.29][ODonnell2014].
 Given the collection and a fresh batch of labeled examples, `spectrumVotes` emits the code of
 a circuit learning every target concentrated on that collection. The machine takes polynomial
 time in the encoded input length, polynomial in `n`, `#T` and `1/ε` at the stated sample count.
 Finding the collection is separate, as in the source. -/
 theorem learns_spectrumVotes (T : Finset (Finset (Fin n)))
-    {L : List (List Bool)} (hL : L.Perm (T.toList.map indicatorList)) {ε : ℝ} (hε : 0 < ε)
-    (hm : 80 * (#T : ℝ) ^ 2 / ε ≤ m) :
-    Learns (fun e => fun x =>
-      (spectrumCircuit n (spectrumVotes (spectrumInput (m := m) L e))).eval
-        Boolean.interpretation x 0)
-      {f | ∑ S ∈ Tᶜ, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ ε / 2} ε (1 / 10) := by
-  rw [learns_iff]
+    {L : List (List Bool)} (hL : L.Perm (T.toList.map indicatorList))
+    {ε : Accuracy} (hε : 0 < (ε : ℝ)) (hm : 80 * (#T : ℝ) ^ 2 / ε ≤ m) :
+    (spectrumSampleLearner n m L).Learns
+      {f | ∑ S ∈ Tᶜ, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ (ε : ℝ) / 2} ε := by
+  rw [SampleCircuitLearner.learns_iff]
   intro f hf
-  by_cases hlarge : 1 ≤ ε
-  · have hnone (g : BooleanFunction n) : ¬ε < uniformError f g :=
-      not_lt.mpr ((uniformError_le_one f g).trans hlarge)
-    simp [hnone]
   have hT : T.Nonempty := by
     by_contra! ht
     simp only [Set.mem_ofPred_eq, ht, compl_empty, sum_fourierCoeff_sq_signVal] at hf
-    linarith
+    linarith [ε.property.2]
   have hN : (1 : ℝ) ≤ #T := Nat.one_le_cast.2 (card_pos.mpr hT)
-  have hlog : 4 * #T / ε * Real.log (2 * #T / (1 / 10)) ≤ m := by
+  have hlog : 4 * #T / (ε : ℝ) * Real.log (2 * #T / (1 / 10)) ≤ m := by
     refine le_trans (mul_le_mul_of_nonneg_left (Real.log_le_self (by positivity)) (by positivity))
       (le_trans ?_ hm)
     exact le_of_eq (by ring)
   refine ENNReal.toReal_le_of_le_ofReal (by norm_num)
     (toOuterMeasure_le_ofReal_of_mul_log (by linarith) (by positivity) (by norm_num) hlog
       fun hm' => ?_)
-  simp_rw [eval_spectrumCircuit T hL _ hm']
-  refine (uniform_lt_uniformError_signRound_empiricalCoeff_le f T hT hm' hf).trans_eq ?_
+  have h := uniform_lt_uniformError_signRound_empiricalCoeff_le f T hT hm' hf
+  rw [← PMF.uniformOfFintype_prod_map_snd (α := Unit), PMF.toOuterMeasure_map_apply] at h
+  simp only [spectrumSampleLearner, eval_spectrumCircuit T hL _ hm']
+  refine h.trans_eq ?_
   congr 3
   field_simp
 

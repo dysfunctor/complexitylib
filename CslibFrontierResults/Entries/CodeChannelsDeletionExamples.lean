@@ -53,6 +53,6 @@ register_result "deletion-channel-example-4-1-claims" where
     proof here is original (decoding from the right end, the outputs of the last two codewords \
     determine the last codeword and the length of its output), and K is an ω-code but not \
     (δ(1, 6), ω)-correcting, with the printed witness (0011)(10111)^ω = (00111)(01111)^ω, an \
-    output on (0011)(010111)^ω and on (010111)^ω (the witness is correct as printed). Not \
-    formalized: the claim of Example 4.1(3) that K is (γ, ζ)-correcting, as the channel model \
-    has no bi-infinite messages."
+    output on (0011)(010111)^ω and on (010111)^ω (the witness is correct as printed). The claim \
+    of Example 4.1(3) that K is (γ, ζ)-correcting is in entry \
+    deletion-channel-example-4-1-3-zeta."

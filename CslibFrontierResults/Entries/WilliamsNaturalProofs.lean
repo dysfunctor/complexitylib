@@ -40,9 +40,15 @@ register_result "williams-unavoidable-constructivity" where
     in truth-table length N = 2^n, plus P/1 when EXP ⊄ P/poly). Uses NaturalProof.IsUseful \
     (almost-everywhere exclusion of every P/poly language, Footnote 10) with infinitely-often \
     nonemptiness; this is equivalent to i.o.-usefulness in the existential ↔ characterization, \
-    while the standalone converse takes the stronger a.e.-exclusion hypothesis. Corollaries pair \
-    constructivity with the Razborov–Rudich barrier so largeness must fail under cryptographic \
-    assumptions."
+    while the standalone converse takes the stronger a.e.-exclusion hypothesis. \
+    NaturalProof.IsLarge requires almost-everywhere (∀ᶠ n) density 2^(-O(n)), so \
+    ¬ IsLarge alone allows dense slices infinitely often; the universal cryptographic \
+    corollaries pair constructivity and a.e.-usefulness with the Razborov-Rudich \
+    barrier to rule out infinitely-often largeness \
+    (¬ ∃ k, ∃ᶠ n, 2 ^ 2 ^ n ≤ 2 ^ (k * n) * (C n).ncard), IsLarge, and IsNatural PPoly \
+    for every P/O(log N)-constructive useful property, while the existential corollary \
+    exists_useful_constructive_not_isLarge_of_not_NEXP_subset_PPolyOn obtains such a \
+    non-infinitely-often-large witness from NEXP ⊄ P/poly alone via half-zero padding."
 
 register_result "williams-low-depth-constructivity" where
   title := "Williams: NEXP ⊄ 𝒞 is equivalent to a P/O(log N)-constructive useful property for \

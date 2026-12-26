@@ -24,16 +24,20 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.Native
 
 variable {K D : Type} [Fintype D] (T : BlockTables K D) (e : D ≃ Fin (Fintype.card D))
 
+/-- The refresh array of a block, of length `beforeRefresh * 2 ^ s * (2 ^ port * |D|)` in
+`blockTapeEquiv`, has length `nextBases * 2 ^ s * |D|` when regrouped over the next bases. -/
+theorem stageTapes_refresh_size (s n : ℕ) :
+    beforeRefresh T.degrees n * 2 ^ s * (2 ^ T.port * Fintype.card D) =
+      T.nextBases n * 2 ^ s * Fintype.card D := by
+  unfold BlockTables.nextBases
+  ac_rfl
+
 /-- Flatten both arrays of a block with the refresh length expressed in next-stage bases. -/
 def stageTapes (s n : ℕ) : T.SelectionTape n s ≃
     (Fin (guessRows T.port s T.degrees n * 8) → ℕ) ×
     (Fin (T.nextBases n * 2 ^ s * Fintype.card D) → ℕ) :=
-  have size : beforeRefresh T.degrees n * 2 ^ s * (2 ^ T.port * Fintype.card D) =
-      T.nextBases n * 2 ^ s * Fintype.card D := by
-    unfold BlockTables.nextBases
-    ac_rfl
-  (blockTapeEquiv T e s n).trans
-    ((Equiv.refl _).prodCongr (Equiv.arrowCongr (finCongr size) (Equiv.refl ℕ)))
+  (blockTapeEquiv T e s n).trans ((Equiv.refl _).prodCongr
+    (Equiv.arrowCongr (finCongr (stageTapes_refresh_size T s n)) (Equiv.refl ℕ)))
 
 /-- Flatten the shrinking rows and refresh indices separately, in execution order. -/
 def selectionTapeEquiv (r : ℕ) : (depth n : ℕ) → T.IterationTape r depth n ≃
@@ -54,16 +58,10 @@ theorem selectionTapeEquiv_reads (r k n : ℕ) (w : T.IterationTape r (k + 1) n)
     let tail := selectionTapeEquiv T e r k (T.nextBases n) w.2
     let flat := selectionTapeEquiv T e r (k + 1) n w
     (∀ i, flat.1 (Fin.castAdd _ i) = head.1 i) ∧
-    (∀ i, flat.2 (Fin.castAdd _ i) = head.2 (Fin.cast (by
-      unfold s BlockTables.nextBases
-      ac_rfl) i)) ∧
+    (∀ i, flat.2 (Fin.castAdd _ i) = head.2 (Fin.cast (stageTapes_refresh_size T s n).symm i)) ∧
     (∀ i, flat.1 (Fin.natAdd _ i) = tail.1 i) ∧ (∀ i, flat.2 (Fin.natAdd _ i) = tail.2 i) := by
   intro s head tail flat
-  have count : T.nextBases n * 2 ^ s * Fintype.card D =
-      beforeRefresh T.degrees n * 2 ^ s * (2 ^ T.port * Fintype.card D) := by
-    unfold BlockTables.nextBases
-    ac_rfl
-  let raw := fun i => head.2 (Fin.cast count i)
+  let raw := fun i => head.2 (Fin.cast (stageTapes_refresh_size T s n).symm i)
   exact ⟨Fin.append_left head.1 tail.1, Fin.append_left raw tail.2,
     Fin.append_right head.1 tail.1, Fin.append_right raw tail.2⟩
 

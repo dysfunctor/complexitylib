@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.Redundancy
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Data.List.WordsOfLength
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -73,10 +74,7 @@ private theorem ncard_block_le {w : List α} (hw : w ≠ []) :
     {b : List α | b.length = w.length + 1 ∧ ¬w <:+: b}.ncard ≤
       Fintype.card α ^ (w.length + 1) - 1 := by
   obtain ⟨a, -⟩ := List.exists_mem_of_ne_nil _ hw
-  have hall : {b : List α | b.length = w.length + 1}.ncard = Fintype.card α ^ (w.length + 1) := by
-    rw [← Nat.card_coe_set_eq]
-    change Nat.card (List.Vector α (w.length + 1)) = _
-    rw [Nat.card_eq_fintype_card, card_vector]
+  have hall := Cslib.ForMathlib.List.ncard_setOf_length_eq α (w.length + 1)
   have hsub : {b : List α | b.length = w.length + 1 ∧ ¬w <:+: b} ⊆
       {b : List α | b.length = w.length + 1} \ {w ++ [a]} := fun b ⟨hb, hwb⟩ =>
     ⟨hb, fun h => hwb (by rw [Set.mem_singleton_iff.1 h]; exact (List.prefix_append _ _).isInfix)⟩

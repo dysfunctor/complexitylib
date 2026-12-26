@@ -38,6 +38,8 @@ register_result "dependence-system-lattice-gap-theorem" where
     Cslib.Language.IsNDependenceSystem.mono,
     Cslib.Language.IsNDependenceSystem.sUnion,
     Cslib.Language.isGreatest_setOf_nonempty,
+    Cslib.Language.not_isGreatest_setOf_nonempty_of_le_one,
+    Cslib.Language.isNDependenceSystem_iff_eq_empty_of_le_one,
     Cslib.Language.nDependenceCore_eq_self_iff,
     Cslib.Language.nDependenceCore_mono,
     Cslib.Language.isNDependenceSystem_upperClosure,
@@ -48,7 +50,11 @@ register_result "dependence-system-lattice-gap-theorem" where
     2f30938b9c against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
     pp. 516, 522, 546–549 and 561–567; scan SHA-256 10c9ada5…a83bab); \
     https://github.com/cslib-community/cslib-frontier/pull/20200#issuecomment-7909178545; \
-    agent review, not human review."
+    agent review, not human review. The source-corrected n ≤ 1 lemmas \
+    not_isGreatest_setOf_nonempty_of_le_one and isNDependenceSystem_iff_eq_empty_of_le_one, \
+    added later, were checked separately by the separate-context delta source check \
+    claude-source-22798 at 31fc442a8d (printed pp. 516, 546, 561–562): \
+    https://github.com/cslib-community/cslib-frontier/pull/22798#issuecomment-8088543850."
   scope := "n-dependence systems on an arbitrary type, with bounds n ∈ ℕ∞; the source's \
     n = ℵ₀ is n = ⊤, collected in the entry dependence-system-lattice-aleph-zero. A dependence \
     system is its family of dependent sets, so the class 𝓛_D is the complement of D. \
@@ -57,7 +63,10 @@ register_result "dependence-system-lattice-gap-theorem" where
     Theorem 7.2(b) assumes that ψₙ(𝓛) is nonempty, as it is \
     empty when ∅ ∉ 𝓛. Theorem 7.2(c) and (e) assume only that 𝓛 is closed under subsets instead of \
     Sub_ℵ₀-determined; (d) uses finite character. Lemma 7.1's maximum, the nonempty sets, is \
-    stated for 2 ≤ n, since for n ≤ 1 only ∅ is an n-dependence system. Theorem 7.5(a) is \
+    stated for 2 ≤ n. Source corrected: for n ≤ 1, in particular for the source's n = 1, only ∅ \
+    is an n-dependence system (isNDependenceSystem_iff_eq_empty_of_le_one), so the printed \
+    maximum 2^S_{≠∅} is refuted over every nonempty S (not_isGreatest_setOf_nonempty_of_le_one). \
+    Theorem 7.5(a) is \
     stated for every E contained in all Dᵢ. Theorem 7.6(b) is stated as a proper inclusion \
     beyond m for a dependence system that is not an m-dependence system; for one that is no \
     n-dependence system with natural n, this gives a proper inclusion beyond every bound. \

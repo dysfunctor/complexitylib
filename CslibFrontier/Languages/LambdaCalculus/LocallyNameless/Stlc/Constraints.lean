@@ -67,6 +67,53 @@ theorem subst_subst {F : Type*} (A : Ty (Base ⊕ F)) (σ : F → Ty (Base ⊕ X
   funext b
   cases b <;> rfl
 
+private def prependUnknowns : Ty (Base ⊕ X) → List X → List X
+  | .base (.inl _), xs => xs
+  | .base (.inr x), xs => x :: xs
+  | .arrow a b, xs => a.prependUnknowns (b.prependUnknowns xs)
+
+/-- The unknown leaves of a type in left-to-right order, with repetitions. -/
+def unknowns (a : Ty (Base ⊕ X)) : List X := a.prependUnknowns []
+
+theorem unknowns_base (x : Base ⊕ X) : (Ty.base x).unknowns = x.getRight?.toList := by
+  cases x <;> rfl
+
+theorem unknowns_arrow (a b : Ty (Base ⊕ X)) :
+    (a.arrow b).unknowns = a.unknowns ++ b.unknowns := by
+  have aux (t : Ty (Base ⊕ X)) (xs : List X) :
+      t.prependUnknowns xs = t.unknowns ++ xs := by
+    induction t generalizing xs with
+    | base x => cases x <;> rfl
+    | arrow f g hf hg =>
+      change f.prependUnknowns (g.prependUnknowns xs) = f.prependUnknowns g.unknowns ++ xs
+      rw [hf, hg, hf, List.append_assoc]
+  exact aux a b.unknowns
+
+theorem subst_id (a : Ty (Base ⊕ X)) : a.subst (fun x => .base (.inr x)) = a := by
+  refine Eq.trans (congrArg (fun f => a.liftTypes f) ?_) a.liftTypes_id
+  funext x
+  cases x <;> rfl
+
+/-- Substitutions have the same effect exactly when they agree on the unknowns that occur. -/
+theorem subst_eq_iff {a : Ty (Base ⊕ X)} {σ τ : X → Ty (Base ⊕ Y)} :
+    a.subst σ = a.subst τ ↔ ∀ x ∈ a.unknowns, σ x = τ x := by
+  induction a with
+  | base x => cases x <;> simp [unknowns_base, subst, liftTypes]
+  | arrow a b ha hb =>
+    change Ty.arrow (a.subst σ) (b.subst σ) = Ty.arrow (a.subst τ) (b.subst τ) ↔ _
+    simp only [Ty.arrow.injEq, ha, hb, unknowns_arrow, List.mem_append, or_imp, forall_and]
+
+/-- Number a finite list of unknowns, with a decoding substitution that recovers
+each of them. Out-of-range indices decode to the fallback type. -/
+theorem number_unknowns (xs : List X) (fallback : Ty (Base ⊕ X)) :
+    ∃ (enc : X → Ty (Base ⊕ ℕ)) (dec : ℕ → Ty (Base ⊕ X)),
+      ∀ x ∈ xs, (enc x).subst dec = .base (.inr x) := by
+  classical
+  let dec (i : ℕ) := xs[i]?.elim fallback fun x => Ty.base (.inr x)
+  refine ⟨fun x => .base (.inr (xs.idxOf x)), dec, fun x hx => ?_⟩
+  change dec (xs.idxOf x) = _
+  simp [dec, List.getElem?_idxOf hx]
+
 /-- Arrow depth counts edges along a longest root-to-leaf path. -/
 @[expose] def arrowDepth : Ty Base → ℕ
   | .base _ => 0
@@ -176,7 +223,7 @@ with a specified root type. -/
     exact ⟨.fvar A, rfl, h⟩
 
 /-- An abstraction extends the stack with its domain type. -/
-@[simp] private theorem hasAssignment_abs (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
+theorem hasAssignment_abs (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
     (body : Term Var) (T : Ty Base) :
     HasAssignment Γ Δ (.abs body) T ↔
       ∃ A B, T = .arrow A B ∧ HasAssignment Γ (A :: Δ) body B := by

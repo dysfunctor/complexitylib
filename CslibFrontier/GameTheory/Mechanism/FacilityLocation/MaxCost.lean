@@ -12,9 +12,6 @@ public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Median
 public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Probability.PMF.ToMeasure
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Maximum-cost facility location without money and the LRM mechanism
@@ -178,10 +175,10 @@ theorem maxCost_le_iff [Nonempty ι] {x : ι → G} {y : G} {c : ℝ} :
 
 /-- When `ι` is nonempty, some agent attains `maxCost x y`. -/
 theorem exists_dist_eq_maxCost [Nonempty ι] (x : ι → G) (y : G) :
-    ∃ i : ι, dist (x i) y = maxCost x y := by
-  obtain ⟨i, _, hi⟩ := Finset.exists_mem_eq_sup Finset.univ Finset.univ_nonempty
-    (fun j => nnDist (x j) y)
-  exact ⟨i, by rw [maxCost, hi, dist_nnDist]⟩
+    ∃ i : ι, dist (x i) y = maxCost x y :=
+  let ⟨i, _, hi⟩ :=
+    Finset.exists_mem_eq_sup Finset.univ Finset.univ_nonempty (fun j => nnDist (x j) y)
+  ⟨i, by rw [maxCost, hi, dist_nnDist]⟩
 
 /-- Triangle-inequality Lipschitz bound for `maxCost x`: shifting `y` to `z` changes `maxCost x`
 by at most `dist y z`. -/
@@ -210,23 +207,21 @@ theorem maxECost_eq_ofReal_maxCost (x : ι → G) (y : G) :
   rcases isEmpty_or_nonempty ι with _ | _
   · simp [maxCost]
   · obtain ⟨i, hi⟩ := exists_dist_eq_maxCost x y
-    rw [← hi, ← edist_dist]
-    exact edist_le_maxECost x y i
+    exact hi ▸ edist_dist (x i) y ▸ edist_le_maxECost x y i
 
 /-- `y ↦ maxECost x y` is continuous on `G`. -/
-theorem continuous_maxECost (x : ι → G) : Continuous (maxECost x) := by
-  rw [funext (maxECost_eq_ofReal_maxCost x)]
-  exact ENNReal.continuous_ofReal.comp (continuous_maxCost x)
+theorem continuous_maxECost (x : ι → G) : Continuous (maxECost x) :=
+  (funext (maxECost_eq_ofReal_maxCost x)).symm ▸
+    ENNReal.continuous_ofReal.comp (continuous_maxCost x)
 
 /-- The range of `maxCost x` is bounded below by `0`. -/
 theorem bddBelow_range_maxCost (x : ι → G) : BddBelow (Set.range (maxCost x)) :=
-  ⟨0, by rintro _ ⟨y, rfl⟩; exact maxCost_nonneg x y⟩
+  ⟨0, Set.forall_mem_range.2 (maxCost_nonneg x)⟩
 
 /-- The optimal maximum cost `optMaxCost x` is nonnegative. -/
-theorem optMaxCost_nonneg (x : ι → G) : 0 ≤ optMaxCost x := by
-  rcases isEmpty_or_nonempty G with hG | hG
-  · rw [optMaxCost, Real.iInf_of_isEmpty]
-  · exact le_ciInf fun y => maxCost_nonneg x y
+theorem optMaxCost_nonneg (x : ι → G) : 0 ≤ optMaxCost x :=
+  (isEmpty_or_nonempty G).elim (fun _ => (Real.iInf_of_isEmpty (maxCost x)).ge) fun _ =>
+    le_ciInf (maxCost_nonneg x)
 
 /-- `optMaxCost x` is at most `maxCost x y` for every location `y`. -/
 theorem optMaxCost_le_maxCost (x : ι → G) (y : G) : optMaxCost x ≤ maxCost x y :=
@@ -337,23 +332,21 @@ theorem HasFiniteCost.integrable_maxCost {μ : ProbabilityMeasure G} (h : HasFin
 
 /-- On a nonempty space under `HasFiniteCost μ`, `optMaxCost x ≤ expectedMaxCost μ x`. -/
 theorem optMaxCost_le_expectedMaxCost [Nonempty G] {μ : ProbabilityMeasure G}
-    (h : HasFiniteCost μ) (x : ι → G) : optMaxCost x ≤ expectedMaxCost μ x := by
-  have hle := optMaxECost_le_expectedMaxECost μ x
-  rw [optMaxECost_eq_ofReal_optMaxCost,
-    expectedMaxECost_eq_ofReal_expectedMaxCost (h.integrable_maxCost x)] at hle
-  exact (ENNReal.ofReal_le_ofReal_iff (expectedMaxCost_nonneg μ x)).mp hle
+    (h : HasFiniteCost μ) (x : ι → G) : optMaxCost x ≤ expectedMaxCost μ x :=
+  (ENNReal.ofReal_le_ofReal_iff (expectedMaxCost_nonneg μ x)).mp <|
+    optMaxECost_eq_ofReal_optMaxCost x ▸
+      expectedMaxECost_eq_ofReal_expectedMaxCost (h.integrable_maxCost x) ▸
+        optMaxECost_le_expectedMaxECost μ x
 
 @[simp]
 theorem expectedMaxECost_dirac (a : G) (x : ι → G) :
-    expectedMaxECost ((Measure.dirac a).toProbabilityMeasure) x = maxECost x a := by
-  simp only [expectedMaxECost, Measure.coe_toProbabilityMeasure]
-  exact lintegral_dirac' a (measurable_maxECost x)
+    expectedMaxECost ((Measure.dirac a).toProbabilityMeasure) x = maxECost x a :=
+  lintegral_dirac' a (measurable_maxECost x)
 
 @[simp]
 theorem expectedMaxCost_dirac (a : G) (x : ι → G) :
-    expectedMaxCost ((Measure.dirac a).toProbabilityMeasure) x = maxCost x a := by
-  simp only [expectedMaxCost, Measure.coe_toProbabilityMeasure]
-  exact integral_dirac' _ a (stronglyMeasurable_maxCost x)
+    expectedMaxCost ((Measure.dirac a).toProbabilityMeasure) x = maxCost x a :=
+  integral_dirac' _ a (stronglyMeasurable_maxCost x)
 
 /-- Evaluate `expectedMaxECost` of a mapped `PMF` over a finite index type `α`. -/
 theorem expectedMaxECost_ofPMF_map_fintype {α : Type*} [Fintype α] (q : PMF α) (g : α → G)
@@ -386,12 +379,11 @@ theorem exists_expectedCost_ge_half_dist {μ : ProbabilityMeasure G} (hfin : Has
     (a b : G) :
     dist a b / 2 ≤ expectedCost μ a ∨ dist a b / 2 ≤ expectedCost μ b := by
   have hsum : dist a b ≤ expectedCost μ a + expectedCost μ b := by
-    calc dist a b
-        = ∫ _ : G, dist a b ∂(μ : Measure G) := by simp
-      _ ≤ ∫ y : G, (dist a y + dist b y) ∂(μ : Measure G) := by
-          refine integral_mono (integrable_const _) ((hfin a).add (hfin b)) fun y => ?_
-          simpa only [dist_comm y b] using dist_triangle a y b
-      _ = expectedCost μ a + expectedCost μ b := integral_add (hfin a) (hfin b)
+    rw [expectedCost, expectedCost, ← integral_add (hfin a) (hfin b)]
+    simpa only [integral_const, probReal_univ, one_smul] using
+      integral_mono (integrable_const (dist a b)) (by exact (hfin a).add (hfin b) :
+        Integrable (fun y => dist a y + dist b y) (μ : Measure G)) fun y =>
+          dist_comm y b ▸ dist_triangle a y b
   by_contra! h
   linarith
 
@@ -433,32 +425,30 @@ theorem expectedMaxCost_deterministic (f : (ι → G) → G) (x : ι → G) :
 /-- When `ι` is nonempty, any mechanism satisfying `M.HasMaxCostApproxRatio α` automatically has
 finite expected distance cost `HasFiniteCost (M x)` on every profile `x`. -/
 theorem HasMaxCostApproxRatio.hasFiniteCost [Nonempty ι] {M : Mechanism ι G} {α : ℝ}
-    (h : M.HasMaxCostApproxRatio α) (x : ι → G) : HasFiniteCost (M x) := by
+    (h : M.HasMaxCostApproxRatio α) (x : ι → G) : HasFiniteCost (M x) :=
   have : Nonempty G := (M x).nonempty
-  obtain ⟨i₀⟩ := ‹Nonempty ι›
-  have hlt : expectedECost (M x) (x i₀) < ⊤ :=
-    (expectedECost_le_expectedMaxECost (M x) x i₀).trans_lt
-      ((h x).trans_lt (ENNReal.mul_lt_top ENNReal.ofReal_lt_top (optMaxECost_lt_top x)))
-  exact hasFiniteCost_of_exists_integrable
-    ⟨x i₀, (expectedECost_lt_top_iff_integrable (M x) (x i₀)).mp hlt⟩
+  ‹Nonempty ι›.elim fun i₀ => hasFiniteCost_of_exists_integrable ⟨x i₀,
+    (expectedECost_lt_top_iff_integrable (M x) (x i₀)).mp <|
+      (expectedECost_le_expectedMaxECost (M x) x i₀).trans_lt
+        ((h x).trans_lt (ENNReal.mul_lt_top ENNReal.ofReal_lt_top (optMaxECost_lt_top x)))⟩
 
 /-- Real-valued characterization of `HasMaxCostApproxRatio α` (`0 ≤ α`) under `HasFiniteCost`. -/
 theorem hasMaxCostApproxRatio_iff_expectedMaxCost_le [Nonempty G] {M : Mechanism ι G}
     {α : ℝ} (hα : 0 ≤ α) (hfin : ∀ x, HasFiniteCost (M x)) :
-    M.HasMaxCostApproxRatio α ↔ ∀ x : ι → G, expectedMaxCost (M x) x ≤ α * optMaxCost x := by
-  refine forall_congr' fun x => ?_
-  rw [expectedMaxECost_eq_ofReal_expectedMaxCost ((hfin x).integrable_maxCost x),
-    optMaxECost_eq_ofReal_optMaxCost, ← ENNReal.ofReal_mul hα]
-  exact ENNReal.ofReal_le_ofReal_iff (mul_nonneg hα (optMaxCost_nonneg x))
+    M.HasMaxCostApproxRatio α ↔ ∀ x : ι → G, expectedMaxCost (M x) x ≤ α * optMaxCost x :=
+  forall_congr' fun x => by
+    rw [expectedMaxECost_eq_ofReal_expectedMaxCost ((hfin x).integrable_maxCost x),
+      optMaxECost_eq_ofReal_optMaxCost, ← ENNReal.ofReal_mul hα,
+      ENNReal.ofReal_le_ofReal_iff (mul_nonneg hα (optMaxCost_nonneg x))]
 
 /-- Deterministic characterization of `HasMaxCostApproxRatio α` (`0 ≤ α`) on a nonempty space. -/
 theorem hasMaxCostApproxRatio_deterministic_iff [Nonempty G] (f : (ι → G) → G)
     {α : ℝ} (hα : 0 ≤ α) :
     (deterministic f).HasMaxCostApproxRatio α ↔
       ∀ x : ι → G, maxCost x (f x) ≤ α * optMaxCost x := by
-  rw [hasMaxCostApproxRatio_iff_expectedMaxCost_le (M := deterministic f) hα
-    fun x => hasFiniteCost_dirac (f x)]
-  exact forall_congr' fun x => by simp only [expectedMaxCost_deterministic]
+  simpa only [expectedMaxCost_deterministic] using
+    hasMaxCostApproxRatio_iff_expectedMaxCost_le (M := deterministic f) hα
+      fun x => hasFiniteCost_dirac (f x)
 
 end Measurable
 
@@ -467,11 +457,12 @@ satisfies `1 ≤ α`. -/
 theorem HasMaxCostApproxRatio.one_le_of_pos {M : Mechanism ι G} {α : ℝ}
     (h : M.HasMaxCostApproxRatio α) {x : ι → G} (hx : 0 < optMaxECost x) : 1 ≤ α := by
   have : Nonempty G := (M x).nonempty
-  by_contra hlt1
-  have hmul := ENNReal.mul_lt_mul_right hx.ne' (optMaxECost_lt_top x).ne
-    (ENNReal.ofReal_lt_one.mpr (lt_of_not_ge hlt1))
-  rw [mul_comm, mul_comm _ 1, one_mul] at hmul
-  exact (hmul.trans_le ((optMaxECost_le_expectedMaxECost (M x) x).trans (h x))).false
+  refine le_of_not_gt fun hlt1 => ?_
+  have hmul :=
+    ENNReal.mul_lt_mul_right hx.ne' (optMaxECost_lt_top x).ne (ENNReal.ofReal_lt_one.mpr hlt1)
+  exact ((show ENNReal.ofReal α * optMaxECost x < optMaxECost x by
+    simpa only [one_mul, mul_comm] using hmul).trans_le
+    ((optMaxECost_le_expectedMaxECost (M x) x).trans (h x))).false
 
 /-- On a nontrivial metric space with at least two agents, any maximum-cost approximation ratio is
 at least `1`. -/
@@ -485,10 +476,9 @@ theorem HasMaxCostApproxRatio.one_le {G : Type*} [MetricSpace G] [MeasurableSpac
   refine h.one_le_of_pos (x := x) (lt_of_lt_of_le
     (ENNReal.div_pos (edist_pos.mpr hab).ne' (ENNReal.ofNat_ne_top (n := 2))) (le_iInf fun y => ?_))
   rw [ENNReal.div_le_iff_le_mul (Or.inl (by norm_num)) (Or.inl (by norm_num)), mul_comm, two_mul]
-  calc edist a b ≤ edist a y + edist y b := edist_triangle a y b
-    _ = edist (x i) y + edist (x j) y := by simp [x, hij.symm, edist_comm y b]
-    _ ≤ maxECost x y + maxECost x y :=
-        add_le_add (edist_le_maxECost x y i) (edist_le_maxECost x y j)
+  exact (edist_triangle a y b).trans <| (by simp [x, hij.symm, edist_comm y b] :
+    edist a y + edist y b = edist (x i) y + edist (x j) y) ▸
+    add_le_add (edist_le_maxECost x y i) (edist_le_maxECost x y j)
 
 end MaxCostApprox
 
@@ -561,23 +551,19 @@ theorem leftmost_rightmost_of_bounds {x : ι → ℝ} {l r : ℝ}
 /-- Every order statistic `Cslib.ForMathlib.Fintype.orderStatistic x k` lies in
 `[leftmost x, rightmost x]`. -/
 theorem orderStatistic_mem_Icc_leftmost_rightmost (x : ι → ℝ) (k : ℕ) :
-    orderStatistic x k ∈ Set.Icc (leftmost x) (rightmost x) := by
-  rw [orderStatistic_eq_min]
-  have hk : min k (Fintype.card ι - 1) < Fintype.card ι :=
-    Nat.lt_of_le_of_lt (min_le_right _ _) (Nat.sub_lt Fintype.card_pos zero_lt_one)
-  obtain ⟨i, hi⟩ := (orderStatistic_isOrderStatistic x hk).1
-  exact ⟨hi ▸ leftmost_le x i, hi ▸ le_rightmost x i⟩
+    orderStatistic x k ∈ Set.Icc (leftmost x) (rightmost x) :=
+  let ⟨i, hi⟩ := (orderStatistic_isOrderStatistic x
+    (Nat.lt_of_le_of_lt (min_le_right k _) (Nat.sub_lt Fintype.card_pos zero_lt_one))).1
+  orderStatistic_eq_min x k ▸ ⟨hi ▸ leftmost_le x i, hi ▸ le_rightmost x i⟩
 
 /-- `leftmost x` coincides with the `0`-th order statistic
 `Cslib.ForMathlib.Fintype.orderStatistic x 0`. -/
 theorem leftmost_eq_orderStatistic_zero (x : ι → ℝ) :
-    leftmost x = orderStatistic x 0 := by
-  symm
-  obtain ⟨i, hi⟩ := exists_eq_leftmost x
-  refine orderStatistic_eq_of_isOrderStatistic Fintype.card_pos
-    ⟨⟨i, hi⟩, ?_, Finset.card_pos.mpr ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi.le⟩⟩⟩
-  rw [Finset.filter_eq_empty_iff.mpr fun j _ => not_lt.mpr (leftmost_le x j)]
-  simp
+    leftmost x = orderStatistic x 0 :=
+  let ⟨i, hi⟩ := exists_eq_leftmost x
+  (orderStatistic_eq_of_isOrderStatistic Fintype.card_pos ⟨⟨i, hi⟩, by
+    simp [Finset.filter_eq_empty_iff.mpr fun j _ => not_lt.mpr (leftmost_le x j)],
+    Finset.card_pos.mpr ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi.le⟩⟩⟩).symm
 
 /-- `leftmostMechanism` equals `orderStatisticMechanism 0`. -/
 theorem leftmostMechanism_eq_orderStatisticMechanism :
@@ -590,19 +576,17 @@ theorem maxCost_real_eq (x : ι → ℝ) (y : ℝ) :
   obtain ⟨il, hil⟩ := exists_eq_leftmost x
   obtain ⟨ir, hir⟩ := exists_eq_rightmost x
   rw [center]
-  refine le_antisymm (maxCost_le_iff.mpr fun i => ?_) (le_sub_iff_add_le.mp (abs_le.mpr ?_))
-  · rw [Real.dist_eq, abs_le]
+  refine le_antisymm (maxCost_le_iff.mpr fun i => by
+    rw [Real.dist_eq, abs_le]
     exact ⟨by linarith [leftmost_le x i, le_abs_self (y - (leftmost x + rightmost x) / 2)],
-      by linarith [le_rightmost x i, neg_le_abs (y - (leftmost x + rightmost x) / 2)]⟩
-  · have hdl := Real.dist_eq (x il) y ▸ dist_le_maxCost x y il
-    have hdr := Real.dist_eq (x ir) y ▸ dist_le_maxCost x y ir
-    exact ⟨by linarith [le_abs_self (x ir - y)],
-      by linarith [neg_le_abs (x il - y)]⟩
+      by linarith [le_rightmost x i, neg_le_abs (y - (leftmost x + rightmost x) / 2)]⟩)
+    (le_sub_iff_add_le.mp (abs_le.mpr
+      ⟨by linarith [Real.dist_eq (x ir) y ▸ dist_le_maxCost x y ir, le_abs_self (x ir - y)],
+       by linarith [Real.dist_eq (x il) y ▸ dist_le_maxCost x y il, neg_le_abs (x il - y)]⟩))
 
 /-- The midpoint `center x` minimizes `maxCost x` on `ℝ`
 ([ProcacciaTennenholtz2013] §3.2, p. 18:8). -/
-theorem center_isMinimaxOptimal (x : ι → ℝ) : IsMinimaxOptimal x (center x) := by
-  intro z
+theorem center_isMinimaxOptimal (x : ι → ℝ) : IsMinimaxOptimal x (center x) := fun z => by
   rw [maxCost_real_eq, maxCost_real_eq, sub_self, abs_zero, zero_add]
   linarith [abs_nonneg (z - center x)]
 
@@ -618,40 +602,39 @@ any finite nonempty `ι`: for any probability distribution `μ` on `ℝ` with `H
 theorem expectedMaxCost_eq_expectedCost_center_add {μ : ProbabilityMeasure ℝ}
     (hfin : HasFiniteCost μ) (x : ι → ℝ) :
     expectedMaxCost μ x = expectedCost μ (center x) + optMaxCost x := by
-  have hfun : maxCost x = fun y => dist (center x) y + optMaxCost x := by
-    funext y
-    rw [maxCost_real_eq, optMaxCost_real_eq, Real.dist_eq, abs_sub_comm]
-  rw [expectedMaxCost, hfun, integral_add (hfin (center x)) (integrable_const _)]
+  rw [expectedMaxCost,
+    show maxCost x = fun y => dist (center x) y + optMaxCost x from funext fun y =>
+      by rw [maxCost_real_eq, optMaxCost_real_eq, Real.dist_eq, abs_sub_comm],
+    integral_add (hfin (center x)) (integrable_const _)]
   simp [expectedCost]
 
 private lemma leftmost_rightmost_two_plus_mid [DecidableEq ι] {i₁ i₂ : ι} (h12 : i₁ ≠ i₂)
     {a b m : ℝ} (ham : a ≤ m) (hmb : m ≤ b) :
     leftmost (fun j : ι => if j = i₁ then a else if j = i₂ then b else m) = a ∧
-      rightmost (fun j : ι => if j = i₁ then a else if j = i₂ then b else m) = b := by
-  refine leftmost_rightmost_of_bounds (i₀ := i₁) (i₁ := i₂) (by simp) (by simp [h12.symm]) ?_
-  intro j
-  by_cases hj1 : j = i₁ <;> by_cases hj2 : j = i₂ <;>
-    simp [hj1, hj2, h12.symm, ham, hmb, ham.trans hmb]
+      rightmost (fun j : ι => if j = i₁ then a else if j = i₂ then b else m) = b :=
+  leftmost_rightmost_of_bounds (i₀ := i₁) (i₁ := i₂) (by simp) (by simp [h12.symm]) fun j => by
+    by_cases hj1 : j = i₁ <;> by_cases hj2 : j = i₂ <;>
+      simp [hj1, hj2, h12.symm, ham, hmb, ham.trans hmb]
 
 private lemma leftmost_rightmost_update_first [DecidableEq ι] {i₁ i₂ : ι} (h12 : i₁ ≠ i₂)
     {a₀ a b m : ℝ} (ham : a ≤ m) (hmb : m ≤ b) :
     leftmost (Function.update (fun j => if j = i₁ then a₀ else if j = i₂ then b else m) i₁ a) = a ∧
       rightmost (Function.update (fun j => if j = i₁ then a₀ else if j = i₂ then b else m) i₁ a) =
-        b := by
-  have heq : Function.update (fun j => if j = i₁ then a₀ else if j = i₂ then b else m) i₁ a =
-      fun j => if j = i₁ then a else if j = i₂ then b else m :=
-    funext fun j => by by_cases h : j = i₁ <;> simp [h]
-  exact heq ▸ leftmost_rightmost_two_plus_mid h12 ham hmb
+        b :=
+  (show Function.update (fun j => if j = i₁ then a₀ else if j = i₂ then b else m) i₁ a =
+      fun j => if j = i₁ then a else if j = i₂ then b else m from
+    funext fun j => by by_cases h : j = i₁ <;> simp [h]) ▸
+    leftmost_rightmost_two_plus_mid h12 ham hmb
 
 private lemma leftmost_rightmost_update_second [DecidableEq ι] {i₁ i₂ : ι} (h12 : i₁ ≠ i₂)
     {a b₀ b m : ℝ} (ham : a ≤ m) (hmb : m ≤ b) :
     leftmost (Function.update (fun j => if j = i₁ then a else if j = i₂ then b₀ else m) i₂ b) = a ∧
       rightmost (Function.update (fun j => if j = i₁ then a else if j = i₂ then b₀ else m) i₂ b) =
-        b := by
-  have heq : Function.update (fun j => if j = i₁ then a else if j = i₂ then b₀ else m) i₂ b =
-      fun j => if j = i₁ then a else if j = i₂ then b else m :=
-    funext fun j => by by_cases h : j = i₂ <;> simp [h, h12.symm]
-  exact heq ▸ leftmost_rightmost_two_plus_mid h12 ham hmb
+        b :=
+  (show Function.update (fun j => if j = i₁ then a else if j = i₂ then b₀ else m) i₂ b =
+      fun j => if j = i₁ then a else if j = i₂ then b else m from
+    funext fun j => by by_cases h : j = i₂ <;> simp [h, h12.symm]) ▸
+    leftmost_rightmost_two_plus_mid h12 ham hmb
 
 /-- For `2 ≤ Fintype.card ι`, the midpoint mechanism `centerMechanism` is not strategyproof
 ([ProcacciaTennenholtz2013] §3.2, p. 18:8): on the profile with agent `i₁` at `0` and all other
@@ -663,13 +646,11 @@ theorem not_isStrategyProof_centerMechanism [DecidableEq ι] (hcard : 2 ≤ Fint
   intro hsp
   obtain ⟨i₁, i₂, h12⟩ := Fintype.one_lt_card_iff.mp hcard
   let x : ι → ℝ := fun j => if j = i₁ then 0 else if j = i₂ then 1 else 1
-  have hx : leftmost x = 0 ∧ rightmost x = 1 :=
-    leftmost_rightmost_two_plus_mid h12 zero_le_one le_rfl
-  have hx' : leftmost (Function.update x i₂ 2) = 0 ∧ rightmost (Function.update x i₂ 2) = 2 :=
-    leftmost_rightmost_update_second h12 zero_le_one one_le_two
-  have hx2 : x i₂ = 1 := by simp [x, h12.symm]
+  have hx := leftmost_rightmost_two_plus_mid h12 zero_le_one le_rfl
+  have hx' := leftmost_rightmost_update_second (b₀ := 1) h12 zero_le_one one_le_two
   have hle := hsp x i₂ 2
-  rw [hx2, center, hx.1, hx.2, center, hx'.1, hx'.2, Real.dist_eq, Real.dist_eq] at hle
+  rw [show x i₂ = 1 by simp [x, h12.symm], center, hx.1, hx.2, center, hx'.1, hx'.2,
+    Real.dist_eq, Real.dist_eq] at hle
   norm_num at hle
 
 /-! ### Tight deterministic `2`-approximation (Theorems 3.1 and 3.2) -/
@@ -680,9 +661,7 @@ theorem maxCost_le_two_mul_optMaxCost_of_mem_Icc {x : ι → ℝ} {y : ℝ}
     (hy : y ∈ Set.Icc (leftmost x) (rightmost x)) :
     maxCost x y ≤ 2 * optMaxCost x := by
   rw [maxCost_real_eq, optMaxCost_real_eq, center]
-  exact le_sub_iff_add_le.mp (abs_le.mpr
-    ⟨by linarith [hy.1],
-     by linarith [hy.2]⟩)
+  exact le_sub_iff_add_le.mp (abs_le.mpr ⟨by linarith [hy.1], by linarith [hy.2]⟩)
 
 /-- Every fixed `k`-th order-statistic mechanism on `ℝ` is `2`-approximate for maximum cost. -/
 theorem orderStatisticMechanism_hasMaxCostApproxRatio_two (k : ℕ) :
@@ -728,34 +707,33 @@ theorem two_le_of_deterministic_isStrategyProof [DecidableEq ι] (hcard : 2 ≤ 
   have : Nonempty ι := Fintype.card_pos_iff.mp (lt_of_lt_of_le (by decide) hcard)
   have hdet := (Mechanism.hasMaxCostApproxRatio_deterministic_iff f
     (zero_le_one.trans (happrox.one_le hcard))).mp happrox
-  have hsp_det := (Mechanism.isStrategyProof_deterministic_iff f).mp hsp
   obtain ⟨i₁, i₂, h12⟩ := Fintype.one_lt_card_iff.mp hcard
   let x : ι → ℝ := fun j => if j = i₁ then 0 else if j = i₂ then 1 else 1 / 2
   set y := f x
-  have hfix : ∀ i c, x i = c → f (Function.update x i y) = y := fun i c hxi => by
-    have h := hsp_det (Function.update x i y) i c
-    rw [Function.update_self, Function.update_idem, ← hxi, Function.update_eq_self,
-      dist_self] at h
-    exact (dist_le_zero.mp h).symm
+  have hstep (i : ι) (c l r : ℝ) (hxi : x i = c)
+      (hlr : leftmost (Function.update x i y) = l ∧ rightmost (Function.update x i y) = r)
+      (hy_end : y = l ∨ y = r) (hlt : l < r) : 2 ≤ α := by
+    have hfix : f (Function.update x i y) = y := by
+      have h := (Mechanism.isStrategyProof_deterministic_iff f).mp hsp (Function.update x i y) i c
+      rw [Function.update_self, Function.update_idem, ← hxi, Function.update_eq_self,
+        dist_self] at h
+      exact (dist_le_zero.mp h).symm
+    have hbd := hdet (Function.update x i y)
+    have habs : |y - (l + r) / 2| = (r - l) / 2 := hy_end.elim
+      (fun h => h ▸ by
+        rw [abs_of_nonpos (by linarith)]
+        ring)
+      (fun h => h ▸ by
+        rw [abs_of_nonneg (by linarith)]
+        ring)
+    rw [hfix, maxCost_real_eq, optMaxCost_real_eq, center, hlr.1, hlr.2, habs] at hbd
+    exact (show (2 : ℝ) = (r - l) / ((r - l) / 2) by field_simp [(sub_pos.mpr hlt).ne']).trans_le
+      ((div_le_iff₀ (by linarith)).mpr (by linarith))
   rcases le_total (1 / 2) y with hy | hy
-  · let x' := Function.update x i₂ y
-    have hx' : leftmost x' = 0 ∧ rightmost x' = y :=
-      leftmost_rightmost_update_second h12 (by norm_num) hy
-    have hbd := hdet x'
-    rw [hfix i₂ 1 (by simp [x, h12.symm]), maxCost_real_eq, optMaxCost_real_eq, center,
-      hx'.1, hx'.2, abs_of_nonneg (by linarith)] at hbd
-    have hy_ne : y ≠ 0 := by linarith
-    calc (2 : ℝ) = y / (y / 2) := by field_simp [hy_ne]
-      _ ≤ α := (div_le_iff₀ (by linarith)).mpr (by linarith)
-  · let x' := Function.update x i₁ y
-    have hx' : leftmost x' = y ∧ rightmost x' = 1 :=
-      leftmost_rightmost_update_first h12 hy (by norm_num)
-    have hbd := hdet x'
-    rw [hfix i₁ 0 (by simp [x]), maxCost_real_eq, optMaxCost_real_eq, center,
-      hx'.1, hx'.2, abs_of_nonpos (by linarith)] at hbd
-    have hy_ne : 1 - y ≠ 0 := by linarith
-    calc (2 : ℝ) = (1 - y) / ((1 - y) / 2) := by field_simp [hy_ne]
-      _ ≤ α := (div_le_iff₀ (by linarith)).mpr (by linarith)
+  · exact hstep i₂ 1 0 y (by simp [x, h12.symm])
+      (leftmost_rightmost_update_second h12 (by norm_num) hy) (Or.inr rfl) (by linarith)
+  · exact hstep i₁ 0 y 1 (by simp [x])
+      (leftmost_rightmost_update_first h12 hy (by norm_num)) (Or.inl rfl) (by linarith)
 
 /-! ### Randomized Left–Right–Midpoint (`lrmMechanism`) and tight `3/2` bound -/
 
@@ -778,8 +756,10 @@ theorem lrmPMF_apply_of_lt {x : ι → ℝ} (hlt : leftmost x < rightmost x) :
     lrmPMF x (leftmost x) = 1 / 4 ∧
       lrmPMF x (rightmost x) = 1 / 4 ∧
       lrmPMF x (center x) = 1 / 2 := by
-  have hlc : leftmost x < center x := by rw [center]; linarith
-  have hcr : center x < rightmost x := by rw [center]; linarith
+  have hlc : leftmost x < center x := by
+    linarith [show center x = (leftmost x + rightmost x) / 2 from rfl]
+  have hcr : center x < rightmost x := by
+    linarith [show center x = (leftmost x + rightmost x) / 2 from rfl]
   have happly (y : ℝ) : lrmPMF x y =
       (if y = leftmost x then 4⁻¹ else 0) + (if y = rightmost x then 4⁻¹ else 0) +
         (if y = center x then 4⁻¹ else 0) + (if y = center x then 4⁻¹ else 0) := by
@@ -788,13 +768,12 @@ theorem lrmPMF_apply_of_lt {x : ι → ℝ} (hlt : leftmost x < rightmost x) :
       Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.cons_val_three,
       Matrix.head_cons, Matrix.tail_cons]
     rfl
-  refine ⟨?_, ?_, ?_⟩
-  · simp only [happly, ↓reduceIte, hlt.ne, hlc.ne, add_zero]; norm_num
-  · simp only [happly, ↓reduceIte, hlt.ne', hcr.ne', zero_add, add_zero]; norm_num
-  · have h4 : (4 : ℝ≥0∞) = 2 * 2 := by norm_num
-    simp only [happly, ↓reduceIte, hlc.ne', hcr.ne, zero_add, h4, one_div,
-      ENNReal.mul_inv (Or.inl two_ne_zero) (Or.inl ENNReal.ofNat_ne_top),
-      ← mul_add, ENNReal.inv_two_add_inv_two, mul_one]
+  exact ⟨by simp only [happly, ↓reduceIte, hlt.ne, hlc.ne, add_zero, one_div],
+    by simp only [happly, ↓reduceIte, hlt.ne', hcr.ne', zero_add, add_zero, one_div],
+    by simp only [happly, ↓reduceIte, hlc.ne', hcr.ne, zero_add,
+      show (4 : ℝ≥0∞) = 2 * 2 by norm_num, one_div,
+      ENNReal.mul_inv (Or.inl two_ne_zero) (Or.inl ENNReal.ofNat_ne_top), ← mul_add,
+      ENNReal.inv_two_add_inv_two, mul_one]⟩
 
 theorem lrmMechanism_hasFiniteCost (x : ι → ℝ) : HasFiniteCost (lrmMechanism x) :=
   hasFiniteCost_ofPMF_map_finite _ _
@@ -812,14 +791,23 @@ theorem expectedCost_lrmMechanism (x : ι → ℝ) (loc : ℝ) :
     Matrix.tail_cons]
   ring
 
+private theorem expectedCost_lrm_of_mem_Icc {x : ι → ℝ} {y : ℝ}
+    (hl : leftmost x ≤ y) (hr : y ≤ rightmost x) :
+    expectedCost (lrmMechanism x) y =
+      (rightmost x - leftmost x) / 4 + 1 / 2 * |y - center x| := by
+  rw [expectedCost_lrmMechanism, abs_of_nonneg (sub_nonneg.mpr hl),
+    abs_of_nonpos (sub_nonpos.mpr hr)]
+  ring
+
 /-- On every profile `x : ι → ℝ`, `lrmMechanism` incurs expected maximum cost identically equal to
 `(3 / 2) * optMaxCost x` ([ProcacciaTennenholtz2013] §3.2, proof of Theorem 3.3, p. 18:9). -/
 theorem expectedMaxCost_lrmMechanism (x : ι → ℝ) :
     expectedMaxCost (lrmMechanism x) x = (3 / 2) * optMaxCost x := by
   have hle := leftmost_le_rightmost x
+  have hlc : leftmost x ≤ center x := show leftmost x ≤ (leftmost x + rightmost x) / 2 by linarith
+  have hcr : center x ≤ rightmost x := show (leftmost x + rightmost x) / 2 ≤ rightmost x by linarith
   rw [expectedMaxCost_eq_expectedCost_center_add (lrmMechanism_hasFiniteCost x) x,
-    expectedCost_lrmMechanism, optMaxCost_real_eq, center, sub_self, abs_zero,
-    abs_of_nonneg (by linarith), abs_of_nonpos (by linarith)]
+    expectedCost_lrm_of_mem_Icc hlc hcr, optMaxCost_real_eq, sub_self, abs_zero]
   ring
 
 /-- **Theorem 3.3** of [ProcacciaTennenholtz2013] (§3.2, p. 18:9), approximation part:
@@ -829,20 +817,6 @@ theorem lrmMechanism_hasMaxCostApproxRatio :
   (Mechanism.hasMaxCostApproxRatio_iff_expectedMaxCost_le (by norm_num)
     lrmMechanism_hasFiniteCost).mpr fun x => (expectedMaxCost_lrmMechanism x).le
 
-private theorem expectedCost_lrm_leftmost (x : ι → ℝ) :
-    expectedCost (lrmMechanism x) (leftmost x) = (rightmost x - leftmost x) / 2 := by
-  have hle := leftmost_le_rightmost x
-  rw [expectedCost_lrmMechanism, center, sub_self, abs_zero,
-    abs_of_nonpos (by linarith), abs_of_nonpos (by linarith)]
-  ring
-
-private theorem expectedCost_lrm_rightmost (x : ι → ℝ) :
-    expectedCost (lrmMechanism x) (rightmost x) = (rightmost x - leftmost x) / 2 := by
-  have hle := leftmost_le_rightmost x
-  rw [expectedCost_lrmMechanism, center, sub_self, abs_zero,
-    abs_of_nonneg (by linarith), abs_of_nonneg (by linarith)]
-  ring
-
 /-- **Theorem 3.3** of [ProcacciaTennenholtz2013] (§3.2, pp. 18:9–18:10), incentive part:
 `lrmMechanism` is weakly group strategyproof (what Procaccia and Tennenholtz call "group
 strategyproof"). -/
@@ -850,9 +824,8 @@ theorem lrmMechanism_isWeakGroupStrategyProof [DecidableEq ι] :
     (lrmMechanism (ι := ι)).IsWeakGroupStrategyProof := by
   intro x z A hA
   set x' := A.piecewise z x
-  suffices h : ∃ i ∈ A,
-      expectedCost (lrmMechanism x) (x i) ≤ expectedCost (lrmMechanism x') (x i) by
-    obtain ⟨i, hi, hle⟩ := h
+  suffices ∃ i ∈ A, expectedCost (lrmMechanism x) (x i) ≤ expectedCost (lrmMechanism x') (x i) by
+    obtain ⟨i, hi, hle⟩ := this
     exact ⟨i, hi, (expectedECost_le_iff_expectedCost_le
       (lrmMechanism_hasFiniteCost x (x i)) (lrmMechanism_hasFiniteCost x' (x i))).mpr hle⟩
   set l := leftmost x
@@ -861,14 +834,20 @@ theorem lrmMechanism_isWeakGroupStrategyProof [DecidableEq ι] :
   set r' := rightmost x'
   have hlr : l ≤ r := leftmost_le_rightmost x
   have hlr' : l' ≤ r' := leftmost_le_rightmost x'
-  have hleft_mem : l < l' → ∃ i ∈ A, x i = l := fun _ => by
-    obtain ⟨i, hi⟩ := exists_eq_leftmost x
-    refine ⟨i, by_contra fun hni => ?_, hi⟩
-    linarith [leftmost_le x' i, (Finset.piecewise_eq_of_notMem A z x hni).trans hi]
-  have hright_mem : r' < r → ∃ i ∈ A, x i = r := fun _ => by
-    obtain ⟨i, hi⟩ := exists_eq_rightmost x
-    refine ⟨i, by_contra fun hni => ?_, hi⟩
-    linarith [le_rightmost x' i, (Finset.piecewise_eq_of_notMem A z x hni).trans hi]
+  have hleft_mem : l < l' → ∃ i ∈ A, x i = l := fun _ =>
+    let ⟨i, hi⟩ := exists_eq_leftmost x
+    ⟨i, by_contra fun hni => by
+      linarith [leftmost_le x' i, (Finset.piecewise_eq_of_notMem A z x hni).trans hi], hi⟩
+  have hright_mem : r' < r → ∃ i ∈ A, x i = r := fun _ =>
+    let ⟨i, hi⟩ := exists_eq_rightmost x
+    ⟨i, by_contra fun hni => by
+      linarith [le_rightmost x' i, (Finset.piecewise_eq_of_notMem A z x hni).trans hi], hi⟩
+  have hl_cost : expectedCost (lrmMechanism x) l = (r - l) / 2 := by
+    rw [expectedCost_lrm_of_mem_Icc le_rfl hlr, center, abs_of_nonpos (by linarith)]
+    ring
+  have hr_cost : expectedCost (lrmMechanism x) r = (r - l) / 2 := by
+    rw [expectedCost_lrm_of_mem_Icc hlr le_rfl, center, abs_of_nonneg (by linarith)]
+    ring
   have hcL : l ≤ l' → expectedCost (lrmMechanism x') l = (l' + r') / 2 - l := fun _ => by
     rw [expectedCost_lrmMechanism, center, abs_of_nonpos (by linarith),
       abs_of_nonpos (by linarith), abs_of_nonpos (by linarith)]
@@ -877,43 +856,31 @@ theorem lrmMechanism_isWeakGroupStrategyProof [DecidableEq ι] :
     rw [expectedCost_lrmMechanism, center, abs_of_nonneg (by linarith),
       abs_of_nonneg (by linarith), abs_of_nonneg (by linarith)]
     ring
-  rcases le_or_gt l' l with hll | hll
-  · rcases le_or_gt r r' with hrr | hrr
-    · -- Case 1: `l' ≤ l` and `r ≤ r'` (interval expands on both sides).
-      obtain ⟨i, hiA⟩ := hA
-      refine ⟨i, hiA, ?_⟩
-      dsimp only [l, r, l', r'] at hll hrr
-      have hcen_diff : |center x' - center x| ≤
-          ((leftmost x - leftmost x') + (rightmost x' - rightmost x)) / 2 := by
-        rw [center, center, abs_le]
-        constructor <;> linarith
-      rw [expectedCost_lrmMechanism, expectedCost_lrmMechanism,
-        abs_of_nonneg (sub_nonneg.mpr (leftmost_le x i)),
-        abs_of_nonpos (sub_nonpos.mpr (le_rightmost x i)),
-        abs_of_nonneg (a := x i - leftmost x') (by linarith [leftmost_le x i]),
-        abs_of_nonpos (a := x i - rightmost x') (by linarith [le_rightmost x i])]
-      linarith [abs_sub_le (x i) (center x') (center x)]
-    · -- Case 3: `l' ≤ l` and `r' < r` (rightmost agent must be in `A` and strictly loses).
-      obtain ⟨i, hiA, hxi⟩ := hright_mem hrr
-      exact ⟨i, hiA, by rw [hxi, expectedCost_lrm_rightmost, hcR hrr.le]; linarith⟩
-  · rcases le_or_gt r r' with hrr | hrr
-    · -- Case 2: `l < l'` and `r ≤ r'` (leftmost agent must be in `A` and strictly loses).
-      obtain ⟨i, hiA, hxi⟩ := hleft_mem hll
-      exact ⟨i, hiA, by rw [hxi, expectedCost_lrm_leftmost, hcL hll.le]; linarith⟩
-    · -- Case 4: `l < l'` and `r' < r` (both boundary agents lie in `A`, and their cost sum is
-      -- invariant `r - l`, so they cannot both strictly gain).
-      obtain ⟨iL, hiLA, hxiL⟩ := hleft_mem hll
-      obtain ⟨iR, hiRA, hxiR⟩ := hright_mem hrr
-      by_cases hL : expectedCost (lrmMechanism x) (x iL) ≤ expectedCost (lrmMechanism x') (x iL)
-      · exact ⟨iL, hiLA, hL⟩
-      · refine ⟨iR, hiRA, ?_⟩
-        have hsum : expectedCost (lrmMechanism x') (x iL) +
-            expectedCost (lrmMechanism x') (x iR) =
-            expectedCost (lrmMechanism x) (x iL) + expectedCost (lrmMechanism x) (x iR) := by
-          rw [hxiL, hxiR, hcL hll.le, hcR hrr.le, expectedCost_lrm_leftmost,
-            expectedCost_lrm_rightmost]
-          ring
-        linarith
+  rcases le_or_gt l' l with hll | hll <;> rcases le_or_gt r r' with hrr | hrr
+  · obtain ⟨i, hiA⟩ := hA
+    have hcen : |center x' - center x| ≤ ((l - l') + (r' - r)) / 2 :=
+      abs_le.mpr ⟨show _ ≤ (l' + r') / 2 - (l + r) / 2 by linarith,
+        show (l' + r') / 2 - (l + r) / 2 ≤ _ by linarith⟩
+    refine ⟨i, hiA, ?_⟩
+    rw [expectedCost_lrm_of_mem_Icc (leftmost_le x i) (le_rightmost x i),
+      expectedCost_lrm_of_mem_Icc (hll.trans (leftmost_le x i)) ((le_rightmost x i).trans hrr)]
+    linarith [abs_sub_le (x i) (center x') (center x)]
+  · obtain ⟨i, hiA, hxi⟩ := hright_mem hrr
+    refine ⟨i, hiA, ?_⟩
+    rw [hxi, hr_cost, hcR hrr.le]
+    linarith
+  · obtain ⟨i, hiA, hxi⟩ := hleft_mem hll
+    refine ⟨i, hiA, ?_⟩
+    rw [hxi, hl_cost, hcL hll.le]
+    linarith
+  · obtain ⟨iL, hiLA, hxiL⟩ := hleft_mem hll
+    obtain ⟨iR, hiRA, hxiR⟩ := hright_mem hrr
+    by_cases hL : expectedCost (lrmMechanism x) (x iL) ≤ expectedCost (lrmMechanism x') (x iL)
+    · exact ⟨iL, hiLA, hL⟩
+    · rw [hxiL, hl_cost, hcL hll.le] at hL
+      refine ⟨iR, hiRA, ?_⟩
+      rw [hxiR, hr_cost, hcR hrr.le]
+      linarith
 
 /-- `lrmMechanism` is unilaterally strategyproof. -/
 theorem lrmMechanism_isStrategyProof [DecidableEq ι] :
@@ -929,18 +896,22 @@ theorem not_isGroupStrategyProof_lrmMechanism [DecidableEq ι] (hcard : 3 ≤ Fi
     ¬ (lrmMechanism (ι := ι)).IsGroupStrategyProof := by
   intro hgsp
   obtain ⟨i₁, i₂, h12⟩ := Fintype.one_lt_card_iff.mp (lt_of_lt_of_le (by decide) hcard)
-  have hcard_lt : ({i₁, i₂} : Finset ι).card < (Finset.univ : Finset ι).card :=
-    lt_of_le_of_lt Finset.card_le_two (by rw [Finset.card_univ]; omega)
-  obtain ⟨i₃, _, hi₃⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard_lt
+  obtain ⟨i₃, _, hi₃⟩ := Finset.exists_mem_notMem_of_card_lt_card
+    (lt_of_le_of_lt (Finset.card_le_two (a := i₁) (b := i₂))
+      (show 2 < (Finset.univ : Finset ι).card from (Finset.card_univ (α := ι)).symm ▸ by omega))
   simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hi₃
   let x : ι → ℝ := fun j => if j = i₁ then 0 else if j = i₂ then 1 else 1 / 2
   let z : ι → ℝ := fun _ => 1 / 2
   have hx : leftmost x = 0 ∧ rightmost x = 1 :=
     leftmost_rightmost_two_plus_mid h12 (by norm_num) (by norm_num)
-  have hz : leftmost z = 1 / 2 ∧ rightmost z = 1 / 2 :=
-    leftmost_rightmost_of_bounds (i₀ := i₁) (i₁ := i₁) rfl rfl fun _ => ⟨le_rfl, le_rfl⟩
-  have hcen_x : center x = 1 / 2 := by rw [center, hx.1, hx.2]; norm_num
-  have hcen_z : center z = 1 / 2 := by rw [center, hz.1, hz.2]; norm_num
+  have hz := leftmost_rightmost_of_bounds (x := z) (i₀ := i₁) (i₁ := i₁) rfl rfl fun _ =>
+    ⟨le_rfl, le_rfl⟩
+  have hcen_x : center x = 1 / 2 := by
+    rw [center, hx.1, hx.2]
+    norm_num
+  have hcen_z : center z = 1 / 2 := by
+    rw [center, hz.1, hz.2]
+    norm_num
   refine hgsp x z Finset.univ ⟨fun j _ => ?_, i₃, Finset.mem_univ i₃, ?_⟩
   · rw [Finset.piecewise_univ, expectedECost_le_iff_expectedCost_le
       (lrmMechanism_hasFiniteCost z (x j)) (lrmMechanism_hasFiniteCost x (x j)),
@@ -949,7 +920,8 @@ theorem not_isGroupStrategyProof_lrmMechanism [DecidableEq ι] (hcard : 3 ≤ Fi
   · rw [Finset.piecewise_univ, expectedECost_lt_iff_expectedCost_lt
       (lrmMechanism_hasFiniteCost z (x i₃)) (lrmMechanism_hasFiniteCost x (x i₃)),
       expectedCost_lrmMechanism, expectedCost_lrmMechanism, hx.1, hx.2, hcen_x, hz.1, hz.2, hcen_z]
-    simp [x, hi₃.1, hi₃.2]; norm_num
+    simp only [x, hi₃.1, hi₃.2, ↓reduceIte]
+    norm_num
 
 omit [Nonempty ι] in
 /-- **Theorem 3.4** of [ProcacciaTennenholtz2013] (§3.2, p. 18:10): for `2 ≤ Fintype.card ι`, every
@@ -960,10 +932,7 @@ theorem three_halves_le_of_isStrategyProof [DecidableEq ι] (hcard : 2 ≤ Finty
     {α : ℝ} (happrox : M.HasMaxCostApproxRatio α) :
     3 / 2 ≤ α := by
   have : Nonempty ι := Fintype.card_pos_iff.mp (lt_of_lt_of_le (by decide) hcard)
-  have hfin : ∀ w : ι → ℝ, HasFiniteCost (M w) := happrox.hasFiniteCost
-  have hsp_real := (Mechanism.isStrategyProof_iff_expectedCost_le hfin).mp hsp
-  have happrox_real := (Mechanism.hasMaxCostApproxRatio_iff_expectedMaxCost_le
-    (zero_le_one.trans (happrox.one_le hcard)) hfin).mp happrox
+  have hfin := happrox.hasFiniteCost
   obtain ⟨i₁, i₂, h12⟩ := Fintype.one_lt_card_iff.mp hcard
   let x : ι → ℝ := fun j => if j = i₁ then 0 else if j = i₂ then 1 else 1 / 2
   have hhalf : 1 / 2 ≤ expectedCost (M x) 0 ∨ 1 / 2 ≤ expectedCost (M x) 1 := by
@@ -973,18 +942,18 @@ theorem three_halves_le_of_isStrategyProof [DecidableEq ι] (hcard : 2 ≤ Finty
       (hxi : x i = c) (hge : 1 / 2 ≤ expectedCost (M x) c)
       (hlr : r - l = 2 ∧ (l + r) / 2 = c) : 3 / 2 ≤ α := by
     set x' := Function.update x i z
-    have hsp' : expectedCost (M x) c ≤ expectedCost (M x') c := hxi ▸ hsp_real x i z
+    have hsp' : expectedCost (M x) c ≤ expectedCost (M x') c :=
+      hxi ▸ (Mechanism.isStrategyProof_iff_expectedCost_le hfin).mp hsp x i z
     have hmc := expectedMaxCost_eq_expectedCost_center_add (hfin x') x'
-    have hbd := happrox_real x'
+    have hbd := (Mechanism.hasMaxCostApproxRatio_iff_expectedMaxCost_le
+      (zero_le_one.trans (happrox.one_le hcard)) hfin).mp happrox x'
     rw [center, optMaxCost_real_eq, hx'.1, hx'.2, hlr.1, hlr.2] at hmc
     rw [optMaxCost_real_eq, hx'.1, hx'.2, hlr.1] at hbd
     linarith
   rcases hhalf with h0 | h1
-  · -- `1/2 ≤ expectedCost (M x) 0`: deviate agent `i₁` from `0` to `-1` (center `0`, opt `1`).
-    refine hdev i₁ (-1) (leftmost_rightmost_update_first h12 ?_ ?_) (by simp [x]) h0 ?_
+  · refine hdev i₁ (-1) (leftmost_rightmost_update_first h12 ?_ ?_) (by simp [x]) h0 ?_
     all_goals norm_num
-  · -- `1/2 ≤ expectedCost (M x) 1`: deviate agent `i₂` from `1` to `2` (center `1`, opt `1`).
-    refine hdev i₂ 2 (leftmost_rightmost_update_second h12 ?_ ?_) (by simp [x, h12.symm]) h1 ?_
+  · refine hdev i₂ 2 (leftmost_rightmost_update_second h12 ?_ ?_) (by simp [x, h12.symm]) h1 ?_
     all_goals norm_num
 
 end RealMaxCost

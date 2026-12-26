@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
-import CslibFrontier.Tactic.Realize
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Tactic.StrideOmega.Facts
 import CslibFrontier.Tactic.WramOmega
 
@@ -60,11 +60,12 @@ subsequent `RootPool` layers.
   `dirRootTailPosIdx_lt_tailOwnerRootOff`, `dirRootTailPosIdx_lt_poolDirFields`,
   `poolLocate_aux_bounds`: word-encoding, tail-directory injectivity, slab-capacity unfolding, and
   directory-field bounds for `RootPoolEnv` / `RootPoolEnvValid`.
-* `readDirField_framedTriple`, `realizes_readDirFieldGen`, `writeDirField_framedTriple`,
-  `realizes_writeDirFieldGen`, `readPoolSlot_framedTriple`, `realizes_readPoolSlotGen`,
-  `clientState_readPoolSlotGenProg`, `clientResult_readPoolSlotGenProg`,
-  `writePoolSlot_framedTriple`, `realizes_writePoolSlotGen`: `Memory.FramedTriple`,
-  `Realizes .exact`, and pure-run certificates for directory and physical-slot primitives.
+* `readDirField_framedTriple`, `realizesBounded_readDirFieldGen`, `realizes_readDirFieldGen`,
+  `writeDirField_framedTriple`, `realizes_writeDirFieldGen`, `readPoolSlot_framedTriple`,
+  `realizes_readPoolSlotGen`, `clientState_readPoolSlotGenProg`,
+  `clientResult_readPoolSlotGenProg`, `writePoolSlot_framedTriple`, `realizes_writePoolSlotGen`:
+  `Memory.FramedTriple`, `RealizesBounded .exact` (for `readDirFieldGenProg`), `Realizes .exact`,
+  and pure-run certificates for directory and physical-slot primitives.
 * `poolReadVal_framedTriple`, `realizes_poolReadValGen`, `poolWriteVal_framedTriple`,
   `realizes_poolWriteValGen`: `Memory.FramedTriple` and `Realizes .exact` certificates for `O(1)`
   worst-case pool point lookups and in-place updates.
@@ -526,11 +527,12 @@ theorem readDirField_framedTriple {w totalBits V : ℕ} {e : RootPoolEnv} {idx :
   exact readBitsAtGenProg_framedTriple rfl (rootPool_w_pos hv)
     (rootPool_dir_bounds hv hidx).1 hfr
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `readDirFieldGenProg`. -/
-theorem realizes_readDirFieldGen :
-    Realizes .exact readDirFieldGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`readDirFieldGenProg`. -/
+theorem realizesBounded_readDirFieldGen :
+    RealizesBounded .exact readDirFieldGenProg WordEncoding.encode WordEncoding.encode
       ReadDirFieldPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     rcases d with ⟨e, idx⟩
     obtain ⟨totalBits, _, hv, hfr, hidx⟩ := h
@@ -538,6 +540,12 @@ theorem realizes_readDirFieldGen :
     first
     | exact hlt.trans_le hv.htotal_pow
     | exact ⟨totalBits, hv.hw, rootPool_w_pos hv, hv.hptr_w, hlt, hfr⟩
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `readDirFieldGenProg`. -/
+theorem realizes_readDirFieldGen :
+    Realizes .exact readDirFieldGenProg WordEncoding.encode WordEncoding.encode
+      ReadDirFieldPre (fun _ _ => 0) :=
+  realizesBounded_readDirFieldGen.toRealizes
 
 /-- `readDirFieldGenProg` leaves the memory state unchanged. -/
 theorem clientState_readDirFieldGenProg (e : RootPoolEnv) (idx : ℕ) (s : Memory.State) :

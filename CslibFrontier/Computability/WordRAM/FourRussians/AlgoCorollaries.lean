@@ -52,8 +52,7 @@ full-word (`L = w`) regimes, and instantiates an end-to-end witness for array po
 
 * `Cslib.WordRAM.FourRussians.exists_fits_sqrt` finds a word width `w ≥ wMin` with
   `Fits w (extra w + slack)` for any overhead bounded by `C_bd * (max M 1) ^ (1 / 2)` whenever
-  `w ≤ logWidth 1 M`, shared by `AddressSpace.StateTransitionFriendly`, `ObliviousPopcountLog`, and
-  `ObliviousPopcountFilter`.
+  `w ≤ logWidth 1 M`, shared by `AddressSpace.StateTransitionFriendly` and `ObliviousPopcountLog`.
 * `Cslib.WordRAM.FourRussians.popcountFamily_op_eval` provides shared `capMixedOp` evaluation
   for the friendly `popcountBitOp` instruction of `popcountFamily`, used by the inline
   distributional check and by downstream `DataStructure/WordRAM/FourRussians` modules.

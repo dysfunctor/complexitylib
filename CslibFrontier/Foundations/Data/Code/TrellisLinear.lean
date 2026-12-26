@@ -29,8 +29,8 @@ variable {F : Type*} {k n m : ℕ} (G : LinearStateMachine F k n m)
 
 /-- The tagged encoder with transition and label given by (14.15) and (14.16). -/
 @[expose] def encoder [Semiring F] : Encoder (Fin m → F) (Fin k → F) (Fin n → F) where
-  tr s a := s ᵥ* G.P + a ᵥ* G.B
-  label s a := s ᵥ* G.Q + a ᵥ* G.D
+  tr := G.nextState
+  label := G.label
 
 /-- The endpoint and label word of a prefix agree with the stream semantics. -/
 theorem encoder_prefix [Semiring F] (s : Fin m → F) (u : ℕ → Fin k → F) (l : ℕ) :
@@ -41,12 +41,8 @@ theorem encoder_prefix [Semiring F] (s : Fin m → F) (u : ℕ → Fin k → F) 
   | zero => exact ⟨rfl, rfl⟩
   | succ l ih =>
     have hs (i : ℕ) :
-        G.state (G.encoder.tr s (u 0)) (u ∘ Nat.succ) i = G.state s u (i + 1) := by
-      induction i with
-      | zero => rfl
-      | succ i hi =>
-        rw [state, state, hi]
-        rfl
+        G.state (G.encoder.tr s (u 0)) (u ∘ Nat.succ) i = G.state s u (i + 1) :=
+      (G.state_succ' s u i).symm
     obtain ⟨hr, he⟩ := ih (G.encoder.tr s (u 0)) (u ∘ Nat.succ)
     dsimp only
     rw [List.ofFn_succ, List.ofFn_succ, Encoder.encode]

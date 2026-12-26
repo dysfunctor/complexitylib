@@ -39,11 +39,13 @@ This module instantiates the generic `Interactive.Spec` to depth-`0` `BCS.Public
   mutually exclusive with `PolyCommitScheme.PerfectHiding` / non-trivial
   `PolyCommitScheme.StatHiding` (`δ < 1`) over any field `F`, `spartanNIZKIOP` proves ROM
   completeness and knowledge soundness rather than zero knowledge.
-* Plain-model HVZK for the composed ZK-blinded Spartan core lives in
-  `CslibFrontier.Crypto.Protocols.Spartan.ZKCore`; multi-round transcript-chained programmable-ROM
-  zero knowledge, full multi-round BCS salt-based zero knowledge (`#6042`), combining computational
-  hiding with computational extractability and succinct hiding PCS evaluation openings, and
-  asymptotic PPT runtime certificates (`#5293`) remain follow-up work on `#13571`.
+* Individual ZK-blinded outer and inner sumchecks (`spartanOuterZKSumcheck`,
+  `spartanInnerZKSumcheck`) with completeness, HVZK, and soundness live in
+  `CslibFrontier.Crypto.Protocols.Spartan.ZKBlinding`; a sound composed ZK Spartan core,
+  multi-round transcript-chained programmable-ROM zero knowledge, full multi-round BCS salt-based
+  zero knowledge (`#6042`), combining computational hiding with computational extractability and
+  succinct hiding PCS evaluation openings, and asymptotic PPT runtime certificates (`#5293`) remain
+  follow-up work on `#13571`.
 
 ## Main definitions
 

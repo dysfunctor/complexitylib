@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.FourRussians.Compile
+import CslibFrontier.Computability.Program.MapComp
 import CslibFrontier.Computability.WordRAM.BoundedAllocation
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -539,15 +540,10 @@ private def localCappedSim (B : Basis) {q : ℕ} (ops : Fin q → BitOp) {k₁ k
 private theorem capBitOps_mapSimulates_capped {q r : ℕ} (ops : Fin q → BitOp) {k₁ k₂ : ℕ}
     (hk : k₁ ≤ k₂) (c : Code (extendBitOps .standard ops (fun _ => none)) r) :
     (capBitOps k₁ c).mapSimulates (localCappedSim .standard ops hk) = capBitOps k₂ c := by
-  induction c with
-  | skip | rand _ _ => rfl
-  | op o => cases o with | alu f _ _ => cases f <;> rfl | const | copy | load | store => rfl
-  | seq _ _ ih1 ih2 | branch _ _ _ ih1 ih2 =>
-    simp only [capBitOps, Code.mapSimulates, Cslib.Program.Code.map, id_eq] at ih1 ih2 ⊢
-    simp [ih1, ih2]
-  | loop _ _ ih | loopUntil _ _ ih =>
-    simp only [capBitOps, Code.mapSimulates, Cslib.Program.Code.map, id_eq] at ih ⊢
-    simp [ih]
+  dsimp only [capBitOps, Code.mapSimulates]
+  rw [Cslib.Program.Code.map_map]
+  exact congrArg (Cslib.Program.Code.map · id c) (funext (Sum.rec (fun o => by
+    cases o with | alu f _ _ => cases f <;> rfl | const | copy | load | store => rfl) fun _ => rfl))
 
 private theorem pairData_bounded {r w : ℕ} (a b : Fin r) {va vb : ℕ} {mem : ℕ → ℕ}
     (ha : Fits w va) (hb : Fits w vb) (hm : ∀ addr, Fits w (mem addr)) :

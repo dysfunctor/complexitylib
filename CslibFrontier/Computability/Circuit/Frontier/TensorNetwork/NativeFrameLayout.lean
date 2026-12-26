@@ -37,6 +37,8 @@ frame described here.
 * `FrameLayout.arenaEnd_le_frontier`, `FrameLayout.base_le_frontier`: the terminal arena
   and the cursor's base lie at or before the frontier.
 * `FrameLayout.frontier_le_nextCursor`: the next visit starts at or after the frontier.
+* `FrameLayout.words_eq`: on tables with at least one shrinking degree, a visit's guess words
+  and refresh indices are the sizes of one block of the two flat selection tapes.
 * `Visit.advance_eq`: on tables with at least one shrinking degree, `Visit.advance`
   moves a register state to the next frame of its layout.
 -/
@@ -114,6 +116,16 @@ theorem base_le_frontier : x.cursor.base ≤ x.frontier T :=
 /-- The next visit starts at or after the frontier. -/
 theorem frontier_le_nextCursor : x.frontier T ≤ (x.nextCursor T).base :=
   graphBase_le_frontier ..
+
+/-- On tables with at least one shrinking degree, a visit's `guessWords` and `indexWords` are the
+amounts by which `NativeBlock.readTape_succ` advances the two flat selection tapes. -/
+theorem words_eq {T : BlockTables K D} (ne : T.degrees ≠ []) (x : FrameLayout) :
+    x.guessWords T = guessRows T.port x.suffix T.degrees x.n * 8 ∧
+      x.indexWords T = T.nextBases x.n * 2 ^ x.suffix * Fintype.card D := by
+  obtain ⟨j, js, degrees⟩ := List.exists_cons_of_ne_nil ne
+  refine ⟨by simp only [guessWords, degrees, List.headD_cons, List.tail_cons], ?_⟩
+  simp only [indexWords, nodes, BlockTables.nextBases, degrees, List.headD_cons, List.tail_cons]
+  ac_rfl
 
 end FrameLayout
 

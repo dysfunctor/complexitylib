@@ -229,13 +229,12 @@ private theorem isQueryBounded_lsagSignWord (F : DecodablePrimeOrderGroupFamily)
     ProbOracleComp.IsQueryBounded
       (F.lsagSignWord n d m hWord ring msg signerIdx skWord) (max 1 ring.length) := by
   dsimp only [lsagSignWord]
-  by_cases hpre : F.lsagSignPrecheck d hWord ring signerIdx = true
+  by_cases hpre : (F.lsagSignPrecheck d hWord ring signerIdx &&
+      F.lsagSignSkValid d ring signerIdx skWord) = true
   · simp only [hpre, ite_true, lsagSignLoop]
-    have hpos : 0 < ring.length := by
-      simp only [lsagSignPrecheck, Bool.and_eq_true, Bool.not_eq_true',
-        List.isEmpty_eq_false_iff] at hpre
-      rcases hpre with ⟨⟨⟨_, hne⟩, _⟩, _⟩
-      exact List.length_pos_of_ne_nil hne
+    have hpos : 0 < ring.length :=
+      Nat.lt_of_le_of_lt (Nat.zero_le signerIdx)
+        (F.lsagSignPrecheck_idx_lt (Bool.and_eq_true_iff.mp hpre).1)
     have hsamp : ProbOracleComp.IsQueryBounded
         (ProbOracleComp.sample (spec := fun _ : Bool × List Bool => List Bool)
           (F.lsagSignSampleCoins n d ring.length)) 0 :=
@@ -341,7 +340,7 @@ private theorem closeTo_lsagRestrictedWordROHandler_step (F : DecodablePrimeOrde
         (Prod.map id lsagStateToFunc))
       (lsagRestrictedIdealFuncROHandler F d m hWord pkList beta forbid q (lsagStateToFunc st))
       ((((ringMax + 1 : ℕ) : ℝ≥0) / 2 ^ n +
-        ((ringMax * (b + ringMax) : ℕ) : ℝ≥0) / F.order d : ℝ≥0) : ℝ≥0∞) := by
+        ((1 + ringMax * (b + ringMax) : ℕ) : ℝ≥0) / F.order d : ℝ≥0) : ℝ≥0∞) := by
   intro hWord keyPairs pkList
   rcases q with ⟨_ | _, word⟩
   · dsimp only [lsagRestrictedWordROHandler, lsagWordROHandler, lsagRestrictedIdealFuncROHandler]
@@ -359,9 +358,7 @@ private theorem closeTo_lsagRestrictedWordROHandler_step (F : DecodablePrimeOrde
       | some p =>
         rcases p with ⟨pk', skWord⟩
         obtain ⟨_, π, hpkF, hskF⟩ := (F.find?_keyPairs_iff_contains d sks pk).2 pk' skWord hfind
-        have hlt : req.signerIdx < req.ring.length := by
-          simp only [lsagSignPrecheck, Bool.and_eq_true, decide_eq_true_eq] at hpre
-          exact hpre.1.2
+        have hlt : req.signerIdx < req.ring.length := F.lsagSignPrecheck_idx_lt hpre
         have : NeZero req.ring.length := ⟨Nat.ne_zero_of_lt hlt⟩
         have hkeyImg : F.encode d (sks π • (beta • F.generator d)) = F.smul (d, beta.val, pk) := by
           rw [← mul_smul, mul_comm, mul_smul, hpkF, F.smul_encode, ZMod.natCast_zmod_val]
@@ -376,9 +373,9 @@ private theorem closeTo_lsagRestrictedWordROHandler_step (F : DecodablePrimeOrde
         rw [PMF.map_comp, ← hskF, hkeyImg] at hsign
         have hmono : CloseTo _ _ _ := hsign.mono (ENNReal.coe_le_coe.mpr (by gcongr :
           ((req.ring.length + 1 : ℕ) : ℝ≥0) / 2 ^ n +
-            ((req.ring.length * (b + req.ring.length) : ℕ) : ℝ≥0) / F.order d ≤
+            ((1 + req.ring.length * (b + req.ring.length) : ℕ) : ℝ≥0) / F.order d ≤
           ((ringMax + 1 : ℕ) : ℝ≥0) / 2 ^ n +
-            ((ringMax * (b + ringMax) : ℕ) : ℝ≥0) / F.order d))
+            ((1 + ringMax * (b + ringMax) : ℕ) : ℝ≥0) / F.order d))
         simpa only [pmf_norm, Function.comp_def, Prod.map, id_eq, mkFunc, lsagStateToFunc,
           PMF.map] using hmono
     · cases hfind : keyPairs.find? (fun p => p.1 == pk) with
@@ -475,7 +472,7 @@ theorem closeTo_bind_lsagSignWord_lsagSignIdeal {β : Type}
       ((F.lsagSignIdeal d m (F.encode d h) (F.encode d (sk • h)) ring msg table).bind
           fun p => cont p.1 p.2)
       (((ring.length + 1 : ℕ) : ℝ≥0) / 2 ^ n +
-        ((ring.length * (table.length + ring.length) : ℕ) : ℝ≥0) / F.order d : ℝ≥0) := by
+        ((1 + ring.length * (table.length + ring.length) : ℕ) : ℝ≥0) / F.order d : ℝ≥0) := by
   have : NeZero ring.length := ⟨π.pos.ne'⟩
   have hclose := F.closeTo_lsagSignWord_lsagSignIdealFunc (n := n) (m := m)
     (b := table.length) h sk ring msg π hpk hpre table (isBoundedCache_of_table_length_le table)
@@ -575,7 +572,7 @@ theorem closeTo_bind_lsagRestrictedWordROHandler_ideal {α β : Type}
     let stepMax := max 1 ringMax
     let err : ℝ≥0 := ((Q : ℕ) : ℝ≥0) *
       ((((ringMax + 1 : ℕ) : ℝ≥0) / 2 ^ n) +
-        ((ringMax * (b + Q * stepMax + ringMax) : ℕ) : ℝ≥0) / F.order d)
+        ((1 + ringMax * (b + Q * stepMax + ringMax) : ℕ) : ℝ≥0) / F.order d)
     CloseTo
       ((ProbOracleComp.runWith (F.lsagRestrictedWordROHandler n d m hWord keyPairs forbid)
         prog st).bind cont)
@@ -590,7 +587,7 @@ theorem closeTo_bind_lsagRestrictedWordROHandler_ideal {α β : Type}
     (fun b' s => IsBoundedCache b' (fun y => s.table.lookup y))
     (fun q => q.1 = false → (decoderWordLSAGSignReq.decode q.2).ring.length ≤ ringMax)
     stepMax (fun b' => ((ringMax + 1 : ℕ) : ℝ≥0) / 2 ^ n +
-      ((ringMax * (b' + ringMax) : ℕ) : ℝ≥0) / F.order d)
+      ((1 + ringMax * (b' + ringMax) : ℕ) : ℝ≥0) / F.order d)
     (fun _ _ h => by gcongr)
     (fun q s b' hb hq' => F.closeTo_lsagRestrictedWordROHandler_step (n := n) (m := m) d beta sks
       forbid q s hb hq')
@@ -612,15 +609,34 @@ theorem closeTo_bind_lsagRestrictedWordROHandler_ideal {α β : Type}
 /-! ### Key generation ideal closeness -/
 
 /-- Replace `lsagKeysGen k n d` by `k` ideal uniform `ZMod (F.order d)` keypairs within
-`k / 2 ^ n`. -/
+`k / 2 ^ n + k / F.order d`. -/
 theorem closeTo_lsagKeysGen_ideal (F : DecodablePrimeOrderGroupFamily)
     (k n : ℕ) (d : F.Desc) :
     CloseTo
       ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) k).map fun sks =>
         List.ofFn fun i : Fin k => (F.encode d (sks i • F.generator d), (sks i).val.bits))
       (ProbComp.eval (F.lsagKeysGen k n d))
-      (((k : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) := by
-  have hrep := CloseTo.iid_replicate (F.closeTo_schnorrSigKeyGen n d) k
+      (((k : ℕ) : ℝ≥0) / 2 ^ n + ((k : ℕ) : ℝ≥0) / F.order d : ℝ≥0) := by
+  have hone : CloseTo (F.schnorrIdealKeyGen d)
+      (ProbComp.eval (do
+        let sk ← F.sampleNonzeroExp n d
+        return (F.smul (d, sk, F.encode d (F.generator d)), (sk % F.order d).bits)))
+      ((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) := by
+    have h := (F.closeTo_sampleNonzeroExp_uniform n d).map fun α : ZMod (F.order d) =>
+      (F.encode d (α • F.generator d), F.toPrimeOrderGroupFamily.encScalar d α)
+    rw [PMF.map_comp] at h
+    have hrhs : ProbComp.eval (do
+          let sk ← F.sampleNonzeroExp n d
+          return (F.smul (d, sk, F.encode d (F.generator d)), (sk % F.order d).bits)) =
+        (ProbComp.eval (F.sampleNonzeroExp n d)).map
+          ((fun α : ZMod (F.order d) =>
+            (F.encode d (α • F.generator d), F.toPrimeOrderGroupFamily.encScalar d α)) ∘
+            (Nat.cast : ℕ → ZMod (F.order d))) := by
+      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, Function.comp_def, F.smul_encode,
+        PrimeOrderGroupFamily.encScalar, Function.Embedding.coeFn_mk, encNat_apply,
+        ZMod.val_natCast]
+    rwa [← hrhs] at h
+  have hrep := CloseTo.iid_replicate hone k
   rw [lsagKeysGen]
   have hid : (PMF.iid (F.schnorrIdealKeyGen d) k).map List.ofFn =
       (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) k).map fun sks =>
@@ -629,7 +645,10 @@ theorem closeTo_lsagKeysGen_ideal (F : DecodablePrimeOrderGroupFamily)
     rfl
   rw [← hid]
   refine hrep.mono (le_of_eq ?_)
-  rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, mul_one_div]
+  rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul]
+  congr 1
+  simp only [div_eq_mul_inv]
+  ring
 
 end DecodablePrimeOrderGroupFamily
 end Cslib.Crypto

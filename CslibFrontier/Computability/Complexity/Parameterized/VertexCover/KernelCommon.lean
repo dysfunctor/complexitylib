@@ -25,7 +25,9 @@ for polynomial-time `VertexCover` kernelizations (`CrownKernel` and `NemhauserTr
 ## Main definitions
 
 * `Cslib.Complexity.VertexCover.relabelGraph`: densely relabels the induced subgraph on `vs` to
-  `0, …, vs.length - 1`, listing each undirected edge once as `(i, j)` with `i < j`.
+  `0, …, vs.length - 1`, listing each undirected edge once as `(i, j)` with `i < j` (backed at
+  runtime by the proved `@[csimp]` hash-indexed implementation
+  `Cslib.Complexity.VertexCover.relabelGraphImpl`).
 
 ## Main results
 
@@ -69,6 +71,149 @@ private theorem mem_relabelGraph_edges {G : Graph} {vs : List ℕ} {i j : ℕ} :
     exact ⟨hi', hj', hadj⟩
   · rintro ⟨hij, hj, hadj⟩
     exact ⟨j, hj, i, ⟨hij, hadj⟩, rfl, rfl⟩
+
+private def buildPosMap (vs : List ℕ) : Std.HashMap ℕ (List ℕ) :=
+  vs.zipIdx.foldl (fun (m : Std.HashMap ℕ (List ℕ)) p =>
+    m.insert p.1 (p.2 :: m.getD p.1 [])) ∅
+
+private def insertRelabelEdge (posMap : Std.HashMap ℕ (List ℕ))
+    (s : Std.HashSet (ℕ × ℕ)) (e : ℕ × ℕ) : Std.HashSet (ℕ × ℕ) :=
+  if e.1 == e.2 then
+    s
+  else
+    (posMap.getD e.1 []).foldl (fun acc a =>
+      (posMap.getD e.2 []).foldl (fun acc b =>
+        acc.insert (if a < b then (a, b) else (b, a))) acc) s
+
+private def relabelEdgeLe (a b : ℕ × ℕ) : Bool :=
+  decide (a.2 < b.2 ∨ (a.2 = b.2 ∧ a.1 ≤ b.1))
+
+/-- Compiler implementation of `relabelGraph` indexing vertex positions of `vs` into a hash map
+once and mapping `G.edges` in a single pass into deduplicated canonical `(i, j)` pairs. -/
+def relabelGraphImpl (G : Graph) (vs : List ℕ) : Graph :=
+  let posMap := buildPosMap vs
+  let edgeSet := G.edges.foldl (insertRelabelEdge posMap) ∅
+  ⟨List.range vs.length, edgeSet.toList.mergeSort relabelEdgeLe⟩
+
+private theorem mem_foldl_posMap (ps : List (ℕ × ℕ)) (m : Std.HashMap ℕ (List ℕ))
+    (v i : ℕ) :
+    i ∈ (ps.foldl (fun (acc : Std.HashMap ℕ (List ℕ)) p =>
+      acc.insert p.1 (p.2 :: acc.getD p.1 [])) m).getD v [] ↔
+      i ∈ m.getD v [] ∨ (v, i) ∈ ps := by
+  induction ps generalizing m with
+  | nil => simp only [List.foldl_nil, List.not_mem_nil, or_false]
+  | cons p ps ih =>
+    rcases p with ⟨u, k⟩
+    rw [List.foldl_cons, ih, List.mem_cons]
+    by_cases huv : u = v
+    · subst huv
+      simp only [Std.HashMap.getD_eq_getD_getElem?, Std.HashMap.getElem?_insert_self,
+        Option.getD_some, List.mem_cons, Prod.mk.injEq, true_and]
+      tauto
+    · simp only [Std.HashMap.getD_eq_getD_getElem?, Std.HashMap.getElem?_insert,
+        beq_eq_false_iff_ne.mpr huv, Bool.false_eq_true, ↓reduceIte, Prod.mk.injEq,
+        Ne.symm huv, false_and, false_or]
+
+private theorem mem_buildPosMap {vs : List ℕ} {v i : ℕ} :
+    i ∈ (buildPosMap vs).getD v [] ↔ i < vs.length ∧ vs.getD i 0 = v := by
+  rw [buildPosMap, mem_foldl_posMap]
+  simp only [Std.HashMap.getD_eq_getD_getElem?, Std.HashMap.getElem?_empty, Option.getD_none,
+    List.not_mem_nil, false_or, List.mem_zipIdx_iff_getElem?, List.getD_eq_getElem?_getD]
+  rcases h : vs[i]? with _ | w
+  · rw [List.getElem?_eq_none_iff] at h
+    simp only [reduceCtorEq, false_iff, not_and]
+    omega
+  · obtain ⟨hi, _⟩ := List.getElem?_eq_some_iff.mp h
+    simp only [Option.some.injEq, Option.getD_some, hi, true_and, eq_comm]
+
+private theorem mem_foldl_hashSet_insert (s : Std.HashSet (ℕ × ℕ))
+    (xs : List (ℕ × ℕ)) (p : ℕ × ℕ) :
+    p ∈ xs.foldl (fun acc x => acc.insert x) s ↔ p ∈ s ∨ p ∈ xs := by
+  induction xs generalizing s with
+  | nil => simp only [List.foldl_nil, List.not_mem_nil, or_false]
+  | cons x xs ih =>
+    simp only [List.foldl_cons, ih, Std.HashSet.mem_insert, beq_iff_eq, List.mem_cons]
+    tauto
+
+private theorem mem_insertRelabelEdge {posMap : Std.HashMap ℕ (List ℕ)}
+    {s : Std.HashSet (ℕ × ℕ)} {e p : ℕ × ℕ} :
+    p ∈ insertRelabelEdge posMap s e ↔
+      p ∈ s ∨ (e.1 ≠ e.2 ∧ ∃ a ∈ posMap.getD e.1 [],
+        ∃ b ∈ posMap.getD e.2 [], (if a < b then (a, b) else (b, a)) = p) := by
+  unfold insertRelabelEdge
+  split_ifs with he
+  · simp only [beq_iff_eq.mp he, ne_eq, not_true_eq_false, false_and, or_false]
+  · have hne : e.1 ≠ e.2 := fun h => he (beq_iff_eq.mpr h)
+    have hflat : (posMap.getD e.1 []).foldl (fun acc a =>
+        (posMap.getD e.2 []).foldl (fun acc b =>
+          acc.insert (if a < b then (a, b) else (b, a))) acc) s =
+        ((posMap.getD e.1 []).flatMap fun a =>
+          (posMap.getD e.2 []).map fun b => if a < b then (a, b) else (b, a)).foldl
+            (fun acc x => acc.insert x) s := by
+      simp only [List.foldl_flatMap, List.foldl_map]
+    rw [hflat, mem_foldl_hashSet_insert]
+    simp only [List.mem_flatMap, List.mem_map, hne, ne_eq, not_false_eq_true, true_and]
+
+private theorem mem_foldl_insertRelabelEdge (posMap : Std.HashMap ℕ (List ℕ))
+    (edges : List (ℕ × ℕ)) (s : Std.HashSet (ℕ × ℕ)) (p : ℕ × ℕ) :
+    p ∈ edges.foldl (insertRelabelEdge posMap) s ↔
+      p ∈ s ∨ ∃ e ∈ edges, e.1 ≠ e.2 ∧ ∃ a ∈ posMap.getD e.1 [],
+        ∃ b ∈ posMap.getD e.2 [], (if a < b then (a, b) else (b, a)) = p := by
+  induction edges generalizing s with
+  | nil => simp only [List.foldl_nil, List.not_mem_nil, false_and, exists_false, or_false]
+  | cons e edges ih =>
+    simp only [List.foldl_cons, ih, mem_insertRelabelEdge, List.mem_cons, exists_eq_or_imp,
+      or_assoc]
+
+/-- `relabelGraph` agrees unconditionally with its hash-indexed compiler implementation
+`relabelGraphImpl`. -/
+@[csimp] theorem relabelGraph_eq_relabelGraphImpl : @relabelGraph = @relabelGraphImpl := by
+  funext G vs
+  let r (a b : ℕ × ℕ) : Prop := relabelEdgeLe a b = true ∧ a ≠ b
+  have : Std.Irrefl r := ⟨fun _ h => h.2 rfl⟩
+  have : Std.Antisymm r := ⟨fun ⟨a₁, a₂⟩ ⟨b₁, b₂⟩ h₁ h₂ => by
+    simp only [r, relabelEdgeLe, decide_eq_true_eq] at h₁ h₂
+    exact Prod.ext (by omega) (by omega)⟩
+  refine Graph.ext rfl (List.Pairwise.eq_of_mem_iff (r := r) ?_ ?_ ?_)
+  · rw [relabelGraph, List.pairwise_flatMap]
+    refine ⟨fun j _ => ?_, List.pairwise_lt_range.imp fun hj x hx y hy => ?_⟩
+    · rw [List.pairwise_map]
+      exact (List.pairwise_lt_range.filter _).imp fun h =>
+        ⟨decide_eq_true (Or.inr ⟨rfl, h.le⟩), fun heq => h.ne (Prod.mk.inj heq).1⟩
+    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hy
+      exact ⟨decide_eq_true (Or.inl hj), fun heq => hj.ne (Prod.mk.inj heq).2⟩
+  · dsimp only [relabelGraphImpl]
+    have hle := List.pairwise_mergeSort (le := relabelEdgeLe)
+      (fun a b c h₁ h₂ => by
+        simp only [relabelEdgeLe, decide_eq_true_eq] at h₁ h₂ ⊢
+        omega)
+      (fun a b => by
+        simp only [relabelEdgeLe, Bool.or_eq_true, decide_eq_true_eq]
+        omega)
+      (G.edges.foldl (insertRelabelEdge (buildPosMap vs)) ∅).toList
+    exact hle.and ((List.mergeSort_perm _ _).nodup_iff.mpr
+      (Std.HashSet.distinct_toList.imp fun h => beq_eq_false_iff_ne.mp h))
+  · rintro ⟨i, j⟩
+    dsimp only [relabelGraphImpl]
+    rw [mem_relabelGraph_edges, List.mem_mergeSort, Std.HashSet.mem_toList,
+      mem_foldl_insertRelabelEdge]
+    simp only [Std.HashSet.not_mem_empty, false_or, Graph.toSimpleGraph_adj]
+    constructor
+    · rintro ⟨hij, hj, hne, he | he⟩
+      · exact ⟨(vs.getD i 0, vs.getD j 0), he, hne, i, mem_buildPosMap.mpr ⟨by omega, rfl⟩,
+          j, mem_buildPosMap.mpr ⟨hj, rfl⟩, ite_eq_left hij⟩
+      · exact ⟨(vs.getD j 0, vs.getD i 0), he, hne.symm, j, mem_buildPosMap.mpr ⟨hj, rfl⟩,
+          i, mem_buildPosMap.mpr ⟨by omega, rfl⟩, ite_eq_right (by omega)⟩
+    · rintro ⟨⟨u, v⟩, he, huv, a, ha, b, hb, hnorm⟩
+      obtain ⟨ha_lt, rfl⟩ := mem_buildPosMap.mp ha
+      obtain ⟨hb_lt, rfl⟩ := mem_buildPosMap.mp hb
+      have hab : a ≠ b := fun h => huv (h ▸ rfl)
+      split_ifs at hnorm with hlt
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hnorm
+        exact ⟨hlt, hb_lt, huv, Or.inl he⟩
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hnorm
+        exact ⟨by omega, ha_lt, huv.symm, Or.inr he⟩
 
 /-- Relabeling a duplicate-free vertex list `vs` to `0, …, vs.length - 1` preserves the vertex cover
 number of the induced subgraph on `vs`. -/

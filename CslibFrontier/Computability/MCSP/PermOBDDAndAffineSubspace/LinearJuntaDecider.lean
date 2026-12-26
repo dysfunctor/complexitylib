@@ -14,7 +14,6 @@ import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.Bitmask
 import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.LinearJuntaCharacterization
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Heap
-import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Nat.Bitwise
@@ -216,52 +215,42 @@ private theorem exec_initFwhtCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 
       (∀ u < 2 ^ x.arity, (y.mem (fwhtBase x.arity + u) : ℤ) =
         whtStage x.function 0 u + (2 ^ x.arity : ℤ)) ∧
       (∀ j < x.arity, y.mem (pivBase x.arity + j) = 0) := by
-  have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   set N := 2 ^ x.arity
   let d1 := d0.set rK 0
   have hd1_rK : d1.regs rK = 0 := by wram_simp [d1]
   have hd1_I : InitFwhtInv x 0 d1 :=
-    { k_le := Nat.zero_le N, base := hb.st (Or.inr (by decide)) _, rK_eq := hd1_rK
-      fwht_eq := fun _ h => by omega, frame := fun a _ => hmem ▸ rfl }
+    ⟨Nat.zero_le N, hb.st (Or.inr (by decide)) _, hd1_rK, fun _ h => by omega,
+      fun _ _ => hmem ▸ rfl⟩
   obtain ⟨z, hloop, hzI, _⟩ :
       ∃ z, ExecWithin w (.loop (.lt rK rTwoN) initFwhtBody) d1 z
-        ((N - 0) * (6 + 2) + 2) ∧ InitFwhtInv x N z ∧ z.regs rK = N := by
-    rw [← hd1_rK]
-    apply ExecWithin.loop_count (index := rK) (limit := rTwoN) (N := N) (T := 6) (InitFwhtInv x)
-    · exact fun _ hy => hy.base.twoN
-    · intro y hy hlt
-      set k := y.regs rK
-      have hk_lt : k < N := hlt
-      have htab : y.mem (3 + k) = (x.table ⟨k, hk_lt⟩).toNat :=
-        mem_table_of_frame x (by wram_omega) hk_lt hy.frame
-      have htab_le : (x.table ⟨k, hk_lt⟩).toNat ≤ 1 := by cases x.table ⟨k, hk_lt⟩ <;> decide
-      wram_exec [initFwhtBody, fwht_val_fits hw, hy.base.three, hy.base.twoN, hy.base.fwhtB,
-        hy.base.one, hy.rK_eq, htab]
-      let entry (u : ℕ) : ℕ :=
-        if hu : u < N then (x.table ⟨u, hu⟩).toNat + N else 0
-      have hcast (u : ℕ) (hu : u < N) :
-          (entry u : ℤ) = whtStage x.function 0 u + (N : ℤ) := by
-        simp only [entry, dite_eq_left hu, whtStage_zero, function_decodeBit x hu]
-        push_cast
-        rfl
-      have ⟨hfw', hfr'⟩ := prefix_write_step
-        (z := Function.update y.mem (fwhtBase x.arity + k) ((x.table ⟨k, hk_lt⟩).toNat + N))
-        (d := fwhtBase x.arity) (j := k) (e := entry)
-        (fun u hu => Int.ofNat.inj ((hy.fwht_eq u hu).trans (hcast u (lt_trans hu hk_lt)).symm))
-        hy.frame (by simp only [entry, dite_eq_left hk_lt])
-      exact ⟨{
-        k_le := by omega
-        base := by
-          repeat (first | exact hy.base | apply MCSPBase.wr | apply MCSPBase.st _ (by decide))
-        rK_eq := by wram_simp [k]
-        fwht_eq := fun u hu => by
-          simpa only [Data.set_mem, Data.write_mem, hcast u (by omega), N, Nat.cast_pow,
-            Nat.cast_ofNat] using congrArg ((↑· : ℕ → ℤ)) (hfw' u hu)
-        frame := fun a ha => by simpa only [Data.set_mem, Data.write_mem] using hfr' a ha },
-        by wram_simp [k]⟩
-    · omega
-    · simpa only [hd1_rK] using hd1_I
-  exact ⟨z, ((ExecWithin.const (fits_zero w)).seq hloop).mono (by dsimp only [N]; omega),
+        ((N - 0) * (6 + 2) + 2) ∧ InitFwhtInv x N z ∧ z.regs rK = N :=
+    hd1_rK ▸ ExecWithin.loop_count (index := rK) (limit := rTwoN) (N := N) (T := 6)
+      (InitFwhtInv x) (fun _ hy => hy.base.twoN) (fun y hy hlt => by
+        set k := y.regs rK
+        have htab := mem_table_of_frame x (by wram_omega) hlt hy.frame
+        have htab_le : (x.table ⟨k, hlt⟩).toNat ≤ 1 := by cases x.table ⟨k, hlt⟩ <;> decide
+        wram_exec [initFwhtBody, fwht_val_fits hw, hy.base.three, hy.base.twoN, hy.base.fwhtB,
+          hy.base.one, hy.rK_eq, htab]
+        let entry (u : ℕ) : ℕ := if hu : u < N then (x.table ⟨u, hu⟩).toNat + N else 0
+        have hcast (u : ℕ) (hu : u < N) : (entry u : ℤ) = whtStage x.function 0 u + (N : ℤ) := by
+          simp only [entry, dite_eq_left hu, whtStage_zero, function_decodeBit x hu, Nat.cast_add]
+        have ⟨hfw', hfr'⟩ := prefix_write_step
+          (z := Function.update y.mem (fwhtBase x.arity + k) ((x.table ⟨k, hlt⟩).toNat + N))
+          (d := fwhtBase x.arity) (j := k) (e := entry)
+          (fun u hu => Int.ofNat.inj ((hy.fwht_eq u hu).trans (hcast u (lt_trans hu hlt)).symm))
+          hy.frame (by simp only [entry, dite_eq_left hlt])
+        exact ⟨⟨by omega,
+          by repeat (first | exact hy.base | apply MCSPBase.wr | apply MCSPBase.st _ (by decide)),
+          by wram_simp [k],
+          fun u hu => by
+            simpa only [Data.set_mem, Data.write_mem, hcast u (by omega), N, Nat.cast_pow,
+              Nat.cast_ofNat] using congrArg ((↑· : ℕ → ℤ)) (hfw' u hu),
+          fun a ha => by simpa only [Data.set_mem, Data.write_mem] using hfr' a ha⟩,
+          by wram_simp [k]⟩)
+      (hd1_rK.symm ▸ Nat.zero_le N) (by simpa only [hd1_rK] using hd1_I)
+  exact ⟨z, ((ExecWithin.const (fits_zero w)).seq hloop).mono (by
+      dsimp only [N]
+      omega),
     hzI.base, hzI.fwht_eq,
     fun j hj => mem_zero_of_frame x (by wram_omega) (by wram_omega) hzI.frame⟩
 
@@ -289,76 +278,68 @@ private theorem exec_butterflyBody (x : MCSP.Instance) {w s b k : ℕ}
     {m : Data 20} (hm : ButterflyInv x s b k m) :
     ∃ z, ExecWithin w butterflyBody m z 11 ∧ ButterflyInv x s b (k + 1) z ∧ z.regs rK = k + 1 := by
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have hstep_pos : 1 ≤ 2 ^ s := Nat.one_le_two_pow
   have hstride_eq : 2 ^ (s + 1) = 2 ^ s + 2 ^ s := (pow_succ' 2 s).trans (two_mul _)
-  have hstride_le : 2 ^ (s + 1) ≤ 2 ^ x.arity := Nat.pow_le_pow_right Nat.two_pos (by omega)
-  set p := b * 2 ^ (s + 1) + k
-  set q := b * 2 ^ (s + 1) + 2 ^ s + k
-  have hq_eq : q = p + 2 ^ s := by omega
+  let p := b * 2 ^ (s + 1) + k
+  let q := b * 2 ^ (s + 1) + 2 ^ s + k
   have hp_bit : p.testBit s = false := by
-    have hp_rew : p = k + (2 * b) * 2 ^ s := by
-      dsimp only [p]
-      ring
     have hdiv2 : p / 2 ^ s = 2 * b := by
-      rw [hp_rew, Nat.add_mul_div_right _ _ hstep_pos, Nat.div_eq_of_lt hk, Nat.zero_add]
-    rw [Nat.testBit_eq_decide_div_mod_eq, hdiv2]
-    simp
-  set P : ℕ → ℕ → Prop := fun m u =>
-    u < b * 2 ^ (s + 1) ∨ (b * 2 ^ (s + 1) ≤ u ∧ u < b * 2 ^ (s + 1) + m) ∨
-      (b * 2 ^ (s + 1) + 2 ^ s ≤ u ∧ u < b * 2 ^ (s + 1) + 2 ^ s + m)
+      rw [show p = k + (2 * b) * 2 ^ s by ring, Nat.add_mul_div_right _ _ Nat.one_le_two_pow,
+        Nat.div_eq_of_lt hk, Nat.zero_add]
+    simp [Nat.testBit_eq_decide_div_mod_eq, hdiv2]
+  let P (t u : ℕ) : Prop :=
+    u < b * 2 ^ (s + 1) ∨ (b * 2 ^ (s + 1) ≤ u ∧ u < b * 2 ^ (s + 1) + t) ∨
+      (b * 2 ^ (s + 1) + 2 ^ s ≤ u ∧ u < b * 2 ^ (s + 1) + 2 ^ s + t)
   set uVal := m.mem (fwhtBase x.arity + p)
   set vVal := m.mem (fwhtBase x.arity + q)
   have hcastN : (2 ^ x.arity : ℤ) = ((2 ^ x.arity : ℕ) : ℤ) := by norm_cast
-  have hread_p : (uVal : ℤ) = whtStage x.function s p + ((2 ^ x.arity : ℕ) : ℤ) := by
-    have h := hm.fwht_eq p (by omega)
-    rw [ite_eq_right (by dsimp only [P, p]; omega : ¬P k p), hcastN] at h
-    exact h
-  have hread_q : (vVal : ℤ) = whtStage x.function s q + ((2 ^ x.arity : ℕ) : ℤ) := by
-    have h := hm.fwht_eq q (by omega)
-    rw [ite_eq_right (by dsimp only [P, q]; omega : ¬P k q), hcastN] at h
-    exact h
+  have hread (u : ℕ) (hu : u < 2 ^ x.arity) (hnp : ¬P k u) :
+      (m.mem (fwhtBase x.arity + u) : ℤ) = whtStage x.function s u + ((2 ^ x.arity : ℕ) : ℤ) := by
+    have h := hm.fwht_eq u hu
+    rwa [ite_eq_right hnp, hcastN] at h
+  have hread_p := hread p (by omega) (by omega)
+  have hread_q := hread q (by omega) (by omega)
   have hbp := whtStage_bounds x.function (u := p) (s := s) (by omega)
   have hbq := whtStage_bounds x.function (u := q) (s := s) (by omega)
-  have hstep_le_half : 2 * (2 ^ s : ℤ) ≤ ((2 ^ x.arity : ℕ) : ℤ) := by
+  have : 2 * (2 ^ s : ℤ) ≤ ((2 ^ x.arity : ℕ) : ℤ) := by
     exact_mod_cast (by omega : 2 * 2 ^ s ≤ 2 ^ x.arity)
-  have hu_bnd : uVal ≤ 2 * 2 ^ x.arity := by omega
-  have hv_bnd : vVal ≤ 2 * 2 ^ x.arity := by omega
-  have huv_ge : 2 ^ x.arity ≤ uVal + vVal := by omega
-  have hv_le : vVal ≤ uVal + 2 ^ x.arity := by omega
-  have hmP' : m.regs rP = fwhtBase x.arity + p := by have := hm.rP_eq; omega
-  have hmQ' : m.regs rQ = fwhtBase x.arity + q := by have := hm.rQ_eq; omega
+  have ⟨hu_bnd, hv_bnd, huv_ge, hv_le⟩ : uVal ≤ 2 * 2 ^ x.arity ∧ vVal ≤ 2 * 2 ^ x.arity ∧
+      2 ^ x.arity ≤ uVal + vVal ∧ vVal ≤ uVal + 2 ^ x.arity := by omega
+  have hmP' : m.regs rP = fwhtBase x.arity + p := Nat.add_assoc .. ▸ hm.rP_eq
+  have hmQ' : m.regs rQ = fwhtBase x.arity + q := by
+    rw [hm.rQ_eq]
+    omega
   wram_exec [butterflyBody, fwht_val_fits hw, hm.base.twoN, hm.base.one, hmP', hmQ', hm.rK_eq]
   refine ⟨{
     k_le := by omega
     base := by repeat (first | exact hm.base | apply MCSPBase.wr | apply MCSPBase.st _ (by decide))
     rS_eq := by wram_simp [hm.rS_eq], rStep_eq := by wram_simp [hm.rStep_eq]
     rStride_eq := by wram_simp [hm.rStride_eq], rBase_eq := by wram_simp [hm.rBase_eq]
-    rP_eq := by wram_simp [p]; omega
-    rQ_eq := by wram_simp [q]; omega
+    rP_eq := by wram_simp [p, Nat.add_assoc], rQ_eq := by wram_simp [q, Nat.add_assoc]
     rK_eq := by wram_simp
-    fwht_eq := ?_, piv_zero := fun j hj => by update_simp; exact hm.piv_zero j hj }, by wram_simp⟩
-  intro u hu
+    fwht_eq := fun u hu => ?_, piv_zero := fun j hj => by update_simp using hm.piv_zero j hj },
+    by wram_simp⟩
   by_cases huq : u = q
   · subst huq
     update_simp
-    have hcast : ((uVal + 2 ^ x.arity - vVal : ℕ) : ℤ) =
-        (uVal : ℤ) + ((2 ^ x.arity : ℕ) : ℤ) - (vVal : ℤ) := by omega
     change ((uVal + 2 ^ x.arity - vVal : ℕ) : ℤ) = _
-    rw [hcast, hread_p, hread_q, hq_eq, whtStage_succ_true x.function hs hp_bit, ← hcastN]
+    rw [show ((uVal + 2 ^ x.arity - vVal : ℕ) : ℤ) =
+        (uVal : ℤ) + ((2 ^ x.arity : ℕ) : ℤ) - (vVal : ℤ) by omega,
+      hread_p, hread_q, show q = p + 2 ^ s by omega, whtStage_succ_true x.function hs hp_bit,
+      ← hcastN]
     ring
   · by_cases hup : u = p
     · subst hup
       update_simp
-      have hcast : ((uVal + vVal - 2 ^ x.arity : ℕ) : ℤ) =
-          (uVal : ℤ) + (vVal : ℤ) - ((2 ^ x.arity : ℕ) : ℤ) := by omega
       change ((uVal + vVal - 2 ^ x.arity : ℕ) : ℤ) = _
-      rw [hcast, hread_p, hread_q, hq_eq, whtStage_succ_false x.function hs hp_bit, ← hcastN]
+      rw [show ((uVal + vVal - 2 ^ x.arity : ℕ) : ℤ) =
+          (uVal : ℤ) + (vVal : ℤ) - ((2 ^ x.arity : ℕ) : ℤ) by omega,
+        hread_p, hread_q, show q = p + 2 ^ s by omega, whtStage_succ_false x.function hs hp_bit,
+        ← hcastN]
       ring
     · update_simp
       rw [hm.fwht_eq u hu]
-      have hiff : P k u ↔ P (k + 1) u := by dsimp only [P, p, q] at hup huq ⊢; omega
       change (if P k u then _ else _) + _ = (if P (k + 1) u then _ else _) + _
-      simp only [hiff]
+      simp only [show P k u ↔ P (k + 1) u by omega]
 
 /-- Loop invariant for `blockBody` scanning blocks `0..b` of stage `s`. -/
 private structure BlockInv (x : MCSP.Instance) (s b : ℕ) (d : Data 20) : Prop where
@@ -398,17 +379,15 @@ private theorem exec_blockBody (x : MCSP.Instance) {w s b : ℕ}
           split_ifs <;> first | rfl | omega
         piv_zero := hd.piv_zero }
   have hbut_loop : ∃ z2, ExecWithin w (.loop (.lt rK rStep) butterflyBody) d3 z2
-      ((2 ^ s - 0) * (11 + 2) + 2) ∧ ButterflyInv x s b (2 ^ s) z2 ∧ z2.regs rK = 2 ^ s := by
-    rw [← hd3_rK]
-    exact ExecWithin.loop_count (index := rK) (limit := rStep) (N := 2 ^ s) (T := 11)
+      ((2 ^ s - 0) * (11 + 2) + 2) ∧ ButterflyInv x s b (2 ^ s) z2 ∧ z2.regs rK = 2 ^ s :=
+    hd3_rK ▸ ExecWithin.loop_count (index := rK) (limit := rStep) (N := 2 ^ s) (T := 11)
       (ButterflyInv x s b) (fun _ hm => hm.rStep_eq)
       (fun _ hm hklt => exec_butterflyBody x hw hs hbase hklt hm)
-      (by rw [hd3_rK]; exact Nat.zero_le _) (by simpa only [hd3_rK] using hd3_I)
+      (hd3_rK.symm ▸ Nat.zero_le _) (by simpa only [hd3_rK] using hd3_I)
   wram_call hbut_loop with z2 ⟨hz2I, _⟩
   wram_exec [fwht_val_fits hw, hz2I.rBase_eq, hz2I.rStride_eq]
   refine
-    { b_le := hb1
-      base := by repeat (first | exact hz2I.base | apply MCSPBase.st _ (by decide))
+    { b_le := hb1, base := hz2I.base.st (Or.inr (by decide)) _
       rS_eq := by wram_simp [hz2I.rS_eq], rStep_eq := by wram_simp [hz2I.rStep_eq]
       rStride_eq := by wram_simp [hz2I.rStride_eq], rBase_eq := by wram_simp [Nat.succ_mul]
       fwht_eq := fun u hu => by
@@ -416,7 +395,9 @@ private theorem exec_blockBody (x : MCSP.Instance) {w s b : ℕ}
         rw [hz2I.fwht_eq u hu]
         have hiff : (u < b * 2 ^ (s + 1) ∨ (b * 2 ^ (s + 1) ≤ u ∧ u < b * 2 ^ (s + 1) + 2 ^ s) ∨
             (b * 2 ^ (s + 1) + 2 ^ s ≤ u ∧ u < b * 2 ^ (s + 1) + 2 ^ s + 2 ^ s)) ↔
-            u < (b + 1) * 2 ^ (s + 1) := by rw [Nat.succ_mul]; omega
+            u < (b + 1) * 2 ^ (s + 1) := by
+          rw [Nat.succ_mul]
+          omega
         simp only [hiff]
       piv_zero := hz2I.piv_zero }
 
@@ -435,20 +416,14 @@ private theorem exec_stageBody (x : MCSP.Instance) {w s : ℕ}
     {y : Data 20} (hy : StageInv x s y) :
     ∃ z, ExecWithin w stageBody y z (12 * 2 ^ x.arity + 10) ∧
       StageInv x (s + 1) z ∧ z.regs rS = s + 1 := by
-  have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have hstep_pos : 1 ≤ 2 ^ s := Nat.one_le_two_pow
   have hstride_add : 2 ^ s + 2 ^ s = 2 ^ (s + 1) := (two_mul _).symm.trans (pow_succ' 2 s).symm
   have hstride_le : 2 ^ (s + 1) ≤ 2 ^ x.arity := Nat.pow_le_pow_right Nat.two_pos (by omega)
   let numB := 2 ^ (x.arity - 1 - s)
   have hnum_blocks : 2 ^ x.arity = numB * 2 ^ (s + 1) := by
-    dsimp only [numB]
-    have hexp : x.arity - 1 - s + (s + 1) = x.arity := by omega
-    rw [← pow_add, hexp]
-  have hnumB_step : numB * 2 ^ s * 2 = 2 ^ x.arity := by
-    have h1 : 2 ^ (s + 1) = 2 ^ s * 2 := by rw [pow_succ]
-    rw [hnum_blocks, h1, mul_assoc]
+    rw [← pow_add, show x.arity - 1 - s + (s + 1) = x.arity by omega]
+  have hnumB_step : numB * 2 ^ s * 2 = 2 ^ x.arity := by rw [hnum_blocks, pow_succ, mul_assoc]
   have hnumB_le : numB * 2 ≤ 2 ^ x.arity := by
-    have := Nat.mul_le_mul_left numB hstep_pos
+    have := Nat.mul_le_mul_left numB (Nat.one_le_two_pow (n := s))
     omega
   have hn2 : x.arity ≤ 2 ^ x.arity := Nat.lt_two_pow_self.le
   unfold stageBody
@@ -465,7 +440,6 @@ private theorem exec_stageBody (x : MCSP.Instance) {w s : ℕ}
         fwht_eq := fun u hu => by
           simpa only [Data.set_mem, Nat.zero_mul, Nat.not_lt_zero, ↓reduceIte] using hy.fwht_eq u hu
         piv_zero := hy.piv_zero }
-  -- Run `blockBody` over all `numB = 2 ^ (n - 1 - s)` blocks of stride `2 ^ (s + 1)`.
   have hblk_loop : ∃ z1, ExecWithin w (.loop (.lt rBase rTwoN) blockBody) d2 z1
       (numB * ((13 * 2 ^ s + 6) + 2) + 2) ∧ BlockInv x s numB z1 := by
     obtain ⟨bEnd, z1, he_blk, hIbEnd, hexit_blk⟩ :=
@@ -486,18 +460,15 @@ private theorem exec_stageBody (x : MCSP.Instance) {w s : ℕ}
       simp only [Cond.holds_lt, hIbEnd.rBase_eq, hIbEnd.base.twoN] at hexit_blk
       by_contra hne
       linarith [Nat.mul_le_mul_right (2 ^ (s + 1)) (by omega : bEnd + 1 ≤ numB),
-        Nat.succ_mul bEnd (2 ^ (s + 1))]
-    subst hbEnd_eq
-    exact ⟨z1, by simpa only [Nat.sub_zero] using he_blk, hIbEnd⟩
+        Nat.succ_mul bEnd (2 ^ (s + 1)), Nat.two_pow_pos (s + 1)]
+    exact ⟨z1, by simpa only [Nat.sub_zero] using he_blk, hbEnd_eq ▸ hIbEnd⟩
   wram_call hblk_loop with z1 hz1I
   have hcost_blk : numB * (13 * 2 ^ s + 6 + 2) + 2 ≤ 12 * 2 ^ x.arity + 2 := by
-    have hexp : 2 * (numB * (13 * 2 ^ s + 6 + 2)) =
-        13 * (numB * 2 ^ s * 2) + 8 * (numB * 2) := by ring
+    have : 2 * (numB * (13 * 2 ^ s + 6 + 2)) = 13 * (numB * 2 ^ s * 2) + 8 * (numB * 2) := by ring
     omega
   wram_exec [fwht_val_fits hw, hz1I.rStride_eq, hz1I.rS_eq, hz1I.base.one]
-  refine ⟨{
-    s_le := by omega
-    base := by repeat (first | exact hz1I.base | apply MCSPBase.st _ (by decide))
+  exact ⟨{
+    s_le := by omega, base := by repeat (first | exact hz1I.base | apply MCSPBase.st _ (by decide))
     rS_eq := by wram_simp, rStep_eq := by wram_simp
     fwht_eq := fun u hu => by
       simp only [Data.set_mem]
@@ -532,7 +503,9 @@ private theorem exec_fwhtCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 6 �
       (fun _ hy hs_lt => exec_stageBody x hw hs_lt hy) (by omega)
       (by simpa only [hd1_rS] using hd1_I)
   have hmul_eq : (x.arity - 0) * (12 * 2 ^ x.arity + 10 + 2) =
-      12 * x.arity * 2 ^ x.arity + 12 * x.arity := by rw [Nat.sub_zero]; ring
+      12 * x.arity * 2 ^ x.arity + 12 * x.arity := by
+    rw [Nat.sub_zero]
+    ring
   exact ⟨z, ((ExecWithin.const (fits_zero w)).seq
     ((ExecWithin.const (fwht_val_fits hw (by omega))).seq hstage_loop)).mono (by omega),
     hzI.base, fun u hu => by rw [hzI.fwht_eq u hu, whtStage_arity], hzI.piv_zero⟩
@@ -633,8 +606,10 @@ private theorem pivSpan_insert_eq {n j vec g : ℕ} {mem : ℕ → ℕ}
     constructor
     · rintro ⟨k, hk, hne, rfl⟩
       by_cases hkj : k = j
-      · subst hkj; left; rw [Function.update_self]
-      · right; rw [Function.update_of_ne (by omega)] at hne ⊢; exact ⟨k, hk, hne, rfl⟩
+      · subst hkj
+        exact Or.inl (by rw [Function.update_self])
+      · rw [Function.update_of_ne (by omega)] at hne ⊢
+        exact Or.inr ⟨k, hk, hne, rfl⟩
     · rintro (rfl | ⟨k, hk, hne, rfl⟩)
       · exact ⟨j, hj, by simpa using hvec_ne0, by simp⟩
       · by_cases hkj : k = j
@@ -658,95 +633,88 @@ private theorem exec_pivotInnerBody (x : MCSP.Instance) {w g j : ℕ}
     (∃ m', ExecWithin w pivotInnerBody m m' 11 ∧ PivotInnerInv x d0 y g (j + 1) m') ∨
     (∃ m', ExecWithin w pivotInnerBody m m' 11 ∧ PivotInserted x d0 y g m' ∧
       ¬Cond.Holds (.lt rBase rN) m') := by
-  set N := 2 ^ x.arity
-  have h2n : 1 ≤ N := Nat.one_le_two_pow
-  have hn2 : x.arity ≤ N := Nat.lt_two_pow_self.le
+  have hn2 : x.arity ≤ 2 ^ x.arity := Nat.lt_two_pow_self.le
   set vec := m.regs rStride
-  have h2j_lt : 2 ^ j < N := Nat.pow_lt_pow_right (by omega) hj
+  have h2j_lt : 2 ^ j < 2 ^ x.arity := Nat.pow_lt_pow_right (by omega) hj
   have h2j_add : 2 ^ j + 2 ^ j = 2 ^ (j + 1) := (two_mul _).symm.trans (pow_succ' 2 j).symm
-  have h2j1_le : 2 ^ (j + 1) ≤ N := Nat.pow_le_pow_right Nat.two_pos (by omega)
-  have hand_le : vec &&& 2 ^ j ≤ vec := Nat.and_le_left
+  have h2j1_le : 2 ^ (j + 1) ≤ 2 ^ x.arity := Nat.pow_le_pow_right Nat.two_pos (by omega)
+  have hand_le : m.regs rStride &&& 2 ^ j ≤ m.regs rStride := Nat.and_le_left
   have hrank_le : m.regs rStep ≤ x.arity :=
     hIm.rStep_eq ▸ (Finset.card_filter_le _ _).trans_eq (Finset.card_range _)
   set pVal := m.mem (pivBase x.arity + j)
-  have hpVal_lt : pVal < N := if hp0 : pVal = 0 then by omega else (hIm.piv_low j hj hp0).lt
-  have hxor_lt : vec ^^^ pVal < N := Nat.xor_lt_two_pow hIm.vec_lt hpVal_lt
-  have hbit1_of : vec &&& 2 ^ j ≠ 0 → (m.regs rStride).testBit j = true := fun hne => by
-    cases h : vec.testBit j <;> simp [Nat.and_two_pow, h] at hne ⊢
-  dsimp only [vec, pVal, N] at hand_le hxor_lt
+  have hpVal_lt : pVal < 2 ^ x.arity :=
+    if hp0 : pVal = 0 then by omega else (hIm.piv_low j hj hp0).lt
+  have hxor_lt : m.regs rStride ^^^ pVal < 2 ^ x.arity := Nat.xor_lt_two_pow hIm.vec_lt hpVal_lt
+  have hmk_next {m' : Data 20} (hb : FWHTBase x m')
+      (hreg : m'.regs rS = g ∧ m'.regs rStep = m.regs rStep ∧ m'.regs rBase = j + 1 ∧
+        m'.regs rP = 2 ^ (j + 1) ∧ m'.mem = m.mem)
+      (hv : m'.regs rStride < 2 ^ x.arity)
+      (hbel : ∀ k < j + 1, (m'.regs rStride).testBit k = false)
+      (hdiff : decodeBit x.arity (m'.regs rStride) + decodeBit x.arity g ∈ pivSpan x.arity y.mem) :
+      PivotInnerInv x d0 y g (j + 1) m' :=
+    ⟨hb, hreg.1, hreg.2.2.2.2 ▸ hreg.2.1.trans hIm.rStep_eq, hreg.2.2.2.2 ▸ hIm.fwht_eq,
+      hreg.2.2.2.2 ▸ hIm.piv_low, hreg.2.2.1, hreg.2.2.2.1, hv, hbel, hdiff,
+      hreg.2.2.2.2.trans hIm.mem_eq⟩
   by_cases hbit : vec &&& 2 ^ j = 0
   · left
     have hbit0 : vec.testBit j = false := by
       cases h : vec.testBit j <;> simp [Nat.and_two_pow, h] at hbit ⊢
     wram_exec [pivotInnerBody, fwht_val_fits hw, hIm.base.zero, hIm.base.one, hIm.base.pivB,
       hIm.base.n, hIm.rBase_eq, hIm.rP_eq, hbit]
-    exact
-      { base := by repeat (first | exact hIm.base | apply MCSPBase.st _ (by decide))
-        rS_eq := by wram_simp [hIm.rS_eq]
-        rStep_eq := (by wram_simp : _ = m.regs rStep).trans hIm.rStep_eq
-        fwht_eq := hIm.fwht_eq, piv_low := hIm.piv_low
-        rBase_eq := by wram_simp, rP_eq := by wram_simp [h2j_add]
-        vec_lt := by wram_simp [hIm.vec_lt]
-        below_zero := fun k hk => by
-          wram_simp
-          exact if hkj : k = j then hkj ▸ hbit0 else hIm.below_zero k (by omega)
-        diff_mem := by wram_simp [hIm.diff_mem], mem_eq := hIm.mem_eq }
-  · have hbit1 := hbit1_of hbit
+    exact hmk_next (by repeat (first | exact hIm.base | apply MCSPBase.st _ (by decide)))
+      ⟨by wram_simp [hIm.rS_eq], by wram_simp, by wram_simp, by wram_simp [h2j_add], rfl⟩
+      (by wram_simp [hIm.vec_lt]) (fun k hk => by
+        wram_simp
+        exact if hkj : k = j then hkj ▸ hbit0 else hIm.below_zero k (by omega))
+      (by wram_simp [hIm.diff_mem])
+  · have hbit1 : vec.testBit j = true := by
+      cases h : vec.testBit j <;> simp [Nat.and_two_pow, h] at hbit ⊢
     by_cases hp0 : pVal = 0
     · right
-      have hvec_ne0 : vec ≠ 0 := fun h0 => by
-        rw [show m.regs rStride = 0 from h0, Nat.zero_testBit] at hbit1
-        exact Bool.noConfusion hbit1
+      have hvec_ne0 : vec ≠ 0 := fun h0 => by simp [h0] at hbit1
       have hfilt_ins : ((Finset.range x.arity).filter fun k =>
           Function.update m.mem (pivBase x.arity + j) vec (pivBase x.arity + k) ≠ 0) =
-          insert j ((Finset.range x.arity).filter fun k => m.mem (pivBase x.arity + k) ≠ 0) := by
-        ext k
-        by_cases hkj : k = j <;> simp [hkj, hj, hvec_ne0]
+          insert j ((Finset.range x.arity).filter fun k => m.mem (pivBase x.arity + k) ≠ 0) :=
+        Finset.ext fun k => by by_cases hkj : k = j <;> simp [hkj, hj, hvec_ne0]
       wram_exec [pivotInnerBody, fwht_val_fits hw, hIm.base.zero, hIm.base.one, hIm.base.pivB,
         hIm.base.n, hIm.rBase_eq, hIm.rP_eq, hbit, hp0]
-      refine ⟨{
-        base := by
-          repeat (first | exact hIm.base | apply MCSPBase.wr | apply MCSPBase.st _ (by decide))
-        rS_eq := by wram_simp [hIm.rS_eq]
-        rStep_eq := by
+      refine ⟨⟨by
+          repeat (first | exact hIm.base | apply MCSPBase.wr | apply MCSPBase.st _ (by decide)),
+        by wram_simp [hIm.rS_eq], by
           change _ = ({k ∈ Finset.range x.arity |
             Function.update m.mem (pivBase x.arity + j) vec (pivBase x.arity + k) ≠ 0}).card
-          wram_simp [hIm.rStep_eq]
-          rw [hfilt_ins]
+          wram_simp [hIm.rStep_eq, hfilt_ins]
           symm
-          exact Finset.card_insert_of_notMem fun hm => (Finset.mem_filter.mp hm).2 hp0
-        fwht_eq := fun u hu => by update_simp; exact hIm.fwht_eq u hu
-        piv_low := fun k hk hne => by
+          exact Finset.card_insert_of_notMem fun hm => (Finset.mem_filter.mp hm).2 hp0,
+        fun u hu => by update_simp using hIm.fwht_eq u hu,
+        fun k hk hne => by
           by_cases hkj : k = j
-          · subst hkj; update_simp; exact ⟨hIm.vec_lt, hbit1, hIm.below_zero⟩
-          · update_simp at hne ⊢; exact hIm.piv_low k hk hne
-        span_eq := by
-          simpa only [Data.set_mem, Data.write_mem, hIm.mem_eq] using
-            pivSpan_insert_eq hj (hIm.mem_eq ▸ hp0) hvec_ne0 hIm.diff_mem },
-        by simp only [Cond.holds_lt]; wram_simp [hIm.base.n]⟩
+          · subst hkj
+            update_simp using ⟨hIm.vec_lt, hbit1, hIm.below_zero⟩
+          · update_simp at hne ⊢
+            exact hIm.piv_low k hk hne,
+        by simpa only [Data.set_mem, Data.write_mem, hIm.mem_eq] using
+          pivSpan_insert_eq hj (hIm.mem_eq ▸ hp0) hvec_ne0 hIm.diff_mem⟩, by
+        simp only [Cond.holds_lt]
+        wram_simp [hIm.base.n]⟩
     · left
       have hpLow := hIm.piv_low j hj hp0
       wram_exec [pivotInnerBody, fwht_val_fits hw, hIm.base.zero, hIm.base.one, hIm.base.pivB,
         hIm.base.n, hIm.rBase_eq, hIm.rP_eq, hbit, hp0]
-      exact
-        { base := by repeat (first | exact hIm.base | apply MCSPBase.st _ (by decide))
-          rS_eq := by wram_simp [hIm.rS_eq]
-          rStep_eq := (by wram_simp : _ = m.regs rStep).trans hIm.rStep_eq
-          fwht_eq := hIm.fwht_eq, piv_low := hIm.piv_low
-          rBase_eq := by wram_simp, rP_eq := by wram_simp [h2j_add]
-          vec_lt := by wram_simp [hxor_lt]
-          below_zero := fun k hk => by
-            wram_simp
-            rw [Nat.testBit_xor]
-            by_cases hkj : k = j
-            · simp [hkj, hbit1, hpLow.bit_true]
-            · simp [hIm.below_zero k (by omega), hpLow.below_false k (by omega)]
-          diff_mem := by
-            wram_simp
-            rw [decodeBit_xor, add_right_comm (decodeBit x.arity vec)]
-            exact Submodule.add_mem _ hIm.diff_mem
-              (Submodule.subset_span ⟨j, hj, hIm.mem_eq ▸ hp0, by rw [← hIm.mem_eq]⟩)
-          mem_eq := hIm.mem_eq }
+      exact hmk_next (by repeat (first | exact hIm.base | apply MCSPBase.st _ (by decide)))
+        ⟨by wram_simp [hIm.rS_eq], by wram_simp, by wram_simp, by wram_simp [h2j_add], rfl⟩
+        (by
+          wram_simp
+          exact hxor_lt) (fun k hk => by
+          wram_simp [Nat.testBit_xor]
+          by_cases hkj : k = j
+          · simpa [hkj, hpLow.bit_true] using hbit1
+          · simp [hIm.below_zero k (by omega), hpLow.below_false k (by omega)])
+        (by
+          wram_simp [decodeBit_xor]
+          rw [add_right_comm (decodeBit x.arity vec)]
+          exact Submodule.add_mem _ hIm.diff_mem
+            (Submodule.subset_span ⟨j, hj, hIm.mem_eq ▸ hp0, by rw [← hIm.mem_eq]⟩))
 
 private theorem exec_pivotOuterBody (x : MCSP.Instance) {w g : ℕ}
     (hw : x.arity + 6 ≤ w) {d0 y : Data 20}
@@ -756,24 +724,20 @@ private theorem exec_pivotOuterBody (x : MCSP.Instance) {w g : ℕ}
     ∃ z, ExecWithin w pivotOuterBody y z (13 * x.arity + 11) ∧
       PivotOuterInv x d0 (g + 1) z ∧ z.regs rS = g + 1 := by
   set N := 2 ^ x.arity
-  have h2n : 1 ≤ N := Nat.one_le_two_pow
-  have hread_fw : y.mem (fwhtBase x.arity + g) = d0.mem (fwhtBase x.arity + g) := hy.fwht_eq g hg
-  have hwht_iff : d0.mem (fwhtBase x.arity + g) = N ↔ wht x.function (decodeBit x.arity g) = 0 := by
-    have h : (d0.mem (fwhtBase x.arity + g) : ℤ) =
+  have hread_fw := hy.fwht_eq g hg
+  have hwht_iff :
+      d0.mem (fwhtBase x.arity + g) = N ↔ wht x.function (decodeBit x.arity g) = 0 := by
+    have : (d0.mem (fwhtBase x.arity + g) : ℤ) =
         wht x.function (decodeBit x.arity g) + ((2 ^ x.arity : ℕ) : ℤ) := by simpa using hfw g hg
-    constructor <;> intro heq <;> omega
+    constructor <;> intro <;> omega
   by_cases hwht0 : wht x.function (decodeBit x.arity g) = 0
-  · have hfw_eq : d0.mem (fwhtBase x.arity + g) = N := hwht_iff.mpr hwht0
-    have hspan_same : whtSpan x (g + 1) = whtSpan x g := whtSpan_succ_of_eq_zero x hwht0
+  · have hfw_eq := hwht_iff.mpr hwht0
+    have hspan_same := whtSpan_succ_of_eq_zero x hwht0
     wram_exec [pivotOuterBody, fwht_val_fits hw, hy.base.fwhtB, hy.base.twoN, hy.base.one,
       hy.rS_eq, hread_fw, hfw_eq]
-    exact ⟨{
-      g_le := by omega, base := by repeat (first | exact hy.base | apply MCSPBase.st _ (by decide))
-      rS_eq := by wram_simp
-      rStep_eq := show _ = {j ∈ Finset.range x.arity |
-        y.mem (pivBase x.arity + j) ≠ 0}.card by wram_simp [hy.rStep_eq]
-      fwht_eq := hy.fwht_eq, piv_low := hy.piv_low
-      span_eq := by simp only [Data.set_mem, hspan_same, hy.span_eq] }, by wram_simp⟩
+    exact ⟨⟨by omega, by repeat (first | exact hy.base | apply MCSPBase.st _ (by decide)),
+      by wram_simp, (by wram_simp : _ = y.regs rStep).trans hy.rStep_eq, hy.fwht_eq, hy.piv_low,
+      by simp only [Data.set_mem, hspan_same, hy.span_eq]⟩, by wram_simp⟩
   · have hfw_ne : d0.mem (fwhtBase x.arity + g) ≠ N := fun h => hwht0 (hwht_iff.mp h)
     unfold pivotOuterBody
     refine (WP.seq ?_).exists_execWithin
@@ -781,16 +745,12 @@ private theorem exec_pivotOuterBody (x : MCSP.Instance) {w g : ℕ}
     refine WP.name fun y2 hy2 => ?_
     have hIin0 : PivotInnerInv x d0 y g 0 y2 := by
       subst hy2
-      exact
-        { base := by repeat (first | exact hy.base | apply MCSPBase.st _ (by decide))
-          rS_eq := by wram_simp [hy.rS_eq]
-          rStep_eq := show _ = {j ∈ Finset.range x.arity | y.mem (pivBase x.arity + j) ≠ 0}.card by
-            wram_simp [hy.rStep_eq]
-          fwht_eq := hy.fwht_eq, piv_low := hy.piv_low
-          rBase_eq := by wram_simp, rP_eq := by wram_simp [Nat.pow_zero]
-          vec_lt := by wram_simp [N, hg], below_zero := fun _ hk => by omega
-          diff_mem := by wram_simp; rw [BitString.add_self]; exact Submodule.zero_mem _
-          mem_eq := rfl }
+      exact ⟨by repeat (first | exact hy.base | apply MCSPBase.st _ (by decide)),
+        by wram_simp [hy.rS_eq], (by wram_simp : _ = y.regs rStep).trans hy.rStep_eq,
+        hy.fwht_eq, hy.piv_low, by wram_simp, by wram_simp [Nat.pow_zero], by wram_simp [N, hg],
+        fun _ hk => by omega, by
+          wram_simp [BitString.add_self]
+          exact Submodule.zero_mem _, rfl⟩
     have hin_loop : ∃ z2, ExecWithin w (.loop (.lt rBase rN) pivotInnerBody) y2 z2
         (x.arity * (11 + 2) + 2) ∧ PivotInserted x d0 y g z2 := by
       obtain ⟨z2, t, he, hpost⟩ := loop_count_or_break (index := rBase) (limit := rN)
@@ -798,31 +758,21 @@ private theorem exec_pivotOuterBody (x : MCSP.Instance) {w g : ℕ}
         (fun _ m => PivotInserted x d0 y g m) (fun _ _ h => h.rBase_eq) (fun _ _ h => h.base.n)
         (fun _ _ hj hIm => exec_pivotInnerBody x hw hIm hj) (Nat.zero_le _) hIin0
       rcases hpost with ⟨hIn, ht⟩ | ⟨j, _, hj, hIns, ht⟩
-      · have hdec0 : decodeBit x.arity (z2.regs rStride) = 0 :=
-          funext fun i => hIn.below_zero i.val i.isLt
-        have hz2Diff : decodeBit x.arity g ∈ pivSpan x.arity y.mem := by
-          simpa only [hdec0, zero_add] using hIn.diff_mem
-        exact ⟨z2, he.mono (by omega),
-          { base := hIn.base, rS_eq := hIn.rS_eq, rStep_eq := hIn.rStep_eq, fwht_eq := hIn.fwht_eq
-            piv_low := hIn.piv_low
-            span_eq := by
-              rw [hIn.mem_eq]
-              exact (sup_eq_left.mpr (Submodule.span_le.mpr
-                (Set.singleton_subset_iff.mpr hz2Diff))).symm }⟩
-      · have hbound : j * 13 + 15 ≤ x.arity * 13 + 2 := by
-          have := Nat.mul_le_mul_right 13 hj
-          omega
+      · have hz2Diff : decodeBit x.arity g ∈ pivSpan x.arity y.mem := by
+          simpa only [show decodeBit x.arity (z2.regs rStride) = 0 from
+            funext fun i => hIn.below_zero i.val i.isLt, zero_add] using hIn.diff_mem
+        exact ⟨z2, he.mono (by omega), ⟨hIn.base, hIn.rS_eq, hIn.rStep_eq, hIn.fwht_eq, hIn.piv_low,
+          hIn.mem_eq.symm ▸ (sup_eq_left.mpr (Submodule.span_le.mpr
+            (Set.singleton_subset_iff.mpr hz2Diff))).symm⟩⟩
+      · have := Nat.mul_le_mul_right 13 hj
         exact ⟨z2, he.mono (by omega), hIns⟩
     wram_call hin_loop with z2 hIz2
     have hspan_z2 : pivSpan x.arity z2.mem = whtSpan x (g + 1) := by
       rw [whtSpan_succ_of_ne_zero x hg hwht0, ← hy.span_eq, hIz2.span_eq]
     wram_exec [fwht_val_fits hw, hIz2.rS_eq, hIz2.base.one]
-    exact ⟨{
-      g_le := by omega, base := hIz2.base.st (Or.inr (by decide)) _, rS_eq := by wram_simp
-      rStep_eq := show _ = {j ∈ Finset.range x.arity | z2.mem (pivBase x.arity + j) ≠ 0}.card by
-        wram_simp [hIz2.rStep_eq]
-      fwht_eq := hIz2.fwht_eq, piv_low := hIz2.piv_low
-      span_eq := by simp only [Data.set_mem, hspan_z2] }, by wram_simp⟩
+    exact ⟨⟨by omega, hIz2.base.st (Or.inr (by decide)) _, by wram_simp,
+      (by wram_simp : _ = z2.regs rStep).trans hIz2.rStep_eq, hIz2.fwht_eq, hIz2.piv_low,
+      by simp only [Data.set_mem, hspan_z2]⟩, by wram_simp⟩
 
 private theorem exec_pivotCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 6 ≤ w)
     {d0 : Data 20} (hb : FWHTBase x d0)
@@ -831,7 +781,6 @@ private theorem exec_pivotCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 6 �
     (hpiv0 : ∀ j < x.arity, d0.mem (pivBase x.arity + j) = 0) :
     ∃ y, ExecWithin w pivotCode d0 y ((13 * x.arity + 13) * 2 ^ x.arity + 12) ∧
       y.regs outReg ≤ 1 ∧ (y.regs outReg = 1 ↔ x ∈ LinearJuntaDimMCSP) := by
-  have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   set N := 2 ^ x.arity
   unfold pivotCode
   refine (WP.seq ?_).exists_execWithin
@@ -840,45 +789,37 @@ private theorem exec_pivotCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 6 �
   have hd1_rS : d1.regs rS = 0 := hd1 ▸ (by wram_simp)
   have hd1_I : PivotOuterInv x d0 0 d1 := by
     subst hd1
-    refine
-      { g_le := Nat.zero_le N
-        base := by repeat (first | exact hb | apply MCSPBase.st _ (by decide))
-        rS_eq := by wram_simp, rStep_eq := ?_, fwht_eq := fun _ _ => rfl
-        piv_low := fun j hj hne => absurd (hpiv0 j hj) hne, span_eq := ?_ }
-    · have hempty : ((Finset.range x.arity).filter fun j =>
-          ((d0.set rS 0).set rStep 0).mem (pivBase x.arity + j) ≠ 0) = ∅ :=
-        Finset.filter_eq_empty_iff.mpr fun j hj => not_not.mpr (hpiv0 j (Finset.mem_range.mp hj))
-      rw [hempty, Finset.card_empty]
+    refine ⟨Nat.zero_le N, by repeat (first | exact hb | apply MCSPBase.st _ (by decide)),
+      by wram_simp, ?_, fun _ _ => rfl, fun j hj hne => absurd (hpiv0 j hj) hne, ?_⟩
+    · change _ = ({j ∈ Finset.range x.arity | d0.mem (pivBase x.arity + j) ≠ 0}).card
+      rw [Finset.filter_eq_empty_iff.mpr fun j hj => not_not.mpr (hpiv0 j (Finset.mem_range.mp hj)),
+        Finset.card_empty]
       wram_simp
-    · dsimp only [pivSpan, whtSpan]
-      rw [Submodule.span_eq_bot.mpr (fun _ hv => by
-            rcases hv with ⟨j, hj, hne, _⟩
-            exact absurd (hpiv0 j hj) hne),
-        Submodule.span_eq_bot.mpr (fun _ hv => by
-            rcases hv with ⟨γ, hγ, _⟩
-            omega)]
+    · rw [pivSpan, whtSpan, Submodule.span_eq_bot.mpr (by
+          rintro _ ⟨j, hj, hne, _⟩
+          exact absurd (hpiv0 j hj) hne),
+        Submodule.span_eq_bot.mpr (by
+          rintro _ ⟨γ, hγ, _⟩
+          omega)]
   have houter_loop : ∃ z, ExecWithin w (.loop (.lt rS rTwoN) pivotOuterBody) d1 z
-      ((N - 0) * ((13 * x.arity + 11) + 2) + 2) ∧ PivotOuterInv x d0 N z ∧ z.regs rS = N := by
-    rw [← hd1_rS]
-    exact ExecWithin.loop_count (index := rS) (limit := rTwoN) (N := N)
+      ((N - 0) * ((13 * x.arity + 11) + 2) + 2) ∧ PivotOuterInv x d0 N z ∧ z.regs rS = N :=
+    hd1_rS ▸ ExecWithin.loop_count (index := rS) (limit := rTwoN) (N := N)
       (T := 13 * x.arity + 11) (PivotOuterInv x d0) (fun _ hy => hy.base.twoN)
-      (fun _ hy hg_lt => exec_pivotOuterBody x hw hfw hy hg_lt) (by omega)
-      (by simpa only [hd1_rS] using hd1_I)
+      (fun _ hy hg_lt => exec_pivotOuterBody x hw hfw hy hg_lt)
+      (hd1_rS.symm ▸ Nat.zero_le N) (by simpa only [hd1_rS] using hd1_I)
   wram_call houter_loop with z ⟨hzI, _⟩
-  have hwhtSpan_all : whtSpan x N = Submodule.span Bool {γ | wht x.function γ ≠ 0} := by
-    dsimp only [whtSpan]
-    congr 1
-    ext γ
-    simp only [Set.mem_ofPred_eq]
-    exact ⟨fun ⟨_, _, _, hne, h⟩ => h ▸ hne, fun hne =>
-      ⟨(BitString.equivFin x.arity γ : ℕ), (BitString.equivFin x.arity γ).isLt,
-        (BitString.equivFin x.arity γ).isLt, by rwa [decodeBit_equivFin],
-        (decodeBit_equivFin γ).symm⟩⟩
+  have hwhtSpan_all : whtSpan x N = Submodule.span Bool {γ | wht x.function γ ≠ 0} :=
+    congrArg (Submodule.span Bool) (Set.ext fun γ =>
+      ⟨fun ⟨_, _, _, hne, h⟩ => h ▸ hne, fun hne =>
+        ⟨(BitString.equivFin x.arity γ : ℕ), (BitString.equivFin x.arity γ).isLt,
+          (BitString.equivFin x.arity γ).isLt, by rwa [decodeBit_equivFin],
+          (decodeBit_equivFin γ).symm⟩⟩)
   have hrank_eq : z.regs rStep = x.arity - Module.finrank Bool (invarianceSubspace x.function) := by
     rw [linearJuntaDim_eq_finrank_wht, ← hwhtSpan_all, ← hzI.span_eq, hzI.rStep_eq]
     exact (finrank_span_pivots (fun j => z.mem (pivBase x.arity + j)) hzI.piv_low).symm
   have hcomm : (N - 0) * (13 * x.arity + 11 + 2) = (13 * x.arity + 13) * N := by
-    rw [Nat.sub_zero]; ring
+    rw [Nat.sub_zero]
+    ring
   wram_call (exec_thresholdDecisionCode (w := w) (rOut := outReg)
     hzI.base.zero hzI.base.one hzI.base.thr hrank_eq) with y ⟨hle, hiff⟩
   exact ⟨by omega, hle, hiff⟩
@@ -895,7 +836,12 @@ private theorem exec_mainCode (x : MCSP.Instance) {w : ℕ} (hw : x.arity + 6 �
   obtain ⟨y4, he4, hle4, hiff4⟩ := exec_pivotCode x hw hb3 hfw3 hpiv3
   refine ⟨y4, (he1.seq (he2.seq (he3.seq he4))).mono ?_, hle4, hiff4⟩
   have hn2 : x.arity ≤ 2 ^ x.arity := Nat.lt_two_pow_self.le
-  nlinarith
+  have hL : 10 + (8 * 2 ^ x.arity + 3 + (12 * x.arity * 2 ^ x.arity + 12 * x.arity + 4 +
+      ((13 * x.arity + 13) * 2 ^ x.arity + 12))) =
+      25 * (x.arity * 2 ^ x.arity) + 21 * 2 ^ x.arity + 12 * x.arity + 29 := by ring
+  have hR : 44 * (x.arity + 1) * 2 ^ x.arity + 127 =
+      44 * (x.arity * 2 ^ x.arity) + 44 * 2 ^ x.arity + 127 := by ring
+  omega
 
 end FWHTReg
 

@@ -22,8 +22,10 @@ equivalence with polynomial-time ITM UC [Canetti2020] is claimed).
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.encOTBoolMsgs`, `Cslib.Crypto.Protocols.UC.otBoolMsgsDecoder`,
-  `Cslib.Crypto.Protocols.UC.encOTStatus`, `Cslib.Crypto.Protocols.UC.otStatusDecoder`: binary
-  encodings and total polynomial-time decoders for `OTMessages Bool` and `OTStatus`.
+  `Cslib.Crypto.Protocols.UC.encOTStatus`, `Cslib.Crypto.Protocols.UC.otStatusDecoder`,
+  `Cslib.Crypto.Protocols.UC.encOTBoolState`, `Cslib.Crypto.Protocols.UC.otBoolStateDecoder`:
+  binary encodings and total polynomial-time decoders for `OTMessages Bool`, `OTStatus`, and
+  `OTState Bool`.
 * `Cslib.Crypto.Protocols.UC.otInputEquiv`, `Cslib.Crypto.Protocols.UC.otOutputEquiv`,
   `Cslib.Crypto.Protocols.UC.otBackdoorEquiv`, `Cslib.Crypto.Protocols.UC.otBackdoorReplyEquiv`:
   message-parametric party and backdoor payload equivalences for `fot`.
@@ -34,14 +36,17 @@ equivalence with polynomial-time ITM UC [Canetti2020] is claimed).
 ## Interface lemmas
 
 * `Cslib.Crypto.Protocols.UC.finite_otInputBool`, `Cslib.Crypto.Protocols.UC.finite_otOutputBool`,
-  `Cslib.Crypto.Protocols.UC.finite_otStatus`,
-  `Cslib.Crypto.Protocols.UC.finite_otBackdoorReply`: finiteness witnesses for `fot Bool` port
-  types.
+  `Cslib.Crypto.Protocols.UC.finite_otStatus`, `Cslib.Crypto.Protocols.UC.finite_otBackdoor`,
+  `Cslib.Crypto.Protocols.UC.finite_otBackdoorReply`,
+  `Cslib.Crypto.Protocols.UC.finite_otBoolState`: finiteness witnesses for `fot Bool` port
+  and state types.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.length_fotBoolPartyPort_reply_le`: every encoded reply of
   `fotBoolPartyPort` has at most `3` bits.
+* `Cslib.Crypto.Protocols.UC.length_encOTBoolState_le`: every encoded `OTState Bool` has at most
+  `20` bits under `encOTBoolState`.
 
 ## References
 
@@ -68,6 +73,13 @@ bits. -/
 dec_structure encOTStatus otStatusDecoder : OTStatus where
   senderReady : Decoder.bool, receiverReady : Decoder.bool,
   delivered : Decoder.bool, aborted : Decoder.bool
+
+/-- Framed binary encoding and total polynomial-time decoder for `OTState Bool`. -/
+dec_structure encOTBoolState otBoolStateDecoder : OTState Bool where
+  senderMsgs : (Decoder.option otBoolMsgsDecoder),
+  receiverChoice : (Decoder.option Decoder.bool),
+  delivered : Decoder.bool,
+  aborted : Decoder.bool
 
 /-! ### Shared port equivalences and finiteness witnesses for `fot` -/
 
@@ -120,10 +132,22 @@ theorem finite_otStatus : Finite OTStatus :=
       invFun := fun s => (s.senderReady, s.receiverReady, s.delivered, s.aborted),
       left_inv := fun ⟨_, _, _, _⟩ => rfl, right_inv := fun ⟨_, _, _, _⟩ => rfl }
 
+/-- Finiteness witness for `OTBackdoor`. -/
+theorem finite_otBackdoor : Finite OTBackdoor :=
+  Finite.of_equiv _ otBackdoorEquiv.symm
+
 /-- Finiteness witness for `OTBackdoorReply`. -/
 theorem finite_otBackdoorReply : Finite OTBackdoorReply := by
   have := finite_otStatus
   exact Finite.of_equiv _ otBackdoorReplyEquiv.symm
+
+/-- Finiteness witness for `OTState Bool`. -/
+theorem finite_otBoolState : Finite (OTState Bool) := by
+  have := finite_otMessagesBool
+  exact Finite.of_equiv (Option (OTMessages Bool) × Option Bool × Bool × Bool)
+    ⟨fun ⟨a, b, c, d⟩ => ⟨a, b, c, d⟩,
+      fun s => (s.senderMsgs, s.receiverChoice, s.delivered, s.aborted),
+      fun ⟨_, _, _, _⟩ => rfl, fun ⟨_, _, _, _⟩ => rfl⟩
 
 /-! ### Certified binary word ports for `fot Bool` -/
 
@@ -156,12 +180,27 @@ theorem length_fotBoolPartyPort_reply_le (r : Option (OTOutput Bool)) :
     (fotBoolPartyPort.reply r).length ≤ 3 := by
   rcases r with _ | ((_ | _) | _) <;> decide
 
+/-- Every encoded `OTState Bool` has at most `20` bits under `encOTBoolState`. -/
+theorem length_encOTBoolState_le (s : OTState Bool) :
+    (encOTBoolState s).length ≤ 20 := by
+  rcases s with ⟨_ | ⟨_ | _, _ | _⟩, _ | (_ | _), _ | _, _ | _⟩ <;> decide
+
 /-! ### Checked layout pins -/
 
 /- Encoded-word and equivalence pins for `otInputEquiv` / `otOutputEquiv` (at `Bool` and
-`List Bool`), `fotBoolPartyPort`, `fotBoolBackPort`, and `fotBoolIdealNetPort`. -/
-private example :
-    otInputEquiv Bool (.send ⟨false, true⟩) = .inl ⟨false, true⟩ ∧
+`List Bool`), `encOTBoolState` (matching the consolidated pre-unification field framing),
+`fotBoolPartyPort`, `fotBoolBackPort`, and `fotBoolIdealNetPort`. -/
+private example (s : OTState Bool) :
+    encOTBoolState s =
+        encProd (encSilentOption encOTBoolMsgs)
+          (encProd (encSilentOption encBool) (encProd encBool encBool))
+          (s.senderMsgs, s.receiverChoice, s.delivered, s.aborted) ∧
+      encOTBoolState
+          { senderMsgs := some ⟨true, false⟩, receiverChoice := some true,
+            delivered := true, aborted := false } =
+        [true, true, true, true, true, true, true, false, true, false, false, true, true, true,
+          true, false, true, true, false, false] ∧
+      otInputEquiv Bool (.send ⟨false, true⟩) = .inl ⟨false, true⟩ ∧
       otOutputEquiv Bool (.delivered true) = some true ∧
       otInputEquiv (List Bool) (.send ⟨[true], [false]⟩) = .inl ⟨[true], [false]⟩ ∧
       otInputEquiv (List Bool) (.choose true) = .inr (some true) ∧
@@ -180,7 +219,6 @@ private example :
       fotBoolBackPort.query .abort = [true, true] ∧
       fotBoolIdealNetPort.reply (.inr (.status ⟨true, false, false, true⟩)) =
         [true, true, true, true, false, true, false, false, true, false, false, true] := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
-  decide
+  refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩ <;> decide
 
 end Cslib.Crypto.Protocols.UC

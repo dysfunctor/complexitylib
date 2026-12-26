@@ -5,15 +5,16 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (test driver)
 
--- `import all`: exercises the private `failureHint` extension and internal wrappers directly.
-import all CslibFrontier.Tactic.PolyTime
+meta import CslibFrontier.Tactic.PolyTime.PlainBoundary
+import CslibFrontier.Tactic.PolyTime
 
 /-! # Failure-hint scope and exceptional exits
 
 These internal controls seed real backend failures inside the invocation wrapper, including
-nested invocations. Lean's own exception constructors exercise resource and interrupt exits
-without changing search limits or relying on machine-dependent resource exhaustion.
+nested invocations, and drive direct failures and resource-limit exits through `polytime` and
+`Internal.proveMainGoal`.
 -/
 
 set_option linter.privateModule false
@@ -94,6 +95,73 @@ example (outerMissing innerMissing : List Bool → Bool) :
     checkFailureScope
       (← Term.elabType (← `(ComputableInPolyTime $outerId encBits encBool)))
       (← Term.elabType (← `(ComputableInPolyTime $innerId encBits encBool)))
+    evalTactic (← `(tactic| rfl))
+
+private meta def runPolytimeFail (ty : Expr) : TacticM String := do
+  let saved ← saveState
+  try
+    let g ← mkFreshExprSyntheticOpaqueMVar ty
+    setGoals [g.mvarId!]
+    failureMessage <| evalTactic (← `(tactic| polytime))
+  finally
+    saved.restore
+
+private meta def checkDirectPolytimeScope (outerGoalTy innerGoalTy : Expr) : TacticM Unit := do
+  -- Direct `polytime` failure reports the deepest uncertifiable subterm without leaking across
+  -- consecutive invocations.
+  checkHint (← runPolytimeFail innerGoalTy) "innerMissing" "outerMissing"
+  checkHint (← runPolytimeFail outerGoalTy) "outerMissing" "innerMissing"
+  -- `polytime` rejects non-`ComputableInPolyTime` targets rather than discharging them as side
+  -- goals (preserving overload disambiguation such as `exact ite (by polytime) ...`).
+  let propMsg ← runPolytimeFail (mkConst ``True)
+  unless propMsg.contains "expected a polynomial-time goal" do
+    throwError "expected non-polytime target rejection, got:\n{propMsg}"
+  -- Genuine resource-limit exceptions triggered inside `polytime` and `Internal.proveMainGoal`
+  -- must traverse the engine's `catch` handlers and propagate unchanged rather than being caught
+  -- or rewritten into subterm hints.
+  let polyStx ← `(tactic| polytime)
+  let hbBudget (act : TacticM Unit) : TacticM Unit :=
+    Core.withCurrHeartbeats <|
+      withTheReader Core.Context (fun ctx => { ctx with maxHeartbeats := 3 }) act
+  let recBudget (act : TacticM Unit) : TacticM Unit :=
+    withTheReader Core.Context (fun ctx => { ctx with maxRecDepth := ctx.currRecDepth + 3 }) act
+  let runOnFreshGoal (withBudget : TacticM Unit → TacticM Unit)
+      (act : MVarId → TacticM Unit) : TacticM (Except Exception Unit) := do
+    let saved ← saveState
+    try
+      let g ← mkFreshExprSyntheticOpaqueMVar outerGoalTy
+      setGoals [g.mvarId!]
+      observeAll (withBudget (act g.mvarId!))
+    finally
+      saved.restore
+  for (label, withBudget, isExpected) in #[
+      ("maxHeartbeats", hbBudget, Exception.isMaxHeartbeat),
+      ("maxRecDepth", recBudget, Exception.isMaxRecDepth)] do
+    let .ok () ← runOnFreshGoal withBudget (fun _ => pure ())
+      | throwError "{label} budget fired before entering tactic"
+    let .error caughtTac ← runOnFreshGoal withBudget (fun _ => evalTactic polyStx)
+      | throwError "expected {label} exception from polytime"
+    let tacMsg ← caughtTac.toMessageData.toString
+    unless isExpected caughtTac && !tacMsg.contains "polytime could not certify a subterm" do
+      throwError "polytime altered {label} exception:\n{tacMsg}"
+    let .error caughtMain ← runOnFreshGoal withBudget (fun g => Internal.proveMainGoal g)
+      | throwError "expected {label} exception from Internal.proveMainGoal"
+    unless isExpected caughtMain do
+      throwError "Internal.proveMainGoal altered {label} exception"
+
+#guard_msgs in
+example (outerMissing innerMissing : List Bool → Bool) :
+    (outerMissing, innerMissing) = (outerMissing, innerMissing) := by
+  run_tac do
+    let outerId := mkIdent `outerMissing
+    let innerId := mkIdent `innerMissing
+    let outerGoalTy ← Term.elabType
+      (← `(ComputableInPolyTime (fun x : List Bool => (x, $outerId x)) encBits
+        (encProd encBits encBool)))
+    let innerGoalTy ← Term.elabType
+      (← `(ComputableInPolyTime (fun x : List Bool => (x, $innerId x)) encBits
+        (encProd encBits encBool)))
+    checkDirectPolytimeScope outerGoalTy innerGoalTy
     evalTactic (← `(tactic| rfl))
 
 end CslibFrontierTests.PolyTimeFailureHintScope

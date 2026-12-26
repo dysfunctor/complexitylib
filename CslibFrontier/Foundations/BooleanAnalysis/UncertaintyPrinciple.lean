@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Data.Finset.Density
+import CslibFrontier.Foundations.Data.Finset.Expect
+import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # The uncertainty principle
@@ -22,14 +24,12 @@ the exercise, here `dens {x | f x ≠ 0}`, and the Fourier sparsity `sparsity(f�
 its Definition 3.9, a count. (Read with the fractional sparsity for `f̂` too, the claim would fail
 for every character once `n ≥ 1`.) Multiplying by `2 ^ n` gives the counting form
 `2 ^ n ≤ |supp f| · |supp f̂|` (`BitString.two_pow_card_le_card_mul_card_fourierCoeff_ne_zero`).
-The equality cases, part (d) of the exercise, are not formalized. The notes to the book's §3.6
+The module `AffineSupport` classifies the equality cases in part (d). The notes to §3.6
 credit the uncertainty principle to Matolcsi and Szűcs (1973) [O'Donnell, §3.6][ODonnell2014].
 
-The proof takes `M = max_x |f(x)|`. Each coefficient has `|f̂(S)| ≤ 𝔼 |f| ≤ dens(G) M`, where `G`
-is the support of `f`, and `M ≤ ∑_{S ∈ F} |f̂(S)|` by Fourier inversion, where `F` is the support
-of `f̂`; so `M ≤ dens(G) |F| M` with `M > 0`. These are the two halves of Exercise 3.9
-(`BitString.abs_fourierCoeff_le_expect_abs`, and `BitString.abs_sum_mul_chi_le` restricted to
-`F`); the argument avoids the book's normalization `‖f‖₁ = 1` and its passage through `‖f‖₂`.
+The proof keeps the factor `(𝔼 |f|)²` on both sides so that normalization is unnecessary.
+Cauchy–Schwarz on the support of `f` bounds this factor by `dens(G) 𝔼[f²]`. In the other
+direction, Parseval and `|f̂(S)| ≤ 𝔼 |f|` give `𝔼[f²] ≤ |supp f̂| (𝔼 |f|)²`.
 
 ## Main results
 
@@ -43,7 +43,7 @@ For a real function `f : (ι → Bool) → ℝ` over any finite coordinate type 
 `1 ≤ (dens {x | f x ≠ 0} : ℝ) * #{S | fourierCoeff f S ≠ 0}`, and
 `two_pow_card_le_card_mul_card_fourierCoeff_ne_zero hf` gives the same with both factors counts,
 `2 ^ Fintype.card ι ≤ #{x | f x ≠ 0} * #{S | fourierCoeff f S ≠ 0}`. The hypothesis is needed,
-since for the zero function both supports are empty. The two bounds behind it live in
+since for the zero function both supports are empty. Related pointwise bounds live in
 `CslibFrontier.Foundations.BooleanAnalysis.Fourier` and apply to any `f`:
 `BitString.abs_fourierCoeff_le_expect_abs f S : |fourierCoeff f S| ≤ 𝔼 x, |f x|` (the right side
 is `Cslib.lpNorm 1 f` by `Cslib.lpNorm_one`, from `CslibFrontier.Foundations.Analysis.LpNorm`) and
@@ -68,37 +68,33 @@ open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
+/-- The second moment is at most the Fourier sparsity times the squared first absolute
+moment [O'Donnell, Exercise 3.15(b)][ODonnell2014]. -/
+theorem expect_sq_le_card_fourierCoeff_ne_zero_mul (f : (ι → Bool) → ℝ) :
+    𝔼 x, f x ^ 2 ≤ #{S | fourierCoeff f S ≠ 0} * (𝔼 x, |f x|) ^ 2 := by
+  rw [expect_sq_eq_sum_fourierCoeff_sq, ← nsmul_eq_mul, ← sum_const]
+  calc
+    _ = ∑ S with fourierCoeff f S ≠ 0, fourierCoeff f S ^ 2 :=
+      (sum_filter_of_ne fun _ _ h => mt (fun e => by rw [e, zero_pow (by decide)]) h).symm
+    _ ≤ _ := sum_le_sum fun S _ => by
+      rw [← sq_abs]
+      exact pow_le_pow_left₀ (abs_nonneg _) (abs_fourierCoeff_le_expect_abs f S) _
+
 /-- **The uncertainty principle** [O'Donnell, Exercise 3.15][ODonnell2014]: if `f` is not
 identically zero, the fraction of inputs where `f` is nonzero times the number of sets where `f̂` is
 nonzero is at least one, `sparsity(f) · sparsity(f̂) ≥ 1`. -/
 theorem one_le_dens_mul_card_fourierCoeff_ne_zero {f : (ι → Bool) → ℝ} (hf : f ≠ 0) :
     1 ≤ (dens {x | f x ≠ 0} : ℝ) * #{S : Finset ι | fourierCoeff f S ≠ 0} := by
-  set G := ({x | f x ≠ 0} : Finset (ι → Bool))
-  set F := ({S | fourierCoeff f S ≠ 0} : Finset (Finset ι))
-  -- `M = max |f|`, attained at `x₀`
-  obtain ⟨x₀, -, hx₀⟩ := univ.exists_max_image (fun x => |f x|) univ_nonempty
-  set M := |f x₀|
-  have hM : 0 < M := by
-    obtain ⟨y, hy⟩ := Function.ne_iff.1 hf
-    exact (abs_pos.2 hy).trans_le (hx₀ y (mem_univ y))
-  -- `|f̂(S)| ≤ 𝔼 |f| ≤ dens(G) M`
-  have hcoeff (S : Finset ι) : |fourierCoeff f S| ≤ dens G * M := by
-    calc |fourierCoeff f S| ≤ 𝔼 x, |f x| := abs_fourierCoeff_le_expect_abs f S
-      _ = (∑ x ∈ G, |f x|) / Fintype.card (ι → Bool) := by
-          rw [Fintype.expect_eq_sum_div_card, sum_filter_of_ne fun x _ h => abs_ne_zero.1 h]
-      _ ≤ (∑ _x ∈ G, M) / Fintype.card (ι → Bool) := by
-          gcongr with x
-          exact hx₀ x (mem_univ x)
-      _ = dens G * M := by rw [sum_const, nsmul_eq_mul, nnratCast_dens, div_mul_eq_mul_div]
-  -- `M ≤ ∑_{S ∈ F} |f̂(S)|` by Fourier inversion
-  have hinv : 1 * M ≤ (dens G * #F) * M := by
-    calc 1 * M = |∑ S ∈ F, fourierCoeff f S * chi ℝ S x₀| := by
-          rw [one_mul, sum_filter_of_ne fun S _ h => left_ne_zero_of_mul h,
-            sum_fourierCoeff_mul_chi]
-      _ ≤ ∑ S ∈ F, |fourierCoeff f S| := abs_sum_mul_chi_le F _ x₀
-      _ ≤ ∑ _S ∈ F, dens G * M := sum_le_sum fun S _ => hcoeff S
-      _ = (dens G * #F) * M := by rw [sum_const, nsmul_eq_mul]; ring
-  exact le_of_mul_le_mul_right hinv hM
+  obtain ⟨x, hx⟩ := Function.ne_iff.mp hf
+  have hp : 0 < 𝔼 y, |f y| :=
+    expect_pos' (fun _ _ => abs_nonneg _) ⟨x, mem_univ _, abs_pos.mpr hx⟩
+  have hmoment : (𝔼 x, |f x|) ^ 2 ≤ (dens {x | f x ≠ 0} : ℝ) * 𝔼 x, f x ^ 2 := by
+    simpa only [abs_ne_zero, sq_abs] using
+      (Fintype.sq_expect_le_dens_mul_expect_sq (fun x => |f x|))
+  have h := hmoment.trans
+    (mul_le_mul_of_nonneg_left (expect_sq_le_card_fourierCoeff_ne_zero_mul f) (by positivity))
+  rw [← mul_assoc] at h
+  exact le_of_mul_le_mul_right ((one_mul _).trans_le h) (pow_pos hp 2)
 
 /-- **The uncertainty principle**, counting form: if `f` is not identically zero, the number of
 inputs where `f` is nonzero times the number of sets where `f̂` is nonzero is at least the number

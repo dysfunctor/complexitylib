@@ -272,6 +272,27 @@ example : Cslib.Algorithms.WordRAM.TwoSAT.answerWords dupPosInst = [1, 1] ∧
 #guard_msgs in
 #eval (runTwoSAT tautInst 16, runTwoSAT unitClashInst 16)
 
+/-- `TwoSAT.decodeAnswer` accepts `1 :: bits` of exact length `G.n` over `{0, 1}` (including `n = 0`
+and `n = 1`) and rejects empty lists, non-`1` headers, truncated or oversized payloads, and
+non-Boolean words. -/
+example :
+    (Cslib.Algorithms.WordRAM.TwoSAT.decodeAnswer emptyFin0Inst [1]).isSome = true ∧
+      (Cslib.Algorithms.WordRAM.TwoSAT.decodeAnswer dupPosInst [1, 1]).map (fun σ => σ 0) =
+        some true ∧
+      (Cslib.Algorithms.WordRAM.TwoSAT.decodeAnswer satInst [1, 0, 1, 1]).map
+        (fun σ => (σ 0, σ 1, σ 2)) = some (false, true, true) ∧
+      ([[], [0], [1, 0]].map fun ws =>
+        (Cslib.Algorithms.WordRAM.TwoSAT.decodeAnswer emptyFin0Inst ws).isNone) =
+        [true, true, true] ∧
+      ([[], [0, 1], [1], [1, 1, 0], [1, 2]].map fun ws =>
+        (Cslib.Algorithms.WordRAM.TwoSAT.decodeAnswer dupPosInst ws).isNone) =
+        List.replicate 5 true ∧
+      ([[], [0, 1, 0, 0], [99, 1, 1, 0], [1], [1, 0, 1], [1, 1, 0, 0, 99, 42],
+        [1, 2, 3, 4], [1, 0, 2, 1]].map fun ws =>
+        (Cslib.Algorithms.WordRAM.TwoSAT.decodeAnswer satInst ws).isNone) =
+        List.replicate 8 true := by
+  decide +kernel
+
 /-- Symmetry-breaking `x₀ ↔ ¬x₁`: two incomparable literal SCCs. -/
 def xorTwo : CNF ℕ :=
   [[(0, true), (1, true)], [(0, false), (1, false)]]

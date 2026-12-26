@@ -52,7 +52,7 @@ salted-hash `PAKE-to-aPAKE` compiler in the local `(fpakeBundle, froBits)`-hybri
 
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeLocalError`: concrete `ℝ≥0` UC realization
   error bound for general adversaries with budget `pA` and environments with budget `pZ`.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeHonestCompleteEnv`: concrete `13`-call honest
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeHonestCompleteEnv`: concrete `14`-call honest
   execution environment checking that server `0` and client `1` output matching keys.
 
 ## Main results
@@ -251,10 +251,10 @@ theorem advantage_pakeToApakeLocal_fapake_noCompromise
 
 /-! ### 4. Honest-run completeness -/
 
-/-- Concrete honest execution environment registering `(uid, pw)` at client `1`, initiating
-matching sessions `sid` at server `0` and client `1`, relaying the salt, `fpakeBundle` key
-deliveries, and directional key-confirmation tags faithfully, and checking that both honest parties
-output identical non-abort keys. -/
+/-- Concrete honest execution environment staging `(uid, pw)` at client `1`, delivering the
+registration over the network, initiating matching sessions `sid` at server `0` and client `1`,
+relaying the salt, `fpakeBundle` key deliveries, and directional key-confirmation tags faithfully,
+and checking that both honest parties output identical non-abort keys. -/
 @[expose] def pakeToApakeHonestCompleteEnv (uid : APAKEUserId) (sid : PAKESessionId)
     (pw : List Bool) :
     Environment 2 APAKEInput (APAKEOutput (List Bool))
@@ -262,7 +262,9 @@ output identical non-abort keys. -/
       (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) :=
   fun _ _ => do
     let _ ← ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
-      (.inl (1, .storePwdFile uid pw))
+      (.inl (1, .register uid pw))
+    let _ ← ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+      (.inr (.inr (.outer (.deliverRegister uid))))
     let _ ← ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
       (.inl (0, .serverSession sid uid))
     let rSalt ← ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
@@ -315,45 +317,37 @@ theorem eval_exec_pakeToApakeLocal_honest_complete (allowEnvCompromise : Bool)
   have hbind {α : Type} (d : PMF α) {f : α → PMF Bool}
       (h : ∀ x ∈ d.support, f x = PMF.pure true) : d.bind f = PMF.pure true := by
     rw [PMF.bind_congr_on_support d f (fun _ => PMF.pure true) h, PMF.bind_const]
-  have hstep1 : step (.inl (1, .storePwdFile uid pw)) st0 =
+  let pReg := st0.proto.setPendingReg uid { password := pw }
+  let pDel := pReg.setPendingReg uid { password := pw, delivered := true }
+  have hstep1 : step (.inr (.inr (.outer (.deliverRegister uid)))) ⟨pReg, st0.pake, []⟩ =
       (BitString.uniformList (saltLen κ)).bind fun salt =>
         (BitString.uniformList (outLen κ)).map fun rw =>
-          (none, ⟨st0.proto.setFile uid { salt, rw, compromised := false },
+          (.inr (.inl (.ack true)), ⟨pDel.setFile uid { salt, rw, compromised := false },
             st0.pake, [({ uid, salt, pw }, rw)]⟩) := by
-    simp only [step, realLocalStep, realLocalStepParty, Finset.notMem_empty, ↓reduceIte, st0,
-      realLocalInit, PAKEtoAPAKEState.getFile, List.lookup_nil, memoize, decide_false,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
+    simp only [step, realLocalStep, realLocalStepOuterNet, Finset.notMem_empty, ↓reduceIte, pReg,
+      pDel, st0, realLocalInit, PAKEtoAPAKEState.getPendingReg_setPendingReg,
+      PAKEtoAPAKEState.serverCorrupt_setPendingReg, PAKEtoAPAKEState.getFile, List.lookup_nil,
+      Bool.false_eq_true, memoize, decide_false, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      PMF.map_bind, PMF.pure_map]
     rfl
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep1, PMF.bind_bind,
-    PMF.map_bind]
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    show step (.inl (1, .register uid pw)) st0 = PMF.pure (none, ⟨pReg, st0.pake, []⟩) by
+      simp [step, realLocalStep, realLocalStepParty, st0, realLocalInit, pReg,
+        PAKEtoAPAKEState.getPendingReg],
+    PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep1,
+    PMF.bind_bind, PMF.map_bind]
   refine hbind _ fun salt _ => ?_
   rw [PMF.bind_map, PMF.map_bind]
   refine hbind _ fun rw _ => ?_
   let hq : PAKEtoAPAKEHashQuery := { uid, salt, pw }
   let mk (p : PAKEtoAPAKEState) (pk : PAKEState PAKEKeyBundle) : RealLocalState :=
     ⟨p, pk, [(hq, rw)]⟩
-  let p1 := st0.proto.setFile uid { salt, rw, compromised := false }
+  let p1 := pDel.setFile uid { salt, rw, compromised := false }
   let p2 := p1.setServer sid { uid, salt }
   let p3 := p2.setClient sid { uid, pw }
   let p4 := p3.setClient sid { uid, pw, salt := some salt }
   let pk1 := st0.pake.setRecord 0 sid { password := rw, status := .fresh, key := none }
   let pk2 := pk1.setRecord 1 sid { password := rw, status := .fresh, key := none }
-  have hst1 : step (.inl (0, .serverSession sid uid)) (mk p1 st0.pake) =
-      PMF.pure (none, mk p2 pk1) := by
-    simp [step, realLocalStep, realLocalStepParty, mk, p1, p2, pk1, st0, realLocalInit,
-      fpakeOnInput, PAKEtoAPAKEState.getFile, PAKEtoAPAKEState.getServer, PAKEtoAPAKEState.setFile,
-      ForMathlib.List.lookup_upsertAssoc, PAKEState.isCorrupt, PAKEState.getRecord]
-  have hst2 : step (.inr (.inr (.outer (.readServerSalt sid)))) (mk p2 pk1) =
-      PMF.pure (.inr (.inl (.serverSalt (some (uid, salt)))), mk p2 pk1) := by
-    simp [step, realLocalStep, realLocalStepOuterNet, mk, p2]
-  have hst3 : step (.inl (1, .clientSession sid uid pw)) (mk p2 pk1) =
-      PMF.pure (none, mk p3 pk1) := by
-    simp [step, realLocalStep, realLocalStepParty, mk, p3, p2, p1, st0, realLocalInit,
-      PAKEtoAPAKEState.getClient, PAKEtoAPAKEState.setServer, PAKEtoAPAKEState.setFile]
-  have hst4 : step (.inr (.inr (.outer (.deliverSalt sid salt)))) (mk p3 pk1) =
-      PMF.pure (.inr (.inl (.ack true)), mk p4 pk2) := by
-    simp [step, realLocalStep, realLocalStepOuterNet, mk, p4, p3, pk2, pk1, st0, realLocalInit,
-      memoize, hq, fpakeOnInput, PAKEState.isCorrupt, PAKEState.getRecord, PAKEState.setRecord]
   have hst5 : step (.inr (.inr (.sub 0 (.inr (.newKey sid 0 none))))) (mk p4 pk2) =
       (sampleKeyBundle keyLen kcLen κ).eval.map fun b =>
         (.inr (.inr ⟨0, .inr (.keyDelivered (some { status := .fresh, completed := true }))⟩),
@@ -361,7 +355,23 @@ theorem eval_exec_pakeToApakeLocal_honest_complete (allowEnvCompromise : Bool)
     simp [step, realLocalStep, realLocalStepSub, mk, pk2, pk1, st0, realLocalInit, fpakeOnBackdoor,
       PAKEState.freshPartnerKey, partner, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
   change (ProbOracleComp.runWith step _ (mk p1 st0.pake)).map Prod.fst = PMF.pure true
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hst1, hst2, hst3, hst4,
+  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    show step (.inl (0, .serverSession sid uid)) (mk p1 st0.pake) = PMF.pure (none, mk p2 pk1) by
+      simp [step, realLocalStep, realLocalStepParty, mk, p1, p2, pDel, pReg, pk1, st0,
+        realLocalInit, fpakeOnInput, PAKEtoAPAKEState.getFile, PAKEtoAPAKEState.getServer,
+        PAKEtoAPAKEState.setFile, PAKEtoAPAKEState.setPendingReg,
+        ForMathlib.List.lookup_upsertAssoc, PAKEState.isCorrupt, PAKEState.getRecord],
+    show step (.inr (.inr (.outer (.readServerSalt sid)))) (mk p2 pk1) =
+        PMF.pure (.inr (.inl (.serverSalt (some (uid, salt)))), mk p2 pk1) by
+      simp [step, realLocalStep, realLocalStepOuterNet, mk, p2],
+    show step (.inl (1, .clientSession sid uid pw)) (mk p2 pk1) = PMF.pure (none, mk p3 pk1) by
+      simp [step, realLocalStep, realLocalStepParty, mk, p3, p2, p1, pDel, pReg, st0,
+        realLocalInit, PAKEtoAPAKEState.getClient, PAKEtoAPAKEState.setServer,
+        PAKEtoAPAKEState.setFile, PAKEtoAPAKEState.setPendingReg],
+    show step (.inr (.inr (.outer (.deliverSalt sid salt)))) (mk p3 pk1) =
+        PMF.pure (.inr (.inl (.ack true)), mk p4 pk2) by
+      simp [step, realLocalStep, realLocalStepOuterNet, mk, p4, p3, pk2, pk1, st0, realLocalInit,
+        memoize, hq, fpakeOnInput, PAKEState.isCorrupt, PAKEState.getRecord, PAKEState.setRecord],
     hst5, PMF.pure_bind, PMF.bind_map, PMF.map_bind, Function.comp_def]
   refine hbind _ fun b hb => ?_
   have hbLen : b.key.length = keyLen κ := by
@@ -372,13 +382,12 @@ theorem eval_exec_pakeToApakeLocal_honest_complete (allowEnvCompromise : Bool)
   let pk3 := pk2.setRecord 0 sid { password := rw, status := .fresh, key := some b }
   let pk4 := pk3.setRecord 1 sid { password := rw, status := .fresh, key := some b }
   have hc4 : ∀ p, pk4.isCorrupt p = false := fun p => by fin_cases p <;> rfl
-  have hst6 : step (.inr (.inr (.sub 0 (.inr (.newKey sid 1 none))))) (mk p4 pk3) =
-      PMF.pure (.inr (.inr ⟨0, .inr (.keyDelivered
-        (some { status := .fresh, completed := true }))⟩), mk p4 pk4) := by
-    simp [step, realLocalStep, realLocalStepSub, mk, pk4, pk3, pk2, fpakeOnBackdoor,
-      PAKEState.freshPartnerKey, partner, show pk3.isCorrupt 0 = false from rfl]
   change (step _ (mk p4 pk3)).bind _ = PMF.pure true
-  rw [hst6, PMF.pure_bind]
+  rw [show step (.inr (.inr (.sub 0 (.inr (.newKey sid 1 none))))) (mk p4 pk3) =
+      PMF.pure (.inr (.inr ⟨0, .inr (.keyDelivered
+        (some { status := .fresh, completed := true }))⟩), mk p4 pk4) by
+    simp [step, realLocalStep, realLocalStepSub, mk, pk4, pk3, pk2, fpakeOnBackdoor,
+      PAKEState.freshPartnerKey, partner, show pk3.isCorrupt 0 = false from rfl], PMF.pure_bind]
   simp [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     step, realLocalStep, realLocalStepOuterNet, realLocalStepParty, mk, p4, p3, p2, pk4, pk3,
     fpakeOnInput, hc4, extractBundle, PAKEtoAPAKEState.getServer, PAKEtoAPAKEState.getClient,

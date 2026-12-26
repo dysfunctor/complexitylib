@@ -70,7 +70,9 @@ No `CslibFrontierResults/` entry is claimed.
 * `Cslib.Crypto.RLWE.CKKS.mul_invApprox_eq_one_sub_pow`,
   `Cslib.Crypto.RLWE.CKKS.invApprox_sub_inv`,
   `Cslib.Crypto.RLWE.CKKS.norm_invApprox_sub_inv_eq`,
-  `Cslib.Crypto.RLWE.CKKS.norm_invApprox_le`: algebraic and normed-field product-form identities.
+  `Cslib.Crypto.RLWE.CKKS.norm_invApprox_le`,
+  `Cslib.Crypto.RLWE.CKKS.norm_invApprox_le_of_le`: algebraic and normed-field product-form
+  identities.
 * `Cslib.Crypto.RLWE.CKKS.ckksInv_phase_and_error_le`,
   `Cslib.Crypto.RLWE.CKKS.decrypt_ckksInv_error_le`: phase, canonical-embedding, and decryption
   error bounds for `ckksInv`.
@@ -148,7 +150,9 @@ theorem norm_invApprox_le {K : Type*} [NormedField K] (r : ℕ) (z : K) :
       ≤ ‖(1 : K)‖ + ‖(1 - z) ^ (2 ^ i.val)‖ := norm_add_le _ _
     _ = 1 + ‖1 - z‖ ^ (2 ^ i.val) := by rw [norm_one, norm_pow]
 
-private theorem norm_invApprox_le_of_le {K : Type*} [NormedField K] {r : ℕ} {z : K} {M_y : ℝ}
+/-- Guarded product-form magnitude bound for `invApprox r z`: requires `‖1 - z‖ ≤ M_y` only when
+`r ≠ 0`. -/
+theorem norm_invApprox_le_of_le {K : Type*} [NormedField K] {r : ℕ} {z : K} {M_y : ℝ}
     (hM : r ≠ 0 → ‖1 - z‖ ≤ M_y) :
     ‖invApprox r z‖ ≤ ∏ i : Fin r, (1 + M_y ^ (2 ^ i.val)) := by
   rcases eq_or_ne r 0 with rfl | hr
@@ -158,13 +162,6 @@ private theorem norm_invApprox_le_of_le {K : Type*} [NormedField K] {r : ℕ} {z
     exact add_le_add_right (pow_le_pow_left₀ (norm_nonneg _) (hM hr) _) 1
 
 /-! ### 2. Depth-`r` Leveled CKKS Reciprocal -/
-
-private theorem one_le_of_fin_half {m : ℕ} (j : Fin (2 ^ m / 2)) : 1 ≤ m := by
-  have hj := j.isLt
-  by_contra h
-  have : m = 0 := by omega
-  subst this
-  norm_num at hj
 
 /-- Trivial noiseless-mask encryption of the constant `1` at level `ℓ`. -/
 private noncomputable def ckksOne {m : ℕ} (P : LeveledParams m) (ℓ : ℕ) :
@@ -483,155 +480,9 @@ theorem decrypt_ckksDiv_error_le {m r ℓ : ℕ} (P : LeveledParams m)
     rw [hana]
     linarith)
 
-/-! ### 4. Independent, Boundary, and Convergence Witnesses -/
+/-! ### 4. Convergence Boundary Witness -/
 
-private noncomputable def witParams : LeveledParams 2 where
-  q k := 2 ^ (40 + 30 * k)
-  q_pos _ := by positivity
-  Δ _ := (2 : ℝ) ^ 30
-  Δ_pos _ := by positivity
-  scale_step k := by
-    have hpow : (2 : ℝ) ^ (40 + 30 * (k + 1)) = (2 : ℝ) ^ (40 + 30 * k) * (2 : ℝ) ^ 30 := by
-      rw [← pow_add]
-      congr 1
-    push_cast
-    rw [hpow, div_mul_eq_div_div, div_self (by positivity), one_div]
-    ring
-  b := 10
-  ksLen k := 4 + 3 * k
-  q_le_gadget k := Nat.pow_le_pow_right (by decide) (by omega)
-  kskBound := 1
-  secretBound := 1
-  freshBound := 4
-
-private theorem witEncode_err_le (ℓ : ℕ) (u : Fin (2 ^ 2 / 2) → ℂ)
-    (e : Negacyclic ℤ (2 ^ 2)) (he : ∀ i : Fin (2 ^ 2), |e.coeffs i| ≤ (1 : ℕ))
-    (j : Fin (2 ^ 2 / 2)) :
-    ‖embedInt (pow_ne_zero 2 two_ne_zero)
-        (encode (m := 2) (by decide) (witParams.Δ ℓ) u + e) j -
-      (witParams.Δ ℓ : ℂ) * u j‖ ≤ 6 :=
-  (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 2) (by decide) (witParams.Δ ℓ) u e (B := 1)
-    (fun i => by exact_mod_cast he i) j).trans (by norm_num)
-
--- Witness 1 (Homomorphic reciprocal `ckksInv`, `r = 2`): non-constant slots `(1/2, 3/2)`,
--- ternary secret, nonzero KSK and fresh noise (`E_in = 6`), both slots strictly `< 1 / 5`.
-private example :
-    let P := witParams
-    let s_key : Negacyclic ℤ (2 ^ 2) := Negacyclic.ofCoeffs ![1, 0, -1, 1]
-    let e_err : Negacyclic ℤ (2 ^ 2) := Negacyclic.ofCoeffs ![1, 0, -1, 0]
-    let a_k (k : ℕ) : Negacyclic (ZMod (P.q k)) (2 ^ 2) := Negacyclic.ofCoeffs ![3, 5, 7, 11]
-    let rlk : (k : ℕ) → KeySwitchKey (2 ^ 2) (P.q k) (P.ksLen k) := fun k =>
-      ⟨fun j => let s' := castPoly (q := P.q k) s_key
-        ⟨a_k k, a_k k * s' + (2 ^ (j.val * P.b) : ZMod (P.q k)) • s' ^ 2 + castPoly e_err⟩⟩
-    let z : Fin (2 ^ 2 / 2) → ℂ := fun j => if j.val = 0 then (1 / 2 : ℂ) else (3 / 2 : ℂ)
-    let ct_x := encrypt (castPoly (q := P.q 2) s_key) (a_k 2)
-      (encode (m := 2) (by decide) (P.Δ 2) z) e_err
-    z ⟨0, by decide⟩ ≠ z ⟨1, by decide⟩ ∧
-      ∀ j : Fin (2 ^ 2 / 2),
-        ‖decrypt (pow_ne_zero 2 two_ne_zero) (P.Δ 0) (castPoly (q := P.q 0) s_key)
-          (ckksInv P rlk 2 0 ct_x) j - (z j)⁻¹‖ < 1 / 5 := by
-  intro P s_key e_err a_k rlk z ct_x
-  have hs : ∀ i : Fin (2 ^ 2), |s_key.coeffs i| ≤ (1 : ℕ) := fun i => by fin_cases i <;> decide
-  have he : ∀ i : Fin (2 ^ 2), |e_err.coeffs i| ≤ (1 : ℕ) := fun i => by fin_cases i <;> decide
-  have hrlk : P.ValidRelinKeys s_key rlk :=
-    ⟨hs, fun _ => ⟨fun _ => e_err,
-      fun _ => by
-        simp only [rlk, Ciphertext.phase]
-        ring,
-      fun _ => he⟩⟩
-  have hM_y j : ‖1 - z j‖ ≤ (1 / 2 : ℝ) := by fin_cases j <;> norm_num [z]
-  have hE_le : ckksInvErr P (1 / 2) 2 0 6 < 2 ^ 15 := by
-    simp only [ckksInvErr, ckksInvLoopErr, mulRescaleErr, rescaleNoise, P, witParams]
-    norm_num
-  have hnowrap : P.Δ 0 * (∏ i : Fin 2, (1 + (1 / 2 : ℝ) ^ (2 ^ i.val))) +
-      ckksInvErr P (1 / 2) 2 0 6 < (P.q 0 : ℝ) / 2 := by
-    rw [Fin.prod_univ_two]
-    simp only [P, witParams] at hE_le ⊢
-    norm_num
-    linarith
-  refine ⟨by norm_num [z], fun j => ?_⟩
-  have hz : z j ≠ 0 := by fin_cases j <;> norm_num [z]
-  have hdec := decrypt_ckksInv_error_le P (fun _ => hrlk) ct_x _ z (fun _ => hM_y)
-    (fun _ => phase_encrypt _ _ _ _) (fun _ => witEncode_err_le 2 z e_err he) hnowrap j hz
-  refine hdec.trans_lt ?_
-  have hana : ‖1 - z j‖ ^ (2 ^ 2) / ‖z j‖ ≤ 1 / 8 := by fin_cases j <;> norm_num [z]
-  simp only [P, witParams] at hE_le ⊢
-  linarith
-
--- Witness 2 (Homomorphic division `ckksDiv`, `r = 2`): non-constant slots with distinct quotients
--- `a / b = (2, 4 / 3)`, both slots strictly `< 1 / 5`.
-private example :
-    let P := witParams
-    let s_key : Negacyclic ℤ (2 ^ 2) := Negacyclic.ofCoeffs ![1, 0, -1, 1]
-    let e_err : Negacyclic ℤ (2 ^ 2) := Negacyclic.ofCoeffs ![1, 0, -1, 0]
-    let a_k (k : ℕ) : Negacyclic (ZMod (P.q k)) (2 ^ 2) := Negacyclic.ofCoeffs ![3, 5, 7, 11]
-    let rlk : (k : ℕ) → KeySwitchKey (2 ^ 2) (P.q k) (P.ksLen k) := fun k =>
-      ⟨fun j => let s' := castPoly (q := P.q k) s_key
-        ⟨a_k k, a_k k * s' + (2 ^ (j.val * P.b) : ZMod (P.q k)) • s' ^ 2 + castPoly e_err⟩⟩
-    let a : Fin (2 ^ 2 / 2) → ℂ := fun j => if j.val = 0 then (1 : ℂ) else (2 : ℂ)
-    let b : Fin (2 ^ 2 / 2) → ℂ := fun j => if j.val = 0 then (1 / 2 : ℂ) else (3 / 2 : ℂ)
-    let ct_a := encrypt (castPoly (q := P.q 1) s_key) (a_k 1)
-      (encode (m := 2) (by decide) (P.Δ 1) a) e_err
-    let ct_b := encrypt (castPoly (q := P.q 3) s_key) (a_k 3)
-      (encode (m := 2) (by decide) (P.Δ 3) b) e_err
-    a ⟨0, by decide⟩ / b ⟨0, by decide⟩ ≠ a ⟨1, by decide⟩ / b ⟨1, by decide⟩ ∧
-      ∀ j : Fin (2 ^ 2 / 2),
-        ‖decrypt (pow_ne_zero 2 two_ne_zero) (P.Δ 0) (castPoly (q := P.q 0) s_key)
-          (ckksDiv P rlk 2 0 ct_a ct_b) j - a j / b j‖ < 1 / 5 := by
-  intro P s_key e_err a_k rlk a b ct_a ct_b
-  have hs : ∀ i : Fin (2 ^ 2), |s_key.coeffs i| ≤ (1 : ℕ) := fun i => by fin_cases i <;> decide
-  have he : ∀ i : Fin (2 ^ 2), |e_err.coeffs i| ≤ (1 : ℕ) := fun i => by fin_cases i <;> decide
-  have hrlk : P.ValidRelinKeys s_key rlk :=
-    ⟨hs, fun _ => ⟨fun _ => e_err,
-      fun _ => by
-        simp only [rlk, Ciphertext.phase]
-        ring,
-      fun _ => he⟩⟩
-  have hM_a j : ‖a j‖ ≤ (2 : ℝ) := by fin_cases j <;> norm_num [a]
-  have hM_y j : ‖1 - b j‖ ≤ (1 / 2 : ℝ) := by fin_cases j <;> norm_num [b]
-  have hE_le : ckksDivErr P 2 (1 / 2) 2 0 6 6 < 2 ^ 15 := by
-    simp only [ckksDivErr, ckksInvErr, ckksInvLoopErr, mulRescaleErr, rescaleNoise,
-      Fin.prod_univ_two, P, witParams]
-    norm_num
-  have hnowrap : P.Δ 0 * (2 * ∏ i : Fin 2, (1 + (1 / 2 : ℝ) ^ (2 ^ i.val))) +
-      ckksDivErr P 2 (1 / 2) 2 0 6 6 < (P.q 0 : ℝ) / 2 := by
-    rw [Fin.prod_univ_two]
-    simp only [P, witParams] at hE_le ⊢
-    norm_num
-    linarith
-  refine ⟨by norm_num [a, b], fun j => ?_⟩
-  have hb : b j ≠ 0 := by fin_cases j <;> norm_num [b]
-  have hdec := decrypt_ckksDiv_error_le P hrlk ct_a ct_b _ _ a b hM_a (fun _ => hM_y)
-    (phase_encrypt _ _ _ _) (fun _ => phase_encrypt _ _ _ _)
-    (witEncode_err_le 1 a e_err he) (fun _ => witEncode_err_le 3 b e_err he) hnowrap j hb
-  refine hdec.trans_lt ?_
-  have hana : ‖a j‖ * (‖1 - b j‖ ^ (2 ^ 2) / ‖b j‖) ≤ 1 / 8 := by fin_cases j <;> norm_num [a, b]
-  simp only [P, witParams] at hE_le ⊢
-  linarith
-
--- Witness 3 (`r = 0` boundary): universally quantified over all `rlk` and `ct_x`, requiring no
--- key-validity, domain-radius, or input-phase hypotheses.
-private example (rlk : (k : ℕ) → KeySwitchKey (2 ^ 2) (witParams.q k) (witParams.ksLen k))
-    (s_key : Negacyclic ℤ (2 ^ 2)) (ct_x : Ciphertext (2 ^ 2) (witParams.q 0))
-    (j : Fin (2 ^ 2 / 2)) :
-    (∃ v' : Negacyclic ℤ (2 ^ 2),
-      (ckksInv witParams rlk 0 0 ct_x).phase (castPoly (q := witParams.q 0) s_key) =
-        castPoly (q := witParams.q 0) v' ∧
-      ∀ j', ‖embedInt (pow_ne_zero 2 two_ne_zero) v' j' - (witParams.Δ 0 : ℂ) * 1‖ ≤ 1 / 2) ∧
-    ‖decrypt (pow_ne_zero 2 two_ne_zero) (witParams.Δ 0) (castPoly (q := witParams.q 0) s_key)
-        (ckksInv witParams rlk 0 0 ct_x) j - (1 : ℂ)⁻¹‖ ≤ (1 / 2) / witParams.Δ 0 := by
-  refine ⟨ckksInv_phase_and_error_le witParams (M_y := 0) (E_in := 0) (fun h => absurd rfl h) ct_x 0
-    (fun _ => 1) (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h), ?_⟩
-  have hdec := decrypt_ckksInv_error_le witParams (s := s_key) (rlk := rlk)
-    (fun h => absurd rfl h) ct_x 0 (fun _ => 1) (M_y := 0) (E_in := 0)
-    (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h)
-    (by
-      simp [ckksInvErr, witParams]
-      norm_num) j one_ne_zero
-  simpa only [ckksInvErr, sub_self, norm_zero, pow_zero, zero_pow (by decide : (1 : ℕ) ≠ 0),
-    zero_div, add_zero] using hdec
-
--- Witness 4 (Domain boundary / failure of convergence vs strict quadratic convergence):
+-- Witness (Domain boundary / failure of convergence vs strict quadratic convergence):
 -- at `z = 2` (`‖1 - z‖ = 1`), `invApprox r 2 = 0 ≠ 2⁻¹` for `r = 1, 2`, whereas at `z = 3 / 2`
 -- (`‖1 - z‖ = 1 / 2`), depth `r = 2` is strictly closer to `(3 / 2)⁻¹` than depth `r = 1`.
 private example :

@@ -67,6 +67,7 @@ public section
 namespace Cslib.Code.MacWilliamsGleason
 
 open Finset
+open Cslib.BitString (orthogonal finrank_orthogonal_add_finrank orthogonal_orthogonal)
 
 universe u
 
@@ -102,17 +103,19 @@ variable {F : Type u} [Field F] [Fintype F] [DecidableEq F] {n : ℕ}
 /-- Pless binomial-moment identity (Pless 1963): for every `r : ℕ`,
 `q^r ∑_{w=0}^n A_w(C) C(n - w, r) = |C| ∑_{j=0}^r A_j(C^⊥) C(n - j, r - j)`. -/
 theorem pless_binomial_moment {r : ℕ} (C : Submodule F (Fin n → F)) [DecidablePred (· ∈ C)]
-    [DecidablePred (· ∈ orthoDualCode C)] :
+    [DecidablePred (· ∈ orthogonal C)] :
     Fintype.card F ^ r * ∑ w ∈ range (n + 1), weightCount C w * (n - w).choose r =
       Fintype.card F ^ Module.finrank F C *
-        ∑ j ∈ range (r + 1), weightCount (orthoDualCode C) j * (n - j).choose (r - j) := by
+        ∑ j ∈ range (r + 1), weightCount (orthogonal C) j * (n - j).choose (r - j) := by
   classical
   rcases le_or_gt r n with hr | hr
-  · obtain ⟨hdim, hbidual_eq⟩ := finrank_add_finrank_orthoDualCode_and_bidual C
+  · have hdim := finrank_orthogonal_add_finrank C
+    rw [Fintype.card_fin, add_comm] at hdim
+    have hbidual_eq := orthogonal_orthogonal C
     set q := Fintype.card F
-    set d := Module.finrank F (orthoDualCode C)
+    set d := Module.finrank F (orthogonal C)
     -- Apply MacWilliams to `C^⊥`, specialize at `(X, Y) = (1 + T, 1)`, and read off `[T^r]`.
-    have hm := macwilliams_homWeightEnum (orthoDualCode C)
+    have hm := macwilliams_homWeightEnum (orthogonal C)
     rw [homWeightEnum_congr hbidual_eq] at hm
     let φ : MvPolynomial (Fin 2) ℤ →ₐ[ℤ] Polynomial ℤ :=
       MvPolynomial.aeval ![Polynomial.C 1 + Polynomial.X, 1]
@@ -128,7 +131,7 @@ theorem pless_binomial_moment {r : ℕ} (C : Submodule F (Fin n → F)) [Decidab
       · simp [φ, ψ]
         ring
       · simp [φ, ψ]
-    change _ = (φ.comp ψ (homWeightEnum (orthoDualCode C))).coeff r at hφ
+    change _ = (φ.comp ψ (homWeightEnum (orthogonal C))).coeff r at hφ
     rw [hφψ] at hφ
     simp only [φ, homWeightEnum, map_mul, map_sum, map_pow, MvPolynomial.aeval_C,
       MvPolynomial.aeval_X, Polynomial.algebraMap_eq, Matrix.cons_val_zero, Matrix.cons_val_one,
@@ -137,7 +140,7 @@ theorem pless_binomial_moment {r : ℕ} (C : Submodule F (Fin n → F)) [Decidab
       mul_zero, sum_range_ite_le hr] at hφ
     have hnat : q ^ d * ∑ w ∈ range (n + 1), weightCount C w * (n - w).choose r =
         q ^ (n - r) *
-          ∑ j ∈ range (r + 1), weightCount (orthoDualCode C) j * (n - j).choose (r - j) := by
+          ∑ j ∈ range (r + 1), weightCount (orthogonal C) j * (n - j).choose (r - j) := by
       refine Nat.cast_injective (R := ℤ) ?_
       have hφ' := hφ.trans (sum_congr rfl fun j hj => by
         have := mem_range.mp hj
@@ -151,7 +154,7 @@ theorem pless_binomial_moment {r : ℕ} (C : Submodule F (Fin n → F)) [Decidab
       sum_eq_zero fun j _ => by
         by_cases hjn : j ≤ n
         · rw [Nat.choose_eq_zero_of_lt (by omega), mul_zero]
-        · rw [weightCount_eq_zero_of_gt (orthoDualCode C) (by omega), zero_mul],
+        · rw [weightCount_eq_zero_of_gt (orthogonal C) (by omega), zero_mul],
       mul_zero, mul_zero]
 
 end PlessMoments
@@ -195,10 +198,10 @@ private theorem pow_eq_sum_stirlingSnd (x : ℕ) :
 `q^m ∑_{w=0}^n A_w(C) (n - w)^m` in terms of `A_0(C^⊥), …, A_{min m n}(C^⊥)`. -/
 theorem pless_power_moment {F : Type u} [Field F] [Fintype F] [DecidableEq F] {n : ℕ}
     (C : Submodule F (Fin n → F)) [DecidablePred (· ∈ C)]
-    [DecidablePred (· ∈ orthoDualCode C)] (m : ℕ) :
+    [DecidablePred (· ∈ orthogonal C)] (m : ℕ) :
     Fintype.card F ^ m * ∑ w ∈ range (n + 1), weightCount C w * (n - w) ^ m =
       Fintype.card F ^ Module.finrank F C *
-        ∑ j ∈ range (min m n + 1), weightCount (orthoDualCode C) j *
+        ∑ j ∈ range (min m n + 1), weightCount (orthogonal C) j *
           ∑ r ∈ Icc j (min m n),
             r.factorial * stirlingSnd m r * Fintype.card F ^ (m - r) * (n - j).choose (r - j) := by
   set q := Fintype.card F
@@ -220,7 +223,7 @@ theorem pless_power_moment {F : Type u} [Field F] [Fintype F] [DecidableEq F] {n
             ((Nat.lt_succ_iff.mp (mem_range.mp hr)).trans (min_le_left m n))]
         sum_ring [q, hqm]
     _ = q ^ Module.finrank F C * ∑ r ∈ range (M + 1), ∑ j ∈ range (M + 1),
-          if j ≤ r then weightCount (orthoDualCode C) j *
+          if j ≤ r then weightCount (orthogonal C) j *
             (r.factorial * stirlingSnd m r * q ^ (m - r) * (n - j).choose (r - j)) else 0 := by
         dsimp only [q]
         simp_rw [pless_binomial_moment C, mul_sum, mul_ite, mul_zero]
@@ -337,7 +340,9 @@ private theorem pow_mul_krawtchoukInt_eq_sum_powersetCard (x y : Fin n → α) (
     sum_powersetCard_inter_card D k fun j =>
       (Fintype.card α : ℤ) ^ k * ((-1 : ℤ) ^ j * ((Fintype.card α : ℤ) - 1) ^ (k - j)),
     card_compl, Fintype.card_fin]
-  sum_ring [krawtchoukInt, vecHammingDist, D]
+  have hle : vecHammingDist x y ≤ n := (card_filter_le _ _).trans (by simp)
+  rw [krawtchoukInt_eq_sum_of_le _ hle]
+  sum_ring [vecHammingDist, D]
 
 /-- All-alphabet MacWilliams–Delsarte `ℤ`-positivity [Delsarte1973]: for every finite alphabet
 `α`, unrestricted code `C : Finset (Fin n → α)`, and `k : ℕ`,
@@ -381,7 +386,8 @@ theorem card_code_le_delsarte_rat {d : ℕ}
     · rcases Nat.eq_zero_or_pos k with rfl | hkpos
       · exact hc0.le
       · exact hck k (mem_Icc.mpr ⟨hkpos, Nat.lt_succ_iff.mp (mem_range.mp hk)⟩)
-    · rw [krawtchoukInt, sum_range_succ', sum_eq_zero fun _ _ => by simp, zero_add]
+    · rw [krawtchoukInt_eq_sum_of_le _ (Nat.zero_le n), sum_range_succ',
+        sum_eq_zero fun _ _ => by simp, zero_add]
       simp only [pow_zero, Nat.sub_zero, Nat.choose_self, Nat.cast_one, one_mul, mul_one]
       exact_mod_cast mul_nonneg (pow_nonneg (by omega : (0 : ℤ) ≤ (q : ℤ) - 1) k)
         (Nat.cast_nonneg _)

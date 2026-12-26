@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeCompositionConcrete
@@ -38,7 +39,7 @@ bounds, Boolean `fbc` `WordPort` adapters and `ExecReplyBoundedOn` reply bounds,
    transition safety for `fbc` (`fbc_submitLatchOutcome_succWithin`,
    `fbc_submitLatchStep_succWithin`).
 3. **Boolean `fbc` `WordPort` adapters and reply-length bound:** total polynomial-time `WordPort`
-   presentations (`broadcastBoolInputPort`, `broadcastBoolPartyPort`) with a `3`-bit reply cap and
+   presentation (`broadcastBoolPartyPort`) with a `3`-bit reply cap and
    `Computational.execReplyBoundedOn_fbc_bool`.
 4. **Concrete sharpness / separation witnesses:** minimal `1`- and `2`-query breaks under
    `ucWithinCalls` and `Game.SuccWithin.not_of_lt` establishing the necessity of sender honesty
@@ -60,11 +61,8 @@ bounds, Boolean `fbc` `WordPort` adapters and `ExecReplyBoundedOn` reply bounds,
 * `Cslib.Crypto.Protocols.UC.submitLatchOutcomeGame`,
   `Cslib.Crypto.Protocols.UC.submitLatchStepGame`: concrete UC `Game`s evaluating final-state
   outcome safety and per-step sticky transition safety of an `IdealFunctionality`.
-* `Cslib.Crypto.Protocols.UC.BroadcastInput.equivOption`,
-  `Cslib.Crypto.Protocols.UC.BroadcastOutput.equivOption`,
-  `Cslib.Crypto.Protocols.UC.broadcastBoolInputPort`,
-  `Cslib.Crypto.Protocols.UC.broadcastBoolPartyPort`: total polynomial-time `WordPort`
-  presentations for Boolean `fbc`.
+* `Cslib.Crypto.Protocols.UC.broadcastBoolPartyPort`: the `WordPort` `broadcastPartyPort` at
+  Boolean payloads.
 * `Cslib.Crypto.Protocols.UC.corruptSubmitAttackEnv`, `Cslib.Crypto.Protocols.UC.preemptLatchF`,
   `Cslib.Crypto.Protocols.UC.preemptLatchAttackEnv`, `Cslib.Crypto.Protocols.UC.overwriteSubmitF`,
   `Cslib.Crypto.Protocols.UC.overwriteLatchAttackEnv`: `1`- and `2`-query separation witnesses.
@@ -448,33 +446,17 @@ theorem fbc_submitLatchStep_succWithin {n : ℕ} {M AdvQ AdvR : Type} {Resource 
 
 /-! ### 3. Boolean `fbc` `WordPort` adapters and `ExecReplyBoundedOn` bound -/
 
-open Turing.MultiTapeTM
-
-/-- Equivalence between `BroadcastInput Bool` and `Option Bool` (`poll` ↦ `none`,
-`broadcast m` ↦ `some m`). -/
-port_equiv BroadcastInput.equivOption : BroadcastInput Bool ≃ Option Bool where
-  | .poll <=> none
-  | .broadcast m <=> some m
-
-/-- Equivalence between `BroadcastOutput Bool` and `Option Bool` (`delivered m` ↦ `m`). -/
-port_equiv BroadcastOutput.equivOption : BroadcastOutput Bool ≃ Option Bool where
-  | .delivered m <=> m
-
-/-- Total polynomial-time `WordPort` for Boolean `fbc` per-party inputs and outputs. -/
-@[expose] def broadcastBoolInputPort : WordPort (BroadcastInput Bool) (BroadcastOutput Bool) :=
-  .ofDecoder ((Decoder.option .bool).mapEquiv BroadcastInput.equivOption)
-    ((Decoder.option .bool).mapEquiv BroadcastOutput.equivOption)
-
 /-- Total polynomial-time `WordPort` for `n`-party Boolean `fbc` party queries and replies. -/
 @[expose] def broadcastBoolPartyPort (n : ℕ) [NeZero n] :
     WordPort (Fin n × BroadcastInput Bool) (Option (BroadcastOutput Bool)) :=
-  WordPort.party broadcastBoolInputPort
+  broadcastPartyPort n .bool
 
 /-- Every `broadcastBoolPartyPort` reply encodes in at most `3` bits. -/
 theorem broadcastBoolPartyPort_reply_length_le (n : ℕ) [NeZero n]
     (r : Option (BroadcastOutput Bool)) :
     ((broadcastBoolPartyPort n).reply r).length ≤ 3 := by
-  dsimp only [broadcastBoolPartyPort, WordPort.party, broadcastBoolInputPort, WordPort.ofDecoder]
+  dsimp only [broadcastBoolPartyPort, broadcastPartyPort, WordPort.party, broadcastInputPort,
+    WordPort.ofDecoder]
   rcases r with _ | ⟨_ | (_ | _)⟩ <;> decide
 
 namespace Computational

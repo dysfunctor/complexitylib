@@ -29,8 +29,11 @@ import CslibFrontier.Tactic.SuppCases
 
 Two independent instances of an indexed signature scheme `S` of capacity at least `1` combine into
 an indexed signature scheme `S.double hcap` of constant capacity `2`: key generation samples two
-independent key pairs `(k₀, k₁)` from `S.keyGen n`, index `0` signs and verifies at index `0` under
-`k₀`, index `1` signs and verifies at index `0` under `k₁`, and verification rejects every index
+independent key pairs `(k₀, k₁)` from `S.keyGen n` and bundles each pair with
+`encProd encBits encBits`, signing and verification require canonical pair framing
+(`encProd encBits encBits ks == k`), index `0` signs and verifies at index `0` under `k₀`, index
+`1` signs and verifies at index `0` under `k₁`, signing fails closed to `pure []` on malformed keys
+or indices `u ≥ 2`, and verification rejects every non-canonically framed key and every index
 `u ≥ 2`.
 
 This is the `q = 2` case of the `q`-key construction in [BonehShoup2023], Section 14.6.1,
@@ -66,6 +69,8 @@ p. 575), not those results: the source takes any number `q` of keys, with loss `
 
 ## Main results
 
+* `Cslib.Crypto.IndexedSignatureScheme.doubleVerify_eq_true_iff`: canonical public-key framing
+  characterization of `doubleVerify`.
 * `Cslib.Crypto.IndexedSignatureScheme.succProbability_indexedEufCmaGame_double_le`: forging
   probability against `S.double hcap` is at most `2` times that of `doubleForger` against `S`
   (a step).
@@ -104,26 +109,55 @@ def doubleKeyGen (S : IndexedSignatureScheme) (n : ℕ) : ProbComp (List Bool ×
   let k₁ ← S.keyGen n
   return (encProd encBits encBits (k₀.1, k₁.1), encProd encBits encBits (k₀.2, k₁.2))
 
-/-- Sign `msg` at index `u ∈ {0, 1}` using index `0` of the `u`-th secret key, returning `[]` when
-`u ≥ 2`. -/
+/-- Sign `msg` at index `u ∈ {0, 1}` using index `0` of the `u`-th secret key when `sk` is
+canonically framed (`encProd encBits encBits sks == sk`), failing closed with `pure []` on
+non-canonically framed secret keys or out-of-range indices `u ≥ 2`. -/
 @[expose]
 def doubleSign (S : IndexedSignatureScheme) (sk : List Bool) (u : ℕ) (msg : List Bool) :
     ProbComp (List Bool) :=
   let sks := doubleKeyDecoder.decode sk
-  if u = 0 then
-    S.sign sks.1 0 msg
-  else if u = 1 then
-    S.sign sks.2 0 msg
+  if encProd encBits encBits sks == sk then
+    if u = 0 then
+      S.sign sks.1 0 msg
+    else if u = 1 then
+      S.sign sks.2 0 msg
+    else
+      pure []
   else
     pure []
 
-/-- Verify `(u, msg, sig)` under bundled public keys `(pk₀, pk₁)`: accept only at `u = 0` under
-`pk₀` or at `u = 1` under `pk₁`, always at inner index `0`. -/
+/-- Verify `(u, msg, sig)` under bundled public keys `(pk₀, pk₁)`: require canonical public-key
+framing `encProd encBits encBits pks == pk` and accept only at `u = 0` under `pk₀` or at `u = 1`
+under `pk₁`, always at inner index `0`. -/
 @[expose]
 def doubleVerify (S : IndexedSignatureScheme) (pk : List Bool) (u : ℕ) (msg sig : List Bool) :
     Bool :=
   let pks := doubleKeyDecoder.decode pk
-  (u == 0 && S.verify pks.1 0 msg sig) || (u == 1 && S.verify pks.2 0 msg sig)
+  (encProd encBits encBits pks == pk) &&
+    ((u == 0 && S.verify pks.1 0 msg sig) || (u == 1 && S.verify pks.2 0 msg sig))
+
+/-- `S.doubleVerify pk u msg sig = true` holds if and only if `pk` is canonically framed as
+`encProd encBits encBits (pk₀, pk₁)` and either `u = 0` with `S.verify pk₀ 0 msg sig = true` or
+`u = 1` with `S.verify pk₁ 0 msg sig = true`. -/
+theorem doubleVerify_eq_true_iff (S : IndexedSignatureScheme)
+    (pk : List Bool) (u : ℕ) (msg sig : List Bool) :
+    S.doubleVerify pk u msg sig = true ↔
+      ∃ pk₀ pk₁, pk = encProd encBits encBits (pk₀, pk₁) ∧
+        ((u = 0 ∧ S.verify pk₀ 0 msg sig = true) ∨
+          (u = 1 ∧ S.verify pk₁ 0 msg sig = true)) := by
+  simp only [doubleVerify, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq]
+  constructor
+  · rintro ⟨hpk, hslot⟩
+    exact ⟨(doubleKeyDecoder.decode pk).1, (doubleKeyDecoder.decode pk).2, hpk.symm, hslot⟩
+  · rintro ⟨pk₀, pk₁, rfl, hslot⟩
+    simp only [doubleKeyDecoder.decode_enc, true_and]
+    exact hslot
+
+private theorem computableInPolyTime_reencodeDoubleKey :
+    ComputableInPolyTime
+      (fun w : List Bool => encProd encBits encBits (doubleKeyDecoder.decode w))
+      encBits encBits :=
+  ComputableInPolyTime.encoding_comp doubleKeyDecoder.computableInPolyTime
 
 /-- **Capacity-`2` doubling combinator** ([BonehShoup2023], Section 14.6.1, construction `(14.4)` at
 `q = 2`): combine two independent instances of `S` (with `∀ n, 1 ≤ S.capacity n`) into an
@@ -139,9 +173,11 @@ def double (S : IndexedSignatureScheme) (hcap : ∀ n, 1 ≤ S.capacity n) :
   keyGen_ppt := by ppt [doubleKeyGen]
   sign_ppt := by
     have := doubleKeyDecoder.computableInPolyTime
+    have := computableInPolyTime_reencodeDoubleKey
     ppt [doubleSign]
   verify_polyTime := by
     have := doubleKeyDecoder.computableInPolyTime
+    have := computableInPolyTime_reencodeDoubleKey
     polytime [doubleVerify]
   verify_sign := by
     intro n keys hkeys u hu msg sig hsig
@@ -151,12 +187,13 @@ def double (S : IndexedSignatureScheme) (hcap : ∀ n, 1 ≤ S.capacity n) :
     have h0 : 0 < S.capacity n := hcap n
     by_cases hu0 : u = 0
     · subst hu0
-      simp only [doubleSign, ↓reduceIte, doubleKeyDecoder.decode_enc] at hsig
+      simp only [doubleSign, doubleKeyDecoder.decode_enc, beq_self_eq_true, ↓reduceIte] at hsig
       simp only [doubleVerify, doubleKeyDecoder.decode_enc, beq_self_eq_true, Bool.true_and,
         S.verify_sign n k₀ hk₀ 0 h0 msg sig hsig, Bool.true_or]
     · have hu1 : u = 1 := by omega
       subst hu1
-      simp only [doubleSign, Nat.one_ne_zero, ↓reduceIte, doubleKeyDecoder.decode_enc] at hsig
+      simp only [doubleSign, doubleKeyDecoder.decode_enc, beq_self_eq_true, Nat.one_ne_zero,
+        ↓reduceIte] at hsig
       simp only [doubleVerify, doubleKeyDecoder.decode_enc, beq_self_eq_true, Bool.true_and,
         S.verify_sign n k₁ hk₁ 0 h0 msg sig hsig, Bool.or_true]
 

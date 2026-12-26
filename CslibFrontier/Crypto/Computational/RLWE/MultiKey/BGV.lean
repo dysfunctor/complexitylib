@@ -221,11 +221,7 @@ theorem exists_bgv_quot_real {d t B_e : ℕ} {B_v : ℝ}
       (hmod.trans (BFV.castPoly_plainLift m).symm)
     refine ⟨e_v, he_v, fun p => ?_⟩
     have hc : (t : ℝ) * (e_v.coeffs p : ℝ) = (v.coeffs p : ℝ) - ((BFV.plainLift m).coeffs p : ℝ) :=
-      by
-        have hp := congrArg (fun x : Negacyclic ℤ d => (x.coeffs p : ℝ)) he_v
-        simp only [Negacyclic.coeffs_add, Negacyclic.coeffs_smul, Pi.add_apply, Pi.smul_apply,
-          smul_eq_mul, Int.cast_add, Int.cast_mul, Int.cast_natCast] at hp
-        linarith
+      by exact_mod_cast quot_coeff_eq he_v p
     have hml : |((BFV.plainLift m).coeffs p : ℝ)| ≤ ((t - 1 : ℕ) : ℝ) := by
       exact_mod_cast BFV.abs_plainLift_le m p
     have htR : (0 : ℝ) < (t : ℝ) := Nat.cast_pos.mpr ht

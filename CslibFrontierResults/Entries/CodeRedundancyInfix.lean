@@ -27,7 +27,12 @@ register_result "solid-code-redundancy-lower-bound" where
   corollaries := [
     Cslib.Language.exists_mul_logb_add_le_redundancy
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent primary-source check by codex-edemaine at commit d327d99502 \
+    against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; scan SHA-256 \
+    10c9ada5…a83bab): \
+    https://github.com/cslib-community/cslib-frontier/pull/22665#issuecomment-8079975535; agent \
+    review, not human review."
   scope := "For every injective, length-monotonic κ : ℕ → X* whose image K_κ is a solid code \
     (IsSolid), there are real constants c₁ > 0 and c₂ with c₁ log_r n + c₂ ≤ ϱ_κ(n) for all \
     n ≥ 1, where r = |X| and ϱ_κ(n) = |κ(n)| - ⌊log_r n⌋ - 1 is the integer-valued redundancy of \

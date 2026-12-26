@@ -38,8 +38,9 @@ Ordinary `module` client exercising `NoTrade.lean`, `OrderMatching.lean`, and Ex
   excluded from witnessing `HasIndivisibleMatch` / `HasDivisibleMatch` (both standalone
   `[⟨0, 0, [], []⟩]` and appended to an unmatchable book), separation between `HasDivisibleMatch`
   and `¬ HasIndivisibleMatch`, small-support Farkas certificates
-  (`not_hasDivisibleMatch_iff_exists_small_farkas`), and client access to
-  `DivisibleOrderMatching_coNPComplete`.
+  (`not_hasDivisibleMatch_iff_exists_small_farkas`), general non-CNF/DNF `FormulaCompoundOrder`
+  matchable and non-matchable witnesses, and client access to `DivisibleOrderMatching_coNPComplete`
+  and `FormulaDivisibleOrderMatching_coNPComplete`.
 * **Exercise 26.3** ([PennockSami2007, pp. 674–675]): conditional LMSR integral identity, cost
   change, refund-on-cancellation payoff, and price invariance outside `ψ` on `Fin 3`.
 -/
@@ -600,6 +601,85 @@ example :
 theorem client_DivisibleOrderMatching_coNPComplete :
     coNPComplete encOrderList DivisibleOrderMatching :=
   DivisibleOrderMatching_coNPComplete
+
+/-- Positive (matchable) DNF / non-CNF `FormulaCompoundOrder` witness: buying 1 unit of
+`S_{(X₀ ∧ X₁) ∨ (X₂ ∧ X₃)}` at `2/5` and selling 1 unit of `S_{X₀ ∨ X₂}` at `3/10` admits both an
+indivisible and a divisible match (`α = (1, 1)`). -/
+example :
+    let top : Proposition ℕ := .imp .falsum .falsum
+    let o₁ : FormulaCompoundOrder :=
+      ⟨1, 2 / 5, .or (.and (.atom 0) (.atom 1)) (.and (.atom 2) (.atom 3)), top⟩
+    let o₂ : FormulaCompoundOrder := ⟨-1, 3 / 10, .or (.atom 0) (.atom 2), top⟩
+    HasFormulaIndivisibleMatch [o₁, o₂] ∧ [o₁, o₂] ∈ FormulaDivisibleOrderMatching := by
+  intro top o₁ o₂
+  have hind : HasFormulaIndivisibleMatch [o₁, o₂] := by
+    refine ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, by simp [o₁]⟩, fun ω => ?_⟩
+    have hsum : formulaAuctioneerPayoff [o₁, o₂] (fun _ => 1) ω =
+        -(1 : ℝ) * formulaOrderPayoff o₁ ω + -(1 : ℝ) * formulaOrderPayoff o₂ ω := by
+      have hne : (⟨0, by simp⟩ : Fin [o₁, o₂].length) ≠ ⟨1, by simp⟩ := fun h => by
+        simpa using congrArg Fin.val h
+      have huniv : (Finset.univ : Finset (Fin [o₁, o₂].length)) =
+          {⟨0, by simp⟩, ⟨1, by simp⟩} := by
+        ext ⟨k, hk⟩
+        simp only [List.length_cons, List.length_nil] at hk
+        simp only [Finset.mem_univ, Finset.mem_insert, Finset.mem_singleton, Fin.mk.injEq,
+          true_iff]
+        omega
+      simp only [formulaAuctioneerPayoff, huniv, Finset.sum_pair hne]
+      rfl
+    rw [hsum]
+    simp only [formulaOrderPayoff, o₁, o₂, top, Proposition.eval_imp_bool,
+      Proposition.eval_falsum_bool, Proposition.eval_or_bool, Proposition.eval_and_bool,
+      Proposition.eval_atom_bool, Bool.not_false, Bool.true_or, ↓reduceIte]
+    rcases Bool.eq_false_or_eq_true (ω 0) with h0 | h0 <;>
+      rcases Bool.eq_false_or_eq_true (ω 1) with h1 | h1 <;>
+      rcases Bool.eq_false_or_eq_true (ω 2) with h2 | h2 <;>
+      rcases Bool.eq_false_or_eq_true (ω 3) with h3 | h3 <;>
+      simp only [h0, h1, h2, h3] <;> norm_num
+  exact ⟨hind, hasFormulaDivisibleMatch_of_hasFormulaIndivisibleMatch hind⟩
+
+/-- Negative (non-matchable) DNF / non-CNF `FormulaCompoundOrder` witness: two buy orders at price
+`1/4` on complementary DNF/negated-DNF events `(X₀ ∧ X₁) ∨ (¬X₀ ∧ X₂)` and its negation cannot
+match, certified by `2 ≤ 2` states `{state2 true true, state2 true false}` via
+`not_hasFormulaDivisibleMatch_iff_exists_small_farkas`. -/
+example :
+    let top : Proposition ℕ := .imp .falsum .falsum
+    let φ : Proposition ℕ :=
+      .or (.and (.atom 0) (.atom 1)) (.and (.imp (.atom 0) .falsum) (.atom 2))
+    let o₁ : FormulaCompoundOrder := ⟨1, 1 / 4, φ, top⟩
+    let o₂ : FormulaCompoundOrder := ⟨1, 1 / 4, .imp φ .falsum, top⟩
+    [o₁, o₂] ∉ FormulaDivisibleOrderMatching := by
+  classical
+  intro top φ o₁ o₂
+  change ¬ HasFormulaDivisibleMatch [o₁, o₂]
+  rw [not_hasFormulaDivisibleMatch_iff_exists_small_farkas]
+  have hne : state2 true true ≠ state2 true false := fun h => by
+    have := congrFun h 1; simp [state2] at this
+  refine ⟨{state2 true true, state2 true false}, fun _ => 1,
+    by rw [Finset.card_pair hne]; simp, fun _ _ => by norm_num, fun ⟨k, hk⟩ _ => ?_⟩
+  rw [Finset.sum_pair hne]
+  simp only [List.length_cons, List.length_nil] at hk
+  have : k = 0 ∨ k = 1 := by omega
+  rcases this with rfl | rfl
+  · change 0 < (1 : ℚ) * formulaOrderPayoff o₁ (state2 true true) +
+        (1 : ℚ) * formulaOrderPayoff o₁ (state2 true false)
+    simp only [formulaOrderPayoff, o₁, φ, top, state2, Proposition.eval_imp_bool,
+      Proposition.eval_falsum_bool, Proposition.eval_or_bool, Proposition.eval_and_bool,
+      Proposition.eval_atom_bool]
+    norm_num
+  · change 0 < (1 : ℚ) * formulaOrderPayoff o₂ (state2 true true) +
+        (1 : ℚ) * formulaOrderPayoff o₂ (state2 true false)
+    simp only [formulaOrderPayoff, o₂, φ, top, state2, Proposition.eval_imp_bool,
+      Proposition.eval_falsum_bool, Proposition.eval_or_bool, Proposition.eval_and_bool,
+      Proposition.eval_atom_bool]
+    norm_num
+
+/-- Ordinary `module` client access to general-formula Theorem 26.6(ii)
+(`FormulaDivisibleOrderMatching_coNPComplete`). -/
+example :
+    FormulaDivisibleOrderMatching ∈ coNP encFormulaOrderList ∧
+      coNPHard encFormulaOrderList FormulaDivisibleOrderMatching :=
+  ⟨FormulaDivisibleOrderMatching_coNPComplete.1, FormulaDivisibleOrderMatching_coNPComplete.2⟩
 
 /-! ### 3. Exercise 26.3: Conditional LMSR securities on `Fin 3` -/
 

@@ -137,61 +137,6 @@ fails to recover `outMsg`. -/
               let ct_out := fullDomainPBS b_br b_ks b_pf b_out ℓ_out cbk ksk f ct
               decide (ZMod.modulusSwitch p (ct_out.phase (binarySecret q s_in)) ≠ outMsg)
 
-private theorem odd_halfModulus_scaled_le {d q B_in : ℕ} [NeZero d] (hq_odd : Odd q)
-    (m : ZMod (2 * d)) {e₀ : ℤ} (he₀ : |e₀| ≤ (B_in : ℤ)) :
-    ∃ k_wrap : ℤ,
-      |(2 * d : ℚ) / q *
-          ((((m.val * (q / (2 * d)) : ℕ) : ℤ) + (e₀ + ((q / 2 : ℕ) : ℤ)) : ℤ) : ℚ) -
-        (((m + (d : ZMod (2 * d))).val : ℚ) + (k_wrap : ℚ) * (2 * d : ℚ))| ≤
-      (2 * (d : ℚ) * B_in + (m.val : ℚ) * ((q % (2 * d) : ℕ) : ℚ) + (d : ℚ)) / q := by
-  have hd : 0 < d := NeZero.pos d
-  have : NeZero (2 * d) := ⟨by omega⟩
-  have hm_lt : m.val < 2 * d := ZMod.val_lt m
-  refine ⟨if m.val < d then 0 else 1, ?_⟩
-  have hm_eq : ((m + (d : ZMod (2 * d))).val : ℚ) +
-      ((if m.val < d then (0 : ℤ) else 1 : ℤ) : ℚ) * (2 * d : ℚ) = (m.val : ℚ) + d := by
-    have h := ZMod.val_add m (d : ZMod (2 * d))
-    have hd_mod : (d : ZMod (2 * d)).val = d := by
-      rw [ZMod.val_natCast, Nat.mod_eq_of_lt (by omega : d < 2 * d)]
-    rw [hd_mod] at h
-    split_ifs with hlt
-    · simp only [h, Nat.mod_eq_of_lt (by omega : m.val + d < 2 * d), Int.cast_zero, zero_mul,
-        add_zero, Nat.cast_add]
-    · have hsub : (m.val + d) % (2 * d) = m.val + d - 2 * d := by
-        rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
-      simp only [h, hsub, Int.cast_one, one_mul, Nat.cast_sub (by omega : 2 * d ≤ m.val + d),
-        Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
-      ring
-  have hq_pos : (0 : ℚ) < q := Nat.cast_pos.mpr hq_odd.pos
-  have hdiv : (2 * (d : ℚ)) * ((q / (2 * d) : ℕ) : ℚ) = (q : ℚ) - ((q % (2 * d) : ℕ) : ℚ) := by
-    have h : (2 * (d : ℚ)) * ((q / (2 * d) : ℕ) : ℚ) + ((q % (2 * d) : ℕ) : ℚ) = (q : ℚ) := by
-      exact_mod_cast Nat.div_add_mod q (2 * d)
-    exact eq_sub_of_add_eq h
-  have hhalf : (2 : ℚ) * ((q / 2 : ℕ) : ℚ) = (q : ℚ) - 1 := by
-    obtain ⟨u, hu⟩ := hq_odd
-    have hq2 : q / 2 = u := by omega
-    rw [hq2, hu]
-    push_cast
-    ring
-  have hdiff : (2 * d : ℚ) / q *
-        ((((m.val * (q / (2 * d)) : ℕ) : ℤ) + (e₀ + ((q / 2 : ℕ) : ℤ)) : ℤ) : ℚ) -
-      ((m.val : ℚ) + d) =
-      (2 * (d : ℚ) * e₀ - (m.val : ℚ) * ((q % (2 * d) : ℕ) : ℚ) - d) / q := by
-    simp only [Int.cast_add, Int.cast_mul, Int.cast_natCast, Nat.cast_mul]
-    field_simp
-    have h1 := congrArg (· * (m.val : ℚ)) hdiv
-    have h2 := congrArg (· * (d : ℚ)) hhalf
-    linarith
-  rw [hm_eq, hdiff, abs_div, abs_of_pos hq_pos]
-  refine div_le_div_of_nonneg_right ?_ hq_pos.le
-  have heQ : |(e₀ : ℚ)| ≤ B_in := by exact_mod_cast he₀
-  have htri1 := abs_sub (2 * (d : ℚ) * e₀ - (m.val : ℚ) * ((q % (2 * d) : ℕ) : ℚ)) (d : ℚ)
-  have htri2 := abs_sub (2 * (d : ℚ) * e₀) ((m.val : ℚ) * ((q % (2 * d) : ℕ) : ℚ))
-  rw [abs_of_nonneg (by positivity : (0 : ℚ) ≤ d)] at htri1
-  rw [abs_mul, abs_of_nonneg (by positivity : (0 : ℚ) ≤ 2 * d),
-    abs_of_nonneg (by positivity : (0 : ℚ) ≤ (m.val : ℚ) * ((q % (2 * d) : ℕ) : ℚ))] at htri2
-  nlinarith
-
 /-! ### 2. Union Bound, Sub-Gaussian Specialization, and Exact `= 1` Sharpness -/
 
 /-- Seven-tail union bound on `fullDomainPBSDecodeErrorGame`: under `Odd q`, the four gadget
@@ -406,7 +351,10 @@ theorem succProbability_fullDomainPBSDecodeErrorGame_shift_eq_one
   have hdec := fullDomainPBS_decode_correct b_br b_ks b_pf b_out ℓ_out B_br B_S B_ks B_pf
     hq_odd hq_br hq_ks hq_pf hq_out s_in S hS' cbk e_br0 e_br1 em0 em1 eb0 eb1 hcbk
     he_br0 he_br1 hem0 heb0 hem1 heb1 ksk e_ksk hksk he_ksk f _ (m + (d : ZMod (2 * d))) _ _
-    outMsg' hct (odd_halfModulus_scaled_le hq_odd m he₀_bd)
+    outMsg' hct (by
+      have hsc := exists_halfModulus_scaled_le (q := q) m he₀_bd
+      rw [Nat.odd_iff.mp hq_odd, Nat.cast_one, mul_one] at hsc
+      exact hsc)
     (fun δ hδ => hflat' δ (hδ.trans (add_le_add le_rfl
       (div_le_div_of_nonneg_right (add_le_add le_rfl (Nat.cast_le.mpr hW)) (by norm_num)))))
     (Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.mul_le_mul_left q (Nat.add_le_add_left hW 1)) _)

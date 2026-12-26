@@ -88,6 +88,8 @@ structure MidClientRec : Type where
 @[ext] structure MidState : Type where
   /-- Registered password files `(pw, { salt, rw })`. -/
   files : APAKEUserId → Option (List Bool × SimFileRec)
+  /-- Staged pending client registrations (`(1, .register uid pw)`). -/
+  pendingRegs : APAKEUserId → Option APAKEPendingReg
   /-- Adversary-queried RO entries (in cons order, matching `PAKEtoAPAKESimState.roCache`). -/
   advRO : List (PAKEtoAPAKEHashQuery × List Bool)
   /-- Honest-party-only RO table (disjoint from `advRO` keys). -/
@@ -106,6 +108,7 @@ structure MidClientRec : Type where
 /-- Initial state of `G₀` and `G₁`. -/
 @[expose] def midInit : MidState :=
   { files := fun _ => none
+    pendingRegs := fun _ => none
     advRO := []
     honestRO := fun _ => none
     honestROKeys := []
@@ -134,6 +137,7 @@ structure MidClientRec : Type where
 private def midToRealFn (C : Finset (Fin 2)) (s : MidState) : RealFnState :=
   { files := fun u => (s.files u).map fun (_, sf) =>
       { salt := sf.salt, rw := sf.rw, compromised := decide ((0 : Fin 2) ∈ C) }
+    pendingRegs := s.pendingRegs
     servers := fun sid => (s.servers sid).map fun sv =>
       { uid := sv.uid, salt := sv.salt, outcome := sv.outcome }
     clients := fun sid => (s.clients sid).map fun cl =>
@@ -214,6 +218,41 @@ private def midToRealFn (C : Finset (Fin 2)) (s : MidState) : RealFnState :=
           let roColl := decide (v ∈ s.allROOutputs)
           (v, { s with advRO := (hq, v) :: s.advRO, bad := s.bad || roColl })
 
+/-- Shared salt-sampling and RO-binding registration transition used by both `(0, .storePwdFile)`
+and `.deliverRegister` when `s.files uid = none`. -/
+@[expose] noncomputable def midRegisterFileStep {α : Type} (isReal : Bool)
+    (saltLen outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (uid : APAKEUserId) (pw : List Bool) (ret : α) (s : MidState) :
+    PMF (α × MidState) :=
+  (BitString.uniformList (saltLen κ)).bind fun salt =>
+    let hq : PAKEtoAPAKEHashQuery := { uid := uid, salt := salt, pw := pw }
+    let saltHit := decide (salt ∈ s.allROSalts)
+    if !isReal && saltHit && decide ((0 : Fin 2) ∈ C) then
+      (BitString.uniformList (outLen κ)).map fun rw =>
+        let addH := (s.roLookup hq).isNone
+        (ret,
+          { s with
+            files := Function.update s.files uid (some (pw, { salt := salt, rw := rw }))
+            honestRO :=
+              if addH then Function.update s.honestRO hq (some rw) else s.honestRO
+            honestROKeys := if addH then hq :: s.honestROKeys else s.honestROKeys
+            bad := true })
+    else match s.roLookup hq with
+      | some rw =>
+        PMF.pure (ret,
+          { s with
+            files := Function.update s.files uid (some (pw, { salt := salt, rw := rw }))
+            bad := s.bad || saltHit })
+      | none =>
+        (BitString.uniformList (outLen κ)).map fun rw =>
+          let roColl := decide (rw ∈ s.allROOutputs)
+          (ret,
+            { s with
+              files := Function.update s.files uid (some (pw, { salt := salt, rw := rw }))
+              honestRO := Function.update s.honestRO hq (some rw)
+              honestROKeys := hq :: s.honestROKeys
+              bad := s.bad || saltHit || roColl })
+
 /-- Party-port step handler of `midStep`. -/
 @[expose] noncomputable def midStepParty (isReal : Bool) (saltLen outLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : APAKEInput) (s : MidState) :
@@ -221,37 +260,19 @@ private def midToRealFn (C : Finset (Fin 2)) (s : MidState) : RealFnState :=
   if i ∈ C then PMF.pure (none, s)
   else match x with
     | .storePwdFile uid pw =>
-      match s.files uid with
-      | some _ => PMF.pure (none, s)
-      | none =>
-        (BitString.uniformList (saltLen κ)).bind fun salt =>
-          let hq : PAKEtoAPAKEHashQuery := { uid := uid, salt := salt, pw := pw }
-          let saltHit := decide (salt ∈ s.allROSalts)
-          if !isReal && saltHit && decide ((0 : Fin 2) ∈ C) then
-            (BitString.uniformList (outLen κ)).map fun rw =>
-              let addH := (s.roLookup hq).isNone
-              (none,
-                { s with
-                  files := Function.update s.files uid (some (pw, { salt := salt, rw := rw }))
-                  honestRO :=
-                    if addH then Function.update s.honestRO hq (some rw) else s.honestRO
-                  honestROKeys := if addH then hq :: s.honestROKeys else s.honestROKeys
-                  bad := true })
-          else match s.roLookup hq with
-            | some rw =>
-              PMF.pure (none,
-                { s with
-                  files := Function.update s.files uid (some (pw, { salt := salt, rw := rw }))
-                  bad := s.bad || saltHit })
-            | none =>
-              (BitString.uniformList (outLen κ)).map fun rw =>
-                let roColl := decide (rw ∈ s.allROOutputs)
-                (none,
-                  { s with
-                    files := Function.update s.files uid (some (pw, { salt := salt, rw := rw }))
-                    honestRO := Function.update s.honestRO hq (some rw)
-                    honestROKeys := hq :: s.honestROKeys
-                    bad := s.bad || saltHit || roColl })
+      if i = 0 then
+        match s.files uid with
+        | some _ => PMF.pure (none, s)
+        | none => midRegisterFileStep isReal saltLen outLen κ C uid pw none s
+      else PMF.pure (none, s)
+    | .register uid pw =>
+      if i = 1 then
+        match s.pendingRegs uid with
+        | none =>
+          PMF.pure (none, { s with pendingRegs := (Function.update s.pendingRegs uid
+            (some { password := pw, delivered := false })) })
+        | some _ => PMF.pure (none, s)
+      else PMF.pure (none, s)
     | .compromiseFile _ => PMF.pure (none, s)
     | .serverSession sid uid =>
       if i = 0 then
@@ -279,10 +300,23 @@ private def midToRealFn (C : Finset (Fin 2)) (s : MidState) : RealFnState :=
       else PMF.pure ((s.clients sid).bind MidClientRec.outcome, s)
 
 /-- Outer-network step handler of `midStep`. -/
-@[expose] noncomputable def midStepOuterNet (isReal : Bool) (outLen keyLen : ℕ → ℕ)
+@[expose] noncomputable def midStepOuterNet (isReal : Bool) (saltLen outLen keyLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ) (s : MidState) :
     PMF (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR × MidState) :=
   match nq with
+  | .deliverRegister uid =>
+    if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl (.ack false)), s)
+    else match s.pendingRegs uid with
+      | none => PMF.pure (.inr (.inl (.ack false)), s)
+      | some reg =>
+        if reg.delivered then PMF.pure (.inr (.inl (.ack false)), s)
+        else
+          let s₁ := { s with pendingRegs := (Function.update s.pendingRegs uid
+            (some { reg with delivered := true })) }
+          match s₁.files uid with
+          | some _ => PMF.pure (.inr (.inl (.ack false)), s₁)
+          | none => midRegisterFileStep isReal saltLen outLen κ C uid reg.password
+              (.inr (.inl (.ack true))) s₁
   | .readPwdFile uid =>
     if (0 : Fin 2) ∈ C then
       PMF.pure (.inr (.inl (.pwdFile ((s.files uid).map fun x => (x.2.salt, x.2.rw)))), s)
@@ -560,7 +594,7 @@ private def midToRealFn (C : Finset (Fin 2)) (s : MidState) : RealFnState :=
   match q with
   | .inl (i, x) => midStepParty isReal saltLen outLen κ C i x s
   | .inr (.inl _) => PMF.pure (.inl none, s)
-  | .inr (.inr (.outer nq)) => midStepOuterNet isReal outLen keyLen κ C nq s
+  | .inr (.inr (.outer nq)) => midStepOuterNet isReal saltLen outLen keyLen κ C nq s
   | .inr (.inr (.sub j sq)) => midStepSub isReal outLen keyLen kcLen κ C j sq s
 
 /-! ### 2. Structural invariants and small helpers -/
@@ -842,6 +876,41 @@ private theorem midEvalAdvRO_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ) (C 
         (fun v => (hcons v s.honestRO s.honestROKeys _ hh (fun _ _ => rfl)).1)
         (fun v => congrArg (v, ·) (hcons v s.honestRO s.honestROKeys _ hh (fun _ _ => rfl)).2)
 
+/-- Shared `midRegisterFileStep true` projection to `realFnStep`'s salt+RO file install. -/
+private theorem midRegisterFileStep_true_toRealFn {α : Type} (saltLen outLen : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin 2)) (uid : APAKEUserId) (pw : List Bool) (ret : α) (s : MidState)
+    (hinv : MidStructInv C s) :
+    MidSim C (midRegisterFileStep true saltLen outLen κ C uid pw ret s)
+      ((BitString.uniformList (saltLen κ)).bind fun salt =>
+        (RandomOracle.answer (fun _ => BitString.uniformList (outLen κ))
+          { uid := uid, salt := salt, pw := pw } (midToRealFn C s).ro).map fun (rw, ro') =>
+          let entry : PwdFileEntry :=
+            { salt := salt, rw := rw, compromised := decide ((0 : Fin 2) ∈ C) }
+          (ret, { midToRealFn C s with
+            files := Function.update (midToRealFn C s).files uid (some entry)
+            ro := ro' })) := by
+  dsimp only [midRegisterFileStep]
+  simp only [Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  have hstep (salt : List Bool) :=
+    MidSim.honestRO_answer outLen κ hinv.2.2 { uid := uid, salt := salt, pw := pw } ret
+      (fun rw ho keys b => { s with
+        files := Function.update s.files uid (some (pw, { salt := salt, rw := rw }))
+        honestRO := ho, honestROKeys := keys, bad := b })
+      (fun rw ro' => { midToRealFn C s with
+        files := Function.update (midToRealFn C s).files uid
+          (some { salt := salt, rw := rw, compromised := decide ((0 : Fin 2) ∈ C) })
+        ro := ro' })
+      (s.bad || decide (salt ∈ s.allROSalts))
+      (fun rw => s.bad || decide (salt ∈ s.allROSalts) || decide (rw ∈ s.allROOutputs))
+      (fun _ _ _ _ hD => ⟨hinv.1, hinv.2.1, hD⟩) fun rw ho keys b ro' hro' => by
+        refine congrArg₂ (fun f ro => { midToRealFn C s with files := f, ro := ro })
+          (_root_.funext fun u => ?_) (_root_.funext hro')
+        by_cases hu : u = uid <;> simp [hu]
+  exact ⟨fun _ _ hm =>
+      let ⟨salt, _, hm'⟩ := (PMF.mem_support_bind_iff ..).mp hm
+      (hstep salt).1 _ _ hm',
+    (PMF.map_bind ..).trans (congrArg (PMF.bind _) (funext fun salt => (hstep salt).2))⟩
+
 /-- Party-port projection from `midStepParty true` to `realFnStepParty`. -/
 private theorem midStepParty_true_toRealFn (saltLen outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (x : APAKEInput) (s : MidState) (hinv : MidStructInv C s) :
@@ -851,29 +920,17 @@ private theorem midStepParty_true_toRealFn (saltLen outLen : ℕ → ℕ) (κ : 
   · exact MidSim.pure rfl hinv rfl
   cases x with
   | storePwdFile uid pw =>
-    cases hgf : s.files uid <;>
-      simp only [midToRealFn_files, hgf, Option.map_none, Option.map_some]
-    · simp only [Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      have hstep (salt : List Bool) :=
-        MidSim.honestRO_answer outLen κ hinv.2.2 { uid := uid, salt := salt, pw := pw }
-          (none : Option (APAKEOutput (List Bool)))
-          (fun rw ho keys b => { s with
-            files := Function.update s.files uid (some (pw, { salt := salt, rw := rw }))
-            honestRO := ho, honestROKeys := keys, bad := b })
-          (fun rw ro' => { midToRealFn C s with
-            files := Function.update (midToRealFn C s).files uid
-              (some { salt := salt, rw := rw, compromised := decide ((0 : Fin 2) ∈ C) })
-            ro := ro' })
-          (s.bad || decide (salt ∈ s.allROSalts))
-          (fun rw => s.bad || decide (salt ∈ s.allROSalts) || decide (rw ∈ s.allROOutputs))
-          (fun _ _ _ _ hD => ⟨hinv.1, hinv.2.1, hD⟩) fun rw ho keys b ro' hro' => by
-            refine congrArg₂ (fun f ro => { midToRealFn C s with files := f, ro := ro })
-              (_root_.funext fun u => ?_) (_root_.funext hro')
-            by_cases hu : u = uid <;> simp [hu]
-      exact ⟨fun _ _ hm =>
-          let ⟨salt, _, hm'⟩ := (PMF.mem_support_bind_iff ..).mp hm
-          (hstep salt).1 _ _ hm',
-        (PMF.map_bind ..).trans (congrArg (PMF.bind _) (funext fun salt => (hstep salt).2))⟩
+    by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte]
+    · cases hgf : s.files uid <;>
+        simp only [midToRealFn_files, hgf, Option.map_none, Option.map_some]
+      · exact midRegisterFileStep_true_toRealFn saltLen outLen κ C uid pw none s hinv
+      · exact MidSim.pure rfl hinv rfl
+    · exact MidSim.pure rfl hinv rfl
+  | register uid pw =>
+    by_cases hi1 : i = 1 <;> simp only [hi1, ↓reduceIte]
+    · cases hp : s.pendingRegs uid <;> simp only [midToRealFn, hp]
+      · exact MidSim.pure rfl hinv rfl
+      · exact MidSim.pure rfl hinv rfl
     · exact MidSim.pure rfl hinv rfl
   | compromiseFile _ => exact MidSim.pure rfl hinv rfl
   | serverSession sid uid =>
@@ -907,11 +964,11 @@ private theorem midStepParty_true_toRealFn (saltLen outLen : ℕ → ℕ) (κ : 
     · cases hgc : s.clients sid <;> exact MidSim.pure (by simp [hgc]) hinv rfl
 
 /-- `deliverSalt` outer-network projection from `midStepOuterNet true` to `realFnStepOuterNet`. -/
-private theorem midStepOuterNet_deliverSalt_true_toRealFn (outLen keyLen : ℕ → ℕ) (κ : ℕ)
+private theorem midStepOuterNet_deliverSalt_true_toRealFn (saltLen outLen keyLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (sid : PAKESessionId) (salt : List Bool)
     (s : MidState) (hinv : MidStructInv C s) :
-    MidSim C (midStepOuterNet true outLen keyLen κ C (.deliverSalt sid salt) s)
-      (realFnStepOuterNet outLen keyLen κ C (.deliverSalt sid salt) (midToRealFn C s)) := by
+    MidSim C (midStepOuterNet true saltLen outLen keyLen κ C (.deliverSalt sid salt) s)
+      (realFnStepOuterNet saltLen outLen keyLen κ C (.deliverSalt sid salt) (midToRealFn C s)) := by
   by_cases h1 : (1 : Fin 2) ∈ C <;>
     simp only [midStepOuterNet, realFnStepOuterNet, h1, ↓reduceIte]
   · exact MidSim.pure rfl hinv rfl
@@ -948,13 +1005,13 @@ private theorem midStepOuterNet_deliverSalt_true_toRealFn (outLen keyLen : ℕ �
 
 /-- Confirmation-delivery outer-network projection from `midStepOuterNet true` to
 `realFnStepOuterNet` (`deliverServerConfirm` and `deliverClientConfirm`). -/
-private theorem midStepOuterNet_deliverConfirm_true_toRealFn (outLen keyLen : ℕ → ℕ) (κ : ℕ)
+private theorem midStepOuterNet_deliverConfirm_true_toRealFn (saltLen outLen keyLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (isClient : Bool) (sid : PAKESessionId) (tag : List Bool)
     (s : MidState) (hinv : MidStructInv C s) :
     let nq := cond isClient (PAKEtoAPAKENetQ.deliverServerConfirm sid tag)
               (PAKEtoAPAKENetQ.deliverClientConfirm sid tag)
-    MidSim C (midStepOuterNet true outLen keyLen κ C nq s)
-      (realFnStepOuterNet outLen keyLen κ C nq (midToRealFn C s)) := by
+    MidSim C (midStepOuterNet true saltLen outLen keyLen κ C nq s)
+      (realFnStepOuterNet saltLen outLen keyLen κ C nq (midToRealFn C s)) := by
   cases isClient with
   | true =>
     by_cases h1 : (1 : Fin 2) ∈ C <;>
@@ -997,11 +1054,36 @@ private theorem midStepOuterNet_deliverConfirm_true_toRealFn (outLen keyLen : �
     rfl
 
 /-- Outer-network projection from `midStepOuterNet true` to `realFnStepOuterNet`. -/
-private theorem midStepOuterNet_true_toRealFn (outLen keyLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (nq : PAKEtoAPAKENetQ) (s : MidState) (hinv : MidStructInv C s) :
-    MidSim C (midStepOuterNet true outLen keyLen κ C nq s)
-      (realFnStepOuterNet outLen keyLen κ C nq (midToRealFn C s)) := by
+private theorem midStepOuterNet_true_toRealFn (saltLen outLen keyLen : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ) (s : MidState) (hinv : MidStructInv C s) :
+    MidSim C (midStepOuterNet true saltLen outLen keyLen κ C nq s)
+      (realFnStepOuterNet saltLen outLen keyLen κ C nq (midToRealFn C s)) := by
   cases nq with
+  | deliverRegister uid =>
+    by_cases h1 : (1 : Fin 2) ∈ C <;>
+      simp only [midStepOuterNet, realFnStepOuterNet, h1, ↓reduceIte]
+    · exact MidSim.pure rfl hinv rfl
+    cases hp : s.pendingRegs uid with
+    | none =>
+      simp only [midToRealFn, hp]
+      exact MidSim.pure rfl hinv rfl
+    | some reg =>
+      have hp' : (midToRealFn C s).pendingRegs uid = some reg := hp
+      rw [hp']
+      dsimp only
+      cases hdel : reg.delivered with
+      | true =>
+        simp only [↓reduceIte]
+        exact MidSim.pure rfl hinv rfl
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        let s₁ : MidState := { s with pendingRegs :=
+          (Function.update s.pendingRegs uid (some { reg with delivered := true })) }
+        cases hgf : s.files uid <;>
+          simp only [midToRealFn_files, hgf, Option.map_none, Option.map_some]
+        · exact midRegisterFileStep_true_toRealFn saltLen outLen κ C uid reg.password
+            (Sum.inr (Sum.inl (PAKEtoAPAKENetR.ack true))) s₁ hinv
+        · exact MidSim.pure rfl hinv rfl
   | readPwdFile uid =>
     by_cases h0 : (0 : Fin 2) ∈ C <;>
       simp only [midStepOuterNet, realFnStepOuterNet, h0, ↓reduceIte] <;>
@@ -1012,7 +1094,7 @@ private theorem midStepOuterNet_true_toRealFn (outLen keyLen : ℕ → ℕ) (κ 
     · exact MidSim.pure rfl hinv rfl
     · cases hgs : s.servers sid <;> exact MidSim.pure (by simp [hgs]) hinv rfl
   | deliverSalt sid salt =>
-    exact midStepOuterNet_deliverSalt_true_toRealFn outLen keyLen κ C sid salt s hinv
+    exact midStepOuterNet_deliverSalt_true_toRealFn saltLen outLen keyLen κ C sid salt s hinv
   | readServerConfirm sid =>
     by_cases h0 : (0 : Fin 2) ∈ C <;>
       simp only [midStepOuterNet, realFnStepOuterNet, h0, ↓reduceIte]
@@ -1035,9 +1117,11 @@ private theorem midStepOuterNet_true_toRealFn (outLen keyLen : ℕ → ℕ) (κ 
       exact MidSim.pure rfl hinv rfl
     · exact MidSim.pure rfl hinv rfl
   | deliverServerConfirm sid tagS =>
-    exact midStepOuterNet_deliverConfirm_true_toRealFn outLen keyLen κ C true sid tagS s hinv
+    exact midStepOuterNet_deliverConfirm_true_toRealFn saltLen outLen keyLen κ C true sid tagS s
+      hinv
   | deliverClientConfirm sid tagC =>
-    exact midStepOuterNet_deliverConfirm_true_toRealFn outLen keyLen κ C false sid tagC s hinv
+    exact midStepOuterNet_deliverConfirm_true_toRealFn saltLen outLen keyLen κ C false sid tagC s
+      hinv
 
 private theorem midToRealFn_pake_one_cases {C : Finset (Fin 2)} {s : MidState}
     (hinv : MidStructInv C s) (sid : PAKESessionId) :
@@ -1281,7 +1365,7 @@ theorem eval_realLocal_eq_g0 (saltLen outLen keyLen kcLen : ℕ → ℕ)
     rcases q with ⟨i, x⟩ | ⟨⟨_, _⟩ | ⟨nq | ⟨j, sq⟩⟩⟩
     · exact midStepParty_true_toRealFn saltLen outLen κ C i x s hinv
     · exact MidSim.pure rfl hinv rfl
-    · exact midStepOuterNet_true_toRealFn outLen keyLen κ C nq s hinv
+    · exact midStepOuterNet_true_toRealFn saltLen outLen keyLen κ C nq s hinv
     · exact midStepSub_true_toRealFn outLen keyLen kcLen κ C j sq s hinv
   have hinit : midToRealFn C midInit = realFnInit := by
     dsimp only [midToRealFn, midInit, realFnInit]

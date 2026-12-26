@@ -557,6 +557,269 @@ example :
       rw [hsupp n d hd]; decide,
     isEfficient_paillierBlockFamily hgen hs (.const 5)⟩
 
+private def delimitMalleated : List Bool → List Bool
+  | [] => [true]
+  | b :: w => true :: b :: delimitMalleated w
+
+private theorem delimitMalleated_spec (w : List Bool) :
+    delimitMalleated w ≠ delimit w ∧
+      (delimitMalleated w).length = (delimit w).length ∧
+      undelimit (delimitMalleated w) = w ∧
+      dropDelimited (delimitMalleated w) = [] := by
+  induction w with
+  | nil => decide
+  | cons b w ih =>
+    refine ⟨fun h => ih.1 (by simpa only [delimitMalleated, Encoding.delimit_cons,
+      List.cons.injEq, true_and] using h), ?_⟩
+    simp [delimitMalleated, ih.2.1, ih.2.2.1, ih.2.2.2]
+
+private def malleateWordList : (ws : List (List Bool)) → ws ≠ [] → List Bool
+  | [w], _ => delimitMalleated w
+  | w :: u :: ws, _ => delimit w ++ malleateWordList (u :: ws) (List.cons_ne_nil u ws)
+
+private theorem malleateWordList_spec : ∀ (ws : List (List Bool)) (hne : ws ≠ []),
+    malleateWordList ws hne ≠ encList encBits ws ∧
+      (malleateWordList ws hne).length = (encList encBits ws).length ∧
+      frames (malleateWordList ws hne) = ws
+  | [w], _ => by
+    obtain ⟨hne, hlen, hund, hdrop⟩ := delimitMalleated_spec w
+    have hne0 : delimitMalleated w ≠ [] := by cases w <;> simp [delimitMalleated]
+    refine ⟨by simpa only [malleateWordList, encList_cons, encList_nil, encBits_apply,
+        List.append_nil] using hne,
+      by simp [malleateWordList, hlen], ?_⟩
+    rw [malleateWordList, frames_of_ne_nil hne0, hund, hdrop, frames_nil]
+  | w :: u :: ws, _ => by
+    obtain ⟨hne, hlen, hfr⟩ := malleateWordList_spec (u :: ws) (List.cons_ne_nil u ws)
+    refine ⟨fun h => hne (List.append_cancel_left (by simpa only [malleateWordList, encList_cons,
+        encBits_apply] using h)),
+      by simp [malleateWordList, hlen], ?_⟩
+    rw [malleateWordList, frames_delimit_append, hfr]
+
+private def paillierDb2x2 : Fin 2 × Fin 2 → Fin (2 ^ 5)
+  | (0, 0) => ⟨3, by decide⟩
+  | (0, 1) => ⟨17, by decide⟩
+  | (1, 0) => ⟨5, by decide⟩
+  | (1, 1) => ⟨11, by decide⟩
+
+private def paillierBitDb2x2 : Fin 2 × Fin 2 → Bool
+  | (0, 0) => false
+  | (0, 1) => true
+  | (1, 0) => true
+  | (1, 1) => false
+
+/-- Positive and negative concrete query/answer witnesses at `N = 35` (`φ(35) = 24`, `2 × 2`
+database): canonical column-1 query produces a valid nonempty answer recovering block `17` and
+bit `true` across `paillierBlockReconstruct?`, `paillierBlockMatrixCPIR`, `paillierBitMatrixCPIR`,
+and `paillierBlockFamilyReconstruct?`, whereas same-length `malleateWordList`, `[]`, `[false]`,
+and empty `cts = []` fail closed to `[]`. -/
+example :
+    let gen : ℕ → ProbComp BalancedModulus.Desc := fun _ => pure paillierModulus35
+    let P := paillierBlockMatrixCPIR gen 2 2 5
+    let Pbit := paillierBitMatrixCPIR gen 2 2
+    let sk := encProd encNat encNat (35, 24)
+    let q := encProd encBits encBits (encNat 35, encList encBits [encNat 1, encNat 36])
+    let qMal := delimit (encNat 35) ++ malleateWordList [encNat 1, encNat 36] (by decide)
+    let ans := P.answer 0 paillierDb2x2 q
+    let ansBit := Pbit.answer 0 paillierBitDb2x2 q
+    validPaillierQuery 2 q = true ∧ ans ≠ [] ∧ validPaillierAnswer 2 sk ans = true ∧
+      paillierBlockReconstruct? 2 5 0 sk ans = some ⟨17, by decide⟩ ∧
+      P.reconstruct 0 (0, 1) sk ans = ⟨17, by decide⟩ ∧
+      paillierBlockFamilyReconstruct? (fun _ => 2) (fun _ => 5) 0 ⟨1, by decide⟩ sk ans =
+        some ((BitString.equivFin 5).symm ⟨17, by decide⟩) ∧
+      Pbit.reconstruct 0 (0, 1) sk ansBit = true ∧
+      qMal ≠ q ∧ qMal.length = q.length ∧ P.answer 0 paillierDb2x2 qMal = [] ∧
+      P.answer 0 paillierDb2x2 [] = [] ∧ P.answer 0 paillierDb2x2 [false] = [] ∧
+      P.answer 0 paillierDb2x2 (delimit (encNat 35) ++ []) = [] := by
+  intro gen P Pbit sk q qMal ans ansBit
+  have hq : validPaillierQuery 2 q = true :=
+    validPaillierQuery_encProd (by decide) rfl (by decide)
+  have hans_eq : ans = encList encBits
+      [encNat (Paillier.ciphertext 35 17 1), encNat (Paillier.ciphertext 35 11 1)] := by
+    simp only [ans, P, paillierBlockMatrixCPIR, hq, ↓reduceIte, q, undelimit_encProd_encBits,
+      dropDelimited_encProd_encBits, ofBits_encNat, frames_encList, List.map_cons, List.map_nil,
+      encBits_apply]
+    decide
+  have hansBit_eq : ansBit = encList encBits [encNat 36, encNat 1] := by
+    simp only [ansBit, Pbit, paillierBitMatrixCPIR, SingleServerCPIR.answer_comap,
+      paillierBlockMatrixCPIR, hq, ↓reduceIte, q, undelimit_encProd_encBits,
+      dropDelimited_encProd_encBits, ofBits_encNat, frames_encList, List.map_cons, List.map_nil,
+      encBits_apply]
+    decide
+  have hvalidA : validPaillierAnswer 2 sk ans = true := by
+    rw [hans_eq]
+    exact validPaillierAnswer_encProd (by decide) (by decide) rfl (by decide)
+  have hrec : paillierBlockReconstruct? 2 5 0 sk ans = some ⟨17, by decide⟩ := by
+    rw [paillierBlockReconstruct?, ite_eq_left hvalidA, hans_eq]
+    simp only [frames_encList, List.map_cons, List.map_nil, encBits_apply, sk]
+    decide
+  have hrecBit : paillierBlockReconstruct? 2 1 0 sk ansBit = some ⟨1, by decide⟩ := by
+    have hvB : validPaillierAnswer 2 sk ansBit = true := by
+      rw [hansBit_eq]
+      exact validPaillierAnswer_encProd (by decide) (by decide) rfl (by decide)
+    rw [paillierBlockReconstruct?, ite_eq_left hvB, hansBit_eq]
+    simp only [frames_encList, List.map_cons, List.map_nil, encBits_apply, sk]
+    decide
+  obtain ⟨hmal_ne, hmal_len, hmal_fr⟩ := malleateWordList_spec [encNat 1, encNat 36] (by decide)
+  have hqMal : validPaillierQuery 2 qMal = false := Bool.eq_false_iff.mpr fun h =>
+    hmal_ne (by simpa only [qMal, undelimit_delimit_append, dropDelimited_delimit_append,
+      hmal_fr] using (validPaillierQuery_eq_true_iff.mp h).2.2.2.1.symm)
+  refine ⟨hq, by rw [hans_eq]; decide, hvalidA, hrec, by simp [P, paillierBlockMatrixCPIR, hrec],
+    by rw [paillierBlockFamilyReconstruct?,
+        show (flatToMatrixIdx 2 ⟨1, by decide⟩).1 = 0 by decide, hrec]; rfl,
+    by simp [Pbit, paillierBitMatrixCPIR, paillierBlockMatrixCPIR, hrecBit],
+    fun h => hmal_ne (List.append_cancel_left (by simpa only [qMal, q, encProd_apply,
+      encBits_apply] using h)),
+    by simp only [qMal, q, encProd_apply, encBits_apply, List.length_append, hmal_len],
+    by simp [P, paillierBlockMatrixCPIR, hqMal],
+    by simp [P, paillierBlockMatrixCPIR, validPaillierQuery],
+    by simp [P, paillierBlockMatrixCPIR, validPaillierQuery],
+    (answer_paillierBlockMatrixCPIR_eq_nil_iff gen (by decide) 0 paillierDb2x2 _).mpr
+      (Bool.eq_false_iff.mpr fun h => by
+        have h0 := (validPaillierQuery_eq_true_iff.mp h).2.2.2.2.1
+        simp only [dropDelimited_delimit_append, frames_nil, List.length_nil] at h0
+        omega)⟩
+
+/-- Concrete negative answer-validation and out-of-range witnesses at `N = 35` (`φ(35) = 24`):
+unused-row trailing `false`, modular shift `c + N ^ 2`, and valid encryptions of out-of-range
+plaintexts `v = 32 ≥ 2 ^ 5` and `v = 2 ≥ 2 ^ 1` are all rejected with `none` by
+`paillierBlockReconstruct?` and `paillierBlockFamilyReconstruct?`, and never recover `17`. -/
+example :
+    let P := paillierBlockMatrixCPIR (fun _ => pure paillierModulus35) 2 2 5
+    let sk := encProd encNat encNat (35, 24)
+    let row0 := encNat (Paillier.ciphertext 35 17 1)
+    let row1 := encNat (Paillier.ciphertext 35 11 1)
+    let ansBadUnused := encList encBits [row0, row1 ++ [false]]
+    let ansModAlias := encList encBits [encNat (ofBits row0 + 35 ^ 2), row1]
+    let ansOor5 := encList encBits [encNat (Paillier.ciphertext 35 32 1), encNat 1]
+    let ansOor1 := encList encBits [encNat (Paillier.ciphertext 35 2 1), encNat 1]
+    paillierBlockReconstruct? 2 5 0 sk ansBadUnused = none ∧
+      paillierBlockReconstruct? 2 5 0 sk ansModAlias = none ∧
+      P.reconstruct 0 (0, 1) sk ansBadUnused ≠ ⟨17, by decide⟩ ∧
+      P.reconstruct 0 (0, 1) sk ansModAlias ≠ ⟨17, by decide⟩ ∧
+      validPaillierAnswer 2 sk ansOor5 = true ∧
+      paillierBlockReconstruct? 2 5 0 sk ansOor5 = none ∧
+      paillierBlockFamilyReconstruct? (fun _ => 2) (fun _ => 5) 0 ⟨1, by decide⟩ sk ansOor5 = none ∧
+      paillierBlockReconstruct? 2 1 0 sk ansOor1 = none := by
+  intro P sk row0 row1 ansBadUnused ansModAlias ansOor5 ansOor1
+  have hbadU : validPaillierAnswer 2 sk ansBadUnused = false := Bool.eq_false_iff.mpr fun h => by
+    have hall := (validPaillierAnswer_eq_true_iff.mp h).2.2.2.2.2
+    simp only [sk, ansBadUnused, undelimit_encProd, ofBits_encNat, frames_encList, List.map_cons,
+      List.map_nil, encBits_apply] at hall
+    exact absurd (hall (row1 ++ [false]) (by simp)) (by decide)
+  have hbadM : validPaillierAnswer 2 sk ansModAlias = false := Bool.eq_false_iff.mpr fun h => by
+    have hall := (validPaillierAnswer_eq_true_iff.mp h).2.2.2.2.2
+    simp only [sk, ansModAlias, undelimit_encProd, ofBits_encNat, frames_encList, List.map_cons,
+      List.map_nil, encBits_apply] at hall
+    exact absurd (hall (encNat (ofBits row0 + 35 ^ 2)) (by simp)) (by decide)
+  have hvOor5 : validPaillierAnswer 2 sk ansOor5 = true :=
+    validPaillierAnswer_encProd (by decide) (by decide) rfl (by decide)
+  have hOor5 : paillierBlockReconstruct? 2 5 0 sk ansOor5 = none := by
+    simp only [paillierBlockReconstruct?, hvOor5, ↓reduceIte, ansOor5, frames_encList,
+      List.map_cons, List.map_nil, encBits_apply, sk]
+    decide
+  have hOor1 : paillierBlockReconstruct? 2 1 0 sk ansOor1 = none := by
+    have hv1 : validPaillierAnswer 2 sk ansOor1 = true :=
+      validPaillierAnswer_encProd (by decide) (by decide) rfl (by decide)
+    simp only [paillierBlockReconstruct?, hv1, ↓reduceIte, ansOor1, frames_encList,
+      List.map_cons, List.map_nil, encBits_apply, sk]
+    decide
+  refine ⟨by simp [paillierBlockReconstruct?, hbadU], by simp [paillierBlockReconstruct?, hbadM],
+    by simp [P, paillierBlockMatrixCPIR, paillierBlockReconstruct?, hbadU],
+    by simp [P, paillierBlockMatrixCPIR, paillierBlockReconstruct?, hbadM],
+    hvOor5, hOor5,
+    by rw [paillierBlockFamilyReconstruct?,
+        show (flatToMatrixIdx 2 ⟨1, by decide⟩).1 = 0 by decide, hOor5]; rfl,
+    hOor1⟩
+
+/-- Universal negative witness for query framing malleability, zero/unit modulus, and empty/wrong
+ciphertext-list truncation: `malleateWordList`, `[]`, `[false]`, `N ≤ 1`, and empty `cts = []`
+(for `0 < c`) all fail `validPaillierQuery` and fail closed to `[]` in `answer`. -/
+example (gen : ℕ → ProbComp BalancedModulus.Desc) {r c B : ℕ} (hc : 0 < c) (n : ℕ)
+    (x : Fin r × Fin c → Fin (2 ^ B)) (pkWord : List Bool) (cts : List (List Bool))
+    (hne : cts ≠ []) (N : ℕ) (hN : N ≤ 1) :
+    let P := paillierBlockMatrixCPIR gen r c B
+    let qMal := delimit pkWord ++ malleateWordList cts hne
+    let qCanon := delimit pkWord ++ encList encBits cts
+    qMal ≠ qCanon ∧ qMal.length = qCanon.length ∧
+      P.answer n x qMal = [] ∧ P.answer n x [] = [] ∧ P.answer n x [false] = [] ∧
+      P.answer n x (delimit (encNat N) ++ encList encBits cts) = [] ∧
+      P.answer n x (delimit (encNat 35) ++ []) = [] := by
+  obtain ⟨hmal_ne, hmal_len, hmal_fr⟩ := malleateWordList_spec cts hne
+  have hrej : ∀ q, validPaillierQuery c q = false →
+      (paillierBlockMatrixCPIR gen r c B).answer n x q = [] := fun q hq => by
+    simp [paillierBlockMatrixCPIR, hq]
+  refine ⟨fun h => hmal_ne (List.append_cancel_left h), by simp [hmal_len],
+    hrej _ (Bool.eq_false_iff.mpr fun h => hmal_ne (by
+      simpa only [undelimit_delimit_append, dropDelimited_delimit_append, hmal_fr] using
+        (validPaillierQuery_eq_true_iff.mp h).2.2.2.1.symm)),
+    hrej _ (by simp [validPaillierQuery]),
+    hrej _ (Bool.eq_false_iff.mpr fun h =>
+      absurd (validPaillierQuery_eq_true_iff.mp h).2.2.1 (by decide)),
+    hrej _ (Bool.eq_false_iff.mpr fun h => by
+      have h1 := (validPaillierQuery_eq_true_iff.mp h).2.2.1
+      simp only [undelimit_delimit_append, ofBits_encNat] at h1
+      omega),
+    hrej _ (Bool.eq_false_iff.mpr fun h => by
+      have h0 := (validPaillierQuery_eq_true_iff.mp h).2.2.2.2.1
+      simp only [dropDelimited_delimit_append, frames_nil, List.length_nil] at h0
+      omega)⟩
+
+/-- Universal negative witness for answer framing malleability, empty answers, trailing-`false` /
+modular-shift ciphertext aliasing, and out-of-range plaintext clamping `2 ^ B ≤ v < d.modulus`:
+all are rejected with `none` by `paillierBlockReconstruct?`. -/
+example {r B : ℕ} (row : Fin r) (sk : List Bool) (rows : List (List Bool)) (hne : rows ≠ [])
+    (d : BalancedModulus.Desc) (v rho : ℕ) (hv_lo : 2 ^ B ≤ v) (hv_hi : v < d.modulus)
+    (hrho : rho.Coprime d.modulus) (ct : List Bool) (rowWords : List (List Bool))
+    (hlen : rowWords.length = r)
+    (hrow_eq : rowWords[row.val]'(hlen.symm ▸ row.isLt) =
+      encNat (Paillier.ciphertext d.modulus v rho)) :
+    let ansMal := malleateWordList rows hne
+    ansMal ≠ encList encBits rows ∧ ansMal.length = (encList encBits rows).length ∧
+      paillierBlockReconstruct? r B row sk ansMal = none ∧
+      paillierBlockReconstruct? r B row sk [] = none ∧
+      Paillier.validCiphertext d.modulus (ct ++ [false]) = false ∧
+      Paillier.validCiphertext d.modulus (encNat (ofBits ct + d.modulus ^ 2)) = false ∧
+      paillierBlockReconstruct? r B row (encProd encNat encNat (d.modulus, d.totient))
+        (encList encBits rowWords) = none := by
+  obtain ⟨hmal_ne, hmal_len, hmal_fr⟩ := malleateWordList_spec rows hne
+  refine ⟨hmal_ne, hmal_len, ?_, ?_, ?_, ?_, ?_⟩
+  · exact (paillierBlockReconstruct?_eq_none_iff ..).mpr (Or.inl (Bool.eq_false_iff.mpr fun h =>
+      hmal_ne (hmal_fr ▸ (validPaillierAnswer_eq_true_iff.mp h).2.2.2.1).symm))
+  · exact (paillierBlockReconstruct?_eq_none_iff ..).mpr (Or.inl (Bool.eq_false_iff.mpr fun h => by
+      have h0 := (validPaillierAnswer_eq_true_iff.mp h).2.2.2.2.1
+      simp only [frames_nil, List.length_nil] at h0
+      have := row.isLt
+      omega))
+  · refine Bool.eq_false_iff.mpr fun h => ?_
+    have hof : ofBits (ct ++ [false]) = ofBits ct := by
+      simp [ofBits]
+    have hlen_lt : (encNat (ofBits (ct ++ [false]))).length ≤ ct.length :=
+      hof ▸ length_encNat_ofBits_le ct
+    have heq := congrArg List.length (Paillier.validCiphertext_eq_true_iff.mp h).1
+    simp only [List.length_append, List.length_singleton] at heq
+    omega
+  · refine Bool.eq_false_iff.mpr fun h => ?_
+    have hlt := (Paillier.validCiphertext_eq_true_iff.mp h).2.2.1
+    rw [ofBits_encNat] at hlt
+    omega
+  · rw [paillierBlockReconstruct?_eq_none_iff]
+    by_cases hv : validPaillierAnswer r (encProd encNat encNat (d.modulus, d.totient))
+        (encList encBits rowWords) = true
+    · right
+      refine ⟨encNat v, ?_, by simpa only [ofBits_encNat] using hv_lo⟩
+      have hmap : rowWords.map encBits = rowWords := by induction rowWords <;> simp [*]
+      have hlt : row.val < rowWords.length := hlen.symm ▸ row.isLt
+      have hget : (frames (encList encBits rowWords)).getD row.val [] =
+          encNat (Paillier.ciphertext d.modulus v rho) := by
+        simp only [frames_encList, hmap, List.getD_eq_getElem?_getD,
+          List.getElem?_eq_getElem hlt, Option.getD_some, hrow_eq]
+      have hN : d.modulus ≠ 0 := by have := d.one_lt_modulus; omega
+      rw [hget, Paillier.decrypt_encNat, d.totient_eq,
+        Paillier.decryptNat_eq d.one_lt_modulus d.coprime_totient
+          (Paillier.ciphertext_lt hN v rho) hrho (Paillier.natCast_ciphertext hN v rho),
+        Nat.mod_eq_of_lt hv_hi, Option.map_some]
+    · exact Or.inl (Bool.eq_false_iff.mpr hv)
+
 end CslibFrontierTests.Crypto.ComputationalPIRPaillier
 
 end ComputationalPIRPaillierSection

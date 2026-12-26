@@ -10,13 +10,9 @@ module
 public import CslibFrontier.Foundations.Geometry.Polygonal.Route
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Angle
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.Complex.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan
 import Mathlib.Geometry.Euclidean.Basic
 import Mathlib.LinearAlgebra.AffineSpace.Ordered
-import Mathlib.Order.Fin.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Circular order within one real turn
@@ -63,16 +59,15 @@ counterclockwise strict angle order, without a principal-argument cut restrictio
 theorem sbtw_angle_of_lt_of_span_lt {a b c : ℝ} (hab : a < b) (hbc : b < c)
     (hspan : c - a < 2 * Real.pi) :
     sbtw (a : Real.Angle) (b : Real.Angle) (c : Real.Angle) := by
-  have hp := Real.two_pi_pos
-  let : Fact ((0 : ℝ) < 2 * Real.pi) := ⟨hp⟩
+  let : Fact ((0 : ℝ) < 2 * Real.pi) := ⟨Real.two_pi_pos⟩
   rw [sbtw_iff_not_btw]
   change ¬btw (c : ℝ ⧸ AddSubgroup.zmultiples (2 * Real.pi))
     (b : ℝ ⧸ AddSubgroup.zmultiples (2 * Real.pi))
     (a : ℝ ⧸ AddSubgroup.zmultiples (2 * Real.pi))
   rw [QuotientAddGroup.btw_coe_iff,
-    (toIcoMod_eq_iff hp (c := b + 2 * Real.pi)).mpr
+    (toIcoMod_eq_iff Real.two_pi_pos (c := b + 2 * Real.pi)).mpr
       ⟨⟨by linarith, by linarith⟩, -1, by linarith [neg_one_zsmul (2 * Real.pi)]⟩,
-    (toIocMod_eq_iff hp (c := a + 2 * Real.pi)).mpr
+    (toIocMod_eq_iff Real.two_pi_pos (c := a + 2 * Real.pi)).mpr
       ⟨⟨by linarith, by linarith⟩, -1, by linarith [neg_one_zsmul (2 * Real.pi)]⟩]
   linarith
 
@@ -81,12 +76,12 @@ into their strict linear order. Equal representatives give no strict betweenness
 theorem sbtw_angle_cut_iff_lt {cut a b : ℝ}
     (ha : a ∈ Set.Ioo cut (cut + 2 * Real.pi))
     (hb : b ∈ Set.Ioo cut (cut + 2 * Real.pi)) :
-    sbtw (cut : Real.Angle) (a : Real.Angle) (b : Real.Angle) ↔ a < b := by
-  refine ⟨fun h => ?_, fun hab => sbtw_angle_of_lt_of_span_lt ha.1 hab (by linarith [hb.2])⟩
-  by_contra hn
-  rcases lt_or_eq_of_le (le_of_not_gt hn) with hba | rfl
-  · exact h.not_sbtw (sbtw_angle_of_lt_of_span_lt hb.1 hba (by linarith [ha.2])).cyclic_left
-  · exact sbtw_irrefl_right h
+    sbtw (cut : Real.Angle) (a : Real.Angle) (b : Real.Angle) ↔ a < b :=
+  ⟨fun h => by_contra fun hn => (lt_or_eq_of_le (le_of_not_gt hn)).elim
+      (fun hba => h.not_sbtw
+        (sbtw_angle_of_lt_of_span_lt hb.1 hba (by linarith [ha.2])).cyclic_left)
+      (fun he => sbtw_irrefl_right (he ▸ h)),
+    fun hab => sbtw_angle_of_lt_of_span_lt ha.1 hab (by linarith [hb.2])⟩
 
 /-- Negating all three angles reverses their strict circular order. -/
 theorem sbtw_angle_neg_reverse_iff (a b c : Real.Angle) :
@@ -103,10 +98,11 @@ theorem sbtw_angle_neg_reverse_iff (a b c : Real.Angle) :
   have h' : sbtw (a.toReal : Real.Angle) (B : Real.Angle) (C : Real.Angle) := by
     simpa only [Real.Angle.coe_toReal, hb', hc'] using h
   have hab : a.toReal < B := hb.1.lt_of_ne fun he => sbtw_irrefl_left (he ▸ h')
-  have hac : a.toReal < C := hc.1.lt_of_ne fun he => sbtw_irrefl_left_right (he ▸ h')
-  have hBC := (sbtw_angle_cut_iff_lt ⟨hab, hb.2⟩ ⟨hac, hc.2⟩).mp h'
   simpa only [Real.Angle.coe_neg, Real.Angle.coe_toReal, hb', hc'] using
-    sbtw_angle_of_lt_of_span_lt (neg_lt_neg hBC) (neg_lt_neg hab) (by linarith [hc.2])
+    sbtw_angle_of_lt_of_span_lt (a := -C) (b := -B) (c := -a.toReal)
+      (neg_lt_neg ((sbtw_angle_cut_iff_lt ⟨hab, hb.2⟩
+        ⟨hc.1.lt_of_ne fun he => sbtw_irrefl_left_right (he ▸ h'), hc.2⟩).mp h'))
+      (neg_lt_neg hab) (by linarith [hc.2])
 
 /-- Three distinct real representatives in any one turn have exactly their cyclic
 linear order as angles. In particular the cut may cross the principal argument branch. -/
@@ -116,23 +112,20 @@ theorem sbtw_angle_iff_cyclic_lt {cut a b c : ℝ}
     (hc : c ∈ Set.Ioo cut (cut + 2 * Real.pi))
     (hab : a ≠ b) (hbc : b ≠ c) (hac : a ≠ c) :
     sbtw (a : Real.Angle) (b : Real.Angle) (c : Real.Angle) ↔
-      (a < b ∧ b < c) ∨ (b < c ∧ c < a) ∨ (c < a ∧ a < b) := by
+      (a < b ∧ b < c) ∨ (b < c ∧ c < a) ∨ (c < a ∧ a < b) :=
   have forward {a b c : ℝ} (ha : a ∈ Set.Ioo cut (cut + 2 * Real.pi))
-      (hb : b ∈ Set.Ioo cut (cut + 2 * Real.pi))
-      (hc : c ∈ Set.Ioo cut (cut + 2 * Real.pi))
+      (hb : b ∈ Set.Ioo cut (cut + 2 * Real.pi)) (hc : c ∈ Set.Ioo cut (cut + 2 * Real.pi))
       (h : (a < b ∧ b < c) ∨ (b < c ∧ c < a) ∨ (c < a ∧ a < b)) :
-      sbtw (a : Real.Angle) (b : Real.Angle) (c : Real.Angle) := by
-    rcases h with ⟨hab, hbc⟩ | ⟨hbc, hca⟩ | ⟨hca, hab⟩
-    · exact sbtw_angle_of_lt_of_span_lt hab hbc (by linarith [ha.1, hc.2])
-    · exact (sbtw_angle_of_lt_of_span_lt hbc hca (by linarith [hb.1, ha.2])).cyclic_right
-    · exact (sbtw_angle_of_lt_of_span_lt hca hab (by linarith [hc.1, hb.2])).cyclic_left
-  refine ⟨fun h => ?_, forward ha hb hc⟩
-  by_contra hn
-  have hrev : (c < b ∧ b < a) ∨ (b < a ∧ a < c) ∨ (a < c ∧ c < b) := by
-    rcases lt_or_gt_of_ne hab with h | h <;>
-      rcases lt_or_gt_of_ne hbc with k | k <;>
-      rcases lt_or_gt_of_ne hac with l | l <;> tauto
-  exact h.not_sbtw (forward hc hb ha hrev)
+      sbtw (a : Real.Angle) (b : Real.Angle) (c : Real.Angle) := h.elim
+    (fun ⟨hab, hbc⟩ => sbtw_angle_of_lt_of_span_lt hab hbc (by linarith [ha.1, hc.2])) fun h =>
+    h.elim (fun ⟨hbc, hca⟩ =>
+        (sbtw_angle_of_lt_of_span_lt hbc hca (by linarith [hb.1, ha.2])).cyclic_right)
+      (fun ⟨hca, hab⟩ =>
+        (sbtw_angle_of_lt_of_span_lt hca hab (by linarith [hc.1, hb.2])).cyclic_left)
+  ⟨fun h => by_contra fun hn => h.not_sbtw <| forward hc hb ha <| by
+      rcases lt_or_gt_of_ne hab with h | h <;> rcases lt_or_gt_of_ne hbc with k | k <;>
+        rcases lt_or_gt_of_ne hac with l | l <;> tauto,
+    forward ha hb hc⟩
 
 end Cslib.Polygonal
 
@@ -142,27 +135,22 @@ namespace Cslib.Polygonal
 
 /-- The argument of a positive horizontal port lies in the first quadrant. -/
 theorem arg_port_mem {x : ℝ} (hx : 0 < x) :
-    (⟨x, 1⟩ : ℂ).arg ∈ Set.Ioo 0 (Real.pi / 2) := by
-  refine ⟨?_, Complex.arg_lt_pi_div_two_iff.mpr (Or.inl hx)⟩
-  exact lt_of_le_of_ne (Complex.arg_nonneg_iff.mpr (by norm_num)) (by
-    intro h
-    have htan := Complex.tan_arg (⟨x, 1⟩ : ℂ)
-    rw [← h, Real.tan_zero] at htan
-    exact (one_div_ne_zero (ne_of_gt hx)) htan.symm)
+    (⟨x, 1⟩ : ℂ).arg ∈ Set.Ioo 0 (Real.pi / 2) :=
+  ⟨(Complex.arg_nonneg_iff.mpr zero_le_one).lt_of_ne fun h =>
+      one_div_ne_zero hx.ne' ((Complex.tan_arg (⟨x, 1⟩ : ℂ)).symm.trans
+        ((congrArg Real.tan h.symm).trans Real.tan_zero)),
+    Complex.arg_lt_pi_div_two_iff.mpr (.inl hx)⟩
 
 private theorem arg_port_eq_arctan {x : ℝ} (hx : 0 < x) :
     (⟨x, 1⟩ : ℂ).arg = Real.arctan (1 / x) := by
-  have h := arg_port_mem hx
-  rw [← Complex.tan_arg (⟨x, 1⟩ : ℂ), Real.arctan_tan]
-  · linarith [h.1, Real.pi_pos]
-  · exact h.2
+  rw [← Complex.tan_arg (⟨x, 1⟩ : ℂ),
+    Real.arctan_tan (by linarith [(arg_port_mem hx).1, Real.pi_pos]) (arg_port_mem hx).2]
 
 /-- Moving a positive port to the right strictly decreases its actual real argument. -/
-theorem arg_port_strictAnti : StrictAntiOn (fun x : ℝ => (⟨x, 1⟩ : ℂ).arg) (Set.Ioi 0) := by
-  intro x hx y hy hxy
-  dsimp only
-  rw [arg_port_eq_arctan hx, arg_port_eq_arctan hy, Real.arctan_lt_arctan_iff]
-  exact one_div_lt_one_div_of_lt hx hxy
+theorem arg_port_strictAnti : StrictAntiOn (fun x : ℝ => (⟨x, 1⟩ : ℂ).arg) (Set.Ioi 0) :=
+  fun _ hx _ hy hxy => by
+    simpa only [arg_port_eq_arctan hx, arg_port_eq_arctan hy, Real.arctan_lt_arctan_iff] using
+      one_div_lt_one_div_of_lt hx hxy
 
 /-- Increasing real arguments within one turn have their literal counterclockwise order. -/
 theorem sbtw_angle_of_lt {a b c : ℝ} (ha : 0 ≤ a) (hab : a < b) (hbc : b < c)
@@ -172,12 +160,10 @@ theorem sbtw_angle_of_lt {a b c : ℝ} (ha : 0 ≤ a) (hab : a < b) (hbc : b < c
 /-- Positive ports in increasing order give the required reversed argument triple. -/
 theorem clockwise_ports {a b c : ℝ} (ha : 0 < a) (hab : a < b) (hbc : b < c) :
     sbtw ((⟨c, 1⟩ : ℂ).arg : Real.Angle) ((⟨b, 1⟩ : ℂ).arg : Real.Angle)
-      ((⟨a, 1⟩ : ℂ).arg : Real.Angle) := by
-  have hb : 0 < b := ha.trans hab
-  have hc : 0 < c := hb.trans hbc
-  apply sbtw_angle_of_lt (arg_port_mem hc).1.le
-    (arg_port_strictAnti hb hc hbc) (arg_port_strictAnti ha hb hab)
-  linarith [(arg_port_mem ha).2, Real.pi_pos]
+      ((⟨a, 1⟩ : ℂ).arg : Real.Angle) :=
+  sbtw_angle_of_lt (arg_port_mem (ha.trans (hab.trans hbc))).1.le
+    (arg_port_strictAnti (ha.trans hab) (ha.trans (hab.trans hbc)) hbc)
+    (arg_port_strictAnti ha (ha.trans hab) hab) (by linarith [(arg_port_mem ha).2, Real.pi_pos])
 
 /-- Distinct positive ports have different geometric ray directions. -/
 theorem direction_port_injective {a b : ℝ} (ha : 0 < a) (hb : 0 < b)
@@ -194,13 +180,12 @@ theorem clockwise_ports_iff {a b c : ℝ} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c)
       (a < b ∧ b < c) ∨ (b < c ∧ c < a) ∨ (c < a ∧ a < b) := by
   have hmem {x : ℝ} (hx : 0 < x) : (⟨x, 1⟩ : ℂ).arg ∈ Set.Ioo 0 (0 + 2 * Real.pi) :=
     ⟨(arg_port_mem hx).1, by linarith [(arg_port_mem hx).2, Real.pi_pos]⟩
-  have hlt {x y : ℝ} (hx : 0 < x) (hy : 0 < y) :
-      (⟨y, 1⟩ : ℂ).arg < (⟨x, 1⟩ : ℂ).arg ↔ x < y := arg_port_strictAnti.lt_iff_gt hy hx
   rw [sbtw_angle_iff_cyclic_lt (hmem hc) (hmem hb) (hmem ha)
     (arg_port_strictAnti.injOn.ne hc hb hbc.symm)
     (arg_port_strictAnti.injOn.ne hb ha hab.symm)
     (arg_port_strictAnti.injOn.ne hc ha hac.symm),
-    hlt hb hc, hlt ha hb, hlt hc ha]
+    arg_port_strictAnti.lt_iff_gt hc hb, arg_port_strictAnti.lt_iff_gt hb ha,
+    arg_port_strictAnti.lt_iff_gt ha hc]
   tauto
 
 end Cslib.Polygonal
@@ -213,41 +198,35 @@ variable {α : Type*} [LinearOrder α] (f : ℂ → α) {p : Route}
 
 private theorem observed_nodes_strictMono
     (h : ∀ i : Fin p.segments, StrictMonoOn (fun t => f (p.eval i t)) (Set.Icc 0 1)) :
-    StrictMono (fun k => f (p.point k)) := by
-  refine Fin.strictMono_iff_lt_succ.mpr fun i => ?_
+    StrictMono (fun k => f (p.point k)) := Fin.strictMono_iff_lt_succ.mpr fun i => by
   simpa only [eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one] using
     h i (Set.left_mem_Icc.mpr zero_le_one) (Set.right_mem_Icc.mpr zero_le_one) zero_lt_one
 
 private theorem observe_bounds
     (h : ∀ i : Fin p.segments, StrictMonoOn (fun t => f (p.eval i t)) (Set.Icc 0 1))
     (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
-    f (p.point i.castSucc) ≤ f (p.eval i t) ∧
-      f (p.eval i t) ≤ f (p.point i.succ) := by
-  have hm := (h i).monotoneOn
+    f (p.point i.castSucc) ≤ f (p.eval i t) ∧ f (p.eval i t) ≤ f (p.point i.succ) := by
   simpa only [eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one] using
-    And.intro (hm (Set.left_mem_Icc.mpr zero_le_one) ht ht.1)
-      (hm ht (Set.right_mem_Icc.mpr zero_le_one) ht.2)
+    And.intro ((h i).monotoneOn (Set.left_mem_Icc.mpr zero_le_one) ht ht.1)
+      ((h i).monotoneOn ht (Set.right_mem_Icc.mpr zero_le_one) ht.2)
 
 private theorem observe_lt_of_position_lt
     (h : ∀ i : Fin p.segments, StrictMonoOn (fun t => f (p.eval i t)) (Set.Icc 0 1))
     (i j : Fin p.segments) {s t : ℝ} (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1)
     (hp : p.position i s < p.position j t) : f (p.eval i s) < f (p.eval j t) := by
-  have hij : i ≤ j := by
-    by_contra hn
+  have hij : i ≤ j := by_contra fun hn => by
     dsimp only [position] at hp
     cast_linarith [Fin.lt_def.1 (lt_of_not_ge hn), hs.1, ht.2]
   rcases eq_or_lt_of_le hij with rfl | hij
-  · exact h i hs ht (by dsimp only [position] at hp; linarith)
-  · have hnode : f (p.point i.succ) ≤ f (p.point j.castSucc) :=
-      (observed_nodes_strictMono f h).monotone hij
-    rcases lt_or_eq_of_le hs.2 with hs1 | rfl
-    · exact ((by simpa only [eval_one] using h i hs ⟨zero_le_one, le_rfl⟩ hs1 :
-        f (p.eval i s) < f (p.point i.succ)).trans_le (hnode.trans (observe_bounds f h j ht).1))
+  · exact h i hs ht (lt_of_add_lt_add_left hp)
+  · rcases lt_or_eq_of_le hs.2 with hs1 | rfl
+    · exact (by simpa only [eval_one] using h i hs ⟨zero_le_one, le_rfl⟩ hs1 :
+        f (p.eval i s) < f (p.point i.succ)).trans_le
+        (((observed_nodes_strictMono f h).monotone hij).trans (observe_bounds f h j ht).1)
     · rcases eq_or_lt_of_le (show i.succ ≤ j.castSucc from hij) with hk | hgap
-      · have ht0 : 0 < t := by
+      · simpa only [eval_zero, eval_one, hk] using h j ⟨le_rfl, zero_le_one⟩ ht (by
           dsimp only [position] at hp
-          cast_linarith [show (i : ℕ) + 1 = j from congrArg Fin.val hk]
-        simpa only [eval_zero, eval_one, hk] using h j ⟨le_rfl, zero_le_one⟩ ht ht0
+          cast_linarith [show (i : ℕ) + 1 = j from congrArg Fin.val hk])
       · simpa only [eval_one] using
           ((observed_nodes_strictMono f h) hgap).trans_le (observe_bounds f h j ht).1
 
@@ -256,22 +235,21 @@ strict order of the chain positions, including adjacent knot descriptions. -/
 theorem eval_lt_iff_position_lt_of_strictMonoOn (p : Route) (f : ℂ → α)
     (h : ∀ i : Fin p.segments, StrictMonoOn (fun t => f (p.eval i t)) (Set.Icc 0 1))
     (i j : Fin p.segments) (s t : ℝ) (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1) :
-    f (p.eval i s) < f (p.eval j t) ↔ p.position i s < p.position j t := by
-  refine ⟨fun he => ?_, observe_lt_of_position_lt f h i j hs ht⟩
-  rcases lt_trichotomy (p.position i s) (p.position j t) with hp | hp | hp
-  · exact hp
-  · exact (he.ne (congrArg f (p.eval_eq_of_position_eq i j hs ht hp))).elim
-  · exact (lt_asymm he (observe_lt_of_position_lt f h j i ht hs hp)).elim
+    f (p.eval i s) < f (p.eval j t) ↔ p.position i s < p.position j t :=
+  ⟨fun he => (lt_trichotomy (p.position i s) (p.position j t)).elim id fun h' => h'.elim
+      (fun hp => (he.ne (congrArg f (p.eval_eq_of_position_eq i j hs ht hp))).elim)
+      (fun hp => (he.asymm (observe_lt_of_position_lt f h j i ht hs hp)).elim),
+    observe_lt_of_position_lt f h i j hs ht⟩
 
 /-- A scalar observation strictly increasing on every segment certifies simplicity. -/
 theorem isSimple_of_strictMonoOn_eval
     (h : ∀ i : Fin p.segments, StrictMonoOn (fun t => f (p.eval i t)) (Set.Icc 0 1)) :
-    p.IsSimple := by
+    p.IsSimple :=
   have hn (i j : Fin p.segments) (s t : ℝ)
       (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1) (he : p.eval i s = p.eval j t) :
       ¬p.position i s < p.position j t :=
     fun hp => (observe_lt_of_position_lt f h i j hs ht hp).ne (congrArg f he)
-  exact fun i j s t hs ht he => .inl
+  fun i j s t hs ht he => .inl
     (le_antisymm (le_of_not_gt (hn j i t s ht hs he.symm)) (le_of_not_gt (hn i j s t hs ht he)))
 
 end Cslib.Polygonal.Route
@@ -281,18 +259,14 @@ end Cslib.Polygonal.Route
 namespace Cslib.Polygonal.Route
 
 private theorem eval_re (p : Route) (i : Fin p.segments) (t : ℝ) :
-    (p.eval i t).re = AffineMap.lineMap (p.point i.castSucc).re (p.point i.succ).re t := by
-  change Complex.reCLM.toLinearMap.toAffineMap
-    (AffineMap.lineMap (p.point i.castSucc) (p.point i.succ) t) = _
-  exact AffineMap.apply_lineMap _ _ _ _
+    (p.eval i t).re = AffineMap.lineMap (p.point i.castSucc).re (p.point i.succ).re t :=
+  Complex.reCLM.toLinearMap.toAffineMap.apply_lineMap _ _ t
 
 private theorem strictMonoOn_eval_re {p : Route}
     (h : StrictMono fun k => (p.point k).re) (i : Fin p.segments) :
-    StrictMonoOn (fun t => (p.eval i t).re) (Set.Icc 0 1) := by
-  intro s _ t _ hst
-  change (p.eval i s).re < (p.eval i t).re
-  rw [eval_re, eval_re]
-  exact (lineMap_lt_lineMap_iff_of_lt' ((Fin.strictMono_iff_lt_succ.mp h) i)).mpr hst
+    StrictMonoOn (fun t => (p.eval i t).re) (Set.Icc 0 1) := fun _ _ _ _ hst => by
+  simpa only [eval_re] using
+    (lineMap_lt_lineMap_iff_of_lt' ((Fin.strictMono_iff_lt_succ.mp h) i)).mpr hst
 
 /-- Strict node real-coordinate order agrees with actual continuum chain-position order.
 Both local parameters are restricted to `[0,1]`, including adjacent knot descriptions. -/
@@ -324,8 +298,8 @@ private theorem norm_sq_lineMap_sub (z a b : ℂ) (t : ℝ) :
         ‖b - a‖ ^ 2 * u * u + 2 * ⟪b - a, a - z⟫ * u + ‖a - z‖ ^ 2 := by
     simpa only [lineMap_apply, vadd_eq_add, vsub_eq_sub, dist_eq_norm,
       real_inner_self_eq_norm_sq, sq] using EuclideanGeometry.dist_smul_vadd_sq u (b - a) a z
-  have hend := hline 1
-  simp only [lineMap_apply_one, mul_one] at hend
+  have hend : ‖b - z‖ ^ 2 = ‖b - a‖ ^ 2 + 2 * ⟪b - a, a - z⟫ + ‖a - z‖ ^ 2 := by
+    simpa only [lineMap_apply_one, mul_one] using hline 1
   rw [hline]
   linear_combination -t * hend
 
@@ -336,7 +310,11 @@ theorem strictMonoOn_norm_lineMap_sub {z a b : ℂ}
     StrictMonoOn (fun t : ℝ => ‖lineMap a b t - z‖) (Set.Icc 0 1) := fun s hs t ht hst => by
   apply (sq_lt_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
   rw [norm_sq_lineMap_sub, norm_sq_lineMap_sub]
-  nlinarith [mul_nonneg (add_nonneg hs.1 ht.1) (sq_nonneg ‖b - a‖)]
+  have hdiff : (1 - t) * ‖a - z‖ ^ 2 + t * ‖b - z‖ ^ 2 - t * (1 - t) * ‖b - a‖ ^ 2 -
+      ((1 - s) * ‖a - z‖ ^ 2 + s * ‖b - z‖ ^ 2 - s * (1 - s) * ‖b - a‖ ^ 2) =
+      (t - s) * (‖b - z‖ ^ 2 - ‖a - z‖ ^ 2 - ‖b - a‖ ^ 2 + (s + t) * ‖b - a‖ ^ 2) := by ring
+  linarith only [hdiff, mul_pos (sub_pos.mpr hst) (add_pos_of_pos_of_nonneg (sub_pos.mpr h)
+    (mul_nonneg (add_nonneg hs.1 ht.1) (sq_nonneg ‖b - a‖)))]
 
 /-- On a route whose chords all go outward, radii have the strict order of chain positions. -/
 theorem Route.norm_eval_lt_iff_position_lt_of_outward (p : Route) (z : ℂ)

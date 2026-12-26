@@ -25,8 +25,7 @@ This module gives finite-control concrete `(k, s, t, ε)` IND-CPA transfers for 
 `Game.IndistinguishableWithin`, from a concrete decisional composite residuosity (DCR) bound
 against `WithinDCRControl` distinguishers (after [KatzLindell2020], Definition 15.10 and
 Theorem 15.13, locators not verified; closing the conditioned-setup gap for `nativeKeyGen` is
-tracked in `#5293`), together with explicit fixed-modulus and `n < 3` native-generator sharpness
-witnesses.
+tracked in `#5293`), together with explicit fixed-modulus sharpness witnesses.
 
 Because `WithinDCRControl` and `Encryption.WithinStageControl` track finite-control bounds
 `(tapes, states)` independent of `n` and the adversary together with halting step profiles (`#5285`,
@@ -58,10 +57,8 @@ strict-PPT asymptotic security (`dcr_of_controlWithin`, `indcpaOn_paillier_of_co
   `Encryption.INDCPAOn` when the concrete DCR error surface is negligible on polynomial step
   profiles.
 * `Cslib.Crypto.Paillier.isPPT_totientCPAAdv`,
-  `Cslib.Crypto.Paillier.advantage_gameOn_totientCPAAdv_eq_one`,
-  `Cslib.Crypto.Paillier.advantage_nativeGame_totientCPAAdv_lt_three`: uniform strict-PPT
-  certificate and exact `advantage = 1` fixed-modulus and `n < 3` native IND-CPA sharpness
-  witnesses.
+  `Cslib.Crypto.Paillier.advantage_gameOn_totientCPAAdv_eq_one`: uniform strict-PPT certificate
+  and exact `advantage = 1` fixed-modulus IND-CPA sharpness witness.
 
 ## References
 
@@ -275,9 +272,9 @@ theorem indcpaControlWithin_upTo_paillier :
 not verified; closing the setup gap is tracked in `#5293`): there exist reduction overheads
 `(kGlue, sGlue, c, d)` (`1 ≤ c ∧ 1 ≤ d`), hoisted outside `ε` and the adversary, such that any
 concrete `WithinDCRControl` security bound relative to `balancedModulusSetup` (the output law of
-`genBalancedModulus n` conditioned on `GoodBalancedPair n`, whereas [KatzLindell2020] states DCR
-relative to `GenModulus` itself) yields additive key-generation and dyadic-sampling error
-`((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n`. -/
+`genBalancedModulus (max n 3)` conditioned on `GoodBalancedPair (max n 3)`, whereas
+[KatzLindell2020] states DCR relative to `GenModulus` itself) yields additive key-generation and
+dyadic-sampling error `((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n` in `optGameOn`. -/
 theorem indcpaControlWithin_nativePaillier :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
@@ -285,16 +282,19 @@ theorem indcpaControlWithin_nativePaillier :
           (dcrRandomGame balancedModulusSetup) WithinDCRControl ε →
         Game.IndistinguishableWithin
           (fun adversary n =>
-            ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adversary false n))
+            ProbComp.eval (optGameOn validMessages nativeKeyGen encrypt adversary false n))
           (fun adversary n =>
-            ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adversary true n))
+            ProbComp.eval (optGameOn validMessages nativeKeyGen encrypt adversary true n))
           (WithinStageControl encNat)
           fun n B => 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) +
             ((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hclose⟩ := indcpaControlWithin_of_closeTo
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun {ε} hDCR => ?_⟩
-  have h := hclose closeTo_nativeKeyGen_idealKeyGen mem_support_balancedModulusSetup_size hDCR
-  convert h using 4
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun {ε} hDCR n B adversary hA => ?_⟩
+  dsimp only
+  simp only [eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen (validMessages_nil n)]
+  refine (hclose (keyGen := orEmptyKeyGen nativeKeyGen) (setup := balancedModulusSetup)
+    (εKey := nativeModulusErr) closeTo_orEmptyKeyGen_nativeKeyGen_idealKeyGen
+    mem_support_balancedModulusSetup_size hDCR n B adversary hA).trans_eq ?_
   dsimp only [nativeModulusErr]
   push_cast
   ring
@@ -388,22 +388,5 @@ theorem advantage_gameOn_totientCPAAdv_eq_one
       omega
   rw [Encryption.advantage, heval false, heval true]
   simp [Game.advantage, Game.succProbability]
-
-/-- For `n < 3`, `nativeKeyGen n` falls back deterministically to `balancedFallback = (5, 7)`
-(`N = 35`), so `totientCPAAdv 5 7` achieves exact IND-CPA advantage `1`, witnessing why the
-overall concrete IND-CPA error bound for `nativeKeyGen` cannot tighten below `1` on `n < 3` (even
-though `CloseTo` to `balancedModulusSetup` holds with error `0` there, since
-`balancedModulusSetup n` degenerates to fixed `N = 35`). Callers obtain concrete
-`Game.IndistinguishableWithin` refutations directly via
-`(isPPT_totientCPAAdv 5 7).exists_withinStageControl` and
-`Game.IndistinguishableWithin.not_of_lt`. -/
-theorem advantage_nativeGame_totientCPAAdv_lt_three {n : ℕ} (hn : n < 3) :
-    Encryption.advantage (gameOn validMessages nativeKeyGen encrypt (totientCPAAdv 5 7)) n = 1 := by
-  let d : Desc := ⟨balancedFallback, valid_balancedFallback⟩
-  have hpk : (ProbComp.eval (nativeKeyGen n)).map Prod.fst = PMF.pure (encNat d.modulus) := by
-    simp only [nativeKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_map,
-      eval_genBalancedModulus_lt_three hn, PMF.pure_bind]
-    rfl
-  exact advantage_gameOn_totientCPAAdv_eq_one d hpk
 
 end Cslib.Crypto.Paillier

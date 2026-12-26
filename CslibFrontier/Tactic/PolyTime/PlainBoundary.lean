@@ -13,14 +13,15 @@ public meta import CslibFrontier.Tactic.CertificatePreparation
 public meta import CslibFrontier.Tactic.Realize.PPTCommon
 
 /-!
-# Plain-boundary filtering, caching, and local-call helpers for `polytime`, `ppt`, and `realize_ppt`
+# Plain-boundary filtering, caching, and local-call helpers for `ppt` and `realize_ppt`
 
-Isolates the plain-calculus boundary shared by `polytime`, `ppt`, and `realize_ppt` (delegating
-canonical raw-family and upstream-module classifiers to `CslibFrontier.Tactic.Realize.PPTCommon`):
-classifying and caching rules that mention internal tidy-calculus predicates, filtering `fun_prop`
-tables and Aesop rule sets so plain search never starts raw tidy search, folding certified
-non-upstream program definitions during search, memoizing local-call applicability checks, and
-collecting backend failure hints.
+Isolates the plain-calculus boundary used by `ppt`, `realize_ppt`, and the legacy `PolyTime` Aesop
+helper modules (`CslibFrontier.Tactic.PolyTime.ControlFlow`): classifying and caching rules that
+mention internal tidy-calculus predicates, filtering `fun_prop` tables and Aesop rule sets so plain
+search never starts raw tidy search, memoizing local-call applicability checks, and collecting
+backend failure hints. (`polytime` itself uses the syntax-directed engine in
+`CslibFrontier.Tactic.PolyTime` and shares the canonical boundary predicates via
+`CslibFrontier.Tactic.Realize.PPTCommon`.)
 
 ## Main definitions
 
@@ -32,8 +33,6 @@ collecting backend failure hints.
   rules with raw tidy premises.
 * `Cslib.Tactic.PolyTime.Internal.withPlainRuleMemo` / `withPlainRuleCache`: cache global
   raw-premise classifications and apply the plain boundary to certificate and builtin tables.
-* `Cslib.Tactic.PolyTime.Internal.certifiedProgramConstants`: collect certified non-upstream
-  program constants to keep folded during search.
 * `Cslib.Tactic.PolyTime.Internal.funPropWithPlainBoundaryCore` / `funPropWithPlainBoundary`:
   bounded `fun_prop` backend under the plain raw-premise boundary with optional cache reuse.
 * `Cslib.Tactic.PolyTime.Internal.isUncertifiedProjOfCondOrCtor`: detect unreduced projections of
@@ -56,7 +55,7 @@ def Internal.parsePolyTimeStatement? (target : Expr) :
   return stmt
 
 /-- Composition metadata for applying supplied local `ComputableInPolyTime` certificates. -/
-def Internal.polytimeCallSpec : Cslib.Tactic.KnownCallSpec := {
+private def Internal.polytimeCallSpec : Cslib.Tactic.KnownCallSpec := {
   predicate := ``ComputableInPolyTime
   compositionRule := `Turing.MultiTapeTM.ComputableInPolyTime.comp
   argumentBinder := `g
@@ -149,12 +148,6 @@ structure PlainRuleCache where
   /-- Per-invocation memo of `hasKnownCall` answers for mvar-free `(goal, target, candidateTypes)`
   so complementary safe and unsafe decomposition rules do not repeat the same local-call probe. -/
   localCalls : Option (IO.Ref (Std.HashMap (MVarId × Expr × Array Expr) Bool)) := none
-  /-- Whether `certifiedProgramConstants` should fold certified non-upstream program definitions
-  during this attempt; enabled only by callers that pair folding with a completeness retry. -/
-  guardCertifiedPrograms : Bool := false
-  /-- Set to `true` whenever `certifiedProgramConstants` folds at least one program definition,
-  so `evalPolytime` retries without program folding only when the guard actually took effect. -/
-  blockedAnyProgram : Option (IO.Ref Bool) := none
 
 /-- Empty per-invocation classification state. -/
 instance : Inhabited PlainRuleCache := ⟨{}⟩
@@ -521,62 +514,16 @@ def Internal.withFailureHint (tacticName : String) (action : TacticM Unit) :
         one attempted route:\n{message}")
     | .internal .. => throw ex
 
-/-- Whether `type`, under universal binders and metadata, returns `Prop` or an encoding
-`α ↪ List Bool`. -/
-private partial def isEncodingOrPropType (type : Expr) : Bool :=
-  match type.consumeMData with
-  | .forallE _ _ b _ => isEncodingOrPropType b
-  | e => e.isProp || Cslib.Tactic.returnsEncoding e
-
-open Mathlib.Meta.FunProp in
-/-- Collect non-upstream semireducible program definitions referenced in `target` that already
-have a `ComputableInPolyTime` certificate (either registered with `fun_prop` or supplied as a local
-hypothesis head), excluding encoding aliases (`_ ↪ List Bool`) and `Prop`-valued definitions.
-Keeping these folded via `withEncodingGuard` prevents failed `fun_prop` candidate unifications
-from unfolding large certified program bodies while keeping `Function.comp`, `Nat.succ`,
-`Decidable.decide`, and encoding aliases unfoldable. Checking `getReducibilityStatus ==
-.semireducible` also skips constants already folded by an outer guard so nested calls preserve
-`Environment.synthCache`. -/
-def Internal.certifiedProgramConstants (target : Expr) : MetaM (Array Name) := do
-  let env ← getEnv
-  unless (rawPremiseCache.getState env).any (·.guardCertifiedPrograms) do return #[]
-  let fnThms := (functionTheoremsExt.getState env).theorems
-  let mut localHeads : Std.HashSet Name := {}
-  for decl in ← getLCtx do
-    if decl.isImplementationDetail then continue
-    if let some stmt := Internal.parsePolyTimeStatement? (← instantiateMVars decl.type) then
-      if let some h ← Internal.withProgramBody stmt.program fun body =>
-          pure body.getAppFn.constName? then
-        localHeads := localHeads.insert h
-  let candidates := target.foldConsts ({} : Std.HashSet Name) fun n acc =>
-    if isUpstreamConst env n then acc else acc.insert n
-  let mut blocked : Array Name := #[]
-  for n in candidates do
-    if n == ``ComputableInPolyTime then continue
-    let hasCert := localHeads.contains n ||
-      !((fnThms.getD n {}).getD ``ComputableInPolyTime #[]).isEmpty
-    if !hasCert then continue
-    let some (.defnInfo info) := env.find? n | continue
-    if isEncodingOrPropType info.type then continue
-    if (← getReducibilityStatus n) != .semireducible then continue
-    blocked := blocked.push n
-  if !blocked.isEmpty then
-    if let some flag := (rawPremiseCache.getState env).bind (·.blockedAnyProgram) then
-      flag.set true
-  return blocked
-
 open Mathlib.Meta.FunProp in
 /-- Core compositional backend with optional `fun_prop` cache reuse across sibling goals sharing
-the same local context. Keeps certified non-upstream program definitions folded via
-`withEncodingGuard` so failed theorem unifications do not unfold large program bodies, and
-discharges local assumptions and `optParam` directly in `MetaM`. -/
+the same local context. Keeps primitive encodings folded via `withEncodingGuard` and discharges
+local assumptions and `optParam` directly in `MetaM`. -/
 def Internal.funPropWithPlainBoundaryCore (maxSteps : Nat)
     (cache : Simp.Cache := {}) : TacticM Simp.Cache := do
   withMainContext do
     let goal ← getMainGoal
     let target ← instantiateMVars (← goal.getType)
-    let blocked ← Internal.certifiedProgramConstants target
-    Cslib.Tactic.withEncodingGuard (extraBlocked := blocked) do
+    Cslib.Tactic.withEncodingGuard do
       let disch : Expr → MetaM (Option Expr) := fun e => do
         if let some fvarId ← withReducible <| findLocalDeclWithType? e then
           return some (mkFVar fvarId)

@@ -177,7 +177,8 @@ digits is left in the rest, where no suffix accepts it. -/
   | cs => ([], cs)
 
 /-- **A value**: `[sign] digits [. digits] [e [sign] digits] [suffix]`, exactly, with at least
-one digit before and (if there is a `.`) after the dot. -/
+one digit before and (if there is a `.`) after the dot. Short-circuits zero mantissas to `some 0`
+after validating `ip` and the suffix. -/
 @[expose] def value? (w : List Char) : Option ℚ :=
   let (neg, w) := sign w
   let (ip, w) := digits w
@@ -187,8 +188,10 @@ one digit before and (if there is a `.`) after the dot. -/
     match suffixExp (lower w) with
     | none => none
     | some s =>
-      some ((if neg then -1 else 1) *
-        (((digitsVal ip : ℚ) + (digitsVal fp : ℚ) / 10 ^ fp.length) * (10 : ℚ) ^ (e + s)))
+      if digitsVal ip == 0 && digitsVal fp == 0 then some 0
+      else
+        some ((if neg then -1 else 1) *
+          (((digitsVal ip : ℚ) + (digitsVal fp : ℚ) / 10 ^ fp.length) * (10 : ℚ) ^ (e + s)))
 
 /-- Whether `c` may occur in a number: a digit, a sign, `.` or an exponent letter. The readers
 of Touchstone and IBIS values take the longest prefix of such characters as the number. -/

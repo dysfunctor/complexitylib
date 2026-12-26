@@ -40,7 +40,7 @@ permutation during rehashing:
    `TreeLayout` via `BuildSlotDecodeInput.ofLayout`, omitting unused fields such as `univ` and
    `valBound`), the read-only `48`-cost builder `buildSlotDecodeCfgGenProg` (reusing
    `DfsLevelDesc.readLevelDescGenProg` and `RootStorage.mkRootPoolEnvGenProg`), its
-   `Realizes .exact` and `Memory.FramedTriple` specs, and `canonical_slotDecodeLayout`.
+   `RealizesBounded .exact` and `Memory.FramedTriple` specs, and `canonical_slotDecodeLayout`.
 4. **Active slot-code validity and disjointness**: derives `PoolSlotValid` from `RootPoolRep`
    (paired with `RootPool.poolSlotOf_spec`), proves the `P.idBits ℓ₀ / 4`-bit component bounds
    (`SlotCodePartsLt`), defines `ExtTabValid` and `CanonicalActiveCode`, and proves that every
@@ -70,10 +70,11 @@ permutation during rehashing:
 * `canonical_idBits_one_le_ptrBits`, `canonical_two_mul_workMax_le_numNodes_one`,
   `canonical_two_delta_mul_depth_le_nFloor`, `canonical_levels_mul_nFloor_le_two_sum`: canonical
   schedule, workspace, and subtree-capacity bounds across `ValidRegime`.
-* `realizes_buildSlotDecodeCfgGen`, `buildSlotDecodeCfg_canonical_spec`,
-  `canonical_extTab_end_le_forest`, `canonical_slotDecodeLayout`: `Realizes .exact` (`work = 0`),
-  canonical `Memory.FramedTriple` (`cost ≤ 48`, read-only `∅`), external-table pre-forest
-  containment, and `SlotDecodeLayout` certificate.
+* `realizesBounded_buildSlotDecodeCfgGen`, `buildSlotDecodeCfg_canonical_spec`,
+  `canonical_extTab_end_le_workRKeys`, `canonical_extTab_end_le_forest`,
+  `canonical_slotDecodeLayout`: `RealizesBounded .exact` (`work = 0`), canonical
+  `Memory.FramedTriple` (`cost ≤ 48`, read-only `∅`), external-table containment before
+  `workRKeysOffOf` and `forestBitOffOf`, and `SlotDecodeLayout` certificate.
 * `poolSlotValid_of_rep`, `decodePoolSlotOff_lowBits_of_rep`,
   `canonical_slotCode_parts_lt_shiftBits`, `canonical_extBound_le_workMax`,
   `ExtTabValid.len_le_cap`, `innerSlot_valLow_bounds`, `leafSlot_bounds`,
@@ -486,14 +487,14 @@ private structure BuildSlotDecodeCfgPreBody (w : ℕ) (inp : BuildSlotDecodeInpu
 def BuildSlotDecodeCfgPre (w : ℕ) (inp : BuildSlotDecodeInput) (s : Memory.State) : Prop :=
   BuildSlotDecodeCfgPreBody w inp s
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate (`work = 0`) for
 `buildSlotDecodeCfgGenProg`. -/
-theorem realizes_buildSlotDecodeCfgGen :
-    Realizes .exact buildSlotDecodeCfgGenProg
+theorem realizesBounded_buildSlotDecodeCfgGen :
+    RealizesBounded .exact buildSlotDecodeCfgGenProg
       (WordEncoding.encode (α := BuildSlotDecodeInput))
       (WordEncoding.encode (α := SlotDecodeCfg))
       BuildSlotDecodeCfgPre (fun _ _ => 0) := by
-  realize [realizes_readLevelDescGen, realizes_mkRootPoolEnvGen]
+  realize [realizesBounded_readLevelDescGen, realizesBounded_mkRootPoolEnvGen]
   all_goals
     obtain ⟨hdesc_p, hpool_p, hcbb⟩ := h
     have ⟨_, _, hv⟩ := hpool_p
@@ -569,23 +570,45 @@ theorem buildSlotDecodeCfg_canonical_spec
 
 /-- The canonical external strict-ancestor slot table (`workMaxSubtreeItems P` records of
 `4 * descFieldBits P` bits starting at `workRootOverflowSlotsOffOf P`) ends at or before
+`workRKeysOffOf P`. -/
+theorem canonical_extTab_end_le_workRKeys {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    let P := canonicalSchedule h
+    workRootOverflowSlotsOffOf P + workMaxSubtreeItems P * (4 * descFieldBits P) ≤
+      workRKeysOffOf P := by
+  intro P
+  set s₁ := Nat.log 2 U
+  have hs₁ : 4 ≤ s₁ := h.four_le_log.trans h.log_univ_bounds.1
+  have hfb : descFieldBits P ≤ 2 * s₁ := by
+    have hcl := Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self Nat.one_lt_two U).le
+    change Nat.clog 2 P.univ ≤ 2 * s₁
+    rw [canonicalSchedule_univ h]
+    omega
+  have hdel : 2 * s₁ ≤ P.delta 1 := calc
+    2 * s₁ ≤ s₁ * s₁ := Nat.mul_le_mul_right s₁ (by omega)
+    _ = s₁ ^ 2 := (sq s₁).symm
+    _ ≤ s₁ ^ 6 := Nat.pow_le_pow_right (by omega) (by decide)
+    _ ≤ P.delta 1 := canonical_log_univ_pow_six_le_delta_one h
+  have hid1 : 1 ≤ P.idBits 1 := by
+    rw [show P.idBits 1 = _ from canonicalSchedule_idBits_eq h 1, idBits]
+    exact Nat.mul_pos (by decide) (Nat.clog_pos Nat.one_lt_two (by omega))
+  refine Nat.add_le_add_left ?_ _
+  calc workMaxSubtreeItems P * (4 * descFieldBits P)
+      = 2 * workMaxSubtreeItems P * (2 * descFieldBits P) := by ring
+    _ ≤ P.numNodes 1 * (2 * P.delta 1) :=
+        Nat.mul_le_mul (canonical_two_mul_workMax_le_numNodes_one h) (by omega)
+    _ ≤ P.numNodes 1 * (2 * P.delta 1) * (P.idBits 1 + Nat.clog 2 (P.quotUniv 1)) :=
+        Nat.le_mul_of_pos_right _ (by omega)
+
+/-- The canonical external strict-ancestor slot table (`workMaxSubtreeItems P` records of
+`4 * descFieldBits P` bits starting at `workRootOverflowSlotsOffOf P`) ends at or before
 `forestBitOffOf P`. -/
 theorem canonical_extTab_end_le_forest {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     let P := canonicalSchedule h
     workRootOverflowSlotsOffOf P + workMaxSubtreeItems P * (4 * descFieldBits P) ≤
-      forestBitOffOf P := by
-  intro P
-  have hext_mul : workMaxSubtreeItems P * (4 * descFieldBits P) ≤
-      P.numNodes 1 * (2 * descFieldBits P + 1) := calc
-    workMaxSubtreeItems P * (4 * descFieldBits P)
-        = 2 * workMaxSubtreeItems P * (2 * descFieldBits P) := by ring
-    _ ≤ P.numNodes 1 * (2 * descFieldBits P) :=
-          Nat.mul_le_mul_right _ (canonical_two_mul_workMax_le_numNodes_one h)
-    _ ≤ P.numNodes 1 * (2 * descFieldBits P + 1) := Nat.mul_le_mul_left _ (Nat.le_succ _)
-  have hext_fbo : workRootOverflowSlotsOffOf P + P.numNodes 1 * (2 * descFieldBits P + 1) ≤
-      forestBitOffOf P := Nat.add_le_add_right (Nat.le_add_right _ _) _
-  exact (Nat.add_le_add_left hext_mul _).trans hext_fbo
+      forestBitOffOf P :=
+  (canonical_extTab_end_le_workRKeys h).trans (Nat.le_add_right _ _)
 
 /-- Canonical `SlotDecodeLayout` certificate for `mkCanonicalSlotDecodeCfg`. -/
 theorem canonical_slotDecodeLayout

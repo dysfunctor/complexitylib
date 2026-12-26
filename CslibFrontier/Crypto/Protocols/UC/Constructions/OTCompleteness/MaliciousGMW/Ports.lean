@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
@@ -34,6 +35,9 @@ machine UC ([Canetti2020]) is claimed.
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.sfeInputEquiv`, `Cslib.Crypto.Protocols.UC.sfeOutputEquiv`,
+  `Cslib.Crypto.Protocols.UC.sfeBackdoorEquiv`: payload equivalences presenting SFE requests,
+  replies, and backdoor queries as nested `Option`s.
 * `Cslib.Crypto.Protocols.UC.sfeInputPort`, `Cslib.Crypto.Protocols.UC.sfePartyPort`,
   `Cslib.Crypto.Protocols.UC.sfeBackPort`, `Cslib.Crypto.Protocols.UC.gmwAuthIdealNetPort`:
   binary word ports for `fsfe (MPC.circuitFunctionality n wIn wOut C)`.
@@ -53,6 +57,11 @@ machine UC ([Canetti2020]) is claimed.
 * `Cslib.Crypto.Protocols.UC.length_sfePartyPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_sfeBackPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_gmwAuthRealNetPort_reply_le`: constant reply-length bounds.
+* `Cslib.Crypto.Protocols.UC.computable_sfeInputPort_query`,
+  `Cslib.Crypto.Protocols.UC.computable_sfeInputPort_reply`,
+  `Cslib.Crypto.Protocols.UC.computable_sfeBackPort_query`,
+  `Cslib.Crypto.Protocols.UC.computable_sfeBackPort_reply`: polynomial-time query/reply adapters
+  for `sfeInputPort` and `sfeBackPort`.
 
 ## References
 
@@ -60,7 +69,10 @@ machine UC ([Canetti2020]) is claimed.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], v0.6, §23.5.3
   (printed pp. 1043–1044): ideal SFE specification adapted by `fsfe`.
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
-  Section 7.5.2.3 (pp. 705–707): multi-party Boolean circuit evaluation.
+  Section 7.5.2.3 (pp. 705-706, Construction 7.5.10): semi-honest multi-party Boolean-circuit
+  evaluation background; Sections 7.5.3-7.5.4 treat malicious security via the GMW zero-knowledge
+  compiler (this construction instead evaluates Boolean circuits via committed authenticated
+  shares).
 -/
 
 public section
@@ -71,17 +83,23 @@ open Turing.MultiTapeTM
 
 /-! ### Decoders and payload equivalences for `fsfe` -/
 
-private def sfeInputEquiv (In : Type) : SFEInput In ≃ Option In :=
+/-- Equivalence identifying `SFEInput In` with `Option In` (`.query ↦ none`,
+`.input v ↦ some v`). -/
+@[expose] def sfeInputEquiv (In : Type) : SFEInput In ≃ Option In :=
   port_equiv% (SFEInput In ≃ Option In)
     | .input v <=> some v
     | .query <=> none
 
-private def sfeOutputEquiv (Out : Type) : SFEOutput Out ≃ Option Out :=
+/-- Equivalence identifying `SFEOutput Out` with `Option Out` (`.aborted ↦ none`,
+`.output v ↦ some v`). -/
+@[expose] def sfeOutputEquiv (Out : Type) : SFEOutput Out ≃ Option Out :=
   port_equiv% (SFEOutput Out ≃ Option Out)
     | .output v <=> some v
     | .aborted <=> none
 
-private def sfeBackdoorEquiv (n : ℕ) : SFEBackdoor n ≃ Option (Option (Fin n)) :=
+/-- Equivalence identifying `SFEBackdoor n` with `Option (Option (Fin n))` (`.query ↦ none`,
+`.abort ↦ some none`, `.deliver i ↦ some (some i)`). -/
+@[expose] def sfeBackdoorEquiv (n : ℕ) : SFEBackdoor n ≃ Option (Option (Fin n)) :=
   port_equiv% (SFEBackdoor n ≃ Option (Option (Fin n)))
     | .query <=> none
     | .abort <=> some none
@@ -125,6 +143,21 @@ encode as `Option (SFEStatus n)` (`none` for `.ack`, `some st` for `.status st` 
 def sfeBackPort (n : ℕ) [NeZero n] : WordPort (SFEBackdoor n) (SFEBackdoorReply n) :=
   WordPort.ofEquiv (sfeBackdoorEquiv n) (Decoder.option (Decoder.option (WordPort.finDecoder n)))
     (sfeBackdoorReplyEquiv n) (Decoder.option (sfeStatusDecoder n))
+
+/-- `sfeBackPort n` encodes backdoor queries via `sfeBackdoorEquiv n` as nested silent options over
+unary `Fin n`. -/
+theorem sfeBackPort_query_apply (n : ℕ) [NeZero n] (q : SFEBackdoor n) :
+    (sfeBackPort n).query q =
+      encSilentOption (encSilentOption (encFinEnum (Fin n))) (sfeBackdoorEquiv n q) := by
+  rfl
+
+/-- `sfeBackPort n` encodes `SFEBackdoorReply.status st` as `some (st.submitted, st.delivered,
+st.aborted)` with both flag vectors under `encBitString n` and `aborted` under `encBool`. -/
+theorem sfeBackPort_reply_status (n : ℕ) [NeZero n] (st : SFEStatus n) :
+    (sfeBackPort n).reply (.status st) =
+      encSilentOption (encProd (encBitString n) (encProd (encBitString n) encBool))
+        (some (st.submitted, st.delivered, st.aborted)) := by
+  rfl
 
 /-- Total binary ideal-network word port for `fsfe (MPC.circuitFunctionality n wIn wOut C)`. -/
 abbrev gmwAuthIdealNetPort (n wIn wOut : ℕ) [NeZero n] :
@@ -195,8 +228,8 @@ theorem finite_boundedAuthState (n M : ℕ) : Finite (BoundedAuthState n M) := b
   exact Finite.of_equiv _ (port_equiv% (BoundedAuthState n M ≃
       (Fin M → Option Bool) × (Fin M → Fin n → Option Bool) ×
       (Fin M → Fin n → Option (FinWireOp n M)) × (Fin M → Fin n → Fin n → Bool) ×
-      (Fin M → Fin n → Bool) × Bool)
-    | ⟨w, iv, wc, ov, op, ab⟩ <=> (w, iv, wc, ov, op, ab)).symm
+      (Fin M → Fin n → Bool) × Bool × Bool)
+    | ⟨w, iv, wc, ov, op, ab, ca⟩ <=> (w, iv, wc, ov, op, ab, ca)).symm
 
 /-- `BoundedAuthState n M` is nonempty for every `n` and `M`. -/
 theorem nonempty_boundedAuthState (n M : ℕ) : Nonempty (BoundedAuthState n M) := ⟨{}⟩
@@ -231,5 +264,37 @@ theorem length_gmwAuthRealNetPort_reply_le (n wIn wOut : ℕ) [NeZero n]
   · have h := length_authGMWIdealNetPort_reply_le n rSub
     dsimp only [authGMWDummyReplyBound, authGMWBackReplyBound] at h
     enc_len [gmwAuthRealNetPort, WordPort.sum] at h ⊢
+
+/-- Polynomial-time query adapter for `sfeInputPort wIn wOut`. -/
+theorem computable_sfeInputPort_query (wIn wOut : ℕ) :
+    ComputableInPolyTime
+      (fun x : SFEInput (BitString wIn) => match x with | .input v => some v | .query => none)
+      (sfeInputPort wIn wOut).query (encSilentOption (encBitString wIn)) :=
+  ComputableInPolyTime.of_eq fun x => by cases x <;> rfl
+
+/-- Polynomial-time reply adapter for `sfeInputPort wIn wOut`. -/
+theorem computable_sfeInputPort_reply (wIn wOut : ℕ) :
+    ComputableInPolyTime
+      (fun o : Option (BitString wOut) =>
+        match o with | some v => SFEOutput.output v | none => .aborted)
+      (encSilentOption (encBitString wOut)) (sfeInputPort wIn wOut).reply :=
+  ComputableInPolyTime.of_eq fun o => by cases o <;> rfl
+
+/-- Polynomial-time query adapter for `sfeBackPort n`. -/
+theorem computable_sfeBackPort_query (n : ℕ) [NeZero n] :
+    ComputableInPolyTime
+      (fun q : SFEBackdoor n =>
+        match q with | .query => none | .abort => some none | .deliver i => some (some i))
+      (sfeBackPort n).query (encSilentOption (encSilentOption (encFinEnum (Fin n)))) :=
+  ComputableInPolyTime.of_eq fun q => by cases q <;> rfl
+
+/-- Polynomial-time reply adapter for `sfeBackPort n`. -/
+theorem computable_sfeBackPort_reply (n : ℕ) [NeZero n] :
+    ComputableInPolyTime
+      (fun o : Option (BitString n × BitString n × Bool) =>
+        match o with | none => SFEBackdoorReply.ack | some (sub, del, ab) => .status ⟨sub, del, ab⟩)
+      (encSilentOption (encProd (encBitString n) (encProd (encBitString n) encBool)))
+      (sfeBackPort n).reply :=
+  ComputableInPolyTime.of_eq fun o => by rcases o with _ | ⟨_, _, _⟩ <;> rfl
 
 end Cslib.Crypto.Protocols.UC

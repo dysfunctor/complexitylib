@@ -23,6 +23,9 @@ distribution `μ.filter s hs` whenever the complement `sᶜ` has probability at 
 * `Cslib.Probability.closeTo_self_filter_of_le`: closeness of `μ` to `μ.filter s hs`.
 * `Cslib.Probability.PMF.closeTo_uniformOfFintype_zmod_map_val_le`: viewing a uniform residue in
   `ZMod m` in `ℕ` is within `(M - m) / M` of doing so on `ZMod M` whenever `0 < m ≤ M`.
+* `Cslib.Probability.PMF.closeTo_uniformOfFintype_map_of_injective`: pushing
+  `PMF.uniformOfFintype α` through an injective map `f : α → β` is within
+  `(|β| - |α|) / |β|` of `PMF.uniformOfFintype β`.
 -/
 
 public section
@@ -70,5 +73,30 @@ theorem PMF.closeTo_uniformOfFintype_zmod_map_val_le {m M : ℕ} [NeZero m] [NeZ
     rw [div_eq_mul_inv, mul_right_comm, ENNReal.mul_inv_cancel hm0 (ENNReal.natCast_ne_top _),
       one_mul]
   · simp only [ha, ↓reduceIte, mul_zero, zero_le]
+
+/-- Pushing `PMF.uniformOfFintype α` through an injective map `f : α → β` between finite nonempty
+types is within `(Fintype.card β - Fintype.card α) / Fintype.card β` of `PMF.uniformOfFintype β`.
+-/
+theorem PMF.closeTo_uniformOfFintype_map_of_injective {α β : Type*} [Fintype α] [Nonempty α]
+    [Fintype β] [Nonempty β] {f : α → β} (hf : Function.Injective f) :
+    CloseTo (PMF.uniformOfFintype β) ((PMF.uniformOfFintype α).map f)
+      (((Fintype.card β - Fintype.card α : ℕ) : ℝ≥0∞) / Fintype.card β) := by
+  have hle : Fintype.card α ≤ Fintype.card β := Fintype.card_le_of_injective f hf
+  have hα0 : (Fintype.card α : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hβ0 : (Fintype.card β : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have h1 : (1 : ℝ≥0∞) - ((Fintype.card β - Fintype.card α : ℕ) : ℝ≥0∞) / Fintype.card β =
+      (Fintype.card α : ℝ≥0∞) / Fintype.card β :=
+    ENNReal.sub_eq_of_eq_add (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) hβ0) <| by
+      rw [← ENNReal.add_div, ← Nat.cast_add, Nat.add_sub_of_le hle,
+        ENNReal.div_self hβ0 (ENNReal.natCast_ne_top _)]
+  refine CloseTo.of_one_sub_mul_le fun b => ?_
+  rw [h1, PMF.uniformOfFintype_apply]
+  by_cases hb : ∃ a, f a = b
+  · rcases hb with ⟨a, rfl⟩
+    rw [PMF.map_apply_of_injective _ hf, PMF.uniformOfFintype_apply, div_eq_mul_inv,
+      mul_right_comm, ENNReal.mul_inv_cancel hα0 (ENNReal.natCast_ne_top _), one_mul]
+  · rw [(PMF.apply_eq_zero_iff _ _).2 fun h =>
+      let ⟨a, _, ha⟩ := (PMF.mem_support_map_iff _ _ _).1 h; hb ⟨a, ha⟩, mul_zero]
+    exact zero_le
 
 end Cslib.Probability

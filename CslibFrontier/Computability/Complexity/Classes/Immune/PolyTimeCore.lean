@@ -15,10 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Machine
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Splice
 
 /-!
 # Polynomial complexity cores of machines
@@ -159,24 +156,12 @@ private theorem IsPolyTimeCore.finite_inter_of_indicator_eq {B : Set β}
     (hBA : ∀ x ∈ B, indicator A x = b) : (B ∩ X).Finite := by
   obtain ⟨c, hc, hcB⟩ := mem_P.mp hB
   obtain ⟨Tc, Sc, hTc, -, hcO⟩ := hc.exists_computableInO
-  obtain ⟨tA, sA, hAc⟩ := hA
-  have hAO : ComputableInOWithOutput (indicator A) enc encBool tA (fun a => tA a + sA a) :=
-    .of_bounds hAc 1 (fun _ => by omega) (fun _ => by omega) fun a =>
-      le_trans (hAc.length_le a) (by omega)
-  -- decide `B`, answer `b` on `B`, and run the decider of `A` elsewhere
-  have hite := hcO.ite (ComputableInOWithOutput.const (encMid := encBool) b) hAO
-  have heq : (fun x => if c x then b else indicator A x) = indicator A := funext fun x => by
-    split_ifs with hx
-    · exact (hBA x ((hcB x).mpr hx)).symm
-    · rfl
-  rw [heq] at hite
-  obtain ⟨k, ⟨k', State, _, tm, htm⟩, -⟩ := hite
+  obtain ⟨k, k', State, _, tm, htm, hBts⟩ := exists_decider_ite_of_indicator_eq hA hcO hcB hBA
   obtain ⟨c₁, d₁, hcd⟩ := hTc.exists_le
   -- on `B` the combined machine halts within `k (c₁ (n + 1) ^ d₁ + n + 1)` steps
   have hp : PolynomiallyBounded fun n => k * (c₁ * (n + 1) ^ d₁ + n + 1) := by fun_prop
-  refine (h k' State tm (fun a => (htm a).1) _ hp).subset fun x ⟨hxB, hxX⟩ =>
-    ⟨hxX, ((htm x).runFrom_of_le ?_).1⟩
-  simp only [(hcB x).mp hxB, ↓reduceIte]
+  refine (h k' State tm htm _ hp).subset fun x ⟨hxB, hxX⟩ =>
+    ⟨hxX, ((hBts x hxB).runFrom_of_le ?_).1⟩
   have := hcd x
   exact Nat.mul_le_mul_left k (by omega)
 

@@ -935,8 +935,8 @@ theorem stageLeaf_canonical_spec {U V n R p_min q_min p_max q_max w base padCard
       (fun _ _ hlo _ => hread_disj _ _ (Or.inr (hwth_fbo.le.trans hlo))),
     hleaf_mm,
     rootForestPot_eq_of_hdr_dir
-      (fun _ _ hlo _ => hread_disj _ _ (Or.inr (hwth_fbo.le.trans hlo)))
-      (fun _ _ hlo _ => hread_disj _ _ (Or.inr (hwth_fbo.le.trans
+      (fun _ hlo _ => hread_disj _ _ (Or.inr (hwth_fbo.le.trans hlo)))
+      (fun _ hlo _ => hread_disj _ _ (Or.inr (hwth_fbo.le.trans
         (hrf.1.trans (hrf.2.1.trans (hrf.2.2.1.trans (hrf.2.2.2.1.trans hlo))))))),
     fun a ha => hbelow a (ha.trans_le ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))⟩
 

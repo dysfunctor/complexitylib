@@ -235,19 +235,12 @@ theorem encWordLSAGPublicInput_real_length_le_of_ideal
     (hkp : kp ∈ (ProbComp.eval (F.lsagKeysGen ringLen n d)).support) :
     (encProd encUnary (encWordLSAGPublicInput F)
       (n, ⟨d, hWord, kp.map Prod.fst⟩)).length ≤ pubBound := by
-  rw [lsagTagBaseGen, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hh
-  obtain ⟨βRaw, _, hβeq⟩ := hh
-  rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hβeq
-  subst hβeq
-  rw [F.smul_encode]
-  have hmem := (ProbComp.mem_support_replicate_iff ringLen (F.schnorrSigKeyGen n d) kp).mp hkp
-  have hlen := hmem.1
+  obtain ⟨β, _, rfl⟩ := F.mem_support_lsagTagBaseGen hh
+  obtain ⟨hlen, hall⟩ := F.mem_support_lsagKeysGen hkp
   have hex : ∀ i : Fin ringLen, ∃ α : ZMod (F.order d),
       (kp[i.val]'(by omega)).1 = F.encode d (α • F.generator d) := fun i => by
-    have hi := hmem.2 (kp[i.val]'(by omega)) (List.getElem_mem (by omega))
-    rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hi
-    obtain ⟨α, _, hα⟩ := hi
-    exact ⟨α, congrArg Prod.fst hα.symm⟩
+    obtain ⟨α, _, hα⟩ := hall (kp[i.val]'(by omega)) (List.getElem_mem (by omega))
+    exact ⟨α, congrArg Prod.fst hα⟩
   choose sks hsks using hex
   have hpkList : kp.map Prod.fst =
       List.ofFn fun i : Fin ringLen => F.encode d (sks i • F.generator d) :=
@@ -255,7 +248,7 @@ theorem encWordLSAGPublicInput_real_length_le_of_ideal
       have hi' : i < ringLen := by simpa [hlen] using hi
       simpa [List.getElem_map, List.getElem_ofFn] using hsks ⟨i, hi'⟩
   rw [hpkList]
-  exact hlenIdeal (βRaw : ZMod (F.order d)) sks
+  exact hlenIdeal β sks
 
 end DecodablePrimeOrderGroupFamily
 end Cslib.Crypto

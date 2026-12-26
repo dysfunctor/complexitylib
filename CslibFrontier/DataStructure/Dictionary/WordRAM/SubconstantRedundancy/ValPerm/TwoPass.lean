@@ -33,11 +33,9 @@ procedure `twoPassValPermProg` (`cost ≤ 618 * len`):
    self-loops directly via `copySlotDoneProg`, and rotates multi-node cycles forward along `next`
    using `readOldSlotProg` and `writeNewAndDoneProg` (`cost ≤ 366 * len`).
 
-Note on parallel implementation: `Cslib.DataStructure.Dictionary.WordRAM.ValPerm.Cycle` proves
-Pass 2 and top-level composition over separate word-aligned `BitPackedArray`s. This module shares
-the storage-independent `CycleState` loop record (via `WordRAM.ValPerm.Common`) and
-`Cslib.ForMathlib.Finset.card_filter_insert_of_off`, while operating on arbitrary sub-word bit
-slices packed inside a single shared bitstream `e.streamBase`.
+This module reuses the storage-independent `CycleState` loop record (via `WordRAM.ValPerm.Common`)
+and `Cslib.ForMathlib.Finset.card_filter_insert_of_off`, operating on arbitrary sub-word bit slices
+packed inside a single shared bitstream `e.streamBase`.
 
 ## Main definitions
 
@@ -52,8 +50,8 @@ slices packed inside a single shared bitstream `e.streamBase`.
 
 ## Main results
 
-* `realizes_twoPassValPerm`: uniform parameter-free `Realizes .exact` (`work = 0`) certificate
-  for `twoPassValPermProg`.
+* `realizesBounded_twoPassValPerm`: uniform parameter-free frontier-bounded
+  `RealizesBounded .exact` (`work = 0`) certificate for `twoPassValPermProg`.
 * `twoPassValPerm_spec`: end-to-end `Memory.FramedTriple` (`cost ≤ 618 * e.len`) correctness and
   framing specification for `twoPassValPermProg`.
 
@@ -155,11 +153,11 @@ private theorem cycle_nextRead_pre {w tb idx : ℕ} {e : ValPermEnv} {s s' : Mem
     hl.decLayout.streamEnd_le_frontier.trans hfr⟩,
     by stride_omega [hl.next_le]⟩
 
-private theorem realizes_cycleStep : Realizes .exact cycleStepProg
+private theorem realizesBounded_cycleStep : RealizesBounded .exact cycleStepProg
     (WordEncoding.encode (α := ValPermEnv × CycleState))
     (WordEncoding.encode (α := CycleState)) CycleStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_readOldSlot, realizes_writeNewAndDone,
-    realizes_copySlotDone]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_readOldSlot,
+    realizesBounded_writeNewAndDone, realizesBounded_copySlotDone]
   all_goals
     rcases d with ⟨e, st⟩
     dsimp only at *
@@ -220,13 +218,13 @@ private theorem realizes_cycleStep : Realizes .exact cycleStepProg
 private def cycleLoopProg : (ValPermEnv × CycleState) × ℕ → Memory.Prog CycleState :=
   fun ((e, st), fuel) => iterate cycleStepProg e fuel st
 
-private theorem realizes_cycleLoop : Realizes .exact cycleLoopProg
+private theorem realizesBounded_cycleLoop : RealizesBounded .exact cycleLoopProg
     (WordEncoding.encode (α := (ValPermEnv × CycleState) × ℕ))
     (WordEncoding.encode (α := CycleState))
     (fun w ((e, st), fuel) s => iterationSafe cycleStepProg CycleStepPre w e fuel st s)
     (fun _ _ => 0) :=
-  Realizes.iterate₀ (WordEncoding.encode (α := ValPermEnv))
-    (WordEncoding.encode (α := CycleState)) realizes_cycleStep fun ⟨e, st⟩ s => by
+  RealizesBounded.iterate₀ (WordEncoding.encode (α := ValPermEnv))
+    (WordEncoding.encode (α := CycleState)) realizesBounded_cycleStep fun ⟨e, st⟩ s => by
       have hwp := memoryCost_writeNewSlotProg_pos e st.pending st.saved s
       have hrp := memoryCost_readOldSlotProg_pos e st.cur s
       dsimp only [cycleStepProg]
@@ -614,12 +612,13 @@ def TwoPassValPermPre (w : ℕ) (e : ValPermEnv) (s : Memory.State) : Prop :=
    iterationSafe openPathStepProg OpenPathStepPre w e (2 * e.len) ⟨0, 0, 0⟩ s₁ ∧
    iterationSafe cycleStepProg CycleStepPre w e (3 * e.len) ⟨0, 0, 0, 0, 0, 0⟩ s₂)
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `twoPassValPermProg`. -/
-theorem realizes_twoPassValPerm : Realizes .exact twoPassValPermProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`twoPassValPermProg`. -/
+theorem realizesBounded_twoPassValPerm : RealizesBounded .exact twoPassValPermProg
     (WordEncoding.encode (α := ValPermEnv)) (WordEncoding.encode (α := Unit))
     TwoPassValPermPre (fun _ _ => 0) := by
   unfold twoPassValPermProg
-  realize [realizes_zeroBucketLoop, realizes_openPathLoop, realizes_cycleLoop]
+  realize [realizesBounded_zeroBucketLoop, realizesBounded_openPathLoop, realizesBounded_cycleLoop]
   all_goals
     dsimp only [TwoPassValPermPre, Fits] at h ⊢
     obtain ⟨hw2, hfit3, hz_pre, ho_safe, hc_safe⟩ := h

@@ -93,20 +93,13 @@ theorem streamWeight_lt_top_iff (u : ℕ → Fin k → F) :
     exact Polynomial.coeff_eq_zero_of_natDegree_lt
       (lt_of_le_of_lt (Finset.le_sup (f := fun j => (p j).natDegree) (Finset.mem_univ j)) ht)
 
-private theorem state_add (G : LinearStateMachine F k n m) (s : Fin m → F)
-    (u : ℕ → Fin k → F) (t i : ℕ) :
-    G.state (G.state s u t) (fun j => u (t + j)) i = G.state s u (t + i) := by
-  induction i with
-  | zero => rfl
-  | succ i ih => rw [state, Nat.add_succ, state, ih]
-
 private theorem NoCatastrophicCycle.zero_of_repeat (h : G.NoCatastrophicCycle)
     {u : ℕ → Fin k → F} {a b : ℕ} (hab : a < b) (hs : G.state 0 u a = G.state 0 u b)
     (hz : ∀ t, a ≤ t → t < b → G.output 0 u t = 0) : u a = 0 := by
   apply h (G.state 0 u a) (fun j => u (a + j)) (b - a) _ _ 0 (by omega)
-  · rw [state_add, Nat.add_sub_of_le hab.le, hs]
+  · rw [state_shift, Nat.add_sub_of_le hab.le, hs]
   · intro i hi
-    rw [output, state_add]
+    rw [output, state_shift]
     exact hz (a + i) (by omega) (by omega)
 
 /-- No two nonzero input positions can have the same coordinate, state and output
@@ -222,22 +215,16 @@ theorem noCatastrophicCycle_iff [Finite F] (hreach : ∀ s, ∃ v a, G.state 0 v
 
 end
 
-open Matrix in
 /-- Subtracting two paths with the same endpoints and labels gives a zero-labelled
 cycle. The cycle condition therefore implies losslessness. -/
 theorem NoCatastrophicCycle.lossless [Ring F] (h : G.NoCatastrophicCycle) :
     G.encoder.Lossless := by
   apply G.encoder_lossless_iff.mpr
   intro s u v l hs hy t ht
-  have hd (i : ℕ) : G.state 0 (u - v) i = G.state s u i - G.state s v i := by
-    induction i with
-    | zero => simp [state]
-    | succ i ih =>
-      rw [state, state, state, ih, Pi.sub_apply, sub_vecMul, sub_vecMul, sub_add_sub_comm]
   apply sub_eq_zero.mp
-  refine h 0 (u - v) l (by rw [hd, hs, sub_self]) ?_ t ht
+  refine h 0 (u - v) l (by rw [← sub_self s, state_sub, hs, sub_self, sub_self]) ?_ t ht
   intro i hi
-  rw [output, hd, Pi.sub_apply, sub_vecMul, sub_vecMul, sub_add_sub_comm]
+  rw [← sub_self s, output_sub]
   exact sub_eq_zero.mpr (hy i hi)
 
 variable [Field F]
@@ -260,15 +247,15 @@ theorem lossless_and_noCatastrophicCycle_iff [Finite F]
 -- When each label equals its tag, the zero-labelled loop at zero has only zero tags.
 private example : (⟨0, 1, 0, 1⟩ : LinearStateMachine F 1 1 1).NoCatastrophicCycle := by
   intro s u l _ h t ht
-  simpa [output] using h t ht
+  simpa [output, label] using h t ht
 
 -- With label equal to tag minus state, the loop at state one carries a nonzero tag.
 private example : ¬ (⟨0, 1, -1, 1⟩ : LinearStateMachine F 1 1 1).NoCatastrophicCycle := by
   intro h
-  have he := h 1 (fun _ => 1) 1 (by simp [state]) (by
+  have he := h 1 (fun _ => 1) 1 (by simp [state, nextState]) (by
     intro i hi
     rw [Nat.lt_one_iff.mp hi]
-    simp [output, state, Matrix.vecMul_neg]) 0 (by decide)
+    simp [output, label, state, Matrix.vecMul_neg]) 0 (by decide)
   exact one_ne_zero (congrFun he 0)
 
 end Cslib.Code.LinearStateMachine

@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.P.FirstOrder
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
@@ -194,74 +193,18 @@ section PolySpaceCert
 
 open ComputableInPolySpace
 
-private theorem of_isEmpty {γ β : Type} [IsEmpty γ] [Inhabited β]
-    {enc : γ ↪ List Bool} {encB : β ↪ List Bool} (f : γ → β) :
-    ComputableInPolySpace f enc encB :=
-  (of_polyTime (ComputableInPolyTime.const (default : β))).congr fun x => isEmptyElim x
-
-private theorem fold_min_eq {β : Type} (comb : β → Bool → β) (init : β) {n : ℕ} (f : ℕ → Bool) :
-    ∀ m ≤ n, m.fold (fun i _ acc => comb acc (f (min n i))) init =
-      m.fold (fun i _ acc => comb acc (f i)) init
-  | 0, _ => by simp
-  | m + 1, hm => by
-      rw [Nat.fold_succ, Nat.fold_succ, fold_min_eq comb init f m (by omega),
-        Nat.min_eq_right (by omega)]
-
-private theorem rangeFold_polySpace {γ β : Type} [Inhabited β]
-    {enc : γ ↪ List Bool} {encB : β ↪ List Bool}
-    {n bound : γ → ℕ} {f : γ → ℕ → Bool} (comb : β → Bool → β) (init : β)
-    (hn : ComputableInPolyTime n enc encUnary)
-    (hf : ComputableInPolySpace (fun p : γ × ℕ => f p.1 p.2) (encProd enc encUnary) encBool)
-    (hcomb : ComputableInPolyTime (fun p : β × Bool => comb p.1 p.2) (encProd encB encBool) encB)
-    (hbound : PolyBounded (fun y => (enc y).length) bound)
-    (hstates : ∀ y m, m ≤ n y →
-      (encB (m.fold (fun i _ acc => comb acc (f y i)) init)).length ≤ bound y) :
-    ComputableInPolySpace
-      (fun y => (n y).fold (fun i _ acc => comb acc (f y i)) init) enc encB := by
-  rcases isEmpty_or_nonempty γ with hγ | ⟨⟨y₀⟩⟩
-  · exact of_isEmpty _
-  let _ : Inhabited γ := ⟨y₀⟩
-  have hstep : ComputableInPolySpace
-      (fun p : γ × ℕ × β => comb p.2.2 (f p.1 (min (n p.1) p.2.1)))
-      (encProd enc (encProd encNat encB)) encB :=
-    (of_polyTime hcomb).comp
-      ((of_polyTime (f := fun p : γ × ℕ × β => p.2.2) (by polytime)).prod
-        (hf.comp (of_polyTime (f := fun p : γ × ℕ × β => (p.1, min (n p.1) p.2.1)) (by polytime))))
-  exact (natFold (step := fun y i acc => comb acc (f y (min (n y) i)))
-    (init := fun _ => init) (count := n) (bound := bound)
-    (by polytime) (of_polyTime (by polytime)) hstep hbound
-    (fun y m hm => by
-      rw [fold_min_eq comb init (f y) m hm]
-      exact hstates y m hm)).congr fun y => fold_min_eq comb init (f y) (n y) le_rfl
-
-private theorem fold_or_eq_any (f : ℕ → Bool) :
-    ∀ m, m.fold (fun i _ acc => acc || f i) false = (List.range m).any f
-  | 0 => by simp
-  | m + 1 => by
-      rw [Nat.fold_succ, fold_or_eq_any f m, List.range_succ, List.any_append, List.any_cons,
-        List.any_nil, Bool.or_false]
-
 private theorem fold_snoc_eq_map (f : ℕ → Bool) :
     ∀ m, m.fold (fun i _ acc => acc ++ [f i]) [] = (List.range m).map f
   | 0 => by simp
   | m + 1 => by
       rw [Nat.fold_succ, fold_snoc_eq_map f m, List.range_succ, List.map_append, List.map_singleton]
 
-private theorem anyRange_polySpace {γ : Type} {enc : γ ↪ List Bool}
-    {n : γ → ℕ} {f : γ → ℕ → Bool}
-    (hn : ComputableInPolyTime n enc encUnary)
-    (hf : ComputableInPolySpace (fun p : γ × ℕ => f p.1 p.2) (encProd enc encUnary) encBool) :
-    ComputableInPolySpace (fun y => (List.range (n y)).any (f y)) enc encBool :=
-  (rangeFold_polySpace (· || ·) false (bound := fun _ => 1) hn hf
-    ComputableInPolyTime.bool_or (.const 1) fun _ _ _ => by simp).congr
-    fun y => fold_or_eq_any (f y) (n y)
-
 private theorem mapRangeToBits_polySpace {γ : Type} {enc : γ ↪ List Bool}
     {n : γ → ℕ} {f : γ → ℕ → Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hf : ComputableInPolySpace (fun p : γ × ℕ => f p.1 p.2) (encProd enc encUnary) encBool) :
     ComputableInPolySpace (fun y => (List.range (n y)).map (f y)) enc encBits :=
-  (rangeFold_polySpace (fun acc b => acc ++ [b]) [] (bound := n) hn hf (by polytime)
+  (rangeFold (fun acc b => acc ++ [b]) [] (bound := n) hn hf (of_polyTime (by polytime))
     (by growth_poly) fun y m hm => by
       rw [fold_snoc_eq_map (f y) m]
       simpa only [encBits_apply, List.length_map, List.length_range] using hm).congr
@@ -290,7 +233,7 @@ private theorem computableInPolySpace_pfp_op {γ : Type} {α : Type w} {enc : γ
         else false)
       enc encBool := by
   rcases isEmpty_or_nonempty γ with hγ | ⟨⟨y₀⟩⟩
-  · exact of_isEmpty _
+  · exact of_polyTime (ComputableInPolyTime.of_finite _)
   let _ : Inhabited γ := ⟨y₀⟩
   have hiterPair : ComputableInPolySpace
       (fun y => (fun p : γ × List Bool => (p.1, stepFn p.1 p.2))^[2 ^ ((a y).card ^ k)] (y, []))
@@ -353,7 +296,7 @@ theorem computableInPolySpace_eval (v : Vocabulary L) {Γ : List ℕ} {α : Type
     exact (of_polyTime ComputableInPolyTime.bool_and).comp ((ih₁ ha ht hσ).prod (ih₂ ha ht hσ))
   | ex ψ ih =>
     intro γ enc a tables σ ha ht hσ
-    refine anyRange_polySpace (by polytime) ?_
+    refine anyRange (by polytime) ?_
     refine ih (by polytime) (by polytime) fun z => ?_
     cases z with
     | none => polytime

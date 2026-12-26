@@ -32,11 +32,12 @@ inner products for BGV and approximate slot total sums and packed inner products
    `Cslib.Crypto.RLWE.mulRelin` and `BGV.mul_phase_and_noise_le` with `SlotBatching.totalSum` and
    `SlotBatching.bgv_batchEquiv_decrypt_totalSum` without re-deriving row/total sums or assuming
    `[NeZero q]`.
-2. **Approximate CKKS slot sums and packed inner product (`canonicalEmbed_totalSumsPoly`,
-   `ckksTotalSums_phase_and_error_le`, `decrypt_ckksTotalSums_error_le`, `ckksInnerProduct`,
-   `decrypt_ckksInnerProduct_error_le`)**: lifts `RLWE.totalSumsPoly` and `RLWE.totalSumsCt` to
-   `CKKS.canonicalEmbed` and composes `CKKS.mulRescale_phase_and_error_le` with
-   `decrypt_ckksTotalSums_error_le` (deriving `0 < q'` and `0 < Δ'` internally from `hnowrap`).
+2. **Approximate CKKS slot sums and packed inner product (`ckksTotalSumsErr`,
+   `canonicalEmbed_totalSumsPoly`, `ckksTotalSums_phase_and_error_le`,
+   `decrypt_ckksTotalSums_error_le`, `ckksInnerProduct`, `decrypt_ckksInnerProduct_error_le`)**:
+   lifts `RLWE.totalSumsPoly` and `RLWE.totalSumsCt` to `CKKS.canonicalEmbed` and composes
+   `CKKS.mulRescale_phase_and_error_le` with `decrypt_ckksTotalSums_error_le` (deriving `0 < q'`
+   and `0 < Δ'` internally from `hnowrap`).
 
 ## Scope
 
@@ -66,6 +67,8 @@ No `CslibFrontierResults/` entry is claimed.
 
 * `Cslib.Crypto.RLWE.bgvInnerProduct`: packed BGV homomorphic inner product across all `2 ^ m`
   CRT slots.
+* `Cslib.Crypto.RLWE.ckksTotalSumsErr`: `@[expose]` canonical-embedding `ℓ_∞` error bound for
+  `totalSumsCt`.
 * `Cslib.Crypto.RLWE.ckksInnerProduct`: packed CKKS homomorphic inner product across all
   `2 ^ m / 2` complex slots.
 
@@ -77,7 +80,7 @@ No `CslibFrontierResults/` entry is claimed.
   `Cslib.Crypto.RLWE.ckksTotalSums_phase_and_error_le`,
   `Cslib.Crypto.RLWE.decrypt_ckksTotalSums_error_le`,
   `Cslib.Crypto.RLWE.decrypt_ckksInnerProduct_error_le`: approximate CKKS slot-sum and
-  inner-product error bounds.
+  inner-product error bounds (reusing `Cslib.Crypto.RLWE.sum_rot_eq_sum` from `Automorphism`).
 
 ## References
 
@@ -165,19 +168,6 @@ theorem batchEquiv_decrypt_bgvInnerProduct {m t q : ℕ} [Fact t.Prime]
 
 /-! ### 2. Approximate CKKS Slot Sums and Packed Inner Product -/
 
-private theorem sum_rot_eq_sum {α : Type*} [AddCommMonoid α] {m : ℕ} (hm : 1 ≤ m)
-    (z : Fin (2 ^ m / 2) → α) (j : Fin (2 ^ m / 2)) :
-    (∑ r : Fin (2 ^ (m - 1)),
-      z ⟨(j.val + r.val) % (2 ^ m / 2), Nat.mod_lt _ (halfDim_pos hm)⟩) =
-      ∑ r : Fin (2 ^ m / 2), z r := by
-  have : NeZero (2 ^ m / 2) := ⟨(halfDim_pos hm).ne'⟩
-  have heq_half : 2 ^ (m - 1) = 2 ^ m / 2 := by
-    conv_rhs => rw [show m = (m - 1) + 1 by omega, pow_succ, Nat.mul_div_cancel _ two_pos]
-  calc _ = ∑ r : Fin (2 ^ m / 2), z (j + r) :=
-      Finset.sum_equiv (finCongr heq_half) (fun _ => by simp) fun r _ => by
-        congr 1
-    _ = ∑ r : Fin (2 ^ m / 2), z r := Equiv.sum_comp (Equiv.addLeft j) z
-
 /-- Under `CKKS.canonicalEmbed`, `totalSumsPoly m (m - 1) p` places the full complex slot sum
 `∑ r : Fin (2 ^ m / 2), canonicalEmbed _ p r` in every slot `j`. -/
 theorem canonicalEmbed_totalSumsPoly {m : ℕ} (p : Negacyclic ℂ (2 ^ m))
@@ -204,10 +194,17 @@ private theorem embedInt_totalSumsPoly {m : ℕ} (hm : 1 ≤ m) (k : ℕ)
   rw [mapPoly_galoisAutomorph, mapPoly_galoisAutomorph]
   exact CKKS.canonicalEmbed_automorph_five_pow hm r.val _ j
 
+/-- Canonical-embedding `ℓ_∞` error bound for `totalSumsCt` after `k` doubling steps from input
+slot error `E_in`. -/
+@[expose] noncomputable def ckksTotalSumsErr (m k b ℓ B_ksk : ℕ) (E_in : ℝ) : ℝ :=
+  (2 : ℝ) ^ k * E_in +
+    ((2 ^ k - 1 : ℕ) : ℝ) *
+      (((2 ^ m : ℕ) : ℝ) * ((ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk : ℕ) : ℝ))
+
 /-- Approximate CKKS phase and canonical-embedding error bound for `totalSumsCt` at arbitrary
 step count `k`: proves `‖embedInt _ v_out j - Δ * ∑ r : Fin (2 ^ k), z (j + r)‖ ≤
-2 ^ k * E_in + (2 ^ k - 1) * (2 ^ m * (ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk))`. Modulus premises are
-guarded by `k ≠ 0 →` (key premises over `Fin k` are vacuous at `k = 0`). -/
+ckksTotalSumsErr m k b ℓ B_ksk E_in`. Modulus premises are guarded by `k ≠ 0 →` (key premises over
+`Fin k` are vacuous at `k = 0`). -/
 theorem ckksTotalSums_phase_and_error_le {m q k : ℕ} (hm : 1 ≤ m)
     (b ℓ B_ksk : ℕ) {Δ E_in : ℝ}
     (hq_pos : k ≠ 0 → 0 < q) (hq : k ≠ 0 → q ≤ 2 ^ (ℓ * b))
@@ -229,9 +226,7 @@ theorem ckksTotalSums_phase_and_error_le {m q k : ℕ} (hm : 1 ≤ m)
         ‖CKKS.embedInt (pow_ne_zero m two_ne_zero) v_out j -
             (Δ : ℂ) * ∑ r : Fin (2 ^ k),
               z ⟨(j.val + r.val) % (2 ^ m / 2), Nat.mod_lt _ (halfDim_pos hm)⟩‖ ≤
-          (2 : ℝ) ^ k * E_in +
-            ((2 ^ k - 1 : ℕ) : ℝ) *
-              (((2 ^ m : ℕ) : ℝ) * ((ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk : ℕ) : ℝ)) := by
+          ckksTotalSumsErr m k b ℓ B_ksk E_in := by
   have hd : 2 ^ m ≠ 0 := pow_ne_zero m two_ne_zero
   obtain ⟨e_ks, hph_out, hbd_ks⟩ := totalSumsCt_phase_eq b ℓ 1 B_ksk k hq_pos hq s rotKeys e_rot
     (by simpa only [Nat.cast_one, one_smul] using hrot) he_rot ct v_in hph
@@ -258,7 +253,8 @@ theorem ckksTotalSums_phase_and_error_le {m q k : ℕ} (hm : 1 ≤ m)
   have h2 := CKKS.norm_embedInt_le hd e_ks
     (B := (((2 ^ k - 1) * (ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk) : ℕ) : ℝ))
     (fun i => by exact_mod_cast hbd_ks i) j
-  refine (norm_sub_le _ _).trans (add_le_add h1 (h2.trans_eq ?_))
+  refine (norm_sub_le _ _).trans ((add_le_add h1 h2).trans_eq ?_)
+  dsimp only [ckksTotalSumsErr]
   push_cast
   ring
 
@@ -281,16 +277,11 @@ theorem decrypt_ckksTotalSums_error_le {m q : ℕ}
     (hph : ct.phase s = castPoly v_in)
     (hE : ∀ j, ‖CKKS.embedInt (pow_ne_zero m two_ne_zero) v_in j - (Δ : ℂ) * z j‖ ≤ E_in)
     (hnowrap : Δ * ‖∑ r : Fin (2 ^ m / 2), z r‖ +
-        ((2 : ℝ) ^ (m - 1) * E_in +
-          ((2 ^ (m - 1) - 1 : ℕ) : ℝ) *
-            (((2 ^ m : ℕ) : ℝ) * ((ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk : ℕ) : ℝ))) <
-        (q : ℝ) / 2)
+        ckksTotalSumsErr m (m - 1) b ℓ B_ksk E_in < (q : ℝ) / 2)
     (j : Fin (2 ^ m / 2)) :
     ‖CKKS.decrypt (pow_ne_zero m two_ne_zero) Δ s (totalSumsCt b ℓ rotKeys ct) j -
         ∑ r : Fin (2 ^ m / 2), z r‖ ≤
-      ((2 : ℝ) ^ (m - 1) * E_in +
-        ((2 ^ (m - 1) - 1 : ℕ) : ℝ) *
-          (((2 ^ m : ℕ) : ℝ) * ((ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk : ℕ) : ℝ))) / Δ := by
+      ckksTotalSumsErr m (m - 1) b ℓ B_ksk E_in / Δ := by
   have hm : 1 ≤ m := by
     by_contra h
     have : m = 0 := by omega
@@ -300,18 +291,16 @@ theorem decrypt_ckksTotalSums_error_le {m q : ℕ}
   have hq_pos : 0 < q := by
     have hE_in : 0 ≤ E_in := (norm_nonneg _).trans (hE ⟨0, halfDim_pos hm⟩)
     have hnn : 0 ≤ Δ * ‖∑ r : Fin (2 ^ m / 2), z r‖ +
-        ((2 : ℝ) ^ (m - 1) * E_in +
-          ((2 ^ (m - 1) - 1 : ℕ) : ℝ) *
-            (((2 ^ m : ℕ) : ℝ) * ((ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk : ℕ) : ℝ))) := by positivity
+        ckksTotalSumsErr m (m - 1) b ℓ B_ksk E_in := by
+      unfold ckksTotalSumsErr
+      positivity
     exact_mod_cast (by linarith : (0 : ℝ) < q)
   obtain ⟨v_out, hph_out, hE_out⟩ := ckksTotalSums_phase_and_error_le hm b ℓ B_ksk (fun _ => hq_pos)
     (fun h => hq (hk_iff.mp h)) s rotKeys e_rot hrot he_rot ct v_in z hph hE
   have hE_out' : ∀ j' : Fin (2 ^ m / 2),
       ‖CKKS.embedInt (pow_ne_zero m two_ne_zero) v_out j' -
           (Δ : ℂ) * ∑ r : Fin (2 ^ m / 2), z r‖ ≤
-        (2 : ℝ) ^ (m - 1) * E_in +
-          ((2 ^ (m - 1) - 1 : ℕ) : ℝ) *
-            (((2 ^ m : ℕ) : ℝ) * ((ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk : ℕ) : ℝ)) := fun j' => by
+        ckksTotalSumsErr m (m - 1) b ℓ B_ksk E_in := fun j' => by
     simpa only [sum_rot_eq_sum hm z j'] using hE_out j'
   exact CKKS.decrypt_approx_error_le (pow_ne_zero m two_ne_zero) hΔ s _ v_out _ hph_out
     (fun i => (CKKS.abs_coeffs_int_le_of_approx hm hΔ.le v_out
@@ -359,8 +348,7 @@ theorem decrypt_ckksInnerProduct_error_le {m q q' : ℕ} [NeZero q]
         ((q' : ℝ) / (q : ℝ)) * (Δ₁ * M₁ * E₂ + Δ₁ * M₂ * E₁ + E₁ * E₂ + dR * B_ksR) +
           (dR / 2) * (1 + dR * (B_s : ℝ))
       Δ' * ‖∑ r : Fin (2 ^ m / 2), z₁ r * z₂ r‖ +
-          ((2 : ℝ) ^ (m - 1) * E_mul + ((2 ^ (m - 1) - 1 : ℕ) : ℝ) * (dR * B_ksR)) <
-        (q' : ℝ) / 2)
+          ckksTotalSumsErr m (m - 1) b ℓ B_ksk E_mul < (q' : ℝ) / 2)
     (j : Fin (2 ^ m / 2)) :
     let dR : ℝ := ((2 ^ m : ℕ) : ℝ)
     let B_ksR : ℝ := ((ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk : ℕ) : ℝ)
@@ -370,7 +358,7 @@ theorem decrypt_ckksInnerProduct_error_le {m q q' : ℕ} [NeZero q]
     ‖CKKS.decrypt (pow_ne_zero m two_ne_zero) Δ' (castPoly (q := q') s)
         (ckksInnerProduct b ℓ rlk rotKeys ct₁ ct₂) j -
         ∑ r : Fin (2 ^ m / 2), z₁ r * z₂ r‖ ≤
-      ((2 : ℝ) ^ (m - 1) * E_mul + ((2 ^ (m - 1) - 1 : ℕ) : ℝ) * (dR * B_ksR)) / Δ' := by
+      ckksTotalSumsErr m (m - 1) b ℓ B_ksk E_mul / Δ' := by
   have hm : 1 ≤ m := by
     by_contra h
     have : m = 0 := by omega
@@ -386,7 +374,7 @@ theorem decrypt_ckksInnerProduct_error_le {m q q' : ℕ} [NeZero q]
       exact one_le_mul_of_one_le_of_one_le (by linarith) (by linarith)
     have hnn1 : 0 ≤ ((2 ^ (m - 1) - 1 : ℕ) : ℝ) *
         (((2 ^ m : ℕ) : ℝ) * ((ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk : ℕ) : ℝ)) := by positivity
-    simp only [hq0, Nat.cast_zero, zero_div, zero_mul, zero_add, hstep] at hnowrap
+    simp only [ckksTotalSumsErr, hq0, Nat.cast_zero, zero_div, zero_mul, zero_add, hstep] at hnowrap
     nlinarith
   have hΔ' : 0 < Δ' := by
     rw [hstep]
@@ -475,9 +463,9 @@ private example :
       simpa only [Negacyclic.coeffs_neg, Pi.neg_apply, abs_neg] using h1_bd i))
     (by
       rw [hsum]
-      norm_num) j
+      norm_num [ckksTotalSumsErr]) j
   rw [hsum] at hle
-  exact hle.trans_lt (by norm_num)
+  exact hle.trans_lt (by norm_num [ckksTotalSumsErr])
 
 -- W2: Closed exact BGV `2 × 2` CRT grand inner product at `m = 2, d = 4, t = 17, ζ = 2` on
 -- non-constant matrices `A = ![![1, 2], ![3, 0]]`, `B = ![![2, 1], ![1, 4]]` (distinct nonzero row

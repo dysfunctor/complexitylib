@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile
 public import CslibFrontier.Computability.PolyTime.ParityFactorEval
 public import Mathlib.Algebra.Polynomial.Taylor
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Length
 import CslibFrontier.Foundations.BooleanAnalysis.SparseClearedSpecialization
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.NatLog

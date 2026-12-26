@@ -208,24 +208,150 @@ example : twoQueries.eval (oracleInterpretation headTrue) ![true, false] = false
   have := h _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))
   simp [OracleFormula.eval_query_eq_true_iff, mem_headTrue] at this
 
-/-- Non-vacuity at `n = s = 20`, `k = 2`: the fan-in bound is below `2 ^ 20`. -/
-example : approxMCSPQueryEncLength 20 20 2 < 2 ^ 20 := by
+/-- Non-vacuity at `n = s = 20`, `k = 3`: the fan-in bound `161773` is below `2 ^ 20`. -/
+example : approxMCSPQueryEncLength 20 20 3 < 2 ^ 20 := by
   have h : Nat.clog 2 (20 + 20 + 1) ≤ 6 := (Nat.clog_le_iff_le_pow (by decide)).mpr (by decide)
   simp only [approxMCSPQueryEncLength, computableFunctionsLogBound,
     SuccinctMCSP.ofFunctionEncLength] at h ⊢
   norm_num at h ⊢
   omega
 
-/-- The explicit polynomial bound applies at those parameters. -/
-example : approxMCSPQueryEncLength 20 20 2 ≤ 98 * (2 * (20 + 1)) ^ 3 :=
+/-- The explicit polynomial bound applies at `n = s = 20`, `k = 3`. -/
+example : approxMCSPQueryEncLength 20 20 3 ≤ 98 * (3 * (20 + 1)) ^ 3 :=
   approxMCSPQueryEncLength_le_poly le_rfl (by decide)
 
-/-- The class form is inhabited at concrete parameters. -/
+/-- The class form is inhabited at non-vacuous parameters `s₁ = s₂ = id`, `k = 3`. -/
 example : LocalFormulaClass (fun m => m)
-    (fun m => approxMCSPQueryEncLength (Nat.log 2 m) (Nat.log 2 m) 2) (fun _ => 1)
-    (fun m => m * approxMCSPQueryEncLength (Nat.log 2 m) (Nat.log 2 m) 2)
-    (GapMCSP.yesSet id) (ApproxMCSP.noSet id fun _ => 2) :=
-  localFormulaClass_approxMCSP (s₁ := id) (s₂ := id) (k := fun _ => 2) fun _ => le_rfl
+    (fun m => approxMCSPQueryEncLength (Nat.log 2 m) (Nat.log 2 m) 3) (fun _ => 1)
+    (fun m => m * approxMCSPQueryEncLength (Nat.log 2 m) (Nat.log 2 m) 3)
+    (GapMCSP.yesSet id) (ApproxMCSP.noSet id fun _ => 3) :=
+  localFormulaClass_approxMCSP (s₁ := id) (s₂ := id) (k := fun _ => 3) fun _ => le_rfl
+
+/-- Boundary check: at `k = 2` and `s = id`, `ApproxMCSP.noSet id (fun _ => 2)` contains no
+`2 ^ n`-bit truth table for any `n ≥ 1`. Constant functions (1 gate) force balance, after which
+the all-ones conjunction (at most `n - 1` gates) or its negation (at most `n` gates) agrees on
+`2 ^ (n - 1) + 1` inputs. -/
+theorem not_mem_approxMCSP_noSet_two {n : ℕ} (hn : 1 ≤ n) (T : BitString (2 ^ n)) :
+    List.ofFn T ∉ ApproxMCSP.noSet id (fun _ => 2) := by
+  rw [ApproxMCSP.ofFn_mem_noSet_iff]
+  rintro ⟨_, hno⟩
+  set f : BooleanFunction n := (MCSP.truthTable n).symm T
+  have hconst (b : Bool) : (fun _ : BitString n => b) ∈ computableFunctions n n :=
+    mem_computableFunctions_iff_complexity_le.mpr ((complexity_const b).le.trans hn)
+  have ht := hno (fun _ => true) (hconst true)
+  have hf := hno (fun _ => false) (hconst false)
+  have hpart : (Finset.univ.filter fun x : BitString n => true = f x).card +
+      (Finset.univ.filter fun x : BitString n => false = f x).card = 2 ^ n := by
+    rw [Finset.filter_congr (p := fun x => false = f x) (q := fun x => ¬ (true = f x))
+        fun x _ => by cases f x <;> simp, Finset.card_filter_add_card_filter_not,
+      Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
+  have hall : ∀ m (hm : m < n), ∃ p : BooleanFunction n,
+      complexity interpretation (single p) ≤ m ∧
+      ∀ x, p x = true ↔ ∀ i : Fin n, i.val ≤ m → x i = true := by
+    intro m
+    induction m with
+    | zero => exact fun h0 =>
+        ⟨fun x => x ⟨0, h0⟩, (Synthesis.of_mem (s := inputs n) ⟨⟨0, h0⟩, rfl⟩).complexity_le,
+          fun x => ⟨fun hx i hi => (Fin.ext (Nat.eq_zero_of_le_zero hi) : i = ⟨0, h0⟩) ▸ hx,
+            fun h => h ⟨0, h0⟩ le_rfl⟩⟩
+    | succ m ih =>
+      intro hm
+      obtain ⟨p, hp, hiff⟩ := ih (by omega)
+      have h0 : complexity interpretation (single fun x : BitString n => x ⟨m + 1, hm⟩) ≤ 0 :=
+        (Synthesis.of_mem (s := inputs n) ⟨⟨m + 1, hm⟩, rfl⟩).complexity_le
+      refine ⟨fun x => p x && x ⟨m + 1, hm⟩, (complexity_and_le p _).trans (by omega), fun x => ?_⟩
+      simp only [Bool.and_eq_true, hiff]
+      exact ⟨fun ⟨h1, h2⟩ i hi => if hle : i.val ≤ m then h1 i hle else
+          (Fin.ext (show i.val = m + 1 by omega) : i = ⟨m + 1, hm⟩) ▸ h2,
+        fun h => ⟨fun i hi => h i (by omega), h ⟨m + 1, hm⟩ le_rfl⟩⟩
+  obtain ⟨allOnes, hall_le, hall_iff⟩ := hall (n - 1) (by omega)
+  let ones : BitString n := fun _ => true
+  let b := f ones
+  let g : BooleanFunction n := fun x => if b then allOnes x else !allOnes x
+  have hg_mem : g ∈ computableFunctions n n := mem_computableFunctions_iff_complexity_le.mpr <| by
+    cases hb : b
+    · simpa [g, hb] using (complexity_not_le allOnes).trans (by omega)
+    · simpa [g, hb] using hall_le.trans (by omega)
+  have hsub : insert ones (Finset.univ.filter fun x : BitString n => (!b) = f x) ⊆
+      Finset.univ.filter fun x : BitString n => g x = f x := fun x hx =>
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+      rcases Finset.mem_insert.mp hx with rfl | hx'
+      · have h1 : allOnes ones = true := (hall_iff ones).mpr fun _ _ => rfl
+        cases hb : b <;> simp [g, h1, b, hb]
+      · have hfx : (!b) = f x := (Finset.mem_filter.mp hx').2
+        have hfalse : allOnes x = false := Bool.eq_false_iff.mpr fun htrue =>
+          Bool.not_ne_self b
+            (hfx.trans (congrArg f (funext fun i => (hall_iff x).mp htrue i (by omega))))
+        cases hb : b <;> simp [g, hfalse, hb, ← hfx]⟩
+  have hle := Finset.card_insert_of_notMem
+    (show ones ∉ Finset.univ.filter fun x : BitString n => (!b) = f x by simp [b]) ▸
+    Finset.card_le_card hsub
+  have hgb := hno g hg_mem
+  cases hb : b <;> simp only [hb, Bool.not_false, Bool.not_true] at hle <;> omega
+
+open Classical in
+/-- Positive witness at `n = s = 20, k = 3`: `ApproxMCSP.noSet id (fun _ => 3)` contains a
+`2 ^ 20`-bit truth table, proved by a Hamming-ball union bound over `computableFunctions 20 20`
+using `2 * 27 ^ 5 < 32 ^ 5`. -/
+theorem exists_mem_approxMCSP_noSet_three :
+    ∃ T : BitString (2 ^ 20), List.ofFn T ∈ ApproxMCSP.noSet id (fun _ => 3) := by
+  suffices hstep : ∀ n M, 5 * (3 * M) ≤ 2 ^ n → 0 < M → computableFunctionsLogBound n n ≤ M →
+      ∃ f : BooleanFunction n, ∀ g ∈ computableFunctions n n,
+        3 * (Finset.univ.filter fun x => g x = f x).card ≤ 2 * 2 ^ n by
+    have h6 := (Nat.clog_le_iff_le_pow (by decide)).mpr (by decide : 20 + 20 + 1 ≤ 2 ^ 6)
+    obtain ⟨f, hf⟩ := hstep 20 315 (by decide) (by decide) (by
+      simp only [computableFunctionsLogBound]
+      omega)
+    exact ⟨MCSP.truthTable 20 f, (ApproxMCSP.ofFn_mem_noSet_iff (n := 20)).mpr
+      ⟨by decide, by simpa using hf⟩⟩
+  intro n M hNM hM hlog
+  by_contra! hnone
+  set N := 2 ^ n
+  let S : Finset (BooleanFunction n) := (computableFunctions n n).toFinset
+  let Bad (g : BooleanFunction n) : Finset (BooleanFunction n) :=
+    Finset.univ.filter fun f => 2 * N < 3 * (Finset.univ.filter fun x => g x = f x).card
+  let m := (2 * N + 2) / 3
+  have hbad (g : BooleanFunction n) : (Bad g).card * 2 ^ m ≤ 3 ^ N :=
+    calc (Bad g).card * 2 ^ m ≤ ∑ f ∈ Bad g, 2 ^ (Finset.univ.filter fun x => g x = f x).card := by
+          simpa using Finset.card_nsmul_le_sum (Bad g) _ (2 ^ m) fun f hf =>
+            Nat.pow_le_pow_right (by decide)
+              (Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul (by linarith [(Finset.mem_filter.mp hf).2])))
+      _ ≤ ∑ f : BooleanFunction n, 2 ^ (Finset.univ.filter fun x => g x = f x).card :=
+          Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
+      _ = ∑ f : BooleanFunction n, ∏ x : BitString n, if g x = f x then 2 else 1 := by
+          simp [Finset.prod_ite]
+      _ = ∏ x : BitString n, ∑ b : Bool, if g x = b then 2 else 1 :=
+          (Fintype.prod_sum fun (x : BitString n) (b : Bool) => if g x = b then 2 else 1).symm
+      _ = 3 ^ N := by
+          simp [show ∀ b : Bool, (if b = true then 2 else 1) + (if b = false then 2 else 1) = 3
+            by decide, BitString, N]
+  have huniv : 2 ^ N * 2 ^ m ≤ 2 ^ M * 3 ^ N :=
+    calc 2 ^ N * 2 ^ m ≤ (∑ g ∈ S, (Bad g).card) * 2 ^ m := Nat.mul_le_mul_right _ <| by
+          simpa [BitString, N] using
+            (Finset.card_le_card (s := (Finset.univ : Finset (BitString n → Bool)))
+              (t := S.biUnion Bad) fun f _ =>
+              let ⟨g, hg, hlt⟩ := hnone f
+              Finset.mem_biUnion.mpr ⟨g, Set.mem_toFinset.mpr hg, by simpa [Bad] using hlt⟩).trans
+              Finset.card_biUnion_le
+      _ = ∑ g ∈ S, (Bad g).card * 2 ^ m := Finset.sum_mul S _ _
+      _ ≤ S.card * 3 ^ N := by simpa using Finset.sum_le_card_nsmul S _ (3 ^ N) fun g _ => hbad g
+      _ ≤ 2 ^ M * 3 ^ N := Nat.mul_le_mul_right _ <| by
+          rw [← Set.ncard_coe_finset S, Set.coe_toFinset]
+          exact (card_computableFunctions_le_two_pow n n).trans
+            (Nat.pow_le_pow_right (by decide) hlog)
+  exact lt_irrefl (32 ^ N) <|
+    calc 32 ^ N ≤ (2 ^ N * 2 ^ m) ^ 3 := by
+          rw [mul_pow, ← pow_mul, ← pow_mul, ← pow_add, show (32 : ℕ) = 2 ^ 5 by decide, ← pow_mul]
+          exact Nat.pow_le_pow_right (by decide) (by omega)
+      _ ≤ (2 ^ M * 3 ^ N) ^ 3 := Nat.pow_le_pow_left huniv 3
+      _ = (2 * 27 ^ 5) ^ (3 * M) * 27 ^ (N - 5 * (3 * M)) := by
+          rw [mul_pow, mul_pow, ← pow_mul, ← pow_mul, ← pow_mul, mul_assoc, ← pow_add,
+            Nat.add_sub_of_le hNM, show (27 : ℕ) = 3 ^ 3 by decide, ← pow_mul, mul_comm M,
+            mul_comm N]
+      _ < (32 ^ 5) ^ (3 * M) * 32 ^ (N - 5 * (3 * M)) :=
+          (Nat.mul_lt_mul_of_pos_right (Nat.pow_lt_pow_left (by decide) (by omega))
+            (by positivity)).trans_le (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by decide) _))
+      _ = 32 ^ N := by rw [← pow_mul, ← pow_add, Nat.add_sub_of_le hNM]
 
 /-- The real-error form at `δ = 1 / 4` and `s = id`: fan-in `98 * (4 * (n + 1)) ^ 3`, where
 `n = log₂ m`. -/

@@ -23,7 +23,7 @@ Type III self-dual codes without importing `Real`.
 
 ## Main definitions
 
-* `Cslib.Code.MacWilliamsGleason.IsSelfDualCode`: self-dual linear code (`orthoDualCode C = C`).
+* `Cslib.Code.MacWilliamsGleason.IsSelfDualCode`: self-dual linear code (`orthogonal C = C`).
 * `Cslib.Code.MacWilliamsGleason.IsTypeIICode`: binary doubly-even self-dual code (`4 ∣ wt(c)`).
 * `Cslib.Code.MacWilliamsGleason.homog`, `Cslib.Code.MacWilliamsGleason.macwSubst`,
   `Cslib.Code.MacWilliamsGleason.macwPoly`, `Cslib.Code.MacWilliamsGleason.weightPoly`:
@@ -68,13 +68,14 @@ public section
 namespace Cslib.Code.MacWilliamsGleason
 
 open Finset
+open Cslib.BitString (orthogonal mem_orthogonal finrank_orthogonal_add_finrank)
 
 universe u
 
-/-- A linear code `C` is self-dual if `orthoDualCode C = C`. -/
+/-- A linear code `C` is self-dual if `orthogonal C = C`. -/
 @[expose] def IsSelfDualCode {F : Type u} [CommRing F] {n : ℕ}
     (C : Submodule F (Fin n → F)) : Prop :=
-  orthoDualCode C = C
+  orthogonal C = C
 
 /-- A binary linear code `C` is Type II (doubly-even self-dual) if `IsSelfDualCode C` and every
 codeword weight is divisible by `4`. -/
@@ -286,7 +287,8 @@ theorem selfDual_macwPoly {F : Type*} [Field F] [Fintype F] [DecidableEq F] {n :
 theorem finrank_selfDual_two_mul {F : Type*} [Field F] {n : ℕ}
     (C : Submodule F (Fin n → F)) (hC : IsSelfDualCode C) :
     2 * Module.finrank F C = n := by
-  have h := (finrank_add_finrank_orthoDualCode_and_bidual C).1
+  have h := finrank_orthogonal_add_finrank C
+  rw [Fintype.card_fin] at h
   rw [hC] at h
   omega
 
@@ -297,7 +299,7 @@ private theorem dvd_weight_of_selfDual_zmod {m n : ℕ}
     m ∣ vecHammingWeight c := by
   rw [← ZMod.natCast_eq_zero_iff, vecHammingWeight, card_filter, Nat.cast_sum,
     sum_congr rfl fun i _ => hbit (c i)]
-  exact (hC.symm ▸ hc) c hc
+  exact mem_orthogonal.mp (hC.symm ▸ hc) c hc
 
 /-- Every codeword of a binary self-dual linear code has even Hamming weight. -/
 theorem even_weight_of_selfDual_zmod2 {n : ℕ} (C : Submodule (ZMod 2) (Fin n → ZMod 2))

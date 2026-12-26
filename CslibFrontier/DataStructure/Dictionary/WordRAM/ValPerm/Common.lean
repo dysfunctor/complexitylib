@@ -13,10 +13,8 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 /-!
 # Storage-Independent Types and Lemmas for Two-Pass Value Permutation
 
-Defines the storage-independent building blocks shared with the word-aligned value-permutation
-layer (`Cslib.DataStructure.Dictionary.WordRAM.ValPerm`) and extracted for upcoming sub-word
-bitstream value-routing modules under
-`Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm` (`#5349`):
+Defines the storage-independent building blocks used by the sub-word bitstream value-routing
+modules under `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm` (`#5349`):
 
 * Partial-bijection conflict graph predicate `ValPermGraph` and forward-edge injectivity
   `ValPermGraph.next_inj`.

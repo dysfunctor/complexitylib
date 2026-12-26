@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Data.Nat.Choose.Basic
+public import Mathlib.RingTheory.Binomial
 public import Mathlib.RingTheory.Polynomial.Pochhammer
-import Mathlib.Tactic.Ring
 
 /-!
 # Falling-factorial binomial polynomial basis `C(X, t)`
@@ -31,8 +31,10 @@ shift recurrences, and basis expansion theorem (`Polynomial.exists_coeffs_eq_sum
 * `Polynomial.natDegree_binomPoly_le`, `Polynomial.natDegree_binomPoly`: degree bounds and exact
   degree in characteristic zero.
 * `Polynomial.coeff_binomPoly_self`, `Polynomial.leadingCoeff_binomPoly`: top coefficient `(t!)⁻¹`.
-* `Polynomial.eval_binomPoly_natCast`, `Polynomial.eval_binomPoly_natCast_of_charZero`:
-  evaluation at `m : ℕ` gives `m.choose t`.
+* `Polynomial.eval_binomPoly_natCast`, `Polynomial.eval_binomPoly_natCast_of_charZero`,
+  `Cslib.ForMathlib.Polynomial.eval_binomPoly_eq_ringChoose`: evaluation at `m : ℕ` gives
+  `m.choose t`, and over a characteristic-zero field evaluation at any `x : K` equals
+  `Ring.choose x t`.
 * `Polynomial.X_mul_binomPoly`, `Polynomial.X_mul_binomPoly_comp_sub_one`,
   `Polynomial.binomPoly_comp_add_one`: shift and Pascal recurrences in characteristic zero.
 * `Polynomial.exists_coeffs_eq_sum_binomPoly`: every polynomial of degree at most `s` expands in
@@ -153,3 +155,19 @@ theorem exists_coeffs_eq_sum_binomPoly {K : Type*} [Field K] :
         Finset.sum_congr rfl fun t ht => by rw [Function.update_of_ne (Finset.mem_range.mp ht).ne]]⟩
 
 end Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
+
+/-- Over a characteristic-zero field `K`, evaluating `Polynomial.binomPoly K t` at any `x : K`
+equals Mathlib's binomial-ring coefficient `Ring.choose x t`. -/
+theorem eval_binomPoly_eq_ringChoose {K : Type*} [Field K] [CharZero K] (t : ℕ) (x : K) :
+    (Polynomial.binomPoly K t).eval x = Ring.choose x t := by
+  rw [Ring.choose_eq_smul, smul_eq_mul, Polynomial.binomPoly, Polynomial.eval_mul,
+    Polynomial.eval_C]
+  congr 1
+  rw [← descPochhammer_map (algebraMap ℤ K), Polynomial.eval_map,
+    ← Polynomial.eval₂_smulOneHom_eq_smeval ℤ]
+  congr 1
+  exact Subsingleton.elim _ _
+
+end Cslib.ForMathlib.Polynomial

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 
 /-!
 # Single-Tape Block Copy, New-Epoch Metadata Initialization, and Streaming Rebuild (`Memory.Prog`)

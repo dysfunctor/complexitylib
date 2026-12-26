@@ -125,15 +125,25 @@ structure RealLocalState : Type where
   if i ∈ C then PMF.pure (none, st)
   else match x with
     | .storePwdFile uid pw =>
-      match st.proto.getFile uid with
-      | some _ => PMF.pure (none, st)
-      | none =>
-        (BitString.uniformList (saltLen κ)).bind fun salt =>
-          (memoize (fun _ => BitString.uniformList (outLen κ))
-            { uid := uid, salt := salt, pw := pw } st.ro).map fun (rw, ro') =>
-            let entry : PwdFileEntry :=
-              { salt := salt, rw := rw, compromised := st.proto.serverCorrupt }
-            (none, { st with proto := st.proto.setFile uid entry, ro := ro' })
+      if i = 0 then
+        match st.proto.getFile uid with
+        | some _ => PMF.pure (none, st)
+        | none =>
+          (BitString.uniformList (saltLen κ)).bind fun salt =>
+            (memoize (fun _ => BitString.uniformList (outLen κ))
+              { uid := uid, salt := salt, pw := pw } st.ro).map fun (rw, ro') =>
+              let entry : PwdFileEntry :=
+                { salt := salt, rw := rw, compromised := st.proto.serverCorrupt }
+              (none, { st with proto := st.proto.setFile uid entry, ro := ro' })
+      else PMF.pure (none, st)
+    | .register uid pw =>
+      if i = 1 then
+        match st.proto.getPendingReg uid with
+        | none =>
+          PMF.pure (none,
+            { st with proto := st.proto.setPendingReg uid { password := pw, delivered := false } })
+        | some _ => PMF.pure (none, st)
+      else PMF.pure (none, st)
     | .compromiseFile uid =>
       if allowEnvCompromise && decide (i = 0) then
         match st.proto.getFile uid with
@@ -164,10 +174,28 @@ structure RealLocalState : Type where
       else PMF.pure ((st.proto.getClient sid).bind ClientSessionRec.outcome, st)
 
 /-- Outer-network transition of the flat real local-RO `PAKE-to-aPAKE` handler. -/
-@[expose] noncomputable def realLocalStepOuterNet (outLen keyLen : ℕ → ℕ) (κ : ℕ)
+@[expose] noncomputable def realLocalStepOuterNet (saltLen outLen keyLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ) (st : RealLocalState) :
     PMF (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR × RealLocalState) :=
   match nq with
+  | .deliverRegister uid =>
+    if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl (.ack false)), st)
+    else match st.proto.getPendingReg uid with
+      | some reg =>
+        if reg.delivered then PMF.pure (.inr (.inl (.ack false)), st)
+        else
+          let proto₁ := st.proto.setPendingReg uid { reg with delivered := true }
+          match proto₁.getFile uid with
+          | some _ => PMF.pure (.inr (.inl (.ack false)), { st with proto := proto₁ })
+          | none =>
+            (BitString.uniformList (saltLen κ)).bind fun salt =>
+              (memoize (fun _ => BitString.uniformList (outLen κ))
+                { uid := uid, salt := salt, pw := reg.password } st.ro).map fun (rw, ro') =>
+                let entry : PwdFileEntry :=
+                  { salt := salt, rw := rw, compromised := proto₁.serverCorrupt }
+                (.inr (.inl (.ack true)),
+                  { st with proto := proto₁.setFile uid entry, ro := ro' })
+      | none => PMF.pure (.inr (.inl (.ack false)), st)
   | .readPwdFile uid =>
     let res : PAKEtoAPAKENetR :=
       match st.proto.getFile uid with
@@ -268,7 +296,7 @@ structure RealLocalState : Type where
   match q with
   | .inl (i, x) => realLocalStepParty allowEnvCompromise saltLen outLen κ C i x st
   | .inr (.inl _) => PMF.pure (.inl none, st)
-  | .inr (.inr (.outer nq)) => realLocalStepOuterNet outLen keyLen κ C nq st
+  | .inr (.inr (.outer nq)) => realLocalStepOuterNet saltLen outLen keyLen κ C nq st
   | .inr (.inr (.sub j sq)) => realLocalStepSub outLen keyLen kcLen κ C j sq st
 
 private theorem realLocalInit_inv (κ : ℕ) (C : Finset (Fin 2)) :
@@ -294,10 +322,10 @@ private theorem realLocalStepParty_preserves_inv (allowEnvCompromise : Bool)
         (fpakeOnInput_preserves_meta _ _ st.pake).2.2.trans h6⟩
 
 /-- `realLocalStepOuterNet` preserves `RealLocalInv κ C`. -/
-private theorem realLocalStepOuterNet_preserves_inv (outLen keyLen : ℕ → ℕ) (κ : ℕ)
+private theorem realLocalStepOuterNet_preserves_inv (saltLen outLen keyLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ) (st : RealLocalState) (hinv : RealLocalInv κ C st)
     (r : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) (st' : RealLocalState)
-    (hm : (r, st') ∈ (realLocalStepOuterNet outLen keyLen κ C nq st).support) :
+    (hm : (r, st') ∈ (realLocalStepOuterNet saltLen outLen keyLen κ C nq st).support) :
     RealLocalInv κ C st' := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hinv
   cases nq <;> dsimp only [realLocalStepOuterNet] at hm
@@ -346,7 +374,7 @@ private theorem realLocalStep_preserves_inv (allowEnvCompromise : Bool)
   · dsimp only [realLocalStep] at hm
     supp_cases hm
     exact hinv
-  · exact realLocalStepOuterNet_preserves_inv outLen keyLen κ C nq st hinv r st' hm
+  · exact realLocalStepOuterNet_preserves_inv saltLen outLen keyLen κ C nq st hinv r st' hm
   · exact realLocalStepSub_preserves_inv outLen keyLen kcLen κ C j sq st hinv r st' hm
 
 /-! ### 2. Packing `RealLocalState` into the composed local-RO machine -/
@@ -599,21 +627,27 @@ private theorem realLocalMachine_handle_storePwdFile_eq (allowEnvCompromise : Bo
           (r, realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st') := by
   dsimp only [realLocalStepParty]
   rw [ite_eq_right hi]
-  cases hfile : st.proto.getFile uid with
-  | some _ =>
-    rw [PMF.pure_map]
+  by_cases hi0 : i = 0
+  · subst hi0
+    simp only [↓reduceIte]
+    cases hfile : st.proto.getFile uid with
+    | some _ =>
+      rw [PMF.pure_map]
+      exact realLocalMachine_handle_pure_inl _ _ _ _ _ _ _ _ hi (by
+        simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, ↓reduceIte, hfile])
+    | none =>
+      rw [realLocalMachine_handle_inl_reduce _ _ _ _ _ _ _ _ hi]
+      simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, ↓reduceIte, hfile]
+      uc_norm! [liftHetMultiParty_bind, liftHetMultiParty_sample, BitString.eval_uniformBits]
+      congr 1
+      funext salt
+      uc_norm! [liftHetMultiParty_bind, liftHetMultiParty_map, liftHetMultiParty_probQuery,
+        liftHetMultiParty_pure,
+        hetRouter_ro_party (outLen := outLen) (keyLen := keyLen) (kcLen := kcLen) (κ := κ) hi,
+        Option.getD_some, realLocalPack]
+  · simp only [hi0, ↓reduceIte, PMF.pure_map]
     exact realLocalMachine_handle_pure_inl _ _ _ _ _ _ _ _ hi (by
-      simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, ↓reduceIte, hfile])
-  | none =>
-    rw [realLocalMachine_handle_inl_reduce _ _ _ _ _ _ _ _ hi]
-    simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, ↓reduceIte, hfile]
-    uc_norm! [liftHetMultiParty_bind, liftHetMultiParty_sample, BitString.eval_uniformBits]
-    congr 1
-    funext salt
-    uc_norm! [liftHetMultiParty_bind, liftHetMultiParty_map, liftHetMultiParty_probQuery,
-      liftHetMultiParty_pure,
-      hetRouter_ro_party (outLen := outLen) (keyLen := keyLen) (kcLen := kcLen) (κ := κ) hi,
-      Option.getD_some, realLocalPack]
+      simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, hi0, ↓reduceIte])
 
 /-- Party-port handle agreement between `realLocalMachine` and `realLocalStepParty`. -/
 private theorem realLocalMachine_handle_party_eq (allowEnvCompromise : Bool)
@@ -634,7 +668,8 @@ private theorem realLocalMachine_handle_party_eq (allowEnvCompromise : Bool)
     | storePwdFile uid pw =>
       exact realLocalMachine_handle_storePwdFile_eq allowEnvCompromise saltLen outLen keyLen kcLen
         κ C hi uid pw st
-    | serverSession sid uid | compromiseFile uid | clientSession sid uid pw | poll sid =>
+    | register uid pw | serverSession sid uid | compromiseFile uid | clientSession sid uid pw
+    | poll sid =>
       dsimp only [realLocalStepParty]
       rw [ite_eq_right hi]
       repeat' split
@@ -649,6 +684,56 @@ private theorem realLocalMachine_handle_party_eq (allowEnvCompromise : Bool)
            uc_norm! [liftHetMultiParty_bind, liftHetMultiParty_probQuery, liftHetMultiParty_pure,
              hetRouter_pake_party (outLen := outLen) (keyLen := keyLen) (kcLen := kcLen) hi])
 
+/-- `deliverRegister` outer-network handle agreement between `realLocalMachine` and
+`realLocalStepOuterNet`. -/
+private theorem realLocalMachine_handle_deliverRegister_eq (allowEnvCompromise : Bool)
+    (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (uid : APAKEUserId) (st : RealLocalState) :
+    Machine.closeEval (((realLocalMachine allowEnvCompromise saltLen outLen keyLen kcLen κ C).handle
+        (.inr (.inr (.outer (.deliverRegister uid))))).run
+        (realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st)) =
+      (realLocalStepOuterNet saltLen outLen keyLen κ C (.deliverRegister uid) st).map
+        fun (r, st') =>
+          (r, realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st') := by
+  dsimp only [realLocalStepOuterNet]
+  by_cases h1 : (1 : Fin 2) ∈ C
+  · simp only [h1, ↓reduceIte, PMF.pure_map]
+    exact realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ (by
+      simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h1, ↓reduceIte])
+  · simp only [h1, ↓reduceIte]
+    cases hreg : st.proto.getPendingReg uid with
+    | none =>
+      rw [PMF.pure_map]
+      exact realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ (by
+        simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h1, ↓reduceIte, hreg])
+    | some reg =>
+      dsimp only
+      cases hdel : reg.delivered with
+      | true =>
+        simp only [↓reduceIte, PMF.pure_map]
+        exact realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ (by
+          simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h1, ↓reduceIte, hreg,
+            hdel])
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        cases hfile : (st.proto.setPendingReg uid { reg with delivered := true }).getFile uid with
+        | some _ =>
+          rw [PMF.pure_map]
+          exact realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ (by
+            simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h1, ↓reduceIte, hreg,
+              hdel, Bool.false_eq_true, hfile])
+        | none =>
+          rw [realLocalMachine_handle_outer_reduce]
+          simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h1, ↓reduceIte, hreg,
+            hdel, Bool.false_eq_true, hfile]
+          uc_norm! [liftHetMultiParty_bind, liftHetMultiParty_sample, BitString.eval_uniformBits]
+          congr 1
+          funext salt
+          uc_norm! [liftHetMultiParty_bind, liftHetMultiParty_map, liftHetMultiParty_probQuery,
+            liftHetMultiParty_pure,
+            hetRouter_ro_party (outLen := outLen) (keyLen := keyLen) (kcLen := kcLen) (κ := κ) h1,
+            Option.getD_some, realLocalPack]
+
 /-- `deliverSalt` outer-network handle agreement between `realLocalMachine` and
 `realLocalStepOuterNet`. -/
 private theorem realLocalMachine_handle_deliverSalt_eq (allowEnvCompromise : Bool)
@@ -657,8 +742,9 @@ private theorem realLocalMachine_handle_deliverSalt_eq (allowEnvCompromise : Boo
     Machine.closeEval (((realLocalMachine allowEnvCompromise saltLen outLen keyLen kcLen κ C).handle
         (.inr (.inr (.outer (.deliverSalt sid salt))))).run
         (realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st)) =
-      (realLocalStepOuterNet outLen keyLen κ C (.deliverSalt sid salt) st).map fun (r, st') =>
-        (r, realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st') := by
+      (realLocalStepOuterNet saltLen outLen keyLen κ C (.deliverSalt sid salt) st).map
+        fun (r, st') =>
+          (r, realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st') := by
   dsimp only [realLocalStepOuterNet]
   repeat' split
   all_goals first
@@ -755,7 +841,7 @@ private theorem realLocalMachine_handle_deliverConfirm_eq (allowEnvCompromise : 
     Machine.closeEval (((realLocalMachine allowEnvCompromise saltLen outLen keyLen kcLen κ C).handle
         (.inr (.inr (.outer nq)))).run
         (realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st)) =
-      (realLocalStepOuterNet outLen keyLen κ C nq st).map fun (r, st') =>
+      (realLocalStepOuterNet saltLen outLen keyLen κ C nq st).map fun (r, st') =>
         (r, realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st') := by
   cases isClient <;> dsimp only [cond, realLocalStepOuterNet]
   · rw [realLocalMachine_handle_confirm_dispatch allowEnvCompromise saltLen outLen keyLen kcLen
@@ -794,9 +880,12 @@ private theorem realLocalMachine_handle_outerNet_eq (allowEnvCompromise : Bool)
     Machine.closeEval (((realLocalMachine allowEnvCompromise saltLen outLen keyLen kcLen κ C).handle
         (.inr (.inr (.outer nq)))).run
         (realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st)) =
-      (realLocalStepOuterNet outLen keyLen κ C nq st).map fun (r, st') =>
+      (realLocalStepOuterNet saltLen outLen keyLen κ C nq st).map fun (r, st') =>
         (r, realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st') := by
   cases nq with
+  | deliverRegister uid =>
+    exact realLocalMachine_handle_deliverRegister_eq allowEnvCompromise saltLen outLen keyLen kcLen
+      κ C uid st
   | deliverSalt sid salt =>
     exact realLocalMachine_handle_deliverSalt_eq allowEnvCompromise saltLen outLen keyLen kcLen
       κ C sid salt st
@@ -1053,7 +1142,7 @@ theorem fapakeStaticOnInput_eq_of_serverCorrupt {Key : Type} {s : APAKEState Key
       simp only [APAKEState.isCorrupt, hs, ↓reduceIte]
     · simp only [APAKEState.isCorrupt, hi, ↓reduceIte]
       split_ifs <;> rfl
-  | storePwdFile _ _ | serverSession _ _ | clientSession _ _ _ | poll _ => rfl
+  | storePwdFile _ _ | register _ _ | serverSession _ _ | clientSession _ _ _ | poll _ => rfl
 
 /-- On any input other than `compromiseFile` on server `0`, `fapakeStaticOnInput` agrees with
 `fapakeOnInput` verbatim. -/
@@ -1067,7 +1156,7 @@ theorem fapakeStaticOnInput_eq_of_noCompromise {Key : Type} (s : APAKEState Key)
     · exact absurd rfl (h uid hi)
     · simp only [hi, ↓reduceIte]
       split_ifs <;> rfl
-  | storePwdFile _ _ | serverSession _ _ | clientSession _ _ _ | poll _ => rfl
+  | storePwdFile _ _ | register _ _ | serverSession _ _ | clientSession _ _ _ | poll _ => rfl
 
 /-- Static-corruption local-RO `(fpakeBundle, froBits)`-hybrid `PAKE-to-aPAKE` protocol ignoring
 `compromiseFile` on honest server `0` (matching `fapakeStatic`). -/

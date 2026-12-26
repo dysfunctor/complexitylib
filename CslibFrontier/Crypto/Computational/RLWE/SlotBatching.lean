@@ -102,13 +102,6 @@ open Cslib Cslib.Crypto.RLWE
 
 /-! ### `2 × (2 ^ m / 2)` Slot Indexing and Ring Isomorphism -/
 
-private theorem one_le_of_fin_half {m : ℕ} (col : Fin (2 ^ m / 2)) : 1 ≤ m := by
-  have hlt := col.isLt
-  by_contra hm
-  have hm0 : m = 0 := by omega
-  subst hm0
-  simp at hlt
-
 /-- Computable CRT slot index `j : Fin (2 ^ m)` assigned to `(row, col)`, defined so that
 `2 * j + 1 ≡ 5 ^ col * (-1) ^ row (mod 2 * 2 ^ m)`. -/
 def slotIndex (m : ℕ) (row : Fin 2) (col : Fin (2 ^ m / 2)) : Fin (2 ^ m) :=

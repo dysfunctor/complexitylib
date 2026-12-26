@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedScheduling
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Canonical Descending Sort and Makespan Lower Bound (NRTV Ch. 12, Lemma 12.3)
@@ -57,20 +55,14 @@ variable {α : Type*} [Fintype α] [LinearOrder α]
 private def descRel (f : α → ℝ) (a b : α) : Prop :=
   f b < f a ∨ (f b = f a ∧ a ≤ b)
 
-private instance (f : α → ℝ) : IsTrans α (descRel f) where
-  trans _ _ _ hab hbc := by
-    rcases hab with h1 | ⟨h1, h1'⟩ <;> rcases hbc with h2 | ⟨h2, h2'⟩ <;>
-      first | exact Or.inl (by linarith) | exact Or.inr ⟨by linarith, h1'.trans h2'⟩
+private instance (f : α → ℝ) : IsTrans α (descRel f) :=
+  ⟨fun _ _ _ _ _ => by grind [descRel]⟩
 
-private instance (f : α → ℝ) : Std.Antisymm (descRel f) where
-  antisymm _ _ hab hba := by
-    rcases hab with h1 | ⟨h1, h1'⟩ <;> rcases hba with h2 | ⟨h2, h2'⟩ <;>
-      first | linarith | exact le_antisymm h1' h2'
+private instance (f : α → ℝ) : Std.Antisymm (descRel f) :=
+  ⟨fun _ _ _ _ => by grind [descRel]⟩
 
-private instance (f : α → ℝ) : Std.Total (descRel f) where
-  total a b := (lt_trichotomy (f b) (f a)).elim (Or.inl ∘ Or.inl) fun h =>
-    h.elim (fun heq => (le_total a b).elim (fun h1 => Or.inl (Or.inr ⟨heq, h1⟩))
-      (fun h2 => Or.inr (Or.inr ⟨heq.symm, h2⟩))) (Or.inr ∘ Or.inl)
+private instance (f : α → ℝ) : Std.Total (descRel f) :=
+  ⟨fun _ _ => by grind [descRel]⟩
 
 private noncomputable def descList (f : α → ℝ) : List α :=
   open Classical in (Finset.univ : Finset α).sort (descRel f)
@@ -82,18 +74,15 @@ private theorem length_descList (f : α → ℝ) : (descList f).length = Fintype
 /-- Canonical descending-order equivalence `Fin (Fintype.card α) ≃ α` sorting `f` nonincreasingly
 and breaking ties in favor of smaller elements of `α`. -/
 noncomputable def descOrderEquiv (f : α → ℝ) : Fin (Fintype.card α) ≃ α :=
-  Equiv.ofBijective
-    (fun k => (descList f).get (k.cast (length_descList f).symm))
-    ⟨fun _ _ hij => by
+  Equiv.ofBijective (fun k => (descList f).get (k.cast (length_descList f).symm))
+    ⟨fun _ _ hij => Fin.ext <| by
       classical
-      have h := List.nodup_iff_injective_get.mp
-        ((Finset.univ : Finset α).sort_nodup (descRel f)) hij
-      exact Fin.ext (by simpa using congrArg Fin.val h),
+      simpa using congrArg Fin.val
+        (List.nodup_iff_injective_get.1 ((Finset.univ : Finset α).sort_nodup (descRel f)) hij),
      fun x => by
       classical
-      have hmem : x ∈ descList f := by
-        simpa only [descList, Finset.mem_sort] using Finset.mem_univ x
-      obtain ⟨k, hk⟩ := List.mem_iff_get.mp hmem
+      obtain ⟨k, hk⟩ := List.mem_iff_get.1
+        (show x ∈ descList f from (Finset.mem_sort (descRel f)).2 (Finset.mem_univ x))
       exact ⟨k.cast (length_descList f), by simpa using hk⟩⟩
 
 private theorem descRel_of_le (f : α → ℝ) {i j : Fin (Fintype.card α)} (hij : i ≤ j) :
@@ -113,14 +102,13 @@ open Classical in
 private theorem symm_val_eq_card_pred {R : α → α → Prop} (e : Fin (Fintype.card α) ≃ α)
     (hR : ∀ a b : α, R a b ↔ e.symm a ≤ e.symm b) (x : α) :
     (e.symm x).val = (Finset.univ.filter fun y => R y x ∧ y ≠ x).card := by
-  have himg : (Finset.Iio (e.symm x)).image e = Finset.univ.filter fun y => R y x ∧ y ≠ x := by
-    ext y
-    simp only [Finset.mem_image, Finset.mem_Iio, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨fun ⟨k, hk, hky⟩ => hky ▸ ⟨(hR _ _).mpr (by simpa using hk.le),
-        fun h => hk.ne (by rw [← h, Equiv.symm_apply_apply])⟩,
-      fun ⟨hrel, hne⟩ => ⟨e.symm y, ((hR y x).mp hrel).lt_of_ne fun h => hne (e.symm.injective h),
-        e.apply_symm_apply y⟩⟩
-  rw [← Fin.card_Iio, ← Finset.card_image_of_injective _ e.injective, himg]
+  rw [← Fin.card_Iio, ← Finset.card_image_of_injective _ e.injective]
+  refine congrArg Finset.card (Finset.ext fun y => ?_)
+  simp only [Finset.mem_image, Finset.mem_Iio, Finset.mem_filter, Finset.mem_univ, true_and]
+  exact ⟨fun ⟨k, hk, hky⟩ => hky ▸ ⟨(hR _ _).2 (by simpa only [Equiv.symm_apply_apply] using hk.le),
+      fun h => hk.ne (by rw [← h, Equiv.symm_apply_apply])⟩,
+    fun ⟨hrel, hne⟩ => ⟨e.symm y, ((hR y x).1 hrel).lt_of_ne (mt e.symm.injective.eq_iff.1 hne),
+      e.apply_symm_apply y⟩⟩
 
 open Classical in
 private theorem descOrderEquiv_symm_val (f : α → ℝ) (x : α) :
@@ -152,23 +140,20 @@ theorem descOrderEquiv_eq_iff (f : α → ℝ) (e : Fin (Fintype.card α) ≃ α
   refine ⟨fun h => h ▸ ⟨antitone_comp_descOrderEquiv f, fun _ _ => descOrderEquiv_lt_of_eq f⟩,
     fun ⟨hanti, htie⟩ => ?_⟩
   classical
-  have hrel_iff (a b : α) : descRel f a b ↔ e.symm a ≤ e.symm b := by
-    have hle_of {x y : α} (h : e.symm x ≤ e.symm y) : f y ≤ f x := by
+  have hrel_iff (a b : α) : descRel f a b ↔ e.symm a ≤ e.symm b :=
+    have hle {x y : α} (h : e.symm x ≤ e.symm y) : f y ≤ f x := by
       simpa only [Function.comp_apply, Equiv.apply_symm_apply] using hanti h
-    have htie' {x y : α} (h : e.symm x < e.symm y) (heq : f x = f y) : x < y := by
+    have hti {x y : α} (h : e.symm x < e.symm y) (heq : f x = f y) : x < y := by
       simpa only [Equiv.apply_symm_apply] using
         htie _ _ h (by simpa only [Equiv.apply_symm_apply] using heq)
-    refine ⟨fun hrel => not_lt.mp fun hba =>
-        hrel.elim (not_lt.mpr (hle_of hba.le)) fun ⟨heq, hle⟩ => not_lt.mpr hle (htie' hba heq),
-      fun hle => hle.eq_or_lt.elim
-        (fun heq => e.symm.injective heq ▸ Or.inr ⟨rfl, le_rfl⟩)
-        fun hlt => (hle_of hlt.le).lt_or_eq.elim Or.inl fun heq =>
-          Or.inr ⟨heq, (htie' hlt heq.symm).le⟩⟩
-  refine Equiv.ext fun i => ?_
-  have hcount := (descOrderEquiv_symm_val f (descOrderEquiv f i)).trans
-    (symm_val_eq_card_pred e hrel_iff (descOrderEquiv f i)).symm
-  rw [Equiv.symm_apply_apply] at hcount
-  simpa only [Equiv.apply_symm_apply] using (congrArg e (Fin.ext hcount)).symm
+    ⟨fun hrel => not_lt.1 fun hba =>
+        hrel.elim (not_lt.2 (hle hba.le)) fun ⟨heq, h⟩ => not_lt.2 h (hti hba heq),
+      fun h => h.eq_or_lt.elim (fun heq => e.symm.injective heq ▸ Or.inr ⟨rfl, le_rfl⟩)
+        fun hlt => (hle hlt.le).lt_or_eq.elim Or.inl fun heq => Or.inr ⟨heq, (hti hlt heq.symm).le⟩⟩
+  refine Equiv.ext fun i => by
+    simpa only [Equiv.symm_apply_apply, Equiv.apply_symm_apply] using (congrArg e (Fin.ext <|
+      (descOrderEquiv_symm_val f (descOrderEquiv f i)).trans
+        (symm_val_eq_card_pred e hrel_iff (descOrderEquiv f i)).symm)).symm
 
 /-- If `f : Fin k → ℝ` is already antitone, then `descOrderEquiv f` is the canonical identity
 `finCongr (Fintype.card_fin k)` (breaking equal-value ties in increasing index order). -/
@@ -182,57 +167,50 @@ theorem descOrderEquiv_of_antitone {k : ℕ} {f : Fin k → ℝ} (hf : Antitone 
 `f` over `α`. -/
 theorem descOrderEquiv_zero_max [Nonempty α] (f : α → ℝ) (x : α) :
     f x ≤ f (descOrderEquiv f ⟨0, Fintype.card_pos⟩) := by
-  have h0 : (⟨0, Fintype.card_pos⟩ : Fin (Fintype.card α)) ≤ (descOrderEquiv f).symm x :=
-    Fin.zero_le _
-  simpa only [Function.comp_apply, Equiv.apply_symm_apply] using antitone_comp_descOrderEquiv f h0
+  simpa only [Function.comp_apply, Equiv.apply_symm_apply] using
+    antitone_comp_descOrderEquiv f
+      (Fin.le_def.2 (Nat.zero_le _) : ⟨0, Fintype.card_pos⟩ ≤ (descOrderEquiv f).symm x)
 
 /-- Any element attaining the maximum score of `f` has `LinearOrder α` index at least
 `descOrderEquiv f ⟨0, Fintype.card_pos⟩`. -/
 theorem descOrderEquiv_zero_tie [Nonempty α] (f : α → ℝ) {x : α}
     (hx : f x = f (descOrderEquiv f ⟨0, Fintype.card_pos⟩)) :
-    descOrderEquiv f ⟨0, Fintype.card_pos⟩ ≤ x := by
-  have hrel := descRel_of_le f
-    (show (⟨0, Fintype.card_pos⟩ : Fin (Fintype.card α)) ≤ (descOrderEquiv f).symm x from
-      Fin.zero_le _)
-  rw [Equiv.apply_symm_apply] at hrel
-  exact hrel.elim (fun hlt => by linarith) And.right
+    descOrderEquiv f ⟨0, Fintype.card_pos⟩ ≤ x :=
+  (Equiv.apply_symm_apply (descOrderEquiv f) x ▸
+    descRel_of_le f (Fin.zero_le ((descOrderEquiv f).symm x))).elim (fun h => absurd hx h.ne)
+    And.right
 
 /-- Characterization of the top-ranked element `descOrderEquiv f ⟨0, Fintype.card_pos⟩`:
 it maximizes `f` over `α`, breaking ties in favor of the smallest element under
 `LinearOrder α`. -/
 theorem descOrderEquiv_zero_eq_iff [Nonempty α] (f : α → ℝ) (i₀ : α) :
     descOrderEquiv f ⟨0, Fintype.card_pos⟩ = i₀ ↔
-      (∀ x, f x ≤ f i₀) ∧ (∀ x, f x = f i₀ → i₀ ≤ x) := by
-  refine ⟨fun h => h ▸ ⟨descOrderEquiv_zero_max f, fun _ => descOrderEquiv_zero_tie f⟩,
-    fun ⟨hmax, htie⟩ => ?_⟩
-  have hfk := le_antisymm (hmax _) (descOrderEquiv_zero_max f i₀)
-  exact le_antisymm (descOrderEquiv_zero_tie f hfk.symm) (htie _ hfk)
+      (∀ x, f x ≤ f i₀) ∧ (∀ x, f x = f i₀ → i₀ ≤ x) :=
+  ⟨fun h => h ▸ ⟨descOrderEquiv_zero_max f, fun _ => descOrderEquiv_zero_tie f⟩,
+    fun ⟨hmax, htie⟩ =>
+      let hfk := le_antisymm (hmax _) (descOrderEquiv_zero_max f i₀)
+      le_antisymm (descOrderEquiv_zero_tie f hfk.symm) (htie _ hfk)⟩
 
 private theorem descOrderEquiv_le_of_le_comp_equiv {f g : α → ℝ} (τ : α ≃ α)
     (hfg : ∀ x, f x ≤ g (τ x)) (k : Fin (Fintype.card α)) :
     f (descOrderEquiv f k) ≤ g (descOrderEquiv g k) := by
   by_contra hlt
-  push Not at hlt
   let S : Finset α := Finset.univ.filter fun x => f (descOrderEquiv f k) ≤ f x
   have hS_ge : k.val + 1 ≤ S.card :=
-    calc k.val + 1 = ((Finset.Iic k).image (descOrderEquiv f)).card := by
-          rw [Finset.card_image_of_injective _ (descOrderEquiv f).injective, Fin.card_Iic]
-      _ ≤ S.card := Finset.card_le_card fun x hx => by
-          obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hx
-          exact Finset.mem_filter.mpr
-            ⟨Finset.mem_univ _, antitone_comp_descOrderEquiv f (Finset.mem_Iic.mp hi)⟩
+    (Fin.card_Iic k).symm.trans_le <|
+      (Finset.card_image_of_injective _ (descOrderEquiv f).injective).symm.trans_le <|
+      Finset.card_le_card fun x hx =>
+        let ⟨i, hi, hix⟩ := Finset.mem_image.1 hx
+        Finset.mem_filter.2 ⟨Finset.mem_univ _, hix ▸ antitone_comp_descOrderEquiv f
+          (Finset.mem_Iic.1 hi)⟩
   have hS_le : S.card ≤ k.val :=
-    calc S.card = ((S.image τ).image (descOrderEquiv g).symm).card := by
-          rw [Finset.card_image_of_injective _ (descOrderEquiv g).symm.injective,
-            Finset.card_image_of_injective _ τ.injective]
-      _ ≤ (Finset.Iio k).card := Finset.card_le_card fun i hi => by
-          obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hi
-          obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hy
-          refine Finset.mem_Iio.mpr (not_le.mp fun hge => ?_)
-          have := antitone_comp_descOrderEquiv g hge
-          simp only [Function.comp_apply, Equiv.apply_symm_apply] at this
-          linarith [(Finset.mem_filter.mp hx).2, hfg x]
-      _ = k.val := Fin.card_Iio k
+    (Finset.card_image_of_injective _ (τ.trans (descOrderEquiv g).symm).injective).symm.trans_le <|
+      (Finset.card_le_card (t := Finset.Iio k) fun i hi => by
+        obtain ⟨x, hx, rfl⟩ := Finset.mem_image.1 hi
+        refine Finset.mem_Iio.2 (not_le.1 fun hge => ?_)
+        have := antitone_comp_descOrderEquiv g hge
+        simp only [Function.comp_apply, Equiv.trans_apply, Equiv.apply_symm_apply] at this
+        linarith [(Finset.mem_filter.1 hx).2, hfg x]).trans_eq (Fin.card_Iio k)
   omega
 
 /-- Order-statistic monotonicity: if `f ≤ g` pointwise, then the sorted descending values satisfy
@@ -268,30 +246,25 @@ theorem descOrderEquiv_update_prefix_eq {f : α → ℝ} {i : α} {x : ℝ} (hxi
   intro e e'
   set f' := Function.update f i x
   have hprefix (k : Fin (Fintype.card α)) (hk : k < e.symm i) : e' k = e k := by
-    set a := e k
-    have ha : e.symm a < e.symm i := by simpa only [a, Equiv.symm_apply_apply] using hk
-    have ha_ne : a ≠ i := fun h => ha.ne (congrArg e.symm h)
-    have hfa_ge : f i ≤ f a := by
+    have ha_ne : e k ≠ i := fun h => hk.ne (h ▸ (e.symm_apply_apply k).symm)
+    have hfa_ge : f i ≤ f (e k) := by
       simpa only [Function.comp_apply, Equiv.apply_symm_apply, e] using
-        antitone_comp_descOrderEquiv f ha.le
-    have hrank : e'.symm a = k := by
-      refine Fin.ext ((descOrderEquiv_symm_val f' a).trans ?_ |>.trans
-        (descOrderEquiv_symm_val f a).symm |>.trans (by simp [a, e]))
-      refine congrArg Finset.card (Finset.filter_congr fun y _ => ?_)
-      by_cases hyi : y = i
-      · subst hyi
-        have hnot' : ¬ descRel f' y a := by
-          rintro (hlt | ⟨heq, _⟩) <;>
-            simp only [f', Function.update_self, Function.update_of_ne ha_ne] at * <;> linarith
-        have hnot : ¬ descRel f y a := fun hrel =>
-          not_le.mpr ha (by simpa only [le_iff_descRel f, e, Equiv.apply_symm_apply] using hrel)
-        simp [hnot', hnot]
-      · simp only [descRel, f', Function.update_of_ne hyi, Function.update_of_ne ha_ne]
+        antitone_comp_descOrderEquiv f hk.le
+    have hrank : e'.symm (e k) = k := Fin.ext <| (descOrderEquiv_symm_val f' (e k)).trans <|
+      (congrArg Finset.card (Finset.filter_congr fun y _ => by
+        rcases eq_or_ne y i with rfl | hyi
+        · have hnot' : ¬ descRel f' y (e k) := by
+            rintro (hlt | ⟨heq, _⟩) <;>
+              simp only [f', Function.update_self, Function.update_of_ne ha_ne] at * <;> linarith
+          have hnot : ¬ descRel f y (e k) := fun hrel =>
+            not_le.2 hk (by simpa only [le_iff_descRel f, e, Equiv.apply_symm_apply] using hrel)
+          simp only [hnot', hnot, false_and]
+        · simp only [descRel, f', Function.update_of_ne hyi, Function.update_of_ne ha_ne])).trans <|
+      (descOrderEquiv_symm_val f (e k)).symm.trans (by simp only [e, Equiv.symm_apply_apply])
     simpa only [Equiv.apply_symm_apply] using congrArg e' hrank.symm
-  refine ⟨hprefix, not_lt.mp fun hlt => ?_⟩
-  have hk := hprefix (e'.symm i) hlt
-  rw [e'.apply_symm_apply] at hk
-  exact hlt.ne (by simpa only [e.symm_apply_apply] using (congrArg e.symm hk).symm)
+  exact ⟨hprefix, not_lt.1 fun hlt => hlt.ne <|
+    (e.symm_apply_apply _).symm.trans
+      (congrArg e.symm ((hprefix (e'.symm i) hlt).symm.trans (e'.apply_symm_apply i)))⟩
 
 /-- Lowering one coordinate `f i` to `x < f i` preserves the sorted score at every rank strictly
 before `i`'s original rank. -/
@@ -330,11 +303,11 @@ variable {m n : ℕ}
 
 private theorem sum_le_eq_sum_lt_add {k : ℕ} (f : Fin k → ℝ) (a : Fin k) :
     (∑ r : Fin k with r ≤ a, f r) = (∑ r : Fin k with r < a, f r) + f a := by
-  have hsplit : (Finset.univ.filter fun r : Fin k => r ≤ a) =
-      insert a (Finset.univ.filter fun r : Fin k => r < a) := by
-    ext r
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, le_iff_eq_or_lt]
-  rw [hsplit, Finset.sum_insert (by simp), add_comm]
+  rw [show (Finset.univ.filter fun r : Fin k => r ≤ a) =
+      insert a (Finset.univ.filter fun r : Fin k => r < a) from Finset.ext fun r => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+          le_iff_eq_or_lt],
+    Finset.sum_insert (by simp), add_comm]
 
 /-- Closed job prefix sum splits as the strict prefix sum plus `p j`. -/
 theorem jobPrefix_eq_jobBefore_add (p : Fin n → ℝ) (j : Fin n) :
@@ -398,17 +371,14 @@ theorem jobLB_nonneg [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) {s :
 /-- Overall makespan lower bound `makespanLB` is nonnegative. -/
 theorem makespanLB_nonneg [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) {s : Fin m → ℝ}
     (hs : ∀ i, 0 < s i) : 0 ≤ makespanLB p s := by
-  simp only [makespanLB]
+  unfold makespanLB
   split_ifs with h
-  · obtain ⟨j, hj⟩ := h
-    exact (jobLB_nonneg hp hs j).trans (Finset.le_sup' (jobLB p s) hj)
-  · exact le_rfl
+  exacts [(jobLB_nonneg hp hs h.choose).trans (Finset.le_sup' (jobLB p s) h.choose_spec), le_rfl]
 
 /-- Every per-job estimate `jobLB p s j` is at most `makespanLB p s`. -/
 theorem jobLB_le_makespanLB [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ) (j : Fin n) :
     jobLB p s j ≤ makespanLB p s := by
-  have hne : (Finset.univ : Finset (Fin n)).Nonempty := ⟨j, Finset.mem_univ j⟩
-  simp only [makespanLB, hne, ↓reduceDIte]
+  rw [makespanLB, dite_eq_left ⟨j, Finset.mem_univ j⟩]
   exact Finset.le_sup' (jobLB p s) (Finset.mem_univ j)
 
 /-- Every job `j` attains `jobLB p s j ≤ makespanLB p s` at some sorted machine `i`. -/
@@ -425,15 +395,13 @@ theorem sum_jobs_le_makespanLB_mul_sum_speeds [NeZero m] {p : Fin n → ℝ} (hp
     {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) :
     ∑ j : Fin n, p j ≤ makespanLB p s * ∑ i : Fin m, s i := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp only [Finset.univ_eq_empty, Finset.sum_empty]
-    exact mul_nonneg (makespanLB_nonneg hp hs) (Finset.sum_nonneg fun i _ => (hs i).le)
-  · let jLast : Fin n := ⟨n - 1, Nat.sub_lt hn zero_lt_one⟩
-    have hlast : jobPrefix p jLast = ∑ k : Fin n, p k := Finset.sum_congr (by
-      ext k
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, iff_true, Fin.le_def, jLast]
-      omega) fun _ _ => rfl
-    obtain ⟨i, _, hi⟩ := exists_jobLB_minimizer p s jLast
-    exact (hlast ▸ (div_le_iff₀ (speedPrefix_pos hs i)).mp hi).trans
+  · simpa only [Finset.univ_eq_empty, Finset.sum_empty] using
+      mul_nonneg (makespanLB_nonneg hp hs) (Finset.sum_nonneg fun i _ => (hs i).le)
+  · obtain ⟨i, _, hi⟩ := exists_jobLB_minimizer p s ⟨n - 1, Nat.sub_lt hn zero_lt_one⟩
+    have hlast : jobPrefix p ⟨n - 1, Nat.sub_lt hn zero_lt_one⟩ = ∑ k : Fin n, p k :=
+      Finset.sum_congr (Finset.filter_true_of_mem fun k _ => Nat.le_sub_one_of_lt k.isLt)
+        fun _ _ => rfl
+    exact (hlast ▸ (div_le_iff₀ (speedPrefix_pos hs i)).1 hi).trans
       (mul_le_mul_of_nonneg_left
         (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun l _ _ => (hs l).le)
         (makespanLB_nonneg hp hs))
@@ -449,48 +417,37 @@ theorem makespanLB_le_of_workFeasible [NeZero m] {p : Fin n → ℝ}
     (hy_load : ∀ i, ∑ j, y j i ≤ T * s i) :
     makespanLB p s ≤ T := by
   have hp (j : Fin n) : 0 ≤ p j := hy_sum j ▸ Finset.sum_nonneg fun i _ => hy_nonneg j i
-  have hT0 : 0 ≤ T :=
-    let i0 : Fin m := ⟨0, NeZero.pos m⟩
-    nonneg_of_mul_nonneg_left
-      ((Finset.sum_nonneg fun j _ => hy_nonneg j i0).trans (hy_load i0)) (hs i0)
-  simp only [makespanLB]
+  have hT0 : 0 ≤ T := nonneg_of_mul_nonneg_left
+    ((Finset.sum_nonneg fun j _ => hy_nonneg j 0).trans (hy_load 0)) (hs 0)
+  unfold makespanLB
   split_ifs with hne
-  · refine Finset.sup'_le _ _ fun j _ => by_contra fun hlt => ?_
-    push Not at hlt
-    let S : Finset (Fin m) := Finset.univ.filter fun i => p j / s i ≤ T
-    have hS_ne : S.Nonempty := (hp j).eq_or_lt.elim
-      (fun h0 => ⟨0, Finset.mem_filter.mpr ⟨Finset.mem_univ 0, by
-        rw [← h0, zero_div]
-        exact hT0⟩⟩)
-      fun hpos => by
-        obtain ⟨i, -, hi⟩ := Finset.exists_lt_of_sum_lt (s := Finset.univ) (f := fun _ => (0 : ℝ))
-          (g := y j) (by simpa only [Finset.sum_const_zero, hy_sum j] using hpos)
-        exact ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hy_job j i hi⟩⟩
-    let i₀ : Fin m := S.max' hS_ne
-    have hpref_gt : T < jobPrefix p j / speedPrefix s i₀ :=
-      (lt_max_iff.mp (hlt.trans_le (Finset.inf'_le _ (Finset.mem_univ i₀)))).resolve_left
-        (not_lt.mpr (Finset.mem_filter.mp (S.max'_mem hS_ne)).2)
-    have hzero_gt (k : Fin n) (hkj : k ≤ j) (i : Fin m) (hi : i₀ < i) : y k i = 0 :=
-      by_contra fun hne0 =>
-        (lt_of_lt_of_le hi (S.le_max' i (Finset.mem_filter.mpr ⟨Finset.mem_univ i,
-          (div_le_div_of_nonneg_right (hp_anti hkj) (hs i).le).trans
-            (hy_job k i ((hy_nonneg k i).lt_of_ne' hne0))⟩))).ne rfl
-    have hsum_pref : jobPrefix p j ≤ T * speedPrefix s i₀ :=
-      calc jobPrefix p j
-        _ = ∑ k : Fin n with k ≤ j, ∑ i : Fin m with i ≤ i₀, y k i :=
-            Finset.sum_congr rfl fun k hk => by
-              rw [← hy_sum k]
-              exact (Finset.sum_subset (Finset.filter_subset _ _) fun i _ hi =>
-                hzero_gt k (Finset.mem_filter.mp hk).2 i (not_le.mp fun hle =>
-                  hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hle⟩))).symm
-        _ = ∑ i : Fin m with i ≤ i₀, ∑ k : Fin n with k ≤ j, y k i := Finset.sum_comm
-        _ ≤ ∑ i : Fin m with i ≤ i₀, ∑ k : Fin n, y k i :=
-            Finset.sum_le_sum fun i _ => Finset.sum_le_sum_of_subset_of_nonneg
-              (Finset.filter_subset _ _) fun k _ _ => hy_nonneg k i
-        _ ≤ ∑ i : Fin m with i ≤ i₀, T * s i := Finset.sum_le_sum fun i _ => hy_load i
-        _ = T * speedPrefix s i₀ := by rw [speedPrefix, Finset.mul_sum]
-    linarith [(div_le_iff₀ (speedPrefix_pos hs i₀)).mpr hsum_pref]
+  swap
   · exact hT0
+  refine Finset.sup'_le _ _ fun j _ => by_contra fun hlt => ?_
+  let S : Finset (Fin m) := Finset.univ.filter fun i => p j / s i ≤ T
+  have hS_ne : S.Nonempty := (hp j).eq_or_lt.elim
+    (fun h0 => ⟨0, Finset.mem_filter.2
+      ⟨Finset.mem_univ 0, by simpa only [← h0, zero_div] using hT0⟩⟩)
+    fun hpos =>
+      let ⟨i, _, hi⟩ := Finset.exists_lt_of_sum_lt (s := Finset.univ) (f := fun _ => (0 : ℝ))
+        (g := y j) (by simpa only [Finset.sum_const_zero, hy_sum j] using hpos)
+      ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ i, hy_job j i hi⟩⟩
+  let i₀ : Fin m := S.max' hS_ne
+  have hpref_gt : T < jobPrefix p j / speedPrefix s i₀ :=
+    (lt_max_iff.1 ((lt_of_not_ge hlt).trans_le (Finset.inf'_le _ (Finset.mem_univ i₀))))
+      |>.resolve_left (not_lt.2 (Finset.mem_filter.1 (S.max'_mem hS_ne)).2)
+  exact hpref_gt.not_ge ((div_le_iff₀ (speedPrefix_pos hs i₀)).2 <|
+    (Finset.sum_congr rfl fun k hk => (hy_sum k).symm.trans
+      (Finset.sum_subset (Finset.filter_subset (fun i => i ≤ i₀) Finset.univ)
+        fun i _ hi => by_contra fun hne0 =>
+        (lt_of_lt_of_le (not_le.1 fun hle => hi (Finset.mem_filter.2 ⟨Finset.mem_univ i, hle⟩))
+          (S.le_max' i (Finset.mem_filter.2 ⟨Finset.mem_univ i,
+            (div_le_div_of_nonneg_right (hp_anti (Finset.mem_filter.1 hk).2) (hs i).le).trans
+              (hy_job k i ((hy_nonneg k i).lt_of_ne' hne0))⟩))).ne rfl).symm).trans_le <|
+    Finset.sum_comm.trans_le <|
+    (Finset.sum_le_sum fun i _ => (Finset.sum_le_sum_of_subset_of_nonneg
+      (Finset.filter_subset _ _) fun k _ _ => hy_nonneg k i).trans (hy_load i)).trans_eq
+      (Finset.mul_sum ..).symm)
 
 /-- **Fractional Lemma 12.3** ([Lavi2007], §12.2.1, p. 306): for sorted nonnegative job weights
 `p` and sorted positive speeds `s`, any feasible fractional schedule `x` with makespan at most `T`
@@ -514,57 +471,44 @@ theorem makespanLB_const_mul [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ) 
     makespanLB p (fun i => α * s i) = makespanLB p s / α := by
   have hmono : Monotone (· / α) := fun _ _ h => div_le_div_of_nonneg_right h hα.le
   have hjob (j : Fin n) : jobLB p (fun i => α * s i) j = jobLB p s j / α := by
-    have hterm (i : Fin m) :
-        max (p j / (α * s i)) (jobPrefix p j / speedPrefix (fun l => α * s l) i) =
-          max (p j / s i) (jobPrefix p j / speedPrefix s i) / α := by
-      rw [show speedPrefix (fun l => α * s l) i = α * speedPrefix s i by
-          simp only [speedPrefix, ← Finset.mul_sum],
-        div_mul_eq_div_div_swap, div_mul_eq_div_div_swap, ← hmono.map_max]
-    simp only [jobLB, hterm]
-    exact le_antisymm
-      ((le_div_iff₀ hα).mpr ((Finset.le_inf'_iff _ _).mpr fun i _ =>
-        (le_div_iff₀ hα).mp (Finset.inf'_le
-          (fun k : Fin m => max (p j / s k) (jobPrefix p j / speedPrefix s k) / α)
-          (Finset.mem_univ i))))
-      ((Finset.le_inf'_iff _ _).mpr fun i _ => hmono (Finset.inf'_le _ (Finset.mem_univ i)))
-  simp only [makespanLB]
+    simpa only [jobLB, Function.comp_def,
+      show ∀ i, speedPrefix (fun l => α * s l) i = α * speedPrefix s i from
+        fun _ => (Finset.mul_sum ..).symm,
+      div_mul_eq_div_div_swap, ← hmono.map_max] using
+      (Finset.apply_inf'_eq_inf'_comp Finset.univ_nonempty (· / α)
+        fun _ _ => hmono.map_min).symm
+  dsimp only [makespanLB]
   split_ifs with hne
-  · simp_rw [hjob]
-    exact le_antisymm
-      (Finset.sup'_le _ _ fun j _ => hmono (Finset.le_sup' (jobLB p s) (Finset.mem_univ j)))
-      ((div_le_iff₀ hα).mpr ((Finset.sup'_le_iff _ _).mpr fun j _ =>
-        (div_le_iff₀ hα).mp (Finset.le_sup' (fun k => jobLB p s k / α) (Finset.mem_univ j))))
-  · simp
+  · simpa only [Function.comp_def, hjob] using
+      (Finset.apply_sup'_eq_sup'_comp hne (· / α) (fun _ _ => hmono.map_max) (f := jobLB p s)).symm
+  · exact (zero_div α).symm
 
 /-- Antitonicity of `makespanLB` in speeds: decreasing speeds pointwise cannot decrease
 `makespanLB`. -/
 theorem makespanLB_anti_of_le [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
     {s₁ s₂ : Fin m → ℝ} (hs₁ : ∀ i, 0 < s₁ i) (hle : ∀ i, s₁ i ≤ s₂ i) :
     makespanLB p s₂ ≤ makespanLB p s₁ := by
-  have hjob (j : Fin n) : jobLB p s₂ j ≤ jobLB p s₁ j :=
-    (Finset.le_inf'_iff _ _).mpr fun i _ => (Finset.inf'_le _ (Finset.mem_univ i)).trans
-      (max_le_max (div_le_div_of_nonneg_left (hp j) (hs₁ i) (hle i))
-        (div_le_div_of_nonneg_left (Finset.sum_nonneg fun k _ => hp k) (speedPrefix_pos hs₁ i)
-          (Finset.sum_le_sum fun l _ => hle l)))
-  simp only [makespanLB]
+  dsimp only [makespanLB]
   split_ifs with hne
-  · exact Finset.sup'_le _ _ fun j _ => (hjob j).trans (Finset.le_sup' _ (Finset.mem_univ j))
-  · exact le_rfl
+  exacts [Finset.sup'_le _ _ fun j _ =>
+      (Finset.le_inf' Finset.univ_nonempty _ fun i _ =>
+        (Finset.inf'_le _ (Finset.mem_univ i)).trans <|
+          max_le_max (div_le_div_of_nonneg_left (hp j) (hs₁ i) (hle i))
+            (div_le_div_of_nonneg_left (Finset.sum_nonneg fun k _ => hp k) (speedPrefix_pos hs₁ i)
+              (Finset.sum_le_sum fun l _ => hle l)) : jobLB p s₂ j ≤ jobLB p s₁ j).trans
+        (Finset.le_sup' (jobLB p s₁) (Finset.mem_univ j)), le_rfl]
 
 private theorem eq_zero_or_exists_max_pos {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) :
     (∀ j, p j = 0) ∨ ∃ jStar : Fin n, 0 < p jStar ∧ ∑ j : Fin n, p j = jobPrefix p jStar := by
   let posJobs : Finset (Fin n) := Finset.univ.filter fun j => 0 < p j
   by_cases hne : posJobs.Nonempty
-  · right
-    let jStar : Fin n := posJobs.max' hne
-    refine ⟨jStar, (Finset.mem_filter.mp (posJobs.max'_mem hne)).2,
-      (Finset.sum_subset (Finset.filter_subset _ _) fun j _ hj => by_contra fun hne0 => ?_).symm⟩
-    have hgt : jStar < j := not_le.mp fun hle => hj (Finset.mem_filter.mpr ⟨Finset.mem_univ j, hle⟩)
-    exact (lt_of_lt_of_le hgt (posJobs.le_max' j
-      (Finset.mem_filter.mpr ⟨Finset.mem_univ j, (hp j).lt_of_ne' hne0⟩))).ne rfl
-  · left
-    exact fun j => le_antisymm
-      (not_lt.mp fun hpos => hne ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ j, hpos⟩⟩) (hp j)
+  · exact Or.inr ⟨posJobs.max' hne, (Finset.mem_filter.1 (posJobs.max'_mem hne)).2,
+      (Finset.sum_subset (Finset.filter_subset _ _) fun j _ hj => by_contra fun hne0 =>
+        (lt_of_lt_of_le (not_le.1 fun hle => hj (Finset.mem_filter.2 ⟨Finset.mem_univ j, hle⟩))
+          (posJobs.le_max' j
+            (Finset.mem_filter.2 ⟨Finset.mem_univ j, (hp j).lt_of_ne' hne0⟩))).ne rfl).symm⟩
+  · exact Or.inl fun j => le_antisymm
+      (not_lt.1 fun hpos => hne ⟨j, Finset.mem_filter.2 ⟨Finset.mem_univ j, hpos⟩⟩) (hp j)
 
 end SortedLowerBound
 
@@ -575,17 +519,13 @@ section UnsortedLowerBound
 theorem isAntitoneWork_of_inv_mono {M : Type*} [DecidableEq M] {g : (M → ℝ) → M → ℝ}
     (hmono : ∀ ⦃s : M → ℝ⦄, (∀ m, 0 < s m) → ∀ (i : M) {x : ℝ}, 0 < x → x < s i →
       g (Function.update s i x) i ≤ g s i) :
-    IsAntitoneWork (fun c => g fun k => (c k)⁻¹) := by
-  intro c hc i a ha b hb hab
-  rcases hab.eq_or_lt with rfl | hlt
-  · exact le_rfl
-  set sa : M → ℝ := fun k => (Function.update c i a k)⁻¹
-  have hsa : ∀ k, 0 < sa k := fun k => inv_pos.mpr (update_mem_posCosts hc i ha k)
-  have hsb_eq : (fun k => (Function.update c i b k)⁻¹) = Function.update sa i b⁻¹ :=
-    funext fun k => by
-      rcases eq_or_ne k i with rfl | hne <;> simp [sa, Function.update_of_ne, *]
-  simpa only [hsb_eq] using hmono hsa i (inv_pos.mpr hb)
-    (by simpa only [sa, Function.update_self] using inv_strictAnti₀ ha hlt)
+    IsAntitoneWork (fun c => g fun k => (c k)⁻¹) := fun c hc i a ha b hb hab =>
+  hab.eq_or_lt.elim (fun h => h ▸ le_rfl) fun hlt => by
+    have hsb : (fun k => (Function.update c i b k)⁻¹) =
+        Function.update (fun k => (Function.update c i a k)⁻¹) i b⁻¹ := funext fun k => by
+      rcases eq_or_ne k i with rfl | hne <;> simp [Function.update_of_ne, *]
+    simpa only [hsb] using hmono (fun k => inv_pos.2 (update_mem_posCosts hc i ha k)) i
+      (inv_pos.2 hb) (by simpa only [Function.update_self] using inv_strictAnti₀ ha hlt)
 
 /-- Reindexing machine work under job and machine sorting equivalences `eJ` and `eM`. -/
 theorem work_comp_equiv {M J : Type*} [DecidableEq M] [Fintype M] [Fintype J]
@@ -630,31 +570,23 @@ theorem makespanLBOf_le_optRelatedMakespan {M J : Type*} [Fintype M] [LinearOrde
   set eM := descOrderEquiv fun k => (c k)⁻¹
   set eJ := descOrderEquiv w
   refine makespanLB_le_of_workFeasible (antitone_comp_descOrderEquiv w)
-    (fun i => inv_pos.mpr (hc (eM i)))
-    (fun j i => if a (eJ j) = eM i then w (eJ j) else 0)
-    (fun j i => by
+    (fun i => inv_pos.2 (hc (eM i))) (fun j i => if a (eJ j) = eM i then w (eJ j) else 0)
+    (fun j _ => by
       split_ifs
-      · exact hw (eJ j)
-      · exact le_rfl)
-    (fun j => by
-      rw [Fintype.sum_eq_single (eM.symm (a (eJ j)))]
-      · simp [eJ]
-      · exact fun i hi => ite_eq_right fun h =>
-          hi ((eM.symm_apply_apply i).symm.trans (congrArg eM.symm h.symm)))
+      exacts [hw (eJ j), le_rfl])
+    (fun j => (Equiv.sum_comp eM fun m => if a (eJ j) = m then w (eJ j) else 0).trans (by
+      simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, Function.comp_apply, eJ]))
     (fun j i hpos => by
-      have heq : a (eJ j) = eM i := by_contra fun hne => by simp [hne] at hpos
-      have hw_le : w (eJ j) ≤ work w a (eM i) := Finset.single_le_sum (fun k _ => hw k)
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ (eJ j), heq⟩)
-      calc (w ∘ eJ) j / (c (eM i))⁻¹ = c (eM i) * w (eJ j) := by
-            rw [Function.comp_apply, div_inv_eq_mul, mul_comm]
-        _ ≤ c (eM i) * work w a (eM i) := mul_le_mul_of_nonneg_left hw_le (hc (eM i)).le
-        _ ≤ relatedMakespan w c a := cost_mul_work_le_relatedMakespan w c a (eM i))
+      have heq : a (eJ j) = eM i := by_contra fun hne => (ite_eq_right hne ▸ hpos).false
+      rw [Function.comp_apply, div_inv_eq_mul, mul_comm]
+      exact (mul_le_mul_of_nonneg_left (Finset.single_le_sum (fun k _ => hw k)
+        (Finset.mem_filter.2 ⟨Finset.mem_univ (eJ j), heq⟩)) (hc (eM i)).le).trans
+        (cost_mul_work_le_relatedMakespan w c a (eM i)))
     fun i => by
-      have hsum_eq : ∑ j : Fin (Fintype.card J), (if a (eJ j) = eM i then w (eJ j) else 0) =
-          work w a (eM i) := by
-        rw [← Finset.sum_filter]
-        exact Finset.sum_equiv eJ (fun _ => by simp) fun _ _ => rfl
-      rw [hsum_eq, ← div_eq_mul_inv, le_div_iff₀' (hc (eM i))]
+      rw [← Finset.sum_filter,
+        Finset.sum_equiv eJ (t := Finset.univ.filter fun j => a j = eM i)
+          (fun _ => by simp only [Finset.mem_filter, Finset.mem_univ, true_and]) fun _ _ => rfl,
+        ← div_eq_mul_inv, le_div_iff₀' (hc (eM i))]
       exact cost_mul_work_le_relatedMakespan w c a (eM i)
 
 /-- Shared large-cost threshold bound for both `fracWork` (`α = 1`) and `aasWork` (`α = 2 / 5`):
@@ -673,11 +605,10 @@ theorem exists_largeCost_sum_jobs_le_makespanLB_mul_speedBefore
           speedBefore (v ∘ descOrderEquiv v) ((descOrderEquiv v).symm i) := by
   set cMax := Finset.univ.sup' Finset.univ_nonempty c
   have hxr_of {x : ℝ} (hx : α⁻¹ * cMax < x) (r : M) : α⁻¹ * c r < x :=
-    (mul_le_mul_of_nonneg_left (Finset.le_sup' c (Finset.mem_univ r))
-      (inv_pos.mpr hα).le).trans_lt hx
+    (mul_le_mul_of_nonneg_left (Finset.le_sup' c (Finset.mem_univ r)) (inv_pos.2 hα).le).trans_lt hx
   rcases eq_zero_or_exists_max_pos hp with hp0 | ⟨jStar, hjStar_pos, hP_eq⟩
   · refine ⟨α⁻¹ * cMax, fun x hx =>
-      ⟨(mul_pos (inv_pos.mpr hα) (hc i)).trans (hxr_of hx i), hxr_of hx, fun v hv _ _ => ?_⟩⟩
+      ⟨(mul_pos (inv_pos.2 hα) (hc i)).trans (hxr_of hx i), hxr_of hx, fun v hv _ _ => ?_⟩⟩
     have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
     rw [Finset.sum_eq_zero fun j _ => hp0 j]
     exact mul_nonneg (makespanLB_nonneg hp fun r => hv (descOrderEquiv v r))
@@ -686,44 +617,39 @@ theorem exists_largeCost_sum_jobs_le_makespanLB_mul_speedBefore
   set T0 := (∑ j, p j) * (α⁻¹ * c k₀)
   refine ⟨max (α⁻¹ * cMax) (T0 / p jStar), fun x hx => ?_⟩
   have hx_r : ∀ r : M, α⁻¹ * c r < x := hxr_of ((le_max_left _ _).trans_lt hx)
-  refine ⟨(mul_pos (inv_pos.mpr hα) (hc i)).trans (hx_r i), hx_r, fun v hv hvi hvr => ?_⟩
+  refine ⟨(mul_pos (inv_pos.2 hα) (hc i)).trans (hx_r i), hx_r, fun v hv hvi hvr => ?_⟩
   have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
   set ev := descOrderEquiv v
   have hjobLB : jobLB p (v ∘ ev) jStar ≤ T0 := by
-    let rk := ev.symm k₀
-    have hpos_vk : 0 < α * (c k₀)⁻¹ := mul_pos hα (inv_pos.mpr (hc k₀))
-    have hdiv_eq (a : ℝ) : a / (α * (c k₀)⁻¹) = a * (α⁻¹ * c k₀) := by
-      field_simp [hα.ne', (hc k₀).ne']
-    have hp_le_P : p jStar ≤ ∑ j, p j := by
-      linarith [hP_eq, jobPrefix_eq_jobBefore_add p jStar, jobBefore_nonneg hp jStar]
-    have hsp_ge : α * (c k₀)⁻¹ ≤ speedPrefix (v ∘ ev) rk := by
-      rw [speedPrefix_eq_speedBefore_add, show (v ∘ ev) rk = v k₀ by simp [rk]]
-      linarith [hvr k₀ hk₀, speedBefore_nonneg (s := v ∘ ev) (fun l => (hv (ev l)).le) rk]
-    refine (Finset.inf'_le _ (Finset.mem_univ rk)).trans (max_le ?_ ?_)
-    · have h1 := (div_le_div_of_nonneg_left hjStar_pos.le hpos_vk (hvr k₀ hk₀)).trans_eq (hdiv_eq _)
-      simpa only [Function.comp_apply, Equiv.apply_symm_apply, rk] using
-        h1.trans (mul_le_mul_of_nonneg_right hp_le_P (mul_pos (inv_pos.mpr hα) (hc k₀)).le)
-    · rw [← hP_eq]
-      exact (div_le_div_of_nonneg_left (Finset.sum_nonneg fun j _ => hp j) hpos_vk hsp_ge).trans_eq
-        (hdiv_eq _)
-  have hT0_lt : T0 < p jStar / v i :=
-    ((div_lt_iff₀ hjStar_pos).mp ((le_max_right _ _).trans_lt hx)).trans_le (by
-      rw [mul_comm, ← div_inv_eq_mul]
-      exact div_le_div_of_nonneg_left hjStar_pos.le (hv i) hvi)
+    have hpos_vk : 0 < α * (c k₀)⁻¹ := mul_pos hα (inv_pos.2 (hc k₀))
+    have hdiv (a : ℝ) : a / (α * (c k₀)⁻¹) = a * (α⁻¹ * c k₀) := by
+      rw [div_eq_mul_inv, mul_inv, inv_inv]
+    refine (Finset.inf'_le _ (Finset.mem_univ (ev.symm k₀))).trans (max_le
+      (by simpa only [Function.comp_apply, Equiv.apply_symm_apply, hdiv] using
+          (div_le_div_of_nonneg_left hjStar_pos.le hpos_vk (hvr k₀ hk₀)).trans <|
+            (hdiv _).trans_le <| mul_le_mul_of_nonneg_right
+              (by linarith [hP_eq, jobPrefix_eq_jobBefore_add p jStar, jobBefore_nonneg hp jStar])
+              (mul_pos (inv_pos.2 hα) (hc k₀)).le)
+      (hP_eq ▸ (div_le_div_of_nonneg_left (Finset.sum_nonneg fun j _ => hp j) hpos_vk (by
+          rw [speedPrefix_eq_speedBefore_add, Function.comp_apply, ev.apply_symm_apply]
+          linarith [hvr k₀ hk₀,
+            speedBefore_nonneg (s := v ∘ ev) (fun l => (hv (ev l)).le) (ev.symm k₀)])).trans_eq
+        (hdiv _)))
   obtain ⟨rMin, -, hrMin⟩ := Finset.exists_mem_eq_inf' Finset.univ_nonempty
-    (fun r : Fin (Fintype.card M) =>
-      max (p jStar / (v ∘ ev) r) (jobPrefix p jStar / speedPrefix (v ∘ ev) r))
-  have hrMin_lt : rMin < ev.symm i := not_le.mp fun hge =>
-    not_lt.mpr ((div_le_div_of_nonneg_left hjStar_pos.le (hv (ev rMin)) (by
+    fun r : Fin (Fintype.card M) =>
+      max (p jStar / (v ∘ ev) r) (jobPrefix p jStar / speedPrefix (v ∘ ev) r)
+  have hrMin_lt : rMin < ev.symm i := not_le.1 fun hge =>
+    not_lt.2 ((div_le_div_of_nonneg_left hjStar_pos.le (hv (ev rMin)) (by
       simpa only [Function.comp_apply, ev, Equiv.apply_symm_apply] using
         antitone_comp_descOrderEquiv v hge)).trans
-      ((le_max_left _ _).trans (hrMin.symm.trans_le hjobLB))) hT0_lt
-  have hpref : ∑ j, p j ≤ makespanLB p (v ∘ ev) * speedPrefix (v ∘ ev) rMin :=
-    hP_eq ▸ (div_le_iff₀ (speedPrefix_pos (fun r => hv (ev r)) rMin)).mp
-      ((le_max_right _ _).trans (hrMin.symm.trans_le (jobLB_le_makespanLB p (v ∘ ev) jStar)))
-  exact hpref.trans (mul_le_mul_of_nonneg_left
-    (speedPrefix_le_speedBefore_of_lt (fun r => (hv (ev r)).le) hrMin_lt)
-    (makespanLB_nonneg hp fun r => hv (ev r)))
+      ((le_max_left _ _).trans (hrMin.symm.trans_le hjobLB))) <|
+      ((div_lt_iff₀ hjStar_pos).1 ((le_max_right _ _).trans_lt hx)).trans_le <| by
+        rw [mul_comm, ← div_inv_eq_mul]
+        exact div_le_div_of_nonneg_left hjStar_pos.le (hv i) hvi
+  exact (hP_eq ▸ (div_le_iff₀ (speedPrefix_pos (fun r => hv (ev r)) rMin)).1
+      ((le_max_right _ _).trans (hrMin.symm.trans_le (jobLB_le_makespanLB p (v ∘ ev) jStar)))).trans
+    (mul_le_mul_of_nonneg_left (speedPrefix_le_speedBefore_of_lt (fun r => (hv (ev r)).le) hrMin_lt)
+      (makespanLB_nonneg hp fun r => hv (ev r)))
 
 end UnsortedLowerBound
 

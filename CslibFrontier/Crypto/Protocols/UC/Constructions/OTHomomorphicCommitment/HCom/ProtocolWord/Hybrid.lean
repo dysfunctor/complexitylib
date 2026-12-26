@@ -53,8 +53,8 @@ The handlers that make no subroutine call are plain functions on the state.
 
 The equivalences hold in this library's two-party, static-corruption, pull-based UC model for every
 adversary, corruption set, environment, security parameter, and auxiliary input, with no query
-bound. This module proves no strict-PPT certificate: `DynHybridProtocol.IsPPT` for
-`hComHybrid0Word` is part of #1212. No equivalence with interactive Turing machine UC
+bound. The strict-PPT certificate `hComHybrid0Word_isPPT` (#1212) is in the sibling module
+`HCom.ProtocolWord.PPT`. No equivalence with interactive Turing machine UC
 [Canetti2020] is claimed.
 
 ## References

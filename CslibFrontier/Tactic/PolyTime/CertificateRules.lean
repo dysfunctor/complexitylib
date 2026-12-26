@@ -12,10 +12,10 @@ public import CslibFrontier.Tactic.PolyTime.Init
 /-!
 # Runtime certificate and local-call Aesop rule matchers
 
-Provides the runtime `Aesop.RuleTac` matchers used by `polytime`, `ppt`, and `logspace`
-(`applyCertificates`, `applyKnownCall`, `hasKnownCall`, `applyScanWithLocalCallback`, and
-`solveTagged`). Separated from `CslibFrontier.Tactic.PolyTime.Init` so modules that only register
-`@[program_certificate]` theorems do not pull in `CslibFrontier.Tactic.LogSpace.Init`.
+Provides the runtime `Aesop.RuleTac` matchers used by `ppt`, `logspace`, and legacy `PolyTime`
+Aesop helpers (`applyCertificates`, `applyKnownCall`, `hasKnownCall`, and `solveTagged`). Separated
+from `CslibFrontier.Tactic.PolyTime.Init` so modules that only register `@[program_certificate]`
+theorems do not pull in `CslibFrontier.Tactic.LogSpace.Init`.
 
 ## Main definitions
 
@@ -25,7 +25,6 @@ Provides the runtime `Aesop.RuleTac` matchers used by `polytime`, `ppt`, and `lo
 * `Cslib.Tactic.KnownCallSpec`: named composition metadata for supplied routine certificates.
 * `Cslib.Tactic.applyKnownCall` / `Cslib.Tactic.hasKnownCall`: match and compose local routine
   certificates through tuple-exposing argument preparation.
-* `Cslib.Tactic.applyScanWithLocalCallback`: guide list-scan certificates using supplied callbacks.
 -/
 
 public meta section
@@ -268,47 +267,5 @@ def hasKnownCall (spec : KnownCallSpec) (goal : MVarId) : MetaM Bool :=
       finally initial.restore
       if matched then return true
     return false
-
-/-- Apply a scan through each matching supplied callback before checking its list. Argument
-preparation must prove the callback's exact encoding contract. Each application is independent;
-ordinary certificate lookup remains a separate fallback if a later obligation rejects it. -/
-def applyScanWithLocalCallback (call : KnownCallSpec)
-    (certificate : Name) : Aesop.RuleTac := fun input =>
-  input.goal.withContext do
-    let initial ← saveState
-    let mut applications := #[]
-    try
-      let goals ← applyNamedCertificate input.goal certificate
-      let some callback ← goals.findM? fun goal => return (`htest).isSuffixOf (← goal.getTag)
-        | throwError "scan has no callback premise"
-      let knownCalls ← applyKnownCall call { input with goal := callback }
-      for matched in knownCalls.applications do
-        try
-          matched.postState.restore
-          let remaining ← (Lean.Elab.Tactic.run input.goal <|
-              Term.withoutErrToSorry <| withoutRecover do
-            setGoals (matched.goals.toList.map (·.mvarId))
-            evalTactic (← `(tactic| all_goals solve |
-              aesop
-                (config :=
-                  { terminal := true, enableSimp := false, assumptionTransparency := .reducible })
-                (rule_sets := [PolyTime])))
-            if ← Aesop.hasSorry (mkMVar callback) then
-              throwError "callback preparation contains an admitted premise"
-            setGoals (← goals.filterM fun goal => return !(← goal.isAssigned))
-            solveTagged `hlist).run'
-          if ← Aesop.hasSorry (mkMVar input.goal) then
-            throwError "scan application contains an admitted premise"
-          applications := applications.push {
-            goals := ← remaining.toArray.mapM (Aesop.mvarIdToSubgoal input.goal)
-            postState := ← saveState
-            scriptSteps? := none
-            successProbability? := none }
-        catch _ => pure ()
-        finally initial.restore
-    catch _ => pure ()
-    finally initial.restore
-    if applications.isEmpty then throwError "no supplied callback guides this scan"
-    return ⟨applications⟩
 
 end Cslib.Tactic

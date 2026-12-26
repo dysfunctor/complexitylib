@@ -35,7 +35,9 @@ local notation "outNum" => output L ports hn nl slots
 local notation "next" => L.refresh ports hn nl slots
 local notation "here" => Equiv.symm (Numbering.nodes (outNum)) v
 
-private theorem halfArc_incident (s : Fin d₀ ⊕ Fin d₀) :
+/-- Every restored half-wire of a position leaves or enters the node of the position in the
+output numbering. -/
+theorem halfArc_incident (s : Fin d₀ ⊕ Fin d₀) :
     let a := (outNum).edges.symm ((next).halfArc v s)
     a.1 = here ∨ (PortRefresh.route (base L) ports (finRotate _) pad a).1 = here := by
   intro a

@@ -351,7 +351,7 @@ private example (k : ℤ) :
       fun n hn => by simp [off n hn]
     simpa [g] using this
   have gain : 1 / 2 ≤ ‖dtft g (k / 8)‖ := by
-    rw [dtft, tsum_eq_sum (s := {0, 1}) fun n hn => by simp [off n hn], Finset.sum_pair zero_ne_one]
+    rw [dtft_eq_sum off, Finset.sum_pair zero_ne_one]
     have := norm_sub_le_norm_add (1 : ℂ) (1 / 2 * 𝐞 (-(k / 8 : ℝ)))
     rw [norm_mul, Circle.norm_coe] at this
     norm_num [g] at this ⊢

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Protocol
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT.Ports
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionWrap
 import CslibFrontier.Tactic.EncLen
@@ -32,6 +33,9 @@ model (`UC.WordInterface`, `UC.PPT.DynamicMultiSessionWrap`).
   `StringOTNetR`.
 * `Cslib.Crypto.Protocols.UC.stringOTRealNetPort`: composed dynamic-SID network word port
   `WordPort.dynNet Decoder.nat stringOTNetPort fotBoolIdealNetPort` matching `stringOTProtocol`.
+* `Cslib.Crypto.Protocols.UC.stringOTRoutedNetPort`: statically routed real-world network word port
+  `WordPort.sum (WordPort.party fotBitsIn) stringOTRealNetPort` matching `dummyAdversary` and
+  `stringOTSimWord`.
 
 ## Main results
 
@@ -91,6 +95,16 @@ combining `stringOTNetPort` with dynamically indexed `fotBoolIdealNetPort` sessi
       (StringOTNetR ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply) :=
   WordPort.dynNet Decoder.nat stringOTNetPort fotBoolIdealNetPort
 
+/-- Certified statically routed real-world network word port for `stringOTProtocol`, combining
+corrupted-party `fotBitsIn` traffic with `stringOTRealNetPort` (definitionally equal to
+`WordPort.sum fotFixedLenPartyPort stringOTRealNetPort`). -/
+@[expose] noncomputable def stringOTRoutedNetPort :
+    WordPort (RoutedNetQ 2 (OTInput (List Bool))
+        (DynNetQ ℕ StringOTNetQ (RoutedNetQ 2 (OTInput Bool) OTBackdoor)))
+      (RoutedNetR (OTOutput (List Bool))
+        (StringOTNetR ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)) :=
+  WordPort.sum (WordPort.party fotBitsIn) stringOTRealNetPort
+
 /-! ### Exact encoding lengths -/
 
 /-- Exact encoded bit length of `encStringOTCipher c`. -/
@@ -121,7 +135,14 @@ theorem length_encStringOTCipher_le_corruptCipher (c : StringOTCipher) :
 
 private example (c : StringOTCipher) (sid : ℕ) :
     let dN := stringOTNetPort.queryDecoder.decode
-    dN (stringOTNetPort.query (.corruptCipher c)) = .corruptCipher c ∧
+    encStringOTCipher c =
+        encProd encBits (encProd encBits (encProd encBits encBits))
+          (c.seed0, c.seed1, c.ct0, c.ct1) ∧
+      encStringOTCipher
+          { seed0 := [true, false], seed1 := [false, true], ct0 := [true], ct1 := [false] } =
+        [true, true, true, false, false, true, false, true, true, false, true, true, false,
+          false] ∧
+      dN (stringOTNetPort.query (.corruptCipher c)) = .corruptCipher c ∧
       dN (stringOTNetPort.query .readCipher) = .readCipher ∧
       dN (stringOTNetPort.query .deliverCipher) = .deliverCipher ∧
       dN (stringOTNetPort.query .abort) = .abort ∧
@@ -137,12 +158,12 @@ private example (c : StringOTCipher) (sid : ℕ) :
       stringOTRealNetPort.replyDecoder.decode
         (stringOTRealNetPort.reply (.inr (.inr .ack))) = .inr (.inr .ack) ∧
       (encStringOTCipher ⟨[true], [false], [true, true], []⟩).length = 11 :=
-  ⟨stringOTNetPort.queryDecoder.decode_enc _, stringOTNetPort.queryDecoder.decode_enc _,
+  ⟨rfl, by decide, stringOTNetPort.queryDecoder.decode_enc _,
     stringOTNetPort.queryDecoder.decode_enc _, stringOTNetPort.queryDecoder.decode_enc _,
-    by decide, by decide, stringOTNetPort.replyDecoder.decode_enc _,
-    stringOTRealNetPort.queryDecoder.decode_enc _, stringOTRealNetPort.queryDecoder.decode_enc _,
-    stringOTRealNetPort.replyDecoder.decode_enc _, stringOTRealNetPort.replyDecoder.decode_enc _,
-    by rw [length_encStringOTCipher]; rfl⟩
+    stringOTNetPort.queryDecoder.decode_enc _, by decide, by decide,
+    stringOTNetPort.replyDecoder.decode_enc _, stringOTRealNetPort.queryDecoder.decode_enc _,
+    stringOTRealNetPort.queryDecoder.decode_enc _, stringOTRealNetPort.replyDecoder.decode_enc _,
+    stringOTRealNetPort.replyDecoder.decode_enc _, by rw [length_encStringOTCipher]; rfl⟩
 
 end Cslib.Crypto.Protocols.UC
 

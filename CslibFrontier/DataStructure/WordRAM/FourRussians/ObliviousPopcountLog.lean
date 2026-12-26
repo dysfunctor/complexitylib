@@ -10,22 +10,26 @@ module
 public import CslibFrontier.Computability.WordRAM.Time
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.ObliviousSequence
 public import Mathlib.Data.Nat.BitIndices
-import CslibFrontier.Computability.WordRAM.AddressSpace.Lift
+import CslibFrontier.Computability.Program.MapComp
+import CslibFrontier.Computability.WordRAM.AddressSpace.RandomizedRename
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Computability.WordRAM.FourRussians.AlgoCorollaries
+import CslibFrontier.Computability.WordRAM.FourRussians.Realize
+import CslibFrontier.DataStructure.WordRAM.AddressSpace.Realize
 import CslibFrontier.DataStructure.WordRAM.FourRussians.AddressSpace.ObliviousReduce
-import CslibFrontier.DataStructure.WordRAM.FourRussians.ObliviousPopcountFilter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Certified three-address-space oblivious popcount log
 
 Instantiates `FourRussians.AddressSpace.elimFriendly_fullWord_obliviousSequence` on an oblivious
 randomized XOR-masked resizable popcount stack/log (`popcountLogSpec w`) supporting `.push x`,
-`.pop`, and random-access `.queryAt i` over `popcountFamily`. A 3-register `.full` `DSCode` stores
+`.pop`, and random-access `.queryAt i` over `popcountFamily`. A constant-register `.full` `DSCode`
+(whose CPU-width-blind operation dispatcher — `¬Code.ReadsWidth`, reading `.state`'s stored cell
+width via `Store.width` — is realized from a `Store.Prog` via `Store.Realizes`, with the query
+branch typed over a read-only `.state` signature) stores
 the sampled `(w - 1)`-bit mask in `.state[0]` and the masked stack entries in
 `.state[1 .. 1 + st.length)`, starting from `initFrontier = 0` and empty `.input`, and compiles to
 plain `Basis.standard` with `O((max M 1) ^ δ)` extra space and initialization-time bounds whenever
@@ -62,7 +66,10 @@ public section
 
 namespace Cslib.DataStructure.WordRAM.FourRussians
 
-open Cslib.WordRAM (BinOp Fits fits_zero fits_self logWidth ResizeMode AddressSpaceStore)
+open Cslib.WordRAM
+  (AddressSpaceSig BinOp Fits GlueComputable fits_zero fits_self logWidth ResizeMode
+    AddressSpaceStore)
+open Cslib.WordRAM.Realization (RealizesBounded WordEncoding appendWords memoryCost)
 open Cslib.WordRAM.FourRussians hiding capMixedCode
 open Cslib.WordRAM.AddressSpace
 open Cslib.DataStructure (ObliviousSequenceSpec)
@@ -125,17 +132,24 @@ uniform `(w - 1)`-bit mask `m ~ Uniform(Fin (2 ^ (w - 1)))`. -/
   ValidOpSeq := popcountLogValid w 0
   Contract ops ν := ν = (PMF.uniformOfFintype (Fin (2 ^ (w - 1)))).map (logFold ·.val [] ops)
 
-/-! ## Raw 3-register `popcountFamily` implementation -/
+/-! ## Raw `popcountFamily` implementation via `Store.Realizes` -/
 
 section Raw
 
 private abbrev Port := ThreeAddressSpacePort
-private abbrev Store := AddressSpaceStore Port
+private abbrev LogStore := AddressSpaceStore Port
 private abbrev FullSig := ThreeAddressSpaceSig (.readWrite .full)
+private abbrev QuerySig := ThreeAddressSpaceSig .readOnly
 private abbrev pState : Port := ThreeAddressSpacePort.state
 private abbrev pIn : Port := ThreeAddressSpacePort.input
 private abbrev pOut : Port := ThreeAddressSpacePort.output
 private abbrev LogBasis (lc lf : Option ℕ) := popcountFamily.toBasis .standard lc lf
+private abbrev LogWidthBasis :=
+  popcountFamily.toWidthBasis (fun _ => 0) id monotone_const monotone_id .standard
+private abbrev eU : Unit ↪ (Fin 0 → ℕ) := WordEncoding.encode (α := Unit)
+private abbrev eN : ℕ ↪ (Fin 1 → ℕ) := WordEncoding.encode (α := ℕ)
+private abbrev LogOpEmit (n : ℕ) :=
+  ∀ {r : ℕ}, (Fin 0 → Fin r) → (Fin (0 + n + 1) → Fin r) → Code FullSig LogWidthBasis r
 
 private def logInitPre : Code FullSig (LogBasis none none) 3 :=
   .seq (.op (.alu (.inl .width) 1 Fin.elim0)) <|
@@ -144,29 +158,49 @@ private def logInitPre : Code FullSig (LogBasis none none) 3 :=
   .seq (.op (.alu (.inl (.bin .shiftLeft)) 2 ![0, 1])) <|
   .op (.alu (.inl (.bin .sub)) 2 ![2, 0])
 
--- In `opCode`, register 0 stays 0 throughout; `.state[0]` holds the sampled mask `m` and
--- `.state[1 .. 1 + st.length)` holds `st`.
-private def popcountLogRaw : DSCode .full (LogBasis none none) 3 where
-  initCode :=
-    .seq logInitPre <|
-    .seq (.rand 1 2) <|
-    .seq (.op (.grow 0 pState rfl)) (.op (.store pState rfl 0 1))
-  opCode :=
-    .seq (.op (.load 1 pIn 0)) <|
-    .seq (.op (.const 2 1)) <|
-    .branch (.eq 1 0)
-      (.seq (.op (.load 1 pIn 2)) <|
-        .seq (.op (.load 2 pState 0)) <|
-        .seq (.op (.alu (.inl (.bin .xor)) 1 ![1, 2])) <|
-        .seq (.op (.grow 2 pState rfl)) (.op (.store pState rfl 2 1)))
-      (.branch (.eq 1 2)
-        (.op (.shrink pState rfl))
-        (.seq (.op (.load 1 pIn 2)) <|
-          .seq (.op (.alu (.inl (.bin .add)) 1 ![2, 1])) <|
-          .seq (.op (.load 1 pState 1)) <|
-          .seq (.op (.alu (.inl .width) 2 Fin.elim0)) <|
-          .seq (.op (.alu (.inr ⟨0, Nat.zero_lt_one⟩) 1 ![2, 1])) <|
-          .op (.store pOut rfl 0 1)))
+private def logInitCode : Code FullSig (LogBasis none none) 3 :=
+  .seq logInitPre <|
+  .seq (.rand 1 2) <|
+  .seq (.op (.grow 0 pState rfl)) (.op (.store pState rfl 0 1))
+
+private def logEmitOp {n : ℕ} (emit : LogOpEmit n) : Code FullSig LogWidthBasis (n + 3) :=
+  emit Fin.elim0 (Fin.castLE (by omega))
+
+-- `.state[0]` holds the sampled mask `m` and `.state[1 .. 1 + st.length)` holds `st`.
+private def popcountLogRaw {n : ℕ} (op : Code FullSig LogWidthBasis (n + 3)) :
+    DSCode .full (LogBasis none none) (n + 3) where
+  initCode := logInitCode.rename (Fin.castLE (Nat.le_add_left 3 n))
+  opCode := op.mapSimulates
+    (popcountFamily.uncapWidthSim (fun _ => 0) id monotone_const monotone_id)
+
+private theorem querySig_le : QuerySig ≤ FullSig := by
+  rintro (⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩)
+  exacts [⟨(fun h => by cases h), (fun h => by cases h), (fun h => by cases h)⟩, le_rfl, le_rfl]
+
+private def logPushProg : Store.Prog FullSig Unit := do
+  let x ← Store.read pIn 1
+  let m ← Store.read pState 0
+  let pos ← Store.grow pState rfl
+  Store.write pState rfl pos (x ^^^ m)
+
+private def logQueryProg : Store.Prog QuerySig Unit := do
+  let i ← Store.read pIn 1
+  let v ← Store.read pState (1 + i)
+  let _ ← Store.width pState
+  Store.write pOut rfl 0 v.bitIndices.length
+
+private def logOpProg : Store.Prog FullSig Unit := do
+  let tag ← Store.read pIn 0
+  if tag = 0 then logPushProg
+  else if tag = 1 then Store.shrink pState rfl
+  else Store.weaken querySig_le logQueryProg
+
+private abbrev logOpSafe (w : ℕ) (s : LogStore) : Prop :=
+  Fits w 1 ∧ (s pState).width ≤ w ∧ Fits w (s pState).frontier
+
+private abbrev LogOpSpec (n C : ℕ) (emit : LogOpEmit n) : Prop :=
+  Store.Realizes.Spec FullSig LogWidthBasis (fun _ : Unit => logOpProg) eU eU
+    (fun w _ s => logOpSafe w s) (fun _ _ => 0) n C emit
 
 private abbrev logEncode (w : ℕ) : PopcountLogOp → WordRAM.AddressSpace
   | .push x => WordRAM.AddressSpace.ofList w [0, x]
@@ -217,15 +251,6 @@ private theorem log_width {w : ℕ} {x : Data Port 3} (d : Fin 3) :
       (fun z pk => z = x.set d w ∧ ∀ p, pk p = (x.addressSpaces p).frontier) 1 :=
   .op (Data.put_eq_some.mpr ⟨fits_self w, rfl⟩) ⟨rfl, fun _ => max_self _⟩
 
-private theorem log_load_state {w val : ℕ} {x : Data Port 3} (d a : Fin 3)
-    (hlt : x.regs a < (x.addressSpaces pState).frontier)
-    (hm : (x.addressSpaces pState).mem (x.regs a) = val) (hv : Fits w val) :
-    CodeExecPeak (σ := FullSig) (B := LogBasis (some 0) (some w)) w
-      (.op (.load d pState a)) x
-      (fun z pk => z = x.set d val ∧ ∀ p, pk p = (x.addressSpaces p).frontier) 1 := by
-  simpa only [hm] using CodeExecPeak.load (σ := FullSig) (B := LogBasis (some 0) (some w))
-    (x := x) (d := d) (a := a) (t := pState) hlt (hm.symm ▸ hv)
-
 private theorem log_grow_store {w : ℕ} {x : Data Port 3} {d s : Fin 3} (hne : s ≠ d)
     (hv : Fits (x.addressSpaces pState).width (x.regs s))
     (hfit : Fits w ((x.addressSpaces pState).frontier + 1)) :
@@ -254,9 +279,18 @@ private theorem log_grow_store {w : ℕ} {x : Data Port 3} {d s : Fin 3} (hne : 
   · rw [hpk i]
     by_cases hit : i = pState <;> simp [y, x₁, Data.set, Data.setAddressSpace, hit]
 
-private theorem log_init_exec {w : ℕ} (hw : 2 ≤ w) :
-    ∃ ν₀ : PMF (LatentState (Fin (2 ^ (w - 1))) Store),
-      CodeExecStore w (FourRussians.AddressSpace.capDSCode 0 w popcountLogRaw).initCode
+private theorem unifFin_pow_sub_one_map {α : Type*} (w : ℕ) (f : ℕ → α) :
+    ((ProbComp.unifFin (2 ^ (w - 1) - 1)).eval.map fun k => f k.val) =
+      (PMF.uniformOfFintype (Fin (2 ^ (w - 1)))).map fun m => f m.val := by
+  rw [ProbComp.eval_unifFin, ← PMF.uniformOfFintype_map_equiv
+    (finCongr (Nat.sub_add_cancel Nat.one_le_two_pow)), PMF.map_comp]
+  rfl
+
+private theorem log_init_exec {n w : ℕ} (hw : 2 ≤ w) :
+    ∃ ν₀ : PMF (LatentState (Fin (2 ^ (w - 1))) LogStore),
+      CodeExecStore w
+        (FourRussians.AddressSpace.capMixedCode 0 w
+          (logInitCode.rename (Fin.castLE (Nat.le_add_left 3 n))))
         (callStore (zeroAddressSpace w 0) (WordRAM.AddressSpace.empty w) w 0)
         (threeAddressSpacePeak 1 0 0) 8 (ν₀.map LatentState.data) ∧
       (ν₀.map latentStatePort).map LatentState.latent =
@@ -264,8 +298,7 @@ private theorem log_init_exec {w : ℕ} (hw : 2 ≤ w) :
       ∀ t ∈ (ν₀.map latentStatePort).support, LogRep w t.latent [] t.data := by
   have hpow : Fits w (2 ^ (w - 1)) := Nat.pow_lt_pow_right one_lt_two (by omega)
   have hsub : Fits w (2 ^ (w - 1) - 1) := by fits
-  let x₀ : Data Port 3 :=
-    Data.init (callStore (zeroAddressSpace w 0) (WordRAM.AddressSpace.empty w) w 0)
+  let x₀ : Data Port 3 := Data.init (callStore (zeroAddressSpace w 0) (.empty w) w 0)
   let x1 := x₀.set 1 w
   let x2 := x1.set 0 1
   let x3 := x2.set 1 (w - 1)
@@ -305,15 +338,17 @@ private theorem log_init_exec {w : ℕ} (hw : 2 ≤ w) :
         threeAddressSpaceStore, packDSStore, zeroAddressSpace, WordRAM.AddressSpace.empty,
         threeAddressSpacePeak]
   let μ_d : PMF (Data Port 3) := μ_u.map fun m => post m.val
-  have d_all : CodeExecDist w (FourRussians.AddressSpace.capDSCode 0 w popcountLogRaw).initCode
+  have d_all : CodeExecDist w (FourRussians.AddressSpace.capMixedCode 0 w logInitCode)
       x₀ pk 8 μ_d :=
     ((CodeExecDist.of_codeExecPeak e_pre).seq_pure
-      (d_rand.seq_const d_tail fun _ _ => le_rfl)).congr_dist
-      (PMF.bind_map _ _ _) (by norm_num)
+      (d_rand.seq_const d_tail fun _ _ => le_rfl)).congr_dist (PMF.bind_map _ _ _) (by norm_num)
   have hbd_all := d_all.post_bounded (Data.bounded_init w
     (bounded_callStore (bounded_zeroAddressSpace w 0) (WordRAM.AddressSpace.bounded_empty w)))
   refine ⟨μ_u.map fun m => ⟨m, (post m.val).addressSpaces⟩,
-    CodeExecStore.of_codeExecDist d_all (by simp only [μ_d, PMF.map_comp, Function.comp_def]),
+    CodeExecStore.of_codeExecDist
+      (d_all.rename (f := Fin.castLE (Nat.le_add_left 3 n)) (x := Data.init _)
+        (Fin.castLE_injective _))
+      (by simp only [μ_d, PMF.map_comp, Function.comp_def, Data.extend_addressSpaces]),
     ((PMF.map_comp _ _ _).trans (PMF.map_comp _ _ _)).trans (PMF.map_id μ_u), fun _ ht => ?_⟩
   supp_cases ht with ⟨_, ⟨m, hm_u, rfl⟩, rfl⟩
   exact ⟨(hbd_all _ ((PMF.mem_support_map_iff _ _ _).mpr ⟨m, hm_u, rfl⟩)).2 pState,
@@ -322,227 +357,288 @@ private theorem log_init_exec {w : ℕ} (hw : 2 ≤ w) :
     by simp [latentStatePort, post, Data.set, Data.setAddressSpace],
     fun _ hi => absurd hi (Nat.not_lt_zero _)⟩
 
-private theorem log_prologue {w tag outL n : ℕ} {b : WordRAM.AddressSpace} {tail : List ℕ}
-    {c : Code FullSig (LogBasis (some 0) (some w)) 3} {post : Data Port 3 → (Port → ℕ) → Prop}
-    (htag : Fits w tag) (h1 : Fits w 1)
-    (hcont :
-      let x₀ : Data Port 3 := Data.init
-        (callStore b (WordRAM.AddressSpace.ofList w (tag :: tail)) w outL)
-      CodeExecPeak w c ((x₀.set 1 tag).set 2 1) post n) :
-    CodeExecPeak w (.seq (.op (.load 1 pIn 0)) (.seq (.op (.const 2 1)) c))
-      (Data.init (callStore b (WordRAM.AddressSpace.ofList w (tag :: tail)) w outL))
-      post (1 + (1 + n)) :=
-  let x₀ : Data Port 3 :=
-    Data.init (callStore b (WordRAM.AddressSpace.ofList w (tag :: tail)) w outL)
-  CodeExecPeak.seq_eq_same
-    (CodeExecPeak.load (x := x₀) (d := 1) (a := 0) (t := pIn) (Nat.succ_pos _) htag)
-    (fun _ => le_rfl) <|
-  CodeExecPeak.seq_eq_same (CodeExecPeak.const (x := x₀.set 1 tag) (d := 2) h1)
-    (fun _ => le_rfl) hcont
+private theorem realizes_const {σ : AddressSpaceSig Port} {δ : Type} {k : ℕ}
+    (enc : δ ↪ (Fin k → ℕ)) (c : ℕ) :
+    Store.Realizes σ LogWidthBasis (fun _ => pure c) enc eN
+      (fun w _ _ => True ∧ Fits w c) (fun _ _ => 0) :=
+  Store.Realizes.of_pure_bounded <|
+    RealizesBounded.pure₀ enc eN (fun _ => c) (fun _ _ => c)
+      (P := fun _ => True) (bound := fun _ => c) (fun w _ => Fits w c)
+      (fun _ _ => rfl) (fun _ => GlueComputable.const c fun _ _ => le_rfl)
+      (fun _ _ _ _ h => h)
 
-private theorem log_push_exec {w x_val : ℕ} {m : Fin (2 ^ (w - 1))} {st : List ℕ}
-    {b : WordRAM.AddressSpace} (hw : 2 ≤ w) (hr : LogRep w m st b) (hx : x_val < 2 ^ w)
-    (hpk : Fits w (1 + st.length + 1)) :
-    ∃ y : Data Port 3,
-      CodeExecPeak w (FourRussians.AddressSpace.capMixedCode 0 w popcountLogRaw.opCode)
-        (Data.init (callStore b (logEncode w (.push x_val)) w 0))
-        (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak (1 + st.length + 1) 2 0 p) 8 ∧
-      LogRep w m (st ++ [x_val ^^^ m.val]) (y.addressSpaces pState) := by
-  have hm : Fits w m.val := m.isLt.trans (Nat.pow_lt_pow_right one_lt_two (by omega))
-  have hxm : Fits w (x_val ^^^ m.val) := (filter_xor_fit (by omega) hx m).1
-  let x₀ : Data Port 3 := Data.init (callStore b (WordRAM.AddressSpace.ofList w [0, x_val]) w 0)
-  let x2 := (x₀.set 1 0).set 2 1
-  let x3 := x2.set 1 x_val
-  let x4 := x3.set 2 m.val
-  let x5 := x4.set 1 (x_val ^^^ m.val)
-  have hfr := hr.frontier_eq
-  let b' : WordRAM.AddressSpace :=
-    ⟨b.width, b.frontier + 1, Function.update b.mem b.frontier (x_val ^^^ m.val)⟩
-  let y := (x5.setAddressSpace pState b').set 2 b.frontier
-  have e_m := log_load_state (x := x3) 2 0 (show 0 < b.frontier by omega) hr.mask_eq hm
-  have e_gs := log_grow_store (x := x5) (d := 2) (s := 1) (by decide)
-    (show Fits b.width (x_val ^^^ m.val) from hr.width_eq.symm ▸ hxm)
-    (show Fits w (b.frontier + 1) from hfr.symm ▸ hpk)
-  have hex : CodeExecPeak w (FourRussians.AddressSpace.capMixedCode 0 w popcountLogRaw.opCode) x₀
-      (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak (1 + st.length + 1) 2 0 p) 8 :=
-    log_prologue (fits_zero w) (by fits) <|
-    .branch_pos (show WordRAM.Cond.Holds (.eq 1 0) _ by
-      simp [WordRAM.Cond.Holds, Data.set, Data.init]) <|
-    CodeExecPeak.seq_eq_same
-      (CodeExecPeak.load (x := x2) (d := 1) (a := 2) (t := pIn) Nat.one_lt_two hx)
-      (fun _ => le_rfl) <|
-    CodeExecPeak.seq_eq_same e_m (fun _ => le_rfl) <|
-    CodeExecPeak.seq_eq_same (log_bin (x := x4) .xor 1 1 2 rfl hxm) (fun _ => le_rfl) <|
-    e_gs.mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun p => by
-      rw [hp p]
-      rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;>
-        simp [x5, x4, x3, x2, x₀, Data.set, Data.setAddressSpace, Data.init, callStore,
-          threeAddressSpaceStore, packDSStore, WordRAM.AddressSpace.ofList, zeroAddressSpace,
-          threeAddressSpacePeak, hfr]⟩) le_rfl
-  obtain ⟨_, _, ⟨rfl, _⟩, hy_bd⟩ := (hex.post_bounded (Data.bounded_init w
-    (bounded_callStore hr.bounded (by simp [Fits, hx])))).exists_post
-  refine ⟨y, hex, hy_bd.2 pState, by simp [y, b', Data.set, Data.setAddressSpace, hr.width_eq],
-    by simp [y, b', Data.set, Data.setAddressSpace, hfr, add_assoc],
-    by
-      simp only [y, b', Data.set, Data.setAddressSpace, Function.update_self, hfr]
-      rw [Function.update_of_ne (by omega), hr.mask_eq],
+private theorem realizes_stdBin {σ : AddressSpaceSig Port} {δ : Type} {k : ℕ}
+    (enc : δ ↪ (Fin k → ℕ)) (op : BinOp) (i j : Fin k) :
+    Store.Realizes σ LogWidthBasis (fun d => pure (op.eval (enc d i) (enc d j))) enc eN
+      (fun w d _ => True ∧ Fits w (op.eval (enc d i) (enc d j))) (fun _ _ => 0) :=
+  (Store.Realizes.of_pure_bounded (σ := σ) <|
+    RealizesBounded.pure₀ (B := .standard) enc eN (fun d => op.eval (enc d i) (enc d j))
+      (fun _ v => op.eval (v i) (v j)) (P := fun _ => True)
+      (bound := fun v => max (max (v i) (v j)) (op.eval (v i) (v j)))
+      (fun w v => Fits w (op.eval (v i) (v j))) (fun _ _ => rfl)
+      (fun _ => GlueComputable.bin_standard
+        (GlueComputable.proj i fun _ _ => (le_max_left _ _).trans (le_max_left _ _))
+        (GlueComputable.proj j fun _ _ => (le_max_right _ _).trans (le_max_left _ _))
+        op fun _ _ => le_max_right _ _)
+      (fun _ _ hv _ h => max_lt (max_lt (hv i) (hv j)) h)).mapSimulates
+    (.ofHom (popcountFamily.baseHomWidth (fun _ => 0) id monotone_const monotone_id .standard))
+
+private theorem realizes_popcount :
+    Store.Realizes QuerySig LogWidthBasis
+      (fun p : ℕ × ℕ => pure p.2.bitIndices.length) (WordEncoding.encode (α := ℕ × ℕ)) eN
+      (fun w p _ => BitOpPre popcountBitOp (some w) w p)
+      (fun p _ => memoryCost (bitOpProg popcountBitOp p) ⟨fun _ => 0, 0⟩ + 0) :=
+  Store.Realizes.of_bounded_zero
+    (popcountFamily.realizesBounded_widthFriendly ⟨0, Nat.zero_lt_one⟩ (fun _ => 0) id
+      monotone_const monotone_id)
+    (fun _ p _ => validHistory_bitOpProg _ p _)
+    (fun w p _ => congrArg Memory.State.frontier (clientState_bitOpProg _ w p _))
+    (fun _ ⟨_, _⟩ ⟨_, hv, _⟩ => by
+      rw [clientResult_bitOpProg, dite_eq_left hv]
+      rfl)
+
+private theorem realizes_logOp :
+    Store.Realizes FullSig LogWidthBasis (fun _ : Unit => logOpProg) eU eU
+      (fun w _ s => logOpSafe w s) (fun _ _ => 0) := by
+  let e1 := appendWords eU eN
+  let e3 := appendWords (appendWords e1 eN) eN
+  let e5 := appendWords (appendWords e3 eN) eN
+  let e7 := appendWords (appendWords e5 eN) eN
+  have hpush := (Store.Realizes.read (σ := FullSig) (B := LogWidthBasis) e3 pIn 1).bind <|
+    (Store.Realizes.read (appendWords e3 eN) pState 0).bind <|
+    (realizes_stdBin e5 .xor 3 4).bind <|
+    (Store.Realizes.grow (σ := FullSig) (appendWords e5 eN) pState rfl).bind <|
+    Store.Realizes.write (σ := FullSig) e7 pState rfl 6 5
+  have hquery := (Store.Realizes.read (σ := QuerySig) (B := LogWidthBasis) e3 pIn 1).bind <|
+    (realizes_stdBin (appendWords e3 eN) .add 1 3).bind <|
+    (Store.Realizes.read e5 pState 4).bind <|
+    (Store.Realizes.width (appendWords e5 eN) pState).bind <|
+    (realizes_popcount.reindex (fun d => (e7 d 6, e7 d 5)) e7 ![6, 5]
+      (fun _ j => match j with | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl)).bind <|
+    Store.Realizes.write (σ := QuerySig) (appendWords e7 eN) pOut rfl 0 7
+  have hraw := (realizes_const (σ := FullSig) eU 0).bind <|
+    (realizes_const e1 1).bind <|
+    (Store.Realizes.read (appendWords e1 eN) pIn 0).bind <|
+    Store.Realizes.branch (.eq 2 0) hpush <|
+    Store.Realizes.branch (.eq 2 1)
+      (Store.Realizes.shrink (σ := FullSig) e3 pState rfl) (hquery.weaken querySig_le)
+  refine ((hraw.mono_mul 12 ?_).congr (p' := fun _ => logOpProg) ?_).consequence_valid ?_
+  · intro _ _
+    simp only [memoryCost_bitOpProg]
+    split_ifs <;> omega
+  · intro _
+    dsimp only [logOpProg]
+    exact congrArg (PFunctor.FreeM.bind (Store.read (σ := FullSig) pIn 0)) (funext fun _ =>
+      ite_congr rfl (fun _ => rfl) (fun _ => ite_congr rfl (fun _ => rfl) (fun _ => rfl)))
+  · intro w _ s _ hbd hv ⟨h1, hsw, hfr⟩
+    refine ⟨⟨trivial, fits_zero w⟩, ⟨trivial, h1⟩, trivial, ?_⟩
+    have hv' : (Store.spec FullSig w).ValidHistory s ((Store.spec FullSig w).clientHistory s
+        (if (s pIn).mem 0 = 0 then logPushProg
+         else if (s pIn).mem 0 = 1 then Store.shrink pState rfl
+         else Store.weaken querySig_le logQueryProg)) := hv.2
+    split
+    next h0 =>
+      rw [ite_eq_left (show (s pIn).mem 0 = 0 from h0)] at hv'
+      obtain ⟨⟨_, hx⟩, ⟨_, hm⟩, _⟩ := hv'
+      exact ⟨trivial, trivial, ⟨trivial, Nat.xor_lt_two_pow hx hm⟩, trivial, trivial⟩
+    next h0 =>
+      split
+      next _ => exact trivial
+      next h1t =>
+        rw [ite_eq_right (show (s pIn).mem 0 ≠ 0 from h0),
+          ite_eq_right (show (s pIn).mem 0 ≠ 1 from h1t)] at hv'
+        obtain ⟨_, ⟨hlt, _⟩, _⟩ := hv'
+        have hvf := (hbd pState).mem_fits (1 + (s pIn).mem 1)
+        exact ⟨trivial, ⟨trivial, hlt.trans hfr⟩, trivial, trivial,
+          ⟨fun _ hk => hsw.trans_eq (Option.some.inj hk), hvf,
+            (popcountBitOp_le _ ⟨_, hvf⟩).trans_lt (hsw.trans_lt (fits_self w))⟩, trivial⟩
+
+private theorem codeExecPeak_capMixedCode {r w bound : ℕ}
+    {c : Code FullSig LogWidthBasis r} {x : Data Port r} {post : Data Port r → (Port → ℕ) → Prop}
+    (h : CodeExecPeak w c x post bound) :
+    CodeExecPeak w (FourRussians.AddressSpace.capMixedCode 0 w
+      (c.mapSimulates (popcountFamily.uncapWidthSim (fun _ => 0) id monotone_const monotone_id)))
+      x post bound := by
+  dsimp only [FourRussians.AddressSpace.capMixedCode, Code.mapSimulates]
+  rw [Cslib.Program.Code.map_map, Function.id_comp]
+  refine (h.map (σ₂ := FullSig) (B' := LogBasis (some 0) (some w)) _ id id id
+    (fun _ => rfl) (fun _ _ => rfl) (fun o _ _ he => ?_) (fun _ _ => Iff.rfl)).mono
+    (fun _ _ ⟨_, _, hp, rfl, rfl⟩ => hp) le_rfl
+  cases o with
+  | alu f _ _ => cases f <;> exact ⟨_, rfl, he⟩
+  | _ => exact ⟨_, rfl, he⟩
+
+private abbrev logCallStore (w : ℕ) (b : WordRAM.AddressSpace) (o : PopcountLogOp) : LogStore :=
+  callStore b (logEncode w o) w (logOutLen o)
+
+private abbrev logNextStore (w : ℕ) (b : WordRAM.AddressSpace) (o : PopcountLogOp) : LogStore :=
+  (Store.spec FullSig w).clientState (logCallStore w b o) logOpProg
+
+private theorem log_ofList_pair {w a c : ℕ} (ha : Fits w a) (hc : Fits w c) :
+    (WordRAM.AddressSpace.ofList w [a, c]).Bounded :=
+  WordRAM.AddressSpace.bounded_ofList_iff.mpr
+    (List.forall_mem_cons.mpr ⟨ha, List.forall_mem_cons.mpr ⟨hc, fun _ h => nomatch h⟩⟩)
+
+private theorem log_set_getD (s : LogStore) (t : Port) {o : Option WordRAM.AddressSpace}
+    {c : WordRAM.AddressSpace} (ho : o = some c) :
+    Function.update s t (o.getD (s t)) t = c := by
+  rw [Function.update_self, ho, Option.getD_some]
+
+private theorem log_update_frontier_le {s : LogStore} {pk : Port → ℕ} {t : Port}
+    {o : Option WordRAM.AddressSpace} {c : WordRAM.AddressSpace}
+    (hs : ∀ p, (s p).frontier ≤ pk p) (ho : o = some c) (hc : c.frontier ≤ pk t)
+    (p : Port) : (Function.update s t (o.getD (s t)) p).frontier ≤ pk p := by
+  rcases eq_or_ne p t with rfl | hp
+  · rwa [log_set_getD _ _ ho]
+  · exact (congrArg WordRAM.AddressSpace.frontier (Function.update_of_ne hp _ _)).le.trans (hs p)
+
+private theorem LogRep.of_update {w : ℕ} {m : Fin (2 ^ (w - 1))} {st : List ℕ}
+    {b b' : WordRAM.AddressSpace} (hr : LogRep w m st b) (k v fr : ℕ) (st' : List ℕ)
+    (hbd : b'.Bounded) (heq : b' = ⟨b.width, fr, Function.update b.mem k v⟩)
+    (hfr : fr = 1 + st'.length) (hk0 : 0 < k) (hk : k ≤ 1 + st.length)
+    (hpre : ∀ i, 1 + i < k → st'[i]? = st[i]?)
+    (htop : ∀ i, k ≤ 1 + i → i < st'.length → 1 + i = k ∧ st'[i]? = some v) :
+    LogRep w m st' b' := by
+  subst heq
+  refine ⟨hbd, hr.width_eq, hfr, (Function.update_of_ne (by omega) _ _).trans hr.mask_eq,
     fun i hi => ?_⟩
-  simp only [y, b', Data.set, Data.setAddressSpace, Function.update_self, hfr]
-  rcases Nat.lt_succ_iff_lt_or_eq.mp (by simpa using hi) with hlt | rfl
-  · update_simp
-    rw [hr.elem_eq i hlt, List.getElem!_eq_getElem?_getD, List.getElem!_eq_getElem?_getD,
-      List.getElem?_append_left hlt]
-  · simp
+  dsimp only
+  by_cases hlt : 1 + i < k
+  · rw [Function.update_of_ne (by omega), hr.elem_eq i (by omega),
+      List.getElem!_eq_getElem?_getD, List.getElem!_eq_getElem?_getD, hpre i hlt]
+  · obtain ⟨rfl, hq⟩ := htop i (by omega) hi
+    rw [Function.update_self, List.getElem!_eq_getElem?_getD, hq, Option.getD_some]
 
-private theorem log_pop_exec {w : ℕ} {m : Fin (2 ^ (w - 1))} {st : List ℕ}
-    {b : WordRAM.AddressSpace} (hw : 2 ≤ w) (hr : LogRep w m st b) (hst : 0 < st.length) :
-    ∃ y : Data Port 3,
-      CodeExecPeak w (FourRussians.AddressSpace.capMixedCode 0 w popcountLogRaw.opCode)
-        (Data.init (callStore b (logEncode w .pop) w 0))
-        (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak (1 + st.length) 1 0 p) 6 ∧
-      LogRep w m st.dropLast (y.addressSpaces pState) := by
-  have h1 : Fits w 1 := WordRAM.fits_one (by omega)
-  let x₀ : Data Port 3 := Data.init (callStore b (WordRAM.AddressSpace.ofList w [1]) w 0)
-  let x2 := (x₀.set 1 1).set 2 1
-  have hfr := hr.frontier_eq
-  let b' : WordRAM.AddressSpace :=
-    ⟨b.width, b.frontier - 1, Function.update b.mem (b.frontier - 1) 0⟩
-  let y := x2.setAddressSpace pState b'
-  have hex : CodeExecPeak w (FourRussians.AddressSpace.capMixedCode 0 w popcountLogRaw.opCode) x₀
-      (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak (1 + st.length) 1 0 p) 6 :=
-    log_prologue h1 h1 <|
-    .branch_neg (by simp [WordRAM.Cond.Holds, Data.set, Data.init]) <|
-    .branch_pos (show WordRAM.Cond.Holds (.eq 1 2) _ by simp [WordRAM.Cond.Holds, Data.set]) <|
-    (CodeExecPeak.shrink (w := w) (x := x2) (t := pState) (hs := rfl)
-      (show 1 ≤ b.frontier by omega)).mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun p => by
-        rw [hp p]
-        rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-        · exact hr.frontier_eq.le
-        · exact le_rfl
-        · exact le_rfl⟩) le_rfl
-  obtain ⟨_, _, ⟨rfl, _⟩, hy_bd⟩ := (hex.post_bounded (Data.bounded_init w
-    (bounded_callStore hr.bounded (by simp [h1])))).exists_post
-  refine ⟨y, hex, hy_bd.2 pState, by simp [y, b', Data.setAddressSpace, hr.width_eq],
-    by
-      simp only [y, b', Data.setAddressSpace, Function.update_self, hfr, List.length_dropLast]
-      omega,
-    by
-      simp only [y, b', Data.setAddressSpace, Function.update_self, hr.frontier_eq]
-      update_simp using hr.mask_eq,
-    fun i hi => ?_⟩
-  have hi' : i < st.length - 1 := by simpa using hi
-  simp only [y, b', Data.setAddressSpace, Function.update_self, hr.frontier_eq]
-  update_simp
-  rw [hr.elem_eq i (by omega),
-    List.getElem!_eq_getElem?_getD, List.getElem!_eq_getElem?_getD,
-    List.getElem?_dropLast, ite_eq_left hi']
+private theorem log_run_op {n C w : ℕ} {emit : LogOpEmit n} {m : Fin (2 ^ (w - 1))}
+    {st : List ℕ} {b : WordRAM.AddressSpace} {pref : List PopcountLogOp} {o : PopcountLogOp}
+    (hspec : LogOpSpec n C emit) (hw : 2 ≤ w) (hr : LogRep w m st b)
+    (hlen : st.length = logStackLen pref) (hpk : Fits w (logPeak pref o))
+    (hin : (logEncode w o).Bounded)
+    (hv : (Store.spec FullSig w).ValidHistory (logCallStore w b o)
+      ((Store.spec FullSig w).clientHistory (logCallStore w b o) logOpProg))
+    (hc : Store.cost logOpProg (logCallStore w b o) ≤ 5)
+    (hp : (∀ p, (logCallStore w b o p).frontier ≤
+        threeAddressSpacePeak (logPeak pref o) (logEncode w o).frontier (logOutLen o) p) →
+      ∀ p, Store.peak logOpProg (logCallStore w b o) p ≤
+        threeAddressSpacePeak (logPeak pref o) (logEncode w o).frontier (logOutLen o) p) :
+    CodeExecStore w
+      (FourRussians.AddressSpace.capDSCode 0 w (popcountLogRaw (logEmitOp emit))).opCode
+      (logCallStore w b o)
+      (threeAddressSpacePeak (logPeak pref o) (logEncode w o).frontier (logOutLen o))
+      ((C * 6 : ℕ) : ℝ≥0∞) (PMF.pure (logNextStore w b o)) ∧
+    (logNextStore w b o pState).Bounded := by
+  have hfr : b.frontier ≤ logPeak pref o := by
+    have := hr.frontier_eq
+    cases o <;> dsimp only [logPeak] <;> omega
+  have h0 (p : Port) : (logCallStore w b o p).frontier ≤
+      threeAddressSpacePeak (logPeak pref o) (logEncode w o).frontier (logOutLen o) p := by
+    rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩
+    exacts [hfr, le_rfl, le_rfl]
+  have hx := Data.bounded_init (r := n + 3) w
+    (bounded_callStore (outWidth := w) (outLen := logOutLen o) hr.bounded hin)
+  obtain ⟨_, hrun⟩ := hspec (r := n + 3) Fin.elim0 (Fin.castLE (by omega))
+    (Fin.castLE_injective _) (fun i => i.elim0)
+  obtain ⟨y, hex, hm, _, _⟩ := hrun w () (Data.init _) hx (funext fun i => i.elim0)
+    ⟨WordRAM.fits_one (by omega), hr.width_eq.le, hfr.trans_lt hpk⟩ hv
+  obtain ⟨y₀, _, ⟨hy₀, _⟩, hy_bd⟩ := (hex.post_bounded hx).exists_post
+  subst y₀
+  have hex' := (codeExecPeak_capMixedCode hex).mono
+    (fun _ _ ⟨hz, hq⟩ => And.intro hz fun p => (hq p).trans (hp h0 p))
+    (Nat.mul_le_mul_left C (Nat.succ_le_succ hc))
+  exact ⟨CodeExecStore.of_codeExecDist (.of_codeExecPeak hex')
+    ((PMF.pure_map Data.addressSpaces y).trans (congrArg PMF.pure hm)),
+    Eq.mp (congrArg (fun s : LogStore => (s pState).Bounded) hm) (hy_bd.2 pState)⟩
 
-private theorem log_query_exec {w idx : ℕ} {m : Fin (2 ^ (w - 1))} {st : List ℕ}
-    {b : WordRAM.AddressSpace} (hw : 2 ≤ w) (hr : LogRep w m st b) (hidx : idx < st.length)
-    (hpk : Fits w (1 + st.length)) :
-    ∃ y : Data Port 3,
-      CodeExecPeak w (FourRussians.AddressSpace.capMixedCode 0 w popcountLogRaw.opCode)
-        (Data.init (callStore b (logEncode w (.queryAt idx)) w 1))
-        (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak (1 + st.length) 2 1 p) 12 ∧
-      (y.addressSpaces pOut).read? 0 = some (st[idx]!).bitIndices.length ∧
-      LogRep w m st (y.addressSpaces pState) := by
-  have h2 : Fits w 2 := Fits.mono (by decide : Fits 2 2) hw
-  have hfr := hr.frontier_eq
-  have hlt : 1 + idx < b.frontier := by omega
-  have hv : Fits w st[idx]! := hr.elem_eq idx hidx ▸ hr.width_eq ▸ hr.bounded.1 (1 + idx) hlt
-  have hpf : Fits w (st[idx]!).bitIndices.length :=
-    (popcountBitOp_le w ⟨st[idx]!, hv⟩).trans_lt (fits_self w)
-  let x₀ : Data Port 3 := Data.init (callStore b (WordRAM.AddressSpace.ofList w [2, idx]) w 1)
-  let x2 := (x₀.set 1 2).set 2 1
-  let x3 := x2.set 1 idx
-  let x4 := x3.set 1 (1 + idx)
-  let x5 := x4.set 1 st[idx]!
-  let x6 := x5.set 2 w
-  let x7 := x6.set 1 (st[idx]!).bitIndices.length
-  let y := x7.write pOut 0 (st[idx]!).bitIndices.length
-  have e_v := log_load_state (x := x4) 1 1 hlt (hr.elem_eq idx hidx) hv
-  have hev := liftSingleOp_eval (σ := FullSig) (t := pState) (ht := rfl) (L := 0) (x := x6)
-    (B := LogBasis (some 0) (some w)) (o := .alu (.inr ⟨0, Nat.zero_lt_one⟩) 1 ![2, 1])
-    (fun h => nomatch h) (Nat.zero_le _) (fun h => nomatch h) (fun _ h => nomatch h) trivial
-    (popcountFamily_op_eval (Lc := 0) (Lf := w) (d := x6.toWordRAMData pState)
-      1 2 1 le_rfl rfl rfl hv hpf)
-  rw [Data.embedWordRAM_set, Data.embedWordRAM_toWordRAMData] at hev
-  refine ⟨y, log_prologue h2 (by fits) <|
-    .branch_neg (show ¬WordRAM.Cond.Holds (.eq 1 0) _ by
-      simp [WordRAM.Cond.Holds, Data.set, Data.init]) <|
-    .branch_neg (show ¬WordRAM.Cond.Holds (.eq 1 2) _ by
-      simp [WordRAM.Cond.Holds, Data.set]) <|
-    CodeExecPeak.seq_eq_same
-      (CodeExecPeak.load (x := x2) (d := 1) (a := 2) (t := pIn) Nat.one_lt_two
-        (show Fits w idx by fits))
-      (fun _ => le_rfl) <|
-    CodeExecPeak.seq_eq_same
-      (log_bin (x := x3) (res := 1 + idx) .add 1 2 1 rfl (by fits)) (fun _ => le_rfl) <|
-    CodeExecPeak.seq_eq_same e_v (fun _ => le_rfl) <|
-    CodeExecPeak.seq_eq_same (log_width (x := x5) 2) (fun _ => le_rfl) <|
-    CodeExecPeak.seq_eq_same (.op hev ⟨rfl, fun _ => max_self _⟩) (fun _ => le_rfl) <|
-    (CodeExecPeak.store (w := w) (x := x7) (t := pOut) (ht := rfl) (a := 0) (s := 1)
-      Nat.zero_lt_one hpf).mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun p => by
-        rw [hp p]
-        rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-        · exact hr.frontier_eq.le
-        · exact le_rfl
-        · exact le_rfl⟩) le_rfl,
-    WordRAM.AddressSpace.read?_eq_some.mpr
-      ⟨Nat.zero_lt_one.trans_eq (Data.write_frontier x7 pOut 0 _ pOut).symm, by simp [y]⟩,
-    by rwa [Data.write_addressSpaces_ne _ (fun h : pState = pOut => nomatch h)]⟩
-
-private theorem log_step_exec {w : ℕ} (hw : 2 ≤ w) (pref : List PopcountLogOp) (o : PopcountLogOp)
+private theorem log_step_exec {n C w : ℕ} {emit : LogOpEmit n} (hspec : LogOpSpec n C emit)
+    (hw : 2 ≤ w) (pref : List PopcountLogOp) (o : PopcountLogOp)
     {m : Fin (2 ^ (w - 1))} {st : List ℕ} {b : WordRAM.AddressSpace}
     (hlen : st.length = logStackLen pref) (hr : LogRep w m st b)
     (hval : match o with
       | .push x => x < 2 ^ w | .pop => 0 < logStackLen pref | .queryAt i => i < logStackLen pref)
     (hpk : Fits w (logPeak pref o)) :
-    ∃ s' : Store,
-      (logEncode w o).Bounded ∧
-      CodeExecStore w (FourRussians.AddressSpace.capDSCode 0 w popcountLogRaw).opCode
-        (callStore b (logEncode w o) w (logOutLen o))
-        (threeAddressSpacePeak (logPeak pref o) (logEncode w o).frontier (logOutLen o))
-        ((12 : ℕ) : ℝ≥0∞) (PMF.pure s') ∧
-      LogRep w m (popcountLogStep m.val st o).1 (s' pState) ∧
-      logDecode o (s' pOut) = some (popcountLogStep m.val st o).2 := by
-  have h2 : Fits w 2 := Fits.mono (by decide : Fits 2 2) hw
+    (logEncode w o).Bounded ∧
+    CodeExecStore w
+      (FourRussians.AddressSpace.capDSCode 0 w (popcountLogRaw (logEmitOp emit))).opCode
+      (logCallStore w b o)
+      (threeAddressSpacePeak (logPeak pref o) (logEncode w o).frontier (logOutLen o))
+      ((C * 6 : ℕ) : ℝ≥0∞) (PMF.pure (logNextStore w b o)) ∧
+    LogRep w m (popcountLogStep m.val st o).1 (logNextStore w b o pState) ∧
+    logDecode o (logNextStore w b o pOut) = some (popcountLogStep m.val st o).2 := by
+  have hfr := hr.frontier_eq
   cases o with
   | push x =>
-    obtain ⟨y, he, hr'⟩ := log_push_exec hw hr hval (by simpa [logPeak, hlen] using hpk)
-    rw [hlen] at he
-    exact ⟨y.addressSpaces, by simp [logEncode, Fits, hval],
-      CodeExecStore.of_codeExecDist (.of_codeExecPeak (he.mono_bound (by decide)))
-        (PMF.pure_map Data.addressSpaces y), hr', rfl⟩
+    have hm : Fits w m.val := m.isLt.trans (Nat.pow_lt_pow_right one_lt_two (by omega))
+    have hle : b.frontier + 1 ≤ 1 + logStackLen pref + 1 := by omega
+    have hpg := (push?_eq_some (t := b)).mpr ⟨fits_zero b.width, rfl⟩
+    let s₁ := Function.update (logCallStore w b (.push x)) pState ((b.push? 0).getD b)
+    have hs₁ : s₁ pState = _ := log_set_getD (logCallStore w b (.push x)) pState hpg
+    have hwr : b.frontier < (s₁ pState).frontier ∧ Fits (s₁ pState).width (x ^^^ b.mem 0) := by
+      simp only [hs₁, hr.width_eq, hr.mask_eq]
+      exact ⟨Nat.lt_succ_self _, Nat.xor_lt_two_pow hval hm⟩
+    have hw₂ := (write?_eq_some (t := s₁ pState)).mpr ⟨hwr.1, hwr.2, rfl⟩
+    have hal : (st ++ [x ^^^ m.val]).length = st.length + 1 := List.length_append
+    obtain ⟨he, hbd'⟩ := log_run_op hspec hw hr hlen hpk (log_ofList_pair (fits_zero w) hval)
+      ⟨⟨Nat.zero_lt_two, fits_zero w⟩, ⟨Nat.one_lt_two, hval⟩,
+        ⟨show 0 < b.frontier by omega, hr.mask_eq.le.trans_lt hm⟩, hle.trans_lt hpk, hwr, trivial⟩
+      le_rfl (fun h0 p =>
+        let hp₁ := log_update_frontier_le (t := pState) h0 hpg hle
+        max_le (h0 p) (max_le (h0 p) (max_le (h0 p) (max_le (h0 p) (max_le (hp₁ p)
+          (log_update_frontier_le (t := pState) hp₁ hw₂ (hp₁ pState) p))))))
+    exact ⟨log_ofList_pair (fits_zero w) hval, he,
+      hr.of_update b.frontier (x ^^^ m.val) (b.frontier + 1) (st ++ [x ^^^ m.val]) hbd'
+        ((log_set_getD s₁ pState hw₂).trans (by simp only [hs₁, Function.update_idem, hr.mask_eq]))
+        (by omega) (by omega) hfr.le (fun _ _ => List.getElem?_append_left (by omega))
+        (fun i _ _ => ⟨by omega, by
+          rw [show i = st.length by omega, List.getElem?_concat_length]⟩), rfl⟩
   | pop =>
-    obtain ⟨y, he, hr'⟩ := log_pop_exec hw hr (hlen ▸ hval)
-    rw [hlen] at he
-    exact ⟨y.addressSpaces, by simp [logEncode, show Fits w 1 by fits],
-      CodeExecStore.of_codeExecDist (.of_codeExecPeak (he.mono_bound (by decide)))
-        (PMF.pure_map Data.addressSpaces y), hr', rfl⟩
+    have ⟨hpos, hdl⟩ : 0 < st.length ∧ _ := ⟨lt_of_lt_of_eq hval hlen.symm, st.length_dropLast⟩
+    have h1 : Fits w 1 := WordRAM.fits_one (by omega)
+    have hin := bounded_ofList_iff.mpr (List.forall_mem_singleton.mpr h1)
+    have hpop := (pop?_eq_some (t := b)).mpr ⟨by omega, rfl⟩
+    obtain ⟨he, hbd'⟩ := log_run_op hspec hw hr hlen hpk hin
+      ⟨⟨Nat.zero_lt_one, h1⟩, show 1 ≤ b.frontier by omega, trivial⟩ (show 2 ≤ 5 by decide)
+      (fun h0 p => max_le (h0 p) (max_le (h0 p)
+        (log_update_frontier_le (t := pState) h0 hpop ((Nat.sub_le _ 1).trans (h0 pState)) p)))
+    exact ⟨hin, he, hr.of_update (b.frontier - 1) 0 (b.frontier - 1) st.dropLast hbd'
+      (log_set_getD (logCallStore w b .pop) pState hpop) (by omega) (by omega) (by omega)
+      (fun _ _ => by rw [List.getElem?_dropLast, ite_eq_left (by omega)]) (fun _ _ _ => by omega),
+      rfl⟩
   | queryAt i =>
-    have hpk' : Fits w (1 + st.length) := by simpa [logPeak, hlen] using hpk
-    obtain ⟨y, he, hdec, hr'⟩ := log_query_exec hw hr (hlen ▸ hval) hpk'
-    rw [hlen] at he
-    exact ⟨y.addressSpaces, by simp [logEncode, h2, show Fits w i by fits],
-      CodeExecStore.of_codeExecDist (.of_codeExecPeak he)
-        (PMF.pure_map Data.addressSpaces y), hr', hdec⟩
+    have hidx : i < st.length := lt_of_lt_of_eq hval hlen.symm
+    have h2 : Fits w 2 := Fits.mono (show 2 < 2 ^ 2 by decide) hw
+    have hi : Fits w i := (show i < 1 + logStackLen pref by omega).trans hpk
+    have hv : Fits w (b.mem (1 + i)) := hr.width_eq ▸ hr.bounded.1 (1 + i) (by omega)
+    have hpf := (popcountBitOp_le w ⟨b.mem (1 + i), hv⟩).trans_lt (fits_self w)
+    have hwq := (write?_eq_some (t := ⟨w, 1, fun _ => 0⟩) (a := 0)
+      (v := (b.mem (1 + i)).bitIndices.length)).mpr ⟨Nat.one_pos, hpf, rfl⟩
+    obtain ⟨he, _⟩ := log_run_op hspec hw hr hlen hpk (log_ofList_pair h2 hi)
+      ⟨⟨Nat.zero_lt_two, h2⟩, ⟨Nat.one_lt_two, hi⟩, ⟨show 1 + i < b.frontier by omega, hv⟩,
+        hr.width_eq.le.trans_lt (fits_self w), ⟨Nat.zero_lt_one, hpf⟩, trivial⟩
+      le_rfl (fun h0 p => max_le (h0 p) (max_le (h0 p) (max_le (h0 p) (max_le (h0 p) (max_le (h0 p)
+        (log_update_frontier_le (t := pOut) h0 hwq (h0 pOut) p))))))
+    have hst : logNextStore w b (.queryAt i) pState = b :=
+      (congrFun (Store.clientState_weaken querySig_le w logQueryProg
+        (logCallStore w b (.queryAt i))) pState).trans (Store.clientState_ro w logQueryProg _ rfl)
+    refine ⟨log_ofList_pair h2 hi, he, hst.symm ▸ hr, read?_eq_some.mpr ?_⟩
+    rw [show logNextStore w b (.queryAt i) pOut = _ from log_set_getD _ pOut hwq]
+    exact ⟨Nat.one_pos, by simp only [Function.update_self, hr.elem_eq i hidx, popcountLogStep]⟩
 
-private theorem log_steps_exec {w : ℕ} (hw : 2 ≤ w) :
+private theorem log_steps_exec {n C w : ℕ} {emit : LogOpEmit n} (hspec : LogOpSpec n C emit)
+    (hw : 2 ≤ w) :
     ∀ (rem pref : List PopcountLogOp)
       (m_st : Fin (2 ^ (w - 1)) → List ℕ)
       (tr : Fin (2 ^ (w - 1)) → List (Sigma PopcountLogOp.Result))
-      (ν : PMF (SeqOutcome (Fin (2 ^ (w - 1))) (popcountLogSpec w).Result Store)),
+      (ν : PMF (SeqOutcome (Fin (2 ^ (w - 1))) (popcountLogSpec w).Result LogStore)),
       ν.map SeqOutcome.latent = PMF.uniformOfFintype (Fin (2 ^ (w - 1))) →
       (∀ t ∈ ν.support, (m_st t.latent).length = logStackLen pref ∧
         LogRep w t.latent (m_st t.latent) (t.data pState) ∧ t.transcript = tr t.latent) →
       popcountLogValid w (logStackLen pref) rem →
       ObliviousPeakFits w logPeak pref rem →
       ∃ ν_fin,
-        ExecSteps (FourRussians.AddressSpace.capDSCode 0 w popcountLogRaw) (popcountLogSpec w)
-          (Fin (2 ^ (w - 1))) w w w (fun p => 1 + logStackLen p) logPeak
+        ExecSteps (FourRussians.AddressSpace.capDSCode 0 w (popcountLogRaw (logEmitOp emit)))
+          (popcountLogSpec w) (Fin (2 ^ (w - 1))) w w w (fun p => 1 + logStackLen p) logPeak
           (logEncode w) logOutLen logDecode pref rem ν ν_fin
-          (((rem.map fun _ => (12 : ℕ)).sum : ℕ) : ℝ≥0∞) ∧
+          (((rem.map fun _ => C * 6).sum : ℕ) : ℝ≥0∞) ∧
         ν_fin.map SeqOutcome.transcript =
           (PMF.uniformOfFintype (Fin (2 ^ (w - 1)))).map fun m =>
             tr m ++ logFold m.val (m_st m) rem
@@ -550,19 +646,16 @@ private theorem log_steps_exec {w : ℕ} (hw : 2 ≤ w) :
     refine ⟨ν, ?_, ?_⟩
     · rw [List.map_nil, List.sum_nil, Nat.cast_zero]
       exact .nil pref ν
-    · rw [← hlat, PMF.map_comp]
-      exact Cslib.Probability.PMF.map_congr_on_support ν _ _ fun t ht =>
-        (hinv t ht).2.2.trans (List.append_nil _).symm
+    rw [← hlat, PMF.map_comp]
+    exact Cslib.Probability.PMF.map_congr_on_support ν _ _ fun t ht =>
+      (hinv t ht).elim fun _ h => h.2.trans (List.append_nil _).symm
   | o :: os, pref, m_st, tr, ν, hlat, hinv, hval, hpk => by
-    classical
-    have hst_t (t) (ht : t ∈ ν.support) :=
-      log_step_exec hw pref o (hinv t ht).1 (hinv t ht).2.1
-        (by cases o <;> exact hval.1) hpk.1
-    let nextS (t : SeqOutcome (Fin (2 ^ (w - 1))) (popcountLogSpec w).Result Store) : Store :=
-      if ht : t ∈ ν.support then (hst_t t ht).choose else t.data
-    let μ_step (t : SeqOutcome (Fin (2 ^ (w - 1))) (popcountLogSpec w).Result Store) :
-        PMF (StepOutcome (Fin (2 ^ (w - 1))) ((popcountLogSpec w).Result o) Store) :=
-      PMF.pure ⟨t.latent, nextS t, (popcountLogStep t.latent.val (m_st t.latent) o).2⟩
+    have hst_t (t) (ht : t ∈ ν.support) := (hinv t ht).elim fun hl h =>
+      log_step_exec hspec hw pref o hl h.1 (by cases o <;> exact hval.1) hpk.1
+    let μ_step (t : SeqOutcome (Fin (2 ^ (w - 1))) (popcountLogSpec w).Result LogStore) :
+        PMF (StepOutcome (Fin (2 ^ (w - 1))) ((popcountLogSpec w).Result o) LogStore) :=
+      PMF.pure ⟨t.latent, logNextStore w (t.data pState) o,
+        (popcountLogStep t.latent.val (m_st t.latent) o).2⟩
     let ν₁ := ν.bind fun t => (μ_step t).map (t.appendStep o)
     have hlen' (t) (ht : t ∈ ν.support) :
         (popcountLogStep t.latent.val (m_st t.latent) o).1.length = logStackLen (pref ++ [o]) := by
@@ -571,44 +664,39 @@ private theorem log_steps_exec {w : ℕ} (hw : 2 ≤ w) :
       rw [← hlat, PMF.map_bind]
       simp only [μ_step, PMF.pure_map, SeqOutcome.appendStep]
       rfl
-    obtain ⟨ν_fin, hrest, hcon⟩ := log_steps_exec hw os (pref ++ [o])
+    obtain ⟨ν_fin, hrest, hcon⟩ := log_steps_exec hspec hw os (pref ++ [o])
       (fun m => (popcountLogStep m.val (m_st m) o).1)
-      (fun m => tr m ++ [⟨o, (popcountLogStep m.val (m_st m) o).2⟩])
-      ν₁ hlat₁ (fun _ hu => by
+      (fun m => tr m ++ [⟨o, (popcountLogStep m.val (m_st m) o).2⟩]) ν₁ hlat₁ (fun _ hu => by
         supp_cases hu [ν₁, μ_step] with ⟨t, ht, rfl⟩
-        obtain ⟨_, _, hr', _⟩ := (hst_t t ht).choose_spec
-        exact ⟨hlen' t ht, by simpa only [SeqOutcome.appendStep, nextS, dite_eq_left ht] using hr',
-          by
-            simp only [SeqOutcome.appendStep, (hinv t ht).2.2]
-            rfl⟩)
+        obtain ⟨⟨_, _, htr⟩, _, _, hr', _⟩ := And.intro (hinv t ht) (hst_t t ht)
+        exact ⟨hlen' t ht, hr', by
+          simp only [SeqOutcome.appendStep, htr]
+          rfl⟩)
       (by cases o <;> simpa only [logStackLen_snoc] using hval.2) hpk.2
-    have hcost : (∑' t, ν t * ((12 : ℕ) : ℝ≥0∞)) +
-          (((os.map fun _ => (12 : ℕ)).sum : ℕ) : ℝ≥0∞) =
-        ((((o :: os).map fun _ => (12 : ℕ)).sum : ℕ) : ℝ≥0∞) := by
+    have hcost : (∑' t, ν t * ((C * 6 : ℕ) : ℝ≥0∞)) + (((os.map fun _ => C * 6).sum : ℕ) : ℝ≥0∞) =
+        ((((o :: os).map fun _ => C * 6).sum : ℕ) : ℝ≥0∞) := by
       rw [ENNReal.tsum_mul_right, ν.tsum_coe, one_mul, List.map_cons, List.sum_cons, Nat.cast_add]
-    refine ⟨ν_fin, hcost ▸ .cons (μ_step := μ_step) (T_step := fun _ => ((12 : ℕ) : ℝ≥0∞))
+    refine ⟨ν_fin, hcost ▸ .cons (μ_step := μ_step) (T_step := fun _ => ((C * 6 : ℕ) : ℝ≥0∞))
       (fun t ht => ?_) hrest, by
         simpa only [logFold, List.append_assoc, List.singleton_append] using hcon⟩
-    obtain ⟨_, hr, _⟩ := hinv t ht
-    obtain ⟨hin_bd, he, hr', hdec⟩ := (hst_t t ht).choose_spec
+    obtain ⟨⟨_, hr, _⟩, hin_bd, he, h', hd⟩ := And.intro (hinv t ht) (hst_t t ht)
     refine ⟨hr.bounded, hr.width_eq, hin_bd,
-      by simpa only [μ_step, PMF.pure_map, nextS, dite_eq_left ht] using he, fun _ hq => ?_⟩
+      by simpa only [μ_step, PMF.pure_map] using he, fun _ hq => ?_⟩
     rw [(PMF.mem_support_pure_iff _ _).mp hq]
-    dsimp only [nextS]
-    rw [dite_eq_left ht]
-    exact ⟨hr'.bounded, hr'.width_eq, (hr'.frontier_eq.trans (congrArg (1 + ·) (hlen' t ht))).le,
-      hdec⟩
+    exact ⟨h'.bounded, h'.width_eq, (h'.frontier_eq.trans (congrArg (1 + ·) (hlen' t ht))).le, hd⟩
 
-private noncomputable def randPopcountLogRaw {w : ℕ} (hw : 2 ≤ w) :
+private noncomputable def randPopcountLogRaw {n C w : ℕ} {emit : LogOpEmit n}
+    (hspec : LogOpSpec n C emit) (hw : 2 ≤ w) :
     ObliviousSequenceImpl.{0, 0, 0}
-      (FourRussians.AddressSpace.capDSCode 0 w popcountLogRaw) (popcountLogSpec w) w w where
+      (FourRussians.AddressSpace.capDSCode 0 w (popcountLogRaw (logEmitOp emit)))
+      (popcountLogSpec w) w w where
   Latent := Fin (2 ^ (w - 1))
   spaceBound p := 1 + logStackLen p
   peakSpaceBound := logPeak
   initFrontier := 0
   initPeak := 1
   initTime := 8
-  charge _ := 12
+  charge _ := C * 6
   initInv ν := ν.map LatentState.latent = PMF.uniformOfFintype (Fin (2 ^ (w - 1))) ∧
     ∀ t ∈ ν.support, LogRep w t.latent [] t.data
   initInput := WordRAM.AddressSpace.empty w
@@ -625,7 +713,7 @@ private noncomputable def randPopcountLogRaw {w : ℕ} (hw : 2 ≤ w) :
       have h1 := hinv.1
       rw [PMF.map_comp] at h1 ⊢
       exact h1
-    obtain ⟨ν_fin, hst, hcon⟩ := log_steps_exec hw ops [] (fun _ => []) (fun _ => [])
+    obtain ⟨ν_fin, hst, hcon⟩ := log_steps_exec hspec hw ops [] (fun _ => []) (fun _ => [])
       (ν₀.map SeqOutcome.ofLatentState) hlat
       (SeedCoupled.forall_support_map_ofLatentState fun t ht =>
         ⟨rfl, hinv.2 (latentStatePort t) ((PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩), rfl⟩)
@@ -667,10 +755,12 @@ theorem randPopcountLog (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
           C'.outLen = (fun o => match o with | .push _ | .pop => 0 | .queryAt _ => 1) ∧
           C'.decodeOp = (fun o out => match o with
             | .push _ | .pop => some PUnit.unit | .queryAt _ => out.read? 0) := by
+  obtain ⟨n, C, emit, hspec⟩ := realizes_logOp
   obtain ⟨rAux, wMin₀, K₀, C₀, len₀, extra₀, build₀, P', _, hlen₀, hbd₀, helim⟩ :=
     FourRussians.AddressSpace.elimFriendly_fullWord_obliviousSequence popcountFamily
-      (Fin.forall_fin_one.mpr popcountBitOp_fullWordFriendly) popcountLogRaw Cw hδ
-  refine ⟨3 + rAux, max 2 wMin₀, K₀ * 12 + 3, C₀ + (K₀ * 8 + 1),
+      (Fin.forall_fin_one.mpr popcountBitOp_fullWordFriendly)
+      (popcountLogRaw (logEmitOp emit)) Cw hδ
+  refine ⟨n + 3 + rAux, max 2 wMin₀, K₀ * (C * 6) + 3, C₀ + (K₀ * 8 + 1),
     fun w => len₀ w + 1, fun w => extra₀ w + 1, fun w => K₀ * 8 + build₀ w, P',
     fun w => Nat.add_le_add_right (hlen₀ w) 1, fun {w M} hw => ?_, fun {w} hwm => ?_⟩
   · obtain ⟨hex, hbt⟩ := hbd₀ hw
@@ -681,7 +771,7 @@ theorem randPopcountLog (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     have h8 : ((K₀ * 8 : ℕ) : ℝ) ≤ ((K₀ * 8 + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.le_succ _
     constructor <;> push_cast [add_mul] at hpad h1 h8 ⊢ <;> linarith
   · obtain ⟨C', _, hsp, hpk, hif, hipk, hit, hip, hch, how, hii, hiol, henc, hol, hdec⟩ :=
-      helim (randPopcountLogRaw ((le_max_left 2 wMin₀).trans hwm)) (fun _ => le_rfl)
+      helim (randPopcountLogRaw hspec ((le_max_left 2 wMin₀).trans hwm)) (fun _ => le_rfl)
         ((le_max_right 2 wMin₀).trans hwm)
     refine ⟨C', fun p => (hsp p).trans (Nat.add_assoc _ 1 _).symm,
       fun p o => by
@@ -704,65 +794,58 @@ section NonVacuity
 
 -- Complementary-sum witness on `popcountLogSpec 4` exercised through `randPopcountLogRaw`.
 private example :
-    ∃ (C : ObliviousSequenceImpl.{0, 0, 0}
-        (FourRussians.AddressSpace.capDSCode 0 4 popcountLogRaw) (popcountLogSpec 4) 4 4)
-      (ν₀ : PMF (LatentState C.Latent Store))
-      (ν_final : PMF (SeqOutcome C.Latent PopcountLogOp.Result Store)) (T_ops : ℝ≥0∞),
+    ∃ (r K : ℕ) (P : DSCode .full (LogBasis none none) r)
+      (C : ObliviousSequenceImpl.{0, 0, 0}
+        (FourRussians.AddressSpace.capDSCode 0 4 P) (popcountLogSpec 4) 4 4)
+      (ν₀ : PMF (LatentState C.Latent LogStore))
+      (ν_final : PMF (SeqOutcome C.Latent PopcountLogOp.Result LogStore)) (T_ops : ℝ≥0∞),
       let ops : List PopcountLogOp :=
         [.push 5, .queryAt 0, .pop, .push (5 ^^^ (2 ^ (4 - 1) - 1)), .queryAt 0]
+      ¬P.opCode.ReadsWidth ∧ C.initPotential = 0 ∧ (∀ o, C.charge o = K) ∧
       C.initInv (ν₀.map latentStatePort) ∧
-      ExecSteps (FourRussians.AddressSpace.capDSCode 0 4 popcountLogRaw) (popcountLogSpec 4)
+      ExecSteps (FourRussians.AddressSpace.capDSCode 0 4 P) (popcountLogSpec 4)
         C.Latent 4 4 C.outWidth C.spaceBound C.peakSpaceBound C.encodeOp C.outLen C.decodeOp
         [] ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
-      T_ops ≤ 60 ∧ (popcountLogSpec 4).Contract ops (ν_final.map SeqOutcome.transcript) ∧
+      T_ops ≤ ((5 * K : ℕ) : ℝ≥0∞) ∧
+      (popcountLogSpec 4).Contract ops (ν_final.map SeqOutcome.transcript) ∧
       ∀ tr ∈ (ν_final.map SeqOutcome.transcript).support,
         ∃ r₁ r₂ : ℕ, tr = [⟨.push 5, ()⟩, ⟨.queryAt 0, r₁⟩, ⟨.pop, ()⟩,
           ⟨.push (5 ^^^ (2 ^ (4 - 1) - 1)), ()⟩, ⟨.queryAt 0, r₂⟩] ∧ r₁ + r₂ = 3 := by
+  obtain ⟨n, K₀, emit, hspec⟩ := realizes_logOp
+  have hnw := (hspec (r := n + 3) Fin.elim0 (Fin.castLE (by omega))
+    (Fin.castLE_injective _) (fun i => i.elim0)).1
   let ops : List PopcountLogOp :=
     [.push 5, .queryAt 0, .pop, .push (5 ^^^ (2 ^ (4 - 1) - 1)), .queryAt 0]
-  let C := randPopcountLogRaw (w := 4) (by decide)
-  obtain ⟨ν₀, _, hinv₀⟩ := C.init_exec (by decide)
+  let C := randPopcountLogRaw hspec (w := 4) (by decide)
+  obtain ⟨ν₀, _, hinv₀⟩ := C.init_exec (show 1 < 2 ^ 4 by decide)
+  have hpk2 : Fits 4 2 := show 2 < 2 ^ 4 by decide
   obtain ⟨ν_fin, T_ops, hex, hcon, hT⟩ := C.steps_exec ops ν₀
     ⟨by decide, by decide, by decide, by decide, by decide, trivial⟩
-    ⟨by decide, by decide, by decide, by decide, by decide, trivial⟩ hinv₀
-  let proj : List (Sigma PopcountLogOp.Result) → List (Sigma (popcountFilterSpec 4).Result)
-    | [_, ⟨.queryAt _, r₁⟩, _, _, ⟨.queryAt _, r₂⟩] =>
-      [⟨.query 5, r₁⟩, ⟨.query (5 ^^^ (2 ^ (4 - 1) - 1)), r₂⟩]
-    | _ => []
-  have hfc : (popcountFilterSpec 4).Contract [.query 5, .query (5 ^^^ (2 ^ (4 - 1) - 1))]
-      ((ν_fin.map SeqOutcome.transcript).map proj) := by
-    rw [hcon, PMF.map_comp]
-    dsimp only [popcountFilterSpec]
-    refine congrArg (fun f => PMF.map f _) (funext fun m => ?_)
-    dsimp only [Function.comp_apply, ops, logFold, popcountLogStep, proj]
-    simp only [List.nil_append, List.dropLast_singleton, List.getElem!_eq_getElem?_getD,
-      List.getElem?_cons_zero, Option.getD_some, List.map_cons, List.map_nil]
-    rfl
-  have hch : C.initPotential + (ops.map C.charge).sum ≤ 60 := by decide
-  refine ⟨C, ν₀, ν_fin, T_ops, hinv₀, hex, hT.trans (by exact_mod_cast hch), hcon, fun tr htr => ?_⟩
-  obtain ⟨r₁, r₂, hpr, hsum⟩ := popcountFilterSpec_complementary_sum (w := 4) (x := 5)
-    (by decide) hfc ((PMF.mem_support_map_iff _ _ _).mpr ⟨tr, htr, rfl⟩)
+    ⟨hpk2, hpk2, hpk2, hpk2, hpk2, trivial⟩ hinv₀
+  have hch : C.initPotential + (ops.map C.charge).sum ≤ 5 * (K₀ * 6) := by
+    change 0 + (ops.map fun _ => K₀ * 6).sum ≤ 5 * (K₀ * 6)
+    rw [Nat.zero_add, List.map_const', List.sum_replicate_nat]
+    exact le_rfl
+  refine ⟨n + 3, K₀ * 6, popcountLogRaw (logEmitOp emit), C, ν₀, ν_fin, T_ops,
+    fun h => hnw (Code.readsWidth_of_mapSimulates _ h), rfl, fun _ => rfl, hinv₀, hex,
+    hT.trans (by exact_mod_cast hch), hcon, fun tr htr => ?_⟩
   have htr' :
       tr ∈ ((PMF.uniformOfFintype (Fin (2 ^ (4 - 1)))).map (logFold ·.val [] ops)).support :=
     hcon ▸ htr
   supp_cases htr' with ⟨m, _, rfl⟩
   simp only [ops, logFold, popcountLogStep, List.nil_append, List.dropLast_singleton,
-    List.getElem!_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some, proj] at hpr ⊢
-  have hr1 : (5 ^^^ m.val).bitIndices.length = r₁ :=
-    congrArg (fun l : List (Sigma (fun _ : PopcountFilterOp => ℕ)) =>
-      match l with | [⟨_, a⟩, _] => a | _ => 0) hpr
-  have hr2 : ((5 ^^^ (2 ^ (4 - 1) - 1)) ^^^ m.val).bitIndices.length = r₂ :=
-    congrArg (fun l : List (Sigma (fun _ : PopcountFilterOp => ℕ)) =>
-      match l with | [_, ⟨_, b⟩] => b | _ => 0) hpr
-  exact ⟨r₁, r₂, by rw [hr1, hr2], hsum⟩
+    List.getElem!_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some]
+  have hsum : ∀ k : Fin 8, (5 ^^^ k.val).bitIndices.length +
+      ((5 ^^^ (2 ^ (4 - 1) - 1)) ^^^ k.val).bitIndices.length = 3 := by decide
+  exact ⟨_, _, rfl, hsum m⟩
 
 -- `randPopcountLog` at `Cw = 1, δ = 1 / 2`, witnessing `M = 2 ^ w` overhead bounds, live
 -- `CodeExecStore` initialization with `initInv`, and `ExecSteps` on `[.push 5, .queryAt 0, .pop]`.
 private example :
     ∃ (w M r K C_bd : ℕ) (len extra build : ℕ → ℕ) (P' : DSCode .full .standard r)
       (C' : ObliviousSequenceImpl.{0, 0, 0} P' (popcountLogSpec w) w w)
-      (ν₀ : PMF (LatentState C'.Latent Store))
-      (ν_f : PMF (SeqOutcome C'.Latent PopcountLogOp.Result Store)) (T_ops : ℝ≥0∞),
+      (ν₀ : PMF (LatentState C'.Latent LogStore))
+      (ν_f : PMF (SeqOutcome C'.Latent PopcountLogOp.Result LogStore)) (T_ops : ℝ≥0∞),
       M = 2 ^ w ∧ len w ≤ extra w ∧ C'.initPeak ≤ extra w ∧ C'.initTime ≤ (build w : ℝ≥0∞) ∧
       ((extra w : ℕ) : ℝ) ≤ (C_bd : ℝ) * (M : ℝ) ^ (1 / 2 : ℝ) ∧
       ((build w : ℕ) : ℝ) ≤ (C_bd : ℝ) * (M : ℝ) ^ (1 / 2 : ℝ) ∧

@@ -7,9 +7,6 @@ Authors: Samuel Schlesinger, Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.WordRAM.Controller
-import CslibFrontier.Computability.WordRAM.Dynamic
-import CslibFrontier.Computability.WordRAM.Subroutine
 import CslibFrontier.DataStructure.Stack.Controller
 import CslibFrontier.DataStructure.WordRAM.StateTransition
 import CslibFrontier.Tactic.PolyTime
@@ -602,16 +599,27 @@ theorem rejects_short_budget :
   omega
 
 private theorem nonuniform_positive_polytime :
-    ComputableInPolyTime .standard DataStructure.Stack.Controller.positive (fun _ n => [n]) id :=
+    ComputableInPolyTime .standard DataStructure.Stack.Controller.positive
+      (fun _ n => [n]) (fun _ => 1) :=
   DataStructure.Stack.Controller.positive_polytime.computableInPolyTime
 
 attribute [local fun_prop] nonuniform_positive_polytime
 
+/-- `positive` unfolds in `module` mode without `import all`, satisfies the explicit constant-time
+and `fun_prop` polynomial-time certificates at unit size, and requires word width at least three
+for the `Fits w 4` frontier guard (`¬ Fits 2 4`). -/
 example :
+    DataStructure.Stack.Controller.positive 0 = 1 ∧
+    DataStructure.Stack.Controller.positive 5 = 5 ∧
+    ¬ Fits 2 4 ∧
+    (∃ C, UniformComputableInTime .standard DataStructure.Stack.Controller.positive
+      (fun _ n => [n]) (fun _ _ => C) (fun _ w => 3 ≤ w)) ∧
     UniformComputableInPolyTime .standard DataStructure.Stack.Controller.positive
-      (fun _ n => [n]) id ∧
-    ComputableInPolyTime .standard DataStructure.Stack.Controller.positive (fun _ n => [n]) id :=
-  ⟨by fun_prop, by fun_prop⟩
+      (fun _ n => [n]) (fun _ => 1) ∧
+    ComputableInPolyTime .standard DataStructure.Stack.Controller.positive
+      (fun _ n => [n]) (fun _ => 1) :=
+  ⟨rfl, rfl, by decide, ⟨_, DataStructure.Stack.Controller.positive_constTime⟩,
+    by fun_prop, by fun_prop⟩
 
 /-- The family puts its width in the instruction's literal, rather than reading it at runtime. -/
 private def widthCountdown (w : ℕ) : Code .standard 3 :=

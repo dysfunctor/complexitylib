@@ -11,13 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 public import CslibFrontier.Crypto.Computational.MerkleTree.Binding
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.List.FinRange
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.OfFn
 
 /-!
 # The BCS transform: public-coin interactive oracle proofs to non-interactive arguments
@@ -63,8 +59,9 @@ combining two primitives:
   structure and Fiat–Shamir challenge derivation from Merkle root prefixes.
 * `Cslib.Crypto.Protocols.BCS.bcsHonestTables`, `Cslib.Crypto.Protocols.BCS.bcsHonestRoots`,
   `Cslib.Crypto.Protocols.BCS.bcsHonestChallenges`, `Cslib.Crypto.Protocols.BCS.bcsHonestOpenings`,
-  `Cslib.Crypto.Protocols.BCS.bcsProve`, `Cslib.Crypto.Protocols.BCS.bcsVerify`: the BCS prover and
-  verifier.
+  `Cslib.Crypto.Protocols.BCS.bcsProve`, `Cslib.Crypto.Protocols.BCS.bcsVerify`,
+  `Cslib.Crypto.Protocols.BCS.bcsVerifyFixedLen`: the BCS prover and
+  verifiers (length-agnostic and fixed-digest-length).
 * `Cslib.Crypto.Protocols.BCS.bcsFindConflict`,
   `Cslib.Crypto.Protocols.BCS.bcsExtractTableCollision`: deterministic Merkle collision extraction
   when an accepted BCS proof opens a queried entry inconsistently with the committed oracle tables.
@@ -86,8 +83,10 @@ combining two primitives:
   computed by `bcsHonestTables` agree with the IOP prover run on the full Fiat–Shamir challenge
   vector.
 * `Cslib.Crypto.Protocols.BCS.bcsVerify_bcsProve_of_iopVerify`,
-  `Cslib.Crypto.Protocols.BCS.bcsVerify_bcsProve_eq_true`: perfect completeness of the BCS transform
-  for any hash function `H k` whose digests have one length and any Fiat–Shamir function `hFS`.
+  `Cslib.Crypto.Protocols.BCS.bcsVerify_bcsProve_eq_true`,
+  `Cslib.Crypto.Protocols.BCS.bcsVerifyFixedLen_bcsProve_eq_true`: perfect completeness of the BCS
+  transform for any hash function `H k` whose digests have one length and any Fiat–Shamir function
+  `hFS`.
 * `Cslib.Crypto.Protocols.BCS.bcs_sound_or_merkleCollision`,
   `Cslib.Crypto.Protocols.BCS.isCollision_of_bcsVerify_of_iopVerify_eq_false`,
   `Cslib.Crypto.Protocols.BCS.isCollision_of_bcsVerify_conflict`: deterministic Merkle binding.
@@ -449,6 +448,17 @@ def bcsVerify (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
     (qs.zip prf.openings).all (fun ((j, idx), o) => o.verify H k encSym d (prf.roots j) idx.val) &&
     iop.decide x chals (prf.openings.map MerkleOpening.leaf)
 
+/-- **Fixed-digest-length BCS verifier** (`bcsVerifyFixedLen`): checks that every round's Merkle
+root `prf.roots j` (queried or unqueried) has bit-length `σ` before running `bcsVerify`
+([BenSassonChiesaSpooner2016]; [CMS2019], Section 8.2). Required whenever the Fiat–Shamir oracle
+domain is restricted to `σ`-bit roots, since `bcsVerify` checks root lengths only on queried
+rounds. -/
+def bcsVerifyFixedLen (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
+    (H : List Bool → List Bool → List Bool) (k : List Bool) (σ : ℕ) (encSym : Sym → List Bool)
+    (hFS : Stmt → List (List Bool) → Chal) (x : Stmt) (prf : BCSProof r Sym) : Bool :=
+  (List.finRange r).all (fun j => (prf.roots j).length == σ) &&
+    bcsVerify iop H k encSym hFS x prf
+
 /-- Every queried opening of a proof accepted by `bcsVerify` is accepted against its root. -/
 theorem verify_of_bcsVerify {iop : PublicCoinIOP r d Stmt Wit Sym Chal}
     {H : List Bool → List Bool → List Bool} {k : List Bool} {encSym : Sym → List Bool}
@@ -519,6 +529,19 @@ theorem bcsVerify_bcsProve_eq_true {iop : PublicCoinIOP r d Stmt Wit Sym Chal}
     bcsVerify iop H k encSym hFS x (bcsProve iop H k encSym hFS x w) = true :=
   bcsVerify_bcsProve_of_iopVerify iop H k hlen encSym hFS x w
     (hcomp x w hrel (bcsHonestChallenges iop H k encSym hFS x w))
+
+/-- **Perfect completeness of `bcsVerifyFixedLen`**: if `iop` satisfies `IOPCompleteness iop rel`
+and `rel x w` holds, then for every Merkle hash `H` and key `k` whose digests have length `ℓ`,
+`bcsVerifyFixedLen` at root length `ℓ` accepts `bcsProve`. -/
+theorem bcsVerifyFixedLen_bcsProve_eq_true {iop : PublicCoinIOP r d Stmt Wit Sym Chal}
+    {rel : Stmt → Wit → Prop} (hcomp : IOPCompleteness iop rel)
+    (H : List Bool → List Bool → List Bool) (k : List Bool) {ℓ : ℕ}
+    (hlen : ∀ y, (H k y).length = ℓ) (encSym : Sym → List Bool)
+    (hFS : Stmt → List (List Bool) → Chal) {x : Stmt} {w : Wit} (hrel : rel x w) :
+    bcsVerifyFixedLen iop H k ℓ encSym hFS x (bcsProve iop H k encSym hFS x w) = true := by
+  simp only [bcsVerifyFixedLen, Bool.and_eq_true, List.all_eq_true, beq_iff_eq]
+  exact ⟨fun j _ => length_merkleRoot hlen _,
+    bcsVerify_bcsProve_eq_true hcomp H k hlen encSym hFS hrel⟩
 
 /-! ### Binding extraction and soundness / knowledge reductions -/
 

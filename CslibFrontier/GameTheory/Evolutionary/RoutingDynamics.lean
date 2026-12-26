@@ -127,7 +127,10 @@ rate proportional to `lam x` times the latency difference. -/
       x p * x q * lam x * (G.pathLatency x q - G.pathLatency x p)
 
 /-- The **replicator drift** on path `p` ([Suri2007], Equation 29.2, p. 724):
-`lam x * x p * (G.cost x - G.pathLatency x p)`. -/
+`lam x * x p * (G.cost x - G.pathLatency x p)`.
+
+This formula assumes the single-commodity unit-rate normalization `G.rate () = 1`, under which
+feasible flows satisfy `∑ p, x p = 1` and `G.cost x` equals the average latency `l̄(x)`. -/
 @[expose] def replicatorDrift (lam : (P → ℝ) → ℝ) (x : P → ℝ) (p : P) : ℝ :=
   lam x * x p * (G.cost x - G.pathLatency x p)
 
@@ -139,14 +142,26 @@ within `[0, ∞)` equal to `G.replicatorDrift lam (x t) p` at every `t ≥ 0`. -
     HasDerivWithinAt (fun s => x s p) (G.replicatorDrift lam (x t) p) (Ici 0) t
 
 /-- A feasible flow `x` is an **`ε`-approximate equilibrium** ([Suri2007], Definition 29.11,
-p. 726) if at most an `ε` fraction of flow uses paths whose latency is at least
-`(1 + ε) * G.cost x`.
+p. 726) if at most an `ε` fraction of the total traffic `G.rate ()` uses paths whose latency is at
+least `(1 + ε)` times the average latency `l̄(x) = G.cost x / G.rate ()`.
 
-Note: because Definition 29.11 uses the non-strict inequality `l_p(x) ≥ (1 + ε) l̄(x)`, a zero-cost
-flow (`G.cost x = 0`) places every nonnegative-latency path in `P_ε`, giving total weight `1`, so
-even a Wardrop equilibrium fails `IsApproxEquilibrium` when `G.cost x = 0` and `0 < ε < 1`. -/
+Cleared of division, the condition is
+`∑ p with (1 + ε) * G.cost x ≤ G.rate () * G.pathLatency x p, x p ≤ ε * G.rate ()`,
+which reduces to `∑ p with (1 + ε) * G.cost x ≤ G.pathLatency x p, x p ≤ ε` when `G.rate () = 1`,
+is exact for all `G.rate () > 0`, and holds for the unique zero feasible flow when `G.rate () = 0`.
+
+Note: because Definition 29.11 uses the non-strict inequality `l_p(x) ≥ (1 + ε) l̄(x)`, whenever
+`G.rate () > 0` both a zero-cost flow whose used paths have nonnegative latency (in particular, any
+zero-cost Wardrop equilibrium, such as an all-zero-latency Wardrop flow of positive rate, for
+`0 < ε < 1`) and any positive-cost Wardrop equilibrium at `ε = 0` place all active flow in `P_ε`,
+giving total weight `G.rate () > ε * G.rate ()` and failing `IsApproxEquilibrium`. Because
+`NonatomicCongestionGame` permits signed latencies, a non-Wardrop zero-cost flow with negative and
+positive latencies on used paths excludes negative-latency paths from `P_ε` and can pass for
+`0 < ε < 1`. For `ε > 0`, every positive-cost Wardrop equilibrium satisfies
+`IsApproxEquilibrium ε x` (`IsWardrop.isApproxEquilibrium`). -/
 @[expose] noncomputable def IsApproxEquilibrium (ε : ℝ) (x : P → ℝ) : Prop :=
-  G.IsFeasible x ∧ ∑ p with (1 + ε) * G.cost x ≤ G.pathLatency x p, x p ≤ ε
+  G.IsFeasible x ∧
+    ∑ p with (1 + ε) * G.cost x ≤ G.rate () * G.pathLatency x p, x p ≤ ε * G.rate ()
 
 /-- The shifted Beckmann **potential function** `Φ(x) = lStar + ∑ e, ∫₀^{x_e} l_e(u) du`
 ([Suri2007], Equation 29.3, p. 726), where `lStar` is a lower bound on the average latency of
@@ -227,30 +242,35 @@ theorem sum_replicatorDrift_eq_zero (lam : (P → ℝ) → ℝ) {x : P → ℝ} 
 
 /-- **Every positive-cost Wardrop equilibrium is an `ε`-approximate equilibrium** for all `ε > 0`,
 linking Definition 29.10 (`IsWardrop`) to Definition 29.11 (`IsApproxEquilibrium`, [Suri2007],
-pp. 724–726). The hypothesis `0 < G.cost x` is necessary when `0 < ε < 1`, because a zero-cost
-flow has `l_p(x) ≥ (1 + ε) · 0` on every path. -/
-theorem IsWardrop.isApproxEquilibrium (h1 : G.rate () = 1) {x : P → ℝ} (hx : G.IsWardrop x)
+pp. 724-726). The hypothesis `0 < G.cost x` is necessary when `0 < ε < 1`: for any zero-cost
+Wardrop equilibrium with `G.rate () > 0` (for example, an all-zero-latency Wardrop flow of positive
+rate), every used path has latency `0` and every path has `G.rate () * l_p(x) ≥ (1 + ε) * 0`,
+placing total weight `G.rate () > ε * G.rate ()` in `P_ε`. (Without the Wardrop condition, signed
+latencies allow a zero-cost flow with negative-latency paths to omit those paths from `P_ε`,
+whereas a zero-cost flow whose used paths have nonnegative latency still places all active flow in
+`P_ε`.) -/
+theorem IsWardrop.isApproxEquilibrium {x : P → ℝ} (hx : G.IsWardrop x)
     (hcost : 0 < G.cost x) {ε : ℝ} (hε : 0 < ε) : G.IsApproxEquilibrium ε x := by
   refine ⟨hx.1, ?_⟩
-  obtain ⟨hnn, hsum⟩ := (isFeasible_unit_iff h1).1 hx.1
-  have hzero : ∀ p ∈ Finset.univ.filter (fun p => (1 + ε) * G.cost x ≤ G.pathLatency x p),
-      x p = 0 := by
+  have hsum : ∑ p, x p = G.rate () := by simpa only [Finset.filter_true] using hx.1.2 ()
+  have hzero : ∀ p ∈ Finset.univ.filter
+      (fun p => (1 + ε) * G.cost x ≤ G.rate () * G.pathLatency x p), x p = 0 := by
     intro p hp
-    have hlat : (1 + ε) * G.cost x ≤ G.pathLatency x p := (Finset.mem_filter.mp hp).2
+    have hlat : (1 + ε) * G.cost x ≤ G.rate () * G.pathLatency x p := (Finset.mem_filter.mp hp).2
     by_contra hne
-    have hpos : 0 < x p := lt_of_le_of_ne (hnn p) (Ne.symm hne)
+    have hpos : 0 < x p := lt_of_le_of_ne (hx.1.1 p) (Ne.symm hne)
     have hle : ∀ q, G.pathLatency x p ≤ G.pathLatency x q :=
       fun q => hx.2 p q rfl hpos
-    have hcost_ge : G.pathLatency x p ≤ G.cost x := by
-      calc G.pathLatency x p
-          = (∑ q, x q) * G.pathLatency x p := by rw [hsum, one_mul]
+    have hcost_ge : G.rate () * G.pathLatency x p ≤ G.cost x := by
+      calc G.rate () * G.pathLatency x p
+          = (∑ q, x q) * G.pathLatency x p := by rw [hsum]
         _ = ∑ q, x q * G.pathLatency x p := Finset.sum_mul _ _ _
         _ ≤ ∑ q, x q * G.pathLatency x q :=
-          Finset.sum_le_sum fun q _ => mul_le_mul_of_nonneg_left (hle q) (hnn q)
+          Finset.sum_le_sum fun q _ => mul_le_mul_of_nonneg_left (hle q) (hx.1.1 q)
         _ = G.cost x := rfl
-    nlinarith
+    linarith [mul_pos hε hcost]
   rw [Finset.sum_eq_zero hzero]
-  exact hε.le
+  exact mul_nonneg hε.le (hsum ▸ Finset.sum_nonneg fun p _ => hx.1.1 p)
 
 end Algebra
 
@@ -965,7 +985,7 @@ private theorem variance_gt_of_not_isApproxEquilibrium (h1 : G.rate () = 1)
   have ha_gt : ε < a := by
     by_contra hle
     push Not at hle
-    exact hnot ⟨hx, hle⟩
+    exact hnot ⟨hx, by simpa only [h1, one_mul, mul_one] using hle⟩
   have ha_pos : 0 < a := hε.trans ha_gt
   have ha_lt1 : a < 1 := by
     have hbound : a * ((1 + ε) * G.cost x) ≤ G.cost x := by

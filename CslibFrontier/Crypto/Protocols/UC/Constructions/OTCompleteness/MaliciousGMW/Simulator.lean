@@ -46,7 +46,8 @@ step equations (`gmwIdealMachine_init`, `runFrom_gmwPollSFEStatus`, `runFrom_gmw
   `Cslib.Crypto.Protocols.UC.gmwIdealMachine_handle_inl_mem`,
   `Cslib.Crypto.Protocols.UC.gmwIdealMachine_handle_inl_notMem`,
   `Cslib.Crypto.Protocols.UC.gmwIdealMachine_handle_inr`,
-  `Cslib.Crypto.Protocols.UC.gmwIdealMachine_handle_abort`: ideal-machine transition laws.
+  `Cslib.Crypto.Protocols.UC.gmwIdealMachine_handle_abort`,
+  `Cslib.Crypto.Protocols.UC.gmwIdealMachine_handle_abort_empty`: ideal-machine transition laws.
 -/
 
 public section
@@ -110,6 +111,8 @@ structure BoundedAuthState (n M : ℕ) : Type where
   opened : Fin M → Fin n → Bool := fun _ _ => false
   /-- Global abort flag. -/
   aborted : Bool := false
+  /-- Whether backdoor `.abort` is enabled (`decide Cset.Nonempty`). -/
+  canAbort : Bool := false
 
 /-- Embed a `BoundedAuthState n M` into `AuthGMWState n` with capacity `M`. -/
 @[expose] def BoundedAuthState.toAuthState {n M : ℕ} (b : BoundedAuthState n M) :
@@ -121,6 +124,7 @@ structure BoundedAuthState (n M : ℕ) : Type where
   openVote w r j := if h : w < M then b.openVote ⟨w, h⟩ r j else false
   opened w r := if h : w < M then b.opened ⟨w, h⟩ r else false
   aborted := b.aborted
+  canAbort := b.canAbort
 
 /-- Project an `AuthGMWState n` to `BoundedAuthState n M` by restricting wires to `Fin M`. -/
 @[expose] def BoundedAuthState.ofAuthState {n : ℕ} (M : ℕ) (s : AuthGMWState n) :
@@ -131,6 +135,7 @@ structure BoundedAuthState (n M : ℕ) : Type where
   openVote w r j := s.openVote w.val r j
   opened w r := s.opened w.val r
   aborted := s.aborted
+  canAbort := s.canAbort
 
 /-- Network queries exposed to the dummy adversary of `maliciousGMWAuthProtocol`. -/
 abbrev GMWAuthRealQ (n wIn : ℕ) : Type :=
@@ -168,6 +173,7 @@ according to `fsfe`'s `submitted` bitvector. -/
     else a.openVote w r j
   opened := a.opened
   aborted := a.aborted
+  canAbort := a.canAbort
 
 /-- Poll `fsfe`'s backdoor status flags. -/
 @[expose] def gmwPollSFEStatus {n wIn wOut : ℕ} :
@@ -230,7 +236,7 @@ capacity `gmwCapVal n wIn wOut C` (independent of `κ`). -/
     Adversary n (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut)
       (GMWAuthIdealQ n wIn) (GMWAuthIdealR n wOut) := fun _ Cset => {
   State := BoundedAuthState n (gmwCapVal n wIn wOut C)
-  init := pure {}
+  init := pure { canAbort := decide Cset.Nonempty }
   handle q b :=
     let M := gmwCapVal n wIn wOut C
     if Cset = Finset.univ then
@@ -264,11 +270,14 @@ capacity `gmwCapVal n wIn wOut C` (independent of `κ`). -/
         let st ← gmwPollSFEStatus
         let a₁ := gmwSimSyncHonest C Cset st.submitted b.toAuthState
         match bq with
-        | .abort => do
-          let _ ← queryNet (NetQ := GMWAuthIdealQ n wIn) (NetR := GMWAuthIdealR n wOut)
-            (.inr .abort)
-          return (.inr (.inr (.inr .ack)),
-            BoundedAuthState.ofAuthState M { a₁ with aborted := true })
+        | .abort =>
+          if Cset.Nonempty then do
+            let _ ← queryNet (NetQ := GMWAuthIdealQ n wIn) (NetR := GMWAuthIdealR n wOut)
+              (.inr .abort)
+            return (.inr (.inr (.inr .ack)),
+              BoundedAuthState.ofAuthState M { a₁ with aborted := true })
+          else
+            return (.inr (.inr (.inr .ack)), BoundedAuthState.ofAuthState M a₁)
         | .deliverOpen w r =>
           let (_, a₂) := a₁.onBackdoor (.deliverOpen w r)
           let sync : ProbOracleComp (netSpec (GMWAuthIdealQ n wIn) (GMWAuthIdealR n wOut)) Unit :=
@@ -321,9 +330,11 @@ theorem maliciousGMWAuthSim_polyBounded (n wIn wOut : ℕ)
   rw [Polynomial.eval_C]
   refine ⟨.pure _ _, fun q b => ?_⟩
   dsimp only [maliciousGMWAuthSim, StateT.run]
-  split_ifs
-  · rcases q with _ | ⟨⟨⟩ | ⟨⟨_, _⟩ | _⟩⟩ <;> exact .pure _ _
-  · rcases q with _ | ⟨⟨⟩ | ⟨⟨i, x⟩ | bq⟩⟩ <;> try exact .pure _ _
+  by_cases hU : Cset = Finset.univ
+  · rw [ite_eq_left hU]
+    rcases q with _ | ⟨⟨⟩ | ⟨⟨_, _⟩ | _⟩⟩ <;> exact .pure _ _
+  · rw [ite_eq_right hU]
+    rcases q with _ | ⟨⟨⟩ | ⟨⟨i, x⟩ | bq⟩⟩ <;> try exact .pure _ _
     · dsimp only
       split_ifs
       · refine (isQueryBounded_gmwPollSFEStatus.bind fun _ => ?_).mono (by omega : 1 + 1 ≤ n + 2)
@@ -337,7 +348,11 @@ theorem maliciousGMWAuthSim_polyBounded (n wIn wOut : ℕ)
       refine (isQueryBounded_gmwPollSFEStatus.bind fun st => ?_).mono
         (by omega : 1 + (n + 1) ≤ n + 2)
       cases bq with
-      | abort => exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by omega)
+      | abort =>
+        dsimp only
+        split_ifs
+        · exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by omega)
+        · exact .pure _ (n + 1)
       | deliverOpen _ _ =>
         refine (OracleComp.IsCostBounded.bind ?_ fun _ => .pure _ 0).mono
           (by omega : (n + 1) + 0 ≤ n + 1)
@@ -418,7 +433,7 @@ theorem BoundedAuthState.toAuthState_ofAuthState {n M : ℕ} {s : AuthGMWState n
     (hs : s.InBounds M) :
     (BoundedAuthState.ofAuthState M s).toAuthState = s := by
   obtain ⟨hcap, hwg, hig, hcg, hco, hovg, hog⟩ := hs
-  cases s with | mk cap wires inputVal wireCmd openVote opened aborted =>
+  cases s with | mk cap wires inputVal wireCmd openVote opened aborted canAbort =>
     dsimp only at hcap hwg hig hcg hco hovg hog
     subst hcap
     simp only [BoundedAuthState.toAuthState, BoundedAuthState.ofAuthState]
@@ -481,7 +496,7 @@ theorem AuthGMWState.InBounds.onBackdoor {n M : ℕ} {s : AuthGMWState n} (hs : 
   have hne : ∀ {w w' : ℕ}, w < s.cap → M ≤ w' → w' ≠ w := fun h1 h2 => by
     have := hs.cap_eq
     omega
-  cases bq <;> dsimp only [AuthGMWState.onBackdoor] <;> try split_ifs with h <;> try exact hs
+  cases bq <;> dsimp only [AuthGMWState.onBackdoor] <;> split_ifs with h <;> try exact hs
   · cases s.evalWireOp _ _ with
     | none => exact hs
     | some _ =>
@@ -532,7 +547,8 @@ abbrev gmwIdealMachine (n wIn wOut : ℕ)
 /-- Initial state of `gmwIdealMachine`. -/
 theorem gmwIdealMachine_init {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ) (Cset : Finset (Fin n)) :
-    (gmwIdealMachine n wIn wOut C κ Cset).init = pure ({}, {}) := by
+    (gmwIdealMachine n wIn wOut C κ Cset).init =
+      pure ({ canAbort := decide Cset.Nonempty }, {}) := by
   dsimp only [gmwIdealMachine, execMachine, Machine.link, Machine.comp, corruptRouter,
     liftAdversary, Machine.liftRight, IdealFunctionality.toProtocol, fsfe, maliciousGMWAuthSim]
   simp only [pure_bind]
@@ -680,10 +696,12 @@ theorem gmwIdealMachine_handle_inr {n wIn wOut : ℕ}
           (liftNet (((maliciousGMWAuthSim n wIn wOut C κ Cset).handle q).run b)) sfe := rfl
 
 /-- Backdoor abort step on `gmwIdealMachine` when `Cset ≠ Finset.univ`: polls `fsfe`'s status,
-aborts `fsfe`, and updates the simulator's bounded auth state with `aborted := true`. -/
+and when `Cset.Nonempty` aborts `fsfe` and sets `aborted := true`; when `Cset = ∅`, leaves `fsfe`
+and `aborted` unchanged. -/
 theorem gmwIdealMachine_handle_abort {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ) {Cset : Finset (Fin n)}
-    (hne : Cset ≠ Finset.univ) (b : BoundedAuthState n (gmwCapVal n wIn wOut C))
+    (hne : Cset ≠ Finset.univ) (hC : Cset.Nonempty)
+    (b : BoundedAuthState n (gmwCapVal n wIn wOut C))
     (sfe : SFEState n (BitString wIn)) :
     ((gmwIdealMachine n wIn wOut C κ Cset).handle (.inr (.inr (.inr (.inr .abort))))).run (b, sfe) =
       pure (.inr (.inr (.inr .ack)),
@@ -693,7 +711,23 @@ theorem gmwIdealMachine_handle_abort {n wIn wOut : ℕ}
   rw [gmwIdealMachine_handle_inr]
   dsimp only [maliciousGMWAuthSim, StateT.run, liftNet, queryNet]
   rw [ite_eq_right hne]
-  uc_norm [runFrom_gmwPollSFEStatus, corruptRouter_fsfe_handle_inr_run]
+  uc_norm [runFrom_gmwPollSFEStatus, ite_eq_left hC, corruptRouter_fsfe_handle_inr_run]
+
+/-- Backdoor abort step on `gmwIdealMachine` when `Cset ≠ Finset.univ` and `¬ Cset.Nonempty`
+(`Cset = ∅`): polls `fsfe`'s status without aborting `fsfe` or setting `aborted := true`. -/
+theorem gmwIdealMachine_handle_abort_empty {n wIn wOut : ℕ}
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ) {Cset : Finset (Fin n)}
+    (hne : Cset ≠ Finset.univ) (hC : ¬ Cset.Nonempty)
+    (b : BoundedAuthState n (gmwCapVal n wIn wOut C))
+    (sfe : SFEState n (BitString wIn)) :
+    ((gmwIdealMachine n wIn wOut C κ Cset).handle (.inr (.inr (.inr (.inr .abort))))).run (b, sfe) =
+      pure (.inr (.inr (.inr .ack)),
+        (BoundedAuthState.ofAuthState (gmwCapVal n wIn wOut C)
+          (gmwSimSyncHonest C Cset sfe.status.submitted b.toAuthState), sfe)) := by
+  rw [gmwIdealMachine_handle_inr]
+  dsimp only [maliciousGMWAuthSim, StateT.run, liftNet, queryNet]
+  rw [ite_eq_right hne]
+  uc_norm [runFrom_gmwPollSFEStatus, ite_eq_right hC]
 
 end Cslib.Crypto.Protocols.UC
 

@@ -22,6 +22,12 @@ register_result "minimal-dfa-nerode-classes" where
   theorems := [
     Cslib.Automata.DA.FinAcc.isMinimalAutomaton_iff
   ]
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-mindfa at main \
+    commit 23882708cf against Yu1997 (first edition, Vol. 1, Ch. 2; scan SHA-256 10c9ada5…a83bab), \
+    printed pp. 92–93 from rendered page images: \
+    https://github.com/cslib-community/cslib-frontier/pull/22827#issuecomment-8090242652; agent \
+    review, not human review."
   scope := "DFAs are CSLib's complete DFAs Cslib.Automata.DA.FinAcc over a finite state type, as \
     in Yu's corollary (complete DFA A). Yu's L(A_q), the words leading from the start state to q, \
     is {y | M.mtr M.start y = q}, and Yu's class [x] of the Nerode relation ≡_L is \

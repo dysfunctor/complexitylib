@@ -213,11 +213,11 @@ theorem indcca2ControlWithin_cramerShoup_of_reduction_le
     IndistinguishableWithin
       (fun (adversary : WordCCA2Adversary) n =>
         ProbComp.eval (cca2GameOn (F.cramerShoupValid isElem d) encBits
-          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
           (F.cramerShoupDecryptOpt H isElem d) adversary false n))
       (fun (adversary : WordCCA2Adversary) n =>
         ProbComp.eval (cca2GameOn (F.cramerShoupValid isElem d) encBits
-          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
           (F.cramerShoupDecryptOpt H isElem d) adversary true n))
       (fun n r (adversary : WordCCA2Adversary) =>
         F.withKey.WithinCramerShoupControlResources false Prod.snd (fun _ => [])
@@ -270,11 +270,11 @@ theorem indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le
     ∃ kGlue sGlue c dGlue : ℕ, IndistinguishableWithin
       (fun (adversary : WordCCA2Adversary) n =>
         ProbComp.eval (cca2GameOn (F.cramerShoupValid isElem d) encBits
-          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
           (F.cramerShoupDecryptOpt H isElem d) adversary false n))
       (fun (adversary : WordCCA2Adversary) n =>
         ProbComp.eval (cca2GameOn (F.cramerShoupValid isElem d) encBits
-          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
           (F.cramerShoupDecryptOpt H isElem d) adversary true n))
       (fun n r (adversary : WordCCA2Adversary) =>
         F.withKey.WithinCramerShoupControlResources false Prod.snd (fun _ => [])
@@ -352,10 +352,10 @@ theorem advantage_cca2GameOn_cramerShoup_le
     (hm0 : 0 < m) (hm : m ≤ F.order (d n)) :
     Game.advantage
       (ProbComp.eval (cca2GameOn (F.cramerShoupValid isElem d) encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
         (F.cramerShoupDecryptOpt H isElem d) adversary false n))
       (ProbComp.eval (cca2GameOn (F.cramerShoupValid isElem d) encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
         (F.cramerShoupDecryptOpt H isElem d) adversary true n)) ≤
       Game.advantage
         (F.ddhRealGame (fun k => PMF.pure (d k))
@@ -408,10 +408,10 @@ theorem advantage_cca2ADGameOn_cramerShoup_le
     (hm0 : 0 < m) (hm : m ≤ F.order (d n)) :
     Game.advantage
       (ProbComp.eval (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H isElem d)
         (F.cramerShoupADDecryptOpt H isElem d) adversary false n))
       (ProbComp.eval (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H isElem d)
         (F.cramerShoupADDecryptOpt H isElem d) adversary true n)) ≤
       Game.advantage
         (F.ddhRealGame (fun k => PMF.pure (d k))
@@ -470,13 +470,13 @@ theorem advantage_interleavedCca2GameOn_cramerShoup_le
         decBound n req)
     (hm0 : 0 < m) (hm : m ≤ F.order (d n)) :
     let single := interleavedToSingle (F.cramerShoupValid isElem d)
-      (F.cramerShoupEncryptProb H d) decBound Q adversary
+      (F.cramerShoupEncryptProb H isElem d) decBound Q adversary
     Game.advantage
       (ProbComp.eval (interleavedCca2GameOn (F.cramerShoupValid isElem d) encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
         (F.cramerShoupDecryptOpt H isElem d) adversary false n))
       (ProbComp.eval (interleavedCca2GameOn (F.cramerShoupValid isElem d) encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
         (F.cramerShoupDecryptOpt H isElem d) adversary true n)) ≤
       (dyadicSize (Q n) : ℝ≥0) *
         (Game.advantage
@@ -508,13 +508,13 @@ theorem advantage_interleavedCca2GameOn_cramerShoup_le
         58 / 2 ^ n) := by
   intro single
   rw [advantage_interleavedCca2GameOn (F.cramerShoupValid isElem d) encBits
-    (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+    (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
     (F.cramerShoupDecryptOpt H isElem d) decBound Q adversary n hdecBound (hQ.numRounds_le n)]
   exact mul_le_mul_of_nonneg_left
     (F.advantage_cca2GameOn_cramerShoup_le H hmem d keyLen single
       (fun k => Q k * (qStep k + 1)) (fun k => Q k * (qStep k + 1) + qFinish k)
       (isQueryBounded_interleavedToSingle (valid := F.cramerShoupValid isElem d)
-        (encrypt := F.cramerShoupEncryptProb H d) (decBound := decBound) Q hQ) n m hm0 hm)
+        (encrypt := F.cramerShoupEncryptProb H isElem d) (decBound := decBound) Q hQ) n m hm0 hm)
     zero_le
 
 /-! ### Concrete-to-asymptotic recovery -/
@@ -543,7 +543,7 @@ theorem indcca2On_cramerShoup_of_controlWithin
     (hCRNeg : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
       Negligible fun n => εCR n b) :
     INDCCA2On (F.cramerShoupValid isElem d) encBits encBits
-      (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+      (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
       (F.cramerShoupDecryptOpt H isElem d) := by
   have hddh := ddh_of_controlWithin hDDH hDDHNeg
   have hinv : Negligible fun n => (1 / F.order (d n) : ℝ≥0) := by
@@ -576,7 +576,7 @@ theorem indcca2ADOn_cramerShoup_bitStringAD_of_controlWithin
     (hCRNeg : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
       Negligible fun n => εCR n b) :
     INDCCA2ADOn (F.cramerShoupValid isElem d) encBits encBits encBits
-      (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encBits H d)
+      (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encBits H isElem d)
       (F.cramerShoupADDecryptOpt H isElem d) := by
   have hddh := ddh_of_controlWithin hDDH hDDHNeg
   have hinv : Negligible fun n => (1 / F.order (d n) : ℝ≥0) := by
@@ -609,7 +609,7 @@ theorem indcca2InterleavedOn_cramerShoup_of_controlWithin
     (hCRNeg : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
       Negligible fun n => εCR n b) :
     INDCCA2InterleavedOn (F.cramerShoupValid isElem d) encBits encBits
-      (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+      (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
       (F.cramerShoupDecryptOpt H isElem d) := by
   have hddh := ddh_of_controlWithin hDDH hDDHNeg
   have hinv : Negligible fun n => (1 / F.order (d n) : ℝ≥0) := by
@@ -621,13 +621,15 @@ theorem indcca2InterleavedOn_cramerShoup_of_controlWithin
 /-! ### `1`-query colliding-hash breaks -/
 
 private theorem exists_of_mem_support_cramerShoupKeyGenProb
+    {isElem : F.Desc × List Bool → Bool}
+    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (d : ℕ → F.Desc) (keyLen : ℕ → ℕ) {n : ℕ} {keys : List Bool × List Bool}
     (hkeys : keys ∈ (ProbComp.eval (F.cramerShoupKeyGenProb d keyLen n)).support) :
     ∃ (hk : List Bool) (a : ℕ) (sk : CramerShoupSK ℕ),
       hk.length = keyLen n ∧
       (a : ZMod (F.order (d n))) ≠ 0 ∧
       F.isValidCramerShoupSK (d n) sk = true ∧
-      F.isWellFormedCramerShoupPublicKey (d n) keys.1 = true ∧
+      F.isWellFormedCramerShoupPublicKey isElem (d n) keys.1 = true ∧
       keys.1 = F.withKey.encodeCramerShoupPublicKey (d n, hk)
         (F.encode (d n) ((a : ZMod (F.order (d n))) • F.generator (d n))) sk ∧
       keys.2 = encProd encBits encCramerShoupSK (hk, sk) := by
@@ -638,7 +640,7 @@ private theorem exists_of_mem_support_cramerShoupKeyGenProb
     F.withKey.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n, hk) ha
   have hskValid : F.isValidCramerShoupSK (d n) sk = true :=
     F.withKey.isValidCramerShoupSK_of_mem_support_sampleCramerShoupNonzeroSK hskMem
-  have hpkWF := F.isWellFormedCramerShoupPublicKey_of_mem_support ha hskMem
+  have hpkWF := F.isWellFormedCramerShoupPublicKey_of_mem_support hmem ha hskMem
   have hsmul : F.withKey.smul ((d n, hk), a, F.withKey.encode (d n, hk)
       (F.withKey.generator (d n, hk))) =
       F.encode (d n) ((a : ZMod (F.order (d n))) • F.generator (d n)) :=
@@ -808,7 +810,7 @@ private theorem maulCond_cramerShoupCollidingEMaul
     (bit : Bool) {keys : List Bool × List Bool}
     (hkeys : keys ∈ (ProbComp.eval (F.cramerShoupKeyGenProb d keyLen n)).support)
     {ct : List Bool}
-    (hct : ct ∈ (ProbComp.eval (F.cramerShoupEncryptProb H d n keys.1
+    (hct : ct ∈ (ProbComp.eval (F.cramerShoupEncryptProb H isElem d n keys.1
       (if bit then F.smul (d n, 0, F.encode (d n) (F.generator (d n)))
         else F.encode (d n) (F.generator (d n))))).support) :
     let maul := fun n _ ct =>
@@ -820,7 +822,7 @@ private theorem maulCond_cramerShoupCollidingEMaul
         encSilentOption encBits (some (F.encode (d n) (F.generator (d n)))) ↔ bit = true) := by
   intro maul
   obtain ⟨hk, a, sk, hhkLen, ha0, hskValid, hpkWF, hpk, hsk⟩ :=
-    F.exists_of_mem_support_cramerShoupKeyGenProb d keyLen hkeys
+    F.exists_of_mem_support_cramerShoupKeyGenProb hmem d keyLen hkeys
   have hm0 : F.smul (d n, 0, F.encode (d n) (F.generator (d n))) = F.encode (d n) 0 := by
     simpa using F.smul_encode (d n) 0 (F.generator (d n))
   let mVal : F.Carrier (d n) := if bit then 0 else F.generator (d n)
@@ -880,10 +882,10 @@ theorem advantage_cca2GameOn_cramerShoupCollidingEMaul_eq_one
         (F.withKey.encodeCramerShoupTuple (d n, hk) v w e [])) :
     Game.advantage
       (ProbComp.eval (cca2GameOn (F.cramerShoupValid isElem d) encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
         (F.cramerShoupDecryptOpt H isElem d) (F.cramerShoupCollidingEMaulAdversary d) false n))
       (ProbComp.eval (cca2GameOn (F.cramerShoupValid isElem d) encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
         (F.cramerShoupDecryptOpt H isElem d) (F.cramerShoupCollidingEMaulAdversary d) true n)) =
       1 := by
   refine advantage_cca2GameOn_maulAdversary (fun keys _ => ?_)
@@ -911,10 +913,10 @@ theorem not_indcca2Within_cramerShoup_of_collidingE
         (F.withKey.encodeCramerShoupTuple (d n, hk) v w e [])) :
     ¬ IndistinguishableWithin
       (fun adversary k => ProbComp.eval (cca2GameOn (F.cramerShoupValid isElem d) encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
         (F.cramerShoupDecryptOpt H isElem d) adversary false k))
       (fun adversary k => ProbComp.eval (cca2GameOn (F.cramerShoupValid isElem d) encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
         (F.cramerShoupDecryptOpt H isElem d) adversary true k))
       Within ε :=
   IndistinguishableWithin.not_of_lt n r (F.cramerShoupCollidingEMaulAdversary d) hW
@@ -970,25 +972,25 @@ theorem advantage_cca2ADGameOn_cramerShoupCollidingAD_eq_one
         (F.withKey.encodeCramerShoupTuple (d n, hk) v w e (encAD ad₀))) :
     Game.advantage
       (ProbComp.eval (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H isElem d)
         (F.cramerShoupADDecryptOpt H isElem d)
         (F.cramerShoupCollidingADAdversary encAD d ad₀ ad₁) false n))
       (ProbComp.eval (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H isElem d)
         (F.cramerShoupADDecryptOpt H isElem d)
         (F.cramerShoupCollidingADAdversary encAD d ad₀ ad₁) true n)) = 1 := by
   have hm0 : F.smul (d n, 0, F.encode (d n) (F.generator (d n))) = F.encode (d n) 0 := by
     simpa using F.smul_encode (d n) 0 (F.generator (d n))
   have hworld (bit : Bool) :
       ProbComp.eval (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H isElem d)
         (F.cramerShoupADDecryptOpt H isElem d)
         (F.cramerShoupCollidingADAdversary encAD d ad₀ ad₁) bit n) = PMF.pure bit := by
     refine eval_cca2ADGameOn_adIgnoreAdversary (fun _ _ => by
         simp [cramerShoupValid, hm0, (hmem _ _).mpr ⟨_, rfl⟩])
       (fun _ _ => had) fun keys hkeys ct hct => ?_
     obtain ⟨hk, a, sk, hhkLen, ha0, hskValid, hpkWF, hpk, hsk⟩ :=
-      F.exists_of_mem_support_cramerShoupKeyGenProb d keyLen hkeys
+      F.exists_of_mem_support_cramerShoupKeyGenProb hmem d keyLen hkeys
     let mVal : F.Carrier (d n) := if bit then F.generator (d n) else 0
     have hmWord : (if bit then F.encode (d n) (F.generator (d n))
         else F.smul (d n, 0, F.encode (d n) (F.generator (d n)))) = F.encode (d n) mVal := by
@@ -1037,10 +1039,10 @@ theorem not_indcca2ADWithin_cramerShoup_of_collidingAD
         (F.withKey.encodeCramerShoupTuple (d n, hk) v w e (encAD ad₀))) :
     ¬ IndistinguishableWithin
       (fun adversary k => ProbComp.eval (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H isElem d)
         (F.cramerShoupADDecryptOpt H isElem d) adversary false k))
       (fun adversary k => ProbComp.eval (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
-        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H isElem d)
         (F.cramerShoupADDecryptOpt H isElem d) adversary true k))
       Within ε :=
   IndistinguishableWithin.not_of_lt n r (F.cramerShoupCollidingADAdversary encAD d ad₀ ad₁) hW

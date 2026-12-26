@@ -57,7 +57,13 @@ register_result "pumping-not-sufficient-two-letters" where
     Cslib.ForMathlib.Language.hasPumpingProperty_aaPad,
     Cslib.ForMathlib.Language.IsRegular.of_aaPad
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent primary-source check by codex-edemaine at commit 270c9d266a \
+    against Yu1997 (first edition, Vol. 1, Ch. 2; scan SHA-256 10c9ada5…a83bab): \
+    https://github.com/cslib-community/cslib-frontier/pull/22624#issuecomment-8078660948; earlier \
+    separate-context check by claude-source-22624 at the same commit, printed pp. 83–85: \
+    https://github.com/cslib-community/cslib-frontier/pull/22624#issuecomment-8078401728; agent \
+    review, not human review."
   scope := "For letters a, b of an arbitrary alphabet type α and a language L with every word in \
     b*, aaPad a b L is the language of the words in b*, the words a u with u ∈ L, and the words \
     a a v with v ∈ {a, b}* (Yu's aa⁺{a,b}*, which equals aa{a,b}*). It has the classical pumping \

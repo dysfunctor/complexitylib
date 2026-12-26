@@ -18,7 +18,9 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyNeighbors
 The public words of the original cursor-zero bucket head are elementary arithmetic in a few
 binary scalars. `BucketExpr n` is that arithmetic over a bank of `n` scalars: literals, bank
 entries, sums, truncated differences, products, minima, a zero test and the `0/1` indicators of
-`≤` and `=`. Every fixed expression is polynomial-time in binary once its bank is.
+`≤` and `=`. Every fixed expression is polynomial-time in binary once its bank is. The widths of
+the physical clock at the row bus `115` and the initial registers of the physical relay layout
+are such expressions, over any bank.
 
 The only non-elementary scalar of a head is the carry index of its lane (`Neighbors.carry`).
 `laneCarry h l` finds it by a bounded search over the `h` cursor positions.
@@ -26,6 +28,10 @@ The only non-elementary scalar of a head is the carry index of its lane (`Neighb
 ## Main definitions
 
 * `Recipe.BucketExpr`, `Recipe.BucketExpr.eval`: scalar expressions and their values.
+* `Recipe.BucketExpr.rowWidth`, `Recipe.BucketExpr.probeWidth`, `Recipe.BucketExpr.tickWidth`,
+  `Recipe.BucketExpr.memoryWidth`, `Recipe.BucketExpr.cells`, `Recipe.BucketExpr.portSize`: the
+  widths of the physical clock at the row bus `115`, as expressions.
+* `Recipe.BucketExpr.physicalRelay`: the initial registers of the physical relay layout.
 * `Recipe.laneCarry`: the least carry index of a lane, by bounded search.
 
 ## Main results
@@ -97,6 +103,38 @@ instance (m : ℕ) : OfNat (BucketExpr n) m := ⟨lit m⟩
 
 @[simp] theorem eval_ofNat (b : Fin n → ℕ) (m : ℕ) :
     (OfNat.ofNat m : BucketExpr n).eval b = m := rfl
+
+/-! ### The physical relay layout at the row bus `115` -/
+
+/-- The register row width `(115 + 2) * k + (w + 1)`. -/
+@[expose] def rowWidth (k w : BucketExpr n) : BucketExpr n := (115 + 2) * k + (w + 1)
+
+/-- `EventOutput.probeWidth w`, the probe width `(w + 1) + w + 1`. -/
+@[expose] def probeWidth (w : BucketExpr n) : BucketExpr n := ((w + 1) + w) + 1
+
+/-- `Clock.tickWidth 115 k w`, the width of a tick row. -/
+@[expose] def tickWidth (k w : BucketExpr n) : BucketExpr n := rowWidth k w + (probeWidth w + 3)
+
+/-- `Clock.memoryWidth h low w`, the width of a memory row. -/
+@[expose] def memoryWidth (h low w : BucketExpr n) : BucketExpr n :=
+  (w + 1 + (h + low)) + ((w + 1 + (w + w)) + 1)
+
+/-- `SlotDirection.cells h low`, for `rows = 2 ^ low`. -/
+@[expose] def cells (h low rows : BucketExpr n) : BucketExpr n := ((h + low) * (h + low) + 1) * rows
+
+/-- `PhysicalBucket.inputPortSize h low 115 k w`, the size of one port, for `rows = 2 ^ low`. -/
+@[expose] def portSize (h low k w rows : BucketExpr n) : BucketExpr n :=
+  (cells h low rows + h) * (tickWidth k w + memoryWidth h low w)
+
+/-- The 25 registers of `RelayScan.initial` of the physical relay layout
+`RelayScan.physical cursor low width base` at the row bus `115`, with
+`width = tickWidth k w + memoryWidth h low w` and `rows = 2 ^ low`. Register `14` is the port
+size. -/
+@[expose] def physicalRelay (h low k w cursor rows base : BucketExpr n) : Fin 25 → BucketExpr n :=
+  let port := portSize h low k w rows
+  ![0, tickWidth k w + memoryWidth h low w, rows, h + low, cells h low rows, cursor, low, 0, 0, 0,
+    0, 0, .ifZero cursor (h - 1) (cursor - 1), 0, port, base + 0 * port, base + 1 * port,
+    base + (2 + 0) * port, base + (2 + 1) * port, 1, 1, 0, 0, 0, 0]
 
 section PolyTime
 

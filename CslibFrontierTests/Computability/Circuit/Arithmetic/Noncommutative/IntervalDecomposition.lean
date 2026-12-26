@@ -10,16 +10,8 @@ module
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.CirclePricing
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.DetPermLowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.HigmanTrick
-import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.IntervalDecomposition
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.OfWirePrice
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.FreeAlgebra
-import Mathlib.Data.Rat.Defs
-import Mathlib.LinearAlgebra.Matrix.Notation
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for Noncommutative Interval Decomposition, Formula Lower Bounds, and Higman's Trick
@@ -49,10 +41,6 @@ private def perm2Circuit (K : Type*) : Circuit (arithSignature K) 4 1 :=
   let p1 : Program (arithSignature K) 4 2 := p0.gate ⟨.mul, ![.input 1, .input 2]⟩
   let p2 : Program (arithSignature K) 4 3 := p1.gate ⟨.add, ![.gate 0, .gate 1]⟩
   ⟨p2, fun _ => .gate 2⟩
-
-private theorem perm2Circuit_mulCost (K : Type*) :
-    (perm2Circuit K).program.cost ArithOp.mulCost = 2 := by
-  rfl
 
 private theorem perm2Circuit_noncommPolynomial (K : Type*) [CommSemiring K] :
     (perm2Circuit K).noncommPolynomial 0 = noncommPermanent K 2 := by
@@ -181,19 +169,46 @@ example :
     rw [← hlift, hdet, map_one]
   exact ⟨hdet, hdbl, hlift⟩
 
-/-- Non-vacuous HWY interval decomposition on `perm2Circuit ℚ` at `d = 3` (multiplication cost
-`2`). -/
+/-- Non-degenerate HWY interval decomposition at `d = 3` on a `3`-input circuit computing
+`(x₀ * x₁) * x₂` (`mulCost = 2`): the degree-`3` word tensor has entry `1` at `![0, 1, 2]`, so
+at least one balanced-interval slice tensor `T I` is nonzero. -/
 example :
+    let p0 : Program (arithSignature ℚ) 3 1 := Program.empty.gate ⟨.mul, ![.input 0, .input 1]⟩
+    let p1 : Program (arithSignature ℚ) 3 2 := p0.gate ⟨.mul, ![.gate 0, .input 2]⟩
+    let c : Circuit (arithSignature ℚ) 3 1 := ⟨p1, fun _ => .gate 1⟩
+    c.program.cost ArithOp.mulCost = 2 ∧
+    (noncommWordTensor ℚ (c.noncommPolynomial 0) 3).entry ![0, 1, 2] = 1 ∧
     ∃ T : BalancedInterval 3 → Cslib.PartyTensor ℚ (Fin 3),
-      (∀ I j, Fintype.card ((T I).Index j) = 4) ∧
-      (noncommWordTensor ℚ ((perm2Circuit ℚ).noncommPolynomial 0) 3).CoveredBy T ∧
+      (∀ I j, Fintype.card ((T I).Index j) = 3) ∧
+      (noncommWordTensor ℚ (c.noncommPolynomial 0) 3).CoveredBy T ∧
+      (∃ I w, (T I).entry w ≠ 0) ∧
       ∀ I : BalancedInterval 3,
         ∃ α β : Fin 2 → (∀ j, (T I).Index j) → ℚ,
           (∀ r w w', (∀ j, I.mem j → w j = w' j) → α r w = α r w') ∧
           (∀ r w w', (∀ j, ¬ I.mem j → w j = w' j) → β r w = β r w') ∧
           ∀ w, (T I).entry w = ∑ r, α r w * β r w := by
-  have h := exists_interval_decomposition_of_circuit (d := 3) (by decide) (perm2Circuit ℚ)
-  rwa [perm2Circuit_mulCost] at h
+  intro p0 p1 c
+  have hcost : c.program.cost ArithOp.mulCost = 2 := rfl
+  have hpoly : c.noncommPolynomial 0 = ι ℚ 0 * ι ℚ 1 * ι ℚ 2 := by
+    rw [Circuit.noncommPolynomial_eq_eval]
+    let I := arithInterpretationWith ℚ (algebraMap ℚ (FreeAlgebra ℚ (Fin 3)))
+    have hp0 : p0.eval I (ι ℚ) 0 = ι ℚ 0 * ι ℚ 1 := by
+      change p0.eval I (ι ℚ) (Fin.last 0) = _
+      rw [Program.eval_gate_last]
+      simp [Line.eval, I]
+    change p1.eval I (ι ℚ) (Fin.last 1) = _
+    rw [Program.eval_gate_last, Line.eval]
+    change p0.eval I (ι ℚ) 0 * ι ℚ 2 = _
+    rw [hp0]
+  have hentry : (noncommWordTensor ℚ (c.noncommPolynomial 0) 3).entry ![0, 1, 2] = 1 := by
+    have hword : FreeMonoid.lift (ι ℚ) (FreeMonoid.ofFn (![0, 1, 2] : Fin 3 → Fin 3)) =
+        ι ℚ 0 * ι ℚ 1 * ι ℚ 2 := by
+      simp [FreeMonoid.ofFn, List.ofFn_succ, mul_assoc]
+    rw [noncommWordTensor_entry, hpoly, ← hword, coeff_lift_ι, Finsupp.single_eq_same]
+  have hdecomp := exists_interval_decomposition_of_circuit (d := 3) (by decide) c
+  rw [hcost] at hdecomp
+  obtain ⟨T, hcard, hcov, hrank⟩ := hdecomp
+  exact ⟨hcost, hentry, T, hcard, hcov, hcov.exists_entry_ne_zero (hentry ▸ one_ne_zero), hrank⟩
 
 /-- Multiplication-free (`cost = 0`) boundary witness: `exists_interval_decomposition_of_circuit`
 gives exact rank `0` (`Fin 0`), so every slice tensor vanishes identically. -/

@@ -166,7 +166,7 @@ private theorem treeMemRep_of_leaf_write {U V n R p_min q_min p_max q_max w base
     fun o wd ha hb => hmid o wd ha (hb.trans r.pay_sl)
   refine ⟨treeMemRep_of_preserved_prefix hU hrep0 hseeds rfl hclmul
     (fun o wd hb => hpre_s3 o wd (hb.trans (r.alt_w.trans (r.w_m.trans r.m_s3))))
-    (fun h3 u₃ => sub3Matches_of_node_reads hU h3 u₃ (hrep0.sub3Matches h3 u₃)
+    (fun h3 u₃ => sub3Matches_of_node_reads h3 u₃ (hrep0.sub3Matches h3 u₃)
       (fun _ _ _ _ _ => hseeds ▸ rfl) (fun _ _ _ _ _ => rfl)
       (fun _ _ h3j hjd hv o wd hlo hhi hend hd => hsub_r o wd (hend.trans r.l2_lsh)
         (sub3_node_disj_leafSub h u h3j hjd hv hlo hhi fun _ hj _ => hd hj)) fun _ _ => ?_) hroot'
@@ -374,7 +374,7 @@ theorem treeMemRep_of_root_write
       · simp only [TreeSchedule.TreeState.updateRoot, Function.update_of_ne hv]
   exact treeMemRep_of_preserved_prefix hU hrep0 hseeds rfl hclmul
     (fun o wd hb => hpre o wd (hb.trans (r.alt_w.trans (r.w_m.trans hm_w))))
-    (sub3Matches_congr_all hU hrep0 hseeds (fun _ _ _ _ => rfl) (fun _ => rfl)
+    (sub3Matches_congr_all hrep0 hseeds (fun _ _ _ _ => rfl) (fun _ => rfl)
       fun o wd _ hb => hpre o wd (hb.trans r.lsh_lt_wth.le))
     (by rwa [hrt_eq])
     (innerRep_congr_all hrep0 (fun _ _ _ _ => rfl) (fun o wd _ hb => hpre o wd (hb.trans hs3_w))
@@ -449,7 +449,7 @@ theorem treeMemRep_of_innerPayload_write
   obtain ⟨hroot', hpot'⟩ := root_and_pot_congr hrep0.rootRep fun o wd _ hb => hpre o wd hb
   refine ⟨treeMemRep_of_preserved_prefix hU hrep0 hseeds rfl hclmul
     (fun o wd hb => hpre o wd (hb.trans (r.alt_w.trans (r.w_m.trans hm_p))))
-    (sub3Matches_congr_all hU hrep0 hseeds (fun j h3j hltj v => ?_) (fun _ => rfl)
+    (sub3Matches_congr_all hrep0 hseeds (fun j h3j hltj v => ?_) (fun _ => rfl)
       fun o wd _ hb => hpre o wd (hb.trans (r.lsh_lt_wth.le.trans hw_p)))
     hroot' (fun j h2j hltj v => ?_)
     (waitRep_congr_all hrep0 (fun j h2j hj v => ?_)
@@ -544,7 +544,7 @@ theorem treeMemRep_of_wait_write
     fun o wd ha _ => hpost o wd (hm_fbo.trans ha)
   refine ⟨treeMemRep_of_preserved_prefix hU hrep0 hseeds hsc hclmul
     (fun o wd hb => hframe o wd (Or.inl ((hb.trans r.alt_w).trans hw_lo)))
-    (sub3Matches_congr_all hU hrep0 hseeds
+    (sub3Matches_congr_all hrep0 hseeds
       (fun j h3j hltj v =>
         congrArg StorageTable.tableMeta (hinner_tbl j (Nat.le_of_succ_le h3j) hltj v))
       (fun v => congrArg Minimap.activeSet (hleaves_enc v))

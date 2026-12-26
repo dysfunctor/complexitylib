@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Logics.Propositional.Semantics
 public import CslibFrontier.Logics.Propositional.TseitinCNF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
@@ -36,6 +37,7 @@ across subformulas, enabling polynomial-time Frege and Extended Frege proof veri
   total polynomial-time decoder for `Proposition ℕ`.
 * `Cslib.Logic.PL.Proposition.atomVal`, `Cslib.Logic.PL.Proposition.leftSub`,
   `Cslib.Logic.PL.Proposition.rightSub`: total atom-index and binary subformula projections.
+* `Cslib.Logic.PL.cnfToProposition`: semantics-preserving embedding `CNF ℕ → Proposition ℕ`.
 
 ## Main results
 
@@ -49,8 +51,11 @@ across subformulas, enabling polynomial-time Frege and Extended Frege proof veri
   `Cslib.Logic.PL.Proposition.computableInPolyTime_atoms`,
   `Cslib.Logic.PL.Proposition.computableInPolyTime_atomVal`,
   `Cslib.Logic.PL.Proposition.computableInPolyTime_leftSub`,
-  `Cslib.Logic.PL.Proposition.computableInPolyTime_rightSub`: polynomial-time constructors,
-  atom extraction, and subformula projections under `encProposition`.
+  `Cslib.Logic.PL.Proposition.computableInPolyTime_rightSub`,
+  `Cslib.Logic.PL.Proposition.computableInPolyTime_eval`: polynomial-time constructors,
+  atom extraction, subformula projections, and Boolean evaluation under `encProposition`.
+* `Cslib.Logic.PL.eval_cnfToProposition`, `Cslib.Logic.PL.computableInPolyTime_cnfToProposition`:
+  semantic preservation and polynomial-time computability of `cnfToProposition`.
 -/
 
 public section
@@ -527,5 +532,204 @@ theorem Proposition.computableInPolyTime_rightSub :
   rw [show Proposition.rightSub = fun F => (subStack F).headD .falsum from
     funext fun F => congrArg Prod.snd (subStack_eq F)]
   polytime
+
+/-! ### Polynomial-time Boolean evaluation -/
+
+private def applyConnBool (c : PropConn) (stk : List Bool) : List Bool :=
+  match c with
+  | .falsum => false :: stk
+  | .and => (stk.tail.headD false && stk.headD false) :: stk.tail.tail
+  | .or => (stk.tail.headD false || stk.headD false) :: stk.tail.tail
+  | .imp => (!stk.tail.headD false || stk.headD false) :: stk.tail.tail
+
+private def evalBoolStep (v : ℕ → Bool) (stk : List Bool) : PropToken → List Bool
+  | .atom x => v x :: stk
+  | .conn c => applyConnBool c stk
+
+private theorem foldl_evalBoolStep_toRPN (v : ℕ → Bool) (F : Proposition ℕ) (stk : List Bool) :
+    (toRPN F).foldl (evalBoolStep v) stk = F.eval v :: stk := by
+  induction F generalizing stk with
+  | atom _ | falsum => rfl
+  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
+    simp only [toRPN, List.foldl_append, ihA, ihB, List.foldl_cons, List.foldl_nil,
+      evalBoolStep, applyConnBool, List.headD_cons, List.tail_cons,
+      Proposition.eval_and_bool, Proposition.eval_or_bool, Proposition.eval_imp_bool]
+
+private theorem applyConnBool_eq (c : PropConn) (stk : List Bool) :
+    applyConnBool c stk =
+      if decide (c = .falsum) then false :: stk
+      else if decide (c = .and) then (stk.tail.headD false && stk.headD false) :: stk.tail.tail
+      else if decide (c = .or) then (stk.tail.headD false || stk.headD false) :: stk.tail.tail
+      else (!stk.tail.headD false || stk.headD false) :: stk.tail.tail := by
+  cases c <;> rfl
+
+@[fun_prop]
+private theorem computableInPolyTime_applyConnBool :
+    ComputableInPolyTime (fun p : PropConn × List Bool => applyConnBool p.1 p.2)
+      (encProd encPropConn encBits) encBits := by
+  rw [show (fun p : PropConn × List Bool => applyConnBool p.1 p.2) = fun p =>
+      if decide (p.1 = .falsum) then false :: p.2
+      else if decide (p.1 = .and) then
+        (p.2.tail.headD false && p.2.headD false) :: p.2.tail.tail
+      else if decide (p.1 = .or) then
+        (p.2.tail.headD false || p.2.headD false) :: p.2.tail.tail
+      else (!p.2.tail.headD false || p.2.headD false) :: p.2.tail.tail from
+    funext fun ⟨c, stk⟩ => applyConnBool_eq c stk]
+  polytime
+
+private theorem length_evalBoolStep_le (v : ℕ → Bool) (stk : List Bool) (tok : PropToken) :
+    (encBits (evalBoolStep v stk tok)).length ≤ (encBits stk).length + 1 := by
+  cases tok with
+  | atom _ => simp [evalBoolStep, encBits_apply]
+  | conn c =>
+    cases c <;> simp only [evalBoolStep, applyConnBool, encBits_apply, List.length_cons,
+      List.length_tail] <;> omega
+
+/-- Evaluating a computed `Proposition ℕ` under any polynomial-time variable assignment is
+computable in polynomial time on multi-tape Turing machines under `encProposition`. -/
+@[fun_prop]
+theorem Proposition.computableInPolyTime_eval {α : Type} {input : α ↪ List Bool}
+    {σ : α → ℕ → Bool} {F : α → Proposition ℕ}
+    (hF : ComputableInPolyTime F input encProposition)
+    (hσ : ComputableInPolyTime (fun p : α × ℕ => σ p.1 p.2) (encProd input encNat) encBool) :
+    ComputableInPolyTime (fun a => (F a).eval (σ a)) input encBool := by
+  have hstep : ComputableInPolyTime
+      (fun p : (α × List Bool) × PropToken => evalBoolStep (σ p.1.1) p.1.2 p.2)
+      (encProd (encProd input encBits) encPropToken) encBits := by
+    rw [show (fun p : (α × List Bool) × PropToken => evalBoolStep (σ p.1.1) p.1.2 p.2) =
+        fun p => (propTokenToSum p.2).elim (fun x => σ p.1.1 x :: p.1.2)
+          (fun c => applyConnBool c p.1.2) from
+      funext fun ⟨_, tok⟩ => by cases tok <;> rfl]
+    have _ := hσ.comp (by polytime : ComputableInPolyTime
+      (fun q : ((α × List Bool) × PropToken) × ℕ => (q.1.1.1, q.2))
+      (encProd (encProd (encProd input encBits) encPropToken) encNat) (encProd input encNat))
+    exact sumElimWithInput (by polytime) (by polytime) (by polytime)
+  have hfold : ComputableInPolyTime
+      (fun a => (toRPN (F a)).foldl (evalBoolStep (σ a)) []) input encBits :=
+    foldlWithInput_of_bounded_growth (encIn := input) (encA := encPropToken)
+      (encL := encList encPropToken) (encB := encBits)
+      (list := fun a => toRPN (F a)) (init := fun _ => [])
+      (step := fun a stk tok => evalBoolStep (σ a) stk tok)
+      (const []) ⟨by polytime, hstep, inferInstance, inferInstance⟩
+      (growth := fun _ => 1) ⟨.const 1, fun a stk tok _ => length_evalBoolStep_le (σ a) stk tok⟩
+  rw [show (fun a => (F a).eval (σ a)) = fun a =>
+      ((toRPN (F a)).foldl (evalBoolStep (σ a)) []).headD false from
+    funext fun a => by simp only [foldl_evalBoolStep_toRPN, List.headD_cons]]
+  polytime
+
+/-! ### Semantics-preserving polynomial-time embedding `CNF ℕ → Proposition ℕ` -/
+
+private def literalToProposition (l : Literal ℕ) : Proposition ℕ :=
+  if l.2 then .atom l.1 else .imp (.atom l.1) .falsum
+
+private def clauseToProposition (c : Clause ℕ) : Proposition ℕ :=
+  c.foldl (fun acc l => .or acc (literalToProposition l)) .falsum
+
+/-- Convert a CNF formula into an equivalent propositional formula `Proposition ℕ`. -/
+def cnfToProposition (φ : CNF ℕ) : Proposition ℕ :=
+  φ.foldl (fun acc c => .and acc (clauseToProposition c)) (.imp .falsum .falsum)
+
+private theorem eval_literalToProposition (ω : ℕ → Bool) (l : Literal ℕ) :
+    (literalToProposition l).eval ω = l.eval ω := by
+  rcases l with ⟨v, _ | _⟩ <;> simp [literalToProposition]
+
+private theorem eval_clauseToProposition (ω : ℕ → Bool) (c : Clause ℕ) :
+    (clauseToProposition c).eval ω = c.eval ω := by
+  have hgen (init : Proposition ℕ) :
+      (c.foldl (fun acc l => .or acc (literalToProposition l)) init).eval ω =
+        (init.eval ω || c.eval ω) := by
+    induction c generalizing init with
+    | nil => simp [Clause.eval]
+    | cons l tl ih =>
+      simp [List.foldl_cons, ih, Clause.eval, eval_literalToProposition, Bool.or_assoc]
+  simpa [clauseToProposition] using hgen .falsum
+
+/-- `cnfToProposition` preserves Boolean evaluation identically on every assignment. -/
+@[simp]
+theorem eval_cnfToProposition (ω : ℕ → Bool) (φ : CNF ℕ) :
+    (cnfToProposition φ).eval ω = φ.eval ω := by
+  have hgen (init : Proposition ℕ) :
+      (φ.foldl (fun acc c => .and acc (clauseToProposition c)) init).eval ω =
+        (init.eval ω && φ.eval ω) := by
+    induction φ generalizing init with
+    | nil => simp [CNF.eval]
+    | cons c tl ih =>
+      simp [List.foldl_cons, ih, CNF.eval, eval_clauseToProposition, Bool.and_assoc]
+  simpa [cnfToProposition] using hgen (.imp .falsum .falsum)
+
+private theorem length_encProposition_literalToProposition (l : Literal ℕ) :
+    (encProposition (literalToProposition l)).length ≤ (encProd encNat encBool l).length + 15 := by
+  rcases l with ⟨v, _ | _⟩
+  · simp only [literalToProposition, Bool.false_eq_true, ↓reduceIte, length_encProposition_imp,
+      length_encProposition_atom, length_encProposition_falsum, length_encProd]
+    have hb : (encBool false).length = 1 := rfl
+    omega
+  · simp only [literalToProposition, ↓reduceIte, length_encProposition_atom, length_encProd]
+    have hb : (encBool true).length = 1 := rfl
+    omega
+
+private theorem length_encProposition_clauseToProposition (c : Clause ℕ) :
+    (encProposition (clauseToProposition c)).length ≤ 23 * (encClause encNat c).length + 7 := by
+  have hgen (init : Proposition ℕ) :
+      (encProposition (c.foldl (fun acc l => .or acc (literalToProposition l)) init)).length ≤
+        (encProposition init).length + 23 * (encList (encProd encNat encBool) c).length := by
+    induction c generalizing init with
+    | nil => simp
+    | cons l tl ih =>
+      have hl := length_encProposition_literalToProposition l
+      have hstep := ih (.or init (literalToProposition l))
+      simp only [List.foldl_cons, length_encProposition_or, encList_cons, List.length_append,
+        length_delimit] at hstep ⊢
+      omega
+  have h := hgen .falsum
+  rw [length_encProposition_falsum] at h
+  exact h.trans (by change _ ≤ 23 * (encList (encProd encNat encBool) c).length + 7; omega)
+
+private theorem computableInPolyTime_clauseToProposition :
+    ComputableInPolyTime clauseToProposition (encClause encNat) encProposition := by
+  have hstep : ComputableInPolyTime
+      (fun q : (Clause ℕ × Proposition ℕ) × Literal ℕ =>
+        Proposition.or q.1.2 (literalToProposition q.2))
+      (encProd (encProd (encClause encNat) encProposition) (encProd encNat encBool))
+      encProposition := by
+    unfold literalToProposition
+    polytime
+  exact foldlWithInput_of_bounded_growth (encIn := encList (encProd encNat encBool))
+    (encA := encProd encNat encBool) (encL := encList (encProd encNat encBool))
+    (encB := encProposition)
+    (list := id) (init := fun _ => .falsum)
+    (step := fun _ acc l => .or acc (literalToProposition l))
+    (by polytime) ⟨by polytime, hstep, inferInstance, inferInstance⟩
+    (growth := fun c => (encList (encProd encNat encBool) c).length + 22)
+    ⟨by growth_poly, fun c acc l hl => by
+      have h1 := length_encProposition_literalToProposition l
+      have h2 := length_le_encList_of_mem (encProd encNat encBool) hl
+      rw [length_encProposition_or]
+      dsimp only [id_eq] at h2 ⊢
+      omega⟩
+
+/-- Converting a CNF formula to an equivalent `Proposition ℕ` is polynomial-time. -/
+@[fun_prop]
+theorem computableInPolyTime_cnfToProposition :
+    ComputableInPolyTime cnfToProposition (encCNFOver encNat) encProposition := by
+  have _ := computableInPolyTime_clauseToProposition
+  have hstep : ComputableInPolyTime
+      (fun q : (CNF ℕ × Proposition ℕ) × Clause ℕ =>
+        Proposition.and q.1.2 (clauseToProposition q.2))
+      (encProd (encProd (encList (encClause encNat)) encProposition) (encClause encNat))
+      encProposition := by
+    polytime
+  exact foldlWithInput_of_bounded_growth (encIn := encList (encClause encNat))
+    (encA := encClause encNat) (encL := encList (encClause encNat)) (encB := encProposition)
+    (list := id) (init := fun _ => .imp .falsum .falsum)
+    (step := fun _ acc c => .and acc (clauseToProposition c))
+    (by polytime) ⟨by polytime, hstep, inferInstance, inferInstance⟩
+    (growth := fun φ => 23 * (encList (encClause encNat) φ).length + 14)
+    ⟨by growth_poly, fun φ acc c hc => by
+      have h1 := length_encProposition_clauseToProposition c
+      have h2 := length_le_encList_of_mem (encClause encNat) hc
+      rw [length_encProposition_and]
+      dsimp only [id_eq] at h2 ⊢
+      omega⟩
 
 end Cslib.Logic.PL

@@ -372,6 +372,7 @@ end Occ
 structure IdealWF {n : ℕ} (c : ℕ) (C : Finset (Fin n))
     (s : AuthGMWSimState n) (sF : AuthGMWState n) : Prop where
   capF : sF.cap = c
+  canAbortEq : sF.canAbort = decide C.Nonempty
   cmdInBounds : ∀ w i op, sF.wireCmd w i = some op → op.inBounds c = true
   cmdInputVal : ∀ w i, sF.wireCmd w i = some (.input i) → (sF.inputVal w i).isSome = true
   cmdNoneInputNone : ∀ w i, sF.wireCmd w i = none → sF.inputVal w i = none
@@ -597,7 +598,7 @@ structure Inv {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (hH : (Finset.univ \ C
 
 /-- The initial ideal state satisfies `Inv`. -/
 theorem Inv.init {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (hH : (Finset.univ \ C).Nonempty) :
-    Inv κ c C hH (initState n κ c C) { cap := c } where
+    Inv κ c C hH (initState n κ c C) { cap := c, canAbort := decide C.Nonempty } where
   ideal := by constructor <;> intros <;> first | rfl | contradiction
   mh := by constructor <;> intros <;> first | rfl | contradiction
   hm := by constructor <;> intros <;> first | rfl | contradiction

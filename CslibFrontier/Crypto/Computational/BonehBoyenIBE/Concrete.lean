@@ -36,8 +36,9 @@ recovery, and `0`-query sharpness/refutation witnesses ([BonehBoyen2004], [Boneh
   remain tracked in `#5739`).
 * `advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn` and
   `advantage_bb1WordIBE_le_of_computesOracleInTimeOn` are pointwise advantage inequalities tracking
-  the exact `sampleExp` slack `bb1ConcreteSlack`; they do not compute a concrete `ControlProfile`
-  overhead map for `bb1SelectiveToDBDH` from adversary stage resources (`#4088`, `#5285`).
+  the dyadic exponent-sampling slack `bb1ConcreteSlack` (from `sampleExp`); they do not compute a
+  concrete `ControlProfile` overhead map for `bb1SelectiveToDBDH` from adversary stage resources
+  (`#4088`, `#5285`).
 * `exists_withinDBDHControl_bb1SelectiveToDBDH` unpacks asymptotic `isPPT_bb1SelectiveToDBDH`
   existentially rather than deriving an explicit finite-control overhead map from adversary stage
   resources.
@@ -66,8 +67,8 @@ recovery, and `0`-query sharpness/refutation witnesses ([BonehBoyen2004], [Boneh
 
 ## Main definitions
 
-* `Cslib.Crypto.BonehBoyenIBE.bb1ConcreteSlack`: concrete `sampleExp` sampling slack
-  `((10 + 4 * (q₁ + q₂) : ℕ) : ℝ≥0) / 2 ^ n`.
+* `Cslib.Crypto.BonehBoyenIBE.bb1ConcreteSlack`: concrete dyadic exponent-sampling slack
+  `((10 + 4 * (q₁ + q₂) : ℕ) : ℝ≥0) / 2 ^ n` (from `sampleExp`).
 * `Cslib.Crypto.BonehBoyenIBE.bb1ChooseInputLen`,
   `Cslib.Crypto.BonehBoyenIBE.bb1GuessInputLen`: explicit encoded input-length envelopes for the
   adversary's `choose` and `guess` stages inside `bb1SelectiveToDBDH`.
@@ -102,12 +103,13 @@ public section
 namespace Cslib.Crypto.BonehBoyenIBE
 
 open Cslib Cslib.Crypto Cslib.Probability Probability.ControlTime Turing.MultiTapeTM
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-! ### Concrete slack, stage input-length envelopes, and query-cap bounds -/
 
-/-- Concrete `sampleExp` sampling slack for `bb1WordIBE` at security parameter `n` with stage query
-caps `(q₁, q₂)`: `2 * (5 + 2 * (q₁ + q₂)) / 2 ^ n = (10 + 4 * (q₁ + q₂)) / 2 ^ n`. -/
+/-- Concrete dyadic exponent-sampling slack (from `sampleExp`) for `bb1WordIBE` at security
+parameter `n` with stage query caps `(q₁, q₂)`:
+`2 * (5 + 2 * (q₁ + q₂)) / 2 ^ n = (10 + 4 * (q₁ + q₂)) / 2 ^ n`. -/
 @[expose] noncomputable def bb1ConcreteSlack (q₁ q₂ n : ℕ) : ℝ≥0 :=
   ((10 + 4 * (q₁ + q₂) : ℕ) : ℝ≥0) / 2 ^ n
 
@@ -163,9 +165,10 @@ private theorem length_guessInput_le (P : PairingGroupFamily) (n : ℕ) {LO LE�
 `bb1GuessInputLen` without existential schedule unpacking or a redundant halting certificate on
 `A.guess`. -/
 theorem advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn
-    (P : BiDecodablePairingGroupFamily) {gen : ℕ → ProbComp P.G₀.Desc}
-    {isElemT : P.G₀.Desc × List Bool → Bool}
+    (P : BiDecodablePairingGroupFamily) (decDesc : PartialDecoder P.G₀.encDesc)
+    {gen : ℕ → ProbComp P.G₀.Desc} {isElemT : P.G₀.Desc × List Bool → Bool}
     (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
+    (hTcomplete : ∀ d (x : P.GT.Carrier d), isElemT (d, P.GT.encode d x) = true)
     (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (n : ℕ)
     {LT LD LE₁ LET : ℕ} {t₁ q₁ q₂ : ℕ → ℕ}
     (hTarget : ∀ t ∈ (ProbComp.eval (A.target n)).support, t.2.length ≤ LT)
@@ -185,10 +188,10 @@ theorem advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn
     let LO := stepEnvelope t₁ I₁
     let Q₂ := stepEnvelope q₂ (bb1GuessInputLen n LO LE₁ LET)
     Game.advantage
-      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
-        (bb1WordIBE P gen) A.toAdaptive.toPrivate false n))
-      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
-        (bb1WordIBE P gen) A.toAdaptive.toPrivate true n)) ≤
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily decDesc isElemT)
+        (bb1WordIBE P decDesc isElemT gen) A.toAdaptive.toPrivate false n))
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily decDesc isElemT)
+        (bb1WordIBE P decDesc isElemT gen) A.toAdaptive.toPrivate true n)) ≤
       Game.advantage
           (P.toPairingGroupFamily.dbdhRealGame (fun n => ProbComp.eval (gen n))
             (bb1SelectiveToDBDH P.toPairingGroupFamily isElemT A false) n)
@@ -201,7 +204,7 @@ theorem advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn
             (bb1SelectiveToDBDH P.toPairingGroupFamily isElemT A true) n) +
         bb1ConcreteSlack Q₁ Q₂ n := by
   intro I₁ Q₁ LO Q₂
-  have hbound := advantage_bb1WordIBE_le_of_queryBounds P hTsound A n Q₁ Q₂
+  have hbound := advantage_bb1WordIBE_le_of_queryBounds P decDesc hTsound hTcomplete A n Q₁ Q₂
     (fun d hd t ht u₁ h₁ T => by
       obtain ⟨hdLen, hE₁, hET⟩ := hGroup d hd
       have hlen := length_chooseInput_le P.toPairingGroupFamily n (hTarget t ht) hdLen (hE₁ u₁)
@@ -231,9 +234,10 @@ theorem advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn
 clocks alone**: derives the stage query caps directly from `ComputesOracleInTimeOn.isQueryBounded`
 and `ComputesInTimeOn.length_le`. -/
 theorem advantage_bb1WordIBE_le_of_computesOracleInTimeOn
-    (P : BiDecodablePairingGroupFamily) {gen : ℕ → ProbComp P.G₀.Desc}
-    {isElemT : P.G₀.Desc × List Bool → Bool}
+    (P : BiDecodablePairingGroupFamily) (decDesc : PartialDecoder P.G₀.encDesc)
+    {gen : ℕ → ProbComp P.G₀.Desc} {isElemT : P.G₀.Desc × List Bool → Bool}
     (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
+    (hTcomplete : ∀ d (x : P.GT.Carrier d), isElemT (d, P.GT.encode d x) = true)
     (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (n : ℕ)
     {LD LE₁ LET : ℕ} {tTarget t₁ t₂ : ℕ → ℕ}
     (hTarget : ComputesInTimeOn encUnary (encProd encBits encBits)
@@ -253,10 +257,10 @@ theorem advantage_bb1WordIBE_le_of_computesOracleInTimeOn
     let Q₁ := stepEnvelope t₁ I₁
     let Q₂ := stepEnvelope t₂ (bb1GuessInputLen n Q₁ LE₁ LET)
     Game.advantage
-      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
-        (bb1WordIBE P gen) A.toAdaptive.toPrivate false n))
-      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
-        (bb1WordIBE P gen) A.toAdaptive.toPrivate true n)) ≤
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily decDesc isElemT)
+        (bb1WordIBE P decDesc isElemT gen) A.toAdaptive.toPrivate false n))
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily decDesc isElemT)
+        (bb1WordIBE P decDesc isElemT gen) A.toAdaptive.toPrivate true n)) ≤
       Game.advantage
           (P.toPairingGroupFamily.dbdhRealGame (fun n => ProbComp.eval (gen n))
             (bb1SelectiveToDBDH P.toPairingGroupFamily isElemT A false) n)
@@ -268,8 +272,8 @@ theorem advantage_bb1WordIBE_le_of_computesOracleInTimeOn
           (P.toPairingGroupFamily.dbdhRandomGame (fun n => ProbComp.eval (gen n))
             (bb1SelectiveToDBDH P.toPairingGroupFamily isElemT A true) n) +
         bb1ConcreteSlack Q₁ Q₂ n := by
-  refine advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn P hTsound A n
-    (fun t ht => ?_) hGroup ⟨hChoose, fun _ => hChoose.isQueryBounded _⟩
+  refine advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn P decDesc hTsound hTcomplete
+    A n (fun t ht => ?_) hGroup ⟨hChoose, fun _ => hChoose.isQueryBounded _⟩
     (fun st ct => hGuess.isQueryBounded (n, st, ct))
   have hlen := hTarget.length_le n ht
   simp only [encUnary_apply, List.length_replicate] at hlen
@@ -303,8 +307,8 @@ against `PairingGroupFamily.WithinDBDHControl P` is negligible along every polyn
 `ControlProfile`, `PairingGroupFamily.dbdh_of_controlWithin` together with
 `ibeSelectiveOn_bb1WordIBE` recovers `Encryption.IBESelectiveOn`. -/
 theorem ibeSelectiveOn_bb1WordIBE_of_controlWithin
-    (P : BiDecodablePairingGroupFamily) {gen : ℕ → ProbComp P.G₀.Desc}
-    (hgen : IsPPTOn encUnary P.G₀.encDesc gen)
+    (P : BiDecodablePairingGroupFamily) (decDesc : PartialDecoder P.G₀.encDesc)
+    {gen : ℕ → ProbComp P.G₀.Desc} (hgen : IsPPTOn encUnary P.G₀.encDesc gen)
     {εDBDH : ℕ → ControlProfile → ℝ≥0}
     (hDBDH : Game.IndistinguishableWithin
       (P.toPairingGroupFamily.dbdhRealGame fun n => ProbComp.eval (gen n))
@@ -314,70 +318,93 @@ theorem ibeSelectiveOn_bb1WordIBE_of_controlWithin
       Negligible fun n => εDBDH n B)
     {isElemT : P.G₀.Desc × List Bool → Bool}
     (hT : ComputableInPolyTime isElemT (encProd P.G₀.encDesc encBits) encBool)
-    (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d)) :
-    Encryption.IBESelectiveOn (bb1Valid P.toPairingGroupFamily isElemT) encBits
-      (bb1WordIBE P gen) :=
-  ibeSelectiveOn_bb1WordIBE P hgen (PairingGroupFamily.dbdh_of_controlWithin hDBDH hneg) hT hTsound
+    (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
+    (hTcomplete : ∀ d (x : P.GT.Carrier d), isElemT (d, P.GT.encode d x) = true) :
+    Encryption.IBESelectiveOn (bb1Valid P.toPairingGroupFamily decDesc isElemT) encBits
+      (bb1WordIBE P decDesc isElemT gen) :=
+  ibeSelectiveOn_bb1WordIBE P decDesc hgen (PairingGroupFamily.dbdh_of_controlWithin hDBDH hneg) hT
+    hTsound hTcomplete
 
 /-! ### `0`-query uniform strict-PPT sharpness and refutation witnesses -/
 
 /-- A `0`-query selective adversary exploiting any deterministic `G₁`-exponent extractor
-`decodeG1Exp` and MPK word decoder `decodeMPK`: it targets `encNat 0`, saves `mpk` in its state,
-chooses `(m₀ d, m₁ d)`, extracts `(d, _, _, T)` and `(c₀, _, c₂)`, computes
-`P.GT.add (d, P.GT.smul (d, decodeG1Exp (d, c₀), T), m₁ d)`, and outputs `c₂ == expected`. -/
+`decodeG1Exp` using the scheme's own strict MPK and ciphertext decoders `decBB1MPK` and `decBB1CT`:
+it targets `encNat 0`, saves `mpk` in its state, chooses `(m₀ d, m₁ d)`, extracts `(d, _, _, T)`
+and `(c₀, _, c₂)`, computes `P.GT.add (d, P.GT.smul (d, decodeG1Exp (d, c₀), T), m₁ d)`, and
+outputs `c₂ == expected`. -/
 @[expose] def bb1ZeroQueryDLogAdversary (P : PairingGroupFamily)
-    (decodeMPK : List Bool → P.G₀.Desc × List Bool × List Bool × List Bool)
+    (decDesc : PartialDecoder P.G₀.encDesc)
     (m₀ m₁ : P.G₀.Desc → List Bool)
     (decodeG1Exp : P.G₀.Desc × List Bool → ℕ) :
     Encryption.SelectiveIBEAdversaryOf (List Bool) where
   target _ := pure (encNat 0, [])
   choose _ _ mpk :=
-    let d := (decodeMPK mpk).1
-    pure ⟨⟨m₀ d, m₁ d⟩, mpk⟩
+    match (decBB1MPK P decDesc).decode mpk with
+    | some (d, _) => pure ⟨⟨m₀ d, m₁ d⟩, mpk⟩
+    | none => pure ⟨⟨[], []⟩, mpk⟩
   guess _ mpk ct :=
-    let (d, _, _, T) := decodeMPK mpk
-    let (c₀, _, c₂) := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode ct
-    let expected := P.GT.add (d, P.GT.smul (d, decodeG1Exp (d, c₀), T), m₁ d)
-    pure (c₂ == expected)
+    match (decBB1MPK P decDesc).decode mpk, decBB1CT.decode ct with
+    | some (d, _, _, T), some (c₀, _, c₂) =>
+      let expected := P.GT.add (d, P.GT.smul (d, decodeG1Exp (d, c₀), T), m₁ d)
+      pure (c₂ == expected)
+    | _, _ => pure false
 
 /-- `bb1ZeroQueryDLogAdversary` makes `0` key-oracle queries in both stages. -/
 theorem isQueryBounded_bb1ZeroQueryDLogAdversary (P : PairingGroupFamily)
-    (decodeMPK : List Bool → P.G₀.Desc × List Bool × List Bool × List Bool)
+    (decDesc : PartialDecoder P.G₀.encDesc)
     (m₀ m₁ : P.G₀.Desc → List Bool) (decodeG1Exp : P.G₀.Desc × List Bool → ℕ)
     (n : ℕ) (st mpk ct : List Bool) :
-    ((bb1ZeroQueryDLogAdversary P decodeMPK m₀ m₁ decodeG1Exp).choose n st mpk).IsQueryBounded 0 ∧
-      ((bb1ZeroQueryDLogAdversary P decodeMPK m₀ m₁ decodeG1Exp).guess n st ct).IsQueryBounded 0 :=
-  ⟨OracleComp.IsCostBounded.pure _ 0, OracleComp.IsCostBounded.pure _ 0⟩
+    ((bb1ZeroQueryDLogAdversary P decDesc m₀ m₁ decodeG1Exp).choose n st mpk).IsQueryBounded 0 ∧
+      ((bb1ZeroQueryDLogAdversary P decDesc m₀ m₁ decodeG1Exp).guess n st ct).IsQueryBounded 0 := by
+  refine ⟨?_, ?_⟩
+  · dsimp only [bb1ZeroQueryDLogAdversary]
+    cases (decBB1MPK P decDesc).decode mpk <;> exact OracleComp.IsCostBounded.pure _ 0
+  · dsimp only [bb1ZeroQueryDLogAdversary]
+    cases (decBB1MPK P decDesc).decode st <;> cases decBB1CT.decode ct <;>
+      exact OracleComp.IsCostBounded.pure _ 0
 
-/-- `bb1ZeroQueryDLogAdversary` is uniform strict (oracle) PPT whenever `decodeMPK`, `m₀`, `m₁`,
-and `decodeG1Exp` are computable in polynomial time. -/
+/-- `bb1ZeroQueryDLogAdversary` is uniform strict (oracle) PPT whenever `m₀`, `m₁`, and
+`decodeG1Exp` are computable in polynomial time. -/
 theorem isPPT_bb1ZeroQueryDLogAdversary (P : PairingGroupFamily)
-    {decodeMPK : List Bool → P.G₀.Desc × List Bool × List Bool × List Bool}
+    (decDesc : PartialDecoder P.G₀.encDesc)
     {m₀ m₁ : P.G₀.Desc → List Bool} {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
-    (hMPK : ComputableInPolyTime decodeMPK encBits
-      (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits))))
     (hm₀ : ComputableInPolyTime m₀ P.G₀.encDesc encBits)
     (hm₁ : ComputableInPolyTime m₁ P.G₀.encDesc encBits)
     (hExp : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat) :
-    (bb1ZeroQueryDLogAdversary P decodeMPK m₀ m₁ decodeG1Exp).IsPPT encBits where
+    (bb1ZeroQueryDLogAdversary P decDesc m₀ m₁ decodeG1Exp).IsPPT encBits where
   target := by realize_ppt [bb1ZeroQueryDLogAdversary]
-  choose :=
-    let hmpk : ComputableInPolyTime
-        (fun x : ℕ × List Bool × List Bool => (decodeMPK x.2.2).1)
-        (encProd encUnary (encProd encBits encBits)) P.G₀.encDesc :=
-      (hMPK.comp ComputableInPolyTime.id'.snd'.snd').fst'
-    let hmsg : ComputableInPolyTime
+  choose := by
+    have _ := (decBB1MPK P decDesc).computable
+    have hmsg : ComputableInPolyTime
+        (fun x : (ℕ × List Bool × List Bool) × (P.G₀.Desc × List Bool × List Bool × List Bool) =>
+          (⟨m₀ x.2.1, m₁ x.2.1⟩ : MessagePair (List Bool)))
+        (encProd (encProd encUnary (encProd encBits encBits)) (encBB1MPK P))
+        (encMessagePair encBits) :=
+      ((hm₀.comp (by fun_prop)).prod (hm₁.comp (by fun_prop))).of_enc_eq fun _ => rfl
+    have hsome : ComputableInPolyTime
+        (fun x : (ℕ × List Bool × List Bool) × (P.G₀.Desc × List Bool × List Bool × List Bool) =>
+          (⟨⟨m₀ x.2.1, m₁ x.2.1⟩, x.1.2.2⟩ : Encryption.ChoiceOut (List Bool)))
+        (encProd (encProd encUnary (encProd encBits encBits)) (encBB1MPK P))
+        (Encryption.encChoiceOut encBits) :=
+      (Encryption.encChoiceOut_mk_polyTime encBits hmsg (by fun_prop)).of_enc_eq fun _ => rfl
+    have hnone : ComputableInPolyTime
         (fun x : ℕ × List Bool × List Bool =>
-          (⟨m₀ (decodeMPK x.2.2).1, m₁ (decodeMPK x.2.2).1⟩ : MessagePair (List Bool)))
-        (encProd encUnary (encProd encBits encBits)) (encMessagePair encBits) :=
-      ((hm₀.comp hmpk).prod (hm₁.comp hmpk)).of_enc_eq fun _ => rfl
-    ((Encryption.encChoiceOut_mk_polyTime encBits hmsg
-      (ComputableInPolyTime.id'.snd'.snd')).of_enc_eq fun _ => rfl).isOraclePPTOn
+          (⟨⟨[], []⟩, x.2.2⟩ : Encryption.ChoiceOut (List Bool)))
+        (encProd encUnary (encProd encBits encBits)) (Encryption.encChoiceOut encBits) :=
+      (Encryption.encChoiceOut_mk_polyTime encBits (ComputableInPolyTime.const _)
+        (by fun_prop)).of_enc_eq fun _ => rfl
+    have hdet : ComputableInPolyTime
+        (fun x : ℕ × List Bool × List Bool =>
+          ((decBB1MPK P decDesc).decode x.2.2).elim (⟨⟨[], []⟩, x.2.2⟩ : Encryption.ChoiceOut _)
+            fun v => ⟨⟨m₀ v.1, m₁ v.1⟩, x.2.2⟩)
+        (encProd encUnary (encProd encBits encBits)) (Encryption.encChoiceOut encBits) :=
+      ((decBB1MPK P decDesc).computable.comp (by fun_prop)).optionElimWithInput hnone hsome
+    refine hdet.isOraclePPTOn.congr fun x _ _ _ => ?_
+    dsimp only [bb1ZeroQueryDLogAdversary]
+    cases (decBB1MPK P decDesc).decode x.2.2 <;> rfl
   guess := by
-    have _ : ComputableInPolyTime
-        (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode encBits
-        (encProd encBits (encProd encBits encBits)) :=
-      (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).computableInPolyTime
+    have _ := (decBB1MPK P decDesc).computable
+    have _ := decBB1CT.computable
     realize_ppt [bb1ZeroQueryDLogAdversary]
 
 private theorem eval_bb1ZeroQueryDLogAdversary_ct
@@ -389,24 +416,13 @@ private theorem eval_bb1ZeroQueryDLogAdversary_ct
     (hx₀ : m₀ d = P.GT.encode d x₀) (hx₁ : m₁ d = P.GT.encode d x₁) (bit : Bool) (s : ℕ) :
     let mpk := bb1MPKOf P ⟨(a : ZMod (P.G₀.order d)), (b : ZMod (P.G₀.order d)),
       (δ : ZMod (P.G₀.order d))⟩
-    let ct := encBB1CT (P.G₁.encode d ((s : ZMod (P.G₀.order d)) • P.G₁.generator d),
-      P.G₁.encode d ((s : ZMod (P.G₀.order d)) •
-        ((ofBits (encNat 0) : ZMod (P.G₀.order d)) • mpk.u₁ + mpk.h₁)),
-      P.GT.add (d, P.GT.encode d ((s : ZMod (P.G₀.order d)) • mpk.targetT),
-        if bit then m₁ d else m₀ d))
-    let decCT := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode ct
-    (decCT.2.2 == P.GT.add (d, P.GT.encode d ((decodeG1Exp (d, decCT.1) : ZMod (P.G₀.order d)) •
+    let c₀ := P.G₁.encode d ((s : ZMod (P.G₀.order d)) • P.G₁.generator d)
+    let c₂ := P.GT.add (d, P.GT.encode d ((s : ZMod (P.G₀.order d)) • mpk.targetT),
+      if bit then m₁ d else m₀ d)
+    (c₂ == P.GT.add (d, P.GT.encode d ((decodeG1Exp (d, c₀) : ZMod (P.G₀.order d)) •
       mpk.targetT), m₁ d)) = bit := by
-  intro mpk ct decCT
-  have hdecCT : decCT = (P.G₁.encode d ((s : ZMod (P.G₀.order d)) • P.G₁.generator d),
-      P.G₁.encode d ((s : ZMod (P.G₀.order d)) •
-        ((ofBits (encNat 0) : ZMod (P.G₀.order d)) • mpk.u₁ + mpk.h₁)),
-      P.GT.add (d, P.GT.encode d ((s : ZMod (P.G₀.order d)) • mpk.targetT),
-        if bit then m₁ d else m₀ d)) :=
-    (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode_enc _
-  dsimp only [decCT] at hdecCT ⊢
-  rw [hdecCT]
-  dsimp only
+  intro mpk c₀ c₂
+  dsimp only [c₀, c₂]
   rw [hExp (s : ZMod (P.G₀.order d))]
   cases bit
   · simp only [Bool.false_eq_true, ↓reduceIte, hx₀, hx₁, P.GT.add_encode]
@@ -417,141 +433,113 @@ private theorem eval_bb1ZeroQueryDLogAdversary_ct
   · simp only [↓reduceIte, hx₁, P.GT.add_encode, beq_self_eq_true]
 
 private theorem eval_bb1ZeroQueryDLogAdversary
-    (P : BiDecodablePairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
-    {isElemT : P.G₀.Desc × List Bool → Bool}
-    {decodeMPK : List Bool → P.G₀.Desc × List Bool × List Bool × List Bool}
-    (hMPK : ∀ d u₁ h₁ T,
-      decodeMPK (encBB1MPK P.toPairingGroupFamily (d, u₁, h₁, T)) = (d, u₁, h₁, T))
-    {m₀ m₁ : P.G₀.Desc → List Bool}
-    {decodeG1Exp : P.G₀.Desc × List Bool → ℕ} (n : ℕ)
+    (P : BiDecodablePairingGroupFamily) (decDesc : PartialDecoder P.G₀.encDesc)
+    (gen : ℕ → ProbComp P.G₀.Desc) {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hTcomplete : ∀ d (x : P.GT.Carrier d), isElemT (d, P.GT.encode d x) = true)
+    {m₀ m₁ : P.G₀.Desc → List Bool} {decodeG1Exp : P.G₀.Desc × List Bool → ℕ} (n : ℕ)
     (hExp : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
-    (hmValid : ∀ d ∈ (ProbComp.eval (gen n)).support,
-      isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true)
     (hmGt : ∀ d ∈ (ProbComp.eval (gen n)).support,
       ∃ x₀ x₁ : P.GT.Carrier d, x₀ ≠ x₁ ∧ m₀ d = P.GT.encode d x₀ ∧ m₁ d = P.GT.encode d x₁)
     (bit : Bool) :
-    ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
-        (bb1WordIBE P gen)
-        (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decodeMPK m₀ m₁
+    ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily decDesc isElemT)
+        (bb1WordIBE P decDesc isElemT gen)
+        (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decDesc m₀ m₁
           decodeG1Exp).toAdaptive.toPrivate bit n) =
       PMF.pure bit := by
   rw [Encryption.eval_privateIBEGameOn_toAdaptive]
-  simp only [bb1ZeroQueryDLogAdversary, ProbComp.eval_pure, PMF.pure_bind,
-    OracleComp.run_interpret_pure, ProbComp.eval_bind]
+  simp only [bb1ZeroQueryDLogAdversary, ProbComp.eval_pure, PMF.pure_bind, ProbComp.eval_bind]
   refine PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
-  obtain ⟨d, a, b, δ, hkeysEq, _⟩ := bb1WordIBE_correct P gen n keys hkeys
-  have hd : d ∈ (ProbComp.eval (gen n)).support := by
-    simp only [bb1WordIBE, ProbComp.eval_bind, ProbComp.eval_pure] at hkeys
-    supp_cases hkeys with ⟨d', hd', a', -, b', -, δ', -, hEq⟩
-    rw [hkeysEq] at hEq
-    cases congrArg Prod.fst ((encBB1MSK P.toPairingGroupFamily).injective (congrArg Prod.snd hEq))
-    exact hd'
-  obtain ⟨hm₀v, hm₁v⟩ := hmValid d hd
+  simp only [bb1WordIBE, ProbComp.eval_bind, ProbComp.eval_pure] at hkeys
+  supp_cases hkeys with ⟨d, hd, a, -, b, -, δ, -, hkeysEq⟩
   obtain ⟨x₀, x₁, hxne, hx₀, hx₁⟩ := hmGt d hd
-  have hdecMPK : decodeMPK (bb1MPKWord P.toPairingGroupFamily d a b δ) =
-      (d, P.G₁.encode d (bb1MPKOf P.toPairingGroupFamily ⟨(a : ZMod (P.G₀.order d)),
-          (b : ZMod (P.G₀.order d)), (δ : ZMod (P.G₀.order d))⟩).u₁,
-        P.G₁.encode d (bb1MPKOf P.toPairingGroupFamily ⟨(a : ZMod (P.G₀.order d)),
-          (b : ZMod (P.G₀.order d)), (δ : ZMod (P.G₀.order d))⟩).h₁,
-        P.GT.encode d (bb1MPKOf P.toPairingGroupFamily ⟨(a : ZMod (P.G₀.order d)),
-          (b : ZMod (P.G₀.order d)), (δ : ZMod (P.G₀.order d))⟩).targetT) :=
-    hMPK d _ _ _
+  have hm₀v : isElemT (d, m₀ d) = true := hx₀ ▸ hTcomplete d x₀
+  have hm₁v : isElemT (d, m₁ d) = true := hx₁ ▸ hTcomplete d x₁
   have h0 : isCanonicalIdWord (P.G₀.order d) (encNat 0) = true := by
     simpa only [ZMod.val_zero] using isCanonicalIdWord_encNat_val (q := P.G₀.order d) 0
-  have hvalid : bb1Valid P.toPairingGroupFamily isElemT n
-      (bb1MPKWord P.toPairingGroupFamily d a b δ) (encNat 0, m₀ d) (encNat 0, m₁ d) =
-      true := by
-    simp only [bb1Valid, bb1MPKWord,
-      Function.partialInv_left (encBB1MPK P.toPairingGroupFamily).injective,
-      beq_self_eq_true, h0, hm₀v, hm₁v, Bool.and_self]
+  have hmbit : isElemT (d, if bit then m₁ d else m₀ d) = true := by cases bit <;> simp [hm₀v, hm₁v]
+  have hdecMPK : (decBB1MPK P.toPairingGroupFamily decDesc).decode
+      (bb1MPKWord P.toPairingGroupFamily d a b δ) =
+      some (d, P.G₁.encode d ((a : ZMod (P.G₀.order d)) • P.G₁.generator d),
+        P.G₁.encode d ((δ : ZMod (P.G₀.order d)) • P.G₁.generator d),
+        P.GT.encode d (((a : ZMod (P.G₀.order d)) * b) • P.GT.generator d)) :=
+    PartialDecoder.decode_enc _ _
+  have hvalid : bb1Valid P.toPairingGroupFamily decDesc isElemT n
+      (bb1MPKWord P.toPairingGroupFamily d a b δ) (encNat 0, m₀ d) (encNat 0, m₁ d) = true := by
+    simp only [bb1Valid, hdecMPK, beq_self_eq_true, h0, hm₀v, hm₁v, Bool.and_self]
   rw [hkeysEq]
-  dsimp only
-  rw [hdecMPK, hvalid]
-  simp only [bb1WordIBE, bb1MPKWord,
-    Function.partialInv_left (encBB1MPK P.toPairingGroupFamily).injective, h0,
-    BiDecodablePairingGroupFamily.isElem₁, BiDecodablePairingGroupFamily.G₁Dec,
-    DecodablePrimeOrderGroupFamily.isElem, P.decode₁_encode, Option.isSome_some, Bool.and_self,
-    ↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind, PMF.bind_map, bb1EncryptWord,
-    Option.getD_some, P.G₁.smul_encode, P.G₁.add_encode, P.GT.smul_encode]
+  simp only [hdecMPK, OracleComp.run_interpret_pure, ProbComp.eval_pure, PMF.pure_bind, hvalid,
+    ↓reduceIte, ProbComp.eval_bind]
+  rw [eval_bb1WordIBE_encrypt P decDesc isElemT gen n d a b δ (hTcomplete d _) h0 hmbit,
+    PMF.bind_map]
   refine PMF.bind_eq_pure_of_forall_mem_support fun s _ => ?_
-  simp only [ProbComp.eval_pure, PMF.pure_bind, List.contains_nil, Bool.not_false,
-    Bool.and_true, Function.comp_def]
-  rw [eval_bb1ZeroQueryDLogAdversary_ct P.toPairingGroupFamily (hExp d hd) hxne hx₀ hx₁ bit s]
+  simp only [PartialDecoder.decode_enc, OracleComp.run_interpret_pure,
+    ProbComp.eval_pure, PMF.pure_bind, List.contains_nil, Bool.not_false, Bool.and_true,
+    Function.comp_def, P.GT.smul_encode]
+  congr 1
+  simpa only [bb1MPKOf] using
+    eval_bb1ZeroQueryDLogAdversary_ct P.toPairingGroupFamily (a := a) (b := b) (δ := δ)
+      (hExp d hd) hxne hx₀ hx₁ bit s
 
 /-- `bb1ZeroQueryDLogAdversary` achieves exact selective advantage `1`. -/
 theorem advantage_bb1ZeroQueryDLogAdversary_eq_one
-    (P : BiDecodablePairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
-    {isElemT : P.G₀.Desc × List Bool → Bool}
-    {decodeMPK : List Bool → P.G₀.Desc × List Bool × List Bool × List Bool}
-    (hMPK : ∀ d u₁ h₁ T,
-      decodeMPK (encBB1MPK P.toPairingGroupFamily (d, u₁, h₁, T)) = (d, u₁, h₁, T))
-    {m₀ m₁ : P.G₀.Desc → List Bool}
-    {decodeG1Exp : P.G₀.Desc × List Bool → ℕ} (n : ℕ)
+    (P : BiDecodablePairingGroupFamily) (decDesc : PartialDecoder P.G₀.encDesc)
+    (gen : ℕ → ProbComp P.G₀.Desc) {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hTcomplete : ∀ d (x : P.GT.Carrier d), isElemT (d, P.GT.encode d x) = true)
+    {m₀ m₁ : P.G₀.Desc → List Bool} {decodeG1Exp : P.G₀.Desc × List Bool → ℕ} (n : ℕ)
     (hExp : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
-    (hmValid : ∀ d ∈ (ProbComp.eval (gen n)).support,
-      isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true)
     (hmGt : ∀ d ∈ (ProbComp.eval (gen n)).support,
       ∃ x₀ x₁ : P.GT.Carrier d, x₀ ≠ x₁ ∧ m₀ d = P.GT.encode d x₀ ∧ m₁ d = P.GT.encode d x₁) :
     Game.advantage
-      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
-        (bb1WordIBE P gen)
-        (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decodeMPK m₀ m₁
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily decDesc isElemT)
+        (bb1WordIBE P decDesc isElemT gen)
+        (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decDesc m₀ m₁
           decodeG1Exp).toAdaptive.toPrivate false n))
-      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
-        (bb1WordIBE P gen)
-        (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decodeMPK m₀ m₁
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily decDesc isElemT)
+        (bb1WordIBE P decDesc isElemT gen)
+        (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decDesc m₀ m₁
           decodeG1Exp).toAdaptive.toPrivate true n)) =
       1 := by
-  rw [eval_bb1ZeroQueryDLogAdversary P gen hMPK n hExp hmValid hmGt false,
-    eval_bb1ZeroQueryDLogAdversary P gen hMPK n hExp hmValid hmGt true]
+  rw [eval_bb1ZeroQueryDLogAdversary P decDesc gen hTcomplete n hExp hmGt false,
+    eval_bb1ZeroQueryDLogAdversary P decDesc gen hTcomplete n hExp hmGt true]
   simp [Game.succProbability]
 
 /-- Any concrete resource predicate `Within` admitting `bb1ZeroQueryDLogAdversary` at `(n, r)`
 cannot satisfy `Game.IndistinguishableWithin` below `1`. -/
 theorem not_bb1WordIBE_indistinguishableWithin_of_zeroQueryDLog
-    (P : BiDecodablePairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
-    {isElemT : P.G₀.Desc × List Bool → Bool}
-    {decodeMPK : List Bool → P.G₀.Desc × List Bool × List Bool × List Bool}
-    (hMPK : ∀ d u₁ h₁ T,
-      decodeMPK (encBB1MPK P.toPairingGroupFamily (d, u₁, h₁, T)) = (d, u₁, h₁, T))
-    {m₀ m₁ : P.G₀.Desc → List Bool}
-    {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
+    (P : BiDecodablePairingGroupFamily) (decDesc : PartialDecoder P.G₀.encDesc)
+    (gen : ℕ → ProbComp P.G₀.Desc) {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hTcomplete : ∀ d (x : P.GT.Carrier d), isElemT (d, P.GT.encode d x) = true)
+    {m₀ m₁ : P.G₀.Desc → List Bool} {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
     {Resource : Type*}
     {Within : ℕ → Resource → Encryption.SelectiveIBEAdversaryOf (List Bool) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
     (hW : Within n r
-      (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decodeMPK m₀ m₁ decodeG1Exp))
+      (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decDesc m₀ m₁ decodeG1Exp))
     (hExp : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
-    (hmValid : ∀ d ∈ (ProbComp.eval (gen n)).support,
-      isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true)
     (hmGt : ∀ d ∈ (ProbComp.eval (gen n)).support,
       ∃ x₀ x₁ : P.GT.Carrier d, x₀ ≠ x₁ ∧ m₀ d = P.GT.encode d x₀ ∧ m₁ d = P.GT.encode d x₁)
     (hε : ε n r < 1) :
     ¬ Game.IndistinguishableWithin
       (fun A k => ProbComp.eval (Encryption.privateIBEGameOn
-        (bb1Valid P.toPairingGroupFamily isElemT) (bb1WordIBE P gen)
+        (bb1Valid P.toPairingGroupFamily decDesc isElemT) (bb1WordIBE P decDesc isElemT gen)
         A.toAdaptive.toPrivate false k))
       (fun A k => ProbComp.eval (Encryption.privateIBEGameOn
-        (bb1Valid P.toPairingGroupFamily isElemT) (bb1WordIBE P gen)
+        (bb1Valid P.toPairingGroupFamily decDesc isElemT) (bb1WordIBE P decDesc isElemT gen)
         A.toAdaptive.toPrivate true k))
       Within ε :=
   Game.IndistinguishableWithin.not_of_lt n r
-    (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decodeMPK m₀ m₁ decodeG1Exp) hW (by
-      rwa [advantage_bb1ZeroQueryDLogAdversary_eq_one P gen hMPK n hExp hmValid hmGt])
+    (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decDesc m₀ m₁ decodeG1Exp) hW (by
+      rwa [advantage_bb1ZeroQueryDLogAdversary_eq_one P decDesc gen hTcomplete n hExp hmGt])
 
 /-- Asymptotic selective-ID refutation via `advantage_bb1ZeroQueryDLogAdversary_eq_one`: any
 efficient `G₁` exponent decoder refutes `Encryption.IBESelectiveOn` for `bb1WordIBE`. -/
 theorem not_ibeSelectiveOn_bb1WordIBE_of_zeroQueryDLog
-    (P : BiDecodablePairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
-    {isElemT : P.G₀.Desc × List Bool → Bool}
-    {decodeMPK : List Bool → P.G₀.Desc × List Bool × List Bool × List Bool}
-    (hMPKpoly : ComputableInPolyTime decodeMPK encBits
-      (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits))))
-    (hMPK : ∀ d u₁ h₁ T,
-      decodeMPK (encBB1MPK P.toPairingGroupFamily (d, u₁, h₁, T)) = (d, u₁, h₁, T))
+    (P : BiDecodablePairingGroupFamily) (decDesc : PartialDecoder P.G₀.encDesc)
+    (gen : ℕ → ProbComp P.G₀.Desc) {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hTcomplete : ∀ d (x : P.GT.Carrier d), isElemT (d, P.GT.encode d x) = true)
     {m₀ m₁ : P.G₀.Desc → List Bool}
     (hm₀poly : ComputableInPolyTime m₀ P.G₀.encDesc encBits)
     (hm₁poly : ComputableInPolyTime m₁ P.G₀.encDesc encBits)
@@ -559,17 +547,15 @@ theorem not_ibeSelectiveOn_bb1WordIBE_of_zeroQueryDLog
     (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
     (hExp : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
-    (hmValid : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
-      isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true)
     (hmGt : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
       ∃ x₀ x₁ : P.GT.Carrier d, x₀ ≠ x₁ ∧ m₀ d = P.GT.encode d x₀ ∧ m₁ d = P.GT.encode d x₁) :
-    ¬ Encryption.IBESelectiveOn (bb1Valid P.toPairingGroupFamily isElemT) encBits
-        (bb1WordIBE P gen) := by
+    ¬ Encryption.IBESelectiveOn (bb1Valid P.toPairingGroupFamily decDesc isElemT) encBits
+        (bb1WordIBE P decDesc isElemT gen) := by
   intro hSel
   have hAdvPPT :=
-    isPPT_bb1ZeroQueryDLogAdversary P.toPairingGroupFamily hMPKpoly hm₀poly hm₁poly hExpPoly
+    isPPT_bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decDesc hm₀poly hm₁poly hExpPoly
   refine not_negligible_const (c := 1) one_ne_zero ?_
   refine (hSel _ hAdvPPT).congr fun n => ?_
-  exact advantage_bb1ZeroQueryDLogAdversary_eq_one P gen hMPK n (hExp n) (hmValid n) (hmGt n)
+  exact advantage_bb1ZeroQueryDLogAdversary_eq_one P decDesc gen hTcomplete n (hExp n) (hmGt n)
 
 end Cslib.Crypto.BonehBoyenIBE

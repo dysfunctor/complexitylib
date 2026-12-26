@@ -43,6 +43,14 @@ structure ScalarBank (scalar : Fin k → K) where
 variable {scalar : Fin k → K} (bank : eval.ScalarBank v scalar)
   (h : eval.Hidden v) (bits : (e : F) → BitString (M.width e))
 
+variable {eval v} in
+/-- With a left inverse `label` of the scalar list, a bank numbers each parameter by `label` of
+its scalar. -/
+theorem ScalarBank.number_val_of_index (label : K → ℕ) (hlabel : ∀ i, label (scalar i) = i.val)
+    (m : eval.Map v) (a : (eval.mapParameters v m).Parameter) :
+    (bank.number m a).val = label ((eval.mapParameters v m).scalar a) := by
+  rw [← bank.value_eq, hlabel]
+
 /-- The exponent contribution of one occurrence at one global coordinate. -/
 @[expose] def occurrenceCount (m : eval.Map v) (j : Fin k) : ℕ :=
   (eval.selectParameters v h bits m).elim 0

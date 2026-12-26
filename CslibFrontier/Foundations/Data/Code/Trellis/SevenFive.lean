@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Code.TrellisLinear
 public import CslibFrontier.Foundations.Data.Code.TrellisStream
 import CslibFrontier.Foundations.Data.Code.TrellisDistance
 
@@ -20,21 +21,71 @@ two paths rejoin. Two consecutive matching output pairs determine the earlier st
 so this finite comparison suffices even for arbitrary infinite inputs. The local
 potential and the synchronization argument are original.
 
-The encoder is the retagged presentation of [Roth2006], Example 14.8 and Figure 14.13,
-pp. 472–473, with its two state coordinates reversed. See also Example 14.14, p. 485.
+The source gives a linear state machine for this code, `LinearStateMachine.sevenFive`: see
+[Roth2006], Example 14.8 and Figure 14.13, pp. 472–473. The encoder `Trellis.sevenFive` is defined
+from it. It has the same paths and labels, but the tags are the inputs of the shift register, and
+the two state coordinates are reversed. With the coordinates in their first order it is the second
+machine of that example. See also Example 14.14, p. 485.
 The free distance is computed directly for this encoder.
 -/
 
 public section
 
-namespace Cslib.Code.Trellis
+namespace Cslib.Code
+
+/-- The machine `G` of [Roth2006], Example 14.8, pp. 472–473: a four-state presentation of the
+binary convolutional code with generators `1 + x + x ^ 2` and `1 + x ^ 2`. The first label symbol
+repeats the tag. -/
+@[expose] def LinearStateMachine.sevenFive : LinearStateMachine (ZMod 2) 1 2 2 where
+  P := !![0, 1; 1, 1]
+  B := !![0, 1]
+  Q := !![0, 0; 0, 1]
+  D := !![1, 1]
+
+namespace Trellis
 
 open Finset
 
-/-- The binary convolutional encoder with octal generators 7 and 5. -/
+/-- The state of `LinearStateMachine.sevenFive` for the two previous inputs, newest first. -/
+@[expose] def sevenFiveState (s : Bool × Bool) : Fin 2 → ZMod 2 := ![s.2.toNat, s.1.toNat]
+
+/-- The tag of `LinearStateMachine.sevenFive` for the input `u` after the two inputs `s`. -/
+@[expose] def sevenFiveTag (s : Bool × Bool) (u : Bool) : Fin 1 → ZMod 2 :=
+  ![u.toNat + s.1.toNat + s.2.toNat]
+
+/-- The binary convolutional encoder with octal generators 7 and 5. It is
+`LinearStateMachine.sevenFive` with the inputs of the shift register as tags. -/
 @[expose] def sevenFive : Encoder (Bool × Bool) Bool (Fin 2 → Bool) where
-  tr s u := (u, s.1)
-  label s u := ![u ^^ s.1 ^^ s.2, u ^^ s.2]
+  tr s u :=
+    let t := LinearStateMachine.sevenFive.encoder.tr (sevenFiveState s) (sevenFiveTag s u)
+    (t 1 = 1, t 0 = 1)
+  label s u i :=
+    LinearStateMachine.sevenFive.encoder.label (sevenFiveState s) (sevenFiveTag s u) i = 1
+
+/-- The state is a shift register. -/
+theorem sevenFive_tr (s : Bool × Bool) (u : Bool) : sevenFive.tr s u = (u, s.1) := by
+  revert s u; decide
+
+/-- The labels are given by the generators `1 + x + x ^ 2` and `1 + x ^ 2`. -/
+theorem sevenFive_label (s : Bool × Bool) (u : Bool) :
+    sevenFive.label s u = ![u ^^ s.1 ^^ s.2, u ^^ s.2] := by
+  revert s u; decide
+
+/-- The encoder follows the transitions of the linear machine. -/
+theorem sevenFiveState_tr (s : Bool × Bool) (u : Bool) :
+    sevenFiveState (sevenFive.tr s u) =
+      LinearStateMachine.sevenFive.encoder.tr (sevenFiveState s) (sevenFiveTag s u) := by
+  revert s u; decide
+
+/-- The encoder has the labels of the linear machine. -/
+theorem toNat_sevenFive_label (s : Bool × Bool) (u : Bool) (i : Fin 2) :
+    ((sevenFive.label s u i).toNat : ZMod 2) =
+      LinearStateMachine.sevenFive.encoder.label (sevenFiveState s) (sevenFiveTag s u) i := by
+  revert s u i; decide
+
+/-- In every state, every tag of the linear machine belongs to exactly one input. -/
+theorem sevenFiveTag_bijective (s : Bool × Bool) : Function.Bijective (sevenFiveTag s) := by
+  revert s; decide
 
 private abbrev start : Bool × Bool := (false, false)
 
@@ -113,4 +164,6 @@ theorem freeDist_sevenFive : sevenFive.freeDist (false, false) = 5 := by
   rw [sevenFive.sum_zipWith_encode_take] at hle
   exact (h n).not_ge hle
 
-end Cslib.Code.Trellis
+end Trellis
+
+end Cslib.Code

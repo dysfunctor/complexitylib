@@ -78,9 +78,9 @@ theorem optWelfareOn_le_sum {X : Finset N} {val : N → ℝ} {des : N → Set (F
     (hval : ∀ i ∈ X, 0 ≤ val i) : optWelfareOn X val des ≤ ∑ i ∈ X, val i :=
   optWelfareOn_le fun _ _ => by
     classical
-    refine Finset.sum_le_sum fun i hi => ?_
-    split_ifs
-    exacts [le_rfl, hval i hi]
+    exact Finset.sum_le_sum fun i hi =>
+      (Classical.em _).elim (fun h => (ite_eq_left h).le)
+        fun h => (ite_eq_right h).trans_le (hval i hi)
 
 end OptHelpers
 
@@ -110,19 +110,15 @@ variable {P : WrapperProc N M Strat} {σ : N → Strat}
 @[scoped grind =]
 theorem wrapperState_succ_of_terminatedAt {j : ℕ} (h : TerminatedAt P σ j) :
     wrapperState P σ (j + 1) = wrapperState P σ j := by
-  simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at h ⊢
-  simp only [h, ↓reduceIte]
+  simp only [wrapperState, wrapperRunHist, wrapperNext, show (wrapperRunHist P σ j).1.winners ∪
+    (wrapperRunHist P σ j).1.losers = Finset.univ from h, ↓reduceIte]
 
 /-- Active-step induction principle on `wrapperState`. -/
 theorem wrapperState_ind {Q : WrapperState N M → Prop} (h0 : Q (initState P.initBundle))
     (hstep : ∀ j, ¬ TerminatedAt P σ j → Q (wrapperState P σ j) →
-      Q (wrapperState P σ (j + 1))) (j : ℕ) : Q (wrapperState P σ j) := by
-  induction j with
-  | zero => exact h0
-  | succ j ih =>
-    by_cases ht : TerminatedAt P σ j
-    · rwa [wrapperState_succ_of_terminatedAt ht]
-    · exact hstep j ht ih
+      Q (wrapperState P σ (j + 1))) (j : ℕ) : Q (wrapperState P σ j) :=
+  Nat.rec h0 (fun j ih => (Classical.em (TerminatedAt P σ j)).elim
+    (fun ht => wrapperState_succ_of_terminatedAt ht ▸ ih) fun ht => hstep j ht ih) j
 
 private theorem wrapperState_succ_eq {j : ℕ} (hnotT : ¬ TerminatedAt P σ j) :
     let res := wrapperProcRes P σ j
@@ -130,8 +126,8 @@ private theorem wrapperState_succ_eq {j : ℕ} (hnotT : ¬ TerminatedAt P σ j) 
       if i ∈ res.1 ∪ (wrapperState P σ j).losers then (wrapperState P σ j).val i
       else if wrapperChoose P σ i j then 2 * (wrapperState P σ j).val i else 0
     wrapperState P σ (j + 1) = ⟨v', res.2, res.1, Finset.univ.filter fun i => v' i = 0⟩ := by
-  simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at hnotT ⊢
-  simp only [hnotT, ↓reduceIte]
+  simp only [wrapperState, wrapperRunHist, wrapperNext, show ¬ (wrapperRunHist P σ j).1.winners ∪
+    (wrapperRunHist P σ j).1.losers = Finset.univ from hnotT, ↓reduceIte]
   rfl
 
 /-- Winners at iteration `j + 1` of a non-terminated iteration equal `(wrapperProcRes P σ j).1`. -/
@@ -168,10 +164,9 @@ theorem wrapperState_succ_val_of_notMem {j : ℕ} (hnotT : ¬ TerminatedAt P σ 
 
 /-- Termination persists across all subsequent iterations. -/
 theorem terminatedAt_mono {j k : ℕ} (h : TerminatedAt P σ j) (hjk : j ≤ k) :
-    TerminatedAt P σ k := by
-  induction k, hjk using Nat.le_induction with
-  | base => exact h
-  | succ m _ ih => rwa [TerminatedAt, wrapperState_succ_of_terminatedAt ih]
+    TerminatedAt P σ k :=
+  Nat.le_induction h (fun _ _ ih => by rwa [TerminatedAt, wrapperState_succ_of_terminatedAt ih])
+    k hjk
 
 /-- If the wrapper terminates and has not terminated by `j`, then `j + 1 ≤ termRound P σ`. -/
 theorem succ_le_termRound_of_not_terminatedAt {j : ℕ} (hT : Terminates P σ)
@@ -190,19 +185,17 @@ theorem mem_losers_iff_val_eq_zero (P : WrapperProc N M Strat) (σ : N → Strat
 /-- Winners avoiding current losers keep positive bids and thus avoid the next losers. -/
 theorem disjoint_succ_winners_losers {j : ℕ} (hnotT : ¬ TerminatedAt P σ j)
     (hdisj : Disjoint (wrapperProcRes P σ j).1 (wrapperState P σ j).losers) :
-    Disjoint (wrapperState P σ (j + 1)).winners (wrapperState P σ (j + 1)).losers := by
-  rw [wrapperState_succ_winners hnotT, Finset.disjoint_left]
-  intro i hiW hiL
-  have hval := wrapperState_succ_val_of_mem hnotT (Finset.mem_union_left _ hiW)
-  exact Finset.disjoint_left.1 hdisj hiW (by grind)
+    Disjoint (wrapperState P σ (j + 1)).winners (wrapperState P σ (j + 1)).losers :=
+  wrapperState_succ_winners hnotT ▸ Finset.disjoint_left.2 fun i hiW hiL =>
+    have := wrapperState_succ_val_of_mem hnotT (Finset.mem_union_left _ hiW)
+    Finset.disjoint_left.1 hdisj hiW (by grind)
 
 /-- Retired players remain retired at the next iteration. -/
 theorem losers_subset_succ (P : WrapperProc N M Strat) (σ : N → Strat) (j : ℕ) :
-    (wrapperState P σ j).losers ⊆ (wrapperState P σ (j + 1)).losers := fun i hi => by
-  by_cases ht : TerminatedAt P σ j
-  · grind
-  · have hval := wrapperState_succ_val_of_mem ht (Finset.mem_union_right _ hi)
-    grind
+    (wrapperState P σ j).losers ⊆ (wrapperState P σ (j + 1)).losers := fun i hi =>
+  (Classical.em (TerminatedAt P σ j)).elim (fun ht => by grind) fun ht =>
+    have := wrapperState_succ_val_of_mem ht (Finset.mem_union_right _ hi)
+    by grind
 
 /-- Retired player sets grow monotonically across iterations. -/
 theorem losers_mono (P : WrapperProc N M Strat) (σ : N → Strat) {j k : ℕ} (hjk : j ≤ k) :
@@ -224,31 +217,26 @@ theorem val_succ_of_not_mem_losers {j : ℕ} (hnotT : ¬ TerminatedAt P σ j) {i
 
 private theorem val_mono_of_not_mem_losers {j k : ℕ} (hjk : j ≤ k) {i : N}
     (hi : i ∉ (wrapperState P σ k).losers) :
-    (wrapperState P σ j).val i ≤ (wrapperState P σ k).val i := by
-  induction k, hjk using Nat.le_induction with
-  | base => exact le_rfl
-  | succ m _ ih =>
-    refine (ih fun h => hi (losers_subset_succ P σ m h)).trans ?_
-    by_cases ht : TerminatedAt P σ m
-    · grind
-    · exact (val_succ_of_not_mem_losers ht hi).1
+    (wrapperState P σ j).val i ≤ (wrapperState P σ k).val i :=
+  Nat.le_induction (fun _ => le_rfl)
+    (fun m _ ih hm => (ih fun h => hm (losers_subset_succ P σ m h)).trans <|
+      (Classical.em (TerminatedAt P σ m)).elim (fun ht => by grind) fun ht =>
+        (val_succ_of_not_mem_losers ht hm).1)
+    k hjk hi
 
 /-- Bundles shrink monotonically across iterations under a proper procedure. -/
 theorem bundle_subset_of_isProperOn (hproper : P.IsProperOn σ) {j k : ℕ} (hjk : j ≤ k) (i : N) :
     (wrapperState P σ k).bundle i ⊆ (wrapperState P σ j).bundle i :=
-  antitone_nat_of_succ_le (f := fun m => (wrapperState P σ m).bundle i) (fun m => by
-    by_cases ht : TerminatedAt P σ m
-    · rw [wrapperState_succ_of_terminatedAt ht]
-    · obtain ⟨_, _, _, hsub⟩ := hproper m ht
-      exact wrapperState_succ_bundle ht ▸ hsub i) hjk
+  antitone_nat_of_succ_le (f := fun m => (wrapperState P σ m).bundle i) (fun m =>
+    (Classical.em (TerminatedAt P σ m)).elim
+      (fun ht => (congrArg (fun st => st.bundle i) (wrapperState_succ_of_terminatedAt ht)).le)
+      fun ht => wrapperState_succ_bundle ht ▸ (hproper m ht).2.2.2 i) hjk
 
 /-- Winners and losers are disjoint at every iteration under a proper procedure. -/
 theorem disjoint_winners_losers_of_isProperOn (hproper : P.IsProperOn σ) (j : ℕ) :
     Disjoint (wrapperState P σ j).winners (wrapperState P σ j).losers :=
   wrapperState_ind (Q := fun st => Disjoint st.winners st.losers) (Finset.disjoint_empty_left _)
-    (fun m ht _ =>
-      let ⟨_, hd, _, _⟩ := hproper m ht
-      disjoint_succ_winners_losers ht hd) j
+    (fun m ht _ => disjoint_succ_winners_losers ht (hproper m ht).2.1) j
 
 /-- Winners hold pairwise disjoint bundles at every iteration under a proper procedure. -/
 theorem winners_pairwiseDisjoint_of_isProperOn (hproper : P.IsProperOn σ) (j : ℕ) :
@@ -278,11 +266,10 @@ theorem half_le_val_of_retiredAt {i : N} {v : ℝ}
       2 * (st.val i : ℝ) < v → P.chooseDouble (σ i) past st W' s' = true)
     {j : ℕ} (hi : i ∈ retiredAt P σ j) : v / 2 ≤ ((wrapperState P σ j).val i : ℝ) := by
   obtain ⟨hi1, hi0⟩ := Finset.mem_sdiff.1 hi
-  have hnotT : ¬ TerminatedAt P σ j := fun ht => hi0 (by grind)
-  have hval := wrapperState_succ_val hnotT i
+  have hval := wrapperState_succ_val
+    (fun ht : TerminatedAt P σ j => hi0 (wrapperState_succ_of_terminatedAt ht ▸ hi1)) i
   by_contra hlt
-  have hch : wrapperChoose P σ i j = true := hdouble _ _ _ _ (by linarith)
-  simp only [hch, ↓reduceIte] at hval
+  simp only [wrapperChoose, hdouble _ _ _ _ (by linarith), ↓reduceIte] at hval
   split_ifs at hval <;> grind
 
 /-- Realized social welfare equals the sum of final winners' values when winners hold desired
@@ -294,10 +281,10 @@ theorem socialWelfare_eq_sum_winners {players : N → SingleValuePlayer M} (hT :
       ∑ i ∈ (wrapperState P σ (termRound P σ)).winners, (players i).value := by
   classical
   simp only [WrapperProc.socialWelfare, WrapperProc.alloc, hT, ↓reduceIte]
-  rw [← Finset.sum_subset (Finset.subset_univ (wrapperState P σ (termRound P σ)).winners)]
-  · exact Finset.sum_congr rfl fun i hi => by
-      simp only [hi, ↓reduceIte, SingleValuePlayer.eval_of_mem (hdes i hi)]
-  · exact fun _ _ hi => by simp only [hi, ↓reduceIte, SingleValuePlayer.eval_empty]
+  rw [← Finset.sum_subset (Finset.subset_univ (wrapperState P σ (termRound P σ)).winners)
+    fun _ _ hi => by simp only [hi, ↓reduceIte, SingleValuePlayer.eval_empty]]
+  exact Finset.sum_congr rfl fun i hi => by
+    simp only [hi, ↓reduceIte, SingleValuePlayer.eval_of_mem (hdes i hi)]
 
 /-- Optimal social welfare is bounded by realized welfare plus optimal welfare over final losers. -/
 theorem optWelfare_le_socialWelfare_add_losers [Fintype M] {players : N → SingleValuePlayer M}
@@ -343,15 +330,13 @@ theorem utility_le_zero_of_active_nonwinner (hproper : P.IsProperOn σ) (p : Sin
     P.utility σ p i ≤ 0 :=
   utility_le_zero_of_winner fun hT hW => by
     have hJ_ge := succ_le_termRound_of_not_terminatedAt hT hnotT
-    have hiNotL : i ∉ (wrapperState P σ (termRound P σ)).losers :=
-      Finset.disjoint_left.1 (disjoint_winners_losers_of_isProperOn hproper _) hW
+    have hiNotL := Finset.disjoint_left.1 (disjoint_winners_losers_of_isProperOn hproper _) hW
     have hval := wrapperState_succ_val_of_notMem hnotT hnotMem
     cases hch : wrapperChoose P σ i j
     · exact absurd (losers_mono P σ hJ_ge (by grind)) hiNotL
-    · have hmono := val_mono_of_not_mem_losers hJ_ge hiNotL
-      rw [hval, hch] at hmono
-      simp only [↓reduceIte] at hmono
-      cast_linarith [hge hch, hmono, p.eval_le_value ((wrapperState P σ (termRound P σ)).bundle i)]
+    · cast_linarith [hge hch, p.eval_le_value ((wrapperState P σ (termRound P σ)).bundle i),
+        show 2 * (wrapperState P σ j).val i ≤ (wrapperState P σ (termRound P σ)).val i by
+          simpa only [hval, hch, ↓reduceIte] using val_mono_of_not_mem_losers hJ_ge hiNotL]
 
 /-- First-divergence dominance skeleton: if `σ₂` earns `≥ 0` and any earliest divergence gives
 `utility σ₁ ≤ 0`, then `utility σ₁ ≤ utility σ₂`. -/
@@ -367,17 +352,16 @@ theorem utility_le_of_first_divergence {σ₁ σ₂ : N → Strat} {p : SingleVa
     have hTeq : Terminates P σ₁ ↔ Terminates P σ₂ := by simp only [Terminates, TerminatedAt, hst]
     have hreq : termRound P σ₁ = termRound P σ₂ := by
       simp only [termRound, hTeq]
-      split_ifs with hT
-      · exact Nat.find_congr' fun {n} => by simp only [TerminatedAt, hst]
-      · rfl
+      split_ifs
+      exacts [Nat.find_congr' fun {_} => by simp only [TerminatedAt, hst], rfl]
     simp only [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment, hTeq, hreq, hst,
       le_refl]
   · obtain ⟨k, hk⟩ := not_forall.1 heq
     obtain ⟨j, -, -, hj_eq, hm_ne⟩ := Nat.exists_and_not_succ
       (P := fun j => wrapperRunHist P σ₁ j = wrapperRunHist P σ₂ j) (Nat.zero_le k) rfl hk
-    refine (hdiv j hj_eq hm_ne fun ht => hm_ne ?_).trans hnonneg
-    simp only [TerminatedAt, wrapperState] at ht
-    simp only [wrapperRunHist, wrapperNext, ← hj_eq, ht, ↓reduceIte]
+    exact (hdiv j hj_eq hm_ne fun ht => hm_ne <| by
+      simp only [TerminatedAt, wrapperState] at ht
+      simp only [wrapperRunHist, wrapperNext, ← hj_eq, ht, ↓reduceIte]).trans hnonneg
 
 /-- Step-2 divergence lemma when two profiles agreeing off player `i` also agree on `P.proc` at
 the first divergence iteration `j`. -/
@@ -395,33 +379,26 @@ theorem utility_le_zero_of_step_divergence {σ₁ σ₂ : N → Strat} {p : Sing
   have hst_eq : wrapperState P σ₁ j = wrapperState P σ₂ j := congrArg Prod.fst hj_eq
   have hnotT₂ : ¬ TerminatedAt P σ₂ j := by rwa [TerminatedAt, ← hst_eq]
   have hres₂ : wrapperProcRes P σ₂ j = res := by
-    rw [wrapperProcRes, wrapperPast, wrapperState, ← hj_eq]
-    exact hproc.symm
+    simpa only [wrapperProcRes, wrapperPast, wrapperState, ← hj_eq] using hproc.symm
   have hi_div : i ∉ res.1 ∪ (wrapperState P σ₁ j).losers ∧
-      wrapperChoose P σ₁ i j ≠ wrapperChoose P σ₂ i j := by
-    by_contra hall
-    refine hm_ne (Prod.ext ?_ (by simp only [wrapperRunHist, hj_eq]))
-    change wrapperState P σ₁ (j + 1) = wrapperState P σ₂ (j + 1)
-    have hval_eq : (wrapperState P σ₁ (j + 1)).val = (wrapperState P σ₂ (j + 1)).val :=
-      funext fun k => by
-        rw [wrapperState_succ_val hnotT k, wrapperState_succ_val hnotT₂ k, hres₂, ← hst_eq]
-        by_cases hm : k ∈ res.1 ∪ (wrapperState P σ₁ j).losers
-        · simp only [res, hm, ↓reduceIte]
-        · have hch_eq : wrapperChoose P σ₁ k j = wrapperChoose P σ₂ k j := by
-            by_cases hki : k = i
-            · exact hki ▸ not_not.1 fun h => hall ⟨hki ▸ hm, h⟩
-            · simp only [wrapperChoose, wrapperPast, wrapperState, ← hj_eq, hres₂, res,
-                hagree k hki]
-          simp only [res, hm, ↓reduceIte, hch_eq]
-    ext k
-    · exact congrFun hval_eq k
-    · grind
-    · grind
-    · simp only [mem_losers_iff_val_eq_zero, hval_eq]
-  refine utility_le_zero_of_active_nonwinner hproper p hnotT hi_div.1 fun hch =>
-    hge hch (Bool.eq_false_iff.2 fun h => hi_div.2 ?_)
-  rw [hch, wrapperChoose, wrapperPast, wrapperState, ← hj_eq, hres₂]
-  exact h.symm
+      wrapperChoose P σ₁ i j ≠ wrapperChoose P σ₂ i j := by_contra fun hall =>
+    hm_ne <| Prod.ext (by
+      have hval_eq : (wrapperState P σ₁ (j + 1)).val = (wrapperState P σ₂ (j + 1)).val :=
+        funext fun k => by
+          rw [wrapperState_succ_val hnotT k, wrapperState_succ_val hnotT₂ k, hres₂, ← hst_eq]
+          by_cases hm : k ∈ res.1 ∪ (wrapperState P σ₁ j).losers
+          · simp only [res, hm, ↓reduceIte]
+          · simp only [res, hm, ↓reduceIte, (eq_or_ne k i).elim
+              (fun hki => hki ▸ not_not.1 fun h => hall ⟨hki ▸ hm, h⟩) fun hki => by
+                simp only [wrapperChoose, wrapperPast, wrapperState, ← hj_eq, hres₂, res,
+                  hagree k hki]]
+      change wrapperState P σ₁ (j + 1) = wrapperState P σ₂ (j + 1)
+      ext k
+      exacts [congrFun hval_eq k, by grind, by grind,
+        by simp only [mem_losers_iff_val_eq_zero, hval_eq]]) (by simp only [wrapperRunHist, hj_eq])
+  exact utility_le_zero_of_active_nonwinner hproper p hnotT hi_div.1 fun hch =>
+    hge hch (Bool.eq_false_iff.2 fun h => hi_div.2 <| hch.trans <|
+      by simpa only [wrapperChoose, wrapperPast, wrapperState, ← hj_eq, hres₂] using h.symm)
 
 end WrapperInvariants
 

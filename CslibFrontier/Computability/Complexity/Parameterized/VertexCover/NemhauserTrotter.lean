@@ -103,6 +103,9 @@ The executable algorithm definitions are marked `@[expose]` so small instances c
 * `Cslib.Complexity.VertexCover.NemhauserTrotter.Partition`,
   `Cslib.Complexity.VertexCover.NemhauserTrotter.encPartition`: the tripartition `(zero, half, one)`
   and its framed binary encoding.
+* `Cslib.Complexity.VertexCover.NemhauserTrotter.reachRight`: right-side reachability mask on a
+  row-major adjacency matrix, backed at runtime by the proved `@[csimp]` array implementation
+  `Cslib.Complexity.VertexCover.NemhauserTrotter.reachRightImpl`.
 * `Cslib.Complexity.VertexCover.NemhauserTrotter.IsFractionalCover`,
   `Cslib.Complexity.VertexCover.NemhauserTrotter.lpValue`: rational vertex-cover LP feasibility and
   the half-integral solution induced by a `Partition`.
@@ -196,6 +199,46 @@ def lpValue (p : Partition) (v : ℕ) : ℚ :=
   if v ∈ p.one then 1 else if v ∈ p.half then 1 / 2 else 0
 
 end
+
+private def anyReachedAdj (wa ra : Array Bool) (n j : ℕ) : ℕ → ℕ → Bool
+  | 0, _ => false
+  | k + 1, i =>
+    if ra.getD i false && wa.getD (j + n * i) false then
+      true
+    else
+      anyReachedAdj wa ra n j k (i + 1)
+
+/-- Compiler implementation of `reachRight` converting `w` and `r` to arrays once before scanning
+row-major entries. -/
+def reachRightImpl (w : List Bool) (n : ℕ) (r : List Bool) : List Bool :=
+  let wa := w.toArray
+  let ra := r.toArray
+  (List.range n).map fun j => anyReachedAdj wa ra n j n 0
+
+private theorem anyReachedAdj_eq_any_range' (w r : List Bool) (n j k i : ℕ) :
+    anyReachedAdj w.toArray r.toArray n j k i =
+      (List.range' i k).any fun m =>
+        r.getD m false && BipartitePerfectMatching.adj w n m j := by
+  induction k generalizing i with
+  | zero => rfl
+  | succ k ih =>
+    rw [anyReachedAdj, List.range'_succ, List.any_cons, ← ih]
+    have hr : r.toArray.getD i false = r.getD i false := by
+      rw [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, List.getElem?_toArray]
+    have hw : w.toArray.getD (j + n * i) false = BipartitePerfectMatching.adj w n i j := by
+      rw [BipartitePerfectMatching.adj, Array.getD_eq_getD_getElem?,
+        List.getD_eq_getElem?_getD, List.getElem?_toArray]
+    rw [hr, hw]
+    grind
+
+/-- `reachRight` agrees unconditionally with its array-backed compiler implementation
+`reachRightImpl`. -/
+@[csimp] theorem reachRight_eq_reachRightImpl : @reachRight = @reachRightImpl := by
+  funext w n r
+  unfold reachRight reachRightImpl
+  dsimp only
+  refine List.map_congr_left fun j _ => ?_
+  rw [anyReachedAdj_eq_any_range', List.range_eq_range']
 
 /-- Framed binary encoding of `Partition` as three framed lists of binary vertex labels. -/
 enc_structure encPartition : Partition where

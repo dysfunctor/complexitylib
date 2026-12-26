@@ -133,10 +133,32 @@ private example (setup : ℕ → PMF F.Desc) (chalBits : ℕ → ℕ) (bit : Boo
     F.lsagAnonGame setup (fun _ => 1) chalBits
       ⟨fun (_, pub) => pure (⟨pub.ringKeys, [], 0, 0⟩, []), fun _ => pure true⟩ bit n =
       PMF.pure true := by
-  simp [lsagAnonGame, lsagTagBaseGen, lsagKeysGen, OracleComp.replicate,
-    F.eval_schnorrSigKeyGen, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
-    PMF.bind_map, Function.comp_def, ProbOracleComp.runWith_pure, lsagAnonChallengeValid,
-    lsagSignPrecheck, F.smul_encode, F.isElem_encode, PMF.bind_const]
+  have hbind {α : Type} (μ : PMF α) (f : α → PMF Bool)
+      (hf : ∀ a ∈ μ.support, f a = PMF.pure true) : μ.bind f = PMF.pure true := by
+    ext b
+    rw [← PMF.bind_const μ (PMF.pure true), PMF.bind_apply, PMF.bind_apply]
+    refine tsum_congr fun a => ?_
+    by_cases ha : μ a = 0
+    · simp [ha]
+    · rw [hf a ha]
+  unfold lsagAnonGame
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  refine hbind _ _ fun d _ => hbind _ _ fun hWord hh => hbind _ _ fun kp hkp => ?_
+  obtain ⟨β, hβ, rfl⟩ := F.mem_support_lsagTagBaseGen hh
+  obtain ⟨hlen, hall⟩ := F.mem_support_lsagKeysGen hkp
+  cases kp with
+  | nil => simp at hlen
+  | cons p tl =>
+    cases tl with
+    | cons _ _ => simp at hlen
+    | nil =>
+      obtain ⟨α, hα, rfl⟩ := hall p List.mem_cons_self
+      have hβg : β • F.generator d ≠ 0 := fun h0 =>
+        hβ (F.smul_generator_injective d (by simpa only [zero_smul] using h0))
+      have hαg : α • F.generator d ≠ 0 := fun h0 =>
+        hα (F.smul_generator_injective d (by simpa only [zero_smul] using h0))
+      simp [ProbOracleComp.runWith_pure, lsagAnonChallengeValid, lsagSignPrecheck,
+        F.isElem_encode, (F.encode_injective d).eq_iff, hβg, hαg, PMF.pure_bind, PMF.bind_const]
 
 end DecodablePrimeOrderGroupFamily
 end Cslib.Crypto

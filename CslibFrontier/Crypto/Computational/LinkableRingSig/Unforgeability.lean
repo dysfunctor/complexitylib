@@ -1065,8 +1065,9 @@ private theorem lsag_realGame_succProb_arith
     (n ringSizeN chalBitsN Q_realN ringMaxRealN Q_adv ringMax Q_fork : ℕ)
     (pReal pIdeal pDL : ℝ≥0)
     (hworld : (pReal : ℝ) ≤ (pIdeal : ℝ) + ((((1 + ringSizeN : ℕ) : ℝ≥0) / 2 ^ n +
+      ((1 + ringSizeN : ℕ) : ℝ≥0) / ((2 ^ chalBitsN : ℕ) : ℝ≥0) +
       (Q_realN : ℝ≥0) * (((ringMaxRealN + 1 : ℕ) : ℝ≥0) / 2 ^ n +
-        ((ringMaxRealN * (Q_realN * max 1 ringMaxRealN + ringMaxRealN) : ℕ) : ℝ≥0) /
+        ((1 + ringMaxRealN * (Q_realN * max 1 ringMaxRealN + ringMaxRealN) : ℕ) : ℝ≥0) /
           ((2 ^ chalBitsN : ℕ) : ℝ≥0)) : ℝ≥0) : ℝ))
     (htr : ((pIdeal : ℝ≥0∞) / (dyadicSize Q_adv * dyadicSize Q_fork : ℕ)).toReal ≤
       (Q_fork : ℝ) / (Fintype.card (Fin chalBitsN → Bool) : ℝ) +
@@ -1074,8 +1075,9 @@ private theorem lsag_realGame_succProb_arith
           ((pDL : ℝ≥0∞) + ((((1 + ringSizeN + Q_adv * ringMax : ℕ) : ℝ≥0) *
             (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ≥0∞))).toReal)) + (0 : ℝ≥0∞).toReal) :
     (pReal : ℝ) ≤ ((1 + ringSizeN : ℕ) : ℝ) / 2 ^ n +
+      ((1 + ringSizeN : ℕ) : ℝ) / 2 ^ chalBitsN +
       (Q_realN : ℝ) * (((ringMaxRealN + 1 : ℕ) : ℝ) / 2 ^ n +
-        ((ringMaxRealN * (Q_realN * max 1 ringMaxRealN + ringMaxRealN) : ℕ) : ℝ) /
+        ((1 + ringMaxRealN * (Q_realN * max 1 ringMaxRealN + ringMaxRealN) : ℕ) : ℝ) /
           2 ^ chalBitsN) +
       (dyadicSize Q_adv * dyadicSize Q_fork : ℝ) * ((Q_fork : ℝ) / 2 ^ chalBitsN +
         √((Q_fork : ℝ) * (dyadicSize ringSizeN : ℝ) *
@@ -1129,8 +1131,9 @@ private theorem lsag_realGame_succProb_le (spec : F.LSAGGameSpec)
     (Game.succProbability
       (F.lsagGenericGameReal setup ringSize chalBits program spec.verifyProg spec.accept n) : ℝ) ≤
       ((1 + ringSize n : ℕ) : ℝ) / 2 ^ n +
+        ((1 + ringSize n : ℕ) : ℝ) / 2 ^ chalBits n +
         (Q_real n : ℝ) * (((ringMaxReal n + 1 : ℕ) : ℝ) / 2 ^ n +
-          ((ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
+          ((1 + ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
             2 ^ chalBits n) +
         (dyadicSize Q_adv * dyadicSize Q_fork : ℝ) *
           ((Q_fork : ℝ) / 2 ^ chalBits n +
@@ -1234,8 +1237,9 @@ private theorem discreteLog_lsagGenericSecure (spec : F.LSAGGameSpec)
   have hbound : ∀ n, (Game.succProbability
       (F.lsagGenericGameReal setup ringSize chalBits program spec.verifyProg spec.accept n) : ℝ) ≤
       ((1 + ringSize n : ℕ) : ℝ) / 2 ^ n +
+        ((1 + ringSize n : ℕ) : ℝ) / 2 ^ chalBits n +
         (Q_real n : ℝ) * (((ringMaxReal n + 1 : ℕ) : ℝ) / 2 ^ n +
-          ((ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
+          ((1 + ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
             2 ^ chalBits n) +
         (dyadicSize (Q_adv n) * dyadicSize (Q_adv n + Q_adv n + 1) : ℝ) *
           ((Q_adv n + Q_adv n + 1 : ℝ) / 2 ^ chalBits n +
@@ -1302,8 +1306,9 @@ theorem lsagEufCmaGame_succProb_le
       machine c dm pubC pubD
     (Game.succProbability (F.lsagEufCmaGame setup ringSize chalBits program n) : ℝ) ≤
       ((1 + ringSize n : ℕ) : ℝ) / 2 ^ n +
+        ((1 + ringSize n : ℕ) : ℝ) / 2 ^ chalBits n +
         (Q_real n : ℝ) * (((ringMaxReal n + 1 : ℕ) : ℝ) / 2 ^ n +
-          ((ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
+          ((1 + ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
             2 ^ chalBits n) +
         (dyadicSize Q_adv * dyadicSize Q_fork : ℝ) *
           ((Q_fork : ℝ) / 2 ^ chalBits n +
@@ -1367,8 +1372,9 @@ theorem lsagLinkabilityGame_succProb_le
       machine c dm pubC pubD
     (Game.succProbability (F.lsagLinkabilityGame setup ringSize chalBits program n) : ℝ) ≤
       ((1 + ringSize n : ℕ) : ℝ) / 2 ^ n +
+        ((1 + ringSize n : ℕ) : ℝ) / 2 ^ chalBits n +
         (Q_real n : ℝ) * (((ringMaxReal n + 1 : ℕ) : ℝ) / 2 ^ n +
-          ((ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
+          ((1 + ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
             2 ^ chalBits n) +
         (dyadicSize Q_adv * dyadicSize Q_fork : ℝ) *
           ((Q_fork : ℝ) / 2 ^ chalBits n +

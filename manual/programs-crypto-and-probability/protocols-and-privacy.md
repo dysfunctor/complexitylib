@@ -493,19 +493,21 @@ distinct junk-cache entries and distinguish fresh from signed final messages. Th
 representation milestone #2742.
 
 [`SchnorrSignature/StatisticalROM.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/SchnorrSignature/StatisticalROM.lean)
-moves a forger from the actual key and nonce samplers to the ideal laws in the same game. For
-every raw secret-key word and starting cache and signing log,
-`closeTo_runWith_schnorrEncodedROMScheme` bounds the change in the joint output/cache/log law by
-`Qs / 2^n`: each signing call pays one nonce error, and hash calls pay nothing because their
-transitions are identical. `closeTo_eufCmaGame_schnorrNativeROMScheme` adds the key-generation
-error and compares the game of `schnorrNativeROMScheme` with the canonical ideal word game within
-`(Qs+1) / 2^n`. For a native oracle-PPT forger and a deterministic description function whose
-encoded descriptions have polynomial length,
+moves a forger from actual key and nonce samplers to the ideal laws in the same game. For every
+raw secret-key word and starting cache and signing log, `closeTo_runWith_schnorrEncodedROMScheme`
+bounds the change in the joint output/cache/log law between any two `δ`-close nonce laws by
+`Qs * δ`: each signing call pays one nonce error, and hash calls pay nothing because their
+transitions are identical. `closeTo_eufCmaGame_schnorrEncodedROMScheme_of_closeTo` adds a
+`δkey`-close key law and compares `schnorrEncodedROMScheme` against the canonical ideal word game
+within `δkey + Qs * δnonce`, and `closeTo_eufCmaGame_schnorrNativeROMScheme` instantiates both at
+`1 / 2^n` to bound `schnorrNativeROMScheme` within `(Qs+1) / 2^n`. For a native oracle-PPT forger
+and a deterministic description function whose encoded descriptions have polynomial length,
 `exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme` takes the replay machine and the polynomial
 budget `savedCoinBudget` from the saved-coin adapter, so no query cap is assumed
 ([#2764](https://github.com/cslib-community/cslib-frontier/issues/2764)). These are statistical
 hops only; `SchnorrSignature/Security.lean` (below) adds the efficient forking reduction and
-the discrete-log theorem. The checks in
+the discrete-log theorems (`DiscreteLog.eufCma_schnorrNativeROMScheme` and
+`DiscreteLog.eufCma_schnorrEncodedROMScheme`). The checks in
 [`Crypto/SchnorrStatisticalROM.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Crypto/SchnorrStatisticalROM.lean)
 cover hash-only zero cost, an adaptive full-state bound `1/8` over a populated cache, the
 actual-game error `3/16`, and a native bounded-reply forger.

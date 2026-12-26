@@ -28,6 +28,13 @@ request-cost bounds live in `HComMulSimWord.Cost`.
   of the extended slot capacity `c + c * mulSlotStride κ`, per-activation growth budget, and
   encoded simulator-state length.
 
+## Interface lemmas
+
+* `Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal.length_stepInput_commit_le`,
+  `length_stepInput_openLin_le`, `length_linYShift_le`, `length_linAShift_le`, `length_linB2_le`,
+  `length_populateP1Step_prod_le`: encoded-length bounds for single `HComAndWordState` steps,
+  linear-opening lists, and `populateP1Step`.
+
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal.growth_simHandleWord`: single-activation reply
@@ -186,7 +193,7 @@ local macro "slen_omega" : tactic =>
 /-! ### Growth of `HComAndWordState` updates -/
 
 /-- Encoded-length growth of a single `HComAndWordState.stepInput` `.commit`. -/
-private theorem length_stepInput_commit_le (h : HComAndWordState) (i : Fin 2) (id : ℕ) (b : Bool) :
+theorem length_stepInput_commit_le (h : HComAndWordState) (i : Fin 2) (id : ℕ) (b : Bool) :
     (encHComAndWordState (h.stepInput i (.commit id b)).2).length ≤
       (encHComAndWordState h).length + 64 * (encNat id).length + 384 := by
   have hq : (hcomAndPartyPort.query (i, .commit id b)).length ≤ 2 * (encNat id).length + 6 := by
@@ -198,7 +205,7 @@ private theorem length_stepInput_commit_le (h : HComAndWordState) (i : Fin 2) (i
   omega
 
 /-- Encoded-length growth of a single `HComAndWordState.stepInput` `.openLin`. -/
-private theorem length_stepInput_openLin_le (h : HComAndWordState) (i : Fin 2) (ids : List ℕ) :
+theorem length_stepInput_openLin_le (h : HComAndWordState) (i : Fin 2) (ids : List ℕ) :
     (encHComAndWordState (h.stepInput i (.openLin ids)).2).length ≤
       (encHComAndWordState h).length + 32 * (encList encNat ids).length + 352 := by
   have hq : (hcomAndPartyPort.query (i, .openLin ids)).length ≤
@@ -211,21 +218,21 @@ private theorem length_stepInput_openLin_le (h : HComAndWordState) (i : Fin 2) (
   omega
 
 /-- Encoded-length bound for `linYShift` from a uniform element bit-length bound `B`. -/
-private theorem length_linYShift_le {c κ mId j shift t B : ℕ} (e : Bool)
+theorem length_linYShift_le {c κ mId j shift t B : ℕ} (e : Bool)
     (h1 : (encNat (slotMaskR c κ mId j (shift + t))).length ≤ B)
     (h2 : (encNat (slotR c κ mId)).length ≤ B) :
     (encList encNat (linYShift c κ mId j shift t e)).length ≤ 4 * B + 2 := by
   cases e <;> enc_len [linYShift, ↓reduceIte, Bool.false_eq_true]
 
 /-- Encoded-length bound for `linAShift` from a uniform element bit-length bound `B`. -/
-private theorem length_linAShift_le {c κ mId j shift t B : ℕ} (e : Bool)
+theorem length_linAShift_le {c κ mId j shift t B : ℕ} (e : Bool)
     (h1 : (encNat (slotMaskU c κ mId j (shift + t + 1))).length ≤ B)
     (h2 : (encNat (slotMaskU c κ mId j 0)).length ≤ B) :
     (encList encNat (linAShift c κ mId j shift t e)).length ≤ 4 * B + 2 := by
   cases e <;> enc_len [linAShift, ↓reduceIte, Bool.false_eq_true]
 
 /-- Encoded-length bound for `linB2` from a uniform element bit-length bound `B`. -/
-private theorem length_linB2_le {c κ mId j t B : ℕ} (e y : Bool)
+theorem length_linB2_le {c κ mId j t B : ℕ} (e y : Bool)
     (h1 : (encNat (slotRecvV c κ mId j (mulCheckReps κ + t + 1))).length ≤ B)
     (h2 : (encNat (slotRecvV c κ mId j 0)).length ≤ B)
     (h3 : (encNat (slotChoiceC c κ mId j)).length ≤ B) :
@@ -234,6 +241,7 @@ private theorem length_linB2_le {c κ mId j t B : ℕ} (e y : Bool)
     enc_len [linB2, ↓reduceIte, Bool.false_eq_true, List.nil_append, List.append_nil,
       List.singleton_append]
 
+/-- Encoded-length growth of `setBitsRangeWord` over `k` slots bounded in `B` bits. -/
 private theorem length_setBitsRangeWord_le (sender : Fin 2) (base : ℕ) (bs : List Bool)
     (k : ℕ) {B : ℕ} (hB : ∀ t < k, (encNat (base + t)).length ≤ B) (h : HComAndWordState) :
     (encHComAndWordState (setBitsRangeWord sender base bs k h)).length ≤
@@ -349,7 +357,7 @@ private theorem length_setBeaverOpened_le {c κ mId id : ℕ} (hm : mId < c) (hi
   exact (length_encHComAndWordState_setBankOpened_le h i ids v).trans (by omega)
 
 /-- Encoded-length growth of one `populateP1Step` on `(MulP1SimWord × HComAndWordState)`. -/
-private theorem length_populateP1Step_prod_le (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool)
+theorem length_populateP1Step_prod_le (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool)
     (ot : MulOTWordState) (acc : MulP1SimWord × HComAndWordState) (j : ℕ) {B : ℕ}
     (hC : (encNat (slotChoiceC c κ mId j)).length ≤ B)
     (hV : ∀ t < mulOTLen κ, (encNat (slotRecvV c κ mId j 0 + t)).length ≤ B) :

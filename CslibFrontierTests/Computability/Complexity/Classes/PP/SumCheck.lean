@@ -8,10 +8,6 @@ module
 -- upstream: local-only (regression tests)
 
 import CslibFrontier.Computability.Complexity.Classes.PP.SumCheck
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -19,8 +15,8 @@ import Mathlib.Tactic.NormNum.Prime
 
 Concrete `module` client exercising `SumCheck.primeList`, `card_prime_dvd_le_of_le_two_pow`,
 `evalMod`, `lagrangeEvalMod`, `sumCheckVerify_complete`, `sumCheckVerify_sound`, and
-`computableInPolyTime_sumCheckVerify` on zero-variable (`[]`, `[[]]`) and multi-variable
-(`contraCNF`, `orTwoCNF`) CNF formulas.
+`computableInPolyTime_sumCheckVerify` on zero-variable (`[]`, `[[]]`), single-variable
+(`contraCNF`), and multi-variable (`orTwoCNF`) CNF formulas.
 -/
 
 set_option linter.privateModule false
@@ -143,20 +139,41 @@ example (oracle : List ℕ → ℕ → ℕ) :
       have := (ZMod.natCast_eq_natCast_iff' 1 0 7).1 h
       omega) oracle
 
-/-- Soundness on `orTwoCNF` (`2` variables, `3` models) modulo `p = 7` with false claim `c₀ = 2`. -/
+/-- Non-trivial soundness on `orTwoCNF` (`2` variables, `3` models) modulo `p = 11` with
+`W = 4`-bit rows and false claim `c₀ = 2`: false acceptance is bounded by `8 / 11 < 1`, strictly
+below all `2 ^ 8 = 256` challenge strings. -/
 example (oracle : List ℕ → ℕ → ℕ) :
-    7 * (Finset.univ.filter fun v : Fin (orTwoCNF.numVars * 3) → Bool =>
-      SumCheck.sumCheckVerify orTwoCNF 7 2 oracle
-        ((BitString.listRows orTwoCNF.numVars 3 (List.ofFn v)).map fun row =>
-          BitString.binaryValue row % 7) = true).card ≤
-      2 * orTwoCNF.numVars * orTwoCNF.vars.length * 2 ^ (orTwoCNF.numVars * 3) := by
-  have : Fact (Nat.Prime 7) := ⟨by norm_num⟩
-  exact SumCheck.sumCheckVerify_sound orTwoCNF (by decide : orTwoCNF.vars.length < 7)
-    (by decide : 7 ≤ 2 ^ 3) 2 (by
+    let accepted := Finset.univ.filter fun v : Fin (orTwoCNF.numVars * 4) → Bool =>
+      SumCheck.sumCheckVerify orTwoCNF 11 2 oracle
+        ((BitString.listRows orTwoCNF.numVars 4 (List.ofFn v)).map fun row =>
+          BitString.binaryValue row % 11) = true
+    11 * accepted.card ≤
+        2 * orTwoCNF.numVars * orTwoCNF.vars.length * 2 ^ (orTwoCNF.numVars * 4) ∧
+      accepted.card < 2 ^ (orTwoCNF.numVars * 4) := by
+  have : Fact (Nat.Prime 11) := ⟨by norm_num⟩
+  have hsound := SumCheck.sumCheckVerify_sound orTwoCNF (by decide : orTwoCNF.vars.length < 11)
+    (by decide : 11 ≤ 2 ^ 4) 2 (by
       rw [sharpSAT_orTwoCNF]
       intro h
-      have := (ZMod.natCast_eq_natCast_iff' 2 3 7).1 h
+      have := (ZMod.natCast_eq_natCast_iff' 2 3 11).1 h
       omega) oracle
+  have hnum : orTwoCNF.numVars = 2 := by decide
+  have hvars : orTwoCNF.vars.length = 2 := rfl
+  refine ⟨hsound, ?_⟩
+  rw [hnum] at hsound ⊢
+  rw [hvars] at hsound
+  omega
+
+/-- Negative non-vacuity check for `orTwoCNF` at `p = 11`, `W = 4`: a degenerate verifier accepting
+every `8`-bit challenge string violates the `sumCheckVerify_sound` bound (`11 * 256 > 2048`). -/
+example :
+    ¬ (11 * (Finset.univ.filter fun _ : Fin (orTwoCNF.numVars * 4) → Bool => True).card ≤
+      2 * orTwoCNF.numVars * orTwoCNF.vars.length * 2 ^ (orTwoCNF.numVars * 4)) := by
+  have hnum : orTwoCNF.numVars = 2 := by decide
+  have hvars : orTwoCNF.vars.length = 2 := rfl
+  simp only [Finset.filter_true, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
+    Fintype.card_fin, hnum, hvars]
+  norm_num
 
 /-- Modular evaluation and Lagrange interpolation range bounds and kernel evaluation at `p = 7`. -/
 example :

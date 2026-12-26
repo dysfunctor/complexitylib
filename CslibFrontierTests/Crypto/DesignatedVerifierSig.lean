@@ -1791,8 +1791,8 @@ section
 
 namespace CslibFrontierTests.Crypto.HMQV
 
-open Cslib.Crypto.Protocols.HMQV
-open Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.HMQV Cslib.Probability Turing.MultiTapeTM
+open scoped ENNReal NNReal
 
 /-- Identity-tagged algebraic dual-challenge map over `ZMod q` (`id : Fin 2`). -/
 private def toyH {q : ℕ} (P : ZMod q) (pid : Fin 2) : ZMod q :=
@@ -1801,62 +1801,282 @@ private def toyH {q : ℕ} (P : ZMod q) (pid : Fin 2) : ZMod q :=
 /-- Constant challenge map returning `2` over `ZMod q`. -/
 private def constTwoH {q : ℕ} (_ : ZMod q) (_ : Fin 2) : ZMod q := 2
 
+/-- Constant challenge map returning `1` over `ZMod q`. -/
+private def constOneH {q : ℕ} (_ : ZMod q) (_ : Fin 2) : ZMod q := 1
+
 /-- Challenge map returning `-P` over `ZMod q`, cancelling `x` when `a = 1`. -/
 private def negIdH {q : ℕ} (P : ZMod q) (_ : Fin 2) : ZMod q := -P
 
 /-- Malicious `Y` cancelling `2 • B` for `B = 5 • 3` over `ZMod 7`. -/
 private def malY7 : ZMod 7 := -(2 • ((5 : ZMod 7) • (3 : ZMod 7)))
 
-/-- Concrete `ZMod 7` `sharedKey` computation (`decide`). -/
+/-- Concrete `ZMod 7` `sharedKey` and validated `initiatorKey`/`responderKey` agreement. -/
 private theorem sharedKey_concrete_zmod7 :
-    sharedKey (3 : ZMod 7) toyH 0 1 2 3 5 6 = (1 : ZMod 7) := by
+    sharedKey (3 : ZMod 7) toyH 0 1 2 3 5 6 = (1 : ZMod 7) ∧
+      initiatorKey (3 : ZMod 7) toyH 0 1 2 3 ((5 : ZMod 7) • 3) ((6 : ZMod 7) • 3) =
+        some (1 : ZMod 7) ∧
+      responderKey (3 : ZMod 7) toyH 0 1 5 6 ((2 : ZMod 7) • 3) ((3 : ZMod 7) • 3) =
+        some (1 : ZMod 7) := by
   decide
 
-/-- Concrete `ZMod 7` witness for zero-point cancellation (`Y = -(e • B)`). -/
+/-- Concrete `ZMod 7` witness that zero-point cancellation (`Y = -(e • B)`) is rejected (`none`). -/
 private theorem neg_cancellation_zmod7 :
-    initiatorKey (3 : ZMod 7) constTwoH 0 1 2 4 ((5 : ZMod 7) • 3) malY7 = 0 := by
+    malY7 ≠ 0 ∧ ((5 : ZMod 7) • (3 : ZMod 7)) ≠ 0 ∧
+      initiatorKey (3 : ZMod 7) constTwoH 0 1 2 4 ((5 : ZMod 7) • 3) malY7 = none := by
   decide
 
-/-- Concrete `ZMod 7` witness that uniform ephemeral `x` collapses actual `initiatorKey` to
-`PMF.pure 0` when `a = 1` and `H (x • 1) idB = -x`. -/
+/-- Concrete `ZMod 7` witness that uniform ephemeral `x` collapses validated `initiatorKey` to
+`PMF.pure none` (aborting rather than outputting `some 0`) when `a = 1` and `H (x • 1) idB = -x`. -/
 private theorem neg_ephemeral_collapse_zmod7 :
     (PMF.uniformOfFintype (ZMod 7)).map
         (fun x => initiatorKey (1 : ZMod 7) negIdH 0 1 1 x
           ((5 : ZMod 7) • (1 : ZMod 7)) ((6 : ZMod 7) • (1 : ZMod 7))) =
-      PMF.pure (0 : ZMod 7) := by
+      PMF.pure (none : Option (ZMod 7)) := by
   have hconst :
       (fun x : ZMod 7 => initiatorKey (1 : ZMod 7) negIdH 0 1 1 x
         ((5 : ZMod 7) • (1 : ZMod 7)) ((6 : ZMod 7) • (1 : ZMod 7))) =
-        fun _ => (0 : ZMod 7) := by
+        fun _ => (none : Option (ZMod 7)) := by
     funext x
     revert x
     decide
   rw [hconst]
   exact PMF.map_const _ _
 
-/-- Composite-modulus `ZMod 6` non-uniformity witnesses for actual `initiatorKey` in `a` and `x`. -/
+/-- Composite-modulus `ZMod 6` non-uniformity witnesses for validated `initiatorKey` in `a` and
+`x`. -/
 private theorem neg_composite_zmod6_nonuniform :
-    (PMF.uniformOfFintype (ZMod 6)).map
-          (fun a => initiatorKey (1 : ZMod 6) constTwoH 0 1 a 1 1 1) =
-        PMF.pure (3 : ZMod 6) ∧
+    ((PMF.uniformOfFintype (ZMod 6)).map
+          (fun a => initiatorKey (1 : ZMod 6) constTwoH 0 1 a 1 1 1)) (some (1 : ZMod 6)) = 0 ∧
       ((PMF.uniformOfFintype (ZMod 6)).map
-          (fun x => initiatorKey (1 : ZMod 6) constTwoH 0 1 1 x 1 1)) 1 = 0 := by
-  refine ⟨?_, ?_⟩
-  · have hconst :
-        (fun a : ZMod 6 => initiatorKey (1 : ZMod 6) constTwoH 0 1 a 1 1 1) =
-          fun _ => (3 : ZMod 6) := by
-      funext a
-      revert a
-      decide
-    rw [hconst]
-    exact PMF.map_const _ _
+          (fun x => initiatorKey (1 : ZMod 6) constTwoH 0 1 1 x 1 1)) (some (1 : ZMod 6)) = 0 := by
+  refine ⟨?_, ?_⟩ <;>
   · rw [PMF.apply_eq_zero_iff, PMF.mem_support_map_iff]
-    rintro ⟨x, -, hx⟩
-    have hne : initiatorKey (1 : ZMod 6) constTwoH 0 1 1 x 1 1 ≠ (1 : ZMod 6) := by
-      clear hx
-      revert x
-      decide
-    exact hne hx
+    rintro ⟨z, -, hz⟩
+    revert z hz
+    decide
+
+/-- Sharp `q = 2` boundary witness (`3 ≤ F.order d` in `hmqvExecutionProb_nonvacuous_iff`): over
+`ZMod 2`, `1 + 1 * 1 = 0` forces `initiatorKey = none` for every nonzero unit pair `(a, x)`. -/
+example :
+    ∀ a x b y : (ZMod 2)ˣ,
+      initiatorKey (1 : ZMod 2) constOneH 0 1 (a : ZMod 2) (x : ZMod 2)
+        ((b : ZMod 2) • (1 : ZMod 2)) ((y : ZMod 2) • (1 : ZMod 2)) = none := by
+  decide
+
+/-- Concrete `ZMod 7` witness for `initiatorKey_static_unit_injective` and
+`map_initiatorKey_static_units_apply`: `some 0` and the `a = 0` point have probability `0`, while
+`none` and every other non-identity element have uniform probability `1 / 6`. -/
+example :
+    letI : Fact (Nat.Prime 7) := ⟨by decide⟩
+    Function.Injective
+      (fun a : (ZMod 7)ˣ => initiatorKey (3 : ZMod 7) constTwoH 0 1 (a : ZMod 7) 4 2 5) ∧
+    ((PMF.uniformOfFintype (ZMod 7)ˣ).map
+      fun a : (ZMod 7)ˣ => initiatorKey (3 : ZMod 7) constTwoH 0 1 (a : ZMod 7) 4 2 5)
+        (some 0) = 0 ∧
+    ((PMF.uniformOfFintype (ZMod 7)ˣ).map
+      fun a : (ZMod 7)ˣ => initiatorKey (3 : ZMod 7) constTwoH 0 1 (a : ZMod 7) 4 2 5)
+        (some ((4 : ZMod 7) • ((5 : ZMod 7) + constTwoH (5 : ZMod 7) 0 • (2 : ZMod 7)))) = 0 ∧
+    ((PMF.uniformOfFintype (ZMod 7)ˣ).map
+      fun a : (ZMod 7)ˣ => initiatorKey (3 : ZMod 7) constTwoH 0 1 (a : ZMod 7) 4 2 5)
+        none = (6 : ℝ≥0∞)⁻¹ ∧
+    ((PMF.uniformOfFintype (ZMod 7)ˣ).map
+      fun a : (ZMod 7)ˣ => initiatorKey (3 : ZMod 7) constTwoH 0 1 (a : ZMod 7) 4 2 5)
+        (some 2) = (6 : ℝ≥0∞)⁻¹ := by
+  have hxg : (4 : ZMod 7) • (3 : ZMod 7) ≠ 0 := by decide
+  have hB : (2 : ZMod 7) ≠ 0 := by decide
+  have hY : (5 : ZMod 7) ≠ 0 := by decide
+  have hd : constTwoH ((4 : ZMod 7) • (3 : ZMod 7)) 1 ≠ 0 := by decide
+  have he : constTwoH (5 : ZMod 7) 0 ≠ 0 := by decide
+  have hpeer : (5 : ZMod 7) + constTwoH (5 : ZMod 7) 0 • (2 : ZMod 7) ≠ 0 := by decide
+  have hne : ¬ (some (2 : ZMod 7) = some 0 ∨
+      some (2 : ZMod 7) = some ((4 : ZMod 7) • (5 + constTwoH (5 : ZMod 7) 0 • 2))) := by decide
+  have h6 : (((7 - 1 : ℕ) : ℝ≥0∞))⁻¹ = (6 : ℝ≥0∞)⁻¹ := by norm_num
+  have : Fact (Nat.Prime 7) := ⟨by decide⟩
+  have hlaw := map_initiatorKey_static_units_apply (q := 7) (G := ZMod 7) (ZMod.card 7)
+    (3 : ZMod 7) constTwoH 0 1 4 2 5 hxg hB hY hd he hpeer
+  have hpt := hlaw (some ((4 : ZMod 7) • (5 + constTwoH (5 : ZMod 7) 0 • 2)))
+  rw [ite_eq_left_iff.mpr fun h => (h (Or.inr rfl)).elim] at hpt
+  have hnone : ((PMF.uniformOfFintype (ZMod 7)ˣ).map
+      fun a : (ZMod 7)ˣ => initiatorKey (3 : ZMod 7) constTwoH 0 1 (a : ZMod 7) 4 2 5) none =
+      (6 : ℝ≥0∞)⁻¹ := by
+    simpa [h6] using hlaw none
+  have h2 := hlaw (some 2)
+  rw [ite_eq_right_iff.mpr fun h => (hne h).elim, h6] at h2
+  exact ⟨initiatorKey_static_unit_injective (3 : ZMod 7) constTwoH 0 1 4 2 5 hxg hB hY hd he hpeer,
+    by simpa only [↓reduceIte, true_or] using hlaw (some 0), hpt, hnone, h2⟩
+
+/-- Positive and negative end-to-end regressions on `schnorrGroups` at
+`DesignatedVerifierSig.schnorrDesc23` (`p = 23, q = 11, g = 2`):
+1. both `H ≡ 1` and `H ≡ 0` satisfy pure `IsPolyTimeChallenge`;
+2. every honest `hmqvExecutionProb` outcome has non-identity shares, matching keys, and never
+   outputs `some 0`, while `hmqvExecutionProb` accepts non-vacuously with `some σ` (`σ ≠ 0`);
+3. `initiatorKey` rejects identity own/peer keys, zero challenges, and Krawczyk's non-identity
+   active rogue pair `((-1 : ZMod 11) • g, g)` with `none`. -/
+example :
+    let d23 := DesignatedVerifierSig.schnorrDesc23
+    let g := schnorrGroups.generator d23
+    let H1 : (d : schnorrGroups.Desc) → schnorrGroups.Carrier d → Bool →
+        ZMod (schnorrGroups.order d) := fun _ _ _ => 1
+    let H0 : (d : schnorrGroups.Desc) → schnorrGroups.Carrier d → Bool →
+        ZMod (schnorrGroups.order d) := fun _ _ _ => 0
+    IsPolyTimeChallenge schnorrGroups (fun d P => H1 d P true) ∧
+    IsPolyTimeChallenge schnorrGroups (fun d P => H0 d P true) ∧
+    (∀ out ∈ (ProbComp.eval (hmqvExecutionProb schnorrGroups H1 false true 4 d23)).support,
+      out.transcript.aliceStatic ≠ 0 ∧ out.transcript.bobStatic ≠ 0 ∧
+      out.transcript.aliceEphemeral ≠ 0 ∧ out.transcript.bobEphemeral ≠ 0 ∧
+      out.aliceKey = out.bobKey ∧ out.aliceKey ≠ some 0) ∧
+    (∃ out ∈ (ProbComp.eval (hmqvExecutionProb schnorrGroups H1 false true 4 d23)).support,
+      ∃ σ : schnorrGroups.Carrier out.transcript.groupParameters,
+        out.aliceKey = some σ ∧ out.bobKey = some σ) ∧
+    ((-1 : ZMod (schnorrGroups.order d23)) • g ≠ 0 ∧ g ≠ 0 ∧
+      ∀ a x : ZMod (schnorrGroups.order d23),
+        initiatorKey g (H1 d23) false true a x 0 g = none ∧
+        initiatorKey g (H1 d23) false true a x g 0 = none ∧
+        initiatorKey g (H1 d23) false true 0 x g g = none ∧
+        initiatorKey g (H1 d23) false true a 0 g g = none ∧
+        initiatorKey g (H0 d23) false true a x g g = none ∧
+        initiatorKey g (H1 d23) false true a x ((-1 : ZMod (schnorrGroups.order d23)) • g) g =
+          none) := by
+  intro d23 g H1 H0
+  have hg : g ≠ 0 := schnorrGroups.generator_ne_zero d23
+  have h1PT : IsPolyTimeChallenge schnorrGroups (fun d P => H1 d P true) := by
+    refine (ComputableInPolyTime.const (encOut := encNat) 1).of_enc_eq fun x => ?_
+    have : Fact (schnorrGroups.order x.groupParameters).Prime :=
+      ⟨schnorrGroups.prime_order x.groupParameters⟩
+    exact congrArg encNat (ZMod.val_one (schnorrGroups.order x.groupParameters))
+  have h0PT : IsPolyTimeChallenge schnorrGroups (fun d P => H0 d P true) :=
+    (ComputableInPolyTime.const (encOut := encNat) 0).of_enc_eq fun _ =>
+      congrArg encNat ZMod.val_zero
+  have h1Ne23 : (1 : ZMod (schnorrGroups.order d23)) ≠ 0 := by
+    change (1 : ZMod 11) ≠ 0
+    decide
+  have hnonvac : ∃ out ∈ (ProbComp.eval
+      (hmqvExecutionProb schnorrGroups H1 false true 4 d23)).support,
+      ∃ σ : schnorrGroups.Carrier out.transcript.groupParameters,
+        out.aliceKey = some σ ∧ out.bobKey = some σ :=
+    (hmqvExecutionProb_nonvacuous_iff schnorrGroups H1 false true 4 d23).mpr
+      ⟨by decide, ⟨g, hg, h1Ne23⟩, ⟨g, hg, h1Ne23⟩⟩
+  have hnegG : (-1 : ZMod (schnorrGroups.order d23)) • g ≠ 0 :=
+    smul_ne_zero (by change (-1 : ZMod 11) ≠ 0; decide) hg
+  have hrogue0 : g + H1 d23 g false • ((-1 : ZMod (schnorrGroups.order d23)) • g) = 0 := by
+    dsimp only [H1]
+    rw [one_smul, neg_one_smul, add_neg_cancel]
+  refine ⟨h1PT, h0PT, fun _ h =>
+    hmqvExecutionProb_support_valid schnorrGroups H1 false true 4 d23 h, hnonvac,
+    hnegG, hg, fun a x => ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [initiatorKey, validatedKey, true_or, or_true, ↓reduceIte]
+  · simp only [initiatorKey, validatedKey, true_or, or_true, ↓reduceIte]
+  · simp only [initiatorKey, validatedKey, zero_smul, true_or, ↓reduceIte]
+  · simp only [initiatorKey, validatedKey, zero_smul, true_or, or_true, ↓reduceIte]
+  · simp only [initiatorKey, validatedKey, H0, true_or, or_true, ↓reduceIte]
+  · simp only [initiatorKey, validatedKey, hrogue0, smul_zero, or_true, ↓reduceIte]
+
+/-- Hypothesis-sharpness falsification and PPT witness for `isPPT_hmqvEavToDDH`,
+`advantage_eavGame_hmqvKeyExchangeProb_le`, and `hmqvKeyExchangeProb_eavSecure`:
+`H ≡ 0` satisfies `IsPolyTimeChallenge` and `isPPT_hmqvEavToDDH` certifies
+`(hmqvEavToDDH schnorrGroups H0 false true adv).IsPPT` without any nonvanishing premise, while
+dropping the support-scoped nonvanishing premise on `DesignatedVerifierSig.schnorrDesc23` at
+`n = 4` makes `realGame` always output `none`, `idealGame` always output `some _`, and
+`ddhRealGame = ddhRandomGame`, so `fun _ v => pure v.key.isSome` achieves advantage
+`1 > 0 + 5 / 11 + 4 / 2 ^ 4 = 31 / 44`. -/
+example :
+    let d23 := DesignatedVerifierSig.schnorrDesc23
+    let setup : ℕ → PMF schnorrGroups.Desc := fun _ => PMF.pure d23
+    let H0 : (d : schnorrGroups.Desc) → schnorrGroups.Carrier d → Bool →
+        ZMod (schnorrGroups.order d) := fun _ _ _ => 0
+    let adv : KeyExchange.Eavesdropper (HMQVTranscript schnorrGroups) (HMQVKey schnorrGroups) :=
+      fun _ v => pure v.key.isSome
+    (hmqvEavToDDH schnorrGroups H0 false true adv).IsPPT ∧
+    Game.advantage
+      (schnorrGroups.ddhRealGame setup (hmqvEavToDDH schnorrGroups H0 false true adv) 4)
+      (schnorrGroups.ddhRandomGame setup (hmqvEavToDDH schnorrGroups H0 false true adv) 4) +
+      5 * (∑' d, setup 4 d * (schnorrGroups.order d : ℝ≥0∞)⁻¹).toNNReal +
+      4 / 2 ^ 4 <
+    Game.advantage
+      ((hmqvKeyExchangeProb schnorrGroups H0 false true setup).realGame adv 4)
+      ((hmqvKeyExchangeProb schnorrGroups H0 false true setup).idealGame
+        (fun _ => hmqvIdealKey schnorrGroups) adv 4) := by
+  intro d23 setup H0 adv
+  have hadv : adv.IsPPT (encHMQVTranscript schnorrGroups) (encHMQVKey schnorrGroups) := by
+    have hkey : ComputableInPolyTime
+        (fun input : ℕ × KeyExchange.View (HMQVTranscript schnorrGroups) (HMQVKey schnorrGroups) =>
+          input.2.key.isSome)
+        (KeyExchange.encEavInput (encHMQVTranscript schnorrGroups) (encHMQVKey schnorrGroups))
+        encBool :=
+      (((by realize_ppt :
+          ComputableInPolyTime (fun w : List Bool => !decide (w = [])) encBits encBool).comp
+        (KeyExchange.encView_key_polyTime (encHMQVTranscript schnorrGroups)
+          (encHMQVKey schnorrGroups) (.snd encUnary _))).of_enc_eq fun input => by
+        dsimp only [Function.comp_apply]
+        cases input.2.key <;> simp)
+    exact hkey.isPPTOn
+  have h0PT : ∀ b, IsPolyTimeChallenge schnorrGroups (fun d P => H0 d P b) := fun _ =>
+    (ComputableInPolyTime.const (encOut := encNat) 0).of_enc_eq fun _ =>
+      congrArg encNat ZMod.val_zero
+  have hreal : (hmqvKeyExchangeProb schnorrGroups H0 false true setup).realGame adv 4 =
+      PMF.pure false := by
+    simp only [KeyExchange.realGame, Game.withSetup, KeyExchange.realView, hmqvKeyExchangeProb,
+      hmqvExecutionProb, setup, adv, initiatorKey, validatedKey, H0, true_or, or_true, ↓reduceIte,
+      Option.isSome_none, pmf_norm, PMF.bind_const]
+  have hideal : (hmqvKeyExchangeProb schnorrGroups H0 false true setup).idealGame
+      (fun _ => hmqvIdealKey schnorrGroups) adv 4 = PMF.pure true := by
+    simp only [KeyExchange.idealGame, Game.withSetup, KeyExchange.idealView, hmqvKeyExchangeProb,
+      hmqvExecutionProb, hmqvIdealKey, setup, adv, Option.isSome_some, pmf_norm, PMF.bind_const]
+  have hddhR : schnorrGroups.ddhRealGame setup (hmqvEavToDDH schnorrGroups H0 false true adv) 4 =
+      PMF.pure false := by
+    simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
+      hmqvEavToDDH, setup, adv, validatedKey, H0, true_or, or_true, ↓reduceIte,
+      Option.isSome_none, pmf_norm, PMF.bind_const]
+  have hddhI : schnorrGroups.ddhRandomGame setup (hmqvEavToDDH schnorrGroups H0 false true adv) 4 =
+      PMF.pure false := by
+    simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
+      hmqvEavToDDH, setup, adv, validatedKey, H0, true_or, or_true, ↓reduceIte,
+      Option.isSome_none, pmf_norm, PMF.bind_const]
+  have hord : (∑' d, setup 4 d * (schnorrGroups.order d : ℝ≥0∞)⁻¹).toNNReal = (11 : ℝ≥0)⁻¹ := by
+    rw [tsum_eq_single d23 fun d hd => by simp [setup, PMF.pure_apply, hd]]
+    simp only [setup, PMF.pure_apply, ↓reduceIte, one_mul, ENNReal.toNNReal_inv]
+    rfl
+  refine ⟨isPPT_hmqvEavToDDH schnorrGroups H0 false true (h0PT true) (h0PT false) hadv, ?_⟩
+  rw [hreal, hideal, hddhR, hddhI, Game.advantage_self, hord, ← NNReal.coe_lt_coe,
+    Game.coe_advantage]
+  simp only [Game.coe_succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one]
+  push_cast
+  norm_num
+
+/-- Support-scoped nonvanishing witness for `hmqvKeyExchangeProb_eavSecure`: a challenge map
+`Hnot11` that vanishes on `DesignatedVerifierSig.schnorrDesc23` (`order = 11`) still satisfies
+`IsPolyTimeChallenge` and discharges `hmqvKeyExchangeProb_eavSecure` for every `DDH` setup
+supported on groups of order `≠ 11`. -/
+example :
+    let Hnot11 : (d : schnorrGroups.Desc) → schnorrGroups.Carrier d → Bool →
+        ZMod (schnorrGroups.order d) :=
+      fun d _ _ => if schnorrGroups.order d = 11 then 0 else 1
+    (∃ d : schnorrGroups.Desc, ∃ P : schnorrGroups.Carrier d, P ≠ 0 ∧ Hnot11 d P true = 0) ∧
+    (∀ (setup : ℕ → PMF schnorrGroups.Desc), schnorrGroups.DDH setup →
+      (∀ n, ∀ d ∈ (setup n).support, schnorrGroups.order d ≠ 11) →
+      (hmqvKeyExchangeProb schnorrGroups Hnot11 false true setup).EavSecureForTarget
+        (encHMQVTranscript schnorrGroups) (encHMQVKey schnorrGroups)
+        fun _ => hmqvIdealKey schnorrGroups) := by
+  intro Hnot11
+  have hPT : ∀ b, IsPolyTimeChallenge schnorrGroups (fun d P => Hnot11 d P b) := fun b => by
+    refine (by realize_ppt : ComputableInPolyTime
+      (fun x : HMQVChallengeInput schnorrGroups =>
+        if decide (schnorrGroups.order x.groupParameters = 11) then 0 else 1)
+      (encHMQVChallengeInput schnorrGroups) encNat).of_enc_eq fun x => ?_
+    have : Fact (schnorrGroups.order x.groupParameters).Prime :=
+      ⟨schnorrGroups.prime_order x.groupParameters⟩
+    refine congrArg encNat ?_
+    dsimp only [Hnot11]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> simp [ZMod.val_one]
+  refine ⟨⟨DesignatedVerifierSig.schnorrDesc23,
+      schnorrGroups.generator DesignatedVerifierSig.schnorrDesc23,
+      schnorrGroups.generator_ne_zero _, rfl⟩,
+    fun setup hDDH hsupp => hmqvKeyExchangeProb_eavSecure schnorrGroups Hnot11 false true setup
+      hDDH (hPT true) (hPT false) (fun n d hd _ _ => ?_) (fun n d hd _ _ => ?_)⟩ <;>
+  · have : Fact (schnorrGroups.order d).Prime := ⟨schnorrGroups.prime_order d⟩
+    simp [Hnot11, hsupp n d hd]
 
 end CslibFrontierTests.Crypto.HMQV
 
@@ -2159,6 +2379,9 @@ open scoped NNReal
 /-- The prime `7` as group parameters. -/
 private abbrev d₇ : PrimeDesc := ⟨7, by decide⟩
 
+/-- The prime `19` as group parameters (admitting `< 1` slack evaluations for `9 / q`). -/
+private abbrev d₁₉ : PrimeDesc := ⟨19, by decide⟩
+
 /-- The tag function `t(a, b) = a + b`. -/
 private def tag₇ (a b : ZMod 7) : ZMod 7 := a + b
 
@@ -2242,8 +2465,8 @@ example :
 /- ### Concrete finite-control slack, degenerate-KDF refutation, and order sharpness -/
 
 example :
-    kdRawSlack primeFields (fun _ => d₇) 5 < 1 ∧
-    kdKemSlack primeFields (fun _ => d₇) 6 < 1 ∧
+    kdRawSlack primeFields (fun _ => d₁₉) 8 < 1 ∧
+    kdKemSlack primeFields (fun _ => d₁₉) 8 < 1 ∧
     (0 : ℝ≥0) < (primeFields.order d₇ : ℝ≥0)⁻¹ -
       (primeFields.order d₇ : ℝ≥0)⁻¹ * (primeFields.order d₇ : ℝ≥0)⁻¹ ∧
     ((primeFields.order d₇ : ℝ≥0)⁻¹ -
@@ -2258,10 +2481,10 @@ example :
             ($ᵗ ZMod (primeFields.order d₇)))
           (kdZeroCiphertextAdv primeFields 0 d₇) true)) := by
   refine ⟨?_, ?_, ?_, (advantage_kdKEM_zeroCiphertext_eq primeFields d₇ tag₇).symm⟩
-  · have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
+  · have hinv : (primeFields.order d₁₉ : ℝ≥0)⁻¹ = (19 : ℝ≥0)⁻¹ := rfl
     simp only [kdRawSlack, hinv]
     norm_num
-  · have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
+  · have hinv : (primeFields.order d₁₉ : ℝ≥0)⁻¹ = (19 : ℝ≥0)⁻¹ := rfl
     simp only [kdKemSlack, hinv]
     norm_num
   · have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
@@ -2383,8 +2606,8 @@ example :
           (wordToChallengeAdv primeFields Prod.snd (constKdfKEMDistinguisher 2)))) ∧
       (∀ n, WithinKDFControl primeFields n BKDF
         (kdRandToKDF primeFields (constKdfKEMDistinguisher 2)))) ∧
-    (1 / 16 : ℝ≥0) + 1 / 16 + kdRawSlack primeFields (fun _ => d₇) 5 < 1 ∧
-    (1 / 16 : ℝ≥0) + 1 / 16 + 1 / 16 + kdKemSlack primeFields (fun _ => d₇) 6 < 1 := by
+    (1 / 16 : ℝ≥0) + 1 / 16 + kdRawSlack primeFields (fun _ => d₁₉) 8 < 1 ∧
+    (1 / 16 : ℝ≥0) + 1 / 16 + 1 / 16 + kdKemSlack primeFields (fun _ => d₁₉) 8 < 1 := by
   let tagLen : PrimeDesc × List Bool × List Bool → ℕ := fun p => p.2.1.length
   have htag : ComputableInPolyTime tagLen (encTagInput primeFields) encNat := by
     realize_ppt [tagLen]
@@ -2402,7 +2625,7 @@ example :
     exists_withinControlProfile_kdRandToKDF primeFields
   have hBCh : PolynomiallyBounded (ControlTime.prepareControlProfile kW sW cW dW B).profile :=
     ControlTime.polynomiallyBounded_prepareSteps hB
-  have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
+  have hinv : (primeFields.order d₁₉ : ℝ≥0)⁻¹ = (19 : ℝ≥0)⁻¹ := rfl
   refine ⟨⟨B, ControlTime.prepareControlProfile kW sW cW dW B,
       ControlTime.samplePrepareControlProfile k₁ s₁ c₁ d₁
         (ControlTime.prepareControlProfile kW sW cW dW B),
@@ -2481,9 +2704,8 @@ example (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (keyLen : ℕ → ℕ)
 /-! ### Word-level `encodeDecaps` and `kdDecaps` subgroup and framing regressions -/
 
 /-- Positive regression: hardened `kdDecaps` preserves honest decapsulation completeness and
-polynomial-time computability on `schnorrDecodableGroups`, accepts canonical subgroup elements
-(including the canonical group identity `1 = [true]` on `(23, 11, 2)` and `0 = []` on `ZMod 7`),
-and separates canonical `[false] = encCiphertextWords ⟨[], []⟩` from non-canonical `[]` and
+polynomial-time computability on `schnorrDecodableGroups`, accepts canonical non-identity subgroup
+elements under valid secret keys on `(23, 11, 2)` and `ZMod 7`, and rejects non-canonical `[]` and
 `[true]` on `primeDecodableFields`. -/
 example (tagNat : schnorrGroups.Desc × List Bool × List Bool → ℕ)
     (extract : schnorrGroups.Desc × List Bool → List Bool)
@@ -2503,9 +2725,10 @@ example (tagNat : schnorrGroups.Desc × List Bool × List Bool → ℕ)
       ⟨1, 2, 1, 0⟩ [false, true] [false, false, true] = some [false, true, false, false, true] ∧
     kdDecaps schnorrDecodableGroups (fun _ => 1) Prod.snd
       (fun _ => DesignatedVerifierSig.schnorrDesc23) 0 (encSecretKeyNat ⟨1, 2, 1, 0⟩)
-      (encCiphertextWords ⟨[true], [true]⟩) = some [true] ∧
+      (encCiphertextWords ⟨[false, true], [false, false, true]⟩) =
+      some [false, true, false, false, true] ∧
     kdDecaps Pairing.primeDecodableFields (fun _ => 1) Prod.snd (fun _ => d₇) 0
-      (encSecretKeyNat ⟨1, 2, 3, 4⟩) (encCiphertextWords ⟨[], []⟩) = some [] ∧
+      (encSecretKeyNat ⟨1, 2, 3, 4⟩) (encCiphertextWords ⟨[true], [true]⟩) = some [true, true] ∧
     kdDecaps Pairing.primeDecodableFields (fun _ => 1) Prod.snd (fun _ => d₇) 0
       (encSecretKeyNat ⟨1, 2, 3, 4⟩) [] = none ∧
     kdDecaps Pairing.primeDecodableFields (fun _ => 1) Prod.snd (fun _ => d₇) 0
@@ -2518,27 +2741,28 @@ example (tagNat : schnorrGroups.Desc × List Bool × List Bool → ℕ)
     computableInPolyTime_kdDecaps schnorrDecodableGroups htag
       (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.const _),
     ?_, ?_, ?_, ?_, ?_⟩
-  · simp only [encodeDecaps, schnorrDecodableGroups_isElem, SchnorrGroup.isElem, encNat_apply]
-    decide
-  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, ↓reduceIte,
-      decSecretKeyNat.decode_enc, encodeDecaps, schnorrDecodableGroups_isElem,
+  · simp only [encodeDecaps, isValidSecretKeyNat, schnorrDecodableGroups_isElem,
       SchnorrGroup.isElem, encNat_apply]
     decide
+  · simp only [kdDecaps, decCiphertextWords.decode_enc, decSecretKeyNat.decode_enc,
+      beq_self_eq_true, Bool.and_self, ↓reduceIte, encodeDecaps, isValidSecretKeyNat,
+      schnorrDecodableGroups_isElem, SchnorrGroup.isElem, encNat_apply]
+    decide
   · rw [kdDecaps_eq_some_iff]
-    refine ⟨⟨0, 0⟩, rfl, ?_⟩
-    simp only [decaps, Cslib.Crypto.ProjectiveHash.projHash2, smul_zero, add_zero]
-    rfl
+    refine ⟨⟨1, 2, 3, 4⟩, ⟨1, 1⟩, rfl, by decide, rfl, by decide, by decide, ?_⟩
+    simp only [decaps, tagOfNat, SecretKeyNat.toSecretKey, Cslib.Crypto.ProjectiveHash.projHash2]
+    decide
   · have hne : (encCiphertextWords (decCiphertextWords.decode []) == []) = false := by decide
-    simp only [kdDecaps, hne, Bool.false_eq_true, ↓reduceIte]
+    simp only [kdDecaps, hne, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   · have hne : (encCiphertextWords (decCiphertextWords.decode [true]) == [true]) = false := by
       decide
-    simp only [kdDecaps, hne, Bool.false_eq_true, ↓reduceIte]
+    simp only [kdDecaps, hne, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
 /-- Negative regression (Schnorr order-2 twist secret-key parity oracle rejected on both halves):
 for every odd-order Schnorr group schedule (`2 < (d n).order`), `uTwist = ((d n).modulus - 1).bits`
 fails `isElem`, so both `encodeDecaps` and `kdDecaps` return `none` on `⟨uTwist, encode 0⟩` and
 `⟨encode 0, uTwist⟩` regardless of secret-key parity (verified both universally and concretely for
-even vs. odd exponents on `(23, 11, 2)`). -/
+valid even vs. odd secret keys on `(23, 11, 2)`). -/
 example (tagNat : schnorrGroups.Desc × List Bool × List Bool → ℕ)
     (extract : schnorrGroups.Desc × List Bool → List Bool)
     (d : ℕ → schnorrGroups.Desc) (n : ℕ) (hq : 2 < (d n).order)
@@ -2548,6 +2772,8 @@ example (tagNat : schnorrGroups.Desc × List Bool × List Bool → ℕ)
     let zWord := schnorrGroups.encode desc 0
     0 < ofBits uTwist ∧ ofBits uTwist < desc.modulus ∧ (ofBits uTwist).bits = uTwist ∧
     schnorrDecodableGroups.isElem (desc, uTwist) = false ∧
+    isValidSecretKeyNat schnorrGroups DesignatedVerifierSig.schnorrDesc23 ⟨2, 2, 2, 0⟩ = true ∧
+    isValidSecretKeyNat schnorrGroups DesignatedVerifierSig.schnorrDesc23 ⟨1, 1, 2, 0⟩ = true ∧
     encodeDecaps schnorrDecodableGroups tagNat desc sk uTwist zWord = none ∧
     encodeDecaps schnorrDecodableGroups tagNat desc sk zWord uTwist = none ∧
     kdDecaps schnorrDecodableGroups tagNat extract d n skWord
@@ -2555,17 +2781,17 @@ example (tagNat : schnorrGroups.Desc × List Bool × List Bool → ℕ)
     kdDecaps schnorrDecodableGroups tagNat extract d n skWord
       (encCiphertextWords ⟨zWord, uTwist⟩) = none ∧
     kdDecaps schnorrDecodableGroups (fun _ => 0) Prod.snd
-      (fun _ => DesignatedVerifierSig.schnorrDesc23) 0 (encSecretKeyNat ⟨2, 2, 0, 0⟩)
-      (encCiphertextWords ⟨(22 : ℕ).bits, [true]⟩) = none ∧
+      (fun _ => DesignatedVerifierSig.schnorrDesc23) 0 (encSecretKeyNat ⟨2, 2, 2, 0⟩)
+      (encCiphertextWords ⟨(22 : ℕ).bits, [false, true]⟩) = none ∧
     kdDecaps schnorrDecodableGroups (fun _ => 0) Prod.snd
-      (fun _ => DesignatedVerifierSig.schnorrDesc23) 0 (encSecretKeyNat ⟨1, 1, 0, 0⟩)
-      (encCiphertextWords ⟨(22 : ℕ).bits, [true]⟩) = none ∧
+      (fun _ => DesignatedVerifierSig.schnorrDesc23) 0 (encSecretKeyNat ⟨1, 1, 2, 0⟩)
+      (encCiphertextWords ⟨(22 : ℕ).bits, [false, true]⟩) = none ∧
     kdDecaps schnorrDecodableGroups (fun _ => 0) Prod.snd
-      (fun _ => DesignatedVerifierSig.schnorrDesc23) 0 (encSecretKeyNat ⟨2, 2, 0, 0⟩)
-      (encCiphertextWords ⟨[true], (22 : ℕ).bits⟩) = none ∧
+      (fun _ => DesignatedVerifierSig.schnorrDesc23) 0 (encSecretKeyNat ⟨2, 2, 2, 0⟩)
+      (encCiphertextWords ⟨[false, true], (22 : ℕ).bits⟩) = none ∧
     kdDecaps schnorrDecodableGroups (fun _ => 0) Prod.snd
-      (fun _ => DesignatedVerifierSig.schnorrDesc23) 0 (encSecretKeyNat ⟨1, 1, 0, 0⟩)
-      (encCiphertextWords ⟨[true], (22 : ℕ).bits⟩) = none := by
+      (fun _ => DesignatedVerifierSig.schnorrDesc23) 0 (encSecretKeyNat ⟨1, 1, 2, 0⟩)
+      (encCiphertextWords ⟨[false, true], (22 : ℕ).bits⟩) = none := by
   dsimp only
   have hp2 : 2 < (d n).modulus := by
     have h1 := (d n).one_lt_generator
@@ -2578,21 +2804,27 @@ example (tagNat : schnorrGroups.Desc × List Bool × List Bool → ℕ)
     simp only [SchnorrGroup.isElem, encNat_apply, ofBits_bits]
     decide
   refine ⟨by rw [ofBits_bits]; omega, by rw [ofBits_bits]; omega, congrArg Nat.bits (ofBits_bits _),
-    hnot, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp only [encodeDecaps, hnot, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-  · simp only [encodeDecaps, hnot, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, ↓reduceIte,
-      encodeDecaps, hnot, Bool.false_and, Bool.false_eq_true, Option.map_none]
-  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, ↓reduceIte,
-      encodeDecaps, hnot, Bool.and_false, Bool.false_eq_true, Option.map_none]
-  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, ↓reduceIte,
-      encodeDecaps, h22, Bool.false_and, Bool.false_eq_true, Option.map_none]
-  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, ↓reduceIte,
-      encodeDecaps, h22, Bool.false_and, Bool.false_eq_true, Option.map_none]
-  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, ↓reduceIte,
-      encodeDecaps, h22, Bool.and_false, Bool.false_eq_true, Option.map_none]
-  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, ↓reduceIte,
-      encodeDecaps, h22, Bool.and_false, Bool.false_eq_true, Option.map_none]
+    hnot, by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [encodeDecaps, hnot, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  · simp only [encodeDecaps, hnot, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, Bool.true_and,
+      encodeDecaps, hnot, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      Option.map_none, ite_self]
+  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, Bool.true_and,
+      encodeDecaps, hnot, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      Option.map_none, ite_self]
+  · simp only [kdDecaps, decCiphertextWords.decode_enc, decSecretKeyNat.decode_enc,
+      beq_self_eq_true, Bool.and_self, ↓reduceIte, encodeDecaps, h22, Bool.and_false,
+      Bool.false_and, Bool.false_eq_true, Option.map_none]
+  · simp only [kdDecaps, decCiphertextWords.decode_enc, decSecretKeyNat.decode_enc,
+      beq_self_eq_true, Bool.and_self, ↓reduceIte, encodeDecaps, h22, Bool.and_false,
+      Bool.false_and, Bool.false_eq_true, Option.map_none]
+  · simp only [kdDecaps, decCiphertextWords.decode_enc, decSecretKeyNat.decode_enc,
+      beq_self_eq_true, Bool.and_self, ↓reduceIte, encodeDecaps, h22, Bool.and_false,
+      Bool.false_and, Bool.false_eq_true, Option.map_none]
+  · simp only [kdDecaps, decCiphertextWords.decode_enc, decSecretKeyNat.decode_enc,
+      beq_self_eq_true, Bool.and_self, ↓reduceIte, encodeDecaps, h22, Bool.and_false,
+      Bool.false_and, Bool.false_eq_true, Option.map_none]
 
 /-- Negative regression (Schnorr zero-residue `[]` key-independent bypass rejected):
 `schnorrDecodableGroups.isElem (d n, []) = false`, so `encodeDecaps` and `kdDecaps` return `none`
@@ -2616,15 +2848,18 @@ example (tagNat : schnorrGroups.Desc × List Bool × List Bool → ℕ)
     have h0 : ofBits [] = 0 := rfl
     simp [SchnorrGroup.isElem, h0]
   refine ⟨hnot, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp only [encodeDecaps, hnot, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-  · simp only [encodeDecaps, hnot, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-  · simp only [encodeDecaps, hnot, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, ↓reduceIte,
-      encodeDecaps, hnot, Bool.false_and, Bool.false_eq_true, Option.map_none]
-  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, ↓reduceIte,
-      encodeDecaps, hnot, Bool.false_and, Bool.false_eq_true, Option.map_none]
-  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, ↓reduceIte,
-      encodeDecaps, hnot, Bool.and_false, Bool.false_eq_true, Option.map_none]
+  · simp only [encodeDecaps, hnot, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  · simp only [encodeDecaps, hnot, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  · simp only [encodeDecaps, hnot, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, Bool.true_and,
+      encodeDecaps, hnot, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      Option.map_none, ite_self]
+  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, Bool.true_and,
+      encodeDecaps, hnot, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      Option.map_none, ite_self]
+  · simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, Bool.true_and,
+      encodeDecaps, hnot, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      Option.map_none, ite_self]
 
 /-- Negative regression (universal non-canonical ciphertext framing rejected): across every
 `DecodablePrimeOrderGroupFamily`, the non-canonical bitstrings `[]` and `[true]` (both distinct from
@@ -2644,11 +2879,250 @@ example (F : DecodablePrimeOrderGroupFamily)
   have hne1 : (encCiphertextWords (decCiphertextWords.decode [true]) == [true]) = false := by
     decide
   refine ⟨by decide, by decide, ?_, ?_, fun ctWord key h => ?_⟩
-  · simp only [kdDecaps, hne0, Bool.false_eq_true, ↓reduceIte]
-  · simp only [kdDecaps, hne1, Bool.false_eq_true, ↓reduceIte]
-  · obtain ⟨ct, hct, _⟩ := (kdDecaps_eq_some_iff F tagNat extract d n skWord ctWord key).mp h
+  · simp only [kdDecaps, hne0, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  · simp only [kdDecaps, hne1, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  · obtain ⟨_, ct, -, -, hct, -, -, -⟩ :=
+      (kdDecaps_eq_some_iff F tagNat extract d n skWord ctWord key).mp h
     exact ⟨ct, hct, fun ct' hct' =>
       encCiphertextWords_toWords_injective F.toPrimeOrderGroupFamily (d n) (hct'.symm.trans hct)⟩
+
+/-! ### Universal nonzero-key, nonzero-randomness, identity-ct, and key-framing regressions -/
+
+/-- Universal keygen regression across every `PrimeOrderGroupFamily`: every generated keypair has
+non-identity `(u, c, e)` and a canonically framed valid secret key, the all-zero keypair lies
+outside `kdKeyGenProb.support`, and `kdEncapsProb` fails closed to `PMF.pure ([], [])` on the
+all-zero public key. -/
+example (F : PrimeOrderGroupFamily)
+    (tagNat : F.Desc × List Bool × List Bool → ℕ)
+    (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc) (n : ℕ) :
+    let zero := F.encode (d n) 0
+    let skZero : SecretKeyNat := ⟨0, 0, 0, 0⟩
+    let pkZero := encodePublicKey F (d n) zero skZero
+    (∀ keys ∈ (ProbComp.eval (kdKeyGenProb F d n)).support,
+      isWellFormedPublicKey F (d n) keys.1 = true ∧
+      let pkW := decPublicKeyWords.decode keys.1
+      pkW.u ≠ zero ∧ pkW.c ≠ zero ∧ pkW.e ≠ zero ∧
+      decSecretKeyNat.decode keys.2 ≠ skZero) ∧
+    (pkZero, encSecretKeyNat skZero) ∉ (ProbComp.eval (kdKeyGenProb F d n)).support ∧
+    ProbComp.eval (kdEncapsProb F tagNat extract d n pkZero) = PMF.pure ([], []) := by
+  dsimp only
+  have hwf0 : isWellFormedPublicKey F (d n)
+      (encodePublicKey F (d n) (F.encode (d n) 0) ⟨0, 0, 0, 0⟩) = false := by
+    simp only [isWellFormedPublicKey, encodePublicKey, decPublicKeyWords.decode_enc,
+      bne_self_eq_false, Bool.and_false, Bool.false_and]
+  refine ⟨fun keys hkeys => ?_, fun h0 => ?_, ?_⟩
+  · obtain ⟨hwf, -, hval⟩ := isWellFormedPublicKey_of_mem_support_kdKeyGenProb F d n hkeys
+    have hwf' := hwf
+    simp only [isWellFormedPublicKey, Bool.and_eq_true, bne_iff_ne] at hwf'
+    refine ⟨hwf, hwf'.1.1.2, hwf'.1.2, hwf'.2, fun heq => ?_⟩
+    rw [heq] at hval
+    simp only [isValidSecretKeyNat, bne_self_eq_false, Bool.or_self, Bool.and_false,
+      Bool.false_eq_true] at hval
+  · exact Bool.noConfusion
+      ((isWellFormedPublicKey_of_mem_support_kdKeyGenProb F d n h0).1.symm.trans hwf0)
+  · simp only [kdEncapsProb, hwf0, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
+
+/-- Universal encapsulation randomness regression across every `PrimeOrderGroupFamily`: against any
+honest keypair in `kdKeyGenProb.support`, every `(k, ct)` in `kdEncapsProb.support` has
+non-identity coordinates `u₁ ≠ encode 0` and `u₂ ≠ encode 0`, excluding the public zero-key
+identity ciphertext `(extract (d n, encode 0), encCiphertextWords ⟨encode 0, encode 0⟩)`. -/
+example (F : PrimeOrderGroupFamily)
+    (tagNat : F.Desc × List Bool × List Bool → ℕ)
+    (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc) (n : ℕ)
+    (keys : List Bool × List Bool)
+    (hkeys : keys ∈ (ProbComp.eval (kdKeyGenProb F d n)).support) :
+    let zero := F.encode (d n) 0
+    (∀ enc ∈ (ProbComp.eval (kdEncapsProb F tagNat extract d n keys.1)).support,
+      let ct := decCiphertextWords.decode enc.2
+      ct.u₁ ≠ zero ∧ ct.u₂ ≠ zero ∧ enc.2 ≠ []) ∧
+    (extract (d n, zero), encCiphertextWords ⟨zero, zero⟩) ∉
+      (ProbComp.eval (kdEncapsProb F tagNat extract d n keys.1)).support := by
+  have : Fact (F.order (d n)).Prime := ⟨F.prime_order (d n)⟩
+  obtain ⟨hwf, -, -⟩ := isWellFormedPublicKey_of_mem_support_kdKeyGenProb F d n hkeys
+  simp only [kdKeyGenProb, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff] at hkeys
+  obtain ⟨α, hα, sk, -, rfl⟩ := hkeys
+  have hα0 := F.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hα
+  have hsmul_ne {c : ZMod (F.order (d n))} (hc : c ≠ 0) :
+      F.encode (d n) (c • F.generator (d n)) ≠ F.encode (d n) 0 := fun h =>
+    hc ((F.smul_generator_bijective (d n)).1
+      (by simpa only [zero_smul] using F.encode_injective _ h))
+  have hsupp : ∀ enc ∈ (ProbComp.eval (kdEncapsProb F tagNat extract d n
+      (encodePublicKey F (d n) (F.smul (d n, α, F.encode (d n) (F.generator (d n)))) sk))).support,
+      let ct := decCiphertextWords.decode enc.2
+      ct.u₁ ≠ F.encode (d n) 0 ∧ ct.u₂ ≠ F.encode (d n) 0 ∧ enc.2 ≠ [] := by
+    intro enc henc
+    simp only [kdEncapsProb, hwf, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at henc
+    obtain ⟨r, hr, rfl⟩ := henc
+    have hr0 := F.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hr
+    simp only [decCiphertextWords.decode_enc, encodePublicKey, decPublicKeyWords.decode_enc,
+      F.smul_encode, smul_smul]
+    refine ⟨hsmul_ne hr0, hsmul_ne (mul_ne_zero hr0 hα0), fun hnil => ?_⟩
+    have hlen : (Cslib.Encoding.delimit
+          (F.encode (d n) ((r : ZMod (F.order (d n))) • F.generator (d n))) ++
+        F.encode (d n)
+          (((r : ZMod (F.order (d n))) * (α : ZMod (F.order (d n)))) • F.generator (d n))).length =
+        0 :=
+      congrArg List.length hnil
+    simp only [List.length_append, Cslib.Encoding.length_delimit] at hlen
+    omega
+  refine ⟨hsupp, fun h0 => ?_⟩
+  exact (hsupp _ h0).1 (by simp only [decCiphertextWords.decode_enc])
+
+/-- Universal identity-ciphertext and secret-key framing/validity rejection across every
+`DecodablePrimeOrderGroupFamily`: identity and half-identity ciphertexts fail `encodeDecaps` and
+`kdDecaps`, and empty, trailing-`false` padded, zero, half-zero, or out-of-range secret-key words
+all fail `kdDecaps`. -/
+example (F : DecodablePrimeOrderGroupFamily)
+    (tagNat : F.Desc × List Bool × List Bool → ℕ)
+    (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc) (n : ℕ)
+    (sk : SecretKeyNat) (skWord u₁ u₂ ctWord : List Bool) :
+    let zero := F.encode (d n) 0
+    encodeDecaps F tagNat (d n) sk zero u₂ = none ∧
+    encodeDecaps F tagNat (d n) sk u₁ zero = none ∧
+    kdDecaps F tagNat extract d n skWord (encCiphertextWords ⟨zero, zero⟩) = none ∧
+    kdDecaps F tagNat extract d n skWord (encCiphertextWords ⟨zero, u₂⟩) = none ∧
+    kdDecaps F tagNat extract d n skWord (encCiphertextWords ⟨u₁, zero⟩) = none ∧
+    encSecretKeyNat sk ++ [false] ≠ encSecretKeyNat sk ∧
+    decSecretKeyNat.decode (encSecretKeyNat sk ++ [false]) = sk ∧
+    kdDecaps F tagNat extract d n (encSecretKeyNat sk ++ [false]) ctWord = none ∧
+    kdDecaps F tagNat extract d n [] ctWord = none ∧
+    kdDecaps F tagNat extract d n (encSecretKeyNat ⟨0, 0, 0, 0⟩) ctWord = none ∧
+    kdDecaps F tagNat extract d n (encSecretKeyNat ⟨0, 0, 1, 0⟩) ctWord = none ∧
+    kdDecaps F tagNat extract d n (encSecretKeyNat ⟨1, 0, 0, 0⟩) ctWord = none ∧
+    kdDecaps F tagNat extract d n (encSecretKeyNat ⟨F.order (d n), 1, 1, 0⟩) ctWord = none := by
+  have hpad : decSecretKeyNat.decode (encSecretKeyNat sk ++ [false]) = sk := by
+    cases sk with | mk x₁ x₂ y₁ y₂ =>
+      let w := (Cslib.Encoding.delimit x₁.bits ++
+        (Cslib.Encoding.delimit x₂.bits ++
+          (Cslib.Encoding.delimit y₁.bits ++ y₂.bits))) ++ [false]
+      change SecretKeyNat.mk
+        (List.foldr Nat.bit 0 (undelimit w))
+        (List.foldr Nat.bit 0 (undelimit (dropDelimited w)))
+        (List.foldr Nat.bit 0 (undelimit (dropDelimited (dropDelimited w))))
+        (List.foldr Nat.bit 0 (dropDelimited (dropDelimited (dropDelimited w)))) =
+        ⟨x₁, x₂, y₁, y₂⟩
+      dsimp only [w]
+      simp only [List.append_assoc, undelimit_delimit_append, dropDelimited_delimit_append,
+        List.foldr_append, List.foldr_cons, List.foldr_nil, Nat.bit_false, mul_zero,
+        Nat.foldr_bit_bits]
+  have hne : encSecretKeyNat sk ++ [false] ≠ encSecretKeyNat sk := fun h => by
+    have hlen := congrArg List.length h
+    simp only [List.length_append, List.length_singleton] at hlen
+    omega
+  have hnil : (encSecretKeyNat (decSecretKeyNat.decode []) == []) = false := by decide
+  refine ⟨?_, ?_, ?_, ?_, ?_, hne, hpad, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [encodeDecaps, bne_self_eq_false, Bool.and_false, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte]
+  · simp only [encodeDecaps, bne_self_eq_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+  · simp only [kdDecaps, decCiphertextWords.decode_enc, encodeDecaps, bne_self_eq_false,
+      Bool.and_false, Bool.false_eq_true, ↓reduceIte, Option.map_none, ite_self]
+  · simp only [kdDecaps, decCiphertextWords.decode_enc, encodeDecaps, bne_self_eq_false,
+      Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Option.map_none, ite_self]
+  · simp only [kdDecaps, decCiphertextWords.decode_enc, encodeDecaps, bne_self_eq_false,
+      Bool.and_false, Bool.false_eq_true, ↓reduceIte, Option.map_none, ite_self]
+  · simp only [kdDecaps, hpad, beq_eq_false_iff_ne.mpr hne.symm, Bool.and_false,
+      Bool.false_eq_true, ↓reduceIte]
+  · simp only [kdDecaps, hnil, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+  · simp only [kdDecaps, decSecretKeyNat.decode_enc, encodeDecaps, isValidSecretKeyNat,
+      bne_self_eq_false, Bool.or_self, Bool.and_false, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte, Option.map_none, ite_self]
+  · simp only [kdDecaps, decSecretKeyNat.decode_enc, encodeDecaps, isValidSecretKeyNat,
+      bne_self_eq_false, Bool.or_self, Bool.and_false, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte, Option.map_none, ite_self]
+  · simp only [kdDecaps, decSecretKeyNat.decode_enc, encodeDecaps, isValidSecretKeyNat,
+      bne_self_eq_false, Bool.or_self, Bool.and_false, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte, Option.map_none, ite_self]
+  · simp only [kdDecaps, decSecretKeyNat.decode_enc, encodeDecaps, isValidSecretKeyNat,
+      lt_irrefl, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      Option.map_none, ite_self]
+
+/-- Universal public-key framing malleability regression: any distinct `pkWord' ≠ pkWord` that
+decodes to the same `PublicKeyWords` as a well-formed `pkWord` fails `isWellFormedPublicKey`,
+collapses `kdEncapsProb` to `PMF.pure ([], [])`, and has strictly different distribution from
+`kdEncapsProb ... pkWord`. -/
+example (F : PrimeOrderGroupFamily)
+    (tagNat : F.Desc × List Bool × List Bool → ℕ)
+    (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc) (n : ℕ)
+    (pkWord pkWord' : List Bool)
+    (hwf : isWellFormedPublicKey F (d n) pkWord = true)
+    (hdec : decPublicKeyWords.decode pkWord' = decPublicKeyWords.decode pkWord)
+    (hne : pkWord' ≠ pkWord) :
+    isWellFormedPublicKey F (d n) pkWord' = false ∧
+    ProbComp.eval (kdEncapsProb F tagNat extract d n pkWord') = PMF.pure ([], []) ∧
+    ([], []) ∉ (ProbComp.eval (kdEncapsProb F tagNat extract d n pkWord)).support ∧
+    ProbComp.eval (kdEncapsProb F tagNat extract d n pkWord') ≠
+      ProbComp.eval (kdEncapsProb F tagNat extract d n pkWord) := by
+  have hcan : encPublicKeyWords (decPublicKeyWords.decode pkWord) = pkWord := by
+    simp only [isWellFormedPublicKey, Bool.and_eq_true, beq_iff_eq] at hwf
+    exact hwf.1.1.1
+  have hwf' : isWellFormedPublicKey F (d n) pkWord' = false := by
+    have hneq : (encPublicKeyWords (decPublicKeyWords.decode pkWord') == pkWord') = false :=
+      beq_eq_false_iff_ne.mpr (by rw [hdec, hcan]; exact hne.symm)
+    simp only [isWellFormedPublicKey, hneq, Bool.false_and]
+  have hnotnil : ([], []) ∉ (ProbComp.eval (kdEncapsProb F tagNat extract d n pkWord)).support := by
+    intro hmem
+    simp only [kdEncapsProb, hwf, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+    obtain ⟨_, -, -, hct⟩ := hmem
+    have hlen : (Cslib.Encoding.delimit _ ++ _).length = 0 := congrArg List.length hct.symm
+    simp only [List.length_append, Cslib.Encoding.length_delimit] at hlen
+    omega
+  have hpmf' : ProbComp.eval (kdEncapsProb F tagNat extract d n pkWord') = PMF.pure ([], []) := by
+    simp only [kdEncapsProb, hwf', Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
+  exact ⟨hwf', hpmf', hnotnil, fun heq => hnotnil (by rw [← heq, hpmf']; simp)⟩
+
+/-- Concrete same-length public-key framing malleation witness on `schnorrGroups`: flipping the
+final delimiter bit produces a strictly distinct same-length `pkS'` with identical
+`decPublicKeyWords.decode` that `isWellFormedPublicKey` rejects. -/
+example :
+    let u := [false, true]
+    let c := [false, false, true]
+    let pkS := encPublicKeyWords ⟨u, c, []⟩
+    let pkS' := Cslib.Encoding.delimit u ++ c.flatMap (fun b => [true, b]) ++ [true]
+    pkS'.length = pkS.length ∧ pkS' ≠ pkS ∧
+    decPublicKeyWords.decode pkS' = decPublicKeyWords.decode pkS ∧
+    isWellFormedPublicKey schnorrGroups DesignatedVerifierSig.schnorrDesc23 pkS = true ∧
+    isWellFormedPublicKey schnorrGroups DesignatedVerifierSig.schnorrDesc23 pkS' = false := by
+  let u := [false, true]
+  let c := [false, false, true]
+  let pkS := encPublicKeyWords ⟨u, c, []⟩
+  let pkS' := Cslib.Encoding.delimit u ++ c.flatMap (fun b => [true, b]) ++ [true]
+  have hdecS : decPublicKeyWords.decode pkS' = decPublicKeyWords.decode pkS := by
+    rw [show pkS = encPublicKeyWords ⟨u, c, []⟩ from rfl, decPublicKeyWords.decode_enc]
+    change PublicKeyWords.mk (undelimit pkS') (undelimit (dropDelimited pkS'))
+      (dropDelimited (dropDelimited pkS')) = ⟨u, c, []⟩
+    simp only [PublicKeyWords.mk.injEq]
+    decide
+  have hwfS :
+      isWellFormedPublicKey schnorrGroups DesignatedVerifierSig.schnorrDesc23 pkS = true := by
+    simp only [isWellFormedPublicKey, pkS, decPublicKeyWords.decode_enc, beq_self_eq_true,
+      Bool.true_and]
+    decide
+  have hwfS' : isWellFormedPublicKey schnorrGroups DesignatedVerifierSig.schnorrDesc23 pkS' =
+      false := by
+    have hneq : (encPublicKeyWords (decPublicKeyWords.decode pkS') == pkS') = false := by
+      rw [hdecS, show pkS = encPublicKeyWords ⟨u, c, []⟩ from rfl, decPublicKeyWords.decode_enc]
+      decide
+    simp only [isWellFormedPublicKey, hneq, Bool.false_and]
+  exact ⟨by decide, by decide, hdecS, hwfS, hwfS'⟩
+
+/-- Smallest prime order (`q = 2`) non-vacuity witness: hardened `kdKeyGenProb`, `kdEncapsProb`,
+and `kdDecaps` remain inhabited and round-trip cleanly even when `F.order d = 2`. -/
+example :
+    let d₂ : PrimeDesc := ⟨2, by decide⟩
+    (ProbComp.eval (kdKeyGenProb primeFields (fun _ => d₂) 0)).support.Nonempty ∧
+    ∀ keys ∈ (ProbComp.eval (kdKeyGenProb primeFields (fun _ => d₂) 0)).support,
+      (ProbComp.eval (kdEncapsProb primeFields (fun _ => 1) Prod.snd (fun _ => d₂) 0
+        keys.1)).support.Nonempty ∧
+      ∀ enc ∈ (ProbComp.eval (kdEncapsProb primeFields (fun _ => 1) Prod.snd (fun _ => d₂) 0
+          keys.1)).support,
+        kdDecaps Pairing.primeDecodableFields (fun _ => 1) Prod.snd (fun _ => d₂) 0
+          keys.2 enc.2 = some enc.1 :=
+  ⟨PMF.support_nonempty _, fun _ hkeys =>
+    ⟨PMF.support_nonempty _, fun _ henc =>
+      kdDecaps_kdEncapsProb Pairing.primeDecodableFields (fun _ => 1) Prod.snd _ 0 hkeys henc⟩⟩
 
 end CslibFrontierTests.Crypto.KurosawaDesmedt
 

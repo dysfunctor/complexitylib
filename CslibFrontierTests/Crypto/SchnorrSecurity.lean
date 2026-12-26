@@ -583,8 +583,9 @@ example (sk : List Bool) (n : ℕ)
       (runWith (handler (schnorrGroups.schnorrEncodedROMScheme d23 3
         (PMF.pure ([], [])) (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23)))) sk)
         hashOnly state) 0 := by
-  simpa using schnorrGroups.closeTo_runWith_schnorrEncodedROMScheme d23 n 3
-    (PMF.pure ([], [])) sk hashOnly hashOnly_bound state
+  simpa using schnorrGroups.closeTo_runWith_schnorrEncodedROMScheme d23 3
+    (PMF.pure ([], [])) (schnorrGroups.closeTo_uniform_sampleExp n d23).symm sk hashOnly
+    hashOnly_bound state
 
 private def forger : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString 3) where
   Coins := Unit
@@ -617,8 +618,9 @@ example (sk pk : List Bool) :
       (runWith (handler (schnorrGroups.schnorrEncodedROMScheme d23 3
         (PMF.pure ([], [])) (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23)))) sk)
         (forger.forge pk ()) (cache, [[]])) (1 / 8 : ℝ≥0) := by
-  convert schnorrGroups.closeTo_runWith_schnorrEncodedROMScheme d23 4 3
-    (PMF.pure ([], [])) sk (forger.forge pk ()) (forger_bound pk ()).1 (cache, [[]]) using 1
+  convert schnorrGroups.closeTo_runWith_schnorrEncodedROMScheme d23 3
+    (PMF.pure ([], [])) (schnorrGroups.closeTo_uniform_sampleExp 4 d23).symm sk
+    (forger.forge pk ()) (forger_bound pk ()).1 (cache, [[]]) using 1
   change (↑(1 / 8 : ℝ≥0) : ℝ≥0∞) = 2 * ↑(1 / 2 ^ 4 : ℝ≥0)
   rw [← ENNReal.coe_ofNat 2, ← ENNReal.coe_mul]
   norm_num

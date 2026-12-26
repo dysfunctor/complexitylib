@@ -532,34 +532,135 @@ def proverReply2 (s : ℕ) (φ : CNF ℕ) (ch bits : List Bool) (seeds : List (L
   let flags := allOpenFlags φ ch bits
   naorMaskBits flags bits ++ (naorSelectSeeds s flags bits seeds).flatten
 
-/-- Check that every active position `i < totalLen φ` opens to the committed word in
-`commitReply`. -/
+/-- Check that `s` and `m` are positive, every commitment-verification word has its exact
+protocol length (`r.length = m`, `flags.length = totalLen φ`,
+`commitReply.length = totalLen φ * m`, `openedBits.length = totalLen φ`,
+`openSeedsFlat.length = totalLen φ * s`), and every active position `i < totalLen φ` opens to
+the committed word in `commitReply`. -/
 def verifyCommitments (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
     (r flags commitReply openedBits openSeedsFlat : List Bool) : Bool :=
-  (List.range (totalLen φ)).all fun i => !flags.getD i false ||
+  let K := totalLen φ
+  decide (0 < s) && decide (0 < m) &&
+  decide (r.length = m) &&
+  decide (flags.length = K) &&
+  decide (commitReply.length = K * m) &&
+  decide (openedBits.length = K) &&
+  decide (openSeedsFlat.length = K * s) &&
+  (List.range K).all fun i => !flags.getD i false ||
     (naorCommit generator (BitString.listRow m 0 r) (openedBits.getD i false)
       (BitString.listRow s i openSeedsFlat) == BitString.listRow m i commitReply)
 
-/-- Verifier's complete check on the two-round interaction transcript. -/
+/-- Verifier's complete check on the two-round interaction transcript: enforces positive widths
+`0 < s` and `0 < m`, exact lengths `r.length = m`, `commitReply.length = totalLen φ * m`,
+`ch.length = 3`, and `openReply.length = totalLen φ * (s + 1)`, 3-CNF clause width, per-copy
+consistency, and commitment openings. -/
 def verifyTranscript (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
     (r commitReply ch openReply : List Bool) : Bool :=
   let K := totalLen φ; let openedBits := openReply.take K; let openSeedsFlat := openReply.drop K
   let flags := allOpenFlags φ ch openedBits
+  decide (0 < s) && decide (0 < m) &&
+  decide (r.length = m) &&
+  decide (commitReply.length = K * m) &&
+  decide (ch.length = 3) &&
+  decide (openReply.length = K * (s + 1)) &&
   (φ.all fun c => decide (c.length ≤ 3)) &&
   verifyCopyBits φ (ch.getD 0 false) (gmwCopy0 φ openedBits) &&
   verifyCopyBits φ (ch.getD 1 false) (gmwCopy1 φ openedBits) &&
   verifyCopyBits φ (ch.getD 2 false) (gmwCopy2 φ openedBits) &&
   verifyCommitments generator s m φ r flags commitReply openedBits openSeedsFlat
 
-theorem length_proverReply2_any (s : ℕ) (φ : CNF ℕ) (ch bits : List Bool)
+/-- The flattened list of selected Naor seeds has length `bits.length * s`. -/
+theorem length_flatten_naorSelectSeeds (s : ℕ) (openFlags bits : List Bool)
     (seeds : List (List Bool)) :
-    (proverReply2 s φ ch bits seeds).length = bits.length * (s + 1) := by
-  have hmap : List.map List.length (naorSelectSeeds s (allOpenFlags φ ch bits) bits seeds) =
+    (naorSelectSeeds s openFlags bits seeds).flatten.length = bits.length * s := by
+  have hmap : List.map List.length (naorSelectSeeds s openFlags bits seeds) =
       List.replicate bits.length s :=
     List.eq_replicate_iff.mpr ⟨by simp,
       List.forall_mem_map.mpr fun _ h => length_mem_naorSelectSeeds h⟩
+  simp only [List.length_flatten, hmap, List.sum_replicate, smul_eq_mul]
+
+theorem length_proverReply2_any (s : ℕ) (φ : CNF ℕ) (ch bits : List Bool)
+    (seeds : List (List Bool)) :
+    (proverReply2 s φ ch bits seeds).length = bits.length * (s + 1) := by
   simp only [proverReply2, List.length_append, length_naorMaskBits,
-    List.length_flatten, hmap, List.sum_replicate, smul_eq_mul]; ring
+    length_flatten_naorSelectSeeds]
+  ring
+
+/- Positive and negative concrete boundary witness for `verifyTranscript`: an honest transcript on
+`[[(0, true)]]` is accepted, while appending trailing bits to any of the four transcript words or
+truncating the 3-bit challenge is rejected. -/
+private example :
+    let φ : CNF ℕ := [[(0, true)]]
+    let gen : List Bool → List Bool := fun u => u ++ u
+    let r : List Bool := [false, true]
+    let ch : List Bool := [false, true, false]
+    let bits := realBits φ [true] [false] [true] [false]
+    let seeds := List.replicate (totalLen φ) [true]
+    let commitReply := proverReply1 gen 2 r (List.replicate (totalLen φ) true) bits seeds []
+    let openReply := proverReply2 1 φ ch bits seeds
+    verifyTranscript gen 1 2 φ r commitReply ch openReply = true ∧
+    verifyTranscript gen 1 2 φ (r ++ [false]) commitReply ch openReply = false ∧
+    verifyTranscript gen 1 2 φ r (commitReply ++ [false]) ch openReply = false ∧
+    verifyTranscript gen 1 2 φ r commitReply (ch ++ [false]) openReply = false ∧
+    verifyTranscript gen 1 2 φ r commitReply ch (openReply ++ [false]) = false ∧
+    verifyTranscript gen 1 2 φ r commitReply [] openReply = false ∧
+    verifyTranscript gen 1 2 φ r commitReply [false] openReply = false ∧
+    verifyTranscript gen 1 2 φ r commitReply [false, false] openReply = false := by
+  decide
+
+/- Universal trailing-garbage non-malleability witness: any accepting transcript has exact lengths
+on all four words, so appending any nonempty suffix to `r`, `commitReply`, `ch`, or `openReply`
+is rejected. -/
+private example (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
+    (r commitReply ch openReply extra : List Bool) (hextra : extra ≠ [])
+    (hacc : verifyTranscript generator s m φ r commitReply ch openReply = true) :
+    verifyTranscript generator s m φ (r ++ extra) commitReply ch openReply = false ∧
+    verifyTranscript generator s m φ r (commitReply ++ extra) ch openReply = false ∧
+    verifyTranscript generator s m φ r commitReply (ch ++ extra) openReply = false ∧
+    verifyTranscript generator s m φ r commitReply ch (openReply ++ extra) = false := by
+  have hpos : 0 < extra.length := List.length_pos_of_ne_nil hextra
+  simp only [verifyTranscript, Bool.and_eq_true, decide_eq_true_eq] at hacc
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, hr⟩, hc⟩, hch⟩, ho⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := hacc
+  have h1 : m + extra.length ≠ m := by omega
+  have h2 : totalLen φ * m + extra.length ≠ totalLen φ * m := by omega
+  have h3 : 3 + extra.length ≠ 3 := by omega
+  have h4 : totalLen φ * (s + 1) + extra.length ≠ totalLen φ * (s + 1) := by omega
+  simp only [verifyTranscript, List.length_append, hr, hc, hch, ho, h1, h2, h3, h4,
+    decide_false, Bool.and_false, Bool.false_and, and_self]
+
+/- Universal challenge-length, zero-seed-length, and zero-commitment-width rejection witnesses for
+`verifyTranscript` and `verifyCommitments` (including the unsatisfiable 3-CNF
+`[[(0, true)], [(0, false)]]`). -/
+private example (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
+    (r flags commitReply ch openedBits openSeedsFlat openReply : List Bool) :
+    (∀ ch', ch'.length ≠ 3 →
+      verifyTranscript generator s m φ r commitReply ch' openReply = false) ∧
+    verifyTranscript generator 0 m φ r commitReply ch openReply = false ∧
+    verifyTranscript generator s 0 φ r commitReply ch openReply = false ∧
+    verifyTranscript (fun _ => []) s 0 [[(0, true)], [(0, false)]]
+      r commitReply ch openReply = false ∧
+    verifyCommitments generator 0 m φ r flags commitReply openedBits openSeedsFlat = false ∧
+    verifyCommitments generator s 0 φ r flags commitReply openedBits openSeedsFlat = false := by
+  refine ⟨fun ch' hch' => ?_, ?_⟩
+  · simp only [verifyTranscript, hch', decide_false, Bool.and_false, Bool.false_and]
+  · simp only [verifyTranscript, verifyCommitments, Nat.lt_irrefl, decide_false,
+      Bool.and_false, Bool.false_and, and_self]
+
+/- Universal length-mismatch rejection witness for `verifyCommitments`. -/
+private example (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
+    (r flags commitReply openedBits openSeedsFlat : List Bool) :
+    (r.length ≠ m →
+      verifyCommitments generator s m φ r flags commitReply openedBits openSeedsFlat = false) ∧
+    (flags.length ≠ totalLen φ →
+      verifyCommitments generator s m φ r flags commitReply openedBits openSeedsFlat = false) ∧
+    (commitReply.length ≠ totalLen φ * m →
+      verifyCommitments generator s m φ r flags commitReply openedBits openSeedsFlat = false) ∧
+    (openedBits.length ≠ totalLen φ →
+      verifyCommitments generator s m φ r flags commitReply openedBits openSeedsFlat = false) ∧
+    (openSeedsFlat.length ≠ totalLen φ * s →
+      verifyCommitments generator s m φ r flags commitReply openedBits openSeedsFlat = false) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩ <;>
+    simp only [verifyCommitments, h, decide_false, Bool.and_false, Bool.false_and]
 
 /-! ### Two-round deterministic state handler, honest prover, and honest verifier -/
 

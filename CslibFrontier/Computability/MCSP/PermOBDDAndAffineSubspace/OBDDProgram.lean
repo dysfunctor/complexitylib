@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.Bitmask
 public import CslibFrontier.Computability.WordRAM.Compile
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Heap
-import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Tactic.UpdateSimp
@@ -62,11 +61,8 @@ private theorem testBit_eq_false_of_submask_compl {n U sub : ℕ} (hU : U < 2 ^ 
     sub.testBit j.val = false := by
   have hsub' := ((mem_submaskSet_iff_subset (by omega : 2 ^ n - 1 - U < 2 ^ n)).mp hsub).2
   rw [maskToFinset_compl hU] at hsub'
-  cases h : sub.testBit j.val with
-  | false => rfl
-  | true =>
-    have hjmem : j ∈ maskToFinset (n := n) sub := by simp [maskToFinset, h]
-    exact absurd hj (Finset.mem_compl.mp (hsub' hjmem))
+  by_contra h
+  exact Finset.mem_compl.mp (hsub' (by simp [maskToFinset, Bool.eq_true_of_not_eq_false h])) hj
 
 theorem add_two_pow_mem_submaskSet_of_erase {n U U' sub : ℕ} {j : Fin n}
     (hU : U < 2 ^ n) (hU' : U' < 2 ^ n) (hj : j ∈ maskToFinset (n := n) U)
@@ -75,36 +71,30 @@ theorem add_two_pow_mem_submaskSet_of_erase {n U U' sub : ℕ} {j : Fin n}
     sub ∈ submaskSet (2 ^ n - 1 - U') ∧
       (sub + 2 ^ j.val) ∈ submaskSet (2 ^ n - 1 - U') := by
   have h2n : 1 ≤ 2 ^ n := Nat.one_le_two_pow
-  have hS : 2 ^ n - 1 - U < 2 ^ n := by omega
   have hS' : 2 ^ n - 1 - U' < 2 ^ n := by omega
-  obtain ⟨hsub_lt, hsub_ss⟩ := (mem_submaskSet_iff_subset hS).mp hsub
+  obtain ⟨hsub_lt, hsub_ss⟩ :=
+    (mem_submaskSet_iff_subset (by omega : 2 ^ n - 1 - U < 2 ^ n)).mp hsub
   rw [maskToFinset_compl hU] at hsub_ss
-  have hsub_compl : (maskToFinset (n := n) U)ᶜ ⊆ (maskToFinset (n := n) U')ᶜ := by
-    intro v hv
-    rw [Finset.mem_compl, herase]
-    exact fun h => Finset.mem_compl.mp hv (Finset.mem_of_mem_erase h)
-  have h1 : sub ∈ submaskSet (2 ^ n - 1 - U') := by
-    rw [mem_submaskSet_iff_subset hS', maskToFinset_compl hU']
-    exact ⟨hsub_lt, hsub_ss.trans hsub_compl⟩
-  have hjfalse : sub.testBit j.val = false := testBit_eq_false_of_submask_compl hU hsub hj
+  have hsub_compl : (maskToFinset (n := n) U)ᶜ ⊆ (maskToFinset (n := n) U')ᶜ := fun v hv =>
+    Finset.mem_compl.mpr fun h => Finset.mem_compl.mp hv (Finset.mem_of_mem_erase (herase ▸ h))
+  have hjfalse := testBit_eq_false_of_submask_compl hU hsub hj
   have hmask_add : maskToFinset (n := n) (sub + 2 ^ j.val) =
-      insert j (maskToFinset (n := n) sub) := by
-    ext v
+      insert j (maskToFinset (n := n) sub) := Finset.ext fun v => by
     by_cases hv : v = j
     · subst hv
       simp [maskToFinset, testBit_add_two_pow_of_false hjfalse]
     · simp [maskToFinset, hv, show v.val ≠ j.val from fun h => hv (Fin.ext h),
         testBit_add_two_pow_of_false hjfalse]
   have hadd_lt : sub + 2 ^ j.val < 2 ^ n := by
-    have hjnot : j ∉ maskToFinset (n := n) sub := by simp [maskToFinset, hjfalse]
     have hsum : finsetToMask (insert j (maskToFinset (n := n) sub)) = sub + 2 ^ j.val := by
-      rw [finsetToMask, Finset.sum_insert hjnot, ← finsetToMask, finsetToMask_maskToFinset hsub_lt,
-        add_comm]
+      rw [finsetToMask, Finset.sum_insert (by simp [maskToFinset, hjfalse]),
+        ← finsetToMask, finsetToMask_maskToFinset hsub_lt, add_comm]
     exact hsum ▸ finsetToMask_lt _
-  refine ⟨h1, ?_⟩
-  rw [mem_submaskSet_iff_subset hS', maskToFinset_compl hU', hmask_add]
-  exact ⟨hadd_lt, Finset.insert_subset (Finset.mem_compl.mpr (herase ▸ Finset.notMem_erase j _))
-    (hsub_ss.trans hsub_compl)⟩
+  rw [mem_submaskSet_iff_subset hS', mem_submaskSet_iff_subset hS',
+    maskToFinset_compl hU', hmask_add]
+  exact ⟨⟨hsub_lt, hsub_ss.trans hsub_compl⟩,
+    ⟨hadd_lt, Finset.insert_subset (Finset.mem_compl.mpr (herase ▸ Finset.notMem_erase j _))
+      (hsub_ss.trans hsub_compl)⟩⟩
 
 theorem subfunAt_split_false {n : ℕ} (f : BooleanFunction n) {U U' sub : ℕ} {j : Fin n}
     (hU : U < 2 ^ n) (hj : j ∈ maskToFinset (n := n) U)
@@ -112,15 +102,11 @@ theorem subfunAt_split_false {n : ℕ} (f : BooleanFunction n) {U U' sub : ℕ} 
     (hsub : sub ∈ submaskSet (2 ^ n - 1 - U)) (a : BitString n) :
     subfunAt f U' sub a = subfunAt f U sub (Function.update a j false) := by
   have hjfalse := testBit_eq_false_of_submask_compl hU hsub hj
-  unfold subfunAt
-  congr 1
-  funext v
+  refine congrArg f (funext fun v => ?_)
   by_cases hv : v = j
   · subst hv
-    have hnotU' : v ∉ maskToFinset (n := n) U' := herase ▸ Finset.notMem_erase v _
-    simp [Finset.piecewise, hj, hnotU', hjfalse]
-  · have hiff : v ∈ maskToFinset (n := n) U' ↔ v ∈ maskToFinset (n := n) U := by simp [herase, hv]
-    simp only [Finset.piecewise, hiff, Function.update_of_ne hv]
+    simp [Finset.piecewise, hj, herase, hjfalse]
+  · simp [Finset.piecewise, herase, hv]
 
 theorem subfunAt_split_true {n : ℕ} (f : BooleanFunction n) {U U' sub : ℕ} {j : Fin n}
     (hU : U < 2 ^ n) (hj : j ∈ maskToFinset (n := n) U)
@@ -128,18 +114,12 @@ theorem subfunAt_split_true {n : ℕ} (f : BooleanFunction n) {U U' sub : ℕ} {
     (hsub : sub ∈ submaskSet (2 ^ n - 1 - U)) (a : BitString n) :
     subfunAt f U' (sub + 2 ^ j.val) a = subfunAt f U sub (Function.update a j true) := by
   have hjfalse := testBit_eq_false_of_submask_compl hU hsub hj
-  unfold subfunAt
-  congr 1
-  funext v
+  refine congrArg f (funext fun v => ?_)
   by_cases hv : v = j
   · subst hv
-    have hnotU' : v ∉ maskToFinset (n := n) U' := herase ▸ Finset.notMem_erase v _
-    simp [Finset.piecewise, hj, hnotU', testBit_add_two_pow_of_false hjfalse]
-  · have hiff : v ∈ maskToFinset (n := n) U' ↔ v ∈ maskToFinset (n := n) U := by simp [herase, hv]
-    have hne : v.val ≠ j.val := fun h => hv (Fin.ext h)
-    have hbit : (sub + 2 ^ j.val).testBit v.val = sub.testBit v.val := by
-      rw [testBit_add_two_pow_of_false hjfalse, ite_eq_right hne]
-    simp only [Finset.piecewise, hiff, Function.update_of_ne hv, hbit]
+    simp [Finset.piecewise, hj, herase, testBit_add_two_pow_of_false hjfalse]
+  · simp [Finset.piecewise, herase, hv, testBit_add_two_pow_of_false hjfalse,
+      show v.val ≠ j.val from fun h => hv (Fin.ext h)]
 
 theorem subfunAt_eq_iff_split {n : ℕ} (f : BooleanFunction n) {U U' : ℕ} {j : Fin n}
     (hU : U < 2 ^ n) (hj : j ∈ maskToFinset (n := n) U)
@@ -149,24 +129,18 @@ theorem subfunAt_eq_iff_split {n : ℕ} (f : BooleanFunction n) {U U' : ℕ} {j 
     subfunAt f U sub₁ = subfunAt f U sub₂ ↔
       subfunAt f U' sub₁ = subfunAt f U' sub₂ ∧
         subfunAt f U' (sub₁ + 2 ^ j.val) = subfunAt f U' (sub₂ + 2 ^ j.val) := by
-  constructor
-  · intro heq
-    refine ⟨funext fun a => ?_, funext fun a => ?_⟩
-    · rw [subfunAt_split_false f hU hj herase h₁, subfunAt_split_false f hU hj herase h₂, heq]
-    · rw [subfunAt_split_true f hU hj herase h₁, subfunAt_split_true f hU hj herase h₂, heq]
-  · rintro ⟨h0, h1⟩
-    funext a
-    cases haj : a j with
-    | false =>
-      have hupd : Function.update a j false = a := Function.update_eq_self_iff.mpr haj.symm
-      have := congrFun h0 a
-      rwa [subfunAt_split_false f hU hj herase h₁, subfunAt_split_false f hU hj herase h₂,
-        hupd] at this
-    | true =>
-      have hupd : Function.update a j true = a := Function.update_eq_self_iff.mpr haj.symm
-      have := congrFun h1 a
-      rwa [subfunAt_split_true f hU hj herase h₁, subfunAt_split_true f hU hj herase h₂,
-        hupd] at this
+  refine ⟨fun heq => ⟨funext fun a => by
+      rw [subfunAt_split_false f hU hj herase h₁, subfunAt_split_false f hU hj herase h₂, heq],
+    funext fun a => by
+      rw [subfunAt_split_true f hU hj herase h₁, subfunAt_split_true f hU hj herase h₂, heq]⟩,
+    fun ⟨h0, h1⟩ => funext fun a => ?_⟩
+  cases haj : a j
+  · have h := congrFun h0 a
+    rwa [subfunAt_split_false f hU hj herase h₁, subfunAt_split_false f hU hj herase h₂,
+      ← haj, Function.update_eq_self] at h
+  · have h := congrFun h1 a
+    rwa [subfunAt_split_true f hU hj herase h₁, subfunAt_split_true f hU hj herase h₂,
+      ← haj, Function.update_eq_self] at h
 
 theorem image_subfunAt_eq_subfunctions {n : ℕ} (f : BooleanFunction n) {U : ℕ}
     (hU : U < 2 ^ n) :
@@ -174,36 +148,25 @@ theorem image_subfunAt_eq_subfunctions {n : ℕ} (f : BooleanFunction n) {U : �
       subfunctions f (maskToFinset (n := n) U) := by
   have hS : 2 ^ n - 1 - U < 2 ^ n :=
     Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.sub_lt (Nat.two_pow_pos n) Nat.zero_lt_one)
-  ext g
+  refine Finset.ext fun g => ?_
   simp only [Finset.mem_image, mem_subfunctions]
-  constructor
-  · rintro ⟨sub, _, rfl⟩
-    exact ⟨fun i => sub.testBit i.val, rfl⟩
-  · rintro ⟨z, rfl⟩
-    let T : Finset (Fin n) := (Finset.univ.filter fun i => z i = true) \ maskToFinset (n := n) U
-    refine ⟨finsetToMask T, ?_, funext fun a => ?_⟩
-    · rw [mem_submaskSet_iff_subset hS, maskToFinset_finsetToMask, maskToFinset_compl hU]
-      refine ⟨finsetToMask_lt T, fun i hi => ?_⟩
-      exact Finset.mem_compl.mpr (Finset.mem_sdiff.mp hi).2
-    · unfold subfunAt
-      congr 1
-      funext i
-      by_cases hi : i ∈ maskToFinset (n := n) U
-      · simp [Finset.piecewise, hi]
-      · simp only [Finset.piecewise, hi, ↓reduceIte, testBit_finsetToMask]
-        have hmem : i ∈ T ↔ z i = true := by simp [T, hi]
-        cases hzi : z i <;> simp [hmem, hzi]
+  refine ⟨fun ⟨sub, _, h⟩ => ⟨fun i => sub.testBit i.val, h⟩, fun ⟨z, hz⟩ => ?_⟩
+  let T : Finset (Fin n) := (Finset.univ.filter fun i => z i = true) \ maskToFinset (n := n) U
+  refine ⟨finsetToMask T, (mem_submaskSet_iff_subset hS).mpr
+    ⟨finsetToMask_lt T, by rw [maskToFinset_finsetToMask, maskToFinset_compl hU]
+                           exact fun i hi => Finset.mem_compl.mpr (Finset.mem_sdiff.mp hi).2⟩,
+    (funext fun a => congrArg f (funext fun i => ?_)).trans hz⟩
+  by_cases hi : i ∈ maskToFinset (n := n) U
+  · simp [Finset.piecewise, hi]
+  · simp only [Finset.piecewise, hi, ↓reduceIte, testBit_finsetToMask]
+    cases hzi : z i <;> simp [T, hi, hzi]
 
 private theorem subfunAt_zero_eq_const (x : MCSP.Instance) {sub : ℕ} (hsub : sub < 2 ^ x.arity)
     (a : BitString x.arity) :
     subfunAt x.function 0 sub a = x.table ⟨sub, hsub⟩ := by
-  have hm0 : maskToFinset (n := x.arity) 0 = ∅ :=
-    Finset.ext fun i => by simp [maskToFinset, Nat.zero_testBit]
-  unfold subfunAt
-  rw [hm0]
-  simp only [Finset.piecewise_empty, MCSP.Instance.function, MCSP.truthTable_symm_apply]
-  congr 1
-  exact Fin.ext (BitString.val_equivFin_testBit hsub)
+  simp only [subfunAt, MCSP.Instance.function, MCSP.truthTable_symm_apply]
+  rw [maskToFinset_zero, Finset.piecewise_empty]
+  exact congrArg x.table (Fin.ext (BitString.val_equivFin_testBit hsub))
 
 end PermOBDDAndAffineSubspace
 
@@ -515,7 +478,9 @@ attribute [local wram_arith] cntBase dpBase idBase stampBase valBase
 
 theorem obdd_fits_bound {n w v : ℕ} (hw : 2 * n + 4 ≤ w) (hv : v < 16 * 4 ^ n) :
     Fits w v := by
-  have h4 : 4 ^ n = 2 ^ (2 * n) := by rw [pow_mul]; norm_num
+  have h4 : 4 ^ n = 2 ^ (2 * n) := by
+    rw [pow_mul]
+    norm_num
   exact fits_of_lt_two_pow_add (m := 2 * n) (k := 4) hw (by omega)
 
 theorem obdd_addr_fits {n w a : ℕ} (hw : 2 * n + 4 ≤ w)
@@ -645,8 +610,7 @@ theorem exec_setupCode (x : MCSP.Instance) {w : ℕ}
   wram_exec [setupCode, obdd_addr_fits hw, init_mem_one x, init_mem_two x,
     Nat.shiftLeft_eq, one_mul, hsh2]
   refine ⟨?_, rfl⟩
-  constructor <;>
-    first | (wram_simp [cntBase]; done) | (wram_simp [dpBase, idBase, stampBase, valBase]; omega)
+  constructor <;> wram_simp [cntBase, dpBase, idBase, stampBase, valBase] <;> omega
 
 theorem exec_dpDecisionCode (x : MCSP.Instance) {w v : ℕ} (hw : 2 * x.arity + 4 ≤ w)
     {d : Data 28} (hb : BaseRegs x d)
@@ -654,14 +618,12 @@ theorem exec_dpDecisionCode (x : MCSP.Instance) {w v : ℕ} (hw : 2 * x.arity + 
     ∃ y, ExecWithin w dpDecisionCode d y 5 ∧
       y.regs outReg ≤ 1 ∧ (y.regs outReg = 1 ↔ v ≤ x.threshold) := by
   have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
-  have hfdpAll : Fits w (dpBase x.arity + (2 ^ x.arity - 1)) :=
-    obdd_addr_fits hw (by wram_omega)
   unfold dpDecisionCode
   refine (WP.seq ?_).exists_execWithin
-  wram_exec [hb.dpB, hb.all, hv]
-  refine WP.of_spec (exec_thresholdDecisionCode (w := w) (rOut := outReg)
-    (by wram_simp [hb.zero]) (by wram_simp [hb.one]) (by wram_simp [hb.thr])
-    (by wram_simp)) fun y ⟨hle, hiff⟩ => ⟨by omega, hle, hiff⟩
+  wram_exec * [obdd_addr_fits hw, hv]
+  exact WP.of_spec (exec_thresholdDecisionCode (w := w) (rOut := outReg)
+    (by regs_frame) (by regs_frame) (by regs_frame) (by wram_simp))
+    fun y ⟨hle, hiff⟩ => ⟨by omega, hle, hiff⟩
 
 /-- Loop invariant for initializing `idTable[0, 0..j)` and tracking whether `false`/`true` appear
 in the first `j` truth-table entries. -/
@@ -682,8 +644,7 @@ private theorem exec_initU0Body (x : MCSP.Instance) {w j : ℕ} (hw : 2 * x.arit
     {y : Data 28} (hy : InitU0Inv x j y) (hjlt : j < 2 ^ x.arity) :
     ∃ z, ExecWithin w initU0Body y z 8 ∧ InitU0Inv x (j + 1) z ∧ z.regs rSub = j + 1 := by
   have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
-  have hmem_tab : y.mem (3 + j) = (x.table ⟨j, hjlt⟩).toNat :=
-    mem_table_of_frame x (by wram_omega) hjlt hy.frame
+  have hmem_tab := mem_table_of_frame x (by wram_omega) hjlt hy.frame
   let entry (t : ℕ) : ℕ := if ht : t < 2 ^ x.arity then (x.table ⟨t, ht⟩).toNat else 0
   have ⟨hid', hfr'⟩ := prefix_write_step
     (z := Function.update y.mem (idBase x.arity + j) (x.table ⟨j, hjlt⟩).toNat)
@@ -707,28 +668,18 @@ private theorem exec_initU0Body (x : MCSP.Instance) {w j : ℕ} (hw : 2 * x.arit
     ⟨{ j_le := by omega, base := hb, rSub_eq := hsub, hasFalse_eq := hf, hasTrue_eq := ht
        id_eq := fun t htj htN => by simpa only [hmem, entry, dite_eq_left htN] using hid' t htj
        frame := fun a ha => by simpa only [hmem] using hfr' a ha }, hsub⟩
-  wram_exec [initU0Body, obdd_addr_fits hw, hy.base.zero, hy.base.one, hy.base.three, hy.base.idB,
-    hy.rSub_eq, hmem_tab]
-  · have hfalse : x.table ⟨j, hjlt⟩ = false := by
-      have h0 : (x.table ⟨j, hjlt⟩).toNat = 0 := ‹_›
-      cases ht : x.table ⟨j, hjlt⟩ <;> simp [ht] at h0 ⊢
-    exact hmk _
-      (by repeat (first | exact hy.base | apply BaseRegs.wr | apply BaseRegs.st _ (by decide)))
-      (by wram_simp)
-      (by wram_simp [hy.base.one,
-        show ∃ t < j + 1, ∃ ht : t < 2 ^ x.arity, x.table ⟨t, ht⟩ = false from
-          ⟨j, by omega, hjlt, hfalse⟩])
+  wram_exec * [initU0Body, obdd_addr_fits hw, hmem_tab]
+  · have hfalse : x.table ⟨j, hjlt⟩ = false := Bool.toNat_eq_zero.mp ‹_›
+    exact hmk _ (by regs_frame) (by wram_simp)
+      (by wram_simp [hy.base.one, show ∃ t < j + 1, ∃ ht : t < 2 ^ x.arity,
+        x.table ⟨t, ht⟩ = false from ⟨j, by omega, hjlt, hfalse⟩])
       (by wram_simp [hy.hasTrue_eq, hiff_ne true (by simp [hfalse])]) rfl
-  · have htrue : x.table ⟨j, hjlt⟩ = true := by
-      have hne : (x.table ⟨j, hjlt⟩).toNat ≠ 0 := ‹_›
-      cases ht : x.table ⟨j, hjlt⟩ <;> simp [ht] at hne ⊢
-    exact hmk _
-      (by repeat (first | exact hy.base | apply BaseRegs.wr | apply BaseRegs.st _ (by decide)))
-      (by wram_simp)
+  · have htrue : x.table ⟨j, hjlt⟩ = true := Bool.eq_true_of_not_eq_false (by
+      rwa [← Bool.toNat_eq_zero])
+    exact hmk _ (by regs_frame) (by wram_simp)
       (by wram_simp [hy.hasFalse_eq, hiff_ne false (by simp [htrue])])
-      (by wram_simp [hy.base.one,
-        show ∃ t < j + 1, ∃ ht : t < 2 ^ x.arity, x.table ⟨t, ht⟩ = true from
-          ⟨j, by omega, hjlt, htrue⟩]) rfl
+      (by wram_simp [hy.base.one, show ∃ t < j + 1, ∃ ht : t < 2 ^ x.arity,
+        x.table ⟨t, ht⟩ = true from ⟨j, by omega, hjlt, htrue⟩]) rfl
 
 private theorem card_subfunctions_zero_eq (x : MCSP.Instance) :
     (subfunctions x.function (maskToFinset (n := x.arity) 0)).card =
@@ -737,8 +688,7 @@ private theorem card_subfunctions_zero_eq (x : MCSP.Instance) :
   classical
   set N := 2 ^ x.arity
   rw [← image_subfunAt_eq_subfunctions x.function (Nat.two_pow_pos x.arity)]
-  have hsub_all : submaskSet (N - 1 - 0) = Finset.range N := by
-    ext t
+  have hsub_all : submaskSet (N - 1 - 0) = Finset.range N := Finset.ext fun t => by
     rw [Nat.sub_zero, mem_submaskSet_iff_subset (Nat.sub_lt (Nat.two_pow_pos x.arity) one_pos),
       Finset.mem_range, maskToFinset_all]
     exact ⟨And.left, fun ht => ⟨ht, Finset.subset_univ _⟩⟩
@@ -747,17 +697,16 @@ private theorem card_subfunctions_zero_eq (x : MCSP.Instance) :
   have hmemB (b : Bool) : constFn b ∈ (Finset.range N).image (subfunAt x.function 0) ↔
       ∃ t < N, ∃ ht : t < N, x.table ⟨t, ht⟩ = b := by
     simp only [Finset.mem_image, Finset.mem_range]
-    refine ⟨fun ⟨t, ht, hteq⟩ => ⟨t, ht, ht, ?_⟩,
-      fun ⟨t, ht, _, htb⟩ => ⟨t, ht, funext fun _ => by rw [subfunAt_zero_eq_const x ht, htb]⟩⟩
-    simpa only [subfunAt_zero_eq_const x ht] using congrFun hteq (fun _ => false)
+    exact ⟨fun ⟨t, ht, hteq⟩ => ⟨t, ht, ht, by
+        simpa only [subfunAt_zero_eq_const x ht] using congrFun hteq (fun _ => false)⟩,
+      fun ⟨t, ht, _, htb⟩ => ⟨t, ht, funext fun _ => (subfunAt_zero_eq_const x ht _).trans htb⟩⟩
   have hsub_pair :
       (Finset.range N).image (subfunAt x.function 0) ⊆ {constFn false, constFn true} := by
     intro g hg
     obtain ⟨t, ht, rfl⟩ := Finset.mem_image.mp hg
-    have ht' := Finset.mem_range.mp ht
-    rw [show subfunAt x.function 0 t = constFn (x.table ⟨t, ht'⟩) from
-      funext (subfunAt_zero_eq_const x ht')]
-    cases x.table ⟨t, ht'⟩ <;> simp
+    rw [show subfunAt x.function 0 t = constFn (x.table ⟨t, Finset.mem_range.mp ht⟩) from
+      funext (subfunAt_zero_eq_const x _)]
+    cases x.table ⟨t, Finset.mem_range.mp ht⟩ <;> simp
   have hneFT : constFn false ≠ constFn true :=
     fun h => Bool.noConfusion (congrFun h (fun _ => false))
   rw [← Finset.inter_eq_right.mpr hsub_pair, ← Finset.filter_mem_eq_inter, Finset.card_filter,
@@ -771,71 +720,63 @@ theorem exec_initU0Code (x : MCSP.Instance) {w : ℕ}
       BaseRegs x y ∧ CanonUpTo x 1 y.mem := by
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
-  have hf0 : Fits w 0 := fits_zero w
   set N := 2 ^ x.arity
   unfold initU0Code
   refine (WP.seq ?_).exists_execWithin
-  wram_exec
+  wram_exec [fits_zero w]
   refine WP.name fun d1 hd1 => ?_
-  have hd1_sub : d1.regs rSub = 0 := hd1 ▸ (by wram_simp)
   have hd1_I : InitU0Inv x 0 d1 := by
     subst hd1
-    exact
-      { j_le := Nat.zero_le N
-        base := by repeat (first | exact hb | apply BaseRegs.st _ (by decide))
-        rSub_eq := by wram_simp
-        hasFalse_eq := by wram_simp [Nat.not_lt_zero, false_and, exists_false, ↓reduceIte]
-        hasTrue_eq := by wram_simp [Nat.not_lt_zero, false_and, exists_false, ↓reduceIte]
-        id_eq := fun _ h _ => by omega
-        frame := fun a _ => by simp [Data.set_mem, hmem] }
+    exact ⟨Nat.zero_le N, by regs_frame, by wram_simp,
+      by wram_simp [Nat.not_lt_zero, false_and, exists_false, ↓reduceIte],
+      by wram_simp [Nat.not_lt_zero, false_and, exists_false, ↓reduceIte],
+      fun _ h _ => by omega, fun _ _ => hmem ▸ rfl⟩
   have hloop : ∃ z, ExecWithin w (.loop (.lt rSub rTwoN) initU0Body) d1 z
-      ((N - 0) * (8 + 2) + 2) ∧ InitU0Inv x N z ∧ z.regs rSub = N := by
-    rw [← hd1_sub]
-    exact ExecWithin.loop_count (index := rSub) (limit := rTwoN) (N := N) (T := 8) (InitU0Inv x)
-      (fun _ hy => hy.base.twoN) (fun _ hy hlt => exec_initU0Body x hw hy hlt)
-      (by omega) (by simpa only [hd1_sub] using hd1_I)
+      ((N - 0) * (8 + 2) + 2) ∧ InitU0Inv x N z ∧ z.regs rSub = N :=
+    hd1_I.rSub_eq ▸ ExecWithin.loop_count (index := rSub) (limit := rTwoN) (N := N) (T := 8)
+      (InitU0Inv x) (fun _ hy => hy.base.twoN) (fun _ hy hlt => exec_initU0Body x hw hy hlt)
+      (hd1_I.rSub_eq.symm ▸ Nat.zero_le N) (by simpa only [hd1_I.rSub_eq] using hd1_I)
   wram_call hloop with z ⟨hzI, _⟩
   have hfsum : Fits w (z.regs rTmp3 + z.regs rTmp4) := by
     rw [hzI.hasFalse_eq, hzI.hasTrue_eq]
     split_ifs <;> exact obdd_fits_bound hw (by omega)
-  have hsub_lt : ∀ sub ∈ submaskSet (N - 1 - 0), sub < N := fun sub hsub =>
+  have hsub_lt {sub : ℕ} (hsub : sub ∈ submaskSet (N - 1 - 0)) : sub < N :=
     ((mem_submaskSet_iff_subset (Nat.sub_lt (Nat.two_pow_pos x.arity) one_pos)).mp
       (Nat.sub_zero (N - 1) ▸ hsub)).1
   wram_exec [hzI.base.cntB]
-  refine ⟨by repeat (first | exact hzI.base | apply BaseRegs.wr | apply BaseRegs.st _ (by decide)),
-    { cnt := fun U hU => by
-        obtain rfl : U = 0 := by omega
-        rw [Data.write_mem, Data.set_mem, Nat.add_zero, Function.update_self,
-          hzI.hasFalse_eq, hzI.hasTrue_eq, card_subfunctions_zero_eq]
-      id_lt := fun U hU sub hsub hn => by
-        obtain rfl : U = 0 := by omega
-        have hlt := hsub_lt sub hsub
-        simp only [Nat.zero_shiftLeft, Nat.add_zero]
-        update_simp
-        rw [hzI.id_eq sub hlt hlt]
-        have hpow2 : 2 ≤ 2 ^ x.arity := by simpa using Nat.pow_le_pow_right Nat.two_pos hn
-        cases x.table ⟨sub, hlt⟩ <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega
-      id_iff := fun U hU sub₁ hsub₁ sub₂ hsub₂ => by
-        obtain rfl : U = 0 := by omega
-        have hlt₁ := hsub_lt sub₁ hsub₁
-        have hlt₂ := hsub_lt sub₂ hsub₂
-        simp only [Nat.zero_shiftLeft, Nat.add_zero]
-        update_simp
-        rw [hzI.id_eq sub₁ hlt₁ hlt₁, hzI.id_eq sub₂ hlt₂ hlt₂]
-        refine ⟨fun heq => funext fun _ => ?_, fun heq => ?_⟩
-        · rw [subfunAt_zero_eq_const x hlt₁, subfunAt_zero_eq_const x hlt₂]
-          cases h1 : x.table ⟨sub₁, hlt₁⟩ <;> cases h2 : x.table ⟨sub₂, hlt₂⟩ <;>
-            simp [h1, h2] at heq ⊢
-        · have := congrFun heq (fun _ => false)
+  refine ⟨by regs_frame, {
+    cnt := fun U hU => by
+      obtain rfl : U = 0 := by omega
+      rw [Data.write_mem, Data.set_mem, Nat.add_zero, Function.update_self,
+        hzI.hasFalse_eq, hzI.hasTrue_eq, card_subfunctions_zero_eq]
+    id_lt := fun U hU sub hsub hn => by
+      obtain rfl : U = 0 := by omega
+      have hlt := hsub_lt hsub
+      simp only [Nat.zero_shiftLeft, Nat.add_zero]
+      update_simp
+      rw [hzI.id_eq sub hlt hlt]
+      have : 2 ≤ 2 ^ x.arity := by simpa using Nat.pow_le_pow_right Nat.two_pos hn
+      cases x.table ⟨sub, hlt⟩ <;> dsimp [Bool.toNat] <;> omega
+    id_iff := fun U hU sub₁ hsub₁ sub₂ hsub₂ => by
+      obtain rfl : U = 0 := by omega
+      have hlt₁ := hsub_lt hsub₁
+      have hlt₂ := hsub_lt hsub₂
+      simp only [Nat.zero_shiftLeft, Nat.add_zero]
+      update_simp
+      rw [hzI.id_eq sub₁ hlt₁ hlt₁, hzI.id_eq sub₂ hlt₂ hlt₂]
+      refine ⟨fun heq => funext fun _ => by
+          rw [subfunAt_zero_eq_const x hlt₁, subfunAt_zero_eq_const x hlt₂]
+          cases h1 : x.table ⟨sub₁, hlt₁⟩ <;> cases h2 : x.table ⟨sub₂, hlt₂⟩ <;> simp_all,
+        fun heq => by
+          have := congrFun heq (fun _ => false)
           rw [subfunAt_zero_eq_const x hlt₁, subfunAt_zero_eq_const x hlt₂] at this
-          rw [this]
-      stamp_le := fun key _ => by
-        update_simp
-        rw [mem_zero_of_frame x (by wram_omega) (by wram_omega) hzI.frame]
-        omega
-      table_eq := fun j hj => by
-        update_simp
-        exact mem_table_of_frame x (by wram_omega) hj hzI.frame }⟩
+          rw [this]⟩
+    stamp_le := fun key _ => by
+      update_simp
+      rw [mem_zero_of_frame x (by wram_omega) (by wram_omega) hzI.frame]
+      exact Nat.zero_le 1
+    table_eq := fun j hj => by
+      update_simp using mem_table_of_frame x (by wram_omega) hj hzI.frame }⟩
 
 end OBDDReg
 

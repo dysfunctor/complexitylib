@@ -11,7 +11,6 @@ import CslibFrontier.Crypto.Protocols.Groth16
 import CslibFrontier.Crypto.Protocols.LogUp
 import Mathlib.Tactic.NormNum.Prime
 import CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroEvalIOP
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Groth16, LogUp, and Ligero Evaluation IOP Tests
@@ -31,9 +30,9 @@ open scoped ENNReal
 
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
-/-- Two-constraint quadratic R1CS `x * x = z`, `(1 + z) * (1 + x) = out` over `ZMod q` with public
-wires `[1, out]` and private wires `[x, z]`. -/
-def cubicR1CS (q : ℕ) : R1CS q 2 2 2 where
+/-- Two-constraint quadratic R1CS `x * x = z`, `(1 + z) * (1 + x) = out` over `ZMod q` with
+built-in constant-`1` wire, public wire `[out]`, and private wires `[x, z]`. -/
+def cubicR1CS (q : ℕ) : R1CS q 2 1 2 where
   matA
     | 0, 2 => 1
     | 1, 0 => 1
@@ -49,15 +48,21 @@ def cubicR1CS (q : ℕ) : R1CS q 2 2 2 where
     | 1, 1 => 1
     | _, _ => 0
 
+/-- Unsatisfiable single-constraint `ℓ = 0` R1CS `1 * 1 = 0` over `ZMod q` exercising the built-in
+constant-`1` wire. -/
+def unsatZeroPubR1CS (q : ℕ) : R1CS q 1 0 0 where
+  matA _ _ := 1
+  matB _ _ := 1
+  matC _ _ := 0
+
 /-- Distinct constraint roots `0, 1 : ZMod q`. -/
 def roots01 (q : ℕ) : Fin 2 → ZMod q
   | 0 => 0
   | 1 => 1
 
-/-- Public input `[1, 1]` over `ZMod 7`. -/
-def pub7 : Fin 2 → ZMod 7
+/-- Public input `[out = 1]` over `ZMod 7`. -/
+def pub7 : Fin 1 → ZMod 7
   | 0 => 1
-  | 1 => 1
 
 /-- First valid private witness `(x = 2, z = 4)` for `out = 1` over `ZMod 7`. -/
 def priv7a : Fin 2 → ZMod 7
@@ -84,7 +89,7 @@ def mulPair (q : ℕ) : ZMod q →ₗ[ZMod q] ZMod q →ₗ[ZMod q] ZMod q :=
 
 /-- Proving key for `cubicR1CS 7` at `tdSample 7` (`g₁ = g₂ = 1`, `d = 2`), hand-evaluated from
 `setupPK` (not machine-checked against it). -/
-def pk7 : ProvingKey 2 2 2 (ZMod 7) (ZMod 7) where
+def pk7 : ProvingKey 1 2 2 (ZMod 7) (ZMod 7) where
   alphaG1 := 2
   betaG1 := 3
   betaG2 := 3
@@ -113,7 +118,7 @@ def pk7 : ProvingKey 2 2 2 (ZMod 7) (ZMod 7) where
     | 1 => 1
 
 /-- Verifying key for `cubicR1CS 7` at `tdSample 7`, hand-evaluated from `setupVK`. -/
-def vk7 : VerifyingKey 2 (ZMod 7) (ZMod 7) (ZMod 7) where
+def vk7 : VerifyingKey 1 (ZMod 7) (ZMod 7) (ZMod 7) where
   alphaBetaGT := 6
   gammaG2 := 5
   deltaG2 := 4
@@ -122,7 +127,7 @@ def vk7 : VerifyingKey 2 (ZMod 7) (ZMod 7) (ZMod 7) where
     | 1 => 2
 
 /-- Degenerate verifying key with `deltaG2 = 0` over `ZMod 7`. -/
-def vk7ZeroDelta : VerifyingKey 2 (ZMod 7) (ZMod 7) (ZMod 7) where
+def vk7ZeroDelta : VerifyingKey 1 (ZMod 7) (ZMod 7) (ZMod 7) where
   alphaBetaGT := 6
   gammaG2 := 5
   deltaG2 := 0
@@ -140,20 +145,28 @@ def unit3Mod7 : (ZMod 7)ˣ :=
   Units.mk 3 5 (by decide) (by decide)
 
 /-- Executable `decide` tests over `ZMod 7`: both valid witnesses satisfy `cubicR1CS 7`,
-`priv7Bad` fails, `prove pk7` equals `⟨2, 0, 1⟩` at `(r = 6, s = 5)` and passes `verify` across all
-`49` blinding pairs for both witnesses, `rerand` preserves verification, tampered `elemC`/`elemA`
-fail, and `vk7ZeroDelta` accepts `⟨3, 1, c'⟩` for every `c'`. -/
+`priv7Bad` and `(0, 0)` fail, `unsatZeroPubR1CS 7` has no satisfying assignment, `prove pk7` equals
+`⟨2, 0, 1⟩` at `(r = 6, s = 5)` and passes `verify` across all `49` blinding pairs for both
+witnesses, `rerand` preserves verification, tampered `elemC`/`elemA` fail, and degenerate verifying
+keys (`deltaG2 = 0`, `alphaBetaGT = 0`, `gammaG2 = 0`, `gammaG2 = deltaG2`) are rejected. -/
 theorem groth16_zmod7_executable :
     (cubicR1CS 7).Satisfies pub7 priv7a ∧
     (cubicR1CS 7).Satisfies pub7 priv7b ∧
     ¬ (cubicR1CS 7).Satisfies pub7 priv7Bad ∧
+    ¬ (cubicR1CS 7).Satisfies 0 0 ∧
+    (∀ pub priv, ¬ (unsatZeroPubR1CS 7).Satisfies pub priv) ∧
     prove pk7 pub7 priv7a (constH 3) 6 5 = ⟨2, 0, 1⟩ ∧
     (∀ r s : ZMod 7, verify (mulPair 7) vk7 pub7 (prove pk7 pub7 priv7a (constH 3) r s)) ∧
     (∀ r s : ZMod 7, verify (mulPair 7) vk7 pub7 (prove pk7 pub7 priv7b (constH 1) r s)) ∧
     verify (mulPair 7) vk7 pub7 (rerand vk7 ⟨2, 0, 1⟩ unit3Mod7 4) ∧
     ¬ verify (mulPair 7) vk7 pub7 ⟨2, 0, 2⟩ ∧
     ¬ verify (mulPair 7) vk7 pub7 ⟨3, 1, 1⟩ ∧
-    (∀ c' : ZMod 7, verify (mulPair 7) vk7ZeroDelta pub7 ⟨3, 1, c'⟩) := by
+    (∀ c' : ZMod 7, ¬ verify (mulPair 7) vk7ZeroDelta pub7 ⟨3, 1, c'⟩) ∧
+    (¬ verify (mulPair 7) { vk7 with alphaBetaGT := 0 } pub7
+      ⟨vk7.icG1 0 + pub7 0 • vk7.icG1 1, vk7.gammaG2, 0⟩) ∧
+    (¬ verify (mulPair 7) { vk7 with gammaG2 := 0 } pub7 ⟨2, 0, 1⟩) ∧
+    (¬ verify (mulPair 7) { vk7 with gammaG2 := vk7.deltaG2 } pub7
+      ⟨pk7.alphaG1, pk7.betaG2, -(vk7.icG1 0 + pub7 0 • vk7.icG1 1)⟩) := by
   decide
 
 /-- R1CS ↔ QAP equivalence, negative unsatisfied-QAP witness, exact `PMF` perfect zero-knowledge
@@ -222,6 +235,92 @@ theorem groth16_zmod7_qap_and_zk_pmf :
         exact ha hA.symm
       simp only [hne, ↓reduceIte]
     rw [hzero, mul_zero]
+
+/-- Positive and negative `Trapdoor.Valid`, `setup_nondegenerate_iff`, `verify_prove_iff`,
+`exists_proof_of_r1cs_satisfies`, and premise non-droppability regressions over `ZMod 7`:
+`tdSample 7` is valid, yields a non-degenerate SRS, and satisfies end-to-end R1CS completeness,
+while `α = 0`, `β = 0`, `γ = 0`, `δ = 0`, `γ = δ`, `τ = roots01 7 0` (collapsing `hG1 0 = 0`), and
+zero pairing `pair = 0` are rejected, and `unsatZeroPubR1CS 7` fails `verify` under `prove` with
+`hCoeff = 0`. -/
+theorem groth16_zmod7_trapdoor_guards :
+    let qap := (cubicR1CS 7).toQAP (roots01 7)
+    let qapUnsat := (unsatZeroPubR1CS 7).toQAP (fun _ => (0 : ZMod 7))
+    (tdSample 7).Valid qap ∧
+    (setupPK qap 2 (1 : ZMod 7) (1 : ZMod 7) (tdSample 7)).hG1 0 ≠ 0 ∧
+    (∃ h : Polynomial (ZMod 7), (∀ k : ℕ, 2 ≤ k → h.coeff k = 0) ∧
+      ∀ r s : ZMod 7, verify (mulPair 7) (setupVK qap (mulPair 7) 1 1 (tdSample 7)) pub7
+        (prove (setupPK qap 2 1 1 (tdSample 7)) pub7 priv7a (fun k => h.coeff k.val) r s)) ∧
+    ¬ (⟨0, 3, 5, 4, 3⟩ : Trapdoor 7).Valid qap ∧
+    ¬ (⟨2, 0, 5, 4, 3⟩ : Trapdoor 7).Valid qap ∧
+    ¬ (⟨2, 3, 0, 4, 3⟩ : Trapdoor 7).Valid qap ∧
+    ¬ (⟨2, 3, 5, 0, 3⟩ : Trapdoor 7).Valid qap ∧
+    ¬ (⟨2, 3, 4, 4, 3⟩ : Trapdoor 7).Valid qap ∧
+    ¬ (⟨2, 3, 5, 4, 0⟩ : Trapdoor 7).Valid qap ∧
+    (setupPK qap 2 (1 : ZMod 7) (1 : ZMod 7) ⟨2, 3, 5, 4, 0⟩).hG1 0 = 0 ∧
+    (∀ prf, ¬ verify (mulPair 7) (setupVK qap (mulPair 7) 1 1 ⟨0, 3, 5, 4, 3⟩) pub7 prf) ∧
+    (∀ prf, ¬ verify (mulPair 7) (setupVK qap (mulPair 7) 1 1 ⟨2, 0, 5, 4, 3⟩) pub7 prf) ∧
+    (∀ prf, ¬ verify (mulPair 7) (setupVK qap (mulPair 7) 1 1 ⟨2, 3, 0, 4, 3⟩) pub7 prf) ∧
+    (∀ prf, ¬ verify (mulPair 7) (setupVK qap (mulPair 7) 1 1 ⟨2, 3, 5, 0, 3⟩) pub7 prf) ∧
+    (∀ prf, ¬ verify (mulPair 7) (setupVK qap (mulPair 7) 1 1 ⟨2, 3, 4, 4, 3⟩) pub7 prf) ∧
+    (∀ prf, ¬ verify (0 : ZMod 7 →ₗ[ZMod 7] ZMod 7 →ₗ[ZMod 7] ZMod 7)
+      (setupVK qap 0 1 1 (tdSample 7)) pub7 prf) ∧
+    (∀ r s : ZMod 7, ¬ verify (mulPair 7) (setupVK qapUnsat (mulPair 7) 1 1 (tdSample 7)) 0
+      (prove (setupPK qapUnsat 1 1 1 (tdSample 7)) 0 0 0 r s)) := by
+  intro qap qapUnsat
+  have hinj : Function.Injective (roots01 7) := by
+    intro i j hij
+    fin_cases i <;> fin_cases j <;> first | rfl | exact absurd hij (by decide)
+  have hval : (tdSample 7).Valid qap := by
+    rw [Trapdoor.valid_toQAP_iff]
+    refine ⟨⟨by decide, by decide, by decide, by decide, by decide⟩, fun j => ?_⟩
+    fin_cases j <;> decide
+  obtain ⟨_, _, _, _, hnd⟩ :=
+    (setup_nondegenerate_iff (d := 2) qap (mulPair 7) (1 : ZMod 7) (1 : ZMod 7) (tdSample 7)
+      (by decide)).mpr ⟨by decide, hval⟩
+  have hcomp := exists_proof_of_r1cs_satisfies (cubicR1CS 7) hinj (mulPair 7) (1 : ZMod 7)
+    (1 : ZMod 7) (by decide) hval.1 pub7 priv7a (by decide)
+  have htau0 : ¬ (⟨2, 3, 5, 4, 0⟩ : Trapdoor 7).Valid qap := by
+    rw [Trapdoor.valid_toQAP_iff]
+    rintro ⟨_, h⟩
+    exact h 0 rfl
+  have hh0 : (setupPK qap 2 (1 : ZMod 7) (1 : ZMod 7) ⟨2, 3, 5, 4, 0⟩).hG1 0 = 0 := by
+    have hnodal : qap.target.eval 0 = 0 := by
+      simp only [qap, R1CS.toQAP, Lagrange.nodal, Polynomial.eval_prod]
+      exact Finset.prod_eq_zero (Finset.mem_univ (0 : Fin 2)) (by
+        simp only [roots01, Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_self])
+    simp only [setupPK, hnodal, mul_zero, zero_mul, zero_smul]
+  have hres : (qapUnsat.residual 0 0).eval (tdSample 7).tau = 1 := by
+    have herase : (Finset.univ : Finset (Fin 1)).erase 0 = ∅ := by decide
+    simp only [qapUnsat, unsatZeroPubR1CS, R1CS.toQAP, QAP.residual, QAP.evalLin,
+      Lagrange.interpolate_apply, Lagrange.basis, herase, Finset.prod_empty, C_1, C_0, mul_one,
+      mul_zero, Fin.sum_univ_succ, Fin.sum_univ_zero, add_zero, Polynomial.eval_mul,
+      Polynomial.eval_C, sub_zero]
+    decide
+  have hunsat : ∀ r s : ZMod 7,
+      ¬ verify (mulPair 7) (setupVK qapUnsat (mulPair 7) 1 1 (tdSample 7)) 0
+        (prove (setupPK qapUnsat 1 1 1 (tdSample 7)) 0 0 0 r s) := by
+    intro r s hver
+    obtain ⟨_, _, heval⟩ := (verify_prove_iff qapUnsat (mulPair 7) (1 : ZMod 7) (1 : ZMod 7)
+      (tdSample 7) 0 0 0 r s).mp hver
+    have hzero : (∑ k : Fin 1, (0 : Fin 1 → ZMod 7) k * (tdSample 7).tau ^ k.val) = 0 := by
+      simp only [Pi.zero_apply, zero_mul, Finset.sum_const_zero]
+    rw [hzero, zero_mul] at heval
+    exact (by decide : (1 : ZMod 7) ≠ 0) (hres.symm.trans heval)
+  refine ⟨hval, hnd, hcomp,
+    fun ⟨⟨hα, _, _, _, _⟩, _⟩ => hα rfl,
+    fun ⟨⟨_, hβ, _, _, _⟩, _⟩ => hβ rfl,
+    fun ⟨⟨_, _, hγ, _, _⟩, _⟩ => hγ rfl,
+    fun ⟨⟨_, _, _, hδ, _⟩, _⟩ => hδ rfl,
+    fun ⟨⟨_, _, _, _, hγδ⟩, _⟩ => hγδ rfl,
+    htau0, hh0,
+    fun _ ⟨hαβ, _, _, _, _⟩ =>
+      hαβ (by simp only [setupVK, zero_smul, map_zero, LinearMap.zero_apply]),
+    fun _ ⟨hαβ, _, _, _, _⟩ => hαβ (by simp only [setupVK, zero_smul, map_zero]),
+    fun _ ⟨_, hγ, _, _, _⟩ => hγ (by simp only [setupVK, zero_smul]),
+    fun _ ⟨_, _, hδ, _, _⟩ => hδ (by simp only [setupVK, zero_smul]),
+    fun _ ⟨_, _, _, hγδ, _⟩ => hγδ (by simp only [setupVK]),
+    fun _ ⟨hαβ, _, _, _, _⟩ => hαβ (by simp only [setupVK, LinearMap.zero_apply]),
+    hunsat⟩
 
 end CslibFrontierTests.Crypto.Groth16
 

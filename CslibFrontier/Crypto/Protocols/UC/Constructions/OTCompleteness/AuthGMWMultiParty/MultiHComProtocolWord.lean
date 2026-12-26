@@ -334,7 +334,7 @@ private noncomputable def multiHComHybridWordCert (n : ℕ) [NeZero n] {cap : �
     (fun κ C => (multiHComHybridWord n cap κ C).handle)
     (fun κ q st =>
       let r := (st.party q.1).stepInput (cap κ) q.1 q.2
-      (r.1, st.updParty q.1 r.2)) 64 (hybridGrowthConst n) (fun _ _ _ _ => rfl)
+      (r.1, st.updParty q.1 r.2)) 64 (fun _ => hybridGrowthConst n) (.const _) (fun _ _ _ _ => rfl)
     (by
       have hstep := computable_partyStepInput n
       have hmem : ComputableInPolyTime (fun x : Finset (Fin n) × Fin n => decide (x.2 ∈ x.1))
@@ -349,9 +349,9 @@ private noncomputable def multiHComHybridWordCert (n : ℕ) [NeZero n] {cap : �
       simp only [MultiHComHybridWordState.updParty]
       realize_ppt)
     (oppt_netHandleWord n hcap)
-    (fun κ q st => (length_updParty_le st q.1 _
+    (fun p q st => (length_updParty_le st q.1 _
       (d := 8 * ((multiHComPartyPort n).query q).length + 16)
-      (length_partyStepInput_le (cap κ) q (st.party q.1))).trans
+      (length_partyStepInput_le (cap p.secParam) q (st.party q.1))).trans
         (by dsimp only [hybridGrowthConst]; omega))
     (fun p q st y hy => allOut_netHandleWord p.secParam (cap p.secParam) p.corrupted q st y
       (ProbOracleComp.support_lowerWith_subset _ _ _ hy))

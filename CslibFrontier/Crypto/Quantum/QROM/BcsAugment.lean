@@ -30,6 +30,8 @@ which runs `A`, saves its output register, and coherently performs the `r` Fiat�
 
 ## Main results
 
+* `Cslib.Crypto.QROM.bcsVerifyAugment_congr_stmt`: congruence of `bcsVerifyAugment` under
+  statement-type pullback preserving `fsEnc (stmt a, rts, cs)` and `iop.queries (stmt a) chals`.
 * `Cslib.Crypto.QROM.bcsVerifyAugment_schedCounts`, `Cslib.Crypto.QROM.norm_bcsVerifyAugment_init`:
   exact query counts and norm preservation of `bcsVerifyAugment`.
 * `Cslib.Crypto.QROM.bcsVerifyAugment_runAt_eq`: exact final state of `bcsVerifyAugment` as
@@ -119,7 +121,8 @@ abbrev BcsAugWork (r d σ K : ℕ) (ι_MT ι_FS Chal W : Type*) :=
         encProd encBits encBits (sib, node)
 
 /-- Pure-register BCS verification predicate computed from the saved adversary output and the
-accumulated Fiat–Shamir / Merkle query results. -/
+accumulated Fiat–Shamir / Merkle query results, enforcing `σ`-bit Merkle roots across all rounds
+`j : Fin r` (matching `bcsVerifyFixedLen`). -/
 @[expose] def bcsVerifyFromAcc
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
     (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
@@ -129,15 +132,16 @@ accumulated Fiat–Shamir / Merkle query results. -/
     (mt_acc : Fin (K * (d + 1)) → BitString σ) : Bool :=
   let qs := iop.queries (stmt a) chals_acc
   let pairs := qs.zip (prf a).openings
-  (prf a).openings.length == qs.length &&
-    (List.finRange pairs.length).all (fun i =>
-      let ((j, idx), ⟨_, path⟩) := pairs[i]
-      path.length == d && decide (idx.val < 2 ^ d) &&
-        path.all (fun s => s.length == ((prf a).roots j).length) &&
-        if h : i.val * (d + 1) + d < K * (d + 1) then
-          List.ofFn (mt_acc ⟨i.val * (d + 1) + d, h⟩) == (prf a).roots j
-        else false) &&
-    iop.decide (stmt a) chals_acc ((prf a).openings.map MerkleOpening.leaf)
+  (List.finRange r).all (fun j => ((prf a).roots j).length == σ) &&
+    ((prf a).openings.length == qs.length &&
+      (List.finRange pairs.length).all (fun i =>
+        let ((j, idx), ⟨_, path⟩) := pairs[i]
+        path.length == d && decide (idx.val < 2 ^ d) &&
+          path.all (fun s => s.length == ((prf a).roots j).length) &&
+          if h : i.val * (d + 1) + d < K * (d + 1) then
+            List.ofFn (mt_acc ⟨i.val * (d + 1) + d, h⟩) == (prf a).roots j
+          else false) &&
+      iop.decide (stmt a) chals_acc ((prf a).openings.map MerkleOpening.leaf))
 
 /-- Predicate that verifier Merkle step `m` corresponds to an active query-opening pair. -/
 @[expose] def bcsMtStepActive
@@ -584,6 +588,47 @@ noncomputable def bcsVerifyAugment (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W
       (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ
         ((saveAt x₁₀ x₂₀ iop encSym stmt prf mtEnc fsEnc s).trans
           (prepAt x₁₀ x₂₀ iop encSym stmt prf mtEnc fsEnc (s + 1)))).toLinearIsometry
+
+/-- `bcsVerifyAugment` depends on `(iop, stmt, fsEnc)` only through the Fiat–Shamir query slots
+`fsEnc (stmt a, rts, cs)` and the IOP query lists `iop.queries (stmt a) chals`. -/
+theorem bcsVerifyAugment_congr_stmt {Stmt₁ Stmt₂ : Type}
+    (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
+    (iop₁ : PublicCoinIOP r d Stmt₁ Wit Sym Chal) (iop₂ : PublicCoinIOP r d Stmt₂ Wit Sym Chal)
+    (encSym : Sym → List Bool)
+    (stmt₁ : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt₁)
+    (stmt₂ : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt₂)
+    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
+    (mtEnc : List Bool → ι_MT)
+    (fsEnc₁ : BCSFSQuery Stmt₁ Chal → ι_FS) (fsEnc₂ : BCSFSQuery Stmt₂ Chal → ι_FS)
+    (hfs : ∀ a rts cs, fsEnc₁ (stmt₁ a, rts, cs) = fsEnc₂ (stmt₂ a, rts, cs))
+    (hqs : ∀ a chals, iop₁.queries (stmt₁ a) chals = iop₂.queries (stmt₂ a) chals)
+    (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W) :
+    bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop₁ encSym stmt₁ prf mtEnc fsEnc₁ A =
+      bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop₂ encSym stmt₂ prf mtEnc fsEnc₂ A := by
+  have hslot : ∀ a c j, bcsFsQuerySlot stmt₁ prf fsEnc₁ a c j =
+      bcsFsQuerySlot stmt₂ prf fsEnc₂ a c j := fun a c j => hfs a _ _
+  have hmt : ∀ a c (mt : Fin (K * (d + 1)) → BitString σ) m,
+      bcsMtStepInput (K := K) iop₁ encSym stmt₁ prf a c mt m =
+        bcsMtStepInput (K := K) iop₂ encSym stmt₂ prf a c mt m := fun a c mt m => by
+    simp only [bcsMtStepInput, hqs]
+  have hprepFs : ∀ j, prepFsEquiv (d := d) (K := K) x₂₀ stmt₁ prf fsEnc₁ j =
+      prepFsEquiv (d := d) (K := K) x₂₀ stmt₂ prf fsEnc₂ j :=
+    fun j => Equiv.ext fun ⟨⟨_, _⟩, ⟨_, _⟩, ⟨_, a, c, _⟩⟩ => by
+      simp only [prepFsEquiv, Function.Involutive.coe_toPerm, hslot]; rfl
+  have hprepMt : ∀ m, prepMtEquiv (K := K) x₁₀ iop₁ encSym stmt₁ prf mtEnc m =
+      prepMtEquiv (K := K) x₁₀ iop₂ encSym stmt₂ prf mtEnc m :=
+    fun m => Equiv.ext fun ⟨⟨_, _⟩, ⟨_, _⟩, ⟨_, a, c, mt⟩⟩ => by
+      simp only [prepMtEquiv, Function.Involutive.coe_toPerm, hmt]; rfl
+  have hprep : ∀ s, prepAt (K := K) x₁₀ x₂₀ iop₁ encSym stmt₁ prf mtEnc fsEnc₁ s =
+      prepAt (K := K) x₁₀ x₂₀ iop₂ encSym stmt₂ prf mtEnc fsEnc₂ s := fun s => by
+    simp only [prepAt, hprepFs, hprepMt]
+  have hsave : ∀ s, saveAt (K := K) x₁₀ x₂₀ iop₁ encSym stmt₁ prf mtEnc fsEnc₁ s =
+      saveAt (K := K) x₁₀ x₂₀ iop₂ encSym stmt₂ prf mtEnc fsEnc₂ s := fun s => by
+    simp only [saveAt, saveFsEquiv, saveMtEquiv, hprepFs, hprepMt]
+  dsimp only [bcsVerifyAugment]
+  congr 1
+  funext k
+  simp only [hprep, hsave]
 
 /-- Exact initial norm preservation of `bcsVerifyAugment`. -/
 theorem norm_bcsVerifyAugment_init (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)

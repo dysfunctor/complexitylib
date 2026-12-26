@@ -40,8 +40,12 @@ than byte-level transcriptions of the unread PDF.
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saeMakeConfirm`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saeVerifyConfirm`: variant-parameterized WPA3 SAE KDF
   context, Confirm framing, key derivation, and verification.
-* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.wpa3SaeStagePAKE`: canonical
-  `Cslib.Crypto.Protocols.PAKE.StagePAKE` instantiation of honest WPA3 SAE.
+* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.WPA3SAEStageTranscript`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.wpa3SaeRunSession`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.wpa3SaeStagePAKE`: canonical
+  `Cslib.Crypto.Protocols.PAKE.StagePAKE` instantiation of honest WPA3 SAE with RFC 7664 §3.3
+  commit-secret sampling (`5 ≤ q`), `processCommitRfc` validation, and `saeVerifyConfirm` key
+  confirmation.
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.SAEPKWrap`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.SAEPKConfig`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePkFingerprint`,
@@ -66,8 +70,13 @@ than byte-level transcriptions of the unread PDF.
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saev3_blocks_crossSsid_relay`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saeKdfContext_saev3_injective`: structural role-binding
   and cross-SSID domain separation of `.saev2` and `.saev3`.
-* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.wpa3SaeStagePAKE_correct`: exact `StagePAKE.Correct`
-  proof for `wpa3SaeStagePAKE`.
+* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.wpa3SaeStagePAKE_correct`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.wpa3SaeStagePAKE_commit_valid`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.wpa3SaeStagePAKE_accepted_sound`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.wpa3SaeStagePAKE_nonvacuous`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.wpa3SaeStagePAKE_commits_eq_passiveCommitRfcLaw`: exact
+  `StagePAKE.Correct`, RFC 7664 §3.3 commit/confirm soundness, non-vacuity, and
+  `passiveCommitRfcLaw` marginal equivalence for `wpa3SaeStagePAKE`.
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePkCheckFingerprint_eq_true_iff`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePkSigData_injective`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePk_honest_complete`,
@@ -516,59 +525,351 @@ structure WPA3SAETranscript (q bConfirm : ℕ) (G : Type*) where
   apConfirm : BitString bConfirm
   deriving DecidableEq
 
-/-- Honest WPA3 SAE execution packaged as a canonical `Cslib.Crypto.Protocols.PAKE.StagePAKE`
-(`CslibFrontier/Crypto/Protocols/PAKE/SequentialCombiner.lean`), over unconstrained `ZMod q`
-commit randomness for a fixed session pair `(ssid, pwId, staMac, apMac)`. -/
-noncomputable def wpa3SaeStagePAKE {q bKck bPmk bKek bConfirm : ℕ} [NeZero q]
-    {G : Type} [AddCommGroup G] [Module (ZMod q) G]
-    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
-    (variant : SAEVariant) (mode : PWEMode) (ssid pwId staMac apMac : List Byte) :
-    StagePAKE (List Byte) (WPA3SAETranscript q bConfirm G) (BitString bPmk) where
-  execute pwSTA pwAP := do
-    let rA ← ProbComp.uniform (ZMod q)
-    let mA ← ProbComp.uniform (ZMod q)
-    let rB ← ProbComp.uniform (ZMod q)
-    let mB ← ProbComp.uniform (ZMod q)
-    let ctxSTA : SAESessionCtx := ⟨ssid, pwSTA, pwId, staMac, apMac, .sta⟩
-    let ctxAP : SAESessionCtx := ⟨ssid, pwAP, pwId, apMac, staMac, .ap⟩
-    let pweSTA := derivePWE p mode ssid pwSTA pwId staMac apMac
-    let pweAP := derivePWE p mode ssid pwAP pwId apMac staMac
-    let msgA := commitFull pweSTA rA mA
-    let msgB := commitFull pweAP rB mB
-    let kSTA := deriveSharedGroup pweSTA rA msgB
-    let kAP := deriveSharedGroup pweAP rB msgA
-    let keysSTA := saeDeriveKeys p ks variant false ctxSTA msgA msgB kSTA
-    let keysAP := saeDeriveKeys p ks variant false ctxAP msgB msgA kAP
-    let cA := saeMakeConfirm p ks variant ctxSTA keysSTA.kck 1 msgA msgB
-    let cB := saeMakeConfirm p ks variant ctxAP keysAP.kck 1 msgB msgA
-    let tr : WPA3SAETranscript q bConfirm G := ⟨msgA, msgB, cA, cB⟩
-    return ⟨tr, tr, keysSTA.pmk, keysAP.pmk⟩
+/-- Wire transcript of one two-party WPA3 SAE `StagePAKE` execution: Round-1 commits
+`(staCommit, apCommit)` followed by optional Round-2 confirm tags `(staConfirm, apConfirm)`
+(`none` when the sender aborts during `processCommitRfc`). -/
+structure WPA3SAEStageTranscript (q bConfirm : ℕ) (G : Type*) where
+  /-- STA Round-1 commit message. -/
+  staCommit : CommitMsg q G
+  /-- AP Round-1 commit message. -/
+  apCommit : CommitMsg q G
+  /-- Optional STA Round-2 confirm tag (`none` if STA rejected `apCommit`). -/
+  staConfirm : Option (BitString bConfirm)
+  /-- Optional AP Round-2 confirm tag (`none` if AP rejected `staCommit`). -/
+  apConfirm : Option (BitString bConfirm)
+  deriving DecidableEq
 
-/-- **Exact `StagePAKE.Correct` for `wpa3SaeStagePAKE`:** for every `variant`, `mode`, and matching
-password `pw`, honest STA and AP output identical transcripts and identical `PMK`s. -/
-theorem wpa3SaeStagePAKE_correct {q bKck bPmk bKek bConfirm : ℕ} [NeZero q]
-    {G : Type} [AddCommGroup G] [Module (ZMod q) G]
+/-- Canonical product equivalence for `WPA3SAEStageTranscript`. -/
+def WPA3SAEStageTranscript.equivProd {q bConfirm : ℕ} {G : Type*} :
+    WPA3SAEStageTranscript q bConfirm G ≃
+      CommitMsg q G × CommitMsg q G × Option (BitString bConfirm) × Option (BitString bConfirm)
+    where
+  toFun tr := (tr.staCommit, tr.apCommit, tr.staConfirm, tr.apConfirm)
+  invFun | (a, b, c, d) => ⟨a, b, c, d⟩
+  left_inv tr := by cases tr; rfl
+  right_inv t := by rcases t with ⟨_, _, _, _⟩; rfl
+
+instance WPA3SAEStageTranscript.instFintype {q bConfirm : ℕ} {G : Type*} [NeZero q] [Fintype G] :
+    Fintype (WPA3SAEStageTranscript q bConfirm G) :=
+  Fintype.ofEquiv _ WPA3SAEStageTranscript.equivProd.symm
+
+instance WPA3SAEStageTranscript.instNonempty {q bConfirm : ℕ} {G : Type*} [Nonempty G] :
+    Nonempty (WPA3SAEStageTranscript q bConfirm G) :=
+  ⟨⟨Classical.arbitrary _, Classical.arbitrary _, none, none⟩⟩
+
+/-- Extract the completed 4-message `WPA3SAETranscript` when both peers accepted the commit phase
+and emitted confirm tags. -/
+def WPA3SAEStageTranscript.toTranscript? {q bConfirm : ℕ} {G : Type*}
+    (tr : WPA3SAEStageTranscript q bConfirm G) : Option (WPA3SAETranscript q bConfirm G) :=
+  match tr.staConfirm, tr.apConfirm with
+  | some cA, some cB => some ⟨tr.staCommit, tr.apCommit, cA, cB⟩
+  | _, _ => none
+
+/-- Deterministic two-party WPA3 SAE handshake execution from RFC 7664 §3.3 valid commit secrets
+`(secA, secB)`: emits Round-1 commits via `commitRfc`, validates peer commits via
+`processCommitRfc` (enforcing `1 < scalar < q`, non-identity element, anti-reflection, and nonzero
+shared secret `K ≠ 0`), exchanges Round-2 confirm tags when commit processing succeeds, and outputs
+`some PMK` only after `saeVerifyConfirm` accepts the peer's confirm tag. -/
+def wpa3SaeRunSession {q bKck bPmk bKek bConfirm : ℕ} [Fact q.Prime]
+    {G : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
-    (variant : SAEVariant) (mode : PWEMode) (ssid pwId staMac apMac : List Byte) :
-    (wpa3SaeStagePAKE p ks variant mode ssid pwId staMac apMac).Correct := by
-  intro pw out hmem
-  dsimp only [wpa3SaeStagePAKE] at hmem
-  supp_cases hmem with ⟨rA, mA, rB, mB, rfl⟩
-  refine ⟨rfl, ?_⟩
+    (variant : SAEVariant) (mode : PWEMode)
+    (ssid pwId staMac apMac pwSTA pwAP : List Byte)
+    (secA secB : RfcCommitSecrets q) :
+    StageOutcome (WPA3SAEStageTranscript q bConfirm G) (Option (BitString bPmk)) :=
+  let ctxSTA : SAESessionCtx := ⟨ssid, pwSTA, pwId, staMac, apMac, .sta⟩
+  let ctxAP : SAESessionCtx := ⟨ssid, pwAP, pwId, apMac, staMac, .ap⟩
+  let pweSTA := derivePWE p mode ssid pwSTA pwId staMac apMac
+  let pweAP := derivePWE p mode ssid pwAP pwId apMac staMac
+  let msgA := commitRfc pweSTA secA
+  let msgB := commitRfc pweAP secB
+  let keysSTA? := (processCommitRfc pweSTA secA.toCommitSecrets msgB).map
+    (saeDeriveKeys p ks variant false ctxSTA msgA msgB)
+  let keysAP? := (processCommitRfc pweAP secB.toCommitSecrets msgA).map
+    (saeDeriveKeys p ks variant false ctxAP msgB msgA)
+  let cA? := keysSTA?.map fun keys => saeMakeConfirm p ks variant ctxSTA keys.kck 1 msgA msgB
+  let cB? := keysAP?.map fun keys => saeMakeConfirm p ks variant ctxAP keys.kck 1 msgB msgA
+  let pmkSTA? := match keysSTA?, cB? with
+    | some keys, some cB =>
+      if saeVerifyConfirm p ks variant ctxSTA keys.kck 1 msgA msgB cB then some keys.pmk
+      else none
+    | _, _ => none
+  let pmkAP? := match keysAP?, cA? with
+    | some keys, some cA =>
+      if saeVerifyConfirm p ks variant ctxAP keys.kck 1 msgB msgA cA then some keys.pmk
+      else none
+    | _, _ => none
+  let tr : WPA3SAEStageTranscript q bConfirm G := ⟨msgA, msgB, cA?, cB?⟩
+  ⟨tr, tr, pmkSTA?, pmkAP?⟩
+
+/-- Honest two-party WPA3 SAE execution packaged as a canonical
+`Cslib.Crypto.Protocols.PAKE.StagePAKE`
+(`CslibFrontier/Crypto/Protocols/PAKE/SequentialCombiner.lean`) for prime group order `5 ≤ q`:
+draws independent RFC 7664 §3.3 valid commit secrets `secA, secB` uniformly from
+`RfcCommitSecrets q`, validates peer commits through `processCommitRfc`, and has each party output
+`some PMK` once both peers pass `processCommitRfc` and that party's `saeVerifyConfirm` accepts the
+peer's confirm tag (`none` otherwise). -/
+noncomputable def wpa3SaeStagePAKE {q bKck bPmk bKek bConfirm : ℕ} [Fact q.Prime]
+    {G : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (variant : SAEVariant) (mode : PWEMode) (hq : 5 ≤ q)
+    (ssid pwId staMac apMac : List Byte) :
+    StagePAKE (List Byte) (WPA3SAEStageTranscript q bConfirm G) (Option (BitString bPmk)) where
+  execute pwSTA pwAP := do
+    let secA ← @ProbComp.uniform (RfcCommitSecrets q) _ (RfcCommitSecrets.nonempty q hq)
+    let secB ← @ProbComp.uniform (RfcCommitSecrets q) _ (RfcCommitSecrets.nonempty q hq)
+    return wpa3SaeRunSession p ks variant mode ssid pwId staMac apMac pwSTA pwAP secA secB
+
+/-- Support characterization for `wpa3SaeStagePAKE.execute pwSTA pwAP`. -/
+theorem mem_support_wpa3SaeStagePAKE_iff {q bKck bPmk bKek bConfirm : ℕ} [Fact q.Prime]
+    {G : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (variant : SAEVariant) (mode : PWEMode) (hq : 5 ≤ q)
+    (ssid pwId staMac apMac pwSTA pwAP : List Byte)
+    (out : StageOutcome (WPA3SAEStageTranscript q bConfirm G) (Option (BitString bPmk))) :
+    out ∈ (ProbComp.eval ((wpa3SaeStagePAKE p ks variant mode hq ssid pwId staMac apMac).execute
+        pwSTA pwAP)).support ↔
+      ∃ secA secB : RfcCommitSecrets q,
+        wpa3SaeRunSession p ks variant mode ssid pwId staMac apMac pwSTA pwAP secA secB = out := by
+  have := RfcCommitSecrets.nonempty q hq
+  simp [wpa3SaeStagePAKE]
+
+/-- Exact deterministic acceptance equation for `wpa3SaeRunSession` on matching password `pw` with
+nonzero PWE and distinct RFC 7664 §3.3 secret pairs `secB ≠ secA`. -/
+theorem wpa3SaeRunSession_honest_eq {q bKck bPmk bKek bConfirm : ℕ} [Fact q.Prime]
+    {G : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (variant : SAEVariant) (mode : PWEMode)
+    (ssid pwId staMac apMac pw : List Byte) (secA secB : RfcCommitSecrets q)
+    (hpwe : derivePWE p mode ssid pw pwId staMac apMac ≠ 0) (hne : secB ≠ secA) :
+    let ctxSTA : SAESessionCtx := ⟨ssid, pw, pwId, staMac, apMac, .sta⟩
+    let pwe := derivePWE p mode ssid pw pwId staMac apMac
+    let msgA := commitRfc pwe secA
+    let msgB := commitRfc pwe secB
+    let kElem := (secA.rand * secB.rand) • pwe
+    let keys := saeDeriveKeys p ks variant false ctxSTA msgA msgB kElem
+    let cA := saeMakeConfirm p ks variant ctxSTA keys.kck 1 msgA msgB
+    let cB := saeMakeConfirm p ks variant ctxSTA.peerCtx keys.kck 1 msgB msgA
+    let tr : WPA3SAEStageTranscript q bConfirm G := ⟨msgA, msgB, some cA, some cB⟩
+    wpa3SaeRunSession p ks variant mode ssid pwId staMac apMac pw pw secA secB =
+      ⟨tr, tr, some keys.pmk, some keys.pmk⟩ := by
+  dsimp only [wpa3SaeRunSession]
   have hpweEq : derivePWE p mode ssid pw pwId apMac staMac =
       derivePWE p mode ssid pw pwId staMac apMac :=
     derivePWE_comm p mode ssid pw pwId apMac staMac
   set ctxSTA : SAESessionCtx := ⟨ssid, pw, pwId, staMac, apMac, .sta⟩
+  set pwe := derivePWE p mode ssid pw pwId staMac apMac
   have hctxAP : (⟨ssid, pw, pwId, apMac, staMac, .ap⟩ : SAESessionCtx) = ctxSTA.peerCtx := rfl
-  rw [hctxAP, hpweEq]
-  have hk : deriveSharedGroup (derivePWE p mode ssid pw pwId staMac apMac) rA
-      (commitFull (derivePWE p mode ssid pw pwId staMac apMac) rB mB) =
-      deriveSharedGroup (derivePWE p mode ssid pw pwId staMac apMac) rB
-      (commitFull (derivePWE p mode ssid pw pwId staMac apMac) rA mA) := by
-    simp only [deriveSharedGroup_commitFull, mul_comm]
-  rw [hk]
-  exact congrArg SAESessionKeys.pmk
-    (by simp only [saeDeriveKeys, saeKdfContext_honest_eq p variant ctxSTA])
+  have hprocA := processCommitRfc_commitRfc_eq_some pwe secA secB hpwe hne
+  have hprocB : processCommitRfc pwe secB.toCommitSecrets (commitRfc pwe secA) =
+      some ((secA.rand * secB.rand) • pwe) := by
+    rw [mul_comm secA.rand secB.rand]
+    exact processCommitRfc_commitRfc_eq_some pwe secB secA hpwe hne.symm
+  have hkeys : saeDeriveKeys p ks variant false ctxSTA.peerCtx (commitRfc pwe secB)
+      (commitRfc pwe secA) ((secA.rand * secB.rand) • pwe) =
+      saeDeriveKeys p ks variant false ctxSTA (commitRfc pwe secA) (commitRfc pwe secB)
+        ((secA.rand * secB.rand) • pwe) := by
+    simp only [saeDeriveKeys, saeKdfContext_honest_eq p variant ctxSTA]
+  rw [hpweEq, hctxAP, hprocA, hprocB]
+  simp only [Option.map_some, hkeys, saeVerifyConfirm, SAESessionCtx.peerCtx_peerCtx, decide_true,
+    ↓reduceIte]
+
+/-- **Exact `StagePAKE.Correct` for `wpa3SaeStagePAKE`:** for every `variant`, `mode`, and matching
+password `pw`, honest STA and AP output identical transcripts and identical `Option (BitString
+bPmk)` outcomes (`some pmk` on distinct valid commits over nonzero PWE, and `none` for both peers
+on reflection or degenerate zero PWE). -/
+theorem wpa3SaeStagePAKE_correct {q bKck bPmk bKek bConfirm : ℕ} [Fact q.Prime]
+    {G : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (variant : SAEVariant) (mode : PWEMode) (hq : 5 ≤ q)
+    (ssid pwId staMac apMac : List Byte) :
+    (wpa3SaeStagePAKE p ks variant mode hq ssid pwId staMac apMac).Correct := by
+  intro pw out hmem
+  obtain ⟨secA, secB, rfl⟩ := (mem_support_wpa3SaeStagePAKE_iff p ks variant mode hq
+    ssid pwId staMac apMac pw pw out).mp hmem
+  have hpweEq : derivePWE p mode ssid pw pwId apMac staMac =
+      derivePWE p mode ssid pw pwId staMac apMac :=
+    derivePWE_comm p mode ssid pw pwId apMac staMac
+  by_cases hpwe : derivePWE p mode ssid pw pwId staMac apMac = 0
+  · refine ⟨rfl, ?_⟩
+    simp [wpa3SaeRunSession, hpweEq, hpwe, commitRfc, commitFull]
+  · by_cases hne : secB = secA
+    · refine ⟨rfl, ?_⟩
+      subst hne
+      simp [wpa3SaeRunSession, hpweEq]
+    · rw [wpa3SaeRunSession_honest_eq p ks variant mode ssid pwId staMac apMac pw secA secB
+        hpwe hne]
+      exact ⟨rfl, rfl⟩
+
+/-- **RFC 7664 §3.3 Commit Admissibility and Nonzero Unmasked Share:** every outcome in the
+support of `wpa3SaeStagePAKE` emits scalars strictly greater than `1`, and whenever the sender's
+PWE is nonzero, emits a non-identity commit element with nonzero unmasked share
+`element + scalar • pwe ≠ 0` (eliminating the `rand = 0` zero-unmasked-share degeneracy, which
+paired with `K = 0` confirm-tag detection would expose `pwe`). -/
+theorem wpa3SaeStagePAKE_commit_valid {q bKck bPmk bKek bConfirm : ℕ} [Fact q.Prime]
+    {G : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (variant : SAEVariant) (mode : PWEMode) (hq : 5 ≤ q)
+    (ssid pwId staMac apMac pwSTA pwAP : List Byte)
+    {out : StageOutcome (WPA3SAEStageTranscript q bConfirm G) (Option (BitString bPmk))}
+    (hmem : out ∈ (ProbComp.eval ((wpa3SaeStagePAKE p ks variant mode hq ssid pwId staMac
+      apMac).execute pwSTA pwAP)).support) :
+    let pweSTA := derivePWE p mode ssid pwSTA pwId staMac apMac
+    let pweAP := derivePWE p mode ssid pwAP pwId apMac staMac
+    let msgA := out.clientTranscript.staCommit
+    let msgB := out.clientTranscript.apCommit
+    1 < msgA.scalar.val ∧ 1 < msgB.scalar.val ∧
+      (pweSTA ≠ 0 → msgA.element ≠ 0 ∧ msgA.element + msgA.scalar • pweSTA ≠ 0) ∧
+      (pweAP ≠ 0 → msgB.element ≠ 0 ∧ msgB.element + msgB.scalar • pweAP ≠ 0) := by
+  obtain ⟨secA, secB, rfl⟩ := (mem_support_wpa3SaeStagePAKE_iff p ks variant mode hq
+    ssid pwId staMac apMac pwSTA pwAP out).mp hmem
+  exact ⟨secA.scalar_val_gt_one, secB.scalar_val_gt_one,
+    fun hpweA => ⟨commitRfc_element_ne_zero hpweA secA, commitRfc_recover_ne_zero hpweA secA⟩,
+    fun hpweB => ⟨commitRfc_element_ne_zero hpweB secB, commitRfc_recover_ne_zero hpweB secB⟩⟩
+
+/-- **Accepted-Session Guard Invariant for `wpa3SaeStagePAKE`:** support-level guard invariant on
+honest two-party execution (without an active network adversary and without implying
+`pwSTA = pwAP`): whenever either party outputs `some pmk`, both parties record the same completed
+4-message transcript (`out.serverTranscript = out.clientTranscript`,
+`out.clientTranscript.toTranscript? = some trFull`) with `commitRfc` commits satisfying
+`trFull.staCommit ≠ trFull.apCommit`, both peers pass `processCommitRfc` (and hence
+`processCommitGroup` and `processCommitWire`) with nonzero shared elements `kSTA ≠ 0` and
+`kAP ≠ 0`, and each accepting party outputs `some pmk` after its own `saeVerifyConfirm` accepts the
+peer's confirm tag. -/
+theorem wpa3SaeStagePAKE_accepted_sound {q bKck bPmk bKek bConfirm : ℕ} [Fact q.Prime]
+    {G : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (variant : SAEVariant) (mode : PWEMode) (hq : 5 ≤ q)
+    (ssid pwId staMac apMac pwSTA pwAP : List Byte)
+    {out : StageOutcome (WPA3SAEStageTranscript q bConfirm G) (Option (BitString bPmk))}
+    (hmem : out ∈ (ProbComp.eval ((wpa3SaeStagePAKE p ks variant mode hq ssid pwId staMac
+      apMac).execute pwSTA pwAP)).support)
+    {pmk : BitString bPmk} (hacc : out.clientKey = some pmk ∨ out.serverKey = some pmk) :
+    let ctxSTA : SAESessionCtx := ⟨ssid, pwSTA, pwId, staMac, apMac, .sta⟩
+    let ctxAP : SAESessionCtx := ⟨ssid, pwAP, pwId, apMac, staMac, .ap⟩
+    let pweSTA := derivePWE p mode ssid pwSTA pwId staMac apMac
+    let pweAP := derivePWE p mode ssid pwAP pwId apMac staMac
+    ∃ (secA secB : RfcCommitSecrets q) (trFull : WPA3SAETranscript q bConfirm G) (kSTA kAP : G),
+      out.serverTranscript = out.clientTranscript ∧
+      out.clientTranscript.toTranscript? = some trFull ∧
+      trFull.staCommit = commitRfc pweSTA secA ∧
+      trFull.apCommit = commitRfc pweAP secB ∧
+      trFull.staCommit ≠ trFull.apCommit ∧
+      kSTA ≠ 0 ∧ kAP ≠ 0 ∧
+      processCommitRfc pweSTA secA.toCommitSecrets trFull.apCommit = some kSTA ∧
+      processCommitRfc pweAP secB.toCommitSecrets trFull.staCommit = some kAP ∧
+      processCommitGroup pweSTA secA.toCommitSecrets trFull.apCommit = some kSTA ∧
+      processCommitGroup pweAP secB.toCommitSecrets trFull.staCommit = some kAP ∧
+      processCommitWire p pweSTA secA.toCommitSecrets
+        ⟨trFull.apCommit.scalar.val, p.encode trFull.apCommit.element⟩ =
+        some (p.encodeShared kSTA) ∧
+      processCommitWire p pweAP secB.toCommitSecrets
+        ⟨trFull.staCommit.scalar.val, p.encode trFull.staCommit.element⟩ =
+        some (p.encodeShared kAP) ∧
+      (out.clientKey = some pmk →
+        pmk = (saeDeriveKeys p ks variant false ctxSTA trFull.staCommit trFull.apCommit kSTA).pmk ∧
+        saeVerifyConfirm p ks variant ctxSTA
+          (saeDeriveKeys p ks variant false ctxSTA trFull.staCommit trFull.apCommit kSTA).kck
+          1 trFull.staCommit trFull.apCommit trFull.apConfirm = true) ∧
+      (out.serverKey = some pmk →
+        pmk = (saeDeriveKeys p ks variant false ctxAP trFull.apCommit trFull.staCommit kAP).pmk ∧
+        saeVerifyConfirm p ks variant ctxAP
+          (saeDeriveKeys p ks variant false ctxAP trFull.apCommit trFull.staCommit kAP).kck
+          1 trFull.apCommit trFull.staCommit trFull.staConfirm = true) := by
+  obtain ⟨secA, secB, rfl⟩ := (mem_support_wpa3SaeStagePAKE_iff p ks variant mode hq
+    ssid pwId staMac apMac pwSTA pwAP out).mp hmem
+  dsimp only [wpa3SaeRunSession] at hacc ⊢
+  set pweSTA := derivePWE p mode ssid pwSTA pwId staMac apMac
+  set pweAP := derivePWE p mode ssid pwAP pwId apMac staMac
+  set msgA := commitRfc pweSTA secA
+  set msgB := commitRfc pweAP secB
+  cases hA : processCommitRfc pweSTA secA.toCommitSecrets msgB with
+  | none => simp [hA] at hacc
+  | some kSTA =>
+    cases hB : processCommitRfc pweAP secB.toCommitSecrets msgA with
+    | none => simp [hA, hB] at hacc
+    | some kAP =>
+      have hgrp {pwe : G} {ownSec : CommitSecrets q} {peer : CommitMsg q G} {k : G}
+          (hr : processCommitRfc pwe ownSec peer = some k) :
+          processCommitGroup pwe ownSec peer = some k := by
+        unfold processCommitRfc at hr
+        split_ifs at hr
+        exact hr
+      obtain ⟨_, _, hneBA, _, _, hkSTA⟩ :=
+        (processCommitRfc_eq_some_iff pweSTA secA.toCommitSecrets msgB kSTA).mp hA
+      obtain ⟨_, _, _, _, _, hkAP⟩ :=
+        (processCommitRfc_eq_some_iff pweAP secB.toCommitSecrets msgA kAP).mp hB
+      let ctxSTA : SAESessionCtx := ⟨ssid, pwSTA, pwId, staMac, apMac, .sta⟩
+      let ctxAP : SAESessionCtx := ⟨ssid, pwAP, pwId, apMac, staMac, .ap⟩
+      let keysSTA := saeDeriveKeys p ks variant false ctxSTA msgA msgB kSTA
+      let keysAP := saeDeriveKeys p ks variant false ctxAP msgB msgA kAP
+      let cA := saeMakeConfirm p ks variant ctxSTA keysSTA.kck 1 msgA msgB
+      let cB := saeMakeConfirm p ks variant ctxAP keysAP.kck 1 msgB msgA
+      refine ⟨secA, secB, ⟨msgA, msgB, cA, cB⟩, kSTA, kAP, rfl, rfl, rfl, rfl,
+        fun h => hneBA h.symm, hkSTA, hkAP, hA, hB, hgrp hA, hgrp hB,
+        processCommitWire_of_processCommitRfc_eq_some p pweSTA _ hA,
+        processCommitWire_of_processCommitRfc_eq_some p pweAP _ hB, ?_, ?_⟩
+      · intro hc
+        simp only [Option.map_some] at hc
+        split_ifs at hc with hv
+        exact ⟨(Option.some.inj hc).symm, hv⟩
+      · intro hs
+        simp only [Option.map_some] at hs
+        split_ifs at hs with hv
+        exact ⟨(Option.some.inj hs).symm, hv⟩
+
+/-- **Honest Non-Vacuity of `wpa3SaeStagePAKE`:** for every `5 ≤ q` and matching password `pw`
+with nonzero derived PWE, `wpa3SaeStagePAKE` admits an accepted 4-message execution in support
+where both peers output `some pmk`. -/
+theorem wpa3SaeStagePAKE_nonvacuous {q bKck bPmk bKek bConfirm : ℕ} [Fact q.Prime]
+    {G : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (variant : SAEVariant) (mode : PWEMode) (hq : 5 ≤ q)
+    (ssid pwId staMac apMac pw : List Byte)
+    (hpwe : derivePWE p mode ssid pw pwId staMac apMac ≠ 0) :
+    ∃ (out : StageOutcome (WPA3SAEStageTranscript q bConfirm G) (Option (BitString bPmk)))
+      (trFull : WPA3SAETranscript q bConfirm G) (pmk : BitString bPmk),
+      out ∈ (ProbComp.eval ((wpa3SaeStagePAKE p ks variant mode hq ssid pwId staMac
+        apMac).execute pw pw)).support ∧
+      out.clientTranscript.toTranscript? = some trFull ∧
+      out.clientKey = some pmk ∧ out.serverKey = some pmk := by
+  have hcard : 1 < Fintype.card (RfcCommitSecrets q) :=
+    lt_of_lt_of_le Nat.one_lt_two (two_le_card_rfcCommitSecrets q hq)
+  obtain ⟨secA, secB, hne⟩ := Fintype.exists_pair_of_one_lt_card hcard
+  refine ⟨wpa3SaeRunSession p ks variant mode ssid pwId staMac apMac pw pw secA secB, ?_⟩
+  have hmem : wpa3SaeRunSession p ks variant mode ssid pwId staMac apMac pw pw secA secB ∈
+      (ProbComp.eval ((wpa3SaeStagePAKE p ks variant mode hq ssid pwId staMac apMac).execute
+        pw pw)).support :=
+    (mem_support_wpa3SaeStagePAKE_iff p ks variant mode hq ssid pwId staMac apMac pw pw _).mpr
+      ⟨secA, secB, rfl⟩
+  rw [wpa3SaeRunSession_honest_eq p ks variant mode ssid pwId staMac apMac pw secA secB
+    hpwe hne.symm] at hmem ⊢
+  exact ⟨⟨_, _, _, _⟩, _, hmem, rfl, rfl, rfl⟩
+
+/-- **Round-1 Commit-Marginal Bridge:** on matching password `pw`, the Round-1 `(staCommit,
+apCommit)` marginal of `wpa3SaeStagePAKE` equals `passiveCommitRfcLaw q hq pwe` (so under
+`[Fintype G]`, `Fintype.card G = q`, and nonzero derived PWEs `pwe₁ ≠ 0`, `pwe₂ ≠ 0`, any two
+Round-1 marginals satisfy the `≤ 24 / q` statistical password-hiding bound
+`closeTo_passiveCommitRfcLaw_of_ne_zero`). -/
+theorem wpa3SaeStagePAKE_commits_eq_passiveCommitRfcLaw
+    {q bKck bPmk bKek bConfirm : ℕ} [Fact q.Prime]
+    {G : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (variant : SAEVariant) (mode : PWEMode) (hq : 5 ≤ q)
+    (ssid pwId staMac apMac pw : List Byte) :
+    (ProbComp.eval ((wpa3SaeStagePAKE p ks variant mode hq ssid pwId staMac apMac).execute
+        pw pw)).map
+      (fun out => (out.clientTranscript.staCommit, out.clientTranscript.apCommit)) =
+      passiveCommitRfcLaw q hq (derivePWE p mode ssid pw pwId staMac apMac) := by
+  have := RfcCommitSecrets.nonempty q hq
+  have hpweEq : derivePWE p mode ssid pw pwId apMac staMac =
+      derivePWE p mode ssid pw pwId staMac apMac :=
+    derivePWE_comm p mode ssid pw pwId apMac staMac
+  rw [passiveCommitRfcLaw,
+    ← uniformOfFintype_rfcCommitSecrets_map q hq (derivePWE p mode ssid pw pwId staMac apMac)]
+  simp only [wpa3SaeStagePAKE, wpa3SaeRunSession, hpweEq,
+    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map, PMF.bind_bind,
+    PMF.pure_bind, Function.comp_def]
 
 /-! ### WPA3 SAE-PK and SAE-PK+ Specification (`hostap` `src/common/sae_pk.c`) -/
 

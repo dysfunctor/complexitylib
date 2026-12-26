@@ -901,4 +901,32 @@ private example (sampleKey : ℕ → ProbComp (ZMod 7))
     sampleKey 1 ∅ prog sid0 hrec ke3?₁ ke3?₂ ke1? hx pwBad none
   exact ⟨hnoop3, hnoop1, htest⟩
 
+/-- Party-isolated registration witness for `opaqueUCProtocol`: client `1`'s `storePwdFile` is a
+no-op, client `1`'s `register uidAlice pwGood` stages a pending registration without mutating
+server `0`'s `files` in zero network steps, and `deliverRegister uidAlice` installs the
+cryptographic record on server `0`. -/
+private example :
+    let s₀ : OPAQUEUCState 7 (ZMod 7) (ZMod 7) Mask7 (ZMod 7) Tag7 :=
+      { secParam := 1, serverCorrupt := false, clientCorrupt := false }
+    let s₁ := (opaqueUCOnInput cfgUC7 1 (.register uidAlice pwGood) s₀).2
+    let r₂ := opaqueUCOnNet cfgUC7 (.deliverRegister uidAlice) s₁
+    opaqueUCOnInput cfgUC7 1 (.storePwdFile uidAlice pwGood) s₀ = (none, s₀) ∧
+    s₁.getFile uidAlice = none ∧
+    s₁.getPendingReg uidAlice = some { password := pwGood, delivered := false } ∧
+    r₂.1 = .regDelivered true ∧
+    (r₂.2.getFile uidAlice).isSome := by
+  intro s₀ s₁ r₂
+  have hreg : runRegistration cfgUC7 uidAlice pwGood =
+      some (idealRegistrationOutput paramsUC7 (paramsUC7.deriveOprfKey setup7.oprfSeed uidAlice)
+        pwGood (setup7.serverPublicKey 1) (some 1) (some 2) 4) :=
+    finalizeRegistration_eq_some paramsUC7 pwGood unit5 (setup7.serverPublicKey 1) uidAlice
+      setup7.oprfSeed (some 1) (some 2) 4 (by decide) (by decide) (by decide)
+  have hs₀P : s₀.getPendingReg uidAlice = none := rfl
+  have hs₀F : s₀.getFile uidAlice = none := rfl
+  refine ⟨by simp [opaqueUCOnInput, OPAQUEUCState.isCorrupt, s₀],
+    by simp [s₁, opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀P, hs₀F, s₀],
+    by simp [s₁, opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀P, s₀],
+    by simp [r₂, s₁, opaqueUCOnInput, opaqueUCOnNet, OPAQUEUCState.isCorrupt, hs₀P, hs₀F, s₀, hreg],
+    by simp [r₂, s₁, opaqueUCOnInput, opaqueUCOnNet, OPAQUEUCState.isCorrupt, hs₀P, hs₀F, s₀, hreg]⟩
+
 end CslibFrontierTests.Crypto.OPAQUE

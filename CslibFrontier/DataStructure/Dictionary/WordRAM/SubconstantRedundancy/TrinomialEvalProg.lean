@@ -55,8 +55,8 @@ engine (`RuntimeReducedKWise.Horner`) to `trinomialPolyHash`:
 * `triScratch_disjoint_stream`, `triScratch_disjoint_clmul`,
   `TrinomialParamsValid.clmulTabRep_of_modifies`: footprint disjointness and disjoint-write `clmul`
   table invariance.
-* `extractTrinomialSeed_eq_trinomialBitsEquiv`, `extractTrinomialSeed_congr`,
-  `extractTrinomialSeed_of_modifies`: seed extraction laws.
+* `extractTrinomialSeed_eq_trinomialBitsEquiv`, `extractTrinomialSeed_congr_reads`,
+  `extractTrinomialSeed_congr`, `extractTrinomialSeed_of_modifies`: seed extraction laws.
 * `evalTrinomialGenProg_framedTriple`, `realizes_evalTrinomialGen`: exact trinomial evaluation and
   parameter-free `Realizes .exact` certification.
 
@@ -237,15 +237,34 @@ theorem extractTrinomialSeed_eq_trinomialBitsEquiv
   congr 1
   ring
 
+private theorem triSeedBitEnd_le {seedBitOff c_eff L₀ k_deg t_step j m : ℕ}
+    (hdeg : 2 * L₀ * c_eff = 2 * 3 ^ t_step) (hj : j < k_deg) (hm : m < 2 * L₀) :
+    seedBitOff + (j * (2 * L₀) + m) * c_eff + c_eff ≤
+      seedBitOff + k_deg * (2 * 3 ^ t_step) := by
+  have h1 : j * (2 * L₀) + m + 1 ≤ k_deg * (2 * L₀) := by stride_omega
+  have h2 := Nat.mul_le_mul_right c_eff h1
+  rw [Nat.succ_mul, Nat.mul_assoc, hdeg] at h2
+  omega
+
 private theorem triSeedBitPos_lt {seedBitOff c_eff L₀ k_deg t_step totalBits j m : ℕ}
     (hdeg : 2 * L₀ * c_eff = 2 * 3 ^ t_step) (hc : 0 < c_eff)
     (hbound : seedBitOff + k_deg * (2 * 3 ^ t_step) ≤ totalBits)
     (hj : j < k_deg) (hm : m < 2 * L₀) :
     seedBitOff + (j * (2 * L₀) + m) * c_eff < totalBits := by
-  have h1 : j * (2 * L₀) + m + 1 ≤ k_deg * (2 * L₀) := by stride_omega
-  have h2 := Nat.mul_le_mul_right c_eff h1
-  rw [Nat.succ_mul, Nat.mul_assoc, hdeg] at h2
+  have := triSeedBitEnd_le (seedBitOff := seedBitOff) hdeg hj hm
   omega
+
+/-- Bitstream-read congruence for `extractTrinomialSeed` on `c_eff`-bit reads inside
+`[seedBitOff, seedBitOff + k_deg * (2 * 3 ^ t_step))` at any word width. -/
+theorem extractTrinomialSeed_congr_reads {streamBase seedBitOff c_eff L₀ k_deg t_step w : ℕ}
+    {hdeg : 2 * L₀ * c_eff = 2 * 3 ^ t_step} {mem mem' : ℕ → ℕ}
+    (heq : ∀ off, seedBitOff ≤ off →
+      off + c_eff ≤ seedBitOff + k_deg * (2 * 3 ^ t_step) →
+      readBitsAt streamBase off c_eff w mem' = readBitsAt streamBase off c_eff w mem) :
+    extractTrinomialSeed streamBase seedBitOff c_eff L₀ k_deg t_step w hdeg mem' =
+      extractTrinomialSeed streamBase seedBitOff c_eff L₀ k_deg t_step w hdeg mem :=
+  funext fun j => Fin.ext (packLimbs_congr fun _ hm =>
+    heq _ (Nat.le_add_right _ _) (triSeedBitEnd_le hdeg j.isLt hm))
 
 /-- Word-range congruence for `extractTrinomialSeed` on `[streamBase, +packedWords totalBits 1 w)`.
 -/
@@ -254,12 +273,9 @@ theorem extractTrinomialSeed_congr {streamBase seedBitOff c_eff L₀ k_deg t_ste
     (hw : 0 < w) (hbound : seedBitOff + k_deg * (2 * 3 ^ t_step) ≤ totalBits)
     (heq : ∀ a, streamBase ≤ a → a < streamBase + packedWords totalBits 1 w → mem' a = mem a) :
     extractTrinomialSeed streamBase seedBitOff c_eff L₀ k_deg t_step w hdeg mem' =
-      extractTrinomialSeed streamBase seedBitOff c_eff L₀ k_deg t_step w hdeg mem := by
-  funext j
-  refine Fin.ext (packLimbs_congr fun m hm => ?_)
-  rcases Nat.eq_zero_or_pos c_eff with rfl | hc_pos
-  · simp [readBitsAt, readBitSlice]
-  · exact readBitsAt_congr hw (triSeedBitPos_lt hdeg hc_pos hbound j.isLt hm) heq
+      extractTrinomialSeed streamBase seedBitOff c_eff L₀ k_deg t_step w hdeg mem :=
+  extractTrinomialSeed_congr_reads fun _ _ hhi =>
+    readBitsAt_congr_of_add_le hw (hhi.trans hbound) heq
 
 /-- Preserve `extractTrinomialSeed` across `Memory.Modifies S` when `S` is disjoint from
 `triStreamSet`. -/

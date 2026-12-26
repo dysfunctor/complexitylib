@@ -170,6 +170,12 @@ inductive DefaultDigitInput where
   let z := NumExpr.maximum (.leaf .oldDefault) (.leaf .firstRank)
   .maximum (.mul (.const 1 4) u) (.minimum (.mul (.const 1 4) z) (.mul (.const 3 4) u))
 
+/-- The default formula is a valid expression on leaves in `[-1, 1]`. -/
+theorem defaultQuarterExpr_valid (a : DefaultDigitInput → ℝ) (h : ∀ i, |a i| ≤ 1) :
+    defaultQuarterExpr.Valid a :=
+  ⟨⟨⟨by norm_num, by norm_num⟩, h _⟩, ⟨⟨by norm_num, by norm_num⟩, h _, h _⟩,
+    ⟨by norm_num, by norm_num⟩, h _⟩
+
 /-- The inputs of one entry update. -/
 inductive EntryUpdateInput where
   /-- Half the entry size, in the input unit. -/
@@ -344,10 +350,11 @@ private theorem defaultQuarterDigits_spec (floor : ℕ → Dig)
     (count := X.count n j) (fun _ _ y _ => (abs_le.mp (he y 0)).2) (fun _ _ y _ => hw y 0) (K j)
   let operand := x.defaultOperand floor (X.repPos n j) (n j) (K j) (X.count n j)
   let a o := streamVal fun t => (operand o t).val
-  have hquarterConst : (NumExpr.const 1 4).Valid a := ⟨by decide, by decide⟩
-  have hlargeConst : (NumExpr.const 3 4).Valid a := ⟨by decide, by decide⟩
-  have hvalid : defaultQuarterExpr.Valid a :=
-    ⟨⟨hquarterConst, hu1⟩, ⟨⟨hquarterConst, hz1, hK1⟩, ⟨hlargeConst, hu1⟩⟩⟩
+  have hvalid : defaultQuarterExpr.Valid a := defaultQuarterExpr_valid a fun i => by
+    cases i
+    · exact hz1
+    · exact hu1
+    · exact hK1
   let u := CandidateRow.thresholdAt mask n K ρ R Δ j
   let first := Finset.kthLargest (K j) (Finset.range (X.count n j))
     (PosList.guarded (X.repPos n j) (fun y => w y 0))

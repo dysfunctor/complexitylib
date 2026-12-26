@@ -13,19 +13,23 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 /-!
 # Environment, Validity, and Postcondition for Bitstream 4-Pass Pair Radix Sort
 
-Defines the public environment (`PairRadixEnv`), its `10`-word `WordEncoding` (`encPairRadixEnv`),
+Defines the public environments (`PairRadixEnv` and `FillCodeSortEnv`), their `10`-word and
+`13`-word `WordEncoding`s (`encPairRadixEnv` and `encFillCodeSortEnv`),
 the pure bitstream pair accessor (`readPairAt`), the named layout validity predicate
 (`PairRadixValid` and `PairRadixValid.of_frontier`), and the framed postcondition structure
 (`PairRadixSortPost`) for `LeafSort.PairRadix`.
 
-Kept separate from `LeafSort.PairRadix` so that `word_enc_structure encPairRadixEnv` elaborates
-its public `@[simp]` coordinate equations without privately imported Mathlib `@[simp]` lemmas
+Kept separate from `LeafSort.PairRadix` so that `word_enc_structure` elaborates
+their public `@[simp]` coordinate equations without privately imported Mathlib `@[simp]` lemmas
 (from `SeedSampleBase` / `SubtreeSample.BucketRank`) entering the public `module` interface.
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.PairRadixEnv`,
   `encPairRadixEnv`: `10`-word bitstream pair-radix-sort environment and register encoding.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.FillCodeSortEnv`,
+  `encFillCodeSortEnv`: `13`-word environment bundling a strided source field descriptor
+  `(srcBitOff, srcBits, srcStride)` with a `PairRadixEnv`, and its faithful register encoding.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.readPairAt`: pure
   bitstream `(key, val)` pair accessor at arbitrary bit offset `off`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.PairRadixValid`,
@@ -82,6 +86,25 @@ word_enc_structure encPairRadixEnv : PairRadixEnv where
   tmpBitOff : wordWords, cntBitOff : wordWords
 
 instance : WordEncoding PairRadixEnv := ⟨10, encPairRadixEnv⟩
+
+/-- Thirteen-word runtime environment for packing strided `srcBits`-wide source fields into the
+primary pair array of `re` (and optionally sorting them with `pairRadixSortProg re`). -/
+structure FillCodeSortEnv where
+  /-- Starting bit offset of source field `0` inside `re.streamBase`. -/
+  srcBitOff : ℕ
+  /-- Bit width of each source field (`srcBits ≤ w`). -/
+  srcBits : ℕ
+  /-- Bit stride between consecutive source fields. -/
+  srcStride : ℕ
+  /-- Target pair-radix environment (`10` words). -/
+  re : PairRadixEnv
+  deriving DecidableEq
+
+/-- Faithful `13`-word register encoding of `FillCodeSortEnv`. -/
+word_enc_structure encFillCodeSortEnv : FillCodeSortEnv where
+  srcBitOff : wordWords, srcBits : wordWords, srcStride : wordWords, re : encPairRadixEnv
+
+instance : WordEncoding FillCodeSortEnv := ⟨13, encFillCodeSortEnv⟩
 
 /-- Read packed `(key, val)` pair `idx` at bitstream offset `off` inside `streamBase`. -/
 @[expose] def readPairAt (streamBase off keyBits valBits w : ℕ) (mem : ℕ → ℕ)

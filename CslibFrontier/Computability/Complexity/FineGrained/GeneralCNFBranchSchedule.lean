@@ -10,29 +10,35 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.SparseBranchAsymptotics
 public import CslibFrontier.Logics.Propositional.CNF.SparseDesignCounter
-public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Bounds
-public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParameters
-public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingTree
+public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingTreeBounds
 
 /-!
-# Section 6.4 Proposition 6.4 disjoint sparsification leaf-to-root schedule and recovery
+# Section 6.4 Proposition 6.4 combinatorial per-leaf schedule, leaf bound, and recovery
 
-This module connects the Section 6.4 disjoint counting-sparsification tree
-(`CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingTree`,
-`CountingParameters`, and `Bounds`) with the Section 6.3 compiled parity-row
-`ReplacementDesign` recovery (`CslibFrontier.Logics.Propositional.CNF.SparseDesignCounter`) and the
-Section 5.5 / 6.3 `interpolationScale` domain-examination bounds
-(`CslibFrontier.Computability.Complexity.FineGrained.SparseBranchAsymptotics`) of
-[OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH] (printed pp. 38–47):
+This module proves **noncomputable combinatorial per-leaf steps** toward Proposition 6.4 of
+[OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH] (printed pp. 38-47), connecting
+the Section 6.4 disjoint counting-sparsification tree and root leaf-count bound
+(`CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingTreeBounds`, `CountingTree`,
+`CountingParameters`, and `Bounds`) with the Section 6.3 compiled parity-row `ReplacementDesign`
+recovery (`CslibFrontier.Logics.Propositional.CNF.SparseDesignCounter`) and the Section 5.5 / 6.3
+`interpolationScale` domain-examination bounds
+(`CslibFrontier.Computability.Complexity.FineGrained.SparseBranchAsymptotics`). It is not the
+computable native multi-tape Turing-machine endpoint, which lives in
+`CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint`.
 
-1. **Proposition 6.4 sparsification parameter and leaf clause-density bounds (§6.4, pp. 43–44)**:
+1. **Proposition 6.4 sparsification parameter, root leaf-count, and leaf clause-density bounds
+   (§6.4, pp. 43-44)**:
    At `s = numGroups n = ⌊√⌈log₂ n⌉ / ⌈log₂ ⌈log₂ n⌉⌉²⌋`, `CNF.prop64ThresholdBase k n` selects
    the Appendix A.3 dyadic threshold base `M = countingThresholdBase k (numGroups n) ≥ 2`, and
-   `CNF.prop64Leaves k φ = countingLeaves (fun j => M ^ j) (reduce φ.toClauseSet)` enumerates the
-   disjoint counting-sparsification leaves of `φ`:
+   `CNF.prop64Leaves k φ = countingLeaves (fun j => M ^ j) (reduce (nontautological φ.toClauseSet))`
+   enumerates the disjoint counting-sparsification leaves of `φ`:
    - `CNF.sum_modelCountOn_prop64Leaves` and `CNF.countP_eval_toCNF_prop64Leaves`: exact leaf-summed
      model-count conservation `((φ.prop64Leaves k).map fun L => L.toCNF.modelCountOn declared).sum =
      φ.modelCountOn declared` and `0`/`1` assignment partition.
+   - `CNF.length_prop64Leaves_le`: for any width-`≤ k` CNF `φ : CNF V` whenever
+     `1 ≤ numGroups (Fintype.card V)`,
+     `(φ.prop64Leaves k).length ≤ 2 ^ (Fintype.card V / numGroups (Fintype.card V) + 1)` via
+     `length_countingLeaves_nontautological_thresholdBase_le`.
    - `CNF.length_le_of_mem_prop64Leaves`: for any width-`≤ k` CNF `φ : CNF V` and any leaf
      `L ∈ φ.prop64Leaves k`, `L.toCNF` has clause width `≤ k`, per-variable occurrence at most
      `2 * ∑ c ∈ range k, M ^ c`, and (when `1 ≤ Fintype.card V`) clause count
@@ -43,8 +49,8 @@ Section 5.5 / 6.3 `interpolationScale` domain-examination bounds
      `CNF.prop64ThresholdBase k n ≤ C_M * (Nat.clog 2 n) ^ 2` and
      `CNF.prop64LeafClauseRatio k n ≤ C_B * (Nat.clog 2 n) ^ (2 * (k - 1))`, discharging the
      Section 6.3 polylogarithmic clause-density hypothesis with exponent `β_B = 2 * (k - 1)`.
-2. **Unified Section 6.3 `ReplacementDesign` constant-term recovery and
-   `2 ^ (A * interpolationScale n)` domain-examination bounds (§5.4–5.5 & §6.3, pp. 38–43)**:
+2. **Noncomputable combinatorial Section 6.3 `ReplacementDesign` constant-term recovery and
+   `2 ^ (A * interpolationScale n)` domain-examination bounds (§5.4-5.5 and §6.3, pp. 38-43)**:
    - `CNF.exists_branch_schedule_recovery_and_examBound_parityRowSystem_of_le_clog_pow` and
      `CNF.exists_greedy_parityRowSystem_recovery_and_examBound_of_le_clog_pow`: combine
      `SparseBranchAsymptotics` with `CNF.SparseDesignCounter` so that the same per-branch
@@ -52,18 +58,29 @@ Section 5.5 / 6.3 `interpolationScale` domain-examination bounds
      recovery of `commonZeroCount univ (φ.parityRowSystem rows)` (and `φ.modelCountOn Finset.univ`
      after `3 * n` greedy rounds) via `univariateClearedParityTruncatedSum`, numerator degree at
      most `(k * (rowBound (2 * β_B + 5) n' - 1)) * (8 * Fintype.card V)`, and per-branch /
-     branch-summed `2 ^ (A * interpolationScale (Fintype.card V))` domain-examination bounds.
-3. **End-to-end Proposition 6.4 leaf-to-root decomposition for arbitrary `k`-CNFs
-   (§6.4, pp. 43–44)**:
-   - `CNF.exists_prop64Leaves_greedy_recovery_and_examBound`: for any `k ≥ 2`, there exists
-     `N₂ ≥ 16384` such that for any finite variable type `V` with `N₂ ≤ Fintype.card V` and any
-     width-`≤ k` CNF `φ : CNF V` (with no clause-count or occurrence restriction on `φ`),
+     branch-summed `2 ^ (A * interpolationScale (Fintype.card V))` domain-examination bounds. In
+     `CNF.exists_greedy_parityRowSystem_recovery_and_examBound_of_le_clog_pow`, the universal
+     quantification over greedy step sequences `γ : ℕ → Fin P → Fin φ.length × Bool` is vacuous on
+     `φ = []` (since `1 ≤ P` makes `Fin P → Fin 0 × Bool` empty); by contrast,
+     `CNF.exists_parityRowSystem_modelCountOn_recovery_and_examBound_of_le_clog_pow` produces an
+     explicit witness list `rows` for every formula including `φ = []`.
+3. **Combinatorial per-leaf Proposition 6.4 decomposition with root leaf-count bound for arbitrary
+   `k`-CNFs (§6.4, pp. 43-44)**:
+   - `CNF.exists_prop64Leaves_greedy_recovery_and_examBound` and
+     `CNF.exists_prop64Leaves_modelCountOn_recovery_and_examBound`: noncomputable combinatorial
+     per-leaf steps toward Proposition 6.4 (not the native-TM endpoint in
+     `CountingNativeEndpoint.lean`). For any `k ≥ 2`, there exists `N₂ ≥ 16384` such that for any
+     finite variable type `V` with `N₂ ≤ Fintype.card V` and any width-`≤ k` CNF `φ : CNF V`
+     (with no clause-count or occurrence restriction on `φ`), `1 ≤ numGroups (Fintype.card V)`,
+     `(φ.prop64Leaves k).length ≤ 2 ^ (Fintype.card V / numGroups (Fintype.card V) + 1)`,
      `φ.modelCountOn Finset.univ` equals the sum of `L.toCNF.modelCountOn Finset.univ` across
-     `L ∈ φ.prop64Leaves k`, and every leaf formula `L.toCNF` admits Lemma 6.1 initial parity rows
-     and Lemma 6.2 greedy extensions whose `3 * n`-round `ReplacementDesign` family recovers
-     `L.toCNF.modelCountOn Finset.univ` with univariate degree
-     `≤ (k * (rowBound β n' - 1)) * (8 * n)` and branch-summed examination count
-     `≤ (2 : ℝ) ^ ((CNF.prop64BranchExamScaleCoeff k + 32) * interpolationScale (Fintype.card V))`.
+     `L ∈ φ.prop64Leaves k`, and every leaf formula `ψ := L.toCNF` satisfies the per-leaf recovery
+     and `2 ^ ((CNF.prop64BranchExamScaleCoeff k + 32) * interpolationScale (Fintype.card V))`
+     branch-summed examination bounds. In
+     `CNF.exists_prop64Leaves_greedy_recovery_and_examBound`, the inner universal quantification
+     over greedy extensions `γ : ℕ → Fin P → Fin ψ.length × Bool` is vacuous on an empty leaf
+     `ψ = []`, whereas `CNF.exists_prop64Leaves_modelCountOn_recovery_and_examBound` gives a
+     non-vacuous existential parity-row witness `rows` on every leaf (empty or nonempty).
 
 ## Main definitions
 
@@ -80,6 +97,7 @@ Section 5.5 / 6.3 `interpolationScale` domain-examination bounds
 * `CNF.one_le_prop64LeafClauseRatio`
 * `CNF.sum_modelCountOn_prop64Leaves`
 * `CNF.countP_eval_toCNF_prop64Leaves`
+* `CNF.length_prop64Leaves_le`
 * `CNF.length_le_of_mem_prop64Leaves`
 * `CNF.exists_prop64ThresholdBase_le_mul_clog_sq`
 * `CNF.prop64ThresholdBase_three_le`: width 3 with explicit constant `256`.
@@ -127,12 +145,13 @@ variable {V : Type*} {n' : ℕ}
   2 * (∑ c ∈ range k, (CNF.prop64ThresholdBase k n) ^ c) + 1
 
 /-- The Proposition 6.4 disjoint counting-sparsification leaf list of `φ : CNF V` at geometric
-threshold schedule `θ j = (CNF.prop64ThresholdBase k (Fintype.card V)) ^ j`
-([OpenAI2026ETH], Lemma 6.3 & Proposition 6.4, pp. 43–44). -/
+threshold schedule `θ j = (CNF.prop64ThresholdBase k (Fintype.card V)) ^ j`, filtering
+tautological clauses before `reduce` so the Appendix A.3 leaf-count bound applies to arbitrary
+width-`≤ k` formulas ([OpenAI2026ETH], Lemma 6.3 and Proposition 6.4, pp. 43-44). -/
 @[expose] def CNF.prop64Leaves (k : ℕ) [Fintype V] [DecidableEq V] (φ : CNF V) :
     List (ClauseSet V) :=
   countingLeaves (fun j => (CNF.prop64ThresholdBase k (Fintype.card V)) ^ j)
-    (reduce φ.toClauseSet)
+    (reduce (nontautological φ.toClauseSet))
 
 /-- The Lemma 4.8 / Section 6.3 replacement schedule exponent `β = 2 * (2 * (k - 1)) + 5`
 associated to the Proposition 6.4 leaf clause-density exponent `β_B = 2 * (k - 1)`. -/
@@ -159,7 +178,7 @@ theorem CNF.sum_modelCountOn_prop64Leaves [Fintype V] [DecidableEq V]
     (k : ℕ) (φ : CNF V) (declared : Finset V) :
     ((φ.prop64Leaves k).map fun L => L.toCNF.modelCountOn declared).sum =
       φ.modelCountOn declared :=
-  sum_modelCountOn_countingLeaves_reduce_toClauseSet
+  sum_modelCountOn_countingLeaves_nontautological
     (fun j => (CNF.prop64ThresholdBase k (Fintype.card V)) ^ j) φ declared
 
 /-- **Proposition 6.4 exact assignment partition:**
@@ -169,8 +188,21 @@ theorem CNF.countP_eval_toCNF_prop64Leaves [Fintype V] [DecidableEq V]
     (k : ℕ) (φ : CNF V) (x : V → Bool) :
     ((φ.prop64Leaves k).map ClauseSet.toCNF).countP (fun F => F.eval x) =
       if φ.eval x then 1 else 0 :=
-  countP_eval_toCNF_countingLeaves_of_sat_iff _
-    (sat_reduce_iff.trans (CNF.sat_toClauseSet_iff φ x))
+  countP_eval_toCNF_countingLeaves_nontautological
+    (fun j => (CNF.prop64ThresholdBase k (Fintype.card V)) ^ j) φ x
+
+/-- **Proposition 6.4 root leaf-count bound:**
+For any width-`≤ k` CNF `φ : CNF V`, whenever `1 ≤ numGroups (Fintype.card V)`, the
+counting-sparsification leaf list `φ.prop64Leaves k` has length at most
+`2 ^ (Fintype.card V / numGroups (Fintype.card V) + 1)` via
+`length_countingLeaves_nontautological_thresholdBase_le`. -/
+theorem CNF.length_prop64Leaves_le [Fintype V] [DecidableEq V]
+    {φ : CNF V} {k : ℕ} (hk : ∀ c ∈ φ, c.length ≤ k)
+    (hs : 1 ≤ numGroups (Fintype.card V)) :
+    (φ.prop64Leaves k).length ≤
+      2 ^ (Fintype.card V / numGroups (Fintype.card V) + 1) :=
+  length_countingLeaves_nontautological_thresholdBase_le hs φ hk Finset.univ
+    (fun _ _ => Finset.mem_univ _) (by simp only [Finset.card_univ, le_rfl])
 
 /-- **Proposition 6.4 leaf width, variable-occurrence, and clause-density bounds:**
 If `∀ c ∈ φ, c.length ≤ k`, then for every leaf `L ∈ φ.prop64Leaves k`:
@@ -193,7 +225,8 @@ theorem CNF.length_le_of_mem_prop64Leaves [Fintype V] [DecidableEq V]
   have hsparse : Sparse (M ^ ·) L :=
     sparse_of_mem_countingLeaves_pow (CNF.two_le_prop64ThresholdBase k _) hL
   have hL_k : ∀ C ∈ L, C.card ≤ k := card_le_of_mem_countingLeaves (fun C hC =>
-    let ⟨c, hc, hcard⟩ := CNF.exists_card_le_of_mem_toClauseSet (reduce_subset _ hC)
+    let ⟨c, hc, hcard⟩ :=
+      CNF.exists_card_le_of_mem_toClauseSet (nontautological_subset _ (reduce_subset _ hC))
     hcard.trans (hk c hc)) hL
   refine ⟨fun c hc => ClauseSet.length_le_of_mem_toCNF hL_k hc,
     fun v => ClauseSet.occurrences_toCNF L v ▸ occurrences_le_of_sparse hθ1 hsparse hL_k v,
@@ -421,9 +454,10 @@ theorem CNF.exists_branch_schedule_recovery_and_examBound_parityRowSystem_of_le_
   exact ⟨N₁, hN₁, fun {V _ _ φ n' B W} hk hcard hm hB hW_bound {rows} hW hlen e =>
     (hsched hk hcard hm hB hW_bound hW hlen e).toRecovery hk hlen⟩
 
-/-- **Unified Lemma 6.1 + Lemma 6.2 + Section 6.3 greedy parity-test schedule with
+/-- **Noncomputable combinatorial Section 6.3 greedy parity-test schedule with
 `ReplacementDesign` constant-term recovery and `2 ^ (A * interpolationScale n)` bounds:**
-For any `k C_B β_B : ℕ`, at the threshold `N₁ ≥ 16384` of
+This is a noncomputable combinatorial step toward Proposition 6.4 (not the native-TM endpoint in
+`CountingNativeEndpoint.lean`). For any `k C_B β_B : ℕ`, at the threshold `N₁ ≥ 16384` of
 `CNF.exists_greedy_parityRowSystem_branch_schedule_and_examBound_of_le_clog_pow k C_B β_B`, for
 any width-`≤ k` CNF `φ : CNF V` with `N₁ ≤ Fintype.card V`, `1 ≤ B`,
 `B ≤ C_B * Nat.clog 2 (Fintype.card V) ^ β_B`, and `φ.length ≤ B * Fintype.card V`, there exist
@@ -435,7 +469,12 @@ extension `A` up to stage `3 * Fintype.card V`:
    `commonZeroCount univ (φ.parityRowSystem (A i))` (and `φ.modelCountOn Finset.univ` at stage
    `3 * Fintype.card V`) via `univariateClearedParityTruncatedSum` with numerator degree
    `≤ (k * (rowBound (2 * β_B + 5) n' - 1)) * (8 * Fintype.card V)` and per-branch / branch-summed
-   `2 ^ (A * interpolationScale n)` domain-examination bounds. -/
+   `2 ^ (A * interpolationScale n)` domain-examination bounds.
+
+Note that on `φ = []`, `1 ≤ P` makes `Fin P → Fin 0 × Bool` empty, so the universal quantification
+over greedy step sequences `(A, γ)` is vacuous; use
+`CNF.exists_parityRowSystem_modelCountOn_recovery_and_examBound_of_le_clog_pow` for an explicit
+parity-row witness covering both `φ = []` and nonempty `φ`. -/
 theorem CNF.exists_greedy_parityRowSystem_recovery_and_examBound_of_le_clog_pow
     (k C_B β_B : ℕ) :
     ∃ N₁ : ℕ, 16384 ≤ N₁ ∧
@@ -492,16 +531,16 @@ private noncomputable def greedyTrajectory [Fintype V] [DecidableEq V]
     let L := greedyTrajectory φ P A₀ i
     L ++ [testRow (nextGreedyStep φ P L)]
 
-/-- **Unconditional Section 6.3 parity-row system existence, `ReplacementDesign` recovery of
-`φ.modelCountOn Finset.univ`, degree bound, and `2 ^ (A * interpolationScale n)` examination
-bound:**
-For any `k C_B β_B : ℕ`, there exists `N₁ ≥ 16384` such that for any width-`≤ k` CNF `φ : CNF V`
-with `N₁ ≤ Fintype.card V`, `1 ≤ B`, `B ≤ C_B * Nat.clog 2 (Fintype.card V) ^ β_B`, and
-`φ.length ≤ B * Fintype.card V` (including `φ = []`), at
-`D₀ = initialRowWeightBound B φ.length` and
-`b₀ = CNF.parityBranchThreshold k D₀ (Fintype.card V)`, there exists a parity-row list
-`rows : List (Fin φ.length → Bool)` (`rows.length ≤ 6 * Fintype.card V`) such that:
-1. `commonZeroCount univ (φ.parityRowSystem rows) = φ.modelCountOn Finset.univ`.
+/-- **Noncomputable combinatorial Section 6.3 parity-row witness existence, `ReplacementDesign`
+recovery of `φ.modelCountOn Finset.univ`, degree bound, and `2 ^ (A * interpolationScale n)`
+examination bound:**
+This is a noncomputable combinatorial step toward Proposition 6.4 (not the native-TM endpoint in
+`CountingNativeEndpoint.lean`). Unlike the greedy-extension universal statement above (which is
+vacuous on `φ = []`), this theorem produces an explicit parity-row witness `rows` for every
+width-`≤ k` CNF `φ : CNF V` (including `φ = []`) with `N₁ ≤ Fintype.card V`, `1 ≤ B`,
+`B ≤ C_B * Nat.clog 2 (Fintype.card V) ^ β_B`, and `φ.length ≤ B * Fintype.card V`:
+1. `rows.length ≤ 6 * Fintype.card V` and
+   `commonZeroCount univ (φ.parityRowSystem rows) = φ.modelCountOn Finset.univ`.
 2. For any free-variable equivalence `e : ↥(univ \ S) ≃ Fin n'`, there exist per-branch `hF b` and
    concrete `ReplacementDesign`s `D b` such that `(φ.modelCountOn Finset.univ : ℤ)` equals the
    branch-summed constant-term evaluation of `univariateClearedParityTruncatedSum`, with numerator
@@ -571,6 +610,9 @@ private theorem exists_prop64Leaves_of_le_clog_pow.{u} {k : ℕ} (hk : 2 ≤ k)
       ∀ {V : Type u} [Fintype V] [DecidableEq V] (φ : CNF V),
         (∀ c ∈ φ, c.length ≤ k) →
         N₂ ≤ Fintype.card V →
+        1 ≤ numGroups (Fintype.card V) ∧
+        (φ.prop64Leaves k).length ≤
+          2 ^ (Fintype.card V / numGroups (Fintype.card V) + 1) ∧
         ((φ.prop64Leaves k).map fun L => L.toCNF.modelCountOn Finset.univ).sum =
           φ.modelCountOn Finset.univ ∧
         ∀ L ∈ φ.prop64Leaves k,
@@ -581,23 +623,37 @@ private theorem exists_prop64Leaves_of_le_clog_pow.{u} {k : ℕ} (hk : 2 ≤ k)
           Q ψ B := by
   obtain ⟨C_B, _, hCB⟩ := CNF.exists_prop64LeafClauseRatio_le_mul_clog_pow hk
   obtain ⟨N₁, hN₁, hrec⟩ := hsparse C_B
-  exact ⟨N₁, hN₁, fun {V _ _} φ hk_φ hcard =>
-    ⟨CNF.sum_modelCountOn_prop64Leaves k φ Finset.univ, fun L hL =>
+  obtain ⟨N_g, _, hfeas⟩ := ReplacementParams.exists_feasible (β := 1) le_rfl
+  refine ⟨max N₁ N_g, le_trans hN₁ (le_max_left _ _), fun {V _ _} φ hk_φ hcard => ?_⟩
+  have hcard₁ : N₁ ≤ Fintype.card V := (le_max_left _ _).trans hcard
+  have hcard_g : N_g ≤ Fintype.card V := (le_max_right _ _).trans hcard
+  have hclog1 : 1 ≤ Nat.clog 2 (Fintype.card V) ^ 1 := by
+    rw [pow_one]
+    exact (Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega)
+  have hs : 1 ≤ numGroups (Fintype.card V) :=
+    le_trans (by decide : 1 ≤ 2)
+      (hfeas hcard_g le_rfl hclog1 le_rfl hclog1 le_rfl (by omega)).two_le_numGroups
+  exact ⟨hs, CNF.length_prop64Leaves_le hk_φ hs,
+    CNF.sum_modelCountOn_prop64Leaves k φ Finset.univ, fun L hL =>
       let ⟨hk_ψ, _, hlen_ψ⟩ := CNF.length_le_of_mem_prop64Leaves hk_φ hL
       have hm_ψ := hlen_ψ (by omega)
-      ⟨hk_ψ, hm_ψ, hrec L.toCNF hk_ψ hcard
-        (CNF.one_le_prop64LeafClauseRatio k _) (hCB _ (by omega)) hm_ψ⟩⟩⟩
+      ⟨hk_ψ, hm_ψ, hrec L.toCNF hk_ψ hcard₁
+        (CNF.one_le_prop64LeafClauseRatio k _) (hCB _ (by omega)) hm_ψ⟩⟩
 
-/-- **Proposition 6.4 end-to-end disjoint sparsification leaf-to-root decomposition,
-`ReplacementDesign` constant-term recovery, and `2 ^ (A * interpolationScale n)` examination
-bounds for arbitrary `k`-CNFs ([OpenAI2026ETH], §6.4, pp. 43–44):**
-For any `k ≥ 2`, there exists `N₂ ≥ 16384` such that for any finite variable type `V` with
-`N₂ ≤ Fintype.card V` and any width-`≤ k` CNF `φ : CNF V` (with no clause-count or
-variable-occurrence restriction on `φ`):
-1. **Exact leaf-summed model-count conservation:**
+/-- **Noncomputable combinatorial per-leaf Proposition 6.4 decomposition, root leaf-count bound,
+greedy parity-design recovery, and `2 ^ (A * interpolationScale n)` examination bounds for
+arbitrary `k`-CNFs ([OpenAI2026ETH], §6.4, pp. 43-44):**
+This is a noncomputable combinatorial per-leaf step toward Proposition 6.4, not the native
+multi-tape TM endpoint in `CountingNativeEndpoint.lean`. For any `k ≥ 2`, there exists
+`N₂ ≥ 16384` such that for any finite variable type `V` with `N₂ ≤ Fintype.card V` and any
+width-`≤ k` CNF `φ : CNF V` (with no clause-count or variable-occurrence restriction on `φ`):
+1. **Root leaf-count bound:** `1 ≤ numGroups (Fintype.card V)` and
+   `(φ.prop64Leaves k).length ≤ 2 ^ (Fintype.card V / numGroups (Fintype.card V) + 1)` via
+   `length_countingLeaves_nontautological_thresholdBase_le`.
+2. **Exact leaf-summed model-count conservation:**
    `((φ.prop64Leaves k).map fun L => L.toCNF.modelCountOn Finset.univ).sum =`
    `φ.modelCountOn Finset.univ`.
-2. **Per-leaf greedy parity-design recovery and `interpolationScale` examination bounds:**
+3. **Per-leaf greedy parity-design recovery and `interpolationScale` examination bounds:**
    For every leaf `L ∈ φ.prop64Leaves k`, setting `ψ := L.toCNF`,
    `B := CNF.prop64LeafClauseRatio k (Fintype.card V)`,
    `D₀ := initialRowWeightBound B ψ.length`,
@@ -617,13 +673,21 @@ variable-occurrence restriction on `φ`):
        `(2 : ℝ) ^ ((CNF.prop64BranchExamScaleCoeff k : ℝ) * interpolationScale (Fintype.card V))`,
        and branch-summed examination count at most
        `(2 : ℝ) ^ (((CNF.prop64BranchExamScaleCoeff k + 32 : ℕ) : ℝ) *`
-       `interpolationScale (Fintype.card V))`. -/
+       `interpolationScale (Fintype.card V))`.
+
+Note that on an empty leaf `ψ = []`, `1 ≤ P` makes `Fin P → Fin 0 × Bool` empty, so the inner
+universal quantification over greedy extensions `(A, γ)` is vacuous; use
+`CNF.exists_prop64Leaves_modelCountOn_recovery_and_examBound` for a non-vacuous existential
+parity-row witness `rows` on every leaf (empty or nonempty). -/
 theorem CNF.exists_prop64Leaves_greedy_recovery_and_examBound {k : ℕ} (hk : 2 ≤ k) :
     ∃ N₂ : ℕ, 16384 ≤ N₂ ∧
       ∀ {V : Type*} [Fintype V] [DecidableEq V]
         (φ : CNF V),
         (∀ c ∈ φ, c.length ≤ k) →
         N₂ ≤ Fintype.card V →
+        1 ≤ numGroups (Fintype.card V) ∧
+        (φ.prop64Leaves k).length ≤
+          2 ^ (Fintype.card V / numGroups (Fintype.card V) + 1) ∧
         ((φ.prop64Leaves k).map fun L => L.toCNF.modelCountOn Finset.univ).sum =
           φ.modelCountOn Finset.univ ∧
         ∀ L ∈ φ.prop64Leaves k,
@@ -656,15 +720,22 @@ theorem CNF.exists_prop64Leaves_greedy_recovery_and_examBound {k : ℕ} (hk : 2 
   exists_prop64Leaves_of_le_clog_pow hk _ fun C_B =>
     CNF.exists_greedy_parityRowSystem_recovery_and_examBound_of_le_clog_pow k C_B (2 * (k - 1))
 
-/-- **Proposition 6.4 unconditional leaf-to-root `modelCountOn` recovery and
-`2 ^ (A * interpolationScale n)` examination bounds for arbitrary `k`-CNFs
-([OpenAI2026ETH], §6.4, pp. 43–44):**
-For any `k ≥ 2`, there exists `N₂ ≥ 16384` such that for any finite variable type `V` with
-`N₂ ≤ Fintype.card V` and any width-`≤ k` CNF `φ : CNF V` (with no clause-count, occurrence, or
-nonemptiness restriction on `φ` or its leaves):
-1. `((φ.prop64Leaves k).map fun L => L.toCNF.modelCountOn Finset.univ).sum =`
+/-- **Noncomputable combinatorial per-leaf Proposition 6.4 decomposition, root leaf-count bound,
+explicit parity-row witness `modelCountOn` recovery, and `2 ^ (A * interpolationScale n)`
+examination bounds for arbitrary `k`-CNFs ([OpenAI2026ETH], §6.4, pp. 43-44):**
+This is a noncomputable combinatorial per-leaf step toward Proposition 6.4, not the native
+multi-tape TM endpoint in `CountingNativeEndpoint.lean`. Unlike
+`CNF.exists_prop64Leaves_greedy_recovery_and_examBound` (whose greedy-extension universal
+quantifier is vacuous on `ψ = []`), this theorem yields an explicit existential parity-row list
+`rows` on every leaf (empty or nonempty). For any `k ≥ 2`, there exists `N₂ ≥ 16384` such that for
+any finite variable type `V` with `N₂ ≤ Fintype.card V` and any width-`≤ k` CNF `φ : CNF V` (with
+no clause-count, occurrence, or nonemptiness restriction on `φ` or its leaves):
+1. `1 ≤ numGroups (Fintype.card V)` and
+   `(φ.prop64Leaves k).length ≤ 2 ^ (Fintype.card V / numGroups (Fintype.card V) + 1)` via
+   `length_countingLeaves_nontautological_thresholdBase_le`.
+2. `((φ.prop64Leaves k).map fun L => L.toCNF.modelCountOn Finset.univ).sum =`
    `φ.modelCountOn Finset.univ`.
-2. For every leaf `L ∈ φ.prop64Leaves k` (`ψ := L.toCNF`), there unconditionally exists a parity-row
+3. For every leaf `L ∈ φ.prop64Leaves k` (`ψ := L.toCNF`), there unconditionally exists a parity-row
    list `rows : List (Fin ψ.length → Bool)` (`rows.length ≤ 6 * Fintype.card V`) such that
    `commonZeroCount univ (ψ.parityRowSystem rows) = ψ.modelCountOn Finset.univ`, and for any
    free-variable equivalence `e : ↥(univ \ S) ≃ Fin n'`, there exist per-branch `hF b` and concrete
@@ -680,6 +751,9 @@ theorem CNF.exists_prop64Leaves_modelCountOn_recovery_and_examBound {k : ℕ} (h
         (φ : CNF V),
         (∀ c ∈ φ, c.length ≤ k) →
         N₂ ≤ Fintype.card V →
+        1 ≤ numGroups (Fintype.card V) ∧
+        (φ.prop64Leaves k).length ≤
+          2 ^ (Fintype.card V / numGroups (Fintype.card V) + 1) ∧
         ((φ.prop64Leaves k).map fun L => L.toCNF.modelCountOn Finset.univ).sum =
           φ.modelCountOn Finset.univ ∧
         ∀ L ∈ φ.prop64Leaves k,

@@ -44,6 +44,12 @@ theorem ghostStep_preserves_ghostInv (saltLen outLen keyLen kcLen : ℕ → ℕ)
   rcases q with ⟨i, qi⟩ | ⟨_ | ⟨oq | ⟨idx, sq⟩⟩⟩
   · cases qi with
     | storePwdFile _ _ => exact ghostStep_storePwdFile_inv _ _ _ _ _ _ _ _ _ _ hinv _ _ hm hgood'
+    | register _ _ =>
+      dsimp only [ghostStep] at hm
+      repeat' split at hm
+      all_goals
+        supp_cases hm
+        exact { hinv with }
     | serverSession _ _ => exact ghostStep_serverSession_inv _ _ _ _ _ _ _ _ _ _ hinv _ _ hm
     | clientSession _ _ _ => exact ghostStep_clientSession_inv _ _ _ _ _ _ _ _ _ _ _ hinv _ _ hm
     | compromiseFile _ | poll _ =>
@@ -53,6 +59,8 @@ theorem ghostStep_preserves_ghostInv (saltLen outLen keyLen kcLen : ℕ → ℕ)
     supp_cases hm
     exact hinv
   · cases oq with
+    | deliverRegister _ =>
+      exact ghostStep_deliverRegister_inv _ _ _ _ _ _ _ _ hinv _ _ hm hgood'
     | deliverSalt _ _ => exact ghostStep_deliverSalt_inv _ _ _ _ _ _ _ _ _ hinv _ _ hm
     | deliverServerConfirm _ _ =>
       exact ghostStep_deliverServerConfirm_inv _ _ _ _ _ _ _ _ _ hinv _ _ hm

@@ -25,8 +25,8 @@ This module formalizes the sample-complexity (statistical uniform-learning) step
 noncomputable `UniformLearning.lowDegreeLearner` toward the low-degree algorithm of Linial, Mansour
 and Nisan [LinialMansourNisan1993] and [O'Donnell, Section 3.4 (The Low-Degree Algorithm and
 Theorem 3.29)][ODonnell2014]. The machine implementation for a supplied concentrating
-family is in `UniformLearning.KnownSpectrum`. Enumerating the low-degree masks in the
-required time is a separate step.
+family is in `UniformLearning.KnownSpectrum`. See `UniformLearning.LowDegreeTime` for
+enumeration and the resulting polynomial-time machine.
 
 From `m` labeled examples `(x_j, y_j)`, `UniformLearning.empiricalCoeff` averages `y_j χ_S(x_j)`
 over `ℝ` (reading labels as signs) for each set `S` with `#S ≤ t`, and
@@ -49,10 +49,8 @@ with probability at most `2 N exp (-m ε / (4 N))`
 sample-complexity step after [O'Donnell, Theorem 3.29][ODonnell2014] specialized to the sets of at
 most `t` coordinates.
 
-**Scope and open runtime gap.** `empiricalCoeff`, `lowDegreeHypothesis` and `lowDegreeLearner` are
-`noncomputable` definitions over `ℝ`, and `Learns` bounds only the sample failure probability on
-uniform random examples; machine-level running-time certification and hypothesis representation stay
-open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
+The statistical model uses real arithmetic. On the finite cube the signed parity
+instructions of `UniformLearning.LowDegreeTime` implement the same classifier.
 
 ## Main definitions
 
@@ -69,11 +67,12 @@ open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
   Proposition 3.30 appears in `CslibFrontier.MachineLearning.UniformLearning.EmpiricalTime`.
 * `Cslib.MachineLearning.UniformLearning.uniform_exists_abs_empiricalCoeff_sub_ge_le`: union-bound
   tail estimate across a finite family of sets.
+* `Cslib.MachineLearning.UniformLearning.uniform_lt_uniformError_signRound_empiricalCoeff_le`:
+  failure bound for a supplied family of masks, shared with the low-degree case.
 * `Cslib.MachineLearning.UniformLearning.uniform_lt_uniformError_lowDegreeHypothesis_le`:
   failure-probability bound for `lowDegreeHypothesis` on uniform random examples.
 * `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns`: sample-complexity step on
-  `lowDegreeLearner` for classes with Fourier weight at most `ε / 2` above degree `t` (runtime open
-  on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)).
+  `lowDegreeLearner` for classes with Fourier weight at most `ε / 2` above degree `t`.
 
 ## References
 
@@ -95,7 +94,20 @@ variable {ι : Type*} {m : ℕ}
 
 /-! ### The algorithm -/
 
-variable [Fintype ι] [DecidableEq ι]
+variable [Fintype ι]
+
+/-- A bound on the number of low-degree masks polynomial in `n ^ t`, even for `n ≤ 1`. -/
+theorem card_lowDegreeMasks_le_two_add_sq_pow (t : ℕ) :
+    #{S : Finset ι | #S ≤ t} ≤ 2 + (Fintype.card ι ^ t) ^ 2 := by
+  by_cases hn : Fintype.card ι ≤ 1
+  · refine (card_filter_le _ _).trans ?_
+    rw [card_univ, Fintype.card_finset]
+    exact (Nat.pow_le_pow_right (by decide : 0 < 2) hn).trans (by simp)
+  refine (card_filter_card_le_le_pow t).trans (le_add_left ?_)
+  rw [pow_right_comm]
+  exact Nat.pow_le_pow_left (by nlinarith) _
+
+variable [DecidableEq ι]
 
 /-- The empirical Fourier coefficient on `S` of a sample of labelled examples `(x_j, y_j)`: the
 average of `y_j χ_S(x_j)` over the examples, reading the labels as signs. -/
@@ -105,16 +117,15 @@ average of `y_j χ_S(x_j)` over the examples, reading the labels as signs. -/
 
 /-- The hypothesis of the low-degree algorithm of degree `t`: the sign of the empirical Fourier
 expansion `∑_{#S ≤ t} c̃(S) χ_S` truncated at degree `t`. -/
-noncomputable def lowDegreeHypothesis (t : ℕ) (e : LabeledSample (ι → Bool) Bool m) :
+@[expose] noncomputable def lowDegreeHypothesis (t : ℕ) (e : LabeledSample (ι → Bool) Bool m) :
     (ι → Bool) → Bool :=
   signRound fun x => ∑ S with #S ≤ t, empiricalCoeff e S * chi ℝ S x
 
 variable (ι) in
 /-- Noncomputable low-degree learner of degree `t` from `m` examples: average the real Fourier
 characters on sets of at most `t` coordinates empirically and output the sign of the truncated
-expansion. Only statistical sample behavior is modeled; machine running-time certification stays
-open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). -/
-noncomputable def lowDegreeLearner (t m : ℕ) : Learner (ι → Bool) Bool m :=
+expansion. See `lowDegreeLearner_eq_spectrumCircuit` for its implementation. -/
+@[expose] noncomputable def lowDegreeLearner (t m : ℕ) : Learner (ι → Bool) Bool m :=
   lowDegreeHypothesis t
 
 /-- Hoeffding sample-tail step in the proof of [O'Donnell, Proposition 3.30][ODonnell2014] on the
@@ -206,10 +217,8 @@ theorem uniform_lt_uniformError_signRound_empiricalCoeff_le (f : (ι → Bool) �
   rw [show -(m * (ε / (2 * N))) / 2 = -(m * ε) / (4 * N) by field_simp; ring]
   ring
 
-/-- Failure-probability bound for the noncomputable `lowDegreeHypothesis` on uniform random examples
-(statistical error step, with machine running time open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)). If the Fourier weight of
-`f`, read as signs, on the sets of more than `t` coordinates is at most `ε / 2`, then from `m > 0`
+/-- Failure-probability bound for the `lowDegreeHypothesis` on uniform random examples.
+If the Fourier weight of `f` above degree `t` is at most `ε / 2`, then from `m > 0`
 uniform random examples `lowDegreeHypothesis` of degree `t` has error above `ε` with probability at
 most `2 N exp (-m ε / (4 N))`, where `N` is the number of sets of at most `t` coordinates. -/
 theorem uniform_lt_uniformError_lowDegreeHypothesis_le (f : (ι → Bool) → Bool) (t m : ℕ)
@@ -244,9 +253,7 @@ theorem toOuterMeasure_le_ofReal_of_mul_log {α : Type*} {μ : PMF α} {S : Set 
 
 /-- Sample-complexity (statistical uniform-learning) step on the noncomputable `lowDegreeLearner`
 toward the low-degree algorithm of [LinialMansourNisan1993] and [O'Donnell, Section 3.4 (The
-Low-Degree Algorithm and Theorem 3.29)][ODonnell2014]; the cited `poly(n ^ t, 1 / ε)` running-time
-theorem is not proved here and stays open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). Let `N` be the number of
+Low-Degree Algorithm and Theorem 3.29)][ODonnell2014]. Let `N` be the number of
 sets of at most `t` coordinates (at most `(n + 1) ^ t`, `BitString.card_filter_card_le_le_pow`).
 From `m ≥ (4 N / ε) log (2 N / δ)` uniform random examples, `lowDegreeLearner` of degree `t`
 learns, with error `ε` and confidence `1 - δ`, every class of Boolean functions whose Fourier

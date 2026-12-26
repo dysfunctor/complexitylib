@@ -21,7 +21,8 @@ tensor restriction, VP versus VNP and logspace results to their Lean statements 
 
 The [Handbook of Formal Languages audit](rozenberg-salomaa-1997.md) maps 29 selected results
 across all three volumes to Frontier and its pinned dependencies. Chapters audited item by item,
-currently Chapter I.2 (Yu, *Regular Languages*), are in
+currently Chapters I.2 (Yu, *Regular Languages*) and I.8 (Jürgensen and Konstantinidis, *Codes*),
+are in
 [rozenberg-salomaa-1997-audited-chapters.md](rozenberg-salomaa-1997-audited-chapters.md), which
 the Books page scores (with a companion section map for Chapter II.9 in
 [handbook-2-9-automata-for-matching-patterns.md](handbook-2-9-automata-for-matching-patterns.md)).
@@ -127,6 +128,7 @@ coverage audit) are not listed in `tools/viz/audits.py`:
 | Goldreich (2007 draft), *Computational Complexity* | Complexity | [goldreich-2007.md](goldreich-2007.md) ([exercises](goldreich-2007-exercises.md)) |
 | Jukna (2012 draft), *Boolean Function Complexity* | Circuit complexity | [jukna-2012.md](jukna-2012.md) |
 | Vadhan (2012), *Pseudorandomness* | Pseudorandomness | [vadhan-2012.md](vadhan-2012.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 4 | Coding theory | [roth-2006-chapter-4.md](roth-2006-chapter-4.md) |
 | O'Donnell (2014), *Analysis of Boolean Functions* | Boolean analysis | [odonnell-2014.md](odonnell-2014.md) |
 | Guruswami–Rudra–Sudan (2025 draft), *Essential Coding Theory* | Coding theory | [guruswami-rudra-sudan-2025.md](guruswami-rudra-sudan-2025.md) |
 | Boneh–Shoup (v0.6, 2023), *A Graduate Course in Applied Cryptography* | Cryptography | [boneh-shoup-2023.md](boneh-shoup-2023.md) |

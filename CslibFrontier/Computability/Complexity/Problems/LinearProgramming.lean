@@ -15,11 +15,10 @@ public import Mathlib.Tactic.Matrix.ListMatrix
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Length
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.DotProduct
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Algebra.BigOperators.Field
@@ -258,20 +257,14 @@ theorem mem_iff_exists_forall_sum_le {K : Type*} [Field K] [LinearOrder K]
     refine ⟨fun j => (p j : ℚ) / d, fun i => ?_⟩
     simpa only [mulVec, dotProduct, map_apply] using sum_mul_div_le _ _ _ hd (hAp i)
 
-/-- An integer of absolute value at most `2 ^ E` has an encoding of length at most `E + 2`. -/
-private theorem length_encIntBin_le {z : ℤ} {E : ℕ} (hz : |z| ≤ ((2 ^ E : ℕ) : ℤ)) :
-    (encIntBin z).length ≤ E + 2 := by
-  rw [length_encIntBin]
-  have h1 : z.natAbs ≤ 2 ^ E := by grind
-  have : z.natAbs.size ≤ E + 1 :=
-    Nat.size_le.2 (h1.trans_lt (Nat.pow_lt_pow_right (by norm_num) (by omega)))
-  omega
-
+/-- A list of integers of absolute value at most `2 ^ E` has a bounded encoding. -/
 private theorem length_encList_le_of_abs_le {l : List ℤ} {E : ℕ}
     (hl : ∀ z ∈ l, |z| ≤ ((2 ^ E : ℕ) : ℤ)) :
     (encList encIntBin l).length ≤ l.length * (2 * E + 5) := by
   refine (length_encList_le encIntBin l (b := E + 2) fun z hz =>
-    length_encIntBin_le (hl z hz)).trans (le_of_eq ?_)
+    length_encIntBin_le_of_natAbs_le (by
+      have := hl z hz
+      grind)).trans (le_of_eq ?_)
   ring
 
 /-- The polynomial bounding the encoded witnesses and certificates. -/
@@ -317,7 +310,9 @@ private theorem exists_check_of_mem {C : List LinearInequality} (hC : C ∈ LPFe
   · rw [length_encProd, eval_witnessPoly]
     dsimp only
     have h1 : (encIntBin d).length ≤ E + 2 :=
-      length_encIntBin_le (by rw [abs_of_pos hd]; exact hdN.trans hNE)
+      length_encIntBin_le_of_natAbs_le (by
+        have := hdN.trans hNE
+        grind)
     have h2 : (encList encIntBin (List.ofFn p)).length ≤ L * (2 * E + 5) := by
       refine (length_encList_le_of_abs_le (E := E) fun z hz => ?_).trans ?_
       · obtain ⟨j, rfl⟩ := (List.mem_ofFn' _ _).1 hz

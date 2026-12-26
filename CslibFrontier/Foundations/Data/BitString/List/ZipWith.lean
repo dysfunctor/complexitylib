@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.BitString.List
+public import Mathlib.Algebra.Ring.BooleanRing
 
 /-!
 # Pointwise XOR cancellation and flip with replicated constant bits
@@ -30,6 +32,10 @@ list when zipped on the left or right with `true` bits
   differs from any nonempty bit list.
 * `Cslib.BitString.zipWith_xor_replicate_true_ne_right`: pointwise XOR on the right with all-true
   bits differs from any nonempty bit list.
+* `Cslib.BitString.getD_zipWith_xor`: defaulted `false`-padded indexing commutes with pointwise
+  `Bool.xor` on equal-length bit lists.
+* `Cslib.BitString.ofList_zipWith_xor`: fixed-width views turn pointwise XOR of equal-length bit
+  lists into addition in `BitString N`.
 -/
 
 public section
@@ -64,5 +70,22 @@ theorem zipWith_xor_replicate_true_ne_right (w : List Bool) (hw : w ≠ []) :
     List.zipWith Bool.xor w (List.replicate w.length true) ≠ w := by
   rw [List.zipWith_comm]
   simpa only [Bool.xor_comm] using zipWith_xor_replicate_true_ne_left w hw
+
+/-- Defaulted `false`-padded indexing commutes with pointwise `Bool.xor` on equal-length bit
+lists. -/
+theorem getD_zipWith_xor {u v : List Bool} {i : ℕ} (h : u.length = v.length) :
+    (u.zipWith Bool.xor v).getD i false = (u.getD i false ^^ v.getD i false) := by
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_zipWith]
+  by_cases hi : i < u.length
+  · simp [List.getElem?_eq_getElem hi, List.getElem?_eq_getElem (h ▸ hi)]
+  · simp [List.getElem?_eq_none (Nat.not_lt.mp hi), List.getElem?_eq_none (h ▸ Nat.not_lt.mp hi)]
+
+/-- The fixed-width view of the pointwise XOR of equal-length bit lists is the sum of their
+fixed-width views in `BitString N`. -/
+theorem ofList_zipWith_xor {N : ℕ} {u v : List Bool} (h : u.length = v.length) :
+    ofList N (u.zipWith Bool.xor v) = ofList N u + ofList N v :=
+  funext fun _ => by
+    simp only [ofList, Pi.add_apply, Bool.add_eq_xor]
+    exact getD_zipWith_xor h
 
 end Cslib.BitString

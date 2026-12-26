@@ -8,10 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Protocols.UC.Composition
-import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast.WordState
 import CslibFrontier.Crypto.Protocols.UC.Functionality.BroadcastConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTableConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SignatureConcrete
@@ -20,6 +19,7 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.ObliviousTransferConcrete
 import CslibFrontier.Crypto.Protocols.UC.SFE
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -46,7 +46,9 @@ Checked witnesses for `CslibFrontier/Crypto/Protocols/UC/ObliviousTransfer.lean`
 5. Concrete `0`-error agreement and honest-sender validity witnesses for `fbc`
    (`CslibFrontier/Crypto/Protocols/UC/Functionality/BroadcastConcrete.lean`), paired with
    sharpness counterexamples (`< 1` `Game.SuccWithin` failure for faulty broadcast variants that
-   equivocate or tamper on `.poll`).
+   equivocate or tamper on `.poll`), and word-port, execution and reply-cap witnesses for the
+   strict-PPT certificate of `fbc` at bit-string payloads
+   (`CslibFrontier/Crypto/Protocols/UC/Functionality/Broadcast/WordState.lean`).
 6. Concrete `0`-error sender privacy, receiver privacy, and adaptive delivery soundness bounds for
    `fot` (`CslibFrontier/Crypto/Protocols/UC/ObliviousTransferConcrete.lean`), including
    `exec_fotSenderChallenge_eq_fot` and `exec_fotReceiverChallenge_eq_fot` delegation witnesses,
@@ -1041,6 +1043,84 @@ example (κ : ℕ) :
       ({ corrupted := ∅, env := honestPollEnv, aux := [] } :
         UCTest 1 (BroadcastInput Bool) (BroadcastOutput Bool) Bool Bool) trivial
       (by rw [succProbability_tampering_tamperAttack]; norm_num)⟩
+
+/-! ### Word ports and strict-PPT certificate at bit-string payloads -/
+
+section BroadcastWordState
+
+open Cslib.Probability Turing.MultiTapeTM
+
+/-- Wire words of the bit-string ports at `n = 3`, including the malformed party index `4 ↦ 1`. -/
+example :
+    let party := broadcastPartyPort 3 Decoder.bits
+    let back := broadcastBackPort 3 Decoder.bits
+    party.query (1, .broadcast [true, false]) = [true, true, false, true, true, false] ∧
+      party.queryDecoder.decode (encProd encUnary encBits (4, [true, true])) =
+        (1, .broadcast [true]) ∧
+      party.reply (some (.delivered none)) = [true] ∧
+      party.reply (some (.delivered (some []))) = [true, true] ∧
+      back.query .finalize = [false] ∧ back.query .poll = [true] ∧
+      back.query (.corruptBroadcast none) = [false, true] ∧
+      back.reply .ack = [] ∧
+      (back.reply (.status (some [false]) none {1})).length = 16 := by
+  decide
+
+/-- Every query and reply of the bit-string ports round-trips, for every payload length. -/
+example (m : List Bool) (o : Option (Option (List Bool))) (C : Finset (Fin 3)) :
+    let party := broadcastPartyPort 3 Decoder.bits
+    let back := broadcastBackPort 3 Decoder.bits
+    party.queryDecoder.decode (party.query (2, .broadcast m)) = (2, .broadcast m) ∧
+      back.queryDecoder.decode (back.query (.corruptBroadcast (some m))) =
+        .corruptBroadcast (some m) ∧
+      back.replyDecoder.decode (back.reply (.status (some m) o C)) = .status (some m) o C :=
+  ⟨Decoder.decode_enc _ _, Decoder.decode_enc _ _, Decoder.decode_enc _ _⟩
+
+/-- Honest sender, `n = 3`: `submitted` is write-once, the adversary cannot override it, and only
+the served party reads the word. -/
+example :
+    let s₀ : BroadcastState 3 (List Bool) := { senderCorrupt := false }
+    let s₁ := (s₀.onInput 0 0 (.broadcast [true, false])).2
+    let s₂ := (s₁.onInput 0 0 (.broadcast [])).2
+    let s₃ := ((s₂.onBackdoor (.corruptBroadcast none)).2.onBackdoor .finalize).2
+    let s₄ := (s₃.onBackdoor (.deliver 2)).2
+    (s₄.onInput 0 2 .poll).1 = some (.delivered (some [true, false])) ∧
+      (s₄.onInput 0 1 .poll).1 = none ∧ (s₃.onInput 0 2 .poll).1 = none := by
+  decide
+
+/-- Corrupt sender, `n = 2`: the first latched outcome is final, and it may be the fallback. -/
+example :
+    let s₀ : BroadcastState 2 (List Bool) := { senderCorrupt := true }
+    let s₁ := (s₀.onBackdoor (.corruptBroadcast none)).2
+    let s₂ := (s₁.onBackdoor (.corruptBroadcast (some [true]))).2
+    let s₃ := ((s₂.onBackdoor (.deliver 0)).2.onBackdoor (.deliver 1)).2
+    (s₃.onInput 0 0 .poll).1 = some (.delivered none) ∧
+      (s₃.onInput 0 1 .poll).1 = some (.delivered none) := by
+  decide
+
+private def echoCaller (_ : ℕ) (z : List Bool) :
+    ProbOracleComp (protocolSpec 2 (BroadcastInput (List Bool)) (BroadcastOutput (List Bool))
+      (BroadcastBackQ 2 (List Bool)) (BroadcastBackR 2 (List Bool))) Bool := do
+  let _ ← ProbOracleComp.query (.inl (0, .broadcast z))
+  let _ ← ProbOracleComp.query (.inr .poll)
+  return true
+
+/-- Strict PPT with bit-string payloads and a reachable reply cap for a caller that broadcasts its
+whole auxiliary input, although `Machine.IsReplyBounded` fails for the same functionality. -/
+example (C : Finset (Fin 2)) :
+    (fbc 2 0 (List Bool)).IsPPT (broadcastPartyPort 2 .bits) (broadcastBackPort 2 .bits) ∧
+      Computational.ReplyCapOn (fbc 2 0 (List Bool)).toProtocol WordInterface.empty
+        (WordInterface.protocol (broadcastPartyPort 2 .bits) (broadcastBackPort 2 .bits)) C
+          echoCaller ∧
+      ¬ Machine.IsReplyBounded (fbc 2 0 (List Bool)).toProtocol WordInterface.empty
+        (WordInterface.protocol (broadcastPartyPort 2 .bits) (broadcastBackPort 2 .bits)) := by
+  refine ⟨fbc_isPPT 0 .bits, fbc_replyCapOn 0 .bits C (B := fun e => e.aux.length + 2)
+    (by realize_ppt) fun e => ?_, not_isReplyBounded_fbc 0⟩
+  refine OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨?_, fun _ =>
+    OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨?_, fun _ => OracleComp.QueriesSatisfy.pure _⟩⟩
+  · exact Nat.le_of_eq (show e.aux.length + 2 = _ from rfl)
+  · exact Nat.le_add_left 1 (e.aux.length + 1)
+
+end BroadcastWordState
 
 end CslibFrontierTests.Crypto.ConcreteUcBroadcast
 

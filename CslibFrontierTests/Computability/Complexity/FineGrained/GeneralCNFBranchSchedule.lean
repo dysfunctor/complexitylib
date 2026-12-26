@@ -188,16 +188,40 @@ example :
   have h := hsched hk hcard hm hB le_rfl hW hlen (emptyGenCNFEquiv n b₀)
   exact ⟨h.1, h.2.1⟩
 
-/-- Concrete witness for `CNF.exists_prop64Leaves_modelCountOn_recovery_and_examBound` at `k = 3`.
--/
+/-- Concrete witness for `CNF.length_prop64Leaves_le` on `sampleGen3CNF` (`n = 4`,
+`numGroups 4 = 1`, leaf count `≤ 2 ^ (4 / 1 + 1) = 32`). -/
+example :
+    1 ≤ numGroups (Fintype.card (Fin 4)) ∧
+      (sampleGen3CNF.prop64Leaves 3).length ≤
+        2 ^ (Fintype.card (Fin 4) / numGroups (Fintype.card (Fin 4)) + 1) := by
+  have hgroups : numGroups 4 = 1 := by
+    have hclog : Nat.clog 2 4 = 2 := by decide
+    have hsqrt : Nat.sqrt 2 = 1 := by
+      refine Nat.le_antisymm ?_ (Nat.le_sqrt.mpr (by decide))
+      exact Nat.lt_succ_iff.mp ((Nat.sqrt_lt').mpr (by decide))
+    have hnu : Nat.clog 2 2 = 1 := by decide
+    simp only [numGroups, hclog, hsqrt, hnu, one_pow, Nat.div_one]
+  have hs : 1 ≤ numGroups (Fintype.card (Fin 4)) := by
+    simp only [Fintype.card_fin, hgroups, le_rfl]
+  exact ⟨hs, CNF.length_prop64Leaves_le (by decide : ∀ c ∈ sampleGen3CNF, c.length ≤ 3) hs⟩
+
+/-- Empty-leaf (`φ = []`) witness for `CNF.exists_prop64Leaves_modelCountOn_recovery_and_examBound`
+at `k = 3`, verifying the root leaf-count bound and that the sole leaf of `emptyGenCNF N₂` is
+empty (`L.toCNF = []`), where the greedy-extension universal quantifier is vacuous while the
+model-count recovery theorem still yields an explicit parity-row witness. -/
 example :
     ∃ N₂ : ℕ, 16384 ≤ N₂ ∧
       let φ := emptyGenCNF N₂
+      1 ≤ numGroups (Fintype.card (Fin N₂)) ∧
+      (φ.prop64Leaves 3).length ≤
+        2 ^ (Fintype.card (Fin N₂) / numGroups (Fintype.card (Fin N₂)) + 1) ∧
+      φ.prop64Leaves 3 = [∅] ∧
       ((φ.prop64Leaves 3).map fun L => L.toCNF.modelCountOn Finset.univ).sum =
         φ.modelCountOn Finset.univ ∧
       ∀ L ∈ φ.prop64Leaves 3,
         let ψ := L.toCNF
         let B := CNF.prop64LeafClauseRatio 3 (Fintype.card (Fin N₂))
+        ψ = [] ∧
         (∀ c ∈ ψ, c.length ≤ 3) ∧
         ψ.length ≤ B * Fintype.card (Fin N₂) ∧
         ∃ rows : List (Fin ψ.length → Bool),
@@ -206,11 +230,92 @@ example :
   obtain ⟨N₂, hN₂, hprop64⟩ :=
     CNF.exists_prop64Leaves_modelCountOn_recovery_and_examBound (by decide : 2 ≤ 3)
   refine ⟨N₂, hN₂, ?_⟩
-  have hcard : N₂ ≤ Fintype.card (Fin N₂) := by simp
+  have hcard : N₂ ≤ Fintype.card (Fin N₂) := by simp only [Fintype.card_fin, le_rfl]
   have hk : ∀ c ∈ emptyGenCNF N₂, c.length ≤ 3 := by simp [emptyGenCNF]
-  obtain ⟨hsum, hleaves⟩ := hprop64 (emptyGenCNF N₂) hk hcard
-  refine ⟨hsum, fun L hL => ?_⟩
+  obtain ⟨hs, hlen_leaves, hsum, hleaves⟩ := hprop64 (emptyGenCNF N₂) hk hcard
+  have hsparse_empty :
+      Sparse (fun j => CNF.prop64ThresholdBase 3 (Fintype.card (Fin N₂)) ^ j)
+        (∅ : ClauseSet (Fin N₂)) := by
+    intro c H hh
+    have hpos : 0 < (flower (∅ : ClauseSet (Fin N₂)) c H).card :=
+      lt_of_lt_of_le
+        (Nat.pow_pos (lt_of_lt_of_le (by decide : 0 < 2) (CNF.two_le_prop64ThresholdBase 3 _)))
+        hh.2.2
+    simp only [flower, Finset.filter_empty, Finset.card_empty, lt_self_iff_false] at hpos
+  have hempty_leaves : (emptyGenCNF N₂).prop64Leaves 3 = [∅] := by
+    unfold CNF.prop64Leaves
+    have hred : reduce (nontautological (emptyGenCNF N₂).toClauseSet) = ∅ := by
+      simp [emptyGenCNF, CNF.toClauseSet, nontautological, reduce]
+    rw [hred, countingLeaves_of_sparse hsparse_empty]
+  refine ⟨hs, hlen_leaves, hempty_leaves, hsum, fun L hL => ?_⟩
   obtain ⟨hk_L, hm_L, rows, hlen_r, hcount_r, _⟩ := hleaves L hL
-  exact ⟨hk_L, hm_L, rows, hlen_r, hcount_r⟩
+  have hL_empty : L = ∅ := by simpa only [hempty_leaves, List.mem_singleton] using hL
+  have hψ_empty : L.toCNF = [] := by simp [hL_empty, ClauseSet.toCNF]
+  exact ⟨hψ_empty, hk_L, hm_L, rows, hlen_r, hcount_r⟩
+
+/-- Nonempty-leaf witness for `CNF.exists_prop64Leaves_greedy_recovery_and_examBound` at `k = 3`:
+a single unit clause on `Fin N₂` produces a single nonempty leaf `L` (`L.toCNF.length = 1 > 0`),
+where `Fin L.toCNF.length` is nonempty so the greedy-extension quantifier is non-vacuous and the
+root leaf-count bound holds explicitly. -/
+example :
+    ∃ N₂ : ℕ, 16384 ≤ N₂ ∧
+      ∃ φ : CNF (Fin N₂),
+        1 ≤ numGroups (Fintype.card (Fin N₂)) ∧
+        (φ.prop64Leaves 3).length ≤
+          2 ^ (Fintype.card (Fin N₂) / numGroups (Fintype.card (Fin N₂)) + 1) ∧
+        ∃ L ∈ φ.prop64Leaves 3,
+          0 < L.toCNF.length ∧
+          ∃ A₀ : List (Fin L.toCNF.length → Bool),
+            A₀.length ≤ 3 * Fintype.card (Fin N₂) ∧
+            Nonempty (ℕ → Fin (greedyRowListLength
+              (CNF.prop64LeafClauseRatio 3 (Fintype.card (Fin N₂))) L.toCNF.length) →
+              Fin L.toCNF.length × Bool) := by
+  obtain ⟨N₂, hN₂, hprop64⟩ :=
+    CNF.exists_prop64Leaves_greedy_recovery_and_examBound (by decide : 2 ≤ 3)
+  let x0 : Fin N₂ := ⟨0, by omega⟩
+  let φ : CNF (Fin N₂) := [[(x0, true)]]
+  have hcard : N₂ ≤ Fintype.card (Fin N₂) := by simp only [Fintype.card_fin, le_rfl]
+  have hk : ∀ c ∈ φ, c.length ≤ 3 := by
+    intro c hc
+    have hc' : c = [(x0, true)] := by simpa only [φ, List.mem_singleton] using hc
+    rw [hc', List.length_singleton]
+    decide
+  obtain ⟨hs, hlen_leaves, -, hleaves⟩ := hprop64 φ hk hcard
+  let C0 : Finset (Literal (Fin N₂)) := {(x0, true)}
+  have hred : reduce (nontautological φ.toClauseSet) = {C0} := by
+    ext C
+    simp only [mem_reduce, mem_nontautological, φ, CNF.toClauseSet, List.map_cons, List.map_nil,
+      List.toFinset_cons, List.toFinset_nil, insert_empty_eq, mem_singleton, C0]
+    constructor
+    · rintro ⟨⟨rfl, _⟩, _⟩
+      rfl
+    · rintro rfl
+      refine ⟨⟨rfl, fun l hl => ?_⟩, fun D ⟨hD, _⟩ hsub => hsub.ne hD⟩
+      have hl' : l = (x0, true) := mem_singleton.mp hl
+      subst hl'
+      simp [Std.Internal.Sat.Literal.negate]
+  have hsparse_unit :
+      Sparse (fun j => CNF.prop64ThresholdBase 3 (Fintype.card (Fin N₂)) ^ j)
+        ({C0} : ClauseSet (Fin N₂)) := by
+      intro c H hh
+      have hcard_le : (flower ({C0} : ClauseSet (Fin N₂)) c H).card ≤ 1 :=
+        (card_filter_le _ _).trans_eq (card_singleton C0)
+      have htwo : 2 ≤ CNF.prop64ThresholdBase 3 (Fintype.card (Fin N₂)) ^ (c - H.card) :=
+        (CNF.two_le_prop64ThresholdBase 3 _).trans
+          (Nat.le_self_pow (Nat.sub_ne_zero_of_lt hh.2.1) _)
+      have hlt : CNF.prop64ThresholdBase 3 (Fintype.card (Fin N₂)) ^ (c - H.card) ≤
+          (flower ({C0} : ClauseSet (Fin N₂)) c H).card := hh.2.2
+      omega
+  have hunit_leaves : φ.prop64Leaves 3 = [{C0}] := by
+    unfold CNF.prop64Leaves
+    rw [hred, countingLeaves_of_sparse hsparse_unit]
+  have hmem : ({C0} : ClauseSet (Fin N₂)) ∈ φ.prop64Leaves 3 := by
+    rw [hunit_leaves]
+    exact List.mem_singleton_self _
+  obtain ⟨-, -, A₀, hA₀_len, -, -⟩ := hleaves {C0} hmem
+  have hL_len : ({C0} : ClauseSet (Fin N₂)).toCNF.length = 1 := by
+    simp [ClauseSet.toCNF]
+  refine ⟨N₂, hN₂, φ, hs, hlen_leaves, {C0}, hmem, by omega, A₀, hA₀_len,
+    ⟨fun _ _ => (⟨0, by omega⟩, true)⟩⟩
 
 end Cslib.Complexity.SubexponentialSAT.GeneralCNFBranchScheduleTests

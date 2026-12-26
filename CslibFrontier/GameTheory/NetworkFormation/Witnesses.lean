@@ -9,15 +9,8 @@ module
 
 public import CslibFrontier.GameTheory.NetworkFormation.FairConnection
 import CslibFrontier.Foundations.Data.Finset.CardFilter
-import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -94,9 +87,10 @@ Concrete finite network families accompanying
   `Cslib.GameTheory.socialCost_parallelExpensive_eq_mul_cheap`,
   `Cslib.GameTheory.exists_strictPureNash_parallelNetwork_mul_lt`: **tightness of `PoA = k`** (both
   exact at `ε = 0` and via strict pure Nash equilibria for `ε > 0`).
-* `Cslib.GameTheory.potentialGapNetwork_best_nash_not_min_potential`: socially optimal pure Nash
-  equilibrium with strictly larger Rosenthal potential than the global potential minimizer
-  ([TardosWexler2007]).
+* `Cslib.GameTheory.potentialGapNetwork_best_nash_not_min_potential`,
+  `Cslib.GameTheory.potentialGapNetwork_socialCost_lt_of_min_potential`: socially optimal pure Nash
+  equilibrium with strictly larger Rosenthal potential than the unique strict global potential
+  minimizer ([TardosWexler2007]).
 
 ## References
 
@@ -829,17 +823,18 @@ noncomputable abbrev potentialGapDirect : ∀ i, potentialGapNetwork.Path i :=
 
 /-- **Potential-minimizer separation witness** ([TardosWexler2007]): in `potentialGapNetwork`,
 1. `potentialGapShared` is a pure Nash equilibrium that globally minimizes `socialCost` (`2`),
-2. `potentialGapDirect` is a pure Nash equilibrium that globally minimizes `potential` (`18 / 5`),
+2. `potentialGapDirect` is a pure Nash equilibrium that strictly minimizes `potential` (`18 / 5`),
 3. `potential potentialGapDirect < potential potentialGapShared` (`18 / 5 < 11 / 3`) and
    `socialCost potentialGapShared < socialCost potentialGapDirect` (`2 < 18 / 5`),
-so **no global minimizer of Rosenthal's potential achieves the optimal pure-Nash social cost**. -/
+so **no global minimizer of Rosenthal's potential achieves the optimal pure-Nash social cost**
+(see `potentialGapNetwork_socialCost_lt_of_min_potential`). -/
 theorem potentialGapNetwork_best_nash_not_min_potential :
     potentialGapNetwork.toCostGame.IsPureNash potentialGapShared ∧
       (∀ s, potentialGapNetwork.toCostGame.socialCost potentialGapShared ≤
         potentialGapNetwork.toCostGame.socialCost s) ∧
       potentialGapNetwork.toCostGame.IsPureNash potentialGapDirect ∧
-      (∀ s, potentialGapNetwork.potential potentialGapDirect ≤
-        potentialGapNetwork.potential s) ∧
+      (∀ s, s ≠ potentialGapDirect →
+        potentialGapNetwork.potential potentialGapDirect < potentialGapNetwork.potential s) ∧
       potentialGapNetwork.toCostGame.socialCost potentialGapShared <
         potentialGapNetwork.toCostGame.socialCost potentialGapDirect ∧
       potentialGapNetwork.potential potentialGapDirect <
@@ -865,16 +860,11 @@ theorem potentialGapNetwork_best_nash_not_min_potential :
           (6 / 5 : ℝ) * (Finset.univ.filter fun j : Fin 3 =>
             broadcastIsDirect (s j) = true).card := by
     intro s
-    rw [FairConnectionGame.potential_eq]
-    have hsum : (∑ e : BroadcastArc 3,
-          potentialGapNetwork.edgeCost e * harmonic (potentialGapNetwork.edgeLoad s e)) =
-        (∑ i : Fin 3, 0 * (harmonic (potentialGapNetwork.edgeLoad s (.toHub i)) : ℝ)) +
-          (2 * (harmonic (potentialGapNetwork.edgeLoad s .trunk) : ℝ) +
-            ∑ i : Fin 3, (6 / 5 : ℝ) * harmonic (potentialGapNetwork.edgeLoad s (.direct i))) := by
-      rw [← (broadcastArcEquiv 3).symm.sum_comp]
-      simp only [Fintype.sum_sum_type, Fintype.sum_option, broadcastArcEquiv, Equiv.coe_fn_symm_mk]
-      rfl
-    rw [hsum]
+    rw [FairConnectionGame.potential_eq, ← (broadcastArcEquiv 3).symm.sum_comp]
+    simp only [Fintype.sum_sum_type, Fintype.sum_option, broadcastArcEquiv, Equiv.coe_fn_symm_mk]
+    change (∑ i : Fin 3, 0 * (harmonic (potentialGapNetwork.edgeLoad s (.toHub i)) : ℝ)) +
+        (2 * (harmonic (potentialGapNetwork.edgeLoad s .trunk) : ℝ) +
+          ∑ i : Fin 3, (6 / 5 : ℝ) * harmonic (potentialGapNetwork.edgeLoad s (.direct i))) = _
     simp only [zero_mul, Finset.sum_const_zero, zero_add]
     have htrunk : potentialGapNetwork.edgeLoad s .trunk =
         (Finset.univ.filter fun j : Fin 3 => broadcastIsDirect (s j) = false).card :=
@@ -897,20 +887,16 @@ theorem potentialGapNetwork_best_nash_not_min_potential :
     rw [htrunk, Finset.sum_congr rfl fun i _ => by rw [hdir i], ← Finset.mul_sum]
     simp only [← Finset.sum_boole]
   have hpot_direct : potentialGapNetwork.potential potentialGapDirect = 18 / 5 := by
-    rw [hpot_formula,
-      Finset.filter_true_of_mem fun j _ => broadcastIsDirect_direct (trunkCost := 2)
-        (directCost := fun _ => 6 / 5) j]
+    rw [hpot_formula]
     simp only [potentialGapDirect, broadcastIsDirect_direct, Bool.true_eq_false,
-      Finset.filter_false, Finset.card_empty, harmonic_zero, Rat.cast_zero, mul_zero, zero_add,
-      Finset.card_univ, Fintype.card_fin]
+      Finset.filter_false, Finset.filter_true, Finset.card_empty, harmonic_zero, Rat.cast_zero,
+      mul_zero, zero_add, Finset.card_univ, Fintype.card_fin]
     norm_num
   have hpot_shared : potentialGapNetwork.potential potentialGapShared = 11 / 3 := by
-    rw [hpot_formula,
-      Finset.filter_true_of_mem fun j _ => broadcastIsDirect_shared (trunkCost := 2)
-        (directCost := fun _ => 6 / 5) j]
-    simp only [potentialGapShared, broadcastIsDirect_shared, Finset.card_univ, Fintype.card_fin,
-      Bool.false_eq_true, Finset.filter_false, Finset.card_empty, Nat.cast_zero, mul_zero,
-      add_zero, harmonic_succ, harmonic_zero]
+    rw [hpot_formula]
+    simp only [potentialGapShared, broadcastIsDirect_shared, Bool.false_eq_true,
+      Finset.filter_false, Finset.filter_true, Finset.card_empty, Nat.cast_zero, mul_zero,
+      add_zero, Finset.card_univ, Fintype.card_fin, harmonic_succ, harmonic_zero]
     norm_num
   refine ⟨?_, ?_, ?_, ?_, by linarith, by linarith⟩
   · intro i a
@@ -946,7 +932,7 @@ theorem potentialGapNetwork_best_nash_not_min_potential :
         Finset.card_eq_one.mpr ⟨i, Finset.ext fun j => by
           by_cases h : j = i <;> simp [h, potentialGapDirect]⟩]
       norm_num
-  · intro s
+  · intro s hne
     rw [hpot_direct, hpot_formula]
     set m := (Finset.univ.filter fun j : Fin 3 => broadcastIsDirect (s j) = false).card
     have hcomp : (Finset.univ.filter fun j : Fin 3 => broadcastIsDirect (s j) = true).card =
@@ -955,12 +941,30 @@ theorem potentialGapNetwork_best_nash_not_min_potential :
         Finset.card_filter_not Finset.univ fun j : Fin 3 => broadcastIsDirect (s j) = false
     have hm_le : m ≤ 3 := (Finset.card_filter_le _ _).trans_eq (by simp)
     rw [hcomp]
-    rcases m with _ | _ | _ | _ | m
-    · simp only [harmonic_zero, Rat.cast_zero, mul_zero, zero_add, Nat.sub_zero, Nat.cast_ofNat]
+    match hm : m with
+    | 0 =>
+      exfalso
+      exact hne <| funext fun j => by
+        have hj : broadcastIsDirect (s j) ≠ false := fun hf =>
+          Finset.notMem_empty j
+            (Finset.card_eq_zero.1 hm ▸ Finset.mem_filter.2 ⟨Finset.mem_univ j, hf⟩)
+        simpa only [Bool.eq_true_of_not_eq_false hj, ↓reduceIte] using broadcastPath_eq_ite (s j)
+    | 1 | 2 | 3 =>
+      simp only [harmonic_succ, harmonic_zero]
       norm_num
-    · rw [harmonic_succ, harmonic_zero]; norm_num
-    · rw [harmonic_succ, harmonic_succ, harmonic_zero]; norm_num
-    · rw [harmonic_succ, harmonic_succ, harmonic_succ, harmonic_zero]; norm_num
-    · omega
+    | _ + 4 => omega
+
+/-- Every global minimizer of Rosenthal's potential in `potentialGapNetwork` has strictly higher
+social cost than the socially optimal pure Nash equilibrium `potentialGapShared`. -/
+theorem potentialGapNetwork_socialCost_lt_of_min_potential
+    {s : ∀ i, potentialGapNetwork.Path i}
+    (hmin : ∀ t, potentialGapNetwork.potential s ≤ potentialGapNetwork.potential t) :
+    potentialGapNetwork.toCostGame.socialCost potentialGapShared <
+      potentialGapNetwork.toCostGame.socialCost s := by
+  obtain ⟨_, _, _, hstrict, hsc_lt, _⟩ := potentialGapNetwork_best_nash_not_min_potential
+  have hs : s = potentialGapDirect := by
+    by_contra hne
+    exact (hstrict s hne).not_ge (hmin potentialGapDirect)
+  simpa only [hs] using hsc_lt
 
 end Cslib.GameTheory

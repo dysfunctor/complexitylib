@@ -540,28 +540,6 @@ ciphertext under secret key `s`. -/
   | some _, none => False
   | none, some _ => False
 
-private theorem isKSK_of_mem_support {d q b ksLen kskBd : ℕ} [NeZero q]
-    {errorIntLaw : PMF (Negacyclic ℤ d)}
-    (hksk : ∀ e ∈ errorIntLaw.support, ∀ i : Fin d, |e.coeffs i| ≤ (kskBd : ℤ))
-    {s target : Negacyclic (ZMod q) d} {ksk : KeySwitchKey d q ksLen}
-    (hmem : ksk ∈ (kskLaw ksLen b (errorIntLaw.map (castPoly (q := q))) s target).support) :
-    ∃ e : Fin ksLen → Negacyclic ℤ d, IsKSK b s target ksk e ∧
-      ∀ j i, |(e j).coeffs i| ≤ (kskBd : ℤ) := by
-  rw [kskLaw, PMF.mem_support_map_iff] at hmem
-  obtain ⟨f, hf, rfl⟩ := hmem
-  have hcoord : ∀ j, ∃ e ∈ errorIntLaw.support,
-      (⟨(f j).1, (f j).2⟩ : Ciphertext d q).phase s =
-        (2 ^ (j.val * b) : ZMod q) • target + castPoly e := fun j => by
-    have hj := (mem_support_pi_iff _ f).mp hf j
-    supp_cases hj with ⟨a, e', he', hfj⟩
-    obtain ⟨e, he, rfl⟩ := he'
-    refine ⟨e, he, ?_⟩
-    rw [hfj]
-    dsimp only [Ciphertext.phase]
-    ring
-  choose e he hph using hcoord
-  exact ⟨e, hph, fun j i => hksk (e j) (he j) i⟩
-
 private theorem validEvalKeys_of_mem_support {m L : ℕ} (P : LeveledFloodParams m L)
     {secretLaw errorIntLaw : PMF (Negacyclic ℤ (2 ^ m))}
     (hs : ∀ s ∈ secretLaw.support, ∀ i : Fin (2 ^ m), |s.coeffs i| ≤ (P.secretBd : ℤ))
@@ -574,8 +552,13 @@ private theorem validEvalKeys_of_mem_support {m L : ℕ} (P : LeveledFloodParams
   obtain ⟨rlk, hrlk_mem, rk, hrk_mem, rfl⟩ := hpk_mem
   let _ : ∀ ℓ : Fin (L + 1), NeZero (P.moduli ℓ) := fun ℓ => ⟨(P.moduli_pos ℓ).ne'⟩
   rw [mem_support_pi_iff] at hrlk_mem hrk_mem
-  exact ⟨hs s hs_mem, fun ℓ => isKSK_of_mem_support hksk (hrlk_mem ℓ),
-    fun ℓ => isKSK_of_mem_support hksk (hrk_mem ℓ)⟩
+  exact ⟨hs s hs_mem,
+    fun ℓ => by
+      obtain ⟨e, hph, hmem⟩ := exists_isKSK_of_mem_support_kskLaw (hrlk_mem ℓ)
+      exact ⟨e, hph, fun j i => hksk (e j) (hmem j) i⟩,
+    fun ℓ => by
+      obtain ⟨e, hph, hmem⟩ := exists_isKSK_of_mem_support_kskLaw (hrk_mem ℓ)
+      exact ⟨e, hph, fun j i => hksk (e j) (hmem j) i⟩⟩
 
 private theorem cast_ct_phase {d L : ℕ} {moduli : Fin (L + 1) → ℕ}
     {ℓ₁ ℓ₂ : Fin (L + 1)} (h : ℓ₁ = ℓ₂) (s : Negacyclic ℤ d)

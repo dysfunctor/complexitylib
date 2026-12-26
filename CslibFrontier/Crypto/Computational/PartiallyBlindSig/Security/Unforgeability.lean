@@ -312,9 +312,10 @@ private theorem fork_isSome_le_sum_pbsForkBranchPMF (n : ℕ) (d : F.Desc) {m : 
     have hw := F.pbsWordSigma_specialSoundness d hm _ _ _ _ _ _ hne hv₁
       ((Prod.mk.inj ((F.pbsHashPointEmbedding d).injective hpt)).2 ▸ hv₂)
     simp only [Option.elim_some, pbsBranchExtract, pbsWordExtract] at hw ⊢
+    obtain ⟨-, -, -, -, hω1⟩ := (F.pbsWordSigma_accepts_iff d hm _ _ _ _).mp hv₁
+    obtain ⟨-, -, -, -, hω2⟩ := (F.pbsWordSigma_accepts_iff d hm _ _ _ _).mp hv₂
     have hδ (hω) (h) := (F.challengeEmbedding d hm).injective.ne hne
-      (((F.pbsWordSigma_accepts_iff d hm _ _ _ _).mp hv₁).2.2.2.symm.trans
-        ((congrArg₂ (· + ·) hω h).trans ((F.pbsWordSigma_accepts_iff d hm _ _ _ _).mp hv₂).2.2.2))
+      (hω1.symm.trans ((congrArg₂ (· + ·) hω h).trans hω2))
     by_cases hω : (F.decodePbsSignature d o₁.response).omega =
         (F.decodePbsSignature d o₂.response).omega <;>
       simp_all [PbsOrWitnessRel, (F.smul_generator_injective d).eq_iff]
@@ -407,11 +408,12 @@ theorem succProbability_eufCmaGame_pbsWordROMScheme_sampled_le (n : ℕ) (d : F.
         (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm) A))).map
       Option.isSome true ≤ succ) :
     (Game.succProbability (eufCmaGame (F.pbsWordROMScheme d hm) A) : ℝ) ≤
-      Qs * (Qs + Qro) / F.order d + (Qs + Qro) * (3 / 2 ^ n) + (Qro + 1) / 2 ^ m +
+      (Qs + 2) * (Qs + Qro) / F.order d + (Qs + Qro) * (3 / 2 ^ n) + (Qro + 1) / 2 ^ m +
         √((Qro + 1) * succ.toReal) := by
-  simpa [pbsWordROMScheme, div_eq_mul_inv] using
+  have hraw :=
     succProbability_eufCmaGame_le_fork_of_closeTo (P := F.pbsWordSigma d hm)
-      (δ := (F.order d : ℝ≥0)⁻¹) (δsim := 3 / 2 ^ n) (F.pbsHashPointEmbedding d)
+      (δ := (F.order d : ℝ≥0)⁻¹) (δsim := 2 / (F.order d : ℝ≥0) + 3 / 2 ^ n)
+      (F.pbsHashPointEmbedding d)
       (fun _ hkey => F.mem_support_pbsIdealWitnessKeyGen d hkey)
       (F.pbsWordSigma_specialHVZK d hm)
       (fun key _ => closeTo_simulateConversation_pbsSampledSimulate F n d hm key.2)
@@ -419,6 +421,11 @@ theorem succProbability_eufCmaGame_pbsWordROMScheme_sampled_le (n : ℕ) (d : F.
         rw [ENNReal.coe_inv (by exact_mod_cast (F.prime_order d).ne_zero), ENNReal.coe_natCast]
         exact F.pbsWordSigma_commit_map_fst_le d hm key.1 key.2 t)
       A hA hsucc hfork
+  rw [pbsWordROMScheme]
+  refine hraw.trans_eq ?_
+  rw [show Fintype.card (BitString m) = 2 ^ m by simp [BitString]]
+  push_cast
+  ring
 
 /-- Generic two-pass coin-flipped forking bound for `pbsWordROMScheme`: any `Forger` backed by a
 native two-pass `pass` and coin-flipped `adv` reduces its `pbsWordROMScheme` EUF-CMA success
@@ -468,7 +475,7 @@ theorem succProbability_eufCmaGame_pbsWordROMScheme_twoPass_le (F : PrimeOrderGr
               (y, tape, trs) answers))) :
     (Game.succProbability (eufCmaGame (F.pbsWordROMScheme d hm)
         ⟨List Bool, BitString.uniformList clock, forge⟩) : ℝ) ≤
-      Qs * (Qs + q) / F.order d + (Qs + q) * (3 / 2 ^ n) + (q + 1) / 2 ^ m +
+      (Qs + 2) * (Qs + q) / F.order d + (Qs + q) * (3 / 2 ^ n) + (q + 1) / 2 ^ m +
         √((q + 1) * (2 * Game.succProbability (F.discreteLogGame (fun _ => PMF.pure d)
           (fun _ input => adv input) n) + 2 / 2 ^ n)) := by
   let f (α : ZMod (F.order d)) : Game := (adv (d, F.encode d (α • F.generator d))).eval.map fun g =>
@@ -518,7 +525,7 @@ private theorem succProbability_wordEufCmaGame_pbsStaticInfo_le
       (((3 * savedCoinBudget c e keyC keyD n + 2 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0))) :
     (Game.succProbability (wordEufCmaGame (encBitString (width n))
       (F.pbsStaticInfoNativeROMScheme n (description n) (width n)) (program n)) : ℝ) ≤
-      savedCoinBudget c e keyC keyD n *
+      (savedCoinBudget c e keyC keyD n + 2) *
           (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) / 2 ^ width n +
         (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) * (3 / 2 ^ n) +
         (savedCoinBudget c e keyC keyD n + 1) / 2 ^ width n +
@@ -545,7 +552,8 @@ private theorem succProbability_wordEufCmaGame_pbsStaticInfo_le
     (fun y tape _ trs htrs answers default =>
       eval_pbsForkPass F.toPrimeOrderGroupFamily machine c e keyC keyD n (description n) hwq y tape
         trs (by omega) answers default)
-  have hq : (B * (B + B) : ℝ) / F.order (description n) ≤ B * (B + B) / 2 ^ width n :=
+  have hq : ((B + 2) * (B + B) : ℝ) / F.order (description n) ≤
+      (B + 2) * (B + B) / 2 ^ width n :=
     div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hwq)
   simp only [NNReal.coe_mul, NNReal.coe_add, NNReal.coe_natCast, NNReal.coe_div, NNReal.coe_pow,
     NNReal.coe_ofNat, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, mul_one_div] at hworld
@@ -591,11 +599,11 @@ end Law
 
 /-- Hash query issued by `pbsConstGroupForger` on tag word `z` for the empty message. -/
 private def constGroupQuery (d₀ : F.Desc) (z : List Bool) : List Bool :=
-  encPbsHashInput (F.pbsSignerCommitWord d₀ z ⟨[], [], []⟩, z, [])
+  encPbsHashInput (F.pbsSignerCommitWord d₀ z ⟨[true], [], []⟩, z, [])
 
 /-- Forged signature constructed from the recovered secret key and random-oracle answer `eps`. -/
 private def constGroupSig (d₀ : F.Desc) (pk : List Bool) (eps : List Bool) : PbsSignatureWord :=
-  let resp := F.pbsSignerRespondWord d₀ (F.findExpAux d₀ pk (F.order d₀ - 1)) eps ⟨[], [], []⟩
+  let resp := F.pbsSignerRespondWord d₀ (F.findExpAux d₀ pk (F.order d₀ - 1)) eps ⟨[true], [], []⟩
   ⟨resp.r, resp.c, resp.s, resp.d⟩
 
 /-- Explicit 1-query fixed-group key-exhaustion word forger for `pbsStaticInfoNativeROMScheme`. -/
@@ -603,7 +611,7 @@ private def constGroupSig (d₀ : F.Desc) (pk : List Bool) (eps : List Bool) : P
     (n : ℕ) (pkz : List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
   let (pk, z) := (Decoder.bits.pair Decoder.bits).decode pkz
   let k := F.findExpAux d₀ pk (F.order d₀ - 1)
-  let scW : PbsSignerCoinsWord := ⟨[], [], []⟩
+  let scW : PbsSignerCoinsWord := ⟨[true], [], []⟩
   let cmW := F.pbsSignerCommitWord d₀ z scW
   let eps ← List.take (width n) <$>
     ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool)
@@ -622,19 +630,43 @@ private theorem constGroupForger_verify (d₀ : F.Desc) (x α : ZMod (F.order d�
     (eps : BitString w) :
     F.pbsReconCommitWord d₀ (F.encode d₀ (x • F.generator d₀)) (F.encode d₀ (α • F.generator d₀))
         (constGroupSig F d₀ (F.encode d₀ (x • F.generator d₀)) (List.ofFn eps)) =
-      F.pbsSignerCommitWord d₀ (F.encode d₀ (α • F.generator d₀)) ⟨[], [], []⟩ ∧
-    F.pbsVerifyWord d₀
+      F.pbsSignerCommitWord d₀ (F.encode d₀ (α • F.generator d₀)) ⟨[true], [], []⟩ ∧
+    F.pbsVerifyWord d₀ (F.encode d₀ (x • F.generator d₀))
         (constGroupSig F d₀ (F.encode d₀ (x • F.generator d₀)) (List.ofFn eps))
         (List.ofFn eps) = true := by
-  have hv := (F.pbsViewValidWord_eq_true_iff d₀ _ _ _ _ _).mp <| by
-    simpa only [F.pbsSignerCommitWord_encode] using
-      F.pbsViewValidWord_honest d₀ _ (x • F.generator d₀) (α • F.generator d₀)
-        (congrArg (· • F.generator d₀)
-          (F.ofBits_findExpAux_eq d₀ x (F.order d₀ - 1) (Nat.le_sub_one_of_lt (ZMod.val_lt x))))
-        ⟨[], [], []⟩ (List.ofFn eps)
-  rw [F.pbsReconCommitWord_encode, F.pbsSignerCommitWord_encode, F.pbsVerifyWord_eq_true_iff]
-  exact ⟨congrArg (F.toPbsCommitPairWord d₀) (CommitPair.ext hv.commitA_eq.symm hv.commitB_eq.symm),
-    F.pbsSigCanonical_pbsSignerRespondWord d₀ _ _ _, hv.chal_eq⟩
+  have : Fact (F.order d₀).Prime := ⟨F.prime_order d₀⟩
+  have h1 : ofBits [true] = 1 := rfl
+  have hfk : (ofBits (F.findExpAux d₀ (F.encode d₀ (x • F.generator d₀)) (F.order d₀ - 1)) :
+      ZMod (F.order d₀)) = x :=
+    F.ofBits_findExpAux_eq d₀ x (F.order d₀ - 1) (Nat.le_sub_one_of_lt (ZMod.val_lt x))
+  have hv := viewValid_honest (F.generator d₀) (α • F.generator d₀) x
+    (F.decodePbsSignerCoins d₀ ⟨[true], [], []⟩) (ofBits (List.ofFn eps))
+  have hsig : F.decodePbsSignature d₀
+      (constGroupSig F d₀ (F.encode d₀ (x • F.generator d₀)) (List.ofFn eps)) =
+      let r := signerRespond x (F.decodePbsSignerCoins d₀ ⟨[true], [], []⟩) (ofBits (List.ofFn eps))
+      ⟨r.r, r.c, r.s, r.d⟩ := by
+    have hr := F.decodePbsSignerResp_pbsSignerRespondWord d₀
+      (F.findExpAux d₀ (F.encode d₀ (x • F.generator d₀)) (F.order d₀ - 1))
+      (List.ofFn eps) ⟨[true], [], []⟩
+    rw [hfk] at hr
+    exact congrArg (fun r : SignerResp (F.order d₀) => (⟨r.r, r.c, r.s, r.d⟩ : Signature _)) hr
+  have hrec : F.pbsReconCommitWord d₀ (F.encode d₀ (x • F.generator d₀))
+      (F.encode d₀ (α • F.generator d₀))
+      (constGroupSig F d₀ (F.encode d₀ (x • F.generator d₀)) (List.ofFn eps)) =
+      F.pbsSignerCommitWord d₀ (F.encode d₀ (α • F.generator d₀)) ⟨[true], [], []⟩ := by
+    rw [F.pbsReconCommitWord_encode, F.pbsSignerCommitWord_encode, hsig]
+    exact congrArg (F.toPbsCommitPairWord d₀) (CommitPair.ext hv.commitA_eq.symm hv.commitB_eq.symm)
+  refine ⟨hrec, (F.pbsVerifyWord_eq_true_iff d₀ _ _ _).mpr
+    ⟨?_, F.pbsSigCanonical_pbsSignerRespondWord d₀ _ _ _, ?_⟩⟩
+  · change (F.pbsReconCommitWord d₀ (F.encode d₀ (x • F.generator d₀))
+      (F.encode d₀ (α • F.generator d₀))
+      (constGroupSig F d₀ (F.encode d₀ (x • F.generator d₀)) (List.ofFn eps))).a ≠ F.encode d₀ 0
+    rw [hrec, F.pbsSignerCommitWord_encode]
+    simp only [toPbsCommitPairWord, signerCommit, decodePbsSignerCoins, h1, Nat.cast_one,
+      one_smul, (F.encode_injective d₀).ne_iff]
+    exact F.generator_ne_zero d₀
+  · rw [hsig]
+    exact hv.chal_eq
 
 private theorem constGroupForger_route (d₀ : F.Desc) (width : ℕ → ℕ) (n : ℕ)
     (x α : ZMod (F.order d₀)) :
@@ -685,10 +717,7 @@ theorem wordEufCmaGame_pbsConstGroupForger_eq_true (d₀ : F.Desc) (width : ℕ 
   simp only [pmf_norm]
   refine (PMF.bind_congr_on_support _ _ _ fun eps _ => ?_).trans (PMF.bind_const _ _)
   obtain ⟨hrecon, hver⟩ := F.toPrimeOrderGroupFamily.constGroupForger_verify d₀ x α (width n) eps
-  have hcan : F.pbsSigCanonical d₀
-      (PrimeOrderGroupFamily.constGroupSig F.toPrimeOrderGroupFamily d₀
-        (F.encode d₀ (x • F.generator d₀)) (List.ofFn eps)) = true :=
-    (F.pbsVerifyWord_eq_true_iff d₀ _ (List.ofFn eps)).mp hver |>.1
+  obtain ⟨-, hcan, -⟩ := (F.pbsVerifyWord_eq_true_iff d₀ _ _ (List.ofFn eps)).mp hver
   simp only [pbsStaticInfoEncodedROMScheme, Decoder.decode_enc, beq_self_eq_true,
     F.pbsKeyValid_encode, hxg, hαg, ne_eq, not_false_eq_true, decide_true, hcan, Bool.and_self,
     ↓reduceIte, hrecon, OracleComp.interpret_map, OracleComp.interpret_query, StateT.run_map,

@@ -101,15 +101,22 @@ example (h : coDP encBits ⊆ DP encBits) :
     rw [← compl_SAT, mem_coNP, compl_compl]
     exact SAT.mem_NP)⟩
 
-/-- Boundary witness at `k = 0` (`coBH 0 ⊆ BH 0`) and `k = 1` (`coNP ⊆ NP`): both yield
+/-- Positive `k = 1` boundary witness (`coNP ⊆ NP`): Kadin's sparse-oracle theorem yields
 `∃ S ∈ SPARSE, coNP ⊆ NP^S`. -/
-example (h0 : coBH encBits 0 ⊆ BH encBits 0) (h1 : coNP encBits ⊆ NP encBits) :
-    (∃ S ∈ SPARSE encBits, coNP encBits ⊆ NPWithOracle S encBits) ∧
-      (∃ S ∈ SPARSE encBits, coNP encBits ⊆ NPWithOracle S encBits) := by
-  obtain ⟨S₀, hS₀, h₀⟩ := exists_mem_SPARSE_coNP_subset_NPWithOracle_of_coBH_subset_BH h0
+example (h1 : coNP encBits ⊆ NP encBits) :
+    ∃ S ∈ SPARSE encBits, coNP encBits ⊆ NPWithOracle S encBits := by
   have hBH1 : coBH encBits 1 ⊆ BH encBits 1 := by simpa [coBH_one, BH_one] using h1
-  obtain ⟨S₁, hS₁, h₁⟩ := exists_mem_SPARSE_coNP_subset_NPWithOracle_of_coBH_subset_BH hBH1
-  exact ⟨⟨S₀, hS₀, h₀ encBits⟩, ⟨S₁, hS₁, h₁ encBits⟩⟩
+  obtain ⟨S, hS, hcoNP⟩ := exists_mem_SPARSE_coNP_subset_NPWithOracle_of_coBH_subset_BH hBH1
+  exact ⟨S, hS, hcoNP encBits⟩
+
+/-- Negative `k = 0` boundary witness on inhabited `List Bool`: `coBH encBits 0 ⊆ BH encBits 0`
+is refutable because `Set.univ ∈ coBH encBits 0` while `BH encBits 0 = {∅}`. -/
+example : ¬ (coBH encBits 0 ⊆ BH encBits 0) := by
+  intro h0
+  have hmem : (Set.univ : Set (List Bool)) ∈ coBH encBits 0 := by
+    rw [mem_coBH, Set.compl_univ]
+    rfl
+  exact Set.eq_empty_iff_forall_notMem.mp (h0 hmem) [] trivial
 
 /-- Direct unfolding check at callers: `Θ₃ᴾ = P^{NP^{SAT}[O(log n)]}` and
 `Δ₃ᴾ = P^{NP^{SAT}}` follow by unfolding `ThetaP`/`DeltaP` with `SigmaP_two_eq_NPWithOracle_SAT`. -/

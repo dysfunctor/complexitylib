@@ -144,8 +144,9 @@ theorem closeTo_lsagGenericGame_ideal (F : DecodablePrimeOrderGroupFamily)
     (qMin : ℕ) (hqMin : ∀ d ∈ (setup n).support, qMin ≤ F.order d) (hqPos : 0 < qMin) :
     let stepMax := max 1 ringMax
     let err : ℝ≥0 := ((1 + ringSize n : ℕ) : ℝ≥0) / 2 ^ n +
+      ((1 + ringSize n : ℕ) : ℝ≥0) / qMin +
       ((Q : ℕ) : ℝ≥0) * ((((ringMax + 1 : ℕ) : ℝ≥0) / 2 ^ n) +
-        ((ringMax * (Q * stepMax + ringMax) : ℕ) : ℝ≥0) / qMin)
+        ((1 + ringMax * (Q * stepMax + ringMax) : ℕ) : ℝ≥0) / qMin)
     CloseTo
       (F.lsagGenericGameReal setup ringSize chalBits program verifyProg accept n)
       (F.lsagGenericGameIdeal setup ringSize chalBits program verifyProg accept n)
@@ -160,7 +161,7 @@ theorem closeTo_lsagGenericGame_ideal (F : DecodablePrimeOrderGroupFamily)
       (verifyProg res.1 (chalBits n) d hWord) res.2.table).bind fun ver =>
       PMF.pure (accept d pkList res.1 res.2 ver.1)
   have htag : ProbComp.eval (F.lsagTagBaseGen n d) =
-      ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map
         (fun beta => F.encode d (beta • F.generator d)) := by
     simp only [lsagTagBaseGen, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm, Function.comp_def,
       F.smul_encode, PMF.map]
@@ -175,7 +176,7 @@ theorem closeTo_lsagGenericGame_ideal (F : DecodablePrimeOrderGroupFamily)
         (F.encode d (sks i • F.generator d), (sks i).val.bits)).map Prod.fst =
       List.ofFn fun i : Fin (ringSize n) => F.encode d (sks i • F.generator d) := by
     simp [Function.comp_def]
-  have h1 := ((F.closeTo_uniform_sampleExp n d).symm).bind_left fun beta =>
+  have h1 := ((F.closeTo_sampleNonzeroExp_uniform n d).symm).bind_left fun beta =>
     (ProbComp.eval (F.lsagKeysGen (ringSize n) n d)).bind (realRun beta)
   have h2 := CloseTo.bind_right (PMF.uniformOfFintype (ZMod (F.order d))) fun beta _ =>
     ((F.closeTo_lsagKeysGen_ideal (ringSize n) n d).symm).bind_left (realRun beta)
@@ -198,13 +199,15 @@ theorem closeTo_lsagGenericGame_ideal (F : DecodablePrimeOrderGroupFamily)
   refine htot.mono ?_
   rw [← ENNReal.coe_add, ← ENNReal.coe_add]
   refine ENNReal.coe_le_coe.mpr ?_
-  have hdiv : ((ringMax * (Q * stepMax + ringMax) : ℕ) : ℝ≥0) / F.order d ≤
-      ((ringMax * (Q * stepMax + ringMax) : ℕ) : ℝ≥0) / qMin :=
-    div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by exact_mod_cast hqPos) hord
+  have hqMinPos : (0 : ℝ≥0) < qMin := by exact_mod_cast hqPos
+  have hinv : (F.order d : ℝ≥0)⁻¹ ≤ (qMin : ℝ≥0)⁻¹ := inv_anti₀ hqMinPos hord
   dsimp only [err]
-  rw [show ((1 + ringSize n : ℕ) : ℝ≥0) / 2 ^ n = 1 / 2 ^ n + (ringSize n : ℝ≥0) / 2 ^ n by
-    rw [Nat.cast_add, Nat.cast_one, add_div]]
-  gcongr
+  simp only [div_eq_mul_inv, one_mul, Nat.cast_add, Nat.cast_one]
+  calc _ ≤ (qMin : ℝ≥0)⁻¹ + (2 ^ n : ℝ≥0)⁻¹ +
+            ((ringSize n : ℝ≥0) * (2 ^ n : ℝ≥0)⁻¹ + (ringSize n : ℝ≥0) * (qMin : ℝ≥0)⁻¹) +
+            (Q : ℝ≥0) * (((ringMax : ℝ≥0) + 1) * (2 ^ n : ℝ≥0)⁻¹ +
+              (1 + ((ringMax * (Q * stepMax + ringMax) : ℕ) : ℝ≥0)) * (qMin : ℝ≥0)⁻¹) := by gcongr
+    _ = _ := by ring
 
 /-! ### Instantiations for EUF-CMA and computational linkability -/
 

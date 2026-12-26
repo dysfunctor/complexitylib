@@ -7,21 +7,18 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.Fourier
-public import CslibFrontier.Computability.DecisionTree.Leaves
+public import CslibFrontier.Computability.DecisionTree.PathPartition
 import CslibFrontier.Computability.DecisionTree.Granularity
-import CslibFrontier.Foundations.Data.Finset.SymmDiff
-import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Tactic.Positivity
 
 /-!
 # The spectral norm of decision trees
 
 The *spectral norm* of a function on the cube is the sum `∑ S, |f̂ S|` of the absolute values of its
-Fourier coefficients. A function of the output of a decision tree with values in `[-1, 1]` has
-spectral norm at most the number of leaves of the tree
-(`DecisionTree.sum_abs_fourierCoeff_le_leafCount`) [KushilevitzMansour1993]
-[O'Donnell, Section 3.2][ODonnell2014]: each node averages the coefficients of its subtrees on `S`
-and on `{i} ∆ S`, and `S ↦ {i} ∆ S` permutes the sets. Since a tree of depth `d` has at most
+Fourier coefficients. The path decomposition in `DecisionTree.PathPartition` bounds this sum
+by the number of leaves for any tree with outputs in `[-1, 1]` [KushilevitzMansour1993]
+[O'Donnell, Section 3.2][ODonnell2014]. Since a tree of depth `d`
+has at most
 `2 ^ d` leaves (`DecisionTree.leafCount_le_two_pow_depth`), the spectral norm is also at most
 `2 ^ d`. Together with granularity, each nonzero coefficient of a Boolean function of a tree of
 depth `d ≥ 1` has absolute value at least `2 ^ (1 - d)`, so such a function has at most
@@ -31,10 +28,8 @@ The leaf count and the depth are structural, so unreachable leaves and paths onl
 
 ## Main results
 
-* `Cslib.DecisionTree.sum_abs_fourierCoeff_le_leafCount`: the spectral norm of a `[-1, 1]`-valued
-  function of a decision tree is at most its number of leaves.
 * `Cslib.DecisionTree.sum_abs_fourierCoeff_signVal_le_leafCount`,
-  `Cslib.DecisionTree.sum_abs_fourierCoeff_signVal_le_two_pow_depth`: the same for Boolean
+  `Cslib.DecisionTree.sum_abs_fourierCoeff_signVal_le_two_pow_depth`: the leaf bound for Boolean
   functions, and the bound by `2 ^ depth`.
 * `Cslib.DecisionTree.card_filter_fourierCoeff_signVal_ne_zero_le`: the Fourier sparsity of a
   Boolean function of a decision tree is at most `leafCount * 2 ^ (depth - 1)`.
@@ -56,33 +51,13 @@ variable {ι β : Type*}
 
 variable [Fintype ι] [DecidableEq ι]
 
-/-- **The spectral norm of a decision tree is at most its number of leaves**: a function of the
-output of a decision tree with values in `[-1, 1]` has Fourier coefficients whose absolute values
-sum to at most the number of leaves [KushilevitzMansour1993]. -/
-theorem sum_abs_fourierCoeff_le_leafCount (g : β → ℝ) (hg : ∀ b, |g b| ≤ 1)
-    (t : DecisionTree ι β) : ∑ S, |fourierCoeff (fun x => g (t.eval x)) S| ≤ t.leafCount := by
-  induction t with
-  | leaf b => simpa [fourierCoeff_const, apply_ite abs, leafCount] using hg b
-  | node i t₀ t₁ ih₀ ih₁ =>
-    simp only [fourierCoeff_eval_node, leafCount, Nat.cast_add]
-    set c₀ := fourierCoeff (fun x => g (t₀.eval x))
-    set c₁ := fourierCoeff (fun x => g (t₁.eval x))
-    calc ∑ S, |(c₀ S + c₁ S) / 2 + (c₀ (symmDiff {i} S) - c₁ (symmDiff {i} S)) / 2|
-        ≤ ∑ S, ((|c₀ S| + |c₁ S|) / 2 +
-            (|c₀ (symmDiff {i} S)| + |c₁ (symmDiff {i} S)|) / 2) :=
-          sum_le_sum fun S _ => by grind [abs_add_le, abs_sub, abs_two]
-      _ = ∑ S, |c₀ S| + ∑ S, |c₁ S| := by
-          simp only [sum_add_distrib, ← sum_div, Fintype.sum_symmDiff {i} (|c₀ ·|),
-            Fintype.sum_symmDiff {i} (|c₁ ·|)]
-          ring
-      _ ≤ t₀.leafCount + t₁.leafCount := add_le_add ih₀ ih₁
-
 /-- **The spectral norm of a Boolean decision tree is at most its number of leaves**: a Boolean
 function of the output of a decision tree, read as signs, has Fourier coefficients whose absolute
 values sum to at most the number of leaves [O'Donnell, Section 3.2][ODonnell2014]. -/
 theorem sum_abs_fourierCoeff_signVal_le_leafCount (g : β → Bool) (t : DecisionTree ι β) :
-    ∑ S, |fourierCoeff (fun x => signVal (g (t.eval x))) S| ≤ t.leafCount :=
-  sum_abs_fourierCoeff_le_leafCount (fun b => signVal (g b)) (fun b => by cases g b <;> simp) t
+    ∑ S, |fourierCoeff (fun x => signVal (g (t.eval x))) S| ≤ t.leafCount := by
+  simpa only [one_mul] using sum_abs_fourierCoeff_le_mul_leafCount
+    (fun b => signVal (g b)) t (B := 1) (fun _ => (abs_signVal _).le)
 
 /-- A Boolean function of the output of a decision tree of depth `d`, read as signs, has spectral
 norm at most `2 ^ d`. -/

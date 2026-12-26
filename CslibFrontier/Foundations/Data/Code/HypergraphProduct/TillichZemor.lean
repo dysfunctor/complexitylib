@@ -109,9 +109,12 @@ private theorem hgpFin_self_exists_logicals {r n : ℕ} {H : Matrix (Fin r) (Fin
       by simp [v, hgpVecEquiv_symm_inl, A, vecMulVec_apply, Pi.single_apply, eq_comm (a := i)]
     have h2 : (fun p => v (.inr p)) = 0 := funext fun ⟨_, _⟩ => hgpVecEquiv_symm_inr A 0 _ _
     simp [h1, h2]
-  refine ⟨⟨v ∘ (hgpQubitEquiv r n r n).symm, ?_, ?_, (hammingNorm_comp_equiv _ v).trans hwt⟩,
+  have hvweight :=
+    (Cslib.ForMathlib.hammingNorm_comp_equiv (hgpQubitEquiv r n r n).symm v).trans hwt
+  refine ⟨⟨v ∘ (hgpQubitEquiv r n r n).symm, ?_, ?_, hvweight⟩,
     ⟨(v ∘ hgpSwapEquiv r n r n) ∘ (hgpQubitEquiv r n r n).symm, ?_, ?_,
-      (hammingNorm_comp_equiv _ _).trans ((hammingNorm_comp_equiv _ v).trans hwt)⟩⟩
+      (Cslib.ForMathlib.hammingNorm_comp_equiv _ _).trans
+        ((Cslib.ForMathlib.hammingNorm_comp_equiv _ v).trans hwt)⟩⟩
   · exact (mem_parityCheckCode_submatrix_equiv _ _ _ _).2 (by simpa [Function.comp_assoc] using hv)
   · exact mt (mem_range_transpose_submatrix_equiv _ _ _ _).1
       (by simpa [Function.comp_assoc] using hnt)
@@ -265,7 +268,7 @@ private theorem tzLocalCheckPort_dist (w : tzPortLabel → ZMod 2) (hw0 : w ≠ 
     (fun h0 => hw0 <| by simpa [Function.comp_assoc] using congrArg (· ∘ tzPortEquiv) h0)
     (mem_parityCheckCode.mp <| (mem_parityCheckCode_submatrix_equiv _ (.refl _) _ _).mp <|
       mem_parityCheckCode.mpr hHw)
-  rwa [hammingNorm_comp_equiv, ← card_tzPortLabel] at h
+  rwa [Cslib.ForMathlib.hammingNorm_comp_equiv, ← card_tzPortLabel] at h
 
 private noncomputable def tzRawCheck (m : ℕ) :
     Matrix (Fin m × Fin (tzDegree / 3) ⊕ Fin m × Fin (tzDegree / 3)) (Fin m × tzPortLabel)
@@ -344,7 +347,7 @@ theorem tillichZemorBase_coker_bot (m : ℕ) :
 /-- Every row of `tillichZemorBase m` has Hamming weight at most `tzDegree`. -/
 theorem tillichZemorBase_row_le (m : ℕ) (i : Fin (tzBaseRank m)) :
     hammingNorm (tillichZemorBase m i) ≤ tzDegree :=
-  ((hammingNorm_comp_equiv (tzRawColEquiv m).symm _).trans_le
+  ((Cslib.ForMathlib.hammingNorm_comp_equiv (tzRawColEquiv m).symm _).trans_le
     (BipartiteTanner.hammingNorm_checkMatrix_row_le _ _ _ _)).trans_eq card_tzPortLabel
 
 /-- Every column of `tillichZemorBase m` has Hamming weight at most `tzDegree`. -/
@@ -352,7 +355,8 @@ theorem tillichZemorBase_col_le (m : ℕ) (j : Fin (m * tzDegree)) :
     hammingNorm (fun i => tillichZemorBase m i j) ≤ tzDegree := by
   refine ((Classical.choose_spec (exists_fullRowRank_submatrix (tzRawCheckFin m))).2.2 j).trans ?_
   set p := (tzRawColEquiv m).symm j
-  refine (hammingNorm_comp_equiv (tzRawRowEquiv m).symm (fun r => tzRawCheck m r p)).trans_le ?_
+  refine (Cslib.ForMathlib.hammingNorm_comp_equiv (tzRawRowEquiv m).symm
+    (fun r => tzRawCheck m r p)).trans_le ?_
   rw [hammingNorm_sum_type]
   exact (Nat.add_le_add
     ((hammingNorm_fst_ite p.1 (fun i => tzLocalCheckPort i p.2)).trans_le
@@ -387,7 +391,8 @@ theorem tillichZemorBase_dist (m : ℕ) :
   have hdist := BipartiteTanner.relDist_mul_sub_le_hammingNorm_of_submodule (tzBipartite m)
     (δ := 1 / 32) (lam := 1 / 64) (by norm_num) hloc hloc (tzBipartite_singularValue_le m) hu
     (fun h0 => hu0 <| by simpa [Function.comp_assoc] using congrArg (· ∘ (tzRawColEquiv m).symm) h0)
-  rw [hammingNorm_comp_equiv, Fintype.card_prod, Fintype.card_fin, card_tzPortLabel] at hdist
+  rw [Cslib.ForMathlib.hammingNorm_comp_equiv, Fintype.card_prod, Fintype.card_fin,
+    card_tzPortLabel] at hdist
   cast_linarith [show 2048 * tzDistLB m ≤ m * tzDegree from Nat.mul_div_le _ 2048]
 
 /-- **CSS orthogonality** of the Tillich–Zémor family: `tzHX m * (tzHZ m)ᵀ = 0`. -/

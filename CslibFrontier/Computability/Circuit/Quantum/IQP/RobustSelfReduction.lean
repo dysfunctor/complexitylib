@@ -52,10 +52,19 @@ additive-to-multiplicative approximation reduction [BremnerMontanaroShepherd2016
    shifted point `A + t • R` (`t ≠ 0`) is uniformly distributed over `V` as `R` varies
    (`dens_oracle_ne_shifted_line`, using `Cslib.Code.affineLineEquiv`), Markov's inequality yields
    single-trial recovery probability at least `1 - 2 δ / (1 - d / (|F| - 1))` from any oracle with
-   error rate `δ` (`bwLineRecover_prob_ge`), upgrading Lipton's union-bound threshold `1 / (3 n)`
-   [Lipton1991] to the constant-noise regime `δ < (1 - d / (|F| - 1)) / 2` (with strict majority
-   when `δ < (1 - d / (|F| - 1)) / 4`, `≥ 2 / 3` when `δ ≤ (1 - d / (|F| - 1)) / 6`, and
-   exponential amplification `(2 δ / (1 - d / (|F| - 1))) ^ k` under `k` independent lines).
+   error rate `δ` (`bwLineRecover_prob_ge`). Because `bwLineRecover` has two-sided error (when
+   more than `bwRadius (|F| - 1) d` oracle errors lie on a line, it may return `some w` for a
+   wrong value `w ≠ P A` rather than `none`), the noise regimes separate cleanly:
+   - `δ < (1 - d / (|F| - 1)) / 2` yields strictly positive single-trial recovery
+     (`bwLineRecover_prob_pos`) and unlabelled `k`-candidate list-containment, bounding the
+     simultaneous all-trial failure probability by `(2 δ / (1 - d / (|F| - 1))) ^ k`
+     (`bwLineRecover_repeat_fail_prob_le`), not unique single-answer amplification;
+   - `δ < (1 - d / (|F| - 1)) / 4` yields strict-majority recovery (`> 1 / 2`,
+     `bwLineRecover_prob_gt_half`) with `P A` as the unique strict-majority output
+     (`bwLineRecover_majority_unique`);
+   - `δ ≤ (1 - d / (|F| - 1)) / 6` yields bounded-error (`≥ 2 / 3`) single-trial recovery
+     (`bwLineRecover_prob_ge_two_thirds`), directly upgrading Lipton's `1 / (3 n)` bounded-error
+     union-bound threshold [Lipton1991] to constant noise.
 2. **Permanent self-reduction over `ZMod p`:**
    Reusing `Cslib.ForMathlib.Matrix.permanentLinePoly`,
    `Cslib.ForMathlib.Matrix.natDegree_permanentLinePoly_le`, and
@@ -69,9 +78,12 @@ additive-to-multiplicative approximation reduction [BremnerMontanaroShepherd2016
    For a hypergraph `G : IsingHypergraph n m₂ m₃` with `m₂` quadratic edges and `m₃` cubic
    triples and coupling space `IsingCouplings F n m₂ m₃`, the high-temperature Ising partition
    function `isingPartition G c` has affine-line degree `< n + m₂ + m₃ + 1`
-   (`isingPartitionLinePoly_degree_lt`, `isingPartition_hasLineDegree`), yielding exact worst-case
-   recovery from any `ZMod p` oracle with error rate `δ < (1 - (n + m₂ + m₃) / (p - 1)) / 2`
-   whenever `n + m₂ + m₃ + 2 ≤ p` (`berlekampWelch_isingPartition_selfReduction`).
+   (`isingPartitionLinePoly_degree_lt`, `isingPartition_hasLineDegree`), yielding single-trial
+   recovery probability at least `1 - 2 δ / (1 - (n + m₂ + m₃) / (p - 1))` whenever
+   `n + m₂ + m₃ + 2 ≤ p` (`berlekampWelch_isingPartition_selfReduction`), i.e., strictly positive
+   and list-containment recovery for `δ < (1 - (n + m₂ + m₃) / (p - 1)) / 2`, strict-majority
+   recovery for `δ < (1 - (n + m₂ + m₃) / (p - 1)) / 4`, and bounded-error (`≥ 2 / 3`) recovery
+   for `δ ≤ (1 - (n + m₂ + m₃) / (p - 1)) / 6`.
 4. **Hiding-free additive-to-multiplicative reduction:**
    On any finite ensemble `Ω`, combining anti-concentration `Pr[p ω ≥ α · scale] ≥ β` with
    average additive error `𝔼[|q ω - p ω|] ≤ η · scale` yields multiplicative error
@@ -116,7 +128,9 @@ additive-to-multiplicative approximation reduction [BremnerMontanaroShepherd2016
   `Cslib.Quantum.IQP.bwLineRecover_prob_ge_two_thirds`,
   `Cslib.Quantum.IQP.bwLineRecover_majority_unique`,
   `Cslib.Quantum.IQP.bwLineRecover_repeat_fail_prob_le`: high-noise random-line recovery bounds
-  and independent repetition amplification.
+  (separating positive/list-containment `δ < (1 - d / N) / 2`, strict-majority
+  `δ < (1 - d / N) / 4`, and bounded-error `≥ 2 / 3` at `δ ≤ (1 - d / N) / 6`) and `k`-trial
+  simultaneous-failure / unlabelled list-containment probability bound.
 * `Cslib.Quantum.IQP.permanent_hasLineDegree`,
   `Cslib.Quantum.IQP.berlekampWelch_permanent_selfReduction`,
   `Cslib.Quantum.IQP.berlekampWelch_permanent_selfReduction_two_thirds`: permanent self-reduction
@@ -414,7 +428,9 @@ private theorem bwLineRecover_prob_gt_of_lt {F V : Type*} [Field F] [Fintype F] 
     (div_lt_iff₀ (one_sub_deg_div_pos hd)).2 hδ
   linarith [bwLineRecover_prob_ge hP hd oracle A]
 
-/-- Strictly positive recovery probability whenever `δ < (1 - d / (|F| - 1)) / 2`. -/
+/-- Strictly positive single-trial recovery probability (and hence unlabelled list-containment
+under independent repetition) whenever `δ < (1 - d / (|F| - 1)) / 2`. Because `bwLineRecover` has
+two-sided error, this regime does not guarantee strict-majority recovery. -/
 theorem bwLineRecover_prob_pos {F V : Type*} [Field F] [Fintype F] [DecidableEq F]
     [AddCommGroup V] [Module F V] [Fintype V] {P oracle : V → F} {d : ℕ}
     (hP : HasLineDegree P d) (hd : d + 2 ≤ Fintype.card F)
@@ -492,9 +508,14 @@ private theorem dens_pi_forall {V : Type*} [Fintype V] (k : ℕ)
   rw [Finset.nnratCast_dens, Finset.nnratCast_dens, hcard, Fintype.card_fun, Fintype.card_fin,
     Nat.cast_pow, Nat.cast_pow, div_pow]
 
-/-- **`k`-trial independent repetition failure probability.**
+/-- **`k`-trial simultaneous-failure (unlabelled list-containment) probability.**
 Drawing `k` independent uniformly random lines `Rs : Fin k → V`, the probability that all `k`
-trials fail to return `some (P A)` is at most `(2 * δ / (1 - d / (|F| - 1))) ^ k`. -/
+trials simultaneously fail to return `some (P A)` (i.e., that `some (P A)` is absent from the
+unlabelled `k`-tuple of candidate outputs) is at most `(2 * δ / (1 - d / (|F| - 1))) ^ k`.
+Because `bwLineRecover` has two-sided error and may return `some w` for `w ≠ P A`, this bound
+gives list-containment for `δ < (1 - d / (|F| - 1)) / 2` rather than unique single-answer
+amplification; strict-majority unique decoding requires `δ < (1 - d / (|F| - 1)) / 4`
+(`bwLineRecover_prob_gt_half`, `bwLineRecover_majority_unique`). -/
 theorem bwLineRecover_repeat_fail_prob_le {F V : Type*} [Field F] [Fintype F] [DecidableEq F]
     [AddCommGroup V] [Module F V] [Fintype V] {P : V → F} {d : ℕ}
     (hP : HasLineDegree P d) (hd : d + 2 ≤ Fintype.card F) (oracle : V → F) (A : V) (k : ℕ) :
@@ -516,15 +537,18 @@ theorem permanent_hasLineDegree (F : Type*) [Field F] (n : ℕ) :
   have := natDegree_permanentLinePoly_le A R
   exact ⟨permanentLinePoly A R, by nat_degree, eval_permanentLinePoly A R⟩
 
-/-- **Berlekamp–Welch high-noise permanent self-reduction over `ZMod p`.**
+/-- **Berlekamp-Welch high-noise permanent self-reduction over `ZMod p`.**
 For prime `p` with `n + 2 ≤ p` and any oracle with uniform error rate
 `δ = Finset.dens {M | oracle M ≠ M.permanent}`, a single uniformly random affine line recovers
-`some A.permanent` with probability at least `1 - 2 * δ / (1 - n / (p - 1))`, upgrading Lipton's
-`1 / (3 n)` error threshold to the constant-noise regime `δ < (1 - n / (p - 1)) / 2`
-[GemmellSudan1992], [GuruswamiRudraSudan2019] (Theorem 24.4.5).
+`some A.permanent` with probability at least `1 - 2 * δ / (1 - n / (p - 1))` [GemmellSudan1992],
+[GuruswamiRudraSudan2019] (Theorem 24.4.5). This yields strictly positive and list-containment
+recovery for `δ < (1 - n / (p - 1)) / 2`, strict-majority unique recovery for
+`δ < (1 - n / (p - 1)) / 4`, and bounded-error (`≥ 2 / 3`) recovery for
+`δ ≤ (1 - n / (p - 1)) / 6` (`berlekampWelch_permanent_selfReduction_two_thirds`, the direct
+constant-noise upgrade of Lipton's `1 / (3 n)` bounded-error threshold [Lipton1991]).
 (Callers can apply `bwLineRecover_eq_some_of_hasLineDegree`, `bwLineRecover_prob_pos`,
-`bwLineRecover_majority_unique`, and `bwLineRecover_repeat_fail_prob_le` directly via
-`permanent_hasLineDegree`.) -/
+`bwLineRecover_prob_gt_half`, `bwLineRecover_majority_unique`, and
+`bwLineRecover_repeat_fail_prob_le` directly via `permanent_hasLineDegree`.) -/
 theorem berlekampWelch_permanent_selfReduction {p n : ℕ} [Fact p.Prime]
     (hp : n + 2 ≤ p)
     (oracle : Matrix (Fin n) (Fin n) (ZMod p) → ZMod p)

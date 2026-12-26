@@ -11,9 +11,6 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitRestriction
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
 public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs
-import CslibFrontier.Foundations.Geometry.Polygonal.RayParity
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.Convex.Basic
 
 /-!
 # Intersection parity of polygonal routes
@@ -60,33 +57,25 @@ open Classical in
 theorem intersectionParity_symm (p q : Route) :
     p.intersectionParity q = q.intersectionParity p := by
   classical
-  unfold intersectionParity
-  rw [Finset.sum_comm]
-  simp only [Set.inter_comm]
+  simpa only [intersectionParity, Set.inter_comm] using Finset.sum_comm
 
 /-- Routes with disjoint supports have no indexed pair of meeting open segments. -/
 theorem intersectionParity_eq_false_of_disjoint {p q : Route}
     (h : Disjoint p.support q.support) : p.intersectionParity q = false := by
   classical
-  refine Finset.sum_eq_zero fun i _ => Finset.sum_eq_zero fun j _ => decide_eq_false ?_
-  rintro ⟨z, hp, hq⟩
-  exact Set.disjoint_left.mp h (Set.mem_iUnion.mpr ⟨i, openSegment_subset_segment ℝ _ _ hp⟩)
-    (Set.mem_iUnion.mpr ⟨j, openSegment_subset_segment ℝ _ _ hq⟩)
+  refine Finset.sum_eq_zero fun i _ => Finset.sum_eq_zero fun j _ =>
+    decide_eq_false fun ⟨_, hp, hq⟩ =>
+      Set.disjoint_left.mp h (Set.mem_iUnion.mpr ⟨i, openSegment_subset_segment ℝ _ _ hp⟩)
+        (Set.mem_iUnion.mpr ⟨j, openSegment_subset_segment ℝ _ _ hq⟩)
 
 /-- Reversal permutes the indexed segments and reverses the ends of each one. -/
 theorem intersectionParity_reverse_left (p q : Route) :
     p.reverse.intersectionParity q = p.intersectionParity q := by
   classical
-  unfold intersectionParity
-  refine Fintype.sum_equiv (Fin.revPerm : Equiv.Perm (Fin p.segments)) _ _ fun i => ?_
-  apply Finset.sum_congr rfl
-  intro j _
-  simp only [Fin.revPerm_apply]
-  change decide ((openSegment ℝ (p.point i.castSucc.rev) (p.point i.succ.rev) ∩
-    openSegment ℝ (q.point j.castSucc) (q.point j.succ)).Nonempty) =
-    decide ((openSegment ℝ (p.point i.rev.castSucc) (p.point i.rev.succ) ∩
-      openSegment ℝ (q.point j.castSucc) (q.point j.succ)).Nonempty)
-  rw [Fin.rev_castSucc, Fin.rev_succ, openSegment_symm ℝ (p.point i.rev.succ)]
+  refine Fintype.sum_equiv (Fin.revPerm : Equiv.Perm (Fin p.segments)) _ _ fun i =>
+    Finset.sum_congr rfl fun j _ => by
+      simp only [Fin.revPerm_apply, reverse, Fin.rev_castSucc, Fin.rev_succ,
+        openSegment_symm ℝ (p.point i.rev.succ)]
 
 /-- Joining two routes with matching ends adds their indexed crossing parities against a
 third route. No disjointness of the first two supports is needed. -/
@@ -102,25 +91,21 @@ open Classical in
 is exactly the test for a common point of the two open segments. -/
 theorem intersectionParity_line_line (a b c d : ℂ) :
     (line a b).intersectionParity (line c d) =
-      decide ((openSegment ℝ a b ∩ openSegment ℝ c d).Nonempty) := by
-  unfold intersectionParity
-  change (∑ i : Fin 1, ∑ j : Fin 1, _) = _
-  rw [Fin.sum_univ_one, Fin.sum_univ_one]; rfl
+      decide ((openSegment ℝ a b ∩ openSegment ℝ c d).Nonempty) :=
+  (Fin.sum_univ_one _).trans (Fin.sum_univ_one _)
 
 /-- Nonzero complex multiplication preserves incidence of the open segment pairs. -/
 theorem intersectionParity_mulComplex (p q : Route) {u : ℂ} (hu : u ≠ 0) :
     (mulComplex u p).intersectionParity (mulComplex u q) = p.intersectionParity q := by
   classical
-  let f : ℂ →ₗ[ℝ] ℂ := (LinearMap.mulLeft ℂ u).restrictScalars ℝ
-  have hf : Function.Injective f.toAffineMap := fun _ _ h => mul_left_cancel₀ hu h
-  unfold intersectionParity
-  change (∑ i : Fin p.segments, ∑ j : Fin q.segments, _) = _
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-  change decide ((openSegment ℝ (f.toAffineMap (p.point i.castSucc))
-    (f.toAffineMap (p.point i.succ))) ∩ openSegment ℝ
-    (f.toAffineMap (q.point j.castSucc)) (f.toAffineMap (q.point j.succ))).Nonempty = _
-  rw [← image_openSegment ℝ f.toAffineMap, ← image_openSegment ℝ f.toAffineMap,
-    ← Set.image_inter hf, Set.image_nonempty]
+  let f : ℂ →ᵃ[ℝ] ℂ := ((LinearMap.mulLeft ℂ u).restrictScalars ℝ).toAffineMap
+  have hf : Function.Injective f := fun _ _ => mul_left_cancel₀ hu
+  exact Finset.sum_congr rfl fun (i : Fin p.segments) _ => Finset.sum_congr rfl fun
+      (j : Fin q.segments) _ => decide_eq_decide.mpr <| by
+    change (openSegment ℝ (f (p.point i.castSucc)) (f (p.point i.succ)) ∩
+      openSegment ℝ (f (q.point j.castSucc)) (f (q.point j.succ))).Nonempty ↔ _
+    rw [← image_openSegment ℝ f, ← image_openSegment ℝ f, ← Set.image_inter hf,
+      Set.image_nonempty]
 
 /-- A finite family of routes with nondegenerate pieces admits one coordinate factor
 making every piece nonhorizontal. -/
@@ -130,18 +115,19 @@ theorem exists_mul_im_ne_of_segments_ne {ι : Type*} [Finite ι] (p : ι → Rou
       (u * (p k).point i.castSucc).im ≠ (u * (p k).point i.succ).im := by
   classical
   let _ := Fintype.ofFinite ι
-  let points := Finset.univ.biUnion fun k => Finset.univ.image (p k).point
-  have hmem (k : ι) (i : Fin ((p k).segments + 1)) : (p k).point i ∈ points :=
-    Finset.mem_biUnion.mpr ⟨k, Finset.mem_univ _, Finset.mem_image_of_mem _ (Finset.mem_univ _)⟩
-  obtain ⟨u, hu, hinj⟩ := exists_mul_im_injOn points
+  let S := Finset.univ.biUnion fun k => Finset.univ.image (p k).point
+  obtain ⟨u, hu, hinj⟩ := exists_mul_im_injOn S
+  have hmem (k : ι) (j : Fin ((p k).segments + 1)) : (p k).point j ∈ (↑S : Set ℂ) :=
+    Finset.mem_coe.mpr <| Finset.mem_biUnion.mpr
+      ⟨k, Finset.mem_univ _, Finset.mem_image_of_mem _ (Finset.mem_univ j)⟩
   exact ⟨u, hu, fun k i he => hne k i (hinj (hmem k _) (hmem k _) he)⟩
 
 private theorem mul_point_notMem_support {p q : Route}
     (h : ∀ i : Fin (p.segments + 1), p.point i ∉ q.support)
     {u : ℂ} (hu : u ≠ 0) (i : Fin (p.segments + 1)) :
     u * p.point i ∉ (mulComplex u q).support := by
-  have hinj : Function.Injective (fun z => u * z) := fun _ _ => mul_left_cancel₀ hu
-  simpa only [support_mulComplex, hinj.mem_set_image] using h i
+  simpa only [support_mulComplex,
+    Function.Injective.mem_set_image (fun _ _ => mul_left_cancel₀ hu)] using h i
 
 open Classical in
 private theorem even_mul_segment_endpoints {α : Type*} [Fintype α]
@@ -152,14 +138,9 @@ private theorem even_mul_segment_endpoints {α : Type*} [Fintype α]
       ((if u * (r k.1).point k.2.castSucc = z then w k.1 else 0) +
         (if u * (r k.1).point k.2.succ = z then w k.1 else 0))) = false := by
   classical
-  have hz : u * (u⁻¹ * z) = z := by rw [← mul_assoc, mul_inv_cancel₀ hu, one_mul]
-  rw [← hz, Fintype.sum_sigma]
-  calc
-    _ = ∑ i, ((if u * (r i).start = u * (u⁻¹ * z) then w i else 0) +
-        (if u * (r i).finish = u * (u⁻¹ * z) then w i else 0)) :=
-      Finset.sum_congr rfl (fun i _ => sum_segment_endpoint_incidence (r i) (w i) u _)
-    _ = false := by
-      simpa only [mul_right_inj' hu] using hw (u⁻¹ * z)
+  rw [← mul_inv_cancel_left₀ hu z, Fintype.sum_sigma]
+  simp_rw [sum_segment_endpoint_incidence, mul_right_inj' hu]
+  exact hw (u⁻¹ * z)
 
 open Classical in
 /-- Two finite weighted route families with nondegenerate segments have even total
@@ -180,16 +161,17 @@ theorem sum_intersectionParity_eq_false_of_even {ι κ : Type*} [Fintype ι] [Fi
     (∑ j, y j * ∑ i, x i * (p i).intersectionParity (q j)) = false := by
   classical
   obtain ⟨u, hu, hheight⟩ := exists_mul_im_ne_of_segments_ne (Sum.elim p q) (Sum.rec hp hq)
-  let a (k : (i : ι) × Fin (p i).segments) := u * (p k.1).point k.2.castSucc
-  let b (k : (i : ι) × Fin (p i).segments) := u * (p k.1).point k.2.succ
-  let c (k : (j : κ) × Fin (q j).segments) := u * (q k.1).point k.2.castSucc
-  let d (k : (j : κ) × Fin (q j).segments) := u * (q k.1).point k.2.succ
-  have h := sum_openIntersections_eq_zero_of_even a b c d (·.1 |> x) (·.1 |> y)
+  have h := sum_openIntersections_eq_zero_of_even
+    (fun k : (i : ι) × Fin (p i).segments => u * (p k.1).point k.2.castSucc)
+    (fun k : (i : ι) × Fin (p i).segments => u * (p k.1).point k.2.succ)
+    (fun k : (j : κ) × Fin (q j).segments => u * (q k.1).point k.2.castSucc)
+    (fun k : (j : κ) × Fin (q j).segments => u * (q k.1).point k.2.succ)
+    (·.1 |> x) (·.1 |> y)
     (fun k => hheight (.inl k.1) k.2) (fun k => hheight (.inr k.1) k.2)
     (fun i j hi hj =>
-      have ptP (k) := fun hz => mul_point_notMem_support (hpq i.1 j.1 hi hj) hu k
+      let ptP (k) := fun hz => mul_point_notMem_support (hpq i.1 j.1 hi hj) hu k
         (Set.mem_iUnion.mpr ⟨j.2, hz⟩)
-      have ptQ (k) := fun hz => mul_point_notMem_support (hqp i.1 j.1 hi hj) hu k
+      let ptQ (k) := fun hz => mul_point_notMem_support (hqp i.1 j.1 hi hj) hu k
         (Set.mem_iUnion.mpr ⟨i.2, hz⟩)
       ⟨ptP _, ptP _, ptQ _, ptQ _⟩)
     (even_mul_segment_endpoints p x hu hx) (even_mul_segment_endpoints q y hu hy)
@@ -197,11 +179,10 @@ theorem sum_intersectionParity_eq_false_of_even {ι κ : Type*} [Fintype ι] [Fi
   refine Finset.sum_congr rfl fun j _ => ?_
   simp only [Fintype.sum_sigma, Finset.mul_sum]
   rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [← intersectionParity_mulComplex (p i) (q j) hu, intersectionParity]
-  simp only [Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by congr 2
+  exact Finset.sum_congr rfl fun i _ => by
+    rw [← intersectionParity_mulComplex (p i) (q j) hu, intersectionParity]
+    simp only [Finset.mul_sum]
+    exact Finset.sum_comm
 
 /-- The ray-parity difference of a closed route at the ends of a second route equals
 their indexed intersection parity. Each route's listed nodes avoid the other support,
@@ -216,18 +197,16 @@ theorem rayParity_add_eq_intersectionParity_of_closed {p q : Route} (hp : p.fini
   classical
   have h := rayParity_endpoints_add_eq_sum_intersections
     (fun i : Fin p.segments => u * p.point i.castSucc)
-    (fun i : Fin p.segments => u * p.point i.succ) (fun _ => true) (mulComplex u q)
-    hph hqh
+    (fun i : Fin p.segments => u * p.point i.succ) (fun _ => true) (mulComplex u q) hph hqh
     (fun j i _ hz => mul_point_notMem_support hqp hu j (Set.mem_iUnion.mpr ⟨i, hz⟩))
     (fun i _ => ⟨mul_point_notMem_support hpq hu i.castSucc,
       mul_point_notMem_support hpq hu i.succ⟩)
-    (fun z => by rw [sum_segment_endpoint_incidence p true u z, hp, BooleanRing.add_self]; rfl)
-  change p.rayParity u q.finish + p.rayParity u q.start =
-    ∑ j : Fin q.segments, ∑ i : Fin p.segments, decide
-      ((openSegment ℝ (u * p.point i.castSucc) (u * p.point i.succ) ∩
-        openSegment ℝ (u * q.point j.castSucc) (u * q.point j.succ)).Nonempty) at h
-  rw [Finset.sum_comm] at h
-  exact h.trans (intersectionParity_mulComplex p q hu)
+    (fun z => (sum_segment_endpoint_incidence p true u z).trans <| by
+      simp [hp, BooleanRing.add_self, Bool.zero_eq_false])
+  rw [show (mulComplex u q).finish = u * q.finish from endpoint_mulComplex u q true,
+    show (mulComplex u q).start = u * q.start from endpoint_mulComplex u q false] at h
+  simpa only [Route.rayParity, Bool.mul_eq_and, Bool.true_and] using
+    h.trans ((Finset.sum_comm ..).trans (intersectionParity_mulComplex p q hu))
 
 /-- For two routes with the same ends, their crossing parity difference against a
 third route equals the sum of the ray-parity differences at its ends. The coordinate
@@ -248,15 +227,14 @@ theorem intersectionParity_add_eq_rayParity_of_same_ends {p r q : Route} {u : �
   have h1 : s.point (Fin.last _) = r.point 0 := (finish_concat hf).trans (r.endpoint_reverse true)
   have hseg (i) : (u * (p.concat r.reverse).eval i 0).im ≠ (u * (p.concat r.reverse).eval i 1).im ∧
       (p.concat r.reverse).eval i 0 ∉ q.support := (concat_eval_cases p r.reverse hf i).elim
-    (fun ⟨j, _, h⟩ => ((h 0).trans (p.eval_zero j)) ▸ ((h 1).trans (p.eval_one j)) ▸
-      ⟨hp j, hpq j.castSucc⟩)
-    fun ⟨j, _, h⟩ =>
-      let hj : Fin r.segments := j.rev
-      ((h 0).trans ((r.eval_reverse j 0).trans
-        ((congrArg (r.eval hj) (sub_zero 1)).trans (r.eval_one hj)))) ▸
-      ((h 1).trans ((r.eval_reverse j 1).trans
-        ((congrArg (r.eval hj) (sub_self 1)).trans (r.eval_zero hj)))) ▸
-      ⟨(hr hj).symm, hrq hj.succ⟩
+    (fun ⟨j, _, h⟩ => by
+      simpa only [h, eval_zero, eval_one] using And.intro (hp j) (hpq j.castSucc))
+    fun ⟨j, _, h⟩ => by
+      simp only [h, eval_zero, eval_one]
+      change (u * r.point j.castSucc.rev).im ≠ (u * r.point j.succ.rev).im ∧
+        r.point j.castSucc.rev ∉ q.support
+      rw [Fin.rev_castSucc, Fin.rev_succ]
+      exact ⟨(hr j.rev).symm, hrq j.rev.succ⟩
   simpa only [s, rayParity_concat p r.reverse hf, rayParity_reverse,
     intersectionParity_concat_left p r.reverse q hf, intersectionParity_reverse_left] using
     (rayParity_add_eq_intersectionParity_of_closed (h1.trans (hs.symm.trans (start_concat hf).symm))
@@ -365,9 +343,8 @@ theorem intersectionParity_cutEnds_left {p q : Route}
     (hfinish : ∀ z ∈ segment ℝ (p.cutEnds s t).finish p.finish, z ∈ q.support → z = p.finish) :
     (p.cutEnds s t).intersectionParity q = p.intersectionParity q := by
   classical
-  unfold intersectionParity
-  change (∑ i : Fin p.segments, ∑ j : Fin q.segments, _) = _
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => decide_eq_decide.mpr ?_
+  refine Finset.sum_congr rfl fun (i : Fin p.segments) _ => Finset.sum_congr rfl fun j _ =>
+    decide_eq_decide.mpr ?_
   obtain ⟨hl, hlu, hh⟩ := p.cut_bounds hs ht hst i
   refine ⟨fun ⟨z, hz, hzq⟩ =>
       let ⟨u, hu, he⟩ := (openSegment_eq_image_lineMap ℝ _ _).subset hz
@@ -379,30 +356,29 @@ theorem intersectionParity_cutEnds_left {p q : Route}
       obtain ⟨v, hv, he⟩ := (openSegment_eq_image_lineMap ℝ _ _).subset hz
       change p.eval i v = z at he
       by_cases hdeg : p.point i.castSucc = p.point i.succ
-      · exact ⟨z, ((p.eval_cutEnds s t i v).trans (by
-            simpa only [eval, hdeg, AffineMap.lineMap_same_apply] using he)) ▸
-          lineMap_mem_openSegment ℝ _ _ hv, hzq⟩
-      have hinj : Function.Injective (p.eval i) := AffineMap.lineMap_injective ℝ hdeg
+      · have hsame : (p.cutEnds s t).eval i v = z := (p.eval_cutEnds s t i v).trans <| by
+          simpa only [eval, hdeg, AffineMap.lineMap_same_apply] using he
+        exact ⟨z, hsame ▸ lineMap_mem_openSegment ℝ _ _ hv, hzq⟩
+      have hinj := AffineMap.lineMap_injective ℝ hdeg
       have hqz : z ∈ q.support := Set.mem_iUnion.mpr ⟨j, openSegment_subset_segment ℝ _ _ hzq⟩
-      have hlow : p.cutLower s i < v := if hi : i.val = 0 then by
-        obtain rfl : i = 0 := Fin.ext hi
-        change s < v
-        by_contra! hvs
-        have hm := eval_mem_segment_eval p 0 hv.1.le hvs
-        rw [eval_zero, ← show (p.cutEnds s t).start = p.eval 0 s from p.endpoint_cutEnds s t false,
-          he] at hm
-        exact hv.1.ne' (hinj (he.trans ((hstart z hm hqz).trans (p.eval_zero 0).symm)))
-      else by simpa only [cutLower, ite_eq_right hi] using hv.1
-      have hhigh : v < p.cutUpper t i := if hi : i.val + 1 = p.segments then by
-        obtain rfl : i = Fin.last p.bends := Fin.ext (Nat.add_right_cancel hi)
-        rw [cutUpper, ite_eq_left hi]
-        by_contra! htv
-        have hm := eval_mem_segment_eval p (Fin.last p.bends) htv hv.2.le
-        rw [← show (p.cutEnds s t).finish = p.eval (Fin.last p.bends) (1 - t) from
-          p.endpoint_cutEnds s t true, eval_one, he] at hm
-        exact hv.2.ne (hinj (he.trans ((hfinish z hm hqz).trans
-          (by simp [eval_one, finish, segments]))))
-      else by simpa only [cutUpper, ite_eq_right hi] using hv.2
+      have hlow : p.cutLower s i < v := by
+        rcases eq_or_ne i 0 with rfl | hi
+        · by_contra! hvs
+          exact hv.1.ne' (hinj (he.trans ((hstart z (he ▸ by
+            simpa [eval_zero, start, cutEnds] using
+              eval_mem_segment_eval p 0 hv.1.le (by simpa [cutLower] using hvs)) hqz).trans
+            (p.eval_zero 0).symm)))
+        · simpa only [cutLower, show i.val ≠ 0 from Fin.val_ne_of_ne hi, ↓reduceIte] using hv.1
+      have hhigh : v < p.cutUpper t i := by
+        rcases eq_or_ne i (Fin.last p.bends) with rfl | hi
+        · by_contra! htv
+          exact hv.2.ne (hinj (he.trans ((hfinish z (he ▸ by
+            simpa [eval_one, finish, segments, cutEnds] using
+              eval_mem_segment_eval p (Fin.last p.bends)
+                (by simpa only [cutUpper, segments, Fin.val_last, ↓reduceIte] using htv) hv.2.le)
+            hqz).trans (by simp [finish, segments]))))
+        · simpa only [cutUpper, show i.val + 1 ≠ p.segments from fun h =>
+            hi (Fin.ext (Nat.add_right_cancel h)), ↓reduceIte] using hv.2
       obtain ⟨u, hu, huv⟩ := (openSegment_eq_image_lineMap ℝ _ _).subset
         ((openSegment_eq_Ioo hlu).symm.subset ⟨hlow, hhigh⟩)
       exact ⟨z, ((p.eval_cutEnds s t i u).trans ((congrArg (p.eval i) huv).trans he)) ▸
@@ -419,43 +395,35 @@ theorem intersectionParity_line_split_of_disjoint {a b : ℂ} {q : Route} {l u :
         (line (AffineMap.lineMap a b u) b).intersectionParity q := by
   classical
   let F := AffineMap.lineMap (k := ℝ) a b
-  have hsum (c d : ℂ) : (line c d).intersectionParity q = ∑ j : Fin q.segments,
-      decide ((openSegment ℝ c d ∩ openSegment ℝ (q.point j.castSucc) (q.point j.succ)).Nonempty) :=
+  have hline (x y : ℂ) : (line x y).intersectionParity q = ∑ j : Fin q.segments,
+      decide ((openSegment ℝ x y ∩ openSegment ℝ (q.point j.castSucc) (q.point j.succ)).Nonempty) :=
     Fin.sum_univ_one _
-  rw [hsum, hsum, hsum, ← Finset.sum_add_distrib]
+  rw [hline, hline, hline, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun j _ => ?_
   let J := openSegment ℝ (q.point j.castSucc) (q.point j.succ)
-  have himage {s t : ℝ} (hst : s < t) : openSegment ℝ (F s) (F t) = F '' Set.Ioo s t := by
-    rw [← openSegment_eq_Ioo hst, image_openSegment]
-  change decide ((openSegment ℝ a b ∩ J).Nonempty) =
-    decide ((openSegment ℝ a (F l) ∩ J).Nonempty) + decide ((openSegment ℝ (F u) b ∩ J).Nonempty)
+  have himage {s t : ℝ} (hst : s < t) : openSegment ℝ (F s) (F t) = F '' Set.Ioo s t :=
+    openSegment_eq_Ioo hst ▸ (image_openSegment ℝ F s t).symm
   rw [openSegment_eq_image_lineMap ℝ a b,
     show openSegment ℝ a (F l) = F '' Set.Ioo 0 l by simpa [F] using himage hl,
     show openSegment ℝ (F u) b = F '' Set.Ioo u 1 by simpa [F] using himage hu]
   let hit (s t : ℝ) := (F '' Set.Ioo s t ∩ J).Nonempty
   have hsupp : J ⊆ q.support := fun _ hw =>
     Set.mem_iUnion.mpr ⟨j, openSegment_subset_segment ℝ _ _ hw⟩
-  have hcover : hit 0 1 ↔ hit 0 l ∨ hit u 1 := by
-    constructor
-    · rintro ⟨_, ⟨t, ht, rfl⟩, hw⟩
-      exact if htl : t < l then .inl ⟨_, ⟨t, ⟨ht.1, htl⟩, rfl⟩, hw⟩
-        else .inr ⟨_, ⟨t, ⟨lt_of_not_ge fun htu => Set.disjoint_left.mp hsep
-          ((image_segment ℝ F l u).symm.trans (congrArg (F '' ·) (segment_eq_Icc hlu.le)) ▸
-            ⟨t, ⟨le_of_not_gt htl, htu⟩, rfl⟩)
-          (hsupp hw), ht.2⟩, rfl⟩, hw⟩
-    · rintro (⟨_, ⟨t, ht, rfl⟩, hw⟩ | ⟨_, ⟨t, ht, rfl⟩, hw⟩)
-      exacts [⟨_, ⟨t, ⟨ht.1, ht.2.trans (hlu.trans hu)⟩, rfl⟩, hw⟩,
-        ⟨_, ⟨t, ⟨(hl.trans hlu).trans ht.1, ht.2⟩, rfl⟩, hw⟩]
-  have hexcl (hL : hit 0 l) (hR : hit u 1) : False := by
-    obtain ⟨_, ⟨s, hs, rfl⟩, hws⟩ := hL
-    obtain ⟨_, ⟨t, ht, rfl⟩, hwt⟩ := hR
-    exact Set.disjoint_left.mp hsep (left_mem_segment ℝ _ _) (hsupp <|
-      (convex_openSegment _ _).segment_subset hws hwt <| by
-        rw [← image_segment ℝ F, segment_eq_Icc (hs.2.trans (hlu.trans ht.1)).le]
-        exact ⟨l, ⟨hs.2.le, (hlu.trans ht.1).le⟩, rfl⟩)
+  have hcover : hit 0 1 ↔ hit 0 l ∨ hit u 1 :=
+    ⟨fun ⟨w, ⟨t, ht, he⟩, hw⟩ => if htl : t < l then .inl ⟨w, ⟨t, ⟨ht.1, htl⟩, he⟩, hw⟩
+      else .inr ⟨w, ⟨t, ⟨lt_of_not_ge fun htu => Set.disjoint_left.mp hsep
+        ((image_segment ℝ F l u).symm.trans (congrArg (F '' ·) (segment_eq_Icc hlu.le)) ▸
+          ⟨t, ⟨le_of_not_gt htl, htu⟩, he⟩) (hsupp hw), ht.2⟩, he⟩, hw⟩,
+    fun h => h.elim
+      (fun ⟨w, ⟨t, ht, he⟩, hw⟩ => ⟨w, ⟨t, ⟨ht.1, ht.2.trans (hlu.trans hu)⟩, he⟩, hw⟩)
+      (fun ⟨w, ⟨t, ht, he⟩, hw⟩ => ⟨w, ⟨t, ⟨(hl.trans hlu).trans ht.1, ht.2⟩, he⟩, hw⟩)⟩
   change decide (hit 0 1) = decide (hit 0 l) + decide (hit u 1)
   by_cases hL : hit 0 l <;> by_cases hR : hit u 1
-  · exact (hexcl hL hR).elim
+  · obtain ⟨⟨_, ⟨s, hs, rfl⟩, hws⟩, ⟨_, ⟨t, ht, rfl⟩, hwt⟩⟩ := And.intro hL hR
+    exact (Set.disjoint_left.mp hsep (left_mem_segment ℝ _ _) (hsupp <|
+      (convex_openSegment _ _).segment_subset hws hwt <| (image_segment ℝ F s t).symm ▸
+        (segment_eq_Icc (hs.2.trans (hlu.trans ht.1)).le).symm ▸
+          ⟨l, ⟨hs.2.le, (hlu.trans ht.1).le⟩, rfl⟩)).elim
   all_goals simp [hcover, hL, hR, Bool.add_eq_xor]
 
 end Cslib.Polygonal.Route

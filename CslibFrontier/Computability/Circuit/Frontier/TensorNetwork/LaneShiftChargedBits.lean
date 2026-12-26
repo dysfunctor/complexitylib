@@ -22,6 +22,7 @@ one permutation of the entire charged interval, independent of its contents.
 
 ## Main results
 
+* `visitOrder_blockBits_symm` reads a decoded block word off its field of bits.
 * `iterationBits_symm_bitShift` identifies the decoded tape after reindexing the bits.
 * `chargedDecoder_read_bitShift` relates successful choices and preserves rejection.
 -/
@@ -48,8 +49,10 @@ variable (e : D ≃ Fin (Fintype.card D))
   (moves : ∀ r n (t : BitString r) (a : T.SelectionTape n r),
     visitOrder T e r n (T.selectionShift t a) = visitOrder T e r n a ∘ perm r n t)
 
-private theorem read_field {r n W : ℕ} (c : BitString (headWords T r n * stageBits growth W))
-    (i : Fin (headWords T r n)) :
+/-- **A decoded block word is the number of its field.** Word `i` of the block tape decoded from
+the bits `c` is the number of the `i`-th field of `c`, least significant bit first. -/
+theorem visitOrder_blockBits_symm {r n W : ℕ}
+    (c : BitString (headWords T r n * stageBits growth W)) (i : Fin (headWords T r n)) :
     visitOrder T e r n ((blockBits T e growth r n W).symm c).val i =
       (BitString.equivFin _ (BitString.block c i)).val := by
   simp [blockBits, Equiv.subtypeEquivOfSubtype]
@@ -74,7 +77,7 @@ theorem iterationBits_symm_bitShift {r : ℕ} (s : BitString r) (k n W : ℕ)
       apply (visitOrder T e u n).injective
       funext i
       unfold enc
-      rw [moves, Function.comp_apply, read_field, read_field]
+      rw [moves, Function.comp_apply, visitOrder_blockBits_symm, visitOrder_blockBits_symm]
       congr 2
       funext j
       dsimp only [moved, BitString.block]

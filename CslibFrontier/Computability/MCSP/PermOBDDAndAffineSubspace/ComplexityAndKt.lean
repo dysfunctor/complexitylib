@@ -132,29 +132,23 @@ private theorem inputFits_encodeMCSPWords_width (x : MCSP.Instance) :
     InputFits (4 * (MCSP.encInstance x).length + 8) (encodeMCSPWords x) := by
   have h2n := MCSP.two_pow_le_length_encInstance x
   have hn_lt : x.arity < 2 ^ x.arity := Nat.lt_two_pow_self
-  have hthr_len : (encNat x.threshold).length ≤ (MCSP.encInstance x).length :=
-    length_encNat_threshold_le x
+  have hthr_len := length_encNat_threshold_le x
   set w := 4 * (MCSP.encInstance x).length + 8
-  have hw_ge : 2 * x.arity + 6 ≤ w := by omega
-  have hthr_lt : x.threshold < 2 ^ w := by
-    have hsize : x.threshold < 2 ^ x.threshold.size := Nat.lt_size_self x.threshold
-    have hlen : x.threshold.size = (encNat x.threshold).length := by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-    exact hsize.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega))
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, fun v hv => ?_⟩
   · rw [encodeMCSPWords_length, fits_iff]
     have h1 : 2 ^ x.arity + 2 < 2 ^ (x.arity + 2) := by
-      have : 2 ^ (x.arity + 2) = 4 * 2 ^ x.arity := by ring
-      linarith [Nat.one_le_two_pow (n := x.arity)]
+      have := Nat.one_le_two_pow (n := x.arity)
+      rw [pow_add]
+      omega
     exact h1.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega))
-  · intro v hv
-    simp only [encodeMCSPWords, List.mem_cons, List.mem_ofFn] at hv
+  · simp only [encodeMCSPWords, List.mem_cons, List.mem_ofFn] at hv
+    rw [fits_iff]
     rcases hv with rfl | rfl | ⟨i, rfl⟩
-    · rw [fits_iff]
-      exact hn_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega))
-    · exact fits_iff.mpr hthr_lt
-    · rw [fits_iff]
-      have hle : (x.table i).toNat ≤ 1 := by cases x.table i <;> decide
+    · exact hn_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega))
+    · have hlen : x.threshold.size = (encNat x.threshold).length := by
+        rw [encNat_apply, Nat.size_eq_bits_len]
+      exact (Nat.lt_size_self x.threshold).trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega))
+    · have hle : (x.table i).toNat ≤ 1 := by cases x.table i <;> decide
       have hpow : 2 ≤ 2 ^ w := Nat.le_self_pow (by omega) 2
       omega
 
@@ -163,18 +157,14 @@ private theorem computableInPolyTime_encodeMCSPWords :
   let raw : MCSP.Instance → List Bool × ℕ := fun x => (List.ofFn x.table, x.threshold)
   have hraw : ComputableInPolyTime raw MCSP.encInstance (encProd encBits encNat) :=
     .of_eq fun _ => rfl
-  have htabBits : ComputableInPolyTime (fun x => (raw x).1) MCSP.encInstance encBits := by polytime
-  have hthr : ComputableInPolyTime (fun x => (raw x).2) MCSP.encInstance encNat := by polytime
-  have hlenB : ComputableInPolyTime (fun x => (raw x).1.length) MCSP.encInstance encNat := by
-    polytime
-  have hlogU : ComputableInPolyTime (fun x => Nat.log 2 (raw x).1.length)
-      MCSP.encInstance encUnary := ComputableInPolyTime.binary_log_two.comp hlenB
   have hlog : ComputableInPolyTime (fun x => Nat.log 2 (raw x).1.length)
-      MCSP.encInstance encNat := ComputableInPolyTime.unary_to_binary.comp hlogU
+      MCSP.encInstance encNat :=
+    ComputableInPolyTime.unary_to_binary.comp
+      (ComputableInPolyTime.binary_log_two.comp (by polytime))
   have htabList : ComputableInPolyTime (fun x => (raw x).1.map Bool.toNat)
       MCSP.encInstance (encList encNat) :=
     (ComputableInPolyTime.map (.of_finite Bool.toNat)).comp
-      ((bits_encList_polyTime encBool).1.comp htabBits)
+      ((bits_encList_polyTime encBool).1.comp (by polytime))
   have hcons : ComputableInPolyTime
       (fun x => Nat.log 2 (raw x).1.length :: (raw x).2 :: (raw x).1.map Bool.toNat)
       MCSP.encInstance (encList encNat) := by polytime
@@ -221,13 +211,10 @@ private theorem polyBounded_obdd_three_pow (c : ℕ) :
   set L := (MCSP.encInstance x).length
   have h2n := MCSP.two_pow_le_length_encInstance x
   have hn : x.arity + 1 ≤ L + 1 := by linarith [Nat.lt_two_pow_self (n := x.arity)]
-  have h3n : 3 ^ x.arity ≤ (L + 1) ^ 2 := by
-    have h34 : 3 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
-    have h42 : 4 ^ x.arity = (2 ^ x.arity) ^ 2 := by
-      rw [← pow_mul, mul_comm, pow_mul]
-      norm_num
-    have hsq : (2 ^ x.arity) ^ 2 ≤ (L + 1) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    omega
+  have h3n : 3 ^ x.arity ≤ (L + 1) ^ 2 := calc
+    3 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
+    _ = (2 ^ x.arity) ^ 2 := by rw [show (4 : ℕ) = 2 ^ 2 by decide, ← pow_mul, mul_comm, pow_mul]
+    _ ≤ (L + 1) ^ 2 := Nat.pow_le_pow_left (by omega) 2
   have h1 : (x.arity + 1) * 3 ^ x.arity ≤ (L + 1) ^ 3 :=
     (Nat.mul_le_mul hn h3n).trans_eq (by ring)
   have hpos : 1 ≤ (L + 1) ^ 3 := Nat.one_le_pow 3 (L + 1) (by omega)
@@ -315,7 +302,7 @@ private theorem exists_const_levinKt_le_of_pad {α : Type} {enc : α ↪ List Bo
       levinKt (f (a, 2 ^ ν a)) ≤ (C * ((enc a).length + ν a + 1) : ℕ) := by
   obtain ⟨C0, D, hO⟩ := hf.exists_computableInO_pad hν
   obtain ⟨C1, c_sim, hKt⟩ := levinKt_le_of_computableInO hO
-  refine ⟨C1 * C0 + C1 + D + c_sim + 2, fun a => ?_⟩
+  refine ⟨C1 * C0 + C1 + D + c_sim + 2, fun a => (hKt a).trans ?_⟩
   set L := (enc a).length
   set n := ν a
   have hclog : Nat.clog 2 (C1 * (C0 * 2 ^ (D * n) * (L + 1) ^ D + 1)) ≤
@@ -323,19 +310,17 @@ private theorem exists_const_levinKt_le_of_pad {α : Type} {enc : α ↪ List Bo
     rw [Nat.clog_le_iff_le_pow one_lt_two]
     have hL : (L + 1) ^ D ≤ 2 ^ (D * (L + 1)) :=
       (Nat.pow_le_pow_left Nat.lt_two_pow_self.le D).trans_eq (by rw [← pow_mul, mul_comm])
-    have hA : C1 * C0 + C1 ≤ 2 ^ (C1 * C0 + C1) := Nat.lt_two_pow_self.le
     have hpos1 : 1 ≤ 2 ^ (D * n) * (L + 1) ^ D :=
-      Nat.mul_pos (Nat.two_pow_pos (D * n)) (Nat.pow_pos (Nat.succ_pos L))
+      Nat.mul_pos (Nat.two_pow_pos _) (Nat.pow_pos (Nat.succ_pos _))
     calc C1 * (C0 * 2 ^ (D * n) * (L + 1) ^ D + 1)
         = C1 * C0 * (2 ^ (D * n) * (L + 1) ^ D) + C1 := by ring
       _ ≤ (C1 * C0 + C1) * (2 ^ (D * n) * (L + 1) ^ D) := by
           rw [Nat.add_mul]
           exact Nat.add_le_add_left (Nat.le_mul_of_pos_right C1 hpos1) _
       _ ≤ 2 ^ (C1 * C0 + C1) * (2 ^ (D * n) * 2 ^ (D * (L + 1))) :=
-          Nat.mul_le_mul hA (Nat.mul_le_mul_left _ hL)
+          Nat.mul_le_mul Nat.lt_two_pow_self.le (Nat.mul_le_mul_left _ hL)
       _ = 2 ^ ((C1 * C0 + C1) + D * n + D * (L + 1)) := by
           rw [← pow_add, ← pow_add, ← add_assoc]
-  refine (hKt a).trans ?_
   exact_mod_cast (by
     have h1 : D * n + D * (L + 1) = D * (L + n + 1) := by ring
     have h2 : (C1 * C0 + C1 + D + c_sim + 2) * (L + n + 1) =
@@ -454,14 +439,12 @@ private theorem decodeOBDD_obddWitnessOf (x : MCSP.Instance) {π : Equiv.Perm (F
   let accept : List Bool := List.ofFn fun q : Fin w => P.accept q
   let layers : List (List (ℕ × ℕ)) := List.ofFn fun i : Fin n =>
     List.ofFn fun q : Fin w => ((P.step i q false).val, (P.step i q true).val)
-  have hplen : (obddWitnessOf π P).perm.length = n := by simp [obddWitnessOf, n]
-  rw [hplen]
+  rw [show (obddWitnessOf π P).perm.length = n by simp [obddWitnessOf, n]]
   apply List.ext_getElem (by simp [decodeOBDD, n])
   intro idx h1 _
   have hidx : idx < 2 ^ n := by simpa [decodeOBDD] using h1
   simp only [decodeOBDD, List.getElem_map, List.getElem_range, List.getElem_ofFn]
   let word : BitString n := decodeBit n idx ∘ π
-  -- Simulate the first `k` layers of `P` via the witness fold.
   have hfold : ∀ (k : ℕ) (hk : k ≤ n),
       ((perm.zip layers).take k).foldl (fun state p =>
         let bit := idx.bits.getD (min perm.length p.1) false
@@ -474,36 +457,17 @@ private theorem decodeOBDD_obddWitnessOf (x : MCSP.Instance) {π : Equiv.Perm (F
     induction k with
     | zero => simp
     | succ k ih =>
-      have hlen_zip : (perm.zip layers).length = n := by simp [perm, layers]
-      have hlt_zip : k < (perm.zip layers).length := by omega
+      have hlt_zip : k < (perm.zip layers).length := by simp [perm, layers, Nat.lt_of_succ_le hk]
       rw [List.take_succ_eq_append_getElem hlt_zip, List.foldl_append, List.foldl_cons,
         List.foldl_nil, ih (by omega), Fin.foldl_succ_last]
       set fk : Fin n := ⟨k, hk⟩
       set q := Fin.foldl k (fun s (i : Fin k) =>
         P.step ⟨i.val, lt_of_lt_of_le i.isLt (by omega)⟩ s
           (word ⟨i.val, lt_of_lt_of_le i.isLt (by omega)⟩)) P.start
-      have hget : (perm.zip layers)[k]'hlt_zip =
-          ((π fk).val, List.ofFn fun s : Fin w =>
-            ((P.step fk s false).val, (P.step fk s true).val)) := by simp [perm, layers, fk]
-      rw [hget]
-      have hmin1 : min perm.length (π fk).val = (π fk).val :=
-        Nat.min_eq_right
-          ((List.length_ofFn (f := fun i : Fin n => (π i).val)).symm ▸ (π fk).isLt.le)
-      have hbit : idx.bits.getD (min perm.length (π fk).val) false = word fk := by
-        rw [hmin1, Turing.MultiTapeTM.BinarySub.bits_getD]
-        rfl
-      have hmin2 : min (List.ofFn fun s : Fin w =>
-          ((P.step fk s false).val, (P.step fk s true).val)).length q.val = q.val :=
-        Nat.min_eq_right ((List.length_ofFn ..).symm ▸ q.isLt.le)
-      have hpair : (List.ofFn fun s : Fin w =>
-          ((P.step fk s false).val, (P.step fk s true).val)).getD
-          (min (List.ofFn fun s : Fin w =>
-            ((P.step fk s false).val, (P.step fk s true).val)).length q.val) (0, 0) =
-          ((P.step fk q false).val, (P.step fk q true).val) := by
-        rw [hmin2, List.getD_eq_getElem _ _ ((List.length_ofFn ..).symm ▸ q.isLt)]
-        simp
-      rw [hbit, hpair]
-      simp only [Fin.val_last, Fin.val_castSucc]
+      simp only [List.getElem_zip, perm, layers, List.getElem_ofFn, List.length_ofFn,
+        Turing.MultiTapeTM.BinarySub.bits_getD, Fin.val_last, Fin.val_castSucc]
+      rw [Nat.min_eq_right (π fk).isLt.le, Nat.min_eq_right q.isLt.le,
+        List.getD_eq_getElem _ _ ((List.length_ofFn ..).symm ▸ q.isLt), List.getElem_ofFn]
       change (if word fk then (P.step fk q true).val else (P.step fk q false).val) =
         (P.step fk q (word fk)).val
       cases word fk <;> rfl
@@ -513,12 +477,9 @@ private theorem decodeOBDD_obddWitnessOf (x : MCSP.Instance) {π : Equiv.Perm (F
   change accept.getD (min accept.length _) false = x.table ⟨idx, hidx⟩
   rw [hfinal]
   let qf : Fin w := P.finalState word
-  have hacc_len : accept.length = w := List.length_ofFn
-  have hmin_acc : min accept.length qf.val = qf.val :=
-    Nat.min_eq_right (hacc_len.symm ▸ qf.isLt.le)
   change accept.getD (min accept.length qf.val) false = x.table ⟨idx, hidx⟩
-  rw [hmin_acc, List.getD_eq_getElem _ _ (hacc_len.symm ▸ qf.isLt)]
-  simp only [accept, List.getElem_ofFn]
+  simp only [accept, List.length_ofFn, Nat.min_eq_right qf.isLt.le]
+  rw [List.getD_eq_getElem _ _ ((List.length_ofFn ..).symm ▸ qf.isLt), List.getElem_ofFn]
   change P.eval (decodeBit n idx ∘ π) = x.table ⟨idx, hidx⟩
   rw [hP (decodeBit n idx), function_decodeBit x hidx]
 
@@ -534,73 +495,66 @@ private theorem length_encOBDD_obddWitnessOf_le {n w : ℕ} (π : Equiv.Perm (Fi
     have h := (Nat.lt_clog_iff_pow_lt one_lt_two (x := w + 2) (y := 0)).mpr (by omega)
     omega
   let ob := obddWitnessOf π P
-  have hencNat_q : ∀ q : Fin w, (encNat q.val).length ≤ Lc := fun q => by
+  have hencNat_q (q : Fin w) : (encNat q.val).length ≤ Lc := by
     rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
     exact (lt_of_lt_of_le q.isLt (by omega)).trans_le (Nat.le_pow_clog one_lt_two (w + 2))
-  have hencNat_i : ∀ i : Fin n, (encNat i.val).length ≤ n := fun i => by
+  have hencNat_i (i : Fin n) : (encNat i.val).length ≤ n := by
     rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
     exact i.isLt.trans Nat.lt_two_pow_self
-  -- Bound the four encoded fields `perm`, `start`, `accept`, and `layers`.
   have hperm_len : (encList encNat ob.perm).length ≤ n * (2 * n + 1) := by
     rw [length_encList]
-    have hle : ∀ a ∈ ob.perm.map (fun m => 2 * (encNat m).length + 1), a ≤ 2 * n + 1 := by
-      rintro a ha
-      obtain ⟨m, hm, rfl⟩ := List.mem_map.mp ha
-      obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hm
-      have := hencNat_i (π i)
-      omega
-    exact (List.sum_le_length_nsmul _ _ hle).trans_eq (by simp [ob, obddWitnessOf])
-  have hlayer_len : ∀ lay ∈ ob.layers,
-      (encList (encProd encNat encNat) lay).length ≤ w * (6 * Lc + 3) := by
-    rintro lay hlay
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hlay
+    refine (List.sum_le_length_nsmul _ (2 * n + 1) fun a ha => ?_).trans_eq
+      (by simp [ob, obddWitnessOf])
+    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp ha
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hm
+    have := hencNat_i (π i)
+    omega
+  have hlayers_len : (encList (encList (encProd encNat encNat)) ob.layers).length ≤
+      n * (2 * (w * (6 * Lc + 3)) + 1) := by
     rw [length_encList]
-    have hle : ∀ a ∈ (List.ofFn fun q : Fin w =>
-        ((P.step i q false).val, (P.step i q true).val)).map
-        (fun pr => 2 * (encProd encNat encNat pr).length + 1), a ≤ 6 * Lc + 3 := by
-      rintro a ha
-      obtain ⟨pr, hpr, rfl⟩ := List.mem_map.mp ha
+    refine (List.sum_le_length_nsmul _ (2 * (w * (6 * Lc + 3)) + 1) fun a ha => ?_).trans_eq
+      (by simp [ob, obddWitnessOf])
+    obtain ⟨lay, hlay, rfl⟩ := List.mem_map.mp ha
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hlay
+    have hlay_le : (encList (encProd encNat encNat)
+        (List.ofFn fun q : Fin w => ((P.step i q false).val, (P.step i q true).val))).length ≤
+        w * (6 * Lc + 3) := by
+      rw [length_encList]
+      refine (List.sum_le_length_nsmul _ (6 * Lc + 3) fun b hb => ?_).trans_eq (by simp)
+      obtain ⟨pr, hpr, rfl⟩ := List.mem_map.mp hb
       obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hpr
       have h1 := hencNat_q (P.step i q false)
       have h2 := hencNat_q (P.step i q true)
       enc_len
-    exact (List.sum_le_length_nsmul _ _ hle).trans_eq (by simp)
-  have hlayers_len : (encList (encList (encProd encNat encNat)) ob.layers).length ≤
-      n * (2 * (w * (6 * Lc + 3)) + 1) := by
-    rw [length_encList]
-    have hle : ∀ a ∈ ob.layers.map (fun lay =>
-        2 * (encList (encProd encNat encNat) lay).length + 1),
-        a ≤ 2 * (w * (6 * Lc + 3)) + 1 := by
-      rintro a ha
-      obtain ⟨lay, hlay, rfl⟩ := List.mem_map.mp ha
-      have := hlayer_len lay hlay
-      omega
-    exact (List.sum_le_length_nsmul _ _ hle).trans_eq (by simp [ob, obddWitnessOf])
+    omega
   have hstart_len : (encNat ob.start).length ≤ Lc := hencNat_q P.start
-  have hlen_ob : (encOBDD ob).length =
-      2 * (encList encNat ob.perm).length + 1 +
-      (2 * (encNat ob.start).length + 1 +
-      (2 * (encBits ob.accept).length + 1 +
-      (encList (encList (encProd encNat encNat)) ob.layers).length)) := by
-    simp only [encOBDD_apply, length_encProd]
-  have hplen : ob.perm.length = n := by simp [ob, obddWitnessOf]
-  have hacc_len : (encBits ob.accept).length = w := by simp [ob, obddWitnessOf]
-  change (encOBDD ob).length + ob.perm.length + 1 ≤ _
-  rw [hlen_ob, hplen, hacc_len]
-  have h1 : n * (2 * n + 1) ≤ 2 * (n + 1) ^ 2 := by nlinarith
+  have hlen_ob : (encOBDD ob).length + ob.perm.length + 1 =
+      2 * (encList encNat ob.perm).length + 2 * (encNat ob.start).length +
+      2 * w + (encList (encList (encProd encNat encNat)) ob.layers).length + n + 4 := by
+    simp only [encOBDD_apply, length_encProd, ob, obddWitnessOf, List.length_ofFn, encBits_apply]
+    omega
+  rw [show (encOBDD (obddWitnessOf π P)).length + (obddWitnessOf π P).perm.length + 1 = _ from
+    hlen_ob]
+  have h1 : n * (2 * n + 1) ≤ 2 * (n + 1) ^ 2 :=
+    (Nat.mul_le_mul (by omega : n ≤ n + 1) (by omega : 2 * n + 1 ≤ 2 * (n + 1))).trans_eq (by ring)
   have h2 : w ≤ w * Lc * (n + 1) := by
-    have : 1 ≤ Lc * (n + 1) := Nat.mul_pos hclog_pos (Nat.succ_pos n)
     calc w = w * 1 := (Nat.mul_one w).symm
-      _ ≤ w * (Lc * (n + 1)) := Nat.mul_le_mul_left w this
-      _ = w * Lc * (n + 1) := (Nat.mul_assoc w Lc (n + 1)).symm
-  have h3 : Lc ≤ w * Lc * (n + 1) := by
-    calc Lc = 1 * Lc * 1 := by ring
-      _ ≤ w * Lc * (n + 1) := Nat.mul_le_mul (Nat.mul_le_mul_right Lc hw_pos) (by omega)
+      _ ≤ w * (Lc * (n + 1)) := Nat.mul_le_mul_left w (Nat.mul_pos hclog_pos (Nat.succ_pos n))
+      _ = w * Lc * (n + 1) := (Nat.mul_assoc ..).symm
+  have h3 : Lc ≤ w * Lc * (n + 1) := calc
+    Lc = 1 * Lc * 1 := by ring
+    _ ≤ w * Lc * (n + 1) := Nat.mul_le_mul (Nat.mul_le_mul_right Lc hw_pos) (by omega)
+  have h6 : n ≤ (n + 1) ^ 2 :=
+    (by omega : n ≤ (n + 1) * 1).trans
+      ((Nat.mul_le_mul_left _ (by omega : 1 ≤ n + 1)).trans_eq (by ring))
   have h4 : n * (2 * (w * (6 * Lc + 3)) + 1) ≤ 18 * (w * Lc * (n + 1)) + (n + 1) ^ 2 := by
-    have h3w : 3 * w ≤ 3 * (w * Lc) := Nat.mul_le_mul_left 3 (Nat.le_mul_of_pos_right w hclog_pos)
-    nlinarith
+    have hwL : w ≤ w * Lc := Nat.le_mul_of_pos_right w hclog_pos
+    have h4a : n * (2 * (w * (6 * Lc + 3)) + 1) = n * (12 * (w * Lc) + 6 * w) + n := by ring
+    have h4b : n * (12 * (w * Lc) + 6 * w) ≤ (n + 1) * (18 * (w * Lc)) :=
+      Nat.mul_le_mul (by omega) (by omega)
+    have h4c : (n + 1) * (18 * (w * Lc)) = 18 * (w * Lc * (n + 1)) := by ring
+    omega
   have h5 : 1 ≤ (n + 1) ^ 2 := Nat.one_le_pow 2 (n + 1) (by omega)
-  have h6 : n ≤ (n + 1) ^ 2 := by nlinarith
   omega
 
 /-- **Constructive `levinKt` upper bound for unknown-order OBDDs**. -/
@@ -707,14 +661,11 @@ private theorem foldl_zipIdx_eq_dotProduct {n : ℕ} (h : BitString n) (idx : �
       have hget : ((List.ofFn h).zipIdx)[m]'hlt = (h fm, m) := by simp [fm]
       rw [hget, Turing.MultiTapeTM.BinarySub.bits_getD]
       have hfilt : (Finset.univ.filter fun i : Fin n => i.val < m + 1) =
-          insert fm (Finset.univ.filter fun i : Fin n => i.val < m) := by
-        ext i
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
-        refine ⟨fun hi => if him : i.val = m then Or.inl (Fin.ext him) else Or.inr (by omega),
-          fun h => h.elim (fun he => he ▸ Nat.lt_succ_self m) (fun hi => by omega)⟩
-      rw [hfilt, Finset.sum_insert (by simp [fm])]
-      change _ + (h fm * decodeBit n idx fm) = h fm * decodeBit n idx fm + _
-      rw [add_comm]
+          insert fm (Finset.univ.filter fun i : Fin n => i.val < m) := Finset.ext fun i => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff, fm]
+        omega
+      rw [hfilt, Finset.sum_insert (by simp [fm]), add_comm]
+      rfl
   have hall := haux n le_rfl
   rw [List.take_of_length_le (by simp), Finset.filter_eq_self.mpr fun i _ => i.isLt] at hall
   exact hall
@@ -723,12 +674,10 @@ private theorem foldl_zipIdx_eq_dotProduct {n : ℕ} (h : BitString n) (idx : �
 theorem exists_const_levinKt_le_of_mem_affineSubspaceMCSP :
     ∃ C : ℕ, ∀ x ∈ AffineSubspaceMCSP,
       levinKt (List.ofFn x.table) ≤ (C * (x.threshold + 1) * (x.arity + 1) : ℕ) := by
-  have hν : ComputableInPolyTime (fun w : AffWitness => w.arity) encAff encUnary := by
-    polytime
+  have hν : ComputableInPolyTime (fun w : AffWitness => w.arity) encAff encUnary := by polytime
   obtain ⟨C0, hpad⟩ := exists_const_levinKt_le_of_pad computableInPolyTime_decodeAff hν
   refine ⟨C0 * 32 + 32, fun x ⟨A, ⟨v₀, hv₀⟩, hcod, hiff⟩ => ?_⟩
   let n := x.arity
-  -- Pick a `ZMod 2` basis of the orthogonal complement `W = A.direction⊥` of size `k ≤ threshold`.
   let W : Submodule Bool (BitString n) := BitString.orthogonal A.direction
   have hdimW : Module.finrank Bool W = n - Module.finrank Bool A.direction := by
     have h := BitString.finrank_orthogonal_add_finrank_bool A.direction
@@ -736,19 +685,16 @@ theorem exists_const_levinKt_le_of_mem_affineSubspaceMCSP :
     rw [Fintype.card_fin] at h
     omega
   set k := Module.finrank Bool W
-  have hk_le : k ≤ x.threshold := by omega
   let WZ := BitString.submoduleZModIso (Fin n) W
   have hdimWZ : Module.finrank (ZMod 2) WZ = k := BitString.finrank_submoduleZModIso W
   let B := Module.finBasis (ZMod 2) WZ
   let hVec : Fin k → BitString n := fun j =>
     (BitString.toZModSpace (Fin n)).symm (B (Fin.cast hdimWZ.symm j)).val
-  have hspan_W : ∀ a : BitString n, a ∈ A.direction ↔ ∀ j : Fin k, hVec j ⬝ᵥ a = 0 := by
-    intro a
+  have hspan_W : ∀ a : BitString n, a ∈ A.direction ↔ ∀ j : Fin k, hVec j ⬝ᵥ a = 0 := fun a => by
     rw [← BitString.orthogonal_orthogonal_bool A.direction, BitString.mem_orthogonal]
     refine ⟨fun hall j => hall (hVec j) (BitString.mem_submoduleZModIso.mp (B _).property),
       fun hall y hy => ?_⟩
-    have hyZ : BitString.toZModSpace (Fin n) y ∈ WZ :=
-      BitString.toZModSpace_mem_submoduleZModIso.mpr hy
+    have hyZ := BitString.toZModSpace_mem_submoduleZModIso.mpr hy
     have hval : BitString.toZModSpace (Fin n) y =
         ∑ r, B.repr ⟨BitString.toZModSpace (Fin n) y, hyZ⟩ r • (B r).val := by
       simpa only [Submodule.coe_sum, Submodule.coe_smul_of_tower] using
@@ -756,13 +702,11 @@ theorem exists_const_levinKt_le_of_mem_affineSubspaceMCSP :
     apply BitString.bitEquiv.symm.injective
     rw [← BitString.toZModSpace_dotProduct, hval, sum_dotProduct, map_zero]
     refine Finset.sum_eq_zero fun r _ => ?_
-    rw [smul_dotProduct]
     have hBj : (B r).val = BitString.toZModSpace (Fin n) (hVec (Fin.cast hdimWZ r)) := by
       dsimp only [hVec]
       rw [(BitString.toZModSpace (Fin n)).apply_symm_apply]
       simp
-    rw [hBj, BitString.toZModSpace_dotProduct, hall (Fin.cast hdimWZ r), map_zero, smul_zero]
-  -- Package the `k` parity equations into `AffWitness` and check decoding and length.
+    rw [smul_dotProduct, hBj, BitString.toZModSpace_dotProduct, hall _, map_zero, smul_zero]
   let eqs : List AffEq := List.ofFn fun j : Fin k => ⟨List.ofFn (hVec j), hVec j ⬝ᵥ v₀⟩
   let wit : AffWitness := ⟨n, eqs⟩
   have hdec_eq : decodeAff (wit, 2 ^ wit.arity) = List.ofFn x.table := by
@@ -770,39 +714,37 @@ theorem exists_const_levinKt_le_of_mem_affineSubspaceMCSP :
     intro idx h1 _
     have hidx : idx < 2 ^ n := by simpa [decodeAff, wit] using h1
     simp only [decodeAff, wit, List.getElem_map, List.getElem_range, List.getElem_ofFn]
-    have hiff_eq : (eqs.all fun eq => evalAffEq eq idx) = true ↔ x.table ⟨idx, hidx⟩ = true := by
-      rw [← function_decodeBit x hidx, hiff (decodeBit n idx), List.all_eq_true]
-      have hAmem : decodeBit n idx ∈ A ↔ decodeBit n idx + v₀ ∈ A.direction := by
+    refine Bool.eq_iff_iff.mpr ?_
+    rw [← function_decodeBit x hidx, hiff (decodeBit n idx), List.all_eq_true,
+      show (decodeBit n idx ∈ A) ↔ decodeBit n idx + v₀ ∈ A.direction by
         conv_lhs => rw [(AffineSubspace.mk'_eq (p := v₀) hv₀).symm]
-        rw [AffineSubspace.mem_mk', vsub_eq_sub, BitString.sub_eq_add]
-      rw [hAmem, hspan_W]
-      simp only [eqs, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff]
-      refine forall_congr' fun j => ?_
-      simp only [evalAffEq, beq_iff_eq, foldl_zipIdx_eq_dotProduct]
-      rw [dotProduct_add]
+        rw [AffineSubspace.mem_mk', vsub_eq_sub, BitString.sub_eq_add], hspan_W]
+    simp only [eqs, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, evalAffEq,
+      beq_iff_eq, foldl_zipIdx_eq_dotProduct, dotProduct_add]
+    exact forall_congr' fun j => by
       cases hVec j ⬝ᵥ decodeBit n idx <;> cases hVec j ⬝ᵥ v₀ <;> decide
-    cases hL : eqs.all fun eq => evalAffEq eq idx <;> cases hR : x.table ⟨idx, hidx⟩ <;> simp_all
   have hwit_len : (encAff wit).length + wit.arity + 1 ≤ 32 * (x.threshold + 1) * (n + 1) := by
     have heqs_len : (encList encAffEq eqs).length ≤ k * (4 * n + 5) := by
       rw [length_encList]
-      have hle : ∀ a ∈ eqs.map (fun eq => 2 * (encAffEq eq).length + 1), a ≤ 4 * n + 5 := by
-        rintro a ha
-        obtain ⟨eq, heq, rfl⟩ := List.mem_map.mp ha
-        obtain ⟨j, rfl⟩ := List.mem_ofFn.mp heq
-        enc_len [encAffEq_apply, List.length_ofFn, List.length_singleton]
-      exact (List.sum_le_length_nsmul _ _ hle).trans_eq (by simp [eqs])
-    have hlen_wit : (encAff wit).length =
-        2 * n + 1 + (encList encAffEq eqs).length := by
-      simp only [encAff_apply, wit, length_encProd, encUnary_apply, List.length_replicate]
-    rw [hlen_wit]
-    dsimp only [wit]
-    have h1 : k * (4 * n + 5) ≤ x.threshold * (5 * (n + 1)) := Nat.mul_le_mul hk_le (by omega)
-    nlinarith
+      refine (List.sum_le_length_nsmul _ (4 * n + 5) fun a ha => ?_).trans_eq (by simp [eqs])
+      obtain ⟨eq, heq, rfl⟩ := List.mem_map.mp ha
+      obtain ⟨j, rfl⟩ := List.mem_ofFn.mp heq
+      enc_len [encAffEq_apply, List.length_ofFn, List.length_singleton]
+    have h1 : k * (4 * n + 5) ≤ x.threshold * (5 * (n + 1)) := Nat.mul_le_mul (by omega) (by omega)
+    have h2 : 3 * (n + 1) + x.threshold * (5 * (n + 1)) ≤ 32 * (x.threshold + 1) * (n + 1) := by
+      have := Nat.mul_le_mul_right (n + 1)
+        (show 5 * x.threshold + 3 ≤ 32 * (x.threshold + 1) by omega)
+      have : (5 * x.threshold + 3) * (n + 1) = 3 * (n + 1) + x.threshold * (5 * (n + 1)) := by ring
+      omega
+    simp only [encAff_apply, wit, length_encProd, encUnary_apply, List.length_replicate]
+    omega
   rw [← hdec_eq]
   refine (hpad wit).trans ?_
-  exact_mod_cast (by
-    calc C0 * ((encAff wit).length + wit.arity + 1)
-        ≤ C0 * (32 * (x.threshold + 1) * (n + 1)) := Nat.mul_le_mul_left C0 hwit_len
-      _ ≤ (C0 * 32 + 32) * (x.threshold + 1) * (n + 1) := by nlinarith)
+  exact_mod_cast (Nat.mul_le_mul_left C0 hwit_len).trans (by
+    rw [show C0 * (32 * (x.threshold + 1) * (n + 1)) =
+        (C0 * 32) * ((x.threshold + 1) * (n + 1)) by ring,
+      show (C0 * 32 + 32) * (x.threshold + 1) * (x.arity + 1) =
+        (C0 * 32 + 32) * ((x.threshold + 1) * (n + 1)) by ring]
+    exact Nat.mul_le_mul_right _ (Nat.le_add_right _ _))
 
 end Cslib.MCSP

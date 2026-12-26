@@ -111,24 +111,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
 
 /-! ## Shared Framing Helpers -/
 
-private theorem ready_of_preForest_mod {U V n R p_min q_min p_max q_max w base : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {seeds : (canonicalSchedule h).SeedAssignment} {s s' : Memory.State}
-    (hsd : SeedsAndDescReady h w base seeds s.mem) (hU : U ≤ 2 ^ w)
-    (hfr : base + totalSpaceWords h w ≤ s.frontier)
-    (hmod : Memory.Modifies
-      (Set.Ico (canonicalTreeLayout h w base).mm.streamBase
-        ((canonicalTreeLayout h w base).mm.streamBase +
-          packedWords (forestBitOffOf (canonicalSchedule h)) 1 w)) s s')
-    (hframe : ∀ off width, off + width ≤ altSeedRegionOffOf (canonicalSchedule h) →
-      readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w s'.mem =
-        readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w s.mem) :
-    SeedsAndDescReady h w base seeds s'.mem := by
-  refine hsd.of_modifies hU hfr hmod (Set.disjoint_left.mpr fun a ha1 ha2 => ?_) hframe
-  have hsb : (canonicalTreeLayout h w base).mm.streamBase =
-      (canonicalTreeLayout h w base).dfs.sc.clmulBase + clmulWords (canonicalSchedule h) w := rfl
-  exact Nat.not_lt_of_ge (hsb.symm.le.trans ha1.1) ha2.2
-
 private theorem readBitsAt_eq_of_below_stream {α : Type} {w c lo hi sb : ℕ}
     {s : Memory.State} {p : Memory.Prog α} {Q : α → Memory.State → Prop}
     (hft : Memory.FramedTriple w s p c (Set.Ico lo hi) Q) (hhi : hi ≤ sb)
@@ -743,8 +725,8 @@ theorem stepAndPushWait_seeds_spec
         rfl hp₁.wf hwl₁ hwe_fbo hfr₁_f cnext.id cm.id hwl_len hwl_fresh)).exists_eq
   have halt_we : altSeedRegionOffOf P ≤ we.waitBitOff :=
     ro.alt_w.trans (waitSlice_bounds_canonical P w tl.mm.streamBase (m + 1) h2 hm cnext.node).1
-  have hsd₃ := ready_of_preForest_mod hp₁.ready hU hfr₁ hmod₃ fun _ _ hhi =>
-    hout₃ _ _ (Or.inl (hhi.trans halt_we))
+  have hsd₃ := ready_of_scratch_stream_mod hp₁.ready ((Nat.le_add_right _ _).trans hfr₁_f)
+    (hmod₃.mono Set.subset_union_right) fun _ _ hhi => hout₃ _ _ (Or.inl (hhi.trans halt_we))
   have hwp_def : (⟨(descEnvOf tl).sc.streamBase, (descEnvOf tl).sc.w, (descEnvOf tl).descBaseOff,
       (descEnvOf tl).descFieldBits, tl.dfs.depth⟩ : WaitEnvParams) = waitParamsOf tl := rfl
   refine ⟨?_, ?_⟩
@@ -954,8 +936,10 @@ private example :
       (nodeWaitEnv P w tl.mm.streamBase (m + 1) cnext.node.val).waitBitOff :=
     (canonical_region_order h).alt_w.trans
       (waitSlice_bounds_canonical P w tl.mm.streamBase (m + 1) h2 hm cnext.node).1
-  have hsd₂ := ready_of_preForest_mod hsd₁ le_rfl hfr₁_t hmod₂ fun _ _ hhi =>
-    hp₂.outside_eq _ _ (Or.inl (hhi.trans halt_we))
+  have hsd₂ := ready_of_scratch_stream_mod hsd₁
+    ((Nat.le_add_right _ _).trans (canonical_forest_frontier hfr₁_t))
+    (hmod₂.mono Set.subset_union_right)
+    fun _ _ hhi => hp₂.outside_eq _ _ (Or.inl (hhi.trans halt_we))
   let wl := WaitingList.empty (P.idBits (m + 1)) (P.idBits m) (P.waitCap (m + 1))
   have hwl_nil := wl.entries_eq_nil_iff_dom_empty.mpr WaitingList.dom_empty
   have hwl_len : wl.entries.length + 1 ≤ P.waitCap (m + 1) := by

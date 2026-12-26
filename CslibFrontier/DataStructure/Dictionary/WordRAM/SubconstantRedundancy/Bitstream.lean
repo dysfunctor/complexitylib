@@ -57,9 +57,9 @@ wrappers and pure bit-interval frame lemmas are original formalization infrastru
 ## Main results
 
 * `readBitsAt_writeBitsAt_of_disjoint`, `Memory.WellFormed.writeBitsAt`, `readBitsAt_congr`,
-  `readBitsAt_congr_of_add_le`, `writeBitsAt_outside`, `pos_of_packedWords_le`: pure bitstream
-  disjoint-preservation, well-formedness preservation, padded-block congruence/word-frame, and
-  positive word-width laws.
+  `readBitsAt_congr_of_add_le`, `readBitsAt_congr_ge`, `writeBitsAt_outside`,
+  `pos_of_packedWords_le`: pure bitstream disjoint-preservation, well-formedness preservation,
+  padded-block and lower-bounded congruence/word-frame, and positive word-width laws.
 * `clientResult_readBitsAtGenProg`, `clientState_readBitsAtGenProg`,
   `memoryCost_readBitsAtGenProg`, `clientState_writeBitsAtGenProg`,
   `memoryCost_writeBitsAtGenProg`: `Memory.Prog` result, state, and cost equations for the opaque
@@ -67,6 +67,8 @@ wrappers and pure bit-interval frame lemmas are original formalization infrastru
 * `readBitsAtGenProg_framedTriple`, `readBitsAtGenProg_framedTriple_bind`,
   `writeBitsAtGenProg_framedTriple`, `writeBitsAtGenProg_framedTriple_unit`: `Memory.FramedTriple`
   specifications of `readBitsAtGenProg` and `writeBitsAtGenProg`.
+* `realizesBounded_readBitsAtGen`, `realizesBounded_writeBitsAtGen`: uniform parameter-free
+  frontier-bounded `RealizesBounded .exact` certificates with zero residual local work.
 * `realizes_readBitsAtGen`, `realizes_writeBitsAtGen`: uniform parameter-free `Realizes .exact`
   certificates with zero residual local work.
 
@@ -180,6 +182,13 @@ theorem readBitsAt_congr_of_add_le {base pos k w totalBits : ℕ} {mem mem' : �
     rw [pow_zero] at hL hR
     omega
   · exact readBitsAt_congr hw (by omega) heq
+
+/-- `readBitsAt` depends only on memory words at or above `sb`. -/
+theorem readBitsAt_congr_ge {sb off width w : ℕ} {mem' mem : ℕ → ℕ}
+    (heq : ∀ a, sb ≤ a → mem' a = mem a) :
+    readBitsAt sb off width w mem' = readBitsAt sb off width w mem :=
+  readBitSlice_congr (heq _ (Nat.le_add_right _ _))
+    (heq _ ((Nat.le_add_right _ _).trans (Nat.le_succ _)))
 
 /-- A well-formed state whose frontier accommodates a `packedWords totalBits 1 w`-word block
 necessarily has positive word width `0 < w`. -/
@@ -341,11 +350,12 @@ theorem writeBitsAtGenProg_framedTriple_unit {w base endBit bitPos width val : �
         t = { mem := writeBitsAt base bitPos width w s.mem val, frontier := s.frontier } :=
   (writeBitsAtGenProg_framedTriple rfl hkw hpos hwf hfr).mono le_rfl fun _ _ h => ⟨rfl, h⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `readBitsAtGenProg`. -/
-theorem realizes_readBitsAtGen :
-    Realizes .exact readBitsAtGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`readBitsAtGenProg`. -/
+theorem realizesBounded_readBitsAtGen :
+    RealizesBounded .exact readBitsAtGenProg WordEncoding.encode WordEncoding.encode
       BitAccessPre (fun _ _ => 0) := by
-  realize [realizesBounded_readBitSliceGen.toRealizes]
+  realize [realizesBounded_readBitSliceGen]
   all_goals (
     obtain ⟨totalBits, hw_eq, hw, hkw, hpos, hfr⟩ := h
     rw [hw_eq] at *
@@ -354,11 +364,18 @@ theorem realizes_readBitsAtGen :
     | exact hw.ne'
     | exact ⟨hw, rfl, hkw, Nat.mod_lt _ hw, by omega⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `writeBitsAtGenProg`. -/
-theorem realizes_writeBitsAtGen :
-    Realizes .exact writeBitsAtGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free `Realizes .exact` certificate for `readBitsAtGenProg`. -/
+theorem realizes_readBitsAtGen :
+    Realizes .exact readBitsAtGenProg WordEncoding.encode WordEncoding.encode
+      BitAccessPre (fun _ _ => 0) :=
+  realizesBounded_readBitsAtGen.toRealizes
+
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`writeBitsAtGenProg`. -/
+theorem realizesBounded_writeBitsAtGen :
+    RealizesBounded .exact writeBitsAtGenProg WordEncoding.encode WordEncoding.encode
       (fun w (a, _) s => BitAccessPre w a s) (fun _ _ => 0) := by
-  realize [realizesBounded_writeBitSliceGen.toRealizes]
+  realize [realizesBounded_writeBitSliceGen]
   all_goals (
     rcases d with ⟨a, val⟩
     dsimp only at h
@@ -368,6 +385,12 @@ theorem realizes_writeBitsAtGen :
   all_goals first
     | exact hw.ne'
     | exact ⟨hw, rfl, hkw, Nat.mod_lt _ hw, by dsimp only; omega⟩
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `writeBitsAtGenProg`. -/
+theorem realizes_writeBitsAtGen :
+    Realizes .exact writeBitsAtGenProg WordEncoding.encode WordEncoding.encode
+      (fun w (a, _) s => BitAccessPre w a s) (fun _ _ => 0) :=
+  realizesBounded_writeBitsAtGen.toRealizes
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 

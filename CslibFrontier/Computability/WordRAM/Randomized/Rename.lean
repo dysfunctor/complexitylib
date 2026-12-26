@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
-import CslibFrontier.Computability.Program.Map
+import CslibFrontier.Computability.Program.MapComp
 import CslibFrontier.Computability.WordRAM.Randomized.ExpectedCalls
 import CslibFrontier.Tactic.SuppCases
 
@@ -42,15 +42,10 @@ namespace Cslib.WordRAM
 /-- Composing two register renamings agrees with renaming by their composition. -/
 theorem Code.rename_comp {B : Basis} {k₁ k₂ k₃ : ℕ} (g₁ : Fin k₁ → Fin k₂) (g₂ : Fin k₂ → Fin k₃)
     (c : Code B k₁) : (c.rename g₁).rename g₂ = c.rename (g₂ ∘ g₁) := by
-  have hcd (cd : Cond k₁) : (cd.rename g₁).rename g₂ = cd.rename (g₂ ∘ g₁) := by
-    cases cd <;> rfl
-  induction c with
-  | skip | rand _ _ => rfl
-  | op o => cases o <;> rfl
-  | seq _ _ ih₁ ih₂ => exact congrArg₂ Code.seq ih₁ ih₂
-  | branch cd _ _ ih₁ ih₂ => exact congr (congrArg₂ Code.branch (hcd cd) ih₁) ih₂
-  | loop cd _ ih => exact congrArg₂ Code.loop (hcd cd) ih
-  | loopUntil cd _ ih => exact congrArg₂ Code.loopUntil (hcd cd) ih
+  rw [Code.rename, Code.rename, Code.rename, Cslib.Program.Code.map_map]
+  exact congrArg₂ (Cslib.Program.Code.map · · c)
+    (funext (Sum.rec (fun o => by cases o <;> rfl) fun _ => rfl))
+    (funext fun cd => by cases cd <;> rfl)
 
 /-- Renaming registers by the identity function leaves code unchanged. -/
 theorem Code.rename_id {B : Basis} {m : ℕ} (c : Code B m) : c.rename id = c := by

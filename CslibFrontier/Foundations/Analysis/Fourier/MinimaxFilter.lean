@@ -102,24 +102,21 @@ private theorem degree_cosPoly (L : ℕ) (h : ℤ → ℝ) : (cosPoly L h).degre
   have := mem_Icc.mp hn
   exact_mod_cast (by omega : n.natAbs ≤ L)
 
-private theorem dtft_eq_sum (supp : ∀ n : ℤ, L < |n| → h n = 0) (f : ℝ) :
+private theorem eq_zero_of_notMem_Icc (supp : ∀ n : ℤ, L < |n| → h n = 0) (n : ℤ)
+    (hn : n ∉ Icc (-L : ℤ) L) : h n = 0 :=
+  supp n (by rw [mem_Icc, ← abs_le] at hn; exact not_le.1 hn)
+
+private theorem dtft_eq_sum_Icc (supp : ∀ n : ℤ, L < |n| → h n = 0) (f : ℝ) :
     dtft (fun n => h n) f = ∑ n ∈ Icc (-L : ℤ) L, (h n : ℂ) * 𝐞 (-(n * f)) :=
-  tsum_eq_sum fun n hn => by simp [supp n (by rw [mem_Icc, ← abs_le] at hn; omega)]
+  dtft_eq_sum (fun n hn => by rw [eq_zero_of_notMem_Icc supp n hn, Complex.ofReal_zero]) f
 
 private theorem re_dtft (supp : ∀ n : ℤ, L < |n| → h n = 0) (f : ℝ) :
     (dtft (fun n => h n) f).re = (cosPoly L h).eval (cos (2 * π * f)) := by
-  rw [dtft_eq_sum supp, Complex.re_sum, cosPoly, eval_finsetSum]
+  rw [re_dtft_eq_sum (eq_zero_of_notMem_Icc supp), cosPoly, eval_finsetSum]
   refine sum_congr rfl fun n _ => ?_
-  rw [eval_mul, eval_C, Chebyshev.T_real_cos, Complex.re_ofReal_mul, fourierChar_apply,
-    Complex.exp_ofReal_mul_I_re, ← cos_neg]
+  rw [eval_mul, eval_C, Chebyshev.T_real_cos]
   congr 2
   ring
-
-private theorem conj_dtft (h : ℤ → ℝ) (f : ℝ) :
-    conj (dtft (fun n => h n) f) = dtft (fun n => h n) (-f) := by
-  rw [dtft, Complex.conj_tsum]
-  refine tsum_congr fun n => ?_
-  rw [map_mul, Complex.conj_ofReal, ← Circle.coe_inv_eq_conj, ← AddChar.map_neg_eq_inv, mul_neg]
 
 private theorem im_dtft (symm : ∀ n, h (-n) = h n) (f : ℝ) :
     (dtft (fun n => h n) f).im = 0 := by
@@ -169,7 +166,7 @@ private theorem eq_zero_of_card_lt {ι : Type*} [Fintype ι] {φ : ι → ℝ}
     h = 0 := by
   let R : ℂ[X] := ∑ n ∈ Icc (-L : ℤ) L, C (h n : ℂ) * X ^ (n + L).toNat
   have eval (x : ℝ) : R.eval (𝐞 (-x) : ℂ) = 𝐞 (-(L * x)) * dtft (fun n => h n) x := by
-    rw [dtft_eq_sum supp, mul_sum, eval_finsetSum]
+    rw [dtft_eq_sum_Icc supp, mul_sum, eval_finsetSum]
     refine sum_congr rfl fun n hn => ?_
     have := (mem_Icc.mp hn).1
     have e : (((n + L).toNat : ℤ) : ℝ) = n + L := by
@@ -390,8 +387,8 @@ private theorem eq_of_symm (cF : IsCompact F) (hF : F ⊆ Set.Icc 0 (1 / 2))
   rw [← sub_eq_zero]
   refine eq_zero_of_dtft_eq_zero (L := L) (fun n hn => by simp [supp n hn, suppg n hn]) hf
     (fun i => hF (mem i)) fun i => ?_
-  rw [← sub_eq_zero.mpr (same i), dtft_eq_sum suppg, dtft_eq_sum supp,
-    dtft_eq_sum fun n hn => by simp [supp n hn, suppg n hn], ← sum_sub_distrib]
+  rw [← sub_eq_zero.mpr (same i), dtft_eq_sum_Icc suppg, dtft_eq_sum_Icc supp,
+    dtft_eq_sum_Icc fun n hn => by simp [supp n hn, suppg n hn], ← sum_sub_distrib]
   exact sum_congr rfl fun n _ => by simp [sub_mul]
 
 /-- The symmetric part of a filter has the same real part of the response, so its error is not

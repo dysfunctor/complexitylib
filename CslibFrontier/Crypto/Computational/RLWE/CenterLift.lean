@@ -29,8 +29,9 @@ rational polynomial scaling shared by the RLWE schemes (BFV, CKKS, and their eva
    into `(-q/2, q/2]` when `q ≠ 0`, and equal to the identity when `q = 0`), which reduces back to
    its argument, has coefficients of magnitude at most `q / 2` (for `[NeZero q]`), and inverts
    `castPoly` on integer polynomials with `2 * |v_i| < q` (or `|v_i| < q / 2` over `ℝ`).
-2. **Kernel of `castPoly`** (`exists_quot_of_castPoly_eq`): two integer polynomials with the same
-   reduction modulo `m` differ by `m` times an integer polynomial.
+2. **Kernel of `castPoly`** (`exists_quot_of_castPoly_eq`, `quot_coeff_eq`): two integer polynomials
+   with the same reduction modulo `m` differ by `m` times an integer polynomial, and `quot_coeff_eq`
+   extracts the coefficientwise difference equation.
 3. **Nearest-integer rational scaling** (`roundScalePoly`, `coeffs_roundScalePoly`,
    `two_mul_abs_roundScalePoly_error_le`): coefficientwise `round ((t : ℚ) / q * _)` on
    `Negacyclic ℤ d` and its `q / 2` scaled rounding-error bound.
@@ -53,8 +54,8 @@ theorem/section locators or `register_result` entries are claimed.
   `Cslib.Crypto.RLWE.centerLiftPoly_castPoly_eq`,
   `Cslib.Crypto.RLWE.CKKS.centerLiftPoly_castPoly_eq_of_real`: round trip, coefficient bounds,
   and no-wrap inverse of the centered lift.
-* `Cslib.Crypto.RLWE.exists_quot_of_castPoly_eq`: equal reductions differ by a multiple of the
-  modulus.
+* `Cslib.Crypto.RLWE.exists_quot_of_castPoly_eq`, `Cslib.Crypto.RLWE.quot_coeff_eq`: equal
+  reductions differ by a multiple of the modulus, with coefficientwise difference equation.
 * `Cslib.Crypto.RLWE.coeffs_roundScalePoly`,
   `Cslib.Crypto.RLWE.two_mul_abs_roundScalePoly_error_le`: coefficient specification and scaled
   rounding-error bound for `roundScalePoly`.
@@ -123,6 +124,16 @@ theorem exists_quot_of_castPoly_eq {d : ℕ} (m : ℕ) (p₁ p₂ : Negacyclic �
   have hmul := Int.mul_ediv_cancel' (hdvd i)
   simp only [Negacyclic.coeffs_sub, Negacyclic.coeffs_add, Negacyclic.coeffs_smul,
     Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hmul ⊢
+  linarith
+
+/-- Coefficient equation extracted from `p₁ = p₂ + (m : ℤ) • K`:
+`(m : ℤ) * K.coeffs i = p₁.coeffs i - p₂.coeffs i`. -/
+theorem quot_coeff_eq {d : ℕ} {m : ℕ} {p₁ p₂ K : Negacyclic ℤ d}
+    (h : p₁ = p₂ + (m : ℤ) • K) (i : Fin d) :
+    (m : ℤ) * K.coeffs i = p₁.coeffs i - p₂.coeffs i := by
+  have hi := congrArg (fun p : Negacyclic ℤ d => p.coeffs i) h
+  simp only [Negacyclic.coeffs_add, Negacyclic.coeffs_smul, Pi.add_apply, Pi.smul_apply,
+    smul_eq_mul] at hi
   linarith
 
 /-- Coefficientwise nearest-integer scaling `p ↦ round ((t : ℚ) / q * p)` on `Negacyclic ℤ d`. -/

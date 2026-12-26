@@ -67,6 +67,8 @@ at `storePwdFile`, and honest server sessions / `pakeOrder` are populated eagerl
 structure EagerIdealState : Type where
   /-- Registered user passwords and simulated `(salt, rw)` records. -/
   files : APAKEUserId → Option (List Bool × SimFileRec)
+  /-- Staged pending client registrations (`(1, .register uid pw)`). -/
+  pendingRegs : APAKEUserId → Option APAKEPendingReg
   /-- Adversary-queried simulated local RO cache (matching `s.roCache` bit-for-bit). -/
   roCache : List (PAKEtoAPAKEHashQuery × List Bool)
   /-- Ideal `fapake` session table as a lookup function. -/
@@ -81,6 +83,7 @@ structure EagerIdealState : Type where
 /-- Initial state of the eager ideal game. -/
 @[expose] def eagerIdealInit : EagerIdealState :=
   { files := fun _ => none
+    pendingRegs := fun _ => none
     roCache := []
     fSessions := fun _ => none
     simServers := fun _ => none
@@ -215,13 +218,23 @@ structure EagerIdealState : Type where
     if i ∈ C then PMF.pure (none, e)
     else match x with
       | .storePwdFile uid pw =>
-        match e.files uid with
-        | some _ => PMF.pure (none, e)
-        | none =>
-          (BitString.uniformList (saltLen κ)).bind fun salt =>
-            (BitString.uniformList (outLen κ)).map fun rw =>
-              (none, { e with files := (Function.update e.files uid
-                (some (pw, { salt := salt, rw := rw }))) })
+        if i = 0 then
+          match e.files uid with
+          | some _ => PMF.pure (none, e)
+          | none =>
+            (BitString.uniformList (saltLen κ)).bind fun salt =>
+              (BitString.uniformList (outLen κ)).map fun rw =>
+                (none, { e with files := (Function.update e.files uid
+                  (some (pw, { salt := salt, rw := rw }))) })
+        else PMF.pure (none, e)
+      | .register uid pw =>
+        if i = 1 then
+          match e.pendingRegs uid with
+          | none =>
+            PMF.pure (none, { e with pendingRegs := (Function.update e.pendingRegs uid
+              (some { password := pw, delivered := false })) })
+          | some _ => PMF.pure (none, e)
+        else PMF.pure (none, e)
       | .compromiseFile _ => PMF.pure (none, e)
       | .serverSession sid uid =>
         if i = 0 then
@@ -251,6 +264,22 @@ structure EagerIdealState : Type where
   | .inr (.inl _) => PMF.pure (.inl none, e)
   | .inr (.inr (.outer nq)) =>
     match nq with
+    | .deliverRegister uid =>
+      if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl (.ack false)), e)
+      else match e.pendingRegs uid with
+        | none => PMF.pure (.inr (.inl (.ack false)), e)
+        | some reg =>
+          if reg.delivered then PMF.pure (.inr (.inl (.ack false)), e)
+          else
+            let e₁ := { e with pendingRegs := (Function.update e.pendingRegs uid
+              (some { reg with delivered := true })) }
+            match e₁.files uid with
+            | some _ => PMF.pure (.inr (.inl (.ack false)), e₁)
+            | none =>
+              (BitString.uniformList (saltLen κ)).bind fun salt =>
+                (BitString.uniformList (outLen κ)).map fun rw =>
+                  (.inr (.inl (.ack true)), { e₁ with files := (Function.update e₁.files uid
+                    (some (reg.password, { salt := salt, rw := rw }))) })
     | .readPwdFile uid =>
       if (0 : Fin 2) ∈ C then
         PMF.pure (.inr (.inl (.pwdFile ((e.files uid).map fun x => (x.2.salt, x.2.rw)))), e)
@@ -707,6 +736,24 @@ structure IdealLocalInv (κ : ℕ) (C : Finset (Fin 2))
   simClientValid : ∀ sid cl, st.1.getClient sid = some cl →
     (1 : Fin 2) ∉ C ∧
     ∃ rec, st.2.getRecord 1 sid = some rec ∧ rec.uid = cl.uid
+  /-- Every `fresh` server session that received a key has a client simulator session with a
+  populated `fpake` bundle. -/
+  freshKeySvrBundle : ∀ sid rec k, st.2.getRecord 0 sid = some rec →
+    rec.status = .fresh → rec.outcome = some (.key k) →
+    ∃ cl, st.1.getClient sid = some cl ∧ cl.pakeBundle.isSome = true
+  /-- Every `fresh` client session that received a key has a server simulator session with a
+  populated `fpake` bundle. -/
+  freshKeyClBundle : ∀ sid rec k, st.2.getRecord 1 sid = some rec →
+    rec.status = .fresh → rec.outcome = some (.key k) →
+    ∃ sv, st.1.getServer sid = some sv ∧ sv.pakeBundle.isSome = true
+  /-- Every compromised simulator server session has a compromised `fapake` server session. -/
+  simServerCompromised : ∀ sid sv, st.1.getServer sid = some sv →
+    sv.pakeStatus = .compromised →
+    ∀ rec, st.2.getRecord 0 sid = some rec → rec.status = .compromised
+  /-- Every compromised simulator client session has a compromised `fapake` client session. -/
+  simClientCompromised : ∀ sid cl, st.1.getClient sid = some cl →
+    cl.pakeStatus = .compromised →
+    ∀ rec, st.2.getRecord 1 sid = some rec → rec.status = .compromised
 
 /-- Under `IdealLocalInv`, `s.serverCorrupt = true` iff `0 ∈ C`. -/
 theorem IdealLocalInv.serverCorrupt_iff {κ : ℕ} {C : Finset (Fin 2)}
@@ -768,14 +815,19 @@ scoped grind_pattern IdealLocalInv.isCorrupt_eq_false => IdealLocalInv κ C (s, 
 theorem idealLocalInit_inv (κ : ℕ) (C : Finset (Fin 2)) :
     IdealLocalInv κ C (idealLocalInit κ C) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, .nil, fun _ _ => nofun, fun _ _ => nofun, .nil,
-    fun _ _ => nofun, fun _ _ => nofun, fun _ _ => nofun, fun _ _ => nofun⟩
+    fun _ _ => nofun, fun _ _ => nofun, fun _ _ => nofun, fun _ _ => nofun,
+    fun _ _ _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun, fun _ _ => nofun⟩
 
 /-- Updating an existing session record's `status` or `outcome` preserves `IdealLocalInv`. -/
 theorem idealLocalInv_setRecord_existing {κ : ℕ} {C : Finset (Fin 2)}
     {s : PAKEtoAPAKESimState} {f : APAKEState (List Bool)}
     (hi : IdealLocalInv κ C (s, f)) {p : Fin 2} {sid : PAKESessionId}
     {rec rec' : APAKESessionRecord (List Bool)}
-    (hrec : f.getRecord p sid = some rec) (huid : rec'.uid = rec.uid) :
+    (hrec : f.getRecord p sid = some rec) (huid : rec'.uid = rec.uid)
+    (hfreshKey : ∀ k, rec'.status = .fresh → rec'.outcome = some (.key k) →
+      (p = 0 → ∃ cl, s.getClient sid = some cl ∧ cl.pakeBundle.isSome = true) ∧
+      (p = 1 → ∃ sv, s.getServer sid = some sv ∧ sv.pakeBundle.isSome = true))
+    (hcomp : rec.status = .compromised → rec'.status = .compromised) :
     IdealLocalInv κ C (s, f.setRecord p sid rec') :=
   { hi with
     sessionsNodup := nodup_map_fst_upsertAssoc _ _ _ hi.sessionsNodup
@@ -795,31 +847,89 @@ theorem idealLocalInv_setRecord_existing {κ : ℕ} {C : Finset (Fin 2)}
       obtain ⟨h1, r₁, hr₁, ruid⟩ := hi.simClientValid sid' cl' hcl'
       refine ⟨h1, if (1 : Fin 2) = p ∧ sid' = sid then rec' else r₁, ?_, ?_⟩
       · grind [APAKEState.getRecord_setRecord]
-      · grind }
+      · grind
+    freshKeySvrBundle := fun sid' r' k hr' hfr ho => by
+      rw [APAKEState.getRecord_setRecord] at hr'
+      split_ifs at hr' with he
+      · rcases he with ⟨hp, rfl⟩
+        exact (hfreshKey k (Option.some.inj hr' ▸ hfr) (Option.some.inj hr' ▸ ho)).1 hp.symm
+      · exact hi.freshKeySvrBundle sid' r' k hr' hfr ho
+    freshKeyClBundle := fun sid' r' k hr' hfr ho => by
+      rw [APAKEState.getRecord_setRecord] at hr'
+      split_ifs at hr' with he
+      · rcases he with ⟨hp, rfl⟩
+        exact (hfreshKey k (Option.some.inj hr' ▸ hfr) (Option.some.inj hr' ▸ ho)).2 hp.symm
+      · exact hi.freshKeyClBundle sid' r' k hr' hfr ho
+    simServerCompromised := fun sid' sv' hsv' hst r' hr' => by
+      rw [APAKEState.getRecord_setRecord] at hr'
+      split_ifs at hr' with he
+      · rcases he with ⟨hp, rfl⟩
+        subst hp
+        exact Option.some.inj hr' ▸ hcomp (hi.simServerCompromised sid' sv' hsv' hst rec hrec)
+      · exact hi.simServerCompromised sid' sv' hsv' hst r' hr'
+    simClientCompromised := fun sid' cl' hcl' hst r' hr' => by
+      rw [APAKEState.getRecord_setRecord] at hr'
+      split_ifs at hr' with he
+      · rcases he with ⟨hp, rfl⟩
+        subst hp
+        exact Option.some.inj hr' ▸ hcomp (hi.simClientCompromised sid' cl' hcl' hst rec hrec)
+      · exact hi.simClientCompromised sid' cl' hcl' hst r' hr' }
 
 /-- Updating an existing `s.serverSessions` record with same `uid` and `salt` preserves
 `IdealLocalInv`. -/
 theorem idealLocalInv_setServer_same {κ : ℕ} {C : Finset (Fin 2)}
     {s : PAKEtoAPAKESimState} {f : APAKEState (List Bool)}
     (hi : IdealLocalInv κ C (s, f)) {sid : PAKESessionId} {sv sv' : SimServerRec}
-    (hsv : s.getServer sid = some sv) (huid : sv'.uid = sv.uid) (hsalt : sv'.salt = sv.salt) :
+    (hsv : s.getServer sid = some sv) (huid : sv'.uid = sv.uid) (hsalt : sv'.salt = sv.salt)
+    (hbdl : sv.pakeBundle.isSome = true → sv'.pakeBundle.isSome = true)
+    (hcomp : sv'.pakeStatus = .compromised →
+      ∀ rec, f.getRecord 0 sid = some rec → rec.status = .compromised) :
     IdealLocalInv κ C (s.setServer sid sv', f) :=
   { hi with
     simServerValid := fun sid' r' hr' => by
       obtain ⟨h0, rec, hr, ruid, sf, hsf, hs⟩ := hi.simServerValid sid sv hsv
       have := hi.simServerValid sid' r'
-      grind }
+      grind
+    freshKeyClBundle := fun sid' rec k hr hfr ho => by
+      obtain ⟨sv₀, hsv₀, hbdl₀⟩ := hi.freshKeyClBundle sid' rec k hr hfr ho
+      by_cases he : sid' = sid
+      · subst he
+        exact ⟨sv', by simp [simGetServer_setServer],
+          hbdl (Option.some.inj (hsv.symm.trans hsv₀) ▸ hbdl₀)⟩
+      · exact ⟨sv₀, by simp [simGetServer_setServer, he, hsv₀], hbdl₀⟩
+    simServerCompromised := fun sid' r' hr' hst rec hrec => by
+      rw [simGetServer_setServer] at hr'
+      split_ifs at hr' with he
+      · subst he
+        exact hcomp (Option.some.inj hr' ▸ hst) rec hrec
+      · exact hi.simServerCompromised sid' r' hr' hst rec hrec }
 
 /-- Updating an existing `s.clientSessions` record with same `uid` preserves `IdealLocalInv`. -/
 theorem idealLocalInv_setClient_same {κ : ℕ} {C : Finset (Fin 2)}
     {s : PAKEtoAPAKESimState} {f : APAKEState (List Bool)}
     (hi : IdealLocalInv κ C (s, f)) {sid : PAKESessionId} {cl cl' : SimClientRec}
-    (hcl : s.getClient sid = some cl) (huid : cl'.uid = cl.uid) :
+    (hcl : s.getClient sid = some cl) (huid : cl'.uid = cl.uid)
+    (hbdl : cl.pakeBundle.isSome = true → cl'.pakeBundle.isSome = true)
+    (hcomp : cl'.pakeStatus = .compromised →
+      ∀ rec, f.getRecord 1 sid = some rec → rec.status = .compromised) :
     IdealLocalInv κ C (s.setClient sid cl', f) :=
   { hi with
     simClientValid := fun sid' r' hr' => by
       have := hi.simClientValid sid'
-      grind }
+      grind
+    freshKeySvrBundle := fun sid' rec k hr hfr ho => by
+      obtain ⟨cl₀, hcl₀, hbdl₀⟩ := hi.freshKeySvrBundle sid' rec k hr hfr ho
+      by_cases he : sid' = sid
+      · subst he
+        exact ⟨cl', by simp [simGetClient_setClient],
+          hbdl (Option.some.inj (hcl.symm.trans hcl₀) ▸ hbdl₀)⟩
+      · exact ⟨cl₀, by simp [simGetClient_setClient, he, hcl₀], hbdl₀⟩
+    simClientCompromised := fun sid' r' hr' hst rec hrec => by
+      rw [simGetClient_setClient] at hr'
+      split_ifs at hr' with he
+      · subst he
+        exact hcomp (Option.some.inj hr' ▸ hst) rec hrec
+      · exact hi.simClientCompromised sid' r' hr' hst rec hrec }
 
 /-- Flushing `f.sessionViews` preserves `IdealLocalInv`. -/
 theorem idealLocalInv_flushServerKeys {κ : ℕ} {C : Finset (Fin 2)}
@@ -842,6 +952,7 @@ theorem idealLocalInv_flushServerKeys {κ : ℕ} {C : Finset (Fin 2)}
 @[expose] def buildEagerState (s : PAKEtoAPAKESimState) (f : APAKEState (List Bool))
     (fileFn : APAKEUserId → Option (List Bool × SimFileRec)) : EagerIdealState :=
   { files := fileFn
+    pendingRegs := fun u => f.getPendingReg u
     roCache := s.roCache
     fSessions := fun k => f.getRecord k.party k.sid
     simServers := fun sid =>
@@ -1229,15 +1340,27 @@ theorem simEnsureServer_support {saltLen outLen keyLen : ℕ → ℕ} {κ : ℕ}
         simp only [APAKEState.getView, hrec, Option.map_some, APAKESessionRecord.toView,
           runWith_norm] at hx
         supp_cases hx with ⟨⟨⟨mf, s₁⟩, f'⟩, hm1, ⟨rfl, rfl⟩, rfl⟩
-        obtain ⟨hf1, hinv1, _, _, _, _, hget, hsome⟩ := simEnsureFile_support hinv0 rec.uid hm1
+        obtain ⟨hf1, hinv1, _, hsrv₁, _, _, hget, hsome⟩ := simEnsureFile_support hinv0 rec.uid hm1
         subst f'
+        have hsv_none1 : s₁.getServer sid = none := by
+          simpa [PAKEtoAPAKESimState.getServer, hsrv₁] using hsv
         rcases Option.isSome_iff_exists.mp (hsome.trans (hinv.fServerValid sid rec hrec).2)
           with ⟨sf, rfl⟩
         refine ⟨rfl, { hinv1 with
           simServerValid := fun sid' sv' hsv' => by
             have := hinv1.simServerValid sid' sv'
             have := hget sf rfl
-            grind },
+            grind
+          freshKeyClBundle := fun sid' r' k hr' hfr ho => by
+            obtain ⟨sv₀, hsv₀, hbdl₀⟩ := hinv1.freshKeyClBundle sid' r' k hr' hfr ho
+            have hne : sid' ≠ sid :=
+              fun h => Option.some_ne_none sv₀ ((h ▸ hsv₀).symm.trans hsv_none1)
+            exact ⟨sv₀, by simp [simGetServer_setServer, hne, hsv₀], hbdl₀⟩
+          simServerCompromised := fun sid' sv' hsv' hst r' hr' => by
+            rw [simGetServer_setServer] at hsv'
+            split_ifs at hsv' with he
+            · exact absurd (Option.some.inj hsv' ▸ hst) PAKEStatus.noConfusion
+            · exact hinv1.simServerCompromised sid' sv' hsv' hst r' hr' },
           by simp [h0], by grind⟩
 
 /-- On every supported output of `simEnsureFile`, the returned file option agrees with

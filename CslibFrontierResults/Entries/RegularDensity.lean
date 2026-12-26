@@ -29,7 +29,12 @@ register_result "regular-density-polynomial-or-exponential" where
     Cslib.ForMathlib.Language.density_le_card_pow,
     Cslib.ForMathlib.Language.density_top
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-density at main \
+    commit d5a2cc2fb7 against Yu1997 (first edition, Vol. 1, Ch. 2; scan SHA-256 10c9ada5…a83bab), \
+    printed pp. 46 and 80–82 from rendered page images: \
+    https://github.com/cslib-community/cslib-frontier/pull/22827#issuecomment-8089922847; agent \
+    review, not human review."
   scope := "Density ρ_L(n) = |L ∩ Σⁿ| (p. 80) is Cslib.ForMathlib.Language.density, a Set.ncard \
     of lists; the results assume a finite alphabet. Theorem 3.11 says no regular density is \
     neither O(nᵏ) for some k nor of the order 2^Ω(n). The Lean statement: for regular L over a \
@@ -61,7 +66,12 @@ register_result "regular-density-dfa-states" where
   corollaries := [
     Cslib.ForMathlib.DFA.exists_density_accepts_le_card_of_polynomiallyBounded
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-density at main \
+    commit d5a2cc2fb7 against Yu1997 (first edition, Vol. 1, Ch. 2; scan SHA-256 10c9ada5…a83bab), \
+    printed pp. 46 and 80–82 from rendered page images: \
+    https://github.com/cslib-community/cslib-frontier/pull/22827#issuecomment-8089922847; agent \
+    review, not human review."
   scope := "Theorem 3.7: if R is accepted by a DFA of k states and has polynomial density, then \
     ρ_R(n) is O(n^(k-1)). Mathlib's DFA is complete, while the chapter (p. 46) allows partial \
     DFAs. The main statement therefore takes k to be the number of states that are reachable \

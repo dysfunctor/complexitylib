@@ -11,7 +11,6 @@ public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Cycle
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.NearVertex
 import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Interval
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Linarith
 
 /-!
 # Arbitrary-cycle dictatorship on metric graphs (Schummer–Vohra Theorem 2)
@@ -122,8 +121,7 @@ theorem range_circleMap_subset_cycleCore {v₀ : V} {c : W.graph.Walk v₀ v₀}
   · obtain ⟨_, _, h0, h1, hcm⟩ := hmap 0 ⟨by linarith, hδ.le⟩
     simp only [add_zero, zero_div] at hcm
     exact ⟨d, ⟨t, ht0.le, ht1.le⟩,
-      inCycleCore_of_mem_cycle hc (by rw [Walk.edges]; exact List.mem_map.mpr ⟨d, hd_mem, rfl⟩),
-      hcm⟩
+      inCycleCore_of_mem_cycle hc (Walk.edge_mem_edges_of_mem_darts hd_mem), hcm⟩
   · refine ⟨d₁, 0, inCycleCore_of_mem_cycle hc hd₁_mem, ?_⟩
     rw [hs_v, ← hd₁_fst, edgePoint_zero]
 
@@ -142,10 +140,9 @@ private lemma inCycleCore_of_reachable_deleteEdges (d : W.graph.Dart)
     (hreach : (W.graph.deleteEdges {d.edge}).Reachable d.fst d.snd) :
     InCycleCore W d.edge := by
   have hnb : ¬ W.graph.IsBridge d.edge := fun hb => (isBridge_iff.mp hb) hreach
-  have hmem : d.edge ∈ W.graph.edgeSet := d.adj
-  rw [isBridge_iff_forall_cycle_notMem hmem] at hnb
+  rw [isBridge_iff_forall_cycle_notMem d.adj] at hnb
   push Not at hnb
-  obtain ⟨u, c, hc, hed⟩ := hnb
+  obtain ⟨_, _, hc, hed⟩ := hnb
   exact inCycleCore_of_mem_cycle hc hed
 
 private lemma reachable_deleteEdges_of_walk_notMem {u v : V} {e : Sym2 V}
@@ -155,8 +152,8 @@ private lemma reachable_deleteEdges_of_walk_notMem {u v : V} {e : Sym2 V}
   | nil => exact .refl _
   | @cons a b c hadj q ih =>
     rw [Walk.edges_cons, List.mem_cons, not_or] at hp
-    have hadj' : (W.graph.deleteEdges {e}).Adj a b := ⟨hadj, by simp [Ne.symm hp.1]⟩
-    exact hadj'.reachable.trans (ih hp.2)
+    exact (SimpleGraph.Adj.reachable (G := W.graph.deleteEdges {e})
+      ⟨hadj, by simp [Ne.symm hp.1]⟩).trans (ih hp.2)
 
 private lemma exists_cycle_reachable_deleteEdges {x : V}
     (hx : (vertex x : MetricGraph W) ∈ cycleCore W) (e : Sym2 V) :
@@ -166,15 +163,14 @@ private lemma exists_cycle_reachable_deleteEdges {x : V}
   have hx_sup : d.fst ∈ p.support := Walk.fst_mem_support_of_mem_edges p hdp
   let p₁ := p.takeUntil d.fst hx_sup
   let p₂ := p.dropUntil d.fst hx_sup
-  have hspec : p₁.append p₂ = p := p.take_spec hx_sup
   have hnd : (p₁.edges ++ p₂.edges).Nodup := by
-    rw [← Walk.edges_append, hspec]
+    rw [← Walk.edges_append, p.take_spec hx_sup]
     exact hp.isTrail.edges_nodup
   by_cases he1 : e ∈ p₁.edges
-  · have he2 : e ∉ p₂.edges := fun h => (List.nodup_append.mp hnd).2.2 e he1 e h rfl
-    exact ⟨u₂, c₂, hc₂, reachable_deleteEdges_of_walk_notMem p₂ he2⟩
-  · have he1' : e ∉ p₁.reverse.edges := by rwa [Walk.edges_reverse, List.mem_reverse]
-    exact ⟨u₁, c₁, hc₁, reachable_deleteEdges_of_walk_notMem p₁.reverse he1'⟩
+  · exact ⟨u₂, c₂, hc₂, reachable_deleteEdges_of_walk_notMem p₂
+      fun h => (List.nodup_append.mp hnd).2.2 e he1 e h rfl⟩
+  · exact ⟨u₁, c₁, hc₁, reachable_deleteEdges_of_walk_notMem p₁.reverse
+      (by rwa [Walk.edges_reverse, List.mem_reverse])⟩
 
 private lemma not_reachable_deleteEdges_of_not_inCycleCore {d : W.graph.Dart}
     (hnot : ¬ InCycleCore W d.edge)
@@ -191,20 +187,18 @@ private lemma not_reachable_deleteEdges_of_not_inCycleCore {d : W.graph.Dart}
   obtain ⟨p₂, hp₂⟩ := (hreach.trans hr₂).exists_isPath
   let q₁ : W.graph.Walk u₁ d.fst := p₁.mapLe (deleteEdges_le {d.edge})
   let q₂ : W.graph.Walk d.snd u₂ := p₂.mapLe (deleteEdges_le {d.edge})
-  have hdisj : ∀ z ∈ q₁.support, z ∉ q₂.support := fun z hz1 hz2 => by
-    have h1 : (W.graph.deleteEdges {d.edge}).Reachable z d.fst :=
-      ⟨p₁.dropUntil z (by simpa [q₁, Walk.mapLe] using hz1)⟩
-    have h2 : (W.graph.deleteEdges {d.edge}).Reachable d.snd z :=
-      ⟨p₂.takeUntil z (by simpa [q₂, Walk.mapLe] using hz2)⟩
-    exact hbridge (h1.symm.trans h2.symm)
+  have hdisj z (hz1 : z ∈ q₁.support) (hz2 : z ∈ q₂.support) : False := hbridge <|
+    SimpleGraph.Reachable.trans
+      (SimpleGraph.Reachable.symm ⟨p₁.dropUntil z (by simpa [q₁, Walk.mapLe] using hz1)⟩)
+      (SimpleGraph.Reachable.symm ⟨p₂.takeUntil z (by simpa [q₂, Walk.mapLe] using hz2)⟩)
   have happ : (q₁.append (Walk.cons d.adj q₂)).IsPath := by
     rw [Walk.isPath_def, Walk.support_append, Walk.support_cons, List.tail_cons]
     exact List.nodup_append.mpr ⟨(hp₁.mapLe (deleteEdges_le {d.edge})).support_nodup,
       (hp₂.mapLe (deleteEdges_le {d.edge})).support_nodup,
       fun a ha b hb hab => hdisj a ha (hab ▸ hb)⟩
-  refine hnot ⟨u₁, u₂, c₁, c₂, q₁.append (Walk.cons d.adj q₂), hc₁, hc₂, happ, ?_⟩
-  rw [Walk.edges_append, Walk.edges_cons]
-  exact List.mem_append_right _ (List.mem_cons_self ..)
+  exact hnot ⟨u₁, u₂, c₁, c₂, q₁.append (Walk.cons d.adj q₂), hc₁, hc₂, happ,
+    (Walk.edges_append q₁ _).symm ▸ (Walk.edges_cons d.adj q₂).symm ▸
+      List.mem_append_right _ (List.mem_cons_self ..)⟩
 
 private lemma walkLength_ge_of_reachable_deleteEdges {d : W.graph.Dart}
     (hnot : ¬ InCycleCore W d.edge)
@@ -276,7 +270,9 @@ private lemma dist_cycleCore_edgePoint_of_not_inCycleCore [Finite V] {d : W.grap
   have hdb_snd := dist_cycleCore_vertex_ge_of_reachable_deleteEdges hnot hfst hb (.refl _)
   obtain ⟨d_b, t_b, hcore_b, rfl⟩ := hb
   rw [dist_edgePoint_eq_min_of_edge_ne (fun h => hnot (h ▸ hcore_b))]
-  exact min_eq_left (by nlinarith [t.property.1, t.property.2, (W.dart_weight_pos d).le, hdb_snd])
+  exact min_eq_left (by
+    linarith [mul_le_of_le_one_left (W.dart_weight_pos d).le t.property.2,
+      mul_nonneg (sub_nonneg.mpr t.property.2) (W.dart_weight_pos d).le, hdb_snd])
 
 private lemma exists_exit_bridge_of_not_mem_cycleCore {v₀ u : V}
     (hv₀ : (vertex v₀ : MetricGraph W) ∈ cycleCore W)
@@ -306,7 +302,9 @@ private lemma exists_exit_bridge_of_not_mem_cycleCore {v₀ u : V}
           obtain ⟨z, hz_sup, hz_core⟩ := hall
           have hlen_lt : (q.dropUntil z hz_sup).length < n := by
             have h1 := congrArg Walk.length (q.take_spec hz_sup)
-            rw [Walk.length_append] at h1; rw [← hlen, Walk.length_cons]; omega
+            rw [Walk.length_append] at h1
+            rw [← hlen, Walk.length_cons]
+            omega
           exact ih _ hlen_lt z hz_core (q.dropUntil z hz_sup) rfl
   obtain ⟨p⟩ := W.connected v₀ u
   exact hdirect p.length v₀ hv₀ p rfl
@@ -342,7 +340,7 @@ private lemma exists_cycleCore_vertex_separator [Finite V]
         have hne_d0 : d.edge ≠ d₀.edge := fun he => by
           rcases (dart_edge_eq_iff d d₀).mp he with rfl | hsym
           · exact hfst hd₀_fst
-          · exact hsnd (by rw [show d.snd = d₀.fst from by rw [hsym]; rfl]; exact hd₀_fst)
+          · exact hsnd (hsym ▸ hd₀_fst)
         have hadj_del : (W.graph.deleteEdges {d₀.edge}).Adj d.fst d.snd :=
           ⟨d.adj, by simp [hne_d0]⟩
         have hr_snd : (W.graph.deleteEdges {d₀.edge}).Reachable d₀.snd d.snd :=
@@ -383,7 +381,7 @@ private lemma sp_left [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (M
     {f : (Fin 2 → MetricGraph W) → MetricGraph W}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof) (a b a' : MetricGraph W) :
     dist a (f ![a, b]) ≤ dist a (f ![a', b]) := by
-  have hupd : Function.update ![a, b] 0 a' = ![a', b] := by ext i; fin_cases i <;> rfl
+  have hupd : Function.update ![a, b] 0 a' = ![a', b] := funext fun i => by fin_cases i <;> rfl
   simpa only [hupd, Matrix.cons_val_zero] using
     (Mechanism.isStrategyProof_deterministic_iff f).mp hf_sp ![a, b] 0 a'
 
@@ -391,7 +389,7 @@ private lemma sp_right [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (
     {f : (Fin 2 → MetricGraph W) → MetricGraph W}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof) (a b b' : MetricGraph W) :
     dist b (f ![a, b]) ≤ dist b (f ![a, b']) := by
-  have hupd : Function.update ![a, b] 1 b' = ![a, b'] := by ext i; fin_cases i <;> rfl
+  have hupd : Function.update ![a, b] 1 b' = ![a, b'] := funext fun i => by fin_cases i <;> rfl
   simpa only [hupd, Matrix.cons_val_one, Matrix.cons_val_zero] using
     (Mechanism.isStrategyProof_deterministic_iff f).mp hf_sp ![a, b] 1 b'
 
@@ -399,8 +397,8 @@ omit [Finite V] in
 private lemma pair_unam {f : (Fin 2 → MetricGraph W) → MetricGraph W}
     (hf_unam : ∀ p ∈ cycleCore W, f (fun _ => p) = p) {p : MetricGraph W} (hp : p ∈ cycleCore W) :
     f ![p, p] = p := by
-  rw [show (![p, p] : Fin 2 → MetricGraph W) = fun _ => p by ext i; fin_cases i <;> rfl,
-    hf_unam p hp]
+  rw [show (![p, p] : Fin 2 → MetricGraph W) = fun _ => p from
+    funext fun i => by fin_cases i <;> rfl, hf_unam p hp]
 
 /-- When two points on the same dart are closer than the distance between its endpoints, their
 parameter difference times edge weight is at most that bound. -/
@@ -416,17 +414,19 @@ private lemma abs_sub_mul_weight_le_of_dist_edgePoint_le {d : W.graph.Dart} {s t
   rcases hd with h | ((h | h) | (h | h))
   · exact h
   · rw [add_zero] at h
-    have h1 : |(s : ℝ) - t| ≤ (s : ℝ) + t :=
-      abs_sub_le_iff.mpr ⟨by linarith [s.property.1, t.property.1],
-        by linarith [s.property.1, t.property.1]⟩
-    nlinarith
+    have h1 : |(s : ℝ) - t| ≤ (s : ℝ) + t := abs_sub_le_iff.mpr
+      ⟨by linarith [s.property.1, t.property.1], by linarith [s.property.1, t.property.1]⟩
+    linarith [mul_le_mul_of_nonneg_right h1 hw]
   · linarith [mul_nonneg s.property.1 hw, mul_nonneg (sub_nonneg.mpr t.property.2) hw]
   · linarith [mul_nonneg (sub_nonneg.mpr s.property.2) hw, mul_nonneg t.property.1 hw]
   · rw [add_zero] at h
-    have h1 : |(s : ℝ) - t| ≤ (1 - (s : ℝ)) + (1 - (t : ℝ)) :=
-      abs_sub_le_iff.mpr ⟨by linarith [s.property.2, t.property.2],
-        by linarith [s.property.2, t.property.2]⟩
-    nlinarith
+    have h1 : |(s : ℝ) - t| ≤ (1 - (s : ℝ)) + (1 - (t : ℝ)) := abs_sub_le_iff.mpr
+      ⟨by linarith [s.property.2, t.property.2], by linarith [s.property.2, t.property.2]⟩
+    linarith [mul_le_mul_of_nonneg_right h1 hw]
+
+private lemma le_half_of_mul_le {x w δ : ℝ} (hδ : 0 < δ) (hw : 16 * δ ≤ w) (h : x * w ≤ 2 * δ) :
+    x ≤ 1 / 2 :=
+  (mul_le_mul_iff_left₀ (show 0 < w by linarith)).mp (by linarith)
 
 section CorePropagation
 
@@ -444,93 +444,70 @@ include hf_sp hf_unam hδ_pos hδ_w hδ_v
 of length at most `δ`, a two-agent strategyproof mechanism unanimous on `cycleCore W` keeps
 outcomes inside `edgePoint d '' [a, b]`. -/
 private lemma single_dart_invariance {d : W.graph.Dart} (hcore : InCycleCore W d.edge)
-    {a b : unitInterval} (hab : (a : ℝ) ≤ b) (hlen : ((b : ℝ) - a) * W.weight d.edge ≤ δ)
+    {a b : unitInterval} (_hab : (a : ℝ) ≤ b) (hlen : ((b : ℝ) - a) * W.weight d.edge ≤ δ)
     {u v : unitInterval} (hu : u ∈ Set.Icc a b) (hv : v ∈ Set.Icc a b) :
     f ![edgePoint d u, edgePoint d v] ∈
       (fun t : Set.Icc (a : ℝ) (b : ℝ) =>
         edgePoint d ⟨t.val, a.property.1.trans t.property.1, t.property.2.trans b.property.2⟩) ''
         Set.univ := by
-  have hu1 : (a : ℝ) ≤ u := hu.1
-  have hu2 : (u : ℝ) ≤ b := hu.2
-  have hv1 : (a : ℝ) ≤ v := hv.1
-  have hv2 : (v : ℝ) ≤ b := hv.2
+  have hbd : (a : ℝ) ≤ u ∧ (u : ℝ) ≤ b ∧ (a : ℝ) ≤ v ∧ (v : ℝ) ≤ b := ⟨hu.1, hu.2, hv.1, hv.2⟩
   have hw := W.dart_weight_pos d
-  have huv_le_ba : |(u : ℝ) - v| ≤ (b : ℝ) - a :=
-    abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
-  have hduv : dist (edgePoint d u) (edgePoint d v) = |(u : ℝ) - v| * W.weight d.edge :=
-    dist_edgePoint_edgePoint_of_abs_sub_le_half d (huv_le_ba.trans (by have := hδ_w d; nlinarith))
+  let ep := edgePoint d
   have hduv_le : |(u : ℝ) - v| * W.weight d.edge ≤ δ :=
-    (mul_le_mul_of_nonneg_right huv_le_ba hw.le).trans hlen
-  set y := f ![edgePoint d u, edgePoint d v]
-  have hdy_u : dist (edgePoint d u) y ≤ |(u : ℝ) - v| * W.weight d.edge := by
-    have h := sp_left W hf_sp (edgePoint d u) (edgePoint d v) (edgePoint d v)
-    rwa [pair_unam W hf_unam ⟨d, v, hcore, rfl⟩, hduv] at h
-  have hdy_v : dist (edgePoint d v) y ≤ |(u : ℝ) - v| * W.weight d.edge := by
-    have h := sp_right W hf_sp (edgePoint d u) (edgePoint d v) (edgePoint d u)
-    rwa [pair_unam W hf_unam ⟨d, u, hcore, rfl⟩,
-      _root_.dist_comm (edgePoint d v) (edgePoint d u), hduv] at h
-  have hy_on_d : ∃ s : unitInterval, y = edgePoint d s := by
+    (mul_le_mul_of_nonneg_right (abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩) hw.le).trans hlen
+  have hduv : dist (ep u) (ep v) = |(u : ℝ) - v| * W.weight d.edge :=
+    dist_edgePoint_edgePoint_of_abs_sub_le_half d (le_half_of_mul_le hδ_pos (hδ_w d) (by linarith))
+  set y := f ![ep u, ep v]
+  have hdy_u : dist (edgePoint d u) y ≤ |(u : ℝ) - v| * W.weight d.edge :=
+    (pair_unam W hf_unam ⟨d, v, hcore, rfl⟩ ▸ sp_left W hf_sp (ep u) (ep v) (ep v)).trans_eq hduv
+  have hdy_v : dist (edgePoint d v) y ≤ |(u : ℝ) - v| * W.weight d.edge := (pair_unam W hf_unam
+    ⟨d, u, hcore, rfl⟩ ▸ sp_right W hf_sp (ep u) (ep v) (ep u)).trans_eq
+    ((_root_.dist_comm (ep v) (ep u)).trans hduv)
+  have ⟨s, hy_eq⟩ : ∃ s : unitInterval, y = ep s := by
     revert hdy_u hdy_v
     induction y using MetricGraph.ind with
-    | vertex w =>
+    | vertex w' =>
       intro hdu _
-      rcases fst_eq_or_snd_eq_of_dist_vertex_edgePoint_lt (v := w) (d := d) (t := u)
-          (fun z hz => by rw [_root_.dist_comm]; linarith [hδ_v w z hz.symm]) with rfl | rfl
-      exacts [⟨0, (edgePoint_zero d).symm⟩, ⟨1, (edgePoint_one d).symm⟩]
+      exact (fst_eq_or_snd_eq_of_dist_vertex_edgePoint_lt (v := w') (d := d) (t := u) fun z hz => by
+        linarith [_root_.dist_comm (vertex w') (ep u), hδ_v w' z hz.symm]).elim
+        (fun h => ⟨0, h ▸ (edgePoint_zero d).symm⟩) fun h => ⟨1, h ▸ (edgePoint_one d).symm⟩
     | edgePoint d' t' ht'0 ht'1 =>
       intro hdu hdv
       by_cases hde : d'.edge = d.edge
       · rcases (dart_edge_eq_iff d' d).mp hde with rfl | rfl
         exacts [⟨t', rfl⟩, ⟨unitInterval.symm t', (edgePoint_symm' d t').symm⟩]
-      · exfalso
-        obtain ⟨d₀, d'', u₀, t'', hd₀, hd'', hpt_u, hpt'', hed₀, hed'', hfst, hsum⟩ :=
+      · obtain ⟨d₀, d'', u₀, t'', hd₀, hd'', hpt_u, hpt'', hed₀, hed'', hfst, hsum⟩ :=
           exists_reorient_of_dist_edgePoint_le (Ne.symm hde)
             (fun x z hxz => by linarith [hδ_v x z hxz]) (hdu.trans hduv_le)
-        have ht''0 : 0 < (t'' : ℝ) := by
-          rcases hd'' with ⟨_, rfl⟩ | ⟨_, rfl⟩; exacts [ht'0, sub_pos.mpr ht'1]
-        obtain ⟨v₀, hpt_v, hdiff⟩ : ∃ v₀ : unitInterval,
-            edgePoint d₀ v₀ = edgePoint d v ∧ |(u₀ : ℝ) - v₀| = |(u : ℝ) - v| := by
-          rcases hd₀ with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-          · exact ⟨v, rfl, rfl⟩
-          · exact ⟨unitInterval.symm v, edgePoint_symm d v, by
-              simp only [unitInterval.coe_symm_eq]
-              rw [show 1 - (u : ℝ) - (1 - v) = -((u : ℝ) - v) by ring, abs_neg]⟩
-        have hw0 := W.dart_weight_pos d₀
-        have hw'' := W.dart_weight_pos d''
-        have hne'' : d₀.edge ≠ d''.edge := by rw [hed₀, hed'']; exact Ne.symm hde
-        have hwu_le : (u₀ : ℝ) * W.weight d₀.edge ≤ δ := by linarith [mul_nonneg ht''0.le hw''.le]
-        have hwt_le : (t'' : ℝ) * W.weight d''.edge ≤ δ := by
-          linarith [mul_nonneg u₀.property.1 hw0.le]
+        have ht''0 : 0 < (t'' : ℝ) := hd''.elim (·.2 ▸ ht'0) (·.2 ▸ sub_pos.mpr ht'1)
+        obtain ⟨v₀, hpt_v, hdiff⟩ :
+            ∃ v₀, edgePoint d₀ v₀ = edgePoint d v ∧ |(u₀ : ℝ) - v₀| = |(u : ℝ) - v| :=
+          hd₀.elim (fun ⟨h1, h2⟩ => ⟨v, h1 ▸ rfl, h2 ▸ rfl⟩) fun ⟨h1, h2⟩ =>
+            ⟨unitInterval.symm v, h1 ▸ edgePoint_symm d v,
+              h2 ▸ by simp only [unitInterval.coe_symm_eq, sub_sub_sub_cancel_left, abs_sub_comm]⟩
+        have ⟨hw0, hw''⟩ := And.intro (W.dart_weight_pos d₀) (W.dart_weight_pos d'')
         have hwv_le : (v₀ : ℝ) * W.weight d₀.edge ≤ 2 * δ := by
-          have h1 := (le_abs_self ((v₀ : ℝ) - u₀)).trans_eq (abs_sub_comm _ _)
-          have h2 : |(u₀ : ℝ) - v₀| * W.weight d₀.edge ≤ δ := by rw [hdiff, hed₀]; exact hduv_le
-          nlinarith [mul_le_mul_of_nonneg_right h1 hw0.le]
-        have hdu_eq := dist_edgePoint_edgePoint_of_fst_eq hne'' hfst
-          (show (u₀ : ℝ) ≤ 1 / 2 by have := hδ_w d₀; nlinarith)
-          (show (t'' : ℝ) ≤ 1 / 2 by have := hδ_w d''; nlinarith)
-        have hdv_eq := dist_edgePoint_edgePoint_of_fst_eq hne'' hfst
-          (show (v₀ : ℝ) ≤ 1 / 2 by have := hδ_w d₀; nlinarith)
-          (show (t'' : ℝ) ≤ 1 / 2 by have := hδ_w d''; nlinarith)
-        rw [← hpt_u, ← hpt'', hdu_eq, ← hdiff, ← hed₀] at hdu
-        rw [← hpt_v, ← hpt'', hdv_eq, ← hdiff, ← hed₀] at hdv
-        have hpos : 0 < (t'' : ℝ) * W.weight d''.edge := mul_pos ht''0 hw''
+          linarith [mul_le_mul_of_nonneg_right (neg_le_abs ((u₀ : ℝ) - v₀)) hw0.le,
+            hdiff.symm ▸ hed₀.symm ▸ hduv_le, mul_nonneg ht''0.le hw''.le]
+        have hre {t₁ : unitInterval} (h : (t₁ : ℝ) ≤ 1 / 2) := dist_edgePoint_edgePoint_of_fst_eq
+          (hed₀ ▸ hed'' ▸ Ne.symm hde) hfst h (le_half_of_mul_le (x := t'') hδ_pos (hδ_w d'')
+            (by linarith [mul_nonneg u₀.property.1 hw0.le]))
+        rw [← hpt_u, ← hpt'', hre (le_half_of_mul_le hδ_pos (hδ_w d₀)
+            (by linarith [mul_nonneg ht''0.le hw''.le])), ← hdiff, ← hed₀] at hdu
+        rw [← hpt_v, ← hpt'', hre (le_half_of_mul_le hδ_pos (hδ_w d₀) hwv_le), ← hdiff,
+          ← hed₀] at hdv
         rcases le_total (u₀ : ℝ) v₀ with h | h
-        · rw [abs_of_nonpos (sub_nonpos.mpr h)] at hdv; nlinarith [u₀.property.1]
-        · rw [abs_of_nonneg (sub_nonneg.mpr h)] at hdu; nlinarith [v₀.property.1]
-  obtain ⟨s, hy_eq⟩ := hy_on_d
-  rw [hy_eq] at hdy_u hdy_v ⊢
+        · rw [abs_of_nonpos (sub_nonpos.mpr h)] at hdv
+          linarith [mul_pos ht''0 hw'', mul_nonneg u₀.property.1 hw0.le]
+        · rw [abs_of_nonneg (sub_nonneg.mpr h)] at hdu
+          linarith [mul_pos ht''0 hw'', mul_nonneg v₀.property.1 hw0.le]
   have hlt_v : |(u : ℝ) - v| * W.weight d.edge <
       dist (vertex d.fst : MetricGraph W) (vertex d.snd) := by linarith [hδ_v d.fst d.snd d.adj.ne]
-  have h1 : |(u : ℝ) - s| ≤ |(u : ℝ) - v| :=
-    (mul_le_mul_iff_left₀ hw).mp (abs_sub_mul_weight_le_of_dist_edgePoint_le W hlt_v hdy_u)
-  have h2 : |(v : ℝ) - s| ≤ |(u : ℝ) - v| :=
-    (mul_le_mul_iff_left₀ hw).mp (abs_sub_mul_weight_le_of_dist_edgePoint_le W hlt_v hdy_v)
-  have hs_mem : (s : ℝ) ∈ Set.Icc (a : ℝ) (b : ℝ) := by
-    rw [abs_le] at h1 h2
-    rcases le_total (u : ℝ) v with h | h
-    · rw [abs_of_nonpos (sub_nonpos.mpr h)] at h1 h2; exact ⟨by linarith, by linarith⟩
-    · rw [abs_of_nonneg (sub_nonneg.mpr h)] at h1 h2; exact ⟨by linarith, by linarith⟩
-  exact ⟨⟨s, hs_mem⟩, Set.mem_univ _, rfl⟩
+  have hle := fun {t'} h => abs_le.mp ((mul_le_mul_iff_left₀ hw).mp
+    (abs_sub_mul_weight_le_of_dist_edgePoint_le W (s := t') (t := s) hlt_v h))
+  have ⟨h1, h2⟩ := And.intro (hle (hy_eq ▸ hdy_u)) (hle (hy_eq ▸ hdy_v))
+  refine ⟨⟨s, ?_⟩, Set.mem_univ _, hy_eq.symm⟩
+  rcases abs_cases ((u : ℝ) - v) with ⟨_, _⟩ | ⟨_, _⟩ <;> exact ⟨by linarith, by linarith⟩
 
 /-- Local Moulin characterization on any short subsegment `[a, b] ⊆ [0, 1]` of a cycle-core dart. -/
 private lemma single_dart_moulin {d : W.graph.Dart} (hcore : InCycleCore W d.edge)
@@ -542,60 +519,60 @@ private lemma single_dart_moulin {d : W.graph.Dart} (hcore : InCycleCore W d.edg
             le_min (le_max_of_le_right u.property.1) v.property.1,
             (min_le_right _ _).trans v.property.2⟩ := by
   have hw := W.dart_weight_pos d
-  let L : ℝ := ((b : ℝ) - a) * W.weight d.edge
-  have hL_nn : 0 ≤ L := mul_nonneg (sub_nonneg.mpr hab) hw.le
+  let w := W.weight d.edge
+  let L : ℝ := ((b : ℝ) - a) * w
   let coord (t : Set.Icc (0 : ℝ) L) : unitInterval :=
-    ⟨(a : ℝ) + (t : ℝ) / W.weight d.edge,
-      a.property.1.trans (by linarith [div_nonneg t.property.1 hw.le]),
-      by have := (div_le_iff₀ hw).mpr t.property.2; linarith [b.property.2]⟩
+    ⟨(a : ℝ) + (t : ℝ) / w, a.property.1.trans (by linarith [div_nonneg t.property.1 hw.le]),
+      by linarith [(div_le_iff₀ hw).mpr t.property.2, b.property.2]⟩
   have hcoord_mem (t : Set.Icc (0 : ℝ) L) : coord t ∈ Set.Icc a b :=
-    ⟨by change (a : ℝ) ≤ _; linarith [div_nonneg t.property.1 hw.le],
-     by change _ ≤ (b : ℝ); have := (div_le_iff₀ hw).mpr t.property.2; linarith⟩
+    ⟨show (a : ℝ) ≤ (a : ℝ) + (t : ℝ) / w by linarith [div_nonneg t.property.1 hw.le],
+     show (a : ℝ) + (t : ℝ) / w ≤ b by linarith [(div_le_iff₀ hw).mpr t.property.2]⟩
   let toIcc (u : unitInterval) (hu : u ∈ Set.Icc a b) : Set.Icc (0 : ℝ) L :=
-    ⟨((u : ℝ) - a) * W.weight d.edge, mul_nonneg (sub_nonneg.mpr hu.1) hw.le,
+    ⟨((u : ℝ) - a) * w, mul_nonneg (sub_nonneg.mpr hu.1) hw.le,
       mul_le_mul_of_nonneg_right (sub_le_sub_right (show (u : ℝ) ≤ b from hu.2) (a : ℝ)) hw.le⟩
-  have hcoord_toIcc (u : unitInterval) (hu : u ∈ Set.Icc a b) : coord (toIcc u hu) = u := by
-    ext; simp [coord, toIcc, mul_div_cancel_right₀ _ hw.ne']
+  have hcoord_toIcc u (hu : u ∈ Set.Icc a b) : coord (toIcc u hu) = u :=
+    Subtype.ext (by simp [coord, toIcc, w, hw.ne'])
   let φ : Set.Icc (0 : ℝ) L → MetricGraph W := fun t => edgePoint d (coord t)
   have hφ_iso : Isometry φ := isometry_iff_dist_eq.mpr fun t₁ t₂ => by
-    have hdiff : (coord t₁ : ℝ) - coord t₂ = ((t₁ : ℝ) - t₂) / W.weight d.edge := by
-      dsimp only [coord]; ring
-    have hhalf : |(coord t₁ : ℝ) - coord t₂| ≤ 1 / 2 := by
-      rw [hdiff, abs_div, abs_of_pos hw, div_le_iff₀ hw]
-      have h1 : |(t₁ : ℝ) - t₂| ≤ L := abs_sub_le_iff.mpr
-        ⟨by linarith [t₁.property.2, t₂.property.1], by linarith [t₁.property.1, t₂.property.2]⟩
-      linarith [hδ_w d]
+    have hdiff : (coord t₁ : ℝ) - coord t₂ = ((t₁ : ℝ) - t₂) / w :=
+      (add_sub_add_left_eq_sub ..).trans (sub_div ..).symm
+    have hhalf : |(coord t₁ : ℝ) - coord t₂| ≤ 1 / 2 := le_half_of_mul_le hδ_pos (hδ_w d) <| by
+      rw [hdiff, abs_div, abs_of_pos hw, div_mul_cancel₀ _ hw.ne']
+      linarith [abs_sub_le_iff.mpr (show (t₁ : ℝ) - t₂ ≤ L ∧ (t₂ : ℝ) - t₁ ≤ L from
+        ⟨by linarith [t₁.property.2, t₂.property.1], by linarith [t₁.property.1, t₂.property.2]⟩)]
     change dist (edgePoint d (coord t₁)) (edgePoint d (coord t₂)) = dist t₁ t₂
     rw [dist_edgePoint_edgePoint_of_abs_sub_le_half d hhalf, hdiff, abs_div, abs_of_pos hw,
       div_mul_cancel₀ _ hw.ne', Subtype.dist_eq, Real.dist_eq]
-  have hrange : ∀ x : Fin 2 → MetricGraph W, (∀ i, x i ∈ Set.range φ) → f x ∈ Set.range φ := by
-    intro x hx
-    obtain ⟨t0, h0⟩ := hx 0
-    obtain ⟨t1, h1⟩ := hx 1
-    have hx_eq : x = ![φ t0, φ t1] := by ext i; fin_cases i <;> [exact h0.symm; exact h1.symm]
-    obtain ⟨s, _, hs⟩ := single_dart_invariance W hf_sp hf_unam hδ_pos hδ_w hδ_v hcore hab hlen
-      (hcoord_mem t0) (hcoord_mem t1)
-    let s' : unitInterval :=
-      ⟨s.val, a.property.1.trans s.property.1, s.property.2.trans b.property.2⟩
-    exact ⟨toIcc s' s.property, by
-      rw [hx_eq, ← hs]; dsimp only [φ]; rw [hcoord_toIcc s' s.property]⟩
-  obtain ⟨E, hE⟩ := moulinScheme_of_isometry hL_nn φ hφ_iso hf_sp hrange
-    (by rintro y ⟨t, rfl⟩; exact ⟨fun _ => φ t, fun _ => ⟨t, rfl⟩, hf_unam _ ⟨d, _, hcore, rfl⟩⟩)
-  refine ⟨(a : ℝ) + E.alpha {0} / W.weight d.edge,
+  have hrange : ∀ x : Fin 2 → MetricGraph W, (∀ i, x i ∈ Set.range φ) → f x ∈ Set.range φ :=
+    fun x hx => by
+      obtain ⟨⟨t0, h0⟩, ⟨t1, h1⟩⟩ := And.intro (hx 0) (hx 1)
+      have hx_eq : x = ![φ t0, φ t1] := funext fun i => by fin_cases i <;> simp [h0, h1]
+      obtain ⟨s, _, hs⟩ := single_dart_invariance W hf_sp hf_unam hδ_pos hδ_w hδ_v hcore hab hlen
+        (hcoord_mem t0) (hcoord_mem t1)
+      let s' : unitInterval :=
+        ⟨s.val, a.property.1.trans s.property.1, s.property.2.trans b.property.2⟩
+      exact ⟨toIcc s' s.property, by rw [hx_eq, ← hs,
+        show φ (toIcc s' s.property) = edgePoint d s' from
+          congrArg (edgePoint d) (hcoord_toIcc s' s.property)]⟩
+  obtain ⟨E, hE⟩ :=
+    moulinScheme_of_isometry (mul_nonneg (sub_nonneg.mpr hab) hw.le) φ hφ_iso hf_sp hrange
+      (by rintro _ ⟨t, rfl⟩
+          exact ⟨fun _ => φ t, fun _ => ⟨t, rfl⟩, hf_unam _ ⟨d, coord t, hcore, rfl⟩⟩)
+  refine ⟨(a : ℝ) + E.alpha {0} / w,
     ⟨by linarith [div_nonneg (E.mem_Icc {0}).1 hw.le],
-     by have := (div_le_iff₀ hw).mpr (E.mem_Icc {0}).2; linarith⟩,
-    fun u v hu hv huv => ?_⟩
+     by linarith [(div_le_iff₀ hw).mpr (E.mem_Icc {0}).2]⟩, fun u v hu hv huv => ?_⟩
   let tu := toIcc u hu
   let tv := toIcc v hv
-  have hcm : (fun i => φ (![tu, tv] i)) = ![edgePoint d u, edgePoint d v] := by
-    ext i; fin_cases i <;> simp [φ, tu, tv, hcoord_toIcc]
+  have hcm : (fun i => φ (![tu, tv] i)) = ![edgePoint d u, edgePoint d v] := funext fun i => by
+    fin_cases i <;> simp [φ, tu, tv, hcoord_toIcc]
   have hm := moulinScheme_finTwo_eq E ![tu, tv]
   dsimp only [Matrix.cons_val_zero, Matrix.cons_val_one] at hm
   rw [max_eq_right (mul_le_mul_of_nonneg_right (sub_le_sub_right huv a) hw.le : (tu : ℝ) ≤ tv),
     min_eq_right (le_max_right (E.alpha {1}) (tv : ℝ))] at hm
-  rw [← hcm, hE ![tu, tv]]; dsimp only [φ]; congr 1; ext
-  change (a : ℝ) + (E.eval ![tu, tv] : ℝ) / W.weight d.edge = _
-  rw [hm]; dsimp only [tu, tv, toIcc]
+  refine (hcm ▸ hE ![tu, tv]).trans (congrArg (edgePoint d) (Subtype.ext ?_))
+  change (a : ℝ) + (E.eval ![tu, tv] : ℝ) / w = _
+  rw [hm]
+  dsimp only [tu, tv, toIcc]
   rw [div_eq_mul_inv, min_mul_of_nonneg _ _ (inv_nonneg.mpr hw.le),
     max_mul_of_nonneg _ _ (inv_nonneg.mpr hw.le), ← div_eq_mul_inv, ← div_eq_mul_inv,
     ← div_eq_mul_inv, mul_div_cancel_right₀ _ hw.ne', mul_div_cancel_right₀ _ hw.ne',
@@ -610,16 +587,17 @@ private lemma single_dart_left_of_fixed {d : W.graph.Dart} (hcore : InCycleCore 
     ∀ u v : unitInterval, u ∈ Set.Icc a b → v ∈ Set.Icc a b → (u : ℝ) ≤ v →
       f ![edgePoint d u, edgePoint d v] = edgePoint d u := by
   obtain ⟨α, hα, hm⟩ := single_dart_moulin W hf_sp hf_unam hδ_pos hδ_w hδ_v hcore hab hlen
-  have hval := hm a c ⟨le_rfl, hab⟩ ⟨hac.le, hcb⟩ hac.le
   have hmin : min (max α (a : ℝ)) (c : ℝ) = (a : ℝ) :=
-    congrArg Subtype.val (edgePoint_injective d (hval.symm.trans hfix))
+    congrArg Subtype.val
+      (edgePoint_injective d ((hm a c ⟨le_rfl, hab⟩ ⟨hac.le, hcb⟩ hac.le).symm.trans hfix))
   have hα_eq : α = (a : ℝ) := by
     rw [max_eq_left hα.1] at hmin
     rcases le_or_gt α (c : ℝ) with hle | hgt
     · rwa [min_eq_left hle] at hmin
-    · rw [min_eq_right hgt.le] at hmin; linarith
+    · rw [min_eq_right hgt.le] at hmin
+      linarith
   intro u v hu hv huv
-  rw [hm u v hu hv huv]; congr 1; ext
+  refine (hm u v hu hv huv).trans (congrArg (edgePoint d) (Subtype.ext ?_))
   change min (max α (u : ℝ)) (v : ℝ) = u
   rw [hα_eq, max_eq_right (show (a : ℝ) ≤ u from hu.1), min_eq_left huv]
 
@@ -631,85 +609,61 @@ private lemma dartProp0_of_fst_fixed {d : W.graph.Dart} (hcore : InCycleCore W d
     ∀ t₁ t₂ : unitInterval, (t₁ : ℝ) ≤ t₂ → ((t₂ : ℝ) - t₁) * W.weight d.edge ≤ δ / 2 →
       f ![edgePoint d t₁, edgePoint d t₂] = edgePoint d t₁ := by
   have hw := W.dart_weight_pos d
-  let s : ℝ := δ / (2 * W.weight d.edge)
+  let w := W.weight d.edge
+  let s : ℝ := δ / (2 * w)
   have hs_pos : 0 < s := by positivity
-  have h2s_le : 2 * s ≤ 1 := by
-    change 2 * (δ / (2 * W.weight d.edge)) ≤ 1
-    rw [mul_div_assoc', div_le_one (by positivity)]; linarith [hδ_w d]
+  have h2s_eq : 2 * s = δ / w := show 2 * (δ / (2 * w)) = δ / w by field_simp
   let pt (x : ℝ) : unitInterval := Set.projIcc 0 1 zero_le_one x
-  have hpt_val {x : ℝ} (hx : 0 ≤ x) : (pt x : ℝ) = min 1 x :=
-    max_eq_right (le_min zero_le_one hx)
-  have hlen (k : ℕ) : ((pt ((k + 2 : ℕ) * s) : ℝ) - pt (k * s)) * W.weight d.edge ≤ δ := by
+  have hpt_val {x : ℝ} (hx : 0 ≤ x) : (pt x : ℝ) = min 1 x := max_eq_right (le_min zero_le_one hx)
+  have hpt_le {x y : ℝ} (hx : 0 ≤ x) (hxy : x ≤ y) : (pt x : ℝ) ≤ pt y :=
+    (hpt_val hx).trans_le <| (min_le_min le_rfl hxy).trans_eq (hpt_val (hx.trans hxy)).symm
+  have hlen (k : ℕ) : ((pt ((k + 2 : ℕ) * s) : ℝ) - pt (k * s)) * w ≤ δ := by
     rw [hpt_val (by positivity), hpt_val (by positivity)]
-    have hdiff : min 1 (((k + 2 : ℕ) : ℝ) * s) - min 1 ((k : ℝ) * s) ≤ 2 * s := by
-      rcases le_total 1 ((k : ℝ) * s) with h1 | h1
-      · rw [min_eq_left h1, min_eq_left (by cast_linarith only [h1, hs_pos])]; linarith
-      · rw [min_eq_right h1]; cast_linarith only [min_le_right 1 (((k + 2 : ℕ) : ℝ) * s)]
-    calc _ ≤ 2 * s * W.weight d.edge := mul_le_mul_of_nonneg_right hdiff hw.le
-      _ = δ := by dsimp only [s]; field_simp
-  have hstep_le (k : ℕ) : (pt (k * s) : ℝ) ≤ pt ((k + 2 : ℕ) * s) := by
-    rw [hpt_val (by positivity), hpt_val (by positivity)]
-    exact min_le_min le_rfl (by cast_linarith only [hs_pos])
-  have hblocks : ∀ k : ℕ, ∀ u v : unitInterval,
-      u ∈ Set.Icc (pt (k * s)) (pt ((k + 2 : ℕ) * s)) →
+    refine (mul_le_mul_of_nonneg_right (c := 2 * s) (sub_le_iff_le_add.mpr ?_) hw.le).trans_eq
+      ((congrArg (· * w) h2s_eq).trans (div_mul_cancel₀ δ hw.ne'))
+    rw [add_min]
+    exact min_le_min (by linarith) (by simp [add_mul, add_comm])
+  have hsd {a b c} :=
+    single_dart_left_of_fixed (a := a) (b := b) (c := c) W hf_sp hf_unam hδ_pos hδ_w hδ_v hcore
+  have hblocks (k : ℕ) : ∀ u v : unitInterval, u ∈ Set.Icc (pt (k * s)) (pt ((k + 2 : ℕ) * s)) →
       v ∈ Set.Icc (pt (k * s)) (pt ((k + 2 : ℕ) * s)) → (u : ℝ) ≤ v →
       f ![edgePoint d u, edgePoint d v] = edgePoint d u := by
-    intro k
     induction k with
     | zero =>
-      let ur₀ : unitInterval := ⟨r₀ / W.weight d.edge, div_nonneg hr₀_pos.le hw.le,
-        (div_le_one hw).mpr (by linarith [hδ_w d])⟩
-      have h0 : pt ((0 : ℕ) * s) = 0 := by ext; simp [hpt_val le_rfl]
-      have h2 : (pt ((0 + 2 : ℕ) * s) : ℝ) = 2 * s := by
-        rw [hpt_val (by positivity)]; push_cast; exact min_eq_right h2s_le
-      have hfix' : f ![edgePoint d (pt ((0 : ℕ) * s)), edgePoint d ur₀] =
-          edgePoint d (pt ((0 : ℕ) * s)) := by
-        rw [h0, edgePoint_zero, ← dartPoint_eq_edgePoint d hr₀_pos.le (by linarith [hδ_w d])]
-        exact hfix
-      exact single_dart_left_of_fixed W hf_sp hf_unam hδ_pos hδ_w hδ_v hcore (hstep_le 0) (hlen 0)
-        (by rw [h0]; exact div_pos hr₀_pos hw)
-        (by rw [h2]; change r₀ / W.weight d.edge ≤ 2 * (δ / (2 * W.weight d.edge))
-            rw [mul_div_assoc', mul_div_mul_left _ _ two_ne_zero]
-            exact div_le_div_of_nonneg_right hr₀_le hw.le)
-        hfix'
+      let ur₀ : unitInterval :=
+        ⟨r₀ / w, div_nonneg hr₀_pos.le hw.le, (div_le_one hw).mpr (by linarith [hδ_w d])⟩
+      have h0 : pt ((0 : ℕ) * s) = 0 := Subtype.ext (by simp [hpt_val le_rfl])
+      exact hsd (c := ur₀) (hpt_le (by positivity) (by cast_linarith only [hs_pos])) (hlen 0)
+        ((show (pt ((0 : ℕ) * s) : ℝ) = 0 from congrArg Subtype.val h0).symm ▸ div_pos hr₀_pos hw)
+        ((div_le_div_of_nonneg_right hr₀_le hw.le).trans_eq <| by
+          rw [hpt_val (by positivity), show ((0 + 2 : ℕ) : ℝ) * s = 2 * s by norm_num, h2s_eq,
+            min_eq_right ((div_le_one hw).mpr (by linarith [hδ_w d]))])
+        (by rwa [h0, edgePoint_zero, ← dartPoint_eq_edgePoint d hr₀_pos.le (by linarith [hδ_w d])])
     | succ k ih =>
-      by_cases h1 : 1 ≤ ((k + 1 : ℕ) : ℝ) * s
+      rcases le_or_gt 1 (((k + 1 : ℕ) : ℝ) * s) with h1 | h1
       · intro u v hu hv _
-        have hlo1 : (pt ((k + 1 : ℕ) * s) : ℝ) = 1 := by
-          rw [hpt_val (by positivity)]; exact min_eq_left h1
-        have hu1 : u = 1 := Subtype.ext (le_antisymm u.property.2 (hlo1.symm.trans_le hu.1))
-        have hv1 : v = 1 := Subtype.ext (le_antisymm v.property.2 (hlo1.symm.trans_le hv.1))
-        rw [hu1, hv1]; exact pair_unam W hf_unam ⟨d, 1, hcore, rfl⟩
-      · push Not at h1
-        let a := pt ((k + 1 : ℕ) * s)
+        have hlo1 := (hpt_val (x := ((k + 1 : ℕ) : ℝ) * s) (by positivity)).trans (min_eq_left h1)
+        rw [show u = 1 from Subtype.ext (le_antisymm u.property.2 (hlo1.symm.trans_le hu.1)),
+          show v = 1 from Subtype.ext (le_antisymm v.property.2 (hlo1.symm.trans_le hv.1))]
+        exact pair_unam W hf_unam ⟨d, 1, hcore, rfl⟩
+      · let a := pt ((k + 1 : ℕ) * s)
         let c := pt ((k + 2 : ℕ) * s)
-        have ha_eq : (a : ℝ) = ((k + 1 : ℕ) : ℝ) * s := by
-          rw [hpt_val (by positivity)]; exact min_eq_right h1.le
-        have hac : (a : ℝ) < c := by
-          rw [ha_eq, hpt_val (by positivity)]; exact lt_min h1 (by cast_linarith only [hs_pos])
-        have hka : (pt (k * s) : ℝ) ≤ a := by
-          rw [hpt_val (by positivity), ha_eq]
-          exact (min_le_right _ _).trans (by cast_linarith only [hs_pos])
-        have hcb : (c : ℝ) ≤ pt ((k + 1 + 2 : ℕ) * s) := by
-          rw [hpt_val (by positivity), hpt_val (by positivity)]
-          exact min_le_min le_rfl (by cast_linarith only [hs_pos])
-        exact single_dart_left_of_fixed W hf_sp hf_unam hδ_pos hδ_w hδ_v hcore (hstep_le (k + 1))
-          (hlen (k + 1)) hac hcb (ih a c ⟨hka, hac.le⟩ ⟨hka.trans hac.le, le_rfl⟩ hac.le)
+        have hac : (a : ℝ) < c := ((hpt_val (by positivity)).trans (min_eq_right h1.le)).trans_lt <|
+          (lt_min h1 (by cast_linarith only [hs_pos])).trans_eq
+            (hpt_val (x := ((k + 2 : ℕ) : ℝ) * s) (by positivity)).symm
+        have hka : (pt (k * s) : ℝ) ≤ a := hpt_le (by positivity) (by cast_linarith only [hs_pos])
+        exact hsd (hpt_le (by positivity) (by cast_linarith only [hs_pos])) (hlen (k + 1)) hac
+          (hpt_le (by positivity) (by cast_linarith only [hs_pos]))
+          (ih a c ⟨hka, hac.le⟩ ⟨hka.trans hac.le, le_rfl⟩ hac.le)
   intro t₁ t₂ ht12 hgap
   let k : ℕ := ⌊(t₁ : ℝ) / s⌋₊
-  have hk_le : (k : ℝ) * s ≤ t₁ := by
-    have := Nat.floor_le (div_nonneg t₁.property.1 hs_pos.le)
-    rwa [le_div_iff₀ hs_pos] at this
-  have ht1_lt : (t₁ : ℝ) < (k + 1 : ℕ) * s := by
-    have := Nat.lt_floor_add_one ((t₁ : ℝ) / s)
-    rwa [div_lt_iff₀ hs_pos, ← Nat.cast_succ] at this
-  have hgap_s : (t₂ : ℝ) - t₁ ≤ s := by
-    dsimp only [s]; rw [le_div_iff₀ (by positivity)]; linarith
-  have hlo : (pt (k * s) : ℝ) ≤ t₁ :=
-    (hpt_val (by positivity)).trans_le ((min_le_right _ _).trans hk_le)
-  have hhi : (t₂ : ℝ) ≤ pt ((k + 2 : ℕ) * s) := by
-    rw [hpt_val (by positivity)]
-    exact le_min t₂.property.2 (by cast_linarith only [ht1_lt, hgap_s])
+  have ht1_lt := (div_lt_iff₀ hs_pos).mp (Nat.lt_floor_add_one ((t₁ : ℝ) / s))
+  have hgap_s : (t₂ : ℝ) - t₁ ≤ s := ((le_div_iff₀ hw).mpr hgap).trans_eq (div_div δ 2 w)
+  have hlo : (pt (k * s) : ℝ) ≤ t₁ := (hpt_val (by positivity)).trans_le <| (min_le_right _ _).trans
+    ((le_div_iff₀ hs_pos).mp (Nat.floor_le (div_nonneg t₁.property.1 hs_pos.le)))
+  have hhi : (t₂ : ℝ) ≤ pt ((k + 2 : ℕ) * s) :=
+    (hpt_val (x := (k + 2 : ℕ) * s) (by positivity)).symm ▸
+      le_min t₂.property.2 (by cast_linarith only [ht1_lt, hgap_s])
   exact hblocks k t₁ t₂ ⟨hlo, ht12.trans hhi⟩ ⟨hlo.trans ht12, hhi⟩ ht12
 
 omit hf_unam hδ_pos in
@@ -738,14 +692,12 @@ private lemma ray_outcome_bound {v : V} {d₁ d₂ : W.graph.Dart}
   · rw [hz_v, _root_.dist_self] at hvz_ge
     linarith
   let r_z := (t_z : ℝ) * W.weight d_z.edge
-  have hrz_ge : r_lo ≤ r_z := by dsimp only [r_z]; linarith
-  have hrz_le : r_z ≤ r₁ + C := by dsimp only [r_z]; linarith
+  have hrz_ge : r_lo ≤ r_z := by linarith
+  have hrz_le : r_z ≤ r₁ + C := by linarith
   have hz_ray : z = dartPoint d_z r_z := hz_eq.trans (edgePoint_eq_dartPoint d_z t_z)
-  have hdz_d1 : d_z.edge = d₁.edge := by
-    by_contra hne
-    have h := dist_dartPoint_of_edge_ne (hd₁_fst.trans hdz_fst.symm) (Ne.symm hne) (r₁ := r₁)
-      (r₂ := r_z) hr₁_0 (by linarith [hδ_w d₁]) (by linarith) (by linarith [hδ_w d_z])
-    rw [← hz_ray] at h
+  have hdz_d1 : d_z.edge = d₁.edge := by_contra fun hne => by
+    have h := hz_ray ▸ dist_dartPoint_of_edge_ne (hd₁_fst.trans hdz_fst.symm) (Ne.symm hne)
+      (r₁ := r₁) (r₂ := r_z) hr₁_0 (by linarith [hδ_w d₁]) (by linarith) (by linarith [hδ_w d_z])
     linarith
   rw [dart_eq_of_edge_eq_of_fst_eq hdz_d1 (hdz_fst.trans hd₁_fst.symm)] at hz_ray
   have hbz_le : dist b z ≤ r₂ + r₁ := by
@@ -772,15 +724,14 @@ private lemma vertex_propagation_fixed {v : V} {d₁ d₂ : W.graph.Dart}
   rcases eq_or_lt_of_le hr₂_0 with rfl | hr₂_pos
   · rw [dartPoint_zero, hd₂_fst]
     exact pair_unam W hf_unam hv_core
-  have hb_core : dartPoint d₂ r₂ ∈ cycleCore W :=
-    ⟨d₂, _, hcore₂, dartPoint_eq_edgePoint d₂ hr₂_0 (by linarith [hδ_w d₂])⟩
   let b := dartPoint d₂ r₂
   set y := f ![vertex v, b]
   have hvb : dist (vertex v : MetricGraph W) b = r₂ :=
     dist_vertex_dartPoint hd₂_fst hr₂_0 (by linarith [hδ_w d₂])
+  have hb_core : b ∈ cycleCore W :=
+    ⟨d₂, _, hcore₂, dartPoint_eq_edgePoint d₂ hr₂_0 (by linarith [hδ_w d₂])⟩
   have hvy_le : dist (vertex v : MetricGraph W) y ≤ r₂ := by
-    have h := sp_left W hf_sp (vertex v) b b
-    rwa [pair_unam W hf_unam hb_core, hvb] at h
+    simpa only [pair_unam W hf_unam hb_core, hvb] using sp_left W hf_sp (vertex v) b b
   rcases eq_vertex_or_edgePoint_of_dist_vertex_lt (v := v) (p := y)
       (fun u hu => by linarith [hδ_v v u hu.symm]) with
     hy_v | ⟨d', t', hd'_fst, ht'0, _, hy_eq, hvy_eq⟩
@@ -792,11 +743,11 @@ private lemma vertex_propagation_fixed {v : V} {d₁ d₂ : W.graph.Dart}
   have hy_ray : y = dartPoint d' r_y := hy_eq.trans (edgePoint_eq_dartPoint d' t')
   by_cases hd'_d1 : d'.edge = d₁.edge
   · obtain rfl := dart_eq_of_edge_eq_of_fst_eq hd'_d1 (hd'_fst.trans hd₁_fst.symm)
-    have hby : dist b y = r₂ + r_y :=
-      hy_ray ▸ dist_dartPoint_of_edge_ne (hd₂_fst.trans hd₁_fst.symm) hd₁₂.symm hr₂_0
-        (by linarith [hδ_w d₂]) hry_pos.le (by linarith [hδ_w d'])
-    have hsp := sp_right W hf_sp (vertex v) b (vertex v)
-    rw [pair_unam W hf_unam hv_core, _root_.dist_comm b (vertex v), hvb] at hsp
+    have hby := hy_ray ▸ dist_dartPoint_of_edge_ne (hd₂_fst.trans hd₁_fst.symm) hd₁₂.symm hr₂_0
+      (by linarith [hδ_w d₂]) hry_pos.le (by linarith [hδ_w d'])
+    have hby_le : dist b y ≤ r₂ := by
+      simpa only [pair_unam W hf_unam hv_core, _root_.dist_comm b (vertex v), hvb] using
+        sp_right W hf_sp (vertex v) b (vertex v)
     linarith
   · let a' := dartPoint d₁ (11 / 10 * r_y)
     let a₃ := dartPoint d₁ (4 / 5 * r_y)
@@ -805,26 +756,23 @@ private lemma vertex_propagation_fixed {v : V} {d₁ d₂ : W.graph.Dart}
       rw [hy_ray, dist_dartPoint_of_edge_ne (hd₁_fst.trans hd'_fst.symm) (Ne.symm hd'_d1)
         (by linarith) (by linarith [hδ_w d₁]) hry_pos.le (by linarith [hδ_w d'])]
       ring
-    have hvz'_ge : 11 / 10 * r_y ≤ dist (vertex v : MetricGraph W) (f ![a', b]) := by
-      have h := sp_right W hf_sp a' (vertex v) b
-      rwa [ha'_fix, dist_vertex_dartPoint hd₁_fst (by linarith) (by linarith [hδ_w d₁])] at h
-    obtain ⟨r_z, hrz_ge, hrz_le, hz'_eq⟩ :=
-      ray_outcome_bound W hf_sp hδ_w hδ_v hd₁_fst hd₂_fst hd₁₂
-        (r₁ := 11 / 10 * r_y) (r₂ := r₂) (C := 21 / 10 * r_y) (r_lo := 11 / 10 * r_y)
-        (by linarith) hr₂_0 (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
-        ha'_fix (by have h := sp_left W hf_sp a' b (vertex v); rwa [ha'y] at h) hvz'_ge
+    obtain ⟨r_z, hrz_ge, hrz_le, hz'_eq⟩ := ray_outcome_bound W hf_sp hδ_w hδ_v hd₁_fst hd₂_fst hd₁₂
+      (r₁ := 11 / 10 * r_y) (r₂ := r₂) (C := 21 / 10 * r_y) (r_lo := 11 / 10 * r_y)
+      (by linarith) hr₂_0 (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+      ha'_fix (ha'y ▸ sp_left W hf_sp a' b (vertex v))
+      (by
+        simpa only [ha'_fix, a', b, dist_vertex_dartPoint hd₁_fst (r := 11 / 10 * r_y)
+          (by linarith) (by linarith [hδ_w d₁])] using sp_right W hf_sp a' (vertex v) b)
     have hz'_eq_a' : f ![a', b] = a' := hz'_eq.trans (by rw [le_antisymm hrz_le hrz_ge])
     have ha₃_a' : dist a₃ a' = 3 / 10 * r_y := by
-      rw [dist_dartPoint_same d₁ (by linarith) (by linarith [hδ_w d₁]) (by linarith)
-        (by linarith [hδ_w d₁]), abs_of_nonpos (by linarith)]
+      rw [dist_dartPoint_same d₁ (by linarith) (by linarith [hδ_w d₁])
+          (by linarith) (by linarith [hδ_w d₁]), abs_of_nonpos (by linarith)]
       ring
-    obtain ⟨r₃, hr₃_ge, hr₃_le, _⟩ :=
-      ray_outcome_bound W hf_sp hδ_w hδ_v hd₁_fst hd₂_fst hd₁₂
-        (r₁ := 4 / 5 * r_y) (r₂ := r₂) (C := 3 / 10 * r_y) (r_lo := r_y)
-        (by linarith) hr₂_0 hry_pos (by linarith) (by linarith) (by linarith) (by linarith)
-        (hd₁_fix _ ⟨by linarith, by linarith⟩)
-        (by have h := sp_left W hf_sp a₃ b a'; rwa [hz'_eq_a', ha₃_a'] at h)
-        (by have h := sp_left W hf_sp (vertex v) b a₃; rwa [hvy_eq] at h)
+    obtain ⟨r₃, hr₃_ge, hr₃_le, _⟩ := ray_outcome_bound W hf_sp hδ_w hδ_v hd₁_fst hd₂_fst hd₁₂
+      (r₁ := 4 / 5 * r_y) (r₂ := r₂) (C := 3 / 10 * r_y) (r_lo := r_y)
+      (by linarith) hr₂_0 hry_pos (by linarith) (by linarith) (by linarith) (by linarith)
+      (hd₁_fix _ ⟨by linarith, by linarith⟩) (ha₃_a' ▸ hz'_eq_a' ▸ sp_left W hf_sp a₃ b a')
+      (hvy_eq.symm.trans_le (sp_left W hf_sp (vertex v) b a₃))
     linarith
 
 omit hδ_pos in
@@ -851,9 +799,12 @@ private lemma vertex_propagation_cross {v : V} {d₁ d₂ : W.graph.Dart}
     ray_outcome_bound W hf_sp hδ_w hδ_v hd₁_fst hd₂_fst hd₁₂
       (r₁ := r₁) (r₂ := r₂) (C := r₁) (r_lo := r₁) hr₁_0 hr₂_0 hr₁_pos
       (by linarith) (by linarith) (by linarith) (by linarith) ha_fix
-      (by have h := sp_left W hf_sp a b (vertex v)
-          rwa [hv_fix, _root_.dist_comm a (vertex v), hva] at h)
-      (by have h := sp_right W hf_sp a (vertex v) b; rwa [ha_fix, hva] at h)
+      (by
+        have h := sp_left W hf_sp a b (vertex v)
+        rwa [hv_fix, _root_.dist_comm a (vertex v), hva] at h)
+      (by
+        have h := sp_right W hf_sp a (vertex v) b
+        rwa [ha_fix, hva] at h)
   exact hz_eq.trans (by rw [le_antisymm hrz_le hrz_ge])
 
 end CorePropagation
@@ -891,7 +842,7 @@ private lemma propagated_of_path_forward {v₀ : V} {c₀ : W.graph.Walk v₀ v�
         ∀ d : W.graph.Dart, d ∈ p.darts → Propagated W c₀ d := by
   intro u w p hp hcore d_in hd_in hd_snd hd_ne
   induction p generalizing d_in with
-  | nil => intro d hd; simp at hd
+  | nil => exact fun _ hd => by simp at hd
   | @cons a b c hadj q ih =>
     let d₁ : W.graph.Dart := ⟨(a, b), hadj⟩
     have hd₁_ne : d_in.edge ≠ d₁.edge := by
@@ -948,7 +899,8 @@ private lemma exists_incoming_cycle_dart_ne {v₀ u : V} {c : W.graph.Walk v₀ 
   let d₁ : W.graph.Dart := ⟨(cu.snd, u), (cu.adj_snd hcu.not_nil).symm⟩
   let d₂ : W.graph.Dart := ⟨(cu.penultimate, u), cu.adj_penultimate hcu.not_nil⟩
   have h1_mem : d₁.edge ∈ c.edges := hperm.mem_iff.mp <| by
-    change s(cu.snd, u) ∈ cu.edges; rw [Sym2.eq_swap]
+    change s(cu.snd, u) ∈ cu.edges
+    rw [Sym2.eq_swap]
     cases hcu_eq : cu with
     | nil => exact absurd (hcu_eq ▸ Walk.Nil.nil) hcu.not_nil
     | cons _ _ => simp
@@ -973,8 +925,7 @@ private lemma mem_darts_or_reverse_of_mem_edges {u v : V} (p : W.graph.Walk u v)
   obtain ⟨d₀, hd₀_mem, hd₀_edge⟩ := List.mem_map.mp hd
   rcases (dart_edge_eq_iff d d₀).mp hd₀_edge.symm with rfl | rfl
   · exact Or.inl hd₀_mem
-  · exact Or.inr (by
-      rw [Walk.darts_reverse, List.mem_reverse, List.mem_map]; exact ⟨d₀, hd₀_mem, rfl⟩)
+  · exact Or.inr (Walk.darts_reverse p ▸ List.mem_reverse.mpr (List.mem_map.mpr ⟨d₀, hd₀_mem, rfl⟩))
 
 omit [Finite V] in
 /-- Propagates to every dart of a cycle `c` from any vertex `b ∈ c.support` having a propagated
@@ -1024,55 +975,45 @@ private lemma propagated_of_mem_cycle {v₀ v₁ : V} {c₀ : W.graph.Walk v₀ 
         by_cases hpath : (Walk.cons hadj q).IsPath
         · by_cases hx0 : ∃ z ∈ q.support, z ∈ c₀.support
           · obtain ⟨z, hz_sup, hz_c0⟩ := hx0
-            have hlt : (q.dropUntil z hz_sup).length < n := by
+            exact ih _ (by
               have h1 := congrArg Walk.length (q.take_spec hz_sup)
-              rw [Walk.length_append] at h1; rw [← hlen, Walk.length_cons]; omega
-            exact ih _ hlt z b hz_c0 hb (q.dropUntil z hz_sup) rfl d' hd'
+              rw [Walk.length_append] at h1
+              rw [← hlen, Walk.length_cons]
+              omega) z b hz_c0 hb (q.dropUntil z hz_sup) rfl d' hd'
           · by_cases hxc : ∃ z ∈ (Walk.cons hadj q).support, z ≠ b ∧ z ∈ c.support
             · obtain ⟨z, hz_sup, hzb, hz_c⟩ := hxc
-              have hlt : ((Walk.cons hadj q).takeUntil z hz_sup).length < n := by
+              exact ih _ (by
                 have h1 := congrArg Walk.length ((Walk.cons hadj q).take_spec hz_sup)
                 rw [Walk.length_append] at h1
-                have hdrop_pos : 0 < ((Walk.cons hadj q).dropUntil z hz_sup).length := by
-                  cases hd_eq : (Walk.cons hadj q).dropUntil z hz_sup with
-                  | nil => exact absurd rfl hzb
-                  | cons _ _ => simp
-                omega
-              exact ih _ hlt a z ha hz_c ((Walk.cons hadj q).takeUntil z hz_sup) rfl d' hd'
+                cases hd_eq : (Walk.cons hadj q).dropUntil z hz_sup with
+                | nil => exact absurd rfl hzb
+                | cons _ _ =>
+                  rw [hd_eq, Walk.length_cons] at h1
+                  omega) a z ha hz_c ((Walk.cons hadj q).takeUntil z hz_sup) rfl d' hd'
             · let p := Walk.cons hadj q
               have hp_nn : ¬ p.Nil := by simp [p]
-              have hp_core : ∀ e ∈ p.edges, InCycleCore W e := fun e he =>
-                ⟨a, b, c₀.rotate a ha, c.rotate b hb, p,
-                  (c₀.isCycle_rotate ha).mpr hc₀, (c.isCycle_rotate hb).mpr hc, hpath, he⟩
               obtain ⟨d_in, hd_in_snd, hd_in_mem, hd_in_ne⟩ :=
                 exists_incoming_cycle_dart_ne W hc₀ ha (p.firstDart hp_nn).edge
-              have hall_p := propagated_of_path_forward W p hpath hp_core d_in
-                (Propagated.base hd_in_mem) hd_in_snd (fun _ => hd_in_ne)
+              have hall_p := propagated_of_path_forward W p hpath
+                (fun e he => ⟨a, b, c₀.rotate a ha, c.rotate b hb, p,
+                  (c₀.isCycle_rotate ha).mpr hc₀, (c.isCycle_rotate hb).mpr hc, hpath, he⟩)
+                d_in (Propagated.base hd_in_mem) hd_in_snd fun _ => hd_in_ne
               have hrev_nn : ¬ p.reverse.Nil := by simp [p]
               let d_last : W.graph.Dart := (p.reverse.firstDart hrev_nn).symm
               have hdl_dart : d_last ∈ p.darts := by
-                have h1 := Walk.firstDart_mem_darts hrev_nn
-                rw [Walk.darts_reverse, List.mem_reverse, List.mem_map] at h1
-                obtain ⟨d₀, hd₀, heq⟩ := h1
+                obtain ⟨d₀, hd₀, heq⟩ := List.mem_map.mp (List.mem_reverse.mp
+                  (Walk.darts_reverse p ▸ Walk.firstDart_mem_darts hrev_nn))
                 rwa [show d_last = d₀ by simp [d_last, ← heq]]
               have hdl_snd : d_last.snd = b := by simp [d_last, Walk.firstDart]
-              have hdl_not_c : d_last.edge ∉ c.edges := fun hmem_c =>
-                hxc ⟨d_last.fst,
+              exact propagated_of_mem_cycle_at W hc hb (fun e₀ he₀ =>
+                ⟨d_last, hall_p d_last hdl_dart, hdl_snd, fun h => hxc ⟨d_last.fst,
                   Walk.fst_mem_support_of_mem_edges p (List.mem_map.mpr ⟨_, hdl_dart, rfl⟩),
-                  hdl_snd ▸ d_last.adj.ne, Walk.fst_mem_support_of_mem_edges c hmem_c⟩
-              exact propagated_of_mem_cycle_at W hc hb
-                (fun e₀ he₀ => ⟨d_last, hall_p d_last hdl_dart, hdl_snd,
-                  fun h => hdl_not_c (h ▸ he₀)⟩) hd'
-        · let p' := (Walk.cons hadj q).bypass
-          have hlt : p'.length < n := by
-            rcases lt_or_eq_of_le (Walk.length_bypass_le_length (Walk.cons hadj q)) with hlt | heq
-            · exact hlen ▸ hlt
-            · exfalso
-              have heq_s := (Walk.support_bypass_sublist_support (Walk.cons hadj q)).eq_of_length
-                (by simp only [Walk.length_support, heq])
-              exact hpath (by
-                rw [Walk.isPath_def, ← heq_s]; exact (Walk.bypass_isPath _).support_nodup)
-          exact ih _ hlt a b ha hb p' rfl d' hd'
+                  hdl_snd ▸ d_last.adj.ne, Walk.fst_mem_support_of_mem_edges c (h ▸ he₀)⟩⟩) hd'
+        · let p' := Walk.cons hadj q
+          exact ih p'.bypass.length (lt_of_le_of_ne (hlen ▸ p'.length_bypass_le_length) fun heq =>
+            hpath <| Walk.IsPath.mk' <| p'.support_bypass_sublist_support.eq_of_length
+              (by simp only [Walk.length_support, p', hlen, heq]) ▸ p'.bypass_isPath.support_nodup)
+            a b ha hb p'.bypass rfl d' hd'
   obtain ⟨p⟩ := W.connected v₀ v₁
   exact hmin p.length v₀ v₁ (Walk.start_mem_support c₀) (Walk.start_mem_support c) p rfl d hd
 
@@ -1088,7 +1029,9 @@ private lemma propagated_of_inCycleCore {v₀ : V} {c₀ : W.graph.Walk v₀ v�
       Propagated W c₀ d := by
     intro a b ca cb q hca hcb hq hdq
     have hq_ne : ¬ q.Nil := by
-      cases q with | nil => simp at hdq | cons _ _ => exact fun h => by cases h
+      cases q with
+      | nil => simp at hdq
+      | cons _ _ => exact fun h => by cases h
     obtain ⟨d_in, hsnd, hmem, hne⟩ :=
       exists_incoming_cycle_dart_ne W hca (Walk.start_mem_support ca) (q.firstDart hq_ne).edge
     exact propagated_of_path_forward W q hq (fun e he => ⟨a, b, ca, cb, q, hca, hcb, hq, he⟩)
@@ -1116,73 +1059,56 @@ private lemma exists_local_dictator_cycleCore
     linarith [min_le_left (wmin / 16) (vmin / 16), hwmin d']
   have hδ_v (u w : V) (huw : u ≠ w) : 16 * δ ≤ dist (vertex u : MetricGraph W) (vertex w) := by
     linarith [min_le_right (wmin / 16) (vmin / 16), hvmin u w huw]
-  have hfix_symm (d : W.graph.Dart)
-      (hstep : ∀ t₁ t₂ : unitInterval, (t₁ : ℝ) ≤ t₂ → ((t₂ : ℝ) - t₁) * W.weight d.edge ≤ δ / 2 →
-        f ![edgePoint d t₁, edgePoint d t₂] = edgePoint d t₁) :
-      ∀ r ∈ Set.Icc 0 (δ / 2), f ![dartPoint d.symm r, vertex d.snd] = dartPoint d.symm r := by
-    intro r hr
+  let Step (d : W.graph.Dart) : Prop := ∀ t₁ t₂ : unitInterval, (t₁ : ℝ) ≤ t₂ →
+    ((t₂ : ℝ) - t₁) * W.weight d.edge ≤ δ / 2 → f ![edgePoint d t₁, edgePoint d t₂] = edgePoint d t₁
+  have hfix_symm d (hstep : Step d) r (hr : r ∈ Set.Icc 0 (δ / 2)) :
+      f ![dartPoint d.symm r, vertex d.snd] = dartPoint d.symm r := by
     have hw := W.dart_weight_pos d
-    have hr_le : r / W.weight d.edge ≤ 1 := (div_le_one hw).mpr (by linarith [hr.2, hδ_w d])
-    let u : unitInterval := ⟨1 - r / W.weight d.edge, sub_nonneg.mpr hr_le,
-      sub_le_self 1 (div_nonneg hr.1 hw.le)⟩
-    have hu_eq : edgePoint d u = dartPoint d.symm r := by
-      rw [← edgePoint_symm d u, dartPoint_eq_edgePoint d.symm hr.1
-        (by rw [Dart.edge_symm]; linarith [hr.2, hδ_w d])]
-      congr 1; ext; simp [u, unitInterval.coe_symm_eq, Dart.edge_symm]
-    simpa only [hu_eq, edgePoint_one] using hstep u 1 u.property.2
-      (by simp only [Set.Icc.coe_one, u, sub_sub_cancel, div_mul_cancel₀ _ hw.ne']; exact hr.2)
-  have hsound : ∀ d : W.graph.Dart, Propagated W c₀ d →
-      ∀ t₁ t₂ : unitInterval, (t₁ : ℝ) ≤ t₂ → ((t₂ : ℝ) - t₁) * W.weight d.edge ≤ δ / 2 →
-        f ![edgePoint d t₁, edgePoint d t₂] = edgePoint d t₁ := by
-    intro d hprop
+    let t : unitInterval := ⟨r / W.weight d.symm.edge, div_nonneg hr.1 (Dart.edge_symm d ▸ hw.le),
+      (div_le_one (Dart.edge_symm d ▸ hw)).mpr (Dart.edge_symm d ▸ by linarith [hr.2, hδ_w d])⟩
+    have hu_eq := (edgePoint_symm' d t).trans
+      (dartPoint_eq_edgePoint d.symm hr.1 (Dart.edge_symm d ▸ by linarith [hr.2, hδ_w d])).symm
+    simpa only [hu_eq, edgePoint_one] using
+      hstep (unitInterval.symm t) 1 (unitInterval.symm t).property.2
+        (by simpa only [Set.Icc.coe_one, unitInterval.coe_symm_eq, t, Dart.edge_symm,
+          sub_sub_cancel, div_mul_cancel₀ _ hw.ne'] using hr.2)
+  have hsound d (hprop : Propagated W c₀ d) : Step d := by
     induction hprop with
-    | @base d hd_mem =>
-      exact fun t₁ t₂ _ _ =>
-        hdict0 _ (edgePoint_mem_range_circleMap hs.1 hd_mem t₁)
-          _ (edgePoint_mem_range_circleMap hs.1 hd_mem t₂)
+    | @base d hm => exact fun t₁ t₂ _ _ => hdict0 _ (edgePoint_mem_range_circleMap hs.1 hm t₁) _
+                      (edgePoint_mem_range_circleMap hs.1 hm t₂)
     | @step d₁ d₂ _ h12_snd h12_ne hcore₂ ih₁ =>
-      have hv_fix := vertex_propagation_fixed W hf_sp hf_unam hδ_w hδ_v (v := d₁.snd)
-        (d₁ := d₁.symm) (d₂ := d₂) rfl h12_snd.symm (by simpa only [Dart.edge_symm] using h12_ne)
-        hcore₂ (hfix_symm d₁ ih₁) (r₂ := δ / 4) (by linarith) le_rfl
-      rw [h12_snd] at hv_fix
-      exact dartProp0_of_fst_fixed W hf_sp hf_unam hδ_pos hδ_w hδ_v hcore₂ (by positivity)
-        (by linarith) hv_fix
-  have hall_dart (d : W.graph.Dart) (hcore : InCycleCore W d.edge) :=
-    hsound d (propagated_of_inCycleCore W hs.1 hcore)
-  refine ⟨δ / 8, by positivity, fun a ha b hb hdab => ?_⟩
-  obtain ⟨d_a, t_a, hcore_a, rfl⟩ := ha
-  obtain ⟨d_b, t_b, hcore_b, rfl⟩ := hb
+      exact dartProp0_of_fst_fixed W hf_sp hf_unam (by positivity) hδ_w hδ_v hcore₂ (by positivity)
+        (by linarith) <| h12_snd ▸ vertex_propagation_fixed W hf_sp hf_unam hδ_w hδ_v
+          (v := d₁.snd) (d₁ := d₁.symm) (d₂ := d₂) rfl h12_snd.symm
+          (by simpa only [Dart.edge_symm] using h12_ne) hcore₂ (hfix_symm d₁ ih₁)
+          (r₂ := δ / 4) (by linarith) le_rfl
+  have hall_dart d hcore := hsound d (propagated_of_inCycleCore W hs.1 hcore)
+  refine ⟨δ / 8, by positivity, ?_⟩
+  rintro _ ⟨d_a, t_a, hcore_a, rfl⟩ _ ⟨d_b, t_b, hcore_b, rfl⟩ hdab
   by_cases he : d_a.edge = d_b.edge
-  · obtain ⟨u_b, hub_eq⟩ : ∃ u_b : unitInterval, edgePoint d_b t_b = edgePoint d_a u_b := by
-      rcases (dart_edge_eq_iff d_b d_a).mp he.symm with rfl | rfl
-      exacts [⟨t_b, rfl⟩, ⟨unitInterval.symm t_b, (edgePoint_symm' d_a t_b).symm⟩]
+  · obtain ⟨u_b, hub_eq⟩ : ∃ u_b : unitInterval, edgePoint d_b t_b = edgePoint d_a u_b :=
+      ((dart_edge_eq_iff d_b d_a).mp he.symm).elim (fun h => ⟨t_b, h ▸ rfl⟩)
+        fun h => ⟨unitInterval.symm t_b, h ▸ (edgePoint_symm' d_a t_b).symm⟩
     rw [hub_eq] at hdab ⊢
     have hdiff_le := abs_sub_mul_weight_le_of_dist_edgePoint_le W
       (by linarith [hδ_v d_a.fst d_a.snd d_a.adj.ne]) hdab
     rcases le_total (t_a : ℝ) u_b with hle | hle
-    · rw [abs_of_nonpos (sub_nonpos.mpr hle)] at hdiff_le
-      exact hall_dart d_a hcore_a t_a u_b hle (by linarith)
+    · exact hall_dart d_a hcore_a t_a u_b hle
+        (by linarith [((abs_of_nonpos (sub_nonpos.mpr hle)).trans (neg_sub _ _)) ▸ hdiff_le])
     · rw [abs_of_nonneg (sub_nonneg.mpr hle)] at hdiff_le
-      simpa only [edgePoint_symm] using
-        hall_dart d_a.symm (by simpa only [Dart.edge_symm] using hcore_a)
-          (unitInterval.symm t_a) (unitInterval.symm u_b)
-          (by change 1 - (t_a : ℝ) ≤ 1 - u_b; linarith)
-          (by simp only [unitInterval.coe_symm_eq, Dart.edge_symm]; linarith)
+      simpa only [edgePoint_symm] using hall_dart d_a.symm ((Dart.edge_symm d_a).symm ▸ hcore_a)
+        (unitInterval.symm t_a) (unitInterval.symm u_b) (sub_le_sub_left hle 1) (by
+          simpa only [unitInterval.coe_symm_eq, Dart.edge_symm, sub_sub_sub_cancel_left] using
+            hdiff_le.trans (by linarith))
   · obtain ⟨d₁, d₂, u₁, u₂, _, _, h1_ep, h2_ep, h1_edge, h2_edge, h12_fst, hsum⟩ :=
       exists_reorient_of_dist_edgePoint_le he (fun u w huw => by linarith [hδ_v u w huw]) hdab
-    have hc₁ : InCycleCore W d₁.edge := h1_edge ▸ hcore_a
-    have hc₂ : InCycleCore W d₂.edge := h2_edge ▸ hcore_b
-    have hd₁_fix :
-        ∀ r ∈ Set.Icc 0 (δ / 2), f ![dartPoint d₁ r, vertex d₁.fst] = dartPoint d₁ r := by
-      simpa only [Dart.symm_symm, show d₁.symm.snd = d₁.fst from rfl] using
-        hfix_symm d₁.symm (hall_dart d₁.symm (by simpa only [Dart.edge_symm] using hc₁))
+    have hu1 := mul_nonneg u₁.property.1 (W.dart_weight_pos d₁).le
+    have hu2 := mul_nonneg u₂.property.1 (W.dart_weight_pos d₂).le
     rw [← h1_ep, ← h2_ep, edgePoint_eq_dartPoint d₁ u₁, edgePoint_eq_dartPoint d₂ u₂]
     exact vertex_propagation_cross W hf_sp hf_unam hδ_w hδ_v rfl h12_fst.symm
-      (by rw [h1_edge, h2_edge]; exact he) hc₂ hd₁_fix
-      (mul_nonneg u₁.property.1 (W.dart_weight_pos d₁).le)
-      (by linarith [mul_nonneg u₂.property.1 (W.dart_weight_pos d₂).le])
-      (mul_nonneg u₂.property.1 (W.dart_weight_pos d₂).le)
-      (by linarith [mul_nonneg u₁.property.1 (W.dart_weight_pos d₁).le])
+      (h1_edge ▸ h2_edge ▸ he) (h2_edge ▸ hcore_b) (fun r hr => Dart.symm_symm d₁ ▸
+        hfix_symm d₁.symm (hall_dart d₁.symm ((Dart.edge_symm d₁).symm ▸ h1_edge ▸ hcore_a)) r hr)
+      hu1 (by linarith) hu2 (by linarith)
 
 /-! ### Global two-agent dictatorship on `cycleCore W` by distance induction -/
 
@@ -1201,59 +1127,48 @@ private lemma finTwo_cycleCoreDictator_of_agent0
   have hη_δ : η ≤ δ₀ / 2 := min_le_left _ _
   have hη_v (u w : V) (huw : u ≠ w) : 2 * η ≤ dist (vertex u : MetricGraph W) (vertex w) := by
     linarith [min_le_right (δ₀ / 2) (vmin / 2), hvmin u w huw]
-  have hstep : ∀ R : ℝ, δ₀ ≤ R →
-      (∀ a ∈ cycleCore W, ∀ b ∈ cycleCore W, dist a b ≤ R → f ![a, b] = a) →
-      ∀ a ∈ cycleCore W, ∀ b ∈ cycleCore W, dist a b ≤ R + η / 2 → f ![a, b] = a := by
-    intro R hR_ge hQR
-    have hcore_close (a b : MetricGraph W) (ha : a ∈ cycleCore W) (hb : b ∈ cycleCore W)
-        (hgt : R < dist a b) (hle : dist a b ≤ R + η) :
-        dist a (f ![a, b]) ≤ dist a b - R ∧ (f ![a, b] ∈ cycleCore W → f ![a, b] = a) := by
-      obtain ⟨a₁, ha₁_int, ha₁_d1, ha₁_d2⟩ := exists_mem_interval_dist_eq a b
-        ⟨sub_nonneg.mpr hgt.le, by linarith⟩
-      have hfa1 : f ![a₁, b] = a₁ := hQR a₁ (isConvex_cycleCore ha hb ha₁_int) b hb (by linarith)
+  let C := cycleCore W
+  have hstep (R : ℝ) (hR_ge : δ₀ ≤ R)
+      (hQR : ∀ a ∈ C, ∀ b ∈ C, dist a b ≤ R → f ![a, b] = a) :
+      ∀ a ∈ C, ∀ b ∈ C, dist a b ≤ R + η / 2 → f ![a, b] = a := by
+    have hcore_close a b (ha : a ∈ C) (hb : b ∈ C) (hgt : R < dist a b) (hle : dist a b ≤ R + η) :
+        dist a (f ![a, b]) ≤ dist a b - R ∧ (f ![a, b] ∈ C → f ![a, b] = a) := by
+      obtain ⟨a₁, ha₁_int, ha₁_d1, ha₁_d2⟩ :=
+        exists_mem_interval_dist_eq a b ⟨sub_nonneg.mpr hgt.le, by linarith⟩
       have hay : dist a (f ![a, b]) ≤ dist a b - R := by
-        have h := sp_left W hf_sp a b a₁
-        rwa [hfa1, ha₁_d1] at h
-      refine ⟨hay, fun hy_core => ?_⟩
-      have hsp := sp_right W hf_sp a (f ![a, b]) b
-      rw [hloc a ha (f ![a, b]) hy_core (by linarith), _root_.dist_self] at hsp
-      exact dist_eq_zero.mp (le_antisymm hsp dist_nonneg)
-    have hvert (v : V) (hv : (vertex v : MetricGraph W) ∈ cycleCore W) {b : MetricGraph W}
-        (hb : b ∈ cycleCore W) (hdb : dist (vertex v : MetricGraph W) b ≤ R + η) :
-        f ![vertex v, b] = vertex v := by
+        simpa only [hQR a₁ (isConvex_cycleCore ha hb ha₁_int) b hb (by linarith), ha₁_d1] using
+          sp_left W hf_sp a b a₁
+      refine ⟨hay, fun hy_core => dist_eq_zero.mp (le_antisymm ?_ dist_nonneg)⟩
+      simpa only [hloc a ha (f ![a, b]) hy_core (by linarith), _root_.dist_self] using
+        sp_right W hf_sp a (f ![a, b]) b
+    have hvert (v : V) (hv : (vertex v : MetricGraph W) ∈ C) {b : MetricGraph W} (hb : b ∈ C)
+        (hdb : dist (vertex v : MetricGraph W) b ≤ R + η) : f ![vertex v, b] = vertex v := by
       rcases le_or_gt (dist (vertex v : MetricGraph W) b) R with hle | hgt
       · exact hQR _ hv b hb hle
       · obtain ⟨hvy, hy_ok⟩ := hcore_close (vertex v) b hv hb hgt hdb
-        by_cases hy_core : f ![vertex v, b] ∈ cycleCore W
+        by_cases hy_core : f ![vertex v, b] ∈ C
         · exact hy_ok hy_core
-        · exfalso
-          obtain ⟨v', ε, _, hε, hge⟩ := exists_cycleCore_vertex_separator ⟨b, hb⟩ hy_core
-          have hv_eq : v' = v := by
-            by_contra hne
+        · obtain ⟨v', ε, _, hε, hge⟩ := exists_cycleCore_vertex_separator ⟨b, hb⟩ hy_core
+          obtain rfl : v' = v := by_contra fun hne => by
             linarith [hge (vertex v) hv, hη_v v v' (Ne.symm hne)]
-          subst hv_eq
           have hby : dist b (f ![vertex v', b]) ≤ dist b (vertex v') := by
-            have h := sp_right W hf_sp (vertex v') b (vertex v')
-            rwa [pair_unam W hf_unam hv] at h
+            simpa only [pair_unam W hf_unam hv] using sp_right W hf_sp (vertex v') b (vertex v')
           linarith [hge b hb]
     intro a ha b hb hdb
     rcases le_or_gt (dist a b) R with hle | hgt
     · exact hQR a ha b hb hle
     · obtain ⟨hay, hy_ok⟩ := hcore_close a b ha hb hgt (by linarith)
-      by_cases hy_core : f ![a, b] ∈ cycleCore W
+      by_cases hy_core : f ![a, b] ∈ C
       · exact hy_ok hy_core
-      · exfalso
-        obtain ⟨v, ε, hv_core, hε, hge⟩ := exists_cycleCore_vertex_separator ⟨a, ha⟩ hy_core
+      · obtain ⟨v, ε, hv_core, hε, hge⟩ := exists_cycleCore_vertex_separator ⟨a, ha⟩ hy_core
         have hav := hge a ha
-        have hvb_le : dist (vertex v : MetricGraph W) b ≤ R + η := by
+        have hsp := sp_left W hf_sp a b (vertex v)
+        have hvb : dist (vertex v : MetricGraph W) b ≤ R + η := by
           linarith [dist_triangle (vertex v : MetricGraph W) a b,
             _root_.dist_comm (vertex v : MetricGraph W) a]
-        have hsp := sp_left W hf_sp a b (vertex v)
-        rw [hvert v hv_core hb hvb_le] at hsp
+        rw [hvert v hv_core hb hvb] at hsp
         linarith
-  have hind : ∀ k : ℕ, ∀ a ∈ cycleCore W, ∀ b ∈ cycleCore W,
-      dist a b ≤ δ₀ + (k : ℝ) * (η / 2) → f ![a, b] = a := by
-    intro k
+  have hind (k : ℕ) : ∀ a ∈ C, ∀ b ∈ C, dist a b ≤ δ₀ + (k : ℝ) * (η / 2) → f ![a, b] = a := by
     induction k with
     | zero => exact fun a ha b hb hd => hloc a ha b hb (by simpa using hd)
     | succ k ih =>
@@ -1262,7 +1177,7 @@ private lemma finTwo_cycleCoreDictator_of_agent0
         (by cast_linarith only [hd])
   intro a ha b hb
   obtain ⟨k, hk⟩ := exists_nat_gt ((dist a b - δ₀) / (η / 2))
-  exact hind k a ha b hb (by have := (div_lt_iff₀ (by positivity : 0 < η / 2)).mp hk; linarith)
+  exact hind k a ha b hb (by linarith [(div_lt_iff₀ (by positivity : 0 < η / 2)).mp hk])
 
 /-- Two-agent dictatorship on the entire cycle core `cycleCore W` of any finite non-acyclic metric
 graph `MetricGraph W`. -/

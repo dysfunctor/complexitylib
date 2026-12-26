@@ -229,14 +229,6 @@ noncomputable def primeGKRVerifier (C : ℕ → LayeredCircuit)
   verifierWithLineCheck C check
     { inst with input := prefixInput inst.modulus ++ w.map Bool.toNat }
 
-private theorem computableInPolyTime_decide_prime_binary :
-    ComputableInPolyTime (fun p : ℕ => decide p.Prime) encNat encBool := by
-  obtain ⟨f, hf, hiff⟩ := Cslib.Complexity.primes_mem_P
-  have hEq : f = fun p : ℕ => decide p.Prime := funext fun p => by
-    rw [Bool.eq_iff_iff, decide_eq_true_iff]
-    exact (hiff p).symm
-  exact hEq ▸ hf
-
 private theorem isOraclePPTOn_primeOpenInst (C : ℕ → LayeredCircuit)
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
     (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
@@ -251,7 +243,7 @@ private theorem isOraclePPTOn_primeOpenInst (C : ℕ → LayeredCircuit)
   have hp := hdecDeg.computableInPolyTime.comp (snd encNat encBits)
   exact (IsOraclePPTOn.query_take () (of_eq (f := encNat) fun _ => rfl) (binary_size.comp h2B)
     ).bind_with (IsOraclePPTOn.cond
-      (bool_and' (bool_and' (computableInPolyTime_decide_prime_binary.comp hp)
+      (bool_and' (bool_and' (computableInPolyTime_decide_prime hp)
         (binary_le' (hB.comp hn) hp)) (binary_le' hp (h2B.comp hn)))
       ((encInstance_mk_polyTime ℕ encNat hn hp (.const []) (.const [1])).isOraclePPTOn
         (Operation := Unit))

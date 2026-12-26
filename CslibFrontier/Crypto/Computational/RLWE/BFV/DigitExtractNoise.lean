@@ -386,7 +386,7 @@ private theorem wit_step_le {n B C : ℕ}
   have h900 : witParams.ksLen * 2 * (2 ^ witParams.b - 1) * witParams.kskBd = 900 := rfl
   have hs5 : witParams.secretBd = 5 := rfl
   have h0 : 2 ^ 24 % 4 = 0 := by decide
-  simp only [hornerNoise, noiseInterpretation, Matrix.cons_val_zero, Matrix.cons_val_one,
+  simp only [hornerNoise, noiseInterpretation, mulNoise, Matrix.cons_val_zero, Matrix.cons_val_one,
     Matrix.cons_val_fin_one, zero_add, h900, hs5, h0, add_zero]
   omega
 

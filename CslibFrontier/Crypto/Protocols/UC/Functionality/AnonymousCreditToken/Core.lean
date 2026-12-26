@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.List.ZipIdxFind
 
 /-!
@@ -656,22 +657,6 @@ theorem fact_polyBounded (n : ℕ) (maxCredit ctxBound : ℕ → ℕ) :
 
 /-! ### Credit conservation, `(V4)` range, and single-use consumption invariant -/
 
-private theorem sum_map_set {α : Type} (f : α → ℕ) (l : List α) {idx : ℕ} {old new : α}
-    (h : l[idx]? = some old) :
-    ((l.set idx new).map f).sum + f old = (l.map f).sum + f new := by
-  induction l generalizing idx with
-  | nil => simp at h
-  | cons a rest ih =>
-    cases idx with
-    | zero =>
-      obtain rfl : a = old := Option.some.inj h
-      simp only [List.set_cons_zero, List.map_cons, List.sum_cons]
-      omega
-    | succ idx =>
-      have := ih h
-      simp only [List.set_cons_succ, List.map_cons, List.sum_cons]
-      omega
-
 private theorem not_mem_set_of_nodup {α : Type} {l : List α} {idx : ℕ} {old new : α}
     (hnd : l.Nodup) (hget : l[idx]? = some old) (hne : new ≠ old) :
     old ∉ l.set idx new := by
@@ -922,7 +907,7 @@ theorem ACTState.Inv.onInput {n : ℕ} {maxCredit ctxBound : ℕ → ℕ} {s : A
       fun r' hr' => (List.mem_or_eq_of_mem_set (List.map_set ▸ hr')).elim
         (h.issuedFinalized r')
         (fun heq => absurd (show 2 * r' = 2 * sid + 1 from heq) (by omega)), ?_⟩
-    · have hsum := sum_map_set ACTNote.balance s.notes (new :=
+    · have hsum := Cslib.ForMathlib.List.sum_map_set (f := ACTNote.balance) (new :=
         { id := 2 * sid + 1, owner := actOwnerOf s.corrupt cl,
           credit := old.balance - d, refund := r, ctx, delivered := false })
         (findACTNoteIdx_eq_some_spec hf).1
@@ -1007,7 +992,8 @@ theorem ACTState.Inv.onBackdoor {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTStat
     have hmapId := ACTNote.map_id_set_delivered hget
     have hlt := (List.getElem?_eq_some_iff.mp he).1
     refine ⟨?_, ?_, hmapId ▸ h.nodupIds, hmapId ▸ h.issuedFinalized, fun sid' hsid' => ?_⟩
-    · have hsum := sum_map_set ACTNote.balance s.notes (new := { chg with delivered := true }) hget
+    · have hsum := Cslib.ForMathlib.List.sum_map_set (f := ACTNote.balance)
+        (new := { chg with delivered := true }) hget
       have hcon := h.conserves
       dsimp only [ACTState.totalOutstanding, ACTNote.balance] at hcon hsum ⊢
       omega

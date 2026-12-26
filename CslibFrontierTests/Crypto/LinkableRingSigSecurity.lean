@@ -71,8 +71,8 @@ private def sampleSig1A : WordLSAGSig :=
 private def sampleSig1C : WordLSAGSig :=
   ⟨Nat.bits 13, [true, true, false], [Nat.bits 2]⟩
 
-/-- Canonical group-element, scalar, precheck, linking, and corrupt-key validation checks on
-`d23`. -/
+/-- Canonical group-element, scalar, precheck, secret-key, linking, and corrupt-key validation
+checks on `d23`. -/
 private theorem d23_canonical_checks_decide :
     schnorrDecodableGroups.isElem (d23, Nat.bits 2) = true ∧
     schnorrDecodableGroups.isElem (d23, Nat.bits 25) = false ∧
@@ -82,14 +82,29 @@ private theorem d23_canonical_checks_decide :
     schnorrDecodableGroups.lsagSignPrecheck d23 tagBase23 ring23 3 = false ∧
     schnorrDecodableGroups.lsagSignPrecheck d23 tagBase23 [] 0 = false ∧
     schnorrDecodableGroups.lsagSignPrecheck d23 tagBase23 [Nat.bits 25] 0 = false ∧
+    schnorrDecodableGroups.lsagSignPrecheck d23 (Nat.bits 1) ring23 0 = false ∧
+    schnorrDecodableGroups.lsagSignPrecheck d23 tagBase23 [Nat.bits 1] 0 = false ∧
+    schnorrDecodableGroups.lsagSignPrecheck d23 tagBase23 [Nat.bits 2, Nat.bits 2] 0 = false ∧
+    schnorrDecodableGroups.lsagSignSkValid d23 ring23 0 (Nat.bits 1) = true ∧
+    schnorrDecodableGroups.lsagSignSkValid d23 ring23 0 [] = false ∧
+    schnorrDecodableGroups.lsagSignSkValid d23 ring23 0 (Nat.bits 1 ++ [false]) = false ∧
+    schnorrDecodableGroups.lsagSignSkValid d23 ring23 0 (Nat.bits 12) = false ∧
+    schnorrDecodableGroups.lsagSignSkValid d23 ring23 0 (Nat.bits 2) = false ∧
     schnorrDecodableGroups.lsagVerifyFormat d23 3 tagBase23 ring23 sampleSigA = true ∧
     schnorrDecodableGroups.lsagVerifyFormat d23 2 tagBase23 ring23 sampleSigA = false ∧
+    schnorrDecodableGroups.lsagVerifyFormat d23 3 (Nat.bits 1) ring23 sampleSigA = false ∧
+    schnorrDecodableGroups.lsagVerifyFormat d23 3 tagBase23 ring23
+      ⟨Nat.bits 1, sampleSigA.c0, sampleSigA.resp⟩ = false ∧
+    schnorrDecodableGroups.lsagVerifyFormat d23 3 tagBase23 [Nat.bits 1] sampleSig1A = false ∧
+    schnorrDecodableGroups.lsagVerifyFormat d23 3 tagBase23 [Nat.bits 2, Nat.bits 2]
+      ⟨Nat.bits 9, [true, false, true], [Nat.bits 1, Nat.bits 2]⟩ = false ∧
     DecodablePrimeOrderGroupFamily.lsagLinkWord sampleSigA sampleSigB = true ∧
     DecodablePrimeOrderGroupFamily.lsagLinkWord sampleSigA sampleSigC = false ∧
     schnorrDecodableGroups.lsagValidCorruptPairs d23 [(Nat.bits 4, Nat.bits 2)] = true ∧
     schnorrDecodableGroups.lsagValidCorruptPairs d23 [(Nat.bits 4, Nat.bits 13)] = false ∧
     schnorrDecodableGroups.lsagValidCorruptPairs d23 [(Nat.bits 8, Nat.bits 2)] = false := by
   simp only [DecodablePrimeOrderGroupFamily.lsagSignPrecheck,
+    DecodablePrimeOrderGroupFamily.lsagSignSkValid,
     DecodablePrimeOrderGroupFamily.lsagVerifyFormat,
     DecodablePrimeOrderGroupFamily.lsagValidCorruptPairs, schnorrDecodableGroups_isElem,
     show schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23) =
@@ -234,15 +249,17 @@ example :
     constructor <;> norm_num
   have hmain :
       ((1 + 3 : ℕ) : ℝ) / 2 ^ 60 +
+        ((1 + 3 : ℕ) : ℝ) / 2 ^ 60 +
         ((2 : ℕ) : ℝ) * (((3 + 1 : ℕ) : ℝ) / 2 ^ 60 +
-          ((3 * (2 * max 1 3 + 3) : ℕ) : ℝ) / 2 ^ 60) +
+          ((1 + 3 * (2 * max 1 3 + 3) : ℕ) : ℝ) / 2 ^ 60) +
         (((16 : ℕ) : ℝ) * ((32 : ℕ) : ℝ)) *
           (((8 + 8 + 1 : ℕ) : ℝ) / 2 ^ 60 +
             √(((8 + 8 + 1 : ℕ) : ℝ) * ((4 : ℕ) : ℝ) *
               (1 / 2 ^ 60 + ((1 + 3 + 8 * 6 : ℕ) : ℝ) / 2 ^ 60))) ≤
       ((1 + 3 : ℕ) : ℝ) / 2 ^ 60 +
+        ((1 + 3 : ℕ) : ℝ) / 2 ^ 60 +
         ((2 : ℕ) : ℝ) * (((3 + 1 : ℕ) : ℝ) / 2 ^ 60 +
-          ((3 * (2 * max 1 3 + 3) : ℕ) : ℝ) / 2 ^ 60) +
+          ((1 + 3 * (2 * max 1 3 + 3) : ℕ) : ℝ) / 2 ^ 60) +
         (((16 : ℕ) : ℝ) * ((32 : ℕ) : ℝ)) *
           (((8 + 8 + 1 : ℕ) : ℝ) / 2 ^ 60 + (1 / 2 ^ 20 : ℝ)) := by
     gcongr
@@ -369,7 +386,8 @@ private theorem lsagConcreteError_eventually_lt_one
       4 * (1 + ringSize n + Q_real n * (ringMaxReal n + 1)) < 2 ^ n :=
     eventually_lt_two_pow_of_poly (by fun_prop)
   have h2 : ∀ᶠ n in Filter.atTop,
-      4 * (Q_real n * (ringMaxReal n * (Q_real n * (1 + ringMaxReal n) + ringMaxReal n)) +
+      4 * ((1 + ringSize n) +
+        Q_real n * (1 + ringMaxReal n * (Q_real n * (1 + ringMaxReal n) + ringMaxReal n)) +
         dyadicSize (Q_adv n) * dyadicSize (Q_adv n + Q_adv n + 1) * (Q_adv n + Q_adv n + 1)) <
         2 ^ n :=
     eventually_lt_two_pow_of_poly (by fun_prop)
@@ -392,7 +410,8 @@ private theorem lsagConcreteError_eventually_lt_one
     ht3.eventually_lt_const zero_lt_one
   filter_upwards [h1, h2, h3] with n hn1 hn2 hn3
   have hchal :
-      4 * (Q_real n * (ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n)) +
+      4 * ((1 + ringSize n) +
+        Q_real n * (1 + ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n)) +
         dyadicSize (Q_adv n) * dyadicSize (Q_adv n + Q_adv n + 1) * (Q_adv n + Q_adv n + 1)) ≤
         2 ^ n := by
     have hmax : max 1 (ringMaxReal n) ≤ 1 + ringMaxReal n := max_le (by omega) (by omega)

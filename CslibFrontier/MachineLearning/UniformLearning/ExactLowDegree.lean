@@ -27,7 +27,7 @@ uniform random examples suffice (`UniformLearning.exactLowDegreeLearner_learns`)
 sample-complexity step toward [O'Donnell, Theorem 3.36][ODonnell2014], following the book's
 Exercise 3.36. Since `N ≤ (n + 1) ^ k` (`BitString.card_filter_card_le_le_pow`), it is
 `O(4 ^ k (k log (n + 1) + log (1 / δ)))` examples. `ExactTime` supplies a multitape
-machine for this learner with circuit output in time `n ^ k · poly(n, 2 ^ k)`.
+machine for this learner with circuit output in time `(n ^ k + 1) · poly(n, 2 ^ k)`.
 
 ## Usage
 
@@ -54,6 +54,7 @@ Checked clients recover the one-bit dictator from balanced and unbalanced sample
 
 * `Cslib.MachineLearning.UniformLearning.exactLowDegreeHypothesis_eq`: estimates within `2 ^ (-k)`
   give back the function.
+* `exactLowDegreeHypothesis_zero`: one or more labeled examples suffice at degree zero.
 * `Cslib.MachineLearning.UniformLearning.exactLowDegreeLearner_learns`: the number of examples
   that suffices to learn the functions of degree at most `k` with error `0`, a step toward
   Theorem 3.36.
@@ -127,6 +128,33 @@ theorem exactLowDegreeHypothesis_eq {k : ℕ} (hk : 1 ≤ k) {f : (ι → Bool) 
     exact sum_congr rfl fun S hS => by rw [hround S (mem_filter.1 hS).2]
   rw [exactLowDegreeHypothesis, signRound_apply, hsum]
   cases f x <;> norm_num
+
+omit [DecidableEq ι] in
+/-- Degree zero needs no concentration bound. Every nonempty sample has
+the same label as the target on every input. -/
+theorem exactLowDegreeHypothesis_zero (hm : 0 < m) {f : (ι → Bool) → Bool}
+    (hf : (fun x => signVal (f x)) ∈ lowDegree ℝ ι 0) (x : Fin m → ι → Bool) :
+    exactLowDegreeHypothesis 0 (examples f x) = f := by
+  classical
+  have hconst (y : ι → Bool) : signVal (f y) = fourierCoeff (fun z => signVal (f z)) ∅ := by
+    rw [← sum_fourierCoeff_mul_chi (fun z => signVal (f z)) y, sum_eq_single ∅]
+    · simp
+    · intro S _ hS
+      rw [mem_lowDegree_iff_fourierCoeff_eq_zero.mp hf S (card_pos.mpr
+        (ne_empty_iff_nonempty.mp hS)), zero_mul]
+    · simp
+  funext y
+  have he : empiricalCoeff (examples f x) ∅ = signVal (f y) := by
+    have hl (j : Fin m) : signVal (f (x j)) = signVal (f y) := (hconst _).trans (hconst y).symm
+    simp only [empiricalCoeff, examples_apply, chi_empty, mul_one, hl, sum_const, card_univ,
+      Fintype.card_fin, nsmul_eq_mul]
+    exact mul_div_cancel_left₀ _ (by positivity)
+  rw [exactLowDegreeHypothesis, signRound_apply]
+  have ht : (univ.filter fun S : Finset ι => #S ≤ 0) = {∅} := by
+    ext S
+    simp
+  rw [ht, sum_singleton, he]
+  cases f y <;> norm_num
 
 /-- **Sample complexity of exact learning of low-degree functions**, a step toward
 [O'Donnell, Theorem 3.36][ODonnell2014], following Exercise 3.36: let `N` be the number of sets of

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Coding.Concatenation
+public import CslibFrontier.Probability.Coding.GallagerExponent
 import CslibFrontier.Probability.Coding.RandomCoding
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Probability.PMF.Event
@@ -22,7 +23,7 @@ Fix a channel `W` from a finite input alphabet `X` to a finite output alphabet `
 `P` on `X` and `ρ ∈ [0, 1]`, and write `G = ∑_y (∑_x P(x) W(y | x) ^ (1 / (1 + ρ))) ^ (1 + ρ)`.
 For every `M ≤ |X|` there is an injective code of `M` codewords whose maximum-likelihood decoders,
 with any tie-breaking, have error probability at most `4 (M - 1) ^ ρ G` for *every* message
-[Roth2006], Theorem 4.22 (p. 144).
+This fixed-parameter bound is an ingredient of [Roth2006], Theorem 4.22 (p. 144).
 
 The proof expurgates Gallager's random coding bound (Theorem 4.21,
 `Cslib.Code.sum_prod_toOuterMeasure_le_gallager`). A random encoder on `2 (M - 1)` messages has
@@ -41,10 +42,12 @@ maximizing over `ρ` and `P` gives his `4 q ^ (-n E_S(R))`.
 * `Cslib.Code.sum_sum_pi_mul_rpow_rpow`: Gallager's function of a memoryless channel factors.
 * `Cslib.Code.exists_injective_toOuterMeasure_exists_le_le_four_mul_gallager`: the same bound for
   the event that another codeword is at least as likely.
-* `Cslib.Code.exists_injective_toOuterMeasure_le_four_mul_gallager`: Gallager's coding theorem,
-  [Roth2006], Theorem 4.22, for any finite channel.
+* `Cslib.Code.exists_injective_toOuterMeasure_le_four_mul_gallager`: the fixed-parameter bound
+  for any finite channel.
 * `Cslib.Code.exists_injective_memorylessError_le_four_mul_gallager`: the same for `n` uses of a
   memoryless channel.
+* `Cslib.Code.exists_injective_memorylessError_lt_four_mul_exp_gallagerRateExponent`: Roth's
+  optimized rate form of Theorem 4.22.
 
 ## References
 
@@ -216,7 +219,8 @@ private theorem exists_injective_restrict_of_lt_one {X Y : Type*} {N M : ℕ} (W
     obtain ⟨v, hv, hle⟩ := hy
     exact ⟨(φ v : Fin N), fun h => hv (φ.injective (Subtype.ext h)), hle⟩
 
-/-- **Gallager's coding theorem, competitor form.** Let `W` be a channel from a finite input set `X`
+/-- Fixed-parameter expurgation for the competitor event. Let `W` be a channel from a finite
+input set `X`
 to a finite output set `Y`, `P` a distribution on `X`, `ρ ∈ [0, 1]` and `M ≤ |X|`. Some injective
 code `e` of `M` codewords has, for every message `u`, probability at most
 `4 (M - 1) ^ ρ ∑_y (∑_x P(x) W(y | x) ^ (1 / (1 + ρ))) ^ (1 + ρ)` that another codeword is at least
@@ -267,16 +271,15 @@ theorem exists_injective_toOuterMeasure_exists_le_le_four_mul_gallager {X Y : Ty
     nlinarith
   exact exists_injective_restrict_of_lt_one W ε0 hU0c (by linarith) hfB
 
-/-- **Gallager's coding theorem** [Roth2006], Theorem 4.22 (p. 144). Let `W` be a channel from a
+/-- Fixed-parameter expurgation bound used in [Roth2006], Theorem 4.22 (p. 144).
+Let `W` be a channel from a
 finite input set `X` to a finite output set `Y`, `P` a distribution on `X`, `ρ ∈ [0, 1]` and
 `M ≤ |X|`. Some injective code `e` of `M` codewords has, for every maximum-likelihood decoder `D`
 (any tie-breaking) and every message `u`, error probability at most
 `4 (M - 1) ^ ρ ∑_y (∑_x P(x) W(y | x) ^ (1 / (1 + ρ))) ^ (1 + ρ)`.
 
-Roth states it for `n` uses of a memoryless channel at rate `R`
-(`Cslib.Code.exists_injective_memorylessError_le_four_mul_gallager`). His bound
-`4 q ^ (-n E_S(R))` follows from this one at the maximizing `ρ` and `P`, using
-`M - 1 < q ^ (nR)`; those steps are not formalized here. -/
+Roth states it for `n` uses of a memoryless channel at rate `R`. The optimized rate form is
+`exists_injective_memorylessError_lt_four_mul_exp_gallagerRateExponent`. -/
 theorem exists_injective_toOuterMeasure_le_four_mul_gallager {X Y : Type*} [Fintype X]
     [Fintype Y] (W : X → PMF Y) (P : PMF X) {M : ℕ} (hM : M ≤ Fintype.card X) {ρ : ℝ}
     (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1) :
@@ -290,16 +293,15 @@ theorem exists_injective_toOuterMeasure_le_four_mul_gallager {X Y : Type*} [Fint
   exact ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
     (MeasureTheory.measure_mono fun y hy => ⟨D y, hy, hD y u⟩)
 
-/-- **Gallager's coding theorem for a memoryless channel** [Roth2006], Theorem 4.22 (p. 144).
+/-- The fixed-parameter expurgation bound for a memoryless channel.
 For `n` uses of a channel `W : F → PMF Φ`, an input law `P` on `F`, `ρ ∈ [0, 1]` and
 `M ≤ |F| ^ n`, some injective code `e : Fin M → Fⁿ` has, for every maximum-likelihood decoder `D`
 and every message `u`, decoding error at most `4 (M - 1) ^ ρ G ^ n`, where
 `G = ∑_y (∑_x P(x) W(y | x) ^ (1 / (1 + ρ))) ^ (1 + ρ)`.
 
-With `G = q ^ (-E_S(ρ, P))` and `M - 1 < q ^ (nR)` the bound is below
+With `G = q ^ (-E_S(ρ, P))`, `0 < ρ` and `M - 1 < q ^ (nR)` the bound is below
 `4 q ^ (-n (E_S(ρ, P) - ρ R))`. Maximizing over `ρ` and `P` gives Roth's `4 q ^ (-n E_S(R))`.
-Applying this with `M = ⌈q ^ (nR)⌉` needs `M ≤ q ^ n`, which holds since `R < cap(S) ≤ 1`. These
-steps are not formalized here. -/
+The optimized rate form below takes `M = ⌈exp (nR)⌉` with the rate measured in nats. -/
 theorem exists_injective_memorylessError_le_four_mul_gallager {F Φ : Type*} [Fintype F]
     [Fintype Φ] (W : F → PMF Φ) (P : PMF F) (n : ℕ) {M : ℕ} (hM : M ≤ Fintype.card F ^ n)
     {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1) :
@@ -313,5 +315,63 @@ theorem exists_injective_memorylessError_le_four_mul_gallager {F Φ : Type*} [Fi
     (Cslib.Probability.PMF.pi fun _ : Fin n => P) (by simpa using hM) hρ0 hρ1
   rw [sum_sum_pi_mul_rpow_rpow, Fintype.card_fin] at h
   exact h
+
+open Cslib.Probability.PMF in
+/-- Roth's rate form of Gallager's coding theorem ([Roth2006], Theorem 4.22).
+At every rate below capacity, the ceiling-sized code has maximum-likelihood
+error strictly below `4 exp (-n E(R))` for every message and every tie-breaking rule.
+Rates and exponents are in nats per use. For an alphabet of size `q > 1`, multiply
+Roth's q-ary rate and exponent by `log q` to obtain these units. -/
+theorem exists_injective_memorylessError_lt_four_mul_exp_gallagerRateExponent
+    {F Φ : Type*} [Fintype F] [Fintype Φ] [Nonempty F]
+    (W : F → PMF Φ) (n : ℕ) {R : ℝ}
+    (hR : R < Real.log 2 * infoCapacity W) :
+    ∃ e : Fin ⌈Real.exp (n * R)⌉₊ → Fin n → F, Function.Injective e ∧
+      ∀ D : (Fin n → Φ) → Fin ⌈Real.exp (n * R)⌉₊,
+        (∀ y v, Cslib.Probability.PMF.pi (W ∘ e v) y ≤
+          Cslib.Probability.PMF.pi (W ∘ e (D y)) y) →
+        ∀ u, memorylessError W (e u) D u <
+          4 * Real.exp (- (n : ℝ) * gallagerRateExponent W R) := by
+  let M := ⌈Real.exp (n * R)⌉₊
+  have hq : (0 : ℝ) < Fintype.card F := by exact_mod_cast Fintype.card_pos
+  have hlog : 0 < Real.log 2 := Real.log_pos one_lt_two
+  have hcap := mul_le_mul_of_nonneg_left (infoCapacity_le_log_card_input W) hlog.le
+  rw [Real.logb, mul_div_cancel₀ _ hlog.ne'] at hcap
+  have hM : M ≤ Fintype.card F ^ n := by
+    apply Nat.ceil_le.2
+    push_cast
+    rw [← Real.exp_log hq, ← Real.exp_natCast_mul]
+    exact Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left (hR.le.trans hcap) (Nat.cast_nonneg _))
+  have hMpos : (0 : ℝ) ≤ M - 1 := by
+    have h := Nat.ceil_pos.mpr (Real.exp_pos ((n : ℝ) * R))
+    exact sub_nonneg.mpr (by exact_mod_cast h)
+  have hMlt : (M : ℝ) - 1 < Real.exp (n * R) :=
+    sub_lt_iff_lt_add.mpr (Nat.ceil_lt_add_one (Real.exp_nonneg _))
+  obtain ⟨P, ρ, hρ, hE, _⟩ := exists_gallagerRateExponent_eq W R
+  have hρpos : 0 < ρ := by
+    rcases hρ.1.eq_or_lt with h | h
+    · have hp := gallagerRateExponent_pos_of_lt_capacity W hR
+      rw [hE, ← h, gallagerExponent_zero, zero_mul, sub_zero] at hp
+      exact (lt_irrefl 0 hp).elim
+    · exact h
+  obtain ⟨e, he, herr⟩ :=
+    exists_injective_memorylessError_le_four_mul_gallager W P n hM hρ.1 hρ.2
+  let G : ℝ := ∑ y, (∑ x, (P x).toReal * (W x y).toReal ^ (1 / (1 + ρ))) ^ (1 + ρ)
+  have hG : 0 < G := gallagerSum_pos W P (ρ := ρ)
+  refine ⟨e, he, fun D hD u => (herr D hD u).trans_lt ?_⟩
+  change 4 * ((M : ℝ) - 1) ^ ρ * G ^ n < 4 * Real.exp (-(n : ℝ) * gallagerRateExponent W R)
+  calc
+    _ < 4 * (Real.exp (n * R)) ^ ρ * G ^ n :=
+      mul_lt_mul_of_pos_right
+        (mul_lt_mul_of_pos_left (Real.rpow_lt_rpow hMpos hMlt hρpos) (by norm_num))
+        (pow_pos hG _)
+    _ = _ := by
+      rw [hE, gallagerExponent]
+      change 4 * (Real.exp (n * R)) ^ ρ * G ^ n =
+        4 * Real.exp (-(n : ℝ) * (-Real.log G - ρ * R))
+      rw [← Real.exp_mul, ← Real.exp_log hG, ← Real.exp_natCast_mul, Real.log_exp, mul_assoc,
+        ← Real.exp_add]
+      congr 2
+      ring
 
 end Cslib.Code

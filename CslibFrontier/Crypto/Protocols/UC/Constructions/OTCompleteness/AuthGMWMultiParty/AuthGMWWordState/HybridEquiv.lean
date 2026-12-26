@@ -41,6 +41,10 @@ security parameter, and auxiliary word (#1212).
   every subroutine session `j : Fin (pairCount n + 1)`.
 * `Cslib.Crypto.Protocols.UC.eval_exec_authGMWWordProtocol_eq`: exact UC execution equivalence
   between `authGMWWordProtocol n cap` and `authGMWProtocol n cap` for every `n : ℕ`.
+* `Cslib.Crypto.Protocols.UC.authGMWHybridWord_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.authGMWSubFamilyWord_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.authGMWWordProtocol_polyBounded`: constant-in-`κ` polynomial call
+  budgets for `authGMWHybridWord`, `authGMWSubFamilyWord`, and `authGMWWordProtocol`.
 
 ## Scope and guarantees
 
@@ -805,6 +809,50 @@ theorem eval_exec_authGMWWordProtocol_eq (n : ℕ) (cap : ℕ → ℕ) {AdvQ Adv
   have hj := eval_exec_authGMWSubFamilyWord_eq n cap j (dummyAdversary n _ _) C
     (fun _ _ => Dj) κ z
   simpa only [exec_dummyAdversary] using hj
+
+/-! ### Constant-in-`κ` polynomial call-budget bounds -/
+
+/-- `authGMWHybridWord n cap` matches `authGMWHybrid`'s constant per-activation oracle call budget
+`authGMWHybridBudget n` via `AuthGMWWordState.map_netHandleWord`. -/
+theorem authGMWHybridWord_polyBounded (n : ℕ) (cap : ℕ → ℕ) :
+    (authGMWHybridWord n cap).PolyBounded (Polynomial.C (authGMWHybridBudget n)) := fun κ Cset => by
+  rw [Polynomial.eval_C]
+  refine ⟨.pure _ _, fun q st => ?_⟩
+  rcases q with ⟨i, x⟩ | q
+  · dsimp only [authGMWHybridWord, StateT.run]
+    split_ifs <;> exact .pure _ _
+  · have hq := (authGMWHybrid_polyBounded n cap κ Cset).2 (.inr q) (st.toHybridState (cap κ))
+    rw [Polynomial.eval_C] at hq
+    refine (OracleComp.isCostBounded_map_iff
+      (Prod.map id (AuthGMWWordState.HybridState.toHybridState (cap κ))) _ _).mp ?_
+    change OracleComp.IsQueryBounded
+      (Prod.map id (AuthGMWWordState.HybridState.toHybridState (cap κ)) <$>
+        AuthGMWWordState.netHandleWord κ (cap κ) Cset q st) (authGMWHybridBudget n)
+    rw [AuthGMWWordState.map_netHandleWord κ (cap κ) Cset q st]
+    exact hq
+
+/-- Every session in `authGMWSubFamilyWord n cap` has constant polynomial call budget `1`. -/
+theorem authGMWSubFamilyWord_polyBounded (n : ℕ) (cap : ℕ → ℕ) (j : Fin (pairCount n + 1)) :
+    (authGMWSubFamilyWord n cap j).PolyBounded 1 := by
+  refine Fin.cases ?_ (fun e => ?_) j
+  · exact (fMultiHComWord_polyBounded n _).mono fun κ => by
+      simp only [Polynomial.eval_zero, Polynomial.eval_one]
+      exact Nat.zero_le 1
+  · exact (fHComMulWord_polyBounded (authGMWPairCap cap)).embedPair
+      (pair0 e) (pair1 e) (pair0_ne_pair1 e)
+
+/-- `authGMWWordProtocol n cap` has constant-in-`κ` polynomial call budget
+`authGMWProtocolBudget n`. -/
+theorem authGMWWordProtocol_polyBounded (n : ℕ) (cap : ℕ → ℕ) :
+    (authGMWWordProtocol n cap).PolyBounded (Polynomial.C (authGMWProtocolBudget n)) := by
+  have h := composeHetFamily_polyBounded (authGMWHybridWord_polyBounded n cap)
+    (authGMWSubFamilyWord_polyBounded n cap)
+  refine h.mono fun κ => ?_
+  simp only [authGMWProtocolBudget, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
+    Polynomial.eval_one]
+  rw [Nat.mul_one]
+  have h2 : pairCount n + 1 + 1 = pairCount n + 2 := by omega
+  rw [h2]
 
 /- Boundary `n = 0`: `eval_exec_authGMWWordProtocol_eq` holds with empty party set. -/
 private example {AdvQ AdvR : Type}

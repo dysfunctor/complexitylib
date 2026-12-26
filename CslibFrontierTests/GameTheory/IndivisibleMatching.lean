@@ -29,7 +29,7 @@ Ordinary `module` client exercising `IndivisibleMatching.lean` across the export
 * **Client access to Theorems 26.6(i) and 26.7(i, ii)**:
   - `polyTimeReducible_LogBoundedDivisibleOrderMatching_LPFeasibility`,
     `LogBoundedDivisibleOrderMatching_mem_NP_inter_coNP`,
-    `LogBoundedDivisibleOrderMatching_mem_P_of_LPFeasibility_mem_P`;
+    `LogBoundedDivisibleOrderMatching_mem_P`;
   - `LogBoundedIndivisibleOrderMatching_npComplete` for both `C = 1, c = 1` (`|E| ≤ log₂(n + 1)`)
     and `C = 2, c = 0` (`|E| ≤ 1`);
   - `IndivisibleOrderMatching_sigmaPComplete_two`.
@@ -189,16 +189,15 @@ example :
     all_goals linarith
 
 /-- Ordinary `module` client access to Theorem 26.6(i) LP reduction, `NP ∩ coNP` membership, and
-conditional `P` step. -/
+`P` membership. -/
 theorem client_theorem26_6_i :
     PolyTimeReducible encOrderList LPFeasibility.encSystem
       (LogBoundedDivisibleOrderMatching 1 1) LPFeasibility ∧
     LogBoundedDivisibleOrderMatching 1 1 ∈ NP encOrderList ∩ coNP encOrderList ∧
-    (LPFeasibility ∈ P LPFeasibility.encSystem →
-      LogBoundedDivisibleOrderMatching 1 1 ∈ P encOrderList) :=
+    LogBoundedDivisibleOrderMatching 1 1 ∈ P encOrderList :=
   ⟨polyTimeReducible_LogBoundedDivisibleOrderMatching_LPFeasibility 1 1,
     LogBoundedDivisibleOrderMatching_mem_NP_inter_coNP 1 1,
-    LogBoundedDivisibleOrderMatching_mem_P_of_LPFeasibility_mem_P⟩
+    LogBoundedDivisibleOrderMatching_mem_P 1 1⟩
 
 /-- Ordinary `module` client access to Theorem 26.7(i) (`NP`-completeness for both
 `|E| ≤ log₂(n + 1)` and single-event `|E| ≤ 1`). -/

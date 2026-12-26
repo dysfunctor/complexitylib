@@ -24,9 +24,10 @@ it homomorphically in leveled CKKS using `ckksLinCombRescale` and `ckksScalar` (
 `CslibFrontier.Crypto.Computational.RLWE.CKKS.Chebyshev`) followed by `r` materialized squarings
 (background: [CheonKimKimSong2017]):
 
-1. **Real analysis** (`expApprox`, `expApprox_pos`, `exp_sub_expApprox_bounds`):
-   `0 < expApprox r x` for `-(2 ^ r : ℝ) < x`, and for all `-(2 ^ r : ℝ) ≤ x` (with no upper cap on
-   `x`), `0 ≤ Real.exp x - expApprox r x ≤ (x ^ 2 / 2 ^ r) * Real.exp x` (via
+1. **Real analysis** (`expApprox`, `expApprox_nonneg`, `expApprox_pos`, `exp_sub_expApprox_bounds`):
+   `0 ≤ expApprox r x` for `-(2 ^ r : ℝ) ≤ x`, `0 < expApprox r x` for `-(2 ^ r : ℝ) < x`, and for
+   all `-(2 ^ r : ℝ) ≤ x` (with no upper cap on `x`),
+   `0 ≤ Real.exp x - expApprox r x ≤ (x ^ 2 / 2 ^ r) * Real.exp x` (via
    `Real.one_add_div_pow_le_exp`, `Real.add_one_le_exp`, and `abs_pow_sub_pow_le`).
 2. **Repeated squaring** (`ckksRepeatSquare`, `repeatSquareErr`,
    `ckksRepeatSquare_phase_and_error_le`): `r` applications of `mulRescale` to a ciphertext and
@@ -66,7 +67,10 @@ No `CslibFrontierResults/` entry is claimed.
 ## Main results
 
 * `Cslib.Crypto.RLWE.CKKS.exp_sub_expApprox_bounds`: one-sided real error bound.
-* `Cslib.Crypto.RLWE.CKKS.expApprox_pos`: positivity on `-(2 ^ r : ℝ) < x`.
+* `Cslib.Crypto.RLWE.CKKS.expApprox_nonneg`, `Cslib.Crypto.RLWE.CKKS.expApprox_pos`:
+  nonnegativity on `-(2 ^ r : ℝ) ≤ x` and positivity on `-(2 ^ r : ℝ) < x`.
+* `Cslib.Crypto.RLWE.CKKS.abs_expApprox_le_exp_of_abs_le`: magnitude bound
+  `|expApprox r x| ≤ exp B`.
 * `Cslib.Crypto.RLWE.CKKS.ckksRepeatSquare_phase_and_error_le`,
   `Cslib.Crypto.RLWE.CKKS.ckksExp_phase_and_error_le`: phase and canonical-embedding error bounds.
 * `Cslib.Crypto.RLWE.CKKS.decrypt_ckksExp_error_le`: decryption error bound against
@@ -98,6 +102,10 @@ private theorem one_add_div_two_pow_nonneg {r : ℕ} {x : ℝ} (hx : -(2 ^ r : �
   have h2 : (0 : ℝ) < 2 ^ r := by positivity
   rw [one_add_div h2.ne']
   exact div_nonneg (by linarith) h2.le
+
+/-- `expApprox r x` is nonnegative whenever `-(2 ^ r : ℝ) ≤ x`. -/
+theorem expApprox_nonneg {r : ℕ} {x : ℝ} (hx : -(2 ^ r : ℝ) ≤ x) : 0 ≤ expApprox r x :=
+  pow_nonneg (one_add_div_two_pow_nonneg hx) _
 
 /-- `expApprox r x` is positive whenever `-(2 ^ r : ℝ) < x`. -/
 theorem expApprox_pos {r : ℕ} {x : ℝ} (hx : -(2 ^ r : ℝ) < x) : 0 < expApprox r x := by
@@ -274,6 +282,20 @@ theorem ckksExp_phase_and_error_le {m : ℕ} (P : LeveledParams m)
     (v₁ + v₂) (fun j => ((1 + x j / 2 ^ r : ℝ) : ℂ)) hpBase hM heBase
   exact ⟨v', hp', fun j => by simpa only [ckksExpErr, expApprox, Complex.ofReal_pow] using he' j⟩
 
+/-- Magnitude bound for `expApprox`: if `|x| ≤ B`, then `|expApprox r x| ≤ Real.exp B`. -/
+theorem abs_expApprox_le_exp_of_abs_le {r : ℕ} {x B : ℝ} (hx : |x| ≤ B) :
+    |expApprox r x| ≤ Real.exp B := by
+  have h2 : (0 : ℝ) < 2 ^ r := by positivity
+  rw [expApprox, abs_pow]
+  have h1 : |1 + x / 2 ^ r| ≤ 1 + B / 2 ^ r := by
+    refine (abs_add_le _ _).trans ?_
+    rw [abs_one, abs_div, abs_of_pos h2]
+    exact add_le_add le_rfl (div_le_div_of_nonneg_right hx h2.le)
+  have hB0 : 0 ≤ B := (abs_nonneg x).trans hx
+  exact (pow_le_pow_left₀ (abs_nonneg _) h1 _).trans <| by
+    simpa only [Nat.cast_pow, Nat.cast_ofNat] using
+      Real.one_add_div_pow_le_exp (m := 2 ^ r) (by linarith)
+
 /-- Decrypted homomorphic exponential: for `|x j| ≤ B` in every slot, `-(2 ^ r : ℝ) ≤ x j` at the
 target slot `j`, input error at most `E`, and the no-wrap budget
 `P.Δ ℓ * Real.exp B + ckksExpErr < q_ℓ / 2`, the decryption of `ckksExp` is within
@@ -301,16 +323,8 @@ theorem decrypt_ckksExp_error_le {m : ℕ} (P : LeveledParams m)
     subst hm0
     norm_num at hj
   have hmag (j' : Fin (2 ^ m / 2)) : ‖(expApprox r (x j') : ℂ)‖ ≤ Real.exp B := by
-    rw [Complex.norm_real, Real.norm_eq_abs, expApprox, abs_pow]
-    have h1 : |1 + x j' / 2 ^ r| ≤ 1 + B / 2 ^ r := by
-      have h2 : (0 : ℝ) < 2 ^ r := by positivity
-      refine (abs_add_le _ _).trans ?_
-      rw [abs_one, abs_div, abs_of_pos h2]
-      exact add_le_add le_rfl (div_le_div_of_nonneg_right (hx j') h2.le)
-    have hB0 : 0 ≤ B := (abs_nonneg _).trans (hx j')
-    exact (pow_le_pow_left₀ (abs_nonneg _) h1 _).trans <| by
-      simpa only [Nat.cast_pow, Nat.cast_ofNat] using
-        Real.one_add_div_pow_le_exp (m := 2 ^ r) (by linarith [show (0 : ℝ) < 2 ^ r by positivity])
+    rw [Complex.norm_real, Real.norm_eq_abs]
+    exact abs_expApprox_le_exp_of_abs_le (hx j')
   have h₁ := decrypt_approx_error_le (pow_ne_zero m two_ne_zero) (P.Δ_pos ℓ) (castPoly s_key) _ v'
     (fun j' => (expApprox r (x j') : ℂ)) hp
     (fun i => (abs_coeffs_int_le_of_approx hm (P.Δ_pos ℓ).le v' _ hmag he i).trans_lt hnowrap)

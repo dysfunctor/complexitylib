@@ -43,9 +43,9 @@ realize unmodified `fapakeUniform` for any `outBits ≥ 1` (and both choices of 
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.goroOfflineCheckEnvAuth`: unstamped `4`-call environment
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.goroOfflineCheckEnvAuth`: unstamped `5`-call environment
   over `ObsReply Unit (GOROVal outBits)`, compatible with `AuthEmulatesWithin.application`.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.goroOfflineCheckEnv`: `.environment`-stamped `4`-call
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.goroOfflineCheckEnv`: `.environment`-stamped `5`-call
   global environment `bindEnv (Prod.mk .environment) (goroOfflineCheckEnvAuth outBits)` separating
   `bindTarget (inside Set.univ) (pakeToApakeGOROProtocol ...)` from `fapakeUniform` under
   `goroSetup`.
@@ -55,7 +55,7 @@ realize unmodified `fapakeUniform` for any `outBits ≥ 1` (and both choices of 
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_globalExec_pakeToApakeGORO_offlineCheck`: real-world
   acceptance probability is `1`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_globalExec_fapake_goro_offlineCheck_le`: ideal-world
-  acceptance probability is at most `pS.eval κ / 2 ^ κ + 1 / 2 ^ outBits`.
+  acceptance probability is at most `2 * pS.eval κ / 2 ^ κ + 1 / 2 ^ outBits`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.gAdvantage_pakeToApakeGORO_offlineCheck_ge`: quantitative
   lower bound on `gAdvantage`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.not_negligible_gAdvantage_pakeToApakeGORO_offlineCheck`:
@@ -82,7 +82,7 @@ open Cslib.Crypto.Protocols.UC.ObservableRO
 open Cslib.Crypto.Protocols.UC.ProgrammableRO (Position)
 open scoped NNReal ENNReal
 
-/-- Unstamped `4`-call global environment issuing `.hash () q` on `ObsReply Unit (GOROVal outBits)`,
+/-- Unstamped `5`-call global environment issuing `.hash () q` on `ObsReply Unit (GOROVal outBits)`,
 suitable for `GlobalPort.AuthEmulatesWithin.application`. -/
 abbrev goroOfflineCheckEnvAuth (outBits : ℕ) :
     GlobalEnvironment 2 APAKEInput (APAKEOutput (List Bool))
@@ -92,7 +92,7 @@ abbrev goroOfflineCheckEnvAuth (outBits : ℕ) :
   globalOfflineCheckEnv (GSpec := ObsReply Unit (GOROVal outBits))
     (fun q => .hash () q) (fun _ => List.ofFn)
 
-/-- `4`-call `.environment`-stamped global environment separating
+/-- `5`-call `.environment`-stamped global environment separating
 `bindTarget (inside Set.univ) (pakeToApakeGOROProtocol ...)` from `fapakeUniform` under
 `goroSetup outBits` (`ObservableRO.obsResource`), constructed via `bindEnv (Prod.mk .environment)`
 from `goroOfflineCheckEnvAuth`. -/
@@ -114,6 +114,7 @@ private theorem goroOfflineCheckEnv_eq (outBits : ℕ) :
     ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query,
     onRight_inl]
   refine congrArg (ProbOracleComp.sample _ >>= ·) (funext fun pw => ?_)
+  refine congrArg (_ >>= ·) (funext fun _ => ?_)
   refine congrArg (_ >>= ·) (funext fun _ => ?_)
   refine congrArg (_ >>= ·) (funext fun r => ?_)
   rcases r with _ | (nr | _)
@@ -177,7 +178,7 @@ theorem eval_globalExec_pakeToApakeGORO_offlineCheck
 
 /-- Ideal-world upper bound for `goroOfflineCheckEnv`: against `(fapakeUniform, goroSetup)`, every
 `pS`-bounded simulator passes the offline check with probability at most
-`pS.eval κ / 2 ^ κ + 1 / 2 ^ outBits`. -/
+`2 * pS.eval κ / 2 ^ κ + 1 / 2 ^ outBits`. -/
 theorem eval_globalExec_fapake_goro_offlineCheck_le
     (outBits : ℕ) (keyLen : ℕ → ℕ)
     (S : GlobalExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
@@ -188,7 +189,7 @@ theorem eval_globalExec_fapake_goro_offlineCheck_le
     {pS : Polynomial ℕ} (hS : S.PolyBounded pS) (κ : ℕ) (z : List Bool) :
     (GlobalExec (goroSetup outBits) (fapakeUniform keyLen).toGlobalProtocol S {0}
       (goroOfflineCheckEnv outBits) κ z).eval true ≤
-      (((pS.eval κ : ℕ) : ℝ≥0∞) / 2 ^ κ) + (1 : ℝ≥0∞) / 2 ^ outBits := by
+      (((2 * pS.eval κ : ℕ) : ℝ≥0∞) / 2 ^ κ) + (1 : ℝ≥0∞) / 2 ^ outBits := by
   rw [goroOfflineCheckEnv_eq]
   let queryPw : Caller (Position Unit 2) × ObsRequest Unit PAKEtoAPAKEHashQuery →
       Option (List Bool) :=
@@ -242,7 +243,7 @@ theorem eval_globalExec_fapake_goro_offlineCheck_le
       (by simp [one_div])
 
 /-- Quantitative lower bound on the `goroSetup` (`ObservableRO.obsResource`) distinguishing
-advantage of `goroOfflineCheckEnv`: `1 ≤ gAdvantage + pS.eval κ / 2 ^ κ + 1 / 2 ^ outBits`. -/
+advantage of `goroOfflineCheckEnv`: `1 ≤ gAdvantage + 2 * pS.eval κ / 2 ^ κ + 1 / 2 ^ outBits`. -/
 theorem gAdvantage_pakeToApakeGORO_offlineCheck_ge
     (outBits : ℕ) (allowEnvCompromise : Bool) (saltLen keyLen kcLen : ℕ → ℕ)
     (S : GlobalExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
@@ -257,7 +258,7 @@ theorem gAdvantage_pakeToApakeGORO_offlineCheck_ge
           (pakeToApakeGOROProtocol outBits allowEnvCompromise saltLen keyLen kcLen))
         (fapakeUniform keyLen).toGlobalProtocol (gDummyAdversary 2 _ _ _) S {0}
         (goroOfflineCheckEnv outBits) κ z +
-      ((pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ + (1 : ℝ≥0) / (2 : ℝ≥0) ^ outBits := by
+      ((2 * pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ + (1 : ℝ≥0) / (2 : ℝ≥0) ^ outBits := by
   rw [goroOfflineCheckEnv_eq]
   exact gAdvantage_of_offlineCheck_le (goroSetup outBits)
     (bindTarget (inside Set.univ)
@@ -274,7 +275,7 @@ theorem gAdvantage_pakeToApakeGORO_offlineCheck_ge
         ENNReal.coe_pow, ENNReal.coe_ofNat, ENNReal.coe_one] using h)
 
 /-- **Stronger arbitrary-simulator `G_oRO` impossibility:** against the `.environment`-stamped
-`4`-call witness environment `bindEnv (Prod.mk .environment) (goroOfflineCheckEnvAuth outBits)` and
+`5`-call witness environment `bindEnv (Prod.mk .environment) (goroOfflineCheckEnvAuth outBits)` and
 the `0`-global-call dummy adversary `gDummyAdversary`, **no** `PolyBounded` simulator `S` on raw
 `GOROSpec outBits` (even one invoking `.observe` as `.component ⟨(), none⟩`) achieves negligible
 distinguishing advantage for any `outBits ≥ 1`. -/
@@ -320,13 +321,13 @@ theorem not_authEmulatesWithin_pakeToApakeGORO
     (fun κ => (gAdvantage_pakeToApakeGORO_offlineCheck_ge outBits allowEnvCompromise saltLen keyLen
       kcLen (routeAccess S) (routeAccess_polyBounded hS) κ []).trans (by
         gcongr
-        have ha := hadv {0} (goroOfflineCheckEnvAuth outBits) 4
+        have ha := hadv {0} (goroOfflineCheckEnvAuth outBits) 5
           (globalOfflineCheckEnv_polyBounded _ _) κ []
         exact le_of_eq_of_le (by
           congr 1
           exact (bindTarget_toGlobalProtocol (B := GOROSpec outBits) (inside Set.univ)
             (fapakeUniform keyLen)).symm) ha))
-    (hε 1 4)
+    (hε 1 5)
 
 /-- Raw-port `GRealizes` impossibility corollary on
 `bindTarget (inside Set.univ) (pakeToApakeGOROProtocol ...)`.

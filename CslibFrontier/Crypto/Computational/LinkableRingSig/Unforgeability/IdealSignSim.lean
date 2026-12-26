@@ -944,13 +944,16 @@ theorem closeTo_lsagSignWord_lsagSignIdealFunc (F : DecodablePrimeOrderGroupFami
       (lsagSignIdealFunc ⟨d, m, F.encode d h, F.encode d (sk • h), ring, msg⟩
         (fun y => table.lookup y))
       (((ring.length + 1 : ℕ) : ℝ≥0) / 2 ^ n +
-        ((ring.length * (b + ring.length) : ℕ) : ℝ≥0) / F.order d : ℝ≥0) := by
+        ((1 + ring.length * (b + ring.length) : ℕ) : ℝ≥0) / F.order d : ℝ≥0) := by
   let ctx : LSAGSignCtx F := ⟨d, m, F.encode d h, F.encode d (sk • h), ring, msg⟩
   have hki : ctx.keyImage = F.lsagKeyImage d ctx.hWord sk.val.bits := by
     simp [lsagKeyImage, ctx, F.smul_encode]
-  have hpkRing : ring.all (fun pk => F.isElem (d, pk)) = true :=
-    (by simpa [lsagSignPrecheck] using hpre : _ ∧ _).2
-  rw [lsagSignWord_toFunc ctx π.val sk.val.bits hki hpre table]
+  have hpkRing : ring.all (fun pk => F.isElem (d, pk)) = true := by
+    simp only [lsagSignPrecheck, Bool.and_eq_true, List.all_eq_true] at hpre ⊢
+    exact fun pk hpkM => (hpre.2 pk hpkM).1
+  have hskV : F.lsagSignSkValid d ring π.val sk.val.bits = true :=
+    F.lsagSignSkValid_of_precheck hpre hpk
+  rw [lsagSignWord_toFunc ctx π.val sk.val.bits hki hpre hskV table]
   let μ := lsagSimCoinsPMF F d ring.length m
   let fReal (x : LSAGSimCoins F d ring.length m) :=
     lsagSignFromIdealCoins ctx π sk.val.bits x.1 x.2.1 x.2.2 (fun y => table.lookup y)
@@ -958,7 +961,8 @@ theorem closeTo_lsagSignWord_lsagSignIdealFunc (F : DecodablePrimeOrderGroupFami
   have hcoins : CloseTo
       ((ProbComp.eval (F.lsagSignSampleCoins n d ring.length)).bind fun p =>
         lsagSignWithCoinsFunc ctx π.val sk.val.bits p.1 p.2 (fun y => table.lookup y))
-      (μ.map fReal) (((ring.length + 1 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) := by
+      (μ.map fReal)
+      ((((ring.length + 1 : ℕ) : ℝ≥0) / 2 ^ n + (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
     have h1 := ((closeTo_lsagSignSampleCoins F n d ring.length).symm).bind_left
       fun p => lsagSignWithCoinsFunc ctx π.val sk.val.bits p.1 p.2 (fun y => table.lookup y)
     rw [PMF.bind_bind] at h1
@@ -981,7 +985,12 @@ theorem closeTo_lsagSignWord_lsagSignIdealFunc (F : DecodablePrimeOrderGroupFami
           cIdeal _ (not_not.mp hnot))
   have hbad := hbad0.mono (toOuterMeasure_badSim_le ctx π hpkRing hc)
   rw [← lsagSignIdealFromCoins_eq_func ctx sk π (fun y => table.lookup y)]
-  simpa only [ENNReal.coe_add] using hcoins.trans hbad
+  refine (hcoins.trans hbad).mono (le_of_eq ?_)
+  rw [← ENNReal.coe_add]
+  congr 1
+  simp only [div_eq_mul_inv]
+  push_cast
+  ring
 
 end DecodablePrimeOrderGroupFamily
 end Cslib.Crypto

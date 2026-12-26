@@ -51,9 +51,9 @@ After *First Steps*, the chapters follow four threads:
   Privacy* (neighboring datasets, randomized response, noisy counts, composition,
   private selection and reconstruction).
 * *Algorithms and data structures:* *Word RAM Programs* (writing a small machine program, counting
-  its instructions and proving it correct), *Verified Algorithms* (pure executable algorithms, exact
-  `FreeM` query/comparison bounds and machine-certified Word-RAM specifications), *Unweighted Graph
-  Matching*, and *Streaming and Sketching* (the Count-Min sketch).
+  its instructions, proving it correct and polynomial time), *Verified Algorithms* (pure executable
+  algorithms, exact `FreeM` query/comparison bounds and machine-certified Word-RAM specifications),
+  *Unweighted Graph Matching*, and *Streaming and Sketching* (the Count-Min sketch).
 * *Discrete analysis, economics and learning:* *Analysis of Boolean Functions* (Fourier expansion,
   influences, noise stability, Kalai's proof of Arrow's theorem and Huang's sensitivity theorem),
   *Error-Correcting Codes* (distance, the Hamming and Singleton bounds, Reed–Solomon codes,

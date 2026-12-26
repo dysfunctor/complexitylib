@@ -313,8 +313,8 @@ private theorem hornerNoise_le_succ {d t q : ℕ} (P : LeveledParams q) (B : ℕ
   | 0 => Nat.zero_le _
   | n + 1 => by
       have ih := hornerNoise_le_succ (d := d) (t := t) P B n
-      simp only [hornerNoise, noiseInterpretation, Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val_fin_one, zero_add] at ih ⊢
+      simp only [hornerNoise, noiseInterpretation, mulNoise, Matrix.cons_val_zero,
+        Matrix.cons_val_one, Matrix.cons_val_fin_one, zero_add] at ih ⊢
       refine Nat.add_le_add_right (Nat.add_le_add_right (Nat.floor_mono ?_) _) _
       simp only [tensorNoiseBound, scaledProdNoiseBound] at ih ⊢
       gcongr

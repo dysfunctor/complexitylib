@@ -70,26 +70,19 @@ theorem eval_append_last (p : Route) (b : ℂ) (t : ℝ) :
 /-- Prepending changes only the start endpoint. -/
 @[simp] theorem endpoint_prepend (a : ℂ) (p : Route) (b : Bool) :
     (Route.prepend a p).endpoint b = if b then p.finish else a := by
-  cases b
-  · rfl
-  · simp [endpoint, finish, prepend, segments, ← Fin.succ_last]
+  cases b <;> rfl
 
 /-- Appending changes only the finish endpoint. -/
 @[simp] theorem endpoint_append (p : Route) (b : ℂ) (side : Bool) :
     (p.append b).endpoint side = if side then b else p.start := by
   cases side
-  · simp only [endpoint, Bool.false_eq_true, ↓reduceIte, start, append]
-    change Fin.lastCases b p.point (0 : Fin (p.bends + 2)).castSucc = p.point 0
-    rw [Fin.lastCases_castSucc]
+  · exact @Fin.lastCases_castSucc (p.bends + 2) (fun _ => ℂ) b p.point 0
   · simp [endpoint, finish, append, segments]
 
 /-- The new start germ is the added segment; the old final outgoing germ is unchanged. -/
 @[simp] theorem germ_prepend (a : ℂ) (p : Route) (b : Bool) :
     (Route.prepend a p).germ b = if b then p.germ true else p.start - a := by
-  cases b
-  · rfl
-  · simp only [germ, ↓reduceIte, prepend, finish, segments, ← Fin.succ_last,
-      Fin.castSucc_succ, Fin.cases_succ]
+  cases b <;> rfl
 
 /-- The old initial germ is unchanged; the new finish germ points back along the added segment. -/
 @[simp] theorem germ_append (p : Route) (b : ℂ) (side : Bool) :
@@ -103,8 +96,7 @@ theorem eval_append_last (p : Route) (b : ℂ) (t : ℝ) :
 /-- Prepending shifts every old global route parameter by one. -/
 theorem position_prepend_succ (a : ℂ) (p : Route) (i : Fin p.segments) (t : ℝ) :
     (Route.prepend a p).position i.succ t = 1 + p.position i t := by
-  simp only [position, Fin.val_succ, Nat.cast_add, Nat.cast_one]
-  ring
+  simp [position, Fin.val_succ, add_comm, add_assoc]
 
 /-- Appending preserves every old global route parameter. -/
 theorem position_append_castSucc (p : Route) (b : ℂ) (i : Fin p.segments) (t : ℝ) :
@@ -114,11 +106,12 @@ theorem position_append_castSucc (p : Route) (b : ℂ) (i : Fin p.segments) (t :
 theorem IsSimple.position_eq_of_eval_eq {p : Route} (hp : p.IsSimple)
     (hopen : p.start ≠ p.finish) (i j : Fin p.segments) {s t : ℝ}
     (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1) (heq : p.eval i s = p.eval j t) :
-    p.position i s = p.position j t := by
-  rcases hp i j s t hs ht heq with h | ⟨h, k⟩ | ⟨h, k⟩
-  · exact h
-  · exact (hopen ((p.at_eq_start i hs h).symm.trans (heq.trans (p.at_eq_finish j ht k)))).elim
-  · exact (hopen ((p.at_eq_start j ht k).symm.trans (heq.symm.trans (p.at_eq_finish i hs h)))).elim
+    p.position i s = p.position j t :=
+  (hp i j s t hs ht heq).elim id fun h => h.elim
+    (fun ⟨h, k⟩ => (hopen ((p.at_eq_start i hs h).symm.trans
+      (heq.trans (p.at_eq_finish j ht k)))).elim)
+    (fun ⟨h, k⟩ => (hopen ((p.at_eq_start j ht k).symm.trans
+      (heq.symm.trans (p.at_eq_finish i hs h)))).elim)
 
 /-- A simple route may be prepended with one nondegenerate segment if every contact
 is either the intended join or the two distinct parameter ends of the new closed route.
@@ -127,12 +120,12 @@ theorem IsSimple.prepend {p : Route} (hp : p.IsSimple) {a : ℂ} (ha : a ≠ p.s
     (hcontact : ∀ (j : Fin p.segments) (s t : ℝ), s ∈ Set.Icc 0 1 → t ∈ Set.Icc 0 1 →
       AffineMap.lineMap a p.start s = p.eval j t →
         (s = 1 ∧ p.AtEnd j t false) ∨ (s = 0 ∧ p.AtEnd j t true)) :
-    (Route.prepend a p).IsSimple := by
-  have hopen : p.start ≠ p.finish := fun heq => by
-    rcases hcontact (Fin.last p.bends) 1 1 ⟨zero_le_one, le_rfl⟩ ⟨zero_le_one, le_rfl⟩
-        (by simpa [eval_one, finish, segments] using heq) with ⟨_, h⟩ | ⟨h, _⟩
-    · exact one_ne_zero ((p.atEnd_false_iff _ ⟨zero_le_one, le_rfl⟩).mp h).2
-    · exact one_ne_zero h
+    (Route.prepend a p).IsSimple :=
+  have hopen : p.start ≠ p.finish := fun heq =>
+    (hcontact (Fin.last p.bends) 1 1 ⟨zero_le_one, le_rfl⟩ ⟨zero_le_one, le_rfl⟩
+        (by simpa [eval_one, finish, segments] using heq)).elim
+      (fun ⟨_, h⟩ => one_ne_zero ((p.atEnd_false_iff _ ⟨zero_le_one, le_rfl⟩).mp h).2)
+      (fun ⟨h, _⟩ => one_ne_zero h)
   have cross (j : Fin p.segments) {s t : ℝ} (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1)
       (heq : AffineMap.lineMap a p.start s = p.eval j t) :
       (Route.prepend a p).position 0 s = (Route.prepend a p).position j.succ t ∨
@@ -142,11 +135,11 @@ theorem IsSimple.prepend {p : Route} (hp : p.IsSimple) {a : ℂ} (ha : a ≠ p.s
         rw [position_prepend_succ, show p.position j t = 0 from ht0, hs1]
         simp [position])
       (fun ⟨hs0, ht1⟩ => ⟨by simp [AtEnd, position, hs0], by
-        change (Route.prepend a p).position j.succ t = ((p.segments + 1 : ℕ) : ℝ)
-        rw [position_prepend_succ, show p.position j t = p.segments from ht1]
-        simp [segments, add_comm]⟩)
-  intro i j s t hs ht
-  refine Fin.cases (n := p.segments) (Fin.cases (n := p.segments)
+        change (Route.prepend a p).position j.succ t = (Route.prepend a p).segments
+        rw [position_prepend_succ, show p.position j t = p.segments from ht1, segments_prepend]
+        simp only [Nat.cast_add, Nat.cast_one, add_comm]⟩)
+  fun i j s t hs ht =>
+    Fin.cases (n := p.segments) (Fin.cases (n := p.segments)
       (fun heq => .inl (congrArg _ (AffineMap.lineMap_injective ℝ ha heq)))
       (fun j heq => (cross j hs ht (heq.trans (eval_prepend_succ a p j t))).imp_right .inl) j)
     (fun i => Fin.cases (n := p.segments)
@@ -162,7 +155,7 @@ theorem IsSimple.append {p : Route} (hp : p.IsSimple) {b : ℂ} (hb : p.finish �
     (hcontact : ∀ (i : Fin p.segments) (s t : ℝ), s ∈ Set.Icc 0 1 → t ∈ Set.Icc 0 1 →
       p.eval i s = AffineMap.lineMap p.finish b t →
         (p.AtEnd i s true ∧ t = 0) ∨ (p.AtEnd i s false ∧ t = 1)) :
-    (p.append b).IsSimple := by
+    (p.append b).IsSimple :=
   have hopen : p.start ≠ p.finish := fun heq =>
     (hcontact 0 0 0 ⟨le_rfl, zero_le_one⟩ ⟨le_rfl, zero_le_one⟩
       (by simpa [eval_zero, start] using heq)).elim
@@ -178,8 +171,8 @@ theorem IsSimple.append {p : Route} (hp : p.IsSimple) {b : ℂ} (hb : p.finish �
         rw [position_append_castSucc, show p.position i s = p.segments from hs1, ht0]
         simp [position, segments])
       (fun ⟨hs0, ht1⟩ => ⟨hs0, by simp [AtEnd, position, segments, ht1]⟩)
-  intro i j s t hs ht
-  refine Fin.lastCases (n := p.segments) (Fin.lastCases (n := p.segments)
+  fun i j s t hs ht =>
+    Fin.lastCases (n := p.segments) (Fin.lastCases (n := p.segments)
       (fun heq => .inl (congrArg _ (AffineMap.lineMap_injective ℝ hb
         ((eval_append_last p b s).symm.trans (heq.trans (eval_append_last p b t))))))
       (fun j heq => (cross j ht hs ((eval_append_castSucc p b j t).symm.trans
@@ -204,26 +197,25 @@ theorem IsSimple.append_ne {p : Route} {b : ℂ} (h : (p.append b).IsSimple) :
 simple: its two old end occurrences would become an interior contact. -/
 theorem IsSimple.prepend_start_ne_finish {p : Route} {a : ℂ}
     (h : (Route.prepend a p).IsSimple) : p.start ≠ p.finish := fun heq => by
-  have hn : 1 ≤ (p.segments : ℝ) := by exact_mod_cast Nat.le_add_left 1 p.bends
   rcases h 0 (Fin.last p.bends).succ 1 1 ⟨zero_le_one, le_rfl⟩ ⟨zero_le_one, le_rfl⟩ (by
       rw [eval_prepend_zero, eval_prepend_succ]
-      simpa [eval_one, finish, segments] using heq) with h | ⟨h, _⟩ | ⟨h, _⟩
-  all_goals simp only [AtEnd, position, segments_prepend, Fin.val_zero, Fin.val_succ, Fin.val_last,
-    Bool.false_eq_true, ↓reduceIte, segments, Nat.cast_zero, Nat.cast_add, Nat.cast_one,
-    zero_add] at h
-  all_goals linarith
+      simpa [eval_one, finish, segments] using heq)
+    with h | ⟨h, _⟩ | ⟨h, _⟩ <;>
+    simp only [AtEnd, position, segments_prepend, Fin.val_zero, Fin.val_succ, Fin.val_last,
+      Bool.false_eq_true, ↓reduceIte, segments, Nat.cast_zero, Nat.cast_add, Nat.cast_one,
+      zero_add] at h <;> linarith [Nat.cast_nonneg (α := ℝ) p.bends]
 
 /-- A route that was already closed cannot be extended at its finish while remaining
 simple. The old finish is an interior parameter after appending. -/
 theorem IsSimple.append_start_ne_finish {p : Route} {b : ℂ}
     (h : (p.append b).IsSimple) : p.start ≠ p.finish := fun heq => by
-  have hn : 1 ≤ (p.segments : ℝ) := by exact_mod_cast Nat.le_add_left 1 p.bends
   rcases h (0 : Fin p.segments).castSucc (Fin.last p.segments) 0 0 ⟨le_rfl, zero_le_one⟩
       ⟨le_rfl, zero_le_one⟩ (by
         rw [eval_append_castSucc, eval_append_last]
-        simpa [eval_zero, start] using heq) with h | ⟨_, h⟩ | ⟨h, _⟩
-  all_goals simp only [AtEnd, position, segments_append, Fin.val_castSucc, Fin.val_zero,
-    Fin.val_last, ↓reduceIte, segments, Nat.cast_zero, Nat.cast_add, Nat.cast_one, add_zero] at h
-  all_goals linarith
+        simpa [eval_zero, start] using heq)
+    with h | ⟨_, h⟩ | ⟨h, _⟩ <;>
+    simp only [AtEnd, position, segments_append, Fin.val_castSucc, Fin.val_zero, Fin.val_last,
+      ↓reduceIte, segments, Nat.cast_zero, Nat.cast_add, Nat.cast_one, add_zero] at h <;>
+    linarith [Nat.cast_nonneg (α := ℝ) p.bends]
 
 end Cslib.Polygonal.Route

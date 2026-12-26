@@ -11,6 +11,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.ExactLowDegree
 public import CslibFrontier.MachineLearning.UniformLearning.KnownSpectrum
 public import CslibFrontier.MachineLearning.UniformLearning.ExactMasks
 import CslibFrontier.MachineLearning.UniformLearning.EmpiricalTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
@@ -25,8 +26,17 @@ For each accepted tuple the machine computes a rounded coefficient numerator
 and writes that many signed parity instructions. One strict majority combines
 the terms. This allows a single pass over the exponentially many tuples.
 
+## Main definitions
+
+* `exactVotes` constructs the list of signed terms from the scale and labeled examples.
+* `exactBudget` is the number of random examples requested by the learner.
+* `exactTime` is the clock for generating the circuit code.
+
 ## Main results
 
+* `computableInO_exactRequest` computes the rounding scale and sample count.
+* `exactVotes_learns` gives zero error with probability at least nine tenths.
+* `exactTime_le` bounds the clock at the computed sample count.
 * `computableInO_exactVotes` times enumeration, rounding and circuit output.
 * `eval_exactVotes` identifies this circuit with the exact low-degree hypothesis.
 
@@ -165,10 +175,33 @@ theorem eval_exactVotes (k : ℕ) (e : LabeledSample (BitString n) Bool m) :
 union bound over the entire cube. -/
 @[expose] def exactBudget (n k : ℕ) := 2 * (2 ^ k) ^ 2 * (20 + 2 * n)
 
-/-- **Theorem 3.36** [O'Donnell, p. 82][ODonnell2014]. From a supplied
+/-- From the dimension and degree in unary, compute the unary rounding scale and
+the number of examples to request. In both pairs the first component is framed.
+The time and space bounds are polynomial in the dimension and `2 ^ k`. -/
+theorem computableInO_exactRequest :
+    ∃ C D : ℕ, ComputableInOWithOutput
+      (fun p : ℕ × ℕ => (2 ^ (p.2 - 1), exactBudget p.1 p.2))
+      (encProd encUnary encUnary) (encProd encUnary encUnary)
+      (fun p => C * 2 ^ (D * (p.2 - 1)) * (2 * p.1 + 1 + p.2 + 1) ^ D)
+      (fun p => C * 2 ^ (D * (p.2 - 1)) * (2 * p.1 + 1 + p.2 + 1) ^ D) := by
+  let plan := fun p : (ℕ × ℕ) × ℕ =>
+    (p.2, 2 * (if p.1.2 = 0 then 1 else 2 * p.2) ^ 2 * (20 + 2 * p.1.1))
+  have hp : ComputableInPolyTime plan (encProd (encProd encUnary encUnary) encUnary)
+      (encProd encUnary encUnary) := by
+    unfold plan
+    simp only [sq]
+    polytime
+  obtain ⟨C, D, h⟩ := hp.exists_computableInO_pad (ν := fun p => p.2 - 1) (by polytime)
+  simp only [Encoding.length_encProd, encUnary_apply, List.length_replicate] at h
+  refine ⟨C, D, h.of_enc_eq ?_⟩
+  rintro ⟨n, _ | k⟩
+  · simp [plan, exactBudget]
+  · simp [plan, exactBudget, pow_succ']
+
+/-- **Theorem 3.36** [O'Donnell, p. 82][ODonnell2014]. From the requested
 batch of independent uniform examples the machine produces a circuit with
 zero error except with probability at most 1/10. -/
-theorem exactVotes_learns (hk : 1 ≤ k) (hm : exactBudget n k ≤ m) :
+theorem exactVotes_learns (hm : exactBudget n k ≤ m) :
     Learns (fun e : LabeledSample (BitString n) Bool m => fun x =>
       (spectrumCircuit n (exactVotes (k, 2 ^ (k - 1), sampleSystem e))).eval
         Boolean.interpretation x 0)
@@ -178,6 +211,12 @@ theorem exactVotes_learns (hk : 1 ≤ k) (hm : exactBudget n k ≤ m) :
         Boolean.interpretation x 0) = exactLowDegreeLearner (Fin n) k m :=
     funext (eval_exactVotes k)
   rw [he]
+  by_cases hk : 1 ≤ k
+  case neg =>
+    have hm' : 0 < m := lt_of_lt_of_le (by unfold exactBudget; positivity) hm
+    rw [show k = 0 by omega, learns_iff]
+    intro f hf
+    simp [exactLowDegreeLearner, exactLowDegreeHypothesis_zero hm' hf, uniformError_self]
   apply exactLowDegreeLearner_learns hk (by norm_num)
   let T := univ.filter fun S : Finset (Fin n) => #S ≤ k
   have hN : (0 : ℝ) < #T := Nat.cast_pos.mpr (card_filter_card_le_pos k)

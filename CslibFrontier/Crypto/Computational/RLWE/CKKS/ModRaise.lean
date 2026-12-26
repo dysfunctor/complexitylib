@@ -124,11 +124,8 @@ theorem modRaise_phase_and_quot_l1_le {d q₀ Q : ℕ}
     have hmul : |(aInt * s).coeffs i| ≤ (∑ l : Fin d, |s.coeffs l|) * ((q₀ / 2 : ℕ) : ℤ) := by
       rw [mul_comm, coeffs_mul]
       exact abs_negacyclicMul_le_sum_abs_mul (abs_centerLiftPoly_le ct.mask) i
-    have hi := congrArg (fun p : Negacyclic ℤ d => p.coeffs i) hI
-    simp only [coeffs_sub, coeffs_add, coeffs_smul, Pi.sub_apply, Pi.add_apply, Pi.smul_apply,
-      smul_eq_mul] at hi
     have hdiff : (q₀ : ℤ) * I.coeffs i = bInt.coeffs i - (aInt * s).coeffs i - v.coeffs i := by
-      linarith
+      simpa only [coeffs_sub, Pi.sub_apply] using quot_coeff_eq hI i
     have habs : |(q₀ : ℤ) * I.coeffs i| = (q₀ : ℤ) * |I.coeffs i| := by
       rw [abs_mul, abs_of_nonneg (Int.natCast_nonneg q₀)]
     rw [← habs, hdiff]
@@ -319,36 +316,18 @@ theorem diagLinear_approx_phase_and_error_le {m q : ℕ} [NeZero q] (ks : KeySwi
           h * ε_diag * B_msg +
             ((∑ i : Fin (2 ^ m / 2), ‖M_target j i‖) + h * ε_diag) * (B_err + B_ks) := by
   obtain ⟨hq, hksk⟩ := hrk
-  choose e_rot hksk_rot he_rot using hksk
-  let hd := pow_ne_zero m two_ne_zero
-  let M : Matrix (Fin (2 ^ m / 2)) (Fin (2 ^ m / 2)) ℂ :=
-    Matrix.of fun j i => embedInt hd (diagPt (i - j)) j
-  have hM : ∀ j k : Fin (2 ^ m / 2), embedInt hd (diagPt k) j = M j (j + k) := fun j k => by
-    have _ : NeZero (2 ^ m / 2) := ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt j.isLt)⟩
-    simp [M]
-  obtain ⟨hphase, hmsg_eq, herr_bd⟩ := diagLinear_phase_and_error_le ks.b ks.ℓ ks.noiseBound hq s
-    rotPow e_rot hksk_rot he_rot diagPt M hM ct msg err hph hBerr
-  refine ⟨_, hphase, fun j => ?_⟩
-  have _ : NeZero (2 ^ m / 2) := ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt j.isLt)⟩
-  have hdiff (i : Fin (2 ^ m / 2)) : ‖M j i - M_target j i‖ ≤ ε_diag := by
-    simpa only [M, Matrix.of_apply, add_sub_cancel] using happrox j (i - j)
-  have hrow := sum_norm_row_le_of_approx M M_target j hdiff
-  have hmv := norm_mulVec_sub_le_of_approx M M_target (embedInt hd msg) j hdiff hmsg
-  have hBerr_nn : 0 ≤ B_err + ((2 ^ m : ℕ) : ℝ) * (ks.ℓ : ℝ) * ((2 ^ m : ℕ) : ℝ) *
-      ((2 ^ ks.b - 1 : ℕ) : ℝ) * (ks.noiseBound : ℝ) := by
-    have := (norm_nonneg _).trans (hBerr j)
-    positivity
-  have herr_j := (herr_bd j).trans (mul_le_mul_of_nonneg_right hrow hBerr_nn)
-  set e_out := ∑ k : Fin (2 ^ m / 2),
-    diagPt k * (galoisAutomorph (5 ^ k.val) (Odd.pow odd_five) err -
-      polyDecomp ks.b ks.ℓ (galoisAutomorph (5 ^ k.val) (Odd.pow odd_five) ct.mask) ⬝ᵥ e_rot k)
-  simp only [map_add, Pi.add_apply, hmsg_eq]
-  rw [show M.mulVec (embedInt hd msg) j + embedInt hd e_out j -
-        M_target.mulVec (embedInt hd msg) j =
-      (M.mulVec (embedInt hd msg) j - M_target.mulVec (embedInt hd msg) j) + embedInt hd e_out j by
-    ring]
-  linarith [norm_add_le (M.mulVec (embedInt hd msg) j - M_target.mulVec (embedInt hd msg) j)
-    (embedInt hd e_out j)]
+  obtain ⟨v_out, hph_out, hE_out⟩ := sparseDiagLinear_phase_and_error_le ks.b ks.ℓ ks.noiseBound
+    Finset.univ (fun _ => NeZero.pos q) (fun _ => hq) s rotPow (fun k _ => hksk k) diagPt M_target
+    (Δ₁ := 1) (M_z := B_msg) (E_in := B_err) (ε_diag := ε_diag) (fun _ => zero_le_one)
+    (fun _ _ hk => absurd (Finset.mem_univ _) hk)
+    (fun k _ j => by simpa only [Complex.ofReal_one, one_mul] using happrox j k)
+    ct (msg + err) (embedInt (pow_ne_zero m two_ne_zero) msg) (fun _ => hph) (fun _ => hmsg)
+    (fun _ j => by
+      simpa only [map_add, Pi.add_apply, Complex.ofReal_one, one_mul, add_sub_cancel_left] using
+        hBerr j)
+  refine ⟨v_out, hph_out, fun j => ?_⟩
+  exact (by simpa only [one_pow, Complex.ofReal_one, one_mul, Finset.card_univ,
+    Fintype.card_fin, sparseDiagLinearErr] using hE_out j : _ ≤ _).trans_eq (by ring)
 
 /-- One half of homomorphic `CoeffToSlot`: applies `diagLinear` and adds its slotwise conjugate. -/
 @[expose] def coeffToSlotHalf {m q ℓ : ℕ} (b : ℕ)

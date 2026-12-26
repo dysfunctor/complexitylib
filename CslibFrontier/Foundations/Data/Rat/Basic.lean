@@ -43,6 +43,7 @@ positive rational scale `c`. The rounded values bracket the input (`Rat.roundDow
   `Rat.den_intCast_div_le`: numerator magnitude and denominator bounds for rational arithmetic
   operations.
 * `Cslib.ForMathlib.Rat.abs_le_natAbs_num`: magnitude bound `|q| ≤ q.num.natAbs`.
+* `Cslib.ForMathlib.Rat.floor_intCast_div_intCast`: `⌊z / d⌋ = z / d` for integers, `0 ≤ d`.
 * `Rat.height_inv`, `Rat.height_divInt_le`, `Rat.height_mul_le`, `Rat.height_div_le`,
   `Rat.height_add_le`: arithmetic height bounds.
 -/
@@ -265,5 +266,11 @@ theorem abs_le_natAbs_num (q : ℚ) : |q| ≤ (q.num.natAbs : ℚ) := by
     |q| = (q.num.natAbs : ℚ) / q.den := by
       rw [Nat.cast_natAbs, Int.cast_abs, ← abs_of_nonneg hden0, ← abs_div, Rat.num_div_den]
     _ ≤ (q.num.natAbs : ℚ) := div_le_self (Nat.cast_nonneg _) hden1
+
+/-- `⌊z / d⌋ = z / d` for integers `z` and `d ≥ 0`. -/
+theorem floor_intCast_div_intCast (z : ℤ) {d : ℤ} (hd : 0 ≤ d) : ⌊(z : ℚ) / d⌋ = z / d := by
+  have := _root_.Rat.floor_intCast_div_natCast z d.toNat
+  have hd' : ((d.toNat : ℕ) : ℚ) = (d : ℚ) := by exact_mod_cast Int.toNat_of_nonneg hd
+  rwa [hd', Int.toNat_of_nonneg hd] at this
 
 end Cslib.ForMathlib.Rat

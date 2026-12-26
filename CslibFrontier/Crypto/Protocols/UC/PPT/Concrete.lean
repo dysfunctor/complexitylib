@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.QueryCount.QueriesSatisfy
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -69,6 +70,9 @@ in `(Z, draw)`, while `ConcreteWitness.of_pptBudget_runtime` and
 
 * `Cslib.Crypto.Protocols.UC.PPTCertificate.init_length_le`,
   `Cslib.Crypto.Protocols.UC.PPTCertificate.exists_handle_activation_bounds`,
+  `Cslib.ProbOracleComp.lowerWith_empty_eq_zero`,
+  `Cslib.Crypto.Protocols.UC.PPTCertificate.exists_empty_handle_bounds`,
+  `Cslib.ProbOracleComp.queriesSatisfy_of_lowerWith`,
   `Cslib.Crypto.Protocols.UC.Machine.IsPPTFamily.replyCapOn_of_cost`,
   `Cslib.Crypto.Protocols.UC.isCostBounded_absorbAdversary_of_inv`: concrete `PPTCertificate`
   initialization and per-activation bounds, cost-bounded `ReplyCapOn` extraction, and
@@ -198,6 +202,75 @@ theorem PPTCertificate.exists_handle_activation_bounds {n : ℕ} {ιI ιE : Type
   refine ⟨hq, hsat, hlen, (hgle (p, req)).trans (gluePoly_mono_right cG dG ?_)⟩
   have hp := length_encPPTParam_le p
   enc_len
+
+/-- Lowering a closed program (`OracleSpec.empty`) through `WordInterface.empty` ignores the
+reply prefix bound. -/
+theorem _root_.Cslib.ProbOracleComp.lowerWith_empty_eq_zero {α : Type} (b : ℕ)
+    (prog : ProbOracleComp OracleSpec.empty α) :
+    ProbOracleComp.lowerWith WordInterface.empty b prog =
+      ProbOracleComp.lowerWith WordInterface.empty 0 prog := by
+  simp only [ProbOracleComp.lowerWith]
+  congr 1
+  funext q
+  exact Empty.elim q
+
+/-- Per-activation reply-length and encoded-state growth bounds for a closed (`WordInterface.empty`)
+`PPTCertificate`, independent of `p.replyBound`. -/
+theorem PPTCertificate.exists_empty_handle_bounds {n : ℕ} {ιJ : Type} {J : ιJ → Type}
+    {D : ℕ → Finset (Fin n) → Machine OracleSpec.empty J} {iJ : WordInterface J}
+    (d : PPTCertificate D WordInterface.empty iJ) :
+    ∃ cD dD cDG dDG : ℕ, 1 ≤ cD ∧ 1 ≤ dD ∧ 1 ≤ cDG ∧ 1 ≤ dDG ∧
+      ∀ (p : PPTParam n) (q : ιJ) (s : (D p.secParam p.corrupted).State)
+        (y : J q × (D p.secParam p.corrupted).State),
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((D p.secParam p.corrupted).handle q).run s)) →
+        (iJ.reply q y.1).length ≤ gluePoly cD dD
+            (4 * p.secParam + 2 * Nat.card (Finset (Fin n)) + 4 * Nat.card iJ.Channel +
+              2 * (iJ.request q).length + ((d.codec p.secParam p.corrupted).enc s).length + 8) ∧
+          ((d.codec p.secParam p.corrupted).enc y.2).length ≤
+            ((d.codec p.secParam p.corrupted).enc s).length + gluePoly cDG dDG
+              (4 * p.secParam + 2 * Nat.card (Finset (Fin n)) + (iJ.request q).length + 6) := by
+  obtain ⟨cD, dD, cDG, dDG, hcD, hdD, hcDG, hdDG, hact⟩ := d.exists_handle_activation_bounds
+  refine ⟨cD, dD, cDG, dDG, hcD, hdD, hcDG, hdDG, fun p q s y hy => ?_⟩
+  let p₀ : PPTParam n := ⟨p.secParam, 0, p.corrupted⟩
+  have hy0 : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p₀.replyBound
+      (((D p₀.secParam p₀.corrupted).handle q).run s)) := by
+    rwa [← ProbOracleComp.lowerWith_empty_eq_zero p.replyBound]
+  have hmem : (iJ.reply q y.1, (d.codec p₀.secParam p₀.corrupted).enc y.2) ∈
+      OracleComp.support (wordHandle D WordInterface.empty iJ d.codec p₀
+        (iJ.channel q, iJ.request q) ((d.codec p₀.secParam p₀.corrupted).enc s)) := by
+    rw [wordHandle_canonical]
+    exact OracleComp.mem_supportWith_map_iff.mpr ⟨y, hy0, rfl⟩
+  obtain ⟨-, -, hrep, hgrow⟩ := hact p₀ (iJ.channel q) (iJ.request q)
+    ((d.codec p.secParam p.corrupted).enc s)
+  exact ⟨(hrep _ hmem).1, (d.preserve p₀ (iJ.channel q, iJ.request q) s _ hmem).trans
+    (Nat.add_le_add_left hgrow _)⟩
+
+/-- If lowering a typed `I`-program at reply bound `Rsub` satisfies a request-word length bound
+`cw.2.length ≤ bound`, and every typed reply of `iI` encodes within `Rsub` bits, then every
+external query `q` of the unlowered program has `(iI.request q).length ≤ bound`. -/
+theorem _root_.Cslib.ProbOracleComp.queriesSatisfy_of_lowerWith {ι α : Type} {I : ι → Type}
+    (iI : WordInterface I) {Rsub bound : ℕ} (hRsub : ∀ q r, (iI.reply q r).length ≤ Rsub)
+    (prog : ProbOracleComp I α)
+    (h : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) fun cw => cw.2.length ≤ bound)
+      (ProbOracleComp.lowerWith iI Rsub prog)) :
+    ProbOracleComp.QueriesSatisfy (fun q => (iI.request q).length ≤ bound) prog := by
+  induction prog using ProbOracleComp.induction with
+  | pure _ => exact .pure _
+  | sample_bind j cont ih =>
+    rw [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample] at h
+    refine OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨trivial, fun u => ih u ?_⟩
+    exact (OracleComp.QueriesSatisfy.bind_iff.mp h).2 u (by simp [ProbOracleComp.support_sample])
+  | query_bind q cont ih =>
+    rw [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_query] at h
+    have hsplit := OracleComp.QueriesSatisfy.bind_iff.mp h
+    have hroot : (iI.request q).length ≤ bound := by
+      have hq := (OracleComp.queriesSatisfy_map_iff _ _).mp hsplit.1
+      have hq' := (OracleComp.queriesSatisfy_map_iff _ _).mp hq
+      exact (OracleComp.QueriesSatisfy.liftBind_iff.mp hq').1
+    refine OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨hroot, fun r => ih r (hsplit.2 r ?_)⟩
+    exact WordInterface.mem_support_decodeReply_query iI q r (hRsub q r) _
 
 /-- Any uniform strict-PPT UC machine family `M` satisfies `Computational.ReplyCapOn` against an
 environment `Z` whose total `WordInterface.requestCost` is bounded by a polynomial-time computable

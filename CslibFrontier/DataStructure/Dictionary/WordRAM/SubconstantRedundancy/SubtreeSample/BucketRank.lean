@@ -50,8 +50,9 @@ implements that redistribution step via stable counting sort and a packed exclus
 * `bucketRank_lt_of_lt`: strict monotonicity of `bucketRank` within a single bucket.
 * `bucketSeen_zero`, `bucketSeen_succ`, `bucketSeen_eq_bucketCount`: base, step, and full-slice
   identities for running per-bucket counts.
-* `realizes_prefixSumLoop`, `prefixSumLoop_spec`: `Realizes .exact` certificate and
-  `Memory.FramedTriple` functional specification (`cost ≤ 6 * e.numBuckets`).
+* `realizesBounded_prefixSumLoop`, `realizes_prefixSumLoop`, `prefixSumLoop_spec`:
+  `RealizesBounded .exact` and `Realizes .exact` certificates and `Memory.FramedTriple` functional
+  specification (`cost ≤ 6 * e.numBuckets`).
 
 ## References
 
@@ -235,13 +236,13 @@ private def PrefixSumStepPre (w : ℕ) : BucketCntEnv × (ℕ × ℕ) → Memory
       acc + readBitsAt e.streamBase (e.cntBitOff + b * e.cntBits) e.cntBits w s.mem <
         2 ^ e.cntBits
 
-private theorem realizes_prefixSumStep :
-    Realizes .exact prefixSumStepProg
+private theorem realizesBounded_prefixSumStep :
+    RealizesBounded .exact prefixSumStepProg
       (WordEncoding.encode (α := BucketCntEnv × (ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ × ℕ))
       PrefixSumStepPre (fun _ _ => 0) := by
-  have hr := realizes_readBitsAtGen
-  have hw0 := realizes_writeBitsAtGen
+  have hr := realizesBounded_readBitsAtGen
+  have hw0 := realizesBounded_writeBitsAtGen
   realize
   all_goals (
     rcases d with ⟨e, ⟨b, acc⟩⟩
@@ -374,20 +375,29 @@ private theorem prefixSumLoop_iter_spec {w totalBits b acc fuel : ℕ} {e : Buck
         exact hout off width hob)
     fun _ _ ⟨_, hsfr, hswf, hdone, _, hout⟩ _ => ⟨hsfr, hswf, hdone, hout⟩
 
-/-- Parameter-free `Realizes .exact` certificate for `prefixSumLoopProg`. -/
-theorem realizes_prefixSumLoop :
-    Realizes .exact prefixSumLoopProg
+/-- Parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`prefixSumLoopProg`. -/
+theorem realizesBounded_prefixSumLoop :
+    RealizesBounded .exact prefixSumLoopProg
       (WordEncoding.encode (α := (BucketCntEnv × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ))
       PrefixSumLoopPre (fun _ _ => 0) := by
   unfold prefixSumLoopProg
-  exact (Realizes.iterate₀ (WordEncoding.encode (α := BucketCntEnv))
-    (WordEncoding.encode (α := ℕ × ℕ)) realizes_prefixSumStep fun ⟨_, _⟩ _ => by
+  exact (RealizesBounded.iterate₀ (WordEncoding.encode (α := BucketCntEnv))
+    (WordEncoding.encode (α := ℕ × ℕ)) realizesBounded_prefixSumStep fun ⟨_, _⟩ _ => by
       dsimp only [prefixSumStepProg]
       prog_cost [memoryCost_readBitsAtGenProg]).consequence
     (fun _ ⟨⟨_, (_, _)⟩, _⟩ _ _ hwf ⟨_, hv, hbl, hsum⟩ =>
       (prefixSumLoop_iter_spec hv hwf hbl hsum).1)
     fun _ _ => le_rfl
+
+/-- Parameter-free `Realizes .exact` certificate for `prefixSumLoopProg`. -/
+theorem realizes_prefixSumLoop :
+    Realizes .exact prefixSumLoopProg
+      (WordEncoding.encode (α := (BucketCntEnv × (ℕ × ℕ)) × ℕ))
+      (WordEncoding.encode (α := ℕ × ℕ))
+      PrefixSumLoopPre (fun _ _ => 0) :=
+  realizesBounded_prefixSumLoop.toRealizes
 
 private theorem sum_fin_lt_eq_Ico {n k : ℕ} (hk : k ≤ n) (f : ℕ → ℕ) :
     ∑ c : Fin n, (if c.val < k then f c.val else 0) = ∑ c ∈ Finset.Ico 0 k, f c := by

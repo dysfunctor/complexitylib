@@ -17,6 +17,8 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.QuadPTFMinimax
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.RectPermanent
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.SpikyRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UpperTriangularQuadratic
+import CslibFrontier.Foundations.LinearAlgebra.ValuedColumnSelection
+import Mathlib.NumberTheory.Padics.PadicNumbers
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -25,6 +27,7 @@ import Mathlib.Tactic.Ring
 # Concrete Boundary and Executable Matrix Tests
 
 Consolidated concrete executable (`decide`) and boundary/counterexample checks for:
+- Valued column selection: a unique unit survives, even when a nonunit spans it over the field.
 - `Matrix.GaussJordan`: staged elimination and rank over `ZMod 2`.
 - `Matrix.PartialTranspose`: asymmetric Kronecker factors distinguishing `partialTransposeRight`,
   `partialTransposeLeft`, and full transpose, plus Hermiticity preservation.
@@ -49,6 +52,37 @@ Consolidated concrete executable (`decide`) and boundary/counterexample checks f
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Foundations.LinearAlgebra.MatrixBoundaries
+
+section ValuedColumnSelection
+
+open Cslib.ForMathlib.Valuation
+
+/-- The selected set works for every linear test isolating a single column at valuation one. -/
+private theorem mem_selectColumns_of_unique_unit {K Γ₀ ι ρ : Type*} [DivisionRing K]
+    [LinearOrderedCommGroupWithZero Γ₀] [Fintype ρ] [LinearOrder ι] [LinearOrder ρ]
+    (v : Valuation K Γ₀) {c : ι → ρ → K} {s : Finset ι} {i : ι} (hi : i ∈ s)
+    (f : (ρ → K) →ₗ[K] K) (hu : v (f (c i)) = 1)
+    (hlt : ∀ j ∈ s, j ≠ i → v (f (c j)) < 1) : i ∈ selectColumns v c s := by
+  obtain ⟨hs, _, hg⟩ := selectColumns_spec v c s
+  exact mem_of_mem_span_of_forall_lt v (hg i hi) f (hu.trans_ne one_ne_zero)
+    fun j hj hji => (hlt j (hs hj) hji).trans_eq hu.symm
+
+-- Over ℚ either column alone spans both, but only 1 works over the 2-adic valuation ring.
+example :
+    let c : Bool → Fin 1 → ℚ := fun b _ => if b then 1 else 2
+    selectColumns (Rat.padicValuation 2) c Finset.univ = {true} := by
+  intro c
+  obtain ⟨_, hcard, _⟩ := selectColumns_spec (Rat.padicValuation 2) c Finset.univ
+  symm
+  refine Finset.eq_of_subset_of_card_le (Finset.singleton_subset_iff.mpr ?_) (by simpa using hcard)
+  refine mem_selectColumns_of_unique_unit _ (Finset.mem_univ _) (LinearMap.proj 0) ?_ ?_
+  · exact map_one _
+  · intro j _ hj
+    cases j
+    · exact (Int.padicValuation_lt_one_iff (p := 2) (x := 2)).mpr (by norm_num)
+    · exact (hj rfl).elim
+
+end ValuedColumnSelection
 
 section GaussJordan
 

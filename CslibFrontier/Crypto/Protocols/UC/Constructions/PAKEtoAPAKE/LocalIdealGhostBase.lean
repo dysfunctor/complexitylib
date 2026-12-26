@@ -77,15 +77,16 @@ active session bundles, and bad-event detectors. Its `.e` component evolves iden
 structure GhostState : Type where
   /-- Underlying eager ideal state (evolves identically to `idealEagerStep`). -/
   e : EagerIdealState
-  /-- Already-sampled honest RO entries (from `storePwdFile` when `0 ∈ C`). -/
+  /-- Already-sampled honest RO entries (from `storePwdFile` / `deliverRegister` when `0 ∈ C`). -/
   fixedRO : PAKEtoAPAKEHashQuery → Option (List Bool)
   /-- Exact list of all currently honest-only RO keys (matches `MidState.honestROKeys`). -/
   honestKeys : List PAKEtoAPAKEHashQuery
   /-- Distinct session IDs that have completed at least one `fpake.newKey`. -/
   activeSids : List PAKESessionId
-  /-- Monotone flag latched when `storePwdFile` samples a salt already in `allROSalts`. -/
+  /-- Monotone flag latched when `storePwdFile` or `deliverRegister` samples a salt already in
+  `allROSalts`. -/
   saltBad : Bool
-  /-- Monotone flag latched when a fresh `evalEagerRO` or `0 ∈ C` `storePwdFile` output collides
+  /-- Monotone flag latched when a fresh `evalEagerRO` or `0 ∈ C` file-registration output collides
   with existing `knownROOutputs`. -/
   eagerROColl : Bool
   /-- Monotone flag latched when a fresh `evalEagerRO` draw matches a recorded blind guess. -/
@@ -235,6 +236,29 @@ theorem ghostEvalRO_of_not_exposed (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset
       simp [hne]
   · simp [h0]
 
+/-- Shared salt-and-RO password-file installation step in `G₂`, used by both honest server
+`.storePwdFile` and outer-network `.deliverRegister`. -/
+@[expose] noncomputable def ghostRegisterFileStep {α : Type} (saltLen outLen : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserId) (pw : List Bool) (ret : α)
+    (g : GhostState) : PMF (α × GhostState) :=
+  (BitString.uniformList (saltLen κ)).bind fun salt =>
+    let hq : PAKEtoAPAKEHashQuery := { uid := uid, salt := salt, pw := pw }
+    let saltHit := decide (salt ∈ g.allROSalts)
+    let known := (g.e.roCache.lookup hq).isSome || decide (hq ∈ g.honestKeys)
+    (BitString.uniformList (outLen κ)).map fun rw =>
+      let e' := { g.e with
+        files := Function.update g.e.files uid (some (pw, { salt := salt, rw := rw })) }
+      let addH := !known
+      let addFixed := addH && decide ((0 : Fin 2) ∈ C)
+      (ret,
+        { g with
+          e := e'
+          fixedRO := if addFixed then Function.update g.fixedRO hq (some rw) else g.fixedRO
+          honestKeys := if addH then hq :: g.honestKeys else g.honestKeys
+          saltBad := g.saltBad || saltHit
+          eagerROColl := g.eagerROColl ||
+            (addFixed && decide (rw ∈ g.knownROOutputs)) })
+
 /-- Single-step `PMF` handler of the ghost ideal game `G₂`. Its `.e` projection is identical to
 `idealEagerStep`. -/
 @[expose] noncomputable def ghostStep (saltLen outLen keyLen kcLen : ℕ → ℕ)
@@ -246,26 +270,20 @@ theorem ghostEvalRO_of_not_exposed (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset
     if i ∈ C then PMF.pure (none, g)
     else match x with
       | .storePwdFile uid pw =>
-        match g.e.files uid with
-        | some _ => PMF.pure (none, g)
-        | none =>
-          (BitString.uniformList (saltLen κ)).bind fun salt =>
-            let hq : PAKEtoAPAKEHashQuery := { uid := uid, salt := salt, pw := pw }
-            let saltHit := decide (salt ∈ g.allROSalts)
-            let known := (g.e.roCache.lookup hq).isSome || decide (hq ∈ g.honestKeys)
-            (BitString.uniformList (outLen κ)).map fun rw =>
-              let e' := { g.e with
-                files := Function.update g.e.files uid (some (pw, { salt := salt, rw := rw })) }
-              let addH := !known
-              let addFixed := addH && decide ((0 : Fin 2) ∈ C)
-              (none,
-                { g with
-                  e := e'
-                  fixedRO := if addFixed then Function.update g.fixedRO hq (some rw) else g.fixedRO
-                  honestKeys := if addH then hq :: g.honestKeys else g.honestKeys
-                  saltBad := g.saltBad || saltHit
-                  eagerROColl := g.eagerROColl ||
-                    (addFixed && decide (rw ∈ g.knownROOutputs)) })
+        if i = 0 then
+          match g.e.files uid with
+          | some _ => PMF.pure (none, g)
+          | none => ghostRegisterFileStep saltLen outLen κ C uid pw none g
+        else PMF.pure (none, g)
+      | .register uid pw =>
+        if i = 1 then
+          match g.e.pendingRegs uid with
+          | some _ => PMF.pure (none, g)
+          | none =>
+            PMF.pure (none,
+              { g with e := { g.e with pendingRegs :=
+                (Function.update g.e.pendingRegs uid (some { password := pw })) } })
+        else PMF.pure (none, g)
       | .compromiseFile _ => PMF.pure (none, g)
       | .serverSession sid uid =>
         if i = 0 then
@@ -296,6 +314,19 @@ theorem ghostEvalRO_of_not_exposed (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset
   | .inr (.inl _) => PMF.pure (.inl none, g)
   | .inr (.inr (.outer nq)) =>
     match nq with
+    | .deliverRegister uid =>
+      if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl (.ack false)), g)
+      else match g.e.pendingRegs uid with
+        | none => PMF.pure (.inr (.inl (.ack false)), g)
+        | some reg =>
+          if reg.delivered then PMF.pure (.inr (.inl (.ack false)), g)
+          else
+            let g₁ : GhostState := { g with e := { g.e with pendingRegs :=
+              (Function.update g.e.pendingRegs uid (some { reg with delivered := true })) } }
+            match g₁.e.files uid with
+            | some _ => PMF.pure (.inr (.inl (.ack false)), g₁)
+            | none => ghostRegisterFileStep saltLen outLen κ C uid reg.password
+                (.inr (.inl (.ack true))) g₁
     | .readPwdFile uid =>
       if (0 : Fin 2) ∈ C then
         PMF.pure (.inr (.inl (.pwdFile ((g.e.files uid).map fun x => (x.2.salt, x.2.rw)))), g)
@@ -610,6 +641,16 @@ private theorem map_ghostEvalRO_wrap {β : Type} (outLen : ℕ → ℕ) (κ : �
   simpa only [PMF.map_comp, Function.comp_def, Prod.map, id_eq] using
     congrArg (PMF.map fun x => (wrap x.1, x.2)) (ghostEvalRO_map_e outLen κ C hq g)
 
+private theorem ghostRegisterFileStep_map_e {α : Type} (saltLen outLen : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin 2)) (uid : APAKEUserId) (pw : List Bool) (ret : α) (g : GhostState) :
+    (ghostRegisterFileStep saltLen outLen κ C uid pw ret g).map (Prod.map id GhostState.e) =
+      (BitString.uniformList (saltLen κ)).bind fun salt =>
+        (BitString.uniformList (outLen κ)).map fun rw =>
+          (ret, { g.e with files :=
+            (Function.update g.e.files uid (some (pw, { salt := salt, rw := rw }))) }) := by
+  simp only [ghostRegisterFileStep, PMF.map_bind, PMF.map_comp, Function.comp_def, Prod.map]
+  rfl
+
 /-- Exact `0`-error equality between the output distribution of `G₂` (`ghostStep`) and
 `idealEagerStep`. -/
 theorem eval_ghost_eq_idealEager (saltLen outLen keyLen kcLen : ℕ → ℕ)
@@ -631,28 +672,37 @@ theorem eval_ghost_eq_idealEager (saltLen outLen keyLen kcLen : ℕ → ℕ)
           refine map_ite_pure (i ∈ C) none g g.e rfl _ _ ?_
           cases x with
           | storePwdFile uid pw =>
-            dsimp only
-            cases g.e.files uid with | some _ => simp [PMF.pure_map] | none =>
-            simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, Prod.map]
-            rfl
+            refine map_ite_pure_pos (i = 0) none g _ _ ?_
+            cases g.e.files uid with
+            | none => exact ghostRegisterFileStep_map_e saltLen outLen κ C uid pw none g
+            | some _ => simp [PMF.pure_map]
+          | register uid pw =>
+            refine map_ite_pure_pos (i = 1) none g _ _ ?_
+            cases g.e.pendingRegs uid <;> simp [PMF.pure_map]
           | compromiseFile _ | poll _ => simp [PMF.pure_map]
           | serverSession sid uid =>
             refine map_ite_pure_pos (i = 0) none g _ _ ?_
             cases g.e.files uid <;> cases g.e.fSessions ⟨0, sid⟩ <;> simp [PMF.pure_map]
           | clientSession sid uid pw =>
             refine map_ite_pure_pos (i = 1) none g _ _ ?_
-            cases g.e.fSessions (PAKESessionKey.mk 1 sid) <;> simp [PMF.pure_map]
+            cases g.e.fSessions ⟨1, sid⟩ <;> simp [PMF.pure_map]
         · simp [ghostStep, idealEagerStep, PMF.pure_map]
         · dsimp only [ghostStep, idealEagerStep]
           cases nq with
+          | deliverRegister uid =>
+            refine map_ite_pure ((1 : Fin 2) ∈ C) _ g g.e rfl _ _ ?_
+            cases g.e.pendingRegs uid with | none => simp [PMF.pure_map] | some reg =>
+            refine map_ite_pure (reg.delivered = true) _ g g.e rfl _ _ ?_
+            cases g.e.files uid with
+            | none => exact ghostRegisterFileStep_map_e saltLen outLen κ C uid reg.password _ _
+            | some _ => simp [PMF.pure_map]
           | readPwdFile _ | readServerSalt _ | readServerConfirm _ =>
             by_cases h0 : (0 : Fin 2) ∈ C <;> simp [h0, PMF.pure_map]
-          | readClientConfirm _ =>
-            by_cases h1 : (1 : Fin 2) ∈ C <;> simp [h1, PMF.pure_map]
+          | readClientConfirm _ => by_cases h1 : (1 : Fin 2) ∈ C <;> simp [h1, PMF.pure_map]
           | deliverSalt sid salt =>
             refine map_ite_pure ((1 : Fin 2) ∈ C) _ g g.e rfl _ _ ?_
             cases g.e.simClients sid with | some _ => simp [PMF.pure_map] | none =>
-            cases g.e.fSessions (PAKESessionKey.mk 1 sid) <;> simp [PMF.pure_map]
+            cases g.e.fSessions ⟨1, sid⟩ <;> simp [PMF.pure_map]
           | deliverServerConfirm sid tagS =>
             refine map_ite_pure ((1 : Fin 2) ∈ C) _ g g.e rfl _ _ ?_
             cases g.e.simClients sid with | none => simp [PMF.pure_map] | some cl =>
@@ -672,34 +722,28 @@ theorem eval_ghost_eq_idealEager (saltLen outLen keyLen kcLen : ℕ → ℕ)
               cases bq with
               | listSessions | readSession _ _ => simp [PMF.pure_map]
               | testPwd sid p rw =>
-                by_cases hp : p = 0
-                · simp only [hp, ↓reduceIte]
-                  refine map_ite_pure ((0 : Fin 2) ∈ C) _ g g.e rfl _ _ ?_
+                by_cases hp : p = 0 <;> simp only [hp, ↓reduceIte]
+                · refine map_ite_pure ((0 : Fin 2) ∈ C) _ g g.e rfl _ _ ?_
                   cases g.e.simServers sid with | none => simp [PMF.pure_map] | some sv =>
                   refine map_ite_pure_pos _ _ g _ _ ?_
                   cases findHashPreimage sv.uid sv.salt rw g.e.roCache <;> simp [PMF.pure_map]
-                · simp only [hp, ↓reduceIte]
-                  cases g.e.simClients sid with | none => simp [PMF.pure_map] | some cl =>
+                · cases g.e.simClients sid with | none => simp [PMF.pure_map] | some cl =>
                   refine map_ite_pure_pos _ _ g _ _ (map_ite_pure _ _ _ _ rfl _ _ ?_)
                   cases findHashPreimage cl.uid cl.salt rw g.e.roCache <;> simp [PMF.pure_map]
               | newKey sid p chosen? =>
-                by_cases hp : p = 0
-                · simp only [hp, ↓reduceIte]
-                  refine map_ite_pure ((0 : Fin 2) ∈ C) _ g g.e rfl _ _ ?_
+                by_cases hp : p = 0 <;> simp only [hp, ↓reduceIte]
+                · refine map_ite_pure ((0 : Fin 2) ∈ C) _ g g.e rfl _ _ ?_
                   cases g.e.simServers sid with | none => simp [PMF.pure_map] | some sv =>
                   refine map_ite_pure _ _ g g.e rfl _ _ ?_
                   cases sv.pakeStatus <;> cases chosen? <;> simp [pmf_norm]
-                · simp only [hp, ↓reduceIte]
-                  cases g.e.simClients sid with | none => simp [PMF.pure_map] | some cl =>
+                · cases g.e.simClients sid with | none => simp [PMF.pure_map] | some cl =>
                   refine map_ite_pure _ _ g g.e rfl _ _ ?_
                   cases cl.pakeStatus <;> cases chosen? <;> simp [pmf_norm]
-          · rcases sq with ⟨i, hq⟩ | hq
-            · dsimp only [ghostStep, idealEagerStep]
-              refine map_ite_pure_pos (i ∈ C) _ g _ _ (map_ghostEvalRO_wrap
+          · rcases sq with ⟨i, hq⟩ | hq <;> dsimp only [ghostStep, idealEagerStep]
+            · exact map_ite_pure_pos (i ∈ C) _ g _ _ (map_ghostEvalRO_wrap
                 (β := PAKEtoAPAKELocalExecSpec (.inr (.inr (.sub 1 (.inl (i, hq))))))
                 outLen κ C hq g fun v => .inr (.inr ⟨1, .inl (some v)⟩))
-            · dsimp only [ghostStep, idealEagerStep]
-              exact map_ghostEvalRO_wrap
+            · exact map_ghostEvalRO_wrap
                 (β := PAKEtoAPAKELocalExecSpec (.inr (.inr (.sub 1 (.inr hq)))))
                 outLen κ C hq g fun v => .inr (.inr ⟨1, .inr v⟩)
       ) (Z κ z) ghostInit)
@@ -804,6 +848,7 @@ and a sampled session-extras map `extras`. -/
     | some b => b.kcC == tagC
     | none => false
   { files := files
+    pendingRegs := g.e.pendingRegs
     advRO := g.e.roCache
     honestRO := honestRO
     honestROKeys := g.honestKeys
@@ -1187,14 +1232,14 @@ theorem ghostStep_preserves_ghostKeyLenInv (saltLen outLen keyLen kcLen : ℕ �
     (hm : (a, g') ∈ (ghostStep saltLen outLen keyLen kcLen κ C q g).support) :
     GhostKeyLenInv keyLen κ g' := by
   rcases q with ⟨i, inp⟩ | ⟨⟨_, _⟩ | ⟨nq | ⟨j, sq⟩⟩⟩
-  · cases inp <;> dsimp only [ghostStep] at hm
+  · cases inp <;> dsimp only [ghostStep, ghostRegisterFileStep] at hm
     all_goals repeat' split at hm
     all_goals
       supp_cases hm
       first | exact hkl | exact fSessions_update_keyLen hkl _ _ (fun _ h => by cases h)
   · supp_cases hm [ghostStep]
     exact hkl
-  · cases nq <;> dsimp only [ghostStep] at hm
+  · cases nq <;> dsimp only [ghostStep, ghostRegisterFileStep] at hm
     all_goals repeat' split at hm
     all_goals supp_cases hm
     all_goals
@@ -1292,9 +1337,9 @@ theorem ghostStep_saltBad_monotone (saltLen outLen keyLen kcLen : ℕ → ℕ)
     x.2.saltBad = true := by
   suffices PreservesSaltBad (ghostStep saltLen outLen keyLen kcLen κ C q g) from this x hm
   rcases q with ⟨i, inp⟩ | ⟨⟨_, _⟩ | ⟨nq | ⟨j, sq⟩⟩⟩
-  · cases inp <;> dsimp only [ghostStep] <;> grind
+  · cases inp <;> dsimp only [ghostStep, ghostRegisterFileStep] <;> grind
   · exact preservesSaltBad_pure hb
-  · cases nq <;> dsimp only [ghostStep] <;> grind
+  · cases nq <;> dsimp only [ghostStep, ghostRegisterFileStep] <;> grind
   · fin_cases j
     · rcases sq with ⟨_, _⟩ | bq
       · exact preservesSaltBad_pure hb
@@ -1496,7 +1541,7 @@ theorem buildMidState_extras_fst_key_indep (C : Finset (Fin 2)) (g' : GhostState
         | _ => match (g'.e.fSessions (PAKESessionKey.mk 1 sid)).bind APAKESessionRecord.outcome with
           | some (APAKEOutput.key k) => k | _ => ex0.key) := by
     grind
-  refine MidState.ext rfl rfl rfl rfl ?_ ?_ rfl ?_
+  refine MidState.ext rfl rfl rfl rfl rfl ?_ ?_ rfl ?_
   · funext s'
     dsimp only [buildMidState]
     by_cases hs : s' = sid

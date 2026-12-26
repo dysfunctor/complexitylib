@@ -32,7 +32,8 @@ Likewise `encodedCand_oldLen_add` unfolds the candidates at the new terms: the c
 `n + e` is the endpoint of the descriptor `e`, so it is a candidate `y` exactly when the
 descriptor `e` ends at the value of `y` (`encodedCand_oldLen_add_eq_some_iff`, for endpoints
 below `P`). `representatives_eq` unfolds the representatives: a candidate without a smaller one
-at the same position (`IsRep`), and none otherwise.
+at the same position (`IsRep`), and none otherwise. `encodedDefault_eq` unfolds the default
+digits: those of the clamped row before the next group.
 
 ## Main definitions
 
@@ -112,6 +113,13 @@ theorem encodedOldEntry_eq_lookup (j c' : ℕ) (ν : Fin 2) :
         fun y => (encodedGroupDigits read p N ζBits ηBits c margin τ M σ x j).lookup
           (CandidateRow.oldLen (compatibleCapacity concreteParams.K (groups M)) j) y ν := by
   rw [encodedOldEntry]
+
+/-- The default digits after the group `j` are those of the clamped row before the group `j + 1`
+(the interface of `encodedDefault`). -/
+theorem encodedDefault_eq (j : ℕ) :
+    encodedDefault read p N ζBits ηBits c margin τ M σ x j =
+      (encodedGroupDigits read p N ζBits ηBits c margin τ M σ x (j + 1)).defaultDigit := by
+  rw [encodedDefault]
 
 open Classical in
 /-- The representative of the candidate `c'` of the group `j` is the candidate itself if no

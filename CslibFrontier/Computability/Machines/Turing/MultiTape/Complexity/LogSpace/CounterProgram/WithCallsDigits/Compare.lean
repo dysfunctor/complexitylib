@@ -31,13 +31,19 @@ remaining places (`Turing.CounterProgram.WithCalls.Digits.scanLoop_runs`). A req
 * The shift by `2 ^ v` for `v : ℕ` and clipping to `[-1, 1]`, the difference digits of
   `Cslib.SignedDigitStream.shiftClipApprox`: the prefix through `t + v + 4` is compared with
   `± 2 ^ (t + 4)` by the comparison automaton against the stream with the single digit `1` at
-  the place `v` (`Turing.CounterProgram.WithCalls.Digits.clipBody_digitProc`).
+  the place `v` (`Turing.CounterProgram.WithCalls.Digits.clipBody_digitProc`). The shift may also
+  be the value of a global register, read at the start, in each step and at the end of the scan
+  (`Turing.CounterProgram.WithCalls.Digits.clipVarBody_digitProc`), for shifts that depend on
+  the arguments of a call. Both share the transition of a step around the two sources of the
+  equality test (`Turing.CounterProgram.WithCalls.Digits.clipUpdate`) and the decoding.
 
 ## Main results
 
 * `Turing.CounterProgram.WithCalls.Digits.cmpBody_runs`: the comparison.
 * `Turing.CounterProgram.WithCalls.Digits.selBody_digitProc`: maximum and minimum.
 * `Turing.CounterProgram.WithCalls.Digits.clipBody_digitProc`: shift and clip.
+* `Turing.CounterProgram.WithCalls.Digits.clipVarBody_digitProc`: shift by the value of a global
+  register and clip.
 -/
 
 public section
@@ -541,6 +547,21 @@ private def clipF (v i c₁ _ : ℕ) (st : List ℕ) : List ℕ :=
   [cmpCode (st.getD 0 0) c₁ (6 + eqInd i v), cmpCode (st.getD 1 0) c₁ (6 - eqInd i v),
     st.getD 0 0, st.getD 1 0, (2 * st.getD 4 0 + c₁ + 250) % 256, st.getD 4 0]
 
+/-- The state of the shift and clip stays six entries of at most `511`. -/
+private theorem clipF_inv (v i c₁ c₂ : ℕ) {st : List ℕ}
+    (h : st.length = 6 ∧ ∀ u ∈ st, u ≤ 511) :
+    (clipF v i c₁ c₂ st).length = 6 ∧ ∀ u ∈ clipF v i c₁ c₂ st, u ≤ 511 := by
+  obtain ⟨hl, hb⟩ := h
+  match st, hl, hb with
+  | [s₀, s₁, _, _, _, _], _, hb =>
+    simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true] at hb
+    have := cmpCode_le s₀ c₁ (6 + eqInd i v)
+    have := cmpCode_le s₁ c₁ (6 - eqInd i v)
+    refine ⟨rfl, ?_⟩
+    simp only [clipF, List.getD_cons_zero, List.getD_cons_succ]
+    bound_entries
+
 /-- A prefix of `n` digits modulo `256`. -/
 private def pre256 (x : ℕ → ℤ) (n : ℕ) : ℕ := (windowVal x 0 n % 256).toNat
 
@@ -568,19 +589,49 @@ private theorem scanFold_clipF {x : ℕ → ℤ} (hx : IsSignedStream x) (v : �
     simp only [pre256, windowVal, zero_add]
     omega
 
-/-- The step of the shift and clip by `v`. -/
-@[expose] def clipStep (pl v : ℕ) : Stmt :=
-  .seq (.assign 6 (.reg 4)) <| .seq (.assign 7 (.reg 5)) <| .seq (.assign 9 (.reg 8)) <|
-  .seq (.load 0 pl) <|
-  .seq (.assign 4 (cmpExpr (.reg 4) (.reg 1) (.add (.const 6) (eqExpr (.reg 0) v)))) <|
-  .seq (.assign 5 (cmpExpr (.reg 5) (.reg 1) (.sub (.const 6) (eqExpr (.reg 0) v)))) <|
+/-- The transition of the shift and clip, for the equality test `e` of the place with the shift:
+the comparison states with `±2 ^ (-v)` and the prefix modulo `256` move to their places before,
+and are updated with the digit in local register `1`. -/
+@[expose] def clipUpdate (e : Expr) : Stmt :=
+  .seq (.assign 6 (.reg 4)) <| .seq (.assign 7 (.reg 5)) <|
+  .seq (.assign 4 (cmpExpr (.reg 4) (.reg 1) (.add (.const 6) e))) <|
+  .seq (.assign 5 (cmpExpr (.reg 5) (.reg 1) (.sub (.const 6) e))) <| .seq (.assign 9 (.reg 8)) <|
   .seq (.assign 8 (.mod (.add (.add (.mul (.const 2) (.reg 8)) (.reg 1)) (.const 250))
     (.const 256))) (.assign 0 (.const 0))
+
+/-- The step of the shift and clip by `v`: load the place, then the transition with the test of
+the place against `v`. -/
+@[expose] def clipStep (pl v : ℕ) : Stmt :=
+  .seq (.load 0 pl) (clipUpdate (eqExpr (.reg 0) v))
+
+/-- **The transition of the shift and clip** updates the state by `clipF`, if the equality test
+`e` evaluates to the indicator of the place `i` being the shift `v` before the comparisons. -/
+private theorem clipUpdate_runs {e : Expr} {pl v J i c₁ c₂ r s₀ s₁ s₂ s₃ s₄ s₅ n : ℕ}
+    {g : List ℕ} (hR : Room W G pl J g) (hi : i ≤ J) (hc₁ : c₁ ≤ 12) (hc₂ : c₂ ≤ 12)
+    (hr : r ≤ J) (hs : s₀ ≤ 511 ∧ s₁ ≤ 511 ∧ s₂ ≤ 511 ∧ s₃ ≤ 511 ∧ s₄ ≤ 511 ∧ s₅ ≤ 511)
+    (he : ∀ a, e.eval [i, c₁, c₂, r, a, s₁, s₀, s₁, s₄, s₅] = eqInd i v) :
+    P.Runs w W G (clipUpdate e) (write g pl i, [i, c₁, c₂, r, s₀, s₁, s₂, s₃, s₄, s₅]) n
+      (write g pl i, 0 :: c₁ :: c₂ :: r :: clipF v i c₁ c₂ [s₀, s₁, s₂, s₃, s₄, s₅]) := by
+  have := cmpCode_le s₀ c₁ (6 + eqInd i v)
+  have := cmpCode_le s₁ c₁ (6 - eqInd i v)
+  refine runs_of_end_eq (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_)
+    (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.assign ?_ ?_))))))) ?_
+  all_goals try simp only [write, List.headD, List.tail_cons, Expr.eval, he,
+    List.getD_cons_zero, List.getD_cons_succ, eval_cmpExpr, clipF]
+  all_goals exact hR i hi _ (by simp) (by bound_entries)
 
 /-- The setup of the shift and clip: the comparison states start at `0`. -/
 @[expose] def clipSetup : Stmt :=
   .seq (.assign 4 (.const 13)) <| .seq (.assign 5 (.const 13)) <|
   .seq (.assign 6 (.const 13)) (.assign 7 (.const 13))
+
+/-- The decoding of the shift and clip at the place in local register `0`, from the comparison
+states and the prefixes modulo `256` at that place and the place before: the tail of `clipBody`.
+-/
+private def clipDecode : Stmt :=
+  .seq (.assign 1 (clipExpr (.reg 4) (.reg 5) (.reg 8) (pow16Expr (.reg 0)))) <|
+  .seq (.assign 2 (clipExpr (.reg 6) (.reg 7) (.reg 9) (pow16Expr (.sub (.reg 0) (.const 1)))))
+    (.assign 0 decodeExpr)
 
 /-- The shift and clip by `v`: scan the places `0, …, t + v + 4` of the operand (both calls of the
 scan go to it), compare the prefix with the prefixes of `±2 ^ (-v)`, and decode the digit. -/
@@ -589,6 +640,70 @@ scan go to it), compare the prefix with the prefixes of `±2 ^ (-v)`, and decode
   .seq (.assign 1 (clipExpr (.reg 4) (.reg 5) (.reg 8) (pow16Expr (.reg 0)))) <|
   .seq (.assign 2 (clipExpr (.reg 6) (.reg 7) (.reg 9) (pow16Expr (.sub (.reg 0) (.const 1)))))
     (.assign 0 decodeExpr)
+
+/-- **The decoding of the shift and clip**: after a run that ends with the comparison states and
+the prefixes modulo `256` of the scan through the place `t + v + 4`, `clipDecode` answers the code
+of the digit of the shift and clip by `v` at the place `t`. -/
+private theorem clipDecode_runs {s : Stmt} {pl v J t N : ℕ} {g : List ℕ} {x : ℕ → ℤ}
+    (hx : IsSignedStream x) (hR : Room W G pl J g) (ht : t + v + 5 ≤ J)
+    (hrun : P.Runs w W G s (write g pl t, []) N (write g pl t, t :: 0 :: 0 :: 0 ::
+      scanFold (clipF v) (fun i => code (x i)) (fun i => code (x i)) 0 (t + (v + 5))
+        [13, 13, 13, 13, 0, 0])) :
+    ∃ r, P.Runs w W G (.seq s clipDecode) (write g pl t, []) N (write g pl t, r) ∧
+      r.getD 0 0 = code (diffDigit (shiftClipApprox v x) t) := by
+  set S := [(cmpPrefix x (unitAt v 1) (t + v + 4) + 13).toNat,
+    (cmpPrefix x (unitAt v (-1)) (t + v + 4) + 13).toNat,
+    (cmpPrefix x (unitAt v 1) (t + v + 3) + 13).toNat,
+    (cmpPrefix x (unitAt v (-1)) (t + v + 3) + 13).toNat,
+    (intPrefix x (t + v + 4) % 256).toNat, (intPrefix x (t + v + 3) % 256).toNat] with hS
+  rw [scanFold_clipF hx v, show t + (v + 5) - 1 = t + v + 3 + 1 by omega,
+    show t + (v + 5) = t + v + 4 + 1 by omega] at hrun
+  simp only [cmpAt_succ, pre256_succ, ← hS] at hrun
+  have hm := fun K => cmpAt_mem x (unitAt v 1) (K + 1)
+  have hm' := fun K => cmpAt_mem x (unitAt v (-1)) (K + 1)
+  simp only [cmpAt_succ] at hm hm'
+  have e₁ := eval_clipExpr (r := t :: 0 :: 0 :: 0 :: S) (sp := .reg 4) (sm := .reg 5) (a := .reg 8)
+    (q := pow16Expr (.reg 0)) (Q := 2 ^ t) (not_clip_both hx (by omega))
+    rfl rfl rfl (eval_pow16Expr _ _)
+  rw [← shiftClipApprox_emod hx] at e₁
+  have e₂ := fun u => eval_clipExpr (r := write (t :: 0 :: 0 :: 0 :: S) 1 u) (sp := .reg 6)
+    (sm := .reg 7) (a := .reg 9) (q := pow16Expr (.sub (.reg 0) (.const 1))) (Q := 2 ^ (t - 1))
+    (not_clip_both hx (by omega)) rfl rfl rfl (eval_pow16Expr _ _)
+  have hdig : IsSignedDigit (diffDigit (shiftClipApprox v x) t) :=
+    diffDigit_isSignedStream (abs_shiftClipVal_le_one v _) (shiftClipApprox_isScaledApprox v hx) t
+  have := hm (t + v + 4)
+  have := hm (t + v + 3)
+  have := hm' (t + v + 4)
+  have := hm' (t + v + 3)
+  have : (if 1 ≤ cmpPrefix x (unitAt v 1) (t + v + 3) then 2 ^ (t - 1) % 16
+      else if cmpPrefix x (unitAt v (-1)) (t + v + 3) ≤ -1 then (16 - 2 ^ (t - 1) % 16) % 16
+      else (intPrefix x (t + v + 3) % 256).toNat / 16) ≤ 15 := by
+    split_ifs <;> omega
+  refine ⟨_, .seq hrun (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.assign ?_ ?_))), ?_⟩
+  iterate 5
+    refine hR t (by omega) _ (Nat.le_of_ble_eq_true rfl) ?_
+    try simp only [e₂]
+    try simp only [write, List.headD, List.tail_cons, e₁]
+    simp only [hS]
+    have := Nat.mod_lt (2 ^ t) (by norm_num : 16 > 0)
+    have := Nat.mod_lt (2 ^ (t - 1)) (by norm_num : 16 > 0)
+    have := Int.emod_nonneg (shiftClipApprox v x t) (by norm_num : (16 : ℤ) ≠ 0)
+    have := Int.emod_lt_of_pos (shiftClipApprox v x t) (by norm_num : (0 : ℤ) < 16)
+    bound_entries
+  · refine hR t (by omega) _ (Nat.le_of_ble_eq_true rfl) ?_
+    simp only [e₂]
+    simp only [write, List.headD, List.tail_cons, e₁, eval_decodeExpr]
+    simp only [hS, List.forall_mem_cons]
+    have := Nat.mod_lt (2 ^ (t - 1)) (by norm_num : 16 > 0)
+    have := Int.emod_nonneg (shiftClipApprox v x t) (by norm_num : (16 : ℤ) ≠ 0)
+    have := Int.emod_lt_of_pos (shiftClipApprox v x t) (by norm_num : (0 : ℤ) < 16)
+    exact ⟨(decodeCode_lt _ _ _).le.trans (by omega), by omega, by omega, by omega,
+      by omega, by omega, by omega, by omega, by omega, by omega, by simp⟩
+  · rw [code_diffDigit hdig]
+    simp only [e₂]
+    simp only [write, List.headD, List.tail_cons, e₁, eval_decodeExpr]
+    exact decodeCode_congr rfl fun ht0 => by
+      rw [shiftClipApprox_emod hx, show t - 1 + v + 4 = t + v + 3 by omega]
 
 /-- **The shift and clip** by `v` answers the digits of `max (-1) (min 1 (2 ^ v * x))`, the
 difference digits of `Cslib.SignedDigitStream.shiftClipApprox`, at the places up to
@@ -606,24 +721,17 @@ theorem clipBody_digitProc {p pl d v J J' D b M : ℕ} {Ok : List ℕ → Prop} 
   have hrun := zeroScan_runs_six (f := clipF v) (m := 5) (ahead := v + 5) (t := t)
     (st₀ := [13, 13, 13, 13, 0, 0]) (N := D * t + (b + (v + 5) * D + 127)) (setup := clipSetup)
     (step := clipStep pl v) hd hd hD hg (hx g hg) (hx g hg) hR
-    (fun i c₁ _ s₀ s₁ _ _ _ _ _ _ hb => by
-      have := cmpCode_le s₀ c₁ (6 + eqInd i v)
-      have := cmpCode_le s₁ c₁ (6 - eqInd i v)
-      simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
-        and_true] at hb
-      exact ⟨rfl, by simp only [clipF, List.getD_cons_zero, List.getD_cons_succ]; bound_entries⟩)
-    (fun i c₁ c₂ r s₀ s₁ _ _ _ _ n hi hb hc₁ hc₂ hr => by
-      simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
-        and_true] at hb
-      have := cmpCode_le s₀ c₁ (6 + eqInd i v)
-      have := cmpCode_le s₁ c₁ (6 - eqInd i v)
-      have hgi : (write g pl i).getD pl 0 = i := getD_write_self _ _ _
-      refine runs_of_end_eq (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_)
-        (.seq (.load ?_ ?_) (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_)
-        (.seq (.assign ?_ ?_) (.assign ?_ ?_)))))))) ?_
-      all_goals try simp only [write, List.headD, List.tail_cons, Expr.eval, hgi,
-        List.getD_cons_zero, List.getD_cons_succ, eval_cmpExpr, eval_eqExpr, clipF]
-      all_goals exact hR i hi.le _ (by simp) (by bound_entries))
+    (fun i c₁ c₂ _ _ _ _ _ _ _ _ hb => clipF_inv v i c₁ c₂ ⟨rfl, hb⟩)
+    (fun i c₁ c₂ r s₀ s₁ s₂ s₃ s₄ s₅ n hi hb hc₁ hc₂ hr => by
+      have hf : ∀ a ≤ J, Fits W G (write g pl i, [a, c₁, c₂, r, s₀, s₁, s₂, s₃, s₄, s₅]) :=
+        fun a ha => hR i hi.le _ (by simp) (by
+          simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+            and_true] at hb ⊢
+          omega)
+      refine .seq (runs_of_end_eq (.load (hf 0 (by omega)) ?_) ?_)
+        (clipUpdate_runs hR hi.le hc₁ hc₂ hr (by simpa using hb) fun _ => eval_eqExpr _ _ _)
+      · simpa only [write, List.headD, List.tail_cons, getD_write_self] using hf i hi.le
+      · simp only [write, List.tail_cons, getD_write_self])
     (by norm_num)
     (by
       refine runs_of_end_eq (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_)
@@ -633,59 +741,108 @@ theorem clipBody_digitProc {p pl d v J J' D b M : ℕ} {Ok : List ℕ → Prop} 
     ⟨rfl, by bound_entries⟩ (by omega)
     (by have : D * (t + (v + 5)) = D * t + (v + 5) * D := by ring
         omega)
-  set S := [(cmpPrefix (x g) (unitAt v 1) (t + v + 4) + 13).toNat,
-    (cmpPrefix (x g) (unitAt v (-1)) (t + v + 4) + 13).toNat,
-    (cmpPrefix (x g) (unitAt v 1) (t + v + 3) + 13).toNat,
-    (cmpPrefix (x g) (unitAt v (-1)) (t + v + 3) + 13).toNat,
-    (intPrefix (x g) (t + v + 4) % 256).toNat, (intPrefix (x g) (t + v + 3) % 256).toNat] with hS
-  rw [scanFold_clipF (hx g hg) v, show t + (v + 5) - 1 = t + v + 3 + 1 by omega,
-    show t + (v + 5) = t + v + 4 + 1 by omega] at hrun
-  simp only [cmpAt_succ, pre256_succ, ← hS] at hrun
-  have hm := fun K => cmpAt_mem (x g) (unitAt v 1) (K + 1)
-  have hm' := fun K => cmpAt_mem (x g) (unitAt v (-1)) (K + 1)
-  simp only [cmpAt_succ] at hm hm'
-  have e₁ := eval_clipExpr (r := t :: 0 :: 0 :: 0 :: S) (sp := .reg 4) (sm := .reg 5) (a := .reg 8)
-    (q := pow16Expr (.reg 0)) (Q := 2 ^ t) (not_clip_both (hx g hg) (by omega))
-    rfl rfl rfl (eval_pow16Expr _ _)
-  rw [← shiftClipApprox_emod (hx g hg)] at e₁
-  have e₂ := fun u => eval_clipExpr (r := write (t :: 0 :: 0 :: 0 :: S) 1 u) (sp := .reg 6)
-    (sm := .reg 7) (a := .reg 9) (q := pow16Expr (.sub (.reg 0) (.const 1))) (Q := 2 ^ (t - 1))
-    (not_clip_both (hx g hg) (by omega)) rfl rfl rfl (eval_pow16Expr _ _)
-  have hdig : IsSignedDigit (diffDigit (shiftClipApprox v (x g)) t) :=
-    diffDigit_isSignedStream (abs_shiftClipVal_le_one v _)
-      (shiftClipApprox_isScaledApprox v (hx g hg)) t
-  have := hm (t + v + 4)
-  have := hm (t + v + 3)
-  have := hm' (t + v + 4)
-  have := hm' (t + v + 3)
-  have : (if 1 ≤ cmpPrefix (x g) (unitAt v 1) (t + v + 3) then 2 ^ (t - 1) % 16
-      else if cmpPrefix (x g) (unitAt v (-1)) (t + v + 3) ≤ -1 then (16 - 2 ^ (t - 1) % 16) % 16
-      else (intPrefix (x g) (t + v + 3) % 256).toNat / 16) ≤ 15 := by
-    split_ifs <;> omega
-  refine ⟨_, .seq hrun (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.assign ?_ ?_))), rfl, ?_⟩
-  iterate 5
-    refine hR t (by omega) _ (Nat.le_of_ble_eq_true rfl) ?_
-    try simp only [e₂]
-    try simp only [write, List.headD, List.tail_cons, e₁]
-    simp only [hS]
-    have := Nat.mod_lt (2 ^ t) (by norm_num : 16 > 0)
-    have := Nat.mod_lt (2 ^ (t - 1)) (by norm_num : 16 > 0)
-    have := Int.emod_nonneg (shiftClipApprox v (x g) t) (by norm_num : (16 : ℤ) ≠ 0)
-    have := Int.emod_lt_of_pos (shiftClipApprox v (x g) t) (by norm_num : (0 : ℤ) < 16)
-    bound_entries
-  · refine hR t (by omega) _ (Nat.le_of_ble_eq_true rfl) ?_
-    simp only [e₂]
-    simp only [write, List.headD, List.tail_cons, e₁, eval_decodeExpr]
-    simp only [hS, List.forall_mem_cons]
-    have := Nat.mod_lt (2 ^ (t - 1)) (by norm_num : 16 > 0)
-    have := Int.emod_nonneg (shiftClipApprox v (x g) t) (by norm_num : (16 : ℤ) ≠ 0)
-    have := Int.emod_lt_of_pos (shiftClipApprox v (x g) t) (by norm_num : (0 : ℤ) < 16)
-    exact ⟨(decodeCode_lt _ _ _).le.trans (by omega), by omega, by omega, by omega,
-      by omega, by omega, by omega, by omega, by omega, by omega, by simp⟩
-  · rw [getD_write_self, code_diffDigit hdig]
-    simp only [e₂]
-    simp only [write, List.headD, List.tail_cons, e₁, eval_decodeExpr]
-    exact decodeCode_congr rfl fun ht0 => by
-      rw [shiftClipApprox_emod (hx g hg), show t - 1 + v + 4 = t + v + 3 by omega]
+  obtain ⟨r, hr, hc⟩ := clipDecode_runs (hx g hg) hR (by omega) hrun
+  exact ⟨_, hr, rfl, hc⟩
+
+/-! ### Shift and clip by the value of a global register -/
+
+/-- Start the scan of the shift and clip by the value `v` of the global register `gv` for a
+request at the place `t`: the places `0, …, t + v + 4`, with zeros in the local registers up to
+`9`. -/
+private def clipVarInit (pl gv : ℕ) : Stmt :=
+  .seq (.assign 9 (.const 0)) <| .seq (.load 0 pl) <| .seq (.load 3 gv) <|
+  .seq (.assign 3 (.add (.reg 0) (.add (.reg 3) (.const 5)))) <|
+  .seq (.store pl (.const 0)) (.assign 0 (.const 0))
+
+/-- The step of the shift and clip by the value of the global register `gv`: the transition of
+`clipStep`, with the test of the place against the shift in local register `9` before it holds
+the prefix at the place before. -/
+private def clipVarStep (pl gv : ℕ) : Stmt :=
+  .seq (.seq (.load 0 pl) <| .seq (.load 9 gv) <|
+    .assign 9 (.sub (.const 1) (.add (.sub (.reg 0) (.reg 9)) (.sub (.reg 9) (.reg 0)))))
+    (clipUpdate (.reg 9))
+
+/-- End the scan of the shift and clip by the value of the global register `gv`: move the place
+register back to the place of the request and put it in local register `0`. -/
+private def clipVarExit (pl gv : ℕ) : Stmt :=
+  .seq (.load 0 pl) <| .seq (.load 1 gv) <|
+  .seq (.store pl (.sub (.reg 0) (.add (.reg 1) (.const 5)))) <|
+  .seq (.assign 0 (.sub (.reg 0) (.add (.reg 1) (.const 5)))) (.assign 1 (.const 0))
+
+/-- The shift and clip by the value of the global register `gv`: `clipBody` with the shift read
+from `gv` at the start, in each step and at the end of the scan. -/
+def clipVarBody (pl d gv : ℕ) : Stmt :=
+  .seq (.seq (clipVarInit pl gv) (.seq clipSetup
+    (.seq (scanLoop pl d d (clipVarStep pl gv)) (clipVarExit pl gv)))) clipDecode
+
+/-- **The shift and clip by the value of a global register** `gv` answers the digits of
+`max (-1) (min 1 (2 ^ v * x))` for the value `v` of `gv`, at the places up to `J'` with
+`J' + V + 5 ≤ J` for a bound `V` of `v`, if the operand answers a stream at the places up to `J`.
+The budget is
+`D * t + (b + (V + 5) D + 127)`. -/
+theorem clipVarBody_digitProc {p pl d gv J J' D b V M : ℕ} {Ok : List ℕ → Prop}
+    {x : List ℕ → ℕ → ℤ} (hp : P.body p = clipVarBody pl d gv)
+    (hd : DigitProc P w W G pl d Ok x J D b) (hx : ∀ g, Ok g → IsSignedStream (x g))
+    (hgv : gv ≠ pl) (hV : ∀ g, Ok g → g.getD gv 0 ≤ V) (hD : 2 ≤ D) (hM : J + 1024 ≤ 2 ^ M)
+    (hW : 12 * (2 * M + 1) ≤ W) (hJ : J' + V + 5 ≤ J) :
+    DigitProc P w W G pl p Ok (fun g => diffDigit (shiftClipApprox (g.getD gv 0) (x g))) J' D
+      (b + (V + 5) * D + 127) := by
+  intro g hg t ht _ rfl
+  rw [hp]
+  have hR : Room W G pl J g := room_of_le hW hM fun j hj => hd.width_write_le hg hj
+  have hv := hV g hg
+  beta_reduce
+  generalize hvg : g.getD gv 0 = v at hv ⊢
+  have hgv' : ∀ i, (write g pl i).getD gv 0 = v := fun i => by rw [getD_write_ne hgv, hvg]
+  have hinit : P.Runs w W G (clipVarInit pl gv) (write g pl t, []) (D * t + (b + (V + 5) * D + 127))
+      (write g pl 0, 0 :: 0 :: 0 :: (t + (v + 5)) :: [0, 0, 0, 0, 0, 0]) := by
+    refine runs_of_end_eq (.seq (.assign (hR t (by omega) [] (by simp) (by simp)) ?_)
+      (.seq (.load ?_ ?_) (.seq (.load ?_ ?_) (.seq (.assign ?_ ?_)
+        (.seq (.store ?_ ?_) (.assign ?_ ?_)))))) ?_
+    all_goals simp only [write, List.headD, List.tail_nil, List.tail_cons, getD_write_self, hgv',
+      Expr.eval, List.getD_cons_zero, List.getD_cons_succ, write_write]
+    all_goals exact hR _ (by omega) _ (by simp) (by bound_entries)
+  have hscan := scanLoop_runs (Inv := fun st => st.length = 6 ∧ ∀ u ∈ st, u ≤ 511) (Ws := 114)
+    (f := clipF v) (step := clipVarStep pl gv) hd hd hD hg (hx g hg) (hx g hg)
+    (fun a c₁ c₂ r st hst ha hc₁ hc₂ hr => (hR 0 (by omega) _ (by simp [hst.1]) (by
+      simp only [List.forall_mem_cons]
+      exact ⟨by omega, by omega, by omega, by omega, fun u hu => (hst.2 u hu).trans (by omega)⟩)).2)
+    (fun _ hst => (Small.width_le (c := 6) (s := 9) ⟨hst.1.le, fun u hu =>
+      (hst.2 u hu).trans_lt (by norm_num)⟩).trans (by omega))
+    (fun i c₁ c₂ _ _ _ hst => clipF_inv v i c₁ c₂ hst)
+    (fun i c₁ c₂ r st n hi ⟨hl, hb⟩ hc₁ hc₂ hr => match st, hl, hb with
+      | [s₀, s₁, s₂, s₃, s₄, s₅], _, hb => by
+        simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+          and_true] at hb
+        refine runs_of_end_eq (.seq
+          (runs_of_end_eq (.seq (.load ?_ ?_) (.seq (.load ?_ ?_) (.assign ?_ ?_))) ?_)
+          (clipUpdate_runs (s₅ := eqInd i v) hR hi.le hc₁ hc₂ hr ⟨hb.1, hb.2.1, hb.2.2.1,
+            hb.2.2.2.1, hb.2.2.2.2.1, (Nat.sub_le _ _).trans (by norm_num)⟩ fun _ => rfl)) rfl
+        all_goals try simp only [write, List.headD, List.tail_cons, Expr.eval,
+          List.getD_cons_zero, List.getD_cons_succ, getD_write_self, hgv', eqInd]
+        all_goals exact hR i hi.le _ (by simp) (by bound_entries))
+    (n := t + (v + 5)) (N := D * t + (b + (V + 5) * D + 127)) (j := 0)
+    (st := [13, 13, 13, 13, 0, 0]) (by omega)
+    ⟨rfl, by bound_entries⟩ (by nlinarith [Nat.mul_le_mul_left D hv])
+  obtain ⟨hl, hb⟩ := scanFold_inv (Inv := fun st => st.length = 6 ∧ ∀ u ∈ st, u ≤ 511)
+    (f := clipF v) (e₁ := fun i => code (x g i)) (e₂ := fun i => code (x g i))
+    (fun i c₁ c₂ _ _ _ hst => clipF_inv v i c₁ c₂ hst) (fun i => code_le (hx g hg i))
+    (fun i => code_le (hx g hg i)) (st := [13, 13, 13, 13, 0, 0]) ⟨rfl, by bound_entries⟩ 0
+    (t + (v + 5))
+  refine (clipDecode_runs (v := v) (hx g hg) hR (by omega)
+    (.seq hinit (.seq ?_ (.seq hscan ?_)))).elim fun r h => ⟨_, h.1, rfl, h.2⟩
+  · refine runs_of_end_eq (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_)
+      (.assign ?_ ?_)))) ?_
+    all_goals try simp only [write, List.headD, List.tail_cons, Expr.eval]
+    all_goals exact hR 0 (by omega) _ (by simp) (by bound_entries)
+  · generalize scanFold (clipF v) _ _ 0 (t + (v + 5)) _ = st at hl hb
+    have hb' : ∀ u ∈ st, u ≤ J + 1023 := fun u hu => (hb u hu).trans (by omega)
+    refine runs_of_end_eq (.seq (.load ?_ ?_) (.seq (.load ?_ ?_) (.seq (.store ?_ ?_)
+      (.seq (.assign ?_ ?_) (.assign ?_ ?_))))) ?_
+    all_goals simp only [write, List.headD, List.tail_cons, Expr.eval, getD_write_self, hgv',
+      List.getD_cons_zero, List.getD_cons_succ, write_write, Nat.add_sub_cancel, Nat.zero_add]
+    all_goals exact hR _ (by omega) _ (by simp [hl]) (by
+      simp only [List.forall_mem_cons]
+      exact ⟨by omega, by omega, by omega, by omega, hb'⟩)
 
 end Turing.CounterProgram.WithCalls.Digits

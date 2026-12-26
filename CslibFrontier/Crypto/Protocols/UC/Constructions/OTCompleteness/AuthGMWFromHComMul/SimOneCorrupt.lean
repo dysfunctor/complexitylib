@@ -207,6 +207,7 @@ private structure OneInv (c : ℕ) (C : Finset (Fin 2)) (h : Fin 2)
   f_opened : ∀ w, pR.opened w = if sF.opened w h then sF.wires w else none
   f_opened_wire : ∀ w, sF.opened w h = true → (sF.wires w).isSome = true
   f_aborted : pR.aborted = sF.aborted
+  f_canAbort : sF.canAbort = decide C.Nonempty
   f_corrupt_cmd : ∀ w, pR.ready w = false → sF.wireCmd w (1 - h) = none
   p_ready_lt : ∀ w, pR.ready w = true → w < c ∧ pR.shareCommitted w = true
   p_shCom_started : ∀ w, pR.shareCommitted w = true → pR.started w = true
@@ -252,7 +253,7 @@ private abbrev OneRel (c : ℕ) (C : Finset (Fin 2)) (h : Fin 2)
 
 private theorem oneInv_init (c : ℕ) (C : Finset (Fin 2)) (h : Fin 2) :
     OneRel c C h ((fun _ => {}), HComMulState.init (6 * c + 1) C)
-      (AGMWSimState.init c C, { cap := c }) :=
+      (AGMWSimState.init c C, { cap := c, canAbort := decide C.Nonempty }) :=
   { hm_sound := ⟨rfl, fun _ => rfl,
       by simp [agmwBank, HComMulState.init, HComAndState.init, HCom2State.init],
       by simp [agmwBank, HComMulState.init, HComAndState.init, HCom2State.init],
@@ -266,7 +267,7 @@ private theorem oneInv_init (c : ℕ) (C : Finset (Fin 2)) (h : Fin 2) :
     ctrl := ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, by simp⟩
     f_cap := rfl, f_cmd := fun _ => rfl, f_inVal := fun _ => rfl, f_inVal_some := by simp
     f_openVote := fun _ _ => rfl, f_ready := fun _ => rfl, f_opened := fun _ => rfl
-    f_opened_wire := by simp, f_aborted := rfl, f_corrupt_cmd := fun _ _ => rfl
+    f_opened_wire := by simp, f_aborted := rfl, f_canAbort := rfl, f_corrupt_cmd := fun _ _ => rfl
     p_ready_lt := by simp, p_shCom_started := by simp, p_started_cmd := by simp
     p_openStarted := by simp, h_zero := rfl, h_share := fun _ => rfl, h_locAnd := fun _ => rfl
     h_req := by simp [HComMulState.init], h_req_ab := fun _ => rfl, h_req_ba := fun _ => rfl
@@ -1320,6 +1321,7 @@ private theorem net_finalizeWire (hh : h ∉ C) (hc : 1 - h ∈ C)
         f_opened_wire := fun w' ho => if hw' : w' = w then by simp [hw']
           else by simpa [hw', hwires] using hI.f_opened_wire w' (hopened ▸ ho)
         f_aborted := habF ▸ hI.f_aborted
+        f_canAbort := (AuthGMWState.onInput_canAbort _ _ _).trans hI.f_canAbort
         f_corrupt_cmd := fun w' hr' => by
           have hw' : w' ≠ w := fun e => by simp [e] at hr'
           dsimp only [sF1]
@@ -1554,9 +1556,11 @@ private theorem oneInv_net (hh : h ∉ C) (hc : 1 - h ∈ C)
   | finalizeOpen w r => exact net_finalizeOpen hh hc hI w r
   | abort =>
     have hne : C.Nonempty := ⟨1 - h, hc⟩
+    have hca : sF.canAbort = true := hI.f_canAbort.trans (decide_eq_true hne)
     refine ⟨({ sS with party := agmwSetAbort C sS.party }, { sF with aborted := true }),
       by simp only [agmwSimNet, ite_eq_left hne, ite_eq_right hnb, agmwSimRun_bind,
-        agmwSimRun_back, agmwSimRun_pure, PMF.pure_bind, AuthGMWState.onBackdoor], ?_⟩
+        agmwSimRun_back, agmwSimRun_pure, PMF.pure_bind,
+        AuthGMWState.onBackdoor_abort_of_canAbort hca], ?_⟩
     dsimp only [OneRel, agmwRealNetStep, agmwSetAbort]
     simp only [ite_eq_left hne, ite_eq_right hh]
     exact { hI with ctrl := { hI.ctrl with aborted_eq := rfl }, f_aborted := rfl }

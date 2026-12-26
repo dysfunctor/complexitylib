@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PolyTime.Int.Table
 public import CslibFrontier.Computability.PolyTime.ParityFactorEval.Univariate
 public import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
 public import Mathlib.Algebra.Polynomial.Taylor
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Length
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn

@@ -79,6 +79,8 @@ covered, because the existing game gives the forger only the public key.
   targeting the strict-PPT simulator's law directly.
 * `discreteLogGame_schnorrForkingAdversary`: its discrete-log game is that typed one-way game.
 * `DiscreteLog.eufCma_schnorrNativeROMScheme`: EUF-CMA security under `F.DiscreteLog`.
+* `DiscreteLog.eufCma_schnorrEncodedROMScheme`: modular-challenge EUF-CMA security for
+  `schnorrEncodedROMScheme` with arbitrary close key and nonce laws.
 
 ## References
 
@@ -614,8 +616,9 @@ theorem DiscreteLog.eufCma_schnorrNativeROMScheme {description : ℕ → F.Desc}
 variable {F} in
 /-- **Modular-challenge EUF-CMA security for `schnorrEncodedROMScheme` without a `2 ^ width n ≤ q`
 cap**: holds for any strict-PPT key generator `keyGen` whose output distribution stays within
-negligible statistical distance `δkey n` of `F.schnorrIdealKeyGen (description n)`, with randomized
-nonces `F.sampleExp` and any polynomial-time challenge width `width` having negligible
+negligible statistical distance `δkey n` of `F.schnorrIdealKeyGen (description n)`, any nonce law
+`nonceLaw n` within negligible statistical distance `δnonce n` of uniform
+`ZMod (F.order (description n))`, and any polynomial-time challenge width `width` having negligible
 `1 / 2 ^ width n`. -/
 theorem DiscreteLog.eufCma_schnorrEncodedROMScheme {description : ℕ → F.Desc}
     (hDL : F.DiscreteLog fun n => PMF.pure (description n))
@@ -627,11 +630,14 @@ theorem DiscreteLog.eufCma_schnorrEncodedROMScheme {description : ℕ → F.Desc
       fun p => keyGen p.1 p.2)
     {δkey : ℕ → ℝ≥0} (hδkey : Negligible δkey)
     (hcloseKey : ∀ n, CloseTo (ProbComp.eval (keyGen n (description n)))
-      (F.schnorrIdealKeyGen (description n)) (δkey n)) :
+      (F.schnorrIdealKeyGen (description n)) (δkey n))
+    {nonceLaw : ∀ n, PMF (ZMod (F.order (description n)))}
+    {δnonce : ℕ → ℝ≥0} (hδnonce : Negligible δnonce)
+    (hcloseNonce : ∀ n, CloseTo (nonceLaw n)
+      (PMF.uniformOfFintype (ZMod (F.order (description n)))) (δnonce n)) :
     ROMSignature.EUFCMA (fun n => encBitString (width n))
       (fun n => F.schnorrEncodedROMScheme (description n) (width n)
-        (ProbComp.eval (keyGen n (description n)))
-        ((ProbComp.eval (F.sampleExp n (description n))).map Nat.cast)) := by
+        (ProbComp.eval (keyGen n (description n))) (nonceLaw n)) := by
   obtain ⟨genC, genD, hgenLen⟩ := hkeyGen.length_le
   obtain ⟨keyC, keyD, hkeyBound⟩ := polynomiallyBounded_iff_le.mp
     (show PolynomiallyBounded fun n =>
@@ -648,8 +654,7 @@ theorem DiscreteLog.eufCma_schnorrEncodedROMScheme {description : ℕ → F.Desc
   have hbudget := polynomiallyBounded_savedCoinBudget c e keyC keyD
   have hbound : ∀ n, (Game.succProbability (wordEufCmaGame (encBitString (width n))
       (F.schnorrEncodedROMScheme (description n) (width n)
-        (ProbComp.eval (keyGen n (description n)))
-        ((ProbComp.eval (F.sampleExp n (description n))).map Nat.cast)) (program n)) : ℝ) ≤
+        (ProbComp.eval (keyGen n (description n))) (nonceLaw n)) (program n)) : ℝ) ≤
       savedCoinBudget c e keyC keyD n *
           (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) *
           ((F.order (description n) : ℝ≥0)⁻¹ : ℝ) +
@@ -660,16 +665,15 @@ theorem DiscreteLog.eufCma_schnorrEncodedROMScheme {description : ℕ → F.Desc
           (Game.succProbability (F.discreteLogGame (fun m => PMF.pure (description m))
               (F.schnorrForkingAdversary machine c e keyC keyD width) n) +
             ((F.order (description n) : ℝ≥0)⁻¹ : ℝ) + (1 / 2 ^ width n : ℝ))) +
-        ((δkey n : ℝ) + savedCoinBudget c e keyC keyD n * (1 / 2 ^ n : ℝ)) := fun n => by
+        ((δkey n : ℝ) + savedCoinBudget c e keyC keyD n * (δnonce n : ℝ)) := fun n => by
     obtain ⟨hcall, hEqGame⟩ := hgame n (BitString (width n)) (encBitString (width n))
       (F.schnorrEncodedROMScheme (description n) (width n)
-        (ProbComp.eval (keyGen n (description n)))
-        ((ProbComp.eval (F.sampleExp n (description n))).map Nat.cast)) rfl
+        (ProbComp.eval (keyGen n (description n))) (nonceLaw n)) rfl
     rw [hEqGame]
     have hworld := Game.coe_succProbability_le_add_of_advantage_le
       (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp
-        (F.closeTo_eufCmaGame_schnorrEncodedROMScheme_of_closeTo (description n) n (width n)
-          (ProbComp.eval (keyGen n (description n))) (hcloseKey n) _ hcall)))
+        (F.closeTo_eufCmaGame_schnorrEncodedROMScheme_of_closeTo (description n) (width n)
+          (hcloseKey n) (hcloseNonce n) _ hcall)))
     have hfs := succProbability_eufCmaGame_schnorrWordROMScheme_le_discreteLogGame
       machine c e keyC keyD width description n hcall
     push_cast at hworld hfs ⊢

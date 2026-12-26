@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
+import CslibFrontier.Languages.Probabilistic.QueryCount.QueriesSatisfy
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
@@ -303,19 +304,6 @@ private theorem pmf_mapM_range_eq_piFin {β : Type} :
       Fin.cons_zero, Fin.cons_succ]
     rfl
 
-private theorem queriesSatisfy_and {ι : Type} {spec : OracleSpec ι} {α : Type}
-    {p q : ι → Prop} {program : OracleComp spec α}
-    (hp : OracleComp.QueriesSatisfy p program)
-    (hq : OracleComp.QueriesSatisfy q program) :
-    OracleComp.QueriesSatisfy (fun x => p x ∧ q x) program := by
-  induction program with
-  | pure a => exact OracleComp.QueriesSatisfy.pure a
-  | liftBind x cont ih =>
-    obtain ⟨hpx, hpcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
-    obtain ⟨hqx, hqcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hq
-    exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
-      ⟨⟨hpx, hqx⟩, fun r => ih r (hpcont r) (hqcont r)⟩
-
 private theorem queriesSatisfy_iterate {ι : Type} {spec : OracleSpec ι} {σ : Type}
     {p : ι → Prop} {step : σ → OracleComp spec σ}
     (hstep : ∀ s, OracleComp.QueriesSatisfy p (step s)) (count : ℕ) (initial : σ) :
@@ -420,7 +408,7 @@ theorem exists_resource_bounds {law : α → PMF γ} (h : IsHybridQPTOn input ou
       ∃ q : CircuitSampleRequest, q.WellFormed ∧
         CircuitSampleRequest.enc q = req.2 ∧
         q.width + q.gates.length + q.input.length ≤ T :=
-    (queriesSatisfy_and (hvalid a) hsize).mono fun
+    (OracleComp.QueriesSatisfy.and (hvalid a) hsize).mono fun
       | .inl _, _ => trivial
       | .inr req, ⟨⟨q, hwf, henc⟩, hlen⟩ =>
         ⟨q, hwf, henc, q.width_add_gates_length_le_enc.trans (henc ▸ hlen)⟩

@@ -101,10 +101,9 @@ confining all writes to the pre-forest bitstream word slice
   and realization for `unpackSlotCodeGenProg`.
 * `SubtreeRebuild.realizes_writeItemNewCodeGen`, `SubtreeRebuild.writeItemNewCode_framedTriple`:
   realization and cost-`4` `Memory.FramedTriple` specification for `writeItemNewCodeGenProg`.
-* `SubtreeRebuild.canonical_preForest_ctx`, `SubtreeRebuild.canonical_packSlotCode_lt`,
-  `SubtreeRebuild.readBitsAt_congr_ge`: canonical `CanonicalPreForestCtx` from `ValidRegime` and
-  `U ≤ 2 ^ w`, `descFieldBits` width bound for `packSlotCode`, and `readBitsAt` congruence above a
-  stream base.
+* `SubtreeRebuild.canonical_preForest_ctx`, `SubtreeRebuild.canonical_packSlotCode_lt`: canonical
+  `CanonicalPreForestCtx` from `ValidRegime` and `U ≤ 2 ^ w`, and `descFieldBits` width bound for
+  `packSlotCode`.
 * `SubtreeRebuild.realizes_mirrorSub3SeedGen`, `SubtreeRebuild.mirrorSub3Seed_raw_spec`:
   realization and raw canonical cost-`54` `Memory.FramedTriple` specification for
   `mirrorSub3SeedGenProg`.
@@ -736,13 +735,6 @@ private theorem zeroItemNewCodeLoop_spec {w totalBits len : ℕ} {e : ItemBufEnv
 
 /-! ## Section 4: Unified Level-3 DFS Seed Mirroring -/
 
-/-- `readBitsAt` depends only on memory words at or above `sb`. -/
-theorem readBitsAt_congr_ge {sb off width w : ℕ} {mem' mem : ℕ → ℕ}
-    (heq : ∀ a, sb ≤ a → mem' a = mem a) :
-    readBitsAt sb off width w mem' = readBitsAt sb off width w mem :=
-  readBitSlice_congr (heq _ (Nat.le_add_right _ _))
-    (heq _ ((Nat.le_add_right _ _).trans (Nat.le_succ _)))
-
 /-- At any canonical level `1 ≤ ℓ₀ ≤ depth`, a slot code whose three components are each below
 `2 ^ (P.idBits ℓ₀ / 4)` fits strictly inside a `descFieldBits P`-bit field. -/
 theorem canonical_packSlotCode_lt {U V n R p_min q_min p_max q_max ℓ₀ ℓ r sl : ℕ}
@@ -1069,9 +1061,10 @@ theorem mirrorSub3Seed_raw_spec
         (congrArg₂ (fun c i => c * (i + 4)) (ite_eq_left h1 : dℓ.tableCap = P.tableCap ℓ)
           (ite_eq_left h1 : dℓ.idBits = P.idBits ℓ))
     have hdst_eq : seedDstOf arg dℓ = dst :=
-      congrArg₂ (fun rel sn => sub3BaseOffOf P + (u.val / 2 ^ cb) *
+      (congrArg₂ (fun rel sn => sub3BaseOffOf P + (u.val / 2 ^ cb) *
           sub3TotalBits P (leafSubBitsOf P) + rel + (u.val % 2 ^ cb) * sn)
-        (ite_eq_left h3 : dℓ.sub3RelOff = sub3RelOff P (leafSubBitsOf P) ℓ) hsn_eq
+        (ite_eq_left h3 : dℓ.sub3RelOff = sub3RelOff P (leafSubBitsOf P) ℓ) hsn_eq).trans
+        (sub3NodeOff_eq P (u.val / 2 ^ cb) ℓ (u.val % 2 ^ cb)).symm
     have hd : readLevelDescPure ⟨arg.env.ip.streamBase, arg.env.ip.descBaseOff,
         arg.env.ip.descFieldBits, arg.env.ip.w, arg.level⟩ s.mem = dℓ := hdesc h3
     refine ⟨⟨hctx.two_le_w, hℓ, fun _ => ?_⟩, ?_⟩

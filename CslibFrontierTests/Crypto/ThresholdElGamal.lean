@@ -1639,10 +1639,10 @@ example :
       (fun n q (A : ThresholdForger) => A.IsPPT ∧ ∀ input, (A.forge n input).IsQueryBounded q)
       (fun _ _ => (1 / 2 : ℝ≥0)) := by
   have hm0 : safePrimeM compDesc253 ≠ 0 := by decide
-  refine ⟨succProbability_rsaTrapdoorForger_pure_eq_one 3 2 8 0 compDesc253 (by decide) hm0
-    (by decide), ?_⟩
+  refine ⟨succProbability_rsaTrapdoorForger_pure_eq_one 3 2 8 0 compDesc253 (by decide) (by decide)
+    hm0 (by decide), ?_⟩
   exact not_threshRSASuccWithin_of_key_mass (fun _ => PMF.pure compDesc253) 3 2 compDesc253
-    0 1 (by decide) hm0
+    0 1 (by decide) (by decide) hm0
     ⟨isPPT_rsaTrapdoorForger _ _ _, fun input => isQueryBounded_rsaTrapdoorForger _ _ _ _ input⟩
     (by simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]; norm_num)
 
@@ -1739,7 +1739,7 @@ example :
   have hwin : Game.succProbability (staticUnverifiedThreshRSAEufCmaGame
       (fun _ => PMF.pure compDesc94417) 3 2 (rsaTrapdoorForger 94417 75037 17) 7) = 1 :=
     succProbability_rsaTrapdoorForger_pure_eq_one 3 2 17 7 compDesc94417
-      (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by decide) (by decide)
   obtain ⟨B, _, _, hle⟩ := exists_withinRSAInversionControl_staticUnverifiedThreshRSA_le 3 2 1 0
     (isPPT_rsaTrapdoorForger 94417 75037 17)
   have hlt1 : threshConcreteError 3 2 64 1 0 7 (1 / 16) < 1 :=

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.LinearProgramming
 public import CslibFrontier.Computability.Complexity.Problems.OptimalDecoupling
 public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Algorithms.TemporalNetworks.LinearDecoupling
+import CslibFrontier.Computability.Complexity.Problems.LinearProgramming.Khachiyan
 import CslibFrontier.Computability.Complexity.Problems.RationalLinearProgramming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -35,13 +36,14 @@ most one. For these the problem reduces to linear programming in polynomial time
   polynomial-time reduction to the feasibility of linear programs.
 * `Cslib.Complexity.OptimalDecoupling.linearDecoupling_mem_NP_inter_coNP`: the problem is in NP and
   in coNP. So it is not NP-hard, unless NP and coNP are equal.
-* `Cslib.Complexity.OptimalDecoupling.linearDecoupling_mem_P_of_lpFeasibility_mem_P`: it is in P if
-  the feasibility of linear programs is.
+* `Cslib.Complexity.OptimalDecoupling.linearDecoupling_mem_P`: it is in P, by Khachiyan's algorithm
+  for the feasibility of linear programs (`Cslib.Complexity.LPFeasibility.mem_P`).
 
 ## Differences from the source
 
 * **Polynomial time.** Theorem 5 of the source says that the problem can be solved in polynomial
-  time, since linear programs can. That fact is not in the library yet, so it is a hypothesis here.
+  time, since linear programs can. Here the linear program is decided by Khachiyan's algorithm for
+  feasibility (`Cslib.Complexity.LPFeasibility.mem_P`), on multitape Turing machines.
 * **Linear program.** The variables are all distances in the decoupling, as in the source. There is
   one more kind of inequality, which can matter if the score uses distances between time-points of
   different agents. One kind of the source follows from the others and is left out: see
@@ -321,11 +323,10 @@ theorem linearDecoupling_mem_NP_inter_coNP : LinearDecoupling K ∈ NP enc ∩ c
   ⟨(linearDecoupling_polyTimeReducible_lpFeasibility K).mem_NP LPFeasibility.mem_NP,
     (linearDecoupling_polyTimeReducible_lpFeasibility K).mem_coNP LPFeasibility.mem_coNP⟩
 
-/-- For linear scores the problem is in P if the feasibility of linear programs is
-([Planken, de Weerdt and Witteveen][PlankenEtAl2010], Theorem 5, p. 794, where this is known). -/
-theorem linearDecoupling_mem_P_of_lpFeasibility_mem_P
-    (h : LPFeasibility ∈ P LPFeasibility.encSystem) : LinearDecoupling K ∈ P enc :=
-  (linearDecoupling_polyTimeReducible_lpFeasibility K).mem_P h
+/-- **For linear scores the problem is in P** ([Planken, de Weerdt and Witteveen][PlankenEtAl2010],
+Theorem 5, p. 794): reduce to linear programming and run Khachiyan's algorithm. -/
+theorem linearDecoupling_mem_P : LinearDecoupling K ∈ P enc :=
+  (linearDecoupling_polyTimeReducible_lpFeasibility K).mem_P LPFeasibility.mem_P
 
 /-- The answer is the same in all linearly ordered fields. -/
 theorem linearDecoupling_eq (K' : Type*) [Field K'] [LinearOrder K'] [IsStrictOrderedRing K'] :

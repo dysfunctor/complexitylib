@@ -22,12 +22,25 @@ word-state UC constructions such as `AuthGMWFromHComMul.WordState` (`#1212`).
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.encAuthGMWCommitPayload`: framed binary encoding of `commitInput`
+  payloads `(w, owner, b)`.
 * `Cslib.Crypto.Protocols.UC.AuthGMWOutKey`,
   `Cslib.Crypto.Protocols.UC.authGMWOutKeyToOutput`: finite intermediate output key and map to
   `Option AuthGMWOutput`.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.computable_authGMWInputEquiv`,
+  `Cslib.Crypto.Protocols.UC.computable_authGMWInputEquiv_symm`,
+  `Cslib.Crypto.Protocols.UC.computable_authGMWBackQEquiv`,
+  `Cslib.Crypto.Protocols.UC.computable_authGMWBackQEquiv_symm`,
+  `Cslib.Crypto.Protocols.UC.computable_authGMWInput_openTo`,
+  `Cslib.Crypto.Protocols.UC.computable_authGMWInput_queryOpen`,
+  `Cslib.Crypto.Protocols.UC.computable_authGMWBackQ_queryWire`,
+  `Cslib.Crypto.Protocols.UC.computable_authGMWBackQ_deliverWire`,
+  `Cslib.Crypto.Protocols.UC.computable_authGMWBackQ_queryOpen`,
+  `Cslib.Crypto.Protocols.UC.computable_authGMWBackQ_deliverOpen`: query equivalence and
+  constructor `fun_prop` certificates.
 * `Cslib.Crypto.Protocols.UC.authGMWGateOp_elim_poly`,
   `Cslib.Crypto.Protocols.UC.authGMWWireOp_elim_poly`,
   `Cslib.Crypto.Protocols.UC.authGMWWireOp_cases_poly`,
@@ -51,21 +64,123 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Turing.MultiTapeTM
 
+/-- Framed binary encoding of `commitInput` payloads `(w, owner, b)`: framed little-endian
+`encNat` wire index, framed unary `Fin n` owner index, and trailing `encBool` bit. -/
+abbrev encAuthGMWCommitPayload (n : ℕ) : (ℕ × Fin n × Bool) ↪ List Bool :=
+  encProd encNat (encProd (encFinEnum (Fin n)) encBool)
+
 @[fun_prop] theorem computable_authGMWInputEquiv (n : ℕ) [NeZero n] :
     ComputableInPolyTime (authGMWInputEquiv n) (authGMWInputPort n).query
-      (encSum (encProd encNat (encProd (encFinEnum (Fin n)) encBool))
+      (encSum (encAuthGMWCommitPayload n)
         (encSum (encProd encNat encAuthGMWGateOp)
           (encSum (encProd encNat (encFinEnum (Fin n))) (encSum encNat encNat)))) :=
   ComputableInPolyTime.of_eq fun _ => (authGMWInputPort_query_apply n _).symm
 
 @[fun_prop] theorem computable_authGMWBackQEquiv (n : ℕ) [NeZero n] :
     ComputableInPolyTime (authGMWBackQEquiv n) (authGMWBackPort n).query
-      (encOption
+      (encSilentOption
         (encSum
           (encSum (encProd encNat (encAuthGMWWireOp n)) (encProd encNat (encFinEnum (Fin n))))
           (encSum (encProd encNat (encAuthGMWWireOp n))
             (encProd encNat (encFinEnum (Fin n)))))) :=
   ComputableInPolyTime.of_eq fun _ => (authGMWBackPort_query_apply n _).symm
+
+@[fun_prop] theorem computable_authGMWInputEquiv_symm (n : ℕ) [NeZero n] :
+    ComputableInPolyTime (authGMWInputEquiv n).symm
+      (encSum (encAuthGMWCommitPayload n)
+        (encSum (encProd encNat encAuthGMWGateOp)
+          (encSum (encProd encNat (encFinEnum (Fin n))) (encSum encNat encNat))))
+      (authGMWInputPort n).query :=
+  ComputableInPolyTime.of_eq fun _ => by rw [authGMWInputPort_query_apply, Equiv.apply_symm_apply]
+
+@[fun_prop] theorem computable_authGMWBackQEquiv_symm (n : ℕ) [NeZero n] :
+    ComputableInPolyTime (authGMWBackQEquiv n).symm
+      (encSilentOption
+        (encSum
+          (encSum (encProd encNat (encAuthGMWWireOp n)) (encProd encNat (encFinEnum (Fin n))))
+          (encSum (encProd encNat (encAuthGMWWireOp n))
+            (encProd encNat (encFinEnum (Fin n))))))
+      (authGMWBackPort n).query :=
+  ComputableInPolyTime.of_eq fun _ => by
+    rw [authGMWBackPort_query_apply]
+    simp
+
+private theorem computable_authGMWInput_of_equiv {n : ℕ} [NeZero n] {γ : Type}
+    {eg : γ ↪ List Bool} {f : γ → AuthGMWInput n}
+    {g : γ → (ℕ × Fin n × Bool) ⊕ ((ℕ × AuthGMWGateOp) ⊕ ((ℕ × Fin n) ⊕ (ℕ ⊕ ℕ)))}
+    (hfg : ∀ a, authGMWInputEquiv n (f a) = g a)
+    (hg : ComputableInPolyTime g eg
+      (encSum (encAuthGMWCommitPayload n)
+        (encSum (encProd encNat encAuthGMWGateOp)
+          (encSum (encProd encNat (encFinEnum (Fin n))) (encSum encNat encNat))))) :
+    ComputableInPolyTime f eg (authGMWInputPort n).query :=
+  ((computable_authGMWInputEquiv_symm n).comp hg).of_enc_eq fun a => by
+    simp [← hfg a]
+
+private theorem computable_authGMWBackQ_of_equiv {n : ℕ} [NeZero n] {γ : Type}
+    {eg : γ ↪ List Bool} {f : γ → AuthGMWBackQ n}
+    {g : γ → Option (((ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n)) ⊕
+      ((ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n)))}
+    (hfg : ∀ a, authGMWBackQEquiv n (f a) = g a)
+    (hg : ComputableInPolyTime g eg
+      (encSilentOption (encSum
+        (encSum (encProd encNat (encAuthGMWWireOp n)) (encProd encNat (encFinEnum (Fin n))))
+        (encSum (encProd encNat (encAuthGMWWireOp n)) (encProd encNat (encFinEnum (Fin n))))))) :
+    ComputableInPolyTime f eg (authGMWBackPort n).query :=
+  ((computable_authGMWBackQEquiv_symm n).comp hg).of_enc_eq fun a => by
+    simp [← hfg a]
+
+@[fun_prop] theorem computable_authGMWInput_openTo {n : ℕ} [NeZero n] {γ : Type}
+    {eg : γ ↪ List Bool} {w : γ → ℕ} {r : γ → Fin n}
+    (hw : ComputableInPolyTime w eg encNat)
+    (hr : ComputableInPolyTime r eg (encFinEnum (Fin n))) :
+    ComputableInPolyTime (fun a => AuthGMWInput.openTo (w a) (r a)) eg
+      (authGMWInputPort n).query :=
+  computable_authGMWInput_of_equiv (g := fun a => .inr (.inr (.inl (w a, r a)))) (fun _ => rfl)
+    (by realize_ppt)
+
+@[fun_prop] theorem computable_authGMWInput_queryOpen {n : ℕ} [NeZero n] {γ : Type}
+    {eg : γ ↪ List Bool} {w : γ → ℕ} (hw : ComputableInPolyTime w eg encNat) :
+    ComputableInPolyTime (fun a => (AuthGMWInput.queryOpen (w a) : AuthGMWInput n)) eg
+      (authGMWInputPort n).query :=
+  computable_authGMWInput_of_equiv (g := fun a => .inr (.inr (.inr (.inr (w a))))) (fun _ => rfl)
+    (by realize_ppt)
+
+@[fun_prop] theorem computable_authGMWBackQ_queryWire {n : ℕ} [NeZero n] {γ : Type}
+    {eg : γ ↪ List Bool} {w : γ → ℕ} {op : γ → AuthGMWWireOp n}
+    (hw : ComputableInPolyTime w eg encNat)
+    (hop : ComputableInPolyTime op eg (encAuthGMWWireOp n)) :
+    ComputableInPolyTime (fun a => AuthGMWBackQ.queryWire (w a) (op a)) eg
+      (authGMWBackPort n).query :=
+  computable_authGMWBackQ_of_equiv (g := fun a => some (.inl (.inl (w a, op a)))) (fun _ => rfl)
+    (by realize_ppt)
+
+@[fun_prop] theorem computable_authGMWBackQ_deliverWire {n : ℕ} [NeZero n] {γ : Type}
+    {eg : γ ↪ List Bool} {w : γ → ℕ} {op : γ → AuthGMWWireOp n}
+    (hw : ComputableInPolyTime w eg encNat)
+    (hop : ComputableInPolyTime op eg (encAuthGMWWireOp n)) :
+    ComputableInPolyTime (fun a => AuthGMWBackQ.deliverWire (w a) (op a)) eg
+      (authGMWBackPort n).query :=
+  computable_authGMWBackQ_of_equiv (g := fun a => some (.inr (.inl (w a, op a)))) (fun _ => rfl)
+    (by realize_ppt)
+
+@[fun_prop] theorem computable_authGMWBackQ_queryOpen {n : ℕ} [NeZero n] {γ : Type}
+    {eg : γ ↪ List Bool} {w : γ → ℕ} {r : γ → Fin n}
+    (hw : ComputableInPolyTime w eg encNat)
+    (hr : ComputableInPolyTime r eg (encFinEnum (Fin n))) :
+    ComputableInPolyTime (fun a => AuthGMWBackQ.queryOpen (w a) (r a)) eg
+      (authGMWBackPort n).query :=
+  computable_authGMWBackQ_of_equiv (g := fun a => some (.inl (.inr (w a, r a)))) (fun _ => rfl)
+    (by realize_ppt)
+
+@[fun_prop] theorem computable_authGMWBackQ_deliverOpen {n : ℕ} [NeZero n] {γ : Type}
+    {eg : γ ↪ List Bool} {w : γ → ℕ} {r : γ → Fin n}
+    (hw : ComputableInPolyTime w eg encNat)
+    (hr : ComputableInPolyTime r eg (encFinEnum (Fin n))) :
+    ComputableInPolyTime (fun a => AuthGMWBackQ.deliverOpen (w a) (r a)) eg
+      (authGMWBackPort n).query :=
+  computable_authGMWBackQ_of_equiv (g := fun a => some (.inr (.inr (w a, r a)))) (fun _ => rfl)
+    (by realize_ppt)
 
 @[fun_prop] theorem computable_authGMWWireOp_input (n : ℕ) :
     ComputableInPolyTime (fun o : Fin n => (AuthGMWWireOp.input o : AuthGMWWireOp n))
@@ -168,7 +283,7 @@ theorem authGMWInput_elim_poly (n : ℕ) [NeZero n] {γ δ : Type} {eg : γ ↪ 
     (f0 : γ → ℕ × Fin n × Bool → δ) (f1 : γ → ℕ × AuthGMWGateOp → δ)
     (f2 : γ → ℕ × Fin n → δ) (f3 : γ → ℕ → δ) (f4 : γ → ℕ → δ)
     (h0 : ComputableInPolyTime (fun p : γ × (ℕ × Fin n × Bool) => f0 p.1 p.2)
-      (encProd eg (encProd encNat (encProd (encFinEnum (Fin n)) encBool))) ed)
+      (encProd eg (encAuthGMWCommitPayload n)) ed)
     (h1 : ComputableInPolyTime (fun p : γ × (ℕ × AuthGMWGateOp) => f1 p.1 p.2)
       (encProd eg (encProd encNat encAuthGMWGateOp)) ed)
     (h2 : ComputableInPolyTime (fun p : γ × (ℕ × Fin n) => f2 p.1 p.2)

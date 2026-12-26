@@ -648,9 +648,11 @@ theorem eval_exec_authGMW2SimWord_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
     (exec (fAuthGMW 2 cap).toProtocol (authGMW2SimWord cap) C Z κ z).eval =
       (exec (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) C Z κ z).eval := by
   let init₁ : (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2SimWord cap) κ C).State :=
-    (AGMWSimWordState.init (cap κ) C, ({ cap := cap κ } : AuthGMWState 2))
+    (AGMWSimWordState.init (cap κ) C,
+      ({ cap := cap κ, canAbort := decide C.Nonempty } : AuthGMWState 2))
   let init₂ : (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) κ C).State :=
-    (AGMWSimState.init (cap κ) C, ({ cap := cap κ } : AuthGMWState 2))
+    (AGMWSimState.init (cap κ) C,
+      ({ cap := cap κ, canAbort := decide C.Nonempty } : AuthGMWState 2))
   have hinit₁ : (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2SimWord cap) κ C).init.eval =
       PMF.pure init₁ := by
     simp only [init₁, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,

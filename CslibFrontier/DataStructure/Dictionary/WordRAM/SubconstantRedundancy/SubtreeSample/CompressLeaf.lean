@@ -215,21 +215,13 @@ private theorem extractIdSeed_congr_disj {P : TreeSchedule}
       (off + width ≤ itemSlotBitOff buf lo ∨ itemSlotBitOff buf (lo + len) ≤ off) →
       readBitsAt buf.streamBase off width w mem' = readBitsAt buf.streamBase off width w mem) :
     extractIdSeed P P.depth buf.streamBase nodeBitOff n_clmul w mem' =
-      extractIdSeed P P.depth buf.streamBase nodeBitOff n_clmul w mem := by
-  unfold extractIdSeed extractTrinomialSeed
-  refine funext fun j => Fin.ext (packLimbs_congr fun m hm => ?_)
-  set tS := trinomialStep (P.idCompRightUniv P.depth) (P.idBits P.depth)
-  have hc := effChunkBits_pos n_clmul tS
-  have h1 : (j.val * (2 * effHalfLimbs n_clmul tS) + m + 1) * effChunkBits n_clmul tS ≤
-      FeistelPerm.idCompressorSeedBits (P.idBits P.depth) (P.idCompRightUniv P.depth) := by
-    rw [FeistelPerm.idCompressorSeedBits_eq]
-    dsimp only [trinomialDeg]
-    exact ((Nat.mul_le_mul_right _ (Nat.add_le_add_left hm _)).trans_eq (by
-      rw [Nat.add_mul, Nat.mul_assoc, ← Nat.succ_mul,
-        two_mul_effHalfLimbs_mul_effChunkBits])).trans (Nat.mul_le_mul_right _ j.isLt)
-  rw [Nat.succ_mul] at h1
-  exact hdisj_mem _ _ (by omega)
-    (hdisj_seed.elim (fun h => Or.inl (by omega)) (fun h => Or.inr (by omega)))
+      extractIdSeed P P.depth buf.streamBase nodeBitOff n_clmul w mem :=
+  extractIdSeed_congr_reads P fun off width hlo hhi => by
+    rcases Nat.eq_zero_or_pos width with rfl | hw_pos
+    · exact (Nat.lt_one_iff.mp (readBitsAt_lt _ _ 0 _ _)).trans
+        (Nat.lt_one_iff.mp (readBitsAt_lt _ _ 0 _ _)).symm
+    · exact hdisj_mem off width (by omega)
+        (hdisj_seed.elim (fun h => Or.inl (by omega)) (fun h => Or.inr (by omega)))
 
 private theorem compressLeafStep_mem_disj {w totalBits i idVal qNew : ℕ}
     {e : CompressLeafEnv} {mem_s mem_id : ℕ → ℕ} (hw : 0 < w)

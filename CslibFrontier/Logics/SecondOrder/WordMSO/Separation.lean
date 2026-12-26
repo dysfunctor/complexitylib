@@ -89,25 +89,20 @@ theorem realize_toOrder {ℓ : ℕ} [Language.order.Structure (Fin ℓ)]
     [Language.order.OrderedStructure (Fin ℓ)] (c : α) (w : Fin ℓ → α) (hw : ∀ i, w i = c) :
     ∀ {m : ℕ} (φ : Formula α m 0), φ.IsFO → ∀ (v : Fin m → Fin ℓ) (V : Fin 0 → Set (Fin ℓ)),
       ((toOrder c φ).Realize (Empty.elim : Empty → Fin ℓ) v ↔ φ.Realize w v V)
-  | _, letter a x, _, v, V => by
+  | _, letter a x, _, _, _ => by
     classical
     simp only [toOrder, realize_letter, hw]
     split_ifs with h
-    · simp only [BoundedFormula.realize_top, h]
-    · simp only [BoundedFormula.realize_bot, false_iff]
-      exact fun h' => h h'.symm
-  | _, lt x y, _, v, V => by
-    simp only [toOrder, Term.realize_lt, Term.realize_var, Sum.elim_inr, realize_lt]
+    · simp [h]
+    · simp [Ne.symm h]
+  | _, lt x y, _, _, _ => by simp [toOrder]
   | _, mem _ X, _, _, _ => X.elim0
-  | _, falsum, _, v, V => by
-    simp only [toOrder, BoundedFormula.realize_bot, realize_falsum]
+  | _, falsum, _, _, _ => by simp [toOrder]
   | _, imp φ ψ, h, v, V => by
-    simp only [toOrder, BoundedFormula.realize_imp, realize_imp,
-      realize_toOrder c w hw φ (isFO_imp.1 h).1 v V,
+    simp [toOrder, realize_toOrder c w hw φ (isFO_imp.1 h).1 v V,
       realize_toOrder c w hw ψ (isFO_imp.1 h).2 v V]
   | _, ex φ, h, v, V => by
-    simp only [toOrder, BoundedFormula.realize_ex, realize_ex]
-    exact exists_congr fun i => realize_toOrder c w hw φ (isFO_ex.1 h) _ V
+    simpa [toOrder] using exists_congr fun i => realize_toOrder c w hw φ (isFO_ex.1 h) _ V
   | _, exSet _, h, _, _ => absurd h (not_isFO_exSet _)
 
 end Formula
@@ -120,32 +115,24 @@ theorem not_foDefinable_even [Nonempty α] : ¬ FODefinable {w : List α | Even 
   rintro ⟨φ, hFO, hφ⟩
   obtain ⟨c⟩ := ‹Nonempty α›
   let ψ : Language.order.Sentence := φ.toOrder c
-  -- On a word all of whose letters are `c`, `φ` and `ψ` agree, so `ψ` holds in the order
-  -- `Fin w.length` iff the length is even.
-  have key : ∀ w : List α, (∀ a ∈ w, a = c) →
-      ((let := orderStructure (Fin w.length); Fin w.length ⊨ ψ) ↔ Even w.length) := by
-    intro w hw
-    let := orderStructure (Fin w.length)
-    have : Language.order.OrderedStructure (Fin w.length) := ⟨fun _ => Iff.rfl⟩
-    rw [← (hφ ▸ Iff.rfl : w ∈ φ.language ↔ Even w.length)]
+  let _ (n : ℕ) := orderStructure (Fin n)
+  have _ (n : ℕ) : Language.order.OrderedStructure (Fin n) := ⟨fun _ => Iff.rfl⟩
+  have key (n : ℕ) : Fin n ⊨ ψ ↔ Even n := by
+    let w := List.replicate n c
+    rw [← List.length_replicate (n := n) (a := c),
+      ← (hφ ▸ Iff.rfl : w ∈ φ.language ↔ Even w.length)]
     change (φ.toOrder c).Realize (default : Empty → Fin w.length)
       (default : Fin 0 → Fin w.length) ↔
         φ.Realize (fun i : Fin w.length => w[i]) Fin.elim0 Fin.elim0
     rw [Subsingleton.elim (default : Empty → Fin w.length) Empty.elim,
       Subsingleton.elim (default : Fin 0 → Fin w.length) Fin.elim0]
-    exact Formula.realize_toOrder c _ (fun i => hw _ (List.getElem_mem _)) φ hFO Fin.elim0 Fin.elim0
-  -- The orders of sizes `2 ^ k` and `2 ^ k + 1` agree on `ψ` (Ehrenfeucht–Fraïssé).
+    exact Formula.realize_toOrder c _ (fun i => List.eq_of_mem_replicate (List.getElem_mem _))
+      φ hFO Fin.elim0 Fin.elim0
   let k := FO.quantifierRank ψ
-  let w₁ := List.replicate (2 ^ k) c
-  let w₂ := List.replicate (2 ^ k + 1) c
-  let := orderStructure (Fin w₁.length)
-  let := orderStructure (Fin w₂.length)
-  have : Language.order.OrderedStructure (Fin w₁.length) := ⟨fun _ => Iff.rfl⟩
-  have : Language.order.OrderedStructure (Fin w₂.length) := ⟨fun _ => Iff.rfl⟩
-  have h := FO.FiniteLinearOrder.realize_iff_of_two_pow_le_card (M := Fin w₁.length)
-    (N := Fin w₂.length) (by simp [w₁]) (by simp [w₂]; omega) (le_refl k)
-  rw [key w₁ fun _ => List.eq_of_mem_replicate, key w₂ fun _ => List.eq_of_mem_replicate] at h
-  simp only [w₁, w₂, List.length_replicate, Nat.even_add_one] at h
+  have h := FO.FiniteLinearOrder.realize_iff_of_two_pow_le_card (M := Fin (2 ^ k))
+    (N := Fin (2 ^ k + 1)) (φ := ψ) (by simp)
+    (by simpa using Nat.le_succ_of_le (Nat.le_succ _)) (le_refl k)
+  rw [key, key, Nat.even_add_one] at h
   exact iff_not_self h
 
 /-- **`FO[<] ⊊ MSO` over finite words**: over any nonempty alphabet, some MSO-definable language

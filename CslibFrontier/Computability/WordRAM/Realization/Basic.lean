@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.Controller
 public import CslibFrontier.Computability.WordRAM.MapOp
 public import CslibFrontier.DataStructure.Memory.Spec
+import CslibFrontier.DataStructure.StateTransition.OfFn
 
 /-!
 # Graded realization of memory-oracle clients
@@ -73,12 +74,8 @@ def memoryCost (p : Memory.Prog α) (s : Memory.State) : ℕ :=
 
 /-- Uniformity of the mathematical interpreter across widths: only `valid` depends on `w`. -/
 theorem runClient_width (w : ℕ) (p : Memory.Prog α) (s : Memory.State) :
-    (Memory.spec w).runClient s p = (Memory.spec 0).runClient s p := by
-  induction p generalizing s with
-  | pure a => rfl
-  | liftBind o cont ih =>
-    exact congrArg (fun t : α × Memory.State × List Memory.Op => (t.1, t.2.1, o :: t.2.2))
-      (ih (Memory.step s o).2 (Memory.step s o).1)
+    (Memory.spec w).runClient s p = (Memory.spec 0).runClient s p :=
+  StateTransitionSpec.runClient_ofFn_valid Memory.step (Memory.valid w) (Memory.valid 0) s p
 
 /-- The result of the memory interpreter is independent of the admissibility width. -/
 theorem clientResult_width (w : ℕ) (p : Memory.Prog α) (s : Memory.State) :

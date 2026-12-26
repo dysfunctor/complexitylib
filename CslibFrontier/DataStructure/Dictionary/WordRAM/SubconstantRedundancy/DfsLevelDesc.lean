@@ -51,8 +51,9 @@ formalization infrastructure over `DfsCoordSpec` and `Bitstream`.
 
 * `encLevelDesc_readLevelDescPure`, `readLevelDescPure_eq_of_enc`: coordinate extractor and
   pointwise encoding characterization for `readLevelDescPure`.
-* `readLevelDesc_state_and_cost`, `readLevelDesc_framedTriple`, `realizes_readLevelDescGen`:
-  exact state, cost, `Memory.FramedTriple`, and `Realizes .exact` specs for `readLevelDescGenProg`.
+* `readLevelDesc_state_and_cost`, `readLevelDesc_framedTriple`, `realizesBounded_readLevelDescGen`,
+  `realizes_readLevelDescGen`: exact state, cost, `Memory.FramedTriple`, `RealizesBounded .exact`,
+  and `Realizes .exact` specs for `readLevelDescGenProg`.
 * `writeLevelDesc_framedTriple`, `realizes_writeLevelDescGen`: `Memory.FramedTriple` (including
   read-back, frontier preservation, and disjoint-slice preservation) and `Realizes .exact` specs
   for `writeLevelDescGenProg`.
@@ -282,10 +283,10 @@ private theorem readFieldOctet_spec (a : BitAccess) (s : Memory.State) :
     StateTransitionSpec.clientState_pure, StateTransitionSpec.clientResult_pure,
     clientState_readBitsAtGenProg, memoryCost_bind', memoryCost_pure]
 
-private theorem realizes_readFieldOctetGen :
-    Realizes .exact readFieldOctetGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_readFieldOctetGen :
+    RealizesBounded .exact readFieldOctetGenProg WordEncoding.encode WordEncoding.encode
       OctetAccessPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     obtain ⟨totalBits, rfl, hfb_pos, hfb_w, hbd, hfit_tb, hfr⟩ := h
     repeat rw [clientState_readBitsAtGenProg] at *
@@ -498,11 +499,12 @@ private theorem writeFieldOctet_frontier (x : BitAccess × FieldOctet) (s : Memo
   simp [writeFieldOctetGenProg, StateTransitionSpec.clientState_bind,
     clientState_writeBitsAtGenProg]
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `readLevelDescGenProg`. -/
-theorem realizes_readLevelDescGen :
-    Realizes .exact readLevelDescGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`readLevelDescGenProg`. -/
+theorem realizesBounded_readLevelDescGen :
+    RealizesBounded .exact readLevelDescGenProg WordEncoding.encode WordEncoding.encode
       LevelDescAccessPre (fun _ _ => 0) := by
-  realize [realizes_readFieldOctetGen]
+  realize [realizesBounded_readFieldOctetGen]
   all_goals
     obtain ⟨totalBits, rfl, hfb_pos, hfb_w, hbd, hfit_bd, hfr⟩ := h
     rw [Nat.succ_mul] at hbd hfit_bd
@@ -511,6 +513,12 @@ theorem realizes_readLevelDescGen :
     first
     | exact ⟨totalBits, rfl, hfb_pos, hfb_w, by omega, by wram_omega, hfr⟩
     | wram_omega [Nat.le_mul_of_pos_right 24 hfb_pos]
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `readLevelDescGenProg`. -/
+theorem realizes_readLevelDescGen :
+    Realizes .exact readLevelDescGenProg WordEncoding.encode WordEncoding.encode
+      LevelDescAccessPre (fun _ _ => 0) :=
+  realizesBounded_readLevelDescGen.toRealizes
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `writeLevelDescGenProg`. -/
 theorem realizes_writeLevelDescGen :

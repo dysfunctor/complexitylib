@@ -59,7 +59,8 @@ internal theorem or section locators.
   `Cslib.Crypto.RLWE.BFV.decrypt_correct_int`, `Cslib.Crypto.RLWE.BFV.decrypt_correct`,
   `Cslib.Crypto.RLWE.BFV.decrypt_correct_of_rat_bound`, `Cslib.Crypto.RLWE.BFV.decrypt_encrypt`:
   decryption correctness for fresh and evaluated BFV ciphertexts.
-* `Cslib.Crypto.RLWE.BFV.castPoly_delta_mul_t`, `Cslib.Crypto.RLWE.BFV.plainLift_one`,
+* `Cslib.Crypto.RLWE.BFV.castPoly_delta_mul_t`, `Cslib.Crypto.RLWE.BFV.plainLift_zero`,
+  `Cslib.Crypto.RLWE.BFV.plainLift_one`,
   `Cslib.Crypto.RLWE.BFV.abs_plainLift_add_one_le`, `Cslib.Crypto.RLWE.BFV.ne_self_add_one`,
   `Cslib.Crypto.RLWE.BFV.plainLift_add_eq`, `Cslib.Crypto.RLWE.BFV.abs_addWrap_le_one`,
   `Cslib.Crypto.RLWE.BFV.plainLift_add_sum_eq`: remainder-carry polynomial identities and lift
@@ -115,6 +116,12 @@ theorem castPoly_delta_mul_t {d M t : ℕ} (w : Negacyclic ℤ d) :
 
 @[simp] theorem coeffs_plainLift {d t : ℕ} (m : Negacyclic (ZMod t) d) (i : Fin d) :
     (plainLift m).coeffs i = ((m.coeffs i).val : ℤ) := rfl
+
+/-- The canonical unsigned lift of `0` is `0`. -/
+@[simp] theorem plainLift_zero {d t : ℕ} :
+    plainLift (0 : Negacyclic (ZMod t) d) = 0 := by
+  ext i
+  simp [plainLift]
 
 /-- Reducing `plainLift m` modulo `t` recovers `m`. -/
 @[simp] theorem castPoly_plainLift {d t : ℕ} [NeZero t] (m : Negacyclic (ZMod t) d) :

@@ -182,19 +182,6 @@ memory also holds the rows and the numbered tapes of the decoded child, and the 
           ChildTapes (place i) a.rankBase child.width z.mem) ∧
       ∀ b < c.base, z.mem b = mem b
 
-/-- The shape table lies below the base, so a run that keeps the memory below the base keeps it. -/
-private theorem shapes_of_frame {K : Type} {S : ShrinkGrid K} {base shapes : ℕ} {mem z : ℕ → ℕ}
-    (shapesEnd : shapes + (S.resolution + 1) * (S.resolution + 1) ≤ base)
-    (shapesAt : NativeGridAdmission.Holds S.resolution (fun z => (S.shape z).bound) shapes mem)
-    (frame : ∀ b < base, z b = mem b) :
-    NativeGridAdmission.Holds S.resolution (fun z => (S.shape z).bound) shapes z := by
-  intro dir
-  have h := (dir .ab).isLt
-  have h' := (dir .cd).isLt
-  have span := Nat.mul_le_mul_right (S.resolution + 1) h
-  rw [Nat.succ_mul] at span
-  exact (frame _ (by omega)).trans (shapesAt dir)
-
 /-- The next cursor's base lies under the paired-dart envelope of the level. -/
 private theorem base_le_envelope (factor : ℕ) (c : Cursor) (n j next tail : ℕ) :
     (advance factor c n j next tail).base ≤
@@ -294,7 +281,7 @@ theorem exists_builder {k C : ℕ} {p : ℕ → ℕ → Code .exact (Registers k
   refine ⟨rows, ⟨allocated, holds, ?_, tapes.widths,
     (place i).selected_output_le N _ (children i hi).grid input.bounded,
     next_guesses_end S.fieldFactor input.guessesEnd,
-    input.shapesEnd.trans below, shapes_of_frame input.shapesEnd input.shapesAt frame⟩, tapes⟩
+    input.shapesEnd.trans below, input.shapesAt.of_frame input.shapesEnd frame⟩, tapes⟩
   change a.widths + a.count ≤ d.base
   omega
 

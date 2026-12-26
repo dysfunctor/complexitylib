@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
+import CslibFrontier.Computability.Program.MapComp
 
 /-!
 # Register renaming for address-space-based word RAMs
@@ -232,9 +233,9 @@ theorem Atom.rename_comp {r₃ : ℕ} (f : Fin r₁ → Fin r₂) (g : Fin r₂ 
 /-- Composing two register renamings on structured code renames by `g ∘ f`. -/
 theorem Code.rename_comp {r₃ : ℕ} (f : Fin r₁ → Fin r₂) (g : Fin r₂ → Fin r₃)
     (c : Code σ B r₁) : (c.rename f).rename g = c.rename (g ∘ f) := by
-  have hcd (cd : Cond r₁) : (cd.rename f).rename g = cd.rename (g ∘ f) := by
-    cases cd <;> rfl
-  induction c <;> simp_all [Code.rename, Cslib.Program.Code.map, Atom.rename_comp]
+  rw [Code.rename, Code.rename, Code.rename, Cslib.Program.Code.map_map]
+  exact congrFun (congr (congrArg Cslib.Program.Code.map (funext fun a => a.rename_comp f g))
+    (funext fun cd => by cases cd <;> rfl)) c
 
 /-- Renaming registers does not affect whether a data instruction reads CPU register width. -/
 @[simp] theorem Op.readsWidth_rename (f : Fin r₁ → Fin r₂) (o : Op σ B r₁) :

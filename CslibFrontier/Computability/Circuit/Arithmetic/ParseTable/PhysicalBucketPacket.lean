@@ -40,8 +40,10 @@ assembly cost is linear in the encoded input.
   the arc words.
 * `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.arcRefs`: the references of the
   four arcs at a position into `arcTape`.
+* `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.clipTape`: the issued values,
+  each high bit first.
 * `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.publicTape`: the fixed word
-  followed by the issued values.
+  followed by the clipped tape.
 * `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.PacketRefs`,
   `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.packetRefs`: the six field
   references, with the two public ones on `publicTape`.
@@ -111,11 +113,16 @@ theorem read_arcRefs {h low width exterior : ℕ} (v : Position h)
   rw [arcTape, BitString.blocksEquiv_symm_apply, Equiv.symm_apply_apply]
   exact congrArg (bits · _) (List.getElem_idxOf n.isLt)
 
-/-- The public tape is a fixed word followed by the values of an advice slice, each written
-high bit first in `w` bits. -/
+/-- The clipped tape of an advice slice: the value of each entry, in order, written high bit
+first in `w` bits. -/
+@[expose] def clipTape {w : ℕ} (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) :
+    BitString (slice.length * w) :=
+  BitString.blocksEquiv.symm fun i => BitString.highBits w (slice[i]).2.val
+
+/-- The public tape is a fixed word followed by the clipped tape of an advice slice. -/
 @[expose] def publicTape {fixedSize w : ℕ} (fixed : BitString fixedSize)
     (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) : BitString (fixedSize + slice.length * w) :=
-  Fin.append fixed (BitString.blocksEquiv.symm fun i => BitString.highBits w (slice[i]).2.val)
+  Fin.append fixed (clipTape slice)
 
 /-- The six field references of a bucket packet: four ports, the fixed word and the issued
 values. -/
@@ -152,7 +159,7 @@ theorem read_packetRefs_clipped {portBits fixedSize hidden w : ℕ} (fixed : Bit
     FieldRef.read (publicTape fixed slice) guess (packetRefs port).clipped
       (finProdFinEquiv (i, j)) = BitString.highBits w (slice[i]).2.val j := by
   change BitString.sliceBits (publicTape fixed slice) fixedSize (slice.length * w) _ = _
-  rw [publicTape, BitString.sliceBits_append_right, BitString.blocksEquiv_symm_apply,
+  rw [publicTape, BitString.sliceBits_append_right, clipTape, BitString.blocksEquiv_symm_apply,
     Equiv.symm_apply_apply]
 
 /-- The nine cuts of the packet's frame: the four ports, the fixed word and the issued values,

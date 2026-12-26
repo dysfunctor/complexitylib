@@ -65,8 +65,11 @@ each private random sample; they do not bound local computation.
 
 * `Cslib.Crypto.Protocols.UC.emulatesWithin_to_game`,
   `Cslib.Crypto.Protocols.UC.emulatesWithin_of_game`,
-  `Cslib.Crypto.Protocols.UC.emulates_of_game`: bridges between `EmulatesWithin`, `Emulates` and
-  concrete `Game.IndistinguishableWithin` bounds under `ucWithinCalls`.
+  `Cslib.Crypto.Protocols.UC.emulates_of_game`,
+  `Cslib.Crypto.Protocols.UC.EmulatesWithin.of_eval_exec_eq`,
+  `Cslib.Crypto.Protocols.UC.Emulates.of_eval_exec_eq`: bridges between `EmulatesWithin`,
+  `Emulates`, execution distribution equality, and concrete `Game.IndistinguishableWithin` bounds
+  under `ucWithinCalls`.
 * `Cslib.Crypto.Protocols.UC.advantage_eq_zero_of_isQueryBounded_zero`: tests without oracle
   queries have advantage `0`.
 * `Cslib.Crypto.Protocols.UC.netThreshProto_scale_indistinguishableWithin`,
@@ -151,6 +154,29 @@ theorem emulates_of_game {π : Protocol n In Out NetQ₁ NetR₁}
   exact ⟨S, pS, fun κ C => (hS κ C).mono (hpS κ),
     fun pZ => ⟨fun κ => ε (fun κ' => pA.eval κ') κ (pZ.eval κ), hε pA pZ,
       fun C Z hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (hZ κ z)⟩⟩
+
+/-- If `(exec π A C Z κ z).eval = (exec φ A C Z κ z).eval` for all adversaries, corruption sets,
+environments, security parameters, and auxiliary inputs, then `π` concretely UC-emulates `φ`
+with simulator overhead `X` and error `0`. -/
+theorem EmulatesWithin.of_eval_exec_eq {NetQ NetR : Type}
+    {π φ : Protocol n In Out NetQ NetR}
+    (heq : ∀ {AdvQ AdvR : Type} (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+      (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool),
+      (exec π A C Z κ z).eval = (exec φ A C Z κ z).eval) :
+    EmulatesWithin π φ Polynomial.X (fun _ _ _ => 0) :=
+  fun _ _ A pA hA => ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z _ _ κ z => by
+    simp only [advantage, Game.advantage, heq, nnDist_self, le_rfl]⟩
+
+/-- If `(exec π A C Z κ z).eval = (exec φ A C Z κ z).eval` for all adversaries, corruption sets,
+environments, security parameters, and auxiliary inputs, then `π` UC-emulates `φ` with zero
+error. -/
+theorem Emulates.of_eval_exec_eq {NetQ NetR : Type}
+    {π φ : Protocol n In Out NetQ NetR}
+    (heq : ∀ {AdvQ AdvR : Type} (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+      (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool),
+      (exec π A C Z κ z).eval = (exec φ A C Z κ z).eval) :
+    Emulates π φ :=
+  (EmulatesWithin.of_eval_exec_eq heq).emulates fun _ _ => negligible_zero
 
 /-! ### Tests without oracle queries -/
 

@@ -11,6 +11,9 @@ import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.CrownKer
 import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.NemhauserTrotter
 import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.Locality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership -- shake: keep
+meta import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.KernelCommon
+meta import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.NemhauserTrotter
+meta import CslibFrontier.Computability.Complexity.Problems.VertexCover
 
 /-! Worked Vertex Cover tests: maximal-matching 2-approximation, crown decompositions, Buss
 polynomial kernel, crown `3k`-vertex kernel, Nemhauser–Trotter `2k`-vertex kernel, and local AC⁰
@@ -324,6 +327,66 @@ example {γ : Type} {enc : γ ↪ List Bool} {x : γ → VertexCoverInstance} {G
   refine ⟨?_, ?_⟩ <;> fun_prop
 
 end NemhauserTrotter
+
+section ExecutableEdgeAndScaling
+
+open Cslib.Complexity Cslib.Complexity.VertexCover
+
+-- Kernel cross-checks on degenerate inputs for `reachRight`, `relabelGraph`, `isCover`, and
+-- `VertexCover.verifier` (empty, `n = 0, 1, 2`, truncated/oversized lists, duplicate vertex
+-- entries, self-loops, reversed duplicate edges, and undeclared endpoints).
+example :
+    NemhauserTrotter.reachRight [] 0 [] = [] ∧
+    NemhauserTrotter.reachRight [true] 0 [true] = [] ∧
+    NemhauserTrotter.reachRight [] 2 [true, true] = [false, false] ∧
+    NemhauserTrotter.reachRight [false, true, true] 2 [true] = [false, true] ∧
+    NemhauserTrotter.reachRight [false, true, true, false, true, true] 2 [false, true, true] =
+      [true, false] ∧
+    relabelGraph ⟨[], []⟩ [] = ⟨[], []⟩ ∧
+    relabelGraph ⟨[], [(10, 20)]⟩ [10, 20] = ⟨[0, 1], [(0, 1)]⟩ ∧
+    relabelGraph ⟨[5], [(5, 5)]⟩ [5, 5] = ⟨[0, 1], []⟩ ∧
+    relabelGraph messyEdge [10, 20, 10, 99] =
+      ⟨[0, 1, 2, 3], [(0, 1), (1, 2), (0, 3), (2, 3)]⟩ ∧
+    VertexCover.isCover ⟨[], [(0, 1)]⟩ [] = true ∧
+    VertexCover.isCover loopOnly [] = true ∧
+    VertexCover.isCover messyEdge [10] = true ∧
+    VertexCover.isCover messyEdge [99] = false ∧
+    VertexCover.verifier (⟨messyEdge, 1⟩, [true]) = true ∧
+    VertexCover.verifier (⟨messyEdge, 1⟩, [false, false, false, true]) = false := by
+  decide +kernel
+
+-- Compiled `@[csimp]` regressions covering edge cases and larger dense instances.
+set_option linter.hashCommand false in
+#guard
+  NemhauserTrotter.reachRight [] 0 [] == [] &&
+  NemhauserTrotter.reachRight [false, true, true] 2 [true] == [false, true] &&
+  NemhauserTrotter.reachRight [false, true, true, false, true, true] 2 [false, true, true] ==
+    [true, false] &&
+  relabelGraph ⟨[], []⟩ [] == ⟨[], []⟩ &&
+  relabelGraph ⟨[], [(10, 20)]⟩ [10, 20] == ⟨[0, 1], [(0, 1)]⟩ &&
+  relabelGraph ⟨[5], [(5, 5)]⟩ [5, 5] == ⟨[0, 1], []⟩ &&
+  relabelGraph messyEdge [10, 20, 10, 99] ==
+    ⟨[0, 1, 2, 3], [(0, 1), (1, 2), (0, 3), (2, 3)]⟩ &&
+  VertexCover.isCover ⟨[], [(0, 1)]⟩ [] == true &&
+  VertexCover.isCover loopOnly [] == true &&
+  VertexCover.isCover messyEdge [10] == true &&
+  VertexCover.isCover messyEdge [99] == false &&
+  (let n := 250
+   let w := List.replicate (n * n) false
+   let r := List.replicate n true
+   NemhauserTrotter.reachRight w n r == List.replicate n false) &&
+  (let half := 60
+   let bip : Graph := ⟨List.range (2 * half),
+     (List.range half).flatMap fun i => (List.range half).map fun j => (i, half + j)⟩
+   (relabelGraph bip (List.range (2 * half))).edges.length == half * half) &&
+  (let m := 200
+   let kn : Graph := ⟨List.range m,
+     (List.range m).flatMap fun i => (List.range (m - i - 1)).map fun d => (i, i + 1 + d)⟩
+   VertexCover.isCover kn (List.range (m - 1)) &&
+     !VertexCover.isCover kn (List.range (m - 2)) &&
+     VertexCover.verifier (⟨kn, m - 1⟩, List.replicate (m - 1) true))
+
+end ExecutableEdgeAndScaling
 
 section Locality
 

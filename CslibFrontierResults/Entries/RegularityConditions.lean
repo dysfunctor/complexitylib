@@ -15,10 +15,8 @@ register_result "jaffe-necessary-sufficient-pumping" where
   title := "Jaffe's necessary and sufficient pumping lemma for regular languages"
   topic := "automata theory"
   sources := [
-    { paper := Jaffe1978, theorem := unverified, locator := "pp. 48–49" },
-    { paper := DeLucaVarricchio1997, theorem := unverified, locator := unverified },
     { paper := Yu1997, theorem := "Lemma 4.3 and the remark after Lemma 4.4",
-      locator := "Vol. 1, Ch. 2, §4.1, pp. 85–87" }
+      locator := "Vol. 1, Ch. 2, §4.1, pp. 86–87" }
   ]
   theorems := [
     Cslib.Language.isRegular_iff_hasJaffePumping,
@@ -34,6 +32,12 @@ register_result "jaffe-necessary-sufficient-pumping" where
     Cslib.Language.hasPumpingProperty_pumpingCounterexample,
     Cslib.Language.not_isRegular_pumpingCounterexample
   ]
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-jaffe at main commit \
+    23882708cf against Yu1997 (first edition, Vol. 1, Ch. 2; scan SHA-256 10c9ada5…a83bab), \
+    printed pp. 85–87 from rendered page images: \
+    https://github.com/cslib-community/cslib-frontier/pull/22827#issuecomment-8090242384; agent \
+    review, not human review."
   scope := "Over any finite alphabet `[Finite α]`, proves that `L : Language α` is regular iff \
     `HasJaffePumping L` (every word `y` of length ≥ m factors as `y = u ++ v ++ w` with `v ≠ []` \
     and every `u ++ v^k ++ w` Nerode-equivalent to `y`). Also proves necessity and the \
@@ -43,8 +47,10 @@ register_result "jaffe-necessary-sufficient-pumping" where
     the lemma as Lemma 4.3 with proof (pp. 85–87) and remarks that a cancellation version holds; \
     the cancellation condition `HasJaffeCancellation` (pumping down only, k = 0) is proved to be \
     a third equivalent condition, since the sufficiency proof only uses k = 0 and shows that \
-    every left quotient is that of a word shorter than the constant. Internal theorem numbers \
-    in Jaffe1978 and DeLucaVarricchio1997 were not locally inspected."
+    every left quotient is that of a word shorter than the constant; Yu gives the cancellation \
+    form only as a remark, so its proof here is original. The lemma is due to Jaffe1978 \
+    (pp. 48–49), also treated in DeLucaVarricchio1997; neither paper was inspected, so they are \
+    credited here rather than listed as sources."
 
 register_result "ehrenfeucht-haussler-rozenberg-monotone-wqo" where
   title := "Ehrenfeucht–Haussler–Rozenberg monotone well-quasi-order characterization of \

@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -51,8 +52,9 @@ original formalization infrastructure over `Bitstream`, `BitstreamSample`, and `
 
 ## Main results
 
-* `extractDoubleTabSeed_eq_doubleTabBitsEquiv`, `extractDoubleTabSeed_congr`: exact agreement with
-  `doubleTabBitsEquiv ∘ extractBits` and word-range congruence.
+* `extractDoubleTabSeed_eq_doubleTabBitsEquiv`, `extractDoubleTabSeed_congr_reads`,
+  `extractDoubleTabSeed_congr`: exact agreement with `doubleTabBitsEquiv ∘ extractBits`,
+  bitstream-read congruence, and word-range congruence.
 * `evalDoubleTabGenProg_framedTriple`: read-only `Memory.FramedTriple` specification with cost
   `≤ (2 * dp.c + 2) * dp.d` and exact `doubleTabHash` refinement.
 * `realizes_evalDoubleTabGen`: uniform parameter-free `Realizes .exact` certificate with zero
@@ -170,6 +172,22 @@ theorem extractDoubleTabSeed_eq_doubleTabBitsEquiv {streamBase seedBitOff c d b 
       Equiv.arrowCongr_apply, Equiv.symm_symm, Function.comp_apply, Equiv.refl_apply]
     simpa only [hidx] using (chunkBitsEquiv_extractBits hM mem (finProdFinEquiv (j, y))).symm
 
+/-- `extractDoubleTabSeed` depends only on bitstream reads inside
+`[seedBitOff, seedBitOff + c * d * 2 ^ b * b + d * 2 ^ b * M)` at any word width. -/
+theorem extractDoubleTabSeed_congr_reads {streamBase seedBitOff c d b M w : ℕ}
+    {mem mem' : ℕ → ℕ}
+    (heq : ∀ off width, seedBitOff ≤ off →
+      off + width ≤ seedBitOff + c * d * 2 ^ b * b + d * 2 ^ b * M →
+      readBitsAt streamBase off width w mem' = readBitsAt streamBase off width w mem) :
+    extractDoubleTabSeed streamBase seedBitOff c d b M w mem' =
+      extractDoubleTabSeed streamBase seedBitOff c d b M w mem := by
+  refine Prod.ext (funext fun i => funext fun j => funext fun ch => Fin.ext ?_)
+    (funext fun j => funext fun y => Fin.ext ?_)
+  · have hidx := topEntry_lt i.isLt j.isLt ch.isLt
+    exact heq _ _ (Nat.le_add_right _ _) (by stride_omega)
+  · have hidx := botEntry_lt j.isLt y.isLt
+    exact heq _ _ (by omega) (by stride_omega)
+
 /-- `extractDoubleTabSeed` depends only on words in
 `[streamBase, streamBase + packedWords totalBits 1 w)`. -/
 theorem extractDoubleTabSeed_congr {streamBase seedBitOff c d b M w totalBits : ℕ}
@@ -177,20 +195,9 @@ theorem extractDoubleTabSeed_congr {streamBase seedBitOff c d b M w totalBits : 
     (hbd : seedBitOff + c * d * 2 ^ b * b + d * 2 ^ b * M ≤ totalBits)
     (heq : ∀ a, streamBase ≤ a → a < streamBase + packedWords totalBits 1 w → mem' a = mem a) :
     extractDoubleTabSeed streamBase seedBitOff c d b M w mem' =
-      extractDoubleTabSeed streamBase seedBitOff c d b M w mem := by
-  refine Prod.ext (funext fun i => funext fun j => funext fun ch => Fin.ext ?_)
-    (funext fun j => funext fun y => Fin.ext ?_)
-  · rcases Nat.eq_zero_or_pos b with rfl | hb_pos
-    · simp [extractDoubleTabSeed, readBitsAt, readBitSlice]
-    · have hidx := topEntry_lt i.isLt j.isLt ch.isLt
-      have hpos : seedBitOff + ((j.val * c + i.val) * 2 ^ b + ch.val) * b < totalBits :=
-        (Nat.add_lt_add_left (Nat.mul_lt_mul_of_pos_right hidx hb_pos) _).trans_le (by omega)
-      exact readBitsAt_congr hw hpos heq
-  · rcases Nat.eq_zero_or_pos M with rfl | hM_pos
-    · simp [extractDoubleTabSeed, readBitsAt, readBitSlice]
-    · have hpos := (botBitPos_lt (off := seedBitOff) (topBits := c * d * 2 ^ b * b) hM_pos
-        (botEntry_lt j.isLt y.isLt)).trans_le hbd
-      exact readBitsAt_congr hw hpos heq
+      extractDoubleTabSeed streamBase seedBitOff c d b M w mem :=
+  extractDoubleTabSeed_congr_reads fun _ _ _ hhi =>
+    readBitsAt_congr_of_add_le hw (hhi.trans hbd) heq
 
 /-! ## Section 2: Bitstream-backed `doubleTabHash` evaluator -/
 
