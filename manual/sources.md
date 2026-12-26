@@ -10387,7 +10387,7 @@ The input length and time are polynomial in `n`, `N` and `1/ε`, excluding the p
 §3.6, p. 90, Exercise 3.41, with the estimation tolerance on pp. 80–81 in the proof of Theorem 3.29 (arXiv:2105.10386v1).
 [DistanceVote](../CslibFrontier/MachineLearning/UniformLearning/DistanceVote.lean) proves that one batch of at least `160 (2 + (n^t)^2)^2 / ε` independent uniform examples suffices for all `N` estimates at degree at most `t` to be within `√(ε / (4N))` simultaneously, except with probability at most `1/10`.
 Each label contributes a vote with weight equal to the sum of binary Krawtchouk polynomials of degrees zero through `t` evaluated at the Hamming distance, divided by the batch size.
-The machine running time of the Low-Degree Algorithm remains open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
+[LowDegreeTime](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeTime.lean) supplies the machine for the Low-Degree Algorithm on a shared batch.
 §3.4, pp. 78–79, Definition 3.27, PAC learning under the uniform distribution (arXiv:2105.10386v1).
 [CircuitLearner](../CslibFrontier/MachineLearning/UniformLearning/CircuitLearner.lean) models finite uniform random seeds and either a bounded batch of independent uniform examples or adaptive queries, for a given accuracy in `[0, 1/2]`.
 The output is a De Morgan circuit with one Boolean output, evaluated under the uniform error criterion with failure probability defaulting to `1/10`.
