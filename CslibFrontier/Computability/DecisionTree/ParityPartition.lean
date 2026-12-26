@@ -7,9 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.PathPartition
+public import CslibFrontier.Computability.DecisionTree.Prune
 public import CslibFrontier.Foundations.BooleanAnalysis.AffinePartition
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
+import CslibFrontier.Computability.DecisionTree.PathPartition
 import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 import Mathlib.LinearAlgebra.StdBasis
 

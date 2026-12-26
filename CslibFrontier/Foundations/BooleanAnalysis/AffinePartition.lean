@@ -7,7 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.Subspace
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Foundations.Data.BitString.ZModSpace
+import CslibFrontier.Foundations.BooleanAnalysis.Subspace
 import CslibFrontier.Foundations.BooleanAnalysis.Subcube
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
 
