@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Data.Code.Krawtchouk
 public import CslibFrontier.MachineLearning.UniformLearning.LowDegree
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

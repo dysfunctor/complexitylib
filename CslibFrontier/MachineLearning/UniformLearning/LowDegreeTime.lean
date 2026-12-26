@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.UniformLearning.KnownSpectrum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith

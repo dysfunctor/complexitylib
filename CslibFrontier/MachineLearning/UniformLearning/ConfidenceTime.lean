@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.UniformLearning.ValidationCircuit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.FieldSimp

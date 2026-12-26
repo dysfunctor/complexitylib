@@ -10,9 +10,7 @@ module
 public import CslibFrontier.MachineLearning.UniformLearning.Validation
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.UniversalSimulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.FinRange
 
 /-!
 # A circuit description with a validation selector

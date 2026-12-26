@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.AffinePartition
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 import CslibFrontier.Computability.DecisionTree.PathPartition
 import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
-import Mathlib.LinearAlgebra.StdBasis
 
 /-!
 # From decision trees to affine partitions

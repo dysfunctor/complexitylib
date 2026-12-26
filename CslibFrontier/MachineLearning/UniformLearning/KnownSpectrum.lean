@@ -11,7 +11,6 @@ public import CslibFrontier.MachineLearning.UniformLearning.LinearExamples
 public import CslibFrontier.MachineLearning.UniformLearning.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.Support
 import CslibFrontier.Computability.Circuit.Boolean.PopulationCount
-import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Foundations.Data.BitString.Discriminator
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
