@@ -24,9 +24,9 @@ import Mathlib.Tactic.Positivity
 This module formalizes the sample-complexity (statistical uniform-learning) step on the
 noncomputable `UniformLearning.lowDegreeLearner` toward the low-degree algorithm of Linial, Mansour
 and Nisan [LinialMansourNisan1993] and [O'Donnell, Section 3.4 (The Low-Degree Algorithm and
-Theorem 3.29)][ODonnell2014]; it is not the cited running-time theorem, whose machine-level
-`poly(n ^ t, 1 / ε)` running-time certification (and arbitrary concentrating family `ℱ` in Theorem
-3.29) remains open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
+Theorem 3.29)][ODonnell2014]. The machine implementation for a supplied concentrating
+family is in `UniformLearning.KnownSpectrum`. Enumerating the low-degree masks in the
+required time is a separate step.
 
 From `m` labeled examples `(x_j, y_j)`, `UniformLearning.empiricalCoeff` averages `y_j χ_S(x_j)`
 over `ℝ` (reading labels as signs) for each set `S` with `#S ≤ t`, and
@@ -166,39 +166,35 @@ theorem uniformError_signRound_sum_mul_chi_le (f : (ι → Bool) → Bool) (T : 
         exact pow_le_pow_left₀ (abs_nonneg _) (hc S hS) 2
     _ = #T * γ ^ 2 := by rw [sum_const, nsmul_eq_mul]
 
-/-- Failure-probability bound for the noncomputable `lowDegreeHypothesis` on uniform random examples
-(statistical error step, with machine running time open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)). If the Fourier weight of
-`f`, read as signs, on the sets of more than `t` coordinates is at most `ε / 2`, then from `m > 0`
-uniform random examples `lowDegreeHypothesis` of degree `t` has error above `ε` with probability at
-most `2 N exp (-m ε / (4 N))`, where `N` is the number of sets of at most `t` coordinates. -/
-theorem uniform_lt_uniformError_lowDegreeHypothesis_le (f : (ι → Bool) → Bool) (t m : ℕ)
-    (hm : 0 < m) {ε : ℝ} (hε : 0 ≤ ε)
-    (hf : ∑ S with t < #S, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ ε / 2) :
+/-- Uniform error bound for the empirical expansion on a nonempty concentrating
+family of masks. The exponential bound uses a single batch for all estimates. -/
+theorem uniform_lt_uniformError_signRound_empiricalCoeff_le (f : (ι → Bool) → Bool)
+    (T : Finset (Finset ι)) (hT : T.Nonempty) (hm : 0 < m) {ε : ℝ}
+    (hf : ∑ S ∈ Tᶜ, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ ε / 2) :
     (PMF.uniformOfFintype (Fin m → ι → Bool)).toOuterMeasure
-      {x | ε < uniformError f (lowDegreeHypothesis t (examples f x))} ≤
-        ENNReal.ofReal (2 * #{S : Finset ι | #S ≤ t} *
-          Real.exp (-(m * ε) / (4 * #{S : Finset ι | #S ≤ t}))) := by
-  set T : Finset (Finset ι) := {S : Finset ι | #S ≤ t} with hT
+      {x | ε < uniformError f
+        (signRound fun y => ∑ S ∈ T, empiricalCoeff (examples f x) S * chi ℝ S y)} ≤
+        ENNReal.ofReal (2 * #T * Real.exp (-(m * ε) / (4 * #T))) := by
+  have hε : 0 ≤ ε := nonneg_of_mul_nonneg_left
+    ((sum_nonneg fun _ _ => sq_nonneg _).trans hf |>.trans_eq (div_eq_mul_inv _ _))
+    (by norm_num)
   set N : ℝ := (#T : ℝ)
   set F : (ι → Bool) → ℝ := fun x => signVal (f x)
-  have hN1 : (1 : ℝ) ≤ N := Nat.one_le_cast.2 (card_filter_card_le_pos t)
-  have hN : 0 < N := one_pos.trans_le hN1
+  have hN : 0 < N := Nat.cast_pos.mpr (card_pos.mpr hT)
   set μ := (PMF.uniformOfFintype (Fin m → ι → Bool)).toOuterMeasure
   set γ := Real.sqrt (ε / (2 * N))
   have hγ : 0 ≤ γ := Real.sqrt_nonneg _
   have hγsq : γ ^ 2 = ε / (2 * N) := Real.sq_sqrt (by positivity)
   -- if every estimate is within `γ`, the hypothesis has error at most `ε`
   have hsub :
-      {x : Fin m → ι → Bool | ε < uniformError f (lowDegreeHypothesis t (examples f x))} ⊆
+      {x : Fin m → ι → Bool | ε < uniformError f
+        (signRound fun y => ∑ S ∈ T, empiricalCoeff (examples f x) S * chi ℝ S y)} ⊆
         {x | ∃ S ∈ T, γ ≤ |empiricalCoeff (examples f x) S - fourierCoeff F S|} := by
     intro x hx
     by_contra hgood
     simp only [Set.mem_ofPred_eq, not_exists, not_and, not_le] at hgood
     have herr := uniformError_signRound_sum_mul_chi_le f T (empiricalCoeff (examples f x))
       fun S hS => (hgood S hS).le
-    rw [hT, compl_filter] at herr
-    simp only [not_le] at herr
     have hest : (#T : ℝ) * γ ^ 2 = ε / 2 := by
       rw [hγsq]
       change N * (ε / (2 * N)) = ε / 2
@@ -210,6 +206,23 @@ theorem uniform_lt_uniformError_lowDegreeHypothesis_le (f : (ι → Bool) → Bo
   change N * (2 * Real.exp (-(m * (ε / (2 * N))) / 2)) = 2 * N * Real.exp (-(m * ε) / (4 * N))
   rw [show -(m * (ε / (2 * N))) / 2 = -(m * ε) / (4 * N) by field_simp; ring]
   ring
+
+/-- Failure-probability bound for the noncomputable `lowDegreeHypothesis` on uniform random examples
+(statistical error step, with machine running time open on
+[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)). If the Fourier weight of
+`f`, read as signs, on the sets of more than `t` coordinates is at most `ε / 2`, then from `m > 0`
+uniform random examples `lowDegreeHypothesis` of degree `t` has error above `ε` with probability at
+most `2 N exp (-m ε / (4 N))`, where `N` is the number of sets of at most `t` coordinates. -/
+theorem uniform_lt_uniformError_lowDegreeHypothesis_le (f : (ι → Bool) → Bool) (t m : ℕ)
+    (hm : 0 < m) {ε : ℝ}
+    (hf : ∑ S with t < #S, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ ε / 2) :
+    (PMF.uniformOfFintype (Fin m → ι → Bool)).toOuterMeasure
+      {x | ε < uniformError f (lowDegreeHypothesis t (examples f x))} ≤
+        ENNReal.ofReal (2 * #{S : Finset ι | #S ≤ t} *
+          Real.exp (-(m * ε) / (4 * #{S : Finset ι | #S ≤ t}))) := by
+  refine uniform_lt_uniformError_signRound_empiricalCoeff_le f {S : Finset ι | #S ≤ t}
+    (card_pos.mp (card_filter_card_le_pos t)) hm ?_
+  simpa only [compl_filter, not_le] using hf
 
 omit [Fintype ι] [DecidableEq ι] in
 /-- Turn a positive-sample exponential tail bound `K * exp (-(m / b))` into a confidence bound `δ`
@@ -250,7 +263,7 @@ theorem lowDegreeLearner_learns {t m : ℕ} {ε δ : ℝ} (hε : 0 < ε) (hδ : 
   have hN1 : (1 : ℝ) ≤ #{S : Finset ι | #S ≤ t} := Nat.one_le_cast.2 (card_filter_card_le_pos t)
   refine ENNReal.toReal_le_of_le_ofReal hδ.le
     (toOuterMeasure_le_ofReal_of_mul_log (by linarith) (by positivity) hδ hm fun hm_pos =>
-      (uniform_lt_uniformError_lowDegreeHypothesis_le f t m hm_pos hε.le (hC f hf)).trans_eq ?_)
+      (uniform_lt_uniformError_lowDegreeHypothesis_le f t m hm_pos (hC f hf)).trans_eq ?_)
   congr 3
   field_simp
 

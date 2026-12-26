@@ -55,8 +55,8 @@ used by `UniformLearning.sampleCoeff` and the Kushilevitz–Mansour hypothesis. 
 inequality and a union bound make all `(n + 2) 2 ^ n` estimates accurate except with probability at
 most `2 (n + 2) 2 ^ n exp (-m θ⁴ / 32)` (`UniformLearning.uniform_not_accurate_le`), giving the
 query and sample step toward the Goldreich–Levin Theorem
-(`UniformLearning.uniform_not_kmCandidatesTree_heavy_le_of_log`), whose running time
-`poly(n, 1 / θ)` remains open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
+(`UniformLearning.uniform_not_kmCandidatesTree_heavy_le_of_log`).
+See `KushilevitzMansour.QueryTime` for the capped polynomial-time oracle implementation.
 
 ## Main definitions
 
@@ -92,8 +92,7 @@ query and sample step toward the Goldreich–Levin Theorem
   with high probability.
 * `Cslib.MachineLearning.UniformLearning.uniform_not_kmCandidatesTree_heavy_le_of_log`: the query
   and sample step toward the Goldreich–Levin Theorem [O'Donnell, Section 3.5][ODonnell2014],
-  whose running time remains open on
-  [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
+  with the runtime of the capped algorithm certified in `KushilevitzMansour.QueryTime`.
 
 ## References
 
@@ -120,7 +119,7 @@ variable [DecidableEq ι]
 
 /-- The sets of coordinates weighed by the bucket search over the list `l`: the sets of
 coordinates of the suffixes of `l`, from `l` itself down to the empty list. -/
-def searchLevels : List ι → List (Finset ι)
+@[expose] def searchLevels : List ι → List (Finset ι)
   | [] => [∅]
   | i :: l => insert i l.toFinset :: searchLevels l
 
@@ -135,12 +134,24 @@ theorem toFinset_mem_searchLevels (l : List ι) : l.toFinset ∈ searchLevels l 
   | nil => simp [searchLevels]
   | cons i l => simp [searchLevels]
 
+private theorem card_searchLevels_le (l : List ι) :
+    #(searchLevels l).toFinset ≤ #l.toFinset + 1 := by
+  induction l with
+  | nil => simp [searchLevels]
+  | cons i l ih =>
+    rw [searchLevels, List.toFinset_cons, List.toFinset_cons]
+    by_cases h : i ∈ l.toFinset
+    · rwa [insert_eq_of_mem h,
+        insert_eq_of_mem (List.mem_toFinset.mpr (toFinset_mem_searchLevels l))]
+    · rw [card_insert_of_notMem h]
+      exact (card_insert_le _ _).trans (Nat.succ_le_succ ih)
+
 /-- **The bucket search** of Goldreich–Levin and Kushilevitz–Mansour over the list `l` of
 coordinates, given estimates `est J S` of the bucket weights `W^{S | J̄}` and a threshold `τ`.
 Starting from the bucket of all sets, it adds the coordinates of `l` from the last to the first,
 splits each surviving bucket `S` of `J` into the buckets `S` and `insert i S` of `insert i J`, and
 keeps the buckets whose estimated weight is at least `τ`. -/
-noncomputable def bucketSearch (est : Finset ι → Finset ι → ℝ) (τ : ℝ) :
+@[expose] noncomputable def bucketSearch (est : Finset ι → Finset ι → ℝ) (τ : ℝ) :
     List ι → Finset (Finset ι)
   | [] => ({∅} : Finset (Finset ι)).filter fun S => τ ≤ est ∅ S
   | i :: l => (bucketSearch est τ l ∪ (bucketSearch est τ l).image (insert i)).filter
@@ -235,7 +246,7 @@ variable [Fintype ι] [DecidableEq ι]
 /-- The empirical estimate of the bucket weight `W^{S | J̄}` of `g`, read as signs, from the
 samples `ω j = (x, y, z)`: the average of `g (x, z) χ_S(x) g (y, z) χ_S(y)`, where `(x, z)` takes
 the coordinates in `J` from `x` and the others from `z`. -/
-noncomputable def bucketEstimate (g : (ι → Bool) → Bool) (ω : Fin m → KMTriple ι)
+@[expose] noncomputable def bucketEstimate (g : (ι → Bool) → Bool) (ω : Fin m → KMTriple ι)
     (J S : Finset ι) : ℝ :=
   (∑ j,
     let (x, y, z) := ω j
@@ -321,12 +332,17 @@ theorem depth_kmCandidatesTree_le (θ : ℝ) (ω : Fin m → KMTriple ι) :
 
 /-! ### Accuracy and Hoeffding tail bounds -/
 
+/-- Accuracy of the estimates for a specified search order and of every sample coefficient. -/
+@[expose] def KMAccurateOn (l : List ι) (f : (ι → Bool) → Bool) (γ : ℝ)
+    (ω : Fin m → KMTriple ι) : Prop :=
+  (∀ J ∈ searchLevels l, ∀ S,
+      |bucketEstimate f ω J S - bucketWeight (fun x => signVal (f x)) J S| < γ) ∧
+    ∀ S, |sampleCoeff f ω S - fourierCoeff (fun x => signVal (f x)) S| < γ
+
 /-- The samples `ω` are *accurate* for `f` at precision `γ`: every bucket estimate at every level
 of the search over all coordinates, and every sample coefficient, is within `γ` of its value. -/
 @[expose] def KMAccurate (f : (ι → Bool) → Bool) (γ : ℝ) (ω : Fin m → KMTriple ι) : Prop :=
-  (∀ J ∈ searchLevels (univ : Finset ι).toList, ∀ S,
-      |bucketEstimate f ω J S - bucketWeight (fun x => signVal (f x)) J S| < γ) ∧
-    ∀ S, |sampleCoeff f ω S - fourierCoeff (fun x => signVal (f x)) S| < γ
+  KMAccurateOn (univ : Finset ι).toList f γ ω
 
 /-- On samples accurate at precision `θ² / 4`, the found sets include every set whose coefficient
 has square at least `θ²`. -/
@@ -420,9 +436,10 @@ theorem uniform_abs_bucketEstimate_sub_ge_le_of_log (f : (ι → Bool) → Bool)
 /-- **The samples are accurate with high probability**: `m > 0` samples fail to be accurate at
 precision `θ² / 4` with probability at most `2 (n + 2) 2 ^ n exp (-m θ⁴ / 32)` for `n`
 coordinates. -/
-theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ) (hm : 0 < m) :
+theorem uniform_not_accurate_le {l : List ι}
+    (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ) (hm : 0 < m) :
     (PMF.uniformOfFintype (Fin m → KMTriple ι)).toOuterMeasure
-      {ω | ¬ KMAccurate f (θ ^ 2 / 4) ω} ≤
+      {ω | ¬ KMAccurateOn l f (θ ^ 2 / 4) ω} ≤
       ENNReal.ofReal (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι *
         Real.exp (-(m * θ ^ 4) / 32)) := by
   set F : (ι → Bool) → ℝ := fun x => signVal (f x)
@@ -432,7 +449,7 @@ theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ
   have hc0 : 0 ≤ c := by positivity
   have hγ : (0 : ℝ) ≤ θ ^ 2 / 4 := by positivity
   have hexp : -(m * (θ ^ 2 / 4) ^ 2) / 2 = -(m * θ ^ 4) / 32 := by ring
-  set A := (searchLevels (univ : Finset ι).toList).toFinset
+  set A := (searchLevels l).toFinset
   let E_bucket : Set (Fin m → KMTriple ι) :=
     {ω | ∃ p ∈ A ×ˢ (univ : Finset (Finset ι)),
       θ ^ 2 / 4 ≤ |bucketEstimate f ω p.1 p.2 - bucketWeight F p.1 p.2|}
@@ -450,14 +467,12 @@ theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ
       (fun _ h => h) fun S _ => by
         ennreal_to_real using hexp ▸ uniform_abs_sampleCoeff_sub_ge_le hm f S hγ
   have hA : (#A : ℝ) ≤ n + 1 := by
-    have := List.toFinset_card_le (searchLevels (univ : Finset ι).toList)
-    rw [length_searchLevels, length_toList, card_univ] at this
-    exact_mod_cast this
+    exact_mod_cast (card_searchLevels_le l).trans (Nat.succ_le_succ (card_le_univ _))
   clear_value c
   ennreal_to_real
-  have hunion := PMF.toOuterMeasure_toReal_le_add P (E := {ω | ¬ KMAccurate f (θ ^ 2 / 4) ω})
+  have hunion := PMF.toOuterMeasure_toReal_le_add P (E := {ω | ¬ KMAccurateOn l f (θ ^ 2 / 4) ω})
     (s := E_bucket) (t := E_coeff) fun ω hω => by
-      simp only [Set.mem_ofPred_eq, KMAccurate, not_and_or, not_forall, not_lt] at hω
+      simp only [Set.mem_ofPred_eq, KMAccurateOn, not_and_or, not_forall, not_lt] at hω
       rcases hω with ⟨J, hJ, S, hS⟩ | ⟨S, hS⟩
       · exact Or.inl ⟨(J, S), mem_product.2 ⟨List.mem_toFinset.2 hJ, mem_univ S⟩, hS⟩
       · exact Or.inr ⟨S, mem_univ S, hS⟩
@@ -465,7 +480,7 @@ theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ
       (n + 2) * 2 ^ n := by
     rw [card_product, Nat.cast_mul, card_univ, Fintype.card_finset, Nat.cast_pow, Nat.cast_ofNat]
     nlinarith [show (0 : ℝ) ≤ 2 ^ n by positivity]
-  calc (P.toOuterMeasure {ω | ¬ KMAccurate f (θ ^ 2 / 4) ω}).toReal
+  calc (P.toOuterMeasure {ω | ¬ KMAccurateOn l f (θ ^ 2 / 4) ω}).toReal
       ≤ ((#(A ×ˢ (univ : Finset (Finset ι))) : ℝ) + (#(univ : Finset (Finset ι)) : ℝ)) * c := by
         linarith
     _ ≤ ((n + 2) * 2 ^ n) * c := by gcongr
@@ -474,18 +489,27 @@ theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ
 /-- **Enough samples are accurate**: for `n` coordinates, `θ > 0` and `δ > 0`, from
 `m ≥ (32 / θ⁴) log (2 (n + 2) 2 ^ n / δ)` samples, the samples fail to be accurate at precision
 `θ² / 4` with probability at most `δ`. -/
-theorem uniform_not_accurate_le_of_log (f : (ι → Bool) → Bool) {θ δ : ℝ} (hθ : 0 < θ)
+theorem uniform_not_accurate_le_of_log_on {l : List ι}
+    (f : (ι → Bool) → Bool) {θ δ : ℝ} (hθ : 0 < θ)
     (hδ : 0 < δ) {m : ℕ}
     (hm : 32 / θ ^ 4 * Real.log (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι / δ) ≤ m) :
     (PMF.uniformOfFintype (Fin m → KMTriple ι)).toOuterMeasure
-      {ω | ¬ KMAccurate f (θ ^ 2 / 4) ω} ≤ ENNReal.ofReal δ := by
+      {ω | ¬ KMAccurateOn l f (θ ^ 2 / 4) ω} ≤ ENNReal.ofReal δ := by
   have hK : (1 : ℝ) ≤ 2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι := by
     have hpow : (1 : ℝ) ≤ 2 ^ Fintype.card ι := one_le_pow₀ (by norm_num)
     nlinarith [Nat.cast_nonneg (α := ℝ) (Fintype.card ι)]
   refine toOuterMeasure_le_ofReal_of_mul_log hK (by positivity) hδ hm fun hm_pos =>
-    (uniform_not_accurate_le f θ m hm_pos).trans_eq ?_
+    (uniform_not_accurate_le (l := l) f θ m hm_pos).trans_eq ?_
   congr 3
   field_simp
+
+/-- The bound for the default order of the entire coordinate set. -/
+theorem uniform_not_accurate_le_of_log (f : (ι → Bool) → Bool) {θ δ : ℝ} (hθ : 0 < θ)
+    (hδ : 0 < δ) {m : ℕ}
+    (hm : 32 / θ ^ 4 * Real.log (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι / δ) ≤ m) :
+    (PMF.uniformOfFintype (Fin m → KMTriple ι)).toOuterMeasure
+      {ω | ¬ KMAccurate f (θ ^ 2 / 4) ω} ≤ ENNReal.ofReal δ :=
+  uniform_not_accurate_le_of_log_on (l := (univ : Finset ι).toList) f hθ hδ hm
 
 /-- **Listing the large Fourier coefficients** by the bucket search of Goldreich and Levin
 [GoldreichLevin1989], the query and sample step toward the Goldreich–Levin Theorem
@@ -494,10 +518,9 @@ theorem uniform_not_accurate_le_of_log (f : (ι → Bool) → Bool) {θ δ : ℝ
 the query tree `kmCandidatesTree τ ω` run on the target `f` outputs every set `U` with
 `|f̂(U)| ≥ τ`, only sets with `|f̂(U)| > τ / 2`, and at most `4 / τ²` sets. The tree makes at most
 `m (2 n + 3)` non-adaptive membership queries (`depth_kmCandidatesTree_le`), polynomially many in
-`n`, `1 / τ` and `log (1 / δ)`; these bounds are loose for the search alone. Only samples and
-queries are certified: the book's `poly(n, 1 / τ)` running time is not, and the bucket search has
-no cap on the number of buckets, so it remains open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). -/
+`n`, `1 / τ` and `log (1 / δ)`; these bounds are loose for the search alone.
+This tree has no cap on the number of buckets. The polynomial-time implementation in
+`KushilevitzMansour.QueryTime` uses an explicit cap. -/
 theorem uniform_not_kmCandidatesTree_heavy_le_of_log (f : (ι → Bool) → Bool) {τ δ : ℝ}
     (hτ : 0 < τ) (hδ : 0 < δ) {m : ℕ}
     (hm : 32 / τ ^ 4 * Real.log (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι / δ) ≤ m) :
