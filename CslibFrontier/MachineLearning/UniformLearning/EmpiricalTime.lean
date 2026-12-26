@@ -77,12 +77,13 @@ theorem tallyMean_coefficientTally (S : Finset (Fin n)) (e : LabeledSample (BitS
   (encCoefficientBatch p).length + (p.2.length + 1) *
     (p.1.length + listMax (fun a => (encProd encBits encBool a).length) p.2 + 1) ^ d
 
-/-- A single deterministic multitape machine writes the tally in unary. -/
-theorem computableInO_coefficientTally :
-    ∃ d, ComputableInOWithOutput coefficientTally encCoefficientBatch encUnary
-      (tallyTime d) (tallyTime d) := by
-  let step := fun p : List Bool × List Bool × Bool =>
-    if p.2.2 ^^ listDot p.2.1 p.1 then [true] else []
+/-- Count the examples passing a polynomial-time test with a shared word parameter. -/
+theorem computableInO_exampleCount (test : List Bool × List Bool × Bool → Bool)
+    (ht : ComputableInPolyTime test (encProd encBits (encProd encBits encBool)) encBool) :
+    ∃ d, ComputableInOWithOutput
+      (fun p : List Bool × List (List Bool × Bool) => (p.2.map fun a => test (p.1, a)).count true)
+      encCoefficientBatch encUnary (tallyTime d) (tallyTime d) := by
+  let step := fun p => if test p then [true] else []
   have hs : ComputableInPolyTime step (encProd encBits (encProd encBits encBool))
       (encList encBool) := by
     unfold step
@@ -91,12 +92,18 @@ theorem computableInO_coefficientTally :
   refine ⟨d, ((ComputableInOWithOutput.listLengthUnary encBool).comp_linear h).of_enc_eq ?_⟩
   rintro ⟨w, xs⟩
   apply congrArg encUnary
-  simp only [coefficientTally, Function.comp_apply]
+  simp only [Function.comp_apply]
   induction xs with
   | nil => rfl
   | cons a xs ih =>
     simp only [List.map_cons, List.count_cons, List.flatMap_cons, List.length_append, ← ih, step]
-    cases a.2 ^^ listDot a.1 w <;> simp [add_comm]
+    cases test (w, a) <;> simp [add_comm]
+
+/-- A single deterministic multitape machine writes the tally in unary. -/
+theorem computableInO_coefficientTally :
+    ∃ d, ComputableInOWithOutput coefficientTally encCoefficientBatch encUnary
+      (tallyTime d) (tallyTime d) :=
+  computableInO_exampleCount (fun p => p.2.2 ^^ listDot p.2.1 p.1) (by polytime)
 
 /-- The clock grows linearly in the sample count, including input framing. -/
 theorem tallyTime_le (d : ℕ) (S : Finset (Fin n)) (e : LabeledSample (BitString n) Bool m) :
