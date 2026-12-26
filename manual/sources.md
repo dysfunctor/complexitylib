@@ -10341,6 +10341,14 @@ Its learner is noncomputable, and the running time `n^k · poly(n, 2^k)` with a 
 §3.4, p. 80, Proposition 3.30 estimates one Fourier coefficient from uniform examples.
 [EmpiricalTime](../CslibFrontier/MachineLearning/UniformLearning/EmpiricalTime.lean) reads the mask and a batch of m = ⌈(2/ε²) log(2/δ)⌉ labeled examples, emitting a unary count r of negative signed products.
 The estimate (m − 2r)/m has error below ε except with probability at most δ. A streaming multitape computation and a linear pass over markers give time polynomial in n and 1/ε times log(1/δ) for 0 < δ ≤ 1/2.
+§3.6, pp. 89–90, Exercise 3.40(a,b), with the random-example and circuit conventions of §3.4, pp. 78–79.
+[Validation](../CslibFrontier/MachineLearning/UniformLearning/Validation.lean) checks the agreement count against the ceiling of m(1 − 3ε/4) on a fresh batch, separating errors at most ε/2 from errors above ε.
+[ConfidenceTime](../CslibFrontier/MachineLearning/UniformLearning/ConfidenceTime.lean) instantiates best-of-k selection with independent random tapes and training batches.
+Its multitape machine writes the candidate circuits and shared validation table in time linear in the two batch counts, assuming a polynomial-time trainer with parameters, coins and training sample count padded to T.
+[ValidationCircuit](../CslibFrontier/MachineLearning/UniformLearning/ValidationCircuit.lean) decodes this representation to an original circuit in polynomial time using the evaluator of part (a).
+The generation clock excludes this optional expansion.
+Part (b) prints `poly(n,T,ε)`.
+We use inverse accuracy as in part (a), with at most 6 log(1/δ) trials and (80/ε² + 2) log(1/δ) validation examples.
 §1.7, p. 34, Exercise 1.1(g), the Fourier expansion of the inner product mod 2 function `IP_{2n}(x, y) = (−1)^{x·y}`; [InnerProduct](../CslibFrontier/Foundations/BooleanAnalysis/InnerProduct.lean) computes all of its coefficients, with `x` the first and `y` the last `n` bits.
 §5.1, pp. 116–117, Definition 5.7 (the sparsity of a PTF representation `f = sgn(p)` is the number of terms of `p`), Theorem 5.10 and Corollary 5.11 (any PTF representation of `IP_{2n}` has sparsity at least `2^n`, since by Exercise 1.1 every Fourier coefficient of `IP_{2n}` has absolute value `2^{−n}`); [InnerProductPTF](../CslibFrontier/Foundations/BooleanAnalysis/InnerProductPTF.lean) states it in `Cslib.BitString.two_pow_le_card_dotProduct_fstBits_sndBits_of_nonneg_mul` for every family `T` outside which the coefficients of `p` vanish, under the weaker sign condition `IP_{2n} · p ≥ 0`, which also allows `IP_{2n} = −1` where `p = 0`.
 There the hypothesis `p ≠ 0` is needed for every `n` (`p = 0` and `T` empty meet the others); the book leaves `p ≢ 0` implicit, and for its representations with `sgn(0) = 1` it matters only for `n = 0`, where `IP_0 = 1`.

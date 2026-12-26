@@ -6,7 +6,7 @@ Printed page numbers in the arXiv edition coincide identically with PDF page num
 
 ## Coverage summary
 
-Following the project's statement fidelity rules ([policy/statements.md](../policy/statements.md)), algorithmic theorems that certify sample or query complexity without a certified Word-RAM or multi-tape Turing machine running time (e.g., Chapter 3 learning algorithms, Chapter 6 deterministic estimators, Theorem 11.72 Goemans–Williamson SDP solver) are classified as **Partial**, as are uniform-cube or `p`-biased specializations of general finite product-space results (Chapters 8 and 10). Source defects corrected in formalization (Theorem 5.35 missing dummy-variable closure; Proposition 6.7(2) missing `0 ≤ ε`; Proposition 7.46 missing nonnegative maximum; Remark 10.3 `ρ < 1` avoiding division by zero at `ρ = 1`) are marked **Covered (source corrected)**.
+Following the project's statement fidelity rules ([policy/statements.md](../policy/statements.md)), algorithmic theorems that certify sample or query complexity without a certified Word-RAM or multi-tape Turing machine running time (e.g., Chapter 3 learning algorithms, Chapter 6 deterministic estimators, Theorem 11.72 Goemans–Williamson SDP solver) are classified as **Partial**, as are uniform-cube or `p`-biased specializations of general finite product-space results (Chapters 8 and 10). Source defects corrected in formalization (Exercise 3.40(b) inverse accuracy as in part (a); Theorem 5.35 missing dummy-variable closure; Proposition 6.7(2) missing `0 ≤ ε`; Proposition 7.46 missing nonnegative maximum; Remark 10.3 `ρ < 1` avoiding division by zero at `ρ = 1`) are marked **Covered (source corrected)**.
 
 ### Coverage breakdown by kind
 
@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 85 | 0 | 30 | 0 | 21 | **62.5%** | 56.7% |
 | Theorem | 309 | 9 | 2.9% | 300 | 134 | 4 | 73 | 0 | 89 | **46.0%** | 44.7% |
 | Lemma | 142 | 76 | 53.5% | 66 | 33 | 0 | 14 | 0 | 19 | **50.0%** | 23.2% |
-| Exercise | 440 | 115 | 26.1% | 325 | 75 | 0 | 38 | 0 | 212 | **23.1%** | 17.0% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **327** | **4** | **155** | **0** | **341** | **40.0%** | **31.8%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 75 | 1 | 37 | 0 | 212 | **23.4%** | 17.3% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **327** | **5** | **154** | **0** | **341** | **40.1%** | **31.9%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 38 | 0 | 19 | 18 | **50.7%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 38 | 1 | 18 | 18 | **52.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **38 covered** (50.7% of formalizable; 38 direct, 0 source corrected), 19 partial, 18 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **39 covered** (52.0% of formalizable; 38 direct, 1 source corrected), 18 partial, 18 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -331,7 +331,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **38 covered** (50.7% of fo
 | Ex. 3.37, Exact query learning of k-juntas, small-depth DTs, and sparse functions | Exercise | 89 | **Not located.** Exact query-learning algorithms for juntas/sparse functions are not located. |
 | Ex. 3.38, Prove Theorem 3.38 from Exercise 3.16 | Exercise | 89 | **Not reusable.** Proof-completion exercise duplicating Theorem 3.38 (sample/query step in [KushilevitzMansour.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour.lean)) with no separate reusable statement. |
 | Ex. 3.39, Deduce Theorem 3.37 from Goldreich–Levin | Exercise | 89 | **Not reusable.** Proof-completion exercise duplicating Theorem 3.37 with no separate reusable statement. |
-| Ex. 3.40, Confidence boosting from 9/10 to 1 - δ in PAC learning | Exercise | 89 | **Partial.** `Cslib.MachineLearning.UniformLearning.QueryLearner.bestOf` and `Cslib.MachineLearning.UniformLearning.QueryLearner.learns_bestOf` in [BestOf.lean](../CslibFrontier/MachineLearning/UniformLearning/BestOf.lean) formalize hypothesis testing/selection confidence amplification; full algorithmic runtime wrapper is not stated. |
+| Ex. 3.40, Confidence boosting from 9/10 to 1 - δ in PAC learning | Exercise | 89–90 | **Covered (source corrected).** [Validation.lean](../CslibFrontier/MachineLearning/UniformLearning/Validation.lean) proves the two-sided test. [ConfidenceTime.lean](../CslibFrontier/MachineLearning/UniformLearning/ConfidenceTime.lean) proves `boost_failure_le`, `exists_boost_counts` and the streaming clock for writing a circuit description with a shared validation table. [ValidationCircuit.lean](../CslibFrontier/MachineLearning/UniformLearning/ValidationCircuit.lean) proves polynomial-time decoding. Supplied batches and T-padded trainer inputs. Part (b) uses 1/ε as in (a), correcting the printed ε in the polynomial. |
 | Ex. 3.41, Single-batch reuse in the Low-Degree Algorithm and SQ learning | Exercise | 90 | **Partial.** Part (a) single-batch sample reuse is directly built into `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns` in [LowDegree.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegree.lean), and Statistical Query low-degree learning is in [StatisticalQuery/LowDegree.lean](../CslibFrontier/MachineLearning/StatisticalQuery/LowDegree.lean); full part (b) SQ complexity wrapper not checked as exact match. |
 | Ex. 3.42, Extending Goldreich–Levin to [-1, 1]-valued functions | Exercise | 90 | **Not located.** Real-valued `[-1, 1]` Goldreich–Levin list-decoding extension is not located. |
 | Ex. 3.43, Exact learning of linear functions from O(n) random examples | Exercise | 90 | **Not located.** Sample/algorithmic Gaussian-elimination learner for parities is not located. |
