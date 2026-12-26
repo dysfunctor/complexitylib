@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Encodings
 public import CslibFrontier.Crypto.Game.CloseTo
+public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Probability.PMF.Bind
@@ -50,6 +51,9 @@ Sampling an exponent uniformly from the nonzero residues `{1, ..., F.order d - 1
 * `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_replicate_sampleNonzeroExp`: `m / 2 ^ n` statistical
   closeness of `m` replicated `sampleNonzeroExp` draws to `List.ofFn (fun i => (v i).val + 1)` for
   uniform `v : Fin m → ZMod (F.order d - 1)`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_replicateFin_sampleNonzeroExp`:
+  `r * ((F.order d)⁻¹ + 1 / 2 ^ n)` statistical closeness of `r` replicated `sampleNonzeroExp`
+  draws cast into `ZMod (F.order d)` to uniform `Fin r → ZMod (F.order d)`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleNonzeroExp_units_le`: replacing
   `sampleNonzeroExp` with a uniform draw from `(ZMod (F.order d))ˣ` changes `Game.advantage` by at
   most `1 / 2 ^ n`.
@@ -284,5 +288,21 @@ theorem closeTo_replicate_sampleNonzeroExp (n : ℕ) (d : F.Desc) (m : ℕ) :
   rw [PMF.iid_map, PMF.iid_uniformOfFintype, PMF.map_comp, ← ProbComp.eval_replicate_iid] at hiid
   refine hiid.mono (le_of_eq ?_)
   rw [← ENNReal.coe_natCast m, ← ENNReal.coe_mul, mul_one_div]
+
+/-- Sampling `r` independent nonzero exponents via
+`OracleComp.replicateFin r (F.sampleNonzeroExp n d)` and casting modulo `F.order d` lies within
+statistical distance `r * ((F.order d)⁻¹ + 1 / 2 ^ n)` of uniform on
+`Fin r → ZMod (F.order d)`. -/
+theorem closeTo_replicateFin_sampleNonzeroExp (n : ℕ) (d : F.Desc) (r : ℕ) :
+    CloseTo (PMF.uniformOfFintype (Fin r → ZMod (F.order d)))
+      ((ProbComp.eval (OracleComp.replicateFin r (F.sampleNonzeroExp n d))).map
+        fun v i => (v i : ZMod (F.order d)))
+      ((r : ℝ≥0) * ((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n) : ℝ≥0) := by
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  rw [← ProbComp.eval_pi_uniform (α := fun _ : Fin r => ZMod (F.order d)),
+    OracleComp.replicateFin_eq_pi, ← ProbComp.eval_pi_map, ProbComp.eval_pi_eq_piFin,
+    ProbComp.eval_pi_eq_piFin]
+  simpa only [ProbComp.eval_uniform, ProbComp.eval_map, ENNReal.coe_mul, ENNReal.coe_natCast]
+    using CloseTo.piFin fun _ : Fin r => F.closeTo_sampleNonzeroExp_uniform n d
 
 end Cslib.Crypto.PrimeOrderGroupFamily

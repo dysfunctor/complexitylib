@@ -737,7 +737,7 @@ private example :
     (fun _ => Probability.PMF.hasSubgaussianMGF_fairBoolCoin)
     (fun _ => Probability.PMF.hasSubgaussianMGF_fairBoolCoin)
     m_pt (by norm_num) z hM
-    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z j).trans
+    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z j).trans
       (by norm_num))
     hnowrap hε
   refine ⟨by norm_num [z, witSlot0], by norm_num [z, witSlot1], hle.trans_lt ?_⟩
@@ -773,7 +773,7 @@ private example :
   exact ⟨by norm_num [z, witSlot0], by norm_num [z, witSlot1],
     succProbability_ckksRNSRescaleDecodeErrorGame_eq_one (B_s := 1) (B_e := 1) (ε_m := 2)
       witCKKSBasis witCoinPoly4 witCoinPoly4 m_pt (by norm_num) z z_bad witSlot0 hM
-      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z_bad j).trans
+      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z_bad j).trans
         (by norm_num))
       (by simpa only [Nat.cast_one] using hnowrap) (by simpa only [Nat.cast_one] using hmis)
       witCoinPoly4_tail_zero witCoinPoly4_tail_zero⟩
@@ -822,9 +822,9 @@ private example :
     (fun _ => Probability.PMF.hasSubgaussianMGF_fairBoolCoin)
     (fun _ => Probability.PMF.hasSubgaussianMGF_fairBoolCoin)
     m₁ m₂ (by norm_num) (by norm_num) z₁ z₂ hM₁ hM₂
-    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z₁ j).trans
+    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z₁ j).trans
       (by norm_num))
-    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z₂ j).trans
+    (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z₂ j).trans
       (by norm_num))
     hnowrap hε
   refine ⟨by norm_num [z₁, z₂, witSlot0], by norm_num [z₁, z₂, witSlot1], hle.trans_lt ?_⟩
@@ -884,9 +884,9 @@ private example :
       (B_s := 1) (B₁ := 1) (B₂ := 1) (B_ksk := 1) (ε₁ := 2) (ε₂ := 2)
       witCKKSBasis witCoinPoly4 witCoinPoly4 witCoinPoly4 witCoinRlk2 m₁ m₂
       (by norm_num) (by norm_num) z₁ z₂ z₁_bad z₂ witSlot0 hM₁ hM₂
-      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z₁_bad j).trans
+      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z₁_bad j).trans
         (by norm_num))
-      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num) z₂ j).trans
+      (fun j => (norm_embedInt_encode_sub_le (m := 2) (by decide) _ z₂ j).trans
         (by norm_num))
       (by simpa only [Nat.cast_one] using hnowrap) (by simpa only [Nat.cast_one] using hmis)
       witCoinPoly4_tail_zero witCoinPoly4_tail_zero witCoinPoly4_tail_zero

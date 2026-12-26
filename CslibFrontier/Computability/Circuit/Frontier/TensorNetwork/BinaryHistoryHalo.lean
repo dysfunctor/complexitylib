@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMotifCount
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshRegions
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexHistory
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexIteration
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGridLocality
 import CslibFrontier.Foundations.Data.Set.Card
 
@@ -29,6 +29,11 @@ refresh multiplies the count by `2 * (2 ^ port) ^ 2 + 1`: two port pairs per reg
 restored positions. The number of descriptor rows and refresh regions read obeys a bound of the
 same form.
 
+Through a selected iteration of `t` blocks the halo grows by at most `iterationFactor` per block,
+which covers both the doubling of a block and the `divisor` positions a block places at one
+target position. So it has at most `iterationFactor ^ t * (|W| + |X|)` arcs, and at most
+`t * blockRowFactor * iterationFactor ^ t * (|W| + |X|)` rows and regions are read.
+
 ## Main definitions
 
 * `ShrinkVertexHistory.need`, `BlockVertexHistory.need`: the width halo of `W` and `X`.
@@ -37,6 +42,9 @@ same form.
 * `shrinkFactor`, `blockFactor`: its growth through a shrinking history and through a block.
 * `ShrinkVertexHistory.rowCount`, `BlockVertexHistory.readCount`: the number of descriptor rows,
   and of rows and refresh regions, whose word is read.
+* `BlockTables.iterationFactor`: the growth of the halo through one block of the tables.
+* `BlockTables.VertexIteration.need`, `BlockTables.VertexIteration.readCount`: the width halo,
+  and the number of rows and regions read, through a selected iteration.
 
 ## Main results
 
@@ -47,6 +55,9 @@ same form.
 * `BlockVertexHistory.ncard_midArcs_add_le`: a block reads at most
   `(2 * (2 ^ port) ^ 2 + 1) * (|W| + |X|)` arcs and positions before its refresh.
 * `BlockVertexHistory.readCount_le`: the same kind of bound for the words read by a block.
+* `BlockTables.VertexIteration.ncard_need`, `BlockTables.VertexIteration.readCount_le`: the halo
+  through `t` blocks has at most `iterationFactor ^ t * (|W| + |X|)` arcs, and at most
+  `t * blockRowFactor * iterationFactor ^ t * (|W| + |X|)` rows and regions are read.
 
 ## References
 
@@ -310,5 +321,112 @@ theorem readCount_le (W : Set (Arc (beforeRefresh js n * 2 ^ port) d₀ suffix))
     (RefreshNumbering.ncard_regions W X)
 
 end BlockVertexHistory
+
+namespace BlockTables
+
+variable {K D : Type} [Fintype D] (B : BlockTables K D)
+
+/-- **The per-block halo factor of the tables.** It is at least the factor `2 * blockFactor` by
+which a block can multiply the width halo and the positions it reads, and at least the number
+`divisor` of positions a block places at one target position. -/
+def iterationFactor : ℕ := 2 * blockFactor B.port B.degrees * (divisor B.degrees + 1)
+
+/-- The per-block factor absorbs the doubling of a block. -/
+theorem two_mul_blockFactor_le : 2 * blockFactor B.port B.degrees ≤ B.iterationFactor :=
+  Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+
+/-- The per-block factor absorbs the fiber of a block. -/
+theorem divisor_le_iterationFactor : divisor B.degrees ≤ B.iterationFactor :=
+  (Nat.le_succ _).trans (Nat.le_mul_of_pos_left _
+    (Nat.mul_pos (Nat.succ_pos 1) (one_le_blockFactor _ _)))
+
+/-- The per-block factor is at least two. -/
+theorem two_le_iterationFactor : 2 ≤ B.iterationFactor :=
+  (Nat.mul_le_mul_left 2 (one_le_blockFactor _ _)).trans B.two_mul_blockFactor_le
+
+namespace VertexIteration
+
+variable {B} {r : ℕ}
+
+/-- **The width halo of a placement history.** The input arcs whose widths a selected iteration
+reads to produce the widths of the terminal arcs of `W` and the local data at the terminal
+positions of `X`. -/
+def need : {t n : ℕ} → {A : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r t)} →
+    {F : Level (B.outputBases t n) (2 ^ B.degrees.headD B.port) r} → VertexIteration B r t A F →
+    Set (Arc (B.outputBases t n) (2 ^ B.degrees.headD B.port) r) →
+    Set (Fin (B.outputBases t n) × BitString r) →
+    Set (Arc n (2 ^ B.degrees.headD B.port) (B.inputLanes r t))
+  | _, _, _, _, .nil _, W, _ => W
+  | _, _, _, _, .cons block rest, W, X => block.need (rest.need W X) {y | rest.place y ∈ X}
+
+/-- A block reads the later width halo together with the positions placed in the target. -/
+private theorem ncard_block_inputs_le {t n : ℕ}
+    {A : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r t)}
+    {F : Level (B.outputBases t n) (2 ^ B.degrees.headD B.port) r}
+    (history : VertexIteration B r t A F)
+    (W : Set (Arc (B.outputBases t n) (2 ^ B.degrees.headD B.port) r))
+    (X : Set (Fin (B.outputBases t n) × BitString r))
+    (hw : (history.need W X).ncard ≤ B.iterationFactor ^ t * (W.ncard + X.ncard)) :
+    (history.need W X).ncard + {y | history.place y ∈ X}.ncard ≤
+        2 * (B.iterationFactor ^ t * (W.ncard + X.ncard)) := by
+  rw [two_mul]
+  exact Nat.add_le_add hw
+    ((ncard_preimage_le_of_card_fiber_le (fun v => (history.card_fiber v).le) X).trans
+      (Nat.mul_le_mul (Nat.pow_le_pow_left B.divisor_le_iterationFactor _) (Nat.le_add_left _ _)))
+
+/-- **The halo size bound.** Through `t` blocks, the width halo of `W` and `X` has at most
+`iterationFactor ^ t * (|W| + |X|)` arcs. -/
+theorem ncard_need : ∀ {t n : ℕ} {A : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r t)}
+    {F : Level (B.outputBases t n) (2 ^ B.degrees.headD B.port) r}
+    (history : VertexIteration B r t A F)
+    (W : Set (Arc (B.outputBases t n) (2 ^ B.degrees.headD B.port) r))
+    (X : Set (Fin (B.outputBases t n) × BitString r)),
+    (history.need W X).ncard ≤ B.iterationFactor ^ t * (W.ncard + X.ncard)
+  | _, _, _, _, .nil _, W, X => by
+    change W.ncard ≤ B.iterationFactor ^ 0 * (W.ncard + X.ncard)
+    simp
+  | t + 1, _, _, _, .cons block rest, W, X => by
+    have inputs := rest.ncard_block_inputs_le W X (ncard_need rest W X)
+    refine (block.ncard_need (rest.need W X) {y | rest.place y ∈ X}).trans
+      ((Nat.mul_le_mul_left _ inputs).trans ?_)
+    rw [← Nat.mul_assoc, Nat.mul_comm _ 2, pow_succ', Nat.mul_assoc B.iterationFactor]
+    exact Nat.mul_le_mul_right _ B.two_mul_blockFactor_le
+
+/-- **Words read by a selected iteration.** The descriptor rows and refresh regions of every
+block whose word is read, for the terminal arcs `W` and positions `X`. -/
+noncomputable def readCount : {t n : ℕ} →
+    {A : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r t)} →
+    {F : Level (B.outputBases t n) (2 ^ B.degrees.headD B.port) r} → VertexIteration B r t A F →
+    Set (Arc (B.outputBases t n) (2 ^ B.degrees.headD B.port) r) →
+    Set (Fin (B.outputBases t n) × BitString r) → ℕ
+  | _, _, _, _, .nil _, _, _ => 0
+  | _, _, _, _, .cons block rest, W, X =>
+    block.readCount (rest.need W X) {y | rest.place y ∈ X} + rest.readCount W X
+
+/-- **The read size bound.** Through `t` blocks, at most
+`t * blockRowFactor * iterationFactor ^ t * (|W| + |X|)` descriptor rows and refresh regions are
+read. -/
+theorem readCount_le : ∀ {t n : ℕ}
+    {A : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r t)}
+    {F : Level (B.outputBases t n) (2 ^ B.degrees.headD B.port) r}
+    (history : VertexIteration B r t A F)
+    (W : Set (Arc (B.outputBases t n) (2 ^ B.degrees.headD B.port) r))
+    (X : Set (Fin (B.outputBases t n) × BitString r)),
+    history.readCount W X ≤
+      t * blockRowFactor B.port B.degrees * B.iterationFactor ^ t * (W.ncard + X.ncard)
+  | _, _, _, _, .nil _, _, _ => Nat.zero_le _
+  | t + 1, _, _, _, .cons block rest, W, X => by
+    have inputs := rest.ncard_block_inputs_le W X (rest.ncard_need W X)
+    have growth := B.two_le_iterationFactor
+    rw [Nat.succ_mul t, Nat.add_comm (t * _), Nat.add_mul, Nat.add_mul]
+    refine Nat.add_le_add ((block.readCount_le (rest.need W X) {y | rest.place y ∈ X}).trans ?_)
+      ((readCount_le rest W X).trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ ?_)))
+    · rw [Nat.mul_assoc _ (B.iterationFactor ^ _), pow_succ', Nat.mul_assoc B.iterationFactor]
+      exact Nat.mul_le_mul_left _ (inputs.trans (Nat.mul_le_mul_right _ growth))
+    · exact Nat.pow_le_pow_right ((Nat.le_succ 1).trans growth) (Nat.le_succ _)
+
+end VertexIteration
+
+end BlockTables
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

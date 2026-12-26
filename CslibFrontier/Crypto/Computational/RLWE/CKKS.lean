@@ -561,7 +561,7 @@ theorem circuit_eval_phase_and_error_le {m : ℕ} (hm : 1 ≤ m) (P : LeveledPar
     obtain ⟨e_in, hph, he_bd⟩ := hinCt ℓ idx
     refine ⟨encode hm (P.Δ ℓ) (inputs ℓ idx) + e_in, hph, fun j => ?_⟩
     simp only [Circuit.evalPlain, Circuit.errorBound, map_add, Pi.add_apply, add_sub_right_comm]
-    exact (norm_add_le _ _).trans (add_le_add (norm_embedInt_encode_sub_le hm (P.Δ_pos ℓ) _ j)
+    exact (norm_add_le _ _).trans (add_le_add (norm_embedInt_encode_sub_le hm (P.Δ ℓ) _ j)
       (he_bd j))
   | add _ _ ih₁ ih₂ =>
     rcases ih₁, ih₂ with ⟨⟨v₁, hph₁, herr₁⟩, ⟨v₂, hph₂, herr₂⟩⟩

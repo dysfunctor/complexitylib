@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulLayout
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulPorts
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT.Ports
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer.Ports
 public import CslibFrontier.Crypto.Protocols.UC.SubSessionPorts
 import CslibFrontier.Foundations.Data.List.LookupUpdate
@@ -23,10 +24,10 @@ Defines the shared low-fan-out binary `WordPort` presentations, four-table assoc
 and `HComMulProtocolWord` (#1212).
 
 * **Codecs and ports:** reuses `mulSpecDecoder` (`AuthGMWFromHComAnd.HComMulPorts`),
-  `otInputEquiv`, `otOutputEquiv`, and `fotBoolBackPort` (`UC.ObliviousTransfer.Ports`), and
-  `subSessionInputPort` / `subSessionBackdoorPort` (`UC.SubSessionPorts`) to expose `encMulOTSID`,
-  `mulOTSIDDecoder`, `encOTBitsMsgs`, `otBitsMsgsDecoder`, `fotBitsIn`, `mulOTPartyPort`, and
-  `mulOTBackPort` without duplicate definitions.
+  `encOTBitsMsgs`, `otBitsMsgsDecoder`, and `fotBitsIn` (`UC.Functionality.StringOT.Ports`),
+  `fotBoolBackPort` (`UC.ObliviousTransfer.Ports`), and `subSessionInputPort` /
+  `subSessionBackdoorPort` (`UC.SubSessionPorts`) to expose `encMulOTSID`, `mulOTSIDDecoder`,
+  `mulOTPartyPort`, and `mulOTBackPort` without duplicate definitions.
 * **Parameterized normalization:** `MulOTWordState.stepIn L eagerNorm` shares one party-port
   transition and refinement theorem `MulOTWordState.stepIn_toSession` across both callers: the
   simulator `HComMulSimWord` passes `eagerNorm = true` (`L = mulOTLen κ`) for eager normalized
@@ -48,10 +49,6 @@ model (`CslibFrontier/Crypto/Protocols/UC/WordInterface.lean`,
 
 * `Cslib.Crypto.Protocols.UC.encMulOTSID`, `mulOTSIDDecoder`: framed tuple encoding and total
   decoder for `MulOTSID`.
-* `Cslib.Crypto.Protocols.UC.encOTBitsMsgs`, `otBitsMsgsDecoder`, `encOTBitsInput`,
-  `otBitsInputDecoder`, `encOTBitsOutput`, `otBitsOutputDecoder`, `fotBitsIn`: binary encodings,
-  total decoders, and single-session party word port for `OTInput (List Bool)` /
-  `OTOutput (List Bool)`.
 * `Cslib.Crypto.Protocols.UC.mulOTPartyPort`, `mulOTBackPort`: two-party and backdoor word ports for
   `MulOTSID`-indexed multi-session string OT.
 * `Cslib.Crypto.Protocols.UC.lookupMulReq`: bounds-checked multiplication request lookup.
@@ -95,33 +92,6 @@ open Cslib.ForMathlib.List (lookup_cons_eq_functionUpdate contains_cons_eq_funct
 `mulSpecDecoder` with binary `encNat` session and repetition indices. -/
 dec_structure encMulOTSID mulOTSIDDecoder : MulOTSID where
   spec : mulSpecDecoder, mId : Decoder.nat, rep : Decoder.nat
-
-/-- Framed pair encoding `(m₀, m₁)` and total decoder for `OTMessages (List Bool)` over raw
-`encBits` words. -/
-dec_structure encOTBitsMsgs otBitsMsgsDecoder : OTMessages (List Bool) where
-  m₀ : Decoder.bits, m₁ : Decoder.bits
-
-/-- Binary encoding of `OTInput (List Bool)` via `otInputEquiv (List Bool)`:
-`send msgs ↦ false :: encOTBitsMsgs msgs`, `choose b ↦ [true, true, b]`, `query ↦ [true]`. -/
-abbrev encOTBitsInput : OTInput (List Bool) ↪ List Bool :=
-  (otInputEquiv (List Bool)).toEmbedding.trans (encSum encOTBitsMsgs (encSilentOption encBool))
-
-/-- Total polynomial-time decoder for `encOTBitsInput`. -/
-@[expose] def otBitsInputDecoder : Decoder encOTBitsInput :=
-  (Decoder.sum otBitsMsgsDecoder (Decoder.option Decoder.bool)).mapEquiv (otInputEquiv (List Bool))
-
-/-- Binary encoding of `OTOutput (List Bool)` via `otOutputEquiv (List Bool)`:
-`aborted ↦ []`, `delivered bs ↦ true :: bs`. -/
-abbrev encOTBitsOutput : OTOutput (List Bool) ↪ List Bool :=
-  (otOutputEquiv (List Bool)).toEmbedding.trans (encSilentOption encBits)
-
-/-- Total polynomial-time decoder for `encOTBitsOutput`. -/
-@[expose] def otBitsOutputDecoder : Decoder encOTBitsOutput :=
-  (Decoder.option Decoder.bits).mapEquiv (otOutputEquiv (List Bool))
-
-/-- Single-session per-party word port for `OTInput (List Bool) → OTOutput (List Bool)`. -/
-@[expose] def fotBitsIn : WordPort (OTInput (List Bool)) (OTOutput (List Bool)) :=
-  .ofDecoder otBitsInputDecoder otBitsOutputDecoder
 
 /-- Two-party word port for `MulOTSID`-indexed multi-session string OT. -/
 abbrev mulOTPartyPort :

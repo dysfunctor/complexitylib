@@ -179,7 +179,7 @@ evaluates `ckksChebBSGS P rlk b s ℓ c`, decrypts at level `ℓ`, and returns `
       ε_target < ‖decrypt (pow_ne_zero m two_ne_zero) (P.Δ ℓ)
         (castPoly (q := P.q ℓ) s_key) ct_out r - target r‖))
 
-private theorem norm_embedInt_encode_add_sub_le {m : ℕ} (hm : 1 ≤ m) {Δ E_in : ℝ} (hΔ : 0 < Δ)
+private theorem norm_embedInt_encode_add_sub_le {m : ℕ} (hm : 1 ≤ m) {Δ E_in : ℝ}
     (x : Fin (2 ^ m / 2) → ℝ) (e_in : Negacyclic ℤ (2 ^ m))
     (he : ∀ r : Fin (2 ^ m / 2), ‖embedInt (pow_ne_zero m two_ne_zero) e_in r‖ ≤ E_in)
     (r : Fin (2 ^ m / 2)) :
@@ -187,7 +187,7 @@ private theorem norm_embedInt_encode_add_sub_le {m : ℕ} (hm : 1 ≤ m) {Δ E_i
       (Δ : ℂ) * (x r : ℂ)‖ ≤ ((2 ^ m : ℕ) : ℝ) / 2 + E_in := by
   rw [map_add, Pi.add_apply, add_sub_right_comm]
   exact (norm_add_le _ _).trans
-    (add_le_add (norm_embedInt_encode_sub_le hm hΔ (fun j => (x j : ℂ)) r) (he r))
+    (add_le_add (norm_embedInt_encode_sub_le hm Δ (fun j => (x j : ℂ)) r) (he r))
 
 private theorem toOuterMeasure_ckksChebGame_bind_le {m : ℕ} (P : LeveledParams m) (b s ℓ : ℕ)
     (secretLaw inErrLaw : PMF (Negacyclic ℤ (2 ^ m)))
@@ -278,7 +278,7 @@ theorem succProbability_ckksChebBSGSErrorGame_le {m b s ℓ : ℕ} (hm : 1 ≤ m
   unfold ckksChebBSGSErrorGame
   refine toOuterMeasure_ckksChebGame_bind_le P b s ℓ secretLaw inErrLaw rlkErrLaw _ {true} _
     δ_s δ_in δ_rlk hs hin hrlk fun s_key rlk a e_in hkeys he_ok => ?_
-  have hE := norm_embedInt_encode_add_sub_le hm (P.Δ_pos (ℓ + b + s + 1)) x e_in (not_not.mp he_ok)
+  have hE := norm_embedInt_encode_add_sub_le hm (Δ := P.Δ (ℓ + b + s + 1)) x e_in (not_not.mp he_ok)
   have hno : ¬ ∃ r : Fin (2 ^ m / 2),
       ε_target < ‖decrypt (pow_ne_zero m two_ne_zero) (P.Δ ℓ) (castPoly (q := P.q ℓ) s_key)
         (ckksChebBSGS P rlk b s ℓ c (encrypt (castPoly (q := P.q (ℓ + b + s + 1)) s_key) a
@@ -428,7 +428,7 @@ theorem succProbability_ckksChebBSGSErrorGame_noiseShift_eq_one {m b s ℓ : ℕ
       rw [mul_add, mul_div_cancel₀ _ hΔ]
       ring
     rw [hcancel]
-    exact norm_embedInt_encode_add_sub_le hm (P.Δ_pos (ℓ + b + s + 1)) x e₀ he₀ r
+    exact norm_embedInt_encode_add_sub_le hm x e₀ he₀ r
   let ct_x := encrypt (castPoly (q := P.q (ℓ + b + s + 1)) s_key) a
     (encode hm (P.Δ (ℓ + b + s + 1)) (fun r => (x r : ℂ))) (e₀ + k • 1)
   have hdec := decrypt_ckksChebBSGS_error_le P s_key rlk hkeys c ct_x _

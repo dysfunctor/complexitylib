@@ -26,6 +26,7 @@ import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Code.SystematicCyclic
 import CslibFrontier.Foundations.Data.Code.SystematicReedSolomon
+import CslibFrontier.Foundations.Data.Code.Trellis.ForwardBackward
 import CslibFrontier.Foundations.Data.Code.Trellis.Scoring
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
 import CslibFrontier.Foundations.Data.Code.Wozencraft
@@ -938,5 +939,31 @@ example : viterbi (!·) [encoderLayer [false, true] [true] delay (fun _ _ => (0 
     false = none := by decide +kernel
 
 end Viterbi
+
+section ForwardBackward
+
+open Cslib.Code.Trellis
+
+-- The state is the previous tag.
+private def lastTag : Encoder Bool Bool Unit := ⟨⟨fun _ a => a⟩, fun _ _ => ()⟩
+
+-- Weights at two times. Starting with `false` allows the single heaviest path, of weight `6`.
+-- Starting with `true` allows two paths of weight `4`.
+private def layers : List (Bool → Bool → ℕ) :=
+  [fun _ a => if a then 4 else 3, fun s a => if s then 1 else if a then 0 else 2]
+
+example : lastTag.pathWeight false layers [false, false] = 6 ∧
+    ∀ a b, lastTag.pathWeight false layers [a, b] ≤ 6 := by decide +kernel
+
+-- The heaviest first tag is not the first tag of the heaviest path.
+example : (fun a => layers[0] false a * lastTag.backward 1 (layers.drop 1) a) true = 8 ∧
+    (fun a => layers[0] false a * lastTag.backward 1 (layers.drop 1) a) false = 6 := by
+  decide +kernel
+
+-- The forward recursion ends with the same total.
+example : ∑ s, lastTag.forward (Pi.single false 1) layers s = 14 ∧
+    lastTag.backward 1 layers false = 14 := by decide +kernel
+
+end ForwardBackward
 
 end CslibFrontierTests.Code

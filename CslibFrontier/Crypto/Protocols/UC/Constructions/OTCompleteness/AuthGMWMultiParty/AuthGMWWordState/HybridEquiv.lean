@@ -25,6 +25,12 @@ security parameter, and auxiliary word (#1212).
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.AuthGMWWordState.toHybridState_updParty_eq`,
+  `toHybridState_updShare`, `toHybridState_updSyncCh`, `toHybridState_updSyncResp`,
+  `toHybridState_updOpenReady`, `toHybridState_setReadyAll`, `toHybridState_setAbortAll`,
+  `syncSlotReady_eq`, `syncLocalBit_eq`, `match_wireOpAsAnd_eq`, `match_wireOpAsAnd_any_eq`, and
+  the `toPartyState_*` update lemmas: shared `PartyState` / `HybridState` commutation API reused by
+  `AuthGMWSimWordState.Equiv`.
 * `Cslib.Crypto.Protocols.UC.AuthGMWWordState.map_netHandleWord`: exact monadic simulation of
   `authGMWNetHandle` by `netHandleWord` along `HybridState.toHybridState c` on every state
   (including off-image decoded states).
@@ -59,57 +65,211 @@ namespace AuthGMWWordState
 
 /-! ### Association-list update and predicate simulation lemmas -/
 
+local macro "party_ext" : tactic =>
+  `(tactic| apply AuthGMWPartyState.ext <;> first
+    | rfl
+    | exact ForMathlib.List.contains_cons_eq_functionUpdate _ _
+    | exact ForMathlib.List.lookup_cons_eq_functionUpdate _ _ _
+    | exact ForMathlib.List.lookup_isSome_cons_eq_functionUpdate _ _ _
+    | exact ForMathlib.List.lookup_getD_cons_eq_functionUpdate _ _ _ _)
+
 private theorem wireCmdAt_cons_upd {n c w : ℕ} {op : AuthGMWWireOp n} (hop : op.inBounds c = true)
-    (p : PartyState n) (iv : List (ℕ × Bool)) :
-    PartyState.wireCmdAt c
-      { p with wire := { p.wire with wireCmd := (w, op) :: p.wire.wireCmd, inputVal := iv } } =
-      Function.update (p.wireCmdAt c) w (some op) := by
+    {p p' : PartyState n} (hwc : p'.wire.wireCmd = (w, op) :: p.wire.wireCmd) :
+    p'.wireCmdAt c = Function.update (p.wireCmdAt c) w (some op) := by
   funext w'
   dsimp only [PartyState.wireCmdAt]
+  rw [hwc]
   by_cases hw : w' = w
-  · subst hw; simp [List.lookup_cons_self, hop]
+  · subst hw
+    simp [List.lookup_cons_self, hop]
   · simp only [List.lookup_cons_eq_ite, hw, ↓reduceIte, Function.update_of_ne hw]
     rfl
 
-private theorem toHybridState_updParty {n c : ℕ} (st : HybridState n) (i : Fin n)
+/-- Prepending an in-bounds `(w, op)` to `wire.wireCmd` updates `wireCmd` under `toPartyState`. -/
+theorem toPartyState_cons_wireCmd {n c w : ℕ} {op : AuthGMWWireOp n} (hop : op.inBounds c = true)
     (p : PartyState n) :
-    (st.updParty i p).toHybridState c = (st.toHybridState c).updParty i (p.toPartyState c) := by
+    ({ p with wire := { p.wire with wireCmd := (w, op) :: p.wire.wireCmd } } :
+        PartyState n).toPartyState c =
+      { p.toPartyState c with
+        wireCmd := Function.update (p.toPartyState c).wireCmd w (some op) } := by
+  apply AuthGMWPartyState.ext <;> first | rfl | exact wireCmdAt_cons_upd hop rfl
+
+/-- Prepending `w` to `wire.started` sets `started w` to `true` under `toPartyState`. -/
+theorem toPartyState_cons_started {n c : ℕ} (p : PartyState n) (w : ℕ) :
+    ({ p with wire := { p.wire with started := w :: p.wire.started } } :
+        PartyState n).toPartyState c =
+      { p.toPartyState c with started := Function.update (p.toPartyState c).started w true } := by
+  party_ext
+
+/-- Prepending `(w, sh)` to `wire.share` updates `shareCommitted` and `share`. -/
+theorem toPartyState_cons_share {n c : ℕ} (p : PartyState n) (w : ℕ) (sh : Bool) :
+    ({ p with wire := { p.wire with share := (w, sh) :: p.wire.share } } :
+        PartyState n).toPartyState c =
+      { p.toPartyState c with
+        shareCommitted := Function.update (p.toPartyState c).shareCommitted w true
+        share := Function.update (p.toPartyState c).share w sh } := by
+  party_ext
+
+/-- Prepending `(w, loc)` to `wire.locAnd` updates `locAnd` under `toPartyState`. -/
+theorem toPartyState_cons_locAnd {n c : ℕ} (p : PartyState n) (w : ℕ) (loc : Bool) :
+    ({ p with wire := { p.wire with locAnd := (w, loc) :: p.wire.locAnd } } :
+        PartyState n).toPartyState c =
+      { p.toPartyState c with locAnd := Function.update (p.toPartyState c).locAnd w loc } := by
+  party_ext
+
+/-- Prepending `(w, sh)` and `(w, cross)` updates `shareCommitted`, `share`, and row `w` of
+`crossShare` under `toPartyState`. -/
+theorem toPartyState_finishAnd {n c : ℕ} (p : PartyState n) (w : ℕ) (sh : Bool)
+    (cross : Fin n → Bool) :
+    ({ p with wire := { p.wire with
+        share := (w, sh) :: p.wire.share
+        crossShare := (w, cross) :: p.wire.crossShare } } : PartyState n).toPartyState c =
+      { p.toPartyState c with
+        shareCommitted := Function.update (p.toPartyState c).shareCommitted w true
+        share := Function.update (p.toPartyState c).share w sh
+        crossShare := fun k =>
+          if k.1 = w then cross k.2 else (p.toPartyState c).crossShare k } := by
+  apply AuthGMWPartyState.ext <;> first
+    | rfl
+    | exact ForMathlib.List.lookup_isSome_cons_eq_functionUpdate _ _ _
+    | exact ForMathlib.List.lookup_getD_cons_eq_functionUpdate _ _ _ _
+    | (funext k
+       dsimp only [PartyState.toPartyState]
+       by_cases hk : k.1 = w <;> simp [List.lookup_cons_eq_ite, hk])
+
+/-- Prepending `(k, a)` to `sac.mask` updates `sacStarted` and `sacMask`. -/
+theorem toPartyState_cons_sacMask {n c : ℕ} (p : PartyState n) (k : ℕ × ℕ) (a : Bool) :
+    ({ p with sac := { p.sac with mask := (k, a) :: p.sac.mask } } : PartyState n).toPartyState c =
+      { p.toPartyState c with
+        sacStarted := Function.update (p.toPartyState c).sacStarted k true
+        sacMask := Function.update (p.toPartyState c).sacMask k a } := by
+  party_ext
+
+/-- Prepending `(k, v)` to `sac.prod` updates `sacProdCommitted` and `sacProd`. -/
+theorem toPartyState_cons_sacProd {n c : ℕ} (p : PartyState n) (k : ℕ × ℕ) (v : Bool) :
+    ({ p with sac := { p.sac with prod := (k, v) :: p.sac.prod } } : PartyState n).toPartyState c =
+      { p.toPartyState c with
+        sacProdCommitted := Function.update (p.toPartyState c).sacProdCommitted k true
+        sacProd := Function.update (p.toPartyState c).sacProd k v } := by
+  party_ext
+
+/-- Prepending `(k, e)` to `sac.coin` updates `sacCoinCommitted` and `sacCoinBit`. -/
+theorem toPartyState_cons_sacCoin {n c : ℕ} (p : PartyState n) (k : ℕ × ℕ) (e : Bool) :
+    ({ p with sac := { p.sac with coin := (k, e) :: p.sac.coin } } : PartyState n).toPartyState c =
+      { p.toPartyState c with
+        sacCoinCommitted := Function.update (p.toPartyState c).sacCoinCommitted k true
+        sacCoinBit := Function.update (p.toPartyState c).sacCoinBit k e } := by
+  party_ext
+
+/-- Prepending `k` to `sac.coinOpened` sets `sacCoinOpened k` to `true`. -/
+theorem toPartyState_cons_sacCoinOpened {n c : ℕ} (p : PartyState n) (k : ℕ × ℕ) :
+    ({ p with sac := { p.sac with coinOpened := k :: p.sac.coinOpened } } :
+        PartyState n).toPartyState c =
+      { p.toPartyState c with
+        sacCoinOpened := Function.update (p.toPartyState c).sacCoinOpened k true } := by
+  party_ext
+
+/-- Prepending `(k, e)` to `sac.dOpen` updates `sacDOpened` and `sacCoinVal`. -/
+theorem toPartyState_cons_sacDOpen {n c : ℕ} (p : PartyState n) (k : ℕ × ℕ) (e : Bool) :
+    ({ p with sac := { p.sac with dOpen := (k, e) :: p.sac.dOpen } } :
+        PartyState n).toPartyState c =
+      { p.toPartyState c with
+        sacDOpened := Function.update (p.toPartyState c).sacDOpened k true
+        sacCoinVal := Function.update (p.toPartyState c).sacCoinVal k e } := by
+  party_ext
+
+/-- Prepending `(k, d)` to `sac.vOpen` updates `sacVOpened` and `sacDVal`. -/
+theorem toPartyState_cons_sacVOpen {n c : ℕ} (p : PartyState n) (k : ℕ × ℕ) (d : Bool) :
+    ({ p with sac := { p.sac with vOpen := (k, d) :: p.sac.vOpen } } :
+        PartyState n).toPartyState c =
+      { p.toPartyState c with
+        sacVOpened := Function.update (p.toPartyState c).sacVOpened k true
+        sacDVal := Function.update (p.toPartyState c).sacDVal k d } := by
+  party_ext
+
+/-- Prepending `k` to `sac.verified` sets `sacVerified k` to `true`. -/
+theorem toPartyState_cons_sacVerified {n c : ℕ} (p : PartyState n) (k : ℕ × ℕ) :
+    ({ p with sac := { p.sac with verified := k :: p.sac.verified } } :
+        PartyState n).toPartyState c =
+      { p.toPartyState c with
+        sacVerified := Function.update (p.toPartyState c).sacVerified k true } := by
+  party_ext
+
+/-- Prepending `(sk, r)` to `syncMask` updates `syncMaskCommitted` and `syncMaskBit`. -/
+theorem toPartyState_cons_syncMask {n c : ℕ} (p : PartyState n) (sk : AuthGMWSyncKey n)
+    (r : Bool) :
+    ({ p with syncMask := (sk, r) :: p.syncMask } : PartyState n).toPartyState c =
+      { p.toPartyState c with
+        syncMaskCommitted := Function.update (p.toPartyState c).syncMaskCommitted sk true
+        syncMaskBit := Function.update (p.toPartyState c).syncMaskBit sk r } := by
+  party_ext
+
+/-- Prepending `sk` to `syncVerified` sets `syncVerified sk` to `true`. -/
+theorem toPartyState_cons_syncVerified {n c : ℕ} (p : PartyState n) (sk : AuthGMWSyncKey n) :
+    ({ p with syncVerified := sk :: p.syncVerified } : PartyState n).toPartyState c =
+      { p.toPartyState c with
+        syncVerified := Function.update (p.toPartyState c).syncVerified sk true } := by
+  party_ext
+
+/-- Prepending `k` to `openSt.openStarted` sets `openStarted k` to `true`. -/
+theorem toPartyState_cons_openStarted {n c : ℕ} (p : PartyState n) (k : ℕ × Fin n) :
+    ({ p with openSt := { p.openSt with openStarted := k :: p.openSt.openStarted } } :
+        PartyState n).toPartyState c =
+      { p.toPartyState c with
+        openStarted := Function.update (p.toPartyState c).openStarted k true } := by
+  party_ext
+
+/-- Prepending `k` to `openSt.openSent` sets `openSent k` to `true`. -/
+theorem toPartyState_cons_openSent {n c : ℕ} (p : PartyState n) (k : ℕ × Fin n) :
+    ({ p with openSt := { p.openSt with openSent := k :: p.openSt.openSent } } :
+        PartyState n).toPartyState c =
+      { p.toPartyState c with openSent := Function.update (p.toPartyState c).openSent k true } := by
+  party_ext
+
+/-- Prepending `(w, b)` to `openSt.opened` updates `opened w` to `some b`. -/
+theorem toPartyState_cons_opened {n c : ℕ} (p : PartyState n) (w : ℕ) (b : Bool) :
+    ({ p with openSt := { p.openSt with opened := (w, b) :: p.openSt.opened } } :
+        PartyState n).toPartyState c =
+      { p.toPartyState c with opened := Function.update (p.toPartyState c).opened w (some b) } := by
+  party_ext
+
+/-- `HybridState.updParty` commutes with `toHybridState`, rewriting the new party via `hp`. -/
+theorem toHybridState_updParty_eq {n c : ℕ} (st : HybridState n) (i : Fin n)
+    {p : PartyState n} {q : AuthGMWPartyState n} (hp : p.toPartyState c = q) :
+    (st.updParty i p).toHybridState c = (st.toHybridState c).updParty i q := by
+  subst hp
   refine AuthGMWHybridState.ext (funext fun j => ?_) rfl
   by_cases hj : j = i <;>
     simp [HybridState.toHybridState, HybridState.updParty, AuthGMWHybridState.updParty, hj]
 
-private theorem toHybridState_updShare {n c : ℕ} (st : HybridState n) (i : Fin n) (w : ℕ)
-    (sh : Bool) :
-    (st.updShare i w sh).toHybridState c = authGMWUpdShare (st.toHybridState c) i w sh := by
-  dsimp only [HybridState.updShare, HybridState.updWire, authGMWUpdShare]
-  rw [toHybridState_updParty]
-  congr 1
-  apply AuthGMWPartyState.ext <;>
-    first
-    | rfl
-    | exact ForMathlib.List.lookup_isSome_cons_eq_functionUpdate _ _ _
-    | exact ForMathlib.List.lookup_getD_cons_eq_functionUpdate _ _ _ _
+/-- `HybridState.updShare` commutes with `toHybridState`. -/
+theorem toHybridState_updShare {n c : ℕ} (st : HybridState n) (i : Fin n) (w : ℕ) (sh : Bool) :
+    (st.updShare i w sh).toHybridState c = authGMWUpdShare (st.toHybridState c) i w sh :=
+  toHybridState_updParty_eq st i (toPartyState_cons_share (st.party i) w sh)
 
-private theorem toHybridState_updSyncCh {n c : ℕ} (st : HybridState n) (sk : AuthGMWSyncKey n)
-    (b : Bool) :
+/-- `HybridState.updSyncCh` commutes with `toHybridState`. -/
+theorem toHybridState_updSyncCh {n c : ℕ} (st : HybridState n) (sk : AuthGMWSyncKey n) (b : Bool) :
     (st.updSyncCh sk b).toHybridState c = authGMWUpdSyncCh (st.toHybridState c) sk b :=
   AuthGMWHybridState.ext rfl
     (AuthGMWPubState.ext (ForMathlib.List.lookup_cons_eq_functionUpdate sk b _) rfl rfl)
 
-private theorem toHybridState_updSyncResp {n c : ℕ} (st : HybridState n) (sk : AuthGMWSyncKey n)
+/-- `HybridState.updSyncResp` commutes with `toHybridState`. -/
+theorem toHybridState_updSyncResp {n c : ℕ} (st : HybridState n) (sk : AuthGMWSyncKey n)
     (b : Bool) :
     (st.updSyncResp sk b).toHybridState c = authGMWUpdSyncResp (st.toHybridState c) sk b :=
   AuthGMWHybridState.ext rfl
     (AuthGMWPubState.ext rfl (ForMathlib.List.lookup_cons_eq_functionUpdate sk b _) rfl)
 
-private theorem toHybridState_updOpenReady {n c : ℕ} (st : HybridState n) (i : Fin n) (w : ℕ)
+/-- `HybridState.updOpenReady` commutes with `toHybridState`. -/
+theorem toHybridState_updOpenReady {n c : ℕ} (st : HybridState n) (i : Fin n) (w : ℕ)
     (r : Fin n) :
     (st.updOpenReady i w r).toHybridState c = authGMWUpdOpenReady (st.toHybridState c) i w r :=
   AuthGMWHybridState.ext rfl
     (AuthGMWPubState.ext rfl rfl (ForMathlib.List.contains_cons_eq_functionUpdate _ _))
 
-private theorem toHybridState_setReadyAll {n c : ℕ} (C : Finset (Fin n)) (w : ℕ)
-    (st : HybridState n) :
+/-- `HybridState.setReadyAll` sets `ready w` to `true` for every honest party under
+`toHybridState`. -/
+theorem toHybridState_setReadyAll {n c : ℕ} (C : Finset (Fin n)) (w : ℕ) (st : HybridState n) :
     (st.setReadyAll C w).toHybridState c =
       { st.toHybridState c with party := fun i =>
           if i ∈ C then (st.toHybridState c).party i
@@ -119,18 +279,20 @@ private theorem toHybridState_setReadyAll {n c : ℕ} (C : Finset (Fin n)) (w : 
   dsimp only [HybridState.toHybridState, HybridState.setReadyAll]
   split_ifs
   · rfl
-  · apply AuthGMWPartyState.ext <;>
-      first | rfl | exact ForMathlib.List.contains_cons_eq_functionUpdate _ _
+  · party_ext
 
-private theorem toHybridState_setAbortAll {n c : ℕ} (C : Finset (Fin n)) (st : HybridState n) :
+/-- `HybridState.setAbortAll` commutes with `toHybridState`. -/
+theorem toHybridState_setAbortAll {n c : ℕ} (C : Finset (Fin n)) (st : HybridState n) :
     (st.setAbortAll C).toHybridState c = authGMWSetAbort C (st.toHybridState c) := by
   dsimp only [HybridState.setAbortAll, authGMWSetAbort]
   split_ifs
   · refine AuthGMWHybridState.ext (funext fun i => ?_) rfl
-    dsimp only [HybridState.toHybridState]; split_ifs <;> rfl
+    dsimp only [HybridState.toHybridState]
+    split_ifs <;> rfl
   · rfl
 
-private theorem syncSlotReady_eq {n c : ℕ} (p : PartyState n) (w : ℕ) (k : AuthGMWSyncKind) :
+/-- `syncSlotReady` agrees with `authGMWSyncSlotReady` under `toPartyState`. -/
+theorem syncSlotReady_eq {n c : ℕ} (p : PartyState n) (w : ℕ) (k : AuthGMWSyncKind) :
     syncSlotReady c p w k = authGMWSyncSlotReady (p.toPartyState c) w k := by
   cases k with
   | share => rfl
@@ -138,10 +300,26 @@ private theorem syncSlotReady_eq {n c : ℕ} (p : PartyState n) (w : ℕ) (k : A
     dsimp only [syncSlotReady, authGMWSyncSlotReady, PartyState.toPartyState]
     rcases p.wireCmdAt c w with _ | (_ | (_ | _ | _ | _)) <;> simp [wireOpAsAnd]
 
-private theorem syncLocalBit_eq {n c : ℕ} (p : PartyState n) (w : ℕ) (v : Fin n)
-    (k : AuthGMWSyncKind) :
+/-- `syncLocalBit` agrees with `authGMWSyncLocalBit` under `toPartyState`. -/
+theorem syncLocalBit_eq {n c : ℕ} (p : PartyState n) (w : ℕ) (v : Fin n) (k : AuthGMWSyncKind) :
     syncLocalBit p w v k = authGMWSyncLocalBit (p.toPartyState c) w v k := by
   cases k <;> rfl
+
+/-- Commute a function `g` past a `wireOpAsAnd` match exposing both AND operand wires. -/
+theorem match_wireOpAsAnd_eq {n : ℕ} {α β : Type} (g : α → β)
+    (cmd : Option (AuthGMWWireOp n)) {d : α} {f : ℕ → ℕ → α} {d' : β} {f' : ℕ → ℕ → β}
+    (hd : g d = d') (hf : ∀ w₁ w₂, g (f w₁ w₂) = f' w₁ w₂) :
+    g (match wireOpAsAnd cmd with | some (w₁, w₂) => f w₁ w₂ | none => d) =
+      match cmd with | some (.gate (.and w₁ w₂)) => f' w₁ w₂ | _ => d' := by
+  rcases cmd with _ | (_ | (_ | _ | _ | ⟨w₁, w₂⟩)) <;> simp [wireOpAsAnd, hd, hf]
+
+/-- Commute a function `g` past a `wireOpAsAnd` match ignoring the AND operand wires. -/
+theorem match_wireOpAsAnd_any_eq {n : ℕ} {α β : Type} (g : α → β)
+    (cmd : Option (AuthGMWWireOp n)) {d f : α} {d' f' : β}
+    (hd : g d = d') (hf : g f = f') :
+    g (match wireOpAsAnd cmd with | some _ => f | none => d) =
+      match cmd with | some (.gate (.and _ _)) => f' | _ => d' := by
+  rcases cmd with _ | (_ | (_ | _ | _ | ⟨_, _⟩)) <;> simp [wireOpAsAnd, hd, hf]
 
 private theorem stepInput_toPartyState {n : ℕ} (c : ℕ) (i : Fin n) (x : AuthGMWInput n)
     (p : PartyState n) :
@@ -151,30 +329,26 @@ private theorem stepInput_toPartyState {n : ℕ} (c : ℕ) (i : Fin n) (x : Auth
   case commitInput w owner b =>
     change _ = if w < c ∧ (p.wireCmdAt c w).isNone then _ else _
     simp only [Bool.and_eq_true, decide_eq_true_eq]
-    split_ifs <;> first | rfl | exact Prod.ext rfl (by apply AuthGMWPartyState.ext <;> first
-      | rfl | exact wireCmdAt_cons_upd rfl p _
-      | exact ForMathlib.List.lookup_cons_eq_functionUpdate _ _ _)
+    split_ifs <;> first | rfl | exact Prod.ext rfl (by
+      apply AuthGMWPartyState.ext <;> first
+        | rfl
+        | exact wireCmdAt_cons_upd rfl rfl
+        | exact ForMathlib.List.lookup_cons_eq_functionUpdate _ _ _)
   case gate w g =>
     change _ = if w < c ∧ g.inBounds c ∧ (p.wireCmdAt c w).isNone then _ else _
     simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
-    split_ifs with h <;> first | rfl | exact Prod.ext rfl (by apply AuthGMWPartyState.ext <;>
-      first | rfl | exact wireCmdAt_cons_upd (op := .gate g) h.2.1 p _)
+    split_ifs with h <;> first
+      | rfl
+      | exact Prod.ext rfl (toPartyState_cons_wireCmd (op := .gate g) h.2.1 p)
   case openTo w r =>
-    simp only [decide_eq_true_eq]; split_ifs <;> first | rfl | exact Prod.ext rfl (by
-      apply AuthGMWPartyState.ext <;> first | rfl |
-        exact ForMathlib.List.contains_cons_eq_functionUpdate _ _)
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | exact Prod.ext rfl (by party_ext)
   all_goals
     simp only [apply_ite (Prod.map id (PartyState.toPartyState c)), Prod.map_apply, id_eq,
       Bool.and_eq_true, decide_eq_true_eq]
     exact if_congr Iff.rfl rfl (if_congr Iff.rfl rfl rfl)
 
 /-! ### Monadic simulation helpers and `map_netHandleWord` -/
-
-private theorem map_ite_eq {m : Type → Type} [Functor m] {α β : Type} (f : α → β)
-    {P : Prop} [Decidable P] {t e : m α} {t' e' : m β}
-    (ht : f <$> t = t') (he : f <$> e = e') :
-    f <$> (if P then t else e) = if P then t' else e' := by
-  split_ifs <;> assumption
 
 private theorem map_pure_upd {n c : ℕ} (st : HybridState n) (i : Fin n)
     {p' : PartyState n} {q : AuthGMWPartyState n} (hp : p'.toPartyState c = q) :
@@ -183,8 +357,7 @@ private theorem map_pure_upd {n c : ℕ} (st : HybridState n) (i : Fin n)
           ProbOracleComp (AuthGMWSubSpec n) (AuthGMWNetR × HybridState n)) =
       pure (.ack, (st.toHybridState c).updParty i q) := by
   rw [map_pure]
-  dsimp only [Prod.map_apply, id_eq]
-  rw [toHybridState_updParty, hp]
+  exact congrArg pure (Prod.ext rfl (toHybridState_updParty_eq st i hp))
 
 private theorem map_bind_opt {n c : ℕ} {α : Type}
     {m₁ m₂ : ProbOracleComp (AuthGMWSubSpec n) (Option α)}
@@ -213,73 +386,45 @@ private theorem map_seq_updParty {n c : ℕ} {β : Type} (st : HybridState n) (i
       (a >>= fun _ => pure (.ack, (st.toHybridState c).updParty i q)) :=
   map_seq_eq fun _ => map_pure_upd st i hp
 
-private theorem map_and_guard {n c : ℕ} (cmd : Option (AuthGMWWireOp n)) (st : HybridState n)
-    (f : ℕ → ℕ → ProbOracleComp (AuthGMWSubSpec n) (AuthGMWNetR × HybridState n))
-    (g : ℕ → ℕ → ProbOracleComp (AuthGMWSubSpec n) (AuthGMWNetR × AuthGMWHybridState n))
-    (h : ∀ w₁ w₂, Prod.map id (HybridState.toHybridState c) <$> f w₁ w₂ = g w₁ w₂) :
-    Prod.map id (HybridState.toHybridState c) <$>
-        (match wireOpAsAnd cmd with | some (w₁, w₂) => f w₁ w₂ | none => pure (.ack, st)) =
-      (match cmd with
-        | some (.gate (.and w₁ w₂)) => g w₁ w₂
-        | _ => pure (.ack, st.toHybridState c)) := by
-  rcases cmd with _ | (_ | (_ | _ | _ | ⟨w₁, w₂⟩))
-  all_goals first | exact map_pure _ _ | exact h w₁ w₂
-
-private theorem map_and_guard_any {n c : ℕ} (cmd : Option (AuthGMWWireOp n)) (st : HybridState n)
-    (f : ProbOracleComp (AuthGMWSubSpec n) (AuthGMWNetR × HybridState n))
-    (g : ProbOracleComp (AuthGMWSubSpec n) (AuthGMWNetR × AuthGMWHybridState n))
-    (h : Prod.map id (HybridState.toHybridState c) <$> f = g) :
-    Prod.map id (HybridState.toHybridState c) <$>
-        (match wireOpAsAnd cmd with | some _ => f | none => pure (.ack, st)) =
-      (match cmd with
-        | some (.gate (.and _ _)) => g
-        | _ => pure (.ack, st.toHybridState c)) := by
-  rcases cmd with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
-  all_goals first | exact map_pure _ _ | exact h
-
-private theorem toPartyState_startLin {n c : ℕ} (p : PartyState n) (w : ℕ) (sh : Bool) :
-    ({ p with wire := { p.wire with
-        started := w :: p.wire.started
-        share := (w, sh) :: p.wire.share } } : PartyState n).toPartyState c =
-      { p.toPartyState c with
-        started := Function.update (p.toPartyState c).started w true
-        shareCommitted := Function.update (p.toPartyState c).shareCommitted w true
-        share := Function.update (p.toPartyState c).share w sh } := by
-  apply AuthGMWPartyState.ext <;> first
-    | rfl
-    | exact ForMathlib.List.contains_cons_eq_functionUpdate _ _
-    | exact ForMathlib.List.lookup_isSome_cons_eq_functionUpdate _ _ _
-    | exact ForMathlib.List.lookup_getD_cons_eq_functionUpdate _ _ _ _
-
 private theorem map_netStartWire {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (i : Fin n) (w : ℕ)
     (op : AuthGMWWireOp n) (st : HybridState n) :
     Prod.map id (HybridState.toHybridState c) <$> netStartWire κ c C i w op st =
       authGMWNetHandle κ c C (.startWire i w op) (st.toHybridState c) := by
   dsimp only [netStartWire, authGMWNetHandle, authGMWHandleStartWire]
-  refine map_ite_eq _ (map_pure _ _) ?_
-  rw [AuthGMWWireOp.depsReady_eq _ (fun _ => rfl)]; refine map_ite_eq _ ?_ (map_pure _ _)
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl (map_pure _ _) ?_)
+  rw [AuthGMWWireOp.depsReady_eq _ (fun _ => rfl)]
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
   cases op with
   | input owner =>
-    dsimp only [wireOpAsInput]; refine map_ite_eq _ ?_ (map_pure _ _)
+    dsimp only [wireOpAsInput]
+    refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
     by_cases hio : i = owner <;>
       [simp only [dite_eq_left hio]; simp only [dite_eq_right hio]] <;>
-      exact map_seq_updParty st i (by apply AuthGMWPartyState.ext <;>
-        first | rfl | exact ForMathlib.List.contains_cons_eq_functionUpdate _ _)
+      exact map_seq_updParty st i (toPartyState_cons_started _ _)
   | gate g =>
+    let p1 : PartyState n :=
+      { st.party i with
+        wire := { (st.party i).wire with started := w :: (st.party i).wire.started } }
+    have hp1 : p1.toPartyState c = _ := toPartyState_cons_started (st.party i) w
     cases g <;>
       dsimp only [wireOpAsInput, wireOpAsAnd, localShareWord, mpGMWLocalShare, mpGMWGateOpen] <;>
       repeat refine map_seq_eq fun _ => ?_
-    all_goals exact map_pure_upd st i (by first | exact toPartyState_startLin _ _ _ |
-      (apply AuthGMWPartyState.ext <;> first | rfl |
-        exact ForMathlib.List.contains_cons_eq_functionUpdate _ _ |
-        exact ForMathlib.List.lookup_getD_cons_eq_functionUpdate _ _ _ _))
+    case and =>
+      refine map_pure_upd st i ((toPartyState_cons_locAnd p1 w _).trans ?_)
+      rw [hp1]
+      rfl
+    all_goals
+      refine map_pure_upd st i ((toPartyState_cons_share p1 w _).trans ?_)
+      rw [hp1]
+      rfl
 
 private theorem map_netFinishInput {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (i : Fin n) (w : ℕ)
     (st : HybridState n) :
     Prod.map id (HybridState.toHybridState c) <$> netFinishInput κ c C i w st =
       authGMWNetHandle κ c C (.finishInputShare i w) (st.toHybridState c) := by
   dsimp only [netFinishInput, authGMWNetHandle, authGMWHandleFinishInput]
-  refine map_ite_eq _ (map_pure _ _) (map_ite_eq _ ?_ (map_pure _ _))
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl (map_pure _ _)
+    ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
   change _ = match (st.party i).wireCmdAt c w with | some (.input owner) => _ | _ => _
   rcases (st.party i).wireCmdAt c w with _ | (_ | _) <;>
     dsimp only [wireOpAsInput] <;> try exact map_pure _ _
@@ -297,98 +442,90 @@ private theorem map_netFinishAnd {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (i 
     Prod.map id (HybridState.toHybridState c) <$> netFinishAnd κ c C i w st =
       authGMWNetHandle κ c C (.finishAndShare i w) (st.toHybridState c) := by
   dsimp only [netFinishAnd, authGMWNetHandle, authGMWHandleFinishAnd]
-  refine map_ite_eq _ (map_pure _ _) (map_ite_eq _ ?_ (map_pure _ _))
-  refine map_and_guard_any ((st.party i).wireCmdAt c w) st _ _
-    (map_seq_eq fun _ => map_ite_eq _ ?_ (map_pure _ _))
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl (map_pure _ _)
+    ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
+  refine match_wireOpAsAnd_any_eq _ ((st.party i).wireCmdAt c w) (map_pure _ _)
+    (map_seq_eq fun _ => (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _)))
   repeat refine map_seq_eq fun _ => ?_
-  refine map_pure_upd st i (by apply AuthGMWPartyState.ext <;>
-    first | rfl | exact ForMathlib.List.lookup_isSome_cons_eq_functionUpdate _ _ _ |
-      exact ForMathlib.List.lookup_getD_cons_eq_functionUpdate _ _ _ _ |
-      (funext k; dsimp only [HybridState.toHybridState, PartyState.toPartyState]
-       by_cases hk : k.1 = w <;> simp [List.lookup_cons_eq_ite, hk]))
+  exact map_pure_upd st i (toPartyState_finishAnd _ _ _ _)
 
 private theorem map_netSacStart {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (i : Fin n) (w t : ℕ)
     (st : HybridState n) :
     Prod.map id (HybridState.toHybridState c) <$> netSacStart κ c C i w t st =
       authGMWNetHandle κ c C (.sacStart i w t) (st.toHybridState c) := by
   dsimp only [netSacStart, authGMWNetHandle, authGMWHandleSacStartProd]
-  refine map_ite_eq _ (map_pure _ _) (map_ite_eq _ ?_ (map_pure _ _))
-  refine map_and_guard ((st.party i).wireCmdAt c w) st _ _ fun _ _ => ?_
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl (map_pure _ _)
+    ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
+  refine match_wireOpAsAnd_eq _ ((st.party i).wireCmdAt c w) (map_pure _ _) fun _ _ => ?_
   repeat refine map_seq_eq fun _ => ?_
-  exact map_pure_upd st i (by apply AuthGMWPartyState.ext <;>
-    first | rfl | exact ForMathlib.List.lookup_isSome_cons_eq_functionUpdate _ _ _ |
-      exact ForMathlib.List.lookup_getD_cons_eq_functionUpdate _ _ _ _)
+  exact map_pure_upd st i (toPartyState_cons_sacMask _ _ _)
 
 private theorem map_netSacFinishProd {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (i : Fin n) (w t : ℕ)
     (st : HybridState n) :
     Prod.map id (HybridState.toHybridState c) <$> netSacFinishProd κ c C i w t st =
       authGMWNetHandle κ c C (.sacFinishProd i w t) (st.toHybridState c) := by
   dsimp only [netSacFinishProd, authGMWNetHandle, authGMWHandleSacStartProd]
-  refine map_ite_eq _ (map_pure _ _) (map_ite_eq _ ?_ (map_pure _ _))
-  refine map_and_guard ((st.party i).wireCmdAt c w) st _ _ fun _ _ =>
-    map_bind_opt rfl (map_pure _ _) fun _ => map_seq_updParty st i ?_
-  apply AuthGMWPartyState.ext <;>
-    first | rfl | exact ForMathlib.List.lookup_isSome_cons_eq_functionUpdate _ _ _ |
-      exact ForMathlib.List.lookup_getD_cons_eq_functionUpdate _ _ _ _
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl (map_pure _ _)
+    ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
+  exact match_wireOpAsAnd_eq _ ((st.party i).wireCmdAt c w) (map_pure _ _) fun _ _ =>
+    map_bind_opt rfl (map_pure _ _) fun _ =>
+      map_seq_updParty st i (toPartyState_cons_sacProd _ _ _)
 
 private theorem map_netSacCommitCoin {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (i : Fin n) (w t : ℕ)
     (st : HybridState n) :
     Prod.map id (HybridState.toHybridState c) <$> netSacCommitCoin κ c C i w t st =
       authGMWNetHandle κ c C (.sacCommitCoin i w t) (st.toHybridState c) := by
   dsimp only [netSacCommitCoin, authGMWNetHandle, authGMWHandleSacCoin]
-  refine map_ite_eq _ (map_pure _ _) (map_ite_eq _ ?_ (map_pure _ _))
-  refine map_and_guard_any ((st.party i).wireCmdAt c w) st _ _
-    (map_seq_eq fun _ => map_ite_eq _ ?_ (map_pure _ _))
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl (map_pure _ _)
+    ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
+  refine match_wireOpAsAnd_any_eq _ ((st.party i).wireCmdAt c w) (map_pure _ _)
+    (map_seq_eq fun _ => (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _)))
   repeat refine map_seq_eq fun _ => ?_
-  exact map_pure_upd st i (by apply AuthGMWPartyState.ext <;>
-    first | rfl | exact ForMathlib.List.lookup_isSome_cons_eq_functionUpdate _ _ _ |
-      exact ForMathlib.List.lookup_getD_cons_eq_functionUpdate _ _ _ _)
+  exact map_pure_upd st i (toPartyState_cons_sacCoin _ _ _)
 
 private theorem map_netSacOpenCoin {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (i : Fin n) (w t : ℕ)
     (st : HybridState n) :
     Prod.map id (HybridState.toHybridState c) <$> netSacOpenCoin κ c C i w t st =
       authGMWNetHandle κ c C (.sacOpenCoin i w t) (st.toHybridState c) := by
   dsimp only [netSacOpenCoin, authGMWNetHandle, authGMWHandleSacCoin]
-  refine map_ite_eq _ (map_pure _ _) (map_ite_eq _ ?_ (map_pure _ _))
-  refine map_seq_eq fun _ => map_ite_eq _ ?_ (map_pure _ _)
-  exact map_seq_eq fun _ => map_pure_upd st i (by
-    apply AuthGMWPartyState.ext <;>
-      first | rfl | exact ForMathlib.List.contains_cons_eq_functionUpdate _ _)
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl (map_pure _ _)
+    ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
+  refine map_seq_eq fun _ => (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
+  exact map_seq_eq fun _ => map_pure_upd st i (toPartyState_cons_sacCoinOpened _ _)
 
 private theorem map_netSacOpenD {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (i : Fin n) (w t : ℕ)
     (st : HybridState n) :
     Prod.map id (HybridState.toHybridState c) <$> netSacOpenD κ c C i w t st =
       authGMWNetHandle κ c C (.sacOpenD i w t) (st.toHybridState c) := by
   dsimp only [netSacOpenD, authGMWNetHandle, authGMWHandleSacOpenVerify]
-  refine map_ite_eq _ (map_pure _ _) (map_ite_eq _ ?_ (map_pure _ _))
-  refine map_and_guard ((st.party i).wireCmdAt c w) st _ _ fun _ _ =>
-    map_bind_opt rfl (map_pure _ _) fun _ => map_seq_updParty st i ?_
-  apply AuthGMWPartyState.ext <;>
-    first | rfl | exact ForMathlib.List.lookup_isSome_cons_eq_functionUpdate _ _ _ |
-      exact ForMathlib.List.lookup_getD_cons_eq_functionUpdate _ _ _ _
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl (map_pure _ _)
+    ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
+  exact match_wireOpAsAnd_eq _ ((st.party i).wireCmdAt c w) (map_pure _ _) fun _ _ =>
+    map_bind_opt rfl (map_pure _ _) fun _ =>
+      map_seq_updParty st i (toPartyState_cons_sacDOpen _ _ _)
 
 private theorem map_netSacOpenV {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (i : Fin n) (w t : ℕ)
     (st : HybridState n) :
     Prod.map id (HybridState.toHybridState c) <$> netSacOpenV κ c C i w t st =
       authGMWNetHandle κ c C (.sacOpenV i w t) (st.toHybridState c) := by
   dsimp only [netSacOpenV, authGMWNetHandle, authGMWHandleSacOpenVerify]
-  refine map_ite_eq _ (map_pure _ _) (map_ite_eq _ ?_ (map_pure _ _))
-  refine map_and_guard ((st.party i).wireCmdAt c w) st _ _ fun _ _ =>
-    map_bind_opt rfl (map_pure _ _) fun _ => map_seq_updParty st i ?_
-  apply AuthGMWPartyState.ext <;>
-    first | rfl | exact ForMathlib.List.lookup_isSome_cons_eq_functionUpdate _ _ _ |
-      exact ForMathlib.List.lookup_getD_cons_eq_functionUpdate _ _ _ _
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl (map_pure _ _)
+    ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
+  exact match_wireOpAsAnd_eq _ ((st.party i).wireCmdAt c w) (map_pure _ _) fun _ _ =>
+    map_bind_opt rfl (map_pure _ _) fun _ =>
+      map_seq_updParty st i (toPartyState_cons_sacVOpen _ _ _)
 
 private theorem map_netSacVerify {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (i : Fin n) (w t : ℕ)
     (st : HybridState n) :
     Prod.map id (HybridState.toHybridState c) <$> netSacVerify κ c C i w t st =
       authGMWNetHandle κ c C (.sacVerify i w t) (st.toHybridState c) := by
   dsimp only [netSacVerify, authGMWNetHandle, authGMWHandleSacOpenVerify]
-  refine map_ite_eq _ (map_pure _ _) (map_ite_eq _ ?_ (map_pure _ _))
-  refine map_and_guard ((st.party i).wireCmdAt c w) st _ _ fun _ _ =>
-    map_bind_opt rfl (map_pure _ _) fun _ => map_ite_eq _ (map_pure_upd st i ?_) (map_pure _ _)
-  apply AuthGMWPartyState.ext <;>
-    first | rfl | exact ForMathlib.List.contains_cons_eq_functionUpdate _ _
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl (map_pure _ _)
+    ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
+  exact match_wireOpAsAnd_eq _ ((st.party i).wireCmdAt c w) (map_pure _ _) fun _ _ =>
+    map_bind_opt rfl (map_pure _ _) fun _ =>
+      (apply_ite _ _ _ _).trans (if_congr Iff.rfl
+        (map_pure_upd st i (toPartyState_cons_sacVerified _ _)) (map_pure _ _))
 
 private theorem map_netSyncCommitMask {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
     (sk : AuthGMWSyncKey n) (st : HybridState n) :
@@ -397,14 +534,9 @@ private theorem map_netSyncCommitMask {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)
   dsimp only [netSyncCommitMask, authGMWHandleSync]
   by_cases hne : sk.sender ≠ sk.verifier
   · simp only [dite_eq_left hne, syncSlotReady_eq]
-    refine map_ite_eq _ ?_ (map_pure _ _)
+    refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
     repeat refine map_seq_eq fun _ => ?_
-    exact map_pure_upd st sk.sender (by
-      apply AuthGMWPartyState.ext <;>
-        first
-        | rfl
-        | exact ForMathlib.List.lookup_isSome_cons_eq_functionUpdate _ _ _
-        | exact ForMathlib.List.lookup_getD_cons_eq_functionUpdate _ _ _ _)
+    exact map_pure_upd st sk.sender (toPartyState_cons_syncMask _ _ _)
   · simp only [dite_eq_right hne, map_pure, Prod.map_apply, id_eq]
 
 private theorem map_netSyncChallenge {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
@@ -414,10 +546,11 @@ private theorem map_netSyncChallenge {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
   dsimp only [netSyncChallenge, authGMWHandleSync]
   by_cases hne : sk.verifier ≠ sk.sender
   · simp only [dite_eq_left hne]
-    refine map_ite_eq _ (map_ite_eq _ ?_ ?_) (map_pure _ _)
+    refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl
+      ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ ?_)) (map_pure _ _))
     · simp only [map_pure, Prod.map_apply, id_eq, toHybridState_updSyncCh]
     · repeat refine map_seq_eq fun _ => ?_
-      refine map_ite_eq _ ?_ (map_pure _ _)
+      refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
       simp only [map_bind, map_pure, Prod.map_apply, id_eq, toHybridState_updSyncCh]
   · simp only [dite_eq_right hne, map_pure, Prod.map_apply, id_eq]
 
@@ -429,15 +562,17 @@ private theorem map_netSyncRespond {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (
   by_cases hne : sk.sender ≠ sk.verifier
   · simp only [dite_eq_left hne]
     have hch : (st.toHybridState c).pub.syncChallenge sk = st.pub.syncChallenge.lookup sk := rfl
-    refine map_ite_eq _ ?_ (map_pure _ _); rw [hch]
+    refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
+    rw [hch]
     cases st.pub.syncChallenge.lookup sk with
     | none => exact map_pure _ _
     | some _ =>
-      refine map_ite_eq _
-        (by simp only [map_pure, Prod.map_apply, id_eq, toHybridState_updSyncResp])
-        (by simp only [syncSlotReady_eq, syncLocalBit_eq (c := c)]
-            exact map_ite_eq _ (by simp only [map_bind, map_pure, Prod.map_apply, id_eq,
-              toHybridState_updSyncResp]; rfl) (map_pure _ _))
+      refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl
+        (by simp only [map_pure, Prod.map_apply, id_eq, toHybridState_updSyncResp]) ?_)
+      simp only [syncSlotReady_eq, syncLocalBit_eq (c := c)]
+      exact (apply_ite _ _ _ _).trans (if_congr Iff.rfl (by
+        simp only [map_bind, map_pure, Prod.map_apply, id_eq, toHybridState_updSyncResp]
+        rfl) (map_pure _ _))
   · simp only [dite_eq_right hne, map_pure, Prod.map_apply, id_eq]
 
 private theorem map_netSyncVerify {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (sk : AuthGMWSyncKey n)
@@ -449,14 +584,13 @@ private theorem map_netSyncVerify {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (s
   · simp only [dite_eq_left hne]
     have hch : (st.toHybridState c).pub.syncChallenge sk = st.pub.syncChallenge.lookup sk := rfl
     have hrs : (st.toHybridState c).pub.syncResponse sk = st.pub.syncResponse.lookup sk := rfl
-    refine map_ite_eq _ ?_ (map_pure _ _)
+    refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))
     rw [hch, hrs]
     cases st.pub.syncChallenge.lookup sk <;> cases st.pub.syncResponse.lookup sk <;>
       dsimp only <;> try exact map_pure _ _
     repeat refine map_seq_eq fun _ => ?_
-    refine map_ite_eq _ (map_pure_upd st sk.verifier ?_) (map_pure _ _)
-    apply AuthGMWPartyState.ext <;>
-      first | rfl | exact ForMathlib.List.contains_cons_eq_functionUpdate _ _
+    exact (apply_ite _ _ _ _).trans (if_congr Iff.rfl
+      (map_pure_upd st sk.verifier (toPartyState_cons_syncVerified _ _)) (map_pure _ _))
   · simp only [dite_eq_right hne, map_pure, Prod.map_apply, id_eq]
 
 private theorem checkPeerWire_eq {n : ℕ} (κ c : ℕ) (i j : Fin n) (hne : i ≠ j)
@@ -483,18 +617,16 @@ private theorem map_netStartOpen {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (i 
     Prod.map id (HybridState.toHybridState c) <$> netStartOpen κ c C i w r st =
       authGMWNetHandle κ c C (.startOpen i w r) (st.toHybridState c) := by
   dsimp only [netStartOpen, authGMWNetHandle]
-  refine map_ite_eq _ (map_ite_eq _
-      (by simp only [map_pure, Prod.map_apply, id_eq, toHybridState_updOpenReady]) (map_pure _ _))
-    (map_ite_eq _ ?_ (map_pure _ _))
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl
+    ((apply_ite _ _ _ _).trans (if_congr Iff.rfl
+      (by simp only [map_pure, Prod.map_apply, id_eq, toHybridState_updOpenReady]) (map_pure _ _)))
+    ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
   by_cases hir : i = r <;> [simp only [dite_eq_left hir]; simp only [dite_eq_right hir]] <;>
     refine map_seq_eq fun _ => ?_
   all_goals
-    simp only [map_pure, Prod.map_apply, id_eq, HybridState.updOpen, toHybridState_updOpenReady,
-      toHybridState_updParty]
-    refine congrArg pure (Prod.ext rfl (congrArg (authGMWUpdOpenReady · i w r)
-      (congrArg ((st.toHybridState c).updParty i) ?_)))
-    apply AuthGMWPartyState.ext <;>
-      first | rfl | exact ForMathlib.List.contains_cons_eq_functionUpdate _ _
+    simp only [map_pure, Prod.map_apply, id_eq, HybridState.updOpen, toHybridState_updOpenReady]
+    exact congrArg pure (Prod.ext rfl (congrArg (authGMWUpdOpenReady · i w r)
+      (toHybridState_updParty_eq st i (toPartyState_cons_openStarted _ _))))
 
 private theorem map_netSendOpen {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (sender : Fin n)
     (w : ℕ) (r : Fin n) (st : HybridState n) :
@@ -503,14 +635,13 @@ private theorem map_netSendOpen {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (sen
   dsimp only [netSendOpen, authGMWNetHandle]
   by_cases hne : sender ≠ r
   · simp only [dite_eq_left hne]
-    refine map_ite_eq _ (map_pure _ _) (map_ite_eq _ ?_ (map_pure _ _))
+    refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl (map_pure _ _)
+      ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
     refine map_seq_eq fun rm => ?_
     cases authGMWExtractMulShare rm with
     | none => exact map_pure _ _
     | some _ =>
-      exact map_seq_eq fun _ => map_pure_upd st sender (by
-        apply AuthGMWPartyState.ext <;>
-          first | rfl | exact ForMathlib.List.contains_cons_eq_functionUpdate _ _)
+      exact map_seq_eq fun _ => map_pure_upd st sender (toPartyState_cons_openSent _ _)
   · simp only [dite_eq_right hne, map_pure, Prod.map_apply, id_eq]
 
 private theorem map_netFinalizeOpen {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (w : ℕ) (r : Fin n)
@@ -518,10 +649,10 @@ private theorem map_netFinalizeOpen {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) 
     Prod.map id (HybridState.toHybridState c) <$> netFinalizeOpen κ c C w r st =
       authGMWNetHandle κ c C (.finalizeOpen w r) (st.toHybridState c) := by
   dsimp only [netFinalizeOpen, authGMWNetHandle]
-  refine map_ite_eq _ (map_pure _ _) (map_ite_eq _ ?_ (map_pure _ _))
-  exact map_bind_opt rfl (map_pure _ _) fun _ => map_pure_upd st r (by
-    apply AuthGMWPartyState.ext <;>
-      first | rfl | exact ForMathlib.List.lookup_cons_eq_functionUpdate _ _ _)
+  refine (apply_ite _ _ _ _).trans (if_congr Iff.rfl (map_pure _ _)
+    ((apply_ite _ _ _ _).trans (if_congr Iff.rfl ?_ (map_pure _ _))))
+  exact map_bind_opt rfl (map_pure _ _) fun _ =>
+    map_pure_upd st r (toPartyState_cons_opened _ _ _)
 
 /-- `netHandleWord` exactly simulates `authGMWNetHandle` along `HybridState.toHybridState c` for
 every state `st` (including off-image decoded states). -/
@@ -532,8 +663,9 @@ theorem map_netHandleWord {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (q : AuthG
   cases q with
   | initZero i =>
     dsimp only [netHandleWord, netInitZero, authGMWNetHandle]
-    refine map_ite_eq _ (map_pure _ _) (map_ite_eq _
-      (map_seq_eq fun _ => map_pure_upd st i rfl) (map_pure _ _))
+    exact (apply_ite _ _ _ _).trans (if_congr Iff.rfl (map_pure _ _)
+      ((apply_ite _ _ _ _).trans (if_congr Iff.rfl
+        (map_seq_eq fun _ => map_pure_upd st i rfl) (map_pure _ _))))
   | startWire i w op => exact map_netStartWire κ c C i w op st
   | finishInputShare i w => exact map_netFinishInput κ c C i w st
   | finishAndShare i w => exact map_netFinishAnd κ c C i w st
@@ -579,9 +711,8 @@ private theorem pkgWrap_authGMWHybridWord_handle_map {n : ℕ} (cap : ℕ → �
     have hst := AuthGMWWordState.stepInput_toPartyState (cap κ) i x (s.party i)
     change pure _ =
       pure (_, (s.updParty i ((s.party i).stepInput (cap κ) i x).2).toHybridState (cap κ))
-    rw [AuthGMWWordState.toHybridState_updParty]
     exact congrArg pure (Prod.ext (congrArg Prod.fst hst).symm
-      (congrArg ((s.toHybridState (cap κ)).updParty i) (congrArg Prod.snd hst).symm))
+      (AuthGMWWordState.toHybridState_updParty_eq s i (congrArg Prod.snd hst)).symm)
   · dsimp only [pkgMultiHybridWrap, authGMWHybrid, authGMWHybridWord, Functor.map, StateT.map,
       StateT.run]
     change liftHetMultiParty (_ >>= _) = Prod.map id _ <$> liftHetMultiParty (_ >>= _)

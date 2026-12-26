@@ -125,7 +125,7 @@ theorem encrypt_decrypt_approx_error_lt {m q : ℕ} (hm : 1 ≤ m) {Δ errBound 
       simp only [map_add, Pi.add_apply]
       ring
     rw [hsplit]
-    have h1 := norm_embedInt_encode_sub_le hm hΔ z k
+    have h1 := norm_embedInt_encode_sub_le hm Δ z k
     have hcast : ((2 ^ m : ℕ) : ℝ) / 2 = (2 ^ m : ℝ) / 2 := by push_cast; rfl
     rw [hcast] at h1
     exact (norm_add_le _ _).trans (add_le_add h1 (herr k))

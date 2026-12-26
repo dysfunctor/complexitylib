@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.Signature
 import CslibFrontier.Crypto.Computational.BBSPlusSig.Security.Type1
 import CslibFrontier.Crypto.Computational.BBSPlusSig.Security.Type2
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.ENNRealToReal
@@ -60,11 +59,13 @@ for any fixed vector length `r`.
 * **Fixed arity `r`:** the reduction `bbsToQSDHAdversary`, its strict-PPT certificate
   `isPPT_bbsToQSDHAdversary`, and `bbsVectorEufCma_of_qsdhHard` hold for each fixed message-vector
   arity `r : ℕ`, with polynomial runtime/query bounds depending on `r` rather than uniform in `r`.
-* **Full-`ZMod q` generator sampling and nonzero key/signing remaps:** `bbsVectorKeyGen` draws the
-  exponents of `g₀, h₀, h_i` from full `ZMod q` (including `0`) via `P.G₀.sampleExp` and remaps
-  `x ≡ 0 (mod q)` to `1` (`1 / q` statistical distance from uniform) so every generated public key
-  satisfies the verifier's non-identity check `xWord != P.G₁.encode d 0`, while `bbsVectorSign`
-  remaps `x + eRaw ≡ 0 (mod q)` to `1 - x` (`1 / q` statistical distance from a uniform draw).
+* **Nonzero generator, secret-key, and signing-randomness sampling:** `bbsVectorKeyGen` draws all
+  `r + 3` exponents of `(g₀, h₀, x, h_i)` from `{1, ..., q - 1}` via `P.G₀.sampleNonzeroExp`
+  (`1 / 2 ^ n + 1 / q` statistical distance per coordinate from uniform `ZMod q`) so every
+  generated public key satisfies the verifier's non-identity checks on `G₀` bases and `G₁` issuer
+  key, while `bbsVectorSign` draws nonzero blinding `s` via `P.G₀.sampleNonzeroExp` and draws
+  `t = x + e` via `bbsSampleSignDenom` (`t ∈ {2, ..., q - 1}` for odd prime `q > 2`, avoiding
+  both `e = -x` and `e = 1 - x` without clamping collisions).
 * **Assumption status:** security is proved relative to the library-novel predicate
   `BonehBoyenSig.QSDHHard`, with no verified primary-source theorem locator registered.
 -/
@@ -154,8 +155,8 @@ private theorem bbsVectorEufCmaFixed_apply_true_le (P : BiDecodablePairingGroupF
     (bbsVectorEufCmaFixed P d r adversary n) true ≤
       ((4 * qMax + 6 : ℕ) : ℝ≥0∞) *
         (qsdhExperimentAt P.toPairingGroupFamily d qMax (bbsToQSDHAdversary P r adversary) n) true +
-      ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ +
-      ((((2 * qMax + r + 3 + (4 * qMax + 6) * (qMax + 2 * r + 4) : ℕ) : ℝ≥0) /
+      ((qMax * qMax + 8 * qMax + r + 4 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ +
+      ((((4 * qMax + r + 3 + (4 * qMax + 6) * (qMax + 2 * r + 4) : ℕ) : ℝ≥0) /
         2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro q
@@ -165,12 +166,18 @@ private theorem bbsVectorEufCmaFixed_apply_true_le (P : BiDecodablePairingGroupF
     rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, mul_one_div]
   have hgame1 : (bbsVectorEufCmaFixed P d r adversary n) true ≤
       (bbsUniformWordGame P d r adversary n) true +
-        (((r + 3 : ℕ) : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) +
-          (qMax : ℝ≥0∞) * (((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + (q : ℝ≥0∞)⁻¹) + (q : ℝ≥0∞)⁻¹) := by
+        (((r + 3 : ℕ) : ℝ≥0∞) * (((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + (q : ℝ≥0∞)⁻¹) +
+          (qMax : ℝ≥0∞) * ((3 : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) +
+            (3 : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹)) := by
     have h := (Game.apply_true_le_of_advantage_le (Game.closeTo_iff_advantage_le.mp
       (bbsVectorEufCmaFixed_closeTo_uniform P n d r qMax adversary hQ))).2
     refine h.trans_eq (congrArg _ ?_)
-    simp only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast, hdiv2, one_div,
+    have h3div : (((3 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) =
+        (3 : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := hdiv2 3
+    have h3q : (((3 : ℝ≥0) / (q : ℝ≥0) : ℝ≥0) : ℝ≥0∞) = (3 : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
+      rw [div_eq_mul_inv, ENNReal.coe_mul, ENNReal.coe_ofNat, ENNReal.coe_inv hq0,
+        ENNReal.coe_natCast]
+    simp only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast, h3div, h3q, one_div,
       ENNReal.coe_inv hq0, q]
   have hgame2 : (bbsQsdhIdealVecGame P r n d qMax adversary) true ≤
       (qsdhExperimentAt P.toPairingGroupFamily d qMax (bbsToQSDHAdversary P r adversary) n) true +
@@ -221,10 +228,10 @@ theorem bbsVectorEufCma_mass_le (P : BiDecodablePairingGroupFamily)
     (bbsVectorEufCmaGame P setup r adversary n) true ≤
       ((4 * qMax + 6 : ℕ) : ℝ≥0∞) *
         (BonehBoyenSig.qsdhGame P.toPairingGroupFamily (fun _ => qMax + 1) setup red n) true +
-      ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ≥0∞) *
+      ((qMax * qMax + 8 * qMax + r + 4 : ℕ) : ℝ≥0∞) *
         (BonehBoyenSig.qsdhGame P.toPairingGroupFamily (fun _ => 0) setup
           (BonehBoyenSig.qsdhGuessGen P.toPairingGroupFamily) n) true +
-      ((((2 * qMax + r + 3 + (4 * qMax + 6) * (qMax + 2 * r + 4) : ℕ) : ℝ≥0) /
+      ((((4 * qMax + r + 3 + (4 * qMax + 6) * (qMax + 2 * r + 4) : ℕ) : ℝ≥0) /
         2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   intro red
   have hconst (c : ℝ≥0∞) : c = ∑' d : P.G₀.Desc, setup n d * c := by
@@ -233,7 +240,7 @@ theorem bbsVectorEufCma_mass_le (P : BiDecodablePairingGroupFamily)
     BonehBoyenSig.qsdhGame]
   simp only [PMF.monad_bind_eq_bind]
   rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left, ← ENNReal.tsum_mul_left,
-    hconst ((((2 * qMax + r + 3 + (4 * qMax + 6) * (qMax + 2 * r + 4) : ℕ) : ℝ≥0) /
+    hconst ((((4 * qMax + r + 3 + (4 * qMax + 6) * (qMax + 2 * r + 4) : ℕ) : ℝ≥0) /
       2 ^ n : ℝ≥0) : ℝ≥0∞), ← tsum_add, ← tsum_add]
   refine tsum_le_tsum fun d => ?_
   by_cases hd : d ∈ (setup n).support
@@ -282,10 +289,10 @@ theorem bbsVectorEufCma_of_qsdhHard (P : BiDecodablePairingGroupFamily)
       ((4 * polyQ n + 6 : ℕ) : ℝ) *
         (Game.succProbability (BonehBoyenSig.qsdhGame P.toPairingGroupFamily
           (fun n => polyQ n + 1) setup red n) : ℝ) +
-      ((polyQ n * polyQ n + 6 * polyQ n + 2 : ℕ) : ℝ) *
+      ((polyQ n * polyQ n + 8 * polyQ n + r + 4 : ℕ) : ℝ) *
         (Game.succProbability (BonehBoyenSig.qsdhGame P.toPairingGroupFamily (fun _ => 0) setup
           (BonehBoyenSig.qsdhGuessGen P.toPairingGroupFamily) n) : ℝ) +
-      ((2 * polyQ n + r + 3 + (4 * polyQ n + 6) * (polyQ n + 2 * r + 4) : ℕ) : ℝ) / 2 ^ n := by
+      ((4 * polyQ n + r + 3 + (4 * polyQ n + 6) * (polyQ n + 2 * r + 4) : ℕ) : ℝ) / 2 ^ n := by
     intro n
     have hQ : ∀ d ∈ (setup n).support, ∀ (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
         (x : ZMod (P.G₀.order d)),

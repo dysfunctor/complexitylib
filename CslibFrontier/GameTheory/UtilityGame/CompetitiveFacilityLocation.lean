@@ -8,11 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.UtilityGame.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Lattice.Fold
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Vetta's competitive facility location game
@@ -55,8 +50,11 @@ We prove all numbered facility-location results and facility-cost extensions of 
    p. 515):** subtracting installation costs `openingCost i a` (`withOpeningCost`) preserves
    `IsBasic` (hence exact potential and pure-equilibrium existence) while breaking monotonicity;
    every pure Nash equilibrium `s` still satisfies `V_f(o) ≤ 2 * V_f(s) + ∑ i, f(i, s i)`
-   (`netWelfare_le_two_mul_add_openingCost_of_isPureNash`, Exercise 19.17(b)), whereas no constant
-   multiplicative price-of-anarchy bound holds (`exists_withOpeningCost_poa_gt`, Exercise 19.17(a)).
+   (`netWelfare_le_two_mul_add_openingCost_of_isPureNash`, Exercise 19.17(b)) and gives any
+   provider with a nonpositive-fee action nonnegative utility
+   (`withOpeningCost_utility_nonneg_of_isPureNash`), whereas no constant multiplicative
+   price-of-anarchy bound holds even when every provider has a zero-cost abstain option
+   (`exists_withOpeningCost_poa_gt`, Exercise 19.17(a)).
 
 ## Main definitions
 
@@ -90,10 +88,12 @@ We prove all numbered facility-location results and facility-cost extensions of 
   `CompetitiveFacilityLocation.exists_competitiveFacilityLocation_poa_eq_two`: tight pure `PoA = 2`
   (and mixed/coarse-correlated extensions).
 * `CompetitiveFacilityLocation.isBasic_withOpeningCost`,
+  `CompetitiveFacilityLocation.withOpeningCost_utility_nonneg_of_isPureNash`,
   `CompetitiveFacilityLocation.netWelfare_le_two_mul_add_openingCost_of_isPureNash`,
   `CompetitiveFacilityLocation.exists_withOpeningCost_poa_gt` ([TardosWexler2007], Exercise 19.17):
-  facility opening costs preserve `IsBasic`, satisfy `V_f(o) ≤ 2 * V_f(s) + F`, and admit unbounded
-  price of anarchy.
+  facility opening costs preserve `IsBasic`, ensure nonnegative equilibrium utility whenever a
+  provider has a nonpositive-fee option, satisfy `V_f(o) ≤ 2 * V_f(s) + F`, and admit unbounded
+  price of anarchy even with zero-cost opt-out actions.
 
 ## References
 
@@ -579,6 +579,20 @@ theorem isBasic_withOpeningCost [Fintype ι] [DecidableEq ι] [∀ i, DecidableE
       sum_profileWithout] at h ⊢
     linarith [Finset.add_sum_erase Finset.univ (fun k => openingCost k (s k)) (Finset.mem_univ i)]
 
+/-- At any pure Nash equilibrium `s` of the facility location game with opening costs, any provider
+`i` with a nonpositive-fee action `a` (`openingCost i a ≤ 0`, in particular a zero-cost opt-out
+action) earns nonnegative net utility. -/
+theorem withOpeningCost_utility_nonneg_of_isPureNash [Fintype ι] [DecidableEq ι] [Fintype J]
+    (openingCost : ∀ i, S i → ℝ) {s : ∀ i, S i}
+    (hs : (G.withOpeningCost openingCost).toCostGame.IsPureNash s)
+    {i : ι} {a : S i} (ha : openingCost i a ≤ 0) :
+    0 ≤ (G.withOpeningCost openingCost).utility i s := by
+  have hdev := (isPureNash_toCostGame_iff _).mp hs i a
+  have hprof : 0 ≤ G.profit i (Function.update s i a) :=
+    Finset.sum_nonneg fun _ _ => le_max_left 0 _
+  simp only [withOpeningCost_utility, Function.update_self] at hdev ⊢
+  linarith
+
 /-- **Exercise 19.17(b)** ([TardosWexler2007], p. 515): at any pure Nash equilibrium `s` of the
 facility location game with opening costs `f`, the net social welfare of any profile `o` is at most
 `2 * V_f(s) + F`, where `F = ∑ i, f(i, s i)` is the total facility opening cost paid at `s`. -/
@@ -623,14 +637,17 @@ private theorem openingCostTrap_profileValue {M : ℝ} (hM : 1 ≤ M) (b₀ b₁
   all_goals linarith
 
 /-- **Exercise 19.17(a)** ([TardosWexler2007], p. 515): when facilities have nonnegative opening
-costs, no constant price-of-anarchy bound holds — for every `C : ℝ`, there is a 2-provider,
-1-client competitive facility location instance (with `0 ≤ c ≤ π` and `0 ≤ f`) admitting a pure Nash
-equilibrium `s` of positive net social welfare and a profile `o` with `C * V_f(s) < V_f(o)`. -/
+costs, no constant price-of-anarchy bound holds: for every `C : ℝ`, there is a 2-provider,
+1-client competitive facility location instance (with `0 ≤ c ≤ π`, `0 ≤ f`, and a zero-cost
+abstain action `f i a = 0` with `c_{j, a} = π_j` for each provider, so equilibrium utilities are
+nonnegative by `withOpeningCost_utility_nonneg_of_isPureNash`) admitting a pure Nash equilibrium
+`s` of positive net social welfare and a profile `o` with `C * V_f(s) < V_f(o)`. -/
 theorem exists_withOpeningCost_poa_gt (C : ℝ) :
     ∃ (G : CompetitiveFacilityLocation (Fin 2) (fun _ => Bool) Unit)
       (f : Fin 2 → Bool → ℝ) (s o : Fin 2 → Bool),
       (∀ j i b, 0 ≤ G.serviceCost j i b ∧ G.serviceCost j i b ≤ G.value j) ∧
       (∀ i b, 0 ≤ f i b) ∧
+      (∀ i, ∃ a, f i a = 0 ∧ ∀ j, G.serviceCost j i a = G.value j) ∧
       (G.withOpeningCost f).toCostGame.IsPureNash s ∧
       0 < (G.withOpeningCost f).profileValue s ∧
       C * (G.withOpeningCost f).profileValue s < (G.withOpeningCost f).profileValue o := by
@@ -638,11 +655,14 @@ theorem exists_withOpeningCost_poa_gt (C : ℝ) :
   have hM1 : 1 ≤ M := le_trans (by norm_num) (le_max_left 2 (C + 1))
   have hMC : C < M := lt_of_lt_of_le (by linarith) (le_max_right 2 (C + 1))
   refine ⟨openingCostTrapGame M, openingCostTrapFee M, ![false, false], ![true, true],
-    fun _ _ b => ?_, fun i b => ?_, ?_, ?_, ?_⟩
+    fun _ _ b => ?_, fun i b => ?_, fun i => ?_, ?_, ?_, ?_⟩
   · dsimp only [openingCostTrapGame]
     split_ifs <;> constructor <;> linarith
   · dsimp only [openingCostTrapFee]
     split_ifs <;> linarith
+  · fin_cases i
+    · exact ⟨true, by simp [openingCostTrapFee], fun _ => by simp [openingCostTrapGame]⟩
+    · exact ⟨false, by simp [openingCostTrapFee], fun _ => by simp [openingCostTrapGame]⟩
   · refine ((openingCostTrapGame M).isBasic_withOpeningCost
       (openingCostTrapFee M)).isExactPotential.isGeneralizedOrdinalPotential
       |>.isPureNash_of_forall_update_le (neg_le_neg_of_fin_two_bool_update _ ?_ ?_) <;>

@@ -119,7 +119,7 @@ private theorem bbsRedEnv_false_badBg_exists (P : BiDecodablePairingGroupFamily)
   intro q hf
   dsimp only [bbsWinType, bbsWinBase] at htype1
   simp only [Bool.and_eq_true, beq_iff_eq] at htype1
-  obtain ⟨mStar, aStar, eStar, sStar, rfl, rfl, hpkNe, hverP⟩ :=
+  obtain ⟨mStar, aStar, eStar, sStar, rfl, rfl, hg₀, hh₀, hh, hpkNe, hverP⟩ :=
     bbsVectorVerify_unpack P d r (w.w₀ • P.G₀.generator d) (w.w₁ • P.G₀.generator d)
       (fun i => w.wi i • P.G₀.generator d) (x • P.G₁.generator d) msgWord sigWord htype1.1.2
   have hx : x ≠ 0 := fun h => hpkNe (by simp only [h, zero_smul])
@@ -130,7 +130,7 @@ private theorem bbsRedEnv_false_badBg_exists (P : BiDecodablePairingGroupFamily)
     (sStar * bm.b₀ + ∑ i : Fin r, mStar i * bm.bs i) * (x + eStar)
   refine ⟨if x + eStar = 0 then 0 else (x + eStar)⁻¹ * c₀, fun bg hbgNe => ?_⟩
   refine bbsRedFiberEnv_post_win P r n d x false jStar hf bg bm.b₀ bm.bs w es hx
-    (bbsRedEnv_false_fRoots P r n d x jStar bg bm.b₀ bm.bs w es hGood) hverP ?_
+    (bbsRedEnv_false_fRoots P r n d x jStar bg bm.b₀ bm.bs w es hGood) hg₀ hh₀ hh hverP ?_
   by_cases hxe : x + eStar = 0
   · exact Or.inl hxe
   · right

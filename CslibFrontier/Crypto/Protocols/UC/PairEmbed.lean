@@ -35,7 +35,8 @@ lifts to an `n`-party dummy simulator with the same call budget and exact execut
 * `Cslib.Crypto.Protocols.UC.pairList`, `Cslib.Crypto.Protocols.UC.pairCount`,
   `Cslib.Crypto.Protocols.UC.pairAt`, `Cslib.Crypto.Protocols.UC.pair0`,
   `Cslib.Crypto.Protocols.UC.pair1`, `Cslib.Crypto.Protocols.UC.orderedPair`,
-  `Cslib.Crypto.Protocols.UC.findPair`, `Cslib.Crypto.Protocols.UC.pairRoleOf`: canonical
+  `Cslib.Crypto.Protocols.UC.findPair`, `Cslib.Crypto.Protocols.UC.findPair?`,
+  `Cslib.Crypto.Protocols.UC.pairRoleOf`: canonical
   indexing of unordered pairs `{p₀, p₁}` (`p₀ < p₁`) in `Fin n`.
 * `Cslib.Crypto.Protocols.UC.Protocol.embedPair`: lift a two-party `Protocol` onto `(p0, p1)`.
 * `Cslib.Crypto.Protocols.UC.IdealFunctionality.embedPair`: lift a two-party `IdealFunctionality`
@@ -206,6 +207,10 @@ theorem orderedPair_mem_pairList {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
 @[expose] def findPair {n : ℕ} (i j : Fin n) (hne : i ≠ j) : Fin (pairCount n) :=
   ⟨(pairList n).idxOf (orderedPair i j),
     List.idxOf_lt_length_of_mem (orderedPair_mem_pairList hne)⟩
+
+/-- Total wrapper around `findPair`, returning `none` when `i = j`. -/
+@[expose] def findPair? {n : ℕ} (i j : Fin n) : Option (Fin (pairCount n)) :=
+  if h : i ≠ j then some (findPair i j h) else none
 
 /-- Two-party role (`0` or `1`) played by `i` in the pairwise session between `i` and `j`. -/
 @[expose] def pairRoleOf {n : ℕ} (i j : Fin n) : Fin 2 :=

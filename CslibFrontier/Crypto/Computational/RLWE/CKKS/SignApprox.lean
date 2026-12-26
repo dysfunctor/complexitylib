@@ -523,15 +523,9 @@ private theorem norm_sgnCt_err_le (ℓ : ℕ) {e : Negacyclic ℤ (2 ^ 2)} (he :
     (x : Fin (2 ^ 2 / 2) → ℝ) (j : Fin (2 ^ 2 / 2)) :
     ‖embedInt (pow_ne_zero 2 two_ne_zero)
         (encode (m := 2) (by decide) (sgnParams.Δ ℓ) (fun i => (x i : ℂ)) + e) j -
-      (sgnParams.Δ ℓ : ℂ) * (x j : ℂ)‖ ≤ 6 := by
-  have henc := norm_embedInt_encode_sub_le (m := 2) (by decide) (sgnParams.Δ_pos ℓ)
-    (fun i => (x i : ℂ)) j
-  have hnoise := norm_embedInt_le (pow_ne_zero 2 two_ne_zero) e (B := 1)
-    (fun i => by exact_mod_cast he i) j
-  rw [map_add, Pi.add_apply, add_sub_right_comm]
-  calc _ ≤ _ := norm_add_le _ _
-    _ ≤ ((2 ^ 2 : ℕ) : ℝ) / 2 + ((2 ^ 2 : ℕ) : ℝ) * 1 := add_le_add henc hnoise
-    _ = 6 := by norm_num
+      (sgnParams.Δ ℓ : ℂ) * (x j : ℂ)‖ ≤ 6 :=
+  (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 2) (by decide) (sgnParams.Δ ℓ) (B := 1)
+    (fun i => (x i : ℂ)) e (fun i => by exact_mod_cast he i) j).trans (by norm_num)
 
 private theorem sgn_nowrap {E : ℝ} (hE : E < 2 ^ 20) :
     sgnParams.Δ 0 + E < (sgnParams.q 0 : ℝ) / 2 := by
