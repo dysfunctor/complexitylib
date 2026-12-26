@@ -251,6 +251,12 @@ end Rat
 
 namespace Cslib.ForMathlib.Rat
 
+/-- Rounding down at a positive scale moves the input by at most `1 / c`. -/
+theorem abs_roundDown_sub_le {c : ℚ} (hc : 0 < c) (q : ℚ) : |Rat.roundDown c q - q| ≤ c⁻¹ := by
+  rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.2 (Rat.roundDown_le hc q)), Rat.roundDown,
+    sub_le_iff_le_add, ← sub_le_iff_le_add', le_div_iff₀ hc, sub_mul, inv_mul_cancel₀ hc.ne']
+  linarith [Int.lt_floor_add_one (q * c)]
+
 /-- The absolute value of a rational number is at most its reduced numerator magnitude. -/
 theorem abs_le_natAbs_num (q : ℚ) : |q| ≤ (q.num.natAbs : ℚ) := by
   have hden0 : (0 : ℚ) ≤ q.den := Nat.cast_nonneg q.den

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeMatchedVisit
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WidthOnlyBlockIteration
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshIndexBound
 
 /-!
@@ -16,6 +17,15 @@ import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshI
 The shrinking history bounds the guess words. On the refresh side the
 physical widths of the restored network bound the actual indexed payload.
 Together these suffice to extend a bounded tape by the entire visit.
+
+Iterating this along a selected history gives `tapeFits_of_matchesWords`: the private words of
+every block of the history fit the bit widths that the schedule charges for them, given only a
+width bound on the input network.
+
+## Main results
+
+* `TapeFits.cons_indexed`: a matched visit followed by a bounded tape is bounded.
+* `tapeFits_of_matchesWords`: the words of a selected history are bounded.
 -/
 
 public section
@@ -52,5 +62,34 @@ theorem TapeFits.cons_indexed {K D : Type} [CommSemiring K] [Fintype D]
   exact refresh_indices_le indexed
     (((Equiv.refl _).prodCongr (BitString.equivFin (T.inputLanes r k))).trans finProdFinEquiv)
     (BundlePlan.NativeRegionAdmission.arcOrder e) child i
+
+open BlockTables in
+/-- The private words of a selected history fit the bit widths charged by `TapeFits`, given a
+width bound `W` on the input network. Each block's selection bounds the next network by
+`T.fieldGrowth * (W + 1)`, so `TapeFits.cons_indexed` applies at every block. -/
+theorem tapeFits_of_matchesWords {K D : Type} [CommSemiring K] [Fintype D] [DecidableEq D]
+    {T : BlockTables K D} (e : D ≃ Fin (Fintype.card D)) {v : T.Valid} {r t n : ℕ}
+    {L : Level n (2 ^ T.degrees.headD T.port) (T.inputLanes r t)}
+    {F : Level (T.outputBases t n) (2 ^ T.degrees.headD T.port) r}
+    (hist : VertexIteration T r t L F) {N : L.Network K} {P : F.Network K}
+    {tape : T.IterationTape r t n} (chosen : hist.MatchesWords T v N P tape)
+    {W : ℕ} (old : ∀ a, N.width a ≤ W) :
+    TapeFits T e T.fieldGrowth r t n W tape := by
+  induction hist generalizing W with
+  | nil L => trivial
+  | cons block rest ih =>
+    obtain ⟨M, sel, words, -, later⟩ := chosen
+    have allowance : (T.grid.fieldFactor + 1) ^ T.degrees.length ≤ T.fieldGrowth :=
+      Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+    have next (a) : M.width a ≤ T.fieldGrowth * (W + 1) :=
+      (Nat.le_succ _).trans (sel.growth W old a)
+    obtain ⟨middle, _, restored⟩ := block
+    subst restored
+    have child (a) : (termNetwork middle sel.middle v.portOrder v.loopless T.slots
+        sel.term).width a ≤ T.fieldGrowth * (W + 1) := by
+      rw [← eq_of_heq sel.output]
+      exact next a
+    rw [show tape = (sel.words T, tape.2) from Prod.ext words.symm rfl]
+    exact TapeFits.cons_indexed T e sel.matched sel.indexed old allowance child (ih later next)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

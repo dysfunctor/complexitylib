@@ -14,13 +14,6 @@ public import Mathlib.GroupTheory.Perm.Basic
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GallaiMilgramGallaiRoyRobbinsAndKonig.KonigBirkhoff
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Universal König Anti-Correlation on Permuted `Tribes ∧ DualTribes`
@@ -42,8 +35,9 @@ This module proves that the anti-correlation barrier for certificate-based `d⁻
    `0.24 ≤ ℙ[U]` and `0.20 ≤ ℙ[Z₀]`.
 4. **Universal König Anti-Correlation (`Cslib.BitString.universal_konig_anticorr_bound`)**:
    for every `w ≥ 6`, `m = ⌊(ln 2) 2^w⌋`, and every `π : Equiv.Perm (Fin m × Fin w)`, there exist
-   valid deterministic certificates `lam, nu : (Fin m × Fin w → Bool) → Fin m × Fin w → ℝ`
-   separating `U` from `Z = {G_π = false}` whose marginals `u_e, v_e` satisfy
+   valid binary `{0, 1}`-valued deterministic certificates
+   `lam, nu : (Fin m × Fin w → Bool) → Fin m × Fin w → ℝ` separating `U` from `Z = {G_π = false}`
+   whose marginals `u_e, v_e` satisfy
    `∑ e, √(u_e * v_e) ≤ m w · 2^(-(w + 1) / 2) + 3 √(m w)`.
 
 ## Main definitions
@@ -838,13 +832,12 @@ private lemma konig_certs_valid {m w : ℕ} (π : Equiv.Perm (Fin m × Fin w))
             (univ.filter fun r' : Fin m => ∀ c : Fin w, z (π (r', c)) = false).min' h
         then 1 else 0
       else 0
-    1 ≤ ∑ e with x e ≠ y e, (lamBase x e + lamExtra x e) ∧
+    1 ≤ ∑ e with x e ≠ y e, max (lamBase x e) (lamExtra x e) ∧
     1 ≤ ∑ e with x e ≠ y e, (if dualTribesPerm π y = true then nuBase y e else nuExtra y e) := by
   classical
   intro lamBase lamExtra nuBase nuExtra
-  have hlam_nn (e : Fin m × Fin w) : 0 ≤ lamBase x e + lamExtra x e :=
-    add_nonneg (by dsimp only [lamBase]; split_ifs <;> norm_num)
-      (by dsimp only [lamExtra]; split_ifs <;> norm_num)
+  have hlam_nn (e : Fin m × Fin w) : 0 ≤ max (lamBase x e) (lamExtra x e) :=
+    le_max_of_le_left (by dsimp only [lamBase]; split_ifs <;> norm_num)
   have hnu_nn (e : Fin m × Fin w) :
       0 ≤ (if dualTribesPerm π y = true then nuBase y e else nuExtra y e) := by
     dsimp only [nuBase, nuExtra]; split_ifs <;> norm_num
@@ -861,10 +854,8 @@ private lemma konig_certs_valid {m w : ℕ} (π : Equiv.Perm (Fin m × Fin w))
         Bool.not_eq_true] at hyT
       obtain ⟨c0, hc0⟩ := hyT r0
       have hne : x (r0, c0) ≠ y (r0, c0) := by rw [hr0x c0, hc0]; decide
-      have h1 : 1 ≤ lamBase x (r0, c0) + lamExtra x (r0, c0) := by
-        have hb : 0 ≤ lamBase x (r0, c0) := by dsimp only [lamBase]; split_ifs <;> norm_num
-        have he : lamExtra x (r0, c0) = 1 := by simp [lamExtra, hSrow, r0]
-        linarith
+      have h1 : 1 ≤ max (lamBase x (r0, c0)) (lamExtra x (r0, c0)) :=
+        le_max_of_le_right (by simp [lamExtra, hSrow, r0])
       exact h1.trans (single_le_sum (fun e _ => hlam_nn e) (mem_filter.mpr ⟨mem_univ _, hne⟩))
     · have hyD : dualTribesPerm π y = false := by
         cases h1 : tribesGrid m w y <;> cases h2 : dualTribesPerm π y <;>
@@ -880,16 +871,15 @@ private lemma konig_certs_valid {m w : ℕ} (π : Equiv.Perm (Fin m × Fin w))
       obtain ⟨c0, hc0_mem, hc0_eq⟩ := mem_image.mp (min'_mem Tblk hTne)
       have hc0x : x (π (r', c0)) = true := (mem_filter.mp hc0_mem).2
       have hne : x (π (r', c0)) ≠ y (π (r', c0)) := by rw [hc0x, hr'y c0]; decide
-      have h1 : 1 ≤ lamBase x (π (r', c0)) + lamExtra x (π (r', c0)) := by
-        have he : 0 ≤ lamExtra x (π (r', c0)) := by dsimp only [lamExtra]; split_ifs <;> norm_num
-        have hb : lamBase x (π (r', c0)) = 1 := by
-          refine ite_eq_left ⟨hc0x, fun c hc => ?_⟩
-          rw [Equiv.symm_apply_apply] at hc ⊢
-          by_contra hnt; have hct : x (π (r', c)) = true := by cases h : x (π (r', c)) <;> simp_all
-          have hle := min'_le Tblk (col (π (r', c)))
-            (mem_image.mpr ⟨c, mem_filter.mpr ⟨mem_univ c, hct⟩, rfl⟩)
-          rw [← hc0_eq] at hle; exact absurd hc (not_lt.mpr hle)
-        linarith
+      have h1 : 1 ≤ max (lamBase x (π (r', c0))) (lamExtra x (π (r', c0))) := by
+        refine le_max_of_le_left (le_of_eq (ite_eq_left ⟨hc0x, fun c hc => ?_⟩).symm)
+        rw [Equiv.symm_apply_apply] at hc ⊢
+        by_contra hnt
+        have hct : x (π (r', c)) = true := by cases h : x (π (r', c)) <;> simp_all
+        have hle := min'_le Tblk (col (π (r', c)))
+          (mem_image.mpr ⟨c, mem_filter.mpr ⟨mem_univ c, hct⟩, rfl⟩)
+        rw [← hc0_eq] at hle
+        exact absurd hc (not_lt.mpr hle)
       exact h1.trans (single_le_sum (fun e _ => hlam_nn e) (mem_filter.mpr ⟨mem_univ _, hne⟩))
   · by_cases hyD : dualTribesPerm π y = true
     · have hyT : tribesGrid m w y = false := by
@@ -1024,15 +1014,16 @@ private lemma konig_anticorr_combine {m w : ℕ} (hw_le_m : w ≤ m)
 
 /-- **Universal König Anti-Correlation Bound.**
 For every `w ≥ 6`, `m = ⌊(ln 2) 2^w⌋`, and EVERY coordinate permutation
-`π : Equiv.Perm (Fin m × Fin w)`, there exist valid deterministic nonnegative certificates
-`lam, nu` for `(U, Z)` on `G_π = Tribes_{m, w} ∧ DualTribes_{m, w, π}` whose marginal vectors
+`π : Equiv.Perm (Fin m × Fin w)`, there exist valid binary `{0, 1}`-valued deterministic
+certificates `lam, nu` (subset indicators, not fractional or multi-weighted relaxations) for
+`(U, Z)` on `G_π = Tribes_{m, w} ∧ DualTribes_{m, w, π}` whose marginal vectors
 `u_e = 𝔼[1_U · lam_e]` and `v_e = 𝔼[1_Z · nu_e]` satisfy
 `∑ e, √(u_e * v_e) ≤ m w · 2^(-(w + 1) / 2) + 3 √(m w)`. -/
 theorem universal_konig_anticorr_bound {w : ℕ} (hw : 6 ≤ w)
     (π : Equiv.Perm (Fin (Nat.floor (Real.log 2 * (2 : ℝ) ^ w)) × Fin w)) :
     let m := Nat.floor (Real.log 2 * (2 : ℝ) ^ w)
     ∃ lam nu : (Fin m × Fin w → Bool) → Fin m × Fin w → ℝ,
-      (∀ x e, 0 ≤ lam x e) ∧ (∀ y e, 0 ≤ nu y e) ∧
+      (∀ x e, lam x e = 0 ∨ lam x e = 1) ∧ (∀ y e, nu y e = 0 ∨ nu y e = 1) ∧
       (∀ x y, tribesAndDualTribes π x = true → tribesAndDualTribes π y = false →
         1 ≤ ∑ e with x e ≠ y e, lam x e ∧ 1 ≤ ∑ e with x e ≠ y e, nu y e) ∧
       ∑ e : Fin m × Fin w, Real.sqrt
@@ -1050,7 +1041,7 @@ theorem universal_konig_anticorr_bound {w : ℕ} (hw : 6 ≤ w)
     if h : (univ.filter fun r : Fin m => ∀ c : Fin w, x (r, c) = true).Nonempty then
       if e.1 = (univ.filter fun r : Fin m => ∀ c : Fin w, x (r, c) = true).min' h then 1 else 0
     else 0
-  let lam (x : Fin m × Fin w → Bool) (e : Fin m × Fin w) : ℝ := lamBase x e + lamExtra x e
+  let lam (x : Fin m × Fin w → Bool) (e : Fin m × Fin w) : ℝ := max (lamBase x e) (lamExtra x e)
   let nuBase (y : Fin m × Fin w → Bool) (e : Fin m × Fin w) : ℝ :=
     if y e = false ∧ ∀ c : Fin w, (col e).val < (col (e.1, c)).val → y (e.1, c) = true
     then 1 else 0
@@ -1062,12 +1053,13 @@ theorem universal_konig_anticorr_bound {w : ℕ} (hw : 6 ≤ w)
     else 0
   let nu (y : Fin m × Fin w → Bool) (e : Fin m × Fin w) : ℝ :=
     if dualTribesPerm π y = true then nuBase y e else nuExtra y e
-  have hlam_nn (x : Fin m × Fin w → Bool) (e : Fin m × Fin w) : 0 ≤ lam x e :=
-    add_nonneg (by dsimp only [lamBase]; split_ifs <;> norm_num)
-      (by dsimp only [lamExtra]; split_ifs <;> norm_num)
-  have hnu_nn (y : Fin m × Fin w → Bool) (e : Fin m × Fin w) : 0 ≤ nu y e := by
-    dsimp only [nu, nuBase, nuExtra]; split_ifs <;> norm_num
-  refine ⟨lam, nu, hlam_nn, hnu_nn, fun x y hx hy => konig_certs_valid π col x y hx hy, ?_⟩
+  have hlam_bin (x : Fin m × Fin w → Bool) (e : Fin m × Fin w) : lam x e = 0 ∨ lam x e = 1 := by
+    dsimp only [lam, lamBase, lamExtra]
+    split_ifs <;> norm_num
+  have hnu_bin (y : Fin m × Fin w → Bool) (e : Fin m × Fin w) : nu y e = 0 ∨ nu y e = 1 := by
+    dsimp only [nu, nuBase, nuExtra]
+    split_ifs <;> norm_num
+  refine ⟨lam, nu, hlam_bin, hnu_bin, fun x y hx hy => konig_certs_valid π col x y hx hy, ?_⟩
   let du (e : Fin m × Fin w) : ℝ :=
     𝔼 x, if tribesAndDualTribes π x = true then lamExtra x e else 0
   let dv (e : Fin m × Fin w) : ℝ :=
@@ -1078,10 +1070,8 @@ theorem universal_konig_anticorr_bound {w : ℕ} (hw : 6 ≤ w)
     have hpt (x : Fin m × Fin w → Bool) :
         (if tribesAndDualTribes π x = true then lam x e else 0) ≤
           lamBase x e + if tribesAndDualTribes π x = true then lamExtra x e else 0 := by
-      dsimp only [lam]; by_cases hG : tribesAndDualTribes π x = true
-      · rw [ite_eq_left hG, ite_eq_left hG]
-      · rw [ite_eq_right hG, ite_eq_right hG, add_zero]
-        dsimp only [lamBase]; split_ifs <;> norm_num
+      dsimp only [lam, lamBase, lamExtra]
+      split_ifs <;> norm_num
     calc (𝔼 x, if tribesAndDualTribes π x = true then lam x e else 0)
         ≤ 𝔼 x, (lamBase x e + if tribesAndDualTribes π x = true then lamExtra x e else 0) :=
           Finset.expect_le_expect fun x _ => hpt x
@@ -1106,7 +1096,8 @@ theorem universal_konig_anticorr_bound {w : ℕ} (hw : 6 ≤ w)
   refine konig_anticorr_combine hw_le_m π col hcol_row hcol_blk
     (fun e => 𝔼 x, if tribesAndDualTribes π x = true then lam x e else 0)
     (fun e => 𝔼 y, if tribesAndDualTribes π y = false then nu y e else 0) du dv
-    (fun e => expect_nonneg fun y _ => by split_ifs <;> [exact hnu_nn y e; exact le_rfl])
+    (fun e => expect_nonneg fun y _ => by
+      split_ifs <;> rcases hnu_bin y e with h | h <;> norm_num [h])
     (fun e => expect_nonneg fun x _ => by dsimp only [lamExtra]; split_ifs <;> norm_num)
     (fun e => expect_nonneg fun y _ => by dsimp only [nuExtra]; split_ifs <;> norm_num)
     hu_le hv_le ?_ ?_
@@ -1135,5 +1126,26 @@ theorem universal_konig_anticorr_bound {w : ℕ} (hw : 6 ≤ w)
         · intro h; exact absurd (mem_univ _) h
       · simp
     · simp
+
+/-- Boundary check: `universal_konig_anticorr_bound` produces strictly binary `{0, 1}`-valued
+certificates (ruling out fractional weights such as `1 / 2` and overlapping-sum weights
+`lamBase + lamExtra = 2`), while `max 1 1 = 1` preserves `{0, 1}`-valuedness on overlaps. -/
+private example :
+    let m := Nat.floor (Real.log 2 * (2 : ℝ) ^ 6)
+    (∃ lam nu : (Fin m × Fin 6 → Bool) → Fin m × Fin 6 → ℝ,
+      (∀ x e, (lam x e = 0 ∨ lam x e = 1) ∧ lam x e ≠ (1 / 2 : ℝ) ∧ lam x e ≠ 2) ∧
+      (∀ y e, (nu y e = 0 ∨ nu y e = 1) ∧ nu y e ≠ (1 / 2 : ℝ) ∧ nu y e ≠ 2)) ∧
+    (max (1 : ℝ) 1 = 0 ∨ max (1 : ℝ) 1 = 1) ∧
+    ¬ ((1 : ℝ) + 1 = 0 ∨ (1 : ℝ) + 1 = 1) ∧
+    ¬ ((1 / 2 : ℝ) = 0 ∨ (1 / 2 : ℝ) = 1) := by
+  intro m
+  obtain ⟨lam, nu, hlam, hnu, -, -⟩ :=
+    universal_konig_anticorr_bound (w := 6) (by decide) (Equiv.refl _)
+  refine ⟨⟨lam, nu, fun x e => ?_, fun y e => ?_⟩, ?_, ?_, ?_⟩
+  · rcases hlam x e with h | h <;> exact ⟨by simp [h], by norm_num [h], by norm_num [h]⟩
+  · rcases hnu y e with h | h <;> exact ⟨by simp [h], by norm_num [h], by norm_num [h]⟩
+  · norm_num
+  · norm_num
+  · norm_num
 
 end Cslib.BitString

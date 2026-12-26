@@ -24,7 +24,6 @@ import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -823,35 +822,6 @@ private theorem psIdealVecGameFixed_eq_word (P : BiDecodablePairingGroupFamily)
     rw [his, ← hmem]
     rfl
 
-private theorem closeTo_uniform_sampleNonzeroExp (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
-    CloseTo (PMF.uniformOfFintype (ZMod (F.order d)))
-      ((ProbComp.eval (F.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (F.order d)))
-      (((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  classical
-  refine Game.closeTo_of_advantage_decide_le fun E => ?_
-  rw [Game.advantage_comm, PMF.map_comp, ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
-  exact F.advantage_bind_sampleNonzeroExp_le n d fun a => PMF.pure (decide (a ∈ E))
-
-private theorem closeTo_replicateFin_sampleNonzeroExp (F : PrimeOrderGroupFamily)
-    (n : ℕ) (d : F.Desc) (r : ℕ) :
-    CloseTo (PMF.uniformOfFintype (Fin r → ZMod (F.order d)))
-      ((ProbComp.eval (OracleComp.replicateFin r (F.sampleNonzeroExp n d))).map
-        fun v i => (v i : ZMod (F.order d)))
-      ((((r : ℝ≥0) / 2 ^ n + (r : ℝ≥0) * (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞)) := by
-  have hprime : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  have hiid := (closeTo_uniform_sampleNonzeroExp F n d).iid r
-  have hrhs : PMF.iid ((ProbComp.eval (F.sampleNonzeroExp n d)).map
-      (Nat.cast : ℕ → ZMod (F.order d))) r =
-      (ProbComp.eval (OracleComp.replicateFin r (F.sampleNonzeroExp n d))).map
-        fun v i => (v i : ZMod (F.order d)) := by
-    rw [PMF.iid_eq_pi, ← ProbComp.eval_map, ← ProbComp.eval_replicateFin,
-      ProbComp.eval_replicateFin_map_coords]
-  rw [PMF.iid_uniformOfFintype, hrhs] at hiid
-  refine hiid.mono (le_of_eq ?_)
-  rw [← ENNReal.coe_natCast r, ← ENNReal.coe_mul]
-  congr 1
-  rw [mul_add, mul_one_div, add_comm]
-
 private theorem psKeyGenEufFixed_closeTo_real (P : BiDecodablePairingGroupFamily)
     (n : ℕ) (d : P.G₀.Desc) (r Q : ℕ) (adversary : Forger)
     (hQ : ∀ x : ZMod (P.G₀.order d), ∀ y : Fin r → ZMod (P.G₀.order d),
@@ -906,14 +876,14 @@ private theorem psVectorEufCmaFixed_closeTo_idealVec (P : BiDecodablePairingGrou
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   have h1 : CloseTo (psIdealVecGameFixed P d r adversary n) (psKeyGenEufFixed P d r adversary n)
       ((((P.G₀.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) +
-        ((((r : ℝ≥0) / 2 ^ n + (r : ℝ≥0) * (P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) + 0)) := by
+        ((((r : ℝ≥0) * ((P.G₀.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n) : ℝ≥0) : ℝ≥0∞) + 0)) := by
     rw [psIdealVecGameFixed_eq_word]
-    exact (closeTo_uniform_sampleNonzeroExp P.G₀ n d).bind fun _ _ =>
-      (closeTo_replicateFin_sampleNonzeroExp P.G₀ n d r).bind fun _ _ => CloseTo.refl _
+    exact (P.G₀.closeTo_sampleNonzeroExp_uniform n d).bind fun _ _ =>
+      (P.G₀.closeTo_replicateFin_sampleNonzeroExp n d r).bind fun _ _ => CloseTo.refl _
   refine (h1.trans (psKeyGenEufFixed_closeTo_real P n d r Q adversary hQ)).mono (le_of_eq ?_)
   rw [add_zero, ← ENNReal.coe_add, ← ENNReal.coe_add]
   congr 1
-  simp only [Nat.cast_add, Nat.cast_one, add_div, add_mul, one_mul]
+  simp only [Nat.cast_add, Nat.cast_one]
   ring
 
 private theorem psIdealVecOracle_length_step (P : PairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)

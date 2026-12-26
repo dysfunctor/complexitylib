@@ -328,34 +328,19 @@ theorem psVectorVerify_encode_iff (P : BiDecodablePairingGroupFamily) (d : P.G�
       P.G₁.encode d (pk.X + ∑ i : Fin r, m i • pk.Y i) :=
     P.G₁.toFamily.addScaledList_ofFn d r pk.X m pk.Y
   have heX : P.isElem₁ (d, P.G₁.encode d pk.X) = true := P.G₁Dec.isElem_encode d pk.X
-  have heY : ∀ i : Fin r, P.isElem₁ (d, P.G₁.encode d (pk.Y i)) = true := fun i =>
-    P.G₁Dec.isElem_encode d (pk.Y i)
   have hallY :
       ((List.ofFn fun i : Fin r => P.G₁.encode d (pk.Y i)).all
-        fun y => P.isElem₁ (d, y) && (y != P.G₁.encode d 0)) = true ↔
-        ∀ i : Fin r, pk.Y i ≠ 0 := by
-    simp only [List.all_eq_true, List.mem_ofFn, Bool.and_eq_true, bne_iff_ne, ne_eq,
-      forall_exists_index, forall_apply_eq_imp_iff, heY, true_and,
-      (P.G₁.encode_injective d).eq_iff]
+        fun y => P.isElem₁ (d, y) && (y != P.G₁.encode d 0)) = decide (∀ i, pk.Y i ≠ 0) :=
+    P.G₁Dec.list_ofFn_isNonzeroElem_all d pk.Y
   have he1 : P.isElem₀ (d, P.G₀.encode d s.σ₁) = true := P.toDecodableG₀.isElem_encode d s.σ₁
   have he2 : P.isElem₀ (d, P.G₀.encode d s.σ₂) = true := P.toDecodableG₀.isElem_encode d s.σ₂
   simp only [psVectorVerify, hpkDec, hmDec, hsigDec, List.length_ofFn, beq_self_eq_true, hall,
-    heX, he1, he2, Bool.true_and, Bool.and_true]
-  by_cases hcond : ((P.G₁.encode d pk.X != P.G₁.encode d 0) &&
-      (List.ofFn fun i => P.G₁.encode d (pk.Y i)).all
-        (fun y => P.isElem₁ (d, y) && (y != P.G₁.encode d 0)) &&
-      (P.G₀.encode d s.σ₁ != P.G₀.encode d 0)) = true
-  · simp only [hcond, ↓reduceIte, hagg, P.pairEncoded_encode, beq_iff_eq,
-      (P.GT.encode_injective d).eq_iff]
-    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, (P.G₁.encode_injective d).eq_iff,
-      (P.G₀.encode_injective d).eq_iff, hallY] at hcond
-    exact ⟨fun hp => ⟨hcond.1.1, hcond.1.2, hcond.2, hp⟩, fun hp => hp.2.2.2⟩
-  · simp only [hcond, ↓reduceIte, Bool.false_eq_true, false_iff]
-    intro ⟨hX, hY, hσ₁, _⟩
-    apply hcond
-    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, (P.G₁.encode_injective d).eq_iff,
-      (P.G₀.encode_injective d).eq_iff, hallY]
-    exact ⟨⟨hX, hY⟩, hσ₁⟩
+    heX, hallY, he1, he2, P.G₁.toFamily.bne_encode_zero, P.G₀.bne_encode_zero,
+    Bool.true_and, Bool.and_true, ite_eq_iff, Bool.false_eq_true, and_false, or_false,
+    Bool.and_eq_true, decide_eq_true_eq, hagg, P.pairEncoded_encode, beq_iff_eq,
+    (P.GT.encode_injective d).eq_iff]
+  exact ⟨fun ⟨⟨⟨hX, hY⟩, hσ₁⟩, hp⟩ => ⟨hX, hY, hσ₁, hp⟩,
+    fun ⟨hX, hY, hσ₁, hp⟩ => ⟨⟨⟨hX, hY⟩, hσ₁⟩, hp⟩⟩
 
 /-- `psVectorVerify` rejects any encoded public-key payload `(xWord, yWords)` whose `X` component
 or any `Y` component fails canonical `G₁` subgroup membership (`P.isElem₁`) or equals the `G₁`

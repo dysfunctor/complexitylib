@@ -78,11 +78,11 @@ private theorem expect_dotProduct_affineSigns {ι : Type*} [Fintype ι] [Decidab
     cases a i <;> cases b i <;> norm_num [Bool.mul_eq_and]
   simp only [h, prod_div_distrib, prod_const, card_univ]
 
-private theorem chi_eq_signVal_dotProduct {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (S : Finset ι) (x : ι → Bool) :
-    chi ℝ S x = signVal ((fun i => decide (i ∈ S)) ⬝ᵥ x) := by
-  rw [dotProduct_comm, dotProduct_eq_parityOn]
-  simp [chi_eq_signVal_parityOn]
+/-- The real sign of the inner product of bit strings `u ⬝ᵥ x` is the character, at `x`, of the
+set of coordinates where `u` is `true`. -/
+theorem signVal_dotProduct {ι : Type*} [Fintype ι] (u x : ι → Bool) :
+    signVal (u ⬝ᵥ x) = chi ℝ {i | u i} x := by
+  rw [dotProduct_comm, dotProduct_eq_parityOn, chi_eq_signVal_parityOn]
 
 variable {n : ℕ}
 
@@ -96,7 +96,11 @@ theorem fourierCoeff_signVal_dotProduct_fstBits_sndBits (S : Finset (Fin (n + n)
       chi ℝ S (Fin.append x y) =
         signVal ((fun i : Fin n => decide (Fin.castAdd n i ∈ S)) ⬝ᵥ x) *
           signVal ((fun i : Fin n => decide (Fin.natAdd n i ∈ S)) ⬝ᵥ y) := by
-    rw [chi_eq_signVal_dotProduct, dotProduct, Fin.sum_univ_add]
+    have hS : (univ.filter fun i => decide (i ∈ S) = true) = S := by
+      ext
+      simp
+    nth_rw 1 [← hS]
+    rw [← signVal_dotProduct (fun i => decide (i ∈ S)), dotProduct, Fin.sum_univ_add]
     simp only [Fin.append_left, Fin.append_right, Bool.add_eq_xor, signVal_xor, dotProduct]
   rw [fourierCoeff, expect_append]
   simp only [fstBits_append, sndBits_append, hchi, ← mul_assoc]

@@ -509,12 +509,9 @@ private theorem witEncode_err_le (ℓ : ℕ) (u : Fin (2 ^ 2 / 2) → ℂ)
     (j : Fin (2 ^ 2 / 2)) :
     ‖embedInt (pow_ne_zero 2 two_ne_zero)
         (encode (m := 2) (by decide) (witParams.Δ ℓ) u + e) j -
-      (witParams.Δ ℓ : ℂ) * u j‖ ≤ 6 := by
-  rw [map_add, Pi.add_apply, add_sub_right_comm]
-  have h1 := norm_embedInt_encode_sub_le (m := 2) (by decide) (witParams.Δ_pos ℓ) u j
-  have h2 := norm_embedInt_le (pow_ne_zero 2 two_ne_zero) e (B := 1)
-    (fun i => by exact_mod_cast he i) j
-  exact (norm_add_le _ _).trans ((add_le_add h1 h2).trans (by norm_num))
+      (witParams.Δ ℓ : ℂ) * u j‖ ≤ 6 :=
+  (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 2) (by decide) (witParams.Δ ℓ) u e (B := 1)
+    (fun i => by exact_mod_cast he i) j).trans (by norm_num)
 
 -- Witness 1 (Homomorphic reciprocal `ckksInv`, `r = 2`): non-constant slots `(1/2, 3/2)`,
 -- ternary secret, nonzero KSK and fresh noise (`E_in = 6`), both slots strictly `< 1 / 5`.

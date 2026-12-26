@@ -13,10 +13,10 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 83 | 0 | 30 | 0 | 23 | **61.0%** | 55.3% |
-| Theorem | 309 | 9 | 2.9% | 300 | 134 | 4 | 70 | 0 | 92 | **46.0%** | 44.7% |
+| Theorem | 309 | 9 | 2.9% | 300 | 135 | 4 | 69 | 0 | 92 | **46.3%** | 45.0% |
 | Lemma | 142 | 76 | 53.5% | 66 | 33 | 0 | 14 | 0 | 19 | **50.0%** | 23.2% |
 | Exercise | 440 | 115 | 26.1% | 325 | 78 | 0 | 39 | 0 | 208 | **24.0%** | 17.7% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **328** | **4** | **153** | **0** | **342** | **40.1%** | **31.9%** |
+| **All** | **1041** | **214** | **20.6%** | **827** | **329** | **4** | **152** | **0** | **342** | **40.3%** | **32.0%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 39 | 0 | 17 | 19 | **52.0%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 40 | 0 | 16 | 19 | **53.3%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **39 covered** (52.0% of formalizable; 39 direct, 0 source corrected), 17 partial, 19 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **40 covered** (53.3% of formalizable; 40 direct, 0 source corrected), 16 partial, 19 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -279,7 +279,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **39 covered** (52.0% of fo
 | 3.27, Definition 3.27 (Uniform-distribution PAC learning model) | Definition | 78 | **Partial.** `Cslib.MachineLearning.UniformLearning.Learns` in [UniformLearning/Basic.lean](../CslibFrontier/MachineLearning/UniformLearning/Basic.lean) and `Cslib.MachineLearning.UniformLearning.QueryLearner.Learns` in [MembershipQuery.lean](../CslibFrontier/MachineLearning/UniformLearning/MembershipQuery.lean) formalize sample/query learning accuracy and confidence; machine running-time bounds are not part of these predicates. |
 | 3.28, Definition 3.28 (Fourier concentration on a collection F) | Definition | 79 | **Covered.** `Cslib.MachineLearning.UniformLearning.concentratedClass` in [KushilevitzMansour.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour.lean) and [SpectralConcentration.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectralConcentration.lean). |
 | 3.29, Theorem 3.29 (Learning from a known concentrating collection F) | Theorem | 79 | **Covered.** [KnownSpectrum.lean](../CslibFrontier/MachineLearning/UniformLearning/KnownSpectrum.lean) proves `computableInPolyTime_spectrumVotes` on the masks and a fresh labeled batch. `length_spectrumInput` bounds the input length, `eval_spectrumCircuit` identifies the circuit with the rounded expansion and `learns_spectrumVotes` proves the guarantee for `m ≥ 80 N² / ε`. The collection is supplied as in the theorem. |
-| 3.30, Proposition 3.30 (Empirical estimation of a Fourier coefficient) | Theorem | 80 | **Partial.** `Cslib.MachineLearning.UniformLearning.uniform_abs_empiricalCoeff_sub_ge_le` in [LowDegree.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegree.lean) certifies the Hoeffding sample bound, without a certified machine running-time bound. |
+| 3.30, Proposition 3.30 (Empirical estimation of a Fourier coefficient) | Theorem | 80 | **Covered.** [EmpiricalTime.lean](../CslibFrontier/MachineLearning/UniformLearning/EmpiricalTime.lean) proves `computableInO_coefficientTally`, `tallyTime_le`, `coefficientTally_failure_le` and `ceil_estimationBudget_add_one_le`. The multitape estimator runs in time linear in the number of supplied labeled examples and polynomial in n. |
 | 3.31, Proposition 3.31 (Sign rounding L^2 approximation bound) | Theorem | 80 | **Covered.** `Cslib.BitString.hammingDist_signRound_div_le_expect_sq_sub` in [SignApproximation.lean](../CslibFrontier/Foundations/BooleanAnalysis/SignApproximation.lean). |
 | 3 §3.4 (Low-Degree Alg), The Low-Degree Algorithm | Theorem | 81 | **Partial.** `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns` in [LowDegree.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegree.lean) certifies sample complexity, error, and confidence; certified `poly(n^k, 1/ε)` running time remains open. |
 | 3.32, Corollary 3.32 (Learning bounded total-influence functions) | Theorem | 81 | **Partial.** `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_totalInfluence_le` in [LowDegreeClasses.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) certifies the sample step; `n^{O(t/ε)}` running time remains open. |

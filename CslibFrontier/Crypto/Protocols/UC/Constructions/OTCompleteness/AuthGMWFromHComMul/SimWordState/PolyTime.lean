@@ -67,9 +67,9 @@ private abbrev low {α : Type} (b : ℕ) (p : ProbOracleComp AGMWIdealNetSpec α
     (encProd encHComMulWordState (encProd (encFinEnum (Fin 2)) encHComMulInput))
     (encProd (encProd (encFinEnum (Fin 2)) encHComMulInput) encHComMulWordState))
 
-@[local fun_prop] private theorem computable_agmwSetBankOpenedWord :
+@[local fun_prop] private theorem computable_hcomMulWord_setBankOpened :
     ComputableInPolyTime (fun p : HComMulWordState × Fin 2 × List ℕ × Bool =>
-        agmwSetBankOpenedWord p.1 p.2.1 p.2.2.1 p.2.2.2)
+        p.1.setBankOpened p.2.1 p.2.2.1 p.2.2.2)
       (encProd encHComMulWordState
         (encProd (encFinEnum (Fin 2)) (encProd (encList encNat) encBool)))
       encHComMulWordState := by
@@ -81,7 +81,7 @@ private abbrev low {α : Type} (b : ℕ) (p : ProbOracleComp AGMWIdealNetSpec α
       encHComAndWordState :=
     computable_hcomAndWord_setBankOpened
       (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  realize_ppt [agmwSetBankOpenedWord]
+  realize_ppt [HComMulWordState.setBankOpened]
 
 @[local fun_prop] private theorem computable_agmwSimCommitWord :
     ComputableInPolyTime (fun p : (Fin 2 × ℕ) × HComMulWordState =>
@@ -92,8 +92,8 @@ private abbrev low {α : Type} (b : ℕ) (p : ProbOracleComp AGMWIdealNetSpec α
 private abbrev encAndSum : (Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit))) ↪ List Bool :=
   encSum encUnit (encSum (encProd encNat encNat) (encSum (encProd encNat encNat) encUnit))
 
-@[local fun_prop] private theorem computable_agmwAndSlotIdle :
-    ComputableInPolyTime agmwAndSlotIdle encAndSlotState encBool := by
+@[local fun_prop] private theorem computable_hcomMulWord_andSlotIsIdle :
+    ComputableInPolyTime HComMulWordState.andSlotIsIdle encAndSlotState encBool := by
   have h1 : ComputableInPolyTime andSlotEquiv encAndSlotState encAndSum :=
     ComputableInPolyTime.of_eq fun _ => rfl
   have h2 : ComputableInPolyTime (Sum.elim (fun _ => true) (fun _ => false) :
@@ -111,12 +111,12 @@ private abbrev encAndSum : (Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit)))
       (fun p : ℕ × ℕ => (Sum.inr (Sum.inr (Sum.inl p)) : Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit))))
       _ encAndSum)
 
-@[local fun_prop] private theorem computable_agmwSimProveAndWord :
+@[local fun_prop] private theorem computable_hcomMulWord_simProveAnd :
     ComputableInPolyTime (fun p : (Fin 2 × ℕ × ℕ × ℕ) × HComMulWordState =>
-        agmwSimProveAndWord p.1.1 p.1.2.1 p.1.2.2.1 p.1.2.2.2 p.2)
+        HComMulWordState.simProveAnd p.1.1 p.1.2.1 p.1.2.2.1 p.1.2.2.2 p.2)
       (encProd (encProd (encFinEnum (Fin 2)) (encProd encNat (encProd encNat encNat)))
         encHComMulWordState) encHComMulWordState := by
-  realize_ppt [agmwSimProveAndWord]
+  realize_ppt [HComMulWordState.simProveAnd]
 
 @[local fun_prop] private theorem computable_agmwSimComputeMulWord :
     ComputableInPolyTime (fun p : HComMulWordState × ℕ × Bool =>

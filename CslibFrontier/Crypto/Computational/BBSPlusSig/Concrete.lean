@@ -44,10 +44,11 @@ library (`manual/programs-crypto-and-probability/assumptions.md`).
      concrete `WithinQSDHControl` bounds against the library-novel `BonehBoyenSig.QSDHHard`
      assumption (`BonehBoyenSig.qsdhHard_of_controlWithin`).
 2. **Word-level zero-query tightness and refutations**:
-   * `bbsZeroKeyGuessForger`: uniform oracle-PPT `0`-query forger exploiting `g₀ = 0`, matching the
-     `E[1 / order d]` guess-order term (whose multiplier `qMax * qMax + 6 * qMax + 2` is `2` at
-     `qMax = 0`) up to `2⁻ⁿ`, refuting any admitting concrete resource class below that expectation
-     and refuting fixed-group asymptotic security.
+   * `bbsZeroKeyGuessForger`: uniform oracle-PPT `0`-query forger guessing secret key `x = 1`
+     (`A = g₀, e = 0, s = 0` on `m = 0`), matching the `E[1 / order d]` guess-order term (whose
+     multiplier `qMax * qMax + 8 * qMax + r + 4` is `r + 4` at `qMax = 0`) up to `2⁻ⁿ`, refuting
+     any admitting concrete resource class below that expectation and refuting fixed-group
+     asymptotic security.
    * `bbsZeroQueryDLogForger`: `0`-query forger using polytime descriptor decoding `decDesc` and an
      exact deterministic `G₁` discrete-log solver `solveX` (without modular inversion, setting
      `e = 1 - x` and `A = g₀`), winning with probability `1` and refuting concrete
@@ -58,7 +59,7 @@ library (`manual/programs-crypto-and-probability/assumptions.md`).
 ## Main definitions
 
 * `Cslib.Crypto.BBSPlusSig.bbsConcreteSlack`: `2⁻ⁿ` slack term in the concrete EUF-CMA bound.
-* `Cslib.Crypto.BBSPlusSig.bbsZeroKeyGuessForger`: `0`-query forger exploiting `g₀ = 0`.
+* `Cslib.Crypto.BBSPlusSig.bbsZeroKeyGuessForger`: `0`-query forger guessing secret key `x = 1`.
 * `Cslib.Crypto.BBSPlusSig.bbsZeroQueryDLogForger`: `0`-query DLog-solver-backed forger.
 
 ## Main results
@@ -93,13 +94,13 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-- Explicit exponential slack term in the concrete fixed-arity vector BBS+ EUF-CMA reduction. -/
 @[expose] noncomputable def bbsConcreteSlack (r qMax n : ℕ) : ℝ≥0 :=
-  ((2 * qMax + r + 3 + (4 * qMax + 6) * (qMax + 2 * r + 4) : ℕ) : ℝ≥0) / 2 ^ n
+  ((4 * qMax + r + 3 + (4 * qMax + 6) * (qMax + 2 * r + 4) : ℕ) : ℝ≥0) / 2 ^ n
 
 /-- Concrete per-parameter `ℝ≥0` EUF-CMA advantage bound for fixed-arity vector BBS+ against any
 forger making at most `qMax` signing-oracle queries on every supported descriptor and valid public
 key: wins reduce to `(4 * qMax + 6)` times the `(qMax + 1)`-SDH game of
-`bbsToQSDHAdversary`, plus the explicit `qsdhGuessGen` (`qMax * qMax + 6 * qMax + 2` multiplier,
-which is `2` at `qMax = 0`) and `bbsConcreteSlack` terms. -/
+`bbsToQSDHAdversary`, plus the explicit `qsdhGuessGen` (`qMax * qMax + 8 * qMax + r + 4` multiplier,
+which is `r + 4` at `qMax = 0`) and `bbsConcreteSlack` terms. -/
 theorem succProbability_bbsVectorEufCmaGame_le (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
     (hQ : ∀ d ∈ (setup n).support, ∀ (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
@@ -112,7 +113,7 @@ theorem succProbability_bbsVectorEufCmaGame_le (P : BiDecodablePairingGroupFamil
       ((4 * qMax + 6 : ℕ) : ℝ≥0) *
         Game.succProbability (BonehBoyenSig.qsdhGame P.toPairingGroupFamily
           (fun _ => qMax + 1) setup red n) +
-      ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ≥0) *
+      ((qMax * qMax + 8 * qMax + r + 4 : ℕ) : ℝ≥0) *
         Game.succProbability (BonehBoyenSig.qsdhGame P.toPairingGroupFamily (fun _ => 0) setup
           (BonehBoyenSig.qsdhGuessGen P.toPairingGroupFamily) n) +
       bbsConcreteSlack r qMax n := by
@@ -141,7 +142,7 @@ theorem succProbability_bbsVectorEufCmaGame_le_of_queryBounded
       ((4 * qMax + 6 : ℕ) : ℝ≥0) *
         Game.succProbability (BonehBoyenSig.qsdhGame P.toPairingGroupFamily
           (fun _ => qMax + 1) setup red n) +
-      ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ≥0) *
+      ((qMax * qMax + 8 * qMax + r + 4 : ℕ) : ℝ≥0) *
         Game.succProbability (BonehBoyenSig.qsdhGame P.toPairingGroupFamily (fun _ => 0) setup
           (BonehBoyenSig.qsdhGuessGen P.toPairingGroupFamily) n) +
       bbsConcreteSlack r qMax n := by
@@ -182,7 +183,7 @@ theorem succProbability_bbsVectorEufCmaGame_le_of_computesOracleInTime
       ((4 * qMax + 6 : ℕ) : ℝ≥0) *
         Game.succProbability (BonehBoyenSig.qsdhGame P.toPairingGroupFamily
           (fun _ => qMax + 1) setup red n) +
-      ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ≥0) *
+      ((qMax * qMax + 8 * qMax + r + 4 : ℕ) : ℝ≥0) *
         Game.succProbability (BonehBoyenSig.qsdhGame P.toPairingGroupFamily (fun _ => 0) setup
           (BonehBoyenSig.qsdhGuessGen P.toPairingGroupFamily) n) +
       bbsConcreteSlack r qMax n :=
@@ -223,15 +224,15 @@ theorem bbsVectorEufCma_of_qsdhControlWithin (P : BiDecodablePairingGroupFamily)
 
 /-! ### Zero-query tightness, DLog-backed forgery, and parameter refutations -/
 
-/-- Zero-query forger exploiting `g₀ = 0`: reads `g₀Word` from the framed `(d, pkWord)` input and
-outputs `(encList encNat (List.replicate r 0), (g₀Word, 1, 0))`, succeeding whenever key generation
-draws `g₀ = 0`. -/
+/-- Zero-query forger guessing secret key `x = 1`: reads `g₀Word` from the framed `(d, pkWord)`
+input and outputs `(encList encNat (List.replicate r 0), (g₀Word, 0, 0))`, succeeding whenever key
+generation draws `x = 1` across any non-identity bases `(g₀, h₀, h)`. -/
 @[expose] def bbsZeroKeyGuessForger (r : ℕ) : Forger := fun _ inp =>
   let mW := encList encNat (List.replicate r 0)
   let sigW :=
     match pkPayloadDecoder.decode (dropDelimited inp) with
     | none => []
-    | some pk => encSigPayloadWord ⟨pk.triple.g₀Word, 1, 0⟩
+    | some pk => encSigPayloadWord ⟨pk.triple.g₀Word, 0, 0⟩
   pure (mW, sigW)
 
 /-- `bbsZeroKeyGuessForger` makes zero signing-oracle queries on every input. -/
@@ -250,17 +251,17 @@ theorem isOraclePPT_bbsZeroKeyGuessForger (r : ℕ) :
     pkPayloadDecoder.computable.comp hdrop
   have hbody : ComputableInPolyTime
       (fun q : (ℕ × List Bool) × PKPayloadWord =>
-        encSigPayloadWord ⟨q.2.triple.g₀Word, 1, 0⟩)
+        encSigPayloadWord ⟨q.2.triple.g₀Word, 0, 0⟩)
       (encProd (encProd encUnary encBits) encPKPayloadWord) encBits := by
     realize_ppt [encSigPayloadWord]
   have hsig : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
         match pkPayloadDecoder.decode (dropDelimited p.2) with
         | none => []
-        | some pk => encSigPayloadWord ⟨pk.triple.g₀Word, 1, 0⟩)
+        | some pk => encSigPayloadWord ⟨pk.triple.g₀Word, 0, 0⟩)
       (encProd encUnary encBits) encBits :=
     (ComputableInPolyTime.optionElimWithInput hdec (ComputableInPolyTime.const ([] : List Bool))
-      (body := fun _ pk => encSigPayloadWord ⟨pk.triple.g₀Word, 1, 0⟩)
+      (body := fun _ pk => encSigPayloadWord ⟨pk.triple.g₀Word, 0, 0⟩)
       hbody).of_enc_eq fun p =>
       congrArg encBits (by cases pkPayloadDecoder.decode (dropDelimited p.2) <;> rfl)
   exact ((ComputableInPolyTime.const _).prod hsig).isPPTOn.isOraclePPTOn
@@ -279,7 +280,8 @@ private theorem isMsgVector_replicate_zero (q r : ℕ) (hq : 0 < q) :
 
 private theorem verify_dlog_one_sub_x (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r : ℕ) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
-    (x : ZMod (P.G₀.order d)) (hx0 : x ≠ 0) {xGuess : ℕ}
+    (x : ZMod (P.G₀.order d)) (hg₀ : g₀ ≠ 0) (hh₀ : h₀ ≠ 0) (hh : ∀ i, h i ≠ 0)
+    (hx0 : x ≠ 0) {xGuess : ℕ}
     (hx : (xGuess : ZMod (P.G₀.order d)) = x) :
     let q := P.G₀.order d
     let pkWord := encPKPayloadWord ⟨⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
@@ -300,7 +302,7 @@ private theorem verify_dlog_one_sub_x (P : BiDecodablePairingGroupFamily)
     rw [← heCast, ZMod.val_natCast, Nat.mod_eq_of_lt (Nat.mod_lt _ hqPos)]
   rw [← encodeMsgVector_zero q r, ← heVal, ← ZMod.val_zero (n := q)]
   refine (bbsVectorVerify_encode_iff P d r g₀ h₀ h (x • P.G₁.generator d)
-    (fun _ => 0) ⟨g₀, 1 - x, 0⟩).mpr ⟨hpk0, ?_⟩
+    (fun _ => 0) ⟨g₀, 1 - x, 0⟩).mpr ⟨hg₀, hh₀, hh, hpk0, ?_⟩
   dsimp only [Verify, msgCommit, toBBSParams]
   simp only [zero_smul, Finset.sum_const_zero, add_zero]
   rw [← add_smul, add_sub_cancel, one_smul]
@@ -311,13 +313,14 @@ private theorem eval_bbsVectorEufCmaFixed_zeroKeyGuess_ge (P : BiDecodablePairin
       (bbsVectorEufCmaFixed P d r (bbsZeroKeyGuessForger r) n) true +
         ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  have hq2 : 2 ≤ P.G₀.order d := hprime.elim.two_le
   have hqPos : 0 < P.G₀.order d := hprime.elim.pos
   have : NeZero (P.G₀.order d) := ⟨hqPos.ne'⟩
   let q := P.G₀.order d
-  have hev_le : ((P.G₀.sampleExp n d).eval.bind fun z => PMF.pure (decide ((z : ZMod q) = 0)))
-        true ≤
-      (bbsVectorEufCmaFixed P d r (bbsZeroKeyGuessForger r) n) true := by
-    rw [← PMF.piFin_map_eval (fun _ : Fin (r + 3) => (P.G₀.sampleExp n d).eval) 0,
+  have hev_le :
+      ((P.G₀.sampleNonzeroExp n d).eval.bind fun z => PMF.pure (decide ((z : ZMod q) = 1))) true ≤
+        (bbsVectorEufCmaFixed P d r (bbsZeroKeyGuessForger r) n) true := by
+    rw [← PMF.piFin_map_eval (fun _ : Fin (r + 3) => (P.G₀.sampleNonzeroExp n d).eval) 2,
       PMF.bind_map]
     dsimp only [bbsVectorEufCmaFixed, Function.comp_def]
     rw [bbsVectorKeyGen_eval_eq, PMF.bind_map]
@@ -325,51 +328,49 @@ private theorem eval_bbsVectorEufCmaFixed_zeroKeyGuess_ge (P : BiDecodablePairin
       ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind, Function.comp_def]
     rw [PMF.bind_apply, PMF.bind_apply]
     refine tsum_le_tsum fun zs => ?_
-    by_cases hz : (zs 0 : ZMod q) = 0
-    · have hm := isMsgVector_replicate_zero (P.G₀.order d) r hqPos
-      let x : ZMod q := if (zs 2 : ZMod q) = 0 then 1 else (zs 2 : ZMod q)
-      have hx0 : x ≠ 0 := by
-        dsimp only [x]
-        split_ifs with h0
-        · exact one_ne_zero
-        · exact h0
-      have hpk0 : x • P.G₁.generator d ≠ 0 := fun h =>
-        hx0 (P.G₁.toFamily.smul_generator_injective d (by simpa only [zero_smul] using h))
-      have hv : bbsVectorVerify P d r
-          (encPKPayloadWord ⟨⟨P.G₀.encode d (0 : P.G₀.Carrier d),
-            P.G₀.encode d ((zs 1 : ZMod q) • P.G₀.generator d),
-            List.ofFn fun i : Fin r =>
-              P.G₀.encode d ((zs ⟨i.val + 3, by omega⟩ : ZMod q) • P.G₀.generator d)⟩,
-            P.G₁.encode d (x • P.G₁.generator d)⟩)
-          (encList encNat (List.replicate r 0))
-          (encSigPayloadWord ⟨P.G₀.encode d (0 : P.G₀.Carrier d), 1, 0⟩) = true := by
-        rw [← encodeMsgVector_zero q r,
-          show (1 : ℕ) = (1 : ZMod q).val from (ZMod.val_one q).symm,
-          ← ZMod.val_zero (n := q)]
-        refine (bbsVectorVerify_encode_iff P d r 0 ((zs 1 : ZMod q) • P.G₀.generator d)
-          (fun i : Fin r => (zs ⟨i.val + 3, by omega⟩ : ZMod q) • P.G₀.generator d)
-          (x • P.G₁.generator d) (fun _ => 0) ⟨0, 1, 0⟩).mpr ⟨hpk0, ?_⟩
-        simp only [Verify, msgCommit, toBBSParams, zero_smul, Finset.sum_const_zero, add_zero,
-          map_zero, LinearMap.zero_apply]
-      dsimp only [x] at hv
-      simp only [hz, zero_smul, decide_true, hm, hv, List.contains_nil, Bool.not_false,
-        Bool.and_self]
-      rfl
-    · simp [hz]
-  have hadv := (Game.apply_true_le_of_advantage_le (P.G₀.advantage_bind_sampleExp_le n d
-    fun z : ZMod (P.G₀.order d) => PMF.pure (decide (z = 0)))).2
-  have hunif : ((PMF.uniformOfFintype (ZMod q)).bind fun z =>
-      PMF.pure (decide (z = 0))) true = (q : ℝ≥0∞)⁻¹ := by
-    simpa only [eq_comm, ZMod.card] using
-      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod q)
+    by_cases hmem :
+        zs ∈ (Probability.PMF.piFin fun _ : Fin (r + 3) => (P.G₀.sampleNonzeroExp n d).eval).support
+    · rw [PMF.mem_support_piFin_iff] at hmem
+      have hnz : ∀ k : Fin (r + 3), (zs k : ZMod q) ≠ 0 := fun k =>
+        P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d (hmem k)
+      have hsmul : ∀ {c : ZMod q}, c ≠ 0 → c • P.G₀.generator d ≠ 0 :=
+        fun hc h0 => hc (P.G₀.smul_generator_injective d (by simpa only [zero_smul] using h0))
+      by_cases hz : (zs 2 : ZMod q) = 1
+      · have hm := isMsgVector_replicate_zero (P.G₀.order d) r hqPos
+        have hv0 := verify_dlog_one_sub_x P d r
+          ((zs 0 : ZMod q) • P.G₀.generator d) ((zs 1 : ZMod q) • P.G₀.generator d)
+          (fun i : Fin r => (zs ⟨i.val + 3, by omega⟩ : ZMod q) • P.G₀.generator d) 1
+          (hsmul (hnz 0)) (hsmul (hnz 1)) (fun i => hsmul (hnz ⟨i.val + 3, by omega⟩))
+          one_ne_zero (xGuess := 1) Nat.cast_one
+        have he0 : (q + 1 - 1 % q) % q = 0 := by
+          rw [Nat.mod_eq_of_lt (by omega : 1 < q), Nat.add_sub_cancel, Nat.mod_self]
+        dsimp only at hv0
+        rw [he0] at hv0
+        simp only [hz, decide_true, hm, hv0, List.contains_nil, Bool.not_false, Bool.and_self]
+        rfl
+      · simp [hz]
+    · simp [(PMF.apply_eq_zero_iff _ _).mpr hmem]
+  have hadv := (Game.apply_true_le_of_advantage_le
+    (P.G₀.advantage_bind_sampleNonzeroExp_units_le n d
+      fun z : ZMod (P.G₀.order d) => PMF.pure (decide (z = 1)))).2
+  have hunif : ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun u =>
+      PMF.pure (decide ((u : ZMod q) = 1))) true = ((q - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+    have heq : (fun u : (ZMod q)ˣ => PMF.pure (decide ((u : ZMod q) = 1))) =
+        (fun u : (ZMod q)ˣ => PMF.pure (decide ((1 : (ZMod q)ˣ) = u))) :=
+      funext fun u =>
+        congrArg PMF.pure (decide_eq_decide.mpr (by rw [← Units.val_one, Units.ext_iff, eq_comm]))
+    rw [heq, Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true,
+      ZMod.card_units_eq_totient, Nat.totient_prime hprime.out]
   rw [hunif] at hadv
-  exact hadv.trans (add_le_add hev_le le_rfl)
+  have hinv : (q : ℝ≥0∞)⁻¹ ≤ ((q - 1 : ℕ) : ℝ≥0∞)⁻¹ :=
+    ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (Nat.sub_le q 1))
+  exact hinv.trans (hadv.trans (add_le_add hev_le le_rfl))
 
 /-- Concrete zero-query tightness lower bound for `bbsZeroKeyGuessForger`: for any setup family
 `setup`, `bbsZeroKeyGuessForger r` succeeds with probability at least the `qsdhGuessGen` expectation
 `E_{d ← setup n}[1 / order d]` minus `1 / 2 ^ n`, matching the guess-order term of
-`succProbability_bbsVectorEufCmaGame_le` (whose multiplier `qMax * qMax + 6 * qMax + 2` is `2`
-at `qMax = 0`). -/
+`succProbability_bbsVectorEufCmaGame_le` (whose multiplier `qMax * qMax + 8 * qMax + r + 4` is
+`r + 4` at `qMax = 0`). -/
 theorem guess_sub_two_pow_le_succProbability_bbsVectorEufCmaGame_zeroKeyGuess
     (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (r n : ℕ) :
     Game.succProbability (BonehBoyenSig.qsdhGame P.toPairingGroupFamily (fun _ => 0) setup
@@ -498,22 +499,22 @@ private theorem bbsVectorEufCmaGame_pure_dlog_eq_pure_true
   have hqPos : 0 < P.G₀.order d := hprime.elim.pos
   dsimp only [bbsVectorEufCmaFixed]
   rw [bbsVectorKeyGen_eval_eq, PMF.bind_map]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun zs _ => ?_
+  refine PMF.bind_eq_pure_of_forall_mem_support fun zs hzs => ?_
+  rw [PMF.mem_support_piFin_iff] at hzs
+  have hnz : ∀ k : Fin (r + 3), (zs k : ZMod (P.G₀.order d)) ≠ 0 := fun k =>
+    P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d (hzs k)
+  have hsmul : ∀ {c : ZMod (P.G₀.order d)}, c ≠ 0 → c • P.G₀.generator d ≠ 0 :=
+    fun hc h0 => hc (P.G₀.smul_generator_injective d (by simpa only [zero_smul] using h0))
   dsimp only [Function.comp_def]
-  let x : ZMod (P.G₀.order d) :=
-    if (zs 2 : ZMod (P.G₀.order d)) = 0 then 1 else (zs 2 : ZMod (P.G₀.order d))
-  have hx0 : x ≠ 0 := by
-    dsimp only [x]
-    split_ifs with h0
-    · exact one_ne_zero
-    · exact h0
+  let x : ZMod (P.G₀.order d) := (zs 2 : ZMod (P.G₀.order d))
   rw [hA d hd _ _ _ x]
   have hm := isMsgVector_replicate_zero (P.G₀.order d) r hqPos
   have hv := verify_dlog_one_sub_x P d r
     ((zs 0 : ZMod (P.G₀.order d)) • P.G₀.generator d)
     ((zs 1 : ZMod (P.G₀.order d)) • P.G₀.generator d)
     (fun i : Fin r => (zs ⟨i.val + 3, by omega⟩ : ZMod (P.G₀.order d)) • P.G₀.generator d)
-    x hx0 (hsolve d hd x)
+    x (hsmul (hnz 0)) (hsmul (hnz 1)) (fun i => hsmul (hnz ⟨i.val + 3, by omega⟩))
+    (hnz 2) (hsolve d hd x)
   dsimp only [x] at hv ⊢
   simp only [ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind, Function.comp_def, hm, hv,
     List.contains_nil, Bool.not_false, Bool.and_self]

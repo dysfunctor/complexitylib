@@ -883,19 +883,12 @@ private example :
     · simpa only [hb] using hmk (P.q k) (P.ksLen k) _
     · simpa only [hks] using fun _ => he
   have hdiags : ValidBootstrapDiags Δ_c2s Δ_s2c 10 10 diags :=
-    ⟨fun hi j k => (norm_embedInt_encode_sub_le (by decide)
-      (by have := P.Δ_pos 22; positivity) _ j).trans (by norm_num),
-     fun hi j k => (norm_embedInt_encode_sub_le (by decide)
-      (by have := P.Δ_pos 1; positivity) _ j).trans (by norm_num)⟩
+    ⟨fun hi j k => (norm_embedInt_encode_sub_le (by decide) Δ_c2s _ j).trans (by norm_num),
+     fun hi j k => (norm_embedInt_encode_sub_le (by decide) Δ_s2c _ j).trans (by norm_num)⟩
   have hz (j : Fin (2 ^ 2 / 2)) : ‖embedInt (pow_ne_zero 2 two_ne_zero) v_in j -
-      ((2 ^ 67 : ℝ) : ℂ) * z j‖ ≤ 6 := by
-    rw [map_add, Pi.add_apply, add_sub_right_comm]
-    have h1 := norm_embedInt_encode_sub_le (by decide) (by positivity : (0 : ℝ) < 2 ^ 67) z j
-    have h2 := norm_embedInt_le (pow_ne_zero 2 two_ne_zero) e_err (B := 1)
-      (fun i => by exact_mod_cast he i) j
-    linarith [norm_add_le (embedInt (pow_ne_zero 2 two_ne_zero)
-      (encode (m := 2) (by decide) ((2 : ℝ) ^ 67) z) j - ((2 ^ 67 : ℝ) : ℂ) * z j)
-      (embedInt (pow_ne_zero 2 two_ne_zero) e_err j)]
+      ((2 ^ 67 : ℝ) : ℂ) * z j‖ ≤ 6 :=
+    (norm_embedInt_encode_add_sub_le_of_coeff_le (by decide) ((2 : ℝ) ^ 67) (B := 1) z e_err
+      (fun i => by exact_mod_cast he i) j).trans (by norm_num)
   have hvin (i : Fin (2 ^ 2)) : |v_in.coeffs i| ≤ (2 ^ 68 : ℕ) := by
     have hv : |(v_in.coeffs i : ℝ)| ≤ (2 : ℝ) ^ 68 :=
       abs_coeffs_int_le_of_embedInt (by decide) v_in (fun j => by

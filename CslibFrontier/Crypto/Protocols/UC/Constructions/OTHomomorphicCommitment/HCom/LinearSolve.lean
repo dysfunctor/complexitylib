@@ -13,8 +13,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SetupCheck
 public import CslibFrontier.Foundations.Data.BitString.List
+public import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -25,7 +27,7 @@ Reduces word-level consistency checking and exact uniform affine-subspace sampli
 coordinatewise self-reduction on `c` independent fair coins, giving uniform
 `ComputableInPolyTime` and `IsPPTOn` certificates with unary unknown width `c` for the word-level
 definitions alongside a `BitString c` consistency wrapper. Both deciders
-and the `noncomputable` `ProbComp` sampler pad short rows with `false` or truncate long rows to
+and the computable `ProbComp` sampler pad short rows with `false` or truncate long rows to
 width `c` (matching `Cslib.BitString.ofList c`).
 
 ## Main definitions
@@ -36,8 +38,8 @@ width `c` (matching `Cslib.BitString.ofList c`).
   wrapping `Cslib.Complexity.XORSAT.Dense.decide` (`ComputableInPolyTime` for unary `c`).
 * `Cslib.Crypto.Protocols.UC.HCom.gf2ConsistentBitString`: `BitString c` consistency wrapper
   reducing `linSol c eqs` nonemptiness to `gf2Consistent`.
-* `Cslib.Crypto.Protocols.UC.HCom.sampleGF2Affine`: `noncomputable` `ProbComp` uniform sampler
-  for word-level `linSol` (`IsPPTOn` for unary `c`, returning `none` iff empty).
+* `Cslib.Crypto.Protocols.UC.HCom.sampleGF2Affine`: computable `ProbComp` uniform sampler for
+  word-level `linSol` (`IsPPTOn` for unary `c`, returning `none` iff empty).
 
 ## Main results
 
@@ -48,6 +50,11 @@ width `c` (matching `Cslib.BitString.ofList c`).
   `Cslib.Crypto.Protocols.UC.HCom.eval_sampleGF2Affine_eq_pure_none`: exact equality with
   `PMF.uniformOfFinset (linSol ...) hne` mapped by `fun x => some (List.ofFn x)` (and
   `PMF.pure none` on inconsistent systems).
+* `Cslib.Crypto.Protocols.UC.HCom.gf2ConsistentBitString_map_ofList`,
+  `Cslib.Crypto.Protocols.UC.HCom.eval_sampleFinset_linSol_eq_map_sampleGF2Affine`: the word-level
+  decider and sampler agree with `gf2ConsistentBitString` and with `ProbComp.sampleFinset` on
+  `linSol`.
+* `Cslib.Crypto.Protocols.UC.HCom.sampleGF2Affine_isQueryBounded`: one-query bound of the sampler.
 * `Cslib.Crypto.Protocols.UC.HCom.computableInPolyTime_gf2Consistent`,
   `Cslib.Crypto.Protocols.UC.HCom.isPPTOn_sampleGF2Affine`: uniform polynomial-time and strict
   PPT certificates when `c` is encoded in unary.
@@ -102,9 +109,13 @@ private def sampleGF2AffineWithSeed (c : ℕ) (eqs : List (List Bool × Bool)) (
 /-- Sample uniformly from the affine solution space of `eqs` in word form (`none` iff empty).
 Off-length coefficient rows are `false`-padded or truncated to width `c` (matching `ofList c`),
 unlike `Cslib.Complexity.XORSAT.Dense.decide`. -/
-noncomputable def sampleGF2Affine (c : ℕ) (eqs : List (List Bool × Bool)) :
-    ProbComp (Option (List Bool)) :=
-  sampleGF2AffineWithSeed c eqs <$> BitString.sampleList c
+def sampleGF2Affine (c : ℕ) (eqs : List (List Bool × Bool)) : ProbComp (Option (List Bool)) :=
+  sampleGF2AffineWithSeed c eqs <$> uniformBits c
+
+/-- `sampleGF2Affine` makes one oracle query. -/
+theorem sampleGF2Affine_isQueryBounded (c : ℕ) (eqs : List (List Bool × Bool)) :
+    (sampleGF2Affine c eqs).IsQueryBounded 1 :=
+  (OracleComp.isCostBounded_map_iff _ _ _).mpr (uniformBits_isQueryBounded c)
 
 /-! ### Consistency and distribution equivalence proofs -/
 
@@ -135,6 +146,12 @@ theorem gf2Consistent_eq_true_iff (c : ℕ) (eqs : List (List Bool × Bool)) :
 theorem gf2ConsistentBitString_eq_true_iff (c : ℕ) (eqs : List (BitString c × Bool)) :
     gf2ConsistentBitString c eqs = true ↔ (linSol c eqs).Nonempty := by
   simp [gf2ConsistentBitString, gf2Consistent_eq_true_iff, List.map_map, Function.comp_def]
+
+/-- `gf2ConsistentBitString` on the bit-string reading of a word system agrees with
+`gf2Consistent`. -/
+theorem gf2ConsistentBitString_map_ofList (c : ℕ) (eqs : List (List Bool × Bool)) :
+    gf2ConsistentBitString c (eqs.map fun e => (ofList c e.1, e.2)) = gf2Consistent c eqs := by
+  rw [Bool.eq_iff_iff, gf2ConsistentBitString_eq_true_iff, gf2Consistent_eq_true_iff]
 
 private def prefixLinSol (c : ℕ) (eqs : List (List Bool × Bool)) (acc : List Bool) :
     Finset (BitString c) :=
@@ -264,7 +281,7 @@ theorem eval_sampleGF2Affine_of_nonempty {c : ℕ} {eqs : List (List Bool × Boo
   have hnil : prefixLinSol c eqs [] = linSol c (eqs.map fun p => (ofList c p.1, p.2)) := by
     simp [prefixLinSol, withPrefixEqs]
   have hfin := eval_sampleTail_eq_uniformOfFinset c eqs c [] (by simp) (hnil.symm ▸ hne)
-  rw [sampleGF2Affine, ProbComp.eval_map, BitString.eval_sampleList,
+  rw [sampleGF2Affine, ProbComp.eval_map, eval_uniformBits,
     show sampleGF2AffineWithSeed c eqs = some ∘ sampleGF2WordWithSeed c eqs from
       funext fun _ => by simp [sampleGF2AffineWithSeed, hcon],
     ← PMF.map_comp, ← htail, hfin, PMF.map_comp]
@@ -276,10 +293,30 @@ theorem eval_sampleGF2Affine_eq_pure_none {c : ℕ} {eqs : List (List Bool × Bo
     ProbComp.eval (sampleGF2Affine c eqs) = PMF.pure none := by
   have hfalse : gf2Consistent c eqs = false := by
     simp [Bool.eq_false_iff, gf2Consistent_eq_true_iff, he]
-  rw [sampleGF2Affine, ProbComp.eval_map, BitString.eval_sampleList,
+  rw [sampleGF2Affine, ProbComp.eval_map, eval_uniformBits,
     show sampleGF2AffineWithSeed c eqs = Function.const _ none from
       funext fun _ => by simp [sampleGF2AffineWithSeed, hfalse],
     PMF.map_const]
+
+/-- Reading the output of `sampleGF2Affine c eqs` as a bit string, with `0` on an inconsistent
+system, gives the distribution of the uniform sampler `ProbComp.sampleFinset` on the solution set
+`linSol c eqs'` of the system `eqs'` represented by `eqs`. -/
+theorem eval_sampleFinset_linSol_eq_map_sampleGF2Affine {c : ℕ} {eqs : List (List Bool × Bool)}
+    {eqs' : List (BitString c × Bool)} (h : eqs' = eqs.map fun e => (ofList c e.1, e.2)) :
+    (if hne : gf2ConsistentBitString c eqs' = true then
+        ProbComp.sampleFinset (linSol c eqs')
+          ((gf2ConsistentBitString_eq_true_iff c eqs').mp hne)
+      else pure 0 : ProbComp (BitString c)).eval =
+      (sampleGF2Affine c eqs).eval.map fun o => ofList c (o.getD []) := by
+  subst h
+  split_ifs with hne
+  · rw [ProbComp.eval_sampleFinset, eval_sampleGF2Affine_of_nonempty
+      ((gf2ConsistentBitString_eq_true_iff c _).mp hne), PMF.map_comp]
+    simp only [Function.comp_def, Option.getD_some, ofList_ofFn]
+    exact (PMF.map_id _).symm
+  · rw [gf2ConsistentBitString_eq_true_iff, Finset.not_nonempty_iff_eq_empty] at hne
+    rw [eval_sampleGF2Affine_eq_pure_none hne, PMF.pure_map, ProbComp.eval_pure]
+    rfl
 
 end Correctness
 
@@ -338,7 +375,8 @@ theorem isPPTOn_sampleGF2Affine {α : Type} {encode : α ↪ List Bool}
     (hc : ComputableInPolyTime c encode encUnary)
     (heqs : ComputableInPolyTime eqs encode encGF2AffineEqs) :
     IsPPTOn encode (encSilentOption encBits) (fun a => sampleGF2Affine (c a) (eqs a)) := by
-  refine IsPPTOn.of_seeded (f := fun p => sampleGF2AffineWithSeed (c p.1) (eqs p.1) p.2) hc ?_
+  refine (IsPPTOn.of_seeded (f := fun p => sampleGF2AffineWithSeed (c p.1) (eqs p.1) p.2)
+    hc ?_).congr fun a => by simp [sampleGF2Affine, ProbComp.eval_map]
   have hword :
       ComputableInPolyTime (fun p : α × List Bool => sampleGF2WordWithSeed (c p.1) (eqs p.1) p.2)
         (encProd encode encBits) encBits :=

@@ -86,8 +86,8 @@ private theorem hlen_agmwSimCommitWord_le (i : Fin 2) (id : ℕ) (hm : HComMulWo
     rw [encHComMulInput_apply]
     enc_len [encHComMulInput_toSum])).trans (by omega)
 
-private theorem hlen_agmwSimProveAndWord_le (i : Fin 2) (a b d : ℕ) (hm : HComMulWordState) :
-    (encHComMulWordState (agmwSimProveAndWord i a b d hm)).length ≤
+private theorem hlen_simProveAnd_le (i : Fin 2) (a b d : ℕ) (hm : HComMulWordState) :
+    (encHComMulWordState (HComMulWordState.simProveAnd i a b d hm)).length ≤
       (encHComMulWordState hm).length +
         16 * ((encNat a).length + (encNat b).length + (encNat d).length) + 64 := by
   have hslot : (encAndSlotState (.pending a b)).length ≤
@@ -95,7 +95,7 @@ private theorem hlen_agmwSimProveAndWord_le (i : Fin 2) (a b d : ℕ) (hm : HCom
     simp only [encAndSlotState, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
       andSlotEquiv, Equiv.coe_fn_mk, length_encSum, Sum.elim_inl, Sum.elim_inr]
     enc_len
-  dsimp only [agmwSimProveAndWord]
+  dsimp only [HComMulWordState.simProveAnd]
   split_ifs
   all_goals first
     | omega
@@ -103,13 +103,13 @@ private theorem hlen_agmwSimProveAndWord_le (i : Fin 2) (a b d : ℕ) (hm : HCom
        dsimp only
        enc_len [encHComAndWordState_apply, encHComAndWordStateFields, encList_cons, hslot])
 
-private theorem hlen_agmwSetBankOpenedWord_le (hm : HComMulWordState) (i : Fin 2) (ids : List ℕ)
+private theorem hlen_setBankOpened_le (hm : HComMulWordState) (i : Fin 2) (ids : List ℕ)
     (v : Bool) :
-    (encHComMulWordState (agmwSetBankOpenedWord hm i ids v)).length ≤
+    (encHComMulWordState (hm.setBankOpened i ids v)).length ≤
       (encHComMulWordState hm).length + 32 * (encList encNat ids).length + 128 := by
   have h := length_encHComAndWordState_setBankOpened_le hm.hcomAnd i ids v
   rw [length_encHComMulWordState, length_encHComMulWordState]
-  dsimp only [agmwSetBankOpenedWord]
+  dsimp only [HComMulWordState.setBankOpened]
   omega
 
 private theorem length_encNat_agmwSlot_le (w : ℕ) :
@@ -213,14 +213,14 @@ private theorem slen_agmwSimStartWireBodyWord_le (i : Fin 2) (w : ℕ) (op : Aut
     obtain ⟨hAB, hBA, -⟩ := length_encHComMulInput_reqMul w w₁ w₂ 0
     simp only [Option.isSome_some, ↓reduceIte, Option.getD_some]
     have h1 := hlen_agmwSimCommitWord_le i (agmwSlotLocAnd w) s.hm
-    have h2 := hlen_agmwSimProveAndWord_le i (agmwSlotShare w₁) (agmwSlotShare w₂)
+    have h2 := hlen_simProveAnd_le i (agmwSlotShare w₁) (agmwSlotShare w₂)
       (agmwSlotLocAnd w) (agmwSimCommitWord i (agmwSlotLocAnd w) s.hm)
     refine (slen_setParty_le s i _ _
       (length_encAGMWPartyWordState_wire_le (s.parties.partyList i) w op)
       (dH := 2560 * (encNat w).length + 384 * (encAuthGMWWireOp 2 op).length + 24576)
       ?_).trans (by omega)
-    have h3 := hlen_stepInput_le (agmwSimProveAndWord i (agmwSlotShare w₁) (agmwSlotShare w₂)
-      (agmwSlotLocAnd w) (agmwSimCommitWord i (agmwSlotLocAnd w) s.hm)) i _ hAB
+    have h3 := hlen_stepInput_le (HComMulWordState.simProveAnd i (agmwSlotShare w₁)
+      (agmwSlotShare w₂) (agmwSlotLocAnd w) (agmwSimCommitWord i (agmwSlotLocAnd w) s.hm)) i _ hAB
     exact (hlen_stepInput_le _ i _ hBA).trans (by omega)
   | none =>
     simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
@@ -235,7 +235,7 @@ private theorem slen_agmwSimStartWireBodyWord_le (i : Fin 2) (w : ℕ) (op : Aut
       exact h1.trans (by omega)
     | some g =>
       have hids := length_encList_agmwGateOpen_le hgo
-      have h2 := hlen_agmwSetBankOpenedWord_le
+      have h2 := hlen_setBankOpened_le
         (agmwSimCommitWord i (agmwSlotShare w) s.hm) i g.1 g.2
       simp only [Option.isSome_some, ↓reduceIte, Option.getD_some]
       exact h2.trans (by omega)
@@ -249,7 +249,7 @@ private theorem slen_agmwSimFinishAndShareWord_le (c : ℕ) (C : Finset (Fin 2))
   dsimp only [agmwSimFinishAndShareWord]
   split_ifs
   · have h1 := hlen_agmwSimCommitWord_le i (agmwSlotShare w) s.hm
-    have h2 := hlen_agmwSetBankOpenedWord_le (agmwSimCommitWord i (agmwSlotShare w) s.hm) i
+    have h2 := hlen_setBankOpened_le (agmwSimCommitWord i (agmwSlotShare w) s.hm) i
       (agmwLinAnd w) false
     exact (slen_setParty_le s i _ _ (dP := 64 * (encNat w).length + 128)
       (dH := 1024 * (encNat w).length + 8192)
@@ -295,7 +295,7 @@ private theorem slen_agmwSimSendOpenStateWord_le (w : ℕ) (r : Fin 2) (d : Bool
   have hr : (encFinEnum (Fin 2) r).length < 2 := by
     simpa only [Nat.card_fin] using length_encFinEnum_lt r
   have hl := (length_encList_agmwLin_le w r).2
-  have h := hlen_agmwSetBankOpenedWord_le s.hm (1 - r) (agmwLinOpen w r) d
+  have h := hlen_setBankOpened_le s.hm (1 - r) (agmwLinOpen w r) d
   exact (slen_setParty_le s (1 - r) _ _ (dP := 64 * (encNat w).length + 128)
     (dH := 256 * (encNat w).length + 2688)
     (by enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])

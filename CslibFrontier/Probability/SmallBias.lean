@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 public import CslibFrontier.Probability.Collision
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Probability.PMF.Event
@@ -280,13 +280,6 @@ end IsKWiseSmallBias
 end Marginal
 
 section Linear
-
-omit [DecidableEq ι] in
-/-- The real sign of the inner product of bit strings `u ⬝ᵥ x` is the character, at `x`, of the
-set of coordinates where `u` is `true`. -/
-theorem signVal_dotProduct (u x : ι → Bool) : signVal (u ⬝ᵥ x) = chi ℝ {i | u i} x := by
-  rw [chi_eq_signVal_parityOn, parityOn_eq_sum, dotProduct, sum_filter]
-  exact congrArg signVal (sum_congr rfl fun i _ => by cases u i <;> rfl)
 
 variable {κ : Type*} [Fintype κ] [DecidableEq κ]
 

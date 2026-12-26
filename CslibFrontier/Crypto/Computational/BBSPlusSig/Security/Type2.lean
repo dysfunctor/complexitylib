@@ -407,7 +407,9 @@ private theorem bbsRed_true_post_bad_rem_pt (b₀ : ZMod (P.G₀.order d))
     (hesNe : ∀ k : Fin qMax, k ≠ j₀ → es k ≠ e₀)
     (m mStar : Fin r → ZMod (P.G₀.order d)) (aStar : P.G₀.Carrier d) (s sStar : ZMod (P.G₀.order d))
     (B₀ : ZMod (P.G₀.order d)) (i₀ : Fin r) (hi₀ : mStar i₀ ≠ m i₀)
-    (bs : Fin r → ZMod (P.G₀.order d)) (hx : x ≠ 0) :
+    (bs : Fin r → ZMod (P.G₀.order d)) (hx : x ≠ 0)
+    (hg₀ : (bbsRedKeyParams P d w).g₀ ≠ 0) (hh₀ : (bbsRedKeyParams P d w).h₀ ≠ 0)
+    (hh : ∀ i, (bbsRedKeyParams P d w).h i ≠ 0) :
     let q := P.G₀.order d
     let hf : (∏ k : Fin qMax, if k = j₀ then (1 : ZMod q) else x + es k) ≠ 0 :=
       prod_ite_one_ne_zero j₀ x es hGood
@@ -431,7 +433,7 @@ private theorem bbsRed_true_post_bad_rem_pt (b₀ : ZMod (P.G₀.order d))
   refine ⟨dm⁻¹ * ((fVal * (x + e₀))⁻¹ * WStar - B_rest), fun v hv => ?_⟩
   intro bs' bg
   refine bbsRedFiberEnv_post_win P r n d x true j₀.val hf bg b₀ bs' w es hx
-    (bbsRedEnv_true_fRoots P r n d x j₀ bg b₀ bs' w es hGood) hver
+    (bbsRedEnv_true_fRoots P r n d x j₀ bg b₀ bs' w es hGood) hg₀ hh₀ hh hver
     (Or.inr (mul_ne_zero ?_ ?_))
   · intro hlin
     have hz : fVal * (bbsLinComb bg b₀ bs' sStar mStar * (-e₀) +
@@ -472,7 +474,7 @@ private theorem bbsRed_true_post_bad_rem_le (e₀ : ZMod (P.G₀.order d)) (hxe�
             (mW, sW)) = true then 1 else 0) + (q : ℝ≥0∞)⁻¹ := by
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro q hf
-  obtain ⟨mStar, aStar, eStar, sStar, rfl, rfl, hpkNe, hver⟩ :=
+  obtain ⟨mStar, aStar, eStar, sStar, rfl, rfl, hg₀, hh₀, hh, hpkNe, hver⟩ :=
     bbsVectorVerify_unpack P d r (w.w₀ • P.G₀.generator d) (w.w₁ • P.G₀.generator d)
       (fun i => w.wi i • P.G₀.generator d) (x • P.G₁.generator d) mW sW hverW
   have heEq : eStar = e₀ := by
@@ -497,7 +499,7 @@ private theorem bbsRed_true_post_bad_rem_le (e₀ : ZMod (P.G₀.order d)) (hxe�
     fun bs => ?_)).trans_eq (by simp)
   obtain ⟨vBad, hvBad⟩ := bbsRed_true_post_bad_rem_pt P d r n qMax x j₀ w es hGood b₀
     eStar hxe₀ hesNe m mStar aStar s sStar B₀ i₀ hi₀ bs
-    (fun h => hpkNe (by simp only [h, zero_smul])) hver
+    (fun h => hpkNe (by simp only [h, zero_smul])) hg₀ hh₀ hh hver
   simpa only [mul_one] using uAvg_zmod_le_of_one_bad 1
     (fun v => g b₀ (Function.update bs i₀ v)) vBad hvBad
 
@@ -972,7 +974,7 @@ private theorem bbsRed_true_pt_win_le (x : ZMod (P.G₀.order d))
         cases hdec : sigPayloadDecoder.decode sW with
         | none =>
           simp only [bbsWinBase, Bool.and_eq_true] at hwb
-          obtain ⟨_, _, _, _, _, rfl, _, _⟩ :=
+          obtain ⟨_, _, _, _, _, rfl, _⟩ :=
             bbsVectorVerify_unpack P d r (w.w₀ • P.G₀.generator d) (w.w₁ • P.G₀.generator d)
               (fun i => w.wi i • P.G₀.generator d) (x • P.G₁.generator d) mW sW hwb.2
           rw [sigPayloadDecoder.decode_enc] at hdec

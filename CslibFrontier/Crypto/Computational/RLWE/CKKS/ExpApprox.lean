@@ -371,15 +371,10 @@ private noncomputable def expCt (ℓ : ℕ) (x : Fin (2 ^ 2 / 2) → ℝ) :
 private theorem norm_expCt_err_le (ℓ : ℕ) (x : Fin (2 ^ 2 / 2) → ℝ) (j : Fin (2 ^ 2 / 2)) :
     ‖embedInt (pow_ne_zero 2 two_ne_zero)
         (encode (m := 2) (by decide) (expParams.Δ ℓ) (fun i => (x i : ℂ)) + expNoise) j -
-      (expParams.Δ ℓ : ℂ) * (x j : ℂ)‖ ≤ 6 := by
-  rw [map_add, Pi.add_apply, add_sub_right_comm]
-  linarith [norm_add_le
-    (embedInt (pow_ne_zero 2 two_ne_zero) (encode (m := 2) (by decide) (expParams.Δ ℓ)
-      (fun i => (x i : ℂ))) j - (expParams.Δ ℓ : ℂ) * (x j : ℂ))
-    (embedInt (pow_ne_zero 2 two_ne_zero) expNoise j),
-    norm_embedInt_encode_sub_le (m := 2) (by decide) (expParams.Δ_pos ℓ) (fun i => (x i : ℂ)) j,
-    norm_embedInt_le (pow_ne_zero 2 two_ne_zero) expNoise (B := 1)
-      (fun i => by exact_mod_cast abs_expNoise_le i) j]
+      (expParams.Δ ℓ : ℂ) * (x j : ℂ)‖ ≤ 6 :=
+  (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 2) (by decide) (expParams.Δ ℓ)
+    (fun i => (x i : ℂ)) expNoise (B := 1)
+    (fun i => by exact_mod_cast abs_expNoise_le i) j).trans (by norm_num)
 
 private theorem exp_half_lt_two : Real.exp (1 / 2) < 2 := by
   have h : (1 / 2 : ℝ) < Real.exp (-(1 / 2)) := by

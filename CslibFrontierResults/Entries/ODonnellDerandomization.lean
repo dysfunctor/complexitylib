@@ -55,8 +55,7 @@ register_result "odonnell-spectral-norm-products-restrictions" where
     spectral norm ∑ S, |fourierCoeff f S|: the pointwise product fun x => f x * g x has spectral \
     norm at most the product of the spectral norms, and the restriction \
     fun x => f (J.piecewise x z), which keeps the coordinates in J free and fixes the others \
-    to z, has spectral norm at most that of f. Exercise 3.7(b) (Fourier sparsity) is not \
-    covered."
+    to z, has spectral norm at most that of f. See odonnell-affine-fourier for Exercise 3.7(b)."
 
 register_result "odonnell-small-bias-fools-spectral-norm" where
   title := "Small-bias distributions fool functions of small spectral norm and their squares"

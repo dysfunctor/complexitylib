@@ -876,7 +876,7 @@ private theorem witEnc_bd (M : Fin (2 ^ 2 / 2) → ℂ) (j : Fin (2 ^ 2 / 2)) :
     ‖embedInt (pow_ne_zero 2 two_ne_zero) (encode (by decide : 1 ≤ 2) 1000 M) j -
       (1000 : ℂ) * M j‖ ≤ 2 := by
   simpa only [show ((2 ^ 2 : ℕ) : ℝ) / 2 = 2 by norm_num, Complex.ofReal_ofNat] using
-    norm_embedInt_encode_sub_le (by decide : 1 ≤ 2) (by norm_num : (0 : ℝ) < 1000) M j
+    norm_embedInt_encode_sub_le (by decide : 1 ≤ 2) 1000 M j
 
 private theorem witMsg_bd (z : Fin (2 ^ 2 / 2) → ℝ) {B : ℝ} (hz : ∀ j, |z j| ≤ B)
     (j : Fin (2 ^ 2 / 2)) :
@@ -887,7 +887,7 @@ private theorem witMsg_bd (z : Fin (2 ^ 2 / 2) → ℝ) {B : ℝ} (hz : ∀ j, |
   have he : ‖embedInt (pow_ne_zero 2 two_ne_zero)
       (encode (by decide : 1 ≤ 2) 1 fun k => (z k : ℂ)) j - (z j : ℂ)‖ ≤ 2 := by
     simpa only [show ((2 ^ 2 : ℕ) : ℝ) / 2 = 2 by norm_num, Complex.ofReal_one, one_mul] using
-      norm_embedInt_encode_sub_le (by decide : 1 ≤ 2) (by norm_num : (0 : ℝ) < 1)
+      norm_embedInt_encode_sub_le (by decide : 1 ≤ 2) 1
         (fun k => (z k : ℂ)) j
   refine ⟨he, ?_⟩
   have htri := norm_le_norm_sub_add

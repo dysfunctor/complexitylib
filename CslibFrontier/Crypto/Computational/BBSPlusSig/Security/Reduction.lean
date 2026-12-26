@@ -774,12 +774,13 @@ theorem bbsRedPost_qsdhWin_of_verify (P : BiDecodablePairingGroupFamily) (r n : 
       (fun i => (env.vecs.bs.getD i.val 0 : ZMod q)) sStar mStar
     let CStar := bbsLinComb env.masks.gg env.masks.g₀Exp
       (fun i => (env.vecs.gs.getD i.val 0 : ZMod q)) sStar mStar
+    params.g₀ ≠ 0 → params.h₀ ≠ 0 → (∀ i, params.h i ≠ 0) →
     Verify params (x • P.G₁.generator d) mStar ⟨aStar, eStar, sStar⟩ →
     (x + eStar = 0 ∨ (BStar * (-eStar) + CStar) * rootsProd (-eStar) env.pre.fRoots ≠ 0) →
     bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env
       (encodeMsgVector mStar, encSigPayloadWord ⟨P.G₀.encode d aStar, eStar.val, sStar.val⟩)) =
       true := by
-  intro q env params BStar CStar hver hok
+  intro q env params BStar CStar hg₀ hh₀ hh hver hok
   have hprime : Fact q.Prime := ⟨P.G₀.prime_order d⟩
   have hqPos : 0 < q := hprime.elim.pos
   have : NeZero q := ⟨hqPos.ne'⟩
@@ -789,7 +790,7 @@ theorem bbsRedPost_qsdhWin_of_verify (P : BiDecodablePairingGroupFamily) (r n : 
       (encSigPayloadWord ⟨P.G₀.encode d aStar, eStar.val, sStar.val⟩) = true := by
     rw [bbsRedPrepareEnv_pkWord P r n d (qMax := qMax) x b jStar exps]
     exact (bbsVectorVerify_encode_iff P d r params.g₀ params.h₀ params.h
-      (x • P.G₁.generator d) mStar ⟨aStar, eStar, sStar⟩).mpr ⟨hpkNe, hver⟩
+      (x • P.G₁.generator d) mStar ⟨aStar, eStar, sStar⟩).mpr ⟨hg₀, hh₀, hh, hpkNe, hver⟩
   dsimp only [bbsRedPost]
   rw [show env.base.d = d from rfl,
     show env.base.pk₁Word = P.G₁.encode d (x • P.G₁.generator d) from rfl,

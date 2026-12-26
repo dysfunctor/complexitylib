@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.WordState
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSession
@@ -1263,5 +1264,24 @@ private theorem witness_kernel_step_maps :
   intro M
   exact ⟨fun _ h => Machine.mem_runFrom_map_fst M id (pure (true, ())) () h,
     Machine.comp_step_map M id rfl ()⟩
+
+/-! ### 6. Direct `absorbDynHybrid` compatibility witness for `stringOTHybrid` -/
+
+example (C : Finset (Fin 2))
+    {len : ℕ → ℕ} (hlen : ComputableInPolyTime len encUnary encUnary)
+    (hlenP : Cslib.PolynomiallyBounded len)
+    {Z : Environment 2 (OTInput (List Bool)) (OTOutput (List Bool))
+      (RoutedNetQ 2 (OTInput (List Bool))
+        (DynNetQ ℕ StringOTNetQ (RoutedNetQ 2 (OTInput Bool) OTBackdoor)))
+      (RoutedNetR (OTOutput (List Bool))
+        (StringOTNetR ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply))}
+    (hZ : Z.IsPPT fotFixedLenPartyPort
+      (WordPort.sum fotFixedLenPartyPort stringOTRealNetPort)) :
+    SSP.Distinguisher.IsPPT (absorbDynHybrid C (stringOTHybrid len) Z)
+      (WordInterface.dynSession Decoder.nat
+        (WordInterface.exec fotBoolPartyPort fotBoolIdealNetPort)) :=
+  DynHybridProtocol.IsPPT.absorbDynHybrid Decoder.nat C
+    (WordPort.computable_partyIndex fotBitsIn)
+    hZ (stringOTHybrid_isPPT hlen) (stringOTHybrid_isReplyBounded hlenP)
 
 end CslibFrontierTests.Crypto.UCPPTAdaptiveAndMultiSession

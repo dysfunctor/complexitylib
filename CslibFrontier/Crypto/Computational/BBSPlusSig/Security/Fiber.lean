@@ -686,6 +686,9 @@ theorem bbsRedFiberEnv_post_win (b : Bool) (jStar : ℕ)
     {eStar sStar : ZMod (P.G₀.order d)}
     (hx : x ≠ 0)
     (hfRoots : rootsProd x (bbsRedFiberEnv P r n d x b jStar hf bg b₀ bs w es).pre.fRoots = fVal)
+    (hg₀ : (bbsRedKeyParams P d w).g₀ ≠ 0)
+    (hh₀ : (bbsRedKeyParams P d w).h₀ ≠ 0)
+    (hh : ∀ i, (bbsRedKeyParams P d w).h i ≠ 0)
     (hver : Verify (bbsRedKeyParams P d w) (x • P.G₁.generator d) mStar ⟨aStar, eStar, sStar⟩)
     (hok :
       let env := bbsRedFiberEnv P r n d x b jStar hf bg b₀ bs w es
@@ -718,6 +721,15 @@ theorem bbsRedFiberEnv_post_win (b : Bool) (jStar : ℕ)
     exact bbsRed_mask_lin fVal x hf bg b₀ bs w sStar mStar
   exact bbsRedPost_qsdhWin_of_verify P r n d (qMax := qMax) x hx b jStar _
     (mStar := mStar) (aStar := aStar) (eStar := eStar) (sStar := sStar)
+    (by
+      change (bbsRedEnvParams _ d r x (rootsProd x env.pre.fRoots) env).g₀ ≠ 0
+      rwa [hfRoots, hparams])
+    (by
+      change (bbsRedEnvParams _ d r x (rootsProd x env.pre.fRoots) env).h₀ ≠ 0
+      rwa [hfRoots, hparams])
+    (by
+      change ∀ i, (bbsRedEnvParams _ d r x (rootsProd x env.pre.fRoots) env).h i ≠ 0
+      rwa [hfRoots, hparams])
     (by
       change Verify (bbsRedEnvParams _ d r x (rootsProd x env.pre.fRoots) env) _ _ _
       rw [hfRoots, hparams]

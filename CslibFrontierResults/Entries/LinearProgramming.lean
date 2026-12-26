@@ -7,6 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Algorithms.Ellipsoid.Khachiyan
 import CslibFrontier.Algorithms.Ellipsoid.Rounded
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Perturbation
 
@@ -87,3 +88,36 @@ register_result "korte-vygen-loosened-linear-system" where
     box takes their place. The source's lower bound on the volume is replaced by the box \
     itself, which its proof shows. Together the two theorems give the source's first claim with \
     R := S; for m ≥ 1, ε < 1, so the box lies within R := S + 1."
+
+register_result "korte-vygen-khachiyan-feasibility" where
+  title := "Khachiyan's algorithm, the ellipsoid method with rounding in rational arithmetic, \
+    decides whether an integer system of linear inequalities has a rational solution (Korte \
+    and Vygen, proof of Theorem 4.18)"
+  topic := "linear programming"
+  sources := [
+    { paper := KorteVygen2008, theorem := "Theorem 4.18, correctness of the algorithm in its \
+        proof, for feasibility", locator := "Section 4.5, pp. 87-88" }
+  ]
+  theorems := [
+    Cslib.Algorithms.Ellipsoid.Khachiyan.isFeasible_iff
+  ]
+  corollaries := [
+    Cslib.Algorithms.Ellipsoid.Khachiyan.search_eq_true,
+    Cslib.Algorithms.Ellipsoid.Khachiyan.isRoundedCut_step
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.5), 2026-12-25, at commit 24d7ed5984, recorded on #22658 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22658#issuecomment-8079222283). \
+    It compared the definitions and statements with the book, read from page images, read the \
+    proofs, and built the modules."
+  scope := "Correctness only: the running time is not analysed, so this is not the statement \
+    that the algorithm runs in polynomial time. Feasibility of an integer system with m rows, n \
+    columns and entries at most B, where the source optimizes a rational linear program through \
+    Proposition 4.16. The parameters ε, R, N and p are computed from m, n and B instead of the \
+    encoding length, and so are N and p, where the source has N = ⌈10n²(2 log n + 5 size)⌉ and \
+    p = ⌈6N + log(9n³)⌉. Two zero columns are added so that the dimension is at least 2. Only the \
+    loosened system is checked, without the source's box constraints. The source computes up \
+    to p decimal places and analyses an error of 2^-p; here the new shape is rounded down \
+    entrywise to the grid 2^-p, and the new center through Nat.sqrt, which rounds the square \
+    root exactly. The cut normal is the violated row a, where the source uses -a."

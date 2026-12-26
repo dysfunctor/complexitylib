@@ -52,8 +52,10 @@ least `36 * |encNat idOut|` bits to pay for the at most `32 * |encNat idOut| + 4
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.fHComMulWord`, `HComMulWordState.canComputeMul`: word-state ideal
-  functionality counterpart of `fHComMul` and its `computeMul` eligibility guard.
+* `Cslib.Crypto.Protocols.UC.fHComMulWord`, `HComMulWordState.canComputeMul`,
+  `HComMulWordState.setBankOpened`, `HComMulWordState.andSlotIsIdle`,
+  `HComMulWordState.simProveAnd`: word-state ideal functionality counterpart of `fHComMul`, its
+  `computeMul` eligibility guard, and shared shadow-state simulator updates.
 
 ## Main results
 
@@ -264,6 +266,29 @@ private def HComMulWordState.addAbort (s : HComMulWordState) (i : Fin 2) (mId : 
 private def HComMulWordState.setBankBit (s : HComMulWordState) (i : Fin 2) (id : ℕ) (b : Bool) :
     HComMulWordState :=
   { s with hcomAnd := s.hcomAnd.setBankBit i id b }
+
+/-- Record opened XOR value `val` for `ids` in bank `i` of `s`. -/
+@[expose] def HComMulWordState.setBankOpened (s : HComMulWordState) (i : Fin 2) (ids : List ℕ)
+    (val : Bool) : HComMulWordState :=
+  { s with hcomAnd := s.hcomAnd.setBankOpened i ids val }
+
+/-- Whether an `AndSlotState` is `.idle`. -/
+@[expose] def HComMulWordState.andSlotIsIdle : AndSlotState → Bool
+  | .idle => true
+  | _ => false
+
+/-- Transition an `.idle` AND-proof slot `(i, idD)` to `.pending idA idB` without inspecting
+committed bits (used by straight-line GMW simulators). -/
+@[expose] def HComMulWordState.simProveAnd (i : Fin 2) (idA idB idD : ℕ) (s : HComMulWordState) :
+    HComMulWordState :=
+  let h := s.hcomAnd
+  if i = 0 then
+    if HComMulWordState.andSlotIsIdle ((h.andSlots0.lookup idD).getD .idle) then
+      { s with hcomAnd := { h with andSlots0 := (idD, .pending idA idB) :: h.andSlots0 } }
+    else s
+  else if HComMulWordState.andSlotIsIdle ((h.andSlots1.lookup idD).getD .idle) then
+    { s with hcomAnd := { h with andSlots1 := (idD, .pending idA idB) :: h.andSlots1 } }
+  else s
 
 /-! ### Word-state transitions and `fHComMulWord` -/
 
@@ -560,6 +585,50 @@ private theorem toHComMulState_setBankBit (s : HComMulWordState) (i : Fin 2) (id
   congr 1
   rw [HComAndWordState.toHComAndState_setBankBit]
 
+/-- `HComMulWordState.setBankOpened` updates bank `i`'s `opened` table under `toHComMulState`. -/
+theorem HComMulWordState.toHComMulState_setBankOpened (s : HComMulWordState) (i : Fin 2)
+    (ids : List ℕ) (val : Bool) :
+    (s.setBankOpened i ids val).toHComMulState =
+      { s.toHComMulState with
+        hcomAnd := { s.toHComMulState.hcomAnd with
+          hcom := HCom2State.mk (Function.update s.toHComMulState.hcomAnd.hcom.bank i
+            ({ s.toHComMulState.hcomAnd.hcom.bank i with
+              opened := Function.update (s.toHComMulState.hcomAnd.hcom.bank i).opened ids
+                (some val) })) } } := by
+  dsimp only [HComMulWordState.setBankOpened, HComMulWordState.toHComMulState]
+  congr 1
+  exact HComAndWordState.toHComAndState_setBankOpened s.hcomAnd i ids val
+
+/-- `HComMulWordState.simProveAnd` transitions an `.idle` AND-proof slot `(i, idD)` to
+`.pending idA idB` under `toHComMulState`. -/
+theorem HComMulWordState.toHComMulState_simProveAnd (i : Fin 2) (idA idB idD : ℕ)
+    (s : HComMulWordState) :
+    (HComMulWordState.simProveAnd i idA idB idD s).toHComMulState =
+      if s.toHComMulState.hcomAnd.andSlots i idD = .idle then
+        { s.toHComMulState with
+          hcomAnd := s.toHComMulState.hcomAnd.setAnd i idD (.pending idA idB) }
+      else s.toHComMulState := by
+  have hidle : ∀ st : AndSlotState, HComMulWordState.andSlotIsIdle st = decide (st = .idle) :=
+    fun st => by cases st <;> simp [HComMulWordState.andSlotIsIdle]
+  have hAndEq : ∀ {X Y : HComAndState}, X.hcom = Y.hcom → X.andSlots = Y.andSlots → X = Y := by
+    rintro ⟨_, _⟩ ⟨_, _⟩ rfl rfl
+    rfl
+  rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
+  all_goals
+    dsimp only [HComMulWordState.simProveAnd]
+    simp only [HComMulWordState.toHComMulState, HComAndWordState.toHComAndState_andSlots, hidle,
+      decide_eq_true_eq, ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide]
+    split_ifs
+    · dsimp only [HComAndState.setAnd]
+      congr 1
+      refine hAndEq (by simp only [HComAndWordState.toHComAndState_hcom]) (funext fun k =>
+        funext fun d => ?_)
+      rw [HComAndWordState.toHComAndState_andSlots]
+      rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl <;> by_cases hd : d = idD <;>
+        simp [Function.update, HComAndWordState.toHComAndState_andSlots, List.lookup_cons_eq_ite,
+          hd]
+    · rfl
+
 private theorem stepHComAnd_toHComMulState (i : Fin 2) (x : HComAndInput)
     (s : HComMulWordState) :
     let res := s.stepHComAnd i x
@@ -824,6 +893,21 @@ private theorem wf_setHComAnd_of_bits_mono (s : HComMulWordState) (hwf : s.WF)
       (h'.hcom.bank k).bits.lookup id = none → (s.hcomAnd.hcom.bank k).bits.lookup id = none) :
     ({ s with hcomAnd := h' } : HComMulWordState).WF :=
   fun mId sp i hreq hnone => hwf mId sp i hreq (hmono i _ hnone)
+
+/-- `HComMulWordState.setBankOpened` preserves `WF`. -/
+theorem HComMulWordState.wf_setBankOpened {s : HComMulWordState} (hwf : s.WF) (i : Fin 2)
+    (ids : List ℕ) (val : Bool) : (s.setBankOpened i ids val).WF :=
+  wf_setHComAnd_of_bits_mono s hwf _ fun k _ hnone => by
+    rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
+      rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl <;>
+      simpa [HComAndWordState.setBankOpened, HCom2WordState.setBankOpened,
+        HCom2WordState.setBank, HCom2WordState.bank] using hnone
+
+/-- `HComMulWordState.simProveAnd` preserves `WF`. -/
+theorem HComMulWordState.wf_simProveAnd {s : HComMulWordState} (hwf : s.WF) (i : Fin 2)
+    (idA idB idD : ℕ) : (HComMulWordState.simProveAnd i idA idB idD s).WF := by
+  dsimp only [HComMulWordState.simProveAnd]
+  split_ifs <;> exact hwf
 
 private theorem wf_stepHComAnd (s : HComMulWordState) (hwf : s.WF) (i : Fin 2) (x : HComAndInput) :
     (s.stepHComAnd i x).2.WF := by

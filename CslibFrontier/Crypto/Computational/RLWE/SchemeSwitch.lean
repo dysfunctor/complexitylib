@@ -900,7 +900,7 @@ private theorem witEnc_bd (M : Fin (2 ^ 3 / 2) → ℂ) (j : Fin (2 ^ 3 / 2)) :
     ‖embedInt (pow_ne_zero 3 two_ne_zero) (encode (by omega : 1 ≤ 3) 1000 M) j -
       (1000 : ℂ) * M j‖ ≤ 4 := by
   simpa only [show ((2 ^ 3 : ℕ) : ℝ) / 2 = 4 by norm_num, Complex.ofReal_ofNat] using
-    norm_embedInt_encode_sub_le (by omega : 1 ≤ 3) (by norm_num : (0 : ℝ) < 1000) M j
+    norm_embedInt_encode_sub_le (by omega : 1 ≤ 3) 1000 M j
 
 private theorem witFVal_bd (r : Fin 8) : |(witFVal r : ℝ)| ≤ 1000000 := by
   simp only [witFVal]

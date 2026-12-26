@@ -856,12 +856,9 @@ private example :
   have hE_in : ∀ j : Fin (2 ^ 2 / 2),
       ‖embedInt (pow_ne_zero 2 two_ne_zero)
           (encode (m := 2) (by decide) (P.Δ 4) (fun i => (u i : ℂ)) + e_err) j -
-        (P.Δ 4 : ℂ) * (u j : ℂ)‖ ≤ 6 := fun j => by
-    rw [map_add, Pi.add_apply, add_sub_right_comm]
-    have h1 := norm_embedInt_encode_sub_le (m := 2) (by decide) (P.Δ_pos 4) (fun i => (u i : ℂ)) j
-    have h2 := norm_embedInt_le (pow_ne_zero 2 two_ne_zero) e_err (B := 1)
-      (fun i => by exact_mod_cast he i) j
-    exact (norm_add_le _ _).trans ((add_le_add h1 h2).trans (by norm_num))
+        (P.Δ 4 : ℂ) * (u j : ℂ)‖ ≤ 6 := fun j =>
+    (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 2) (by decide) (P.Δ 4) (B := 1)
+      (fun i => (u i : ℂ)) e_err (fun i => by exact_mod_cast he i) j).trans (by norm_num)
   have herr : E < 2 ^ 15 := by
     simp only [E, ckksChebBSGSErr, bsgsRecErr, linCombErr, babyTableErr, giantHeadErr, dropErr,
       mulRescaleErr, rescaleNoise, chebQuot, chebRem, P, witnessParams, c,

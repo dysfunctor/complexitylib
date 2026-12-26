@@ -456,20 +456,10 @@ private example :
   have hs_bd : ∀ i : Fin 8, |s.coeffs i| ≤ (1 : ℕ) := fun i => by fin_cases i <;> decide
   have hE : ∀ (z : Fin 4 → ℂ) (e : Negacyclic ℤ 8), (∀ i, |e.coeffs i| ≤ (1 : ℕ)) →
       ∀ j : Fin 4, ‖CKKS.embedInt (pow_ne_zero 3 two_ne_zero)
-        (CKKS.encode (m := 3) (by decide) (2 ^ 22) z + e) j - ((2 ^ 22 : ℝ) : ℂ) * z j‖ ≤ 12 := by
-    intro z e he j
-    rw [show CKKS.embedInt (pow_ne_zero 3 two_ne_zero)
-        (CKKS.encode (m := 3) (by decide) (2 ^ 22) z + e) j =
-      CKKS.embedInt (pow_ne_zero 3 two_ne_zero) (CKKS.encode (m := 3) (by decide) (2 ^ 22) z) j +
-        CKKS.embedInt (pow_ne_zero 3 two_ne_zero) e j by
-      simp only [CKKS.embedInt_eq_canonicalEmbedReal, CKKS.canonicalEmbedReal_apply, map_add,
-        Pi.add_apply], add_sub_right_comm]
-    have h1 := CKKS.norm_embedInt_encode_sub_le (m := 3) (by decide) (Δ := 2 ^ 22) (by norm_num) z j
-    have h2 := CKKS.norm_embedInt_le (pow_ne_zero 3 two_ne_zero) e (B := 1)
-      (fun i => by exact_mod_cast he i) j
-    refine (norm_add_le _ _).trans ?_
-    norm_num at h1 h2 ⊢
-    linarith
+        (CKKS.encode (m := 3) (by decide) (2 ^ 22) z + e) j - ((2 ^ 22 : ℝ) : ℂ) * z j‖ ≤ 12 :=
+    fun z e he j =>
+      (CKKS.norm_embedInt_encode_add_sub_le_of_coeff_le (m := 3) (by decide) (2 ^ 22) z e (B := 1)
+        (fun i => by exact_mod_cast he i) j).trans (by norm_num)
   refine ⟨hs_ne, hc2_ne, hsum, fun j => ?_⟩
   have hle := decrypt_ckksInnerProduct_error_le (m := 3) (q := q) (q' := q')
     1 52 1 1 (Δ₁ := Δ₁) (Δ' := Δ') (M₁ := 3) (M₂ := 4) (E₁ := 12) (E₂ := 12)

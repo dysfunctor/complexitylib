@@ -35,6 +35,10 @@ none`, so it is also computable in polynomial time (`computableInPolyTime_decode
 
 ## Main results
 
+* `Cslib.Crypto.PrimeOrderGroupFamily.bne_encode_zero`: Boolean non-identity check on an encoded
+  group element agrees with `decide (u ≠ 0)`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.list_ofFn_isNonzeroElem_all`: Boolean non-identity
+  membership check across `List.ofFn (F.encode d ∘ h)` agrees with `decide (∀ i, h i ≠ 0)`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.decode_eq_some_iff`: `decode d w = some x ↔ w =
   encode d x`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isElem_eq_true_iff`: `isElem (d, w) = true ↔ w ∈
@@ -48,6 +52,14 @@ public section
 namespace Cslib.Crypto
 
 open Turing.MultiTapeTM
+
+/-- Boolean non-identity check on an encoded group element agrees with `decide (u ≠ 0)`. -/
+theorem PrimeOrderGroupFamily.bne_encode_zero (F : PrimeOrderGroupFamily) (d : F.Desc)
+    (u : F.Carrier d) :
+    (F.encode d u != F.encode d 0) = decide (u ≠ 0) := by
+  by_cases hu : u = 0
+  · simp [hu]
+  · rw [bne_iff_ne.mpr ((F.encode_injective d).ne hu), decide_eq_true hu]
 
 /-- A prime-order group family equipped with a canonical decoder whose domain membership test is
 computable in polynomial time. -/
@@ -81,6 +93,16 @@ instance (d : F.Desc) : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
 @[simp] theorem isElem_encode (d : F.Desc) (x : F.Carrier d) :
     F.isElem (d, F.encode d x) = true := by
   simp [isElem, F.decode_encode]
+
+/-- Boolean non-identity membership check across `List.ofFn (F.encode d ∘ h)` agrees with
+`decide (∀ i, h i ≠ 0)`. -/
+theorem list_ofFn_isNonzeroElem_all (d : F.Desc) {r : ℕ} (h : Fin r → F.Carrier d) :
+    ((List.ofFn fun i : Fin r => F.encode d (h i)).all
+      (fun w => F.isElem (d, w) && (w != F.encode d 0))) = decide (∀ i, h i ≠ 0) := by
+  rw [Bool.eq_iff_iff]
+  simp only [List.all_eq_true, List.mem_ofFn, Bool.and_eq_true, forall_exists_index,
+    forall_apply_eq_imp_iff, F.isElem_encode, true_and,
+    F.toPrimeOrderGroupFamily.bne_encode_zero, decide_eq_true_eq]
 
 /-- A word decodes to `x` if and only if it equals `F.encode d x`. -/
 theorem decode_eq_some_iff {d : F.Desc} {w : List Bool} {x : F.Carrier d} :

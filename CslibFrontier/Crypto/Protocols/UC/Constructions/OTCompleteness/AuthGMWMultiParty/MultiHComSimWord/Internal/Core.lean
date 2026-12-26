@@ -90,10 +90,6 @@ def MultiHComSimWordState.toSimState {n : ℕ} (s : MultiHComSimWordState n) :
 def MultiHComSimWordState.init (n c : ℕ) : MultiHComSimWordState n :=
   { hm := fun _ => HCom2WordState.init c }
 
-/-- Total wrapper around `findPair`, returning `none` when `i = j`. -/
-def findPair? {n : ℕ} (i j : Fin n) : Option (Fin (pairCount n)) :=
-  if h : i ≠ j then some (findPair i j h) else none
-
 /-- Word-state counterpart of `pairSubQueryReply`, returning `none` when `i = j`. -/
 def pairSubQueryReplyWord {n : ℕ} (hm : SimSubState n) (i j : Fin n) (x : HComInput) :
     Option HComOutput :=

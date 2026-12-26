@@ -48,6 +48,7 @@ single capacity field, which no `fMultiHCom` transition changes.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.MultiHComWordState.toMultiHComState_init`,
+  `Cslib.Crypto.Protocols.UC.MultiHComWordState.toMultiHComState_cons_opened`,
   `Cslib.Crypto.Protocols.UC.MultiHComWordState.stepInput_toMultiHComState`,
   `Cslib.Crypto.Protocols.UC.MultiHComWordState.stepBackdoor_toMultiHComState`: exact simulation
   laws.
@@ -203,7 +204,9 @@ private theorem toMultiHComState_cons_bits {n : ℕ} (i : Fin n) (id : ℕ) (b :
   · simp [toMultiHComState, List.lookup_cons_eq_ite, Function.update_apply]
   · simp [toMultiHComState, List.lookup_cons_eq_ite, Fin.val_inj, hj]
 
-private theorem toMultiHComState_cons_opened {n : ℕ} (i : Fin n) (ids : List ℕ) (v : Bool)
+/-- Prepending `((i.val, ids), v)` to `opened` updates bank `i`'s `opened` table under
+`toMultiHComState`. -/
+theorem toMultiHComState_cons_opened {n : ℕ} (i : Fin n) (ids : List ℕ) (v : Bool)
     (s : MultiHComWordState) :
     ({ s with opened := ((i.val, ids), v) :: s.opened } : MultiHComWordState).toMultiHComState n =
       { bank := Function.update (s.toMultiHComState n).bank i
