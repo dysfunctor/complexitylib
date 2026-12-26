@@ -10412,7 +10412,11 @@ At sparsity at most s use d = 8s², since the granularity bound in Exercise 3.32
 For depth k use s = 4^k, including k-juntas by querying their relevant coordinates in a decision tree.
 The machine receives only n, d and m = 44 d² (n+2) in unary, generates the triples, and reuses the first points for coefficient estimation.
 It outputs a signed-parity majority circuit with failure probability at most 1/10 in each case.
-For Proposition 3.40 only the sample bound of the proof is proved, with the explicit count `(2/ε²) log(2/δ)`; queries and time are not certified.
+For Proposition 3.40 the sample bound uses the explicit count `(2/ε²) log(2/δ)`.
+[BucketTime.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/BucketTime.lean) realizes this bound with a timed membership-query machine, given the two masks and an externally initialized counter state.
+The machine switches to exact enumeration when the requested count reaches the size of the triple space.
+This keeps the state width linear in the dimension for arbitrarily small failure probability.
+The final count of negative signs encodes the estimate relative to the initial number of rounds.
 §9.2, p. 256, inequality (9.7) (`W^{≤k}[f] ≤ 3^k α^{3/2}` for `f : {−1, 1}ⁿ → {0, 1}` of mean `α` and every `k`); §9.5, p. 264, the Level-k Inequalities (`W^{≤k}[f] ≤ (2e/k · ln(1/α))^k α²` for a positive integer `k ≤ 2 ln(1/α)`); §9.7, p. 273, Exercise 9.18 ((a) `W¹[f] ≤ (α^{2/(1+ρ)} − α²)/ρ` for `0 < ρ ≤ 1`; (b) the sharp Level-1 Inequality `W¹[f] ≤ 2α² ln(1/α)` of Remark 5.28, §5.4, p. 126, by letting `ρ` tend to `0` from above).
 [LevelK](../CslibFrontier/Foundations/BooleanAnalysis/LevelK.lean) proves (9.7), the Level-k Inequalities and both parts of Exercise 9.18 for `f = 1_A`, written `A.indicator 1`; Remark 5.28's extension of the sharp bound to `f : {−1, 1}ⁿ → [−1, 1]` with `α = E[|f|]` is not formalized.
 List of Notation, p. xvi (`log x` is `log₂ x`); §3.2, p. 73, Definition 3.13 (decision trees, with no coordinate appearing more than once on any root-to-leaf path); p. 74, Definition 3.14 (the size of a decision tree is its number of leaves) and Proposition 3.17 (if `f : F₂ⁿ → {−1, 1}` is computable by a decision tree of size `s` and `ε ∈ (0, 1]`, then the spectrum of `f` is `ε`-concentrated on degree up to `log(s/ε)`); §3.6, p. 87, Exercise 3.22 (truncate each path of a decision tree of size `s` to length at most `log(s/ε)`, labelling new leaves `−1` or `1` arbitrarily; the resulting tree computes a function `ε`-close to `f`; deduce Proposition 3.17).

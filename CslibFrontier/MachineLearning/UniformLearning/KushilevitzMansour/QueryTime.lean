@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour.BoundedBuckets
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipOracle
 public import CslibFrontier.Computability.Probabilistic.Oracle
+public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
 import CslibFrontier.Computability.Probabilistic.Repeat
@@ -51,26 +52,33 @@ open BitString Finset Cslib.Probability Turing.MultiTapeTM
 inverse weight parameter, leaving the sample count unframed. -/
 abbrev encSearchParams := encProd encUnary (encProd encUnary encUnary)
 
-private abbrev Words := List Bool × List Bool × List Bool
+/-- Three binary words, representing one independent sample triple. -/
+abbrev KMTriplet := List Bool × List Bool × List Bool
 
 private abbrev encWords := encProd encBits (encProd encBits encBits)
 
-private noncomputable def sampleWords (n : ℕ) : ProbComp Words := do
+/-- Sample three independent uniform n-bit words. -/
+noncomputable def sampleWords (n : ℕ) : ProbComp KMTriplet := do
   let x ← sampleList n
   let y ← sampleList n
   (fun z => (x, y, z)) <$> sampleList n
 
-private def queryRow (read : List Bool → ℚ) (cap k : ℕ) (t : Words) :
+/-- Sampling all three words is polynomial in the unary width. -/
+theorem isPPTOn_sampleWords :
+    IsPPTOn encUnary (encProd encBits (encProd encBits encBits)) sampleWords := by
+  realize_ppt [sampleWords]
+
+private def queryRow (read : List Bool → ℚ) (cap k : ℕ) (t : KMTriplet) :
     FunctionOracleComp Unit (List Bool × ℚ) := do
   let a ← List.take cap <$> ProbOracleComp.query ((), t.1.take k ++ t.2.2.drop k)
   let b ← List.take cap <$> ProbOracleComp.query ((), t.2.1.take k ++ t.2.2.drop k)
   pure (t.1.zipWith Bool.xor t.2.1, read a * read b)
 
-private def queryLevel (read : List Bool → ℚ) (ts : List Words) (i : ℕ) :
+private def queryLevel (read : List Bool → ℚ) (ts : List KMTriplet) (i : ℕ) :
     FunctionOracleComp Unit (ℕ × BucketRows) :=
   (fun rows => (i, rows)) <$> ts.mapM (queryRow read (ts.length + 1) (i + 1))
 
-private def queryData (read : List Bool → ℚ) (n d : ℕ) (ts : List Words) :
+private def queryData (read : List Bool → ℚ) (n d : ℕ) (ts : List KMTriplet) :
     FunctionOracleComp Unit BucketInput := do
   let base ← ts.mapM (queryRow read (ts.length + 1) 0)
   let levels ← (List.range n).reverse.mapM (queryLevel read ts)
@@ -114,7 +122,7 @@ private theorem isOraclePPTOn_queryLevel (hr : ComputableInPolyTime read encBits
   · apply IsOraclePPTOn.mapMWith (item := encWords)
     · realize_ppt
     · apply (isOraclePPTOn_queryRow hr).preprocess
-        (prepare := fun p : (List Words × ℕ) × Words => (p.1.1.length + 1, p.1.2 + 1, p.2))
+        (prepare := fun p : (List KMTriplet × ℕ) × KMTriplet => (p.1.1.length + 1, p.1.2 + 1, p.2))
       realize_ppt
   · realize_ppt
 
@@ -126,14 +134,14 @@ private theorem isOraclePPTOn_queryData (hr : ComputableInPolyTime read encBits 
   · apply IsOraclePPTOn.mapMWith (item := encWords)
     · realize_ppt
     · apply (isOraclePPTOn_queryRow hr).preprocess
-        (prepare := fun p : ((ℕ × ℕ × ℕ) × List Words) × Words =>
+        (prepare := fun p : ((ℕ × ℕ × ℕ) × List KMTriplet) × KMTriplet =>
           (p.1.2.length + 1, 0, p.2))
       realize_ppt
   · apply IsOraclePPTOn.bind_with (middle := encList (encProd encUnary encBucketRows))
     · apply IsOraclePPTOn.mapMWith (item := encUnary)
       · realize_ppt
       · apply (isOraclePPTOn_queryLevel hr).preprocess
-          (prepare := fun p : (((ℕ × ℕ × ℕ) × List Words) × BucketRows) × ℕ =>
+          (prepare := fun p : (((ℕ × ℕ × ℕ) × List KMTriplet) × BucketRows) × ℕ =>
             (p.1.1.2, p.2))
         realize_ppt
     · realize_ppt
@@ -162,12 +170,14 @@ theorem isOraclePPTOn_listHeavyRat :
 
 variable {n m d : ℕ}
 
-private def toWords (t : KMTriple (Fin n)) : Words :=
-  (List.ofFn t.1, List.ofFn t.2.1, List.ofFn t.2.2)
+/-- Convert one mathematical triple to three binary words. -/
+@[expose] def tripleWords : KMTriple (Fin n) → KMTriplet :=
+  Prod.map List.ofFn (Prod.map List.ofFn List.ofFn)
 
-private theorem eval_sampleWords (n : ℕ) :
+/-- The sampler realizes the uniform triple distribution. -/
+theorem eval_sampleWords (n : ℕ) :
     ProbComp.eval (sampleWords n) =
-      (PMF.uniformOfFintype (KMTriple (Fin n))).map toWords := by
+      (PMF.uniformOfFintype (KMTriple (Fin n))).map tripleWords := by
   simp only [sampleWords, ProbComp.eval_bind, ProbComp.eval_map, eval_sampleList,
     uniformList, PMF.bind_map, PMF.map_comp, Function.comp_def, PMF.uniformOfFintype_bind_map]
   rfl
@@ -224,18 +234,18 @@ private def reply (o : BitString n → List Bool) (req : Unit × List Bool) : Pr
 private theorem run_rows {o : BitString n → List Bool} {f : BitString n → ℚ}
     (hr : ∀ x, read ((o x).take (m + 1)) = f x) (ω : Fin m → KMTriple (Fin n)) {k : ℕ}
     (hk : k ≤ n) :
-    ((List.ofFn fun j => toWords (ω j)).mapM (queryRow read (m + 1) k)).run (reply o) =
+    ((List.ofFn fun j => tripleWords (ω j)).mapM (queryRow read (m + 1) k)).run (reply o) =
       pure (bucketRows f ω (searchOrder n k).toFinset) := by
   simp only [ProbOracleComp.run_mapM, queryRow, ProbOracleComp.run_map,
     ProbOracleComp.run_bind, ProbOracleComp.run_query, reply,
     ProbOracleComp.run_pure, map_pure, pure_bind, List.mapM_pure, List.map_ofFn,
-    Function.comp_def, toWords, splice _ _ hk, ofList_ofFn, hr]
+    Function.comp_def, tripleWords, Prod.map, splice _ _ hk, ofList_ofFn, hr]
   rfl
 
 private theorem run_levels {o : BitString n → List Bool} {f : BitString n → ℚ}
     (hr : ∀ x, read ((o x).take (m + 1)) = f x) (ω : Fin m → KMTriple (Fin n)) {k : ℕ}
     (hk : k ≤ n) :
-    ((List.range k).reverse.mapM (queryLevel read (List.ofFn fun j => toWords (ω j)))).run
+    ((List.range k).reverse.mapM (queryLevel read (List.ofFn fun j => tripleWords (ω j)))).run
       (reply o) = pure (bucketSchedule f ω (searchOrder n k)) := by
   induction k with
   | zero => simp [searchOrder, bucketSchedule, ProbOracleComp.run_pure]
@@ -249,7 +259,7 @@ private theorem run_levels {o : BitString n → List Bool} {f : BitString n → 
 
 private theorem run_queryData {o : BitString n → List Bool} {f : BitString n → ℚ}
     (hr : ∀ x, read ((o x).take (m + 1)) = f x) (d : ℕ) (ω : Fin m → KMTriple (Fin n)) :
-    (queryData read n d (List.ofFn fun j => toWords (ω j))).run (reply o) =
+    (queryData read n d (List.ofFn fun j => tripleWords (ω j))).run (reply o) =
       pure (bucketInput f ω d (List.finRange n).reverse) := by
   simp only [queryData, ProbOracleComp.run_bind, List.length_ofFn, run_rows hr _ (Nat.zero_le _),
     run_levels hr _ le_rfl, ProbOracleComp.run_pure, pure_bind]
@@ -288,7 +298,7 @@ theorem eval_listHeavyRat (f : BitString n → ℚ) (d : ℕ)
   eval_listWith (o := fun x => encRat (f x)) (read := Decoder.rat.decode)
     (fun x => by rw [List.take_of_length_le (hs x), Decoder.rat.decode_enc]) d
 
-private def labelFirst (t : Words) : FunctionOracleComp Unit (List Bool × Bool) := do
+private def labelFirst (t : KMTriplet) : FunctionOracleComp Unit (List Bool × Bool) := do
   let a ← List.take 1 <$> ProbOracleComp.query ((), t.1)
   pure (t.1, a.headD false)
 
@@ -334,14 +344,14 @@ theorem eval_querySpectrum (f : BooleanFunction n) (d m : ℕ) :
   rw [querySpectrum, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
     ProbComp.eval_bind, ProbComp.eval_replicate_of_uniform m _ _ (eval_sampleWords n)]
   have hdata (ω : Fin m → KMTriple (Fin n)) :
-      (queryData readSign n d (List.ofFn fun j => toWords (ω j))).run (membershipOracle f) =
+      (queryData readSign n d (List.ofFn fun j => tripleWords (ω j))).run (membershipOracle f) =
         pure (bucketInput (rationalSigns f) ω d (List.finRange n).reverse) :=
     run_queryData (o := fun x => [f x]) (readSign_correct f m) d ω
   simp only [PMF.bind_map, Function.comp_def, ProbOracleComp.run_bind, ProbOracleComp.run_map,
     hdata, map_pure, pure_bind, ProbOracleComp.run_mapM, labelFirst,
     ProbOracleComp.run_query, membershipOracle, ProbOracleComp.run_pure, List.mapM_pure,
     List.map_ofFn, ProbComp.eval_pure]
-  simp only [toWords, ofList_ofFn]
+  simp only [tripleWords, Prod.map, ofList_ofFn]
   rfl
 
 /-- A polynomial number of samples suffices for accuracy at every prefix and for
