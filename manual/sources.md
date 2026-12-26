@@ -10342,10 +10342,8 @@ Its learner is noncomputable, and the running time `n^k · poly(n, 2^k)` with a 
 [EmpiricalTime](../CslibFrontier/MachineLearning/UniformLearning/EmpiricalTime.lean) reads the mask and a batch of m = ⌈(2/ε²) log(2/δ)⌉ labeled examples, emitting a unary count r of negative signed products.
 The estimate (m − 2r)/m has error below ε except with probability at most δ. A streaming multitape computation and a linear pass over markers give time polynomial in n and 1/ε times log(1/δ) for 0 < δ ≤ 1/2.
 §3.6, pp. 89–90, Exercise 3.40(a,b), with the random-example and circuit conventions of §3.4, pp. 78–79.
-[Validation](../CslibFrontier/MachineLearning/UniformLearning/Validation.lean) checks the agreement count against the ceiling of m(1 − 3ε/4) on a fresh batch, separating errors at most ε/2 from errors above ε.
-[ConfidenceTime](../CslibFrontier/MachineLearning/UniformLearning/ConfidenceTime.lean) instantiates best-of-k selection with independent random tapes and training batches.
-Its multitape machine writes the candidate circuits and shared validation table in time linear in the two batch counts, assuming a polynomial-time trainer with parameters, coins and training sample count padded to T.
-[ValidationCircuit](../CslibFrontier/MachineLearning/UniformLearning/ValidationCircuit.lean) decodes this representation to an original circuit in polynomial time using the evaluator of part (a).
+[Validation](../CslibFrontier/MachineLearning/UniformLearning/Validation.lean) checks the agreement count against the ceiling of m(1 − 3ε/4) on a fresh batch, separating errors at most ε/2 from errors above ε. [ConfidenceTime](../CslibFrontier/MachineLearning/UniformLearning/ConfidenceTime.lean) instantiates best-of-k selection with independent random tapes and training batches.
+Its multitape machine writes the candidate circuits and shared validation table in time linear in the two batch counts, assuming a polynomial-time trainer with parameters, coins and training sample count padded to T. [ValidationCircuit](../CslibFrontier/MachineLearning/UniformLearning/ValidationCircuit.lean) decodes this representation to an original circuit in polynomial time using the evaluator of part (a).
 The generation clock excludes this optional expansion.
 Part (b) prints `poly(n,T,ε)`.
 We use inverse accuracy as in part (a), with at most 6 log(1/δ) trials and (80/ε² + 2) log(1/δ) validation examples.
