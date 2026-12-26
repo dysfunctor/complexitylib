@@ -6,17 +6,17 @@ Printed page numbers in the arXiv edition coincide identically with PDF page num
 
 ## Coverage summary
 
-Following the project's statement fidelity rules ([policy/statements.md](../policy/statements.md)), algorithmic theorems that certify sample or query complexity without a certified Word-RAM or multi-tape Turing machine running time (e.g., Chapter 3 learning algorithms, Chapter 6 deterministic estimators, Theorem 11.72 Goemans–Williamson SDP solver) are classified as **Partial**, as are uniform-cube or `p`-biased specializations of general finite product-space results (Chapters 8 and 10). Source defects corrected in formalization (Theorem 5.35 missing dummy-variable closure; Proposition 6.7(2) missing `0 ≤ ε`; Proposition 7.46 missing nonnegative maximum; Remark 10.3 `ρ < 1` avoiding division by zero at `ρ = 1`) are marked **Covered (source corrected)**.
+Following the project's statement fidelity rules ([policy/statements.md](../policy/statements.md)), algorithmic theorems that certify sample or query complexity without a certified Word-RAM or multi-tape Turing machine running time (e.g., Chapter 3 learning algorithms, Chapter 6 deterministic estimators, Theorem 11.72 Goemans–Williamson SDP solver) are classified as **Partial**, as are uniform-cube or `p`-biased specializations of general finite product-space results (Chapters 8 and 10). Source defects corrected in formalization (Exercise 3.35(b) middle-level cutoff in even dimensions; Theorem 5.35 missing dummy-variable closure; Proposition 6.7(2) missing `0 ≤ ε`; Proposition 7.46 missing nonnegative maximum; Remark 10.3 `ρ < 1` avoiding division by zero at `ρ = 1`) are marked **Covered (source corrected)**.
 
 ### Coverage breakdown by kind
 
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 150 | 14 | 9.3% | 136 | 86 | 0 | 29 | 0 | 21 | **63.2%** | 57.3% |
+| Definition | 150 | 14 | 9.3% | 136 | 87 | 0 | 28 | 0 | 21 | **64.0%** | 58.0% |
 | Theorem | 309 | 9 | 2.9% | 300 | 146 | 4 | 61 | 0 | 89 | **50.0%** | 48.5% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 84 | 0 | 37 | 0 | 204 | **25.8%** | 19.1% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **350** | **4** | **141** | **0** | **332** | **42.8%** | **34.0%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 87 | 1 | 37 | 0 | 200 | **27.1%** | 20.0% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **354** | **5** | **140** | **0** | **328** | **43.4%** | **34.5%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 61 | 0 | 5 | 9 | **81.3%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 65 | 1 | 4 | 5 | **88.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **61 covered** (81.3% of formalizable; 61 direct, 0 source corrected), 5 partial, 9 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **66 covered** (88.0% of formalizable; 65 direct, 1 source corrected), 4 partial, 5 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -256,7 +256,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **61 covered** (81.3% of fo
 | 3.5, Lemma 3.5 (Schwartz-Zippel / granularity of support for degree-k functions) | Lemma | 71 | **Covered.** `Cslib.BitString.one_le_two_pow_mul_dens_ne_zero` in [FourierDegree.lean](../CslibFrontier/Foundations/BooleanAnalysis/FourierDegree.lean). |
 | 3.6, Proposition 3.6 (Minimum nonzero influence of degree-k Boolean functions) | Theorem | 71 | **Covered.** `Cslib.BitString.one_le_two_pow_mul_influence_of_degree` in [RelevantCoordinates.lean](../CslibFrontier/Foundations/BooleanAnalysis/RelevantCoordinates.lean). |
 | 3.7, Fact 3.7 (Total influence bounded by Fourier degree) | Lemma | 71 | **Covered.** `Cslib.BitString.totalInfluence_signVal_le_of_degree` in [FourierDegree.lean](../CslibFrontier/Foundations/BooleanAnalysis/FourierDegree.lean). |
-| 3.8, Definition 3.8 (Spectral p-norm) | Definition | 72 | **Partial.** The spectral 1-norm `∑ S, abs (fourierCoeff f S)` is used extensively in [SpectralNorm.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectralNorm.lean) and `Cslib.MachineLearning.UniformLearning.spectralNormClass` in [KushilevitzMansour.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour.lean); general spectral `p`-norm for arbitrary `p` is not named. |
+| 3.8, Definition 3.8 (Spectral p-norm) | Definition | 72 | **Covered.** The counting-measure norm `‖WithLp.toLp p (fourierCoeff f)‖` in [SpectralLp.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectralLp.lean) uses Mathlib's `PiLp.norm_eq_sum` for finite positive exponents and `PiLp.norm_eq_ciSup` at infinity. |
 | 3.9, Definition 3.9 (Fourier sparsity) | Definition | 72 | **Covered.** Expressed directly as the cardinality of `{S : fourierCoeff f S ≠ 0}` in [UncertaintyPrinciple.lean](../CslibFrontier/Foundations/BooleanAnalysis/UncertaintyPrinciple.lean) and [DecisionTree/SpectralNorm.lean](../CslibFrontier/Computability/DecisionTree/SpectralNorm.lean). |
 | 3.10, Definition 3.10 (ε-granularity of Fourier coefficients) | Definition | 72 | **Covered.** Stated explicitly as `∃ m : ℤ, fourierCoeff f S = m / 2 ^ k` in [LowDegreeGranularity.lean](../CslibFrontier/Foundations/BooleanAnalysis/LowDegreeGranularity.lean) and [DecisionTree/Granularity.lean](../CslibFrontier/Computability/DecisionTree/Granularity.lean). |
 | 3.11, Proposition 3.11 (Fourier expansion of linear subspace indicator) | Theorem | 72 | **Covered.** `Cslib.BitString.fourierCoeff_ite_add_mem` and `Cslib.BitString.sum_chi_mul_chi_orthogonal` in [Subspace.lean](../CslibFrontier/Foundations/BooleanAnalysis/Subspace.lean) at `a = 0` give the indicator coefficients and density expansion, with `k = dim Hᗮ`. |
@@ -299,13 +299,13 @@ Audited 88 items (75 formalizable, 13 not reusable): **61 covered** (81.3% of fo
 | Ex. 3.5, Verify spectral p-norm is a norm for p in [1, ∞] | Exercise | 86 | **Not reusable.** Routine verification that standard `ℓ_p` norm on `Finset ι → ℝ` satisfies norm axioms (already standard in Mathlib `PiLp`). |
 | Ex. 3.6, Submultiplicativity of spectral 1-norm | Exercise | 86 | **Covered.** `Cslib.BitString.sum_abs_fourierCoeff_mul_le` and `Cslib.BitString.sum_abs_fourierCoeff_sq_le_sq` in [SpectralNorm.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectralNorm.lean) (registered `odonnell-spectral-norm-products-restrictions`). |
 | Ex. 3.7, Restrictions reduce spectral 1-norm and Fourier sparsity | Exercise | 86 | **Covered.** Part (a) is `Cslib.BitString.sum_abs_fourierCoeff_piecewise_le` in [SpectralNorm.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectralNorm.lean). Part (b) is `Cslib.BitString.card_filter_fourierCoeff_piecewise_ne_zero_le` in [Subspace.lean](../CslibFrontier/Foundations/BooleanAnalysis/Subspace.lean), a special case of affine pullback. |
-| Ex. 3.8, Antitonicity of spectral p-norms | Exercise | 86 | **Not located.** Standard discrete `ℓ_p` norm monotonicity `‖f̂‖_p ≥ ‖f̂‖_q` for `0 < p ≤ q ≤ ∞` is not stated in Fourier-coefficient form. |
+| Ex. 3.8, Antitonicity of spectral p-norms | Exercise | 86 | **Covered.** `Cslib.ForMathlib.PiLp.norm_toLp_le_of_exponent_le` in [PiLpComparison.lean](../CslibFrontier/Foundations/Analysis/Normed/PiLpComparison.lean) applies to `fourierCoeff f` for all `0 < p ≤ q ≤ ∞`. See `Cslib.BitString.norm_fourierCoeff_le_sqrt_expect_sq` for the Parseval application. |
 | Ex. 3.9, Hausdorff-Young special cases ‖f̂‖_∞ ≤ ‖f‖_1 and ‖f‖_∞ ≤ ‖f̂‖_1 | Exercise | 86 | **Covered.** `Cslib.BitString.abs_fourierCoeff_le_expect_abs` and `Cslib.BitString.abs_le_sum_abs_fourierCoeff` in [Fourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/Fourier.lean) (registered `odonnell-hausdorff-young-special-cases`). |
-| Ex. 3.10, Largest Fourier coefficient of monotone function is at degree 0 or 1 | Exercise | 86 | **Not located.** Monotone inequality `abs(f̂(S)) ≤ f̂(i)` for `i ∈ S` is not located. |
+| Ex. 3.10, Largest Fourier coefficient of monotone function is at degree 0 or 1 | Exercise | 86 | **Covered.** `Cslib.BitString.abs_fourierCoeff_le_singleton_of_monotone` and `Cslib.BitString.exists_card_le_one_norm_fourierCoeff_top_eq_of_monotone` in [SpectralLp.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectralLp.lean). |
 | Ex. 3.11, Prove Proposition 3.12 | Exercise | 86 | **Not reusable.** Proof-completion exercise duplicating Proposition 3.12 with no separate reusable statement. |
 | Ex. 3.12, Verify Parseval's Theorem for subspace indicators | Exercise | 86 | **Not reusable.** Routine sanity check verifying Parseval on Proposition 3.11 with no new theorem. |
 | Ex. 3.13, Spectral 1-norm gap for non-affine-subspace indicators | Exercise | 86 | **Not located.** Green-Sanders-style `‖1_A^‖_1 ≥ 3/2` gap for non-affine sets is not located. |
-| Ex. 3.14, Upper bound ‖f̂‖_1 ≤ 2^{n/2} and sharpness via bent/IP functions | Exercise | 86 | **Not located.** Cauchy-Schwarz upper bound `‖f̂‖_1 ≤ 2^{n/2}` and tightness witness are not stated separately. |
+| Ex. 3.14, Upper bound ‖f̂‖_1 ≤ 2^{n/2} and sharpness via bent/IP functions | Exercise | 86 | **Covered.** `Cslib.BitString.sum_abs_fourierCoeff_le_sqrt` and `Cslib.BitString.sum_abs_fourierCoeff_signVal_dotProduct_fstBits_sndBits` in [SpectralLp.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectralLp.lean) give the second-moment bound and a Boolean extremizer for every even dimension. |
 | Ex. 3.15, Uncertainty principle for Boolean functions | Exercise | 86 | **Partial.** `Cslib.BitString.one_le_dens_mul_card_fourierCoeff_ne_zero` and `Cslib.BitString.two_pow_card_le_card_mul_card_fourierCoeff_ne_zero` in [UncertaintyPrinciple.lean](../CslibFrontier/Foundations/BooleanAnalysis/UncertaintyPrinciple.lean) prove the uncertainty inequality directly (registered `odonnell-uncertainty-principle`); part (d) characterizing equality by affine subspaces is not formalized. |
 | Ex. 3.16, Concentration on at most ‖f̂‖_1^2 / ε sets | Exercise | 87 | **Covered.** `Cslib.BitString.exists_card_le_sum_fourierCoeff_sq_le` in [SpectralConcentration.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectralConcentration.lean) (registered `odonnell-spectral-concentration-few-sets-and-approximation`). |
 | Ex. 3.17, Stability of spectral concentration under L^2 approximation | Exercise | 87 | **Covered.** `Cslib.BitString.sum_fourierCoeff_sq_le_two_mul_add` in [SpectralConcentration.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectralConcentration.lean) (registered `odonnell-spectral-concentration-few-sets-and-approximation`). |
@@ -326,7 +326,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **61 covered** (81.3% of fo
 | Ex. 3.32, Granularity bound 2^{1 - floor(log s)} from Fourier sparsity s | Exercise | 89 | **Covered.** `Cslib.BitString.exists_expect_hyperplane_eq_fourierCoeff`, `exists_fourierCoeff_signVal_eq_intCast_div_of_sparsity` and `card_fourierCoeff_signVal_notMem` in [SparseGranularity.lean](../CslibFrontier/Foundations/BooleanAnalysis/SparseGranularity.lean) prove (a)–(c). Part (b) inducts on a support bound using signed translates. |
 | Ex. 3.33, Exact learning arbitrary Boolean functions in O~(2^n) time | Exercise | 89 | **Not reusable.** Coupon-collector baseline exercise (querying/observing the entire `2^n` truth table) with little reusable library value. |
 | Ex. 3.34, Randomized threshold rounding from L^1 approximation | Exercise | 89 | **Not located.** General randomized threshold rounding `E[dist(f, sgn(g - θ))] ≤ ε/2` is not stated in general (only the fiberwise deterministic special case is used in [FriedgutJunta.lean](../CslibFrontier/Foundations/BooleanAnalysis/FriedgutJunta.lean)). |
-| Ex. 3.35, Functions not 1/2-concentrated on fewer than 2^{n-1} sets | Exercise | 89 | **Not located.** Anti-concentration lower bounds for `IP` and random functions are not located. |
+| Ex. 3.35, Flat spectra and high-degree weight of random Boolean functions | Exercise | 89 | **Covered (source corrected).** `Cslib.BitString.half_lt_sum_fourierCoeff_sq_innerProduct` proves (a). For (b), `card_large_fourier_tail_two` counts exactly two of sixteen functions at the printed cutoff. `card_le_two_mul_card_large_fourier_tail` proves the half-probability bound for `2t < n`, retaining the printed cutoff in odd dimensions and including the middle level in positive even dimensions. See [SpectralAntiConcentration.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectralAntiConcentration.lean). |
 | Ex. 3.36, Prove Theorem 3.36 via granularity rounding | Exercise | 89 | **Not reusable.** Proof-completion exercise duplicating Theorem 3.36 (sample step in [ExactLowDegree.lean](../CslibFrontier/MachineLearning/UniformLearning/ExactLowDegree.lean)) with no separate reusable statement. |
 | Ex. 3.37, Exact query learning of k-juntas, small-depth DTs, and sparse functions | Exercise | 89 | **Covered.** [CircuitLearning.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/CircuitLearning.lean) proves `kmCode_learns_junta`, `kmCode_learns_depth` and `kmCode_learns_sparse` with exact circuit evaluation except with probability at most 1/10. Take d = 8s² for sparsity s, including s = 4^k for depth k and k-juntas. |
 | Ex. 3.38, Prove Theorem 3.38 from Exercise 3.16 | Exercise | 89 | **Not reusable.** Proof-completion exercise duplicating Theorem 3.38 (sample/query step in [KushilevitzMansour.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour.lean)) with no separate reusable statement. |
