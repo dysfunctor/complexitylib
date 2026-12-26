@@ -13,10 +13,10 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 86 | 0 | 29 | 0 | 21 | **63.2%** | 57.3% |
-| Theorem | 309 | 9 | 2.9% | 300 | 141 | 4 | 66 | 0 | 89 | **48.3%** | 46.9% |
+| Theorem | 309 | 9 | 2.9% | 300 | 146 | 4 | 61 | 0 | 89 | **50.0%** | 48.5% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
 | Exercise | 440 | 115 | 26.1% | 325 | 84 | 0 | 37 | 0 | 204 | **25.8%** | 19.1% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **345** | **4** | **146** | **0** | **332** | **42.2%** | **33.5%** |
+| **All** | **1041** | **214** | **20.6%** | **827** | **350** | **4** | **141** | **0** | **332** | **42.8%** | **34.0%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 56 | 0 | 10 | 9 | **74.7%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 61 | 0 | 5 | 9 | **81.3%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **56 covered** (74.7% of formalizable; 56 direct, 0 source corrected), 10 partial, 9 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **61 covered** (81.3% of formalizable; 61 direct, 0 source corrected), 5 partial, 9 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -281,11 +281,11 @@ Audited 88 items (75 formalizable, 13 not reusable): **56 covered** (74.7% of fo
 | 3.29, Theorem 3.29 (Learning from a known concentrating collection F) | Theorem | 79 | **Covered.** [KnownSpectrum.lean](../CslibFrontier/MachineLearning/UniformLearning/KnownSpectrum.lean) proves `computableInPolyTime_spectrumVotes` on the masks and a fresh labeled batch. `length_spectrumInput` bounds the input length, `eval_spectrumCircuit` identifies the circuit with the rounded expansion and `learns_spectrumVotes` proves the guarantee for `m ≥ 80 N² / ε`. The collection is supplied as in the theorem. |
 | 3.30, Proposition 3.30 (Empirical estimation of a Fourier coefficient) | Theorem | 80 | **Covered.** [EmpiricalTime.lean](../CslibFrontier/MachineLearning/UniformLearning/EmpiricalTime.lean) proves `computableInO_coefficientTally`, `tallyTime_le`, `coefficientTally_failure_le` and `ceil_estimationBudget_add_one_le`. The multitape estimator runs in time linear in the number of supplied labeled examples and polynomial in n. |
 | 3.31, Proposition 3.31 (Sign rounding L^2 approximation bound) | Theorem | 80 | **Covered.** `Cslib.BitString.hammingDist_signRound_div_le_expect_sq_sub` in [SignApproximation.lean](../CslibFrontier/Foundations/BooleanAnalysis/SignApproximation.lean). |
-| 3 §3.4 (Low-Degree Alg), The Low-Degree Algorithm | Theorem | 81 | **Partial.** `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns` in [LowDegree.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegree.lean) certifies sample complexity, error, and confidence; certified `poly(n^k, 1/ε)` running time remains open. |
-| 3.32, Corollary 3.32 (Learning bounded total-influence functions) | Theorem | 81 | **Partial.** `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_totalInfluence_le` in [LowDegreeClasses.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) certifies the sample step; `n^{O(t/ε)}` running time remains open. |
-| 3.33, Corollary 3.33 (Learning monotone Boolean functions) | Theorem | 81 | **Partial.** `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_monotone` in [LowDegreeClasses.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) certifies the sample step; `n^{O(√n/ε)}` running time remains open. |
-| 3.34, Corollary 3.34 (Learning noise-stable functions) | Theorem | 82 | **Partial.** `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_noiseSensitivity_le` in [LowDegreeClasses.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) certifies the sample step; `poly(n^{1/δ}, 1/ε)` running time remains open. |
-| 3.35, Corollary 3.35 (Learning small decision trees from random examples) | Theorem | 82 | **Partial.** `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_decisionTreeClass` in [LowDegreeClasses.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) certifies the sample step; `n^{O(log(s/ε))}` running time remains open. |
+| 3 §3.4 (Low-Degree Alg), The Low-Degree Algorithm | Theorem | 81 | **Covered.** [LowDegreeTime.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeTime.lean) proves `computableInPolyTime_lowDegreeVotes`, `length_encDegreeSample`, `add_one_pow_min_le_two_add_sq` and `learns_lowDegreeVotes`. For t ≥ 1 the machine runs in time polynomial in n^t and 1/ε on the rounded-up batch, including mask generation and circuit output. |
+| 3.32, Corollary 3.32 (Learning bounded total-influence functions) | Theorem | 81 | **Covered.** [LowDegreeClasses.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) proves `lowDegreeLearner_learns_totalInfluence_le`. Use `lowDegree_batch_bounds` and `lowDegreeLearner_eq_spectrumCircuit` in [LowDegreeTime.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeTime.lean) at degree ⌈2K/ε⌉ for K ≥ 1 for the machine bound at failure probability 1/10. |
+| 3.33, Corollary 3.33 (Learning monotone Boolean functions) | Theorem | 81 | **Covered.** [LowDegreeClasses.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) proves `lowDegreeLearner_learns_monotone`. Use `lowDegree_batch_bounds` and `lowDegreeLearner_eq_spectrumCircuit` in [LowDegreeTime.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeTime.lean) at degree ⌈2√n/ε⌉ for the machine bound at failure probability 1/10. |
+| 3.34, Corollary 3.34 (Learning noise-stable functions) | Theorem | 82 | **Covered.** [LowDegreeClasses.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) proves `lowDegreeLearner_learns_noiseSensitivity_le`. Use `lowDegree_batch_bounds` and `lowDegreeLearner_eq_spectrumCircuit` in [LowDegreeTime.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeTime.lean) at degree ⌈1/η⌉ for noise rate 0 < η ≤ 1/2 for the machine bound at failure probability 1/10. |
+| 3.35, Corollary 3.35 (Learning small decision trees from random examples) | Theorem | 82 | **Covered.** [LowDegreeClasses.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) proves `lowDegreeLearner_learns_decisionTreeClass`. Use `lowDegree_batch_bounds` and `lowDegreeLearner_eq_spectrumCircuit` in [LowDegreeTime.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeTime.lean) at degree ⌈log₂(s/ε)⌉ for s ≥ 1 for the machine bound at failure probability 1/10. |
 | 3.36, Theorem 3.36 (Exact learning of low-degree functions from random examples) | Theorem | 82 | **Covered.** [ExactTime.lean](../CslibFrontier/MachineLearning/UniformLearning/ExactTime.lean) proves `computableInO_exactVotes`, `exactTime_le`, `eval_exactVotes` and `exactVotes_learns`. At 2 · 4^k · (20+2n) supplied examples the machine writes a signed-parity majority circuit in time (n^k + 1) poly(n,2^k) with zero error except with probability at most 1/10. |
 | 3 §3.5 (Goldreich-Levin), Goldreich–Levin Theorem | Theorem | 83 | **Covered.** [QueryTime.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/QueryTime.lean) proves `isOraclePPTOn_listHeavy`, `eval_listHeavy` and `listHeavy_failure_le` with unary d = ⌈8/τ²⌉ and m = 44 d² (n+2). The sampled oracle machine caps each level, runs in polynomial time and has failure probability at most 1/10. |
 | 3.37, Theorem 3.37 (Query-learning functions concentrated on M sets) | Theorem | 83 | **Covered.** [CircuitLearning.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/CircuitLearning.lean) proves `isOraclePPTOn_kmCode` and `kmCode_learns_concentrated`. At d = ⌈(2+16M)/ε⌉ and m = 44 d² (n+2) the query machine runs in polynomial time and outputs a circuit with failure probability at most 1/10. |
