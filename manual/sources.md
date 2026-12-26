@@ -10330,6 +10330,26 @@ In [KhintchineKahane](../CslibFrontier/Foundations/BooleanAnalysis/KhintchineKah
 In [PolynomialThresholdWeight](../CslibFrontier/Foundations/BooleanAnalysis/PolynomialThresholdWeight.lean), Theorem 5.2 takes a nonzero form `ℓ` of degree at most one with `0 ≤ f(x) ℓ(x)` for every `x`, so `ℓ` may vanish on the cube and the p. 114 perturbation remark is not needed; the case `IsPTF 1 f` is a corollary.
 §1.7, pp. 35–36, Exercise 1.9 (the multilinear representation of a Boolean function over `{0, 1}`; (c) its coefficients are integers) and p. 36, Exercise 1.11 ((b) a Boolean function with `deg(f) = k ≥ 1` has Fourier coefficients that are integer multiples of `2^{1−k}`).
 [LowDegreeGranularity](../CslibFrontier/Foundations/BooleanAnalysis/LowDegreeGranularity.lean) assumes `deg(f) ≤ k` and also covers `k = 0`, where the coefficients are integers; its integer-valued lemma, coefficients in multiples of `2^{−k}` for degree at most `k`, uses part (c) of Exercise 1.9 through the Möbius coefficients, and the passage to signs is part (d).
+§3.2, pp. 73–74, Definitions 3.13–3.14, Fact 3.15 and Proposition 3.16, and §3.6, pp. 87 and 89, Exercises 3.19, 3.21 and 3.30 (arXiv:2105.10386v1).
+[Prune](../CslibFrontier/Computability/DecisionTree/Prune.lean) defines the least leaf count and attains it without repeated queries.
+[Dual](../CslibFrontier/Computability/DecisionTree/Dual.lean) swaps children and maps leaves, preserving depth and size.
+With real negation this gives the dual, while mapping leaves alone gives output negation.
+[PathPartition](../CslibFrontier/Computability/DecisionTree/PathPartition.lean) writes the output as a sum of subcube indicators weighted by leaf values.
+All paths are reachable under Definition 3.13.
+With repeated queries only reachable paths enter the sum.
+For a tree of size `s` and depth `k`, real Fourier sparsity is at most `s 2^k` and the spectral one-norm is at most `s` times the maximum absolute output.
+Both bounds combine with `leafCount_le_two_pow_depth` in [Leaves](../CslibFrontier/Computability/DecisionTree/Leaves.lean).
+An attained value `b` after `d` queries gives a Fourier coefficient of magnitude at least `|b| / 2^d`.
+§3.6, p. 87, Exercise 3.23 (arXiv:2105.10386v1) asks for a linear threshold representation of a decision list.
+[LinearThreshold](../CslibFrontier/Computability/DecisionTree/LinearThreshold.lean) prepends a rule by adding a degree-one term that vanishes when the rule fails and dominates the remaining score when it fires.
+§3.6, pp. 87–88, Exercise 3.26(a)–(c), generalizing Proposition 3.16 (p. 74).
+[ParityPartition](../CslibFrontier/Computability/DecisionTree/ParityPartition.lean) reads linear queries as matrix rows, with independence required along each structural path for parity trees.
+Taking identity rows gives ordinary trees.
+The affine partition uses the simultaneous kernel of the queries on each reachable path, even for repeated or dependent queries.
+Subcube partitions are the coordinate case, with a bridge from partial assignments.
+[AffinePartition](../CslibFrontier/Foundations/BooleanAnalysis/AffinePartition.lean) derives the size bound from the constant Fourier coefficient of the partition of unity, and sparsity, spectral norm and integer granularity from the coset expansion.
+The degree bound holds for subcubes and fails for a single query of the parity of two bits.
+[AffineLearning](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/AffineLearning.lean) specializes the polynomial-time query algorithm of Theorem 3.38 at spectral norm bound s for a partition into at most s Boolean-labeled cells.
 §3.6, p. 89, Exercise 3.32 (arXiv:2105.10386v1).
 [SparseGranularity](../CslibFrontier/Foundations/BooleanAnalysis/SparseGranularity.lean) preserves a coefficient by averaging against the corresponding restricted character on a parity kernel.
 For a Boolean sign function of Fourier sparsity `s > 1`, each coefficient is an integer multiple of `2^(1-floor(log₂ s))`.
