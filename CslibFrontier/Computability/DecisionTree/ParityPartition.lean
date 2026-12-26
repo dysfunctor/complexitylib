@@ -82,8 +82,6 @@ theorem isParityTree_one {t : DecisionTree ι β} (h : t.QueriesDistinct) :
   ext i j
   simp [Matrix.one_apply, Pi.single_apply, eq_comm]
 
-variable [Finite κ]
-
 omit [DecidableEq ι] in
 /-- Each reachable path of a parity tree determines one coset of the simultaneous kernel
 of the queried rows. The upper bounds hold even for dependent or repeated tests. -/
@@ -94,12 +92,11 @@ theorem exists_affinePartition_mulVec (t : DecisionTree κ β) (M : Matrix κ ι
         ∀ p x, x + P.center p ∈ P.direction p ↔
           ∀ i ∈ t.queries (M *ᵥ P.center p), (M *ᵥ x) i = (M *ᵥ P.center p) i := by
   classical
-  let := Fintype.ofFinite κ
   let I := univ.image fun x => t.path (M *ᵥ x)
-  have hsub : I ⊆ univ.image t.path := by
+  have hsub : I ⊆ t.paths.toFinset := by
     intro p hp
     obtain ⟨x, _, rfl⟩ := mem_image.mp hp
-    exact mem_image_of_mem _ (mem_univ _)
+    exact List.mem_toFinset.mpr (t.path_mem_paths _)
   have hr (p : I) : ∃ x, t.path (M *ᵥ x) = p.val := by
     obtain ⟨x, _, hx⟩ := mem_image.mp p.property
     exact ⟨x, hx⟩
@@ -111,7 +108,8 @@ theorem exists_affinePartition_mulVec (t : DecisionTree κ β) (M : Matrix κ ι
   have hu (x : ι → Bool) : ∃! p : I, x + r p ∈ rowKernel M (K p) := by
     simp only [he]
     exact ⟨⟨_, mem_image_of_mem _ (mem_univ x)⟩, rfl, fun _ h => Subtype.ext h.symm⟩
-  refine ⟨I, (card_le_card hsub).trans t.card_image_path_le_leafCount,
+  refine ⟨I, (card_le_card hsub).trans_eq (by
+    rw [List.toFinset_card_of_nodup t.nodup_paths, length_paths]),
     ⟨r, fun p => rowKernel M (K p), hu, fun p x h => by
       rw [← hf, ← hf]
       exact t.eval_eq_of_path_eq (((he p x).mp h).trans (hr p).symm)⟩,

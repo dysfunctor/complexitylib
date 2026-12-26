@@ -68,9 +68,20 @@ variable [Fintype ι]
 the dimension of the translation subspace. -/
 @[expose] noncomputable def codim (i : α) := finrank Bool (orthogonal (P.direction i))
 
-private noncomputable def indicator (i : α) (x : ι → Bool) : ℝ := by
-  classical
-  exact if x + P.center i ∈ P.direction i then 1 else 0
+open scoped Classical in
+private noncomputable def indicator (i : α) (x : ι → Bool) : ℝ :=
+  if x + P.center i ∈ P.direction i then 1 else 0
+
+omit [Fintype ι] in
+/-- Distinct cells have different representatives. -/
+theorem center_injective : Function.Injective P.center := by
+  intro i j h
+  have hz : P.center j + P.center j = 0 := by
+    ext a
+    simp only [Pi.add_apply, Pi.zero_apply, Bool.add_eq_xor]
+    cases P.center j a <;> rfl
+  exact (P.cover (P.center j)).unique (by rw [h, hz]; exact Submodule.zero_mem _)
+    (by rw [hz]; exact Submodule.zero_mem _)
 
 variable [Fintype α] [DecidableEq ι] {k : ℕ}
 
@@ -121,11 +132,11 @@ theorem card_support_le (g : β → ℝ) (hk : ∀ i, P.codim i ≤ k) :
 
 omit [Fintype α] in
 /-- Subcube partitions preserve the degree bound. -/
-theorem IsSubcube.fourierCoeff_eq_zero [Finite α] {P : AffinePartition f α} (h : P.IsSubcube k)
+theorem IsSubcube.fourierCoeff_eq_zero {P : AffinePartition f α} (h : P.IsSubcube k)
     (g : β → ℝ) {S : Finset ι} (hs : k < #S) :
     fourierCoeff (fun x => g (f x)) S = 0 := by
   classical
-  let := Fintype.ofFinite α
+  let := Fintype.ofInjective P.center P.center_injective
   rw [P.expansion g, fourierCoeff_sum_mul]
   refine sum_eq_zero fun i _ => ?_
   obtain ⟨K, hk, he⟩ := h i
@@ -172,11 +183,11 @@ theorem card_le_two_pow (hk : ∀ i, P.codim i ≤ k) : Fintype.card α ≤ 2 ^ 
 omit [Fintype α] in
 /-- Integer-valued functions on partitions of codimension at most `k` have
 `2^(-k)`-granular Fourier coefficients. -/
-theorem exists_fourierCoeff_eq_intCast_div [Finite α] (g : β → ℤ)
+theorem exists_fourierCoeff_eq_intCast_div (g : β → ℤ)
     (hk : ∀ i, P.codim i ≤ k) (S : Finset ι) :
     ∃ z : ℤ, fourierCoeff (fun x => (g (f x) : ℝ)) S = z / 2 ^ k := by
   classical
-  let := Fintype.ofFinite α
+  let := Fintype.ofInjective P.center P.center_injective
   have hz (i : α) : ∃ z : ℤ,
       fourierCoeff (P.indicator i) S * 2 ^ k = (z : ℝ) := by
     unfold indicator
