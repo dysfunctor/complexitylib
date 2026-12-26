@@ -76,15 +76,6 @@ end DecisionTree
 
 namespace RandomizedDecisionTree
 
-private theorem mean_distributionalCost_eq_mean_expectedCost {ι β : Type*}
-    (μ : RandomizedDecisionTree ι β) (ν : StdSimplex ℝ (ι → Bool)) :
-    (μ.weights.sum fun t w => w * t.distributionalCost ν) =
-      ν.weights.sum (fun x w => w * μ.expectedCost x) := by
-  simp only [DecisionTree.distributionalCost, expectedCost_eq_sum, Finsupp.sum, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _
-
 /-- An always-correct randomized tree with a worst-input expected bound supplies a correct
 pure tree with that distributional cost bound against any input distribution. -/
 theorem Computes.exists_distributionalCost_le {ι β : Type*}
@@ -92,11 +83,10 @@ theorem Computes.exists_distributionalCost_le {ι β : Type*}
     (hμ : μ.Computes 0 f) (ν : StdSimplex ℝ (ι → Bool))
     (hc : ∀ x, μ.expectedCost x ≤ c) :
     ∃ t : DecisionTree ι β, t.Computes f ∧ t.distributionalCost ν ≤ c := by
-  obtain ⟨t, ht, hle⟩ := StdSimplex.exists_mem_support_le_sum_mul μ
-    (fun t => t.distributionalCost ν)
-  refine ⟨t, computes_zero_iff.mp hμ t ht, hle.trans ?_⟩
-  rw [mean_distributionalCost_eq_mean_expectedCost]
-  exact StdSimplex.sum_mul_le_of_forall_le fun x _ => hc x
+  obtain ⟨t, ht, hle⟩ := Probability.exists_mem_support_expectedLoss_le
+    (fun (t : DecisionTree ι β) x => (t.cost x : ℝ)) μ ν (c := c) fun x _ => by
+      simpa only [expectedCost_eq_sum] using hc x
+  exact ⟨t, computes_zero_iff.mp hμ t ht, by rwa [DecisionTree.distributionalCost_eq_sum]⟩
 
 end RandomizedDecisionTree
 

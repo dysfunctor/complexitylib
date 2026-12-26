@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Streaming.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Probability.Minimax.Counting
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
@@ -79,60 +79,6 @@ namespace Cslib.Streaming
 
 open Finset
 open scoped BigOperators ENNReal
-
-/-- Yao averaging over a finite set `P`: if every `x ∈ P` fails `good A x` with probability at most
-`1 / 3` under `μ`, then some `A ∈ μ.support` satisfies `good A x` on at least `(2 / 3) * |P|`
-elements of `P`. -/
-private theorem exists_alg_good_card_ge {α β : Type*}
-    (μ : PMF α) (P : Finset β) (good : α → β → Prop) [∀ a b, Decidable (good a b)]
-    (herr : ∀ x ∈ P, (μ.toOuterMeasure {a | ¬ good a x}).toReal ≤ 1 / 3) :
-    ∃ a ∈ μ.support, (2 / 3 : ℝ) * (P.card : ℝ) ≤ ((P.filter fun x => good a x).card : ℝ) := by
-  have hbad_sum : ∑ x ∈ P, (μ.toOuterMeasure {a | ¬ good a x}).toReal ≤
-      (1 / 3 : ℝ) * (P.card : ℝ) := by
-    calc ∑ x ∈ P, (μ.toOuterMeasure {a | ¬ good a x}).toReal
-        ≤ ∑ _x ∈ P, (1 / 3 : ℝ) := Finset.sum_le_sum herr
-      _ = (1 / 3 : ℝ) * (P.card : ℝ) := by rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
-  have hsum_seed : Summable fun a => (μ a).toReal := Probability.PMF.summable_toReal μ
-  have htsum_one : ∑' a, (μ a).toReal = 1 := Probability.PMF.tsum_toReal μ
-  have hmeas_eq (x : β) :
-      (μ.toOuterMeasure {a | ¬ good a x}).toReal =
-        ∑' a, ({a | ¬ good a x} : Set α).indicator (fun a => (μ a).toReal) a := by
-    rw [PMF.toOuterMeasure_apply]
-    ennreal_to_real
-  have hswap : ∑' a, (μ a).toReal * ((P.filter fun x => ¬ good a x).card : ℝ) ≤
-      (1 / 3 : ℝ) * (P.card : ℝ) := by
-    have heq : (∑' a, (μ a).toReal * ((P.filter fun x => ¬ good a x).card : ℝ)) =
-        ∑ x ∈ P, (μ.toOuterMeasure {a | ¬ good a x}).toReal := by
-      simp_rw [hmeas_eq]
-      rw [← Summable.tsum_finsetSum fun x _ => hsum_seed.indicator _]
-      refine tsum_congr fun a => ?_
-      rw [Finset.card_filter, Nat.cast_sum, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun x _ => by
-        by_cases hx : ¬ good a x <;> simp [Set.indicator, hx]
-    exact heq.le.trans hbad_sum
-  by_contra hno
-  push Not at hno
-  have hbad_gt (a : α) (ha : a ∈ μ.support) :
-      (1 / 3 : ℝ) * (P.card : ℝ) < ((P.filter fun x => ¬ good a x).card : ℝ) := by
-    cast_linarith [hno a ha, Finset.card_filter_add_card_filter_not (s := P) (fun x => good a x)]
-  have hgt : ∀ a, (μ a).toReal * ((1 / 3 : ℝ) * (P.card : ℝ)) ≤
-      (μ a).toReal * ((P.filter fun x => ¬ good a x).card : ℝ) := fun a => by
-    by_cases ha : a ∈ μ.support
-    · exact mul_le_mul_of_nonneg_left (hbad_gt a ha).le ENNReal.toReal_nonneg
-    · rw [(μ.apply_eq_zero_iff a).mpr ha, ENNReal.toReal_zero, zero_mul, zero_mul]
-  obtain ⟨a₀, ha₀⟩ := μ.support_nonempty
-  have hstrict : (μ a₀).toReal * ((1 / 3 : ℝ) * (P.card : ℝ)) <
-      (μ a₀).toReal * ((P.filter fun x => ¬ good a₀ x).card : ℝ) :=
-    mul_lt_mul_of_pos_left (hbad_gt a₀ ha₀)
-      (ENNReal.toReal_pos ((μ.mem_support_iff a₀).mp ha₀) (PMF.apply_ne_top μ a₀))
-  have hsum_bad : Summable fun a => (μ a).toReal * ((P.filter fun x => ¬ good a x).card : ℝ) :=
-    (hsum_seed.mul_right (P.card : ℝ)).of_nonneg_of_le
-      (fun a => mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg _))
-      (fun a => mul_le_mul_of_nonneg_left
-        (Nat.cast_le.mpr (Finset.card_filter_le _ _)) ENNReal.toReal_nonneg)
-  have hlt_tsum := Summable.tsum_lt_tsum hgt hstrict (hsum_seed.mul_right _) hsum_bad
-  rw [tsum_mul_right, htsum_one, one_mul] at hlt_tsum
-  linarith
 
 /-- A deterministic `b`-bit algorithm recovering `k`-element subsets inside candidate sets of size
 at most `2 * k` can succeed on at most `2 ^ b * 2 ^ (2 * k)` subsets of `Fin n`. -/
@@ -243,7 +189,10 @@ theorem heavyHitters_randomized_space_lower_bound {σ : Type*} {n k b : ℕ}
       rw [Finset.length_toList, hScard, List.Nodup.count (Finset.nodup_toList S)]
       simp only [hmem, ↓reduceIte, mul_one]
       omega
-    obtain ⟨A, hA_supp, hA_good⟩ := exists_alg_good_card_ge μ P good herr
+    obtain ⟨A, hA_supp, hbad⟩ := Probability.PMF.exists_mem_support_card_filter_le μ P
+      (fun A S => ¬good A S) herr
+    have hA_good : (2 / 3 : ℝ) * P.card ≤ (P.filter (good A)).card := by
+      cast_linarith [Finset.card_filter_add_card_filter_not (s := P) (good A)]
     have hG_le : ((P.filter fun S => good A S).card : ℝ) ≤ ((2 ^ b * 2 ^ (2 * k) : ℕ) : ℝ) := by
       exact_mod_cast card_good_heavyHitters_le A (hspace A hA_supp)
     rw [hP_card] at hA_good

@@ -270,7 +270,9 @@ theorem abs_sum_lagrangeInt_smul_coeffs_le {d n B_sm : ℕ} (S : Finset (Fin n))
   rw [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul, Int.abs_eq_natAbs]
   exact mul_le_mul_of_nonneg_left (hsm i hi j) (Nat.cast_nonneg _)
 
-private theorem abs_sum_lagrangeInt_smul_le {d n B_sm : ℕ} (S : Finset (Fin n))
+/-- Coefficientwise bound on a Lagrange-weighted sum of `B_sm`-bounded polynomials in terms of
+`S.card * (n!) ^ 2`. -/
+theorem abs_sum_lagrangeInt_smul_le {d n B_sm : ℕ} (S : Finset (Fin n))
     (e_sm : Fin n → Negacyclic ℤ d)
     (hsm : ∀ i ∈ S, ∀ j : Fin d, |(e_sm i).coeffs j| ≤ (B_sm : ℤ)) (j : Fin d) :
     |(∑ i ∈ S, ThresholdRSA.lagrangeInt n S i • e_sm i).coeffs j| ≤
@@ -296,7 +298,8 @@ multiplies by the inverse of `(n!)^2` modulo `t`. -/
   (((ZMod.unitOfCoprime (Nat.factorial n ^ 2) (hcop.pow_left 2))⁻¹ : (ZMod t)ˣ) : ZMod t) •
     BGV.decrypt t 0 ⟨0, shamirCombine S ct partials⟩
 
-private theorem cancel_unit_factorial_sq {d t n : ℕ} (hcop : Nat.Coprime (Nat.factorial n) t)
+/-- Cancels the `((n!) ^ 2)` scalar factor modulo `t` using `ZMod.unitOfCoprime`. -/
+theorem cancel_unit_factorial_sq {d t n : ℕ} (hcop : Nat.Coprime (Nat.factorial n) t)
     (m : Negacyclic (ZMod t) d) :
     (((ZMod.unitOfCoprime (Nat.factorial n ^ 2) (hcop.pow_left 2))⁻¹ : (ZMod t)ˣ) : ZMod t) •
         (((Nat.factorial n ^ 2 : ℕ) : ZMod t) • m) = m := by

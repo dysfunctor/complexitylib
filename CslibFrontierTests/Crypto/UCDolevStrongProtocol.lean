@@ -9,6 +9,7 @@ Authors: Karn Seth
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Protocol
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Realize
+import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig.PPT
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSigConcrete
 import Mathlib.Tactic.NormNum
 
@@ -731,3 +732,124 @@ example (κ : ℕ) :
 end CslibFrontierTests.Crypto.ConcreteUcSyncSig
 
 end ConcreteUcSyncSig
+
+/-!
+## Word-State `fSyncSigWord` Execution, Codec, Strict-PPT, and Reply-Bound Tests
+-/
+
+section SyncSigWordPPTTests
+
+namespace CslibFrontierTests.Crypto.SyncSigWordPPT
+
+open Cslib Cslib.Crypto.Protocols.UC
+
+/-- Multi-round `n = 3, C = {1}` trace on `SyncSigWordState` over `List Bool` payloads: exercises
+round-0 signing, forgery rejection, round-1 honest relay, valid corrupt injection, round-2 inbox
+delivery (matching unordered `Finset` semantics), and `inspectParty`. -/
+theorem syncSigWord_multiRound_relay_and_forgery :
+    let m₁ : List Bool := [true, false, true, true, false]
+    let m₂ : List Bool := [false, false, true]
+    let ch0 : SyncSigChain 3 (List Bool) := ⟨m₁, [0]⟩
+    let ch01 : SyncSigChain 3 (List Bool) := ⟨m₁, [0, 1]⟩
+    let ch02 : SyncSigChain 3 (List Bool) := ⟨m₁, [0, 2]⟩
+    let chForge0 : SyncSigChain 3 (List Bool) := ⟨m₂, [0]⟩
+    let chForge01 : SyncSigChain 3 (List Bool) := ⟨m₂, [0, 1]⟩
+    let s0 : SyncSigWordState 3 := { corrupt := ({1} : Finset (Fin 3)) }
+    let s1 := (s0.onInput 0 3 0 (.sendRound 0 {ch0})).2
+    let s2 := (s1.onInput 0 3 2 (.sendRound 0 ∅)).2
+    let forgeR0 := s2.onBackdoor 0 3 (.inject 2 chForge0)
+    let adv0 := forgeR0.2.onBackdoor 0 3 .advanceRound
+    let inbox1 := adv0.2.onInput 0 3 2 .readInbox
+    let r1a := (adv0.2.onInput 0 3 0 (.sendRound 1 ∅)).2
+    let r1b := (r1a.onInput 0 3 2 (.sendRound 1 {ch02})).2
+    let view2 := r1b.onBackdoor 0 3 (.inspectParty 2)
+    let injOk := r1b.onBackdoor 0 3 (.inject 0 ch01)
+    let injBad := injOk.2.onBackdoor 0 3 (.inject 0 chForge01)
+    let adv1 := injBad.2.onBackdoor 0 3 .advanceRound
+    let inbox2 := adv1.2.onInput 0 3 0 .readInbox
+    forgeR0.1 = .injected false ∧ adv0.1 = .advanced true ∧
+      inbox1.1 = some (.inbox 1 {ch0}) ∧ view2.1 = .partyView 1 true {ch02} ∧
+      injOk.1 = .injected true ∧ injBad.1 = .injected false ∧ adv1.1 = .advanced true ∧
+      inbox2.1 = some (.inbox 2 {ch01, ch02}) := by
+  intro m₁ m₂ ch0 ch01 ch02 chForge0 chForge01 s0 s1 s2 forgeR0 adv0 inbox1 r1a r1b view2 injOk
+    injBad adv1 inbox2
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
+  rw [Finset.pair_comm]
+  decide
+
+/-- Codec round-trip, order-independence of `encChainSet`, and length bounds on a 19-bit payload
+(larger than any fixed small-domain encoding). -/
+theorem syncSigWord_codec_roundTrip_and_len :
+    let w : List Bool := List.replicate 17 true ++ [false, true]
+    let chA : SyncSigChain 3 (List Bool) := ⟨w, [0]⟩
+    let chB : SyncSigChain 3 (List Bool) := ⟨[false], [0, 2]⟩
+    let qIn : Fin 3 × SyncSigIn 3 (List Bool) := (0, .sendRound 12 {chA, chB})
+    let qBk : SyncSigBackQ 3 (List Bool) := .inject 2 chA
+    (syncSigPartyPort 3).queryDecoder.decode ((syncSigPartyPort 3).query qIn) = qIn ∧
+      (syncSigBackPort 3).queryDecoder.decode ((syncSigBackPort 3).query qBk) = qBk ∧
+      (syncSigIdealNetPort 3).queryDecoder.decode ((syncSigIdealNetPort 3).query (.inl qIn)) =
+        .inl qIn ∧
+      encChainSet 3 {chA, chB} = encChainSet 3 {chB, chA} ∧
+      39 ≤ (encSyncSigChain 3 chA).length ∧
+      (encChainSet 3 {chA, chB}).length ≤ ((syncSigPartyPort 3).query qIn).length ∧
+      (encSyncSigChain 3 chA).length ≤ ((syncSigBackPort 3).query qBk).length := by
+  intro w chA chB qIn qBk
+  refine ⟨(syncSigPartyPort 3).queryDecoder.decode_enc _,
+    (syncSigBackPort 3).queryDecoder.decode_enc _,
+    (syncSigIdealNetPort 3).queryDecoder.decode_enc _,
+    congrArg (encChainSet 3) (Finset.pair_comm chA chB),
+    ?_, length_syncSigPartyPort_query_sendRound_le 0 12 {chA, chB},
+    length_syncSigBackPort_query_inject_le 2 chA⟩
+  rw [length_encSyncSigChain]
+  have hw : chA.msg.length = 19 := rfl
+  omega
+
+/-- Non-vacuity witness instantiating `fSyncSigWord_isPPT`, `fSyncSigWord_exists_stepPolyBounded`,
+`not_fsyncSig_isPPT`, `not_isReplyBounded_fSyncSigWord`, `not_isReplyBounded_fsyncSig`,
+`fSyncSigWord_replyCap_zero`, `fSyncSigWord_exists_reachable_reply_gt`, and
+`eval_exec_fSyncSigWord_eq`. -/
+theorem syncSigWord_ppt_and_replyBounds {AdvQ AdvR : Type}
+    (A : ExecAdversary 3 (SyncSigIn 3 (List Bool)) (SyncSigOut 3 (List Bool))
+      (SyncSigBackQ 3 (List Bool)) (SyncSigBackR 3 (List Bool)) AdvQ AdvR)
+    (Z : Environment 3 (SyncSigIn 3 (List Bool)) (SyncSigOut 3 (List Bool)) AdvQ AdvR)
+    (Z₀ : ℕ → List Bool →
+      ProbOracleComp (protocolSpec 3 (SyncSigIn 3 (List Bool)) (SyncSigOut 3 (List Bool))
+        (SyncSigBackQ 3 (List Bool)) (SyncSigBackR 3 (List Bool))) Bool) :
+    (fSyncSigWord 3 0 2).IsPPT (syncSigPartyPort 3) (syncSigBackPort 3) ∧
+      (fSyncSigWord 3 0 2).toProtocol.IsPPT (syncSigPartyPort 3) (syncSigBackPort 3) ∧
+      (∃ cert : PPTCertificate (fSyncSigWord 3 0 2).toProtocol WordInterface.empty
+        (WordInterface.protocol (syncSigPartyPort 3) (syncSigBackPort 3)),
+        StepPolyBounded cert 11 1) ∧
+      ¬ (fsyncSig 3 0 2 (List Bool)).IsPPT (syncSigPartyPort 3) (syncSigBackPort 3) ∧
+      ¬ Machine.IsReplyBounded (fSyncSigWord 3 0 0).toProtocol WordInterface.empty
+        (WordInterface.protocol (syncSigPartyPort 3) (syncSigBackPort 3)) ∧
+      ¬ Machine.IsReplyBounded (fSyncSigWord 3 0 2).toProtocol WordInterface.empty
+        (WordInterface.protocol (syncSigPartyPort 3) (syncSigBackPort 3)) ∧
+      ¬ Machine.IsReplyBounded (fsyncSig 3 0 2 (List Bool)).toProtocol WordInterface.empty
+        (WordInterface.protocol (syncSigPartyPort 3) (syncSigBackPort 3)) ∧
+      Computational.ReplyCapOn (fSyncSigWord 3 0 0).toProtocol WordInterface.empty
+        (WordInterface.protocol (syncSigPartyPort 3) (syncSigBackPort 3)) ({1} : Finset (Fin 3))
+        Z₀ ∧
+      (exec (fSyncSigWord 3 0 2).toProtocol A ({1} : Finset (Fin 3)) Z 4 []).eval =
+        (exec (fsyncSig 3 0 2 (List Bool)).toProtocol A ({1} : Finset (Fin 3)) Z 4 []).eval ∧
+      (∃ (trace : List ((Fin 3 × SyncSigIn 3 (List Bool)) ⊕ SyncSigBackQ 3 (List Bool)))
+          (q : (Fin 3 × SyncSigIn 3 (List Bool)) ⊕ SyncSigBackQ 3 (List Bool)),
+        let s := trace.foldl (SyncSigWordState.step 0 2) { corrupt := ∅ }
+        10 < match q with
+          | .inl (i, x) => ((syncSigPartyPort 3).reply (s.onInput 0 2 i x).1).length
+          | .inr bq => ((syncSigBackPort 3).reply (s.onBackdoor 0 2 bq).1).length) :=
+  ⟨fSyncSigWord_isPPT 3 0 2, (fSyncSigWord_isPPT 3 0 2).toProtocol,
+    fSyncSigWord_exists_stepPolyBounded 3 0 2,
+    not_fsyncSig_isPPT 3 0 2 _ _, not_isReplyBounded_fSyncSigWord 3 0 0,
+    not_isReplyBounded_fSyncSigWord 3 0 2, not_isReplyBounded_fsyncSig 3 0 2,
+    fSyncSigWord_replyCap_zero 3 0 {1} Z₀, eval_exec_fSyncSigWord_eq 0 2 A {1} Z 4 [],
+    by
+      obtain ⟨tr, q, hq⟩ := fSyncSigWord_exists_reachable_reply_gt 3 0 Nat.zero_lt_two ∅ 10
+      refine ⟨tr, q, ?_⟩
+      rcases q with ⟨i, x⟩ | bq
+      · exact hq
+      · exact hq⟩
+
+end CslibFrontierTests.Crypto.SyncSigWordPPT
+
+end SyncSigWordPPTTests

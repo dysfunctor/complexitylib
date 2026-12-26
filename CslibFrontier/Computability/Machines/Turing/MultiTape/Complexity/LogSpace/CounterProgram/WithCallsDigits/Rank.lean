@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.RankParts
-import CslibFrontier.Foundations.Data.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.SmallFrame
 
 /-!
 # The zero-padded `k`-th largest of a family of streams as a digit procedure
@@ -259,46 +259,24 @@ private theorem count_triple {g : List ℕ} (hOkg : Ok g) {t k K i q cr : ℕ} {
         y'.2.getD cr 0 = (List.range (g.getD rn 0)).countP
           fun v => decide ((cmpPrefix (x g i) (x g v) K + 13).toNat < q) := by
   obtain ⟨-, -, hsg⟩ := hg g hOkg
-  have h2 := hfr.2.1
   have hn := hsg.getD_lt rn
-  have s0 : Small L M (write g pl t) := hsg.write hpl (hfr.1 ▸ hrs.getD_lt 1)
-  have hF : ∀ r₁, Small 16 M r₁ → Fits W G (write g pl t, r₁) :=
-    fun _ h => fits_of_small hW (s0.width_le.trans hG) h
-  have hcnt := Triple.countSat (P := P) (w := w) (W := W) (G := G)
-    (n := D * t + (b + 5 * D + 19 * (2 * M + 1) + 49)) (pre := (· = (write g pl t, rr)))
-    (s := cmpTest pl ia ib c q) (m := g.getD rn 0) (S := g.getD rn 0)
+  refine (Triple.countSat_small (X := (· = 10)) (c := cr) (z := 9) (t := 10) (m := g.getD rn 0)
+    (S := g.getD rn 0) (b := .reg 2) (sat := .reg 2)
     (T := fun v => decide ((cmpPrefix (x g i) (x g v) K + 13).toNat < q))
-    (I := fun _ x' => x'.1 = write g pl t ∧ Small 16 M x'.2 ∧
-      ∀ j, j ≠ cr → j ≠ 9 → j ≠ 10 → x'.2.getD j 0 = rr.getD j 0) (sat := .reg 2) hcr₉
-    (fun g' r' h => by
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-      refine ⟨hF _ hrs, hF _ (hrs.write hcr (by omega)), rfl,
-        (hrs.write hcr (by omega)).write (by norm_num) (by omega), fun j h₁ h₂ _ => ?_⟩
-      rw [getD_write_ne h₂, getD_write_ne h₁])
-    (fun _ ⟨g', r'⟩ ⟨hx₁, hx₂, hx₃⟩ => ⟨by
-      rw [Expr.eval_reg, hx₃ 2 (by omega) (by omega) (by omega), h2], by
-      simp only at hx₁; subst hx₁; exact hF _ hx₂⟩)
-    (fun k hk => by
-      rintro ⟨g', r'⟩ ⟨⟨hg', hsm, hag⟩, hz, hc'⟩
-      simp only at hg' hz hc' hsm hag
-      subst hg'
-      obtain ⟨_, hrun, rfl⟩ := cmpTest_triple hc he hd hOk hx hg hia hib hab hpl hD hM hW hG hOkg
-        hsm (hfr.of_eq fun j hj => hag j (by omega) (by omega) (by omega))
-        (by rw [hag 6 (by omega) (by omega) (by omega), h6]) hz hi hk hKt hK hq _ rfl
-      have hmin := min_le_left (g.getD rn 0) ((List.range (k + 1)).countP
-        fun v => decide ((cmpPrefix (x g i) (x g v) K + 13).toNat < q))
-      have hs₁ := hsm.write (i := 10) (by norm_num) (v := q - (cmpPrefix (x g i) (x g k) K +
-        13).toNat) (by omega)
-      have hs₂ := hs₁.write hcr (lt_of_le_of_lt hmin hn)
-      refine ⟨_, hrun, by rw [getD_write_ne (by norm_num), hz], by rw [getD_write_ne hcr₁₀, hc'],
-        by rw [Expr.eval_reg, getD_write_ne (by norm_num), hag 2 (by omega) (by omega) (by omega),
-          h2], ?_, hF _ hs₂, rfl, hs₂.write (by norm_num) (by omega), fun j h₁ h₂ h₃ => ?_⟩
-      · rw [getD_write_self]
-        simp only [decide_eq_true_eq]
-        omega
-      · rw [getD_write_ne h₂, getD_write_ne h₁, getD_write_ne h₃, hag j h₁ h₂ h₃])
-  refine hcnt.conseq (fun _ h => h) fun _ ⟨⟨hy₁, hy₂, hy₃⟩, hy₄⟩ => ⟨hy₁, hy₂, hy₃, ?_⟩
-  rw [hy₄, min_eq_right ((List.countP_le_length).trans (List.length_range).le)]
+    (fits_write hsg hpl (hfr.1 ▸ hrs.getD_lt 1) hW hG) hrs hcr (by norm_num) hcr₉ hcr₁₀
+    (by norm_num) hn (fun r _ hr => by
+      rw [Expr.eval_reg, hr 2 (by omega) (by omega) (by omega), hfr.2.1]
+      exact ⟨rfl, rfl⟩) fun v hv r hr hag hz _ h => ?_).conseq (fun _ h => h)
+    fun _ ⟨h₁, h₂, h₃, h₄⟩ => ⟨h₁, h₂, fun j a b c => h₃ j c a b, ?_⟩
+  · subst h
+    obtain ⟨_, hrun, rfl⟩ := cmpTest_triple hc he hd hOk hx hg hia hib hab hpl hD hM hW hG hOkg
+      hr (hfr.of_eq fun j hj => hag j (by omega) (by omega) (by omega))
+      (by rw [hag 6 (by omega) (by omega) (by omega), h6]) hz hi hv hKt hK hq _ rfl
+    refine ⟨_, hrun, rfl, hr.write (by norm_num) (by omega), fun j hj => getD_write_ne hj, ?_⟩
+    rw [getD_write_self]
+    simp only [decide_eq_true_eq]
+    omega
+  · rw [h₄, min_eq_right ((List.countP_le_length).trans (List.length_range).le)]
 
 /-- **The witness test** at the index `i` at the place `K`: it leaves in local register `7` a
 positive value exactly if at least `k` comparisons with `i` have a code below `14` and fewer than
@@ -358,32 +336,18 @@ private theorem rankSearch_triple {g : List ℕ} (hOkg : Ok g) {t K k : ℕ} {rr
         y'.2.getD 5 0 =
           ((List.range (g.getD rn 0)).find? (rankWitness (x g) (g.getD rn 0) k K)).getD
             (g.getD rn 0) := by
-  have h2 := hfr.2.1
-  have hn := (hg g hOkg).2.2.getD_lt rn
-  have hF := fits_write (hg g hOkg).2.2 hpl (hfr.1 ▸ hrs.getD_lt 1) hW hG
-  refine (Triple.search (a := 5) (z := 6) (t := 7) (m := g.getD rn 0)
-    (T := rankWitness (x g) (g.getD rn 0) k K) (I := fun _ x' => x'.1 = write g pl t ∧
-      Small 16 M x'.2 ∧ ∀ j, j < 5 ∨ 11 < j → x'.2.getD j 0 = rr.getD j 0) (by norm_num)
-    (fun g' r' h => ?_) (fun _ ⟨g', r'⟩ ⟨hx₁, hx₂, hx₃⟩ => ⟨?_, ?_⟩) fun k' hk' => ?_).conseq
-    (fun _ h => h) fun _ ⟨⟨h₁, h₂, h₃⟩, h₄⟩ => ⟨h₁, h₂, h₃, h₄⟩
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-    have hs := hrs.write (i := 5) (by norm_num) hn
-    exact ⟨by rw [Expr.eval_reg, h2], hF _ hrs, hF _ hs, rfl, hs.write (by norm_num) (by omega),
-      fun j hj => by rw [getD_write_ne (by omega), getD_write_ne (by omega)]⟩
-  · rw [Expr.eval_reg, hx₃ 2 (by omega), h2]
-  · simp only at hx₁; subst hx₁; exact hF _ hx₂
-  · rintro ⟨g', r'⟩ ⟨⟨hg', hsm, hag⟩, hz, ha⟩
-    simp only at hg' hz ha hsm hag
-    subst hg'
-    obtain ⟨⟨g₁, r₁⟩, hrun, rfl, hs₁, hag₁, hw₁⟩ := witTest_triple hc he hd hOk hx hg hia hib hab
-      hpl hD hM hW hG hOkg hsm (hfr.of_eq fun j hj => hag j (by omega)) hz hk' hKt hK _ rfl
-    have hs₂ := hs₁.write (i := 5) (by norm_num) (lt_of_le_of_lt
-      (Cslib.ForMathlib.List.find?_range_getD_le_of_le (rankWitness (x g) (g.getD rn 0) k K)
-        (m := k' + 1) (by omega)) hn)
-    refine ⟨_, hrun, by rw [hag₁ 6 (by omega), hz], by rw [hag₁ 5 (by omega), ha], ?_, hF _ hs₂,
-      rfl, hs₂.write (by norm_num) (by omega), fun j hj => ?_⟩
-    · simpa only [rankWitness, decide_eq_true_eq] using hw₁
-    · rw [getD_write_ne (by omega), getD_write_ne (by omega), hag₁ j (by omega), hag j hj]
+  refine (Triple.search_small (X := fun j => 7 ≤ j ∧ j ≤ 11) (a := 5) (z := 6) (t := 7)
+    (b := .reg 2) (T := rankWitness (x g) (g.getD rn 0) k K)
+    (fits_write (hg g hOkg).2.2 hpl (hfr.1 ▸ hrs.getD_lt 1) hW hG) hrs (by norm_num) (by norm_num)
+    (by norm_num) (by omega) (by omega) ((hg g hOkg).2.2.getD_lt rn)
+    (fun r _ hr => by rw [Expr.eval_reg, hr 2 (by omega) (by omega) (by omega), hfr.2.1])
+    fun k' hk' r hr hag hz _ h => ?_).conseq (fun _ h => h)
+    fun _ ⟨h₁, h₂, h₃, h₄⟩ => ⟨h₁, h₂, fun j hj => h₃ j (by omega) (by omega) (by omega), h₄⟩
+  subst h
+  refine (witTest_triple hc he hd hOk hx hg hia hib hab hpl hD hM hW hG hOkg hr
+    (hfr.of_eq fun j hj => hag j (by omega) (by omega) (by omega)) hz hk' hKt hK _ rfl).imp
+    fun _ ⟨hrun, h₁, h₂, h₃, h₄⟩ => ⟨hrun, h₁, h₂, fun j hj => h₃ j (by omega), ?_⟩
+  simpa only [rankWitness, decide_eq_true_eq] using h₄
 
 /-- **One rank of prefixes**: `rankAt` leaves the positive part of the `k`-th largest prefix
 through the place `t + off` modulo `256` in local register `R`. It changes only local registers

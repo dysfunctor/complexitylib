@@ -11,12 +11,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulCompleteness
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulProtocolWord
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulProtocolWord.NetPPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.Cost
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.Equiv
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.EquivCore
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.PurePolyTime
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulWordRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Completeness
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.HComMulSound
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Realize
@@ -3035,3 +3037,225 @@ private example :
       (ComputableInPolyTime.unary_to_binary.comp (.snd _ _)) .id'⟩
 
 end CslibFrontierTests.Crypto.HComMulWordPPTTests
+
+/-!
+## External `module`-mode tests for `HComMulWordRealize`
+-/
+namespace CslibFrontierTests.Crypto.HComMulWordRealizeTests
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.HComMulSimWord
+open Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
+
+private def linCap (κ : ℕ) : ℕ := κ + 2
+
+private theorem computable_linCap : ComputableInPolyTime linCap encUnary encNat := by
+  unfold linCap
+  realize_ppt
+
+private theorem polyBounded_linCap : PolynomiallyBounded linCap := by
+  unfold linCap
+  fun_prop
+
+-- All strict-PPT endpoint/simulator certificates and the concrete and asymptotic emulation steps
+-- share their ports and capacity hypothesis at `cap κ = κ + 2`; `hComMulWord_concreteEmulates` also
+-- accepts the superpolynomial binary capacity `cap κ = 2 ^ κ` (where the error bound is `≥ 1`).
+private example {Q R : Type} (control : WordPort Q R) :
+    (hComMulWordProtocol linCap).IsPPT hcomMulPartyPort hcomMulCompNetPort ∧
+      (fHComMulWord linCap).IsPPT hcomMulPartyPort hcomMulBackPort ∧
+      (hComMulSimWord linCap).IsPPT (hComMulTarget Q R).network (hComMulSource control).network ∧
+      Machine.IsPPTFamily
+        (execMachine (fHComMulWord linCap).toProtocol (hComMulSimWord linCap))
+        WordInterface.empty (WordInterface.exec hcomMulPartyPort hcomMulRealNetPort) ∧
+      Computational.ConcreteEmulates (hComMulRuntimeSource control) (hComMulRuntimeTarget control)
+        (hComMulWordProtocol linCap) (fHComMulWord linCap).toProtocol (fun _ b => b)
+        (fun κ _ => (linCap κ : ℝ≥0) * ((κ + 2 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)) ∧
+      Computational.ConcreteEmulates (hComMulRuntimeSource control) (hComMulRuntimeTarget control)
+        (hComMulWordProtocol fun κ => 2 ^ κ) (fHComMulWord fun κ => 2 ^ κ).toProtocol (fun _ b => b)
+        (fun κ _ => ((2 ^ κ : ℕ) : ℝ≥0) * ((κ + 2 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)) ∧
+      (1 : ℝ≥0) ≤ ((2 ^ 7 : ℕ) : ℝ≥0) * ((7 + 2 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (7 + 1) ∧
+      Computational.EmulatesOn hcomMulPartyPort control (hComMulSource control) (hComMulTarget Q R)
+        (hComMulWordProtocol linCap) (fHComMulWord linCap).toProtocol ∧
+      Computational.EmulatesOn hcomMulPartyPort control (hComMulSource control) (hComMulTarget Q R)
+        (hComMulWordProtocol linCap) (fHComMul linCap).toProtocol :=
+  ⟨hComMulWordProtocol_isPPT computable_linCap,
+    fHComMulWord_isPPT computable_linCap,
+    hComMulSimWord_isPPT computable_linCap,
+    isPPTFamily_execMachine_hComMulSimWord computable_linCap,
+    hComMulWord_concreteEmulates computable_linCap control,
+    hComMulWord_concreteEmulates ComputableInPolyTime.binary_two_pow control,
+    (by
+      rw [← NNReal.coe_le_coe]
+      simp only [NNReal.coe_one, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_inv,
+        NNReal.coe_natCast, NNReal.coe_ofNat]
+      norm_num),
+    hComMulWord_emulatesOn_fHComMulWord_admissible computable_linCap polyBounded_linCap control,
+    hComMulWord_emulatesOn_admissible computable_linCap polyBounded_linCap control⟩
+
+-- Concrete numeric error and exact zero-error regimes at `cap κ = κ + 2`: the error is strictly
+-- between `0` and `1 / 2` at `κ = 7` (`81 / 256 < 1 / 2`) and below `1 / 10` at `κ = 10`
+-- (`144 / 2048 < 1 / 10`), and distinguishing advantage is `0` when both parties are honest
+-- (`C = ∅`) or both are corrupted (`C = Finset.univ`), for both `dummyAdversary` and any `A`.
+private example {Q R : Type}
+    (A : ExecAdversary 2 HComMulInput HComMulOutput HComMulCompNetQ HComMulCompNetR Q R)
+    (Z : Environment 2 HComMulInput HComMulOutput Q R)
+    (ZD : Environment 2 HComMulInput HComMulOutput
+      (RoutedNetQ 2 HComMulInput HComMulCompNetQ) (RoutedNetR HComMulOutput HComMulCompNetR))
+    (κ : ℕ) (z : List Bool) :
+    let D := dummyAdversary 2 (RoutedNetQ 2 HComMulInput HComMulCompNetQ)
+      (RoutedNetR HComMulOutput HComMulCompNetR)
+    let err7 : ℝ≥0 := (linCap 7 : ℝ≥0) * ((7 + 2 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (7 + 1)
+    (0 < err7 ∧ err7 < (2 : ℝ≥0)⁻¹) ∧
+      advantage (hComMulWordProtocol linCap) (fHComMulWord linCap).toProtocol D
+        (hComMulSimWord linCap) {0} ZD 7 z < (2 : ℝ≥0)⁻¹ ∧
+      advantage (hComMulWordProtocol linCap) (fHComMulWord linCap).toProtocol A
+        (compSim (hComMulSimWord linCap) A) {0} Z 7 z < (2 : ℝ≥0)⁻¹ ∧
+      advantage (hComMulWordProtocol linCap) (fHComMulWord linCap).toProtocol A
+        (compSim (hComMulSimWord linCap) A) {1} Z 10 z < (10 : ℝ≥0)⁻¹ ∧
+      advantage (hComMulWordProtocol linCap) (fHComMulWord linCap).toProtocol D
+        (hComMulSimWord linCap) ∅ ZD κ z = 0 ∧
+      advantage (hComMulWordProtocol linCap) (fHComMulWord linCap).toProtocol D
+        (hComMulSimWord linCap) Finset.univ ZD κ z = 0 ∧
+      advantage (hComMulWordProtocol linCap) (fHComMulWord linCap).toProtocol A
+        (compSim (hComMulSimWord linCap) A) ∅ Z κ z = 0 ∧
+      advantage (hComMulWordProtocol linCap) (fHComMulWord linCap).toProtocol A
+        (compSim (hComMulSimWord linCap) A) Finset.univ Z κ z = 0 := by
+  intro D err7
+  have herr7 : 0 < err7 ∧ err7 < (2 : ℝ≥0)⁻¹ := by norm_num [err7, linCap]
+  refine ⟨herr7,
+    (advantage_hComMulWord_dummy_le linCap {0} ZD 7 z).trans_lt herr7.2,
+    (advantage_hComMulWord_compSim_le linCap A {0} Z 7 z).trans_lt herr7.2,
+    (advantage_hComMulWord_compSim_le linCap A {1} Z 10 z).trans_lt (by norm_num [linCap]),
+    ?_, ?_, ?_, ?_⟩
+  · rw [advantage, eval_exec_hComMulWord_bothHonest linCap κ (Finset.notMem_empty 0)
+      (Finset.notMem_empty 1), Game.advantage_self]
+  · rw [advantage, eval_exec_hComMulWord_bothCorrupt linCap κ (Finset.mem_univ 0)
+      (Finset.mem_univ 1), Game.advantage_self]
+  · rw [advantage, exec_eq_exec_dummy, exec_compSim, eval_exec_hComMulWord_bothHonest linCap κ
+      (Finset.notMem_empty 0) (Finset.notMem_empty 1), Game.advantage_self]
+  · rw [advantage, exec_eq_exec_dummy, exec_compSim, eval_exec_hComMulWord_bothCorrupt linCap κ
+      (Finset.mem_univ 0) (Finset.mem_univ 1), Game.advantage_self]
+
+-- Positive `RuntimeBudget` and asymptotic non-vacuity witness at `cap κ = κ + 2` for every static
+-- corruption set `C`: `dummyAdversary`, an auxiliary-input-reading strict-PPT environment `Z`, and
+-- the scaling sampler `encUnary` satisfy both asymptotic witnesses and admit a polynomial
+-- `RuntimeBudget` schedule with positive `env.states` and sampled advantage `< 1 / 2` at `κ = 7`.
+private example (C : Finset (Fin 2)) :
+    let D := dummyAdversary 2 (RoutedNetQ 2 HComMulInput HComMulCompNetQ)
+      (RoutedNetR HComMulOutput HComMulCompNetR)
+    let Z : Environment 2 HComMulInput HComMulOutput
+        (RoutedNetQ 2 HComMulInput HComMulCompNetQ)
+        (RoutedNetR HComMulOutput HComMulCompNetR) := fun _ z => pure (z.headD false)
+    let draw : Computational.Sampler := fun κ => pure (encUnary κ)
+    Computational.Close (exec (hComMulWordProtocol linCap) D C Z)
+        (exec (fHComMulWord linCap).toProtocol (hComMulSimWord linCap) C Z) ∧
+      Computational.Close (exec (hComMulWordProtocol linCap) D C Z)
+        (exec (fHComMulWord linCap).toProtocol (compSim (hComMulSimWord linCap) D) C Z) ∧
+      ∃ budget : ℕ → Computational.RuntimeBudget,
+        Computational.RuntimeBudget.IsPolynomial budget ∧
+        (∀ κ, 0 < (budget κ).env.states ∧
+          (hComMulRuntimeSource hcomMulRealNetPort).tester κ (budget κ) D C Z draw ∧
+          Game.advantage
+            (Computational.sampled (exec (hComMulWordProtocol linCap) D C Z) draw κ)
+            (Computational.sampled (exec (fHComMulWord linCap).toProtocol
+              (compSim (hComMulSimWord linCap) D) C Z) draw κ) ≤
+            (linCap κ : ℝ≥0) * ((κ + 2 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)) ∧
+        Game.advantage
+          (Computational.sampled (exec (hComMulWordProtocol linCap) D C Z) draw 7)
+          (Computational.sampled (exec (fHComMulWord linCap).toProtocol
+            (compSim (hComMulSimWord linCap) D) C Z) draw 7) < (2 : ℝ≥0)⁻¹ := by
+  intro D Z draw
+  have hZ : Z.IsPPT hcomMulPartyPort hcomMulRealNetPort :=
+    (show ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool by
+      realize_ppt).isOraclePPTOn.congr fun _ _ _ _ => rfl
+  have hdraw : IsPPTOn encUnary encBits draw :=
+    (ComputableInPolyTime.of_eq fun _ => rfl :
+      ComputableInPolyTime (fun κ => encUnary κ) encUnary encBits).isPPTOn
+  obtain ⟨budget, hpoly, _, hrun⟩ :=
+    Computational.exists_polyRuntimeSchedule hZ hdraw (fun _ => 0) (.const 0)
+  have hC := hComMulWord_concreteWitness computable_linCap hcomMulRealNetPort
+    hComMulSource_eligible_dummy
+  have hstep (κ : ℕ) :
+      0 < (budget κ).env.states ∧
+        (hComMulRuntimeSource hcomMulRealNetPort).tester κ (budget κ) D C Z draw ∧
+        Game.advantage
+          (Computational.sampled (exec (hComMulWordProtocol linCap) D C Z) draw κ)
+          (Computational.sampled (exec (fHComMulWord linCap).toProtocol
+            (compSim (hComMulSimWord linCap) D) C Z) draw κ) ≤
+          (linCap κ : ℝ≥0) * ((κ + 2 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1) := by
+    have ht : (hComMulRuntimeSource hcomMulRealNetPort).tester κ (budget κ) D C Z draw :=
+      ⟨trivial, Nat.zero_le _, hrun κ⟩
+    have hpos : 0 < (budget κ).env.states := by
+      have henv := (hrun κ).1
+      cases hst : (budget κ).env with
+      | mk tapes states steps =>
+        rw [hst] at henv
+        cases states with
+        | zero => exact absurd henv Computational.not_withinEnvControlTime_zero_states
+        | succ m => exact Nat.succ_pos m
+    exact ⟨hpos, ht, hC.bound κ (budget κ) C Z draw ht⟩
+  exact ⟨(hComMulWordDummyWitness computable_linCap polyBounded_linCap).close C Z ⟨hZ, trivial⟩,
+    (hComMulWordWitness computable_linCap polyBounded_linCap hcomMulRealNetPort
+      hComMulSource_eligible_dummy).close C Z ⟨hZ, trivial⟩,
+    budget, hpoly, hstep, (hstep 7).2.2.trans_lt (by norm_num [linCap])⟩
+
+-- Zero-capacity boundary (`cap κ = 0`, `κ = 0`, `z = []`) and negative witnesses rejecting
+-- degenerate zero-state `RuntimeBudget`s on both `hComMulRuntimeSource` and `hComMulRuntimeTarget`.
+private example (C : Finset (Fin 2)) :
+    let cap0 : ℕ → ℕ := fun _ => 0
+    let D := dummyAdversary 2 (RoutedNetQ 2 HComMulInput HComMulCompNetQ)
+      (RoutedNetR HComMulOutput HComMulCompNetR)
+    let Z : Environment 2 HComMulInput HComMulOutput
+        (RoutedNetQ 2 HComMulInput HComMulCompNetQ)
+        (RoutedNetR HComMulOutput HComMulCompNetR) := fun _ z => pure (z.headD false)
+    let draw : Computational.Sampler := fun _ => pure []
+    Computational.ConcreteEmulates (hComMulRuntimeSource hcomMulRealNetPort)
+        (hComMulRuntimeTarget hcomMulRealNetPort) (hComMulWordProtocol cap0)
+        (fHComMulWord cap0).toProtocol (fun _ b => b)
+        (fun κ _ => (cap0 κ : ℝ≥0) * ((κ + 2 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)) ∧
+      Computational.EmulatesOn hcomMulPartyPort hcomMulRealNetPort
+        (hComMulSource hcomMulRealNetPort)
+        (hComMulTarget (RoutedNetQ 2 HComMulInput HComMulCompNetQ)
+          (RoutedNetR HComMulOutput HComMulCompNetR))
+        (hComMulWordProtocol cap0) (fHComMulWord cap0).toProtocol ∧
+      Computational.EmulatesOn hcomMulPartyPort hcomMulRealNetPort
+        (hComMulSource hcomMulRealNetPort)
+        (hComMulTarget (RoutedNetQ 2 HComMulInput HComMulCompNetQ)
+          (RoutedNetR HComMulOutput HComMulCompNetR))
+        (hComMulWordProtocol cap0) (fHComMul cap0).toProtocol ∧
+      advantage (hComMulWordProtocol cap0) (fHComMulWord cap0).toProtocol D
+        (compSim (hComMulSimWord cap0) D) C Z 0 [] = 0 ∧
+      ¬ (hComMulRuntimeSource hcomMulRealNetPort).tester 0
+        ⟨⟨0, 0, 0⟩, ⟨0, 0, 0⟩, 0, 0⟩ D C Z draw ∧
+      ¬ (hComMulRuntimeSource hcomMulRealNetPort).tester 7
+        ⟨⟨2, 0, 100⟩, ⟨2, 1, 100⟩, 16, 8⟩ D C Z draw ∧
+      ¬ (hComMulRuntimeTarget hcomMulRealNetPort).tester 0
+        ⟨⟨0, 0, 0⟩, ⟨0, 0, 0⟩, 0, 0⟩ (hComMulSimWord cap0) C Z draw := by
+  intro cap0 D Z draw
+  have hcap0 : ComputableInPolyTime cap0 encUnary encNat := .const 0
+  have hpoly0 : PolynomiallyBounded cap0 := .const 0
+  refine ⟨hComMulWord_concreteEmulates hcap0 hcomMulRealNetPort,
+    hComMulWord_emulatesOn_fHComMulWord_admissible hcap0 hpoly0 hcomMulRealNetPort,
+    hComMulWord_emulatesOn_admissible hcap0 hpoly0 hcomMulRealNetPort,
+    le_antisymm ?_ zero_le,
+    fun ⟨_, _, hrun, _⟩ => Computational.not_withinEnvControlTime_zero_states hrun,
+    fun ⟨_, _, hrun, _⟩ => Computational.not_withinEnvControlTime_zero_states hrun,
+    fun ⟨_, _, hrun, _⟩ => Computational.not_withinEnvControlTime_zero_states hrun⟩
+  simpa [cap0] using advantage_hComMulWord_compSim_le cap0 D C Z 0 []
+
+-- Honest-run completeness transfer at `cap κ = κ + 2`, `κ = 2` (`linCap 2 = 4`), `C = ∅`: both the
+-- word-state real execution and the simulated word-state ideal execution output `true` with
+-- probability `1` for every input pair `(a, b)`.
+private example (a b : Bool) (z : List Bool) :
+    (exec (hComMulWordProtocol linCap) (dummyAdversary 2 _ _) ∅
+        (hComMulHonestEnv linCap a b) 2 z).eval = PMF.pure true ∧
+      (exec (fHComMulWord linCap).toProtocol (hComMulSimWord linCap) ∅
+        (hComMulHonestEnv linCap a b) 2 z).eval = PMF.pure true := by
+  have hreal : (exec (hComMulWordProtocol linCap) (dummyAdversary 2 _ _) ∅
+      (hComMulHonestEnv linCap a b) 2 z).eval = PMF.pure true := by
+    rw [eval_exec_hComMulWordProtocol_eq]
+    exact eval_exec_hComMulHonestEnv linCap 2 (by decide) a b z
+  exact ⟨hreal, (eval_exec_hComMulWord_bothHonest linCap 2 (Finset.notMem_empty 0)
+    (Finset.notMem_empty 1) (hComMulHonestEnv linCap a b) z).symm.trans hreal⟩
+
+end CslibFrontierTests.Crypto.HComMulWordRealizeTests

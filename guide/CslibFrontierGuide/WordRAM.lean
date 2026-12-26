@@ -360,7 +360,8 @@ tag := "word-ram-next"
   that keep a stack in memory. {name}`Cslib.Algorithms.WordRAM.RecursiveFibonacci.executes` is a
   small example with two recursive calls.
 * *Randomness.* The instruction `d ← rand s` draws a random number.
-  {name}`Cslib.WordRAM.evalRand` gives the probability distribution of the outcomes of a program.
+  {name}`Cslib.WordRAM.evalRand` runs a program for a limited number of steps and gives the
+  probability distribution of the results, some of which may still be running.
 * *More algorithms.* The [algorithms guide][algorithms-guide] lists verified programs for sorting,
   graphs, strings and more.
 

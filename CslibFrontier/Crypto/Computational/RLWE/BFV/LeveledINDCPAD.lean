@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.INDCPAD
 public import CslibFrontier.Crypto.Computational.RLWE.RankOne
 public import CslibFrontier.Init
 
-import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.FinCases
@@ -631,9 +630,7 @@ theorem bfvLeveled_indCPADSmudgingContract {d t q m : ℕ} [NeZero t] [NeZero q]
           (es.map fun e' => if b then e'.msg1 else e'.msg0) (es.map INDCPADEntry.ct) :=
         List.forall₂_iff_get.mpr ⟨by simp, fun i hi₁ _ => by
           have hi : i < es.length := by simpa using hi₁
-          obtain ⟨_, _, hgi⟩ :=
-            (List.mapM_eq_some_iff_forall₂.mp hmap).flip.exists_mem_of_mem (List.getElem_mem hi)
-          simpa using hst.2 es[i] (List.mem_of_getElem? hgi)⟩
+          simpa using hst.2 es[i] (mem_of_mapM_getElem? hmap es[i] (List.getElem_mem hi))⟩
       have hres := validPair_eval P auts freshBd hst.1 op hfor
       cases b <;> simpa [bfvLeveledScheme] using hres
   dec b kp _ st idx e hst hget heq := by
@@ -674,9 +671,7 @@ private theorem bfvLeveled_tagContract {d t q m : ℕ} [NeZero q] (P : LeveledPa
           (es.map fun e' => if b then e'.msg1 else e'.msg0) (es.map INDCPADEntry.ct) :=
         List.forall₂_iff_get.mpr ⟨by simp, fun i hi₁ _ => by
           have hi : i < es.length := by simpa using hi₁
-          obtain ⟨_, _, hgi⟩ := (List.mapM_eq_some_iff_forall₂.mp hmap).flip.exists_mem_of_mem
-            (List.getElem_mem hi)
-          simpa using hst es[i] (List.mem_of_getElem? hgi)⟩
+          simpa using hst es[i] (mem_of_mapM_getElem? hmap es[i] (List.getElem_mem hi))⟩
       have hres := validTag_eval P auts freshBd kp.pk op hfor
       cases b <;> simpa only [bfvLeveledScheme, ↓reduceIte, Bool.false_eq_true, List.map_map,
         Function.comp_def] using hres

@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Choose.Central
 import CslibFrontier.Probability.Concentration
+import CslibFrontier.Probability.Minimax.Counting
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
@@ -409,22 +410,6 @@ private theorem jks_bad_prob_le {N r : ℕ} {g : ℝ} (hN : 0 < N)
     simp only [Set.mem_ofPred_eq, hsum_hd, hmean, hx, ↓reduceIte] at hRs ⊢
     linarith
 
-/-- Yao averaging over a finite PMF: some outcome attains at most the expected value. -/
-private theorem exists_le_sum_pmf_mul {α : Type*} [Fintype α] (p : PMF α) (f : α → ℝ)
-    {c : ℝ} (h : ∑ a, (p a).toReal * f a ≤ c) : ∃ a, f a ≤ c := by
-  by_contra hall
-  push Not at hall
-  have hsum : ∑ a, (p a).toReal = 1 := Probability.PMF.sum_toReal p
-  obtain ⟨a₀, ha₀⟩ := p.support_nonempty
-  have ha₀pos : 0 < (p a₀).toReal :=
-    ENNReal.toReal_pos ((PMF.mem_support_iff p a₀).1 ha₀) (PMF.apply_ne_top p a₀)
-  have hlt : ∑ a, (p a).toReal * c < ∑ a, (p a).toReal * f a :=
-    Finset.sum_lt_sum
-      (fun a _ => mul_le_mul_of_nonneg_left (le_of_lt (hall a)) ENNReal.toReal_nonneg)
-      ⟨a₀, mem_univ a₀, mul_lt_mul_of_pos_left (hall a₀) ha₀pos⟩
-  rw [← sum_mul, hsum, one_mul] at hlt
-  linarith
-
 private theorem nonneg_delta_of_solvesOneWayGapHamming {N b r : ℕ} {g δ : ℝ} (hN : 0 < N)
     (hgap : g ≤ N / (2 * Real.sqrt (2 * (2 * r + 1 : ℝ))))
     {μ : PMF ((BitString N → BitString b) × (BitString b → BitString N → Bool))}
@@ -485,22 +470,6 @@ private theorem jks_pointwise_error_le {N b r : ℕ} {g δ τ : ℝ} (hN : 0 < N
   have hbad_le : (q.toOuterMeasure bad).toReal ≤ τ := (jks_bad_prob_le hN hgap x i).trans hhoeff
   linarith
 
-private theorem sum_four_swap {α β γ δ : Type*} [Fintype α] [Fintype β] [Fintype γ] [Fintype δ]
-    (w₁ : α → ℝ) (w₂ : β → ℝ) (f : α → β → γ → δ → ℝ) :
-    ∑ a, w₁ a * (∑ b, w₂ b * (∑ c, ∑ d, f a b c d)) =
-      ∑ c, ∑ d, ∑ a, w₁ a * (∑ b, w₂ b * f a b c d) := by
-  have hinner : ∀ a, w₁ a * (∑ b, w₂ b * (∑ c, ∑ d, f a b c d)) =
-      ∑ c, ∑ d, w₁ a * (∑ b, w₂ b * f a b c d) := fun a => by
-    have h1 : ∑ b, w₂ b * (∑ c, ∑ d, f a b c d) = ∑ c, ∑ d, ∑ b, w₂ b * f a b c d := by
-      simp_rw [mul_sum]
-      rw [sum_comm]
-      exact sum_congr rfl fun c _ => sum_comm
-    rw [h1, mul_sum]
-    exact sum_congr rfl fun c _ => mul_sum _ _ _
-  simp_rw [hinner]
-  rw [sum_comm]
-  exact sum_congr rfl fun c _ => sum_comm
-
 /-- **Jayram–Kumar–Sivakumar one-way Gap-Hamming Distance lower bound**
 [JayramKumarSivakumar2008]: for any `N > 0`, `r`, `0 ≤ η`, and `δ + τ ≤ 1 / 2 - 2 * η`, if a
 public-coin one-way `b`-bit solver solves `GHD_N` with gap `g` and error `δ`, and the JKS
@@ -524,40 +493,17 @@ theorem oneWay_gapHamming_lower_bound {N b r : ℕ} {g δ τ η : ℝ}
     fun x Rs j => jksAliceBit x (Rs j)
   let v : Fin ℓ → (Fin N → BitString ℓ) → BitString N :=
     fun i Rs j => Rs j i
-  have havg : ∑ Rs : Fin N → BitString ℓ, (q Rs).toReal *
-      (∑ p, (μ p).toReal *
-        (∑ x : BitString ℓ, (hammingDist x (fun i => p.2 (p.1 (u x Rs)) (v i Rs)) : ℝ))) ≤
-      (1 / 2 - 2 * η) * ℓ * 2 ^ ℓ := by
-    have hrewrite : ∀ (Rs : Fin N → BitString ℓ)
-        (p : (BitString N → BitString b) × (BitString b → BitString N → Bool)),
-        ∑ x : BitString ℓ, (hammingDist x (fun i => p.2 (p.1 (u x Rs)) (v i Rs)) : ℝ) =
-          ∑ x : BitString ℓ, ∑ i : Fin ℓ,
-            if p.2 (p.1 (u x Rs)) (v i Rs) ≠ x i then (1 : ℝ) else 0 := fun Rs p => by
-      refine sum_congr rfl fun x _ => ?_
-      rw [hammingDist, sum_boole]
-      refine congrArg Nat.cast (congrArg Finset.card ?_)
-      ext i
-      simp [ne_comm]
-    simp_rw [hrewrite]
-    rw [sum_four_swap]
-    calc ∑ x : BitString ℓ, ∑ i : Fin ℓ,
-            ∑ Rs : Fin N → BitString ℓ, (q Rs).toReal *
-              (∑ p, (μ p).toReal *
-                (if p.2 (p.1 (u x Rs)) (v i Rs) ≠ x i then (1 : ℝ) else 0))
-        ≤ ∑ _x : BitString ℓ, ∑ _i : Fin ℓ, (δ + τ) :=
-          sum_le_sum fun x _ => sum_le_sum fun i _ =>
-            jks_pointwise_error_le hN hgap hhoeff μ hμ x i
-      _ = (δ + τ) * ℓ * 2 ^ ℓ := by
-          simp only [sum_const, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-            nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
-          ring
-      _ ≤ (1 / 2 - 2 * η) * ℓ * 2 ^ ℓ := by
-          have hnonneg : (0 : ℝ) ≤ (ℓ : ℝ) * 2 ^ ℓ := by positivity
-          nlinarith
-  obtain ⟨Rs, hRs⟩ := exists_le_sum_pmf_mul q _ havg
-  obtain ⟨p, hp⟩ := exists_le_sum_pmf_mul μ _ hRs
+  -- Fix the public vectors and the protocol jointly, before the INDEX input is known.
+  obtain ⟨⟨Rs, p⟩, -, hdist⟩ := Probability.PMF.exists_mem_support_sum_hammingDist_le
+    (q.bind fun Rs => μ.map (Rs, ·)) (fun x : BitString ℓ => x)
+    (fun ⟨Rs, p⟩ x i => p.2 (p.1 (u x Rs)) (v i Rs)) (ε := 1 / 2 - 2 * η) fun x i => by
+      rw [Probability.PMF.toOuterMeasure_toReal_eq_sum_ite, Probability.PMF.sum_bind_mul]
+      simp only [Probability.PMF.sum_map_mul, Set.mem_ofPred_eq]
+      exact (jks_pointwise_error_le hN hgap hhoeff μ hμ x i).trans hδτ
+  simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
+    Nat.cast_ofNat] at hdist
   simpa only [ℓ, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one] using
-    oneWay_index_lower_bound_exp hη0 hη (fun x => p.1 (u x Rs)) (fun m i => p.2 m (v i Rs)) hp
+    oneWay_index_lower_bound_exp hη0 hη (fun x => p.1 (u x Rs)) (fun m i => p.2 m (v i Rs)) hdist
 
 private theorem jks_one_third_hoeffding_le {N r : ℕ} (h72 : 72 * (2 * r + 1) ≤ N) :
     Real.sqrt N ≤ N / (2 * Real.sqrt (2 * (2 * r + 1 : ℝ))) ∧

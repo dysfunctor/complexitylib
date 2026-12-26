@@ -76,7 +76,8 @@ the specified caller reaches only replies covered by an efficiently computable c
   `Cslib.Crypto.Protocols.UC.WordInterface.exists_polyBounded_reply_take`,
   `Cslib.Crypto.Protocols.UC.Machine.isReplyBounded_id`: polynomial reply-length bound for
   truncated replies and for the forwarding machine `Machine.id`.
-* `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.routeCorrupt`,
+* `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.of_map_state`,
+  `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.routeCorrupt`,
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.liftRight`,
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.hybridWrapWith`,
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.hybridWrap`,
@@ -117,6 +118,25 @@ imported replies read up to `p.replyBound` bits, has length at most a polynomial
         (iE.reply q x.1).length ≤ bound p
 
 /-! ### Transfer lemmas -/
+
+/-- Pull back `Machine.IsReplyBounded` along a family of state projections `rep` commuting with
+every activation. -/
+theorem Machine.IsReplyBounded.of_map_state {n : ℕ} {ιI ιE : Type} {I : ιI → Type}
+    {E : ιE → Type} {M₁ M₂ : ℕ → Finset (Fin n) → Machine I E}
+    {iI : WordInterface I} {iE : WordInterface E}
+    (h : Machine.IsReplyBounded M₂ iI iE)
+    (rep : ∀ κ C, (M₁ κ C).State → (M₂ κ C).State)
+    (hstep : ∀ κ C q s, ((M₂ κ C).handle q).run (rep κ C s) =
+      Prod.map _root_.id (rep κ C) <$> ((M₁ κ C).handle q).run s) :
+    Machine.IsReplyBounded M₁ iI iE := by
+  obtain ⟨bound, hpoly, hle⟩ := h
+  refine ⟨bound, hpoly, fun p q s x hx => ?_⟩
+  have hx' : (x.1, rep p.secParam p.corrupted x.2) ∈ OracleComp.support
+      (ProbOracleComp.lowerWith iI p.replyBound
+        (((M₂ p.secParam p.corrupted).handle q).run (rep p.secParam p.corrupted s))) := by
+    rw [hstep, ProbOracleComp.lowerWith_map]
+    exact OracleComp.mem_supportWith_map_iff.mpr ⟨x, hx, rfl⟩
+  exact hle p q _ _ hx'
 
 /-- Static-corruption routing preserves `Machine.IsReplyBounded`; every routed reply is either a
 party/network reply from `M` (possibly tagged with one sum bit) or a constant `none` reply. -/

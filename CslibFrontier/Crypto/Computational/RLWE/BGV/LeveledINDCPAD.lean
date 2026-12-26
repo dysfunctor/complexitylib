@@ -864,9 +864,7 @@ private theorem forall₂_of_mapM_entries {d t L : ℕ} {P : LeveledParams d t L
     List.Forall₂ (ValidPair P s)
       (es.map fun e' => if b then e'.msg1 else e'.msg0) (es.map INDCPADEntry.ct) :=
   List.forall₂_map_left_iff.mpr (List.forall₂_map_right_iff.mpr
-    (List.forall₂_same.mpr fun e he => by
-      obtain ⟨_, _, hgi⟩ := (List.mapM_eq_some_iff_forall₂.mp hmap).flip.exists_mem_of_mem he
-      exact hst e (List.mem_of_getElem? hgi)))
+    (List.forall₂_same.mpr fun e he => hst e (mem_of_mapM_getElem? hmap e he)))
 
 /-- Zero-slack (`δ = 0`) `INDCPADSmudgingContract` for `bgvLeveledScheme`. -/
 theorem bgvLeveled_indCPADSmudgingContract {d t L m freshErrBd : ℕ} (P : LeveledParams d t L)
@@ -927,9 +925,7 @@ private theorem bgvLeveled_outOfBudgetContract {d t L m : ℕ} (P : LeveledParam
       refine (validPair_all_none_of_top_bad P auts secretLaw errLaw rlkErrLaw autErrLaw hbad).2.2
         kp.pk op _ fun c hc => ?_
       obtain ⟨entry, hentry, rfl⟩ := List.mem_map.mp hc
-      obtain ⟨_, _, hgi⟩ :=
-        (List.mapM_eq_some_iff_forall₂.mp hmap).flip.exists_mem_of_mem hentry
-      exact hst entry (List.mem_of_getElem? hgi)
+      exact hst entry (mem_of_mapM_getElem? hmap entry hentry)
   dec _ kp _ _ _ e hst hget _ := by
     have hnone := hst e (List.mem_of_getElem? hget)
     have heff := (validPair_all_none_of_top_bad P auts secretLaw errLaw rlkErrLaw autErrLaw hbad).1

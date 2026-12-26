@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.PartitionFunction
 public import Mathlib.Data.Finset.Pi
+import CslibFrontier.Foundations.Data.Fintype.Assignment
 import CslibFrontier.Foundations.Data.List.Boole
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Algebraic laws and separator conditioning for weighted CSP partition functions
@@ -190,11 +189,11 @@ theorem partitionFunctionOn_eq_card_pow_mul_of_subset [Semiring R] [DecidableEq 
     (hvars : F.vars.toFinset ⊆ S) (hST : S ⊆ T) :
     F.partitionFunctionOn wt T =
       ((Fintype.card D : R) ^ (T \ S).card) * F.partitionFunctionOn wt S := by
-  rw [partitionFunctionOn_split wt F hST, Fintype.sum_prod_type_right]
-  trans ∑ _ : (T \ S : Finset V) → D, F.partitionFunctionOn wt S
-  · exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-      weight_congr fun v hv => by simp [hvars (List.mem_toFinset.mpr hv)]
-  · simp [nsmul_eq_mul]
+  unfold partitionFunctionOn
+  refine ForMathlib.Fintype.sum_piFinset_eq_card_pow_mul hST fun σ τ h =>
+    weight_congr fun v hv => ?_
+  have hvS := hvars (List.mem_toFinset.mpr hv)
+  simp [hvS, hST hvS, h v hvS]
 
 /-- Over a declared set containing all occurring variables, isolated variables contribute a factor
 of `|D| ^ (declared \ F.vars.toFinset).card`. -/
@@ -345,9 +344,8 @@ theorem partitionFunctionOn_append_of_disjoint [Semiring R] [DecidableEq V] [Fin
     (hdisj : Disjoint d₁ d₂) (h₁ : F₁.vars.toFinset ⊆ d₁) (h₂ : F₂.vars.toFinset ⊆ d₂) :
     partitionFunctionOn wt (F₁ ++ F₂) (d₁ ∪ d₂) =
       F₁.partitionFunctionOn wt d₁ * F₂.partitionFunctionOn wt d₂ := by
-  rw [partitionFunctionOn, partitionFunctionOn, partitionFunctionOn, Finset.sum_mul_sum,
-    ← Fintype.sum_prod_type']
-  refine (Fintype.sum_equiv (Equiv.piFinsetUnion (fun _ => D) hdisj) _ _ fun ⟨_, _⟩ => ?_).symm
+  unfold partitionFunctionOn
+  refine ForMathlib.Fintype.sum_piFinsetUnion_mul (fun _ => D) hdisj fun _ _ => ?_
   rw [weight_append]
   exact congrArg₂ (· * ·)
     (weight_congr fun _ hv => by simp [h₁ (List.mem_toFinset.mpr hv), Equiv.piFinsetUnion_left])

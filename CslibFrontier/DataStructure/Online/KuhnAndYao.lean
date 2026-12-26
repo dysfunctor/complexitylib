@@ -11,10 +11,10 @@ public import CslibFrontier.DataStructure.Online.Behavioral
 public import CslibFrontier.DataStructure.Online.Randomized
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.Finset.Lattice.Fold
 
 /-!
 # Finite-Horizon Kuhn Realization and Additive-Slack Yao Compiler for Online Algorithms
@@ -338,32 +338,13 @@ private theorem not_forall_expectedCost_le_of_yao {P : Problem} {s₀ : P.State}
   have hopttop : opt ≠ ⊤ :=
     ENNReal.sum_ne_top.mpr fun i _ =>
       ENNReal.mul_ne_top (PMF.apply_ne_top ν i) (ENNReal.natCast_ne_top _)
-  have hν1 : ∑ i, ν i = 1 := (tsum_fintype fun i => ν i).symm.trans ν.tsum_coe
-  have hmean_lb :
-      (p : ℝ≥0∞) * opt ≤ (q : ℝ≥0∞) * ∑ i, ν i * RandStrategy.expectedCost μ s₀ (reqs i) := by
-    calc (p : ℝ≥0∞) * opt
-        = ∑' A, μ A * ((p : ℝ≥0∞) * opt) := by
-            rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
-      _ ≤ ∑' A, μ A * ((q : ℝ≥0∞) * ∑ i, ν i * (A.cost s₀ (reqs i) : ℝ≥0∞)) :=
-            tsum_le_tsum fun A => mul_le_mul_of_nonneg_left (hdet A) zero_le
-      _ = ∑' A, ∑' i, (q : ℝ≥0∞) * (ν i * (μ A * (A.cost s₀ (reqs i) : ℝ≥0∞))) :=
-            tsum_congr fun A => by rw [tsum_fintype]; sum_ring
-      _ = ∑' i, ∑' A, (q : ℝ≥0∞) * (ν i * (μ A * (A.cost s₀ (reqs i) : ℝ≥0∞))) := tsum_comm
-      _ = (q : ℝ≥0∞) * ∑ i, ν i * RandStrategy.expectedCost μ s₀ (reqs i) := by
-            rw [tsum_fintype, Finset.mul_sum]
-            refine Finset.sum_congr rfl fun i _ => ?_
-            simp only [RandStrategy.expectedCost, ENNReal.tsum_mul_left]
-  have hmean_ub : ∑ i, ν i * RandStrategy.expectedCost μ s₀ (reqs i) ≤ c * opt + b := by
-    calc ∑ i, ν i * RandStrategy.expectedCost μ s₀ (reqs i)
-        ≤ ∑ i, ν i * (c * (P.scheduleCost s₀ (reqs i) (states i) : ℝ≥0∞) + b) :=
-            Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hle i) zero_le
-      _ = c * opt + b := by
-            conv_rhs => rw [← one_mul b, ← hν1]
-            sum_ring [opt, mul_add]
+  obtain ⟨A, -, hA⟩ := Cslib.Probability.PMF.exists_mem_support_tsum_mul_le_tsum_mul μ ν
+    fun A i => (A.cost s₀ (reqs i) : ℝ≥0∞)
+  have hmean := hA.trans (Cslib.Probability.PMF.tsum_mul_mono_support ν fun i _ => hle i)
+  rw [Cslib.Probability.PMF.tsum_mul_affine, tsum_fintype, tsum_fintype] at hmean
   have hcomb : (p : ℝ≥0∞) * opt ≤ c * (q : ℝ≥0∞) * opt + (q : ℝ≥0∞) * b := by
-    calc (p : ℝ≥0∞) * opt
-        ≤ (q : ℝ≥0∞) * (c * opt + b) := hmean_lb.trans (mul_le_mul_of_nonneg_left hmean_ub zero_le)
-      _ = c * (q : ℝ≥0∞) * opt + (q : ℝ≥0∞) * b := by ring
+    refine ((hdet A).trans (mul_le_mul_of_nonneg_left hmean zero_le)).trans_eq ?_
+    ring
   have hsplit : (p : ℝ≥0∞) * opt = c * (q : ℝ≥0∞) * opt + ((p : ℝ≥0∞) - c * (q : ℝ≥0∞)) * opt := by
     rw [← add_mul, add_tsub_cancel_of_le hcq_lt.le]
   have hstrict : (q : ℝ≥0∞) * b < ((p : ℝ≥0∞) - c * (q : ℝ≥0∞)) * opt :=

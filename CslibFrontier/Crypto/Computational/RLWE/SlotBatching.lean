@@ -369,6 +369,24 @@ namespace Cslib.Crypto.RLWE.BFV
 
 open Cslib Cslib.Crypto.RLWE Cslib.Crypto.RLWE.SlotBatching
 
+/-- Decryption correctness for a BFV ciphertext whose phase equals
+`castPoly ((BFV.delta q t : ℤ) • mOut + (vOut + e_ks))` under explicit coefficient bounds. -/
+theorem decrypt_scaled {d t q B_m B_v B_e : ℕ} (s : Negacyclic (ZMod q) d)
+    (ct : Ciphertext d q) (mOut vOut e_ks : Negacyclic ℤ d)
+    (hp : ct.phase s = castPoly ((BFV.delta q t : ℤ) • mOut + (vOut + e_ks)))
+    (hm : ∀ i, |mOut.coeffs i| ≤ (B_m : ℤ)) (hv : ∀ i, |vOut.coeffs i| ≤ (B_v : ℤ))
+    (he : ∀ i, |e_ks.coeffs i| ≤ (B_e : ℤ)) (hdec : 2 * (t * (B_v + B_e) + (q % t) * B_m) < q) :
+    BFV.decrypt t s ct = castPoly (q := t) mOut := by
+  refine BFV.decrypt_correct_int s ct mOut (vOut + e_ks) hp fun i => ?_
+  have hve : |(vOut + e_ks).coeffs i| ≤ (B_v : ℤ) + B_e := by
+    rw [Negacyclic.coeffs_add, Pi.add_apply]
+    exact (abs_add_le _ _).trans (add_le_add (hv i) (he i))
+  have h1 := mul_le_mul_of_nonneg_left hve (Int.natCast_nonneg t)
+  have h2 := mul_le_mul_of_nonneg_left (hm i) (Int.natCast_nonneg (q % t))
+  have hq' : 2 * ((t : ℤ) * ((B_v : ℤ) + B_e) + ((q % t : ℕ) : ℤ) * B_m) < (q : ℤ) := by
+    exact_mod_cast hdec
+  omega
+
 section
 
 variable {m t q : ℕ} [Fact t.Prime] [NeZero q] (hm : 1 ≤ m) (ζ : ZMod t)
@@ -441,6 +459,24 @@ end Cslib.Crypto.RLWE.BFV
 namespace Cslib.Crypto.RLWE.BGV
 
 open Cslib Cslib.Crypto.RLWE Cslib.Crypto.RLWE.SlotBatching
+
+/-- Decryption correctness for a BGV ciphertext whose phase equals `castPoly (p + (t : ℤ) • e_ks)`
+under explicit coefficient bounds. -/
+theorem decrypt_scaled {d t q B_v B_e : ℕ} (s : Negacyclic (ZMod q) d)
+    (ct : Ciphertext d q) (p e_ks : Negacyclic ℤ d)
+    (hp : ct.phase s = castPoly (p + (t : ℤ) • e_ks))
+    (hv : ∀ i, |p.coeffs i| ≤ (B_v : ℤ)) (he : ∀ i, |e_ks.coeffs i| ≤ (B_e : ℤ))
+    (hdec : 2 * (B_v + B_e * t) < q) :
+    BGV.decrypt t s ct = castPoly (q := t) p := by
+  refine BGV.decrypt_of_phase s ct _ _ hp ?_ fun i => by
+    have hbd : |(p + (t : ℤ) • e_ks).coeffs i| ≤ (B_v : ℤ) + ((t * B_e : ℕ) : ℤ) := by
+      rw [Negacyclic.coeffs_add, Pi.add_apply]
+      exact (abs_add_le _ _).trans (add_le_add (hv i) (BGV.abs_natSmul_coeffs_le he (t := t) i))
+    have hq' : 2 * ((B_v : ℤ) + ((t * B_e : ℕ) : ℤ)) < (q : ℤ) := by
+      rw [Nat.mul_comm]
+      exact_mod_cast hdec
+    omega
+  simp only [map_add, BGV.castPoly_smul_nat, CharP.cast_eq_zero, zero_smul, add_zero]
 
 section
 

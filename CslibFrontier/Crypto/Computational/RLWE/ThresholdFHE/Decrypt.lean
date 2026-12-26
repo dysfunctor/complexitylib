@@ -28,6 +28,9 @@ ciphertexts over `Negacyclic (ZMod q) d`, supporting both:
    (`replicatedOwner`, `replicatedEffectiveShare`, `sum_replicatedEffectiveShare`,
    `bfv_replicated_decrypt_correct`, `bgv_replicated_decrypt_correct`): local conversion of
    `replicatedAccessScheme` shares into effective additive shares for any authorized coalition `S`.
+3. **Shared mod-`Q` 1-round collective refresh components** (`refreshShare1`, `refreshNoiseBound`,
+   `bfvRefreshShare1`, `bfvRefreshNoiseBound`): per-party mod-`Q` re-encryption shares and
+   worst-case noise bounds shared by threshold and multi-key collective bootstrapping.
 
 ## References
 
@@ -280,5 +283,30 @@ theorem bgv_replicated_decrypt_correct {d t q B_v B_sm : ℕ}
     (sum_replicatedEffectiveShare A hempty S hS r s) ct v m e_sm hphase hmod hv hsm hq
 
 end ReplicatedThreshold
+
+/-! ### Shared Mod-`Q` Components for 1-Round Collective Refresh -/
+
+/-- Mod-`Q` share component of `η`-scaled 1-round collective refresh: embeds `-u_i + η • e₁_i`
+under the fresh mask `a'` and target key share `s'_i` modulo `Q`. -/
+@[expose] def refreshShare1 {d Q : ℕ} (η : ℕ) (a' s'_i : Negacyclic (ZMod Q) d)
+    (u_i e₁_i : Negacyclic ℤ d) : Negacyclic (ZMod Q) d :=
+  a' * s'_i - castPoly u_i + castPoly ((η : ℤ) • e₁_i)
+
+/-- Computable worst-case `ℓ_∞` noise bound `B_v + η * (n * (B₁ + B₀))` after `η`-scaled
+1-round collective refresh. -/
+@[expose] def refreshNoiseBound (η n B_v B₀ B₁ : ℕ) : ℕ :=
+  B_v + η * (n * (B₁ + B₀))
+
+/-- BFV mod-`Q` share component of 1-round collective refresh: embeds
+`-(delta Q t • plainLift u_i) + e₁_i` under `(a', s'_i)` modulo `Q`. -/
+@[expose] def bfvRefreshShare1 {d Q : ℕ} (t : ℕ) (a' s'_i : Negacyclic (ZMod Q) d)
+    (u_i : Negacyclic (ZMod t) d) (e₁_i : Negacyclic ℤ d) : Negacyclic (ZMod Q) d :=
+  refreshShare1 1 a' s'_i ((BFV.delta Q t : ℤ) • BFV.plainLift u_i) e₁_i
+
+/-- Computable worst-case `ℓ_∞` noise bound `n * B₁ + n * (Q % t)` after exact-modulus BFV
+1-round collective refresh, independent of `B_e`, `B₀`, and `q` (reducing to `n * B₁` when
+`t ∣ Q`). -/
+@[expose] def bfvRefreshNoiseBound (t Q n B₁ : ℕ) : ℕ :=
+  n * B₁ + n * (Q % t)
 
 end Cslib.Crypto.RLWE.ThresholdFHE

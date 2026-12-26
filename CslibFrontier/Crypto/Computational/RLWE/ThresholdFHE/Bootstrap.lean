@@ -163,13 +163,6 @@ open scoped NNReal
     (s_i : Negacyclic (ZMod q) d) (u_i e₀_i : Negacyclic ℤ d) : Negacyclic (ZMod q) d :=
   partialScaled (η : ℤ) ct s_i e₀_i - castPoly u_i
 
-/-- Mod-`Q` share component of `η`-scaled 1-round collective refresh (sent simultaneously with
-`refreshShare0`): embeds `-u_i + η • e₁_i` under the fresh common mask `a'` and target share `s'_i`
-modulo `Q`. -/
-@[expose] def refreshShare1 {d Q : ℕ} (η : ℕ) (a' s'_i : Negacyclic (ZMod Q) d)
-    (u_i e₁_i : Negacyclic ℤ d) : Negacyclic (ZMod Q) d :=
-  a' * s'_i - castPoly u_i + castPoly ((η : ℤ) • e₁_i)
-
 /-- Combiner for `η`-scaled 1-round collective refresh: combines mod-`q` shares via
 `centerLiftPoly` (yielding integers in `(-q / 2, q / 2]` when `q > 0`) and adds the `n`
 accompanying mod-`Q` shares to form a refreshed ciphertext in `Ciphertext d Q`. -/
@@ -178,10 +171,6 @@ accompanying mod-`Q` shares to form a refreshed ciphertext in `Ciphertext d Q`. 
     Ciphertext d Q where
   mask := a'
   body := castPoly (centerLiftPoly (combine Finset.univ ct h₀)) + ∑ i : Fin n, h₁ i
-
-/-- Computable worst-case `ℓ_∞` noise bound `B_v + η * (n * (B₁ + B₀))` after `refreshCombine`. -/
-@[expose] def refreshNoiseBound (η n B_v B₀ B₁ : ℕ) : ℕ :=
-  B_v + η * (n * (B₁ + B₀))
 
 /-- Exact integer mask cancellation, phase preservation modulo `η`, and `ℓ_∞` noise bound for
 `η`-scaled 1-round collective refresh whenever `2 * (B_v + n * B_u + n * η * B₀) < q` (note this
@@ -306,12 +295,6 @@ theorem refresh_ckks_slot_error_le {d q Q n B_v B_u B₀ B₁ : ℕ} (hd : d ≠
     Negacyclic (ZMod q) d :=
   refreshShare0 1 ct s_i ((BFV.delta q t : ℤ) • BFV.plainLift u_i) e₀_i
 
-/-- BFV mod-`Q` share component (sent simultaneously with `bfvRefreshShare0`): embeds
-`-(delta Q t • plainLift u_i) + e₁_i` under `(a', s'_i)` modulo `Q`. -/
-@[expose] def bfvRefreshShare1 {d Q : ℕ} (t : ℕ) (a' s'_i : Negacyclic (ZMod Q) d)
-    (u_i : Negacyclic (ZMod t) d) (e₁_i : Negacyclic ℤ d) : Negacyclic (ZMod Q) d :=
-  refreshShare1 1 a' s'_i ((BFV.delta Q t : ℤ) • BFV.plainLift u_i) e₁_i
-
 /-- Combiner for BFV 1-round collective refresh: decrypts the masked mod-`q` combination via
 `bfvDecrypt`, scales by `delta Q t`, and adds the `n` accompanying mod-`Q` shares. -/
 @[expose] def bfvRefreshCombine {d q Q n : ℕ} (t : ℕ) (ct : Ciphertext d q)
@@ -320,11 +303,6 @@ theorem refresh_ckks_slot_error_le {d q Q n B_v B_u B₀ B₁ : ℕ} (hd : d ≠
   mask := a'
   body := castPoly ((BFV.delta Q t : ℤ) • BFV.plainLift (bfvDecrypt t Finset.univ ct h₀)) +
     ∑ i : Fin n, h₁ i
-
-/-- Computable worst-case `ℓ_∞` noise bound `n * B₁ + n * (Q % t)` after `bfvRefreshCombine`,
-independent of `B_e`, `B₀`, and `q` (reducing to `n * B₁` when `t ∣ Q`). -/
-@[expose] def bfvRefreshNoiseBound (t Q n B₁ : ℕ) : ℕ :=
-  n * B₁ + n * (Q % t)
 
 /-- BFV `PhaseRel` invariant and noise-reset bound for `bfvRefreshCombine`: whenever the masked
 mod-`q` decryption threshold `2 * (t * (B_e + n * B₀ + n * (q % t)) + (q % t) * (t - 1)) < q`

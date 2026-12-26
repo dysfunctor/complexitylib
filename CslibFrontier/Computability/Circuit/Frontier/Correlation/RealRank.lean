@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Communication.Rank
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.CostLambda
+import CslibFrontier.Foundations.BooleanAnalysis.QuadraticFormRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.RealRankLindsey
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -111,13 +111,6 @@ open Classical in
 
 variable [Fintype ι] [DecidableEq ι]
 
-/-- Equivalence between `Bool` and `ZMod 2` via `BitString.bitVal`. -/
-private def boolEquivZMod2 : Bool ≃ ZMod 2 where
-  toFun := BitString.bitVal (ZMod 2)
-  invFun z := z == 1
-  left_inv b := by cases b <;> decide
-  right_inv z := by revert z; decide
-
 open Classical in
 /-- **Rank--Frobenius correlation for arbitrary input weights.** View a real weight
 `F : (ι → Bool) → ℝ` as a matrix across the coordinate cut `X`. Its signed sum against a
@@ -134,38 +127,17 @@ theorem sq_weightedSum_quadForm_mul_le_rank
     (∑ x, (if BitString.quadForm Q x then (1 : ℝ) else -1) * F x) ^ 2 *
         2 ^ (Q + Qᵀ).cutRank X ≤
       M.rank * (∑ x, F x ^ 2) * 2 ^ Fintype.card ι := by
+  cases Subsingleton.elim ‹DecidableEq ι› (fun a b => Classical.propDecidable (a = b))
   intro e M
-  let eX : (X → Bool) ≃ (X → ZMod 2) := Equiv.piCongrRight fun _ => boolEquivZMod2
-  let eY : (↥Xᶜ → Bool) ≃ (↥Xᶜ → ZMod 2) := Equiv.piCongrRight fun _ => boolEquivZMod2
-  let eZ := e.trans (Equiv.prodCongr eX eY)
-  let C := (Q + Qᵀ).submatrix ((↑) : X → ι) ((↑) : ↥Xᶜ → ι)
-  let g (u : X → ZMod 2) : ℝ := (-1) ^ (u ⬝ᵥ Q.submatrix (↑) (↑) *ᵥ u).val
-  let h (w : ↥Xᶜ → ZMod 2) : ℝ := (-1) ^ (w ⬝ᵥ Q.submatrix (↑) (↑) *ᵥ w).val
-  set Mz : Matrix (X → ZMod 2) (↥Xᶜ → ZMod 2) ℝ := M.submatrix eX.symm eY.symm
-  have hF (x : ι → Bool) : Mz (eZ x).1 (eZ x).2 = F x := by simp [Mz, M, eZ, eX, eY]
-  have hsum : (∑ x, (if BitString.quadForm Q x then (1 : ℝ) else -1) * F x) =
-      -∑ u, ∑ w, Mz u w * g u * h w * (-1 : ℝ) ^ (u ⬝ᵥ C *ᵥ w).val := by
-    rw [← Fintype.sum_prod_type', ← Finset.sum_neg_distrib]
-    refine Fintype.sum_equiv eZ _ _ fun x => ?_
-    rw [hF, show (if BitString.quadForm Q x then (1 : ℝ) else -1) =
-        -(-1 : ℝ) ^ ((fun i => BitString.bitVal (ZMod 2) (x i)) ⬝ᵥ
-          Q *ᵥ fun i => BitString.bitVal (ZMod 2) (x i)).val by
-        rw [BitString.neg_one_pow_val_eq]
-        split_ifs <;> simp_all,
-      dotProduct_mulVec_self_eq_add Q X]
-    simp only [ZMod.neg_one_pow_val_add]
-    rw [show X.domRestrict (fun i => BitString.bitVal (ZMod 2) (x i)) = (eZ x).1 from rfl,
-      show Xᶜ.domRestrict (fun i => BitString.bitVal (ZMod 2) (x i)) = (eZ x).2 from rfl]
-    dsimp only [g, h, C]
-    ring
-  rw [hsum, neg_sq, (Q + Qᵀ).cutRank_eq_rank X]
-  refine (sq_sum_matrix_bilinear_mul_two_pow_rank_le C Mz g h
-    (fun _ => by simp [g]) (fun _ => by simp [h])).trans_eq ?_
-  rw [Matrix.rank_submatrix, (Fintype.sum_prod_type' _).symm.trans
-      (Fintype.sum_equiv eZ _ _ fun x => by rw [hF]).symm,
-    mul_assoc _ ((2 : ℝ) ^ _), ← pow_add,
-    show Fintype.card X + Fintype.card ↥Xᶜ = Fintype.card ι from by
-      simpa only [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq] using ncard_add_ncard_compl X]
+  have splitSum (f : (ι → Bool) → ℝ) :
+      (∑ x, f x) = ∑ a, ∑ b, f (e.symm (a, b)) :=
+    (e.symm.sum_comp f).symm.trans (Fintype.sum_prod_type _)
+  have hsign (x) : (if BitString.quadForm Q x then (1 : ℝ) else -1) * F x =
+      -(BitString.signVal (BitString.quadForm Q x) * F x) := by
+    cases BitString.quadForm Q x <;> simp
+  simp_rw [hsign, Finset.sum_neg_distrib, neg_sq]
+  rw [splitSum, splitSum (fun x => F x ^ 2), mul_right_comm _ _ ((2 : ℝ) ^ _)]
+  exact BitString.sq_sum_signVal_quadForm_mul_le_rank Q X M
 
 open Classical in
 /-- **Rank--Frobenius correlation with approximation error.** For any quadratic form `Q` over `𝔽₂`,

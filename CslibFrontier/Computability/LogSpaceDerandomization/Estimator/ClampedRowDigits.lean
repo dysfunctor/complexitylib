@@ -150,6 +150,17 @@ theorem iterate_succ_defaultDigit (j : ℕ) :
         (dyadicSlack (groups M) j) := by
   rw [iterate]
 
+/-- The coordinate digits after the group `j` are the clamped entry updates of the input digits of
+the group (the interface of `iterate` for the coordinates). -/
+theorem iterate_succ_coordinate (j : ℕ) :
+    (iterate X K b ηBits M increment (j + 1)).coordinate =
+      ((iterate X K b ηBits M increment j).input K M j (increment j)).clampedEntryDigits
+        (retentionFloorDigit b ηBits (dyadicSlack (groups M) j))
+        ((iterate X K b ηBits M increment j).representatives X K M j)
+        (compatibleCapacity K (groups M) j) K (X.count (compatibleCapacity K (groups M)) j)
+        (dyadicSlack (groups M) j) := by
+  rw [iterate]
+
 /-- **The looked-up digits are normalized**: before the first group they are zero, and after a
 group the coordinates and the default are shifted and clipped to `[-1, 1]`. -/
 theorem abs_streamVal_iterate_lookup_le (j count : ℕ) (y : ι) (ν : Fin 2) :

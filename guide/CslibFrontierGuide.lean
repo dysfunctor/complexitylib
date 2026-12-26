@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 import VersoManual
 import CslibFrontierGuide.FirstSteps
+import CslibFrontierGuide.Probability
 import CslibFrontierGuide.NPCompleteness
 import CslibFrontierGuide.ComplexityClasses
 import CslibFrontierGuide.Cryptography
@@ -39,7 +40,8 @@ state an ordinary claim, and how to prove one step by step. Every Lean example i
 against the library when the guide is built, so an example that no longer matches the library fails
 the build.
 
-After *First Steps*, the chapters follow four threads:
+After *First Steps*, *Bit Strings and Probability* introduces tools that many chapters use: strings
+of bits, distributions, independent samples and averages. The other chapters follow four threads:
 
 * *Computational complexity and cryptography:* *NP-Completeness* (encodings, polynomial time,
   Cook–Levin, reductions, Schaefer's dichotomy and a full `Clique` proof), *Complexity Beyond NP*
@@ -84,6 +86,8 @@ type, docstring and source. Other entry points:
 [contributing]: https://github.com/cslib-community/cslib-frontier/blob/main/CONTRIBUTING.md
 
 {include 1 CslibFrontierGuide.FirstSteps}
+
+{include 1 CslibFrontierGuide.Probability}
 
 {include 1 CslibFrontierGuide.NPCompleteness}
 

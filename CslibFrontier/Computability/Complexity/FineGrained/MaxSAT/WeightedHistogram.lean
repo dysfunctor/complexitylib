@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Logics.Propositional.MaxSAT
+import CslibFrontier.Foundations.Data.Fintype.Assignment
 import CslibFrontier.Computability.Complexity.FineGrained.BinaryWeightedCounting
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
@@ -249,32 +250,15 @@ whenever every occurring variable of `φ` already lies in `S`. -/
 theorem exactCountOn_of_subset {V : Type*} [DecidableEq V] {S T : Finset V}
     {φ : Cslib.Logic.PL.MaxSAT V} (hvars : φ.vars.toFinset ⊆ S) (hST : S ⊆ T) (q : ℕ) :
     exactCountOn T φ q = 2 ^ (T \ S).card * exactCountOn S φ q := by
-  let eSplit := CSP.sdiffPiEquiv (D := Bool) hST
-  let ext {U : Finset V} (σ : U → Bool) (v : V) : Bool := if h : v ∈ U then σ ⟨v, h⟩ else false
-  have hagree : ∀ (σ : T → Bool),
-      ∀ v ∈ φ.vars, ext σ v = ext (eSplit σ).1 v := fun σ v hv => by
-    have hvS : v ∈ S := hvars (List.mem_toFinset.mpr hv)
-    have hvT : v ∈ T := hST hvS
-    have hsymm := CSP.sdiffPiEquiv_symm_apply_left hST (eSplit σ) hvS hvT
-    rw [Equiv.symm_apply_apply] at hsymm
-    simp only [ext, hvS, hvT, dite_true, hsymm]
-  have hpred : ∀ σ : T → Bool,
-      (φ.hard.eval (ext σ) = true ∧ φ.satisfiedWeight (ext σ) = q) ↔
-      (φ.hard.eval (ext (eSplit σ).1) = true ∧
-        φ.satisfiedWeight (ext (eSplit σ).1) = q) := fun σ => by
-    have hf : φ.feasible (ext σ) ↔ φ.feasible (ext (eSplit σ).1) :=
-      Cslib.Logic.PL.MaxSAT.feasible_congr (hagree σ)
-    have hw : φ.satisfiedWeight (ext σ) = φ.satisfiedWeight (ext (eSplit σ).1) :=
-      Cslib.Logic.PL.MaxSAT.satisfiedWeight_congr (hagree σ)
-    simp only [Cslib.Logic.PL.MaxSAT.feasible] at hf
-    rw [hf, hw]
   unfold exactCountOn
-  rw [Finset.card_filter, Finset.card_filter,
-    Fintype.sum_equiv eSplit _ (fun p => if φ.hard.eval (ext p.1) = true ∧
-      φ.satisfiedWeight (ext p.1) = q then (1 : ℕ) else 0) (fun σ => by
-        exact if_congr (hpred σ) rfl rfl),
-    Fintype.sum_prod_type_right]
-  simp [Finset.sum_const, ext]
+  rw [Finset.card_filter, Finset.card_filter, ← Fintype.card_bool]
+  refine ForMathlib.Fintype.sum_piFinset_eq_card_pow_mul hST fun σ τ h => ?_
+  have heq : ∀ v ∈ φ.vars, (if h : v ∈ T then σ ⟨v, h⟩ else false) =
+      (if h : v ∈ S then τ ⟨v, h⟩ else false) := fun v hv => by
+    have hvS := hvars (List.mem_toFinset.mpr hv)
+    simp [hvS, hST hvS, h v hvS]
+  exact if_congr (and_congr (Cslib.Logic.PL.MaxSAT.feasible_congr heq)
+    (iff_of_eq (congrArg (· = q) (Cslib.Logic.PL.MaxSAT.satisfiedWeight_congr heq)))) rfl rfl
 
 /-! ### Compiling weighted partial MAX-SAT to a weighted Boolean CSP -/
 

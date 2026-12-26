@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Online.SkiRental
 public import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
+import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -493,37 +494,16 @@ private theorem pow_le_of_isCompetitive {B : ℕ} [NeZero B] {μ : RandStrategy 
     obtain ⟨states, hv, hcost⟩ := exists_optimal_schedule B (List.replicate (advDays B o) ())
     rw [List.length_replicate] at hcost
     simpa only [hcost] using h false rfl _ states hv
-  have hlow : ((B ^ B : ℕ) : ℝ≥0∞) ≤
-      ∑ o, (advWeight B o : ℝ≥0∞) *
-        RandStrategy.expectedCost μ false (List.replicate (advDays B o) ()) := by
-    calc ((B ^ B : ℕ) : ℝ≥0∞) ≤ ∑' A, μ A *
-          ∑ o, (advWeight B o : ℝ≥0∞) *
-            (A.cost false (List.replicate (advDays B o) ()) : ℝ≥0∞) := by
-          refine Cslib.Probability.PMF.le_tsum_mul_of_support μ fun A _ => ?_
-          exact_mod_cast le_sum_advWeight_mul_cost B A
-      _ = ∑ o, (advWeight B o : ℝ≥0∞) *
-            RandStrategy.expectedCost μ false (List.replicate (advDays B o) ()) := by
-            simp only [RandStrategy.expectedCost, ← ENNReal.tsum_mul_left, Finset.mul_sum]
-            trans ∑' A, ∑' o, μ A * ((advWeight B o : ℝ≥0∞) *
-                (A.cost false (List.replicate (advDays B o) ()) : ℝ≥0∞))
-            · exact tsum_congr fun A => (tsum_fintype _).symm
-            · rw [tsum_comm, tsum_fintype]
-              exact Finset.sum_congr rfl fun o _ => tsum_congr fun A => by ring
-  have hhigh : ∑ o, (advWeight B o : ℝ≥0∞) *
-      RandStrategy.expectedCost μ false (List.replicate (advDays B o) ()) ≤
-      c * ((B ^ B - (B - 1) ^ B : ℕ) : ℝ≥0∞) + b * ((B ^ (B - 1) : ℕ) : ℝ≥0∞) := by
-    calc ∑ o, (advWeight B o : ℝ≥0∞) *
-            RandStrategy.expectedCost μ false (List.replicate (advDays B o) ())
-        ≤ ∑ o, (advWeight B o : ℝ≥0∞) * (c * (min (advDays B o) B : ℕ) + b) :=
-            Finset.sum_le_sum fun o _ => by gcongr; exact hpoint o
-      _ = c * ∑ o, (advWeight B o : ℝ≥0∞) * (min (advDays B o) B : ℕ) +
-            b * ∑ o, (advWeight B o : ℝ≥0∞) := by
-            simp only [mul_add, Finset.sum_add_distrib, Finset.mul_sum]
-            congr 1 <;> exact Finset.sum_congr rfl fun o _ => by ring
-      _ = c * ((B ^ B - (B - 1) ^ B : ℕ) : ℝ≥0∞) + b * ((B ^ (B - 1) : ℕ) : ℝ≥0∞) := by
-            rw [← sum_advWeight_mul_min B, ← sum_advWeight B, Nat.cast_sum, Nat.cast_sum]
-            simp only [Nat.cast_mul]
-  exact hlow.trans hhigh
+  obtain ⟨A, -, hA⟩ := Cslib.Probability.PMF.exists_mem_support_tsum_mul_le_tsum_mul μ
+    (adversary B) fun A o => (A.cost false (List.replicate (advDays B o) ()) : ℝ≥0∞)
+  have hmean := hA.trans
+    (Cslib.Probability.PMF.tsum_mul_mono_support (adversary B) fun o _ => hpoint o)
+  rw [Cslib.Probability.PMF.tsum_mul_affine] at hmean
+  simp only [adversary_apply, tsum_natCast_div_mul, sum_advWeight_mul_min] at hmean
+  have hD : ((B ^ (B - 1) : ℕ) : ℝ≥0∞) ≠ 0 := by exact_mod_cast (pow_pos (NeZero.pos B) _).ne'
+  rw [ENNReal.div_le_iff hD (ENNReal.natCast_ne_top _), add_mul, mul_assoc,
+    ENNReal.div_mul_cancel hD (ENNReal.natCast_ne_top _)] at hmean
+  exact (Nat.cast_le.mpr (le_sum_advWeight_mul_cost B A)).trans hmean
 
 /-- **Asymptotic randomized lower bound with additive constant** ([KarlinManasseMcGeochOwicki1994];
 [BorodinElYaniv1998]): for every competitive ratio `c < e/(e-1)` and every finite additive

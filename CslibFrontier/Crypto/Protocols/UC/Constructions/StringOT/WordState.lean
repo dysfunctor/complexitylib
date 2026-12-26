@@ -87,10 +87,6 @@ private theorem step_bound_bind {α β : Type} {lim : ℕ} {m : ProbOracleComp B
       b ∈ OracleComp.support (lowerOT lim (f a)) := by
   rw [lowerOT, ProbOracleComp.lowerWith_bind] at h; exact OracleComp.mem_supportWith_bind_iff.mp h
 
-private theorem lowerWith_map {α β : Type} (lim : ℕ) (f : α → β)
-    (m : ProbOracleComp BitOTDynSpec α) : lowerOT lim (f <$> m) = f <$> lowerOT lim m :=
-  ProbOracleComp.simulate_map _ _ _
-
 private structure StringOTRaw : Type where
   msgs : Option (OTMessages (List Bool))
   masks : Option (List Bool × List Bool)
@@ -713,7 +709,8 @@ private theorem isOraclePPTOn_lowerWith_unitRange {α : Type} {ea : α ↪ List 
     IsOraclePPTOn (Operation := Unit) ea encUnit fun a => lowerOT (lim a)
         ((fun _ => ()) <$> rangeQueryLoop (q a) (count a)) :=
   ((isOraclePPTOn_lowerWith_rangeQuery hcount hlim hq).map
-    (ComputableInPolyTime.const ())).of_eq fun a => (lowerWith_map (lim a) _ _).symm
+    (ComputableInPolyTime.const ())).of_eq fun a =>
+      (ProbOracleComp.lowerWith_map bitOTDynIface (lim a) _ _).symm
 
 @[local fun_prop] private theorem computable_mkDynCall {α : Type} {ea : α ↪ List Bool}
     {sid : α → ℕ} {pq : α → Fin 2 × OTInput Bool} (hsid : ComputableInPolyTime sid ea encUnary)

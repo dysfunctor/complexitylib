@@ -78,13 +78,8 @@ theorem ncard_feasibleCutStates_le_witnesses (c : Circuit σ (n + k) 1)
     (x : Fin n → Bool) :
     ((Compiler.hiddenNetwork c I fun _ => Acc).feasibleCutStates L x).ncard ≤
       {y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard := by
-  refine (ncard_le_ncard ?_ (toFinite _)).trans (ncard_image_le
-    (f := fun y : Fin k → Bool => ((Compiler.graph c).edgeCut L).domRestrict
-      (fun e => c.program.trace I (Fin.append x y) e.signal.val)) (toFinite _))
-  rintro s ⟨α, hα, rfl⟩
-  obtain ⟨y, hy⟩ := (Compiler.satisfies_hiddenNetwork_iff c I (fun _ => Acc)).mp hα
-  obtain ⟨ho, rfl⟩ := Compiler.satisfies_iff.mp hy
-  exact ⟨y, ho 0, rfl⟩
+  rw [feasibleCutStates_hiddenNetwork_eq_image_witnessCutState]
+  exact ncard_image_le (toFinite _)
 
 /-- **Bounded ambiguity at a cut.** At most `d` accepting witnesses per visible input
 suffice for the degree-`d` correlation bound, irrespective of the witness length. -/

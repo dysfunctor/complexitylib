@@ -61,6 +61,8 @@ it is exponentially stable in the sense of `ContinuousLinearMap.IsExponentiallyS
 * `Cslib.ForMathlib.Matrix.posSemidef_lyapunov_of_mem_convexHull`: the vertex rule.
 * `Cslib.ForMathlib.Matrix.dotProduct_mulVec_le_exp_of_posSemidef`: energy decay for time-varying
   matrices.
+* `Cslib.ForMathlib.Matrix.exists_norm_le_exp_of_dotProduct_mulVec_le`: energy decay gives norm
+  decay.
 * `Cslib.ForMathlib.Matrix.exists_norm_le_exp_of_posDef`: uniform exponential stability for
   time-varying matrices.
 * `Cslib.ForMathlib.Matrix.exists_norm_le_exp_toEuclideanCLM_of_posSemidef_decay`,
@@ -154,16 +156,12 @@ theorem dotProduct_mulVec_le_exp_of_posSemidef {P : Matrix n n ℝ} {α : ℝ}
         rw [← mul_assoc, ← Real.exp_add, neg_add_cancel, Real.exp_zero, one_mul]
     _ ≤ Real.exp (-(2 * α * t)) * V 0 := mul_le_mul_of_nonneg_left hle (Real.exp_pos _).le
 
-/-- **Quadratic stability: one constant for every time-varying matrix.** For `P ≻ 0` and any
-rate `α` there is a constant `M`, depending only on `P`, such that for every matrix function
-`A (·)` satisfying the decay inequality `A (t)ᵀ P + P A (t) + 2 α P ⪯ 0` at every `t ≥ 0`, every
-solution of `ẋ = A (t) x` (continuous on `[0, ∞)`, with right derivative `A (t) x (t)` at every
-`t ≥ 0`) satisfies `‖x t‖ ≤ M exp (-α t) ‖x 0‖` in the Euclidean norm. -/
-theorem exists_norm_le_exp_of_posDef {P : Matrix n n ℝ} (hP : P.PosDef) (α : ℝ) :
-    ∃ M : ℝ, ∀ (A : ℝ → Matrix n n ℝ) (x : ℝ → n → ℝ),
-      (∀ t, 0 ≤ t → (-((A t)ᵀ * P + P * A t + (2 * α) • P)).PosSemidef) →
-      ContinuousOn x (Ici 0) → (∀ t, 0 ≤ t → HasDerivWithinAt x (A t *ᵥ x t) (Ici t) t) →
-      ∀ t, 0 ≤ t → ‖WithLp.toLp 2 (x t)‖ ≤ M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (x 0)‖ := by
+/-- **Norm decay from energy decay.** For `P ≻ 0` there is a constant `M` such that
+`xᵀ P x ≤ exp (-2 α t) yᵀ P y` gives `‖x‖ ≤ M exp (-α t) ‖y‖` in the Euclidean norm. -/
+theorem exists_norm_le_exp_of_dotProduct_mulVec_le {P : Matrix n n ℝ} (hP : P.PosDef) :
+    ∃ M : ℝ, 0 ≤ M ∧ ∀ (x y : n → ℝ) (α t : ℝ),
+      x ⬝ᵥ P *ᵥ x ≤ Real.exp (-(2 * α * t)) * (y ⬝ᵥ P *ᵥ y) →
+      ‖WithLp.toLp 2 x‖ ≤ M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 y‖ := by
   classical
   have key (y : EuclideanSpace ℝ n) :
       ⟪y, toEuclideanCLM (𝕜 := ℝ) P y⟫ = y.ofLp ⬝ᵥ P *ᵥ y.ofLp := inner_toEuclideanCLM P y y
@@ -178,23 +176,36 @@ theorem exists_norm_le_exp_of_posDef {P : Matrix n n ℝ} (hP : P.PosDef) (α : 
       _ ≤ ‖y‖ * (‖toEuclideanCLM (𝕜 := ℝ) P‖ * ‖y‖) :=
           mul_le_mul_of_nonneg_left (ContinuousLinearMap.le_opNorm _ _) (norm_nonneg _)
       _ ≤ Mu * ‖y‖ ^ 2 := by nlinarith [norm_nonneg y]
-  refine ⟨Real.sqrt (Mu / m), fun A x hA hc hx t ht => ?_⟩
-  have hV := dotProduct_mulVec_le_exp_of_posSemidef hA hc hx ht
-  have h1 := hlow (WithLp.toLp 2 (x t))
-  have h2 := hup (WithLp.toLp 2 (x 0))
+  refine ⟨Real.sqrt (Mu / m), Real.sqrt_nonneg _, fun x y α t hV => ?_⟩
+  have h1 := hlow (WithLp.toLp 2 x)
+  have h2 := hup (WithLp.toLp 2 y)
   rw [key] at h1 h2
   have hexp : Real.exp (-(α * t)) ^ 2 = Real.exp (-(2 * α * t)) := by
     rw [sq, ← Real.exp_add]
     ring_nf
-  have hsq : ‖WithLp.toLp 2 (x t)‖ ^ 2 ≤
-      (Real.sqrt (Mu / m) * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (x 0)‖) ^ 2 := by
+  have hsq : ‖WithLp.toLp 2 x‖ ^ 2 ≤
+      (Real.sqrt (Mu / m) * Real.exp (-(α * t)) * ‖WithLp.toLp 2 y‖) ^ 2 := by
     rw [mul_pow, mul_pow, Real.sq_sqrt (by positivity), hexp]
-    calc ‖WithLp.toLp 2 (x t)‖ ^ 2 = m * ‖WithLp.toLp 2 (x t)‖ ^ 2 / m := by field_simp
-      _ ≤ Real.exp (-(2 * α * t)) * (Mu * ‖WithLp.toLp 2 (x 0)‖ ^ 2) / m :=
+    calc ‖WithLp.toLp 2 x‖ ^ 2 = m * ‖WithLp.toLp 2 x‖ ^ 2 / m := by field_simp
+      _ ≤ Real.exp (-(2 * α * t)) * (Mu * ‖WithLp.toLp 2 y‖ ^ 2) / m :=
           div_le_div_of_nonneg_right
             (h1.trans (hV.trans (mul_le_mul_of_nonneg_left h2 (Real.exp_pos _).le))) hm.le
-      _ = Mu / m * Real.exp (-(2 * α * t)) * ‖WithLp.toLp 2 (x 0)‖ ^ 2 := by ring
+      _ = Mu / m * Real.exp (-(2 * α * t)) * ‖WithLp.toLp 2 y‖ ^ 2 := by ring
   exact (pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero).1 hsq
+
+/-- **Quadratic stability: one constant for every time-varying matrix.** For `P ≻ 0` and any
+rate `α` there is a constant `M`, depending only on `P`, such that for every matrix function
+`A (·)` satisfying the decay inequality `A (t)ᵀ P + P A (t) + 2 α P ⪯ 0` at every `t ≥ 0`, every
+solution of `ẋ = A (t) x` (continuous on `[0, ∞)`, with right derivative `A (t) x (t)` at every
+`t ≥ 0`) satisfies `‖x t‖ ≤ M exp (-α t) ‖x 0‖` in the Euclidean norm. -/
+theorem exists_norm_le_exp_of_posDef {P : Matrix n n ℝ} (hP : P.PosDef) (α : ℝ) :
+    ∃ M : ℝ, ∀ (A : ℝ → Matrix n n ℝ) (x : ℝ → n → ℝ),
+      (∀ t, 0 ≤ t → (-((A t)ᵀ * P + P * A t + (2 * α) • P)).PosSemidef) →
+      ContinuousOn x (Ici 0) → (∀ t, 0 ≤ t → HasDerivWithinAt x (A t *ᵥ x t) (Ici t) t) →
+      ∀ t, 0 ≤ t → ‖WithLp.toLp 2 (x t)‖ ≤ M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (x 0)‖ := by
+  obtain ⟨M, -, hM⟩ := exists_norm_le_exp_of_dotProduct_mulVec_le hP
+  refine ⟨M, fun A x hA hc hx t ht => hM _ _ _ _ <|
+    dotProduct_mulVec_le_exp_of_posSemidef hA hc hx ht⟩
 
 /-- **The frozen case at a given rate.** If `P ≻ 0` and `Aᵀ P + P A + 2 α P ⪯ 0` for one matrix
 `A`, there is a constant `M` such that every trajectory of `ẋ = A x` on `[0, ∞)` satisfies

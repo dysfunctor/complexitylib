@@ -33,8 +33,10 @@ rational polynomial scaling shared by the RLWE schemes (BFV, CKKS, and their eva
    with the same reduction modulo `m` differ by `m` times an integer polynomial, and `quot_coeff_eq`
    extracts the coefficientwise difference equation.
 3. **Nearest-integer rational scaling** (`roundScalePoly`, `coeffs_roundScalePoly`,
-   `two_mul_abs_roundScalePoly_error_le`): coefficientwise `round ((t : ℚ) / q * _)` on
-   `Negacyclic ℤ d` and its `q / 2` scaled rounding-error bound.
+   `two_mul_abs_roundScalePoly_error_le`, `abs_scale_real_le`, `abs_roundScalePoly_sub_le`,
+   `abs_int_le_ediv_of_real_bound`, `abs_roundScalePoly_le`): coefficientwise
+   `round ((t : ℚ) / q * _)` on `Negacyclic ℤ d`, its `q / 2` scaled rounding-error bound, and
+   derived real/integer coefficient bounds.
 
 ## Scope
 
@@ -57,8 +59,10 @@ theorem/section locators or `register_result` entries are claimed.
 * `Cslib.Crypto.RLWE.exists_quot_of_castPoly_eq`, `Cslib.Crypto.RLWE.quot_coeff_eq`: equal
   reductions differ by a multiple of the modulus, with coefficientwise difference equation.
 * `Cslib.Crypto.RLWE.coeffs_roundScalePoly`,
-  `Cslib.Crypto.RLWE.two_mul_abs_roundScalePoly_error_le`: coefficient specification and scaled
-  rounding-error bound for `roundScalePoly`.
+  `Cslib.Crypto.RLWE.two_mul_abs_roundScalePoly_error_le`,
+  `Cslib.Crypto.RLWE.abs_roundScalePoly_sub_le`, `Cslib.Crypto.RLWE.abs_roundScalePoly_le`:
+  coefficient specification, scaled rounding-error bound, and real/integer bounds for
+  `roundScalePoly`.
 -/
 
 public section
@@ -163,5 +167,63 @@ theorem two_mul_abs_roundScalePoly_error_le {d q : ℕ} (hq : 0 < q) (t : ℕ)
     ring
   exact_mod_cast (show 2 * |((q : ℤ) * round ((t : ℚ) / q * (C.coeffs i : ℚ)) -
       (t : ℤ) * C.coeffs i : ℚ)| ≤ q by linarith)
+
+/-- Real scaling preserves integer magnitude bounds: if `|z| ≤ M`, then
+`|(q' / q) * z| ≤ (q' / q) * M`. -/
+theorem abs_scale_real_le {q q' M : ℕ} {z : ℤ} (hz : |z| ≤ (M : ℤ)) :
+    |((q' : ℝ) / (q : ℝ)) * (z : ℝ)| ≤ ((q' : ℝ) / (q : ℝ)) * (M : ℝ) := by
+  rw [abs_mul, abs_of_nonneg (by positivity)]
+  exact mul_le_mul_of_nonneg_left (by exact_mod_cast hz) (by positivity)
+
+/-- Real coefficientwise rounding error of `roundScalePoly`: each coefficient of
+`roundScalePoly q' q p` lies within `1 / 2` of `(q' / q) * p`. -/
+theorem abs_roundScalePoly_sub_le {d q : ℕ} (hq : 0 < q) (q' : ℕ) (p : Negacyclic ℤ d)
+    (i : Fin d) :
+    |((roundScalePoly q' q p).coeffs i : ℝ) -
+      ((q' : ℝ) / (q : ℝ)) * (p.coeffs i : ℝ)| ≤ 1 / 2 := by
+  have herr : 2 * |(q : ℤ) * (roundScalePoly q' q p).coeffs i - (q' : ℤ) * p.coeffs i| ≤
+      (q : ℤ) := by
+    simpa only [Negacyclic.coeffs_sub, Negacyclic.coeffs_smul, Pi.sub_apply, Pi.smul_apply,
+      smul_eq_mul] using two_mul_abs_roundScalePoly_error_le hq q' p i
+  have herrR : 2 * |(q : ℝ) * ((roundScalePoly q' q p).coeffs i : ℝ) -
+      (q' : ℝ) * (p.coeffs i : ℝ)| ≤ (q : ℝ) := by exact_mod_cast herr
+  have hqR : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr hq
+  rw [show (q : ℝ) * ((roundScalePoly q' q p).coeffs i : ℝ) - (q' : ℝ) * (p.coeffs i : ℝ) =
+      (q : ℝ) * (((roundScalePoly q' q p).coeffs i : ℝ) -
+        ((q' : ℝ) / (q : ℝ)) * (p.coeffs i : ℝ)) by field_simp,
+    abs_mul, abs_of_pos hqR] at herrR
+  nlinarith
+
+/-- Convert a real upper bound `|z| ≤ num / (2 * q)` into the integer floor bound
+`|z| ≤ num / (2 * q)`. -/
+theorem abs_int_le_ediv_of_real_bound {q num : ℕ} {z : ℤ} (hq : 0 < q)
+    (h : |(z : ℝ)| ≤ (num : ℝ) / (2 * (q : ℝ))) :
+    |z| ≤ ((num / (2 * q) : ℕ) : ℤ) := by
+  have hmulR : (2 * (q : ℝ)) * |(z : ℝ)| ≤ (num : ℝ) :=
+    (mul_le_mul_of_nonneg_left h (by positivity)).trans_eq (mul_div_cancel₀ _ (by positivity))
+  have hmulZ : |z| * (2 * (q : ℤ)) ≤ (num : ℤ) := by
+    rw [mul_comm]
+    exact_mod_cast hmulR
+  exact ((Int.le_ediv_iff_mul_le (by omega)).mpr hmulZ).trans_eq (Int.natCast_ediv _ _).symm
+
+/-- Coefficientwise magnitude bound for `roundScalePoly`: if `|p_i| ≤ M`, then
+`|(roundScalePoly q' q p)_i| ≤ (2 * q' * M + q) / (2 * q)`. -/
+theorem abs_roundScalePoly_le {d q' q M : ℕ} (hq : 0 < q) {p : Negacyclic ℤ d} (i : Fin d)
+    (hp : |p.coeffs i| ≤ (M : ℤ)) :
+    |(roundScalePoly q' q p).coeffs i| ≤ (((2 * q' * M + q) / (2 * q) : ℕ) : ℤ) := by
+  have herr := two_mul_abs_roundScalePoly_error_le hq q' p i
+  simp only [Negacyclic.coeffs_sub, Negacyclic.coeffs_smul, Pi.sub_apply, Pi.smul_apply,
+    smul_eq_mul] at herr
+  have htri := abs_sub_abs_le_abs_sub ((q : ℤ) * (roundScalePoly q' q p).coeffs i)
+    ((q' : ℤ) * p.coeffs i)
+  rw [abs_mul, abs_of_pos (Int.natCast_pos.mpr hq), abs_mul,
+    abs_of_nonneg (Int.natCast_nonneg q')] at htri
+  have hz : (q' : ℤ) * |p.coeffs i| ≤ (q' : ℤ) * (M : ℤ) :=
+    mul_le_mul_of_nonneg_left hp (Int.natCast_nonneg q')
+  have hmul : |(roundScalePoly q' q p).coeffs i| * ((2 * q : ℕ) : ℤ) ≤
+      ((2 * q' * M + q : ℕ) : ℤ) := by
+    push_cast
+    nlinarith
+  exact ((Int.le_ediv_iff_mul_le (by omega)).mpr hmul).trans_eq (Int.natCast_ediv _ _).symm
 
 end Cslib.Crypto.RLWE

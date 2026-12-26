@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Relabel
-import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Fintype.Assignment
 import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Logic.Equiv.Prod
 
 /-!
 # Counting assignments on a declared set of variables
@@ -94,46 +92,12 @@ declared set are extended by `false`. -/
 theorem modelCountOn_eq_mul_modelCount (φ : CNF V) (declared : Finset V)
     (hvars : φ.vars.toFinset ⊆ declared) :
     φ.modelCountOn declared = 2 ^ (declared.card - φ.numVars) * φ.modelCount := by
-  classical
-  let used := φ.vars.toFinset
-  let p : declared → Prop := fun v => v.val ∈ used
-  let usedEquiv : {v : declared // p v} ≃ used :=
-    { toFun := fun v => ⟨v.val.val, v.property⟩
-      invFun := fun v => ⟨⟨v.val, hvars v.property⟩, v.property⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  let split : (declared → Bool) ≃ (used → Bool) × ({v : declared // ¬p v} → Bool) :=
-    (Equiv.piEquivPiSubtypeProd p (fun _ => Bool)).trans
-      (Equiv.prodCongr (Equiv.arrowCongr usedEquiv (Equiv.refl Bool)) (Equiv.refl _))
-  let good : (used → Bool) → Prop := fun τ => φ.eval (φ.extendAssignment τ) = true
-  have heval (σ : declared → Bool) :
-      φ.eval (fun v => if h : v ∈ declared then σ ⟨v, h⟩ else false) =
-        φ.eval (φ.extendAssignment (split σ).1) := by
-    apply CNF.eval_congr
-    intro v hv
-    have hu : v ∈ used := List.mem_toFinset.mpr hv
-    simp only [dite_eq_left (hvars hu), extendAssignment_of_mem _ hv]
-    rfl
-  let e : {σ : declared → Bool //
-      φ.eval (fun v => if h : v ∈ declared then σ ⟨v, h⟩ else false) = true} ≃
-      {τ : used → Bool // good τ} × ({v : declared // ¬p v} → Bool) :=
-    { toFun := fun σ => (⟨(split σ.val).1, by
-        change φ.eval (φ.extendAssignment (split σ.val).1) = true
-        rw [← heval]
-        exact σ.property⟩, (split σ.val).2)
-      invFun := fun τ => ⟨split.symm (τ.1.val, τ.2), by
-        rw [heval]
-        simpa only [Equiv.apply_symm_apply] using τ.1.property⟩
-      left_inv := fun σ => Subtype.ext (split.symm_apply_apply σ.val)
-      right_inv := fun τ => by
-        simp only [Equiv.apply_symm_apply] }
-  have hused : Fintype.card {v : declared // p v} = used.card := by
-    simpa only [Fintype.card_coe] using Fintype.card_congr usedEquiv
-  have hcard := Fintype.card_congr e
-  rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool,
-    Fintype.card_subtype_compl, hused] at hcard
-  simpa only [Fintype.card_subtype, good, modelCountOn, modelCount,
-    Fintype.card_coe, used, numVars, Nat.mul_comm] using hcard
+  rw [modelCountOn, modelCount, Finset.card_filter, Finset.card_filter, numVars,
+    ← Finset.card_sdiff_of_subset hvars, ← Fintype.card_bool]
+  refine ForMathlib.Fintype.sum_piFinset_eq_card_pow_mul hvars fun σ τ h => ?_
+  refine if_congr (iff_of_eq (congrArg (· = true) (eval_congr fun v hv => ?_))) rfl rfl
+  rw [dite_eq_left (hvars (List.mem_toFinset.mpr hv)), extendAssignment_of_mem _ hv]
+  exact h v _
 
 /-- Renaming by the duplicate-free variable list uses every index below `numVars`, without gaps.
 The original clause and literal order is retained. -/

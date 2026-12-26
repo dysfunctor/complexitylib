@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.INDCPAD
 
 import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Smudging
-import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -101,9 +99,8 @@ No `CslibFrontierResults/` entry is claimed.
 * `Cslib.Crypto.RLWE.CKKS.LeveledFloodParams`, `Cslib.Crypto.RLWE.CKKS.LeveledEvalKeys`,
   `Cslib.Crypto.RLWE.CKKS.LeveledOp`: leveled CKKS parameters, per-level evaluation keys, and
   supported homomorphic operations.
-* `Cslib.Crypto.RLWE.CKKS.TrackedMeta`, `Cslib.Crypto.RLWE.CKKS.AdmissibleMsg`,
-  `Cslib.Crypto.RLWE.CKKS.LeveledCt`: public level/budget metadata, bound-certified messages, and
-  metadata-tagged ciphertexts.
+* `Cslib.Crypto.RLWE.CKKS.AdmissibleMsg`, `Cslib.Crypto.RLWE.CKKS.LeveledCt`: bound-certified
+  messages and metadata-tagged ciphertexts (using `Cslib.Crypto.RLWE.CKKSAndTFHE.TrackedMeta`).
 * `Cslib.Crypto.RLWE.CKKS.polyNormInf`, `Cslib.Crypto.RLWE.CKKS.freshMeta`,
   `Cslib.Crypto.RLWE.CKKS.admissibleMeta`, `Cslib.Crypto.RLWE.CKKS.rawStepMeta`,
   `Cslib.Crypto.RLWE.CKKS.stepMeta`, `Cslib.Crypto.RLWE.CKKS.stepMeta_some_iff`,
@@ -196,17 +193,6 @@ inductive LeveledOp (d : ℕ) : Type
   /-- Multiplication by a public integer polynomial constant `c`. -/
   | mulConst (c : Negacyclic ℤ d)
 
-/-- Public level and `ℓ_∞` magnitude/error budget metadata attached to a tracked message or
-ciphertext. -/
-structure TrackedMeta (L : ℕ) where
-  /-- Current modulus level `ℓ ∈ Fin (L + 1)`. -/
-  level : Fin (L + 1)
-  /-- Coefficientwise `ℓ_∞` upper bound on the underlying integer plaintext polynomial. -/
-  msgBd : ℕ
-  /-- Coefficientwise `ℓ_∞` upper bound on the underlying integer phase error polynomial. -/
-  errBd : ℕ
-  deriving DecidableEq
-
 /-- Canonical top-level metadata for a fresh encryption: level `Fin.last L`, plaintext bound
 `P.freshMsgBd`, and error bound `P.freshErrBd`. -/
 @[expose] def freshMeta {m L : ℕ} (P : LeveledFloodParams m L) : TrackedMeta L :=
@@ -296,56 +282,6 @@ private theorem abs_polyNormInf_le {d : ℕ} (p : Negacyclic ℤ d) (i : Fin d) 
   rw [← Int.natCast_natAbs]
   exact Int.ofNat_le.mpr (Finset.le_sup (f := fun j => (p.coeffs j).natAbs) (Finset.mem_univ i))
 
-private theorem abs_scale_real_le {q q' M : ℕ} {z : ℤ} (hz : |z| ≤ (M : ℤ)) :
-    |((q' : ℝ) / (q : ℝ)) * (z : ℝ)| ≤ ((q' : ℝ) / (q : ℝ)) * (M : ℝ) := by
-  rw [abs_mul, abs_of_nonneg (by positivity)]
-  exact mul_le_mul_of_nonneg_left (by exact_mod_cast hz) (by positivity)
-
-private theorem abs_roundScalePoly_sub_le {d q : ℕ} (hq : 0 < q) (q' : ℕ)
-    (p : Negacyclic ℤ d) (i : Fin d) :
-    |((roundScalePoly q' q p).coeffs i : ℝ) -
-      ((q' : ℝ) / (q : ℝ)) * (p.coeffs i : ℝ)| ≤ 1 / 2 := by
-  have herr : 2 * |(q : ℤ) * (roundScalePoly q' q p).coeffs i - (q' : ℤ) * p.coeffs i| ≤
-      (q : ℤ) := by
-    simpa only [Negacyclic.coeffs_sub, Negacyclic.coeffs_smul, Pi.sub_apply, Pi.smul_apply,
-      smul_eq_mul] using two_mul_abs_roundScalePoly_error_le hq q' p i
-  have herrR : 2 * |(q : ℝ) * ((roundScalePoly q' q p).coeffs i : ℝ) -
-      (q' : ℝ) * (p.coeffs i : ℝ)| ≤ (q : ℝ) := by exact_mod_cast herr
-  have hqR : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr hq
-  rw [show (q : ℝ) * ((roundScalePoly q' q p).coeffs i : ℝ) - (q' : ℝ) * (p.coeffs i : ℝ) =
-      (q : ℝ) * (((roundScalePoly q' q p).coeffs i : ℝ) -
-        ((q' : ℝ) / (q : ℝ)) * (p.coeffs i : ℝ)) by field_simp,
-    abs_mul, abs_of_pos hqR] at herrR
-  nlinarith
-
-private theorem abs_int_le_ediv_of_real_bound {q num : ℕ} (hq : 0 < q) {z : ℤ}
-    (h : |(z : ℝ)| ≤ (num : ℝ) / (2 * (q : ℝ))) :
-    |z| ≤ ((num / (2 * q) : ℕ) : ℤ) := by
-  have hmulR : (2 * (q : ℝ)) * |(z : ℝ)| ≤ (num : ℝ) :=
-    (mul_le_mul_of_nonneg_left h (by positivity)).trans_eq (mul_div_cancel₀ _ (by positivity))
-  have hmulZ : |z| * (2 * (q : ℤ)) ≤ (num : ℤ) := by
-    rw [mul_comm]
-    exact_mod_cast hmulR
-  exact ((Int.le_ediv_iff_mul_le (by omega)).mpr hmulZ).trans_eq (by push_cast; rfl)
-
-private theorem abs_roundScalePoly_le {d q' q M : ℕ} (hq : 0 < q) {p : Negacyclic ℤ d}
-    (hp : ∀ i, |p.coeffs i| ≤ (M : ℤ)) (i : Fin d) :
-    |(roundScalePoly q' q p).coeffs i| ≤ (((2 * q' * M + q) / (2 * q) : ℕ) : ℤ) := by
-  have herr := two_mul_abs_roundScalePoly_error_le hq q' p i
-  simp only [Negacyclic.coeffs_sub, Negacyclic.coeffs_smul, Pi.sub_apply, Pi.smul_apply,
-    smul_eq_mul] at herr
-  have htri := abs_sub_abs_le_abs_sub ((q : ℤ) * (roundScalePoly q' q p).coeffs i)
-    ((q' : ℤ) * p.coeffs i)
-  rw [abs_mul, abs_of_pos (Int.natCast_pos.mpr hq), abs_mul, abs_of_nonneg (Int.natCast_nonneg q')]
-    at htri
-  have hz : (q' : ℤ) * |p.coeffs i| ≤ (q' : ℤ) * (M : ℤ) :=
-    mul_le_mul_of_nonneg_left (hp i) (Int.natCast_nonneg q')
-  have hmul : |(roundScalePoly q' q p).coeffs i| * ((2 * q : ℕ) : ℤ) ≤
-      ((2 * q' * M + q : ℕ) : ℤ) := by
-    push_cast
-    nlinarith
-  exact ((Int.le_ediv_iff_mul_le (by omega)).mpr hmul).trans_eq (Int.natCast_ediv _ _).symm
-
 /-- Plaintext semantics of a leveled CKKS operation on `Option`-wrapped admissible messages.
 Returns `none` on `none` inputs, wrong arity, level mismatch, level-`0` rescaling, budget overflow,
 or modulus wrap-around. -/
@@ -392,7 +328,7 @@ or modulus wrap-around. -/
         dsimp only [rawStepMeta] at hr
         split at hr
         · cases hr
-          exact abs_roundScalePoly_le (P.moduli_pos x.info.level) x.bound i
+          exact abs_roundScalePoly_le (P.moduli_pos x.info.level) i (x.bound i)
         · cases hr
   | .rotate, [some x] =>
       mkPlain .rotate [x.info] (fun _ => galoisAutomorph 5 odd_five x.poly) fun info hr i => by
@@ -812,11 +748,6 @@ theorem ckksLeveledFlooded_dec_error_le {m L : ℕ} (P : LeveledFloodParams m L)
   exact ⟨yp, rfl, hcoef, fun hΔ j =>
     ckksFloodedDecComp_decode_error_le (pow_ne_zero m two_ne_zero) hΔ
       (castPoly s) lct.ct x.poly e hph hnw he hyp j⟩
-
-private theorem mem_of_mapM_getElem? {α : Type} {entries : List α} {idxs : List ℕ} {es : List α}
-    (hmap : idxs.mapM (fun i => entries[i]?) = some es) : ∀ e ∈ es, e ∈ entries := fun _ he => by
-  obtain ⟨_, _, hi⟩ := (List.mapM_eq_some_iff_forall₂.mp hmap).flip.exists_mem_of_mem he
-  exact List.mem_of_getElem? hi
 
 /-- Concrete noise-flooding `IND-CPA^D` statistical-simulation bound for the leveled,
 evaluation-key-bearing CKKS scheme `ckksLeveledFloodedScheme`: for any `q_D`-decryption-query
