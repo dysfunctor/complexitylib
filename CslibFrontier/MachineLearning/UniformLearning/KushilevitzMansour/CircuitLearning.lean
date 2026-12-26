@@ -62,7 +62,7 @@ noncomputable def kmCode (n d m : ℕ) : FunctionOracleComp Unit Dense.System :=
 /-- The oracle machine runs in polynomial time in the unary dimension, inverse
 weight parameter and sample size, even with inaccurate estimates. -/
 theorem isOraclePPTOn_kmCode :
-    IsOraclePPTOn (encProd encUnary (encProd encUnary encUnary)) Dense.encSystem
+    IsOraclePPTOn encSearchParams Dense.encSystem
       (fun p => kmCode p.1 p.2.1 p.2.2) := by
   apply isOraclePPTOn_querySpectrum.map
   unfold compileVotes

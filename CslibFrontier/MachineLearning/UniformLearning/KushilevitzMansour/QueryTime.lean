@@ -47,6 +47,10 @@ namespace Cslib.MachineLearning.UniformLearning
 
 open BitString Finset Cslib.Probability Turing.MultiTapeTM
 
+/-- Search parameters (n,d,m) in unary. Frame the dimension, then the
+inverse weight parameter, leaving the sample count unframed. -/
+abbrev encSearchParams := encProd encUnary (encProd encUnary encUnary)
+
 private abbrev Words := List Bool × List Bool × List Bool
 
 private abbrev encWords := encProd encBits (encProd encBits encBits)
@@ -115,7 +119,7 @@ private theorem isOraclePPTOn_queryLevel (hr : ComputableInPolyTime read encBits
   · realize_ppt
 
 private theorem isOraclePPTOn_queryData (hr : ComputableInPolyTime read encBits encRat) :
-    IsOraclePPTOn (encProd (encProd encUnary (encProd encUnary encUnary)) (encList encWords))
+    IsOraclePPTOn (encProd encSearchParams (encList encWords))
       encBucketInput (fun p => queryData read p.1.1 p.1.2.1 p.2) := by
   unfold queryData
   apply IsOraclePPTOn.bind_with (middle := encBucketRows)
@@ -135,7 +139,7 @@ private theorem isOraclePPTOn_queryData (hr : ComputableInPolyTime read encBits 
     · realize_ppt
 
 private theorem isOraclePPTOn_listWith (hr : ComputableInPolyTime read encBits encRat) :
-    IsOraclePPTOn (encProd encUnary (encProd encUnary encUnary)) (encList encBits)
+    IsOraclePPTOn encSearchParams (encList encBits)
       (fun p => listWith read p.1 p.2.1 p.2.2) := by
   unfold listWith
   apply IsOraclePPTOn.bind_with (middle := encList encWords)
@@ -145,14 +149,14 @@ private theorem isOraclePPTOn_listWith (hr : ComputableInPolyTime read encBits e
 
 /-- Polynomial time including sampling and query processing on unary parameters. -/
 theorem isOraclePPTOn_listHeavy :
-    IsOraclePPTOn (encProd encUnary (encProd encUnary encUnary)) (encList encBits)
+    IsOraclePPTOn encSearchParams (encList encBits)
       (fun p => listHeavy p.1 p.2.1 p.2.2) :=
   isOraclePPTOn_listWith readSign_poly
 
 /-- The same polynomial guarantee with rational decoding, including the cost of
 reading the reply prefixes, multiplying, adding and comparing rationals. -/
 theorem isOraclePPTOn_listHeavyRat :
-    IsOraclePPTOn (encProd encUnary (encProd encUnary encUnary)) (encList encBits)
+    IsOraclePPTOn encSearchParams (encList encBits)
       (fun p => listHeavyRat p.1 p.2.1 p.2.2) :=
   isOraclePPTOn_listWith Decoder.rat.computableInPolyTime
 
@@ -299,7 +303,7 @@ noncomputable def querySpectrum (n d m : ℕ) :
 
 /-- The additional batch of membership queries preserves the polynomial clock. -/
 theorem isOraclePPTOn_querySpectrum :
-    IsOraclePPTOn (encProd encUnary (encProd encUnary encUnary))
+    IsOraclePPTOn encSearchParams
       (encProd (encList encBits) (encList (encProd encBits encBool)))
       (fun p => querySpectrum p.1 p.2.1 p.2.2) := by
   have hread : IsOraclePPTOn (Operation := Unit) encBits encBits
