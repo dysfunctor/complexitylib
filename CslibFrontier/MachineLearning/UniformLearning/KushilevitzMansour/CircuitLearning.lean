@@ -51,7 +51,7 @@ open BitString Finset PACLearning Cslib.Probability Turing.MultiTapeTM Circuits
 open Complexity.XORSAT
 open scoped Complexity.XORSAT.Dense
 
-private def compileVotes (p : List (List Bool) × BucketRows) : Dense.System :=
+private def compileVotes (p : List (List Bool) × List (List Bool × Bool)) : Dense.System :=
   spectrumVotes (p.1, p.2.map fun r => ⟨r.1, r.2⟩)
 
 /-- The Kushilevitz–Mansour algorithm with inverse weight parameter `d` and
@@ -67,7 +67,7 @@ theorem isOraclePPTOn_kmCode :
   apply isOraclePPTOn_querySpectrum.map
   unfold compileVotes
   apply computableInPolyTime_spectrumVotes.comp
-  unfold encBucketRows encSpectrumInput
+  unfold encSpectrumInput
   polytime
 
 variable {n d m : ℕ}
@@ -90,13 +90,16 @@ private theorem runKM_failure_le (f : BooleanFunction n) (hd : 0 < d)
   rw [runKM, kmCode, ProbOracleComp.run_map, ProbComp.eval_map, eval_querySpectrum,
     PMF.map_comp, PMF.map_comp, PMF.toOuterMeasure_map_apply]
   refine ((PMF.uniformOfFintype _).toOuterMeasure.mono ?_).trans
-    (uniform_not_accurate_prefix_le f hd hm)
+    (uniform_not_accurate_prefix_le (f := fun x => signVal (f x)) (by simp) hd hm)
   intro ω h ha
   have he : √(8 / (d : ℝ)) ^ 2 * d = 8 := by
     rw [Real.sq_sqrt (by positivity), div_mul_cancel₀ _ (by positivity)]
   have hpos : 0 < √(8 / (d : ℝ)) := by positivity
-  obtain ⟨T, hp, hin, hout, hcard⟩ := isHeavyList_boundedBuckets hm' f hpos he.ge
-    (by rw [he]; norm_num) ω (l := (List.finRange n).reverse) (by ext; simp) ha.1
+  obtain ⟨T, hp, hin, hout, hcard⟩ := isHeavyList_boundedBuckets hm'
+    (rationalSigns f) (by simp) hpos he.ge
+    (by rw [he]; norm_num) ω (l := (List.finRange n).reverse) (by ext; simp)
+    (by simpa only [cast_rationalSigns] using ha.1)
+  simp only [cast_rationalSigns] at hin hout
   apply h
   simp only [Function.comp_def, compileVotes, List.map_ofFn]
   have hsem := eval_spectrumCircuit T hp (examples f fun j => (ω j).1) hm'

@@ -88,6 +88,19 @@ def boundedBuckets (p : BucketInput) : List (List Bool) :=
   p.levels.reverse.foldl (splitBuckets p.cap)
     ([List.replicate p.width false].filter (keepBucket p.cap p.base))
 
+open ComputableInPolyTime in
+@[local fun_prop] private theorem keepBucket_poly {α : Type} {e : α ↪ List Bool}
+    {d : α → ℕ} {r : α → BucketRows} {w : α → List Bool}
+    (hd : ComputableInPolyTime d e encUnary) (hr : ComputableInPolyTime r e encBucketRows)
+    (hw : ComputableInPolyTime w e encBits) :
+    ComputableInPolyTime (fun a => keepBucket (d a) (r a) (w a)) e encBool := by
+  unfold keepBucket
+  refine rat_le' (rat_mul' (const 4) (rat_natCast.comp (unary_to_binary.comp ?_)))
+    (rat_mul' (rat_natCast.comp (unary_to_binary.comp hd)) (rat_sum.comp ?_))
+  · polytime
+  · unfold encBucketRows at hr
+    polytime
+
 /-- A polynomial-time multitape machine implements the capped search on arbitrary data. -/
 theorem computableInPolyTime_boundedBuckets :
     ComputableInPolyTime boundedBuckets encBucketInput (encList encBits) := by
@@ -95,7 +108,7 @@ theorem computableInPolyTime_boundedBuckets :
       (fun p : (ℕ × List (List Bool)) × ℕ × BucketRows => splitBuckets p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary (encList encBits)) (encProd encUnary encBucketRows))
       (encList encBits) := by
-    unfold splitBuckets keepBucket encBucketRows
+    unfold splitBuckets
     simp_rw [List.set_eq_take_append_cons_drop]
     polytime
   have hsize : ComputableInPolyTime (fun p : BucketInput =>
@@ -105,7 +118,7 @@ theorem computableInPolyTime_boundedBuckets :
     (list := fun p => p.levels.reverse)
     (init := fun p => [List.replicate p.width false].filter (keepBucket p.cap p.base))
     (by polytime) (by polytime)
-    (by unfold keepBucket; polytime) hs
+    (by polytime) hs
     (fun p ws => ws.length ≤ p.cap + 1 ∧ ∀ w ∈ ws, w.length = p.width)
     ?_ ?_ hsize.polyBounded ?_
   · intro p
@@ -155,7 +168,7 @@ theorem keepBucket_iff (hd : 0 < d) (hm : 0 < m) (f : BitString n → ℚ)
     ← Rat.cast_le (K := ℝ), bucketMean,
     div_le_div_iff₀ (Nat.cast_pos.mpr hd) (Nat.cast_pos.mpr hm), mul_comm _ (d : ℝ)]
   push_cast
-  congr 2
+  refine iff_of_eq (congrArg (fun a : ℝ => (4 : ℝ) * m ≤ d * a) ?_)
   refine sum_congr rfl fun j _ => ?_
   simp only [Function.comp_apply, hv, row, Rat.cast_mul,
     listDot_zipWith_xor (v := List.ofFn (ω j).1) (w := List.ofFn (ω j).2.1) (by simp),
@@ -219,8 +232,8 @@ theorem boundedBuckets_perm (hd : 0 < d) (hm : 0 < m) (f : BitString n → ℚ)
     simp [indicatorList, List.ofFn_const, eq_comm]
   | cons i l ih =>
     have hp := ih fun J hJ => hω J (by simp [searchLevels, hJ])
-    have hcard := mul_card_bucketSearch_le_one hf (θ := √(8 / (d : ℝ))) (bucketMean (fun x => f x) ω)
-      (i :: l) (by
+    have hcard := mul_card_bucketSearch_le_one hf (θ := √(8 / (d : ℝ)))
+      (bucketMean (fun x => f x) ω) (i :: l) (by
         rw [Real.sq_sqrt (by positivity), show 8 / (d : ℝ) / 4 = 2 / d by ring]
         exact hω _ (toFinset_mem_searchLevels _))
     rw [Real.sq_sqrt (by positivity), show 8 / (d : ℝ) / 2 = 4 / d by ring,

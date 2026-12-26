@@ -83,10 +83,10 @@ See `KushilevitzMansour.QueryTime` for the capped polynomial-time oracle impleme
   samples.
 * `Cslib.MachineLearning.UniformLearning.depth_kmCandidatesTree_le`: the query tree makes at most
   `m (2 n + 3)` queries.
-* `Cslib.MachineLearning.UniformLearning.uniform_abs_bucketEstimate_sub_ge_le`,
+* `Cslib.MachineLearning.UniformLearning.uniform_abs_bucketMean_sub_ge_le`,
   `Cslib.MachineLearning.UniformLearning.uniform_abs_bucketEstimate_sub_ge_le_of_log`,
-  `Cslib.MachineLearning.UniformLearning.uniform_abs_sampleCoeff_sub_ge_le`: Hoeffding bounds for
-  one bucket weight and one sample Fourier coefficient.
+  `Cslib.MachineLearning.UniformLearning.uniform_abs_coefficientMean_sub_ge_le`: Hoeffding bounds
+  for one bucket weight and one sample Fourier coefficient.
 * `Cslib.MachineLearning.UniformLearning.uniform_not_accurate_le`,
   `Cslib.MachineLearning.UniformLearning.uniform_not_accurate_le_of_log`: the samples are accurate
   with high probability.
